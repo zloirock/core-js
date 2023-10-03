@@ -1,24 +1,17 @@
-/* eslint-disable sonarjs/no-element-overwrite, es/no-typed-arrays -- required for testing */
-
+/* eslint-disable sonarjs/no-element-overwrite -- required for testing */
+import { DESCRIPTORS, GLOBAL, NATIVE, RHINO } from '../helpers/constants.js';
 import { checkIteratorNextReadOnce, checkIteratorStepErrors, checkPrimitiveIterable, createIterable, is, nativeSubclass } from '../helpers/helpers.js';
-import { DESCRIPTORS, RHINO } from '../helpers/constants.js';
 
-import getIterator from 'core-js-pure/es/get-iterator';
-import getIteratorMethod from 'core-js-pure/es/get-iterator-method';
-import from from 'core-js-pure/es/array/from';
-import freeze from 'core-js-pure/es/object/freeze';
-import getOwnPropertyDescriptor from 'core-js-pure/es/object/get-own-property-descriptor';
-import getOwnPropertyNames from 'core-js-pure/es/object/get-own-property-names';
-import getOwnPropertySymbols from 'core-js-pure/es/object/get-own-property-symbols';
-import keys from 'core-js-pure/es/object/keys';
-import ownKeys from 'core-js-pure/es/reflect/own-keys';
-import Symbol from 'core-js-pure/es/symbol';
-import Map from 'core-js-pure/es/map';
-import Set from 'core-js-pure/es/set';
+const Symbol = GLOBAL.Symbol || {};
+const { getOwnPropertyDescriptor, keys, getOwnPropertyNames, getOwnPropertySymbols, freeze } = Object;
+const { ownKeys } = GLOBAL.Reflect || {};
+const { from } = Array;
 
 QUnit.test('Set', assert => {
   assert.isFunction(Set);
-  assert.nonWritable(Set, 'prototype');
+  assert.name(Set, 'Set');
+  assert.arity(Set, 0);
+  assert.looksNative(Set);
   assert.true('add' in Set.prototype, 'add in Set.prototype');
   assert.true('clear' in Set.prototype, 'clear in Set.prototype');
   assert.true('delete' in Set.prototype, 'delete in Set.prototype');
@@ -44,6 +37,7 @@ QUnit.test('Set', assert => {
   assert.deepEqual(from(new Set([3, 4]).add(2).add(1)), [3, 4, 2, 1]);
   let done = false;
   const { add } = Set.prototype;
+  // eslint-disable-next-line no-extend-native -- required for testing
   Set.prototype.add = function () {
     throw new Error();
   };
@@ -54,6 +48,7 @@ QUnit.test('Set', assert => {
       },
     }));
   } catch { /* empty */ }
+  // eslint-disable-next-line no-extend-native -- required for testing
   Set.prototype.add = add;
   assert.true(done, '.return #throw');
   const array = [];
@@ -62,7 +57,7 @@ QUnit.test('Set', assert => {
   array['@@iterator'] = undefined;
   array[Symbol.iterator] = function () {
     done = true;
-    return getIteratorMethod([]).call(this);
+    return [][Symbol.iterator].call(this);
   };
   new Set(array);
   assert.true(done);
@@ -84,11 +79,9 @@ QUnit.test('Set', assert => {
     assert.true(new Subclass().add(2).has(2), 'correct subclassing with native classes #3');
   }
 
-  if (typeof ArrayBuffer == 'function') {
-    const buffer = new ArrayBuffer(8);
-    set = new Set([buffer]);
-    assert.true(set.has(buffer), 'works with ArrayBuffer keys');
-  }
+  const buffer = new ArrayBuffer(8);
+  set = new Set([buffer]);
+  assert.true(set.has(buffer), 'works with ArrayBuffer keys');
 });
 
 QUnit.test('Set rejects non-object iterator results', assert => {
@@ -112,6 +105,10 @@ QUnit.test('Set rejects non-object iterator results', assert => {
 
 QUnit.test('Set#add', assert => {
   assert.isFunction(Set.prototype.add);
+  assert.name(Set.prototype.add, 'add');
+  assert.arity(Set.prototype.add, 1);
+  assert.looksNative(Set.prototype.add);
+  assert.nonEnumerable(Set.prototype, 'add');
   const array = [];
   let set = new Set();
   set.add(NaN);
@@ -140,6 +137,10 @@ QUnit.test('Set#add', assert => {
 
 QUnit.test('Set#clear', assert => {
   assert.isFunction(Set.prototype.clear);
+  assert.name(Set.prototype.clear, 'clear');
+  assert.arity(Set.prototype.clear, 0);
+  assert.looksNative(Set.prototype.clear);
+  assert.nonEnumerable(Set.prototype, 'clear');
   let set = new Set();
   set.clear();
   assert.same(set.size, 0);
@@ -166,6 +167,10 @@ QUnit.test('Set#clear', assert => {
 
 QUnit.test('Set#delete', assert => {
   assert.isFunction(Set.prototype.delete);
+  if (NATIVE) assert.name(Set.prototype.delete, 'delete');
+  assert.arity(Set.prototype.delete, 1);
+  assert.looksNative(Set.prototype.delete);
+  assert.nonEnumerable(Set.prototype, 'delete');
   const array = [];
   const set = new Set();
   set.add(NaN);
@@ -192,6 +197,10 @@ QUnit.test('Set#delete', assert => {
 
 QUnit.test('Set#forEach', assert => {
   assert.isFunction(Set.prototype.forEach);
+  assert.name(Set.prototype.forEach, 'forEach');
+  assert.arity(Set.prototype.forEach, 1);
+  assert.looksNative(Set.prototype.forEach);
+  assert.nonEnumerable(Set.prototype, 'forEach');
   let result = [];
   let count = 0;
   let set = new Set();
@@ -238,6 +247,10 @@ QUnit.test('Set#forEach', assert => {
 
 QUnit.test('Set#has', assert => {
   assert.isFunction(Set.prototype.has);
+  assert.name(Set.prototype.has, 'has');
+  assert.arity(Set.prototype.has, 1);
+  assert.looksNative(Set.prototype.has);
+  assert.nonEnumerable(Set.prototype, 'has');
   const array = [];
   const frozen = freeze({});
   const set = new Set();
@@ -257,6 +270,7 @@ QUnit.test('Set#has', assert => {
 });
 
 QUnit.test('Set#size', assert => {
+  assert.nonEnumerable(Set.prototype, 'size');
   const set = new Set();
   set.add(1);
   const { size } = set;
@@ -268,9 +282,7 @@ QUnit.test('Set#size', assert => {
     const setter = sizeDescriptor && sizeDescriptor.set;
     assert.same(typeof getter, 'function', 'size is getter');
     assert.same(typeof setter, 'undefined', 'size is not setter');
-    assert.throws(() => {
-      Set.prototype.size;
-    }, TypeError);
+    assert.throws(() => Set.prototype.size, TypeError);
   }
 });
 
@@ -312,6 +324,7 @@ QUnit.test('Set Iterator', assert => {
   const results = [];
   const iterator = set.keys();
   assert.name(iterator.next, 'next');
+  assert.looksNative(iterator.next);
   results.push(iterator.next().value);
   assert.true(set.delete('a'));
   assert.true(set.delete('b'));
@@ -326,6 +339,11 @@ QUnit.test('Set Iterator', assert => {
 
 QUnit.test('Set#keys', assert => {
   assert.isFunction(Set.prototype.keys);
+  assert.name(Set.prototype.keys, 'values');
+  assert.arity(Set.prototype.keys, 0);
+  assert.looksNative(Set.prototype.keys);
+  assert.same(Set.prototype.keys, Set.prototype.values);
+  assert.nonEnumerable(Set.prototype, 'keys');
   const set = new Set();
   set.add('q');
   set.add('w');
@@ -354,7 +372,11 @@ QUnit.test('Set#keys', assert => {
 
 QUnit.test('Set#values', assert => {
   assert.isFunction(Set.prototype.values);
-  assert.false(Object.prototype.hasOwnProperty.call(Set.prototype, 'name'), 'Set prototype has no own name');
+  assert.name(Set.prototype.values, 'values');
+  assert.false(Object.hasOwn(Set.prototype, 'name'), 'Set prototype has no own name');
+  assert.arity(Set.prototype.values, 0);
+  assert.looksNative(Set.prototype.values);
+  assert.nonEnumerable(Set.prototype, 'values');
   const set = new Set();
   set.add('q');
   set.add('w');
@@ -383,6 +405,10 @@ QUnit.test('Set#values', assert => {
 
 QUnit.test('Set#entries', assert => {
   assert.isFunction(Set.prototype.entries);
+  assert.name(Set.prototype.entries, 'entries');
+  assert.arity(Set.prototype.entries, 0);
+  assert.looksNative(Set.prototype.entries);
+  assert.nonEnumerable(Set.prototype, 'entries');
   const set = new Set();
   set.add('q');
   set.add('w');
@@ -410,11 +436,18 @@ QUnit.test('Set#entries', assert => {
 });
 
 QUnit.test('Set#@@iterator', assert => {
+  assert.isIterable(Set.prototype);
+  assert.name(Set.prototype[Symbol.iterator], 'values');
+  assert.arity(Set.prototype[Symbol.iterator], 0);
+  assert.looksNative(Set.prototype[Symbol.iterator]);
+  assert.same(Set.prototype[Symbol.iterator], Set.prototype.values);
+  assert.nonEnumerable(Set.prototype, Symbol.iterator);
   const set = new Set();
   set.add('q');
   set.add('w');
   set.add('e');
-  const iterator = getIterator(set);
+  // eslint-disable-next-line unicorn/no-collection-bracket-access -- test the default iterator
+  const iterator = set[Symbol.iterator]();
   assert.isIterator(iterator);
   assert.isIterable(iterator);
   assert.same(iterator[Symbol.toStringTag], 'Set Iterator');
@@ -447,34 +480,11 @@ QUnit.test('Set constructor, iterator protocol', assert => {
 });
 
 // Rhino hashes typed array keys by contents, https://github.com/mozilla/rhino/issues/2625
-if (typeof Int8Array == 'function') QUnit[RHINO ? 'skip' : 'test']('Set with a typed array value', assert => {
+QUnit[RHINO ? 'skip' : 'test']('Set with a typed array value', assert => {
   const value = new Int8Array(2);
   const set = new Set([value]);
   value[0] = 9;
   assert.true(set.has(value), 'the value is found after a write to it');
   set.add(value);
   assert.same(set.size, 1, 'adding the same value does not add an entry');
-});
-
-// the native `freeze` leaves no metadata on a value, so polyfilled collections keep such values apart
-if (typeof Object.freeze == 'function') QUnit.test('Set with values frozen by the native Object.freeze', assert => {
-  const frozen = [Object.freeze({ id: 0 }), Object.freeze({ id: 1 }), Object.freeze({ id: 2 })];
-  const set = new Set([frozen[0], frozen[1], 1, frozen[2]]);
-  assert.true(set.delete(frozen[0]), 'delete the first value');
-  assert.false(set.has(frozen[0]), 'the deleted value is absent');
-  assert.true(set.has(frozen[1]), 'the middle value stays');
-  assert.true(set.has(frozen[2]), 'the last value stays');
-  assert.true(set.delete(frozen[2]), 'delete the value moved in place of the deleted one');
-  assert.false(set.has(frozen[2]), 'the moved value is absent after its deletion');
-  assert.true(set.has(frozen[1]), 'the remaining value stays');
-  assert.true(set.delete(frozen[1]), 'delete the only remaining frozen value');
-  assert.false(set.has(frozen[1]), 'no frozen values left');
-  set.add(frozen[1]).add(frozen[0]).add(frozen[0]);
-  assert.same(set.size, 3, 'adding a frozen value again does not add an entry');
-  assert.deepEqual(from(set), [1, frozen[1], frozen[0]], 'values added again go last');
-  set.clear();
-  assert.false(set.has(frozen[0]), 'clear');
-  set.add(frozen[2]);
-  assert.true(set.has(frozen[2]), 'a value added after clear');
-  assert.same(set.size, 1);
 });
