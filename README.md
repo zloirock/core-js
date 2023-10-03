@@ -382,7 +382,7 @@ if the target contains an old environment like `IE 11` we will have something li
 // first file:
 import 'core-js/modules/es.array.iterator';
 import 'core-js/modules/es.object.to-string';
-import 'core-js/modules/es.set';
+import 'core-js/modules/es.set.constructor';
 
 var set = new Set([1, 2, 3]);
 ```
@@ -1780,7 +1780,7 @@ map; // => Map { 'a' => 1, 'b' => 3, 'c' => 'c' }
 ```
 
 ##### Set[⬆](#index)
-Modules [`es.set`](./packages/core-js/modules/es.set.js), [`es.set.difference.v2`](./packages/core-js/modules/es.set.difference.v2.js), [`es.set.intersection.v2`](./packages/core-js/modules/es.set.intersection.v2.js), [`es.set.is-disjoint-from.v2`](./packages/core-js/modules/es.set.is-disjoint-from.v2.js), [`es.set.is-subset-of.v2`](./packages/core-js/modules/es.set.is-subset-of.v2.js), [`es.set.is-superset-of.v2`](./packages/core-js/modules/es.set.is-superset-of.v2.js), [`es.set.symmetric-difference.v2`](./packages/core-js/modules/es.set.symmetric-difference.v2.js), [`es.set.union.v2`](./packages/core-js/modules/es.set.union.v2.js).
+Modules [`es.set.constructor`](./packages/core-js/modules/es.set.constructor.js), [`es.set.difference.v2`](./packages/core-js/modules/es.set.difference.v2.js), [`es.set.intersection.v2`](./packages/core-js/modules/es.set.intersection.v2.js), [`es.set.is-disjoint-from.v2`](./packages/core-js/modules/es.set.is-disjoint-from.v2.js), [`es.set.is-subset-of.v2`](./packages/core-js/modules/es.set.is-subset-of.v2.js), [`es.set.is-superset-of.v2`](./packages/core-js/modules/es.set.is-superset-of.v2.js), [`es.set.symmetric-difference.v2`](./packages/core-js/modules/es.set.symmetric-difference.v2.js), [`es.set.union.v2`](./packages/core-js/modules/es.set.union.v2.js).
 ```ts
 class Set {
   constructor(iterable?: Iterable<value>): Set;
