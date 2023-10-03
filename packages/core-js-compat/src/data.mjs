@@ -555,8 +555,31 @@ export const data = {
     rhino: '1.7.13',
     safari: '14.1', // '12.1',
   },
-  // TODO: Remove this module from `core-js@4` since it's replaced to module below
-  'es.data-view': null,
+  'es.array-buffer.detached': {
+    bun: '1.0.19',
+    chrome: '114',
+    firefox: '122',
+    hermes: '260318099.0.0',
+    'react-native': '0.88',
+    rhino: '1.9.0',
+    safari: '17.4',
+  },
+  'es.array-buffer.transfer': {
+    bun: '1.0.19',
+    chrome: '114',
+    firefox: '122',
+    node: '22.4', // https://github.com/nodejs/node/pull/52910
+    rhino: '1.9.0',
+    safari: '17.4',
+  },
+  'es.array-buffer.transfer-to-fixed-length': {
+    bun: '1.0.19',
+    chrome: '114',
+    firefox: '122',
+    node: '22.4', // https://github.com/nodejs/node/pull/52910
+    rhino: '1.9.0',
+    safari: '17.4',
+  },
   'es.data-view.constructor': {
     chrome: '54', // '26',
     // `DataView.prototype[@@toStringTag]`
@@ -585,31 +608,6 @@ export const data = {
     deno: '1.43',
     firefox: '129',
     safari: '18.2',
-  },
-  'es.array-buffer.detached': {
-    bun: '1.0.19',
-    chrome: '114',
-    firefox: '122',
-    hermes: '260318099.0.0',
-    'react-native': '0.88',
-    rhino: '1.9.0',
-    safari: '17.4',
-  },
-  'es.array-buffer.transfer': {
-    bun: '1.0.19',
-    chrome: '114',
-    firefox: '122',
-    node: '22.4', // https://github.com/nodejs/node/pull/52910
-    rhino: '1.9.0',
-    safari: '17.4',
-  },
-  'es.array-buffer.transfer-to-fixed-length': {
-    bun: '1.0.19',
-    chrome: '114',
-    firefox: '122',
-    node: '22.4', // https://github.com/nodejs/node/pull/52910
-    rhino: '1.9.0',
-    safari: '17.4',
   },
   'es.date.get-year': {
     chrome: '1',
@@ -3251,7 +3249,6 @@ export const data = {
 
 export const renamed = new Map([
   // TODO: Clean in `core-js@4`
-  ['es.data-view', 'es.data-view.constructor'],
   ['es.map', 'es.map.constructor'],
   ['es.set', 'es.set.constructor'],
   ['es.weak-map', 'es.weak-map.constructor'],
@@ -3323,7 +3320,6 @@ export const dataWithIgnored = { ...data };
 
 export const ignored = [
   // TODO: Clean in `core-js@4`
-  'es.data-view.constructor',
   'es.map.constructor',
   'es.set.constructor',
   'es.string.trim-left',
