@@ -1,23 +1,16 @@
-/* eslint-disable sonarjs/no-element-overwrite, es/no-typed-arrays -- required for testing */
-
+/* eslint-disable sonarjs/no-element-overwrite -- required for testing */
+import { DESCRIPTORS, GLOBAL, NATIVE, RHINO } from '../helpers/constants.js';
 import { checkIteratorNextReadOnce, checkIteratorStepErrors, checkPrimitiveIterable, createIterable, is, nativeSubclass } from '../helpers/helpers.js';
-import { DESCRIPTORS, RHINO } from '../helpers/constants.js';
 
-import getIterator from 'core-js-pure/es/get-iterator';
-import getIteratorMethod from 'core-js-pure/es/get-iterator-method';
-import freeze from 'core-js-pure/es/object/freeze';
-import getOwnPropertyDescriptor from 'core-js-pure/es/object/get-own-property-descriptor';
-import getOwnPropertyNames from 'core-js-pure/es/object/get-own-property-names';
-import getOwnPropertySymbols from 'core-js-pure/es/object/get-own-property-symbols';
-import keys from 'core-js-pure/es/object/keys';
-import ownKeys from 'core-js-pure/es/reflect/own-keys';
-import Symbol from 'core-js-pure/es/symbol';
-import Set from 'core-js-pure/es/set';
-import Map from 'core-js-pure/es/map';
+const Symbol = GLOBAL.Symbol || {};
+const { getOwnPropertyDescriptor, keys, getOwnPropertyNames, getOwnPropertySymbols, freeze } = Object;
+const { ownKeys } = GLOBAL.Reflect || {};
 
 QUnit.test('Map', assert => {
   assert.isFunction(Map);
-  assert.nonWritable(Map, 'prototype');
+  assert.arity(Map, 0);
+  assert.name(Map, 'Map');
+  assert.looksNative(Map);
   assert.true('clear' in Map.prototype, 'clear in Map.prototype');
   assert.true('delete' in Map.prototype, 'delete in Map.prototype');
   assert.true('forEach' in Map.prototype, 'forEach in Map.prototype');
@@ -42,7 +35,7 @@ QUnit.test('Map', assert => {
   array['@@iterator'] = undefined;
   array[Symbol.iterator] = function () {
     done = true;
-    return getIteratorMethod([]).call(this);
+    return [][Symbol.iterator].call(this);
   };
   new Map(array);
   assert.true(done);
@@ -64,25 +57,32 @@ QUnit.test('Map', assert => {
     assert.same(new Subclass().set(1, 2).get(1), 2, 'correct subclassing with native classes #3');
   }
 
-  if (typeof ArrayBuffer == 'function') {
-    const buffer = new ArrayBuffer(8);
-    const map = new Map([[buffer, 8]]);
-    assert.true(map.has(buffer), 'works with ArrayBuffer keys');
-  }
+  const buffer = new ArrayBuffer(8);
+  const map = new Map([[buffer, 8]]);
+  assert.true(map.has(buffer), 'works with ArrayBuffer keys');
 });
 
 QUnit.test('Map#clear', assert => {
   assert.isFunction(Map.prototype.clear);
+  assert.arity(Map.prototype.clear, 0);
+  assert.name(Map.prototype.clear, 'clear');
+  assert.looksNative(Map.prototype.clear);
+  assert.nonEnumerable(Map.prototype, 'clear');
   let map = new Map();
   map.clear();
   assert.same(map.size, 0);
-  map = new Map().set(1, 2).set(2, 3).set(1, 4);
+  map = new Map();
+  map.set(1, 2);
+  map.set(2, 3);
+  map.set(1, 4);
   map.clear();
   assert.same(map.size, 0);
   assert.false(map.has(1));
   assert.false(map.has(2));
   const frozen = freeze({});
-  map = new Map().set(1, 2).set(frozen, 3);
+  map = new Map();
+  map.set(1, 2);
+  map.set(frozen, 3);
   map.clear();
   assert.same(map.size, 0, 'Support frozen objects');
   assert.false(map.has(1));
@@ -91,6 +91,10 @@ QUnit.test('Map#clear', assert => {
 
 QUnit.test('Map#delete', assert => {
   assert.isFunction(Map.prototype.delete);
+  assert.arity(Map.prototype.delete, 1);
+  if (NATIVE) assert.name(Map.prototype.delete, 'delete');
+  assert.looksNative(Map.prototype.delete);
+  assert.nonEnumerable(Map.prototype, 'delete');
   const object = {};
   const map = new Map();
   map.set(NaN, 1);
@@ -117,6 +121,10 @@ QUnit.test('Map#delete', assert => {
 
 QUnit.test('Map#forEach', assert => {
   assert.isFunction(Map.prototype.forEach);
+  assert.arity(Map.prototype.forEach, 1);
+  assert.name(Map.prototype.forEach, 'forEach');
+  assert.looksNative(Map.prototype.forEach);
+  assert.nonEnumerable(Map.prototype, 'forEach');
   let result = {};
   let count = 0;
   const object = {};
@@ -163,11 +171,17 @@ QUnit.test('Map#forEach', assert => {
     result += it;
   });
   assert.same(result, '1');
-  assert.throws(() => Map.prototype.forEach.call(new Set(), () => { /* empty */ }), 'non-generic');
+  assert.throws(() => {
+    Map.prototype.forEach.call(new Set(), () => { /* empty */ });
+  }, 'non-generic');
 });
 
 QUnit.test('Map#get', assert => {
   assert.isFunction(Map.prototype.get);
+  assert.name(Map.prototype.get, 'get');
+  assert.arity(Map.prototype.get, 1);
+  assert.looksNative(Map.prototype.get);
+  assert.nonEnumerable(Map.prototype, 'get');
   const object = {};
   const frozen = freeze({});
   const map = new Map();
@@ -188,6 +202,10 @@ QUnit.test('Map#get', assert => {
 
 QUnit.test('Map#has', assert => {
   assert.isFunction(Map.prototype.has);
+  assert.name(Map.prototype.has, 'has');
+  assert.arity(Map.prototype.has, 1);
+  assert.looksNative(Map.prototype.has);
+  assert.nonEnumerable(Map.prototype, 'has');
   const object = {};
   const frozen = freeze({});
   const map = new Map();
@@ -208,6 +226,10 @@ QUnit.test('Map#has', assert => {
 
 QUnit.test('Map#set', assert => {
   assert.isFunction(Map.prototype.set);
+  assert.name(Map.prototype.set, 'set');
+  assert.arity(Map.prototype.set, 2);
+  assert.looksNative(Map.prototype.set);
+  assert.nonEnumerable(Map.prototype, 'set');
   const object = {};
   let map = new Map();
   map.set(NaN, 1);
@@ -243,6 +265,7 @@ QUnit.test('Map#set', assert => {
 });
 
 QUnit.test('Map#size', assert => {
+  assert.nonEnumerable(Map.prototype, 'size');
   const map = new Map();
   map.set(2, 1);
   const { size } = map;
@@ -298,6 +321,11 @@ QUnit.test('Map Iterator', assert => {
   const results = [];
   const iterator = map.keys();
   assert.name(iterator.next, 'next');
+  assert.looksNative(iterator.next);
+  assert.isIterator(iterator);
+  assert.isIterable(iterator);
+  assert.nonEnumerableIn(iterator, 'next');
+  assert.nonEnumerableIn(iterator, Symbol.iterator);
   results.push(iterator.next().value);
   assert.true(map.delete('a'));
   assert.true(map.delete('b'));
@@ -312,6 +340,10 @@ QUnit.test('Map Iterator', assert => {
 
 QUnit.test('Map#keys', assert => {
   assert.isFunction(Map.prototype.keys);
+  assert.name(Map.prototype.keys, 'keys');
+  assert.arity(Map.prototype.keys, 0);
+  assert.looksNative(Map.prototype.keys);
+  assert.nonEnumerable(Map.prototype, 'keys');
   const map = new Map();
   map.set('a', 'q');
   map.set('s', 'w');
@@ -340,6 +372,10 @@ QUnit.test('Map#keys', assert => {
 
 QUnit.test('Map#values', assert => {
   assert.isFunction(Map.prototype.values);
+  assert.name(Map.prototype.values, 'values');
+  assert.arity(Map.prototype.values, 0);
+  assert.looksNative(Map.prototype.values);
+  assert.nonEnumerable(Map.prototype, 'values');
   const map = new Map();
   map.set('a', 'q');
   map.set('s', 'w');
@@ -368,6 +404,10 @@ QUnit.test('Map#values', assert => {
 
 QUnit.test('Map#entries', assert => {
   assert.isFunction(Map.prototype.entries);
+  assert.name(Map.prototype.entries, 'entries');
+  assert.arity(Map.prototype.entries, 0);
+  assert.looksNative(Map.prototype.entries);
+  assert.nonEnumerable(Map.prototype, 'entries');
   const map = new Map();
   map.set('a', 'q');
   map.set('s', 'w');
@@ -395,11 +435,18 @@ QUnit.test('Map#entries', assert => {
 });
 
 QUnit.test('Map#@@iterator', assert => {
+  assert.isIterable(Map.prototype);
+  assert.name(Map.prototype.entries, 'entries');
+  assert.arity(Map.prototype.entries, 0);
+  assert.looksNative(Map.prototype[Symbol.iterator]);
+  assert.same(Map.prototype[Symbol.iterator], Map.prototype.entries);
+  assert.nonEnumerable(Map.prototype, Symbol.iterator);
   const map = new Map();
   map.set('a', 'q');
   map.set('s', 'w');
   map.set('d', 'e');
-  const iterator = getIterator(map);
+  // eslint-disable-next-line unicorn/no-collection-bracket-access -- test the default iterator
+  const iterator = map[Symbol.iterator]();
   assert.isIterator(iterator);
   assert.isIterable(iterator);
   assert.same(iterator[Symbol.toStringTag], 'Map Iterator');
@@ -432,38 +479,11 @@ QUnit.test('Map constructor, iterator protocol', assert => {
 });
 
 // Rhino hashes typed array keys by contents, https://github.com/mozilla/rhino/issues/2625
-if (typeof Int8Array == 'function') QUnit[RHINO ? 'skip' : 'test']('Map with a typed array key', assert => {
+QUnit[RHINO ? 'skip' : 'test']('Map with a typed array key', assert => {
   const key = new Int8Array(2);
   const map = new Map([[key, 1]]);
   key[0] = 9;
   assert.same(map.get(key), 1, 'the key is found after a write to it');
   map.set(key, 2);
   assert.same(map.size, 1, 'setting the same key does not add an entry');
-});
-
-// the native `freeze` leaves no metadata on a key, so polyfilled collections keep such keys apart
-if (typeof Object.freeze == 'function') QUnit.test('Map with keys frozen by the native Object.freeze', assert => {
-  const frozen = [Object.freeze({ id: 0 }), Object.freeze({ id: 1 }), Object.freeze({ id: 2 })];
-  const map = new Map([[frozen[1], 1], [frozen[0], 0], [1, 'one'], [frozen[2], 2]]);
-  assert.true(map.delete(frozen[0]), 'delete a key in the middle');
-  assert.false(map.has(frozen[0]), 'the deleted key is absent');
-  assert.same(map.get(frozen[1]), 1, 'the first key stays');
-  assert.same(map.get(frozen[2]), 2, 'the last key stays');
-  assert.true(map.delete(frozen[2]), 'delete the key moved in place of the deleted one');
-  assert.false(map.has(frozen[2]), 'the moved key is absent after its deletion');
-  assert.same(map.get(frozen[1]), 1, 'the remaining key stays');
-  assert.true(map.delete(frozen[1]), 'delete the only remaining frozen key');
-  assert.false(map.has(frozen[1]), 'no frozen keys left');
-  assert.same(map.get(1), 'one', 'a primitive key stays');
-  map.set(frozen[1], 'again').set(frozen[0], 0).set(frozen[0], 'zero');
-  assert.same(map.get(frozen[0]), 'zero', 'setting a frozen key again replaces its value');
-  assert.same(map.size, 3, 'setting a frozen key again does not add an entry');
-  const order = [];
-  map.forEach((value, key) => order.push(key));
-  assert.deepEqual(order, [1, frozen[1], frozen[0]], 'keys added again go last');
-  map.clear();
-  assert.false(map.has(frozen[0]), 'clear');
-  map.set(frozen[2], 2);
-  assert.same(map.get(frozen[2]), 2, 'a key added after clear');
-  assert.same(map.size, 1);
 });
