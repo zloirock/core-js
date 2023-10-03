@@ -1701,7 +1701,8 @@ for (let key in object2) console.log(key); // -> nothing
 #### ECMAScript: Collections[⬆](#index)
 `core-js` uses native collections in most cases and only fixes methods / constructors where required; in old environments, it uses a fast polyfill (O(1) lookup).
 ##### Map[⬆](#index)
-Modules [`es.map`](./packages/core-js/modules/es.map.js), [`es.map.group-by`](./packages/core-js/modules/es.map.group-by.js), [`es.map.get-or-insert`](./packages/core-js/modules/es.map.get-or-insert.js) and [`es.map.get-or-insert-computed`](./packages/core-js/modules/es.map.get-or-insert-computed.js).
+Modules [`es.map.constructor`](./packages/core-js/modules/es.map.constructor.js) and [`es.map.group-by`](./packages/core-js/modules/es.map.group-by.js), [`es.map.get-or-insert`](./packages/core-js/modules/es.map.get-or-insert.js) and [`es.map.get-or-insert-computed`](./packages/core-js/modules/es.map.get-or-insert-computed.js).
+
 ```ts
 class Map {
   constructor(iterable?: Iterable<[key, value]>): Map;
