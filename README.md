@@ -1847,7 +1847,7 @@ new Set([1, 2, 3]).isSubsetOf(new Set([5, 4, 3, 2, 1]));    // => true
 new Set([5, 4, 3, 2, 1]).isSupersetOf(new Set([1, 2, 3]));  // => true
 ```
 ##### WeakMap[⬆](#index)
-Modules [`es.weak-map`](./packages/core-js/modules/es.weak-map.js), [`es.weak-map.get-or-insert`](./packages/core-js/modules/es.weak-map.get-or-insert.js) and [`es.weak-map.get-or-insert-computed`](./packages/core-js/modules/es.weak-map.get-or-insert-computed.js).
+Modules [`es.weak-map.constructor`](./packages/core-js/modules/es.weak-map.constructor.js), [`es.weak-map.get-or-insert`](./packages/core-js/modules/es.weak-map.get-or-insert.js) and [`es.weak-map.get-or-insert-computed`](./packages/core-js/modules/es.weak-map.get-or-insert-computed.js).
 ```ts
 class WeakMap {
   constructor(iterable?: Iterable<[object | nonRegisteredSymbol, value]>): WeakMap;
