@@ -22,26 +22,6 @@ export type Target =
   | 'rhino'
   | 'safari'
   | 'samsung'
-  | 'yandex-android'
-  /** `chrome-android` alias */
-  | 'and_chr'
-  /** `firefox-android` alias */
-  | 'and_ff'
-  /** `ie` alias */
-  | 'ie_mob'
-  /** `ios` alias */
-  | 'ios_saf'
-  /** `opera-android` alias */
-  | 'op_mob'
-  /** `quest` alias */
-  | 'oculus'
-  /** `react-native` alias */
-  | 'react'
-  /** `react-native` alias */
-  | 'reactnative'
-  /** @deprecated use `opera-android` instead */
-  | 'opera_mobile'
-  /** `yandex-android` alias */
-  | 'ya_android';
+  | 'yandex-android';
 
 export type TargetVersion = string;
