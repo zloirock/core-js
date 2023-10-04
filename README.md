@@ -1896,7 +1896,7 @@ let person = new Person('Vasya');
 person.getName();            // => 'Vasya'
 ```
 ##### WeakSet[⬆](#index)
-Modules [`es.weak-set`](./packages/core-js/modules/es.weak-set.js).
+Modules [`es.weak-set.constructor`](./packages/core-js/modules/es.weak-set.constructor.js).
 ```ts
 class WeakSet {
   constructor(iterable?: Iterable<object | nonRegisteredSymbol>): WeakSet;
