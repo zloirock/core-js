@@ -45,7 +45,6 @@ async function bundle({ bundled, minified, options = {} }) {
   // the map is written next to the minified file, so the map URL and the source URL are relative to its directory
   const { code, map } = await minify({ [toURL(path.relative(path.dirname(minifiedFile), bundledFile))]: source }, {
     ecma: 3,
-    ie8: true,
     safari10: true,
     keep_fnames: true,
     compress: {
