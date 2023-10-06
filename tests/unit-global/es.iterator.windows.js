@@ -1,4 +1,4 @@
-import { DESCRIPTORS, STRICT } from '../helpers/constants.js';
+import { STRICT } from '../helpers/constants.js';
 import { createIterator, observableReturn, withIndexSetter } from '../helpers/helpers.js';
 
 const { from } = Array;
@@ -89,7 +89,7 @@ QUnit.test('Iterator#windows with an exhausted source', assert => {
   }
 });
 
-if (DESCRIPTORS) QUnit.test('Iterator#windows copies a partial window over inherited setters', assert => {
+QUnit.test('Iterator#windows copies a partial window over inherited setters', assert => {
   const result = withIndexSetter(assert, install => {
     let count = 0;
     const iterator = {

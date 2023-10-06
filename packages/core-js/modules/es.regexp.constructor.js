@@ -1,5 +1,4 @@
 'use strict';
-var DESCRIPTORS = require('../internals/descriptors');
 var globalThis = require('../internals/global-this');
 var call = require('../internals/function-call');
 var uncurryThis = require('../internals/function-uncurry-this');
@@ -69,7 +68,7 @@ var CORRECT_NEW = new NativeRegExp(re1) !== re1;
 
 var MISSED_STICKY = stickyHelpers.MISSED_STICKY;
 var UNSUPPORTED_Y = stickyHelpers.UNSUPPORTED_Y;
-var sourceDescriptor = DESCRIPTORS && getOwnPropertyDescriptor(RegExpPrototype, 'source');
+var sourceDescriptor = getOwnPropertyDescriptor(RegExpPrototype, 'source');
 var nativeSource = sourceDescriptor && sourceDescriptor.get;
 var FIX_SOURCE = UNSUPPORTED_NCG || UNSUPPORTED_SOURCE;
 var PATCH_SOURCE = FIX_SOURCE && nativeSource && sourceDescriptor.configurable;
@@ -80,12 +79,12 @@ var USE_OWN_SOURCE = FIX_SOURCE && !PATCH_SOURCE && getNativeSource && (!nativeS
   return re.source !== 'a';
 }));
 
-var BASE_FORCED = DESCRIPTORS && (!CORRECT_NEW || MISSED_STICKY || UNSUPPORTED_DOT_ALL || FIX_SOURCE || fails(function () {
+var BASE_FORCED = !CORRECT_NEW || MISSED_STICKY || UNSUPPORTED_DOT_ALL || FIX_SOURCE || fails(function () {
   re2[MATCH] = false;
   // RegExp constructor can alter flags and IsRegExp works correct with @@match
   // eslint-disable-next-line sonarjs/inconsistent-function-call -- required for testing
   return NativeRegExp(re1) !== re1 || NativeRegExp(re2) === re2 || String(NativeRegExp(re1, 'i')) !== '/a/i';
-}));
+});
 
 // https://tc39.es/ecma262/#prod-RegExpIdentifierName
 var decodeGroupName = function (name) {

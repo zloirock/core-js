@@ -1,7 +1,7 @@
 // Some tests adopted from Test262 project and governed by the BSD license.
 // Copyright (c) 2012 Ecma International. All rights reserved.
 /* eslint-disable es/no-proxy, unicorn/escape-case -- testing */
-import { DESCRIPTORS, FREEZING, GLOBAL, REDEFINABLE_ARRAY_LENGTH_DESCRIPTOR, REDEFINABLE_PROTO, RHINO, V8_PROTO_READ_BUG } from '../helpers/constants.js';
+import { FREEZING, GLOBAL, REDEFINABLE_ARRAY_LENGTH_DESCRIPTOR, REDEFINABLE_PROTO, RHINO, V8_PROTO_READ_BUG } from '../helpers/constants.js';
 
 QUnit.test('JSON.parse', assert => {
   const { parse } = JSON;
@@ -192,7 +192,7 @@ QUnit.test('JSON.parse', assert => {
     assert.throws(() => parse(Object(sym), reviver), TypeError, `boxed symbol ${ note }`);
     if (typeof sym == 'symbol') {
       assert.throws(() => parse({ toString: () => sym }, reviver), TypeError, `object returning symbol ${ note }`);
-      if (DESCRIPTORS && String(defineProperty({}, Symbol.toPrimitive, { value: () => '1' })) === '1') {
+      if (String(defineProperty({}, Symbol.toPrimitive, { value: () => '1' })) === '1') {
         const customBoxed = defineProperty(Object(sym), Symbol.toPrimitive, {
           value: hint => hint === 'string' ? '1' : '0',
         });
@@ -232,17 +232,15 @@ QUnit.test('JSON.parse', assert => {
   }
 
   assert.deepEqual(parse('{"first\\u0020name":1}', (key, value) => key === 'first name' ? value + 1 : value), { 'first name': 2 }, 'reviver receives the decoded key');
-  if (DESCRIPTORS) {
-    let reads = 0;
-    const text = defineProperty({ toString: () => '{"first\\u0020name":1}' }, Symbol.toStringTag, {
-      get() {
-        reads++;
-        return 'Symbol';
-      },
-    });
-    assert.deepEqual(parse(text), { 'first name': 1 }, 'escaped key after string conversion');
-    assert.same(reads, 0, 'string conversion does not read @@toStringTag');
-  }
+  let reads = 0;
+  const text = defineProperty({ toString: () => '{"first\\u0020name":1}' }, Symbol.toStringTag, {
+    get() {
+      reads++;
+      return 'Symbol';
+    },
+  });
+  assert.deepEqual(parse(text), { 'first name': 1 }, 'escaped key after string conversion');
+  assert.same(reads, 0, 'string conversion does not read @@toStringTag');
 
   // V8 ~ Chrome 128-155 takes the name of an escaped key from an earlier object with the same preceding keys
   // https://issues.chromium.org/issues/521080746
@@ -277,46 +275,44 @@ QUnit.test('JSON.parse', assert => {
   assert.true(hasOwn(obj1, 'b'), 'reviver-object-get-prop-from-prototype-2');
   assert.same(obj1.b, 3, 'reviver-object-get-prop-from-prototype-3');
 
-  if (DESCRIPTORS) {
-    const arr2 = parse('[1, 2]', function (key, value) {
-      if (key !== '') assert.same(getOwnPropertyDescriptor(this, key)?.value, value, `descriptor for reviver index ${ key }`);
-      if (key === '0') defineProperty(this, '1', { configurable: false });
-      else if (key === '1') return 22;
-      return value;
-    });
-    assert.same(arr2[0], 1, 'reviver-array-non-configurable-prop-create-1');
-    assert.same(arr2[1], 2, 'reviver-array-non-configurable-prop-create-2');
+  const arr2 = parse('[1, 2]', function (key, value) {
+    if (key !== '') assert.same(getOwnPropertyDescriptor(this, key)?.value, value, `descriptor for reviver index ${ key }`);
+    if (key === '0') defineProperty(this, '1', { configurable: false });
+    if (key === '1') return 22;
+    return value;
+  });
+  assert.same(arr2[0], 1, 'reviver-array-non-configurable-prop-create-1');
+  assert.same(arr2[1], 2, 'reviver-array-non-configurable-prop-create-2');
 
-    const arr3 = parse('[1, 2]', function (key, value) {
-      if (key === '0') defineProperty(this, '1', { configurable: false });
-      else if (key === '1') return;
-      return value;
-    });
-    assert.same(arr3[0], 1, 'reviver-array-non-configurable-prop-delete-1');
-    assert.true(hasOwn(arr3, '1'), 'reviver-array-non-configurable-prop-delete-2');
-    assert.same(arr3[1], 2, 'reviver-array-non-configurable-prop-delete-3');
+  const arr3 = parse('[1, 2]', function (key, value) {
+    if (key === '0') defineProperty(this, '1', { configurable: false });
+    if (key === '1') return;
+    return value;
+  });
+  assert.same(arr3[0], 1, 'reviver-array-non-configurable-prop-delete-1');
+  assert.true(hasOwn(arr3, '1'), 'reviver-array-non-configurable-prop-delete-2');
+  assert.same(arr3[1], 2, 'reviver-array-non-configurable-prop-delete-3');
 
-    const obj2 = parse('{"a": 1, "b": 2}', function (key, value) {
-      if (key === 'a') defineProperty(this, 'b', { configurable: false });
-      else if (key === 'b') return 22;
-      return value;
-    });
-    assert.same(obj2.a, 1, 'reviver-object-non-configurable-prop-create-1');
-    assert.same(obj2.b, 2, 'reviver-object-non-configurable-prop-create-2');
+  const obj2 = parse('{"a": 1, "b": 2}', function (key, value) {
+    if (key === 'a') defineProperty(this, 'b', { configurable: false });
+    if (key === 'b') return 22;
+    return value;
+  });
+  assert.same(obj2.a, 1, 'reviver-object-non-configurable-prop-create-1');
+  assert.same(obj2.b, 2, 'reviver-object-non-configurable-prop-create-2');
 
-    const obj3 = parse('{"a": 1, "b": 2}', function (key, value) {
-      if (key === 'a') defineProperty(this, 'b', { configurable: false });
-      else if (key === 'b') return;
-      return value;
-    });
-    assert.same(obj3.a, 1, 'reviver-object-non-configurable-prop-delete-1');
-    assert.true(hasOwn(obj3, 'b'), 'reviver-object-non-configurable-prop-delete-2');
-    assert.same(obj3.b, 2, 'reviver-object-non-configurable-prop-delete-3');
+  const obj3 = parse('{"a": 1, "b": 2}', function (key, value) {
+    if (key === 'a') defineProperty(this, 'b', { configurable: false });
+    if (key === 'b') return;
+    return value;
+  });
+  assert.same(obj3.a, 1, 'reviver-object-non-configurable-prop-delete-1');
+  assert.true(hasOwn(obj3, 'b'), 'reviver-object-non-configurable-prop-delete-2');
+  assert.same(obj3.b, 2, 'reviver-object-non-configurable-prop-delete-3');
 
-    assert.throws(() => parse('[0,0]', function () {
-      defineProperty(this, '1', { get: () => { throw new EvalError('t262'); } });
-    }), EvalError, 'reviver-get-name-err');
-  }
+  assert.throws(() => parse('[0,0]', function () {
+    defineProperty(this, '1', { get: () => { throw new EvalError('t262'); } });
+  }), EvalError, 'reviver-get-name-err');
 
   if (FREEZING) {
     for (const array of [false, true]) {
@@ -329,7 +325,7 @@ QUnit.test('JSON.parse', assert => {
           calls.push(key);
           if (key === first) {
             if (change === 'delete') delete this[second];
-            else if (change === 'shorten') this.length = 1;
+            if (change === 'shorten') this.length = 1;
             preventExtensions(this);
           }
           return key === second ? 22 : value;
@@ -359,13 +355,13 @@ QUnit.test('JSON.parse', assert => {
 
   // Rhino's Reflect.deleteProperty does not delete array indices, https://github.com/mozilla/rhino/issues/2599
   if (!RHINO) for (const replacement of [[1], { 0: 1 }]) {
-    if (DESCRIPTORS) defineProperty(replacement, '1', { value: 2, enumerable: true });
+    defineProperty(replacement, '1', { value: 2, enumerable: true });
     const result = parse('{"before":0,"target":0}', function (key, value) {
       if (key === 'before') this.target = replacement;
       return key === '0' || key === '1' ? undefined : value;
     });
     assert.false(hasOwn(result.target, '0'), 'delete index of replacement holder');
-    if (DESCRIPTORS) assert.same(result.target[1], 2, 'preserve non-configurable index of replacement holder');
+    assert.same(result.target[1], 2, 'preserve non-configurable index of replacement holder');
   }
 
   if (typeof Proxy == 'function') {
@@ -421,10 +417,10 @@ QUnit.test('JSON.parse', assert => {
               return false;
             },
           });
-          function revive(key, value) {
+          const revive = function (key, value) {
             if (key === 'before') this.target = proxy;
             return key === name ? operation === 'deleteProperty' ? undefined : 2 : value;
-          }
+          };
           if (abrupt) {
             assert.throws(() => parse('{"before":0,"target":0}', revive), caught => caught === error, `proxy abrupt ${ operation } ${ array }`);
           } else {
@@ -459,10 +455,10 @@ QUnit.test('JSON.parse', assert => {
 QUnit.test('JSON.parse deeply nested containers', assert => {
   const { parse } = JSON;
   let depth = 5000;
-  function document(value) {
+  const document = value => {
     const layers = Array(depth + 1);
     return `${ layers.join('[{"child":') }${ value }${ layers.join('}]') }`;
-  }
+  };
   // Older native parsers limit nesting even for plain JSON.
   try { parse(document('{"leaf":0}')); } catch (error) {
     if (!(error instanceof RangeError)) throw error;
@@ -478,9 +474,7 @@ QUnit.test('JSON.parse deeply nested containers', assert => {
 QUnit.test('JSON.parse source access', assert => {
   const { parse } = JSON;
   const { hasOwn, keys } = Object;
-  function spy(k, v, { source: $source }) {
-    return source = $source;
-  }
+  const spy = (k, v, { source: $source }) => source = $source;
   let source;
   parse('1234', spy);
   assert.same(source, '1234', '1234');

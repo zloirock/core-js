@@ -1,5 +1,4 @@
 'use strict';
-var DESCRIPTORS = require('../internals/descriptors');
 var PROPER_FUNCTION_NAME = require('../internals/function-name').PROPER;
 var defineBuiltIn = require('../internals/define-built-in');
 var anObject = require('../internals/an-object');
@@ -21,20 +20,13 @@ var nativeToString = RegExpPrototype[TO_STRING];
 var NOT_GENERIC = fails(function () { return nativeToString.call({ source: 'a', flags: 'b' }) !== '/a/b'; });
 // FF44- RegExp#toString has a wrong name
 var INCORRECT_NAME = PROPER_FUNCTION_NAME && nativeToString.name !== TO_STRING;
-// IE8- cannot report the attributes of a RegExp's own source.
-var LEGACY_READ_ONLY_SOURCE = !DESCRIPTORS && fails(function () {
-  var re = /a/;
-  re.source = 'b';
-  return re.source !== 'b';
-});
 var hasReadOnlySource = function (re) {
-  if (!DESCRIPTORS) return LEGACY_READ_ONLY_SOURCE;
   var own = getOwnPropertyDescriptor(re, 'source');
   return own && !own.configurable && own.writable === false;
 };
 var READ_ONLY_SOURCE = (UNSUPPORTED_NCG || UNSUPPORTED_SOURCE) && hasReadOnlySource(new RegExp());
 // V8 5.0 (Chrome 50, NodeJS 6.0 - 6.4) skips public `source` and `flags` on RegExp instances
-var IGNORES_REGEXP_PROPERTIES = DESCRIPTORS && !NOT_GENERIC && fails(function () {
+var IGNORES_REGEXP_PROPERTIES = !NOT_GENERIC && fails(function () {
   var re = /a/;
   if (hasReadOnlySource(re)) return false;
   defineProperty(re, 'source', { value: 'b' });

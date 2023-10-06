@@ -1,5 +1,4 @@
 import {
-  DESCRIPTORS,
   GLOBAL,
   NATIVE,
   TYPED_ARRAYS,
@@ -7,7 +6,7 @@ import {
 } from '../helpers/constants.js';
 import defineProperty from 'core-js-pure/es/object/define-property';
 
-if (DESCRIPTORS) QUnit.test('%TypedArrayPrototype%.set', assert => {
+QUnit.test('%TypedArrayPrototype%.set', assert => {
   // we can't implement %TypedArrayPrototype% in all engines, so run all tests for each typed array constructor
   for (const { name, TypedArray } of TYPED_ARRAYS) {
     const { set } = TypedArray.prototype;

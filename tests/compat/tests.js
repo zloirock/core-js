@@ -63,23 +63,9 @@ var ITERATOR_RESULT_CHECK_SUPPORT = function () {
   }
 };
 
-var DESCRIPTORS_SUPPORT = function () {
-  return Object.defineProperty({}, 'a', {
-    get: function () { return 7; }
-  }).a === 7;
-};
-
-var DESCRIPTORS = function () {
-  try {
-    return DESCRIPTORS_SUPPORT();
-  } catch (error) {
-    return false;
-  }
-}();
-
 var OBJECT_ENUMERATION_SUPPORT = function (name) {
   var method = Object[name];
-  if (!method || !DESCRIPTORS) return !!method;
+  if (!method) return false;
   var defineProperty = Object.defineProperty;
   var read = '';
   var source = { a: 1, b: 2, c: 3 };
@@ -364,12 +350,10 @@ function createArrayMethodNegativeZeroTest(METHOD_NAME) {
 function createSpliceTestObject() {
   // eslint-disable-next-line math/prefer-number-max-safe-integer -- also used in engines without Number.MAX_SAFE_INTEGER
   var O = { length: 0x1FFFFFFFFFFFFF };
-  if (DESCRIPTORS) {
-    var stop = function () { throw new Error('Unexpected index access'); };
-    var guard = { get: stop, set: stop };
-    Object.defineProperty(O, 0, guard);
-    Object.defineProperty(O, O.length - 3, guard);
-  }
+  var stop = function () { throw new Error('Unexpected index access'); };
+  var guard = { get: stop, set: stop };
+  Object.defineProperty(O, 0, guard);
+  Object.defineProperty(O, O.length - 3, guard);
   return O;
 }
 
@@ -580,13 +564,11 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       !Error.isError(Object.create(Error.prototype));
   },
   'es.error.to-string': function () {
-    if (DESCRIPTORS) {
-      // Chrome 32- incorrectly call accessor
-      var object = Object.create(Object.defineProperty({}, 'name', { get: function () {
-        return this === object;
-      } }));
-      if (Error.prototype.toString.call(object) !== 'true') return false;
-    }
+    // Chrome 32- incorrectly call accessor
+    var object = Object.create(Object.defineProperty({}, 'name', { get: function () {
+      return this === object;
+    } }));
+    if (Error.prototype.toString.call(object) !== 'true') return false;
     // FF10- does not properly handle non-strings
     return Error.prototype.toString.call({ message: 1, name: 2 }) === '2: 1'
       // IE8 does not properly handle defaults
@@ -1386,10 +1368,10 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     return Object.create;
   },
   'es.object.define-getter': OBJECT_PROTOTYPE_ACCESSORS_SUPPORT,
-  'es.object.define-properties': [DESCRIPTORS_SUPPORT, V8_PROTOTYPE_DEFINE_BUG, function () {
+  'es.object.define-properties': [V8_PROTOTYPE_DEFINE_BUG, function () {
     return Object.defineProperties;
   }],
-  'es.object.define-property': [DESCRIPTORS_SUPPORT, V8_PROTOTYPE_DEFINE_BUG],
+  'es.object.define-property': V8_PROTOTYPE_DEFINE_BUG,
   'es.object.define-setter': OBJECT_PROTOTYPE_ACCESSORS_SUPPORT,
   'es.object.entries': function () {
     return OBJECT_ENUMERATION_SUPPORT('entries');
@@ -1400,9 +1382,9 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
   'es.object.from-entries': function () {
     return Object.fromEntries;
   },
-  'es.object.get-own-property-descriptor': [DESCRIPTORS_SUPPORT, function () {
+  'es.object.get-own-property-descriptor': function () {
     return Object.getOwnPropertyDescriptor('qwe', '0');
-  }],
+  },
   'es.object.get-own-property-descriptors': function () {
     return Object.getOwnPropertyDescriptors;
   },
@@ -2636,7 +2618,6 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
   'web.self': function () {
     // eslint-disable-next-line no-restricted-globals -- safe
     if (self !== GLOBAL) return false;
-    if (!DESCRIPTORS) return true;
     var descriptor = Object.getOwnPropertyDescriptor(GLOBAL, 'self');
     if (!descriptor.get || !descriptor.enumerable) return false;
     try {

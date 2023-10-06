@@ -1,4 +1,4 @@
-import { DESCRIPTORS, STRICT } from '../helpers/constants.js';
+import { STRICT } from '../helpers/constants.js';
 
 QUnit.test('Array#uniqueBy', assert => {
   const { uniqueBy } = Array.prototype;
@@ -52,12 +52,10 @@ QUnit.test('Array#uniqueBy', assert => {
     assert.throws(() => uniqueBy.call(undefined), TypeError);
   }
   assert.true(Array.prototype[Symbol.unscopables].uniqueBy, 'In Array#@@unscopables');
-  if (DESCRIPTORS) {
-    assert.deepEqual(Object.getOwnPropertyDescriptor(Array.prototype[Symbol.unscopables], 'uniqueBy'), {
-      value: true,
-      writable: true,
-      enumerable: true,
-      configurable: true,
-    }, 'Array#@@unscopables descriptor');
-  }
+  assert.deepEqual(Object.getOwnPropertyDescriptor(Array.prototype[Symbol.unscopables], 'uniqueBy'), {
+    value: true,
+    writable: true,
+    enumerable: true,
+    configurable: true,
+  }, 'Array#@@unscopables descriptor');
 });

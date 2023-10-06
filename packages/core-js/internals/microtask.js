@@ -6,7 +6,6 @@ var bind = require('../internals/function-bind-context');
 var isCallable = require('../internals/is-callable');
 var macrotask = require('../internals/task').set;
 var Queue = require('../internals/queue');
-var DESCRIPTORS = require('../internals/descriptors');
 var IS_PURE = require('../internals/is-pure');
 var IS_IOS = require('../internals/environment-is-ios');
 var IS_IOS_PEBBLE = require('../internals/environment-is-ios-pebble');
@@ -26,7 +25,7 @@ var microtask, notify, toggle, node, promise, then, $setTimeout;
 var RN_NATIVE_QUEUE = !IS_NODE && (globalThis.RN$Bridgeless === true || globalThis.RN$enableMicrotasksInReact === true);
 var IS_REACT_NATIVE = RN_NATIVE_QUEUE || !IS_NODE && navigator && navigator.product === 'ReactNative';
 
-if (DESCRIPTORS && !RN_NATIVE_QUEUE) {
+if (!RN_NATIVE_QUEUE) {
   // Workers inherit `queueMicrotask`. Stop at accessors to avoid the Node.js 11 warning.
   // eslint-disable-next-line es/no-object-getprototypeof -- safe
   var getPrototypeOf = Object.getPrototypeOf;

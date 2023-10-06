@@ -1,6 +1,5 @@
 'use strict';
 var $ = require('../internals/export');
-var DESCRIPTORS = require('../internals/descriptors');
 var globalThis = require('../internals/global-this');
 var getBuiltIn = require('../internals/get-built-in');
 var uncurryThis = require('../internals/function-uncurry-this');
@@ -20,9 +19,9 @@ var V8_VERSION = require('../internals/environment-v8-version');
 
 // In Chrome < 25 and NodeJS 0.10, only the descriptor exposes an own `__proto__` value.
 // Chrome 25-27 does not allow redefining this property.
-var V8_PROTO_READ_BUG = DESCRIPTORS && V8_VERSION && V8_VERSION < 25;
+var V8_PROTO_READ_BUG = V8_VERSION && V8_VERSION < 25;
 // Safari <= 5.1 reports `__proto__` as own even before the first definition and ignores redefinitions.
-var SPECIAL_OWN_PROTO = DESCRIPTORS && hasOwn({}, '__proto__');
+var SPECIAL_OWN_PROTO = hasOwn({}, '__proto__');
 
 var JSON = globalThis.JSON;
 var Reflect = globalThis.Reflect;
@@ -135,15 +134,13 @@ var internalizeProperty = function (object, key, value, original) {
   }
   var update;
   // exact Proxy semantics require correct Reflect operations
-  if (DESCRIPTORS) {
-    var descriptor = getOwnPropertyDescriptor(object, key);
-    if (descriptor) {
-      if (!descriptor.configurable) return;
-      update = original && descriptor.enumerable && hasOwn(descriptor, 'writable') && descriptor.writable;
-    } else if (value !== undefined) {
-      if (isExtensible && !isExtensible(object)) return;
-      if (isArray(object) && key >= object.length && !getOwnPropertyDescriptor(object, 'length').writable) return;
-    }
+  var descriptor = getOwnPropertyDescriptor(object, key);
+  if (descriptor) {
+    if (!descriptor.configurable) return;
+    update = original && descriptor.enumerable && hasOwn(descriptor, 'writable') && descriptor.writable;
+  } else if (value !== undefined) {
+    if (isExtensible && !isExtensible(object)) return;
+    if (isArray(object) && key >= object.length && !getOwnPropertyDescriptor(object, 'length').writable) return;
   }
   if (value === undefined) delete object[key];
   else setProperty(object, key, value, update);

@@ -1,4 +1,3 @@
-import { DESCRIPTORS } from '../helpers/constants.js';
 import { withIndexSetter } from '../helpers/helpers.js';
 import $try from 'core-js-pure/es/promise/try';
 import bind from 'core-js-pure/es/function/bind';
@@ -77,7 +76,7 @@ QUnit.test('Promise.try, method from direct entry, with null context', assert =>
   });
 });
 
-if (DESCRIPTORS) QUnit.test('Promise.try copies arguments over inherited setters', assert => {
+QUnit.test('Promise.try copies arguments over inherited setters', assert => {
   const result = withIndexSetter(assert, install => {
     install();
     return Promise.try((a, b) => {

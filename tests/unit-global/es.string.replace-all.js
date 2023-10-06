@@ -1,4 +1,4 @@
-import { DESCRIPTORS, STRICT_CALL } from '../helpers/constants.js';
+import { STRICT_CALL } from '../helpers/constants.js';
 
 QUnit.test('String#replaceAll', assert => {
   const { replaceAll } = String.prototype;
@@ -47,7 +47,7 @@ QUnit.test('String#replaceAll', assert => {
   assert.throws(() => 'b.b.b.b.b'.replaceAll(/\./, 'a'), TypeError);
   // eslint-disable-next-line unicorn/prefer-string-replace-all -- required for testing
   assert.same('b.b.b.b.b'.replaceAll(/\./g, 'a'), 'babababab');
-  if (DESCRIPTORS) assert.same('a\nb a\nb'.replaceAll(RegExp('a.b', 'gs'), 'X'), 'X X', 'dotAll');
+  assert.same('a\nb a\nb'.replaceAll(RegExp('a.b', 'gs'), 'X'), 'X X', 'dotAll');
   // Rhino 1.7.15-1.8.1 ignores `Symbol.match` on ordinary objects.
   const nonGlobalLike = {
     [Symbol.match]: true,

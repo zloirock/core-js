@@ -1,6 +1,6 @@
 // TODO: fix escaping in regexps
 /* eslint-disable regexp/prefer-regexp-exec -- required for testing */
-import { DESCRIPTORS, GLOBAL, NATIVE, STRICT } from '../helpers/constants.js';
+import { GLOBAL, NATIVE, STRICT } from '../helpers/constants.js';
 
 const Symbol = GLOBAL.Symbol || {};
 
@@ -238,20 +238,18 @@ QUnit.test('RegExp#@@match delegates to exec', assert => {
   assert.throws(() => re[Symbol.match]('abc'));
 
   // The ChakraCore Unicode workaround also handles plain regexps.
-  if (DESCRIPTORS) {
-    let reads = 0;
-    re = /b/g;
-    Object.defineProperty(re, 'exec', { get() {
-      reads++;
-      return RegExp.prototype.exec;
-    } });
-    assert.same('xyz'.match(re), null);
-    assert.same(reads, 1, 'one exec lookup on a miss');
-    if (GLOBAL.process?.jsEngine === 'chakracore') {
-      reads = 0;
-      assert.arrayEqual('abc'.match(re), ['b']);
-      assert.same(reads, 2, 'one exec lookup per attempt');
-    }
+  let reads = 0;
+  re = /b/g;
+  Object.defineProperty(re, 'exec', { get() {
+    reads++;
+    return RegExp.prototype.exec;
+  } });
+  assert.same('xyz'.match(re), null);
+  assert.same(reads, 1, 'one exec lookup on a miss');
+  if (GLOBAL.process?.jsEngine === 'chakracore') {
+    reads = 0;
+    assert.arrayEqual('abc'.match(re), ['b']);
+    assert.same(reads, 2, 'one exec lookup per attempt');
   }
 });
 
@@ -284,20 +282,18 @@ QUnit.test('RegExp#@@match global+unicode empty match at string end', assert => 
 });
 
 QUnit.test('String#match with emulated RegExp features', assert => {
-  if (DESCRIPTORS) {
-    assert.same('a\nb'.match(RegExp('a.b', 's'))?.[0], 'a\nb', 'dotAll');
-    assert.arrayEqual('a\nb a\nb'.match(RegExp('a.b', 'gs')), ['a\nb', 'a\nb'], 'dotAll, global');
-    assert.same('bab'.match(Object.freeze(RegExp('a.', 's')))?.[0], 'ab', 'dotAll, frozen');
-    assert.same('x2020'.match(RegExp('(?<year>\\d{4})'))?.groups?.year, '2020', 'named groups');
-    assert.same('ba'.match(RegExp('a', 'y')), null, 'sticky');
-    const sticky = RegExp('b', 'y');
-    sticky.lastIndex = 1;
-    assert.same('ab'.match(sticky)?.[0], 'b', 'sticky, lastIndex');
-    // eslint-disable-next-line regexp/no-empty-group, sonarjs/stateful-regex -- required for testing
-    assert.arrayEqual('a'.match(RegExp('(?:)', 'gy')), ['', ''], 'sticky, global, empty match');
-    // eslint-disable-next-line sonarjs/stateful-regex -- required for testing
-    assert.arrayEqual('ab'.match(RegExp('a|\\bb', 'gy')), ['a'], 'sticky, global, word boundary');
-  }
+  assert.same('a\nb'.match(RegExp('a.b', 's'))?.[0], 'a\nb', 'dotAll');
+  assert.arrayEqual('a\nb a\nb'.match(RegExp('a.b', 'gs')), ['a\nb', 'a\nb'], 'dotAll, global');
+  assert.same('bab'.match(Object.freeze(RegExp('a.', 's')))?.[0], 'ab', 'dotAll, frozen');
+  assert.same('x2020'.match(RegExp('(?<year>\\d{4})'))?.groups?.year, '2020', 'named groups');
+  assert.same('ba'.match(RegExp('a', 'y')), null, 'sticky');
+  const sticky = RegExp('b', 'y');
+  sticky.lastIndex = 1;
+  assert.same('ab'.match(sticky)?.[0], 'b', 'sticky, lastIndex');
+  // eslint-disable-next-line regexp/no-empty-group, sonarjs/stateful-regex -- required for testing
+  assert.arrayEqual('a'.match(RegExp('(?:)', 'gy')), ['', ''], 'sticky, global, empty match');
+  // eslint-disable-next-line sonarjs/stateful-regex -- required for testing
+  assert.arrayEqual('ab'.match(RegExp('a|\\bb', 'gy')), ['a'], 'sticky, global, word boundary');
   const { exec } = RegExp.prototype;
   let calls = 0;
   // eslint-disable-next-line no-extend-native -- required for testing

@@ -1,4 +1,3 @@
-import { DESCRIPTORS } from '../helpers/constants.js';
 import { createIterator, nativeSubclass } from '../helpers/helpers.js';
 
 const { create, getPrototypeOf } = Object;
@@ -53,7 +52,7 @@ QUnit.test('Iterator#@@toStringTag', assert => {
   assert.nonWritable(getPrototypeOf(helper), Symbol.toStringTag);
 });
 
-if (DESCRIPTORS) QUnit.test('Iterator.prototype setters', assert => {
+QUnit.test('Iterator.prototype setters', assert => {
   const { prototype } = Iterator;
   for (const key of ['constructor', Symbol.toStringTag]) {
     const value = prototype[key];

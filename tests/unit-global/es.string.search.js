@@ -1,4 +1,4 @@
-import { DESCRIPTORS, GLOBAL, RHINO, STRICT } from '../helpers/constants.js';
+import { GLOBAL, RHINO, STRICT } from '../helpers/constants.js';
 
 const Symbol = GLOBAL.Symbol || {};
 
@@ -155,26 +155,24 @@ QUnit.test('RegExp#@@search restores negative zero after custom exec', assert =>
   // V8 5.1-5.4 and ChakraCore read lastIndex only once and write it even when it stays at +0.
   // https://github.com/chakra-core/ChakraCore/issues/5388 (consolidated into #6390)
   // https://github.com/chakra-core/ChakraCore/issues/6612
-  if (DESCRIPTORS) {
-    let reads = 0;
-    let writes = 0;
-    const receiver = { exec() { return null; } };
-    Object.defineProperty(receiver, 'lastIndex', {
-      get() {
-        reads++;
-        return 0;
-      },
-      set() {
-        writes++;
-      },
-    });
-    re[Symbol.search].call(receiver, 'a');
-    assert.same(reads, 2, 'read lastIndex before and after exec');
-    assert.same(writes, 0, 'skip both writes when lastIndex stays at +0');
-  }
+  let reads = 0;
+  let writes = 0;
+  const receiver = { exec() { return null; } };
+  Object.defineProperty(receiver, 'lastIndex', {
+    get() {
+      reads++;
+      return 0;
+    },
+    set() {
+      writes++;
+    },
+  });
+  re[Symbol.search].call(receiver, 'a');
+  assert.same(reads, 2, 'read lastIndex before and after exec');
+  assert.same(writes, 0, 'skip both writes when lastIndex stays at +0');
 });
 
-if (DESCRIPTORS) QUnit.test('RegExp#@@search with a non-writable lastIndex', assert => {
+QUnit.test('RegExp#@@search with a non-writable lastIndex', assert => {
   const frozen = /b/;
   Object.defineProperty(frozen, 'lastIndex', { writable: false });
   // Propagate errors from native exec. FF 49-54 and Hermes < 0.3 reset lastIndex on a miss even without g or y.
@@ -228,10 +226,8 @@ QUnit.test('RegExp#@@search remains writable', assert => {
 });
 
 QUnit.test('String#search with emulated RegExp features', assert => {
-  if (DESCRIPTORS) {
-    assert.same('xa\nb'.search(RegExp('a.b', 's')), 1, 'dotAll');
-    assert.same('ba'.search(RegExp('a', 'y')), -1, 'sticky');
-  }
+  assert.same('xa\nb'.search(RegExp('a.b', 's')), 1, 'dotAll');
+  assert.same('ba'.search(RegExp('a', 'y')), -1, 'sticky');
   const { exec } = RegExp.prototype;
   let calls = 0;
   // eslint-disable-next-line no-extend-native -- required for testing

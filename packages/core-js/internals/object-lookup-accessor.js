@@ -1,6 +1,5 @@
 'use strict';
 var $ = require('../internals/export');
-var DESCRIPTORS = require('../internals/descriptors');
 var USE_SYMBOL_AS_UID = require('../internals/use-symbol-as-uid');
 var FORCED = require('../internals/object-prototype-accessors-forced');
 var toObject = require('../internals/to-object');
@@ -11,7 +10,6 @@ var hasOwn = require('../internals/has-own-property');
 
 // `Object.prototype.{ __lookupGetter__, __lookupSetter__ }` methods
 module.exports = function (IS_SETTER) {
-  if (!DESCRIPTORS) return;
   var field = IS_SETTER ? 'set' : 'get';
 
   var lookup = function (that, P) {

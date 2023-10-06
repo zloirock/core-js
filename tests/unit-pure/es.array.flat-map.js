@@ -1,4 +1,4 @@
-import { DESCRIPTORS, PROTO, STRICT } from '../helpers/constants.js';
+import { PROTO, STRICT } from '../helpers/constants.js';
 import { createSpeciesShrinkingArray } from '../helpers/helpers.js';
 
 import Symbol from 'core-js-pure/es/symbol';
@@ -39,7 +39,7 @@ QUnit.test('Array#flatMap', assert => {
     return { foo: 1 };
   } };
   assert.same(flatMap(array, it => it).foo, 1, '@@species');
-  if (DESCRIPTORS && PROTO) {
+  if (PROTO) {
     assert.same(flatMap(createSpeciesShrinkingArray(), it => it)[1], 'inherited', 'copies inherited elements after species lookup');
   }
 });

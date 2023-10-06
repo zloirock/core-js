@@ -1,4 +1,3 @@
-import { DESCRIPTORS } from '../helpers/constants.js';
 import { withIndexSetter } from '../helpers/helpers.js';
 
 QUnit.test('Promise.try', assert => {
@@ -69,7 +68,7 @@ QUnit.test('Promise.try, without constructor context', assert => {
   assert.throws(() => promiseTry.call(null, () => 42), TypeError, 'Throws if called with null as this');
 });
 
-if (DESCRIPTORS) QUnit.test('Promise.try copies arguments over inherited setters', assert => {
+QUnit.test('Promise.try copies arguments over inherited setters', assert => {
   const result = withIndexSetter(assert, install => {
     install();
     return Promise.try((a, b) => {

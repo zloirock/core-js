@@ -10,7 +10,6 @@ var lengthOfArrayLike = require('../internals/length-of-array-like');
 var deletePropertyOrThrow = require('../internals/delete-property-or-throw');
 var toString = require('../internals/to-string');
 var fails = require('../internals/fails');
-var DESCRIPTORS = require('../internals/descriptors');
 var internalSort = require('../internals/array-sort');
 var arrayMethodIsStrict = require('../internals/array-method-is-strict');
 var FF = require('../internals/environment-ff-version');
@@ -72,7 +71,7 @@ var STABLE_SORT = !fails(function () {
 // https://github.com/tc39/ecma262/pull/4103
 // Firefox < 52 (in 46 - 51 with a non-numeric comparator; in 15 unconditionally),
 // Ladybird < 2026.48.0, Hermes and Rhino access index 0 for length 1
-var ACCESSES_SINGLE_ELEMENT = STABLE_SORT && DESCRIPTORS && fails(function () {
+var ACCESSES_SINGLE_ELEMENT = STABLE_SORT && fails(function () {
   var noop = function () { return 0; };
   // eslint-disable-next-line no-throw-literal -- needed for testing
   var descriptor = { get: function () { throw 1; } };

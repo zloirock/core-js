@@ -1,4 +1,4 @@
-import { DESCRIPTORS, FREEZING, BUN, GLOBAL } from '../helpers/constants.js';
+import { FREEZING, BUN, GLOBAL } from '../helpers/constants.js';
 import rawJSON from 'core-js-pure/es/json/raw-json';
 import stringify from 'core-js-pure/es/json/stringify';
 import defineProperty from 'core-js-pure/es/object/define-property';
@@ -28,17 +28,15 @@ QUnit.test('JSON.rawJSON', assert => {
     }), '1', 'created in toJSON');
     assert.same(calls, 1, 'toJSON called once');
 
-    if (DESCRIPTORS) {
-      calls = 0;
-      assert.same(stringify(defineProperty({}, 'a', {
-        enumerable: true,
-        get() {
-          calls += 1;
-          return rawJSON('1');
-        },
-      })), '{"a":1}', 'created in getter');
-      assert.same(calls, 1, 'getter called once');
-    }
+    calls = 0;
+    assert.same(stringify(defineProperty({}, 'a', {
+      enumerable: true,
+      get() {
+        calls += 1;
+        return rawJSON('1');
+      },
+    })), '{"a":1}', 'created in getter');
+    assert.same(calls, 1, 'getter called once');
 
     calls = 0;
     assert.same(stringify({ a: 0 }, (key, value) => {

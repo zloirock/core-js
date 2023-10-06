@@ -1,4 +1,4 @@
-import { DESCRIPTORS, PROTO, STRICT } from '../helpers/constants.js';
+import { PROTO, STRICT } from '../helpers/constants.js';
 import { createSpeciesShrinkingArray } from '../helpers/helpers.js';
 
 QUnit.test('Array#map', assert => {
@@ -33,7 +33,7 @@ QUnit.test('Array#map', assert => {
   } };
   // eslint-disable-next-line es/no-nonstandard-array-prototype-properties -- @@species
   assert.same(array.map(Boolean).foo, 1, '@@species');
-  const descriptor = DESCRIPTORS && Object.getOwnPropertyDescriptor(Array, Symbol.species);
+  const descriptor = Object.getOwnPropertyDescriptor(Array, Symbol.species);
   if (descriptor && descriptor.configurable) {
     Object.defineProperty(Array, Symbol.species, { configurable: true, get: () => function () {
       return { foo: 1 };
@@ -45,7 +45,7 @@ QUnit.test('Array#map', assert => {
       Object.defineProperty(Array, Symbol.species, descriptor);
     }
   }
-  if (DESCRIPTORS && PROTO) {
+  if (PROTO) {
     assert.same(createSpeciesShrinkingArray().map(it => it)[2], 'inherited', 'copies inherited elements after species lookup');
   }
 });

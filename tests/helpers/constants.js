@@ -1,15 +1,5 @@
 import defineProperty from 'core-js-pure/es/object/define-property';
 
-export const DESCRIPTORS = !!(() => {
-  try {
-    return defineProperty({}, 'a', {
-      get() {
-        return 7;
-      },
-    }).a === 7;
-  } catch { /* empty */ }
-})();
-
 // V8 < 4.9 (Chrome < 49, Node < 6) cannot preserve property order when collecting non-enumerable keys.
 export const OBJECT_NAMES_ORDER = (() => {
   try {
@@ -76,11 +66,6 @@ export const SAFARI_NAMED_GROUPS_PROTOTYPE_BUG = /Version\/(?:11\.1|12|13\.0)\D.
 // Safari 11.1-13.1 / iOS 11.3-13.7 native named groups read `\k` without a valid reference, like `\k<unknown>`, as `k`.
 // https://bugs.webkit.org/show_bug.cgi?id=178175
 export const SAFARI_NAMED_REFERENCE_BUG = /Version\/(?:11\.1|1[23])\D.*Safari\/|(?:iPad|iPhone|iPod).*OS (?:11_[34]|1[23])\D/.test(GLOBAL.navigator?.userAgent);
-
-const IE_DOCUMENT_MODE = +(GLOBAL.document?.documentMode || 0);
-// IE8- document modes: `window` stored in a property of `window`, like `globalThis` or native `self`,
-// reads back as `document.parentWindow`, a wrapper that is `!== window`.
-export const IE8_WINDOW_WRAPPER = IE_DOCUMENT_MODE > 0 && IE_DOCUMENT_MODE < 9;
 
 // Rhino's Reflect.ownKeys moves proxy symbol keys after string keys.
 export const RHINO = Object.prototype.toString.call(GLOBAL.Continuation?.prototype) === '[object Continuation]';
@@ -273,7 +258,7 @@ export const CORRECT_PROTOTYPE_GETTER = !function () {
 }();
 
 // FF < 23 bug
-export const REDEFINABLE_ARRAY_LENGTH_DESCRIPTOR = DESCRIPTORS && !function () {
+export const REDEFINABLE_ARRAY_LENGTH_DESCRIPTOR = !function () {
   try {
     defineProperty([], 'length', { writable: false });
   } catch {

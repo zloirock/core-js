@@ -2,7 +2,6 @@
 var getBuiltIn = require('../internals/get-built-in');
 var fails = require('../internals/fails');
 var wellKnownSymbol = require('../internals/well-known-symbol');
-var DESCRIPTORS = require('../internals/descriptors');
 var ENVIRONMENT = require('../internals/environment');
 var IS_PURE = require('../internals/is-pure');
 
@@ -37,7 +36,7 @@ module.exports = !fails(function () {
   // https://issues.chromium.org/issues/40278437
   params2['delete']('b', undefined);
   return (IS_PURE && (!url.toJSON || !params2.has('a', 1) || params2.has('a', 2) || !params2.has('a', undefined) || params2.has('b')))
-    || (!params.size && (IS_PURE || !DESCRIPTORS))
+    || (!params.size && IS_PURE)
     || !params.sort
     || url.href !== 'https://a/c%20d?a=1&c=3'
     || params.get('c') !== '3'
