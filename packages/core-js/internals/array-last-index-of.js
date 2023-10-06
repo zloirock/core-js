@@ -2,7 +2,7 @@
 /* eslint-disable es/no-array-prototype-lastindexof -- safe */
 var apply = require('../internals/function-apply');
 var hasIndex = require('../internals/array-has-index');
-var isArray = require('../internals/is-array');
+var isArray = Array.isArray;
 var requireObjectCoercible = require('../internals/require-object-coercible');
 var toIndexedObject = require('../internals/to-indexed-object');
 var toIntegerOrInfinity = require('../internals/to-integer-or-infinity');

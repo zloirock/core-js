@@ -6,7 +6,6 @@ var uncurryThis = require('../internals/function-uncurry-this');
 var call = require('../internals/function-call');
 var isCallable = require('../internals/is-callable');
 var isObject = require('../internals/is-object');
-var isArray = require('../internals/is-array');
 var hasOwn = require('../internals/has-own-property');
 var sameValue = require('../internals/same-value');
 var toString = require('../internals/to-string');
@@ -23,6 +22,7 @@ var V8_PROTO_READ_BUG = V8_VERSION && V8_VERSION < 25;
 // Safari <= 5.1 reports `__proto__` as own even before the first definition and ignores redefinitions.
 var SPECIAL_OWN_PROTO = hasOwn({}, '__proto__');
 
+var isArray = Array.isArray;
 var JSON = globalThis.JSON;
 var Reflect = globalThis.Reflect;
 var Number = globalThis.Number;

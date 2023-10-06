@@ -4,7 +4,6 @@ var globalThis = require('../internals/global-this');
 var fails = require('../internals/fails');
 var hasIndex = require('../internals/array-has-index');
 var hasOwn = require('../internals/has-own-property');
-var isArray = require('../internals/is-array');
 var toAbsoluteIndex = require('../internals/to-absolute-index');
 var lengthOfArrayLike = require('../internals/length-of-array-like');
 var toIndexedObject = require('../internals/to-indexed-object');
@@ -28,6 +27,7 @@ var versions = V8_VERSION === 1 && globalThis.process && globalThis.process.vers
 var CHECK_PROTOTYPES = V8_VERSION >= 25 && V8_VERSION < 40 || versions && /^3\.(?:1[5-9]|2\d)\./.test(versions.v8);
 var ObjectPrototype = Object.prototype;
 var $Array = Array;
+var isArray = Array.isArray;
 var ArrayPrototype = $Array.prototype;
 var SPECIES = wellKnownSymbol('species');
 var max = Math.max;

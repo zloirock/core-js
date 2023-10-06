@@ -5,7 +5,6 @@ import Symbol from 'core-js-pure/es/symbol';
 import create from 'core-js-pure/es/object/create';
 import defineProperty from 'core-js-pure/es/object/define-property';
 import setPrototypeOf from 'core-js-pure/es/object/set-prototype-of';
-import isArray from 'core-js-pure/es/array/is-array';
 import slice from 'core-js-pure/es/array/slice';
 
 QUnit.test('Array#slice', assert => {
@@ -30,7 +29,7 @@ QUnit.test('Array#slice', assert => {
   assert.deepEqual(slice(string, -2, -3), []);
   const list = GLOBAL.document && document.body && document.body.childNodes;
   if (list) {
-    assert.returns(() => isArray(slice(list)), true, 'works with NodeList');
+    assert.returns(() => Array.isArray(slice(list)), true, 'works with NodeList');
   }
   if (STRICT_CALL) {
     assert.throws(() => slice(null), TypeError);
