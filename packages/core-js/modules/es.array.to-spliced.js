@@ -4,7 +4,6 @@ var apply = require('../internals/function-apply');
 var addToUnscopables = require('../internals/add-to-unscopables');
 var doesNotExceedSafeInteger = require('../internals/does-not-exceed-safe-integer');
 var hasOwn = require('../internals/has-own-property');
-var isArray = require('../internals/is-array');
 var lengthOfArrayLike = require('../internals/length-of-array-like');
 var toAbsoluteIndex = require('../internals/to-absolute-index');
 var toIndexedObject = require('../internals/to-indexed-object');
@@ -13,6 +12,7 @@ var createProperty = require('../internals/create-property');
 var createSpliceTestObject = require('../internals/array-splice-test-object');
 
 var $Array = Array;
+var isArray = Array.isArray;
 var max = Math.max;
 var min = Math.min;
 var nativeToSpliced;

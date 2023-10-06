@@ -2,7 +2,6 @@ import { GLOBAL, PROTO, STRICT } from '../helpers/constants.js';
 import { createInheritingArray, createSpeciesShrinkingArray } from '../helpers/helpers.js';
 
 import Symbol from 'core-js-pure/es/symbol';
-import isArray from 'core-js-pure/es/array/is-array';
 import slice from 'core-js-pure/es/array/slice';
 
 QUnit.test('Array#slice', assert => {
@@ -23,7 +22,7 @@ QUnit.test('Array#slice', assert => {
   assert.deepEqual(slice(string, -2, -3), []);
   const list = GLOBAL.document && document.body && document.body.childNodes;
   if (list) {
-    assert.returns(() => isArray(slice(list)), true, 'works with NodeList');
+    assert.returns(() => Array.isArray(slice(list)), true, 'works with NodeList');
   }
   if (STRICT) {
     assert.throws(() => slice(null), TypeError);

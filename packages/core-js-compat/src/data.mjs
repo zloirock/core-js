@@ -330,16 +330,6 @@ export const data = {
     rhino: '1.7.13',
     safari: '7.1',
   },
-  'es.array.is-array': {
-    chrome: '5',
-    firefox: '4',
-    hermes: '0.1',
-    ie: '9',
-    ios: '4.0',
-    opera: '10.50',
-    rhino: '1.7.13',
-    safari: '4.1',
-  },
   'es.array.iterator': {
     chrome: '66',
     edge: '15',

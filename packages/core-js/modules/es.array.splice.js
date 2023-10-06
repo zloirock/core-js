@@ -2,7 +2,6 @@
 var $ = require('../internals/export');
 var apply = require('../internals/function-apply');
 var hasIndex = require('../internals/array-has-index');
-var isArray = require('../internals/is-array');
 var toObject = require('../internals/to-object');
 var toAbsoluteIndex = require('../internals/to-absolute-index');
 var toIntegerOrInfinity = require('../internals/to-integer-or-infinity');
@@ -17,6 +16,7 @@ var arrayMethodSetsPositiveLength = require('../internals/array-method-sets-posi
 var mayTruncateToNegativeZero = require('../internals/may-truncate-to-negative-zero');
 var createSpliceTestObject = require('../internals/array-splice-test-object');
 
+var isArray = Array.isArray;
 var nativeSplice = [].splice;
 var max = Math.max;
 var min = Math.min;

@@ -4,7 +4,6 @@ var apply = require('../internals/function-apply');
 var hasIndex = require('../internals/array-has-index');
 var fails = require('../internals/fails');
 var hasOwn = require('../internals/has-own-property');
-var isArray = require('../internals/is-array');
 var isObject = require('../internals/is-object');
 var toObject = require('../internals/to-object');
 var lengthOfArrayLike = require('../internals/length-of-array-like');
@@ -19,6 +18,7 @@ var wellKnownSymbol = require('../internals/well-known-symbol');
 var V8_VERSION = require('../internals/environment-v8-version');
 
 var IS_CONCAT_SPREADABLE = wellKnownSymbol('isConcatSpreadable');
+var isArray = Array.isArray;
 var ArrayPrototype = Array.prototype;
 var nativeConcat = ArrayPrototype.concat;
 
