@@ -13,7 +13,6 @@ var isCallable = require('../internals/is-callable');
 var isPrototypeOf = require('../internals/object-is-prototype-of');
 var ownKeys = require('../internals/own-keys');
 var hasOwn = require('../internals/has-own-property');
-var getPrototypeOf = require('../internals/object-get-prototype-of');
 var getOwnPropertyDescriptor = require('../internals/object-get-own-property-descriptor').f;
 var defineProperty = require('../internals/object-define-property').f;
 var classof = require('../internals/classof');
@@ -29,6 +28,7 @@ var NativeURLSearchParams = getBuiltIn('URLSearchParams');
 var nativeParamsToString = isCallable(NativeURLSearchParams) && uncurryThis(NativeURLSearchParams.prototype.toString);
 
 var URL_SEARCH_PARAMS = 'URLSearchParams';
+var getPrototypeOf = Object.getPrototypeOf;
 var push = uncurryThis([].push);
 var getState = InternalStateModule.get;
 

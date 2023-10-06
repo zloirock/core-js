@@ -5,7 +5,6 @@ var uncurryThis = require('../internals/function-uncurry-this');
 var fails = require('../internals/fails');
 var objectEnumerationBug = require('../internals/object-enumeration-bug');
 var objectKeys = require('../internals/object-keys');
-var objectGetPrototypeOf = require('../internals/object-get-prototype-of');
 var ownKeys = require('../internals/own-keys');
 var getOwnPropertyDescriptorModule = require('../internals/object-get-own-property-descriptor');
 var getOwnPropertySymbolsModule = require('../internals/object-get-own-property-symbols');
@@ -14,6 +13,7 @@ var IndexedObject = require('../internals/indexed-object');
 
 // eslint-disable-next-line es/no-object-assign -- safe
 var $assign = Object.assign;
+var getPrototypeOf = Object.getPrototypeOf;
 var concat = uncurryThis([].concat);
 
 // `Object.assign` method
@@ -37,7 +37,7 @@ module.exports = objectEnumerationBug('assign') || fails(function () {
   var getOwnPropertyDescriptor = getOwnPropertyDescriptorModule.f;
   while (argumentsLength > index) {
     var S = IndexedObject(arguments[index++]);
-    var IE_WORKAROUND = IE_NULL_PROTOTYPE_BUG && objectGetPrototypeOf(S) === null;
+    var IE_WORKAROUND = IE_NULL_PROTOTYPE_BUG && getPrototypeOf(S) === null;
     var keys = NAMES_ORDER ? ownKeys(S) : objectKeys(S);
     if (!NAMES_ORDER && getOwnPropertySymbols) keys = concat(keys, getOwnPropertySymbols(S));
     var length = keys.length;
