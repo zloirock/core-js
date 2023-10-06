@@ -1,6 +1,6 @@
 /* eslint-disable regexp/no-empty-group, regexp/no-empty-capturing-group -- required for testing */
 /* eslint-disable regexp/optimal-lookaround-quantifier, regexp/no-lazy-ends -- required for testing */
-import { DESCRIPTORS, GLOBAL, NATIVE, STRICT } from '../helpers/constants.js';
+import { GLOBAL, NATIVE, STRICT } from '../helpers/constants.js';
 
 const Symbol = GLOBAL.Symbol || {};
 
@@ -776,7 +776,7 @@ QUnit.test('RegExp#@@split delegates to exec', assert => {
   assert.throws(() => re[Symbol.split]('123451234'));
 });
 
-if (DESCRIPTORS) QUnit.test('RegExp#@@split preserves named groups in the splitter', assert => {
+QUnit.test('RegExp#@@split preserves named groups in the splitter', assert => {
   const re = RegExp('(?<sep>,)');
   let separator;
   assert.deepEqual('a,b'.split(re), ['a', ',', 'b']);

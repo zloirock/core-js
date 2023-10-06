@@ -16,7 +16,6 @@ var hasOwn = require('../internals/has-own-property');
 var getPrototypeOf = require('../internals/object-get-prototype-of');
 var getOwnPropertyDescriptor = require('../internals/object-get-own-property-descriptor').f;
 var defineProperty = require('../internals/object-define-property').f;
-var DESCRIPTORS = require('../internals/descriptors');
 var classof = require('../internals/classof');
 var isObject = require('../internals/is-object');
 var $toString = require('../internals/to-string');
@@ -79,7 +78,7 @@ var patchFetch = function (NATIVE_INSTANCES) {
 
     var requestWithOptions = function (input, init, fetch) {
       var options = init;
-      var owner = DESCRIPTORS && init;
+      var owner = init;
       var descriptor;
       while (owner && !(descriptor = getOwnPropertyDescriptor(owner, 'body'))) owner = getPrototypeOf(owner);
       var body = init.body;
@@ -98,7 +97,7 @@ var patchFetch = function (NATIVE_INSTANCES) {
           if (!headersHas(headers, 'content-type')) headersSet(headers, 'content-type', FORM_CONTENT_TYPE);
           if (!fetch) return input;
         }
-      } else if (DESCRIPTORS && (descriptor ? hasOwn(descriptor, 'get') : body !== undefined)) {
+      } else if (descriptor ? hasOwn(descriptor, 'get') : body !== undefined) {
         // Cache the first body and forward existing options to the original dictionary.
         options = create(init, { body: createPropertyDescriptor(owner === init && descriptor.enumerable ? 0 : 1, body) });
         var forward = function (source, key) {

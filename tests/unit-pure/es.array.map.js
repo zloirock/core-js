@@ -1,4 +1,4 @@
-import { DESCRIPTORS, PROTO, STRICT } from '../helpers/constants.js';
+import { PROTO, STRICT } from '../helpers/constants.js';
 import { createSpeciesShrinkingArray } from '../helpers/helpers.js';
 
 import Symbol from 'core-js-pure/es/symbol';
@@ -32,7 +32,7 @@ QUnit.test('Array#map', assert => {
     return { foo: 1 };
   } };
   assert.same(map(array, Boolean).foo, 1, '@@species');
-  const descriptor = DESCRIPTORS && getOwnPropertyDescriptor(Array, Symbol.species);
+  const descriptor = getOwnPropertyDescriptor(Array, Symbol.species);
   if (descriptor && descriptor.configurable) {
     defineProperty(Array, Symbol.species, { configurable: true, get: () => function () {
       return { foo: 1 };
@@ -43,7 +43,7 @@ QUnit.test('Array#map', assert => {
       defineProperty(Array, Symbol.species, descriptor);
     }
   }
-  if (DESCRIPTORS && PROTO) {
+  if (PROTO) {
     assert.same(map(createSpeciesShrinkingArray(), it => it)[2], 'inherited', 'copies inherited elements after species lookup');
   }
 });

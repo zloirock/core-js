@@ -1,4 +1,4 @@
-import { DESCRIPTORS, STRICT } from '../helpers/constants.js';
+import { STRICT } from '../helpers/constants.js';
 
 import Symbol from 'core-js-pure/es/symbol';
 import from from 'core-js-pure/es/array/from';
@@ -148,7 +148,7 @@ QUnit.test('String#matchAll', assert => {
 
 QUnit.test('String#matchAll copies the original RegExp pattern', assert => {
   const re = /b/g;
-  if (DESCRIPTORS && !getOwnPropertyDescriptor(re, 'source')) {
+  if (!getOwnPropertyDescriptor(re, 'source')) {
     defineProperty(re, 'source', { get() { return assert.avoid('read public source'); } });
   }
   assert.same(matchAll('ab', re).next().value?.[0], 'b');
