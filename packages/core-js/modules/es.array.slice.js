@@ -6,7 +6,6 @@ var toAbsoluteIndex = require('../internals/to-absolute-index');
 var lengthOfArrayLike = require('../internals/length-of-array-like');
 var toIndexedObject = require('../internals/to-indexed-object');
 var createProperty = require('../internals/create-property');
-var getPrototypeOf = require('../internals/object-get-prototype-of');
 var setPrototypeOf = require('../internals/object-set-prototype-of');
 var setArrayLength = require('../internals/array-set-length');
 var arraySpeciesConstructor = require('../internals/array-species-constructor');
@@ -19,6 +18,7 @@ var IS_IE = require('../internals/environment-is-ie-or-edge');
 
 var $Array = Array;
 var isArray = Array.isArray;
+var getPrototypeOf = Object.getPrototypeOf;
 var ArrayPrototype = $Array.prototype;
 var max = Math.max;
 

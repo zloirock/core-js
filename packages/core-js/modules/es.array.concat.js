@@ -7,7 +7,6 @@ var hasOwn = require('../internals/has-own-property');
 var isObject = require('../internals/is-object');
 var toObject = require('../internals/to-object');
 var lengthOfArrayLike = require('../internals/length-of-array-like');
-var getPrototypeOf = require('../internals/object-get-prototype-of');
 var doesNotExceedSafeInteger = require('../internals/does-not-exceed-safe-integer');
 var createProperty = require('../internals/create-property');
 var setArrayLength = require('../internals/array-set-length');
@@ -19,6 +18,7 @@ var V8_VERSION = require('../internals/environment-v8-version');
 
 var IS_CONCAT_SPREADABLE = wellKnownSymbol('isConcatSpreadable');
 var isArray = Array.isArray;
+var getPrototypeOf = Object.getPrototypeOf;
 var ArrayPrototype = Array.prototype;
 var nativeConcat = ArrayPrototype.concat;
 
