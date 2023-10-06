@@ -216,17 +216,8 @@ export const STRICT = !STRICT_THIS;
 // In 1.7.13-1.8.1, `.call` preserves nullish receivers only in compiled code. Since 1.9.0 it does so in both modes.
 export const STRICT_CALL = getThis.call(null) === null && getThis.call(undefined) === undefined;
 
-export const FREEZING = !function () {
-  try {
-    // eslint-disable-next-line es/no-object-isextensible, es/no-object-preventextensions -- detection
-    return Object.isExtensible(Object.preventExtensions({}));
-  } catch {
-    return true;
-  }
-}();
-
 // Safari 5.1 `Object.freeze([])` leaves `length` writable.
-export const FREEZES_ARRAY_LENGTH = FREEZING && !function () {
+export const FREEZES_ARRAY_LENGTH = !function () {
   try {
     // eslint-disable-next-line es/no-object-freeze, es/no-object-getownpropertydescriptor -- detection
     return Object.getOwnPropertyDescriptor(Object.freeze([]), 'length').writable;
@@ -236,7 +227,7 @@ export const FREEZES_ARRAY_LENGTH = FREEZING && !function () {
 }();
 
 // Safari 5.1 and Hermes `Object.freeze(fn)` leave unmaterialized `prototype` writable.
-export const FREEZES_FUNCTION_PROTOTYPE = FREEZING && !function () {
+export const FREEZES_FUNCTION_PROTOTYPE = !function () {
   try {
     function fn() { /* empty */ }
     // eslint-disable-next-line es/no-object-freeze, es/no-object-getownpropertydescriptor -- detection

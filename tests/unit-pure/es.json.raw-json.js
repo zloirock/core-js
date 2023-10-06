@@ -1,4 +1,4 @@
-import { FREEZING, BUN, GLOBAL } from '../helpers/constants.js';
+import { BUN, GLOBAL } from '../helpers/constants.js';
 import rawJSON from 'core-js-pure/es/json/raw-json';
 import stringify from 'core-js-pure/es/json/stringify';
 import defineProperty from 'core-js-pure/es/object/define-property';
@@ -73,7 +73,7 @@ QUnit.test('JSON.rawJSON', assert => {
   const raw = rawJSON(1);
   assert.true(hasOwn(raw, 'rawJSON'), 'own rawJSON');
   assert.same(raw.rawJSON, '1', 'is string 1');
-  if (FREEZING) assert.true(isFrozen(raw), 'frozen');
+  assert.true(isFrozen(raw), 'frozen');
 
   assert.throws(() => rawJSON('"qwe'), SyntaxError, 'invalid 1');
   assert.throws(() => rawJSON({}), SyntaxError, 'invalid 2');

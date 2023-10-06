@@ -1,7 +1,6 @@
 /* eslint-disable es/no-typed-arrays -- required for testing */
-
 import { checkIteratorNextReadOnce, checkIteratorStepErrors, checkPrimitiveIterable, createIterable, nativeSubclass } from '../helpers/helpers.js';
-import { FREEZES_FUNCTION_PROTOTYPE, FREEZING, RHINO } from '../helpers/constants.js';
+import { FREEZES_FUNCTION_PROTOTYPE, RHINO } from '../helpers/constants.js';
 
 import getIteratorMethod from 'core-js-pure/es/get-iterator-method';
 import freeze from 'core-js-pure/es/object/freeze';
@@ -161,7 +160,7 @@ QUnit.test('WeakMap#set', assert => {
   const array = freeze([]);
   weakmap.set(array, 42);
   assert.same(weakmap.get(array), 42, 'works with frozen arrays #1');
-  if (FREEZING) assert.true(isFrozen(array), 'works with frozen arrays #2');
+  assert.true(isFrozen(array), 'works with frozen arrays #2');
   // ChakraCore loses the integrity level of such keys in `set`
   const afterDelete = { a: 1, b: 2 };
   delete afterDelete.a;
@@ -178,13 +177,11 @@ QUnit.test('WeakMap#set', assert => {
   for (const key of frozenKeys) assert.same(weakmap.get(key), 42, 'works with frozen non-array keys #1');
   assert.same(weakmap.get(sealed), 42, 'works with sealed keys #1');
   assert.same(weakmap.get(sealedFunction), 42, 'works with sealed functions #1');
-  if (FREEZING) {
-    for (const key of frozenKeys) assert.true(isFrozen(key), 'works with frozen non-array keys #2');
-    assert.true(isSealed(sealed), 'works with sealed keys #2');
-    assert.false(isFrozen(sealed), 'works with sealed keys #3');
-    assert.true(isSealed(sealedFunction), 'works with sealed functions #2');
-    if (FREEZES_FUNCTION_PROTOTYPE) assert.false(isFrozen(sealedFunction), 'works with sealed functions #3');
-  }
+  for (const key of frozenKeys) assert.true(isFrozen(key), 'works with frozen non-array keys #2');
+  assert.true(isSealed(sealed), 'works with sealed keys #2');
+  assert.false(isFrozen(sealed), 'works with sealed keys #3');
+  assert.true(isSealed(sealedFunction), 'works with sealed functions #2');
+  if (FREEZES_FUNCTION_PROTOTYPE) assert.false(isFrozen(sealedFunction), 'works with sealed functions #3');
 });
 
 QUnit.test('WeakMap with frozen keys on a frozen instance', assert => {

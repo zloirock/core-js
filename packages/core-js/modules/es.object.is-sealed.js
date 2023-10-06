@@ -31,7 +31,7 @@ $({ target: 'Object', stat: true, forced: FORCED }, {
   isSealed: function isSealed(it) {
     if (!isObject(it)) return true;
     if (ARRAY_BUFFER_NON_EXTENSIBLE && classof(it) === 'ArrayBuffer') return true;
-    if (!$isSealed || !$isSealed(it)) return false;
+    if (!$isSealed(it)) return false;
     if (SYMBOL_KEYS_BUG) {
       var symbols = $getOwnPropertySymbols(it);
       for (var i = 0; i < symbols.length; i++) {

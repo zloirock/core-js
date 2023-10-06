@@ -8,7 +8,7 @@ import hasOwn from 'core-js-pure/es/object/has-own';
 import setPrototypeOf from 'core-js-pure/es/object/set-prototype-of';
 import ITERATOR from 'core-js-pure/es/symbol/iterator';
 import ASYNC_ITERATOR from 'core-js-pure/es/symbol/async-iterator';
-import { FREEZES_ARRAY_LENGTH, FREEZING, GLOBAL, RHINO, STRICT } from './constants.js';
+import { FREEZES_ARRAY_LENGTH, GLOBAL, RHINO, STRICT } from './constants.js';
 
 /* eslint-disable es/no-nonstandard-error-properties -- testing V8 stack formatting */
 export function checkErrorStack(assert, createError) {
@@ -397,21 +397,19 @@ export function checkArraySortSingleElement(assert, callSort) {
   assert.throws(() => callSort([10], null), TypeError, 'throws on null comparator for length 1');
   assert.throws(() => callSort([], null), TypeError, 'throws on null comparator for length 0');
 
-  if (FREEZING) {
-    const frozen0 = freeze([]);
-    const frozen1 = freeze([10]);
-    const frozenObj1 = freeze({ 0: 10, length: 1 });
-    const frozenObjFloat = freeze({ 0: 10, length: 1.9 });
-    assert.same(callSort(frozen0), frozen0, 'frozen empty array');
-    assert.same(callSort(frozen1), frozen1, 'frozen single-element array');
-    assert.same(callSort(frozen1, noop), frozen1, 'frozen single-element array with comparator');
-    assert.same(callSort(frozenObj1), frozenObj1, 'frozen single-element array-like');
-    assert.same(callSort(frozenObj1, noop), frozenObj1, 'frozen single-element array-like with comparator');
-    assert.same(callSort(frozenObjFloat, noop), frozenObjFloat, 'frozen fractional length-1 array-like');
-    assert.throws(() => callSort(frozen1, null), TypeError, 'validates comparator on frozen length-1 array');
-    if (STRICT && FREEZES_ARRAY_LENGTH) {
-      assert.throws(() => callSort(freeze([2, 1])), TypeError, 'frozen length-2 array still throws');
-    }
+  const frozen0 = freeze([]);
+  const frozen1 = freeze([10]);
+  const frozenObj1 = freeze({ 0: 10, length: 1 });
+  const frozenObjFloat = freeze({ 0: 10, length: 1.9 });
+  assert.same(callSort(frozen0), frozen0, 'frozen empty array');
+  assert.same(callSort(frozen1), frozen1, 'frozen single-element array');
+  assert.same(callSort(frozen1, noop), frozen1, 'frozen single-element array with comparator');
+  assert.same(callSort(frozenObj1), frozenObj1, 'frozen single-element array-like');
+  assert.same(callSort(frozenObj1, noop), frozenObj1, 'frozen single-element array-like with comparator');
+  assert.same(callSort(frozenObjFloat, noop), frozenObjFloat, 'frozen fractional length-1 array-like');
+  assert.throws(() => callSort(frozen1, null), TypeError, 'validates comparator on frozen length-1 array');
+  if (STRICT && FREEZES_ARRAY_LENGTH) {
+    assert.throws(() => callSort(freeze([2, 1])), TypeError, 'frozen length-2 array still throws');
   }
 
   assert.throws(() => callSort(defineProperty({}, 'length', {

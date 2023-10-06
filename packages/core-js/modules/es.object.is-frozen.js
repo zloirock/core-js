@@ -39,7 +39,7 @@ $({ target: 'Object', stat: true, forced: FORCED }, {
   isFrozen: function isFrozen(it) {
     if (!isObject(it)) return true;
     if (ARRAY_BUFFER_NON_EXTENSIBLE && classof(it) === 'ArrayBuffer') return true;
-    if (!$isFrozen || !$isFrozen(it)) return false;
+    if (!$isFrozen(it)) return false;
     if (INTERNAL_PROPERTIES_BUG && writableInternalKeys(it).length) return false;
     if (SYMBOL_KEYS_BUG) {
       var symbols = $getOwnPropertySymbols(it);
