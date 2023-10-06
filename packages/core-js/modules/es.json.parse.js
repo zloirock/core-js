@@ -23,12 +23,11 @@ var V8_PROTO_READ_BUG = V8_VERSION && V8_VERSION < 25;
 var SPECIAL_OWN_PROTO = hasOwn({}, '__proto__');
 
 var isArray = Array.isArray;
-var JSON = globalThis.JSON;
 var Reflect = globalThis.Reflect;
 var Number = globalThis.Number;
 var $String = String;
 var SyntaxError = globalThis.SyntaxError;
-var nativeParse = JSON && JSON.parse;
+var nativeParse = JSON.parse;
 var reflectDefineProperty = Reflect && Reflect.defineProperty;
 var reflectDeleteProperty = Reflect && Reflect.deleteProperty;
 // TODO: Remove the fallback in `core-js@4`
