@@ -2,7 +2,6 @@
 var call = require('../internals/function-call');
 var perform = require('../internals/perform');
 var anObject = require('../internals/an-object');
-var create = require('../internals/object-create');
 var defineBuiltIns = require('../internals/define-built-ins');
 var setToStringTag = require('../internals/set-to-string-tag');
 var InternalStateModule = require('../internals/internal-state');
@@ -13,6 +12,7 @@ var createIterResultObject = require('../internals/create-iter-result-object');
 var cleanupState = require('../internals/iterator-cleanup-state');
 
 var Promise = getBuiltIn('Promise');
+var create = Object.create;
 
 var ASYNC_ITERATOR_HELPER = 'AsyncIteratorHelper';
 var WRAP_FOR_VALID_ASYNC_ITERATOR = 'WrapForValidAsyncIterator';

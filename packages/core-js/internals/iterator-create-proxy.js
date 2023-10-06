@@ -1,6 +1,5 @@
 'use strict';
 var call = require('../internals/function-call');
-var create = require('../internals/object-create');
 var defineBuiltIns = require('../internals/define-built-ins');
 var setToStringTag = require('../internals/set-to-string-tag');
 var InternalStateModule = require('../internals/internal-state');
@@ -12,6 +11,7 @@ var iteratorCloseAll = require('../internals/iterator-close-all');
 var cleanupState = require('../internals/iterator-cleanup-state');
 
 var $TypeError = TypeError;
+var create = Object.create;
 var ITERATOR_HELPER = 'IteratorHelper';
 var WRAP_FOR_VALID_ITERATOR = 'WrapForValidIterator';
 var NORMAL = 'normal';

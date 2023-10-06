@@ -1,12 +1,12 @@
 'use strict';
 var defineBuiltIn = require('../internals/define-built-in');
 var uncurryThis = require('../internals/function-uncurry-this');
-var create = require('../internals/object-create');
 var hasOwn = require('../internals/has-own-property');
 var toUSVString = require('../internals/to-usv-string');
 var validateArgumentsLength = require('../internals/validate-arguments-length');
 var ENVIRONMENT = require('../internals/environment');
 
+var create = Object.create;
 // eslint-disable-next-line no-restricted-globals -- the entry point loads the constructor first
 var $URLSearchParams = URLSearchParams;
 var URLSearchParamsPrototype = $URLSearchParams.prototype;

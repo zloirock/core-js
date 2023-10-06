@@ -1,11 +1,6 @@
 'use strict';
-require('../../modules/es.object.create');
-var path = require('../../internals/path');
+var getBuiltIn = require('../../internals/get-built-in');
 
-var Object = path.Object;
-
-var $create = module.exports = function create(P, D) {
-  return Object.create(P, D);
+module.exports = function create(P, D) {
+  return getBuiltIn('Object', 'create')(P, D);
 };
-
-if (Object.create.sham) $create.sham = true;

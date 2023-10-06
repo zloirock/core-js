@@ -4,7 +4,6 @@ var globalThis = require('../internals/global-this');
 var getBuiltIn = require('../internals/get-built-in');
 var postMessage = require('../internals/message-channel-post');
 var fails = require('../internals/fails');
-var create = require('../internals/object-create');
 var getPrototypeOf = require('../internals/object-get-prototype-of');
 var setPrototypeOf = require('../internals/object-set-prototype-of');
 var createPropertyDescriptor = require('../internals/create-property-descriptor');
@@ -26,6 +25,7 @@ var DOM_EXCEPTION = 'DOMException';
 var DATA_CLONE_ERR = 'DATA_CLONE_ERR';
 var DATA_CLONE_ERROR = 'DataCloneError';
 var Error = clearErrorStack.UnwrappedError || getBuiltIn('Error');
+var create = Object.create;
 var isError = globalThis.Error && globalThis.Error.isError;
 var USE_ERROR = !!(setPrototypeOf && isError && !isError.sham);
 // NodeJS < 17.0 does not expose `DOMException` to global

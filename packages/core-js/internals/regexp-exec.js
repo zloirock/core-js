@@ -12,13 +12,13 @@ var regexpFlags = require('../internals/regexp-flags');
 var getRegExpSource = require('../internals/regexp-get-source');
 var stickyHelpers = require('../internals/regexp-sticky-helpers');
 var shared = require('../internals/shared');
-var create = require('../internals/object-create');
 var createProperty = require('../internals/create-property');
 var getOwnPropertyDescriptorModule = require('../internals/object-get-own-property-descriptor');
 var InternalStateModule = require('../internals/internal-state');
 var UNSUPPORTED_DOT_ALL = require('../internals/regexp-unsupported-dot-all');
 var UNSUPPORTED_NCG = require('../internals/regexp-unsupported-ncg');
 
+var create = Object.create;
 var enforceInternalState = InternalStateModule.enforce;
 var getInternalState = InternalStateModule.get;
 var nativeReplace = shared('native-string-replace', String.prototype.replace);
