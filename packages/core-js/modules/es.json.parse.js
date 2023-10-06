@@ -230,7 +230,7 @@ Context.prototype = {
     var chr = at(this.source, i);
     for (var j = 0; j < array.length; j++) if (array[j] === chr) return i;
     throw new SyntaxError('Unexpected character: "' + chr + '" at: ' + i);
-  }
+  },
 };
 
 var NO_SOURCE_SUPPORT = fails(function () {
@@ -329,5 +329,5 @@ $({ target: 'JSON', stat: true, forced: NO_SOURCE_SUPPORT || !PROPER_BASE_PARSE 
       if (source !== undefined && (STRICT_NUMBERS || !hasMalformedNumber(source))) return nativeParse(source, reviver);
     }
     return $parse(text, reviver);
-  }
+  },
 });

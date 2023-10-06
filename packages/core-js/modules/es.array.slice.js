@@ -89,5 +89,5 @@ $({ target: 'Array', proto: true, forced: FORCED }, {
     for (n = 0; k < fin; k++, n++) if (hasIndex(O, k)) createProperty(result, n, O[k]);
     setArrayLength(result, n);
     return result;
-  }
+  },
 });

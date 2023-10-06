@@ -36,5 +36,5 @@ $({ target: 'String', proto: true, forced: TO_STRING_CONVERSION_BUG }, {
         start = i + 1;
       }
     } return start ? result + stringSlice(S, start) : S;
-  }
+  },
 });

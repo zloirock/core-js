@@ -8,5 +8,5 @@ var objectEnumerationBug = require('../internals/object-enumeration-bug');
 $({ target: 'Object', stat: true, forced: objectEnumerationBug('entries') }, {
   entries: function entries(O) {
     return $entries(O);
-  }
+  },
 });
