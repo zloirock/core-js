@@ -82,7 +82,7 @@ var OBJECT_ENUMERATION_SUPPORT = function (name) {
 var V8_PROTOTYPE_DEFINE_BUG = function () {
   return Object.defineProperty(function () { /* empty */ }, 'prototype', {
     value: 42,
-    writable: false
+    writable: false,
   }).prototype === 42;
 };
 
@@ -111,7 +111,7 @@ var PROMISE_STATICS_ITERATION = function () {
       return {
         next: function () {
           return { done: ITERATION_SUPPORT = true };
-        }
+        },
       };
     };
     Promise.all(object).then(undefined, function () { /* empty */ });
@@ -216,7 +216,7 @@ var SAFE_ITERATION_CLOSING_SUPPORT = function () {
       },
       return: function () {
         SAFE_CLOSING = true;
-      }
+      },
     };
     iteratorWithReturn[Symbol.iterator] = function () {
       return this;
@@ -240,7 +240,7 @@ var TYPED_ARRAY_CONSTRUCTORS_LIST = {
   Int32Array: 4,
   Uint32Array: 4,
   Float32Array: 4,
-  Float64Array: 8
+  Float64Array: 8,
 };
 
 var ARRAY_BUFFER_VIEWS_SUPPORT = function () {
@@ -263,7 +263,7 @@ var TYPED_ARRAY_CONSTRUCTORS_NOT_REQUIRES_WRAPPERS = function () {
   var iterable = {
     next: function () {
       return { done: !!called++, value: 1 };
-    }
+    },
   };
   iterable[Symbol.iterator] = function () {
     return this;
@@ -367,9 +367,9 @@ function createSetLike(size) {
       return {
         next: function () {
           return { done: true };
-        }
+        },
       };
-    }
+    },
   };
 }
 
@@ -381,7 +381,7 @@ function createSetLikeWithInfinitySize(size) {
     },
     keys: function () {
       throw new Error('e');
-    }
+    },
   };
 }
 
@@ -426,9 +426,9 @@ function createSetMethodTestShouldGetKeysBeforeCloning(METHOD_NAME) {
             return function () {
               return { done: true };
             };
-          }
+          },
         });
-      }
+      },
     };
     var result = baseSet[METHOD_NAME](setLike);
 
@@ -476,7 +476,7 @@ function checkIteratorClosingOnEarlyError(METHOD_NAME, ExpectedError) {
     try {
       Iterator.prototype[METHOD_NAME].call({
         next: function () { return { done: true }; },
-        return: function () { CLOSED = true; }
+        return: function () { CLOSED = true; },
       }, -1);
     } catch (error) {
       // https://bugs.webkit.org/show_bug.cgi?id=291195
@@ -1000,17 +1000,17 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     function () {
       try {
         Iterator.prototype.drop.call({
-          next: function () { return { done: true }; }
+          next: function () { return { done: true }; },
         }, 0x20000000000000);
       } catch (error) {
         return error instanceof RangeError;
       }
-    }
+    },
   ],
   'es.iterator.every': checkIteratorClosingOnEarlyError('every', TypeError),
   'es.iterator.filter': [
     iteratorHelperThrowsErrorOnInvalidIterator('filter', function () { /* empty */ }),
-    checkIteratorClosingOnEarlyError('filter', TypeError)
+    checkIteratorClosingOnEarlyError('filter', TypeError),
   ],
   'es.iterator.find': checkIteratorClosingOnEarlyError('find', TypeError),
   'es.iterator.flat-map': [
@@ -1022,7 +1022,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       return [1].values()
         .flatMap(function () { return [1]; })
         .find(function () { return true; }) === 1;
-    }
+    },
   ],
   'es.iterator.for-each': checkIteratorClosingOnEarlyError('forEach', TypeError),
   'es.iterator.from': function () {
@@ -1037,7 +1037,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
   },
   'es.iterator.map': [
     iteratorHelperThrowsErrorOnInvalidIterator('map', function () { /* empty */ }),
-    checkIteratorClosingOnEarlyError('map', TypeError)
+    checkIteratorClosingOnEarlyError('map', TypeError),
   ],
   'es.iterator.reduce': [checkIteratorClosingOnEarlyError('reduce', TypeError), function () {
     // fails on undefined initial parameter
@@ -1052,12 +1052,12 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     function () {
       try {
         Iterator.prototype.take.call({
-          next: function () { return { done: true }; }
+          next: function () { return { done: true }; },
         }, 0x20000000000000);
       } catch (error) {
         return error instanceof RangeError;
       }
-    }
+    },
   ],
   'es.iterator.to-array': function () {
     return Iterator.prototype.toArray;
@@ -1108,7 +1108,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     var iterable = {
       next: function () {
         return { done: !!called++, value: [1, 2] };
-      }
+      },
     };
     iterable[Symbol.iterator] = function () {
       return this;
@@ -1648,7 +1648,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       global: 'g',
       ignoreCase: 'i',
       multiline: 'm',
-      sticky: 'y'
+      sticky: 'y',
     };
 
     if (INDICES_SUPPORT) pairs.hasIndices = 'd';
@@ -1682,7 +1682,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     var iterable = {
       next: function () {
         return { done: !!called++, value: 1 };
-      }
+      },
     };
     iterable[Symbol.iterator] = function () {
       return this;
@@ -1714,9 +1714,9 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
             var done = index++ > 1;
             if (baseSet.has(1)) baseSet.clear();
             return { done: done, value: 2 };
-          }
+          },
         };
-      }
+      },
     };
 
     var baseSet = new Set([1, 2, 3, 4]);
@@ -1739,11 +1739,11 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
   }),
   'es.set.symmetric-difference': [
     createSetMethodTest('symmetricDifference'),
-    createSetMethodTestShouldGetKeysBeforeCloning('symmetricDifference')
+    createSetMethodTestShouldGetKeysBeforeCloning('symmetricDifference'),
   ],
   'es.set.union': [
     createSetMethodTest('union'),
-    createSetMethodTestShouldGetKeysBeforeCloning('union')
+    createSetMethodTestShouldGetKeysBeforeCloning('union'),
   ],
   'es.string.at': function () {
     return '𠮷'.at(-2) === '\uD842';
@@ -1989,7 +1989,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     ITERATOR_RESULT_CHECK_SUPPORT,
     function () {
       return Int8Array.from;
-    }
+    },
   ],
   'es.typed-array.includes': [ARRAY_BUFFER_VIEWS_SUPPORT, function () {
     return Int8Array.prototype.includes;
@@ -2021,7 +2021,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     TYPED_ARRAY_CONSTRUCTORS_NOT_REQUIRES_WRAPPERS,
     function () {
       return Int8Array.of;
-    }
+    },
   ],
   'es.typed-array.reduce': [ARRAY_BUFFER_VIEWS_SUPPORT, function () {
     return Int8Array.prototype.reduce;
@@ -2204,7 +2204,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     var iterable = {
       next: function () {
         return { done: !!called++, value: [key, 1] };
-      }
+      },
     };
     iterable[Symbol.iterator] = function () {
       return this;
@@ -2238,7 +2238,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     var iterable = {
       next: function () {
         return { done: !!called++, value: key };
-      }
+      },
     };
     iterable[Symbol.iterator] = function () {
       return this;
@@ -2571,7 +2571,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       StyleSheetList: 0,
       TextTrackCueList: 0,
       TextTrackList: 0,
-      TouchList: 0
+      TouchList: 0,
     };
     for (var collection in DOMIterables) {
       if (GLOBAL[collection]) {
@@ -2680,5 +2680,5 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
   }],
   'web.url-search-params.size': [URL_AND_URL_SEARCH_PARAMS_SUPPORT_LEGACY, function () {
     return 'size' in URLSearchParams.prototype;
-  }]
+  }],
 };

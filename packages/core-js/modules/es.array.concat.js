@@ -72,5 +72,5 @@ $({ target: 'Array', proto: true, arity: 1, forced: FORCED || SKIPS_SPECIES_LENG
     }
     setArrayLength(A, n);
     return A;
-  }
+  },
 });
