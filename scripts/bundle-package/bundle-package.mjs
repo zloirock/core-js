@@ -31,7 +31,7 @@ function toURL(file) {
 }
 
 async function bundle({ bundled, minified, options = {} }) {
-  const source = await builder(options);
+  const source = await builder({ modules: 'core-js/full', ...options });
   const bundledFile = `${ PATH }${ bundled }.js`;
 
   log('bundling', bundledFile, source);
