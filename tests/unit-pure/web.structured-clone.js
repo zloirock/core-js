@@ -4,7 +4,7 @@
 import getBuiltInNodeModule from 'core-js-pure/internals/get-built-in-node-module';
 import { enforce } from 'core-js-pure/internals/internal-state';
 import URLSearchParamsState from 'core-js-pure/modules/web.url-search-params.constructor';
-import { DESCRIPTORS, GLOBAL, NODE, NODE_MESSAGE_PORT_TYPE_ERROR, BUN, DENO, DENO_VERSION } from '../helpers/constants.js';
+import { GLOBAL, NODE, NODE_MESSAGE_PORT_TYPE_ERROR, BUN, DENO, DENO_VERSION } from '../helpers/constants.js';
 import { bufferToArray, createIterator, fromSource, observableReturn } from '../helpers/helpers.js';
 
 import structuredClone from 'core-js-pure/stable/structured-clone';
@@ -163,7 +163,7 @@ QUnit.module('structuredClone', () => {
       assert.same(orig.toString(), clone.toString(), `regex ${ regex }`);
     });
     const re = /b/g;
-    if (DESCRIPTORS && !getOwnPropertyDescriptor(re, 'source')) {
+    if (!getOwnPropertyDescriptor(re, 'source')) {
       defineProperty(re, 'source', { get() { return assert.avoid('read public source'); } });
       assert.same(structuredClone(re).exec('b')?.[0], 'b');
     }
@@ -520,81 +520,79 @@ QUnit.module('structuredClone', () => {
     });
   });
 
-  if (DESCRIPTORS) {
-    QUnit.test('Map entries changed during cloning', assert => {
-      for (const mutateKey of [false, true]) {
-        const map = new Map();
-        const shared = { value: 1 };
-        const order = [];
-        const mutator = defineProperty({}, 'value', {
-          enumerable: true,
-          get() {
-            order.push('mutator');
-            map.delete('deleted');
-            map.set('updated', 'new');
-            map.set('added', 'late');
-            shared.value = 2;
-            return map;
-          },
-        });
-        const other = defineProperty({}, 'value', {
-          enumerable: true,
-          get() {
-            order.push('other');
-            return shared;
-          },
-        });
-        map.set(mutateKey ? mutator : other, mutateKey ? other : mutator);
-        map.set('deleted', shared);
-        map.set('updated', shared);
-        map.set(map, shared);
+  QUnit.test('Map entries changed during cloning', assert => {
+    for (const mutateKey of [false, true]) {
+      const map = new Map();
+      const shared = { value: 1 };
+      const order = [];
+      const mutator = defineProperty({}, 'value', {
+        enumerable: true,
+        get() {
+          order.push('mutator');
+          map.delete('deleted');
+          map.set('updated', 'new');
+          map.set('added', 'late');
+          shared.value = 2;
+          return map;
+        },
+      });
+      const other = defineProperty({}, 'value', {
+        enumerable: true,
+        get() {
+          order.push('other');
+          return shared;
+        },
+      });
+      map.set(mutateKey ? mutator : other, mutateKey ? other : mutator);
+      map.set('deleted', shared);
+      map.set('updated', shared);
+      map.set(map, shared);
 
-        const copy = structuredClone(map);
-        const entries = from(copy);
-        const copiedMutator = entries[0][mutateKey ? 0 : 1];
-        const copiedOther = entries[0][mutateKey ? 1 : 0];
-        assert.arrayEqual(from(copy.keys()), [entries[0][0], 'deleted', 'updated', copy], 'entry snapshot and order');
-        assert.same(copiedMutator.value, copy, 'circular reference preserved');
-        assert.same(copy.get('deleted'), copiedOther.value, 'deleted value retains its reference');
-        assert.same(copy.get('updated'), copiedOther.value, 'replaced value retains its reference');
-        assert.same(copy.get(copy), copiedOther.value, 'self key retains its value');
-        assert.same(copiedOther.value.value, mutateKey ? 2 : 1, 'values are cloned when visited');
-        assert.arrayEqual(order, mutateKey ? ['mutator', 'other'] : ['other', 'mutator'], 'keys are cloned before values');
-      }
-    });
+      const copy = structuredClone(map);
+      const entries = from(copy);
+      const copiedMutator = entries[0][mutateKey ? 0 : 1];
+      const copiedOther = entries[0][mutateKey ? 1 : 0];
+      assert.arrayEqual(from(copy.keys()), [entries[0][0], 'deleted', 'updated', copy], 'entry snapshot and order');
+      assert.same(copiedMutator.value, copy, 'circular reference preserved');
+      assert.same(copy.get('deleted'), copiedOther.value, 'deleted value retains its reference');
+      assert.same(copy.get('updated'), copiedOther.value, 'replaced value retains its reference');
+      assert.same(copy.get(copy), copiedOther.value, 'self key retains its value');
+      assert.same(copiedOther.value.value, mutateKey ? 2 : 1, 'values are cloned when visited');
+      assert.arrayEqual(order, mutateKey ? ['mutator', 'other'] : ['other', 'mutator'], 'keys are cloned before values');
+    }
+  });
 
-    QUnit.test('Set entries changed during cloning', assert => {
-      for (const clear of [false, true]) {
-        const set = new Set();
-        const shared = { value: 1 };
-        let reads = 0;
-        const mutator = defineProperty({}, 'value', {
-          enumerable: true,
-          get() {
-            reads++;
-            if (clear) set.clear();
-            else set.delete(shared);
-            set.add('late');
-            shared.value = 2;
-            return set;
-          },
-        });
-        set.add(mutator);
-        set.add(shared);
-        set.add(set);
+  QUnit.test('Set entries changed during cloning', assert => {
+    for (const clear of [false, true]) {
+      const set = new Set();
+      const shared = { value: 1 };
+      let reads = 0;
+      const mutator = defineProperty({}, 'value', {
+        enumerable: true,
+        get() {
+          reads++;
+          if (clear) set.clear();
+          else set.delete(shared);
+          set.add('late');
+          shared.value = 2;
+          return set;
+        },
+      });
+      set.add(mutator);
+      set.add(shared);
+      set.add(set);
 
-        const copy = structuredClone(set);
-        const entries = from(copy);
-        assert.same(copy.size, 3, 'entry snapshot size');
-        assert.same(entries[0].value, copy, 'circular reference preserved');
-        assert.deepEqual(entries[1], { value: 2 }, 'deleted value is cloned when visited');
-        assert.notSame(entries[1], shared, 'deleted value is copied');
-        assert.same(entries[2], copy, 'self entry preserves its position');
-        assert.false(copy.has('late'), 'added entry is ignored');
-        assert.same(reads, 1, 'getter runs once');
-      }
-    });
-  }
+      const copy = structuredClone(set);
+      const entries = from(copy);
+      assert.same(copy.size, 3, 'entry snapshot size');
+      assert.same(entries[0].value, copy, 'circular reference preserved');
+      assert.deepEqual(entries[1], { value: 2 }, 'deleted value is cloned when visited');
+      assert.notSame(entries[1], shared, 'deleted value is copied');
+      assert.same(entries[2], copy, 'self entry preserves its position');
+      assert.false(copy.has('late'), 'added entry is ignored');
+      assert.same(reads, 1, 'getter runs once');
+    }
+  });
 
   // Error
   QUnit.test('Error', assert => {
@@ -678,65 +676,63 @@ QUnit.module('structuredClone', () => {
     }
   });
 
-  if (DESCRIPTORS) {
-    QUnit.test('Object properties changed during cloning', assert => {
-      for (const inherited of FIREFOX_INHERITED_AS_OWN ? [false] : [false, true]) {
-        const prototype = {};
-        let inheritedReads = 0;
-        let reads = 0;
-        if (inherited) defineProperty(prototype, 'deleted', {
-          get() {
-            inheritedReads++;
-            return 'inherited';
-          },
-        });
-        const object = objectCreate(prototype);
-        defineProperty(object, 'first', {
-          enumerable: true,
-          get() {
-            reads++;
-            delete object.deleted;
-            delete object.replaced;
-            object.replaced = 3;
-            object.added = 4;
-            defineProperty(object, 'hidden', { enumerable: false });
-            return 1;
-          },
-        });
-        defineProperty(object, 'deleted', { value: 2, enumerable: true, configurable: true });
-        object.replaced = 2;
-        object.hidden = 5;
-
-        const copy = structuredClone(object);
-        assert.deepEqual(copy, { first: 1, replaced: 3, hidden: 5 }, 'deleted and added properties are ignored');
-        assert.arrayEqual(keys(copy), ['first', 'replaced', 'hidden'], 'original key order and enumerability');
-        assert.same(inheritedReads, 0, 'inherited getter is not called');
-        assert.same(reads, 1, 'own getter runs once');
-      }
-    });
-
-    QUnit.test('Array properties changed during cloning', assert => {
-      const array = [0, 1];
+  QUnit.test('Object properties changed during cloning', assert => {
+    for (const inherited of FIREFOX_INHERITED_AS_OWN ? [false] : [false, true]) {
+      const prototype = {};
+      let inheritedReads = 0;
       let reads = 0;
-      // Old Firefox enumerates data indices before accessor indices, so keep both as accessors.
-      defineProperty(array, '0', {
+      if (inherited) defineProperty(prototype, 'deleted', {
+        get() {
+          inheritedReads++;
+          return 'inherited';
+        },
+      });
+      const object = objectCreate(prototype);
+      defineProperty(object, 'first', {
         enumerable: true,
         get() {
           reads++;
-          delete array[1];
-          array[2] = 2;
+          delete object.deleted;
+          delete object.replaced;
+          object.replaced = 3;
+          object.added = 4;
+          defineProperty(object, 'hidden', { enumerable: false });
           return 1;
         },
       });
-      defineProperty(array, '1', { get: () => assert.avoid('deleted index is not read') });
+      defineProperty(object, 'deleted', { value: 2, enumerable: true, configurable: true });
+      object.replaced = 2;
+      object.hidden = 5;
 
-      const copy = structuredClone(array);
-      assert.same(copy.length, 2, 'original length preserved');
-      assert.arrayEqual(keys(copy), ['0'], 'deleted index stays a hole and added index is ignored');
-      assert.same(copy[0], 1, 'getter result copied');
-      assert.same(reads, 1, 'getter runs once');
+      const copy = structuredClone(object);
+      assert.deepEqual(copy, { first: 1, replaced: 3, hidden: 5 }, 'deleted and added properties are ignored');
+      assert.arrayEqual(keys(copy), ['first', 'replaced', 'hidden'], 'original key order and enumerability');
+      assert.same(inheritedReads, 0, 'inherited getter is not called');
+      assert.same(reads, 1, 'own getter runs once');
+    }
+  });
+
+  QUnit.test('Array properties changed during cloning', assert => {
+    const array = [0, 1];
+    let reads = 0;
+    // Old Firefox enumerates data indices before accessor indices, so keep both as accessors.
+    defineProperty(array, '0', {
+      enumerable: true,
+      get() {
+        reads++;
+        delete array[1];
+        array[2] = 2;
+        return 1;
+      },
     });
-  }
+    defineProperty(array, '1', { get: () => assert.avoid('deleted index is not read') });
+
+    const copy = structuredClone(array);
+    assert.same(copy.length, 2, 'original length preserved');
+    assert.arrayEqual(keys(copy), ['0'], 'deleted index stays a hole and added index is ignored');
+    assert.same(copy[0], 1, 'getter result copied');
+    assert.same(reads, 1, 'getter runs once');
+  });
 
   // [Serializable] Platform objects
 
@@ -770,7 +766,7 @@ QUnit.module('structuredClone', () => {
           assert.same(orig[key], clone[key], `Property ${ key }`);
         }
       });
-      if (DESCRIPTORS && DOMPoint.prototype.toJSON) {
+      if (DOMPoint.prototype.toJSON) {
         const point = new DOMPoint(1, 2, 3, 4);
         defineProperty(point, 'x', { value: 5 });
         assert.same(structuredClone(point).x, 1, 'shadowed x');
@@ -978,22 +974,20 @@ QUnit.module('structuredClone', () => {
     assert.same(iterator.returnCalls, 0, 'conversion failure leaves the iterator open');
     assert.same(iterator.next().value, 2, 'conversion stops at the primitive entry');
 
-    if (DESCRIPTORS) {
-      const growing = [];
-      const marker = new Error();
-      defineProperty(growing, 0, { get() {
-        defineProperty(growing, 1, { get() { throw marker; } });
-        return {};
-      } });
-      assert.throws(() => structuredClone(1, { transfer: growing }), error => error === marker, 'reads an entry appended during iteration');
+    const growing = [];
+    const marker = new Error();
+    defineProperty(growing, 0, { get() {
+      defineProperty(growing, 1, { get() { throw marker; } });
+      return {};
+    } });
+    assert.throws(() => structuredClone(1, { transfer: growing }), error => error === marker, 'reads an entry appended during iteration');
 
-      const shrinking = [{}, 1];
-      defineProperty(shrinking, 0, { get() {
-        shrinking.length = 1;
-        return {};
-      } });
-      assert.throws(() => structuredClone(1, { transfer: shrinking }), isTransferError, 'checks the remaining object after the list shrinks');
-    }
+    const shrinking = [{}, 1];
+    defineProperty(shrinking, 0, { get() {
+      shrinking.length = 1;
+      return {};
+    } });
+    assert.throws(() => structuredClone(1, { transfer: shrinking }), isTransferError, 'checks the remaining object after the list shrinks');
 
     assert.throws(() => structuredClone(1, { transfer: [{}] }), isTransferError, 'non-transferable object');
     if (typeof ArrayBuffer == 'function') {

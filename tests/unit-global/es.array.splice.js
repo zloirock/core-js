@@ -1,4 +1,4 @@
-import { DESCRIPTORS, MAX_SAFE_INTEGER, PROTO, REDEFINABLE_ARRAY_LENGTH_DESCRIPTOR, STRICT } from '../helpers/constants.js';
+import { MAX_SAFE_INTEGER, PROTO, REDEFINABLE_ARRAY_LENGTH_DESCRIPTOR, STRICT } from '../helpers/constants.js';
 import { createSpeciesShrinkingArray } from '../helpers/helpers.js';
 
 const { defineProperty } = Object;
@@ -49,19 +49,17 @@ QUnit.test('Array#splice', assert => {
   array[0] = 1;
   // eslint-disable-next-line es/no-nonstandard-array-prototype-properties -- @@species
   assert.same(array.splice(0).foo, 1, 'species receives the deletion count');
-  if (DESCRIPTORS) {
-    let speciesReads = 0;
-    function Constructor() { /* empty */ }
-    defineProperty(Constructor, Symbol.species, { get() {
-      speciesReads++;
-      return null;
-    } });
-    array = [1, 2];
-    array.constructor = Constructor;
-    assert.deepEqual(array.splice(0, 1, 3, 4), [1], 'uses the default species');
-    assert.same(speciesReads, 1, 'reads species once');
-  }
-  if (DESCRIPTORS && PROTO) {
+  let speciesReads = 0;
+  function Constructor() { /* empty */ }
+  defineProperty(Constructor, Symbol.species, { get() {
+    speciesReads++;
+    return null;
+  } });
+  array = [1, 2];
+  array.constructor = Constructor;
+  assert.deepEqual(array.splice(0, 1, 3, 4), [1], 'uses the default species');
+  assert.same(speciesReads, 1, 'reads species once');
+  if (PROTO) {
     assert.same(createSpeciesShrinkingArray().splice(0, 3)[2], 'inherited', 'copies inherited elements after species lookup');
   }
 });

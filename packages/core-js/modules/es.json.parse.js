@@ -1,6 +1,5 @@
 'use strict';
 var $ = require('../internals/export');
-var DESCRIPTORS = require('../internals/descriptors');
 var globalThis = require('../internals/global-this');
 var getBuiltIn = require('../internals/get-built-in');
 var uncurryThis = require('../internals/function-uncurry-this');
@@ -105,15 +104,13 @@ var internalizeProperty = function (object, key, value, original) {
   }
   var update;
   // exact Proxy semantics require correct Reflect operations
-  if (DESCRIPTORS) {
-    var descriptor = getOwnPropertyDescriptor(object, key);
-    if (descriptor) {
-      if (!descriptor.configurable) return;
-      update = original && descriptor.enumerable && hasOwn(descriptor, 'writable') && descriptor.writable;
-    } else if (value !== undefined) {
-      if (isExtensible && !isExtensible(object)) return;
-      if (isArray(object) && key >= object.length && !getOwnPropertyDescriptor(object, 'length').writable) return;
-    }
+  var descriptor = getOwnPropertyDescriptor(object, key);
+  if (descriptor) {
+    if (!descriptor.configurable) return;
+    update = original && descriptor.enumerable && hasOwn(descriptor, 'writable') && descriptor.writable;
+  } else if (value !== undefined) {
+    if (isExtensible && !isExtensible(object)) return;
+    if (isArray(object) && key >= object.length && !getOwnPropertyDescriptor(object, 'length').writable) return;
   }
   if (value === undefined) delete object[key];
   else setProperty(object, key, value, update);

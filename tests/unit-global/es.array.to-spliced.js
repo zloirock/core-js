@@ -1,4 +1,4 @@
-import { DESCRIPTORS, MAX_SAFE_INTEGER, STRICT } from '../helpers/constants.js';
+import { MAX_SAFE_INTEGER, STRICT } from '../helpers/constants.js';
 
 QUnit.test('Array#toSpliced', assert => {
   const { toSpliced } = Array.prototype;
@@ -23,10 +23,8 @@ QUnit.test('Array#toSpliced', assert => {
   assert.same(copy[1], undefined, 'copies a hole as undefined');
   assert.true(Object.hasOwn(copy, 1), 'creates an own property for the hole');
 
-  if (DESCRIPTORS) {
-    const source = Object.defineProperty({ length: 2, 1: 'kept' }, 0, { get() { throw new Error(); } });
-    assert.deepEqual(toSpliced.call(source, 0, 1), ['kept'], 'skips the deleted element');
-  }
+  const source = Object.defineProperty({ length: 2, 1: 'kept' }, 0, { get() { throw new Error(); } });
+  assert.deepEqual(toSpliced.call(source, 0, 1), ['kept'], 'skips the deleted element');
 
   if (STRICT) {
     assert.throws(() => toSpliced.call(null), TypeError);

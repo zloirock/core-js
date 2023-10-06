@@ -1,4 +1,4 @@
-import { DESCRIPTORS, GLOBAL, STRICT } from '../helpers/constants.js';
+import { GLOBAL, STRICT } from '../helpers/constants.js';
 import Symbol from 'core-js-pure/es/symbol';
 import flat from 'core-js-pure/es/array/flat';
 import defineProperty from 'core-js-pure/es/object/define-property';
@@ -21,13 +21,11 @@ QUnit.test('Array#flat', assert => {
     assert.throws(() => flat(null), TypeError);
     assert.throws(() => flat(undefined), TypeError);
   }
-  if (DESCRIPTORS) {
-    assert.returns(() => flat(defineProperty({ length: -1 }, 0, {
-      get() {
-        throw new Error();
-      },
-    })).length, 0, 'uses ToLength');
-  }
+  assert.returns(() => flat(defineProperty({ length: -1 }, 0, {
+    get() {
+      throw new Error();
+    },
+  })).length, 0, 'uses ToLength');
   array = [];
   // eslint-disable-next-line object-shorthand -- constructor
   array.constructor = { [Symbol.species]: function () {
@@ -56,12 +54,10 @@ QUnit.test('Array#flat, nested arrays', assert => {
     const readonly = new Proxy([new Proxy([42], handler)], handler);
     assert.deepEqual(flat(readonly, Infinity), [42], 'does not define properties on source arrays');
   }
-  if (DESCRIPTORS) {
-    const cycle = [];
-    let reads = 0;
-    defineProperty(cycle, 0, { get() { return ++reads < 3 ? cycle : nested; } });
-    assert.deepEqual(flat(cycle, Infinity), [42], 'handles deep nesting after a getter leaves a cycle');
-  }
+  const cycle = [];
+  let reads = 0;
+  defineProperty(cycle, 0, { get() { return ++reads < 3 ? cycle : nested; } });
+  assert.deepEqual(flat(cycle, Infinity), [42], 'handles deep nesting after a getter leaves a cycle');
 });
 
 QUnit.test('Array#flat, cyclic arrays', assert => {
@@ -69,32 +65,30 @@ QUnit.test('Array#flat, cyclic arrays', assert => {
   const other = [cycle];
   cycle[0] = other;
   assert.same(flat(cycle, 8)[0], other, 'finite depth on a cycle');
-  if (DESCRIPTORS) {
-    let reads = 0;
-    let stopAt = 32;
-    const outer = [cycle, 2];
-    const stop = new Error('stop');
-    let fail = false;
-    defineProperty(other, 0, { get() {
-      if (++reads !== stopAt) return [cycle];
-      if (fail) throw stop;
-      outer[1] = 3;
-      outer[2] = 4;
-      return 42;
-    } });
-    assert.deepEqual(flat(outer, Infinity), [42, 3], 'resumes at the next index within the original length');
-    assert.same(reads, stopAt, 'reads the element again on reentry');
-    reads = 0;
-    // Let a broken implementation finish so it cannot hang the test runner.
-    stopAt = 100000;
-    assert.throws(() => flat(cycle, Infinity), 'an unbounded cycle exhausts the stack');
-    reads = 0;
-    const depth = 3 * stopAt;
-    if (HAS_FLAT) stopAt = 32;
-    assert.deepEqual(flat(cycle, depth), [42], 'finite depth permits the getter to finish');
-    reads = 0;
-    stopAt = 3;
-    fail = true;
-    assert.throws(() => flat(cycle, Infinity), error => error === stop, 'propagates a getter exception');
-  }
+  let reads = 0;
+  let stopAt = 32;
+  const outer = [cycle, 2];
+  const stop = new Error('stop');
+  let fail = false;
+  defineProperty(other, 0, { get() {
+    if (++reads !== stopAt) return [cycle];
+    if (fail) throw stop;
+    outer[1] = 3;
+    outer[2] = 4;
+    return 42;
+  } });
+  assert.deepEqual(flat(outer, Infinity), [42, 3], 'resumes at the next index within the original length');
+  assert.same(reads, stopAt, 'reads the element again on reentry');
+  reads = 0;
+  // Let a broken implementation finish so it cannot hang the test runner.
+  stopAt = 100000;
+  assert.throws(() => flat(cycle, Infinity), 'an unbounded cycle exhausts the stack');
+  reads = 0;
+  const depth = 3 * stopAt;
+  if (HAS_FLAT) stopAt = 32;
+  assert.deepEqual(flat(cycle, depth), [42], 'finite depth permits the getter to finish');
+  reads = 0;
+  stopAt = 3;
+  fail = true;
+  assert.throws(() => flat(cycle, Infinity), error => error === stop, 'propagates a getter exception');
 });
