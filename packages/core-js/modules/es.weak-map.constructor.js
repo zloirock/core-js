@@ -53,7 +53,7 @@ var hasMSEdgeFreezingBug = function () {
 if (NATIVE_WEAK_MAP) if (IS_IE11) {
   InternalWeakMap = collectionWeak.getConstructor(wrapper, 'WeakMap', true);
   InternalMetadataModule.enable();
-  var nativeDelete = uncurryThis(WeakMapPrototype['delete']);
+  var nativeDelete = uncurryThis(WeakMapPrototype.delete);
   var nativeHas = uncurryThis(WeakMapPrototype.has);
   var nativeGet = uncurryThis(WeakMapPrototype.get);
   var hasInternalState = InternalStateModule.has;
@@ -73,10 +73,10 @@ if (NATIVE_WEAK_MAP) if (IS_IE11) {
     return store;
   };
   defineBuiltIns(WeakMapPrototype, {
-    'delete': function (key) {
+    delete: function (key) {
       var store;
       if (isObject(key) && !isExtensible(key)) {
-        return nativeDelete(this, key) || !!(store = getFrozenStore(this)) && store['delete'](key);
+        return nativeDelete(this, key) || !!(store = getFrozenStore(this)) && store.delete(key);
       } return nativeDelete(this, key);
     },
     has: function has(key) {

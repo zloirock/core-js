@@ -67,7 +67,7 @@ var nativeAppend, nativeDelete, nativeSet, nativeSort, NATIVE_DELETE_BY_VALUE;
 var NATIVE_CARRIER = !!setPrototypeOf && !fails(function () {
   var params = new NativeURLSearchParams();
   nativeAppend = uncurryThis(NativeURLSearchParamsPrototype.append);
-  nativeDelete = uncurryThis(NativeURLSearchParamsPrototype['delete']);
+  nativeDelete = uncurryThis(NativeURLSearchParamsPrototype.delete);
   nativeSet = uncurryThis(NativeURLSearchParamsPrototype.set);
   nativeAppend(params, 'a', '1');
   nativeAppend(params, 'b', ' +');
@@ -374,7 +374,7 @@ defineBuiltIns(URLSearchParamsPrototype, {
   },
   // `URLSearchParams.prototype.delete` method
   // https://url.spec.whatwg.org/#dom-urlsearchparams-delete
-  'delete': function (name /* , value */) {
+  delete: function (name /* , value */) {
     var state = getInternalParamsState(this);
     var length = validateArgumentsLength(arguments.length, 1);
     var entries = state.entries;

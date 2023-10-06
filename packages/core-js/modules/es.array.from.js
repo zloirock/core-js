@@ -16,7 +16,7 @@ var LOSES_CALLBACK_ERROR = fails(function () {
   var iterable = {};
   // eslint-disable-next-line unicorn/no-immediate-mutation -- ES3 syntax limitation
   iterable[ITERATOR] = function () {
-    return { next: function () { return { done: false, value: 1 }; }, 'return': 1 };
+    return { next: function () { return { done: false, value: 1 }; }, return: 1 };
   };
   try {
     // eslint-disable-next-line es/no-array-from -- required for testing

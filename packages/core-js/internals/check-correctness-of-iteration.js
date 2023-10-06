@@ -11,7 +11,7 @@ try {
     next: function () {
       return { done: !!called++ };
     },
-    'return': function () {
+    return: function () {
       SAFE_CLOSING = true;
     }
   };
@@ -61,7 +61,7 @@ module.exports = function (exec, SKIP_CLOSING) {
           // eslint-disable-next-line no-throw-literal -- required for testing
           return defineProperty({}, 'value', { get: function () { throw 1; } });
         },
-        'return': function () {
+        return: function () {
           STEP_ERRORS_CLOSING = true;
         }
       };

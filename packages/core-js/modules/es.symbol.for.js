@@ -15,7 +15,7 @@ var SymbolToStringRegistry = shared('symbol-to-string-registry');
 // `Symbol.for` method
 // https://tc39.es/ecma262/#sec-symbol.for
 $({ target: 'Symbol', stat: true, forced: !NATIVE_SYMBOL_REGISTRY }, {
-  'for': function (key) {
+  for: function (key) {
     var string = toString(key);
     var descriptor;
     // Safari <= 5.1 has an own `__proto__` even before registration.
