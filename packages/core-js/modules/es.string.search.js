@@ -78,6 +78,6 @@ fixRegExpWellKnownSymbolLogic('search', function () {
       var result = regExpExec(rx, S);
       if (!sameValue(rx.lastIndex, previousLastIndex)) rx.lastIndex = previousLastIndex;
       return result === null ? -1 : result.index;
-    }
+    },
   ];
 }, false, false, BROKEN_LAST_INDEX);

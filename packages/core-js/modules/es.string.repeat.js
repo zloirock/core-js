@@ -10,5 +10,5 @@ var FORCED = V8_VERSION && V8_VERSION < 49;
 // `String.prototype.repeat` method
 // https://tc39.es/ecma262/#sec-string.prototype.repeat
 $({ target: 'String', proto: true, forced: FORCED }, {
-  repeat: repeat
+  repeat: repeat,
 });

@@ -107,7 +107,7 @@ var patchFetch = function (NATIVE_INSTANCES) {
         }
         options = create(init, {
           body: createPropertyDescriptor(0, serializeBody(body)),
-          headers: createPropertyDescriptor(0, wrapHeaders(headers))
+          headers: createPropertyDescriptor(0, wrapHeaders(headers)),
         });
         // Early Deno ignores options when fetching a Request and drops its replacement headers.
         if (!fetch || isRequest(input)) {
@@ -126,7 +126,7 @@ var patchFetch = function (NATIVE_INSTANCES) {
             configurable: property.configurable,
             enumerable: source === init && property.enumerable,
             get: function () { return init[key]; },
-            set: property.writable || property.set ? function (value) { init[key] = value; } : undefined
+            set: property.writable || property.set ? function (value) { init[key] = value; } : undefined,
           });
         };
         for (var source = init; source !== null && source !== Object.prototype; source = getPrototypeOf(source)) {
@@ -150,7 +150,7 @@ var patchFetch = function (NATIVE_INSTANCES) {
           } catch (error) {
             return call(promiseReject, Promise, error);
           }
-        }
+        },
       });
     }
 
@@ -170,7 +170,7 @@ var patchFetch = function (NATIVE_INSTANCES) {
       copyConstructorProperties(RequestConstructor, NativeRequest);
 
       $({ global: true, constructor: true, dontCallGetSet: true, forced: true }, {
-        Request: RequestConstructor
+        Request: RequestConstructor,
       });
     }
 
@@ -190,7 +190,7 @@ var patchFetch = function (NATIVE_INSTANCES) {
           init = {
             headers: wrapHeaders(responseHeaders ? responseHeaders(response) : response.headers),
             status: responseStatus ? responseStatus(response) : response.status,
-            statusText: responseStatusText ? responseStatusText(response) : response.statusText
+            statusText: responseStatusText ? responseStatusText(response) : response.statusText,
           };
           body = serializeBody(body);
         }
@@ -202,7 +202,7 @@ var patchFetch = function (NATIVE_INSTANCES) {
       copyConstructorProperties(ResponseConstructor, NativeResponse);
 
       $({ global: true, constructor: true, dontCallGetSet: true, forced: true }, {
-        Response: ResponseConstructor
+        Response: ResponseConstructor,
       });
     }
   }
@@ -231,7 +231,7 @@ var patchXMLHttpRequest = function () {
             var string = $toString(method);
             xhr.method = toLowerCase(string);
             return string;
-          }
+          },
         };
         if (args.length > 1) {
           var index = args.length > 4 && args[4] !== undefined && args[4] !== null ? 4
@@ -244,7 +244,7 @@ var patchXMLHttpRequest = function () {
               previous = state.xhr;
               state.xhr = xhr;
               return string;
-            }
+            },
           };
         }
         // `open` can synchronously dispatch readystatechange, including author header changes.
@@ -260,7 +260,7 @@ var patchXMLHttpRequest = function () {
         var header;
         // Convert the name once, at the native method's normal Web IDL conversion step.
         var result = call(nativeSetRequestHeader, this, {
-          toString: function () { return header = $toString(name); }
+          toString: function () { return header = $toString(name); },
         }, value);
         if (toLowerCase(header) === 'content-type') {
           var state = enforceState(this);
@@ -279,7 +279,7 @@ var patchXMLHttpRequest = function () {
           }
         }
         return call(nativeSend, this, body);
-      }
+      },
     });
   }
 };
@@ -300,7 +300,7 @@ var patchSendBeacon = function () {
         var data = arguments.length > 1 ? arguments[1] : null;
         if (classof(data) === URL_SEARCH_PARAMS) data = new Blob([serializeBody(data)], { type: FORM_CONTENT_TYPE });
         return call(nativeSendBeacon, this, url, data);
-      }
+      },
     });
   }
 };

@@ -31,5 +31,5 @@ $({ target: 'Symbol', stat: true, forced: !NATIVE_SYMBOL_REGISTRY }, {
     else createProperty(StringToSymbolRegistry, string, symbol);
     SymbolToStringRegistry[symbol] = string;
     return symbol;
-  }
+  },
 });

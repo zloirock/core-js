@@ -112,7 +112,7 @@ module.exports = function (KEY, exec, FORCED, STRING_FORCED, REGEXP_FORCED) {
     if (REPLACE_STRING) defineBuiltIn(String.prototype, KEY, methods[0]);
     if (REPLACE_REGEXP) defineBuiltIn(RegExpPrototype, SYMBOL, methods[1], {
       // In Rhino 1.7.13-1.9.3, redefining a symbol method with defineProperty can prevent later assignments.
-      unsafe: REGEXP_FORCED && (getOwnPropertyDescriptor(RegExpPrototype, SYMBOL) || {}).writable
+      unsafe: REGEXP_FORCED && (getOwnPropertyDescriptor(RegExpPrototype, SYMBOL) || {}).writable,
     });
   }
 };

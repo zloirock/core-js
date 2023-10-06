@@ -186,6 +186,6 @@ fixRegExpWellKnownSymbolLogic('split', function (SPLIT, nativeSplit, _, nonDeleg
       }
       push(A, stringSlice(S, p));
       return A;
-    }
+    },
   ];
 }, BUGGY || !SPLIT_WORKS_WITH_OVERWRITTEN_EXEC || BROKEN_UNICODE_ADVANCE, false, SKIPS_LAST_INDEX);

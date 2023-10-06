@@ -30,10 +30,10 @@ module.exports = function (IS_SETTER) {
   $({ target: 'Object', proto: true, forced: FORCED || IS_SETTER && !USE_SYMBOL_AS_UID }, IS_SETTER ? {
     __lookupSetter__: function __lookupSetter__(P) {
       return lookup(this, P);
-    }
+    },
   } : {
     __lookupGetter__: function __lookupGetter__(P) {
       return lookup(this, P);
-    }
+    },
   });
 };

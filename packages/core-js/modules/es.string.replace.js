@@ -235,6 +235,6 @@ fixRegExpWellKnownSymbolLogic('replace', function (_, nativeReplace, maybeCallNa
       }
 
       return accumulatedResult + stringSlice(S, nextSourcePosition);
-    }
+    },
   ];
 }, REPLACE_BUGS, UNICODE_STRING_BUG || STICKY_STRING_BUG, STICKY_REPLACE_BUG);

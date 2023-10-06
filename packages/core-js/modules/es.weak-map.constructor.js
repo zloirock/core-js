@@ -98,7 +98,7 @@ if (NATIVE_WEAK_MAP) if (IS_IE11) {
         nativeHas(this, key) ? nativeSet(this, key, value) : getFrozenStore(this, true).set(key, value);
       } else nativeSet(this, key, value);
       return this;
-    }
+    },
   });
 // Chakra Edge frozen keys fix
 } else if (hasMSEdgeFreezingBug()) {
@@ -119,6 +119,6 @@ if (NATIVE_WEAK_MAP) if (IS_IE11) {
       // only if the native `set` has reset it: a proxy key can refuse it
       if (restore && !check(key)) restore(key);
       return this;
-    }
+    },
   });
 }

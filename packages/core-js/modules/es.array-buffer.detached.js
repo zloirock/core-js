@@ -18,6 +18,6 @@ if (!nativeGetter || !fails(function () {
     configurable: true,
     get: function detached() {
       return !arrayBufferByteLength(this) && isDetached(this);
-    }
+    },
   });
 }

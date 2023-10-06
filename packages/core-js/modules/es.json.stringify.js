@@ -153,7 +153,7 @@ var createElementHolder = function (holder, key) {
         var elementToJSON = element.toJSON;
         if (isCallable(elementToJSON)) element = call(elementToJSON, element, key);
       } return element;
-    }
+    },
   };
 };
 
@@ -265,5 +265,5 @@ if ($stringify) $({ target: 'JSON', stat: true, arity: 3, forced: WRONG_SYMBOLS_
     }
 
     return result;
-  }
+  },
 });

@@ -29,10 +29,10 @@ module.exports = function (IS_SETTER) {
   $({ target: 'Object', proto: true, forced: FORCED }, IS_SETTER ? {
     __defineSetter__: function __defineSetter__(P, setter) {
       define(this, P, setter);
-    }
+    },
   } : {
     __defineGetter__: function __defineGetter__(P, getter) {
       define(this, P, getter);
-    }
+    },
   });
 };

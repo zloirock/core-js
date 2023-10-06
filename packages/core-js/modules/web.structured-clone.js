@@ -72,7 +72,7 @@ var SHARED_OBJECTS = {};
 // Native validation finishes before serialization reaches this getter, without transferring anything.
 var transferCheck = PROPER_STRUCTURED_CLONE_TRANSFER && defineProperty({}, 'value', {
   enumerable: true,
-  get: function () { throw transferCheck; }
+  get: function () { throw transferCheck; },
 });
 
 var checkBasicSemantic = function (structuredCloneImplementation) {
@@ -856,5 +856,5 @@ $({ global: true, enumerable: true, sham: !PROPER_TRANSFER, forced: FORCED_REPLA
     }
 
     return replacements ? replaceReferences(map, replacements, clone) : clone;
-  }
+  },
 });

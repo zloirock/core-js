@@ -40,5 +40,5 @@ $({ target: 'Array', proto: true, forced: FORCED }, {
       // convert -0 to +0, keep the native fast path when `this` and `fromIndex` avoid native bugs
       ? nativeIndexOf(this, searchElement, fromIndex) || 0
       : $indexOf(this, searchElement, fromIndex);
-  }
+  },
 });

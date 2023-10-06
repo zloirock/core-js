@@ -13,7 +13,7 @@ try {
     },
     return: function () {
       SAFE_CLOSING = true;
-    }
+    },
   };
   // eslint-disable-next-line unicorn/no-immediate-mutation -- ES3 syntax limitation
   iteratorWithReturn[ITERATOR] = function () {
@@ -45,7 +45,7 @@ module.exports = function (exec, SKIP_CLOSING) {
             return { done: true };
           };
           return { done: done, value: [{}, {}] };
-        }
+        },
       };
       return iterator;
     };
@@ -63,7 +63,7 @@ module.exports = function (exec, SKIP_CLOSING) {
         },
         return: function () {
           STEP_ERRORS_CLOSING = true;
-        }
+        },
       };
     };
     exec(object);

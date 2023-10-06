@@ -35,7 +35,7 @@ $({ target: 'Array', proto: true, forced: FORCED }, {
     var index = 0;
     for (; index < length; index++) createProperty(A, index, O[index]);
     return call(sort, A, compareFn);
-  }
+  },
 });
 
 addToUnscopables('toSorted');

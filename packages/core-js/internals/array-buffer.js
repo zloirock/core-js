@@ -78,7 +78,7 @@ var addGetter = function (Constructor, key, getInternalState) {
     configurable: true,
     get: function () {
       return getInternalState(this)[key];
-    }
+    },
   });
 };
 
@@ -111,7 +111,7 @@ if (!NATIVE_ARRAY_BUFFER) {
     setInternalState(this, {
       type: ARRAY_BUFFER,
       bytes: fill(Array(byteLength), 0),
-      byteLength: byteLength
+      byteLength: byteLength,
     });
   };
 
@@ -132,7 +132,7 @@ if (!NATIVE_ARRAY_BUFFER) {
       buffer: buffer,
       byteLength: byteLength,
       byteOffset: offset,
-      bytes: bufferState.bytes
+      bytes: bufferState.bytes,
     });
   };
 
@@ -193,7 +193,7 @@ if (!NATIVE_ARRAY_BUFFER) {
     },
     setFloat64: function setFloat64(byteOffset, value /* , littleEndian */) {
       set(this, 8, byteOffset, packFloat64, value, arguments.length > 2 ? arguments[2] : false);
-    }
+    },
   });
 } else {
   var INCORRECT_ARRAY_BUFFER_NAME = PROPER_FUNCTION_NAME && NativeArrayBuffer.name !== ARRAY_BUFFER;
@@ -250,7 +250,7 @@ if (!NATIVE_ARRAY_BUFFER) {
     },
     setUint8: function setUint8(byteOffset, value) {
       $setInt8(aDataView(this), toIndex(byteOffset), value << 24 >> 24);
-    }
+    },
   }, { unsafe: true });
 
   var methods, WRONG_INT32_VALUE;
@@ -278,7 +278,7 @@ if (!NATIVE_ARRAY_BUFFER) {
       getFloat32: function getFloat32(index) { return nativeMethods.getFloat32(this, index, arguments.length > 1 && arguments[1]); },
       setFloat32: function setFloat32(index, value) { nativeMethods.setFloat32(this, index, value, arguments.length > 2 && arguments[2]); },
       getFloat64: function getFloat64(index) { return nativeMethods.getFloat64(this, index, arguments.length > 1 && arguments[1]); },
-      setFloat64: function setFloat64(index, value) { nativeMethods.setFloat64(this, index, value, arguments.length > 2 && arguments[2]); }
+      setFloat64: function setFloat64(index, value) { nativeMethods.setFloat64(this, index, value, arguments.length > 2 && arguments[2]); },
     };
     if (INCORRECT_METHODS) for (var name in methods) {
       if (INCORRECT_BYTE_SETTERS && (name === 'setInt8' || name === 'setUint8')) continue;
@@ -330,5 +330,5 @@ setToStringTag($DataView, DATA_VIEW);
 
 module.exports = {
   ArrayBuffer: $ArrayBuffer,
-  DataView: $DataView
+  DataView: $DataView,
 };

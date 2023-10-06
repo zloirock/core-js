@@ -34,5 +34,5 @@ module.exports = {
   TextTrackCueList: 0,
   TextTrackList: 0,
   TouchList: 0,
-  VideoTrackList: 0
+  VideoTrackList: 0,
 };

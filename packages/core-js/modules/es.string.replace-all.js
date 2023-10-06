@@ -86,5 +86,5 @@ $({ target: 'String', proto: true, forced: FORCED }, {
       result += stringSlice(string, endOfLastMatch);
     }
     return result;
-  }
+  },
 });

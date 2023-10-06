@@ -108,7 +108,7 @@ if (FORCED || IS_PURE) NumberWrapper.prototype = NumberPrototype;
 if (FORCED && !IS_PURE) NumberPrototype.constructor = NumberWrapper;
 
 $({ global: true, constructor: true, wrap: true, forced: FORCED }, {
-  Number: NumberWrapper
+  Number: NumberWrapper,
 });
 
 // where a wrapper is used, an enumeration of keys of the prototype returns it to the fast mode in V8,

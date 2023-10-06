@@ -21,5 +21,5 @@ $({ target: 'Object', stat: true, forced: INCORRECT_ITERATION }, {
       createProperty(obj, k, v);
     }, { AS_ENTRIES: true });
     return obj;
-  }
+  },
 });

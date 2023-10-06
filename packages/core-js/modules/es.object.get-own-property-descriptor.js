@@ -17,5 +17,5 @@ var FORCED = fails(function () {
 $({ target: 'Object', stat: true, forced: FORCED }, {
   getOwnPropertyDescriptor: function getOwnPropertyDescriptor(it, key) {
     return nativeGetOwnPropertyDescriptor(toIndexedObject(it), toPropertyKey(key));
-  }
+  },
 });

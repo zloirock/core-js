@@ -87,7 +87,7 @@ var $RegExpStringIterator = createIteratorConstructor(function RegExpStringItera
     regexp: regexp,
     string: string,
     global: $global,
-    unicode: fullUnicode
+    unicode: fullUnicode,
   });
 }, REGEXP_STRING, function next() {
   var state = getInternalState(this);
@@ -145,7 +145,7 @@ $({ target: 'String', proto: true, forced: FORCED }, {
     S = toString(O);
     rx = new RegExp(normalizeStringArgument(regexp), 'g');
     return IS_PURE ? call($matchAll, rx, S) : rx[MATCH_ALL](S);
-  }
+  },
 });
 
 if (!IS_PURE && (!nativeRegExpMatchAll || BROKEN_REGEXP_MATCH_ALL)) defineBuiltIn(RegExpPrototype, MATCH_ALL, $matchAll);

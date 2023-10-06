@@ -12,5 +12,5 @@ var FORCED = current !== exec && !(isCallable(current) && getInternalState(curre
 // https://tc39.es/ecma262/#sec-regexp.prototype.exec
 // do not overwrite a compatible core-js wrapper installed after `internals/regexp-exec` was cached
 $({ target: 'RegExp', proto: true, forced: FORCED }, {
-  exec: exec
+  exec: exec,
 });

@@ -135,7 +135,7 @@ var VIEW_PROPERTIES_BUG = GENERIC_SET && NATIVE_ARRAY_BUFFER_VIEWS && !!nativeBu
   var buffer = new ArrayBuffer(1);
   var target = new Int8Array(buffer);
   var source = defineProperty(new Uint8Array(buffer), 'BYTES_PER_ELEMENT', {
-    get: function () { throw new TypeError('BYTES_PER_ELEMENT'); }
+    get: function () { throw new TypeError('BYTES_PER_ELEMENT'); },
   });
   call($set, target, source);
 });

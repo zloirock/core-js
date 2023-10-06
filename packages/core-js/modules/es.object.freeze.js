@@ -33,5 +33,5 @@ $({ target: 'Object', stat: true, forced: FAILS_ON_PRIMITIVES || INTERNAL_PROPER
       for (var i = 0; i < keys.length; i++) defineProperty(it, keys[i], { writable: false });
     }
     return it;
-  }
+  },
 });

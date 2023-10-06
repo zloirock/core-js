@@ -83,7 +83,7 @@ $({ target: 'Array', proto: true, forced: FORCED }, {
     for (; k < newLen; k++) createProperty(A, k, O[k - insertCount + actualDeleteCount]);
 
     return A;
-  }
+  },
 });
 
 addToUnscopables('toSpliced');

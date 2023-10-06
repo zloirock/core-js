@@ -27,5 +27,5 @@ if (globalThis.Uint8Array) $({ target: 'Uint8Array', proto: true, forced: throws
     aString(string);
     var read = $fromHex(string, this, checkedLength(this)).read;
     return { read: read, written: read / 2 };
-  }
+  },
 });

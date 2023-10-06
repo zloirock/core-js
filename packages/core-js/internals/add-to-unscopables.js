@@ -10,7 +10,7 @@ var UNSCOPABLE = {
   configurable: true,
   enumerable: true,
   writable: true,
-  value: true
+  value: true,
 };
 
 // Array.prototype[@@unscopables]
@@ -18,7 +18,7 @@ var UNSCOPABLE = {
 if (ArrayPrototype[UNSCOPABLES] === undefined) {
   defineProperty(ArrayPrototype, UNSCOPABLES, {
     configurable: true,
-    value: create(null)
+    value: create(null),
   });
 }
 

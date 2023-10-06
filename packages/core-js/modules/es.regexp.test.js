@@ -22,5 +22,5 @@ var DELEGATES_TO_EXEC = function () {
 $({ target: 'RegExp', proto: true, forced: !DELEGATES_TO_EXEC || UNSUPPORTED_DOT_ALL }, {
   test: function test(S) {
     return regExpExec(anObject(this), toString(S)) !== null;
-  }
+  },
 });

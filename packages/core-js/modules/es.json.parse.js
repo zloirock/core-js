@@ -261,7 +261,7 @@ Context.prototype = {
     var chr = at(this.source, i);
     for (var j = 0; j < array.length; j++) if (array[j] === chr) return i;
     throw new SyntaxError('Unexpected character: "' + chr + '" at: ' + i);
-  }
+  },
 };
 
 var NO_SOURCE_SUPPORT = fails(function () {
@@ -374,5 +374,5 @@ $({ target: 'JSON', stat: true, forced: FORCED }, {
       }
     }
     return $parse(text, reviver);
-  }
+  },
 });

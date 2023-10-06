@@ -8,5 +8,5 @@ var FORCED = require('../internals/string-pad-forced');
 $({ target: 'String', proto: true, forced: FORCED }, {
   padStart: function padStart(maxLength /* , fillString = ' ' */) {
     return $padStart(this, maxLength, arguments.length > 1 ? arguments[1] : undefined);
-  }
+  },
 });

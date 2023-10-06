@@ -17,5 +17,5 @@ var FORCED = !!$f16round && $f16round(3.0517578125e-5) !== 3.0517578125e-5;
 $({ target: 'Math', stat: true, forced: FORCED }, {
   f16round: function f16round(x) {
     return floatRound(x, FLOAT16_EPSILON, FLOAT16_MAX_VALUE, FLOAT16_MIN_VALUE);
-  }
+  },
 });

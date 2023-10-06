@@ -110,5 +110,5 @@ $({ target: 'Array', proto: true, forced: FORCED }, {
     }
     setArrayLength(O, newLen);
     return A;
-  }
+  },
 });

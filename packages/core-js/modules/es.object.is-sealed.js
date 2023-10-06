@@ -40,5 +40,5 @@ $({ target: 'Object', stat: true, forced: FORCED }, {
       }
     }
     return true;
-  }
+  },
 });

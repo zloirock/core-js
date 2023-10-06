@@ -9,7 +9,7 @@ var FORCED = globalThis.DataView !== $DataView;
 // `DataView` constructor
 // https://tc39.es/ecma262/#sec-dataview-constructor
 $({ global: true, constructor: true, forced: FORCED }, {
-  DataView: $DataView
+  DataView: $DataView,
 });
 
 // The wrapper shares the native prototype. Set its constructor only when the export installed the wrapper.

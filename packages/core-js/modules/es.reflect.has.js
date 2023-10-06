@@ -18,5 +18,5 @@ $({ target: 'Reflect', stat: true, forced: INCORRECT_INDEX }, {
     anObject(target);
     // V8 3.31 - 4.6 misses inherited array indices with a numeric left operand of `in`.
     return toPropertyKey(propertyKey) in target;
-  }
+  },
 });

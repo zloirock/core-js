@@ -21,7 +21,7 @@ var FORCED = !nativeTake || iteratorHelperWithoutClosingOnEarlyError('take', Ran
   try {
     // eslint-disable-next-line es/no-iterator, es/no-iterator-prototype-take -- detection
     Iterator.prototype.take.call({
-      next: function () { return { done: true }; }
+      next: function () { return { done: true }; },
     }, 0x20000000000000);
   } catch (error) {
     return error instanceof $RangeError;
@@ -58,7 +58,7 @@ $({ target: 'Iterator', proto: true, real: true, forced: FORCED }, {
     if (nativeTake) return call(nativeTake, this, remaining);
 
     return new IteratorProxy(getIteratorDirect(this), {
-      remaining: remaining
+      remaining: remaining,
     });
-  }
+  },
 });

@@ -12,5 +12,5 @@ var FORCED = fails(function () {
 // `Object.hasOwn` method
 // https://tc39.es/ecma262/#sec-object.hasown
 $({ target: 'Object', stat: true, forced: FORCED }, {
-  hasOwn: hasOwn
+  hasOwn: hasOwn,
 });
