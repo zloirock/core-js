@@ -2,7 +2,6 @@
 var $ = require('../internals/export');
 var fails = require('../internals/fails');
 var hasIndex = require('../internals/array-has-index');
-var isArray = require('../internals/is-array');
 var toAbsoluteIndex = require('../internals/to-absolute-index');
 var lengthOfArrayLike = require('../internals/length-of-array-like');
 var toIndexedObject = require('../internals/to-indexed-object');
@@ -19,6 +18,7 @@ var V8_VERSION = require('../internals/environment-v8-version');
 var IS_IE = require('../internals/environment-is-ie-or-edge');
 
 var $Array = Array;
+var isArray = Array.isArray;
 var ArrayPrototype = $Array.prototype;
 var max = Math.max;
 

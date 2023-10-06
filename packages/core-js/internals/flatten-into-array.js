@@ -1,11 +1,11 @@
 'use strict';
 var hasIndex = require('../internals/array-has-index');
-var isArray = require('../internals/is-array');
 var lengthOfArrayLike = require('../internals/length-of-array-like');
 var doesNotExceedSafeInteger = require('../internals/does-not-exceed-safe-integer');
 var bind = require('../internals/function-bind-context');
 var createProperty = require('../internals/create-property');
 
+var isArray = Array.isArray;
 var CYCLE_CHECK_STRIDE = 256;
 
 // `FlattenIntoArray` abstract operation
