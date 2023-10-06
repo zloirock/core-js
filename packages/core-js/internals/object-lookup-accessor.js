@@ -4,10 +4,10 @@ var USE_SYMBOL_AS_UID = require('../internals/use-symbol-as-uid');
 var FORCED = require('../internals/object-prototype-accessors-forced');
 var toObject = require('../internals/to-object');
 var toPropertyKey = require('../internals/to-property-key');
-var getPrototypeOf = require('../internals/object-get-prototype-of');
 var getOwnPropertyDescriptorModule = require('../internals/object-get-own-property-descriptor');
 var hasOwn = require('../internals/has-own-property');
 
+var getPrototypeOf = Object.getPrototypeOf;
 // `Object.prototype.{ __lookupGetter__, __lookupSetter__ }` methods
 module.exports = function (IS_SETTER) {
   var field = IS_SETTER ? 'set' : 'get';

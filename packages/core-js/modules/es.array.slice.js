@@ -9,7 +9,6 @@ var lengthOfArrayLike = require('../internals/length-of-array-like');
 var toIndexedObject = require('../internals/to-indexed-object');
 var createProperty = require('../internals/create-property');
 var getOwnPropertyNames = require('../internals/object-get-own-property-names').f;
-var getPrototypeOf = require('../internals/object-get-prototype-of');
 var setPrototypeOf = require('../internals/object-set-prototype-of');
 var setArrayLength = require('../internals/array-set-length');
 var arraySpeciesConstructor = require('../internals/array-species-constructor');
@@ -28,6 +27,7 @@ var CHECK_PROTOTYPES = V8_VERSION >= 25 && V8_VERSION < 40 || versions && /^3\.(
 var ObjectPrototype = Object.prototype;
 var $Array = Array;
 var isArray = Array.isArray;
+var getPrototypeOf = Object.getPrototypeOf;
 var ArrayPrototype = $Array.prototype;
 var SPECIES = wellKnownSymbol('species');
 var max = Math.max;

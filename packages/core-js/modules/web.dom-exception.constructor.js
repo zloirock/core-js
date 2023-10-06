@@ -4,7 +4,6 @@ var globalThis = require('../internals/global-this');
 var getBuiltIn = require('../internals/get-built-in');
 var postMessage = require('../internals/message-channel-post');
 var fails = require('../internals/fails');
-var getPrototypeOf = require('../internals/object-get-prototype-of');
 var setPrototypeOf = require('../internals/object-set-prototype-of');
 var createPropertyDescriptor = require('../internals/create-property-descriptor');
 var defineProperty = require('../internals/object-define-property').f;
@@ -21,6 +20,7 @@ var ERROR_STACK_INSTALLABLE = require('../internals/error-stack-installable');
 var InternalStateModule = require('../internals/internal-state');
 var IS_PURE = require('../internals/is-pure');
 
+var getPrototypeOf = Object.getPrototypeOf;
 var DOM_EXCEPTION = 'DOMException';
 var DATA_CLONE_ERR = 'DATA_CLONE_ERR';
 var DATA_CLONE_ERROR = 'DataCloneError';

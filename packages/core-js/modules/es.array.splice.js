@@ -7,7 +7,6 @@ var toObject = require('../internals/to-object');
 var toAbsoluteIndex = require('../internals/to-absolute-index');
 var toIntegerOrInfinity = require('../internals/to-integer-or-infinity');
 var lengthOfArrayLike = require('../internals/length-of-array-like');
-var getPrototypeOf = require('../internals/object-get-prototype-of');
 var setArrayLength = require('../internals/array-set-length');
 var doesNotExceedSafeInteger = require('../internals/does-not-exceed-safe-integer');
 var arraySpeciesCreate = require('../internals/array-species-create');
@@ -18,6 +17,7 @@ var arrayMethodSetsPositiveLength = require('../internals/array-method-sets-posi
 var mayTruncateToNegativeZero = require('../internals/may-truncate-to-negative-zero');
 var createSpliceTestObject = require('../internals/array-splice-test-object');
 
+var getPrototypeOf = Object.getPrototypeOf;
 var isArray = Array.isArray;
 var ArrayPrototype = Array.prototype;
 var nativeSplice = ArrayPrototype.splice;

@@ -1,10 +1,11 @@
 import { FIREFOX_HIDDEN_PROTO, REDEFINABLE_PROTO, V8_PROTO_READ_BUG } from '../helpers/constants.js';
 import { createIterable } from '../helpers/helpers.js';
 import groupBy from 'core-js-pure/es/object/group-by';
-import getPrototypeOf from 'core-js-pure/es/object/get-prototype-of';
 import getOwnPropertyDescriptor from 'core-js-pure/es/object/get-own-property-descriptor';
 import entries from 'core-js-pure/es/object/entries';
 import Symbol from 'core-js-pure/full/symbol';
+
+const { getPrototypeOf } = Object;
 
 QUnit.test('Object.groupBy', assert => {
   assert.isFunction(groupBy);
