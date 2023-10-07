@@ -4,7 +4,6 @@ var IE_NULL_PROTOTYPE_BUG = require('../internals/ie-null-prototype-bug');
 var uncurryThis = require('../internals/function-uncurry-this');
 var fails = require('../internals/fails');
 var objectEnumerationBug = require('../internals/object-enumeration-bug');
-var objectKeys = require('../internals/object-keys');
 var ownKeys = require('../internals/own-keys');
 var getOwnPropertyDescriptorModule = require('../internals/object-get-own-property-descriptor');
 var getOwnPropertySymbolsModule = require('../internals/object-get-own-property-symbols');
@@ -13,6 +12,7 @@ var IndexedObject = require('../internals/indexed-object');
 
 // eslint-disable-next-line es/no-object-assign -- safe
 var $assign = Object.assign;
+var objectKeys = Object.keys;
 var getPrototypeOf = Object.getPrototypeOf;
 var concat = uncurryThis([].concat);
 
