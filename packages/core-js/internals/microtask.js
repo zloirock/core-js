@@ -2,7 +2,6 @@
 var globalThis = require('../internals/global-this');
 var getOwnPropertyDescriptor = require('../internals/object-get-own-property-descriptor').f;
 var call = require('../internals/function-call');
-var bind = require('../internals/function-bind-context');
 var isCallable = require('../internals/is-callable');
 var macrotask = require('../internals/task').set;
 var Queue = require('../internals/queue');
@@ -77,7 +76,7 @@ if (typeof microtask != 'function' || !IS_PURE && IS_REACT_NATIVE && 'prototype'
     promise = Promise.resolve(undefined);
     // workaround of WebKit ~ iOS Safari 10.1 bug
     promise.constructor = Promise;
-    then = bind(promise.then, promise);
+    then = promise.then.bind(promise);
     notify = function () {
       then(flush);
     };
@@ -94,7 +93,7 @@ if (typeof microtask != 'function' || !IS_PURE && IS_REACT_NATIVE && 'prototype'
   // - setTimeout
   } else {
     // `webpack` dev server bug on IE global methods - use bind(fn, global)
-    macrotask = bind(macrotask, globalThis);
+    macrotask = macrotask.bind(globalThis);
     notify = function () {
       macrotask(flush);
     };
