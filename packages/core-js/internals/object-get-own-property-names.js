@@ -2,15 +2,12 @@
 var fails = require('../internals/fails');
 var getBuiltIn = require('../internals/get-built-in');
 var toIndexedObject = require('../internals/to-indexed-object');
-var internalObjectKeys = require('../internals/object-keys-internal');
-var enumBugKeys = require('../internals/enum-bug-keys');
 
 // eslint-disable-next-line es/no-object-getownpropertynames -- safe
 var nativeGetOwnPropertyNames = Object.getOwnPropertyNames;
 var ownKeys = getBuiltIn('Reflect', 'ownKeys');
 var Proxy = getBuiltIn('Proxy');
 var iterator = Proxy && getBuiltIn('Symbol', 'iterator');
-var hiddenKeys = enumBugKeys.concat('length', 'prototype');
 
 // Rhino throws if a proxy's ownKeys trap reports a symbol.
 var PROXY_SYMBOL_BUG = ownKeys && typeof iterator == 'symbol' && !fails(function () {
@@ -28,6 +25,4 @@ exports.f = PROXY_SYMBOL_BUG ? function getOwnPropertyNames(O) {
   }
   keys.length = length;
   return keys;
-} : nativeGetOwnPropertyNames || function getOwnPropertyNames(O) {
-  return internalObjectKeys(O, hiddenKeys);
-};
+} : nativeGetOwnPropertyNames;

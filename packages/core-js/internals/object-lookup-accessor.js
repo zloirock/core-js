@@ -8,6 +8,7 @@ var getOwnPropertyDescriptorModule = require('../internals/object-get-own-proper
 var hasOwn = require('../internals/has-own-property');
 
 var getPrototypeOf = Object.getPrototypeOf;
+
 // `Object.prototype.{ __lookupGetter__, __lookupSetter__ }` methods
 module.exports = function (IS_SETTER) {
   var field = IS_SETTER ? 'set' : 'get';
