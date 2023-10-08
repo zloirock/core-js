@@ -1,9 +1,9 @@
 'use strict';
-var defineProperty = require('../internals/object-define-property').f;
 var fails = require('../internals/fails');
 var uncurryThis = require('../internals/function-uncurry-this');
 var uncurryThisAccessor = require('../internals/function-uncurry-this-accessor');
 
+var defineProperty = Object.defineProperty;
 var RegExpPrototype = RegExp.prototype;
 var getSource = uncurryThisAccessor(RegExpPrototype, 'source', 'get');
 var toSource;
