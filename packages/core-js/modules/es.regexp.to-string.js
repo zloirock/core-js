@@ -8,11 +8,11 @@ var getRegExpFlags = require('../internals/regexp-get-flags');
 var hasRegExpMatcher = require('../internals/regexp-has-matcher');
 var escapeRegExpPattern = require('../internals/regexp-escape-pattern');
 var getInternalState = require('../internals/internal-state').get;
-var getOwnPropertyDescriptor = require('../internals/object-get-own-property-descriptor').f;
 var UNSUPPORTED_NCG = require('../internals/regexp-unsupported-ncg');
 var UNSUPPORTED_SOURCE = require('../internals/regexp-unsupported-source');
 
 var TO_STRING = 'toString';
+var getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
 var RegExpPrototype = RegExp.prototype;
 var nativeToString = RegExpPrototype[TO_STRING];
 
