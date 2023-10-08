@@ -31,7 +31,6 @@ var reflectDefineProperty = Reflect && Reflect.defineProperty;
 var reflectDeleteProperty = Reflect && Reflect.deleteProperty;
 var create = Object.create;
 var enumerableOwnProperties = Object.keys;
-// eslint-disable-next-line es/no-object-getownpropertydescriptor -- safe
 var getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
 // eslint-disable-next-line es/no-object-isextensible -- safe
 var isExtensible = Object.isExtensible;

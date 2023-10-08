@@ -11,8 +11,7 @@ var isPrototypeOf = require('../internals/object-is-prototype-of');
 var isSymbol = require('../internals/is-symbol');
 var toPrimitive = require('../internals/to-primitive');
 var fails = require('../internals/fails');
-var getOwnPropertyDescriptor = require('../internals/object-get-own-property-descriptor').f;
-var defineProperty = require('../internals/object-define-property').f;
+var copyConstructorProperties = require('../internals/copy-constructor-properties');
 var thisNumberValue = require('../internals/this-number-value');
 var trim = require('../internals/string-trim').trim;
 
@@ -114,17 +113,8 @@ $({ global: true, constructor: true, wrap: true, forced: FORCED }, {
 // the call in the body protects the loop from removal by minifiers
 for (var enumerableKey in NumberPrototype) if (hasOwn(NumberPrototype, enumerableKey)) break;
 
-// Use `internal/copy-constructor-properties` helper in `core-js@4`
-var copyConstructorProperties = function (target, source) {
-  for (var keys = Object.getOwnPropertyNames(source), j = 0, key; keys.length > j; j++) {
-    if (hasOwn(source, key = keys[j]) && !hasOwn(target, key)) {
-      defineProperty(target, key, getOwnPropertyDescriptor(source, key));
-    }
-  }
-};
-
 // Native pure wrappers already preserve these properties in `export`.
-// Forced replacements and ES3 engines still need the Number-specific fallback.
+// Forced replacements still need the Number-specific fallback.
 if (FORCED) {
   if (IS_PURE && PureNumberNamespace) copyConstructorProperties(path[NUMBER], PureNumberNamespace);
   copyConstructorProperties(path[NUMBER], NativeNumber);

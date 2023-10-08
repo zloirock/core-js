@@ -3,11 +3,11 @@ var $ = require('../internals/export');
 var fails = require('../internals/fails');
 var isObject = require('../internals/is-object');
 var isExtensible = require('../internals/object-is-extensible');
-var getOwnPropertyDescriptor = require('../internals/object-get-own-property-descriptor').f;
-var defineProperty = require('../internals/object-define-property').f;
 var writableInternalKeys = require('../internals/v8-writable-internal-keys');
 var onFreeze = require('../internals/internal-metadata').onFreeze;
 
+var defineProperty = Object.defineProperty;
+var getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
 var $freeze = Object.freeze;
 // eslint-disable-next-line es/no-object-seal -- safe
 var $seal = Object.seal;

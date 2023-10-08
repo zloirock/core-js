@@ -10,12 +10,12 @@ var isBigIntArray = require('../internals/is-big-int-array');
 var lengthOfArrayLike = require('../internals/length-of-array-like');
 var toPositiveInteger = require('../internals/to-positive-integer');
 var toObject = require('../internals/to-object');
-var getOwnPropertyDescriptor = require('../internals/object-get-own-property-descriptor').f;
-var defineProperty = require('../internals/object-define-property').f;
 var fails = require('../internals/fails');
 var IS_NODE = require('../internals/environment-is-node');
 var V8 = require('../internals/environment-v8-version');
 
+var defineProperty = Object.defineProperty;
+var getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
 var NATIVE_ARRAY_BUFFER_VIEWS = ArrayBufferViewCore.NATIVE_ARRAY_BUFFER_VIEWS;
 var TypedArrayPrototype = ArrayBufferViewCore.TypedArrayPrototype;
 var aTypedArray = ArrayBufferViewCore.aTypedArray;

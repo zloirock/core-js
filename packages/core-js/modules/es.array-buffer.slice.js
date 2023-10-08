@@ -1,7 +1,6 @@
 'use strict';
 var $ = require('../internals/export');
 var uncurryThis = require('../internals/function-uncurry-this-clause');
-var getOwnPropertyDescriptor = require('../internals/object-get-own-property-descriptor').f;
 var getPrototypeOf = Object.getPrototypeOf;
 var setPrototypeOf = require('../internals/object-set-prototype-of');
 var fails = require('../internals/fails');
@@ -14,6 +13,7 @@ var PROPER_STRUCTURED_CLONE_TRANSFER = require('../internals/structured-clone-pr
 var toAbsoluteIndex = require('../internals/to-absolute-index');
 var toLength = require('../internals/to-length');
 
+var getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
 var ArrayBuffer = ArrayBufferModule.ArrayBuffer;
 var DataView = ArrayBufferModule.DataView;
 var ArrayBufferPrototype = ArrayBuffer.prototype;

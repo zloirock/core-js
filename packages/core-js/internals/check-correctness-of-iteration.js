@@ -1,7 +1,7 @@
 'use strict';
-var defineProperty = require('../internals/object-define-property').f;
 var wellKnownSymbol = require('../internals/well-known-symbol');
 
+var defineProperty = Object.defineProperty;
 var ITERATOR = wellKnownSymbol('iterator');
 var SAFE_CLOSING = false;
 

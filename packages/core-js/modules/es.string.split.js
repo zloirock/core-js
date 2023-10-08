@@ -15,7 +15,6 @@ var toString = require('../internals/to-string');
 var getMethod = require('../internals/get-method');
 var getRegExpFlags = require('../internals/regexp-get-flags');
 var getRegExpSource = require('../internals/regexp-get-source');
-var getOwnPropertyDescriptor = require('../internals/object-get-own-property-descriptor').f;
 var getInternalState = require('../internals/internal-state').get;
 // read the installed wrapper after `fix-regexp-well-known-symbol-logic` loads `es.regexp.exec`
 var defaultExec = RegExp.prototype.exec;
@@ -32,6 +31,7 @@ if (isSharedLegacyExec(defaultExec, execState)) execState = getInternalState(exe
 var SKIPS_LAST_INDEX = execState.skipsLastIndex;
 var MAX_UINT32 = 0xFFFFFFFF;
 var min = Math.min;
+var getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
 var push = uncurryThis([].push);
 var stringSlice = uncurryThis(''.slice);
 var stringIndexOf = uncurryThis(''.indexOf);

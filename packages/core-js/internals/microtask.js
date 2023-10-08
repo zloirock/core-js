@@ -1,6 +1,5 @@
 'use strict';
 var globalThis = require('../internals/global-this');
-var getOwnPropertyDescriptor = require('../internals/object-get-own-property-descriptor').f;
 var call = require('../internals/function-call');
 var isCallable = require('../internals/is-callable');
 var macrotask = require('../internals/task').set;
@@ -11,6 +10,7 @@ var IS_IOS_PEBBLE = require('../internals/environment-is-ios-pebble');
 var IS_WEBOS_WEBKIT = require('../internals/environment-is-webos-webkit');
 var IS_NODE = require('../internals/environment-is-node');
 
+var getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
 var MutationObserver = globalThis.MutationObserver || globalThis.WebKitMutationObserver;
 var document = globalThis.document;
 var navigator = globalThis.navigator;

@@ -5,10 +5,10 @@ var anObject = require('../internals/an-object');
 var isCallable = require('../internals/is-callable');
 var hasOwn = require('../internals/has-own-property');
 var classof = require('../internals/classof-raw');
-var getOwnPropertyDescriptor = require('../internals/object-get-own-property-descriptor').f;
 var getInternalState = require('../internals/internal-state').get;
 var regexpExec = require('../internals/regexp-exec');
 
+var getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
 var $TypeError = TypeError;
 var RegExpPrototype = RegExp.prototype;
 var IS_PATCHED = !!getInternalState(regexpExec).patchedRegExpExec;
