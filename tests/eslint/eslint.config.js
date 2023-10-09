@@ -25,8 +25,7 @@ import pluginStylistic from '@stylistic/eslint-plugin';
 import pluginUnicorn from 'eslint-plugin-unicorn';
 import { yaml as pluginYaml } from 'eslint-yaml';
 
-const PACKAGES_NODE_VERSIONS = '8.9.0';
-const COMPAT_NODE_VERSIONS = '6.4.0';
+const PACKAGES_NODE_VERSIONS = '^18.12';
 const DEV_NODE_VERSIONS = '^20.19';
 
 const ERROR = 'error';
@@ -159,7 +158,7 @@ const base = {
   // require grouped accessor pairs in object literals and classes
   'grouped-accessor-pairs': [ERROR, 'getBeforeSet'],
   // require identifiers to match a specified regular expression
-  'id-match': [ERROR, '^[$A-Za-z](?:[$\\w]*[A-Za-z\\d])?$', {
+  'id-match': [ERROR, '^[$A-Za-z]|(?:[A-Z][A-Z\\d_]*[A-Z\\d])|(?:[$A-Za-z]\\w*[A-Za-z\\d])$', {
     onlyDeclarations: true,
     ignoreDestructuring: true,
   }],
@@ -1107,26 +1106,18 @@ const useES5Syntax = {
   'prefer-destructuring': OFF,
   // prefer the exponentiation operator over `Math.pow()`
   'prefer-exponentiation-operator': OFF,
-  // binary and octal literals cannot be parsed as ES3
-  'prefer-numeric-literals': OFF,
   // require rest parameters instead of `arguments`
   'prefer-rest-params': OFF,
   // require spread operators instead of `.apply()`
   'prefer-spread': OFF,
   // require template literals instead of string concatenation
   'prefer-template': OFF,
-  // legacy scripts cannot start with a hashbang
-  'es/no-hashbang': ERROR,
   // enforce the use of exponentiation (`**`) operator instead of other calculations
   'math/prefer-exponentiation-operator': OFF,
   // prefer lookarounds over capturing group that do not replace
   'regexp/prefer-lookaround': [ERROR, { lookbehind: false, strictTypes: true }],
   // enforce using named capture group in regular expression
   'regexp/prefer-named-capture-group': OFF,
-  // cloning a Date directly can lose milliseconds on older engines
-  'unicorn/consistent-date-clone': OFF,
-  // IE8's native splice requires an explicit delete count
-  'unicorn/no-unnecessary-array-splice-count': OFF,
   // prefer class field declarations over this assignments in constructors
   'unicorn/prefer-class-fields': OFF,
   // prefer default parameters over reassignment
@@ -1540,8 +1531,6 @@ const forbidES2015BuiltIns = {
   'math/prefer-number-max-safe-integer': OFF,
   // enforce the use of `Number.MIN_SAFE_INTEGER` instead of other ways
   'math/prefer-number-min-safe-integer': OFF,
-  // deleting to the end with a single argument to splice was standardized in ES2015
-  'unicorn/no-unnecessary-array-splice-count': OFF,
   // prefer modern `Math` APIs over legacy patterns
   'unicorn/prefer-modern-math-apis': OFF,
   // prefer `String#{ startsWith, endsWith }()` over `RegExp#test()`
@@ -1792,29 +1781,9 @@ const forbidModernBuiltIns = {
   'unicorn/prefer-structured-clone': OFF,
 };
 
-const legacyNodeBuiltIns = {
-  // these constructors predate their Node globals
-  'node/prefer-global/text-decoder': OFF,
-  'node/prefer-global/text-encoder': OFF,
-  'node/prefer-global/url-search-params': OFF,
-  'node/prefer-global/url': OFF,
-  // older Node versions require bare built-in module names
-  'node/prefer-node-protocol': OFF,
-  'unicorn/prefer-node-protocol': OFF,
-  // the promise APIs for dns and fs are unavailable
-  'node/prefer-promises/dns': OFF,
-  'node/prefer-promises/fs': OFF,
-  // EventEmitter predates the global EventTarget
-  'unicorn/prefer-event-target': OFF,
-};
-
 const polyfills = {
-  ...legacyNodeBuiltIns,
-  // disallow raw non-ASCII characters in literals: a classic script without `charset` is decoded in the encoding of the page
-  'no-restricted-syntax': [ERROR, {
-    selector: 'Literal[raw=/[^\\x00-\\x7F]/]',
-    message: 'Write non-ASCII characters as escape sequences',
-  }],
+  // prefer `node:` protocol
+  'node/prefer-node-protocol': OFF,
   // enforces the use of `catch()` on un-returned promises
   'promise/catch-or-return': OFF,
   // avoid nested `then()` or `catch()` statements
@@ -1845,8 +1814,6 @@ const transpiledAndPolyfilled = {
       message: 'Use RegExp constructors for the d, s, v and y flags',
     },
   ],
-  // allow the constructor form required for these flags
-  'prefer-regex-literals': OFF,
   // disallow accessor properties
   'es/no-accessor-properties': ERROR,
   // disallow async functions
@@ -1869,57 +1836,33 @@ const transpiledAndPolyfilled = {
   'regexp/prefer-lookaround': [ERROR, { lookbehind: false, strictTypes: true }],
   // enforce using named capture group in regular expression
   'regexp/prefer-named-capture-group': OFF,
-  // cloning a Date directly can lose milliseconds on older engines
-  'unicorn/consistent-date-clone': OFF,
   // prefer `BigInt` literals over the constructor
   'unicorn/prefer-bigint-literals': OFF,
   ...forbidCompletelyNonExistentBuiltIns,
 };
 
 const nodePackages = {
-  ...legacyNodeBuiltIns,
-  // disallow logical assignment operator shorthand
-  'logical-assignment-operators': [ERROR, NEVER],
   // disallow unsupported ECMAScript syntax on the specified version
   'node/no-unsupported-features/es-syntax': [ERROR, { version: PACKAGES_NODE_VERSIONS }],
   // disallow unsupported ECMAScript built-ins on the specified version
   'node/no-unsupported-features/node-builtins': [ERROR, { version: PACKAGES_NODE_VERSIONS, allowExperimental: false }],
-  // prefer lookarounds over capturing group that do not replace
-  'regexp/prefer-lookaround': [ERROR, { lookbehind: false, strictTypes: true }],
-  // enforce using named capture group in regular expression
-  'regexp/prefer-named-capture-group': OFF,
-  // prefer class field declarations over this assignments in constructors
-  'unicorn/prefer-class-fields': OFF,
-  // prefer using a logical operator over a ternary
-  'unicorn/prefer-logical-operator-over-ternary': OFF,
-  // prefer omitting the `catch` binding parameter
-  'unicorn/prefer-optional-catch-binding': OFF,
-  // prefer using `structuredClone` to create a deep clone
-  'unicorn/prefer-structured-clone': OFF,
-  'es/no-atomics': ERROR,
-  'es/no-shared-array-buffer': ERROR,
-  // disallow top-level `await`
-  'es/no-top-level-await': ERROR,
-  ...forbidES2018BuiltIns,
-  ...forbidES2019BuiltIns,
-  ...forbidES2020BuiltIns,
-  ...forbidES2021BuiltIns,
-  ...forbidES2022BuiltIns,
   ...forbidES2023BuiltIns,
+  'es/no-array-prototype-findlast-findlastindex': OFF,
   ...forbidES2024BuiltIns,
   ...forbidES2025BuiltIns,
   ...forbidES2026BuiltIns,
   ...forbidES2027BuiltIns,
-  ...forbidES2018IntlBuiltIns,
-  ...forbidES2020IntlBuiltIns,
-  ...forbidES2021IntlBuiltIns,
-  ...forbidES2022IntlBuiltIns,
+  'es/no-intl-supportedvaluesof': ERROR,
   ...forbidES2023IntlBuiltIns,
-  ...forbidES2025IntlBuiltIns,
+  ...forbidES2025BuiltIns,
   ...forbidES2026IntlBuiltIns,
+  // prefer using `structuredClone` to create a deep clone
+  'unicorn/prefer-structured-clone': OFF,
   ...forbidSomeES2025Syntax,
   // disallow explicit resource management syntax
   'es/no-using-declarations': ERROR,
+  // prefer top-level await
+  'unicorn/prefer-top-level-await': ERROR,
 };
 
 const nodeDev = {
@@ -1938,6 +1881,8 @@ const nodeDev = {
   ...forbidES2026IntlBuiltIns,
   // ReDoS vulnerability check
   'redos/no-vulnerable': OFF,
+  // prefer top-level await
+  'unicorn/prefer-top-level-await': ERROR,
   ...forbidSomeES2025Syntax,
   // disallow explicit resource management syntax
   'es/no-using-declarations': ERROR,
@@ -2377,22 +2322,6 @@ const globalsZX = {
 // JSON and Markdown use ESLint's JavaScript language with a custom parser or processor.
 const jsFile = '*.{cjs,js,mjs,json,md}';
 
-// These packages declare "type": "module". The website's browser sources have their own profile.
-const jsInModulePackages = [
-  'tests/@(eslint|type-definitions)/**/*.js',
-  'website/*.js',
-  'website/!(src)/**/*.js',
-];
-
-const nodeDevIgnores = [
-  '**/*.md/**',
-  // These scripts run in the engines being tested.
-  'tests/@(compat|unit-bun|unit-deno)/*.js',
-  'tests/compat/deno-runner.mjs',
-  'tests/@(helpers|unit-@(browser|global|pure)|wpt-url-resources)/**',
-  'website/src/**',
-];
-
 export default [
   {
     ignores: [
@@ -2456,7 +2385,10 @@ export default [
     },
   },
   {
-    files: ['**/*.mjs', ...jsInModulePackages],
+    files: [
+      '**/*.mjs',
+      `tests/eslint/**/${ jsFile }`,
+    ],
     languageOptions: {
       sourceType: 'module',
     },
@@ -2467,7 +2399,6 @@ export default [
       'tests/compat/*.js',
       'tests/unit-browser/*.js',
     ],
-    ignores: ['**/*.md/**'],
     languageOptions: {
       ecmaVersion: 5,
     },
@@ -2557,43 +2488,20 @@ export default [
     rules: nodePackages,
   },
   {
-    files: [`packages/core-js-compat/**/${ jsFile }`],
-    ignores: ['packages/core-js-compat/src/**'],
-    rules: {
-      ...noAsyncAwait,
-      ...forbidES2017BuiltIns,
-      ...forbidES2017IntlBuiltIns,
-      // Node 6.4 has no exponentiation operator
-      'prefer-exponentiation-operator': OFF,
-      'math/prefer-exponentiation-operator': OFF,
-      // Node 6.4 rejects trailing commas in function parameters and calls
-      '@stylistic/comma-dangle': [ERROR, {
-        arrays: 'always-multiline',
-        objects: 'always-multiline',
-        imports: 'always-multiline',
-        exports: 'always-multiline',
-        functions: NEVER,
-      }],
-      'node/no-unsupported-features/es-syntax': [ERROR, { version: COMPAT_NODE_VERSIONS }],
-      'node/no-unsupported-features/node-builtins': [ERROR, { version: COMPAT_NODE_VERSIONS, allowExperimental: false }],
-    },
-  },
-  {
-    files: ['{packages/core-js-compat/src,scripts,tests,website}/**/*.mjs', ...jsInModulePackages],
-    ignores: nodeDevIgnores,
-    rules: {
-      // only ES modules support top-level await
-      'unicorn/prefer-top-level-await': ERROR,
-    },
-  },
-  {
     files: [
       '*.js',
       `packages/core-js-compat/src/**/${ jsFile }`,
       `scripts/**/${ jsFile }`,
       '@(tests|website)/**/*.{cjs,js,mjs}',
     ],
-    ignores: nodeDevIgnores,
+    ignores: [
+      '**/*.md/**',
+      // These scripts run in the engines being tested.
+      'tests/@(compat|unit-bun|unit-deno)/*.js',
+      'tests/compat/deno-runner.mjs',
+      'tests/@(helpers|unit-@(browser|global|pure)|wpt-url-resources)/**',
+      'website/src/**',
+    ],
     rules: nodeDev,
   },
   {
@@ -2696,7 +2604,7 @@ export default [
   },
   {
     files: [
-      `website/src/js/**/${ jsFile }`,
+      `website/src/js/${ jsFile }`,
     ],
     languageOptions: {
       sourceType: 'module',
@@ -2710,8 +2618,6 @@ export default [
       ],
       'no-restricted-globals': OFF,
       'unicorn/prefer-global-this': OFF,
-      // IE11 and Firefox 15 take only one argument to classList.add and classList.remove
-      'unicorn/prefer-single-call': OFF,
       '@stylistic/quotes': [ERROR, 'single', { allowTemplateLiterals: ALWAYS }],
     },
   },

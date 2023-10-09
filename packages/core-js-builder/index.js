@@ -1,11 +1,8 @@
 'use strict';
 /* eslint-disable no-console -- output */
-const { promisify } = require('util');
-// TODO: replace by `fs.promises` after dropping NodeJS < 10 support
-const writeFile = promisify(require('fs').writeFile);
-const { dirname } = require('path');
-// TODO: replace by `mkdir` with `recursive: true` after dropping NodeJS < 10.12 support
-const mkdirp = promisify(require('mkdirp'));
+const { promisify } = require('node:util');
+const { mkdir, writeFile } = require('node:fs/promises');
+const { dirname } = require('node:path');
 const webpack = promisify(require('webpack'));
 const compat = require('core-js-compat/compat');
 const { banner } = require('./config');
@@ -37,7 +34,7 @@ module.exports = async function ({
   if (summary === null) summary = {};
   summary = { comment: normalizeSummary(summary.comment), console: normalizeSummary(summary.console) };
 
-  const TITLE = filename !== null && filename !== undefined ? filename : '`core-js`';
+  const TITLE = filename ?? '`core-js`';
   let script = banner;
   let code = '\n';
 
@@ -89,7 +86,7 @@ module.exports = async function ({
   }
 
   if (!(filename === null || filename === undefined)) {
-    await mkdirp(dirname(filename));
+    await mkdir(dirname(filename), { recursive: true });
     await writeFile(filename, script);
   }
 
