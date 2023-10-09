@@ -1,19 +1,16 @@
 'use strict';
 /* eslint-disable no-console -- output */
 const { promisify } = require('node:util');
-const { mkdir, writeFile } = require('node:fs/promises');
-const { dirname } = require('node:path');
+const { mkdir, readFile, unlink, writeFile } = require('node:fs/promises');
+const { dirname, join } = require('node:path');
+const tmpdir = require('node:os').tmpdir();
 const webpack = promisify(require('webpack'));
 const compat = require('core-js-compat/compat');
 const { banner } = require('./config');
 
-function formatSize(source) {
-  return `${ (Buffer.byteLength(source) / 1024).toFixed(2) }KB`;
-}
-
 function normalizeSummary(unit = {}) {
   let size, modules;
-  if (unit === null || typeof unit != 'object') {
+  if (typeof unit != 'object') {
     size = modules = !!unit;
   } else {
     size = !!unit.size;
@@ -29,9 +26,7 @@ module.exports = async function ({
   filename = null,
   summary = {},
 } = {}) {
-  if (format === null) format = 'bundle';
   if (!['bundle', 'cjs', 'esm'].includes(format)) throw new TypeError('Incorrect output type');
-  if (summary === null) summary = {};
   summary = { comment: normalizeSummary(summary.comment), console: normalizeSummary(summary.console) };
 
   const TITLE = filename ?? '`core-js`';
@@ -42,25 +37,27 @@ module.exports = async function ({
 
   if (list.length) {
     if (format === 'bundle') {
-      const assetName = 'core-js.js';
-      const { compilation } = await webpack({
+      const tempFileName = `core-js-${ Math.random().toString(36).slice(2) }.js`;
+      const tempFile = join(tmpdir, tempFileName);
+
+      await webpack({
         mode: 'none',
-        node: {
-          global: false,
-          process: false,
-          setImmediate: false,
+        node: false,
+        target: ['es5', 'node'],
+        entry: list.map(it => require.resolve(`core-js/modules/${ it }`)),
+        output: {
+          filename: tempFileName,
+          path: tmpdir,
         },
-        // webpack treats `!` in an entry request as a loader separator.
-        resolve: { alias: { 'core-js': dirname(require.resolve('core-js/package.json')) } },
-        entry: list.map(it => `core-js/modules/${ it }.js`),
-        output: { filename: assetName, hashFunction: 'md5' },
-        plugins: [compiler => compiler.hooks.shouldEmit.tap('core-js-builder', () => false)],
       });
-      const source = compilation.assets[assetName].source();
+
+      const file = await readFile(tempFile, 'utf8');
+
+      await unlink(tempFile);
 
       code = `!function (undefined) { 'use strict'; ${
         // compress `__webpack_require__` with `keep_fnames` option
-        String(source).replace(/function __webpack_require__/, 'var __webpack_require__ = function ')
+        String(file).replace(/function __webpack_require__/, 'var __webpack_require__ = function ')
       } }();\n`;
     } else {
       const template = it => format === 'esm'
@@ -70,12 +67,14 @@ module.exports = async function ({
     }
   }
 
-  if (summary.comment.size) script += `/*\n * size: ${ formatSize(code) }\n */`;
+  if (summary.comment.size) script += `/*\n * size: ${ (code.length / 1024).toFixed(2) }KB w/o comments\n */`;
   if (summary.comment.modules) script += `/*\n * modules:\n${ list.map(it => ` * ${ it }\n`).join('') } */`;
   if (code) script += `\n${ code }`;
 
   if (summary.console.size) {
-    console.log(`\u001B[32mbundling \u001B[36m${ TITLE }\u001B[32m, size: \u001B[36m${ formatSize(script) }\u001B[0m`);
+    console.log(`\u001B[32mbundling \u001B[36m${ TITLE }\u001B[32m, size: \u001B[36m${
+      (script.length / 1024).toFixed(2)
+    }KB\u001B[0m`);
   }
 
   if (summary.console.modules) {
@@ -92,5 +91,3 @@ module.exports = async function ({
 
   return script;
 };
-
-module.exports.formatSize = formatSize;
