@@ -4,7 +4,8 @@ import external from 'core-js-compat/src/external.mjs';
 import mappings from 'core-js-compat/src/mapping.mjs';
 import helpers from 'core-js-compat/helpers.js';
 
-const { compare, has, semver, sortObjectByKey } = helpers;
+const { compare, semver, sortObjectByKey } = helpers;
+const { hasOwn } = Object;
 
 for (const scope of [data, external]) {
   for (const [key, entry] of Object.entries(scope)) {
@@ -16,7 +17,7 @@ for (const scope of [data, external]) {
       const [engine, targetKey] = mappingKey.split('To')
         .map(it => it.replace(/(?<lower>[a-z])(?<upper>[A-Z])/, '$<lower>-$<upper>').toLowerCase());
       const version = module[engine];
-      if (!version || has(module, targetKey)) return;
+      if (!version || hasOwn(module, targetKey)) return;
       const mapping = mappings[mappingKey];
       if (typeof mapping == 'function') {
         return module[targetKey] = mapping(version);
@@ -36,7 +37,7 @@ for (const scope of [data, external]) {
       map('ChromeToNode');
     }
     // Edge switched to Chromium at 79, so only infer Edge 12 support if Chrome 79 supports the feature too
-    if (!has(module, 'edge')) {
+    if (!hasOwn(module, 'edge')) {
       if (ie && chrome <= 79) {
         module.edge = '12';
       } else if (chrome) {
@@ -47,7 +48,7 @@ for (const scope of [data, external]) {
     map('ChromeToOpera');
     map('ChromeToChromeAndroid');
     map('ChromeToAndroid');
-    if (!has(module, 'android') && module['chrome-android']) {
+    if (!hasOwn(module, 'android') && module['chrome-android']) {
       // https://github.com/mdn/browser-compat-data/blob/main/docs/matching-browser-releases/README.md#version-numbers-for-features-in-android-webview
       module.android = String(Math.max(module['chrome-android'], 37));
     }
@@ -64,7 +65,7 @@ for (const scope of [data, external]) {
     }
     map('FirefoxToFirefoxAndroid');
     map('SafariToIOS');
-    if (!has(module, 'ios') && has(module, 'safari')) {
+    if (!hasOwn(module, 'ios') && hasOwn(module, 'safari')) {
       module.ios = module.safari;
     }
     map('SafariToPhantom');
