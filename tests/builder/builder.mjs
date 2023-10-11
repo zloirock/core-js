@@ -1,7 +1,7 @@
 import { deepStrictEqual, doesNotThrow, ok, rejects, strictEqual } from 'node:assert/strict';
 import { stripVTControlCharacters } from 'node:util';
 import { runInNewContext } from 'node:vm';
-import builder from 'core-js-builder';
+import builder from '@core-js/builder';
 import config from 'core-js-builder/config.js';
 
 const { script } = await builder({
