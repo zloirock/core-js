@@ -1,10 +1,10 @@
 import { FIREFOX_UNORDERED_INDICES } from '../helpers/constants.js';
 import { includes } from '../helpers/helpers.js';
 
-import Symbol from 'core-js-pure/es/symbol';
-import create from 'core-js-pure/es/object/create';
-import defineProperty from 'core-js-pure/es/object/define-property';
-import ownKeys from 'core-js-pure/es/reflect/own-keys';
+import Symbol from '@core-js/pure/es/symbol';
+import create from '@core-js/pure/es/object/create';
+import defineProperty from '@core-js/pure/es/object/define-property';
+import ownKeys from '@core-js/pure/es/reflect/own-keys';
 
 QUnit.test('Reflect.ownKeys', assert => {
   const symbol = Symbol('c');

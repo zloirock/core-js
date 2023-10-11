@@ -1,9 +1,9 @@
 import { createIterator, nativeSubclass } from '../helpers/helpers.js';
 
-import Symbol from 'core-js-pure/es/symbol';
-import Iterator from 'core-js-pure/es/iterator';
-import create from 'core-js-pure/es/object/create';
-import getPrototypeOf from 'core-js-pure/es/object/get-prototype-of';
+import Symbol from '@core-js/pure/es/symbol';
+import Iterator from '@core-js/pure/es/iterator';
+import create from '@core-js/pure/es/object/create';
+import getPrototypeOf from '@core-js/pure/es/object/get-prototype-of';
 
 QUnit.test('Iterator', assert => {
   assert.isFunction(Iterator);

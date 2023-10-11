@@ -1,11 +1,10 @@
 import { FIREFOX_ARRAY_CONSTRUCTOR_BUG, MAX_SAFE_INTEGER, PROTO, REDEFINABLE_ARRAY_LENGTH_DESCRIPTOR, STRICT } from '../helpers/constants.js';
 import { createSpeciesShrinkingArray } from '../helpers/helpers.js';
 
-import Symbol from 'core-js-pure/es/symbol';
-import splice from 'core-js-pure/es/array/splice';
-import create from 'core-js-pure/es/object/create';
-import defineProperty from 'core-js-pure/es/object/define-property';
-import setPrototypeOf from 'core-js-pure/es/object/set-prototype-of';
+import Symbol from '@core-js/pure/es/symbol';
+import splice from '@core-js/pure/es/array/splice';
+import create from '@core-js/pure/es/object/create';
+import setPrototypeOf from '@core-js/pure/es/object/set-prototype-of';
 
 QUnit.test('Array#splice', assert => {
   assert.isFunction(splice);
@@ -33,7 +32,7 @@ QUnit.test('Array#splice', assert => {
   assert.deepEqual(splice(array, 2), [2]);
   if (STRICT) {
     if (REDEFINABLE_ARRAY_LENGTH_DESCRIPTOR) {
-      assert.throws(() => splice(defineProperty([1, 2, 3], 'length', { writable: false }), 1, 1), TypeError, 'non-writable length');
+      assert.throws(() => splice(Object.defineProperty([1, 2, 3], 'length', { writable: false }), 1, 1), TypeError, 'non-writable length');
     }
     assert.throws(() => splice(null), TypeError);
     assert.throws(() => splice(undefined), TypeError);
@@ -48,7 +47,7 @@ QUnit.test('Array#splice', assert => {
   assert.same(splice(array, 0).foo, 1, 'species receives the deletion count');
   let speciesReads = 0;
   function Constructor() { /* empty */ }
-  defineProperty(Constructor, Symbol.species, { get() {
+  Object.defineProperty(Constructor, Symbol.species, { get() {
     speciesReads++;
     return null;
   } });

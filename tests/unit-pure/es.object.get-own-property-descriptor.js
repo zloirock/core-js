@@ -1,5 +1,5 @@
-import create from 'core-js-pure/es/object/create';
-import getOwnPropertyDescriptor from 'core-js-pure/es/object/get-own-property-descriptor';
+import create from '@core-js/pure/es/object/create';
+import getOwnPropertyDescriptor from '@core-js/pure/es/object/get-own-property-descriptor';
 
 QUnit.test('Object.getOwnPropertyDescriptor', assert => {
   assert.isFunction(getOwnPropertyDescriptor);

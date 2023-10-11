@@ -1,7 +1,6 @@
 import { GLOBAL, STRICT } from '../helpers/constants.js';
-import Symbol from 'core-js-pure/es/symbol';
-import flat from 'core-js-pure/es/array/flat';
-import defineProperty from 'core-js-pure/es/object/define-property';
+import Symbol from '@core-js/pure/es/symbol';
+import flat from '@core-js/pure/es/array/flat';
 
 // The pure suite also runs without a built-in flat, where we can exercise the polyfill beyond native stack limits.
 const HAS_FLAT = 'flat' in Array.prototype;
@@ -21,7 +20,7 @@ QUnit.test('Array#flat', assert => {
     assert.throws(() => flat(null), TypeError);
     assert.throws(() => flat(undefined), TypeError);
   }
-  assert.returns(() => flat(defineProperty({ length: -1 }, 0, {
+  assert.returns(() => flat(Object.defineProperty({ length: -1 }, 0, {
     get() {
       throw new Error();
     },
@@ -56,7 +55,7 @@ QUnit.test('Array#flat, nested arrays', assert => {
   }
   const cycle = [];
   let reads = 0;
-  defineProperty(cycle, 0, { get() { return ++reads < 3 ? cycle : nested; } });
+  Object.defineProperty(cycle, 0, { get() { return ++reads < 3 ? cycle : nested; } });
   assert.deepEqual(flat(cycle, Infinity), [42], 'handles deep nesting after a getter leaves a cycle');
 });
 
@@ -70,7 +69,7 @@ QUnit.test('Array#flat, cyclic arrays', assert => {
   const outer = [cycle, 2];
   const stop = new Error('stop');
   let fail = false;
-  defineProperty(other, 0, { get() {
+  Object.defineProperty(other, 0, { get() {
     if (++reads !== stopAt) return [cycle];
     if (fail) throw stop;
     outer[1] = 3;

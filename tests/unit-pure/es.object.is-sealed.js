@@ -1,12 +1,12 @@
 import { GLOBAL } from '../helpers/constants.js';
 
-import Symbol from 'core-js-pure/es/symbol';
-import defineProperty from 'core-js-pure/es/object/define-property';
-import freeze from 'core-js-pure/es/object/freeze';
-import getOwnPropertyDescriptor from 'core-js-pure/es/object/get-own-property-descriptor';
-import isSealed from 'core-js-pure/es/object/is-sealed';
-import preventExtensions from 'core-js-pure/es/object/prevent-extensions';
-import seal from 'core-js-pure/es/object/seal';
+import Symbol from '@core-js/pure/es/symbol';
+import defineProperty from '@core-js/pure/es/object/define-property';
+import freeze from '@core-js/pure/es/object/freeze';
+import getOwnPropertyDescriptor from '@core-js/pure/es/object/get-own-property-descriptor';
+import isSealed from '@core-js/pure/es/object/is-sealed';
+import preventExtensions from '@core-js/pure/es/object/prevent-extensions';
+import seal from '@core-js/pure/es/object/seal';
 
 QUnit.test('Object.isSealed', assert => {
   assert.isFunction(isSealed);

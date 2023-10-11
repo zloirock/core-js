@@ -4,7 +4,7 @@ import {
   TYPED_ARRAYS,
   V8_LENGTH_TRACKING_VIEW_ALIGNMENT_BUG,
 } from '../helpers/constants.js';
-import defineProperty from 'core-js-pure/es/object/define-property';
+import defineProperty from '@core-js/pure/es/object/define-property';
 
 QUnit.test('%TypedArrayPrototype%.set', assert => {
   // we can't implement %TypedArrayPrototype% in all engines, so run all tests for each typed array constructor

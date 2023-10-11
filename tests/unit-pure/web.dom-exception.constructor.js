@@ -1,8 +1,8 @@
 import { GLOBAL, NODE, DENO_DOM_EXCEPTION_STACK_NAME_BUG, NODE_EAGER_ERROR_STACK } from '../helpers/constants.js';
 import { nativeSubclass } from '../helpers/helpers.js';
-import DOMException from 'core-js-pure/stable/dom-exception';
-import defineProperty from 'core-js-pure/es/object/define-property';
-import Symbol from 'core-js-pure/es/symbol';
+import DOMException from '@core-js/pure/stable/dom-exception';
+import defineProperty from '@core-js/pure/es/object/define-property';
+import Symbol from '@core-js/pure/es/symbol';
 
 const errors = {
   IndexSizeError: { s: 'INDEX_SIZE_ERR', c: 1, m: 1 },

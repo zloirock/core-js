@@ -1,7 +1,7 @@
-import Symbol from 'core-js-pure/es/symbol';
-import create from 'core-js-pure/es/object/create';
-import getOwnPropertyDescriptors from 'core-js-pure/es/object/get-own-property-descriptors';
-import keys from 'core-js-pure/es/object/keys';
+import Symbol from '@core-js/pure/es/symbol';
+import create from '@core-js/pure/es/object/create';
+import getOwnPropertyDescriptors from '@core-js/pure/es/object/get-own-property-descriptors';
+import keys from '@core-js/pure/es/object/keys';
 
 QUnit.test('Object.getOwnPropertyDescriptors', assert => {
   assert.isFunction(getOwnPropertyDescriptors);

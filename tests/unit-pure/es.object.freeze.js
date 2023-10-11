@@ -1,16 +1,16 @@
 import { DENO_SEALED_ERROR_STACK_BUG, FREEZES_ARRAY_LENGTH, FREEZES_FUNCTION_PROTOTYPE } from '../helpers/constants.js';
 import { includes } from '../helpers/helpers.js';
 
-import Symbol from 'core-js-pure/es/symbol';
-import defineProperty from 'core-js-pure/es/object/define-property';
-import getOwnPropertyDescriptor from 'core-js-pure/es/object/get-own-property-descriptor';
-import preventExtensions from 'core-js-pure/es/object/prevent-extensions';
-import seal from 'core-js-pure/es/object/seal';
-import ownKeys from 'core-js-pure/es/reflect/own-keys';
-import keys from 'core-js-pure/es/object/keys';
-import getOwnPropertyNames from 'core-js-pure/es/object/get-own-property-names';
-import getOwnPropertySymbols from 'core-js-pure/es/object/get-own-property-symbols';
-import freeze from 'core-js-pure/es/object/freeze';
+import Symbol from '@core-js/pure/es/symbol';
+import defineProperty from '@core-js/pure/es/object/define-property';
+import getOwnPropertyDescriptor from '@core-js/pure/es/object/get-own-property-descriptor';
+import preventExtensions from '@core-js/pure/es/object/prevent-extensions';
+import seal from '@core-js/pure/es/object/seal';
+import ownKeys from '@core-js/pure/es/reflect/own-keys';
+import keys from '@core-js/pure/es/object/keys';
+import getOwnPropertyNames from '@core-js/pure/es/object/get-own-property-names';
+import getOwnPropertySymbols from '@core-js/pure/es/object/get-own-property-symbols';
+import freeze from '@core-js/pure/es/object/freeze';
 
 QUnit.test('Object.freeze', assert => {
   assert.isFunction(freeze);

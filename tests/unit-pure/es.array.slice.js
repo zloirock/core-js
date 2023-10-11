@@ -1,11 +1,11 @@
 import { FIREFOX_ARRAY_CONSTRUCTOR_BUG, GLOBAL, PROTO, STRICT, STRICT_CALL, V8_SLICE_SETTER_BUG } from '../helpers/constants.js';
 import { createInheritingArray, createSpeciesShrinkingArray, withIndexSetter } from '../helpers/helpers.js';
 
-import Symbol from 'core-js-pure/es/symbol';
-import create from 'core-js-pure/es/object/create';
-import defineProperty from 'core-js-pure/es/object/define-property';
-import setPrototypeOf from 'core-js-pure/es/object/set-prototype-of';
-import slice from 'core-js-pure/es/array/slice';
+import Symbol from '@core-js/pure/es/symbol';
+import create from '@core-js/pure/es/object/create';
+import defineProperty from '@core-js/pure/es/object/define-property';
+import setPrototypeOf from '@core-js/pure/es/object/set-prototype-of';
+import slice from '@core-js/pure/es/array/slice';
 
 QUnit.test('Array#slice', assert => {
   assert.isFunction(slice);

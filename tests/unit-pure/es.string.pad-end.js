@@ -1,7 +1,7 @@
 import { STRICT, V8_STRING_PAD_BUG } from '../helpers/constants.js';
 
-import Symbol from 'core-js-pure/es/symbol';
-import padEnd from 'core-js-pure/es/string/pad-end';
+import Symbol from '@core-js/pure/es/symbol';
+import padEnd from '@core-js/pure/es/string/pad-end';
 
 QUnit.test('String#padEnd', assert => {
   assert.isFunction(padEnd);

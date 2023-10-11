@@ -1,10 +1,10 @@
 /* eslint-disable unicorn/throw-new-error, sonarjs/inconsistent-function-call -- testing */
 import { checkErrorStack } from '../helpers/helpers.js';
 
-import SuppressedError from 'core-js-pure/es/suppressed-error';
-import Symbol from 'core-js-pure/es/symbol';
-import hasOwn from 'core-js-pure/es/object/has-own';
-import toString from 'core-js-pure/es/object/to-string';
+import SuppressedError from '@core-js/pure/es/suppressed-error';
+import Symbol from '@core-js/pure/es/symbol';
+import hasOwn from '@core-js/pure/es/object/has-own';
+import toString from '@core-js/pure/es/object/to-string';
 
 QUnit.test('SuppressedError', assert => {
   assert.isFunction(SuppressedError);

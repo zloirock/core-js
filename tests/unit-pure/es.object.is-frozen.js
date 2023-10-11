@@ -6,14 +6,14 @@ import {
 } from '../helpers/constants.js';
 import { includes } from '../helpers/helpers.js';
 
-import Symbol from 'core-js-pure/es/symbol';
-import defineProperty from 'core-js-pure/es/object/define-property';
-import freeze from 'core-js-pure/es/object/freeze';
-import getOwnPropertyDescriptor from 'core-js-pure/es/object/get-own-property-descriptor';
-import getOwnPropertyNames from 'core-js-pure/es/object/get-own-property-names';
-import isFrozen from 'core-js-pure/es/object/is-frozen';
-import preventExtensions from 'core-js-pure/es/object/prevent-extensions';
-import seal from 'core-js-pure/es/object/seal';
+import Symbol from '@core-js/pure/es/symbol';
+import defineProperty from '@core-js/pure/es/object/define-property';
+import freeze from '@core-js/pure/es/object/freeze';
+import getOwnPropertyDescriptor from '@core-js/pure/es/object/get-own-property-descriptor';
+import getOwnPropertyNames from '@core-js/pure/es/object/get-own-property-names';
+import isFrozen from '@core-js/pure/es/object/is-frozen';
+import preventExtensions from '@core-js/pure/es/object/prevent-extensions';
+import seal from '@core-js/pure/es/object/seal';
 
 QUnit.test('Object.isFrozen', assert => {
   assert.isFunction(isFrozen);

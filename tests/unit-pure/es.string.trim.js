@@ -1,7 +1,7 @@
 import { STRICT, WHITESPACES } from '../helpers/constants.js';
 
-import Symbol from 'core-js-pure/es/symbol';
-import trim from 'core-js-pure/es/string/trim';
+import Symbol from '@core-js/pure/es/symbol';
+import trim from '@core-js/pure/es/string/trim';
 
 QUnit.test('String#trim', assert => {
   assert.isFunction(trim);

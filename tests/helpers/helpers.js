@@ -1,13 +1,12 @@
-import Promise from 'core-js-pure/es/promise';
+import Promise from '@core-js/pure/es/promise';
 import Symbol from 'core-js-pure/es/symbol';
-import create from 'core-js-pure/es/object/create';
-import defineProperty from 'core-js-pure/es/object/define-property';
+import defineProperty from '@core-js/pure/es/object/define-property';
 import freeze from 'core-js-pure/es/object/freeze';
 import getOwnPropertyDescriptor from 'core-js-pure/es/object/get-own-property-descriptor';
 import hasOwn from 'core-js-pure/es/object/has-own';
-import setPrototypeOf from 'core-js-pure/es/object/set-prototype-of';
-import ITERATOR from 'core-js-pure/es/symbol/iterator';
-import ASYNC_ITERATOR from 'core-js-pure/es/symbol/async-iterator';
+import setPrototypeOf from '@core-js/pure/es/object/set-prototype-of';
+import ITERATOR from '@core-js/pure/es/symbol/iterator';
+import ASYNC_ITERATOR from '@core-js/pure/es/symbol/async-iterator';
 import { FREEZES_ARRAY_LENGTH, GLOBAL, RHINO, STRICT } from './constants.js';
 
 /* eslint-disable es/no-nonstandard-error-properties -- testing V8 stack formatting */
@@ -50,7 +49,7 @@ export function is(a, b) {
 export function nullProto(source) {
   // plain copy loop: helpers run inside the unit-pure bundles too, where the modern
   // standard library must not be touched
-  const result = create(null);
+  const result = Object.create(null);
   for (const key in source) {
     if (Object.prototype.hasOwnProperty.call(source, key)) result[key] = source[key];
   }
@@ -59,7 +58,7 @@ export function nullProto(source) {
 
 // An array with an inherited index beyond the length the shrinking tests cut it to.
 export function createInheritingArray() {
-  const prototype = create(Array.prototype);
+  const prototype = Object.create(Array.prototype);
   prototype[2] = 'inherited';
   return setPrototypeOf([1, 2, 3], prototype);
 }

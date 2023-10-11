@@ -2,17 +2,17 @@
 import { checkIteratorNextReadOnce, checkIteratorStepErrors, checkPrimitiveIterable, createIterable, nativeSubclass } from '../helpers/helpers.js';
 import { FREEZES_FUNCTION_PROTOTYPE, RHINO } from '../helpers/constants.js';
 
-import getIteratorMethod from 'core-js-pure/es/get-iterator-method';
-import freeze from 'core-js-pure/es/object/freeze';
-import isFrozen from 'core-js-pure/es/object/is-frozen';
-import isSealed from 'core-js-pure/es/object/is-sealed';
-import getOwnPropertyNames from 'core-js-pure/es/object/get-own-property-names';
-import getOwnPropertySymbols from 'core-js-pure/es/object/get-own-property-symbols';
-import keys from 'core-js-pure/es/object/keys';
-import seal from 'core-js-pure/es/object/seal';
-import ownKeys from 'core-js-pure/es/reflect/own-keys';
-import Symbol from 'core-js-pure/es/symbol';
-import WeakMap from 'core-js-pure/es/weak-map';
+import getIteratorMethod from '@core-js/pure/es/get-iterator-method';
+import freeze from '@core-js/pure/es/object/freeze';
+import isFrozen from '@core-js/pure/es/object/is-frozen';
+import isSealed from '@core-js/pure/es/object/is-sealed';
+import getOwnPropertyNames from '@core-js/pure/es/object/get-own-property-names';
+import getOwnPropertySymbols from '@core-js/pure/es/object/get-own-property-symbols';
+import keys from '@core-js/pure/es/object/keys';
+import seal from '@core-js/pure/es/object/seal';
+import ownKeys from '@core-js/pure/es/reflect/own-keys';
+import Symbol from '@core-js/pure/es/symbol';
+import WeakMap from '@core-js/pure/es/weak-map';
 
 QUnit.test('WeakMap', assert => {
   assert.isFunction(WeakMap);

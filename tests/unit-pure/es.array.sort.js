@@ -1,8 +1,8 @@
 import { STRICT_CALL } from '../helpers/constants.js';
 import { checkArraySortSingleElement, checkNoArraySpecies } from '../helpers/helpers.js';
 
-import Symbol from 'core-js-pure/es/symbol';
-import sort from 'core-js-pure/es/array/sort';
+import Symbol from '@core-js/pure/es/symbol';
+import sort from '@core-js/pure/es/array/sort';
 
 QUnit.test('Array#sort', assert => {
   assert.isFunction(sort);

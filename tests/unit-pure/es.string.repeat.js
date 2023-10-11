@@ -1,7 +1,7 @@
 import { STRICT } from '../helpers/constants.js';
 
-import Symbol from 'core-js-pure/es/symbol';
-import repeat from 'core-js-pure/es/string/repeat';
+import Symbol from '@core-js/pure/es/symbol';
+import repeat from '@core-js/pure/es/string/repeat';
 
 QUnit.test('String#repeat', assert => {
   assert.isFunction(repeat);

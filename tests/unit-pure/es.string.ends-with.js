@@ -1,7 +1,7 @@
 import { STRICT_CALL } from '../helpers/constants.js';
 
-import Symbol from 'core-js-pure/es/symbol';
-import endsWith from 'core-js-pure/es/string/ends-with';
+import Symbol from '@core-js/pure/es/symbol';
+import endsWith from '@core-js/pure/es/string/ends-with';
 
 QUnit.test('String#endsWith', assert => {
   assert.isFunction(endsWith);

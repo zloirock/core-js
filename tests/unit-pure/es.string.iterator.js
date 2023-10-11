@@ -1,10 +1,10 @@
 import { STRICT, V8_STRING_ITERATOR_RECEIVER_BUG } from '../helpers/constants.js';
 
-import getIterator from 'core-js-pure/es/get-iterator';
-// import getIteratorMethod from 'core-js-pure/es/get-iterator-method';
-import Symbol from 'core-js-pure/es/symbol';
-import from from 'core-js-pure/es/array/from';
-import stringIterator from 'core-js-pure/es/string/iterator';
+import getIterator from '@core-js/pure/es/get-iterator';
+// import getIteratorMethod from '@core-js/pure/es/get-iterator-method';
+import Symbol from '@core-js/pure/es/symbol';
+import from from '@core-js/pure/es/array/from';
+import stringIterator from '@core-js/pure/es/string/iterator';
 
 QUnit.test('String#@@iterator', assert => {
   let iterator = getIterator('qwe');
