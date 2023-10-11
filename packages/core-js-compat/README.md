@@ -2,17 +2,17 @@
 
 <div align="center">
 
-[![fundraising](https://opencollective.com/core-js/all/badge.svg?label=fundraising)](https://opencollective.com/core-js) [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](https://github.com/zloirock/core-js/blob/master/CONTRIBUTING.md) [![version](https://img.shields.io/npm/v/core-js-compat.svg)](https://www.npmjs.com/package/core-js-compat) [![core-js-compat downloads](https://img.shields.io/npm/dm/core-js-compat.svg?label=npm%20i%20core-js-compat)](https://npm-stat.com/charts.html?package=core-js&package=core-js-pure&package=core-js-compat&from=2014-11-18)
+[![fundraising](https://opencollective.com/core-js/all/badge.svg?label=fundraising)](https://opencollective.com/core-js) [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](https://github.com/zloirock/core-js/blob/master/CONTRIBUTING.md) [![version](https://img.shields.io/npm/v/@core-js/compat.svg)](https://www.npmjs.com/package/@core-js/compat) [![@core-js/compat downloads](https://img.shields.io/npm/dm/@core-js/compat.svg?label=npm%20i%20@core-js/compat)](https://npm-stat.com/charts.html?package=core-js&package=core-js-pure&package=@core-js/compat&from=2014-11-18)
 
 </div>
 
-**I highly recommend reading this: [So, what's next?](https://core-js.io/blog/2023-02-14-so-whats-next)**
+**I highly recommend reading this: [So, what's next?](https://github.com/zloirock/core-js/blob/master/docs/2023-02-14-so-whats-next.md)**
 ---
 
-[`core-js-compat` package](https://github.com/zloirock/core-js/tree/master/packages/core-js-compat) contains data about the necessity of [`core-js`](https://core-js.io) modules and API for getting a list of required core-js modules by browserslist query.
+[`@core-js/compat` package](https://github.com/zloirock/core-js/tree/master/packages/core-js-compat) contains data about the necessity of [`core-js`](https://core-js.io) modules and API for getting a list of required core-js modules by browserslist query.
 
 ```js
-import compat from 'core-js-compat';
+import compat from '@core-js/compat';
 
 const {
   list,                       // array of required modules
@@ -27,7 +27,7 @@ const {
   exclude: [                  // optional list / filter of modules to exclude, the signature is similar to `modules` option
     'web.atob',
   ],
-  version: '3.52',            // used `core-js` version, by default - the latest
+  version: '3.51',            // used `core-js` version, by default - the latest
   inverse: false,             // inverse of the result - shows modules that are NOT required for the target environment
 });
 
@@ -61,20 +61,17 @@ console.log(targets);
   bun: '0.1.2',             // Bun version
   chrome: '38',             // Chrome version
   'chrome-android': '18',   // Chrome for Android version
-  cloudflare: 'latest',     // Cloudflare Workers
   deno: '1.12',             // Deno version
   edge: '13',               // Edge version
   electron: '5.0',          // Electron framework version
   firefox: '15',            // Firefox version
   'firefox-android': '4',   // Firefox for Android version
-  gas: 'latest',            // Google Apps Script (V8)
   hermes: '0.11',           // Hermes version
   ie: '8',                  // Internet Explorer version
   ios: '13.0',              // iOS Safari version
-  ladybird: '2026.47.7',    // Ladybird version
   node: 'current',          // NodeJS version, you can use 'current' to set it to the currently used one
   opera: '12',              // Opera version
-  'opera-android': '14',    // Opera for Android version
+  'opera-android': '7',     // Opera for Android version
   phantom: '1.9',           // PhantomJS headless browser version
   quest: '5.0',             // Meta Quest Browser version
   'react-native': '0.70',   // React Native version (default Hermes engine)
@@ -92,38 +89,33 @@ console.log(targets);
 });
 ```
 
-For Cloudflare Workers, write the [compatibility date](https://developers.cloudflare.com/workers/configuration/compatibility-dates/) with dots, e.g. `{ cloudflare: '2023.7.1' }` for `2023-07-01`, or use `'latest'` for the latest defaults. The date selects Web API defaults. ECMAScript support follows the current Workers runtime. Custom flags and pinned versions of `workerd` can require additional polyfills.
-
-For [Google Apps Script](https://developers.google.com/apps-script/guides/v8-runtime), use `{ gas: 'latest' }`. This target covers a single snapshot of the V8 runtime. Apps Script does not support ES modules, so `esmodules: 'intersect'` excludes it.
-
 ### Additional API:
 
 ```js
 // equals of the method from the example above
-require('core-js-compat/compat')({ targets, modules, version }); // => { list: Array<ModuleName>, targets: { [ModuleName]: { [EngineName]: EngineVersion } } }
+require('@core-js/compat/compat')({ targets, modules, version }); // => { list: Array<ModuleName>, targets: { [ModuleName]: { [EngineName]: EngineVersion } } }
 // or
-require('core-js-compat').compat({ targets, modules, version }); // => { list: Array<ModuleName>, targets: { [ModuleName]: { [EngineName]: EngineVersion } } }
+require('@core-js/compat').compat({ targets, modules, version }); // => { list: Array<ModuleName>, targets: { [ModuleName]: { [EngineName]: EngineVersion } } }
 
 // full compat data:
-// For Cloudflare Workers and Google Apps Script, '0' means support without a minimum version or date.
-require('core-js-compat/data'); // => { [ModuleName]: { [EngineName]: EngineVersion } }
+require('@core-js/compat/data'); // => { [ModuleName]: { [EngineName]: EngineVersion } }
 // or
-require('core-js-compat').data; // => { [ModuleName]: { [EngineName]: EngineVersion } }
+require('@core-js/compat').data; // => { [ModuleName]: { [EngineName]: EngineVersion } }
 
 // map of modules by `core-js` entry points:
-require('core-js-compat/entries'); // => { [EntryPoint]: Array<ModuleName> }
+require('@core-js/compat/entries'); // => { [EntryPoint]: Array<ModuleName> }
 // or
-require('core-js-compat').entries; // => { [EntryPoint]: Array<ModuleName> }
+require('@core-js/compat').entries; // => { [EntryPoint]: Array<ModuleName> }
 
 // full list of modules:
-require('core-js-compat/modules'); // => Array<ModuleName>
+require('@core-js/compat/modules'); // => Array<ModuleName>
 // or
-require('core-js-compat').modules; // => Array<ModuleName>
+require('@core-js/compat').modules; // => Array<ModuleName>
 
 // the subset of modules which are available in the passed `core-js` version:
-require('core-js-compat/get-modules-list-for-target-version')('3.52'); // => Array<ModuleName>
+require('@core-js/compat/get-modules-list-for-target-version')('3.51'); // => Array<ModuleName>
 // or
-require('core-js-compat').getModulesListForTargetVersion('3.52'); // => Array<ModuleName>
+require('@core-js/compat').getModulesListForTargetVersion('3.51'); // => Array<ModuleName>
 ```
 
 If you want to help to improve this data, you could take a look at the related section of [`CONTRIBUTING.md`](https://github.com/zloirock/core-js/blob/master/CONTRIBUTING.md#how-to-update-core-js-compat-data). The visualization of compatibility data and the browser tests runner is available [here](http://zloirock.github.io/core-js/master/compat/), the example:

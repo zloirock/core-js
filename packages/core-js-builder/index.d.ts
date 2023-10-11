@@ -1,5 +1,5 @@
 // a default import of an `export =` module would need `esModuleInterop` in the consumer's program
-import compat = require('core-js-compat');
+import compat = require("@core-js/compat");
 
 type Format = 'bundle' | 'esm' | 'cjs';
 
@@ -17,7 +17,7 @@ type Summary = {
 
 type CompatOptions = Exclude<Parameters<typeof compat.compat>[0], undefined>;
 
-type Options = Pick<CompatOptions, 'exclude' | 'modules' | 'targets'> & {
+type Options = Pick<CompatOptions, "exclude" | "modules" | "targets"> & {
   /** output format, 'bundle' by default, can be 'cjs' or 'esm', and in this case
    *  the result will not be bundled and will contain imports of required modules */
   format?: Format | null,
