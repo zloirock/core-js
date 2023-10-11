@@ -1,5 +1,5 @@
 // a default import of an `export =` module would need `esModuleInterop` in the consumer's program
-import compat = require("core-js-compat");
+import compat = require("@core-js/compat");
 
 type Format = 'bundle' | 'esm' | 'cjs';
 
