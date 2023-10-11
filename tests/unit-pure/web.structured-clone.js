@@ -1,33 +1,33 @@
 // Originally from: https://github.com/web-platform-tests/wpt/blob/4b35e758e2fc4225368304b02bcec9133965fd1a/IndexedDB/structured-clone.any.js
 // Copyright © web-platform-tests contributors. Available under the 3-Clause BSD License.
 /* eslint-disable es/no-error-cause, es/no-typed-arrays -- safe */
-import getBuiltInNodeModule from 'core-js-pure/internals/get-built-in-node-module';
-import { enforce } from 'core-js-pure/internals/internal-state';
-import URLSearchParamsState from 'core-js-pure/modules/web.url-search-params.constructor';
+import getBuiltInNodeModule from '@core-js/pure/internals/get-built-in-node-module';
+import { enforce } from '@core-js/pure/internals/internal-state';
+import URLSearchParamsState from '@core-js/pure/modules/web.url-search-params.constructor';
 import { GLOBAL, NODE, NODE_MESSAGE_PORT_TYPE_ERROR, BUN, DENO, DENO_VERSION } from '../helpers/constants.js';
 import { bufferToArray, createIterator, fromSource, observableReturn } from '../helpers/helpers.js';
 
-import structuredClone from 'core-js-pure/stable/structured-clone';
-import from from 'core-js-pure/es/array/from';
-import AsyncDisposableStack from 'core-js-pure/es/async-disposable-stack';
-import DisposableStack from 'core-js-pure/es/disposable-stack';
-import Iterator from 'core-js-pure/es/iterator';
-import rawJSON from 'core-js-pure/es/json/raw-json';
-import assign from 'core-js-pure/es/object/assign';
-import objectCreate from 'core-js-pure/es/object/create';
-import defineProperty from 'core-js-pure/es/object/define-property';
-import getOwnPropertyDescriptor from 'core-js-pure/es/object/get-own-property-descriptor';
-import keys from 'core-js-pure/es/object/keys';
-import Symbol from 'core-js-pure/es/symbol';
-import Map from 'core-js-pure/es/map';
-import Promise from 'core-js-pure/es/promise';
-import Set from 'core-js-pure/es/set';
-import WeakMap from 'core-js-pure/es/weak-map';
-import WeakSet from 'core-js-pure/es/weak-set';
-import AggregateError from 'core-js-pure/es/aggregate-error';
-import DOMException from 'core-js-pure/stable/dom-exception';
-import URL from 'core-js-pure/stable/url';
-import URLSearchParams from 'core-js-pure/stable/url-search-params';
+import structuredClone from '@core-js/pure/stable/structured-clone';
+import from from '@core-js/pure/es/array/from';
+import AsyncDisposableStack from '@core-js/pure/es/async-disposable-stack';
+import DisposableStack from '@core-js/pure/es/disposable-stack';
+import Iterator from '@core-js/pure/es/iterator';
+import rawJSON from '@core-js/pure/es/json/raw-json';
+import assign from '@core-js/pure/es/object/assign';
+import objectCreate from '@core-js/pure/es/object/create';
+import defineProperty from '@core-js/pure/es/object/define-property';
+import getOwnPropertyDescriptor from '@core-js/pure/es/object/get-own-property-descriptor';
+import keys from '@core-js/pure/es/object/keys';
+import Symbol from '@core-js/pure/es/symbol';
+import Map from '@core-js/pure/es/map';
+import Promise from '@core-js/pure/es/promise';
+import Set from '@core-js/pure/es/set';
+import WeakMap from '@core-js/pure/es/weak-map';
+import WeakSet from '@core-js/pure/es/weak-set';
+import AggregateError from '@core-js/pure/es/aggregate-error';
+import DOMException from '@core-js/pure/stable/dom-exception';
+import URL from '@core-js/pure/stable/url';
+import URLSearchParams from '@core-js/pure/stable/url-search-params';
 
 const FIREFOX_VERSION = +(/Firefox\/(\d+)/.exec(GLOBAL.navigator?.userAgent)?.[1] || 0);
 // Firefox 4-6 report an inherited non-configurable accessor as own after deleting the shadowing property; fixed in Firefox 7.

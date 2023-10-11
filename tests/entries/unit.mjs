@@ -44,7 +44,7 @@ function checkSpliceEntries() {
   /* eslint-enable no-extend-native -- end of the preinstalled shim fixture */
 }
 
-for (PATH of ['core-js-pure', 'core-js']) {
+for (PATH of ['@core-js/pure', 'core-js']) {
   checkSpliceEntries();
   for (const NS of ['es', 'stable', 'actual', 'full']) {
     let O;

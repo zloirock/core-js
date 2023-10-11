@@ -1,8 +1,8 @@
 import { PROTO, STRICT } from '../helpers/constants.js';
 import { createSpeciesShrinkingArray } from '../helpers/helpers.js';
 
-import Symbol from 'core-js-pure/es/symbol';
-import flatMap from 'core-js-pure/es/array/flat-map';
+import Symbol from '@core-js/pure/es/symbol';
+import flatMap from '@core-js/pure/es/array/flat-map';
 
 QUnit.test('Array#flatMap', assert => {
   assert.isFunction(flatMap);

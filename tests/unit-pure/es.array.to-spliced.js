@@ -1,8 +1,8 @@
 import { MAX_SAFE_INTEGER, STRICT } from '../helpers/constants.js';
 
-import Symbol from 'core-js-pure/es/symbol';
-import toSpliced from 'core-js-pure/es/array/to-spliced';
-import defineProperty from 'core-js-pure/es/object/define-property';
+import Symbol from '@core-js/pure/es/symbol';
+import toSpliced from '@core-js/pure/es/array/to-spliced';
+import defineProperty from '@core-js/pure/es/object/define-property';
 
 QUnit.test('Array#toSpliced', assert => {
   assert.isFunction(toSpliced);

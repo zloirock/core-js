@@ -1,11 +1,11 @@
 // Originally from: https://github.com/web-platform-tests/wpt/blob/4b35e758e2fc4225368304b02bcec9133965fd1a/IndexedDB/structured-clone.any.js
 // Copyright © web-platform-tests contributors. Available under the 3-Clause BSD License.
-import getBuiltInNodeModule from 'core-js-pure/internals/get-built-in-node-module';
-import { enforce } from 'core-js-pure/internals/internal-state';
-import URLSearchParamsState from 'core-js-pure/modules/web.url-search-params.constructor';
-import PureMap from 'core-js-pure/es/map';
-import PureSet from 'core-js-pure/es/set';
-import pureStructuredClone from 'core-js-pure/stable/structured-clone';
+import getBuiltInNodeModule from '@core-js/pure/internals/get-built-in-node-module';
+import { enforce } from '@core-js/pure/internals/internal-state';
+import URLSearchParamsState from '@core-js/pure/modules/web.url-search-params.constructor';
+import PureMap from '@core-js/pure/es/map';
+import PureSet from '@core-js/pure/es/set';
+import pureStructuredClone from '@core-js/pure/stable/structured-clone';
 import { GLOBAL, NODE, NODE_MESSAGE_PORT_TYPE_ERROR, BUN, DENO, DENO_VERSION } from '../helpers/constants.js';
 import { bufferToArray, createIterator, fromSource, observableReturn } from '../helpers/helpers.js';
 

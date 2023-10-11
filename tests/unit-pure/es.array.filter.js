@@ -1,8 +1,8 @@
 import { PROTO, STRICT } from '../helpers/constants.js';
 import { createSpeciesShrinkingArray } from '../helpers/helpers.js';
 
-import Symbol from 'core-js-pure/es/symbol';
-import filter from 'core-js-pure/es/array/filter';
+import Symbol from '@core-js/pure/es/symbol';
+import filter from '@core-js/pure/es/array/filter';
 
 QUnit.test('Array#filter', assert => {
   assert.isFunction(filter);
