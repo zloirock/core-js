@@ -1,4 +1,4 @@
-import { has as hasInternalState } from 'core-js-pure/internals/internal-state';
+import { has as hasInternalState } from '@core-js/pure/internals/internal-state';
 import { NATIVE } from '../helpers/constants.js';
 import { nativeSubclass } from '../helpers/helpers.js';
 

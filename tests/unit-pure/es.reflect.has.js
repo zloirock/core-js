@@ -1,7 +1,7 @@
 import { PROTO } from '../helpers/constants.js';
 
-import setPrototypeOf from 'core-js-pure/es/object/set-prototype-of';
-import has from 'core-js-pure/es/reflect/has';
+import setPrototypeOf from '@core-js/pure/es/object/set-prototype-of';
+import has from '@core-js/pure/es/reflect/has';
 
 QUnit.test('Reflect.has', assert => {
   assert.isFunction(has);

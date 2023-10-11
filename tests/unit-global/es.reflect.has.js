@@ -1,6 +1,6 @@
 import { PROTO } from '../helpers/constants.js';
 
-import setPrototypeOf from 'core-js-pure/es/object/set-prototype-of';
+import setPrototypeOf from '@core-js/pure/es/object/set-prototype-of';
 
 QUnit.test('Reflect.has', assert => {
   const { has } = Reflect;

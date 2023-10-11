@@ -1,11 +1,11 @@
 import { createIterator, nullProto, observableReturn } from '../helpers/helpers.js';
 
-import defineProperty from 'core-js-pure/es/object/define-property';
-import from from 'core-js-pure/es/array/from';
-import getPrototypeOf from 'core-js-pure/es/object/get-prototype-of';
-import Symbol from 'core-js-pure/es/symbol';
-import Iterator from 'core-js-pure/es/iterator';
-import zipKeyed from 'core-js-pure/es/iterator/zip-keyed';
+import defineProperty from '@core-js/pure/es/object/define-property';
+import from from '@core-js/pure/es/array/from';
+import getPrototypeOf from '@core-js/pure/es/object/get-prototype-of';
+import Symbol from '@core-js/pure/es/symbol';
+import Iterator from '@core-js/pure/es/iterator';
+import zipKeyed from '@core-js/pure/es/iterator/zip-keyed';
 
 QUnit.test('Iterator.zipKeyed', assert => {
   assert.isFunction(zipKeyed);
