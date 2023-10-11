@@ -1,5 +1,5 @@
 import { minify } from 'terser';
-import builder, { formatSize } from 'core-js-builder';
+import builder from 'core-js-builder';
 import config from 'core-js-builder/config.js';
 
 const args = argv._.values();
@@ -21,29 +21,20 @@ const BUNDLED_NAME = cliOptions.get('bundled-name') ?? 'index';
 const MINIFIED_NAME = cliOptions.get('minified-name') ?? 'minified';
 const PATH = DENO ? 'deno/corejs/' : 'packages/core-js-bundle/';
 
-function log(kind, file, code) {
-  echo(green(`${ kind }: ${ cyan(file) }, size: ${ cyan(formatSize(code)) }`));
-}
-
-// a relative path as a relative URL: a raw `#`, `?` or `%` in a name would start a fragment, a query or an escape
-function toURL(file) {
-  return file.split(path.sep).map(encodeURIComponent).join('/');
+function log(kind, name, code) {
+  const size = (code.length / 1024).toFixed(2);
+  echo(green(`${ kind }: ${ cyan(`${ PATH }${ name }.js`) }, size: ${ cyan(`${ size }KB`) }`));
 }
 
 async function bundle({ bundled, minified, options = {} }) {
-  const source = await builder({ modules: 'core-js/full', ...options });
-  const bundledFile = `${ PATH }${ bundled }.js`;
+  const { script } = await builder({ modules: 'core-js/full', ...options });
 
-  log('bundling', bundledFile, source);
-  await fs.outputFile(bundledFile, source);
+  log('bundling', bundled, script);
+  await fs.writeFile(`${ PATH }${ bundled }.js`, script);
 
   if (!minified) return;
 
-  const minifiedFile = `${ PATH }${ minified }.js`;
-  const minifiedName = path.basename(minifiedFile);
-
-  // the map is written next to the minified file, so the map URL and the source URL are relative to its directory
-  const { code, map } = await minify({ [toURL(path.relative(path.dirname(minifiedFile), bundledFile))]: source }, {
+  const { code, map } = await minify(script, {
     ecma: 5,
     safari10: true,
     keep_fnames: true,
@@ -58,8 +49,6 @@ async function bundle({ bundled, minified, options = {} }) {
       unsafe_undefined: true,
     },
     format: {
-      // a classic script without `charset` is decoded in the encoding of the page
-      ascii_only: true,
       max_line_len: 32000,
       preamble: config.banner,
       webkit: true,
@@ -67,14 +56,13 @@ async function bundle({ bundled, minified, options = {} }) {
       wrap_func_args: false,
     },
     sourceMap: {
-      filename: minifiedName,
-      url: `${ toURL(minifiedName) }.map`,
+      url: `${ minified }.js.map`,
     },
   });
 
-  await fs.outputFile(minifiedFile, code);
-  await fs.outputFile(`${ minifiedFile }.map`, map);
-  log('minification', minifiedFile, code);
+  await fs.writeFile(`${ PATH }${ minified }.js`, code);
+  await fs.writeFile(`${ PATH }${ minified }.js.map`, map);
+  log('minification', minified, code);
 }
 
 if (!process.exitCode) await bundle(DENO ? {
