@@ -26,7 +26,7 @@ var versions = V8_VERSION === 1 && globalThis.process && globalThis.process.vers
 var CHECK_PROTOTYPES = V8_VERSION >= 25 && V8_VERSION < 40 || versions && /^3\.(?:1[5-9]|2\d)\./.test(versions.v8);
 var ObjectPrototype = Object.prototype;
 var $Array = Array;
-var isArray = Array.isArray;
+var isArray = $Array.isArray;
 var getPrototypeOf = Object.getPrototypeOf;
 var ArrayPrototype = $Array.prototype;
 var SPECIES = wellKnownSymbol('species');

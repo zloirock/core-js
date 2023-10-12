@@ -6,7 +6,6 @@ var postMessage = require('../internals/message-channel-post');
 var fails = require('../internals/fails');
 var setPrototypeOf = require('../internals/object-set-prototype-of');
 var createPropertyDescriptor = require('../internals/create-property-descriptor');
-var defineProperty = require('../internals/object-define-property').f;
 var defineBuiltIn = require('../internals/define-built-in');
 var defineBuiltInAccessor = require('../internals/define-built-in-accessor');
 var hasOwn = require('../internals/has-own-property');
@@ -26,6 +25,7 @@ var DATA_CLONE_ERR = 'DATA_CLONE_ERR';
 var DATA_CLONE_ERROR = 'DataCloneError';
 var Error = clearErrorStack.UnwrappedError || getBuiltIn('Error');
 var create = Object.create;
+var defineProperty = Object.defineProperty;
 var isError = globalThis.Error && globalThis.Error.isError;
 var USE_ERROR = !!(setPrototypeOf && isError && !isError.sham);
 // NodeJS < 17.0 does not expose `DOMException` to global
