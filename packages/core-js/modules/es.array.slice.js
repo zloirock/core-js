@@ -17,7 +17,7 @@ var V8_VERSION = require('../internals/environment-v8-version');
 var IS_IE = require('../internals/environment-is-ie-or-edge');
 
 var $Array = Array;
-var isArray = Array.isArray;
+var isArray = $Array.isArray;
 var getPrototypeOf = Object.getPrototypeOf;
 var ArrayPrototype = $Array.prototype;
 var max = Math.max;
