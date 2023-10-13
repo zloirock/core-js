@@ -12,10 +12,6 @@ export default {
     // eslint-plugin-sonarjs does not work with typescript@7
     typescript: 'minor',
   },
-  'tests/observables': {
-    '@babel/cli': 'minor',
-    'moon-unit': 'patch',
-  },
   'tests/test262': {
     // keep selector matching in sync with test262-harness, which uses minimatch@3
     minimatch: 'minor',
