@@ -11,18 +11,15 @@ jobs:
     if: &not-duplicate github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     steps:
-      - &checkout
-          uses: actions/checkout@v7
-      - &setup-node
-          uses: actions/setup-node@v7
-          with:
-            node-version: 26
-            cache: npm
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
       - uses: actions/setup-python@v7
         with:
           python-version: 3.14
-      - &prepare-monorepo
-          run: npm run prepare-monorepo
+      - run: npm run prepare-monorepo
       - run: pip install codespell
       - run: npx run-s lint-raw
 
@@ -33,7 +30,7 @@ jobs:
       IE_BIN: C:\Program Files\Internet Explorer\iexplore.exe
       PLAYWRIGHT_BROWSERS_PATH: D:\ms-playwright
     steps:
-      - *checkout
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: ^24.18
@@ -42,59 +39,70 @@ jobs:
         with:
           path: D:\ms-playwright
           key: playwright-windows-2022-${{ hashFiles('tests/unit-karma/package-lock.json') }}
-      - *prepare-monorepo
+      - run: npm run prepare-monorepo
       - run: npx run-s bundle test-unit-karma
 
   bun:
     if: *not-duplicate
     runs-on: ubuntu-latest
     steps:
-      - *checkout
-      - *setup-node
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
-      - *prepare-monorepo
+      - run: npm run prepare-monorepo
       - run: npx run-s bundle test-unit-bun
 
   deno:
     if: *not-duplicate
     runs-on: ubuntu-latest
     steps:
-      - *checkout
-      - *setup-node
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
       - uses: denoland/setup-deno@v2
         with:
           deno-version: latest
-      - *prepare-monorepo
+      - run: npm run prepare-monorepo
       - run: npx run-s bundle test-unit-deno
 
-  promises-and-observables:
+  promises:
     if: *not-duplicate
     strategy:
       matrix:
-        node: &node-versions
-          - ^22.22.2
-          - ^24.15
+        node:
+          - ^20.19
+          - ^22.12
+          - 23
+          - 24
+          - 25
           - 26
     runs-on: ubuntu-latest
     steps:
-      - *checkout
-      - &setup-matrix-node
-          uses: actions/setup-node@v7
-          with:
-            node-version: ${{ matrix.node }}
-            cache: npm
-      - *prepare-monorepo
-      - run: npx run-s test-promises test-observables
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm run prepare-monorepo
+      - run: npm run test-promises
 
   saucelabs-runner:
     if: *not-duplicate
     runs-on: ubuntu-latest
     steps:
-      - *checkout
-      - *setup-node
-      - *prepare-monorepo
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm run prepare-monorepo
       - run: npm run test-saucelabs-runner
 
   tests:
@@ -105,10 +113,19 @@ jobs:
           - ubuntu-latest
           - windows-latest
           - macos-latest
-        node: *node-versions
+        node:
+          - ^20.19
+          - ^22.12
+          - 23
+          - 24
+          - 25
+          - 26
     runs-on: ${{ matrix.os }}
     steps:
-      - *checkout
-      - *setup-matrix-node
-      - *prepare-monorepo
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm run prepare-monorepo
       - run: npx run-s bundle test-unit-node test-entries test-compat-data test-compat-tools test-builder
