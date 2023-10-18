@@ -3,6 +3,7 @@ var IS_PURE = require('../internals/is-pure');
 var $ = require('../internals/export');
 var globalThis = require('../internals/global-this');
 var getBuiltIn = require('../internals/get-built-in');
+var getBuiltInStaticMethod = require('../internals/get-built-in-static-method');
 var getBuiltInPrototypeMethod = require('../internals/get-built-in-prototype-method');
 var call = require('../internals/function-call');
 var uncurryThis = require('../internals/function-uncurry-this-clause');
@@ -275,7 +276,7 @@ var cloneView = function (value, type, map) {
   if (!buffer || isDetached(buffer)) throw new DOMException('ArrayBuffer is detached', DATA_CLONE_ERROR);
   var bufferType = classof(buffer);
   var isShared = bufferType === 'SharedArrayBuffer';
-  var resizable = getBufferOption(getBuiltIn(bufferType, 'prototype'), isShared ? 'growable' : 'resizable', buffer);
+  var resizable = getBufferOption(getBuiltInStaticMethod(bufferType, 'prototype'), isShared ? 'growable' : 'resizable', buffer);
   var size = isDataView ? 'byteLength' : 'length';
   var offset, length, cloned, clonedBuffer, byteLength, shared, sharedClone;
 
@@ -389,7 +390,7 @@ var structuredCloneInternal = function (value, map) {
         case 'CompileError':
         case 'LinkError':
         case 'RuntimeError':
-          cloned = new (getBuiltIn('WebAssembly', name))();
+          cloned = new (getBuiltInStaticMethod('WebAssembly', name))();
           break;
         default:
           cloned = new Error();

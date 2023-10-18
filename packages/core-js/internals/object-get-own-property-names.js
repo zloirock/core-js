@@ -1,13 +1,14 @@
 'use strict';
 var fails = require('../internals/fails');
 var getBuiltIn = require('../internals/get-built-in');
+var getBuiltInStaticMethod = require('../internals/get-built-in-static-method');
 var toIndexedObject = require('../internals/to-indexed-object');
 
 // eslint-disable-next-line es/no-object-getownpropertynames -- safe
 var nativeGetOwnPropertyNames = Object.getOwnPropertyNames;
-var ownKeys = getBuiltIn('Reflect', 'ownKeys');
+var ownKeys = getBuiltInStaticMethod('Reflect', 'ownKeys');
 var Proxy = getBuiltIn('Proxy');
-var iterator = Proxy && getBuiltIn('Symbol', 'iterator');
+var iterator = Proxy && getBuiltInStaticMethod('Symbol', 'iterator');
 
 // Rhino throws if a proxy's ownKeys trap reports a symbol.
 var PROXY_SYMBOL_BUG = ownKeys && typeof iterator == 'symbol' && !fails(function () {
