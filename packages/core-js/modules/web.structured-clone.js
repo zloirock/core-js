@@ -46,6 +46,7 @@ var Date = globalThis.Date;
 var Error = globalThis.Error;
 var TypeError = globalThis.TypeError;
 var PerformanceMark = globalThis.PerformanceMark;
+// dependency: web.dom-exception.constructor
 var DOMException = getBuiltIn('DOMException');
 var Map = MapHelpers.Map;
 var mapHas = MapHelpers.has;
@@ -643,6 +644,7 @@ var prepareTransfer = function (rawTransfer, map) {
 
   var transfer = [];
 
+  // dependency: es.array.iterator
   // Web IDL sequence conversion leaves the iterator open if an element cannot be converted.
   iterateSimple(getIteratorRecord(rawTransfer), function (value) {
     push(transfer, anObject(value));
