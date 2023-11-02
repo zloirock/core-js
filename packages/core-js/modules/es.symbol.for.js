@@ -11,6 +11,8 @@ var NATIVE_SYMBOL_REGISTRY = require('../internals/symbol-registry-detection');
 
 var StringToSymbolRegistry = shared('string-to-symbol-registry');
 var SymbolToStringRegistry = shared('symbol-to-string-registry');
+// dependency: es.symbol.constructor
+var Symbol = getBuiltIn('Symbol');
 
 // `Symbol.for` method
 // https://tc39.es/ecma262/#sec-symbol.for
@@ -25,7 +27,7 @@ $({ target: 'Symbol', stat: true, forced: !NATIVE_SYMBOL_REGISTRY }, {
       // Before registration the descriptor exposes Object.prototype in Safari 3.2.3 and null in Chrome 25-27.
       if (descriptor && !isNullOrUndefined(descriptor.value) && descriptor.value !== Object.prototype) return descriptor.value;
     } else if (hasOwn(StringToSymbolRegistry, string)) return StringToSymbolRegistry[string];
-    var symbol = getBuiltIn('Symbol')(string);
+    var symbol = Symbol(string);
     // In Chrome 25-27, `__proto__` is non-configurable and its descriptor exposes the prototype.
     if (descriptor && !descriptor.configurable) StringToSymbolRegistry[string] = symbol;
     else createProperty(StringToSymbolRegistry, string, symbol);

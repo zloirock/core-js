@@ -11,6 +11,11 @@ var AsyncIteratorPrototype = require('../internals/async-iterator-prototype');
 var createIterResultObject = require('../internals/create-iter-result-object');
 var cleanupState = require('../internals/iterator-cleanup-state');
 
+// dependency: es.promise.constructor
+// dependency: es.promise.catch
+// dependency: es.promise.finally
+// dependency: es.promise.reject
+// dependency: es.promise.resolve
 var Promise = getBuiltIn('Promise');
 var create = Object.create;
 
@@ -121,6 +126,7 @@ var createAsyncIteratorProxyPrototype = function (IS_ITERATOR) {
 var WrapForValidAsyncIteratorPrototype = createAsyncIteratorProxyPrototype(true);
 var AsyncIteratorHelperPrototype = createAsyncIteratorProxyPrototype(false);
 
+// dependency: es.object.to-string
 setToStringTag(AsyncIteratorHelperPrototype, 'Async Iterator Helper', true);
 
 module.exports = function (nextHandler, IS_ITERATOR) {

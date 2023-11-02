@@ -84,6 +84,7 @@ var createIteratorProxyPrototype = function (IS_ITERATOR) {
 var WrapForValidIteratorPrototype = createIteratorProxyPrototype(true);
 var IteratorHelperPrototype = createIteratorProxyPrototype(false);
 
+// dependency: es.object.to-string
 setToStringTag(IteratorHelperPrototype, 'Iterator Helper', true);
 
 module.exports = function (nextHandler, IS_ITERATOR, RETURN_HANDLER_RESULT) {

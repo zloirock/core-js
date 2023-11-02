@@ -60,6 +60,7 @@ $({ target: 'String', proto: true, forced: FORCED }, {
         flags = toString(requireObjectCoercible(getRegExpFlags(searchValue)));
         if (!~indexOf(flags, 'g')) throw new $TypeError('`.replaceAll` does not allow non-global regexes');
       }
+      // dependency: es.string.replace
       replacer = getMethod(searchValue, REPLACE);
       if (replacer !== undefined) return call(replacer, searchValue, O, replaceValue);
       // In pure mode or another realm, RegExp.prototype can lack `@@replace`.

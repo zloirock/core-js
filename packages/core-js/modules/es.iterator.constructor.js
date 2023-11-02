@@ -51,7 +51,10 @@ var defineIteratorPrototypeAccessor = function (key, value) {
 // the first V8 iterator helpers (Chrome 117-118) have data properties instead of the accessors
 var HAS_ACCESSORS = (getOwnPropertyDescriptor(IteratorPrototype, TO_STRING_TAG) || {}).get;
 
-if (!HAS_ACCESSORS) defineIteratorPrototypeAccessor(TO_STRING_TAG, ITERATOR);
+if (!HAS_ACCESSORS) {
+  // dependency: es.object.to-string
+  defineIteratorPrototypeAccessor(TO_STRING_TAG, ITERATOR);
+}
 
 if (FORCED || !HAS_ACCESSORS || !hasOwn(IteratorPrototype, CONSTRUCTOR) || IteratorPrototype[CONSTRUCTOR] === Object) {
   defineIteratorPrototypeAccessor(CONSTRUCTOR, FORCED ? IteratorConstructor : NativeIterator);
