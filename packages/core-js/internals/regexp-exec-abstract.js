@@ -27,6 +27,7 @@ var isSharedLegacyExec = function (exec, state) {
 // https://tc39.es/ecma262/#sec-regexpexec
 // when `stopOnGlobalNull` is truthy, returns `false` if our built-in `exec` exhausted a non-sticky search
 var regExpExec = module.exports = function (R, S, stopOnGlobalNull) {
+  // dependency: es.regexp.exec
   var exec = R.exec;
   if (!isCallable(exec)) {
     if (classof(R) !== 'RegExp') throw new $TypeError('RegExp#exec called on incompatible receiver');
