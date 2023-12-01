@@ -2,9 +2,9 @@
 var $ = require('../internals/export');
 var call = require('../internals/function-call');
 var aCallable = require('../internals/a-callable');
+var toObject = require('../internals/to-object');
 var isArray = Array.isArray;
 var isCallable = require('../internals/is-callable');
-var toIndexedObject = require('../internals/to-indexed-object');
 var lengthOfArrayLike = require('../internals/length-of-array-like');
 var createProperty = require('../internals/create-property');
 var getBuiltInPrototypeMethod = require('../internals/get-built-in-prototype-method');
@@ -27,7 +27,7 @@ var FORCED = (V8_VERSION ? V8_VERSION >= 106 : IS_CLOUDFLARE_OR_GAS) && isCallab
 $({ target: 'Array', proto: true, forced: FORCED }, {
   toSorted: function toSorted(compareFn) {
     if (compareFn !== undefined) aCallable(compareFn);
-    var O = toIndexedObject(this);
+    var O = toObject(this);
     var length = lengthOfArrayLike(O);
     if (length === 0) return [];
     if (length === 1) return [O[0]];

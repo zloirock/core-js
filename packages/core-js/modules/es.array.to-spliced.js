@@ -5,8 +5,8 @@ var addToUnscopables = require('../internals/add-to-unscopables');
 var doesNotExceedSafeInteger = require('../internals/does-not-exceed-safe-integer');
 var hasOwn = require('../internals/has-own-property');
 var lengthOfArrayLike = require('../internals/length-of-array-like');
+var toObject = require('../internals/to-object');
 var toAbsoluteIndex = require('../internals/to-absolute-index');
-var toIndexedObject = require('../internals/to-indexed-object');
 var toIntegerOrInfinity = require('../internals/to-integer-or-infinity');
 var createProperty = require('../internals/create-property');
 var createSpliceTestObject = require('../internals/array-splice-test-object');
@@ -59,7 +59,7 @@ $({ target: 'Array', proto: true, forced: FORCED }, {
     if (NATIVE_WITH_FEW_ITEMS && (arguments.length < 4 || deleteCount === 0) || nativeToSpliced && isArray(this)) {
       return apply(nativeToSpliced, this, arguments);
     }
-    var O = toIndexedObject(this);
+    var O = toObject(this);
     var len = lengthOfArrayLike(O);
     var actualStart = toAbsoluteIndex(start, len);
     var argumentsLength = arguments.length;

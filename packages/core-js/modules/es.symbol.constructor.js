@@ -9,7 +9,7 @@ var fails = require('../internals/fails');
 var hasOwn = require('../internals/has-own-property');
 var isPrototypeOf = require('../internals/object-is-prototype-of');
 var anObject = require('../internals/an-object');
-var toIndexedObject = require('../internals/to-indexed-object');
+var toObject = require('../internals/to-object');
 var toPropertyKey = require('../internals/to-property-key');
 var $toString = require('../internals/to-string');
 var createPropertyDescriptor = require('../internals/create-property-descriptor');
@@ -114,7 +114,7 @@ var $defineProperty = function defineProperty(O, P, Attributes) {
 
 var $defineProperties = function defineProperties(O, Properties) {
   anObject(O);
-  var properties = toIndexedObject(Properties);
+  var properties = toObject(Properties);
   var keys = concat(nativeObjectKeys(properties), $getOwnPropertySymbols(properties));
   $forEach(keys, function (key) {
     if (call($propertyIsEnumerable, properties, key)) $defineProperty(O, key, properties[key]);
@@ -136,7 +136,7 @@ var $propertyIsEnumerable = function propertyIsEnumerable(V) {
 };
 
 var $getOwnPropertyDescriptor = function getOwnPropertyDescriptor(O, P) {
-  var it = toIndexedObject(O);
+  var it = toObject(O);
   var key = toPropertyKey(P);
   var descriptor = nativeGetOwnPropertyDescriptor(it, key);
   if (descriptor && isSymbolKey(key)) {
@@ -152,7 +152,7 @@ var $getOwnPropertyDescriptor = function getOwnPropertyDescriptor(O, P) {
 };
 
 var $getOwnPropertyNames = function getOwnPropertyNames(O) {
-  var names = nativeGetOwnPropertyNames(toIndexedObject(O));
+  var names = nativeGetOwnPropertyNames(toObject(O));
   // Reuse the fresh array so inherited setters cannot intercept the filtered names.
   var count = 0;
   names.forEach(function (key) {
@@ -169,7 +169,7 @@ var $getOwnPropertyNames = function getOwnPropertyNames(O) {
 var $getOwnPropertySymbols = function (O) {
   var IS_OBJECT_PROTOTYPE = O === ObjectPrototype;
   var result = [];
-  nativeGetOwnPropertyNames(IS_OBJECT_PROTOTYPE ? ObjectPrototypeSymbols : toIndexedObject(O)).forEach(function (key) {
+  nativeGetOwnPropertyNames(IS_OBJECT_PROTOTYPE ? ObjectPrototypeSymbols : toObject(O)).forEach(function (key) {
     if (isSymbolKey(key) && (!IS_OBJECT_PROTOTYPE || hasOwn(ObjectPrototype, key))) {
       push(result, AllSymbols[key]);
     }

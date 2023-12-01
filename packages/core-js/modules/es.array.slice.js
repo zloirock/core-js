@@ -6,7 +6,7 @@ var hasIndex = require('../internals/array-has-index');
 var hasOwn = require('../internals/has-own-property');
 var toAbsoluteIndex = require('../internals/to-absolute-index');
 var lengthOfArrayLike = require('../internals/length-of-array-like');
-var toIndexedObject = require('../internals/to-indexed-object');
+var toObject = require('../internals/to-object');
 var createProperty = require('../internals/create-property');
 var getOwnPropertyNames = require('../internals/object-get-own-property-names').f;
 var setPrototypeOf = require('../internals/object-set-prototype-of');
@@ -103,7 +103,7 @@ $({ target: 'Array', proto: true, forced: FORCED }, {
       && ((Species = $Array[SPECIES]) === $Array || Species === undefined || Species === null)) {
       return end === undefined ? nativeSlice(this, start) : nativeSlice(this, start, end);
     }
-    var O = toIndexedObject(this);
+    var O = toObject(this);
     var length = lengthOfArrayLike(O);
     var k = toAbsoluteIndex(start, length);
     var fin = end === undefined ? length : toAbsoluteIndex(end, length);

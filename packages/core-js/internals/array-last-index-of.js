@@ -2,9 +2,9 @@
 /* eslint-disable es/no-array-prototype-lastindexof -- safe */
 var apply = require('../internals/function-apply');
 var hasIndex = require('../internals/array-has-index');
+var toObject = require('../internals/to-object');
 var isArray = Array.isArray;
 var requireObjectCoercible = require('../internals/require-object-coercible');
-var toIndexedObject = require('../internals/to-indexed-object');
 var toIntegerOrInfinity = require('../internals/to-integer-or-infinity');
 var lengthOfArrayLike = require('../internals/length-of-array-like');
 var arrayMethodIsStrict = require('../internals/array-method-is-strict');
@@ -54,7 +54,7 @@ module.exports = FORCED ? function lastIndexOf(searchElement /* , fromIndex = @[
       || fromIndex === undefined || fromIndex === null || type === 'number' || type === 'string' || type === 'boolean')) {
     return apply($lastIndexOf, requireObjectCoercible(this), arguments) || 0;
   }
-  var O = toIndexedObject(this);
+  var O = toObject(this);
   var length = lengthOfArrayLike(O);
   if (length === 0) return -1;
   var index = length - 1;
