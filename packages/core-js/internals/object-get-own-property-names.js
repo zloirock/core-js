@@ -2,7 +2,7 @@
 var fails = require('../internals/fails');
 var getBuiltIn = require('../internals/get-built-in');
 var getBuiltInStaticMethod = require('../internals/get-built-in-static-method');
-var toIndexedObject = require('../internals/to-indexed-object');
+var toObject = require('../internals/to-object');
 
 // eslint-disable-next-line es/no-object-getownpropertynames -- safe
 var nativeGetOwnPropertyNames = Object.getOwnPropertyNames;
@@ -19,7 +19,7 @@ var PROXY_SYMBOL_BUG = ownKeys && typeof iterator == 'symbol' && !fails(function
 // `Object.getOwnPropertyNames` method
 // https://tc39.es/ecma262/#sec-object.getownpropertynames
 exports.f = PROXY_SYMBOL_BUG ? function getOwnPropertyNames(O) {
-  var keys = ownKeys(toIndexedObject(O));
+  var keys = ownKeys(toObject(O));
   var length = 0;
   for (var i = 0; i < keys.length; i++) {
     if (typeof keys[i] == 'string') keys[length++] = keys[i];

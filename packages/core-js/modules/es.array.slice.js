@@ -4,7 +4,7 @@ var fails = require('../internals/fails');
 var hasIndex = require('../internals/array-has-index');
 var toAbsoluteIndex = require('../internals/to-absolute-index');
 var lengthOfArrayLike = require('../internals/length-of-array-like');
-var toIndexedObject = require('../internals/to-indexed-object');
+var toObject = require('../internals/to-object');
 var createProperty = require('../internals/create-property');
 var setPrototypeOf = require('../internals/object-set-prototype-of');
 var setArrayLength = require('../internals/array-set-length');
@@ -77,7 +77,7 @@ $({ target: 'Array', proto: true, forced: FORCED }, {
       if (SKIPS_EMPTY_LENGTH && !isArray(sliced) && !('length' in sliced)) sliced.length = 0;
       return sliced;
     }
-    var O = toIndexedObject(this);
+    var O = toObject(this);
     var length = lengthOfArrayLike(O);
     var k = toAbsoluteIndex(start, length);
     var fin = end === undefined ? length : toAbsoluteIndex(end, length);
