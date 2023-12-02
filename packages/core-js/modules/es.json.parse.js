@@ -130,7 +130,7 @@ Context.prototype = {
   parse: function () {
     var source = this.source;
     var i = this.skip(IS_WHITESPACE, 0);
-    var frame, node, chr, array, key;
+    var frame, node, char, array, key;
     // Each frame holds an open container. Closing it produces a node for its parent.
     while (true) {
       if (node) {
@@ -144,12 +144,12 @@ Context.prototype = {
         }
         i = this.until([',', frame.close], node.end);
       } else {
-        chr = at(source, i);
-        if (chr !== '{' && chr !== '[') {
-          node = this.primitive(chr, i);
+        char = at(source, i);
+        if (char !== '{' && char !== '[') {
+          node = this.primitive(char, i);
           continue;
         }
-        array = chr === '[';
+        array = char === '[';
         frame = { parent: frame, close: array ? ']' : '}', value: array ? [] : {}, nodes: array ? [] : {}, key: '' };
         i = this.skip(IS_WHITESPACE, i + 1);
       }
@@ -171,9 +171,9 @@ Context.prototype = {
       }
     }
   },
-  primitive: function (chr, i) {
-    if (exec(IS_NUMBER_START, chr)) return this.number(i);
-    switch (chr) {
+  primitive: function (char, i) {
+    if (exec(IS_NUMBER_START, char)) return this.number(i);
+    switch (char) {
       case '"':
         return this.string(i);
       case 't':
@@ -182,7 +182,7 @@ Context.prototype = {
         return this.keyword(false, i);
       case 'n':
         return this.keyword(null, i);
-    } throw new SyntaxError('Unexpected character: "' + chr + '" at: ' + i);
+    } throw new SyntaxError('Unexpected character: "' + char + '" at: ' + i);
   },
   node: function (value, start, end) {
     return new Node(value, end, slice(this.source, start, end));
@@ -225,9 +225,9 @@ Context.prototype = {
   },
   until: function (array, i) {
     i = this.skip(IS_WHITESPACE, i);
-    var chr = at(this.source, i);
-    for (var j = 0; j < array.length; j++) if (array[j] === chr) return i;
-    throw new SyntaxError('Unexpected character: "' + chr + '" at: ' + i);
+    var char = at(this.source, i);
+    for (var j = 0; j < array.length; j++) if (array[j] === char) return i;
+    throw new SyntaxError('Unexpected character: "' + char + '" at: ' + i);
   },
 };
 

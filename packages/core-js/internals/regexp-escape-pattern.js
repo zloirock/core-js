@@ -8,20 +8,20 @@ module.exports = function (pattern, dotAll) {
   var result = '';
   var brackets = false;
   for (var i = 0; i < pattern.length; i++) {
-    var chr = charAt(pattern, i);
-    var escaped = chr === '\\';
-    if (escaped) chr = charAt(pattern, ++i);
-    switch (chr) {
+    var char = charAt(pattern, i);
+    var escaped = char === '\\';
+    if (escaped) char = charAt(pattern, ++i);
+    switch (char) {
       case '\n': result += '\\n'; continue;
       case '\r': result += '\\r'; continue;
       case '\u2028': result += '\\u2028'; continue;
       case '\u2029': result += '\\u2029'; continue;
     }
     if (escaped) result += '\\';
-    else if (chr === '[') brackets = true;
-    else if (chr === ']') brackets = false;
-    else if (!brackets && chr === '/') chr = '\\/';
-    else if (!brackets && dotAll && chr === '.') chr = '[\\s\\S]';
-    result += chr;
+    else if (char === '[') brackets = true;
+    else if (char === ']') brackets = false;
+    else if (!brackets && char === '/') char = '\\/';
+    else if (!brackets && dotAll && char === '.') char = '[\\s\\S]';
+    result += char;
   } return result || '(?:)';
 };
