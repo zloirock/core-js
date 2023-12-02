@@ -121,29 +121,29 @@ var handleNCG = function (string) {
   var groupid = 0;
   var references = 0;
   var classReference = false;
-  var chr, next, end, ncg, name, nameKey, backreferences, backreference;
+  var char, next, end, ncg, name, nameKey, backreferences, backreference;
   for (; index < length; index++) {
-    chr = charAt(string, index);
-    if (chr === '\\') {
-      chr += charAt(string, ++index);
+    char = charAt(string, index);
+    if (char === '\\') {
+      char += charAt(string, ++index);
       // use `\x5c` for escaped backslash to avoid corruption by `\k<name>` to `\N` replacement below
-      if (charAt(chr, 1) === '\\') {
+      if (charAt(char, 1) === '\\') {
         result += '\\x5c';
         continue;
       }
       // with named groups, `\k` is a backreference: not allowed in a class, checked by names after the scan
-      if (charAt(chr, 1) === 'k') {
+      if (charAt(char, 1) === 'k') {
         if (brackets) classReference = true;
         else references++;
       }
-    } else if (chr === ']') {
+    } else if (char === ']') {
       brackets = false;
     } else if (!brackets) switch (true) {
-      case chr === '[':
+      case char === '[':
         brackets = true;
         break;
-      case chr === '(':
-        result += chr;
+      case char === '(':
+        result += char;
         if (charAt(string, index + 1) !== '?') {
           groupid++;
         } else if (charAt(string, index + 2) === '<' && (next = charAt(string, index + 3)) !== '=' && next !== '!') {
@@ -161,7 +161,7 @@ var handleNCG = function (string) {
         }
         continue;
     }
-    result += chr;
+    result += char;
   }
   if (!named.length) return [string, named];
   if (classReference) throw new SyntaxError('Invalid named reference');
