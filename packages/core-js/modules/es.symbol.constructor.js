@@ -52,7 +52,7 @@ var nativeGetOwnPropertyDescriptor = getOwnPropertyDescriptorModule.f;
 var nativeDefineProperty = definePropertyModule.f;
 var nativeGetOwnPropertyNames = getOwnPropertyNamesExternal.f;
 var nativePropertyIsEnumerable = propertyIsEnumerableModule.f;
-var $forEach = uncurryThis([].forEach);
+var forEach = uncurryThis([].forEach);
 var concat = uncurryThis([].concat);
 var push = uncurryThis([].push);
 
@@ -116,7 +116,7 @@ var $defineProperties = function defineProperties(O, Properties) {
   anObject(O);
   var properties = toObject(Properties);
   var keys = concat(nativeObjectKeys(properties), $getOwnPropertySymbols(properties));
-  $forEach(keys, function (key) {
+  forEach(keys, function (key) {
     if (call($propertyIsEnumerable, properties, key)) $defineProperty(O, key, properties[key]);
   });
   return O;
@@ -155,7 +155,7 @@ var $getOwnPropertyNames = function getOwnPropertyNames(O) {
   var names = nativeGetOwnPropertyNames(toObject(O));
   // Reuse the fresh array so inherited setters cannot intercept the filtered names.
   var count = 0;
-  names.forEach(function (key) {
+  forEach(names, function (key) {
     // Safari <= 5.1 reports `__proto__` as own on both AllSymbols and hiddenKeys.
     if (key === '__proto__' || !hasOwn(AllSymbols, key) && !hasOwn(hiddenKeys, key)) {
       names[count] = key;
@@ -169,7 +169,7 @@ var $getOwnPropertyNames = function getOwnPropertyNames(O) {
 var $getOwnPropertySymbols = function (O) {
   var IS_OBJECT_PROTOTYPE = O === ObjectPrototype;
   var result = [];
-  nativeGetOwnPropertyNames(IS_OBJECT_PROTOTYPE ? ObjectPrototypeSymbols : toObject(O)).forEach(function (key) {
+  forEach(nativeGetOwnPropertyNames(IS_OBJECT_PROTOTYPE ? ObjectPrototypeSymbols : toObject(O)), function (key) {
     if (isSymbolKey(key) && (!IS_OBJECT_PROTOTYPE || hasOwn(ObjectPrototype, key))) {
       push(result, AllSymbols[key]);
     }
@@ -237,7 +237,7 @@ $({ global: true, constructor: true, wrap: true, arity: 0, forced: !NATIVE_SYMBO
   Symbol: $Symbol,
 });
 
-nativeObjectKeys(WellKnownSymbolsStore).forEach(function (name) {
+forEach(nativeObjectKeys(WellKnownSymbolsStore), function (name) {
   defineWellKnownSymbol(name);
 });
 
