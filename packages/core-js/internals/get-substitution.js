@@ -3,7 +3,6 @@ var uncurryThis = require('../internals/function-uncurry-this');
 var toObject = require('../internals/to-object');
 var toString = require('../internals/to-string');
 
-var charAt = uncurryThis(''.charAt);
 var indexOf = uncurryThis(''.indexOf);
 var stringSlice = uncurryThis(''.slice);
 
@@ -19,7 +18,7 @@ module.exports = function (matched, str, position, captures, namedCaptures, repl
   if (namedCaptures !== undefined) namedCaptures = toObject(namedCaptures);
   while ((start = indexOf(replacement, '$', index)) !== -1) {
     if (start > index) result += stringSlice(replacement, index, start);
-    ch = charAt(replacement, start + 1);
+    ch = replacement[start + 1];
     index = start + 2;
     if (ch === '$') result += '$';
     else if (ch === '&') result += matched;
@@ -40,7 +39,7 @@ module.exports = function (matched, str, position, captures, namedCaptures, repl
       n = +ch;
       // two digits exceeding the number of captures are one digit followed by a literal digit
       if (n * 10 <= m) {
-        next = charAt(replacement, index);
+        next = replacement[index];
         if (next >= '0' && next <= '9' && n * 10 + +next <= m) {
           n = n * 10 + +next;
           ch += next;
