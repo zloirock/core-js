@@ -24,7 +24,6 @@ var getInternalState = InternalStateModule.get;
 var nativeReplace = shared('native-string-replace', String.prototype.replace);
 var nativeExec = RegExp.prototype.exec;
 var patchedExec = nativeExec;
-var charAt = uncurryThis(''.charAt);
 var indexOf = uncurryThis(''.indexOf);
 var replace = uncurryThis(''.replace);
 var stringSlice = uncurryThis(''.slice);
@@ -107,7 +106,7 @@ if ((PATCH || nativeExecState.source) && !nativeExecState.patchedRegExpExec) {
       strCopy = stringSlice(str, re.lastIndex);
       // the previous character keeps the left context of the position for `^`, `\b` and `\B`
       if (re.lastIndex > 0) {
-        prev = charAt(str, re.lastIndex - 1);
+        prev = str[re.lastIndex - 1];
         source = '[\\s\\S](?:' + source + ')';
         // replace a leading surrogate so it does not pair with a trailing one at `lastIndex` under the `u` flag
         strCopy = (prev >= '\uD800' && prev <= '\uDBFF' ? ' ' : prev) + strCopy;

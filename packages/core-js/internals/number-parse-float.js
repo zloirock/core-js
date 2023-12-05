@@ -1,12 +1,10 @@
 'use strict';
 var globalThis = require('../internals/global-this');
 var fails = require('../internals/fails');
-var uncurryThis = require('../internals/function-uncurry-this');
 var toString = require('../internals/to-string');
 var trimStart = require('../internals/string-trim').start;
 var whitespaces = require('../internals/whitespaces');
 
-var charAt = uncurryThis(''.charAt);
 var $parseFloat = globalThis.parseFloat;
 var Symbol = globalThis.Symbol;
 var ITERATOR = Symbol && Symbol.iterator;
@@ -22,5 +20,5 @@ module.exports = FORCED ? function parseFloat(string) {
   var trimmedString = trimStart(toString(string));
   // a number can't start with a non-ASCII character, but native methods can skip U+0085 and U+180E as whitespaces
   var result = $parseFloat(trimmedString > '~' ? '' : trimmedString);
-  return result === 0 && charAt(trimmedString, 0) === '-' ? -0 : result;
+  return result === 0 && trimmedString[0] === '-' ? -0 : result;
 } : $parseFloat;
