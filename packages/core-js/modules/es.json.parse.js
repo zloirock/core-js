@@ -27,7 +27,6 @@ var enumerableOwnProperties = Object.keys;
 var getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
 // eslint-disable-next-line es/no-object-isextensible -- safe
 var isExtensible = Object.isExtensible;
-var at = uncurryThis(''.charAt);
 var concat = uncurryThis(''.concat);
 var indexOf = uncurryThis(''.indexOf);
 var slice = uncurryThis(''.slice);
@@ -53,7 +52,7 @@ var $parse = function (source, reviver) {
   var value = root.value;
   var endIndex = context.skip(IS_WHITESPACE, root.end);
   if (endIndex < source.length) {
-    throw new SyntaxError('Unexpected extra character: "' + at(source, endIndex) + '" after the parsed data at: ' + endIndex);
+    throw new SyntaxError('Unexpected extra character: "' + source[endIndex] + '" after the parsed data at: ' + endIndex);
   }
   return isCallable(reviver) ? internalize({ '': value }, '', reviver, root) : value;
 };
@@ -144,7 +143,7 @@ Context.prototype = {
         }
         i = this.until([',', frame.close], node.end);
       } else {
-        char = at(source, i);
+        char = source[i];
         if (char !== '{' && char !== '[') {
           node = this.primitive(char, i);
           continue;
@@ -153,7 +152,7 @@ Context.prototype = {
         frame = { parent: frame, close: array ? ']' : '}', value: array ? [] : {}, nodes: array ? [] : {}, key: '' };
         i = this.skip(IS_WHITESPACE, i + 1);
       }
-      if (at(source, i) === frame.close) {
+      if (source[i] === frame.close) {
         node = new Node(frame.value, i + 1, null, frame.nodes);
         frame = frame.parent;
         continue;
@@ -194,18 +193,18 @@ Context.prototype = {
   number: function (startIndex) {
     var source = this.source;
     var i = startIndex;
-    if (at(source, i) === '-') i++;
-    if (at(source, i) === '0') i++;
-    else if (exec(IS_NON_ZERO_DIGIT, at(source, i))) i = this.skip(IS_DIGIT, i + 1);
+    if (source[i] === '-') i++;
+    if (source[i] === '0') i++;
+    else if (exec(IS_NON_ZERO_DIGIT, source[i])) i = this.skip(IS_DIGIT, i + 1);
     else throw new SyntaxError('Failed to parse number at: ' + i);
-    if (at(source, i) === '.') {
+    if (source[i] === '.') {
       var fractionStartIndex = i + 1;
       i = this.skip(IS_DIGIT, fractionStartIndex);
       if (fractionStartIndex === i) throw new SyntaxError("Failed to parse number's fraction at: " + i);
     }
-    if (at(source, i) === 'e' || at(source, i) === 'E') {
+    if (source[i] === 'e' || source[i] === 'E') {
       i++;
-      if (at(source, i) === '+' || at(source, i) === '-') i++;
+      if (source[i] === '+' || source[i] === '-') i++;
       var exponentStartIndex = i;
       i = this.skip(IS_DIGIT, i);
       if (exponentStartIndex === i) throw new SyntaxError("Failed to parse number's exponent value at: " + i);
@@ -220,12 +219,12 @@ Context.prototype = {
   },
   skip: function (regex, i) {
     var source = this.source;
-    for (; i < source.length; i++) if (!exec(regex, at(source, i))) break;
+    for (; i < source.length; i++) if (!exec(regex, source[i])) break;
     return i;
   },
   until: function (array, i) {
     i = this.skip(IS_WHITESPACE, i);
-    var char = at(this.source, i);
+    var char = this.source[i];
     for (var j = 0; j < array.length; j++) if (array[j] === char) return i;
     throw new SyntaxError('Unexpected character: "' + char + '" at: ' + i);
   },
@@ -281,7 +280,7 @@ var closingQuote = function (source, index) {
     index = indexOf(source, '"', index + 1);
     if (index === -1) return -1;
     start = index;
-    while (at(source, start - 1) === '\\') start--;
+    while (source[start - 1] === '\\') start--;
   } while ((index - start) % 2);
   return index;
 };
@@ -296,8 +295,8 @@ var normalizeKeys = function (source) {
     end = closingQuote(source, backslash);
     if (end === -1) return;
     i = end + 1;
-    while (exec(IS_WHITESPACE, at(source, i))) i++;
-    if (at(source, i) === ':') {
+    while (exec(IS_WHITESPACE, source[i])) i++;
+    if (source[i] === ':') {
       // Locate the opening quote before rewriting. A backslash outside a string must stay invalid.
       i = copied;
       do {
