@@ -1,4 +1,4 @@
-import { GLOBAL, PROTO, STRICT } from '../helpers/constants.js';
+import { GLOBAL, PROTO } from '../helpers/constants.js';
 import { createInheritingArray, createSpeciesShrinkingArray } from '../helpers/helpers.js';
 
 QUnit.test('Array#slice', assert => {
@@ -27,10 +27,10 @@ QUnit.test('Array#slice', assert => {
   if (list) {
     assert.returns(() => isArray(slice.call(list)), true, 'works on NodeList');
   }
-  if (STRICT) {
-    assert.throws(() => slice.call(null), TypeError);
-    assert.throws(() => slice.call(undefined), TypeError);
-  }
+
+  assert.throws(() => slice.call(null), TypeError);
+  assert.throws(() => slice.call(undefined), TypeError);
+
   array = [];
   // eslint-disable-next-line object-shorthand -- constructor
   array.constructor = { [Symbol.species]: function () {
