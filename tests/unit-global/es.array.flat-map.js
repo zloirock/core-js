@@ -1,5 +1,5 @@
 /* eslint-disable unicorn/prefer-array-flat -- required for testing */
-import { PROTO, STRICT } from '../helpers/constants.js';
+import { PROTO } from '../helpers/constants.js';
 import { createSpeciesShrinkingArray } from '../helpers/helpers.js';
 
 QUnit.test('Array#flatMap', assert => {
@@ -29,10 +29,10 @@ QUnit.test('Array#flatMap', assert => {
     assert.same(this, context, 'correct callback context');
     return value;
   }, context);
-  if (STRICT) {
-    assert.throws(() => flatMap.call(null, it => it), TypeError);
-    assert.throws(() => flatMap.call(undefined, it => it), TypeError);
-  }
+
+  assert.throws(() => flatMap.call(null, it => it), TypeError);
+  assert.throws(() => flatMap.call(undefined, it => it), TypeError);
+
   assert.returns(() => flatMap.call({ length: -1 }, () => {
     throw new Error();
   }).length, 0, 'uses ToLength');
