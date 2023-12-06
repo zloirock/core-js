@@ -1,4 +1,4 @@
-import { PROTO, STRICT } from '../helpers/constants.js';
+import { STRICT } from '../helpers/constants.js';
 import { createSpeciesShrinkingArray } from '../helpers/helpers.js';
 
 import Symbol from '@core-js/pure/es/symbol';
@@ -27,7 +27,5 @@ QUnit.test('Array#filter', assert => {
     return { foo: 1 };
   } };
   assert.same(filter(array, Boolean).foo, 1, '@@species');
-  if (PROTO) {
-    assert.deepEqual(filter(createSpeciesShrinkingArray(), Boolean), [1, 'inherited'], 'visits inherited elements after species lookup');
-  }
+  assert.deepEqual(filter(createSpeciesShrinkingArray(), Boolean), [1, 'inherited'], 'visits inherited elements after species lookup');
 });

@@ -4,7 +4,6 @@ import {
   CLASS_NAMED_REFERENCE_BUG,
   DENO_ASTRAL_GROUP_NAME_BUG,
   GLOBAL,
-  PROTO,
   REDEFINABLE_PROTO,
   RHINO,
   SAFARI_NAMED_GROUPS_PROTOTYPE_BUG,
@@ -115,7 +114,7 @@ QUnit.test('RegExp constructor', assert => {
   defineProperty(likeExplicit, 'flags', { get() { throw new Error('unexpected flags read'); } });
   assert.same(String(new RegExp(likeExplicit, 'm')), '/a/m', 'RegExp-like with explicit flags skips flags read');
 
-  if (PROTO && setPrototypeOf) {
+  if (setPrototypeOf) {
     const nullProto = /a/g;
     nullProto[Symbol.match] = false;
     setPrototypeOf(nullProto, null);

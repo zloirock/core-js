@@ -1,4 +1,4 @@
-import { FIREFOX_ARRAY_CONSTRUCTOR_BUG, MAX_SAFE_INTEGER, PROTO, REDEFINABLE_ARRAY_LENGTH_DESCRIPTOR, STRICT } from '../helpers/constants.js';
+import { FIREFOX_ARRAY_CONSTRUCTOR_BUG, MAX_SAFE_INTEGER, REDEFINABLE_ARRAY_LENGTH_DESCRIPTOR, STRICT } from '../helpers/constants.js';
 import { createSpeciesShrinkingArray } from '../helpers/helpers.js';
 
 const { defineProperty } = Object;
@@ -60,9 +60,7 @@ QUnit.test('Array#splice', assert => {
   array.constructor = Constructor;
   assert.deepEqual(array.splice(0, 1, 3, 4), [1], 'uses the default species');
   assert.same(speciesReads, 1, 'reads species once');
-  if (PROTO) {
-    assert.same(createSpeciesShrinkingArray().splice(0, 3)[2], 'inherited', 'copies inherited elements after species lookup');
-  }
+  assert.same(createSpeciesShrinkingArray().splice(0, 3)[2], 'inherited', 'copies inherited elements after species lookup');
 });
 
 QUnit.test('Array#splice, maximum safe length', assert => {
@@ -99,7 +97,7 @@ QUnit.test('Array#splice, zero-length species', assert => {
   for (const args of [[], [0], [-0], [0, 0], [0, -0], [0, -0.5], [0, '-0'], [0, -1]]) check([], args);
   // V8 7.1 - 8.1 keep -0 only while elements follow the start
   for (const args of [[0, -0], [1, -0], [0, -0.5], [0, '-0'], [0, -0, 3], [0, -0, 3, 4]]) check([1, 2], args);
-  if (PROTO && !FIREFOX_ARRAY_CONSTRUCTOR_BUG) {
+  if (!FIREFOX_ARRAY_CONSTRUCTOR_BUG) {
     check([1, 2], [0, -0], true);
     check([1, 2], [0, '-0'], true);
   }

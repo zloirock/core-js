@@ -3,7 +3,6 @@ import {
   FIREFOX_REPLACE_UNICODE_SETS_BUG,
   GLOBAL,
   NATIVE,
-  PROTO,
   STRICT,
   V8_REPLACE_UNICODE_SETS_BUG,
 } from '../helpers/constants.js';
@@ -401,12 +400,10 @@ QUnit.test('String#replace with emulated RegExp features', assert => {
     Object.setPrototypeOf(gvRe, Object.create(RegExp.prototype));
     assert.same('\uD83D\uDE00'.replace(gvRe, '-'), '-\uD83D\uDE00-', 'unicodeSets with a different prototype');
   }
-  if (PROTO) {
-    Object.setPrototypeOf(sticky, Object.create(RegExp.prototype));
-    sticky.lastIndex = 1;
-    assert.same('aa'.replace(sticky, 'b'), 'ab', 'sticky with a different prototype');
-    assert.same(sticky.lastIndex, 2, 'sticky with a different prototype updates lastIndex');
-  }
+  Object.setPrototypeOf(sticky, Object.create(RegExp.prototype));
+  sticky.lastIndex = 1;
+  assert.same('aa'.replace(sticky, 'b'), 'ab', 'sticky with a different prototype');
+  assert.same(sticky.lastIndex, 2, 'sticky with a different prototype updates lastIndex');
   const { exec } = RegExp.prototype;
   let calls = 0;
   let lastMatch;

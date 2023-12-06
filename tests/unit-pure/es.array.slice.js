@@ -1,4 +1,4 @@
-import { FIREFOX_ARRAY_CONSTRUCTOR_BUG, GLOBAL, PROTO, STRICT, STRICT_CALL, V8_SLICE_SETTER_BUG } from '../helpers/constants.js';
+import { FIREFOX_ARRAY_CONSTRUCTOR_BUG, GLOBAL, STRICT, STRICT_CALL, V8_SLICE_SETTER_BUG } from '../helpers/constants.js';
 import { createInheritingArray, createSpeciesShrinkingArray, withIndexSetter } from '../helpers/helpers.js';
 
 import Symbol from '@core-js/pure/es/symbol';
@@ -47,14 +47,12 @@ QUnit.test('Array#slice', assert => {
     return { foo: length };
   } };
   assert.same(slice(array).foo, 2, 'species receives the count');
-  if (PROTO) {
-    const prototype = create(Array.prototype);
-    // eslint-disable-next-line object-shorthand -- constructor
-    prototype.constructor = { [Symbol.species]: function () {
-      return { foo: 3 };
-    } };
-    assert.same(slice(setPrototypeOf([1], prototype)).foo, 3, '@@species on custom prototype');
-  }
+  const prototype = create(Array.prototype);
+  // eslint-disable-next-line object-shorthand -- constructor
+  prototype.constructor = { [Symbol.species]: function () {
+    return { foo: 3 };
+  } };
+  assert.same(slice(setPrototypeOf([1], prototype)).foo, 3, '@@species on custom prototype');
   if (typeof Symbol('slice') == 'symbol') {
     assert.throws(() => slice([1], Symbol('start')), TypeError, 'symbol start throws TypeError');
     assert.throws(() => slice([1], 0, Symbol('end')), TypeError, 'symbol end throws TypeError');
@@ -93,7 +91,7 @@ QUnit.test('Array#slice snapshots the length before converting start and end', a
   }
 });
 
-if (PROTO) QUnit.test('Array#slice reads inherited elements after the source shrinks', assert => {
+QUnit.test('Array#slice reads inherited elements after the source shrinks', assert => {
   let result = slice(createSpeciesShrinkingArray());
   assert.same(result.length, 3);
   assert.same(result[0], 1);
@@ -141,7 +139,7 @@ QUnit.test('Array#slice, zero-length species', assert => {
   for (const args of [[0, 0], [0, -0], [0, -0.5], [0, '-0'], [undefined, -0], [-0, -0], [1, 0]]) check([], args);
   // V8 6.4 - 8.1 keep -0 only while elements follow the start, V8 5.1 - 6.3 skip the `length` for an end before it
   for (const args of [[0, -0], [0, -0.5], [0, '-0'], [undefined, -0], [1, -0], [1, 0], [2, 1], [1, 1]]) check([1, 2], args);
-  if (PROTO && !FIREFOX_ARRAY_CONSTRUCTOR_BUG) {
+  if (!FIREFOX_ARRAY_CONSTRUCTOR_BUG) {
     check([1, 2], [0, -0], true);
     check([1, 2], [0, '-0'], true);
   }
@@ -149,7 +147,7 @@ QUnit.test('Array#slice, zero-length species', assert => {
   assert.same(slice([1, 2], 0, '-0').length, 0, 'plain array `"-0"` end gives positive zero length');
   const hasOwn = Object.prototype.hasOwnProperty;
   for (const args of [[1, 0], [0, 0]]) {
-    for (const onPrototype of PROTO && !FIREFOX_ARRAY_CONSTRUCTOR_BUG ? [false, true] : [false]) {
+    for (const onPrototype of !FIREFOX_ARRAY_CONSTRUCTOR_BUG ? [false, true] : [false]) {
       function sliceWith(createResult) {
         const array = [1, 2];
         function Species() {

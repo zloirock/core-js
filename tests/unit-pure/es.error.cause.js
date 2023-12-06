@@ -1,5 +1,4 @@
 /* eslint-disable sonarjs/inconsistent-function-call -- required for testing */
-import { PROTO } from '../helpers/constants.js';
 import { checkErrorStack } from '../helpers/helpers.js';
 
 import path from '@core-js/pure/es/error';
@@ -14,7 +13,7 @@ function runErrorTestCase($Error, ERROR_NAME, WEB_ASSEMBLY) {
 
     checkErrorStack(assert, () => new $Error(1, { cause: 7 }));
 
-    if (PROTO && $Error !== path.Error) {
+    if ($Error !== path.Error) {
       // eslint-disable-next-line no-prototype-builtins -- safe
       assert.true(path.Error.isPrototypeOf($Error), 'constructor has `Error` in the prototype chain');
     }
