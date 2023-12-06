@@ -585,10 +585,6 @@ export default {
     ['14.1.1', '14.6'],
     ['14.1.2', '14.7'],
   ],
-  SafariToPhantom: [
-    ['4.1', '1.9'],
-    ['6.0', '2.0'],
-  ],
   // React Native bundles its own Hermes builds starting with 0.69, so don't extend this mapping.
   // https://reactnative.dev/architecture/bundled-hermes
   HermesToReactNative: [

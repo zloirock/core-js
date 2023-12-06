@@ -68,7 +68,6 @@ for (const scope of [data, external]) {
     if (!hasOwn(module, 'ios') && hasOwn(module, 'safari')) {
       module.ios = module.safari;
     }
-    map('SafariToPhantom');
     map('HermesToReactNative');
 
     // Published compat data uses version strings, with '0' for support without a version threshold.
