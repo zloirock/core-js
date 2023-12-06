@@ -1,5 +1,3 @@
-import { STRICT } from '../helpers/constants.js';
-
 QUnit.test('Array#uniqueBy', assert => {
   const { uniqueBy } = Array.prototype;
   assert.isFunction(uniqueBy);
@@ -47,10 +45,9 @@ QUnit.test('Array#uniqueBy', assert => {
 
   assert.deepEqual(uniqueBy.call({ length: 1, 0: 1 }), [1]);
 
-  if (STRICT) {
-    assert.throws(() => uniqueBy.call(null), TypeError);
-    assert.throws(() => uniqueBy.call(undefined), TypeError);
-  }
+  assert.throws(() => uniqueBy.call(null), TypeError);
+  assert.throws(() => uniqueBy.call(undefined), TypeError);
+
   assert.true(Array.prototype[Symbol.unscopables].uniqueBy, 'In Array#@@unscopables');
   assert.deepEqual(Object.getOwnPropertyDescriptor(Array.prototype[Symbol.unscopables], 'uniqueBy'), {
     value: true,

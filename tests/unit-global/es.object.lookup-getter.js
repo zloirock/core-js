@@ -1,4 +1,4 @@
-import { GLOBAL, STRICT } from '../helpers/constants.js';
+import { GLOBAL } from '../helpers/constants.js';
 
 QUnit.test('Object#__lookupGetter__', assert => {
   const { __lookupGetter__ } = Object.prototype;
@@ -30,8 +30,7 @@ QUnit.test('Object#__lookupGetter__', assert => {
     const proto = getOwnPropertyDescriptor(Object.prototype, '__proto__');
     if (proto?.get) assert.same(__lookupGetter__.call(create(all), '__proto__'), proto.get, 'looks past document.all');
   }
-  if (STRICT) {
-    assert.throws(() => __lookupGetter__.call(null, 1, () => { /* empty */ }), TypeError, 'Throws on null as `this`');
-    assert.throws(() => __lookupGetter__.call(undefined, 1, () => { /* empty */ }), TypeError, 'Throws on undefined as `this`');
-  }
+
+  assert.throws(() => __lookupGetter__.call(null, 1, () => { /* empty */ }), TypeError, 'Throws on null as `this`');
+  assert.throws(() => __lookupGetter__.call(undefined, 1, () => { /* empty */ }), TypeError, 'Throws on undefined as `this`');
 });

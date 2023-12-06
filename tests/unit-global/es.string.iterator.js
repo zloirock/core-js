@@ -1,4 +1,4 @@
-import { GLOBAL, STRICT, V8_STRING_ITERATOR_RECEIVER_BUG } from '../helpers/constants.js';
+import { GLOBAL, V8_STRING_ITERATOR_RECEIVER_BUG } from '../helpers/constants.js';
 
 const Symbol = GLOBAL.Symbol || {};
 
@@ -45,7 +45,7 @@ QUnit.test('String#@@iterator', assert => {
   });
   assert.deepEqual(iterator.next(), { value: undefined, done: true }, 'remains done');
 
-  if (STRICT && !V8_STRING_ITERATOR_RECEIVER_BUG) {
+  if (!V8_STRING_ITERATOR_RECEIVER_BUG) {
     assert.throws(() => ''[Symbol.iterator].call(null), TypeError);
     assert.throws(() => ''[Symbol.iterator].call(undefined), TypeError);
   }

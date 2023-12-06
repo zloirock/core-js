@@ -1,4 +1,3 @@
-import { STRICT } from '../helpers/constants.js';
 import { createIterator } from '../helpers/helpers.js';
 
 QUnit.test('Iterator#includes', assert => {
@@ -59,7 +58,7 @@ QUnit.test('Iterator#includes', assert => {
     assert.true(it.closed, `iterator closes on skippedElements ${ skippedElements }`);
   }
 
-  if (STRICT) {
+  {
     assert.throws(() => includes.call(undefined, 1), TypeError, 'non-object this #1');
     assert.throws(() => includes.call(null, 1), TypeError, 'non-object this #2');
   }

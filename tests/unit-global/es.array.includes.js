@@ -1,5 +1,3 @@
-import { STRICT } from '../helpers/constants.js';
-
 QUnit.test('Array#includes', assert => {
   const { includes } = Array.prototype;
   assert.isFunction(includes);
@@ -23,9 +21,9 @@ QUnit.test('Array#includes', assert => {
   // eslint-disable-next-line no-sparse-arrays -- testing
   assert.false([, 1].includes(undefined, 1), '`Array#includes(undefined, fromIndex)` should not find holes before fromIndex');
   assert.false([].includes(1, { valueOf() { throw new Error(); } }), 'does not convert fromIndex of an empty array');
-  if (STRICT) {
-    assert.throws(() => includes.call(null, 0), TypeError);
-    assert.throws(() => includes.call(undefined, 0), TypeError);
-  }
+
+  assert.throws(() => includes.call(null, 0), TypeError);
+  assert.throws(() => includes.call(undefined, 0), TypeError);
+
   assert.true(Array.prototype[Symbol.unscopables].includes, 'In Array#@@unscopables');
 });

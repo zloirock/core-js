@@ -7,7 +7,7 @@ import hasOwn from 'core-js-pure/es/object/has-own';
 import setPrototypeOf from '@core-js/pure/es/object/set-prototype-of';
 import ITERATOR from '@core-js/pure/es/symbol/iterator';
 import ASYNC_ITERATOR from '@core-js/pure/es/symbol/async-iterator';
-import { FREEZES_ARRAY_LENGTH, GLOBAL, RHINO, STRICT } from './constants.js';
+import { FREEZES_ARRAY_LENGTH, GLOBAL, RHINO } from './constants.js';
 
 /* eslint-disable es/no-nonstandard-error-properties -- testing V8 stack formatting */
 export function checkErrorStack(assert, createError) {
@@ -254,8 +254,7 @@ export function checkPrimitiveIterable(assert, consume) {
   } finally {
     delete Number.prototype[ITERATOR];
   }
-  // without strict mode, `this` of a method is always an object
-  assert.same(receiver, STRICT ? 'number' : 'object', 'does not wrap a primitive for @@iterator');
+  assert.same(receiver, 'number', 'does not wrap a primitive for @@iterator');
 }
 
 // a consumer of an iterable should read `next` once, not on each step
@@ -407,7 +406,7 @@ export function checkArraySortSingleElement(assert, callSort) {
   assert.same(callSort(frozenObj1, noop), frozenObj1, 'frozen single-element array-like with comparator');
   assert.same(callSort(frozenObjFloat, noop), frozenObjFloat, 'frozen fractional length-1 array-like');
   assert.throws(() => callSort(frozen1, null), TypeError, 'validates comparator on frozen length-1 array');
-  if (STRICT && FREEZES_ARRAY_LENGTH) {
+  if (FREEZES_ARRAY_LENGTH) {
     assert.throws(() => callSort(freeze([2, 1])), TypeError, 'frozen length-2 array still throws');
   }
 

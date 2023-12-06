@@ -1,4 +1,4 @@
-import { FIREFOX_ARRAY_CONSTRUCTOR_BUG, GLOBAL, STRICT, STRICT_CALL, V8_SLICE_SETTER_BUG } from '../helpers/constants.js';
+import { FIREFOX_ARRAY_CONSTRUCTOR_BUG, GLOBAL, V8_SLICE_SETTER_BUG } from '../helpers/constants.js';
 import { createInheritingArray, createSpeciesShrinkingArray, withIndexSetter } from '../helpers/helpers.js';
 
 import Symbol from '@core-js/pure/es/symbol';
@@ -31,10 +31,10 @@ QUnit.test('Array#slice', assert => {
   if (list) {
     assert.returns(() => Array.isArray(slice(list)), true, 'works with NodeList');
   }
-  if (STRICT_CALL) {
-    assert.throws(() => slice(null), TypeError);
-    assert.throws(() => slice(undefined), TypeError);
-  }
+
+  assert.throws(() => slice(null), TypeError);
+  assert.throws(() => slice(undefined), TypeError);
+
   array = [];
   // eslint-disable-next-line object-shorthand -- constructor
   array.constructor = { [Symbol.species]: function () {
@@ -173,11 +173,9 @@ QUnit.test('Array#slice, zero-length species', assert => {
       }));
       assert.same(written.length, 1, 'invokes length setter once on empty slice');
       assert.same(written[0], 0, 'length setter receives positive zero');
-      if (STRICT) {
-        assert.throws(() => {
-          sliceWith(() => defineProperty({}, 'length', { value: 0, writable: false }));
-        }, TypeError, 'throws on non-writable length on empty slice');
-      }
+      assert.throws(() => {
+        sliceWith(() => defineProperty({}, 'length', { value: 0, writable: false }));
+      }, TypeError, 'throws on non-writable length on empty slice');
     }
   }
 });

@@ -1,5 +1,3 @@
-import { STRICT_CALL } from '../helpers/constants.js';
-
 QUnit.test('Array#lastIndexOf', assert => {
   const { lastIndexOf } = Array.prototype;
   assert.isFunction(lastIndexOf);
@@ -7,6 +5,7 @@ QUnit.test('Array#lastIndexOf', assert => {
   assert.name(lastIndexOf, 'lastIndexOf');
   assert.looksNative(lastIndexOf);
   assert.nonEnumerable(Array.prototype, 'lastIndexOf');
+
   assert.same([1, 1, 1].lastIndexOf(1), 2);
   assert.same([1, 1].lastIndexOf(1, undefined), 0, 'explicit undefined as fromIndex');
   assert.same([1, 2, 3].lastIndexOf(3, 1), -1);
@@ -27,8 +26,7 @@ QUnit.test('Array#lastIndexOf', assert => {
     4294967296,
     'uses ToLength above 2 ** 32',
   );
-  if (STRICT_CALL) {
-    assert.throws(() => lastIndexOf.call(null, 0), TypeError);
-    assert.throws(() => lastIndexOf.call(undefined, 0), TypeError);
-  }
+
+  assert.throws(() => lastIndexOf.call(null, 0), TypeError);
+  assert.throws(() => lastIndexOf.call(undefined, 0), TypeError);
 });

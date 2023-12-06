@@ -1,4 +1,4 @@
-import { MAX_SAFE_INTEGER, STRICT } from '../helpers/constants.js';
+import { MAX_SAFE_INTEGER } from '../helpers/constants.js';
 
 import Symbol from '@core-js/pure/es/symbol';
 import toSpliced from '@core-js/pure/es/array/to-spliced';
@@ -23,10 +23,8 @@ QUnit.test('Array#toSpliced', assert => {
   const source = defineProperty({ length: 2, 1: 'kept' }, 0, { get() { throw new Error(); } });
   assert.deepEqual(toSpliced(source, 0, 1), ['kept'], 'skips the deleted element');
 
-  if (STRICT) {
-    assert.throws(() => toSpliced(null), TypeError);
-    assert.throws(() => toSpliced(undefined), TypeError);
-  }
+  assert.throws(() => toSpliced(null), TypeError);
+  assert.throws(() => toSpliced(undefined), TypeError);
 
   array = [];
   // eslint-disable-next-line object-shorthand -- constructor

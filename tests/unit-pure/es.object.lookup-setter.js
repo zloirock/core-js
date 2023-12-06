@@ -1,5 +1,5 @@
 /* eslint-disable id-match -- unification with global tests */
-import { GLOBAL, STRICT } from '../helpers/constants.js';
+import { GLOBAL } from '../helpers/constants.js';
 
 import create from '@core-js/pure/es/object/create';
 import __defineSetter__ from '@core-js/pure/es/object/define-setter';
@@ -38,8 +38,7 @@ QUnit.test('Object#__lookupSetter__', assert => {
     const proto = getOwnPropertyDescriptor(Object.prototype, '__proto__');
     if (proto?.set) assert.same(__lookupSetter__(create(all), '__proto__'), proto.set, 'looks past document.all');
   }
-  if (STRICT) {
-    assert.throws(() => __lookupSetter__(null, 1, () => { /* empty */ }), TypeError, 'Throws on null as `this`');
-    assert.throws(() => __lookupSetter__(undefined, 1, () => { /* empty */ }), TypeError, 'Throws on undefined as `this`');
-  }
+
+  assert.throws(() => __lookupSetter__(null, 1, () => { /* empty */ }), TypeError, 'Throws on null as `this`');
+  assert.throws(() => __lookupSetter__(undefined, 1, () => { /* empty */ }), TypeError, 'Throws on undefined as `this`');
 });

@@ -3,7 +3,6 @@ import {
   FIREFOX_REPLACE_UNICODE_SETS_BUG,
   GLOBAL,
   NATIVE,
-  STRICT,
   V8_REPLACE_UNICODE_SETS_BUG,
 } from '../helpers/constants.js';
 
@@ -179,9 +178,10 @@ QUnit.test('RegExp#@@replace basic behavior', assert => {
 });
 
 QUnit.test('String#replace delegates to @@replace', assert => {
-  const string = STRICT ? 'string' : Object('string');
-  const number = STRICT ? 42 : Object(42);
+  const string = 'string';
+  const number = 42;
   const object = {};
+  /* eslint-disable es/no-nonstandard-string-prototype-properties -- @@replace */
   object[Symbol.replace] = function (a, b) {
     return { a, b };
   };
@@ -197,6 +197,7 @@ QUnit.test('String#replace delegates to @@replace', assert => {
   assert.same(string.replace(regexp, 42).b, 42);
   assert.same(''.replace.call(number, regexp, 42).a, number);
   assert.same(''.replace.call(number, regexp, 42).b, 42);
+  /* eslint-enable es/no-nonstandard-string-prototype-properties -- @@replace */
   const tagged = { toString() { return 'b'; } };
   Object.defineProperty(tagged, Symbol.toStringTag, {
     get() { throw new Error('unexpected @@toStringTag access'); },

@@ -1,4 +1,4 @@
-import { PROTO, STRICT } from '../helpers/constants.js';
+import { PROTO } from '../helpers/constants.js';
 import { createSpeciesShrinkingArray } from '../helpers/helpers.js';
 
 QUnit.test('Array#map', assert => {
@@ -22,10 +22,10 @@ QUnit.test('Array#map', assert => {
   assert.deepEqual([1, 2, 3].map(function () {
     return +this;
   }, 2), [2, 2, 2]);
-  if (STRICT) {
-    assert.throws(() => map.call(null, () => { /* empty */ }), TypeError);
-    assert.throws(() => map.call(undefined, () => { /* empty */ }), TypeError);
-  }
+
+  assert.throws(() => map.call(null, () => { /* empty */ }), TypeError);
+  assert.throws(() => map.call(undefined, () => { /* empty */ }), TypeError);
+
   array = [];
   // eslint-disable-next-line object-shorthand -- constructor
   array.constructor = { [Symbol.species]: function () {

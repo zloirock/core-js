@@ -1,4 +1,4 @@
-import { STRICT, V8_STRING_ITERATOR_RECEIVER_BUG } from '../helpers/constants.js';
+import { V8_STRING_ITERATOR_RECEIVER_BUG } from '../helpers/constants.js';
 
 import getIterator from '@core-js/pure/es/get-iterator';
 // import getIteratorMethod from '@core-js/pure/es/get-iterator-method';
@@ -47,7 +47,7 @@ QUnit.test('String#@@iterator', assert => {
   });
   assert.deepEqual(iterator.next(), { value: undefined, done: true }, 'remains done');
 
-  if (STRICT && !V8_STRING_ITERATOR_RECEIVER_BUG) {
+  if (!V8_STRING_ITERATOR_RECEIVER_BUG) {
     assert.throws(() => stringIterator(null), TypeError);
     assert.throws(() => stringIterator(undefined), TypeError);
   }

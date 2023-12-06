@@ -1,4 +1,4 @@
-import { GLOBAL, RHINO, STRICT } from '../helpers/constants.js';
+import { GLOBAL, RHINO } from '../helpers/constants.js';
 
 const Symbol = GLOBAL.Symbol || {};
 
@@ -96,9 +96,10 @@ QUnit.test('RegExp#@@search basic behavior', assert => {
 });
 
 QUnit.test('String#search delegates to @@search', assert => {
-  const string = STRICT ? 'string' : Object('string');
-  const number = STRICT ? 42 : Object(42);
+  const string = 'string';
+  const number = 42;
   const object = {};
+  /* eslint-disable es/no-nonstandard-number-prototype-properties -- @@search */
   object[Symbol.search] = function (it) {
     return { value: it };
   };
@@ -110,6 +111,7 @@ QUnit.test('String#search delegates to @@search', assert => {
   };
   assert.same(string.search(regexp).value, string);
   assert.same(''.search.call(number, regexp).value, number);
+  /* eslint-enable es/no-nonstandard-number-prototype-properties -- @@search */
   // V8 5.0-6.3 and Firefox 49 call a null `@@search`.
   const withNull = { toString() { return 'b'; } };
   withNull[Symbol.search] = null;
@@ -195,14 +197,14 @@ QUnit.test('RegExp#@@search with a non-writable lastIndex', assert => {
   frozen.exec = () => null;
   assert.same(frozen[Symbol.search]('abc'), -1, 'no write when lastIndex stays at +0');
   // IE9 lacks strict mode and Rhino can silently ignore writes even in strict mode.
-  if (STRICT && !RHINO) {
+  if (!RHINO) {
     const receiver = { exec() { return null; } };
     Object.defineProperty(receiver, 'lastIndex', { value: -0, writable: false });
     assert.throws(() => frozen[Symbol.search].call(receiver, 'a'), TypeError, 'non-writable -0 on a generic receiver');
   }
   // IE11 and ChakraCore keep lastIndex writable even after defineProperty.
   // https://github.com/chakra-core/ChakraCore/issues/238
-  if (STRICT && !RHINO && !Object.getOwnPropertyDescriptor(frozen, 'lastIndex').writable) {
+  if (!RHINO && !Object.getOwnPropertyDescriptor(frozen, 'lastIndex').writable) {
     const frozenNegZero = /a/;
     frozenNegZero.lastIndex = -0;
     Object.defineProperty(frozenNegZero, 'lastIndex', { writable: false });
