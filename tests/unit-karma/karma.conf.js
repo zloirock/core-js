@@ -21,7 +21,6 @@ const browsers = [
   'ChromiumHeadless',
   'FirefoxHeadless',
   'WebKitHeadless',
-  'PhantomJS',
 ];
 
 const IE_BIN = process.env.IE_BIN || which('iexplore.exe', { nothrow: true });
