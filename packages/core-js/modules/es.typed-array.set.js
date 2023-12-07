@@ -16,7 +16,6 @@ var V8 = require('../internals/environment-v8-version');
 
 var defineProperty = Object.defineProperty;
 var getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
-var NATIVE_ARRAY_BUFFER_VIEWS = ArrayBufferViewCore.NATIVE_ARRAY_BUFFER_VIEWS;
 var TypedArrayPrototype = ArrayBufferViewCore.TypedArrayPrototype;
 var aTypedArray = ArrayBufferViewCore.aTypedArray;
 var isTypedArray = ArrayBufferViewCore.isTypedArray;
@@ -63,7 +62,7 @@ var GENERIC_SET = !fails(function () {
 });
 
 // https://issues.chromium.org/issues/42201283 and other
-var TO_OBJECT_BUG = GENERIC_SET && NATIVE_ARRAY_BUFFER_VIEWS && fails(function () {
+var TO_OBJECT_BUG = GENERIC_SET && fails(function () {
   var array = new Int8Array(2);
   array.set(1);
   array.set('2', 1);
@@ -75,14 +74,14 @@ var CHECK_DETACHED = TO_OBJECT_BUG && (!V8 || V8 < 67);
 
 // Old JSC has type-specific setters and may crash on .buffer access.
 var float32Set, float64Set;
-if (!GENERIC_SET && !IS_NODE && NATIVE_ARRAY_BUFFER_VIEWS && !nativeLength) {
+if (!GENERIC_SET && !IS_NODE && !nativeLength) {
   float32Set = Float32Array.prototype.set;
   float64Set = Float64Array.prototype.set;
 }
 var OWN_SET = float32Set && float64Set && float32Set !== $set && float64Set !== $set;
 
 // Rhino 1.9 canonicalizes NaNs. Old JSC must also preserve the overlapping source.
-var BAD_FLOAT_COPY = (OWN_SET || GENERIC_SET && NATIVE_ARRAY_BUFFER_VIEWS && isView) && fails(function () {
+var BAD_FLOAT_COPY = (OWN_SET || GENERIC_SET && isView) && fails(function () {
   var buffer = new ArrayBuffer(12);
   var words = new Uint32Array(buffer);
   var floats = new Float32Array(buffer);
@@ -131,7 +130,7 @@ var COPY_BUG = OVERLAP_BUG || GENERIC_SET && SharedArrayBuffer && fails(function
 
 // V8 < 6.2 reads shadowed properties on views of different types.
 // Earlier versions also read the target length for other sources.
-var VIEW_PROPERTIES_BUG = GENERIC_SET && NATIVE_ARRAY_BUFFER_VIEWS && !!nativeBuffer && fails(function () {
+var VIEW_PROPERTIES_BUG = GENERIC_SET && !!nativeBuffer && fails(function () {
   var buffer = new ArrayBuffer(1);
   var target = new Int8Array(buffer);
   var source = defineProperty(new Uint8Array(buffer), 'BYTES_PER_ELEMENT', {
@@ -173,7 +172,7 @@ var copyFromEnd = function (target, Source, buffer, start, count, offset, gap) {
 var setWithoutCorruption = function (target, src, offset) {
   var sourceBuffer, targetBuffer;
   // isView is faster than a tag check but also accepts DataView, which the getters reject.
-  if (NATIVE_ARRAY_BUFFER_VIEWS && isView(src) && isView(target)) try {
+  if (isView(src) && isView(target)) try {
     sourceBuffer = getBuffer(src);
     targetBuffer = getBuffer(target);
   } catch (error) { /* empty */ }
