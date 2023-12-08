@@ -1,8 +1,9 @@
 // Some tests adopted from Test262 project and governed by the BSD license.
 // Copyright (c) 2012 Ecma International. All rights reserved.
 /* eslint-disable es/no-proxy, unicorn/escape-case -- testing */
-import { FREEZING, GLOBAL, REDEFINABLE_ARRAY_LENGTH_DESCRIPTOR, REDEFINABLE_PROTO, RHINO, V8_PROTO_READ_BUG, V8_UNORDERED_KEYS } from '../helpers/constants.js';
+import { FREEZING, GLOBAL, REDEFINABLE_ARRAY_LENGTH_DESCRIPTOR, RHINO } from '../helpers/constants.js';
 import parse from '@core-js/pure/es/json/parse';
+
 import defineProperty from '@core-js/pure/es/object/define-property';
 import getOwnPropertyDescriptor from '@core-js/pure/es/object/get-own-property-descriptor';
 import preventExtensions from '@core-js/pure/es/object/prevent-extensions';
@@ -15,29 +16,27 @@ QUnit.test('JSON.parse', assert => {
   assert.arity(parse, 2);
   assert.name(parse, 'parse');
 
-  if (REDEFINABLE_PROTO) {
-    const record = parse('{ "__proto__": 1 }', (key, value) => value);
-    assert.same(getOwnPropertyDescriptor(record, '__proto__')?.value, 1, 'own proto with reviver');
-    const nested = parse('{"__proto__":{"x":1},"a":2}', (key, value) => value);
-    assert.same(getOwnPropertyDescriptor(nested, '__proto__')?.value.x, 1, 'own object value');
-    assert.same(nested.x, undefined, 'the object value is not inherited');
-    if (!V8_UNORDERED_KEYS) assert.deepEqual(keys(nested), ['__proto__', 'a'], 'identity reviver preserves key order');
-    const replaced = parse('{"__proto__":1,"__proto__":3}', (key, value, context) => {
-      if (key !== '__proto__') return value;
-      assert.same(value, 3, 'reviver receives the last value');
-      assert.same(context.source, '3', 'reviver receives the last source');
-      return 5;
-    });
-    assert.same(getOwnPropertyDescriptor(replaced, '__proto__')?.value, 5, 'reviver replaces the value');
-    parse('{"a":0,"b":0}', function (key, value, context) {
-      if (key === 'a') this.b = record;
-      if (key !== '__proto__') return value;
-      assert.same(value, 1, 'own value on a replacement object');
-      assert.same(context.source, undefined, 'no source for a replacement object');
-      return 2;
-    });
-    assert.same(getOwnPropertyDescriptor(record, '__proto__')?.value, 2, 'updates a replacement object');
-  }
+  const record = parse('{ "__proto__": 1 }', (key, value) => value);
+  assert.same(getOwnPropertyDescriptor(record, '__proto__')?.value, 1, 'own proto with reviver');
+  const nested = parse('{"__proto__":{"x":1},"a":2}', (key, value) => value);
+  assert.same(getOwnPropertyDescriptor(nested, '__proto__')?.value.x, 1, 'own object value');
+  assert.same(nested.x, undefined, 'the object value is not inherited');
+  assert.deepEqual(keys(nested), ['__proto__', 'a'], 'identity reviver preserves key order');
+  const replaced = parse('{"__proto__":1,"__proto__":3}', (key, value, context) => {
+    if (key !== '__proto__') return value;
+    assert.same(value, 3, 'reviver receives the last value');
+    assert.same(context.source, '3', 'reviver receives the last source');
+    return 5;
+  });
+  assert.same(getOwnPropertyDescriptor(replaced, '__proto__')?.value, 5, 'reviver replaces the value');
+  parse('{"a":0,"b":0}', function (key, value, context) {
+    if (key === 'a') this.b = record;
+    if (key !== '__proto__') return value;
+    assert.same(value, 1, 'own value on a replacement object');
+    assert.same(context.source, undefined, 'no source for a replacement object');
+    return 2;
+  });
+  assert.same(getOwnPropertyDescriptor(record, '__proto__')?.value, 2, 'updates a replacement object');
 
   for (const [reviver, note] of [[undefined, 'without reviver'], [null, 'null reviver'], [(key, value) => value, 'with reviver']]) {
     assert.throws(() => parse('12\t\r\n 34', reviver), SyntaxError, `15.12.1.1-0-1 ${ note }`); // should produce a syntax error as whitespace results in two tokens
@@ -126,10 +125,8 @@ QUnit.test('JSON.parse', assert => {
       assert.throws(() => parse(`{ "name" : Jo${ nullChars[i] }hn }`, reviver), SyntaxError, `15.12.2-2-10-${ i } ${ note }`);
     }
 
-    if (REDEFINABLE_PROTO && !V8_PROTO_READ_BUG) {
-      // eslint-disable-next-line no-proto -- testing
-      assert.same(parse('{ "__proto__": 1, "__proto__": 2 }', reviver).__proto__, 2, `duplicate proto ${ note }`);
-    }
+    // eslint-disable-next-line no-proto -- testing
+    assert.same(parse('{ "__proto__": 1, "__proto__": 2 }', reviver).__proto__, 2, `duplicate proto ${ note }`);
 
     assert.throws(() => parse('\u16801', reviver), SyntaxError, `15.12.1.1-0-7-1 ${ note }`); // invalid whitespace
     assert.throws(() => parse('\u180e1', reviver), SyntaxError, `15.12.1.1-0-7-2 ${ note }`); // invalid whitespace

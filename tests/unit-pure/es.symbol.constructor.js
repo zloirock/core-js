@@ -1,4 +1,4 @@
-import { FIREFOX_HIDDEN_PROTO, GLOBAL, REDEFINABLE_PROTO, RHINO } from '../helpers/constants.js';
+import { FIREFOX_HIDDEN_PROTO, GLOBAL, RHINO } from '../helpers/constants.js';
 
 import create from '@core-js/pure/es/object/create';
 import defineProperty from '@core-js/pure/es/object/define-property';
@@ -173,17 +173,15 @@ QUnit.test('Symbols & descriptors', assert => {
     value: 2,
   }, 'redefine with partial descriptor preserves enumerable');
 
-  if (REDEFINABLE_PROTO) {
-    for (const enumerable of [true, false]) {
-      const record = create(null);
-      defineProperty(record, '__proto__', { value: 1, enumerable });
-      assert.same(getOwnPropertyDescriptor(record, '__proto__').enumerable, enumerable);
-      assert.deepEqual(getOwnPropertySymbols(record), []);
-      if (!FIREFOX_HIDDEN_PROTO) {
-        assert.deepEqual(getOwnPropertyNames(record), ['__proto__']);
-        assert.deepEqual(ownKeys(record), ['__proto__']);
-        assert.deepEqual(keys(record), enumerable ? ['__proto__'] : []);
-      }
+  for (const enumerable of [true, false]) {
+    const record = create(null);
+    defineProperty(record, '__proto__', { value: 1, enumerable });
+    assert.same(getOwnPropertyDescriptor(record, '__proto__').enumerable, enumerable);
+    assert.deepEqual(getOwnPropertySymbols(record), []);
+    if (!FIREFOX_HIDDEN_PROTO) {
+      assert.deepEqual(getOwnPropertyNames(record), ['__proto__']);
+      assert.deepEqual(ownKeys(record), ['__proto__']);
+      assert.deepEqual(keys(record), enumerable ? ['__proto__'] : []);
     }
   }
 });
