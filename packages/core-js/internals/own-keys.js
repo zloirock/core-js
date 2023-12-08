@@ -6,7 +6,8 @@ var getOwnPropertyNamesModule = require('../internals/object-get-own-property-na
 var getOwnPropertySymbolsModule = require('../internals/object-get-own-property-symbols');
 var anObject = require('../internals/an-object');
 
-var result = globalThis.Reflect && globalThis.Reflect.ownKeys;
+// eslint-disable-next-line es/no-reflect -- safe
+var result = typeof Reflect == 'object' && Reflect.ownKeys;
 
 if (!result) {
   var $String = String;
