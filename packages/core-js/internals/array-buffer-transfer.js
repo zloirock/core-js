@@ -31,7 +31,7 @@ var throwNotDetachable = function (error) {
   throw error;
 };
 
-module.exports = detachTransferable && detachTransferable.isSupported() && function (arrayBuffer, newLength, preserveResizability) {
+module.exports = detachTransferable && function (arrayBuffer, newLength, preserveResizability) {
   var byteLength = arrayBufferByteLength(arrayBuffer);
   var newByteLength = newLength === undefined ? byteLength : toIndex(newLength);
   var fixedLength = !isResizable || !isResizable(arrayBuffer);
