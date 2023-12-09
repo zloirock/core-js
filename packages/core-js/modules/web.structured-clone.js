@@ -45,6 +45,10 @@ var Array = globalThis.Array;
 var Date = globalThis.Date;
 var Error = globalThis.Error;
 var TypeError = globalThis.TypeError;
+var ArrayBuffer = globalThis.ArrayBuffer;
+var DataView = globalThis.DataView;
+var getUint8 = uncurryThis(DataView.prototype.getUint8);
+var setUint8 = uncurryThis(DataView.prototype.setUint8);
 var PerformanceMark = globalThis.PerformanceMark;
 // dependency: web.dom-exception.constructor
 var DOMException = getBuiltIn('DOMException');
@@ -216,8 +220,6 @@ var cloneBuffer = function (value, map, $type) {
       if (buffers && setHas(buffers, value)) return null;
       throw new DOMException('ArrayBuffer is detached', DATA_CLONE_ERROR);
     }
-    var ArrayBuffer = globalThis.ArrayBuffer;
-    if (!ArrayBuffer) throwUnpolyfillable(type);
     var prototype = ArrayBuffer.prototype;
     var resizable = getBufferOption(prototype, 'resizable', value);
     var slice = !resizable && prototype.slice;
@@ -225,9 +227,6 @@ var cloneBuffer = function (value, map, $type) {
     if (isCallable(slice) && !hasOwn(value, 'constructor') && getPrototypeOf(value) === prototype) {
       clone = call(slice, value, 0);
     } else {
-      // use `DataView` in IE10, where `ArrayBuffer#slice` is missing (FF<12 has neither)
-      var DataView = !resizable && globalThis.DataView;
-      if (!resizable && !DataView) throwUnpolyfillable(type);
       var getByteLength = getBufferGetter(prototype, 'byteLength');
       // in IE10-11, `byteLength` is a non-configurable own data property
       var length = getByteLength ? getByteLength(value) : value.byteLength;
@@ -240,11 +239,8 @@ var cloneBuffer = function (value, map, $type) {
       } else {
         var source = new DataView(value);
         var target = new DataView(clone);
-        // in NodeJS 0.11.0-0.11.3 the `DataView` polyfill copies these methods from an instance to the prototype
-        var getUint8 = DataView.prototype.getUint8;
-        var setUint8 = DataView.prototype.setUint8;
         for (var i = 0; i < length; i++) {
-          call(setUint8, target, i, call(getUint8, source, i));
+          setUint8(target, i, getUint8(source, i));
         }
       }
     }
