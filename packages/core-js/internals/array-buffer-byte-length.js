@@ -8,7 +8,6 @@ var isPrototypeOf = require('../internals/object-is-prototype-of');
 var USE_SYMBOL_AS_UID = require('../internals/use-symbol-as-uid');
 
 var $TypeError = TypeError;
-// dependency: es.array-buffer.constructor
 var POLYFILLED_ARRAY_BUFFER = getInternalState(new ArrayBuffer(0)).type === 'ArrayBuffer';
 var byteLength = !POLYFILLED_ARRAY_BUFFER && uncurryThisAccessor(ArrayBuffer.prototype, 'byteLength', 'get');
 
