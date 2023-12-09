@@ -12,7 +12,7 @@ var fails = require('../internals/fails');
 
 var min = Math.min;
 var $lastIndexOf = [].lastIndexOf;
-var NEGATIVE_ZERO = !!$lastIndexOf && 1 / [1].lastIndexOf(1, -0) < 0;
+var NEGATIVE_ZERO = 1 / [1].lastIndexOf(1, -0) < 0;
 var STRICT_METHOD = arrayMethodIsStrict('lastIndexOf');
 // Hermes < 0.9, Rhino and MuJS convert `fromIndex` even if the array is empty
 var CONVERTS_FROM_INDEX_OF_EMPTY = STRICT_METHOD && fails(function () {
