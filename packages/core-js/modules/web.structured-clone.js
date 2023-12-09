@@ -47,6 +47,10 @@ var Array = globalThis.Array;
 var Date = globalThis.Date;
 var Error = globalThis.Error;
 var TypeError = globalThis.TypeError;
+var ArrayBuffer = globalThis.ArrayBuffer;
+var DataView = globalThis.DataView;
+var getUint8 = uncurryThis(DataView.prototype.getUint8);
+var setUint8 = uncurryThis(DataView.prototype.setUint8);
 var PerformanceMark = globalThis.PerformanceMark;
 // dependency: web.dom-exception.constructor
 var DOMException = getBuiltIn('DOMException');
@@ -245,8 +249,6 @@ var cloneBuffer = function (value, map, $type) {
       if (buffers && setHas(buffers, value)) return null;
       throw new DOMException('ArrayBuffer is detached', DATA_CLONE_ERROR);
     }
-    var ArrayBuffer = globalThis.ArrayBuffer;
-    if (!ArrayBuffer) throwUnpolyfillable(type);
     var prototype = ArrayBuffer.prototype;
     var resizable = getBufferOption(prototype, 'resizable', value);
     if (INCORRECT_VIEW_BUFFER) {
@@ -260,23 +262,18 @@ var cloneBuffer = function (value, map, $type) {
       }
     }
     // Allocate directly since `ArrayBuffer#slice` can invoke a user-defined @@species constructor.
-    var getByteLength = getBufferGetter(prototype, 'byteLength');
-    var length = getByteLength ? getByteLength(value) : arrayBufferByteLength(value);
+    var length = arrayBufferByteLength(value);
     var options = resizable ? { maxByteLength: getBufferOption(prototype, 'maxByteLength', value) } : undefined;
     clone = new ArrayBuffer(length, options);
     if (length && fails(function () {
-      // Avoid per-index descriptors in polyfilled views and missing prototype methods in old NodeJS.
-      var Uint8Array = globalThis.Uint8Array;
-      if (!Uint8Array || Uint8Array.sham || !Uint8Array.prototype.set) return true;
       // Older V8 allows fixed buffers larger than a single typed array.
       copyBytes(value, clone, length);
     })) {
-      // NodeJS < 0.11.4 rejects empty buffers and defines the methods on each `DataView` instance.
-      var DataView = globalThis.DataView;
-      if (!DataView) throwUnpolyfillable(type);
       if (!source) source = new DataView(value);
       target = new DataView(clone);
-      for (var i = 0; i < length; i++) target.setUint8(i, source.getUint8(i));
+      for (var i = 0; i < length; i++) {
+        setUint8(target, i, getUint8(source, i));
+      }
     }
     if (exposed) {
       var viewBuffer = (target || new globalThis.DataView(clone)).buffer;
