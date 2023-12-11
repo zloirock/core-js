@@ -1,6 +1,4 @@
 'use strict';
-/* eslint-disable regexp/no-empty-capturing-group, regexp/no-empty-group, regexp/no-lazy-ends -- testing */
-/* eslint-disable regexp/no-useless-quantifier -- testing */
 var call = require('../internals/function-call');
 var uncurryThis = require('../internals/function-uncurry-this');
 var toString = require('../internals/to-string');
@@ -13,7 +11,6 @@ var UNSUPPORTED_DOT_ALL = require('../internals/regexp-unsupported-dot-all');
 var UNSUPPORTED_NCG = require('../internals/regexp-unsupported-ncg');
 
 var create = Object.create;
-var nativeReplace = shared('native-string-replace', String.prototype.replace);
 var nativeExec = RegExp.prototype.exec;
 var patchedExec = nativeExec;
 var indexOf = uncurryThis(''.indexOf);
@@ -30,10 +27,7 @@ var UPDATES_LAST_INDEX_WRONG = (function () {
 
 var UNSUPPORTED_Y = stickyHelpers.BROKEN_CARET;
 
-// nonparticipating capturing group, copied from es5-shim's String#split patch.
-var NPCG_INCLUDED = /()??/.exec('')[1] !== undefined;
-
-var PATCH = UPDATES_LAST_INDEX_WRONG || NPCG_INCLUDED || UNSUPPORTED_Y || UNSUPPORTED_DOT_ALL || UNSUPPORTED_NCG;
+var PATCH = UPDATES_LAST_INDEX_WRONG || UNSUPPORTED_Y || UNSUPPORTED_DOT_ALL || UNSUPPORTED_NCG;
 
 var setGroups = function (re, groups) {
   var object = re.groups = create(null);
@@ -70,7 +64,7 @@ if (PATCH) {
     var charsAdded = 0;
     var strCopy = str;
 
-    if (sticky || NPCG_INCLUDED) source = getRegExpSource(re);
+    if (sticky) source = getRegExpSource(re);
     if (sticky) {
       flags = replace(flags, 'y', '');
       if (indexOf(flags, 'g') === -1) {
@@ -91,9 +85,6 @@ if (PATCH) {
       reCopy = new RegExp('^(?:' + source + ')', flags);
     }
 
-    if (NPCG_INCLUDED) {
-      reCopy = new RegExp('^' + source + '$(?!\\s)', flags);
-    }
     if (UPDATES_LAST_INDEX_WRONG) lastIndex = re.lastIndex;
 
     var match = call(nativeExec, sticky ? reCopy : re, strCopy);
@@ -107,15 +98,6 @@ if (PATCH) {
       } else re.lastIndex = 0;
     } else if (UPDATES_LAST_INDEX_WRONG && match) {
       re.lastIndex = re.global ? match.index + match[0].length : lastIndex;
-    }
-    if (NPCG_INCLUDED && match && match.length > 1) {
-      // Fix browsers whose `exec` methods don't consistently return `undefined`
-      // for NPCG, like IE8. NOTE: This doesn't work for /(.?)?/
-      call(nativeReplace, match[0], reCopy, function () {
-        for (var i = 1; i < arguments.length - 2; i++) {
-          if (arguments[i] === undefined) match[i] = undefined;
-        }
-      });
     }
 
     if (match && groups) setGroups(match, groups);
