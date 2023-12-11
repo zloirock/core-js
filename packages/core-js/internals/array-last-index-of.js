@@ -3,13 +3,13 @@
 var apply = require('../internals/function-apply');
 var hasIndex = require('../internals/array-has-index');
 var toObject = require('../internals/to-object');
-var isArray = Array.isArray;
 var requireObjectCoercible = require('../internals/require-object-coercible');
 var toIntegerOrInfinity = require('../internals/to-integer-or-infinity');
 var lengthOfArrayLike = require('../internals/length-of-array-like');
 var arrayMethodIsStrict = require('../internals/array-method-is-strict');
 var fails = require('../internals/fails');
 
+var isArray = Array.isArray;
 var min = Math.min;
 var $lastIndexOf = [].lastIndexOf;
 var NEGATIVE_ZERO = 1 / [1].lastIndexOf(1, -0) < 0;

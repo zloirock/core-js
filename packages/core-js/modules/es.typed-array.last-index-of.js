@@ -9,7 +9,7 @@ var aTypedArray = ArrayBufferViewCore.aTypedArray;
 var exportTypedArrayMethod = ArrayBufferViewCore.exportTypedArrayMethod;
 
 // V8 < 5.1, FF < 47 (-0); Safari 10 - 13.1 (WebKit #213715); FF 37 - 52 (Mozilla #1317311); V8 5.4 - 5.8, Hermes
-var FORCED = !!Int8Array && fails(function () {
+var FORCED = fails(function () {
   var sample = new Int8Array(2);
   // eslint-disable-next-line no-throw-literal -- required for testing
   var thrower = { valueOf: function () { throw 1; } };
