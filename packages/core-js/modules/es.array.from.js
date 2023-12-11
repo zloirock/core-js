@@ -20,6 +20,8 @@ var fails = require('../internals/fails');
 var wellKnownSymbol = require('../internals/well-known-symbol');
 
 var $Array = Array;
+// eslint-disable-next-line es/no-array-from -- required for testing
+var $from = $Array.from;
 var ITERATOR = wellKnownSymbol('iterator');
 var STOP = {};
 
@@ -33,16 +35,14 @@ var LOSES_CALLBACK_ERROR = fails(function () {
     return { next: function () { return { done: false, value: 1 }; }, return: 1 };
   };
   try {
-    // eslint-disable-next-line es/no-array-from -- required for testing
-    Array.from(iterable, function () { throw STOP; });
+    $from(iterable, function () { throw STOP; });
   } catch (error) {
     if (error !== STOP) throw error;
   }
 });
 
-var INCORRECT_ITERATION = ITERATOR_RESULT_WEBKIT_BUG || LOSES_CALLBACK_ERROR || !checkCorrectnessOfIteration(function (iterable) {
-  // eslint-disable-next-line es/no-array-from -- required for testing
-  Array.from(iterable);
+var INCORRECT_ITERATION = !$from || ITERATOR_RESULT_WEBKIT_BUG || LOSES_CALLBACK_ERROR || !checkCorrectnessOfIteration(function (iterable) {
+  $from(iterable);
 });
 
 // `Array.from` method

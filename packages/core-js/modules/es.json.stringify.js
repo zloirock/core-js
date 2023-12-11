@@ -10,7 +10,6 @@ var isRawJSON = require('../internals/is-raw-json');
 var isSymbol = require('../internals/is-symbol');
 var classof = require('../internals/classof-raw');
 var thisNumberValue = require('../internals/this-number-value');
-var includes = require('../internals/array-includes').includes;
 var hasOwn = require('../internals/has-own-property');
 var toString = require('../internals/to-string');
 var lengthOfArrayLike = require('../internals/length-of-array-like');
@@ -34,6 +33,8 @@ var slice = uncurryThis(''.slice);
 var split = uncurryThis(''.split);
 var stringIndexOf = uncurryThis(''.indexOf);
 var join = uncurryThis([].join);
+// eslint-disable-next-line es/no-array-prototype-indexof -- safe
+var indexOf = uncurryThis([].indexOf);
 var push = uncurryThis([].push);
 var pop = uncurryThis([].pop);
 var numberToString = uncurryThis(1.1.toString);
@@ -215,7 +216,7 @@ $({ target: 'JSON', stat: true, arity: 3, forced: WRONG_SYMBOLS_CONVERSION || IL
         }
         // only host objects with an unusual `typeof` could be serialized as objects without reordering,
         // like `document.all` in IE11
-        if (typeof this != 'object' && !includes(propertyList, key)) return;
+        if (typeof this != 'object' && !~indexOf(propertyList, key)) return;
       } else if (replacerFunction) value = call(replacerFunction, this, key, value);
 
       if (root) {
@@ -231,7 +232,7 @@ $({ target: 'JSON', stat: true, arity: 3, forced: WRONG_SYMBOLS_CONVERSION || IL
 
       if (propertyList && isSerializedAsObject(value)) {
         // reordered objects are new each time, so cycles should be detected before the engine does it
-        if (includes(openObjects, value)) throw new $TypeError('Converting circular structure to JSON');
+        if (~indexOf(openObjects, value)) throw new $TypeError('Converting circular structure to JSON');
         var ordered = createOrderedObject(value, propertyList, keyPrefix);
         push(openObjects, value);
         if (keyPrefix) marked = true;

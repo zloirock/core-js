@@ -1,16 +1,16 @@
 'use strict';
-/* eslint-disable es/no-array-prototype-indexof -- required for testing */
 var $ = require('../internals/export');
-var uncurryThis = require('../internals/function-uncurry-this-clause');
-var isArray = Array.isArray;
+var uncurryThis = require('../internals/function-uncurry-this');
 var $indexOf = require('../internals/array-includes').indexOf;
 var arrayMethodIsStrict = require('../internals/array-method-is-strict');
 var fails = require('../internals/fails');
 
+var isArray = Array.isArray;
+// eslint-disable-next-line es/no-array-prototype-indexof -- safe
 var nativeIndexOf = uncurryThis([].indexOf);
 
-var NEGATIVE_ZERO = !!nativeIndexOf && 1 / nativeIndexOf([1], 1, -0) < 0;
-var STRICT_METHOD = !!nativeIndexOf && arrayMethodIsStrict('indexOf');
+var NEGATIVE_ZERO = 1 / nativeIndexOf([1], 1, -0) < 0;
+var STRICT_METHOD = arrayMethodIsStrict('indexOf');
 // Safari < 14, PhantomJS, Hermes < 0.9, Rhino and MuJS convert `fromIndex` even if the array is empty
 // https://bugs.webkit.org/show_bug.cgi?id=213715
 var CONVERTS_FROM_INDEX_OF_EMPTY = STRICT_METHOD && fails(function () {
