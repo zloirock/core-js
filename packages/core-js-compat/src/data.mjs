@@ -1049,6 +1049,24 @@ export const data = {
     rhino: '1.7.13',
     safari: '7.1',
   },
+  'es.parse-float': {
+    chrome: '35',
+    edge: '79',
+    firefox: '8',
+    hermes: '0.1',
+    ie: '8',
+    rhino: '1.7.13',
+    safari: '7.1',
+  },
+  'es.parse-int': {
+    chrome: '35',
+    edge: '79',
+    firefox: '21',
+    hermes: '0.1',
+    ie: '9',
+    rhino: '1.7.13',
+    safari: '7.1',
+  },
   'es.number.constructor': {
     chrome: '41',
     edge: '13',
@@ -1362,24 +1380,6 @@ export const data = {
     // hermes: '0.1', // skips keys that become enumerable
     // rhino: '1.7.14', // skips keys that become enumerable
     safari: '10.1',
-  },
-  'es.parse-float': {
-    chrome: '35',
-    edge: '79',
-    firefox: '8',
-    hermes: '0.1',
-    ie: '8',
-    rhino: '1.7.13',
-    safari: '7.1',
-  },
-  'es.parse-int': {
-    chrome: '35',
-    edge: '79',
-    firefox: '21',
-    hermes: '0.1',
-    ie: '9',
-    rhino: '1.7.13',
-    safari: '7.1',
   },
   'es.promise.constructor': {
     // V8 6.6 has a serious bug
