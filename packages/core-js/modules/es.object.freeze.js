@@ -4,7 +4,6 @@ var fails = require('../internals/fails');
 var isObject = require('../internals/is-object');
 var isExtensible = require('../internals/object-is-extensible');
 var writableInternalKeys = require('../internals/v8-writable-internal-keys');
-var onFreeze = require('../internals/internal-metadata').onFreeze;
 
 var defineProperty = Object.defineProperty;
 var getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
@@ -25,7 +24,7 @@ $({ target: 'Object', stat: true, forced: FAILS_ON_PRIMITIVES || INTERNAL_PROPER
   freeze: function freeze(it) {
     if (!isObject(it)) return it;
     var nonExtensible = INTERNAL_PROPERTIES_BUG && !isExtensible(it);
-    $freeze(onFreeze(it));
+    $freeze(it);
     if (nonExtensible) {
       var keys = writableInternalKeys(it);
       for (var i = 0; i < keys.length; i++) defineProperty(it, keys[i], { writable: false });

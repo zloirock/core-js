@@ -23,7 +23,6 @@ var propertyIsEnumerableModule = require('../internals/object-property-is-enumer
 var defineBuiltIn = require('../internals/define-built-in');
 var defineBuiltInAccessor = require('../internals/define-built-in-accessor');
 var shared = require('../internals/shared');
-var hiddenKeys = require('../internals/hidden-keys');
 var uid = require('../internals/uid');
 var wellKnownSymbol = require('../internals/well-known-symbol');
 var wrappedWellKnownSymbolModule = require('../internals/well-known-symbol-wrapped');
@@ -160,8 +159,8 @@ var $getOwnPropertyNames = function getOwnPropertyNames(O) {
   // Reuse the fresh array so inherited setters cannot intercept the filtered names.
   var count = 0;
   forEach(names, function (key) {
-    // Safari <= 5.1 reports `__proto__` as own on both AllSymbols and hiddenKeys.
-    if (key === '__proto__' || !hasOwn(AllSymbols, key) && !hasOwn(hiddenKeys, key)) {
+    // Safari <= 5.1 reports `__proto__` as own on AllSymbols.
+    if (key === '__proto__' || !hasOwn(AllSymbols, key)) {
       names[count] = key;
       count++;
     }
