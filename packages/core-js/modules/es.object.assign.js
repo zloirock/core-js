@@ -1,10 +1,53 @@
 'use strict';
 var $ = require('../internals/export');
-var assign = require('../internals/object-assign');
+var NAMES_ORDER = require('../internals/object-get-own-property-names-order');
+var uncurryThis = require('../internals/function-uncurry-this');
+var fails = require('../internals/fails');
+var objectEnumerationBug = require('../internals/object-enumeration-bug');
+var ownKeys = require('../internals/own-keys');
+var getOwnPropertyDescriptorModule = require('../internals/object-get-own-property-descriptor');
+var getOwnPropertySymbolsModule = require('../internals/object-get-own-property-symbols');
+var toObject = require('../internals/to-object');
+
+var $Object = Object;
+// eslint-disable-next-line es/no-object-assign -- safe
+var $assign = $Object.assign;
+var objectKeys = $Object.keys;
+var concat = uncurryThis([].concat);
+
+var FORCED = objectEnumerationBug('assign') || fails(function () {
+  // should work with symbols and should have deterministic property order (V8 bug)
+  var A = {};
+  var B = {};
+  // eslint-disable-next-line es/no-symbol -- safe
+  var symbol = Symbol('assign detection');
+  var alphabet = 'abcdefghijklmnopqrst';
+  A[symbol] = 7;
+  alphabet.split('').forEach(function (char) { B[char] = char; });
+  return $assign({}, A)[symbol] !== 7 || objectKeys($assign({}, B)).join('') !== alphabet;
+});
 
 // `Object.assign` method
 // https://tc39.es/ecma262/#sec-object.assign
-// eslint-disable-next-line es/no-object-assign -- required for testing
-$({ target: 'Object', stat: true, arity: 2, forced: Object.assign !== assign }, {
-  assign: assign,
+$({ target: 'Object', stat: true, arity: 2, forced: FORCED }, {
+  assign: function assign(target, source) { // eslint-disable-line no-unused-vars -- required for `.length`
+    var T = toObject(target);
+    var argumentsLength = arguments.length;
+    var index = 1;
+    var getOwnPropertySymbols = getOwnPropertySymbolsModule.f;
+    var getOwnPropertyDescriptor = getOwnPropertyDescriptorModule.f;
+    while (argumentsLength > index) {
+      var S = $Object(arguments[index++]);
+      var keys = NAMES_ORDER ? ownKeys(S) : objectKeys(S);
+      if (!NAMES_ORDER && getOwnPropertySymbols) keys = concat(keys, getOwnPropertySymbols(S));
+      var length = keys.length;
+      var j = 0;
+      var key, descriptor;
+      while (length > j) {
+        key = keys[j++];
+        descriptor = getOwnPropertyDescriptor(S, key);
+        if (descriptor && descriptor.enumerable) T[key] = S[key];
+      }
+    } return T;
+  },
 });
