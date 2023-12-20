@@ -5,7 +5,7 @@ var getPrototypeOf = Object.getPrototypeOf;
 var setPrototypeOf = require('../internals/object-set-prototype-of');
 var fails = require('../internals/fails');
 var TO_STRING_TAG_SUPPORT = require('../internals/to-string-tag-support');
-var ArrayBufferModule = require('../internals/array-buffer');
+var ArrayBuffer = require('../internals/array-buffer');
 var arrayBufferByteLength = require('../internals/array-buffer-byte-length');
 var notDetached = require('../internals/array-buffer-not-detached');
 var detach = require('../internals/detach-transferable');
@@ -14,10 +14,9 @@ var toAbsoluteIndex = require('../internals/to-absolute-index');
 var toLength = require('../internals/to-length');
 
 var getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
-var ArrayBuffer = ArrayBufferModule.ArrayBuffer;
-var DataView = ArrayBufferModule.DataView;
+var $DataView = DataView;
 var ArrayBufferPrototype = ArrayBuffer.prototype;
-var DataViewPrototype = DataView.prototype;
+var DataViewPrototype = $DataView.prototype;
 // in NodeJS 0.11.0-0.11.3, `slice` is an own property of each buffer and fails on a missing or undefined argument
 var OWN_SLICE = !ArrayBufferPrototype.slice && new ArrayBuffer(1).slice;
 var nativeArrayBufferSlice = uncurryThis(ArrayBufferPrototype.slice || OWN_SLICE);
@@ -73,8 +72,8 @@ $({ target: 'ArrayBuffer', proto: true, unsafe: true, forced: INCORRECT_SLICE },
     notDetached(this);
     result = new ArrayBuffer(toLength(fin - first));
     if (first >= fin) return result;
-    var viewSource = new DataView(this);
-    var viewTarget = new DataView(result);
+    var viewSource = new $DataView(this);
+    var viewTarget = new $DataView(result);
     var index = 0;
     while (first < fin) {
       setUint8(viewTarget, index++, getUint8(viewSource, first++));
