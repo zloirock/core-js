@@ -198,3 +198,7 @@ for (const type of types) {
     assert.same(view[GETTER](0), expected, 'explicit undefined arguments');
   });
 }
+
+QUnit.test('DataView.prototype[@@toStringTag]', assert => {
+  assert.same(DataView.prototype[Symbol.toStringTag], 'DataView', 'DataView.prototype[@@toStringTag] is `DataView`');
+});
