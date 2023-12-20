@@ -898,6 +898,7 @@ export const data = {
     rhino: '1.8.0',
     safari: '16.0',
   },
+  // TODO: recheck
   'es.array-buffer.constructor': {
     // `ArrayBuffer[@@species]` and `ArrayBuffer.prototype[@@toStringTag]`
     chrome: '51', // '28',
@@ -912,6 +913,7 @@ export const data = {
     // rhino: '1.8.0',
     safari: '12.0',
   },
+  // TODO: recheck
   'es.array-buffer.is-view': {
     chrome: '32',
     firefox: '29',
@@ -920,6 +922,7 @@ export const data = {
     rhino: '1.7.13',
     safari: '7.1',
   },
+  // TODO: recheck
   'es.array-buffer.slice': {
     chrome: '52', // '31',
     firefox: '46',
@@ -954,6 +957,7 @@ export const data = {
     rhino: '1.9.0',
     safari: '17.4',
   },
+  // TODO: recheck
   'es.data-view.constructor': {
     chrome: '54', // '26',
     // `DataView.prototype[@@toStringTag]`
@@ -968,6 +972,24 @@ export const data = {
     // no `DataView.prototype[@@toStringTag]` before 1.7.15 and in 1.8.0-1.8.1
     rhino: '1.9.0', // '1.7.13',
     safari: '10.0', // '7.1',
+  },
+  // TODO: recheck
+  'es.data-view.set-int8': {
+    chrome: '26',
+    firefox: '15',
+    hermes: '0.1',
+    ie: '10',
+    rhino: '1.7.13',
+    safari: '8.0',
+  },
+  // TODO: recheck
+  'es.data-view.set-uint8': {
+    chrome: '26',
+    firefox: '15',
+    hermes: '0.1',
+    ie: '10',
+    rhino: '1.7.13',
+    safari: '8.0',
   },
   'es.data-view.get-float16': {
     bun: '1.1.23',
