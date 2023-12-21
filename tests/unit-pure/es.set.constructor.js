@@ -474,3 +474,7 @@ if (typeof Object.freeze == 'function') QUnit.test('Set with values frozen by th
   assert.true(set.has(frozen[2]), 'a value added after clear');
   assert.same(set.size, 1);
 });
+
+QUnit.test('Set[@@species]', assert => {
+  assert.same(Set[Symbol.species], Set, 'Set[@@species] is Set');
+});

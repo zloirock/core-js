@@ -463,3 +463,7 @@ if (typeof Object.freeze == 'function') QUnit.test('Map with keys frozen by the 
   assert.same(map.get(frozen[2]), 2, 'a key added after clear');
   assert.same(map.size, 1);
 });
+
+QUnit.test('Map[@@species]', assert => {
+  assert.same(Map[Symbol.species], Map, 'Map[@@species] is Map');
+});

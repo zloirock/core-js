@@ -1283,6 +1283,9 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       && hasCorrectIteratorPrototype(iterator, 'Map Iterator')
       && Map[Symbol.species] === Map;
   }],
+  'es.map.species': function () {
+    return Map[Symbol.species] === Map;
+  },
   'es.map.group-by': function () {
     // https://bugs.webkit.org/show_bug.cgi?id=271524
     return Map.groupBy('ab', function (it) {
@@ -1611,6 +1614,9 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       && hasCorrectIteratorPrototype(iterator, 'Set Iterator')
       && Set[Symbol.species] === Set;
   }],
+  'es.set.species': function () {
+    return Set[Symbol.species] === Set;
+  },
   'es.set.difference': [createSetMethodTest('difference', function (result) {
     return result.size === 0;
   }), function () {

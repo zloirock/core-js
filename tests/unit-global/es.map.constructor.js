@@ -484,3 +484,7 @@ QUnit[RHINO ? 'skip' : 'test']('Map with a typed array key', assert => {
   map.set(key, 2);
   assert.same(map.size, 1, 'setting the same key does not add an entry');
 });
+
+QUnit.test('Map[@@species]', assert => {
+  assert.same(Map[Symbol.species], Map, 'Map[@@species] is Map');
+});

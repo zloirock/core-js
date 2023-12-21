@@ -485,3 +485,7 @@ QUnit[RHINO ? 'skip' : 'test']('Set with a typed array value', assert => {
   set.add(value);
   assert.same(set.size, 1, 'adding the same value does not add an entry');
 });
+
+QUnit.test('Set[@@species]', assert => {
+  assert.same(Set[Symbol.species], Set, 'Set[@@species] is Set');
+});
