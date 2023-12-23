@@ -5,7 +5,7 @@ var uncurryThisAccessor = require('../internals/function-uncurry-this-accessor')
 var exportTypedArrayMethod = require('../internals/export-typed-array-method');
 var aTypedArray = require('../internals/a-typed-array');
 var isTypedArray = require('../internals/is-typed-array');
-var ArrayBufferViewCore = require('../internals/array-buffer-view-core');
+var TypedArrayPrototype = require('../internals/typed-array-core').TypedArrayPrototype;
 var getTypedArrayConstructor = require('../internals/get-typed-array-constructor');
 var classof = require('../internals/classof');
 var wellKnownSymbol = require('../internals/well-known-symbol');
@@ -20,7 +20,6 @@ var V8 = require('../internals/environment-v8-version');
 
 var defineProperty = Object.defineProperty;
 var getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
-var TypedArrayPrototype = ArrayBufferViewCore.TypedArrayPrototype;
 
 var ceil = Math.ceil;
 var max = Math.max;
