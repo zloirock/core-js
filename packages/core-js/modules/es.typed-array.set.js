@@ -2,6 +2,7 @@
 var globalThis = require('../internals/global-this');
 var call = require('../internals/function-call');
 var uncurryThisAccessor = require('../internals/function-uncurry-this-accessor');
+var exportTypedArrayMethod = require('../internals/export-typed-array-method');
 var ArrayBufferViewCore = require('../internals/array-buffer-view-core');
 var getTypedArrayConstructor = require('../internals/get-typed-array-constructor');
 var classof = require('../internals/classof');
@@ -20,7 +21,6 @@ var getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
 var TypedArrayPrototype = ArrayBufferViewCore.TypedArrayPrototype;
 var aTypedArray = ArrayBufferViewCore.aTypedArray;
 var isTypedArray = ArrayBufferViewCore.isTypedArray;
-var exportTypedArrayMethod = ArrayBufferViewCore.exportTypedArrayMethod;
 
 var ceil = Math.ceil;
 var max = Math.max;

@@ -1,12 +1,9 @@
 'use strict';
-var Int8Array = require('../internals/global-this').Int8Array;
-var ArrayBufferViewCore = require('../internals/array-buffer-view-core');
+var exportTypedArrayMethod = require('../internals/export-typed-array-method');
+var aTypedArray = require('../internals/array-buffer-view-core').aTypedArray;
 var apply = require('../internals/function-apply');
 var $lastIndexOf = require('../internals/array-last-index-of');
 var fails = require('../internals/fails');
-
-var aTypedArray = ArrayBufferViewCore.aTypedArray;
-var exportTypedArrayMethod = ArrayBufferViewCore.exportTypedArrayMethod;
 
 // V8 < 5.1, FF < 47 (-0); Safari 10 - 13.1 (WebKit #213715); FF 37 - 52 (Mozilla #1317311); V8 5.4 - 5.8, Hermes
 var FORCED = fails(function () {

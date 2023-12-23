@@ -1,14 +1,11 @@
 'use strict';
-var Int8Array = require('../internals/global-this').Int8Array;
-var ArrayBufferViewCore = require('../internals/array-buffer-view-core');
+var exportTypedArrayMethod = require('../internals/export-typed-array-method');
+var aTypedArray = require('../internals/array-buffer-view-core').aTypedArray;
 var $includes = require('../internals/array-includes').includes;
 var fails = require('../internals/fails');
 
-var aTypedArray = ArrayBufferViewCore.aTypedArray;
-var exportTypedArrayMethod = ArrayBufferViewCore.exportTypedArrayMethod;
-
 // Hermes skips converting `fromIndex` when `searchElement` is not numeric
-var FORCED = !!Int8Array && fails(function () {
+var FORCED = fails(function () {
   var single = new Int8Array(1);
   // eslint-disable-next-line no-throw-literal -- required for testing
   var thrower = { valueOf: function () { throw 1; } };
