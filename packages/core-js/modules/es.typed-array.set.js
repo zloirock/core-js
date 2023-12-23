@@ -3,6 +3,7 @@ var globalThis = require('../internals/global-this');
 var call = require('../internals/function-call');
 var uncurryThisAccessor = require('../internals/function-uncurry-this-accessor');
 var exportTypedArrayMethod = require('../internals/export-typed-array-method');
+var aTypedArray = require('../internals/a-typed-array');
 var ArrayBufferViewCore = require('../internals/array-buffer-view-core');
 var getTypedArrayConstructor = require('../internals/get-typed-array-constructor');
 var classof = require('../internals/classof');
@@ -19,7 +20,6 @@ var V8 = require('../internals/environment-v8-version');
 var defineProperty = Object.defineProperty;
 var getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
 var TypedArrayPrototype = ArrayBufferViewCore.TypedArrayPrototype;
-var aTypedArray = ArrayBufferViewCore.aTypedArray;
 var isTypedArray = ArrayBufferViewCore.isTypedArray;
 
 var ceil = Math.ceil;
