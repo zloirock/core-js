@@ -3,7 +3,7 @@ var call = require('../internals/function-call');
 var defineBuiltIn = require('../internals/define-built-in');
 var getOwnPropertyDescriptor = require('../internals/object-get-own-property-descriptor').f;
 var hasOwn = require('../internals/has-own-property');
-var hasInternalState = require('../internals/internal-state').has;
+var getInternalState = require('../internals/internal-state').get;
 var isSharedLegacyExec = require('../internals/regexp-exec-abstract').isSharedLegacyExec;
 var UNSUPPORTED_Y = require('../internals/regexp-sticky-helpers').UNSUPPORTED_Y;
 var fails = require('../internals/fails');
@@ -93,7 +93,7 @@ module.exports = function (KEY, exec, FORCED, STRING_FORCED, REGEXP_FORCED) {
         }
       } else if (
         ($exec === regexpExec || (isSharedLegacyExec($exec) && !hasOwn(regexp, 'exec'))) &&
-        !hasInternalState(regexp) &&
+        !getInternalState(regexp).facade &&
         (UNSUPPORTED_Y || !regexp.sticky)
       ) {
         // a native method that skips `exec` runs the engine matcher, so a regexp with the state of the emulated
