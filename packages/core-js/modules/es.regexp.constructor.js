@@ -200,7 +200,9 @@ if (isForced('RegExp', BASE_FORCED)) {
       groups = handled[1];
     }
 
-    result = inheritIfRequired(NativeRegExp(pattern, flags), thisIsRegExp ? this : RegExpPrototype, RegExpWrapper);
+    result = NativeRegExp(pattern, flags);
+
+    if (thisIsRegExp) inheritIfRequired(result, this, RegExpPrototype);
 
     keepSource = groups.length || UNSUPPORTED_SOURCE && exec(/[\n\r/\u2028\u2029]/, rawPattern)
       && escapeRegExpPattern(rawPattern) !== getRegExpSource(result);
