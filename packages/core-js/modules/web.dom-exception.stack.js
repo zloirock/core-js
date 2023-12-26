@@ -26,7 +26,7 @@ var $DOMException = function DOMException() {
   var error = new Error(message);
   error.name = name;
   defineProperty(that, 'stack', createPropertyDescriptor(1, clearErrorStack(error.stack, 1, name + message)));
-  inheritIfRequired(that, this, $DOMException);
+  inheritIfRequired(that, this, DOMExceptionPrototype);
   return that;
 };
 

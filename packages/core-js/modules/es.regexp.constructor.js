@@ -258,7 +258,8 @@ if (isForced('RegExp', BASE_FORCED)) {
 
     if (hasMatcher(pattern)) {
       if (flagsAreUndefined) {
-        return inheritIfRequired(cloneRegExp(pattern), thisIsRegExp ? this : RegExpPrototype, RegExpWrapper);
+        result = cloneRegExp(pattern);
+        return thisIsRegExp ? inheritIfRequired(result, this, RegExpPrototype) : result;
       }
       pattern = getRegExpSource(pattern);
     } else if (patternIsRegExp) {
@@ -288,7 +289,9 @@ if (isForced('RegExp', BASE_FORCED)) {
       groups = handled[1];
     }
 
-    result = inheritIfRequired(NativeRegExp(pattern, flags), thisIsRegExp ? this : RegExpPrototype, RegExpWrapper);
+    result = NativeRegExp(pattern, flags);
+
+    if (thisIsRegExp) inheritIfRequired(result, this, RegExpPrototype);
 
     // avoid a native RegExp exec here so ordinary patterns preserve legacy static properties like `RegExp.$1`
     keepSource = groups.length || UNSUPPORTED_SOURCE && (
