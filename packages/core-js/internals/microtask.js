@@ -91,7 +91,7 @@ if (typeof microtask != 'function' || !IS_PURE && IS_REACT_NATIVE && 'prototype'
   // - window.postMessage
   // - setTimeout
   } else {
-    // `webpack` dev server bug on IE global methods - use macrotask.bind(global)
+    // `webpack` dev server bug on IE global methods - use macrotask.bind(globalThis)
     macrotask = macrotask.bind(globalThis);
     notify = function () {
       macrotask(flush);
