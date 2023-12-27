@@ -11,7 +11,6 @@ var anInstance = require('../internals/an-instance');
 var inheritIfRequired = require('../internals/inherit-if-required');
 var copyConstructorProperties = require('../internals/copy-constructor-properties');
 var isCallable = require('../internals/is-callable');
-var isForced = require('../internals/is-forced');
 var isPrototypeOf = require('../internals/object-is-prototype-of');
 var ownKeys = require('../internals/own-keys');
 var hasOwn = require('../internals/has-own-property');
@@ -154,8 +153,7 @@ var patchFetch = function (NATIVE_INSTANCES) {
       });
     }
 
-    // `useNative` must also keep the constructors of the native prototypes
-    if (isCallable(NativeRequest) && isForced('Request', true)) {
+    if (isCallable(NativeRequest)) {
       var RequestConstructor = function Request(input /* , init */) {
         anInstance(this, RequestPrototype);
         validateArgumentsLength(arguments.length, 1);
@@ -174,7 +172,7 @@ var patchFetch = function (NATIVE_INSTANCES) {
       });
     }
 
-    if (isCallable(NativeResponse) && isForced('Response', true)) {
+    if (isCallable(NativeResponse)) {
       var responseHeaders = uncurryThisAccessor(ResponsePrototype, 'headers', 'get');
       var responseStatus = uncurryThisAccessor(ResponsePrototype, 'status', 'get');
       var responseStatusText = uncurryThisAccessor(ResponsePrototype, 'statusText', 'get');
