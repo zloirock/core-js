@@ -21,11 +21,11 @@ var V8_PROTO_READ_BUG = V8_VERSION && V8_VERSION < 25;
 // Safari <= 5.1 reports `__proto__` as own even before the first definition and ignores redefinitions.
 var SPECIAL_OWN_PROTO = hasOwn({}, '__proto__');
 
+var $Number = Number;
+var $SyntaxError = SyntaxError;
 var isArray = Array.isArray;
 var Reflect = globalThis.Reflect;
-var Number = globalThis.Number;
 var $String = String;
-var SyntaxError = globalThis.SyntaxError;
 var nativeParse = JSON.parse;
 var reflectDefineProperty = Reflect && Reflect.defineProperty;
 var reflectDeleteProperty = Reflect && Reflect.deleteProperty;
@@ -58,7 +58,7 @@ var $parse = function (source, reviver) {
   var value = root.value;
   var endIndex = context.skip(IS_WHITESPACE, root.end);
   if (endIndex < source.length) {
-    throw new SyntaxError('Unexpected extra character: "' + source[endIndex] + '" after the parsed data at: ' + endIndex);
+    throw new $SyntaxError('Unexpected extra character: "' + source[endIndex] + '" after the parsed data at: ' + endIndex);
   }
   return isCallable(reviver) ? internalize({ '': value }, '', reviver, root) : value;
 };
@@ -191,7 +191,7 @@ Context.prototype = {
         i = this.skip(IS_WHITESPACE, i + 1);
         node = undefined;
       }
-      if (i === source.length) throw new SyntaxError('Unterminated ' + (frame.close === ']' ? 'array' : 'object') + ' at: ' + i);
+      if (i === source.length) throw new $SyntaxError('Unterminated ' + (frame.close === ']' ? 'array' : 'object') + ' at: ' + i);
       if (frame.close === '}') {
         key = this.string(this.until(['"'], i));
         frame.key = key.value;
@@ -210,7 +210,7 @@ Context.prototype = {
         return this.keyword(false, i);
       case 'n':
         return this.keyword(null, i);
-    } throw new SyntaxError('Unexpected character: "' + char + '" at: ' + i);
+    } throw new $SyntaxError('Unexpected character: "' + char + '" at: ' + i);
   },
   node: function (value, start, end) {
     return new Node(value, end, slice(this.source, start, end));
@@ -225,25 +225,25 @@ Context.prototype = {
     if (source[i] === '-') i++;
     if (source[i] === '0') i++;
     else if (exec(IS_NON_ZERO_DIGIT, source[i])) i = this.skip(IS_DIGIT, i + 1);
-    else throw new SyntaxError('Failed to parse number at: ' + i);
+    else throw new $SyntaxError('Failed to parse number at: ' + i);
     if (source[i] === '.') {
       var fractionStartIndex = i + 1;
       i = this.skip(IS_DIGIT, fractionStartIndex);
-      if (fractionStartIndex === i) throw new SyntaxError("Failed to parse number's fraction at: " + i);
+      if (fractionStartIndex === i) throw new $SyntaxError("Failed to parse number's fraction at: " + i);
     }
     if (source[i] === 'e' || source[i] === 'E') {
       i++;
       if (source[i] === '+' || source[i] === '-') i++;
       var exponentStartIndex = i;
       i = this.skip(IS_DIGIT, i);
-      if (exponentStartIndex === i) throw new SyntaxError("Failed to parse number's exponent value at: " + i);
+      if (exponentStartIndex === i) throw new $SyntaxError("Failed to parse number's exponent value at: " + i);
     }
-    return this.node(Number(slice(source, startIndex, i)), startIndex, i);
+    return this.node($Number(slice(source, startIndex, i)), startIndex, i);
   },
   keyword: function (value, index) {
     var keyword = '' + value;
     var endIndex = index + keyword.length;
-    if (slice(this.source, index, endIndex) !== keyword) throw new SyntaxError('Failed to parse value at: ' + index);
+    if (slice(this.source, index, endIndex) !== keyword) throw new $SyntaxError('Failed to parse value at: ' + index);
     return this.node(value, index, endIndex);
   },
   skip: function (regex, i) {
@@ -255,7 +255,7 @@ Context.prototype = {
     i = this.skip(IS_WHITESPACE, i);
     var char = this.source[i];
     for (var j = 0; j < array.length; j++) if (array[j] === char) return i;
-    throw new SyntaxError('Unexpected character: "' + char + '" at: ' + i);
+    throw new $SyntaxError('Unexpected character: "' + char + '" at: ' + i);
   },
 };
 

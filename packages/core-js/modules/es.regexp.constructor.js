@@ -36,7 +36,7 @@ var MATCH = wellKnownSymbol('match');
 var SPECIES = wellKnownSymbol('species');
 var NativeRegExp = globalThis.RegExp;
 var RegExpPrototype = NativeRegExp.prototype;
-var SyntaxError = globalThis.SyntaxError;
+var $SyntaxError = SyntaxError;
 var create = Object.create;
 var getOwnPropertyNames = Object.getOwnPropertyNames;
 var getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
@@ -97,7 +97,7 @@ var decodeGroupName = function (name) {
     else {
       code = $parseInt(escape[3] || escape[4], 16);
       // an escaped surrogate is valid only as a part of an escaped pair
-      if (code > 0x10FFFF || code >= 0xD800 && code < 0xE000) throw new SyntaxError('Invalid capture group name');
+      if (code > 0x10FFFF || code >= 0xD800 && code < 0xE000) throw new $SyntaxError('Invalid capture group name');
       chars = code < 0x10000 ? fromCharCode(code) : fromCharCode(((code -= 0x10000) >> 10) + 0xD800, code % 0x400 + 0xDC00);
     }
     decoded += stringSlice(name, start, escape.index) + chars;
@@ -153,7 +153,7 @@ var handleNCG = function (string) {
           if (!ncg) return [string, []];
           name = decodeGroupName(ncg[1]);
           nameKey = '$' + name;
-          if (!exec(GROUP_NAME, name) || hasOwn(names, nameKey)) throw new SyntaxError('Invalid capture group name');
+          if (!exec(GROUP_NAME, name) || hasOwn(names, nameKey)) throw new $SyntaxError('Invalid capture group name');
           index = end;
           names[nameKey] = ++groupid;
           named[named.length] = [name, groupid];
@@ -163,7 +163,7 @@ var handleNCG = function (string) {
     result += char;
   }
   if (!named.length) return [string, named];
-  if (classReference) throw new SyntaxError('Invalid named reference');
+  if (classReference) throw new $SyntaxError('Invalid named reference');
   if (!references) return [result, named];
   // convert `\k<name>` backreferences to numbered ones; `replace` with a regex would call `@@replace` and be slow
   backreferences = new NativeRegExp(BACKREFERENCE, 'g');
@@ -171,14 +171,14 @@ var handleNCG = function (string) {
     name = decodeGroupName(backreference[1]);
     nameKey = '$' + name;
     // not only `names[nameKey]`: in Rhino 1.7.x - 1.8.x, `Object` in `hasOwn` gives the dictionary `Object.prototype`
-    if (!hasOwn(names, nameKey)) throw new SyntaxError('Invalid named capture referenced');
+    if (!hasOwn(names, nameKey)) throw new $SyntaxError('Invalid named capture referenced');
     references--;
     // the group separates the number from a following digit
     converted += stringSlice(result, start, backreference.index) + '(?:\\' + names[nameKey] + ')';
     start = backreferences.lastIndex;
   }
   // `\k` without `<name>`
-  if (references) throw new SyntaxError('Invalid named reference');
+  if (references) throw new $SyntaxError('Invalid named reference');
   return [converted + stringSlice(result, start), named];
 };
 
@@ -205,7 +205,7 @@ var toRegExpString = function (value) {
 
 var removeFlag = function (flags, flag) {
   var rest = replace(flags, flag, '');
-  if (stringIndexOf(rest, flag) !== -1) throw new SyntaxError('Duplicate RegExp flag');
+  if (stringIndexOf(rest, flag) !== -1) throw new $SyntaxError('Duplicate RegExp flag');
   return rest;
 };
 

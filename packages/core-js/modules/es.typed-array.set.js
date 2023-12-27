@@ -1,5 +1,4 @@
 'use strict';
-var globalThis = require('../internals/global-this');
 var call = require('../internals/function-call');
 var uncurryThisAccessor = require('../internals/function-uncurry-this-accessor');
 var exportTypedArrayMethod = require('../internals/export-typed-array-method');
