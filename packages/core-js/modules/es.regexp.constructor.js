@@ -33,7 +33,7 @@ var hasInternalState = InternalStateModule.has;
 var MATCH = wellKnownSymbol('match');
 var NativeRegExp = globalThis.RegExp;
 var RegExpPrototype = NativeRegExp.prototype;
-var SyntaxError = globalThis.SyntaxError;
+var $SyntaxError = SyntaxError;
 var create = Object.create;
 var getOwnPropertyNames = Object.getOwnPropertyNames;
 var getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
@@ -109,7 +109,7 @@ var handleNCG = function (string) {
         continue;
       case char === '>' && ncg:
         if (groupname === '' || hasOwn(names, groupname)) {
-          throw new SyntaxError('Invalid capture group name');
+          throw new $SyntaxError('Invalid capture group name');
         }
         names[groupname] = true;
         named[named.length] = [groupname, groupid];

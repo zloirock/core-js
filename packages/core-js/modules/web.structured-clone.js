@@ -40,15 +40,16 @@ var ENVIRONMENT = require('../internals/environment');
 var ERROR_STACK_INSTALLABLE = require('../internals/error-stack-installable');
 var PROPER_STRUCTURED_CLONE_TRANSFER = require('../internals/structured-clone-proper-transfer');
 
-var Object = globalThis.Object;
-var Array = globalThis.Array;
-var Date = globalThis.Date;
-var Error = globalThis.Error;
-var TypeError = globalThis.TypeError;
-var ArrayBuffer = globalThis.ArrayBuffer;
-var DataView = globalThis.DataView;
-var getUint8 = uncurryThis(DataView.prototype.getUint8);
-var setUint8 = uncurryThis(DataView.prototype.setUint8);
+var $Object = Object;
+var $Array = Array;
+var $Date = Date;
+var $Error = Error;
+var $TypeError = TypeError;
+var $ArrayBuffer = ArrayBuffer;
+var $DataView = DataView;
+var DataViewPrototype = $DataView.prototype;
+var getUint8 = uncurryThis(DataViewPrototype.getUint8);
+var setUint8 = uncurryThis(DataViewPrototype.setUint8);
 var PerformanceMark = globalThis.PerformanceMark;
 // dependency: web.dom-exception.constructor
 var DOMException = getBuiltIn('DOMException');
@@ -61,13 +62,13 @@ var Set = SetHelpers.Set;
 var setAdd = SetHelpers.add;
 var setHas = SetHelpers.has;
 var setRemove = SetHelpers.remove;
-var objectKeys = Object.keys;
+var objectKeys = $Object.keys;
 var getPrototypeOf = Object.getPrototypeOf;
 var push = uncurryThis([].push);
 var thisBooleanValue = uncurryThis(true.valueOf);
 var thisNumberValue = uncurryThis(1.1.valueOf);
 var thisStringValue = uncurryThis(''.valueOf);
-var thisTimeValue = uncurryThis(Date.prototype.getTime);
+var thisTimeValue = uncurryThis($Date.prototype.getTime);
 var PERFORMANCE_MARK = uid('structuredClone');
 var DATA_CLONE_ERROR = 'DataCloneError';
 var TRANSFERRING = 'Transferring';
@@ -83,23 +84,24 @@ var checkBasicSemantic = function (structuredCloneImplementation) {
   return !fails(function () {
     var set1 = new globalThis.Set([7]);
     var set2 = structuredCloneImplementation(set1);
-    var number = structuredCloneImplementation(Object(7));
+    var number = structuredCloneImplementation($Object(7));
     return set2 === set1 || !set2.has(7) || !isObject(number) || +number !== 7;
   }) && structuredCloneImplementation;
 };
 
-var checkErrorsCloning = function (structuredCloneImplementation, $Error) {
+var checkErrorsCloning = function (structuredCloneImplementation, $$Error) {
   return !fails(function () {
-    var error = new $Error();
+    var error = new $$Error();
     var test = structuredCloneImplementation({ a: error, b: error });
-    return !(test && test.a === test.b && test.a instanceof $Error && test.a.stack === error.stack);
+    return !(test && test.a === test.b && test.a instanceof $$Error && test.a.stack === error.stack);
   });
 };
 
 // https://github.com/whatwg/html/pull/5749
 var checkNewErrorsCloningSemantic = function (structuredCloneImplementation) {
   return !fails(function () {
-    var test = structuredCloneImplementation(new globalThis.AggregateError([1], PERFORMANCE_MARK, { cause: 3 }));
+    // eslint-disable-next-line es/no-error-cause, es/no-promise-any -- testing
+    var test = structuredCloneImplementation(new AggregateError([1], PERFORMANCE_MARK, { cause: 3 }));
     return test.name !== 'AggregateError' || test.errors[0] !== 1 || test.message !== PERFORMANCE_MARK || test.cause !== 3;
   });
 };
@@ -140,7 +142,7 @@ var PROPER_TRANSFER_VALIDATION = PROPER_TRANSFER && !fails(function () {
 
 var FORCED_REPLACEMENT = IS_PURE
   || !nativeRestrictedStructuredClone
-  || !checkErrorsCloning(nativeStructuredClone, Error)
+  || !checkErrorsCloning(nativeStructuredClone, $Error)
   || !checkErrorsCloning(nativeStructuredClone, DOMException)
   || !checkNewErrorsCloningSemantic(nativeStructuredClone);
 
@@ -220,7 +222,7 @@ var cloneBuffer = function (value, map, $type) {
       if (buffers && setHas(buffers, value)) return null;
       throw new DOMException('ArrayBuffer is detached', DATA_CLONE_ERROR);
     }
-    var prototype = ArrayBuffer.prototype;
+    var prototype = $ArrayBuffer.prototype;
     var resizable = getBufferOption(prototype, 'resizable', value);
     var slice = !resizable && prototype.slice;
     // native `slice` reads the source constructor and can allocate in another realm
@@ -231,14 +233,15 @@ var cloneBuffer = function (value, map, $type) {
       // in IE10-11, `byteLength` is a non-configurable own data property
       var length = getByteLength ? getByteLength(value) : value.byteLength;
       var options = resizable ? { maxByteLength: getBufferOption(prototype, 'maxByteLength', value) } : undefined;
-      clone = new ArrayBuffer(length, options);
+      // eslint-disable-next-line es/no-resizable-and-growable-arraybuffers -- safe
+      clone = new $ArrayBuffer(length, options);
       if (resizable) {
         // older V8 limits resizable buffers to the maximum typed array length even when fixed buffers can be larger
         // https://github.com/nodejs/node/blob/v20.0.0/deps/v8/src/builtins/builtins-arraybuffer.cc#L72-L84
         copyBytes(value, clone, length);
       } else {
-        var source = new DataView(value);
-        var target = new DataView(clone);
+        var source = new $DataView(value);
+        var target = new $DataView(clone);
         for (var i = 0; i < length; i++) {
           setUint8(target, i, getUint8(source, i));
         }
@@ -350,7 +353,7 @@ var structuredCloneInternal = function (value, map) {
       throwUncloneable(type);
       break;
     case 'Array':
-      cloned = Array(lengthOfArrayLike(value));
+      cloned = $Array(lengthOfArrayLike(value));
       break;
     case 'Object':
       // raw JSON objects have no tag, so they reach this branch, but their `[[IsRawJSON]]` internal slot makes them
@@ -390,7 +393,7 @@ var structuredCloneInternal = function (value, map) {
           cloned = new (getBuiltInStaticMethod('WebAssembly', name))();
           break;
         default:
-          cloned = new Error();
+          cloned = new $Error();
       }
       break;
     case 'DOMException':
@@ -477,19 +480,19 @@ var structuredCloneInternal = function (value, map) {
       } else switch (type) {
         case 'BigInt':
           // can be a 3rd party polyfill
-          cloned = Object(value.valueOf());
+          cloned = $Object(value.valueOf());
           break;
         case 'Boolean':
-          cloned = Object(thisBooleanValue(value));
+          cloned = $Object(thisBooleanValue(value));
           break;
         case 'Number':
-          cloned = Object(thisNumberValue(value));
+          cloned = $Object(thisNumberValue(value));
           break;
         case 'String':
-          cloned = Object(thisStringValue(value));
+          cloned = $Object(thisStringValue(value));
           break;
         case 'Date':
-          cloned = new Date(thisTimeValue(value));
+          cloned = new $Date(thisTimeValue(value));
           break;
         case 'Blob':
           try {
@@ -636,7 +639,7 @@ var resolveSharedClones = function (map, replacements) {
 };
 
 var prepareTransfer = function (rawTransfer, map) {
-  if (!isObject(rawTransfer)) throw new TypeError('Transfer option cannot be converted to a sequence');
+  if (!isObject(rawTransfer)) throw new $TypeError('Transfer option cannot be converted to a sequence');
 
   var transfer = [];
 
