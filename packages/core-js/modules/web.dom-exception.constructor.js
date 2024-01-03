@@ -24,7 +24,6 @@ var DOM_EXCEPTION = 'DOMException';
 var DATA_CLONE_ERR = 'DATA_CLONE_ERR';
 var DATA_CLONE_ERROR = 'DataCloneError';
 var Error = clearErrorStack.UnwrappedError || getBuiltIn('Error');
-var create = Object.create;
 var defineProperty = Object.defineProperty;
 var isError = globalThis.Error && globalThis.Error.isError;
 var USE_ERROR = !!(setPrototypeOf && isError && !isError.sham);
@@ -68,7 +67,7 @@ var $DOMException = function DOMException() {
   return that;
 };
 
-var DOMExceptionPrototype = $DOMException.prototype = create(ErrorPrototype);
+var DOMExceptionPrototype = $DOMException.prototype = Object.create(ErrorPrototype);
 
 var createGetterDescriptor = function (get) {
   return { enumerable: true, configurable: true, get: get };

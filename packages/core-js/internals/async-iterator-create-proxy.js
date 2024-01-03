@@ -18,7 +18,6 @@ var cleanupState = require('../internals/iterator-cleanup-state');
 // dependency: es.promise.reject
 // dependency: es.promise.resolve
 var Promise = getBuiltIn('Promise');
-var create = Object.create;
 
 var ASYNC_ITERATOR_HELPER = 'AsyncIteratorHelper';
 var WRAP_FOR_VALID_ASYNC_ITERATOR = 'WrapForValidAsyncIterator';
@@ -40,7 +39,7 @@ var createAsyncIteratorProxyPrototype = function (IS_ITERATOR) {
     } return { exit: false, value: state };
   };
 
-  return defineBuiltIns(create(AsyncIteratorPrototype), {
+  return defineBuiltIns(Object.create(AsyncIteratorPrototype), {
     next: function next() {
       var stateCompletion = getStateOrEarlyExit(this);
       var state = stateCompletion.value;
