@@ -1,8 +1,8 @@
 'use strict';
+var getBuiltInPrototypeMethod = require('../internals/get-built-in-prototype-method');
 var toObject = require('../internals/to-object');
 var lengthOfArrayLike = require('../internals/length-of-array-like');
 var addToUnscopables = require('../internals/add-to-unscopables');
-var Iterators = require('../internals/iterators');
 var setInternalState = require('../internals/internal-state').set;
 var internalStateGetterFor = require('../internals/internal-state-getter-for');
 var defineIterator = require('../internals/iterator-define');
@@ -46,12 +46,12 @@ defineIterator(Array, 'Array', function (iterated, kind) {
   } return createIterResultObject([index, target[index]], false);
 }, 'values');
 
-var values = Iterators.Array;
-
 // https://tc39.es/ecma262/#sec-array.prototype-%symbol.unscopables%
 addToUnscopables('keys');
 addToUnscopables('values');
 addToUnscopables('entries');
+
+var values = getBuiltInPrototypeMethod('Array', 'values');
 
 // V8 ~ Chrome 45- bug
 if (!IS_PURE && values.name !== 'values') try {
