@@ -1863,6 +1863,29 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     TYPED_ARRAY_CONSTRUCTORS_NOT_REQUIRE_WRAPPERS,
     TYPED_ARRAY_SPECIES_AND_TAG_SUPPORT
   ],
+  'es.typed-array.from': [
+    TYPED_ARRAY_CONSTRUCTORS_NOT_REQUIRE_WRAPPERS,
+    ITERATOR_RESULT_CHECK_SUPPORT,
+    function () {
+      return Int8Array.from;
+    },
+  ],
+  'es.typed-array.of': [
+    TYPED_ARRAY_CONSTRUCTORS_NOT_REQUIRE_WRAPPERS,
+    function () {
+      return Int8Array.of;
+    },
+  ],
+  'es.typed-array.iterator': function () {
+    try {
+      Int8Array.prototype[Symbol.iterator].call([1]);
+    } catch (error) {
+      return Int8Array.prototype[Symbol.iterator].name === 'values'
+        && Int8Array.prototype[Symbol.iterator] === Int8Array.prototype.values
+        && Int8Array.prototype.keys
+        && Int8Array.prototype.entries;
+    }
+  },
   'es.typed-array.at': function () {
     return Int8Array.prototype.at;
   },
@@ -1895,28 +1918,11 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
   'es.typed-array.for-each': function () {
     return Int8Array.prototype.forEach;
   },
-  'es.typed-array.from': [
-    TYPED_ARRAY_CONSTRUCTORS_NOT_REQUIRE_WRAPPERS,
-    ITERATOR_RESULT_CHECK_SUPPORT,
-    function () {
-      return Int8Array.from;
-    },
-  ],
   'es.typed-array.includes': function () {
     return Int8Array.prototype.includes;
   },
   'es.typed-array.index-of': function () {
     return 1 / new Int8Array(1).indexOf(0, -0) === Infinity;
-  },
-  'es.typed-array.iterator': function () {
-    try {
-      Int8Array.prototype[Symbol.iterator].call([1]);
-    } catch (error) {
-      return Int8Array.prototype[Symbol.iterator].name === 'values'
-        && Int8Array.prototype[Symbol.iterator] === Int8Array.prototype.values
-        && Int8Array.prototype.keys
-        && Int8Array.prototype.entries;
-    }
   },
   'es.typed-array.join': function () {
     return Int8Array.prototype.join;
@@ -1927,12 +1933,6 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
   'es.typed-array.map': function () {
     return Int8Array.prototype.map;
   },
-  'es.typed-array.of': [
-    TYPED_ARRAY_CONSTRUCTORS_NOT_REQUIRE_WRAPPERS,
-    function () {
-      return Int8Array.of;
-    },
-  ],
   'es.typed-array.reduce': function () {
     return Int8Array.prototype.reduce;
   },
