@@ -16,6 +16,7 @@ QUnit.test('Object.getOwnPropertyNames', assert => {
     assert.true(includes(keys, 'a'), 'keeps the first name');
     assert.true(includes(keys, 'b'), 'keeps the second name');
   }
+
   function F1() {
     this.w = 1;
   }
