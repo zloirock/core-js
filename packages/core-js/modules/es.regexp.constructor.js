@@ -1,4 +1,5 @@
 'use strict';
+// dependency: es.regexp.exec
 var globalThis = require('../internals/global-this');
 var call = require('../internals/function-call');
 var uncurryThis = require('../internals/function-uncurry-this');
