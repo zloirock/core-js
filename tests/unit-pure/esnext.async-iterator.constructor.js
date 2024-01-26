@@ -3,7 +3,7 @@ import { nativeSubclass } from '../helpers/helpers.js';
 import Symbol from '@core-js/pure/es/symbol';
 import getPrototypeOf from '@core-js/pure/es/object/get-prototype-of';
 
-import AsyncIterator from '@core-js/pure/actual/async-iterator';
+import AsyncIterator from '@core-js/pure/full/async-iterator';
 
 QUnit.test('AsyncIterator', assert => {
   assert.isFunction(AsyncIterator);
