@@ -14,13 +14,13 @@ var environments = [
   'android',
   'bun',
   'chrome',
-  'chrome_mobile',
+  'chrome-android',
   'cloudflare',
   'deno',
   'edge',
   'electron',
   'firefox',
-  'firefox_mobile',
+  'firefox-android',
   'gas',
   'hermes',
   'ie',
@@ -28,9 +28,9 @@ var environments = [
   'ladybird',
   'node',
   'opera',
-  'opera_mobile',
+  'opera-android',
   'quest',
-  'react_native',
+  'react-native',
   'rhino',
   'safari',
   'samsung',
@@ -42,7 +42,7 @@ var columnHeaders = ['module', 'current'].concat(environments);
 
 for (var i = 0; i < columnHeaders.length; i++) {
   tableHeader.appendChild(createElement('th', {
-    innerHTML: columnHeaders[i].replace(/_/g, '<br />'),
+    innerHTML: columnHeaders[i].replace(/-/g, '<br />'),
   }));
 }
 

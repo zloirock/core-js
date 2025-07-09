@@ -240,7 +240,7 @@ export default {
   ],
   // https://github.com/mdn/browser-compat-data/blob/main/browsers/chrome_android.json
   // https://github.com/mdn/browser-compat-data/blob/main/docs/matching-browser-releases/README.md#version-numbers-for-chrome-for-android
-  ChromeToChromeMobile(chrome) {
+  ChromeToChromeAndroid(chrome) {
     return chrome <= 18 ? 18 : Math.max(chrome, 25);
   },
   // https://developer.samsung.com/browser/user-agent-string-format.html
@@ -249,7 +249,7 @@ export default {
   // https://github.com/mdn/browser-compat-data/blob/main/browsers/samsunginternet_android.json
   // https://en.wikipedia.org/wiki/Samsung_Browser#Version_history
   // https://github.com/mdn/browser-compat-data/blob/main/docs/matching-browser-releases/README.md#samsung-browser
-  ChromeMobileToSamsung: [
+  ChromeAndroidToSamsung: [
     [18, '1.0'],
     [28, '1.5'],
     [34, '2.0'],
@@ -393,7 +393,7 @@ export default {
   // https://help.opera.com/en/operas-archived-history/
   // https://github.com/operasoftware/devopera/blob/master/src/blog/_posts/2010-11-09-opera-mobile-10-1-beta-for-android-is-here.md
   // https://github.com/mdn/browser-compat-data/blob/main/browsers/opera_android.json
-  OperaToOperaMobile: [
+  OperaToOperaAndroid: [
     [10, 10],
     ['10.50', '10.1'],
     [11, 11],
@@ -404,7 +404,7 @@ export default {
   // https://get.geo.opera.com/pub/opera/android/
   // https://forums.opera.com/topic/26208/missing-android-apks-for-opera-for-android
   // https://forums.opera.com/category/20/opera-for-android
-  ChromeMobileToOperaMobile: [
+  ChromeAndroidToOperaAndroid: [
     [26, 14],
     [28, 15],
     [29, 16],
@@ -497,7 +497,7 @@ export default {
   // https://github.com/mdn/browser-compat-data/blob/main/browsers/oculus.json
   // https://whatmyuseragent.com/browser/browser-oculus-browser
   // Quest Browser follows Chromium major versions after 42, but skips some releases.
-  ChromeMobileToQuest: [
+  ChromeAndroidToQuest: [
     [57, '3.0'],
     [61, '4.0'],
     [66, '5.0'],
@@ -548,7 +548,7 @@ export default {
     [157, '157'],
   ],
   // https://github.com/mdn/browser-compat-data/blob/main/browsers/firefox_android.json
-  FirefoxToFirefoxMobile(firefox) {
+  FirefoxToFirefoxAndroid(firefox) {
     return Math.max(firefox, 4);
   },
   // https://github.com/oven-sh/bun/releases
