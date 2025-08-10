@@ -5,7 +5,7 @@ import builder from '@core-js/builder';
 import config from 'core-js-builder/config.js';
 
 const { script } = await builder({
-  modules: 'core-js/actual',
+  modules: 'actual',
   exclude: [/group-by/, 'es.typed-array.with'],
   targets: { node: 16 },
   format: 'esm',
