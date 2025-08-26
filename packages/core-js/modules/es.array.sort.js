@@ -20,10 +20,6 @@ var WEBKIT = require('../internals/environment-webkit-version');
 var defineProperty = Object.defineProperty;
 var nativeSort = uncurryThis([].sort);
 
-// IE8-
-var FAILS_ON_UNDEFINED = fails(function () {
-  [].sort(undefined);
-});
 // V8 bug
 var FAILS_ON_NULL = fails(function () {
   [].sort(null);
@@ -82,7 +78,7 @@ var ACCESSES_SINGLE_ELEMENT = STABLE_SORT && fails(function () {
   nativeSort(object, noop);
 });
 
-var FORCED = FAILS_ON_UNDEFINED || !FAILS_ON_NULL || !STRICT_METHOD || !STABLE_SORT || ACCESSES_SINGLE_ELEMENT;
+var FORCED = !FAILS_ON_NULL || !STRICT_METHOD || !STABLE_SORT || ACCESSES_SINGLE_ELEMENT;
 
 var getSortCompare = function (comparefn) {
   return function (x, y) {
