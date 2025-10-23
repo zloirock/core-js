@@ -1,3 +1,4 @@
+// types: proposals/string-replace-all
 'use strict';
 /* eslint-disable es/no-string-prototype-replaceall -- safe */
 var $ = require('../internals/export');
