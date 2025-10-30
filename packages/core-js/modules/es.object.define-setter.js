@@ -1,3 +1,4 @@
+// types: common/object-extend
 'use strict';
 var defineAccessor = require('../internals/object-define-accessor');
 
