@@ -1,4 +1,4 @@
-// types: common/object-extend
+// types: common/object-prototype-accessor-methods
 'use strict';
 var lookupAccessor = require('../internals/object-lookup-accessor');
 
