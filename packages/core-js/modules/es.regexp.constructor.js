@@ -123,7 +123,7 @@ var handleNCG = function (string) {
   var classReference = false;
   var char, next, end, ncg, name, nameKey, backreferences, backreference;
   for (; index < length; index++) {
-    char = charAt(string, index);
+    char = string[index];
     if (char === '\\') {
       char += charAt(string, ++index);
       // use `\x5c` for escaped backslash to avoid corruption by `\k<name>` to `\N` replacement below
