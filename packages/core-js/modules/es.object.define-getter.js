@@ -1,4 +1,4 @@
-// types: common/object-prototype-accessor-methods
+// types: annex-b/object-prototype-accessor-methods
 'use strict';
 var defineAccessor = require('../internals/object-define-accessor');
 
