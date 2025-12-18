@@ -22,8 +22,8 @@ core-js/es|stable|actual|full/array-buffer/transfer
 core-js/es|stable|actual|full/array-buffer/transfer-to-fixed-length
 ```
 
-> [!WARNING]
-> The `transfer` and `transferToFixedLength` polyfills require native support for transferring an `ArrayBuffer` with `structuredClone` or `MessageChannel`.
+## [TypeScript type definitions]({docs-version}/docs/typescript-type-definitions)
+[`@core-js/types/proposals/array-buffer-transfer`](https://github.com/zloirock/core-js/blob/v4-types/packages/core-js-types/src/base/proposals/array-buffer-transfer.d.ts)
 
 ## Examples
 ```js
