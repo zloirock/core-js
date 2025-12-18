@@ -13,8 +13,8 @@ class Map {
 }
 
 class WeakMap {
-  getOrInsert(key: object | nonRegisteredSymbol, value: any): any;
-  getOrInsertComputed(key: object | nonRegisteredSymbol, callbackfn: (key: any) => any): any;
+  getOrInsert(key: object | symbol, value: any): any;
+  getOrInsertComputed(key: object | symbol, callbackfn: (key: any) => any): any;
 }
 ```
 
@@ -27,8 +27,8 @@ core-js(-pure)/es|stable|actual|full/weak-map/get-or-insert
 core-js(-pure)/es|stable|actual|full/weak-map/get-or-insert-computed
 ```
 
-> [!WARNING]
-> Using a native symbol as a `WeakMap` key requires engine support for symbol keys in weak collections.
+## [TypeScript type definitions]({docs-version}/docs/typescript-type-definitions)
+[`@core-js/types/proposals/map-upsert`](https://github.com/zloirock/core-js/blob/v4-types/packages/core-js-types/src/base/proposals/map-upsert.d.ts)
 
 ## Examples
 ```js
