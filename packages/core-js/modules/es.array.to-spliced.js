@@ -1,4 +1,4 @@
-// types: proposals/change-array-by-copy
+// @types: proposals/change-array-by-copy
 'use strict';
 var $ = require('../internals/export');
 var apply = require('../internals/function-apply');
