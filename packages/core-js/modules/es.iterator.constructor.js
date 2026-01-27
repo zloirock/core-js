@@ -52,7 +52,7 @@ var defineIteratorPrototypeAccessor = function (key, value) {
 var HAS_ACCESSORS = (getOwnPropertyDescriptor(IteratorPrototype, TO_STRING_TAG) || {}).get;
 
 if (!HAS_ACCESSORS) {
-  // dependency: es.object.to-string
+  // @dependency: es.object.to-string
   defineIteratorPrototypeAccessor(TO_STRING_TAG, ITERATOR);
 }
 

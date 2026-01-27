@@ -4,7 +4,7 @@ var uncurryThis = require('../internals/function-uncurry-this');
 var toUSVString = require('../internals/to-usv-string');
 
 var fromCharCode = String.fromCharCode;
-// dependency: es.string.from-code-point
+// @dependency: es.string.from-code-point
 var fromCodePoint = getBuiltInStaticMethod('String', 'fromCodePoint');
 var $encodeURIComponent = encodeURIComponent;
 var $parseInt = parseInt;

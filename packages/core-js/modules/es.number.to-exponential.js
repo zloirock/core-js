@@ -13,7 +13,7 @@ var $isFinite = isFinite;
 var abs = Math.abs;
 var SUBNORMAL = 5 * Number.MIN_VALUE; // 2.5e-323, Bun 0.1.1 parses subnormal literals as zero
 var nativeToExponential = uncurryThis(1.1.toExponential);
-// dependency: es.string.repeat
+// @dependency: es.string.repeat
 var repeat = uncurryThis(getBuiltInPrototypeMethod('String', 'repeat'));
 var join = uncurryThis([].join);
 var charAt = uncurryThis(''.charAt);

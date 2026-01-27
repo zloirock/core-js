@@ -15,7 +15,7 @@ var V8_VERSION = require('../internals/environment-v8-version');
 var $Array = Array;
 // eslint-disable-next-line es/no-array-prototype-tosorted -- safe
 var nativeToSorted = $Array.prototype.toSorted;
-// dependency: es.array.sort
+// @dependency: es.array.sort
 var sort = getBuiltInPrototypeMethod('Array', 'sort');
 // V8 >= 10.6 uses `SetProperty` instead of `CreateDataPropertyOrThrow` for length 1 (and lengths above `kMaxFastArrayLength`).
 // Probing with an indexed accessor on `Array.prototype` or `Object.prototype` invalidates V8's `NoElements` protector.

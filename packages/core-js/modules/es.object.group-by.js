@@ -30,9 +30,9 @@ $({ target: 'Object', stat: true, forced: DOES_NOT_WORK_WITH_PRIMITIVES }, {
     var obj = create(null);
     var protoGroup;
     var k = 0;
-    // dependency: es.array.iterator
-    // dependency: es.string.iterator
-    // dependency: web.dom-collections.iterator
+    // @dependency: es.array.iterator
+    // @dependency: es.string.iterator
+    // @dependency: web.dom-collections.iterator
     iterate(items, function (value) {
       var key = toPropertyKey(callbackfn(value, k++));
       // Safari <= 5.1 has an own `__proto__` even on `create(null)`.
