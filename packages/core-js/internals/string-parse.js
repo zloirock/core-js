@@ -5,7 +5,7 @@ var uncurryThis = require('../internals/function-uncurry-this');
 var hexDigitToInt = require('../internals/hex-digit-to-int');
 
 var fromCharCode = String.fromCharCode;
-// dependency: es.string.from-code-point
+// @dependency: es.string.from-code-point
 var fromCodePoint = getBuiltInStaticMethod('String', 'fromCodePoint');
 var charCodeAt = uncurryThis(''.charCodeAt);
 var stringIndexOf = uncurryThis(''.indexOf);

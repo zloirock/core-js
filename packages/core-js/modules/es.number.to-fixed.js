@@ -10,7 +10,7 @@ var fails = require('../internals/fails');
 var $RangeError = RangeError;
 var $String = String;
 var SUBNORMAL = 1023 * Number.MIN_VALUE; // 5.054e-321, Bun 0.1.1 parses subnormal literals as zero
-// dependency: es.string.repeat
+// @dependency: es.string.repeat
 var repeat = uncurryThis(getBuiltInPrototypeMethod('String', 'repeat'));
 var join = uncurryThis([].join);
 var stringSlice = uncurryThis(''.slice);
