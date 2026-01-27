@@ -1,4 +1,4 @@
-// types: web/queue-microtask
+// @types: web/queue-microtask
 'use strict';
 var $ = require('../internals/export');
 var microtaskModule = require('../internals/microtask');
