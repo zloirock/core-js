@@ -1,4 +1,5 @@
 node_modules/
+__tmp__/
 *.log
 .*
 /AGENTS.md
