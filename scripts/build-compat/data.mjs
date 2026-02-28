@@ -10,6 +10,7 @@ const { hasOwn } = Object;
 for (const scope of [data, external]) {
   for (const [key, module] of Object.entries(scope)) {
     const { chrome, ie } = module;
+    const nonModulesExternal = scope === external && key !== 'modules';
 
     function map(mappingKey) {
       const [engine, targetKey] = mappingKey.split('To')
@@ -28,7 +29,7 @@ for (const scope of [data, external]) {
       }
     }
 
-    if (/^(?:es|esnext)\./.test(key)) {
+    if (nonModulesExternal || /^(?:es|esnext)\./.test(key)) {
       map('ChromeToDeno');
       map('ChromeToNode');
     }
@@ -63,7 +64,7 @@ for (const scope of [data, external]) {
     }
     map('ChromeAndroidToSamsung');
     map('ChromeAndroidToYandexAndroid');
-    if (/^(?:es|esnext)\./.test(key)) {
+    if (nonModulesExternal || /^(?:es|esnext)\./.test(key)) {
       map('SafariToBun');
     }
     map('FirefoxToFirefoxAndroid');
