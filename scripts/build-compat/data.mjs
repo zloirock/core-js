@@ -12,6 +12,7 @@ for (const scope of [data, external]) {
     // Renamed modules share entries. Keep explicit exclusions until each name has been mapped.
     const module = { ...entry };
     const { chrome, ie } = module;
+    const nonModulesExternal = scope === external && key !== 'modules';
 
     function map(mappingKey) {
       const [engine, targetKey] = mappingKey.split('To')
@@ -30,7 +31,7 @@ for (const scope of [data, external]) {
       }
     }
 
-    if (/^(?:es|esnext)\./.test(key)) {
+    if (nonModulesExternal || /^(?:es|esnext)\./.test(key)) {
       map('ChromeToCloudflare');
       map('ChromeToDeno');
       map('ChromeToGas');
@@ -60,7 +61,7 @@ for (const scope of [data, external]) {
     map('ChromeAndroidToQuest');
     map('ChromeAndroidToSamsung');
     map('ChromeAndroidToYandexAndroid');
-    if (/^(?:es|esnext)\./.test(key)) {
+    if (nonModulesExternal || /^(?:es|esnext)\./.test(key)) {
       map('SafariToBun');
     }
     map('FirefoxToFirefoxAndroid');
