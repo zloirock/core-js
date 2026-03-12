@@ -59,8 +59,7 @@ QUnit.test('Iterator#includes', assert => {
     assert.true(it.closed, `iterator closes on skippedElements ${ skippedElements }`);
   }
 
-  {
-    assert.throws(() => includes.call(undefined, 1), TypeError, 'non-object this #1');
-    assert.throws(() => includes.call(null, 1), TypeError, 'non-object this #2');
-  }
+  // invalid this
+  assert.throws(() => includes.call(undefined, 1), TypeError, 'non-object this #1');
+  assert.throws(() => includes.call(null, 1), TypeError, 'non-object this #2');
 });
