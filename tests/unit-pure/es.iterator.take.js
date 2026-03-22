@@ -35,6 +35,21 @@ QUnit.test('Iterator#take', assert => {
   });
   assert.arrayEqual(take.call(limited, 2).toArray(), [1, 2], 'limited');
   assert.true(limited.closed, 'take closes iterator when the limit is reached');
+  // .return() on wrapper propagates to underlying iterator
+  {
+    let returnCount = 0;
+    const it2 = createIterator([1, 2, 3], {
+      return() {
+        returnCount++;
+        return { done: true, value: undefined };
+      },
+    });
+    const taken = take.call(it2, 2);
+    taken.next();
+    taken.return();
+    assert.same(returnCount, 1, '.return() on taken iterator propagates to underlying');
+  }
+
   // https://issues.chromium.org/issues/336839115
   const invalid = take.call({ next: null }, 1);
   assert.throws(() => invalid.next(), TypeError, '`next` is validated lazily');

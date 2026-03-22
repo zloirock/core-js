@@ -41,4 +41,30 @@ QUnit.test('Iterator#every', assert => {
   });
   assert.false(every.call(stopped, value => value !== 1), 'early exit');
   assert.true(stopped.closed, 'every closes iterator on early exit');
+
+  // .return() called on early exit (predicate returns false)
+  {
+    let returnCount = 0;
+    const it2 = createIterator([1, 2, 3], {
+      return() {
+        returnCount++;
+        return { done: true, value: undefined };
+      },
+    });
+    every.call(it2, value => value < 2);
+    assert.same(returnCount, 1, '.return() called when predicate returns false');
+  }
+
+  // .return() called when callback throws during iteration
+  {
+    let returnCount = 0;
+    const it3 = createIterator([1, 2, 3], {
+      return() {
+        returnCount++;
+        return { done: true, value: undefined };
+      },
+    });
+    assert.throws(() => every.call(it3, () => { throw new Error('test'); }), Error);
+    assert.same(returnCount, 1, '.return() called when callback throws');
+  }
 });
