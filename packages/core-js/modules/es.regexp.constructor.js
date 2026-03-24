@@ -24,7 +24,6 @@ var defineBuiltInAccessor = require('../internals/define-built-in-accessor');
 var fails = require('../internals/fails');
 var hasOwn = require('../internals/has-own-property');
 var InternalStateModule = require('../internals/internal-state');
-var setSpecies = require('../internals/set-species');
 var wellKnownSymbol = require('../internals/well-known-symbol');
 var UNSUPPORTED_DOT_ALL = require('../internals/regexp-unsupported-dot-all');
 var UNSUPPORTED_NCG = require('../internals/regexp-unsupported-ncg');
@@ -265,6 +264,3 @@ if (FORCED) {
 }
 
 if (PATCH_SOURCE) defineBuiltInAccessor(RegExpPrototype, 'source', sourceAccessor);
-
-// https://tc39.es/ecma262/#sec-get-regexp-%symbol.species%
-setSpecies('RegExp');
