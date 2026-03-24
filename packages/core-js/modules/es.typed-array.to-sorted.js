@@ -9,6 +9,7 @@ var getTypedArrayConstructor = require('../internals/get-typed-array-constructor
 var arrayFromConstructorAndList = require('../internals/array-from-constructor-and-list');
 var fails = require('../internals/fails');
 
+// @dependency: es.typed-array.sort
 var sort = uncurryThis(Int8Array.prototype.sort);
 var Float16Array = globalThis.Float16Array;
 
