@@ -71,6 +71,7 @@ fixRegExpWellKnownSymbolLogic('split', function (SPLIT, nativeSplit, _, nonDeleg
     function (string, limit) {
       var rx = anObject(this);
       var S = toString(string);
+      // @dependency: es.regexp.species
       var C = speciesConstructor(rx, RegExp);
       var flags = toString(getRegExpFlags(rx));
       var unicodeMatching = !!~stringIndexOf(flags, 'u') || !!~stringIndexOf(flags, 'v');
