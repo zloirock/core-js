@@ -230,7 +230,7 @@ for (const [targets, engine, version] of [
 ]) {
   throws(() => targetsParser(targets), {
     name: 'RangeError',
-    message: `Invalid version "${ version }" for "${ engine }"`,
+    message: new RegExp(`^Invalid version "${ version }" for "${ engine }"`),
   }, 'invalid version identifies the engine and value');
 }
 
@@ -265,5 +265,41 @@ deepEqual(targetsParser({ esmodules: 'intersect', ladybird: '2026.48.2' }), new 
 deepEqual(targetsParser({ esmodules: 'intersect', ladybird: '2026.47.0' }), new Map([
   ['ladybird', '2026.47.7'],
 ]), 'ladybird target raised to esmodules minimum');
+
+// "latest" / Safari Technology Preview keywords map to a sentinel above any real version
+deepEqual(targetsParser({ safari: 'TP' }), new Map([
+  ['safari', '999999'],
+]), 'safari: TP -> latest sentinel');
+
+deepEqual(targetsParser({ safari: 'tp' }), new Map([
+  ['safari', '999999'],
+]), 'safari: tp (lowercase) -> latest sentinel');
+
+deepEqual(targetsParser({ safari: 'latest' }), new Map([
+  ['safari', '999999'],
+]), 'safari: latest -> latest sentinel');
+
+deepEqual(targetsParser({ chrome: 'LATEST' }), new Map([
+  ['chrome', '999999'],
+]), 'chrome: LATEST (uppercase) -> latest sentinel');
+
+deepEqual(targetsParser('safari TP'), new Map([
+  ['safari', '999999'],
+]), 'browserslist query "safari TP" -> latest sentinel');
+
+deepEqual(targetsParser({ safari: 'TP', ie: 11 }), new Map([
+  ['ie', '11'],
+  ['safari', '999999'],
+]), 'mixed: TP coexists with numeric versions');
+
+throws(() => targetsParser({ safari: 'no!' }), {
+  name: 'RangeError',
+  message: /Invalid version "no!" for "safari"/,
+}, 'unknown non-numeric version -> clear error');
+
+throws(() => targetsParser({ chrome: 'beta' }), {
+  name: 'RangeError',
+  message: /Invalid version "beta" for "chrome"/,
+}, 'unknown non-numeric version on different engine -> clear error');
 
 echo(chalk.green('targets parser tested'));
