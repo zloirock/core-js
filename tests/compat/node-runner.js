@@ -5,6 +5,6 @@ require('./compat-data');
 require('./common-runner');
 
 var results = global.runTests();
-if (process.argv.indexOf('json') !== -1) {
+if (process.argv.includes('json')) {
   console.log(JSON.stringify(results, null, '  '));
 } else global.showResults('node', console.log, results);
