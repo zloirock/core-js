@@ -28,9 +28,12 @@ async function getCloudflareChromeVersion() {
   return modernV8ToChrome(match.groups.v8);
 }
 
-async function getFromMDN(name) {
-  const { browsers } = await get(`https://raw.githubusercontent.com/mdn/browser-compat-data/main/browsers/${ name }.json`);
-  return browsers[name].releases;
+async function getFromMDN(name, branch = 'mdn/browser-compat-data/main') {
+  const {
+    // eslint-disable-next-line unicorn/no-unreadable-object-destructuring -- ok
+    browsers: { [name]: { releases } },
+  } = await get(`https://raw.githubusercontent.com/${ branch }/browsers/${ name }.json`);
+  return releases;
 }
 
 function getLatest(releases) {
@@ -40,13 +43,15 @@ function getLatest(releases) {
   return { engine: releases[version].engine_version, version };
 }
 
-async function getLatestFromMDN(name) {
-  return getLatest(await getFromMDN(name));
+async function getLatestFromMDN(name, branch) {
+  return getLatest(await getFromMDN(name, branch));
 }
 
 async function getLatestFromBaselineBrowserMapping(name) {
-  const browsers = await get('https://web-platform-dx.github.io/baseline-browser-mapping/with_downstream/all_versions_object.json');
-  return getLatest(browsers[name]);
+  const {
+    [name]: releases,
+  } = await get('https://web-platform-dx.github.io/baseline-browser-mapping/with_downstream/all_versions_object.json');
+  return getLatest(releases);
 }
 
 function modernV8ToChrome(string) {

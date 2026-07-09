@@ -1,3 +1,4 @@
+/* eslint-disable unicorn/no-unnecessary-splice -- testing */
 import { FIREFOX_ARRAY_CONSTRUCTOR_BUG, MAX_SAFE_INTEGER, REDEFINABLE_ARRAY_LENGTH_DESCRIPTOR } from '../helpers/constants.js';
 import { createSpeciesShrinkingArray } from '../helpers/helpers.js';
 
