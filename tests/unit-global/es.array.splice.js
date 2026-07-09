@@ -1,3 +1,4 @@
+/* eslint-disable unicorn/no-unnecessary-splice -- testing */
 import { MAX_SAFE_INTEGER, PROTO, REDEFINABLE_ARRAY_LENGTH_DESCRIPTOR } from '../helpers/constants.js';
 import { createSpeciesShrinkingArray } from '../helpers/helpers.js';
 
