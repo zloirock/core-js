@@ -1,9 +1,20 @@
-# Compatibility probes
+# compat tests
 
-`tests.js` must parse as ES3 on every engine. A syntax error disables the entire suite. Probe modern built-ins inside the checks themselves. The [runtime](../../packages/core-js/AGENTS.md) has tighter restrictions on built-ins.
+Runtime feature-detection probes backing the data of `@core-js/compat`, plus one runner per engine.
 
-- Return a truthy value only for usable native behavior. Where an engine shipped a broken implementation, exercise the defect and link its report. An array of checks must pass in full.
-- Match names to `packages/core-js-compat/src/data.mjs`. An `esnext.` alias can share an `es.` probe. Review existing exceptions in `tests/compat-data/tests-coverage.mjs` before diagnosing gaps.
-- Rebuild `compat-data.js` with `npm run prepare` and check both directions with `npm run test-compat-data`. The data and mapping sources are in [core-js-compat](../../packages/core-js-compat/AGENTS.md).
-- Node-side `*-adapter.mjs` scripts run under `zx`; target-engine runners and probes run without `zx`.
-- For individual engines use the [runner map](../AGENTS.md#map) and [measurement instructions](../../CONTRIBUTING.md#how-to-update-core-js-compat-data). Use `index.html` in browsers. For JSON output see `npm run compat-node json`, `npm run compat-deno json`, `npm run compat-cloudflare -- json` and `npm run compat-gas -- json`. The Apps Script setup is in `gas-adapter.mjs`.
+## Target environment
+
+Same syntax tier as the polyfill code - engines about IE11, ES5, as described in `packages/core-js/AGENTS.md` - because the probes have to run wherever the data is measured, down to the oldest engine in the table. The opposite holds for built-ins: unlike the polyfill sources, a probe is *supposed* to touch the modern ones, and the lint config allows it exactly here.
+
+`tests.js` runs under Node, Bun, Deno, Hermes and Rhino through the runners below, and in browsers through `browsers-runner.js` and `index.html`.
+
+Older versions in `data.mjs` are recorded history, not a target: they do not lower the bar for this file.
+
+Getting the syntax wrong here costs more than elsewhere - a parse error does not fail one probe, it kills the entire run for that engine.
+
+## Rules
+
+- A probe returns a truthy value when the engine's implementation is good enough to use. Presence is enough only where no engine ever shipped it broken; everywhere else the probe exercises the behavior that was wrong somewhere, with a link to the bug it stands for. Data that claims support for a broken implementation is worse than no data at all
+- Every module added to `packages/core-js-compat/src/data.mjs` needs a probe here under the same module name, and the check runs both ways: a probe with no data entry fails too. An `esnext.` module may be covered by its `es.` probe
+- `compat-data.js` and `rhino.jar` are generated or fetched and gitignored; the `*-adapter.mjs` files, `common-runner.js` and `index.html` are runner plumbing, and a new runner file also has to be listed in `metadata.json`
+- Validate the data with `npm run test-compat-data`. To measure an engine, run its probe script with that engine installed: `npm run compat-node`, `compat-bun`, `compat-deno`, and `compat-hermes` / `compat-rhino` with the path to the binary or the jar as an argument. `npm run compat-node json` and `compat-deno json` print the result as JSON instead of a report; browsers are measured by opening `index.html`

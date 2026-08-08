@@ -9,7 +9,6 @@ import { promisify } from 'node:util';
 const exec = promisify(childProcess.exec);
 // a branch name goes to a command as an argument, never through a shell: git allows `$`, `;`, `(`, quotes and alike in it
 const execFile = promisify(childProcess.execFile);
-const utf8 = new TextDecoder();
 
 const BABEL_PATH = 'website/node_modules/@babel/standalone/babel.min.js';
 const BUNDLE_NAME = 'core-js-bundle.js';
@@ -18,6 +17,9 @@ const BUNDLE_NAMES = [BUNDLE_NAME, ESMODULES_BUNDLE_NAME];
 // `Build bundles` of a push takes a minute or two
 const BUNDLES_TIMEOUT = 5 * 60e3;
 const BUNDLES_POLL = 5e3;
+
+// agent instruction files live next to the blog posts, but are not content
+const NOT_BLOG_POSTS = new Set(['AGENTS.md', 'CLAUDE.md']);
 
 export async function isExists(target) {
   try {
@@ -32,11 +34,9 @@ export async function hasDocs(version, execDir) {
   const target = version.branch ? `origin/${ version.branch }` : version.tag;
   console.log(`Checking if docs exist in "${ target }"...`);
   try {
-    const { stdout } = await execFile('git', ['ls-tree', '-r', '--name-only', target, 'docs/web/docs/'], { cwd: execDir, timeout: 60_000 });
+    const { stdout } = await execFile('git', ['ls-tree', '-r', '--name-only', target, 'docs/web/docs/'], { cwd: execDir });
     if (stdout) return;
-  } catch (error) {
-    if (error.killed) throw error;
-  }
+  } catch { /* a missing ref */ }
   throw new Error(`Docs not found in "${ target }".`);
 }
 
@@ -45,7 +45,7 @@ export async function installDependencies(execDir, reinstall = false) {
   console.time('Installed dependencies');
   const nodeModulesPath = join(execDir, 'node_modules');
   if (reinstall || !await isExists(nodeModulesPath)) {
-    await exec('npm ci', { cwd: execDir, timeout: 30 * 60_000 });
+    await exec('npm ci', { cwd: execDir });
   }
   console.timeEnd('Installed dependencies');
 }
@@ -70,7 +70,7 @@ export async function copyBlogPosts(srcDir) {
   await mkdir(toDir, { recursive: true });
   const targetEntries = await readdir(toDir, { withFileTypes: true });
   const postNames = new Set(sourceEntries
-    .filter(entry => entry.isFile() && entry.name.endsWith('.md') && entry.name !== 'AGENTS.md')
+    .filter(entry => entry.isFile() && entry.name.endsWith('.md') && !NOT_BLOG_POSTS.has(entry.name))
     .map(({ name }) => name));
   // remove stale copies before writing so case-only renames do not unlink the new file on case-insensitive filesystems
   await Promise.all(targetEntries
@@ -89,7 +89,7 @@ export async function copyCommonFiles(srcDir, branch) {
     ['CONTRIBUTING.md', 'contributing.md'],
     ['SECURITY.md', 'security.md'],
   ].map(async ([from, to]) => {
-    const content = utf8.decode(await readFile(join(srcDir, from)));
+    const content = await readFile(join(srcDir, from), 'utf8');
     // these files link other repository files by relative paths, the site build resolves them on GitHub
     const meta = `---\nrepoPath: ${ JSON.stringify(from) }\nrepoBranch: ${ JSON.stringify(branch) }\n---\n`;
     await writeFile(join(toDir, to), meta + content);
@@ -135,7 +135,7 @@ async function cacheBundles(fromDir, toDir) {
 
 export async function buildAndCopyCoreJS(version, srcDir, cacheDir = null, checkout = false) {
   async function bundlePackage(esModules) {
-    await exec(`npm run bundle-package${ esModules ? ' esmodules' : '' }`, { cwd: srcDir, timeout: 15 * 60_000 });
+    await exec(`npm run bundle-package${ esModules ? ' esmodules' : '' }`, { cwd: srcDir });
     const bundleName = esModules ? ESMODULES_BUNDLE_NAME : BUNDLE_NAME;
     const srcPath = join(srcDir, 'packages/core-js-bundle/minified.js');
     const destPath = join(destBundleDir, bundleName);
@@ -149,7 +149,7 @@ export async function buildAndCopyCoreJS(version, srcDir, cacheDir = null, check
   async function isCached() {
     // `Build bundles` uploads only branches with such names, for others there is nothing to wait for
     if (!version.branch || !/^[\w\-./]+$/.test(version.branch)) return hasCachedBundles(targetBundlePath);
-    const { stdout } = await execFile('git', ['rev-parse', `origin/${ version.branch }`], { cwd: srcDir, timeout: 60_000 });
+    const { stdout } = await execFile('git', ['rev-parse', `origin/${ version.branch }`], { cwd: srcDir });
     const commit = stdout.trim();
     const hadCache = await hasCachedBundles(targetBundlePath);
     for (let waited = 0; waited < BUNDLES_TIMEOUT; waited += BUNDLES_POLL) {
@@ -200,7 +200,7 @@ export async function buildAndCopyCoreJS(version, srcDir, cacheDir = null, check
 }
 
 export async function checkoutVersion(version, execDir) {
-  await execFile('git', ['checkout', version.branch ? `origin/${ version.branch }` : version.tag], { cwd: execDir, timeout: 10 * 60_000 });
+  await execFile('git', ['checkout', version.branch ? `origin/${ version.branch }` : version.tag], { cwd: execDir });
 }
 
 export async function buildWeb(branch, execDir) {
@@ -208,7 +208,7 @@ export async function buildWeb(branch, execDir) {
   console.time('Built web');
   const args = ['run', 'build-website'];
   if (branch) args.push(`branch=${ branch }`);
-  const stdout = await execFile('npm', args, { cwd: execDir, timeout: 15 * 60_000 });
+  const stdout = await execFile('npm', args, { cwd: execDir });
   console.timeEnd('Built web');
   return stdout;
 }
@@ -216,7 +216,7 @@ export async function buildWeb(branch, execDir) {
 export async function getCurrentBranch(execDir) {
   console.log('Getting current branch...');
   console.time('Got current branch');
-  const { stdout } = await exec('git rev-parse --abbrev-ref HEAD', { cwd: execDir, timeout: 60_000 });
+  const { stdout } = await exec('git rev-parse --abbrev-ref HEAD', { cwd: execDir });
   console.timeEnd('Got current branch');
   return stdout.trim();
 }
@@ -228,39 +228,22 @@ export function getBranchPreviewName(branch) {
 }
 
 // the default version by its path: the directory of its pages and the prefix of their URLs, not its label
-export async function getDefaultVersion(versionFile) {
-  const [version] = expandVersionsConfig(await readJSON(versionFile));
-  return version.path;
+export async function getDefaultVersion(versionFile, defaultVersion = null) {
+  if (defaultVersion) return defaultVersion;
+
+  const versions = await readJSON(versionFile);
+  const version = versions.find(v => v.default);
+  return version?.path ?? version?.label;
 }
 
 export async function readJSON(filePath) {
-  const buffer = await readFile(filePath);
-  return JSON.parse(utf8.decode(buffer));
-}
-
-export function isNonEmptyString(value) {
-  return typeof value === 'string' && value.trim() !== '';
+  const buffer = await readFile(filePath, 'utf8');
+  return JSON.parse(buffer);
 }
 
 export function expandVersionsConfig(config) {
-  if (!Array.isArray(config)) throw new Error('Expected an array in versions.json');
-  // The unversioned docs alias and the blog already occupy these directories.
-  const paths = new Set(['docs', 'blog']);
   let defaultIndex = null;
-  const $config = config.map((version, index) => {
-    const at = `versions.json[${ index }]`;
-    if (!isNonEmptyString(version?.label)) throw new Error(`Expected a non-empty string at ${ at }.label`);
-    const { label, branch, path = label, tag, default: $default } = version;
-    if ((branch === undefined) === (tag === undefined) || !isNonEmptyString(branch ?? tag)) {
-      throw new Error(`Expected exactly one non-empty branch or tag at ${ at }`);
-    }
-    // The path is used verbatim as both a directory name and a single URL segment.
-    if (!isNonEmptyString(path) || path !== path.trim() || path === '.' || path === '..' || /[\p{Cc}"#$%&/:<>?\\]/u.test(path)) {
-      throw new Error(`Invalid version path at ${ at }.path: ${ JSON.stringify(path) }`);
-    }
-    if (paths.has(path)) throw new Error(`Duplicate or reserved path at ${ at }.path: ${ path }`);
-    paths.add(path);
-    if ($default !== undefined && typeof $default !== 'boolean') throw new Error(`Expected a boolean at ${ at }.default`);
+  const $config = config.map(({ label, branch, path = label, tag, default: $default }, index) => {
     if ($default) {
       if (defaultIndex !== null) throw new Error('Duplicate default');
       defaultIndex = index;

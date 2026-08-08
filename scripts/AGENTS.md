@@ -1,32 +1,54 @@
-# Scripts
+# scripts
+
+Build, bundling and maintenance scripts for the monorepo.
 
 ## Target environment
 
-Scripts follow the [tooling baseline](../AGENTS.md#target-environment). The locked `npm-run-all2` requires Node `^22.22.2 || ^24.15.0 || >=26.0.0` for composites such as `npm test`, `npm run lint` and `npm run bundle`, and dependencies of some runners can require newer Node releases.
+Node `^22.18.0 || >=24.11.0`, running under `zx` through the `zxi` bootstrap:
 
-Use the root npm commands. For a zx script the bootstrap is `npm run zxi [time] [cd] path/to/script.mjs [-- -- args...]`.
+```sh
+npm run zxi [time] [cd] path/to/script.mjs
+```
 
-- Pass a repository-relative path. `time` prints elapsed time, `cd` switches to the script directory before execution, and `-- --` passes following arguments verbatim into `argv._`.
-- `zxi.mjs` installs dependencies from a local `package.json` and prefers its binaries. Use ambient zx globals without importing them. `fs` includes fs-extra and `glob` uses globby. Check `globalsZX` in `tests/eslint/eslint.config.js` before using another global.
-- Check behavior before replacing a `node:fs` call: `fs.remove` is always recursive and forced, and `fs.realpath` is not the native one (it keeps input case on macOS and 8.3 names on Windows), so use `fs.promises.realpath` when comparing against a natively resolved path.
-- `$.verbose` is on, so `fetch` logs request headers and bodies to `stderr`; set `$.verbose = false` before sending credentials.
-- Keep `prepare-monorepo.mjs`, `pages-branches.mjs` and `check-v8-fast-mode.mjs` runnable with plain Node; the Pages workflow invokes `pages-branches.mjs` directly, and webpack loads `bundle-tests/webpack.config.js` without `zx`.
-- `npm run prepare-monorepo` removes installed dependencies in the directories it manages and runs a root install. Use it for setup. `npm run refresh` also updates dependencies and runs the test pipeline.
+That means, inside such a script:
+
+- `zx` globals (`$`, `fs`, `path`, `glob`, `chalk`, `argv`, `echo`, `cd`, ...) are ambient - do not import them
+- `$.verbose` is on
+- if the script's own directory contains a `package.json`, `zxi` installs its dependencies first and prefers its local binaries
+- `time` prints the duration, `cd` runs the script with its own directory as the working directory
+
+The path is resolved against the repository root, not the current directory, so `zxi` is run from the root and given a root-relative path.
+
+Not everything here is a zx script: `prepare-monorepo.mjs` runs before dependencies exist, so it uses only `node:` builtins and plain `node`.
 
 ## The generation pipeline
 
-`npm run prepare` runs `prepare.mjs` in dependency order.
+`prepare.mjs` is the whole of `npm run prepare`, and the order is a dependency chain, not a preference:
 
-1. `build-indexes.mjs` writes the [generated runtime indexes](../packages/core-js/AGENTS.md#entry-points) in compat module order and both QUnit indexes from the test directories.
-2. `clean-and-copy.mjs` clears test bundles and generated pure files, rebuilds `features/` aliases from `full/`, copies the runtime and applies pure overrides. Keep the two flavors' instructions separate. It also distributes licenses and copies the runtime install script into the bundle package.
-3. `build-compat/` (`npm run build-compat`) reads those entries and the [compat sources](../packages/core-js-compat/AGENTS.md) to build the package JSON data and `tests/compat/compat-data.js`.
+- `clean.mjs` deletes what the following steps regenerate - the entry layers of `packages/core-js`, the test bundles, and everything in `packages/core-js-pure` outside a whitelist of hand-written files. A new hand-written file there has to join that whitelist or it disappears on the next prepare. No script of its own, it only runs as part of prepare
+- `build-entries-and-types/` (`npm run build-entries`) turns the feature registry into the entry points and `entries.json`; it has its own `AGENTS.md`
+- `copy.mjs` copies `core-js` into `core-js-pure`, lays `override/` over the result, and distributes `LICENSE` to every package. Also has no script of its own
+- `build-compat/` (`npm run build-compat`) generates the `.json` of `@core-js/compat` from its `src/*.mjs`, plus `tests/compat/compat-data.js`. It runs last because it reads the `entries.json` that `build-entries-and-types/` wrote
 
-## Bundles and maintenance
+Type definitions come from that same directory (`npm run build-types`), but not from this pipeline - they are built in the lint gate.
 
-- `npm run bundle` runs `bundle-package` then `bundle-tests`. The latter copies the regular library bundle into `tests/bundles/` alongside the QUnit assets and webpack test bundles.
-- `bundle-package/` builds the [browser package](../packages/core-js-bundle/AGENTS.md). `esmodules` changes the targets but reuses the filenames. Pass distinct `bundled-name` and `minified-name` values to keep both variants.
-- `npm run bundle-package -- deno` writes the tracked `deno/corejs/index.js`. Preserve the Deno exclusions for compatibility with its original API.
-- `npm run build-url-idna-data` regenerates the Unicode tables independently of `prepare`. Set `UCD_DIR` for local inputs.
-- `npm run check` groups the V8 checks, unused module report, online compatibility mapping check and dependency report. Inspect their output. Run `npm run check-actions` separately for workflow dependencies.
-- `npm run update-version` updates version references across packages and documentation. `npm run downloads` reports download statistics and `npm run usage` measures usage in a browser.
-- Use green for phase lines, cyan for labels, paths and numbers, yellow for rewrites and red for failures.
+## The rest
+
+Run them through the npm script, never with a bare `node` - the bootstrap is what supplies the ambient globals and the local dependencies. Several script names do not match their file names, which is the other reason not to guess.
+
+- `zxi.mjs` (`npm run zxi`) - the bootstrap described above
+- `prepare-monorepo.mjs` (`npm run prepare-monorepo`, alias `p`) - the dependency side: wipes `node_modules`, copies `package.tpl.json` to `package.json`, installs
+- `bundle-package/` (`npm run bundle-package`) - the browser bundle of the library, plain and minified. The modern variant is a second run, `npm run bundle-package esmodules`; the full set of shipped bundles is both
+- `bundle-tests/` (`npm run bundle-tests`, or `bundle-tests-unit` and `bundle-e2e-usage-pure` separately) - the QUnit and e2e bundles under `tests/bundles/`, and the index files that list what goes into them. `npm run bundle` is this plus `bundle-package`
+- `check-unused-modules.mjs` (`npm run check-unused-modules`) - reports modules, internals and pure overrides that nothing references. It prints its findings without failing
+- `check-compat-data-mapping.mjs` (`npm run check-mapping`) - compares the compat data against upstream release histories, so it goes online
+- `check-dependencies/` (`npm run check-dependencies`) - reports outdated dependencies of every workspace, printing a table per package and failing nothing
+- `check-actions/` (`npm run check-actions`) - checks the GitHub Actions versions; the one check that `npm run check` leaves out
+- `update-version.mjs` (`npm run update-version`, alias `u`) - the version bump: rewrites the version and the year wherever they are spelled out, from the READMEs and `CHANGELOG.md` to `LICENSE`, the shared store of the runtime and the docs
+- `prepublish.mjs` (runs as the first half of `npm run publish`) - the release gate; among other things it refuses to publish while the by-versions data still carries an `unreleased` bucket
+- `downloads-by-versions.mjs` (`npm run downloads`) - npm download statistics grouped by version
+- `usage/` (`npm run usage`) - measures core-js usage across the top sites, with a real browser
+
+## Rules
+
+- Console output convention: phase lines on green, labels, file names and numbers in cyan, rewrites in yellow, failures in red; no plain white base

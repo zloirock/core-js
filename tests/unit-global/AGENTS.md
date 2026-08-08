@@ -1,10 +1,20 @@
-# Global unit tests
+# unit-global
 
-QUnit tests exercise the installed built-ins. These conventions also govern [pure tests](../unit-pure/AGENTS.md).
+QUnit unit tests for the global flavor: one file per polyfill module, named after it, asserting the behavior the specification requires of the installed built-in. A few dozen files carry a module name that no longer exists - the ES5-era built-ins the baseline assumes rather than polyfills - and they stay to pin the behavior the library relies on. These conventions also govern `tests/unit-pure/`, which documents only what differs.
 
-- Use modern syntax supported by the root Babel config. The same test bundles run on Node, Bun, Deno and legacy browsers. Follow [the rebuild steps](../AGENTS.md#before-running) before running them.
-- Use one `.js` file per module. Only names starting with `es.`, `esnext.`, `web.` or `helpers.` enter the generated `index.js`. Rebuild it with `npm run prepare` after adding or renaming files.
-- Start method tests with shape assertions for callability, arity, name, native appearance and enumerability. Then assert behavior against the specification, including failures.
-- Use the assertions in `tests/helpers/qunit-helpers.js`, fixture builders in `tests/helpers/helpers.js` and shared engine flags in `tests/helpers/constants.js`. Helpers also serve pure tests, so keep them free of modern built-in assumptions.
-- Verify that the changed path actually ran. A working native can mask a polyfill defect. Check the relevant engine or a controlled environment with the native absent or broken.
-- The Node runner in `tests/unit-node/runner.mjs` also loads `structured-clone.mjs`. Its global QUnit runs use the package alone and the package followed by the regular bundle. Use the [browser runners](../unit-karma/AGENTS.md) to check the bundles separately.
+## Target environment
+
+Modern syntax, transpiled to ES5 by Babel before running - the same file is executed in Node, in browsers through Karma and Playwright, and in Bun, so nothing here may depend on one of them. `tests/helpers/` is shared with the pure tests and is therefore held to their restrictions, which is why a helper cannot reach for a modern built-in.
+
+Run with `npm run test-unit-node`, `npm run test-unit-karma` or `npm run test-unit-bun`; each builds the bundles it needs. The karma legs additionally load the pre-built `core-js-bundle`, so after changing runtime code run `npm run bundle` rather than the suite alone.
+
+## Conventions
+
+- The file name is the module name. It has to start with `es.`, `esnext.`, `web.` or `helpers.`, because the generated index only imports files matching that shape - a test named anything else is silently never run
+- `index.js` is generated from the directory listing and gitignored
+- A test for a method opens by pinning its shape - that it is a function, its arity, its name, that it looks native, and that it is non-enumerable - and only then asserts behavior. What is not a method pins whatever shape it has instead: that a constructor is an object, that a well-known symbol sits on the prototype non-enumerably
+- Assertions come from `tests/helpers/qunit-helpers.js`: `arity`, `name`, `looksNative`, `nonEnumerable`, `nonConfigurable`, `nonWritable`, `isFunction`, `isIterable`, `isIterator`, `arrayEqual`, `closeTo`, `same`, `notSame`, `avoid`, `required` and the rest. Use them instead of hand-rolled equivalents - they carry the descriptor and engine caveats
+- Test fixtures come from `tests/helpers/helpers.js`, imported by most of the suite: the builders for the awkward inputs a specification demands - `createIterable`, `createAsyncIterable`, `createIterator`, `createSetLike`, `nullProto`, `createConversionChecker`, `nativeSubclass`, `patchRegExp$exec` and the rest. Hand-rolling one of these usually means testing your own mock instead of the polyfill
+- Environment differences that several tests share live in `tests/helpers/constants.js` - the engine flags, the typed-array lists, the descriptor and function-name capabilities. Probing inline is for what only one test needs, such as whether this engine has `SharedArrayBuffer` at all
+- Assert what the specification requires, not what the current implementation happens to return
+- A polyfill only runs where the engine lacks a usable native, so on current engines most of these tests exercise the native. `URL` is the extreme case: nothing in a normal run executes its polyfill body, and assertions there prove nothing about it
