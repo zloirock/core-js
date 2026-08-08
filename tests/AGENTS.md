@@ -2,43 +2,47 @@
 
 ## Target environment
 
-Runners and Node-only tests use syntax and standard library features available in Node 20.19. Use a Node version supported by the locked `npm-run-all2` for composite commands such as `npm test`. Start zx runners through their npm scripts from the repository root for ambient globals such as `$`, `fs` and `glob`. The [bootstrap](../scripts/zxi.mjs) installs local dependencies when the runner has a `package.json`.
-
-Compat probes run directly on the engine under test. QUnit sources use modern syntax and are transpiled for legacy engines. Pure tests and the helpers they import cannot assume modern built-ins are available globally. See [Style and standards](../CONTRIBUTING.md#style-and-standards).
+Runners, harnesses and fixture tooling are Node `^22.18.0 || >=24.11.0`, mostly zx scripts started through `npm run zxi` - see `scripts/AGENTS.md`. That is the tier of everything here except the code that is itself under test, and the suites that run such code state their own tier in their own `AGENTS.md`. They are not the same: the compat probes sit on the polyfill baseline, while the QUnit suites are modern syntax transpiled before it runs.
 
 ## Map
 
 | Directory | Command | Covers |
 |---|---|---|
-| `unit-global/`, `unit-pure/` | `npm run test-unit-node`, `test-unit-karma`, `test-unit-bun`, `test-unit-deno` | QUnit tests of public polyfill APIs, grouped by module |
-| `unit-node/`, `unit-karma/`, `unit-bun/`, [unit-deno/](unit-deno/AGENTS.md), `unit-browser/` | the runners above | Node, Karma browsers, Bun, Deno and the static HTML pages |
-| [saucelabs/](saucelabs/AGENTS.md) | `npm run test-saucelabs -- <URL of a branch directory> [commit]`, `test-saucelabs-runner` | the global and pure browser pages on Sauce Labs. CI serves the triggering commit's build through Sauce Connect. The runner tests run locally without a session |
-| [workflows/](workflows/AGENTS.md) | `npm run test-workflows` | rules shared by GitHub Actions workflows |
-| `compat/` | `npm run compat-node`, `compat-bun`, `compat-deno`, `compat-hermes`, `compat-rhino` | runtime feature probes, with runners for individual engines and a browser page |
-| `compat-data/`, `compat-tools/` | `npm run test-compat-data`, `test-compat-tools` | module and probe coverage, version data and the `core-js-compat` query API |
-| `entries/` | `npm run test-entries` | public entry points and the modules each entry loads against the compat data |
-| `type-definitions/` | `npm run test-type-definitions` | TypeScript declarations for `core-js-builder` and `core-js-compat` |
-| `builder/` | `npm run test-builder` | `core-js-builder` |
+| `unit-global/`, `unit-pure/` | `npm run test-unit-node`, `test-unit-karma`, `test-unit-bun` | QUnit tests, one file per polyfill module |
+| `unit-node/`, `unit-karma/`, `unit-bun/`, `unit-browser/` | the runners above | environments the unit bundles run in: Node, browsers via Karma and Playwright, Bun, and static HTML pages for manual runs |
+| `e2e-usage-pure/` | `npm run test-e2e-usage-pure`, `test-e2e-usage-pure-karma` | runtime behavior of polyfilled code after transformation |
+| `transpiler-fixtures/` | the two plugin runners below | shared input/output fixtures for both emitters |
+| `babel-plugin/`, `babel-plugin-v7/` | `npm run test-babel-plugin`, `-unit`, `-v7`, `-unit-v7` | `@core-js/babel-plugin` against `@babel/core` 8 and 7 |
+| `unplugin/` | `npm run test-unplugin`, `test-unplugin-unit` | `@core-js/unplugin` |
+| `polyfill-provider/` | `npm run test-polyfill-provider` | the provider itself: resolvers, detectors, helpers, options, cross-parser equivalence, escape-analysis domains |
+| `transpiler-differential/` | `npm run test-transpiler-differential` | a generated corpus checked three ways: native == babel == unplugin at runtime, matching import sets, and the stripped-realm oracle |
+| `transpiler-integration/` | `npm run test-transpiler-integration` | real bundlers x methods x phases, runtime-verified |
+| `transpiler-perf/` | `npm run test-transpiler-perf` | transpiler perf gates and complexity-class discriminators |
+| `compat/` | `npm run compat-node`, `compat-bun`, `compat-deno`, `compat-hermes`, `compat-rhino` | runtime feature probes, one runner per engine |
+| `compat-data/`, `compat-tools/` | `npm run test-compat-data`, `test-compat-tools` | that every module in the data has a probe and vice versa; and the query API |
+| `entries/` | `npm run test-entries` | that every entry point loads and pulls exactly the modules the compat data claims |
+| `type-definitions/` | `npm run test-type-definitions-smoke`, `-ci`, `-all`, `npm run types-coverage` | `.d.ts` behavior and coverage |
+| `builder/` | `npm run test-builder` | `@core-js/builder` |
 | `promises/` | `npm run test-promises` | the Promises/A+ and ES6 promise conformance suites, in both flavors |
-| `observables/` | `npm run test-observables` | the Observable proposal's conformance suite, in both flavors |
-| `test262/` | `npm run test262` | selected tests from the official ECMAScript test suite |
-| `eslint/` | `npm run test-eslint` | lint rules and the flat config in `eslint.config.js` |
-| `codespell/` | `npm run codespell -- [paths]` | spelling in the named paths or the whole repository |
+| `test262/` | `npm run test262` | the official ECMAScript test suite |
+| `eslint/` | `npm run test-eslint` | the flat config itself lives here, in `eslint.config.js` |
+| `codespell/` | `npm run codespell` | spelling |
 | `publint/` | `npm run test-publint` | packaging metadata of every workspace package |
-| `helpers/` | - | custom QUnit assertions, test helpers and environment constants |
-| `wpt-url-resources/` | - | Web Platform Tests data used by `unit-global/web.url.js` and its pure counterpart |
+| `helpers/` | - | the custom QUnit assertions, the fixture builders and the environment constants every suite imports; restricted like the pure tests, because they import it |
+| `wpt-url-resources/` | - | Web Platform Tests data used by `unit-global/web.url.constructor.js` and its pure twin |
+| `debug-get-dependencies/` | `npm run debug-get-dependencies` | prints the resolved dependency metadata of every module |
 
-After changing polyfills, QUnit sources or compat data, run `npm run prepare` to regenerate the QUnit indexes, pure copies and compat data. The entry, compat-data, compat-tools, builder, Promise and Observable suites also use these outputs. See the [commands for each suite](../CONTRIBUTING.md#testing).
+`bundles/` directories are generated and gitignored. The suites listed above build what they need themselves; the inner scripts they delegate to - `test-unit-node-run`, `test-e2e-usage-pure-node` and the like - reuse prebuilt bundles instead. One gap: the karma unit legs also load `packages/core-js-bundle/index.js` and `minified.js`, which `bundle-tests` only copies - they come from `npm run bundle-package`. After changing runtime polyfill code run `npm run bundle`, or karma silently tests the previous build.
 
-After `prepare`, run `npm run bundle` before QUnit to rebuild the global and pure test bundles and the polyfill bundles. The `bundles/` directories are generated and gitignored. Node, Bun, Deno, the global browser page and Test262 load the regular polyfill bundle. Karma runs the global tests with both the regular and minified bundles.
+`npm run test-transpiling` is the composite that runs every plugin and provider suite - use it to verify a change to a shared contract, since a single plugin's fixtures cannot see a regression that shifts both emitters the same way.
 
-CI runs the Node unit tests on Linux, Windows and macOS across a matrix of Node versions. The Windows Karma job includes IE11. The lint job installs `codespell`. The Sauce Labs runner has its own CI job. Locally, `npm test` includes the `check` group. Run Test262 separately with `npx run-s prepare bundle-package test262`.
+CI is not the same run as yours, in three ways: the suites differ in both directions - for example, `test262` and the `check` group are in no workflow, while the wider type-definition matrix runs only there; karma adds IE11, which locally joins in only on a machine that has it, so the bottom of the baseline is exercised there and nowhere else; and the heavier jobs are matrixed over the three operating systems and the whole supported Node range, of which you run one point. So a green CI is not a green `npm test` nor the other way round, and a single red matrix cell is a real failure.
+
+The denser suites carry their own `AGENTS.md` with the conventions of the area; the rows above are the map, not the whole story.
 
 ## Rules
 
-- Fit new coverage into the existing test structure. Before adding a test outside it, reconsider whether an existing suite and runner can cover the case. If an exception is still needed, ask the user before making the change.
-- A test that exposes a bug is never deleted or retargeted.
-- Cover all the behavior a fix touches, including boundaries, negative cases and forms that already passed.
-- Derive assertions from the specification and the feature's public contract.
-- Suites that run both in Node and in browsers must branch their `window`-dependent assertions on the environment.
-- Compute a runner's summary after collection finishes. Account for every case exactly once and require a minimum number of actual comparisons. If a suite regenerates reference output, verify it in a separate run. Creating a missing reference during verification must fail.
+- A test that exposes a bug is never deleted or retargeted
+- Lock all the behavior a fix touches, including boundaries, negatives and forms that already passed - not only the case that failed
+- Assertions come from the specification and from the feature's identity, never from the branches of the implementation under test
+- Suites that run both in Node and in browsers must branch their `window`-dependent assertions on the environment instead of assuming a browser
