@@ -1,9 +1,9 @@
 // process-level sharding for the transpiler-fixture runners (babel-plugin / unplugin),
 // mirroring the transpiler-differential parent/shard protocol: the parent re-forks its own
 // zx script N times with `FIXTURE_SHARD=k/N`, each child runs a deterministic slice and
-// reports its counters through a stdout marker; failure / rewrite lines stream through the
-// buffered child output. children run through the zx CLI so the runner scripts keep their
-// zx globals without a zxi round-trip (deps are already installed by the parent's zxi)
+// reports what it has to hand back through a stdout marker; failure / rewrite lines stream
+// through the buffered child output. children run through the zx CLI so the runner scripts
+// keep their zx globals without a zxi round-trip (deps are already installed by the parent's zxi)
 import { fork } from 'node:child_process';
 import { json } from 'node:stream/consumers';
 import { createRequire } from 'node:module';
@@ -30,9 +30,11 @@ export async function runnerFixtures(directory) {
   return FIXTURE_SHARD ? shardSlice(fixtures) : fixtures;
 }
 
-// the child's final line: counters for the parent, machine-parseable and colorless
-export function emitShardSummary(counts) {
-  process.stdout.write(`@@FIXTURE-SHARD@@${ JSON.stringify(counts) }@@\n`);
+// the child's final line: what it has to hand back, machine-parseable and colorless. `@` goes out in
+// its own JSON escape so the payload can never hold the terminator - a shard that reports a failure
+// reason names packages, and `@rollup/...` would end the match early. `JSON.parse` gives it straight back
+export function emitShardSummary(payload) {
+  process.stdout.write(`\n@@FIXTURE-SHARD@@${ JSON.stringify(payload).replaceAll('@', '\\u0040') }@@\n`);
 }
 
 function zxCliPath() {
@@ -117,7 +119,8 @@ export function defaultShardCount(fixtureCount) {
   return Math.max(1, Math.min(wanted, Math.ceil(fixtureCount / 200)));
 }
 
-// fork one child per shard through the zx CLI, aggregate counters, replay each child's
+// fork one child per shard through the zx CLI, merge what they report - counters add up, lists
+// concatenate in shard order, anything else is refused by name - replay each child's
 // buffered output (only failures and real rewrites are printed by the runners). a child
 // that dies without reporting fails the run loudly instead of vanishing from the totals.
 // runner parameters travel via `extraEnv`, not CLI args - the zx CLI keeps the script name
@@ -150,20 +153,24 @@ export async function runShards({ script, shards, fixtures, extraEnv = {} }) {
       }
       if (inputError) return reject(inputError);
       try {
-        const counts = JSON.parse(found.groups.json);
-        if (!counts || !Object.hasOwn(counts, 'passed') || Object.values(counts).some(value => !Number.isSafeInteger(value) || value < 0)) {
-          throw new Error('expected non-negative integer counters including passed');
+        const payload = JSON.parse(found.groups.json);
+        if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+          throw new Error('expected a shard result object');
         }
-        resolve({ counts, output });
+        resolve({ payload, output });
       } catch (error) {
-        reject(new Error(`fixture shard ${ index }/${ shards } reported invalid counters\n${ buf }`, { cause: error }));
+        reject(new Error(`fixture shard ${ index }/${ shards } reported an invalid result\n${ buf }`, { cause: error }));
       }
     });
   }));
   const results = await Promise.all(runs);
   const totals = Object.create(null);
-  for (const { counts, output } of results) {
-    for (const [key, value] of Object.entries(counts)) totals[key] = (totals[key] ?? 0) + value;
+  for (const { payload, output } of results) {
+    for (const [key, value] of Object.entries(payload)) {
+      if (Number.isSafeInteger(value) && value >= 0) totals[key] = (totals[key] ?? 0) + value;
+      else if (Array.isArray(value)) totals[key] = (totals[key] ?? []).concat(value);
+      else throw new Error(`shard reported \`${ key }\` as ${ typeof value } - only numbers and arrays merge`);
+    }
     const trimmed = output.trim();
     if (trimmed) echo(trimmed);
   }
