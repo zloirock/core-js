@@ -2955,6 +2955,7 @@ export default [
     files: [
       '**/*.mjs',
       nodePackageFiles,
+      'packages/core-js-service/**',
       `tests/eslint/**/${ jsFile }`,
     ],
     languageOptions: {
