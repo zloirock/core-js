@@ -27,6 +27,7 @@ The full development gate follows the engine requirements of the [root composite
 | `canon/` | `npm run test-canon` | the canon CLI's source index, cache invalidation and Git diffs |
 | `type-definitions/` | `npm run test-type-definitions`, `-all`, `npm run types-coverage` | `.d.ts` behavior and coverage |
 | `builder/` | `npm run test-builder` | `@core-js/builder` |
+| `service/` | `npm run test-service` | `@core-js/service` - the runtime service, from the compat-data domain up to the Express adapter |
 | `promises/` | `npm run test-promises` | the Promises/A+ and ES6 promise conformance suites, in both flavors |
 | `test262/` | `npm run test262` | the official ECMAScript test suite |
 | `eslint/` | `npm run test-eslint` | the flat config itself lives here, in `eslint.config.js` |
