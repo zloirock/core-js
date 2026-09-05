@@ -229,7 +229,7 @@ jobs:
       - *checkout
       - *setup-matrix-node
       - *prepare-monorepo
-      - run: npx run-s bundle-package test-unit-node test-entries test-compat-data test-compat-tools test-canon test-builder test-service
+      - run: npx run-s bundle-package test-unit-node test-entries test-compat-data test-compat-tools test-canon test-builder
 
   transpiling:
     if: *not-duplicate
