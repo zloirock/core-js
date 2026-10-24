@@ -45,8 +45,8 @@ var $set = function (target, propertyKey, V, receiver) {
 var MS_EDGE_BUG = fails(function () {
   var Constructor = function () { /* empty */ };
   var object = definePropertyModule.f(new Constructor(), 'a', { configurable: true });
-  // eslint-disable-next-line es/no-reflect, unicorn/no-unnecessary-boolean-comparison -- require exactly false
-  return Reflect.set(Constructor.prototype, 'a', 1, object) !== false;
+  // eslint-disable-next-line es/no-reflect -- required for testing
+  return Reflect.set(Constructor.prototype, 'a', 1, object);
 });
 
 $({ target: 'Reflect', stat: true, forced: MS_EDGE_BUG }, {
