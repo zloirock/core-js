@@ -1,7 +1,7 @@
 import { withIndexSetter } from '../helpers/helpers.js';
 import defineProperties from '@core-js/pure/es/object/define-properties';
 import isFrozen from '@core-js/pure/es/object/is-frozen';
-import { FREEZING, GLOBAL } from '../helpers/constants.js';
+import { GLOBAL } from '../helpers/constants.js';
 import Symbol from '@core-js/pure/es/symbol';
 import cooked from '@core-js/pure/full/string/cooked';
 import dedent from '@core-js/pure/full/string/dedent';
@@ -82,15 +82,11 @@ QUnit.test('String.dedent, template identity', assert => {
   assert.notSame(tag({ raw: freeze(['\n  a\n']) }), result, 'equal raw strings with a different identity');
   assert.arrayEqual(result, ['a']);
   assert.arrayEqual(result.raw, ['a']);
-  if (FREEZING) {
-    assert.true(isFrozen(result), 'cooked array is frozen');
-    assert.true(isFrozen(result.raw), 'raw array is frozen');
-  }
-  {
-    assert.nonEnumerable(result, 'raw');
-    assert.nonWritable(result, 'raw');
-    assert.nonConfigurable(result, 'raw');
-  }
+  assert.true(isFrozen(result), 'cooked array is frozen');
+  assert.true(isFrozen(result.raw), 'raw array is frozen');
+  assert.nonEnumerable(result, 'raw');
+  assert.nonWritable(result, 'raw');
+  assert.nonConfigurable(result, 'raw');
 });
 
 QUnit.test('String.dedent, captured RegExp methods', assert => {
@@ -161,10 +157,8 @@ QUnit.test('String.dedent, raw validation', assert => {
     assert.throws(() => tag({ raw }), TypeError, 'wrapped tag validates raw');
   }
   assert.same(dedent({ raw: freeze({ 0: '\n  a\n', length: 1 }) }), 'a', 'frozen array-like object');
-  if (FREEZING) {
-    assert.throws(() => dedent({ raw: ['\n  a\n'] }), TypeError, 'raw must be frozen');
-    assert.throws(() => tag({ raw: ['\n  a\n'] }), TypeError, 'wrapped tag requires frozen raw');
-  }
+  assert.throws(() => dedent({ raw: ['\n  a\n'] }), TypeError, 'raw must be frozen');
+  assert.throws(() => tag({ raw: ['\n  a\n'] }), TypeError, 'wrapped tag requires frozen raw');
 });
 
 QUnit.test('String.dedent, large raw length', assert => {

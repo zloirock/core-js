@@ -100,7 +100,9 @@ QUnit.test('Iterator.concat', assert => {
 // https://issues.chromium.org/issues/580293064
 QUnit.test('Iterator.concat, abrupt iterator steps', assert => {
   const expectedError = new Error('iterator step');
-  function isExpectedError(error) { return error === expectedError; }
+  function isExpectedError(error) {
+    return error === expectedError;
+  }
   function check(next, expected, message) {
     let returnCalls = 0;
     const iterator = concat(createIterable([], {
@@ -118,11 +120,9 @@ QUnit.test('Iterator.concat, abrupt iterator steps', assert => {
   }
   check(() => { throw expectedError; }, isExpectedError, 'next throws');
   check(() => 42, TypeError, 'next returns a primitive');
-  {
-    for (const key of ['done', 'value']) {
-      check(() => defineProperty({ done: false }, key, {
-        get() { throw expectedError; },
-      }), isExpectedError, `${ key } getter throws`);
-    }
+  for (const key of ['done', 'value']) {
+    check(() => defineProperty({ done: false }, key, {
+      get() { throw expectedError; },
+    }), isExpectedError, `${ key } getter throws`);
   }
 });

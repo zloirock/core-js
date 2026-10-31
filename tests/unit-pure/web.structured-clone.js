@@ -1142,7 +1142,6 @@ QUnit.module('structuredClone', () => {
     } });
     assert.throws(() => structuredClone(graph, { transfer: [late] }), error => error === marker, 'buffer detached during serialization');
     const other = new ArrayBuffer(4);
-    // eslint-disable-next-line es/no-object-defineproperty -- native buffers support descriptors
     Object.defineProperty(other, 'transfer', { get() { throw new Error('transfer must not be read'); } });
     assert.same(structuredClone(1, { transfer: [other] }), 1, 'does not call an own transfer method');
     assert.same(other.byteLength, 0, 'unreferenced buffer detached');
