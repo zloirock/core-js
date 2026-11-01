@@ -15,7 +15,7 @@ try {
       SAFE_CLOSING = true;
     },
   };
-  // eslint-disable-next-line unicorn/no-immediate-mutation -- ES3 syntax limitation
+  // eslint-disable-next-line unicorn/no-immediate-mutation -- ES5 syntax limitation
   iteratorWithReturn[ITERATOR] = function () {
     return this;
   };

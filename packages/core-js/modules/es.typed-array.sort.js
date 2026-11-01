@@ -1,6 +1,6 @@
 'use strict';
+var uncurryThisClause = require('../internals/function-uncurry-this-clause');
 var globalThis = require('../internals/global-this');
-var uncurryThis = require('../internals/function-uncurry-this-clause');
 var fails = require('../internals/fails');
 var aCallable = require('../internals/a-callable');
 var arraySlice = require('../internals/array-slice-simple');
@@ -14,7 +14,7 @@ var WEBKIT = require('../internals/environment-webkit-version');
 
 var $Uint16Array = Uint16Array;
 var Float16Array = globalThis.Float16Array;
-var nativeSort = uncurryThis($Uint16Array.prototype.sort);
+var nativeSort = uncurryThisClause($Uint16Array.prototype.sort);
 
 // WebKit
 var ACCEPT_INCORRECT_ARGUMENTS = !!nativeSort && !(fails(function () {
