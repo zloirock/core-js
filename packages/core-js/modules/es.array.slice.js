@@ -63,7 +63,6 @@ var FORCED = !HAS_SPECIES_SUPPORT || NEGATIVE_ZERO_END || SKIPS_EMPTY_LENGTH || 
 
 // `Array.prototype.slice` method
 // https://tc39.es/ecma262/#sec-array.prototype.slice
-// fallback for not array-like ES3 strings and DOM objects
 $({ target: 'Array', proto: true, forced: FORCED }, {
   slice: function slice(start, end) {
     // only an array gets a species result, so only there the native may keep -0 or skip the `length`;
