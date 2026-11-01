@@ -701,7 +701,7 @@ export const data = {
   'es.array.entries': {
     chrome: '66',
     edge: '15',
-    firefox: '60',
+    firefox: '51',
     rhino: '1.8.0',
     safari: '10.0',
   },
@@ -802,7 +802,7 @@ export const data = {
   'es.array.keys': {
     chrome: '66',
     edge: '15',
-    firefox: '60',
+    firefox: '51',
     rhino: '1.8.0',
     safari: '10.0',
   },
@@ -1041,19 +1041,17 @@ export const data = {
   },
   // TODO: recheck
   'es.data-view.constructor': {
-    chrome: '54', // '26',
-    // `DataView.prototype[@@toStringTag]`
+    // https://github.com/chakra-core/ChakraCore/commit/17b8f3aae80bcb3aa2d4297360191424879f4800
     edge: '15',
-    firefox: '51', // '15',
+    // https://developer.mozilla.org/en-US/docs/Mozilla/Firefox/Releases/40#javascript
+    firefox: '40',
+    chrome: '54', // '26',
     hermes: '0.1',
-    // no `Symbol.toStringTag`
-    // ie: '10',
     // setInt8 truncates 2147483649 to 0 in NodeJS 0.11.4.
     // NodeJS 6 (V8 5.0-5.1) accepts a negative byteLength.
     node: '7.0', // '0.11.5',
-    // no `DataView.prototype[@@toStringTag]` before 1.7.15 and in 1.8.0-1.8.1
-    rhino: '1.9.0', // '1.7.13',
-    safari: '10.0', // '7.1',
+    rhino: '1.7.13',
+    safari: '7.1',
   },
   // TODO: recheck
   'es.data-view.set-int8': {
@@ -2442,7 +2440,8 @@ export const data = {
   'es.typed-array.species': {
     chrome: '51',
     edge: '13',
-    firefox: '41',
+    // https://bugzilla.mozilla.org/show_bug.cgi?id=1165053
+    firefox: '48',
     safari: '10.0',
   },
   'es.typed-array.subarray': {
@@ -2716,7 +2715,7 @@ export const data = {
     bun: '0.1.1',
     chrome: '66',
     deno: '1.0',
-    firefox: '60',
+    firefox: '44',
     hermes: '0.1',
     node: '0.0.1',
     rhino: '1.7.13',
@@ -2727,7 +2726,7 @@ export const data = {
     bun: '0.1.1',
     chrome: '66',
     deno: '1.0',
-    firefox: '60',
+    firefox: '50',
     hermes: '0.1',
     node: '0.0.1',
     rhino: '1.7.13',
@@ -2749,7 +2748,7 @@ export const data = {
     bun: '0.1.1',
     chrome: '66',
     deno: '1.0',
-    firefox: '60',
+    firefox: '50',
     hermes: '0.1',
     node: '0.0.1',
     rhino: '1.7.13',
@@ -2760,9 +2759,7 @@ export const data = {
     bun: '0.1.1',
     chrome: '66',
     deno: '1.0',
-    // no `@@toStringTag` on DOM prototypes before FF78
-    // https://bugzilla.mozilla.org/show_bug.cgi?id=1277799
-    firefox: '78', // '60',
+    firefox: '50',
     hermes: '0.1',
     node: '0.0.1',
     rhino: '1.7.13',
