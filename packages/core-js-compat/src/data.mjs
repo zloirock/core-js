@@ -10,8 +10,6 @@ export const data = {
   'es.symbol.description': {
     chrome: '70',
     firefox: '63',
-    hermes: '260318099.0.0',
-    'react-native': '0.88',
     rhino: '1.8.0',
     safari: '12.1',
   },
@@ -28,8 +26,6 @@ export const data = {
   'es.symbol.async-iterator': {
     chrome: '63',
     firefox: '55',
-    hermes: '250829098.0.0',
-    'react-native': '0.84',
     safari: '12.0',
   },
   'es.symbol.dispose': {
@@ -153,8 +149,8 @@ export const data = {
     // order of operations bug
     // edge: '13',
     firefox: '36',
-    // hermes: '0.4', // skips keys that become enumerable
-    // rhino: '1.9.0', // skips keys that become enumerable
+    hermes: '0.4',
+    rhino: '1.9.0',
     safari: '9.0',
   },
   'es.object.define-getter': {
@@ -177,8 +173,8 @@ export const data = {
     chrome: '54',
     edge: '14',
     firefox: '47',
-    // hermes: '0.1', // skips keys that become enumerable
-    // rhino: '1.7.14', // skips keys that become enumerable
+    hermes: '0.1',
+    rhino: '1.7.14',
     safari: '10.1',
   },
   'es.object.freeze': {
@@ -241,8 +237,6 @@ export const data = {
     bun: '1.1.2', // '1.0.19',
     chrome: '117',
     firefox: '119',
-    hermes: '260318099.0.0',
-    'react-native': '0.88',
     rhino: '1.8.0',
     // https://bugs.webkit.org/show_bug.cgi?id=271524
     safari: '18.0', // '17.4',
@@ -357,8 +351,8 @@ export const data = {
     chrome: '54',
     edge: '14',
     firefox: '47',
-    // hermes: '0.1', // skips keys that become enumerable
-    // rhino: '1.7.14', // skips keys that become enumerable
+    hermes: '0.1',
+    rhino: '1.7.14',
     safari: '10.1',
   },
   'es.reflect.namespace': {
@@ -430,6 +424,7 @@ export const data = {
     edge: '12',
     firefox: '42',
     hermes: '0.7',
+    rhino: '1.8.0',
     safari: '10.0',
   },
   'es.reflect.is-extensible': {
@@ -493,10 +488,8 @@ export const data = {
     // bun: '1.1.39',
     chrome: '134',
     firefox: '138',
-    hermes: '250829098.0.0',
     // https://github.com/nodejs/node/issues/58134
     node: '24.3',
-    'react-native': '0.84',
     rhino: '1.9.0',
     safari: '27.3',
   },
@@ -521,7 +514,8 @@ export const data = {
     // https://github.com/oven-sh/bun/issues/9282
     // https://github.com/oven-sh/bun/issues/9283
     bun: '1.2.15', // '1.0.23',
-    // Some Chromium 135 builds lacked this feature. See the rollout in `es.async-disposable-stack.constructor`.
+    // reverted in https://issues.chromium.org/issues/42203506#comment25
+    // disabled again in 135 and re-enabled in 136
     chrome: '136', // '134', // '133',
     deno: '2.2.10',
     // https://bugzilla.mozilla.org/show_bug.cgi?id=1971000
@@ -605,13 +599,13 @@ export const data = {
   },
   // TODO: recheck
   'es.array.iterator': {
-    chrome: '66',
+    chrome: '49',
     edge: '15',
     firefox: '60',
     hermes: '0.1',
+    rhino: '1.7.15',
     // Array.prototype.values is still disabled in NodeJS 10.8.
     node: '10.9',
-    // rhino: '1.8.0', // no shared iterator prototype
     safari: '10.0',
   },
   'es.array.from-async': { // `Promise` dependency should be loaded before
@@ -631,8 +625,7 @@ export const data = {
   },
   'es.async-disposable-stack.constructor': { // `Promise` dependency should be loaded before
     bun: '1.3.0',
-    // reverted before 133 stable (https://issues.chromium.org/issues/42203506#comment25), re-enabled in early 134
-    // disabled again in later 134 and some 135 builds, restored before 135 stable
+    // added in 133, reverted in 134, https://issues.chromium.org/issues/42203506#comment25
     // https://github.com/tc39/proposal-explicit-resource-management/issues/256, fixed in early 135
     chrome: '136',
     firefox: '141',
@@ -644,7 +637,7 @@ export const data = {
     chrome: '41',
     edge: '12',
     firefox: '48',
-    hermes: '0.10',
+    hermes: '0.1',
     rhino: '1.9.2',
     safari: '7.1',
   },
@@ -675,16 +668,13 @@ export const data = {
   'es.array.at': {
     chrome: '92',
     firefox: '90',
-    // no `Symbol.unscopables`
-    // hermes: '0.13',
-    // 'react-native': '0.71',
-    // no `Array.prototype[@@unscopables]` before 1.8.0
-    rhino: '1.8.0', // '1.7.15',
+    hermes: '0.13',
+    'react-native': '0.71',
+    rhino: '1.7.15',
     safari: '15.4',
   },
   'es.array.concat': {
-    // V8 < 6.2 skips the `length` of a result made by a species other than `Array`.
-    chrome: '62',
+    chrome: '51',
     edge: '15',
     firefox: '48',
     rhino: '1.9.0',
@@ -699,7 +689,7 @@ export const data = {
   },
   // TODO: recheck
   'es.array.entries': {
-    chrome: '66',
+    chrome: '49',
     edge: '15',
     firefox: '51',
     rhino: '1.8.0',
@@ -736,16 +726,14 @@ export const data = {
   'es.array.find-last': {
     chrome: '97',
     firefox: '104',
-    // no `Symbol.unscopables`
-    // hermes: '0.11',
+    hermes: '0.11',
     rhino: '1.8.0',
     safari: '15.4',
   },
   'es.array.find-last-index': {
     chrome: '97',
     firefox: '104',
-    // no `Symbol.unscopables`
-    // hermes: '0.11',
+    hermes: '0.11',
     rhino: '1.8.0',
     safari: '15.4',
   },
@@ -800,7 +788,7 @@ export const data = {
   },
   // TODO: recheck
   'es.array.keys': {
-    chrome: '66',
+    chrome: '49',
     edge: '15',
     firefox: '51',
     rhino: '1.8.0',
@@ -868,10 +856,10 @@ export const data = {
     safari: '12.0.2',
   },
   'es.array.slice': {
-    // V8 < 8.2 keeps -0 from an end that truncates to -0, EdgeHTML skips the `length` of an empty species result, Rhino
-    // passes 0 to the species constructor.
-    chrome: '83',
+    chrome: '51',
+    edge: '13',
     firefox: '48',
+    rhino: '1.9.0',
     safari: '10.0',
   },
   'es.array.sort': {
@@ -889,20 +877,19 @@ export const data = {
     safari: '10.0',
   },
   'es.array.splice': {
-    // V8 < 8.2 keeps -0 from the deletion count; V8 7.1 lost the length limit when splice moved to Torque.
-    // https://issues.chromium.org/issues/42210878#comment18
-    // https://bugzilla.mozilla.org/show_bug.cgi?id=924058
-    firefox: '55',
-    // https://bugs.webkit.org/show_bug.cgi?id=211205
-    safari: '14.0',
+    chrome: '51',
+    edge: '13',
+    // https://bugzilla.mozilla.org/show_bug.cgi?id=1165052
+    firefox: '48',
+    rhino: '1.9.0',
+    safari: '10.0',
   },
   'es.array.to-reversed': {
     chrome: '110',
     deno: '1.27',
     firefox: '115',
-    // no `Symbol.unscopables`
-    // hermes: '0.13',
-    // 'react-native': '0.74',
+    hermes: '0.13',
+    'react-native': '0.74',
     rhino: '1.8.0',
     safari: '16.0',
   },
@@ -914,16 +901,13 @@ export const data = {
     safari: '16.0',
   },
   'es.array.to-spliced': {
-    // https://issues.chromium.org/issues/587994321
-    // https://bugs.webkit.org/show_bug.cgi?id=320830
-    bun: '1.4.3',
+    chrome: '110',
+    deno: '1.27',
     firefox: '115',
-    // https://github.com/meta/hermes/blob/static_h/doc/blog/2026-06-05-new-hermes-stable-release.md#bug-fixes
-    // no `Symbol.unscopables`
-    // hermes: '260318099.0.0',
-    // 'react-native': '0.88',
+    hermes: '0.13',
+    'react-native': '0.74',
     rhino: '1.8.0',
-    safari: '27.3',
+    safari: '16.0',
   },
   'es.array.unscopables.flat': {
     chrome: '73',
@@ -951,6 +935,7 @@ export const data = {
     chrome: '66',
     edge: '15',
     firefox: '60',
+    node: '10.9',
     rhino: '1.8.0',
     safari: '10.0',
   },
@@ -966,17 +951,13 @@ export const data = {
   },
   // TODO: recheck
   'es.array-buffer.constructor': {
-    // `ArrayBuffer[@@species]` and `ArrayBuffer.prototype[@@toStringTag]`
-    chrome: '51', // '28',
-    edge: '15', // '14',
-    firefox: '51', // '44',
-    // no `Symbol.species`
-    // hermes: '0.1',
+    chrome: '28',
+    edge: '14',
+    firefox: '44',
+    hermes: '0.1',
     // NodeJS 0.11.4 switched to V8 typed arrays.
-    // NodeJS 6.0-6.4 (V8 5.0) has no `Symbol.species`.
-    node: '6.5', // '0.11.4',
-    // no `ArrayBuffer[@@species]`
-    // rhino: '1.8.0',
+    node: '0.11.4',
+    rhino: '1.8.0',
     safari: '12.0',
   },
   // TODO: recheck
@@ -1002,8 +983,6 @@ export const data = {
     bun: '1.0.19',
     chrome: '114',
     firefox: '122',
-    hermes: '260318099.0.0',
-    'react-native': '0.88',
     rhino: '1.9.0',
     safari: '17.4',
   },
@@ -1036,7 +1015,7 @@ export const data = {
     edge: '15',
     firefox: '51',
     hermes: '0.1',
-    rhino: '1.7.13',
+    rhino: '1.9.0',
     safari: '10',
   },
   // TODO: recheck
@@ -1047,10 +1026,11 @@ export const data = {
     firefox: '40',
     chrome: '54', // '26',
     hermes: '0.1',
+    node: '0.11.4',
+    rhino: '1.8.0',
     // setInt8 truncates 2147483649 to 0 in NodeJS 0.11.4.
     // NodeJS 6 (V8 5.0-5.1) accepts a negative byteLength.
     node: '7.0', // '0.11.5',
-    rhino: '1.7.13',
     safari: '7.1',
   },
   // TODO: recheck
@@ -1059,6 +1039,7 @@ export const data = {
     firefox: '15',
     hermes: '0.1',
     ie: '10',
+    node: '0.11.5', // broken in 0.11.4
     rhino: '1.7.13',
     safari: '8.0',
   },
@@ -1068,6 +1049,7 @@ export const data = {
     firefox: '15',
     hermes: '0.1',
     ie: '10',
+    node: '0.11.5', // broken in 0.11.4
     rhino: '1.7.13',
     safari: '8.0',
   },
@@ -1091,7 +1073,7 @@ export const data = {
     edge: '15',
     firefox: '51',
     hermes: '0.1',
-    rhino: '1.7.13',
+    rhino: '1.9.0', // missing again in 1.8
     safari: '10',
   },
   'es.date.to-json': {
@@ -1112,7 +1094,8 @@ export const data = {
   },
   'es.disposable-stack.constructor': {
     bun: '1.3.0',
-    // Some Chromium 135 builds lacked this feature. See the rollout in `es.async-disposable-stack.constructor`.
+    // reverted in https://issues.chromium.org/issues/42203506#comment25
+    // disabled again in 135 and re-enabled in 136
     chrome: '136', // '134', // '133',
     deno: '2.2.10',
     firefox: '141',
@@ -1139,7 +1122,7 @@ export const data = {
   'es.global-this': {
     chrome: '71',
     firefox: '65',
-    hermes: '0.1.1',
+    hermes: '0.2',
     rhino: '1.7.14',
     safari: '12.1',
   },
@@ -1148,8 +1131,6 @@ export const data = {
     chrome: '122',
     deno: '1.38.1',
     firefox: '131',
-    hermes: '260318099.0.0',
-    'react-native': '0.88',
     safari: '18.4',
   },
   'es.iterator.chunks': {
@@ -1167,7 +1148,8 @@ export const data = {
   },
   'es.iterator.dispose': {
     bun: '1.3.0',
-    // Some Chromium 135 builds lacked this feature. See the rollout in `es.async-disposable-stack.constructor`.
+    // reverted in https://issues.chromium.org/issues/42203506#comment25
+    // disabled again in 135 and re-enabled in 136
     chrome: '136', // '134', // '133',
     deno: '2.2.10',
     firefox: '141',
@@ -1179,7 +1161,7 @@ export const data = {
     // https://bugs.webkit.org/show_bug.cgi?id=291195
     // with changes related to changed limit validation
     // https://github.com/tc39/ecma262/pull/3776
-    bun: '1.4.0', // '1.2.11', // '1.2.4', // '1.1.31',
+    bun: '1.3.15', // '1.2.11', // '1.2.4', // '1.1.31',
     chrome: '150', // '135', // '122',
     // deno: '2.2.5', // '1.38.1',
     // https://bugzilla.mozilla.org/show_bug.cgi?id=2062666
@@ -1193,8 +1175,6 @@ export const data = {
     chrome: '135', // '122',
     deno: '2.2.5', // '1.38.1',
     firefox: '141', // '131',
-    hermes: '260318099.0.0',
-    'react-native': '0.88',
     safari: '26.0', // 18.4',
   },
   'es.iterator.filter': {
@@ -1204,8 +1184,6 @@ export const data = {
     chrome: '135', // '122',
     deno: '2.2.5', // '1.38.1',
     firefox: '141', // '131',
-    hermes: '260318099.0.0',
-    'react-native': '0.88',
     safari: '26.0', // 18.4',
   },
   'es.iterator.find': {
@@ -1215,8 +1193,6 @@ export const data = {
     chrome: '135', // '122',
     deno: '2.2.5', // '1.38.1',
     firefox: '141', // '131',
-    hermes: '260318099.0.0',
-    'react-native': '0.88',
     safari: '26.0', // 18.4',
   },
   'es.iterator.flat-map': {
@@ -1228,8 +1204,6 @@ export const data = {
     chrome: '135', // '122',
     deno: '2.2.5', // '1.38.1',
     firefox: '141', // '131',
-    hermes: '260318099.0.0',
-    'react-native': '0.88',
     safari: '26.2', // '26.0', '18.4
   },
   'es.iterator.for-each': {
@@ -1239,8 +1213,6 @@ export const data = {
     chrome: '135', // '122',
     deno: '2.2.5', // '1.38.1',
     firefox: '141', // '131',
-    hermes: '260318099.0.0',
-    'react-native': '0.88',
     safari: '26.0', // 18.4',
   },
   'es.iterator.from': {
@@ -1249,8 +1221,6 @@ export const data = {
     chrome: '122',
     deno: '1.38.1',
     firefox: '131',
-    hermes: '260318099.0.0',
-    'react-native': '0.88',
     // Because of a bug in wrapper validation https://bugs.webkit.org/show_bug.cgi?id=288714
     safari: '26.0', // 18.4',
   },
@@ -1273,8 +1243,6 @@ export const data = {
     chrome: '135', // '122',
     deno: '2.2.5', // '1.38.1',
     firefox: '141', // '131',
-    hermes: '260318099.0.0',
-    'react-native': '0.88',
     safari: '26.0', // 18.4',
   },
   'es.iterator.reduce': {
@@ -1286,8 +1254,6 @@ export const data = {
     chrome: '135', // '122',
     deno: '2.2.5', // '1.38.1',
     firefox: '141', // '131',
-    hermes: '260318099.0.0',
-    'react-native': '0.88',
     safari: '26.0', // 18.4',
   },
   'es.iterator.some': {
@@ -1297,8 +1263,6 @@ export const data = {
     chrome: '135', // '122',
     deno: '2.2.5', // '1.38.1',
     firefox: '141', // '131',
-    hermes: '260318099.0.0',
-    'react-native': '0.88',
     safari: '26.0', // 18.4',
   },
   'es.iterator.take': {
@@ -1319,8 +1283,6 @@ export const data = {
     chrome: '122',
     deno: '1.38.1',
     firefox: '131',
-    hermes: '260318099.0.0',
-    'react-native': '0.88',
     safari: '18.4',
   },
   'es.iterator.windows': {
@@ -1349,11 +1311,9 @@ export const data = {
   },
   'es.json.parse': {
     bun: '1.1.43',
-    // V8 ~ Chrome 128-155 can take the name of an escaped key from another object, https://issues.chromium.org/issues/521080746
-    chrome: '156', // '114',
+    chrome: '114',
     // enabled in 132 and disabled in 133 because of regression, https://bugzilla.mozilla.org/show_bug.cgi?id=1925334
     firefox: '135', // '132',
-    node: '26.12.1', // also fixed in 24.22.1
     safari: '18.4',
   },
   'es.json.raw-json': {
@@ -1384,11 +1344,9 @@ export const data = {
     chrome: '51',
     edge: '15',
     firefox: '53',
-    // no `Symbol.species`
-    // hermes: '0.13',
-    // 'react-native': '0.73',
-    // no `Map[@@species]` before 1.7.15
-    // rhino: '1.7.15', // no shared iterator prototype
+    hermes: '0.13',
+    'react-native': '0.73',
+    rhino: '1.7.13',
     safari: '10.0',
   },
   // TODO: recheck
@@ -1396,7 +1354,7 @@ export const data = {
     chrome: '51',
     edge: '13',
     firefox: '41',
-    rhino: '1.7.13',
+    rhino: '1.7.15',
     safari: '10.0',
   },
   'es.map.group-by': {
@@ -1404,8 +1362,6 @@ export const data = {
     bun: '1.1.2', // '1.0.19',
     chrome: '117',
     firefox: '119',
-    hermes: '260318099.0.0',
-    'react-native': '0.88',
     rhino: '1.8.0',
     // https://bugs.webkit.org/show_bug.cgi?id=271524
     safari: '18.0', // '17.4',
@@ -1448,7 +1404,6 @@ export const data = {
     safari: '7.1',
   },
   'es.math.cbrt': {
-    bun: '1.2.6', // earlier glibc builds round cbrt(27) up
     chrome: '38',
     edge: '12',
     // https://bugzilla.mozilla.org/show_bug.cgi?id=933257
@@ -1551,13 +1506,11 @@ export const data = {
   },
   'es.math.sum-precise': {
     // https://bugs.webkit.org/show_bug.cgi?id=315450
-    bun: '1.4.5', // '1.2.18',
+    // bun: '1.2.18',
     // https://issues.chromium.org/issues/500536164
     // https://issues.chromium.org/issues/572987948
     chrome: '158', // '147',
     firefox: '137',
-    hermes: '260318099.0.0',
-    'react-native': '0.88',
     // https://bugs.webkit.org/show_bug.cgi?id=315450
     // safari: '26.2',
   },
@@ -1689,6 +1642,7 @@ export const data = {
     chrome: '62', // '51',
     // edge: '18',
     firefox: '87',
+    node: '0.11.0',
     hermes: '0.1.1', // '0.1',
     // node: '0.11.0',
     // broken subnormals
@@ -1705,9 +1659,7 @@ export const data = {
     safari: '13.1', // '7.1',
   },
   'es.regexp.constructor': {
-    // V8 fixed escaping a backslash followed by a line terminator in RegExp#source.
-    // https://github.com/v8/v8/commit/eea168f8afd94955dc306143e0e1d680a96b050d
-    chrome: '83', // '64',
+    chrome: '64',
     firefox: '78',
     safari: '11.1',
   },
@@ -1748,7 +1700,7 @@ export const data = {
     chrome: '51',
     edge: '13',
     firefox: '49',
-    rhino: '1.7.13',
+    rhino: '1.7.15',
     safari: '10.0',
   },
   'es.regexp.sticky': {
@@ -1768,19 +1720,16 @@ export const data = {
     chrome: '50',
     firefox: '46',
     hermes: '0.1',
-    // Rhino still leaves literal line terminators in its non-configurable source.
-    // rhino: '1.7.15',
+    rhino: '1.7.15',
     safari: '10.0',
   },
   'es.set.constructor': {
     chrome: '51',
     edge: '15',
     firefox: '53',
-    // no `Symbol.species`
-    // hermes: '0.13',
-    // 'react-native': '0.73',
-    // no `Set[@@species]` before 1.7.15
-    // rhino: '1.7.15', // no shared iterator prototype
+    hermes: '0.13',
+    'react-native': '0.73',
+    rhino: '1.7.13',
     safari: '10.0',
   },
   // TODO: recheck
@@ -1788,7 +1737,7 @@ export const data = {
     chrome: '51',
     edge: '13',
     firefox: '41',
-    rhino: '1.7.13',
+    rhino: '1.7.15',
     safari: '10.0',
   },
   'es.set.difference': {
@@ -1801,10 +1750,8 @@ export const data = {
     // https://issues.chromium.org/issues/351332634
     chrome: '128', // '122',
     firefox: '127',
-    hermes: '250829098.0.0',
     // https://github.com/nodejs/node/pull/54883
     node: '22.10',
-    'react-native': '0.84',
     // safari 17 does not properly work with set-like objects
     // https://bugs.webkit.org/show_bug.cgi?id=267494
     // A WebKit bug occurs when `this` is updated while Set.prototype.difference is being executed
@@ -1819,10 +1766,8 @@ export const data = {
     // https://issues.chromium.org/issues/351332634
     chrome: '128', // '122',
     firefox: '127',
-    hermes: '250829098.0.0',
     // https://github.com/nodejs/node/pull/54883
     node: '22.10',
-    'react-native': '0.84',
     // safari 17 does not properly work with set-like objects
     // https://bugs.webkit.org/show_bug.cgi?id=267494
     safari: '18.0', // '17.0',
@@ -1835,10 +1780,8 @@ export const data = {
     // https://issues.chromium.org/issues/351332634
     chrome: '128', // '122',
     firefox: '127',
-    hermes: '250829098.0.0',
     // https://github.com/nodejs/node/pull/54883
     node: '22.10',
-    'react-native': '0.84',
     // safari 17 does not properly work with set-like objects
     // https://bugs.webkit.org/show_bug.cgi?id=267494
     safari: '18.0', // '17.0',
@@ -1851,10 +1794,8 @@ export const data = {
     // https://issues.chromium.org/issues/351332634
     chrome: '128', // '122',
     firefox: '127',
-    hermes: '250829098.0.0',
     // https://github.com/nodejs/node/pull/54883
     node: '22.10',
-    'react-native': '0.84',
     // safari 17 does not properly work with set-like objects
     // https://bugs.webkit.org/show_bug.cgi?id=267494
     safari: '18.0', // '17.0',
@@ -1867,10 +1808,8 @@ export const data = {
     // https://issues.chromium.org/issues/351332634
     chrome: '128', // '122',
     firefox: '127',
-    hermes: '250829098.0.0',
     // https://github.com/nodejs/node/pull/54883
     node: '22.10',
-    'react-native': '0.84',
     // safari 17 does not properly work with set-like objects
     // https://bugs.webkit.org/show_bug.cgi?id=267494
     safari: '18.0', // '17.0',
@@ -1883,8 +1822,6 @@ export const data = {
     // https://issues.chromium.org/issues/42204504
     chrome: '123',
     firefox: '127',
-    hermes: '250829098.0.0',
-    'react-native': '0.84',
     // safari 17 does not properly work with set-like objects
     // https://bugs.webkit.org/show_bug.cgi?id=267494
     // Should get iterator record of a set-like object before cloning this
@@ -1901,8 +1838,6 @@ export const data = {
     // https://issues.chromium.org/issues/352690887
     chrome: '133', // '123',
     firefox: '127',
-    hermes: '250829098.0.0',
-    'react-native': '0.84',
     // safari 17 does not properly work with set-like objects
     // https://bugs.webkit.org/show_bug.cgi?id=267494
     // Should get iterator record of a set-like object before cloning this
@@ -1952,23 +1887,20 @@ export const data = {
     bun: '0.4.0',
     chrome: '111',
     firefox: '119',
-    hermes: '250829098.0.0',
-    'react-native': '0.84',
     rhino: '1.8.0',
     safari: '16.4',
   },
   'es.string.iterator': {
-    // `%StringIteratorPrototype%[@@toStringTag]`
-    chrome: '49', // '41',
-    edge: '15', // '13',
-    firefox: '51', // '36',
+    chrome: '41',
+    edge: '13',
+    firefox: '36',
     hermes: '0.1',
-    // rhino: '1.7.13', // no shared iterator prototype
-    safari: '10.0', // '9.0',
+    rhino: '1.7.13',
+    safari: '9.0',
   },
   'es.string.match': {
     chrome: '51',
-    firefox: '53', // '49', https://bugzilla.mozilla.org/show_bug.cgi?id=1317309
+    firefox: '49',
     hermes: '0.1',
     rhino: '1.9.0',
     safari: '10.0',
@@ -1977,8 +1909,7 @@ export const data = {
     // Early implementations does not throw an error on non-global regex
     chrome: '80',   // '73',
     firefox: '73',  // '67',
-    // Hermes ignores RegExp species and drops named groups when cloning the matcher.
-    // hermes: '0.6',
+    hermes: '0.6',
     rhino: '1.8.0',
     safari: '13.1', // '13',
   },
@@ -2007,7 +1938,7 @@ export const data = {
   },
   'es.string.search': {
     chrome: '51',
-    firefox: '53', // '49', https://bugzilla.mozilla.org/show_bug.cgi?id=1317309
+    firefox: '49',
     hermes: '0.1',
     rhino: '1.9.0',
     safari: '10.0',
@@ -2031,8 +1962,6 @@ export const data = {
     bun: '0.5.7', // '0.4.0',
     chrome: '111',
     firefox: '119',
-    hermes: '250829098.0.0',
-    'react-native': '0.84',
     rhino: '1.8.0',
     safari: '16.4',
   },
@@ -2041,7 +1970,7 @@ export const data = {
     edge: '15',
     firefox: '52',
     hermes: '0.1',
-    rhino: '1.8.0',
+    rhino: '1.7.13',
     safari: '12.1',
   },
   'es.string.trim-end': {
@@ -2226,16 +2155,12 @@ export const data = {
     chrome: '54',
     edge: '15',
     firefox: '55',
-    hermes: '260318099.0.0',
-    'react-native': '0.88',
     safari: '15.0',
   },
   'es.typed-array.of': {
     chrome: '54',
     edge: '15',
     firefox: '55',
-    hermes: '260318099.0.0',
-    'react-native': '0.88',
     safari: '14.0',
   },
   // TODO: recheck
@@ -2280,7 +2205,7 @@ export const data = {
     safari: '10.0',
   },
   'es.typed-array.fill': {
-    chrome: '59',
+    chrome: '58',
     firefox: '55',
     hermes: '0.1',
     rhino: '1.9.0',
@@ -2341,9 +2266,9 @@ export const data = {
     safari: '10.0',
   },
   'es.typed-array.index-of': {
-    chrome: '51',
+    chrome: '45',
     edge: '13',
-    firefox: '47',
+    firefox: '37',
     hermes: '0.1',
     rhino: '1.9.0',
     safari: '10.0',
@@ -2366,9 +2291,9 @@ export const data = {
     safari: '10.0',
   },
   'es.typed-array.last-index-of': {
-    chrome: '51',
+    chrome: '45',
     edge: '13',
-    firefox: '47',
+    firefox: '37',
     hermes: '0.1',
     rhino: '1.9.0',
     safari: '10.0',
@@ -2442,6 +2367,7 @@ export const data = {
     edge: '13',
     // https://bugzilla.mozilla.org/show_bug.cgi?id=1165053
     firefox: '48',
+    rhino: '1.7.15',
     safari: '10.0',
   },
   'es.typed-array.subarray': {
@@ -2455,7 +2381,7 @@ export const data = {
     safari: '10.0',
   },
   'es.typed-array.to-locale-string': {
-    chrome: '49',
+    chrome: '45',
     firefox: '51',
     hermes: '0.1',
     rhino: '1.9.0',
@@ -2523,14 +2449,15 @@ export const data = {
     safari: '18.2',
   },
   'es.uint8-array.set-from-base64': {
-    // V8 and JavaScriptCore read past the last chunk that fits.
-    // https://github.com/tc39/test262/pull/4605
-    // https://groups.google.com/g/v8-dev/c/sMEwyJ9GtY0
-    // https://github.com/WebKit/WebKit/blob/52cfc989e4a5cf1cc63da6d72b65d16946f821f5/JSTests/test262/expectations.yaml#L55-L57
-    // bun: '1.2.20',
-    // chrome: '144',
+    // safari 18.2-26.1 bug: it doesn't throw an error on incorrect length of base64 string
+    bun: '1.2.20', // '1.1.22',
+    // ResizableArrayBuffer receivers and trailing whitespace read count fixed in Chrome 144
+    // https://issues.chromium.org/issues/454630441
+    // https://github.com/simdutf/simdutf/pull/825
+    chrome: '144', // '140',
     firefox: '133',
-    // safari: '26.2',
+    // safari 18.2-26.1 bug: it doesn't throw an error on incorrect length of base64 string
+    safari: '26.2', // '18.2',
   },
   'es.uint8-array.set-from-hex': {
     bun: '1.1.22',
@@ -2674,8 +2601,7 @@ export const data = {
     safari: '11.1',
   },
   'web.atob': {
-    // older throw incorrect errors
-    bun: '0.5.9', // '0.1.1',
+    bun: '0.1.1',
     chrome: '34',
     deno: '1.17.3',
     // older have wrong arity
@@ -2684,15 +2610,12 @@ export const data = {
     // https://github.com/nodejs/node/issues/41450
     // https://github.com/nodejs/node/issues/42530
     // https://github.com/nodejs/node/issues/42646
-    // https://github.com/nodejs/node/pull/43901
-    node: '18.11', // '18.0', '17.9', '17.5', '16.0',
+    node: '18.0', // '17.9', '17.5', '16.0',
     opera: '10.5',
-    // https://bugs.webkit.org/show_bug.cgi?id=184529
-    safari: '14.0', // '10.1',
+    safari: '10.1',
   },
   'web.btoa': {
-    // older throw incorrect errors
-    bun: '0.5.9', // '0.1.1',
+    bun: '0.1.1',
     chrome: '4',
     deno: '1.11',
     // older have wrong arity
@@ -2823,8 +2746,8 @@ export const data = {
     ios: '15.4', // '14.3', need to clarify the release, >15.2 && <= 15.4
     // record keys that shadow `Object.prototype` are dropped in NodeJS 16.17 - 18.16 and 19
     // hosts that are IPv4 addresses only after percent-decoding break URLs in NodeJS 18.17 - 18.19, 20.0 - 20.11
-    // and 21.0 - 21.6. Fixed in both 20.12 and 21.7.
-    node: '21.7', // '20.0', '10.0',
+    // and 21.0 - 21.6
+    node: '20.12', // '20.0', '10.0',
     // forbidden host code points are accepted in Safari 15.1 and rejected in Safari 16.6, the release is taken from iOS
     safari: '15.4', // '14.0.1', '14.0', need to clarify the release on macOS, >15.1 && <= 15.4
   },
@@ -2835,7 +2758,7 @@ export const data = {
     chrome: '130', // '120', shared URL constructor detection
     deno: '1.33.2',
     firefox: '133', // '115', shared URL constructor detection
-    node: '21.7', // '20.1', shared URL constructor detection
+    node: '20.12', // '20.1', shared URL constructor detection
     safari: '17.0',
   },
   'web.url.parse': {
@@ -2869,7 +2792,7 @@ export const data = {
     // `new URL(url, undefined)` throws in Safari 14.0
     // https://bugs.webkit.org/show_bug.cgi?id=215734
     ios: '15.4', // '14.3', need to clarify the release, >15.2 && <= 15.4, shared URL constructor detection
-    node: '21.7', // '20.0', '10.0', shared URL constructor detection
+    node: '20.12', // '20.0', '10.0', shared URL constructor detection
     safari: '15.4', // '14.0.1', '14.0', shared URL constructor detection
   },
   // The three modules below only add a method to the native constructor,
