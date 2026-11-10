@@ -107,7 +107,7 @@ var internalizeProperty = function (object, key, value, original) {
     if (!descriptor.configurable) return;
     update = original && descriptor.enumerable && hasOwn(descriptor, 'writable') && descriptor.writable;
   } else if (value !== undefined) {
-    if (isExtensible && !isExtensible(object)) return;
+    if (!isExtensible(object)) return;
     if (isArray(object) && key >= object.length && !getOwnPropertyDescriptor(object, 'length').writable) return;
   }
   if (value === undefined) delete object[key];
