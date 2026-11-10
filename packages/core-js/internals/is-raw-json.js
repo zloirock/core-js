@@ -8,5 +8,5 @@ var NATIVE_RAW_JSON = require('../internals/native-raw-json');
 module.exports = NATIVE_RAW_JSON ? getBuiltInStaticMethod('JSON', 'isRawJSON') : function isRawJSON(O) {
   if (!isObject(O)) return false;
   var state = getInternalState(O);
-  return !!state && state.type === 'RawJSON';
+  return state.type === 'RawJSON';
 };
