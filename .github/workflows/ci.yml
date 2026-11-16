@@ -230,6 +230,9 @@ jobs:
       - *setup-matrix-node
       - *prepare-monorepo
       - run: npx run-s bundle-package test-unit-node test-entries test-compat-data test-compat-tools test-canon test-builder
+      - run: npm run test-service
+        env:
+          RUN_SERVICE_DOCKER_TEST: ${{ matrix.os == 'ubuntu-latest' && matrix.node == '26' && '1' || '0' }}
 
   transpiling:
     if: *not-duplicate
