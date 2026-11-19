@@ -1,5 +1,6 @@
 'use strict';
 var $ = require('../internals/export');
+var globalThis = require('../internals/global-this');
 var getBuiltIn = require('../internals/get-built-in');
 var fails = require('../internals/fails');
 var call = require('../internals/function-call');
@@ -49,9 +50,9 @@ var hasFormType = function (body) {
 };
 
 var patchFetch = function (NATIVE_INSTANCES) {
-  var Headers = getBuiltIn('Headers');
-  var NativeRequest = getBuiltIn('Request');
-  var NativeResponse = getBuiltIn('Response');
+  var Headers = globalThis.Headers;
+  var NativeRequest = globalThis.Request;
+  var NativeResponse = globalThis.Response;
   // native instances need no wrappers where the fetch API takes a native `URLSearchParams`
   if (NATIVE_INSTANCES && !fails(function () {
     var params = new NativeURLSearchParams('a=1');
@@ -59,7 +60,7 @@ var patchFetch = function (NATIVE_INSTANCES) {
   })) return;
   if (isCallable(Headers)) {
     var ArrayBuffer = getBuiltIn('ArrayBuffer');
-    var nativeFetch = getBuiltIn('fetch');
+    var nativeFetch = globalThis.fetch;
     var RequestPrototype = NativeRequest && NativeRequest.prototype;
     var HeadersPrototype = Headers.prototype;
     var headersHas = uncurryThis(HeadersPrototype.has);
@@ -160,7 +161,7 @@ var patchFetch = function (NATIVE_INSTANCES) {
         var init = arguments[1];
         var request = isObject(init) ? requestWithOptions(input, init)
           : init === undefined ? new NativeRequest(input) : new NativeRequest(input, init);
-        return inheritIfRequired(request, this, RequestConstructor);
+        return inheritIfRequired(request, this, RequestPrototype);
       };
 
       RequestPrototype.constructor = RequestConstructor;
@@ -192,7 +193,7 @@ var patchFetch = function (NATIVE_INSTANCES) {
           };
           body = serializeBody(body);
         }
-        return inheritIfRequired(arguments.length ? new NativeResponse(body, init) : new NativeResponse(), this, ResponseConstructor);
+        return inheritIfRequired(arguments.length ? new NativeResponse(body, init) : new NativeResponse(), this, ResponsePrototype);
       };
 
       ResponsePrototype.constructor = ResponseConstructor;
@@ -207,7 +208,7 @@ var patchFetch = function (NATIVE_INSTANCES) {
 };
 
 var patchXMLHttpRequest = function () {
-  var XMLHttpRequest = getBuiltIn('XMLHttpRequest');
+  var XMLHttpRequest = globalThis.XMLHttpRequest;
   var XHRPrototype = XMLHttpRequest && XMLHttpRequest.prototype;
   var toLowerCase = uncurryThis(''.toLowerCase);
 
@@ -283,9 +284,9 @@ var patchXMLHttpRequest = function () {
 };
 
 var patchSendBeacon = function () {
-  var Navigator = getBuiltIn('Navigator');
+  var Navigator = globalThis.Navigator;
   var NavigatorPrototype = Navigator && Navigator.prototype;
-  var Blob = getBuiltIn('Blob');
+  var Blob = globalThis.Blob;
   if (NavigatorPrototype && isCallable(NavigatorPrototype.sendBeacon) && isCallable(Blob)) {
     var nativeSendBeacon = NavigatorPrototype.sendBeacon;
     var getUserAgent = uncurryThisAccessor(NavigatorPrototype, 'userAgent', 'get');

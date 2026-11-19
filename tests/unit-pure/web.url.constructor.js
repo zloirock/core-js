@@ -1713,7 +1713,8 @@ if (BUN || DENO_VERSION >= 101 || nodeFS) QUnit.test('URL in the APIs of the run
   } catch { /* the runtime takes no such URL */ }
   assert.notSame(other, expected, 'a URL of another scheme after a file URL');
 
-  if (nodeFS) {
+  // only an instance that is a native object of the realm is formatted as a WHATWG URL
+  if (nodeFS && typeof GLOBAL.URL == 'function') {
     const { format } = GLOBAL.process.getBuiltinModule('url');
     assert.same(format(new URL('https://example.com/path?query#hash'), { fragment: false }), 'https://example.com/path?query', 'url.format');
   }

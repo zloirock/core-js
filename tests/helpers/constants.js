@@ -5,7 +5,6 @@ export const OBJECT_NAMES_ORDER = (() => {
     const keys = 'qwertyuiopasdfghjklz';
     for (let i = 0; i < keys.length; i++) object[keys.charAt(i)] = i;
     delete object._;
-    // eslint-disable-next-line es/no-object-getownpropertynames -- required for testing
     return Object.getOwnPropertyNames(object).join('') === keys;
   } catch {
     return false;
@@ -101,19 +100,11 @@ export const NODE_EAGER_ERROR_STACK = NODE && !NODE_CHAKRACORE_GLOBAL_WRAPPER &&
   nodeVersion[0] === '0' && nodeVersion[1] === '11' && nodeVersion[2] < 15
   || nodeVersion[0] === '7' || nodeVersion[0] === '8' && nodeVersion[1] < 7
 );
-// NodeJS 0.11.0-0.11.3 has its own implementation of buffers and views:
-// a native `DataView` can't be created on an empty buffer or at the end of a buffer.
-export const NODE_EMPTY_DATA_VIEW_BUG = NODE && nodeVersion[0] === '0' && (nodeVersion[1] < 11 || nodeVersion[1] === '11' && nodeVersion[2] < 4);
 const CHROME_VERSION = +(/Chrome\/(\d+)/.exec(GLOBAL.navigator?.userAgent)?.[1] || 0);
 const v8Version = NODE ? GLOBAL.process.versions.v8 : DENO ? GLOBAL.Deno.version.v8 : '';
 // Before V8 3.15 even checking Object.prototype for indices can call inherited setters.
 // https://github.com/v8/v8/commit/af824eab8f7910e75bb38ce915deb514e62a0be7
 export const V8_SLICE_SETTER_BUG = /^3\.(?:\d|1[0-4])\./.test(v8Version) || CHROME_VERSION > 0 && CHROME_VERSION < 25;
-// V8 3.11 can enumerate dictionary keys in hash order instead of insertion order.
-export const V8_UNORDERED_KEYS = /^3\.11\./.test(v8Version);
-// Chrome < 28 and NodeJS 0.8-0.10 read the prototype for `__proto__`.
-// Chrome 25-27 also forbids defining an own data property with that name.
-export const V8_PROTO_READ_BUG = /^3\.1[1-4]\./.test(v8Version) || CHROME_VERSION > 0 && CHROME_VERSION < 28;
 // V8 11.1-11.3 (Chrome 111-113, NodeJS 20): a length-tracking view can't be created on a resizable buffer
 // with a byte length that is not a multiple of the element size, https://github.com/v8/v8/commit/b21c7b097995
 export const V8_LENGTH_TRACKING_VIEW_ALIGNMENT_BUG = /^11\.[0-3]\./.test(v8Version) || CHROME_VERSION > 110 && CHROME_VERSION < 114;
@@ -145,6 +136,8 @@ export const CLASS_NAMED_REFERENCE_BUG = /^(?:6\.[4-9]\.|[78]\.|9\.[0-5]\.)/.tes
   || CHROME_VERSION > 63 && CHROME_VERSION < 96 && !/Edge\//.test(GLOBAL.navigator?.userAgent)
   || FIREFOX_VERSION > 77 && FIREFOX_VERSION < 105 || SAFARI_NAMED_REFERENCE_BUG || HERMES_BYTECODE_VERSION > 89
   || /Ladybird\//.test(GLOBAL.navigator?.userAgent);
+// NodeJS 0.11.4 (V8 3.20.2): `%TypedArray%.prototype.set` throws on a number.
+export const NODE_TYPED_ARRAY_SET_NUMBER_BUG = NODE && GLOBAL.process.versions.node === '0.11.4';
 // NodeJS 0.11.4-0.11.8 (V8 3.20-3.21): native `ArrayBuffer.prototype.slice` takes the length from an own `byteLength`.
 export const NODE_ARRAY_BUFFER_SLICE_OWN_LENGTH_BUG = NODE && /^3\.2[01]\./.test(GLOBAL.process.versions.v8);
 // Node.js 17-20 throws a TypeError for a MessagePort omitted from the transfer list.

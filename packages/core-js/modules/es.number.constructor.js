@@ -111,9 +111,5 @@ $({ global: true, constructor: true, wrap: true, forced: FORCED }, {
 // the call in the body protects the loop from removal by minifiers
 for (var enumerableKey in NumberPrototype) if (hasOwn(NumberPrototype, enumerableKey)) break;
 
-// Native pure wrappers already preserve these properties in `export`.
-// Forced replacements still need the Number-specific fallback.
-if (FORCED) {
-  if (IS_PURE && PureNumberNamespace) copyConstructorProperties(path[NUMBER], PureNumberNamespace);
-  copyConstructorProperties(path[NUMBER], NativeNumber);
-}
+if (IS_PURE && PureNumberNamespace) copyConstructorProperties(path[NUMBER], PureNumberNamespace);
+if (FORCED || IS_PURE) copyConstructorProperties(path[NUMBER], NativeNumber);

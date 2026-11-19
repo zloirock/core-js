@@ -1,7 +1,6 @@
 'use strict';
 var $ = require('../internals/export');
 var uncurryThis = require('../internals/function-uncurry-this');
-var uncurryThisClause = require('../internals/function-uncurry-this-clause');
 var getPrototypeOf = Object.getPrototypeOf;
 var setPrototypeOf = require('../internals/object-set-prototype-of');
 var fails = require('../internals/fails');
@@ -11,15 +10,10 @@ var notDetached = require('../internals/array-buffer-not-detached');
 var detach = require('../internals/detach-transferable');
 var PROPER_STRUCTURED_CLONE_TRANSFER = require('../internals/structured-clone-proper-transfer');
 var toAbsoluteIndex = require('../internals/to-absolute-index');
-var toLength = require('../internals/to-length');
 
 var getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
 var $ArrayBuffer = ArrayBuffer;
-var $DataView = DataView;
-var DataViewPrototype = $DataView.prototype;
-var nativeArrayBufferSlice = uncurryThisClause($ArrayBuffer.prototype.slice);
-var getUint8 = uncurryThis(DataViewPrototype.getUint8);
-var setUint8 = uncurryThis(DataViewPrototype.setUint8);
+var nativeArrayBufferSlice = uncurryThis($ArrayBuffer.prototype.slice);
 
 var LOST_PROTOTYPE = false;
 var INCORRECT_SLICE = fails(function () {
@@ -56,23 +50,11 @@ $({ target: 'ArrayBuffer', proto: true, unsafe: true, forced: INCORRECT_SLICE },
     if (checkDetached) notDetached(this);
     var first = toAbsoluteIndex(start, length);
     var fin = toAbsoluteIndex(end === undefined ? length : end, length);
-    var result;
-    if (nativeArrayBufferSlice) {
-      // the native method gets normalized indices: FF < 46 and other old engines take `undefined` as the end for 0
-      result = nativeArrayBufferSlice(this, first, fin);
-      // argument conversion or the species constructor may have detached the receiver
-      if (checkDetached || !arrayBufferByteLength(this)) notDetached(this);
+    // the native method gets normalized indices: FF < 46 and other old engines take `undefined` as the end for 0
+    var result = nativeArrayBufferSlice(this, first, fin);
+    // argument conversion or the species constructor may have detached the receiver
+    if (checkDetached || !arrayBufferByteLength(this)) notDetached(this);
       if (LOST_PROTOTYPE) setPrototypeOf(result, $ArrayBuffer.prototype);
-      return result;
-    }
-    notDetached(this);
-    result = new $ArrayBuffer(toLength(fin - first));
-    if (first >= fin) return result;
-    var viewSource = new $DataView(this);
-    var viewTarget = new $DataView(result);
-    var index = 0;
-    while (first < fin) {
-      setUint8(viewTarget, index++, getUint8(viewSource, first++));
-    } return result;
+    return result;
   },
 });

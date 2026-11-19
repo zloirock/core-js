@@ -1,15 +1,18 @@
 import { deepEqual, doesNotMatch, equal, rejects } from 'node:assert/strict';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 const scenarios = ['polling', 'starting', 'page-context', 'navigation-error', 'retrying', 'annotating', 'annotation-error', 'annotating-failed', 'closing'];
 
 if (fileURLToPath(import.meta.url) !== process.argv[1]) {
-  const sessionsDir = await fs.mkdtemp(path.join(os.tmpdir(), 'saucelabs-abort-'));
+  const sessionsDir = await mkdtemp(join(tmpdir(), 'saucelabs-abort-'));
   const failures = [];
   try {
     for (const scenario of scenarios) {
-      const sessionsFile = path.join(sessionsDir, scenario);
+      const sessionsFile = join(sessionsDir, scenario);
       try {
         await $({
           quiet: true,
@@ -17,17 +20,13 @@ if (fileURLToPath(import.meta.url) !== process.argv[1]) {
           timeoutSignal: 'SIGKILL',
           env: { ...process.env, SAUCE_SESSIONS_FILE: sessionsFile },
         })`node --import zx/globals tests/saucelabs/tests/abort.mjs ${ scenario }`;
-        equal(await fs.readFile(sessionsFile, 'utf8'), '', 'the session list is empty');
+        equal(await readFile(sessionsFile, 'utf8'), '', 'the session list is empty');
       } catch (error) {
         failures.push(`${ scenario }: ${ error.message }`);
       }
     }
   } finally {
-    try {
-      await fs.rm(sessionsDir, { recursive: true });
-    } catch (error) {
-      failures.push(`cleanup: ${ error.message }`);
-    }
+    await rm(sessionsDir, { recursive: true });
   }
   equal(failures.length, 0, failures.join('\n'));
   echo(chalk.green('Sauce Labs run abort tested'));
@@ -43,6 +42,11 @@ if (fileURLToPath(import.meta.url) !== process.argv[1]) {
   if (!scenarios.includes(scenario)) throw new Error(`Unknown abort scenario: ${ scenario }`);
   if (!sessionsFile) throw new Error('SAUCE_SESSIONS_FILE is required by the abort scenario');
 
+  function deferred() {
+    const { promise, resolve } = Promise.withResolvers();
+    return { promise, resolve };
+  }
+
   process.env.SAUCE_USERNAME = 'test';
   process.env.SAUCE_ACCESS_KEY = 'test';
   process.env.SAUCE_REGION = 'eu-central-1';
@@ -50,8 +54,8 @@ if (fileURLToPath(import.meta.url) !== process.argv[1]) {
   globalThis.argv = { _: ['http://example.test/branch', commit] };
   globalThis.chalk = { cyan: String, green: String, red: String, yellow: String };
 
-  const ready = Promise.withResolvers();
-  const release = Promise.withResolvers();
+  const ready = deferred();
+  const release = deferred();
   const annotating = ['annotating', 'annotation-error', 'annotating-failed'].includes(scenario);
   const otherPassed = scenario !== 'annotating-failed';
   const otherFinished = annotating || scenario === 'closing';

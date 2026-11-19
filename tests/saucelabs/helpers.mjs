@@ -34,10 +34,7 @@ const base = directory.href.split(/[#?]/, 1)[0].replace(/\/$/, '');
 const hub = `https://ondemand.${ region }.saucelabs.com/wd/hub`;
 const api = `https://api.${ region }.saucelabs.com`;
 const dashboard = region === 'us-west-1' ? 'https://app.saucelabs.com' : `https://app.${ region }.saucelabs.com`;
-
-function sessionUrl(id) {
-  return `${ dashboard }/tests/${ id }`;
-}
+const sessionUrl = id => `${ dashboard }/tests/${ id }`;
 
 async function checkCommit(message) {
   if (!COMMIT) return;
@@ -79,13 +76,12 @@ async function sessionLimits({ pollInterval = POLL_INTERVAL }) {
       await setTimeout(pollInterval);
     }
   }
+
   // `vms` covers every virtual platform, the Mac included, as the dashboard total does; the pools are within it
   function limit(pool) {
-    return Math.min(
-      concurrency?.organization?.allowed?.[pool],
-      concurrency?.team?.allowed?.[pool],
-    );
+    return Math.min(concurrency?.organization?.allowed?.[pool], concurrency?.team?.allowed?.[pool]);
   }
+
   if (!(limit('vms') > 0)) throw new Error(`no Sauce Labs virtual machine sessions available, the limit is ${ limit('vms') }`);
   return limit;
 }
@@ -253,7 +249,6 @@ async function runSession(suite, platform, controller, pages) {
       try {
         result = await runPage(suite, session, page, controller);
       } catch (error) {
-        // eslint-disable-next-line unicorn/no-caught-error-message-rewrite -- retries need the original WebDriverError and sessionId
         if (error !== signal.reason) error.message = `${ page }: ${ error.message }`;
         throw error;
       }

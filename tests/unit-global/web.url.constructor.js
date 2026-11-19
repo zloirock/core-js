@@ -1753,10 +1753,8 @@ const nodeFS = NODE && !DENO && GLOBAL.process.getBuiltinModule?.('fs');
 if (BUN || DENO_VERSION >= 101 || nodeFS) QUnit.test('URL in the APIs of the runtime', assert => {
   // any existing file
   const path = DENO ? GLOBAL.Deno.execPath() : BUN ? GLOBAL.Bun.main : GLOBAL.process.execPath;
-  function size(file) {
-    // eslint-disable-next-line node/no-sync -- a synchronous API keeps the test synchronous
-    return DENO ? GLOBAL.Deno.statSync(file).size : BUN ? GLOBAL.Bun.file(file).size : nodeFS.statSync(file).size;
-  }
+  // eslint-disable-next-line node/no-sync -- a synchronous API keeps the test synchronous
+  function size(file) { return DENO ? GLOBAL.Deno.statSync(file).size : BUN ? GLOBAL.Bun.file(file).size : nodeFS.statSync(file).size; }
   const expected = size(path);
   const pathname = encodeURI(path[0] === '/' ? path : `/${ path.replaceAll('\\', '/') }`).replaceAll(/[#?]/g, encodeURIComponent);
 

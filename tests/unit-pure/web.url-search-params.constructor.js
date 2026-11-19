@@ -1682,14 +1682,7 @@ QUnit[ITERATORS_STAY_DONE ? 'skip' : 'test']('URLSearchParams iterators after ex
     const iterator = params[method]();
     const name = String(method);
     const done = { value: undefined, done: true };
-    function result(key, value) {
-      return {
-        value: method === 'keys'
-          ? key
-          : method === 'values' ? value : [key, value],
-        done: false,
-      };
-    }
+    function result(key, value) { return { value: method === 'keys' ? key : method === 'values' ? value : [key, value], done: false }; }
 
     assert.deepEqual(iterator.next(), done, `${ name }: empty`);
     assert.deepEqual(iterator.next(), done, `${ name }: empty, repeated`);
@@ -1709,14 +1702,7 @@ QUnit[ITERATORS_STAY_DONE ? 'skip' : 'test']('URLSearchParams iterators after ex
     const iterator = url.searchParams[method]();
     const name = String(method);
     const done = { value: undefined, done: true };
-    function result(key, value) {
-      return {
-        value: method === 'keys'
-          ? key
-          : method === 'values' ? value : [key, value],
-        done: false,
-      };
-    }
+    function result(key, value) { return { value: method === 'keys' ? key : method === 'values' ? value : [key, value], done: false }; }
 
     assert.deepEqual(iterator.next(), result('a', '1'), `${ name }: first entry`);
     assert.deepEqual(iterator.next(), done, `${ name }: exhausted`);
@@ -1802,9 +1788,7 @@ const NATIVE_BODIES = typeof GLOBAL.Request == 'function' && typeof GLOBAL.Respo
 
 if (NATIVE_BODIES) QUnit[BODY_UNSUPPORTED ? 'skip' : 'test']('URLSearchParams with native Request and Response', assert => {
   const FORM = 'application/x-www-form-urlencoded;charset=UTF-8';
-  function body(params) {
-    return new GLOBAL.Response(params).text();
-  }
+  function body(params) { return new GLOBAL.Response(params).text(); }
   // untouched after the construction
   const created = new URLSearchParams('c=3&b=2&a=1');
   // changed by the methods that add, replace and remove by name

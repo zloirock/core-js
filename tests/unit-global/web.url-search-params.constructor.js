@@ -1797,14 +1797,7 @@ QUnit[ITERATORS_STAY_DONE ? 'skip' : 'test']('URLSearchParams iterators after ex
     const iterator = params[method]();
     const name = String(method);
     const done = { value: undefined, done: true };
-    function result(key, value) {
-      return {
-        value: method === 'keys'
-          ? key
-          : method === 'values' ? value : [key, value],
-        done: false,
-      };
-    }
+    function result(key, value) { return { value: method === 'keys' ? key : method === 'values' ? value : [key, value], done: false }; }
 
     assert.deepEqual(iterator.next(), done, `${ name }: empty`);
     assert.deepEqual(iterator.next(), done, `${ name }: empty, repeated`);
@@ -1824,14 +1817,7 @@ QUnit[ITERATORS_STAY_DONE ? 'skip' : 'test']('URLSearchParams iterators after ex
     const iterator = url.searchParams[method]();
     const name = String(method);
     const done = { value: undefined, done: true };
-    function result(key, value) {
-      return {
-        value: method === 'keys'
-          ? key
-          : method === 'values' ? value : [key, value],
-        done: false,
-      };
-    }
+    function result(key, value) { return { value: method === 'keys' ? key : method === 'values' ? value : [key, value], done: false }; }
 
     assert.deepEqual(iterator.next(), result('a', '1'), `${ name }: first entry`);
     assert.deepEqual(iterator.next(), done, `${ name }: exhausted`);
@@ -2209,9 +2195,7 @@ if (typeof Request == 'function') {
 if (GLOBAL.document && typeof Request == 'function' && (!CHROMIUM_VERSION || CHROMIUM_VERSION >= 49)) QUnit.test('URLSearchParams with Request of another realm', assert => {
   const iframe = GLOBAL.document.createElement('iframe');
   GLOBAL.document.documentElement.appendChild(iframe);
-  function remove() {
-    return GLOBAL.document.documentElement.removeChild(iframe);
-  }
+  function remove() { return GLOBAL.document.documentElement.removeChild(iframe); }
   const params = new URLSearchParams('c=3&b=2&a=0');
   params.append('d', '4');
   params.append('__proto__', '5');
@@ -2413,9 +2397,7 @@ const TEST_SERVER = GLOBAL.TEST_SERVER || (karma ? '/core-js-echo' : undefined);
 if (TEST_SERVER) {
   // QUnit 3 defaults to 3 seconds; network tests need the same 10s limit as timeLimitedPromise.
   const FORM_CONTENT_TYPE = 'application/x-www-form-urlencoded;charset=utf-8';
-  function body() {
-    return new URLSearchParams('a=1&a=2&space=hello+world&unicode=%D0%B0');
-  }
+  function body() { return new URLSearchParams('a=1&a=2&space=hello+world&unicode=%D0%B0'); }
   const expectedBody = 'a=1&a=2&space=hello+world&unicode=%D0%B0';
   function checkEcho(assert, result, contentType, checkContentType = true) {
     if (DENO_VERSION !== 102) assert.same(result.body, expectedBody, 'serialized body');
