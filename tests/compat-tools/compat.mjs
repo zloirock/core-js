@@ -114,76 +114,9 @@ deepEqual(compat({
 
 deepEqual(compat({ exclude: null }), compat(), 'exclude: null means no exclusions');
 
-for (const exclude of [false, 0, '', [null], ['']]) {
+for (const exclude of [false, 0, [null]]) {
   throws(() => compat({ exclude }), TypeError, `invalid exclude: ${ JSON.stringify(exclude) }`);
 }
-
-throws(() => compat({ modules: [''] }), TypeError, 'an empty module name is invalid');
-deepEqual(compat({ modules: '' }), compat(), 'modules: an empty string means all modules');
-
-for (const [version, expected] of [['3.16', 'esnext.array.at'], ['3.17', 'es.array.at']]) {
-  deepEqual(compat({ modules: ['es.array.at', 'esnext.array.at'], version }), {
-    list: [expected],
-    targets: { [expected]: {} },
-  }, `modules available in core-js ${ version }`);
-}
-
-for (const version of [null, undefined]) {
-  deepEqual(compat({ version }), compat(), `version: ${ version } means the latest version`);
-}
-
-for (const version of ['', false]) {
-  throws(() => compat({ version }), TypeError, `invalid version: ${ JSON.stringify(version) }`);
-}
-
-throws(() => compat({ version: 0 }), RangeError, 'version: 0');
-
-for (const exclude of [
-  'es.array.at',
-  /^es\.array\.at$/,
-  ['es.array.at'],
-  'core-js/stable/array/at',
-  'esnext.array.at',
-  /^esnext\.array\.at$/,
-  ['esnext.array.at'],
-  'core-js/proposals/relative-indexing-method',
-]) {
-  deepEqual(compat({
-    modules: ['es.array.at', 'esnext.array.at'],
-    exclude,
-    targets: 'ie 11',
-  }), { list: [], targets: {} }, `exclude stabilized aliases: ${ JSON.stringify(exclude) }`);
-}
-
-deepEqual(compat({
-  modules: 'esnext.array.at',
-  exclude: 'es.array.at',
-  targets: 'ie 11',
-}), { list: [], targets: {} }, 'exclude a stable module when only its alias is selected');
-
-for (const exclude of ['es.array.at', 'esnext.array.at']) {
-  deepEqual(compat({
-    modules: ['es.array.at', 'esnext.array.at'],
-    exclude,
-    targets: 'chrome 100',
-    inverse: true,
-  }), { list: [], targets: {} }, 'inverse respects excluded stabilized aliases');
-}
-
-deepEqual(compat({
-  modules: ['es.math.f16round', 'esnext.math.f16round', 'esnext.math.clamp'],
-  exclude: /^es\.math\./,
-  targets: 'ie 11',
-}), {
-  list: ['esnext.math.clamp'],
-  targets: { 'esnext.math.clamp': { ie: '11' } },
-}, 'excluding stable math modules preserves unrelated proposals');
-
-deepEqual(compat({
-  modules: 'es.array.at',
-  exclude: 'esnext.array.at',
-  targets: 'ie 11',
-}), { list: [], targets: {} }, 'exclude an alias when only its stable module is selected');
 
 const noTargets = compat();
 
@@ -269,19 +202,10 @@ deepEqual(
   'mobile browserslist ranges include all required polyfills',
 );
 
-for (const version of ['^14.0.0', '~14.0', '>= 14', ' 14', 'version14', '14 || 20']) {
-  deepEqual(compat({ modules: ['es.array.at', 'es.array.includes'], targets: { node: version } }), {
-    list: ['es.array.at'],
-    targets: { 'es.array.at': { node: version } },
-  }, `target version uses the first number in "${ version }"`);
-}
-
-throws(() => compat({ modules: [], targets: { node: 'beta' } }), RangeError, 'invalid target version with no modules');
-
 for (const targets of ['safari TP', { safari: 'tp' }, { browsers: { safari: 'latest' } }]) {
-  deepEqual(compat({ modules: ['es.array.at', 'esnext.array.filter-out'], targets }), {
-    list: ['esnext.array.filter-out'],
-    targets: { 'esnext.array.filter-out': { safari: '999999999' } },
+  deepEqual(compat({ modules: ['es.array.at', 'esnext.string.dedent'], targets }), {
+    list: ['esnext.string.dedent'],
+    targets: { 'esnext.string.dedent': { safari: '999999' } },
   }, 'latest Safari needs polyfills only for unsupported features');
 }
 

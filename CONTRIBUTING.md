@@ -161,7 +161,7 @@ You can run parts of the test case separately:
   ```sh
   npx run-s prepare bundle-package test-unit-deno
   ```
-- Unit browser pages in the [Sauce Labs](https://saucelabs.com/) browsers that CI lacks: Safari on macOS and in the iOS simulator, IE10, and older versions of Chrome, Edge, Firefox, and the Android emulator. CI serves the triggering commit's build artifact through Sauce Connect. If a bundle fails before reporting its commit, the affected page fails with its QUnit results and CI continues testing the remaining pages and browsers. To run the suite manually against GitHub Pages, set `SAUCE_USERNAME` and `SAUCE_ACCESS_KEY` and use an HTTP URL: Firefox before 27 cannot negotiate the GitHub Pages CDN's TLS versions, so Pages must allow HTTP (disable **Enforce HTTPS**):
+- Unit browser pages in the [Sauce Labs](https://saucelabs.com/) browsers that CI lacks: Safari on macOS and in the iOS simulator, and older versions of Chrome, Edge, Firefox, and the Android emulator. CI serves the triggering commit's build artifact through Sauce Connect. If a bundle fails before reporting its commit, the affected page fails with its QUnit results and CI continues testing the remaining pages and browsers. To run the suite manually against GitHub Pages, set `SAUCE_USERNAME` and `SAUCE_ACCESS_KEY` and use an HTTP URL: Firefox before 27 cannot negotiate the GitHub Pages CDN's TLS versions, so Pages must allow HTTP (disable **Enforce HTTPS**):
   ```sh
   npm run test-saucelabs -- <HTTP URL of a branch directory on GitHub Pages> [full commit SHA]
   ```
