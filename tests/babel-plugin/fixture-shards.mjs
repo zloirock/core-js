@@ -8,11 +8,8 @@ import { fork } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { loadBabelOptions } from './fixture-options.mjs';
 
-// `.*` (greedy to the line's last `@@`), never `[^@]*`: the counters carry per-reason keys, and one
-// of them - `skip:no @core-js plugin in options` - holds the delimiter's own character. The marker
-// then matched nothing at all and the shard's entire verdict set was reported as "produced no
-// result", naming neither the fixture nor the reason. The payload is one line, so `.` cannot leave it
-const MARKER = /(?:^|\n)@@FIXTURE-SHARD@@(?<json>.*)@@\r?\n?$/u;
+// Only the last line can be the report. The JSON body can contain Unicode separators but no CR or LF.
+const MARKER = /(?:^|\n)@@FIXTURE-SHARD@@(?<json>[^\n\r]*)@@\r?\n?$/u;
 
 export const { FIXTURE_SHARD } = process.env;
 
@@ -129,15 +126,20 @@ export async function runShards({ script, shards, extraEnv = {} }) {
       stdio: ['ignore', 'pipe', 'inherit', 'ipc'],
     });
     let buf = '';
-    child.stdout.setEncoding('utf8').on('data', data => { buf += data; });
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', data => { buf += data; });
     child.on('error', reject);
     child.on('close', (code, signal) => {
       const found = MARKER.exec(buf);
       // child output is replayed VERBATIM (minus the marker) - assertion diffs carry
       // meaningful blank lines that a cosmetic collapse would corrupt
       const output = buf.replace(MARKER, '');
-      if (code !== 0 || !found) {
-        return reject(new Error(`fixture shard ${ index }/${ shards } ${ found ? 'exited abnormally' : 'produced no result' } `
+      if (!found) {
+        return reject(new Error(`fixture shard ${ index }/${ shards } produced no result `
+          + `(code ${ code }, signal ${ signal })\n${ output }`));
+      }
+      if (code !== 0 || signal) {
+        return reject(new Error(`fixture shard ${ index }/${ shards } failed after reporting `
           + `(code ${ code }, signal ${ signal })\n${ output }`));
       }
       try {
