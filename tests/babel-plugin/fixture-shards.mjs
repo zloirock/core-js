@@ -9,7 +9,7 @@ import { json } from 'node:stream/consumers';
 import { createRequire } from 'node:module';
 import { loadBabelOptions } from './fixture-options.mjs';
 
-// The last line can contain @ in counter names and Unicode line separators in JSON strings.
+// Only the last line can be the report. The JSON body can contain Unicode separators but no CR or LF.
 const MARKER = /(?:^|\n)@@FIXTURE-SHARD@@(?<json>[^\n\r]*)@@\r?\n?$/u;
 
 export const { FIXTURE_SHARD } = process.env;
@@ -140,15 +140,20 @@ export async function runShards({ script, shards, fixtures, extraEnv = {} }) {
       child.stdin.end(JSON.stringify(shardSlice(fixtures, spec)));
     }
     let buf = '';
-    child.stdout.setEncoding('utf8').on('data', data => { buf += data; });
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', data => { buf += data; });
     child.on('error', reject);
     child.on('close', (code, signal) => {
       const found = MARKER.exec(buf);
       // child output is replayed VERBATIM (minus the marker) - assertion diffs carry
       // meaningful blank lines that a cosmetic collapse would corrupt
       const output = buf.replace(MARKER, '');
-      if (code !== 0 || !found) {
-        return reject(new Error(`fixture shard ${ index }/${ shards } ${ found ? 'exited abnormally' : 'produced no result' } `
+      if (!found) {
+        return reject(new Error(`fixture shard ${ index }/${ shards } produced no result `
+          + `(code ${ code }, signal ${ signal })\n${ output }`));
+      }
+      if (code !== 0 || signal) {
+        return reject(new Error(`fixture shard ${ index }/${ shards } failed after reporting `
           + `(code ${ code }, signal ${ signal })\n${ output }`));
       }
       if (inputError) return reject(inputError);
