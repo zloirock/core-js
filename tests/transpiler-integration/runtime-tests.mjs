@@ -1,6 +1,7 @@
 import { access, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { deepEqual, rejects } from 'node:assert/strict';
+import { makeBundlers } from './bundlers.mjs';
 import { withTmpDir, verifyInNode, verifyPhases, verifyDynamic, verifySplitDynamic } from './runtime.mjs';
 
 // An earlier global bundle must never supply natives to a later cell, even when
@@ -90,4 +91,20 @@ const dynamicCjsPhases = `${ install }
   }`;
 await verifyPhases(dynamicCjsPhases, 'dynamic cjs exports', '.cjs');
 checks += 4;
+const bundlers = makeBundlers({ root: import.meta.dirname, unpluginName: 'fixture' });
+const warnings = [];
+const { warn } = console;
+try {
+  console.warn = warning => warnings.push(warning);
+  await rejects(bundlers.esbuild({ stdin: { contents: '' } }, [{
+    name: 'fixture',
+    setup(build) {
+      build.onStart(() => ({ warnings: [{ text: 'build warning' }], errors: [{ text: 'build failure' }] }));
+    },
+  }]), /build failure/u);
+} finally {
+  console.warn = warn;
+}
+deepEqual(warnings, ['[esbuild] [fixture] build warning']);
+checks += 2;
 console.log(`integration-runtime: ${ checks } passed, 0 failed`);
