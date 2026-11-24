@@ -746,6 +746,19 @@ export function readBlob(blob) {
   });
 }
 
+// calls the callback with the global object of another realm, in the environments which can create it
+export function withForeignRealm(callback) {
+  const { document } = GLOBAL;
+  if (!document) return;
+  const iframe = document.createElement('iframe');
+  document.documentElement.appendChild(iframe);
+  try {
+    callback(iframe.contentWindow);
+  } finally {
+    document.documentElement.removeChild(iframe);
+  }
+}
+
 export function fromSource(source) {
   try {
     return Function(`return ${ source }`)();
