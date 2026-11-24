@@ -8,7 +8,7 @@ function createElement(name, props) {
 var table = document.getElementById('table');
 var tests = window.tests;
 var data = window.data;
-var testsSource = window.compatSource || 'https://github.com/zloirock/core-js/blob/master';
+var testsSource = window.compatSource || 'https://github.com/zloirock/core-js/blob/v4';
 
 var environments = [
   'android',
