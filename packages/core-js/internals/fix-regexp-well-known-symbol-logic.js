@@ -10,7 +10,7 @@ var SPECIES = wellKnownSymbol('species');
 var RegExpPrototype = RegExp.prototype;
 
 // Firefox 49-52 accepts a symbol in the RegExpCreate fallback of match and search.
-// Babel recognizes its `typeof` helper directive only at the start of a function declaration.
+// eslint-disable-next-line unicorn/consistent-function-style -- Babel reads the typeof directive on declarations
 function hasCorrectSymbolFallback(method, symbol) {
   '@babel/helpers - typeof';
   if (typeof symbol != 'symbol') return true;
