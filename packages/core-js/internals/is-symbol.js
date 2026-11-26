@@ -7,7 +7,7 @@ var shared = require('../internals/shared-store');
 var NATIVE_SYMBOL = require('../internals/symbol-constructor-detection');
 var USE_SYMBOL_AS_UID = require('../internals/use-symbol-as-uid');
 
-// Babel recognizes its `typeof` helper directive only at the start of a function declaration.
+// eslint-disable-next-line unicorn/consistent-function-style -- Babel reads the typeof directive on declarations
 function isNativeSymbol(it) {
   '@babel/helpers - typeof';
   return typeof it == 'symbol';
@@ -23,12 +23,9 @@ module.exports = USE_SYMBOL_AS_UID ? isNativeSymbol : function (it) {
     return false;
   }
   if (!isObject(it)) return false;
-  if (shared.symbols) {
-    // Requiring internal-state here would introduce a cycle through to-property-key.
-    var state = shared.state && shared.state.get(it);
-    var key = shared.keys && shared.keys.state;
-    if (!state && key && hasOwn(it, key)) state = it[key];
-    return !!state && state.type === 'Symbol' && state.facade === it;
+  if (shared.symbols && shared.state) {
+    var state = shared.state.get(it);
+    return !!state && state.type === 'Symbol';
   }
   // An external Symbol shim can have its own objects and no core-js registry.
   var $Symbol = NATIVE_SYMBOL && getBuiltIn('Symbol');
