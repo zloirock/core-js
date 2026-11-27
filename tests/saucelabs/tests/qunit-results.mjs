@@ -61,4 +61,22 @@ deepEqual([results.done, results.failed, results.total], [true, 4, 5]);
 callbacks.testStart(test);
 equal(results.done, false, 'starting a test withdraws a published result');
 
+{
+  const dump = {
+    depth: 2,
+    parse(value) {
+      if (!Array.isArray(value)) return String(value);
+      this.depth++;
+      const text = `[${ this.parse(value[0], undefined, [value]) }]`;
+      this.depth--;
+      return text;
+    },
+  };
+  runInNewContext(dumpSource, { window: { QUnit: { dump } } });
+  const unprintable = { toString() { throw new Error('unprintable'); } };
+  equal(dump.parse([unprintable]), '[unprintable]', 'a nested formatting error replaces the whole value');
+  equal(dump.depth, 2, 'a failed dump restores its initial depth');
+  equal(dump.parse([42]), '[42]', 'the next value still prints normally');
+}
+
 echo(chalk.green('Sauce Labs page reporter tested'));
