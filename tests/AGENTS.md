@@ -4,7 +4,7 @@
 
 Runners, harnesses and fixture tooling are Node `^22.18.0 || >=24.11.0`, mostly zx scripts started through `npm run zxi`. Inside such a script the zx globals are ambient - do not import them - and the npm script is the only way to start one: a bare `node` loses the bootstrap's ambient globals and local dependencies; the rest of the bootstrap's contract, the list of those globals included, is in `scripts/AGENTS.md`. That is the tier of everything here except the code that is itself under test, and the suites that run such code state their own tier in their own `AGENTS.md`. They are not the same: the compat probes sit on the polyfill baseline, while the QUnit suites are modern syntax transpiled before it runs.
 
-Child processes spawned by a runner do not inherit `zx` globals: keep clean-realm children on plain `node` (importing `zx/globals` alone patches `process.cwd` and `process.chdir`), pass `--import zx/globals` when a child needs the globals, or run it through `zx/cli` if it also uses `require`, `__filename` or `__dirname`.
+The full development gate follows the engine requirements of the [root composite runner](../scripts/AGENTS.md#target-environment). The published tooling packages declare their own consumer range.
 
 ## Map
 
