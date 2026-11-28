@@ -6,6 +6,8 @@ on:
         required: true
         type: number
 
+permissions: {}
+
 jobs:
   cancel:
     runs-on: ubuntu-latest
