@@ -50,6 +50,7 @@ The unplugin fixture runner also checks usage fixtures through `pre -> post` on 
 
 ## Rules
 
+- Fit new coverage into the existing test structure. Before adding a test outside it, reconsider whether an existing suite and runner can cover the case. If an exception is still needed, ask the user before making the change
 - A test that exposes a bug is never deleted or retargeted
 - Lock all the behavior a fix touches, including boundaries, negatives and forms that already passed - not only the case that failed
 - Assertions come from the specification and from the feature's identity, never from the branches of the implementation under test
