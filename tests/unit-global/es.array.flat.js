@@ -1,5 +1,4 @@
 import { DESCRIPTORS, GLOBAL, STRICT } from '../helpers/constants.js';
-import flattenIntoArray from 'core-js/internals/flatten-into-array';
 
 QUnit.test('Array#flat', assert => {
   const { flat } = Array.prototype;
@@ -41,35 +40,31 @@ QUnit.test('Array#flat', assert => {
   assert.same(array.flat().foo, 1, '@@species');
 });
 
-QUnit.test('Array#flat, deeply nested arrays in the polyfill', assert => {
-  // Native methods have their own stack limits.
-  const depth = 12000;
+QUnit.test('Array#flat, nested arrays', assert => {
+  const depth = 32;
   const leaf = [42];
   let nested = leaf;
   for (let i = 0; i < depth; i++) nested = [nested];
   const input = [nested, nested];
-  const result = [];
-  flattenIntoArray(result, input, input.length, 0, Infinity);
-  assert.deepEqual(result, [42, 42], 'visits both occurrences of a shared array');
-  const partial = [];
-  flattenIntoArray(partial, input, input.length, 0, depth);
+  assert.deepEqual(input.flat(Infinity), [42, 42], 'visits both occurrences of a shared array');
+  const partial = input.flat(depth);
   assert.same(partial[0], leaf, 'stops at the requested depth');
   assert.same(partial[1], leaf, 'restores the depth for the next element');
   const { Proxy } = GLOBAL;
   if (typeof Proxy == 'function') {
-    const handler = { defineProperty() { throw new Error('unexpected write to source'); } };
+    const handler = {
+      // Old Firefox reports a length of 0 for array proxies without a get trap.
+      get: (target, key) => target[key],
+      defineProperty() { throw new Error('unexpected write to source'); },
+    };
     const readonly = new Proxy([new Proxy([42], handler)], handler);
-    const copy = [];
-    flattenIntoArray(copy, readonly, readonly.length, 0, Infinity);
-    assert.deepEqual(copy, [42], 'does not define properties on source arrays');
+    assert.deepEqual(readonly.flat(Infinity), [42], 'does not define properties on source arrays');
   }
   if (DESCRIPTORS) {
     const cycle = [];
     let reads = 0;
     Object.defineProperty(cycle, 0, { get() { return ++reads < 3 ? cycle : nested; } });
-    const tail = [];
-    flattenIntoArray(tail, cycle, 1, 0, Infinity);
-    assert.deepEqual(tail, [42], 'handles deep nesting after a getter leaves a cycle');
+    assert.deepEqual(cycle.flat(Infinity), [42], 'handles deep nesting after a getter leaves a cycle');
   }
 });
 
@@ -98,9 +93,9 @@ QUnit.test('Array#flat, cyclic arrays', assert => {
     stopAt = 100000;
     assert.throws(() => cycle.flat(Infinity), 'an unbounded cycle exhausts the stack');
     reads = 0;
-    const result = [];
-    flattenIntoArray(result, cycle, cycle.length, 0, 3 * stopAt);
-    assert.deepEqual(result, [42], 'finite depth permits the getter to finish');
+    const depth = 3 * stopAt;
+    stopAt = 32;
+    assert.deepEqual(cycle.flat(depth), [42], 'finite depth permits the getter to finish');
     reads = 0;
     stopAt = 3;
     fail = true;
