@@ -8,19 +8,54 @@ jobs:
   list-branches:
     if: github.ref_type == 'branch'
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
     outputs:
       branches: ${{ steps.set-branches.outputs.branches }}
       snapshot: ${{ steps.set-branches.outputs.snapshot }}
       recipe: ${{ steps.set-branches.outputs.recipe }}
+      sauce: ${{ steps.set-branches.outputs.sauce }}
+      previous: ${{ steps.previous.outcome == 'success' && steps.previous.outputs.ids || '' }}
     steps:
       - name: Checkout repo
         uses: actions/checkout@v7
       - name: Get branch list and set output
         id: set-branches
         run: |
-          node scripts/pages-branches.mjs >> "$GITHUB_OUTPUT"
+          node scripts/pages-branches.mjs ${{ !github.event.deleted && '--pin' || '' }} >> "$GITHUB_OUTPUT"
           # the artifacts of a branch are cached per build recipe too: a matrix job checks out that branch, not this file
           echo "recipe=$(sha256sum .github/workflows/build-and-deploy-pages.yml | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - name: &previous-pushes-step Find older active pushes to this branch
+        id: previous
+        if: github.repository == 'zloirock/core-js' && github.event_name == 'push' && github.run_attempt == 1 && !github.event.deleted && steps.set-branches.outputs.current == 'true'
+        # A failed lookup must not skip the build or the browser tests.
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          for status in in_progress waiting pending queued requested; do
+            gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/build-and-deploy-pages.yml/runs" \
+              -f event=push -f branch="$GITHUB_REF_NAME" -f status="$status" -F per_page=100 \
+              --paginate --jq '.workflow_runs[] | @json' || exit 1
+          done |
+            node scripts/pages-branches.mjs --previous >> "$GITHUB_OUTPUT"
+
+  cancel-previous-sauce:
+    needs: list-branches
+    if: github.run_attempt == 1 && needs.list-branches.outputs.previous != ''
+    strategy:
+      fail-fast: false
+      matrix:
+        run: ${{ fromJSON(needs.list-branches.outputs.previous) }}
+    # Hold this slot until the called job releases the browser run's group.
+    concurrency:
+      group: cancel-sauce-labs-${{ matrix.run }}
+      queue: max
+    uses: ./.github/workflows/cancel-sauce-run.yml
+    with:
+      run-id: ${{ matrix.run }}
 
   build-compat-pages:
     needs: list-branches
@@ -85,7 +120,7 @@ jobs:
       - name: Upload artifacts for branch ${{ matrix.branch }}
         uses: actions/upload-artifact@v7
         with:
-          name: branch-${{ needs.list-branches.outputs.snapshot }}-${{ strategy.job-index }}
+          name: branch-${{ needs.list-branches.outputs.snapshot }}-${{ matrix.id }}
           path: ${{ runner.temp }}/pages
           overwrite: true
 
@@ -102,11 +137,7 @@ jobs:
       queue: max
     environment:
       name: github-pages
-      url: &pages-url ${{ steps.deployment-final.outputs.page_url || steps.deployment-retry.outputs.page_url || steps.deployment.outputs.page_url }}
-    outputs:
-      page-url: *pages-url
-      test-directory: ${{ steps.current.outputs.test-directory }}
-      sauce-group: ${{ steps.current.outputs.sauce-group }}
+      url: ${{ steps.deployment-final.outputs.page_url || steps.deployment-retry.outputs.page_url || steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
       - name: Download branch artifacts
@@ -162,30 +193,60 @@ jobs:
           artifact_name: *pages-artifact
 
   sauce-labs:
-    needs: combine-pages-and-deploy
-    if: needs.combine-pages-and-deploy.outputs.test-directory != '' && github.repository == 'zloirock/core-js'
+    needs: [list-branches, build-compat-pages]
+    if: github.repository == 'zloirock/core-js' && !github.event.deleted && needs.list-branches.outputs.sauce != ''
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
-    # not the Pages group, so a Sauce Labs run does not hold the deployment slot
-    concurrency:
-      group: sauce-labs-${{ needs.combine-pages-and-deploy.outputs.sauce-group }}
-      cancel-in-progress: true
+    concurrency: sauce-labs-${{ github.run_id }}
     timeout-minutes: 90
+    env:
+      SAUCE_TUNNEL_NAME: core-js-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v7
+      # A superseding push can finish cancelling before this job acquires its group.
+      - name: Check the branch head before testing
+        id: branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SAUCE_PUSH_STEP: *previous-pushes-step
+        run: node scripts/pages-branches.mjs --sauce >> "$GITHUB_OUTPUT"
+      - name: Download the triggering branch's build
+        if: &current-branch steps.branch.outputs.directory != ''
+        uses: actions/download-artifact@v8
+        with:
+          name: branch-${{ needs.list-branches.outputs.snapshot }}-${{ needs.list-branches.outputs.sauce }}
+          path: ${{ runner.temp }}/sauce-pages
       - uses: actions/setup-node@v7
+        if: *current-branch
         with:
           node-version: 26
           cache: npm
       - run: npm run prepare-monorepo
-      # Firefox before 27 cannot negotiate the TLS of the Pages CDN.
-      - run: |
-          url=${PAGE_URL/#https:/http:}
-          npm run test-saucelabs -- "${url%/}/$DIRECTORY" "$GITHUB_SHA"
+        if: *current-branch
+      - uses: saucelabs/sauce-connect-action@v3
+        if: *current-branch
+        with:
+          username: ${{ secrets.SAUCE_USERNAME }}
+          accessKey: ${{ secrets.SAUCE_ACCESS_KEY }}
+          region: us
+          tunnelName: ${{ env.SAUCE_TUNNEL_NAME }}
+          tunnelDomains: &sauce-host '^core-js\.test$'
+          # Let browsers that try HTTPS first fall back to the HTTP server.
+          tlsPassthroughDomains: *sauce-host
+          proxyLocalhost: allow
+      - name: Test the build through Sauce Connect
+        if: *current-branch
+        run: |
+          echo '127.0.0.1 core-js.test' | sudo tee -a /etc/hosts > /dev/null
+          python3 -m http.server 8000 --bind 127.0.0.1 --directory "$RUNNER_TEMP/sauce-pages" > "$RUNNER_TEMP/sauce-http.log" 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl --fail --silent --show-error --retry 5 --retry-connrefused "http://127.0.0.1:8000/$DIRECTORY/commit.txt"
+          npm run test-saucelabs -- "http://core-js.test:8000/$DIRECTORY" "$GITHUB_SHA"
         env:
-          PAGE_URL: ${{ needs.combine-pages-and-deploy.outputs.page-url }}
-          DIRECTORY: ${{ needs.combine-pages-and-deploy.outputs.test-directory }}
+          DIRECTORY: ${{ steps.branch.outputs.directory }}
           SAUCE_USERNAME: ${{ secrets.SAUCE_USERNAME }}
           SAUCE_ACCESS_KEY: ${{ secrets.SAUCE_ACCESS_KEY }}
           SAUCE_SESSIONS_FILE: ${{ runner.temp }}/sauce-sessions

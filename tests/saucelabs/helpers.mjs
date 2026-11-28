@@ -12,6 +12,7 @@ const {
   SAUCE_ACCESS_KEY: accessKey,
   SAUCE_REGION: region = 'us-west-1',
   SAUCE_SESSIONS_FILE: sessionsFile,
+  SAUCE_TUNNEL_NAME: tunnelName,
 } = process.env;
 // the suite reads the options
 const [BASE_URL, COMMIT, ...extra] = argv._.filter(arg => !arg.startsWith('--'));
@@ -28,7 +29,7 @@ if (extra.length) throw new Error(`unexpected arguments ${ extra.join(' ') }, pa
 if (COMMIT && !/^[\da-f]{40}$/.test(COMMIT)) throw new Error('commit must be a full 40-character SHA');
 if (!/^[a-z]+-[a-z]+-\d+$/.test(region)) throw new Error(`SAUCE_REGION is a data center like us-west-1 or eu-central-1, not ${ region }`);
 const directory = /^https?:\/\//i.test(BASE_URL) && URL.parse(BASE_URL);
-if (!directory) throw new Error(`pass the http(s) URL of the branch directory on GitHub Pages, not ${ BASE_URL }`);
+if (!directory) throw new Error(`pass the http(s) URL of the branch directory, not ${ BASE_URL }`);
 
 const { cyan, green, red, yellow } = chalk;
 const base = directory.href.split(/[#?]/, 1)[0].replace(/\/$/, '');
@@ -37,13 +38,19 @@ const api = `https://api.${ region }.saucelabs.com`;
 const dashboard = region === 'us-west-1' ? 'https://app.saucelabs.com' : `https://app.${ region }.saucelabs.com`;
 const sessionUrl = id => `${ dashboard }/tests/${ id }`;
 
-async function deployedCommit() {
+async function checkCommit(message) {
+  if (!COMMIT) return;
+  let deployed;
   try {
     const response = await fetch(`${ base }/commit.txt`, { signal: AbortSignal.timeout(REQUEST_TIMEOUT) });
-    return response.ok ? (await response.text()).trim() : `HTTP ${ response.status }`;
+    deployed = response.ok ? (await response.text()).trim() : `HTTP ${ response.status }`;
   } catch (error) {
-    return error.message;
+    deployed = error.message;
   }
+  if (deployed === COMMIT) return;
+  const mismatch = `${ base }/commit.txt shows ${ deployed } instead of ${ COMMIT }`;
+  if (tunnelName) throw new Error(mismatch);
+  echo(yellow(`${ mismatch }${ message }`));
 }
 
 // the line about a failed attempt that is followed by the next one
@@ -84,6 +91,7 @@ function sessionCapabilities(suite, { name, w3c, capabilities: browser }) {
     // outlives a page timeout, so Sauce Labs never ends the session first
     maxDuration: (suite.pages.length * (3 * COMMAND_TIMEOUT + RUN_TIMEOUT) + 2 * COMMAND_TIMEOUT) / 1e3,
   };
+  if (tunnelName) options.tunnelName = tunnelName;
   return w3c ? { ...browser, 'sauce:options': options } : { ...browser, ...options };
 }
 
@@ -120,7 +128,17 @@ async function runPage({ reporter, evaluate, pollInterval = POLL_INTERVAL }, ses
       controller.abort(new Error(`${ page }: bundles of ${ foreign.join(', ') } instead of ${ COMMIT }`));
       signal.throwIfAborted();
     }
-    if (results?.done) return { page, commits, bundleCount, ...evaluate(results) };
+    if (results?.done) {
+      const result = evaluate(results);
+      if (tunnelName && COMMIT && (!commits.length || commits.length !== bundleCount)) {
+        const markers = bundleCount
+          ? `${ commits.length } of ${ bundleCount } bundles reported their commit`
+          : 'no bundle scripts on the page';
+        // QUnit captures script errors that prevent a bundle from reaching its marker.
+        return { page, ...result, passed: false, error: `${ result.summary } (${ markers })` };
+      }
+      return { page, commits, bundleCount, ...result };
+    }
     if (results && elapsed > RUN_TIMEOUT) {
       const current = results.currentTest;
       const testName = current && `${ current.module ? `${ current.module } > ` : '' }${ current.test }`;
@@ -273,10 +291,7 @@ export async function run(suite) {
 }
 
 async function runSuite(suite) {
-  if (COMMIT) {
-    const deployed = await deployedCommit();
-    if (deployed !== COMMIT) echo(yellow(`${ base }/commit.txt shows ${ deployed } instead of ${ COMMIT }; testing the currently served pages`));
-  }
+  await checkCommit('; testing the currently served pages');
 
   const limit = await sessionLimits(suite);
   // limits queued session requests too: --all has hundreds of platforms
@@ -316,10 +331,7 @@ async function runSuite(suite) {
   passed = (await Promise.all(workers)).every(Boolean) && passed;
   if (signal.aborted) throw new Error(`Sauce Labs run stopped: ${ signal.reason.message }`, { cause: signal.reason });
 
-  if (COMMIT) {
-    const deployed = await deployedCommit();
-    if (deployed !== COMMIT) echo(yellow(`${ base }/commit.txt shows ${ deployed } instead of ${ COMMIT } after the run; results describe the served pages`));
-  }
+  await checkCommit(' after the run; results describe the served pages');
 
   if (!passed) throw new Error('Sauce Labs run failed');
 

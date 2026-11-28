@@ -13,6 +13,9 @@ const fail = { ...pass, failed: 1, failures: [{ test: 'compare', message: 'first
 async function runFake({
   firstResult = pass,
   marker = 404,
+  tunnelName,
+  w3c = false,
+  expectedError,
   hangs = 0,
   sessionNull = false,
   dynamicQueue = false,
@@ -20,6 +23,7 @@ async function runFake({
   wrongPage = false,
   pageUrl,
   commits,
+  bundleCount,
   pages = ['unit-browser/global.html'],
   retryPage = pages[0],
   unwritableSessions = false,
@@ -39,6 +43,7 @@ async function runFake({
     username: process.env.SAUCE_USERNAME,
     region: process.env.SAUCE_REGION,
     sessionsFile: process.env.SAUCE_SESSIONS_FILE,
+    tunnelName: process.env.SAUCE_TUNNEL_NAME,
     accessKey: process.env.SAUCE_ACCESS_KEY,
     fetch: globalThis.fetch,
     $: globalThis.$,
@@ -77,6 +82,8 @@ async function runFake({
   const runId = encodeURIComponent(sessionsDir);
   try {
     Object.assign(process.env, sauceEnv, { SAUCE_SESSIONS_FILE: sessionsFile });
+    if (tunnelName) process.env.SAUCE_TUNNEL_NAME = tunnelName;
+    else delete process.env.SAUCE_TUNNEL_NAME;
     if (unwritableSessions) await mkdir(sessionsFile);
     globalThis.$ = {};
     globalThis.argv = { _: [base, 'a'.repeat(40)] };
@@ -87,7 +94,8 @@ async function runFake({
       const path = new URL(url).pathname;
       if (path.endsWith('/commit.txt')) {
         markerRequests++;
-        return marker === 404 ? { ok: false, status: 404 } : { ok: true, text: async () => marker };
+        const sha = Array.isArray(marker) ? marker[markerRequests - 1] : marker;
+        return sha === 404 ? { ok: false, status: 404 } : { ok: true, text: async () => sha };
       }
       if (path === '/rest/v1.2/users/test/concurrency') {
         equal(new URL(url).host, 'api.us-west-1.saucelabs.com', 'reads the limit from the REST API of the region');
@@ -104,7 +112,9 @@ async function runFake({
         sessions++;
         peak = Math.max(peak, ++open);
         hungPage = undefined;
-        const capabilities = JSON.parse(options.body).desiredCapabilities;
+        const body = JSON.parse(options.body);
+        const capabilities = w3c ? body.capabilities.alwaysMatch['sauce:options'] : body.desiredCapabilities;
+        equal(capabilities.tunnelName, tunnelName, 'passes the selected tunnel to the session');
         doesNotMatch(capabilities.build, /@a{40}/, 'the build name carries no commit');
         equal(capabilities.maxDuration, pages.length * 1080 + 600, 'maxDuration outlives the page timeouts');
         const { name } = capabilities;
@@ -113,7 +123,7 @@ async function runFake({
         const pool = platforms?.find(platform => platform.name === name)?.pool;
         if (pool) poolPeaks[pool] = Math.max(poolPeaks[pool] ?? 0, openPools[pool] = (openPools[pool] ?? 0) + 1);
         payload = sessionNull ? null : { sessionId: dynamicQueue || platforms ? name : `test-session-${ sessions }` };
-        if (wrongDialect && sessions === 1) payload = { value: payload };
+        if (w3c || wrongDialect && sessions === 1) payload = { value: payload };
       } else if (options.method === 'DELETE') {
         quits++;
         if (quits <= quitOutages) return quits === 1
@@ -159,7 +169,7 @@ async function runFake({
           if (!noReporter) window.qunitResults = hungPage
             ? { done: false, failures: pendingFailures, currentTest: { module: 'Promises', test: 'pending callback' } }
             : nextResult;
-          const document = { querySelectorAll: () => ({ length: href.endsWith('/pure.html') ? 2 : 3 }) };
+          const document = { querySelectorAll: () => ({ length: bundleCount ?? (href.endsWith('/pure.html') ? 2 : 3) }) };
           payload = { value: runInNewContext(`(function () { ${ script } })()`, { window, document }) };
           if (!hungPage) nextResult = pass;
         } else payload = { value: null };
@@ -169,7 +179,7 @@ async function runFake({
     const { run } = await import(`../helpers.mjs?run=${ runId }`);
     const suite = {
       name: 'unit', pages, platforms: [{
-        name: 'test browser', w3c: false, capabilities: { browserName: 'firefox', version: '7' },
+        name: 'test browser', w3c, capabilities: { browserName: 'firefox', version: '7' },
       }],
       reporter: 'qunitResults',
       ...polling,
@@ -200,6 +210,10 @@ async function runFake({
       await import(`../close-sessions.mjs?run=${ runId }`);
       return { output: output.join('\n'), sessions, quits: attempts, listedAfter, open };
     }
+    if (expectedError) {
+      await rejects(run(suite), expectedError);
+      return { output: output.join('\n'), sessions, quits, markerRequests, annotations };
+    }
     if (foreignBundles) await rejects(run(suite), new RegExp(`Sauce Labs run stopped: unit-browser/global\\.html: bundles of .* instead of ${ 'a'.repeat(40) }`), 'the run stops on foreign bundles');
     else if (emptyPool || !evaluate(firstResult).passed || noReporter || hangs === 3 || sessionNull || navigationErrors === 3 || wrongPage) await rejects(run(suite), /Sauce Labs run failed/, 'the run fails');
     else await run(suite);
@@ -217,6 +231,7 @@ async function runFake({
     Date.now = previous.now;
     for (const [name, value] of Object.entries({
       SAUCE_USERNAME: previous.username, SAUCE_ACCESS_KEY: previous.accessKey, SAUCE_REGION: previous.region, SAUCE_SESSIONS_FILE: previous.sessionsFile,
+      SAUCE_TUNNEL_NAME: previous.tunnelName,
     })) {
       if (value === undefined) delete process.env[name];
       else process.env[name] = value;
@@ -347,6 +362,36 @@ async function runFake({
     equal(listedAfter, '', 'stops on foreign bundles before waiting for QUnit #6');
     equal(markerRequests, 1, 'stops on foreign bundles before waiting for QUnit #7');
     doesNotMatch(output, /all the browsers passed|assertions passed|retrying/, 'stops on foreign bundles before waiting for QUnit #8');
+  }
+  const pinned = { tunnelName: 'test-tunnel', marker: commit, commits: [commit, commit, commit] };
+  for (const w3c of [false, true]) {
+    const { output } = await runFake({ ...pinned, w3c });
+    match(output, /all the browsers passed/);
+  }
+  const { output: empty } = await runFake({ ...pinned, firstResult: { ...pass, total: 0 } });
+  match(empty, /global\.html: no assertions ran/);
+  for (const commits of [[], [commit, commit], [commit, commit, commit, commit]]) {
+    const { output, quits, annotations } = await runFake({ ...pinned, commits, expectedError: /Sauce Labs run failed/ });
+    match(output, new RegExp(`${ commits.length } of 3 bundles reported their commit`));
+    equal(quits, 1, 'closes the session when the number of bundle markers differs from the finished page');
+    deepEqual(annotations, ['sauce:job-result=failed']);
+  }
+  const noScripts = await runFake({ ...pinned, bundleCount: 0, commits: [], expectedError: /Sauce Labs run failed/ });
+  match(noScripts.output, /no bundle scripts on the page/);
+  const pages = ['unit-browser/global.html', 'unit-browser/pure.html'];
+  const broken = await runFake({
+    ...pinned, commits: [commit, commit], pages, platforms: [{ name: 'first' }, { name: 'next' }],
+    firstResult: { ...fail, failures: [{ test: 'global failure', message: 'Uncaught SyntaxError in unit-global.js' }] },
+  });
+  match(broken.output, /global\.html: 1 of 1 assertions failed/);
+  match(broken.output, /global failure: Uncaught SyntaxError in unit-global\.js/);
+  match(broken.output, /2 of 3 bundles reported their commit/);
+  deepEqual(broken.navigations.map(url => new URL(url).pathname.replace('/branch/', '')), [...pages, ...pages]);
+  equal(broken.markerRequests, 2, 'a failed bundle still allows the full run and its final commit check');
+  for (const [marker, expectedSessions] of [[404, 0], [other, 0], [[commit, other], 1]]) {
+    const { sessions, markerRequests } = await runFake({ ...pinned, marker, expectedError: /commit\.txt shows .* instead of/ });
+    equal(sessions, expectedSessions, 'checks the artifact SHA before and after testing');
+    equal(markerRequests, expectedSessions + 1);
   }
   const { output: matching } = await runFake({ marker: commit, commits: [commit, commit, commit] });
   doesNotMatch(matching, /bundles of|bundles reported their commit|no commit marker/, 'passes a page that executed bundles of the tested commit #1');

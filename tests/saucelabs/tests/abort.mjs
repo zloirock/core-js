@@ -110,7 +110,7 @@ if (fileURLToPath(import.meta.url) !== process.argv[1]) {
           await setImmediate();
           stopped = true;
         } else if (!otherFinished) ready.resolve();
-        payload = { value: JSON.stringify({ url: pageUrl, commits: [id === 'changing' ? otherCommit : commit],
+        payload = { value: JSON.stringify({ url: pageUrl, bundleCount: 1, commits: [id === 'changing' ? otherCommit : commit],
           results: { done: id === 'other' && otherFinished } }) };
       }
     }

@@ -2,11 +2,47 @@ import { execFile } from 'node:child_process';
 import { hash } from 'node:crypto';
 import { mkdir, readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { createInterface } from 'node:readline';
 import { promisify } from 'node:util';
 
 const { GITHUB_REF_NAME, GITHUB_SHA, PAGES_SNAPSHOT, RUNNER_TEMP } = process.env;
 
-async function checkArtifacts(branches, trigger) {
+async function * actionItems(resource, key, params, signal) {
+  const { GITHUB_API_URL, GITHUB_REPOSITORY, GH_TOKEN } = process.env;
+  const url = new URL(`${ GITHUB_API_URL }/repos/${ GITHUB_REPOSITORY }/actions/${ resource }`);
+  url.search = new URLSearchParams({ ...params, per_page: '100' });
+  for (let page = 1; ; page++) {
+    url.searchParams.set('page', page);
+    const response = await fetch(url, { headers: { authorization: `Bearer ${ GH_TOKEN }` }, signal });
+    if (!response.ok) throw new Error(`GitHub Actions returned HTTP ${ response.status }`);
+    const items = (await response.json())[key];
+    yield * items;
+    if (items.length < 100) return;
+  }
+}
+
+async function hasNewerPush() {
+  const { GITHUB_EVENT_NAME, GITHUB_RUN_NUMBER, GH_TOKEN, SAUCE_PUSH_STEP } = process.env;
+  if (GITHUB_EVENT_NAME !== 'push' || !GH_TOKEN || !SAUCE_PUSH_STEP) return false;
+  try {
+    const query = { event: 'push', branch: GITHUB_REF_NAME, head_sha: GITHUB_SHA };
+    const signal = AbortSignal.timeout(15000);
+    for await (const run of actionItems('workflows/build-and-deploy-pages.yml/runs', 'workflow_runs', query, signal)) {
+      if (!(run.run_number > Number(GITHUB_RUN_NUMBER)) || run.event !== 'push'
+        || run.head_branch !== GITHUB_REF_NAME || run.head_sha !== GITHUB_SHA) continue;
+      // A deletion can be reported at the default branch's SHA. Only an eligible push executes this step on its first attempt.
+      for await (const job of actionItems(`runs/${ run.id }/attempts/1/jobs`, 'jobs', {}, signal)) {
+        if (job.steps?.some(step => step.name === SAUCE_PUSH_STEP
+          && (step.status === 'in_progress' || step.conclusion === 'success' || step.conclusion === 'failure'))) return true;
+      }
+    }
+  } catch (error) {
+    console.warn(`::warning::Could not check newer Sauce Labs pushes: ${ error.message }`);
+  }
+  return false;
+}
+
+async function checkArtifacts(branches) {
   const pages = join(RUNNER_TEMP, 'pages');
   await mkdir(pages, { recursive: true });
   const directories = await readdir(pages);
@@ -19,26 +55,53 @@ async function checkArtifacts(branches, trigger) {
     }
   }
 
-  if (directories.includes(trigger.directory)) {
-    console.log(`test-directory=${ trigger.directory }`);
-    // Actions compares concurrency groups case-insensitively.
-    console.log(`sauce-group=${ hash('sha256', trigger.branch) }`);
-  } else console.warn(`::warning::no pages of ${ GITHUB_SHA } were built, the Sauce Labs run is skipped`);
   console.log('publish=true');
 }
 
-try {
-  const { stdout: refs } = await promisify(execFile)('git', ['ls-remote', '--heads', '--sort=refname', 'origin']);
-  const branches = new Map();
-  let trigger;
+async function writeOutputs() {
+  if (process.argv.includes('--previous')) {
+    const number = Number(process.env.GITHUB_RUN_NUMBER);
+    const previous = new Set();
+    for await (const line of createInterface({ input: process.stdin })) {
+      const run = JSON.parse(line);
+      // Only the next 100 workflow runs can request cancellation of a given run, so its queue cannot overflow.
+      if (run.event === 'push' && run.head_branch === GITHUB_REF_NAME && run.status !== 'completed'
+        && run.run_number >= number - 100 && run.run_number < number) {
+        previous.add(run.id);
+      }
+    }
+    if (previous.size) console.log(`ids=${ JSON.stringify([...previous]) }`);
+    return;
+  }
+  const { stdout: refs } = await promisify(execFile)('git', ['ls-remote', '--heads', 'origin']);
+  const heads = new Map();
   for (const line of refs.split('\n').filter(Boolean)) {
     const [sha, branch] = line.split('\trefs/heads/');
+    heads.set(branch, sha);
+  }
+  const current = Boolean(GITHUB_SHA) && heads.get(GITHUB_REF_NAME) === GITHUB_SHA;
+  // A push can move or remove its branch before this run starts building.
+  if (process.argv.includes('--pin') && GITHUB_REF_NAME && GITHUB_SHA) heads.set(GITHUB_REF_NAME, GITHUB_SHA);
+  heads.delete('v1');
+  heads.delete('v2');
+  const branches = new Map();
+  let trigger;
+  for (const branch of [...heads.keys()].sort()) {
     // Git forbids ~ in refs, so escaped bytes stay distinct and the directory is URL-safe.
     const escaped = encodeURIComponent(branch).replaceAll('%', '~');
-    const directory = escaped.length <= 255 ? escaped : `~long-${ hash('sha256', branch) }`;
-    const entry = { branch, sha, directory };
+    // Artifact names use a fixed-length ID for each case-sensitive ref.
+    const id = hash('sha256', branch);
+    const directory = escaped.length <= 255 ? escaped : `~long-${ id }`;
+    const entry = { branch, sha: heads.get(branch), directory, id };
     if (branch === GITHUB_REF_NAME) trigger = entry;
-    if (branch !== 'v1' && branch !== 'v2') branches.set(directory, entry);
+    branches.set(directory, entry);
+  }
+
+  if (process.argv.includes('--sauce')) {
+    if (!current || !trigger) console.warn(`Skipping Sauce Labs: no eligible branch ${ GITHUB_REF_NAME } at ${ GITHUB_SHA }`);
+    else if (await hasNewerPush()) console.warn(`Skipping Sauce Labs: a newer push owns ${ GITHUB_REF_NAME } at ${ GITHUB_SHA }`);
+    else console.log(`directory=${ trigger.directory }`);
+    return;
   }
 
   const matrix = JSON.stringify([...branches.values()]);
@@ -46,11 +109,17 @@ try {
   if (PAGES_SNAPSHOT === undefined) {
     console.log(`branches=${ matrix }`);
     console.log(`snapshot=${ snapshot }`);
-  } else if (!trigger || trigger.sha !== GITHUB_SHA || snapshot !== PAGES_SNAPSHOT) {
+    if (trigger) console.log(`sauce=${ trigger.id }`);
+    if (current && trigger) console.log('current=true');
+  } else if (!current || snapshot !== PAGES_SNAPSHOT) {
     console.warn('Skipping stale Pages deployment: branch heads changed');
   } else {
-    await checkArtifacts(branches, trigger);
+    await checkArtifacts(branches);
   }
+}
+
+try {
+  await writeOutputs();
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;

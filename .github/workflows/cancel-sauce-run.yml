@@ -1,0 +1,16 @@
+name: Cancel a superseded Sauce Labs run
+on:
+  workflow_call:
+    inputs:
+      run-id:
+        required: true
+        type: number
+
+jobs:
+  cancel:
+    runs-on: ubuntu-latest
+    concurrency:
+      group: sauce-labs-${{ inputs.run-id }}
+      cancel-in-progress: true
+    steps:
+      - run: echo "Superseding the previous Sauce Labs run"
