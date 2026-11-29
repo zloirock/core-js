@@ -39,7 +39,7 @@ function inputOf(method) {
 // stops yielding prints the same final line and exits 0 (measured: 19 cells instead of 93).
 // Missing or outdated Bun skips its seven cells; every other cell remains required.
 let cells = 0;
-const CELL_FLOOR = 254;
+const CELL_FLOOR = 255;
 
 const expected = {
   clamp: 4,

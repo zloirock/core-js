@@ -12,6 +12,7 @@ const unavailableSnapshot = Symbol('unavailable snapshot');
 const accessor = Symbol('accessor');
 const operandKind = Symbol('operand kind');
 const operandValue = Symbol('operand value');
+const { buffer: viewBuffer, byteOffset: viewOffset, byteLength: viewLength } = Object.getOwnPropertyDescriptors(DataView.prototype);
 const RUN_DEADLINE_MS = 60_000;
 const CHECK_FLOOR = 520;
 
@@ -27,7 +28,7 @@ export function rawChecks(target, { repeat = false, timeout = RUN_DEADLINE_MS } 
 
 // Comparison and formatting stay in the child, since actual values may contain functions or symbols.
 export async function runRaw(target, name, repeat, beforeRepeat) {
-  const functions = new WeakMap();
+  const functions = { ids: new WeakMap(), nextId: 0 };
   const checks = await oneRun(target, name, functions);
   if (repeat) {
     const first = checks.map(check => ({
@@ -38,7 +39,7 @@ export async function runRaw(target, name, repeat, beforeRepeat) {
     beforeRepeat();
     assertDeterministic(name, first, await oneRun(target, name, functions));
   }
-  return checkRows(checks.map(check => check.report));
+  return checkRows(checks.map(check => displayReport(check.report)));
 }
 
 async function oneRun(target, name, functions) {
@@ -78,8 +79,12 @@ function snapshotCheckValue(check, key) {
   }
 }
 
+function isArrayIndex(key) {
+  return typeof key === 'string' && String(key >>> 0) === key && key !== '4294967295';
+}
+
 function ownArrayIndices(value, length, after) {
-  return Object.getOwnPropertyNames(value).filter(key => String(key >>> 0) === key && +key < length && +key > after);
+  return Object.getOwnPropertyNames(value).filter(key => isArrayIndex(key) && +key < length && +key > after);
 }
 
 function snapshotArrayIndices(array, length, copy, state) {
@@ -197,8 +202,9 @@ function snapshotOperand(value, copies, functions) {
     const error = Error.isError ? Error.isError(value) : types.isNativeError(value);
     if (callable) {
       // Distinct functions can have identical descriptors. Keep their identity across both runs.
-      if (!functions.has(value)) functions.set(value, Symbol('function'));
-      copy[operandKind] = functions.get(value);
+      if (!functions.ids.has(value)) functions.ids.set(value, ++functions.nextId);
+      copy[operandKind] = 'Function';
+      copy[operandValue] = functions.ids.get(value);
     } else if (array) copy[operandKind] = 'Array';
     else if (error) {
       copy[operandKind] = 'Error';
@@ -228,6 +234,17 @@ function snapshotOperand(value, copies, functions) {
         // Detached buffers have no readable bytes but can still have own properties.
         copy[operandValue] = unavailableSnapshot;
       }
+    } else if (types.isDataView(value)) {
+      copy[operandKind] = 'DataView';
+      try {
+        const byteOffset = viewOffset.get.call(value);
+        const byteLength = viewLength.get.call(value);
+        const bytes = new Uint8Array(viewBuffer.get.call(value), byteOffset, byteLength).slice();
+        copy[operandValue] = { byteOffset, byteLength, bytes };
+      } catch {
+        // A detached or out-of-bounds view has no readable byte range.
+        copy[operandValue] = unavailableSnapshot;
+      }
     } else if (types.isDate(value)) {
       copy[operandKind] = 'Date';
       copy[operandValue] = Date.prototype.getTime.call(value);
@@ -236,16 +253,16 @@ function snapshotOperand(value, copies, functions) {
       copy[operandKind] = 'RegExp';
       copy[operandValue] = structuredClone(value).toString();
     }
-    for (const key of Reflect.ownKeys(value)) {
-      if (error && key === 'stack') continue;
+    function captureField(key) {
+      if (error && key === 'stack') return;
       let field;
       try {
         field = Object.getOwnPropertyDescriptor(value, key);
       } catch {
         Object.defineProperty(copy, key, { enumerable: true, value: unavailableSnapshot });
-        continue;
+        return;
       }
-      const arrayField = array && typeof key === 'string' && (key === 'length' || String(key >>> 0) === key && key !== '4294967295');
+      const arrayField = array && (key === 'length' || isArrayIndex(key));
       const errorField = error && (key === 'message' || key === 'name' || key === 'cause' || key === 'errors');
       const functionField = callable && (key === 'name' || key === 'length');
       if (field && (field.enumerable || arrayField || errorField || functionField)) {
@@ -253,11 +270,62 @@ function snapshotOperand(value, copies, functions) {
         Object.defineProperty(copy, key, { enumerable: true, value: observed });
       }
     }
+    const proxyArray = array && types.isProxy(value);
+    if (proxyArray) captureField('length');
+    const scannedLength = proxyArray && isArrayLength(copy.length) ? copy.length : 0;
+    // A proxy's ownKeys result can omit configurable indices still visible to the checker.
+    for (let index = 0; index < scannedLength; index++) captureField(String(index));
+    for (const key of Reflect.ownKeys(value)) {
+      if (!proxyArray || key !== 'length' && !(isArrayIndex(key) && +key < scannedLength)) captureField(key);
+    }
     return copy;
   } catch {
     copies.set(value, unavailableSnapshot);
     return unavailableSnapshot;
   }
+}
+
+function isArrayLength(length) {
+  return typeof length === 'number' && (length >>> 0) === length;
+}
+
+// Render the detached graph without exposing the keys used by the comparator.
+function displayOperand(value, copies = new WeakMap()) {
+  if (value === accessor) return '<accessor>';
+  if (value === unavailableSnapshot) return '<uninspectable>';
+  if (!value || typeof value !== 'object' || ArrayBuffer.isView(value)) return value;
+  if (copies.has(value)) return copies.get(value);
+  const kind = value[operandKind];
+  const metadata = value[operandValue];
+  let copy = {};
+  if (Array.isArray(value) || kind === 'Array' && isArrayLength(value.length)
+    && Object.keys(value).every(key => !isArrayIndex(key) || +key < value.length)) {
+    copy = new Array(value.length);
+  } else if (kind === 'Date') {
+    copy = new Date(metadata);
+  }
+  copies.set(value, copy);
+  if (kind === 'Error') {
+    if (!Object.hasOwn(value, 'name')) copy.name = displayOperand(metadata, copies) ?? 'Error';
+  } else if (kind && kind !== 'Date' && !Array.isArray(copy)) {
+    // Inspecting a live RegExp would let copied source or flags fields hide its native pattern.
+    let label = `[[${ kind }]]`;
+    while (Object.hasOwn(value, label)) label += '#';
+    copy[label] = kind === 'Function' ? true : displayOperand(metadata, copies) ?? true;
+  }
+  for (const key of Reflect.ownKeys(value)) {
+    if (key === operandKind || key === operandValue || Array.isArray(copy) && key === 'length') continue;
+    Object.defineProperty(copy, key, { enumerable: true, configurable: true, value: displayOperand(value[key], copies) });
+  }
+  return copy;
+}
+
+function displayReport(report) {
+  if (report.pass) return report;
+  const { difference } = report;
+  return difference
+    ? { ...report, difference: { ...difference, pair: difference.pair.map(value => displayOperand(value)) } }
+    : { ...report, actual: displayOperand(report.actual), expected: displayOperand(report.expected) };
 }
 
 function assertDeterministic(name, first, second) {
@@ -272,20 +340,28 @@ function assertDeterministic(name, first, second) {
     for (const key of ['actual', 'expected']) {
       const previous = check[key];
       const value = snapshotCheckValue(other, key);
-      if (previous === unavailableSnapshot || value === unavailableSnapshot) continue;
       const difference = {};
       // Both snapshots already contain the result of each toJSON projection.
       if (!deepEqual(previous, value, difference, entry => entry)) {
-        const [before, after] = renderDifference(difference);
+        const pair = difference.pair.map(operand => operand === unavailableSnapshot ? '<uninspectable>' : operand);
+        const [before, after] = renderDifference({ ...difference, pair });
         const detail = key === 'actual' ? 'gave' : 'expected';
         throw notDeterministic(`'${ check.label }' ${ detail } ${ before } on the first run and ${ after } on the second`);
       }
     }
     if (check.pass) continue;
+    const path = check.report.difference?.path;
+    const otherPath = other.report.difference?.path;
+    if (path !== otherPath) {
+      const before = path ? `at ${ path }` : 'without a path';
+      const after = otherPath ? `at ${ otherPath }` : 'without a path';
+      throw notDeterministic(`'${ check.label }' reported ${ before } on the first run and ${ after } on the second`);
+    }
     const difference = {};
     if (!deepEqual(check.report, other.report, difference, entry => entry)) {
-      const [before, after] = renderDifference(difference);
-      const location = other.report.difference?.path ? ` at ${ other.report.difference.path }` : '';
+      const displayPath = difference.path?.replaceAll('[Symbol(operand kind)]', '[type]').replaceAll('[Symbol(operand value)]', '[value]');
+      const [before, after] = renderDifference({ ...difference, path: displayPath, pair: difference.pair.map(value => displayOperand(value)) });
+      const location = path ? ` at ${ path }` : '';
       throw notDeterministic(`'${ check.label }' reported${ location } ${ before } on the first run and ${ after } on the second`);
     }
   }

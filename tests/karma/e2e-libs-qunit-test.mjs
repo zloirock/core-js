@@ -5,7 +5,7 @@ import { runInNewContext } from 'node:vm';
 import { dump } from 'qunit';
 
 const harness = new URL('../e2e-libs/harness/', import.meta.url);
-const source = (await Promise.all(['shared.js', 'frame.js'].map(file => readFile(new URL(file, harness), 'utf8')))).join('\n');
+const [shared, frame] = await Promise.all(['shared.js', 'frame.js'].map(file => readFile(new URL(file, harness), 'utf8')));
 for (const legacy of [false, true]) {
   let reads = 0;
   function getter() {
@@ -24,7 +24,22 @@ for (const legacy of [false, true]) {
       return Reflect.ownKeys(target);
     },
   });
-  const builtins = { date: new Date(0), pattern: /ab/gi, error: new Error('detail') };
+  const pattern = /ab/gi;
+  const otherPattern = /cd/;
+  if (legacy) for (const [regexp, source, flag] of [[pattern, 'ab', true], [otherPattern, 'cd', false]]) {
+    Object.defineProperties(regexp, {
+      source: { value: source }, global: { value: flag }, ignoreCase: { value: flag }, multiline: { value: false },
+    });
+  }
+  const error = new AggregateError([new TypeError('inner')], 'detail', { cause: new RangeError('reason') });
+  const inheritedAccessor = Object.create(Error.prototype, { name: { get: getter } });
+  const builtin = {
+    date: Object.setPrototypeOf(new Date(0), null),
+    pattern: Object.setPrototypeOf(pattern, null),
+    otherPattern,
+    error,
+    hiddenErrorName: Object.setPrototypeOf(new Error('hidden name'), inheritedAccessor),
+  };
   function first() { /* diagnostic operand */ }
   function second() { /* diagnostic operand */ }
   if (legacy) for (const fn of [first, second]) {
@@ -37,7 +52,7 @@ for (const legacy of [false, true]) {
   const binary = { convert(left, right) { return left + right; } };
   const checks = [
     { label: 'missing', pass: false, difference: { path: '[extra]', missing: 'expected', pair: [{ actual, node, tag }, undefined] } },
-    { label: 'manual', pass: false, actual: node, expected: builtins },
+    { label: 'manual', pass: false, actual: node, expected: builtin },
     { label: 'array', pass: false, difference: { pair: [[1], { 0: 1, length: 1 }] } },
     { label: 'function', pass: false, difference: { pair: [first, second] } },
     { label: 'arity', pass: false, difference: { pair: [unary.convert, binary.convert] } },
@@ -59,8 +74,16 @@ for (const legacy of [false, true]) {
     e2eAfterRejections: queueMicrotask,
   };
   const E2E = { run: () => ({ checks }) };
-  const setup = legacy ? 'Reflect = Object.getOwnPropertySymbols = undefined;\n' : '';
-  runInNewContext(setup + source, { E2E, window, setTimeout, clearTimeout });
+  const setup = legacy ? `
+    Reflect = Object.getOwnPropertySymbols = undefined;
+    Object.defineProperty(RegExp.prototype, 'source', { value: '(?:)' });
+  ` : '';
+  const replaceMethods = `
+    String.prototype.charAt = function () { return 'X'; };
+    RegExp.prototype.exec = function () { throw new Error('bundle replaced exec'); };
+    Function.prototype.call = function () { throw new Error('bundle replaced call'); };
+  `;
+  runInNewContext([setup, shared, replaceMethods, frame].join('\n'), { E2E, window, setTimeout, clearTimeout });
   data.count = 2;
   const [label, expected, , rows, reason] = await promise;
   strictEqual(reason, null);
@@ -77,8 +100,20 @@ for (const legacy of [false, true]) {
   match(dump.parse(window.e2eCheckResult(rows[1]).actual), /nodeType": "<accessor>"/u);
   const nativeOutput = dump.parse(window.e2eCheckResult(rows[1]).expected);
   match(nativeOutput, /1969|1970/u);
-  match(nativeOutput, /\/ab\/gi/u);
-  match(nativeOutput, /detail/u);
+  if (legacy) {
+    match(nativeOutput, /source": "ab"/u);
+    match(nativeOutput, /global": true/u);
+    match(nativeOutput, /ignoreCase": true/u);
+    match(nativeOutput, /multiline": false/u);
+    match(nativeOutput, /source": "cd"/u);
+  } else {
+    match(nativeOutput, /\/ab\/gi/u);
+    match(nativeOutput, /\/cd\//u);
+  }
+  match(nativeOutput, /name": "<accessor>"/u);
+  for (const text of [/detail/u, /AggregateError/u, /TypeError/u, /RangeError/u, /errors/u, /cause/u, /inner/u, /reason/u]) {
+    match(nativeOutput, text);
+  }
   const array = window.e2eCheckResult(rows[2]);
   match(dump.parse(array.actual), /\[\[Array\]\]/u);
   notStrictEqual(dump.parse(array.actual), dump.parse(array.expected));
