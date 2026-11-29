@@ -1406,4 +1406,16 @@ const probe = `
   deepEqual(bad.checksFailed, true);
   deepEqual(await run(valid), { ok: true, count: 1 });
 `;
-await promisify(execFile)(process.execPath, ['--input-type=module', '-e', probe], { timeout: 120_000 });
+// Keep the probe source out of the command line, which is limited to 32,767 characters on Windows.
+const probeDir = await mkdtemp(join(tmpdir(), 'core-js-e2e-probe-'));
+try {
+  const probeFile = join(probeDir, 'probe.mjs');
+  await writeFile(probeFile, probe);
+  await promisify(execFile)(process.execPath, [probeFile], { timeout: 120_000 });
+} finally {
+  try {
+    await rm(probeDir, { recursive: true, force: true });
+  } catch (error) {
+    console.warn(`could not remove ${ probeDir }: ${ error.message }`);
+  }
+}
