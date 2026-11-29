@@ -109,7 +109,13 @@ try {
   remove.mock.restore();
   warnOnRemove.mock.restore();
   syncBuiltinESMExports();
-  for (const dir of retainedDirs) await rm(dir, { recursive: true, force: true });
+  for (const dir of retainedDirs) {
+    try {
+      await rm(dir, { recursive: true, force: true });
+    } catch (error) {
+      console.warn(`could not remove ${ dir }: ${ error.message }`);
+    }
+  }
 }
 checks += 4;
 const bundlers = makeBundlers({ root: import.meta.dirname, unpluginName: 'fixture' });
