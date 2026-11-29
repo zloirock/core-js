@@ -1,10 +1,11 @@
 import { deepEqual, rejects, strictEqual, throws } from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { createRequire } from 'node:module';
+import { createRequire, syncBuiltinESMExports } from 'node:module';
 import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join, parse } from 'node:path';
-import { promisify, stripVTControlCharacters } from 'node:util';
+import { mock } from 'node:test';
+import util, { promisify, stripVTControlCharacters } from 'node:util';
 import { runInNewContext } from 'node:vm';
 import { assertES5 } from '../../scripts/assert-es5.mjs';
 import { closeRollupBundle, makeStrictWarn } from '../transpiler-integration/warning-policy.mjs';
@@ -373,8 +374,14 @@ strictEqual(checkFailureLine({ label: 'asymmetric', actual: longTail, expected: 
   `asymmetric actual=${ longWindow } expected=${ shortWindow }`);
 const earlyDifference = checkFailureLine({ label: 'svg', actual: `a${ longString }`, expected: `b${ longString }` });
 strictEqual(earlyDifference.includes('actual=at offset 0 "a') && earlyDifference.includes('expected=at offset 0 "b'), true);
-// URL's inspector needs the native internal slots.
-strictEqual(renderValue(Object.create(URL.prototype)), '<unrenderable>');
+const inspectFailure = mock.method(util, 'inspect', () => { throw new Error('inspection unavailable'); });
+syncBuiltinESMExports();
+try {
+  strictEqual(renderValue({ value: 1 }), '<unrenderable>');
+} finally {
+  inspectFailure.mock.restore();
+  syncBuiltinESMExports();
+}
 throws(() => assertES5('() => 1', 'fixture'), /fixture: not ES5/u);
 throws(() => librariesMatching('absent-library'), /no library matches filter/u);
 assertExerciseRegistry(['one.mjs', 'checks.mjs', 'README.md'], ['one']);
@@ -1124,6 +1131,41 @@ const probe = `
     await writeFile(observed, checkerImport + 'const bytes = new Uint8Array(1); export function run() { const result = checker();'
       + ' bytes[0]++; result.check("binary", { extra: bytes.buffer }, {}); return result; }');
     await rejects(rawChecks(observed, { repeat: true }), /binary.*1 on the first run.*2 on the second/);
+    for (const failingRun of [1, 2]) {
+      await writeFile(observed, 'let version = 0; export function run() { const actual = ++version === ' + failingRun
+        + ' ? { toJSON() { throw Error("projection unavailable"); } } : { price: 7 };'
+        + ' return { checks: [{ label: "projection", pass: false, actual, difference: { pair: [1, 2] } }] }; }');
+      await rejects(rawChecks(observed, { repeat: true }), error => {
+        const first = failingRun === 1 ? '<uninspectable>' : 'price: 7';
+        const second = failingRun === 2 ? '<uninspectable>' : 'price: 7';
+        match(error.message, new RegExp('projection.*' + first + '.*first run.*' + second + '.*on the second'));
+        return true;
+      });
+    }
+    await writeFile(observed, 'let version = 0; export function run() {'
+      + ' const array = new Proxy([++version], { ownKeys: () => ["length"] });'
+      + ' return { checks: [{ label: "hidden index", pass: false, difference: { pair: [array, null] } }] }; }');
+    await rejects(rawChecks(observed, { repeat: true }), /hidden index.*\\[0\\] 1 on the first run.*2 on the second/);
+    await writeFile(observed, 'const bytes = new Uint8Array(3); const view = new DataView(bytes.buffer, 1, 1);'
+      + ' export function run() { view.setUint8(0, view.getUint8(0) + 1);'
+      + ' return { checks: [{ label: "view", pass: false, difference: { pair: [view, null] } }] }; }');
+    const [view] = await rawChecks(observed);
+    match(view.failure, /DataView.*byteOffset: 1.*byteLength: 1.*Uint8Array/);
+    await rejects(rawChecks(observed, { repeat: true }), /view.*1 on the first run.*2 on the second/);
+    await writeFile(observed, 'export function run() { return { checks: [{ label: "report", pass: false,'
+      + ' difference: { pair: [[1, 2], { get cost() { throw Error("unreadable cost"); } }] } }] }; }');
+    const [report] = await rawChecks(observed);
+    deepEqual(report.failure, "report actual=[ 1, 2 ] expected={ cost: '<accessor>' }");
+    await writeFile(observed, 'export function run() { const pair = [/first/i, /second/i];'
+      + ' for (const regexp of pair) Object.defineProperty(regexp, "source", { value: "metadata", enumerable: true });'
+      + ' return { checks: [{ label: "pattern", pass: false, difference: { pair } }] }; }');
+    const [pattern] = await rawChecks(observed);
+    match(pattern.failure, /actual=.*first.*source: 'metadata'.*expected=.*second.*source: 'metadata'/);
+    await writeFile(observed, 'let version = 0; export function run() { const path = ++version === 1 ? "[field][a]" : "[field][b]";'
+      + ' return { checks: [{ label: "path drift", pass: false, difference: { path, pair: [1, 2] } }] }; }');
+    await rejects(rawChecks(observed, { repeat: true }), {
+      message: "observed.mjs is not deterministic: 'path drift' reported at [field][a] on the first run and at [field][b] on the second",
+    });
     // Formatting the first failure would read the tag and change the second exercise.
     await writeFile(observed, checkerImport + 'let formatted = 0; export function run() { const result = checker();'
       + ' const extra = Object.defineProperty({}, Symbol.toStringTag, { get() { formatted++; return "Tag"; } }); result.check("tag read", { extra }, {});'
