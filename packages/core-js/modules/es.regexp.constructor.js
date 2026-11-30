@@ -33,7 +33,6 @@ var UNSUPPORTED_SOURCE = require('../internals/regexp-unsupported-source');
 
 var enforceInternalState = InternalStateModule.enforce;
 var getInternalState = InternalStateModule.get;
-var hasInternalState = InternalStateModule.has;
 var MATCH = wellKnownSymbol('match');
 var SPECIES = wellKnownSymbol('species');
 var NativeRegExp = globalThis.RegExp;
@@ -42,7 +41,7 @@ var $SyntaxError = SyntaxError;
 var create = Object.create;
 var getOwnPropertyNames = Object.getOwnPropertyNames;
 var getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
-var TypeError = globalThis.TypeError;
+var $TypeError = TypeError;
 var exec = uncurryThis(RegExpPrototype.exec);
 var charAt = uncurryThis(''.charAt);
 var replace = uncurryThis(''.replace);
@@ -241,7 +240,7 @@ if (FORCED) {
 
   var cloneRegExp = function (pattern) {
     var copy = cloneMatcher(pattern);
-    if (hasInternalState(pattern) && !hasInternalState(copy)) copyState(copy, pattern);
+    if (getInternalState(pattern).facade && !getInternalState(copy).facade) copyState(copy, pattern);
     return copy;
   };
 
@@ -337,16 +336,17 @@ if (FORCED) {
 
   // https://tc39.es/ecma262/#sec-regexp.prototype.compile
   if (PATCH_COMPILE) defineBuiltIn(RegExpPrototype, 'compile', function compile(pattern, flags) {
-    if (!hasMatcher(this)) throw new TypeError('RegExp expected');
+    if (!hasMatcher(this)) throw new $TypeError('RegExp expected');
     var compiled;
     if (hasMatcher(pattern)) {
-      if (flags !== undefined) throw new TypeError('RegExp flags cannot be specified');
+      if (flags !== undefined) throw new $TypeError('RegExp flags cannot be specified');
       compiled = cloneMatcher(pattern);
     } else {
       pattern = compiled = new RegExpWrapper(toRegExpString(pattern), flags);
     }
     // Coercion can recompile this RegExp. Resetting lastIndex can still throw after its matcher changes.
-    if (hasInternalState(pattern) || hasInternalState(this)) {
+    // a stored state refers to its object, a missing one is an empty stand-in
+    if (getInternalState(pattern).facade || getInternalState(this).facade) {
       copyState(this, pattern);
     }
     call(nativeCompile, this, compiled);

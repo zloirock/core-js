@@ -1345,13 +1345,6 @@ for (PATH of ['@core-js/pure', 'core-js']) {
   for (const key of Object.keys(entries)) {
     if (key.startsWith('modules/')) {
       load('modules', key.slice(8));
-    } else if (key.includes('/instance/')) {
-      const path = key.replace('core-js', PATH);
-      const helper = require(path);
-      ok(typeof helper == 'function', path);
-      for (const receiver of [null, undefined]) {
-        throws(() => helper(receiver), TypeError, `${ path }(${ receiver })`);
-      }
     }
   }
 

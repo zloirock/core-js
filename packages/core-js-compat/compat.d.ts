@@ -1,4 +1,4 @@
-import type { ModuleName, Target, TargetVersion } from "./shared.js";
+import type { ModuleName, Target, TargetAlias, TargetVersion } from "./shared.js";
 
 type StringOrRegExp = string | RegExp;
 
@@ -7,7 +7,7 @@ type Modules = StringOrRegExp | readonly StringOrRegExp[];
 type BrowserslistQuery = string | ReadonlyArray<string>;
 
 type Environments = {
-  [target in Target]?: string | number;
+  [target in Target | TargetAlias]?: string | number;
 };
 
 type Targets = Environments & {

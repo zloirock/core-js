@@ -86,12 +86,12 @@ if ((PATCH || nativeExecState.source) && !nativeExecState.patchedRegExpExec) {
     var flags = call(regexpFlags, re);
     var strCopy = str;
 
-    if (sticky) source = getRegExpSource(re);
     if (sticky) {
       if (re.lastIndex > str.length) {
         re.lastIndex = 0;
         return null;
       }
+      source = getRegExpSource(re);
       flags = replace(flags, 'y', '');
       if (indexOf(flags, 'g') === -1) {
         flags += 'g';

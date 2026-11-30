@@ -98,6 +98,27 @@ QUnit.test('String#matchAll', assert => {
     done: true,
   });
   assert.deepEqual(iterator.next(), { value: undefined, done: true }, 'remains done');
+  iterator = 'abc'.matchAll(/\B/g);
+  assert.isIterator(iterator);
+  assert.isIterable(iterator);
+  assert.deepEqual(iterator.next(), {
+    value: assign([''], {
+      input: 'abc',
+      index: 1,
+    }),
+    done: false,
+  });
+  assert.deepEqual(iterator.next(), {
+    value: assign([''], {
+      input: 'abc',
+      index: 2,
+    }),
+    done: false,
+  });
+  assert.deepEqual(iterator.next(), {
+    value: undefined,
+    done: true,
+  });
   data = [null, undefined, NaN, 42, {}, []];
   for (const target of data) {
     assert.notThrows(() => ''.matchAll(target), `Not throws on ${ target } as the first argument`);

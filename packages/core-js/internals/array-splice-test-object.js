@@ -14,7 +14,7 @@ module.exports = function (method, start) {
   O[1] = O;
   defineProperty(O, 'length', {
     get: function () { reads++; return length; },
-    set: function (value) { length = value; }
+    set: function (value) { length = value; },
   });
   defineProperty(O, 0, guard);
   var result = call(method, O, start, 1);

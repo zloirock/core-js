@@ -2,7 +2,6 @@ import builder from '@core-js/builder';
 
 const a: Promise<{ script: string }> = builder({ targets: { node: 17 } });
 const b: { script: string } = await builder({ targets: { node: 17 } });
-const size: string = builder.formatSize(b);
 
 await builder();
 await builder({});

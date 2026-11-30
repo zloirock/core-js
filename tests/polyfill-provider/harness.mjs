@@ -4,7 +4,7 @@
 // makeResolver }` shape so each test scenario runs through BOTH parsers and
 // dispatch-shape regressions in either adapter surface immediately
 import { parse as babelParse } from '@babel/parser';
-import _babelTraverse from '@babel/traverse';
+import babelTraverseModule from '@babel/traverse';
 import * as babelTypes from '@babel/types';
 import { parseSync as oxcParseSync } from 'oxc-parser';
 import { traverse as estreeTraverse } from 'estree-toolkit';
@@ -25,7 +25,7 @@ export function registeredSuiteImports(source) {
 }
 
 // `@babel/traverse` is a CJS module re-exported as default under ESM consumption
-const babelTraverse = _babelTraverse.default ?? _babelTraverse;
+const babelTraverse = babelTraverseModule.default ?? babelTraverseModule;
 
 export const babelAdapter = {
   name: 'babel',

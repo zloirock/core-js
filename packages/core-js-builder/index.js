@@ -8,9 +8,13 @@ import { transform } from '@swc/core';
 import compat from '@core-js/compat/compat';
 import { banner, getRolldownOptions, MinifyOptions, ModernSyntax } from './config.js';
 
+function sizeInKB(source) {
+  return (Buffer.byteLength(source) / 1024).toFixed(2);
+}
+
 function normalizeSummary(unit = {}) {
   let size, modules;
-  if (typeof unit != 'object') {
+  if (unit === null || typeof unit != 'object') {
     size = modules = !!unit;
   } else {
     size = !!unit.size;
@@ -41,8 +45,10 @@ export default async function ({
   filename = null,
   summary = {},
 } = {}) {
+  format ??= 'bundle';
   if (!['bundle', 'cjs', 'esm'].includes(format)) throw new TypeError('Incorrect output type');
 
+  summary ??= {};
   summary = { comment: normalizeSummary(summary.comment), console: normalizeSummary(summary.console) };
 
   const TITLE = filename ?? '`core-js`';
@@ -89,13 +95,13 @@ export default async function ({
     }
   }
 
-  if (summary.comment.size) script += `/*\n * size: ${ (code.length / 1024).toFixed(2) }KB */`;
+  if (summary.comment.size) script += `/*\n * size: ${ sizeInKB(code) }KB */`;
   if (summary.comment.modules) script += `/*\n * modules:\n${ list.map(it => ` * ${ it }\n`).join('') } */`;
   if (code) script += `\n${ code }`;
 
   if (summary.console.size) {
     console.log(styleText('green', `bundling ${ styleText('cyan', TITLE) }, size: ${
-      styleText('cyan', (script.length / 1024).toFixed(2))
+      styleText('cyan', sizeInKB(script))
     }KB`));
   }
 
