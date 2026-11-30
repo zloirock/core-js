@@ -1512,7 +1512,7 @@ const windowsCleanupProbe = `
   childProcess.execFile = (file, args, options, callback) => {
     strictEqual(options.signal instanceof AbortSignal, true, file + ' must have a cleanup deadline');
     // Keep a real command and its pipes open until execFile aborts it.
-    const child = originalExecFile(process.execPath, ['-e', 'setTimeout(() => {}, 15000);'], options, callback);
+    const child = originalExecFile(process.execPath, ['-e', 'setTimeout(() => {}, 35000);'], options, callback);
     // Wait for close even though execFile reports the abort as an error first.
     const closed = new Promise(resolve => child.once('close', (...status) => resolve(status)));
     helpers.push({ child, closed });
@@ -1544,7 +1544,7 @@ try {
   await promisify(execFile)(process.execPath, [probeFile], { timeout: 120_000 });
   const windowsCleanupFile = join(probeDir, 'windows-cleanup.mjs');
   await writeFile(windowsCleanupFile, windowsCleanupProbe);
-  await promisify(execFile)(process.execPath, [windowsCleanupFile], { timeout: 20_000 });
+  await promisify(execFile)(process.execPath, [windowsCleanupFile], { timeout: 45_000 });
 } finally {
   try {
     await rm(probeDir, { recursive: true, force: true });

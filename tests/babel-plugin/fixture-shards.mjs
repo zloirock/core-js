@@ -8,6 +8,7 @@ import { fork } from 'node:child_process';
 import { json } from 'node:stream/consumers';
 import { createRequire } from 'node:module';
 import { loadBabelOptions } from './fixture-options.mjs';
+import { CHILD_STOP_TIMEOUT_MS } from '../e2e-libs/deadline.mjs';
 import { stopProcessTree } from '../e2e-libs/process-tree.mjs';
 
 export const { FIXTURE_SHARD } = process.env;
@@ -195,7 +196,7 @@ export async function runShards({ script, shards, fixtures, extraEnv = {}, print
         child.unref();
       }
       finishStop();
-    }, 10_000);
+    }, CHILD_STOP_TIMEOUT_MS);
   }
 
   // Detached POSIX shards no longer receive signals sent to the caller's group.
