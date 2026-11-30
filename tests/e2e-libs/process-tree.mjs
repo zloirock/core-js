@@ -49,7 +49,7 @@ async function stopWindowsTree(pid, options) {
 
 async function stopWindowsProcesses(root, launchedAt, running) {
   // Bound the entire Windows lookup and termination sequence before the caller's watchdog.
-  const options = { windowsHide: true, signal: AbortSignal.timeout(CHILD_STOP_TIMEOUT_MS / 2), killSignal: 'SIGKILL' };
+  const options = { windowsHide: true, signal: AbortSignal.timeout(CHILD_STOP_TIMEOUT_MS - 5_000), killSignal: 'SIGKILL' };
   if (running && await stopWindowsTree(root, options)) return;
   // Windows retains creator PIDs after exit. Keep the links in case a
   // branch root disappears between this snapshot and taskkill.

@@ -1,6 +1,7 @@
 import { fork } from 'node:child_process';
 
-export const CHILD_STOP_TIMEOUT_MS = 10_000;
+// Windows cleanup can start PowerShell cold and query WMI for surviving children.
+export const CHILD_STOP_TIMEOUT_MS = process.platform === 'win32' ? 30_000 : 10_000;
 
 export async function waitWithin(promise, timeout) {
   const { promise: deadline, resolve: expire } = Promise.withResolvers();
