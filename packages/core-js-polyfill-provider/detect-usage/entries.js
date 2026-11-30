@@ -119,16 +119,17 @@ function leadingEntryEnd(program, adapter, owns, isDisabled) {
 // A leading await entry can join the prologue. After an executable statement it must still load and suspend in place.
 export function scanEntryLoads(program, { adapter, getCoreJSEntry, isDisabled }, visit) {
   const end = leadingEntryEnd(program, adapter, source => getCoreJSEntry(source) !== null, isDisabled);
-  const limit = declaresRequireBinding(program) ? hostRequireCallLimit(program) : Infinity;
+  const shadowsRequire = requireShadowCheck(program);
   // A Babel visitor can insert additional module calls at the current statement.
   for (const [index, node] of program.body.slice().entries()) {
     if (!mayBeEntryStatement(node)) continue;
-    const source = getEntrySource(node, adapter, index >= limit ? REQUIRE_SHADOWED_SCOPE : null, isDisabled);
+    const source = getEntrySource(node, adapter, null, isDisabled);
     if (source === null) continue;
-    const entry = getCoreJSEntry(source);
-    if (entry === null) continue;
     const call = entryCall(node);
     const awaited = call?.type === 'AwaitExpression';
+    if (call && !awaited && shadowsRequire(index)) continue;
+    const entry = getCoreJSEntry(source);
+    if (entry === null) continue;
     const local = awaited ? index > end : !!call && index >= end;
     if (!local || awaited || !userRequireAt(node, program)) visit({
       source, entry, index, node, local, awaited, optional: local && !!call.optional,
@@ -201,11 +202,12 @@ function defaultSpecifierNames(node) {
   return out;
 }
 
-// dual-API stub: Babel (`getBindingIdentifier`) + ESTree (`hasBinding`) adapters
-const REQUIRE_SHADOWED_SCOPE = {
-  hasBinding() { return true; },
-  getBindingIdentifier() { return true; },
-};
+// Only a real require load needs the program's binding scan. In CommonJS an assignment can
+// shadow the host loader partway through the file, so compare each load's position to the limit.
+function requireShadowCheck(program) {
+  let limit;
+  return index => index >= (limit ??= declaresRequireBinding(program) ? hostRequireCallLimit(program) : Infinity);
+}
 
 // callback receives the AST node so callers can remove+re-emit in canonical order -
 // the only load-order-correct option when user polyfill A and plugin-injected B depend
@@ -253,17 +255,10 @@ export function scanExistingCoreJSImports(ast, {
     return false;
   }
   const end = leadingEntryEnd(ast, adapter, source => !!matchEntrySubpath(source, packages, 'modules/', false, importStyle), isDisabled);
-  const requireShadowed = declaresRequireBinding(ast);
-  // ... and the shadow is POSITIONAL wherever the host's own loader is what the name starts out
-  // holding: inside the leading region an injection writes into, a `require('core-js/...')` is a
-  // real load - ours read back, or the author's, both reaching the host - while past the statement
-  // that rebinds the name it is a call into whatever that statement left, which nothing may adopt,
-  // remove and re-emit at the top. A file that binds the name nowhere carries no shadow at all
-  const hostRequireLimit = requireShadowed ? hostRequireCallLimit(ast) : 0;
+  const shadowsRequire = requireShadowCheck(ast);
   for (const [position, node] of (ast.body ?? []).entries()) {
     // A dependency (including a re-export or an opted-out import) can call back before later imports initialize.
     if (!firstDependency && node.source && !isTypeOnlyImportKind(node.importKind ?? node.exportKind)) firstDependency = node;
-    const shadowScope = requireShadowed && position >= hostRequireLimit ? REQUIRE_SHADOWED_SCOPE : null;
     // an opt-out directive means "do not touch this line": the statement is neither adopted as a
     // dedup target nor removed and re-emitted, so it stays exactly where the author wrote it. the
     // cost is deliberate - unknown to the injector, the module may be imported a second time beside
@@ -300,7 +295,7 @@ export function scanExistingCoreJSImports(ast, {
     // non-pure one is left where the author wrote it, its binding intact
     if (declaration?.type === 'TSImportEqualsDeclaration') {
       if (declaration.importKind === 'type') continue;
-      const required = onPureImport && mainPkgs && mode && !shadowScope
+      const required = onPureImport && mainPkgs && mode && !shadowsRequire(position)
         && !isDisabled?.(declaration.moduleReference.expression ?? declaration.moduleReference)
         ? tsImportEqualsRequireSource(declaration, adapter) : null;
       if (required === null || !registerPureSource(required, declaration.id.name, declaration)) requireBindingsReady = false;
@@ -314,8 +309,8 @@ export function scanExistingCoreJSImports(ast, {
     if (declaration?.type === 'VariableDeclaration') {
       if (!onPureImport || !mainPkgs || !mode) continue;
       for (const decl of declaration.declarations ?? []) {
-        const required = requireCallSource(decl.init, { adapter, scope: shadowScope, isDisabled });
-        if (required === null) {
+        const required = requireCallSource(decl.init, { adapter, isDisabled });
+        if (required === null || shadowsRequire(position)) {
           if (decl.init) requireBindingsReady = false;
         } else {
           // A prefix can call back into this module before the binding is initialized.
@@ -325,9 +320,10 @@ export function scanExistingCoreJSImports(ast, {
       }
       continue;
     }
-    const source = getEntrySource(node, adapter, shadowScope, isDisabled);
+    const source = getEntrySource(node, adapter, null, isDisabled);
     if (typeof source !== 'string') continue;
     const localRequire = requireCallSource(node.expression, { adapter }) !== null;
+    if (localRequire && shadowsRequire(position)) continue;
     const mod = matchEntrySubpath(source, packages, 'modules/', !localRequire, importStyle, absoluteImports);
     // the PACKAGE travels with the module: this import is removed and re-emitted, and a user's
     // global polyfill re-emitted under the plugin's own (pure) package stops polyfilling anything

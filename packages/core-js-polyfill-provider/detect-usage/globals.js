@@ -12,12 +12,14 @@ export const KNOWN_FUNCTION_GLOBALS = new Set([
     .map(([name]) => name),
 ]);
 export const KNOWN_NAMESPACE_GLOBALS = new Set(knownBuiltInReturnTypes.namespaces);
-// every polyfillable global, from built-in-definitions. this is a DIFFERENT axis than
-// known-built-in-return-types (KNOWN_FUNCTION_GLOBALS), which catalogues names by inferred return
-// type and constructor entries: those include always-present built-ins (Array / Boolean / Date)
-// that aren't injectable globals, but omit injectable methods with no return hint (setImmediate).
-// Keep the complete injection catalogue separate from the function-value classification.
-const INJECTABLE_GLOBALS = new Set(Object.keys(builtInDefinitions.globals));
+// Membership is queried for ordinary identifiers as well as globals. Keep the
+// function and namespace classifications above for callers that need the distinction.
+const KNOWN_GLOBAL_NAMES = new Set([
+  ...KNOWN_FUNCTION_GLOBALS,
+  ...KNOWN_NAMESPACE_GLOBALS,
+  ...knownBuiltInReturnTypes.globalProxies,
+  ...Object.keys(builtInDefinitions.globals),
+]);
 
 // does every static the definitions list for `owner` live under its own entries (`array/from` under
 // `Array`), in both flavors
@@ -69,8 +71,7 @@ export function implementsPrototypeMethod(owner, key, how) {
 
 // covers constructors / global methods / namespaces / proxy globals - any polyfillable name
 export function isKnownGlobalName(name) {
-  return KNOWN_FUNCTION_GLOBALS.has(name) || KNOWN_NAMESPACE_GLOBALS.has(name)
-    || POSSIBLE_GLOBAL_OBJECTS.has(name) || INJECTABLE_GLOBALS.has(name);
+  return KNOWN_GLOBAL_NAMES.has(name);
 }
 
 // receiverHint for a property meta - gates the resolver's instance-method fallback. only a

@@ -3,7 +3,7 @@
 // cases are the SPELLINGS: a bare specifier, the same one with its `.js`, and the resolved file path
 // the injector itself emits under `absoluteImports` - a re-scan blind to that last one duplicates
 // every import it wrote.
-import { scanExistingCoreJSImports } from '../../packages/core-js-polyfill-provider/detect-usage/entries.js';
+import { scanEntryLoads, scanExistingCoreJSImports } from '../../packages/core-js-polyfill-provider/detect-usage/entries.js';
 import { resolveImportPath } from '../../packages/core-js-polyfill-provider/helpers/path-normalize.js';
 import { createChecker } from './harness.mjs';
 
@@ -32,6 +32,26 @@ function scanGlobals(adapter, programPath) {
     onGlobalImport: entry => found.push(entry),
   });
   return found;
+}
+
+for (const load of ['ES import', 'shadowed require']) {
+  const source = 'core-js/modules/es.array.at';
+  const statement = load === 'ES import' ? `import '${ source }';` : `require('${ source }');`;
+  runBoth(`loader scope/${ load }`, `${ statement } { var require; } export {};`, (adapter, prog, label) => {
+    const [, block] = prog.node.body;
+    const { body } = block;
+    let reads = 0;
+    Object.defineProperty(block, 'body', { configurable: true, get() {
+      reads++;
+      return body;
+    } });
+    const expected = load === 'ES import' ? 'es.array.at' : '';
+    const entries = [];
+    scanEntryLoads(prog.node, { adapter: literalAdapter, getCoreJSEntry: () => 'es.array.at' }, ({ entry }) => entries.push(entry));
+    check(`${ label }/entry scan`, entries.join(','), expected);
+    check(`${ label }/existing imports`, scanGlobals(adapter, prog).join(','), expected);
+    if (load === 'ES import') check(`${ label }/no walk for require declarations`, reads, 0);
+  });
 }
 
 runBoth('bare module specifier', 'import "core-js/modules/es.array.at";', (adapter, prog, lbl) => {

@@ -2417,8 +2417,8 @@ function innermostBindingScope(entries, scopes) {
 // binding through the declarations can pass it as `owner`; otherwise the declaration index owns
 // that lookup. Entry owners alone cannot see a shadow with no recorded value, such as a parameter
 function aliasEntriesInScope(aliases, name, scopes, owner) {
-  const entries = aliases?.get(name) ?? [];
-  if (!scopes) return entries;
+  const entries = aliases?.get(name);
+  if (!entries?.length || !scopes) return entries ?? [];
   const declarations = ALIAS_SCOPE_FACTS.get(aliases)?.declarations;
   if (owner === undefined) owner = declarations ? declarations.resolve(name, scopes) : innermostBindingScope(entries, scopes);
   const { byOwner, unowned, inScope } = entryOwnerIndex(entries);
@@ -2452,8 +2452,16 @@ function aliasReferenceScopes(aliases, node) {
 function aliasBindingKey(aliases, name, scopes) {
   if (!scopes) return name;
   const facts = ALIAS_SCOPE_FACTS.get(aliases);
+  let keys = facts.bindingKeys?.get(scopes);
+  const known = keys?.get(name);
+  if (known !== undefined) return known;
   const owner = facts.declarations ? facts.declarations.resolve(name, scopes) : innermostBindingScope(aliases?.get(name), scopes);
-  return `${ name }\u0000${ scopeId(facts.scopeIds, owner) }`;
+  const key = `${ name }\u0000${ scopeId(facts.scopeIds, owner) }`;
+  if (facts.bindingKeys) {
+    if (!keys) facts.bindingKeys.set(scopes, keys = new Map());
+    keys.set(name, key);
+  }
+  return key;
 }
 
 // the pure entry a call through a bound name reaches (`pureEntryOf`), per alias graph and binding
@@ -2784,7 +2792,7 @@ function rootContainerValues(aliases, root, values, cache) {
 // answers through the complete graph, the literal and the write together.
 function levelCallReads({ aliases, level, keys, index, state, written, receiverOnly }) {
   const facts = ALIAS_SCOPE_FACTS.get(aliases);
-  const reads = { values: [], followed: new Set(), outside: false };
+  let reads;
   // the rest of the path read off one value a call hands back, which reads outside where it does
   function readOn(value, rest) {
     const sub = chainSlotValues(aliases, value, state, written, rest, receiverOnly);
@@ -2795,6 +2803,7 @@ function levelCallReads({ aliases, level, keys, index, state, written, receiverO
     const call = unwrapRuntimeExpr(value);
     const callee = facts.callCallees.get(call);
     if (!callee || callee.async || callee.generator) continue;
+    reads ??= { values: [], followed: new Set(), outside: false };
     const replacement = receiverOnly && facts.returnedWriteValue(value, keys[index]);
     if (replacement) {
       reads.followed.add(value);
@@ -2941,7 +2950,6 @@ function chainSlotValues(aliases, node, state, written, selectedKeys = null, rec
   });
   if (selectedKeys) keys.push(...selectedKeys);
   if (!keys.length) return NO_CHAIN_SLOT;
-  const seen = new Set();
   // the slot a read NAMES: the root plus the key path. A synthesized member borrows its receiver's
   // span, so its own node is never a stable name for it - this pair is. an IDENTIFIER root is named
   // by its binding, not its position: two reads of one binding are one question, while namesakes
@@ -2963,6 +2971,7 @@ function chainSlotValues(aliases, node, state, written, selectedKeys = null, rec
   const slotKey = rootKey === null ? memoPath : `${ rootKey }${ memoPath }${ position }`;
   const memo = slotMemo.get(slotKey);
   if (memo) return memo;
+  const seen = new Set();
   // Publish before following local returns: recursive calls can revisit the same selection.
   const answer = { expanded: false, outside: false, absent: false, values: [], reached: seen, depth: keys.length };
   slotMemo.set(slotKey, answer);
@@ -2984,18 +2993,19 @@ function chainSlotValues(aliases, node, state, written, selectedKeys = null, rec
   let absent = false;
   // the path a write would have been recorded under, followed key by key beside the descent - a
   // name this walk cannot spell, or a key it cannot fold, names no slot for a write to land in
-  const path = binding === null ? null : [];
   // ... filed by BINDING in the receiver index, by every name of the binding's alias class in the
   // name index (`aliasWriteNames`)
-  const owners = binding === null ? [] : receiverOnly ? [binding] : aliasWriteNames(written, binding, root.name);
+  const owners = binding === null ? [] : (receiverOnly ? [binding] : aliasWriteNames(written, binding, root.name))
+    .filter(owner => written?.has(owner) || PATH_EDGES.get(written)?.has(owner));
+  const path = owners.length ? [] : null;
   const returnedValues = [];
   for (const [index, key] of keys.entries()) {
     const calls = levelCallReads({ aliases, level, keys, index, state, written, receiverOnly });
-    returnedValues.push(...calls.values);
+    if (calls) returnedValues.push(...calls.values);
     // ONE pass over the level answers both questions the key asks of it - which values it can
     // descend INTO, and whether one is read outside the file. asked separately, a wide root
     // expansion was walked twice per key, and a level is mostly values no key descends
-    outside ||= calls.outside || !level.length || containers.length !== level.length && level.some(value => !calls.followed.has(value)
+    outside ||= calls?.outside || !level.length || containers.length !== level.length && level.some(value => !calls?.followed.has(value)
       && !value.opaqueSource && !value.openSource && !CENSUS_CONTAINER_TYPES.has(value.type) && !PRIMITIVE_LITERAL_TYPES.has(value.type));
     // ... and a key read off a value with no slot (`isSlotlessValue`) reads none: where it does not throw it
     // yields a value of the same kind, which the level below holds beside the slots its containers fill
@@ -3455,6 +3465,7 @@ export function escapedCtorReferencesReducer({
   const callNodes = [];
   let hasBind = false;
   let hasPureImports = null;
+  let hasRequireName = false;
   const unreadCallResults = new WeakSet();
   const installedTargetRefs = new Set();
   // every call of the file as the invocation canon reads it, minted once the walk is over: the
@@ -4048,7 +4059,9 @@ export function escapedCtorReferencesReducer({
     }
   }
   const literalCopySources = [];
-  let literalReads, liveLiteralSites;
+  let literalReads;
+  let liveLiteralSites;
+  let indexGetterReads;
   // Only reading an accessor or invoking a method lets it change its literal through this.
   // Build this index on the first uncertain method, after the census has collected every use.
   function literalMethodUses(container, key, accessor) {
@@ -4236,16 +4249,16 @@ export function escapedCtorReferencesReducer({
         if (param.type !== 'Identifier' && param.type !== 'ObjectPattern') return;
         const uses = usesOf(value);
         if (!uses) return;
-        let inputs = supplied.get(fn);
-        if (!inputs) supplied.set(fn, inputs = new Map());
         // Each formal's top-level Gets are shared by all literal owners supplied to it.
         const binding = param.name ?? param;
-        let input = inputs.get(binding);
+        let inputs = supplied.get(binding);
+        if (!inputs) supplied.set(binding, inputs = new Map());
+        let input = inputs.get(fn);
         if (input === undefined) {
           const writes = param.type === 'Identifier' && aliasInit.get(param.name);
           const dropped = writes && entryOwnerIndex(writes).byOwner.has(fn)
             && paramDropsTheValue(fn, argIndexForParam(fn.params, index), referencesArguments(fn));
-          inputs.set(binding, input = dropped ? null : {
+          inputs.set(fn, input = dropped ? null : {
             pattern: param.properties && new Set(param.properties.map(foldedPropertyKeyName)),
             reads: new Map(),
             calls: new Map(),
@@ -4257,10 +4270,6 @@ export function escapedCtorReferencesReducer({
         const shortestCalls = new Map();
         for (const node of callNodes) {
           const { callee, args, argsUnknown } = censusCallPairing(node);
-          const builtin = builtinCallee(callee);
-          if (builtin?.namespace === 'Object' && builtin.method === 'assign') {
-            for (let index = 1; index < args.length; index++) literalCopySources.push(args[index]);
-          }
           const fn = FUNCTION_LIKE_NODE_TYPES.has(callee?.type) ? callee : callee?.type === 'Identifier'
             && localCallableOf(callee.name, referenceScopes.get(callee), localCallables, scope);
           if (!fn?.params || argsUnknown) continue;
@@ -4288,41 +4297,56 @@ export function escapedCtorReferencesReducer({
         }
       }
       indexCalls();
-      function observe(source, name, call, site) {
+      function observe(source, name, site, kind) {
         const root = peelCalleeValue(source);
         const direct = usesOf(root);
-        const input = supplied.size && root?.type === 'Identifier'
-          && supplied.get(declarations.resolve(root.name, referenceScopes.get(root) ?? []))?.get(root.name);
-        for (const uses of [direct, input]) if (uses) {
-          pushMultimap(uses.reads, name, site);
-          if (call) pushMultimap(uses.calls, name, call);
-        }
+        const inputs = root?.type === 'Identifier' && supplied.get(root.name);
+        const input = inputs && inputs.get(declarations.resolve(root.name, referenceScopes.get(root) ?? []));
+        if (direct) pushMultimap(direct[kind], name, site);
+        if (input) pushMultimap(input[kind], name, site);
       }
-      for (const source of literalCopySources) observe(source, null, null, source);
-      literalCopySources.length = 0;
       for (const member of memberUses) {
-        if (!writeTargetRefs.has(member)) observe(member.object, staticMemberKeyName(member), invokingCalls.get(member), member);
+        const call = invokingCalls.get(member);
+        if (call && !writeTargetRefs.has(member)) observe(member.object, staticMemberKeyName(member), call, 'calls');
       }
-      for (const pair of retainedPatterns) {
-        const [pattern, source] = pair;
-        const slotReceivers = new Map();
-        const rest = [];
-        const opaqueKeys = [];
-        patternReceiverSlotNodes(pattern, source, null, {
-          includeBindings: true,
-          includeNestedReceivers: true,
-          preservesBody: true,
-          slotReceivers,
-          restSources: rest,
-          opaqueKeys,
-        });
-        for (const [slot, receivers] of slotReceivers) {
-          for (const receiver of receivers) observe(receiver, foldedPropertyKeyName(slot), null, pair);
+      // Only an accessor can run on an ordinary Get, including copies and destructuring.
+      indexGetterReads = () => {
+        indexGetterReads = null;
+        for (const node of callNodes) {
+          const { callee, args } = censusCallPairing(node);
+          if (args.length < 2) continue;
+          const builtin = builtinCallee(callee);
+          if (builtin?.namespace === 'Object' && builtin.method === 'assign') {
+            for (let index = 1; index < args.length; index++) literalCopySources.push(args[index]);
+          }
         }
-        for (const receiver of rest) observe(receiver, null, null, pair);
-        for (const { receiver } of opaqueKeys) observe(receiver, null, null, pair);
-      }
+        for (const source of literalCopySources) observe(source, null, source, 'reads');
+        literalCopySources.length = 0;
+        for (const member of memberUses) {
+          if (!writeTargetRefs.has(member)) observe(member.object, staticMemberKeyName(member), member, 'reads');
+        }
+        for (const pair of retainedPatterns) {
+          const [pattern, source] = pair;
+          const slotReceivers = new Map();
+          const rest = [];
+          const opaqueKeys = [];
+          patternReceiverSlotNodes(pattern, source, null, {
+            includeBindings: true,
+            includeNestedReceivers: true,
+            preservesBody: true,
+            slotReceivers,
+            restSources: rest,
+            opaqueKeys,
+          });
+          for (const [slot, receivers] of slotReceivers) {
+            for (const receiver of receivers) observe(receiver, foldedPropertyKeyName(slot), pair, 'reads');
+          }
+          for (const receiver of rest) observe(receiver, null, pair, 'reads');
+          for (const { receiver } of opaqueKeys) observe(receiver, null, pair, 'reads');
+        }
+      };
     }
+    if (accessor) indexGetterReads?.();
     const uses = literalReads.get(container);
     if (!uses) return null;
     function observed(index) {
@@ -5267,7 +5291,7 @@ export function escapedCtorReferencesReducer({
       for (const scope of frame?.scopes ?? []) {
         if (FUNCTION_LIKE_NODE_TYPES.has(scope.type)) argumentsHosts.add(scope);
       }
-    }
+    } else if (node.name === 'require') hasRequireName = true;
     if (frame?.underTypeAnnotation || isNonReferencePosition(frame?.parentNode, node)
       || isBindingPosition(frame?.parentNode, node)) return;
     const discarded = frame?.parentNode?.type === 'UnaryExpression' && frame.parentNode.operator === 'void';
@@ -5858,6 +5882,23 @@ export function escapedCtorReferencesReducer({
   // function this file spells, the known builtin it names, or nothing
   function resolveCallees(callableScope) {
     const resolvedCallees = new WeakMap();
+    let labelBreaks;
+    function noteStaticArguments(fn, args, call) {
+      const writer = RECORDED_MUTATION_ROOTS.get(programNode)?.scopesWithStores.has(fn);
+      let guarded;
+      for (const [index, param] of dropLeadingThisParam(fn.params).entries()) {
+        const argument = resolveCallArgument(args, index);
+        const direct = staticArgumentOwner(argument);
+        const possible = writer && staticArgumentOwner(argument, true);
+        // Only a call passing a static owner can use its enclosing guards.
+        if (!direct && !possible) continue;
+        if (writer && guarded === undefined) {
+          const scope = referenceScopes.get(call)?.findLast(frame => isVarScopeBoundary(frame.type)) ?? programNode;
+          guarded = !!collectVarGuardsToDeclarator(scope, call, labelBreaks ??= new WeakMap())?.length;
+        }
+        noteStaticArgument(param, guarded ? possible : direct, guarded);
+      }
+    }
     for (const node of callNodes) {
       let pairing = invocationOf(node);
       if (unresolvedInvocations?.has(node)) {
@@ -5928,13 +5969,7 @@ export function escapedCtorReferencesReducer({
         && !optedOutNodes?.has(node) && !pairing.argsUnknown) {
         // A visible call supplies candidates. Even a closed method may forward the
         // argument as well as reading a named static. Only a complete read proof binds it.
-        // Only a potential writer needs the caller's guards; ordinary readers need no parent index.
-        const guarded = RECORDED_MUTATION_ROOTS.get(programNode)?.scopesWithStores.has(stands) && !!collectVarGuardsToDeclarator(
-          referenceScopes.get(node)?.findLast(scope => isVarScopeBoundary(scope.type)) ?? programNode, node,
-        )?.length;
-        for (const [index, param] of dropLeadingThisParam(stands.params).entries()) {
-          noteStaticArgument(param, staticArgumentOwner(resolveCallArgument(pairing.args, index), guarded), guarded);
-        }
+        noteStaticArguments(stands, pairing.args, node);
       }
       // calleeFunctionOf also proves fixed object methods with no this-dependent behavior.
       // Their return values pass through the same call graph as identifier-bound functions.
@@ -6946,7 +6981,9 @@ export function escapedCtorReferencesReducer({
     if (!finalized) {
       // The completed walk includes nested require calls. Without a source entry, no
       // alias can name a pure import; do not expand ordinary bindings to prove it again.
-      hasPureImports ??= callNodes.some(node => !!pureImportSubpath(requireCallSource(node), packages));
+      hasPureImports ??= hasRequireName && callNodes.some(node => !!pureImportSubpath(requireCallSource(node), packages));
+      // Scope chains and their declarations are complete before any reducer publishes its result.
+      ALIAS_SCOPE_FACTS.get(aliasInit).bindingKeys = new WeakMap();
       finalized = true;
       walked = true;
       const callableScope = sharedCallableScope();
@@ -9261,7 +9298,7 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
     currentScopes = frame?.scopes ?? [];
     currentThisOwner = frame?.thisOwner ?? null;
     // Keep the frame above current even for a leaf, but skip its empty shape analysis.
-    if (PRIMITIVE_LITERAL_TYPES.has(node.type)) return;
+    if (node.type === 'Identifier' || node.type === 'ThisExpression' || PRIMITIVE_LITERAL_TYPES.has(node.type)) return;
     declareOwnBindings(node);
     if ((node.type === 'MemberExpression' || node.type === 'OptionalMemberExpression')
       && !frame?.underTypeAnnotation && !isMemberWriteOnlyContext(node, frame?.parentNode)) {
