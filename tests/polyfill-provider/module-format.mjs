@@ -7,6 +7,7 @@
 // import erases in both, so it decides nothing.
 import {
   collectFileCensus,
+  collectPlainEntryCensus,
   detectCommonJS,
   hostRequireCallLimit,
   isReusableReceiver,
@@ -112,9 +113,37 @@ const CENSUS = [
 
 for (const [source, hasLiveESM, hasCJS, rejected] of CENSUS) {
   runBoth(`census: ${ source.replaceAll('\n', ' ') }`, `${ expectError(rejected) }${ source }`, (adapter, prog, label) => {
-    checkDeep(label, moduleFormatMarkers(prog.node ?? prog), { hasLiveESM, hasCJS });
+    const program = prog.node ?? prog;
+    checkDeep(label, moduleFormatMarkers(program), { hasLiveESM, hasCJS });
+    const { moduleFormat } = collectFileCensus(program, [moduleFormatReducer()], { entry: true });
+    checkDeep(`${ label }/entry`, moduleFormatMarkers(program, moduleFormat), { hasLiveESM, hasCJS });
   });
 }
+
+// Format, sequence splitting and TS compensation share the fast entry decision.
+for (const [name, source, plain] of [
+  ['ordinary ESM', 'import "core-js/actual"; function f(a) { return a.x; } export { f };', true],
+  ['await in class method', 'export class C { async f() { await 0; } }', true],
+  ['words in comments and strings', 'export const text = "module.exports"; /* require */', true],
+  ['mixed inside a function', 'export function f() { module.exports = 1; }', false],
+  ['escaped CommonJS spelling', 'export function f() { return r\\u0065quire("x"); }', false],
+  ['locally shadowed exports', 'export function f(exports) { exports.x = 1; }', false],
+  ['TS syntax under an identifier', 'export const x: number = 1;', false],
+  ['minifier entry', 'export {}; (ping(), require("core-js/actual"));', false],
+  ['destructuring sequence', 'export {}; let x; (ping(), ({ x } = src));', false],
+  ['script goal', 'const x = 1;', false],
+]) runBoth(`plain entry: ${ name }`, source, (adapter, prog, label) => {
+  const program = prog.node ?? prog;
+  let fastFormat;
+  const fast = collectPlainEntryCensus(program, facts => { fastFormat = moduleFormatMarkers(program, facts); });
+  check(`${ label }/admission`, !!fast, plain);
+  check(`${ label }/publication`, !!fastFormat, plain);
+  if (plain) {
+    const full = collectFileCensus(program, [moduleFormatReducer()], { entry: true });
+    checkDeep(`${ label }/format`, fastFormat, moduleFormatMarkers(program, full.moduleFormat));
+    checkDeep(`${ label }/sequences`, fast.minifierSequences, []);
+  }
+});
 
 // The shared census collects late evidence and shadows before publishing the format. Usage
 // visits must not memoise the parser's provisional strictness; their results see the final goal.

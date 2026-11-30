@@ -222,6 +222,8 @@ try {
     ['import defer * as sourceName from "pkg";', 'sourceName', 'js'],
     ['import * as sourceName from "pkg";', 'sourceName', 'js'],
     ['import source sourceName from "pkg";', 'sourceName', 'js'],
+    ['export const xs = [\r\n  ((sourceName.member)())\r\n];', 'sourceName', 'js'],
+    ['export const xs = [\r\n  ((root.sourceName)())\r\n];', 'sourceName', 'js'],
     ['abstract class Box { protected abstract sourceName(): void; }', 'sourceName', 'ts'],
     ['class Box { static [sourceName: string]: number; }', 'sourceName', 'ts'],
   ]) {
@@ -230,7 +232,8 @@ try {
     const { code, map } = printProgram({ program: parsed.program, comments: parsed.comments, source, id });
     const before = code.slice(0, code.indexOf(marker)).split('\n');
     const position = originalPositionFor(new TraceMap(map), { line: before.length, column: before.at(-1).length, bias: LEAST_UPPER_BOUND });
-    checkDeep(`map/${ source }`, [position.line, position.column], [1, source.indexOf(marker)]);
+    const original = source.slice(0, source.indexOf(marker)).split('\n');
+    checkDeep(`map/${ source }`, [position.line, position.column], [original.length, original.at(-1).length]);
   }
   for (const [kind, rows, lang, sourceType] of [
     ['typed', typed, 'ts', 'module'], ['phase', phases, 'js', 'module'],

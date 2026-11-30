@@ -27,6 +27,7 @@ import { agreeingTernaryArm, resolveObjectName } from './resolve.js';
 import { handleBinaryIn, handleMemberExpressionNode, readsOwnIterator, tagSymbolSourcedMeta } from './members.js';
 import {
   assignmentValueDiscarded,
+  bindingPolyfillHint,
   canonQuestionScope,
   destructureReceiverNode,
   hasObjectRestAncestor,
@@ -37,9 +38,12 @@ import {
   isTypeAnnotationNodeType,
   isUndefinedNode,
   pathValueSlot,
+  PARAMETER_STATIC_SOURCES,
   patternSlotTarget,
   PRIMITIVE_LITERAL_TYPES,
   SKIPPABLE_WRAPPER_TYPES,
+  sourceCensusFact,
+  thisBindingOwner,
   typeDeclarationUnreferencedInFile,
   unwrapParens,
   unwrapRuntimeExpr,
@@ -127,22 +131,41 @@ export function createUsageHandlerCore({
 
   function emitMemberUsage(path) {
     const { node } = path;
+    const receiver = !node.computed && node.property.type === 'Identifier'
+      && !hasMemberDefinitionKey(node.property.name) && !isKnownGlobalName(node.property.name) ? node.object : null;
+    if (receiver?.type === 'ThisExpression') {
+      // A user slot on an instance has neither a polyfill nor a constructor to import.
+      // A static or top-level receiver can still owe its base constructor or realm.
+      const owner = thisBindingOwner(path);
+      if (owner && !owner.static && owner.type !== 'StaticBlock' && owner.type !== 'Program') return;
+    }
     // Metadata asks several questions of the same receiver without rewriting it.
     // End their shared question before onUsage can replace nodes or register bindings.
     const meta = withCanonQuestion(() => {
       // An unsupported key can still need a constructor fallback. Only a plain receiver
       // with no global or guarded alias answer may skip metadata; its children remain live.
-      if (!node.computed && node.property.type === 'Identifier'
-        && !hasMemberDefinitionKey(node.property.name) && !isKnownGlobalName(node.property.name)) {
-        const receiver = node.object;
-        if (receiver.type === 'Identifier' && !isKnownGlobalName(receiver.name)) {
-          const ctx = { scope: path.scope, adapter, path };
-          const candidates = [];
-          const object = resolveObjectName({ objectNode: receiver, ...ctx, readNode: receiver, resolveStaticKey })
-            ?? staticContainerReceiverName({ node: receiver, ...ctx,
-              unionSink: candidates, conditionalSink: candidates, selectionSink: candidates });
-          if (!object && !candidates.length && !aliasWriteCtorNames({ name: receiver.name, ...ctx, read: receiver }).length) return null;
-        }
+      if (receiver?.type === 'Identifier' && !isKnownGlobalName(receiver.name)) {
+        const ctx = { scope: path.scope, adapter, path };
+        const { name } = receiver;
+        const binding = adapter.getBinding({ scope: path.scope, path, name, read: receiver });
+        const parameter = binding?.kind === 'param' && (binding.path ?? binding.declarationPath);
+        // Only caller facts or an existing alias hint can give an unchanged plain parameter
+        // a constructor. Defaults, patterns and writes have other sources.
+        if (parameter?.listKey === 'params' && parameter.node.type === 'Identifier'
+          && binding.constantViolations?.length === 0 && !binding.guardedAliasHint && !binding.guardedAliasHints?.length
+          && !bindingPolyfillHint({ binding, scope: path.scope, name, adapter })
+          && !sourceCensusFact(PARAMETER_STATIC_SOURCES, parameter.node, path)
+          && !adapter.parameterStaticSources?.get(parameter.node)) return null;
+        const candidates = [];
+        const object = resolveObjectName({ objectNode: receiver, ...ctx, readNode: receiver, resolveStaticKey })
+          ?? staticContainerReceiverName({
+            node: receiver,
+            ...ctx,
+            unionSink: candidates,
+            conditionalSink: candidates,
+            selectionSink: candidates,
+          });
+        if (!object && !candidates.length && !aliasWriteCtorNames({ name, ...ctx, binding, read: receiver }).length) return null;
       }
       return handleMemberExpressionNode({
         node,

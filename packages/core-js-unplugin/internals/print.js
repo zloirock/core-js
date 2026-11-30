@@ -334,8 +334,6 @@ function synthesizeLocs(program, comments, source) {
       return;
     }
     if (!node || typeof node !== 'object') return;
-    // the flag feeds the dead-chain gate, and a SYNTHESIZED chain (no source positions,
-    // so the loc branch below never sees it) must arm it too
     if (node.type === 'ChainExpression') hasChainExpression = true;
     if (node.optionalSuffixAfter !== undefined) {
       const at = codeOffset(source, comments, node.optionalSuffixAfter, 1);
@@ -352,20 +350,24 @@ function synthesizeLocs(program, comments, source) {
         if (Number.isInteger(sourceStart)) sourceStarts.push(sourceStart);
       }
       if (typeof node.start === 'number' && typeof node.end === 'number') {
-        node.loc = { start: locate(node.start), end: locate(node.end) };
-        anchor = node.loc;
+        // Nested expressions often share a token boundary with their positioned parent.
+        node.loc = {
+          start: node.start === anchor?.start ? anchor.loc.start : locate(node.start),
+          end: node.end === anchor?.end ? anchor.loc.end : locate(node.end),
+        };
+        anchor = node;
         if (Object.hasOwn(LIST_TAIL_HOSTS, node.type) || node.type === 'TemplateLiteral') listHosts.push(node);
         if (ownedEnds.has(node.end)) ownEnd(node.end, node);
       } else if (node.replacedSpan) {
         // a drain REPLACEMENT carries the replaced host's span in the side channel - it maps
         // (and anchors its minted innards) exactly where the host stood
         node.loc = { start: locate(node.replacedSpan.start), end: locate(node.replacedSpan.end) };
-        anchor = node.loc;
+        anchor = node;
         if (ownedEnds.has(node.replacedSpan.end)) ownEnd(node.replacedSpan.end, node);
       } else if (node.type === 'BlockStatement' && anchor) {
         // esrap resets its comment cursor on entering a body. A relocated loop body
         // without a location resets it to EOF and loses comments after the loop.
-        node.loc = { start: anchor.start, end: anchor.end };
+        node.loc = { start: anchor.loc.start, end: anchor.loc.end };
       } else if (/(?:Declaration|Statement)$/.test(node.type)) {
         // an INJECTED statement maps no user region of its own, and a span would drive esrap's
         // blank-line margins besides. one spelling a source node opens where that node does, as a
@@ -383,24 +385,28 @@ function synthesizeLocs(program, comments, source) {
         // `globalThis;`) prints a VACUOUS map. a zero-width point, not the region: esrap
         // also reads loc SPANS for line-break decisions, and a borrowed span must not
         // reformat the minted spelling
-        node.loc = { start: anchor.start, end: anchor.start };
+        node.loc = { start: anchor.loc.start, end: anchor.loc.start };
       }
     }
-    const directiveSlots = DIRECTIVE_VALUE_SLOTS[node.type];
+    const directiveSlots = directives.length && DIRECTIVE_VALUE_SLOTS[node.type];
     // eslint-disable-next-line no-restricted-syntax -- perf: AST hot path, plain objects
     for (const key in node) {
       if (key === 'loc' || key === 'replacedSpan') continue;
       const value = node[key];
       if (!value || typeof value !== 'object') continue;
       if (Array.isArray(value)) {
-        for (let i = 0; i < value.length; i++) value[i] = peelOwnedParens(value[i], node);
-      } else {
-        node[key] = peelOwnedParens(value, node);
-        if (directiveSlots && key === directiveSlots[1] && directiveLedValue(node, directiveSlots)) {
-          node[key] = { type: 'ParenthesizedExpression', expression: node[key], commentInside: true };
+        for (let i = 0; i < value.length; i++) {
+          if (value[i]?.type === 'ParenthesizedExpression') value[i] = peelOwnedParens(value[i], node);
+          walk(value[i], anchor);
         }
+        continue;
       }
-      walk(node[key], anchor);
+      let child = value.type === 'ParenthesizedExpression' ? peelOwnedParens(value, node) : value;
+      if (directiveSlots && key === directiveSlots[1] && directiveLedValue(node, directiveSlots)) {
+        child = { type: 'ParenthesizedExpression', expression: child, commentInside: true };
+      }
+      if (child !== value) node[key] = child;
+      walk(child, anchor);
     }
     // At a shared generated column TraceMap reads the first segment. The lookup's closing
     // position and the optional suffix's opening position describe the same boundary.

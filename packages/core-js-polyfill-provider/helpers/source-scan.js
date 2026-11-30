@@ -27,11 +27,8 @@ export function isDisabledByLines(node, disabledLines, offsetToLine = null, rece
 // ES spec LineTerminator: U+000A, U+000D (skip the LF half of CRLF), U+2028, U+2029
 function collectLineStarts(code) {
   const lineStarts = [0];
-  for (let i = 0; i < code.length; i++) {
-    const c = code.charCodeAt(i);
-    if (c === 0x0A || c === 0x2028 || c === 0x2029
-      || (c === 0x0D && code.charCodeAt(i + 1) !== 0x0A)) lineStarts.push(i + 1);
-  }
+  const terminator = /\r\n|[\n\r\u2028\u2029]/g;
+  while (terminator.test(code)) lineStarts.push(terminator.lastIndex);
   return lineStarts;
 }
 
@@ -138,7 +135,7 @@ export const DISABLE_NEXT_LINE_DIRECTIVE = 'core-js-disable-next-line';
 // comment. a value that is no string names nothing: a sibling plugin's synthesized comment may
 // lack `value` as it may lack a position, and every consumer reads it through here
 export function disableDirectiveKind(value) {
-  return typeof value === 'string' ? DIRECTIVE.exec(value)?.groups.kind ?? null : null;
+  return typeof value === 'string' && value.includes('core-js-disable-') ? DIRECTIVE.exec(value)?.groups.kind ?? null : null;
 }
 
 // a `-line` / `-next-line` directive pins its LINE association; consumers that reflow
