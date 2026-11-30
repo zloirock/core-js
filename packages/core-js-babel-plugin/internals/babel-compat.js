@@ -574,9 +574,18 @@ function cloneWithSubstitutedProxyRoot(node, anchorPath, { t, resolvePureGlobalE
 }
 
 // eslint-disable-next-line max-statements -- per-transform channel factory wiring
-export default function (t, { getInjector, getAdapter, typeResolvers, resolvePureGlobalEntry,
-  resolvePureStaticEntry = null, resolvePurePrototypeEntry = null, injectPureGlobal,
-  collapseReceiverHops = null, releaseHandledNode = null } = {}) {
+export default function (t, {
+  getInjector,
+  getAdapter,
+  typeResolvers,
+  resolvePureGlobalEntry,
+  resolvePureStaticEntry = null,
+  resolvePurePrototypeEntry = null,
+  injectPureGlobal,
+  instanceLookup = injectPureGlobal,
+  collapseReceiverHops = null,
+  releaseHandledNode = null,
+} = {}) {
   const { resolveNodeType, resolvedType } = typeResolvers ?? {};
   const isInTypeAnnotation = createTypeAnnotationChecker();
 
@@ -1239,10 +1248,10 @@ export default function (t, { getInjector, getAdapter, typeResolvers, resolvePur
   // the pure lookup of an optional call's method the build serves, or null: a raw read keeps the
   // member, and so does a `super` method, whose lookup reads the home object's prototype
   function optionalMethodLookupId(calleePath) {
-    if (!resolvePurePrototypeEntry || !injectPureGlobal || t.isSuper(calleePath.node.object)) return null;
+    if (!resolvePurePrototypeEntry || !instanceLookup || t.isSuper(calleePath.node.object)) return null;
     const methodKey = memberKeyName(calleePath.node);
     const lookup = methodKey === null ? null : resolvePurePrototypeEntry(null, methodKey, calleePath);
-    return lookup?.kind === 'instance' ? injectPureGlobal(lookup.entry, lookup.hintName) : null;
+    return lookup?.kind === 'instance' ? instanceLookup(lookup.entry, lookup.hintName, calleePath, methodKey) : null;
   }
 
   // Re-entry knows native identifiers already. A captured expression loses that

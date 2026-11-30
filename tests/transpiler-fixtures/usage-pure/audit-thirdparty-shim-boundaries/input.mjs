@@ -1,4 +1,4 @@
-// Prototype patches retain pure instance dispatch; whole-constructor writes route later reads.
+// A named primitive prototype patch supplies the method; whole-constructor writes route later reads.
 // A detect read feeding a write still selects core-js ahead of that installation.
 // After a custom-key install, the patched realm slot supplies its subsequent call.
 String.prototype.padStart = shimPadStart;

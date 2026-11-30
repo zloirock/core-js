@@ -1,8 +1,8 @@
+import _Array$from from "@core-js/pure/actual/array/from";
 import _Object$groupBy from "@core-js/pure/actual/object/group-by";
-// a method writing a static of the global past a class static block's declaration of the same name patches the
-// global, so usage-pure leaves every read of that static to the patch; a write the block makes to its own
-// declaration's member patches nothing global, so the read past it is substituted as usual. one family per line
-// so a lost decision shows up in the import set.
+// A class static block's Array binding does not shadow the global in C.patch. The read
+// sees that method's patch if it runs and uses the ponyfill when Array.from is absent.
+// D's block patches only its local Object, so the global Object.groupBy substitutes directly.
 class C {
   static {
     let Array = 1;
@@ -13,7 +13,9 @@ class C {
     };
   }
 }
-export const a = Array.from([1]);
+export const a = (!("from" in Array) ? {
+  from: _Array$from.bind(Array)
+} : Array).from([1]);
 class D {
   static {
     let Object = {

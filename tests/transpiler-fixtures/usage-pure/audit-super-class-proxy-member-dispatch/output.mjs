@@ -44,7 +44,7 @@ const {
 } = _self;
 class QD extends OD {
   static m(src) {
-    return _Object$groupBy.call(this, src, tag2);
+    return _Object$groupBy(src, tag2);
   }
 }
 export const viaDeepHops = QD.m(pairs);

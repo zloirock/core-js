@@ -22,7 +22,13 @@ import { $Object, $Primitive, MAX_DEPTH } from './base.js';
 import { internedTypeRef, isFunctionTypeNode, isOpenKeywordAnnotation, isPrivateMemberNode } from './ast-shapes.js';
 import { isAmbientClassNode } from './name-resolution.js';
 import { createClassMemberShape } from './class-member-shapes.js';
-import { cachedContainerPaths, classBodyMemberPaths, getTypeArgs, withTypeArgParams } from '../helpers/ast-patterns.js';
+import {
+  cachedContainerPaths,
+  classBodyMemberPaths,
+  getTypeArgs,
+  runsAtImmediateInvocation,
+  withTypeArgParams,
+} from '../helpers/ast-patterns.js';
 
 const NAMESPACE_FN_PATH_TYPES = new Set(['FunctionDeclaration', 'TSDeclareFunction']);
 
@@ -63,13 +69,37 @@ export function createClassObjectMember({
   // and a stored path could outlive the traversal that produced it
   const classBodyNameIndex = new WeakMap();
 
-  function memberPositionsFor(bodyNode, members, name) {
+  // A selected class can ask for many different callback slots. Index each stable key once.
+  // Unknown computed keys remain candidates; their symbol/nullish answer still depends on the requested name.
+  let selectedPositions;
+  function indexedCandidates(body, members, name) {
+    selectedPositions ??= new WeakMap();
+    let index = selectedPositions.get(body);
+    if (!index) {
+      selectedPositions.set(body, index = new Map());
+      for (let i = 0; i < members.length; i++) {
+        const member = members[i];
+        if (!member.node?.key) continue;
+        const key = runtimeDefinitionKey(member, name) ?? null;
+        const slots = index.get(key);
+        if (slots) slots.push(i);
+        else index.set(key, [i]);
+      }
+    }
+    const known = index.get(name) ?? [];
+    const unknown = index.get(null);
+    return unknown ? [...known, ...unknown].sort((a, b) => a - b) : known;
+  }
+
+  function memberPositionsFor(bodyNode, members, name, indexKnown = false) {
     let byName = classBodyNameIndex.get(bodyNode);
     if (!byName) classBodyNameIndex.set(bodyNode, byName = new Map());
     let positions = byName.get(name);
     if (!positions) {
       positions = [];
-      for (let i = 0; i < members.length; i++) {
+      const candidates = indexKnown && indexedCandidates(bodyNode, members, name);
+      for (let at = 0; at < (candidates || members).length; at++) {
+        const i = candidates ? candidates[at] : at;
         const node = members[i]?.node;
         if (!node?.key) continue;
         const key = runtimeDefinitionKey(members[i], name);
@@ -108,12 +138,24 @@ export function createClassObjectMember({
         const samePlane = node.type === 'StaticBlock' ? isStatic : isDataFieldMember(node) && !!node.static === isStatic;
         return samePlane ? Number(path.key) : Infinity;
       }
-      if (t.isFunction(path.node) || t.isClass(path.node)) break;
+      if (t.isFunction(path.node) && !runsAtImmediateInvocation(path) || t.isClass(path.node)) break;
     }
     return Infinity;
   }
 
-  function findClassMember({ classPath, name, isStatic, classSubst, viaPrototype = false, read, depth = 0, visited = undefined }) {
+  function findClassMember({
+    classPath,
+    name,
+    isStatic,
+    classSubst,
+    viaPrototype = false,
+    ownOnly,
+    read,
+    depth = 0,
+    visited,
+    indexKnown,
+    inheritedSlots,
+  }) {
     const limit = initializerPosition(read, classPath, isStatic);
     // instance-only: the nearest prototype member seen so far, held back in case a FIELD turns up
     // further along the chain (see the walk-up note below). it may only be taken once the walk has
@@ -123,7 +165,8 @@ export function createClassObjectMember({
     let heldPrototype = null;
     let prototypeBlocked = false;
     while (true) {
-      if (depth > MAX_DEPTH) return null;
+      if (inheritedSlots?.has(classPath.node)) return inheritedSlots.get(classPath.node);
+      if (!inheritedSlots && depth > MAX_DEPTH) return null;
       // which member answers a READ of `name`. a FIELD is defined by [[DefineOwnProperty]] AFTER the
       // body's methods and accessors are installed - instance fields at construction, static fields
       // once the class is evaluated - so a field always wins, whatever the source order and whether
@@ -132,7 +175,7 @@ export function createClassObjectMember({
       // NOTE this legitimately diverges from `findObjectMember`: an object literal defines its keys
       // in source order on ONE object, so there a later setter really does shadow an earlier value
       const members = classBodyMemberPaths(classPath);
-      const positions = memberPositionsFor(classPath.node.body, members, name);
+      const positions = memberPositionsFor(classPath.node.body, members, name, indexKnown);
       let onPrototype = null;
       let uncertainPrototype = false;
       let setter = null;
@@ -147,7 +190,7 @@ export function createClassObjectMember({
         if (isDataFieldMember(member.node) || (member.node.type === 'ObjectTypeProperty'
           && !member.node.method && !member.node.proto && member.node.kind === 'init')) {
           if (viaPrototype || !depth && index >= limit) continue;
-          return known ? { member, subst: classSubst ?? null } : null;
+          return known ? { member, subst: classSubst ?? null } : indexKnown && ownOnly ? undefined : null;
         }
         if (onPrototype || uncertainPrototype) continue;
         if (!known) uncertainPrototype = true;
@@ -161,13 +204,14 @@ export function createClassObjectMember({
       // keep walking, taking it only if no ancestor supplies a field
       onPrototype ??= setter;
       if (uncertainPrototype) {
-        if (isStatic) return null;
+        if (isStatic) return indexKnown && ownOnly ? undefined : null;
         if (!heldPrototype) prototypeBlocked = true;
       }
       if (onPrototype && !prototypeBlocked) {
         if (isStatic) return { member: onPrototype, subst: classSubst ?? null };
         heldPrototype ??= { member: onPrototype, subst: classSubst ?? null };
       }
+      if (ownOnly) return heldPrototype;
       // `class A extends B; class B extends A` cycle: MAX_DEPTH bottoms out via 64-frame
       // CPU-burn. visited Set on class nodes short-circuits at the second visit (parallels
       // `collectClassLikeMembers`'s `seen` and the type-alias decl-set guard)
@@ -691,6 +735,7 @@ export function createClassObjectMember({
   // `bodylessReturnPath` / `isBodylessMethodShape` / `declaredCallableReturn` /
   // `resolveBodylessMethodOverloads`
   return {
+    initializerPosition,
     findClassMember,
     namespaceExportReturn,
     resolveClassMember,

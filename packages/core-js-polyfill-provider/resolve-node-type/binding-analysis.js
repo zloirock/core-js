@@ -759,6 +759,19 @@ export function createBindingAnalysis({
     return heldResultRetainsArgument(callNode, argNode, argPath);
   }
 
+  // The pattern consuming this particular receiver, including a literal element in a loop head.
+  function receiverDestructurePattern(ref) {
+    const value = peelTransparentExprAncestorPath(ref);
+    const host = value.parentPath;
+    if (host?.node.type === 'ArrayExpression') {
+      const loop = peelTransparentExprAncestorPath(host).parentPath?.node;
+      if (loop?.type === 'ForOfStatement' && unwrapRuntimeExpr(loop.right) === host.node) {
+        return loop.left.type === 'VariableDeclaration' ? loop.left.declarations[0].id : loop.left;
+      }
+    }
+    return destructuringPatternOver(host?.node, value.node) ?? wrapperDestructureReadsSlot(host?.node, value.node, value);
+  }
+
   // the PATTERN a destructuring host reads a value through: a declarator's id over its init, an
   // assignment's left over its right. the value is matched as written or through its runtime peel,
   // since one caller climbs a reference to its outermost wrapper and another holds the raw literal
@@ -1392,6 +1405,7 @@ export function createBindingAnalysis({
   function computeAliasClosureFromBinding({
     rootBinding,
     rootName,
+    additionalRoot = null,
     anchorPath,
     classifier = defaultAliasRefClassifier,
     fieldPath = null,
@@ -1411,8 +1425,9 @@ export function createBindingAnalysis({
     else if (ownThisInfo || prototypeMethodInfo || valueRead) {
       classifier = makeMethodAwareRefClassifier(classifier, { methodInfo: ownThisInfo, prototypeInfo: prototypeMethodInfo, valueRead });
     }
-    const closure = new Map([[rootBinding, rootName]]);
-    const queue = [rootBinding];
+    const root = [rootBinding, rootName];
+    const closure = new Map(additionalRoot ? [root, additionalRoot] : [root]);
+    const queue = additionalRoot ? closure.keys().toArray() : [rootBinding];
     let unreadBody = false;
     let invokesBody = false;
     while (queue.length) {
@@ -1497,6 +1512,7 @@ export function createBindingAnalysis({
   return {
     buildProgramIndex,
     visitArgumentWrites,
+    receiverDestructurePattern,
     programCensus,
     collectBindingReferences,
     defaultAliasRefClassifier,

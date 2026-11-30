@@ -1,7 +1,15 @@
 import { features, proposals } from './entries-definitions.mjs';
 import {
-  $functionWithCustomType, $namespace, $patchableStatic, $path, $proposal, $prototype, $static,
-  $staticWithContext, $typeDummy, $uncurried, $uncurriedWithCustomType,
+  $functionWithCustomType,
+  $namespace,
+  $patchableStatic,
+  $path,
+  $proposal,
+  $prototype,
+  $typeDummy,
+  $uncurried,
+  $uncurriedWithCustomType,
+  staticTemplates,
 } from './templates.mjs';
 import { modules as AllModules } from '../../packages/core-js-compat/src/data.mjs';
 import { getEntryMetadata } from './get-dependencies.mjs';
@@ -58,7 +66,6 @@ function addEntryTypes(tsVersion, template, options) {
 }
 
 const pureContainers = new Set(['Array', 'Date', 'Object', 'Reflect', 'String']);
-const staticTemplates = new Set([$static, $staticWithContext, $patchableStatic]);
 const namespaceEntries = Object.entries(features).filter(([entry, definition]) => definition.template === $namespace
   && (entry.endsWith('/index') || !entry.includes('/'))
   && definition.pureType !== 'undefined');

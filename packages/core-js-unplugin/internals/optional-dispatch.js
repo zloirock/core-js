@@ -42,6 +42,9 @@ import {
   memberExpression,
   nullGuardTest,
   renderInheritedFallbackReceiver,
+  renderInheritedStaticCall,
+  renderInstanceLookup,
+  literal,
   renderMethodCall,
   renderMethodLookup,
   renderReceiverEffects,
@@ -172,31 +175,39 @@ export default function createOptionalDispatchChannel(ctx) {
     };
   }
 
+  // The inner lookup of a split chain uses its own source path and receiver type.
+  // Undefined means there is no claim; a static claim already has its own lookup.
+  function optionalCalleeLookup(callee, metaPath) {
+    const path = nodePathInScope(callee, metaPath.scope, ['MemberExpression']) ?? metaPath;
+    const key = callee.computed ? resolveKey({
+      node: callee.property,
+      computed: true,
+      scope: path.scope,
+      adapter,
+      path,
+      bailOnSideEffectKey: true,
+    }) : memberKeyName(callee);
+    const { result } = resolvePureOrGlobalFallback({
+      kind: 'property',
+      object: splitReceiverTypeHint(callee.object, metaPath),
+      key,
+      placement: 'prototype',
+    }, path);
+    return result?.kind === 'instance' ? renderInstanceLookup(result.entry, result.hintName, path, adapter, injectPureImport, key)
+      : result ? null : undefined;
+  }
+
   // the DOUBLY-optional arm (`X?.m?.()` / `X.m?.()` with an optional method hop): the
   // probe decides between the guarded-disjunct shape and the kept-`?.` memo
   function splitDoublyOptionalCall({ node, metaPath, callee, decision }) {
-    const calleePath = nodePathInScope(callee, metaPath.scope, ['MemberExpression']) ?? metaPath;
-    const { result: optionalCalleeProbe } = resolvePureOrGlobalFallback({
-      kind: 'property',
-      object: splitReceiverTypeHint(callee.object, metaPath),
-      key: callee.computed ? resolveKey({
-        node: callee.property,
-        computed: true,
-        scope: calleePath.scope,
-        adapter,
-        path: calleePath,
-        bailOnSideEffectKey: true,
-      }) : memberKeyName(callee),
-      placement: 'prototype',
-    }, calleePath);
-    if (!optionalCalleeProbe) return renderOptionalCallSplit({ node, callee, decision, metaPath });
+    const helper = optionalCalleeLookup(callee, metaPath);
+    if (helper === undefined) return renderOptionalCallSplit({ node, callee, decision, metaPath });
     // The navigation guard already owns its receiver capture. Keep the source entry:
     // a mutable receiver can resolve through hints without one recoverable memo Type.
     const rootGuard = guardObject(callee.object, metaPath, { interveningEffects: decision.interveningEffects });
     return renderOptionalCallSplit({
       node, callee, decision, metaPath,
-      helper: optionalCalleeProbe.kind === 'instance'
-        ? identifier(injectPureImport(optionalCalleeProbe.entry, optionalCalleeProbe.hintName)) : null,
+      helper,
       guard: { checks: rootGuard.disjuncts, receiver: rootGuard.makeBase() },
     });
   }
@@ -315,21 +326,7 @@ export default function createOptionalDispatchChannel(ctx) {
     let helper = null;
     if (decision.capture || decision.compactMethod
       || (!callee.computed && callee.property?.type === 'Identifier' && holdsProxySurface(calleeObject, metaPath))) {
-      const calleePath = nodePathInScope(callee, metaPath.scope, ['MemberExpression']) ?? metaPath;
-      const { result: probe } = resolvePureOrGlobalFallback({
-        kind: 'property',
-        object: splitReceiverTypeHint(callee.object, metaPath),
-        key: callee.computed ? resolveKey({
-          node: callee.property,
-          computed: true,
-          scope: calleePath.scope,
-          adapter,
-          path: calleePath,
-          bailOnSideEffectKey: true,
-        }) : memberKeyName(callee),
-        placement: 'prototype',
-      }, calleePath);
-      if (probe?.kind === 'instance') helper = identifier(injectPureImport(probe.entry, probe.hintName));
+      helper = optionalCalleeLookup(callee, metaPath);
     }
     return renderOptionalCallSplit({
       node, callee, metaPath, helper,
@@ -528,11 +525,22 @@ export default function createOptionalDispatchChannel(ctx) {
   // leaves its arguments outside that guard. Only whole-call helpers consume the call.
   // eslint-disable-next-line max-statements -- sequential emission steps of one instance claim
   function replaceInstanceLike({
-    metaPath, entry, hintName, sideEffects = [], receiverEffectCount = 0,
-    object = metaPath.node.object, sourceOptional = metaPath.node.optional === true, consumesCall = false, preparedOptionals = false,
+    metaPath,
+    entry,
+    hintName,
+    key = null,
+    sideEffects = [],
+    receiverEffectCount = 0,
+    object = metaPath.node.object,
+    sourceOptional = metaPath.node.optional === true,
+    consumesCall = false,
+    preparedOptionals = false,
   }) {
     const memberNode = metaPath.node;
     if (isDeleteOperand(metaPath)) return false;
+    function methodLookup() {
+      return renderInstanceLookup(entry, hintName, metaPath, adapter, injectPureImport, key);
+    }
     // the caller past transparent wrappers; `calleeIsMember` holds when the call's callee
     // unwraps to exactly this member (the paren-lookup class included)
     const callerPath = climbToCallerPath(metaPath);
@@ -618,7 +626,7 @@ export default function createOptionalDispatchChannel(ctx) {
     const test = composeGuardTest(guardDisjuncts, check);
     const sealedLookup = isCall && parenWrapped && test && !callOptional;
     if (methodCall) {
-      const id = injectPureImport(entry, hintName);
+      const id = methodLookup();
       // the `?.call` needs a chain wrapper of its own ONLY when the original chain does not
       // continue above: a continuing hop keeps riding the source ChainExpression, and sealing
       // the dispatch under a nested wrapper would cut the short-circuit off from the tail
@@ -630,8 +638,8 @@ export default function createOptionalDispatchChannel(ctx) {
         receiver: callReceiver, prepared: true, optional: callOptional, args: parent.arguments, callPath: callerPath,
         sideEffects: sideEffects.slice(receiverEffectCount), ctx: receiverCtx,
       }), {
-        helper: identifier(id),
-        lookup: callDecision ? null : callExpression(identifier(id), [lookupArg]),
+        helper: id,
+        lookup: callDecision ? null : callExpression(id, [lookupArg]),
         lookupGuard: sealedLookup ? test : null,
         chain: !chainContinues,
         mintRef: () => injector.generateDeclaredRef(metaPath),
@@ -649,8 +657,7 @@ export default function createOptionalDispatchChannel(ctx) {
         mintRef: () => injector.generateDeclaredRef(metaPath),
         embed: (node, role) => role === 'effect' ? node : cloneStamped(node, typeStampCtx),
       }) : { receiver: cloneStamped(lookupArg, typeStampCtx) };
-      const id = injectPureImport(entry, hintName);
-      built = renderMethodLookup(identifier(id), product.receiver, product.effects?.map(cloneNode), sealedLookup ? test : null);
+      built = renderMethodLookup(methodLookup(), product.receiver, product.effects?.map(cloneNode), sealedLookup ? test : null);
     }
     // the ORIGINAL node's resolved type travels to the replacement: a member ABOVE reads off
     // it, and untyped there the next claim resolves generic (`.name` off an array value
@@ -675,8 +682,21 @@ export default function createOptionalDispatchChannel(ctx) {
       const { result } = resolvePureOrGlobalFallback(meta, metaPath);
       if (!result) return;
       const id = identifier(injectPureImport(result.entry, result.hintName));
-      metaPath.node.object = renderInheritedFallbackReceiver(meta, metaPath.node.object, id,
-        parent?.type === 'CallExpression' && unwrapRuntimeExpr(parent.callee) === metaPath.node);
+      const keyEffect = meta.inheritedKeyEffect && metaPath.node.property;
+      if (keyEffect) metaPath.node.property = literal(meta.key);
+      const selection = renderInheritedFallbackReceiver(meta, metaPath.node.object, id,
+        parent?.type === 'CallExpression' && unwrapRuntimeExpr(parent.callee) === metaPath.node,
+        {
+          keyEffect,
+          optional: metaPath.node.optional,
+          mintRef: () => injector.generateDeclaredRef(metaPath),
+          injectImport: injectPureImport,
+        });
+      if (selection.value) metaPath.replaceWith(selection.value);
+      else {
+        metaPath.node.object = selection.object;
+        metaPath.node.optional = selection.optional;
+      }
       markRewrite();
       return;
     }
@@ -707,9 +727,8 @@ export default function createOptionalDispatchChannel(ctx) {
     // its plain twin); the chain wrapper goes with the `?.` it carried
     const target = parent.optional && callerPath.parentPath?.node?.type === 'ChainExpression'
       ? callerPath.parentPath : callerPath;
-    target.replaceWith(renderMethodCall(planMethodCall({
-      receiver: meta.inheritedReceiver ?? { type: 'ThisExpression' }, prepared: true, methodGuarded: true, args: parent.arguments,
-    }), { lookup: identifier(id), leadingEffects: meta.inheritedCallEffects ?? meta.sideEffects, embed: cloneNode }));
+    const { call, effects } = renderInheritedStaticCall(meta, identifier(id), parent.arguments, cloneNode);
+    target.replaceWith(withSideEffects(call, effects));
   }
 
   return {

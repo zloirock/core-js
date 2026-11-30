@@ -5,6 +5,7 @@
 // native (untranspiled) leg aliases it to `globalThis` (harness.mjs, deleted before the transpiled
 // outputs run), so a `globalThis || self` proxy-global fallback resolves natively while a plugin that
 // leaves a bare `self` in its OUTPUT still throws (missed-injection). `window` is not a core-js target.
+import { nativeErrorBrandImport } from './native-error-brand.mjs';
 import { STRIP_PROTO, STRIP_STATIC, STRIP_GLOBALS } from './strip-manifest.mjs';
 
 const PRELUDE = [
@@ -2598,6 +2599,53 @@ function * generateContainerMutationContracts() {
     ['selected-mutator', "const install = cond ? Reflect.defineProperty : Object.defineProperty; install(Array, 'of', { value: () => 7 });", 'Array.of(3)'],
     ['apply-mutator', "Reflect.apply(Object.defineProperty, Object, [Array, 'of', { value: () => 7 }]);", 'Array.of(3)'],
     ['spread-mutator', "const args = [Array, 'of', { value: () => 7 }]; Object.defineProperty(...args);", 'Array.of(3)'],
+    ['spread-mutator-call', "const args = [Object, 'groupBy', () => 7]; Reflect.set.call(null, ...args);", 'Object.groupBy()'],
+    [
+      'replaced-spread-owner',
+      "const args = [Object, 'groupBy', () => 7]; args[0] = {}; Reflect.set.call(null, ...args);",
+      "Object.groupBy([3], String)['3'][0]",
+    ],
+    [
+      'optional-declared-call-replaces-slot',
+      'const box = { C: Object }; function touch(value) {} touch?.(box.C = {}); box.C.groupBy = () => 19;',
+      "[box.C.groupBy(), Object.groupBy([7], String)['7'][0]]",
+    ],
+    ['conditional-inherited-install', `${ nativeErrorBrandImport }if (!cond) Error.isError ||= () => true;`, 'RangeError.isError(0)'],
+    [
+      'tag-replaces-writer',
+      'const w = { put(C) { C.groupBy = () => 7; }, swap() { this.put = () => 0; } }; w.swap``; w.put(Object);',
+      "Object.groupBy([3], String)['3'][0]",
+    ],
+    [
+      'mixed-bound-mutator',
+      "function put(R) { const f = R.apply.bind(null, R.set, null); f([Object, 'groupBy', () => 29]); }"
+      + ' put({ apply() {}, set() {} }); put(Reflect);',
+      'Object.groupBy()',
+    ],
+    [
+      'mixed-extracted-mutator',
+      "function put(R) { const set = R.set; Reflect.apply(set, null, [Object, 'groupBy', () => 47]); }"
+      + ' put({ set() {} }); put(Reflect);',
+      'Object.groupBy()',
+    ],
+    [
+      'default-parameter-shadowing-reflect',
+      "function install(Reflect, x = Reflect.apply.call(null, Reflect.set, null, [Object, 'groupBy', () => 29])) { return x; }"
+      + ' install({ apply() {}, set() {} });',
+      "Object.groupBy([3], String)['3'][0]",
+    ],
+    ['patched-predicate', "const f = Reflect.set.bind(null, Object); f('keys', () => 'cab');", "Object.keys({}).includes('ab')"],
+    [
+      'realm-parameter-mutates-prototype',
+      'function put(g) { g.String.prototype.at = function () { return this === "ab"; }; } put(globalThis);',
+      "'ab'.at(0)",
+    ],
+    [
+      'restored-realm-owner',
+      'const Saved = Error; globalThis.Error = class {}; [globalThis].forEach(g => { g.Error = Saved; }); Error.isError = () => 17;',
+      '[RangeError.isError(0), Error.isError(0)]',
+    ],
+    ['optional-key-replaces-owner', 'const b = { C: Object }; ({})?.[b.C = {}]; b.C.groupBy = () => 17;', "Object.groupBy([3], String)['3'][0]"],
     ['source-write', 'const source = {}; source.of = () => 7; Object.assign(Array, source);', 'Array.of(3)'],
     ['source-arms', 'function read(flag) { const { src } = { src: flag ? { from: () => 3 } : { of: () => 7 } };'
       + ' Object.assign(Array, src); return flag ? Array.from([1]) : Array.of(2); }', '[read(true), read(false)]'],
@@ -11352,6 +11400,285 @@ function * generateGuardForms() {
   }
 }
 
+// Each source owns its mutation so another row cannot install or restore the method it reads.
+function * generateWrittenStaticOwners() {
+  for (const [id, source, result, strip = true] of [
+    [
+      'local-slot',
+      'const box = { C: Object }; const own = {}; box.C = own; box.C.groupBy = () => 13;',
+      '[Object.groupBy([3], Boolean).true[0], own.groupBy()]',
+    ],
+    [
+      'computed-local-slot',
+      'const box = { C: Object }; const own = {}; box.C = own; const k = () => "groupBy"; box.C[k()] = () => 8;',
+      '[own.groupBy(), Object.groupBy([2], Boolean).true[0]]',
+    ],
+    [
+      'assigned-through-container-alias',
+      'const box = { C: Object }; const held = box; const first = Object.groupBy([1], String)[1][0];'
+      + ' Object.assign(held, { C: {} }); held.C.groupBy = () => 51;',
+      '[first, Object.groupBy([2], String)[2][0], held.C.groupBy()]',
+    ],
+    [
+      'assign-after-target-rebinding',
+      'const box = { C: Object }; let held = box; held = {}; Object.assign(held, { C: {} }); box.C.groupBy = () => 39;',
+      '[Object.groupBy(), typeof held.C.groupBy]',
+    ],
+    ['later-handout', 'const b = { C: Object }; b.C = {}; b.C.groupBy = () => 3; let f = null; f?.(b);', 'Object.groupBy([5], Boolean).true[0]'],
+    [
+      'caller-slot',
+      'const box = { C: Map }; function put(b) { b.C = Object; } put(box); box.C.groupBy = () => 13;',
+      '[Object.groupBy(), box.C.groupBy()]',
+    ],
+    ['inherited', 'Error.isError = function () { return this === RangeError; };', '[RangeError.isError(1), TypeError.isError(1)]'],
+    ['bound-call', 'Reflect.apply.bind(null, Reflect.set, null)([Object, "groupBy", () => 11]);', 'Object.groupBy()'],
+    ['rebound', 'const set = Reflect.set.bind(null); const put = set.bind(null, Object, "groupBy"); put(() => 13);', 'Object.groupBy()'],
+    [
+      'scoped-actual',
+      'const X = Map; const put = Reflect.set.bind(null); function call(X, k) { put(X, k, () => 14); } call(Object, "groupBy");',
+      'Object.groupBy()',
+    ],
+    ['saved-call', 'const put = Reflect.apply.bind(null, Reflect.set, null); put([Object, "groupBy", () => 11]);', 'Object.groupBy()'],
+    [
+      'key-replaces-slot',
+      'const box = { C: Object }; const local = {}; box.C = local; box.C[(box.C = Map, "groupBy")] = () => 23;',
+      '[local.groupBy(), Object.groupBy([3], Boolean).true[0]]',
+    ],
+    [
+      'key-calls-slot-writer',
+      'const box = { C: Map }; const local = {}; box.C = local; function key() { box.C = Object; return "groupBy"; }'
+      + ' Reflect.set(box.C, key(), () => 6);',
+      '[local.groupBy(), Object.groupBy([5], Boolean).true[0]]',
+    ],
+    [
+      'slot-writer-already-called',
+      'const box = { C: Map }; function key() { box.C = Object; return "groupBy"; } const early = key; early();'
+      + ' Reflect.set(box.C, key(), () => 8);',
+      '[Object.groupBy(), Map.groupBy([4], Boolean).get(true)[0]]',
+    ],
+    [
+      'successive-slot-writes',
+      'const box = { C: Map }; box.C = Map; box.C = Object; box.C.groupBy = () => 12;',
+      '[Object.groupBy(), Map.groupBy([3], Boolean).get(true)[0]]',
+    ],
+    [
+      'conditional-slot-write',
+      'const box = { C: Map }; if (globalThis.enabled !== false) box.C = Object; box.C.groupBy = () => 18;',
+      '[Object.groupBy(), box.C.groupBy()]',
+    ],
+    ['new-global-owner', 'globalThis.Error = class {}; Error.isError = () => 17;', '[RangeError.isError(new RangeError()), Error.isError(0)]'],
+    [
+      'captured-global-owner',
+      'const put = Reflect.set.bind(null, Error, "isError"); globalThis.Error = class {}; put(() => 75); Error.isError = () => 12;',
+      '[RangeError.isError(0), Error.isError(0)]',
+    ],
+    [
+      'skipped-optional-call',
+      'const stop = null; const put = Reflect.apply.bind(null, Reflect.set, null); stop?.(put([Object, "groupBy", () => 1]));',
+      'Object.groupBy([4], Boolean).true[0]',
+    ],
+    ['skipped-continuation-key', 'const stop = null; stop?.item[Object.groupBy = () => 1];', 'Object.groupBy([4], Boolean).true[0]'],
+    // Pure keeps an unresolved key native. The isolated global leg must restore the method reached on each path.
+    ['hoisted-optional-argument', "let k = 'from'; stop?.(k = 'of'); var stop = () => {};", 'Array[k]([1])', false],
+    [
+      'conditional-optional-argument',
+      "function read(flag) { let k = 'from'; if (flag) var stop = () => {}; stop?.(k = 'of'); return Array[k]([1]); }",
+      '[read(false), read(true)]',
+      false,
+    ],
+    ['sealed-optional-call', 'const stop = null; try { (stop?.item)(Object.groupBy = () => 14); } catch {}', 'Object.groupBy()'],
+    ['shadowed-undefined-call', 'function set(undefined) { undefined?.(Object.groupBy = () => 23); } set(() => {});', 'Object.groupBy()'],
+    ['before-base-write', 'const first = RangeError.isError(0); Error.isError = () => 23;', '[first, RangeError.isError(0)]'],
+    ['inherited-changed-return', "Error.isError = () => 'cab';", "RangeError.isError(0).includes('ab')"],
+    ['inherited-changed-type', "Error.isError = 'cab';", "RangeError.isError.includes('ab')"],
+    ['inherited-extracted-return', "Error.isError = () => 'cab'; const { isError } = RangeError;", "isError(0).includes('ab')"],
+    [
+      'possible-base-write',
+      'function read(flag) { if (flag) Error.isError = function () { return this === RangeError && 23; };'
+      + ' return RangeError.isError(0); }',
+      '[read(false), read(true), read(false)]',
+    ],
+    ['repeated-base-write', 'function read() { const first = RangeError.isError(0); Error.isError = () => 9; return first; }', '[read(), read()]'],
+    ['unused-base-writer', 'function install() { Error.isError = () => 23; }', 'RangeError.isError(0)'],
+    [
+      'conditional-descriptor',
+      'const R = RangeError; function read(flag) { if (flag) Object.defineProperty(Error, "isError", { value: () => 29 });'
+      + ' return R.isError(0); }',
+      '[read(false), read(true)]',
+    ],
+    ['var-optional-bind', 'var put = Reflect.set?.bind(null); put(Object, "groupBy", () => 7);', 'Object.groupBy()'],
+    ['var-optional-call', 'var put = Reflect.set.bind?.(null); put(Object, "groupBy", () => 8);', 'Object.groupBy()'],
+    ['var-method-installs-receiver', 'var writer = { put(C) { C.groupBy = function () { return this === C; }; } }; writer.put(Object);', 'Object.groupBy()'],
+    [
+      'var-writer-replaces-its-own-method',
+      'var writer = { put(C) { C.groupBy = () => 7; }, swap() { (() => { this.put = () => {}; })(); } };'
+      + ' writer.swap(); writer.put(Object);',
+      'Object.groupBy([3], String)["3"][0]',
+    ],
+    [
+      'restored-realm',
+      'const original = Error; globalThis.Error = class {}; function put(g) { g.Error = original; }'
+      + ' put(globalThis); Error.isError = () => 5;',
+      'RangeError.isError(0)',
+    ],
+    [
+      'replacement-through-realm-parameter',
+      'function put(g) { g.Error = class {}; } put(globalThis); Error.isError = () => 31;',
+      '[RangeError.isError(0), Error.isError(0)]',
+    ],
+  ]) yield {
+    name: `written-static-owner/${ id }`,
+    strip,
+    isolated: true,
+    code: `${ nativeErrorBrandImport }${ source }\nexport const r = ${ result };\nexport const effects = [];`,
+  };
+}
+
+function * generateStaticMethodReceivers() {
+  for (const [id, receiver] of [
+    ['as', '(RangeError as typeof Error)'],
+    ['non-null', 'RangeError!'],
+    ['assertion', '(<typeof Error>RangeError)'],
+    ['satisfies', '(RangeError satisfies typeof RangeError)'],
+  ]) yield {
+    name: `static-method-receiver/${ id }`,
+    ts: true,
+    strip: true,
+    isolated: true,
+    code: `${ nativeErrorBrandImport }function read(install) { if (install) Error.isError = function () { return this === RangeError; };
+      return ${ receiver }.isError(0); } export const r = [read(false), read(true)]; export const effects = [];`,
+  };
+  for (const [id, swap, setup = ''] of [
+    ['factory', 'swap: (function () { return function () { this.put = () => {}; }; })()'],
+    ['getter', 'get swap() { return function () { this.put = () => {}; }; }'],
+    ['nested-callback', 'swap: (function () { return function () { return function () { return this; }; }; })()'],
+    ['shorthand', 'swap', 'function swap() { this.put = () => 0; }'],
+    ['named-factory', 'swap: make()', 'function make() { return function () { this.put = () => 0; }; }'],
+    ['returned-name', 'swap: (() => { function replace() { this.put = () => 0; } return replace; })()'],
+    ['factory-call', 'swap: make.call(null)', 'function make() { return function () { this.put = () => 0; }; }'],
+    ['factory-apply', 'swap: make.apply(null, [])', 'function make() { return function () { this.put = () => 0; }; }'],
+    ['factory-new', 'swap: new Make()', 'function Make() { return function () { this.put = () => 0; }; }'],
+  ]) yield {
+    name: `static-method-receiver/${ id }`,
+    strip: true,
+    isolated: true,
+    code: `${ setup } const w = { put(C) { C.groupBy = () => 7; }, ${ swap } }; w.swap(); w.put(Object);
+      const groups = Object.groupBy([3], String); export const r = typeof groups === "number" ? groups : groups["3"][0]; export const effects = [];`,
+  };
+  for (const [id, lookup] of [
+    ['qualified', 'globalThis.RangeError.isError'],
+    ['optional-global', 'globalThis?.RangeError.isError'],
+    ['computed', 'RangeError[(effects.push("key"), "isError")]'],
+    ['qualified-computed', 'globalThis[(effects.push("owner"), "RangeError")][(effects.push("key"), "isError")]'],
+  ]) yield {
+    name: `static-method-receiver/${ id }`,
+    strip: true,
+    isolated: true,
+    code: `${ nativeErrorBrandImport }export const effects = []; function read(install) {
+      if (install) Error.isError = function () { return this === RangeError && 23; };
+      return ${ lookup }((effects.push("arg"), 0));
+    } export const r = [read(false), read(true)];`,
+  };
+  for (const [id, calls] of [
+    ['writer-before-swap', 'w.put(Object); w.swap();'],
+    ['writer-after-conditional-swap', 'if (globalThis.replaceWriter) w.swap(); w.put(Object);'],
+    ['writer-with-unused-swap', 'void w.swap; w.put(Object);'],
+  ]) yield {
+    name: `static-method-receiver/${ id }`,
+    strip: true,
+    isolated: true,
+    code: `function swap() { this.put = () => 0; }
+      const w = { put(C) { C.groupBy = () => 7; }, swap }; ${ calls }
+      const g = Object.groupBy([3], String); export const r = typeof g === 'number' ? g : g['3'][0]; export const effects = [];`,
+  };
+  for (const [mutator, store] of [
+    ['assignment', 'C.groupBy = patch'],
+    ['reflect-set', 'Reflect.set(C, "groupBy", patch)'],
+    ['define-property', 'Object.defineProperty(C, "groupBy", { configurable: true, value: patch })'],
+  ]) for (const owner of ['Object', 'globalThis.Object']) yield {
+    name: `static-method-receiver/possible-${ mutator }-${ owner }`,
+    strip: true,
+    isolated: true,
+    code: `function swap() { this.put = () => 0; }
+      function read(cancel) {
+        const patch = function () { return this === Object ? 17 : 0; };
+        const w = { put(C) { ${ store }; }, swap };
+        if (cancel) w.swap();
+        w.put(${ owner });
+        const groups = Object.groupBy([3], String);
+        return typeof groups === 'number' ? groups : groups['3'][0];
+      }
+      export const r = [read(true), read(false)]; export const effects = [];`,
+  };
+  for (const [id, actual] of [
+    ['realm', 'Reflect'],
+    ['qualified-realm', 'globalThis.Reflect'],
+    ['local', '{ apply() {}, set() {} }'],
+  ]) yield {
+    name: `static-method-receiver/apply-through-parameter-${ id }`,
+    strip: true,
+    isolated: true,
+    code: `function update(R) { R.apply.call(null, R.set, null, [Object, 'groupBy', () => 29]); }
+      update(${ actual }); const groups = Object.groupBy([3], String);
+      export const r = typeof groups === 'number' ? groups : groups['3'][0]; export const effects = [];`,
+  };
+  yield {
+    name: 'static-method-receiver/apply-through-mixed-parameter',
+    strip: true,
+    isolated: true,
+    code: `function read(R) {
+        R.apply.call(null, R.set, null, [Object, 'groupBy', () => 29]);
+        const groups = Object.groupBy([3], String);
+        return typeof groups === 'number' ? groups : groups['3'][0];
+      }
+      export const r = [read({ apply() {}, set() {} }), read(Reflect)]; export const effects = [];`,
+  };
+  yield {
+    name: 'static-method-receiver/mixed-apply-with-object-method',
+    strip: true,
+    isolated: true,
+    code: `function read(R, O) {
+        R.apply.call(null, O.defineProperty, null, [Object, 'groupBy', { configurable: true, value: () => 73 }]);
+        const groups = Object.groupBy([3], String);
+        return typeof groups === 'number' ? groups : groups['3'][0];
+      }
+      export const r = [read({ apply() {} }, Object), read(Reflect, Object)]; export const effects = [];`,
+  };
+  yield {
+    name: 'static-method-receiver/nested-reflect-parameter',
+    strip: true,
+    isolated: true,
+    code: `function update(R) { R.apply(R.apply, null, [R.set, null, [Object, 'groupBy', () => 29]]); }
+      update(Reflect); export const r = Object.groupBy(); export const effects = [];`,
+  };
+  yield {
+    name: 'static-method-receiver/replacement-also-writes',
+    strip: true,
+    isolated: true,
+    code: `function swap() { this.put = C => { C.groupBy = () => 29; }; }
+      function read(replace) { const w = { put(C) { return C; }, swap };
+        if (replace) w.swap(); w.put(Object); const g = Object.groupBy([3], String);
+        return typeof g === 'number' ? g : g['3'][0]; }
+      export const r = [read(false), read(true)]; export const effects = [];`,
+  };
+  yield {
+    name: 'static-method-receiver/factory-can-fall-through',
+    strip: true,
+    isolated: true,
+    code: `function make(flag) { if (flag) return function () { this.put = () => 0; }; }
+      const w = { put(C) { C.groupBy = () => 11; }, swap: make(false) };
+      w.swap?.(); w.put(Object); export const r = Object.groupBy(); export const effects = [];`,
+  };
+  yield {
+    name: 'static-method-receiver/inline-rebind',
+    strip: true,
+    isolated: true,
+    code: `const write = Reflect.apply.bind(null, Reflect.set).bind({}, null);
+      write([Object, 'groupBy', function (v) { return [this === Object, v]; }]);
+      export const r = Object.groupBy(57); export const effects = [];`,
+  };
+}
+
 function * generateArrayGuardMutations() {
   yield { ...snippet('guard-forms/prototype-method', `(() => {
     var Parent = (function () {
@@ -11378,6 +11705,8 @@ function * generateArrayGuardMutations() {
   for (const [route, store] of [
     ['selected-namespace', 'const C = flag ? Array : globalThis; C.isArray = patch;'],
     ['destructured-namespace', 'const { C } = { C: Array }; C.isArray = patch;'],
+    ['bound-apply', 'Reflect.apply.bind(null, Reflect.set, null)([Array, "isArray", patch]);'],
+    ['saved-apply', 'const put = Reflect.apply.bind(null, Reflect.set, null); put([Array, "isArray", patch]);'],
     ['invoked-store', 'const { C } = { C: Array }; const put = Reflect.set; put(C, "isArray", patch);'],
     ['stored-namespace', 'function Local() {} Local.prototype = Array; Local.prototype.isArray = patch;'],
     ['stored-outer-alias', 'const saved = Array; { function Local() {} Local.prototype = saved; Local.prototype.isArray = patch; }'],
@@ -29577,6 +29906,8 @@ export function * generate() {
   yield * generateNumericUpdateReads(true);
   yield * generateConditionalMappedTypes();
   yield * generateTupleAndArrayElements();
+  yield * generateWrittenStaticOwners();
   yield * generateArrayGuardMutations();
   yield * generateOverloadInstantiations();
+  yield * generateStaticMethodReceivers();
 }

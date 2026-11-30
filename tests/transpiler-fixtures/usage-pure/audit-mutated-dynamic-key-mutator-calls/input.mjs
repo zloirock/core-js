@@ -1,6 +1,6 @@
-// mutator CALL forms with unreadable keys: a dynamic descriptor key, an unresolvable
-// descriptor map / source object, a dynamic Reflect key and a computed mutator name can
-// each have replaced any member - every receiver deopts whole
+// A known mutator with an unreadable key can leave a required static absent. Array.from
+// uses its ponyfill in that case and observes an installed value. The captured namespaces
+// carry their own statics, while a call through an unknown mutator keeps Number.isFinite live.
 import { key, descriptors, source, mutator } from './keys.mjs';
 Object.defineProperty(Array, key, { value: 1 });
 export const defined = Array.from('ab');

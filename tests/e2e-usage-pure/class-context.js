@@ -658,6 +658,15 @@ QUnit.test('class: named inherited statics preserve the subclass receiver', asse
   assert.true(of.call(Bag, 6) instanceof Bag);
 });
 
+QUnit.test('class: inherited Map.groupBy constructs a base Map', assert => {
+  class Groups extends Map {
+    static group(items) { return super.groupBy(items, x => x); }
+  }
+  const groups = Groups.group(['x']);
+  assert.deepEqual(groups.get('x'), ['x']);
+  assert.false(groups instanceof Groups);
+});
+
 QUnit.test('class: aliases keep local methods and written static slots', assert => {
   // eslint-disable-next-line unicorn/no-static-only-class -- This must be a shadowing class binding.
   class Iterator { static from() { return 'user'; } }

@@ -12,7 +12,7 @@ import {
   requireCallSource,
   runsWithoutOwnVarSlot,
 } from '@core-js/polyfill-provider/helpers/ast-patterns';
-import { hostSlot, renderInjectedImportNodes, renderMemoActivation } from '@core-js/polyfill-provider/render';
+import { hostSlot, renderInjectedImportNodes, renderMemoActivation, renderObjectAccessor } from '@core-js/polyfill-provider/render';
 import estreeToBabel from './estree-to-babel.js';
 import { clearRemovedDeclarationCache } from './babel-compat.js';
 import ImportInjectorState, {
@@ -70,6 +70,7 @@ export default class ImportInjector extends ImportInjectorState {
   // `#emittedGlobals`: modules WE wrote out (subtract from `globalImports` in `#buildNodes`
   // to compute newGlobals)
   #emittedGlobals = new Set();
+  #emittedObjectAccessor = false;
   #flushedPure = new Set();
   // emit history for canonical reorder at programExit. each `flush()` only sorts WITHIN
   // its own batch; with two flushes per file (pre / post-synth-swap) the cross-batch
@@ -508,6 +509,7 @@ export default class ImportInjector extends ImportInjectorState {
       pureNames: new Set(this.pureImports.values()),
       memoReuse: !!this.#memoReuseContext,
       memoActivations: this.#memoActivations,
+      uniqueName: name => this.uniqueName(name),
     });
     // a guard memo nested DIRECTLY inside an outer guard's test slot whose ref nothing reads
     // is write-only: the read it once served was replaced by a receiver-independent claim,
@@ -852,6 +854,10 @@ export default class ImportInjector extends ImportInjectorState {
         ? directives?.at(-1) ?? interpreter : flushBody[prologueEnd - 1], flushBody.slice(prologueEnd));
       if (prologueEnd === 0) this.#programPath.unshiftContainer('body', nodes);
       else this.#programPath.get('body')[prologueEnd - 1].insertAfter(nodes);
+    }
+    if (this.objectAccessorName && !this.#emittedObjectAccessor) {
+      this.#emittedObjectAccessor = true;
+      this.#programPath.pushContainer('body', renderObjectAccessor(this.objectAccessorName));
     }
   }
 

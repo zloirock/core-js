@@ -279,6 +279,7 @@ import {
   objectGetter,
   objectPattern as renderObjectPattern,
   objectProperty,
+  primitiveMethodWrites,
   renderMemoActivation,
   sequenceExpression,
   synthEntryKey,
@@ -509,7 +510,13 @@ export function buildDestructuringInitMeta({
   // the receiver, so the patched slot is exactly what it answers - and a read the write does not
   // speak for (`isDeoptedStaticRead`)
   if (meta?.object && meta.placement === 'static' && meta.key !== 'Symbol.iterator'
-    && isDeoptedStaticRead({ meta, adapter, path })) return null;
+    && isDeoptedStaticRead({ meta, adapter, path })) {
+    const { id, init, left, right } = path?.node ?? {};
+    const pattern = init === initNode ? id : right === initNode ? left : null;
+    if (!meta.fromFallback && pattern?.type === 'ObjectPattern' && !pattern.properties.some(isRestProperty)
+      && adapter.staticInstallMayBeMissing?.(meta.object, key, path, initNode)) return { ...meta, inheritedFallbackOwner: initNode };
+    return null;
+  }
   // the PROTOTYPE twin of that gate. a `<Ctor>.prototype` receiver resolves to no NAME at all - its
   // TYPE is what narrows the entry - so the question is asked of the init node's own spelling: the
   // member itself, or a binding holding one (`const P = Array.prototype`). one hop, which is what
@@ -2361,7 +2368,7 @@ export function planSideEffectKeyStrategy({
   pattern = null,
   hostPattern = null,
   sourceBindingCount = null,
-  capturedReceiverNode = null,
+  capturedReceiverNode,
   soleBindingInDeclaration = false,
   initIsPure = false,
   propKeyIsPure = true,
@@ -2371,6 +2378,7 @@ export function planSideEffectKeyStrategy({
   residualKeepsNoReader = false,
   receiverIsWholeInit = false,
   receiverReReadable = false,
+  ctx = null,
 }) {
   const instance = polyfillKind === 'instance';
   const siblingDeclarator = !!(isForInit || (isMultiDeclarator && instance));
@@ -2448,12 +2456,17 @@ export function planSideEffectKeyStrategy({
     && !eliminateResidual && !memoizeReceiver && !residualKeepsNoReader) return null;
   // The dispatcher owns this ordinary leaf's property read. A surviving wrapper can retain
   // its native coercion, keys and iteration with an empty leaf pattern instead of a second Get.
-  // Restrict the handoff to an actual captured literal; source aliases and sibling reads stay native.
+  // A patched primitive's dispatcher also owns that Get when its receiver keeps its identity
+  // across the wrapper. The capture is what preserves that identity for an object literal.
+  // A host with its own memo plan passes null when it left the receiver inline.
+  const captured = capturedReceiverNode === undefined ? memoizeReceiver && receiverNode : capturedReceiverNode;
   const consumeResidualRead = instance && !!entry && entry !== 'get-iterator-method' && !eliminateResidual
     && propKeyIsPure && prop?.value?.type === 'Identifier' && pattern?.type === 'ObjectPattern'
     && pattern.properties.length === 1 && pattern.properties[0] === prop
     && sourceBindingCount === 1 && soleChainToProp(hostPattern, prop)
-    && isConstantLiteralReceiver(capturedReceiverNode ?? (memoizeReceiver ? receiverNode : null));
+    && (isConstantLiteralReceiver(captured)
+      || !!primitiveMethodWrites(entry, propertyKeyName(prop), ctx?.adapter)?.length
+      && isReusableReceiver(receiverNode, { interveningEffects: true, ctx }));
   return { instance, siblingDeclarator, eliminateResidual, memoizeReceiver, consumeResidualRead };
 }
 

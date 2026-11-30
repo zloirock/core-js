@@ -79,6 +79,8 @@ function caught(node) {
   }
 }
 
+check('constructor invocation', print({ type: 'NewExpression', callee: identifier('Holder'), arguments: [literal(1)] }), 'new Holder(1)');
+
 // Only an explicitly marked object capture may later become a coercion-only pattern.
 {
   const source = identifier('_ref');

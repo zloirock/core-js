@@ -1,4 +1,5 @@
 import { brand } from './error-tag.js';
+import builtInDefinitions from '@core-js/compat/built-in-definitions' with { type: 'json' };
 import knownBuiltInReturnTypes from '@core-js/compat/known-built-in-return-types' with { type: 'json' };
 import {
   canonicalArrayIndex,
@@ -835,13 +836,13 @@ const IIFE_CALL_CALLEE_WRAPPERS = new Set([
 // shapes that invoke a function at runtime: regular call, optional-chain call,
 // `new fn()`. `NewExpression` makes the predicate symmetric across the lifted
 // arrow / FE forms `let x; new function () { x = "hi" }(); x.at(0)`
-const IIFE_CALL_NODE_TYPES = new Set([
-  'CallExpression',
-  'OptionalCallExpression',
-  'NewExpression',
-]);
 function isIifeCallNode(node) {
-  return !!node && IIFE_CALL_NODE_TYPES.has(node.type);
+  return isCallShape(node) || node?.type === 'NewExpression';
+}
+
+// Babel keeps optional calls in a separate node type. Both forms invoke a callable.
+export function isCallShape(node) {
+  return node?.type === 'CallExpression' || node?.type === 'OptionalCallExpression';
 }
 
 // runtime-transparent expression wrappers: peeling the wrapper preserves the inner
@@ -4819,6 +4820,30 @@ export const collectVarGuardsToDeclarator = memoizeByNodePair((ownerNode, target
   return guards;
 });
 
+function guardLiteralOperand(node, scalarOnly = false) {
+  if (!PRIMITIVE_LITERAL_TYPES.has(node?.type) || scalarOnly && (node.type === 'RegExpLiteral' || node.regex)) return undefined;
+  if (isNullLiteralNode(node)) return null;
+  const value = literalNodeValue(node);
+  return scalarOnly && typeof value === 'object' ? undefined : value ?? undefined;
+}
+
+// Resolve a literal guard or a scalar comparison without scope facts. An undefined result leaves the selection open.
+export function guardLiteralValue(node) {
+  if (node?.type !== 'BinaryExpression') return guardLiteralOperand(node);
+  const left = guardLiteralOperand(unwrapRuntimeExpr(node.left), true);
+  const right = guardLiteralOperand(unwrapRuntimeExpr(node.right), true);
+  if (left === undefined || right === undefined) return undefined;
+  switch (node.operator) {
+    case '===': return left === right;
+    case '!==': return left !== right;
+    case '<': return left < right;
+    case '>': return left > right;
+    case '<=': return left <= right;
+    case '>=': return left >= right;
+    default: return undefined;
+  }
+}
+
 // the selection hosts a presence decision can settle, with the operand each tests
 export const SELECTION_TEST_FIELDS = { IfStatement: 'test', ConditionalExpression: 'test', LogicalExpression: 'left' };
 
@@ -4924,6 +4949,15 @@ function decidedGuards(owner, target, adapter) {
   return settled;
 }
 
+// A declared field of a runtime class still evaluates its decorator. TypeScript elides the
+// decorator with the entire class or enclosing namespace when that declaration is ambient.
+function ambientDecoratorOwner(path) {
+  for (let at = path?.parentPath; at; at = at.parentPath) {
+    if (at.node.declare && (CLASS_NODE_TYPES.has(at.node.type) || at.node.type === 'TSModuleDeclaration')) return at.node;
+  }
+  return null;
+}
+
 // ... the settling itself, of the guards of `target` in `owner` (a path)
 function settledVarGuards(owner, target, adapter) {
   const guards = collectVarGuardsToDeclarator(owner.node, target);
@@ -4931,13 +4965,45 @@ function settledVarGuards(owner, target, adapter) {
   const ctx = { scope: owner.scope, adapter, path: owner };
   const arms = guards.map(guard => {
     const host = parents.get(guard);
+    if (host?.type === 'Decorator') return ambientDecoratorOwner(pathOfNode(owner, host)) ? 'dead' : null;
     // a default runs only where its slot reads `undefined`, which a slot the build serves never does
     if (host?.type === 'AssignmentPattern') {
       const hostPath = pathOfNode(owner, host);
       return hostPath && adapter.droppedDefault?.(hostPath) ? 'dead' : null;
     }
     const test = guardTest(parents, guard);
-    if (!test) return null;
+    if (!test) {
+      // A skipped optional call or computed key never evaluates a write in its arguments or key.
+      const receiver = host?.object ?? host?.callee;
+      if (!receiver || !host.optional && !receiverCarriesLiveOptional(receiver)) return null;
+      const hostPath = pathOfNode(owner, host);
+      if (!hostPath) return null;
+      function optionalArm(operand) {
+        const operandCtx = { scope: hostPath.scope, adapter, path: hostPath };
+        const value = peelToBareExpr(operand);
+        const hop = value?.type === 'Identifier' && adapter.hasBinding ? followConstIdentifierInit({
+          node: value,
+          readNode: value,
+          ctx: operandCtx,
+        }, { definite: true }) : { node: value, ctx: operandCtx };
+        const node = peelToBareExpr(hop.node);
+        if (isNullLiteralNode(node) || isVoidExpression(node) || isBareUndefinedIdentifier(node)
+          && adapter.hasBinding && !adapter.hasBinding({ scope: hop.ctx.scope, name: 'undefined', path: hostPath, read: node })) {
+          return 'dead';
+        }
+        if (node?.type === 'Identifier') {
+          const binding = adapter.getBinding?.({ scope: hop.ctx.scope, name: node.name, path: hostPath, read: node });
+          const declared = bindingDeclarationPath(binding);
+          // A hoisted function is present even before its declaration. A sloppy outer hoist can still be undefined.
+          if (declared?.node.type === 'FunctionDeclaration' && !isReassignedBeyondDeclarator(binding)
+            && !annexBHoistOutrunsBinding(declared)) return 'live';
+        }
+        return ALWAYS_TRUTHY_OBJECT_NODES.has(node?.type) || PRIMITIVE_LITERAL_TYPES.has(node?.type) ? 'live' : null;
+      }
+      const own = host.optional ? optionalArm(receiver) : 'live';
+      if (own === 'dead' || receiverCarriesLiveOptional(receiver, operand => optionalArm(operand) === 'dead')) return 'dead';
+      return own === 'live' && !receiverCarriesLiveOptional(receiver, operand => optionalArm(operand) !== 'live') ? 'live' : null;
+    }
     // the test is asked where it stands: in the owner's scope - a function owner's own body block is that
     // scope - unless a block between them rebinds a name it reads, which only the host's own scope answers
     const between = { parents, from: parents.get(host), stop: owner.node.body, ownerNode: owner.node, read: test };
@@ -5772,7 +5838,7 @@ function reassignmentRhsForBinding(node, ownerNode, bindingName, ctx) {
     if (certain) return certain;
     if (patternSlotWritten({ pattern: write.target, init: write.value, name: bindingName, ctx })) {
       const keys = patternRootKeyPathsFor(write.target, bindingName, ctx);
-      const owner = keys?.length === 1 && patternContainerOwner(write.value, ctx);
+      const owner = keys?.length === 1 && namedContainerOwner(write.value, ctx);
       return owner && ctx.adapter.containerSlotWriteDominatesUsage?.(
         keys[0], owner.ownerNode, ctx.path, write.value, primitiveSlotWrite,
       ) || null;
@@ -5976,10 +6042,9 @@ export function patternRootKeyPathsFor(pattern, name, ctx) {
   return unnameable ? null : paths;
 }
 
-// the container a pattern's init NAMES and the declaration that owns its slot records: the pairing
-// follows const aliases to their literal, so the records are asked of that same declaration - an
-// alias of the container has no slot records of its own. null for an init that is no bare name
-function patternContainerOwner(init, ctx) {
+// The named container and the declaration that owns its slot records. A const alias
+// refers to the original container, which holds the records for both pattern reads and writes.
+export function namedContainerOwner(init, ctx) {
   const container = unwrapRuntimeExpr(init);
   if (container?.type !== 'Identifier') return null;
   const followed = followConstIdentifierInit({ node: container, readNode: init, seen: ctx.seen, ctx });
@@ -5990,7 +6055,7 @@ function patternContainerOwner(init, ctx) {
 }
 
 // does a write the file recorded reach slot `keys` - or a prefix of it - of the container `init`
-// NAMES, asked of the declaration that owns it (`patternContainerOwner`) at `ctx`'s read position?
+// NAMES, asked of the declaration that owns it (`namedContainerOwner`) at `ctx`'s read position?
 // such a slot holds no one certain value, whatever reads it - pure declines a read that needs one,
 // global unions the written values in, typing reads no type off the literal. only a write that may
 // reach the capture counts; a later one cannot change the captured value. `usageNode` overrides
@@ -6000,7 +6065,7 @@ function patternContainerOwner(init, ctx) {
 export function containerSlotWritten(init, keys, ctx, usageNode = init, escapePreserves = null, escapeOnly = false) {
   const adapter = ctx?.adapter;
   if (!adapter?.isWrittenContainerSlot) return false;
-  const owner = patternContainerOwner(init, ctx);
+  const owner = namedContainerOwner(init, ctx);
   return !!owner && adapter.isWrittenContainerSlot(
     owner.ownerName, keys, owner.ownerNode, ctx.path, usageNode, escapePreserves, escapeOnly,
   );
@@ -6072,7 +6137,7 @@ export function writtenContainerSlotValuesAt(init, keyPaths, ctx) {
     // the container is named where the read of it is spelled
     const site = pathOfNode(at.path, found.container);
     const via = site ? { ...at, scope: site.scope, path: site } : at;
-    const owner = patternContainerOwner(found.container, via);
+    const owner = namedContainerOwner(found.container, via);
     const ownerKey = owner?.ownerNode ?? owner?.ownerName;
     const path = JSON.stringify(found.keys);
     if (!owner || asked.get(ownerKey)?.has(path)) return [];
@@ -6080,7 +6145,7 @@ export function writtenContainerSlotValuesAt(init, keyPaths, ctx) {
     asked.get(ownerKey).add(path);
     return [...spelledAt(found.container, found.keys, via), ...writtenAt(owner, found.keys, via)];
   }
-  const owner = patternContainerOwner(init, ctx);
+  const owner = namedContainerOwner(init, ctx);
   if (!owner) return [];
   return (keyPaths ?? [[null]]).flatMap(keys => writtenAt(owner, keys, ctx));
 }
@@ -6559,7 +6624,7 @@ function lastRunningWrite({ writes, later, usagePath, after = writesRunningAfter
 // merely writing it may run again while a closure an earlier run defined reads the value between the two writes.
 // a write whose value reads the binding `name` itself (`P = P || shim`, `P = c ? P : shim`) overwrites nothing:
 // the value it stores may be the one an earlier write installed
-function supersededWrites({ writes, usagePath, owner, usageNode, adapter, bindingScopeNode, name = null }) {
+export function supersededWrites({ writes, usagePath, owner, usageNode, adapter, bindingScopeNode, name = null }) {
   if (writes.length < 2) return null;
   const holders = new Map();
   // a plain write of the declaring scope landing on every path to the read, which runs after it, and
@@ -7033,7 +7098,7 @@ export function aliasSlotWritten(aliasNode, key, adapter, { scope = null, path =
 // fires for a REASSIGNED hop the walk stands on - a live init the write did not kill, or a blocked
 // hop no reaching value continues - so a usage-global caller can union the written values beside
 // the primary (the container walk's `collectReassignedHopUnion`; pure callers pass none)
-export function followConstIdentifierInit(hop, { maybe = false, onReassignedHop = null } = {}) {
+export function followConstIdentifierInit(hop, { maybe = false, onReassignedHop = null, definite = false } = {}) {
   const { adapter, path } = hop.ctx;
   let { scope } = hop.ctx;
   let cur = hop.node;
@@ -7056,6 +7121,14 @@ export function followConstIdentifierInit(hop, { maybe = false, onReassignedHop 
     // reassignment does not dominate the use, usage-pure when no write reaches the read;
     // narrowing keeps the flat bail
     if (!binding) break;
+    // Deciding whether a guarded write runs needs a definite value even in usage-global.
+    if (definite && (isReassignedBeyondDeclarator(binding) || !varInitDominatesUsage({
+      declaratorNode: binding.path?.node ?? binding.node,
+      usagePath: path,
+      usageNode: readNode,
+      kind: binding.kind,
+      adapter,
+    }))) break;
     // Reaching writes can pair a pattern back to this alias too; keep the same cycle guard.
     const hopAt = { ...hop, node: cur, readNode, seen: visited, ctx: { ...hop.ctx, scope, seen: visited } };
     if (reassignmentBlocksGlobalResolve({ binding, adapter, path, usageNode: readNode })) {
@@ -7078,7 +7151,7 @@ export function followConstIdentifierInit(hop, { maybe = false, onReassignedHop 
     // holds `undefined` there, and the source throws where the followed literal would bind. the same
     // rule the static walk applies per hop - usage-pure resolves on proof alone (it rewrites the read
     // receiver-less), global / entry keep the call site and stay sound on either answer
-    if (adapter.method === 'usage-pure' && path && !initializerReachesRead({
+    if (!definite && adapter.method === 'usage-pure' && path && !initializerReachesRead({
       adapter, binding, declaratorNode: binding.path?.node ?? binding.node, usagePath: path, usageNode: readNode,
     })) break;
     // a pattern declarator binds the name to a SLOT of the init, not the init itself: the canon
@@ -7706,22 +7779,22 @@ export function privateStaticSlotMember(classNode, key) {
 // can count every call of it, or null: a decorator may replace the class or the member, a static whose
 // key no canon names may be this one, and an accessor runs a getter instead. Private keys
 // select only private declarations, never a public string spelling the same name.
-export function classStaticCallSlot(classNode, key, privateKey = false) {
-  if (key === null || !classStaticsCallable(classNode)) return null;
-  const slot = privateKey ? privateStaticSlotMember(classNode, key) : classStaticSlotMember(classNode, key);
+export function classStaticCallSlot(classNode, key, privateKey = false, options = {}) {
+  if (key === null || !classStaticsCallable(classNode, options.keyOf)) return null;
+  const slot = privateKey ? privateStaticSlotMember(classNode, key) : classStaticSlotMember(classNode, key, options);
   return slot && !slot.decorators?.length && (slot.kind === 'method' || CLASS_DATA_FIELD_TYPES.has(slot.type)) ? slot : null;
 }
 
 // ... the refusals that hold for every key of the class
-export function classStaticsCallable(classNode) {
+export function classStaticsCallable(classNode, keyOf = foldedPropertyKeyName) {
   return !classNode?.decorators?.length && (classNode?.body?.body ?? []).every(member => !member.static
-    || privateNameSpelling(member.key) !== null || foldedPropertyKeyName(member) !== null);
+    || privateNameSpelling(member.key) !== null || keyOf(member) !== null);
 }
 
 // does the class reach itself past its binding? `this` in a static member or block is the class or a
 // subclass, `super` there its heritage, and a class expression's own name is a binding only its body
 // sees: a call spelled any of these ways is one no census of a binding counts
-export function classReachesItselfUnnamed(classNode, calledKey = null) {
+export function classReachesItselfUnnamed(classNode, calledKey = null, matches = null) {
   const ownName = classNode?.type === 'ClassExpression' ? classNode.id?.name : null;
   let reaches = false;
   for (const member of classNode?.body?.body ?? []) {
@@ -7737,8 +7810,8 @@ export function classReachesItselfUnnamed(classNode, calledKey = null) {
         if (readsValue && key && key !== calledKey
           && CLASS_DATA_FIELD_TYPES.has(privateStaticSlotMember(classNode, key)?.type)) return false;
       }
-      if (staticContext && (node.type === 'ThisExpression' || node.type === 'Super')
-        || node.type === 'Identifier' && node.name === ownName) reaches = true;
+      if ((staticContext && (node.type === 'ThisExpression' || node.type === 'Super')
+        || node.type === 'Identifier' && node.name === ownName) && (!matches || matches(node, member))) reaches = true;
       return !reaches;
     } });
     if (reaches) return true;
@@ -8294,7 +8367,35 @@ function callableMayExposeCaller(path, ctx, invocation = null) {
   return false;
 }
 
-function closedCallableReferences(callable, adapter) {
+// A callable can give out its own identity without another reference to its outer binding.
+export function callableExposesInvocation(path, adapter) {
+  return referencesArgumentsObject(path.node) || namedFunctionSelfReferences(path) || callableMayExposeCaller(path, { adapter });
+}
+
+// An instance or new.target can give another caller the constructor after its only named call.
+export function constructionExposesInvocation(node, call) {
+  if (!valueIsDroppedAt(call)) return true;
+  const isClass = CLASS_NODE_TYPES.has(node.type);
+  const fn = isClass ? classConstructorFunction(node) : node;
+  const roots = fn ? [...fn.params, fn.body] : [];
+  if (isClass) for (const member of node.body.body) {
+    if (!member.static && member.value && CLASS_FIELD_TYPES.has(member.type)) roots.push(member.value);
+  }
+  let exposes = false;
+  for (const root of roots) {
+    walkAstNodes({ root, visit(value, parent) {
+      if (isThisRebinding(parent, value)) return false;
+      if (value.type === 'ThisExpression' || value.type === 'MetaProperty' && value.meta.name === 'new'
+        || isCallShape(value) && unwrapRuntimeExpr(value.callee)?.name === 'eval') exposes = true;
+      return !exposes;
+    } });
+    if (exposes) break;
+  }
+  return exposes;
+}
+
+// References to a callable whose declaration or variable stays bound to the same function.
+export function closedCallableReferences(callable, adapter) {
   const outer = peelTransparentExprAncestorPath(callable);
   const holder = outer.parentPath;
   const declaration = callable.node.type === 'FunctionDeclaration' || callable.node.type === 'ClassDeclaration' ? callable
@@ -8321,8 +8422,7 @@ export function closedReturnRead(callable, adapter) {
     const call = immediateInvocationOf(ref);
     if (!call) return false;
     if (!checkedBody) {
-      if (referencesArgumentsObject(callable.node) || namedFunctionSelfReferences(callable)
-        || callableMayExposeCaller(callable, { adapter })) return false;
+      if (callableExposesInvocation(callable, adapter)) return false;
       checkedBody = true;
     }
     if (valueIsDroppedAt(call)) continue;
@@ -8371,18 +8471,8 @@ function closedBodyRunsInFrame(bodyPath, frame, ctx, seen, callCanReenter) {
     // A running sloppy callable can escape through a callee's Function.caller.
     // Indexed source references alone cannot close that implicit identity channel.
     if (callableMayExposeCaller(callable, ctx)) return false;
-    if (call.node.type === 'NewExpression' || !isClass && callable.node.generator) {
-      if (!valueIsDroppedAt(call)) return false;
-      let readsThis = false;
-      walkAstNodes({
-        root: callable.node,
-        visit(node) {
-          if (node.type === 'ThisExpression') readsThis = true;
-          return !readsThis;
-        },
-      });
-      if (readsThis) return false;
-    }
+    if ((call.node.type === 'NewExpression' || !isClass && callable.node.generator)
+      && constructionExposesInvocation(callable.node, call)) return false;
     return !callCanReenter(call, nextSeen);
   });
 }
@@ -9462,8 +9552,15 @@ function invocationEntryOf(bound, programNode, getCalleeEntry) {
 // member spelling with the helper it imports, in any of its lowered spellings - and the namespace
 // binding's `apply` read reaches the same invoker through the entry the ROOT is bound to
 export function callPairing(node, programNode = null, options = {}) {
-  let pairing = directCallPairing(node, programNode, options);
-  for (let next; pairing && (next = composedInvocation(pairing, options));) pairing = next;
+  const tag = node.type === 'TaggedTemplateExpression';
+  if (!tag && !isIifeCallNode(node)) return null;
+  let pairing = tag ? { callee: peelToBareExpr(node.tag), args: [node.quasi, ...node.quasi.expressions] }
+    : { callee: peelToBareExpr(node.callee), args: node.arguments ?? [] };
+  let direct = !tag;
+  for (let next; next = composedInvocation(pairing, programNode, options, direct);) {
+    pairing = next;
+    direct = false;
+  }
   return pairing;
 }
 
@@ -9476,7 +9573,7 @@ function invokerSlots(args, staticIsMutated) {
 // the invocation a BIND defers: `f.bind(t, x)` runs `f` with the receiver `t` and `x` ahead of whatever
 // the bound function is later called with - null for any other node
 export function boundInvocation(node, staticIsMutated = null, ownInvoker = null) {
-  if (node?.type !== 'CallExpression') return null;
+  if (!isCallShape(node)) return null;
   const inner = peelToBareExpr(node.callee);
   if (!isMemberAccessNode(inner) || memberKeyName(inner) !== 'bind'
     || staticIsMutated?.('Function.prototype', 'bind') || ownInvoker?.(inner)) return null;
@@ -9489,50 +9586,29 @@ export function boundInvocation(node, staticIsMutated = null, ownInvoker = null)
 // ... and where the invoked value is itself an invoker: a bound function runs its target with the
 // receiver the bind fixed, whatever receiver the outer invoker passes, and `call` / `apply` handed a
 // receiver run THAT receiver - `Function.prototype.call.call(f, t)` is `f.call(t)`
-function composedInvocation({ callee, args, argsUnknown, thisArg }, { staticIsMutated, ownInvoker }) {
+function composedInvocation({ callee, args, argsUnknown, thisArg }, programNode, options, direct) {
+  if (!callee) return null;
+  const { nameIsShadowed, staticIsMutated, getCalleeEntry, ownInvoker } = options;
   const bound = boundInvocation(callee, staticIsMutated, ownInvoker);
   if (bound) return { ...bound, args: [...bound.args, ...args], argsUnknown: bound.argsUnknown || !!argsUnknown };
-  if (!isMemberAccessNode(callee) || !thisArg || thisArg.type === 'SpreadElement' || argsUnknown) return null;
-  const key = memberKeyName(callee);
-  if ((key === 'call' || key === 'apply') && ownInvoker?.(callee)) return null;
-  if (key === 'call' && !staticIsMutated?.('Function.prototype', 'call')) {
-    return { callee: peelToBareExpr(thisArg), args: args.slice(1), argsUnknown: args[0]?.type === 'SpreadElement', thisArg: args[0] };
+  if (argsUnknown) return null;
+  const key = isMemberAccessNode(callee) ? memberKeyName(callee) : null;
+  const target = key === 'call' || key === 'apply' ? peelToBareExpr(callee.object) : null;
+  // Reflect.apply always takes the target from argument zero, including after bind supplies it.
+  if (invocationEntryOf(callee, programNode, getCalleeEntry) === 'reflect/apply'
+    || key === 'apply' && (target?.name === 'Reflect' && target.type === 'Identifier' && !nameIsShadowed?.('Reflect', target)
+      && !staticIsMutated?.('Reflect', 'apply') || invocationEntryOf(target, programNode, getCalleeEntry) === 'reflect'
+      || (args.length >= 3 || args[0]?.type === 'SpreadElement' || args[1]?.type === 'SpreadElement')
+        && options.isReflectApply?.(callee))) {
+    const [fn, receiver, list] = invokerSlots(args, staticIsMutated);
+    return spreadArrayPairing(fn, list, receiver, staticIsMutated);
   }
-  return key === 'apply' && !staticIsMutated?.(
-    'Function.prototype',
-    'apply',
-  ) ? spreadArrayPairing(thisArg, args[1], args[0], staticIsMutated) : null;
-}
-
-function directCallPairing(node, programNode, { nameIsShadowed = null, staticIsMutated = null, getCalleeEntry = null, ownInvoker = null }) {
-  if (node.type === 'TaggedTemplateExpression') {
-    return { callee: peelToBareExpr(node.tag), args: [node.quasi, ...node.quasi.expressions] };
-  }
-  if (node.type !== 'CallExpression' && node.type !== 'OptionalCallExpression' && node.type !== 'NewExpression') return null;
-  const args = node.arguments ?? [];
-  const callee = peelToBareExpr(node.callee);
-  function reflectApply() {
-    const [fn, thisArg, list] = invokerSlots(args, staticIsMutated);
-    return spreadArrayPairing(fn, list, thisArg, staticIsMutated);
-  }
-  if (invocationEntryOf(callee, programNode, getCalleeEntry) === 'reflect/apply') return reflectApply();
-  if (callee?.type === 'MemberExpression' || callee?.type === 'OptionalMemberExpression') {
-    const key = memberKeyName(callee);
-    const target = peelToBareExpr(callee.object);
-    if (key === 'apply' && target?.type === 'Identifier' && target.name === 'Reflect' && !nameIsShadowed?.('Reflect', target)
-      && !staticIsMutated?.('Reflect', 'apply')) {
-      return reflectApply();
-    }
-    if (key === 'apply' && invocationEntryOf(target, programNode, getCalleeEntry) === 'reflect') {
-      return reflectApply();
-    }
-    if ((key === 'call' || key === 'apply') && !staticIsMutated?.('Function.prototype', key) && !ownInvoker?.(callee)) {
-      const slots = invokerSlots(args, staticIsMutated);
-      if (key === 'apply') return spreadArrayPairing(target, slots[1], slots[0], staticIsMutated);
-      return { callee: target, args: slots.slice(1), argsUnknown: slots[0]?.type === 'SpreadElement', thisArg: slots[0] };
-    }
-  }
-  return { callee, args };
+  const receiver = direct ? target : thisArg;
+  if (!target || !receiver || receiver.type === 'SpreadElement'
+    || staticIsMutated?.('Function.prototype', key) || ownInvoker?.(callee, thisArg)) return null;
+  const slots = invokerSlots(args, staticIsMutated);
+  if (key === 'apply') return spreadArrayPairing(receiver, slots[1], slots[0], staticIsMutated);
+  return { callee: peelToBareExpr(receiver), args: slots.slice(1), argsUnknown: slots[0]?.type === 'SpreadElement', thisArg: slots[0] };
 }
 
 // does ONE argument list put a real value in the parameter's slot at `argIndex`? a missing slot and
@@ -10551,7 +10627,7 @@ export function walkAstChildren(node, visit) {
 // so that link has to be tested before the (nullish-intolerant) maybe-helper reads the receiver
 // (`optionalCallReceiverGuard`), while a receiver without one must keep throwing on the helper's
 // own member read
-export function receiverCarriesLiveOptional(node) {
+export function receiverCarriesLiveOptional(node, accepts = null) {
   for (let cur = node; cur && typeof cur === 'object';) {
     // oxc keeps a paren NODE, babel only marks `extra.parenthesized` on the wrapped node -
     // check both spellings or the two dialects disagree on where the chain ends. the START
@@ -10560,7 +10636,7 @@ export function receiverCarriesLiveOptional(node) {
     // default-parser spelling as short-circuiting while oxc (a paren NODE, which no branch
     // below steps through) already answered false for the same source
     if (cur.extra?.parenthesized) return false;
-    if (cur.optional === true) return true;
+    if (cur.optional === true && (!accepts || accepts(cur.object ?? cur.callee))) return true;
     if (cur.type === 'MemberExpression' || cur.type === 'OptionalMemberExpression') cur = cur.object;
     else if (cur.type === 'CallExpression' || cur.type === 'OptionalCallExpression') cur = cur.callee;
     else if (CHAIN_HOP_WRAPPER_TYPES.has(cur.type)) cur = cur.expression;
@@ -11202,16 +11278,20 @@ export const MUTATED_MEMBERS_UNKNOWN = '*';
 // the name untrusted, which stops the nav collapses and leaves raw realm reads in pure output
 export const MUTATED_STATIC_PINNED = '+';
 
-// the (object, key) pair consultation every reader of the set shares. three ways the
-// pair stops being a polyfillable static: the exact pair is recorded, the OBJECT carries the
-// members-unknown key (some member was replaced and this may be it), or the object's own SLOT was
-// replaced - `globalThis.Set = Shim` makes every `Set.<key>` read the shim's own property, so no
-// member of a replaced object is one either. the global object has no such slot of its own
-// (`isCanonicalGlobalObject`)
+// A static read on a derived builtin also observes writes to the member on its defining constructor.
+export function inheritedStaticOwner(object, key) {
+  return builtInDefinitions.statics[object]?.[key]?.namespace ?? null;
+}
+
+// A member write on the receiver or its defining constructor can reach this lookup.
+// Replacing the receiver's global slot changes the whole object; replacing the defining
+// constructor's global slot leaves the existing prototype chain intact.
 export function isMutatedStaticPair(object, key, mutatedSet) {
-  return !!mutatedSet?.has(mutatedStaticKey(object, key))
-    || !!mutatedSet?.has(mutatedStaticKey(object, MUTATED_MEMBERS_UNKNOWN))
-    || (!isCanonicalGlobalObject(object) && !!mutatedSet?.has(mutatedStaticKey('globalThis', object)));
+  if (!mutatedSet?.size) return false;
+  if (mutatedSet.has(mutatedStaticKey(object, key)) || mutatedSet.has(mutatedStaticKey(object, MUTATED_MEMBERS_UNKNOWN))
+    || !isCanonicalGlobalObject(object) && mutatedSet.has(mutatedStaticKey('globalThis', object))) return true;
+  const owner = inheritedStaticOwner(object, key);
+  return !!owner && (mutatedSet.has(mutatedStaticKey(owner, key)) || mutatedSet.has(mutatedStaticKey(owner, MUTATED_MEMBERS_UNKNOWN)));
 }
 
 // is `object` the global object under the name the slot questions give it (`isMutatedGlobalSlot`)? its
@@ -11674,10 +11754,10 @@ export function isDeoptedGlobalSlotRead(meta, adapter, path = null) {
 // emitters' `resolvePure` and the member gate - and for every gate that keeps what such a binding would
 // replace: an inherited static's bail, an optional chain's guard over the read, an `in` test's fold. `read`
 // (`{ node, path }`) is the read where the caller holds it apart from `path` - the served question a guard's
-// test asks from its owner, the member an optional chain guards. an INSTANCE meta passes unfiltered: after a write
-// replacing the prototype method (`Array.prototype.at = f`) pure still dispatches `[1].at(0)` to core-js's - debt
+// test asks from its owner, the member an optional chain guards. Instance dispatch handles writes
+// to a named primitive prototype separately when selecting the method for the actual receiver.
 export function isDeoptedStaticRead({ meta, adapter, path = null, read = path && { node: path.node, path } }) {
-  return meta?.kind === 'property' && meta.placement === 'static' && !!meta.object && !!meta.key
+  return meta?.kind === 'property' && !meta.inheritedFallbackOwner && meta.placement === 'static' && !!meta.object && !!meta.key
     && !!adapter?.isMutatedStatic?.(meta.object, meta.key, read);
 }
 
@@ -12415,17 +12495,17 @@ const EMIT_QUESTION_SUBJECT_TYPES = new Set([
 // the nearest ancestor that VANISHES from the emit, or null. asked of an expression rather than a
 // declaration: the erasure is inherited, so a computed key arbitrarily deep inside an ambient
 // module is as dead as the module's own header, and no intervening container can revive it.
-// two slots inside such a declaration are NOT dead and end the climb before it starts:
+// Two expression contexts have their own emission rules:
 //   - an ANNOTATION declares an expectation about the environment rather than reading it, which is
 //     the whole point of `declare const x: typeof Map` - the injection lane reads type references
 //     precisely there, and erasure of the binding does not touch that
-//   - a DECORATOR is a runtime expression, and TS rejects one on an erased member outright
-//     (TS1206), so there is no valid program whose emit the erasure would change
+//   - a DECORATOR is evaluated when its class is emitted, even on a declared field
 export function nonEmittedExpressionAncestor(path) {
   if (!EMIT_QUESTION_SUBJECT_TYPES.has(path?.node?.type)) return null;
   for (let current = memberContextPath(path?.parentPath); current; current = memberContextPath(current.parentPath)) {
     const { type } = current.node ?? {};
-    if (!type || isTypeAnnotationNodeType(type) || type === 'Decorator') return null;
+    if (!type || isTypeAnnotationNodeType(type)) return null;
+    if (type === 'Decorator') return ambientDecoratorOwner(current);
     if (isNonEmittedDeclarationNode(current.node)) return current.node;
   }
   return null;

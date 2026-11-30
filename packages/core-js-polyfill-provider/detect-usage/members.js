@@ -27,6 +27,7 @@ import {
   isMemberWriteHost,
   logicalSlotPatchHost,
   isDeoptedStaticRead,
+  isMutatedStaticPair,
   isMutatedGlobalSlot,
   isPristineProxyGlobal,
   isReusableReceiver,
@@ -176,7 +177,13 @@ export function planLogicalSlotPatch(meta, path, { tests, skippedNodes, resolveP
   const pure = resolvePure(meta, path);
   if (pure?.kind !== 'instance' || skippedNodes.has(patch.host)) return null;
   return {
-    ...patch, pure, key: meta.key, computed: !!path.node.computed, keyNode: path.node.property,
+    ...patch,
+    pure,
+    path,
+    adapter: ctx?.adapter,
+    key: meta.key,
+    computed: !!path.node.computed,
+    keyNode: path.node.property,
     receiverMemo: planReceiverMemo(patch.receiverNode, { interveningEffects: true, ctx }),
   };
 }
@@ -1844,11 +1851,14 @@ export function planGuardedStaticNarrow({ memberNode, parent, meta, path, resolv
     if (candidates.some(candidate => candidate.ctorName === ctorName)) continue;
     const readsStatic = POSSIBLE_GLOBAL_OBJECTS.has(name) ? readKeys.find(key => typeof key === 'string'
       && resolvePure({ kind: 'property', object: meta.key, key, placement: 'static' }, null)?.kind === 'static') : undefined;
-    const pure = resolvePure({
-      kind: 'property', object: name, key: meta.key, placement: 'static', ...readsStatic ? { readsStatic } : {},
-    }, path);
+    const lookup = { kind: 'property', object: name, key: meta.key, placement: 'static', ...readsStatic ? { readsStatic } : {} };
+    let pure = resolvePure(lookup, path);
+    const missing = !pure && path && definition.kind === 'static'
+      && isMutatedStaticPair(name, meta.key, adapter?.mutatedStatics)
+      && adapter.staticInstallMayBeMissing?.(name, meta.key, path, receiver, true);
+    if (missing) pure = resolvePure({ ...lookup, inheritedFallbackOwner: receiver }, path);
     if (pure?.kind === 'static' || (pure?.kind === 'global' && POSSIBLE_GLOBAL_OBJECTS.has(name))) {
-      candidates.push({ ctorName, staticPure: pure });
+      candidates.push({ ctorName, staticPure: pure, missing });
     }
   }
   if (!candidates.length) return meta.guardOnly ? { bail: true } : null;
@@ -1960,6 +1970,8 @@ export function planGuardedStaticNarrow({ memberNode, parent, meta, path, resolv
     branches,
     ctorPure: primary.ctorPure,
     ctorName: primary.ctorName,
+    path,
+    adapter,
     instanceFallback,
   };
 }
@@ -2193,6 +2205,23 @@ export function handleMemberExpressionNode({
   // that runs before every write of the pair (`isDeoptedStaticRead`)
   if (meta?.object && meta.placement === 'static' && isDeoptedStaticRead({ meta, adapter, path })) {
     markMutatedNavHops();
+    const receiver = unwrapRuntimeExpr(node.object);
+    if (!meta.fromFallback && adapter.staticInstallMayBeMissing?.(meta.object, meta.key, path, receiver)
+      && (!spineHasOptionalHop(receiver) || resolvePure
+        && !navValueCanShortCircuit(receiver, spec => resolvePure(spec, path), { scope, adapter, path }))) {
+      // Splitting a continued ?. at its guard replaces the source receiver with a
+      // temporary. Resolve that hop here, while it still names a polyfillable realm.
+      let hop = receiver;
+      while (isMemberAccessNode(hop) && !hop.optional) hop = unwrapRuntimeExpr(hop.object);
+      const name = hop?.optional && globalProxyMemberName({ node: hop, scope, adapter, path, resolveStaticKey });
+      const realmHop = POSSIBLE_GLOBAL_OBJECTS.has(name) && resolvePure?.({ kind: 'global', name }, path);
+      return {
+        ...meta,
+        inheritedFallbackOwner: receiver,
+        realmHop,
+        inheritedKeyEffect: node.computed && callArgumentMayBeObserved(node.property),
+      };
+    }
     return null;
   }
   // the PROTOTYPE twin of the static gate: a whole-constructor slot replacement

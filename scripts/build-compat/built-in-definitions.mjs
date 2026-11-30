@@ -3,6 +3,8 @@ import {
   statics,
   instance,
 } from '../../packages/core-js-compat/src/built-in-definitions.mjs';
+import { features } from '../build-entries-and-types/entries-definitions.mjs';
+import { staticTemplates } from '../build-entries-and-types/templates.mjs';
 
 const entries = new Set(Object.keys(await fs.readJson('packages/core-js-compat/entries.json')));
 
@@ -130,17 +132,25 @@ function unfoldEntry(data, kind, entryName) {
   return result;
 }
 
-function unfoldKind(data, kind) {
+function unfoldKind(data, kind, receiver) {
   const result = dict();
   for (const [key, value] of Object.entries(data)) {
-    if (value) result[key] = unfoldEntry(value, kind, key);
+    if (!value) continue;
+    const definition = unfoldEntry(value, kind, key);
+    if (receiver) {
+      const entry = features[(definition.pure ?? definition.global).dependencies?.[0]];
+      if (entry?.name === key && entry.namespace !== receiver && staticTemplates.has(entry.template)) {
+        definition.namespace = entry.namespace;
+      }
+    }
+    result[key] = definition;
   }
   return result;
 }
 
 const $globals = unfoldKind(globals, 'global');
 
-const $statics = Object.fromEntries(Object.entries(statics).map(([key, value]) => [key, unfoldKind(value, 'static')]));
+const $statics = Object.fromEntries(Object.entries(statics).map(([key, value]) => [key, unfoldKind(value, 'static', key)]));
 
 const $instance = unfoldKind(instance, 'instance');
 

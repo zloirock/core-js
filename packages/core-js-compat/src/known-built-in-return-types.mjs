@@ -30,6 +30,7 @@
 //                           it as a prototype (`Object.setPrototypeOf` -> [1]), runs a callback with it
 //                           as `this` (`Array.from` -> [2]), or returns an object made of its values
 //                           (`Object.getOwnPropertyDescriptor` -> [0])
+//   usesReceiver: true    - the standard static uses its call receiver (e.g. a subclass constructor)
 //   inert: true           - the call runs no code of its arguments: it never coerces, iterates or calls
 //                           them, nor reads them through an accessor (`Object.keys`, `Array.isArray`) -
 //                           in the engine's implementation and in core-js's alike
@@ -709,16 +710,28 @@ export const instanceMethods = {
   },
 };
 
+const errorBrandCheck = { type: 'boolean', inert: true };
+
+function typedArrayStatics(element) {
+  return {
+    from: { type: 'TypedArray', element, exposesArgument: [2], usesReceiver: true },
+    of: { type: 'TypedArray', element, usesReceiver: true },
+  };
+}
+
+const numericTypedArrayStatics = typedArrayStatics('number');
+const bigintTypedArrayStatics = typedArrayStatics('bigint');
+
 // known return types for built-in static methods
 export const staticMethods = {
   AggregateError: {
-    isError: { type: 'boolean', inert: true },
+    isError: errorBrandCheck,
   },
   Array: {
-    from: { type: 'Array', exposesArgument: [2] },
-    fromAsync: { type: 'Promise', resolved: { type: 'Array', element: 'mapped-element' }, exposesArgument: [2] },
+    from: { type: 'Array', exposesArgument: [2], usesReceiver: true },
+    fromAsync: { type: 'Promise', resolved: { type: 'Array', element: 'mapped-element' }, exposesArgument: [2], usesReceiver: true },
     isArray: { type: 'boolean', inert: true },
-    of: 'Array',
+    of: { type: 'Array', usesReceiver: true },
   },
   ArrayBuffer: {
     isView: { type: 'boolean', inert: true },
@@ -745,49 +758,25 @@ export const staticMethods = {
     asIntN: 'bigint',
     asUintN: 'bigint',
   },
-  BigInt64Array: {
-    from: { type: 'TypedArray', element: 'bigint', exposesArgument: [2] },
-    of: { type: 'TypedArray', element: 'bigint' },
-  },
-  BigUint64Array: {
-    from: { type: 'TypedArray', element: 'bigint', exposesArgument: [2] },
-    of: { type: 'TypedArray', element: 'bigint' },
-  },
+  BigInt64Array: bigintTypedArrayStatics,
+  BigUint64Array: bigintTypedArrayStatics,
   Date: {
     now: 'number',
     parse: 'number',
     UTC: 'number',
   },
   Error: {
-    isError: { type: 'boolean', inert: true },
+    isError: errorBrandCheck,
   },
   EvalError: {
-    isError: { type: 'boolean', inert: true },
+    isError: errorBrandCheck,
   },
-  Float16Array: {
-    from: { type: 'TypedArray', element: 'number', exposesArgument: [2] },
-    of: { type: 'TypedArray', element: 'number' },
-  },
-  Float32Array: {
-    from: { type: 'TypedArray', element: 'number', exposesArgument: [2] },
-    of: { type: 'TypedArray', element: 'number' },
-  },
-  Float64Array: {
-    from: { type: 'TypedArray', element: 'number', exposesArgument: [2] },
-    of: { type: 'TypedArray', element: 'number' },
-  },
-  Int16Array: {
-    from: { type: 'TypedArray', element: 'number', exposesArgument: [2] },
-    of: { type: 'TypedArray', element: 'number' },
-  },
-  Int32Array: {
-    from: { type: 'TypedArray', element: 'number', exposesArgument: [2] },
-    of: { type: 'TypedArray', element: 'number' },
-  },
-  Int8Array: {
-    from: { type: 'TypedArray', element: 'number', exposesArgument: [2] },
-    of: { type: 'TypedArray', element: 'number' },
-  },
+  Float16Array: numericTypedArrayStatics,
+  Float32Array: numericTypedArrayStatics,
+  Float64Array: numericTypedArrayStatics,
+  Int16Array: numericTypedArrayStatics,
+  Int32Array: numericTypedArrayStatics,
+  Int8Array: numericTypedArrayStatics,
   Iterator: {
     concat: 'Iterator',
     from: 'Iterator',
@@ -884,27 +873,27 @@ export const staticMethods = {
     values: 'Array',
   },
   Promise: {
-    all: { type: 'Promise', resolved: { type: 'Array', element: 'argument-element' } },
-    allKeyed: { type: 'Promise', resolved: 'Object' },
+    all: { type: 'Promise', resolved: { type: 'Array', element: 'argument-element' }, usesReceiver: true },
+    allKeyed: { type: 'Promise', resolved: 'Object', usesReceiver: true },
     // the settled wrappers are `{ status, value }` records, not the awaited elements, so the
     // element stays undeclared - `argument-element` here would name the input's type for a
     // value that never appears
-    allSettled: { type: 'Promise', resolved: 'Array' },
-    allSettledKeyed: { type: 'Promise', resolved: 'Object' },
-    any: { type: 'Promise', resolved: 'argument-element' },
-    race: { type: 'Promise', resolved: 'argument-element' },
+    allSettled: { type: 'Promise', resolved: 'Array', usesReceiver: true },
+    allSettledKeyed: { type: 'Promise', resolved: 'Object', usesReceiver: true },
+    any: { type: 'Promise', resolved: 'argument-element', usesReceiver: true },
+    race: { type: 'Promise', resolved: 'argument-element', usesReceiver: true },
     // a rejection value is not a resolution: nothing about the argument describes what this
     // settles to
-    reject: 'Promise',
-    resolve: { type: 'Promise', resolved: 'argument' },
-    try: { type: 'Promise', resolved: 'argument-return' },
-    withResolvers: 'Object',
+    reject: { type: 'Promise', usesReceiver: true },
+    resolve: { type: 'Promise', resolved: 'argument', usesReceiver: true },
+    try: { type: 'Promise', resolved: 'argument-return', usesReceiver: true },
+    withResolvers: { type: 'Object', usesReceiver: true },
   },
   RangeError: {
-    isError: { type: 'boolean', inert: true },
+    isError: errorBrandCheck,
   },
   ReferenceError: {
-    isError: { type: 'boolean', inert: true },
+    isError: errorBrandCheck,
   },
   Reflect: {
     defineProperty: { type: 'boolean', mutatesArgument: [0] },
@@ -934,7 +923,7 @@ export const staticMethods = {
     raw: 'string',
   },
   SuppressedError: {
-    isError: { type: 'boolean', inert: true },
+    isError: errorBrandCheck,
   },
   Symbol: {
     for: 'symbol',
@@ -944,37 +933,27 @@ export const staticMethods = {
     keyFor: 'string',
   },
   SyntaxError: {
-    isError: { type: 'boolean', inert: true },
+    isError: errorBrandCheck,
   },
   TypeError: {
-    isError: { type: 'boolean', inert: true },
+    isError: errorBrandCheck,
   },
   URIError: {
-    isError: { type: 'boolean', inert: true },
+    isError: errorBrandCheck,
   },
   URL: {
     canParse: 'boolean',
     // only `URL` - acceptable assumption
     parse: 'URL',
   },
-  Uint16Array: {
-    from: { type: 'TypedArray', element: 'number', exposesArgument: [2] },
-    of: { type: 'TypedArray', element: 'number' },
-  },
-  Uint32Array: {
-    from: { type: 'TypedArray', element: 'number', exposesArgument: [2] },
-    of: { type: 'TypedArray', element: 'number' },
-  },
+  Uint16Array: numericTypedArrayStatics,
+  Uint32Array: numericTypedArrayStatics,
   Uint8Array: {
-    from: { type: 'TypedArray', element: 'number', exposesArgument: [2] },
+    ...numericTypedArrayStatics,
     fromBase64: { type: 'TypedArray', element: 'number' },
     fromHex: { type: 'TypedArray', element: 'number' },
-    of: { type: 'TypedArray', element: 'number' },
   },
-  Uint8ClampedArray: {
-    from: { type: 'TypedArray', element: 'number', exposesArgument: [2] },
-    of: { type: 'TypedArray', element: 'number' },
-  },
+  Uint8ClampedArray: numericTypedArrayStatics,
 };
 
 // known static type guard methods: a true answer proves the argument is of `type`, a false one that it

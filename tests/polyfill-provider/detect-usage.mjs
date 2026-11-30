@@ -126,7 +126,7 @@ import { collectPrePassSites, createEstreeAdapter } from '../../packages/core-js
 import { parse as babelParse } from '@babel/parser';
 import * as babelTypes from '@babel/types';
 import { types as estreeTypes } from '../../packages/core-js-unplugin/internals/estree-compat.js';
-import { babelAdapter, createChecker, expectError, findTypeNode } from './harness.mjs';
+import { adapters, babelAdapter, createChecker, expectError, findTypeNode } from './harness.mjs';
 
 const { check, checkDeep, checkTruthy, finish, runBoth } = createChecker('detect-usage');
 
@@ -3204,6 +3204,23 @@ for (const [source, expected] of [
   });
 }
 
+for (const invoke of [
+  'Reflect.apply.bind(null, f, Map)([Array]);',
+  'Reflect.apply.bind()(f, Map, [Array]);',
+  'Reflect.apply.call(null, f, Map, [Array]);',
+  'Reflect.apply.apply(null, [f, Map, [Array]]);',
+]) runBoth(`callPairing/composed ${ invoke }`, invoke, (parser, program, label) => {
+  const call = parser.pickPath(program, 'CallExpression', path => path.parentPath.node.type === 'ExpressionStatement').node;
+  const { callee, args, thisArg } = callPairing(call);
+  checkDeep(label, [callee.name, thisArg.name, args.map(arg => arg.name)], ['f', 'Map', ['Array']]);
+});
+
+runBoth('callPairing/bound template tag', 'f.bind(Map, x)`str`;', (parser, program, label) => {
+  const call = parser.pickPath(program, 'TaggedTemplateExpression').node;
+  const { callee, args, thisArg } = callPairing(call);
+  checkDeep(label, [callee.name, thisArg.name, args[0].name, args[1].type, args.length], ['f', 'Map', 'x', 'TemplateLiteral', 2]);
+});
+
 // A rewrite needs the invoker's authority, whereas the mutation census keeps its over-pairing.
 // Redirected methods may inspect the argument's identity without invoking the apparent callee.
 for (const [source, namespace, key] of [
@@ -3232,6 +3249,60 @@ runBoth('callPairing/pending Reflect.apply binding', '_apply(f, null, [Array]);'
   check(`${ label }: shadow or reassignment removes authority`,
     callPairing(call, prog.node, { getCalleeEntry: () => null }).callee.name, '_apply');
 });
+
+const forwardedMutator = 'function put(R) { R.apply.call(null, R.set, null, [Object, "groupBy", replacement]); }';
+for (const indexed of [false, true]) for (const [label, source, objectPatched, mapPatched] of [
+  ['replaced with a local', 'const box = { C: Object }; const local = {}; box.C = local; box.C.groupBy = f;', false, false],
+  ['key replaces the selected slot', 'const b = { C: Object }; b.C = {}; b.C[(b.C = Map, "groupBy")] = f;', false, false],
+  ['two successive owners', 'const b = { C: Map }; b.C = Map; b.C = Object; b.C.groupBy = f;', true, false],
+  ['two possible owners', 'const b = { C: Map }; if (flag) b.C = Object; b.C.groupBy = f;', true, true],
+  ['call installs Object', 'const box = { C: Map }; function put(b) { b.C = Object; } put(box); box.C.groupBy = f;', true, false],
+  ['original owner', 'const box = { C: Map }; box.C.groupBy = f;', false, true],
+  ['captured before replacement', 'const b = { C: Object }; const c = b.C; b.C = Map; c.groupBy = f;', true, false],
+  ['receiver passed to a closed call', 'const X = Map; const put = Reflect.set.bind(null); function call(X) { put(X, "groupBy", f); } call(Object);', true, false],
+  ['reused bound invoker', 'const put = Reflect.apply.bind(null, Reflect.set, null); put([Object, "groupBy", f]); put([Map, "groupBy", g]);', true, true],
+  ['bound twice', 'const set = Reflect.set.bind(null); const put = set.bind(null, Object, "groupBy"); put(f);', true, false],
+  ['bound Reflect.apply', 'const put = Reflect.apply.bind(null, Reflect.set, null); put([Object, "groupBy", f]);', true, false],
+  ['realm parameter', `${ forwardedMutator } put(globalThis.Reflect);`, true, false],
+  ['user parameter', `${ forwardedMutator } put({ set() {}, apply() {} });`, false, false],
+  ['mixed parameter', `${ forwardedMutator } put({ set() {}, apply() {} }); put(Reflect);`, true, false],
+  ['module var', 'var put = Reflect.set.bind(null); put(Object, "groupBy", f);', true, false],
+  ['module var method', 'var o = { put(C) { C.groupBy = f; } }; o.put(Object);', true, false],
+  ['installed function has its own this', 'var o = { put(C) { C.groupBy = function () { return this; }; } }; o.put(Object);', true, false],
+  ['optional receiver', 'const put = Reflect.set?.bind(null); put(Object, "groupBy", f);', true, false],
+  ['optional call', 'const put = Reflect.set.bind?.(null); put(Object, "groupBy", f);', true, false],
+  ['shadowed module var', 'var put = Reflect.set.bind(null); { const put = () => {}; put(Map, "groupBy", f); } put(Object, "groupBy", f);', true, false],
+]) runBoth(`static mutation owner/${ label }/indexed=${ indexed }`, source, (parser, program, name) => {
+  const census = collectFileCensus(program.node, [mutationShapesReducer(null, indexed), escapedCtorReferencesReducer()]);
+  const options = { method: 'usage-pure' };
+  const { mutated } = parser.name === 'babel'
+    ? collectBabelPrePassSites(program, createBabelAdapter(options), census)
+    : collectPrePassSites({ ast: program.node, adapter: createEstreeAdapter(options), census, collectMutations: true });
+  checkDeep(name, [mutated.has('Object.groupBy'), mutated.has('Map.groupBy')], [objectPatched, mapPatched]);
+});
+
+// The innermost bind still supplies arguments to each call, but resolving the saved chain must not read it twice.
+for (const parser of adapters) {
+  function reads(count) {
+    const source = 'const set = Reflect.set.bind(null); const put = set.bind(null, Object); const f = put.bind(null, "groupBy");';
+    const root = parser.parseAndScope(source + 'f(() => 3);'.repeat(count)).node;
+    const [{ init }] = root.body[0].declarations;
+    const args = init.arguments;
+    let visits = 0;
+    Object.defineProperty(init, 'arguments', {
+      configurable: true,
+      enumerable: true,
+      get() {
+        visits++;
+        return args;
+      },
+    });
+    collectFileCensus(root, [mutationShapesReducer(), escapedCtorReferencesReducer()]);
+    return visits;
+  }
+  const once = reads(1);
+  checkTruthy(`${ parser.name }/saved mutator bind/reuses the initializer`, once > 0 && reads(12) <= once + 11);
+}
 
 // --- the container slot an ESCAPE names: the whole key path, not the hop above it ---
 

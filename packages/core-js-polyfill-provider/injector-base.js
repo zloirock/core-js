@@ -57,6 +57,8 @@ import {
   settleMethodCallGuard,
   sequenceExpression,
   variableDeclaration,
+  primitiveLookupShape,
+  primitiveLookupShapes,
 } from './render.js';
 
 // Localize allocator-owned refs used only in parameter/field expressions. The final tree
@@ -1135,6 +1137,7 @@ export function collectInjectorCensus(program, {
   pureNames = EMPTY_NAME_SET,
   memoReuse = false,
   memoActivations = null,
+  uniqueName = null,
 } = {}) {
   const usedNames = new Set();
   const memberReads = new Set();
@@ -1159,10 +1162,14 @@ export function collectInjectorCensus(program, {
   const memoDeclarations = [];
   const memoSequences = [];
   const objectCaptures = [];
+  let primitiveCalls;
   let exportedRefNames = null;
   const memberKeys = memberKeyNamesReducer();
   // eslint-disable-next-line max-statements -- one final-tree census keeps liveness and positional memo facts together
   walkAstNodes({ root: program, visit(node, parent, key, listKey) {
+    if (node.type === 'CallExpression' && node.callee.type === 'FunctionExpression' && primitiveLookupShapes.has(node.callee)) {
+      (primitiveCalls ??= []).push(node);
+    }
     // Normalize only our annotated call members in the existing final-tree walk.
     if ((node.type === 'CallExpression' || node.type === 'OptionalCallExpression')
       && node.callee?.object?.extra?.corejsMethodCallGuard) settleMethodCallGuard(node, callContext);
@@ -1316,6 +1323,24 @@ export function collectInjectorCensus(program, {
       ancestorListKeys.pop();
     }
   } });
+  if (primitiveCalls?.length > 1 && uniqueName && !programTopLevelIsRealm(program)) {
+    const groups = new Map();
+    for (const call of primitiveCalls) {
+      const shape = primitiveLookupShapes.get(call.callee);
+      if (!shape || primitiveLookupShape(call.callee) !== shape) continue;
+      const prior = groups.get(shape);
+      if (!prior) groups.set(shape, { first: call });
+      else {
+        if (!prior.name) {
+          prior.name = uniqueName('_getMethod');
+          function id() { return { type: 'Identifier', name: prior.name }; }
+          program.body.push({ ...prior.first.callee, type: 'FunctionDeclaration', id: id() });
+          prior.first.callee = id();
+        }
+        call.callee = { type: 'Identifier', name: prior.name };
+      }
+    }
+  }
   // an id-rooted member KEY reserves its name too - a slot-shaped spelling there is source
   // text, and the renumber must keep avoiding it
   for (const name of memberKeys.result().memberKeyNames) {

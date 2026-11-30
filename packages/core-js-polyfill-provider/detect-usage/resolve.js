@@ -14,6 +14,7 @@ import {
   ALWAYS_TRUTHY_OBJECT_NODES,
   computedKeyHasSideEffects,
   computedKeyStaticName,
+  isCallShape,
   isIdentifierPropValue,
   isRenderedProbeRead,
   aliasDeclScope,
@@ -197,6 +198,8 @@ import {
   symbolKeyToEntry,
 } from './globals.js';
 import { argIndexForParam, dropLeadingThisParam, nodeRangeContains } from '../resolve-node-type/base.js';
+
+export { isCallShape };
 
 // same ceiling as `resolve-node-type.MAX_DEPTH`; 10 is too low for cross-module alias chains. the bound
 // every alias-chain walk of this file shares: the key walks (`isSymbolSourcedKey` among them) and the
@@ -4106,10 +4109,6 @@ export function inlineCallReturnExpression(hop, {
   // bindings the walk cannot enumerate leaves the body unreadable and proves nothing
   return !body || !names || [...names].some(name => identifierReferencedInSubtree(body, name))
     ? null : { ...resolved, node: body, fromBody: true };
-}
-
-export function isCallShape(node) {
-  return node?.type === 'CallExpression' || node?.type === 'OptionalCallExpression';
 }
 
 // the spellings the invocation canon pairs DIRECTLY: a call, or a tagged template - its tag the

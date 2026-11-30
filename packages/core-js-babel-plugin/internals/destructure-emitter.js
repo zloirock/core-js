@@ -553,6 +553,7 @@ export default function createDestructureEmitter({
   t,
   adapter,
   generateRef,
+  instanceLookup,
   paramDefaultNeverOverridden = null,
   parameterCallSites = null,
   resolveStaticKey = null,
@@ -2215,7 +2216,7 @@ export default function createDestructureEmitter({
         return hostSlot(wrapAsExportIf(statement, exported));
       },
       read: (extraction, receiver) => hostSlot(markThrowingExtraction(t.callExpression(
-        injectPureImport(extraction.entry, extraction.hint),
+        instanceLookup(extraction.entry, extraction.hint, prop, extraction.key),
         [estreeToBabel(receiver)],
       ))),
     }).map(node => inheritSpan(estreeToBabel(node), declaration.node));
@@ -3522,7 +3523,7 @@ export default function createDestructureEmitter({
         : keyReadPlan.reuseReceiver ? t.identifier(unwrapRuntimeExpr(keyReadPlan.receiver).name)
         : discarded ? null : keyReadPlan.exported ? generateRef(prop.scope, prop.node) : generateLocalRef(prop.scope);
       let read = kind === 'instance'
-        ? t.callExpression(injectPureImport(entry, hintName), [t.cloneNode(receiverRef)])
+        ? t.callExpression(instanceLookup(entry, hintName, prop), [t.cloneNode(receiverRef)])
         : t.cloneNode(injectPureImport(entry, hintName));
       // the bound name registers as the static's alias, as an extraction's does: a later call off it
       // narrows by the static's known return (`from(x).at(-1)`)
@@ -3635,7 +3636,7 @@ export default function createDestructureEmitter({
       // the polyfill `_m(receiver)` re-references the receiver (the residual reads it too). the planner
       // (`planSideEffectKeyStrategy`) already admitted only re-referenceable receivers, so clone directly -
       // no local re-check (a duplicate gate here once drifted from the planner and left a literal native)
-      polyfillValue = markThrowingExtraction(t.callExpression(injectPureImport(entry, hintName), [t.cloneNode(receiverArg)]));
+      polyfillValue = markThrowingExtraction(t.callExpression(instanceLookup(entry, hintName, prop), [t.cloneNode(receiverArg)]));
       // the clone stays LIVE: the default arm is code the source runs when the dispatch answers
       // undefined, so a claim inside it is polyfilled like any other (`m = _flat(recv) === void 0
       // ? (_push(log).call(log, 'dead'), 0) : m` - the other leg's own answer)
@@ -3975,7 +3976,7 @@ export default function createDestructureEmitter({
       // mark handled so a re-visit (babel re-crawls after the insertAfter mutation) doesn't append a
       // second identical overwrite
       skippedNodes.add(prop.node);
-      const overwriteCall = markThrowingExtraction(t.callExpression(injectPureImport(entry, hintName), [t.cloneNode(receiverNode)]));
+      const overwriteCall = markThrowingExtraction(t.callExpression(instanceLookup(entry, hintName, prop), [t.cloneNode(receiverNode)]));
       const overwriteRef = receiverPlan.fallback ? hostSlot(generateRef(prop.scope, prop.node)) : null;
       const overwriteValue = estreeToBabel(renderAssignmentOverwrite(receiverPlan, {
         call: hostSlot(overwriteCall),
@@ -4422,6 +4423,7 @@ export default function createDestructureEmitter({
     if (kind === 'instance' && keepKeyInResidual({ prop, kind, entry, hintName, declaration, plan: null, objectNode,
       typedNav: typedNavReceiver })) return true;
     const plan = planSideEffectKeyStrategy({
+      ctx: aliasCtxFromPath(prop),
       polyfillKind: kind,
       entry,
       prop: prop.node,
@@ -4864,7 +4866,7 @@ export default function createDestructureEmitter({
       // through the shared receiver copy: the kept-nav collapse of a chain-assign inside the
       // receiver is deferred and matches by NODE, so the copy this emit hands the helper has to
       // register for it in its own right (see the helper's own contract)
-      value = markThrowingExtraction(t.callExpression(injectPureImport(entry, hintName),
+      value = markThrowingExtraction(t.callExpression(instanceLookup(entry, hintName, prop, meta.key),
         [cloneReceiverForEmit({ t, collapse: collapseKeptNavValueNode, node: collapsedObj ?? objectNode, path: prop })]));
       // a `X || fallback` logical source (`{flat} = (c++, globalThis.self).Array.prototype || {}`) keeps each
       // operand live; the single-member gate above misses it, so collapse the proxy hop in the WRAPPED operands

@@ -12,7 +12,7 @@ class C extends Array {
   static inner() {
     class C extends _Map {
       static gather(x) {
-        return _Map$groupBy.call(this, x, y => y);
+        return _Map$groupBy(x, y => y);
       }
     }
     return C.gather([1, 2, 3]);

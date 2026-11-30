@@ -4,7 +4,7 @@ import _URIError$isError from "@core-js/pure/actual/uri-error/is-error";
 import URIErr from "@core-js/pure/actual/uri-error/constructor";
 class MyURIError extends URIErr {
   static probe(x) {
-    return _URIError$isError.call(this, x);
+    return _URIError$isError(x);
   }
 }
 [MyURIError.probe("hi"), new MyURIError("bad URI")];

@@ -5,7 +5,12 @@ import type { ModuleName, Target, TargetVersion } from './shared.js'
 
 type BuiltInDefinitions = {
   globals: {[name: string]: any},
-  statics: {[className: string]: {[member: string]: any}},
+  statics: {[className: string]: {[member: string]: {
+    global?: any,
+    pure?: any,
+    /** Entry namespace, present only when it differs from the receiving constructor. */
+    namespace?: string,
+  }}},
   instance: {[member: string]: any},
 };
 
@@ -27,6 +32,8 @@ type ReturnTypeHint = {
   resolved?: ReturnTypeHint | ReturnTypeDirective,
   /** zero-based indices of arguments the method mutates in place (e.g. `Object.assign` -> `[0]`) */
   mutatesArgument?: readonly number[],
+  /** The standard static method uses its call receiver, e.g. the constructor for Array.from. */
+  usesReceiver?: true,
   /** zero-based index of the argument the method returns unchanged (e.g. `Object.freeze` -> `0`) */
   returnsArgument?: number,
   /** the spec return admits `undefined` / `null` (`Array#find`, `RegExp#exec`, `Object.getOwnPropertyDescriptor`, ...) */

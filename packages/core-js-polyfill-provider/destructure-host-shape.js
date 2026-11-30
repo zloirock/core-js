@@ -98,9 +98,12 @@ import {
   objectExpression,
   objectPattern,
   objectProperty,
+  objectGetter,
   nullFirstGuardTest,
   renderCtorIdentityNarrow,
   renderInstanceDefaultGuard,
+  renderInstanceLookup,
+  renderNativeGet,
   renderKeyedDestructureRead,
   renderObjectRestAfterRead,
   renderPositionalDestructurePlan,
@@ -1438,10 +1441,12 @@ function renderRetainedDefaultCapture(plan, {
   const mutable = flagName ? [variableDeclarator(flag(), valueLiteral(false))] : [];
   const declarations = [];
   const assignments = [];
+  function bind(target, source) {
+    if (plan.assignment) assignments.push(assignmentExpression('=', target, source));
+    else declarations.push(variableDeclarator(target, source));
+  }
   function consume(pattern, ref, entries, keyPath = []) {
-    const coerce = objectPattern([]);
-    if (plan.assignment) assignments.push(assignmentExpression('=', coerce, ref()));
-    else declarations.push(variableDeclarator(coerce, ref()));
+    bind(objectPattern([]), ref());
     for (const prop of pattern.properties) {
       const slot = synthPropDedupKey(prop, plan.ctx);
       const entry = entries.find(item => item.slot === slot || item.prop === prop
@@ -1449,13 +1454,15 @@ function renderRetainedDefaultCapture(plan, {
         || item.key === resolveKey({ node: prop.key, computed: prop.computed, ...plan.ctx, keepsKeyNode: true }));
       if (!entry) return false;
       let source = ref();
+      let target = null;
       let targetProp = prop;
       let keyEffects = [];
       const instance = entry.instance ?? (entry.child?.kind === 'instance' ? entry.child : null);
       if (instance) {
-        const read = callExpression(identifier(injectImport(instance.entry, instance.hintName)), [ref()]);
         // The source key stays in the native pattern; the literal carries only its stable spelling.
         const literalKey = resolveKey({ node: prop.key, computed: prop.computed, ...plan.ctx, keepsKeyNode: true });
+        const lookup = renderInstanceLookup(instance.entry, instance.hintName, plan.ctx?.path, adapter, injectImport, literalKey);
+        const read = callExpression(lookup, [ref()]);
         const stableKey = entry.symbolKey
           ? identifier(injectImport(entry.symbolKey.entry, entry.symbolKey.hintName)) : valueLiteral(literalKey);
         if (prop.computed && computedKeyHasSideEffects(prop, plan.ctx)) {
@@ -1463,10 +1470,24 @@ function renderRetainedDefaultCapture(plan, {
           keyEffects = observableSequenceElements([...prefix, tail], plan.ctx).map(embed);
           targetProp = { ...prop, key: sourceNode(stableKey) };
         }
-        const pureObject = instance.entry === 'get-iterator-method'
-          ? objectExpression([objectProperty(stableKey, read, { computed: true })])
-          : objectExpression([objectProperty(valueLiteral(literalKey), read)]);
-        source = plan.supplied ? pureObject : conditionalExpression(flag(), pureObject, ref());
+        if (lookup.type === 'Identifier') {
+          const pureObject = instance.entry === 'get-iterator-method'
+            ? objectExpression([objectProperty(stableKey, read, { computed: true })])
+            : objectExpression([objectProperty(valueLiteral(literalKey), read)]);
+          source = plan.supplied ? pureObject : conditionalExpression(flag(), pureObject, ref());
+        } else {
+          // The default dispatches; a supplied receiver keeps its native Get in this slot.
+          // A native pattern with a private index retains defaults and target reference order.
+          const selected = plan.supplied ? read : conditionalExpression(flag(), read, renderNativeGet(ref(), stableKey));
+          if (prop.value.type === 'Identifier') {
+            target = embed(prop.value);
+            source = selected;
+          } else {
+            target = objectPattern([objectProperty(valueLiteral(0), embed(prop.value))]);
+            source = objectExpression([objectGetter(valueLiteral(0), selected)]);
+          }
+          if (prop.computed && !keyEffects.length) keyEffects = observableSequenceElements([prop.key], plan.ctx).map(embed);
+        }
         claimProperties?.([prop, targetProp], false);
       } else if (entry.child.kind === 'object' && (prop.value?.type === 'ObjectPattern')) {
         const innerName = (plan.assignment ? mintDeclaredRef : mintRef)();
@@ -1477,8 +1498,7 @@ function renderRetainedDefaultCapture(plan, {
         const mirrored = objectExpression([objectProperty(valueLiteral(entry.key), pureValue)]);
         const value = plan.supplied ? mirrored : conditionalExpression(flag(), mirrored, ref());
         const capture = objectPattern([objectProperty(embed(prop.key), inner(), { computed: prop.computed })]);
-        if (plan.assignment) assignments.push(assignmentExpression('=', capture, value));
-        else declarations.push(variableDeclarator(capture, value));
+        bind(capture, value);
         if (!consume(prop.value, inner, entry.child.entries, [...keyPath, entry.key])) return false;
         continue;
       } else if (entry.child.kind === 'polyfill' || entry.child.pure || entry.readPure
@@ -1488,16 +1508,13 @@ function renderRetainedDefaultCapture(plan, {
           keyEffects = observableSequenceElements([...prefix, tail], plan.ctx).map(embed);
           targetProp = { ...prop, key: sourceNode(identifier(injectImport(entry.symbolKey.entry, entry.symbolKey.hintName))) };
         }
-        const tree = { kind: 'object', entries: [entry] };
-        const mirrored = renderSynthTree(tree, synthContext, keyPath);
+        const mirrored = renderSynthTree({ kind: 'object', entries: [entry] }, synthContext, keyPath);
         source = plan.supplied ? mirrored : conditionalExpression(flag(), mirrored, ref());
         claimProperties?.(plan.target.claimedProperties.filter(item => item === prop || item === entry.child.prop), false);
         if (entry.readPure) claimProperties?.([prop, targetProp], false);
       }
       if (keyEffects.length) source = sequenceExpression([...keyEffects, source]);
-      const singleton = embed({ ...pattern, properties: [targetProp] });
-      if (plan.assignment) assignments.push(assignmentExpression('=', singleton, source));
-      else declarations.push(variableDeclarator(singleton, source));
+      bind(target ?? embed({ ...pattern, properties: [targetProp] }), source);
     }
     return true;
   }
@@ -1843,7 +1860,9 @@ function planRetainedObjectCaptureShape({
     resolvePure,
     adapter,
   }) : null;
-  const narrow = guardedPlan && !guardedPlan.bail
+  const presence = resolvedMeta?.inheritedFallbackOwner && pattern.properties.includes(prop) && resolvePure?.(resolvedMeta, hostPath);
+  const narrow = presence ? { missingKey: resolvedMeta.key, staticPure: presence }
+    : guardedPlan && !guardedPlan.bail
     && (guardedRealm || guardedFallback || guardedPlan.instanceFallback?.kind === 'instance') ? guardedPlan : null;
   const rest = pattern.properties.find(isRestProperty);
   if (rest && kind === 'instance') return null;
@@ -2245,7 +2264,7 @@ function planRetainedObjectCaptureShape({
       }),
     }) : null;
   if ((consumed || rest) && kind !== 'instance' && !primaryStatic && !narrow) return null;
-  const retainedStatic = (consumed || rest ? !!primaryStatic : kind === 'static' || kind === 'global')
+  const retainedStatic = !presence && (consumed || rest ? !!primaryStatic : kind === 'static' || kind === 'global')
     && (!assignment || target?.type === 'Identifier' || consumed && target?.type === 'ObjectPattern' || ((keyOrderSplit || rest || consumed)
       && !!memberTargetTakesExtraction(prop.value, { hostPattern: hostPath?.node?.left, prop })))
     && pattern.properties.includes(prop)
@@ -2424,6 +2443,9 @@ export function renderRetainedObjectCapture(plan, {
   sourceNode = node => node,
   renderDefaultGuard = renderInstanceDefaultGuard,
 }) {
+  function instanceRead(receiver) {
+    return callExpression(renderInstanceLookup(entry, hintName, ctx?.path, ctx?.adapter, injectImport, plan.primaryKey), [receiver]);
+  }
   function binding(prop, target, effects = [], keepsKey = !!plan.rest && !prop.computed) {
     return bind ? bind(prop, target, keepsKey, effects) : embed(target);
   }
@@ -2536,7 +2558,7 @@ export function renderRetainedObjectCapture(plan, {
       coerceReceiver: !!init && plan.innerPlan.coerceReceiver,
       receiverAlreadyEvaluated: !init,
     }, init).expression : plan.capture.inlineLeaf ? receiver => assignmentExpression('=',
-      binding(plan.capture.leaf, plan.capture.leaf.value), callExpression(identifier(injectImport(entry, hintName)), [receiver])) : null,
+      binding(plan.capture.leaf, plan.capture.leaf.value), instanceRead(receiver)) : null,
   });
   entry = plan.primaryPure?.entry ?? entry;
   hintName = plan.primaryPure?.hintName ?? hintName;
@@ -2655,7 +2677,7 @@ export function renderRetainedObjectCapture(plan, {
       // The guarded plan owns the static branch and its instance or native fallback.
       let read = plan.narrow
         ? renderCtorIdentityNarrow(plan.narrow, memberFromKeyName(ref(), plan.primaryKey), { injectImport, spellRecv: ref })
-        : callExpression(identifier(injectImport(entry, hintName)), [ref()]);
+        : instanceRead(ref());
       if (defaulted) {
         const memo = mintDeclaredRef();
         read = renderDefaultGuard({
@@ -2686,14 +2708,13 @@ export function renderRetainedObjectCapture(plan, {
       if (plan.retainedStatic && plan.primaryPure?.kind !== 'global' && target.type === 'Identifier') {
         noteStaticAlias?.(target.name, entry);
       }
-      const pure = plan.narrow ? null : identifier(injectImport(entry, hintName));
       // The guarded plan owns the static branch and its instance or native fallback.
       let read = plan.narrow ? renderCtorIdentityNarrow(
         plan.narrow,
         memberFromKeyName(ref(), plan.primaryKey),
         { injectImport, spellRecv: ref },
       )
-        : plan.retainedStatic ? pure : callExpression(pure, [ref()]);
+        : plan.retainedStatic ? identifier(injectImport(entry, hintName)) : instanceRead(ref());
       if (defaulted && (!plan.retainedStatic || plan.narrow)) {
         const memo = mintDeclaredRef();
         read = renderDefaultGuard({ assignedRef: identifier(memo), call: read, reread: identifier(memo),

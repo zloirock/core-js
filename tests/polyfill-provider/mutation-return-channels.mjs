@@ -34,8 +34,15 @@ for (const [value, tail] of [['value', ''], ['[value]', '[0]'], ['{ value }', '.
     `${ prefix } function pick(value) { return ${ value }; } invoke(pick, null, [Array])${ tail }.from = patched; Array.from([1]);`]);
 }
 rows.push(
-  ['selected argument inside a returned container',
-    'function box(value) { return [value]; } box(flag ? Array : Object)[0].from = patched; Array.from([1]);'],
+  [
+    'definite argument inside a returned container',
+    'function box(value) { return [value]; } box(Array)[0].from = patched; Array.from([1]);',
+  ],
+  [
+    'selected argument inside a returned container',
+    'function box(value) { return [value]; } box(flag ? Array : Object)[0].from = patched; Array.from([1]);',
+    true,
+  ],
   ['caller shadow does not capture a free return',
     'function pick() { return Array; } function run(Array) { pick.apply(null, []).from = patched; } run({}); Array.from([1]);'],
   ['nested return keeps declaration scope',
@@ -250,11 +257,12 @@ for (const [emitter, transform] of transforms) {
       'const source = [Array]; function install([{}]) { arguments[0][0] = {}; } install(source);'
         + ' const [{ from }] = source; from([1]);', false],
   ]) check(`${ emitter }: container read ${ label }`, (await transform(source)).includes(`/array/${ entry }`), expected);
-  for (const [label, source] of rows) {
+  // A write to one of two owners leaves the other eligible for a fallback.
+  for (const [label, source, needsFallback = false] of rows) {
     let output = source;
     for (let pass = 1; pass <= 2; pass++) {
       output = await transform(output);
-      check(`${ emitter }: pass ${ pass }: ${ label }`, output.includes('/array/from'), false);
+      check(`${ emitter }: pass ${ pass }: ${ label }`, output.includes('/array/from'), needsFallback);
     }
   }
   // An unknown actual argument is not the free global sharing the parameter's spelling.

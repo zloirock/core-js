@@ -1,11 +1,23 @@
+import { memberWriteReceiverPath } from './resolve-node-type/class-member-shapes.js';
+import { inheritedMethodReadsStatic, inheritedThisCaptures } from './detect-usage/mutations.js';
 import knownBuiltInReturnTypes from '@core-js/compat/known-built-in-return-types' with { type: 'json' };
-import { entryToGlobalHint, hasNarrowEntry } from './index.js';
+import { entryToGlobalHint, hasNarrowEntry, hasStaticDefinitionKey } from './index.js';
 import {
   anchorPathScope,
   peelSkippableWrapperPath,
   allProxySelectingInit,
   argumentOverridesSlot,
   cachedContainerPaths,
+  classStaticCallSlot,
+  classStaticSlotMember,
+  privateNameSpelling,
+  privateStaticSlotMember,
+  isTSTypeOnlyIdentifierPath,
+  CLASS_DATA_FIELD_TYPES,
+  closedCallableReferences,
+  isMemberAccessNode,
+  memberReadKeyName,
+  foldedPropertyKeyName,
   callPairing,
   climbTransparentWrapperPath,
   collectParamBindingNames,
@@ -16,12 +28,14 @@ import {
   forOfHeadElements,
   forXHeadLoopPath,
   getTypeArgs,
+  guardLiteralValue,
   hoistedBindingVisibleInScope,
   hoistedDeclarationInScope,
   hopAnchorStart,
   isDestructurePattern,
   isInUpdateOperand,
   isMemberMutationContext,
+  isMemberWriteOnlyContext,
   isSloppyAtPath,
   initializerReachesRead,
   isNullLiteralNode,
@@ -33,11 +47,17 @@ import {
   ownerWritePathIndex,
   patternSlotCertainDefault,
   pathOfNode,
+  positionDisposition,
+  POSITION_CONSUMES,
+  readStepIsDeferred,
+  isThisRebinding,
+  varInitDominatesUsage,
   memberChainKeys,
   nodePositionKey,
   walkPatternIdentifiers,
   positionalElementPath,
   POSSIBLE_GLOBAL_OBJECTS,
+  peelChainAssignmentDeep,
   peelParenAndTSParentPath,
   peelParenAndTSSlotChild,
   peelZeroArgIifeReturn,
@@ -72,6 +92,7 @@ import {
   CONSTRUCTOR_ALIASES,
   GENERATOR_LIKE_NAMES,
   MAX_DEPTH,
+  EXTENDS_CHILD_RESOLVERS,
   PATTERN_WRAPPERS,
   $Primitive,
   PROMISE_SYNONYMS,
@@ -100,7 +121,13 @@ import {
 } from './resolve-node-type/ast-shapes.js';
 import { pairedDefaultArm } from './detect-usage/destructure.js';
 import { isKnownGlobalName, staticReceiverHint } from './detect-usage/globals.js';
-import { computedKeyWellKnownSymbolName, decidedLiveOperandKey, pureEntryTarget, pureInstanceMethod } from './detect-usage/resolve.js';
+import {
+  computedKeyWellKnownSymbolName,
+  decidedLiveOperandKey,
+  pureEntryTarget,
+  pureInstanceMethod,
+  resolveKey,
+} from './detect-usage/resolve.js';
 import { createAwaited } from './resolve-node-type/awaited.js';
 import { createBindingAnalysis } from './resolve-node-type/binding-analysis.js';
 import { createCallResolution } from './resolve-node-type/call-resolution.js';
@@ -832,12 +859,15 @@ function createResolveNodeType(babelNodeType, t, {
     const adapter = getDecisionAdapter();
     if (adapter?.isOptedOut?.(node)) return null;
     const test = unwrapRuntimeExpr(node[testKey]);
-    // This decision can drive a pure fold, so only a direct literal/read may stand in the test slot.
-    // Effects inside an alias initializer have already run at its declaration and remain in the tree.
-    if (test?.type !== 'Identifier' && literalExactValue(test) === null) return null;
-    const anchored = anchorPathScope(path);
-    const value = resolveComputedKeyName(test, anchored.scope, literalExactValue, false, anchored);
-    if (value === null) return null;
+    // A pure fold may erase the test. Scalar comparisons have no runtime reads or conversions with effects.
+    let value = test?.type === 'BinaryExpression' ? guardLiteralValue(test) : undefined;
+    if (value === undefined) {
+      // Effects in an alias initializer stay at its declaration.
+      if (test?.type !== 'Identifier' && literalExactValue(test) === null) return null;
+      const anchored = anchorPathScope(path);
+      value = resolveComputedKeyName(test, anchored.scope, literalExactValue, false, anchored);
+      if (value === null) return null;
+    }
     const truthy = !!value;
     if (node.type !== 'LogicalExpression') {
       return { skip: truthy ? 'alternate' : 'consequent', fold: truthy ? 'consequent' : 'alternate', substituted: false };
@@ -1245,6 +1275,9 @@ function createResolveNodeType(babelNodeType, t, {
     return referencesInScope(binding, path, name, closed);
   }
   const callerBindings = { getBinding: getScopeBinding, collectBindingReferences: scopedBindingReferences };
+  function unusedCallableValue(path) {
+    return closedCallableReferences(path, callerBindings)?.every(valueIsDroppedAt) === true;
+  }
   let returnReads = new WeakMap();
   let returnSlotMembers = new WeakMap();
   function returnedObjectStaysLocal(fn, anchor, literal, key = null) {
@@ -2289,7 +2322,9 @@ function createResolveNodeType(babelNodeType, t, {
   // outputs. service deps from `binding-analysis` are already destructured; the rest are
   // factory function decls (hoisted) or pure imports
   const closureAnalysisCluster = createClosureAnalysis({
+    staticReceiverCaptures,
     returnedObjectStaysLocal,
+    unusedCallableValue,
     resolveComputedKeyName,
     installedMethodWriteReceiver: (...args) => classFieldsCluster.installedMethodWriteReceiver(...args),
     resolveStaticCalleePair,
@@ -3205,7 +3240,6 @@ function createResolveNodeType(babelNodeType, t, {
     arrayGuardHasLocalInputs,
     blockAlwaysExits,
     canFallThrough,
-    KNOWN_CONSTRUCTORS,
     KNOWN_STATIC_TYPE_GUARDS,
     babelBindingAdapter,
     staticPairFromPolyfillBinding,
@@ -3332,6 +3366,8 @@ function createResolveNodeType(babelNodeType, t, {
   // re-assign to fresh WeakMap in reset, (c) use ONLY node-identity / NodePath as keys -
   // never strings (file paths / type names) which can collide across parses
   function reset(options) {
+    inheritedFamilies = null;
+    inheritedCaptures = null;
     returnReads = new WeakMap();
     returnSlotMembers = new WeakMap();
     returnTypeCluster.reset();
@@ -4353,10 +4389,498 @@ function createResolveNodeType(babelNodeType, t, {
     return isDefinitelyObject(resolveNodeType(path)) || operand !== path && isDefinitelyObject(resolveNodeType(operand));
   }
 
+  // A heritage shared by a closed call and an extracted method must supply the method on the class itself.
+  let inheritedFamilies;
+  let inheritedCaptures;
+  function inheritedKey(node, path) {
+    return path && resolveKey({
+      node,
+      computed: true,
+      scope: path.scope,
+      path,
+      adapter: getDecisionAdapter() ?? babelBindingAdapter,
+      resolveStaticKey: resolveClaimableComputedKeyName,
+      requireInitialized: true,
+    });
+  }
+  function staticReceiverCaptures(program) {
+    const seeds = inheritedThisCaptures(program.node);
+    if (!seeds) return null;
+    if (inheritedCaptures?.seeds !== seeds) {
+      const owners = new WeakMap();
+      const keys = new WeakMap();
+      const declarations = new WeakSet();
+      for (const [decl, method] of seeds) {
+        const reads = keys.get(method) ?? new Set();
+        keys.set(method, reads);
+        const pending = [pathOfNode(program, decl)];
+        for (const declaration of pending) {
+          if (!declaration || declaration.parentPath?.node.kind !== 'const' || declarations.has(declaration.node)) continue;
+          declarations.add(declaration.node);
+          for (const ref of scopedBindingReferences(declaration, declaration.node.id.name) ?? []) {
+            if (!varInitDominatesUsage({ declaratorNode: declaration.node, usagePath: ref, kind: 'const' })) continue;
+            const use = peelParenAndTSParentPath(ref);
+            if (use?.node.type === 'VariableDeclarator' && use.node.id.type === 'Identifier'
+              && unwrapRuntimeExpr(use.node.init) === ref.node) pending.push(use);
+            if (!isMemberAccessNode(use?.node) || unwrapRuntimeExpr(use.node.object) !== ref.node) continue;
+            owners.set(ref.node, method);
+            const key = memberReadKeyName(use.node) ?? inheritedKey(use.node.property, use);
+            if (key === null || hasStaticDefinitionKey(key)) reads.add(key);
+          }
+        }
+      }
+      inheritedCaptures = { seeds, owners, keys, declarations };
+    }
+    return inheritedCaptures;
+  }
+  function inheritedFamilyEscapes(path, carried, handedOut) {
+    if (!path) return null;
+    const holder = peelParenAndTSParentPath(path);
+    if (holder?.node?.type === 'VariableDeclarator' && unwrapRuntimeExpr(holder.node.init) === path.node
+      && holder.node.id.type === 'Identifier') {
+      const refs = scopedBindingReferences(holder, holder.node.id.name);
+      const bases = refs?.filter(ref => unwrapRuntimeExpr(peelParenAndTSParentPath(ref)?.node.superClass) === ref.node);
+      if (bases?.some(ref => inheritedFamilyEscapes(ref, carried, handedOut))) return true;
+      return bases?.length && bases.length === refs.length ? false : null;
+    }
+    if (!holder || unwrapRuntimeExpr(holder.node.superClass) !== path.node) return null;
+    const cls = anchorPathScope(holder);
+    if (handedOut(cls.node)) return true;
+    inheritedFamilies ??= new WeakMap();
+    if (!inheritedFamilies.has(cls.node)) {
+      const program = findProgramPath(cls);
+      const direct = new Set();
+      const held = new Set();
+      const captures = staticReceiverCaptures(program);
+      function mayReadCarried(key) {
+        if (key && typeof key !== 'string') key = inheritedKey(key.property, pathOfNode(cls, key));
+        return key === null || carried(key);
+      }
+      function readsStatic(method) {
+        if (inheritedMethodReadsStatic(program, method, mayReadCarried)) return true;
+        const keys = captures?.keys.get(unwrapRuntimeExpr(method.value) ?? method);
+        if (keys) for (const key of keys) if (mayReadCarried(key)) return true;
+        return false;
+      }
+      // Return the write index when a store between the receiver and its defining class can expose the inherited method.
+      function overrideWriteIndex(sub, owner, key, read) {
+        const writes = programCensus(program).writesByField;
+        if (!writes.has(key) && !writes.has(null)) return null;
+        const keys = [key];
+        let ancestors;
+        for (let step = sub, i = 0; step; step = (ancestors ??= classAncestorPaths(sub))[i++]) {
+          const parent = (step.path ?? step).parentPath?.node;
+          const decl = parent?.type === 'VariableDeclarator' ? parent : step.node;
+          if (isWrittenContainerSlot(decl.id?.name, keys, decl, read, read?.node.object)) return writes;
+          if (step.node === owner) return null;
+        }
+        return writes;
+      }
+      const relevant = cls.node.body.body.some(readsStatic);
+      const descendants = relevant && collectClassDescendantPaths(cls, program);
+      const slots = { keyOf: member => foldedPropertyKeyName(member) ?? inheritedKey(member.key, pathOfNode(cls, member.key)) };
+      function classRefs(sub) {
+        const value = sub.node.type === 'ClassExpression' ? peelParenAndTSParentPath(sub) : sub;
+        const name = value?.node.type === 'VariableDeclarator' || value === sub ? classBindingName(sub) : null;
+        return name ? scopedBindingReferences(value, name) : [sub];
+      }
+      let selections;
+      let receiverReads;
+      let inheritedSlots;
+      // Static-family proofs consume only the member identity. Remember the result on every
+      // intervening class so repeated reads in successive initializers share their ancestor walk.
+      function inheritedSlot(base, key) {
+        const cache = memoize(inheritedSlots ??= new Map(), key, () => new WeakMap());
+        if (!cache.has(base.node)) {
+          const visited = new Set();
+          const slot = findClassMember({ classPath: base, name: key, isStatic: true, visited, inheritedSlots: cache, indexKnown: true });
+          cache.set(base.node, slot);
+          for (const owner of visited) cache.set(owner, slot);
+        }
+        return cache.get(base.node)?.member ?? null;
+      }
+      // Both alternatives of a selected home can inherit the same concrete method.
+      function selectedSuperSlot(home, key) {
+        const source = resolveRuntimeExpression(home.get('superClass'));
+        if (!SELECTION_TEST_FIELDS[source.node?.type]) return;
+        const [left, right] = EXTENDS_CHILD_RESOLVERS[source.node.type](source.node).map(node => {
+          const owner = resolveExpressionToClassPath(pathOfNode(source, node));
+          return owner && inheritedSlot(owner, key);
+        });
+        return left && left.node === right?.node ? left : undefined;
+      }
+      function receiverCall(value) {
+        const parent = peelParenAndTSParentPath(value);
+        return isMemberAccessNode(parent?.node) ? peelParenAndTSParentPath(parent) : parent;
+      }
+      function aliasOnlyWrites(decl) {
+        if (decl.node.type !== 'VariableDeclarator' || decl.parentPath?.node.kind !== 'const'
+          || decl.node.id.type !== 'Identifier') return false;
+        return scopedBindingReferences(decl, decl.node.id.name)?.every(ref => {
+          const member = peelParenAndTSParentPath(ref);
+          return isMemberAccessNode(member?.node) && unwrapRuntimeExpr(member.node.object) === ref.node
+            && isMemberWriteOnlyContext(member.node, member.parentPath?.node, member.parentPath?.parentPath?.node);
+        });
+      }
+      // Defining a property does not read the target's members. Object.defineProperty returns
+      // the target, so treat a held result like the original receiver.
+      function definedTarget(call) {
+        if (call?.node.type !== 'CallExpression') return null;
+        const hop = { node: call.node.callee, ctx: { scope: call.scope, path: call } };
+        const pair = resolveStaticCalleePair(hop, { method: 'defineProperty' });
+        return pair?.constructor === 'Object' ? unwrapRuntimeExpr(call.node.arguments[0]) : null;
+      }
+      function fieldExposesReceiver(sub, slot, use) {
+        if (memberUseIsDirectCall(use)) return true;
+        let value = unwrapRuntimeExpr(slot.value);
+        if (value?.type === 'CallExpression') value = definedTarget(pathOfNode(sub, value));
+        return value?.type === 'ThisExpression' || value?.type === 'Identifier' && value.name === sub.node.id?.name;
+      }
+      function classReceiverReads(sub, root) {
+        const roots = memoize(receiverReads ??= new WeakMap(), sub.node, () => new WeakMap());
+        return memoize(roots, root, () => {
+          const reads = [];
+          walkAstNodes({ root, visit });
+          function visit(node) {
+            const named = node.type === 'Identifier' && node.name === sub.node.id?.name;
+            if (!named && node.type !== 'ThisExpression' && node.type !== 'Super') return;
+            const ref = pathOfNode(sub, node);
+            if (!ref || named && (isTSTypeOnlyIdentifierPath(ref)
+              || getScopeBinding({ scope: ref.scope, path: ref, name: node.name })?.path?.node !== sub.node)) return;
+            let calls;
+            for (let child = ref, up = ref.parentPath; up?.node && child.node !== root; child = up, up = up.parentPath) {
+              if (up.node === root) break;
+              if (!named && isThisRebinding(up.node, child.node)) return;
+              if (readStepIsDeferred(up, child)) {
+                const caller = receiverCall(up);
+                const pair = caller && callPairing(caller.node);
+                if (pair && (pair.callee === up.node || pair.args?.some(arg => unwrapRuntimeExpr(arg) === up.node))) calls = [caller];
+                else {
+                  const refs = t.isArrowFunctionExpression(up.node) && closedCallableReferences(up, callerBindings);
+                  if (refs) {
+                    calls = refs.filter(site => !valueIsDroppedAt(site)).map(site => receiverCall(site) ?? site);
+                    if (!calls.length) return;
+                  } else {
+                    const parent = peelParenAndTSParentPath(up);
+                    if (!t.isArrowFunctionExpression(up.node) || parent?.node.type === 'AssignmentExpression'
+                      && isMemberAccessNode(parent.node.left)
+                      && unwrapRuntimeExpr(parent.node.left.object)?.type === 'ThisExpression'
+                      && (valueIsDroppedAt(parent) || unusedCallableValue(parent)
+                        || CLASS_DATA_FIELD_TYPES.has(peelParenAndTSParentPath(parent)?.node.type))) return;
+                  }
+                }
+              }
+            }
+            const use = peelParenAndTSParentPath(ref);
+            if (!use || aliasOnlyWrites(use)) return;
+            const access = isMemberAccessNode(use.node) && unwrapRuntimeExpr(use.node.object) === node;
+            if (access ? isMemberWriteOnlyContext(use.node, use.parentPath?.node, use.parentPath?.parentPath?.node)
+              : positionDisposition(use.node, node, use) === POSITION_CONSUMES) return;
+            for (const invocation of calls ?? [null]) reads.push({ use: access ? use : ref, receiver: node, invocation });
+          }
+          return reads;
+        });
+      }
+      // A store on an ordinary object cannot replace a constructor slot, even with an unknown key.
+      function constructorWrites(key) {
+        const census = programCensus(program);
+        const writes = census.writesByField.get(key);
+        if (!writes) return [];
+        return memoize(census.constructorWriteSites ??= new Map(), key, () => writes.flatMap(write => {
+          const receiver = memberWriteReceiverPath(write);
+          const owner = receiver?.node && resolveRuntimeExpression(receiver);
+          return t.isObjectExpression(owner?.node) ? [] : [{ write, receiver, owner }];
+        }));
+      }
+      let receiverStores;
+      function storesOnReceiver(sub, key) {
+        const sites = constructorWrites(key);
+        if (!sites.length) return sites;
+        const keys = memoize(receiverStores ??= new WeakMap(), sub.node, () => new Map());
+        return memoize(keys, key, () => sites.filter(({ owner }) => {
+          if (!t.isClass(owner?.node) || owner.node === cls.node || owner.node === sub.node) return true;
+          return descendants.nodes.has(owner.node) && collectClassDescendantPaths(owner, program)?.nodes.has(sub.node) !== false;
+        }));
+      }
+      function canCarry(sub, fact, ownOnly = false) {
+        if (sub.node === cls.node) return true;
+        const slot = findClassMember({ classPath: sub, name: fact.key, isStatic: true, ownOnly, read: fact.read })?.member;
+        if (!slot || slot.node === fact.member) return true;
+        const writes = overrideWriteIndex(sub, slot.parentPath.parentPath.node, fact.key, fact.read);
+        if (!writes) return false;
+        fact.writers ??= new WeakMap();
+        if (fact.read) {
+          const sites = memoize(fact.writers, sub.node, () => {
+            const owners = new Set([sub.node]);
+            for (const ancestor of classAncestorPaths(sub)) {
+              if (owners.has(slot.parentPath.parentPath.node)) break;
+              owners.add(ancestor.node);
+            }
+            return [...constructorWrites(fact.key), ...constructorWrites(null)].filter(({ receiver }) => {
+              return !receiver?.node || !classRefLandsOutside(receiver.node, receiver.scope, owners);
+            }).map(({ write }) => write.node);
+          });
+          return !noReassignmentReachesUsage({ reassignmentNodes: sites, usagePath: fact.read, bindingScopeNode: program.node });
+        }
+        return true;
+      }
+      function readsSelectedSlot(use, fact) {
+        const { node } = use;
+        if (fact.read) return node === fact.read.node;
+        const key = memberReadKeyName(node) ?? inheritedKey(node.property, use);
+        return (key === null || key === fact.key) && !valueIsDroppedAt(use)
+          && !isMemberWriteOnlyContext(node, use.parentPath?.node, use.parentPath?.parentPath?.node);
+      }
+      // A live receiver can reach its inherited slot through any callee. Prove an independent
+      // own method from its receiver uses; handing the receiver outside those slots stays open.
+      function receiverUsesSlot(sub, first, fact, base, definingClass = sub) {
+        // All roots in one field see the same installed members. Restart with distinct call
+        // positions only if a reachable dependency can be written during that evaluation.
+        const dynamic = storesOnReceiver(sub, null);
+        const shared = !fact.read && first.type !== 'StaticBlock' && !dynamic.length && !storesOnReceiver(sub, fact.key).length;
+        return (shared ? scan([new Set(), new Set()]) : null) ?? scan(null);
+        function writeReaches({ write, owner }, read) {
+          const anchor = t.isThisExpression(owner?.node) && resolveThisAnchor(owner);
+          const fresh = owner?.node === sub.node || anchor?.isStatic && anchor.classPath.node === sub.node
+            && Number.isFinite(classObjectMemberCluster.initializerPosition(owner, sub, true));
+          if (fresh && first.end <= write.node.start) {
+            const at = classObjectMemberCluster.initializerPosition(write, sub, true);
+            const element = sub.node.body.body[at];
+            const value = element?.type === 'StaticBlock' ? element : element?.value;
+            if (value && first.end <= value.start && value.start <= write.node.start) return false;
+          }
+          // A previous evaluation can already have installed a method on a surviving ancestor.
+          const scope = fresh ? sub.node : program.node;
+          return !noReassignmentReachesUsage({ reassignmentNodes: [write.node], usagePath: read, bindingScopeNode: scope });
+        }
+        function scan(common) {
+          const pending = [{ root: first, home: definingClass }];
+          for (const { root, point, seen, home, foreign = false } of pending) {
+            const visited = seen?.[+foreign];
+            if (visited?.has(root)) continue;
+            visited?.add(root);
+            for (const { use, receiver, invocation } of classReceiverReads(sub, root)) {
+              const { node } = use;
+              const read = point ?? invocation ?? use;
+              if (foreign && receiver.type !== 'Identifier') continue;
+              const parentUse = peelParenAndTSParentPath(use);
+              if (!point && (receiver === unwrapRuntimeExpr(root) && CLASS_DATA_FIELD_TYPES.has(parentUse?.node.type)
+                || parentUse?.node === unwrapRuntimeExpr(root) && definedTarget(parentUse) === receiver)) continue;
+              if (fact.read && fact.read.node !== read.node
+                || writeNeverRuns({ write: node, usagePath: use, adapter: getDecisionAdapter() })) continue;
+              const member = isMemberAccessNode(node);
+              const key = member && (memberReadKeyName(node) ?? inheritedKey(node.property, use));
+              const privateKey = member && privateNameSpelling(node.property);
+              const superRead = receiver.type === 'Super';
+              const parent = superRead && home.node !== sub.node ? resolveSuperClassPath(home) : base;
+              function visible() {
+                return superRead ? !parent || canCarry(parent, { ...fact, read }) : canCarry(sub, { ...fact, read }, true);
+              }
+              if (!member || key === null || !privateKey && key === fact.key) {
+                if (visible()) return true;
+                continue;
+              }
+              const writes = storesOnReceiver(sub, key);
+              if (writes.length || dynamic.length) {
+                if (common) return;
+                if (writes.some(store => writeReaches(store, read)) || dynamic.some(store => writeReaches(store, read))) {
+                  if (visible()) return true;
+                  continue;
+                }
+              }
+              let defining = privateKey ? home : sub;
+              let slot = null;
+              if (!superRead) {
+                if (privateKey) slot = privateStaticSlotMember(home.node, privateKey);
+                else if (key.startsWith('#')) slot = classStaticSlotMember(sub.node, key, { ...slots, readNode: read.node });
+                else {
+                  const own = findClassMember({ classPath: sub, name: key, isStatic: true, ownOnly: true, read, indexKnown: true });
+                  slot = own && own.member.node;
+                }
+              }
+              if (slot === null) {
+                const inherited = parent ? inheritedSlot(parent, key) : selectedSuperSlot(home, key);
+                slot = inherited && inherited.node;
+                if (inherited) defining = inherited.parentPath.parentPath;
+              }
+              if (!slot || slot.decorators?.length) {
+                if ((slot !== null || memberUseIsDirectCall(use)) && visible()) return true;
+                continue;
+              }
+              const fn = peelChainAssignmentDeep(slot.value ?? slot);
+              if (slot.kind === 'get' || t.isFunction(fn)) {
+                if (slot.kind !== 'get' && valueIsDroppedAt(use)) continue;
+                const caller = receiverCall(use);
+                const pair = caller && callPairing(caller.node);
+                const rebound = pair?.callee === node && !t.isArrowFunctionExpression(fn)
+                  && t.isObjectExpression(unwrapRuntimeExpr(pair.thisArg));
+                pending.push({ root: fn, point: read, seen: seen ?? common ?? [new Set(), new Set()], foreign: rebound, home: defining });
+              } else if (fieldExposesReceiver(sub, slot, use) && visible()) return true;
+            }
+          }
+          return false;
+        }
+      }
+      function initializationUsesSlot(sub, fact, base) {
+        for (const element of sub.node.body.body) {
+          const root = element.type === 'StaticBlock' ? element
+            : element.static && CLASS_DATA_FIELD_TYPES.has(element.type) && element.value;
+          if (root && !t.isFunction(unwrapRuntimeExpr(root)) && receiverUsesSlot(sub, root, fact, base)) return true;
+        }
+        return false;
+      }
+      // Follow a possible inherited method only while it survives every intervening override.
+      // Memoize classes and their const aliases per slot so joined choices stay linear.
+      function selectedClass(sub, fact, base = cls) {
+        if (initializationUsesSlot(sub, fact, base)) return true;
+        if (fact.seen.has(sub.node)) return false;
+        fact.seen.add(sub.node);
+        // The preceding class already established the inherited slot. Only this class can mask it here.
+        if (!canCarry(sub, fact, true)) return false;
+        let aliases;
+        return !fact.read && handedOut(sub.node) || classRefs(sub)?.some(ref => selectedUse(ref, sub, fact, aliases ??= new Set(), true));
+      }
+      function selectedUse(ref, sub, fact, seen, selected = false) {
+        let use = peelParenAndTSParentPath(ref);
+        while (use && EXTENDS_CHILD_RESOLVERS[use.node.type]?.(use.node)?.some(child => unwrapRuntimeExpr(child) === ref.node)) {
+          ref = use;
+          use = peelParenAndTSParentPath(ref);
+          selected = true;
+        }
+        const node = use?.node;
+        if (!node) return false;
+        if (unwrapRuntimeExpr(node.superClass) === ref.node) {
+          if (!selected) return false;
+          if (fact) return selectedClass(use, fact, sub);
+          selections ??= cls.node.body.body.filter(readsStatic).map(member => ({ member, key: slots.keyOf(member), seen: new Set() }));
+          return selections.some(slot => canCarry(sub, slot) && selectedClass(use, slot, sub));
+        }
+        if (fact && isMemberAccessNode(node) && unwrapRuntimeExpr(node.object) === ref.node) {
+          if (!readsSelectedSlot(use, fact)) return false;
+          // Only an override with a recorded write needs a proof at this particular read.
+          return !!fact.read || !fact.writers || selectedClass(cls, { ...fact, read: use, seen: new Set() });
+        }
+        if (node.type !== 'VariableDeclarator' || use.parentPath?.node.kind !== 'const'
+          || node.id.type !== 'Identifier' || unwrapRuntimeExpr(node.init) !== ref.node) return false;
+        if (seen.has(node)) return false;
+        seen.add(node);
+        return scopedBindingReferences(use, node.id.name)?.some(next => varInitDominatesUsage({
+          declaratorNode: node,
+          usagePath: next,
+          kind: 'const',
+        }) && selectedUse(next, sub, fact, seen, selected));
+      }
+      let otherReads;
+      // An anonymous class stored in a container has no closed set of callers.
+      const escapes = relevant && (!descendants || descendants.paths.some(sub => {
+        if (handedOut(sub.node)) return true;
+        let seen;
+        const refs = new Set(classRefs(sub));
+        for (const ref of refs) {
+          const access = peelParenAndTSParentPath(ref);
+          if (isMemberAccessNode(access?.node)) {
+            if (unwrapRuntimeExpr(access.node.object) !== ref.node
+              || isMemberWriteOnlyContext(access.node, access.parentPath?.node, access.parentPath?.parentPath?.node)) continue;
+            const key = memberReadKeyName(access.node) ?? inheritedKey(access.node.property, access);
+            if (record(access, key, memberUseIsDirectCall(access))) return true;
+          } else if (access) {
+            const pattern = bindingAnalysisCluster.receiverDestructurePattern(ref);
+            if (pattern?.type === 'ObjectPattern') {
+              if (pattern.properties.some(prop => {
+                if (prop.type === 'RestElement') {
+                  // Object rest copies own enumerable fields only.
+                  return sub.node.body.body.some(field => field.static && unwrapRuntimeExpr(field.value)?.type === 'FunctionExpression'
+                    && readsStatic(field) && pattern.properties.every(other => !other.key || slots.keyOf(other) !== slots.keyOf(field))
+                    && record(access, slots.keyOf(field), false, true));
+                }
+                const source = pathOfNode(program, prop);
+                const value = prop.value?.type === 'AssignmentPattern' ? prop.value.left : prop.value;
+                const used = !value?.name || !scopedBindingReferences(source, value.name, { closed: true })?.every(valueIsDroppedAt);
+                return record(source, slots.keyOf(prop), false, used);
+              })) return true;
+            } else if (access.node.type === 'VariableDeclarator' && unwrapRuntimeExpr(access.node.init) === ref.node
+              && access.node.id.type === 'Identifier' && access.parentPath.node.kind === 'const') {
+              for (const next of scopedBindingReferences(access, access.node.id.name) ?? []) if (varInitDominatesUsage({
+                declaratorNode: access.node, usagePath: next, kind: 'const',
+              })) refs.add(next);
+            } else if (EXTENDS_CHILD_RESOLVERS[access.node.type]) {
+              if (selectedUse(ref, sub, null, seen ??= new Set())) return true;
+            } else if (!valueIsDroppedAt(ref) && classBindingRefClassifier(access.node, ref.node, ref) !== 'trivial'
+              && !getClassBindingClosure(sub, program)) {
+              // An untracked consumer can extract and rebind a method through the class value.
+              return true;
+            }
+          }
+        }
+        return false;
+
+        function record(access, key, called, patternUsed) {
+          let method = classStaticCallSlot(cls.node, key, false, slots);
+          // A subclass can hand out its own override. A later write or deletion can expose the base method again.
+          if (method && sub.node !== cls.node) {
+            const slot = findClassMember({ classPath: sub, name: key, isStatic: true, read: access })?.member;
+            if (slot && slot.node !== method) {
+              const owner = slot.parentPath.parentPath.node;
+              if (!overrideWriteIndex(sub, owner, key, access)) {
+                method = classStaticCallSlot(owner, key, false, slots);
+              }
+            }
+          }
+          if (!method && called && !getClassBindingClosure(sub, program)) return true;
+          if (method && called && closureAnalysisCluster.receiverMethodCall(sub, method, program).handedOut) return true;
+          if (!method || !readsStatic(method)) {
+            (otherReads ??= []).push({ sub, access, key, called, patternUsed });
+            return false;
+          }
+          if (called) direct.add(method);
+          else if (patternUsed ?? (!unusedCallableValue(access) && !valueIsDroppedAt(access))) held.add(method);
+          return direct.has(method) && held.has(method);
+        }
+      }));
+      // A subclass can call the extracted method through another static method or getter.
+      const indirect = !escapes && held.size && otherReads?.some(({ sub, access, key, called, patternUsed }) => {
+        const entry = findClassMember({ classPath: sub, name: key, isStatic: true, read: access })?.member;
+        if (!called && entry?.node.kind !== 'get'
+          && !(patternUsed ?? (!unusedCallableValue(access) && !valueIsDroppedAt(access)))) return false;
+        const root = patternUsed === undefined ? access.node : entry?.node.value ?? entry?.node;
+        if (!root) return false;
+        const base = resolveSuperClassPath(sub);
+        for (const member of held) {
+          if (receiverUsesSlot(sub, root, { member, key: slots.keyOf(member) }, base)) return true;
+        }
+        return false;
+      });
+      const initialized = !escapes && !indirect && held.size && descendants.paths.some(sub => {
+        const base = resolveSuperClassPath(sub);
+        return [...held].some(member => initializationUsesSlot(sub, { member, key: slots.keyOf(member) }, base));
+      });
+      inheritedFamilies.set(cls.node, !!(escapes || indirect || initialized));
+    }
+    return inheritedFamilies.get(cls.node);
+  }
+
   return {
     // Use the existing declaration-identity reference index for scoped provider decisions.
     collectBindingReferences: scopedBindingReferences,
     returnedObjectStaysLocal,
+    inheritedFamilyEscapes,
+    primeStaticReceiverClosures(program) {
+      const captures = staticReceiverCaptures(program);
+      if (!captures) return;
+      const classes = new Set();
+      for (const [, method, owner] of captures.seeds) if (captures.keys.get(method).size) classes.add(owner);
+      // A transformed sibling can pass its receiver to a generated helper. Classify the family on its source tree.
+      for (const owner of classes) {
+        const cls = pathOfNode(program, owner);
+        const descendants = cls && collectClassDescendantPaths(cls, program);
+        if (descendants) for (const sub of descendants.paths) getClassBindingClosure(sub, program);
+      }
+    },
+    staticThisIsClosed(path) {
+      const cls = anchorPathScope(path);
+      const program = findProgramPath(cls);
+      return collectClassDescendantPaths(cls, program)?.paths.every(sub => getClassBindingClosure(sub, program));
+    },
     descendantShadowsStatic: (path, key) => staticFieldShadowable(anchorPathScope(path), key, false, true),
     isObject,
     isString,

@@ -24,6 +24,7 @@ import {
 import { resolveImportPath } from '@core-js/polyfill-provider/helpers/path-normalize';
 import {
   renderInjectedImportNodes,
+  renderObjectAccessor,
   renderMemoActivation,
   identifier,
   variableDeclaration,
@@ -33,6 +34,7 @@ import { replaceNodeInTree } from './emit-shared.js';
 
 export default class ImportInjector extends ImportInjectorState {
   #rootScope = null;
+  #previousObjectAccessor;
 
   constructor({
     absoluteImports,
@@ -60,6 +62,7 @@ export default class ImportInjector extends ImportInjectorState {
     for (const [k, v] of snap.pure ?? EMPTY_MAP) this.pureImports.set(k, v);
     for (const n of snap.usedNames ?? EMPTY_ARR) this.usedNames.add(n);
     this.rehydrateUnusedSentinelNames(snap.unusedNames);
+    this.#previousObjectAccessor = snap.objectAccessorName;
     this.rehydrateSuffixState(snap.suffixState);
     this.rehydrateImportInfoByName(snap.importInfoByName);
     this.rehydrateReassignedBindings(snap.reassignedBindings);
@@ -86,6 +89,7 @@ export default class ImportInjector extends ImportInjectorState {
     }
     return {
       importStyle: this.importStyle,
+      objectAccessorName: this.objectAccessorName,
       globals: new Set(this.globalImports),
       globalPkgs: new Map(this.globalImportPackages),
       pure: new Map(this.pureImports),
@@ -99,6 +103,18 @@ export default class ImportInjector extends ImportInjectorState {
   }
 
   set rootScope(scope) { this.#rootScope = scope; }
+
+  // A sibling between pre and post can remove, change or shadow the declaration.
+  inheritedObjectAccessor(scope) {
+    const name = this.#previousObjectAccessor;
+    const binding = name && scope?.getBinding(name);
+    const fn = binding?.path?.node;
+    if (fn?.type !== 'FunctionDeclaration' || binding.path.parentPath?.node.type !== 'Program' || !binding.constant
+      || fn.async || fn.generator || fn.params.length || fn.body.body.length !== 1) return null;
+    const [statement] = fn.body.body;
+    return statement.type === 'ReturnStatement' && statement.argument?.type === 'Identifier'
+      && statement.argument.name === 'Object' ? name : null;
+  }
 
   isNameTaken(name) {
     return this.usedNames.has(name) || (this.#rootScope?.hasBinding(name) ?? false);
@@ -250,9 +266,6 @@ function dropOrphanedMemoDeclarations(program, census,
 // tree decides which minted names are live, the survivors renumber into canonical slots, the live
 // pure imports render behind the prologue and each ref declaration lands at its host's head
 export function flushIntoProgram({ injector, program, refNames = [], renameOnly = [], refOrder = [], memoReuseContext = null }) {
-  function resolve(subpath, pkg) {
-    return resolveImportPath(pkg ?? injector.pkg, subpath, injector.absoluteImports, injector.importStyle);
-  }
   // `renameOnly` names carry no declaration of their own (a pattern sentinel), but they belong
   // to the same minted family and must renumber with it - a dropped one would strand its slot
   const mintedRefNames = new Set([...refNames.map(entry => entry.name), ...renameOnly, ...refOrder]);
@@ -268,6 +281,7 @@ export function flushIntoProgram({ injector, program, refNames = [], renameOnly 
     pureNames: new Set(injector.pureImports.values()),
     memoReuse: !!memoReuseContext,
     memoActivations,
+    uniqueName: name => injector.uniqueName(name),
   });
   // the write-only nested guard memos unwrap BEFORE the slot rank is read - a dropped name
   // must never receive a slot
@@ -338,11 +352,12 @@ export function flushIntoProgram({ injector, program, refNames = [], renameOnly 
     globalModules: injector.globalImports,
     pureEntries: activePure,
     importStyle: injector.importStyle,
-    resolve,
+    resolve: (subpath, pkg) => resolveImportPath(pkg ?? injector.pkg, subpath, injector.absoluteImports, injector.importStyle),
     globalPackages: injector.globalImportPackages,
   }).map(entry => entry.node);
   const anchor = programPrologueEndIndex(program.body);
   program.body.splice(anchor, 0, ...nodes);
+  if (injector.objectAccessorName) program.body.push(renderObjectAccessor(injector.objectAccessorName));
   // refs group per host body: program-level ones behind the import block, function-level
   // ones at their body's head (the babel `scope.push` anchor)
   const byHost = new Map();

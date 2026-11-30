@@ -1,14 +1,15 @@
-// A sole-key object hop pairs with the slot it names, like an array wrapper with its element.
-// Pure getters may collapse; effectful getters keep their reads and use the actual slot's identity
-// to select the ponyfill. A later spread or unknown key keeps the runtime override in that choice.
-// A constructor escaping through the getter includes its static methods.
+// A null receiver skips the key; an unknown receiver can select the pure Map by running it.
 const other = {};
-// An optional write may not run: that uncertain alias requires the actual slot's identity before
-// selecting a constructor. A block-scoped shadow can change a var initializer's value: the later
-// `var` write reaches the read with the shadow's value, and a non-realm value keeps its own
-// property result.
 const maybeNull = null;
 let underOptional = other;
 maybeNull?.[underOptional = globalThis];
 const { w: { Map: noClaimUnderOptionalWrite } } = { w: underOptional };
 export default [noClaimUnderOptionalWrite];
+
+// An unknown receiver can run the key. Select the pure constructor only if the write ran.
+export function fromOptionalInput(input) {
+  let held = other;
+  input?.[held = globalThis];
+  const { w: { Map: C } } = { w: held };
+  return C;
+}

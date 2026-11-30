@@ -56,13 +56,19 @@ function bodyFlowIndex(body) {
 
 // no preceding sibling at any statement-list level exits before reaching `endNode`.
 // catches `if (c) return; x = 1` shapes that an ancestor-only check would miss
-function precedingSiblingsExitFree(startStmt, endNode) {
+export function precedingSiblingsExitFree(startStmt, endNode, ignoreExit = null) {
   for (let cur = startStmt; cur && cur.node !== endNode; cur = cur.parentPath) {
     const parentNode = cur.parentPath?.node;
     if (!parentNode || !Array.isArray(parentNode.body)) continue;
     const { positions, firstExit } = bodyFlowIndex(parentNode.body);
     const idx = positions.get(cur.node) ?? -1;
-    if (firstExit < idx) return false;
+    if (firstExit < idx) {
+      if (!ignoreExit) return false;
+      for (let i = firstExit; i < idx; i++) {
+        const statement = parentNode.body[i];
+        if (subtreeLeavesThroughExit(statement) && !ignoreExit(statement, cur.parentPath)) return false;
+      }
+    }
   }
   return true;
 }

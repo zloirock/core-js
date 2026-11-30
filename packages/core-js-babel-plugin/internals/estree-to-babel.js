@@ -1,4 +1,4 @@
-import { HOST_SLOT } from '@core-js/polyfill-provider/render';
+import { HOST_SLOT, markPrimitiveLookup, primitiveLookupShapes } from '@core-js/polyfill-provider/render';
 import {
   isRenderedProbeRead,
   markRenderedProbeRead,
@@ -78,6 +78,9 @@ function copyMeta(source, target) {
   // the canon's out-of-band annotations are identity-keyed, so conversion severs them:
   // re-hang each on the babel twin (rendered-store mark: the alias-follow classifies a
   // stored guard through it, and this leg stores the CONVERTED node)
+  if (source.type === 'FunctionExpression' && primitiveLookupShapes.has(source)) {
+    markPrimitiveLookup(target);
+  }
   if (isRenderedStoredValue(source)) markRenderedStoredValue(target);
   if (isRenderedProbeRead(source)) markRenderedProbeRead(target);
   if (isRenderedMethodCallMember(source)) markRenderedMethodCallMember(target);
@@ -205,10 +208,11 @@ function build(node) {
         async: !!node.async,
         expression: !!node.expression,
       };
+    case 'NewExpression':
     case 'CallExpression':
       if (node.optional) throw new TypeError('[estree-to-babel] optional call outside a ChainExpression');
       return {
-        type: 'CallExpression',
+        type: node.type,
         callee: convert(node.callee),
         arguments: node.arguments.map(argument => convert(argument)),
       };

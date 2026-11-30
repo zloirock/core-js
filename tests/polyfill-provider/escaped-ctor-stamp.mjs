@@ -2299,20 +2299,28 @@ for (const adapter of adapters) {
   check(`${ adapter.name }: resolving a method does not rescan unrelated names`, nameReads[1], nameReads[0]);
 }
 
-// A bare read opens the literal to outside writes. Refuse its method before walking
-// the literal for `this`; the same closed literal still needs that check.
+// Both literals need the prototype check. Only the closed owner needs its method slots
+// inspected for writes through this. Neither decision needs the contents of the padding.
 for (const adapter of adapters) for (const open of [false, true]) {
   const program = adapter.parseAndScope(`function run() {
     const box = { take(x) { return x; }, padding: [19] };
     ${ open ? 'hand(box);' : '' } hand(box.take(Map));
   } run();`).node;
   const reducer = escapedCtorReferencesReducer();
+  const literal = findNode(program, node => node.type === 'ObjectExpression');
   const array = findNode(program, node => node.type === 'ArrayExpression');
-  let inspections = 0;
+  let slotScans = 0;
+  let paddingInspections = 0;
   let finalizing = false;
+  literal.properties = new Proxy(literal.properties, {
+    get(target, key, receiver) {
+      if (finalizing && key === Symbol.iterator) slotScans++;
+      return Reflect.get(target, key, receiver);
+    },
+  });
   array.elements[0] = new Proxy(array.elements[0], {
     ownKeys(target) {
-      if (finalizing) inspections++;
+      if (finalizing) paddingInspections++;
       return Reflect.ownKeys(target);
     },
   });
@@ -2323,7 +2331,32 @@ for (const adapter of adapters) for (const open of [false, true]) {
       return reducer.result();
     },
   }]);
-  check(`${ adapter.name }: inspect the literal only for a closed method owner (${ open })`, inspections > 0, !open);
+  check(`${ adapter.name }: inspect the method slots only for a closed owner (${ open })`, slotScans, open ? 1 : 2);
+  check(`${ adapter.name }: leave inert slot contents unread (${ open })`, paddingInspections, 0);
+}
+
+// A bound receiver can leave the file through the callee. A static that ignores this
+// keeps that receiver private, while subsequent bound arguments still reach the callee.
+for (const adapter of adapters) for (const [code, handsOut] of [
+  ['const bound = brand.bind(RangeError); export { bound };', false],
+  ['const bound = group.bind(RangeError); export { bound };', false],
+  ['const bound = ctor.bind(RangeError); export { bound };', true],
+  ['const bound = foreign.bind(RangeError); export { bound };', true],
+  ['const bound = Array.from.bind(RangeError); export { bound };', true],
+  ['const bound = fromArray.bind(RangeError); export { bound };', true],
+  ['const bound = brand.bind(null, RangeError); export { bound };', true],
+  ['const bound = brand.bind(RangeError, RangeError); export { bound };', true],
+  ['brand.bind(RangeError); foreign(RangeError);', true],
+]) {
+  const program = adapter.parseAndScope(`
+    import brand from '@core-js/pure/actual/range-error/is-error';
+    import group from '@core-js/pure/actual/map/group-by';
+    import ctor from '@core-js/pure/actual/map/constructor';
+    import fromArray from '@core-js/pure/actual/array/from';
+    ${ code }
+  `).node;
+  const { escapedCtorNames } = collectFileCensus(program, [escapedCtorReferencesReducer(), mutationShapesReducer()]);
+  check(`${ adapter.name }: bound receiver handout: ${ code }`, escapedCtorNames.handsOut('RangeError'), handsOut);
 }
 
 // A returned-container proof belongs to the callee for this census, including a
@@ -2498,6 +2531,129 @@ for (const parser of adapters) {
   }
   checkTruthy(`${ parser.name }: object rest visits scale with the number of patterns`,
     counts[0] > 0 && counts[1] <= counts[0] * 2.25);
+}
+
+// A borrowed installer writes to the receiver supplied by the invoker. Reading its method,
+// invoking it on a different object or invoking it after the writer does not reach the call.
+for (const [name, invoke, run, expected] of [
+  ['call', 'w.install.call(w)', 'w.run(Object)', true],
+  ['apply', 'w.install.apply(w, [])', 'w.run(Object)', true],
+  ['Reflect.apply', 'Reflect.apply(w.install, w, [])', 'w.run(Object)', true],
+  ['saved method', 'const f = w.install; f.call(w)', 'w.run(Object)', true],
+  ['foreign receiver', 'w.install.call(other)', 'other.run(Object)', true],
+  ['unmodified donor', 'w.install.call(other)', 'w.run(Object)', false],
+  ['unused method', 'void w.install', 'w.run(Object)', false],
+  ['independent method', 'w.install.call(w)', 'w.skip(Object)', false],
+  ['dead installer', 'if (false) w.install.call(w)', 'w.run(Object)', false],
+  ['conditional installer', 'if (flag) w.install.call(w)', 'w.run(Object)', true],
+  ['short-circuited installer', 'true || w.install.call(w)', 'w.run(Object)', false],
+  ['live short circuit', 'false || w.install.call(w)', 'w.run(Object)', true],
+  ['own invoker', 'w.install.call = () => {}; w.install.call(w)', 'w.run(Object)', false],
+  ['empty statement after writing call', 'w.install.call = () => {};; w.install.call(w)', 'w.run(Object)', false],
+  ['empty statement inside call', 'w.install.call = () => {;}; w.install.call(w)', 'w.run(Object)', false],
+  ['directive inside call', 'w.install.call = () => { "use strict"; }; w.install.call(w)', 'w.run(Object)', false],
+  ['constant invoker', 'w.install.call = () => 1; w.install.call(w)', 'w.run(Object)', false],
+  ['inert return', 'w.install.call = () => { return 7; }; w.install.call(w)', 'w.run(Object)', false],
+  ['forwarding return', 'w.install.call = () => { return w.install.apply(w); }; w.install.call(w)', 'w.run(Object)', true],
+  ['inert statements around the write', 'void 0; w.install.apply = () => {}; void 0; w.install.apply(w, [])', 'w.run(Object)', false],
+  ['effectful void after the write', 'w.install.call = () => {}; void (delete w.install.call); w.install.call(w)', 'w.run(Object)', true],
+  ['restored invoker', 'w.install.call = () => {}; delete w.install.call; w.install.call(w)', 'w.run(Object)', true],
+  ['later installer', 'w.run(Object)', 'w.install.call(w)', false],
+]) for (const parser of adapters) {
+  const program = parser.parseAndScope(`const other = { run() {} };
+    const w = { run() {}, skip() {}, install() { this.run = C => { C.groupBy = () => 7; }; } };
+    ${ invoke }; ${ run }; Object.groupBy([3], String);`).node;
+  const census = collectFileCensus(program, [escapedCtorReferencesReducer(), mutationShapesReducer()]);
+  const target = findNode(program, node => node.type === 'AssignmentExpression' && node.left.property?.name === 'groupBy').left.object;
+  check(`${ parser.name }: ${ name } can install a static`, !!census.possibleStaticTargets?.get(target)?.has('Object'), expected);
+}
+
+for (const [name, writer, value, family, expected] of [
+  ['class method', 'class W { static put(C) { C.groupBy = patch; } static swap() { this.put = () => 0; } }', 'Object', 'Object', true],
+  ['default and alias', 'const W = { put(C = {}) { const X = C; X.groupBy = patch; }, swap() { this.put = () => 0; } };', 'Object', 'Object', true],
+  ['shadowed parameter', 'const W = { put(C) { { const C = {}; C.groupBy = patch; } }, swap() { this.put = () => 0; } };', 'Object', 'Object', false],
+  ['pure constructor', 'const W = { put(C) { C.groupBy = patch; }, swap() { this.put = () => 0; } };', 'Map', 'Map', true],
+  ['constructor alias', 'const M = Map; const W = { put(C) { C.groupBy = patch; }, swap() { this.put = () => 0; } };', 'M', 'Map', true],
+  ['shadowed constructor', 'const M = {}; const W = { put(C) { C.groupBy = patch; }, swap() { this.put = () => 0; } };', 'M', 'Map', false],
+  ['pure import', 'import M from "@core-js/pure/actual/map"; const W = { put(C) { C.groupBy = patch; }, swap() { this.put = () => 0; } };', 'M', 'Map', false],
+]) for (const parser of adapters) {
+  const program = parser.parseAndScope(`${ writer } if (flag) W.swap(); W.put(${ value });`).node;
+  const census = collectFileCensus(program, [escapedCtorReferencesReducer(), mutationShapesReducer()]);
+  const target = findNode(program, node => node.type === 'AssignmentExpression' && node.left.property?.name === 'groupBy').left.object;
+  check(`${ parser.name }: replaceable ${ name } can write ${ family }`, !!census.possibleStaticTargets?.get(target)?.has(family), expected);
+}
+
+// Inline functions and other invoked spellings share the same completed call scan.
+for (const parser of adapters) for (const inline of [0, 16, 32]) {
+  const program = parser.parseAndScope(`sink(0);
+${ '((value) => value)(Map);'.repeat(inline) }`).node;
+  const first = program.body[0].expression;
+  const last = program.body.at(-1).expression;
+  const iterate = Array.prototype[Symbol.iterator];
+  let scans = 0;
+  /* eslint-disable no-extend-native -- count full scans of this file's exact call list during the synchronous census */
+  try {
+    Array.prototype[Symbol.iterator] = function () {
+      if (this.length === inline + 1 && this[0] === first && this.at(-1) === last) scans++;
+      return iterate.call(this);
+    };
+    collectFileCensus(program, [escapedCtorReferencesReducer()]);
+  } finally {
+    Array.prototype[Symbol.iterator] = iterate;
+  }
+  /* eslint-enable no-extend-native -- the original iterator is restored */
+  checkTruthy(`${ parser.name }: ${ inline } inline functions share the invocation scan`, scans > 0 && scans <= 5);
+}
+
+// Each call keeps its own ordering proof, including calls beyond the reference budget.
+const savedDataWriters = [];
+for (const count of [1, 16, 32, 64, 128]) for (const active of [false, true]) {
+  savedDataWriters.push([`repeated/${ count }/${ active }`,
+    `const methods = { active: ${ active }, put(C) { if (this.active) C.groupBy = () => 81; } }; const put = methods.put;${
+      ' put.call(methods, Object);'.repeat(count) }`, active]);
+}
+for (const before of [false, true]) savedDataWriters.push([`late data write/${ before }`,
+  `const methods = { active: false, put(C) { if (this.active) C.groupBy = () => 81; } }; const put = methods.put;${
+    ' put.call(methods, Object);'.repeat(63)
+  }${ before ? 'methods.active = true; put.call(methods, Object);' : 'put.call(methods, Object); methods.active = true;' }`, before]);
+for (const [name, body, calls, expected] of [
+  ['named data write', 'if (this.active) C.groupBy = () => 81; methods.active = true;', 2, true],
+  ['this data write', 'if (this.active) C.groupBy = () => 81; this.active = true;', 2, true],
+  ['early return', 'if (!this.active) { methods.active = true; return; } C.groupBy = () => 81;', 2, true],
+  ['unused writer', 'if (this.active) C.groupBy = () => 81; methods.active = true;', 0, false],
+]) savedDataWriters.push([name,
+  `const methods = { active: false, put(C) { ${ body } } }; const put = methods.put;${ 'put.call(methods, Object);'.repeat(calls) }`, expected]);
+savedDataWriters.push(['live replacement changes data',
+  'const methods = { active: false, put(C) { if (this.active) C.groupBy = () => 81; } }; const put = methods.put;'
+    + 'put.call(methods, Object); methods.put = function () { methods.active = true; }; methods.put(); put.call(methods, Object);', true]);
+for (const [name, source, expected] of savedDataWriters) for (const parser of adapters) {
+  const program = parser.parseAndScope(`${ source } Object.groupBy('z', String);`).node;
+  const census = collectFileCensus(program, [escapedCtorReferencesReducer(), mutationShapesReducer()]);
+  const target = findNode(program, node => node.type === 'AssignmentExpression' && node.left.property?.name === 'groupBy').left.object;
+  check(`${ parser.name }: saved data writer/${ name }`, !!census.possibleStaticTargets?.get(target)?.has('Object'), expected);
+}
+
+// Repeating an inactive call must not repeatedly classify every reference to its owner.
+for (const parser of adapters) for (const separate of [false, true]) {
+  const counts = [];
+  for (const count of separate ? [64, 128] : [16, 32]) {
+    const source = separate ? Array.from({ length: count }, (_, index) => `function run${ index }() { const methods = { active: false, put(C${ index }) { if (this.active) C${ index }.groupBy = () => 81; } };`
+        + ` const put = methods.put; put.call(methods, Object); } run${ index }();`).join('\n')
+      : 'const methods = { active: false, put(C) { if (this.active) C.groupBy = () => 81; } };'
+        + ` const put = methods.put; ${ 'put.call(methods, Object);'.repeat(count) }`;
+    const path = parser.parseAndScope(`${ source } Object.groupBy('z', String);`);
+    const refs = parser.collectPaths(path, 'Identifier', ref => ref.node.name === 'methods');
+    let reads = 0;
+    for (const { node } of refs) Object.defineProperty(node, 'name', {
+      get() {
+        reads++;
+        return 'methods';
+      },
+    });
+    collectFileCensus(path.node, [escapedCtorReferencesReducer(), mutationShapesReducer()]);
+    counts.push(reads);
+  }
+  checkTruthy(`${ parser.name }: saved writer owner reads grow linearly/${ separate }`, counts[0] > 0 && counts[1] <= counts[0] * 2.25);
 }
 
 finish();

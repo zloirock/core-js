@@ -299,6 +299,28 @@ export function createPolyfillContext({
     return isEntryAvailable(entry) && !(method === 'usage-pure' && excludeEntries.has(normalizeEntryPath(entry)));
   }
 
+  let inheritedEntryCache;
+  function inheritedConstructorEntry(name, heritage) {
+    const family = inheritedConstructorFamilies.get(name);
+    if (!family || inheritedStaticRoots.has(name) && !heritage) return null;
+    inheritedEntryCache ??= new Map();
+    if (!inheritedEntryCache.has(name)) {
+      const { entry, members } = family;
+      const modeEntry = `${ mode }/${ entry }`;
+      const modules = entries[modeEntry];
+      // A namespace loads every module it contains. A needed module may also be declined by the callback.
+      const enabled = isEntryCarried(entry) && members.every(isEntryCarried)
+        && (includeEntries.has(entry) || members.some(isEntryNeeded))
+        && !exclude?.some(pattern => patternMatches(pattern, modules))
+        && modules.every(mod => {
+          const resolved = resolveModule(mod);
+          return !resolved || !targetsNeedPolyfill(resolved) || getModulesForEntry(modeEntry).includes(resolved);
+        });
+      inheritedEntryCache.set(name, enabled ? entry : null);
+    }
+    return inheritedEntryCache.get(name);
+  }
+
   return {
     mode,
     pkg,
@@ -309,6 +331,7 @@ export function createPolyfillContext({
     isEntryAvailable,
     isEntryCarried,
     isEntryNeeded,
+    inheritedConstructorEntry,
   };
 }
 
@@ -389,6 +412,7 @@ export function hasNarrowEntryStaticKey(key) {
 
 // entry heads mapped to their globals, in one pass over the pure dependencies of the globals and
 // the statics; the first owner wins
+const inheritedStaticRoots = new Set();
 function buildEntryHintIndex() {
   const index = new Map();
   function addOwner(name, deps) {
@@ -401,12 +425,29 @@ function buildEntryHintIndex() {
   }
   for (const [name, desc] of Object.entries(globals)) addOwner(name, desc?.pure?.dependencies);
   for (const [name, methods] of Object.entries(statics)) {
-    for (const desc of Object.values(methods)) addOwner(name, desc?.pure?.dependencies);
+    for (const desc of Object.values(methods)) {
+      addOwner(name, desc?.pure?.dependencies);
+      if (desc.namespace) inheritedStaticRoots.add(desc.namespace);
+    }
   }
   return index;
 }
 
 const entryHintIndex = buildEntryHintIndex();
+
+// Some native subclasses have no pure constructor substitution, but their complete entry
+// constructs the subclass and supplies inherited statics when its value escapes.
+const inheritedConstructorFamilies = new Map();
+for (const [entry, name] of entryHintIndex) {
+  if (globals[name]?.pure || !hasConstructorEntry(name, 'global') || !hasOwn(entries, `full/${ entry }/constructor`)) continue;
+  const members = Object.values(statics[name] ?? {}).filter(desc => desc.namespace || inheritedStaticRoots.has(name))
+    .flatMap(desc => desc.pure?.dependencies ?? []);
+  if (members.length) inheritedConstructorFamilies.set(name, { entry, members });
+}
+
+export function hasInheritedConstructorFamily(name) {
+  return inheritedConstructorFamilies.has(name);
+}
 
 // Name the global supplied by a namespace or constructor entry. Method, instance and helper
 // subpaths supply another value, so reject them before looking up the entry head.

@@ -7,6 +7,6 @@ import _RegExp$escape from "@core-js/pure/actual/regexp/escape";
 import MyRegExp from '@core-js/pure/actual/regexp';
 class StringEscaper extends MyRegExp {
   static safe(input) {
-    return _RegExp$escape.call(this, input);
+    return _RegExp$escape(input);
   }
 }

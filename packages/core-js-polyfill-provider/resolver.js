@@ -14,7 +14,7 @@ import {
 } from './helpers/ast-patterns.js';
 import { TYPE_HINTS } from './resolve-node-type/base.js';
 import { initPluginOptions } from './plugin-options/init.js';
-import { createPolyfillContext, NARROW_ENTRY, resolve, staticGlobalDependencies } from './index.js';
+import { createPolyfillContext, NARROW_ENTRY, namespaceEntryCarriesStatic, resolve, staticGlobalDependencies } from './index.js';
 import { NATIVE_STATIC_OWNERS } from './detect-usage/globals.js';
 import { brand } from './helpers/error-tag.js';
 
@@ -162,7 +162,13 @@ function pureImportName(kind, name, importEntry) {
 // high-level polyfill resolver factory.
 // validates options, resolves targets, creates resolver + debug output.
 export function createPolyfillResolver(options, {
-  typeResolvers, astPredicates, getBabelTargets, isMutatedStatic = null, isEscapedCtor = null, readsUnnamedStatic = null,
+  typeResolvers,
+  astPredicates,
+  getBabelTargets,
+  isMutatedStatic = null,
+  isEscapedCtor = null,
+  handsOutCtor = null,
+  readsUnnamedStatic = null,
 } = {}) {
   const { resolvePropertyObjectType, resolveGuardHints, resolvePropertyUnionHints, toHint, isString, isObject } = typeResolvers;
   const { isMemberLike, isSpreadElement } = astPredicates;
@@ -372,7 +378,16 @@ export function createPolyfillResolver(options, {
     if (meta.inheritedStaticCarried) return null;
     if (meta.kind === 'global' && meta.name === 'URL' && isAssetURLCallee(path)) return null;
     const resolved = resolve(meta);
-    if (!resolved || !hasOwn(resolved.desc, 'pure')) return null;
+    if (!resolved || !hasOwn(resolved.desc, 'pure')) {
+      if (resolved?.kind !== 'global') return null;
+      const { name } = resolved;
+      const entry = ctx.inheritedConstructorEntry(name, true);
+      if (!entry) return null;
+      const escapes = typeResolvers.inheritedFamilyEscapes?.(path,
+        key => namespaceEntryCarriesStatic(`${ ctx.mode }/${ entry }`, name, key), cls => handsOutCtor?.(name, cls) === true)
+        ?? (ctx.inheritedConstructorEntry(name, false) && handsOutCtor?.(name));
+      return escapes ? { entry, kind: 'global', hintName: name } : null;
+    }
     const { kind, desc: { pure: desc } } = resolved;
     // a synthetic inherited-static meta (`super.at()` / `this.at()` in a static method) whose key
     // resolves to an INSTANCE desc means no such static exists on the super class - bail rather than

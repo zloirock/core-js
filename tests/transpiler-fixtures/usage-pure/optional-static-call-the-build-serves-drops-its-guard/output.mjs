@@ -13,7 +13,7 @@ export const lastEntry = _atMaybeArray(_ref2 = _Object$entries(dict)).call(_ref2
 export class Bag extends Object {
   static lastEntry(dict) {
     var _ref3;
-    return _at(_ref3 = _Object$entries.call(this, dict)).call(_ref3, -1);
+    return _at(_ref3 = _Object$entries(dict)).call(_ref3, -1);
   }
 }
 delete String.raw;

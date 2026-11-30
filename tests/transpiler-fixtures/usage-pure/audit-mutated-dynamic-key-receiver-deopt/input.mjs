@@ -1,9 +1,9 @@
-// a mutation key the canons cannot read could have replaced ANY member - the receiver
-// deopts whole and its reads stay on the live global
+// A dynamic assignment can install Array.from or leave it absent. The required call
+// observes the installed slot and uses its ponyfill when the slot is missing.
 import { key, obj, flag } from './keys.mjs';
 Array[key] = function patched() { return []; };
 export const assigned = Array.from('ab');
-// the in-check and a destructure read consult the same deopt - no fold, no ponyfill binding
+// The separate presence test still reports the live slot.
 export const probedIn = 'from' in Array;
 delete Map[key];
 export const deleted = Map.groupBy([1], x => x);
@@ -13,7 +13,7 @@ export const destructured = Iterator.range(0, 3);
 for (String[key] in obj);
 export const iterated = String.raw({ raw: ['x'] });
 export const { raw: destructuredRaw } = String;
-// a value-fan receiver deopts EVERY branch the write can land on
+// Either receiver can be written. Each required call tests its own slot.
 (flag ? Number : JSON)[key] = () => 1;
 export const branchedFirst = Number.isFinite(1);
 export const branchedSecond = JSON.rawJSON('1');
