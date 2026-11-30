@@ -267,28 +267,34 @@ try {
   }
   if (process.platform !== 'win32') {
     const holding = path.join(fastDir, 'holding.mjs');
-    await fs.writeFile(holding, 'import { createConnection } from "node:net";'
-      + 'createConnection(+process.env.SHARD_PROTOCOL_PORT, "127.0.0.1");');
+    const socketProgram = 'require("node:net").createConnection(+process.env.SHARD_PROTOCOL_PORT, "127.0.0.1");';
+    await fs.writeFile(holding, `import { spawn } from "node:child_process";
+      spawn(process.execPath, ["-e", ${ JSON.stringify(socketProgram) }], { stdio: "ignore" });`);
     const coordinatorFile = path.join(fastDir, 'coordinator.mjs');
     const shardModule = JSON.stringify(new URL('./fixture-shards.mjs', import.meta.url).href);
-    await fs.writeFile(coordinatorFile, `import "zx/globals"; import { runShards } from ${ shardModule };
+    await fs.writeFile(coordinatorFile, `import "zx/globals"; import { ps } from "zx"; import { runShards } from ${ shardModule };
+      if (process.env.SHARD_PROTOCOL_STALLED_LOOKUP) ps.tree = () => new Promise(() => {});
       await runShards({ script: ${ JSON.stringify(holding) }, shards: 1 });`);
-    for (const signal of ['SIGHUP', 'SIGINT', 'SIGTERM']) {
+    for (const [signal, stuckLookup] of [['SIGHUP'], ['SIGINT'], ['SIGTERM'], ['SIGINT', '1']]) {
+      const label = stuckLookup ? `${ signal } with a stalled process lookup` : signal;
       const connection = once(server, 'connection', { signal: AbortSignal.timeout(15_000) });
       const coordinator = childProcess.spawn(process.execPath, [coordinatorFile], {
         detached: true,
-        env: { ...process.env, SHARD_PROTOCOL_PORT: port },
+        env: { ...process.env, SHARD_PROTOCOL_PORT: port, SHARD_PROTOCOL_STALLED_LOOKUP: stuckLookup || '' },
         stdio: ['ignore', 'ignore', 'inherit'],
       });
       try {
         const [socket] = await connection;
+        const eventOptions = { signal: AbortSignal.timeout(30_000) };
         const cancelled = Promise.all([
-          once(coordinator, 'exit', { signal: AbortSignal.timeout(15_000) }),
-          once(socket, 'close', { signal: AbortSignal.timeout(15_000) }),
+          once(coordinator, 'exit', eventOptions),
+          once(socket, 'close', eventOptions),
         ]);
         process.kill(-coordinator.pid, signal);
         const [[code, exitSignal]] = await cancelled;
-        check(`the coordinator exits in response to ${ signal }`, code === null ? exitSignal : code, signal);
+        check(`the coordinator exits in response to ${ label }`, code === null ? exitSignal : code, signal);
+      } catch (error) {
+        throw new Error(`shard cancellation did not finish after ${ label }`, { cause: error });
       } finally {
         if (coordinator.exitCode === null && coordinator.signalCode === null) coordinator.kill('SIGKILL');
         descendantSocket?.destroy();
