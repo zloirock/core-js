@@ -272,15 +272,31 @@ try {
       spawn(process.execPath, ["-e", ${ JSON.stringify(socketProgram) }], { stdio: "ignore" });`);
     const coordinatorFile = path.join(fastDir, 'coordinator.mjs');
     const shardModule = JSON.stringify(new URL('./fixture-shards.mjs', import.meta.url).href);
-    await fs.writeFile(coordinatorFile, `import "zx/globals"; import { ps } from "zx"; import { runShards } from ${ shardModule };
-      if (process.env.SHARD_PROTOCOL_STALLED_LOOKUP) ps.tree = () => new Promise(() => {});
+    // Install the mock before process-tree.mjs captures execFile.
+    await fs.writeFile(coordinatorFile, `import "zx/globals"; import childProcess from "node:child_process";
+      import { appendFileSync } from "node:fs"; import { syncBuiltinESMExports } from "node:module";
+      const marker = process.env.SHARD_PROTOCOL_STALLED_LOOKUP;
+      if (marker) {
+        const exec = childProcess.execFile;
+        childProcess.execFile = (file, args, options, callback) => {
+          if (file !== "ps") return exec(file, args, options, callback);
+          appendFileSync(marker, "started ");
+          options.signal.addEventListener("abort", () => {
+            appendFileSync(marker, "aborted");
+            callback(options.signal.reason);
+          }, { once: true });
+        };
+        syncBuiltinESMExports();
+      }
+      const { runShards } = await import(${ shardModule });
       await runShards({ script: ${ JSON.stringify(holding) }, shards: 1 });`);
+    const lookupMarker = path.join(fastDir, 'stalled-lookup');
     for (const [signal, stuckLookup] of [['SIGHUP'], ['SIGINT'], ['SIGTERM'], ['SIGINT', '1']]) {
       const label = stuckLookup ? `${ signal } with a stalled process lookup` : signal;
       const connection = once(server, 'connection', { signal: AbortSignal.timeout(15_000) });
       const coordinator = childProcess.spawn(process.execPath, [coordinatorFile], {
         detached: true,
-        env: { ...process.env, SHARD_PROTOCOL_PORT: port, SHARD_PROTOCOL_STALLED_LOOKUP: stuckLookup || '' },
+        env: { ...process.env, SHARD_PROTOCOL_PORT: port, SHARD_PROTOCOL_STALLED_LOOKUP: stuckLookup ? lookupMarker : '' },
         stdio: ['ignore', 'ignore', 'inherit'],
       });
       try {
@@ -293,6 +309,10 @@ try {
         process.kill(-coordinator.pid, signal);
         const [[code, exitSignal]] = await cancelled;
         check(`the coordinator exits in response to ${ label }`, code === null ? exitSignal : code, signal);
+        if (stuckLookup) {
+          const lookup = await fs.pathExists(lookupMarker) ? await fs.readFile(lookupMarker, 'utf8') : '';
+          check('the stalled process lookup starts and receives abort', lookup, 'started aborted');
+        }
       } catch (error) {
         throw new Error(`shard cancellation did not finish after ${ label }`, { cause: error });
       } finally {

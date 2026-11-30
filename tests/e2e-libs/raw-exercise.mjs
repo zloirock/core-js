@@ -93,7 +93,7 @@ function snapshotArrayIndices(array, length, copy, state) {
   if (types.isProxy(array)) {
     // A proxy can hide an own index from ownKeys while exposing it through a descriptor.
     for (let index = 0; index < length; index++) {
-      if (Object.hasOwn(array, index)) copy[index] = snapshotField(array, index, state);
+      if (snapshotProxyDescriptor(array, index, copy, state.failed)) copy[index] = snapshotField(array, index, state);
     }
     return;
   }
@@ -126,6 +126,35 @@ function snapshotArrayIndices(array, length, copy, state) {
     copy[index] = snapshotField(array, index, state);
     refresh ||= before !== state.effects;
   }
+}
+
+function snapshotProxyDescriptor(value, key, copy, failed) {
+  try {
+    return Object.getOwnPropertyDescriptor(value, key);
+  } catch (error) {
+    if (!failed) throw error;
+    copy[key] = unavailableSnapshot;
+    return undefined;
+  }
+}
+
+function snapshotProxyKeys(value, length, copy) {
+  let keys;
+  try {
+    keys = Reflect.ownKeys(value);
+  } catch {
+    copy[unavailableSnapshot] = unavailableSnapshot;
+    return [];
+  }
+  const names = [];
+  const symbols = [];
+  for (const key of keys) {
+    if (isArrayIndex(key) && +key < length) continue;
+    if (snapshotProxyDescriptor(value, key, copy, true)?.enumerable) {
+      (typeof key === 'symbol' ? symbols : names).push(key);
+    }
+  }
+  return names.concat(symbols);
 }
 
 function snapshotField(value, key, state) {
@@ -193,8 +222,10 @@ function snapshotProjectedValue(value, state) {
     state.effects++;
     for (const entry of collectionValues(collection)) entries.push(snapshotValue(entry, state));
   }
-  for (const key of enumerableKeys(value, length)) {
-    if (!types.isProxy(value)) {
+  const proxy = types.isProxy(value);
+  const fields = state.failed && proxy ? snapshotProxyKeys(value, length, properties) : undefined;
+  for (const key of enumerableKeys(value, length, fields)) {
+    if (!proxy) {
       const descriptor = Object.getOwnPropertyDescriptor(value, key);
       if (!descriptor || !Object.hasOwn(descriptor, 'value')) state.effects++;
     }
@@ -318,6 +349,12 @@ function isArrayLength(length) {
   return typeof length === 'number' && (length >>> 0) === length;
 }
 
+function metadataKey(value, name) {
+  let key = `[[${ name }]]`;
+  while (Object.hasOwn(value, key)) key += '#';
+  return key;
+}
+
 // Render the detached graph without exposing the keys used by the comparator.
 function displayOperand(value, copies = new WeakMap()) {
   if (value === accessor) return '<accessor>';
@@ -340,14 +377,13 @@ function displayOperand(value, copies = new WeakMap()) {
     if (!Object.hasOwn(value, 'name')) copy.name = displayOperand(metadata, copies) ?? 'Error';
   } else if (kind && kind !== 'Date' && !Array.isArray(copy)) {
     // Inspecting a live RegExp would let copied source or flags fields hide its native pattern.
-    let label = `[[${ kind }]]`;
-    while (Object.hasOwn(value, label)) label += '#';
-    copy[label] = kind === 'Function' ? true : displayOperand(metadata, copies) ?? true;
+    copy[metadataKey(value, kind)] = kind === 'Function' ? true : displayOperand(metadata, copies) ?? true;
   }
   for (const key of Reflect.ownKeys(value)) {
     if (key === operandKind || key === operandValue || key === arrayKind || key === collectionKind
       || collection && key === 'entries' || Array.isArray(copy) && key === 'length') continue;
-    Object.defineProperty(copy, key, { enumerable: true, configurable: true, value: displayOperand(value[key], copies) });
+    const name = key === unavailableSnapshot ? metadataKey(value, 'OwnKeys') : key;
+    Object.defineProperty(copy, name, { enumerable: true, configurable: true, value: displayOperand(value[key], copies) });
   }
   return copy;
 }
@@ -368,6 +404,7 @@ function describePath(path) {
 function formatSnapshotKey(key) {
   if (key === arrayKind || key === collectionKind || key === operandKind) return 'type';
   if (key === operandValue) return 'value';
+  if (key === unavailableSnapshot) return 'own keys';
   return String(key);
 }
 

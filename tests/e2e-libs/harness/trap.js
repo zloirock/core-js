@@ -9,8 +9,10 @@
   // delivered by the same tracker as an unhandled rejection from the exercise.
   // eslint-disable-next-line es/no-promise -- optional native rejection tracker, absent in IE11
   var NativePromise = window.Promise;
+  var tracksRejections = NativePromise && typeof window.PromiseRejectionEvent === 'function';
+  var immediate = typeof window.setImmediate === 'function' && window.setImmediate;
   // Schedule nested thenable calls with the host facilities captured before the bundle.
-  var queue = window.queueMicrotask || window.setImmediate || delay;
+  var queue = window.queueMicrotask || immediate || delay;
   var nativeThen = NativePromise && NativePromise.prototype.then;
   var ready = !window.queueMicrotask && nativeThen && new NativePromise(function (resolve) { resolve(); });
   window.e2eQueueJob = function (job) {
@@ -45,13 +47,16 @@
   window.e2eAfterRejections = function (callback) {
     // The exercise's microtasks must finish before creating the marker.
     call(delay, window, function () {
-      if (NativePromise && typeof window.PromiseRejectionEvent === 'function') {
+      if (tracksRejections) {
         notify = callback;
         marker = new NativePromise(function (resolve, reject) { reject(); });
-      } else if (typeof window.setImmediate === 'function') {
-        // IE11's Promise polyfill reports unhandled rejections through setImmediate.
-        window.setImmediate(callback);
-      } else call(delay, window, callback, 0);
+        return;
+      }
+      // The Promise polyfill can share its task queue with an installed setImmediate.
+      // Prefer the native scheduler where the browser already provided one.
+      var task = immediate || window.setImmediate;
+      if (typeof task === 'function') call(task, window, callback);
+      else call(delay, window, callback, 0);
     }, 0);
   };
 }());
