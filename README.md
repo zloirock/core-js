@@ -489,7 +489,7 @@ class Object {
   static getOwnPropertyNames(object: any): Array<string>;
   static getPrototypeOf(object: any): Object | null;
   static groupBy(items: Iterable, callbackfn: (value: any, index: number) => key): { [key]: Array<mixed> };
-  static hasOwn(object: object, key: PropertyKey): boolean;
+  static hasOwn(value: any, key: PropertyKey): boolean; // throws if value is null or undefined
   static is(value1: any, value2: any): boolean;
   static isExtensible(object: any): boolean;
   static isFrozen(object: any): boolean;
@@ -845,29 +845,27 @@ await Array.fromAsync((async function * () { yield * [1, 2, 3]; })(), i => i ** 
 #### ECMAScript: Iterator[⬆](#index)
 Modules [`es.iterator.constructor`](./packages/core-js/modules/es.iterator.constructor.js), [`es.iterator.chunks`](./packages/core-js/modules/es.iterator.chunks.js), [`es.iterator.concat`](./packages/core-js/modules/es.iterator.concat.js), [`es.iterator.dispose`](./packages/core-js/modules/es.iterator.dispose.js), [`es.iterator.drop`](./packages/core-js/modules/es.iterator.drop.js), [`es.iterator.every`](./packages/core-js/modules/es.iterator.every.js), [`es.iterator.filter`](./packages/core-js/modules/es.iterator.filter.js), [`es.iterator.find`](./packages/core-js/modules/es.iterator.find.js), [`es.iterator.flat-map`](./packages/core-js/modules/es.iterator.flat-map.js), [`es.iterator.for-each`](./packages/core-js/modules/es.iterator.for-each.js), [`es.iterator.from`](./packages/core-js/modules/es.iterator.from.js), [`es.iterator.includes`](./packages/core-js/modules/es.iterator.includes.js), [`es.iterator.join`](./packages/core-js/modules/es.iterator.join.js), [`es.iterator.map`](./packages/core-js/modules/es.iterator.map.js), [`es.iterator.reduce`](./packages/core-js/modules/es.iterator.reduce.js), [`es.iterator.some`](./packages/core-js/modules/es.iterator.some.js), [`es.iterator.take`](./packages/core-js/modules/es.iterator.take.js), [`es.iterator.to-array`](./packages/core-js/modules/es.iterator.to-array.js), [`es.iterator.windows`](./packages/core-js/modules/es.iterator.windows.js), [`es.iterator.zip`](./packages/core-js/modules/es.iterator.zip.js), [`es.iterator.zip-keyed`](./packages/core-js/modules/es.iterator.zip-keyed.js).
 ```ts
+type ZipSource<T> = IterableObject<T> | Iterator<T>;
+
 class Iterator {
   static concat(...items: Array<IterableObject>): Iterator<any>;
   static from(iterable: Iterable<any> | Iterator<any>): Iterator<any>;
-  static zip<T extends readonly Iterable<unknown>[]>(
-    iterables: T,
-    options?: {
-      mode?: 'shortest' | 'longest' | 'strict';
-      padding?: { [K in keyof T]?: T[K] extends Iterable<infer U> ? U : never };
-    }
-  ): Iterator<{ [K in keyof T]: T[K] extends Iterable<infer U> ? U : never }>;
-  static zipKeyed<K extends PropertyKey, V extends Record<K, Iterable<unknown>>>(
-    iterables: V,
-    options?: {
-      mode?: 'shortest' | 'longest' | 'strict';
-      padding?: { [P in keyof V]?: V[P] extends Iterable<infer U> ? U : never };
-    }
-  ): Iterator<{ [P in keyof V]: V[P] extends Iterable<infer U> ? U : never }>;
+  static zip(iterables: Iterable<ZipSource<value>>, options?: { mode?: 'shortest' | 'strict' = 'shortest' }): Iterator<Array<value>>;
+  static zip(iterables: Iterable<ZipSource<value>>, options: {
+    mode: 'longest', padding?: IterableObject<paddingValue>,
+  }): Iterator<Array<value | paddingValue | undefined>>;
+  static zipKeyed(iterables: Record<key, ZipSource<value> | undefined>, options?: {
+    mode?: 'shortest' | 'strict' = 'shortest',
+  }): Iterator<Partial<Record<key, value>>>;
+  static zipKeyed(iterables: Record<key, ZipSource<value> | undefined>, options: {
+    mode: 'longest', padding?: Partial<Record<key, paddingValue>>,
+  }): Iterator<Partial<Record<key, value | paddingValue | undefined>>>;
   chunks(chunkSize: number): Iterator<any>;
   drop(limit: uint): Iterator<any>;
   every(callbackfn: (value: any, counter: uint) => boolean): boolean;
   filter(callbackfn: (value: any, counter: uint) => boolean): Iterator<any>;
   find(callbackfn: (value: any, counter: uint) => boolean): any;
-  flatMap(callbackfn: (value: any, counter: uint) => Iterable<any> | Iterator<any>): Iterator<any>;
+  flatMap(callbackfn: (value: any, counter: uint) => IterableObject<any> | Iterator<any>): Iterator<any>;
   forEach(callbackfn: (value: any, counter: uint) => void): void;
   includes(searchElement: any, skippedElements?: number): boolean;
   join(separator?: string): string;
@@ -982,7 +980,7 @@ Annex B methods. Modules [`es.string.anchor`](./packages/core-js/modules/es.stri
 ```ts
 class String {
   static fromCodePoint(...codePoints: Array<number>): string;
-  static raw({ raw: Array<string> }, ...substitutions: Array<string>): string;
+  static raw({ raw: ArrayLike<mixed> }, ...substitutions: Array<mixed>): string;
   at(index: int): string | void;
   includes(searchString: string, position?: number): boolean;
   startsWith(searchString: string, position?: number): boolean;
@@ -992,11 +990,17 @@ class String {
   padEnd(length: number, fillStr?: string = ' '): string;
   codePointAt(pos: number): number | void;
   match(template: any): any; // ES2015+ fix for @@match support
-  matchAll(regexp: RegExp): Iterator;
+  matchAll<T>(matcher: { @@matchAll(input: string): T }): T;
+  matchAll(pattern?: string | RegExp): Iterator;
   replace(template: any, replacer: any): any; // ES2015+ fix for @@replace support
-  replaceAll(searchValue: string | RegExp, replaceString: string | (searchValue, index, this) => string): string;
+  replaceAll<T>(searchValue: { @@replace(input, replacement): T }, replacement: any): T;
+  replaceAll(searchValue: string | RegExp, replacement: string): string;
+  replaceAll(searchValue: string, replacer: (match, offset, input) => string): string;
+  replaceAll(searchValue: RegExp, replacer: (match, capture1, ..., captureN, offset, input, groups?) => string): string;
   search(template: any): any; // ES2015+ fix for @@search support
-  split(template: any, limit?: int): Array<string>; // ES2015+ fix for @@split support, some fixes for old engines
+  split(separator: RegExp, limit?: int): Array<string | undefined>;
+  split<T>(separator: { @@split(input: string, limit?: int): T }, limit?: int): T; // ES2015+ fix for @@split support, some fixes for old engines
+  split(separator?: any, limit?: int): Array<string>;
   trim(): string;
   trimLeft(): string;
   trimRight(): string;
@@ -1031,7 +1035,7 @@ class RegExp {
   @@matchAll(string: string): Iterator;
   @@replace(string: string, replaceValue: Function | string): string;
   @@search(string: string): number;
-  @@split(string: string, limit?: number): Array<string>;
+  @@split(string: string, limit?: number): Array<string | undefined>;
   readonly attribute dotAll: boolean;
   readonly attribute flags: string;
   readonly attribute sticky: boolean;
@@ -1193,8 +1197,10 @@ Number('0o7654321'); // => 2054353
 ```
 Modules [`es.number.epsilon`](./packages/core-js/modules/es.number.epsilon.js), [`es.number.is-finite`](./packages/core-js/modules/es.number.is-finite.js), [`es.number.is-integer`](./packages/core-js/modules/es.number.is-integer.js), [`es.number.is-nan`](./packages/core-js/modules/es.number.is-nan.js), [`es.number.is-safe-integer`](./packages/core-js/modules/es.number.is-safe-integer.js), [`es.number.max-safe-integer`](./packages/core-js/modules/es.number.max-safe-integer.js), [`es.number.min-safe-integer`](./packages/core-js/modules/es.number.min-safe-integer.js), [`es.number.parse-float`](./packages/core-js/modules/es.number.parse-float.js), [`es.number.parse-int`](./packages/core-js/modules/es.number.parse-int.js), [`es.number.to-exponential`](./packages/core-js/modules/es.number.to-exponential.js), [`es.number.to-fixed`](./packages/core-js/modules/es.number.to-fixed.js), [`es.parse-int`](./packages/core-js/modules/es.parse-int.js), [`es.parse-float`](./packages/core-js/modules/es.parse-float.js).
 ```ts
+function Number(value?: any): number;
+
 class Number {
-  constructor(value: any): number;
+  constructor(value?: any): Number;
   toExponential(digits?: number): string;
   toFixed(digits?: number): string;
   static isFinite(number: any): boolean;
@@ -1305,14 +1311,14 @@ Modules [`es.promise.constructor`](./packages/core-js/modules/es.promise.constru
 class Promise {
   constructor(executor: (resolve: Function, reject: Function) => void): Promise;
   then(onFulfilled?: Function, onRejected?: Function): Promise;
-  catch(onRejected: Function): Promise;
-  finally(onFinally: Function): Promise;
+  catch(onRejected?: Function): Promise;
+  finally<T>(this: Promise<T>, onFinally?: any): Promise<T>;
   static all(iterable: Iterable): Promise;
   static allSettled(iterable: Iterable): Promise;
   static any(promises: Iterable): Promise;
   static race(iterable: Iterable): Promise;
-  static reject(r: any): Promise;
-  static resolve(x: any): Promise;
+  static reject(r?: any): Promise;
+  static resolve(x?: any): Promise;
   static try(callbackfn: Function, ...args: Array<mixed>): Promise;
   static withResolvers(): { promise: Promise, resolve: Function, reject: Function };
 }
@@ -1491,27 +1497,29 @@ setTimeout(() => promise.catch(() => { /* empty */ }), 1e3);
 #### ECMAScript: Symbol[⬆](#index)
 Modules [`es.symbol.constructor`](./packages/core-js/modules/es.symbol.constructor.js), [`es.symbol.for`](./packages/core-js/modules/es.symbol.for.js), [`es.symbol.key-for`](./packages/core-js/modules/es.symbol.key-for.js), [`es.symbol.async-dispose`](./packages/core-js/modules/es.symbol.async-dispose.js), [`es.symbol.async-iterator`](./packages/core-js/modules/es.symbol.async-iterator.js), [`es.symbol.description`](./packages/core-js/modules/es.symbol.description.js), [`es.symbol.dispose`](./packages/core-js/modules/es.symbol.dispose.js), [`es.symbol.has-instance`](./packages/core-js/modules/es.symbol.has-instance.js), [`es.symbol.is-concat-spreadable`](./packages/core-js/modules/es.symbol.is-concat-spreadable.js), [`es.symbol.iterator`](./packages/core-js/modules/es.symbol.iterator.js), [`es.symbol.match`](./packages/core-js/modules/es.symbol.match.js), [`es.symbol.match-all`](./packages/core-js/modules/es.symbol.match-all.js), [`es.symbol.replace`](./packages/core-js/modules/es.symbol.replace.js), [`es.symbol.search`](./packages/core-js/modules/es.symbol.search.js), [`es.symbol.species`](./packages/core-js/modules/es.symbol.species.js), [`es.symbol.split`](./packages/core-js/modules/es.symbol.split.js), [`es.symbol.to-primitive`](./packages/core-js/modules/es.symbol.to-primitive.js), [`es.symbol.to-string-tag`](./packages/core-js/modules/es.symbol.to-string-tag.js), [`es.symbol.unscopables`](./packages/core-js/modules/es.symbol.unscopables.js), [`es.object.get-own-property-symbols`](./packages/core-js/modules/es.object.get-own-property-symbols.js).
 ```ts
-class Symbol {
-  constructor(description?): symbol;
-  readonly attribute description: string | void;
-  static asyncDispose: @@asyncDispose;
-  static asyncIterator: @@asyncIterator;
-  static dispose: @@dispose;
-  static hasInstance: @@hasInstance;
-  static isConcatSpreadable: @@isConcatSpreadable;
-  static iterator: @@iterator;
-  static match: @@match;
-  static matchAll: @@matchAll;
-  static replace: @@replace;
-  static search: @@search;
-  static species: @@species;
-  static split: @@split;
-  static toPrimitive: @@toPrimitive;
-  static toStringTag: @@toStringTag;
-  static unscopables: @@unscopables;
-  static for(key: string): symbol;
-  static keyFor(sym: symbol): string | void;
-}
+const Symbol: {
+  (description?): symbol;
+  prototype: {
+    readonly attribute description: string | void;
+  };
+  asyncDispose: @@asyncDispose;
+  asyncIterator: @@asyncIterator;
+  dispose: @@dispose;
+  hasInstance: @@hasInstance;
+  isConcatSpreadable: @@isConcatSpreadable;
+  iterator: @@iterator;
+  match: @@match;
+  matchAll: @@matchAll;
+  replace: @@replace;
+  search: @@search;
+  species: @@species;
+  split: @@split;
+  toPrimitive: @@toPrimitive;
+  toStringTag: @@toStringTag;
+  unscopables: @@unscopables;
+  for(key: string): symbol;
+  keyFor(sym: symbol): string | void;
+};
 
 class Object {
   static getOwnPropertySymbols(object: any): Array<symbol>;
@@ -1755,13 +1763,13 @@ new Set([5, 4, 3, 2, 1]).isSupersetOf(new Set([1, 2, 3]));  // => true
 Modules [`es.weak-map.constructor`](./packages/core-js/modules/es.weak-map.constructor.js), [`es.weak-map.get-or-insert`](./packages/core-js/modules/es.weak-map.get-or-insert.js) and [`es.weak-map.get-or-insert-computed`](./packages/core-js/modules/es.weak-map.get-or-insert-computed.js).
 ```ts
 class WeakMap {
-  constructor(iterable?: Iterable<[key, value]>): WeakMap;
+  constructor(iterable?: Iterable<[object | nonRegisteredSymbol, value]>): WeakMap;
   delete(key: object | symbol): boolean;
-  get(key: object | symbol): any;
-  getOrInsert(key: object | symbol, value: any): any;
-  getOrInsertComputed(key: object | symbol, callbackfn: (key: any) => any): any;
+  get(key: object | symbol): value | undefined;
+  getOrInsert(key: object | nonRegisteredSymbol, value: any): any;
+  getOrInsertComputed(key: object | nonRegisteredSymbol, callbackfn: (key: any) => any): any;
   has(key: object | symbol): boolean;
-  set(key: object | symbol, val: any): this;
+  set(key: object | nonRegisteredSymbol, val: any): this;
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
@@ -1804,8 +1812,8 @@ person.getName();            // => 'Vasya'
 Modules [`es.weak-set.constructor`](./packages/core-js/modules/es.weak-set.constructor.js).
 ```ts
 class WeakSet {
-  constructor(iterable?: Iterable<value>): WeakSet;
-  add(key: object | symbol): this;
+  constructor(iterable?: Iterable<object | nonRegisteredSymbol>): WeakSet;
+  add(key: object | nonRegisteredSymbol): this;
   delete(key: object | symbol): boolean;
   has(key: object | symbol): boolean;
 }
@@ -1837,7 +1845,7 @@ weakset.has(b);   // => false
 > These are only built-ins for Explicit Resource Management; the `using` syntax requires [transpiler support](https://babeljs.io/docs/babel-plugin-transform-explicit-resource-management).
 
 > [!WARNING]
-> By default, `core-js` has no access to the real `%AsyncIteratorPrototype%`, so in engines without native support, async generator objects do not get `@@asyncDispose`. To fix it, set the `USE_FUNCTION_CONSTRUCTOR` option of `core-js/configurator` to `true` or pass `%AsyncIteratorPrototype%` to it as the `AsyncIteratorPrototype` option, see [`AsyncIterator` helpers caveats](#caveats).
+> To add `@@asyncDispose` to async generators, the global polyfill needs access to `%AsyncIteratorPrototype%`. If the engine does not expose `AsyncIterator`, set `USE_FUNCTION_CONSTRUCTOR` to `true` or pass the prototype as `AsyncIteratorPrototype` to `core-js/configurator` before loading the polyfill. See [`AsyncIterator` helpers caveats](#caveats).
 
 Modules [`es.disposable-stack.constructor`](./packages/core-js/modules/es.disposable-stack.constructor.js), [`es.iterator.dispose`](./packages/core-js/modules/es.iterator.dispose.js), [`es.async-disposable-stack.constructor`](./packages/core-js/modules/es.async-disposable-stack.constructor.js), [`es.async-iterator.async-dispose`](./packages/core-js/modules/es.async-iterator.async-dispose.js), [`es.suppressed-error.constructor`](./packages/core-js/modules/es.suppressed-error.constructor.js), [`es.symbol.async-dispose`](./packages/core-js/modules/es.symbol.async-dispose.js), [`es.symbol.dispose`](./packages/core-js/modules/es.symbol.dispose.js).
 ```ts
@@ -1949,7 +1957,7 @@ Modules [`es.array-buffer.constructor`](./packages/core-js/modules/es.array-buff
 
 ```ts
 class ArrayBuffer {
-  constructor(length: any): ArrayBuffer;
+  constructor(length?: any): ArrayBuffer;
   readonly attribute byteLength: number;
   readonly attribute detached: boolean;
   readonly attribute @@toStringTag: 'ArrayBuffer';
@@ -1997,7 +2005,7 @@ class [
   Float32Array,
   Float64Array,
 ] extends %TypedArray% {
-  constructor(length: number): %TypedArray%;
+  constructor(length?: number): %TypedArray%;
   constructor(object: %TypedArray% | Iterable | ArrayLike): %TypedArray%;
   constructor(buffer: ArrayBuffer, byteOffset?: number, length?: number): %TypedArray%;
   BYTES_PER_ELEMENT: number;
@@ -2005,30 +2013,31 @@ class [
 }
 
 class %TypedArray% {
-  at(index: int): number | void;
+  // element is bigint for BigInt64Array and BigUint64Array, and number for other typed arrays.
+  at(index: int): number | bigint | void;
   copyWithin(target: number, start: number, end?: number): this;
   entries(): Iterator<[index, value]>;
-  every(callbackfn: (value: number, index: number, target: %TypedArray%) => boolean, thisArg?: any): boolean;
-  fill(value: number, start?: number, end?: number): this;
-  filter(callbackfn: (value: number, index: number, target: %TypedArray%) => boolean, thisArg?: any): %TypedArray%;
-  find(callbackfn: (value: number, index: number, target: %TypedArray%) => boolean, thisArg?: any): any;
-  findIndex(callbackfn: (value: number, index: number, target: %TypedArray%) => boolean, thisArg?: any): number;
+  every(callbackfn: (value: element, index: number, target: %TypedArray%) => boolean, thisArg?: any): boolean;
+  fill(value: element, start?: number, end?: number): this;
+  filter(callbackfn: (value: element, index: number, target: %TypedArray%) => boolean, thisArg?: any): %TypedArray%;
+  find(callbackfn: (value: element, index: number, target: %TypedArray%) => boolean, thisArg?: any): any;
+  findIndex(callbackfn: (value: element, index: number, target: %TypedArray%) => boolean, thisArg?: any): number;
   findLast(callbackfn: (value: any, index: number, target: %TypedArray%) => boolean, thisArg?: any): any;
   findLastIndex(callbackfn: (value: any, index: number, target: %TypedArray%) => boolean, thisArg?: any): number;
-  forEach(callbackfn: (value: number, index: number, target: %TypedArray%) => void, thisArg?: any): void;
+  forEach(callbackfn: (value: element, index: number, target: %TypedArray%) => void, thisArg?: any): void;
   includes(searchElement: any, from?: number): boolean;
   indexOf(searchElement: any, from?: number): number;
   join(separator: string = ','): string;
   keys(): Iterator<index>;
   lastIndexOf(searchElement: any, from?: number): number;
-  map(mapFn: (value: number, index: number, target: %TypedArray%) => number, thisArg?: any): %TypedArray%;
-  reduce(callbackfn: (memo: any, value: number, index: number, target: %TypedArray%) => any, initialValue?: any): any;
-  reduceRight(callbackfn: (memo: any, value: number, index: number, target: %TypedArray%) => any, initialValue?: any): any;
+  map(mapFn: (value: element, index: number, target: %TypedArray%) => element, thisArg?: any): %TypedArray%;
+  reduce(callbackfn: (memo: any, value: element, index: number, target: %TypedArray%) => any, initialValue?: any): any;
+  reduceRight(callbackfn: (memo: any, value: element, index: number, target: %TypedArray%) => any, initialValue?: any): any;
   reverse(): this;
   set(array: ArrayLike, offset?: number): void;
   slice(start?: number, end?: number): %TypedArray%;
-  some(callbackfn: (value: number, index: number, target: %TypedArray%) => boolean, thisArg?: any): boolean;
-  sort(comparefn?: (a: number, b: number) => number): this; // with modern behavior like stable sort
+  some(callbackfn: (value: element, index: number, target: %TypedArray%) => boolean, thisArg?: any): boolean;
+  sort(comparefn?: (a: element, b: element) => number): this; // with modern behavior like stable sort
   subarray(begin?: number, end?: number): %TypedArray%;
   toReversed(): %TypedArray%;
   toSorted(comparefn?: (a: any, b: any) => number): %TypedArray%;
@@ -2183,8 +2192,8 @@ Uint8Array.fromHex('48656c6c6f20576f726c64'); // => Uint8Array([72, 101, 108, 10
 Modules [`es.reflect.apply`](./packages/core-js/modules/es.reflect.apply.js), [`es.reflect.construct`](./packages/core-js/modules/es.reflect.construct.js), [`es.reflect.define-property`](./packages/core-js/modules/es.reflect.define-property.js), [`es.reflect.delete-property`](./packages/core-js/modules/es.reflect.delete-property.js), [`es.reflect.get`](./packages/core-js/modules/es.reflect.get.js), [`es.reflect.get-own-property-descriptor`](./packages/core-js/modules/es.reflect.get-own-property-descriptor.js), [`es.reflect.get-prototype-of`](./packages/core-js/modules/es.reflect.get-prototype-of.js), [`es.reflect.has`](./packages/core-js/modules/es.reflect.has.js), [`es.reflect.is-extensible`](./packages/core-js/modules/es.reflect.is-extensible.js), [`es.reflect.own-keys`](./packages/core-js/modules/es.reflect.own-keys.js), [`es.reflect.prevent-extensions`](./packages/core-js/modules/es.reflect.prevent-extensions.js), [`es.reflect.set`](./packages/core-js/modules/es.reflect.set.js), [`es.reflect.set-prototype-of`](./packages/core-js/modules/es.reflect.set-prototype-of.js), [`es.reflect.to-string-tag`](./packages/core-js/modules/es.reflect.to-string-tag.js).
 ```ts
 namespace Reflect {
-  apply(target: Function, thisArgument: any, argumentsList: Array<mixed>): any;
-  construct(target: Function, argumentsList: Array<mixed>, newTarget?: Function): Object;
+  apply(target: Function, thisArgument: any, argumentsList: object & ArrayLike<mixed>): any;
+  construct(target: Function, argumentsList: object & ArrayLike<mixed>, newTarget?: Function): Object;
   defineProperty(target: Object, propertyKey: PropertyKey, attributes: PropertyDescriptor): boolean;
   deleteProperty(target: Object, propertyKey: PropertyKey): boolean;
   get(target: Object, propertyKey: PropertyKey, receiver?: any): any;
@@ -2316,7 +2325,7 @@ class String {
 }
 
 class %TypedArray% {
-  at(index: int): number | void;
+  at(index: int): number | bigint | void;
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
@@ -2498,7 +2507,7 @@ core-js/proposals/is-error
 > These are only built-ins for Explicit Resource Management; the `using` syntax requires [transpiler support](https://babeljs.io/docs/babel-plugin-transform-explicit-resource-management).
 
 > [!WARNING]
-> By default, `core-js` has no access to the real `%AsyncIteratorPrototype%`, so in engines without native support, async generator objects do not get `@@asyncDispose`. To fix it, set the `USE_FUNCTION_CONSTRUCTOR` option of `core-js/configurator` to `true` or pass `%AsyncIteratorPrototype%` to it as the `AsyncIteratorPrototype` option, see [`AsyncIterator` helpers caveats](#caveats).
+> To add `@@asyncDispose` to async generators, the global polyfill needs access to `%AsyncIteratorPrototype%`. If the engine does not expose `AsyncIterator`, set `USE_FUNCTION_CONSTRUCTOR` to `true` or pass the prototype as `AsyncIteratorPrototype` to `core-js/configurator` before loading the polyfill. See [`AsyncIterator` helpers caveats](#caveats).
 ```ts
 class Symbol {
   static asyncDispose: @@asyncDispose;
@@ -2573,7 +2582,7 @@ class Iterator {
   every(callbackfn: (value: any, counter: uint) => boolean): boolean;
   filter(callbackfn: (value: any, counter: uint) => boolean): Iterator<any>;
   find(callbackfn: (value: any, counter: uint) => boolean): any;
-  flatMap(callbackfn: (value: any, counter: uint) => Iterable<any> | Iterator<any>): Iterator<any>;
+  flatMap(callbackfn: (value: any, counter: uint) => IterableObject<any> | Iterator<any>): Iterator<any>;
   forEach(callbackfn: (value: any, counter: uint) => void): void;
   map(callbackfn: (value: any, counter: uint) => any): Iterator<any>;
   reduce(callbackfn: (memo: any, value: any, counter: uint) => any, initialValue?: any): any;
@@ -2672,21 +2681,19 @@ core-js/proposals/iterator-join
 ##### [Joint iteration](https://github.com/tc39/proposal-joint-iteration)[⬆](#index)
 Modules [`es.iterator.zip`](./packages/core-js/modules/es.iterator.zip.js), [`es.iterator.zip-keyed`](./packages/core-js/modules/es.iterator.zip-keyed.js).
 ```ts
+type ZipSource<T> = IterableObject<T> | Iterator<T>;
+
 class Iterator {
-  static zip<T extends readonly Iterable<unknown>[]>(
-    iterables: T,
-    options?: {
-      mode?: 'shortest' | 'longest' | 'strict';
-      padding?: { [K in keyof T]?: T[K] extends Iterable<infer U> ? U : never };
-    }
-  ): Iterator<{ [K in keyof T]: T[K] extends Iterable<infer U> ? U : never }>;
-  static zipKeyed<K extends PropertyKey, V extends Record<K, Iterable<unknown>>>(
-    iterables: V,
-    options?: {
-      mode?: 'shortest' | 'longest' | 'strict';
-      padding?: { [P in keyof V]?: V[P] extends Iterable<infer U> ? U : never };
-    }
-  ): Iterator<{ [P in keyof V]: V[P] extends Iterable<infer U> ? U : never }>;
+  static zip(iterables: Iterable<ZipSource<value>>, options?: { mode?: 'shortest' | 'strict' = 'shortest' }): Iterator<Array<value>>;
+  static zip(iterables: Iterable<ZipSource<value>>, options: {
+    mode: 'longest', padding?: IterableObject<paddingValue>,
+  }): Iterator<Array<value | paddingValue | undefined>>;
+  static zipKeyed(iterables: Record<key, ZipSource<value> | undefined>, options?: {
+    mode?: 'shortest' | 'strict' = 'shortest',
+  }): Iterator<Partial<Record<key, value>>>;
+  static zipKeyed(iterables: Record<key, ZipSource<value> | undefined>, options: {
+    mode: 'longest', padding?: Partial<Record<key, paddingValue>>,
+  }): Iterator<Partial<Record<key, value | paddingValue | undefined>>>;
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
@@ -2754,7 +2761,7 @@ core-js/proposals/object-get-own-property-descriptors
 ##### [Accessible `Object.prototype.hasOwnProperty`](https://github.com/tc39/proposal-accessible-object-hasownproperty)[⬆](#index)
 ```ts
 class Object {
-  static hasOwn(object: object, key: PropertyKey): boolean;
+  static hasOwn(value: any, key: PropertyKey): boolean; // throws if value is null or undefined
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
@@ -2776,7 +2783,8 @@ core-js/proposals/string-padding
 ##### [`String.prototype.matchAll`](https://github.com/tc39/proposal-string-matchall)[⬆](#index)
 ```ts
 class String {
-  matchAll(regexp: RegExp): Iterator;
+  matchAll<T>(matcher: { @@matchAll(input: string): T }): T;
+  matchAll(pattern?: string | RegExp): Iterator;
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
@@ -2786,7 +2794,10 @@ core-js/proposals/string-match-all
 ##### [`String.prototype.replaceAll`](https://github.com/tc39/proposal-string-replaceall)[⬆](#index)
 ```ts
 class String {
-  replaceAll(searchValue: string | RegExp, replaceString: string | (searchValue, index, this) => string): string;
+  replaceAll<T>(searchValue: { @@replace(input, replacement): T }, replacement: any): T;
+  replaceAll(searchValue: string | RegExp, replacement: string): string;
+  replaceAll(searchValue: string, replacer: (match, offset, input) => string): string;
+  replaceAll(searchValue: RegExp, replacer: (match, capture1, ..., captureN, offset, input, groups?) => string): string;
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
@@ -2874,7 +2885,7 @@ core-js/proposals/promise-any
 ##### [`Promise.prototype.finally`](https://github.com/tc39/proposal-promise-finally)[⬆](#index)
 ```ts
 class Promise {
-  finally(onFinally: Function): Promise;
+  finally<T>(this: Promise<T>, onFinally?: any): Promise<T>;
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
@@ -2986,8 +2997,8 @@ class Map {
 }
 
 class WeakMap {
-  getOrInsert(key: object | symbol, value: any): any;
-  getOrInsertComputed(key: object | symbol, callbackfn: (key: any) => any): any;
+  getOrInsert(key: object | nonRegisteredSymbol, value: any): any;
+  getOrInsertComputed(key: object | nonRegisteredSymbol, callbackfn: (key: any) => any): any;
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
@@ -3078,12 +3089,12 @@ class Iterator {
 }
 
 class AsyncIterator {
-  static from(iterable: AsyncIterable<any> | Iterable<any> | AsyncIterator<any>): AsyncIterator<any>;
+  static from(iterable: AsyncIterable | Iterable | AsyncIterator | Iterator): AsyncIterator<any>;
   drop(limit: uint): AsyncIterator<any>;
   every(async callbackfn: (value: any, counter: uint) => boolean): Promise<boolean>;
   filter(async callbackfn: (value: any, counter: uint) => boolean): AsyncIterator<any>;
   find(async callbackfn: (value: any, counter: uint) => boolean): Promise<any>;
-  flatMap(async callbackfn: (value: any, counter: uint) => AsyncIterable<any> | Iterable<any> | AsyncIterator<any>): AsyncIterator<any>;
+  flatMap(async callbackfn: (value: any, counter: uint) => AsyncIterable | IterableObject | AsyncIterator | Iterator): AsyncIterator<any>;
   forEach(async callbackfn: (value: any, counter: uint) => void): Promise<void>;
   map(async callbackfn: (value: any, counter: uint) => any): AsyncIterator<any>;
   reduce(async callbackfn: (memo: any, value: any, counter: uint) => any, initialValue?: any): Promise<any>;
@@ -3152,8 +3163,14 @@ require('core-js/full/async-iterator');
 Modules [`esnext.iterator.range`](./packages/core-js/modules/esnext.iterator.range.js).
 ```ts
 class Iterator {
-  static range(start: number, end: number, options: { step: number = 1, inclusive: boolean = false } | step: number = 1): NumericRangeIterator;
-  static range(start: bigint, end: bigint | Infinity | -Infinity, options: { step: bigint = 1n, inclusive: boolean = false } | step: bigint = 1n): NumericRangeIterator;
+  static range(start: number, end: number, stepOrOptions?: number | null | {
+    step?: number | null = end > start ? 1 : -1,
+    inclusive?: boolean = false,
+  } = end > start ? 1 : -1): NumericRangeIterator;
+  static range(start: bigint, end: bigint | Infinity | -Infinity, stepOrOptions?: bigint | null | {
+    step?: bigint | null = end > start ? 1n : -1n,
+    inclusive?: boolean = false,
+  } = end > start ? 1n : -1n): NumericRangeIterator;
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
@@ -3195,7 +3212,8 @@ core-js/proposals/number-clamp
 Modules [`esnext.string.dedent`](./packages/core-js/modules/esnext.string.dedent.js).
 ```ts
 class String {
-  static dedent(templateOrTag: { raw: ReadonlyArray<string> } | function, ...substitutions: Array<string>): string | function;
+  static dedent(template: { raw: ReadonlyArray<string> }, ...substitutions: Array<mixed>): string;
+  static dedent(tag: function): function;
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
@@ -3302,7 +3320,7 @@ view.getUint8Clamped(0); // => 255
 Modules [`esnext.string.cooked`](./packages/core-js/modules/esnext.string.cooked.js).
 ```ts
 class String {
-  static cooked(template: Array<string>, ...substitutions: Array<string>): string;
+  static cooked(template: ArrayLike<string>, ...substitutions: Array<mixed>): string;
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
@@ -3359,7 +3377,7 @@ function structuredClone(value: Serializable, { transfer?: Sequence<Transferable
 ```
 { core-js, @core-js/pure }/stable|actual|full/structured-clone
 ```
-[*Examples*](https://core-js.io/playground#code=const+structured+%3D+%5B%7B+a%3A+42+%7D%5D%3B%0Aconst+sclone+%3D+structuredClone%28structured%29%3B%0Asclone%3B++++++++++++++++++++++%2F%2F+%3D%3E+%5B%7B+a%3A+42+%7D%5D%0Astructured+%21%3D%3D+sclone%3B+++++++%2F%2F+%3D%3E+true%0Astructured%5B0%5D+%21%3D%3D+sclone%5B0%5D%3B+%2F%2F+%3D%3E+true%0A%0Aconst+circular+%3D+%7B%7D%3B%0Acircular.circular+%3D+circular%3B%0Aconst+cclone+%3D+structuredClone%28circular%29%3B%0Acclone.circular+%3D%3D%3D+cclone%3B++%2F%2F+%3D%3E+true%0A%0AstructuredClone%2842%29%3B++++++++++++++++++++++++++++++++++++++++++++%2F%2F+%3D%3E+42%0AstructuredClone%28%7B+x%3A+42+%7D%29%3B+++++++++++++++++++++++++++++++++++++%2F%2F+%3D%3E+%7B+x%3A+42+%7D%0AstructuredClone%28%5B1%2C+2%2C+3%5D%29%3B+++++++++++++++++++++++++++++++++++++%2F%2F+%3D%3E+%5B1%2C+2%2C+3%5D%0AstructuredClone%28new+Set%28%5B1%2C+2%2C+3%5D%29%29%3B++++++++++++++++++++++++++++%2F%2F+%3D%3E+Set+%7B+1%2C+2%2C+3+%7D%0AstructuredClone%28new+Map%28%5B%5B%27a%27%2C+1%5D%2C+%5B%27b%27%2C+2%5D%5D%29%29%3B+++++++++++++++++%2F%2F+%3D%3E+Map+%7B+%27a%27+%3D%3E+1%2C+%27b%27+%3D%3E+2+%7D%0AstructuredClone%28new+Int8Array%28%5B1%2C+2%2C+3%5D%29%29%3B++++++++++++++++++++++%2F%2F+%3D%3E+new+Int8Array%28%5B1%2C+2%2C+3%5D%29%0AstructuredClone%28new+AggregateError%28%5B1%2C+2%2C+3%5D%2C+%27message%27%29%29%3B++++++%2F%2F+%3D%3E+new+AggregateError%28%5B1%2C+2%2C+3%5D%2C+%27message%27%29%0AstructuredClone%28new+TypeError%28%27message%27%2C+%7B+cause%3A+42+%7D%29%29%3B+++++++%2F%2F+%3D%3E+new+TypeError%28%27message%27%2C+%7B+cause%3A+42+%7D%29%0AstructuredClone%28new+DOMException%28%27message%27%2C+%27DataCloneError%27%29%29%3B+%2F%2F+%3D%3E+new+DOMException%28%27message%27%2C+%27DataCloneError%27%29%0AstructuredClone%28document.getElementById%28%27myfileinput%27%29.files%29%3B++%2F%2F+%3D%3E+new+FileList%0AstructuredClone%28new+Date%280%29%29%3B+++++++++++++++++++++++++++++++++++%2F%2F+%3D%3E+new+Date%280%29%0AstructuredClone%28new+Blob%28%5B%27test%27%5D%29%29%3B++++++++++++++++++++++++++++%2F%2F+%3D%3E+new+Blob%28%5B%27test%27%5D%29%0AstructuredClone%28new+ImageData%288%2C+8%29%29%3B+++++++++++++++++++++++++++%2F%2F+%3D%3E+new+ImageData%288%2C+8%29%0A%2F%2F+etc.%0A%0AstructuredClone%28new+WeakMap%28%29%29%3B+%2F%2F+%3D%3E+DataCloneError+on+non-serializable+types):
+[*Examples*](https://core-js.io/playground#code=const+structured+%3D+%5B%7B+a%3A+42+%7D%5D%3B%0Aconst+sclone+%3D+structuredClone%28structured%29%3B%0Asclone%3B++++++++++++++++++++++%2F%2F+%3D%3E+%5B%7B+a%3A+42+%7D%5D%0Astructured+%21%3D%3D+sclone%3B+++++++%2F%2F+%3D%3E+true%0Astructured%5B0%5D+%21%3D%3D+sclone%5B0%5D%3B+%2F%2F+%3D%3E+true%0A%0Aconst+circular+%3D+%7B%7D%3B%0Acircular.circular+%3D+circular%3B%0Aconst+cclone+%3D+structuredClone%28circular%29%3B%0Acclone.circular+%3D%3D%3D+cclone%3B++%2F%2F+%3D%3E+true%0A%0AstructuredClone%2842%29%3B++++++++++++++++++++++++++++++++++++++++++++%2F%2F+%3D%3E+42%0AstructuredClone%28%7B+x%3A+42+%7D%29%3B+++++++++++++++++++++++++++++++++++++%2F%2F+%3D%3E+%7B+x%3A+42+%7D%0AstructuredClone%28%5B1%2C+2%2C+3%5D%29%3B+++++++++++++++++++++++++++++++++++++%2F%2F+%3D%3E+%5B1%2C+2%2C+3%5D%0AstructuredClone%28new+Set%28%5B1%2C+2%2C+3%5D%29%29%3B++++++++++++++++++++++++++++%2F%2F+%3D%3E+Set+%7B+1%2C+2%2C+3+%7D%0AstructuredClone%28new+Map%28%5B%5B%27a%27%2C+1%5D%2C+%5B%27b%27%2C+2%5D%5D%29%29%3B+++++++++++++++++%2F%2F+%3D%3E+Map+%7B+%27a%27+%3D%3E+1%2C+%27b%27+%3D%3E+2+%7D%0AstructuredClone%28new+Int8Array%28%5B1%2C+2%2C+3%5D%29%29%3B++++++++++++++++++++++%2F%2F+%3D%3E+new+Int8Array%28%5B1%2C+2%2C+3%5D%29%0AstructuredClone%28new+AggregateError%28%5B1%2C+2%2C+3%5D%2C+%27message%27%29%29%3B++++++%2F%2F+%3D%3E+new+AggregateError%28%5B1%2C+2%2C+3%5D%2C+%27message%27%29%0AstructuredClone%28new+TypeError%28%27message%27%2C+%7B+cause%3A+42+%7D%29%29%3B+++++++%2F%2F+%3D%3E+new+TypeError%28%27message%27%2C+%7B+cause%3A+42+%7D%29%0AstructuredClone%28new+DOMException%28%27message%27%2C+%27DataCloneError%27%29%29%3B+%2F%2F+%3D%3E+new+DOMException%28%27message%27%2C+%27DataCloneError%27%29%0AstructuredClone%28new+Date%280%29%29%3B+++++++++++++++++++++++++++++++++++%2F%2F+%3D%3E+new+Date%280%29%0AstructuredClone%28new+Blob%28%5B%27test%27%5D%29%29%3B++++++++++++++++++++++++++++%2F%2F+%3D%3E+new+Blob%28%5B%27test%27%5D%29%0AstructuredClone%28new+ImageData%288%2C+8%29%29%3B+++++++++++++++++++++++++++%2F%2F+%3D%3E+new+ImageData%288%2C+8%29%0A%2F%2F+etc.%0A%0Aconst+input+%3D+document.createElement%28%27input%27%29%3B%0Ainput.type+%3D+%27file%27%3B%0AstructuredClone%28input.files%29%3B+%2F%2F+%3D%3E+new+FileList%0A%0AstructuredClone%28new+WeakMap%28%29%29%3B+%2F%2F+%3D%3E+DataCloneError+on+non-serializable+types):
 ```js
 const structured = [{ a: 42 }];
 const sclone = structuredClone(structured);
@@ -3381,11 +3399,14 @@ structuredClone(new Int8Array([1, 2, 3]));                      // => new Int8Ar
 structuredClone(new AggregateError([1, 2, 3], 'message'));      // => new AggregateError([1, 2, 3], 'message')
 structuredClone(new TypeError('message', { cause: 42 }));       // => new TypeError('message', { cause: 42 })
 structuredClone(new DOMException('message', 'DataCloneError')); // => new DOMException('message', 'DataCloneError')
-structuredClone(document.getElementById('myfileinput').files);  // => new FileList
 structuredClone(new Date(0));                                   // => new Date(0)
 structuredClone(new Blob(['test']));                            // => new Blob(['test'])
 structuredClone(new ImageData(8, 8));                           // => new ImageData(8, 8)
 // etc.
+
+const input = document.createElement('input');
+input.type = 'file';
+structuredClone(input.files); // => new FileList
 
 structuredClone(new WeakMap()); // => DataCloneError on non-serializable types
 ```
@@ -3686,8 +3707,6 @@ iterator.next().value; // => 2
 iterator.next().value; // => 3
 iterator.next().value; // => undefined
 
-getIterator({}); // => TypeError: [object Object] is not iterable
-
 let method = getIteratorMethod(list);
 typeof method;         // => 'function'
 iterator = method.call(list);
@@ -3697,6 +3716,7 @@ iterator.next().value; // => 3
 iterator.next().value; // => undefined
 
 getIteratorMethod({}); // => undefined
+getIterator({});       // => TypeError: [object Object] is not iterable
 ```
 
 ## Missing polyfills[⬆](#index)

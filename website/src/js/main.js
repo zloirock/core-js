@@ -171,7 +171,9 @@ function init() {
   function highlightActiveDocsMenuItem() {
     if (!isDocsPage() || !docsMenuItems.length) return;
 
-    const pageUrl = href => href.split(/[#?]/, 1)[0].replace(/\.html$/, '');
+    function pageUrl(href) {
+      return href.split(/[#?]/, 1)[0].replace(/\.html$/, '');
+    }
     const current = pageUrl(location.href);
     for (const link of docsMenuItems) {
       if (pageUrl(link.href) === current) {

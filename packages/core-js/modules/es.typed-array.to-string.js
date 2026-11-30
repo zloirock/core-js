@@ -3,6 +3,8 @@ var exportTypedArrayMethod = require('../internals/export-typed-array-method');
 var fails = require('../internals/fails');
 var uncurryThis = require('../internals/function-uncurry-this');
 
+// `Array.prototype.toString` calls the `join` of its receiver
+// @dependency: es.typed-array.join
 var arrayToString = [].toString;
 var join = uncurryThis([].join);
 

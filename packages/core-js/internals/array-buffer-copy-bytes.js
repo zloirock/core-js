@@ -1,10 +1,11 @@
 'use strict';
-var globalThis = require('../internals/global-this');
 var call = require('../internals/function-call');
 
+var $Uint8Array = Uint8Array;
+var Uint8ArrayPrototype = $Uint8Array.prototype;
+
 module.exports = function (source, target, length) {
-  // the `Uint8Array` and `set` polyfills can load after `structuredClone` or `transfer`
-  var Uint8Array = globalThis.Uint8Array;
-  var bytes = new Uint8Array(source, 0, length);
-  call(Uint8Array.prototype.set, new Uint8Array(target, 0, length), bytes);
+  var bytes = new $Uint8Array(source, 0, length);
+  // the `set` polyfill can load after `structuredClone` or `transfer`
+  call(Uint8ArrayPrototype.set, new $Uint8Array(target, 0, length), bytes);
 };

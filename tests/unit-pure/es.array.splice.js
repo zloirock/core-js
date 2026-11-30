@@ -1,4 +1,4 @@
-import { MAX_SAFE_INTEGER, PROTO, REDEFINABLE_ARRAY_LENGTH_DESCRIPTOR } from '../helpers/constants.js';
+import { MAX_SAFE_INTEGER, REDEFINABLE_ARRAY_LENGTH_DESCRIPTOR } from '../helpers/constants.js';
 import { createSpeciesShrinkingArray } from '../helpers/helpers.js';
 
 import Symbol from '@core-js/pure/es/symbol';
@@ -54,9 +54,7 @@ QUnit.test('Array#splice', assert => {
   array.constructor = Constructor;
   assert.deepEqual(splice(array, 0, 1, 3, 4), [1], 'uses the default species');
   assert.same(speciesReads, 1, 'reads species once');
-  if (PROTO) {
-    assert.same(splice(createSpeciesShrinkingArray(), 0, 3)[2], 'inherited', 'copies inherited elements after species lookup');
-  }
+  assert.same(splice(createSpeciesShrinkingArray(), 0, 3)[2], 'inherited', 'copies inherited elements after species lookup');
 });
 
 QUnit.test('Array#splice, maximum safe length', assert => {

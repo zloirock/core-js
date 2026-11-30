@@ -73,6 +73,7 @@ plugin({}, { method: 'usage-global', targets: ['defaults', 'not IE 11'] }, '/pat
 plugin({}, { method: 'usage-global', targets: { browsers: ['> 1%'] } }, '/path');
 plugin({}, { method: 'usage-global', targets: { esmodules: true } }, '/path');
 plugin({}, { method: 'usage-global', targets: { node: 'current', browsers: { chrome: '80' } } }, '/path');
+plugin({}, { method: 'usage-global', targets: { ios_saf: '12.2', browsers: { and_chr: 80 } } }, '/path');
 
 plugin({}, { method: 'usage-global', include: ['es.array.push'] }, '/path');
 plugin({}, { method: 'usage-global', include: ['es.array.push', /^es\.promise\./] }, '/path');

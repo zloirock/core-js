@@ -1,13 +1,21 @@
 import { deepEqual, doesNotMatch, equal, match, notEqual, ok, rejects } from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { YAML } from 'zx';
 
 const script = path.resolve('scripts/pages-branches.mjs');
 const cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'core-js-pages-'));
 const run = $({ cwd, quiet: true });
-const commit = message => run`git -c user.name=Test -c user.email=test@example.com -c commit.gpgsign=false commit --allow-empty -qm ${ message }`;
-const page = directory => path.join(cwd, 'pages', directory);
-const artifact = (directory, sha) => fs.outputFile(path.join(page(directory), 'commit.txt'), `${ sha }\n`);
+
+function commit(message) {
+  return run`git -c user.name=Test -c user.email=test@example.com -c commit.gpgsign=false commit --allow-empty -qm ${ message }`;
+}
+
+function page(directory) {
+  return path.join(cwd, 'pages', directory);
+}
+
+function artifact(directory, sha) {
+  return fs.outputFile(path.join(page(directory), 'commit.txt'), `${ sha }\n`);
+}
 
 try {
   const { jobs } = YAML.parse(await fs.readFile('.github/workflows/build-and-deploy-pages.yml', 'utf8'));
@@ -88,7 +96,7 @@ try {
   }
   async function list(sha = head, branch = 'master') {
     const { stdout } = await runPages(undefined, sha, branch, '--pin');
-    const [branches, snapshot] = stdout.trimEnd().split('\n');
+    const [branches, snapshot] = stdout.trimEnd().split('\n', 2);
     return { branches: JSON.parse(branches.slice('branches='.length)), snapshot: snapshot.slice('snapshot='.length), stdout };
   }
 
@@ -96,7 +104,9 @@ try {
   deepEqual(plan.branches.map(it => it.branch), ['github-pages-1', 'master', 'topic-a', 'topic/a']);
   const topic = plan.branches.find(it => it.branch === 'topic/a');
   const master = plan.branches.find(it => it.branch === 'master');
-  const sauce = (branch = 'master', sha = head) => runPages(plan.snapshot, sha, branch, '--sauce');
+  function sauce(branch = 'master', sha = head) {
+    return runPages(plan.snapshot, sha, branch, '--sauce');
+  }
   const selected = 'directory=master\n';
   const laterPush = { id: 200, run_number: 2, event: 'push', head_branch: 'master', head_sha: head };
   const registration = { name: lookup.name, status: 'completed', conclusion: 'success' };
@@ -129,7 +139,9 @@ try {
       GH_TOKEN: 'fixture',
       SAUCE_PUSH_STEP: pushStep,
     };
-    const check = (event = 'push') => run({ env: { ...env, GITHUB_EVENT_NAME: event } })`${ process.execPath } ${ script } --sauce`;
+    function check(event = 'push') {
+      return run({ env: { ...env, GITHUB_EVENT_NAME: event } })`${ process.execPath } ${ script } --sauce`;
+    }
     equal((await check()).stdout, selected, 'the current push runs when no later push owns its SHA');
     equal(requests[0].searchParams.get('event'), 'push');
     equal(requests[0].searchParams.get('branch'), 'master');

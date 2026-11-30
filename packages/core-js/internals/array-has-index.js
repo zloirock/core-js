@@ -15,8 +15,7 @@ try {
   if (setPrototypeOf) setPrototypeOf(array, prototype);
   // eslint-disable-next-line no-proto -- fallback for engines without Object.setPrototypeOf
   else array.__proto__ = prototype;
-  // With both setters missing, the literal still inherits in V8. IE <= 10 treats __proto__ as an own key.
-  NEEDS_STRING = '0' in array ? !(0 in array) : '0' in { __proto__: prototype };
+  NEEDS_STRING = !(0 in array);
 } catch (error) { /* empty */ }
 
 module.exports = function (object, index) {

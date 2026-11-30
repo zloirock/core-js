@@ -317,7 +317,7 @@ const base = {
   // require grouped accessor pairs in object literals and classes
   'grouped-accessor-pairs': [ERROR, 'getBeforeSet'],
   // require identifiers to match a specified regular expression
-  'id-match': [ERROR, '^[$A-Za-z]|(?:[A-Z][A-Z\\d_]*[A-Z\\d])|(?:[$A-Za-z]\\w*[A-Za-z\\d])$', {
+  'id-match': [ERROR, '^[$A-Za-z](?:[$\\w]*[A-Za-z\\d])?$', {
     onlyDeclarations: true,
     ignoreDestructuring: true,
   }],
@@ -502,6 +502,9 @@ const base = {
   'import/export': ERROR,
   // ensure all imports appear before other statements
   'import/first': ERROR,
+  // ensure named imports correspond to a named export of the imported file:
+  // a transpiled test bundle reads a missing one as `undefined` without an error
+  'import/named': ERROR,
   // enforce a newline after import statements
   'import/newline-after-import': ERROR,
   // forbid import of modules using absolute paths
@@ -652,8 +655,6 @@ const base = {
   'unicorn/no-accidental-bitwise-operator': ERROR,
   // disallow array accumulation with `Array#concat()` in loops
   'unicorn/no-array-concat-in-loop': ERROR,
-  // disallow using reference values as `Array#fill()` values
-  'unicorn/no-array-fill-with-reference-type': ERROR,
   // disallow `.fill()` after `Array.from`
   'unicorn/no-array-from-fill': ERROR,
   // prefer `Array#toReversed()` over `Array#reverse()`
@@ -1353,18 +1354,24 @@ const useES5Syntax = {
   'prefer-destructuring': OFF,
   // prefer the exponentiation operator over `Math.pow()`
   'prefer-exponentiation-operator': OFF,
+  // binary and octal literals cannot be parsed as ES5
+  'prefer-numeric-literals': OFF,
   // require rest parameters instead of `arguments`
   'prefer-rest-params': OFF,
   // require spread operators instead of `.apply()`
   'prefer-spread': OFF,
   // require template literals instead of string concatenation
   'prefer-template': OFF,
+  // legacy scripts cannot start with a hashbang
+  'es/no-hashbang': ERROR,
   // enforce the use of exponentiation (`**`) operator instead of other calculations
   'math/prefer-exponentiation-operator': OFF,
   // prefer lookarounds over capturing group that do not replace
   'regexp/prefer-lookaround': [ERROR, { lookbehind: false, strictTypes: true }],
   // enforce using named capture group in regular expression
   'regexp/prefer-named-capture-group': OFF,
+  // cloning a Date directly can lose milliseconds on older engines
+  'unicorn/consistent-date-clone': OFF,
   // require or disallow logical assignment operator shorthand
   'unicorn/logical-assignment-operators': OFF,
   // prefer block statements over IIFEs used only for scoping
@@ -1681,6 +1688,8 @@ const forbidES2015BuiltIns = {
   'math/prefer-number-max-safe-integer': OFF,
   // enforce the use of `Number.MIN_SAFE_INTEGER` instead of other ways
   'math/prefer-number-min-safe-integer': OFF,
+  // deleting to the end with a single argument to splice was standardized in ES2015
+  'unicorn/no-unnecessary-array-splice-count': OFF,
   // some legacy engines ignore iterable arguments to the native collection constructors
   'unicorn/no-invalid-argument-count': [ERROR, { 'new Map': 0, 'new Set': 0, 'new WeakMap': 0 }],
   // prefer iterating an array directly or with `Array#keys()` over `Array#entries()` when the index or value is unused
@@ -1974,8 +1983,13 @@ const forbidModernBuiltIns = {
 };
 
 const polyfills = {
-  // prefer `node:` protocol
-  'node/prefer-node-protocol': OFF,
+  // old Node versions have neither these globals nor the `node:` protocol and the promise APIs
+  ...reset(preferModernNodeBuiltIns, {}),
+  // disallow raw non-ASCII characters in literals: a classic script without `charset` is decoded in the encoding of the page
+  'no-restricted-syntax': [ERROR, {
+    selector: 'Literal[raw=/[^\\x00-\\x7F]/]',
+    message: 'Write non-ASCII characters as escape sequences',
+  }],
   // enforces the use of `catch()` on un-returned promises
   'promise/catch-or-return': OFF,
   // avoid nested `then()` or `catch()` statements
@@ -2020,6 +2034,8 @@ const transpiledAndPolyfilled = {
       message: 'Use RegExp constructors for the d, s, v and y flags',
     },
   ],
+  // allow the constructor form required for these flags
+  'prefer-regex-literals': OFF,
   // disallow async functions
   'es/no-async-functions': ERROR,
   // disallow async iteration
@@ -2040,6 +2056,8 @@ const transpiledAndPolyfilled = {
   'regexp/prefer-lookaround': [ERROR, { lookbehind: false, strictTypes: true }],
   // enforce using named capture group in regular expression
   'regexp/prefer-named-capture-group': OFF,
+  // cloning a Date directly can lose milliseconds on older engines
+  'unicorn/consistent-date-clone': OFF,
   // prefer `BigInt` literals over the constructor
   'unicorn/prefer-bigint-literals': OFF,
   ...forbidCompletelyNonExistentBuiltIns,
@@ -2087,8 +2105,6 @@ const nodePackages = {
   ...forbidES2026IntlBuiltIns,
   // ReDoS vulnerability check
   'redos/no-vulnerable': OFF,
-  // prefer top-level await
-  'unicorn/prefer-top-level-await': ERROR,
   ...forbidSomeES2025Syntax,
   // disallow explicit resource management syntax
   'es/no-using-declarations': ERROR,
@@ -2177,6 +2193,8 @@ const tests = {
 };
 
 const e2eUsagePure = {
+  // the cases declare the names the transpilers generate, like `_ref`
+  'id-match': OFF,
   // require or disallow logical assignment operator shorthand
   'unicorn/logical-assignment-operators': OFF,
   // disallow unreadable object destructuring
@@ -2705,6 +2723,10 @@ export default [
     languageOptions: {
       sourceType: 'module',
     },
+    rules: {
+      // prefer top-level await
+      'unicorn/prefer-top-level-await': ERROR,
+    },
   },
   {
     files: [
@@ -2712,6 +2734,7 @@ export default [
       'tests/compat/*.js',
       'tests/unit-browser/*.js',
     ],
+    ignores: ['**/*.md/**'],
     languageOptions: {
       ecmaVersion: 5,
     },
@@ -2956,7 +2979,7 @@ export default [
   },
   {
     files: [
-      `website/src/js/${ jsFile }`,
+      `website/src/js/**/${ jsFile }`,
     ],
     languageOptions: {
       sourceType: 'module',
@@ -2970,6 +2993,8 @@ export default [
       ],
       'no-restricted-globals': OFF,
       'unicorn/prefer-global-this': OFF,
+      // IE11 and Firefox 15 take only one argument to classList.add and classList.remove
+      'unicorn/prefer-single-call': OFF,
       '@stylistic/quotes': [ERROR, 'single', { allowTemplateLiterals: ALWAYS }],
     },
   },

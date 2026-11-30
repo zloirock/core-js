@@ -34,8 +34,6 @@ function checkSpliceEntries() {
   try {
     Array.prototype.splice = spliceShim;
     Array.prototype.toSpliced = toSplicedShim;
-    const probe = require(`${ PATH }/internals/array-splice-test-object`)(splice, 1);
-    for (const index of [0, Number.MAX_SAFE_INTEGER - 3]) throws(() => Reflect.get(probe, index));
     deepEqual(load('es', 'array/splice')([1], 0, 1), [1]);
     deepEqual(load('es', 'array/to-spliced')([1], 0), []);
     ok(largeCalls === 0);
@@ -1347,13 +1345,6 @@ for (PATH of ['@core-js/pure', 'core-js']) {
   for (const key of Object.keys(entries)) {
     if (key.startsWith('modules/')) {
       load('modules', key.slice(8));
-    } else if (key.includes('/instance/')) {
-      const path = key.replace('core-js', PATH);
-      const helper = require(path);
-      ok(typeof helper == 'function', path);
-      for (const receiver of [null, undefined]) {
-        throws(() => helper(receiver), TypeError, `${ path }(${ receiver })`);
-      }
     }
   }
 

@@ -49,7 +49,9 @@ export function basicAuthorization(username, accessKey) {
   return `Basic ${ Buffer.from(`${ username }:${ accessKey }`).toString('base64') }`;
 }
 
-const sessionPath = id => `/session/${ encodeURIComponent(id) }`;
+function sessionPath(id) {
+  return `/session/${ encodeURIComponent(id) }`;
+}
 
 export async function closeSession(hub, authorization, id, timeout) {
   for (let attempt = 1; ; attempt++) {

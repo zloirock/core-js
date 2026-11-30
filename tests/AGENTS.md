@@ -12,7 +12,7 @@ The full development gate follows the engine requirements of the [root composite
 |---|---|---|
 | `unit-global/`, `unit-pure/` | `npm run test-unit-node`, `test-unit-karma`, `test-unit-bun`, `test-unit-deno` | QUnit tests, one file per polyfill module |
 | `unit-node/`, `karma/`, `unit-bun/`, `unit-deno/`, `unit-browser/` | the runners above | environments the unit bundles run in: Node, browsers via Karma and Playwright, Bun, Deno, and static HTML pages for manual runs |
-| `saucelabs/` | `npm run test-saucelabs -- <URL of a branch directory> [commit]`, `test-saucelabs-runner` | the `unit-browser` pages in the Sauce Labs browsers that CI lacks, run by the Pages workflow after the deploy; the runner's own tests run without a session |
+| `saucelabs/` | `npm run test-saucelabs -- <URL of a branch directory> [commit]`, `test-saucelabs-runner` | the global and pure `unit-browser` pages in the Sauce Labs browsers that CI lacks; the Pages workflow serves the build of the triggering commit through Sauce Connect, without waiting for the deploy; the runner's own tests run without a session |
 | `e2e-usage-pure/` | `npm run test-e2e-usage-pure`, `test-e2e-usage-pure-karma` | runtime behavior of polyfilled code after transformation |
 | `transpiler-fixtures/` | the two plugin runners below | shared input/output fixtures for both emitters |
 | `babel-plugin/`, `babel-plugin-v7/` | `npm run test-babel-plugin`, `-unit`, `-v7`, `-unit-v7` | `@core-js/babel-plugin` against `@babel/core` 8 and 7 |
@@ -32,6 +32,7 @@ The full development gate follows the engine requirements of the [root composite
 | `eslint/` | `npm run test-eslint` | the flat config itself lives here, in `eslint.config.js` |
 | `codespell/` | `npm run codespell [paths]` | spelling; edit loops scope it with paths, gates run it bare |
 | `publint/` | `npm run test-publint` | packaging metadata of every workspace package |
+| `workflows/` | `npm run test-workflows` | rules shared by GitHub Actions workflows |
 | `helpers/` | - | the custom QUnit assertions, the fixture builders and the environment constants every suite imports; restricted like the pure tests, because they import it |
 | `wpt-url-resources/` | - | Web Platform Tests data used by `unit-global/web.url.constructor.js` and its pure twin |
 | `debug-get-dependencies/` | `npm run debug-get-dependencies` | prints the resolved dependency metadata of every module |

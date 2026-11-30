@@ -234,31 +234,68 @@ deepEqual(targetsParser({ ya_android: '26.11' }), new Map([
   ['yandex-android', '26.11'],
 ]), 'ya_android alias');
 
+// every alias is resolved to the engine it stands for, at the top level and in `browsers`, in any letter case
+for (const [alias, engine] of [
+  ['and_chr', 'chrome-android'],
+  ['and_ff', 'firefox-android'],
+  ['chromeandroid', 'chrome-android'],
+  ['explorer', 'ie'],
+  ['explorermobile', 'ie'],
+  ['ff', 'firefox'],
+  ['firefoxandroid', 'firefox-android'],
+  ['fx', 'firefox'],
+  ['ie_mob', 'ie'],
+  ['ios_saf', 'ios'],
+  ['oculus', 'quest'],
+  ['op_mob', 'opera-android'],
+  ['opera_mobile', 'opera-android'],
+  ['operamobile', 'opera-android'],
+  ['react', 'react-native'],
+  ['reactnative', 'react-native'],
+  ['ya_android', 'yandex-android'],
+]) {
+  const expected = new Map([[engine, '100']]);
+  deepEqual(targetsParser({ [alias]: 100 }), expected, `${ alias } alias`);
+  deepEqual(targetsParser({ browsers: { [alias]: 100 } }), expected, `${ alias } alias in browsers`);
+  deepEqual(targetsParser({ [alias.toUpperCase()]: 100 }), expected, `${ alias } alias in upper case`);
+  deepEqual(targetsParser({ [alias]: 100, [engine]: 90 }), new Map([[engine, '90']]), `${ alias } alias with its engine`);
+}
+
+// names that Browserslist knows and the compat data does not track are dropped
+for (const name of ['and_qq', 'and_uc', 'baidu', 'bb', 'blackberry', 'kaios', 'op_mini', 'operamini', 'qqandroid', 'ucandroid']) {
+  deepEqual(targetsParser({ [name]: 100, chrome: 100 }), new Map([['chrome', '100']]), `${ name } is dropped`);
+}
+
 // "latest" / Safari Technology Preview keywords map to a sentinel above any real version
 deepEqual(targetsParser({ safari: 'TP' }), new Map([
-  ['safari', '999999'],
+  ['safari', '999999999'],
 ]), 'safari: TP -> latest sentinel');
 
 deepEqual(targetsParser({ safari: 'tp' }), new Map([
-  ['safari', '999999'],
+  ['safari', '999999999'],
 ]), 'safari: tp (lowercase) -> latest sentinel');
 
 deepEqual(targetsParser({ safari: 'latest' }), new Map([
-  ['safari', '999999'],
+  ['safari', '999999999'],
 ]), 'safari: latest -> latest sentinel');
 
 deepEqual(targetsParser({ chrome: 'LATEST' }), new Map([
-  ['chrome', '999999'],
+  ['chrome', '999999999'],
 ]), 'chrome: LATEST (uppercase) -> latest sentinel');
 
 deepEqual(targetsParser('safari TP'), new Map([
-  ['safari', '999999'],
+  ['safari', '999999999'],
 ]), 'browserslist query "safari TP" -> latest sentinel');
 
 deepEqual(targetsParser({ safari: 'TP', ie: 11 }), new Map([
   ['ie', '11'],
-  ['safari', '999999'],
+  ['safari', '999999999'],
 ]), 'mixed: TP coexists with numeric versions');
+
+// Hermes versions are dates, the sentinel has to stay above them
+deepEqual(targetsParser({ hermes: 'latest', browsers: { hermes: '260318099.0.0' } }), new Map([
+  ['hermes', '260318099.0.0'],
+]), 'hermes: latest is above date-based versions');
 
 throws(() => targetsParser({ safari: 'no!' }), {
   name: 'RangeError',

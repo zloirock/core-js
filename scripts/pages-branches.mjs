@@ -75,8 +75,9 @@ async function writeOutputs() {
   }
   const { stdout: refs } = await promisify(execFile)('git', ['ls-remote', '--heads', 'origin']);
   const heads = new Map();
-  for (const line of refs.split('\n').filter(Boolean)) {
-    const [sha, branch] = line.split('\trefs/heads/');
+  for (const line of refs.split('\n')) {
+    if (!line) continue;
+    const [sha, branch] = line.split('\trefs/heads/', 2);
     heads.set(branch, sha);
   }
   const current = Boolean(GITHUB_SHA) && heads.get(GITHUB_REF_NAME) === GITHUB_SHA;
@@ -86,7 +87,7 @@ async function writeOutputs() {
   heads.delete('v2');
   const branches = new Map();
   let trigger;
-  for (const branch of [...heads.keys()].sort()) {
+  for (const branch of heads.keys().toArray().sort()) {
     // Git forbids ~ in refs, so escaped bytes stay distinct and the directory is URL-safe.
     const escaped = encodeURIComponent(branch).replaceAll('%', '~');
     // Artifact names use a fixed-length ID for each case-sensitive ref.
@@ -104,7 +105,7 @@ async function writeOutputs() {
     return;
   }
 
-  const matrix = JSON.stringify([...branches.values()]);
+  const matrix = JSON.stringify(branches.values().toArray());
   const snapshot = hash('sha256', matrix);
   if (PAGES_SNAPSHOT === undefined) {
     console.log(`branches=${ matrix }`);

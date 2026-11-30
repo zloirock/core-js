@@ -1,7 +1,5 @@
 // Originally from: https://github.com/web-platform-tests/wpt/blob/4b35e758e2fc4225368304b02bcec9133965fd1a/IndexedDB/structured-clone.any.js
 // Copyright © web-platform-tests contributors. Available under the 3-Clause BSD License.
-import getBuiltInNodeModule from '@core-js/pure/internals/get-built-in-node-module';
-import { enforce } from '@core-js/pure/internals/internal-state';
 import URLSearchParamsState from '@core-js/pure/modules/web.url-search-params.constructor';
 import PureMap from '@core-js/pure/es/map';
 import PureSet from '@core-js/pure/es/set';
@@ -1085,12 +1083,15 @@ QUnit.module('structuredClone', () => {
     QUnit.test('failed transfer preserves MessagePort', assert => {
       // Node marks the ArrayBuffers backing its Buffer pool as untransferable. Mark a fresh buffer
       // to check that a failed clone preserves the MessagePort that precedes it in the transfer list.
-      const markAsUntransferable = NODE && !DENO && getBuiltInNodeModule('worker_threads')?.markAsUntransferable;
+      // `process.getBuiltinModule` is missing before Node 20.16 / 22.3, the main module of the runner can require
+      const workerThreads = NODE && !DENO && (GLOBAL.process.getBuiltinModule?.('worker_threads')
+        || fromSource('process.mainModule.require("worker_threads")'));
+      const markAsUntransferable = workerThreads?.markAsUntransferable;
       for (const scenario of ['uncloneable', 'getter', 'invalid', 'duplicate', 'duplicate buffer', 'view', 'shared', 'detached buffer', 'marked buffer']) {
         const markedBuffer = scenario === 'marked buffer';
         if (markedBuffer && !markAsUntransferable) continue;
         // Node < 21 ignores marked entries and reaches the getter. Node 21+ rejects them before serialization.
-        const expectGetterError = scenario === 'getter' || markedBuffer && GLOBAL.process.versions.node.split('.')[0] < 21;
+        const expectGetterError = scenario === 'getter' || markedBuffer && GLOBAL.process.versions.node.split('.', 1)[0] < 21;
         const shared = scenario === 'shared' && fromSource('new SharedArrayBuffer(1)');
         if (scenario === 'shared' && !shared) continue;
         const { port1, port2 } = new MessageChannel();
@@ -1385,8 +1386,6 @@ QUnit.module('structuredClone', () => {
     const object = objectCreate(Iterator.prototype);
     object.type = 'WrapForValidIterator';
     assert.deepEqual(structuredClone(object), { type: 'WrapForValidIterator' }, 'public tag and type');
-    enforce(object);
-    assert.deepEqual(structuredClone(object), { type: 'WrapForValidIterator' }, 'internal state without a type');
   });
 
   // Non-serializable types

@@ -21,7 +21,7 @@ const PATH = 'packages/core-js-bundle/';
 const options = ESMODULES ? { targets: { esmodules: true } } : {};
 
 function log(kind, name, code) {
-  const size = (code.length / 1024).toFixed(2);
+  const size = (Buffer.byteLength(code) / 1024).toFixed(2);
   echo(green(`${ kind }: ${ cyan(`${ PATH }${ name }.js`) }, size: ${ cyan(`${ size }KB`) }`));
 }
 

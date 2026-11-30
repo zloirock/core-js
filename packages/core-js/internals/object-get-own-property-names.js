@@ -4,7 +4,6 @@ var getBuiltIn = require('../internals/get-built-in');
 var getBuiltInStaticMethod = require('../internals/get-built-in-static-method');
 var toObject = require('../internals/to-object');
 
-// eslint-disable-next-line es/no-object-getownpropertynames -- safe
 var nativeGetOwnPropertyNames = Object.getOwnPropertyNames;
 var ownKeys = getBuiltInStaticMethod('Reflect', 'ownKeys');
 var Proxy = getBuiltIn('Proxy');
