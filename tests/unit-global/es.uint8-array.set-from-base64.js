@@ -1,6 +1,7 @@
-import { DESCRIPTORS, GLOBAL } from '../helpers/constants.js';
+import { withForeignRealm } from '../helpers/helpers.js';
+import { GLOBAL } from '../helpers/constants.js';
 
-if (DESCRIPTORS) QUnit.test('Uint8Array.prototype.setFromBase64', assert => {
+QUnit.test('Uint8Array.prototype.setFromBase64', assert => {
   const { setFromBase64 } = Uint8Array.prototype;
   assert.isFunction(setFromBase64);
   assert.arity(setFromBase64, 1);
@@ -28,6 +29,21 @@ if (DESCRIPTORS) QUnit.test('Uint8Array.prototype.setFromBase64', assert => {
 
   assert.throws(() => setFromBase64.call(Array(16), 'SGVsbG8gV29ybGQ='), TypeError, "isn't generic, this #1");
   assert.throws(() => setFromBase64.call(new Int8Array(16), 'SGVsbG8gV29ybGQ='), TypeError, "isn't generic, this #2");
+
+  const fake = Object.defineProperty([0, 0], Symbol.toStringTag, { value: 'Uint8Array' });
+  assert.throws(() => setFromBase64.call(fake, 'Af8='), TypeError, 'rejects an object with an Uint8Array tag');
+  const tagged = new Uint8Array(2);
+  // typed arrays of old Firefox are not extensible
+  if (Object.isExtensible(tagged)) {
+    Object.defineProperty(tagged, Symbol.toStringTag, { get() { return assert.avoid(); } });
+    setFromBase64.call(tagged, 'Af8=');
+    assert.arrayEqual(tagged, [1, 255], 'ignores an own @@toStringTag');
+  }
+  withForeignRealm(foreign => {
+    const array = new foreign.Uint8Array(2);
+    setFromBase64.call(array, 'Af8=');
+    assert.arrayEqual(array, [1, 255], 'accepts an Uint8Array from another realm');
+  });
   assert.throws(() => new Uint8Array(16).setFromBase64(null), TypeError, "isn't generic, arg #1");
   assert.throws(() => new Uint8Array(16).setFromBase64(undefined), TypeError, "isn't generic, arg #2");
   assert.throws(() => new Uint8Array(16).setFromBase64(1234), TypeError, "isn't generic, arg #3");
@@ -302,14 +318,14 @@ if (DESCRIPTORS) QUnit.test('Uint8Array.prototype.setFromBase64', assert => {
   assert.throws(() => target.setFromBase64('a'), SyntaxError, 'throws error on incorrect length of base64 string');
 });
 
-if (DESCRIPTORS) QUnit.test('Uint8Array.prototype.setFromBase64, trailing whitespace', assert => {
+QUnit.test('Uint8Array.prototype.setFromBase64, trailing whitespace', assert => {
   assert.deepEqual(new Uint8Array(4).setFromBase64('Zm9v\n'), { read: 5, written: 3 }, 'after a full chunk with space left');
   assert.deepEqual(new Uint8Array(3).setFromBase64('Zm9v\n'), { read: 4, written: 3 }, 'after a full chunk that fills the target');
   assert.deepEqual(new Uint8Array(4).setFromBase64('\n'), { read: 1, written: 0 }, 'whitespace only');
   assert.deepEqual(new Uint8Array(8).setFromBase64('Zm9vYg==\n'), { read: 9, written: 4 }, 'after padding');
 });
 
-if (DESCRIPTORS) QUnit.test('Uint8Array.prototype.setFromBase64, last chunk that fits', assert => {
+QUnit.test('Uint8Array.prototype.setFromBase64, last chunk that fits', assert => {
   // https://github.com/tc39/test262/pull/4605
   for (const lastChunkHandling of ['loose', 'strict', 'stop-before-partial']) {
     const target = new Uint8Array(3);
@@ -324,7 +340,7 @@ if (DESCRIPTORS) QUnit.test('Uint8Array.prototype.setFromBase64, last chunk that
   assert.throws(() => target.setFromBase64('Zm9vAA#', strict), SyntaxError, 'invalid character before the stopping point');
 });
 
-if (DESCRIPTORS && typeof ArrayBuffer.prototype.resize == 'function') QUnit.test('Uint8Array.prototype.setFromBase64, resizable buffers', assert => {
+if (typeof ArrayBuffer.prototype.resize == 'function') QUnit.test('Uint8Array.prototype.setFromBase64, resizable buffers', assert => {
   // https://issues.chromium.org/issues/454630441
   const rab = new ArrayBuffer(6, { maxByteLength: 12 });
   const tracking = new Uint8Array(rab);
@@ -343,7 +359,7 @@ if (DESCRIPTORS && typeof ArrayBuffer.prototype.resize == 'function') QUnit.test
   assert.deepEqual(fixed.setFromBase64('Zm9vYmFyZm9vYmFy'), { read: 8, written: 6 }, 'fixed-length view after growth');
 });
 
-if (DESCRIPTORS && typeof ArrayBuffer.prototype.resize == 'function') QUnit.test('Uint8Array.prototype.setFromBase64, resize while reading options', assert => {
+if (typeof ArrayBuffer.prototype.resize == 'function') QUnit.test('Uint8Array.prototype.setFromBase64, resize while reading options', assert => {
   const buffer = new ArrayBuffer(6, { maxByteLength: 6 });
   const target = new Uint8Array(buffer);
   const input = 'Zm9vYmFy';

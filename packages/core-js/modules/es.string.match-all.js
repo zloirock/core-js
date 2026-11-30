@@ -1,8 +1,10 @@
+// @types: proposals/string-match-all
 'use strict';
 /* eslint-disable es/no-string-prototype-matchall -- safe */
 var $ = require('../internals/export');
 var call = require('../internals/function-call');
-var uncurryThis = require('../internals/function-uncurry-this-clause');
+var uncurryThis = require('../internals/function-uncurry-this');
+var uncurryThisClause = require('../internals/function-uncurry-this-clause');
 var createIteratorConstructor = require('../internals/iterator-create-constructor');
 var createIterResultObject = require('../internals/create-iter-result-object');
 var requireObjectCoercible = require('../internals/require-object-coercible');
@@ -22,19 +24,19 @@ var wellKnownSymbol = require('../internals/well-known-symbol');
 var speciesConstructor = require('../internals/species-constructor');
 var advanceStringIndex = require('../internals/advance-string-index');
 var regExpExec = require('../internals/regexp-exec-abstract');
-var InternalStateModule = require('../internals/internal-state');
+var setInternalState = require('../internals/internal-state').set;
+var internalStateGetterFor = require('../internals/internal-state-getter-for');
 var IS_PURE = require('../internals/is-pure');
 
 var MATCH_ALL = wellKnownSymbol('matchAll');
 var SPECIES = wellKnownSymbol('species');
 var REGEXP_STRING = 'RegExp String';
 var REGEXP_STRING_ITERATOR = REGEXP_STRING + ' Iterator';
-var setInternalState = InternalStateModule.set;
-var getInternalState = InternalStateModule.getterFor(REGEXP_STRING_ITERATOR);
+var getInternalState = internalStateGetterFor(REGEXP_STRING_ITERATOR);
 var RegExpPrototype = RegExp.prototype;
 var $TypeError = TypeError;
 var stringIndexOf = uncurryThis(''.indexOf);
-var nativeMatchAll = uncurryThis(''.matchAll);
+var nativeMatchAll = uncurryThisClause(''.matchAll);
 var nativeRegExpMatchAll = RegExpPrototype[MATCH_ALL];
 
 // Hermes clones the native matcher directly, losing emulated groups and ignoring species.
@@ -67,7 +69,7 @@ var $RegExpStringIterator = createIteratorConstructor(function RegExpStringItera
     string: string,
     global: $global,
     unicode: fullUnicode,
-    done: false
+    done: false,
   });
 }, REGEXP_STRING, function next() {
   var state = getInternalState(this);
@@ -90,6 +92,7 @@ var $RegExpStringIterator = createIteratorConstructor(function RegExpStringItera
 var $matchAll = function (string) {
   var R = anObject(this);
   var S = toString(string);
+  // @dependency: es.regexp.species
   var C = speciesConstructor(R, RegExp);
   var flags = toString(getRegExpFlags(R));
   var matcher = new C(C === ES5RegExp && (isRegExp(R) || classof(R) === 'RegExp') ? getRegExpSource(R) : R, flags);
@@ -119,7 +122,7 @@ $({ target: 'String', proto: true, forced: WORKS_WITH_NON_GLOBAL_REGEX || IS_PUR
     S = toString(O);
     rx = new RegExp(normalizeStringArgument(regexp), 'g');
     return IS_PURE ? call($matchAll, rx, S) : rx[MATCH_ALL](S);
-  }
+  },
 });
 
 if (!IS_PURE && (!nativeRegExpMatchAll || IGNORES_SPECIES)) defineBuiltIn(RegExpPrototype, MATCH_ALL, $matchAll);

@@ -1,16 +1,13 @@
 'use strict';
 var fails = require('../internals/fails');
 var getBuiltIn = require('../internals/get-built-in');
-var toIndexedObject = require('../internals/to-indexed-object');
-var internalObjectKeys = require('../internals/object-keys-internal');
-var enumBugKeys = require('../internals/enum-bug-keys');
+var getBuiltInStaticMethod = require('../internals/get-built-in-static-method');
+var toObject = require('../internals/to-object');
 
-// eslint-disable-next-line es/no-object-getownpropertynames -- safe
 var nativeGetOwnPropertyNames = Object.getOwnPropertyNames;
-var ownKeys = getBuiltIn('Reflect', 'ownKeys');
+var ownKeys = getBuiltInStaticMethod('Reflect', 'ownKeys');
 var Proxy = getBuiltIn('Proxy');
-var iterator = Proxy && getBuiltIn('Symbol', 'iterator');
-var hiddenKeys = enumBugKeys.concat('length', 'prototype');
+var iterator = Proxy && getBuiltInStaticMethod('Symbol', 'iterator');
 
 // Rhino throws if a proxy's ownKeys trap reports a symbol.
 var PROXY_SYMBOL_BUG = ownKeys && typeof iterator == 'symbol' && !fails(function () {
@@ -21,13 +18,11 @@ var PROXY_SYMBOL_BUG = ownKeys && typeof iterator == 'symbol' && !fails(function
 // `Object.getOwnPropertyNames` method
 // https://tc39.es/ecma262/#sec-object.getownpropertynames
 exports.f = PROXY_SYMBOL_BUG ? function getOwnPropertyNames(O) {
-  var keys = ownKeys(toIndexedObject(O));
+  var keys = ownKeys(toObject(O));
   var length = 0;
   for (var i = 0; i < keys.length; i++) {
     if (typeof keys[i] == 'string') keys[length++] = keys[i];
   }
   keys.length = length;
   return keys;
-} : nativeGetOwnPropertyNames || function getOwnPropertyNames(O) {
-  return internalObjectKeys(O, hiddenKeys);
-};
+} : nativeGetOwnPropertyNames;

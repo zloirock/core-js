@@ -1,0 +1,12 @@
+import _Array$from from "@core-js/pure/actual/array/from";
+import _globalThis from "@core-js/pure/actual/global-this";
+function eff() {
+  return Object;
+}
+{
+  const {
+      [(eff('k'), 'Array')]: {},
+      ...rest
+    } = _globalThis,
+    f8 = _Array$from;
+}

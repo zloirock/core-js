@@ -1,13 +1,11 @@
+// @types: proposals/regexp-dotall-flag
+// @types: proposals/regexp-named-groups
 'use strict';
-var DESCRIPTORS = require('../internals/descriptors');
+// @dependency: es.regexp.exec
 var globalThis = require('../internals/global-this');
 var call = require('../internals/function-call');
 var uncurryThis = require('../internals/function-uncurry-this');
-var isForced = require('../internals/is-forced');
 var inheritIfRequired = require('../internals/inherit-if-required');
-var create = require('../internals/object-create');
-var getOwnPropertyNames = require('../internals/object-get-own-property-names').f;
-var getOwnPropertyDescriptor = require('../internals/object-get-own-property-descriptor').f;
 var isPrototypeOf = require('../internals/object-is-prototype-of');
 var isObject = require('../internals/is-object');
 var classof = require('../internals/classof-raw');
@@ -26,7 +24,6 @@ var defineBuiltInAccessor = require('../internals/define-built-in-accessor');
 var fails = require('../internals/fails');
 var hasOwn = require('../internals/has-own-property');
 var InternalStateModule = require('../internals/internal-state');
-var setSpecies = require('../internals/set-species');
 var wellKnownSymbol = require('../internals/well-known-symbol');
 var UNSUPPORTED_DOT_ALL = require('../internals/regexp-unsupported-dot-all');
 var UNSUPPORTED_NCG = require('../internals/regexp-unsupported-ncg');
@@ -34,12 +31,14 @@ var UNSUPPORTED_SOURCE = require('../internals/regexp-unsupported-source');
 
 var enforceInternalState = InternalStateModule.enforce;
 var getInternalState = InternalStateModule.get;
-var hasInternalState = InternalStateModule.has;
 var MATCH = wellKnownSymbol('match');
 var NativeRegExp = globalThis.RegExp;
 var RegExpPrototype = NativeRegExp.prototype;
-var SyntaxError = globalThis.SyntaxError;
-var TypeError = globalThis.TypeError;
+var $SyntaxError = SyntaxError;
+var create = Object.create;
+var getOwnPropertyNames = Object.getOwnPropertyNames;
+var getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
+var $TypeError = TypeError;
 var exec = uncurryThis(RegExpPrototype.exec);
 var charAt = uncurryThis(''.charAt);
 var replace = uncurryThis(''.replace);
@@ -55,7 +54,7 @@ var CORRECT_NEW = new NativeRegExp(re1) !== re1;
 
 var MISSED_STICKY = stickyHelpers.MISSED_STICKY;
 var UNSUPPORTED_Y = stickyHelpers.UNSUPPORTED_Y;
-var sourceDescriptor = DESCRIPTORS && getOwnPropertyDescriptor(RegExpPrototype, 'source');
+var sourceDescriptor = getOwnPropertyDescriptor(RegExpPrototype, 'source');
 var nativeSource = sourceDescriptor && sourceDescriptor.get;
 var FIX_SOURCE = UNSUPPORTED_NCG || UNSUPPORTED_SOURCE;
 var PATCH_SOURCE = FIX_SOURCE && nativeSource && sourceDescriptor.configurable;
@@ -66,12 +65,12 @@ var USE_OWN_SOURCE = FIX_SOURCE && !PATCH_SOURCE && getNativeSource && (!nativeS
   return re.source !== 'a';
 }));
 
-var BASE_FORCED = DESCRIPTORS && (!CORRECT_NEW || MISSED_STICKY || UNSUPPORTED_DOT_ALL || FIX_SOURCE || fails(function () {
+var FORCED = !CORRECT_NEW || MISSED_STICKY || UNSUPPORTED_DOT_ALL || FIX_SOURCE || fails(function () {
   re2[MATCH] = false;
   // RegExp constructor can alter flags and IsRegExp works correct with @@match
   // eslint-disable-next-line sonarjs/inconsistent-function-call -- required for testing
   return NativeRegExp(re1) !== re1 || NativeRegExp(re2) === re2 || String(NativeRegExp(re1, 'i')) !== '/a/i';
-}));
+});
 
 var handleNCG = function (string) {
   var length = string.length;
@@ -83,24 +82,24 @@ var handleNCG = function (string) {
   var ncg = false;
   var groupid = 0;
   var groupname = '';
-  var chr;
+  var char;
   for (; index < length; index++) {
-    chr = charAt(string, index);
-    if (chr === '\\') {
-      chr += charAt(string, ++index);
+    char = string[index];
+    if (char === '\\') {
+      char += charAt(string, ++index);
       // use `\x5c` for escaped backslash to avoid corruption by `\k<name>` to `\N` replacement below
-      if (!ncg && charAt(chr, 1) === '\\') {
+      if (!ncg && charAt(char, 1) === '\\') {
         result += '\\x5c';
         continue;
       }
-    } else if (chr === ']') {
+    } else if (char === ']') {
       brackets = false;
     } else if (!brackets) switch (true) {
-      case chr === '[':
+      case char === '[':
         brackets = true;
         break;
-      case chr === '(':
-        result += chr;
+      case char === '(':
+        result += char;
         if (exec(IS_NCG, stringSlice(string, index + 1))) {
           index += 2;
           ncg = true;
@@ -109,9 +108,9 @@ var handleNCG = function (string) {
           groupid++;
         }
         continue;
-      case chr === '>' && ncg:
+      case char === '>' && ncg:
         if (groupname === '' || hasOwn(names, groupname)) {
-          throw new SyntaxError('Invalid capture group name');
+          throw new $SyntaxError('Invalid capture group name');
         }
         names[groupname] = true;
         named[named.length] = [groupname, groupid];
@@ -119,8 +118,8 @@ var handleNCG = function (string) {
         groupname = '';
         continue;
     }
-    if (ncg) groupname += chr;
-    else result += chr;
+    if (ncg) groupname += char;
+    else result += char;
   }
   // convert `\k<name>` backreferences to numbered backreferences
   for (var ni = 0; ni < named.length; ni++) {
@@ -155,13 +154,13 @@ var toRegExpString = function (value) {
 
 var removeFlag = function (flags, flag) {
   var rest = replace(flags, flag, '');
-  if (stringIndexOf(rest, flag) !== -1) throw new SyntaxError('Duplicate RegExp flag');
+  if (stringIndexOf(rest, flag) !== -1) throw new $SyntaxError('Duplicate RegExp flag');
   return rest;
 };
 
 // `RegExp` constructor
 // https://tc39.es/ecma262/#sec-regexp-constructor
-if (isForced('RegExp', BASE_FORCED)) {
+if (FORCED) {
   var RegExpWrapper = function RegExp(pattern, flags) {
     var thisIsRegExp = isPrototypeOf(RegExpPrototype, this);
     var patternIsRegExp = isRegExp(pattern);
@@ -201,7 +200,9 @@ if (isForced('RegExp', BASE_FORCED)) {
       groups = handled[1];
     }
 
-    result = inheritIfRequired(NativeRegExp(pattern, flags), thisIsRegExp ? this : RegExpPrototype, RegExpWrapper);
+    result = NativeRegExp(pattern, flags);
+
+    if (thisIsRegExp) inheritIfRequired(result, this, RegExpPrototype);
 
     keepSource = groups.length || UNSUPPORTED_SOURCE && exec(/[\n\r/\u2028\u2029]/, rawPattern)
       && escapeRegExpPattern(rawPattern) !== getRegExpSource(result);
@@ -235,10 +236,10 @@ if (isForced('RegExp', BASE_FORCED)) {
 
   // https://tc39.es/ecma262/#sec-regexp.prototype.compile
   if (nativeCompile) defineBuiltIn(RegExpPrototype, 'compile', function compile(pattern, flags) {
-    if (!hasMatcher(this)) throw new TypeError('RegExp expected');
+    if (!hasMatcher(this)) throw new $TypeError('RegExp expected');
     var compiled;
     if (hasMatcher(pattern)) {
-      if (flags !== undefined) throw new TypeError('RegExp flags cannot be specified');
+      if (flags !== undefined) throw new $TypeError('RegExp flags cannot be specified');
       compiled = new NativeRegExp();
       call(nativeCompile, compiled, pattern);
       // Rhino 1.7.x copies lastIndex from a RegExp argument.
@@ -247,8 +248,9 @@ if (isForced('RegExp', BASE_FORCED)) {
       pattern = compiled = new RegExpWrapper(toRegExpString(pattern), flags);
     }
     // Coercion can recompile this RegExp. Resetting lastIndex can still throw after its matcher changes.
-    if (hasInternalState(pattern) || hasInternalState(this)) {
-      var from = getInternalState(pattern);
+    var from = getInternalState(pattern);
+    // a stored state refers to its object, a missing one is an empty stand-in
+    if (from.facade || getInternalState(this).facade) {
       var state = enforceInternalState(this);
       setSource(this, state, from.rawSource);
       state.groups = from.groups;
@@ -262,6 +264,3 @@ if (isForced('RegExp', BASE_FORCED)) {
 }
 
 if (PATCH_SOURCE) defineBuiltInAccessor(RegExpPrototype, 'source', sourceAccessor);
-
-// https://tc39.es/ecma262/#sec-get-regexp-%symbol.species%
-setSpecies('RegExp');

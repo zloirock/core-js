@@ -1,0 +1,21 @@
+{
+  "plugins": [
+    [
+      "@core-js",
+      {
+        "method": "usage-global",
+        "version": "4.0",
+        "targets": {
+          "chrome": 100
+        },
+        "include": [
+          "es.string.at"
+        ],
+        "exclude": [
+          "es.array.to-sorted"
+        ],
+        "debug": true
+      }
+    ]
+  ]
+}

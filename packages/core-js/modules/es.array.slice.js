@@ -2,12 +2,10 @@
 var $ = require('../internals/export');
 var fails = require('../internals/fails');
 var hasIndex = require('../internals/array-has-index');
-var isArray = require('../internals/is-array');
 var toAbsoluteIndex = require('../internals/to-absolute-index');
 var lengthOfArrayLike = require('../internals/length-of-array-like');
-var toIndexedObject = require('../internals/to-indexed-object');
+var toObject = require('../internals/to-object');
 var createProperty = require('../internals/create-property');
-var getPrototypeOf = require('../internals/object-get-prototype-of');
 var setPrototypeOf = require('../internals/object-set-prototype-of');
 var setArrayLength = require('../internals/array-set-length');
 var arraySpeciesConstructor = require('../internals/array-species-constructor');
@@ -19,6 +17,8 @@ var V8_VERSION = require('../internals/environment-v8-version');
 var IS_IE = require('../internals/environment-is-ie-or-edge');
 
 var $Array = Array;
+var isArray = $Array.isArray;
+var getPrototypeOf = Object.getPrototypeOf;
 var ArrayPrototype = $Array.prototype;
 var max = Math.max;
 
@@ -63,21 +63,20 @@ var FORCED = !HAS_SPECIES_SUPPORT || NEGATIVE_ZERO_END || SKIPS_EMPTY_LENGTH || 
 
 // `Array.prototype.slice` method
 // https://tc39.es/ecma262/#sec-array.prototype.slice
-// fallback for not array-like ES3 strings and DOM objects
 $({ target: 'Array', proto: true, forced: FORCED }, {
   slice: function slice(start, end) {
     // only an array gets a species result, so only there the native may keep -0 or skip the `length`;
     // ChakraCore loses inherited elements only of an array with another prototype, large indices - of a non-array
     if (HAS_SPECIES_SUPPORT && !(NEGATIVE_ZERO_END && mayTruncateToNegativeZero(end) && isArray(this))
-      && !(LOSES_INHERITED_ELEMENTS && isArray(this) && getPrototypeOf(this) !== ArrayPrototype)
-      && !(LOSES_LARGE_INDICES && !isArray(this))) {
+      && (!LOSES_INHERITED_ELEMENTS || !isArray(this) || getPrototypeOf(this) === ArrayPrototype)
+      && (!LOSES_LARGE_INDICES || isArray(this))) {
       var sliced = nativeSlice(this, start, end);
       // writing `length` is the last step of `slice`, so the skipped write can follow the native call;
       // a proxy result sees one more `has`
       if (SKIPS_EMPTY_LENGTH && !isArray(sliced) && !('length' in sliced)) sliced.length = 0;
       return sliced;
     }
-    var O = toIndexedObject(this);
+    var O = toObject(this);
     var length = lengthOfArrayLike(O);
     var k = toAbsoluteIndex(start, length);
     var fin = end === undefined ? length : toAbsoluteIndex(end, length);
@@ -89,5 +88,5 @@ $({ target: 'Array', proto: true, forced: FORCED }, {
     for (n = 0; k < fin; k++, n++) if (hasIndex(O, k)) createProperty(result, n, O[k]);
     setArrayLength(result, n);
     return result;
-  }
+  },
 });

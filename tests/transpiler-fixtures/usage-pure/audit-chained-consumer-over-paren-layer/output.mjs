@@ -1,0 +1,25 @@
+import _atMaybeArray from "@core-js/pure/actual/array/instance/at";
+import _globalThis from "@core-js/pure/actual/global-this";
+import _at from "@core-js/pure/actual/instance/at";
+import _includes from "@core-js/pure/actual/instance/includes";
+import _self from "@core-js/pure/actual/self";
+import _includesMaybeString from "@core-js/pure/actual/string/instance/includes";
+var _ref, _ref2, _ref3, _ref4, _ref5, _ref6, _ref7, _ref8, _ref9, _ref10;
+// Both emitters guard window, then read .list outside the optional chain.
+// A missing window must still throw on that read, including under a chained consumer.
+_globalThis.chainLayerBox = {
+  n: 4,
+  list: ['ab', 'cd']
+};
+export const chained = null == (_ref = (null == _globalThis.window ? void 0 : _self.chainLayerBox).list) ? void 0 : _includes(_ref2 = _at(_ref).call(_ref, 0)).call(_ref2, 'a');
+export const chainedTwice = null == (_ref3 = (null == _globalThis.window ? void 0 : _self.chainLayerBox).list) ? void 0 : _includes(_ref4 = _includes(_ref5 = _at(_ref3).call(_ref3, 0)).call(_ref5, 'a')).call(_ref4, 'a');
+
+// The same guard and plain read also apply without a chained consumer.
+export const unchained = null == (_ref6 = (null == _globalThis.window ? void 0 : _self.chainLayerBox).list) ? void 0 : _at(_ref6).call(_ref6, 0);
+export const unchainedPlain = _at(_ref7 = (null == _globalThis.window ? void 0 : _self.chainLayerBox).list).call(_ref7, 0);
+export const unchainedCarrier = (null == (_ref8 = (null == _globalThis.window ? void 0 : _self.chainLayerBox).list) ? void 0 : _at(_ref8).call(_ref8, 0)) ?? [];
+
+// the dispatches above take a nav receiver, which carries no type, so they record the GENERIC
+// entry. this row narrows: a literal receiver resolves to `array`, and the element type `at`
+// yields carries the second call to `string`. a single-family dispatch shows neither verdict
+export const typedNarrowing = null == (_ref9 = (_atMaybeArray(_ref10 = ['ab', 'cd']) || 0).call(_ref10, (null == _globalThis.window ? void 0 : _self.chainLayerBox.list) ? 0 : 1)) ? void 0 : _includesMaybeString(_ref9).call(_ref9, 'a');

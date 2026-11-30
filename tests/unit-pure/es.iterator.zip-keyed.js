@@ -1,12 +1,11 @@
 import { createIterator, nullProto, observableReturn } from '../helpers/helpers.js';
-import { DESCRIPTORS } from '../helpers/constants.js';
 
-import defineProperty from 'core-js-pure/es/object/define-property';
-import from from 'core-js-pure/es/array/from';
-import getPrototypeOf from 'core-js-pure/es/object/get-prototype-of';
-import Symbol from 'core-js-pure/es/symbol';
-import Iterator from 'core-js-pure/es/iterator';
-import zipKeyed from 'core-js-pure/es/iterator/zip-keyed';
+import defineProperty from '@core-js/pure/es/object/define-property';
+import from from '@core-js/pure/es/array/from';
+import getPrototypeOf from '@core-js/pure/es/object/get-prototype-of';
+import Symbol from '@core-js/pure/es/symbol';
+import Iterator from '@core-js/pure/es/iterator';
+import zipKeyed from '@core-js/pure/es/iterator/zip-keyed';
 
 QUnit.test('Iterator.zipKeyed', assert => {
   assert.isFunction(zipKeyed);
@@ -30,7 +29,7 @@ QUnit.test('Iterator.zipKeyed', assert => {
   result = zipKeyed({ a: [0, 1, 2], b: [3, 4, 5, 6], c: [7, 8, 9] }, { mode: 'strict' });
   assert.throws(() => from(result), TypeError);
 
-  if (DESCRIPTORS) {
+  {
     let obj = {};
     defineProperty(obj, 'a', { get: () => [0, 1, 2], enumerable: true });
     defineProperty(obj, 'b', { get: () => [3, 4, 5], enumerable: true });

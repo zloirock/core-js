@@ -1,4 +1,4 @@
-import { DESCRIPTORS, GLOBAL, PROTO, STRICT } from '../helpers/constants.js';
+import { GLOBAL } from '../helpers/constants.js';
 import { createInheritingArray, createSpeciesShrinkingArray } from '../helpers/helpers.js';
 
 QUnit.test('Array#slice', assert => {
@@ -27,10 +27,10 @@ QUnit.test('Array#slice', assert => {
   if (list) {
     assert.returns(() => isArray(slice.call(list)), true, 'works on NodeList');
   }
-  if (STRICT) {
-    assert.throws(() => slice.call(null), TypeError);
-    assert.throws(() => slice.call(undefined), TypeError);
-  }
+
+  assert.throws(() => slice.call(null), TypeError);
+  assert.throws(() => slice.call(undefined), TypeError);
+
   array = [];
   // eslint-disable-next-line object-shorthand -- constructor
   array.constructor = { [Symbol.species]: function () {
@@ -45,7 +45,7 @@ QUnit.test('Array#slice', assert => {
   } };
   // eslint-disable-next-line es/no-nonstandard-array-prototype-properties -- @@species
   assert.same(array.slice().foo, 2, 'species receives the count');
-  const descriptor = DESCRIPTORS && Object.getOwnPropertyDescriptor(Array, Symbol.species);
+  const descriptor = Object.getOwnPropertyDescriptor(Array, Symbol.species);
   if (descriptor && descriptor.configurable) {
     Object.defineProperty(Array, Symbol.species, { configurable: true, get: () => function () {
       return { foo: 1 };
@@ -74,7 +74,7 @@ QUnit.test('Array#slice snapshots the length before converting start and end', a
   }
 });
 
-if (DESCRIPTORS && PROTO) QUnit.test('Array#slice reads inherited elements after the source shrinks', assert => {
+QUnit.test('Array#slice reads inherited elements after the source shrinks', assert => {
   let result = createSpeciesShrinkingArray().slice();
   assert.same(result.length, 3);
   assert.same(result[0], 1);

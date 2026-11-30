@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.ts5.json",
+  "compilerOptions": {
+    "lib": ["es2025", "dom"]
+  }
+}

@@ -1,2 +1,2 @@
-await import('./modules-by-versions.mjs');
 await import('./tests-coverage.mjs');
+await import('./update-version.mjs');

@@ -1,9 +1,8 @@
-import { DESCRIPTORS, GLOBAL, PROTO, STRICT } from '../helpers/constants.js';
+import { GLOBAL } from '../helpers/constants.js';
 import { createInheritingArray, createSpeciesShrinkingArray } from '../helpers/helpers.js';
 
-import Symbol from 'core-js-pure/es/symbol';
-import isArray from 'core-js-pure/es/array/is-array';
-import slice from 'core-js-pure/es/array/slice';
+import Symbol from '@core-js/pure/es/symbol';
+import slice from '@core-js/pure/es/array/slice';
 
 QUnit.test('Array#slice', assert => {
   assert.isFunction(slice);
@@ -23,12 +22,12 @@ QUnit.test('Array#slice', assert => {
   assert.deepEqual(slice(string, -2, -3), []);
   const list = GLOBAL.document && document.body && document.body.childNodes;
   if (list) {
-    assert.returns(() => isArray(slice(list)), true, 'works with NodeList');
+    assert.returns(() => Array.isArray(slice(list)), true, 'works with NodeList');
   }
-  if (STRICT) {
-    assert.throws(() => slice(null), TypeError);
-    assert.throws(() => slice(undefined), TypeError);
-  }
+
+  assert.throws(() => slice(null), TypeError);
+  assert.throws(() => slice(undefined), TypeError);
+
   array = [];
   // eslint-disable-next-line object-shorthand -- constructor
   array.constructor = { [Symbol.species]: function () {
@@ -58,7 +57,7 @@ QUnit.test('Array#slice snapshots the length before converting start and end', a
   }
 });
 
-if (DESCRIPTORS && PROTO) QUnit.test('Array#slice reads inherited elements after the source shrinks', assert => {
+QUnit.test('Array#slice reads inherited elements after the source shrinks', assert => {
   let result = slice(createSpeciesShrinkingArray());
   assert.same(result.length, 3);
   assert.same(result[0], 1);

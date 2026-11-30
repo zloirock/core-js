@@ -1,6 +1,7 @@
-import { DESCRIPTORS, TYPED_ARRAYS } from '../helpers/constants.js';
+import { withForeignRealm } from '../helpers/helpers.js';
+import { TYPED_ARRAYS } from '../helpers/constants.js';
 
-if (DESCRIPTORS) QUnit.test('%TypedArrayPrototype%.filter', assert => {
+QUnit.test('%TypedArrayPrototype%.filter', assert => {
   // we can't implement %TypedArrayPrototype% in all engines, so run all tests for each typed array constructor
   for (const { name, TypedArray } of TYPED_ARRAYS) {
     const { filter } = TypedArray.prototype;
@@ -30,4 +31,9 @@ if (DESCRIPTORS) QUnit.test('%TypedArrayPrototype%.filter', assert => {
     assert.same(keys, '012');
     assert.throws(() => filter.call([0], () => { /* empty */ }), "isn't generic");
   }
+
+  withForeignRealm(foreign => {
+    const result = Uint16Array.prototype.filter.call(new foreign.Uint16Array([3, 1, 2]), it => it > 1);
+    assert.arrayEqual(result, [3, 2], 'works with a typed array from another realm');
+  });
 });

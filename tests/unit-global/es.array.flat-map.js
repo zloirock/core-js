@@ -1,5 +1,4 @@
 /* eslint-disable unicorn/prefer-array-flat -- required for testing */
-import { DESCRIPTORS, PROTO, STRICT } from '../helpers/constants.js';
 import { createSpeciesShrinkingArray } from '../helpers/helpers.js';
 
 QUnit.test('Array#flatMap', assert => {
@@ -29,10 +28,10 @@ QUnit.test('Array#flatMap', assert => {
     assert.same(this, context, 'correct callback context');
     return value;
   }, context);
-  if (STRICT) {
-    assert.throws(() => flatMap.call(null, it => it), TypeError);
-    assert.throws(() => flatMap.call(undefined, it => it), TypeError);
-  }
+
+  assert.throws(() => flatMap.call(null, it => it), TypeError);
+  assert.throws(() => flatMap.call(undefined, it => it), TypeError);
+
   assert.returns(() => flatMap.call({ length: -1 }, () => {
     throw new Error();
   }).length, 0, 'uses ToLength');
@@ -44,7 +43,5 @@ QUnit.test('Array#flatMap', assert => {
   } };
   // eslint-disable-next-line es/no-nonstandard-array-prototype-properties -- @@species
   assert.same(array.flatMap(it => it).foo, 1, '@@species');
-  if (DESCRIPTORS && PROTO) {
-    assert.same(createSpeciesShrinkingArray().flatMap(it => it)[1], 'inherited', 'copies inherited elements after species lookup');
-  }
+  assert.same(createSpeciesShrinkingArray().flatMap(it => it)[1], 'inherited', 'copies inherited elements after species lookup');
 });

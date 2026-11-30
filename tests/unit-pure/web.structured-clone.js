@@ -1,39 +1,35 @@
 // Originally from: https://github.com/web-platform-tests/wpt/blob/4b35e758e2fc4225368304b02bcec9133965fd1a/IndexedDB/structured-clone.any.js
 // Copyright © web-platform-tests contributors. Available under the 3-Clause BSD License.
-/* eslint-disable es/no-error-cause, es/no-typed-arrays -- safe */
-import getBuiltInNodeModule from 'core-js-pure/internals/get-built-in-node-module';
-import { enforce } from 'core-js-pure/internals/internal-state';
-import URLSearchParamsState from 'core-js-pure/modules/web.url-search-params.constructor';
-import { DESCRIPTORS, GLOBAL, NODE, NODE_MESSAGE_PORT_TYPE_ERROR, BUN, DENO, DENO_VERSION } from '../helpers/constants.js';
+/* eslint-disable es/no-error-cause -- safe */
+import URLSearchParamsState from '@core-js/pure/modules/web.url-search-params.constructor';
+import { GLOBAL, NODE, NODE_MESSAGE_PORT_TYPE_ERROR, BUN, DENO, DENO_VERSION } from '../helpers/constants.js';
 import { bufferToArray, createIterator, fromSource, observableReturn } from '../helpers/helpers.js';
 
-import structuredClone from 'core-js-pure/stable/structured-clone';
-import from from 'core-js-pure/es/array/from';
-import AsyncDisposableStack from 'core-js-pure/es/async-disposable-stack';
-import DisposableStack from 'core-js-pure/es/disposable-stack';
-import Iterator from 'core-js-pure/es/iterator';
-import rawJSON from 'core-js-pure/es/json/raw-json';
-import assign from 'core-js-pure/es/object/assign';
-import objectCreate from 'core-js-pure/es/object/create';
-import defineProperty from 'core-js-pure/es/object/define-property';
-import getOwnPropertyDescriptor from 'core-js-pure/es/object/get-own-property-descriptor';
-import getPrototypeOf from 'core-js-pure/es/object/get-prototype-of';
-import keys from 'core-js-pure/es/object/keys';
-import Symbol from 'core-js-pure/es/symbol';
-import Map from 'core-js-pure/es/map';
-import Promise from 'core-js-pure/es/promise';
-import Set from 'core-js-pure/es/set';
-import WeakMap from 'core-js-pure/es/weak-map';
-import WeakSet from 'core-js-pure/es/weak-set';
-import AggregateError from 'core-js-pure/es/aggregate-error';
-import DOMException from 'core-js-pure/stable/dom-exception';
-import URL from 'core-js-pure/stable/url';
-import URLSearchParams from 'core-js-pure/stable/url-search-params';
+import structuredClone from '@core-js/pure/stable/structured-clone';
+import from from '@core-js/pure/es/array/from';
+import AsyncDisposableStack from '@core-js/pure/es/async-disposable-stack';
+import DisposableStack from '@core-js/pure/es/disposable-stack';
+import Iterator from '@core-js/pure/es/iterator';
+import rawJSON from '@core-js/pure/es/json/raw-json';
+import assign from '@core-js/pure/es/object/assign';
+import objectCreate from '@core-js/pure/es/object/create';
+import defineProperty from '@core-js/pure/es/object/define-property';
+import getOwnPropertyDescriptor from '@core-js/pure/es/object/get-own-property-descriptor';
+import keys from '@core-js/pure/es/object/keys';
+import Symbol from '@core-js/pure/es/symbol';
+import Map from '@core-js/pure/es/map';
+import Promise from '@core-js/pure/es/promise';
+import Set from '@core-js/pure/es/set';
+import WeakMap from '@core-js/pure/es/weak-map';
+import WeakSet from '@core-js/pure/es/weak-set';
+import AggregateError from '@core-js/pure/es/aggregate-error';
+import DOMException from '@core-js/pure/stable/dom-exception';
+import URL from '@core-js/pure/stable/url';
+import URLSearchParams from '@core-js/pure/stable/url-search-params';
 
 const FIREFOX_VERSION = +(/Firefox\/(\d+)/.exec(GLOBAL.navigator?.userAgent)?.[1] || 0);
-// Firefox 4-6 report an inherited non-configurable accessor as own after deleting the shadowing property; fixed in Firefox 7.
-// https://bugzilla.mozilla.org/show_bug.cgi?id=637994
-const FIREFOX_INHERITED_AS_OWN = FIREFOX_VERSION >= 4 && FIREFOX_VERSION < 7;
+
+const { getPrototypeOf } = Object;
 
 QUnit.module('structuredClone', () => {
   QUnit.test('identity', assert => {
@@ -163,7 +159,7 @@ QUnit.module('structuredClone', () => {
       assert.same(orig.toString(), clone.toString(), `regex ${ regex }`);
     });
     const re = /b/g;
-    if (DESCRIPTORS && !getOwnPropertyDescriptor(re, 'source')) {
+    if (!getOwnPropertyDescriptor(re, 'source')) {
       defineProperty(re, 'source', { get() { return assert.avoid('read public source'); } });
       assert.same(structuredClone(re).exec('b')?.[0], 'b');
     }
@@ -239,7 +235,7 @@ QUnit.module('structuredClone', () => {
             const copy = structuredClone(graph);
             assert.same(buffer.byteLength, 8, 'cloning does not grow the source');
             assert.true(copy.buffer instanceof SharedArrayBuffer, 'shared buffer type preserved');
-            if (NODE && !DENO) assert.notSame(copy.buffer, buffer, 'distinct wrappers share the same memory');
+            if (NODE && !DENO && NATIVE_STRUCTURED_CLONE) assert.notSame(copy.buffer, buffer, 'distinct wrappers share the same memory');
             assert.same(copy.again, copy.tracking, 'repeated view reference');
             assert.same(reads, 1, 'source getter runs once');
             assert.same(copy.self, copy, 'circular reference');
@@ -520,81 +516,79 @@ QUnit.module('structuredClone', () => {
     });
   });
 
-  if (DESCRIPTORS) {
-    QUnit.test('Map entries changed during cloning', assert => {
-      for (const mutateKey of [false, true]) {
-        const map = new Map();
-        const shared = { value: 1 };
-        const order = [];
-        const mutator = defineProperty({}, 'value', {
-          enumerable: true,
-          get() {
-            order.push('mutator');
-            map.delete('deleted');
-            map.set('updated', 'new');
-            map.set('added', 'late');
-            shared.value = 2;
-            return map;
-          },
-        });
-        const other = defineProperty({}, 'value', {
-          enumerable: true,
-          get() {
-            order.push('other');
-            return shared;
-          },
-        });
-        map.set(mutateKey ? mutator : other, mutateKey ? other : mutator);
-        map.set('deleted', shared);
-        map.set('updated', shared);
-        map.set(map, shared);
+  QUnit.test('Map entries changed during cloning', assert => {
+    for (const mutateKey of [false, true]) {
+      const map = new Map();
+      const shared = { value: 1 };
+      const order = [];
+      const mutator = defineProperty({}, 'value', {
+        enumerable: true,
+        get() {
+          order.push('mutator');
+          map.delete('deleted');
+          map.set('updated', 'new');
+          map.set('added', 'late');
+          shared.value = 2;
+          return map;
+        },
+      });
+      const other = defineProperty({}, 'value', {
+        enumerable: true,
+        get() {
+          order.push('other');
+          return shared;
+        },
+      });
+      map.set(mutateKey ? mutator : other, mutateKey ? other : mutator);
+      map.set('deleted', shared);
+      map.set('updated', shared);
+      map.set(map, shared);
 
-        const copy = structuredClone(map);
-        const entries = from(copy);
-        const copiedMutator = entries[0][mutateKey ? 0 : 1];
-        const copiedOther = entries[0][mutateKey ? 1 : 0];
-        assert.arrayEqual(from(copy.keys()), [entries[0][0], 'deleted', 'updated', copy], 'entry snapshot and order');
-        assert.same(copiedMutator.value, copy, 'circular reference preserved');
-        assert.same(copy.get('deleted'), copiedOther.value, 'deleted value retains its reference');
-        assert.same(copy.get('updated'), copiedOther.value, 'replaced value retains its reference');
-        assert.same(copy.get(copy), copiedOther.value, 'self key retains its value');
-        assert.same(copiedOther.value.value, mutateKey ? 2 : 1, 'values are cloned when visited');
-        assert.arrayEqual(order, mutateKey ? ['mutator', 'other'] : ['other', 'mutator'], 'keys are cloned before values');
-      }
-    });
+      const copy = structuredClone(map);
+      const entries = from(copy);
+      const copiedMutator = entries[0][mutateKey ? 0 : 1];
+      const copiedOther = entries[0][mutateKey ? 1 : 0];
+      assert.arrayEqual(from(copy.keys()), [entries[0][0], 'deleted', 'updated', copy], 'entry snapshot and order');
+      assert.same(copiedMutator.value, copy, 'circular reference preserved');
+      assert.same(copy.get('deleted'), copiedOther.value, 'deleted value retains its reference');
+      assert.same(copy.get('updated'), copiedOther.value, 'replaced value retains its reference');
+      assert.same(copy.get(copy), copiedOther.value, 'self key retains its value');
+      assert.same(copiedOther.value.value, mutateKey ? 2 : 1, 'values are cloned when visited');
+      assert.arrayEqual(order, mutateKey ? ['mutator', 'other'] : ['other', 'mutator'], 'keys are cloned before values');
+    }
+  });
 
-    QUnit.test('Set entries changed during cloning', assert => {
-      for (const clear of [false, true]) {
-        const set = new Set();
-        const shared = { value: 1 };
-        let reads = 0;
-        const mutator = defineProperty({}, 'value', {
-          enumerable: true,
-          get() {
-            reads++;
-            if (clear) set.clear();
-            else set.delete(shared);
-            set.add('late');
-            shared.value = 2;
-            return set;
-          },
-        });
-        set.add(mutator);
-        set.add(shared);
-        set.add(set);
+  QUnit.test('Set entries changed during cloning', assert => {
+    for (const clear of [false, true]) {
+      const set = new Set();
+      const shared = { value: 1 };
+      let reads = 0;
+      const mutator = defineProperty({}, 'value', {
+        enumerable: true,
+        get() {
+          reads++;
+          if (clear) set.clear();
+          else set.delete(shared);
+          set.add('late');
+          shared.value = 2;
+          return set;
+        },
+      });
+      set.add(mutator);
+      set.add(shared);
+      set.add(set);
 
-        const copy = structuredClone(set);
-        const entries = from(copy);
-        assert.same(copy.size, 3, 'entry snapshot size');
-        assert.same(entries[0].value, copy, 'circular reference preserved');
-        assert.deepEqual(entries[1], { value: 2 }, 'deleted value is cloned when visited');
-        assert.notSame(entries[1], shared, 'deleted value is copied');
-        assert.same(entries[2], copy, 'self entry preserves its position');
-        assert.false(copy.has('late'), 'added entry is ignored');
-        assert.same(reads, 1, 'getter runs once');
-      }
-    });
-  }
+      const copy = structuredClone(set);
+      const entries = from(copy);
+      assert.same(copy.size, 3, 'entry snapshot size');
+      assert.same(entries[0].value, copy, 'circular reference preserved');
+      assert.deepEqual(entries[1], { value: 2 }, 'deleted value is cloned when visited');
+      assert.notSame(entries[1], shared, 'deleted value is copied');
+      assert.same(entries[2], copy, 'self entry preserves its position');
+      assert.false(copy.has('late'), 'added entry is ignored');
+      assert.same(reads, 1, 'getter runs once');
+    }
+  });
 
   // Error
   QUnit.test('Error', assert => {
@@ -678,65 +672,63 @@ QUnit.module('structuredClone', () => {
     }
   });
 
-  if (DESCRIPTORS) {
-    QUnit.test('Object properties changed during cloning', assert => {
-      for (const inherited of FIREFOX_INHERITED_AS_OWN ? [false] : [false, true]) {
-        const prototype = {};
-        let inheritedReads = 0;
-        let reads = 0;
-        if (inherited) defineProperty(prototype, 'deleted', {
-          get() {
-            inheritedReads++;
-            return 'inherited';
-          },
-        });
-        const object = objectCreate(prototype);
-        defineProperty(object, 'first', {
-          enumerable: true,
-          get() {
-            reads++;
-            delete object.deleted;
-            delete object.replaced;
-            object.replaced = 3;
-            object.added = 4;
-            defineProperty(object, 'hidden', { enumerable: false });
-            return 1;
-          },
-        });
-        defineProperty(object, 'deleted', { value: 2, enumerable: true, configurable: true });
-        object.replaced = 2;
-        object.hidden = 5;
-
-        const copy = structuredClone(object);
-        assert.deepEqual(copy, { first: 1, replaced: 3, hidden: 5 }, 'deleted and added properties are ignored');
-        assert.arrayEqual(keys(copy), ['first', 'replaced', 'hidden'], 'original key order and enumerability');
-        assert.same(inheritedReads, 0, 'inherited getter is not called');
-        assert.same(reads, 1, 'own getter runs once');
-      }
-    });
-
-    QUnit.test('Array properties changed during cloning', assert => {
-      const array = [0, 1];
+  QUnit.test('Object properties changed during cloning', assert => {
+    for (const inherited of [false, true]) {
+      const prototype = {};
+      let inheritedReads = 0;
       let reads = 0;
-      // Old Firefox enumerates data indices before accessor indices, so keep both as accessors.
-      defineProperty(array, '0', {
+      if (inherited) defineProperty(prototype, 'deleted', {
+        get() {
+          inheritedReads++;
+          return 'inherited';
+        },
+      });
+      const object = objectCreate(prototype);
+      defineProperty(object, 'first', {
         enumerable: true,
         get() {
           reads++;
-          delete array[1];
-          array[2] = 2;
+          delete object.deleted;
+          delete object.replaced;
+          object.replaced = 3;
+          object.added = 4;
+          defineProperty(object, 'hidden', { enumerable: false });
           return 1;
         },
       });
-      defineProperty(array, '1', { get: () => assert.avoid('deleted index is not read') });
+      defineProperty(object, 'deleted', { value: 2, enumerable: true, configurable: true });
+      object.replaced = 2;
+      object.hidden = 5;
 
-      const copy = structuredClone(array);
-      assert.same(copy.length, 2, 'original length preserved');
-      assert.arrayEqual(keys(copy), ['0'], 'deleted index stays a hole and added index is ignored');
-      assert.same(copy[0], 1, 'getter result copied');
-      assert.same(reads, 1, 'getter runs once');
+      const copy = structuredClone(object);
+      assert.deepEqual(copy, { first: 1, replaced: 3, hidden: 5 }, 'deleted and added properties are ignored');
+      assert.arrayEqual(keys(copy), ['first', 'replaced', 'hidden'], 'original key order and enumerability');
+      assert.same(inheritedReads, 0, 'inherited getter is not called');
+      assert.same(reads, 1, 'own getter runs once');
+    }
+  });
+
+  QUnit.test('Array properties changed during cloning', assert => {
+    const array = [0, 1];
+    let reads = 0;
+    // Old Firefox enumerates data indices before accessor indices, so keep both as accessors.
+    defineProperty(array, '0', {
+      enumerable: true,
+      get() {
+        reads++;
+        delete array[1];
+        array[2] = 2;
+        return 1;
+      },
     });
-  }
+    defineProperty(array, '1', { get: () => assert.avoid('deleted index is not read') });
+
+    const copy = structuredClone(array);
+    assert.same(copy.length, 2, 'original length preserved');
+    assert.arrayEqual(keys(copy), ['0'], 'deleted index stays a hole and added index is ignored');
+    assert.same(copy[0], 1, 'getter result copied');
+    assert.same(reads, 1, 'getter runs once');
+  });
 
   // [Serializable] Platform objects
 
@@ -770,7 +762,7 @@ QUnit.module('structuredClone', () => {
           assert.same(orig[key], clone[key], `Property ${ key }`);
         }
       });
-      if (DESCRIPTORS && DOMPoint.prototype.toJSON) {
+      if (DOMPoint.prototype.toJSON) {
         const point = new DOMPoint(1, 2, 3, 4);
         defineProperty(point, 'x', { value: 5 });
         assert.same(structuredClone(point).x, 1, 'shadowed x');
@@ -978,22 +970,20 @@ QUnit.module('structuredClone', () => {
     assert.same(iterator.returnCalls, 0, 'conversion failure leaves the iterator open');
     assert.same(iterator.next().value, 2, 'conversion stops at the primitive entry');
 
-    if (DESCRIPTORS) {
-      const growing = [];
-      const marker = new Error();
-      defineProperty(growing, 0, { get() {
-        defineProperty(growing, 1, { get() { throw marker; } });
-        return {};
-      } });
-      assert.throws(() => structuredClone(1, { transfer: growing }), error => error === marker, 'reads an entry appended during iteration');
+    const growing = [];
+    const marker = new Error();
+    defineProperty(growing, 0, { get() {
+      defineProperty(growing, 1, { get() { throw marker; } });
+      return {};
+    } });
+    assert.throws(() => structuredClone(1, { transfer: growing }), error => error === marker, 'reads an entry appended during iteration');
 
-      const shrinking = [{}, 1];
-      defineProperty(shrinking, 0, { get() {
-        shrinking.length = 1;
-        return {};
-      } });
-      assert.throws(() => structuredClone(1, { transfer: shrinking }), isTransferError, 'checks the remaining object after the list shrinks');
-    }
+    const shrinking = [{}, 1];
+    defineProperty(shrinking, 0, { get() {
+      shrinking.length = 1;
+      return {};
+    } });
+    assert.throws(() => structuredClone(1, { transfer: shrinking }), isTransferError, 'checks the remaining object after the list shrinks');
 
     assert.throws(() => structuredClone(1, { transfer: [{}] }), isTransferError, 'non-transferable object');
     if (typeof ArrayBuffer == 'function') {
@@ -1043,7 +1033,6 @@ QUnit.module('structuredClone', () => {
     } });
     assert.throws(() => structuredClone(graph, { transfer: [late] }), error => error === marker, 'buffer detached during serialization');
     const other = new ArrayBuffer(4);
-    // eslint-disable-next-line es/no-object-defineproperty -- native buffers support descriptors
     Object.defineProperty(other, 'transfer', { get() { throw new Error('transfer must not be read'); } });
     assert.same(structuredClone(1, { transfer: [other] }), 1, 'does not call an own transfer method');
     assert.same(other.byteLength, 0, 'unreferenced buffer detached');
@@ -1120,12 +1109,15 @@ QUnit.module('structuredClone', () => {
     QUnit.test('failed transfer preserves MessagePort', assert => {
       // Node marks the ArrayBuffers backing its Buffer pool as untransferable. Mark a fresh buffer
       // to check that a failed clone preserves the MessagePort that precedes it in the transfer list.
-      const markAsUntransferable = NODE && !DENO && getBuiltInNodeModule('worker_threads')?.markAsUntransferable;
+      // `process.getBuiltinModule` is missing before Node 20.16 / 22.3, the main module of the runner can require
+      const workerThreads = NODE && !DENO && (GLOBAL.process.getBuiltinModule?.('worker_threads')
+        || fromSource('process.mainModule.require("worker_threads")'));
+      const markAsUntransferable = workerThreads?.markAsUntransferable;
       for (const scenario of ['uncloneable', 'getter', 'invalid', 'duplicate', 'duplicate buffer', 'view', 'shared', 'detached buffer', 'marked buffer']) {
         const markedBuffer = scenario === 'marked buffer';
         if (markedBuffer && !markAsUntransferable) continue;
         // Node < 21 ignores marked entries and reaches the getter. Node 21+ rejects them before serialization.
-        const expectGetterError = scenario === 'getter' || markedBuffer && GLOBAL.process.versions.node.split('.')[0] < 21;
+        const expectGetterError = scenario === 'getter' || markedBuffer && GLOBAL.process.versions.node.split('.', 1)[0] < 21;
         const shared = scenario === 'shared' && fromSource('new SharedArrayBuffer(1)');
         if (scenario === 'shared' && !shared) continue;
         const { port1, port2 } = new MessageChannel();
@@ -1140,12 +1132,27 @@ QUnit.module('structuredClone', () => {
           return scenario === 'shared' ? 1 : function () { /* uncloneable */ };
         } });
         const transfer = scenario === 'detached buffer' ? [buffer, port1] : [port1];
-        if (scenario === 'uncloneable' || scenario === 'getter') transfer.push(buffer);
-        if (scenario === 'invalid') transfer.push({});
-        if (scenario === 'duplicate') transfer.push(port1);
-        if (scenario === 'duplicate buffer') transfer.push(buffer, buffer);
-        if (scenario === 'view') transfer.push(new Uint8Array(1));
-        if (scenario === 'shared') transfer.push(shared);
+        switch (scenario) {
+          case 'uncloneable':
+          case 'getter':
+            transfer.push(buffer);
+            break;
+          case 'invalid':
+            transfer.push({});
+            break;
+          case 'duplicate':
+            transfer.push(port1);
+            break;
+          case 'duplicate buffer':
+            transfer.push(buffer, buffer);
+            break;
+          case 'view':
+            transfer.push(new Uint8Array(1));
+            break;
+          case 'shared':
+            transfer.push(shared);
+            break;
+        }
         if (markedBuffer) {
           markAsUntransferable(buffer);
           transfer.push(buffer);
@@ -1397,8 +1404,6 @@ QUnit.module('structuredClone', () => {
     const object = objectCreate(Iterator.prototype);
     object.type = 'WrapForValidIterator';
     assert.deepEqual(structuredClone(object), { type: 'WrapForValidIterator' }, 'public tag and type');
-    enforce(object);
-    assert.deepEqual(structuredClone(object), { type: 'WrapForValidIterator' }, 'internal state without a type');
   });
 
   // Non-serializable types

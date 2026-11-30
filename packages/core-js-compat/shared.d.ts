@@ -1,3 +1,5 @@
+export type EntryName = string;
+
 export type ModuleName = string;
 
 export type Target =
@@ -16,31 +18,47 @@ export type Target =
   | 'node'
   | 'opera'
   | 'opera-android'
-  | 'phantom'
   | 'quest'
   | 'react-native'
   | 'rhino'
   | 'safari'
   | 'samsung'
-  | 'yandex-android'
+  | 'yandex-android';
+
+/** engine names accepted in a targets object in addition to `Target`, resolved to the engine they stand for */
+export type TargetAlias =
   /** `chrome-android` alias */
   | 'and_chr'
   /** `firefox-android` alias */
   | 'and_ff'
+  /** `chrome-android` alias */
+  | 'chromeandroid'
+  /** `ie` alias */
+  | 'explorer'
+  /** `ie` alias */
+  | 'explorermobile'
+  /** `firefox` alias */
+  | 'ff'
+  /** `firefox-android` alias */
+  | 'firefoxandroid'
+  /** `firefox` alias */
+  | 'fx'
   /** `ie` alias */
   | 'ie_mob'
   /** `ios` alias */
   | 'ios_saf'
-  /** `opera-android` alias */
-  | 'op_mob'
   /** `quest` alias */
   | 'oculus'
+  /** `opera-android` alias */
+  | 'op_mob'
+  /** `opera-android` alias */
+  | 'opera_mobile'
+  /** `opera-android` alias */
+  | 'operamobile'
   /** `react-native` alias */
   | 'react'
   /** `react-native` alias */
   | 'reactnative'
-  /** @deprecated use `opera-android` instead */
-  | 'opera_mobile'
   /** `yandex-android` alias */
   | 'ya_android';
 

@@ -1,54 +1,65 @@
+import coerce from 'semver/functions/coerce.js';
+import valid from 'semver/functions/valid.js';
+
 const { readJson, readFile, writeJson, writeFile } = fs;
-const { green, red } = chalk;
+const { cyan, green, red } = chalk;
+
 const [PREV_VERSION, NEW_VERSION] = (await Promise.all([
   readJson('packages/core-js/package.json'),
   readJson('package.json'),
 ])).map(it => it.version);
-const [PREV_VERSION_MINOR, NEW_VERSION_MINOR] = [PREV_VERSION, NEW_VERSION].map(version => version.match(/^\d+\.\d+(?=\.)/)[0]);
 
+function getMinorVersion(version) {
+  return version.match(/^(?<minor>\d+\.\d+)\..*/).groups.minor;
+}
+
+const PREV_VERSION_MINOR = getMinorVersion(PREV_VERSION);
+const NEW_VERSION_MINOR = getMinorVersion(NEW_VERSION);
 const CHANGELOG = 'CHANGELOG.md';
 const LICENSE = 'LICENSE';
+const README = 'README.md';
+const README_BABEL_PLUGIN = 'packages/core-js-babel-plugin/README.md';
+const README_COMPAT = 'packages/core-js-compat/README.md';
+const README_TYPES = 'packages/core-js-types/README.md';
+const README_UNPLUGIN = 'packages/core-js-unplugin/README.md';
 const SHARED = 'packages/core-js/internals/shared-store.js';
 const BUILDER_CONFIG = 'packages/core-js-builder/config.js';
+const DOCS_USAGE = 'docs/web/docs/usage.md';
+const DOCS_TYPES = 'docs/web/docs/typescript-type-definitions.md';
 const NOW = new Date();
 const CURRENT_YEAR = NOW.getFullYear();
-
-function updateVersionDocs(text) {
-  if (PREV_VERSION === NEW_VERSION) return text;
-
-  const replaceMinor = version => version === PREV_VERSION_MINOR ? NEW_VERSION_MINOR : version;
-  const installVersion = /(?<=\bnpm (?:i|install)(?: --save)? ["']?(?:core-js(?:-bundle|-pure)?|@core-js\/[\w-]+)@)(?<minor>\d+\.\d+)\.\d+(?<suffix>[\w+\-.]*)/g;
-  const updateVersionOption = options => options.replace(/(?<=(?:["']version["']|\bversion)\s*:\s*["'])\d+\.\d+(?=["'])/, replaceMinor);
-
-  return text
-    .replaceAll(installVersion, (version, minor, suffix) => {
-      if (minor === PREV_VERSION_MINOR && (!suffix || version === PREV_VERSION)) return NEW_VERSION;
-      return version;
-    })
-    .replaceAll(`https://deno.land/x/corejs@v${ PREV_VERSION }/`, `https://deno.land/x/corejs@v${ NEW_VERSION }/`)
-    .replaceAll(/(?<=(?:["']core[Jj]s["']|\bcore[Jj]s)\s*:\s*["'])\d+\.\d+(?=["'])/g, replaceMinor)
-    .replaceAll(/(?:["']corejs["']|\bcorejs)\s*:\s*\{[^}]*\}/g, updateVersionOption)
-    .replaceAll(/["']polyfill-corejs3["']\s*,\s*\{[\S\s]*?\}\s*\]/g, updateVersionOption)
-    .replaceAll(/\bcompat\s*\(\s*\{[\S\s]*?\}\s*\)/g, updateVersionOption)
-    .replaceAll(/(?<=\bget(?:Entries|Modules)ListForTargetVersion\(\s*["']|["']core-js-compat\/get-modules-list-for-target-version["']\s*\)\s*\(\s*["'])\d+\.\d+(?=["']\s*\))/g, replaceMinor);
-}
 
 const license = await readFile(LICENSE, 'utf8');
 const OLD_YEAR = +license.match(/2025–(?<year>\d{4}) C/).groups.year;
 await writeFile(LICENSE, license.replaceAll(OLD_YEAR, CURRENT_YEAR));
 
-for (const file of ['README.md', 'packages/core-js-compat/README.md', 'deno/corejs/README.md', 'docs/web/docs/usage.md']) {
-  const text = await readFile(file, 'utf8');
-  await writeFile(file, updateVersionDocs(text));
+const npmInstall = /^[\t ]*npm[\t ]+(?:i|install)(?=[\t ])[^\n\r#&;|]*/gm;
+const packageArgument = /(?<=\s)(?<quote>["']?)(?<name>core-js|@core-js\/(?:bundle|pure|types|unplugin))@(?<version>[^\s"']+)\k<quote>(?!\S)/g;
+function updateInstallArgument(specifier, quote, name, version) {
+  if (version === PREV_VERSION || name === '@core-js/types' && valid(version)) return `${ quote }${ name }@${ NEW_VERSION }${ quote }`;
+  return specifier;
+}
+
+const versionDocs = new Set([README, README_BABEL_PLUGIN, README_COMPAT, README_UNPLUGIN, DOCS_USAGE]);
+const minorExample = /(?<prefix>`|\bversion["']?\s*:\s*|get(?:Entries|Modules)ListForTargetVersion\()(?<quote>["'])(?<minor>\d+\.\d+)\k<quote>/g;
+function updateMinorExample(match, prefix, quote, minor) {
+  return minor === PREV_VERSION_MINOR ? `${ prefix }${ quote }${ NEW_VERSION_MINOR }${ quote }` : match;
+}
+
+for (const file of [...versionDocs, README_TYPES, DOCS_TYPES]) {
+  let text = await readFile(file, 'utf8');
+  text = text.replaceAll(npmInstall, command => command.replaceAll(packageArgument, updateInstallArgument));
+  if (versionDocs.has(file)) text = text.replaceAll(minorExample, updateMinorExample);
+  await writeFile(file, text);
 }
 
 const shared = await readFile(SHARED, 'utf8');
 await writeFile(SHARED, shared.replaceAll(PREV_VERSION, NEW_VERSION).replaceAll(OLD_YEAR, CURRENT_YEAR));
 
 const builderConfig = await readFile(BUILDER_CONFIG, 'utf8');
-await writeFile(BUILDER_CONFIG, builderConfig.replaceAll(OLD_YEAR, CURRENT_YEAR));
+await writeFile(BUILDER_CONFIG, builderConfig.replaceAll(PREV_VERSION, NEW_VERSION).replaceAll(OLD_YEAR, CURRENT_YEAR));
 
-const packages = await Promise.all((await glob('packages/*/package.json')).map(async path => {
+const packages = await Promise.all((await glob('packages/*/package?(.tpl).json')).map(async path => {
   const pkg = await readJson(path, 'utf8');
   return { path, pkg };
 }));
@@ -90,5 +101,19 @@ if (CURRENT_YEAR !== OLD_YEAR) echo(green('the year updated'));
 if (NEW_VERSION !== PREV_VERSION) echo(green('the version updated'));
 else if (CURRENT_YEAR === OLD_YEAR) echo(red('bump is not required'));
 
-await $`npm run bundle-package deno`;
 await $`npm run build-compat`;
+
+await $`npm run build-types`;
+
+const UNRELEASED_TAG = `${ coerce(NEW_VERSION) }-unreleased`;
+
+for (const name of ['modules-by-versions', 'entries-by-versions']) {
+  const file = `packages/core-js-compat/${ name }.json`;
+  const history = await readJson(file);
+  if (history[UNRELEASED_TAG]) {
+    history[NEW_VERSION] = history[UNRELEASED_TAG];
+    delete history[UNRELEASED_TAG];
+    await writeJson(file, history, { spaces: '  ' });
+    echo(green(`${ name } updated`));
+  } else echo(cyan(`${ name } update is not required`));
+}

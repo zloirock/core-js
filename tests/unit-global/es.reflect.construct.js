@@ -1,5 +1,3 @@
-import { DESCRIPTORS, PROTO } from '../helpers/constants.js';
-
 QUnit.test('Reflect.construct', assert => {
   const { construct } = Reflect;
   const { defineProperty, getPrototypeOf } = Object;
@@ -14,34 +12,32 @@ QUnit.test('Reflect.construct', assert => {
   assert.same(construct(A, ['foo', 'bar', 'baz']).qux, 'foobarbaz', 'basic');
   A.apply = 42;
   assert.same(construct(A, ['foo', 'bar', 'baz']).qux, 'foobarbaz', 'works with redefined apply');
-  if (DESCRIPTORS) {
-    const Target = function (value) {
-      this.value = value;
-      this.argumentCount = arguments.length;
-    };
-    for (const NewTarget of [function () { /* empty */ }, Target]) {
-      const prototype = {};
-      const reads = [];
-      const args = {};
-      defineProperty(args, 'length', {
-        get() {
-          reads.push('length');
-          return reads.length === 1 ? 5 : 0;
-        },
-      });
-      defineProperty(args, '0', {
-        get() {
-          reads.push('0');
-          NewTarget.prototype = prototype;
-          return 42;
-        },
-      });
-      const result = construct(Target, args, NewTarget);
-      assert.same(getPrototypeOf(result), prototype, 'arguments are read before the new target prototype');
-      assert.same(result.value, 42, 'the collected argument reaches the constructor');
-      assert.same(result.argumentCount, 5, 'the first argument length is used');
-      assert.deepEqual(reads, ['length', '0'], 'argument length and values are read once');
-    }
+  function Target(value) {
+    this.value = value;
+    this.argumentCount = arguments.length;
+  }
+  for (const NewTarget of [function () { /* empty */ }, Target]) {
+    const prototype = {};
+    const reads = [];
+    const args = {};
+    defineProperty(args, 'length', {
+      get() {
+        reads.push('length');
+        return reads.length === 1 ? 5 : 0;
+      },
+    });
+    defineProperty(args, '0', {
+      get() {
+        reads.push('0');
+        NewTarget.prototype = prototype;
+        return 42;
+      },
+    });
+    const result = construct(Target, args, NewTarget);
+    assert.same(getPrototypeOf(result), prototype, 'arguments are read before the new target prototype');
+    assert.same(result.value, 42, 'the collected argument reaches the constructor');
+    assert.same(result.argumentCount, 5, 'the first argument length is used');
+    assert.deepEqual(reads, ['length', '0'], 'argument length and values are read once');
   }
   const instance = construct(function () {
     this.x = 42;
@@ -57,7 +53,7 @@ QUnit.test('Reflect.construct', assert => {
   assert.throws(() => construct(function () { /* empty */ }), TypeError, 'throws when the second argument is not an object');
 });
 
-if (PROTO) QUnit.test('Reflect.construct, transpiled built-in subclasses', assert => {
+QUnit.test('Reflect.construct, transpiled built-in subclasses', assert => {
   class SubArray extends Array {
     static create() {
       return super.of?.(10, 20, 30);

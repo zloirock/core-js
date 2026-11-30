@@ -171,7 +171,9 @@ function init() {
   function highlightActiveDocsMenuItem() {
     if (!isDocsPage() || !docsMenuItems.length) return;
 
-    const pageUrl = href => href.split(/[#?]/, 1)[0].replace(/\.html$/, '');
+    function pageUrl(href) {
+      return href.split(/[#?]/, 1)[0].replace(/\.html$/, '');
+    }
     const current = pageUrl(location.href);
     for (const link of docsMenuItems) {
       if (pageUrl(link.href) === current) {
@@ -204,7 +206,7 @@ function init() {
     const html = document.querySelector('html');
     const isDark = html.classList.contains('theme-dark');
     // eslint-disable-next-line no-undef, sonarjs/no-reference-error -- global function
-    isDark ? setTheme('theme-light') : setTheme('theme-dark');
+    setTheme(isDark ? 'theme-light' : 'theme-dark');
   });
 
   function togglePanel(panel, other) {

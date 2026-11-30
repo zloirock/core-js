@@ -1,6 +1,7 @@
-import { DESCRIPTORS, GLOBAL } from '../helpers/constants.js';
+import { withForeignRealm } from '../helpers/helpers.js';
+import { GLOBAL } from '../helpers/constants.js';
 
-if (DESCRIPTORS) QUnit.test('Uint8Array.prototype.toBase64', assert => {
+QUnit.test('Uint8Array.prototype.toBase64', assert => {
   const { toBase64 } = Uint8Array.prototype;
   assert.isFunction(toBase64);
   assert.arity(toBase64, 0);
@@ -48,6 +49,17 @@ if (DESCRIPTORS) QUnit.test('Uint8Array.prototype.toBase64', assert => {
   assert.throws(() => toBase64.call(new Int16Array([1])), TypeError, "isn't generic #3");
   assert.throws(() => toBase64.call([1]), TypeError, "isn't generic #4");
 
+  assert.throws(() => toBase64.call(Object.defineProperty([1], Symbol.toStringTag, { value: 'Uint8Array' })), TypeError, 'rejects an object with an Uint8Array tag');
+  const tagged = new Uint8Array([1, 255]);
+  // typed arrays of old Firefox are not extensible
+  if (Object.isExtensible(tagged)) {
+    Object.defineProperty(tagged, Symbol.toStringTag, { get() { return assert.avoid(); } });
+    assert.same(toBase64.call(tagged), 'Af8=', 'ignores an own @@toStringTag');
+  }
+  withForeignRealm(foreign => {
+    assert.same(toBase64.call(new foreign.Uint8Array([1, 255])), 'Af8=', 'accepts an Uint8Array from another realm');
+  });
+
   // Test262
   // Copyright 2024 Kevin Gibbons. All rights reserved.
   // This code is governed by the BSD license found in the https://github.com/tc39/test262/blob/main/LICENSE file.
@@ -73,7 +85,7 @@ if (DESCRIPTORS) QUnit.test('Uint8Array.prototype.toBase64', assert => {
   assert.same(new Uint8Array([255]).toBase64({ omitPadding: 1 }), '/w');
 });
 
-if (DESCRIPTORS && typeof ArrayBuffer.prototype.resize == 'function') QUnit.test('Uint8Array.prototype.toBase64, resizable buffers', assert => {
+if (typeof ArrayBuffer.prototype.resize == 'function') QUnit.test('Uint8Array.prototype.toBase64, resizable buffers', assert => {
   // https://issues.chromium.org/issues/454630441
   const rab = new ArrayBuffer(6, { maxByteLength: 12 });
   const tracking = new Uint8Array(rab);

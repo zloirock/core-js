@@ -10,6 +10,7 @@ The Pages workflow runs the global and pure QUnit pages on browsers outside the 
 
 ## Browser matrix
 
+- Nothing below the supported baseline is run: no Internet Explorer before 11, no Firefox before 15.
 - Before replacing a CI version in `platforms.mjs`, check which workaround or compatibility boundary it covers in `packages/core-js`, `tests/compat/tests.js` and `packages/core-js-compat/src/data.mjs`. If a session fails to start, check the WebDriver dialect and Selenium version before dropping the browser.
 - `--all` selects one configuration per browser version from the Sauce catalog. Keep selection independent of catalog order and retain the available CI versions. Verify duplicate engines against `navigator.userAgent` from real sessions before changing `repeated` in `all-platforms.mjs`.
 - Respect both the total session limit and each platform's pool. Queue time counts toward the session creation timeout. An iOS simulator uses its host Mac's pool.

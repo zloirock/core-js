@@ -12,7 +12,6 @@ var toString = require('../internals/to-string');
 var getMethod = require('../internals/get-method');
 var getRegExpFlags = require('../internals/regexp-get-flags');
 var getRegExpSource = require('../internals/regexp-get-source');
-var getOwnPropertyDescriptor = require('../internals/object-get-own-property-descriptor').f;
 var defaultExec = require('../internals/regexp-exec');
 var regExpExec = require('../internals/regexp-exec-abstract');
 var stickyHelpers = require('../internals/regexp-sticky-helpers');
@@ -21,6 +20,7 @@ var fails = require('../internals/fails');
 var UNSUPPORTED_Y = stickyHelpers.UNSUPPORTED_Y;
 var MAX_UINT32 = 0xFFFFFFFF;
 var min = Math.min;
+var getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
 var push = uncurryThis([].push);
 var stringSlice = uncurryThis(''.slice);
 var stringIndexOf = uncurryThis(''.indexOf);
@@ -36,6 +36,7 @@ var SPLIT_WORKS_WITH_OVERWRITTEN_EXEC = !fails(function () {
   return result.length !== 2 || result[0] !== 'a' || result[1] !== 'b';
 });
 
+// eslint-disable-next-line unicorn/prefer-split-limit -- probing native split bug; a limit would change the result shape
 var BUGGY = 'abbc'.split(/(b)*/)[1] === 'c' ||
   // eslint-disable-next-line regexp/no-empty-group -- required for testing
   'test'.split(/(?:)/, -1).length !== 4 ||
@@ -71,6 +72,7 @@ fixRegExpWellKnownSymbolLogic('split', function (SPLIT, nativeSplit, _, nonDeleg
     function (string, limit) {
       var rx = anObject(this);
       var S = toString(string);
+      // @dependency: es.regexp.species
       var C = speciesConstructor(rx, RegExp);
       var flags = toString(getRegExpFlags(rx));
       var unicodeMatching = !!~stringIndexOf(flags, 'u') || !!~stringIndexOf(flags, 'v');
@@ -116,6 +118,6 @@ fixRegExpWellKnownSymbolLogic('split', function (SPLIT, nativeSplit, _, nonDeleg
       }
       push(A, stringSlice(S, p));
       return A;
-    }
+    },
   ];
 }, BUGGY || !SPLIT_WORKS_WITH_OVERWRITTEN_EXEC, UNSUPPORTED_Y);

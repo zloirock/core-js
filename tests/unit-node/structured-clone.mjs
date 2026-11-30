@@ -1,4 +1,3 @@
-/* eslint-disable es/no-resizable-and-growable-arraybuffers -- supported by development Node.js versions */
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -7,61 +6,36 @@ import { promisify } from 'node:util';
 
 const [flavor, mode] = process.argv.slice(2);
 const require = createRequire(import.meta.url);
-const loadClone = () => flavor === 'core-js'
-  ? require('../../packages/core-js/actual/structured-clone')
-  : require('../../packages/core-js-pure/actual/structured-clone');
+
+function loadClone() {
+  return flavor === 'core-js'
+    ? require('../../packages/core-js/actual/structured-clone')
+    : require('../../packages/core-js-pure/actual/structured-clone');
+}
 
 if (!flavor) {
   // isolate changes to built-ins and the order in which the polyfills load
   for (const variant of ['core-js', 'core-js-pure']) {
-    for (const scenario of ['missing', 'broken', 'late-constructors', 'identity', 'shared-copy', 'shared-fixed-copy', 'buffer-errors']) {
+    for (const scenario of ['missing', 'broken', 'identity', 'shared-copy', 'shared-fixed-copy', 'buffer-errors']) {
       const { stdout } = await promisify(execFile)(process.execPath, [fileURLToPath(import.meta.url), variant, scenario]);
       console.log(stdout.trim());
     }
   }
-} else if (mode === 'late-constructors') {
-  for (const name of ['structuredClone', 'PerformanceMark', 'ArrayBuffer', 'DataView', 'Uint8Array']) delete globalThis[name];
-  const clone = loadClone();
-  // the global `DataView` polyfill also installs the tag used by `structuredClone` in IE10-11
-  const View = require('../../packages/core-js/actual/data-view');
-  assert.equal(clone(new ArrayBuffer(0)).byteLength, 0, 'late slice before Uint8Array');
-  const buffer = new ArrayBuffer(5);
-  Object.defineProperty(buffer, 'constructor', { value: undefined });
-  const empty = clone(new View(buffer, 1, 0));
-  assert.equal(empty.byteOffset, 1);
-  assert.equal(empty.byteLength, 0);
-  const view = new View(buffer, 1, 3);
-  view.setUint8(2, 123);
-  assert.equal(clone(view).getUint8(2), 123);
-  const Bytes = require('../../packages/core-js/actual/typed-array/uint8-array');
-  const copy = clone({ buffer, view, bytes: new Bytes(buffer, 2) });
-  assert.notEqual(copy.buffer, buffer);
-  assert.equal(copy.view.buffer, copy.buffer);
-  assert.equal(copy.bytes.buffer, copy.buffer);
-  assert.equal(copy.bytes[1], 123);
-  console.log(`${ flavor }: structuredClone before buffer entry points: passed`);
 } else {
   const prototype = Object.getPrototypeOf(Uint8Array.prototype);
   const nativeClone = globalThis.structuredClone;
-  const constructors = { ArrayBuffer, DataView, Uint8Array };
   const viewPrototype = DataView.prototype;
   const byteLength = Object.getOwnPropertyDescriptor(viewPrototype, 'byteLength');
   const repairSet = mode === 'missing' || mode === 'broken';
   const lengths = new Map();
-  if (repairSet || mode === 'buffer-errors') {
-    const configure = flavor === 'core-js'
-      ? require('../../packages/core-js/configurator')
-      : require('../../packages/core-js-pure/configurator');
-    configure({ usePolyfill: ['structuredClone'] });
-  }
   if (mode === 'identity') {
     globalThis.structuredClone = function (value) { return value; };
     delete viewPrototype.byteLength;
     if (flavor === 'core-js') {
+      // the polyfills install only where the methods are missing
+      delete ArrayBuffer.prototype.transfer;
+      delete ArrayBuffer.prototype.transferToFixedLength;
       // loaded before the `structuredClone` polyfill replaces the identity global, the transfer methods keep trusting it
-      require('../../packages/core-js/configurator')({
-        usePolyfill: ['ArrayBuffer.prototype.transfer', 'ArrayBuffer.prototype.transferToFixedLength'],
-      });
       require('../../packages/core-js/actual/array-buffer/transfer');
       require('../../packages/core-js/actual/array-buffer/transfer-to-fixed-length');
     }
@@ -83,18 +57,14 @@ if (!flavor) {
     };
   }
   if (repairSet) {
-    if (mode === 'missing') {
-      delete prototype.set;
-      for (const name of Object.keys(constructors)) delete globalThis[name];
-      delete globalThis.structuredClone;
-    } else prototype.set = function () { throw new Error('Broken native set'); };
+    if (mode === 'missing') delete prototype.set;
+    else prototype.set = function () { throw new Error('Broken native set'); };
   }
   const previousSet = prototype.set;
   const clone = loadClone();
   if (mode === 'identity') Object.defineProperty(viewPrototype, 'byteLength', byteLength);
   if (repairSet) {
     if (mode === 'missing') {
-      Object.assign(globalThis, constructors);
       const empty = new ArrayBuffer(0);
       assert.equal(clone(empty).byteLength, 0);
       nativeClone(empty, { transfer: [empty] });
@@ -222,32 +192,21 @@ if (!flavor) {
     } finally {
       Object.defineProperty(bufferPrototype, 'maxByteLength', max);
     }
-    for (const resizable of [false, true]) {
-      const view = resizable ? 'Uint8Array' : 'DataView';
-      const operations = [[globalThis, 'ArrayBuffer'], [globalThis, view], [globalThis, view, true]];
-      if (resizable) operations.push([prototype, 'set']);
-      else operations.push([ArrayBuffer.prototype, 'slice'], [DataView.prototype, 'getUint8'], [DataView.prototype, 'setUint8']);
-      for (const [object, key, target] of operations) {
-        const source = new ArrayBuffer(4, resizable ? { maxByteLength: 8 } : undefined);
-        new Uint8Array(source).set([0, 1, 254, 255]);
-        const { slice } = bufferPrototype;
-        // exercise the `DataView` fallback for IE10, which lacks native `ArrayBuffer#slice`
-        if (key !== 'slice' && !resizable) bufferPrototype.slice = undefined;
-        const previous = object[key];
-        let calls = 0;
-        object[key] = function (...args) {
-          if (target && !calls++) return Reflect.construct(previous, args);
-          throw marker;
-        };
-        if (object === globalThis) object[key].prototype = previous.prototype;
-        try {
-          assert.throws(() => clone(source), error => error === marker, `${ key }, resizable: ${ resizable }, target: ${ !!target }`);
-        } finally {
-          object[key] = previous;
-          bufferPrototype.slice = slice;
-        }
-        assert.deepEqual([...new Uint8Array(source)], [0, 1, 254, 255]);
+    // the buffer constructors and `getUint8` / `setUint8` of `DataView` are native and captured on load,
+    // `slice` of fixed buffers and `set` for resizable ones are looked up on the call
+    for (const [object, key, resizable] of [[bufferPrototype, 'slice', false], [prototype, 'set', true]]) {
+      const source = new ArrayBuffer(4, resizable ? { maxByteLength: 8 } : undefined);
+      new Uint8Array(source).set([0, 1, 254, 255]);
+      const previous = object[key];
+      object[key] = function () {
+        throw marker;
+      };
+      try {
+        assert.throws(() => clone(source), error => error === marker, `${ key }, resizable: ${ resizable }`);
+      } finally {
+        object[key] = previous;
       }
+      assert.deepEqual([...new Uint8Array(source)], [0, 1, 254, 255]);
     }
     for (const C of [ArrayBuffer, DataView, Uint8Array]) {
       const properties = C === ArrayBuffer ? ['resizable', 'byteLength', 'maxByteLength']

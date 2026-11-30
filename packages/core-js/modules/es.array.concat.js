@@ -4,11 +4,9 @@ var apply = require('../internals/function-apply');
 var hasIndex = require('../internals/array-has-index');
 var fails = require('../internals/fails');
 var hasOwn = require('../internals/has-own-property');
-var isArray = require('../internals/is-array');
 var isObject = require('../internals/is-object');
 var toObject = require('../internals/to-object');
 var lengthOfArrayLike = require('../internals/length-of-array-like');
-var getPrototypeOf = require('../internals/object-get-prototype-of');
 var doesNotExceedSafeInteger = require('../internals/does-not-exceed-safe-integer');
 var createProperty = require('../internals/create-property');
 var setArrayLength = require('../internals/array-set-length');
@@ -19,6 +17,8 @@ var wellKnownSymbol = require('../internals/well-known-symbol');
 var V8_VERSION = require('../internals/environment-v8-version');
 
 var IS_CONCAT_SPREADABLE = wellKnownSymbol('isConcatSpreadable');
+var isArray = Array.isArray;
+var getPrototypeOf = Object.getPrototypeOf;
 var ArrayPrototype = Array.prototype;
 var nativeConcat = ArrayPrototype.concat;
 
@@ -72,5 +72,5 @@ $({ target: 'Array', proto: true, arity: 1, forced: FORCED || SKIPS_SPECIES_LENG
     }
     setArrayLength(A, n);
     return A;
-  }
+  },
 });

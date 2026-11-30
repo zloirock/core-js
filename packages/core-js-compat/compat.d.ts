@@ -1,4 +1,4 @@
-import type { ModuleName, Target, TargetVersion } from "./shared";
+import type { ModuleName, Target, TargetAlias, TargetVersion } from "./shared.js";
 
 type StringOrRegExp = string | RegExp;
 
@@ -7,7 +7,7 @@ type Modules = StringOrRegExp | readonly StringOrRegExp[];
 type BrowserslistQuery = string | ReadonlyArray<string>;
 
 type Environments = {
-  [target in Target]?: string | number;
+  [target in Target | TargetAlias]?: string | number;
 };
 
 type Targets = Environments & {
@@ -16,20 +16,20 @@ type Targets = Environments & {
 };
 
 type CompatOptions = {
-  /** entry / module / namespace / an array of them, by default - all `core-js` modules */
+  /** entry / module / namespace / an array of them, by default - the `actual` entry point */
   modules?: Modules,
   /** entry / module / namespace / an array of them to exclude, by default - empty list */
   exclude?: Modules | null,
-  /** optional browserslist or core-js-compat format query */
+  /** optional browserslist or `@core-js/compat` format query */
   targets?: Targets | BrowserslistQuery,
+  /** directory to search for browserslist config (for monorepos) */
+  configPath?: string,
+  /** do not use browserslist config, only explicit `targets` */
+  ignoreBrowserslistConfig?: boolean,
   /** used `core-js` version, by default the latest */
   version?: string,
   /** inverse of the result, shows modules that are NOT required for the target environment */
   inverse?: boolean,
-  /**
-   * @deprecated use `modules` instead
-   */
-  filter?: Modules
 };
 
 type CompatOutput = {
@@ -45,4 +45,4 @@ type CompatOutput = {
 
 declare function compat(options?: CompatOptions): CompatOutput;
 
-export = compat;
+export default compat;

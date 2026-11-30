@@ -1,13 +1,11 @@
+// @types: proposals/json-parse-with-source
 'use strict';
 var $ = require('../internals/export');
-var DESCRIPTORS = require('../internals/descriptors');
 var globalThis = require('../internals/global-this');
-var getBuiltIn = require('../internals/get-built-in');
 var uncurryThis = require('../internals/function-uncurry-this');
 var call = require('../internals/function-call');
 var isCallable = require('../internals/is-callable');
 var isObject = require('../internals/is-object');
-var isArray = require('../internals/is-array');
 var hasOwn = require('../internals/has-own-property');
 var sameValue = require('../internals/same-value');
 var toString = require('../internals/to-string');
@@ -18,19 +16,18 @@ var fails = require('../internals/fails');
 var parseJSONString = require('../internals/parse-json-string');
 var NATIVE_SYMBOL = require('../internals/symbol-constructor-detection');
 
-var JSON = globalThis.JSON;
+var $Number = Number;
+var $SyntaxError = SyntaxError;
+var isArray = Array.isArray;
 var Reflect = globalThis.Reflect;
-var Number = globalThis.Number;
 var $String = String;
-var SyntaxError = globalThis.SyntaxError;
-var nativeParse = JSON && JSON.parse;
+var nativeParse = JSON.parse;
 var reflectDefineProperty = Reflect && Reflect.defineProperty;
 var reflectDeleteProperty = Reflect && Reflect.deleteProperty;
-// eslint-disable-next-line es/no-object-getownpropertydescriptor -- safe
+var enumerableOwnProperties = Object.keys;
 var getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
 // eslint-disable-next-line es/no-object-isextensible -- safe
 var isExtensible = Object.isExtensible;
-var at = uncurryThis(''.charAt);
 var concat = uncurryThis(''.concat);
 var indexOf = uncurryThis(''.indexOf);
 var slice = uncurryThis(''.slice);
@@ -56,7 +53,7 @@ var $parse = function (source, reviver) {
   var value = root.value;
   var endIndex = context.skip(IS_WHITESPACE, root.end);
   if (endIndex < source.length) {
-    throw new SyntaxError('Unexpected extra character: "' + at(source, endIndex) + '" after the parsed data at: ' + endIndex);
+    throw new $SyntaxError('Unexpected extra character: "' + source[endIndex] + '" after the parsed data at: ' + endIndex);
   }
   return isCallable(reviver) ? internalize({ '': value }, '', reviver, root) : value;
 };
@@ -78,7 +75,7 @@ var internalize = function (holder, name, reviver, node) {
         internalizeProperty(val, P, internalize(val, P, reviver, i < elementRecordsLen ? nodes[i] : undefined), unmodified);
       }
     } else {
-      keys = getBuiltIn('Object', 'keys')(val);
+      keys = enumerableOwnProperties(val);
       len = lengthOfArrayLike(keys);
       for (i = 0; i < len; i++) {
         P = keys[i];
@@ -105,15 +102,13 @@ var internalizeProperty = function (object, key, value, original) {
   }
   var update;
   // exact Proxy semantics require correct Reflect operations
-  if (DESCRIPTORS) {
-    var descriptor = getOwnPropertyDescriptor(object, key);
-    if (descriptor) {
-      if (!descriptor.configurable) return;
-      update = original && descriptor.enumerable && hasOwn(descriptor, 'writable') && descriptor.writable;
-    } else if (value !== undefined) {
-      if (isExtensible && !isExtensible(object)) return;
-      if (isArray(object) && key >= object.length && !getOwnPropertyDescriptor(object, 'length').writable) return;
-    }
+  var descriptor = getOwnPropertyDescriptor(object, key);
+  if (descriptor) {
+    if (!descriptor.configurable) return;
+    update = original && descriptor.enumerable && hasOwn(descriptor, 'writable') && descriptor.writable;
+  } else if (value !== undefined) {
+    if (!isExtensible(object)) return;
+    if (isArray(object) && key >= object.length && !getOwnPropertyDescriptor(object, 'length').writable) return;
   }
   if (value === undefined) delete object[key];
   else setProperty(object, key, value, update);
@@ -135,7 +130,7 @@ Context.prototype = {
   parse: function () {
     var source = this.source;
     var i = this.skip(IS_WHITESPACE, 0);
-    var frame, node, chr, array, key;
+    var frame, node, char, array, key;
     // Each frame holds an open container. Closing it produces a node for its parent.
     while (true) {
       if (node) {
@@ -149,16 +144,16 @@ Context.prototype = {
         }
         i = this.until([',', frame.close], node.end);
       } else {
-        chr = at(source, i);
-        if (chr !== '{' && chr !== '[') {
-          node = this.primitive(chr, i);
+        char = source[i];
+        if (char !== '{' && char !== '[') {
+          node = this.primitive(char, i);
           continue;
         }
-        array = chr === '[';
+        array = char === '[';
         frame = { parent: frame, close: array ? ']' : '}', value: array ? [] : {}, nodes: array ? [] : {}, key: '' };
         i = this.skip(IS_WHITESPACE, i + 1);
       }
-      if (at(source, i) === frame.close) {
+      if (source[i] === frame.close) {
         node = new Node(frame.value, i + 1, null, frame.nodes);
         frame = frame.parent;
         continue;
@@ -168,7 +163,7 @@ Context.prototype = {
         i = this.skip(IS_WHITESPACE, i + 1);
         node = undefined;
       }
-      if (i === source.length) throw new SyntaxError('Unterminated ' + (frame.close === ']' ? 'array' : 'object') + ' at: ' + i);
+      if (i === source.length) throw new $SyntaxError('Unterminated ' + (frame.close === ']' ? 'array' : 'object') + ' at: ' + i);
       if (frame.close === '}') {
         key = this.string(this.until(['"'], i));
         frame.key = key.value;
@@ -176,9 +171,9 @@ Context.prototype = {
       }
     }
   },
-  primitive: function (chr, i) {
-    if (exec(IS_NUMBER_START, chr)) return this.number(i);
-    switch (chr) {
+  primitive: function (char, i) {
+    if (exec(IS_NUMBER_START, char)) return this.number(i);
+    switch (char) {
       case '"':
         return this.string(i);
       case 't':
@@ -187,7 +182,7 @@ Context.prototype = {
         return this.keyword(false, i);
       case 'n':
         return this.keyword(null, i);
-    } throw new SyntaxError('Unexpected character: "' + chr + '" at: ' + i);
+    } throw new $SyntaxError('Unexpected character: "' + char + '" at: ' + i);
   },
   node: function (value, start, end) {
     return new Node(value, end, slice(this.source, start, end));
@@ -199,46 +194,47 @@ Context.prototype = {
   number: function (startIndex) {
     var source = this.source;
     var i = startIndex;
-    if (at(source, i) === '-') i++;
-    if (at(source, i) === '0') i++;
-    else if (exec(IS_NON_ZERO_DIGIT, at(source, i))) i = this.skip(IS_DIGIT, i + 1);
-    else throw new SyntaxError('Failed to parse number at: ' + i);
-    if (at(source, i) === '.') {
+    if (source[i] === '-') i++;
+    if (source[i] === '0') i++;
+    else if (exec(IS_NON_ZERO_DIGIT, source[i])) i = this.skip(IS_DIGIT, i + 1);
+    else throw new $SyntaxError('Failed to parse number at: ' + i);
+    if (source[i] === '.') {
       var fractionStartIndex = i + 1;
       i = this.skip(IS_DIGIT, fractionStartIndex);
-      if (fractionStartIndex === i) throw new SyntaxError("Failed to parse number's fraction at: " + i);
+      if (fractionStartIndex === i) throw new $SyntaxError("Failed to parse number's fraction at: " + i);
     }
-    if (at(source, i) === 'e' || at(source, i) === 'E') {
+    if (source[i] === 'e' || source[i] === 'E') {
       i++;
-      if (at(source, i) === '+' || at(source, i) === '-') i++;
+      if (source[i] === '+' || source[i] === '-') i++;
       var exponentStartIndex = i;
       i = this.skip(IS_DIGIT, i);
-      if (exponentStartIndex === i) throw new SyntaxError("Failed to parse number's exponent value at: " + i);
+      if (exponentStartIndex === i) throw new $SyntaxError("Failed to parse number's exponent value at: " + i);
     }
-    return this.node(Number(slice(source, startIndex, i)), startIndex, i);
+    return this.node($Number(slice(source, startIndex, i)), startIndex, i);
   },
   keyword: function (value, index) {
     var keyword = '' + value;
     var endIndex = index + keyword.length;
-    if (slice(this.source, index, endIndex) !== keyword) throw new SyntaxError('Failed to parse value at: ' + index);
+    if (slice(this.source, index, endIndex) !== keyword) throw new $SyntaxError('Failed to parse value at: ' + index);
     return this.node(value, index, endIndex);
   },
   skip: function (regex, i) {
     var source = this.source;
-    for (; i < source.length; i++) if (!exec(regex, at(source, i))) break;
+    for (; i < source.length; i++) if (!exec(regex, source[i])) break;
     return i;
   },
   until: function (array, i) {
     i = this.skip(IS_WHITESPACE, i);
-    var chr = at(this.source, i);
-    for (var j = 0; j < array.length; j++) if (array[j] === chr) return i;
-    throw new SyntaxError('Unexpected character: "' + chr + '" at: ' + i);
-  }
+    var char = this.source[i];
+    for (var j = 0; j < array.length; j++) if (array[j] === char) return i;
+    throw new $SyntaxError('Unexpected character: "' + char + '" at: ' + i);
+  },
 };
 
 var NO_SOURCE_SUPPORT = fails(function () {
   var unsafeInt = '9007199254740993';
   var source;
+  // eslint-disable-next-line es/no-json-parse-reviver-context-parameter -- detection
   nativeParse(unsafeInt, function (key, value, context) {
     source = context.source;
   });
@@ -285,7 +281,7 @@ var closingQuote = function (source, index) {
     index = indexOf(source, '"', index + 1);
     if (index === -1) return -1;
     start = index;
-    while (at(source, start - 1) === '\\') start--;
+    while (source[start - 1] === '\\') start--;
   } while ((index - start) % 2);
   return index;
 };
@@ -300,8 +296,8 @@ var normalizeKeys = function (source) {
     end = closingQuote(source, backslash);
     if (end === -1) return;
     i = end + 1;
-    while (exec(IS_WHITESPACE, at(source, i))) i++;
-    if (at(source, i) === ':') {
+    while (exec(IS_WHITESPACE, source[i])) i++;
+    if (source[i] === ':') {
       // Locate the opening quote before rewriting. A backslash outside a string must stay invalid.
       i = copied;
       do {
@@ -332,5 +328,5 @@ $({ target: 'JSON', stat: true, forced: NO_SOURCE_SUPPORT || !PROPER_BASE_PARSE 
       if (source !== undefined && (STRICT_NUMBERS || !hasMalformedNumber(source))) return nativeParse(source, reviver);
     }
     return $parse(text, reviver);
-  }
+  },
 });

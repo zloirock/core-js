@@ -1,6 +1,4 @@
 'use strict';
-// TODO: Remove from `core-js@4` since it's moved to entry points
-require('../modules/es.regexp.exec');
 var call = require('../internals/function-call');
 var defineBuiltIn = require('../internals/define-built-in');
 var regexpExec = require('../internals/regexp-exec');
@@ -12,7 +10,7 @@ var SPECIES = wellKnownSymbol('species');
 var RegExpPrototype = RegExp.prototype;
 
 // Firefox 49-52 accepts a symbol in the RegExpCreate fallback of match and search.
-// Babel recognizes its `typeof` helper directive only at the start of a function declaration.
+// eslint-disable-next-line unicorn/consistent-function-style -- Babel reads the typeof directive on declarations
 function hasCorrectSymbolFallback(method, symbol) {
   '@babel/helpers - typeof';
   if (typeof symbol != 'symbol') return true;
@@ -30,7 +28,7 @@ module.exports = function (KEY, exec, FORCED, SHAM) {
   var DELEGATES_TO_SYMBOL = !fails(function () {
     // String methods call symbol-named RegExp methods
     var O = {};
-    // eslint-disable-next-line unicorn/no-immediate-mutation -- ES3 syntax limitation
+    // eslint-disable-next-line unicorn/no-immediate-mutation -- ES5 syntax limitation
     O[SYMBOL] = function () { return 7; };
     return ''[KEY](O) !== 7;
   });
@@ -47,10 +45,10 @@ module.exports = function (KEY, exec, FORCED, SHAM) {
       // RegExp[@@split] doesn't call the regex's exec method, but first creates
       // a new one. We need to return the patched regex when creating the new one.
       var constructor = {};
-      // eslint-disable-next-line unicorn/no-immediate-mutation -- ES3 syntax limitation
+      // eslint-disable-next-line unicorn/no-immediate-mutation -- ES5 syntax limitation
       constructor[SPECIES] = function () { return re; };
       re = { constructor: constructor, flags: '' };
-      // eslint-disable-next-line unicorn/no-immediate-mutation -- ES3 syntax limitation
+      // eslint-disable-next-line unicorn/no-immediate-mutation -- ES5 syntax limitation
       re[SYMBOL] = /./[SYMBOL];
     }
 

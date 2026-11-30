@@ -1,9 +1,9 @@
-import Promise from 'core-js-pure/es/promise';
-import create from 'core-js-pure/es/object/create';
-import defineProperty from 'core-js-pure/es/object/define-property';
-import setPrototypeOf from 'core-js-pure/es/object/set-prototype-of';
-import ITERATOR from 'core-js-pure/es/symbol/iterator';
-import ASYNC_ITERATOR from 'core-js-pure/es/symbol/async-iterator';
+import Promise from '@core-js/pure/es/promise';
+import defineProperty from '@core-js/pure/es/object/define-property';
+import setPrototypeOf from '@core-js/pure/es/object/set-prototype-of';
+import ITERATOR from '@core-js/pure/es/symbol/iterator';
+import ASYNC_ITERATOR from '@core-js/pure/es/symbol/async-iterator';
+import { GLOBAL } from './constants.js';
 
 export function is(a, b) {
   // eslint-disable-next-line no-self-compare -- NaN check
@@ -15,7 +15,7 @@ export function is(a, b) {
 export function nullProto(source) {
   // plain copy loop: helpers run inside the unit-pure bundles too, where the modern
   // standard library must not be touched
-  const result = create(null);
+  const result = Object.create(null);
   for (const key in source) {
     if (Object.prototype.hasOwnProperty.call(source, key)) result[key] = source[key];
   }
@@ -24,7 +24,7 @@ export function nullProto(source) {
 
 // An array with an inherited index beyond the length the shrinking tests cut it to.
 export function createInheritingArray() {
-  const prototype = create(Array.prototype);
+  const prototype = Object.create(Array.prototype);
   prototype[2] = 'inherited';
   return setPrototypeOf([1, 2, 3], prototype);
 }
@@ -215,6 +215,19 @@ export function timeLimitedPromise(time, functionOrPromise) {
   });
 }
 
+// calls the callback with the global object of another realm, in the environments which can create it
+export function withForeignRealm(callback) {
+  const { document } = GLOBAL;
+  if (!document) return;
+  const iframe = document.createElement('iframe');
+  document.documentElement.appendChild(iframe);
+  try {
+    callback(iframe.contentWindow);
+  } finally {
+    document.documentElement.removeChild(iframe);
+  }
+}
+
 export function fromSource(source) {
   try {
     return Function(`return ${ source }`)();
@@ -224,7 +237,6 @@ export function fromSource(source) {
 export function arrayToBuffer(array) {
   const { length } = array;
   const buffer = new ArrayBuffer(length);
-  // eslint-disable-next-line es/no-typed-arrays -- safe
   const view = new DataView(buffer);
   for (let i = 0; i < length; ++i) {
     view.setUint8(i, array[i]);
@@ -234,7 +246,6 @@ export function arrayToBuffer(array) {
 
 export function bufferToArray(buffer) {
   const array = [];
-  // eslint-disable-next-line es/no-typed-arrays -- safe
   const view = new DataView(buffer);
   for (let i = 0, { byteLength } = view; i < byteLength; ++i) {
     array.push(view.getUint8(i));

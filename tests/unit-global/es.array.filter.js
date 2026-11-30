@@ -1,4 +1,3 @@
-import { DESCRIPTORS, PROTO, STRICT } from '../helpers/constants.js';
 import { createSpeciesShrinkingArray } from '../helpers/helpers.js';
 
 QUnit.test('Array#filter', assert => {
@@ -17,11 +16,12 @@ QUnit.test('Array#filter', assert => {
     assert.same(that, array, 'correct link to array in callback');
     assert.same(this, context, 'correct callback context');
   }, context);
+
   assert.deepEqual([1, 2, 3, 'q', {}, 4, true, 5].filter(it => typeof it == 'number'), [1, 2, 3, 4, 5]);
-  if (STRICT) {
-    assert.throws(() => filter.call(null, () => { /* empty */ }), TypeError);
-    assert.throws(() => filter.call(undefined, () => { /* empty */ }), TypeError);
-  }
+
+  assert.throws(() => filter.call(null, () => { /* empty */ }), TypeError);
+  assert.throws(() => filter.call(undefined, () => { /* empty */ }), TypeError);
+
   array = [];
   // eslint-disable-next-line object-shorthand -- constructor
   array.constructor = { [Symbol.species]: function () {
@@ -29,7 +29,5 @@ QUnit.test('Array#filter', assert => {
   } };
   // eslint-disable-next-line es/no-nonstandard-array-prototype-properties -- @@species
   assert.same(array.filter(Boolean).foo, 1, '@@species');
-  if (DESCRIPTORS && PROTO) {
-    assert.deepEqual(createSpeciesShrinkingArray().filter(Boolean), [1, 'inherited'], 'visits inherited elements after species lookup');
-  }
+  assert.deepEqual(createSpeciesShrinkingArray().filter(Boolean), [1, 'inherited'], 'visits inherited elements after species lookup');
 });
