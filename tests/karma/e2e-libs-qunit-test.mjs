@@ -6,7 +6,8 @@ import { dump } from 'qunit';
 
 const harness = new URL('../e2e-libs/harness/', import.meta.url);
 const [trap, shared, frame] = await Promise.all(['trap.js', 'shared.js', 'frame.js'].map(file => readFile(new URL(file, harness), 'utf8')));
-for (const legacy of [false, true]) {
+for (const mode of ['current', 'legacy', 'without-error-brand']) {
+  const legacy = mode === 'legacy';
   let reads = 0;
   function getter() {
     reads++;
@@ -41,6 +42,17 @@ for (const legacy of [false, true]) {
     rootlessError: Object.setPrototypeOf(new AggregateError([5], 'rootless error', { cause: 7 }), null),
     hiddenErrorName: Object.setPrototypeOf(new Error('hidden name'), inheritedAccessor),
   };
+  let tagReads = 0;
+  if (mode === 'without-error-brand') {
+    Object.defineProperty(builtin.rootlessError, Symbol.toStringTag, { value: 'Custom' });
+    builtin.impostor = new Proxy(Object.defineProperty({}, 'message', { value: 'hidden message' }), {
+      get(target, key, receiver) {
+        if (key !== Symbol.toStringTag) return Reflect.get(target, key, receiver);
+        tagReads++;
+        return 'Error';
+      },
+    });
+  }
   function first() { /* diagnostic operand */ }
   function second() { /* diagnostic operand */ }
   if (legacy) for (const fn of [first, second]) {
@@ -78,7 +90,7 @@ for (const legacy of [false, true]) {
   const setup = legacy ? `
     Reflect = Symbol = Object.getOwnPropertySymbols = Error.isError = undefined;
     Object.defineProperty(RegExp.prototype, 'source', { value: '(?:)' });
-  ` : '';
+  ` : mode === 'without-error-brand' ? 'Error.isError = undefined;' : '';
   const replaceMethods = `
     String.prototype.charAt = function () { return 'X'; };
     RegExp.prototype.exec = function () { throw new Error('bundle replaced exec'); };
@@ -117,6 +129,11 @@ for (const legacy of [false, true]) {
   strictEqual(rootless['.message'], 'rootless error');
   strictEqual(rootless['.cause'], 7);
   strictEqual(rootless['.errors']['.0'], 5);
+  strictEqual(tagReads, 0);
+  if (mode === 'without-error-brand') {
+    const { '.impostor': impostor } = window.e2eCheckResult(rows[1]).expected;
+    strictEqual(Object.hasOwn(impostor, '.message'), false);
+  }
   for (const text of [/detail/u, /AggregateError/u, /TypeError/u, /RangeError/u, /errors/u, /cause/u, /inner/u, /reason/u]) {
     match(nativeOutput, text);
   }

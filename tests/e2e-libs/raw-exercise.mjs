@@ -253,6 +253,8 @@ function snapshotOperand(value, copies, functions) {
       const slots = dataView ? viewSlots : typedArraySlots;
       copy[operandKind] = dataView ? 'DataView' : typedArraySlots[Symbol.toStringTag].get.call(value);
       try {
+        // Out-of-bounds typed arrays report zero for both offset and length.
+        if (!dataView) slots.values.value.call(value);
         const byteOffset = slots.byteOffset.get.call(value);
         const byteLength = slots.byteLength.get.call(value);
         const bytes = new Uint8Array(slots.buffer.get.call(value), byteOffset, byteLength).slice();
@@ -363,6 +365,12 @@ function describePath(path) {
   return path ? `at ${ path }` : `with path ${ renderValue(path) }`;
 }
 
+function formatSnapshotKey(key) {
+  if (key === arrayKind || key === collectionKind || key === operandKind) return 'type';
+  if (key === operandValue) return 'value';
+  return String(key);
+}
+
 function assertDeterministic(name, first, second) {
   function notDeterministic(detail) {
     return new Error(`${ name } is not deterministic: ${ detail }`);
@@ -375,11 +383,10 @@ function assertDeterministic(name, first, second) {
     for (const key of ['actual', 'expected']) {
       const previous = check[key];
       const value = snapshotCheckValue(other, key);
-      const difference = {};
+      const difference = { formatPathKey: formatSnapshotKey };
       // Both snapshots already contain the result of each toJSON projection.
       if (!deepEqual(previous, value, difference, entry => entry)) {
-        const path = difference.path?.replaceAll('[Symbol(array)]', '[type]').replaceAll('[Symbol(collection kind)]', '[type]');
-        const [before, after] = renderDifference({ ...difference, path, pair: difference.pair.map(operand => displayOperand(operand)) });
+        const [before, after] = renderDifference({ ...difference, pair: difference.pair.map(operand => displayOperand(operand)) });
         const detail = key === 'actual' ? 'gave' : 'expected';
         throw notDeterministic(`'${ check.label }' ${ detail } ${ before } on the first run and ${ after } on the second`);
       }
@@ -392,10 +399,9 @@ function assertDeterministic(name, first, second) {
       const after = describePath(otherPath);
       throw notDeterministic(`'${ check.label }' reported ${ before } on the first run and ${ after } on the second`);
     }
-    const difference = {};
+    const difference = { formatPathKey: formatSnapshotKey };
     if (!deepEqual(check.report, other.report, difference, entry => entry)) {
-      const displayPath = difference.path?.replaceAll('[Symbol(operand kind)]', '[type]').replaceAll('[Symbol(operand value)]', '[value]');
-      const [before, after] = renderDifference({ ...difference, path: displayPath, pair: difference.pair.map(value => displayOperand(value)) });
+      const [before, after] = renderDifference({ ...difference, pair: difference.pair.map(value => displayOperand(value)) });
       const location = path ? ` at ${ path }` : '';
       throw notDeterministic(`'${ check.label }' reported${ location } ${ before } on the first run and ${ after } on the second`);
     }
