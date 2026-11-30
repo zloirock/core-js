@@ -788,8 +788,7 @@ for (const method of ['queueMicrotask', 'Promise', 'setImmediate']) {
   }
   runInNewContext(browserPrograms, { window: realm, E2E: { run: () => chain }, setTimeout });
   delete HostPromise.prototype.then;
-  // The IE rejection tracker also uses setImmediate after the run.
-  realm[method] = method === 'setImmediate' ? setImmediate : undefined;
+  realm[method] = undefined;
   let timer;
   try {
     const rows = await new Promise((resolve, reject) => {
@@ -797,7 +796,8 @@ for (const method of ['queueMicrotask', 'Promise', 'setImmediate']) {
       realm.e2eRun(resolve, reject);
     });
     strictEqual(rows[0].pass, true);
-    strictEqual(scheduled, depth - 1);
+    // The IE rejection tracker also uses the captured setImmediate after the run.
+    strictEqual(scheduled, depth - 1 + Number(method === 'setImmediate'));
   } finally {
     clearTimeout(timer);
   }
@@ -918,18 +918,29 @@ runTasks(timers);
 runTasks(pendingRejections);
 await rejects(afterThrow, /unhandled rejection - same-turn independent failure/u);
 
-const immediates = [];
-delete modern.PromiseRejectionEvent;
-delete modern.e2eUncaughtError;
-modern.setImmediate = task => immediates.push(task);
-modernExercise.run = () => {
-  immediates.push(() => rejectionEvents.get('unhandledrejection')({ reason: 'legacy independent failure' }));
-  throw new Error('known failure');
-};
-const legacyThrow = new Promise((resolve, reject) => modern.e2eRun(resolve, reject));
-runTasks(timers);
-runTasks(immediates);
-await rejects(legacyThrow, /unhandled rejection - legacy independent failure/u);
+for (const nativeImmediate of [true, false]) {
+  const immediates = [];
+  function schedule(task) {
+    return immediates.push(task);
+  }
+  const legacyWindow = {
+    setImmediate: nativeImmediate ? schedule : undefined,
+    addEventListener: (type, handler) => rejectionEvents.set(type, handler),
+  };
+  const legacyExercise = {
+    run() {
+      schedule(() => rejectionEvents.get('unhandledrejection')({ reason: 'legacy independent failure' }));
+      throw new Error('known failure');
+    },
+  };
+  runInNewContext(browserPrograms, { window: legacyWindow, E2E: legacyExercise, setTimeout: task => timers.push(task) });
+  legacyWindow.setImmediate = nativeImmediate ? undefined : schedule;
+  const legacyThrow = new Promise((resolve, reject) => legacyWindow.e2eRun(resolve, reject));
+  runTasks(timers);
+  strictEqual(immediates.length, 2);
+  runTasks(immediates);
+  await rejects(legacyThrow, /unhandled rejection - legacy independent failure/u);
+}
 strictEqual(modern.e2eLabelProblem(valid, ['working', 'lost']),
   'check #2 expected "lost" from the raw exercise, got no check');
 strictEqual(modern.e2eLabelProblem(valid, ['working']), null);
@@ -1158,6 +1169,24 @@ const probe = `
       + ' result.check("nested projection", { first: 0, price: ++version, opaque }, { first: 1, price: 0, opaque: {} });'
       + ' return result; }');
     await rejects(rawChecks(observed, { repeat: true }), /nested projection.*\\[price\\] 1 on the first run.*2 on the second/);
+    for (const ownKeys of ['["0", "length"]', '["0", "1", "length"]', 'null']) {
+      await writeFile(observed, 'let n = 0; export function run() { const actual = new Proxy([++n, 0], {'
+        + ' ownKeys() { const keys = ' + ownKeys + '; if (keys) return keys; throw Error("opaque keys"); },'
+        + ' getOwnPropertyDescriptor(target, key) { if (key === "1") throw Error("opaque slot");'
+        + ' return Reflect.getOwnPropertyDescriptor(target, key); } });'
+        + ' return { checks: [{ label: "proxy slot", pass: false, actual, difference: { pair: [1, 2] } }] }; }');
+      await rejects(rawChecks(observed, { repeat: true }), /proxy slot.*\\[0\\] 1 on the first run.*2 on the second/);
+    }
+    await writeFile(observed, 'let n = 0; export function run() { const expected = new Proxy({ price: ++n, opaque: 0 }, {'
+      + ' getOwnPropertyDescriptor(target, key) { if (key === "opaque") throw Error("opaque field");'
+      + ' return Reflect.getOwnPropertyDescriptor(target, key); } });'
+      + ' return { checks: [{ label: "proxy field", pass: false, expected, difference: { pair: [1, 2] } }] }; }');
+    await rejects(rawChecks(observed, { repeat: true }), /proxy field.*expected at \\[price\\] 1 on the first run.*2 on the second/);
+    await writeFile(observed, 'export function run() { const actual = new Proxy([1, 0], {'
+      + ' getOwnPropertyDescriptor(target, key) { if (key === "1") throw Error("opaque passing slot");'
+      + ' return Reflect.getOwnPropertyDescriptor(target, key); } });'
+      + ' return { checks: [{ label: "passing slot", pass: true, actual }] }; }');
+    await rejects(rawChecks(observed, { repeat: true }), /opaque passing slot/);
     for (const [operand, diagnostic, before, after] of [
       ['version === 1 ? new Uint8Array([1]) : new Int8Array([1])', /Uint8Array/, /Uint8Array/, /Int8Array/],
       ['new Number(version)', /Number.*1/, /1$/, /2 on the second$/],
@@ -1350,10 +1379,23 @@ const probe = `
       server.close();
     }
     const preload = join(scratch, 'cleanup-failure.mjs');
-    await writeFile(preload, 'import { ps } from ' + JSON.stringify(${ JSON.stringify(import.meta.resolve('zx')) }) + ';'
-      + 'import childProcess from "node:child_process"; import { syncBuiltinESMExports } from "node:module";'
-      + 'ps.tree = async () => { throw new Error("process lookup failed"); };'
-      + 'childProcess.execFile = (...args) => args.at(-1)(new Error("taskkill failed")); syncBuiltinESMExports();');
+    await writeFile(preload, 'import { setTimeout } from "node:timers/promises";'
+      + 'process.send("starting"); await setTimeout(500);');
+    const earlyDisconnect = fork(new URL(${ JSON.stringify(new URL('./deadline-child.mjs', import.meta.url).href) }), {
+      execArgv: ['--import', pathToFileURL(preload).href],
+    });
+    const earlyExit = once(earlyDisconnect, 'exit');
+    try {
+      const [message] = await once(earlyDisconnect, 'message', { signal: AbortSignal.timeout(5000) });
+      deepEqual(message, 'starting');
+      earlyDisconnect.disconnect();
+      deepEqual(await waitWithin(earlyExit, 5000), [0, null]);
+    } finally {
+      if (earlyDisconnect.exitCode === null && earlyDisconnect.signalCode === null) earlyDisconnect.kill('SIGKILL');
+      await earlyExit;
+    }
+    await writeFile(preload, 'import childProcess from "node:child_process"; import { syncBuiltinESMExports } from "node:module";'
+      + 'childProcess.execFile = (...args) => args.at(-1)(new Error("process lookup failed")); syncBuiltinESMExports();');
     const options = process.env.NODE_OPTIONS;
     try {
       process.env.NODE_OPTIONS = ((options || '') + ' --import=' + pathToFileURL(preload).href).trim();
@@ -1372,7 +1414,10 @@ const probe = `
         + 'Object.defineProperty(process, "platform", { value: "win32" });'
         + 'const child = Object.assign(new EventEmitter(), { pid: 100, connected: false, exitCode: 23, signalCode: null });'
         + 'cp.fork = () => { setImmediate(() => child.emit("exit", 23, null)); return child; };'
+        + 'let cleanupSignal;'
         + 'cp.execFile = (file, args, options, callback) => {'
+        + 'if (file === "powershell.exe") cleanupSignal = options.signal;'
+        + 'else if (options.signal !== cleanupSignal) throw Error("cleanup commands changed the signal");'
         + 'if (file === "powershell.exe") { const now = Date.now() + 1000;'
         + 'const rows = [[100, 99, now - 100000], [100, 101, now], [101, 102, now + 10], [101, 103, now - 1],'
         + '[1, 100, now + 200], [100, 104, now + 210]];'
@@ -1458,12 +1503,48 @@ const probe = `
   deepEqual(bad.checksFailed, true);
   deepEqual(await run(valid), { ok: true, count: 1 });
 `;
+const windowsCleanupProbe = `
+  import { rejects, strictEqual } from 'node:assert/strict';
+  import childProcess from 'node:child_process';
+  import { syncBuiltinESMExports } from 'node:module';
+  const helpers = [];
+  const originalExecFile = childProcess.execFile;
+  childProcess.execFile = (file, args, options, callback) => {
+    strictEqual(options.signal instanceof AbortSignal, true, file + ' must have a cleanup deadline');
+    // Keep a real command and its pipes open until execFile aborts it.
+    const child = originalExecFile(process.execPath, ['-e', 'setTimeout(() => {}, 15000);'], options, callback);
+    // Wait for close even though execFile reports the abort as an error first.
+    const closed = new Promise(resolve => child.once('close', (...status) => resolve(status)));
+    helpers.push({ child, closed });
+    return child;
+  };
+  syncBuiltinESMExports();
+  Object.defineProperty(process, 'platform', { value: 'win32' });
+  const { stopProcessTree } = await import(${ JSON.stringify(new URL('./process-tree.mjs', import.meta.url).href) });
+  try {
+    await Promise.all([true, false].map(running =>
+      rejects(stopProcessTree(process.pid, Date.now(), running), { code: 'ABORT_ERR' })));
+    strictEqual(helpers.length, 2);
+    for (const { closed } of helpers) {
+      const [code, signal] = await closed;
+      strictEqual(code === 0 && signal === null, false, 'the stalled command must be terminated');
+    }
+  } finally {
+    for (const { child, closed } of helpers) {
+      if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+      await closed;
+    }
+  }
+`;
 // Keep the probe source out of the command line, which is limited to 32,767 characters on Windows.
 const probeDir = await mkdtemp(join(tmpdir(), 'core-js-e2e-probe-'));
 try {
   const probeFile = join(probeDir, 'probe.mjs');
   await writeFile(probeFile, probe);
   await promisify(execFile)(process.execPath, [probeFile], { timeout: 120_000 });
+  const windowsCleanupFile = join(probeDir, 'windows-cleanup.mjs');
+  await writeFile(windowsCleanupFile, windowsCleanupProbe);
+  await promisify(execFile)(process.execPath, [windowsCleanupFile], { timeout: 20_000 });
 } finally {
   try {
     await rm(probeDir, { recursive: true, force: true });

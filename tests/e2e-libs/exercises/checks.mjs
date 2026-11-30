@@ -310,13 +310,17 @@ export function collectionValues(info) {
 // In a pure bundle on a symbolless engine the logical symbol is an object, its
 // property is stored under a string, and es.symbol.constructor keeps enumerability
 // in internal state. Global reflection alone cannot see this combination.
-export function enumerableKeys(value, arrayLength) {
-  const keys = Object.keys(value);
-  const fields = arrayLength === undefined ? keys : keys.filter(key => String(key >>> 0) !== key || +key >= arrayLength);
-  if (Object.getOwnPropertySymbols) {
-    const symbols = Object.getOwnPropertySymbols(value);
-    for (let i = 0; i < symbols.length; i++) {
-      if (Object.getOwnPropertyDescriptor(value, symbols[i])?.enumerable) fields.push(symbols[i]);
+// Raw diagnostics can supply native keys collected through individual proxy traps.
+export function enumerableKeys(value, arrayLength, capturedFields) {
+  let fields = capturedFields;
+  if (!fields) {
+    const keys = Object.keys(value);
+    fields = arrayLength === undefined ? keys : keys.filter(key => String(key >>> 0) !== key || +key >= arrayLength);
+    if (Object.getOwnPropertySymbols) {
+      const symbols = Object.getOwnPropertySymbols(value);
+      for (let i = 0; i < symbols.length; i++) {
+        if (Object.getOwnPropertyDescriptor(value, symbols[i])?.enumerable) fields.push(symbols[i]);
+      }
     }
   }
   for (let i = 0; i < realms.length; i++) {

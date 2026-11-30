@@ -53,14 +53,17 @@ export async function checkWebKitRejections() {
     const page = await browser.newPage();
     let attempt = 0;
     const rejection = 'Promise.reject(new Error("independent"))';
+    const trap = scripts.get('trap.js');
     for (const [setup, reason, runs, delayed, startup = ''] of [
       ['', null, 1],
       ['', null, 1, false, 'Array.isArray = function () { return false; };'],
       [`${ rejection }.catch(function () {});`, null, 1],
       [`${ rejection };`, 'run() threw - unhandled rejection - independent', 20],
       [`${ rejection };`, 'run() threw - unhandled rejection - independent', 1, true],
+      [`${ rejection };`, 'run() threw - unhandled rejection - independent', 1, true,
+        'window.PromiseRejectionEvent = undefined;'],
     ]) {
-      if (delayed) scripts.set('trap.js', `(${ delayRejections })();\n${ scripts.get('trap.js') }`);
+      scripts.set('trap.js', delayed ? `(${ delayRejections })();\n${ trap }` : trap);
       scripts.set('bundle.js', `${ startup }
       window.E2E = { run: function () {
         ${ setup }
