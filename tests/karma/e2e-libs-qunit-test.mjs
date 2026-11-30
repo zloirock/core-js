@@ -5,7 +5,7 @@ import { runInNewContext } from 'node:vm';
 import { dump } from 'qunit';
 
 const harness = new URL('../e2e-libs/harness/', import.meta.url);
-const [shared, frame] = await Promise.all(['shared.js', 'frame.js'].map(file => readFile(new URL(file, harness), 'utf8')));
+const [trap, shared, frame] = await Promise.all(['trap.js', 'shared.js', 'frame.js'].map(file => readFile(new URL(file, harness), 'utf8')));
 for (const legacy of [false, true]) {
   let reads = 0;
   function getter() {
@@ -38,6 +38,7 @@ for (const legacy of [false, true]) {
     pattern: Object.setPrototypeOf(pattern, null),
     otherPattern,
     error,
+    rootlessError: Object.setPrototypeOf(new AggregateError([5], 'rootless error', { cause: 7 }), null),
     hiddenErrorName: Object.setPrototypeOf(new Error('hidden name'), inheritedAccessor),
   };
   function first() { /* diagnostic operand */ }
@@ -75,13 +76,14 @@ for (const legacy of [false, true]) {
   };
   const E2E = { run: () => ({ checks }) };
   const setup = legacy ? `
-    Reflect = Object.getOwnPropertySymbols = undefined;
+    Reflect = Symbol = Object.getOwnPropertySymbols = Error.isError = undefined;
     Object.defineProperty(RegExp.prototype, 'source', { value: '(?:)' });
   ` : '';
   const replaceMethods = `
     String.prototype.charAt = function () { return 'X'; };
     RegExp.prototype.exec = function () { throw new Error('bundle replaced exec'); };
     Function.prototype.call = function () { throw new Error('bundle replaced call'); };
+    Object.prototype.value = 17;
   `;
   runInNewContext([setup, shared, replaceMethods, frame].join('\n'), { E2E, window, setTimeout, clearTimeout });
   data.count = 2;
@@ -99,7 +101,7 @@ for (const legacy of [false, true]) {
   if (!legacy) match(output, /\[Symbol\(slot\)\]": "<accessor>"/u);
   match(dump.parse(window.e2eCheckResult(rows[1]).actual), /nodeType": "<accessor>"/u);
   const nativeOutput = dump.parse(window.e2eCheckResult(rows[1]).expected);
-  match(nativeOutput, /1969|1970/u);
+  match(nativeOutput, /1970/u);
   if (legacy) {
     match(nativeOutput, /source": "ab"/u);
     match(nativeOutput, /global": true/u);
@@ -111,6 +113,10 @@ for (const legacy of [false, true]) {
     match(nativeOutput, /\/cd\//u);
   }
   match(nativeOutput, /name": "<accessor>"/u);
+  const { '.rootlessError': rootless } = window.e2eCheckResult(rows[1]).expected;
+  strictEqual(rootless['.message'], 'rootless error');
+  strictEqual(rootless['.cause'], 7);
+  strictEqual(rootless['.errors']['.0'], 5);
   for (const text of [/detail/u, /AggregateError/u, /TypeError/u, /RangeError/u, /errors/u, /cause/u, /inner/u, /reason/u]) {
     match(nativeOutput, text);
   }
@@ -123,8 +129,40 @@ for (const legacy of [false, true]) {
   const arity = window.e2eCheckResult(rows[4]);
   match(dump.parse(arity.actual), /length": 1/u);
   match(dump.parse(arity.expected), /length": 2/u);
-  match(dump.parse(window.e2eCheckResult(rows[5]).actual), /\[\[Function\]\]/u);
+  const hidden = window.e2eCheckResult(rows[5]).actual;
+  match(dump.parse(hidden), /\[\[Function\]\]/u);
+  strictEqual(Object.hasOwn(hidden, '.length'), false);
   if (!legacy) match(dump.parse(window.e2eCheckResult(rows[6]).actual), /convert/u);
   strictEqual(reads, 0);
   strictEqual(enumerations, legacy ? 0 : 1);
+}
+
+for (const scheduler of ['promise', 'microtask', 'timer']) {
+  const { promise, resolve } = Promise.withResolvers();
+  const window = {
+    Promise: scheduler === 'promise' ? Promise : undefined,
+    E2E_CELL: { expected: ['date', 'invalid date'], label: 'nested', timeout: 1000 },
+    addEventListener() { /* No unhandled events in this frame. */ },
+    parent: { e2eFrameDone: (...args) => resolve(args) },
+  };
+  const checks = [
+    { label: 'date', pass: false, actual: new Date(0), expected: new Date(1) },
+    { label: 'invalid date', pass: false, actual: new Date(NaN), expected: null },
+  ];
+  // eslint-disable-next-line unicorn/no-thenable -- exercise a nested resolution through the real trap
+  const nested = { then: ready => ready({ checks }) };
+  // eslint-disable-next-line unicorn/no-thenable -- supply the inner thenable during resolution
+  const outer = { then: ready => ready(nested) };
+  const E2E = { run: () => outer };
+  const setup = scheduler === 'microtask' ? 'window.queueMicrotask = function (job) { schedule(job); };' : '';
+  const replaceMethods = `
+    Function.prototype.call = function () { throw new Error('bundle replaced call'); };
+    setTimeout = function () { throw new Error('bundle replaced setTimeout'); };
+  `;
+  runInNewContext([setup, trap, shared, replaceMethods, frame].join('\n'), { E2E, window, setTimeout, schedule: queueMicrotask });
+  const [, rows, reason] = (await promise).slice(2);
+  strictEqual(reason, null);
+  const date = window.e2eCheckResult(rows[0]);
+  notStrictEqual(dump.parse(date.actual), dump.parse(date.expected));
+  match(dump.parse(window.e2eCheckResult(rows[1]).actual), /Invalid Date/u);
 }

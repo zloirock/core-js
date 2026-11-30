@@ -29,6 +29,9 @@ export class ChildExerciseError extends Error {
 export async function runWithDeadline(module, method, args, { ms, what }) {
   const child = fork(new URL('./deadline-child.mjs', import.meta.url), {
     execArgv: [],
+    // When the caller is a shard, its group can be killed before this supervisor
+    // has handled IPC disconnect and reaped the exercise's separate group.
+    detached: process.platform !== 'win32',
     stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
   });
   const exited = new Promise(resolve => {

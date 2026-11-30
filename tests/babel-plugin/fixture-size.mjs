@@ -1,5 +1,6 @@
 import { deepEqual, match, rejects, strictEqual, throws } from 'node:assert/strict';
-import { createTestDirectory } from '../transpiler-differential/temporary-directory.mjs';
+import { mock } from 'node:test';
+import { createTestDirectory, removeTestDirectory } from '../transpiler-differential/temporary-directory.mjs';
 import { checkFixtureSize, collectFixtures, runShards, visitFixtures } from './fixture-shards.mjs';
 
 const reason = 'The regression requires all nested scopes in one input.';
@@ -39,6 +40,27 @@ const directory = await createTestDirectory('fixture-contracts-');
 const fixture = path.join(directory, 'nested', 'claim');
 const previousOverwrite = process.env.OVERWRITE;
 try {
+  const invalidPath = directory + String.fromCharCode(0);
+  const cleanupWarning = `could not remove ${ invalidPath }:`;
+  const warnings = [];
+  const originalWarn = console.warn;
+  const warn = mock.method(console, 'warn', (...args) => {
+    if (typeof args[0] === 'string' && args[0].startsWith(cleanupWarning)) warnings.push(args[0]);
+    else originalWarn(...args);
+  });
+  try {
+    const failure = new Error('fixture assertion failed');
+    await rejects(async () => {
+      try {
+        throw failure;
+      } finally {
+        await removeTestDirectory(invalidPath);
+      }
+    }, error => error === failure);
+    strictEqual(warnings.length, 1);
+  } finally {
+    warn.mock.restore();
+  }
   await fs.outputFile(path.join(fixture, 'input.mjs'), '// row\n'.repeat(30));
   await fs.writeJson(path.join(fixture, 'options.json'), { plugins: [['@core-js', {}]] });
   deepEqual(await collectFixtures(directory), [fixture]);
@@ -118,6 +140,6 @@ try {
 } finally {
   if (previousOverwrite === undefined) delete process.env.OVERWRITE;
   else process.env.OVERWRITE = previousOverwrite;
-  await fs.remove(directory);
+  await removeTestDirectory(directory);
 }
 echo(chalk.green('fixture-size: boundaries, exceptions and collection passed'));
