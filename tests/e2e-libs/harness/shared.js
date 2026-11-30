@@ -4,6 +4,14 @@
 // missing file is a name error at the call rather than a silent `undefined`. They are one instrument
 // and carry the same guards, which is what these four are: a guard written twice drifts once.
 (function () {
+  // IE compatibility modes serve a different set of natives from IE11, including
+  // modes without ES5 reflection. Publish the diagnostic before using those natives.
+  window.e2eCompatibilityMode = function () {
+    var mode = window.document && document.documentMode;
+    return mode === undefined || mode === 11 ? undefined : mode;
+  };
+  if (window.e2eCompatibilityMode() !== undefined) return;
+
   var nextTurn = typeof setTimeout === 'function' && setTimeout;
   var isArray = Array.isArray;
   var prototypeOf = Object.getPrototypeOf;
@@ -14,11 +22,19 @@
   var ownSymbols = Object.getOwnPropertySymbols;
   var ownDescriptor = Object.getOwnPropertyDescriptor;
   var call = Function.prototype.call.bind(Function.prototype.call);
-  var dateText = Date.prototype.toString;
+  var hasOwn = Object.prototype.hasOwnProperty;
+  var objectText = Object.prototype.toString;
+  // eslint-disable-next-line es/no-symbol -- avoid reading custom tags before falling back to the ES5 brand
+  var toStringTag = typeof Symbol === 'function' && Symbol.toStringTag;
+  var dateTime = Date.prototype.getTime;
+  var dateIso = Date.prototype.toISOString;
+  var numberIsNaN = isNaN;
   var functionText = Function.prototype.toString;
   var regexpExec = RegExp.prototype.exec;
   var functionNamePattern = /^\s*function\s+([^\s(]+)/;
   var errorPrototype = Error.prototype;
+  // eslint-disable-next-line es/no-error-iserror -- optional native brand check
+  var errorBrand = Error.isError;
   var nativeErrorSource = call(functionText, Error);
   var regexpSource = ownDescriptor(RegExp.prototype, 'source');
   var hasRegexpGetters = !!(regexpSource && regexpSource.get);
@@ -28,6 +44,9 @@
   for (var f = 0; f < flagNames.length; f++) regexpFlags[f] = ownDescriptor(RegExp.prototype, flagNames[f]);
   var create = Object.create;
   var define = Object.defineProperty;
+  window.e2eSetTimeout = function (job, delay) {
+    return call(nextTurn, window, job, delay);
+  };
   function errorField(err, key) {
     try {
       var value = err && err[key];
@@ -64,14 +83,6 @@
     return result;
   };
 
-  // Only IE exposes documentMode, and its compatibility modes report 5 through 10 while serving a
-  // DIFFERENT set of natives from the 11 this suite targets, so a page rendered in one measures an
-  // engine nothing here names. Every other browser has none at all and is a legitimate target.
-  window.e2eCompatibilityMode = function () {
-    var mode = window.document && document.documentMode;
-    return mode === undefined || mode === 11 ? undefined : mode;
-  };
-
   window.e2eLabelProblem = function (checks, expected) {
     var i = 0;
     while (i < checks.length && i < expected.length && checks[i].label === expected[i]) i++;
@@ -106,7 +117,8 @@
   // without consulting an instance's toString, flags, or Symbol.toStringTag.
   function reportBuiltin(copy, value) {
     try {
-      copy['[[Date]]'] = call(dateText, value);
+      var time = call(dateTime, value);
+      copy['[[Date]]'] = numberIsNaN(time) ? 'Invalid Date' : call(dateIso, value);
       return;
     } catch (error) { /* not a Date */ }
     if (!hasRegexpGetters) return; // Older engines store the fields on the instance.
@@ -127,6 +139,10 @@
     } catch (error) { return undefined; } // A proxy can hide one field and expose another.
   }
 
+  function dataDescriptor(descriptor) {
+    return descriptor && call(hasOwn, descriptor, 'value');
+  }
+
   // Error names usually live on an inherited prototype, including across the frame boundary.
   function inheritedErrorName(prototype) {
     var name;
@@ -136,10 +152,17 @@
       seen[seen.length] = ancestor;
       if (!name) name = diagnosticDescriptor(ancestor, 'name');
       var ctor = diagnosticDescriptor(ancestor, 'constructor');
-      if (ancestor === errorPrototype || ctor && typeof ctor.value === 'function'
+      if (ancestor === errorPrototype || dataDescriptor(ctor) && typeof ctor.value === 'function'
         && call(functionText, ctor.value) === nativeErrorSource) return name || { value: 'Error' };
     }
     return undefined;
+  }
+
+  function nativeError(value) {
+    if (errorBrand) return errorBrand(value);
+    try {
+      return !(toStringTag && toStringTag in value) && call(objectText, value) === '[object Error]';
+    } catch (error) { return false; }
   }
 
   function snapshotDiagnostic(value, copies, forQUnit) {
@@ -156,9 +179,9 @@
         var fnName = diagnosticDescriptor(value, 'name');
         // IE11 can expose the declaration name only in the native source text.
         var declaration = !fnName && call(regexpExec, functionNamePattern, call(functionText, value));
-        fn['[[Function]]'] = fnName && typeof fnName.value === 'string' ? fnName.value : declaration ? declaration[1] : '';
+        fn['[[Function]]'] = dataDescriptor(fnName) && typeof fnName.value === 'string' ? fnName.value : declaration ? declaration[1] : '';
         var fnLength = diagnosticDescriptor(value, 'length');
-        if (fnLength && typeof fnLength.value === 'number') fn['.length'] = fnLength.value;
+        if (dataDescriptor(fnLength) && typeof fnLength.value === 'number') fn['.length'] = fnLength.value;
         copies[slot] = fn;
         return fn;
       }
@@ -188,7 +211,7 @@
         reportBuiltin(copy, value);
         errorType = inheritedErrorName(prototype);
         if (errorType && !ownName) {
-          copy['.name'] = 'value' in errorType ? snapshotDiagnostic(errorType.value, copies, true) : '<accessor>';
+          copy['.name'] = dataDescriptor(errorType) ? snapshotDiagnostic(errorType.value, copies, true) : '<accessor>';
         }
       }
       if (array) {
@@ -197,18 +220,23 @@
           copy['.length'] = snapshotDiagnostic(length, copies, true);
         } else copy.length = length;
       }
+      var isError = !!(errorType || instance);
+      var checkBrand = forQUnit && !array && !isError;
       for (var n = 0; n < keys.length; n++) {
         var key = keys[n];
         var field = descriptors[n];
         var index = array && typeof key === 'string' && arrayIndex(key);
-        var isErrorField = (errorType || instance) && (key === 'message' || key === 'name'
-          || key === 'cause' || key === 'errors');
+        var errorFieldName = key === 'message' || key === 'name' || key === 'cause' || key === 'errors';
+        if (checkBrand && errorFieldName && field && !field.enumerable) {
+          isError = nativeError(value);
+          checkBrand = false;
+        }
         // ES5 puts the pattern and flags on the instance as own data properties.
         var regexpField = forQUnit && !array && !hasRegexpGetters
           && (key === 'source' || key === 'global' || key === 'ignoreCase' || key === 'multiline');
-        var builtinField = isErrorField || regexpField;
+        var builtinField = isError && errorFieldName || regexpField;
         if (field && (field.enumerable || index || builtinField)) {
-          var observed = 'value' in field ? snapshotDiagnostic(field.value, copies, forQUnit) : '<accessor>';
+          var observed = dataDescriptor(field) ? snapshotDiagnostic(field.value, copies, forQUnit) : '<accessor>';
           define(copy, forQUnit ? reportKey(copy, key) : key, { enumerable: forQUnit || field.enumerable, value: observed });
         }
       }
@@ -334,7 +362,7 @@
       }
       if (!nested) subscribe();
       // A chain of fresh thenables can also starve the page and frame timers.
-      else if (nextTurn && ++jobs % 128 === 0) call(nextTurn, window, function () { window.e2eQueueJob(subscribe); }, 0);
+      else if (nextTurn && ++jobs % 128 === 0) window.e2eSetTimeout(function () { window.e2eQueueJob(subscribe); }, 0);
       else window.e2eQueueJob(subscribe);
     }
 

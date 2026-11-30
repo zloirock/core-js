@@ -2,7 +2,7 @@ import { basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { types } from 'node:util';
 import { runWithDeadline } from './deadline.mjs';
-import { captureChecks, checkResultProblem, checkRows, renderDifference } from './diagnostics.mjs';
+import { captureChecks, checkResultProblem, checkRows, renderDifference, renderValue } from './diagnostics.mjs';
 import { cachedProjection, collectionInfo, collectionValues, deepEqual, enumerableKeys, isEmulatedSymbol } from './exercises/checks.mjs';
 
 const arrayKind = Symbol('array');
@@ -12,7 +12,15 @@ const unavailableSnapshot = Symbol('unavailable snapshot');
 const accessor = Symbol('accessor');
 const operandKind = Symbol('operand kind');
 const operandValue = Symbol('operand value');
-const { buffer: viewBuffer, byteOffset: viewOffset, byteLength: viewLength } = Object.getOwnPropertyDescriptors(DataView.prototype);
+const viewSlots = Object.getOwnPropertyDescriptors(DataView.prototype);
+const typedArraySlots = Object.getOwnPropertyDescriptors(Object.getPrototypeOf(Uint8Array.prototype));
+const boxedPrimitives = [
+  [types.isNumberObject, 'Number', Number.prototype.valueOf],
+  [types.isStringObject, 'String', String.prototype.valueOf],
+  [types.isBooleanObject, 'Boolean', Boolean.prototype.valueOf],
+  [types.isBigIntObject, 'BigInt', BigInt.prototype.valueOf],
+  [types.isSymbolObject, 'Symbol', Symbol.prototype.valueOf],
+];
 const RUN_DEADLINE_MS = 60_000;
 const CHECK_FLOOR = 520;
 
@@ -70,13 +78,7 @@ async function oneRun(target, name, functions) {
 }
 
 function snapshotCheckValue(check, key) {
-  try {
-    return snapshotValue(check[key], { copies: new WeakMap(), project: cachedProjection(), effects: 0, failed: !check.pass });
-  } catch (error) {
-    // Preserve the comparison's diagnostic when a failed check cannot be copied.
-    if (check.pass) throw error;
-    return unavailableSnapshot;
-  }
+  return snapshotValue(check[key], { copies: new WeakMap(), project: cachedProjection(), effects: 0, failed: !check.pass });
 }
 
 function isArrayIndex(key) {
@@ -154,9 +156,21 @@ function mayRunUserCode(value) {
 // Compare the observed values even when the second run mutates an object returned by the first.
 // Use the exercise's toJSON projection and keep sparse slots and opaque values (e.g. symbols).
 function snapshotValue(raw, state) {
-  if (mayRunUserCode(raw)) state.effects++;
-  const { copies, project } = state;
-  const value = project(raw);
+  let value;
+  try {
+    if (mayRunUserCode(raw)) state.effects++;
+    value = state.project(raw);
+    return snapshotProjectedValue(value, state);
+  } catch (error) {
+    if (!state.failed) throw error;
+    // Keep the marker local so an unreadable field cannot hide changes to its siblings.
+    if (value && typeof value === 'object') state.copies.set(value, unavailableSnapshot);
+    return unavailableSnapshot;
+  }
+}
+
+function snapshotProjectedValue(value, state) {
+  const { copies } = state;
   if (!value || typeof value !== 'object') return value === 0 ? 0 : value;
   if (isEmulatedSymbol(value)) return value;
   if (copies.has(value)) return copies.get(value);
@@ -234,17 +248,23 @@ function snapshotOperand(value, copies, functions) {
         // Detached buffers have no readable bytes but can still have own properties.
         copy[operandValue] = unavailableSnapshot;
       }
-    } else if (types.isDataView(value)) {
-      copy[operandKind] = 'DataView';
+    } else if (ArrayBuffer.isView(value)) {
+      const dataView = types.isDataView(value);
+      const slots = dataView ? viewSlots : typedArraySlots;
+      copy[operandKind] = dataView ? 'DataView' : typedArraySlots[Symbol.toStringTag].get.call(value);
       try {
-        const byteOffset = viewOffset.get.call(value);
-        const byteLength = viewLength.get.call(value);
-        const bytes = new Uint8Array(viewBuffer.get.call(value), byteOffset, byteLength).slice();
+        const byteOffset = slots.byteOffset.get.call(value);
+        const byteLength = slots.byteLength.get.call(value);
+        const bytes = new Uint8Array(slots.buffer.get.call(value), byteOffset, byteLength).slice();
         copy[operandValue] = { byteOffset, byteLength, bytes };
       } catch {
         // A detached or out-of-bounds view has no readable byte range.
         copy[operandValue] = unavailableSnapshot;
       }
+    } else if (types.isBoxedPrimitive(value)) {
+      const [, kind, unbox] = boxedPrimitives.find(([branded]) => branded(value));
+      copy[operandKind] = kind;
+      copy[operandValue] = unbox.call(value);
     } else if (types.isDate(value)) {
       copy[operandKind] = 'Date';
       copy[operandValue] = Date.prototype.getTime.call(value);
@@ -271,8 +291,15 @@ function snapshotOperand(value, copies, functions) {
       }
     }
     const proxyArray = array && types.isProxy(value);
-    if (proxyArray) captureField('length');
-    const scannedLength = proxyArray && isArrayLength(copy.length) ? copy.length : 0;
+    let scannedLength = 0;
+    if (proxyArray) {
+      captureField('length');
+      if (isArrayLength(copy.length)) scannedLength = copy.length;
+      try {
+        const observedLength = value.length;
+        if (isArrayLength(observedLength)) scannedLength = Math.max(scannedLength, observedLength);
+      } catch { /* The descriptor can still bound the index scan. */ }
+    }
     // A proxy's ownKeys result can omit configurable indices still visible to the checker.
     for (let index = 0; index < scannedLength; index++) captureField(String(index));
     for (const key of Reflect.ownKeys(value)) {
@@ -293,10 +320,12 @@ function isArrayLength(length) {
 function displayOperand(value, copies = new WeakMap()) {
   if (value === accessor) return '<accessor>';
   if (value === unavailableSnapshot) return '<uninspectable>';
-  if (!value || typeof value !== 'object' || ArrayBuffer.isView(value)) return value;
+  if (value === inaccessibleTag) return '<unreadable toStringTag>';
+  if (!value || typeof value !== 'object' || ArrayBuffer.isView(value) || isEmulatedSymbol(value)) return value;
   if (copies.has(value)) return copies.get(value);
-  const kind = value[operandKind];
-  const metadata = value[operandValue];
+  const collection = value[collectionKind];
+  const kind = value[operandKind] || collection || (value[arrayKind] ? 'Array' : undefined);
+  const metadata = collection ? value.entries : value[operandValue];
   let copy = {};
   if (Array.isArray(value) || kind === 'Array' && isArrayLength(value.length)
     && Object.keys(value).every(key => !isArrayIndex(key) || +key < value.length)) {
@@ -314,7 +343,8 @@ function displayOperand(value, copies = new WeakMap()) {
     copy[label] = kind === 'Function' ? true : displayOperand(metadata, copies) ?? true;
   }
   for (const key of Reflect.ownKeys(value)) {
-    if (key === operandKind || key === operandValue || Array.isArray(copy) && key === 'length') continue;
+    if (key === operandKind || key === operandValue || key === arrayKind || key === collectionKind
+      || collection && key === 'entries' || Array.isArray(copy) && key === 'length') continue;
     Object.defineProperty(copy, key, { enumerable: true, configurable: true, value: displayOperand(value[key], copies) });
   }
   return copy;
@@ -326,6 +356,11 @@ function displayReport(report) {
   return difference
     ? { ...report, difference: { ...difference, pair: difference.pair.map(value => displayOperand(value)) } }
     : { ...report, actual: displayOperand(report.actual), expected: displayOperand(report.expected) };
+}
+
+function describePath(path) {
+  if (path === undefined) return 'without a path';
+  return path ? `at ${ path }` : `with path ${ renderValue(path) }`;
 }
 
 function assertDeterministic(name, first, second) {
@@ -343,8 +378,8 @@ function assertDeterministic(name, first, second) {
       const difference = {};
       // Both snapshots already contain the result of each toJSON projection.
       if (!deepEqual(previous, value, difference, entry => entry)) {
-        const pair = difference.pair.map(operand => operand === unavailableSnapshot ? '<uninspectable>' : operand);
-        const [before, after] = renderDifference({ ...difference, pair });
+        const path = difference.path?.replaceAll('[Symbol(array)]', '[type]').replaceAll('[Symbol(collection kind)]', '[type]');
+        const [before, after] = renderDifference({ ...difference, path, pair: difference.pair.map(operand => displayOperand(operand)) });
         const detail = key === 'actual' ? 'gave' : 'expected';
         throw notDeterministic(`'${ check.label }' ${ detail } ${ before } on the first run and ${ after } on the second`);
       }
@@ -353,8 +388,8 @@ function assertDeterministic(name, first, second) {
     const path = check.report.difference?.path;
     const otherPath = other.report.difference?.path;
     if (path !== otherPath) {
-      const before = path ? `at ${ path }` : 'without a path';
-      const after = otherPath ? `at ${ otherPath }` : 'without a path';
+      const before = describePath(path);
+      const after = describePath(otherPath);
       throw notDeterministic(`'${ check.label }' reported ${ before } on the first run and ${ after } on the second`);
     }
     const difference = {};

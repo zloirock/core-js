@@ -7,20 +7,13 @@ import { createServer } from 'node:net';
 import { PassThrough } from 'node:stream';
 import { runShards } from './fixture-shards.mjs';
 import { createChecker } from '../polyfill-provider/harness.mjs';
+import { removeTestDirectory } from '../transpiler-differential/temporary-directory.mjs';
 import { fileURLToPath } from 'node:url';
 
 const { check, checkTruthy, finish } = createChecker('fixture-shard-protocol');
 const CHILD = fileURLToPath(new URL('./fixture-shard-protocol-child.mjs', import.meta.url));
 const earlyExitCause = /produced no result \((?:code 2, signal null|IPC disconnected before exit)\)/u;
 const earlyExitFailure = new RegExp(`shard 0/2 ${ earlyExitCause.source }`, 'u');
-
-async function removeTestDir(directory) {
-  try {
-    await fs.remove(directory);
-  } catch (error) {
-    console.warn(`could not remove ${ directory }: ${ error.message }`);
-  }
-}
 
 const dir = await fs.mkdtemp(path.join(import.meta.dirname, 'fixture-shard-protocol-'));
 const output = [];
@@ -55,7 +48,7 @@ try {
   check('standalone shard reports its failed fixture', JSON.parse(manual.stdout.trimEnd().split('\n').at(-1)).failed, 1);
   check('standalone shard fails the command', manual.exitCode, 1);
 } finally {
-  await removeTestDir(dir);
+  await removeTestDirectory(dir);
 }
 check('replays both shard logs in order with complete UTF-8 characters', output.join('\n'),
   [0, 1].map(index => `[fixture-shard-protocol] shard ${ index }: @@FIXTURE-SHARD@@{ordinary output}@@🌍`).join('\n'));
@@ -196,20 +189,53 @@ try {
   childProcess.fork = originalFork;
   syncBuiltinESMExports();
   peer?.removeListener('exit', releaseAfterExit);
-  await removeTestDir(pipeDir);
+  await removeTestDirectory(pipeDir);
 }
 const fastDir = await fs.mkdtemp(path.join(import.meta.dirname, 'fixture-shard-fail-fast-'));
+const blockedMarker = path.join(fastDir, 'blocked-exercise');
 let descendantSocket;
 const server = createServer(socket => {
   descendantSocket = socket;
   socket.on('error', () => { /* Forced termination can reset the connection. */ });
 });
 try {
+  childProcess.fork = (file, args, options) => {
+    const shard = originalFork(file, args, options);
+    if (options?.env?.SHARD_PROTOCOL_REPORT_BEFORE_EXIT === '1' && options.env.FIXTURE_SHARD === '0/2') {
+      // Pin the ordering independently of how quickly the host delivers IPC.
+      shard.once('message', () => { shard.send('received'); });
+    }
+    return shard;
+  };
+  syncBuiltinESMExports();
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
+  const port = String(server.address().port);
+  const blocked = path.join(fastDir, 'blocked.mjs');
+  await fs.writeFile(blocked, [
+    'import { renameSync, writeFileSync } from "node:fs";',
+    'import { createConnection } from "node:net";',
+    'export async function hold(marker, port) {',
+    '  createConnection(+port, "127.0.0.1", () => {',
+    '    writeFileSync(marker + ".pid", String(process.pid));',
+    '    renameSync(marker + ".pid", marker);',
+    '    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 120000);',
+    '  });',
+    '  await new Promise(() => {});',
+    '}',
+  ].join('\n'));
   for (const [suffix, extraEnv, expected] of [
     ['exit', {}, earlyExitFailure],
-    ['descendant', { SHARD_PROTOCOL_DESCENDANT: String(server.address().port) }, earlyExitFailure],
+    ['descendant', { SHARD_PROTOCOL_DESCENDANT: port }, earlyExitFailure],
+    ['exited-root', { SHARD_PROTOCOL_DESCENDANT: port, SHARD_PROTOCOL_DESCENDANT_SHARD: '0' }, earlyExitFailure],
+    ['reported-before-exit', {
+      SHARD_PROTOCOL_DESCENDANT: port, SHARD_PROTOCOL_DESCENDANT_SHARD: '0', SHARD_PROTOCOL_REPORT_BEFORE_EXIT: '1',
+    }, /shard 0\/2 failed after reporting \(code 2, signal null\)/u],
+    ...process.platform === 'win32' ? [] : [[
+      'blocked-exercise', {
+        SHARD_PROTOCOL_DESCENDANT: port, SHARD_PROTOCOL_DESCENDANT_SHARD: '0', SHARD_PROTOCOL_BLOCKED_EXERCISE: blocked,
+      }, earlyExitFailure,
+    ]],
     ['counter', { SHARD_PROTOCOL_BAD: '1' }, /shard 0\/2: invalid value for shard key `passed`/u],
     ['duplicate', { SHARD_PROTOCOL_BAD_MESSAGE: '1' }, /shard 0\/2 must report exactly one result object/u],
   ]) {
@@ -220,19 +246,38 @@ try {
       print: line => logs.push(line),
     }), expected);
     check(`both logs survive ${ suffix }`, logs.length, 2);
-    if (suffix === 'descendant') {
-      check('the descendant started before cancellation', await fs.readFile(path.join(fastDir, suffix), 'utf8'), 'started');
+    if (extraEnv.SHARD_PROTOCOL_DESCENDANT) {
+      const marker = await fs.readFile(path.join(fastDir, suffix), 'utf8');
+      checkTruthy(`the descendant started before ${ suffix } cancellation`,
+        suffix === 'blocked-exercise' ? /^\d+$/u.test(marker) : marker === 'started');
       if (descendantSocket && !descendantSocket.closed) {
-        await once(descendantSocket, 'close', { signal: AbortSignal.timeout(5000) });
+        try {
+          await once(descendantSocket, 'close', { signal: AbortSignal.timeout(5000) });
+        } catch (error) {
+          throw new Error(`descendant survived ${ suffix } cancellation`, { cause: error });
+        }
       }
-      checkTruthy('cancellation terminates the descendant', descendantSocket?.closed);
-      checkTruthy('cancellation closes the pipe held by the descendant', logs.every(line => !line.includes('descendant finished')));
+      checkTruthy(`cancellation terminates the descendant after ${ suffix }`, descendantSocket?.closed);
+      if (suffix === 'descendant') {
+        checkTruthy('cancellation closes the pipe held by the descendant', logs.every(line => !line.includes('descendant finished')));
+      }
+      descendantSocket = undefined;
     }
     checkTruthy(`stops the still-running shard after ${ suffix }`, logs.every(line => !line.includes('slow shard finished')));
   }
 } finally {
+  childProcess.fork = originalFork;
+  syncBuiltinESMExports();
+  if (descendantSocket && !descendantSocket.closed && await fs.pathExists(blockedMarker)) {
+    try {
+      const pid = Number(await fs.readFile(blockedMarker, 'utf8'));
+      if (pid > 0) process.kill(pid, 'SIGKILL');
+    } catch (error) {
+      if (error.code !== 'ESRCH') console.warn(`could not stop the blocked exercise: ${ error.message }`);
+    }
+  }
   descendantSocket?.destroy();
   server.close();
-  await removeTestDir(fastDir);
+  await removeTestDirectory(fastDir);
 }
 finish();

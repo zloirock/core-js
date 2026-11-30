@@ -16,7 +16,7 @@
     send(null, 'IE compatibility mode');
     return;
   }
-  setTimeout(function () {
+  window.e2eSetTimeout(function () {
     if (sent) return;
     cancel();
     send(null, 'run() did not settle within ' + CELL.timeout + 'ms');

@@ -1,7 +1,10 @@
 // The child half of fixture-shard-protocol.mjs, forked by runShards.
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { setTimeout } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
 import { FIXTURE_SHARD, emitShardSummary } from './fixture-shards.mjs';
+import { runWithDeadline } from '../e2e-libs/deadline.mjs';
 
 const [index] = FIXTURE_SHARD.split('/', 1);
 
@@ -53,6 +56,27 @@ if (process.env.SHARD_PROTOCOL_DISCONNECT) {
 }
 if (process.env.SHARD_PROTOCOL_FAIL_FAST) {
   const marker = process.env.SHARD_PROTOCOL_FAIL_FAST;
+  const descendantShard = process.env.SHARD_PROTOCOL_DESCENDANT_SHARD || '1';
+  const exercise = process.env.SHARD_PROTOCOL_BLOCKED_EXERCISE;
+  if (exercise && index === '0') {
+    // The shard exits while the supervised exercise is still running.
+    runWithDeadline(pathToFileURL(exercise).href, 'hold', [marker, process.env.SHARD_PROTOCOL_DESCENDANT], {
+      ms: 45_000, what: 'fixture exercise',
+    });
+  } else if (process.env.SHARD_PROTOCOL_DESCENDANT && index === descendantShard) {
+    // The socket also tells the descendant to exit if the probe is interrupted.
+    spawn(process.execPath, ['-e', [
+      'const socket = require("node:net").connect(+process.argv[2], "127.0.0.1", () => {',
+      '  require("node:fs").writeFileSync(process.argv[1], "started");',
+      '});',
+      'const timer = setTimeout(() => { process.stdout.write("descendant finished"); socket.destroy(); }, 120000);',
+      'socket.on("close", () => clearTimeout(timer));',
+    ].join('\n'), marker, process.env.SHARD_PROTOCOL_DESCENDANT], {
+      detached: index === '0' && process.platform === 'win32',
+      stdio: index === '0' ? 'ignore' : ['ignore', 'inherit', 'inherit'],
+      windowsHide: true,
+    }).unref();
+  }
   if (index === '0') {
     while (!await fs.pathExists(marker)) await setTimeout(20);
     if (process.env.SHARD_PROTOCOL_BAD_MESSAGE) {
@@ -60,17 +84,19 @@ if (process.env.SHARD_PROTOCOL_FAIL_FAST) {
       emitShardSummary({ passed: 1 });
       await setTimeout(30_000);
     } else if (process.env.SHARD_PROTOCOL_BAD) emitShardSummary({ passed: 'bad counter' });
-    else process.exitCode = 2;
+    else {
+      if (process.env.SHARD_PROTOCOL_REPORT_BEFORE_EXIT) {
+        const received = once(process, 'message');
+        emitShardSummary({ passed: 1 });
+        await received;
+      }
+      // An abrupt shard exit must still let the supervisor reap its blocked exercise.
+      // eslint-disable-next-line node/no-process-exit -- simulate the shard exiting mid-exercise
+      if (exercise) process.exit(2);
+      process.exitCode = 2;
+    }
   } else {
-    if (process.env.SHARD_PROTOCOL_DESCENDANT) {
-      spawn(process.execPath, ['-e', [
-        'const socket = require("node:net").connect(+process.argv[2], "127.0.0.1", () => {',
-        '  require("node:fs").writeFileSync(process.argv[1], "started");',
-        '});',
-        'const timer = setTimeout(() => { process.stdout.write("descendant finished"); socket.destroy(); }, 120000);',
-        'socket.on("close", () => clearTimeout(timer));',
-      ].join('\n'), marker, process.env.SHARD_PROTOCOL_DESCENDANT], { stdio: ['ignore', 'inherit', 'inherit'] }).unref();
-    } else await fs.writeFile(marker, '');
+    if (!process.env.SHARD_PROTOCOL_DESCENDANT) await fs.writeFile(marker, '');
     await setTimeout(30_000);
     process.stdout.write('slow shard finished');
   }
