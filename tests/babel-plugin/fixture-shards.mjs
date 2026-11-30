@@ -11,6 +11,36 @@ import { stopProcessTree } from '../e2e-libs/process-tree.mjs';
 
 export const { FIXTURE_SHARD } = process.env;
 
+const SHARD_INTERRUPTS = ['SIGHUP', 'SIGINT', 'SIGTERM'];
+const interruptibleRuns = new Set();
+let pendingInterrupt;
+
+function interruptShards(signal) {
+  pendingInterrupt ??= { signal, hadHandler: process.listenerCount(signal) > 1 };
+  const error = new Error(`fixture shards interrupted by ${ pendingInterrupt.signal }`);
+  for (const fail of interruptibleRuns) fail(error);
+}
+
+function watchShardInterrupts(fail) {
+  if (process.platform === 'win32') return undefined;
+  if (!interruptibleRuns.size) {
+    for (const signal of SHARD_INTERRUPTS) process.prependListener(signal, interruptShards);
+  }
+  interruptibleRuns.add(fail);
+  if (pendingInterrupt) interruptShards(pendingInterrupt.signal);
+  return () => {
+    interruptibleRuns.delete(fail);
+    if (interruptibleRuns.size) return;
+    for (const signal of SHARD_INTERRUPTS) process.off(signal, interruptShards);
+    const interrupt = pendingInterrupt;
+    pendingInterrupt = undefined;
+    // Restore normal signal termination once the last coordinator has cleaned up.
+    if (interrupt && !interrupt.hadHandler && !process.listenerCount(interrupt.signal)) {
+      process.kill(process.pid, interrupt.signal);
+    }
+  };
+}
+
 // deterministic slice of this shard's fixtures; the list must arrive identically sorted in
 // every process (the runners sort their directory walks)
 export function shardSlice(list) {
@@ -163,6 +193,8 @@ export async function runShards({ script, shards, extraEnv = {}, print = echo, t
     }, 10_000);
   }
 
+  // Detached POSIX shards no longer receive signals sent to the caller's group.
+  const stopWatching = watchShardInterrupts(fail);
   const deadline = setTimeout(() => fail(new Error(`fixture shards did not finish within ${ timeout }ms`)), timeout);
   let results;
   try {
@@ -249,8 +281,12 @@ export async function runShards({ script, shards, extraEnv = {}, print = echo, t
   } finally {
     clearTimeout(deadline);
     clearTimeout(stopTimer);
-    for (const lines of output) {
-      if (lines.trim()) print(lines.trimEnd());
+    try {
+      for (const lines of output) {
+        if (lines.trim()) print(lines.trimEnd());
+      }
+    } finally {
+      stopWatching?.();
     }
   }
   if (failure) throw failure;

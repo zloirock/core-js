@@ -158,10 +158,12 @@
     return undefined;
   }
 
-  function nativeError(value) {
+  function hasErrorFields(value, prototype) {
     if (errorBrand) return errorBrand(value);
     try {
-      return !(toStringTag && toStringTag in value) && call(objectText, value) === '[object Error]';
+      // A tag lookup can run a Proxy getter. Where toString supports it, keep
+      // the known error fields of rootless objects by descriptor alone.
+      return toStringTag ? prototype === null : call(objectText, value) === '[object Error]';
     } catch (error) { return false; }
   }
 
@@ -228,7 +230,7 @@
         var index = array && typeof key === 'string' && arrayIndex(key);
         var errorFieldName = key === 'message' || key === 'name' || key === 'cause' || key === 'errors';
         if (checkBrand && errorFieldName && field && !field.enumerable) {
-          isError = nativeError(value);
+          isError = hasErrorFields(value, prototype);
           checkBrand = false;
         }
         // ES5 puts the pattern and flags on the instance as own data properties.

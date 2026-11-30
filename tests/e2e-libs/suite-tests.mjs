@@ -1173,6 +1173,11 @@ const probe = `
         return true;
       });
     }
+    await writeFile(observed, 'let version = 0; export function run() { const buffer = new ArrayBuffer(2, { maxByteLength: 2 });'
+      + ' const view = new Uint8Array(buffer, 1, 1); buffer.resize(0);'
+      + ' const operand = ++version === 1 ? view : new Uint8Array(0);'
+      + ' return { checks: [{ label: "view bounds", pass: false, difference: { pair: [operand, null] } }] }; }');
+    await rejects(rawChecks(observed, { repeat: true }), /view bounds.*<uninspectable>.*first run.*byteLength: 0.*second/);
     await writeFile(observed, 'let version = 0; export function run() {'
       + ' const array = [, { get opaque() { throw Error("hidden"); } }]; array[1].self = array;'
       + ' Object.defineProperty(array[1], Symbol.toStringTag, { enumerable: true, get() { throw Error("hidden tag"); } });'
@@ -1183,6 +1188,13 @@ const probe = `
       doesNotMatch(error.message, /Symbol\\((?:array|collection kind|unavailable snapshot|unreadable toStringTag)\\)/);
       return true;
     });
+    for (const key of ['Symbol("array")', '"Symbol(collection kind)"']) {
+      await writeFile(observed, 'const key = ' + key + '; let version = 0; export function run() {'
+        + ' const actual = { [key]: ++version };'
+        + ' return { checks: [{ label: "user path key", pass: false, actual, difference: { pair: [1, 2] } }] }; }');
+      await rejects(rawChecks(observed, { repeat: true }),
+        /user path key.*at \\[Symbol\\((?:array|collection kind)\\)\\] 1 on the first run/);
+    }
     await writeFile(observed, 'const bytes = new Uint8Array(3); const view = new DataView(bytes.buffer, 1, 1);'
       + ' export function run() { view.setUint8(0, view.getUint8(0) + 1);'
       + ' return { checks: [{ label: "view", pass: false, difference: { pair: [view, null] } }] }; }');
