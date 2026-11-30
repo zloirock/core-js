@@ -265,6 +265,37 @@ try {
     }
     checkTruthy(`stops the still-running shard after ${ suffix }`, logs.every(line => !line.includes('slow shard finished')));
   }
+  if (process.platform !== 'win32') {
+    const holding = path.join(fastDir, 'holding.mjs');
+    await fs.writeFile(holding, 'import { createConnection } from "node:net";'
+      + 'createConnection(+process.env.SHARD_PROTOCOL_PORT, "127.0.0.1");');
+    const coordinatorFile = path.join(fastDir, 'coordinator.mjs');
+    const shardModule = JSON.stringify(new URL('./fixture-shards.mjs', import.meta.url).href);
+    await fs.writeFile(coordinatorFile, `import "zx/globals"; import { runShards } from ${ shardModule };
+      await runShards({ script: ${ JSON.stringify(holding) }, shards: 1 });`);
+    for (const signal of ['SIGHUP', 'SIGINT', 'SIGTERM']) {
+      const connection = once(server, 'connection', { signal: AbortSignal.timeout(15_000) });
+      const coordinator = childProcess.spawn(process.execPath, [coordinatorFile], {
+        detached: true,
+        env: { ...process.env, SHARD_PROTOCOL_PORT: port },
+        stdio: ['ignore', 'ignore', 'inherit'],
+      });
+      try {
+        const [socket] = await connection;
+        const cancelled = Promise.all([
+          once(coordinator, 'exit', { signal: AbortSignal.timeout(15_000) }),
+          once(socket, 'close', { signal: AbortSignal.timeout(15_000) }),
+        ]);
+        process.kill(-coordinator.pid, signal);
+        const [[code, exitSignal]] = await cancelled;
+        check(`the coordinator exits in response to ${ signal }`, code === null ? exitSignal : code, signal);
+      } finally {
+        if (coordinator.exitCode === null && coordinator.signalCode === null) coordinator.kill('SIGKILL');
+        descendantSocket?.destroy();
+        descendantSocket = undefined;
+      }
+    }
+  }
 } finally {
   childProcess.fork = originalFork;
   syncBuiltinESMExports();

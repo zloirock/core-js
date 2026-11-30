@@ -83,7 +83,10 @@ function comparePair(a, b, difference, state, key) {
 }
 
 function prependKey(difference, key) {
-  if (difference && key !== undefined) difference.path = `[${ String(key) }]${ difference.path || '' }`;
+  if (difference && key !== undefined) {
+    const name = hasOwnProperty.call(difference, 'formatPathKey') ? difference.formatPathKey(key) : String(key);
+    difference.path = `[${ name }]${ difference.path || '' }`;
+  }
 }
 
 function equalProperty(a, b, key, difference, state) {
