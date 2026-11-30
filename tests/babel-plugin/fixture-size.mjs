@@ -1,4 +1,4 @@
-import { deepEqual, match, rejects, throws } from 'node:assert/strict';
+import { deepEqual, match, rejects, strictEqual, throws } from 'node:assert/strict';
 import { createTestDirectory } from '../transpiler-differential/temporary-directory.mjs';
 import { checkFixtureSize, collectFixtures, runShards, visitFixtures } from './fixture-shards.mjs';
 
@@ -82,30 +82,38 @@ try {
     FIXTURE_SHARD: '0/1',
     FIXTURE_SUBTREE: path.relative(path.join(import.meta.dirname, '../transpiler-fixtures'), broken),
   };
-  const failureRun = await $({ cwd: import.meta.dirname, env, quiet: true })`zx ./index.mjs`;
+  const failureRun = await $({ cwd: import.meta.dirname, env, quiet: true, nothrow: true })`zx ./index.mjs`;
+  strictEqual(failureRun.exitCode, 1);
   match(failureRun.stdout, /unexpected error: .*invalid-fixture-method/u);
   match(failureRun.stdout, /"failed":1/u);
 
   const script = path.join(directory, 'shard.mjs');
-  const marker = '@@FIXTURE-SHARD@@{"passed":1}@@';
-  for (const [body, failure] of [
-    [`console.log('${ marker }');`],
-    [`console.log('earlier @@FIXTURE-SHARD@@{"passed":7}@@'); console.log('${ marker }');`],
-    [`console.log('child detail\\n${ marker }'); process.exitCode = 7;`, /code 7.*child detail/su],
-    ['console.log("no marker");', /produced no result.*no marker/su],
-    ['console.log("@@FIXTURE-SHARD@@bad@@");', /invalid counters/u],
-    ...['null', '[]', '{"passed":true}', '{"failed":-1}'].map(json => [
-      `console.log('@@FIXTURE-SHARD@@${ json }@@');`,
-      /invalid counters/u,
+  const marker = '@@FIXTURE-SHARD@@{"passed":7}@@';
+  const report = 'process.send({ passed: 1 });';
+  for (const [body, failure, detail] of [
+    [report],
+    [`console.log('${ marker }'); ${ report }`],
+    [`console.log('child detail'); ${ report } process.exitCode = 7;`, /failed after reporting.*code 7/u, /child detail/u],
+    ['console.log("no report");', /produced no result/u, /no report/u],
+    [`console.log('${ marker }');`, /produced no result/u],
+    ['console.log("@@FIXTURE-SHARD@@bad@@");', /produced no result/u],
+    ...['null', '[]'].map(json => [`process.send(${ json });`, /must report exactly one result object/u]),
+    ...['{"passed":true}', '{"failed":-1}'].map(json => [
+      `process.send(${ json });`,
+      /invalid value for shard key/u,
     ]),
     [`process.stdout.write(Buffer.from([0xCE])); await new Promise(resolve => setTimeout(resolve, 20));
-      process.stdout.write(Buffer.from([0xBB, 0x0A])); process.exitCode = 1;`, /\u{3BB}/u],
-    ...process.platform === 'win32' ? [] : [[`console.log('${ marker }'); process.kill(process.pid, 'SIGTERM');`, /signal SIGTERM/u]],
+      process.stdout.write(Buffer.from([0xBB, 0x0A])); process.exitCode = 1;`, /produced no result/u, /\u{3BB}/u],
+    ...process.platform === 'win32' ? [] : [[
+      'await new Promise(resolve => process.send({ passed: 1 }, resolve)); process.kill(process.pid, "SIGTERM");', /signal SIGTERM/u,
+    ]],
   ]) {
     await fs.writeFile(script, body);
-    const result = runShards({ script, shards: 1 });
+    const output = [];
+    const result = runShards({ script, shards: 1, print: line => output.push(line) });
     if (failure) await rejects(result, failure);
     else deepEqual(await result, { passed: 1 });
+    if (detail) match(output.join('\n'), detail);
   }
 } finally {
   if (previousOverwrite === undefined) delete process.env.OVERWRITE;
