@@ -209,21 +209,25 @@ export async function runShards({ script, shards, extraEnv = {}, print = echo, t
         payload = message;
       });
       child.on('error', error => fail(new Error(`${ shard } process error: ${ error.message }`, { cause: error })));
+      function failMissingResult(status) {
+        fail(new Error(`${ shard } produced no result (${ status })`));
+      }
+
       // A descendant can keep stdout open after the shard has already failed.
       function checkExit(code, signal) {
         if (code === null && signal === null) return;
         clearTimeout(disconnectDeadline);
         // A clean exit needs the final IPC message before it can be called silent.
         if (code === 0 && child.connected) return;
-        if (payload === undefined) fail(new Error(`${ shard } produced no result (code ${ code }, signal ${ signal })`));
+        if (payload === undefined) failMissingResult(`code ${ code }, signal ${ signal }`);
         else if (code !== 0) fail(new Error(`${ shard } failed after reporting (code ${ code }, signal ${ signal })`));
       }
       child.once('exit', checkExit);
       child.once('disconnect', () => {
         if (!running(child)) checkExit(child.exitCode, child.signalCode);
         else if (payload === undefined && !failure) {
-          // IPC can close during normal process teardown. Give exit a chance to provide the cause.
-          disconnectDeadline = setTimeout(() => fail(new Error(`${ shard } disconnected without a result`)), 1000);
+          // A closed channel cannot deliver a report. Give exit a chance to add its status.
+          disconnectDeadline = setTimeout(() => failMissingResult('IPC disconnected before exit'), 1000);
           disconnectDeadline.unref();
         }
       });

@@ -1,15 +1,18 @@
 // Exercise the shard protocol through a real fork, including diagnostics that look like reports.
 import { rejects } from 'node:assert/strict';
 import childProcess from 'node:child_process';
-import { once } from 'node:events';
+import { EventEmitter, once } from 'node:events';
 import { syncBuiltinESMExports } from 'node:module';
 import { createServer } from 'node:net';
+import { PassThrough } from 'node:stream';
 import { runShards } from './fixture-shards.mjs';
 import { createChecker } from '../polyfill-provider/harness.mjs';
 import { fileURLToPath } from 'node:url';
 
 const { check, checkTruthy, finish } = createChecker('fixture-shard-protocol');
 const CHILD = fileURLToPath(new URL('./fixture-shard-protocol-child.mjs', import.meta.url));
+const earlyExitCause = /produced no result \((?:code 2, signal null|IPC disconnected before exit)\)/u;
+const earlyExitFailure = new RegExp(`shard 0/2 ${ earlyExitCause.source }`, 'u');
 
 async function removeTestDir(directory) {
   try {
@@ -73,10 +76,10 @@ for (const [flag, pattern, shards = 2] of [
   ['REVERSE', /shards 0 and 1\/2: incompatible values for shard key `passed`/u],
   ['NULL', /shard 0\/2 must report exactly one result object/u],
   ['STRING', /shard 0\/2 must report exactly one result object/u],
-  ['EARLY_EXIT', /produced no result.*code 2/u],
+  ['EARLY_EXIT', earlyExitCause],
   ['ARRAY', /must report exactly one result object/u],
   ['DUPLICATE', /must report exactly one result object/u],
-  ['SILENT', /produced no result/u],
+  ['SILENT', /shard [01]\/2 produced no result \((?:code 0, signal null|IPC disconnected before exit)\)/u],
   ['FATAL', /failed after reporting.*code 2/u],
   ['FRACTIONAL_COUNT', /expected a positive integer shard count, got 2\.5/u, 2.5],
   ['ZERO_COUNT', /expected a positive integer shard count, got 0/u, 0],
@@ -88,12 +91,35 @@ for (const [flag, pattern, shards = 2] of [
   } catch (error) {
     failure = error;
   }
-  checkTruthy(`rejects ${ flag.toLowerCase() } reports`, pattern.test(failure?.message ?? ''));
+  const diagnostic = failure?.message ?? 'command succeeded';
+  checkTruthy(`rejects ${ flag.toLowerCase() } reports (got ${ diagnostic })`, pattern.test(diagnostic));
   if (flag === 'MIXED') check('prints both reporting shards on a type mismatch', logs.length, shards);
 }
 
 // Force one real spawn to fail while its peer finishes and writes diagnostics.
 const originalFork = childProcess.fork;
+// Pin the exit status when it is observable, independent of IPC teardown on the host.
+try {
+  childProcess.fork = () => {
+    // eslint-disable-next-line unicorn/prefer-event-target -- ChildProcess uses EventEmitter
+    const shard = Object.assign(new EventEmitter(), {
+      stdout: new PassThrough(), connected: false, exitCode: 2, signalCode: null,
+    });
+    setImmediate(() => {
+      shard.emit('exit', 2, null);
+      shard.stdout.end();
+      shard.emit('close');
+    });
+    return shard;
+  };
+  syncBuiltinESMExports();
+  await rejects(runShards({
+    script: CHILD, shards: 1, print: () => { /* The rejection is the verdict. */ },
+  }), { message: 'fixture shard 0/1 produced no result (code 2, signal null)' });
+} finally {
+  childProcess.fork = originalFork;
+  syncBuiltinESMExports();
+}
 const spawnArguments = [];
 let spawnError;
 try {
@@ -123,7 +149,7 @@ checkTruthy('prints diagnostics from a timed-out shard', hungOutput.some(line =>
 await rejects(runShards({
   script: CHILD, shards: 1, extraEnv: { SHARD_PROTOCOL_DISCONNECT: '1' }, timeout: 10_000,
   print: () => { /* The rejection is the verdict. */ },
-}), /shard 0\/1 disconnected without a result/u);
+}), { message: 'fixture shard 0/1 produced no result (IPC disconnected before exit)' });
 const pipeDir = await fs.mkdtemp(path.join(import.meta.dirname, 'fixture-shard-pipe-'));
 const peerExited = path.join(pipeDir, 'peer-exited');
 const pipeOutput = [];
@@ -151,7 +177,7 @@ try {
   await rejects(runShards({
     script: CHILD, shards: 2, extraEnv: { SHARD_PROTOCOL_EARLY_EXIT: '1', SHARD_PROTOCOL_HELD_PIPE: peerExited },
     timeout: 60_000, print: line => pipeOutput.push(line),
-  }), /shard 0\/2 produced no result.*code 2/u);
+  }), earlyExitFailure);
   if (releaseError) throw releaseError;
   checkTruthy('stops the peer before the failing shard closes stdout and drains its output',
     pipeOutput.some(line => line.endsWith('pipe drained')));
@@ -171,8 +197,8 @@ try {
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   for (const [suffix, extraEnv, expected] of [
-    ['exit', {}, /shard 0\/2 produced no result.*code 2/u],
-    ['descendant', { SHARD_PROTOCOL_DESCENDANT: String(server.address().port) }, /shard 0\/2 produced no result.*code 2/u],
+    ['exit', {}, earlyExitFailure],
+    ['descendant', { SHARD_PROTOCOL_DESCENDANT: String(server.address().port) }, earlyExitFailure],
     ['counter', { SHARD_PROTOCOL_BAD: '1' }, /shard 0\/2: invalid value for shard key `passed`/u],
     ['duplicate', { SHARD_PROTOCOL_BAD_MESSAGE: '1' }, /shard 0\/2 must report exactly one result object/u],
   ]) {
