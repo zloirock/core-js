@@ -545,6 +545,7 @@ export default function createPlugin(options) {
     isMutatedStatic: (object, key) => estreeAdapter.isMutatedStatic(object, key),
     // ... and its escape twin, one file-wide answer per ctor NAME, off the same census
     isEscapedCtor: (name, heldInSlot, own) => currentEscapedCtorNames?.has(name, heldInSlot, own) === true,
+    handsOutCtor: (name, cls) => currentEscapedCtorNames?.handsOut(name, cls) === true,
     readsUnnamedStatic: name => currentEscapedCtorNames?.readsUnnamedStatic(name) === true,
     astPredicates: {
       isMemberLike: path => path.node?.type === 'MemberExpression',
@@ -1270,6 +1271,7 @@ export default function createPlugin(options) {
         t: types,
         adapter: estreeAdapter,
         resolveKey: sharedResolveKey,
+        staticThisIsClosed: typeResolvers.staticThisIsClosed,
         descendantShadowsStatic: typeResolvers.descendantShadowsStatic,
         getInjector: () => injector,
         attachUnionExtras: attachMemberUnionExtras,
@@ -1582,6 +1584,7 @@ export default function createPlugin(options) {
           $: { scope: true },
           Program(path) {
             injector.rootScope = path.scope;
+            typeResolvers.primeStaticReceiverClosures(path);
             // A sibling can replace a pre-emitted import while keeping its name.
             // Only restore a missing declaration. An occupied name belongs to post's source.
             if (inherit?.pure) for (const [source, name] of inherit.pure) {

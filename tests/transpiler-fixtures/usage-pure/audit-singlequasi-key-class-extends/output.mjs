@@ -5,7 +5,7 @@ import _Map$groupBy from "@core-js/pure/actual/map/group-by";
 const MyMap = _Map;
 class C extends MyMap {
   static use() {
-    return _Map$groupBy.call(this, [1, 2, 3], x => x);
+    return _Map$groupBy([1, 2, 3], x => x);
   }
 }
 C.use();

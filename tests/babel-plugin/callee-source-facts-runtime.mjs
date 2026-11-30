@@ -56,6 +56,23 @@ const cases = [
     'const out = []; const o = { make() { return Array; } }; for (const x of [3, 4]) out.push(o.make().from([x])); r = out;', [], '', [[3], [4]]],
   ['member-optional',
     'const out = []; const o = { make() { return Array; } }; out.push(o.make()?.from([3])); r = out;', [], '', [[3]]],
+  ...['apply', 'call'].map(key => [
+    `reflected-own-${ key }`,
+    `const methods = { ${ key }(C) { return C; } };
+    Reflect.apply(methods.${ key }, methods, [(effects.push('arg'), Array)]).from = () => [9];
+    r = Array.from([3])[0];`,
+    ['arg'],
+    '',
+    9,
+  ]),
+  [
+    'reflected-own-getter',
+    `const methods = { marker: 5, get apply() { effects.push('get'); return function (value) { effects.push(this.marker); return value; }; } };
+    r = Reflect.apply(methods.apply, (effects.push('receiver'), methods), [(effects.push('arg'), 4)]);`,
+    ['get', 'receiver', 'arg', 5],
+    '',
+    4,
+  ],
   ['member-write',
     'const out = []; const o = { make() { return Array; } }; o.make = () => ({ from() { effects.push("custom"); return 17; } }); '
     + 'out.push(o.make().from([3])); r = out;', ['custom'], '', [17]],

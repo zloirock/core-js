@@ -7,7 +7,7 @@ const outer = {
 const viaMember = outer.inner;
 class OverMember extends viaMember.Base {
   static keyed() {
-    return _Object$groupBy.call(this, [2], x => x);
+    return _Object$groupBy([2], x => x);
   }
 }
 export { OverMember };

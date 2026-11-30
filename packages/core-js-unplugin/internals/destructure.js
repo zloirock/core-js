@@ -156,6 +156,7 @@ import {
   renderMirrorTarget,
   callExpression,
   renderDestructureDispatch,
+  renderInstanceLookup,
   renderResidualAnchor,
   cloneNode,
   identifier,
@@ -1127,7 +1128,7 @@ export default function createAstDestructureEmitter({
       mintUnused: declared => declared ? injector.declareUnusedRef(metaPath) : mintUnusedName(),
       decorate: (node, source, isExport) => exportDeclaration(node, isExport),
       read: (extraction, receiver) => {
-        const id = identifier(injectPureImport(extraction.entry, extraction.hint));
+        const id = renderInstanceLookup(extraction.entry, extraction.hint, metaPath, adapter, injectPureImport, extraction.key);
         return callExpression(id, [cloneNode(receiver)]);
       },
     });
@@ -2302,7 +2303,7 @@ export default function createAstDestructureEmitter({
       // the prefix runs, the residual and the dispatch read the ref (`var _ref = (mark(), arr), { [k]:
       // _unused, z } = _ref, s = _at(_ref)` - the statement host's own shape)
       || (!!seqPrefix?.length && sentinel && kind === 'instance' && computedKeyHasSideEffects(prop, keyCtx) && !nestedReceiver);
-    const consumeResidualRead = needsMemo && !!planSideEffectKeyStrategy({
+    const consumeResidualRead = (needsMemo || !!nestedReceiver) && !!planSideEffectKeyStrategy({
       polyfillKind: kind,
       entry,
       prop,
@@ -2310,7 +2311,8 @@ export default function createAstDestructureEmitter({
       hostPattern: host.declarator.id,
       sourceBindingCount: patternBindingCount(host.declarator.id),
       receiverNode: nestedReceiver,
-      capturedReceiverNode: nestedMemoNode,
+      capturedReceiverNode: needsMemo ? nestedMemoNode : null,
+      ctx: keyCtx,
       propKeyIsPure: !computedKeyHasSideEffects(prop, keyCtx),
     })?.consumeResidualRead;
     if (kind !== 'global') registerExtractAliases({
@@ -2348,17 +2350,10 @@ export default function createAstDestructureEmitter({
           ? () => guardedSlotValue(identifier(injectPureImport(entry, hintName)), defaultNode, guardRef)
           : surfaceLeafValue
             ? (ref, product) => guardedSlotValue(surfaceLeafValue(null, product), defaultNode, guardRef)
-            : needsMemo
-            ? (ref, product) => guardedSlotValue(
-              renderDestructureDispatch(identifier(injectPureImport(entry, hintName)), identifier(ref), product),
-              defaultNode,
-              guardRef,
-            )
-            : (ref, product) => guardedSlotValue(
-              renderDestructureDispatch(identifier(injectPureImport(entry, hintName)), cloneNode(liveDispatchReceiver()), product),
-              defaultNode,
-              guardRef,
-            ),
+            : (ref, product) => guardedSlotValue(renderDestructureDispatch(
+              renderInstanceLookup(entry, hintName, metaPath, adapter, injectPureImport),
+              needsMemo ? identifier(ref) : cloneNode(liveDispatchReceiver()), product,
+            ), defaultNode, guardRef),
       },
     });
   }
@@ -2820,7 +2815,7 @@ export default function createAstDestructureEmitter({
     });
     if (!receiverPlan) return false;
     const bindingId = receiverPlan.target;
-    const id = injectPureImport(entry, hintName);
+    const lookup = renderInstanceLookup(entry, hintName, metaPath, adapter, injectPureImport);
     const overwriteRef = receiverPlan.fallback ? identifier(injector.generateDeclaredRef(metaPath)) : null;
     markRewrite();
     const overwriteJob = {
@@ -2849,7 +2844,7 @@ export default function createAstDestructureEmitter({
           embed: source => duplicateReceiver(source, injector),
           importPure: target => identifier(injectPureImport(target.entry, target.hintName)),
         });
-        const call = callExpression(identifier(id), [receiver]);
+        const call = callExpression(cloneNode(lookup), [receiver]);
         return renderAssignmentOverwrite(receiverPlan, {
           call, ref: overwriteRef, embed: source => source, defaultGuard: buildInstanceDefaultGuard,
         });

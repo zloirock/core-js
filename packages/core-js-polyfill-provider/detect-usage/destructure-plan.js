@@ -113,6 +113,7 @@ import {
   objectPattern,
   renderAliasHeldProbeRead,
   renderClaimProbe,
+  renderInstanceLookup,
   renderProxyReceiverPlan,
   renderSynthEntryKey,
   renderSynthProperty,
@@ -4353,10 +4354,17 @@ export function planLiteralResidual({
       && (!siblingAppend || !!slotMemo || !reReadable) && !forInit;
     if (!memoizeReceiver && !reReadable && !surfaceReRead) return null;
   }
-  const consumeResidualRead = memoizeReceiver && !!planSideEffectKeyStrategy({
-    polyfillKind: kind, entry, prop, pattern, hostPattern: declarator.id,
-    sourceBindingCount: patternBindingCount(declarator.id), receiverNode: literalReceiver,
-    capturedReceiverNode: literalReceiver, propKeyIsPure: !computedKeyHasSideEffects(prop, ctx),
+  const consumeResidualRead = !!literalReceiver && !!planSideEffectKeyStrategy({
+    polyfillKind: kind,
+    entry,
+    prop,
+    pattern,
+    hostPattern: declarator.id,
+    sourceBindingCount: patternBindingCount(declarator.id),
+    receiverNode: literalReceiver,
+    capturedReceiverNode: memoizeReceiver ? literalReceiver : null,
+    propKeyIsPure: !computedKeyHasSideEffects(prop, ctx),
+    ctx,
   })?.consumeResidualRead;
   return { keepKey, siblingAppend, memoizeReceiver, consumeResidualRead, deferMemo: branchingReceiver || sentinel };
 }
@@ -4560,7 +4568,9 @@ export function renderSynthLiteral(entries, {
       const argument = source ? captured ? embed(cloneHost(memo))
         : sourcePure ? imported(sourcePure) : embed(cloneHost(source))
         : planReceiver().selectsInstance ? embed(cloneHost(memo ?? receiver)) : receiverRef();
-      value = callExpression(imported(slot), [argument]);
+      const lookup = renderInstanceLookup(slot.entry, slot.hintName, aliasCtx?.path, aliasCtx?.adapter,
+        injectImport, entry.lookupKey, slot.name);
+      value = callExpression(lookup, [argument]);
     } else if (slot) value = imported(slot);
     else if (dispatch || entry.wks === 'iterator' && !entry.optedOut) {
       value = callExpression(imported(dispatch ?? SYMBOL_ITERATOR_PURE_RESULT), [receiverRef()]);

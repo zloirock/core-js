@@ -1,8 +1,9 @@
+import _Array$from from "@core-js/pure/actual/array/from";
 import _globalThis from "@core-js/pure/actual/global-this";
 // installs of one global in frames of their own decide one another only where every one of them is decided: one
 // under a test the build cannot answer, or a wrap of the global, which runs wherever the global is present, may
 // run, the other's test cannot read ahead of it, and both stay open - the reads keep the user's slot. a bare-name
-// write keeps the name deopted, and a static install keeps the receiver of its reads
+// write keeps the name deopted. The static shims test Array.from itself; the final read falls back when it is absent.
 function installPromise() {
   if (!_globalThis.Promise) _globalThis.Promise = PromiseShim;
 }
@@ -30,4 +31,6 @@ function installFrom() {
 function installFromAgain() {
   if (!Array.from) Array.from = arrayFrom;
 }
-export const copy = Array.from(list);
+export const copy = (!("from" in Array) ? {
+  from: _Array$from.bind(Array)
+} : Array).from(list);

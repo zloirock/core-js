@@ -14028,6 +14028,10 @@ runBoth('extract: a decidable target still narrows',
 // hole in it leaves a narrow the runtime does not honour. every row below widened wrongly before,
 // each through a different half of the same contract
 const FIELD_FLOW_WIDENS = [
+  ['an anonymous subclass shadows the static field through a getter',
+    'class Base { static xs = [1]; static read() { return this.xs.at(0); } }\n'
+    + `${ expectError('The subclass getter intentionally returns a string instead of an array.') }`
+    + '(class extends Base { static get xs() { return "a"; } }).read();'],
   // a computed write names no slot, so it poisons every field of the surface it sits on - and that
   // surface is inherited in BOTH directions
   ['descendant wildcard poisons the base field',
@@ -14064,6 +14068,10 @@ for (const [label, source] of FIELD_FLOW_WIDENS) {
 // the same rows must stay PRECISE where nothing reaches the slot - the widening above is a verdict,
 // not a blanket give-up
 const FIELD_FLOW_KEEPS = [
+  ['an anonymous subclass directly calls its inherited static method',
+    'class Base { static xs = [1]; static read() { return this.xs.at(0); } } (class extends Base {}).read();'],
+  ['an unbound named subclass directly calls its inherited static method',
+    'class Base { static xs = [1]; static read() { return this.xs.at(0); } } (class Sub extends Base {}).read();'],
   ['an inert subclass leaves the base field narrow',
     'class Base { xs = [1]; }\nclass Sub extends Base { ok() { return 1; } }\nconst s = new Sub();\ns.xs.at(0);'],
   ['a resolvable init folds with its write',

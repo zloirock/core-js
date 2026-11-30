@@ -25,6 +25,8 @@ import { destructureReachesAnon } from './binding-analysis.js';
 import {
   VALUE_FLOW_ASSIGN_OPS,
   classBodyHoldsSuperMethod,
+  classStaticSlotMember,
+  memberReadKeyName,
   classOwnThisMethodInfo,
   forEachPatternWriteMember,
   hasDeferredContextAncestor,
@@ -67,7 +69,9 @@ import { walkStaticReceiverChain } from '../detect-usage/destructure.js';
 
 // eslint-disable-next-line max-statements -- factory of the escape / closure analysis
 export function createClosureAnalysis({
+  staticReceiverCaptures,
   returnedObjectStaysLocal,
+  unusedCallableValue,
   resolveComputedKeyName,
   installedMethodWriteReceiver,
   resolveStaticCalleePair,
@@ -184,14 +188,24 @@ export function createClosureAnalysis({
   // alone, and building a path for each of them costs more than the whole question is worth. returns
   // true on an escape, false on local reads, or the aliased `this` nodes that need binding
   // analysis. The path pass consumes those exact nodes, sharing this ownership decision.
-  function scanThisNodes(rootNode) {
+  function scanThisNodes(rootNode, writes = null, onInstalled = null, captures = null) {
     let aliased;
     let escapes = false;
     function visit(node, parent, grandparent, rootParameter = false) {
       if (escapes || !node) return;
-      if (node.type === 'ThisExpression') {
+      if (node.type === 'ThisExpression' || node.type === 'Identifier' && captures?.owners.get(node) === rootNode) {
+        if (writes && isMemberAccessNode(parent) && parent.object === node && unwrapRuntimeExpr(grandparent?.callee) === parent) {
+          const installed = writes.get(memberReadKeyName(parent));
+          for (const write of installed ?? []) {
+            const fn = writePathContributedValue(write)?.node;
+            if (fn?.type === 'ArrowFunctionExpression' || fn?.type === 'FunctionExpression' && !scanThisNodes(fn)) continue;
+            if (onInstalled?.(write) !== false) escapes = true;
+          }
+          if (escapes) return;
+        }
         // the shim carries what a path would: the position one hop above `parent`
         if (positionDisposition(parent, node, { parentPath: { node: grandparent } }) === POSITION_CONSUMES) return;
+        if (captures?.declarations.has(parent)) return;
         if (parent?.type === 'VariableDeclarator' && aliasTargetName(parent)) (aliased ??= new Set()).add(node);
         else escapes = true;
         return;
@@ -743,7 +757,13 @@ export function createClosureAnalysis({
   function collectClassDescendantPaths(classPath, programPath) {
     return memoize(classDescendantPathsCache, classPath.node, () => {
       const className = classBindingName(classPath);
-      if (!className) return null;
+      if (!className) {
+        // The direct receiver of its own call has no separately named descendants.
+        const access = peelParenAndTSParentPath(classPath);
+        if (!isMemberAccessNode(access?.node) || unwrapRuntimeExpr(access.node.object) !== classPath.node
+          || !memberUseIsDirectCall(access) || !getClassBindingClosure(classPath, programPath)) return null;
+        return { names: new Set(), paths: [classPath], nodes: new Set([classPath.node]) };
+      }
       const index = getModuleFieldIndex(programPath);
       const names = new Set([className]);
       const paths = [classPath];
@@ -756,9 +776,9 @@ export function createClosureAnalysis({
         visited.add(key);
         for (const sub of index.subclassesBySuper.get(key) ?? []) {
           const subName = classBindingName(sub);
-          if (!subName || nodes.has(sub.node)) continue;
+          if (nodes.has(sub.node)) continue;
           nodes.add(sub.node);
-          names.add(subName);
+          if (subName) names.add(subName);
           paths.push(sub);
         }
       }
@@ -989,14 +1009,52 @@ export function createClosureAnalysis({
   // fallback would silently retain the narrow even when an unenumerable channel could have
   // mutated the field at runtime
   let classBindingClosureCache = [new WeakMap(), new WeakMap()];
+  // The invoked method can hand its receiver to a replacement installed through a known ancestor.
+  let receiverMethodCalls;
+  function receiverMethodCall(classPath, method, program, ancestors) {
+    receiverMethodCalls ??= new WeakMap();
+    let methods = receiverMethodCalls.get(classPath.node);
+    if (!methods) receiverMethodCalls.set(classPath.node, methods = new WeakMap());
+    return memoize(methods, method, () => {
+      const writes = getModuleFieldIndex(program).writesByField;
+      let handedOut = false;
+      const open = scanThisNodes(method.value ?? method, writes, write => {
+        const target = memberWriteReceiverPath(write);
+        const canon = target?.node && extendsClauseCanonical(target.node, target.scope);
+        if (!canon) return true;
+        const owner = classDeclFromBindingName(canon.name, canon.scope);
+        if (!owner) {
+          const source = getScopeBinding({ ...canon, path: target });
+          return !source?.constant || bindingDeclarationPath(source)?.node.init?.type !== 'ObjectExpression';
+        }
+        ancestors ??= [classPath, ...classAncestorPaths(classPath)];
+        if (ancestors.every(parent => parent.node !== owner.node)) return false;
+        handedOut = true;
+        return true;
+      }, staticReceiverCaptures(program));
+      return { open, handedOut };
+    });
+  }
+
   function getClassBindingClosure(classPath, anchorPath, valueRead = false) {
     return memoize(
       classBindingClosureCache[+valueRead],
       classPath.node,
       () => {
-        const className = classBindingName(classPath);
-        const binding = className ? getScopeBinding({ scope: classPath.scope, name: className, path: classPath }) : null;
-        if (!binding) return null;
+        // A named expression's self-binding accounts only for uses inside the class.
+        // The expression result needs its own tracked binding, even if both names are spelled alike.
+        const self = classPath.node.type === 'ClassExpression' && classPath.node.id;
+        const holder = self ? peelParenAndTSParentPath(classPath) : classPath;
+        const unboundSelf = self && (holder?.node.type !== 'VariableDeclarator' || !t.isIdentifier(holder.node.id));
+        if (unboundSelf && classPath.node.body.body.length) return null;
+        const className = !unboundSelf && classBindingName(classPath);
+        const binding = className ? getScopeBinding({ scope: holder.scope, name: className, path: holder }) : null;
+        const inline = !className && classPath.node.type === 'ClassExpression' && peelParenAndTSParentPath(classPath);
+        if (!binding && (!isMemberAccessNode(inline?.node) || unwrapRuntimeExpr(inline.node.object) !== classPath.node)) return null;
+        const unused = !binding && !memberUseIsDirectCall(inline);
+        if (unused && !unusedCallableValue(inline)) return null;
+        const selfBinding = self && getScopeBinding({ scope: classPath.scope, name: self.name, path: classPath });
+        if (self && !selfBinding) return null;
         const hierarchy = [classPath, ...classAncestorPaths(classPath)];
         // a STATIC member's `this` is the constructor: handing it out opens the same unmonitored
         // write channel on the static surface that an instance method opens on the instance
@@ -1016,10 +1074,28 @@ export function createClosureAnalysis({
         // prototype gate unions the super chain's instance sets - and the same acquisition fact the
         // instance side reads, since a decorated or unread-base class owns members nobody scanned on
         // BOTH surfaces
+        if (!binding) {
+          // An immediately called anonymous class has no binding to mutate. Only a known
+          // method body accounts for the receiver; an installed or inherited foreign call can leak it.
+          const key = memberReadKeyName(inline.node);
+          const writes = getModuleFieldIndex(anchorPath).writesByField;
+          if (typeof key !== 'string' || writes.has(key) || writes.has(null) || staticShape.info?.unscannableBodies) return null;
+          for (const { node } of hierarchy) {
+            const slot = classStaticSlotMember(node, key);
+            if (slot === undefined) return null;
+            if (slot) {
+              if (slot.kind !== 'method') return null;
+              if (unused) return EMPTY_CLOSURE;
+              return receiverMethodCall(classPath, slot, anchorPath, hierarchy).open ? null : EMPTY_CLOSURE;
+            }
+          }
+          return null;
+        }
         const prototypeShape = holderShapeInfo({ paths: hierarchy, anchorPath: classPath });
         return computeAliasClosureFromBinding({
           rootBinding: binding,
           rootName: className,
+          additionalRoot: selfBinding && [selfBinding, self.name],
           anchorPath,
           classifier: classBindingRefClassifier,
           // static own-this methods extracted off the class value (`const m = C.make`) rebind `this`
@@ -1279,6 +1355,7 @@ export function createClosureAnalysis({
     classBindingClosureCache = [new WeakMap(), new WeakMap()];
     classConstructorNamesCache = new WeakMap();
     classDescendantPathsCache = new WeakMap();
+    receiverMethodCalls = null;
     classAncestorPathsCache = new WeakMap();
     programClosureIndexCache = new WeakMap();
   }
@@ -1294,6 +1371,7 @@ export function createClosureAnalysis({
     getClassInstanceTemporalBound,
     getClassInstanceClosure,
     getClassBindingClosure,
+    receiverMethodCall,
     classAncestorPaths,
     getClassConstructorNames,
     classRefLandsOutside,

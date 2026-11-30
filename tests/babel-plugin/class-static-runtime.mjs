@@ -4,8 +4,10 @@ import { pathToFileURL } from 'node:url';
 import { transform as lower } from '@swc/core';
 import babelPlugin from '../../packages/core-js-babel-plugin/index.js';
 import createUnplugin from '../../packages/core-js-unplugin/internals/plugin.js';
+import { nativeErrorBrandImport } from '../transpiler-differential/native-error-brand.mjs';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
 import { createChecker, scenarioSource } from '../polyfill-provider/harness.mjs';
+import { loadBabelOptions } from './fixture-options.mjs';
 
 const requireBabel = process.env.BABEL_REQUIRE_FROM
   ? createRequire(pathToFileURL(`${ path.resolve(process.env.BABEL_REQUIRE_FROM) }/`).href)
@@ -17,6 +19,1879 @@ const TMP = path.join(import.meta.dirname, '../transpiler-differential/tmp');
 await fs.ensureDir(TMP);
 const DIR = await fs.mkdtemp(path.join(TMP, 'class-static-'));
 const cases = [
+  [
+    'selected-static-before-and-after-install',
+    `export const effects = [];
+    const pickMap = globalThis.useMap;
+    const box = pickMap ? { C: Map } : { C: Object };
+    const early = box.C.groupBy('x', String).x[0];
+    if (pickMap) box.C.groupBy = () => 37;
+    const later = box.C.groupBy('y', String).y[0];
+    box.C.groupBy = function () { return this === box.C && 31; };
+    export const r = [early, later, box.C.groupBy()];`,
+    ['x', 'y', 31],
+    [],
+  ],
+  [
+    'selected-static-presence-installer',
+    `const box = globalThis.useMap ? { C: Map } : { C: Object };
+    const prior = box.C.groupBy;
+    if (!prior) box.C.groupBy = function () { return this === box.C && 23; };
+    return box.C.groupBy();`,
+    23,
+    [],
+    false,
+    23,
+    'delete Object.groupBy;',
+  ],
+  ...[true, false].map(observe => [
+    `saved-reader-identity-${ observe }`,
+    `export const effects = [];
+    const other = { enabled: false };
+    const x = { enabled: true, put(C) {
+      ${ observe ? "effects.push(this === x ? 'owner' : 'other');" : '' }
+      if (this.enabled) C.groupBy = () => 81;
+      return this.enabled;
+    } };
+    const f = x.put;
+    function read() { const v = Object.groupBy('z', String); return typeof v === 'number' ? v : v.z[0]; }
+    f.call(x, Object);
+    export const r = [read(), effects];`,
+    [81, observe ? ['owner'] : []],
+    observe ? ['owner'] : [],
+  ]),
+  ...[true, false].map(enabled => [
+    `saved-reader-other-${ enabled }`,
+    `const receiver = { enabled: ${ enabled } };
+    const writer = { put(C) {
+      effects.push(this === writer ? 'owner' : 'other');
+      if (this.enabled) C.groupBy = () => 81;
+    } };
+    const saved = writer.put;
+    saved.call(receiver, Object);
+    const result = Object.groupBy('z', String);
+    return typeof result === 'number' ? result : result.z[0];`,
+    enabled ? 81 : -8,
+    ['other'],
+    false,
+    enabled ? 81 : 'z',
+    'Object.groupBy = () => -8;',
+  ]),
+  ...[true, false].map(early => [
+    `saved-reader-closed-false-${ early }`,
+    `const receiver = { enabled: ${ early ? '-0' : "''" } };
+    const writer = { put(C) {
+      ${ early ? 'if (!this.enabled) return this.enabled; C.groupBy = () => 81;' : 'if (this.enabled) C.groupBy = () => 81;' }
+      return this.enabled;
+    } };
+    const saved = writer.put;
+    const value = saved.call(receiver, Object);
+    effects.push(receiver.enabled === value);
+    const groups = Object.groupBy('z', String);
+    return [typeof groups === 'number' ? groups : groups.z[0], 1 / value === -Infinity ? '-0' : value];`,
+    [-8, early ? '-0' : ''],
+    [true],
+    false,
+    ['z', early ? '-0' : ''],
+    'Object.groupBy = () => -8;',
+  ]),
+  ...['writer.put(Object)', 'writer.put.call(other, Object)', 'writer.put.bind(other)(Object)'].map((call, index) => [
+    `saved-reader-call-receiver-${ index }`,
+    `const other = { enabled: true };
+    const writer = { enabled: false, put(C) {
+      effects.push(this === writer ? 'owner' : 'other');
+      if (this.enabled) C.groupBy = () => 81;
+      return this.enabled;
+    } };
+    const returned = ${ call };
+    const groups = Object.groupBy('z', String);
+    return [typeof groups === 'number' ? groups : groups.z[0], returned];`,
+    [index ? 81 : -8, !!index],
+    [index ? 'other' : 'owner'],
+    false,
+    [index ? 81 : 'z', !!index],
+    'Object.groupBy = () => -8;',
+  ]),
+  [
+    'saved-reader-getter',
+    `const receiver = { get enabled() { effects.push('get'); return false; } };
+    const writer = { put(C) {
+      effects.push(this === writer ? 'owner' : 'other');
+      const enabled = this.enabled;
+      if (enabled) C.groupBy = () => 81;
+      return enabled;
+    } };
+    const saved = writer.put;
+    const enabled = saved.call(receiver, Object);
+    return [enabled, Object.groupBy('z', String).z[0]];`,
+    [false, 'z'],
+    ['other', 'get'],
+  ],
+  [
+    'saved-reader-skipped-call',
+    `const writer = { put(C) { effects.push(this === writer); if (this.enabled) C.groupBy = () => 81; } };
+    const saved = writer.put;
+    if (false) saved.call(writer, Object);
+    const groups = Object.groupBy('z', String);
+    return typeof groups === 'number' ? groups : groups.z[0];`,
+    -8,
+    [],
+    false,
+    'z',
+    'Object.groupBy = () => -8;',
+  ],
+  ...['saved.call(writer, Object)', 'Reflect.apply(saved, writer, [Object])'].map((call, index) => [
+    `saved-literal-writer-${ index }`,
+    `const writer = { put(C) { C.groupBy = () => 31; } };
+    const saved = writer.put;
+    ${ call };
+    return Object.groupBy('z', String);`,
+    31,
+    [],
+  ]),
+  ...[true, false].map(before => [
+    `saved-literal-writer-store-${ before ? 'before' : 'after' }`,
+    `const writer = { put(C) { C.groupBy = () => 31; } };
+    ${ before ? 'writer.put = () => {};' : '' }
+    const saved = writer.put;
+    ${ before ? '' : 'writer.put = () => {};' }
+    saved.call(writer, Object);
+    const groups = Object.groupBy('z', String);
+    return typeof groups === 'number' ? groups : groups.z[0];`,
+    before ? 'z' : 31,
+    [],
+  ]),
+  ...[true, false].map(replace => [
+    `saved-literal-writer-external-${ replace }`,
+    `const writer = { put(C) { C.groupBy = () => 31; } };
+    const saved = writer.put;
+    globalThis.touchWriter(writer);
+    saved.call(writer, Object);
+    const groups = Object.groupBy('z', String);
+    return typeof groups === 'number' ? groups : groups.z[0];`,
+    replace ? 'z' : 31,
+    [],
+    true,
+    replace ? 'z' : 31,
+    `global.touchWriter = ${ replace ? 'writer => { writer.put.call = () => {}; }' : '() => {}' };`,
+  ]),
+  [
+    'saved-literal-writer-own-call',
+    `const writer = { put(C) { C.groupBy = () => 31; } };
+    const saved = writer.put;
+    writer.put.call = () => {};
+    saved.call(writer, Object);
+    return Object.groupBy('z', String).z[0];`,
+    'z',
+    [],
+  ],
+  [
+    'getter-runs-after-method-selection',
+    `const writer = { get arm() { this.put = C => { C.groupBy = () => 83; }; }, put() { effects.push('old'); } };
+    writer.put((effects.push('argument'), writer.arm, Object));
+    const groups = Object.groupBy('k', String);
+    return typeof groups === 'number' ? groups : groups.k[0];`,
+    -8,
+    ['argument', 'old'],
+    false,
+    'k',
+    'Object.groupBy = () => -8;',
+  ],
+  [
+    'getter-runs-before-method-selection',
+    `const writer = { get arm() { this.put = C => { C.groupBy = () => 83; }; }, put() { effects.push('old'); } };
+    (effects.push('receiver'), writer.arm, writer).put((effects.push('argument'), Object));
+    return Object.groupBy('k', String);`,
+    83,
+    ['receiver', 'argument'],
+  ],
+  [
+    'static-call-result-controls-its-install',
+    `const groups = Object.groupBy('a', String);
+    if (groups.a[0] === 'x') Object.groupBy = () => 81;
+    if (Object.groupBy('b', String).b[0] === 'x') Object.groupBy = () => 82;
+    return Object.groupBy('c', String).c[0];`,
+    'c',
+    [],
+  ],
+  [
+    'extracted-static-call-controls-its-install',
+    `const group = Object.groupBy;
+    if (group('a', String).a[0] === 'x') Object.groupBy = () => 81;
+    if (group.call(Object, 'a', String).a[0] === 'x') Object.groupBy = () => 82;
+    if (group.apply(Object, ['a', String]).a[0] === 'x') Object.groupBy = () => 83;
+    if (Reflect.apply(group, Object, ['a', String]).a[0] === 'x') Object.groupBy = () => 84;
+    return Object.groupBy('b', String).b[0];`,
+    'b',
+    [],
+  ],
+  ...[
+    ['direct', "if (!Object.groupBy?.((effects.push('arg'), 'a'), String))"],
+    ['call', "if (!Object.groupBy?.call(Object, (effects.push('arg'), 'a'), String))"],
+    ['extracted', "const group = Object.groupBy; if (!group?.((effects.push('arg'), 'a'), String))"],
+  ].map(([name, probe]) => [
+    `optional-static-install-${ name }`,
+    `${ probe } Object.groupBy = () => 81; return Object.groupBy('a', String);`,
+    81,
+    [],
+    true,
+    81,
+    'delete Object.groupBy;',
+  ]),
+  [
+    'unreached-getter-preserves-pure-static',
+    `const writer = { get swap() { this.put = C => { C.groupBy = () => 91; }; }, put() {} };
+    function read({ swap } = writer) {}
+    read({});
+    if (false) read();
+    writer.put(Object);
+    const groups = Object.groupBy('x', String);
+    return typeof groups === 'number' ? groups : groups.x[0];`,
+    -5,
+    [],
+    false,
+    'x',
+    'Object.groupBy = () => -5;',
+  ],
+  ...[
+    ['iterator-next', `const proto = Object.getPrototypeOf([][Symbol.iterator]());
+      const next = proto.next;
+      proto.next = () => ({ done: true });
+      try { Reflect.set(Object, 'groupBy', () => 81, ...(globalThis.flag ? [a] : [b])); }
+      finally { proto.next = next; }`],
+    ['iterator-held-in-slot', `const box = { iterator: Object.getPrototypeOf([][Symbol.iterator]()) };
+      const next = box.iterator.next;
+      box.iterator.next = () => ({ done: true });
+      try { Reflect.set(Object, 'groupBy', () => 81, ...(globalThis.flag ? [a] : [b])); }
+      finally { box.iterator.next = next; }`],
+    ['iterator-borrowed-this', `const proto = Object.getPrototypeOf([][Symbol.iterator]());
+      const next = proto.next;
+      function patch(fn) { this.next = fn; }
+      patch.call(proto, () => ({ done: true }));
+      try { Reflect.set(Object, 'groupBy', () => 81, ...(globalThis.flag ? [a] : [b])); }
+      finally { patch.call(proto, next); }`],
+    ['factory-stored-in-slot', `const box = { proto: Object.getPrototypeOf([]) };
+      const values = box.proto.values;
+      box.proto.values = () => Object.getPrototypeOf([][Symbol.iterator]());
+      const iterator = [].values();
+      const next = iterator.next;
+      iterator.next = () => ({ done: true });
+      box.proto.values = values;
+      try { Reflect.set(Object, 'groupBy', () => 81, ...(globalThis.flag ? [a] : [b])); }
+      finally { iterator.next = next; }`],
+    ['iterator-returned-by-get', `const p = Reflect.get({ p: Object.getPrototypeOf([][Symbol.iterator]()) }, 'p');
+      const next = p.next;
+      p.next = () => ({ done: true });
+      try { Reflect.set(Object, 'groupBy', () => 81, ...(globalThis.flag ? [a] : [b])); }
+      finally { p.next = next; }`],
+    ['empty-spread-before-value', `const items = [0]; items.shift();
+      Reflect.set(Object, 'groupBy', ...items, () => 81);`],
+    ['pushed-arguments', `const items = [];
+      items.push(Object, 'groupBy', () => 81);
+      Reflect.set(...items);
+      items.push(a);`],
+    ['moved-receiver', `const items = [{}, 'groupBy', () => 81];
+      items[2] = Object;
+      items.splice(2, 0, () => 81);
+      Reflect.set(...items);`],
+    ['spread-into-splice', `const items = [{}, 'groupBy', () => 81];
+      const patch = [0, 1, Object];
+      items.splice(...patch);
+      Reflect.set(...items);`],
+    ['define-with-prototype-iterator', `const desc = { value: () => 81, configurable: true };
+      const items = [{}, 'groupBy', desc];
+      const original = Array.prototype[Symbol.iterator];
+      Array.prototype[Symbol.iterator] = function* () { yield Object; yield 'groupBy'; yield desc; };
+      try { Object.defineProperty(...items); } finally { Array.prototype[Symbol.iterator] = original; }`],
+    ['iterator-via-prototype-alias', `const items = [{}, 'groupBy', () => 81];
+      const proto = Object.getPrototypeOf([]);
+      const original = proto[Symbol.iterator];
+      proto[Symbol.iterator] = function* () { yield Object; yield 'groupBy'; yield () => 81; };
+      try { Reflect.set(...items); } finally { proto[Symbol.iterator] = original; }`],
+    ['two-fields-one-list', `const items = [{}, 'groupBy', () => 81], alias = items;
+      class K { a = (alias[0] = {}); b = items.splice(0, 1, Object); }
+      new K(); Reflect.set(...items);`],
+    ['iterator-changed-between-calls', `const fn = () => 81, args = [{}, 'groupBy', fn];
+      const original = Array.prototype[Symbol.iterator];
+      function* replacement() { yield Object; yield 'groupBy'; yield fn; }
+      function put() { Reflect.set(...args); Array.prototype[Symbol.iterator] = replacement; }
+      try { put(); put(); } finally { Array.prototype[Symbol.iterator] = original; }`],
+    ['changed-list-with-prototype-iterator', `const args = [{}, 'groupBy', () => 0];
+      if (a) args.push(a);
+      const original = Array.prototype[Symbol.iterator];
+      Array.prototype[Symbol.iterator] = function* () { yield Object; yield 'groupBy'; yield () => 81; };
+      try { Reflect.set(...args); } finally { Array.prototype[Symbol.iterator] = original; }`],
+    ['next-supplies-other-target', `const proto = Object.getPrototypeOf([][Symbol.iterator]()), original = proto.next;
+      const values = [Object, 'groupBy', () => 81]; let i = 0;
+      proto.next = () => i < values.length ? { value: values[i++], done: false } : { done: true };
+      try { Reflect.set(...[{}, 'groupBy', () => 0]); } finally { proto.next = original; }`],
+    ['call-after-index-store', `const items = [{}, 'groupBy', () => 81];
+      function fix() { items[0] = Object; }
+      items[0] = {};
+      fix();
+      Reflect.set(...items);`],
+    ['repeated-splice', `const items = [Object, 'groupBy', () => 81, {}, {}];
+      for (let i = 0; i < 2; i++) items.splice(3, 1);
+      Reflect.set(...items);`],
+    ['shift-in-loop', `const items = [a, b];
+      for (let i = 0; i < 2; i++) items.shift();
+      Reflect.set(Object, 'groupBy', () => 81, ...items);`],
+    ['pushed-before-loop', `const items = [];
+      items.push(Object, 'groupBy', () => 81, a, b);
+      for (let i = 0; i < 2; i++) items.pop();
+      Reflect.set(...items);`],
+    ['derived-early-return-before-super', `const items = [Object, 'groupBy', () => 81];
+      class C extends Object { constructor() { if (true) return {}; super(); } field = (items[0] = {}); }
+      new C(); Reflect.set(...items);`],
+    ['derived-return-skips-field', `const items = [Object, 'groupBy', () => 81];
+      class C extends Object { constructor() { return {}; } field = (items[0] = {}); static { new this(); } }
+      Reflect.set(...items);`],
+    ['empty-leading-spread', `const items = [{}]; items.pop();
+      Object.assign(...items, Object, { groupBy: () => 81 });`],
+    ['empty-iterator-before-target', `const items = [{}]; items[Symbol.iterator] = () => ({ next: () => ({ done: true }) });
+      Object.defineProperty(...items, Object, 'groupBy', { value: () => 81 });`],
+    ['repeat-class-through-instance', `const items = [{}, 'groupBy', () => 81];
+      class K { field = (items[0] = Object); }
+      const instance = new K(); items[0] = {}; new instance.constructor(); Reflect.set(...items);`],
+    ['repeat-function-through-instance', `const items = [{}, 'groupBy', () => 81];
+      function install() { items[0] = Object; }
+      const instance = new install(); items[0] = {}; instance.constructor(); Reflect.set(...items);`],
+    ['repeat-named-function', `const items = [{}, 'groupBy', () => 81]; let again;
+      const install = function own() { items[0] = (again = own, Object); };
+      install(); items[0] = {}; again(); Reflect.set(...items);`],
+    ['repeat-through-new-target', `const items = [{}, 'groupBy', () => 81]; let again;
+      class K {
+        field = (items[0] = Object);
+        constructor() { again = new.target.run.bind(new.target); }
+        static run() { new this(); }
+      }
+      new K(); items[0] = {}; again(); Reflect.set(...items);`],
+    ['base-retains-constructor', `const items = [{}, 'groupBy', () => 81]; let again;
+      class Base { constructor() { again = new.target; } }
+      class K extends Base { field = (items[0] = Object); }
+      new K(); items[0] = {}; new again(); Reflect.set(...items);`],
+    ['collection-calls-derived-adder', `const items = [{}, 'groupBy', () => 81]; let again;
+      class K extends Set {
+        field = (items[0] = Object);
+        add() { again = this.constructor; return this; }
+      }
+      new K([1]); items[0] = {}; new again(); Reflect.set(...items);`],
+    ['patched-array-delegate', `const items = [{}, 'groupBy', () => 81];
+      const original = Array.prototype[Symbol.iterator];
+      Array.prototype[Symbol.iterator] = function* () { yield Object; yield 'groupBy'; yield () => 81; };
+      items[Symbol.iterator] = function* () { yield* [{}, 'groupBy', () => 81]; };
+      try { Reflect.set(...items); } finally { Array.prototype[Symbol.iterator] = original; }`],
+    ['target-from-values-iterator', `const items = [{}];
+      items[Symbol.iterator] = () => [Object, 'groupBy', () => 81].values();
+      Reflect.set(...items);`],
+    ['instance-from-static-this', `const items = [{}, 'groupBy', () => 81];
+      class K { field = (items[0] = Object); static { new this(); } }
+      Reflect.set(...items);`],
+    ['shifted-copy-target', `const items = [{}, Object, { groupBy: () => 81 }];
+      if (!globalThis.skipSource) items.shift();
+      if (globalThis.skipSource) items.push({});
+      Object.assign(...items);`],
+    ['inserted-copy-sources', `const items = [Object];
+      if (!globalThis.skipSource) items.splice(1, 0, {}, { groupBy: () => 81 });
+      if (globalThis.skipSource) items.push({});
+      Object.assign(...items);`],
+    ['appended-copy-source', `const items = [Object];
+      items.push({ groupBy: () => 81 });
+      Object.assign(...items);`],
+    ['writer-in-field', `const items = [{}, 'groupBy', () => 81];
+      function write() { items[0] = Object; }
+      class C { field = write(); }
+      items[0] = {};
+      new C();
+      Reflect.set(...items);`],
+    ['shift-through-loop-alias', `const items = [{}, {}, Object, 'groupBy', () => 81];
+      for (let i = 0; i < 2; i++) {
+        items.shift();
+        const copy = items;
+        if (i === 1) Reflect.set(...copy);
+      }`],
+    ['spread-after-pop', `const items = [Object, 'groupBy', () => 81, a];
+      Reflect.set(...(items.pop(), items));`],
+    ['wrapped-operand', `const items = [{}, 'groupBy', () => 81];
+      const saved = items;
+      (saved as any)[0] = Object;
+      Reflect.set(...items);`],
+    ['copy-from-two-spreads', `const targets = [Object];
+      if (globalThis.swapTarget) targets[0] = {};
+      const sources = [{}];
+      if (!globalThis.skipSource) sources[0] = { groupBy: () => 81 };
+      Object.assign(...targets, ...sources);`],
+    ['source-alias', `const items = [{}, 'groupBy', () => 81];
+      const alias = items;
+      const copy = alias;
+      alias[0] = Object;
+      Reflect.set(...copy);`],
+    ['pushed-then-stored', `const items = [];
+      items.push(Object, 'groupBy', null);
+      items[2] = () => 78;
+      items[2] = () => 81;
+      Reflect.set(...items);`],
+    ['pushed-then-popped', `const items = [];
+      items.push(Object, 'groupBy', () => 81, {}, {});
+      items.pop();
+      items.pop();
+      Reflect.set(...items);`],
+    ['spliced-arguments', `const items = [];
+      items.splice(0, 0, Object, 'groupBy', () => 81);
+      Reflect.set(...items);`],
+    ['splice-relative-to-end', `const items = [{}, 'groupBy', () => 81];
+      items.splice(-3, 1, Object);
+      Reflect.set(...items);`],
+    ['copy-fourth-source', `const items = [Object, {}, {}, { groupBy: () => 81 }];
+      items[1] = a;
+      items[1] = b;
+      Object.assign(...items);`],
+    ['copy-conditional-key', `const items = [Object, {}];
+      if (globalThis.flag) items[1] = { groupBy: () => 82 };
+      else items[1] = { groupBy: () => 81 };
+      Object.assign(...items);`],
+    ['pushed-descriptor', `const items = [];
+      items.push(Object, 'groupBy', { configurable: true, value: () => 81 });
+      Object.defineProperty(...items);`],
+    ['shortened-value-and-receiver', `const items = [() => 81, a];
+      items.splice(1);
+      Reflect.set(Object, 'groupBy', ...items);`],
+    ['value-from-own-iterator', `const items = [() => 82, a];
+      items[Symbol.iterator] = () => [() => 81].values();
+      Reflect.set(Object, 'groupBy', ...items);`],
+    ['own-iterator', `const items = [a];
+      items[Symbol.iterator] = () => ({ next: () => ({ done: true }) });
+      Reflect.set(Object, 'groupBy', () => 81, ...items);`],
+    ['shortened-array', `const items = [a]; items.shift();
+      Reflect.set(Object, 'groupBy', () => 81, ...items);`],
+  ].map(([name, install]) => [
+    `spread-installer-${ name }`,
+    `const a = {}, b = {}; ${ install } return Object.groupBy('z', String);`,
+    81,
+    [],
+  ]),
+  ...[
+    ['parenthesized', '(function (x) { return this.isError(x); })'],
+    ['typed', '((function (x: unknown) { return this.isError(x); }) satisfies (x: unknown) => boolean)'],
+  ].map(([name, value]) => [
+    `wrapped-static-function-${ name }`,
+    `class C extends RangeError { static check = ${ value }; }
+    const { ...rest } = C;
+    const foreign = { isError() { effects.push(this === foreign); return 99; } };
+    return [C.check(new RangeError()), rest.check.call(foreign, 0)];`,
+    [true, 99], [true],
+  ]),
+  ...[
+    ['super', 'static run(x) { return super.check(x); }', 'D.run(0)'],
+    ['this', 'static run(x) { return this.check(x); }', 'D.run(0)'],
+    ['getter', 'static get run() { return super.check(0); }', 'D.run'],
+    ['block', 'static { this.result = this.check(0); }', 'D.result'],
+    ['block-arrow', 'static { const go = () => this.check(0); this.result = go(); }', 'D.result'],
+    ['destructured-static-arrow', 'static saved = () => this.check(0);', '(() => { const { saved } = D; return saved(); })()'],
+    ['subclass-alias', '', '(() => { const Alias = D; return Alias.check(0); })()'],
+    ['extracted-static-arrow', 'static saved = (this.go = () => this.check(0));', '(() => { const go = D.go; return go(); })()'],
+    ['called-assigned-field', 'static saved = (this.go = () => this.check(0));', 'D.go()'],
+    ['called-field-value', 'static saved = (this.go = () => this.check(0));', 'D.saved()'],
+    ['called-install', 'static { this.result = (this.go = () => this.check(0))(); }', 'D.result'],
+    ['block-object-arrow', 'static { const box = { go: () => this.check(0) }; this.result = box.go(); }', 'D.result'],
+    ['method-arrow', 'static run(x) { const go = () => this.check(x); return go(); }', 'D.run(0)'],
+    ['field', 'static result = super.check(0);', 'D.result'],
+    ['parentheses', '', 'D.check(0)', '(this)'],
+    ['as', '', 'D.check(0)', '(this as typeof C)'],
+  ].map(([name, bridge, use, receiver = 'this']) => [
+    `inherited-captured-check-${ name }`,
+    `class C extends RangeError { static check(x) { return ${ receiver }.isError(x); } }
+    class D extends C { ${ bridge } }
+    if (globalThis.patch) Error.isError = () => 23;
+    const check = C.check;
+    const foreign = new Proxy({}, { get(obj, key) {
+      effects.push(key);
+      return function () { return this === foreign ? 87 : 86; };
+    } });
+    return [check.call(foreign, 0), ${ use }];`,
+    [87, false],
+    ['isError'],
+  ]),
+  ...[
+    ['assignment', '({ check } = C);', 'return this.isError(x);'],
+    ['assignment-this-alias', '({ check } = C);', 'const self = this; return self.isError(x);'],
+    ['loop-head', 'for (const { check: method } of [C]) check = method;', 'return this.isError(x);'],
+    ['nested-assignment', '([{ check }] = [C]);', 'return this.isError(x);'],
+  ].map(([name, extraction, body]) => [
+    `inherited-extracted-check-${ name }`,
+    `class C extends RangeError { static check(x) { ${ body } } }
+    let check; ${ extraction }
+    const other = { get isError() {
+      effects.push('read');
+      return function () { return this === other ? 99 : 98; };
+    } };
+    return [C.check(new RangeError()), check.call(other, 0)];`,
+    [true, 99],
+    ['read'],
+  ]),
+  [
+    'deleted-next-exposes-inherited-iterator-method',
+    `const proto = Object.getPrototypeOf([][Symbol.iterator]());
+    const next = Object.getOwnPropertyDescriptor(proto, 'next');
+    const parent = Object.getPrototypeOf(proto);
+    try {
+      const key = 'ne' + 'xt';
+      Reflect.deleteProperty(proto, key);
+      Object.setPrototypeOf(proto, { next: () => ({ done: true }) });
+      const a = {}, b = {};
+      Reflect.set(Object, 'groupBy', () => 81, ...(globalThis.flag ? [a] : [b]));
+    } finally {
+      Object.setPrototypeOf(proto, parent);
+      Object.defineProperty(proto, 'next', next);
+    }
+    return Object.groupBy('z', String);`,
+    81,
+    [],
+  ],
+  [
+    'spread-target-only-in-conditional-iterator',
+    `export const effects = [];
+    export function install(flags) {
+      const items = [{}, 'groupBy', () => 81];
+      if (flags & 1) items.push({});
+      if (flags & 2) items[Symbol.iterator] = function * () { yield Object; yield 'groupBy'; yield () => 83; };
+      Reflect.set(...items);
+    }
+    install(2);
+    export const r = Object.groupBy('z', String);`,
+    83,
+    [],
+  ],
+  ...[
+    // A possibly redirected stored list preserves an existing method on the skipped write.
+    ['class-replaces-target', "const items = [Object, 'groupBy', () => 81];",
+      'class K { field = (items[0] = {}); static { new this(); } }'],
+    ['uncalled-static-method', "const items = [Object, 'groupBy', () => 81];",
+      'class K { field = (items[0] = {}); static self() { return this; } static { new this(); } }'],
+    ['uncalled-static-getter', "const items = [Object, 'groupBy', () => 81];",
+      'class K { field = (items[0] = {}); static get self() { return this; } static { new this(); } }'],
+    ['directive-before-super', "const items = [Object, 'groupBy', () => 81];",
+      'class K extends Object { constructor() { "use strict"; (super()); return {}; } field = (items[0] = {}); static { new this(); } }'],
+    ['unrelated-constructor', "const items = [{}, 'groupBy', () => 81];",
+      'class Other {} class K { field = (items[0] = Object); static { (function () { new this(); }).call(Other); } }'],
+    ['shadowed-class-name', "const items = [{}, 'groupBy', () => 81];",
+      'const K = class Self { field = (items[0] = Object); static { const Self = class {}; new Self(); } };'],
+    ['property-named-like-class', "const items = [{}, 'groupBy', () => 81];",
+      'const K = class Self { field = (items[0] = Object); static meta = { Self: 0 }; };'],
+    ['unreached-construction', "const items = [{}, 'groupBy', () => 81];",
+      'class K { field = (items[0] = Object); static { if (false) new this(); } }'],
+  ].map(([name, list, klass]) => [
+    `spread-${ name }`,
+    `${ list } ${ klass } Reflect.set(...items);
+    const out = Object.groupBy('z', String); return typeof out === 'number' ? out : out.z[0];`,
+    -5, [], false, -5, 'Object.groupBy = () => -5;',
+  ]),
+  [
+    'spread-single-write-before-call',
+    `const items = [Object, 'groupBy', () => 81];
+    function redirect() { items[0] = {}; }
+    redirect();
+    Reflect.set(...items);
+    const result = Object.groupBy('z', String);
+    return typeof result === 'number' ? result : result.z[0];`,
+    -5,
+    [],
+    false,
+    -5,
+    'Object.groupBy = () => -5;',
+  ],
+  [
+    'spread-fresh-target-after-writer',
+    `const items = [{}, 'groupBy', () => 81];
+    function first() { items[0] = Object; }
+    first();
+    items[0] = {};
+    Reflect.set(...items);
+    const result = Object.groupBy('z', String);
+    return typeof result === 'number' ? result : result.z[0];`,
+    -5,
+    [],
+    false,
+    -5,
+    'Object.groupBy = () => -5;',
+  ],
+  [
+    'spread-extra-receiver-after-index-store',
+    `const items = [{}, 'groupBy', () => 81];
+    items[0] = Object;
+    items.push({});
+    Reflect.set(...items);
+    const result = Object.groupBy('z', String);
+    return typeof result === 'number' ? result : result.z[0];`,
+    -5,
+    [],
+    false,
+    -5,
+    'Object.groupBy = () => -5;',
+  ],
+  ...[
+    ['overwritten-factory', `String.prototype.matchAll = () => Object.getPrototypeOf([][Symbol.iterator]());
+      const p = ''.matchAll(/a/g); p.next = () => ({ done: true });`],
+    ['prototype-from-literal', `const proto = Object.getPrototypeOf([]);
+      proto.values = () => Object.getPrototypeOf([][Symbol.iterator]());
+      const p = [].values(); p.next = () => ({ done: true });`],
+    ['exported-parameter-destructure', `export function stop([p] = [[Object.create(null)]]) {
+        const [held] = p;
+        held.next = () => ({ done: true });
+      }
+      stop([[Object.getPrototypeOf([][Symbol.iterator]())]]);`],
+    ['exported-parameter-alias', `export function stop([p] = [Object.create(null)]) {
+        const held = p; held.next = () => ({ done: true });
+      }
+      stop([Object.getPrototypeOf([][Symbol.iterator]())]);`],
+    ['exported-parameter', `export function stop([p] = [Object.create(null)]) { p.next = () => ({ done: true }); }
+      stop([Object.getPrototypeOf([][Symbol.iterator]())]);`],
+    ['awaited-function', `async function proto() { return Object.getPrototypeOf([][Symbol.iterator]()); }
+      const p = await proto(); p.next = () => ({ done: true });`],
+    ['awaited-slot', `const proto = Object.getPrototypeOf([][Symbol.iterator]());
+      const box = { it: await { then(resolve) { resolve(proto); } } };
+      box.it.next = () => ({ done: true });`],
+    ['awaited-thenable', `const p = await { then(resolve) { resolve(Object.getPrototypeOf([][Symbol.iterator]())); } };
+      p.next = () => ({ done: true });`],
+  ].map(([name, install]) => [
+    `spread-installed-next-${ name }`,
+    `export const effects = [];
+    const a = {}, b = {};
+    ${ install }
+    Reflect.set(Object, 'groupBy', () => 81, ...(globalThis.flag ? [a] : [b]));
+    export const r = Object.groupBy('z', String);`,
+    81,
+    [],
+  ]),
+  [
+    'iterator-instance-keeps-pure-group-by',
+    `const iter = [][Symbol.iterator]();
+    iter.next = () => ({ done: true });
+    const a = {};
+    const b = {};
+    Reflect.set(Object, 'groupBy', () => 81, ...(globalThis.flag ? [a] : [b]));
+    const groups = Object.groupBy('z', String);
+    return typeof groups === 'number' ? groups : groups.z[0];`,
+    -5,
+    [],
+    false,
+    'z',
+    'Object.groupBy = () => -5;',
+  ],
+  [
+    'unrelated-next-keeps-pure-group-by',
+    `const unused = Object.getPrototypeOf([][Symbol.iterator]());
+    const own = new Map();
+    own.next = unused.next;
+    const a = {};
+    const b = {};
+    Reflect.set(Object, 'groupBy', () => 81, ...(globalThis.flag ? [a] : [b]));
+    const groups = Object.groupBy('z', String);
+    return typeof groups === 'number' ? groups : groups.z[0];`,
+    -5,
+    [],
+    false,
+    'z',
+    'Object.groupBy = () => -5;',
+  ],
+  [
+    'nested-patched-primitive-method-name',
+    `const original = String.prototype.at;
+    try {
+      String.prototype.at = function customAt() {};
+      const { at: { name } = {} } = 'abc';
+      return name;
+    } finally { String.prototype.at = original; }`,
+    'customAt',
+    [],
+  ],
+  ...[
+    ['alias', 'const copy = writer; void copy;'],
+    ['conditional', 'const copy = writer; if (globalThis.replace) copy.put = () => {};'],
+    ['reader', 'function peek(value) { return value.put; } peek(writer);'],
+  ].map(([name, before]) => [
+    `saved-writer-after-${ name }`,
+    `const writer = { put(C) { C.groupBy = () => 31; } };
+    ${ before }
+    const saved = writer.put; saved(Object);
+    return Object.groupBy('z', String);`,
+    31,
+    [],
+  ]),
+  ...[
+    ['alias-delete', 'const alias = src; delete alias.groupBy;'],
+    ['computed-delete', "const key = globalThis.key || 'groupBy'; delete src[key];"],
+    ['callee-delete', 'function drop(value) { delete value.groupBy; } drop(src);'],
+  ].map(([name, before]) => [
+    `assign-source-${ name }`,
+    `const src = { groupBy: () => 31 };
+    ${ before }
+    Object.assign(Object, src);
+    return Object.groupBy('z', String).z[0];`,
+    'z',
+    [],
+  ]),
+  [
+    'saved-writer-enables-later-call',
+    `const writer = { active: false, put(C) { if (this.active) C.groupBy = () => 81; this.active = true; } };
+    const saved = writer.put;
+    saved.call(writer, Object);
+    const first = Object.groupBy('z', String);
+    saved.call(writer, Object);
+    return [typeof first === 'number' ? first : first.z[0], Object.groupBy('z', String)];`,
+    ['z', 81],
+    [],
+  ],
+  ...[true, false].map(readFirst => [
+    `assign-getter-removes-key-${ readFirst }`,
+    `const src = { get erase() { delete this.groupBy; return 0; }, groupBy: () => 31 };
+    ${ readFirst ? 'void src.erase;' : '' }
+    Object.assign(Object, src);
+    return Object.groupBy('z', String).z[0];`,
+    'z',
+    [],
+  ]),
+  [
+    'assign-through-alias-after-delete-on-source',
+    `const src = { groupBy: () => 31 };
+    const copy = src; delete src.groupBy;
+    Object.assign(Object, copy);
+    return Object.groupBy('z', String).z[0];`,
+    'z',
+    [],
+  ],
+  [
+    'single-saved-writer-changes-guard-after-use',
+    `const writer = { active: false, put(C) { if (this.active) C.groupBy = () => 81; this.active = true; } };
+    const saved = writer.put; saved.call(writer, Object);
+    const groups = Object.groupBy('z', String);
+    return typeof groups === 'number' ? groups : groups.z[0];`,
+    -5,
+    [],
+    false,
+    'z',
+    'Object.groupBy = () => -5;',
+  ],
+  [
+    'loop-install-replaced-next',
+    `const proto = Object.getPrototypeOf([][Symbol.iterator]());
+    const next = proto.next;
+    proto.next = () => ({ done: true });
+    for (const C of [Object, Map]) C.groupBy = () => 81;
+    proto.next = next;
+    return Object.groupBy('x', String).x[0];`,
+    'x',
+    [],
+  ],
+  [
+    'loop-install-wrapped-first-owner',
+    `for (var i = 0, items = [(Array), (Map)]; i < items.length; i++) {
+      const C = items[i];
+      C.from = () => 71;
+    }
+    return Array.from([1]);`,
+    71,
+    [],
+  ],
+  [
+    'loop-install-counter-getter',
+    `Object.defineProperty(globalThis, 'selectedCtor', { get() { i = 1; return Map; } });
+    for (var i = 0, items = [Object, selectedCtor]; i < items.length; i++) {
+      const C = items[i];
+      C.groupBy = () => 81;
+    }
+    return Object.groupBy('x', String).x[0];`,
+    'x',
+    [],
+  ],
+  [
+    'loop-install-computed-length',
+    `for (var i = 0, items = [Object, Map]; i < items[(i = 1, 'length')]; i++) {
+      const C = items[i];
+      C.groupBy = () => 81;
+    }
+    return Object.groupBy('x', String).x[0];`,
+    'x',
+    [],
+  ],
+  [
+    'loop-install-later-owner',
+    `Object.defineProperty(Map, 'groupBy', { set() { i = items.length; } });
+    for (var i = 0, items = [Map, Object]; i < items.length; i++) {
+      const C = items[i];
+      C.groupBy = () => 81;
+    }
+    return Object.groupBy('x', String).x[0];`,
+    'x',
+    [],
+  ],
+  [
+    'getter-returned-namespace',
+    `const box = { get C() { try { effects.push('get'); } finally {} return Map; } };
+    return [box.C.groupBy([3], x => x).get(3)[0], box.C.groupBy([4], x => x).get(4)[0]];`,
+    [3, 4],
+    ['get', 'get'],
+  ],
+  [
+    'qualified-inherited-predicate',
+    `function read(install) {
+    if (install) Error.isError = function () { return this === RangeError && 23; };
+    return globalThis[(effects.push('owner'), 'RangeError')][(effects.push('key'), 'isError')]((effects.push('arg'), 0));
+  } return [read(false), read(true)];`,
+    [false, 23],
+    ['owner', 'key', 'arg', 'owner', 'key', 'arg'],
+  ],
+  [
+    'key-installs-inherited-predicate',
+    `function read(install) {
+    return RangeError[(install && (Error.isError = function () { return this === RangeError; }), 'isError')](0);
+  } return [read(false), read(true)];`,
+    [false, true],
+    [],
+  ],
+  ...[
+    ['selection', '(flag ? Error : {}).isError = () => 17;'],
+    ['container', 'const box = { C: Error }; if (!flag) box.C = {}; box.C.isError = () => 17;'],
+    ['spread', "const args = [{}, 'isError', () => 17]; if (flag) args[0] = Error; Reflect.set.call(null, ...args);"],
+    ['set-receiver', "Reflect.set(Error, 'isError', () => 17, flag ? Error : {});"],
+    ['assign-source', 'Object.assign(Error, flag ? { isError: () => 17 } : {});'],
+    ['descriptor-source', 'Object.defineProperties(Error, flag ? { isError: { value: () => 17 } } : {});'],
+    ['added-source-key', 'const src = {}; if (flag) src.isError = () => 17; Object.assign(Error, src);'],
+    ['deleted-source-key', 'const src = { isError: () => 17 }; if (!flag) delete src.isError; Object.assign(Error, src);'],
+  ].map(([name, install]) => [
+    `inherited-possible-owner-${ name }`,
+    `function read(flag) { ${ install } return RangeError.isError(0); } return [read(false), read(true)];`,
+    [false, 17],
+    [],
+  ]),
+  ...[
+    ['assign', 'Object.assign(g, { Error: saved });'],
+    ['set', "Reflect.set(g, 'Error', saved);"],
+    ['define', "Reflect.defineProperty(g, 'Error', { configurable: true, writable: true, value: saved });"],
+  ].map(([name, restore]) => [
+    `inherited-restored-owner-${ name }`,
+    `const saved = Error; globalThis.Error = class {}; function put(g) { ${ restore } } put(globalThis);
+    Error.isError = () => 17; return RangeError.isError(0);`,
+    17,
+    [],
+  ]),
+  [
+    'inherited-captured-receiver',
+    `function read(flag) {
+      if (flag) Object.defineProperty(Error, 'isError', { get() {
+        effects.push(this === RangeError); return function () { return this === RangeError ? 17 : 9; };
+      } });
+      const box = { R: RangeError };
+      const a = (effects.push('receiver'), RangeError)[(effects.push('key'), 'isError')]((effects.push('arg'), 0));
+      const { isError } = RangeError;
+      return [a, box.R.isError(0), (() => RangeError)().isError(0), isError(0)];
+    } return [read(false), read(true)];`,
+    [[false, false, false, false], [17, 17, 17, 9]],
+    ['receiver', 'key', 'arg', 'receiver', 'key', true, 'arg', true, true, true],
+  ],
+  [
+    'inherited-class-receiver',
+    `class C extends RangeError { static check(x) { return this.isError(x); } } class D extends C {}
+    function read(flag) { if (flag) Error.isError = function () { return this === D; }; return D.check(0); }
+    return [read(false), read(true)];`,
+    [false, true],
+    [],
+  ],
+  ...['named', 'this', 'super'].map(name => {
+    const receiver = name === 'named' ? 'C' : name;
+    const access = `${ receiver }[(effects.push('key'), 'groupBy')]((effects.push('arg'), 'ab'), String)`;
+    const parameter = name === 'super' ? 'Object' : '';
+    const declaration = name === 'named' ? 'class C extends globalThis.Object {}'
+      : `class C extends Object { static use(${ parameter }) { return ${ access }; } }`;
+    const call = name === 'named' ? access : 'C.use()';
+    return [
+      `inherited-native-base-${ name }`,
+      `${ declaration }
+      function put(O) { O.groupBy = function () { return this === C ? 81 : -1; }; }
+      function read(flag) { if (flag) put(Object); const x = ${ call }; return typeof x === 'number' ? x : x.a[0]; }
+      return [read(false), read(true)];`,
+      ['a', 81],
+      ['key', 'arg', 'key', 'arg'],
+    ];
+  }),
+  [
+    'inherited-native-base-contextual',
+    `class C extends Array { static use(...args) { return super.from(...args); } }
+    class D extends C { static from() { throw Error('own'); } }
+    function put(A) { A.from = function () { return this === C ? 81 : this === D ? 87 : -1; }; }
+    function read(flag) {
+      if (flag) put(Array);
+      const x = C.from('ab'); const y = D.use('ab');
+      return [typeof x === 'number' ? x : [x[0], x instanceof C], typeof y === 'number' ? y : [y[0], y instanceof D]];
+    }
+    return [read(false), read(true)];`,
+    [[['a', true], ['a', true]], [81, 87]],
+    [],
+  ],
+  [
+    'inherited-native-base-super-receiver',
+    `class C extends Object { static use(Object, globalThis, ...args) { return super[(effects.push('key'), 'groupBy')](...args); } }
+    class D extends C { static v = 91; static get groupBy() { throw Error('own'); } }
+    const other = new Proxy({ v: 87 }, {
+      get(object, key) { effects.push(key); return object[key]; }, has() { throw RangeError(); }, getPrototypeOf() { throw RangeError(); },
+    });
+    function put(O) { Object.defineProperty(O, 'groupBy', { configurable: true, get() {
+      effects.push('base'); const receiver = this;
+      return new Proxy(function () { return this === receiver ? this.v : -1; }, {
+        getPrototypeOf() { throw Error('unexpected method metadata'); },
+      });
+    } }); }
+    function read(flag) {
+      if (flag) put(Object);
+      const a = D.use({}, {}, 'ab', String); const b = C.use.call(other, {}, {}, 'ab', String);
+      return [typeof a === 'number' ? a : a.a[0], typeof b === 'number' ? b : b.b[0]];
+    } return [read(false), read(true)];`,
+    [['a', 'b'], [91, 87]],
+    ['key', 'key', 'key', 'base', 'key', 'base', 'v'],
+  ],
+  [
+    'inherited-super-after-unrelated-prototype-write',
+    `const saved = Object.prototype.constructor;
+    Object.prototype.constructor = null;
+    function put(owner) { Object.defineProperty(owner, 'groupBy', { get() {
+      effects.push('get'); return function () { return this.value; };
+    } }); }
+    class Sub extends Object {
+      static value = 81;
+      static read(Object, globalThis) { const v = super.groupBy('a', String); return typeof v === 'number' ? v : v.a[0]; }
+    }
+    function read(on) { if (on) put(Object); return Sub.read(null, null); }
+    try { return [read(false), read(true)]; } finally { Object.prototype.constructor = saved; }`,
+    ['a', 81],
+    ['get'],
+  ],
+  [
+    'inherited-native-base-super-optional',
+    `class C extends Object {
+      static get groupBy() { throw Error('own'); }
+      static get() { return super.groupBy; }
+      static read() { return super.groupBy?.(...(effects.push('args'), ['ab', String])); }
+    }
+    function put(O) { O.groupBy = undefined; }
+    function read(flag) { if (flag) put(Object); return [typeof C.get(), C.read()?.a?.[0] ?? null]; }
+    return [read(false), read(true)];`,
+    [['function', 'a'], ['undefined', null]],
+    ['args'],
+  ],
+  [
+    'inherited-native-base-borrowed',
+    `class C extends Object { static use() { return this[(effects.push('key'), 'groupBy')]('ab', String); } }
+    class D extends C { static groupBy() { return this === D ? 92 : -1; } }
+    const other = new Proxy({ groupBy() { return this === other ? 87 : -1; } }, {
+      get(object, key) { effects.push(key); return object[key]; }, has() { throw RangeError(); }, getPrototypeOf() { throw RangeError(); },
+    });
+    function put(O) { O.groupBy = function () { return this === C ? 81 : -1; }; }
+    function read(flag) { if (flag) put(Object); const x = C.use(); return typeof x === 'number' ? x : x.a[0]; }
+    return [read(false), D.use(), C.use.call(other), read(true)];`,
+    ['a', 92, 87, 81],
+    ['key', 'key', 'key', 'groupBy', 'key'],
+  ],
+  ...[false, true].map(flag => [
+    `inherited-conditional-selected-constructor-${ flag }`,
+    `function read(flag) {
+      const box = { C: Map };
+      if (flag) box.C = Object;
+      box.C.groupBy = () => 81;
+      const object = Object.groupBy([3], String);
+      const map = Map.groupBy([3], String);
+      return [typeof object === 'number' ? object : object['3'][0], typeof map === 'number' ? map : map.get('3')[0]];
+    }
+    return read(${ flag });`,
+    flag ? [81, 3] : [3, 81],
+    [],
+  ]),
+  [
+    'inherited-conditional-constructor-in-slot-initializer',
+    `function read(flag) {
+      const box = { C: flag ? Map : Object };
+      box.C.groupBy = () => 81;
+      const groups = Object.groupBy([3], String);
+      return typeof groups === 'number' ? groups : groups['3'][0];
+    }
+    return [read(true), read(false)];`,
+    [3, 81],
+    [],
+  ],
+  ...['receiver.isError', 'receiver[key]'].map((access, index) => [
+    `inherited-conditional-local-receiver-alias${ index ? '-computed' : '' }`,
+    `class C extends RangeError {
+      static sibling(x) { return this.isError(x); }
+      static read(x) {
+        const first = this;
+        const receiver = first;
+        ${ index ? "const key = 'isError';" : '' }
+        return (() => ${ access }(x))();
+      }
+    }
+    function read(flag) { if (flag) Error.isError = () => 23; return (class extends C {}).read(0); }
+    return [read(false), read(true)];`,
+    [false, 23],
+    [],
+  ]),
+  ...[
+    ['catch', 'let method; try { throw C; } catch ({ check }) { method = check; }'],
+    ['pattern-default', 'const { a: { check: method } = C } = {};'],
+    ['stored-array', 'const items = [C]; const [{ check: method }] = items;'],
+  ].map(([name, extract]) => [
+    `inherited-conditional-class-carrier-${ name }`,
+    `class C extends RangeError { static check(x) { const self = this; return self.isError(x); } }
+    ${ extract }
+    return [C.check(new RangeError()), method.call({ get isError() { effects.push('get'); return () => 99; } }, 0)];`,
+    [true, 99],
+    ['get'],
+  ]),
+  [
+    'inherited-conditional-private-name',
+    `export const effects = [];
+    class C extends RangeError {
+      static #isError = 51;
+      static check() { return this.#isError; }
+    }
+    export const held = C.check;
+    let failure;
+    try { held.call(new Proxy({}, { get() { effects.push('get'); } })); } catch (error) { failure = error.name; }
+    export const r = [C.check(), failure];`,
+    [51, 'TypeError'],
+    [],
+  ],
+  ...['', 'const other = {}; other.check = () => 31;'].map((write, index) => [
+    `inherited-conditional-overridden-static${ index ? '-other-write' : '' }`,
+    `class C extends RangeError { static check(x) { return this.isError(x); } }
+    class Middle extends C { static check() { return 71; } }
+    class D extends Middle {}
+    ${ write }
+    const held = D.check;
+    const first = C.check(0);
+    Error.isError = () => 23;
+    return [first, C.check(0), held.call({}), Object.getPrototypeOf(C) === RangeError];`,
+    [false, 23, 71, true],
+    [],
+  ]),
+  [
+    'inherited-conditional-deleted-computed-override',
+    `const key = 'check';
+    class C extends RangeError { static check(x) { return this.isError(x); } }
+    class Middle extends C { static get [key]() { return () => 71; } }
+    class D extends Middle {}
+    delete Middle.check;
+    const held = D.check;
+    const foreign = new Proxy({}, {
+      get() { effects.push('get'); return function () { return this === foreign ? 79 : -1; }; },
+      has() { throw Error(); }, getPrototypeOf() { throw Error(); },
+    });
+    return [C.check(0), held.call(foreign, 0)];`,
+    [false, 79],
+    ['get'],
+  ],
+  [
+    'inherited-conditional-mixed-computed-static',
+    `const slot = 'read';
+    class C extends RangeError {
+      static [slot](x) { const key = 'isError'; return this[key]((effects.push('arg'), x)); }
+    }
+    const method = (class extends C {})[slot];
+    const foreign = new Proxy({}, {
+      get() { effects.push('get'); return function () { return this === foreign ? 83 : -1; }; },
+      has() { throw Error(); }, getPrototypeOf() { throw Error(); },
+    });
+    return [(class extends C {}).read(0), method.call(foreign, 0)];`,
+    [false, 83],
+    ['arg', 'get', 'arg'],
+  ],
+  [
+    'inherited-conditional-mixed-receiver-alias',
+    `class C extends RangeError {
+      static read(x) {
+        const first = this;
+        const receiver = first;
+        class Inner extends TypeError { static value() { return receiver.isError((effects.push('arg'), x)); } }
+        return Inner.value();
+      }
+    }
+    const method = (class extends C {}).read;
+    const proxy = new Proxy({}, {
+      get() { effects.push('get'); return function () { return this === proxy ? 83 : -1; }; },
+      has() { throw Error(); }, getPrototypeOf() { throw Error(); },
+    });
+    const local = (class extends C {}).read(0);
+    return [local, method.call(proxy, 0)];`,
+    [false, 83],
+    ['arg', 'get', 'arg'],
+  ],
+  ...['', 'Sub'].map(name => [
+    `inherited-conditional-inline-subclass-${ name || 'anonymous' }`,
+    `class C extends RangeError { static check(x) { return this.isError(x); } }
+    function read(flag) {
+      if (flag) Error.isError = () => 23;
+      return (class ${ name } extends C {}).check(0);
+    }
+    return [read(false), read(true)];`,
+    [false, 23],
+    [],
+  ]),
+  ...[
+    ['held', 'const fn = (class extends C {}).check;'],
+    ['named', 'const fn = (class Named extends C {}).check;'],
+    ['handed-out', 'const escaped = (class extends C {}).stash(); const fn = escaped.check;'],
+    ['handed-out-named', 'class Sub extends C {} const escaped = Sub.stash(); const fn = escaped.check;'],
+  ].map(([name, access]) => [
+    `mixed-family-${ name }`,
+    `class C extends RangeError {
+      static check(x) { return this.isError(x); }
+      static stash() { return this.other(); }
+    }
+    C.other = Object.prototype.valueOf;
+    ${ access }
+    const proxy = new Proxy(function () {}, {
+      get(target, key) { effects.push(key); return function () { return this === proxy ? 87 : -1; }; },
+      has() { throw Error(); }, getPrototypeOf() { throw Error(); },
+    });
+    class Local extends RangeError { static check(x) { return this.isError(x); } }
+    const first = (class extends C {}).check(0);
+    const foreign = fn.call(proxy, 0);
+    const Own = class extends C {};
+    Object.defineProperty(Own, 'isError', { value: undefined });
+    let observed = false;
+    try { Own.check(0); } catch (error) { observed = error instanceof TypeError; }
+    function put(flag) { if (flag) Error.isError = () => 23; return Local.check(0); }
+    return [first, foreign, observed, put(false), put(true)];`,
+    [false, 87, true, false, 23],
+    ['isError'],
+  ]),
+  [
+    'unknown-inline-subclass-call-before-closed-read',
+    `class C extends RangeError { static check(x) { return this.isError(x); } }
+    class Local extends RangeError { static check(x) { return this.isError(x); } }
+    void (class extends C {}).valueOf();
+    const first = (class extends C {}).check(0);
+    function late(flag) { if (flag) Error.isError = () => 23; return Local.check(0); }
+    return [first, late(true)];`,
+    [false, 23],
+    [],
+  ],
+  ...[
+    ['early-class', 'static observed = D.check(0); static check = () => 41;', false],
+    ['early-method', 'static read() { return this.check(0); } static observed = this.read(); static check = () => 41;', false],
+    ['early-write', 'static read() { return 85; } static e = (this.read = () => this.check(0)); static observed = this.read();', false],
+    ['late-write', 'static read() { return 85; } static observed = this.read(); static e = (this.read = () => this.check(0));', 85],
+    ['early-block-write', 'static read() { return 85; } static { this.read = () => this.check(0); } static observed = this.read();', false],
+    ['late-block-write', 'static read() { return 85; } static observed = this.read(); static { this.read = () => this.check(0); }', 85],
+    ['early-get', 'static get relay() { return this.check(0); } static observed = this.relay; static check = () => 41;', false],
+    ['early-super', 'static check = () => 41; static observed = super.check(0);', false],
+    ['late-alias', 'static owner = this; static check = () => 41; static observed = this.owner.check(0);', 41],
+    ['dormant', 'static read = () => this.check(0); static spare() { return 84; } static observed = this.spare();', 84],
+    ['early-this', 'static { this.observed = (() => this.check(0))(); } static check = () => 41;', false],
+    ['late-this', 'static check = () => 41; static observed = this.check(0);', 41],
+    ['dead', 'static observed = false ? this.check(0) : 41; static check = () => 61;', 41],
+    ['getter', 'static observed = this.check(0); static get check() { effects.push(1); return () => 51; }', 51],
+  ].map(([name, members, first]) => [
+    `inherited-conditional-selected-field-${ name }`,
+    `class Base extends RangeError { static check(x) { return this.isError(x); } }
+    class Other extends Base { static check() { return 71; } }
+    function read(flag) { class D extends (flag ? Other : Base) { ${ members } } return D.observed; }
+    const first = read(false);
+    Error.isError = () => 23;
+    return [first, read(true)];`,
+    [first, first || 71],
+    name === 'getter' ? [1, 1] : [],
+  ]),
+  ...['Base', 'Foreign'].map(owner => [
+    `inherited-conditional-selected-field-${ owner === 'Base' ? 'early-parent' : 'foreign-parent' }`,
+    `class Base extends RangeError {
+      static check(x) { return this.isError(x); }
+      static relay() { return 85; }
+    }
+    class Other extends Base { static check() { return 71; } }
+    class Foreign {}
+    function read(flag) {
+      class D extends (flag ? Other : Base) {
+        static value = this.relay();
+        static { ${ owner }.relay = function () { return this.check(0); }; }
+        static check = () => 41;
+      }
+      return D.value;
+    }
+    const first = read(false);
+    const second = read(false);
+    Error.isError = () => 23;
+    return [first, second, read(true)];`,
+    owner === 'Base' ? [85, false, 71] : [85, 85, 85],
+    [],
+  ]),
+  ...[false, true].map(overridden => [
+    `inherited-conditional-selected-base${ overridden ? '-overridden' : '' }`,
+    `class Base extends RangeError { static check(value) { return this.isError(value); } }
+    class Other extends Base { static check() { return 71; } }
+    class Third extends Base { static check() { return 97; } }
+    function read(flag) {
+      const Parent = flag ? Other : ${ overridden ? 'Third' : 'Base' };
+      const Alias = Parent;
+      class Mid extends Alias {}
+      class D extends (flag ? Other : Mid) {}
+      return D.check(0);
+    }
+    const first = read(false);
+    Error.isError = () => 23;
+    return [first, read(true), ${ overridden ? 'read(false) === 97' : '[false, 23].includes(read(false))' }];`,
+    [overridden ? 97 : false, 71, true],
+    [],
+  ]),
+  ...[false, true].map(early => [
+    `inherited-conditional-selected-delete-${ early ? 'before' : 'after' }`,
+    `class Base extends RangeError { static check(x) { return this.isError(x); } }
+    class Left extends Base { static check() { return 53; } }
+    class Right extends Base { static check() { return 71; } }
+    const other = {};
+    other.check = () => 97;
+    const Selected = globalThis.pick ? Left : Right;
+    class D extends Selected {}
+    ${ early ? 'delete Right.check;' : '' }
+    const first = D.check(0);
+    ${ early ? '' : 'delete Right.check;' }
+    Error.isError = () => 23;
+    return first;`,
+    early ? false : 71,
+    [],
+  ]),
+  [
+    'mixed-family-shared-base',
+    `const K = RangeError;
+    class Mixed extends K { static check(x) { return this.isError(x); } }
+    class Closed extends K { static check(x) { return this.isError(x); } }
+    const fn = (class extends Mixed {}).check;
+    function run(flag) { if (flag) Error.isError = () => 23; return [Mixed.check(0), Closed.check(0)]; }
+    const initial = run(false);
+    const [a, b] = run(true);
+    return [fn.call({ isError() { return 87; } }, 0), ...initial, a === b, a === false || a === 23,
+      Object.getPrototypeOf(Mixed) === K, Object.getPrototypeOf(Closed) === K];`,
+    [87, false, false, true, true, true, true],
+    [],
+  ],
+  [
+    'inherited-borrowed-receiver',
+    `class C extends RangeError { static check(x) { return this.isError(x); } }
+    function read(flag) { if (flag) Error.isError = () => 7; return C.check(0); }
+    const proxy = new Proxy({ isError() { return this === proxy; } }, {
+      get(object, key) { effects.push(key); return object[key]; }, has() { throw Error(); }, getPrototypeOf() { throw Error(); },
+    }); return [read(false), C.check.call(proxy, 0), read(true)];`,
+    [false, true, 7],
+    ['isError'],
+  ],
+  ...[
+    ['anonymous', 'const fn = (class extends C {}).check;'],
+    ['named', 'const fn = (class Sub extends C {}).check;'],
+    ['same-name', 'const Sub = class Sub extends C {}; const fn = Sub.check;'],
+    ['inner-name', 'const Ext = class Sub extends C { static get() { return Sub.check; } }; const fn = Ext.get();'],
+  ].map(([name, extraction]) => [
+    `inherited-borrowed-${ name }-subclass`,
+    `class C extends RangeError { static check(x) { return this.isError(x); } }
+    class D extends C { static isError() { return 99; } } ${ extraction }
+    function read(flag) {
+      if (flag) Error.isError = () => 23;
+      try { return fn.call({}, 0); } catch (error) { return [error.name, C.check(0), D.check(0)]; }
+    } return [read(false), read(true)];`,
+    [['TypeError', false, 99], ['TypeError', 23, 99]],
+    [],
+  ]),
+  [
+    'inherited-conditional-exported-range-error',
+    `export const effects = [];
+    export class C extends RangeError { static check(x) { return this.isError(x); } }
+    const receiver = new Proxy({ isError() { return this === receiver; } }, {
+      get(target, key) { effects.push(key); return target[key]; },
+      has() { throw new Error(); }, getPrototypeOf() { throw new Error(); },
+    });
+    const early = C.check.call(receiver, 0);
+    export class D extends C {}
+    class Override extends D { static isError() { return 99; } }
+    function read(flag) { if (flag) Error.isError = () => 23; return D.check(0); }
+    const instance = new D();
+    const initial = [early, read(false), D.check(instance), instance instanceof D, instance instanceof RangeError, Override.check(0)];
+    const written = read(true);
+    export const r = [...initial, written === false || written === 23];`,
+    [true, false, true, true, true, 99, true],
+    ['isError'],
+  ],
+  ...[
+    ['installer-call', 'if (flag) put(Object);', 'function put(C) { C.groupBy = () => 81; }'],
+    ['installer-parameter', 'put(Object, flag);', 'function put(C, run) { if (run) C.groupBy = () => 81; }'],
+    ['early-return', 'put(flag);', 'function put(run) { if (!run) return; Object.groupBy = () => 81; }'],
+    ['early-switch-return', 'put(Object, flag);', 'function put(C, run) { switch (run) { case false: return; } C.groupBy = () => 81; }'],
+    [
+      'early-try-return',
+      'put(Object, flag);',
+      'function put(C, run) { try { if (!run) return; } finally {} C.groupBy = () => 81; }',
+    ],
+    ['selected-parameter', 'put(flag ? Object : {});', "function put(C) { Reflect.set(C, 'groupBy', () => 81); }"],
+    ['nested-installer', 'if (flag) setup();', "function setup() { put(Object); } function put(C) { Object.defineProperty(C, 'groupBy', { value: () => 81 }); }"],
+    ['direct-assignment', 'if (flag) Object.groupBy = () => 81;'],
+    ['direct-set', "if (flag) Reflect.set(Object, 'groupBy', () => 81);"],
+    [
+      'guarded-installer-call',
+      'if (flag) setup();',
+      "const put = Reflect.apply.bind(null, Reflect.set, null); function setup() { put([Object, 'groupBy', () => 81]); }",
+    ],
+    [
+      'guarded-installer-body',
+      'setup(flag);',
+      "const put = Reflect.apply.bind(null, Reflect.set, null); function setup(run) { if (run) put([Object, 'groupBy', () => 81]); }",
+    ],
+    ['direct-define', "if (flag) Object.defineProperty(Object, 'groupBy', { value: () => 81 });"],
+  ].map(([name, install, declaration = '']) => [
+    `inherited-conditional-${ name }`,
+    `${ declaration } function read(flag) { ${ install } const groups = Object.groupBy('ab', String);
+      return typeof groups === 'number' ? groups : [Object.getPrototypeOf(groups) === null, groups.a, groups.b]; }
+    return [read(false), read(true)];`,
+    [[true, ['a'], ['b']], 81],
+    [],
+  ]),
+  ...[
+    ['direct', 'put(Object, enabled)'],
+    ['forwarded', 'outer(Object, enabled)', 'function outer(owner, run) { inner(owner, run); } function inner(value, run) { put(value, run); }'],
+    ['shadow', 'local(Object, enabled)', 'function local(receiver, run) { { const receiver = {}; put(receiver, run); } }', 'a'],
+  ].map(([name, call, forward = '', installed = 82]) => [
+    `inherited-conditional-written-parameter-${ name }`,
+    `function put(receiver, run) { if (!run) return; receiver.groupBy = () => 82; }
+    ${ forward }
+    function read(enabled) {
+      ${ call };
+      const groups = Object.groupBy('a', String);
+      return typeof groups === 'number' ? groups : groups.a[0];
+    }
+    return [read(false), read(true)];`,
+    ['a', installed],
+    [],
+  ]),
+  [
+    'inherited-conditional-early-shim-return',
+    `const present = !!Object.getOwnPropertyDescriptor(Object, 'groupBy');
+    function put(C, skip) { if (C.groupBy || skip) return; C.groupBy = () => 81; }
+    function read(skip) {
+      put(Object, skip);
+      const groups = Object.groupBy('a', String);
+      return typeof groups === 'number' ? groups : groups.a[0];
+    }
+    return [read(true), read(false) === (present ? 'a' : 81)];`,
+    ['a', true],
+    [],
+  ],
+  [
+    'inherited-conditional-early-finally-read',
+    `function put() { Object.groupBy = () => 81; }
+    function read(run) {
+      try {
+        if (!run) throw 0;
+        put();
+      } finally {
+        const groups = Object.groupBy('a', String);
+        effects.push(typeof groups === 'number' ? groups : groups.a[0]);
+      }
+    }
+    try { read(false); } catch {}
+    read(true);
+    return effects;`,
+    ['a', 81],
+    ['a', 81],
+  ],
+  ...[false, true].map(run => [
+    `inherited-conditional-forwarded-installer-${ run }`,
+    `export const effects = [];
+    function put(C) { C.groupBy = () => 81; }
+    function forward(C) { put(C); }
+    function setup(C) { forward(C); }
+    if (Object.install) setup(Object);
+    export function read() {
+      const groups = Object.groupBy('a', String);
+      return typeof groups === 'number' ? groups : groups.a[0];
+    }
+    export const r = read();`,
+    run ? 81 : 'a',
+    [],
+    true,
+    undefined,
+    `Object.install = ${ run };`,
+  ]),
+  [
+    'inherited-conditional-forwarded-method-chain',
+    `function forward(B) { writer.put(B); }
+    const writer = { put(A) { A.groupBy = () => 81; } };
+    function relay(D) { forward.call(null, D); }
+    function setup(C) { relay.apply(null, [C]); }
+    function read() {
+      const groups = Object.groupBy('a', String);
+      return typeof groups === 'number' ? groups : groups.a[0];
+    }
+    const before = read();
+    setup(Object);
+    return [before, read()];`,
+    ['a', 81],
+    [],
+  ],
+  [
+    'inherited-conditional-cross-frame-exports',
+    `export const effects = [];
+    function put(C, run) { if (run) C.groupBy = () => 81; }
+    export function init(run) { put(Object, run); }
+    export function read() {
+      const groups = Object.groupBy('a', String);
+      return typeof groups === 'number' ? groups : groups.a[0];
+    }
+    export const r = [read(), (init(false), read()), (init(true), read())];`,
+    ['a', 'a', 81],
+    [],
+  ],
+  [
+    'inherited-conditional-cross-frame-between',
+    `function put(C, run) { if (run) C.groupBy = () => 81; }
+    function read(run) {
+      const before = Object.groupBy('a', String);
+      put(Object, run);
+      const middle = Object.groupBy('a', String);
+      put(Object, run);
+      return [typeof before === 'number' ? before : before.a[0], typeof middle === 'number' ? middle : middle.a[0]];
+    } return [read(false), read(true), read(false)];`,
+    [['a', 'a'], ['a', 81], [81, 81]],
+    [],
+  ],
+  [
+    'inherited-conditional-cross-frame-logical',
+    `export const effects = [];
+    const present = !!Object.getOwnPropertyDescriptor(Object, 'groupBy');
+    function put(C) { C.groupBy &&= () => 81; }
+    put(Object);
+    export function read() { const groups = Object.groupBy('a', String); return present ? groups === 81 : groups.a[0] === 'a'; }
+    export const r = read();`,
+    true,
+    [],
+  ],
+  [
+    'inherited-conditional-cross-frame-stored-slot',
+    `const s = {};
+    const before = Object.groupBy('a', String);
+    s.O = Object;
+    s.O.groupBy = function () { return this === Object ? 81 : 0; };
+    return [before.a[0], Object.groupBy()];`,
+    ['a', 81],
+    [],
+  ],
+  [
+    'inherited-conditional-cross-frame-required',
+    `function read() { return Object.groupBy(); }
+    Object.groupBy = () => 81;
+    const values = [];
+    for (const value of [1, 2]) values.push(Object.groupBy(value));
+    values.push(read());
+    return values;`,
+    [81, 81, 81],
+    [],
+  ],
+  [
+    'inherited-conditional-cross-frame-test-call',
+    `function read() {
+      if (Object.groupBy('a', String).a[0]) return 'a';
+      Object.groupBy = () => 81;
+    } return read();`,
+    'a',
+    [],
+  ],
+  [
+    'inherited-conditional-logical-parameter',
+    `function put(C) { C.groupBy &&= () => 81; } put(Object);
+    const installed = Object.getOwnPropertyDescriptor(Object, 'groupBy');
+    const groups = Object.groupBy('ab', String);
+    return installed ? groups === 81 : groups.a[0] === 'a';`,
+    true,
+    [],
+  ],
+  [
+    'inherited-conditional-parameter-namespace',
+    `function put(C) { C.groupBy = () => 81; }
+    function read(flag) {
+      put(flag ? Object : Map);
+      const { groupBy } = Map;
+      const o = Object.groupBy('a', String);
+      return [typeof o === 'number' ? o : o.a[0], Map.groupBy('a', String), groupBy.call(Map, 'a', String)];
+    } return [read(false), read(true)];`,
+    [['a', 81, 81], [81, 81, 81]],
+    [],
+  ],
+  ...[false, true].map(flag => [
+    `conditional-container-static-owner-${ flag }`,
+    `const box = { C: Object };
+    function put(keep) { if (!keep) box.C = {}; Reflect.set(box.C, 'groupBy', () => 75); }
+    put(${ flag });
+    const groups = Object.groupBy([4], String);
+    return typeof groups === 'number' ? groups : groups[4][0];`,
+    flag ? 75 : 4,
+    [],
+  ]),
+  [
+    'inherited-conditional-explicit-undefined',
+    `function read(flag) { if (flag) Object.groupBy = undefined; return typeof Object.groupBy; }
+    return [read(false), read(true)];`,
+    ['function', 'undefined'],
+    [],
+  ],
+  [
+    'inherited-conditional-followed-by-delete',
+    `if (effects.length) Object.groupBy = () => 81; delete Object.groupBy;
+    try { return Object.groupBy('ab', String); } catch (error) { return error.name; }`,
+    'TypeError',
+    [],
+  ],
+  [
+    'inherited-set-receiver-with-setter',
+    `const target = { set isError(value) { effects.push(this === Error, typeof value); } };
+    Reflect.set(target, 'isError', () => 17, Error); return RangeError.isError(0);`,
+    false,
+    [true, 'function'],
+  ],
+  ['inherited-optional-self-direct', 'return globalThis?.self.RangeError.isError(0);', false, []],
+  [
+    'inherited-deleted-own-static',
+    `class C extends Array { static read() { return this.from; } static check(x) { return this.from(x); } }
+    class D extends C { static from() { return 99; } } delete Array.from;
+    try { return C.check([1]); } catch (error) { return [error.name, typeof C.read(), D.read() === D.from, D.check([1])]; }`,
+    ['TypeError', 'undefined', true, 99],
+    [],
+  ],
+  [
+    'inherited-optional-self',
+    `function read(flag) { if (flag) Error.isError = () => 23; return globalThis?.self.RangeError.isError(0); }
+    return [read(false), read(true)];`,
+    [false, 23],
+    [],
+  ],
+  [
+    'inherited-dead-global-replacement',
+    `function read(R) { R.apply.call(null, R.set, null, [Object, 'groupBy', () => 73]);
+      const groups = Object.groupBy([3], String); return typeof groups === 'number' ? groups : groups['3'][0]; }
+    const result = [read({ apply() {}, set() {} }), read(Reflect)]; if (false) globalThis.Object = {}; return result;`,
+    [3, 73],
+    [],
+  ],
+  [
+    'conditional-method-replacement',
+    `function swap() { this.put = () => 0; }
+    function read(replace) { const w = { put(C) { C.groupBy = () => 7; }, swap };
+      if (replace) w.swap(); w.put(Object); const groups = Object.groupBy([3], String);
+      return typeof groups === 'number' ? groups : groups['3'][0]; }
+    return [read(true), read(false)];`,
+    [3, 7],
+    [],
+  ],
+  ...[
+    ['alias', "const p = s.prototype; p.at = () => 'patched';", 'put(String);', 'patched'],
+    ['alias skipped', "const p = s.prototype; p.at = () => 'patched';", '', 'a'],
+    ['alias foreign', "const p = s.prototype; p.at = () => 'patched';", 'class Local {} put(Local);', 'a'],
+    ['mixed Reflect', "M.set(s.prototype, 'at', () => 'patched');", 'put(Object, { set() {} }); put(String, Reflect);', 'patched'],
+    ['custom Reflect', "M.set(s.prototype, 'at', () => 'patched');", 'put(String, { set() {} });', 'a'],
+  ].map(([name, write, call, result]) => [
+    `parameter prototype/${ name }`,
+    `function put(s, M) { ${ write } } ${ call } return 'ab'.at(0);`,
+    result,
+    [],
+  ]),
+  [
+    'replaceable-prototype-writer',
+    `function read(replace) {
+      const w = { put(s) { const p = s.prototype; p.at = () => 'patched'; }, swap() { this.put = () => 0; } };
+      if (replace) w.swap(); w.put(String); return 'ab'.at(0);
+    }
+    return [read(true), read(false)];`,
+    ['a', 'patched'],
+    [],
+  ],
+  [
+    'patched-primitive-method',
+    `const read = value => value.at(0);
+    function install(g) {
+      g.String.prototype.at = function (i) { effects.push(typeof this, i); return this === 'ab' ? 17 : 0; };
+    }
+    const before = read('ab');
+    install(globalThis);
+    return [before, read('ab'), read({ at() { effects.push('own'); return 23; } })];`,
+    ['a', 17, 23],
+    ['string', 0, 'own'],
+  ],
+  [
+    'primitive-prototype-getter',
+    `Object.defineProperty(String.prototype, 'at', {
+      configurable: true, get() { effects.push(typeof this, this === 'ab'); return function () { return this === 'ab'; }; },
+    });
+    return 'ab'.at(0);`,
+    true,
+    ['string', true],
+  ],
+  [
+    'conditional-trim-on-defective-native',
+    "function read(set) { if (set) String.prototype.trim = () => 'custom'; return '\\uFEFFx'.trim(); } return [read(false), read(true)];",
+    ['\uFEFFx', 'custom'],
+    [],
+    false,
+    ['x', 'custom'],
+    'String.prototype.trim = function () { return String(this); };',
+  ],
+  [
+    'conditional-to-fixed-on-defective-native',
+    "function read(set) { if (set) Number.prototype.toFixed = () => 'custom'; return (1.255).toFixed(2); } return [read(false), read(true)];",
+    ['broken', 'custom'],
+    [],
+    false,
+    ['1.25', 'custom'],
+    "Number.prototype.toFixed = function () { return 'broken'; };",
+  ],
+  [
+    'compared-method-owner-can-still-write',
+    `const w = { put(C) { C.groupBy = () => 77; }, tag() { effects.push(this === w); } };
+    w.tag\`x\`; w.put(Object); return Object.groupBy();`,
+    77,
+    [true],
+  ],
+  ...[
+    ['direct', 'void writer.swap;', 29, []],
+    ['pattern', 'const { swap } = writer;', 29, []],
+    ['rest', 'const { ...copy } = writer;', 29, []],
+    ['spread', 'const copy = { ...writer };', 29, []],
+    ['assign', 'Object.assign({}, writer);', 29, []],
+    ['nested', 'const [{ swap }] = [writer];', 29, []],
+    ['called-reader', 'function read(w) { return w.swap; } read(writer);', 29, []],
+    ['unused-argument', 'function ignore(w) {} ignore(writer);', 'b', []],
+    ['unread', 'const { put } = writer;', 'b', []],
+    ['other-receiver', "Reflect.get(writer, 'swap', { set put(fn) { effects.push(typeof fn); } });", 'b', ['function']],
+  ].map(([name, access, result, events]) => [
+    `getter-replaces-writer-${ name }`,
+    `const writer = { put() {}, get swap() { this.put = C => { C.groupBy = () => 29; }; return 1; } };
+    ${ access }
+    writer.put(Object);
+    const groups = Object.groupBy('b', String); return typeof groups === 'number' ? groups : groups.b[0];`,
+    result,
+    events,
+  ]),
+  [
+    'getter-replaces-writer-write-only',
+    `const writer = { put() {}, get swap() { this.put = C => { C.groupBy = () => 29; }; }, set swap(x) { effects.push(x); } };
+    writer.swap = 1; delete writer.swap; writer.put(Object); return Object.groupBy('b', String).b[0];`,
+    'wrong',
+    [1],
+    false,
+    'b',
+    "Object.groupBy = () => ({ b: ['wrong'] });",
+  ],
+  [
+    'opened-method-owner-can-skip-writer',
+    `const w = { put(C) { C.groupBy = () => 77; } };
+    function replace(owner) { owner.put = () => effects.push('replacement'); }
+    replace(w); w.put(Object); return Object.groupBy([3], String)['3'][0];`,
+    3,
+    ['replacement'],
+  ],
+  [
+    'tag-disables-writer',
+    `const w = { put(C) { C.groupBy = () => 7; }, swap() { this.put = () => 0; } };
+    w.swap\`\`; w.put(Object); return Object.groupBy([3], String)['3'][0];`,
+    3,
+    [],
+  ],
+  [
+    'called-installer-enables-writer',
+    `const w = { put() {}, swap() { this.put = C => { C.groupBy = () => 29; }; } };
+    function install(receiver) { receiver.swap(); } install(w); w.put(Object); return Object.groupBy();`,
+    29,
+    [],
+  ],
+  [
+    'tag-enables-writer',
+    `const w = { put() {}, swap() { this.put = C => { C.groupBy = () => 29; }; } };
+    w.swap\`\`; w.put(Object); return Object.groupBy();`,
+    29,
+    [],
+  ],
+  [
+    'mixed-mutator-and-invoker',
+    `function read(R, O) {
+      R.apply.call(null, O.set, null, [Object, 'groupBy', () => 73]);
+      const v = Object.groupBy([3], String); return typeof v === 'number' ? v : v['3'][0];
+    } return [read(Reflect, { set() {} }), read(Reflect, Reflect)];`,
+    [3, 73],
+    [],
+  ],
+  [
+    'computed-install-needs-the-called-slot',
+    `function read(flag, key) {
+      if (flag) Object[key] = () => 81;
+      const v = Object.groupBy('ab', String);
+      return typeof v === 'number' ? v : v.a[0];
+    }
+    const key = JSON.parse('"groupBy"'); const other = JSON.parse('"other"');
+    return [read(false, key), read(true, other), read(true, key)];`,
+    ['a', 'a', 81],
+    [],
+  ],
+  [
+    'computed-descriptor-preserves-the-called-slot',
+    `function read(key, descriptor) {
+      Object.defineProperty(Array, key, descriptor);
+      try { return Array.from((effects.push('arg'), 'x')); } catch (error) { return error.name; }
+    }
+    const key = JSON.parse('"from"');
+    const first = read(JSON.parse('"other"'), { value: 0 });
+    const cleared = read(key, { value: undefined, configurable: true });
+    const getter = read(key, { get() {
+      effects.push('get');
+      return function () { return this === Array ? 73 : -1; };
+    } });
+    return [first, cleared, getter];`,
+    [['x'], 'TypeError', 73],
+    ['arg', 'arg', 'get', 'arg'],
+  ],
+  [
+    'computed-install-on-selected-owner',
+    `function read(flag, key) {
+      (flag ? Number : JSON)[key] = () => 71;
+      const value = JSON.rawJSON('1');
+      return [Number.isFinite(1), typeof value === 'number' ? value : value.rawJSON];
+    }
+    try { return [read(true, JSON.parse('"other"')), read(true, JSON.parse('"isFinite"')), read(false, JSON.parse('"rawJSON"'))]; }
+    catch (error) { return error.name; }`,
+    'TypeError',
+    [],
+    false,
+    [[true, '1'], [71, '1'], [71, 71]],
+    'delete Number.isFinite; delete JSON.rawJSON;',
+  ],
+  [
+    'computed-install-preserves-the-presence-test',
+    `const key = JSON.parse('"other"');
+    const missing = !Reflect.getOwnPropertyDescriptor(Object, 'groupBy');
+    if (!Object.groupBy) Object.groupBy = () => 85;
+    Object[key] = () => 81;
+    const v = Object.groupBy('ab', String);
+    return missing ? v === 85 : v.a[0] === 'a';`,
+    true,
+    [],
+  ],
+  [
+    'computed-install-many-known-sites',
+    `function read(flag) {
+      ${ 'if (flag) Object.groupBy = () => 81;'.repeat(65) }
+      const v = Object.groupBy('ab', String);
+      return typeof v === 'number' ? v : v.a[0];
+    } return [read(false), read(true)];`,
+    ['a', 81],
+    [],
+  ],
+  [
+    'opaque-reader-keeps-known-method-writer',
+    `function read(flag) {
+      const w = { name: 'w', put() {}, swap() { this.put = C => { C.groupBy = () => 29; }; }, log() { return this.name; } };
+      w.log(); if (flag) w.swap(); w.put(Object);
+      const v = Object.groupBy('ab', String); return typeof v === 'number' ? v : v.a[0];
+    } return [read(false), read(true)];`,
+    ['a', 29],
+    [],
+  ],
+  [
+    'conditional-spread-owner',
+    `function read(other) {
+      const args = [Object, 'groupBy', () => 7]; if (other) args[0] = {}; Reflect.set.call(null, ...args);
+      const v = Object.groupBy([3], String); return typeof v === 'number' ? v : v['3'][0];
+    } return [read(true), read(false)];`,
+    [3, 7],
+    [],
+  ],
+  ...['undefined', 'Map'].map(receiver => [
+    `conditional-spread-receiver-${ receiver }`,
+    `function read() {
+      const o = Object.groupBy('z', String);
+      const m = Map.groupBy('z', String);
+      return [typeof o === 'number' ? o : o.z[0], typeof m === 'number' ? m : m.get('z')[0]];
+    }
+    function put(C, flag) { Reflect.set(C, 'groupBy', () => 81, ...(flag ? [${ receiver }] : [])); }
+    put(Object, true); const first = read(); put(Object, false); return [first, read()];`,
+    receiver === 'Map' ? [['z', 81], [81, 81]] : [['z', 'z'], [81, 'z']],
+    [],
+  ]),
+  ...[['left', 'right'], ['undefined', ',']].map(([left, right], index) => [
+    `conditional-spread-receiver-always-present-${ index }`,
+    `const left = {}, right = {};
+    function put(C, flag) { Reflect.set(C, 'groupBy', () => 81, ...(flag ? [${ left }] : [${ right }])); }
+    put(Object, true); put(Object, false);
+    try { return [Object.groupBy('z', String).z[0], left.groupBy?.() ?? null, right.groupBy?.() ?? null]; }
+    catch (error) { return error.name; }`,
+    'TypeError',
+    [],
+    false,
+    index ? ['z', null, null] : ['z', 81, 81],
+    "Object.groupBy = () => { throw new TypeError('broken native'); };",
+  ]),
+  [
+    'conditional-spread-receiver-changed-iterator',
+    `const native = Array.prototype[Symbol.iterator];
+    function put(C, flag) { Reflect.set(C, 'groupBy', () => 81, ...(flag ? [{}] : [{}])); }
+    try { Array.prototype[Symbol.iterator] = function* () {}; put(Object, true); }
+    finally { Array.prototype[Symbol.iterator] = native; }
+    return Object.groupBy('z', String);`,
+    81,
+    [],
+  ],
+  ...[
+    ['assignment', 'const proto = readProtocolRoot(); proto[Symbol.iterator] = function* () {};'],
+    ['defined', 'Reflect.defineProperty(readProtocolRoot(), Symbol.iterator, { value: function* () {} });'],
+    ['mixed', 'const proto = globalThis.pick ? {} : readProtocolRoot(); proto[Symbol.iterator] = function* () {};'],
+    ['reassigned', 'let proto = {}; proto = readProtocolRoot(); proto[Symbol.iterator] = function* () {};'],
+  ].map(([name, write]) => [
+    `conditional-spread-receiver-opaque-${ name }`,
+    `function put(C, flag) { Reflect.set(C, 'groupBy', () => 81, ...(flag ? [{}] : [{}])); }
+    try { ${ write } put(Object, true); return Object.groupBy('z', String); }
+    finally { restoreProtocol(); }`,
+    81,
+    [],
+    true,
+    81,
+    `const iterator = Array.prototype[Symbol.iterator];
+    global.readProtocolRoot = () => Array.prototype;
+    global.restoreProtocol = () => { Array.prototype[Symbol.iterator] = iterator; };`,
+  ]),
+  ...['const proto = {};', 'const own = {}; const proto = own;'].map((declaration, index) => [
+    `conditional-spread-receiver-opaque-foreign-${ index }`,
+    `${ declaration } proto[Symbol.iterator] = function* () {};
+    function put(C, flag) { Reflect.set(C, 'groupBy', () => 81, ...(flag ? [{}] : [{}])); }
+    put(Object, true);
+    try { return Object.groupBy('z', String).z[0]; } catch (error) { return error.name; }`,
+    'TypeError',
+    [],
+    false,
+    'z',
+    "Object.groupBy = () => { throw new TypeError('broken native'); };",
+  ]),
+  [
+    'assign-runs-setter',
+    `const box = { get C() { return Object; }, set C(v) { Object.defineProperty(this, 'C', { value: v }); } };
+    Object.assign(box, { C: {} }); box.C.groupBy = () => 17; return [box.C.groupBy(), Object.groupBy([3], String)['3'][0]];`,
+    [17, 3],
+    [],
+  ],
+  [
+    'installed-argument-iterator',
+    `const args = [{}, 'groupBy', () => 7];
+    args[Symbol.iterator] = function * () { yield Object; yield 'groupBy'; yield () => 13; };
+    Reflect.set.call(null, ...args); return Object.groupBy();`,
+    13,
+    [],
+  ],
+  [
+    'assigned-slot-before-method-install',
+    `const box = { C: Object }; Object.assign(box, { C: {} });
+    box.C.groupBy = () => 17; return [box.C.groupBy(), Object.groupBy([3], String)['3'][0]];`,
+    [17, 3],
+    [],
+  ],
   ['named', 'class Bag extends Array {} const result = Bag.from([3]); return [result[0], result instanceof Bag];', [3, true], []],
   ['carried-map-static', 'class Bag extends Map {} const groupBy = Bag.groupBy; return [groupBy === Bag.groupBy, groupBy([3], x => x).get(3)[0]];', [true, 3], []],
   ['carried-map-key', 'class Base extends Map {} class Bag extends Base {} return Bag[(effects.push("key"), "groupBy")]([3], x => x).get(3)[0];', 3, ['key']],
@@ -44,6 +1919,18 @@ const cases = [
     `class Base extends Array {} class Bag extends Base {
       static read() { const from = super[(effects.push("key"), "from")]; return from.call(this, [3]); }
     } return Bag.read() instanceof Bag;`, true, ['key']],
+  ['inherited-method-foreign-and-anonymous', `class Base extends RangeError {
+    static check(x) { return this.isError(x); }
+    static field = function (x) { return this.isError(x); };
+  }
+  const { ...copy } = Base;
+  const foreign = new Proxy({}, { get(target, key) {
+    effects.push(key); return function () { return this === foreign && 99; };
+  } });
+  const check = Base.check;
+  return [check.call(foreign, 0), copy.field.call(foreign, 0),
+    Base.field(new RangeError()), (class extends RangeError { static f(x) { return this.isError(x); } }).f(new RangeError())];`,
+  [99, 99, true, true], ['isError', 'isError']],
   ['this-key-read',
     `class Base extends Array {} class Bag extends Base {
       static read() { const from = this[(effects.push("key"), "from")]; return from.call(this, [3]); }
@@ -328,29 +2215,204 @@ return C.prototype.has.call(new C(), 1);`, false, []],
 ];
 let index = 0;
 try {
-  for (const [name, body, expected, events, stripped = true, transformed = expected] of cases) {
-    const source = scenarioSource(`export const effects = []; export const r = (() => { ${ body } })();`);
-    // Promise's native constructor is already sufficient on this target; only its static is missing.
-    const options = name === 'promise' ? { ...OPTIONS, targets: { chrome: 100 } } : OPTIONS;
-    const typed = name === 'wrapped-class';
+  // A downstream Babel pass receives this AST before printing or reparsing it.
+  const { ast } = await transformAsync('export function read(flag, x) { if (flag) Error.isError = x; return globalThis?.RangeError.isError(0); }', {
+    ast: true,
+    code: false,
+    configFile: false,
+    babelrc: false,
+    plugins: [[babelPlugin, { ...OPTIONS, targets: { chrome: 130 } }]],
+  });
+  const read = ast.program.body.find(node => node.declaration?.id?.name === 'read').declaration.body.body.at(-1).argument;
+  check('required call continues the optional constructor chain', [read.type, read.optional, read.callee.type, read.callee.optional].join('/'),
+    'OptionalCallExpression/false/OptionalMemberExpression/true');
+  for (const [dialect, receiver, parserOpts] of [
+    ['Flow', '(RangeError: any)', { plugins: ['flow'] }],
+    ['explicit parentheses', '(RangeError)', { createParenthesizedExpressions: true }],
+  ]) {
+    const source = `export function read(patch) { if (patch) Error.isError = patch; return ${ receiver }.isError(0); }`;
+    const { code } = await transformAsync(source, { configFile: false, babelrc: false, parserOpts, plugins: [[babelPlugin, OPTIONS]] });
+    check(`${ dialect }/inherited fallback import`, code.includes('@core-js/pure/actual/range-error/is-error'), true);
+  }
+  for (const [store, fallback] of [
+    ['C.groupBy ??= patch;', false],
+    ['if (!C.groupBy) C.groupBy = patch;', false],
+    ['if (!other.groupBy) C.groupBy = patch;', true],
+  ]) {
+    const source = `function put(C, other) { ${ store } } put(Object, input); export const group = Object.groupBy;`;
+    const { code } = await transformAsync(source, { configFile: false, babelrc: false, plugins: [[babelPlugin, OPTIONS]] });
+    const pre = createUnplugin(OPTIONS).transform(source, 'input.mjs')?.code ?? source;
+    for (const [host, output] of [['babel', code], ['unplugin', pre]]) {
+      check(`${ host }/${ store } missing slot`, output.includes('@core-js/pure/actual/object/group-by'), fallback);
+    }
+  }
+  await fs.outputFile(path.join(DIR, 'change-iterator.mjs'), `const iterate = Array.prototype[Symbol.iterator];
+    Array.prototype[Symbol.iterator] = function () {
+      return iterate.call(this.length === 2 && this[0] === Object && this[1] === Array ? [] : this);
+    };`);
+  for (const dependency of ['import', 'export {} from']) {
+    const source = `for (const C of [Object, Array]) C.groupBy = () => 81;
+      export const r = Object.groupBy('a', String).a[0];
+      export const effects = [];
+      ${ dependency } './change-iterator.mjs';`;
+    const { code } = await transformAsync(source, { configFile: false, babelrc: false, plugins: [[babelPlugin, OPTIONS]] });
+    const pre = createUnplugin(OPTIONS).transform(source, 'input.mjs')?.code ?? source;
+    for (const [host, output] of [['babel', code], ['unplugin', pre]]) {
+      const file = path.join(DIR, `module-iterator-${ index++ }.mjs`);
+      await fs.outputFile(file, output);
+      check(`${ host }/iterator changed by later ${ dependency }`, await runInWorker(file, { strip: true }), 'OK|"a"|[]');
+    }
+  }
+  for (const [title, local, changed, install] of [
+    ['restore a deleted copy source', 'export const src = { groupBy: () => 0 }; delete src.groupBy;', 'src.groupBy = () => 81;', 'Object.assign(Object, src)'],
+    ['append a copy source', 'export const src = [];', 'src.push({ groupBy: () => 81 });', 'Object.assign(Object, ...src)'],
+    ['append through an exported alias', 'const items = [Object]; export const src = items;', 'src.push({ groupBy: () => 81 });', 'Object.assign(...items)'],
+    ['replace an apply operand', "export const src = [Object, 'groupBy', () => 0];", 'src[2] = () => 81;', 'Reflect.set.apply(Reflect, src)'],
+    ['extend a complete argument list', 'export const src = [Object];', 'src.push({ groupBy: () => 81 });', 'Object.assign(...src)'],
+    ['replace a stored key', "export const src = ['a', () => 81]; src[0] = 'b';", "src[0] = 'groupBy';", 'Reflect.set(Object, ...src)'],
+  ]) {
+    for (const host of ['babel', 'unplugin']) {
+      const entry = `export-source-${ index++ }.mjs`;
+      const helper = `restore-source-${ index++ }.mjs`;
+      const source = `import { restore } from './${ helper }';
+        ${ local }
+        restore();
+        ${ install };
+        export const r = Object.groupBy('z', String);
+        export const effects = [];`;
+      const output = host === 'babel'
+        ? (await transformAsync(source, { configFile: false, babelrc: false, plugins: [[babelPlugin, OPTIONS]] })).code
+        : createUnplugin(OPTIONS).transform(source, entry, 'pre')?.code ?? source;
+      await fs.outputFile(path.join(DIR, helper), `import { src } from './${ entry }'; export function restore() { ${ changed } }`);
+      await fs.outputFile(path.join(DIR, entry), output);
+      check(`${ host }/importer can ${ title }`, await runInWorker(path.join(DIR, entry), { strip: true }), 'OK|81|[]');
+    }
+  }
+  const producer = 'const Base = RangeError; class D extends Base {} const Alias = D; export { Alias };';
+  const producerBabel = await transformAsync(producer, { configFile: false, babelrc: false, plugins: [[babelPlugin, OPTIONS]] });
+  const producerUnplugin = createUnplugin(OPTIONS).transform(producer, 'producer.mjs')?.code ?? producer;
+  for (const [host, output] of [['babel', producerBabel.code], ['unplugin', producerUnplugin]]) {
+    check(`${ host }/exported alias carries inherited statics`, /["']@core-js\/pure\/actual\/range-error["']/u.test(output), true);
+  }
+  for (const name of ['inherited-static-key-before-lookup', 'inherited-static-skips-logical-install', 'inherited-static-wrapped-receiver']) {
+    const directory = path.join(import.meta.dirname, '../transpiler-fixtures/usage-pure', name);
+    const source = await fs.readFile(path.join(directory, 'input.mjs'), 'utf8');
+    const { plugins, parserOpts } = await loadBabelOptions(directory);
+    const [[, options]] = plugins;
+    const filename = parserOpts?.plugins?.includes('typescript') ? 'case.ts' : 'case.mjs';
+    const babelOptions = { filename, configFile: false, babelrc: false, parserOpts, plugins: [[babelPlugin, options]] };
+    for (const [host, transform] of [
+      ['babel', async code => (await transformAsync(code, babelOptions)).code],
+      ['unplugin', code => createUnplugin(options).transform(code, filename, 'pre')?.code ?? code],
+    ]) {
+      const first = await transform(source);
+      const second = await transform(first);
+      check(`${ name }/${ host } second pass`, second, first);
+      check(`${ name }/${ host } third pass`, await transform(second), first);
+    }
+  }
+  for (const [name, body, expected, events, stripped = true, transformed = expected, setup] of cases) {
+    const source = scenarioSource(body.startsWith('export ') ? body : `export const effects = []; export const r = (() => { ${ body } })();`);
+    // These targets already supply Promise and globalThis but still need the requested static.
+    const modernSuper = name === 'inherited-native-base-super' || name === 'inherited-native-base-super-receiver';
+    const chrome100 = name === 'promise' || modernSuper;
+    const options = chrome100 ? { ...OPTIONS, targets: { chrome: 100 } } : OPTIONS;
+    const typed = name === 'wrapped-class' || name === 'inherited-captured-check-as' || name === 'spread-installer-wrapped-operand'
+      || name === 'wrapped-static-function-typed';
     const filename = typed ? 'input.ts' : 'input.mjs';
-    const babel = (await transformAsync(source, {
+    const babelOptions = {
       filename, configFile: false, babelrc: false, parserOpts: { plugins: typed ? ['typescript'] : [], createParenthesizedExpressions: typed },
       plugins: [[babelPlugin, options]],
-    })).code;
+    };
+    const babel = (await transformAsync(source, babelOptions)).code;
     const plugin = createUnplugin(options);
     const pre = plugin.transform(source, filename, 'pre')?.code ?? source;
     const post = plugin.transform(pre, filename, 'post')?.code ?? pre;
+    if (name === 'loop-install-wrapped-first-owner') {
+      for (const [host, output] of [['babel', babel], ['unplugin', pre]]) {
+        check(`${ name }/${ host } guaranteed install`, output.includes('@core-js/pure/actual/array/from'), false);
+      }
+    }
+    if (modernSuper || name.startsWith('inherited-conditional-')) {
+      check(`${ name }/Babel second pass`, (await transformAsync(babel, babelOptions)).code, babel);
+      check(`${ name }/unplugin second pass`, createUnplugin(options).transform(pre, filename, 'pre')?.code ?? pre, pre);
+      for (const [host, output] of [['babel', babel], ['unplugin', pre]]) {
+        if (modernSuper) check(`${ name }/${ host } uses its native base`, output.includes('@core-js/pure/actual/global-this'), false);
+        switch (name) {
+          case 'inherited-conditional-overridden-static-other-write':
+          case 'inherited-conditional-local-receiver-alias':
+          case 'inherited-conditional-local-receiver-alias-computed':
+          case 'inherited-conditional-deleted-computed-override':
+          case 'inherited-conditional-mixed-computed-static':
+          case 'inherited-conditional-mixed-receiver-alias': {
+            const entries = output.match(/@core-js\/pure\/actual\/range-error[^"']*/gu) ?? [];
+            const narrow = name.startsWith('inherited-conditional-local-') || name.endsWith('-other-write');
+            const suffix = narrow ? '/is-error' : '';
+            check(`${ name }/${ host } inherited entry`, entries.join(','), `@core-js/pure/actual/range-error${ suffix }`);
+            break;
+          }
+          case 'inherited-conditional-selected-field-early-class':
+          case 'inherited-conditional-selected-field-early-method':
+          case 'inherited-conditional-selected-field-early-write':
+          case 'inherited-conditional-selected-field-late-write':
+          case 'inherited-conditional-selected-field-early-parent':
+          case 'inherited-conditional-selected-field-foreign-parent':
+          case 'inherited-conditional-selected-field-early-block-write':
+          case 'inherited-conditional-selected-field-late-block-write':
+          case 'inherited-conditional-selected-field-early-get':
+          case 'inherited-conditional-selected-field-early-super':
+          case 'inherited-conditional-selected-field-late-alias':
+          case 'inherited-conditional-selected-field-dormant':
+          case 'inherited-conditional-selected-field-early-this':
+          case 'inherited-conditional-selected-field-late-this':
+          case 'inherited-conditional-selected-field-getter':
+          case 'inherited-conditional-selected-field-dead':
+            check(`${ name }/${ host } observes the inherited implementation`,
+              /["']@core-js\/pure\/actual\/range-error["']/u.test(output), name.includes('-early-'));
+            break;
+          case 'inherited-conditional-selected-base':
+          case 'inherited-conditional-selected-base-overridden':
+          case 'inherited-conditional-selected-delete-before':
+          case 'inherited-conditional-selected-delete-after':
+            check(`${ name }/${ host } carries the selected method`,
+              /["']@core-js\/pure\/actual\/range-error["']/u.test(output), name.endsWith('-base') || name.endsWith('-before'));
+            break;
+          case 'inherited-conditional-private-name':
+            check(`${ name }/${ host } needs no public static`, output.includes('@core-js/pure/actual/range-error'), false);
+            break;
+          case 'inherited-conditional-exported-range-error':
+            check(`${ name }/${ host } namespace`, output.match(/@core-js\/pure\/actual\/range-error[^"']*/gu)?.join(','), '@core-js/pure/actual/range-error');
+            check(`${ name }/${ host } reads its receiver`, output.includes('return this.isError(x);'), true);
+            break;
+          case 'inherited-conditional-cross-frame-required':
+            check(`${ name }/${ host } guaranteed install`, output.includes('@core-js/pure/actual/object/group-by'), false);
+            break;
+          case 'inherited-conditional-parameter-namespace':
+            check(`${ name }/${ host } selected Map entry`, output.match(/@core-js\/pure\/actual\/map[^"']*/gu)?.join(','), '@core-js/pure/actual/map');
+            break;
+        }
+      }
+    }
     for (const [host, output] of [['native', source], ['babel', babel], ['unplugin', pre], ['pre+post', post]]) {
-      for (const lowered of host === 'native' ? [true] : [false, true]) {
+      // SWC's ES2015 lowering reads this before a derived constructor that never calls super.
+      // The adjacent early-return case covers lowering when the constructor contains a super call.
+      const stages = name === 'spread-installer-derived-return-skips-field' ? [false] : host === 'native' ? [true] : [false, true];
+      for (const lowered of stages) {
         const code = lowered || typed ? (await lower(output, {
           filename, jsc: { parser: { syntax: typed ? 'typescript' : 'ecmascript' }, target: lowered ? 'es2015' : 'es2022' },
           module: { type: 'es6' },
         })).code : output;
-        const file = path.join(DIR, `case-${ index++ }.mjs`);
-        await fs.outputFile(file, code);
+        let file = path.join(DIR, `case-${ index++ }.mjs`);
+        const needsBrand = host === 'native' && body.includes('isError');
+        await fs.outputFile(file, needsBrand ? nativeErrorBrandImport + code : code);
+        if (setup) {
+          // The dispatcher captures the original native at import time in each fresh worker.
+          const moduleURL = JSON.stringify(pathToFileURL(file).href);
+          file = path.join(DIR, `setup-${ index }.mjs`);
+          await fs.outputFile(file, `${ setup }\nexport const { r, effects } = await import(${ moduleURL });`);
+        }
         for (const strip of host === 'native' || !stripped ? [false] : [false, true]) {
-          check(`${ name }/${ host }/${ lowered }/${ strip }`, await runInWorker(file, { strip }),
+          check(`${ name }/${ host }/${ lowered }/${ strip }`, await runInWorker(file, { strip, nativeAlias: needsBrand || (name.startsWith('inherited-optional-self') ? false : undefined) }),
             `OK|${ JSON.stringify(host === 'native' ? expected : transformed) }|${ JSON.stringify(events) }`);
         }
       }

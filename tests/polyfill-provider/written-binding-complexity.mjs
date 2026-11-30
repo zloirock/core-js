@@ -61,6 +61,10 @@ const SHAPES = {
     'let w = [0];',
     ...Array.from({ length: k }, (unused, i) => `w = [${ i }];\nnew w(${ i }).at(0);`),
   ],
+  'calls through fresh aliases of a written name': k => [
+    'let w = [0];',
+    ...Array.from({ length: k }, (unused, i) => `w = [${ i }];\nconst f${ i } = w;\nf${ i }(${ i }).at(0);`),
+  ],
   // ... and a member write lands on every container the name may hold, which the census files once past a ceiling
   'member writes through a name written with fresh containers': k => [
     'var w;',

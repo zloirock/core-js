@@ -51,6 +51,11 @@ export function staticMethodType(owner, key) {
   return Object.hasOwn(knownBuiltInReturnTypes.staticMethods[owner] ?? {}, key) ? 'function' : null;
 }
 
+// Unknown entries (including a constructor import) give no evidence about a bound receiver.
+export function staticMethodUsesReceiver(owner, key) {
+  return staticMethodType(owner, key) ? knownBuiltInReturnTypes.staticMethods[owner][key].usesReceiver === true : null;
+}
+
 // does core-js implement the prototype method `key` of the global constructor `owner` the way pure serves it:
 // on the prototype of the constructor it substitutes (`carried` - a variant the definitions give the owner's
 // type, `Promise#finally`, or a method the catalogue lists, `Map#forEach`), or through a pure dispatcher off a

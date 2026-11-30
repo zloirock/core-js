@@ -10,6 +10,6 @@ class A extends _Map {
         return super.from([1]);
       }
     }
-    return _Map$groupBy.call(this, [], x => x);
+    return _Map$groupBy([], x => x);
   }
 }

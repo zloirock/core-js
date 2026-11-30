@@ -1207,7 +1207,13 @@ export function registerInstanceSynthSlot({
     synthLedger.set(pattern, pending);
   }
   ctx.skippedNodes.add(receiver);
-  pending.slots.set(choice.key, { helper: ctx.injectPureImport(choice.entry, choice.hintName), receiver });
+  pending.slots.set(choice.key, {
+    entry: choice.entry,
+    hintName: choice.hintName,
+    name: ctx.injectPureImport(choice.entry, choice.hintName),
+    receiver,
+    instance: true,
+  });
   return true;
 }
 

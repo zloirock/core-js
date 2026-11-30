@@ -1,3 +1,4 @@
+import _Array$from from "@core-js/pure/actual/array/from";
 import _Iterator from "@core-js/pure/actual/iterator";
 import _Map from "@core-js/pure/actual/map";
 import _Object$assign from "@core-js/pure/actual/object/assign";
@@ -7,14 +8,16 @@ import _Object$groupBy from "@core-js/pure/actual/object/group-by";
 import _Promise from "@core-js/pure/actual/promise";
 import _Reflect$set from "@core-js/pure/actual/reflect/set";
 import _URL from "@core-js/pure/actual/url";
-// mutator CALL forms with unreadable keys: a dynamic descriptor key, an unresolvable
-// descriptor map / source object, a dynamic Reflect key and a computed mutator name can
-// each have replaced any member - every receiver deopts whole
+// A known mutator with an unreadable key can leave a required static absent. Array.from
+// uses its ponyfill in that case and observes an installed value. The captured namespaces
+// carry their own statics, while a call through an unknown mutator keeps Number.isFinite live.
 import { key, descriptors, source, mutator } from './keys.mjs';
 _Object$defineProperty(Array, key, {
   value: 1
 });
-export const defined = Array.from('ab');
+export const defined = (!("from" in Array) ? {
+  from: _Array$from.bind(Array)
+} : Array).from('ab');
 _Object$defineProperties(_Map, descriptors);
 export const multiDefined = _Map.groupBy([1], x => x);
 _Object$assign(_Iterator, source, {

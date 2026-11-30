@@ -281,6 +281,8 @@ export const $patchableStatic = p => {
   };
 };
 
+export const staticTemplates = new Set([$static, $staticWithContext, $patchableStatic]);
+
 export const $namespace = p => ({
   entry: dedent`
     ${ importModules(p) }

@@ -497,7 +497,7 @@ for (const [fields, entry, capture, expected] of [
       pattern: patternPath.node,
       hostPattern: parser.pickPath(program, 'VariableDeclarator').node.id,
       sourceBindingCount: 1,
-      receiverNode: { type: 'Identifier', name: 'captured' },
+      receiverNode: capture ? { type: 'Identifier', name: 'captured' } : literal,
       capturedReceiverNode: capture ? literal : null,
       propKeyIsPure: fields !== '[(effect(), "at")]: at',
     });
