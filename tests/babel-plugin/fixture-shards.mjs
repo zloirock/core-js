@@ -7,7 +7,7 @@
 import { fork } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { loadBabelOptions } from './fixture-options.mjs';
-import { stopProcessTree } from '../e2e-libs/process-tree.mjs';
+import { stopPosixProcessGroup, stopProcessTree } from '../e2e-libs/process-tree.mjs';
 
 export const { FIXTURE_SHARD } = process.env;
 
@@ -180,9 +180,26 @@ export async function runShards({ script, shards, extraEnv = {}, print = echo, t
     if (failure) return;
     failure = error;
     // Join cancellation before returning, or release the pipes on the cleanup deadline.
+    const pendingGroups = new Set();
     // eslint-disable-next-line promise/no-promise-in-callback -- collected alongside the shard results
-    stopping = Promise.all([...active].map(([child, launchedAt]) => stopShard(child, launchedAt)));
+    stopping = Promise.all([...active].map(async ([child, launchedAt]) => {
+      const { pid } = child;
+      if (pid && process.platform !== 'win32') pendingGroups.add(pid);
+      try {
+        await stopShard(child, launchedAt);
+      } finally {
+        pendingGroups.delete(pid);
+      }
+    }));
     stopTimer = setTimeout(() => {
+      // A stalled descendant lookup must still leave the shard's group stopped.
+      for (const pid of pendingGroups) {
+        try {
+          stopPosixProcessGroup(pid);
+        } catch (error_) {
+          console.warn(`could not stop fixture shard process group: ${ error_.message }`);
+        }
+      }
       for (const child of active.keys()) {
         if (running(child)) child.kill('SIGKILL');
         child.stdout?.destroy();
