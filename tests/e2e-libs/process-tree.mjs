@@ -12,6 +12,11 @@ function killPid(pid) {
   }
 }
 
+export function stopPosixProcessGroup(pid) {
+  // A POSIX group can still exist after its leader has exited.
+  killPid(-pid);
+}
+
 async function stopWindowsTree(pid) {
   try {
     await execFileAsync('taskkill.exe', ['/pid', String(pid), '/t', '/f'], { windowsHide: true });
@@ -72,7 +77,6 @@ export async function stopProcessTree(pid, launchedAt, running) {
       for (const descendant of descendants.reverse()) killPid(Number(descendant.pid));
     }
   } finally {
-    // A POSIX group can still exist after its leader has exited.
-    killPid(-pid);
+    stopPosixProcessGroup(pid);
   }
 }
