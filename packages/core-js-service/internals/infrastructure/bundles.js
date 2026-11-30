@@ -125,7 +125,7 @@ export default function createBundles({ directory = null, generation, compressio
   async function readBundle(bundleId, storedIn) {
     try {
       const from = join(root, storedIn);
-      const { modules, digests } = JSON.parse(await readFile(join(from, `${ bundleId }.json`), 'utf8'));
+      const { modules, digests } = JSON.parse(await readFile(join(from, `${ bundleId }.json`)));
 
       // a sidecar that parses but carries no list is as unusable as one that does not parse at
       // all - taken as it is, the bundle would answer `has` for ever and `modules` never, and the

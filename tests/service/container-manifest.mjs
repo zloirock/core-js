@@ -28,7 +28,8 @@ try {
     { modules: [], other: true }, { modules: [null] }, { modules: [1] },
     { modules: ['not.a.core-js.module'] }];
   for (const [index, value] of invalid.entries()) {
-    await rejects(load(value), `container-manifest-2 #${ index + 4 }`);
+    await writeFile(file, JSON.stringify(value));
+    await rejects(loadManifest(file), `container-manifest-2 #${ index + 4 }`);
   }
 } finally {
   await rm(directory, { recursive: true, force: true });
