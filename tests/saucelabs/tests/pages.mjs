@@ -64,8 +64,11 @@ try {
     const env = { ...process.env, GITHUB_REF_NAME: 'master', GITHUB_RUN_NUMBER: '5', ...options };
     return (await run({ env, input: Buffer.from(input) })`${ process.execPath } ${ script } --previous`).stdout;
   }
-  equal(await previous([...records, records[0], { ...records[1], id: 32, event: 'workflow_dispatch' }]), 'ids=[21,31]\n',
-    'all earlier active pushes to the exact branch are cancelled once, including across a missing push');
+  equal(
+    await previous([...records, records[0], { ...records[1], id: 32, event: 'workflow_dispatch' }]),
+    'ids=[21,31]\n',
+    'all earlier active pushes to the exact branch are cancelled once, including across a missing push',
+  );
   equal(await previous(records, { GITHUB_RUN_NUMBER: '3' }), 'ids=[21]\n', 'both later senders request cancellation of the first run');
   equal(await previous(records.slice(2)), '', 'current and newer runs are never cancelled');
   equal(await previous([records[0], { ...records[1], status: 'completed' }]), 'ids=[21]\n', 'an active run before a completed predecessor is still cancelled');
@@ -115,8 +118,17 @@ try {
   });
   await new Promise(resolve => api.listen(0, '127.0.0.1', resolve));
   try {
-    const env = { ...process.env, GITHUB_REF_NAME: 'master', GITHUB_SHA: head, GITHUB_RUN_NUMBER: '1', GITHUB_EVENT_NAME: 'push',
-      GITHUB_API_URL: `http://127.0.0.1:${ api.address().port }`, GITHUB_REPOSITORY: 'test/repo', GH_TOKEN: 'fixture', SAUCE_PUSH_STEP: pushStep };
+    const env = {
+      ...process.env,
+      GITHUB_REF_NAME: 'master',
+      GITHUB_SHA: head,
+      GITHUB_RUN_NUMBER: '1',
+      GITHUB_EVENT_NAME: 'push',
+      GITHUB_API_URL: `http://127.0.0.1:${ api.address().port }`,
+      GITHUB_REPOSITORY: 'test/repo',
+      GH_TOKEN: 'fixture',
+      SAUCE_PUSH_STEP: pushStep,
+    };
     const check = (event = 'push') => run({ env: { ...env, GITHUB_EVENT_NAME: event } })`${ process.execPath } ${ script } --sauce`;
     equal((await check()).stdout, selected, 'the current push runs when no later push owns its SHA');
     equal(requests[0].searchParams.get('event'), 'push');
@@ -139,8 +151,11 @@ try {
     equal((await check('workflow_dispatch')).stdout, selected, 'a manual run of the current SHA stays independent');
     equal(requests.length, 0);
     runs = [{ ...laterPush, run_number: 102, status: 'completed' }];
-    equal(await previous([records[0], { ...records[1], run_attempt: 2 }], { ...env, GITHUB_RUN_NUMBER: '103' }), 'ids=[31]\n',
-      'a run 100 numbers back can receive a cancellation, a run 101 numbers back cannot');
+    equal(
+      await previous([records[0], { ...records[1], run_attempt: 2 }], { ...env, GITHUB_RUN_NUMBER: '103' }),
+      'ids=[31]\n',
+      'a run 100 numbers back can receive a cancellation, a run 101 numbers back cannot',
+    );
     equal(requests.length, 0, 'selecting cancellation targets uses only the supplied active runs');
     unavailable = true;
     equal((await check()).stdout, selected, 'an unavailable lookup still tests the current SHA');

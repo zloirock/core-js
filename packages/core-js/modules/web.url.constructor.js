@@ -294,21 +294,15 @@ var serializeHost = function (host) {
 // empty because the set is the code points outside U+0020..U+007E, which the range
 // check below already covers; the sets extending it only add code points inside it
 var C0ControlPercentEncodeSet = {};
-var queryPercentEncodeSet = assign({}, C0ControlPercentEncodeSet, {
-  ' ': 1, '"': 1, '#': 1, '<': 1, '>': 1
-});
-var specialQueryPercentEncodeSet = assign({}, queryPercentEncodeSet, {
-  "'": 1
-});
-var fragmentPercentEncodeSet = assign({}, C0ControlPercentEncodeSet, {
-  ' ': 1, '"': 1, '<': 1, '>': 1, '`': 1
-});
-var pathPercentEncodeSet = assign({}, fragmentPercentEncodeSet, {
-  '#': 1, '?': 1, '{': 1, '}': 1, '^': 1
-});
-var userinfoPercentEncodeSet = assign({}, pathPercentEncodeSet, {
-  '/': 1, ':': 1, ';': 1, '=': 1, '@': 1, '[': 1, '\\': 1, ']': 1, '^': 1, '|': 1
-});
+var queryPercentEncodeSet = assign({}, C0ControlPercentEncodeSet, { ' ': 1, '"': 1, '#': 1, '<': 1, '>': 1 });
+var specialQueryPercentEncodeSet = assign({}, queryPercentEncodeSet, { "'": 1 });
+var fragmentPercentEncodeSet = assign({}, C0ControlPercentEncodeSet, { ' ': 1, '"': 1, '<': 1, '>': 1, '`': 1 });
+var pathPercentEncodeSet = assign({}, fragmentPercentEncodeSet, { '#': 1, '?': 1, '{': 1, '}': 1, '^': 1 });
+var userinfoPercentEncodeSet = assign(
+  {},
+  pathPercentEncodeSet,
+  { '/': 1, ':': 1, ';': 1, '=': 1, '@': 1, '[': 1, '\\': 1, ']': 1, '^': 1, '|': 1 }
+);
 
 // https://url.spec.whatwg.org/#string-utf-8-percent-encode
 var utf8PercentEncode = function (chr, set) {

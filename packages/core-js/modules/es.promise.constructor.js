@@ -176,7 +176,9 @@ var internalResolve = function (state, value, unwrap) {
       microtask(function () {
         var wrapper = { done: false };
         try {
-          call(then, value,
+          call(
+            then,
+            value,
             bind(internalResolve, wrapper, state),
             bind(internalReject, wrapper, state)
           );

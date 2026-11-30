@@ -22,9 +22,11 @@ QUnit.test('Array#concat', assert => {
   assert.deepEqual([].concat(nonSpreadableArray), [[1, 2]], '#8');
   assert.deepEqual([].concat(arrayLike), [{ 0: 1, 1: 2, length: 2 }], '#9');
   assert.deepEqual([].concat(spreadableArrayLike), [1, 2], '#10');
-  assert.deepEqual(array.concat(sparseArray, nonSpreadableArray, arrayLike, spreadableArrayLike), [
-    1, 2, 1, , 2, [1, 2], { 0: 1, 1: 2, length: 2 }, 1, 2,
-  ], '#11');
+  assert.deepEqual(
+    array.concat(sparseArray, nonSpreadableArray, arrayLike, spreadableArrayLike),
+    [1, 2, 1, , 2, [1, 2], { 0: 1, 1: 2, length: 2 }, 1, 2],
+    '#11',
+  );
   array = [];
   // eslint-disable-next-line object-shorthand -- constructor
   array.constructor = { [Symbol.species]: function () {

@@ -3,7 +3,9 @@ import { evaluate } from '../evaluate.mjs';
 
 {
   const result = evaluate({
-    done: true, failed: 0, total: 2,
+    done: true,
+    failed: 0,
+    total: 2,
     failures: [{ test: 'leaky', message: 'late failure of leaky' }],
   });
   equal(result.passed, false, 'reports an assertion logged after QUnit has finished as a failure #1');
@@ -13,7 +15,9 @@ import { evaluate } from '../evaluate.mjs';
 
 equal(evaluate({ done: true, failed: 2, total: 10, failures: [] }).passed, false, 'reports regular failures and rejects a page that ran no assertions #1');
 deepEqual(evaluate({ done: true, failed: 0, total: 0, failures: [] }), {
-  passed: false, summary: 'no assertions ran', details: [],
+  passed: false,
+  summary: 'no assertions ran',
+  details: [],
 }, 'reports regular failures and rejects a page that ran no assertions #2');
 equal(evaluate({ done: true, failed: 0, total: 10, failures: [] }).passed, true, 'reports regular failures and rejects a page that ran no assertions #3');
 

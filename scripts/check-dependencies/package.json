@@ -1,6 +1,6 @@
 {
   "name": "scripts/check-dependencies",
   "devDependencies": {
-    "updates": "^20.0.0"
+    "updates": "^20.0.2"
   }
 }

@@ -105,7 +105,8 @@ var patchFetch = function (NATIVE_INSTANCES) {
           if (hasOwn(options, key)) return;
           var property = getOwnPropertyDescriptor(source, key);
           if (property) defineProperty(options, key, {
-            configurable: property.configurable, enumerable: source === init && property.enumerable,
+            configurable: property.configurable,
+            enumerable: source === init && property.enumerable,
             get: function () { return init[key]; },
             set: property.writable || property.set ? function (value) { init[key] = value; } : undefined
           });

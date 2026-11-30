@@ -231,12 +231,30 @@ QUnit.test('URL constructor', assert => {
 QUnit.test('URL domain Unicode validation: disallowed code points', assert => {
   // https://www.unicode.org/Public/18.0.0/idna/IdnaMappingTable.txt
   for (const [first, last] of [
-    [0x600, 0x605], [0x61C, 0x61C], [0x6DD, 0x6DD], [0x70F, 0x70F], [0x890, 0x891], [0x8E2, 0x8E2],
-    [0x2024, 0x2026], [0x2488, 0x249B], [0x2FF0, 0x2FFF], [0x31EF, 0x31EF],
-    [0x33C2, 0x33C2], [0x33C7, 0x33C7], [0x33D8, 0x33D8],
-    [0xFE12, 0xFE12], [0xFE19, 0xFE19], [0xFE30, 0xFE30], [0xFE52, 0xFE52], [0xFFF9, 0xFFFC],
-    [0x110BD, 0x110BD], [0x110CD, 0x110CD], [0x13430, 0x1343F], [0x1F100, 0x1F100],
-    [0xE0001, 0xE0001], [0xE0020, 0xE007F],
+    [0x600, 0x605],
+    [0x61C, 0x61C],
+    [0x6DD, 0x6DD],
+    [0x70F, 0x70F],
+    [0x890, 0x891],
+    [0x8E2, 0x8E2],
+    [0x2024, 0x2026],
+    [0x2488, 0x249B],
+    [0x2FF0, 0x2FFF],
+    [0x31EF, 0x31EF],
+    [0x33C2, 0x33C2],
+    [0x33C7, 0x33C7],
+    [0x33D8, 0x33D8],
+    [0xFE12, 0xFE12],
+    [0xFE19, 0xFE19],
+    [0xFE30, 0xFE30],
+    [0xFE52, 0xFE52],
+    [0xFFF9, 0xFFFC],
+    [0x110BD, 0x110BD],
+    [0x110CD, 0x110CD],
+    [0x13430, 0x1343F],
+    [0x1F100, 0x1F100],
+    [0xE0001, 0xE0001],
+    [0xE0020, 0xE007F],
   ]) {
     for (let code = first; code <= last; code++) {
       const character = code <= 0xFFFF
@@ -585,8 +603,11 @@ QUnit.test('URL domain mathematical Latin letters and digits', assert => {
     ['𝘼𝘽𝘾𝘿𝙀𝙁𝙂𝙃𝙄𝙅𝙆𝙇𝙈𝙉𝙊𝙋𝙌𝙍𝙎𝙏𝙐𝙑𝙒𝙓𝙔𝙕𝙖𝙗𝙘𝙙𝙚𝙛𝙜𝙝𝙞𝙟𝙠𝙡𝙢𝙣𝙤𝙥𝙦𝙧𝙨𝙩𝙪𝙫𝙬𝙭𝙮𝙯', 'sans-serif bold italic'],
     ['𝙰𝙱𝙲𝙳𝙴𝙵𝙶𝙷𝙸𝙹𝙺𝙻𝙼𝙽𝙾𝙿𝚀𝚁𝚂𝚃𝚄𝚅𝚆𝚇𝚈𝚉𝚊𝚋𝚌𝚍𝚎𝚏𝚐𝚑𝚒𝚓𝚔𝚕𝚖𝚗𝚘𝚙𝚚𝚛𝚜𝚝𝚞𝚟𝚠𝚡𝚢𝚣', 'monospace'],
   ]) {
-    assert.same(new URL(`https://${ letters }.example/`).hostname,
-      'abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz.example', name);
+    assert.same(
+      new URL(`https://${ letters }.example/`).hostname,
+      'abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz.example',
+      name,
+    );
   }
 
   for (const [character, expected] of [
@@ -625,12 +646,30 @@ QUnit.test('URL domain mathematical Latin letters and digits', assert => {
 // https://bugzilla.mozilla.org/show_bug.cgi?id=1724233
 QUnit.test('URL domain unassigned mathematical Latin positions', assert => {
   for (const character of [
-    '\uD835\uDC55', '\uD835\uDC9D', '\uD835\uDCA0', '\uD835\uDCA1',
-    '\uD835\uDCA3', '\uD835\uDCA4', '\uD835\uDCA7', '\uD835\uDCA8',
-    '\uD835\uDCAD', '\uD835\uDCBA', '\uD835\uDCBC', '\uD835\uDCC4',
-    '\uD835\uDD06', '\uD835\uDD0B', '\uD835\uDD0C', '\uD835\uDD15',
-    '\uD835\uDD1D', '\uD835\uDD3A', '\uD835\uDD3F', '\uD835\uDD45',
-    '\uD835\uDD47', '\uD835\uDD48', '\uD835\uDD49', '\uD835\uDD51',
+    '\uD835\uDC55',
+    '\uD835\uDC9D',
+    '\uD835\uDCA0',
+    '\uD835\uDCA1',
+    '\uD835\uDCA3',
+    '\uD835\uDCA4',
+    '\uD835\uDCA7',
+    '\uD835\uDCA8',
+    '\uD835\uDCAD',
+    '\uD835\uDCBA',
+    '\uD835\uDCBC',
+    '\uD835\uDCC4',
+    '\uD835\uDD06',
+    '\uD835\uDD0B',
+    '\uD835\uDD0C',
+    '\uD835\uDD15',
+    '\uD835\uDD1D',
+    '\uD835\uDD3A',
+    '\uD835\uDD3F',
+    '\uD835\uDD45',
+    '\uD835\uDD47',
+    '\uD835\uDD48',
+    '\uD835\uDD49',
+    '\uD835\uDD51',
   ]) {
     assert.throws(() => new URL(`https://a${ character }b.example/`), TypeError, 'unassigned position');
   }
@@ -642,8 +681,11 @@ QUnit.test('URL domain mathematical mapping in parsing and setters', assert => {
   assert.same(URL.parse(input).hostname, 'discord.gg', 'URL.parse');
   assert.true(URL.canParse(input), 'URL.canParse');
   assert.same(new URL(input.slice(6), 'https://example.com/').hostname, 'discord.gg', 'relative URL');
-  assert.same(new URL('https://%F0%9D%9A%8D%F0%9D%9A%92%F0%9D%9A%9C%F0%9D%9A%8C%F0%9D%9A%98%F0%9D%9A%9B%F0%9D%9A%8D.gg/').hostname,
-    'discord.gg', 'percent decoding before mapping');
+  assert.same(
+    new URL('https://%F0%9D%9A%8D%F0%9D%9A%92%F0%9D%9A%9C%F0%9D%9A%8C%F0%9D%9A%98%F0%9D%9A%9B%F0%9D%9A%8D.gg/').hostname,
+    'discord.gg',
+    'percent decoding before mapping',
+  );
 
   if (DESCRIPTORS) {
     const url = new URL('https://example.com/path?key=value#hash');
@@ -657,8 +699,11 @@ QUnit.test('URL domain mathematical mapping in parsing and setters', assert => {
   }
 
   // Native Node 20.0.0 returns an empty hostname; Node 20.20.2 passes.
-  assert.same(new URL('http://\uD835\uDFD9\uD835\uDFDA\uD835\uDFDF.\uD835\uDFD8.\uD835\uDFD8.\uD835\uDFD9/').hostname,
-    '127.0.0.1', 'mathematical digits before IPv4 parsing');
+  assert.same(
+    new URL('http://\uD835\uDFD9\uD835\uDFDA\uD835\uDFDF.\uD835\uDFD8.\uD835\uDFD8.\uD835\uDFD9/').hostname,
+    '127.0.0.1',
+    'mathematical digits before IPv4 parsing',
+  );
 });
 
 if (NORMALIZE) QUnit.test('URL domain normalization', assert => {

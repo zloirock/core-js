@@ -14,8 +14,12 @@ if (fileURLToPath(import.meta.url) !== process.argv[1]) {
     for (const scenario of scenarios) {
       const sessionsFile = join(sessionsDir, scenario);
       try {
-        await $({ quiet: true, timeout: '4s', timeoutSignal: 'SIGKILL',
-          env: { ...process.env, SAUCE_SESSIONS_FILE: sessionsFile } })`node tests/saucelabs/tests/abort.mjs ${ scenario }`;
+        await $({
+          quiet: true,
+          timeout: '4s',
+          timeoutSignal: 'SIGKILL',
+          env: { ...process.env, SAUCE_SESSIONS_FILE: sessionsFile },
+        })`node tests/saucelabs/tests/abort.mjs ${ scenario }`;
         equal(await readFile(sessionsFile, 'utf8'), '', 'the session list is empty');
       } catch (error) {
         failures.push(`${ scenario }: ${ error.message }`);
@@ -74,7 +78,8 @@ if (fileURLToPath(import.meta.url) !== process.argv[1]) {
     const path = new URL(url).pathname;
     if (path.endsWith('/commit.txt')) return { ok: true, text: async () => commit };
     if (path.endsWith('/concurrency')) return { ok: true, json: async () => ({ concurrency: {
-      organization: { allowed: { vms: 3, mac_vms: 2 } }, team: { allowed: { vms: 3, mac_vms: 2 } },
+      organization: { allowed: { vms: 3, mac_vms: 2 } },
+      team: { allowed: { vms: 3, mac_vms: 2 } },
     } }) };
     const [id] = path.slice('/wd/hub/session/'.length).split('/');
     let payload = {};
@@ -110,8 +115,12 @@ if (fileURLToPath(import.meta.url) !== process.argv[1]) {
           await setImmediate();
           stopped = true;
         } else if (!otherFinished) ready.resolve();
-        payload = { value: JSON.stringify({ url: pageUrl, bundleCount: 1, commits: [id === 'changing' ? otherCommit : commit],
-          results: { done: id === 'other' && otherFinished } }) };
+        payload = { value: JSON.stringify({
+          url: pageUrl,
+          bundleCount: 1,
+          commits: [id === 'changing' ? otherCommit : commit],
+          results: { done: id === 'other' && otherFinished },
+        }) };
       }
     }
     return { ok: true, text: async () => JSON.stringify(payload) };
@@ -119,7 +128,9 @@ if (fileURLToPath(import.meta.url) !== process.argv[1]) {
 
   const { run } = await import('../helpers.mjs');
   await rejects(run({
-    name: 'unit', pages: otherFinished ? [page] : [page, 'unit-browser/pure.html'], reporter: 'qunitResults',
+    name: 'unit',
+    pages: otherFinished ? [page] : [page, 'unit-browser/pure.html'],
+    reporter: 'qunitResults',
     pollInterval: 100,
     platforms: ['changing', 'other', 'queued'].map(name => ({ name, pool: 'mac_vms', w3c: false, capabilities: {} })),
     evaluate: () => {

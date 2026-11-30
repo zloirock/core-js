@@ -104,7 +104,8 @@ async function runFake({
         limitRequests.push(Date.now());
         if (limitRequests.length <= limitOutages) return { ok: false, status: 503 };
         return { ok: limitStatus === 200, status: limitStatus, json: async () => limits ? { concurrency: {
-          organization: { allowed: { vms: limits.organization, mac_vms: 15, ...limits.pools } }, team: { allowed: { vms: limits.team, mac_vms: 15, ...limits.pools } },
+          organization: { allowed: { vms: limits.organization, mac_vms: 15, ...limits.pools } },
+          team: { allowed: { vms: limits.team, mac_vms: 15, ...limits.pools } },
         } } : JSON.parse('<html>') };
       }
       let payload;
@@ -178,8 +179,12 @@ async function runFake({
     };
     const { run } = await import(`../helpers.mjs?run=${ runId }`);
     const suite = {
-      name: 'unit', pages, platforms: [{
-        name: 'test browser', w3c, capabilities: { browserName: 'firefox', version: '7' },
+      name: 'unit',
+      pages,
+      platforms: [{
+        name: 'test browser',
+        w3c,
+        capabilities: { browserName: 'firefox', version: '7' },
       }],
       reporter: 'qunitResults',
       ...polling,
@@ -187,7 +192,9 @@ async function runFake({
     };
     if (dynamicQueue) {
       suite.platforms = ['slow', 'fast', 'next', 'last'].map(name => ({
-        name, w3c: false, capabilities: { browserName: 'firefox', version: '7' },
+        name,
+        w3c: false,
+        capabilities: { browserName: 'firefox', version: '7' },
       }));
       const running = run(suite);
       // the runner writes the session list in between, so wait for the request, not a tick
@@ -222,7 +229,17 @@ async function runFake({
       return { output: output.join('\n'), sessions };
     }
     return {
-      output: output.join('\n'), exitCodeWhileRunning, navigations, annotations, sessions, peak, poolPeaks, quits, annotationRequests, markerRequests, listedWhileOpen,
+      output: output.join('\n'),
+      exitCodeWhileRunning,
+      navigations,
+      annotations,
+      sessions,
+      peak,
+      poolPeaks,
+      quits,
+      annotationRequests,
+      markerRequests,
+      listedWhileOpen,
       pollDelays,
       limitRequests,
       listedAfter: unwritableSessions ? undefined : await readFile(sessionsFile, 'utf8'),
@@ -230,7 +247,10 @@ async function runFake({
   } finally {
     Date.now = previous.now;
     for (const [name, value] of Object.entries({
-      SAUCE_USERNAME: previous.username, SAUCE_ACCESS_KEY: previous.accessKey, SAUCE_REGION: previous.region, SAUCE_SESSIONS_FILE: previous.sessionsFile,
+      SAUCE_USERNAME: previous.username,
+      SAUCE_ACCESS_KEY: previous.accessKey,
+      SAUCE_REGION: previous.region,
+      SAUCE_SESSIONS_FILE: previous.sessionsFile,
       SAUCE_TUNNEL_NAME: previous.tunnelName,
     })) {
       if (value === undefined) delete process.env[name];
@@ -351,8 +371,11 @@ async function runFake({
   const other = 'b'.repeat(40);
   for (const noReporter of [false, true]) {
     const { output, sessions, navigations, annotations, quits, markerRequests, listedAfter } = await runFake({
-      marker: commit, commits: [commit, other], noReporter,
-      pages: ['unit-browser/global.html', 'unit-browser/pure.html'], platforms: [{ name: 'first' }, { name: 'next' }],
+      marker: commit,
+      commits: [commit, other],
+      noReporter,
+      pages: ['unit-browser/global.html', 'unit-browser/pure.html'],
+      platforms: [{ name: 'first' }, { name: 'next' }],
     });
     match(output, new RegExp(`unit-browser/global\\.html: bundles of ${ other } instead of ${ commit }`), 'stops on foreign bundles before waiting for QUnit #1');
     equal(sessions, 1, 'stops on foreign bundles before waiting for QUnit #2');
@@ -380,7 +403,10 @@ async function runFake({
   match(noScripts.output, /no bundle scripts on the page/);
   const pages = ['unit-browser/global.html', 'unit-browser/pure.html'];
   const broken = await runFake({
-    ...pinned, commits: [commit, commit], pages, platforms: [{ name: 'first' }, { name: 'next' }],
+    ...pinned,
+    commits: [commit, commit],
+    pages,
+    platforms: [{ name: 'first' }, { name: 'next' }],
     firstResult: { ...fail, failures: [{ test: 'global failure', message: 'Uncaught SyntaxError in unit-global.js' }] },
   });
   match(broken.output, /global\.html: 1 of 1 assertions failed/);
@@ -548,7 +574,11 @@ for (const navigationErrors of [0, 1]) {
   const name = navigationErrors ? 'navigation-error' : 'completed';
   const pages = ['unit-browser/global.html', 'unit-browser/pure.html'];
   const { output, sessions, quits, listedAfter, open } = await runFake({
-    platforms: [{ name }, { name: 'next' }], pages, retryPage: pages[1], navigationErrors, quitOutages: 3,
+    platforms: [{ name }, { name: 'next' }],
+    pages,
+    retryPage: pages[1],
+    navigationErrors,
+    quitOutages: 3,
   });
   equal(sessions, 1, 'keeps the occupied slot after the last failed DELETE');
   equal(quits, 3);

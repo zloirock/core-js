@@ -95,7 +95,8 @@ var wrappedGetOwnPropertyDescriptor = function getOwnPropertyDescriptor(target, 
 
 var wrappedDefineProperty = function defineProperty(target, key, descriptor) {
   key = toPropertyKey(key);
-  if (isTypedArrayIndex(target, key)
+  if (
+    isTypedArrayIndex(target, key)
     && isObject(descriptor)
     && hasOwn(descriptor, 'value')
     && !hasOwn(descriptor, 'get')

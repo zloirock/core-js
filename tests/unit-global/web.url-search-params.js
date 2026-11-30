@@ -2040,8 +2040,14 @@ if (typeof Request == 'function') {
 
   QUnit.test('URLSearchParams with Request, preserved options', assert => {
     const init = {
-      method: 'POST', body: 'a=1', referrer: '', referrerPolicy: 'no-referrer',
-      cache: 'no-store', credentials: 'include', mode: 'cors', redirect: 'manual',
+      method: 'POST',
+      body: 'a=1',
+      referrer: '',
+      referrerPolicy: 'no-referrer',
+      cache: 'no-store',
+      credentials: 'include',
+      mode: 'cors',
+      redirect: 'manual',
     };
     const stringRequest = new Request('http://example.com/', init);
     init.body = new URLSearchParams('a=1');
@@ -2125,7 +2131,9 @@ if (typeof Request == 'function') {
 
   QUnit.test('URLSearchParams with Request, explicit content type', assert => {
     const request = new Request('http://example.com/', {
-      body: new URLSearchParams('a=1'), method: 'POST', headers: [['cOnTeNt-TyPe', 'application/custom']],
+      body: new URLSearchParams('a=1'),
+      method: 'POST',
+      headers: [['cOnTeNt-TyPe', 'application/custom']],
     });
     assert.same(request.headers.get('content-type'), 'application/custom');
     return request.text().then(text => { assert.same(text, 'a=1'); });
@@ -2342,7 +2350,9 @@ if (TEST_SERVER) {
     assert.timeout?.(10000);
     return timeLimitedPromise(10000, Promise.all([undefined, 'application/custom'].map(contentType => {
       return fetch(TEST_SERVER, {
-        method: 'POST', body: body(), headers: contentType ? { 'Content-Type': contentType } : {},
+        method: 'POST',
+        body: body(),
+        headers: contentType ? { 'Content-Type': contentType } : {},
       }).then(response => response.json()).then(result => {
         checkEcho(assert, result, contentType || FORM_CONTENT_TYPE);
       });

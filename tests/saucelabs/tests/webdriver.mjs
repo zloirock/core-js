@@ -51,7 +51,9 @@ async function responseTest(body, status = 200) {
       };
       const tracked = [];
       await rejects(createSession({ ...options, w3c, trackSession: (id, open) => tracked.push([id, open]) }), {
-        name: 'WebDriverError', sessionId: 'orphan', message: w3c ? /expected a W3C session id/ : /expected a JSON Wire session id/,
+        name: 'WebDriverError',
+        sessionId: 'orphan',
+        message: w3c ? /expected a W3C session id/ : /expected a JSON Wire session id/,
       }, 'a retried attempt carries the id returned in the other dialect');
       deepEqual(paths, [['/wd/hub/session', 'POST'], ['/wd/hub/session/orphan', 'DELETE'], ['/wd/hub/session/orphan', 'DELETE']]);
       deepEqual(tracked, [['orphan', true], ['orphan', false]], 'tracks a session returned in the wrong dialect until the hub confirms it is gone');
@@ -73,7 +75,8 @@ await responseTest('<html>unavailable</html>', 502);
       globalThis.fetch = async (url, request) => {
         paths.push([new URL(url).pathname, request.method]);
         return {
-          ok: true, status: 200,
+          ok: true,
+          status: 200,
           text: async () => url.endsWith('/session')
             ? JSON.stringify(w3c ? { value: { sessionId: 'test-session' } } : { sessionId: 'test-session' })
             : url.endsWith('/url') ? '' : 'null',

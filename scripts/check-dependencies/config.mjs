@@ -22,6 +22,8 @@ export default {
     'moon-unit': 'patch',
   },
   'tests/test262': {
+    // keep selector matching in sync with test262-harness, which uses minimatch@3
+    minimatch: 'minor',
     // update only when needed to avoid noise
     test262: 'exclude',
   },

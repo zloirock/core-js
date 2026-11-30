@@ -142,8 +142,15 @@ async function runPage({ reporter, evaluate, pollInterval = POLL_INTERVAL }, ses
     if (results && elapsed > RUN_TIMEOUT) {
       const current = results.currentTest;
       const testName = current && `${ current.module ? `${ current.module } > ` : '' }${ current.test }`;
-      return { page, commits, bundleCount, ...evaluate(results), passed: false, unfinished: true,
-        error: `not finished in ${ RUN_TIMEOUT / 6e4 } minutes${ testName ? `; current test: ${ testName }` : '' }` };
+      return {
+        page,
+        commits,
+        bundleCount,
+        ...evaluate(results),
+        passed: false,
+        unfinished: true,
+        error: `not finished in ${ RUN_TIMEOUT / 6e4 } minutes${ testName ? `; current test: ${ testName }` : '' }`,
+      };
     }
     if (!results && elapsed > REPORTER_TIMEOUT) return { page, commits, bundleCount, passed: false, details: [], error: 'no results reporter on the page' };
   }

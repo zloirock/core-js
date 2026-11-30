@@ -1,5 +1,11 @@
 import {
-  isExists, copyBlogPosts, copyBabelStandalone, copyCommonFiles, buildWeb, getCurrentBranch, buildAndCopyCoreJS,
+  isExists,
+  copyBlogPosts,
+  copyBabelStandalone,
+  copyCommonFiles,
+  buildWeb,
+  getCurrentBranch,
+  buildAndCopyCoreJS,
 } from './scripts/helpers.mjs';
 import { join } from 'node:path';
 

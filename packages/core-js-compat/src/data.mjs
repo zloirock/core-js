@@ -1660,7 +1660,8 @@ export const data = {
     firefox: '141',
     safari: '27.3',
   },
-  'es.async-iterator.async-dispose': { // `Promise` dependency should be loaded before
+  'es.async-iterator.async-dispose': {
+    // `Promise` dependency should be loaded before
   },
   'es.reflect.apply': {
     chrome: '49',

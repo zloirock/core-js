@@ -646,10 +646,12 @@ QUnit.module('structuredClone', () => {
       Array(1),
       assign(
         ['foo', 'bar'],
-        { 10: true, 11: false, 20: 123, 21: 456, 30: null }),
+        { 10: true, 11: false, 20: 123, 21: 456, 30: null },
+      ),
       assign(
         ['foo', 'bar'],
-        { a: true, b: false, foo: 123, bar: 456, '': null }),
+        { a: true, b: false, foo: 123, bar: 456, '': null },
+      ),
     ];
 
     for (const array of arrays) cloneObjectTest(assert, array, (orig, clone) => {
@@ -874,7 +876,8 @@ QUnit.module('structuredClone', () => {
         assert.same(orig.type, clone.type);
         // TODO: async
         // assert.same(await orig.text(), await clone.text());
-      });
+      },
+    );
   });
 
   QUnit.test('DOMException', assert => {
@@ -905,7 +908,8 @@ QUnit.module('structuredClone', () => {
         if (orig.lastModified === 123) assert.same(orig.lastModified, clone.lastModified);
         // TODO: async
         // assert.same(await orig.text(), await clone.text());
-      });
+      },
+    );
   });
 
   // FileList
@@ -1275,10 +1279,18 @@ QUnit.module('structuredClone', () => {
 
   const media = [];
   if (typeof AudioData == 'function') media.push(['AudioData', () => new AudioData({
-    format: 'u8', sampleRate: 8000, numberOfFrames: 1, numberOfChannels: 1, timestamp: 0, data: new Uint8Array([128]),
+    format: 'u8',
+    sampleRate: 8000,
+    numberOfFrames: 1,
+    numberOfChannels: 1,
+    timestamp: 0,
+    data: new Uint8Array([128]),
   }), 'numberOfFrames']);
   if (typeof VideoFrame == 'function') media.push(['VideoFrame', () => new VideoFrame(new Uint8Array([0, 0, 0, 255]), {
-    format: 'RGBA', codedWidth: 1, codedHeight: 1, timestamp: 0,
+    format: 'RGBA',
+    codedWidth: 1,
+    codedHeight: 1,
+    timestamp: 0,
   }), 'codedWidth']);
   // Deno exposes ImageBitmap without native transfer support.
   if (!DENO && typeof createImageBitmap == 'function' && (!structuredClone.sham || fromSource("new OffscreenCanvas(1, 1).getContext('bitmaprenderer')"))) {

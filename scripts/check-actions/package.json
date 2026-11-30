@@ -1,6 +1,6 @@
 {
   "name": "scripts/check-actions",
   "devDependencies": {
-    "actions-up": "^2.0.0"
+    "actions-up": "^2.1.0"
   }
 }

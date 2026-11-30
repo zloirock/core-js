@@ -242,12 +242,10 @@ const base = {
   // disallow specific global variables
   'no-restricted-globals': [ERROR, ...confusingBrowserGlobals],
   // disallow specified syntax
-  'no-restricted-syntax': [ERROR,
-    {
-      selector: 'ForInStatement',
-      message: '`for-in` loops are disallowed since iterate over the prototype chain',
-    },
-  ],
+  'no-restricted-syntax': [ERROR, {
+    selector: 'ForInStatement',
+    message: '`for-in` loops are disallowed since iterate over the prototype chain',
+  }],
   // disallow use of `javascript:` urls.
   'no-script-url': ERROR,
   // disallow use of comma operator
@@ -342,8 +340,6 @@ const base = {
   yoda: [ERROR, NEVER],
 
   // layout & formatting:
-  // enforce spacing inside array brackets
-  '@stylistic/array-bracket-spacing': [ERROR, NEVER],
   // require parentheses around arrow function arguments
   '@stylistic/arrow-parens': [ERROR, 'as-needed'],
   // enforce consistent spacing before and after the arrow in arrow functions
@@ -384,6 +380,14 @@ const base = {
   '@stylistic/keyword-spacing': [ERROR, { before: true, after: true }],
   // enforce consistent linebreak style
   '@stylistic/linebreak-style': [ERROR, 'unix'],
+  // enforce consistent spacing and line break styles inside brackets
+  '@stylistic/list-style': [ERROR, {
+    empty: NEVER,
+    singleLine: { spacing: NEVER },
+    overrides: {
+      '{}': { singleLine: { spacing: ALWAYS } },
+    },
+  }],
   // specify the maximum length of a line in your program
   '@stylistic/max-len': [ERROR, {
     code: 140,
@@ -421,10 +425,6 @@ const base = {
   '@stylistic/no-whitespace-before-property': ERROR,
   // enforce the location of single-line statements
   '@stylistic/nonblock-statement-body-position': [ERROR, 'beside'],
-  // enforce consistent line breaks after opening and before closing braces
-  '@stylistic/object-curly-newline': [ERROR, { consistent: true }],
-  // enforce spaces inside braces
-  '@stylistic/object-curly-spacing': [ERROR, ALWAYS],
   // require newlines around variable declarations with initializations
   '@stylistic/one-var-declaration-per-line': [ERROR, 'initializations'],
   // enforce padding within blocks
@@ -1862,12 +1862,10 @@ const transpiledAndPolyfilled = {
   // disallow RegExp literal flags that Babel leaves unchanged
   // es-x also rejects constructors used by polyfill tests and has no option to check only literals
   // unsupported literals prevent legacy engines from parsing the entire file
-  'no-restricted-syntax': [ERROR,
-    {
-      selector: 'Literal[regex.flags=/[dsvy]/]',
-      message: 'Use RegExp constructors for the d, s, v and y flags',
-    },
-  ],
+  'no-restricted-syntax': [ERROR, {
+    selector: 'Literal[regex.flags=/[dsvy]/]',
+    message: 'Use RegExp constructors for the d, s, v and y flags',
+  }],
   // allow the constructor form required for these flags
   'prefer-regex-literals': OFF,
   // disallow accessor properties

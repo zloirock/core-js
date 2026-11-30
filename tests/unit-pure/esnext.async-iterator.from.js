@@ -154,8 +154,16 @@ QUnit.test('AsyncIterator.from, boolean done for sync iterators', assert => {
   const promises = [];
   for (const method of ['next', 'return', 'throw']) {
     for (const [done, expected] of [
-      [undefined, false], [null, false], [false, false], [0, false], [NaN, false], ['', false],
-      [true, true], [1, true], ['done', true], [{}, true],
+      [undefined, false],
+      [null, false],
+      [false, false],
+      [0, false],
+      [NaN, false],
+      ['', false],
+      [true, true],
+      [1, true],
+      ['done', true],
+      [{}, true],
     ]) {
       const methods = {
         [method]() { return { value: Promise.resolve(42), done }; },
