@@ -1,4 +1,3 @@
-import { PROTO } from '../helpers/constants.js';
 import { createSpeciesShrinkingArray } from '../helpers/helpers.js';
 
 import Symbol from '@core-js/pure/es/symbol';
@@ -43,7 +42,5 @@ QUnit.test('Array#map', assert => {
       defineProperty(Array, Symbol.species, descriptor);
     }
   }
-  if (PROTO) {
-    assert.same(map(createSpeciesShrinkingArray(), it => it)[2], 'inherited', 'copies inherited elements after species lookup');
-  }
+  assert.same(map(createSpeciesShrinkingArray(), it => it)[2], 'inherited', 'copies inherited elements after species lookup');
 });

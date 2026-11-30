@@ -376,7 +376,6 @@ QUnit.test('URLSearchParams sequence array element conversion', assert => {
 
 QUnit.test('URLSearchParams sequence conversion errors', assert => {
   for (const stage of ['next', 'done', 'value', 'string']) {
-    if (!(stage === 'done' || stage === 'value')) continue;
     const error = new Error(stage);
     let nextCalls = 0;
     let innerReturns = 0;

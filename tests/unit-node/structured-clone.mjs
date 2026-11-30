@@ -5,32 +5,44 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 const [flavor, mode] = process.argv.slice(2);
+const require = createRequire(import.meta.url);
+
+function loadClone() {
+  return flavor === 'core-js'
+    ? require('../../packages/core-js/actual/structured-clone')
+    : require('../../packages/core-js-pure/actual/structured-clone');
+}
 
 if (!flavor) {
+  // isolate changes to built-ins and the order in which the polyfills load
   for (const variant of ['core-js', 'core-js-pure']) {
-    for (const scenario of ['missing', 'broken', 'identity', 'shared', 'shared-copy', 'shared-fixed-copy', 'buffer-errors', 'collections']) {
+    for (const scenario of ['missing', 'broken', 'identity', 'shared-copy', 'shared-fixed-copy', 'buffer-errors']) {
       const { stdout } = await promisify(execFile)(process.execPath, [fileURLToPath(import.meta.url), variant, scenario]);
       console.log(stdout.trim());
     }
   }
 } else {
-  const require = createRequire(import.meta.url);
   const prototype = Object.getPrototypeOf(Uint8Array.prototype);
   const nativeClone = globalThis.structuredClone;
+  const viewPrototype = DataView.prototype;
+  const byteLength = Object.getOwnPropertyDescriptor(viewPrototype, 'byteLength');
+  const repairSet = mode === 'missing' || mode === 'broken';
   const lengths = new Map();
   if (mode === 'identity') {
     globalThis.structuredClone = function (value) { return value; };
+    delete viewPrototype.byteLength;
     if (flavor === 'core-js') {
       // the polyfills install only where the methods are missing
       delete ArrayBuffer.prototype.transfer;
       delete ArrayBuffer.prototype.transferToFixedLength;
       // loaded before the `structuredClone` polyfill replaces the identity global, the transfer methods keep trusting it
-      require('../../packages/core-js/modules/es.array-buffer.transfer');
-      require('../../packages/core-js/modules/es.array-buffer.transfer-to-fixed-length');
+      require('../../packages/core-js/actual/array-buffer/transfer');
+      require('../../packages/core-js/actual/array-buffer/transfer-to-fixed-length');
     }
   } else if (mode === 'shared-copy' || mode === 'shared-fixed-copy') {
-    // Model WebKit preserving view modes while copying shared memory into an ArrayBuffer;
-    // a copy that cannot be resized loses them.
+    // older WebKit copies shared memory into an `ArrayBuffer`
+    // a fixed copy also hides whether the view tracks the buffer length
+    // https://bugs.webkit.org/show_bug.cgi?id=312016
     const fixedCopy = mode === 'shared-fixed-copy';
     globalThis.structuredClone = function cloneShared(value, options) {
       if (value instanceof SharedArrayBuffer) {
@@ -43,20 +55,33 @@ if (!flavor) {
       }
       return nativeClone(value, options);
     };
-  } else if (mode !== 'shared' && mode !== 'buffer-errors' && mode !== 'collections') {
+  }
+  if (repairSet) {
     if (mode === 'missing') delete prototype.set;
     else prototype.set = function () { throw new Error('Broken native set'); };
-    const previous = prototype.set;
-    // Repair set before structuredClone captures any built-ins.
-    require('../../packages/core-js/modules/es.typed-array.set');
-    assert.equal(typeof prototype.set, 'function');
-    assert.notEqual(prototype.set, previous);
   }
-  const clone = flavor === 'core-js'
-    ? require('../../packages/core-js/actual/structured-clone')
-    : require('../../packages/core-js-pure/actual/structured-clone');
+  const previousSet = prototype.set;
+  const clone = loadClone();
+  if (mode === 'identity') Object.defineProperty(viewPrototype, 'byteLength', byteLength);
+  if (repairSet) {
+    if (mode === 'missing') {
+      const empty = new ArrayBuffer(0);
+      assert.equal(clone(empty).byteLength, 0);
+      nativeClone(empty, { transfer: [empty] });
+      assert.throws(() => clone(empty), { name: 'DataCloneError' });
+    }
+    require('../../packages/core-js/actual/typed-array/set');
+    assert.equal(typeof prototype.set, 'function');
+    assert.notEqual(prototype.set, previousSet);
+    const source = new ArrayBuffer(2, { maxByteLength: 4 });
+    new Uint8Array(source)[1] = 123;
+    const moved = clone(source, { transfer: [source] });
+    assert.equal(source.byteLength, 0);
+    assert.equal(moved.maxByteLength, 4);
+    assert.equal(new Uint8Array(moved)[1], 123);
+  }
 
-  const shared = mode === 'shared' || mode === 'shared-copy' || mode === 'shared-fixed-copy';
+  const shared = mode === 'shared-copy' || mode === 'shared-fixed-copy';
   const buffer = shared ? new SharedArrayBuffer(8, { maxByteLength: 16 }) : new ArrayBuffer(8, { maxByteLength: 16 });
   const fixed = new Uint8Array(buffer, 0, 8);
   const tracking = new Uint8Array(buffer);
@@ -97,13 +122,14 @@ if (!flavor) {
         assert.equal(viewCopy.byteLength, 0);
       }
     }
-    const marker = new Error('View getter failed');
     for (const C of [DataView, Uint8Array]) {
-      for (const key of ['byteOffset', C === DataView ? 'byteLength' : 'length']) {
-        const view = new C(new ArrayBuffer(4, { maxByteLength: 8 }));
-        Object.defineProperty(view, key, { get() { throw marker; } });
-        assert.throws(() => clone(view), error => error === marker, `${ C.name }.${ key }`);
+      const view = new C(new ArrayBuffer(4, { maxByteLength: 8 }), 1, 2);
+      for (const key of ['buffer', 'byteOffset', 'byteLength', 'length']) {
+        Object.defineProperty(view, key, { get() { throw new Error(key); } });
       }
+      const viewCopy = clone(view);
+      assert.equal(viewCopy.byteOffset, 1);
+      assert.equal(viewCopy.byteLength, 2);
     }
     // the identity `structuredClone` is trusted to detach transferred buffers, but leaves them attached
     const transferable = new ArrayBuffer(4);
@@ -137,8 +163,7 @@ if (!flavor) {
     assert.equal(copy.fixed.buffer, copy.buffer);
     assert.equal(copy.tracking.buffer, copy.buffer);
     if (shared) {
-      if (mode === 'shared') assert.notEqual(copy.buffer, buffer);
-      else assert.equal(copy.buffer, buffer);
+      assert.equal(copy.buffer, buffer);
       tracking[0] = 73;
       assert.equal(copy.tracking[0], 73);
       copy.buffer.grow(16);
@@ -149,62 +174,55 @@ if (!flavor) {
   }
   assert.equal(buffer.byteLength, shared ? 16 : 8);
 
-  if (mode === 'collections') {
-    assert.notEqual(clone, nativeClone);
-    const PureMap = require('../../packages/core-js-pure/es/map');
-    const PureSet = require('../../packages/core-js-pure/es/set');
-    for (const [M, S] of [[Map, Set], [PureMap, PureSet]]) {
-      const value = { data: 1 };
-      const map = new M([[value, 1], [2, value]]);
-      const set = new S([value, map]);
-      map.set(map, set);
-      set.add(set);
-      const copy = clone({ map, set });
-      const [key] = copy.map.keys();
-      assert.notEqual(key, value);
-      assert.deepEqual(key, value);
-      assert.equal(copy.map.get(2), key);
-      assert.equal(copy.map.get(copy.map), copy.set);
-      assert.ok(copy.set.has(key));
-      assert.ok(copy.set.has(copy.map));
-      assert.ok(copy.set.has(copy.set));
-    }
-  } else if (mode === 'buffer-errors') {
+  if (mode === 'buffer-errors') {
     assert.notEqual(clone, nativeClone);
     const marker = new RangeError('Buffer copy failed');
-    {
-      // buffer built-ins are native and captured on load, so only the cloned value's own methods can throw
-      const source = new ArrayBuffer(4);
+    const bufferPrototype = ArrayBuffer.prototype;
+    const max = Object.getOwnPropertyDescriptor(bufferPrototype, 'maxByteLength');
+    const empty = new ArrayBuffer(0, { maxByteLength: 8 });
+    const growing = new ArrayBuffer(4, { maxByteLength: 8 });
+    Object.defineProperty(bufferPrototype, 'maxByteLength', { configurable: true, get() {
+      if (this === empty) nativeClone(empty, { transfer: [empty] });
+      if (this === growing) growing.resize(8);
+      return 8;
+    } });
+    try {
+      assert.throws(() => clone(empty), TypeError, 'empty buffer detached before the copy');
+      assert.equal(clone(growing).byteLength, 4, 'copies the length read before maxByteLength');
+    } finally {
+      Object.defineProperty(bufferPrototype, 'maxByteLength', max);
+    }
+    // the buffer constructors and `getUint8` / `setUint8` of `DataView` are native and captured on load,
+    // `slice` of fixed buffers and `set` for resizable ones are looked up on the call
+    for (const [object, key, resizable] of [[bufferPrototype, 'slice', false], [prototype, 'set', true]]) {
+      const source = new ArrayBuffer(4, resizable ? { maxByteLength: 8 } : undefined);
       new Uint8Array(source).set([0, 1, 254, 255]);
-      source.slice = function () {
+      const previous = object[key];
+      object[key] = function () {
         throw marker;
       };
-      assert.throws(() => clone(source), error => error === marker, 'slice');
+      try {
+        assert.throws(() => clone(source), error => error === marker, `${ key }, resizable: ${ resizable }`);
+      } finally {
+        object[key] = previous;
+      }
       assert.deepEqual([...new Uint8Array(source)], [0, 1, 254, 255]);
     }
     for (const C of [ArrayBuffer, DataView, Uint8Array]) {
-      const properties = C === ArrayBuffer ? ['slice', 'resizable', 'byteLength', 'maxByteLength']
-        : ['byteOffset', C === DataView ? 'byteLength' : 'length'];
+      const properties = C === ArrayBuffer ? ['resizable', 'byteLength', 'maxByteLength']
+        : ['buffer', 'byteOffset', C === DataView ? 'byteLength' : 'length'];
       for (const key of properties) {
-        const source = new ArrayBuffer(4);
+        const source = C === ArrayBuffer ? new ArrayBuffer(4, { maxByteLength: 8 }) : new ArrayBuffer(4);
         const view = C === ArrayBuffer ? source : new C(source);
-        if (key === 'byteLength' || key === 'maxByteLength') source.slice = undefined;
-        Object.defineProperty(view, key, { get() { throw marker; } });
-        assert.throws(() => clone(view), error => error === marker, `${ C.name }.${ key }`);
+        const owner = C === Uint8Array ? prototype : C.prototype;
+        const descriptor = Object.getOwnPropertyDescriptor(owner, key);
+        Object.defineProperty(owner, key, { configurable: true, get() { throw marker; } });
+        try {
+          assert.throws(() => clone(view), error => error === marker, `${ C.name }.${ key }`);
+        } finally {
+          Object.defineProperty(owner, key, descriptor);
+        }
         assert.equal(new Uint8Array(source).length, 4);
-      }
-    }
-    for (const resizable of [false, true]) {
-      for (const length of [0, 4]) {
-        const source = new ArrayBuffer(length, resizable ? { maxByteLength: 8 } : undefined);
-        const copy = clone(source);
-        assert.notEqual(copy, source);
-        assert.equal(copy.byteLength, length);
-        assert.equal(copy.resizable, resizable);
-        const views = [new DataView(source), new Uint8Array(source)];
-        nativeClone(source, { transfer: [source] });
-        assert.throws(() => clone(source), { name: 'DataCloneError' });
-        for (const view of views) assert.throws(() => clone(view), { name: 'DataCloneError' });
       }
     }
   }

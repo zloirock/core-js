@@ -17,8 +17,7 @@ function throwInvalidFilter(filter) {
 }
 
 function getModules(filter) {
-  // an empty prefix would match every module
-  if (typeof filter == 'string' && filter !== '') {
+  if (typeof filter == 'string') {
     if (allModulesSet.has(filter)) return [filter];
     if (hasOwn(entries, filter)) return entries[filter];
   } else if (filter instanceof RegExp) {

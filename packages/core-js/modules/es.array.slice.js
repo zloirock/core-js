@@ -68,8 +68,8 @@ $({ target: 'Array', proto: true, forced: FORCED }, {
     // only an array gets a species result, so only there the native may keep -0 or skip the `length`;
     // ChakraCore loses inherited elements only of an array with another prototype, large indices - of a non-array
     if (HAS_SPECIES_SUPPORT && !(NEGATIVE_ZERO_END && mayTruncateToNegativeZero(end) && isArray(this))
-      && !(LOSES_INHERITED_ELEMENTS && isArray(this) && getPrototypeOf(this) !== ArrayPrototype)
-      && !(LOSES_LARGE_INDICES && !isArray(this))) {
+      && (!LOSES_INHERITED_ELEMENTS || !isArray(this) || getPrototypeOf(this) === ArrayPrototype)
+      && (!LOSES_LARGE_INDICES || isArray(this))) {
       var sliced = nativeSlice(this, start, end);
       // writing `length` is the last step of `slice`, so the skipped write can follow the native call;
       // a proxy result sees one more `has`

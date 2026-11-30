@@ -64,8 +64,8 @@ if (PATCH) {
     var charsAdded = 0;
     var strCopy = str;
 
-    if (sticky) source = getRegExpSource(re);
     if (sticky) {
+      source = getRegExpSource(re);
       flags = replace(flags, 'y', '');
       if (indexOf(flags, 'g') === -1) {
         flags += 'g';

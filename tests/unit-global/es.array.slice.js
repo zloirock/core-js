@@ -1,4 +1,4 @@
-import { GLOBAL, PROTO } from '../helpers/constants.js';
+import { GLOBAL } from '../helpers/constants.js';
 import { createInheritingArray, createSpeciesShrinkingArray } from '../helpers/helpers.js';
 
 QUnit.test('Array#slice', assert => {
@@ -74,7 +74,7 @@ QUnit.test('Array#slice snapshots the length before converting start and end', a
   }
 });
 
-if (PROTO) QUnit.test('Array#slice reads inherited elements after the source shrinks', assert => {
+QUnit.test('Array#slice reads inherited elements after the source shrinks', assert => {
   let result = createSpeciesShrinkingArray().slice();
   assert.same(result.length, 3);
   assert.same(result[0], 1);

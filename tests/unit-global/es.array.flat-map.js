@@ -1,5 +1,4 @@
 /* eslint-disable unicorn/prefer-array-flat -- required for testing */
-import { PROTO } from '../helpers/constants.js';
 import { createSpeciesShrinkingArray } from '../helpers/helpers.js';
 
 QUnit.test('Array#flatMap', assert => {
@@ -44,7 +43,5 @@ QUnit.test('Array#flatMap', assert => {
   } };
   // eslint-disable-next-line es/no-nonstandard-array-prototype-properties -- @@species
   assert.same(array.flatMap(it => it).foo, 1, '@@species');
-  if (PROTO) {
-    assert.same(createSpeciesShrinkingArray().flatMap(it => it)[1], 'inherited', 'copies inherited elements after species lookup');
-  }
+  assert.same(createSpeciesShrinkingArray().flatMap(it => it)[1], 'inherited', 'copies inherited elements after species lookup');
 });

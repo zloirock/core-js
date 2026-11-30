@@ -36,7 +36,10 @@ const base = directory.href.split(/[#?]/, 1)[0].replace(/\/$/, '');
 const hub = `https://ondemand.${ region }.saucelabs.com/wd/hub`;
 const api = `https://api.${ region }.saucelabs.com`;
 const dashboard = region === 'us-west-1' ? 'https://app.saucelabs.com' : `https://app.${ region }.saucelabs.com`;
-const sessionUrl = id => `${ dashboard }/tests/${ id }`;
+
+function sessionUrl(id) {
+  return `${ dashboard }/tests/${ id }`;
+}
 
 async function checkCommit(message) {
   if (!COMMIT) return;

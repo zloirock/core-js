@@ -422,7 +422,6 @@ QUnit.test('URLSearchParams sequence array element conversion', assert => {
 
 QUnit.test('URLSearchParams sequence conversion errors', assert => {
   for (const stage of ['next', 'done', 'value', 'string']) {
-    if (!(stage === 'done' || stage === 'value')) continue;
     const error = new Error(stage);
     let nextCalls = 0;
     let innerReturns = 0;
@@ -1052,7 +1051,7 @@ QUnit[NODE_OPAQUE_PATH_SPACES ? 'skip' : 'test']('URLSearchParams#delete with va
     const url = new URL(`data:space    ?${ query }`);
     const { pathname } = url;
     url.searchParams.delete('a', 'remove');
-    assert.same(String(url), `data:${ pathname }?${ expected }`, query);
+    assert.same(url.href, `data:${ pathname }?${ expected }`, query);
   }
 });
 
@@ -1943,7 +1942,7 @@ function createTrackedSignal() {
   return { controller, calls };
 }
 
-const changingRequestBody = assert => {
+function changingRequestBody(assert) {
   let reads = 0;
   const init = create(defineProperty({}, 'body', { get() {
     assert.same(this, init, 'body getter receiver');
@@ -1955,7 +1954,7 @@ const changingRequestBody = assert => {
     return 'POST';
   } });
   return init;
-};
+}
 
 if (typeof Request == 'function') {
   QUnit.test('URLSearchParams with Request', assert => {

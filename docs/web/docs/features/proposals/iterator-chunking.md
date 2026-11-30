@@ -20,6 +20,9 @@ core-js/proposals/iterator-chunking
 { core-js, @core-js/pure }/es|stable|actual|full/iterator/windows
 ```
 
+> [!WARNING]
+> With `Iterator` from `@core-js/pure/es/iterator`, call the polyfilled instance methods on `Iterator.from(iterable)`.
+
 ## [TypeScript type definitions]({docs-version}/docs/typescript-type-definitions)
 [`@core-js/types/proposals/iterator-chunking`](https://github.com/zloirock/core-js/blob/v4/packages/core-js-types/src/base/proposals/iterator-chunking.d.ts)
 

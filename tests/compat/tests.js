@@ -34,6 +34,10 @@ if (!V8_VERSION && USERAGENT) {
   }
 }
 
+// not `var webkit`: top-level names are globals of the page, and WebKit pages with message handlers have `window.webkit`
+match = USERAGENT.match(/AppleWebKit\/(\d+)\./);
+var WEBKIT_VERSION = !!match && +match[1];
+
 var IS_BROWSER = typeof window == 'object' && typeof Deno != 'object';
 var IS_BUN = !!Bun && typeof Bun.version == 'string';
 var IS_DENO = typeof Deno == 'object' && Deno && typeof Deno.version == 'object';
@@ -47,8 +51,7 @@ var WEBKIT_STRING_PAD_BUG = /Version\/10(?:\.\d+){1,2}(?: [\w./]+)?(?: Mobile\/\
 
 function ITERATOR_RESULT_CHECK_SUPPORT() {
   // Same WebKit and pre-Safari 15 JSC detection as iterator-result-webkit-bug.
-  var webkit = USERAGENT.match(/AppleWebKit\/(\d+)\./);
-  if (!webkit || +webkit[1] <= 537) return true;
+  if (!WEBKIT_VERSION || WEBKIT_VERSION <= 537) return true;
   try {
     var prototype = Function.prototype;
     var caller = Object.getOwnPropertyDescriptor(prototype, 'caller');
@@ -57,6 +60,22 @@ function ITERATOR_RESULT_CHECK_SUPPORT() {
   } catch (error) {
     return true;
   }
+}
+
+function OBJECT_ENUMERATION_SUPPORT(name) {
+  var method = Object[name];
+  if (!method) return false;
+  var defineProperty = Object.defineProperty;
+  var read = '';
+  var source = { a: 1, b: 2, c: 3 };
+  defineProperty(source, 'b', { enumerable: false });
+  defineProperty(source, 'a', { get: function () {
+    defineProperty(source, 'b', { enumerable: true, get: function () { read += 'b'; } });
+    defineProperty(source, 'c', { enumerable: false, get: function () { read += 'c'; } });
+  } });
+  if (name === 'assign') method({}, source);
+  else method(source);
+  return read === 'b';
 }
 
 function PROMISES_SUPPORT() {
@@ -70,6 +89,10 @@ function PROMISES_SUPPORT() {
     && V8_VERSION !== 66
     // Replacing Deno's native Promise for rejection tracking breaks host APIs.
     && (!IS_BROWSER || typeof PromiseRejectionEvent == 'function');
+}
+
+function PROMISE_SPECIES_AND_TAG_SUPPORT() {
+  return Promise[Symbol.species] === Promise && Promise.prototype[Symbol.toStringTag] === 'Promise';
 }
 
 function PROMISE_STATICS_ITERATION() {
@@ -95,6 +118,17 @@ function SYMBOLS_SUPPORT() {
 var SYMBOL_REGISTRY = [SYMBOLS_SUPPORT, function () {
   return Symbol.for && Symbol.keyFor;
 }];
+
+// Firefox 49-52 accepts a symbol in the RegExpCreate fallback of match and search.
+function hasCorrectSymbolFallback(method, symbol) {
+  if (typeof symbol != 'symbol') return true;
+  try {
+    ''[method](symbol);
+  } catch (error) {
+    return error instanceof TypeError;
+  }
+  return false;
+}
 
 function ACCEPTS_INVALID_URL(input) {
   try {
@@ -235,6 +269,11 @@ function NCG_SUPPORT() {
     'b'.replace(re, '$<a>c') === 'bc';
 }
 
+function REGEXP_SOURCE_SUPPORT() {
+  var source = GLOBAL.RegExp('/\n\r\u2028\u2029\\\n').source;
+  return source.charAt(0) !== '/' && !/[\n\r\u2028\u2029]/.test(source);
+}
+
 function createIsRegExpLogicTest(name) {
   return function () {
     var regexp = /./;
@@ -266,13 +305,40 @@ function createStringTrimMethodTest(METHOD_NAME) {
 
 function createArrayMethodSpeciesTest(METHOD_NAME, args) {
   return function () {
-    var array = [];
+    var array = [1];
     var constructor = array.constructor = {};
-    constructor[Symbol.species] = function () {
-      return { foo: 1 };
+    constructor[Symbol.species] = function (length) {
+      // Rhino 1.9.0 - 1.9.2 passes 0 to the species constructor of slice and splice.
+      return { foo: METHOD_NAME === 'slice' || METHOD_NAME === 'splice' ? length : 1 };
     };
     return array[METHOD_NAME].apply(array, args || []).foo === 1;
   };
+}
+
+// V8 < 8.2 keeps -0 from a count that truncates to -0 (the deletion count of `splice`, the end of `slice`) for the
+// species constructor or the result `length`; its later builtins only while elements follow the start
+// https://github.com/v8/v8/commit/8c8bd658c6f3a765a73ac49e57b7b138a67db635
+function createArrayMethodNegativeZeroTest(METHOD_NAME) {
+  return function () {
+    var count;
+    var array = [1];
+    array.constructor = {};
+    array.constructor[Symbol.species] = function (length) {
+      count = length;
+      return {};
+    };
+    var result = array[METHOD_NAME](0, -0);
+    return 1 / count > 0 && 1 / result.length > 0;
+  };
+}
+
+function createSpliceTestObject() {
+  // eslint-disable-next-line math/prefer-number-max-safe-integer -- also used in engines without Number.MAX_SAFE_INTEGER
+  var O = { length: 0x1FFFFFFFFFFFFF };
+  function stop() { throw new Error('Unexpected index access'); }
+  var guards = { 0: { get: stop, set: stop } };
+  guards[O.length - 3] = guards[0];
+  return Object.defineProperties(O, guards);
 }
 
 function createSetLike(size) {
@@ -415,6 +481,19 @@ function domCollectionMethodSupport(method) {
   };
 }
 
+// Like `internals/iterator-prototype`, find %IteratorPrototype% through array keys. Rhino gets Object.prototype here.
+function hasCorrectIteratorPrototype(iterator, tag) {
+  var getPrototypeOf = Object.getPrototypeOf;
+  var keys = [].keys();
+  var prototype = getPrototypeOf(getPrototypeOf(keys));
+  var receiver = {};
+  return 'next' in keys
+    && prototype !== Object.prototype
+    && getPrototypeOf(getPrototypeOf(iterator)) === prototype
+    && prototype[Symbol.iterator].call(receiver) === receiver
+    && iterator[Symbol.toStringTag] === tag;
+}
+
 // https://github.com/tc39/ecma262/pull/3467
 function checkIteratorClosingOnEarlyError(METHOD_NAME, ExpectedError) {
   return function () {
@@ -500,15 +579,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     return Symbol.unscopables;
   }],
   'es.object.assign': function () {
-    if (Object.assign({ b: 1 }, Object.assign(Object.defineProperty({}, 'a', {
-      enumerable: true,
-      get: function () {
-        Object.defineProperty(this, 'b', {
-          value: 3,
-          enumerable: false,
-        });
-      },
-    }), { b: 2 })).b !== 1) return false;
+    if (!OBJECT_ENUMERATION_SUPPORT('assign')) return false;
     var A = {};
     var B = {};
     var symbol = Symbol('assign detection');
@@ -520,7 +591,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
   'es.object.define-getter': OBJECT_PROTOTYPE_ACCESSORS_SUPPORT,
   'es.object.define-setter': OBJECT_PROTOTYPE_ACCESSORS_SUPPORT,
   'es.object.entries': function () {
-    return Object.entries;
+    return OBJECT_ENUMERATION_SUPPORT('entries');
   },
   'es.object.freeze': function () {
     return Object.freeze(true);
@@ -590,7 +661,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     return String(O) === '[object foo]';
   }],
   'es.object.values': function () {
-    return Object.values;
+    return OBJECT_ENUMERATION_SUPPORT('values');
   },
   'es.reflect.apply': function () {
     try {
@@ -628,7 +699,8 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     return Reflect.getPrototypeOf;
   },
   'es.reflect.has': function () {
-    return Reflect.has;
+    // https://github.com/mozilla/rhino/issues/2599
+    return Reflect.has([1], 0);
   },
   'es.reflect.is-extensible': function () {
     return Reflect.isExtensible;
@@ -673,7 +745,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       && SuppressedError.length === 3
       && new SuppressedError(1, 2, 3, { cause: 4 }).cause !== 4;
   },
-  'es.promise.constructor': PROMISES_SUPPORT,
+  'es.promise.constructor': [PROMISES_SUPPORT, PROMISE_SPECIES_AND_TAG_SUPPORT],
   'es.promise.catch': PROMISES_SUPPORT,
   'es.promise.finally': [PROMISES_SUPPORT, function () {
     // eslint-disable-next-line unicorn/no-thenable -- required for testing
@@ -712,7 +784,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     var iterator = [][Symbol.iterator]();
     return iterator.next()
       && iterator[Symbol.iterator]() === iterator
-      && iterator[Symbol.toStringTag] === 'Array Iterator'
+      && hasCorrectIteratorPrototype(iterator, 'Array Iterator')
       && [][Symbol.iterator].name === 'values';
   }],
   'es.array.from-async': function () {
@@ -771,7 +843,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     return String.prototype.padStart && !WEBKIT_STRING_PAD_BUG;
   },
   'es.array.at': function () {
-    return [].at;
+    return [].at && Array.prototype[Symbol.unscopables].at;
   },
   'es.array.concat': function () {
     var array1 = [];
@@ -783,8 +855,11 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       return { foo: 1 };
     };
 
+    // V8 < 6.2 skips the `length` of a result made by a species other than `Array`
+    // https://github.com/v8/v8/commit/fafc3d5e6a4f950cb9bc5005cd76be3050255fa6
+    var result = array2.concat();
     // eslint-disable-next-line es/no-nonstandard-array-prototype-properties -- @@species
-    return array1.concat()[0] === array1 && array2.concat().foo === 1;
+    return array1.concat()[0] === array1 && result.foo === 1 && result.length === 0;
   },
   'es.array.copy-within': function () {
     return Array.prototype.copyWithin && Array.prototype[Symbol.unscopables].copyWithin;
@@ -793,7 +868,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     var iterator = [].entries();
     return iterator.next()
       && iterator[Symbol.iterator]() === iterator
-      && iterator[Symbol.toStringTag] === 'Array Iterator'
+      && hasCorrectIteratorPrototype(iterator, 'Array Iterator')
       && [][Symbol.unscopables].entries;
   }],
   'es.array.fill': function () {
@@ -817,10 +892,10 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     return !SKIPS_HOLES && Array.prototype[Symbol.unscopables].findIndex;
   },
   'es.array.find-last': function () {
-    return [].findLast;
+    return [].findLast && Array.prototype[Symbol.unscopables].findLast;
   },
   'es.array.find-last-index': function () {
-    return [].findLastIndex;
+    return [].findLastIndex && Array.prototype[Symbol.unscopables].findLastIndex;
   },
   'es.array.flat': createArrayMethodSpeciesTest('flat'),
   'es.array.flat-map': [createArrayMethodSpeciesTest('flatMap', [Boolean]), function () {
@@ -859,7 +934,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     var iterator = [].keys();
     return iterator.next()
       && iterator[Symbol.iterator]() === iterator
-      && iterator[Symbol.toStringTag] === 'Array Iterator'
+      && hasCorrectIteratorPrototype(iterator, 'Array Iterator')
       && [][Symbol.unscopables].keys;
   }],
   'es.array.last-index-of': function () {
@@ -900,7 +975,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     var test = [1, 2];
     return String(test) !== String(test.reverse());
   },
-  'es.array.slice': createArrayMethodSpeciesTest('slice'),
+  'es.array.slice': [createArrayMethodSpeciesTest('slice'), createArrayMethodNegativeZeroTest('slice')],
   'es.array.sort': function () {
     try {
       Array.prototype.sort.call(null);
@@ -940,16 +1015,42 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
   'es.array.species': [SYMBOLS_SUPPORT, function () {
     return Array[Symbol.species];
   }],
-  // with an argument, like the module detection: https://github.com/mozilla/rhino/issues/2589
-  'es.array.splice': createArrayMethodSpeciesTest('splice', [Boolean]),
+  // Test a nonzero deletion count. With no arguments, Rhino 1.9.0 - 1.9.2 also discards the species result.
+  // https://github.com/mozilla/rhino/issues/2589
+  'es.array.splice': [createArrayMethodSpeciesTest('splice', [Boolean]), createArrayMethodNegativeZeroTest('splice'), function () {
+    // https://issues.chromium.org/issues/42210878#comment18
+    var O = createSpliceTestObject();
+    var length = O.length;
+    try {
+      [].splice.call(O, -1, 1, 0, 0);
+    } catch (error) {
+      return error instanceof TypeError && O.length === length && !(length - 1 in O) && !(length in O);
+    }
+  }],
   'es.array.to-reversed': function () {
-    return [].toReversed;
+    return [].toReversed && Array.prototype[Symbol.unscopables].toReversed;
   },
   'es.array.to-sorted': function () {
-    return [].toSorted;
+    return [].toSorted && Array.prototype[Symbol.unscopables].toSorted;
   },
   'es.array.to-spliced': function () {
-    return [].toSpliced;
+    // https://issues.chromium.org/issues/587994321
+    var O = createSpliceTestObject();
+    var toSpliced = [].toSpliced;
+    var from = O.length - 2;
+    O[from] = 1;
+    O[from + 1] = 2;
+    var result = toSpliced.call(O, 0, from, 0, 0, 0, 0);
+    if (result.length !== 6 || result[4] !== 1 || result[5] !== 2) return false;
+    // https://bugs.webkit.org/show_bug.cgi?id=320830
+    function throwsOn(args, ErrorConstructor) {
+      try {
+        toSpliced.apply(O, args);
+      } catch (error) { return error instanceof ErrorConstructor; }
+    }
+    return throwsOn([], RangeError)
+      && throwsOn([-1, 1, 0, 0], TypeError)
+      && Array.prototype[Symbol.unscopables].toSpliced;
   },
   'es.array.unscopables.flat': function () {
     return Array.prototype[Symbol.unscopables].flat;
@@ -973,7 +1074,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     var iterator = [].values();
     return iterator.next()
       && iterator[Symbol.iterator]() === iterator
-      && iterator[Symbol.toStringTag] === 'Array Iterator'
+      && hasCorrectIteratorPrototype(iterator, 'Array Iterator')
       && [][Symbol.unscopables].values
       && [].values.name === 'values'
       && [][Symbol.iterator] === [].values;
@@ -1088,7 +1189,9 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       Iterator({});
     } catch (error) {
       return typeof Iterator == 'function'
-        && Iterator.prototype === Object.getPrototypeOf(Object.getPrototypeOf([].values()));
+        && Iterator.prototype === Object.getPrototypeOf(Object.getPrototypeOf([].values()))
+        && Iterator.prototype[Symbol.toStringTag] === 'Iterator'
+        && Iterator.prototype.constructor === Iterator;
     }
   },
   'es.iterator.chunks': function () {
@@ -1199,7 +1302,18 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     JSON.parse(unsafeInt, function (key, value, context) {
       source = context.source;
     });
-    return source === unsafeInt;
+    if (source !== unsafeInt || 1 / JSON.parse('-0 \t') !== -Infinity) return false;
+    // V8 ~ Chrome 128-155, https://issues.chromium.org/issues/521080746
+    if (!JSON.parse('{"`":0,"\\t":{"`":0,"\\\\":0}}')['\t']) return false;
+    // IE accepts `01`, Hermes - `1.`, ChakraCore - `- 1`
+    var malformedNumbers = ['01', '1.', '- 1'];
+    for (var i = 0; i < malformedNumbers.length; i++) {
+      try {
+        JSON.parse(malformedNumbers[i]);
+        return false;
+      } catch (error) { /* expected */ }
+    }
+    return true;
   },
   'es.json.raw-json': NATIVE_RAW_JSON,
   'es.json.stringify': [NATIVE_RAW_JSON, SYMBOLS_SUPPORT, function () {
@@ -1225,12 +1339,14 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     };
 
     var map = new Map(iterable);
+    var iterator = map[Symbol.iterator]();
     return map.forEach
-      && map[Symbol.iterator]().next()
+      && iterator.next()
       && map.get(1) === 2
       && map.set(-0, 3) === map
       && map.has(0)
-      && map[Symbol.toStringTag];
+      && map[Symbol.toStringTag]
+      && hasCorrectIteratorPrototype(iterator, 'Map Iterator');
   }],
   'es.map.species': function () {
     return Map[Symbol.species] === Map;
@@ -1419,9 +1535,9 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
         Infinity.toExponential(Infinity);
         NaN.toExponential(Infinity);
         1.0.toExponential(100);
-        // Rhino 1.8.0-
-        return 2.5e-323.toExponential() === '2.5e-323'
-          && 2.5e-323.toExponential(0) === '2e-323'
+        // Rhino 1.8.0-; 2.5e-323 is computed, Bun 0.1.1 parses subnormal literals as zero
+        return (5 * Number.MIN_VALUE).toExponential() === '2.5e-323'
+          && (5 * Number.MIN_VALUE).toExponential(0) === '2e-323'
           && (-6.9e-11).toExponential(4) === '-6.9000e-11'
           && 1.255.toExponential(2) === '1.25e+0'
           // Chakra-based Edge
@@ -1441,8 +1557,8 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
         && 0.9.toFixed(0) === '1'
         && 1.255.toFixed(2) === '1.25'
         && 1000000000000000128.0.toFixed(0) === '1000000000000000128'
-        // Rhino 1.8.0-
-        && 5.054e-321.toFixed(0) === '0';
+        // Rhino 1.8.0-; 5.054e-321 is computed, Bun 0.1.1 parses subnormal literals as zero
+        && (1023 * Number.MIN_VALUE).toFixed(0) === '0';
     }
   },
   'es.number.to-precision': function () {
@@ -1457,10 +1573,10 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       && (25).toPrecision(1) === '3e+1'
       // Rhino 1.8.1+
       && 0.03125.toPrecision(21) === '0.0312500000000000000000'
-      // Rhino 1.8.0-
-      && 2.5e-323.toPrecision(1) === '2e-323';
+      // Rhino 1.8.0-; 2.5e-323 is computed, Bun 0.1.1 parses subnormal literals as zero
+      && (5 * Number.MIN_VALUE).toPrecision(1) === '2e-323';
   },
-  'es.regexp.constructor': [NCG_SUPPORT, function () {
+  'es.regexp.constructor': [NCG_SUPPORT, REGEXP_SOURCE_SUPPORT, function () {
     var re1 = /a/g;
     var re2 = /a/g;
     re2[Symbol.match] = false;
@@ -1547,8 +1663,10 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     return re.test('abc') === true && execCalled;
   },
   'es.regexp.to-string': function () {
+    var source = Object.getOwnPropertyDescriptor(/a/, 'source');
     return RegExp.prototype.toString.call({ source: 'a', flags: 'b' }) === '/a/b'
-      && RegExp.prototype.toString.name === 'toString';
+      && RegExp.prototype.toString.name === 'toString'
+      && (!source || source.configurable || NCG_SUPPORT() && REGEXP_SOURCE_SUPPORT());
   },
   'es.set.constructor': [SAFE_ITERATION_CLOSING_SUPPORT, function () {
     var called = 0;
@@ -1562,12 +1680,14 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     };
 
     var set = new Set(iterable);
+    var iterator = set[Symbol.iterator]();
     return set.forEach
-      && set[Symbol.iterator]().next()
+      && iterator.next()
       && set.has(1)
       && set.add(-0) === set
       && set.has(0)
-      && set[Symbol.toStringTag];
+      && set[Symbol.toStringTag]
+      && hasCorrectIteratorPrototype(iterator, 'Set Iterator');
   }],
   'es.set.species': function () {
     return Set[Symbol.species] === Set;
@@ -1633,7 +1753,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     return String.prototype.isWellFormed;
   },
   'es.string.iterator': [SYMBOLS_SUPPORT, function () {
-    return ''[Symbol.iterator];
+    return hasCorrectIteratorPrototype(''[Symbol.iterator](), 'String Iterator');
   }],
   'es.string.match': function () {
     var O = {};
@@ -1648,14 +1768,22 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     re[Symbol.match]('');
 
     // eslint-disable-next-line regexp/prefer-regexp-exec -- required for testing
-    return ''.match(O) === 7 && execCalled;
+    return ''.match(O) === 7 && execCalled && hasCorrectSymbolFallback('match', Symbol.match);
   },
   'es.string.match-all': function () {
     try {
       // eslint-disable-next-line regexp/no-missing-g-flag -- required for testing
       'a'.matchAll(/./);
     } catch (error) {
-      return 'a'.matchAll(/./g);
+      var re = /a/g;
+      var called = false;
+      re.constructor = {};
+      re.constructor[Symbol.species] = function () {
+        called = true;
+        return re;
+      };
+      'a'.matchAll(re);
+      return called;
     }
   },
   'es.string.raw': function () {
@@ -1703,7 +1831,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     };
     re[Symbol.search]('');
 
-    return ''.search(O) === 7 && execCalled;
+    return ''.search(O) === 7 && execCalled && hasCorrectSymbolFallback('search', Symbol.search);
   },
   'es.string.split': function () {
     var O = {};
@@ -1828,7 +1956,9 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
   'es.typed-array.find-last-index': typedArrayMethodAcceptsOtherClasses('findLastIndex'),
   'es.typed-array.for-each': typedArrayMethodAcceptsOtherClasses('forEach'),
   'es.typed-array.includes': typedArrayMethodAcceptsOtherClasses('includes'),
-  'es.typed-array.index-of': typedArrayMethodAcceptsOtherClasses('indexOf'),
+  'es.typed-array.index-of': [typedArrayMethodAcceptsOtherClasses('indexOf'), function () {
+    return 1 / new Int8Array(1).indexOf(0, -0) === Infinity;
+  }],
   'es.typed-array.join': typedArrayMethodAcceptsOtherClasses('join'),
   'es.typed-array.keys': [typedArrayMethodAcceptsOtherClasses('keys'), function () {
     try {
@@ -1837,7 +1967,9 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       return Int8Array.prototype.keys;
     }
   }],
-  'es.typed-array.last-index-of': typedArrayMethodAcceptsOtherClasses('lastIndexOf'),
+  'es.typed-array.last-index-of': [typedArrayMethodAcceptsOtherClasses('lastIndexOf'), function () {
+    return 1 / new Int8Array(1).lastIndexOf(0, -0) === Infinity;
+  }],
   'es.typed-array.map': typedArrayMethodAcceptsOtherClasses('map'),
   'es.typed-array.reduce': typedArrayMethodAcceptsOtherClasses('reduce'),
   'es.typed-array.reduce-right': typedArrayMethodAcceptsOtherClasses('reduceRight'),
@@ -1955,8 +2087,16 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     // https://github.com/simdutf/simdutf/pull/825
     try {
       var rab = new ArrayBuffer(4, { maxByteLength: 8 });
-      var result = new Uint8Array(rab).setFromBase64('Zm9v\n');
+      var view = new Uint8Array(rab);
+      var result = view.setFromBase64('Zm9v\n');
       if (result.read !== 5 || result.written !== 3) return false;
+      // V8 and JavaScriptCore read past the last chunk that fits.
+      // https://github.com/tc39/test262/pull/4605
+      // https://groups.google.com/g/v8-dev/c/sMEwyJ9GtY0
+      // https://github.com/WebKit/WebKit/blob/52cfc989e4a5cf1cc63da6d72b65d16946f821f5/JSTests/test262/expectations.yaml#L55-L57
+      var full = new Uint8Array(3);
+      if (full.setFromBase64('Zm9v\n').read !== 4 || full.setFromBase64('Zm9v#').read !== 4) return false;
+      if (view.setFromBase64('Zm9vAAA', { lastChunkHandling: 'strict' }).read !== 4) return false;
     } catch (error) {
       return false;
     }
@@ -2162,6 +2302,13 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       && DOMException.prototype[Symbol.toStringTag] === 'DOMException';
   },
   'web.atob': function () {
+    function rejects(string) {
+      try {
+        atob(string);
+      } catch (error) {
+        return true;
+      }
+    }
     try {
       atob();
     } catch (error1) {
@@ -2172,7 +2319,10 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
           && error2.name === 'InvalidCharacterError'
           && atob.length === 1
           && atob('aGk=') === 'hi'
-          && atob(' ') === '';
+          && atob(' ') === ''
+          && rejects('ab=c')
+          && rejects('YQ=')
+          && rejects('\u000B');
       }
     }
   },

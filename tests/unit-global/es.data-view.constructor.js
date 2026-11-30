@@ -147,12 +147,14 @@ for (const name of ['setInt8', 'setUint8']) {
     const view = new DataView(new ArrayBuffer(1));
     const setter = view[name];
     const log = [];
-    const track = (key, number) => ({
-      valueOf() {
-        log.push(key);
-        return number;
-      },
-    });
+    function track(key, number) {
+      return {
+        valueOf() {
+          log.push(key);
+          return number;
+        },
+      };
+    }
     const offset = track('offset', 0);
     const value = track('value', 0x80000001);
     setter.call(view, offset, value);

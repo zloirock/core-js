@@ -89,7 +89,7 @@ var patchFetch = function (NATIVE_INSTANCES) {
         if (headers === undefined && isRequest(input)) headers = requestHeaders ? requestHeaders(input) : input.headers;
         options = create(init, {
           body: createPropertyDescriptor(0, serializeBody(body)),
-          headers: createPropertyDescriptor(0, wrapHeaders(headers))
+          headers: createPropertyDescriptor(0, wrapHeaders(headers)),
         });
         // Early Deno ignores options when fetching a Request and drops its replacement headers.
         if (!fetch || isRequest(input)) {
@@ -107,7 +107,7 @@ var patchFetch = function (NATIVE_INSTANCES) {
           if (property) defineProperty(options, key, {
             configurable: property.configurable, enumerable: source === init && property.enumerable,
             get: function () { return init[key]; },
-            set: property.writable || property.set ? function (value) { init[key] = value; } : undefined
+            set: property.writable || property.set ? function (value) { init[key] = value; } : undefined,
           });
         };
         for (var source = init; source && source !== Object.prototype; source = getPrototypeOf(source)) {

@@ -5,11 +5,11 @@ import { readFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from '@babel/parser';
-import _traverse from '@babel/traverse';
+import traverseModule from '@babel/traverse';
 import { createChecker } from '../polyfill-provider/harness.mjs';
 import { collectFixtures } from './fixture-shards.mjs';
 
-const traverse = _traverse.default ?? _traverse;
+const traverse = traverseModule.default ?? traverseModule;
 const { check, checkDeep, checkTruthy, finish } = createChecker('proxy-global-invariant');
 const ROOT = new URL('../transpiler-fixtures/usage-pure/', import.meta.url);
 // Counts are exact, including zero: an additional stranded reference cannot hide behind a

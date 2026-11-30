@@ -139,9 +139,29 @@ try {
 
 deepEqual(compat({ exclude: null }), compat(), 'exclude: null means no exclusions');
 
-for (const exclude of [false, 0, [null]]) {
+for (const exclude of [false, 0, '', [null], ['']]) {
   throws(() => compat({ exclude }), TypeError, `invalid exclude: ${ JSON.stringify(exclude) }`);
 }
+
+throws(() => compat({ modules: [''] }), TypeError, 'an empty module name is invalid');
+deepEqual(compat({ modules: '' }), compat(), 'modules: an empty string means the default set');
+
+for (const version of [null, undefined]) {
+  deepEqual(compat({ version }), compat(), `version: ${ version } means the latest version`);
+}
+
+for (const version of ['', false, 0]) {
+  throws(() => compat({ version }), TypeError, `invalid version: ${ JSON.stringify(version) }`);
+}
+
+for (const version of ['^14.0.0', '~14.0', '>= 14', ' 14', 'version14', '14 || 20']) {
+  deepEqual(compat({ modules: ['es.array.at', 'es.array.includes'], targets: { node: version } }), {
+    list: ['es.array.at'],
+    targets: { 'es.array.at': { node: version } },
+  }, `target version uses the first number in "${ version }"`);
+}
+
+throws(() => compat({ modules: [], targets: { node: 'beta' } }), RangeError, 'invalid target version with no modules');
 
 const noTargets = compat();
 
@@ -230,7 +250,7 @@ deepEqual(
 for (const targets of ['safari TP', { safari: 'tp' }, { browsers: { safari: 'latest' } }]) {
   deepEqual(compat({ modules: ['es.array.at', 'esnext.string.dedent'], targets }), {
     list: ['esnext.string.dedent'],
-    targets: { 'esnext.string.dedent': { safari: '999999' } },
+    targets: { 'esnext.string.dedent': { safari: '999999999' } },
   }, 'latest Safari needs polyfills only for unsupported features');
 }
 

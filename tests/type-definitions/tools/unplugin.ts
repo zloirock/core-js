@@ -84,6 +84,7 @@ vite({ method: 'usage-global', targets: { chrome: '80' } });
 vite({ method: 'usage-global', targets: { chrome: '80', firefox: 72 } });
 vite({ method: 'usage-global', targets: '> 1%' });
 vite({ method: 'usage-global', targets: ['defaults', 'not IE 11'] });
+vite({ method: 'usage-global', targets: { ios_saf: '12.2', browsers: { and_chr: 80 } } });
 
 vite({ method: 'usage-global', include: ['es.array.push'] });
 vite({ method: 'usage-global', include: ['es.array.push', /^es\.promise\./] });

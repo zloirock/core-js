@@ -43,7 +43,7 @@ core-js/proposals/iterator-helpers
 ```
 
 > [!WARNING]
-> With `Iterator` from `core-js-pure/es/iterator`, call the polyfilled instance methods on `Iterator.from(iterable)`.
+> With `Iterator` from `@core-js/pure/es/iterator`, call the polyfilled instance methods on `Iterator.from(iterable)`.
 
 ## Examples
 ```js

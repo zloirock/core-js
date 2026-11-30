@@ -1,8 +1,9 @@
-import { ok, rejects, strictEqual, throws } from 'node:assert/strict';
+import { deepStrictEqual, ok, rejects, strictEqual, throws } from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
-import { createContext, runInContext } from 'node:vm';
+import { stripVTControlCharacters } from 'node:util';
+import { createContext, runInContext, runInNewContext } from 'node:vm';
 import builder from '@core-js/builder';
-import { getRolldownOptions } from '@core-js/builder/config.js';
+import { banner, getRolldownOptions } from '@core-js/builder/config.js';
 
 const { tmpdir } = os;
 const { join } = path;
@@ -46,9 +47,55 @@ ok((await build({
 const allPolyfills = await build({ format: 'esm' });
 
 strictEqual(await build({ exclude: null, format: 'esm' }), allPolyfills, 'exclude: null means no exclusions');
+await rejects(builder({ exclude: '', format: 'esm' }), TypeError, 'an empty exclude string is invalid');
 
 for (const targets of [{}, { esmodules: false }, 'kaios 2.5']) {
   strictEqual(await build({ targets, format: 'esm' }), allPolyfills, `empty targets: ${ JSON.stringify(targets) }`);
+}
+
+await rejects(builder({ modules: [], format: 'umd' }), { name: 'TypeError', message: 'Incorrect output type' }, 'an unknown format is rejected');
+
+const outputDirectory = await fs.mkdtemp(join(tmpdir(), 'core-js-builder-output-'));
+const moduleName = 'es.array.includes';
+const filename = join(outputDirectory, 'nested', `${ moduleName }.js`);
+const messages = [];
+const consoleLog = console.log;
+try {
+  console.log = message => messages.push(stripVTControlCharacters(message));
+  const plain = await build({ modules: moduleName });
+  for (const nullOptions of [{ format: null }, { summary: null }, { summary: { comment: null, console: null } }]) {
+    strictEqual(await build({ modules: moduleName, ...nullOptions }), plain, `${ JSON.stringify(nullOptions) } behaves like omitted options`);
+  }
+  const saved = await build({ modules: moduleName, filename, summary: { comment: true, console: { modules: true } } });
+  strictEqual(await fs.readFile(filename, 'utf8'), saved, 'writes the returned bundle to the requested file');
+  const array = runInNewContext(`delete Array.prototype.includes; delete Array.prototype.at;\n${ saved }\n[NaN]`);
+  ok(array.includes(NaN), 'the bundle installs Array.prototype.includes');
+  strictEqual(array.at, undefined, 'the bundle skips unselected modules');
+
+  const body = plain.slice(banner.length + 1);
+  ok(saved.includes(`/*\n * size: ${ (Buffer.byteLength(body) / 1024).toFixed(2) }KB */`), 'comment summary reports the size of the bundle body');
+  ok(saved.includes(` * modules:\n * ${ moduleName }\n`), 'comment summary lists the selected module');
+  deepStrictEqual(messages, [`bundling ${ filename }, modules:`, moduleName], 'console summary lists the selected module');
+
+  const empty = await build({ modules: moduleName, exclude: moduleName, filename, summary: { console: { size: true } } });
+  strictEqual(empty.trimEnd(), banner, 'an empty selection produces only the banner');
+  const { size } = await fs.stat(filename);
+  ok(messages.at(-1).endsWith(`, size: ${ (size / 1024).toFixed(2) }KB`), 'console summary reports the size of the saved file');
+
+  // The banner is not ASCII: for some selection UTF-8 bytes and UTF-16 code units round to different sizes.
+  const names = Array.from(allPolyfills.matchAll(/modules\/(?<name>.+)\.js'/g), ({ groups }) => groups.name);
+  let sizeInBytes;
+  for (let count = 1; count <= 64 && !sizeInBytes; count++) {
+    const output = await build({ modules: names.slice(0, count), format: 'esm', summary: { console: { size: true } } });
+    const bytes = (Buffer.byteLength(output) / 1024).toFixed(2);
+    if (bytes !== (output.length / 1024).toFixed(2)) sizeInBytes = bytes;
+  }
+  ok(sizeInBytes, 'a selection whose size differs in bytes and in code units');
+  ok(messages.at(-1).endsWith(`, size: ${ sizeInBytes }KB`), 'console summary counts UTF-8 bytes');
+  await rejects(builder({ modules: [], filename: outputDirectory }), { path: outputDirectory }, 'a directory as the filename is rejected');
+} finally {
+  console.log = consoleLog;
+  await fs.remove(outputDirectory);
 }
 
 // Rolldown warns about unresolved imports even though the resulting bundle is incomplete.

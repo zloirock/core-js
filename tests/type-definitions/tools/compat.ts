@@ -46,6 +46,8 @@ compat.data['es.array.push'].firefox;
 compat.entries['es.array.map'][0] = 'not-a-module';
 // @ts-expect-error
 compat.data['es.array.map']['notATarget'];
+// @ts-expect-error
+compat.data['es.array.map'].and_chr;
 
 if (typeof compat.modules[0] !== 'string') {
   console.error('Invalid');
@@ -74,6 +76,7 @@ compat({ targets: { chrome: '26', firefox: 4 } });
 compat({ targets: { browsers: { chrome: '26', firefox: 4 } } });
 compat({ targets: { and_chr: 80, and_ff: 68, ie_mob: 11, ios_saf: '12.2', op_mob: 40 } });
 compat({ targets: { browsers: { and_chr: 80, and_ff: 68, ie_mob: 11, ios_saf: '12.2', op_mob: 40 } } });
+compat({ targets: { chromeandroid: 80, explorer: 11, fx: 68, oculus: '5.0', opera_mobile: 40, reactnative: '0.70', ya_android: '26.8' } });
 compat({ targets: { chrome: '26', firefox: 4, esmodules: true, node: 'current', browsers: ['> 1%'] } });
 compat({ version: '3.0' });
 compat({ inverse: true });

@@ -1,7 +1,6 @@
 'use strict';
 var fails = require('../internals/fails');
 
-// eslint-disable-next-line es/no-object-defineproperty -- required for testing
 var defineProperty = Object.defineProperty;
 
 // Rhino skips keys that become enumerable, and Edge can copy keys that become non-enumerable.

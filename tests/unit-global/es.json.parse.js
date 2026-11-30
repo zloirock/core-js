@@ -414,10 +414,10 @@ QUnit.test('JSON.parse', assert => {
 QUnit.test('JSON.parse deeply nested containers', assert => {
   const { parse } = JSON;
   let depth = 5000;
-  const document = value => {
+  function document(value) {
     const layers = Array(depth + 1);
     return `${ layers.join('[{"child":') }${ value }${ layers.join('}]') }`;
-  };
+  }
   // Older native parsers limit nesting even for plain JSON.
   try { parse(document('{"leaf":0}')); } catch (error) {
     if (!(error instanceof RangeError)) throw error;

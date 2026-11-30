@@ -18,6 +18,9 @@ core-js/proposals/iterator-join
 { core-js, @core-js/pure }/es|stable|actual|full/iterator/join
 ```
 
+> [!WARNING]
+> With `Iterator` from `@core-js/pure/es/iterator`, call the polyfilled instance methods on `Iterator.from(iterable)`.
+
 ## [TypeScript type definitions]({docs-version}/docs/typescript-type-definitions)
 [`@core-js/types/proposals/iterator-join`](https://github.com/zloirock/core-js/blob/v4/packages/core-js-types/src/base/proposals/iterator-join.d.ts)
 

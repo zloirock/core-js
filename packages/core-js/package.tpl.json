@@ -74,7 +74,10 @@
     "email": "zloirock@zloirock.ru",
     "url": "http://zloirock.ru"
   },
-  "sideEffects": true,
+  "sideEffects": [
+    "./index.js",
+    "./*/**/*.js"
+  ],
   "main": "index.js",
   "engines": {
     "node": ">=0.11.15"

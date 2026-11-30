@@ -20,6 +20,9 @@ jobs:
     steps:
       - name: Checkout repo
         uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
       - name: Get branch list and set output
         id: set-branches
         run: |
@@ -140,6 +143,9 @@ jobs:
       url: ${{ steps.deployment-final.outputs.page_url || steps.deployment-retry.outputs.page_url || steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
       - name: Download branch artifacts
         uses: actions/download-artifact@v8
         with:
@@ -205,6 +211,10 @@ jobs:
       SAUCE_TUNNEL_NAME: core-js-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
       # A superseding push can finish cancelling before this job acquires its group.
       - name: Check the branch head before testing
         id: branch
@@ -218,11 +228,6 @@ jobs:
         with:
           name: branch-${{ needs.list-branches.outputs.snapshot }}-${{ needs.list-branches.outputs.sauce }}
           path: ${{ runner.temp }}/sauce-pages
-      - uses: actions/setup-node@v7
-        if: *current-branch
-        with:
-          node-version: 26
-          cache: npm
       - run: npm run prepare-monorepo
         if: *current-branch
       - uses: saucelabs/sauce-connect-action@v3
