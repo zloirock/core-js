@@ -854,7 +854,8 @@ const compatibilityWindow = {
 };
 for (const name of ['frame.js', 'banner.js']) {
   const entry = await readFile(join(HERE, 'harness', name), 'utf8');
-  runInNewContext(browserPrograms + script + entry, { window: compatibilityWindow, document: legacyDocument });
+  const oldNatives = 'delete Function.prototype.bind; Object.getOwnPropertyDescriptor = function () { throw Error("not a DOM node"); };';
+  runInNewContext(oldNatives + browserPrograms + script + entry, { window: compatibilityWindow, document: legacyDocument });
 }
 deepEqual(frameResult.slice(2), [8, null, 'IE compatibility mode']);
 strictEqual(banner.className, 'red');
@@ -949,7 +950,7 @@ const strippedModule = new URL('./stripped-realm.mjs', import.meta.url).href;
 const rawModule = new URL('./raw-exercise.mjs', import.meta.url).href;
 const highlightModule = new URL('./exercises/highlight.mjs', import.meta.url).href;
 const probe = `
-  import { deepEqual, match, rejects, throws } from 'node:assert/strict';
+  import { deepEqual, doesNotMatch, match, rejects, throws } from 'node:assert/strict';
   import { fork } from 'node:child_process';
   import { once } from 'node:events';
   import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -1146,6 +1147,42 @@ const probe = `
       + ' const array = new Proxy([++version], { ownKeys: () => ["length"] });'
       + ' return { checks: [{ label: "hidden index", pass: false, difference: { pair: [array, null] } }] }; }');
     await rejects(rawChecks(observed, { repeat: true }), /hidden index.*\\[0\\] 1 on the first run.*2 on the second/);
+    await writeFile(observed, 'let version = 0; export function run() {'
+      + ' const array = new Proxy([++version], { ownKeys: () => ["length"],'
+      + ' getOwnPropertyDescriptor(target, key) { const desc = Reflect.getOwnPropertyDescriptor(target, key);'
+      + ' return key === "length" ? { ...desc, value: 0 } : desc; } });'
+      + ' return { checks: [{ label: "observed length", pass: false, difference: { pair: [array, null] } }] }; }');
+    await rejects(rawChecks(observed, { repeat: true }), /observed length.*\\[0\\] 1 on the first run.*2 on the second/);
+    await writeFile(observed, checkerImport + 'let version = 0; export function run() { const result = checker();'
+      + ' const opaque = { toJSON() { throw Error("nested projection"); } };'
+      + ' result.check("nested projection", { first: 0, price: ++version, opaque }, { first: 1, price: 0, opaque: {} });'
+      + ' return result; }');
+    await rejects(rawChecks(observed, { repeat: true }), /nested projection.*\\[price\\] 1 on the first run.*2 on the second/);
+    for (const [operand, diagnostic, before, after] of [
+      ['version === 1 ? new Uint8Array([1]) : new Int8Array([1])', /Uint8Array/, /Uint8Array/, /Int8Array/],
+      ['new Number(version)', /Number.*1/, /1$/, /2 on the second$/],
+    ]) {
+      await writeFile(observed, 'let version = 0; export function run() { version++;'
+        + ' return { checks: [{ label: "operand type", pass: false, difference: { pair: [' + operand + ', null] } }] }; }');
+      const [row] = await rawChecks(observed);
+      match(row.failure, diagnostic);
+      await rejects(rawChecks(observed, { repeat: true }), error => {
+        const [first, second] = error.message.split(' on the first run and ');
+        match(first, before);
+        match(second, after);
+        return true;
+      });
+    }
+    await writeFile(observed, 'let version = 0; export function run() {'
+      + ' const array = [, { get opaque() { throw Error("hidden"); } }]; array[1].self = array;'
+      + ' Object.defineProperty(array[1], Symbol.toStringTag, { enumerable: true, get() { throw Error("hidden tag"); } });'
+      + ' const actual = ++version === 1 ? { projection: new Map([["cycle", array]]) } : {};'
+      + ' return { checks: [{ label: "display projection", pass: false, actual, difference: { pair: [1, 2] } }] }; }');
+    await rejects(rawChecks(observed, { repeat: true }), error => {
+      match(error.message, /display projection.*\\[\\[Map\\]\\].*<uninspectable>.*<unreadable toStringTag>.*<missing>/);
+      doesNotMatch(error.message, /Symbol\\((?:array|collection kind|unavailable snapshot|unreadable toStringTag)\\)/);
+      return true;
+    });
     await writeFile(observed, 'const bytes = new Uint8Array(3); const view = new DataView(bytes.buffer, 1, 1);'
       + ' export function run() { view.setUint8(0, view.getUint8(0) + 1);'
       + ' return { checks: [{ label: "view", pass: false, difference: { pair: [view, null] } }] }; }');
@@ -1166,6 +1203,9 @@ const probe = `
     await rejects(rawChecks(observed, { repeat: true }), {
       message: "observed.mjs is not deterministic: 'path drift' reported at [field][a] on the first run and at [field][b] on the second",
     });
+    await writeFile(observed, 'let version = 0; export function run() { const path = ++version === 1 ? "" : undefined;'
+      + ' return { checks: [{ label: "empty path", pass: false, difference: { path, pair: [1, 2] } }] }; }');
+    await rejects(rawChecks(observed, { repeat: true }), /empty path.*with path "" on the first run and without a path on the second/);
     // Formatting the first failure would read the tag and change the second exercise.
     await writeFile(observed, checkerImport + 'let formatted = 0; export function run() { const result = checker();'
       + ' const extra = Object.defineProperty({}, Symbol.toStringTag, { get() { formatted++; return "Tag"; } }); result.check("tag read", { extra }, {});'

@@ -90,7 +90,7 @@
     return;
   }
 
-  setTimeout(function () {
+  window.e2eSetTimeout(function () {
     if (settled) return;
     settled = true;
     cancel();
