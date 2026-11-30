@@ -18,6 +18,11 @@ const DIR = await fs.mkdtemp(path.join(TMP, 'census-static-'));
 let count = 0;
 
 const cases = [
+  ['parameter namesake', "const x = Map; function put(x) { x.from = () => 'hi'; } put(Array); r = Array.from([1]).at(0);", [], '', 'h'],
+  ['parameter without namesake', "function put(x) { x.from = () => 'hi'; } put(Array); r = Array.from([1]).at(0);", [], '', 'h'],
+  ['parameter foreign value', "const x = Map; function put(x) { x.from = () => 'hi'; } put({}); r = Array.from([1]).at(0);", [], '', 1],
+  ['parameter unknown key', "const x = Map; function put(x, k) { x[k] = () => 'hi'; } put(Array, 'from'); r = Array.from([1]).at(0);", [], '', 'h'],
+  ['parameter native static', 'const x = Map; function put(x) { x.fromCharCode = () => [7]; } put(String); r = String.fromCharCode(65).at(0);', [], '', 7],
   ['late block', 'class C { static M = Map; static {} } r = typeof C.M.groupBy;'],
   ['late unknown key', "const k = String('other'); class C { static M = Map; static [k] = 1; } r = typeof C.M.groupBy;"],
   ['getter and block', "class C { static get M() { effects.push('get'); return Map; } static {} } r = typeof C.M.groupBy;", ['get']],
@@ -106,6 +111,32 @@ for (const [name, body, effects = [], result = 'function'] of [
   ['loop key', "const k = 'w'; for (const { [k]: { groupBy } } of [{ w: Map }]) r = typeof groupBy;"],
   ['shadowed key', "const k = 'other'; function read() { const k = 'w'; const { [k]: { groupBy } } = { w: Map }; return typeof groupBy; } r = read();"],
 ]) cases.push([`literal read-back/${ name }`, body, effects, '', result]);
+
+// Saving a method preserves the captured function, while its data guard is read at each call.
+for (const size of [1, 16, 32, 64]) for (const active of [false, true]) cases.push([`saved writer/repeated/${ size }/${ active }`,
+  `const methods = { active: ${ active }, put(C) { if (this.active) C.groupBy = () => 81; } }; const put = methods.put;${
+    'put.call(methods, Object);'.repeat(size) }r = JSON.stringify(Object.groupBy('z', String));`, [], '', active ? '81' : '{"z":["z"]}']);
+for (const before of [false, true]) cases.push([`saved writer/late data write/${ before }`,
+  `const methods = { active: false, put(C) { if (this.active) C.groupBy = () => 81; } }; const put = methods.put;${
+    'put.call(methods, Object);'.repeat(63)
+  }${ before ? 'methods.active = true; put.call(methods, Object);' : 'put.call(methods, Object); methods.active = true;'
+  }r = JSON.stringify(Object.groupBy('z', String));`, [], '', before ? '81' : '{"z":["z"]}']);
+for (const [name, body, calls, result] of [
+  ['named data write', 'if (this.active) C.groupBy = () => 81; methods.active = true;', 2, 81],
+  ['this data write', 'if (this.active) C.groupBy = () => 81; this.active = true;', 2, 81],
+  ['early return', 'if (!this.active) { methods.active = true; return; } C.groupBy = () => 81;', 2, 81],
+  ['unused writer', 'if (this.active) C.groupBy = () => 81; methods.active = true;', 0, { z: ['z'] }],
+]) cases.push([`saved writer/${ name }`,
+  `const methods = { active: false, put(C) { ${ body } } }; const put = methods.put;${
+    'put.call(methods, Object);'.repeat(calls) }r = JSON.stringify(Object.groupBy('z', String));`, [], '', JSON.stringify(result)]);
+for (const receiver of ['this', 'methods']) for (const before of [false, true]) cases.push([`saved writer/replace/${ receiver }/${ before }`,
+  `const methods = { put(C) { C.groupBy = () => 81; ${ receiver }.put = C => { C.groupBy = () => 83; }; } };${
+     before ? 'methods.put(Object); const put = methods.put;' : 'const put = methods.put; methods.put(Object);'
+  }put.call(methods, Object); r = JSON.stringify(Object.groupBy('z', String));`, [], '', before ? '83' : '81']);
+cases.push(['saved writer/live replacement changes data',
+  'const methods = { active: false, put(C) { if (this.active) C.groupBy = () => 81; } }; const put = methods.put;'
+    + 'put.call(methods, Object); methods.put = function () { methods.active = true; }; methods.put();'
+    + "put.call(methods, Object); r = JSON.stringify(Object.groupBy('z', String));", [], '', '81']);
 
 try {
   for (const [name, body, effects = [], setup = '', result = 'function', consumer = '', pureStripped = result] of cases) {

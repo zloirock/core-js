@@ -479,6 +479,46 @@ function makeFilterEnv() {
   return { typeResolvers: stubTypeResolvers, astPredicates: stubAstPredicates };
 }
 
+// An escaped native subclass needs its inherited static on the constructor it hands out.
+for (const [name, escaped, options, expected, label] of [
+  ['RangeError', true, {}, 'range-error'],
+  ['TypeError', true, {}, 'type-error'],
+  ['RangeError', false, {}, null],
+  ['RangeError', true, { targets: { node: '26.0' } }, null],
+  ['RangeError', true, { exclude: ['range-error'] }, null],
+  ['RangeError', true, { exclude: ['range-error/is-error'] }, null],
+  ['RangeError', true, { exclude: ['es.error.is-error'] }, null],
+  ['RangeError', true, { targets: { node: '26.0' }, include: ['range-error'] }, 'range-error'],
+  ['RangeError', true, { include: ['range-error'], exclude: ['es.error.is-error'] }, null],
+  ['RangeError', true, { shouldInjectPolyfill: (mod, needed) => mod !== 'es.error.cause' && needed }, null, 'declined dependency'],
+  ['RangeError', true, { shouldInjectPolyfill: (mod, needed) => needed }, 'range-error', 'needed dependencies'],
+  ['RangeError', true, { targets: { node: '26.0' }, shouldInjectPolyfill: mod => mod === 'es.error.is-error' }, 'range-error', 'force modern member'],
+  ['Array', true, {}, null],
+  ['Object', true, {}, null],
+  ['Uint16Array', true, {}, null],
+]) {
+  const { resolver } = createPolyfillResolver({ method: 'usage-pure', version: '4.0', targets: { ie: 11 }, ...options }, {
+    ...makeFilterEnv(),
+    handsOutCtor: () => escaped,
+  });
+  check(`native subclass handout/${ name }/${ escaped }/${ label ?? JSON.stringify(options) }`,
+    resolver.resolvePure({ kind: 'global', name })?.entry ?? null, expected);
+}
+
+// Resolving an unrelated native global does not need the file's escape census.
+{
+  const queries = [];
+  const { resolver } = createPolyfillResolver({ method: 'usage-pure', version: '4.0', targets: { ie: 11 } }, {
+    ...makeFilterEnv(),
+    handsOutCtor(name) {
+      queries.push(name);
+      return true;
+    },
+  });
+  for (const name of ['ArrayBuffer', 'DataView', 'RegExp', 'RangeError']) resolver.resolvePure({ kind: 'global', name });
+  checkDeep('only an eligible native subclass requests the escape census', queries, ['RangeError']);
+}
+
 // An unnamed read off a native global owes its own statics, not every prototype method.
 for (const [label, meta, options, expected] of [
   ['Array', { kind: 'global', name: 'Array' }, {}, ['array/from', 'array/from-async', 'array/of']],

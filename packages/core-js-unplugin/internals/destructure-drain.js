@@ -90,6 +90,7 @@ import {
   renderDestructureDeclarators,
   renderDestructureHeadCapture,
   renderDestructureDispatch,
+  renderInstanceLookup,
   renderDestructurePrefix,
   renderForInitSink,
   renderResidualProbeWrites,
@@ -236,6 +237,9 @@ export default function createDestructureDrains(ctx) {
       });
     }
     if (kind === 'instance') {
+      function methodLookup() {
+        return renderInstanceLookup(entry, hintName, metaPath, adapter, injectPureImport);
+      }
       let receiver = peelTransparentExpr(receiverNode);
       // The lifted prefix runs separately; the dispatch reads its remaining tail.
       if (receiver?.type === 'SequenceExpression') {
@@ -282,14 +286,15 @@ export default function createDestructureDrains(ctx) {
       // ... a STATIC hop step spells an import binding and needs no receiver at all, so it composes
       // behind further hops too (`{ Array: { of: { name } = {} } } = globalThis`)
       if (typedHop && (chainKeys?.length === 1 || typedHop.pure.kind !== 'instance')) {
-        const leafId = injectPureImport(entry, hintName);
-        const hopId = injectPureImport(typedHop.pure.entry, typedHop.pure.hintName);
-        const { defaultHost } = typedHop;
+        const leafLookup = methodLookup();
+        const { defaultHost, pure: hop } = typedHop;
         // a STATIC outer step spells an import binding: always defined, so its default is dead text
         // and the leaf dispatches on the binding alone - no memo, and no receiver to dispatch on
-        if (typedHop.pure.kind !== 'instance') {
-          return (override, product) => renderDestructureDispatch(identifier(leafId), identifier(hopId), product);
+        if (hop.kind !== 'instance') {
+          const hopId = injectPureImport(hop.entry, hop.hintName);
+          return (override, product) => renderDestructureDispatch(cloneNode(leafLookup), identifier(hopId), product);
         }
+        const hopLookup = renderInstanceLookup(hop.entry, hop.hintName, metaPath, adapter, injectPureImport, chainKeys[0]);
         // the leaf's OWN default folds around the composition: its ref mints first and hoists, the
         // other leg's numbering and declarations
         const leafFold = defaultPattern ? leafDefaultFold(injector.generateDeclaredRef(metaPath)) : call => call;
@@ -298,10 +303,10 @@ export default function createDestructureDrains(ctx) {
         const guardRef = memoJoin ? mintRefName() : injector.generateDeclaredRef(metaPath);
         function composedGuard(override, product) {
           return leafFold(renderDestructureDispatch(
-            identifier(leafId),
+            cloneNode(leafLookup),
             buildInstanceDefaultGuard({
               assignedRef: identifier(guardRef),
-              call: callExpression(identifier(hopId), [override ? identifier(override) : spelledReceiverNode()]),
+              call: callExpression(cloneNode(hopLookup), [override ? identifier(override) : spelledReceiverNode()]),
               defaultValue: defaultHost.right,
               defaultPattern: defaultHost,
               reread: identifier(guardRef),
@@ -315,10 +320,10 @@ export default function createDestructureDrains(ctx) {
       // a literal-route receiver was already proved single-read / re-referenceable by the
       // shared canon walk - the nav gate below is for raw declarator inits
       if (literalRoute) {
-        const literalId = injectPureImport(entry, hintName);
+        const lookup = methodLookup();
         // the MEMO route already reads live - its `_ref` is built from the rewritten init
         return guarded((override, product) => renderDestructureDispatch(
-          identifier(literalId),
+          cloneNode(lookup),
           override ? identifier(override) : spelledReceiverNode(),
           product,
         ));
@@ -340,8 +345,8 @@ export default function createDestructureDrains(ctx) {
           resolveStaticPolyfill: (ctorName, key) => staticHopPure({ ctorName, key, resolvePure: meta => resolvePure(meta, metaPath) }),
         });
         if (!receiverPlan) return null;
-        const id = injectPureImport(entry, hintName);
-        const nestedValue = guarded((override, product) => renderDestructureDispatch(identifier(id),
+        const lookup = methodLookup();
+        const nestedValue = guarded((override, product) => renderDestructureDispatch(cloneNode(lookup),
           renderNestedDeclarationReceiver(receiverPlan, {
             product,
             embed: node => node === receiver ? duplicateReceiver(liveReceiver?.() ?? receiverSpelling, injector) : cloneNode(node),
@@ -362,19 +367,19 @@ export default function createDestructureDrains(ctx) {
       // is what the source's own read does. leaving it in the residual shipped the claim native,
       // and on a target without the method the source's default won over the ponyfill
       if (proxyNav && !defaultPattern) {
-        const id = injectPureImport(entry, hintName);
-        return (override, product) => renderDestructureDispatch(identifier(id), override ? identifier(override)
+        const lookup = methodLookup();
+        return (override, product) => renderDestructureDispatch(cloneNode(lookup), override ? identifier(override)
           : liveReceiver && liveReceiver() !== receiverNode ? cloneNode(liveReceiver()) : proxyNav(), product);
       }
       // a BARE pristine proxy-global receiver substitutes its pure binding: the clone is
       // built after the traversal, so the ordinary identifier claim never reaches it
       // Nested hop chains have already selected their base above.
       const barePure = bareProxyGlobalPure(receiver, metaPath, { adapter, resolveGlobalPolyfill });
-      const id = injectPureImport(entry, hintName);
+      const lookup = methodLookup();
       const recvId = barePure ? injectPureImport(barePure.entry, barePure.hintName) : null;
       if (!defaultPattern) {
         return (override, product) => renderDestructureDispatch(
-          identifier(id),
+          cloneNode(lookup),
           override || recvId ? identifier(override ?? recvId) : duplicateReceiver(receiverSpelling, injector),
           product,
         );
@@ -392,7 +397,7 @@ export default function createDestructureDrains(ctx) {
       function thunk(override, product) {
         const recv = override || recvId ? identifier(override ?? recvId)
           : proxyNav ? proxyNav() : duplicateReceiver(receiverSpelling, injector);
-        return fold(renderDestructureDispatch(identifier(id), recv, product));
+        return fold(renderDestructureDispatch(cloneNode(lookup), recv, product));
       }
       if (memoJoin) thunk.leadRef = ref;
       return thunk;
@@ -460,8 +465,7 @@ export default function createDestructureDrains(ctx) {
   // Bind the ledger's imported names and instance receivers to the common renderer.
   function synthSlot(slots, entry) {
     const slot = slots.get(entry.dedupKey);
-    return typeof slot === 'string' ? { name: slot }
-      : slot ? { name: slot.helper, instance: true, receiver: slot.receiver } : null;
+    return typeof slot === 'string' ? { name: slot } : slot;
   }
 
   // The ledger owns imported binding identities and source frames. The common renderer owns
@@ -832,14 +836,13 @@ export default function createDestructureDrains(ctx) {
   // instance defaults memoize the dispatched value through a ref in guardRefs.
   function memoJobValue({ job, refName, guardRefs, receiver = identifier(refName) }) {
     if (job.value) return job.value(refName ?? receiver.name);
-    const id = injectPureImport(job.entry, job.hintName);
     // a CHAINED instance job dispatches on the surface its hops NAME, read off the memo the init
     // holds (`const _ref = (eff(), _globalThis); const a = _flat(_ref.Array.prototype)`)
     let value = job.kind === 'instance'
-      ? callExpression(identifier(id), [job.chain?.length
+      ? callExpression(renderInstanceLookup(job.entry, job.hintName, job.metaPath, adapter, injectPureImport), [job.chain?.length
         ? hopChainKeys(job.chain).reduce(memberFromKeyName, receiver)
         : receiver])
-      : identifier(id);
+      : identifier(injectPureImport(job.entry, job.hintName));
     // the collapsed symbol leaf dispatches on what the extraction just built
     if (job.collapseLeaf) {
       value = callExpression(

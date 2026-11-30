@@ -111,6 +111,7 @@ function isValidHint(hint, instanceMethod = false) {
     'mutatesArgument',
     'exposesArgument',
     'inert',
+    'usesReceiver',
     'mutatesElements',
     'callbackReceiverArgument',
     'nullable',
@@ -125,6 +126,7 @@ function isValidHint(hint, instanceMethod = false) {
   if ('exposesArgument' in hint && !isArgumentIndexList(hint.exposesArgument)) return false;
   // inert: the method runs no code of its arguments; only the `true` form is emitted
   if ('inert' in hint && hint.inert !== true) return false;
+  if ('usesReceiver' in hint && hint.usesReceiver !== true) return false;
   if ('mutatesElements' in hint && hint.mutatesElements !== true && hint.mutatesElements !== 'existing') return false;
   if ('callbackReceiverArgument' in hint && !(Number.isInteger(hint.callbackReceiverArgument) && hint.callbackReceiverArgument >= 0)) {
     return false;
@@ -178,7 +180,7 @@ checkLane('control', 'constructors', { type: 'Array', element: { type: 'number' 
 // reads them only off a callee it resolved to a static - in any other lane they annotate nothing.
 // an inert method runs no code of its arguments, which a callback directive contradicts:
 // `argument-return` says the call runs the callback its first argument holds
-const ARGUMENT_QUALIFIERS = ['mutatesArgument', 'exposesArgument', 'inert'];
+const ARGUMENT_QUALIFIERS = ['mutatesArgument', 'exposesArgument', 'inert', 'usesReceiver'];
 
 function checkArgumentQualifiers(label, kind, hint) {
   if (!hint || typeof hint !== 'object' || Array.isArray(hint)) return;
@@ -255,6 +257,12 @@ deepEqual(knownBuiltInReturnTypes.globalProperties.undefined, { type: 'undefined
 deepEqual(knownBuiltInReturnTypes.staticProperties.Symbol.iterator, { type: 'symbol' });
 // element hint
 deepEqual(knownBuiltInReturnTypes.staticMethods.Object.keys, { type: 'Array', element: { type: 'string' }, inert: true });
+for (const [owner, key] of [['Array', 'from'], ['Array', 'of'], ['Int8Array', 'from'], ['BigUint64Array', 'of']]) {
+  deepEqual(knownBuiltInReturnTypes.staticMethods[owner][key].usesReceiver, true);
+}
+for (const [owner, key] of [['Map', 'groupBy'], ['Object', 'groupBy'], ['RangeError', 'isError'], ['Uint8Array', 'fromHex']]) {
+  deepEqual(knownBuiltInReturnTypes.staticMethods[owner][key].usesReceiver, undefined);
+}
 // an inert call that still hands a slot on: the prototype it installs
 deepEqual(knownBuiltInReturnTypes.staticMethods.Object.setPrototypeOf, { type: 'argument', exposesArgument: [1], inert: true });
 // union element hint - the members are normalized individually
@@ -265,17 +273,17 @@ deepEqual(knownBuiltInReturnTypes.staticMethods.Reflect.ownKeys, {
 });
 // Array.fromAsync maps its elements when called with a mapper. Promise.all always awaits its inputs.
 deepEqual(knownBuiltInReturnTypes.staticMethods.Promise.all,
-  { type: 'Promise', resolved: { type: 'Array', element: 'argument-element' } });
+  { type: 'Promise', resolved: { type: 'Array', element: 'argument-element' }, usesReceiver: true });
 deepEqual(knownBuiltInReturnTypes.staticMethods.Array.fromAsync,
-  { type: 'Promise', resolved: { type: 'Array', element: 'mapped-element' }, exposesArgument: [2] });
-deepEqual(knownBuiltInReturnTypes.staticMethods.Promise.resolve, { type: 'Promise', resolved: 'argument' });
-deepEqual(knownBuiltInReturnTypes.staticMethods.Promise.race, { type: 'Promise', resolved: 'argument-element' });
-deepEqual(knownBuiltInReturnTypes.staticMethods.Promise.try, { type: 'Promise', resolved: 'argument-return' });
+  { type: 'Promise', resolved: { type: 'Array', element: 'mapped-element' }, exposesArgument: [2], usesReceiver: true });
+deepEqual(knownBuiltInReturnTypes.staticMethods.Promise.resolve, { type: 'Promise', resolved: 'argument', usesReceiver: true });
+deepEqual(knownBuiltInReturnTypes.staticMethods.Promise.race, { type: 'Promise', resolved: 'argument-element', usesReceiver: true });
+deepEqual(knownBuiltInReturnTypes.staticMethods.Promise.try, { type: 'Promise', resolved: 'argument-return', usesReceiver: true });
 deepEqual(knownBuiltInReturnTypes.instanceMethods.Promise.then, { type: 'Promise', resolved: 'then-return' });
 deepEqual(knownBuiltInReturnTypes.instanceMethods.AsyncIterator.reduce, { type: 'Promise', resolved: 'reduce-accumulator' });
 // the deliberate NON-directives: a rejection value is not a resolution, `catch` settles two
 // different ways, and the settled wrappers are not the awaited elements
-deepEqual(knownBuiltInReturnTypes.staticMethods.Promise.reject, { type: 'Promise' });
+deepEqual(knownBuiltInReturnTypes.staticMethods.Promise.reject, { type: 'Promise', usesReceiver: true });
 // the SOURCE side of the same contract. the gate above reads what the normalizer wrote, so it is
 // blind by construction to anything the normalizer drops: a wrong qualifier used to vanish between
 // the two and take its annotation with it. these lock the refusal at the writer
@@ -283,6 +291,7 @@ for (const [label, hint] of [
   ['a misspelled qualifier', { type: 'Object', mutatesArguments: [0] }],
   ['the retired returnsArgument', { type: 'Object', returnsArgument: 0 }],
   ['a misspelled exposure', { type: 'boolean', exposesArguments: [2] }],
+  ['an entry namespace in a return hint', { type: 'boolean', namespace: 'Error' }],
 ]) {
   throws(() => normalizeHint(hint), /unknown hint key/, `${ label } is refused by the normalizer`);
 }
@@ -337,6 +346,7 @@ for (const [label, hint] of [
   ['exposesArgument with a negative index', { type: 'boolean', exposesArgument: [-1] }],
   ['inert spelled false', { type: 'boolean', inert: false }],
   ['inert spelled as anything else', { type: 'boolean', inert: 1 }],
+  ['usesReceiver spelled as anything else', { type: 'boolean', usesReceiver: false }],
   ['unknown return without effects', {}],
   ['unknown return with a resolved type', { callbackReceiverArgument: 2, resolved: 'inherit' }],
   ['receiver argument nested in a union', { type: 'Array', element: [{ type: 'number' }, { type: 'string', callbackReceiverArgument: 2 }] }],
@@ -360,6 +370,7 @@ for (const [label, hint] of [
   ['mutatesElements spelled true', { type: 'Array', mutatesElements: true }],
   ['exposesArgument as an index list', { type: 'boolean', exposesArgument: [2] }],
   ['inert spelled true', { type: 'boolean', inert: true }],
+  ['usesReceiver spelled true', { type: 'boolean', usesReceiver: true }],
   ['partial spelled true', { type: 'number', partial: true }],
   ['a two-member union', { type: 'Array', element: [{ type: 'string' }, { type: 'symbol' }] }],
   ['a directive with a qualifier but no inner', { type: 'inherit', nullable: true }],
@@ -388,7 +399,7 @@ for (const [label, hint] of [
 // the identity statics say it with the SAME directive, in the slot that means "this IS the answer"
 deepEqual(knownBuiltInReturnTypes.staticMethods.Object.freeze, { type: 'argument', inert: true });
 deepEqual(knownBuiltInReturnTypes.instanceMethods.Promise.catch, { type: 'Promise' });
-deepEqual(knownBuiltInReturnTypes.staticMethods.Promise.allSettled, { type: 'Promise', resolved: { type: 'Array' } });
+deepEqual(knownBuiltInReturnTypes.staticMethods.Promise.allSettled, { type: 'Promise', resolved: { type: 'Array' }, usesReceiver: true });
 // nullable 'inherit' directive (spec return is element | undefined); a bare top-level
 // 'inherit' does not occur - every element-returning method admits undefined per spec
 deepEqual(knownBuiltInReturnTypes.instanceMethods.Array.at, { type: 'inherit', nullable: true });

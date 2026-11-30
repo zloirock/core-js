@@ -198,4 +198,104 @@ for (const series of new Set(slotReads.keys().map(key => key.slice(0, key.lastIn
     checkTruthy(`${ series }/aliased slot reads: ${ small } -> ${ large } aliases grows the written-value reads ${ ratio.toFixed(2) }x, at most 2.5x`, ratio <= 2.5);
   }
 }
+
+// Each subclass beyond the selected base may mask the static method in its own body.
+const selectedReads = new Map();
+for (const initializer of [false, true]) for (const size of [16, 32]) {
+  const root = initializer ? 'static other() { return 17; }' : '';
+  const field = initializer ? 'static out = super.other();' : '';
+  const code = [
+    'class Base extends RangeError { static check(x) { return this.isError(x); } }',
+    'class Own extends Base { static check() { return 71; } }',
+    `class C0 extends (globalThis.pick ? Own : Base) { ${ root } }`,
+    ...Array.from({ length: size }, (unused, i) => `class C${ i + 1 } extends C${ i } { ${ field } }`),
+    `C${ size }.${ initializer ? 'out' : 'check(0)' }; Error.isError = () => 23;`,
+  ];
+  runBoth(`selected base/initializer=${ initializer }/${ size }`, code.join('\n'), (parser, program, label) => {
+    collectFileCensus(program.node, [escapedCtorReferencesReducer({ preserveRealmReads: true })]);
+    const classes = parser.collectPaths(program, 'ClassDeclaration');
+    const resolver = parser.makeResolver();
+    let reads = 0;
+    for (const { node } of classes.slice(3)) {
+      const members = node.body.body;
+      Object.defineProperty(node.body, 'body', {
+        configurable: true,
+        get() {
+          reads++;
+          return members;
+        },
+      });
+    }
+    const escapes = withTraversalCaches(true, () => resolver.inheritedFamilyEscapes(classes[0].get('superClass'),
+      key => key === 'isError', () => false));
+    check(`${ label }: only the direct check may call the inherited method`, escapes, !initializer);
+    checkTruthy(`${ label }: observed subclass member reads`, reads >= size);
+    const series = `${ parser.name }/${ initializer }`;
+    const previous = selectedReads.get(series);
+    if (previous) checkTruthy(`${ label }: doubling the chain grows member reads from ${ previous } to ${ reads }`, reads <= 2.5 * previous);
+    selectedReads.set(series, reads);
+  });
+}
+
+// A wide graph of calls can return an unrelated value on every path.
+const sideMethods = Array.from({ length: 22 }, (unused, i) => `
+  static left${ i }() { return this.step${ i }(); }
+  static get right${ i }() { return this.step${ i }(); }
+  static step${ i + 1 }() { return flag ? this.left${ i }() : this.right${ i }; }`);
+runBoth('selected initializer with joined methods', `
+  class Base extends RangeError { static check(x) { return this.isError(x); } }
+  class Own extends Base { static check() { return 71; } }
+  class D extends (flag ? Own : Base) {
+    static step0() { return 17; }
+    ${ sideMethods.join('\n') }
+    static out = this.step22();
+  }
+  D.out;`, (parser, program, label) => {
+  collectFileCensus(program.node, [escapedCtorReferencesReducer({ preserveRealmReads: true })]);
+  const [base] = parser.collectPaths(program, 'ClassDeclaration');
+  const resolver = parser.makeResolver();
+  const escapes = withTraversalCaches(true, () => resolver.inheritedFamilyEscapes(base.get('superClass'),
+    key => key === 'isError', () => false));
+  check(`${ label }: all methods return without reading the inherited slot`, escapes, false);
+});
+// All selected families in a program share the inventory of writes to the same callback.
+const writeReads = new Map();
+for (const size of [8, 16]) {
+  const source = [
+    'const box = {};',
+    ...Array.from({ length: size }, () => 'box.spare = 0;'),
+    ...Array.from({ length: size }, (unused, i) => `
+      class Root${ i } extends RangeError { static check(x) { return this.isError(x); } }
+      class Own${ i } extends Root${ i } { static check() { return 71; } }
+      class D${ i } extends (flag ? Own${ i } : Root${ i }) {
+        static spare() { return ${ i < 2 ? 'this.check(0)' : '17' }; }
+        static out = this.spare();
+      }`),
+  ].join('\n');
+  runBoth(`independent families/${ size }`, source, (parser, program, label) => {
+    collectFileCensus(program.node, [escapedCtorReferencesReducer({ preserveRealmReads: true })]);
+    let reads = 0;
+    for (const { node: { left } } of parser.collectPaths(program, 'AssignmentExpression')) {
+      const { object } = left;
+      Object.defineProperty(left, 'object', {
+        configurable: true,
+        get() {
+          reads++;
+          return object;
+        },
+      });
+    }
+    const roots = parser.collectPaths(program, 'ClassDeclaration').filter(cls => cls.node.superClass.name === 'RangeError');
+    const resolver = parser.makeResolver();
+    const open = withTraversalCaches(true, () => roots.filter(cls => resolver.inheritedFamilyEscapes(
+      cls.get('superClass'), key => key === 'isError', () => false,
+    )).length);
+    check(`${ label }: only two initializers invoke the inherited method`, open, 2);
+    const previous = writeReads.get(parser.name);
+    checkTruthy(`${ label }: observed each write receiver`, reads >= size);
+    if (previous) checkTruthy(`${ label }: doubling the families grows receiver reads from ${ previous } to ${ reads }`, reads <= 2.5 * previous);
+    writeReads.set(parser.name, reads);
+  });
+}
+
 finish();

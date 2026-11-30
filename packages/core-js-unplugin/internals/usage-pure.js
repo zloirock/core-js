@@ -481,8 +481,9 @@ export default function createAstUsagePureCallback({
       if (node.type !== 'MemberExpression') return;
       if (memberWritePositionBails(metaPath)) return spellLogicalPatchDetect(meta, metaPath);
       if (isThisReceiver(node.object) && isShadowedByClassOwnMember(metaPath, meta.key)) return;
+      if (meta.inheritedFallbackOwner) return emitInheritedStatic(meta, metaPath);
       if (isInheritedStaticLookup(metaPath, meta)) {
-        meta = remapInheritedStaticMeta(injectorState, meta, resolveStaticInheritedMember(metaPath));
+        meta = remapInheritedStaticMeta(injectorState, meta, resolveStaticInheritedMember(metaPath, meta.key));
         if (!meta || isMutatedStatics(meta, metaPath)) return;
         return emitInheritedStatic(meta, metaPath);
       }
@@ -527,7 +528,14 @@ export default function createAstUsagePureCallback({
       // Extract the whole member once. A folded key remains visitable through its
       // harvested effects; an effect-free key has no claim left after dispatch.
       if (node.computed && !meta.sideEffects?.length) markSubtreeSkipped(skippedNodes, node.property);
-      replaceInstanceLike({ metaPath, entry, hintName, sideEffects: meta.sideEffects, receiverEffectCount: meta.receiverEffectCount });
+      replaceInstanceLike({
+        metaPath,
+        entry,
+        hintName,
+        key: meta.key,
+        sideEffects: meta.sideEffects,
+        receiverEffectCount: meta.receiverEffectCount,
+      });
       return;
     }
     // a LEAF claim re-visited INSIDE a guard-test clone is the read that test performs: swapping

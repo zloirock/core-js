@@ -21,4 +21,4 @@ const counters = {
   C: flag ? Number : Object
 };
 counters.C.EPSILON++;
-export const read = (_ref = box.C, _ref === Object ? _Object$groupBy([1], x => x) : _ref.groupBy([1], x => x));
+export const read = (_ref = box.C, _ref === Object && !("groupBy" in _ref) ? _Object$groupBy([1], x => x) : _ref.groupBy([1], x => x));

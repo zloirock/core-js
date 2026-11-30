@@ -97,7 +97,6 @@ export function createTypeofGuards({
   arrayGuardHasLocalInputs,
   blockAlwaysExits,
   canFallThrough,
-  KNOWN_CONSTRUCTORS,
   KNOWN_STATIC_TYPE_GUARDS,
   babelBindingAdapter,
   staticPairFromPolyfillBinding,
@@ -131,11 +130,7 @@ export function createTypeofGuards({
       if (!lookupNested(KNOWN_STATIC_TYPE_GUARDS, constructor, method)) return null;
       const read = { node: peeled, path: hostPath, typeGuard: true };
       if (babelBindingAdapter.isMutatedStatic(constructor, method, read)) return null;
-      // Error subclasses inherit isError. A write on the family that supplies the
-      // same predicate invalidates its use through the derived constructor too.
-      const family = KNOWN_CONSTRUCTORS[constructor]?.new?.type;
-      if (family && family !== constructor && lookupNested(KNOWN_STATIC_TYPE_GUARDS, family, method)
-        && babelBindingAdapter.isMutatedStatic(family, method, read)) return null;
+
       return { constructor, method };
     }
     return peeled.type === 'Identifier' && scope

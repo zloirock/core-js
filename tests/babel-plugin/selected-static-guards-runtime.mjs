@@ -17,6 +17,29 @@ const { transformAsync } = requireBabel('@babel/core');
 const lowerOptional = requireBabel('@babel/plugin-transform-optional-chaining').default;
 const { check, finish } = createChecker('selected-static-guards-runtime');
 const cases = [
+  [
+    'returned-container-selected-install',
+    `function box(value) { return [value]; }
+    const input = [1];
+    function patch(value) { effects.push(this === Array, arguments.length, value === input); return 81; }
+    box(choice ? Array : Object)[0].from = patch;
+    return Array.from((effects.push('argument'), input));`,
+  ],
+  [
+    'returned-container-present-undefined',
+    `function box(value) { return [value]; }
+    box(choice ? Array : Object)[0].from = undefined;
+    return Array.from([1]);`,
+  ],
+  [
+    'inherited-super-installed-on-grandparent',
+    `class Base extends Object {}
+    class Sub extends Base { static group() { return super.groupBy('a', String); } }
+    const receiver = {};
+    function put(C) { C.groupBy = function () { effects.push(this === receiver); return 81; }; }
+    if (choice) put(Object);
+    return Sub.group.call(receiver);`,
+  ],
   ['receiver-reassigned-in-an-inner-test', `let C = { from() { return [4]; } };
     if (choice) C = Array;
     return C === Array ? 1 : (C = Array, false) ? 2 : C.from([7])[0];`],

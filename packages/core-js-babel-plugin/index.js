@@ -102,9 +102,9 @@ import {
   renderDeleteShortCircuitGuard,
   renderInExpressionPlan,
   renderLogicalSlotPatch,
-  planMethodCall,
   renderInheritedFallbackReceiver,
-  renderMethodCall,
+  renderInheritedStaticCall,
+  renderInstanceLookup,
   renderShortCircuitGuard,
   renderSealedCallFallback,
   renderSymbolReceiverRoot,
@@ -375,6 +375,7 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
     isMutatedStatic: (object, key) => adapter.isMutatedStatic(object, key),
     // ... and its escape twin, one file-wide answer per ctor NAME, off the same census
     isEscapedCtor: (name, heldInSlot, own) => escapedCtorNames?.has(name, heldInSlot, own) === true,
+    handsOutCtor: (name, cls) => escapedCtorNames?.handsOut(name, cls) === true,
     readsUnnamedStatic: name => escapedCtorNames?.readsUnnamedStatic(name) === true,
     astPredicates: {
       isMemberLike: path => path.isMemberExpression() || path.isOptionalMemberExpression(),
@@ -443,6 +444,7 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
       ]).escapedCtorNames;
       escapedCtorNames = {
         has: (name, held, own) => source?.has(name, held, own) === true || late.has(name, held, own),
+        handsOut: (name, cls) => source?.handsOut(name, cls) === true || late.handsOut(name, cls),
         readsUnnamedStatic: name => source?.readsUnnamedStatic(name) === true || late.readsUnnamedStatic(name),
       };
       // Earlier source reads already share one minted binding. Widen its entry in place,
@@ -467,6 +469,10 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
   }
 
   let injector, importStyle, format, debugOutput;
+  function instanceLookup(entry, hint, path, key) {
+    return estreeToBabel(renderInstanceLookup(entry, hint, path, adapter,
+      (subpath, name) => injector.addPureImport(subpath, name).name, key));
+  }
   // one debug note per DEOPTED global name per file (fired lazily at the first suppressed read)
   let deoptNotedNames = new Set();
   function noteDeoptedGlobal(name) {
@@ -505,6 +511,7 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
     withSideEffects,
     reset: resetASTHelpers,
   } = createASTHelpers(t, {
+    instanceLookup,
     getInjector: () => injector,
     getAdapter: () => adapter,
     typeResolvers,
@@ -759,6 +766,7 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         t,
         adapter,
         resolveKey: sharedResolveKey,
+        staticThisIsClosed: typeResolvers.staticThisIsClosed,
         descendantShadowsStatic: typeResolvers.descendantShadowsStatic,
         getInjector: () => injector,
         attachUnionExtras: attachMemberUnionExtras,
@@ -885,6 +893,7 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
           innerCallee: calleeNode,
           innerCalleePath: callee,
           innerArgs: current.node.arguments,
+          innerKey: methodKey,
           innerEntry: result.entry,
           innerHintName: result.hintName,
           chainStartNode: current.node,
@@ -915,26 +924,34 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         if (innerCallee.property) skippedNodes.add(innerCallee.property);
       }
 
-      // Inherited-static calls bind super/static-this or a stable class identifier
-      // (plain / ! / ?.()) to the helper. The subclass constructor must stay the
-      // receiver, else the pure static result downgrades to the base class.
-      // sideEffects channel covers computed-key SE: `super[(fn(),'X')](args)` collected fn()
-      // into meta.sideEffects via members.js; emit wraps the call in SequenceExpression
       function replaceInheritedStatic(path, id, meta) {
         const callerPath = peelParenAndTSSlotPath(path);
         const callParent = callerPath.parentPath;
         if (meta.inheritedFallbackOwner) {
-          path.get('object').replaceWith(estreeToBabel(renderInheritedFallbackReceiver(meta, path.node.object, id,
-            (callParent?.isCallExpression() || callParent?.isOptionalCallExpression()) && callParent.node.callee === callerPath.node)));
+          const keyEffect = meta.inheritedKeyEffect && hostSlot(path.node.property);
+          if (keyEffect) path.get('property').replaceWith(t.stringLiteral(meta.key));
+          const selection = renderInheritedFallbackReceiver(meta, hostSlot(path.node.object), id,
+            (callParent?.isCallExpression() || callParent?.isOptionalCallExpression()) && callParent.node.callee === callerPath.node,
+            {
+              keyEffect,
+              optional: path.node.optional,
+              mintRef: () => generateRef(path.scope, path.node).name,
+              injectImport: (entry, hint) => injectPureImport(entry, hint).name,
+            });
+          if (selection.value) {
+            path.replaceWith(estreeToBabel(selection.value));
+            return;
+          }
+          path.get('object').replaceWith(estreeToBabel(selection.object));
+          if (selection.optional) path.node.optional = true;
+          else retypeDeadOptionalLinks(path);
           return;
         }
         if ((callParent?.isCallExpression() || callParent?.isOptionalCallExpression())
           && callParent.node.callee === callerPath.node) {
-          const callExpr = estreeToBabel(renderMethodCall(planMethodCall({
-            receiver: meta.inheritedReceiver ?? t.thisExpression(), prepared: true, methodGuarded: true, args: callParent.node.arguments,
-          }), { lookup: hostSlot(id), embed: node => hostSlot(t.cloneNode(node)) }));
-          // The host wrapper retains minted-effect identity and marks the generated sequence.
-          callParent.replaceWith(withSideEffects(callExpr, meta.inheritedCallEffects ?? meta.sideEffects));
+          const { call, effects } = renderInheritedStaticCall(meta, hostSlot(id), callParent.node.arguments,
+            node => hostSlot(t.cloneNode(node)));
+          callParent.replaceWith(withSideEffects(estreeToBabel(call), effects));
         } else {
           peelParenAndTSSlotPath(path).replaceWith(withSideEffects(id, meta.inheritedReadEffects ?? meta.sideEffects));
         }
@@ -1381,7 +1398,7 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
             // Named classes and unshadowed super/static-this share the captured base
             // lookup. Cache the verdict so the instance-fallback bail does not re-walk.
             inheritedStatic = isInheritedStaticLookup(path, meta);
-            const inheritedMeta = inheritedStatic ? resolveStaticInheritedMember(path) : null;
+            const inheritedMeta = inheritedStatic ? resolveStaticInheritedMember(path, meta.key) : null;
             // `extends MyPromise` (user-aliased pure import) - map binding to global hint.
             // carry through `meta.sideEffects` from the original resolution: SE from
             // computed-key `super[(fn(), 'X')]()` or SequenceExpression receiver must be
@@ -1420,6 +1437,7 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         // Array. `fallback` path would rewrite `this.at(0)` to `_Array.at(0)`, but `_Array.at`
         // is undefined (no static). skip fallback + bail; runtime `this.at(...)` throws on the
         // user's side rather than being silently miswired into a dead polyfill call
+        inheritedStatic ||= !!meta.inheritedFallbackOwner;
         if (inheritedStatic && !result) return;
         const fallbackPlan = fallback && planStaticFallbackReceiver(path.node, meta, fallback,
           { scope: path.scope, adapter, path }, {
@@ -1588,7 +1606,8 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         if (path.isObjectProperty()) {
           destructureEmit.handleObjectPropertyResult({ prop: path, meta, kind, entry, hintName });
         } else {
-          const id = kind === 'instance' || inheritedStatic ? injectPureImport(entry, hintName) : null;
+          const id = kind === 'instance' ? instanceLookup(entry, hintName, path, meta.key)
+            : inheritedStatic ? injectPureImport(entry, hintName) : null;
           if (kind === 'static' && id) inheritConsumedMemberComments(id, path.node);
           // a WRITE host is never a read: the member is being assigned, updated or DELETED, so swapping
           // it changes what the statement acts on - `delete X.flat.name` became `delete _nameMaybeFunction(...)`,
@@ -1641,7 +1660,8 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
             }
             const innerChain = findInnerPolyChain(path);
             if (innerChain) {
-              const innerId = injectPureImport(innerChain.innerEntry, innerChain.innerHintName);
+              const { innerEntry, innerHintName, innerCalleePath, innerKey } = innerChain;
+              const innerId = instanceLookup(innerEntry, innerHintName, innerCalleePath, innerKey);
               markCombinedChainConsumed(innerChain);
               // pass `meta.sideEffects` through: outer-key computed SE (e.g.
               // `(arr?.at?.(0))[(fn(), 'map')](x => x)`) was captured by detect-usage but
@@ -2078,6 +2098,7 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         });
         destructureEmit = createDestructureEmitter({
           adapter,
+          instanceLookup,
           generateRef,
           paramDefaultNeverOverridden: typeResolvers.paramDefaultNeverOverridden,
           parameterCallSites: typeResolvers.parameterCallSites,
@@ -2113,6 +2134,7 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         // usage-pure shares one visitor instance (commonVisitorOptions match), reset skips dupe
         usageVisitors?.[USAGE_VISITORS_RESET]?.();
         if (helperVisitors && helperVisitors !== usageVisitors) helperVisitors[USAGE_VISITORS_RESET]?.();
+        typeResolvers.primeStaticReceiverClosures(path);
         debugOutput = createDebugOutput?.() ?? null;
         // the format owner's two reports, emitted here because the debug sink is only allocated
         // now: what the source SPELLS is settled well before any of it reaches the tree

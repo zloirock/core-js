@@ -14,7 +14,7 @@ import {
   paramDefaultInstanceSynthAllowed,
   planSynthReceiverGuard,
 } from '../../packages/core-js-polyfill-provider/detect-usage/destructure.js';
-import { unwrapRuntimeExpr } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
+import { unwrapRuntimeExpr, writeNeverRuns } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
 import { createDetectionAdapter } from '../../packages/core-js-polyfill-provider/detect-usage/mutations.js';
 import { createChecker } from './harness.mjs';
 
@@ -314,6 +314,20 @@ function constantSelectionBridge(parser, method = 'usage-pure') {
   const resolver = parser.makeResolver({ getDecisionAdapter: () => adapter });
   return { adapter, resolver };
 }
+
+// The scoped write collector and the unscoped getter census must agree on a direct scalar comparison.
+for (const [test, dead] of [
+  ['1 > 2', true],
+  ['"release" === "release"', false],
+  ['(12n as bigint) < (3n as bigint)', true],
+  ['(/(?i:a)/u as RegExp) !== (null as null)', false],
+]) runBoth(`constant selection/direct static write under ${ test }`,
+  `if (${ test }) Object.groupBy = patch; Object.groupBy('k', String);`, (parser, program, label) => {
+    const { adapter } = constantSelectionBridge(parser);
+    const write = parser.pickPath(program, 'AssignmentExpression');
+    const usagePath = parser.pickPath(program, 'CallExpression');
+    check(label, writeNeverRuns({ write, usagePath, adapter }), dead);
+  });
 
 for (const [name, source] of [
   ['literal', "const result = (function ({ includes } = '' && [2]) { return includes; })();"],

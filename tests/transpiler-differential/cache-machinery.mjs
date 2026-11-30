@@ -17,6 +17,8 @@ export const CACHE_MACHINERY = [
   'strip-manifest.mjs',
   'stripped-worker.mjs',
 ];
+// Only hosts missing the native brand import this fixture into generated modules.
+if (!('isError' in Error)) CACHE_MACHINERY.push('native-error-brand.mjs');
 // These transforms prepare runtime source, independently of the emitters under test.
 export const STRIP_DEPS = [
   '@babel/core', '@babel/plugin-transform-typescript', '@babel/plugin-proposal-decorators',

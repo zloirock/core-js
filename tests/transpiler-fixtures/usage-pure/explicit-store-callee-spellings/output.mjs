@@ -23,7 +23,7 @@ assign(a, {
 const {
   M: A
 } = a;
-export const viaDestructured = _Array$from.call.call(A === Array ? _Array$from : A.from, A, src);
+export const viaDestructured = _Array$from(src);
 const b = {
   M: Math
 };

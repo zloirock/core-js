@@ -1,11 +1,12 @@
-// `let Array` is block-scoped to the inner block, so the `Array.from = ...` write in the
-// function body OUTSIDE that block targets the GLOBAL - a genuine monkey-patch - so the
-// top-level `Array.from(...)` must bail out of pure substitution. contrast: a function-scoped
-// `var` shadow would suppress the mutation tracking and let the call substitute
+import _Array$from from "@core-js/pure/actual/array/from";
+// The let binding covers only the inner block. Calling f patches the global Array.from.
+// The read can also run before that patch exists.
 function f() {
   {
     let Array = {};
   }
   Array.from = function () {};
 }
-Array.from([1, 2, 3]);
+(!("from" in Array) ? {
+  from: _Array$from.bind(Array)
+} : Array).from([1, 2, 3]);

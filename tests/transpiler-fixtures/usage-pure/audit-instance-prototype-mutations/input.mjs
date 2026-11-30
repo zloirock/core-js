@@ -1,5 +1,5 @@
-// Prototype writes retain the target and route constructors where needed. Instance reads
-// use the polyfill, including a self-guard before its own write. A compound ||= or ??=
+// Prototype writes retain the target and route constructors where needed. String reads
+// observe an installed named method and fall back if it is absent. A compound ||= or ??=
 // serves that implicit read once; &&= keeps its native filled-slot condition.
 Iterator.prototype.customDrop = patch1;
 Map.prototype.getOrUpsert ||= patch2;

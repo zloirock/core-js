@@ -1,14 +1,19 @@
+import _Array$from from "@core-js/pure/actual/array/from";
 import _Iterator from "@core-js/pure/actual/iterator";
+import _JSON$rawJSON from "@core-js/pure/actual/json/raw-json";
 import _Map from "@core-js/pure/actual/map";
+import _Number$isFinite from "@core-js/pure/actual/number/is-finite";
 import _Promise$try from "@core-js/pure/actual/promise/try";
-// a mutation key the canons cannot read could have replaced ANY member - the receiver
-// deopts whole and its reads stay on the live global
+// A dynamic assignment can install Array.from or leave it absent. The required call
+// observes the installed slot and uses its ponyfill when the slot is missing.
 import { key, obj, flag } from './keys.mjs';
 Array[key] = function patched() {
   return [];
 };
-export const assigned = Array.from('ab');
-// the in-check and a destructure read consult the same deopt - no fold, no ponyfill binding
+export const assigned = (!("from" in Array) ? {
+  from: _Array$from.bind(Array)
+} : Array).from('ab');
+// The separate presence test still reports the live slot.
 export const probedIn = 'from' in Array;
 delete _Map[key];
 export const deleted = _Map.groupBy([1], x => x);
@@ -22,10 +27,14 @@ export const iterated = String.raw({
 export const {
   raw: destructuredRaw
 } = String;
-// a value-fan receiver deopts EVERY branch the write can land on
+// Either receiver can be written. Each required call tests its own slot.
 (flag ? Number : JSON)[key] = () => 1;
-export const branchedFirst = Number.isFinite(1);
-export const branchedSecond = JSON.rawJSON('1');
+export const branchedFirst = (!("isFinite" in Number) ? {
+  isFinite: _Number$isFinite
+} : Number).isFinite(1);
+export const branchedSecond = (!("rawJSON" in JSON) ? {
+  rawJSON: _JSON$rawJSON
+} : JSON).rawJSON('1');
 // the optional-member delete spelling classifies like its plain twin
 delete RegExp?.[key];
 export const optionalDeleted = RegExp.escape('a');

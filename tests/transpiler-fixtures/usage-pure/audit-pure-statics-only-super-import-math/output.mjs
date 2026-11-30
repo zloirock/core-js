@@ -6,9 +6,9 @@ import _Math$hypot from "@core-js/pure/actual/math/hypot";
 import MyMath from '@core-js/pure/actual/math';
 class Geom extends MyMath {
   static cubeRoot(n) {
-    return _Math$cbrt.call(this, n);
+    return _Math$cbrt(n);
   }
   static dist(...legs) {
-    return _Math$hypot.call(this, ...legs);
+    return _Math$hypot(...legs);
   }
 }

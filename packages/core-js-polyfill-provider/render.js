@@ -1,8 +1,10 @@
+import knownBuiltInReturnTypes from '@core-js/compat/known-built-in-return-types' with { type: 'json' };
 import {
   dropDeadSequenceElements,
   isValidIdentifierName,
   PRIMITIVE_LITERAL_TYPES,
   markGeneratedMemoDeclarator,
+  mutatedStaticKey,
   markRenderedMethodCallMember,
   markRenderedStoredValue,
   markRenderedProbeRead,
@@ -11,11 +13,13 @@ import {
   classifyReceiverSE,
   isReusableReceiver,
   isMemberAccessNode,
+  isThisReceiver,
   mayHaveSideEffects,
   optionalCallReceiverGuard,
   observableSequenceElements,
   peelNestedSequenceExpressions,
   propertyKeyName,
+  receiverCarriesLiveOptional,
   receiverSpineChild,
   sequenceTailRunAbove,
   nestedSequenceValueSpelling,
@@ -27,8 +31,9 @@ import {
   takeNamespacePatterns,
   walkPatternIdentifiers,
 } from './helpers/ast-patterns.js';
-import { observablePrefixElements, observablePrefixOperand } from './detect-usage/resolve.js';
-import { staticMethodType, symbolStaticMeta } from './detect-usage/globals.js';
+import { observablePrefixElements, observablePrefixOperand, pureInstanceMethod } from './detect-usage/resolve.js';
+import { implementsPrototypeMethod, staticMethodType, staticMethodUsesReceiver, symbolStaticMeta } from './detect-usage/globals.js';
+import { PRIMITIVE_WRAPPERS } from './resolve-node-type/base.js';
 import { polyfillOrderComparator, sortByPolyfillOrder } from './plugin-options/inject.js';
 
 // the render canon's node factory - the one place emitted nodes take shape, in the
@@ -73,6 +78,20 @@ export function blockStatement(body) {
   return { type: 'BlockStatement', body };
 }
 
+// A generated value lookup can be added after the host has already lowered the source to ES5.
+function returningFunction(params, argument) {
+  const body = blockStatement([{ type: 'ReturnStatement', argument }]);
+  return { type: 'FunctionExpression', id: null, params, generator: false, async: false, body };
+}
+
+// A computed parameter preserves native Get and its receiver without creating another
+// statically named source claim when either host revisits the generated expression.
+export function renderNativeGet(receiver, key) {
+  const object = identifier('object');
+  const property = identifier('key');
+  return callExpression(returningFunction([object, property], memberExpression(object, property, { computed: true })), [receiver, key]);
+}
+
 export function callExpression(callee, args, { optional = false } = {}) {
   return { type: 'CallExpression', callee, arguments: args, optional };
 }
@@ -81,26 +100,279 @@ export function memberExpression(object, property, { computed = false, optional 
   return { type: 'MemberExpression', object, property, computed, optional };
 }
 
+// The declaration is hoisted without reading the global before source or cyclic module evaluation.
+export function renderObjectAccessor(name) {
+  return { ...returningFunction([], identifier('Object')), type: 'FunctionDeclaration', id: identifier(name) };
+}
+
+function intrinsicObjectConstructor() {
+  return memberExpression(objectExpression([]), identifier('constructor'));
+}
+
+// Only constructor-generic statics need the original class as this. A direct call
+// still evaluates a named class before the key and arguments (including its TDZ).
+export function renderInheritedStaticCall(meta, imported, args, embed) {
+  if (staticMethodUsesReceiver(meta.object, meta.key)) {
+    const call = renderMethodCall(planMethodCall({
+      receiver: meta.inheritedReceiver ?? { type: 'ThisExpression' }, prepared: true, methodGuarded: true, args,
+    }), { lookup: imported, embed });
+    return { call, effects: meta.inheritedCallEffects ?? meta.sideEffects };
+  }
+  const call = callExpression(imported, args.map(arg => embed(arg, 'argument')));
+  return { call, effects: meta.inheritedReadEffects ?? meta.sideEffects };
+}
+
 // Preserve the source member and its call (including optional calls). Only an absent
-// inherited key on the proven class receives the ponyfill. A supplied implementation keeps its
+// static on the proven receiver receives the ponyfill. A supplied implementation keeps its
 // original receiver, and extracting the method leaves the imported function unbound.
-export function renderInheritedFallbackReceiver(meta, receiver, imported, invoked) {
-  const owner = identifier(meta.inheritedFallbackOwner.name);
-  const missing = unaryExpression('!', binaryExpression('in', literal(meta.key), owner));
-  const test = receiver.type === 'ThisExpression' ? logicalExpression('&&',
-    binaryExpression('===', cloneNode(receiver), cloneNode(owner)), missing) : missing;
-  const method = invoked ? renderBoundRawBranch(imported, cloneNode(receiver)) : imported;
-  return conditionalExpression(test, objectExpression([objectProperty(identifier(meta.key), method)]), cloneNode(receiver));
+export function renderInheritedFallbackReceiver(meta, receiver, imported, invoked, { mintRef, keyEffect, optional, injectImport } = {}) {
+  if (hostSlotNode(receiver).type === 'Super') {
+    // Super itself performs the Get with the live this. Capture its result before arguments, and
+    // leave nulls and non-callables in the native call position for optionality and error timing.
+    const name = identifier(meta.key);
+    const { name: owner, realm, nativeRealm, intrinsic, superPrototype, objectAccessor, subclass } = meta.inheritedFallbackOwner;
+    const alternate = intrinsic ? intrinsicObjectConstructor()
+      : superPrototype && memberExpression(memberExpression(cloneNode(receiver), identifier('prototype')), identifier('constructor'));
+    let base = identifier(owner);
+    const absent = nativeRealm && binaryExpression('===', unaryExpression('typeof', identifier('globalThis')), literal('undefined'));
+    if (realm || nativeRealm) {
+      base = memberExpression(identifier(realm ? injectImport(realm.entry, realm.hintName) : 'globalThis'), base);
+      if (alternate) base = conditionalExpression(absent, alternate, base);
+    } else if (alternate) base = alternate;
+    else if (objectAccessor) base = callExpression(identifier(objectAccessor.declare()), []);
+    else if (subclass) {
+      base = callExpression(memberExpression(cloneNode(receiver), identifier('getPrototypeOf')), [identifier(subclass.name)]);
+    }
+    let present = binaryExpression('in', literal(meta.key), base);
+    if (absent && !alternate) present = logicalExpression('||', absent, present);
+    function selectSuper(native) { return conditionalExpression(present, native, imported); }
+    const bindFallback = invoked && staticMethodUsesReceiver(meta.object, meta.key);
+    let value = memberExpression(receiver, name);
+    if (bindFallback) value = selectSuper(value);
+    if (invoked) {
+      const method = identifier(mintRef());
+      const callable = binaryExpression('===', unaryExpression('typeof', cloneNode(method)), literal('function'));
+      value = sequenceExpression([
+        assignmentExpression('=', cloneNode(method), value),
+        conditionalExpression(callable, bindMethodCall(cloneNode(imported), cloneNode(method), { type: 'ThisExpression' }), method),
+      ]);
+    }
+    if (!bindFallback) value = selectSuper(value);
+    return { value: keyEffect ? sequenceExpression([keyEffect, value]) : value };
+  }
+  // A qualified receiver can run a getter. Even a name can change while the source key runs.
+  const source = hostSlotNode(receiver);
+  const capture = keyEffect || !isReusableReceiver(source);
+  const base = capture ? identifier(mintRef()) : receiver;
+  const borrowed = isThisReceiver(hostSlotNode(receiver)) && !isThisReceiver(meta.inheritedFallbackOwner);
+  const owner = borrowed ? identifier(meta.inheritedFallbackOwner.name) : base;
+  const missing = unaryExpression('!', binaryExpression('in', literal(meta.key), cloneNode(owner)));
+  const test = borrowed ? logicalExpression('&&', binaryExpression('===', cloneNode(base), cloneNode(owner)), missing) : missing;
+  const method = invoked && staticMethodUsesReceiver(meta.object, meta.key) ? renderBoundRawBranch(imported, cloneNode(base)) : imported;
+  const selected = conditionalExpression(test, objectExpression([objectProperty(identifier(meta.key), method)]), cloneNode(base));
+  if (!capture) return { object: selected, optional };
+  function embed(node) { return receiver.type === HOST_SLOT ? hostSlot(node) : node; }
+  const effects = keyEffect ? observableSequenceElements([hostSlotNode(keyEffect)], null, { preserveSourceReads: true }) : [];
+  const live = sequenceExpression([...effects.map(embed), selected]);
+  function select(value) {
+    return sequenceExpression([assignmentExpression('=', cloneNode(base), value),
+      optional ? conditionalExpression(binaryExpression('==', cloneNode(base), literal(null)), cloneNode(base), live) : live]);
+  }
+  // Split at the last live ?. in a qualified constructor. Its receiver includes all earlier
+  // short circuits. Only that guard may skip a required lookup on an absent constructor.
+  if (receiverCarriesLiveOptional(source)) {
+    const members = [];
+    for (let member = unwrapRuntimeExpr(source); isMemberAccessNode(member); member = unwrapRuntimeExpr(member.object)) {
+      members.push(member);
+      if (!member.optional) continue;
+      const prefix = member.object;
+      const check = embed(prefix);
+      const sealed = receiver.type !== HOST_SLOT && prefix.type !== 'ChainExpression' && receiverCarriesLiveOptional(prefix)
+        ? chainExpression(check) : check;
+      const value = members.reduceRight((object, link) => link === member && meta.realmHop
+        ? identifier(injectImport(meta.realmHop.entry, meta.realmHop.hintName))
+        : memberExpression(object, embed(link.property), { computed: link.computed }), cloneNode(base));
+      const absent = binaryExpression('==', assignmentExpression('=', cloneNode(base), sealed), literal(null));
+      return { object: conditionalExpression(absent, voidZero(), select(value)), optional: true };
+    }
+  }
+  return { object: select(receiver), optional };
+}
+
+const primitiveWrappers = Object.entries(PRIMITIVE_WRAPPERS);
+const primitiveWritesByKey = new WeakMap();
+
+// A generic entry can dispatch on every written primitive prototype. A typed entry serves only its own.
+export function primitiveMethodWrites(entry, key, adapter) {
+  const writes = adapter?.mutatedStatics;
+  if (!writes?.size) return null;
+  key ??= pureInstanceMethod(entry);
+  if (!key) return null;
+  // Both hosts publish the completed mutation set before rendering, including merged pre/post sets.
+  let byKey = primitiveWritesByKey.get(writes);
+  if (!byKey) primitiveWritesByKey.set(writes, byKey = new Map());
+  let owners = byKey.get(key);
+  if (!owners) {
+    owners = primitiveWrappers.filter(([, ctor]) => writes.has(mutatedStaticKey(`${ ctor }.prototype`, key))
+      && implementsPrototypeMethod(ctor, key, 'dispatched') && Object.hasOwn(knownBuiltInReturnTypes.instanceMethods[ctor] ?? {}, key));
+    byKey.set(key, owners);
+  }
+  return !owners.length || entry.startsWith('instance/') ? owners : owners.filter(([type]) => entry.startsWith(`${ type }/`));
+}
+
+// Only our unchanged functions may share a hoisted declaration. Sibling plugins can rewrite them before flush.
+export const primitiveLookupShapes = new WeakMap();
+export function primitiveLookupShape(node) {
+  const { leadingComments, trailingComments, innerComments, ...shape } = node;
+  // Babel 7 attaches empty comment lists when replacing a node. Authored comments stay at their use.
+  return leadingComments?.length || trailingComments?.length || innerComments?.length ? null : JSON.stringify(shape);
+}
+export function markPrimitiveLookup(node) {
+  primitiveLookupShapes.set(node, primitiveLookupShape(node));
+  return node;
+}
+
+// Select the dispatcher at the source read, including extraction and conditional writes.
+// Its boxed branch distinguishes the original primitive method (even a broken native) from a replacement.
+export function renderInstanceLookup(entry, hint, path, adapter, injectImport, key, localName) {
+  const helper = identifier(localName ?? injectImport(entry, hint));
+  const owners = primitiveMethodWrites(entry, key, adapter);
+  if (!owners?.length) return helper;
+  key ??= pureInstanceMethod(entry);
+  const captures = new Set([helper.name, 'Object', 'globalThis', ...owners.map(([, ctor]) => ctor)]);
+  function imported(subpath, name) {
+    const local = injectImport(subpath, name);
+    captures.add(local);
+    return identifier(local);
+  }
+  const readSite = { node: path.node, path };
+  function bound(name) {
+    return adapter.hasBinding({ name, path, scope: path.scope });
+  }
+  function objectStatic(property, subpath, canUseLiteral = true) {
+    const meta = { kind: 'property', object: 'Object', key: property, placement: 'static' };
+    const replaced = adapter.isMutatedStaticSlot('globalThis', 'Object');
+    // Argument filters belong to the generated static call. Only mutation ordering uses the source read.
+    if (!replaced && adapter.served(meta, null, readSite)?.substituted) {
+      return imported(subpath, `Object$${ property }`);
+    }
+    if (adapter.isMutatedStatic('Object', property, readSite)) return null;
+    let owner = identifier('Object');
+    if (replaced || bound('Object')) {
+      const realm = { kind: 'global', name: 'globalThis' };
+      const root = identifier('globalThis');
+      const visible = !replaced && !bound('globalThis') && !adapter.isMutatedStaticSlot('globalThis', 'globalThis');
+      const damaged = adapter.isMutatedStatic('Object.prototype', 'constructor', readSite);
+      const realmImport = !replaced && (visible || damaged) && adapter.served(realm, path)?.substituted;
+      // A free realm name can still be absent on a legacy target.
+      const accessor = damaged && !realmImport && !replaced && adapter.programObjectAccessor?.(path);
+      if (canUseLiteral && damaged && !realmImport && !accessor) return null;
+      const intrinsic = accessor ? callExpression(identifier(accessor.declare()), []) : intrinsicObjectConstructor();
+      if (visible && !realmImport) {
+        owner = conditionalExpression(
+          binaryExpression('===', unaryExpression('typeof', cloneNode(root)), literal('undefined')),
+          intrinsic,
+          memberExpression(root, owner),
+        );
+      } else if (damaged && realmImport) owner = memberExpression(imported('global-this', 'globalThis'), owner);
+      else owner = intrinsic;
+    }
+    return memberExpression(owner, identifier(property));
+  }
+  // An existing import can have any local name, including one of the dispatcher's preferred parameters.
+  function parameter(name) {
+    while (name === helper.name || bound(name)) name += '$';
+    return identifier(name);
+  }
+  const proto = parameter('proto');
+  const value = parameter('value');
+  const method = parameter('method');
+  let body;
+  for (const [primitive, ctor] of owners) {
+    if (!adapter.isMutatedStatic(`${ ctor }.prototype`, key, readSite)) continue;
+    const sample = ['', 0, false].find(item => typeof item === primitive);
+    let prototype = memberExpression(identifier(ctor), identifier('prototype'));
+    let matchesPrototype = binaryExpression('===', value, cloneNode(proto));
+    if (sample !== undefined && (bound(ctor) || adapter.isMutatedStaticSlot('globalThis', ctor))) {
+      const valueNode = literal(sample);
+      const intactConstructor = !adapter.isMutatedStatic(`${ ctor }.prototype`, 'constructor', readSite);
+      const getPrototypeOf = objectStatic('getPrototypeOf', 'object/get-prototype-of', intactConstructor);
+      if (getPrototypeOf) {
+        // An ES5 native accepts objects only. Box with the same intrinsic Object used to read it.
+        const argument = getPrototypeOf.type === 'MemberExpression'
+          ? callExpression(cloneNode(getPrototypeOf.object), [valueNode]) : valueNode;
+        prototype = callExpression(getPrototypeOf, [argument]);
+      } else if (intactConstructor) {
+        prototype = memberExpression(memberExpression(valueNode, identifier('constructor')), identifier('prototype'));
+      } else if (['valueOf', 'isPrototypeOf'].some(name => adapter.isMutatedStatic('Object.prototype', name, readSite))) {
+        if (adapter.isMutatedStatic('Object.prototype', '__proto__', readSite)) continue;
+        prototype = logicalExpression('||', memberExpression(valueNode, identifier('__proto__')), objectExpression([]));
+      } else {
+        // A boxed sample inherits the same method. Its own prototype is also a possible source receiver.
+        function objectMethod(name, args) {
+          return callExpression(memberExpression(memberExpression(objectExpression([]), identifier(name)), identifier('call')), args);
+        }
+        prototype = objectMethod('valueOf', [valueNode]);
+        matchesPrototype = objectMethod('isPrototypeOf', [value, cloneNode(proto)]);
+      }
+    }
+    const matches = logicalExpression('||', binaryExpression('===', unaryExpression('typeof', value), literal(primitive)),
+      matchesPrototype);
+    const hasMethod = binaryExpression('in', assignmentExpression('=', method, literal(key)), cloneNode(proto));
+    const present = logicalExpression('&&', matches, hasMethod);
+    // Read an accessor once with its primitive receiver. Dispatch on that value without re-entering it.
+    const read = memberExpression(value, cloneNode(method), { computed: true });
+    function boxMethod() {
+      const create = objectStatic('create', 'object/create');
+      // Only the captured own method and its prototype chain are observable to the dispatcher.
+      const descriptor = objectExpression([objectProperty(identifier('value'), method)]);
+      let boxed;
+      if (create) boxed = callExpression(create, [proto, objectExpression([objectProperty(literal(key), descriptor)])]);
+      else {
+        const customProto = adapter.isMutatedStatic('Object.prototype', '__proto__', readSite);
+        const holderProto = memberExpression(cloneNode(value), identifier('prototype'));
+        boxed = objectExpression([
+          objectProperty(identifier('__proto__'), customProto ? cloneNode(holderProto) : proto),
+          objectProperty(literal(key), method),
+        ]);
+        if (customProto) {
+          // Old WebKit invokes a replaced __proto__ setter inside a literal. Install the private getter on a fresh instance.
+          const getter = returningFunction([], cloneNode(method));
+          const initialize = memberExpression(cloneNode(proto), identifier('call'));
+          const holder = returningFunction([], callExpression(initialize, [{ type: 'ThisExpression' }, literal(key), getter]));
+          const define = assignmentExpression('=', cloneNode(proto),
+            memberExpression(objectExpression([]), identifier('__defineGetter__')));
+          const available = binaryExpression('===', unaryExpression('typeof', define), literal('function'));
+          boxed = sequenceExpression([
+            assignmentExpression('=', cloneNode(value), holder),
+            assignmentExpression('=', holderProto, cloneNode(proto)),
+            conditionalExpression(available, { type: 'NewExpression', callee: cloneNode(value), arguments: [] }, boxed),
+          ]);
+        }
+      }
+      return boxed;
+    }
+    body = sequenceExpression([assignmentExpression('=', cloneNode(proto), prototype),
+      conditionalExpression(present,
+        logicalExpression('&&', assignmentExpression('=', method, read), callExpression(helper, [boxMethod()])),
+        body ?? callExpression(helper, [value]))]);
+  }
+  if (!body) return helper;
+  const lookup = returningFunction([value, method, proto], body);
+  // A reused source import or shadowed global can belong to a local scope.
+  if (path.scope?.block?.type === 'Program' || path.scope?.path?.node?.type === 'Program'
+    || ![...captures].some(bound)) return markPrimitiveLookup(lookup);
+  return lookup;
 }
 
 // The served read is the condition; only the source fallback writes the native target.
 // Receiver and computed key run before dispatch, once, and a failed lookup reuses the
 // captured receiver with the proven key. The live target wrappers and RHS move unchanged.
 // Bindings install receiver/property in that target before inserting the expression.
-export function renderLogicalSlotPatch({ host, operator, receiverMemo, pure, key, computed, keyNode }, {
+export function renderLogicalSlotPatch({ host, operator, receiverMemo, pure, key, computed, keyNode, path, adapter }, {
   injectImport, cloneReceiver, mintRef, embed = node => node,
 }) {
-  const helper = identifier(injectImport(pure.entry, pure.hintName));
+  const helper = renderInstanceLookup(pure.entry, pure.hintName, path, adapter, injectImport, key);
   const memo = renderReceiverMemo(receiverMemo, {
     mintRef,
     embed: (node, role) => embed(role === 'receiver' ? cloneReceiver(node) : node),
@@ -1065,10 +1337,7 @@ export function renderSynthActivation(value, { guard = null, memo = null, argume
   const body = guard ? renderSynthReceiverGuard({ probe: memo }, value, { embed })
     : checkNullish ? conditionalExpression(nullFirstGuardTest(memo, { embed }), embed(cloneNode(memo)), value) : value;
   if (reusable) return sequenceExpression([embed(argument), body]);
-  const call = callExpression({
-    type: 'FunctionExpression', id: null, params: [embed(cloneNode(memo))], generator: false, async: false,
-    body: blockStatement([{ type: 'ReturnStatement', argument: body }]),
-  }, [embed(argument)]);
+  const call = callExpression(returningFunction([embed(cloneNode(memo))], body), [embed(argument)]);
   return guard ? renderSynthReceiverGuard({ fallback: guard.fallback }, call, { embed }) : call;
 }
 
@@ -1302,6 +1571,12 @@ export function renderBoundRawBranch(read, recv) {
   return callExpression(memberExpression(read, identifier('bind')), [recv]);
 }
 
+// Binding the intrinsic call leaves the selected method's prototype, name and length unobserved.
+function bindMethodCall(callable, method, receiver) {
+  const call = memberExpression(callable, identifier('call'));
+  return callExpression(memberExpression(call, identifier('bind')), [method, receiver]);
+}
+
 // the capture a guarded narrow reads its receiver through: the memo is written first and every branch
 // above it reads that ONE value. spelled here rather than by each leg, because what it wraps is either
 // the bare narrow or a whole hoisted short-circuit over it
@@ -1329,6 +1604,13 @@ export function renderCtorIdentityNarrow(plan, rawBranch, {
   cloneCall = (_source, callee, args, optional) => callExpression(callee, args, { optional }),
   mintRef, embed = node => node, ctx = null,
 }) {
+  if (plan.missingKey) {
+    const { entry, hintName } = plan.staticPure;
+    const receiver = spellRecv();
+    const { object } = renderInheritedFallbackReceiver({ key: plan.missingKey, inheritedFallbackOwner: receiver },
+      receiver, identifier(injectImport(entry, hintName)), false, { mintRef });
+    return memberExpression(object, identifier(plan.missingKey));
+  }
   const sharedCall = call && !call.optional && !plan.hoisted && !captureReceiver && !plan.sealedCall
     && isReusableReceiver(plan.recvIdent, { interveningEffects: true, ctx });
   function invoke(callee, raw, receiver = null) {
@@ -1348,7 +1630,8 @@ export function renderCtorIdentityNarrow(plan, rawBranch, {
   let rawThis = null;
   if (plan.instanceFallback?.kind === 'instance') {
     const pure = plan.instanceFallback;
-    rawBranch = callExpression(identifier(injectImport(pure.entry, pure.hintName)), [spellRecv()]);
+    const lookup = renderInstanceLookup(pure.entry, pure.hintName, plan.path, plan.adapter, injectImport, plan.key);
+    rawBranch = callExpression(lookup, [spellRecv()]);
     // an absorbed call invokes the dispatched method through `.call`, as the ordinary dispatch does: bound
     // first, any value but a function would throw ahead of the arguments, and an absorbed `?.()` would test
     // the bound function instead of the method
@@ -1361,8 +1644,7 @@ export function renderCtorIdentityNarrow(plan, rawBranch, {
       const callable = staticMethodType(plan.ctorName, plan.key)
         ? identifier(injectImport(method.entry, method.hintName))
         : arrowFunctionExpression([], blockStatement([]));
-      rawBranch = callExpression(memberExpression(memberExpression(callable, identifier('call')), identifier('bind')),
-        [rawBranch, spellRecv()]);
+      rawBranch = bindMethodCall(callable, rawBranch, spellRecv());
     } else rawBranch = renderBoundRawBranch(rawBranch, spellRecv());
   }
   let fallback = invoke(rawBranch, true, rawThis);
@@ -1373,13 +1655,16 @@ export function renderCtorIdentityNarrow(plan, rawBranch, {
       defaultValue: embed(plan.destructureDefault.value), defaultName: plan.destructureDefault.name,
     });
   }
-  const guard = plan.branches.reduceRight((alternate, branch) => conditionalExpression(
-    binaryExpression('===', spellRecv(), branch.ctorRealmPure
+  const guard = plan.branches.reduceRight((alternate, branch) => {
+    const matches = binaryExpression('===', spellRecv(), branch.ctorRealmPure
       ? memberExpression(identifier(injectImport(branch.ctorRealmPure.entry, branch.ctorRealmPure.hintName)), identifier(branch.ctorName))
-      : identifier(branch.ctorPure ? injectImport(branch.ctorPure.entry, branch.ctorPure.hintName) : branch.ctorName)),
-    invoke(identifier(injectImport(branch.staticPure.entry, branch.staticPure.hintName)), false),
-    alternate,
-  ), fallback);
+      : identifier(branch.ctorPure ? injectImport(branch.ctorPure.entry, branch.ctorPure.hintName) : branch.ctorName));
+    const test = branch.missing
+      ? logicalExpression('&&', matches, unaryExpression('!', binaryExpression('in', literal(plan.key), spellRecv())))
+      : matches;
+    const method = identifier(injectImport(branch.staticPure.entry, branch.staticPure.hintName));
+    return conditionalExpression(test, invoke(method, false), alternate);
+  }, fallback);
   if (sharedCall) {
     // Borrow call from the imported method when possible. A static value such as Symbol.iterator
     // cannot supply it; a fresh function still lets both branches evaluate their arguments first.

@@ -122,6 +122,38 @@ for (const method of ['usage-global', 'usage-pure']) {
   check(`${ method }/requeue only without native traversal`, requeues > 0, !nativeDecoratorVisit);
 }
 
+// A runtime class evaluates its decorators. TypeScript erases the decorators of an ambient class or namespace.
+const decorator = '@(register(Object.assign(Array, { from: patch })))';
+for (const [declaration, needsFrom] of [
+  [`${ decorator } class C {}`, false],
+  [`${ decorator } class C { static value = Array.from([3]); }`, true],
+  [`class C { constructor(${ decorator } private x: number) {} }`, false],
+  [`if (flag) { class C { constructor(${ decorator } private x: number) {} } }`, true],
+  ['@(register(flag && Object.assign(Array, { from: patch }))) class C {}', true],
+  [`declare namespace N { ${ decorator } class C {} }`, true],
+  [`declare class C { ${ decorator } field: number }`, true],
+  [`class C { ${ decorator } declare field: number }`, false],
+]) {
+  const source = `${ declaration } Array.from([1]);`;
+  const options = { ...OPTIONS, method: 'usage-pure' };
+  const unplugin = createPlugin(options);
+  for (const [host, emit] of [
+    ['babel', code => transform(code, options.method, decoratorOptions)],
+    ['unplugin', code => unplugin.transform(code, '/decorator.ts')?.code ?? code],
+  ]) {
+    const first = emit(source);
+    check(`${ host }/decorator install/${ declaration }`, first.includes('/array/from'), needsFrom);
+    check(`${ host }/decorator install repeated/${ declaration }`, emit(first).includes('/array/from'), needsFrom);
+  }
+}
+
+for (const [prefix, needsFrom] of [[';', false], ['sideEffect();', true]]) {
+  const source = `${ prefix } for (const C of [Array, Map]) C.from = () => 81; Array.from('a');`;
+  const unplugin = createPlugin({ ...OPTIONS, method: 'usage-pure' });
+  check(`babel/literal loop after ${ prefix }`, transform(source, 'usage-pure').includes('/array/from'), needsFrom);
+  check(`unplugin/literal loop after ${ prefix }`, unplugin.transform(source, 'loop.mjs').code.includes('/array/from'), needsFrom);
+}
+
 for (const [label, source] of [
   ['forward alias', 'function read() { return new M([[1, 2]]).size; } let M; ({ Map: M } = globalThis); read();'],
   ['split mutation and alias', 'function read() { return [Array.from(), new M().size]; } let M; Array.from = () => 7, ({ Map: M } = globalThis), read();'],

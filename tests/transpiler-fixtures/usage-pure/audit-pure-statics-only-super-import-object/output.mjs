@@ -6,9 +6,9 @@ import _Object$fromEntries from "@core-js/pure/actual/object/from-entries";
 import MyObject from '@core-js/pure/actual/object';
 class Recorder extends MyObject {
   static merge(target, source) {
-    return _Object$assign.call(this, target, source);
+    return _Object$assign(target, source);
   }
   static rebuild(entries) {
-    return _Object$fromEntries.call(this, entries);
+    return _Object$fromEntries(entries);
   }
 }

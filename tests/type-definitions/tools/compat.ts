@@ -1,10 +1,19 @@
-import compat, { knownBuiltInReturnTypes } from '@core-js/compat';
+import compat, { builtInDefinitions, knownBuiltInReturnTypes } from '@core-js/compat';
 import compat2 from '@core-js/compat/compat.js';
 import getEntriesListForTargetVersion from '@core-js/compat/get-entries-list-for-target-version.js';
 import getModulesListForTargetVersion from '@core-js/compat/get-modules-list-for-target-version.js';
 
 const nonWritableValueGlobals: readonly string[] = compat.knownBuiltInReturnTypes.nonWritableValueGlobals;
 const nonWritableValueGlobal: string = knownBuiltInReturnTypes.nonWritableValueGlobals[0];
+const staticNamespace: string | undefined = builtInDefinitions.statics.RangeError.isError.namespace;
+const from = knownBuiltInReturnTypes.staticMethods.Array.from;
+if (typeof from !== 'string') {
+  const usesReceiver: true | undefined = from.usesReceiver;
+  // @ts-expect-error
+  from.usesReceiver = false;
+}
+// @ts-expect-error
+const invalidStaticNamespace: number = compat.builtInDefinitions.statics.RangeError.isError.namespace;
 const forEach = knownBuiltInReturnTypes.instanceMethods.Map.forEach;
 if (typeof forEach !== 'string') {
   const index: number | undefined = forEach.callbackReceiverArgument;

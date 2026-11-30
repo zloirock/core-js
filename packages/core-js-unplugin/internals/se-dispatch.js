@@ -3,7 +3,7 @@ import { planSymbolReceiverRoot } from '@core-js/polyfill-provider/detect-usage/
 import { resolveKey } from '@core-js/polyfill-provider/detect-usage/resolve';
 import { memberKeyName, unwrapRuntimeExpr } from '@core-js/polyfill-provider/helpers/ast-patterns';
 import { remapInheritedStaticMeta } from '@core-js/polyfill-provider/helpers/class-walk';
-import { cloneNode, identifier, planMethodCall, renderMethodCall, renderSymbolReceiverRoot } from '@core-js/polyfill-provider/render';
+import { cloneNode, identifier, renderInheritedStaticCall, renderSymbolReceiverRoot } from '@core-js/polyfill-provider/render';
 import { markSubtreeSkipped } from './nav-spine.js';
 
 // Apply the shared symbol root and effect decision, retiring only the erased
@@ -51,11 +51,10 @@ export function inheritedStaticCalleeSplit(node, callee, metaPath, ctx) {
   const remapped = inherited && remapInheritedStaticMeta(ctx.injectorState, null, inherited);
   const result = remapped && !ctx.isMutatedStatics(remapped) ? ctx.resolvePure(remapped, metaPath) : null;
   if (!result || result.kind === 'instance') return null;
+  const imported = identifier(ctx.injectPureImport(result.entry, result.hintName));
   return {
     hopKind: 'call',
     disjuncts: [],
-    receiver: renderMethodCall(planMethodCall({
-      receiver: { type: 'ThisExpression' }, prepared: true, methodGuarded: true, args: node.arguments,
-    }), { lookup: identifier(ctx.injectPureImport(result.entry, result.hintName)), embed: cloneNode }),
+    receiver: renderInheritedStaticCall(remapped, imported, node.arguments, cloneNode).call,
   };
 }

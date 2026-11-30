@@ -234,6 +234,33 @@ for (const adapter of adapters) {
   }
   check(`${ adapter.name }: four times the callers and reads stays linear`, counts[1] < counts[0] * 6, true);
 }
+// A mixed namespace can install a static on some calls. Every apply in the body
+// shares the same set of callers, including a real Reflect after all the local objects.
+for (const adapter of adapters) {
+  const counts = [];
+  for (const size of [12, 48]) {
+    const program = adapter.parseAndScope(`const local = { apply() {}, set() {} };
+      function write(R) { ${ 'R.apply.call(null, R.set, null, [Object, "groupBy", installed]);'.repeat(size) } }
+      ${ 'write(local);'.repeat(size) } write(Reflect);`);
+    let argumentTypeReads = 0;
+    const argumentsToWrite = adapter.collectPaths(program, 'Identifier',
+      path => path.node.name === 'local' && path.parent?.type === 'CallExpression');
+    for (const { node } of argumentsToWrite) {
+      Object.defineProperty(node, 'type', {
+        configurable: true,
+        get() {
+          argumentTypeReads++;
+          return 'Identifier';
+        },
+      });
+    }
+    collectFileCensus(program.node, [mutationShapesReducer(null, true), escapedCtorReferencesReducer()]);
+    check(`${ adapter.name }: mixed namespace source is inspected/${ size }`, argumentTypeReads > size, true);
+    counts.push(argumentTypeReads);
+  }
+  check(`${ adapter.name }: mixed namespace callers and writes scale together`, counts[1] < counts[0] * 5, true);
+}
+
 // Alias answers can forward the same source read through many stores. A receiver query
 // must not redispatch that read per answer, or expose its private facts as real escapes.
 for (const adapter of adapters) for (const size of [16, 64]) for (const reversed of [false, true]) {
