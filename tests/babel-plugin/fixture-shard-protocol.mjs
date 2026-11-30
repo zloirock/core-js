@@ -96,11 +96,11 @@ for (const [flag, pattern, shards = 2] of [
   if (flag === 'MIXED') check('prints both reporting shards on a type mismatch', logs.length, shards);
 }
 
-// Force one real spawn to fail while its peer finishes and writes diagnostics.
 const originalFork = childProcess.fork;
 // Pin the exit status when it is observable, independent of IPC teardown on the host.
 try {
-  childProcess.fork = () => {
+  childProcess.fork = (file, args, options) => {
+    if (options?.env?.SHARD_PROTOCOL_SYNTHETIC_EXIT !== '1') return originalFork(file, args, options);
     // eslint-disable-next-line unicorn/prefer-event-target -- ChildProcess uses EventEmitter
     const shard = Object.assign(new EventEmitter(), {
       stdout: new PassThrough(), connected: false, exitCode: 2, signalCode: null,
@@ -113,23 +113,34 @@ try {
     return shard;
   };
   syncBuiltinESMExports();
-  await rejects(runShards({
-    script: CHILD, shards: 1, print: () => { /* The rejection is the verdict. */ },
-  }), { message: 'fixture shard 0/1 produced no result (code 2, signal null)' });
+  // Other fixture tests run in the same process and can start a shard while the mock is active.
+  const [, concurrent] = await Promise.all([
+    rejects(runShards({
+      script: CHILD, shards: 1, extraEnv: { SHARD_PROTOCOL_SYNTHETIC_EXIT: '1' },
+      print: () => { /* The rejection is the verdict. */ },
+    }), { message: 'fixture shard 0/1 produced no result (code 2, signal null)' }),
+    runShards({ script: CHILD, shards: 1, print: () => { /* Ignore the control child's output. */ } }),
+  ]);
+  check('concurrent real fork reports normally while the mock is active', concurrent.passed, 1);
 } finally {
   childProcess.fork = originalFork;
   syncBuiltinESMExports();
 }
+// Force one real spawn to fail while its peer finishes and writes diagnostics.
 const spawnArguments = [];
 let spawnError;
 try {
   childProcess.fork = (file, args, options) => {
+    if (options?.env?.SHARD_PROTOCOL_SPAWN_FAILURE !== '1') return originalFork(file, args, options);
     spawnArguments.push(options.execArgv);
     if (options.env.FIXTURE_SHARD === '1/2') options.execPath = `${ process.execPath }.missing-for-shard-probe`;
     return originalFork(file, args, options);
   };
   syncBuiltinESMExports();
-  await runShards({ script: CHILD, shards: 2, print: () => { /* No diagnostics are expected from the failed spawn. */ } });
+  await runShards({
+    script: CHILD, shards: 2, extraEnv: { SHARD_PROTOCOL_SPAWN_FAILURE: '1' },
+    print: () => { /* No diagnostics are expected from the failed spawn. */ },
+  });
 } catch (error) {
   spawnError = error;
 } finally {
