@@ -200,7 +200,7 @@ try {
         return createLifecycle({
           async load() {
             if (++reads === 1) await rename(manifest, staged);
-            return JSON.parse(await readFile(path, 'utf8'));
+            return JSON.parse(await readFile(path));
           },
           createService: () => ({
             start: () => ({ ready: Promise.resolve(), warmed: Promise.resolve({ failed: [] }) }),
