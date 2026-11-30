@@ -7,6 +7,7 @@ import {
   SKIPPABLE_WRAPPER_TYPES,
   chainValueSlot,
   collectFileCensus,
+  collectPlainEntryCensus,
   createTypeAnnotationChecker,
   foldedOperandNeedsValue,
   isDeoptedStaticRead,
@@ -783,11 +784,13 @@ export default function createPlugin(options) {
     // must see the resolved language goal before consulting the memoised strictness model.
     // Entry-global collects format and minifier-sequence facts; the remaining reducers belong to the usage lanes
     const optionalCalls = [];
-    const fileCensus = collectFileCensus(ast, [
-      moduleFormatReducer(moduleFormat => {
-        format = resolveModuleFormat({ ...formatOptions, moduleFormat });
-        ast.sourceType = format.sourceType;
-      }),
+    function publishFormat(moduleFormat) {
+      format = resolveModuleFormat({ ...formatOptions, moduleFormat });
+      ast.sourceType = format.sourceType;
+    }
+    const plainEntry = !readsCensus && collectPlainEntryCensus(ast, publishFormat);
+    const fileCensus = plainEntry || collectFileCensus(ast, [
+      moduleFormatReducer(publishFormat),
       minifierSequenceReducer(),
       // Only TS/TSX can contain the instantiations collected by this raw census.
       ...sourceDialect.lang !== 'jsx' && code.includes('?.') ? [{
@@ -821,7 +824,7 @@ export default function createPlugin(options) {
         nestedTSRuntimeDeclarationsReducer(),
         patternOrderReducer(),
       ] : [],
-    ]);
+    ], { entry: !readsCensus });
     readPolicy.nativeRealmReads = fileCensus.nativeRealmReads;
     // Apply only the indexed positions, before any scoped walk. The census keeps the original
     // operands; splitting only re-parents them. Product spans preserve directive and entry sites.

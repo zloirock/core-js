@@ -1284,21 +1284,30 @@ export const FUNCTION_LIKE_NODE_TYPES = new Set([
   'ClassPrivateMethod',
 ]);
 
-// pragmatic assumption shared by detection and the type resolver: top-level `this` IS the
-// global proxy regardless of sourceType - nobody reads properties off the ESM-undefined
-// `this` on purpose (such a chain is statically dead there), while script / CommonJS-shaped
-// code means the global. Bodies, defaults and field values bind their own receiver.
-export function isTopLevelThisContext(path) {
+// The owner used for this receiver's member lookup. Computed keys and decorators use the outer one.
+export function thisBindingOwner(path) {
   for (let child = path, current = path?.parentPath; current; child = current, current = current.parentPath) {
-    if (current.node?.type === 'Program') return true;
+    if (current.node?.type === 'Program') return current.node;
     if (!isThisRebinding(current.node, child.node)) continue;
     // Own keys are already excluded by the child-slot predicate. Only a parameter
     // decorator can cross the remaining function boundary without binding its this.
     if (current.node.params && current.node.body !== child.node
       && useRegionFrames(path).definitionTimeFrames?.has(current.node)) continue;
-    return false;
+    if (current.node.type === 'FunctionExpression') {
+      // ESTree methods and functions stored in static fields can read inherited statics.
+      const member = peelParenAndTSParentPath(current)?.node;
+      if ((member?.type === 'MethodDefinition' || member?.static && CLASS_DATA_FIELD_TYPES.has(member.type))
+        && unwrapRuntimeExpr(member.value) === current.node) return member;
+    }
+    return current.node;
   }
-  return false;
+  return null;
+}
+
+// Detection and type resolution treat top-level this as the global proxy for any source type:
+// scripts and CommonJS use the global, and an ESM read on undefined would already throw.
+export function isTopLevelThisContext(path) {
+  return thisBindingOwner(path)?.type === 'Program';
 }
 
 // the CALLEE slot of an invocation node: `callee` on a call / optional call / `new`, `tag` on a
@@ -2407,19 +2416,20 @@ export function cutDeepWalk() {
 // navigation paths. Split only where another context differs, retaining the original answer table.
 export function canonAnswerTable(kind, context) {
   if (!canonAnswers || reentrantQuestions) return null;
+  if (!Array.isArray(context)) context = [...context];
   let table = canonAnswers.tables;
-  const parts = [kind, ...context];
-  for (let index = 0; index < parts.length;) {
-    const part = parts[index++];
+  let part = kind;
+  let index = 0;
+  for (;;) {
     let entry = table.get(part);
     if (!entry) {
-      entry = { suffix: parts.slice(index), children: null, answers: new Map() };
+      entry = { suffix: context.slice(index), children: null, answers: new Map() };
       table.set(part, entry);
       return entry.answers;
     }
     let shared = 0;
-    while (shared < entry.suffix.length && index + shared < parts.length
-      && (entry.suffix[shared] === parts[index + shared] || Object.is(entry.suffix[shared], parts[index + shared]))) shared++;
+    while (shared < entry.suffix.length && index + shared < context.length
+      && (entry.suffix[shared] === context[index + shared] || Object.is(entry.suffix[shared], context[index + shared]))) shared++;
     if (shared < entry.suffix.length) {
       const next = { suffix: entry.suffix.slice(shared + 1), children: entry.children, answers: entry.answers };
       entry.children = new Map([[entry.suffix[shared], next]]);
@@ -2427,8 +2437,9 @@ export function canonAnswerTable(kind, context) {
       entry.answers = null;
     }
     index += shared;
-    if (index === parts.length) return entry.answers ??= new Map();
+    if (index === context.length) return entry.answers ??= new Map();
     table = entry.children ??= new Map();
+    part = context[index++];
   }
 }
 
@@ -4782,7 +4793,7 @@ function isLogicalAssignReassignment(node, ownerNode) {
 // wrapper node) record the parent as the guard, object-valued ones the branch node itself; an
 // expression edge that runs on some evaluations only (`conditionalEvaluationEdge` - a slot under
 // an optional spine, a decorator) records the child standing in it
-export const collectVarGuardsToDeclarator = memoizeByNodePair((ownerNode, target) => {
+export const collectVarGuardsToDeclarator = memoizeByNodePair((ownerNode, target, labelBreaks) => {
   const parents = ownerParentIndexLocating(ownerNode, target);
   if (target !== ownerNode && !parents.has(target)) return null;
   const guards = [];
@@ -4804,7 +4815,7 @@ export const collectVarGuardsToDeclarator = memoizeByNodePair((ownerNode, target
     // by type - it only NAMES a statement - so the branch-field table above cannot see it, and
     // without this disjunct such a declarator reads as unconditional
     else if (conditionalEvaluationEdge(parent, child) || isDeferredFieldValueNode(parent, child)
-      || (parent.type === 'LabeledStatement' && labeledBodyBreaksOut(parent))) guards.push(child);
+      || (parent.type === 'LabeledStatement' && labeledBodyBreaksOut(parent, labelBreaks))) guards.push(child);
     child = parent;
   }
   guards.reverse();
@@ -5763,10 +5774,9 @@ const STRAIGHT_LINE_VAR_HOSTS = new Set(['BlockStatement', 'LabeledStatement', '
 // matching break in the body, not only one above the declaration): refusing is the sound direction
 // for a value channel usage-pure substitutes on. Keep the structural answer for one read-only walk
 // or question: unlike value answers, it stays valid in re-entrant presence and binding questions.
-function labeledBodyBreaksOut(node) {
+function labeledBodyBreaksOut(node, answers = canonAnswers && (canonAnswers.labelBreaks ??= new WeakMap())) {
   const name = node.label?.name;
   if (!name) return true;
-  const answers = canonAnswers && (canonAnswers.labelBreaks ??= new WeakMap());
   if (answers?.has(node)) return answers.get(node);
   let found = false;
   walkAstNodes({ root: node.body, visit(child) {
@@ -11445,14 +11455,14 @@ export function methodReadsUsageCensus(method) {
 // shape gates) into a single pass. Frames carry the structural parent type (transparent
 // wrappers forwarded) for receiver/call-result observations, and the module-top-level
 // flag for format detection.
-export function collectFileCensus(programNode, reducers) {
+export function collectFileCensus(programNode, reducers, { entry = false } = {}) {
   const previousKeys = objectPropertyKeys;
   // Reducers build their facts in stages, but the source property lists stay unchanged throughout.
   objectPropertyKeys = new WeakMap();
   try {
     // The file's constructor-key answer rides the raw walk, then publishes before finalization.
-    const asksConstructorKey = !CONSTRUCTOR_KEY_READS.has(programNode);
-    const constructorKeyRead = walkFileCensus(programNode, reducers, asksConstructorKey);
+    const asksConstructorKey = !entry && !CONSTRUCTOR_KEY_READS.has(programNode);
+    const constructorKeyRead = walkFileCensus(programNode, reducers, asksConstructorKey, entry);
     if (asksConstructorKey) CONSTRUCTOR_KEY_READS.set(programNode, constructorKeyRead);
     // Finalize shared facts before a result consumes another reducer's observations.
     for (const reducer of reducers) reducer.prepare?.();
@@ -11466,7 +11476,7 @@ export function collectFileCensus(programNode, reducers) {
 
 // Keep the per-node loop separate from one-time cache publication and reducer finalization.
 // Reducers are an ordered array; frames keep the same fields across ordinary and receiver slots.
-function walkFileCensus(programNode, reducers, asksConstructorKey) {
+function walkFileCensus(programNode, reducers, asksConstructorKey, entry) {
   // `parentNode` is the IMMEDIATE structural parent (unlike `parentType`, which skips transparent
   // wrappers): a reducer that must tell a source-name position from a reference (an identifier that
   // is a property key / member key / label, per `isNonReferencePosition`) needs the exact parent node
@@ -11503,18 +11513,22 @@ function walkFileCensus(programNode, reducers, asksConstructorKey) {
     const { type } = node;
     for (let index = 0; index < reducers.length; index++) reducers[index].visit(node, frame);
     if (asksConstructorKey) constructorKeyRead ||= readsConstructorKeyAt(node, type);
-    pushFileCensusChildren(node, type, frame, nodeStack, frameStack);
+    pushFileCensusChildren(node, type, frame, nodeStack, frameStack, entry);
   }
   return constructorKeyRead;
 }
 
 // Build the shared child context only for a node with children. Keep scope construction
 // outside the traversal loops so warming a small file need not compile it into each loop.
-function fileCensusChildFrame(node, type, frame) {
+function fileCensusChildFrame(node, type, frame, entry) {
   const rebindsScope = isScopeRebinding(node);
+  const scopes = rebindsScope || isLexicalScopeOpener(node) ? [...frame.scopes, node] : frame.scopes;
+  const atTopLevel = frame.atTopLevel && !rebindsScope;
+  // Entry only needs the declaration scopes and top-level await context for module format.
+  if (entry) return { parentNode: node, scopes, atTopLevel };
   return {
     parentType: TRANSPARENT_EXPR_WRAPPER_TYPES.has(type) ? frame.parentType : type,
-    atTopLevel: frame.atTopLevel && !rebindsScope,
+    atTopLevel,
     atThisTopLevel: frame.atThisTopLevel,
     thisOwner: frame.thisOwner,
     parameterThisOwner: undefined,
@@ -11522,13 +11536,13 @@ function fileCensusChildFrame(node, type, frame) {
     // Sticky inside a `:` annotation wrapper; a type alias or type argument alone
     // opens none, unlike the broader isTypeAnnotationNodeType classification.
     underTypeAnnotation: frame.underTypeAnnotation || isTypeAnnotationWrapper(node),
-    scopes: rebindsScope || isLexicalScopeOpener(node) ? [...frame.scopes, node] : frame.scopes,
+    scopes,
     throwHandler: frame.throwHandler,
   };
 }
 
 // Schedule children with their receiver and exception contexts; the reducer loop stays small.
-function pushFileCensusChildren(node, type, frame, nodeStack, frameStack) {
+function pushFileCensusChildren(node, type, frame, nodeStack, frameStack, entry) {
   // Leaves and empty lists need no child context. Compute it at the first real child.
   let rebindsThis = false;
   let childFrame = null;
@@ -11536,10 +11550,16 @@ function pushFileCensusChildren(node, type, frame, nodeStack, frameStack) {
   // eslint-disable-next-line no-restricted-syntax -- perf: AST hot path, plain objects
   for (const key in node) {
     const value = node[key];
+    if (value === null || typeof value !== 'object' && typeof value !== 'function') continue;
     if (Array.isArray(value) ? value.length > 0 : isASTNode(value)) {
       if (!childFrame) {
-        rebindsThis = THIS_REBINDING_TYPES.has(type);
-        childFrame = fileCensusChildFrame(node, type, frame);
+        rebindsThis = !entry && THIS_REBINDING_TYPES.has(type);
+        childFrame = fileCensusChildFrame(node, type, frame, entry);
+      }
+      if (entry) {
+        nodeStack.push(value);
+        frameStack.push(childFrame);
+        continue;
       }
       // Keep the owner, not just a top-level flag: escape and write censuses ask whose this it is.
       const thisOwner = key === 'decorators' && frame.parameterThisOwner !== undefined
@@ -15445,6 +15465,26 @@ function containsTopLevelAwait(node) {
 // does - measured against a real Node CommonJS module
 const CJS_WRAPPER_PARAM_NAMES = new Set(['module', 'exports', 'require', '__dirname', '__filename']);
 
+// An entry file with a live ESM declaration and no wrapper names cannot be mixed CommonJS.
+// Inspect the actual tree: Babel can receive a pre-parsed or already transformed Program.
+export function collectPlainEntryCensus(program, publishFormat) {
+  if (!program.body.some(isLiveESMDeclaration)) return null;
+  const pending = [program];
+  function push(child) {
+    pending.push(child);
+  }
+  while (pending.length) {
+    const node = pending.pop();
+    const { type } = node;
+    if (type === 'Identifier') {
+      if (CJS_WRAPPER_PARAM_NAMES.has(node.name) || node.typeAnnotation || node.decorators?.length) return null;
+    } else if (type.startsWith('TS') || type === 'ExpressionStatement' && getMinifierSequenceExpressions(node)) return null;
+    else if (!PRIMITIVE_LITERAL_TYPES.has(type) && type !== 'ThisExpression') walkAstChildren(node, push);
+  }
+  publishFormat({ hasLiveESM: true, hasCJS: false, hasRequiredExport: false });
+  return { hasTypeScript: false, minifierSequences: [] };
+}
+
 // the module-format census: ONE walk collecting both sides of "what is this file", plus the
 // declarations that void a CommonJS spelling. only the module side is PROOF - a live top-level
 // `import` / `export`, `import.meta` and top-level `await` parse in the Module goal alone - while
@@ -15477,10 +15517,12 @@ export function moduleFormatReducer(onResult = null) {
       case 'Identifier':
         return (node.name === '__dirname' || node.name === '__filename')
           && !isNonReferencePosition(frame.parentNode, node) ? node.name : null;
-      default:
-        if (isRequireCall(node)) return 'require';
-        if (isStaticMember(node, 'module', 'exports')) return 'module';
-        return definePropertyOnExportsRootName(node);
+      // The walk visits the call inside a member tail or transparent wrapper in the same scope.
+      case 'CallExpression': case 'OptionalCallExpression':
+        return isRequireCall(node) ? 'require' : definePropertyOnExportsRootName(node);
+      case 'MemberExpression': case 'OptionalMemberExpression':
+        return isStaticMember(node, 'module', 'exports') ? 'module' : null;
+      default: return null;
     }
   }
 
@@ -15499,7 +15541,8 @@ export function moduleFormatReducer(onResult = null) {
 
   return {
     visit(node, frame) {
-      declarations.record(node, frame);
+      // Bindings are recorded on the declaring construct. Its identifier and literals declare nothing.
+      if (node.type !== 'Identifier' && !PRIMITIVE_LITERAL_TYPES.has(node.type)) declarations.record(node, frame);
       // `import.meta` has no erasable spelling, so it proves the Module goal from any depth
       if (isLiveESMDeclaration(node) || (node.type === 'MetaProperty' && node.meta?.name === 'import')) {
         esm = true;

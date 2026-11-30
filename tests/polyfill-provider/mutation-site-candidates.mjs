@@ -372,6 +372,9 @@ for (const parser of adapters) for (const [label, invoke, observed] of [
   ['optional overridden default', 'function run(f = null) { f?.(writer.swap); } run(() => 1);', true],
   ['supplied pattern', 'function read({ swap: value }) {} read(writer);', true],
   ['unrelated pattern', 'function read({ other }) {} read(writer);', false],
+  ['copied source', 'Object.assign({}, writer);', true],
+  ['copy target only', 'Object.assign(writer);', false],
+  ['same formal in separate functions', 'function read(w) { return w.swap; } function ignore(w) {} read({}); ignore(writer);', false],
   ['supplied default', 'function read(w = {}) { return w.swap; } read(writer);', true],
   ['omitted default', 'function read(w = writer) { return w.swap; } read();', true],
   ['undefined default', 'function read(w = writer) { return w.swap; } read(void sideEffect());', true],
@@ -387,6 +390,44 @@ for (const parser of adapters) for (const [label, invoke, observed] of [
   const census = collectFileCensus(program.node, [escapedCtorReferencesReducer(), mutationShapesReducer(null, true)]);
   const { object } = parser.pickPath(program, 'MemberExpression', path => path.node.property.name === 'groupBy').node;
   checkDeep(`${ parser.name }/${ label }/getter read`, !!census.possibleStaticTargets?.get(object)?.has('Object'), observed);
+}
+
+// A stored method can write through this only when called. It needs no index of unrelated Gets.
+for (const parser of adapters) {
+  const [ordinary, writer] = ['', 'this.put = patch;'].map(body => {
+    const program = parser.parseAndScope(`const obj = { arm() { ${ body } }, put(C) { C.groupBy = custom; } };
+      void other.unrelated; void obj.arm; obj.put(Object);`);
+    const key = parser.pickPath(program, 'MemberExpression', path => path.node.property.name === 'unrelated').node.property;
+    let reads = 0;
+    Object.defineProperty(key, 'name', { configurable: true, enumerable: true, get() {
+      reads++;
+      return 'unrelated';
+    } });
+    collectFileCensus(program.node, [escapedCtorReferencesReducer(), mutationShapesReducer(null, true)]);
+    return reads;
+  });
+  checkTruthy(`${ parser.name }/method writer leaves unrelated property reads alone`, ordinary > 0 && writer <= ordinary);
+}
+
+// Calls in one labelled body share the answer to whether a break targets it.
+for (const parser of adapters) for (const argument of ['0', 'Object']) {
+  const counts = [2, 32].map(size => {
+    const program = parser.parseAndScope(`function put(C) { C.groupBy = patch; } const K = Object;
+      outer: { if (stop) break outer; ${ `put(${ argument });`.repeat(size) } put(K); }`);
+    const jump = parser.pickPath(program, 'BreakStatement').node;
+    const { label } = jump;
+    let reads = 0;
+    Object.defineProperty(jump, 'label', { configurable: true, enumerable: true, get() {
+      reads++;
+      return label;
+    } });
+    const { object } = parser.pickPath(program, 'MemberExpression', path => path.node.property.name === 'groupBy').node;
+    const census = collectFileCensus(program.node, [escapedCtorReferencesReducer(), mutationShapesReducer(null, true)]);
+    checkDeep(`${ parser.name }/${ argument }/${ size }/guarded alias`, [...census.possibleStaticTargets.get(object)], ['Object']);
+    return reads;
+  });
+  checkTruthy(`${ parser.name }/${ argument }/break still observed`, counts[0] > 0);
+  checkDeep(`${ parser.name }/${ argument }/constant label scans`, counts[1], counts[0]);
 }
 
 // Repeated reads of a parameter are shared by the literal owners passed to it.

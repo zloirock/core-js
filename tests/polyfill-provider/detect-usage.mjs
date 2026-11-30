@@ -175,6 +175,8 @@ check('KNOWN_NAMESPACE_GLOBALS is a Set', KNOWN_NAMESPACE_GLOBALS instanceof Set
 check('isKnownGlobalName/Promise', isKnownGlobalName('Promise'), true);
 check('isKnownGlobalName/Symbol', isKnownGlobalName('Symbol'), true);
 check('isKnownGlobalName/Math', isKnownGlobalName('Math'), true);
+check('isKnownGlobalName/proxy', isKnownGlobalName('globalThis'), true);
+check('isKnownGlobalName/injectable timer', isKnownGlobalName('setImmediate'), true);
 check('isKnownGlobalName/notAGlobal', isKnownGlobalName('notAGlobal_xyz'), false);
 // the injectable-globals catalogue is keyed off built-in-definitions, so newer constructor
 // globals (Iterator / AsyncIterator) are recognized too - not just the legacy hardcoded sets
@@ -215,6 +217,41 @@ for (const method of ['usage-global', 'usage-pure']) {
       checkDeep(`${ lbl } alias hook precedes screening`, hooked,
         ['ordinary', 'realmAlias', 'Map', 'Iterator', 'AsyncIterator', 'structuredClone', 'Map']);
     });
+  runBoth(`member visitor/user properties/${ method }`, `
+    function read(point) { this.instanceSlot; point.argumentSlot; return () => this.values; }
+    class Points extends Array {
+      fieldSlot = 0;
+      static dataSlot = 1;
+      static blockSlot = 2;
+      static defaultSlot = 3;
+      static staticSlot = 4;
+      field = () => this.fieldSlot;
+      static data = this.dataSlot;
+      static { this.blockSlot; }
+      static read(point = this.defaultSlot) { return this.staticSlot; }
+      static #method = (function () { return () => this.functionSlot; }) as () => unknown;
+      static nested() { return function () { return this.localSlot; }; }
+    }
+    this.realmSlot;
+  `, (parser, program, label) => {
+    const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method });
+    const { getBinding } = adapter;
+    let pointLookups = 0;
+    adapter.getBinding = query => {
+      if (query.name === 'point') pointLookups++;
+      return getBinding(query);
+    };
+    const emitted = [];
+    const core = createUsageHandlerCore({ method, adapter, onUsage(meta) { emitted.push(meta.key); } });
+    const members = parser.collectPaths(program, 'MemberExpression');
+    for (const member of members) core.emitMemberUsage(member);
+    checkDeep(`${ label } receiver and key`, emitted, ['values', 'dataSlot', 'blockSlot', 'defaultSlot', 'staticSlot', 'functionSlot', 'realmSlot']);
+    check(`${ label } one binding lookup for the ordinary parameter`, pointLookups, 1);
+    const [parameter] = program.node.body[0].params;
+    adapter.parameterStaticSources.set(parameter, 'Map');
+    core.emitMemberUsage(members.find(path => path.node.property.name === 'argumentSlot'));
+    check(`${ label } constructor parameter keeps its fallback`, emitted.at(-1), 'argumentSlot');
+  });
 }
 
 // --- staticReceiverHint (instance-method-on-static gate) ---

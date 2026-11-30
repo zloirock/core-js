@@ -19,7 +19,7 @@ const { BABEL_REQUIRE_FROM } = process.env;
 const requireBabel = BABEL_REQUIRE_FROM
   ? createRequire(pathToFileURL(`${ path.resolve(BABEL_REQUIRE_FROM) }/`).href)
   : createRequire(import.meta.url);
-const { transformAsync, transformSync, transformFromAstSync, traverse, version } = requireBabel('@babel/core');
+const { transformAsync, transformSync, transformFromAstAsync, transformFromAstSync, traverse, version } = requireBabel('@babel/core');
 const { parse } = requireBabel('@babel/parser');
 
 const { checkTruthy, finish } = createChecker('late-paren-compensation-gate');
@@ -61,6 +61,29 @@ function withBabelVersion(release) {
   return (api, options) => corejsPlugin(Object.create(api, {
     version: { value: release },
   }), options);
+}
+
+// Count the plugin's whole-program generator walk on a plain input and on a pre-parsed TS AST.
+// Both have a JS filename. Only the second needs to fold the instantiation in the call's callee.
+for (const [source, typed] of [['f(1);', false], ['(f<number>)(1);', true]]) {
+  let walks = 0;
+  function observed(api, options) {
+    return corejsPlugin(Object.create(api, {
+      version: { value: '8.1.2' },
+      traverse: { value: Object.assign(Object.create(api.traverse), {
+        cheap(node, visit) {
+          if (node.type === 'Program') walks++;
+          return api.traverse.cheap(node, visit);
+        },
+      }) },
+    }), options);
+  }
+  const { code } = await transformFromAstAsync(parseTS(source), null, {
+    configFile: false, babelrc: false, filename: 'input.mjs',
+    plugins: [[observed, { method: 'entry-global', version: '4.0', targets: { ie: 11 } }]],
+  });
+  checkTruthy(`standalone generator walk/${ source }`, typed ? walks > 0 : walks === 0);
+  checkTruthy(`standalone call/${ source }`, parseTS(code).program.body[0].expression.callee.type === 'Identifier');
 }
 
 async function plant(where, source, parserPlugins = [], release = version) {

@@ -65,6 +65,15 @@ for (const parser of adapters) for (const pkg of ['@core-js/pure', 'my-pure']) {
 
 // Census-local availability cannot survive into another package configuration or file.
 for (const parser of adapters) {
+  // The two namesakes occur at the same lexical depth but only one reaches an unknown caller.
+  for (const [exposed, kept] of [['Map', 'Object'], ['Object', 'Map']]) {
+    const source = `function send() { const C = ${ exposed }; unknown(C); }
+      function read() { const C = ${ kept }; return C.groupBy; } send(); read();`;
+    const program = parser.parseAndScope(source).node;
+    const { escapedCtorNames } = collectFileCensus(program, [mutationShapesReducer(null), escapedCtorReferencesReducer()]);
+    check(`${ parser.name }/namesakes/${ exposed } escapes`, escapedCtorNames.has(exposed, true), true);
+    check(`${ parser.name }/namesakes/${ kept } static read`, escapedCtorNames.has(kept, true), false);
+  }
   const source = 'import invoke from "my-pure/actual/reflect/apply";'
     + ' function read(value) { return value.groupBy; } invoke(read, null, [Map]);';
   const program = parser.parseAndScope(source).node;

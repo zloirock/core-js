@@ -19,6 +19,7 @@ import {
   mutatedSlotLeftNativeWarning,
   isTSTypeOnlyIdentifierPath,
   collectFileCensus,
+  collectPlainEntryCensus,
   foldWalkReach,
   methodReadsUsageCensus,
   withTraversalCaches,
@@ -1969,6 +1970,14 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
 
       // --- init: per-file state reset ---
 
+      function foldGeneratorSyntax(path) {
+        // A sibling can introduce type syntax after the source census. Older generators
+        // also compensate plain JS optional chains, even in a file with no TypeScript.
+        return (fileCensus?.hasTypeScript !== false || path.hub.file.opts.plugins.length > 1
+          || path.hub.file.opts.presets?.length || legacyParens.tag || legacyParens.newCallee || legacyParens.wrappedChain)
+          && foldInstantiationsPass(path, legacyParens, traverse.cheap, adapter.parameterPropertyVisitors);
+      }
+
       function initFile(path) {
         const isInternalCoreJS = !!path.hub.file.opts.filename && isCoreJSFile(path.hub.file.opts.filename, packages);
         const { comments } = path.hub.file.ast;
@@ -2014,10 +2023,17 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         // gate, after the minifier split) is invariant to the split - the split only
         // re-parents existing expression nodes into their own statements. Entry-global collects
         // format and minifier-sequence facts; the remaining reducers belong to the usage lanes
-        fileCensus = collectFileCensus(path.node, [
-          moduleFormatReducer(moduleFormat => {
-            format = resolveModuleFormat({ ...formatOptions, moduleFormat });
-          }),
+        let hasTypeScript = false;
+        function publishFormat(moduleFormat) {
+          format = resolveModuleFormat({ ...formatOptions, moduleFormat });
+        }
+        const plainEntry = method === 'entry-global' && collectPlainEntryCensus(path.node, publishFormat);
+        fileCensus = plainEntry || collectFileCensus(path.node, [
+          {
+            visit(node) { hasTypeScript ||= node.type.startsWith('TS'); },
+            result() { return { hasTypeScript }; },
+          },
+          moduleFormatReducer(publishFormat),
           minifierSequenceReducer(),
           ...methodReadsUsageCensus(method) ? [
             memberKeyNamesReducer(),
@@ -2029,7 +2045,7 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
             nestedTSRuntimeDeclarationsReducer(),
             patternOrderReducer(),
           ] : [],
-        ]);
+        ], { entry: method === 'entry-global' });
         // the minifier-sequence split lands before any usage / entry visitor sees the program, and
         // after the directives were read: a `-next-line` over a collapsed statement spans the whole
         // statement the author wrote, so every product stays covered. gated below skipFile so a
@@ -2661,7 +2677,7 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         flushKeptNavCollapses();
         // Catch instantiations a sibling introduced before our exit. Disabled files are
         // reprinted too, so check before the injection bail. Explicit parens wait for post().
-        parensPending = foldInstantiationsPass(path, legacyParens, traverse.cheap, adapter.parameterPropertyVisitors);
+        parensPending = foldGeneratorSyntax(path);
         // probed-anchor destructure inits retype into their guard spelling at the same point
         destructureEmit?.flushProbedAnchorSwaps();
         // skipFile (`core-js-disable-file` directive or internal core-js source) means
@@ -2843,7 +2859,7 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
             // the fold has no earlier mount here and this is its only one - OUTSIDE the skip,
             // because a disabled file is reprinted just the same and would otherwise be handed back
             // unparsable. the paren half runs in this mode's `post`, like everywhere else
-            parensPending = foldInstantiationsPass(this.file.path, legacyParens, traverse.cheap, adapter.parameterPropertyVisitors);
+            parensPending = foldGeneratorSyntax(this.file.path);
             injector.flush();
             // snapshot AFTER compensating AND after the flush, for the same reason the usage path
             // snapshots there: the flush inserts the import block, and nodes missing from the set

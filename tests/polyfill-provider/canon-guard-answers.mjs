@@ -43,6 +43,7 @@ for (const reverse of [false, true]) withCanonQuestion(() => {
   check(`${ reverse }/other question kind`, canonAnswerTable({}, [first]) !== canonAnswerTable(kind, [first]), true);
   const context = [first, 'copied', second];
   const table = canonAnswerTable(kind, context);
+  check(`${ reverse }/iterable context shares the array's table`, canonAnswerTable(kind, new Set(context)), table);
   context[1] = 'changed';
   check(`${ reverse }/caller may mutate its context array`, canonAnswerTable(kind, [first, 'copied', second]), table);
   check(`${ reverse }/changed context is separate`, canonAnswerTable(kind, context) !== table, true);
