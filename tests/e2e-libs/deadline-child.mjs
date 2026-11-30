@@ -28,6 +28,8 @@ function stop() {
 }
 
 process.once('disconnect', stop);
+// The caller may disconnect while Node is still loading this module.
+if (!process.connected) stop();
 process.once('message', request => { if (child.connected) child.send(request); });
 child.on('message', reply => { if (process.connected) process.send(reply, () => { /* The caller can disconnect before the relay completes. */ }); });
 function reportEnd(message) {
