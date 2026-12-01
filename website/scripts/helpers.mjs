@@ -2,7 +2,7 @@
 import childProcess from 'node:child_process';
 import { constants } from 'node:fs';
 // eslint-disable-next-line node/no-unsupported-features/node-builtins -- ok
-import { cp, access, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { access, copyFile, cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { promisify } from 'node:util';
@@ -12,6 +12,9 @@ const exec = promisify(childProcess.exec);
 const execFile = promisify(childProcess.execFile);
 
 const BABEL_PATH = 'website/node_modules/@babel/standalone/babel.min.js';
+const BUNDLE_NAME = 'core-js-bundle.js';
+const ESMODULES_BUNDLE_NAME = 'core-js-bundle-esmodules.js';
+const BUNDLE_NAMES = [BUNDLE_NAME, ESMODULES_BUNDLE_NAME];
 // `Build bundles` of a push takes a minute or two
 const BUNDLES_TIMEOUT = 5 * 60e3;
 const BUNDLES_POLL = 5e3;
@@ -90,18 +93,43 @@ async function copyBundle(from, to) {
   await writeFile(to, (await readFile(from, 'utf8')).replace(/\n\/\/# sourceMappingURL=\S+\s*$/, '\n'));
 }
 
+async function hasBundleFile(filePath) {
+  try {
+    const stats = await stat(filePath);
+    return stats.isFile() && stats.size > 0;
+  } catch {
+    return false;
+  }
+}
+
+async function hasCachedBundles(dir) {
+  const results = await Promise.all(BUNDLE_NAMES.map(name => hasBundleFile(join(dir, name))));
+  return results.every(Boolean);
+}
+
+// writes both files sequentially through temps after both builds succeed, so an interrupted run never leaves a half-written bundle
+async function cacheBundles(fromDir, toDir) {
+  await mkdir(toDir, { recursive: true });
+  try {
+    for (const name of BUNDLE_NAMES) {
+      await copyFile(join(fromDir, name), join(toDir, `${ name }.tmp`));
+    }
+    for (const name of BUNDLE_NAMES) {
+      await rename(join(toDir, `${ name }.tmp`), join(toDir, name));
+    }
+  } catch (error) {
+    await Promise.allSettled(BUNDLE_NAMES.map(name => rm(join(toDir, `${ name }.tmp`), { force: true })));
+    throw error;
+  }
+}
+
 export async function buildAndCopyCoreJS(version, srcDir, cacheDir = null, checkout = false) {
   async function bundlePackage(esModules) {
     await exec(`npm run bundle-package${ esModules ? ' esmodules' : '' }`, { cwd: srcDir });
-    const bundleName = `core-js-bundle${ esModules ? '-esmodules' : '' }.js`;
+    const bundleName = esModules ? ESMODULES_BUNDLE_NAME : BUNDLE_NAME;
     const srcPath = join(srcDir, 'packages/core-js-bundle/minified.js');
-    const destPath = join(srcDir, 'website/src/public/bundles/', target, bundleName);
+    const destPath = join(destBundleDir, bundleName);
     await copyBundle(srcPath, destPath);
-    // the bundles of a branch are cached only by the `Build bundles` workflow, together with their commit
-    if (cacheDir !== null && !version.branch) {
-      const cachePath = join(cacheDir, target, bundleName);
-      await cp(srcPath, cachePath);
-    }
   }
 
   // a branch moves with each push, so its cache waits for the commit being built: `Build bundles` of the same push
@@ -109,36 +137,34 @@ export async function buildAndCopyCoreJS(version, srcDir, cacheDir = null, check
   // a branch not rebased yet or an upload with the bundles in place, so the cache is taken; after the timeout too, as
   // the server has no room to build the bundles itself
   async function isCached() {
-    if (!version.branch) return isExists(targetBundlePath);
+    if (!version.branch) return hasCachedBundles(targetBundlePath);
     const { stdout } = await execFile('git', ['rev-parse', `origin/${ version.branch }`], { cwd: srcDir });
     const commit = stdout.trim();
-    const hadCache = await isExists(targetBundlePath);
+    const hadCache = await hasCachedBundles(targetBundlePath);
     for (let waited = 0; waited < BUNDLES_TIMEOUT; waited += BUNDLES_POLL) {
       let cachedCommit = null;
       try {
         cachedCommit = (await readFile(join(targetBundlePath, 'commit'), 'utf8')).trim();
       } catch { /* no commit */ }
-      if (cachedCommit === commit || (cachedCommit === null && hadCache)) return true;
+      if ((cachedCommit === commit || (cachedCommit === null && hadCache)) && await hasCachedBundles(targetBundlePath)) return true;
       if (!waited) console.log(`Waiting for core-js bundles of ${ commit }...`);
       await setTimeout(BUNDLES_POLL);
     }
     console.log(`Core JS bundles of ${ commit } did not come in time`);
-    return isExists(targetBundlePath);
+    return hasCachedBundles(targetBundlePath);
   }
 
   const target = version.branch ?? version.tag;
   console.log(`Building and copying core-js for ${ target }`);
   const targetBundlePath = join(cacheDir ?? '', target);
+  const destBundleDir = join(srcDir, 'website/src/public/bundles/', target);
 
   if (cacheDir !== null && await isCached()) {
     console.time('Core JS bundles copied');
-    const bundlePath = join(targetBundlePath, 'core-js-bundle.js');
-    const destBundlePath = join(srcDir, 'website/src/public/bundles/', target, 'core-js-bundle.js');
-    await copyBundle(bundlePath, destBundlePath);
-
-    const esmodulesBundlePath = join(targetBundlePath, 'core-js-bundle-esmodules.js');
-    const esmodulesDestBundlePath = join(srcDir, 'website/src/public/bundles/', target, 'core-js-bundle-esmodules.js');
-    await copyBundle(esmodulesBundlePath, esmodulesDestBundlePath);
+    await Promise.all(BUNDLE_NAMES.map(name => copyBundle(
+      join(targetBundlePath, name),
+      join(destBundleDir, name),
+    )));
     console.timeEnd('Core JS bundles copied');
     return;
   }
@@ -153,6 +179,11 @@ export async function buildAndCopyCoreJS(version, srcDir, cacheDir = null, check
   // the package keeps the last build, and local tests of `core-js-bundle` need the standard one
   await bundlePackage(true);
   await bundlePackage(false);
+
+  // the bundles of a branch are cached only by the `Build bundles` workflow, together with their commit
+  if (cacheDir !== null && !version.branch) {
+    await cacheBundles(destBundleDir, targetBundlePath);
+  }
 
   console.timeEnd('Core JS bundles built');
 }
