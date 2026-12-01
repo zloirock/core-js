@@ -2125,7 +2125,12 @@ export function createClassHelpers({
             if (!decl.id) continue;
             const member = classOwnStatic(cls, key, path, at.scope, at);
             if ((member === null || member?.kind === 'method') && !adapter.isWrittenContainerSlot?.(
-              decl.id.name, [key], decl, path, path.node, inheritedCallPreserves,
+              decl.id.name,
+              [key],
+              decl,
+              path,
+              path.node,
+              inheritedCallPreserves,
             )) continue;
             const id = classIdAtRead(decl, cls, path);
             if (id) {

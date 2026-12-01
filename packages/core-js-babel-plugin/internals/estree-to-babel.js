@@ -173,7 +173,9 @@ function build(node) {
       return { type: 'BlockStatement', body: node.body.map(statement => convert(statement)), directives: [] };
     case 'TryStatement':
       return {
-        type: node.type, block: convert(node.block), handler: node.handler && convert(node.handler),
+        type: node.type,
+        block: convert(node.block),
+        handler: node.handler && convert(node.handler),
         finalizer: node.finalizer && convert(node.finalizer),
       };
     case 'CatchClause':

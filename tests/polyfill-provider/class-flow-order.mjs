@@ -211,7 +211,8 @@ for (const [name, source, expected, plugins] of [
   [
     'a computed own field may replace a parameter property in downlevel output',
     "function read(key: string) { class C { constructor(public x: string) {} [key] = [37]; } return new C('xy').x.at(0); }",
-    null, ['typescript'],
+    null,
+    ['typescript'],
   ],
   ['last initialized field', 'class C { x = []; y = this.x.at(0); }', 'Array'],
   ['unknown later field', "function f(key) { class C { x = []; [key] = 'a'; } return new C().x.at(0); }", null],

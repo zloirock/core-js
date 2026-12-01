@@ -147,8 +147,11 @@ function renderBorrowedStatic(meta, receiver, imported, call, { mintRef, keyEffe
   const method = identifier(mintRef());
   const read = assignmentExpression('=', cloneNode(method), memberExpression(cloneNode(receiver), identifier(meta.key)));
   const callable = binaryExpression('===', unaryExpression('typeof', cloneNode(method)), literal('function'));
-  const matches = logicalExpression('&&', logicalExpression('&&', callable, original),
-    binaryExpression('===', cloneNode(method), memberExpression(cloneNode(original), identifier('value'))));
+  const matches = logicalExpression(
+    '&&',
+    logicalExpression('&&', callable, original),
+    binaryExpression('===', cloneNode(method), memberExpression(cloneNode(original), identifier('value'))),
+  );
   let missing = binaryExpression('===', unaryExpression('typeof', cloneNode(receiver)), literal('function'));
   if (writers.length) {
     let masked;
@@ -162,8 +165,11 @@ function renderBorrowedStatic(meta, receiver, imported, call, { mintRef, keyEffe
       }
       masked = masked ? logicalExpression('||', masked, same) : same;
     }
-    missing = logicalExpression('&&', missing, unaryExpression('!', logicalExpression('&&', masked,
-      binaryExpression('in', literal(meta.key), cloneNode(receiver)))));
+    missing = logicalExpression(
+      '&&',
+      missing,
+      unaryExpression('!', logicalExpression('&&', masked, binaryExpression('in', literal(meta.key), cloneNode(receiver)))),
+    );
   }
   const usePure = conditionalExpression(binaryExpression('===', read, voidZero()), missing, matches);
   const selected = conditionalExpression(usePure, cloneNode(imported), cloneNode(method));
@@ -175,15 +181,23 @@ function renderBorrowedStatic(meta, receiver, imported, call, { mintRef, keyEffe
     return { value: invoke, leadingArgs: [sequenceExpression([...prefix, selected]), receiver] };
   }
   if (call) {
-    prefix.push(assignmentExpression('=', cloneNode(method), selected),
-      conditionalExpression(binaryExpression('==', cloneNode(method), literal(null)), cloneNode(method),
-        bindMethodCall(imported, method, cloneNode(receiver))));
+    prefix.push(
+      assignmentExpression('=', cloneNode(method), selected),
+      conditionalExpression(
+        binaryExpression('==', cloneNode(method), literal(null)),
+        cloneNode(method),
+        bindMethodCall(imported, method, cloneNode(receiver)),
+      ),
+    );
   } else prefix.push(selected);
   const value = sequenceExpression(prefix);
   if (!optional) return { value };
   // Keep the receiver's optional link in the original chain so it also skips any continuation.
-  const object = conditionalExpression(binaryExpression('==', cloneNode(receiver), literal(null)), voidZero(),
-    objectExpression([objectProperty(identifier(meta.key), value)]));
+  const object = conditionalExpression(
+    binaryExpression('==', cloneNode(receiver), literal(null)),
+    voidZero(),
+    objectExpression([objectProperty(identifier(meta.key), value)]),
+  );
   return { object, optional };
 }
 

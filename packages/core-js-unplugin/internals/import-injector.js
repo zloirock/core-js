@@ -250,13 +250,15 @@ export function flushIntoProgram({ injector, program, refNames = [], renameOnly 
   // to the same minted family and must renumber with it - a dropped one would strand its slot
   const mintedRefNames = new Set([...refNames.map(entry => entry.name), ...renameOnly, ...refOrder]);
   const memoActivations = new WeakSet();
-  const localRefs = localizeVarlessMemos(program,
+  const localRefs = localizeVarlessMemos(
+    program,
     new Set(refNames.filter(entry => entry.varless).map(entry => entry.name)),
     (expression, refs) => {
       const rendered = renderMemoActivation(expression, refs);
       memoActivations.add(rendered.callee);
       return rendered;
-    });
+    },
+  );
   injector.flushNativeStatics(program);
   const census = collectInjectorCensus(program, {
     mintedRefNames,
