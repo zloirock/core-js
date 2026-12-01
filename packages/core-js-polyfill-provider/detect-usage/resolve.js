@@ -53,6 +53,7 @@ import {
   objectPropertiesForKey,
   foldedPropertyKeyName,
   globalProxyNameFromImportSource,
+  hoistedRequireSource,
   identifierDeclaratorInit,
   identifierReferencedInSubtree,
   initializerMayRunBeforeUsage,
@@ -162,6 +163,7 @@ import {
   forOfHeadIterableElements,
   forXHeadLoopPath,
   unwrapExpressionChain,
+  unwrapExportedDeclaration,
   unwrapRuntimeExpr,
   subtreeContainsNode,
   unwrapTransparentSeq,
@@ -1394,6 +1396,25 @@ export function inlineInteropCallSource(node, program) {
   return requireCallSource(call.arguments[0], undefined, program);
 }
 
+// A dependency can call a hoisted function before a later default import initializes.
+// The same spelling inside a shadowing scope still belongs to its local binding.
+export function earlyPureNamespace(receiver, { path, scope, adapter }, throughChainAssign = false) {
+  if (!adapter?.latePureNamespaces) return null;
+  const { root, firstHop } = descendToChainRoot(receiver, throughChainAssign);
+  if (root?.type !== 'Identifier') return null;
+  let host = path;
+  while (host?.parentPath && host.parentPath.node.type !== 'Program') host = host.parentPath;
+  if (unwrapExportedDeclaration(host?.node)?.type !== 'FunctionDeclaration') return null;
+  let source;
+  function getBinding(args) {
+    const binding = adapter.getBinding(args);
+    source = adapter.latePureNamespaces.get(bindingDeclarationPath(binding)?.parentPath?.node);
+    return binding;
+  }
+  const node = firstHop && staticMemberKeyName(firstHop) === 'default' ? firstHop : root;
+  return moduleDefaultSource({ node, scope, adapter, path, getBinding }) && source || null;
+}
+
 // The module source whose default value a node carries, through write-free aliases.
 // A namespace/wrapper needs a default-member hop; a default binding already holds the value.
 // The same source walk serves proxy-global reads and pure invoker pairing.
@@ -1478,7 +1499,9 @@ export function requireBoundProxyGlobalName({ node, scope, adapter, path }) {
   if (!binding || isReassignedBeyondDeclarator(binding)) return null;
   const init = binding.node?.type === 'VariableDeclarator' && binding.node.id?.type === 'Identifier'
     ? unwrapTransparentSeq(binding.node.init) : null;
-  const required = init && requireCallSource(init, { adapter, scope: aliasDeclScope(binding, scope), path });
+  if (!init) return null;
+  const ctx = { adapter, scope: aliasDeclScope(binding, scope), path };
+  const required = requireCallSource(init, ctx) ?? hoistedRequireSource(init, ctx);
   return required ? globalProxyNameFromImportSource(required, adapter.packages) : null;
 }
 
@@ -2454,7 +2477,7 @@ export function readsReachedAlias(node, ctx) {
 // and the `typeof` the read answers where it is known (`staticMethodType` for a static) - or null
 export function servedRead(node, ctx) {
   // a read the user opted out of is not rewritten, so nothing of this build serves it
-  if (ctx.adapter?.isOptedOut?.(node)) return null;
+  if (ctx.adapter?.isOptedOut?.(node) || earlyPureNamespace(node, ctx)) return null;
   const value = peelChainRootValue(peelSequenceTail(unwrapRuntimeExpr(node), { step: unwrapRuntimeExpr }));
   // the read is the use an alias it goes through must reach, wherever `ctx.path` anchors the ask (a guard
   // settled in its owner's scope: `decidedGuards`)
@@ -2651,7 +2674,7 @@ function logicalPresenceAnswer(node, ctx, answers) {
 
 // The in-test still evaluates an unserved realm probe, including the base of a prototype read.
 export function presenceReceiverNeedsProbe(receiver, ctx, disposition = droppablePresenceRead(receiver)) {
-  return disposition === 'probe'
+  return !!earlyPureNamespace(receiver, ctx) || disposition === 'probe'
     && !presenceReadServed(isPrototypeRead(receiver) ? receiver.object : receiver, ctx)?.substituted;
 }
 
@@ -3321,9 +3344,13 @@ function objectNameAt({
   }
   // Every invocation the value walks follow (`realmYieldingCallView`) shares the scoped return proof,
   // including returned arguments. This classifies the value only; emitters preserve its effects.
-  const call = realmYieldingCallView(objectNode, { scope, adapter, path });
+  const ctx = { scope, adapter, path };
+  const call = realmYieldingCallView(objectNode, ctx);
   if (call) {
-    const inlined = inlineCallReturnExpression({ node: call, readNode: usageNode, seen, ctx: { scope, adapter, path } });
+    const loaded = hoistedRequireSource(call, ctx);
+    const hint = loaded && entryToGlobalHint(pureImportSourceEntry(pureImportSubpath(loaded, adapter.packages)));
+    if (hint) return hint;
+    const inlined = inlineCallReturnExpression({ node: call, readNode: usageNode, seen, ctx });
     // an SE-arrow body inlines to a SEQUENCE (`() => (r++, globalThis)`) - classify through its
     // tail value like the proxy-root walk does; SE preservation stays the emit side's concern
     // (`inlineCallHasObservableEffects`), this is pure shape classification.
@@ -6667,6 +6694,9 @@ export function discardedInitProbePlan(initNode, resolvePure, aliasCtx) {
 // reading the first pattern key. Otherwise preserve the guarded value used by a full consume
 // or mirror. Queue timing stays with the host; asking this question never accepts child claims.
 export function destructureProbePlan(source, resolvePure, ctx, { mirror = false } = {}) {
+  if (earlyPureNamespace(source, ctx)) {
+    return retainedSourceProbe('stored', source, source, resolvePure, ctx);
+  }
   const sealed = directClaimProbePlan(source, resolvePure, ctx, { allowStoreHolder: true });
   if (sealed) return mirror && sealed.kind === 'alias' && sealed.aliasProbe.object.type === 'AssignmentExpression'
     ? { ...sealed, coerceHolder: true } : sealed;

@@ -9192,6 +9192,35 @@ function importBindingKind(bindingNode, bindingParent) {
   return bindingNode?.importKind ?? bindingParent?.importKind ?? null;
 }
 
+// Recognize the self-memoizing literal require emitted for a hoisted ESM function.
+// Lowering may name the cached function. A shadow or a different write to the loader
+// cannot establish the source of a later call.
+export function hoistedRequireSource(call, ctx, declarator = null) {
+  if (call?.type !== 'CallExpression' || call.arguments.length || !call.callee.name?.startsWith('_load')) return null;
+  let scope = ctx?.scope ?? ctx?.getProgramScope?.();
+  if (declarator) {
+    if (declarator.id?.type !== 'Identifier') return null;
+    const local = scope?.getBinding?.(declarator.id.name);
+    if (local?.path?.node !== declarator) return null;
+    scope = local.scope;
+  }
+  const loader = scope?.getBinding?.(call.callee.name);
+  const fn = loader?.path?.node;
+  if (fn?.type !== 'FunctionDeclaration' || fn.async || fn.generator || fn.params.length || fn.body?.body.length !== 3) return null;
+  const [first, cache, last] = fn.body.body;
+  const value = first.declarations?.length === 1 && first.declarations[0];
+  const write = cache.expression;
+  const saved = write?.right;
+  if (first.kind !== 'var' || value?.id?.type !== 'Identifier' || value.id.name === 'require' || value.id.name === fn.id.name
+    || last.type !== 'ReturnStatement' || !isNamedIdent(last.argument, value.id.name)
+    || write?.operator !== '=' || !isNamedIdent(write.left, fn.id.name) || saved?.type !== 'FunctionExpression'
+    || saved.params.length || saved.async || saved.generator || saved.id?.name === value.id.name
+    || saved.body.body.length !== 1 || saved.body.body[0].type !== 'ReturnStatement'
+    || !isNamedIdent(saved.body.body[0].argument, value.id.name)
+    || loader.constantViolations.some(v => violationNode(v) !== write && violationNode(v) !== write.left)) return null;
+  return requireCallSource(value.init, { ...ctx, scope: loader.path.scope, path: loader.path });
+}
+
 // the import-binding fields of the adapter contract, off the binding's declaration slot:
 // `importSource` feeds the provider's symbol-import recognition, and `importKind` is the
 // EFFECTIVE kind - `import { type X }` carries it on the specifier, `import type X` on the
@@ -9205,7 +9234,7 @@ export function importBindingView(bindingNode, bindingParent, shadowCtx = null) 
   // the require-style twin (`var _x = require('...')`) is its own flag: consumers that mean
   // "an ES import specifier" keep their gate, the polyfill-hint gate accepts both spellings
   const requireSource = !isImportBinding && bindingNode?.type === 'VariableDeclarator'
-    ? requireCallSource(bindingNode.init, shadowCtx ?? {}) : null;
+    ? requireCallSource(bindingNode.init, shadowCtx ?? {}) ?? hoistedRequireSource(bindingNode.init, shadowCtx, bindingNode) : null;
   const isRequireBinding = requireSource !== null;
   return {
     isImportBinding,
@@ -14966,6 +14995,16 @@ function isLiveESMDeclaration(node) {
   if (declaration) return declaration.declare !== true && !TYPE_SPACE_NODE_TYPES.has(declaration.type);
   return !specifiers?.length
     || specifiers.some(spec => !isTypeOnlyImportKind(spec.importKind ?? spec.exportKind));
+}
+
+export function isEagerModuleDependency(node) {
+  // Inline type specifiers can leave an empty runtime import or re-export.
+  return !!node.source && !node.phase && !isTypeOnlyImportKind(node.importKind ?? node.exportKind);
+}
+
+export function mayExportHoistedFunction(node) {
+  return (node.type === 'ExportDefaultDeclaration' || node.type === 'ExportNamedDeclaration') && !node.source
+    && (node.declaration?.type === 'FunctionDeclaration' || node.specifiers?.length && isLiveESMDeclaration(node));
 }
 
 function isNamedIdent(node, name) {

@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url';
 import babelPlugin from '../../packages/core-js-babel-plugin/index.js';
 import createUnplugin from '../../packages/core-js-unplugin/internals/plugin.js';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
+import { runtimeKey } from '../transpiler-differential/serialize.mjs';
 import { createChecker, scenarioSource } from '../polyfill-provider/harness.mjs';
 
 const requireBabel = process.env.BABEL_REQUIRE_FROM
@@ -25,11 +26,248 @@ async function transform(source, host, options = {}, filename = path.join(DIR, '
     babelrc: false,
     filename,
     plugins: [[babelPlugin, config]],
+    ...filename.endsWith('.mts') && { parserOpts: { plugins: ['typescript'] } },
   })).code;
   return createUnplugin(config).transform(source, filename)?.code ?? source;
 }
 
+async function cycleStages(source, host, options, file) {
+  const first = await transform(source, host, options, file);
+  const stages = [['first', first], ['reparse', await transform(first, host, options, file)]];
+  if (host === 'unplugin') {
+    const plugin = createUnplugin({ ...OPTIONS, ...options });
+    const pre = plugin.transform(source, file, 'pre')?.code ?? source;
+    stages.push(['pre+post', plugin.transform(pre, file, 'post')?.code ?? pre]);
+  }
+  return stages;
+}
+
 try {
+  // A fresh worker loads the actual ESM cycle for each output. The dependency
+  // observes the exported function and its identity before the main body starts.
+  const cycleFile = path.join(DIR, 'cycle.mjs');
+  const launcher = path.join(DIR, 'launch.mjs');
+  await fs.outputFile(launcher, `import { createRequire } from 'node:module';
+const load = createRequire(import.meta.url);
+export const effects = [];
+globalThis.require = source => { effects.push(source); return load(source); };
+export const { r } = await import('./cycle.mjs');`);
+  await fs.outputFile(path.join(DIR, 'back.mjs'), `import { read } from './cycle.mjs';
+export function observe() {
+  try { const f = read(); return [f, f === undefined ? 'absent' : f([3])[0]]; }
+  catch (error) { return [null, error.name]; }
+}
+export const early = observe();`);
+  await fs.outputJson(path.join(DIR, 'node_modules/cycle-pure/package.json'), {
+    name: 'cycle-pure',
+    type: 'module',
+    exports: { './actual/array': './array.mjs', './actual/array/from': './from.mjs' },
+  });
+  await fs.outputFile(path.join(DIR, 'node_modules/cycle-pure/from.mjs'), 'export default xs => xs;');
+  await fs.outputFile(path.join(DIR, 'node_modules/cycle-pure/array.mjs'), 'import from from "./from.mjs"; export default { from };');
+  const dependency = "import { early, observe } from './back.mjs';";
+  const array = "import C from '@core-js/pure/actual/array';";
+  const realm = "import C from '@core-js/pure/actual/global-this';";
+  const realmNamespace = "import * as C from '@core-js/pure/actual/global-this';";
+  const narrowMap = "import C from '@core-js/pure/actual/map/constructor';";
+  const customArray = `${ dependency } import C from 'cycle-pure/actual/array'; export function read() { return C.from; }`;
+  const computedMap = `${ dependency } ${ narrowMap }
+export function read() {
+  let keys = 0;
+  try { return C[(keys++, 'groupBy')]([Array.from], () => 1).get(1)[0]; }
+  finally { if (keys !== 1) throw new RangeError(); }
+}`;
+  const forced = { importStyle: 'require' };
+  for (const host of ['babel', 'unplugin']) {
+    const body = 'function local() { return Array.from; }';
+    for (const input of [`import './back.mjs'; ${ body } export const r = local();`, `${ body } module.exports = local;`]) {
+      const code = await transform(input, host, forced);
+      check(`${ host }/ordinary require binding`, /var [\w$]+ = require\(/.test(code), true);
+    }
+  }
+  const cycleCases = [
+    ['generated', `${ dependency } export function read(require, value = Array.from) { return value; }`, forced, 3],
+    ['declaration first', `export default function read() { return Array.from([Array.from])[0]; } export { read }; ${ dependency }`, forced, 3],
+    ['authored require', `const prior = require('@core-js/pure/actual/array/from'); ${ dependency } export function read() { return Array.from; }`, forced, 3],
+    ['namespace', `${ dependency } ${ array } export function read() { return C.from; }`, {}, 'TypeError'],
+    ['opted-out import', `${ dependency }\n// core-js-disable-next-line\n${ array }\nexport function read() { return C.from; }`, {}, 'TypeError'],
+    ['namespace alias', `${ dependency } ${ array } export function read() { const held = C; return held.from; }`, {}, 'TypeError'],
+    ['namespace fallback', `${ dependency } ${ array } export function read() { const { from } = C ?? { from: () => [99] }; return from; }`, {}, 99],
+    [
+      'stored narrow fallback',
+      `${ dependency } ${ narrowMap } export function read() {
+        let held;
+        const { groupBy } = (held = C) ?? { groupBy: null };
+        if (held !== C) throw new RangeError();
+        return groupBy ? groupBy([Array.from], () => 1).get(1)[0] : undefined;
+      }`,
+      {},
+      'absent',
+      'absent',
+    ],
+    [
+      'ESM fallback',
+      `${ dependency } import C from 'cycle-pure/actual/array'; export function read() { const { from } = C ?? {}; return from; }`,
+      { additionalPackages: ['cycle-pure'] },
+      'ReferenceError',
+    ],
+    ['narrow namespace', `${ dependency } ${ narrowMap } export function read() { return C.groupBy([Array.from], () => 1).get(1)[0]; }`, {}, 'TypeError', 'TypeError'],
+    ['narrow computed key', computedMap, {}, 'TypeError', 'TypeError'],
+    ['namespace first', `${ array } ${ dependency } export function read() { return C.from; }`, {}, 3],
+    ['realm', `${ dependency } ${ realm } export function read(Array) { return C.Array.from; }`, {}, 'TypeError'],
+    ['destructured realm', `${ dependency } ${ realm } export function read() { const { Array: { from } } = C; return from; }`, {}, 'TypeError'],
+    ['namespace default realm', `${ dependency } ${ realmNamespace } export function read() { return C.default.Array.from; }`, {}, 'TypeError'],
+    ['prefixed realm', `${ dependency } ${ realm } export function read() { return (0, C).Array.from; }`, {}, 'TypeError'],
+    ['optional realm', `${ dependency } ${ realm } export function read(Array) { return C?.[(C.Array, 'Array')].from; }`, {}, 'absent'],
+    ['ESM default', customArray, { package: 'cycle-pure' }, 'ReferenceError'],
+    ['additional package', customArray, { additionalPackages: ['cycle-pure'] }, 'ReferenceError'],
+    ['ESM default with require output', customArray, { ...forced, package: 'cycle-pure' }, 'ReferenceError', 3, false],
+    ['additional ESM package with require output', customArray, { ...forced, additionalPackages: ['cycle-pure'] }, 'ReferenceError', 3, false],
+    ['constructor presence', `${ dependency } ${ realm } export function read() { return C ? Array.from : undefined; }`, {}, 'absent'],
+    ['static presence', `${ dependency } ${ array } export function read() { return typeof C.from === 'function' ? Array.from : undefined; }`, {}, 'TypeError'],
+    ['static membership', `${ dependency } ${ array } export function read() { return 'from' in C ? Array.from : undefined; }`, {}, 'TypeError'],
+    ['narrow membership', `${ dependency } ${ narrowMap } export function read() { return 'groupBy' in C ? Array.from : undefined; }`, {}, 'TypeError', 'absent'],
+    ['multiple statics', `${ dependency } ${ realm } export function read() { const { from, of } = C.Array; return of(from)[0]; }`, {}, 'TypeError'],
+    ['default parameter', `${ dependency } ${ narrowMap } export function read({ groupBy } = C) { return groupBy([Array.from], () => 1).get(1)[0]; }`, {}, 'TypeError', 'TypeError'],
+    ['realm property', `${ dependency } ${ realm } export function read() { const { structuredClone: clone } = C; return clone(1) === 1 ? Array.from : undefined; }`, {}, 'TypeError'],
+  ];
+  for (const [label, body, options, early, nativeLater = 3, generatedRequire = options.importStyle === 'require'] of cycleCases) {
+    const source = `${ body }
+const later = observe();
+export const r = [early[1], later[1], early[0] === later[0], observe()[0] === later[0]];`;
+    function expected(later) { return `OK|${ JSON.stringify([early, later, early === later, true]) }|`; }
+    const calls = label === 'authored require' ? ['@core-js/pure/actual/array/from'] : [];
+    await fs.outputFile(cycleFile, source);
+    check(`cycle/${ label }/native`, await runInWorker(launcher, { strip: false }), expected(nativeLater) + JSON.stringify(calls));
+    if (generatedRequire) calls.push('@core-js/pure/actual/array/from');
+    for (const host of ['babel', 'unplugin']) {
+      for (const [stage, output] of await cycleStages(source, host, options, cycleFile)) {
+        await fs.outputFile(cycleFile, output);
+        const stripGlobals = label === 'realm property' ? ['structuredClone'] : [];
+        check(`cycle/${ label }/${ host }/${ stage }`, await runInWorker(launcher, { stripGlobals }), expected(3) + JSON.stringify(calls));
+      }
+    }
+  }
+
+  // Inline type specifiers can leave a runtime dependency even when every binding disappears.
+  for (const host of ['babel', 'unplugin']) {
+    for (const [head, eager] of [['import { type Marker }', true], ['export { type Marker }', true], ['import type { Marker }', false]]) {
+      const source = `${ head } from './back.mjs'; export function read() { return Array.from; }`;
+      const output = await transform(source, host, forced, path.join(DIR, 'input.mts'));
+      check(`type-only dependency/${ host }/${ head }`, /function _load/.test(output), eager);
+    }
+    const source = `var _from = _loadFrom(); ${ dependency }
+export function read() { return _loadFrom(); }
+export const later = Array.from([2]);
+function _loadFrom() { var value = require('@core-js/pure/actual/array/from'); _loadFrom = function () { return value; }; return value; }`;
+    const output = await transform(source, host, forced, cycleFile);
+    check(`cached loader reused at module scope/${ host }`, output.match(/\brequire\(/g)?.length, 1);
+  }
+
+  // Run the fixture inputs themselves on both sides of module initialization.
+  await fs.outputFile(path.join(DIR, 'back.mjs'), `import { read } from './cycle.mjs';
+export const early = globalThis.probe(read);`);
+  const fromEntry = '@core-js/pure/actual/array/from';
+  const storeTrace = ['set missing', 'get other', 'fallback call', 'set ready'];
+  const fixtureCases = [
+    {
+      name: 'hoisted-function-require',
+      setup: `globalThis.require = id => {
+  effects.push(id);
+  if (effects.length === 1) throw new RangeError();
+  return false;
+};
+function observe(read) { const method = read(); return method === false ? false : typeof method; }`,
+      native: { r: ['function', 'function'], effects: [] },
+      pure: { r: ['RangeError', false], effects: [fromEntry, fromEntry] },
+    },
+    {
+      name: 'stored-namespace-fallback',
+      setup: `delete Map.groupBy;
+const box = { set held(value) { effects.push(value === undefined ? 'set missing' : 'set ready'); } };
+const fallback = {
+  groupBy() { effects.push('fallback call'); return 99; },
+  get other() { effects.push('get other'); return 7; },
+};
+function observe(read) {
+  const [method, other] = read(box, fallback);
+  let thrown;
+  try { read({ set held(value) { throw new RangeError(); } }, fallback); }
+  catch (error) { thrown = error.name; }
+  return [method === fallback.groupBy ? method() : method?.([3], () => 1).get(1)[0], other, thrown];
+}`,
+      native: { r: [[99, 7, 'RangeError'], [undefined, undefined, 'RangeError']], effects: storeTrace },
+      pure: { r: [[99, 7, 'RangeError'], [3, undefined, 'RangeError']], effects: storeTrace },
+    },
+    {
+      name: 'guarded-realm-read',
+      setup: `delete globalThis.self;
+function observe(read) { return read(() => effects.push('mark')); }`,
+      native: { r: ['TypeError', [undefined, 'undefined']], effects: ['mark', 'mark'] },
+      pure: { r: ['TypeError', [undefined, 'object']], effects: ['mark', 'mark'] },
+    },
+  ];
+  for (const { name, setup, native, pure } of fixtureCases) {
+    const dir = path.join(import.meta.dirname, '../transpiler-fixtures/usage-pure/esm-cycle-imports', name);
+    const source = await fs.readFile(path.join(dir, 'input.mjs'), 'utf8');
+    const { plugins } = await fs.readJson(path.join(dir, 'options.json'));
+    const [, options] = plugins.find(([plugin]) => plugin === '@core-js');
+    await fs.outputFile(launcher, `export const effects = [];
+${ setup }
+globalThis.probe = read => { try { return observe(read); } catch (error) { return error.name; } };
+const { read } = await import('./cycle.mjs');
+const { early } = await import('./back.mjs');
+export const r = [early, globalThis.probe(read)];`);
+    await fs.outputFile(cycleFile, source);
+    check(`cycle fixture/${ name }/native`, await runInWorker(launcher, { strip: false }), runtimeKey({ ok: true, ...native }));
+    for (const host of ['babel', 'unplugin']) {
+      for (const [stage, output] of await cycleStages(source, host, options, cycleFile)) {
+        await fs.outputFile(cycleFile, output);
+        check(`cycle fixture/${ name }/${ host }/${ stage }`, await runInWorker(launcher, { stripGlobals: [] }), runtimeKey({ ok: true, ...pure }));
+      }
+    }
+  }
+
+  // Lowering exposes a new static read through the namespace that pre loaded.
+  await fs.outputFile(path.join(DIR, 'side.cjs'), '');
+  const loweredFile = path.join(DIR, 'lowered.js');
+  const pattern = 'const [{ [Symbol.iterator]: iterator, Array: { from }, ...rest }] = [globalThis]; return typeof from;';
+  const moduleSource = `import './side.cjs';
+export function early() { ${ pattern } }
+export const later = () => { ${ pattern } };
+function probe(run) { try { return typeof run(); } catch (error) { return error.name; } }
+let w;
+export const r = [early(), later(), probe(() => globalThis.window.window?.Array),
+  probe(() => (w = globalThis.window.window?.Array)?.from([1])),
+  probe(() => { const { setTimeout: timer } = globalThis.window; return timer; })];
+export const effects = [];`;
+  const pair = createUnplugin({ ...OPTIONS, ...forced });
+  const beforeLowering = pair.transform(moduleSource, loweredFile, 'pre').code;
+  const plugins = [requireBabel('@babel/plugin-transform-destructuring'), requireBabel('@babel/plugin-transform-modules-commonjs')];
+  const lowered = (await transformAsync(beforeLowering, { configFile: false, babelrc: false, plugins })).code;
+  const commonJSFile = path.join(DIR, 'result.cjs');
+  for (const [host, output] of [
+    ['pre+post', pair.transform(lowered, loweredFile, 'post')?.code ?? lowered],
+    ['unplugin', await transform(lowered, 'unplugin', forced, commonJSFile)],
+    ['babel', await transform(lowered, 'babel', forced, commonJSFile)],
+  ]) {
+    await fs.outputFile(commonJSFile, output);
+    check(`lowered cycle source/${ host }`, await runInWorker(commonJSFile, { sourceType: 'script', stripGlobals: [] }),
+      'OK|["function","function","function","TypeError","TypeError"]|[]');
+  }
+  const replacedLoader = `function _loadRealm() {
+  var value = require('@core-js/pure/actual/global-this');
+  _loadRealm = function () { return value; };
+  return value;
+}
+_loadRealm = () => ({ Array: { from: () => [97] } });
+var held = _loadRealm();
+module.exports = { r: held.Array.from([1])[0], effects: [] };`;
+  for (const host of ['babel', 'unplugin']) {
+    await fs.outputFile(commonJSFile, await transform(replacedLoader, host, forced, commonJSFile));
+    check(`reassigned loader/${ host }`, await runInWorker(commonJSFile, { sourceType: 'script', stripGlobals: [] }), 'OK|97|[]');
+  }
+
   await fs.outputFile(path.join(DIR, 'features/array.mjs'), 'export default { from(value) { return ["foreign", value[0]]; } };');
   await fs.outputFile(path.join(DIR, 'features/list/get-list.mjs'), 'export default function getList() { return [3, 9]; }');
   await fs.outputFile(path.join(DIR, 'vendor/@core-js/pure/actual/map/constructor.js'), 'export default [3, 9];');

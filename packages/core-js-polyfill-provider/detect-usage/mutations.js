@@ -12325,6 +12325,7 @@ export function createDetectionAdapter({
     }
   }
   const adapter = {
+    get latePureNamespaces() { return getInjector?.()?.latePureNamespaces; },
     // A hoisted accessor can read an unshadowed program binding even during cyclic module initialization.
     programObjectAccessor(path) {
       const program = pathOfNode(path, rootProgramOf(path));

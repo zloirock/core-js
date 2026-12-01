@@ -7,16 +7,19 @@ import {
   peelSequenceTail,
   declaresRequireBinding,
   hostRequireCallLimit,
+  hoistedRequireSource,
   tsImportEqualsRequireSource,
   isTSRuntimeBindingDeclaration,
   unwrapExportedDeclaration,
   bindsModuleDefault,
   extractStaticString,
   isAmbientTypeDeclaration,
+  isEagerModuleDependency,
   isInitlessVarDecl,
   isPlainModuleLoad,
   isPrologueDirectiveStatement,
   isTypeOnlyImportKind,
+  mayExportHoistedFunction,
   performsNothing,
   programPrologueEndIndex,
   pureImportSourceEntry,
@@ -30,6 +33,7 @@ import {
 import { observablePrefixOperand } from './resolve.js';
 import { awaitedImport, bareRequire, expressionStatement, identifier, logicalExpression, voidZero } from '../render.js';
 import { sortByPolyfillOrder } from '../plugin-options/inject.js';
+import { entryToGlobalHint } from '../index.js';
 import { matchEntrySubpath, resolveImportPath } from '../helpers/path-normalize.js';
 
 export { matchEntrySubpath } from '../helpers/path-normalize.js';
@@ -228,6 +232,7 @@ export function scanExistingCoreJSImports(ast, {
   importStyle,
   absoluteImports,
   previousImports = null,
+  getProgramScope = null,
   adapter,
   onGlobalImport,
   onLocalRequire,
@@ -240,8 +245,10 @@ export function scanExistingCoreJSImports(ast, {
   // All flavors carry type facts; the source flavor remains part of the dedup key.
   let repeated;
   // An ESM dependency can call a hoisted export before any require initializer runs.
-  let requireBindingsReady = importStyle !== 'import';
   let firstDependency;
+  let canCallBeforeBody;
+  let lateNamespaces;
+  let requireBindingsReady = importStyle !== 'import';
   function registerPureSource(source, name, declaration) {
     const required = declaration.type !== 'ImportDeclaration';
     const previous = previousImports?.get(name);
@@ -254,6 +261,10 @@ export function scanExistingCoreJSImports(ast, {
       // A skipped load cannot supply a polyfill for an independent use.
       if (required && declaration.init && entryCall(declaration)?.optional) return false;
       repeated ??= repeatedBindingNames(ast);
+      if (required && requireBindingsReady) {
+        canCallBeforeBody ??= ast.body.some(mayExportHoistedFunction) && ast.body.some(isEagerModuleDependency);
+        if (canCallBeforeBody) requireBindingsReady = false;
+      }
       const ready = required ? requireBindingsReady : declaration === firstDependency;
       onPureImport(entry, name, flavor, ready ? null : declaration, repeated.has(name) ? ast : null);
       return true;
@@ -263,8 +274,17 @@ export function scanExistingCoreJSImports(ast, {
   const end = leadingEntryEnd(ast, adapter, source => !!matchEntrySubpath(source, packages, 'modules/', false, importStyle), isDisabled);
   const shadowsRequire = requireShadowCheck(ast);
   for (const [position, node] of (ast.body ?? []).entries()) {
-    // A dependency (including a re-export or an opted-out import) can call back before later imports initialize.
-    if (!firstDependency && node.source && !isTypeOnlyImportKind(node.importKind ?? node.exportKind)) firstDependency = node;
+    if (isEagerModuleDependency(node)) {
+      if (!firstDependency) firstDependency = node;
+      else if (adapter.method === 'usage-pure' && node.type === 'ImportDeclaration' && node.specifiers?.length && isPlainModuleLoad(node)) {
+        // Even an opted-out import or another configured package must be read in source order.
+        // This records its availability without adopting it as a generated import.
+        const source = matchEntrySubpath(adapter.getStringValue(node.source), packages, '', true, 'import', absoluteImports)?.entry;
+        if (entryToGlobalHint(pureImportSourceEntry(source)) && (canCallBeforeBody ??= ast.body.some(mayExportHoistedFunction))) {
+          (lateNamespaces ??= new WeakMap()).set(node, source);
+        }
+      }
+    }
     // an opt-out directive means "do not touch this line": the statement is neither adopted as a
     // dedup target nor removed and re-emitted, so it stays exactly where the author wrote it. the
     // cost is deliberate - unknown to the injector, the module may be imported a second time beside
@@ -289,9 +309,7 @@ export function scanExistingCoreJSImports(ast, {
       if (!isPlainModuleLoad(node) || isTypeOnlyImportKind(node.importKind) || isDisabled?.(node.source)) continue;
       const source = adapter.getStringValue(node.source);
       if (typeof source !== 'string') continue;
-      const names = defaultSpecifierNames(node);
-      if (!names.length) continue;
-      for (const name of names) registerPureSource(source, name, node);
+      for (const name of defaultSpecifierNames(node)) registerPureSource(source, name, node);
       continue;
     }
     // TS `import X = require('<pkg>/<mode>/...')` - the same pure require-import shape tsc/esbuild
@@ -315,7 +333,8 @@ export function scanExistingCoreJSImports(ast, {
     if (declaration?.type === 'VariableDeclaration') {
       if (!onPureImport || !mainPkgs || !mode) continue;
       for (const decl of declaration.declarations ?? []) {
-        const required = requireCallSource(decl.init, { adapter, isDisabled });
+        const required = requireCallSource(decl.init, { adapter, isDisabled })
+          ?? hoistedRequireSource(decl.init, { adapter, isDisabled, getProgramScope });
         if (required === null || shadowsRequire(position)) {
           if (decl.init) requireBindingsReady = false;
         } else {
@@ -338,4 +357,5 @@ export function scanExistingCoreJSImports(ast, {
       if (onLocalRequire && localEntryPrefix(node).length && !userRequireAt(node, ast)) onLocalRequire(node);
     } else onGlobalImport?.(mod.entry, node, mod.pkg);
   }
+  return lateNamespaces;
 }

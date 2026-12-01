@@ -987,6 +987,17 @@ export function varRequire(name, path) {
   return variableDeclaration('var', [variableDeclarator(identifier(name), callExpression(identifier('require'), [literal(path)]))]);
 }
 
+// A hoisted export can run before module evaluation. Resolve require outside the user's
+// function and memoize only after a successful load, including a falsy export.
+export function renderHoistedRequire(name, load) {
+  const body = blockStatement([
+    variableDeclaration('var', [variableDeclarator(identifier('value'), load)]),
+    expressionStatement(assignmentExpression('=', identifier(name), returningFunction([], identifier('value')))),
+    { type: 'ReturnStatement', argument: identifier('value') },
+  ]);
+  return { type: 'FunctionDeclaration', id: identifier(name), params: [], async: false, generator: false, body };
+}
+
 // a deep clone for node REUSE (a receiver spliced into two slots must not share identity -
 // the walkers and the printer's loc pass mutate in place); loc/start/end survive the copy
 // so a cloned user node keeps its mapping. a copy stands in for its original, so the writes the
@@ -1720,7 +1731,7 @@ export function renderCtorIdentityNarrow(plan, rawBranch, {
     );
     return memberExpression(object, identifier(plan.missingKey));
   }
-  const sharedCall = call && !call.optional && !plan.hoisted && !captureReceiver && !plan.sealedCall
+  const sharedCall = call && !plan.importedReceiverRead && !call.optional && !plan.hoisted && !captureReceiver && !plan.sealedCall
     && isReusableReceiver(plan.recvIdent, { interveningEffects: true, ctx })
     // Passing this constructor as an argument makes a later pass import its whole family.
     && plan.branches.every(branch => !hasInheritedConstructorFamily(branch.ctorName));
@@ -1744,6 +1755,25 @@ export function renderCtorIdentityNarrow(plan, rawBranch, {
   }
   // The capture evaluates the receiver first. Replay the folded key once before either method lookup.
   const keyEffects = plan.guardedKeyEffects;
+  // The source already identifies the realm. Reading it preserves an uninitialized
+  // import; loading another realm entry just to compare constructors would initialize it.
+  if (plan.importedReceiverRead) {
+    const { entry, hintName } = plan.staticPure;
+    const value = invoke(identifier(injectImport(entry, hintName)), false);
+    const effects = (keyEffects ?? []).map(effect => embed(effect));
+    if (!plan.hoistInsideCapture) {
+      let receiver = captureReceiver ?? spellRecv();
+      if (plan.importedReceiverRead === 'coerce') {
+        // Get the binding before the key (TDZ), but reject an undefined default after the key.
+        if (effects.length) {
+          effects.unshift(assignmentExpression('=', spellRecv(), receiver));
+          receiver = spellRecv();
+        }
+        effects.push(assignmentExpression('=', objectPattern([]), receiver));
+      } else effects.unshift(receiver);
+    }
+    return effects.length ? sequenceExpression([...effects, value]) : value;
+  }
   if (keyEffects?.length) rawBranch = memberFromKeyName(spellRecv(), plan.key);
   let rawThis = null;
   if (plan.instanceFallback?.kind === 'instance') {
