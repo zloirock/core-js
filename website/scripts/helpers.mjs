@@ -58,15 +58,23 @@ export async function copyBabelStandalone(srcDir) {
   console.timeEnd('Copied Babel standalone');
 }
 
+// `docs/web/blog/` holds copied posts from `docs/` plus `.gitkeep` and generated `index.md`, so stale copies are removed
 export async function copyBlogPosts(srcDir) {
   console.log('Copying blog posts...');
   console.time('Copied blog posts');
   const fromDir = join(srcDir, 'docs/');
   const toDir = join(srcDir, 'docs/web/blog/');
-  const entries = await readdir(fromDir, { withFileTypes: true });
-  await Promise.all(entries
-    .filter(entry => entry.isFile())
-    .map(entry => cp(join(fromDir, entry.name), join(toDir, entry.name))));
+  const sourceEntries = await readdir(fromDir, { withFileTypes: true });
+  await mkdir(toDir, { recursive: true });
+  const targetEntries = await readdir(toDir, { withFileTypes: true });
+  const postNames = new Set(sourceEntries
+    .filter(entry => entry.isFile() && entry.name.endsWith('.md'))
+    .map(({ name }) => name));
+  // remove stale copies before writing so case-only renames do not unlink the new file on case-insensitive filesystems
+  await Promise.all(targetEntries
+    .filter(entry => entry.isFile() && entry.name.endsWith('.md') && entry.name !== 'index.md' && !postNames.has(entry.name))
+    .map(entry => rm(join(toDir, entry.name), { force: true })));
+  await Promise.all([...postNames].map(name => cp(join(fromDir, name), join(toDir, name))));
   console.timeEnd('Copied blog posts');
 }
 
