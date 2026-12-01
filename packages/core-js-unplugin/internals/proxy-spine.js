@@ -239,16 +239,15 @@ export default function createProxySpineChannel(ctx) {
     // source wrote on the hop - and with it the chain wrapper that spelled it
     if (plan.hoisted) memberClone.optional = false;
     const rawBranch = memberClone.optional || receiverCarriesOptional(memberClone) ? chainExpression(memberClone) : memberClone;
-    const liveArguments = plan.callInBranches ? new Set() : null;
-    // Arguments and continuation keys keep their own claims: the guard mark walks around them.
-    const tailClaims = new Set();
+    // Computed keys, call arguments and continuations keep their own polyfill claims.
+    const live = new Set();
     let replacement = guardChainNode(
       plan,
       rawBranch,
       plan.callInBranches ? parent : null,
       captureSource,
       undefined,
-      liveArguments,
+      live,
       { scope: metaPath.scope, path: metaPath, adapter, injectorState },
     );
     // the plan's continuation rides inside the live branch, the short-circuit is spelled once above
@@ -258,12 +257,12 @@ export default function createProxySpineChannel(ctx) {
       if (!plan.branchTail) replacement = renderGuardedChainTail(plan.chainTail, replacement, {
         cloneHost: node => {
           const key = cloneNode(node);
-          tailClaims.add(key);
+          live.add(key);
           return key;
         },
         cloneCall: (step, built) => {
           const call = { ...cloneNode(step), callee: built };
-          for (const argument of call.arguments) tailClaims.add(argument);
+          for (const argument of call.arguments) live.add(argument);
           return call;
         },
       });
@@ -283,7 +282,7 @@ export default function createProxySpineChannel(ctx) {
       const absent = renderSealedCallFallback(plan.sealedCall, {
         embed(argument) {
           const clone = cloneNode(argument);
-          tailClaims.add(clone);
+          live.add(clone);
           return clone;
         },
         deleted: !!plan.deleteHost,
@@ -313,7 +312,6 @@ export default function createProxySpineChannel(ctx) {
     // around - the captured receiver's own read, the re-emitted effectful prefix, the arguments of an
     // absorbed call (`(log.push("r"), M).groupBy` still owes `push` its dispatch, exactly as the
     // babel leg's prefix clones do)
-    const live = new Set([...liveArguments ?? [], ...tailClaims]);
     if (captureSource) live.add(captureSource);
     if (hopSource) live.add(hopSource);
     for (const expr of prefixClones) live.add(expr);

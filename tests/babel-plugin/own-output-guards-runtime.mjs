@@ -15,7 +15,57 @@ const { transformAsync } = requireBabel('@babel/core');
 const { check, finish } = createChecker('own-output-guards-runtime');
 const OPTIONS = { method: 'usage-pure', version: '4.0', targets: { ie: 11 } };
 const config = { configFile: false, babelrc: false, filename: 'input.mjs', plugins: [[babelPlugin, OPTIONS]] };
+const parameterSources = `function read(Array, C = Array) { return C.from([1]); }
+  function group(g) { return g?.Map.groupBy([1], String); }
+  read({ from(xs) { return xs; } }); group(globalThis);`;
+const shadowedErrors = `const events = [];
+  function read(C = Error) {
+    const Error = 1;
+    const RangeError = 1;
+    return C[(events.push(Error), 'isError')]?.(0).toString();
+  }
+  read(); read(RangeError);`;
+for (const [host, transform] of [
+  ['babel', async source => (await transformAsync(source, config)).code],
+  ['unplugin', source => createUnplugin(OPTIONS).transform(source, 'input.mjs')?.code ?? source],
+]) {
+  const guards = await transform(shadowedErrors);
+  check(`shadowed errors/${ host }/one comparison per constructor`, guards.match(/===/gu)?.length, 2);
+  check(`shadowed errors/${ host }/second pass`, await transform(guards), guards);
+  const call = await transform(shadowedErrors.replace('?.(0).toString()', '(0)'));
+  check(`shadowed errors/${ host }/ordinary call keeps method imports`, /\/actual\/range-error["']/u.test(call), false);
+  check(`shadowed errors/${ host }/ordinary call second pass`, await transform(call), call);
+  const direct = await transform(parameterSources);
+  check(`known realm/${ host }/direct static call`, /_Map(?:\.groupBy|\$groupBy)\(/u.test(direct), true);
+  const nullable = await transform(`${ parameterSources } group(null);`);
+  check(`earlier parameter/${ host }/no global Array.from`, nullable.includes('/actual/array/from'), false);
+  check(`nullable realm/${ host }/no unused Map imports`, /\/actual\/map["'/]/u.test(nullable), false);
+}
 const cases = [
+  [
+    'shadowed constructor comparator',
+    `export const effects = [];
+    function read(C = Array) {
+      const Array = 1;
+      return C[(effects.push(Array), 'from')]?.([8])[0];
+    }
+    export const r = [read(), read({ from() { return [this.n]; }, n: 29 })];`,
+    [8, 29],
+    [1, 1],
+    false,
+    false,
+  ],
+  [
+    'user constructor comparator',
+    `export const effects = [];
+    const other = { Array: { from: () => [29] } };
+    function read(C = Array) { return C === other.Array ? 23 : C.from([8])[0]; }
+    export const r = [read(), read(other.Array)];`,
+    [8, 23],
+    [],
+    false,
+    false,
+  ],
   ['guarded native receiver', `const { Map: { customY: r } } = (globalThis.window?.self);
     globalThis.Map = function PatchedMap() {}; export { r }; export const effects = [];`, 'native'],
   ['nested selection', `const { Array: { of } } = globalThis.setTimeout ? globalThis.window : globalThis.window;

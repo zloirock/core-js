@@ -17213,6 +17213,51 @@ function * generateParameterStaticSources() {
       function read({ value: { of } }, other) { log.push("body"); return of(7); }
       return read(choose() ? { value: Array } : { value: Array }, log.push("argument")); })()`,
   ), strip: false };
+  yield {
+    ...snippet('parameter-static-source/default-constructor',
+      `(() => { function read(C = Array) { return C.from([8])[0]; }
+        const custom = { value: 29, from() { log.push("custom"); return [this.value]; } };
+        function keyed(C = Array) { return C[(C = custom, log.push("key"), "from")]((log.push("arg"), [8]))[0]; }
+        let replace;
+        function call(C = Array) { replace = () => { C = { value: 99 }; }; return C.from([8])[0]; }
+        const getter = { value: 29, get from() { replace(); return custom.from; } };
+        return [read(), read(undefined), read(custom), keyed(), keyed(custom), call(getter), call()]; })()`),
+    strip: true,
+    isolated: true,
+  };
+  yield {
+    name: 'parameter-static-source/nullable-realm',
+    strip: true,
+    isolated: true,
+    code: `${ nativeErrorBrandImport }export const effects = [];
+      function read(g) {
+        return g?.[(effects.push("owner"), "RangeError")][(effects.push("key"), "isError")]((effects.push("arg"), 0));
+      }
+      const ctor = { get isError() { effects.push("method"); return function () { return this === ctor && 29; }; } };
+      const other = { get RangeError() { effects.push("get"); return ctor; } };
+      export const r = [read(null), read(other), read(globalThis)];`,
+  };
+  for (const [source, calls] of [
+    ['globalThis', 'read(null), read()'],
+    ['null', 'read(), read(globalThis)'],
+  ]) yield {
+    name: `parameter-static-source/realm-default/${ source }`,
+    strip: true,
+    isolated: true,
+    code: `${ nativeErrorBrandImport }export const effects = [];
+      function read(g = ${ source }) { return g?.RangeError.isError(0); }
+      export const r = [${ calls }, read({ RangeError: { n: 29, isError() { return this.n; } } })];`,
+  };
+  yield {
+    name: 'parameter-static-source/extracted-realm-method',
+    strip: true,
+    isolated: true,
+    code: `${ nativeErrorBrandImport }export const effects = [];
+      function read(g) { return g?.RangeError[(effects.push(Array.from([1])[0]), "isError")]; }
+      const absent = read(null);
+      const method = read(globalThis);
+      export const r = [absent, method(0)];`,
+  };
   yield { ...snippet(
     'parameter-static-source/member-pattern',
     '(() => { const box = { value: Array }; function read({ of }) { return of(7); } return read(box.value); })()',

@@ -70,6 +70,7 @@ import { pureImportSourceEntry, pureImportSubpath } from '../helpers/path-normal
 import {
   GET_ITERATOR_ENTRY,
   IS_ITERABLE_ENTRY,
+  NATIVE_STATIC_OWNERS,
   isKnownGlobalName,
   staticReceiverHint,
   SYMBOL_ITERATOR_PURE_RESULT,
@@ -96,6 +97,7 @@ import {
   provenRealmCallName,
 } from './destructure.js';
 import {
+  hasOwnStaticDefinition,
   hasStaticDefinitionKey,
   resolve as resolveBuiltIn,
 } from '../index.js';
@@ -122,6 +124,7 @@ import {
   foldableRealmHop,
   inlineCallHasObservableEffects,
   discardedIdentifierMayThrow,
+  keySideEffectsOnly,
   observablePrefixOperand,
   inlineCallProxyGlobalRoot,
   inlineCallReturnExpression,
@@ -211,14 +214,21 @@ function insideEmittedCtorGuardBranch(path, adapter, receiver, candidate = 'glob
     // An intervening test can assign the receiver before its alternate reads it.
     if (test?.type !== 'BinaryExpression' || test.operator !== '===') break;
     const side = test.left.name === receiver.name ? test.right : test.right.name === receiver.name ? test.left : null;
-    if (side?.type !== 'Identifier') break;
-    const binding = adapter.getBinding?.({ scope: up.scope, name: side.name, path: up, read: side });
-    if (binding) {
+    // Under a local shadow the comparator is an imported realm's property.
+    // Other known constructors can be tested inside this candidate's alternate.
+    const qualified = isMemberAccessNode(side);
+    const id = qualified ? side.object : side;
+    if (id?.type !== 'Identifier') break;
+    const binding = adapter.getBinding?.({ scope: up.scope, name: id.name, path: up, read: id });
+    if (qualified) {
+      if (binding?.polyfillHint !== 'globalThis') break;
+    } else if (binding) {
       if (guardComparatorName(binding.polyfillHint) === expected) return true;
-    } else {
-      if (!isKnownGlobalName(side.name) || isMutatedGlobalSlot(adapter, side.name, { node: side, path: up })) break;
-      if (side.name === expected) return true;
+      continue;
     }
+    const name = qualified ? staticMemberKeyName(side) : id.name;
+    if (!isKnownGlobalName(name) || isMutatedGlobalSlot(adapter, name, { node: side, path: up })) break;
+    if (name === expected) return true;
   }
   return false;
 }
@@ -1426,6 +1436,12 @@ export function harvestDiscardedReceiverSE(node, { scope, adapter, path }) {
   return prependChainAssignmentEffect(node, effects, chainAssignAt.at ?? effects.length);
 }
 
+// Supplied arguments and defaults describe the same parameter identifier.
+function parameterStaticSources(binding, path) {
+  const parameter = (binding.path ?? binding.declarationPath)?.node;
+  return sourceCensusFact(PARAMETER_STATIC_SOURCES, parameter?.type === 'AssignmentPattern' ? parameter.left : parameter, path);
+}
+
 // the meta of a MEMBER read: the resolved receiver (a global, a proxy chain, a static container, a
 // prototype navigation) crossed with the resolved key, its harvested side effects, and - for
 // usage-global - the reachable union of every other receiver x key pair the aliases can hold
@@ -1705,6 +1721,22 @@ function buildMemberMeta({ node, scope, adapter, path, resolveStaticKey = null, 
         guardedAliasHints: guardedRealms,
         captureGuardReceiver: true,
       });
+    }
+    // A caller can supply the realm to a parameter. Keep the actual constructor read:
+    // a different argument may have a getter or its own static method.
+    if (!objectName && !written && adapter.method === 'usage-pure' && isMemberAccessNode(classifyTarget)
+      && hasStaticDefinitionKey(key)) {
+      const root = unwrapRuntimeExpr(classifyTarget.object);
+      const owner = root?.type === 'Identifier' && staticMemberKeyName(classifyTarget);
+      if (NATIVE_STATIC_OWNERS.has(owner) && hasOwnStaticDefinition(owner, key) && !isMutatedGlobalSlot(adapter, owner)
+        && !adapter.isMutatedStatic?.(owner, key)) {
+        const binding = adapter.getBinding({ name: root.name, scope, path, read: root });
+        if (binding?.kind === 'param' && parameterStaticSources(binding, path)?.realmArgument) Object.assign(meta, {
+          guardedAliasHint: owner,
+          captureGuardReceiver: true,
+          guardedKeyEffects: keyEffects,
+        });
+      }
     }
     // A native constructor has no whole-value pure replacement. Keep the realm member read
     // and guard its static separately when the realm alias only has candidate values. the
@@ -2068,6 +2100,7 @@ export function planGuardedStaticNarrow({ memberNode, parent, meta, path, resolv
     decidedSelection: receiver === memberNode.object ? null : peelReceiverSequenceTail(memberNode.object),
     seqPrefix: captureReceiver ? [] : seqPrefix,
     staticPure: primary.staticPure,
+    guardedKeyEffects: meta.guardedKeyEffects,
     key: meta.key,
     isCallee,
     tagSubstitutions: tagged && parent.quasi?.expressions?.length > 0,
@@ -2420,12 +2453,11 @@ export function handleMemberExpressionNode({
         ? aliasWriteCtorNames({ name: guardIdent.name, scope, adapter, path, binding: guardedBinding, read: guardIdent }) : [])
         .filter(name => !hopBase || POSSIBLE_GLOBAL_OBJECTS.has(name));
       for (const name of iteratedObjects) if (!writeObjects.includes(name)) writeObjects.push(name);
-      if (guardedBinding?.kind === 'param' && !hopBase && adapter.method === 'usage-pure') {
-        const param = guardedBinding.path ?? guardedBinding.declarationPath;
-        for (const name of sourceCensusFact(PARAMETER_STATIC_SOURCES, param?.node, path)?.guarded ?? []) {
-          if (!isMutatedGlobalSlot(adapter, name) && !adapter.isMutatedStatic?.(name, meta?.key ?? staticMemberKeyName(node))
-            && !writeObjects.includes(name)) writeObjects.push(name);
-        }
+      const parameterOwners = guardedBinding?.kind === 'param' && !hopBase && adapter.method === 'usage-pure'
+        ? parameterStaticSources(guardedBinding, path)?.guarded : null;
+      if (parameterOwners) for (const name of parameterOwners) {
+        if (!isMutatedGlobalSlot(adapter, name) && !adapter.isMutatedStatic?.(name, meta?.key ?? staticMemberKeyName(node))
+          && !writeObjects.includes(name)) writeObjects.push(name);
       }
       // ... and when NOTHING registered an alias at all (`let M; if (c) M = globalThis.Map` -
       // the write's RHS resolves on its own, so the member channel swaps it and the registry
@@ -2437,13 +2469,12 @@ export function handleMemberExpressionNode({
       if (writeObjects.length) writeObjects = writeObjects.filter(name => !insideEmittedCtorGuardBranch(path, adapter, guardIdent, name));
       const guardedHint = writeObjects.includes(guardedBinding?.guardedAliasHint)
         ? guardedBinding.guardedAliasHint : writeObjects[0] ?? null;
-      // a SIDE-EFFECTING computed KEY stays raw: the guard's consequent replaces the whole member
-      // and would skip the key's effect on the taken path (native always evaluates it). a RECEIVER
-      // effect is not that - it runs once ahead of the test, where the source runs it, so the count
-      // that matters is what is left once the receiver's share is taken out
+      // Parameter guards capture the receiver before replaying a folded key. Other alias
+      // guards keep an effectful key in the source member.
       // ... and a member the source WRITES through (`A.from += x`, `A.from++`, `delete A.from`) is
       // no read the guard may split: its alternate would hold the write while the consequent drops it
-      if (guardedHint && (meta?.sideEffects?.length ?? 0) === (meta?.receiverEffectCount ?? 0)
+      const hasKeyEffects = (meta?.sideEffects?.length ?? 0) > (meta?.receiverEffectCount ?? 0);
+      if (guardedHint && (!hasKeyEffects || parameterOwners?.size)
         && !isMemberMutationContext(node, path.parentPath?.node, path.parentPath?.parentPath?.node)) {
         // an OPTIONAL member on an unknown receiver builds no meta at all - synthesize a
         // guard-only one so the pure callbacks still see the read (they render and return).
@@ -2457,11 +2488,15 @@ export function handleMemberExpressionNode({
           bailOnSideEffectKey: true,
           requireInitialized: true,
         });
+        // A caller can override a default with a getter that reassigns the parameter.
+        const capture = keptWrite || guardIdent?.type !== 'Identifier' || hasKeyEffects
+          || guardedBinding?.node?.type === 'AssignmentPattern' && !!parameterOwners?.size;
         if (key && meta) {
+          if (hasKeyEffects) meta.guardedKeyEffects = keySideEffectsOnly(meta.receiverEffectCount, meta.sideEffects);
           Object.assign(meta, {
             guardedAliasHint: guardedHint,
             guardedWriteObjects: writeObjects,
-            captureGuardReceiver: meta.captureGuardReceiver || keptWrite || guardIdent?.type !== 'Identifier',
+            captureGuardReceiver: meta.captureGuardReceiver || capture,
             ...hopBase ? { guardsRealmHopRun: true } : {},
           });
         } else if (key) {
@@ -2472,7 +2507,7 @@ export function handleMemberExpressionNode({
             placement: 'static',
             guardedAliasHint: guardedHint,
             guardedWriteObjects: writeObjects,
-            captureGuardReceiver: keptWrite || guardIdent?.type !== 'Identifier',
+            captureGuardReceiver: capture,
             ...hopBase ? { guardsRealmHopRun: true } : {},
             guardOnly: true,
           };
