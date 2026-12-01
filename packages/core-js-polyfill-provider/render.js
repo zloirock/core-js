@@ -33,7 +33,7 @@ import {
 } from './helpers/ast-patterns.js';
 import { observablePrefixElements, observablePrefixOperand, pureInstanceMethod } from './detect-usage/resolve.js';
 import { implementsPrototypeMethod, staticMethodType, staticMethodUsesReceiver, symbolStaticMeta } from './detect-usage/globals.js';
-import { hasInheritedConstructorFamily } from './index.js';
+import { hasInheritedConstructorFamily, resolve as resolveBuiltIn } from './index.js';
 import { PRIMITIVE_WRAPPERS } from './resolve-node-type/base.js';
 import { polyfillOrderComparator, sortByPolyfillOrder } from './plugin-options/inject.js';
 
@@ -128,10 +128,70 @@ export function renderInheritedStaticCall(meta, imported, args, embed) {
   return { call, effects: meta.inheritedReadEffects ?? meta.sideEffects };
 }
 
-// Preserve the source member and its call (including optional calls). Only an absent
-// static on the proven receiver receives the ponyfill. A supplied implementation keeps its
-// original receiver, and extracting the method leaves the imported function unbound.
-export function renderInheritedFallbackReceiver(meta, receiver, imported, invoked, { mintRef, keyEffect, optional, injectImport } = {}) {
+// Snapshot a data descriptor without invoking a getter installed on the builtin.
+export function renderNativeStaticDescriptor(owner, key, injectImport) {
+  const realm = identifier(injectImport('global-this', 'globalThis'));
+  const descriptor = identifier(injectImport('object/get-own-property-descriptor', 'Object$getOwnPropertyDescriptor'));
+  // Keep the native constructor even when another pass replaces named globals such as Promise.
+  const ctor = resolveBuiltIn({ kind: 'global', name: owner })?.desc.pure
+    ? callExpression(identifier(injectImport('reflect/get', 'Reflect$get')), [realm, literal(owner)])
+    : memberExpression(realm, identifier(owner));
+  return callExpression(descriptor, [logicalExpression('||', ctor, objectExpression([])), literal(key)]);
+}
+
+// A borrowed static reads the actual receiver once. Compare the value before the source
+// arguments run, keeping an extraction unbound and a call on its original receiver.
+function renderBorrowedStatic(meta, receiver, imported, call, { mintRef, keyEffect, optional, nativeStatic }) {
+  const { name, beforeRead, writers } = nativeStatic(meta.borrowedStatic, meta.key);
+  const original = identifier(name);
+  const method = identifier(mintRef());
+  const read = assignmentExpression('=', cloneNode(method), memberExpression(cloneNode(receiver), identifier(meta.key)));
+  const callable = binaryExpression('===', unaryExpression('typeof', cloneNode(method)), literal('function'));
+  const matches = logicalExpression('&&', logicalExpression('&&', callable, original),
+    binaryExpression('===', cloneNode(method), memberExpression(cloneNode(original), identifier('value'))));
+  let missing = binaryExpression('===', unaryExpression('typeof', cloneNode(receiver)), literal('function'));
+  if (writers.length) {
+    let masked;
+    for (const { name: binding, lexical } of writers) {
+      let same = binaryExpression('===', cloneNode(receiver), identifier(binding));
+      if (!lexical) {
+        // A later declaration may still be in its TDZ. Only the binding lookup goes inside the catch.
+        const block = blockStatement([{ type: 'ReturnStatement', argument: same }]);
+        const handler = { type: 'CatchClause', param: identifier('error'), body: blockStatement([]) };
+        same = callExpression(arrowFunctionExpression([], blockStatement([{ type: 'TryStatement', block, handler, finalizer: null }])), []);
+      }
+      masked = masked ? logicalExpression('||', masked, same) : same;
+    }
+    missing = logicalExpression('&&', missing, unaryExpression('!', logicalExpression('&&', masked,
+      binaryExpression('in', literal(meta.key), cloneNode(receiver)))));
+  }
+  const usePure = conditionalExpression(binaryExpression('===', read, voidZero()), missing, matches);
+  const selected = conditionalExpression(usePure, cloneNode(imported), cloneNode(method));
+  const prefix = keyEffect ? [keyEffect] : [];
+  if (beforeRead) prefix.push(beforeRead);
+  if (call && !optional && !call.optional) {
+    // Invoke even a user callable Proxy without reading call or bind from it.
+    const invoke = memberExpression(memberExpression(imported, identifier('call')), identifier('call'));
+    return { value: invoke, leadingArgs: [sequenceExpression([...prefix, selected]), receiver] };
+  }
+  if (call) {
+    prefix.push(assignmentExpression('=', cloneNode(method), selected),
+      conditionalExpression(binaryExpression('==', cloneNode(method), literal(null)), cloneNode(method),
+        bindMethodCall(imported, method, cloneNode(receiver))));
+  } else prefix.push(selected);
+  const value = sequenceExpression(prefix);
+  if (!optional) return { value };
+  // Keep the receiver's optional link in the original chain so it also skips any continuation.
+  const object = conditionalExpression(binaryExpression('==', cloneNode(receiver), literal(null)), voidZero(),
+    objectExpression([objectProperty(identifier(meta.key), value)]));
+  return { object, optional };
+}
+
+// A possible write keeps the source slot and its optional call. A borrowed method selects
+// its implementation from the actual receiver; extracting a method leaves it unbound.
+export function renderInheritedFallbackReceiver(meta, receiver, imported, invoked, options = {}) {
+  if (meta.borrowedStatic) return renderBorrowedStatic(meta, receiver, imported, invoked, options);
+  const { mintRef, keyEffect, optional, injectImport } = options;
   if (hostSlotNode(receiver).type === 'Super') {
     // Super itself performs the Get with the live this. Capture its result before arguments, and
     // leave nulls and non-callables in the native call position for optionality and error timing.
@@ -987,9 +1047,8 @@ export function varRequire(name, path) {
   return variableDeclaration('var', [variableDeclarator(identifier(name), callExpression(identifier('require'), [literal(path)]))]);
 }
 
-// A hoisted export can run before module evaluation. Resolve require outside the user's
-// function and memoize only after a successful load, including a falsy export.
-export function renderHoistedRequire(name, load) {
+// A hoisted export can run before module evaluation. Memoize the first successful load, including undefined.
+export function renderHoistedLoad(name, load) {
   const body = blockStatement([
     variableDeclaration('var', [variableDeclarator(identifier('value'), load)]),
     expressionStatement(assignmentExpression('=', identifier(name), returningFunction([], identifier('value')))),

@@ -265,6 +265,19 @@ export function programPrologueEndIndex(body) {
   return index;
 }
 
+// Generated bindings that depend on imports follow the leading import and require declarations.
+export function importHeaderEnd(body, from = programPrologueEndIndex(body)) {
+  let index = from;
+  let end = from;
+  while (index < body.length) {
+    const statement = body[index];
+    if (isTopLevelImportLike(statement)) end = ++index;
+    else if (isDirectiveStatement(statement) || isInitlessVarDecl(statement)) index++;
+    else break;
+  }
+  return end;
+}
+
 // indirect-require call: `require('m')`, `require?.('m')` (optional), `require('m').default`
 // (MemberExpression tail), `(0, require)('m')` / `((0, require))('m')` (SequenceExpression callee).
 // peel the outer wrappers oxc keeps but babel strips FIRST - a top-level optional require `require?.('m')`
@@ -4068,7 +4081,7 @@ function parameterPropertyTwin(synthCache, path, name, native = null, lookupScop
     if (!byName) synthCache.set(scope, byName = new Map());
     const property = node.params[index];
     const previous = byName.get(name);
-    if (previous && previous.node === property.parameter) return previous;
+    if (previous && previous.node === (property.parameter ?? property)) return previous;
     // Both parsers materialize every path for get('params'). Reuse this list for other
     // properties of the same constructor, verifying its owner and the current slot.
     const slots = parameterPropertySlots?.get(node.params);
@@ -4076,7 +4089,8 @@ function parameterPropertyTwin(synthCache, path, name, native = null, lookupScop
       slots.owner = cur;
       slots.paths = cur.get('params');
     }
-    const paramPath = (slots?.paths ?? cur.get('params'))[index]?.get('parameter');
+    const wrapper = (slots?.paths ?? cur.get('params'))[index];
+    const paramPath = property.parameter ? wrapper?.get('parameter') : wrapper;
     const writePaths = ownerWritePathIndex(cur);
     let constantViolations = [];
     for (const write of collectScopeReassignmentNodes(cur, name)) {
@@ -11216,6 +11230,47 @@ export function memberReadKeyName(member) {
   return privateNameSpelling(member?.property) ?? memberKeyName(member);
 }
 
+// Keep each read with its receiver. A dynamic key on an unrelated object says nothing about a class method.
+const programMethodReads = new WeakMap();
+export function classMethodReads(program, key) {
+  if (!program) return [];
+  let reads = programMethodReads.get(program);
+  if (!reads) {
+    programMethodReads.set(program, reads = new Map());
+    const callees = new WeakSet();
+    function record(name, node, receiver, called = false) {
+      if (!receiver) return;
+      const sites = reads.get(name);
+      const site = { node, receiver, called };
+      if (sites) sites.push(site);
+      else reads.set(name, [site]);
+    }
+    walkAstNodes({
+      root: program,
+      visit(node, parent) {
+        if (isCallShape(node)) {
+          const callee = unwrapRuntimeExpr(node.callee);
+          if (!callee) return;
+          callees.add(callee);
+          // Both descriptor extraction and Reflect.get can hand the function to another receiver.
+          const method = isMemberAccessNode(callee) && staticMemberKeyName(callee);
+          if (method === 'getOwnPropertyDescriptor' || method === 'get' && callee.object.name === 'Reflect') {
+            const name = node.arguments[1]?.value;
+            record(typeof name === 'string' ? name : null, node, node.arguments[0]);
+          }
+        } else if (isMemberAccessNode(node) && !isMemberWriteOnlyContext(node, parent)) {
+          record(privateNameSpelling(node.property) ?? staticMemberKeyName(node), node, node.object, callees.has(node));
+        } else if (node.type === 'ObjectPattern') {
+          const source = parent?.type === 'VariableDeclarator' ? parent.init
+            : parent?.type === 'AssignmentExpression' ? parent.right : parent?.params?.includes(node) && node;
+          for (const prop of node.properties) if (prop.key) record(foldedPropertyKeyName(prop), prop, source);
+        }
+      },
+    });
+  }
+  return key === null ? reads.get(null) ?? [] : reads.has(null) ? [...reads.get(key) ?? [], ...reads.get(null)] : reads.get(key) ?? [];
+}
+
 // can this object literal reach a `Symbol.iterator`, and so hand ITSELF to whatever iterates it
 // (`for (const x of o)`, `[...o]`)? the summary below is where that is decided - it already walks the
 // properties once for the method set, and the answer falls out of the same pass. this reader exists
@@ -11609,6 +11664,7 @@ export function methodReadsUsageCensus(method) {
 // wrappers forwarded) for receiver/call-result observations, and the module-top-level
 // flag for format detection.
 export function collectFileCensus(programNode, reducers, { entry = false } = {}) {
+  programMethodReads.delete(programNode);
   const previousKeys = objectPropertyKeys;
   // Reducers build their facts in stages, but the source property lists stay unchanged throughout.
   objectPropertyKeys = new WeakMap();
@@ -12264,13 +12320,20 @@ function getTSRuntimeBindings(scopeNode) {
   return cached;
 }
 
+// The ESTree scope crawler needs a plain AssignmentPattern for a defaulted parameter property.
+const unwrappedParameterProperties = new WeakSet();
+export function markUnwrappedParameterProperty(node) {
+  unwrappedParameterProperties.add(node);
+}
+
 // A constructor parameter property binds the constructor body but not a parameter decorator.
 // Inside an owned walk the slot index is valid across body rewrites. Outside it, inspect the live parameters.
-function parameterPropertyIndex(node, name) {
+export function parameterPropertyIndex(node, name) {
   const params = node?.params;
   if (!params?.length) return -1;
   function propertyName(param) {
-    return param?.type === 'TSParameterProperty' ? tsRuntimeBindingName(patternSlotTarget(param.parameter)) : undefined;
+    const value = param?.type === 'TSParameterProperty' ? param.parameter : unwrappedParameterProperties.has(param) && param;
+    return value ? tsRuntimeBindingName(patternSlotTarget(value)) : undefined;
   }
   if (parameterPropertySlots) {
     let slots = parameterPropertySlots.get(params);

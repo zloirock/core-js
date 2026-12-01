@@ -2478,6 +2478,10 @@ function createResolveNodeType(babelNodeType, t, {
     findNamespacedFunctionPath,
     findOverloadsForName,
     classCallableSlotReassigned: classFieldsCluster.classCallableSlotReassigned,
+    parameterPropertyMayChange: classFieldsCluster.parameterPropertyMayChange,
+    resolveClassContext,
+    thisAnchorIsProvable,
+    classAncestorPaths,
     classNamespaceDeclares: classFieldsCluster.classNamespaceDeclares,
   });
   ({
@@ -4922,6 +4926,10 @@ function createResolveNodeType(babelNodeType, t, {
         const descendants = cls && collectClassDescendantPaths(cls, program);
         if (descendants) for (const sub of descendants.paths) getClassBindingClosure(sub, program);
       }
+    },
+    classDescendantNodes(path) {
+      const cls = anchorPathScope(path);
+      return collectClassDescendantPaths(cls, findProgramPath(cls))?.nodes;
     },
     staticThisIsClosed(path) {
       const cls = anchorPathScope(path);

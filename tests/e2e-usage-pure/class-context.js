@@ -701,3 +701,32 @@ QUnit.test('class: a captured static precedes the constructor replacing it', ass
   assert.same(value[0], 6);
   assert.same(Bag.read(), 31);
 });
+
+QUnit.test('class: a method reads the field installed at its call', assert => {
+  class Base { items = 'xy'; }
+  class Rows extends Base {
+    first = this.last();
+    items = [37];
+    last() { return this.items.at(-1); }
+  }
+  const rows = new Rows();
+  assert.same(rows.first, 'y');
+  assert.same(rows.last(), 37);
+});
+
+QUnit.test('class: a function from a static getter uses its call receiver', assert => {
+  class Lists extends Array {
+    static get read() { return function () { return this.from([7]); }; }
+  }
+  let reads = 0;
+  const other = {
+    get from() {
+      reads++;
+      return function () { return this === other && 83; };
+    },
+  };
+  const read = Lists.read; // eslint-disable-line prefer-destructuring -- Capture the getter's function before calling it.
+  assert.true(Lists.read() instanceof Lists);
+  assert.same(read.call(other), 83);
+  assert.same(reads, 1);
+});

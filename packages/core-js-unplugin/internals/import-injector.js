@@ -10,12 +10,10 @@ import ImportInjectorState, {
   unwrapWriteOnlyGuardMemos,
 } from '@core-js/polyfill-provider/injector-base';
 import {
-  isInitlessVarDecl,
+  importHeaderEnd,
   emptyMemoActivationValue,
-  isTopLevelImportLike,
   programPrologueEndIndex,
   prologueEndIndex,
-  isDirectiveStatement,
   isGeneratedMemoDeclarator,
   markGeneratedMemoDeclarator,
   walkAstChildren,
@@ -130,23 +128,6 @@ export default class ImportInjector extends ImportInjectorState {
 // the flush over the injector state above (the provider base is a pure data sink; this
 // half renders it as nodes). globals and pure imports each canonically sorted through the
 // one polyfill-order comparator, the same order babel prints
-
-// the trailing edge of the leading import block AFTER the injected imports land - the
-// `var _ref;` block anchors there
-// the `var _ref;` anchor: the index PAST the leading import region, asked through the shared
-// region canon (`isTopLevelImportLike` + the directive / initless-var step-overs) so both legs
-// draw the same boundary - a re-export or an interspersed `var x;` must not truncate it
-function refAnchorIndex(body, from) {
-  let index = from;
-  let end = from;
-  while (index < body.length) {
-    const statement = body[index];
-    if (isTopLevelImportLike(statement)) end = ++index;
-    else if (isDirectiveStatement(statement) || isInitlessVarDecl(statement)) index++;
-    else break;
-  }
-  return end;
-}
 
 // The node currently occupying one edge recorded by the final-tree census.
 function occurrenceChildAt(parent, { keys, listKeys }, index) {
@@ -269,12 +250,14 @@ export function flushIntoProgram({ injector, program, refNames = [], renameOnly 
   // to the same minted family and must renumber with it - a dropped one would strand its slot
   const mintedRefNames = new Set([...refNames.map(entry => entry.name), ...renameOnly, ...refOrder]);
   const memoActivations = new WeakSet();
-  const varlessRefs = new Set(refNames.filter(entry => entry.varless).map(entry => entry.name));
-  const localRefs = localizeVarlessMemos(program, varlessRefs, (expression, refs) => {
-    const rendered = renderMemoActivation(expression, refs);
-    memoActivations.add(rendered.callee);
-    return rendered;
-  });
+  const localRefs = localizeVarlessMemos(program,
+    new Set(refNames.filter(entry => entry.varless).map(entry => entry.name)),
+    (expression, refs) => {
+      const rendered = renderMemoActivation(expression, refs);
+      memoActivations.add(rendered.callee);
+      return rendered;
+    });
+  injector.flushNativeStatics(program);
   const census = collectInjectorCensus(program, {
     mintedRefNames,
     pureNames: new Set(injector.pureImports.values()),
@@ -408,7 +391,7 @@ export function flushIntoProgram({ injector, program, refNames = [], renameOnly 
       const declarator = variableDeclarator(identifier(name));
       return owned ? markGeneratedMemoDeclarator(declarator) : declarator;
     }));
-    if (host === program) program.body.splice(refAnchorIndex(program.body, anchor + nodes.length), 0, declaration);
+    if (host === program) program.body.splice(importHeaderEnd(program.body, anchor + nodes.length), 0, declaration);
     // a function-host block anchors PAST its directive prologue (babel's scope.push slot)
     else host.body.splice(prologueEndIndex(host.body), 0, declaration);
   }

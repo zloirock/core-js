@@ -774,6 +774,7 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         adapter,
         resolveKey: sharedResolveKey,
         staticThisIsClosed: typeResolvers.staticThisIsClosed,
+        classDescendantNodes: typeResolvers.classDescendantNodes,
         descendantShadowsStatic: typeResolvers.descendantShadowsStatic,
         getInjector: () => injector,
         attachUnionExtras: attachMemberUnionExtras,
@@ -934,6 +935,8 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
       function replaceInheritedStatic(path, id, meta) {
         const callerPath = peelParenAndTSSlotPath(path);
         const callParent = callerPath.parentPath;
+        const call = (callParent?.isCallExpression() || callParent?.isOptionalCallExpression())
+          && callParent.node.callee === callerPath.node ? callParent.node : null;
         if (meta.inheritedFallbackOwner) {
           const keyEffect = meta.inheritedKeyEffect && hostSlot(path.node.property);
           if (keyEffect) path.get('property').replaceWith(t.stringLiteral(meta.key));
@@ -941,14 +944,16 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
             meta,
             hostSlot(path.node.object),
             id,
-            (callParent?.isCallExpression() || callParent?.isOptionalCallExpression()) && callParent.node.callee === callerPath.node,
+            call,
             {
               keyEffect,
               optional: path.node.optional,
               mintRef: () => generateRef(path.scope, path.node).name,
+              nativeStatic: (owner, key) => injector.nativeStaticCapture(owner, key, (entry, hint) => injectPureImport(entry, hint).name),
               injectImport: (entry, hint) => injectPureImport(entry, hint).name,
             },
           );
+          if (selection.leadingArgs) call.arguments.unshift(...selection.leadingArgs.map(estreeToBabel));
           if (selection.value) {
             path.replaceWith(estreeToBabel(selection.value));
             return;
@@ -958,15 +963,14 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
           else retypeDeadOptionalLinks(path);
           return;
         }
-        if ((callParent?.isCallExpression() || callParent?.isOptionalCallExpression())
-          && callParent.node.callee === callerPath.node) {
-          const { call, effects } = renderInheritedStaticCall(
+        if (call) {
+          const { call: replacement, effects } = renderInheritedStaticCall(
             meta,
             hostSlot(id),
-            callParent.node.arguments,
+            call.arguments,
             node => hostSlot(t.cloneNode(node)),
           );
-          callParent.replaceWith(withSideEffects(estreeToBabel(call), effects));
+          callParent.replaceWith(withSideEffects(estreeToBabel(replacement), effects));
         } else {
           peelParenAndTSSlotPath(path).replaceWith(withSideEffects(id, meta.inheritedReadEffects ?? meta.sideEffects));
         }

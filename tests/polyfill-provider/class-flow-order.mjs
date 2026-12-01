@@ -133,8 +133,86 @@ for (const [name, source, expected] of [
 
 // Field initialization observes only preceding own fields. An unknown key may collide
 // with a string name, while a symbol or a closed, different key cannot.
-for (const [name, source, expected] of [
+for (const [name, source, expected, plugins] of [
   ['base field before derived initializer', "class A { static x = 'a'; } class B extends A { static y = this.x.at(0); static x = []; }", 'string'],
+  ['parameter property', "class C { constructor(public text: string) {} } new C('x').text.at(0);", 'string', ['typescript']],
+  [
+    'escaped parameter property',
+    "declare function update(o: object): void; class C { constructor(public text: string) {} } const c = new C('x'); update(c); c.text.at(0);",
+    null,
+    ['typescript'],
+  ],
+  ['inherited parameter property', 'class B { constructor(public value: number[] = []) {} } class C extends B {} new C().value.at(0);', 'Array', ['typescript']],
+  ['parameter property is instance-only', "class C { static value = 's'; constructor(public value: number[]) {} } C.value.at(0);", 'string', ['typescript']],
+  ['method in early field', "class B { x = 'xy'; } class D extends B { y = this.read(); x = [37]; read() { return this.x.at(-1); } } new D();", 'string'],
+  ['method in later field', "class B { x = 'xy'; } class D extends B { x = [37]; y = this.read(); read() { return this.x.at(-1); } } new D();", 'Array'],
+  ['method at two positions', "class B { x = 'xy'; } class D extends B { y = this.read(); x = [37]; read() { return this.x.at(-1); } } new D().read();", null],
+  [
+    'ancestor writes a parameter property',
+    'class A { reset() { (this as any).x = [37]; } } class B extends A { constructor(public x: string) { super(); } }'
+      + " const b = new B('xy'); b.reset(); b.x.at(-1);",
+    null,
+    ['typescript'],
+  ],
+  [
+    'an exported instance can call the early method again',
+    "class B { get x() { return 'xy'; } } class D extends B { before = this.read(); x = [37]; read() { return this.x.at(-1); } }"
+      + ' export const d = new D();',
+    null,
+  ],
+  [
+    'indirect call from an early field',
+    "class B { x = 'xy'; } class D extends B { before = this.step(); x = [37]; step() { return this.read(); }"
+      + ' read() { return (() => this.x.at(-1))(); } } new D();',
+    'string',
+  ],
+  [
+    'a static getter runs before and after the field',
+    "class B { static x = 'xy'; } class D extends B { static before = this.last; static x = [37];"
+      + ' static get last() { return this.x.at(-1); } } D.last;',
+    null,
+  ],
+  [
+    'a base constructor calls an override before the derived field',
+    "class B { x = 'xy'; constructor() { this.read(); } read() {} } class D extends B { x = [37]; read() { return this.x.at(-1); } }"
+      + ' new D().read();',
+    null,
+  ],
+  [
+    'an unrelated computed key does not open the method',
+    "class B { x = 'xy'; } class D extends B { before = this.read(); x = [37]; read() { return this.x.at(-1); } }"
+      + ' export const pick = (xs, index) => xs[index]; new D();',
+    'string',
+  ],
+  [
+    'instance method calls a static reader after class evaluation',
+    "class B { static x = 'xy'; } class D extends B { static first = this.read(); static x = [37];"
+      + ' static read() { return this.x.at(-1); } run() { return D.read(); } } new D().run();',
+    null,
+  ],
+  [
+    'a setter calls the same reader after initialization',
+    "class B { x = 'xy'; } class D extends B { first = this.read(); x = [37]; read() { return this.x.at(-1); }"
+      + ' set touch(value) { this.last = this.read(); } } const d = new D(); d.touch = 1;',
+    null,
+  ],
+  [
+    'a setter calls the reader during initialization',
+    "class B { x = 'xy'; } class D extends B { before = (this.touch = 1); x = [37];"
+      + ' set touch(value) { this.last = this.read(); } read() { return this.x.at(-1); } } new D();',
+    null,
+  ],
+  [
+    'dynamic call through a constructor alias',
+    "class B { x = 'xy'; } class D extends B { first = this.read(); x = [37]; read() { return this.x.at(-1); } }"
+      + ' const Alias = D; function later(key) { return new Alias()[key](); }',
+    null,
+  ],
+  [
+    'a computed own field may replace a parameter property in downlevel output',
+    "function read(key: string) { class C { constructor(public x: string) {} [key] = [37]; } return new C('xy').x.at(0); }",
+    null, ['typescript'],
+  ],
   ['last initialized field', 'class C { x = []; y = this.x.at(0); }', 'Array'],
   ['unknown later field', "function f(key) { class C { x = []; [key] = 'a'; } return new C().x.at(0); }", null],
   ['known last field', "function f(key) { class C { [key] = 'a'; x = []; } return new C().x.at(0); }", 'Array'],
@@ -145,6 +223,6 @@ for (const [name, source, expected] of [
   const member = parser.pickPath(program, 'MemberExpression', path => path.node.property?.name === 'at');
   const type = parser.makeResolver().resolveNodeType(member.get('object'));
   check(label, type ? type.primitive ? type.type : type.constructor : null, expected);
-});
+}, plugins);
 
 finish();

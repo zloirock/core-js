@@ -20,6 +20,203 @@ await fs.ensureDir(TMP);
 const DIR = await fs.mkdtemp(path.join(TMP, 'class-static-'));
 const cases = [
   [
+    'borrowed-static-with-broken-native-of',
+    `class List extends Array { static other() { return this.of(2); } }
+    class Own extends List { static of() { return 61; } }
+    const read = List.other;
+    const foreign = new Proxy({}, {
+      has() { throw new RangeError('unexpected has'); },
+      getPrototypeOf() { throw new RangeError('unexpected prototype'); },
+      getOwnPropertyDescriptor() { throw new RangeError('unexpected descriptor'); },
+      get(_, key) { effects.push(key); return function () { return this === foreign && 83; }; }
+    });
+    const Other = globalThis.externalList;
+    const local = read.call(List);
+    const inherited = read.call(Other);
+    globalThis.replaceOf();
+    return [local instanceof List, local[0], inherited instanceof Other, inherited[0], read.call(foreign), read.call(Other), Own.other()];`,
+    [false, 2, false, 2, 83, 101, 61],
+    ['of'],
+    false,
+    [true, 2, true, 2, 83, 101, 61],
+    `Array.of = function (...values) { return values; };
+    globalThis.externalList = class extends Array {};
+    globalThis.replaceOf = () => { Array.of = function () { return this === globalThis.externalList && 101; }; };`,
+  ],
+  [
+    'borrowed-static-missing-constructor',
+    `class List extends Array { static read() { return this.from([4]); } }
+    const read = List.read;
+    function build() { return class extends List { static items = this.read(); }; }
+    const Sub = build();
+    const Other = globalThis.foreignCtor;
+    let borrowed;
+    try { const values = read.call(Other); borrowed = [values instanceof Other, values[0]]; }
+    catch (error) { borrowed = error.name; }
+    return [Sub.items instanceof Sub, Sub.items[0], borrowed];`,
+    [true, 4, 'TypeError'],
+    [],
+    true,
+    [true, 4, [true, 4]],
+    'global.foreignCtor = function Other() {};',
+  ],
+  [
+    'borrowed-static-optional-missing-receiver',
+    `class List extends Array { static read() { return this?.from?.((count++, [4])); } }
+    const read = List.read;
+    let count = 0;
+    const values = read.call(globalThis.foreignCtor);
+    const object = read.call({ get from() { effects.push('object'); } });
+    return [values?.[0] ?? null, object ?? null, read.call(null) ?? null, count];`,
+    [null, null, null, 0],
+    ['object'],
+    true,
+    [4, null, null, 1],
+    `global.foreignCtor = new Proxy(function Other() {}, {
+      has() { throw new RangeError(); },
+      getPrototypeOf() { throw new RangeError(); },
+      getOwnPropertyDescriptor() { throw new RangeError(); }
+    });`,
+  ],
+  [
+    'borrowed-static-get-before-arguments',
+    `class List extends Array {
+      static read() { return this.from; }
+      static run(arg) { return this.from(arg()); }
+      static maybe(arg) { return this.from?.(arg()); }
+    }
+    const { read, run, maybe } = List;
+    const fn = new Proxy(function (n) { return this === other && n; }, { get() { throw new RangeError(); } });
+    let method = fn;
+    const other = { get from() { effects.push('get'); return method; } };
+    const arg = () => { effects.push('arg'); return 7; };
+    const same = read.call(other) === fn;
+    const value = run.call(other, arg);
+    method = 0;
+    let caught;
+    try { maybe.call(other, arg); } catch (error) { caught = error.name; }
+    method = null;
+    return [same, value, caught, maybe.call(other, arg) === undefined];`,
+    [true, 7, 'TypeError', true],
+    ['get', 'get', 'arg', 'get', 'arg', 'get'],
+  ],
+  [
+    'borrowed-static-overlapping-instance-key',
+    `class Table extends Object { static read(value) { return this.entries(value); } }
+    const read = Table.read;
+    const other = new Proxy({}, {
+      getPrototypeOf() { throw new RangeError('unexpected prototype'); },
+      get(_, key) { effects.push(key); return function (v) { return this === other && v; }; }
+    });
+    return read.call(other, 7);`,
+    7,
+    ['entries'],
+  ],
+  [
+    'borrowed-static-wrapped-this',
+    `class List extends Array {
+      static make() { return (this as typeof List).from([4]); }
+      static ofOne() { return (this).of(5); }
+    }
+    const { make, ofOne } = List;
+    const result = make.call(List);
+    return [result instanceof List, result[0], ofOne.call({ of(n) { return n; } })];`,
+    [true, 4, 5],
+    [],
+  ],
+  [
+    'borrowed-static-noncallable-with-accessor-descriptor',
+    `class List extends Array { static read() { return this.of; } }
+    const read = List.read;
+    const other = { get of() { effects.push('get'); return 0; } };
+    globalThis.watchDescriptor(effects);
+    try { return read.call(other); } finally { globalThis.restoreDescriptor(); }`,
+    0,
+    ['get'],
+    false,
+    0,
+    `Object.defineProperty(Array, 'of', { configurable: true, get() { return 4; } });
+    globalThis.watchDescriptor = effects => Object.defineProperty(Object.prototype, 'value', {
+      configurable: true, get() { effects.push('descriptor'); throw new RangeError(); }
+    });
+    globalThis.restoreDescriptor = () => { delete Object.prototype.value; };`,
+  ],
+  [
+    'borrowed-static-explicit-undefined',
+    `class List extends Array { static read() { return this.from([4]); } }
+    const read = List.read;
+    List.from = undefined;
+    try { read.call(List); } catch (error) { return error.name; }`,
+    'TypeError',
+    [],
+  ],
+  [
+    'borrowed-static-visible-subclass-write',
+    `const Base = class extends Array { static read() { return this.from([4]); } };
+    const f = Base.read;
+    class Field extends Base { static from = undefined; }
+    class Assigned extends Base {}
+    function check(C) { try { return f.call(C)[0]; } catch (error) { return error.name; } }
+    const before = check(Assigned);
+    Assigned.from = Base.from = undefined;
+    return [before, check(Assigned), check(Field), check(Base), check({ from() { return [83]; } })];`,
+    [4, 'TypeError', 'TypeError', 'TypeError', 83],
+    [],
+  ],
+  [
+    'borrowed-static-while-subclass-is-initializing',
+    `class Base extends Array { static read() { return this.from([4]); } }
+    const borrow = Base.read;
+    function check(C) { try { return borrow.call(C)[0]; } catch (error) { return error.name; } }
+    const early = check(globalThis.otherConstructor);
+    class Sub extends Base { static from = undefined; static initial = check(this); }
+    return [early, Sub.initial, check(Sub)];`,
+    ['TypeError', 'TypeError', 'TypeError'],
+    [],
+    true,
+    [4, 'TypeError', 'TypeError'],
+    `global.otherConstructor = new Proxy(function Other() {}, {
+      has() { throw new RangeError(); },
+      getOwnPropertyDescriptor() { throw new RangeError(); },
+      getPrototypeOf() { throw new RangeError(); }
+    });`,
+  ],
+  [
+    'borrowed-static-computed-subclass-field',
+    `class Base extends Array { static read() { return this.from([4]); } }
+    const borrow = Base.read;
+    const key = globalThis.borrowedFieldKey;
+    class Sub extends Base {
+      static [key] = undefined;
+      static first = (() => { try { return this.read()[0]; } catch (error) { return error.name; } })();
+    }
+    return [Sub.first, borrow.call({ from() { return 83; } })];`,
+    ['TypeError', 83],
+    [],
+    true,
+    ['TypeError', 83],
+    "global.borrowedFieldKey = 'from';",
+  ],
+  [
+    'borrowed-static-through-recorded-arguments',
+    `class List extends Array { static read() { return this.from([4]); } }
+    function hold(C) { return C.read; }
+    function pick({ read }) { return read; }
+    const other = { from() { return this === other && 83; } };
+    return [hold(List).call(other), pick(List).call(other), Reflect.get(List, 'read').call(other)];`,
+    [83, 83, 83],
+    [],
+  ],
+  [
+    'borrowed-static-native-promise',
+    `class P extends Promise { static run(fn) { return this.try(fn); } }
+    const run = P.run;
+    const owner = { get try() { effects.push('get'); return function () { return this === owner && 83; }; } };
+    return run.call(owner, () => 1);`,
+    83,
+    ['get'],
+  ],
+  [
     'selected-static-before-and-after-install',
     `export const effects = [];
     const pickMap = globalThis.useMap;
@@ -2499,6 +2696,35 @@ try {
   for (const [host, output] of [['babel', producerBabel.code], ['unplugin', producerUnplugin]]) {
     check(`${ host }/exported alias carries inherited statics`, /["']@core-js\/pure\/actual\/range-error["']/u.test(output), true);
   }
+  const cycleSource = `import './borrower.mjs';
+    export function make() { class C extends Array { static read() { return this.of(2); } } return [C, C.read]; }
+    export function borrowTry() { class P extends Promise { static run(fn) { return this.try(fn); } } return P.run; }
+    export function borrowEntries() { class C extends Object { static read(x) { return this.entries(x); } } const read = C.read; return read; }`;
+  for (const [host, transform] of [
+    ['babel', async (code, options = OPTIONS) => (await transformAsync(code, { configFile: false, babelrc: false, plugins: [[babelPlugin, options]] })).code],
+    ['unplugin', (code, options = OPTIONS) => createUnplugin(options).transform(code, 'input.mjs', 'pre')?.code ?? code],
+  ]) {
+    const output = await transform(cycleSource);
+    check(`${ host }/borrowed static during module initialization second pass`, await transform(output), output);
+    const requires = { ...OPTIONS, importStyle: 'require' };
+    const cjs = await transform(cycleSource, requires);
+    check(`${ host }/borrowed static with hoisted require second pass`, await transform(cjs, requires), cjs);
+    await fs.outputFile(path.join(DIR, 'producer.mjs'), output);
+    await fs.outputFile(path.join(DIR, 'borrower.mjs'), `import { borrowTry, make } from './producer.mjs';
+      const [C, read] = make();
+      const Other = globalThis.otherList;
+      globalThis.early = [read.call(C) instanceof C, read.call(Other) instanceof Other];
+      globalThis.earlyTry = borrowTry().call(Promise, () => 42);
+      Array.of = () => 101;`);
+    const main = path.join(DIR, 'start-borrow.mjs');
+    await fs.outputFile(main, `Array.of = (...values) => values; globalThis.otherList = class extends Array {};
+      Promise.try = () => -8;
+      const { borrowTry, make } = await import('./producer.mjs');
+      const late = make()[1].call(globalThis.otherList);
+      export const r = [...globalThis.early, late, await globalThis.earlyTry, await borrowTry().call(Promise, () => 43)];
+      export const effects = [];`);
+    check(`${ host }/borrowed statics during module initialization`, await runInWorker(main, { strip: false }), 'OK|[true,true,101,42,43]|[]');
+  }
   for (const name of ['inherited-static-key-before-lookup', 'inherited-static-skips-logical-install', 'inherited-static-wrapped-receiver']) {
     const directory = path.join(import.meta.dirname, '../transpiler-fixtures/usage-pure', name);
     const source = await fs.readFile(path.join(directory, 'input.mjs'), 'utf8');
@@ -2520,10 +2746,10 @@ try {
     const source = scenarioSource(body.startsWith('export ') ? body : `export const effects = []; export const r = (() => { ${ body } })();`);
     // These targets already supply Promise and globalThis but still need the requested static.
     const modernSuper = name === 'inherited-native-base-super' || name === 'inherited-native-base-super-receiver';
-    const chrome100 = name === 'promise' || modernSuper;
+    const chrome100 = name === 'promise' || name === 'borrowed-static-native-promise' || modernSuper;
     const options = chrome100 ? { ...OPTIONS, targets: { chrome: 100 } } : OPTIONS;
-    const typed = name === 'wrapped-class' || name === 'inherited-captured-check-as' || name === 'spread-installer-wrapped-operand'
-      || name === 'wrapped-static-function-typed';
+    const typed = name === 'wrapped-class' || name === 'borrowed-static-wrapped-this' || name === 'inherited-captured-check-as'
+      || name === 'spread-installer-wrapped-operand' || name === 'wrapped-static-function-typed';
     const filename = typed ? 'input.ts' : 'input.mjs';
     const babelOptions = {
       filename,
@@ -2536,7 +2762,11 @@ try {
     const plugin = createUnplugin(options);
     const pre = plugin.transform(source, filename, 'pre')?.code ?? source;
     const post = plugin.transform(pre, filename, 'post')?.code ?? pre;
-    if (name === 'loop-install-wrapped-first-owner') {
+    if (name === 'borrowed-static-visible-subclass-write') {
+      for (const [host, output] of [['babel', babel], ['unplugin', pre]]) {
+        check(`${ name }/${ host } preserves catch bindings for ES2015`, /\bcatch\s*\{/u.test(output), false);
+      }
+    } else if (name === 'loop-install-wrapped-first-owner') {
       for (const [host, output] of [['babel', babel], ['unplugin', pre]]) {
         check(`${ name }/${ host } guaranteed install`, output.includes('@core-js/pure/actual/array/from'), false);
       }

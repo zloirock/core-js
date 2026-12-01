@@ -31,6 +31,7 @@ import {
   cachedContainerPaths,
   classBodyMemberPaths,
   classDefinitionTimePaths,
+  parameterPropertyIndex,
   forEachPatternWriteMember,
   hasDeferredContextAncestor,
   writeSitsInEarlySlot,
@@ -452,6 +453,7 @@ export function createClassFields({
   function declaresInstanceMember(classPath, fieldName) {
     for (const bodyMember of classBodyMemberPaths(classPath)) {
       const { node } = bodyMember;
+      if (node?.kind === 'constructor' && parameterPropertyIndex(node.value ?? node, fieldName) !== -1) return true;
       if (node && !node.static && node.type !== 'StaticBlock' && declaresPossibleShadow(node, fieldName)) return true;
     }
     return false;
@@ -1237,6 +1239,15 @@ export function createClassFields({
     installedMethodWriteReceiver,
     resolveClassFieldType,
     classCallableSlotReassigned,
+    parameterPropertyMayChange(member, name) {
+      const owner = member.parentPath.parentPath;
+      if (classBindingName(owner)) {
+        const values = collectClassFieldCandidates(member, name, true);
+        return values?.length !== 1;
+      }
+      const program = findProgramPath(owner);
+      return !program || getClassInstanceClosure(owner, program, true) === null || slotWriteSeen(member, name);
+    },
     callableSlotReassigned,
     resolveObjectFieldFlow,
     staticFieldShadowable,
