@@ -476,6 +476,9 @@ const base = {
   'import/export': ERROR,
   // ensure all imports appear before other statements
   'import/first': ERROR,
+  // ensure named imports correspond to a named export of the imported file:
+  // a transpiled test bundle reads a missing one as `undefined` without an error
+  'import/named': ERROR,
   // enforce a newline after import statements
   'import/newline-after-import': ERROR,
   // forbid import of modules using absolute paths
