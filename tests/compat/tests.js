@@ -2072,6 +2072,35 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     return Int8Array.prototype.reverse;
   }],
   'es.typed-array.set': [ARRAY_BUFFER_VIEWS_SUPPORT, function () {
+    function corruptsOverlap(target, source) {
+      source[2] = 1;
+      target.set(source, 1);
+      return target[3] !== 1;
+    }
+    var buffer = new ArrayBuffer(4);
+    if (corruptsOverlap(new Int8Array(buffer), new Uint8Array(buffer, 0, 3))) return false;
+    var memory, other;
+    if (GLOBAL.SharedArrayBuffer) {
+      buffer = new GLOBAL.SharedArrayBuffer(8);
+      if (corruptsOverlap(new Int8Array(buffer), new Uint8Array(buffer, 0, 3))) return false;
+      if (GLOBAL.SharedArrayBuffer.prototype.grow) {
+        var growable = new GLOBAL.SharedArrayBuffer(4, { maxByteLength: 8 });
+        if (corruptsOverlap(new Int8Array(growable), new Int8Array(growable, 0, 3))) return false;
+      }
+      if (GLOBAL.structuredClone) {
+        other = GLOBAL.structuredClone(buffer);
+        if (corruptsOverlap(new Uint16Array(buffer), new Uint8Array(other, 0, 3))) return false;
+      }
+    }
+    if (GLOBAL.WebAssembly && GLOBAL.WebAssembly.Memory) try {
+      memory = new GLOBAL.WebAssembly.Memory({ initial: 1, maximum: 2, shared: true });
+    } catch (error) { /* empty */ }
+    if (memory && !(memory.buffer instanceof ArrayBuffer)) {
+      buffer = memory.buffer;
+      if (corruptsOverlap(new Int8Array(buffer), new Uint8Array(buffer, 0, 3))) return false;
+      memory.grow(1);
+      if (corruptsOverlap(new Uint16Array(buffer), new Uint8Array(memory.buffer, 0, 3))) return false;
+    }
     var array = new Uint8ClampedArray(3);
     array.set(1);
     array.set('2', 1);

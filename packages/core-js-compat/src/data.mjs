@@ -2477,11 +2477,14 @@ export const data = {
     safari: '10.0',
   },
   'es.typed-array.set': {
-    chrome: '95',   // '26',
-    // edge: '13',  // proper in Chakra Edge 13, but buggy in Chromium < 95
+    // V8 and JavaScriptCore corrupt overlapping typed arrays on shared memory:
+    // https://issues.chromium.org/issues/592152487 and https://bugs.webkit.org/show_bug.cgi?id=333763
+    // WebKit before Safari 15.4 also corrupts them on ordinary buffers: https://bugs.webkit.org/show_bug.cgi?id=233905
+    // chrome: '95',   // '26',
+    // edge: '13',     // proper in Chakra Edge 13, but buggy in Chromium
     firefox: '54',  // '15',
     hermes: '0.1',
-    safari: '14.0', // '7.1',
+    // safari: '14.0', // '7.1',
   },
   'es.typed-array.slice': {
     chrome: '45',

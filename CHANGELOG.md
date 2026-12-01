@@ -143,6 +143,8 @@
   - Added missed detection of native `DataView` constructor accepting a negative `byteLength` and rejecting a non-integer `byteOffset` in V8 ~ Chrome 50-53
   - Fixed polyfills for `ArrayBuffer.prototype.slice` (when `end` is omitted or `undefined`), `DataView.prototype.{ getFloat16, setFloat16, getUint8Clamped, setUint8Clamped }` and `%TypedArray%.prototype.{ set, slice, subarray }` in NodeJS 0.11.0 - 0.11.3, where native methods are own properties of instances and could shadow the typed array polyfills
   - Added missed detection of native `%TypedArray%.prototype.slice` returning a view on the source buffer instead of a copy in [Rhino 1.8](https://github.com/mozilla/rhino/pull/1905)
+  - Fixed the `%TypedArray%.prototype.set` polyfill overwriting source elements when copying between overlapping views of the same buffer
+  - Added workarounds for `%TypedArray%.prototype.set` corrupting data when copying between overlapping views in [WebKit before Safari 15.4](https://bugs.webkit.org/show_bug.cgi?id=233905), between views of different wrappers of the same shared memory in [JavaScriptCore](https://bugs.webkit.org/show_bug.cgi?id=333763), and on shared memory in [V8](https://issues.chromium.org/issues/592152487), including growable `SharedArrayBuffer`s
   - Added missed detection of native `%TypedArray%.prototype.with` converting the value with `ToNumber` instead of `ToBigInt` on `BigInt` arrays in [Rhino 1.9](https://github.com/mozilla/rhino/pull/2467)
   - Fixed polyfilled typed array methods theoretically rejecting native `Float16Array` instances, including `%TypedArray%.prototype.with`
   - Added missed detection of [`Uint8Array.prototype.{ setFromBase64, toBase64, toHex }` throwing on resizable buffers in V8 ~ Chrome < 144](https://issues.chromium.org/issues/454630441)
@@ -286,6 +288,7 @@
     - `DataView` marked as properly supported from Chrome 54 and NodeJS 7.0 instead of Chrome 26 and NodeJS 0.11.0 because of the arguments conversion bug above, and from Edge 15, FF51, Rhino 1.9.0 and Safari 10.0 instead of Edge 12, FF15, Rhino 1.7.13 and Safari 7.1 and no longer marked as supported in IE because of missing `DataView.prototype[@@toStringTag]`
     - `%TypedArray%.prototype.fill` marked as properly supported from Chrome 59 because Chrome 58 converts the value once per element ([V8 fix](https://github.com/v8/v8/commit/2b1b32253bd4f0d6d97ae6c804d8e66eb1bfd07b))
     - `%TypedArray%.prototype.{ indexOf, lastIndexOf }` marked as properly supported from [Chrome 51](https://github.com/v8/v8/commit/8798ef2d1c254c2d1898a6dd56bf98ddfd60cce5), [Firefox 47](https://bugzilla.mozilla.org/show_bug.cgi?id=1242043) and NodeJS 6.5
+    - `%TypedArray%.prototype.set` no longer marked as supported in V8-based engines, Safari / iOS and Bun because of the overlapping view bugs above
     - `Uint8Array.prototype.{ toBase64, toHex }` marked as properly supported from Chrome 144 instead of 140 because of failures on views of resizable buffers
     - `Uint8Array.prototype.setFromBase64` no longer marked as supported in V8-based engines, Safari / iOS and Bun because of the decoding bugs above
   - `Number` and `Math`
@@ -339,7 +342,6 @@
       - [1.9.0](https://github.com/mozilla/rhino/pull/1980) and later for `Promise.withResolvers`
       - Marked `Array.fromAsync` and `%TypedArray%.prototype.with` as unsupported
       - Include the array, string, `Map` and `Set` iterator polyfills so their native iterators inherit the iterator helpers
-    - Fixed Safari compat data: `%TypedArray%.prototype.set` marked as supported from Safari 14.0
   - Version mappings and data inheritance
     - Mapped Safari 14.1.1 to iOS 14.6 and Safari 14.1.2 to iOS 14.7
     - **Added [Yandex Browser for Android](https://github.com/web-platform-dx/baseline-browser-mapping#list-of-downstream-browsers) compat data mapping**, allowed `yandex-android` target in `core-js-compat` / `core-js-builder`, [#1590](https://github.com/zloirock/core-js/pull/1590)
