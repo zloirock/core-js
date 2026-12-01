@@ -3519,6 +3519,11 @@ export function escapedCtorReferencesReducer({
   const nonCalleeNameUses = new Set();
   // the function-likes whose parameters wait for the whole-walk verdict below
   const parameterHosts = new Map();
+  const parameterNames = new WeakMap();
+  function namesOfParameters(host) {
+    if (!parameterNames.has(host)) parameterNames.set(host, collectParamBindingNames(host.params));
+    return parameterNames.get(host);
+  }
   const closedParameterHosts = new WeakSet();
   // the functions that bind a `this` some expression reads: a receiver an invoker hands one of them
   // reaches whatever it does with that `this`
@@ -4944,7 +4949,6 @@ export function escapedCtorReferencesReducer({
     const roots = RECORDED_MUTATION_ROOTS.get(programNode);
     if (roots && 'spreadCallers' in roots) roots.spreadCallers = callsTo;
     const waiting = new Map();
-    const parameterNames = new WeakMap();
     // A writer whose actual argument names a closed caller's parameter can precede
     // that caller in declaration order. Wake it once the caller's pairs have been recorded.
     function revisit(host) {
@@ -4957,8 +4961,7 @@ export function escapedCtorReferencesReducer({
       if (id?.type !== 'Identifier') return false;
       const owner = declarations.resolve(id.name, referenceScopes.get(id) ?? []);
       if (!callsTo.has(owner)) return false;
-      if (!parameterNames.has(owner)) parameterNames.set(owner, collectParamBindingNames(owner.params));
-      if (!parameterNames.get(owner)?.has(id.name)) return false;
+      if (!namesOfParameters(owner)?.has(id.name)) return false;
       if (closedParameterHosts.has(owner)) return true;
       let writers = waiting.get(owner);
       if (!writers) {
@@ -5903,13 +5906,19 @@ export function escapedCtorReferencesReducer({
     }
     return null;
   }
+  function parameterRealmName(argument) {
+    const value = unwrapRuntimeExpr(argument);
+    return value?.type === 'Identifier' && POSSIBLE_GLOBAL_OBJECTS.has(value.name)
+      && !optedOutNodes?.has(argument) && !optedOutNodes?.has(value) && classifyRealmReference(value) === 'proven' ? value.name : null;
+  }
   function noteStaticArgument(param, name, replaceable = false) {
-    if (replaceable && param?.type === 'AssignmentPattern') param = param.left;
+    if (param?.type === 'AssignmentPattern') param = param.left;
     if (param?.type !== 'Identifier' || !name) return;
     const slot = nodePositionKey(param) ?? param;
     if (!parameterSources.has(slot)) parameterSources.set(slot, { guarded: new Set() });
     const source = parameterSources.get(slot);
-    source.guarded?.add(name);
+    if (POSSIBLE_GLOBAL_OBJECTS.has(name)) source.realmArgument = true;
+    else source.guarded?.add(name);
     if (replaceable) {
       census.possibleWriterSources = possibleWriterSources;
       writerParamNames.add(param.name);
@@ -5984,6 +5993,8 @@ export function escapedCtorReferencesReducer({
       let guarded;
       for (const [index, param] of dropLeadingThisParam(fn.params).entries()) {
         const argument = resolveCallArgument(args, index);
+        const realm = parameterRealmName(argument);
+        if (realm) noteStaticArgument(param, realm);
         const direct = staticArgumentOwner(argument);
         const possible = writer && staticArgumentOwner(argument, true);
         // Only a call passing a static owner can use its enclosing guards.
@@ -7250,6 +7261,14 @@ export function escapedCtorReferencesReducer({
       const outside = !declarations.declares(name, scopes);
       const paramIndex = host ? dropLeadingThisParam(host.params ?? []).indexOf(parameter) : -1;
       const landing = root && !outside ? aliasWriteLanding(root, name) : null;
+      // A caller can override the default. It supplies a guarded candidate, never a proven constructor.
+      if (defaultValue && paramIndex >= 0) {
+        const owner = parameterRealmName(value) ?? staticArgumentOwner(value);
+        // A default sees the other parameters, even though it cannot see body declarations.
+        if (owner && namesOfParameters(host)?.has(runtimeChainRoot(peelCalleeValue(value))?.name) === false) {
+          noteStaticArgument(parameter, owner);
+        }
+      }
       if (paramIndex >= 0 && (defaultValue && closedParameterHosts.has(host)
         || parameterMemberUses(host, paramIndex, referencesArguments(host))?.writesOnly)) kept.add(value);
       else if (outside || landing === 'outside' || (defaultValue && bareReadRefs.has(name))) {

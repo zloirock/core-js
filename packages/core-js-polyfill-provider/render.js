@@ -33,6 +33,7 @@ import {
 } from './helpers/ast-patterns.js';
 import { observablePrefixElements, observablePrefixOperand, pureInstanceMethod } from './detect-usage/resolve.js';
 import { implementsPrototypeMethod, staticMethodType, staticMethodUsesReceiver, symbolStaticMeta } from './detect-usage/globals.js';
+import { hasInheritedConstructorFamily } from './index.js';
 import { PRIMITIVE_WRAPPERS } from './resolve-node-type/base.js';
 import { polyfillOrderComparator, sortByPolyfillOrder } from './plugin-options/inject.js';
 
@@ -1720,7 +1721,9 @@ export function renderCtorIdentityNarrow(plan, rawBranch, {
     return memberExpression(object, identifier(plan.missingKey));
   }
   const sharedCall = call && !call.optional && !plan.hoisted && !captureReceiver && !plan.sealedCall
-    && isReusableReceiver(plan.recvIdent, { interveningEffects: true, ctx });
+    && isReusableReceiver(plan.recvIdent, { interveningEffects: true, ctx })
+    // Passing this constructor as an argument makes a later pass import its whole family.
+    && plan.branches.every(branch => !hasInheritedConstructorFamily(branch.ctorName));
   function invoke(callee, raw, receiver = null) {
     if (!call || sharedCall) return callee;
     const optional = raw && !!call.optional;
@@ -1739,6 +1742,9 @@ export function renderCtorIdentityNarrow(plan, rawBranch, {
     if (optional) built = chainExpression(built);
     return plan.branchTail && plan.deleteHost ? unaryExpression('delete', built) : built;
   }
+  // The capture evaluates the receiver first. Replay the folded key once before either method lookup.
+  const keyEffects = plan.guardedKeyEffects;
+  if (keyEffects?.length) rawBranch = memberFromKeyName(spellRecv(), plan.key);
   let rawThis = null;
   if (plan.instanceFallback?.kind === 'instance') {
     const pure = plan.instanceFallback;
@@ -1780,6 +1786,7 @@ export function renderCtorIdentityNarrow(plan, rawBranch, {
     const method = identifier(injectImport(branch.staticPure.entry, branch.staticPure.hintName));
     return conditionalExpression(test, invoke(method, false), alternate);
   }, fallback);
+  const keyed = keyEffects?.length ? sequenceExpression([...keyEffects.map(effect => embed(effect)), guard]) : guard;
   if (sharedCall) {
     // Borrow call from the imported method when possible. A static value such as Symbol.iterator
     // cannot supply it; a fresh function still lets both branches evaluate their arguments first.
@@ -1789,11 +1796,11 @@ export function renderCtorIdentityNarrow(plan, rawBranch, {
     return cloneCall(
       call,
       memberExpression(invokeMethod, identifier('call')),
-      [guard, spellRecv(), ...call.arguments.map(arg => embed(arg, 'argument'))],
+      [keyed, spellRecv(), ...call.arguments.map(arg => embed(arg, 'argument'))],
       false,
     );
   }
-  return captureReceiver ? renderCapturedReceiver(spellRecv(), captureReceiver, guard) : guard;
+  return captureReceiver ? renderCapturedReceiver(spellRecv(), captureReceiver, keyed) : keyed;
 }
 
 // A destructure lookup over an injected binding declares its receiver when it is built, never by searching its output.
