@@ -242,7 +242,7 @@ npm install --loglevel silent
 ```
 
 ### CommonJS API[⬆](#index)
-You can import only the polyfills you need, like in the examples at the top of `README.md`. CommonJS entry points are available for all polyfilled methods / constructors and namespaces. Just some examples:
+You can import only the polyfills you need, like in the examples at the top of `README.md`, using public CommonJS entry points for namespaces, proposals, constructors and individual methods (listed under [Features](#features)). Some methods do not have separate entry points and are loaded through their constructor or family entry point instead - for example, `DataView.prototype.setInt8` is provided by `core-js/actual/data-view` (see [ECMAScript: Typed arrays](#ecmascript-typed-arrays)). Just some examples:
 
 ```ts
 // polyfill all `core-js` features, including early-stage proposals:

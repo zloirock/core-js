@@ -10,7 +10,7 @@ npm install --save core-js-bundle@3.51.0
 ```
 
 ## Entry points
-You can import only the polyfills you need. CommonJS entry points are available for all polyfilled methods / constructors and namespaces. Just some examples:
+You can import only the polyfills you need using public CommonJS entry points for namespaces, proposals, constructors and individual methods (listed on each feature page). Some methods do not have separate entry points and are loaded through their constructor or family entry point instead - for example, `DataView.prototype.setInt8` is provided by `core-js/actual/data-view` (see [ECMAScript: Typed arrays]({docs-version}/docs/features/ecmascript/typed-arrays#h-entry-points)). Just some examples:
 
 ```ts
 // polyfill all `core-js` features, including early-stage proposals:
