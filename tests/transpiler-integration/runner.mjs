@@ -33,7 +33,7 @@ function pluginOpts(method, phase) {
 // stops yielding prints the same final line and exits 0 (measured: 19 cells instead of 93).
 // Missing or outdated Bun skips its seven cells; every other cell remains required.
 let cells = 0;
-const CELL_FLOOR = 236;
+const CELL_FLOOR = 238;
 
 // `entry-global` rejects `phase`; everything else runs across all three.
 function phasesFor(method) {

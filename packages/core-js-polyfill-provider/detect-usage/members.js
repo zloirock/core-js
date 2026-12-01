@@ -1677,9 +1677,9 @@ function buildMemberMeta({ node, scope, adapter, path, resolveStaticKey = null, 
       : keptReadReceiver && !POSSIBLE_GLOBAL_OBJECTS.has(keptReadReceiver) && isStaticPlacement(keptReadReceiver) === 'static'
         && !isMutatedGlobalSlot(adapter, keptReadReceiver) && !adapter.isMutatedStatic?.(keptReadReceiver, key) ? [keptReadReceiver]
       : objectName || adapter.method !== 'usage-pure' ? []
-      : isCallShape(unwrapRuntimeExpr(classifyTarget)) ? containerUnion.filter(name => !POSSIBLE_GLOBAL_OBJECTS.has(name)
-        && isStaticPlacement(name) === 'static' && !isMutatedGlobalSlot(adapter, name)
-        && !adapter.isMutatedStatic?.(name, key))
+      : conditionalCalls.length || isCallShape(unwrapRuntimeExpr(classifyTarget))
+        ? containerUnion.filter(name => !POSSIBLE_GLOBAL_OBJECTS.has(name) && isStaticPlacement(name) === 'static'
+          && !isMutatedGlobalSlot(adapter, name) && !adapter.isMutatedStatic?.(name, key))
       // ... and so do the arms of a selection of containers a member chain reads its slot through (`c ? { C:
       // Map } : { C: Object }`), on the terms of a selection read directly; a bare alias has its own guard
       : selectionArms.length && isMemberAccessNode(unwrapRuntimeExpr(classifyTarget))
@@ -2937,6 +2937,8 @@ export function handleBinaryIn({
     // receiver substitutes through the identifier machinery and `in` evaluates live
     if (adapter.isMutatedStatic?.(objectName, resolvedLeft)) return null;
     const meta = { kind: 'in', key: resolvedLeft, object: objectName, placement };
+    if (adapter.method === 'usage-pure' && placement === 'static'
+      && adapter.isWrittenImportedSlot?.(null, resolvedLeft, path, rightObject)) return null;
     // usage-global reachable union: a reassigned LHS key alias / RHS receiver alias reaches
     // each candidate at runtime, and the `in` RESULT depends on the injected polyfill - each
     // extra target earns its side-effect import (property-shaped extras inject identically)

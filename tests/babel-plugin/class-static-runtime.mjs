@@ -18,7 +18,64 @@ const OPTIONS = { method: 'usage-pure', version: '4.0', targets: { ie: 11 } };
 const TMP = path.join(import.meta.dirname, '../transpiler-differential/tmp');
 await fs.ensureDir(TMP);
 const DIR = await fs.mkdtemp(path.join(TMP, 'class-static-'));
+const brokenGroupBy = "Object.groupBy = () => ({ a: ['broken', 'wrong'] });";
 const cases = [
+  [
+    'one-call-deletes-the-same-imported-static-repeatedly',
+    `export const effects = [];
+    import M from '@core-js/pure/actual/map/constructor';
+    function clear(C) { ${ 'delete C.groupBy;'.repeat(65) } }
+    clear(M);
+    export const r = M.groupBy?.('a', String)?.get('a')?.[0] ?? null;`,
+    null,
+    [],
+  ],
+  [
+    'array-writer-runs-after-the-first-group',
+    `function put(x) { x.groupBy = () => 81; }
+    const list = [put];
+    const first = Object.groupBy('a', String).a[0];
+    list[0](Object);
+    return [first, Object.groupBy('a', String)];`,
+    ['broken', 81],
+    [],
+    false,
+    ['a', 81],
+    brokenGroupBy,
+  ],
+  [
+    'argument-slot-replaced-after-the-call',
+    `function put(x) { x.groupBy = () => 81; }
+    const box = { C: {} }; put(box.C); box.C = Object;
+    return Object.groupBy('a', String).a[0];`,
+    'broken',
+    [],
+    false,
+    'a',
+    brokenGroupBy,
+  ],
+  [
+    'reversed-array-selects-the-empty-writer',
+    `function put(x) { x.groupBy = () => 81; }
+    const writers = [put, () => {}]; writers.reverse(); writers[0](Object);
+    return Object.groupBy('a', String).a[0];`,
+    'broken',
+    [],
+    false,
+    'a',
+    brokenGroupBy,
+  ],
+  [
+    'replaced-argument-slot-selects-another-object',
+    `function put(x) { x.groupBy = () => 81; }
+    const box = { C: Object }; Reflect.set(box, 'C', {}); put(box.C);
+    return Object.groupBy('a', String).a[0];`,
+    'broken',
+    [],
+    false,
+    'a',
+    brokenGroupBy,
+  ],
   [
     'borrowed-static-with-broken-native-of',
     `class List extends Array { static other() { return this.of(2); } }
@@ -2725,7 +2782,13 @@ try {
       export const effects = [];`);
     check(`${ host }/borrowed statics during module initialization`, await runInWorker(main, { strip: false }), 'OK|[true,true,101,42,43]|[]');
   }
-  for (const name of ['inherited-static-key-before-lookup', 'inherited-static-skips-logical-install', 'inherited-static-wrapped-receiver']) {
+  for (const name of [
+    'inherited-static-key-before-lookup',
+    'inherited-static-skips-logical-install',
+    'inherited-static-wrapped-receiver',
+    'static-writer-calls/later-rebinding',
+    'static-writer-calls/conditional-imported-method',
+  ]) {
     const directory = path.join(import.meta.dirname, '../transpiler-fixtures/usage-pure', name);
     const source = await fs.readFile(path.join(directory, 'input.mjs'), 'utf8');
     const { plugins, parserOpts } = await loadBabelOptions(directory);

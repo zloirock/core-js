@@ -56,6 +56,26 @@ export async function assetExternals(run) {
     async function babelEntry(input, opts) {
       return (await transformAsync(input, { filename: fixture, configFile: false, babelrc: false, plugins: [[babelPlugin, opts]] })).code;
     }
+    const importedMethod = await readFile(join(root, 'tests/transpiler-fixtures/usage-pure/static-writer-calls/conditional-imported-method/input.mjs'), 'utf8');
+    for (const host of ['babel', 'unplugin']) await run(`rolldown/${ host }/conditionally deleted pure static`, async () => {
+      const input = join(dir, 'conditional-map.mjs');
+      const opts = options('usage-pure');
+      for (const entry of ['map/constructor', 'map']) {
+        const source = importedMethod.replace('actual/map/constructor', `actual/${ entry }`);
+        await writeFile(input, host === 'babel' ? await babelEntry(source, opts) : source);
+        const { output } = await rolldown.build({
+          input,
+          write: false,
+          plugins: host === 'unplugin' ? [unplugin.rolldown(opts)] : [],
+          output: { format: 'iife', name: 'fixture' },
+        });
+        for (const flag of [false, true]) {
+          const observed = runInNewContext(`delete Map.groupBy;\n${ output[0].code }\nJSON.stringify(fixture.result);`, { flag });
+          const expected = entry === 'map' && !flag ? [true, 'callable', 'a', true, 1] : [false, 'absent', null, false, 0];
+          assert.equal(observed, JSON.stringify(expected), `${ entry }/delete=${ flag }`);
+        }
+      }
+    });
     await run('esbuild/optional entry preserves the host loader', async () => {
       const input = join(dir, 'optional.cjs');
       const buildOptions = { entryPoints: [input], bundle: true, platform: 'browser', format: 'iife', write: false, metafile: true, logLevel: 'silent' };

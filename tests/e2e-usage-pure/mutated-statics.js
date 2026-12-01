@@ -68,3 +68,6 @@ import './mutation-cases/a-write-through-a-call-keyed-hop-lands-on-the-read-cons
 import './mutation-cases/a-replaced-static-may-write-the-holder-it-is-handed.js';
 import './mutation-cases/replaceable-method-installs-static.js';
 import './mutation-cases/reflect-parameter-installs-static.js';
+import './mutation-cases/factory-writer.js';
+import './mutation-cases/own-call-result.js';
+import './mutation-cases/imported-constructor-writer.js';
