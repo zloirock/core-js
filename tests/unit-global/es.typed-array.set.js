@@ -1,4 +1,11 @@
-import { DESCRIPTORS, GLOBAL, NATIVE, NODE_TYPED_ARRAY_SET_NUMBER_BUG, TYPED_ARRAYS } from '../helpers/constants.js';
+import {
+  DESCRIPTORS,
+  GLOBAL,
+  NATIVE,
+  NODE_TYPED_ARRAY_SET_NUMBER_BUG,
+  TYPED_ARRAYS,
+  V8_LENGTH_TRACKING_VIEW_ALIGNMENT_BUG,
+} from '../helpers/constants.js';
 import defineProperty from 'core-js-pure/es/object/define-property';
 
 if (DESCRIPTORS) QUnit.test('%TypedArrayPrototype%.set', assert => {
@@ -135,15 +142,17 @@ if (DESCRIPTORS) QUnit.test('%TypedArrayPrototype%.set', assert => {
       return 4;
     } });
     assert.arrayEqual(trackingTarget.subarray(4, 9), [1, 2, 3, 0, 0], 'the source length is read after the conversion of the offset');
-    const small = new GLOBAL.SharedArrayBuffer(3, { maxByteLength: 16 });
-    const first = new Uint8Array(GLOBAL.structuredClone ? GLOBAL.structuredClone(small) : small, 0, 3);
-    first.set([1, 2, 3]);
-    const emptyTarget = new Uint32Array(small);
-    emptyTarget.set(first, { valueOf() {
-      small.grow(16);
-      return 0;
-    } });
-    assert.arrayEqual(emptyTarget.subarray(0, 3), [1, 2, 3], 'a target that is empty before the conversion of the offset');
+    if (!V8_LENGTH_TRACKING_VIEW_ALIGNMENT_BUG) {
+      const small = new GLOBAL.SharedArrayBuffer(3, { maxByteLength: 16 });
+      const first = new Uint8Array(GLOBAL.structuredClone ? GLOBAL.structuredClone(small) : small, 0, 3);
+      first.set([1, 2, 3]);
+      const emptyTarget = new Uint32Array(small);
+      emptyTarget.set(first, { valueOf() {
+        small.grow(16);
+        return 0;
+      } });
+      assert.arrayEqual(emptyTarget.subarray(0, 3), [1, 2, 3], 'a target that is empty before the conversion of the offset');
+    }
   }
 
   if (GLOBAL.DataView) {
