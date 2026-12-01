@@ -152,6 +152,7 @@ import {
   resolveCallArgumentCoords,
   resolveFallbackReceiver,
   rootProgramOf,
+  sequenceTailRunAbove,
   spelledSlotName,
   statementListOf,
   soleChainToProp,
@@ -222,8 +223,10 @@ import {
   isCallShape,
   isKnownStaticGlobal,
   isStaticPlacement,
+  keySideEffectsOnly,
   memberTargetTakesExtraction,
   moduleDefaultSource,
+  earlyPureNamespace,
   navHopChain,
   navShortCircuitSource,
   navValueCanShortCircuit,
@@ -435,6 +438,29 @@ export function renderedGlobalHint(node, ctx) {
 // the global - is no explicit receiver: the decision is the source's, asked as the other emitter
 // asks it before its own swap
 export function importedStaticReadMeta({ node, meta, scope, adapter, path, objectPattern = null, walkPath = [] }) {
+  if (meta?.placement === 'static' && meta.object && adapter.method === 'usage-pure' && adapter.latePureNamespaces
+    && isMemberAccessNode(path?.node) && path.node.object === node) {
+    const source = earlyPureNamespace(node, { path, scope, adapter });
+    if (source) {
+      const owner = entryToGlobalHint(pureImportSourceEntry(source));
+      // An intermediate realm hop can be the native probe of an optional chain.
+      if (POSSIBLE_GLOBAL_OBJECTS.has(meta.object) && POSSIBLE_GLOBAL_OBJECTS.has(meta.key)
+        && (owner !== meta.object || sequenceTailRunAbove(path))) return null;
+      if (owner === meta.object && namespaceEntryCarriesStatic(source, owner, meta.key)) return null;
+      if (owner === meta.object || POSSIBLE_GLOBAL_OBJECTS.has(owner)) {
+        if (isDeoptedStaticRead({ meta, adapter, path })) return meta;
+        return {
+          ...meta,
+          object: null,
+          guardedAliasHint: meta.object,
+          captureGuardReceiver: true,
+          guardOnly: true,
+          importedReceiverRead: owner === meta.object ? 'coerce' : 'read',
+          guardedKeyEffects: keySideEffectsOnly(meta.receiverEffectCount, meta.sideEffects),
+        };
+      }
+    }
+  }
   function explicitSource(sourceNode, ctx) {
     if (renderedGlobalHint(unwrapRuntimeExpr(sourceNode), ctx)) return null;
     return moduleDefaultSource({ node: sourceNode, ...ctx, followFallback: adapter.method === 'usage-pure' });
@@ -854,6 +880,9 @@ export function fallbackBranchSwapKeepsSelection({ branchNode, scope, adapter, p
 // evaluation position even on ASTs without source spans; effects carried by the probe run once.
 // caller-correct default slots keep their accepted always-defined literal instead.
 export function planSynthReceiverGuard({ receiver, scope, adapter, path, resolvePure }) {
+  if (adapter?.latePureNamespaces && earlyPureNamespace(receiver, { path, scope, adapter }, true)) {
+    return { probe: receiver, ahead: [], after: [], fallback: null };
+  }
   const core = unwrapTransparentSeq(receiver);
   const node = core.type === 'LogicalExpression' ? core.left : core;
   const aliasCtx = { scope, adapter, path };
@@ -894,6 +923,7 @@ export function planSynthReceiverGuard({ receiver, scope, adapter, path, resolve
 // the value reading; the routing callers keep the write opaque, as the short-circuit canon explains
 function fallbackValueCanBeNullish(node, aliasCtx, { throughChainAssign = false } = {}) {
   const core = unwrapTransparentSeq(node);
+  if (earlyPureNamespace(core, aliasCtx, throughChainAssign)) return true;
   const options = { throughChainAssign };
   return proxyReceiverValueCanBeUndefined(core, ({ name }) => resolveBuiltIn({ kind: 'global', name }), aliasCtx, options)
     && !chainSealsAShortCircuit(core, ({ name }) => resolveBuiltIn({ kind: 'global', name }), aliasCtx, options);
@@ -1024,7 +1054,8 @@ export function applyParameterClaimMirror(propPath, meta, kind, { parameterCallS
 // to the pattern; its write stays in the receiver prefix that the mirror coerces once.
 function destructureReceiverOwesAThrow(node, aliasCtx) {
   const core = peelChainAssignment(node).value;
-  return proxyReceiverValueCanBeUndefined(core, ({ name }) => resolveBuiltIn({ kind: 'global', name }), aliasCtx)
+  return !!earlyPureNamespace(core, aliasCtx)
+    || proxyReceiverValueCanBeUndefined(core, ({ name }) => resolveBuiltIn({ kind: 'global', name }), aliasCtx)
     || chainSealsAShortCircuit(core, ({ name }) => resolveBuiltIn({ kind: 'global', name }), aliasCtx);
 }
 
@@ -1149,7 +1180,9 @@ export function isViableBranchForKey({ branch, key, scope, adapter, resolvePure,
     // an inline-resolvable call branch (`cond ? (() => { c++; return Array; })() : Array`)
     // classifies via the CallExpression arm of `buildDestructuringInitMeta`; the emitters gate
     // it to a single fully-polyfilled key and rescue its setup ahead of the synth literal
-    && !isCallShape(inner)) return null;
+    && !isCallShape(inner)
+    // The guard evaluates the whole store once before selecting the imported static.
+    && !(inner?.type === 'AssignmentExpression' && earlyPureNamespace(inner, { scope, adapter, path }, true))) return null;
   // a bound branch name is the value canon's question, not a bail: a shadow (`function f(Array)
   // { ({from} = cond ? Array : Set) }`) resolves to no global and declines below, while a const
   // ALIAS of one (`const P = Promise; cond ? P : Fallback`) resolves to it and mirrors like the

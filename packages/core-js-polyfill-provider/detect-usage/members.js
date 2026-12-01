@@ -2030,7 +2030,7 @@ export function planGuardedStaticNarrow({ memberNode, parent, meta, path, resolv
   // let the positional escape census answer for `M.groupBy` - the STATIC's value, not the ctor's -
   // and widened the comparator to the namespace entry beside the `*/constructor` the write already
   // holds. the comparator's value is never handed out, so no escape can oblige it to carry statics
-  const branches = candidates.flatMap(candidate => {
+  const branches = meta.importedReceiverRead ? candidates : candidates.flatMap(candidate => {
     const pure = resolvePure({ kind: 'global', name: candidate.ctorName }, null);
     const ctorPure = pure && pure.kind !== 'instance' ? pure : null;
     // A native constructor has no imported comparator. Under a local shadow its raw name means
@@ -2092,14 +2092,16 @@ export function planGuardedStaticNarrow({ memberNode, parent, meta, path, resolv
       ctx: { scope: path?.scope, adapter, path },
     }),
     recvIdent,
-    captureReceiver: !hoisted && adapter && path && isReusableReceiver(rawReceiver, {
-      interveningEffects: !!captureReceiver,
-      ctx: { scope: path.scope, adapter, path },
-    }) ? null : rawReceiver,
+    captureReceiver: !hoisted && !(meta.importedReceiverRead === 'coerce' && meta.guardedKeyEffects?.length)
+      && adapter && path && isReusableReceiver(rawReceiver, {
+        interveningEffects: !!captureReceiver,
+        ctx: { scope: path.scope, adapter, path },
+      }) ? null : rawReceiver,
     // the decided selection the left stands in for, where the receiver was re-spelled
     decidedSelection: receiver === memberNode.object ? null : peelReceiverSequenceTail(memberNode.object),
     seqPrefix: captureReceiver ? [] : seqPrefix,
     staticPure: primary.staticPure,
+    importedReceiverRead: meta.importedReceiverRead,
     guardedKeyEffects: meta.guardedKeyEffects,
     key: meta.key,
     isCallee,

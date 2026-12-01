@@ -2259,7 +2259,8 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         if (!skipFile && method !== 'entry-global') {
           const removed = new Set();
           const local = new Set();
-          scanExistingCoreJSImports(path.node, {
+          injector.latePureNamespaces = scanExistingCoreJSImports(path.node, {
+            getProgramScope: () => path.scope,
             importStyle,
             absoluteImports,
             packages,
@@ -2821,6 +2822,7 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         foldDeadSelections(path);
         injector?.flush();
         finalizeInjector();
+        injector?.prepareHoistedRequires(path.node, node => path.pushContainer('body', node));
         // a moved head no claim took up goes back, once the flush has placed its refs
         restoreIdleRelocations(path.node);
         // a file that injected nothing prints as written: the wrapper splices are undone

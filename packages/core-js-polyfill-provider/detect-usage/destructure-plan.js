@@ -148,6 +148,7 @@ import {
   claimProbeSourceSlot,
   computedKeyIsWellKnownSymbol,
   discardedInitProbePlan,
+  earlyPureNamespace,
   decidedRunningPart,
   directClaimProbeEffects,
   computedKeyWellKnownSymbolName,
@@ -3631,11 +3632,12 @@ export function buildNestedDestructurePlan({
     // NAME - so every receiver shape (proxy global, constructor leaf, static object) carries the
     // verdict. a collapse that dropped a `||` / `??` / ternary fallback rescues the nullish path
     // by construction - the fallback IS the value there - so the probe stays off
-    const probedNav = !!init && !fallbackDropped && proxyReceiverValueCanBeUndefined(
-      init,
-      ({ name }) => resolveGlobalPolyfill(name),
-      { scope, adapter, path },
-    );
+    const probedNav = !!init && !fallbackDropped && (adapter.latePureNamespaces && earlyPureNamespace(init, { scope, adapter, path })
+      || proxyReceiverValueCanBeUndefined(
+        init,
+        ({ name }) => resolveGlobalPolyfill(name),
+        { scope, adapter, path },
+      ));
     // the PROBED value is the collapsed init - a fallback logical hands its selected operand
     // on (`(nav).Array ?? {}` probes `(nav).Array`), and the renders must not re-derive the
     // nav from the raw declarator slot, whose logical shape no guard render owns

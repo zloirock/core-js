@@ -16,6 +16,7 @@ import {
   isGeneratedMemoDeclarator,
   isAssignOrForXWriteTargetPath,
   isCleanDestructureAliasBinding,
+  isEagerModuleDependency,
   isGuardedAliasingWrite,
   isMemberAccessNode,
   isNonReferencePosition,
@@ -27,8 +28,10 @@ import {
   leavingAnswerStatements,
   subtreeContainsNode,
   isTypeAnnotationWrapper,
+  isTypeAnnotationNodeType,
   isVarScopeBoundary,
   memberKeyName,
+  mayExportHoistedFunction,
   memberKeyNamesReducer,
   nodeSpan,
   observableSequenceElements,
@@ -39,10 +42,12 @@ import {
   performsNothing,
   programTopLevelIsRealm,
   pureImportSourceEntry,
+  requireCallSource,
   reEvaluationObservable,
   sequenceElementsKept,
   staticMemberFromEntrySegment,
   statementListOf,
+  unwrapExportedDeclaration,
   unwrapRuntimeExpr,
   varlessMemoSlot,
   violationNode,
@@ -50,10 +55,13 @@ import {
   writesPastCeiling,
 } from './helpers/ast-patterns.js';
 import {
+  callExpression,
   cloneNode,
   expressionStatement,
+  identifier,
   memberExpression,
   renderMemoActivation,
+  renderHoistedRequire,
   settleMethodCallGuard,
   sequenceExpression,
   variableDeclaration,
@@ -266,6 +274,7 @@ export default class ImportInjectorState {
   // `resolveSuperImportName` can map `class C extends MyPromise` back to `Promise`
   #importInfoByName = new Map();
   #latePureImports;
+  latePureNamespaces;
   #importUse;
   // Per-primary-record index for user-named aliases. Same-name destructuring aliases are common
   // in generated bundles; scanning every preceding scope on both registration and lookup makes
@@ -289,6 +298,41 @@ export default class ImportInjectorState {
   addGlobalImport(moduleName, pkg = null) {
     this.globalImports.add(moduleName);
     if (pkg && pkg !== this.pkg && !this.emitsGlobalModules) this.globalImportPackages.set(moduleName, pkg);
+  }
+
+  prepareHoistedRequires(program, append = node => program.body.push(node)) {
+    if (this.importStyle !== 'require' || !this.pureImports.size || program.sourceType === 'script'
+      || !program.body.some(isEagerModuleDependency) || !program.body.some(mayExportHoistedFunction)) return;
+    const names = new Set(this.pureImports.values());
+    const declarations = new Map();
+    for (const statement of program.body) {
+      if (statement.type !== 'VariableDeclaration') continue;
+      for (const declarator of statement.declarations) {
+        if (names.has(declarator.id.name) && requireCallSource(declarator.init) !== null) {
+          declarations.set(declarator.id.name, declarator);
+        }
+      }
+    }
+    if (!declarations.size) return;
+    const loaders = new Map();
+    for (const statement of program.body) {
+      const root = unwrapExportedDeclaration(statement);
+      if (root?.type !== 'FunctionDeclaration') continue;
+      walkAstNodes({
+        root,
+        visit: (node, parent, key, listKey) => {
+          if (isTypeAnnotationNodeType(node.type)) return false;
+          if (node.type !== 'Identifier' || !declarations.has(node.name) || isNonReferencePosition(parent, node)) return;
+          if (!loaders.has(node.name)) loaders.set(node.name, this.uniqueName(`_load${ node.name.slice(1) }`));
+          (listKey ? parent[listKey] : parent)[key] = callExpression(identifier(loaders.get(node.name)), []);
+        },
+      });
+    }
+    for (const [name, loader] of loaders) {
+      const declaration = declarations.get(name);
+      append(renderHoistedRequire(loader, declaration.init));
+      declaration.init = callExpression(identifier(loader), []);
+    }
   }
 
   addPureImport(entry, hint) {

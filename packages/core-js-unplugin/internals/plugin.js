@@ -972,10 +972,23 @@ export default function createPlugin(options) {
       let astSweptImports = false;
       let astNormalized = false;
       let deferredImportSyntax;
+      let programPath = prePass?.programPath;
       if (method !== 'entry-global') {
         const removed = new Set();
         const local = new Set();
-        scanExistingCoreJSImports(ast, {
+        injector.latePureNamespaces = scanExistingCoreJSImports(ast, {
+          getProgramScope() {
+            if (!programPath) {
+              traverse(ast, {
+                $: { scope: true },
+                Program(path) {
+                  programPath = path;
+                  this.stop();
+                },
+              });
+            }
+            return programPath.scope;
+          },
           adapter: estreeAdapter,
           importStyle,
           absoluteImports,
@@ -993,7 +1006,7 @@ export default function createPlugin(options) {
               // Post consumes this statement. Its load syntax is not a usage, but
               // an indirect require's effect prefix still runs and needs detection.
               deferredImportSyntax ??= new Set();
-              const prefixes = extractEntrySideEffectPrefixes(ast, new Set([node]), estreeAdapter, prePass?.programPath).get(node);
+              const prefixes = extractEntrySideEffectPrefixes(ast, new Set([node]), estreeAdapter, programPath).get(node);
               walkAstNodes({ root: node, visit(part) {
                 if (prefixes?.includes(part)) return false;
                 deferredImportSyntax.add(part);
@@ -1031,7 +1044,7 @@ export default function createPlugin(options) {
           const replacements = new Map();
           const terminator = removedPrologueTerminator(ast.body, removed);
           const edits = removed.union(local);
-          const prefixes = extractEntrySideEffectPrefixes(ast, edits, estreeAdapter, prePass?.programPath);
+          const prefixes = extractEntrySideEffectPrefixes(ast, edits, estreeAdapter, programPath);
           for (const node of edits) {
             const sePrefix = prefixes.get(node) ?? [];
             if (local.has(node)) sePrefix.push(entryRequireTail(node));
@@ -1220,6 +1233,7 @@ export default function createPlugin(options) {
         directiveAnchors = anchorDisableDirectives({ ast, comments, code, offsetToLine, disabledLines }, pass);
       }
       function finalizeAst() {
+        injector.prepareHoistedRequires(ast);
         if (!directiveAnchors) computeDirectiveAnchors();
         const inputMap = readInputSourceMap(comments, id);
         // Report only the finalized dependency registry, after pure-import pruning. The host
@@ -1292,7 +1306,7 @@ export default function createPlugin(options) {
       // its callee. Those paths need a new context, not merely another cached scope crawl.
       // Each path traversal owns its skip marks; semantic cache windows stay with the caller.
       function walkUsage(visitors) {
-        if (prePass?.programPath && !astSweptImports && !astNormalized) prePass.programPath.traverse(visitors);
+        if (programPath && !astSweptImports && !astNormalized) programPath.traverse(visitors);
         else traverse(ast, visitors);
       }
 
