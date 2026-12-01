@@ -312,7 +312,10 @@ export function maybeRegisterAssignmentAliasWrite({ injector, adapter = null, bi
   // decl-form registrations stay UNVERIFIED: their gate judges placement only, so a same-name
   // redeclaration write must still be caught live
   injector.registerGlobalAlias(localName, hint, {
-    bindingNode, write: { start: assignNode.start, end: assignNode.end }, scopeSpan, verified: true,
+    bindingNode,
+    write: { start: assignNode.start, end: assignNode.end },
+    scopeSpan,
+    verified: true,
   });
   return true;
 }
@@ -444,13 +447,24 @@ export function registerCtorAliasExtractions({ plan, declarator, scope, adapter,
         registerBindinglessCtorAlias({ injector, adapter, localName: e.localName, hint: e.hint });
       } else if (isAssignmentHost) {
         maybeRegisterAssignmentAliasWrite({
-          injector, adapter, binding, localName: e.localName, hint: e.hint,
-          assignNode: { start: declarator.id.start, end: declarator.init.end }, stmtPath: path,
+          injector,
+          adapter,
+          binding,
+          localName: e.localName,
+          hint: e.hint,
+          assignNode: { start: declarator.id.start, end: declarator.init.end },
+          stmtPath: path,
         });
       } else {
         registerDeclAliasIfSound({
-          injector, adapter, kind: binding?.kind, localName: e.localName, hint: e.hint, stmtPath: path,
-          bindingNode: binding?.node ?? binding?.path?.node ?? null, binding,
+          injector,
+          adapter,
+          kind: binding?.kind,
+          localName: e.localName,
+          hint: e.hint,
+          stmtPath: path,
+          bindingNode: binding?.node ?? binding?.path?.node ?? null,
+          binding,
         });
       }
     }
@@ -527,10 +541,12 @@ export function destructureSiteVisitors(sites, isDisabled = null) {
     if (!init || !declaration && node.operator !== '='
       || !isDestructurePattern(pattern) || isDisabled?.(node)) return;
     sites.push({
-      pattern, init,
+      pattern,
+      init,
       declKind: declaration ? path.parent.kind : undefined,
       assignNode: declaration ? undefined : node,
-      scope: path.scope, path,
+      scope: path.scope,
+      path,
     });
   }
   return { AssignmentExpression: collect, VariableDeclarator: collect };
@@ -555,8 +571,14 @@ export function registerAliasPrePassSite({ pattern, init, declKind, assignNode, 
       maybeRegisterAssignmentAliasWrite({ injector, adapter, binding, localName, hint, assignNode, stmtPath: path });
     } else {
       registerDeclAliasIfSound({
-        injector, adapter, kind: declKind, localName, hint, stmtPath: path,
-        bindingNode: binding?.node ?? binding?.path?.node ?? null, binding,
+        injector,
+        adapter,
+        kind: declKind,
+        localName,
+        hint,
+        stmtPath: path,
+        bindingNode: binding?.node ?? binding?.path?.node ?? null,
+        binding,
       });
     }
   }
@@ -735,7 +757,14 @@ function enclosingLexicalSpan(stmtPath) {
 }
 
 export function registerDeclAliasIfSound({
-  injector, adapter = null, kind, localName, hint, stmtPath, bindingNode = null, binding = null,
+  injector,
+  adapter = null,
+  kind,
+  localName,
+  hint,
+  stmtPath,
+  bindingNode = null,
+  binding = null,
 }) {
   // mutated-slot hint: same decline as the assignment form - see maybeRegisterAssignmentAliasWrite
   if (isMutatedGlobalSlot(adapter, hint, realmCaptureRead(hint, stmtPath))) return false;
@@ -758,7 +787,12 @@ export function registerDeclAliasIfSound({
     // guard. `srcPos` keys the multi-write merge positionally, same as the assignment form -
     // a MIXED decl+assignment dirty binding then deterministically guards on the LAST source
     injector.registerGlobalAlias(localName, hint, {
-      bindingNode, guarded: true, scopeSpan, declSpan, extraBindingNodes, srcPos: declSpan?.start ?? null,
+      bindingNode,
+      guarded: true,
+      scopeSpan,
+      declSpan,
+      extraBindingNodes,
+      srcPos: declSpan?.start ?? null,
     });
     return false;
   }
@@ -784,8 +818,11 @@ function aliasInitResolvesToSymbol(node, scope, adapter, injector, seen, followD
   // the half `resolvesToGlobalSymbol` asks before any name walk, owed by this fork too, with the read
   if (isMutatedGlobalSlot(adapter, 'Symbol', keyCtx?.path && { node, path: keyCtx.path })) return false;
   if (node.type === 'ConditionalExpression' || node.type === 'LogicalExpression') {
-    return branchingInitResolves(node, { scope, adapter, path: keyCtx?.path ?? null },
-      branch => aliasInitResolvesToSymbol(branch, scope, adapter, injector, seen, followDestructured, keyCtx));
+    return branchingInitResolves(
+      node,
+      { scope, adapter, path: keyCtx?.path ?? null },
+      branch => aliasInitResolvesToSymbol(branch, scope, adapter, injector, seen, followDestructured, keyCtx),
+    );
   }
   const peeled = peelProxyGlobalObject(node, adapter.isMutatedStaticSlot ?? adapter.isMutatedStatic);
   if (peeled?.type === 'Identifier') {
@@ -864,7 +901,12 @@ function userAliasBindingResolvesToSymbol(node, scope, adapter, injector, seen, 
   const literalPath = patternLiteralKeyPath(peeled.id, node.name);
   if (literalPath) {
     return followDestructured && destructuredGlobalKeyPathNamesSymbol({
-      init: peeled.init, keyPath: literalPath, scope: nextScope, adapter, seen: next, path: hopCtx?.path ?? null,
+      init: peeled.init,
+      keyPath: literalPath,
+      scope: nextScope,
+      adapter,
+      seen: next,
+      path: hopCtx?.path ?? null,
     });
   }
   if (!keyCtx) return false;
@@ -873,8 +915,11 @@ function userAliasBindingResolvesToSymbol(node, scope, adapter, injector, seen, 
   // AFTER the capture would resolve to the post-capture value - a wrong-value fold
   return destructuredGlobalKeyPathNamesSymbol({
     init: peeled.init,
-    keyPath: patternLiteralKeyPath(peeled.id, node.name,
-      { resolveKey: keyCtx.resolveKey, scope: nextScope, adapter, path: binding.path ?? keyCtx.path ?? null, usageNode: declarator }),
+    keyPath: patternLiteralKeyPath(
+      peeled.id,
+      node.name,
+      { resolveKey: keyCtx.resolveKey, scope: nextScope, adapter, path: binding.path ?? keyCtx.path ?? null, usageNode: declarator },
+    ),
     scope: nextScope,
     adapter,
     seen: next,
@@ -959,7 +1004,13 @@ function patternBindsNameNested(pattern, name) {
 }
 
 export function isSymbolDestructureAliasBinding({
-  info, binding, scope, adapter, injector, boundName: passedName = null, keyCtx = null,
+  info,
+  binding,
+  scope,
+  adapter,
+  injector,
+  boundName: passedName = null,
+  keyCtx = null,
 }) {
   // a synthetic var-hoist binding (estree nested-block `var`) carries `.node` without `.path`
   const declarator = binding?.path?.node ?? binding?.node;
@@ -983,8 +1034,15 @@ export function isSymbolDestructureAliasBinding({
   if (declarator.id?.type === 'ObjectPattern') {
     const followCtx = hopAnchoredCtx(keyCtx, binding);
     return !writes.length && patternBindsNameAtTopLevel(declarator.id, boundName)
-      && aliasInitResolvesToSymbol(declarator.init, scope, adapter, injector, undefined,
-        topLevelPropertyDefaulted(declarator.id, boundName), followCtx);
+      && aliasInitResolvesToSymbol(
+        declarator.init,
+        scope,
+        adapter,
+        injector,
+        undefined,
+        topLevelPropertyDefaulted(declarator.id, boundName),
+        followCtx,
+      );
   }
   // babel INLINES a DEFAULTED symbol destructure (`const { iterator = fb } = Symbol`) to a plain
   // `const iterator = _Symbol$iterator === void 0 ? fb : _Symbol$iterator` guard-ternary BEFORE this
@@ -1148,8 +1206,7 @@ export function remapInheritedStaticMeta(injector, originalMeta, inheritedMeta) 
     const effects = [remapped.inheritedReceiver, ...remapped.sideEffects ?? []];
     // A named receiver can throw in TDZ before an effectful key. Calls already
     // evaluate it, but their leading key effects must not run before that first read.
-    remapped = { ...remapped, inheritedReadEffects: effects,
-      inheritedCallEffects: remapped.sideEffects?.length ? effects : undefined };
+    remapped = { ...remapped, inheritedReadEffects: effects, inheritedCallEffects: remapped.sideEffects?.length ? effects : undefined };
   }
   if (remapped && originalMeta?.symbolSourced) remapped = { ...remapped, symbolSourced: true };
   return remapped;
@@ -1205,8 +1262,7 @@ function isNamespaceContainer(node) {
 // `ObjectMethod` / `ClassMethod`, ESTree as a `Property` / `MethodDefinition` carrying `kind` and
 // `method` - both spellings reach one reading, or the two legs answer differently about one source
 function staticMemberReadValue(member, { preservesRead = false, returnSink = null, ctx = null } = {}) {
-  const kind = FUSED_METHOD_TYPES.has(member.type) || member.type === 'MethodDefinition' ? member.kind
-    : member.method ? 'method' : member.kind;
+  const kind = FUSED_METHOD_TYPES.has(member.type) || member.type === 'MethodDefinition' || !member.method ? member.kind : 'method';
   if (kind !== 'get') return kind === 'init' || kind === undefined ? member.value ?? null : null;
   const body = FUSED_METHOD_TYPES.has(member.type) ? member.body : member.value?.body;
   return preservesRead ? singleReturnBodyExpression(body, { preservesBody: true, returnSink }) : pureReturnBodyValue(body, ctx);
@@ -1246,8 +1302,10 @@ export function findNamespaceMemberValue(container, propName, scope, adapter, re
     // A rescue query must prove the body quiet even for an injecting caller: preserving the getter's
     // value cannot skip recording the read the caller is about to discard.
     // The body's own reads are asked in the container's scope: a getter reading another getter runs it.
-    let settled = staticMemberReadValue(member,
-      { preservesRead: !spreadVetoes && !rescuesRead, returnSink: returns, ctx: { scope, adapter, path: null } });
+    let settled = staticMemberReadValue(
+      member,
+      { preservesRead: !spreadVetoes && !rescuesRead, returnSink: returns, ctx: { scope, adapter, path: null } },
+    );
     if (!settled && rescuesRead) {
       settled = staticMemberReadValue(member, { preservesRead: true, returnSink: returns });
       if (settled) rescueSink?.push(member);
@@ -1474,7 +1532,10 @@ export function createClassHelpers({
         const anchor = classAnchor ?? path;
         const { method } = adapter;
         const reaching = method === 'usage-global' || method === 'usage-pure' ? reachingReassignmentValueNode({
-          binding, usagePath: anchor, usageNode: anchor?.node ?? null, requireSingleObservation: method === 'usage-pure',
+          binding,
+          usagePath: anchor,
+          usageNode: anchor?.node ?? null,
+          requireSingleObservation: method === 'usage-pure',
         }) : null;
         if (!reaching) return null;
         const reachingValue = unwrapInitForResolution(reaching);
@@ -1567,7 +1628,10 @@ export function createClassHelpers({
       const { method } = adapter;
       const reaching = (method === 'usage-global' || method === 'usage-pure') && classAnchor && isReassignedBeyondDeclarator(binding)
         ? reachingReassignmentValueNode({
-          binding, usagePath: classAnchor, usageNode: classAnchor?.node ?? null, requireSingleObservation: method === 'usage-pure',
+          binding,
+          usagePath: classAnchor,
+          usageNode: classAnchor?.node ?? null,
+          requireSingleObservation: method === 'usage-pure',
         }) : null;
       const at = reaching && pathOfNode(classAnchor, reaching);
       return reaching ? resolveToContainer(reaching, at?.scope ?? scope, seen, at ?? classAnchor) : null;
@@ -1674,14 +1738,24 @@ export function createClassHelpers({
     if (deletion === 'certain' || (deletion && !needsValue)) return false;
     return (needsValue ? own !== null : !!own)
       || !!(needsValue && owner.id && adapter.isWrittenContainerSlot?.(
-        owner.id.name, [key], owner, path, path.node, inheritedCallPreserves));
+        owner.id.name,
+        [key],
+        owner,
+        path,
+        path.node,
+        inheritedCallPreserves,
+      ));
   }
 
   function classOwnStatic(classNode, key, path, scope, anchor) {
     return classStaticSlotMember(classNode, key, {
       readNode: path.node,
       keyOf: member => privateNameSpelling(member.key) ?? resolveKey({
-        node: member.key, computed: member.computed, scope, adapter, path: anchor,
+        node: member.key,
+        computed: member.computed,
+        scope,
+        adapter,
+        path: anchor,
       }),
     });
   }
@@ -1707,7 +1781,9 @@ export function createClassHelpers({
       // class's static slots. Resolve the recorded owner at the alias's own scope.
       const followed = followConstIdentifierInit({ node: superClass, ctx: { scope, adapter, path: anchor } });
       const spine = memberChainKeys(followed.node, member => resolveKey({
-        node: member.property, computed: member.computed, ...followed.ctx,
+        node: member.property,
+        computed: member.computed,
+        ...followed.ctx,
       }));
       if ((callProof || adapter.method !== 'usage-global')
         && containerSlotWritten(spine.root, [...spine.keys, key], followed.ctx, path.node, inheritedCallPreserves)) return null;
@@ -1728,15 +1804,19 @@ export function createClassHelpers({
     while (isMemberAccessNode(followed.node) && !seen.has(followed.node) && seen.size < MAX_KEY_DEPTH) {
       seen.add(followed.node);
       const spine = memberChainKeys(followed.node, member => resolveKey({
-        node: member.property, computed: member.computed, ...followed.ctx,
+        node: member.property,
+        computed: member.computed,
+        ...followed.ctx,
       }));
       if (containerSlotWritten(spine.root, spine.keys, followed.ctx, followed.node, inheritedCallPreserves)) return false;
       const value = resolveMemberAccess(followed.node, followed.ctx.scope, new Set(), followed.ctx.path);
       if (!value) break;
       const at = pathOfNode(followed.ctx.path, value);
       // Source slots use their own scope; freshly emitted imports have no indexed path yet.
-      followed = followConstIdentifierInit({ node: value,
-        ctx: { ...followed.ctx, scope: at?.scope ?? followed.ctx.scope, path: at ?? followed.ctx.path } });
+      followed = followConstIdentifierInit({
+        node: value,
+        ctx: { ...followed.ctx, scope: at?.scope ?? followed.ctx.scope, path: at ?? followed.ctx.path },
+      });
     }
     const source = moduleDefaultSource({ node: followed.node, ...followed.ctx });
     const imported = source && pureImportSubpath(source, adapter.packages);
@@ -1768,11 +1848,21 @@ export function createClassHelpers({
       }
       const memberPath = pathOfNode(callPath, followed.node);
       if (!memberPath || !isInheritedStaticLookup(memberPath)) return false;
-      const key = resolveKey({ node: memberPath.node.property, computed: memberPath.node.computed,
-        scope: memberPath.scope, adapter, path: memberPath });
+      const key = resolveKey({
+        node: memberPath.node.property,
+        computed: memberPath.node.computed,
+        scope: memberPath.scope,
+        adapter,
+        path: memberPath,
+      });
       if (adapter.method === 'usage-global'
-        && containerSlotWritten(memberPath.node.object, [key], { scope: memberPath.scope, adapter, path: memberPath },
-          memberPath.node, inheritedCallPreserves)) return false;
+        && containerSlotWritten(
+          memberPath.node.object,
+          [key],
+          { scope: memberPath.scope, adapter, path: memberPath },
+          memberPath.node,
+          inheritedCallPreserves,
+        )) return false;
       const meta = resolveSuperImportName(getInjector?.(), resolveStaticInheritedMember(memberPath, key, memberPath.node.object, true));
       return !!meta && hasOwnStaticDefinition(meta.object, meta.key)
         && !adapter.isMutatedStaticSlot?.(meta.object, meta.key, { node: memberPath.node, path: memberPath });
@@ -1900,19 +1990,33 @@ export function createClassHelpers({
     let open = false;
     let heritage;
     let parent;
-    const meta = buildSuperStaticMeta(info.classNode, key,
-      () => inheritedBaseName(info.classNode, key, path, (node, ctx, name, base) => {
-        if (adapter.method === 'usage-pure') {
-          heritage = node;
-          if (base !== info.classNode) parent ??= base;
-          carried = !!name && inheritedStaticCarried(node, ctx, name, key);
-        } else open ||= !!namedClass && (!!base.decorators?.length || classStaticSlotMember(base, key) === undefined)
-          || containerSlotWritten(node, [key], ctx, path.node, inheritedCallPreserves, true);
-      }, callProof),
-      adapter.isMutatedStaticSlot ?? adapter.isMutatedStatic);
+    const meta = buildSuperStaticMeta(
+      info.classNode,
+      key,
+      () => inheritedBaseName(
+        info.classNode,
+        key,
+        path,
+        (node, ctx, name, base) => {
+          if (adapter.method === 'usage-pure') {
+            heritage = node;
+            if (base !== info.classNode) parent ??= base;
+            carried = !!name && inheritedStaticCarried(node, ctx, name, key);
+          } else open ||= !!namedClass && (!!base.decorators?.length || classStaticSlotMember(base, key) === undefined)
+            || containerSlotWritten(node, [key], ctx, path.node, inheritedCallPreserves, true);
+        },
+        callProof,
+      ),
+      adapter.isMutatedStaticSlot ?? adapter.isMutatedStatic,
+    );
     // The escape belongs to the class even when its base has only union candidates.
     if (adapter.method === 'usage-global' && namedClass) open ||= containerSlotWritten(
-      receiver, [key], { scope: path.scope, adapter, path }, path.node, inheritedCallPreserves, true,
+      receiver,
+      [key],
+      { scope: path.scope, adapter, path },
+      path.node,
+      inheritedCallPreserves,
+      true,
     );
     function applyInheritedReceiver() {
       const fallbackStatic = !callProof && adapter.method === 'usage-pure'
@@ -1972,11 +2076,21 @@ export function createClassHelpers({
       const carrier = meta ?? { kind: 'property', object: null, key, placement: 'static', inheritedStatic: true };
       const containerWalkObjects = [];
       containerReceiverName?.({
-        node: superClass, scope: classScope, adapter, path: classAnchor ?? path, unionSink: containerWalkObjects,
+        node: superClass,
+        scope: classScope,
+        adapter,
+        path: classAnchor ?? path,
+        unionSink: containerWalkObjects,
       });
       attachUnionExtras(carrier, {
-        objectNode: superClass, computedKeyNode: null, primaryObject: carrier.object, primaryKey: key,
-        scope: classScope, adapter, path: classAnchor ?? path, containerWalkObjects,
+        objectNode: superClass,
+        computedKeyNode: null,
+        primaryObject: carrier.object,
+        primaryKey: key,
+        scope: classScope,
+        adapter,
+        path: classAnchor ?? path,
+        containerWalkObjects,
       });
       for (const extra of carrier.extraCandidates ?? []) {
         extra.inheritedStatic = true;

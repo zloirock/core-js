@@ -181,8 +181,7 @@ export function createPolyfillContext({
   // component, a foreign major, no configured package in the project's `package.json`): user-facing, so they
   // leave branded like every other option verdict
   try {
-    version = normalizeCoreJSVersion(version, { package: pkg,
-      resolve: () => resolveImportPath(pkg, 'package.json', true) });
+    version = normalizeCoreJSVersion(version, { package: pkg, resolve: () => resolveImportPath(pkg, 'package.json', true) });
   } catch (error) {
     throw wrapWithCause(`invalid \`version\` option: ${ safeErrorMessage(error) }`, error);
   }

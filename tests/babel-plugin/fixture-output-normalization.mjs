@@ -43,8 +43,10 @@ equal(normalizeMachinePaths(grouped, { parserOpts: { createParenthesizedExpressi
 for (const source of [`export * from ${ moduleLiteral };`, `import(${ moduleLiteral });`, `require(${ moduleLiteral });`, `require?.(${ moduleLiteral });`]) {
   equal(normalizeMachinePaths(source), source.replace(moduleLiteral, '"D:/repo/module.js"'));
 }
-equal(normalizeMachinePaths(`const marker = ${ moduleLiteral }; import(${ moduleLiteral });`),
-  `const marker = ${ moduleLiteral }; import("D:/repo/module.js");`);
+equal(
+  normalizeMachinePaths(`const marker = ${ moduleLiteral }; import(${ moduleLiteral });`),
+  `const marker = ${ moduleLiteral }; import("D:/repo/module.js");`,
+);
 for (const syntax of ['const a = <number>x;', 'const a = <div />;']) {
   equal(normalizeMachinePaths(`import ${ moduleLiteral }; ${ syntax }`), `import "D:/repo/module.js"; ${ syntax }`);
 }
@@ -90,10 +92,14 @@ for (const variant of [undefined, '']) {
   equal(normalizeFixtureOutput('enum E { A, }', babel, parserOpts, variant), 'enum E { A, }');
 }
 equal(normalize('enum E { A, }', { ...parserOpts, startIndex: 40, startLine: 3, startColumn: 2 }), 'enum E { A }');
-equal(normalize('enum E { A, } const view = <span />;', { ...parserOpts, plugins: ['typescript', 'jsx'] }),
-  'enum E { A } const view = <span />;');
-equal(normalize('enum E { A, } class C { accessor x = 1; }',
-  { ...parserOpts, plugins: ['typescript', 'decoratorAutoAccessors'] }), 'enum E { A } class C { accessor x = 1; }');
+equal(
+  normalize('enum E { A, } const view = <span />;', { ...parserOpts, plugins: ['typescript', 'jsx'] }),
+  'enum E { A } const view = <span />;',
+);
+equal(normalize(
+  'enum E { A, } class C { accessor x = 1; }',
+  { ...parserOpts, plugins: ['typescript', 'decoratorAutoAccessors'] },
+), 'enum E { A } class C { accessor x = 1; }');
 const recovered = 'enum E { A, } const x = 1; const x = 2;';
 equal(normalize(recovered, { ...parserOpts, errorRecovery: true }), recovered);
 

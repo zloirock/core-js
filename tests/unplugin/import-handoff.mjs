@@ -21,7 +21,11 @@ const typescript = createRequire(import.meta.url).resolve('@babel/plugin-transfo
 
 async function evaluate(code, stripped = false, ts = false) {
   if (ts) ({ code } = await transformAsync(code, {
-    filename: 'source.cts', sourceType: 'script', configFile: false, babelrc: false, plugins: [typescript],
+    filename: 'source.cts',
+    sourceType: 'script',
+    configFile: false,
+    babelrc: false,
+    plugins: [typescript],
   }));
   const module = { exports: null };
   const context = createContext({ module });
@@ -36,7 +40,9 @@ async function evaluate(code, stripped = false, ts = false) {
     const child = { exports: {} };
     modules.set(filename, child);
     runInContext(`(function (require, module, exports) { ${ moduleSources.get(filename) }\n})`, context)(
-      next => localRequire(next, filename), child, child.exports,
+      next => localRequire(next, filename),
+      child,
+      child.exports,
     );
     return child.exports;
   }

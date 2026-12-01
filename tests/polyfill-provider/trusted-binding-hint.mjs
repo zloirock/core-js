@@ -46,11 +46,15 @@ for (const [route, facts] of routes) {
   ]) {
     check(`${ route }/${ position }`, trustedBindingHint({ ...facts, info, useStart }), expected);
     check(`${ route }/${ position }/guarded`, trustedBindingHint({
-      ...facts, info: { ...info, aliasGuarded: true }, useStart,
+      ...facts,
+      info: { ...info, aliasGuarded: true },
+      useStart,
     }), null);
   }
   check(`${ route }/declaration span`, trustedBindingHint({
-    ...facts, info: { ...info, aliasWrite: null, aliasDeclSpan: { start: 10, end: 20 } }, useStart: 15,
+    ...facts,
+    info: { ...info, aliasWrite: null, aliasDeclSpan: { start: 10, end: 20 } },
+    useStart: 15,
   }), null);
   check(`${ route }/no positional restriction`, trustedBindingHint({ ...facts, info: { ...info, aliasWrite: null } }), 'Array');
   check(`${ route }/missing record`, trustedBindingHint({ ...facts, info: null }), null);
@@ -136,7 +140,8 @@ for (const row of [
     getPureImport: () => null,
   };
   const host = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
-    method: 'usage-pure', getInjector: () => injector,
+    method: 'usage-pure',
+    getInjector: () => injector,
   });
   const reads = parser.collectPaths(program, 'MemberExpression');
   check(`${ label }/all reads observed`, reads.length, row.want.length);
@@ -154,7 +159,8 @@ for (const row of [
 runBoth('blind fallback stays distinct', 'held.from([]);', (parser, program, label) => {
   const path = parser.pickPath(program, 'MemberExpression');
   const host = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
-    method: 'usage-pure', getInjector: () => ({ getBindingInfo: () => ({ source: null, hint: 'Array', aliasTrusted: true }) }),
+    method: 'usage-pure',
+    getInjector: () => ({ getBindingInfo: () => ({ source: null, hint: 'Array', aliasTrusted: true }) }),
   });
   const binding = host.getBinding({ scope: path.scope, name: 'held', path });
   check(`${ label }/host provenance`, binding?.polyfillHint ?? null, parser.name === 'babel' ? 'Array' : null);

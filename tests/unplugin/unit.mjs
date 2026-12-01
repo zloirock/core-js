@@ -121,12 +121,16 @@ for (const [label, changed] of [
   const other = commentSignature(parseSync('input.mjs', changed).comments);
   check(`comment comparator/${ label }`, JSON.stringify(original) === JSON.stringify(other), false);
 }
-check('comment comparator/duplicate is observable',
+check(
+  'comment comparator/duplicate is observable',
   JSON.stringify(commentSignature([{ type: 'Line', value: ' x' }, { type: 'Line', value: ' x' }])),
-  '[["Line"," x"],["Line"," x"]]');
-check('comment comparator/block indentation is formatting',
+  '[["Line"," x"],["Line"," x"]]',
+);
+check(
+  'comment comparator/block indentation is formatting',
   JSON.stringify(commentSignature([{ type: 'Block', value: ' first\n\t  second ' }])),
-  JSON.stringify(commentSignature([{ type: 'Block', value: ' first\nsecond ' }])));
+  JSON.stringify(commentSignature([{ type: 'Block', value: ' first\nsecond ' }])),
+);
 
 function check(label, actual, expected) {
   if (actual === expected) {
@@ -236,11 +240,17 @@ for (const method of ['usage-global', 'usage-pure']) {
   } });
   const outer = reentrant.transform(alias, '/scope-outer.mjs', 'single')?.code ?? alias;
   check(`scope reuse/${ method }/re-entry reached`, entered, true);
-  check(`scope reuse/${ method }/outer restored`, outer,
-    createPlugin(options).transform(alias, '/scope-outer.mjs', 'single')?.code ?? alias);
+  check(
+    `scope reuse/${ method }/outer restored`,
+    outer,
+    createPlugin(options).transform(alias, '/scope-outer.mjs', 'single')?.code ?? alias,
+  );
   const innerSource = 'Array.from = replacement; export const read = v => Array.from(v);';
-  check(`scope reuse/${ method }/inner isolated`, nested,
-    createPlugin(options).transform(innerSource, '/scope-inner.mjs', 'single')?.code ?? innerSource);
+  check(
+    `scope reuse/${ method }/inner isolated`,
+    nested,
+    createPlugin(options).transform(innerSource, '/scope-inner.mjs', 'single')?.code ?? innerSource,
+  );
 }
 
 // Optional-call normalization shares the raw census: ordinary optional syntax must not
@@ -281,11 +291,16 @@ for (const method of ['entry-global', 'usage-global', 'usage-pure']) {
   // Only TS dialects can contain an instantiation, including embedded scripts.
   const { includes } = String.prototype;
   for (const [id, typed] of [
-    ['/optional-census.js', false], ['/optional-census.jsx', false],
-    ['/optional-census.mjs', false], ['/optional-census.cjs', false],
-    ['/optional-census.ts', true], ['/optional-census.tsx', true],
-    ['/optional-census.mts', true], ['/optional-census.cts', true],
-    ['/App.vue?vue&type=script', false], ['/App.vue?vue&type=script&lang.ts', true],
+    ['/optional-census.js', false],
+    ['/optional-census.jsx', false],
+    ['/optional-census.mjs', false],
+    ['/optional-census.cjs', false],
+    ['/optional-census.ts', true],
+    ['/optional-census.tsx', true],
+    ['/optional-census.mts', true],
+    ['/optional-census.cts', true],
+    ['/App.vue?vue&type=script', false],
+    ['/App.vue?vue&type=script&lang.ts', true],
     ['/App.vue?vue&type=script&lang=tsx', true],
   ]) {
     for (const source of ['const value = user.unknown;', 'const value = user?.unknown;']) {
@@ -295,11 +310,13 @@ for (const method of ['entry-global', 'usage-global', 'usage-pure']) {
         return includes.call(this, search, ...args);
       }, () => plugin.transform(source, id)?.code ?? source);
       check(`optional census/${ method }/${ id }/${ source }/source scans`, scans, typed ? 1 : 0);
-      check(`optional census/${ method }/${ id }/${ source }/uninstrumented output`, output,
-        plugin.transform(source, id)?.code ?? source);
+      check(`optional census/${ method }/${ id }/${ source }/uninstrumented output`, output, plugin.transform(source, id)?.code ?? source);
     }
-    if (typed) check(`optional census/${ method }/${ id }/normalization retained`,
-      /\?\.\s*<number>/u.test(plugin.transform('const value = (user.unknown<number>)?.(1);', id)?.code), true);
+    if (typed) check(
+      `optional census/${ method }/${ id }/normalization retained`,
+      /\?\.\s*<number>/u.test(plugin.transform('const value = (user.unknown<number>)?.(1);', id)?.code),
+      true,
+    );
   }
 }
 
@@ -643,8 +660,11 @@ for (const [id, want] of liftSfcLangCases) {
     } catch (error) {
       out = `THROW ${ error.message }`;
     }
-    check('destructure: array assignment retains both native constructor slots',
-      out.includes('AggregateError: { customZ }') && out.includes('Iterator: { from: f }') && out.includes('[_globalThis]'), true);
+    check(
+      'destructure: array assignment retains both native constructor slots',
+      out.includes('AggregateError: { customZ }') && out.includes('Iterator: { from: f }') && out.includes('[_globalThis]'),
+      true,
+    );
     check('destructure: array assignment has no dedicated static extraction', out.includes('/iterator/from'), false);
   }
   for (const [label, gap] of GAPS) {
@@ -652,16 +672,18 @@ for (const [id, want] of liftSfcLangCases) {
     const out = createPlugin({ method: 'usage-pure', version: '4.0', targets: { ie: 11 } }).transform(source, '/p.mjs')?.code ?? '';
     const comment = out.indexOf('// keep');
     const refBlock = out.indexOf('var _ref');
-    check(`import-injector: trailing comment keeps its import across a ${ label }`,
-      comment !== -1 && refBlock !== -1 && comment < refBlock, true);
+    check(
+      `import-injector: trailing comment keeps its import across a ${ label }`,
+      comment !== -1 && refBlock !== -1 && comment < refBlock,
+      true,
+    );
   }
   // a LINE TERMINATOR is not inter-token whitespace here: the comment belongs to the next line, so
   // the block anchors before it
   for (const [label, gap] of [['newline', '\n'], ['line separator', '\u2028']]) {
     const source = `import x from "y";${ gap }// next line\nexport const r = [...x].at(0);\n`;
     const out = createPlugin({ method: 'usage-pure', version: '4.0', targets: { ie: 11 } }).transform(source, '/p.mjs')?.code ?? '';
-    check(`import-injector: a ${ label } ends the anchor scan`,
-      out.indexOf('var _ref') < out.indexOf('// next line'), true);
+    check(`import-injector: a ${ label } ends the anchor scan`, out.indexOf('var _ref') < out.indexOf('// next line'), true);
   }
 }
 
@@ -673,12 +695,21 @@ for (const [id, want] of liftSfcLangCases) {
 function checkUserGuardTernaryKeepsItsFold() {
   const plugin = createPlugin({ method: 'usage-pure', version: '4.0', targets: { ie: 11 } });
   const CASES = [
-    ['plain call root', 'null == f().self.window ? void 0 : f().self.window.customUserSlot',
-      'null == _self.window ? void 0 : _self.customUserSlot'],
-    ['optional call root', 'null == f()?.self.window ? void 0 : f().self.window.customUserSlot',
-      'null == _self.window ? void 0 : _self.customUserSlot'],
-    ['reversed operands over an optional hop', 'f().self?.window == null ? void 0 : f().self.window.customUserSlot',
-      '_self?.window == null ? void 0 : _self.customUserSlot'],
+    [
+      'plain call root',
+      'null == f().self.window ? void 0 : f().self.window.customUserSlot',
+      'null == _self.window ? void 0 : _self.customUserSlot',
+    ],
+    [
+      'optional call root',
+      'null == f()?.self.window ? void 0 : f().self.window.customUserSlot',
+      'null == _self.window ? void 0 : _self.customUserSlot',
+    ],
+    [
+      'reversed operands over an optional hop',
+      'f().self?.window == null ? void 0 : f().self.window.customUserSlot',
+      '_self?.window == null ? void 0 : _self.customUserSlot',
+    ],
   ];
   for (const [label, expression, expected] of CASES) {
     const source = `const f = () => globalThis;\nexport const a = ${ expression };\n`;
@@ -721,14 +752,15 @@ function checkTransformParseErrorReturnsNullAndWarns() {
     '/syntax-error.mjs',
   );
   check('transform/parse-error returns null', result, null);
-  check('transform/parse-error emits warn with `[core-js]` prefix',
-    warned.startsWith('[core-js]') && warned.includes('/syntax-error.mjs'), true);
+  check(
+    'transform/parse-error emits warn with `[core-js]` prefix',
+    warned.startsWith('[core-js]') && warned.includes('/syntax-error.mjs'),
+    true,
+  );
   // codeframe carries `,-[<id>:<line>:<col>]` and an ASCII pointer to the failing
   // token. presence of the bracketed id-line-col marker confirms location was surfaced
-  check('transform/parse-error warn includes source location',
-    /\/syntax-error\.mjs:\d+:\d+/.test(warned), true);
-  check('transform/parse-error warn includes codeframe pointer',
-    warned.includes('class { method('), true);
+  check('transform/parse-error warn includes source location', /\/syntax-error\.mjs:\d+:\d+/.test(warned), true);
+  check('transform/parse-error warn includes codeframe pointer', warned.includes('class { method('), true);
 }
 checkTransformParseErrorReturnsNullAndWarns();
 
@@ -746,10 +778,8 @@ function checkTransformParseErrorThrowsWhenNoWarn() {
   check('transform/parse-error throws when no warn callback', thrown instanceof Error, true);
   // runTransform's outer catch stamps `[core-js] [<id>]` via tagError; inner message body
   // says `could not parse: <oxc error>` so the two prefixes don't double up
-  check('transform/parse-error thrown msg carries core-js tag with file id',
-    thrown?.message?.startsWith('[core-js] [/no-warn.mjs]'), true);
-  check('transform/parse-error thrown msg includes source location',
-    /\/no-warn\.mjs:\d+:\d+/.test(thrown?.message ?? ''), true);
+  check('transform/parse-error thrown msg carries core-js tag with file id', thrown?.message?.startsWith('[core-js] [/no-warn.mjs]'), true);
+  check('transform/parse-error thrown msg includes source location', /\/no-warn\.mjs:\d+:\d+/.test(thrown?.message ?? ''), true);
   // `warn` field on `this` set to a non-function (object / null / number) must take the
   // same throw path - the runtime guard is `typeof === 'function'`, not truthy/defined
   let thrown2 = null;
@@ -758,8 +788,11 @@ function checkTransformParseErrorThrowsWhenNoWarn() {
   } catch (error) {
     thrown2 = error;
   }
-  check('transform/parse-error throws when warn is not a function',
-    thrown2 instanceof Error && thrown2.message.includes('/bad-warn.mjs'), true);
+  check(
+    'transform/parse-error throws when warn is not a function',
+    thrown2 instanceof Error && thrown2.message.includes('/bad-warn.mjs'),
+    true,
+  );
 }
 checkTransformParseErrorThrowsWhenNoWarn();
 
@@ -795,8 +828,11 @@ function checkTransformParseErrorOversizedCodeframe() {
     const result = plugin.transform.call({ warn(message) { warned = message; } }, code, '/oversized.mjs');
     check(`transform/parse-error ${ shape } returns null`, result, null);
     check(`transform/parse-error ${ shape } frame`, warned.includes('[/oversized.mjs:'), framed);
-    check(`transform/parse-error ${ shape } location`,
-      warned.includes(framed ? `[/oversized.mjs:${ location }]` : `\nat ${ location }`), true);
+    check(
+      `transform/parse-error ${ shape } location`,
+      warned.includes(framed ? `[/oversized.mjs:${ location }]` : `\nat ${ location }`),
+      true,
+    );
   }
   let thrown = null;
   try {
@@ -804,8 +840,11 @@ function checkTransformParseErrorOversizedCodeframe() {
   } catch (error) {
     thrown = error;
   }
-  check('transform/parse-error long line thrown msg falls back to labels',
-    thrown?.message.includes('\nat 1:8211') && !thrown.message.includes('[/oversized.mjs:'), true);
+  check(
+    'transform/parse-error long line thrown msg falls back to labels',
+    thrown?.message.includes('\nat 1:8211') && !thrown.message.includes('[/oversized.mjs:'),
+    true,
+  );
 }
 checkTransformParseErrorOversizedCodeframe();
 
@@ -823,19 +862,15 @@ function checkFormatParseErrorLabelsFallback() {
     codeframe: null,
   };
   const warnMsg = formatParseErrorForWarn({ id: '/synthetic.mjs', error: syntheticError, code });
-  check('formatParseErrorForWarn/labels-fallback prefix',
-    warnMsg.startsWith('[core-js] could not parse /synthetic.mjs:'), true);
+  check('formatParseErrorForWarn/labels-fallback prefix', warnMsg.startsWith('[core-js] could not parse /synthetic.mjs:'), true);
   // offset 10 lands on line 2 (after the `\n` at offset 9), column 1 (start of `foo`)
   check('formatParseErrorForWarn/labels-fallback at line:col', warnMsg.includes('at 2:1'), true);
-  check('formatParseErrorForWarn/labels-fallback label.message',
-    warnMsg.includes('expected expression'), true);
-  check('formatParseErrorForWarn/labels-fallback helpMessage',
-    warnMsg.includes('add a value after `=`'), true);
+  check('formatParseErrorForWarn/labels-fallback label.message', warnMsg.includes('expected expression'), true);
+  check('formatParseErrorForWarn/labels-fallback helpMessage', warnMsg.includes('add a value after `=`'), true);
   // throw-path variant strips the explicit `[core-js]` prefix because runTransform's catch
   // re-stamps `[core-js] [<id>]` via tagError - double-prefixing would be noisy
   const throwMsg = formatParseErrorForThrow({ error: syntheticError, code });
-  check('formatParseErrorForThrow/no `[core-js]` prefix',
-    throwMsg.startsWith('could not parse:'), true);
+  check('formatParseErrorForThrow/no `[core-js]` prefix', throwMsg.startsWith('could not parse:'), true);
   // missing helpMessage and missing label.message both degrade gracefully - presence of
   // line:col alone is enough for the user to find the broken span
   const minimal = formatParseErrorForWarn({
@@ -849,10 +884,8 @@ function checkFormatParseErrorLabelsFallback() {
     },
     code: 'x',
   });
-  check('formatParseErrorForWarn/minimal labels has line:col',
-    /at \d+:\d+/.test(minimal), true);
-  check('formatParseErrorForWarn/minimal labels no null str',
-    !minimal.includes('null'), true);
+  check('formatParseErrorForWarn/minimal labels has line:col', /at \d+:\d+/.test(minimal), true);
+  check('formatParseErrorForWarn/minimal labels no null str', !minimal.includes('null'), true);
   // codeframe present -> labels path skipped entirely (codeframe already carries line:col)
   const withFrame = formatParseErrorForWarn({
     id: '/frame.mjs',
@@ -865,8 +898,11 @@ function checkFormatParseErrorLabelsFallback() {
     },
     code: 'x',
   });
-  check('formatParseErrorForWarn/codeframe wins over labels',
-    withFrame.includes('[/frame.mjs:1:1]') && !withFrame.includes('label noise'), true);
+  check(
+    'formatParseErrorForWarn/codeframe wins over labels',
+    withFrame.includes('[/frame.mjs:1:1]') && !withFrame.includes('label noise'),
+    true,
+  );
 }
 checkFormatParseErrorLabelsFallback();
 
@@ -879,10 +915,12 @@ function checkFormatParseErrorNoCodeframeNoLabels() {
     error: { severity: 'Error', message: 'Bare oxc failure', labels: null, helpMessage: null, codeframe: null },
     code: 'x',
   });
-  check('formatParseErrorForWarn/bare starts with prefix',
-    warnOut.startsWith('[core-js] could not parse /bare.mjs: Bare oxc failure'), true);
-  check('formatParseErrorForWarn/bare carries no location chunk',
-    !warnOut.includes('\nat ') && !warnOut.includes('null'), true);
+  check(
+    'formatParseErrorForWarn/bare starts with prefix',
+    warnOut.startsWith('[core-js] could not parse /bare.mjs: Bare oxc failure'),
+    true,
+  );
+  check('formatParseErrorForWarn/bare carries no location chunk', !warnOut.includes('\nat ') && !warnOut.includes('null'), true);
 
   const throwOut = formatParseErrorForThrow({
     error: { severity: 'Error', message: 'Bare oxc failure', labels: undefined, codeframe: undefined },
@@ -907,8 +945,7 @@ function checkFormatParseErrorHelpMessageAttachesWithoutLocation() {
     code: 'x,',
   });
   const [head, tail] = msg.split('\n', 2);
-  check('formatParseErrorForWarn/help-only head',
-    head.startsWith('[core-js] could not parse /help-only.mjs: Unexpected token'), true);
+  check('formatParseErrorForWarn/help-only head', head.startsWith('[core-js] could not parse /help-only.mjs: Unexpected token'), true);
   check('formatParseErrorForWarn/help-only tail equals helpMessage', tail, 'try removing the trailing comma');
 }
 checkFormatParseErrorHelpMessageAttachesWithoutLocation();
@@ -918,11 +955,9 @@ checkFormatParseErrorHelpMessageAttachesWithoutLocation();
 // drops the `at line:col` chunk instead of emitting a junk `at NaN:NaN`
 function checkFormatLabelLocationEdgeCases() {
   // start=0 -> first char, line 1 column 1
-  check('formatLabelLocation/start=0 first char',
-    formatLabelLocation({ start: 0 }, 'abc\ndef'), '1:1');
+  check('formatLabelLocation/start=0 first char', formatLabelLocation({ start: 0 }, 'abc\ndef'), '1:1');
   // start past LF terminator -> line 2 column 1
-  check('formatLabelLocation/past LF line 2 col 1',
-    formatLabelLocation({ start: 4 }, 'abc\ndef'), '2:1');
+  check('formatLabelLocation/past LF line 2 col 1', formatLabelLocation({ start: 4 }, 'abc\ndef'), '2:1');
   // start at EOF (offset === code.length) -> still valid, snaps to final line tail
   check('formatLabelLocation/start at EOF valid', formatLabelLocation({ start: 7 }, 'abc\ndef'), '2:4');
   // empty source + start=0 -> 1:1 (only-line entry covers offset 0)
@@ -936,13 +971,11 @@ function checkFormatLabelLocationEdgeCases() {
   // label without `start` (missing key) -> null
   check('formatLabelLocation/missing start key', formatLabelLocation({}, 'abc'), null);
   // CRLF line endings: column reflects post-newline reset on line 2
-  check('formatLabelLocation/CRLF line 2 col 1',
-    formatLabelLocation({ start: 5 }, 'abc\r\ndef'), '2:1');
+  check('formatLabelLocation/CRLF line 2 col 1', formatLabelLocation({ start: 5 }, 'abc\r\ndef'), '2:1');
   // U+2028 ES line separator advances the line counter the same as LF. literal source
   // escape sequences are forbidden by `es/no-json-superset`; build via `String.fromCharCode`
   const ls2028 = String.fromCharCode(0x2028);
-  check('formatLabelLocation/U+2028 line 2',
-    formatLabelLocation({ start: 4 }, `abc${ ls2028 }def`), '2:1');
+  check('formatLabelLocation/U+2028 line 2', formatLabelLocation({ start: 4 }, `abc${ ls2028 }def`), '2:1');
 }
 checkFormatLabelLocationEdgeCases();
 
@@ -961,13 +994,11 @@ function checkTransformParseErrorSfcLiftedSuffix() {
   );
   check('transform/sfc parse-error returns null', result, null);
   // warn surfaces the ORIGINAL id (full query) so the user can map back to their source file
-  check('transform/sfc parse-error warn carries original SFC id',
-    warned.includes('/src/App.vue?vue&type=script&lang=ts'), true);
+  check('transform/sfc parse-error warn carries original SFC id', warned.includes('/src/App.vue?vue&type=script&lang=ts'), true);
   // codeframe references the LIFTED id (`App.vue.ts`) - oxc-parser sees the synthesized path
   // and bakes it into the codeframe pointer, so the user can correlate the location chunk
   // with the SFC sub-block's effective language
-  check('transform/sfc parse-error codeframe references lifted suffix',
-    /App\.vue\.ts:\d+:\d+/.test(warned), true);
+  check('transform/sfc parse-error codeframe references lifted suffix', /App\.vue\.ts:\d+:\d+/.test(warned), true);
 }
 checkTransformParseErrorSfcLiftedSuffix();
 
@@ -1024,7 +1055,10 @@ function checkPrePostAbsoluteImportsNoDuplicate() {
   const source = 'export const r = [1].at(0);\n';
   const id = '/src/pre-post-absolute.js';
   const plugin = createPlugin({
-    method: 'usage-pure', version: '4.0', targets: { ie: 11 }, absoluteImports: true,
+    method: 'usage-pure',
+    version: '4.0',
+    targets: { ie: 11 },
+    absoluteImports: true,
   });
   const pre = plugin.transform(source, id, 'pre');
   const post = plugin.transform(pre?.code ?? source, id, 'post');
@@ -1052,8 +1086,7 @@ function checkPrePostAliasMemberHandoff() {
     const pre = plugin.transform(source, '/src/prepost-alias.js', 'pre');
     const post = plugin.transform(pre?.code ?? source, '/src/prepost-alias.js', 'post');
     const out = post?.code ?? pre?.code ?? source;
-    check(`prePost/global alias ${ label } injects the member polyfill`,
-      /core-js\/modules\/es\.map\.group-by/.test(out), true);
+    check(`prePost/global alias ${ label } injects the member polyfill`, /core-js\/modules\/es\.map\.group-by/.test(out), true);
   }
   const pureSource = 'const { Map: M } = globalThis;\nexport const r = typeof M.groupBy;\n';
   const purePlugin = createPlugin({ method: 'usage-pure', version: '4.0', targets: { ie: 11 } });
@@ -1114,20 +1147,20 @@ checkPrePostPoisonedAliasHandoff();
 // nested templates - false PASS) while staying whitespace-insensitive outside literals
 function checkCollapseWhitespaceLexer() {
   const cw = collapseWhitespace;
-  check('collapse/regex quote discriminates suffix',
-    cw('const r = /a"b/; f(1);') !== cw('const r = /a"b/; f(2);'), true);
+  check('collapse/regex quote discriminates suffix', cw('const r = /a"b/; f(1);') !== cw('const r = /a"b/; f(2);'), true);
   check('collapse/regex literal keeps its inner space', cw('const r = /a b/;').includes('/a b/'), true);
   /* eslint-disable no-template-curly-in-string -- template lexing is the case under test */
-  check('collapse/nested template discriminates code after it',
-    cw('tag`a${ inner`x` }b`; f(1);') !== cw('tag`a${ inner`x` }b`; f(2);'), true);
-  check('collapse/substitution collapses, literal chunks kept',
-    cw('`a  b${ x  +  1 }c  d`'), '`a  b${x+1}c  d`');
+  check(
+    'collapse/nested template discriminates code after it',
+    cw('tag`a${ inner`x` }b`; f(1);') !== cw('tag`a${ inner`x` }b`; f(2);'),
+    true,
+  );
+  check('collapse/substitution collapses, literal chunks kept', cw('`a  b${ x  +  1 }c  d`'), '`a  b${x+1}c  d`');
   /* eslint-enable no-template-curly-in-string -- end of the lexed-template block */
   check('collapse/whitespace-only difference equal', cw('const  a\n=\n1;'), cw('const a = 1;'));
   check('collapse/division is not a regex', cw('const q = a / b / c;'), 'const q=a/b/c;');
   check('collapse/word-boundary space preserved', cw('const from = 1;'), 'const from=1;');
-  check('collapse/comment apostrophe does not open a string',
-    cw("// don't\nf(1);"), cw('f(1);'));
+  check('collapse/comment apostrophe does not open a string', cw("// don't\nf(1);"), cw('f(1);'));
 }
 checkCollapseWhitespaceLexer();
 
@@ -1226,33 +1259,25 @@ function checkSnapshotKeyNormalization() {
   // Admission ignores language case; snapshot identity must preserve every query token.
   cache.store('/src/Case.vue?vue&type=SCRIPT&lang=TS', { tag: 'sfc-xcase' });
   check('SnapshotCache/sfc query case is identity', cache.take('/src/Case.vue?vue&type=script&lang=ts'), null);
-  check('SnapshotCache/sfc original query survives',
-    cache.take('/src/Case.vue?vue&type=SCRIPT&lang=TS')?.tag, 'sfc-xcase');
+  check('SnapshotCache/sfc original query survives', cache.take('/src/Case.vue?vue&type=SCRIPT&lang=TS')?.tag, 'sfc-xcase');
   cache.store('/src/Enc.vue?%76%75%65&type=script', { tag: 'sfc-xenc' });
-  check('SnapshotCache/sfc query percent-encoding canonical across passes',
-    cache.take('/src/Enc.vue?vue&type=script')?.tag, 'sfc-xenc');
+  check('SnapshotCache/sfc query percent-encoding canonical across passes', cache.take('/src/Enc.vue?vue&type=script')?.tag, 'sfc-xenc');
   // Windows UNC prefixes embed `?` at index 2 - the HMR-timestamp strip must scan for the
   // query past the prefix (shared offset with stripQueryHash). with a raw indexOf the strip
   // consumed the REAL `?` together with a first-token `?t=N`, gluing the remaining query onto
   // the path and diverging from the stored key
   cache.store('//?/C:/src/App.vue?vue&type=script', { tag: 'unc-fwd' });
-  check('SnapshotCache/UNC forward + t= first token with tail',
-    cache.take('//?/C:/src/App.vue?t=123&vue&type=script')?.tag, 'unc-fwd');
+  check('SnapshotCache/UNC forward + t= first token with tail', cache.take('//?/C:/src/App.vue?t=123&vue&type=script')?.tag, 'unc-fwd');
   cache.store('\\\\?\\C:\\src\\Bar.vue?vue&type=script', { tag: 'unc-bs' });
-  check('SnapshotCache/UNC backslash + t= appended',
-    cache.take('\\\\?\\C:\\src\\Bar.vue?vue&type=script&t=99')?.tag, 'unc-bs');
+  check('SnapshotCache/UNC backslash + t= appended', cache.take('\\\\?\\C:\\src\\Bar.vue?vue&type=script&t=99')?.tag, 'unc-bs');
   cache.store('//?/C:/src/plain.js', { tag: 'unc-bare' });
-  check('SnapshotCache/UNC + t= as the only query token',
-    cache.take('//?/C:/src/plain.js?t=5')?.tag, 'unc-bare');
+  check('SnapshotCache/UNC + t= as the only query token', cache.take('//?/C:/src/plain.js?t=5')?.tag, 'unc-bare');
   cache.store('/src/NonUnc.vue?vue&type=script', { tag: 'nonunc' });
-  check('SnapshotCache/non-UNC t= first token control',
-    cache.take('/src/NonUnc.vue?t=123&vue&type=script')?.tag, 'nonunc');
+  check('SnapshotCache/non-UNC t= first token control', cache.take('/src/NonUnc.vue?t=123&vue&type=script')?.tag, 'nonunc');
   cache.store('//?/C:/src/Frag.vue?vue&type=script#L5', { tag: 'unc-frag' });
-  check('SnapshotCache/UNC + fragment + t= first token',
-    cache.take('//?/C:/src/Frag.vue?t=7&vue&type=script#L5')?.tag, 'unc-frag');
+  check('SnapshotCache/UNC + fragment + t= first token', cache.take('//?/C:/src/Frag.vue?t=7&vue&type=script#L5')?.tag, 'unc-frag');
   cache.store('/src/Up.vue?%56ue&type=script', { tag: 'sfc-upenc' });
-  check('SnapshotCache/sfc percent-encoded uppercase marker canonical',
-    cache.take('/src/Up.vue?Vue&type=script')?.tag, 'sfc-upenc');
+  check('SnapshotCache/sfc percent-encoded uppercase marker canonical', cache.take('/src/Up.vue?Vue&type=script')?.tag, 'sfc-upenc');
   // an in-HASH `?t=N` (after `#`) is opaque fragment text, NOT an HMR marker: stripping it (the old
   // `indexOf('?')` matched the in-fragment `?`) collapsed two sub-blocks differing only in the fragment
   cache.store('/src/Frag.vue?vue&type=script#L1?t=1', { tag: 'frag-a' });
@@ -1276,8 +1301,7 @@ function checkSnapshotKeyNormalization() {
   // the id is NOT an SFC sub-block: it keys on its bare path like any non-sub-block id (detection and the
   // key agree via the one parse, so no malformed `?#frag?...` sub-block key as the two-parser split emitted)
   cache.store('/src/Frag.vue#frag?vue&type=script', { tag: 'frag-bare' });
-  check('SnapshotCache/fragment marker is not a sub-block query',
-    cache.take('/src/Frag.vue#frag?vue&type=script')?.tag, 'frag-bare');
+  check('SnapshotCache/fragment marker is not a sub-block query', cache.take('/src/Frag.vue#frag?vue&type=script')?.tag, 'frag-bare');
   check('SnapshotCache/fragment does not fold onto the bare path', cache.take('/src/Frag.vue'), null);
   // Vite virtual module: `/@id/virtual:foo` must normalize to `virtual:foo` so pre/post
   // pair round-trips when the resolver strips the prefix between passes
@@ -1298,25 +1322,20 @@ function checkSnapshotKeyNormalization() {
   cache.store('/dir&with/file.js', { tag: 'amp-path' });
   check('SnapshotCache/HMR strip preserves path &', cache.take('/dir&with/file.js?t=1')?.tag, 'amp-path');
   cache.store('/src&dir/App.vue?vue&type=script', { tag: 'amp-sfc' });
-  check('SnapshotCache/HMR + SFC preserves path &',
-    cache.take('/src&dir/App.vue?vue&type=script&t=1')?.tag, 'amp-sfc');
+  check('SnapshotCache/HMR + SFC preserves path &', cache.take('/src&dir/App.vue?vue&type=script&t=1')?.tag, 'amp-sfc');
   // legitimate HMR + extra query: `?t=1&Y=2` -> swap to `?Y=2`
   cache.store('/foo.js?Y=2', { tag: 'hmr-tail' });
-  check('SnapshotCache/HMR strip first-token + & tail',
-    cache.take('/foo.js?t=1&Y=2')?.tag, 'hmr-tail');
+  check('SnapshotCache/HMR strip first-token + & tail', cache.take('/foo.js?t=1&Y=2')?.tag, 'hmr-tail');
   // a path-portion `&t=N` with NO preceding `?` is literal text, not an HMR marker: it must NOT
   // strip down to the bare path key (else a real `/proj/weird` snapshot is served for it)
   cache.store('/proj/weird&t=123', { tag: 'amp-path-no-query' });
-  check('SnapshotCache/HMR path &t= without query != bare path key',
-    cache.take('/proj/weird')?.tag, undefined);
-  check('SnapshotCache/HMR keeps path &t= without query',
-    cache.take('/proj/weird&t=123')?.tag, 'amp-path-no-query');
+  check('SnapshotCache/HMR path &t= without query != bare path key', cache.take('/proj/weird')?.tag, undefined);
+  check('SnapshotCache/HMR keeps path &t= without query', cache.take('/proj/weird&t=123')?.tag, 'amp-path-no-query');
   // SFC sub-block query-parameter order normalization: `?vue&type=script&lang=ts` and
   // `?vue&lang=ts&type=script` describe the same block; cache key must match regardless of
   // bundler-emitted parameter order
   cache.store('/src/Sort.vue?vue&type=script&lang=ts', { tag: 'sfc-sort' });
-  check('SnapshotCache/sfc tail param-order canonical',
-    cache.take('/src/Sort.vue?vue&lang=ts&type=script')?.tag, 'sfc-sort');
+  check('SnapshotCache/sfc tail param-order canonical', cache.take('/src/Sort.vue?vue&lang=ts&type=script')?.tag, 'sfc-sort');
   // invalidate fanout: changing an SFC source file drops the bare-path snapshot AND every
   // sub-block entry (script / template / style) so a stale post-pass can't pick them up
   cache.store('/src/Fan.vue', { tag: 'fan-bare' });
@@ -1340,32 +1359,26 @@ function checkSnapshotKeyNormalization() {
   // post emits `/@fs/c:/...` (a stage that lowercased). the lowercase form must ALSO shed its
   // residual leading `/` so both canonicalise to `c:/...` and preserve pending import facts
   cache.store('/@fs/C:/win/scheme-case.js', { tag: 'win-scheme-case' });
-  check('SnapshotCache/win drive scheme-prefixed case mismatch',
-    cache.take('/@fs/c:/win/scheme-case.js')?.tag, 'win-scheme-case');
+  check('SnapshotCache/win drive scheme-prefixed case mismatch', cache.take('/@fs/c:/win/scheme-case.js')?.tag, 'win-scheme-case');
   // scheme-prefixed lowercase vs bare lowercase: one stage adds `/@fs/`, the other doesn't
   cache.store('c:/win/scheme-bare.js', { tag: 'win-scheme-bare' });
-  check('SnapshotCache/win drive lowercase scheme vs bare',
-    cache.take('/@fs/c:/win/scheme-bare.js')?.tag, 'win-scheme-bare');
+  check('SnapshotCache/win drive lowercase scheme vs bare', cache.take('/@fs/c:/win/scheme-bare.js')?.tag, 'win-scheme-bare');
   // composite scheme + Windows drive: `/@id/file:///C:/...` strips both prefixes and
   // canonicalises drive case. UNC `\\?\C:\...` flows through the UNC stripper first
   cache.store('C:/win/composite.js', { tag: 'win-composite' });
-  check('SnapshotCache/win drive via composite /@id/file://',
-    cache.take('/@id/file:///C:/win/composite.js')?.tag, 'win-composite');
+  check('SnapshotCache/win drive via composite /@id/file://', cache.take('/@id/file:///C:/win/composite.js')?.tag, 'win-composite');
   cache.store('C:/win/unc.js', { tag: 'win-unc' });
   check('SnapshotCache/win drive via UNC long-path', cache.take('\\\\?\\C:\\win\\unc.js')?.tag, 'win-unc');
   // SFC sub-block on a Windows path: drive letter normalises in the path portion while the
   // sorted SFC query tail is preserved so distinct sub-blocks keep distinct keys
   cache.store('C:/win/View.vue?vue&type=script', { tag: 'win-sfc-script' });
-  check('SnapshotCache/win drive sfc sub-block',
-    cache.take('/@fs/C:/win/View.vue?vue&type=script')?.tag, 'win-sfc-script');
+  check('SnapshotCache/win drive sfc sub-block', cache.take('/@fs/C:/win/View.vue?vue&type=script')?.tag, 'win-sfc-script');
   // marker-LESS SFC sub-blocks (admitted by shouldTransform via JS/TS `lang=` alone, no
   // framework marker) of one file must keep DISTINCT keys - else the second pre's store
   // overwrites the first at the shared stripped path key and post inherits the wrong imports
   cache.store('/src/App.vue?type=script&lang=ts', { tag: 'sfc-markerless-a' });
-  check('SnapshotCache/marker-less SFC sub-block distinct key',
-    cache.take('/src/App.vue?type=script&setup=true&lang=ts'), null);
-  check('SnapshotCache/marker-less SFC same sub-block hits',
-    cache.take('/src/App.vue?type=script&lang=ts')?.tag, 'sfc-markerless-a');
+  check('SnapshotCache/marker-less SFC sub-block distinct key', cache.take('/src/App.vue?type=script&setup=true&lang=ts'), null);
+  check('SnapshotCache/marker-less SFC same sub-block hits', cache.take('/src/App.vue?type=script&lang=ts')?.tag, 'sfc-markerless-a');
   // a generic `?lang=en` is no SFC sub-block, and it is identity all the same: an unrecognised
   // parameter is a module the host distinguishes for reasons of its own
   cache.store('/src/data.js?lang=en', { tag: 'generic-lang' });
@@ -1375,17 +1388,14 @@ function checkSnapshotKeyNormalization() {
   // case-sensitive (on Linux `SRC` and `src` are different dirs). guards against an over-broad
   // whole-path `.toLowerCase()` that would collide genuinely-distinct files on case-sensitive fs
   cache.store('c:/src/keep-case.js', { tag: 'drive-only-fold' });
-  check('SnapshotCache/non-drive path segment stays case-sensitive',
-    cache.take('c:/SRC/keep-case.js'), null);
+  check('SnapshotCache/non-drive path segment stays case-sensitive', cache.take('c:/SRC/keep-case.js'), null);
   // recognized sub-block hash is preserved VERBATIM (sliced at the first `#`, never sorted): an
   // in-hash query is NOT folded into the sortable pre-hash tokens. the `#z?b=1&a=2` vs `#z?a=2&b=1`
   // pair would COLLIDE if the whole tail were sorted, so distinct keys here pin verbatim handling -
   // guards against both hash-drop and whole-tail-sort regressions
   cache.store('/src/Hash.vue?vue&type=script#z?b=1&a=2', { tag: 'hash-verbatim' });
-  check('SnapshotCache/in-hash query not sorted (verbatim, distinct)',
-    cache.take('/src/Hash.vue?vue&type=script#z?a=2&b=1'), null);
-  check('SnapshotCache/identical sub-block hash round-trips',
-    cache.take('/src/Hash.vue?vue&type=script#z?b=1&a=2')?.tag, 'hash-verbatim');
+  check('SnapshotCache/in-hash query not sorted (verbatim, distinct)', cache.take('/src/Hash.vue?vue&type=script#z?a=2&b=1'), null);
+  check('SnapshotCache/identical sub-block hash round-trips', cache.take('/src/Hash.vue?vue&type=script#z?b=1&a=2')?.tag, 'hash-verbatim');
   // `peek` leaves the entry intact: the post pass inspects the file for a disable-file directive
   // before committing to `take()`, and a bail leaves the entry so a retry can still consume it
   cache.store('/src/Peek.js', { snapshot: { tag: 'peeked' } });
@@ -1427,14 +1437,18 @@ function probeSnapshotHit(storeId, takeId) {
 // (timestamp stripped) so pre->post lookup survives HMR. without the strip, post-pass
 // misses pre's pending imports and injector facts
 function checkSnapshotHMRTimestampStrip() {
-  check('snapshot/HMR &t= different timestamp finds same entry',
-    probeSnapshotHit('/src/App.vue?vue&type=script&t=1733', '/src/App.vue?vue&type=script&t=9999'), true);
-  check('snapshot/SFC sub-block query distinguishes',
-    probeSnapshotHit('/src/App.vue?vue&type=script&t=1733', '/src/App.vue?vue&type=template'), false);
-  check('snapshot/non-SFC ?t= strip',
-    probeSnapshotHit('/src/util.js?t=100', '/src/util.js?t=200'), true);
-  check('snapshot/bare ?t=N strips clean',
-    probeSnapshotHit('/src/x.js?t=1', '/src/x.js'), true);
+  check(
+    'snapshot/HMR &t= different timestamp finds same entry',
+    probeSnapshotHit('/src/App.vue?vue&type=script&t=1733', '/src/App.vue?vue&type=script&t=9999'),
+    true,
+  );
+  check(
+    'snapshot/SFC sub-block query distinguishes',
+    probeSnapshotHit('/src/App.vue?vue&type=script&t=1733', '/src/App.vue?vue&type=template'),
+    false,
+  );
+  check('snapshot/non-SFC ?t= strip', probeSnapshotHit('/src/util.js?t=100', '/src/util.js?t=200'), true);
+  check('snapshot/bare ?t=N strips clean', probeSnapshotHit('/src/x.js?t=1', '/src/x.js'), true);
 }
 checkSnapshotHMRTimestampStrip();
 
@@ -1444,11 +1458,9 @@ checkSnapshotHMRTimestampStrip();
 // across pre->post (where mid-pipeline normalization may have run) miss
 function checkSnapshotWindowsUNC() {
   // backslash UNC paired with forward-slash POSIX path (after normalize stage)
-  check('snapshot/UNC backslash matches forward-slash same path',
-    probeSnapshotHit('\\\\?\\C:\\src\\App.vue', 'C:/src/App.vue'), true);
+  check('snapshot/UNC backslash matches forward-slash same path', probeSnapshotHit('\\\\?\\C:\\src\\App.vue', 'C:/src/App.vue'), true);
   // forward-slash UNC (Vite-normalized form) matches POSIX
-  check('snapshot/UNC forward-slash matches POSIX',
-    probeSnapshotHit('//?/C:/src/App.vue', 'C:/src/App.vue'), true);
+  check('snapshot/UNC forward-slash matches POSIX', probeSnapshotHit('//?/C:/src/App.vue', 'C:/src/App.vue'), true);
 }
 checkSnapshotWindowsUNC();
 
@@ -1465,8 +1477,7 @@ function checkSnapshotInvalidate() {
   // path normalization carries through invalidate
   cache.store('/src/c.js?vue&type=script&t=100', sentinelEntry);
   cache.invalidate('/src/c.js?vue&type=script&t=999');
-  check('snapshot/invalidate normalizes HMR timestamp',
-    cache.take('/src/c.js?vue&type=script&t=1') !== null, false);
+  check('snapshot/invalidate normalizes HMR timestamp', cache.take('/src/c.js?vue&type=script&t=1') !== null, false);
 }
 checkSnapshotInvalidate();
 
@@ -1475,41 +1486,38 @@ checkSnapshotInvalidate();
 // leave a leftover `&t=N` in the key because the strip regex was non-global. with the
 // global flag plus post-strip cleanup the doubled marker collapses to a stable key
 function checkSnapshotHMRMultiTimestamp() {
-  check('snapshot/HMR ?t=1&t=2 multi-marker collapses',
-    probeSnapshotHit('/src/x.js?t=1&t=2', '/src/x.js'), true);
-  check('snapshot/HMR ?t=1&type=script preserves type',
-    probeSnapshotHit('/src/x.js?t=1&type=script', '/src/x.js?type=script'), true);
-  check('snapshot/HMR ?t=1&import preserves marker',
-    probeSnapshotHit('/src/x.js?t=1&import', '/src/x.js?import'), true);
-  check('snapshot/HMR ?type=script&t=1 strips trailing &t=',
-    probeSnapshotHit('/src/x.js?type=script&t=1', '/src/x.js?type=script'), true);
+  check('snapshot/HMR ?t=1&t=2 multi-marker collapses', probeSnapshotHit('/src/x.js?t=1&t=2', '/src/x.js'), true);
+  check('snapshot/HMR ?t=1&type=script preserves type', probeSnapshotHit('/src/x.js?t=1&type=script', '/src/x.js?type=script'), true);
+  check('snapshot/HMR ?t=1&import preserves marker', probeSnapshotHit('/src/x.js?t=1&import', '/src/x.js?import'), true);
+  check('snapshot/HMR ?type=script&t=1 strips trailing &t=', probeSnapshotHit('/src/x.js?type=script&t=1', '/src/x.js?type=script'), true);
   // triple `?t=N&t=N&t=N` chain - Vite re-fire wrapping multiple times leaves three
   // markers; the global-flag strip plus post-strip cleanup chain must collapse all
-  check('snapshot/HMR triple ?t=1&t=2&t=3 collapses to bare',
-    probeSnapshotHit('/src/x.js?t=1&t=2&t=3', '/src/x.js'), true);
+  check('snapshot/HMR triple ?t=1&t=2&t=3 collapses to bare', probeSnapshotHit('/src/x.js?t=1&t=2&t=3', '/src/x.js'), true);
   // hash component must be preserved across HMR strip - `?t=N#hash` keeps the hash
   // intact (only the query token is stripped). hash-only re-fire (no `?` prefix) must
   // also leave the key stable across the strip pipeline
-  check('snapshot/HMR ?t=1#hash preserves hash',
-    probeSnapshotHit('/src/x.js?t=1#L10', '/src/x.js#L10'), true);
+  check('snapshot/HMR ?t=1#hash preserves hash', probeSnapshotHit('/src/x.js?t=1#L10', '/src/x.js#L10'), true);
   // decimal timestamp `?t=N.M` - some bundlers emit fractional ms; integer-only `\d+`
   // would leave the `.M` tail glued to the path, breaking lookup. boundary anchor
   // `(?=[&#]|$)` prevents the regex from truncating path text when `?t=` is followed
   // by something else (e.g. `?t=1.5/foo` should NOT match - real param value never
   // contains `/`, but defensive)
-  check('snapshot/HMR ?t=1.5 decimal collapses to bare',
-    probeSnapshotHit('/src/x.js?t=1.5', '/src/x.js'), true);
-  check('snapshot/HMR ?t=1.5&import preserves marker',
-    probeSnapshotHit('/src/x.js?t=1.5&import', '/src/x.js?import'), true);
-  check('snapshot/HMR ?t=1.5#hash preserves hash',
-    probeSnapshotHit('/src/x.js?t=1.5#L10', '/src/x.js#L10'), true);
+  check('snapshot/HMR ?t=1.5 decimal collapses to bare', probeSnapshotHit('/src/x.js?t=1.5', '/src/x.js'), true);
+  check('snapshot/HMR ?t=1.5&import preserves marker', probeSnapshotHit('/src/x.js?t=1.5&import', '/src/x.js?import'), true);
+  check('snapshot/HMR ?t=1.5#hash preserves hash', probeSnapshotHit('/src/x.js?t=1.5#L10', '/src/x.js#L10'), true);
   // the query is identity for every id (only a NUMERIC `t=` is dropped as HMR noise); these probe
   // the regex shape directly. without SFC marker, `stripQueryHash` would strip the
   // whole query downstream and mask any HMR-strip mistakes
-  check('snapshot/HMR SFC ?t=1.5 decimal in sub-block strips token',
-    probeSnapshotHit('/src/App.vue?vue&type=script&t=1.5', '/src/App.vue?vue&type=script'), true);
-  check('snapshot/HMR SFC empty ?t= preserved (regex rejects)',
-    probeSnapshotHit('/src/App.vue?vue&type=script&t=', '/src/App.vue?vue&type=script&t='), true);
+  check(
+    'snapshot/HMR SFC ?t=1.5 decimal in sub-block strips token',
+    probeSnapshotHit('/src/App.vue?vue&type=script&t=1.5', '/src/App.vue?vue&type=script'),
+    true,
+  );
+  check(
+    'snapshot/HMR SFC empty ?t= preserved (regex rejects)',
+    probeSnapshotHit('/src/App.vue?vue&type=script&t=', '/src/App.vue?vue&type=script&t='),
+    true,
+  );
 }
 checkSnapshotHMRMultiTimestamp();
 
@@ -1529,10 +1537,15 @@ for (const [label, a, b, hit] of [
 ]) check(`snapshot/${ label }`, probeSnapshotHit(a, b), hit);
 
 for (const [id, admitted] of [
-  ['file:///src/a.js#route/child', true], ['file:///src/a.png#route/a.js', false],
-  ['file:///src/a.js#route/child?commonjs-proxy', true], ['file:///src/a.js?commonjs-proxy#route/child', false],
-  ['file:///src/a.js#route/child?commonjsExternal', true], ['file:///src/a.js?x?commonjsExternal', false],
-  ['file:/src/a.js#router/route', true], ['file:///src/a.js#router/route?url', true], ['/src/C#/a.js', true],
+  ['file:///src/a.js#route/child', true],
+  ['file:///src/a.png#route/a.js', false],
+  ['file:///src/a.js#route/child?commonjs-proxy', true],
+  ['file:///src/a.js?commonjs-proxy#route/child', false],
+  ['file:///src/a.js#route/child?commonjsExternal', true],
+  ['file:///src/a.js?x?commonjsExternal', false],
+  ['file:/src/a.js#router/route', true],
+  ['file:///src/a.js#router/route?url', true],
+  ['/src/C#/a.js', true],
 ]) check(`admission/fragment/${ id }`, shouldTransform(id), admitted);
 
 const hashFileCache = new SnapshotCache();
@@ -1546,21 +1559,20 @@ check('watch preserves neighboring file', hashFileCache.take('/src/a.js')?.tag, 
 // --- SnapshotCache: file://localhost authority ---
 // A localhost authority names the local filesystem, including with an upper-case scheme.
 function checkSnapshotFileLocalhost() {
-  check('snapshot/file://localhost matches triple-slash form',
-    probeSnapshotHit('file://localhost/abs/foo.js', 'file:///abs/foo.js'), true);
-  check('snapshot/file://localhost matches bare path',
-    probeSnapshotHit('file://localhost/abs/foo.js', '/abs/foo.js'), true);
-  check('snapshot/FILE://LOCALHOST case-insensitive scheme',
-    probeSnapshotHit('FILE://LOCALHOST/abs/foo.js', '/abs/foo.js'), true);
+  check('snapshot/file://localhost matches triple-slash form', probeSnapshotHit('file://localhost/abs/foo.js', 'file:///abs/foo.js'), true);
+  check('snapshot/file://localhost matches bare path', probeSnapshotHit('file://localhost/abs/foo.js', '/abs/foo.js'), true);
+  check('snapshot/FILE://LOCALHOST case-insensitive scheme', probeSnapshotHit('FILE://LOCALHOST/abs/foo.js', '/abs/foo.js'), true);
   // non-localhost authority MUST NOT strip - `file://otherhost/abs/foo.js` is a remote
   // file URL whose authority is meaningful. stripping `file://` would collapse to
   // `otherhost/abs/foo.js`, an entirely different path. regex `(?:localhost)?` is
   // optional but must not match a stray hostname; the pattern is anchored after the
   // `//` so non-`localhost` authorities pass through untouched
-  check('snapshot/file://otherhost authority rejected (different paths)',
-    probeSnapshotHit('file://otherhost/abs/foo.js', '/abs/foo.js'), false);
-  check('snapshot/file:/// quad-slash names a local path',
-    probeSnapshotHit('file:////abs/quad.js', '/abs/quad.js'), true);
+  check(
+    'snapshot/file://otherhost authority rejected (different paths)',
+    probeSnapshotHit('file://otherhost/abs/foo.js', '/abs/foo.js'),
+    false,
+  );
+  check('snapshot/file:/// quad-slash names a local path', probeSnapshotHit('file:////abs/quad.js', '/abs/quad.js'), true);
 }
 checkSnapshotFileLocalhost();
 
@@ -1581,8 +1593,11 @@ for (const prologue of ["''; 'use strict';", "'use strict'; ''; "]) {
     check(`${ label }/strict directive preserved`, statements.slice(0, 2).some(node => node.directive === 'use strict'), true);
     check(`${ label }/memo follows both directives`, statements.findIndex(node => node.type === 'VariableDeclaration') >= 2, true);
     check(`${ label }/read was transformed`, output !== source, true);
-    if (inFunction) check(`${ label }/strict receiver at runtime`,
-      runInNewContext(`${ output }; strictReceiver();`, { require: createRequire(import.meta.url), make: () => [23] }), undefined);
+    if (inFunction) check(
+      `${ label }/strict receiver at runtime`,
+      runInNewContext(`${ output }; strictReceiver();`, { require: createRequire(import.meta.url), make: () => [23] }),
+      undefined,
+    );
   }
 }
 
@@ -1627,7 +1642,9 @@ checkPhasePipelinePassThrough();
 // An unused relocation restores the original head even when post compacts names minted
 // after pre. Compare the whole tree: import parity cannot see an idle moved declaration.
 for (const fixture of [
-  'for-of-head-call-elements', 'for-of-head-wrapped-literal', 'for-of-assignment-head-unknown-key-relocates-and-extracts',
+  'for-of-head-call-elements',
+  'for-of-head-wrapped-literal',
+  'for-of-assignment-head-unknown-key-relocates-and-extracts',
 ]) for (const method of ['usage-pure', 'usage-global']) {
   const source = await fs.readFile(new URL(`../transpiler-fixtures/usage-pure/${ fixture }/input.mjs`, import.meta.url), 'utf8');
   const id = '/idle-relocation.ts';
@@ -1652,11 +1669,9 @@ async function checkPhaseSnapshotFlow() {
   {
     const globalOpts = { method: 'usage-global', version: '4.0', targets: { ie: 11 } };
     const lowered = createPlugin(globalOpts);
-    check(`phase/snapshot pre defers usage-global imports (${ engine })`,
-      lowered.transform('[1].flat();', '/sm-lowered.mjs', 'pre'), null);
+    check(`phase/snapshot pre defers usage-global imports (${ engine })`, lowered.transform('[1].flat();', '/sm-lowered.mjs', 'pre'), null);
     const loweredOut = lowered.transform('lowFlat([1]);', '/sm-lowered.mjs', 'post')?.code ?? '';
-    check(`phase/snapshot carries pre-detected module past a lowering sibling (${ engine })`,
-      loweredOut.includes('es.array.flat'), true);
+    check(`phase/snapshot carries pre-detected module past a lowering sibling (${ engine })`, loweredOut.includes('es.array.flat'), true);
 
     const pureOpts = { method: 'usage-pure', version: '4.0', targets: { ie: 11 } };
     const injected = createPlugin(pureOpts);
@@ -1664,22 +1679,32 @@ async function checkPhaseSnapshotFlow() {
     const post = injected.transform(`${ pre.code }\nconst w = getB().flat?.()?.at(0);\nuse(w);`, '/sm-injected.mjs', 'post');
     const out = post?.code ?? '';
     const importLines = out.split('\n').filter(l => l.startsWith('import '));
-    check(`phase/sibling-injected usage rewritten in post (${ engine })`,
-      out.includes('use(w)') && !/getB\(\)\.flat\?\./.test(out), true);
-    check(`phase/post dedups imports against pre's inline ones (${ engine })`,
-      new Set(importLines).size === importLines.length && importLines.length > 0, true);
+    check(`phase/sibling-injected usage rewritten in post (${ engine })`, out.includes('use(w)') && !/getB\(\)\.flat\?\./.test(out), true);
+    check(
+      `phase/post dedups imports against pre's inline ones (${ engine })`,
+      new Set(importLines).size === importLines.length && importLines.length > 0,
+      true,
+    );
     const declared = out.matchAll(/var (?<names>[\w ,]+);/g).flatMap(m => m.groups.names.split(', ')).toArray();
-    check(`phase/post refs do not collide with pre refs (${ engine })`,
-      declared.filter((name, i) => declared.indexOf(name) !== i).length, 0);
+    check(
+      `phase/post refs do not collide with pre refs (${ engine })`,
+      declared.filter((name, i) => declared.indexOf(name) !== i).length,
+      0,
+    );
 
     // an in-pattern opt-out must reach the post pass alive: the pre output re-anchors the
     // directive to the rebuilt remainder statement (property-attached comments die in a
     // sibling lowering between the passes; statement-leading ones survive)
     const directive = createPlugin(pureOpts).transform(
       'const {\n  Map: { groupBy },\n  // core-js-disable-next-line\n  Object: { groupBy: og },\n} = globalThis;\nuse(groupBy, og);',
-      '/sm-directive.mjs', 'pre');
-    check(`phase/pre keeps the opt-out statement-anchored (${ engine })`,
-      /\n\/\/ core-js-disable-next-line\nconst /.test(directive?.code ?? ''), true);
+      '/sm-directive.mjs',
+      'pre',
+    );
+    check(
+      `phase/pre keeps the opt-out statement-anchored (${ engine })`,
+      /\n\/\/ core-js-disable-next-line\nconst /.test(directive?.code ?? ''),
+      true,
+    );
     // ... and the statement anchor is the ONLY directive left: the hoisted statement is settled
     // for the canon walk, so the in-pattern property owes no second one
     function directiveCount(code) {
@@ -1688,7 +1713,10 @@ async function checkPhaseSnapshotFlow() {
     async function afterDestructuring(plugin, id, code) {
       const require = createRequire(import.meta.url);
       const destructured = await require('@babel/core').transformAsync(code, {
-        filename: id, configFile: false, babelrc: false, plugins: [require('@babel/plugin-transform-destructuring')],
+        filename: id,
+        configFile: false,
+        babelrc: false,
+        plugins: [require('@babel/plugin-transform-destructuring')],
       });
       return plugin.transform(destructured.code, id, 'post')?.code ?? destructured.code;
     }
@@ -1696,22 +1724,35 @@ async function checkPhaseSnapshotFlow() {
     // ... and the trailing `-line` spelling re-anchors as the same leading form
     const directiveLine = createPlugin(pureOpts).transform(
       'const {\n  Map: { groupBy },\n  Object: { groupBy: og }, // core-js-disable-line\n} = globalThis;\nuse(groupBy, og);',
-      '/sm-directive-line.mjs', 'pre');
-    check(`phase/pre re-anchors a trailing -line opt-out too (${ engine })`,
-      /\n\/\/ core-js-disable-next-line\nconst /.test(directiveLine?.code ?? ''), true);
+      '/sm-directive-line.mjs',
+      'pre',
+    );
+    check(
+      `phase/pre re-anchors a trailing -line opt-out too (${ engine })`,
+      /\n\/\/ core-js-disable-next-line\nconst /.test(directiveLine?.code ?? ''),
+      true,
+    );
     check(`phase/pre re-anchors a trailing -line opt-out once (${ engine })`, directiveCount(directiveLine?.code), 1);
     // ... a `-line` in a block comment that closes LOWER covers the line it opens on - the same
     // line the scan disables - so the hoist is anchored off that line, not off the closing one
     const blockPlugin = createPlugin(pureOpts);
     const directiveBlock = blockPlugin.transform(
       'const {\n  Map: { groupBy },\n  Object: { groupBy: og }, /* note\n  core-js-disable-line */\n} = globalThis;\nuse(groupBy, og);',
-      '/sm-directive-block.mjs', 'pre');
-    check(`phase/pre re-anchors a block -line opt-out by the line it opens on (${ engine })`,
-      /\/\* note\n\s*core-js-disable-next-line \*\/\nconst /.test(directiveBlock?.code ?? '') && directiveCount(directiveBlock?.code) === 1, true);
+      '/sm-directive-block.mjs',
+      'pre',
+    );
+    check(
+      `phase/pre re-anchors a block -line opt-out by the line it opens on (${ engine })`,
+      /\/\* note\n\s*core-js-disable-next-line \*\/\nconst /.test(directiveBlock?.code ?? '') && directiveCount(directiveBlock?.code) === 1,
+      true,
+    );
     check(`phase/pre keeps the block -line opt-out off the claim (${ engine })`, /groupBy: og/.test(directiveBlock?.code ?? ''), true);
     const afterBlock = await afterDestructuring(blockPlugin, '/sm-directive-block.mjs', directiveBlock?.code ?? '');
-    check(`phase/post keeps the block reason with the disabled Object read (${ engine })`,
-      /\/\* note\n\s*core-js-disable-next-line \*\/\nconst og = _globalThis\.Object\.groupBy;/.test(afterBlock), true);
+    check(
+      `phase/post keeps the block reason with the disabled Object read (${ engine })`,
+      /\/\* note\n\s*core-js-disable-next-line \*\/\nconst og = _globalThis\.Object\.groupBy;/.test(afterBlock),
+      true,
+    );
     // a POSITIONED host - a statement no emission rebuilt - is adopted too: the in-pattern
     // comment dies in the sibling lowering all the same, so pre re-anchors it even though
     // the statement itself needed no rewrite (and, below, even when it is the file's ONLY
@@ -1719,13 +1760,25 @@ async function checkPhaseSnapshotFlow() {
     const positionedSrc = 'const arr = [1];\nconst {\n  // core-js-disable-next-line\n  flat: f,\n} = arr;\nuse(f);\n';
     for (const method of ['usage-pure', 'usage-global']) {
       const positioned = createPlugin({ ...pureOpts, method }).transform(
-        `${ positionedSrc }[2].at(0);\n`, '/sm-directive-positioned.mjs', 'pre');
-      check(`phase/pre re-anchors a positioned-host opt-out (${ method }, ${ engine })`,
-        /\n\/\/ core-js-disable-next-line\nconst \{/.test(positioned?.code ?? ''), true);
+        `${ positionedSrc }[2].at(0);\n`,
+        '/sm-directive-positioned.mjs',
+        'pre',
+      );
+      check(
+        `phase/pre re-anchors a positioned-host opt-out (${ method }, ${ engine })`,
+        /\n\/\/ core-js-disable-next-line\nconst \{/.test(positioned?.code ?? ''),
+        true,
+      );
       const soleDisabled = createPlugin({ ...pureOpts, method }).transform(
-        positionedSrc, '/sm-directive-sole.mjs', 'pre');
-      check(`phase/pre transforms for a sole disabled claim (${ method }, ${ engine })`,
-        /\n\/\/ core-js-disable-next-line\nconst \{/.test(soleDisabled?.code ?? ''), true);
+        positionedSrc,
+        '/sm-directive-sole.mjs',
+        'pre',
+      );
+      check(
+        `phase/pre transforms for a sole disabled claim (${ method }, ${ engine })`,
+        /\n\/\/ core-js-disable-next-line\nconst \{/.test(soleDisabled?.code ?? ''),
+        true,
+      );
       check(`phase/pre leads a positioned host once (${ method }, ${ engine })`, directiveCount(positioned?.code), 1);
       check(`phase/pre leads a sole disabled claim once (${ method }, ${ engine })`, directiveCount(soleDisabled?.code), 1);
     }
@@ -1738,10 +1791,12 @@ async function checkPhaseSnapshotFlow() {
         + 'use(c.includes(0)); use(d.fill(0)); // core-js-disable-line\n';
       const siblings = createPlugin({ ...pureOpts, method });
       const siblingsPre = siblings.transform(siblingsSrc, '/sm-directive-siblings.mjs', 'pre')?.code ?? siblingsSrc;
-      check(`phase/pre leads every covered statement (${ method }, ${ engine })`,
+      check(
+        `phase/pre leads every covered statement (${ method }, ${ engine })`,
         /\/\/ core-js-disable-next-line -- why\nuse\(a\.at\(0\)\);\n+\/\/ core-js-disable-next-line\nuse\(b\.flat\(\)\);\n/.test(siblingsPre)
         && /\/\/ core-js-disable-next-line\nuse\(c\.includes\(0\)\);\n+\/\/ core-js-disable-next-line\nuse\(d\.fill\(0\)\); \/\/ core-js-disable-line/.test(siblingsPre),
-        true);
+        true,
+      );
       const siblingsPost = siblings.transform(siblingsPre, '/sm-directive-siblings.mjs', 'post')?.code ?? siblingsPre;
       const postImports = siblingsPost.split('\n').filter(line => /^(?:import |var .*require\()/.test(line)).join('\n');
       check(`phase/post keeps the live claim (${ method }, ${ engine })`, /\bat\b/.test(postImports), true);
@@ -1757,11 +1812,17 @@ async function checkPhaseSnapshotFlow() {
       const prefixOut = createPlugin(pureOpts).transform(prefixSrc, '/sm-directive-prefix.mjs')?.code ?? prefixSrc;
       check(`lifted prefix retains one directive (${ marker }, ${ engine })`, directiveCount(prefixOut), 1);
       check(`lifted prefix consumes its old marker (${ marker }, ${ engine })`, prefixOut.includes('core-js-disable-line'), false);
-      check(`lifted prefix stays disabled (${ marker }, ${ engine })`,
-        prefixOut.includes(`// core-js-disable-next-line\nFunction("return 1")()${ receiverEnabled ? ';' : ',' }`), true);
+      check(
+        `lifted prefix stays disabled (${ marker }, ${ engine })`,
+        prefixOut.includes(`// core-js-disable-next-line\nFunction("return 1")()${ receiverEnabled ? ';' : ',' }`),
+        true,
+      );
       check(`lifted prefix retains source-range coverage (${ marker }, ${ engine })`, prefixOut.includes('/promise/resolve'), receiverEnabled);
-      check(`lifted prefix is a fixed point (${ marker }, ${ engine })`,
-        createPlugin(pureOpts).transform(prefixOut, '/sm-directive-prefix.mjs')?.code ?? prefixOut, prefixOut);
+      check(
+        `lifted prefix is a fixed point (${ marker }, ${ engine })`,
+        createPlugin(pureOpts).transform(prefixOut, '/sm-directive-prefix.mjs')?.code ?? prefixOut,
+        prefixOut,
+      );
     }
     // a SOLE-prop chain hoists from any level: the opt-out on the inner leaf of `{ Object: {
     // groupBy } }`, or on a multi-line sole outer prop, lands ahead of the statement as the only
@@ -1771,28 +1832,43 @@ async function checkPhaseSnapshotFlow() {
       ['multi-line outer prop', 'const {\n  // core-js-disable-next-line\n  Map: {\n    groupBy: hopOptOut,\n  },\n} = globalThis;\nuse(hopOptOut, c.at(1));\n'],
     ]) {
       const chainOut = createPlugin(pureOpts).transform(chainSrc, '/sm-directive-chain.mjs', 'pre')?.code ?? chainSrc;
-      check(`phase/pre hoists a sole-chain opt-out to the statement (${ label }, ${ engine })`,
-        /\n\/\/ core-js-disable-next-line\nconst \{/.test(chainOut) && directiveCount(chainOut) === 1, true);
+      check(
+        `phase/pre hoists a sole-chain opt-out to the statement (${ label }, ${ engine })`,
+        /\n\/\/ core-js-disable-next-line\nconst \{/.test(chainOut) && directiveCount(chainOut) === 1,
+        true,
+      );
     }
     // the hoist lands where the print reaches: above `export` for an exported declaration, and
     // inside the pattern for a loop head. Babel carries a trailing key comment to the member read.
     {
       const exportedSrc = 'export const {\n  Object: {\n    // core-js-disable-next-line\n    groupBy: g,\n  },\n} = globalThis;\nuse(c.at(1));\n';
       const exported = createPlugin(pureOpts).transform(exportedSrc, '/sm-directive-export.mjs', 'pre')?.code ?? '';
-      check(`phase/pre hoists an exported sole chain above the export (${ engine })`,
-        /\n\/\/ core-js-disable-next-line\nexport const \{/.test(exported) && directiveCount(exported) === 1, true);
+      check(
+        `phase/pre hoists an exported sole chain above the export (${ engine })`,
+        /\n\/\/ core-js-disable-next-line\nexport const \{/.test(exported) && directiveCount(exported) === 1,
+        true,
+      );
       const forHeadSrc = 'for (const {\n  Object: {\n    // core-js-disable-next-line\n    groupBy: g,\n  },\n} of xs) use(g, c.at(1));\n';
       const headId = '/sm-directive-for-head.mjs';
       const singleHead = createPlugin(pureOpts).transform(forHeadSrc, headId)?.code ?? forHeadSrc;
-      check(`single pass keeps the loop author's leading opt-out (${ engine })`,
-        /\/\/ core-js-disable-next-line\n\s*groupBy: g/.test(singleHead) && directiveCount(singleHead) === 1, true);
+      check(
+        `single pass keeps the loop author's leading opt-out (${ engine })`,
+        /\/\/ core-js-disable-next-line\n\s*groupBy: g/.test(singleHead) && directiveCount(singleHead) === 1,
+        true,
+      );
       const loopPlugin = createPlugin(pureOpts);
       const forHead = loopPlugin.transform(forHeadSrc, headId, 'pre')?.code ?? '';
-      check(`phase/pre keeps a loop-head opt-out inside the pattern (${ engine })`,
-        /groupBy \/\/ core-js-disable-line\n\s*: g/.test(forHead) && forHead.match(/core-js-disable-/g)?.length === 1, true);
+      check(
+        `phase/pre keeps a loop-head opt-out inside the pattern (${ engine })`,
+        /groupBy \/\/ core-js-disable-line\n\s*: g/.test(forHead) && forHead.match(/core-js-disable-/g)?.length === 1,
+        true,
+      );
       const afterHead = await afterDestructuring(loopPlugin, headId, forHead);
-      check(`phase/post keeps the directive on the nested loop read (${ engine })`,
-        /\/\/ core-js-disable-next-line\n\s*const g = _ref\.Object\.groupBy;/.test(afterHead) && directiveCount(afterHead) === 1, true);
+      check(
+        `phase/post keeps the directive on the nested loop read (${ engine })`,
+        /\/\/ core-js-disable-next-line\n\s*const g = _ref\.Object\.groupBy;/.test(afterHead) && directiveCount(afterHead) === 1,
+        true,
+      );
     }
     // the anchors are keyed by node and read off the RESTORED tree: a property of a PARAMETER
     // pattern is blanked for the crawl and swapped back before the print, so an anchor computed
@@ -1800,16 +1876,25 @@ async function checkPhaseSnapshotFlow() {
     {
       const paramSrc = 'function f({\n  // core-js-disable-next-line\n  at, flat,\n  includes,\n}) { use(at, flat, includes); }\nuse(f, c.at(1));\n';
       const paramOut = createPlugin(pureOpts).transform(paramSrc, '/sm-directive-param.mjs')?.code ?? paramSrc;
-      check(`single pass anchors both moved native parameter slots (${ engine })`,
+      check(
+        `single pass anchors both moved native parameter slots (${ engine })`,
         /\/\/ core-js-disable-next-line\n\s*let \{ at \} = \w+;/.test(paramOut)
-        && /\/\/ core-js-disable-next-line\n\s*let \{ flat \} = \w+;/.test(paramOut), true);
-      check(`single pass preserves both moved opt-outs on a second pass (${ engine })`,
-        createPlugin(pureOpts).transform(paramOut, '/sm-directive-param.mjs')?.code ?? paramOut, paramOut);
+        && /\/\/ core-js-disable-next-line\n\s*let \{ flat \} = \w+;/.test(paramOut),
+        true,
+      );
+      check(
+        `single pass preserves both moved opt-outs on a second pass (${ engine })`,
+        createPlugin(pureOpts).transform(paramOut, '/sm-directive-param.mjs')?.code ?? paramOut,
+        paramOut,
+      );
       // An effectful later default keeps the original pattern in the parameter list.
       const retainedSrc = paramSrc.replace('}) {', '}, later = effect()) {');
       const retainedOut = createPlugin(pureOpts).transform(retainedSrc, '/sm-directive-param-retained.mjs')?.code ?? retainedSrc;
-      check(`single pass leads the second property of a parameter pattern (${ engine })`,
-        /\/\/ core-js-disable-next-line\n\s*flat,/.test(retainedOut), true);
+      check(
+        `single pass leads the second property of a parameter pattern (${ engine })`,
+        /\/\/ core-js-disable-next-line\n\s*flat,/.test(retainedOut),
+        true,
+      );
     }
     // a single pass is a fixed point over its own output on the same shapes, members included
     {
@@ -1819,8 +1904,11 @@ async function checkPhaseSnapshotFlow() {
         const once = createPlugin({ ...pureOpts, method }).transform(membersSrc, '/sm-directive-fixed.mjs')?.code ?? membersSrc;
         const twice = createPlugin({ ...pureOpts, method }).transform(once, '/sm-directive-fixed.mjs')?.code ?? once;
         check(`single pass over its own output is a fixed point with directives (${ method }, ${ engine })`, twice, once);
-        check(`single pass leads the second object member (${ method }, ${ engine })`,
-          /\/\/ core-js-disable-next-line\n\s*j: d\.fill\(0\)/.test(once), true);
+        check(
+          `single pass leads the second object member (${ method }, ${ engine })`,
+          /\/\/ core-js-disable-next-line\n\s*j: d\.fill\(0\)/.test(once),
+          true,
+        );
       }
     }
 
@@ -1851,15 +1939,16 @@ async function checkPhaseSnapshotFlow() {
     // discriminates one arm (resolve hint fallback / the bare-callee pair arms / the
     // require-binding view and its detect-usage gate)
     for (const [armLabel, styles, armSrc, extra = null] of [
-      ['mutated-static alias readback', ['require'],
-        'export const r = (() => { const F = (() => Map)(); const orig = F.of;'
+      ['mutated-static alias readback', ['require'], 'export const r = (() => { const F = (() => Map)(); const orig = F.of;'
         + ' F.of = function () { return "fp"; }; const out = [Map.of === F.of]; F.of = orig; return out; })();\nuse(r);'],
-      ['reflect template-key deopt', ['import', 'require'],
-        'export const r = (() => { const _o = Array.from;'
+      ['reflect template-key deopt', ['import', 'require'], 'export const r = (() => { const _o = Array.from;'
         + ' try { Reflect.defineProperty(Array, `from`, { value: () => "P", configurable: true, writable: true }); return Array.from([1, 2]); }'
         + ' finally { Reflect.defineProperty(Array, `from`, { value: _o, configurable: true, writable: true }); } })();\nuse(r);'],
-      ['double-optional proxy hop chain', ['require'],
-        'export const r = (() => { const v = globalThis.window?.window?.self.Array.of(5).at(0); return typeof v; })();\nuse(r);'],
+      [
+        'double-optional proxy hop chain',
+        ['require'],
+        'export const r = (() => { const v = globalThis.window?.window?.self.Array.of(5).at(0); return typeof v; })();\nuse(r);',
+      ],
       // an identity guard compared through the realm entry: the excluded constructor has no safe raw name
       [
         'realm-compared identity guard',
@@ -1889,10 +1978,9 @@ async function checkPhaseSnapshotFlow() {
     // the nested-instance plain sentinel, and the defaulted guard spellings all re-transform
     // to a fixpoint - each was a growth class (FC-86) before its census arm
     for (const [label, fixSrc] of [
-      ['nullable parameter mirror stays lazy',
-        'const events = []; const receiver = JSON.parse("null");\n'
-          + 'try { (({ [(events.push("key"), "at")]: at }, other) => [at, other])(receiver, events.push("argument")); }'
-          + '\ncatch (error) {} export { events };'],
+      ['nullable parameter mirror stays lazy', 'const events = []; const receiver = JSON.parse("null");\n'
+        + 'try { (({ [(events.push("key"), "at")]: at }, other) => [at, other])(receiver, events.push("argument")); }'
+        + '\ncatch (error) {} export { events };'],
       ['kept-raw overwrite rebind', 'let m;\n({ y: { flat: m } } = { y: arr });\nuse(m);'],
       ['static overwrite rebind under a multi wrapper', 'let g, zn;\n[{ Map: { groupBy: g } }, zn] = [globalThis, 7];\nuse(g, zn);'],
       ['defaulted rebind under a multi wrapper', 'let k, other;\n[{ findIndex: k = fb }, other] = [arr, 1];\nuse(k, other);'],
@@ -1932,42 +2020,47 @@ async function checkPhaseSnapshotFlow() {
       ['optional-first string chain claims', 'export const r = "abcde"?.slice(1).padStart(8, "0");\nuse(r);'],
       // the rendered guard a STORE hands on, read through the source's own `?.`: the census that
       // recognises our collapse has to walk the store, or the next pass re-claims the read
-      ['stored rendered guard behind an optional claim',
-        'let probeStored;\nexport const r = (probeStored = globalThis.window?.self.Object)?.keys({});\nuse(r);'],
+      [
+        'stored rendered guard behind an optional claim',
+        'let probeStored;\nexport const r = (probeStored = globalThis.window?.self.Object)?.keys({});\nuse(r);',
+      ],
       // the INVOKER spelling an optional dispatch renders (`_x(_ref = recv)?.call(_ref, ...)`): the
       // trailing read over it stays native, and the census recognising it owes both dialects' hops
-      ['trailing read over an optional minted dispatch',
-        'const arr = [1, 2];\nexport const r = arr?.at?.(1).includes?.(2);\nuse(r);'],
+      ['trailing read over an optional minted dispatch', 'const arr = [1, 2];\nexport const r = arr?.at?.(1).includes?.(2);\nuse(r);'],
       // the receiver a prior pass narrowed onto its own ponyfill: the matching arm already carries
       // the constructor's whole pure namespace, and mirroring it lays a literal over our own import
-      ['receiver narrowed onto its own ponyfill',
-        'export function read(enabled) {\n  if (enabled) { var realm = globalThis; }\n'
-          + '  const { allSettled } = realm.Promise;\n  return typeof allSettled;\n}'],
+      ['receiver narrowed onto its own ponyfill', 'export function read(enabled) {\n  if (enabled) { var realm = globalThis; }\n'
+        + '  const { allSettled } = realm.Promise;\n  return typeof allSettled;\n}'],
       // ... and the same render's other spelling: the SELECTING receiver whose diverging arm a prior
       // pass swapped for our own ponyfill; the pattern pairs a parameter DEFAULT, whose own value is
       // the receiver the climb has to stop at
-      ['selecting receiver arm swapped for its ponyfill',
+      [
+        'selecting receiver arm swapped for its ponyfill',
         'const nul = null;\nexport const r = (function ({ map } = nul || Iterator.prototype) {\n'
-          + '  return typeof map;\n})();\nuse(r);'],
+          + '  return typeof map;\n})();\nuse(r);',
+      ],
       // the receiver CONSTRUCTED by a ponyfill this pass substituted: the next pass reads `new _Map()`
       // as an ordinary import and loses the receiver's type, re-dispatching what the ponyfill carries
       ['receiver constructed by a substituted ctor', 'const m = new Map();\nexport const r = typeof m.keys;\nuse(r);'],
       // the sentinel our render leaves in a dropped REALM HOP's SE key: the key names the realm, the
       // extraction beside it reads a member two levels down, and matching them by entry left the
       // sentinel unrecognised for the next pass to re-extract
-      ['realm-hop se key beside its extraction',
-        "const eff = k => k;\nconst { [(eff('k'), 'self')]: { Array: { from: f } } } = globalThis;\nuse(f);"],
+      [
+        'realm-hop se key beside its extraction',
+        "const eff = k => k;\nconst { [(eff('k'), 'self')]: { Array: { from: f } } } = globalThis;\nuse(f);",
+      ],
       // the other leg's growth class again: the `extends Set` super rewritten in place to `_Set`
       // reads back as an ordinary import on the next pass, and a super that stops naming its global
       // leaves `this` untyped. unreferenced on purpose - any escape makes pass one dispatch as well
-      ['super rewritten to its polyfill import',
-        'const C = class extends Set {\n  first() { return this.values().next().value; }\n};'],
+      ['super rewritten to its polyfill import', 'const C = class extends Set {\n  first() { return this.values().next().value; }\n};'],
       // a constructor the prior pass wrote as our own import (`picked.C = _Map`) is the global its entry
       // names: a selection of a pattern binding written with it ties the arms as the global did, or the next
       // pass folds the static read back through the container's path onto the literal's constructor
-      ['constructor written as its own pure import through a selection of a pattern binding',
+      [
+        'constructor written as its own pure import through a selection of a pattern binding',
         'const holder = { inner: { C: Object } };\nconst spare = { C: Object };\nconst { inner: held } = holder;\n'
-          + 'const picked = flag ? held : spare;\npicked.C = Map;\nexport const grouped = holder.inner.C.groupBy([1], x => x);'],
+          + 'const picked = flag ? held : spare;\npicked.C = Map;\nexport const grouped = holder.inner.C.groupBy([1], x => x);',
+      ],
       // exotic-but-valid module forms flow through the whole pipeline and settle
       ['import attributes on a sibling import', 'import data from "./d.json" with { type: "json" };\nexport const r = Array.from(data);\nuse(r);'],
       ['astral-plane identifier', 'const \u{1D4B6}b = [1];\nexport const r = \u{1D4B6}b.flat();\nuse(r);'],
@@ -2013,8 +2106,11 @@ async function checkPhaseSnapshotFlow() {
       const b1 = shared.transform(srcB, '/sm-leak-b.mjs')?.code;
       const a2 = shared.transform(srcA, '/sm-leak-a.mjs')?.code;
       check(`shared instance leaks no state between files (${ engine })`, a1 === a2, true);
-      check(`shared instance matches a fresh one (${ engine })`,
-        b1 === createPlugin(pureOpts).transform(srcB, '/sm-leak-b.mjs')?.code, true);
+      check(
+        `shared instance matches a fresh one (${ engine })`,
+        b1 === createPlugin(pureOpts).transform(srcB, '/sm-leak-b.mjs')?.code,
+        true,
+      );
       const modern = createPlugin({ ...pureOpts, targets: { chrome: 130 } }).transform(srcA, '/sm-leak-a.mjs')?.code ?? srcA;
       check(`interleaved modern targets stay separate (${ engine })`, /array\/flat|instance\/flat/.test(modern), false);
       const a3 = createPlugin(pureOpts).transform(srcA, '/sm-leak-a.mjs')?.code;
@@ -2025,23 +2121,28 @@ async function checkPhaseSnapshotFlow() {
       for (const mode of ['actual', 'full']) {
         const scopedOut = createPlugin({ ...pureOpts, package: '@my/scoped-pure', mode })
           .transform(xpkgSrc, '/sm-xpkg.mjs')?.code ?? xpkgSrc;
-        check(`scoped ${ mode } package injects under its own name (${ engine })`,
-          scopedOut.includes(`@my/scoped-pure/${ mode }/`), true);
+        check(`scoped ${ mode } package injects under its own name (${ engine })`, scopedOut.includes(`@my/scoped-pure/${ mode }/`), true);
         const rescan = createPlugin(pureOpts).transform(scopedOut, '/sm-xpkg.mjs')?.code ?? scopedOut;
         check(`scoped ${ mode } output re-reads as own under the default config (${ engine })`, rescan, scopedOut);
       }
       // absoluteImports output (filesystem specifiers) re-reads as own the same way
       const absoluteOut = createPlugin({ ...pureOpts, absoluteImports: true })
         .transform(xpkgSrc, `${ process.cwd() }/sm-xpkg-abs.mjs`)?.code ?? xpkgSrc;
-      check(`absolute-import output re-reads as own (${ engine })`,
-        createPlugin(pureOpts).transform(absoluteOut, `${ process.cwd() }/sm-xpkg-abs.mjs`)?.code ?? absoluteOut, absoluteOut);
+      check(
+        `absolute-import output re-reads as own (${ engine })`,
+        createPlugin(pureOpts).transform(absoluteOut, `${ process.cwd() }/sm-xpkg-abs.mjs`)?.code ?? absoluteOut,
+        absoluteOut,
+      );
       // a configured alias proves ownership; its flavor segment alone does not
       const aliasedSrc = 'import _flat from "my-alias/actual/array/instance/flat";\nlet m;'
         + '\n({ y: { flat: m } } = { y: [1, [2]] });\nm = _flat([1, [2]]);\nuse(m);\n';
       const aliasedOut = createPlugin({ ...pureOpts, additionalPackages: ['my-alias'] })
         .transform(aliasedSrc, '/sm-xpkg-alias.mjs');
-      check(`aliased pure import adopts, no re-import (${ engine })`,
-        aliasedOut === null || aliasedOut === undefined || (aliasedOut.code.match(/instance\/flat/g) ?? []).length === 1, true);
+      check(
+        `aliased pure import adopts, no re-import (${ engine })`,
+        aliasedOut === null || aliasedOut === undefined || (aliasedOut.code.match(/instance\/flat/g) ?? []).length === 1,
+        true,
+      );
       // the adoption stays SCOPED to pure-package sources: a FOREIGN default import in the
       // same sandwich shape (and one ending exactly at a flavor segment) must still claim
       for (const [foreignLabel, foreignSource] of [
@@ -2053,8 +2154,7 @@ async function checkPhaseSnapshotFlow() {
         const foreignSrc = `import _flat from "${ foreignSource }";\nlet m;`
           + '\n({ y: { flat: m } } = { y: [1, [2]] });\nm = _flat([1, [2]]);\nuse(m);\n';
         const foreignOut = createPlugin(pureOpts).transform(foreignSrc, '/sm-xpkg-foreign.mjs')?.code ?? foreignSrc;
-        check(`${ foreignLabel } import is not adopted - the claim still fires (${ engine })`,
-          /@core-js\/pure\//.test(foreignOut), true);
+        check(`${ foreignLabel } import is not adopted - the claim still fires (${ engine })`, /@core-js\/pure\//.test(foreignOut), true);
       }
       // usage-global's cross-config twin: additionalPackages ADOPTS a prior config's bare
       // imports (no second injection) and the merged block normalizes to the active package
@@ -2065,8 +2165,11 @@ async function checkPhaseSnapshotFlow() {
         }
         const g1 = createPlugin(gOpts({ package: '@my/scoped-core' })).transform(gSrc, '/sm-xpkg-g.mjs')?.code ?? gSrc;
         const g2 = createPlugin(gOpts({ additionalPackages: ['@my/scoped-core'] })).transform(g1, '/sm-xpkg-g.mjs')?.code ?? g1;
-        check(`usage-global adoption keeps the module count (${ engine })`,
-          (g2.match(/import "/g) ?? []).length, (g1.match(/import "/g) ?? []).length);
+        check(
+          `usage-global adoption keeps the module count (${ engine })`,
+          (g2.match(/import "/g) ?? []).length,
+          (g1.match(/import "/g) ?? []).length,
+        );
         const g3 = createPlugin(gOpts({ additionalPackages: ['@my/scoped-core'] })).transform(g2, '/sm-xpkg-g.mjs')?.code ?? g2;
         check(`usage-global adopted block is a fixpoint (${ engine })`, g3, g2);
         const eSrc = 'import "@my/scoped-core/actual";\nexport const r = [1, [2]].flat();\nuse(r);\n';
@@ -2303,33 +2406,45 @@ async function checkAstInternalsCore() {
   const b = await import('../../packages/core-js-polyfill-provider/render.js');
   check('builders identifier shape', JSON.stringify(b.identifier('x')), '{"type":"Identifier","name":"x"}');
   check('builders string literal carries its raw quote', b.literal('a').raw, '"a"');
-  check('builders non-string literal has NO raw (printer derives NaN/bigint itself)',
-    Object.hasOwn(b.literal(1), 'raw'), false);
-  check('builders member defaults plain', JSON.stringify(b.memberExpression(b.identifier('a'), b.identifier('b'))),
-    '{"type":"MemberExpression","object":{"type":"Identifier","name":"a"},"property":{"type":"Identifier","name":"b"},"computed":false,"optional":false}');
+  check('builders non-string literal has NO raw (printer derives NaN/bigint itself)', Object.hasOwn(b.literal(1), 'raw'), false);
+  check(
+    'builders member defaults plain',
+    JSON.stringify(b.memberExpression(b.identifier('a'), b.identifier('b'))),
+    '{"type":"MemberExpression","object":{"type":"Identifier","name":"a"},"property":{"type":"Identifier","name":"b"},"computed":false,"optional":false}',
+  );
   check('builders call keeps optional flag', b.callExpression(b.identifier('f'), [], { optional: true }).optional, true);
-  check('builders voidZero is `void 0`',
-    (() => { const v = b.voidZero(); return v.type === 'UnaryExpression' && v.operator === 'void' && v.argument.value === 0; })(), true);
+  check(
+    'builders voidZero is `void 0`',
+    (() => { const v = b.voidZero(); return v.type === 'UnaryExpression' && v.operator === 'void' && v.argument.value === 0; })(),
+    true,
+  );
   const seq = b.sequenceExpression([b.identifier('a'), b.identifier('b')]);
   check('builders sequence holds its expressions', seq.expressions.length, 2);
   const clone = b.cloneNode(seq);
-  check('builders cloneNode is deep and detached',
-    clone !== seq && clone.expressions[0] !== seq.expressions[0] && clone.expressions[0].name === 'a', true);
+  check(
+    'builders cloneNode is deep and detached',
+    clone !== seq && clone.expressions[0] !== seq.expressions[0] && clone.expressions[0].name === 'a',
+    true,
+  );
   check('builders bareImport has no specifiers', b.bareImport('core-js/modules/es.array.flat').specifiers.length, 0);
   check('builders defaultImport binds its local', b.defaultImport('_at', '@core-js/pure/actual/instance/at').specifiers[0].local.name, '_at');
 
   const es = await import('../../packages/core-js-unplugin/internals/emit-shared.js');
   const optionalDeep = b.memberExpression(b.callExpression(b.identifier('g'), [], { optional: true }), b.identifier('k'));
   check('emit-shared receiverCarriesOptional sees a buried `?.()`', es.receiverCarriesOptional(optionalDeep), true);
-  check('emit-shared receiverCarriesOptional clean spine answers false',
-    es.receiverCarriesOptional(b.memberExpression(b.identifier('a'), b.identifier('b'))), false);
-  check('render memberFromKeyName spells a non-ident key computed',
-    memberFromKeyName(b.identifier('o'), 'has-dash').computed, true);
-  check('render memberFromKeyName spells an ident key plain',
-    memberFromKeyName(b.identifier('o'), 'flat').computed, false);
+  check(
+    'emit-shared receiverCarriesOptional clean spine answers false',
+    es.receiverCarriesOptional(b.memberExpression(b.identifier('a'), b.identifier('b'))),
+    false,
+  );
+  check('render memberFromKeyName spells a non-ident key computed', memberFromKeyName(b.identifier('o'), 'has-dash').computed, true);
+  check('render memberFromKeyName spells an ident key plain', memberFromKeyName(b.identifier('o'), 'flat').computed, false);
   const host = b.expressionStatement(b.identifier('old'));
-  check('emit-shared replaceNodeInTree lands by identity',
-    es.replaceNodeInTree(host, host.expression, b.identifier('next')) && host.expression.name === 'next', true);
+  check(
+    'emit-shared replaceNodeInTree lands by identity',
+    es.replaceNodeInTree(host, host.expression, b.identifier('next')) && host.expression.name === 'next',
+    true,
+  );
   check('emit-shared replaceNodeInTree reports a missing target', es.replaceNodeInTree(host, b.identifier('ghost'), b.identifier('x')), false);
   // both walks descend every OWN key, so a graph that cycles would recurse without end. they must not
   // spell that as `false` / `null`: that is what an honest "not in this subtree" says, and most
@@ -2350,14 +2465,23 @@ async function checkAstInternalsCore() {
   check('emit-shared mintedProxyGlobalName resolves a minted proxy root', es.mintedProxyGlobalName('_self', injectorState), 'self');
   check('emit-shared mintedProxyGlobalName rejects a minted non-proxy', es.mintedProxyGlobalName('_Array$of', injectorState), null);
   check('emit-shared mintedProxyGlobalName rejects an unknown name', es.mintedProxyGlobalName('_ref', injectorState), null);
-  const spellable = keptWriteRidesValue(b.assignmentExpression('=', b.identifier('held'),
-    b.memberExpression(b.identifier('globalThis'), b.identifier('self'))), {
+  const spellable = keptWriteRidesValue(b.assignmentExpression(
+    '=',
+    b.identifier('held'),
+    b.memberExpression(b.identifier('globalThis'), b.identifier('self')),
+  ), {
     resolvePure: ({ name }) => name === 'self' ? { entry: 'self' } : null,
   });
   check('shared kept write accepts a pure-leaf spine', spellable, true);
-  check('shared kept write rejects a window-terminated spine',
-    keptWriteRidesValue(b.assignmentExpression('=', b.identifier('held'),
-      b.memberExpression(b.identifier('globalThis'), b.identifier('window'))), { resolvePure: () => null }), false);
+  check(
+    'shared kept write rejects a window-terminated spine',
+    keptWriteRidesValue(b.assignmentExpression(
+      '=',
+      b.identifier('held'),
+      b.memberExpression(b.identifier('globalThis'), b.identifier('window')),
+    ), { resolvePure: () => null }),
+    false,
+  );
 }
 await checkAstInternalsCore();
 
@@ -2397,17 +2521,21 @@ async function checkAstPrintContracts() {
     // eslint-disable-next-line node/no-sync -- oxc-parser sync-only API
     const parsed = parseSync('/p.mjs', src, { sourceType: 'module' });
     return printProgram({
-      program: parsed.program, comments: parsed.comments, source: src, id: '/p.mjs', anchoredComments,
+      program: parsed.program,
+      comments: parsed.comments,
+      source: src,
+      id: '/p.mjs',
+      anchoredComments,
     }).code;
   }
-  check('print keeps an explicit longhand property (`x: x` never re-shorthands)',
-    reprint('const o = { x: x };\n').includes('{ x: x }'), true);
-  check('print keeps a source shorthand property',
-    reprint('const o = { x };\n').includes('{ x }'), true);
-  check('print normalizes redundant parens off a plain member',
-    reprint('use((a).b);\n').includes('use(a.b);'), true);
-  check('print keeps the paren a chain boundary needs',
-    reprint('use((a?.b).c);\n').includes('(a?.b).c'), true);
+  check(
+    'print keeps an explicit longhand property (`x: x` never re-shorthands)',
+    reprint('const o = { x: x };\n').includes('{ x: x }'),
+    true,
+  );
+  check('print keeps a source shorthand property', reprint('const o = { x };\n').includes('{ x }'), true);
+  check('print normalizes redundant parens off a plain member', reprint('use((a).b);\n').includes('use(a.b);'), true);
+  check('print keeps the paren a chain boundary needs', reprint('use((a?.b).c);\n').includes('(a?.b).c'), true);
   // a pattern default the emitters BUILD over a cast target carries no paren node of its own
   for (const cast of ['o.f as any', 'o.f satisfies any', '<any>o.f']) {
     const castSource = `({ a: (${ cast }) = d } = x);\n`;
@@ -2417,20 +2545,32 @@ async function checkAstPrintContracts() {
     const castDefault = castPattern.properties[0].value;
     if (castDefault.left.type === 'ParenthesizedExpression') castDefault.left = castDefault.left.expression;
     check(`print parenthesizes a cast target of a built pattern default: ${ cast }`, printProgram({
-      program: castParse.program, comments: castParse.comments, source: castSource, id: '/p.ts',
+      program: castParse.program,
+      comments: castParse.comments,
+      source: castSource,
+      id: '/p.ts',
     }).code.includes(`(${ cast }) = d`), true);
   }
-  check('print keeps a leading directive line association',
-    reprint('// core-js-disable-next-line\nuse(arr.flat);\n').startsWith('// core-js-disable-next-line\nuse('), true);
+  check(
+    'print keeps a leading directive line association',
+    reprint('// core-js-disable-next-line\nuse(arr.flat);\n').startsWith('// core-js-disable-next-line\nuse('),
+    true,
+  );
   const anchoredSrc = 'const { flat } = arr;\nuse(flat);\n';
   // eslint-disable-next-line node/no-sync -- oxc-parser sync-only API
   const anchoredParse = parseSync('/p.mjs', anchoredSrc, { sourceType: 'module' });
   const anchoredOut = printProgram({
-    program: anchoredParse.program, comments: anchoredParse.comments, source: anchoredSrc, id: '/p.mjs',
+    program: anchoredParse.program,
+    comments: anchoredParse.comments,
+    source: anchoredSrc,
+    id: '/p.mjs',
     anchoredComments: new Map([[anchoredParse.program.body[0], ['// core-js-disable-next-line']]]),
   }).code;
-  check('print anchoredComments channel writes the text ahead of its statement',
-    /\/\/ core-js-disable-next-line\nconst \{ flat \}/.test(anchoredOut), true);
+  check(
+    'print anchoredComments channel writes the text ahead of its statement',
+    /\/\/ core-js-disable-next-line\nconst \{ flat \}/.test(anchoredOut),
+    true,
+  );
   // the channel reaches every node type esrap dispatches - a statement, an object property, a
   // class member - not only a declaration
   const membersSrc = 'use(a);\nconst o = { k: 1, j: 2 };\nclass A { m() {} }\n';
@@ -2452,7 +2592,10 @@ async function checkAstPrintContracts() {
   check('print anchoredComments channel leads an object property', /\/\/ core-js-disable-next-line\n\s*j: 2/.test(anchoredMembers), true);
   check('print anchoredComments channel leads a class member', /\/\/ core-js-disable-next-line\n\s*m\(\) \{/.test(anchoredMembers), true);
   const annotatedMember = printProgram({
-    program: membersParse.program, comments: membersParse.comments, source: membersSrc, id: '/p.mjs',
+    program: membersParse.program,
+    comments: membersParse.comments,
+    source: membersSrc,
+    id: '/p.mjs',
     anchoredComments: new Map([[objectDecl.declarations[0].init.properties[1], [{ type: 'Block', value: ' member ' }]]]),
   }).code;
   check('print keeps an explicitly anchored member annotation on its own line', /\/\* member \*\/\n\s*j: 2/.test(annotatedMember), true);
@@ -2477,7 +2620,10 @@ async function checkAstPrintContracts() {
   const [{ expression: mintedRead }] = mintedParse.program.body;
   mintedParse.program.body = [mintDeclaration('const', [mintDeclarator(mintIdentifier('_ref'), mintedRead)])];
   check('print opens a minted statement ahead of a comment its source node follows', printProgram({
-    program: mintedParse.program, comments: mintedParse.comments, source: mintedSrc, id: '/p.mjs',
+    program: mintedParse.program,
+    comments: mintedParse.comments,
+    source: mintedSrc,
+    id: '/p.mjs',
   }).code.startsWith('// note\nconst _ref = src.y;'), true);
   // A synthetic return still belongs to its source activation. Its nested getter body
   // must not reset the comment cursor past later comments, including repeated ones.
@@ -2494,12 +2640,18 @@ async function checkAstPrintContracts() {
   ]);
   memoHost.init = stampReplacementSpan(renderMemoActivation(memoValue, ['_memo']), memoReceiver);
   const memoOutput = printProgram({
-    program: memoParse.program, comments: memoParse.comments, source: memoSource, id: '/p.mjs',
+    program: memoParse.program,
+    comments: memoParse.comments,
+    source: memoSource,
+    id: '/p.mjs',
   }).code;
   // eslint-disable-next-line node/no-sync -- oxc-parser sync-only API
   const memoPrinted = parseSync('/p.mjs', memoOutput, { sourceType: 'module' });
-  checkDeep('print keeps comment kind, order and multiplicity after a synthetic getter return',
-    commentSignature(memoPrinted.comments), commentSignature(memoParse.comments));
+  checkDeep(
+    'print keeps comment kind, order and multiplicity after a synthetic getter return',
+    commentSignature(memoPrinted.comments),
+    commentSignature(memoParse.comments),
+  );
   check('print of a synthetic getter return is a fixed point', reprint(memoOutput), memoOutput);
   // Same-line siblings must not steal comments from the next statement's interior.
   // Preserve placement as well as multiplicity: deleting a duplicate is not enough.
@@ -2536,11 +2688,17 @@ async function checkAstPrintContracts() {
     const reparsed = parseSync('/body.ts', printed.code);
     checkDeep(`body comments/${ label }/parse`, reparsed.errors, []);
     checkDeep(`body comments/${ label }/signature`, commentSignature(reparsed.comments), commentSignature(parsed.comments));
-    checkDeep(`body comments/${ label }/placement`, commentPlacements(reparsed.program, printed.code, reparsed.comments),
-      commentPlacements(parsed.program, source, parsed.comments));
+    checkDeep(
+      `body comments/${ label }/placement`,
+      commentPlacements(reparsed.program, printed.code, reparsed.comments),
+      commentPlacements(parsed.program, source, parsed.comments),
+    );
     check(`body comments/${ label }/fixed point`, astPrint(printed.code).code, printed.code);
-    checkDeep(`body comments/${ label }/same tree`,
-      printProgram({ program: parsed.program, comments: parsed.comments, source, id: '/body.ts' }), printed);
+    checkDeep(
+      `body comments/${ label }/same tree`,
+      printProgram({ program: parsed.program, comments: parsed.comments, source, id: '/body.ts' }),
+      printed,
+    );
   }
   for (const gap of [' ', '\n']) for (const branch of ['consequent', 'alternate']) for (const injected of [false, true]) {
     const source = `let value;${ gap }if (enabled) /* yes */ value = /* first */ read(1); else /* no */ value = /* second */ read(2);`;
@@ -2549,7 +2707,8 @@ async function checkAstPrintContracts() {
     const [, statement] = parsed.program.body;
     if (injected) parsed.program.body.splice(1, 0, mintStatement(builders.callExpression(mintIdentifier('after'), [])));
     statement[branch] = stampReplacementSpan({
-      type: 'BlockStatement', body: [statement[branch], mintStatement(builders.callExpression(mintIdentifier('after'), []))],
+      type: 'BlockStatement',
+      body: [statement[branch], mintStatement(builders.callExpression(mintIdentifier('after'), []))],
     }, statement[branch]);
     const printed = printProgram({ program: parsed.program, comments: parsed.comments, source, id: '/body.mjs' });
     // eslint-disable-next-line node/no-sync -- oxc-parser sync-only API
@@ -2570,7 +2729,9 @@ async function checkAstPrintContracts() {
       };
       check(`${ label }/runtime ${ enabled }`, runInNewContext(`${ printed.code }; value;`, context), enabled ? 1 : 2);
       checkDeep(`${ label }/effects ${ enabled }`, trace, [
-        ...injected ? ['after'] : [], enabled ? 1 : 2, ...branch === activeBranch ? ['after'] : [],
+        ...injected ? ['after'] : [],
+        enabled ? 1 : 2,
+        ...branch === activeBranch ? ['after'] : [],
       ]);
     }
     const beforeRead = printed.code.slice(0, printed.code.indexOf('read(')).split('\n');
@@ -2632,8 +2793,11 @@ for (const apply of [applyEntryProgram, injectImportStatements]) {
     const expected = paths.map(path => importStyle === 'require' ? `require(${ JSON.stringify(path) });` : `import ${ JSON.stringify(path) };`);
     const printed = printProgram({ program: { ...program, body: program.body.slice(2, 4) }, comments: [], source: '', id: '/imports.mjs' });
     check(`${ label }/ordered statements`, collapseWhitespace(printed.code), collapseWhitespace(expected.join('\n')));
-    checkDeep(`${ label }/retained source identity`, program.body.filter(node => original.includes(node)),
-      apply === applyEntryProgram ? [original[0], original[1], original[3]] : original);
+    checkDeep(
+      `${ label }/retained source identity`,
+      program.body.filter(node => original.includes(node)),
+      apply === applyEntryProgram ? [original[0], original[1], original[3]] : original,
+    );
     let mapped = false;
     for (const node of program.body.slice(2, 4)) walkAstNodes({
       root: node,
@@ -2646,8 +2810,11 @@ for (const apply of [applyEntryProgram, injectImportStatements]) {
   const program = programOf('"use strict"; require("core-js"); use();');
   const original = [...program.body];
   apply({ program, plan: { toRemove: [original[1]], toReplaceWithNoop: [] }, modules: new Set(), importStyle: 'import', pkg: 'core-js' });
-  checkDeep(`global import block/${ apply.name }/empty set preserves host surgery`,
-    program.body, apply === applyEntryProgram ? [original[0], original[2]] : original);
+  checkDeep(
+    `global import block/${ apply.name }/empty set preserves host surgery`,
+    program.body,
+    apply === applyEntryProgram ? [original[0], original[2]] : original,
+  );
 }
 
 // --- AST-engine internals: flushIntoProgram placement contracts ---
@@ -2663,10 +2830,8 @@ async function checkAstFlushContracts() {
   injector.globalImports.add('es.array.flat');
   injector.pureImports.set('actual/self', '_self');
   const shape = flushOver("'use strict';\nuse(_self);\n", injector);
-  check('flush lands imports AFTER the directive prologue',
-    shape.startsWith('ExpressionStatement|ImportDeclaration'), true);
-  check('flush spells the global module path off the pkg',
-    shape.includes('@core-js/pure/modules/es.array.flat'), true);
+  check('flush lands imports AFTER the directive prologue', shape.startsWith('ExpressionStatement|ImportDeclaration'), true);
+  check('flush spells the global module path off the pkg', shape.includes('@core-js/pure/modules/es.array.flat'), true);
   const requireInjector = new ImportInjector({ importStyle: 'require', pkg: '@core-js/pure', absoluteImports: false });
   requireInjector.globalImports.add('es.array.at');
   requireInjector.pureImports.set('actual/self', '_self');
@@ -2755,8 +2920,11 @@ async function checkAstFlushContracts() {
     ['_ref = Array; use(_ref);', 'VariableDeclaration|ExpressionStatement|ExpressionStatement'],
     ['if (yes) _ref = Array;', 'VariableDeclaration|IfStatement'],
     ['foreign = Array;', 'ExpressionStatement'],
-  ]) check(`flush prunes only an unread inert memo: ${ source }`,
-    flushOver(source, memoInjector, { refNames: [{ name: '_ref', registrationIndex: 0 }] }), expected);
+  ]) check(
+    `flush prunes only an unread inert memo: ${ source }`,
+    flushOver(source, memoInjector, { refNames: [{ name: '_ref', registrationIndex: 0 }] }),
+    expected,
+  );
 
   for (const [label, source, retained, expected] of [
     ['inert', 'var MEMO = 1;', false, []],
@@ -2842,18 +3010,29 @@ async function checkAstFlushContracts() {
   aliasInjector.registerGlobalAlias(refs[0], 'Iterator', { trusted: true, minted: true });
   aliasInjector.registerGlobalAlias(refs[1], 'Map', { trusted: true, minted: true });
   aliasInjector.registerGlobalAlias(refs[2], 'Set', { trusted: true, minted: true });
-  flushOver(`const ${ refs[1] } = Map; use(${ refs[1] }); const ${ refs[0] } = Iterator; use(${ refs[0] });`,
-    aliasInjector, { refOrder: refs });
+  flushOver(
+    `const ${ refs[1] } = Map; use(${ refs[1] }); const ${ refs[0] } = Iterator; use(${ refs[0] });`,
+    aliasInjector,
+    { refOrder: refs },
+  );
   const snapshot = aliasInjector.snapshot();
-  checkDeep('flush moves minted aliases through a swap of printed names',
+  checkDeep(
+    'flush moves minted aliases through a swap of printed names',
     [...snapshot.globalAliases].map(([name, alias]) => [name, alias.hint]).sort(),
-    [['_ref', 'Map'], ['_ref2', 'Iterator']]);
+    [['_ref', 'Map'], ['_ref2', 'Iterator']],
+  );
   check('flush drops a minted alias whose receiver was omitted', snapshot.globalAliases.has(refs[2]), false);
   const inherited = new ImportInjector({
-    importStyle: 'import', pkg: '@core-js/pure', absoluteImports: false, inherit: snapshot,
+    importStyle: 'import',
+    pkg: '@core-js/pure',
+    absoluteImports: false,
+    inherit: snapshot,
   });
-  checkDeep('post inherits the canonical minted alias names',
-    refs.map(name => inherited.getBindingInfo(name)?.hint ?? null), ['Map', 'Iterator', null]);
+  checkDeep(
+    'post inherits the canonical minted alias names',
+    refs.map(name => inherited.getBindingInfo(name)?.hint ?? null),
+    ['Map', 'Iterator', null],
+  );
 }
 await checkAstFlushContracts();
 
@@ -2862,13 +3041,19 @@ function checkAstEngineBehaviors() {
   for (const method of ['entry-global', 'usage-global', 'usage-pure']) {
     const opts = { method, version: '4.0', targets: { ie: 11 } };
     // a `core-js-disable-file` directive stands the whole engine down
-    check(`ast engine honors disable-file (${ method })`,
-      createPlugin(opts).transform('// core-js-disable-file\nimport "core-js";\n[1].flat();\n', '/df.mjs'), null);
+    check(
+      `ast engine honors disable-file (${ method })`,
+      createPlugin(opts).transform('// core-js-disable-file\nimport "core-js";\n[1].flat();\n', '/df.mjs'),
+      null,
+    );
   }
   const entryOpts = { method: 'entry-global', version: '4.0', targets: { ie: 11 } };
   const entryOut = createPlugin(entryOpts).transform('import "core-js";\nuse();\n', '/e.mjs')?.code ?? '';
-  check('ast entry-global expands the root entry to modules',
-    entryOut.includes('core-js/modules/') && !entryOut.includes('import "core-js";'), true);
+  check(
+    'ast entry-global expands the root entry to modules',
+    entryOut.includes('core-js/modules/') && !entryOut.includes('import "core-js";'),
+    true,
+  );
   const entryMap = createPlugin(entryOpts).transform('import "core-js";\nuse();\n', '/e.mjs')?.map;
   check('ast entry-global emits a sourcemap with content', !!entryMap && Array.isArray(entryMap.sources), true);
   // pre+post map chaining: the post map of a pre-rewritten file omits sourcesContent (the
@@ -2877,19 +3062,24 @@ function checkAstEngineBehaviors() {
   const preOut = sandwich.transform('const v = getA().flat?.();\nuse(v);\n', '/sw.mjs', 'pre');
   const postOut = sandwich.transform(`${ preOut.code }\nconst w = getB().at?.(0);\nuse(w);`, '/sw.mjs', 'post');
   check('ast pre emits a content-bearing map', Array.isArray(preOut?.map?.sourcesContent), true);
-  check('ast post map omits sourcesContent when chaining a pre rewrite',
-    postOut?.map ? !Array.isArray(postOut.map.sourcesContent) : false, true);
+  check(
+    'ast post map omits sourcesContent when chaining a pre rewrite',
+    postOut?.map ? !Array.isArray(postOut.map.sourcesContent) : false,
+    true,
+  );
   const standalonePost = createPlugin({ method: 'usage-pure', version: '4.0', targets: { ie: 11 } })
     .transform('const v = getA().flat?.();\nuse(v);\n', '/sp.mjs', 'post');
-  check('ast standalone post map keeps sourcesContent',
-    Array.isArray(standalonePost?.map?.sourcesContent), true);
+  check('ast standalone post map keeps sourcesContent', Array.isArray(standalonePost?.map?.sourcesContent), true);
   // the comments a destructuring host owns lead its rewrite below the effects lifted out of its
   // initializer, while a section header set apart by a blank line stays above them - an order the
   // structural comparison sees only through a comment inside the effect
   const pure = createPlugin({ method: 'usage-pure', version: '4.0', targets: { ie: 11 } });
   const lifted = pure.transform('use(0);\n// header\n\n// note\nconst { of } = (log(), Array);\nuse(of);\n', '/c.mjs')?.code ?? '';
-  check('ast lifted effect prints between a section header and the comment its host owns',
-    /\/\/ header\n+log\(\);\n+\/\/ note\nconst of = _Array\$of;/.test(lifted), true);
+  check(
+    'ast lifted effect prints between a section header and the comment its host owns',
+    /\/\/ header\n+log\(\);\n+\/\/ note\nconst of = _Array\$of;/.test(lifted),
+    true,
+  );
   // A default moves behind its receiver's effects. Offset-based flushing must not give the
   // default's annotation to that earlier receiver, including through source parentheses.
   for (const root of ['this', 'globalThis']) for (const fallback of [
@@ -2948,16 +3138,22 @@ function checkAstEngineBehaviors() {
       const loadPure = createRequire(import.meta.url);
       context.require = path => path.endsWith('/actual/global-this') ? context : loadPure(path);
       runInNewContext(program, context);
-      checkDeep(`defaulted receiver keeps its prefix and getter order/${ root }/${ leg }`,
-        [context.module.exports, events], [7, ['prefix', 'Data', 'at', 'make', 'fallback']]);
+      checkDeep(
+        `defaulted receiver keeps its prefix and getter order/${ root }/${ leg }`,
+        [context.module.exports, events],
+        [7, ['prefix', 'Data', 'at', 'make', 'fallback']],
+      );
     }
     const map = new TraceMap(output.map);
     for (const name of ['touch', 'make']) {
       const offset = output.code.indexOf(`${ name }()`);
       const before = output.code.slice(0, offset).split('\n');
       const position = originalPositionFor(map, { line: before.length, column: before.at(-1).length });
-      check(`default comment frame preserves source map/${ root }/${ name }`,
-        JSON.stringify([position.line, position.column]), JSON.stringify([1, source.indexOf(`${ name }()`)]));
+      check(
+        `default comment frame preserves source map/${ root }/${ name }`,
+        JSON.stringify([position.line, position.column]),
+        JSON.stringify([1, source.indexOf(`${ name }()`)]),
+      );
     }
     const rewrittenSource = `const { Data: { at = fallback(/*#__PURE__*/ getA().toSorted()) } } = (touch(), ${ root });`;
     const rewritten = pure.transform(rewrittenSource, '/rewritten-comments.mjs');
@@ -2998,21 +3194,26 @@ function checkAstEngineBehaviors() {
     check(`removed static default drops its prose/${ source }`, output.code.includes('removed'), false);
     check(`removed static default keeps its prefix/${ source }`, output.code.match(/touch\(\)/g)?.length, 1);
     const before = output.code.slice(0, output.code.indexOf('touch()')).split('\n');
-    const position = originalPositionFor(new TraceMap(output.map),
-      { line: before.length, column: before.at(-1).length, bias: LEAST_UPPER_BOUND });
+    const position = originalPositionFor(
+      new TraceMap(output.map),
+      { line: before.length, column: before.at(-1).length, bias: LEAST_UPPER_BOUND },
+    );
     check(`removed static default keeps its prefix map/${ source }`, position.column, source.indexOf('touch()'));
   }
   const retained = pure.transform(
-    'const { Array: { from = fallback(/*#__PURE__*/ make()) } } = (touch(), globalThis);', '/retained-default.mjs',
+    'const { Array: { from = fallback(/*#__PURE__*/ make()) } } = (touch(), globalThis);',
+    '/retained-default.mjs',
   )?.code ?? '';
   check('surviving static default keeps its own annotation', retained.match(/#__PURE__/g)?.length, 1);
   check('surviving static default keeps its expression', retained.includes('fallback('), true);
   const annotatedPrefix = pure.transform(
-    'const { Array: { from = fallback(/*#__PURE__*/ make()) } } = (/*#__PURE__*/ touch(), this);', '/prefix.mjs',
+    'const { Array: { from = fallback(/*#__PURE__*/ make()) } } = (/*#__PURE__*/ touch(), this);',
+    '/prefix.mjs',
   )?.code ?? '';
   check('removing a default keeps the live prefix annotation', annotatedPrefix.match(/#__PURE__/g)?.length, 1);
   const prefixedAssignment = pure.transform(
-    'let map, sibling; ({ Array: { prototype: { map } }, sibling } = (step(), this));', '/prefixed-this.mjs',
+    'let map, sibling; ({ Array: { prototype: { map } }, sibling } = (step(), this));',
+    '/prefixed-this.mjs',
   )?.code ?? '';
   check('top-level this assignment retains exactly one prefix', occurrencesOf(prefixedAssignment, 'step()'), 1);
   const assignmentSource = 'let map, sibling; ({ Array: { prototype: { map } }, sibling } = (step(), this)); module.exports = [map, sibling];';
@@ -3042,9 +3243,11 @@ function checkAstEngineBehaviors() {
       sibling: { configurable: true, get() { events.push('sibling'); return 9; } },
     });
     runInNewContext(program, context);
-    checkDeep(`top-level this assignment keeps prefix and getter order/${ leg }`,
+    checkDeep(
+      `top-level this assignment keeps prefix and getter order/${ leg }`,
       [context.module.exports[0] === selected, context.module.exports[1], events],
-      [true, 9, ['prefix', 'Array', 'prototype', 'map', 'sibling']]);
+      [true, 9, ['prefix', 'Array', 'prototype', 'map', 'sibling']],
+    );
   }
   // ... and a rewrite whose first statement the render mints opens at its host
   const minted = pure.transform('use(0);\n// note\nconst [{ findLast, at }] = [src.y];\nuse(findLast, at);\n', '/m.mjs')?.code ?? '';
@@ -3111,11 +3314,17 @@ function checkPostKeepsRelocatedCatchLiveness() {
   // the boundary: a body that DOES read the binding still extracts on the post pass, and a
   // declaration off some other value is an ordinary declarator, not a relocated catch pattern
   const read = 'let out;\ntry { risky(); } catch (_ref) { let { at } = _ref; out = at; }\nexport { out };';
-  check('relocated-catch/a read binding still extracts',
-    /instance\/at/u.test(createPlugin(opts).transform(read, '/x31r.mjs', 'post')?.code ?? ''), true);
+  check(
+    'relocated-catch/a read binding still extracts',
+    /instance\/at/u.test(createPlugin(opts).transform(read, '/x31r.mjs', 'post')?.code ?? ''),
+    true,
+  );
   const foreign = 'const src = [1];\nlet out;\ntry { risky(); } catch (_ref) { let { at } = src; out = 1; }\nexport { out };';
-  check('relocated-catch/a declaration off another value is an ordinary declarator',
-    /instance\/at/u.test(createPlugin(opts).transform(foreign, '/x31f.mjs', 'post')?.code ?? ''), true);
+  check(
+    'relocated-catch/a declaration off another value is an ordinary declarator',
+    /instance\/at/u.test(createPlugin(opts).transform(foreign, '/x31f.mjs', 'post')?.code ?? ''),
+    true,
+  );
 }
 checkPostKeepsRelocatedCatchLiveness();
 
@@ -3135,34 +3344,49 @@ function checkPostAdoptsUnusedSentinels() {
   check('post-adopt-unused/nested post-without-pre is idempotent', nestedPost?.code ?? null, null);
   const both = 'const { from, ...rest } = Array;\nexport const r = [from, rest, (arr ?? [1]).at(0)];';
   const bothPre = createPlugin(opts).transform(both, '/x30b.mjs', 'pre');
-  check('post-adopt-unused/independent receiver memo remains beside native rest',
-    bothPre?.code?.includes('_unused') && bothPre?.code?.includes('var _ref'), true);
+  check(
+    'post-adopt-unused/independent receiver memo remains beside native rest',
+    bothPre?.code?.includes('_unused') && bothPre?.code?.includes('var _ref'),
+    true,
+  );
   const bothPost = createPlugin(opts).transform(bothPre.code, '/x30b.mjs', 'post');
   check('post-adopt-unused/both channels post is idempotent', bothPost?.code ?? null, null);
   const shadow = 'import "@core-js/pure/actual/array/from";\nconst { from: _unused, ...rest } = Array;\nexport const r = [_unused, rest];';
   const shadowPost = createPlugin(opts).transform(shadow, '/x30s.mjs', 'post');
   // ... over a PROVEN receiver (`Array` is never nullish), so the extraction owes no nullish probe
-  check('post-adopt-unused/a user sentinel name still extracts',
-    /_unused = _Array\$from,/.test(shadowPost?.code ?? ''), true);
-  check('post-adopt-unused/a user sentinel name keeps a distinct exclusion',
-    /from: _unused2, \.\.\.rest/.test(shadowPost?.code ?? ''), true);
+  check('post-adopt-unused/a user sentinel name still extracts', /_unused = _Array\$from,/.test(shadowPost?.code ?? ''), true);
+  check(
+    'post-adopt-unused/a user sentinel name keeps a distinct exclusion',
+    /from: _unused2, \.\.\.rest/.test(shadowPost?.code ?? ''),
+    true,
+  );
   const unread = 'import "@core-js/pure/actual/array/from";\nexport const { from: _unused, ...rest } = Array;';
   const unreadPost = createPlugin(opts).transform(unread, '/x30u.mjs', 'post');
-  check('post-adopt-unused/an exported sentinel name still extracts',
-    /const _unused = _Array\$from,/.test(unreadPost?.code ?? ''), true);
-  check('post-adopt-unused/an exported sentinel name keeps a distinct exclusion',
-    /from: _unused2, \.\.\.rest/.test(unreadPost?.code ?? ''), true);
-  check('post-adopt-unused/the source leaf remains exported',
-    unreadPost?.code?.includes('export { _unused, rest };'), true);
+  check('post-adopt-unused/an exported sentinel name still extracts', /const _unused = _Array\$from,/.test(unreadPost?.code ?? ''), true);
+  check(
+    'post-adopt-unused/an exported sentinel name keeps a distinct exclusion',
+    /from: _unused2, \.\.\.rest/.test(unreadPost?.code ?? ''),
+    true,
+  );
+  check('post-adopt-unused/the source leaf remains exported', unreadPost?.code?.includes('export { _unused, rest };'), true);
   const ours = 'import _Array$from from "@core-js/pure/actual/array/from";\nexport const from = _Array$from;\nexport const { from: _unused, ...rest } = Array;';
   const oursPost = createPlugin(opts).transform(ours, '/x30o.mjs', 'post');
   // A prior extraction does not own a different, externally read source binding.
-  check('post-adopt-unused/an exported source leaf beside an extraction still extracts',
-    /const _unused = _Array\$from,/.test(oursPost?.code ?? ''), true);
-  check('post-adopt-unused/only the private exclusion is omitted from exports',
-    oursPost?.code?.includes('export { _unused, rest };'), true);
-  check('post-adopt-unused/the private exclusion is adopted on the next pass',
-    createPlugin(opts).transform(oursPost?.code ?? ours, '/x30o.mjs', 'post')?.code ?? null, null);
+  check(
+    'post-adopt-unused/an exported source leaf beside an extraction still extracts',
+    /const _unused = _Array\$from,/.test(oursPost?.code ?? ''),
+    true,
+  );
+  check(
+    'post-adopt-unused/only the private exclusion is omitted from exports',
+    oursPost?.code?.includes('export { _unused, rest };'),
+    true,
+  );
+  check(
+    'post-adopt-unused/the private exclusion is adopted on the next pass',
+    createPlugin(opts).transform(oursPost?.code ?? ours, '/x30o.mjs', 'post')?.code ?? null,
+    null,
+  );
   const other = 'import _Array$from from "@core-js/pure/actual/array/from";\nexport const y = _Array$from([1]);\nexport const { at: _unused, ...rest } = [2];';
   const otherPost = createPlugin(opts).transform(other, '/x30k.mjs', 'post');
   check('post-adopt-unused/other native rest stays intact', otherPost?.code ?? other, other);
@@ -3255,8 +3479,7 @@ function checkPrePostDisableFileBetweenPassesNoDangling() {
   const post = plugin.transform(`// core-js-disable-file\n${ pre?.code ?? '' }`, id, 'post');
   check('pre+post disable-between/post bails on injected directive', post, null);
   // the bundled output is pre's (post returned null) - every referenced binding stays backed
-  check('pre+post disable-between/referenced binding has a backing import',
-    rewriteBindingsAreImported(pre?.code ?? ''), true);
+  check('pre+post disable-between/referenced binding has a backing import', rewriteBindingsAreImported(pre?.code ?? ''), true);
 }
 checkPrePostDisableFileBetweenPassesNoDangling();
 
@@ -3275,8 +3498,7 @@ function checkPrePostSnapshotLostNoDangling() {
     .transform(pre?.code ?? '', id, 'post');
   const finalCode = post?.code ?? pre?.code ?? '';
   check('pre+post snapshot-lost/rewrite present', !!defaultImportNameFor(finalCode, 'instance/flat'), true);
-  check('pre+post snapshot-lost/referenced binding has a backing import',
-    rewriteBindingsAreImported(finalCode), true);
+  check('pre+post snapshot-lost/referenced binding has a backing import', rewriteBindingsAreImported(finalCode), true);
 }
 checkPrePostSnapshotLostNoDangling();
 
@@ -3504,8 +3726,11 @@ async function checkBundlerSupportSurface() {
   for (const name of KNOWN_BUNDLERS) {
     check(`bundler support/'${ name }' has a named export`, typeof exported[name], 'function');
     check(`bundler support/'${ name }' has a sub-entry`, subEntries.has(name), true);
-    check(`bundler support/'${ name }' ships its entry files`,
-      await fs.pathExists(path.join(packageDir, `${ name }.js`)) && await fs.pathExists(path.join(packageDir, `${ name }.d.ts`)), true);
+    check(
+      `bundler support/'${ name }' ships its entry files`,
+      await fs.pathExists(path.join(packageDir, `${ name }.js`)) && await fs.pathExists(path.join(packageDir, `${ name }.d.ts`)),
+      true,
+    );
   }
   checkDeep('bundler support/the sub-entries are exactly the known bundlers', [...subEntries].sort(), [...KNOWN_BUNDLERS].sort());
   check('bundler support/unloader is not a known bundler', KNOWN_BUNDLERS.has('unloader'), false);
@@ -3632,14 +3857,10 @@ function checkPolyfillContextRejects(label, opts) {
 // initPluginOptions enforces these but third-party callers bypassing it (custom plugin
 // providers, programmatic invocations) need their own guard - else `pkg === ''` produces
 // false-positive entry detection downstream
-checkPolyfillContextRejects('createPolyfillContext/empty package',
-  { method: 'usage-pure', package: '' });
-checkPolyfillContextRejects('createPolyfillContext/slash-only package',
-  { method: 'usage-pure', package: '/' });
-checkPolyfillContextRejects('createPolyfillContext/multi-slash package',
-  { method: 'usage-pure', package: '///' });
-checkPolyfillContextRejects('createPolyfillContext/non-string package',
-  { method: 'usage-pure', package: 0 });
+checkPolyfillContextRejects('createPolyfillContext/empty package', { method: 'usage-pure', package: '' });
+checkPolyfillContextRejects('createPolyfillContext/slash-only package', { method: 'usage-pure', package: '/' });
+checkPolyfillContextRejects('createPolyfillContext/multi-slash package', { method: 'usage-pure', package: '///' });
+checkPolyfillContextRejects('createPolyfillContext/non-string package', { method: 'usage-pure', package: 0 });
 
 // the diagnostic must NOT be masked by a secondary `JSON.stringify` throw when the bad
 // value can't serialize (BigInt, circular structure, hostile Proxy). `safeStringify` in
@@ -3664,14 +3885,16 @@ function checkPolyfillContextRejectsCleanly(label, opts) {
 
 const circular = {};
 circular.self = circular;
-checkPolyfillContextRejectsCleanly('createPolyfillContext/bigint package',
-  { method: 'usage-pure', package: 1n });
-checkPolyfillContextRejectsCleanly('createPolyfillContext/circular package',
-  { method: 'usage-pure', package: circular });
-checkPolyfillContextRejectsCleanly('createPolyfillContext/bigint in additionalPackages',
-  { method: 'usage-pure', package: 'foo', additionalPackages: [1n] });
-checkPolyfillContextRejectsCleanly('createPolyfillContext/circular in additionalPackages',
-  { method: 'usage-pure', package: 'foo', additionalPackages: [circular] });
+checkPolyfillContextRejectsCleanly('createPolyfillContext/bigint package', { method: 'usage-pure', package: 1n });
+checkPolyfillContextRejectsCleanly('createPolyfillContext/circular package', { method: 'usage-pure', package: circular });
+checkPolyfillContextRejectsCleanly(
+  'createPolyfillContext/bigint in additionalPackages',
+  { method: 'usage-pure', package: 'foo', additionalPackages: [1n] },
+);
+checkPolyfillContextRejectsCleanly(
+  'createPolyfillContext/circular in additionalPackages',
+  { method: 'usage-pure', package: 'foo', additionalPackages: [circular] },
+);
 
 // --- hasCoreJSImport: fingerprint pre-pass against configured packages ---
 function checkHasPureImport(label, src, packages, expected) {
@@ -3679,37 +3902,45 @@ function checkHasPureImport(label, src, packages, expected) {
   const ast = parseSync('/x.mjs', src, { sourceType: 'module' }).program;
   check(label, hasCoreJSImport(ast, packages), expected);
 }
-checkHasPureImport('hasCoreJSImport/match',
-  'import _ from "@core-js/pure/x";\nfoo();', ['@core-js/pure'], true);
-checkHasPureImport('hasCoreJSImport/grouped after a foreign import',
-  'var foreign = require("other"), pony = require("@core-js/pure/actual/array/from");', ['@core-js/pure'], true);
-checkHasPureImport('hasCoreJSImport/grouped assets and foreign modules',
-  'var image = require("@core-js/pure/actual/array/from?raw"), foreign = require("other");', ['@core-js/pure'], false);
-checkHasPureImport('hasCoreJSImport/exact-prefix not enough',
-  'import _ from "@core-js/pure";\nfoo();', ['@core-js/pure'], false);
+checkHasPureImport('hasCoreJSImport/match', 'import _ from "@core-js/pure/x";\nfoo();', ['@core-js/pure'], true);
+checkHasPureImport(
+  'hasCoreJSImport/grouped after a foreign import',
+  'var foreign = require("other"), pony = require("@core-js/pure/actual/array/from");',
+  ['@core-js/pure'],
+  true,
+);
+checkHasPureImport(
+  'hasCoreJSImport/grouped assets and foreign modules',
+  'var image = require("@core-js/pure/actual/array/from?raw"), foreign = require("other");',
+  ['@core-js/pure'],
+  false,
+);
+checkHasPureImport('hasCoreJSImport/exact-prefix not enough', 'import _ from "@core-js/pure";\nfoo();', ['@core-js/pure'], false);
 checkHasPureImport('hasCoreJSImport/no imports', 'foo();', ['@core-js/pure'], false);
-checkHasPureImport('hasCoreJSImport/non-matching package',
-  'import _ from "lodash";\nfoo();', ['@core-js/pure'], false);
-checkHasPureImport('hasCoreJSImport/multiple packages',
-  'import _ from "vendor-pure/y";\nfoo();', ['@core-js/pure', 'vendor-pure'], true);
-checkHasPureImport('hasCoreJSImport/relative path mimicking pkg',
-  'import _ from "./vendor/@core-js/pure/x";\nfoo();', ['@core-js/pure'], false);
+checkHasPureImport('hasCoreJSImport/non-matching package', 'import _ from "lodash";\nfoo();', ['@core-js/pure'], false);
+checkHasPureImport('hasCoreJSImport/multiple packages', 'import _ from "vendor-pure/y";\nfoo();', ['@core-js/pure', 'vendor-pure'], true);
+checkHasPureImport(
+  'hasCoreJSImport/relative path mimicking pkg',
+  'import _ from "./vendor/@core-js/pure/x";\nfoo();',
+  ['@core-js/pure'],
+  false,
+);
 // re-export with source is NOT detected: `pureImportSource` matches ImportDeclaration /
 // ExpressionStatement(require()) / VariableDeclaration(...=require()), not
 // ExportNamedDeclaration. fingerprint cares about INPUT module record fetches, not
 // re-exports - if user re-exports from `@core-js/pure`, the original importer chain
 // already had a direct import and would have been flagged there
-checkHasPureImport('hasCoreJSImport/re-export with source NOT detected',
-  'export { x } from "@core-js/pure/m";\nfoo();', ['@core-js/pure'], false);
-checkHasPureImport('hasCoreJSImport/CJS require shape',
-  'const x = require("@core-js/pure/y");\nfoo();', ['@core-js/pure'], true);
-checkHasPureImport('hasCoreJSImport/lowercased package match',
-  'import _ from "@CORE-JS/PURE/x";\nfoo();', ['@core-js/pure'], true);
+checkHasPureImport(
+  'hasCoreJSImport/re-export with source NOT detected',
+  'export { x } from "@core-js/pure/m";\nfoo();',
+  ['@core-js/pure'],
+  false,
+);
+checkHasPureImport('hasCoreJSImport/CJS require shape', 'const x = require("@core-js/pure/y");\nfoo();', ['@core-js/pure'], true);
+checkHasPureImport('hasCoreJSImport/lowercased package match', 'import _ from "@CORE-JS/PURE/x";\nfoo();', ['@core-js/pure'], true);
 // Both side-effect import styles mark a source that already includes configured polyfills.
-checkHasPureImport('hasCoreJSImport/usage-global side-effect import',
-  'import "core-js/modules/es.array.from";\nfoo();', ['core-js'], true);
-checkHasPureImport('hasCoreJSImport/usage-global CJS require',
-  'require("core-js/modules/es.array.from");\nfoo();', ['core-js'], true);
+checkHasPureImport('hasCoreJSImport/usage-global side-effect import', 'import "core-js/modules/es.array.from";\nfoo();', ['core-js'], true);
+checkHasPureImport('hasCoreJSImport/usage-global CJS require', 'require("core-js/modules/es.array.from");\nfoo();', ['core-js'], true);
 
 // --- walkAstNodes: visit-all-descendants walker used by injector subtree scans ---
 function exprOf(src, sourceType = 'module') {
@@ -3738,12 +3969,11 @@ checkWalkParentArg();
 
 function checkWalkSkipsNonNodes() {
   let count = 0;
-  walkAstNodes({ root: { type: 'X', noise: 42, str: 's', bool: true, nil: null },
-    visit: () => count++ });
+  walkAstNodes({ root: { type: 'X', noise: 42, str: 's', bool: true, nil: null }, visit: () => count++ });
   check('walkAstNodes/visits leaf node only', count, 1);
   walkAstNodes({ root: null, visit: () => count++ });
   walkAstNodes({ root: 'string', visit: () => count++ });
-  walkAstNodes({ root: { /* no type */ }, visit: () => count++ });
+  walkAstNodes({ root: {/* no type */}, visit: () => count++ });
   check('walkAstNodes/no-op on null/non-object/typeless', count, 1);
 }
 checkWalkSkipsNonNodes();
@@ -3766,25 +3996,21 @@ function checkUnwrapNode() {
 
   // ParenthesizedExpression peeled
   const inner = { type: 'Identifier', name: 'y' };
-  check('unwrapNode/ParenthesizedExpression peeled',
-    unwrapNode({ type: 'ParenthesizedExpression', expression: inner }), inner);
+  check('unwrapNode/ParenthesizedExpression peeled', unwrapNode({ type: 'ParenthesizedExpression', expression: inner }), inner);
 
   // ChainExpression peeled
-  check('unwrapNode/ChainExpression peeled',
-    unwrapNode({ type: 'ChainExpression', expression: inner }), inner);
+  check('unwrapNode/ChainExpression peeled', unwrapNode({ type: 'ChainExpression', expression: inner }), inner);
 
   // TSAsExpression / TSNonNullExpression / TSSatisfiesExpression peeled
-  check('unwrapNode/TSAsExpression peeled',
-    unwrapNode({ type: 'TSAsExpression', expression: inner }), inner);
-  check('unwrapNode/TSNonNullExpression peeled',
-    unwrapNode({ type: 'TSNonNullExpression', expression: inner }), inner);
-  check('unwrapNode/TSSatisfiesExpression peeled',
-    unwrapNode({ type: 'TSSatisfiesExpression', expression: inner }), inner);
+  check('unwrapNode/TSAsExpression peeled', unwrapNode({ type: 'TSAsExpression', expression: inner }), inner);
+  check('unwrapNode/TSNonNullExpression peeled', unwrapNode({ type: 'TSNonNullExpression', expression: inner }), inner);
+  check('unwrapNode/TSSatisfiesExpression peeled', unwrapNode({ type: 'TSSatisfiesExpression', expression: inner }), inner);
 
   // stacked wrappers all peel
-  const stacked = { type: 'ParenthesizedExpression',
-    expression: { type: 'TSAsExpression',
-      expression: { type: 'ChainExpression', expression: inner } } };
+  const stacked = {
+    type: 'ParenthesizedExpression',
+    expression: { type: 'TSAsExpression', expression: { type: 'ChainExpression', expression: inner } },
+  };
   check('unwrapNode/stacked Paren+TS+Chain peeled', unwrapNode(stacked), inner);
 
   // null / undefined safe
@@ -3803,8 +4029,7 @@ function checkIsCallee() {
   check('isCalleeReference/NewExpression direct', isCalleeReference(newDirect, ident), true);
 
   // through TS wrapper - unwrapNode peels
-  const callThroughTS = { type: 'CallExpression',
-    callee: { type: 'TSAsExpression', expression: ident } };
+  const callThroughTS = { type: 'CallExpression', callee: { type: 'TSAsExpression', expression: ident } };
   check('isCalleeReference/through TSAsExpression', isCalleeReference(callThroughTS, ident), true);
 
   // not callee: parent is member access, not call
@@ -3893,10 +4118,8 @@ function checkSnapshotStoreBumpsRecency() {
   cache.store('/middle.js', { v: 'middle' });
   cache.store('/oldest.js', { v: 'oldest-touched' });
   check('SnapshotCache/size stays 2 on re-store', cache.size(), 2);
-  check('SnapshotCache/re-store preserves latest value',
-    cache.take('/oldest.js')?.v, 'oldest-touched');
-  check('SnapshotCache/re-store does not drop other entries',
-    cache.take('/middle.js')?.v, 'middle');
+  check('SnapshotCache/re-store preserves latest value', cache.take('/oldest.js')?.v, 'oldest-touched');
+  check('SnapshotCache/re-store does not drop other entries', cache.take('/middle.js')?.v, 'middle');
 }
 checkSnapshotStoreBumpsRecency();
 
@@ -3966,8 +4189,11 @@ function checkDebugReportIsTheEmission() {
     check(`debug report/usage-global ${ label }: one report`, reportCount(logs), 1);
     checkDeep(`debug report/usage-global ${ label }: lists exactly the emitted modules`, reportedPolyfills(logs), importedPolyfills(code));
     check(`debug report/usage-global ${ label }: the emission is non-empty`, importedPolyfills(code).length > 0, true);
-    check(`debug report/usage-global ${ label }: the user's own import is kept and not reported`,
-      code.includes("'core-js/actual/array/at'") && !reportedPolyfills(logs).includes('es.array.at'), true);
+    check(
+      `debug report/usage-global ${ label }: the user's own import is kept and not reported`,
+      code.includes("'core-js/actual/array/at'") && !reportedPolyfills(logs).includes('es.array.at'),
+      true,
+    );
   }
   // entry-global: the report goes out after the entry surgery and lists the modules that replaced
   // the entry; a file without an entry says so instead of listing an empty emission
@@ -4011,50 +4237,37 @@ function checkCollectMutatedStaticMembers() {
     }).mutated;
   }
   // direct `=` assignment
-  check('collectMutatedStaticMembers/direct assign',
-    collect('Array.from = () => [];').has('Array.from'), true);
+  check('collectMutatedStaticMembers/direct assign', collect('Array.from = () => [];').has('Array.from'), true);
   // array-destructure LHS - `[Array.from] = X`
-  check('collectMutatedStaticMembers/array-destructure LHS',
-    collect('[Array.from] = [];').has('Array.from'), true);
+  check('collectMutatedStaticMembers/array-destructure LHS', collect('[Array.from] = [];').has('Array.from'), true);
   // compound `+=`
-  check('collectMutatedStaticMembers/compound assign',
-    collect('Array.from += "x";').has('Array.from'), true);
+  check('collectMutatedStaticMembers/compound assign', collect('Array.from += "x";').has('Array.from'), true);
   // update `++`
-  check('collectMutatedStaticMembers/update postfix',
-    collect('Array.from++;').has('Array.from'), true);
+  check('collectMutatedStaticMembers/update postfix', collect('Array.from++;').has('Array.from'), true);
   // `delete`
-  check('collectMutatedStaticMembers/delete',
-    collect('delete Array.from;').has('Array.from'), true);
+  check('collectMutatedStaticMembers/delete', collect('delete Array.from;').has('Array.from'), true);
   // pure read - NO mutation
-  check('collectMutatedStaticMembers/read only',
-    collect('Array.from([1, 2, 3]);').has('Array.from'), false);
+  check('collectMutatedStaticMembers/read only', collect('Array.from([1, 2, 3]);').has('Array.from'), false);
   // mutation of different member doesn't leak across keys
   const mixed = collect('Array.of = X; Array.from([1, 2, 3]);');
-  check('collectMutatedStaticMembers/mixed - mutated key tracked',
-    mixed.has('Array.of'), true);
-  check('collectMutatedStaticMembers/mixed - read-only key not tracked',
-    mixed.has('Array.from'), false);
+  check('collectMutatedStaticMembers/mixed - mutated key tracked', mixed.has('Array.of'), true);
+  check('collectMutatedStaticMembers/mixed - read-only key not tracked', mixed.has('Array.from'), false);
   // proxy-global chain (`globalThis.Array.from`) IS tracked: the read side resolves the
   // same chains, so an Identifier-only gate let the substitution bypass the user's patch
   // (the node-only walk peels SE / parens per hop - no full receiver resolution needed)
-  check('collectMutatedStaticMembers/proxy-global chain tracked',
-    collect('globalThis.Array.from = X;').has('Array.from'), true);
+  check('collectMutatedStaticMembers/proxy-global chain tracked', collect('globalThis.Array.from = X;').has('Array.from'), true);
   // computed STRING-LITERAL key (`Array["from"] = X`) IS detected - dot and bracket access
   // target the same property, so a bracket-key monkey-patch must suppress the polyfill too
   // (staticMemberKey normalizes the literal bracket key to its dot form for write detection)
-  check('collectMutatedStaticMembers/computed string-literal key tracked',
-    collect('Array["from"] = X;').has('Array.from'), true);
+  check('collectMutatedStaticMembers/computed string-literal key tracked', collect('Array["from"] = X;').has('Array.from'), true);
   // NON-literal computed key (`Array[k] = X`) could have hit ANY member - every member of the
   // receiver deopts, under its OWN wildcard key; no exact pair is fabricated. NOT the slot key
   // (`globalThis.Array`): that one says the binding holds the user's object, which would leave
   // every read of the name verbatim and drop the polyfill with them
   const dynamicKey = collect('Array[k] = X;');
-  check('collectMutatedStaticMembers/dynamic computed key deopts receiver members',
-    dynamicKey.has('Array.*'), true);
-  check('collectMutatedStaticMembers/dynamic computed key is not a slot write',
-    dynamicKey.has('globalThis.Array'), false);
-  check('collectMutatedStaticMembers/dynamic computed key fabricates no exact pair',
-    dynamicKey.has('Array.from'), false);
+  check('collectMutatedStaticMembers/dynamic computed key deopts receiver members', dynamicKey.has('Array.*'), true);
+  check('collectMutatedStaticMembers/dynamic computed key is not a slot write', dynamicKey.has('globalThis.Array'), false);
+  check('collectMutatedStaticMembers/dynamic computed key fabricates no exact pair', dynamicKey.has('Array.from'), false);
   // `Object.assign(Builtin, { ...source })` copies each own key onto Builtin - method shorthand,
   // getter, and data props across multiple object-literal sources all count as a static mutation
   const assigned = collect('Object.assign(Array, { from() {}, get of() { return 1; } }, { isArray: 0 });');
@@ -4063,30 +4276,41 @@ function checkCollectMutatedStaticMembers() {
   check('collectMutatedStaticMembers/assign second-source data', assigned.has('Array.isArray'), true);
   // a dynamic source (Identifier) / a computed key in an object source can carry ANY key -
   // the receiver deopts whole instead of guessing exact pairs
-  check('collectMutatedStaticMembers/assign dynamic + computed sources deopt receiver members',
-    [...collect('Object.assign(Map, src, { [k]: 1 });')].join(','), 'Map.*');
+  check(
+    'collectMutatedStaticMembers/assign dynamic + computed sources deopt receiver members',
+    [...collect('Object.assign(Map, src, { [k]: 1 });')].join(','),
+    'Map.*',
+  );
   // Reflect call-forms monkey-patch a named static slot like the Object.* / assignment forms:
   // defineProperty / deleteProperty / set (set is the call-form of `T.k = v` and the [[Set]] twin
   // of Object.assign). setPrototypeOf is out of scope - it swaps [[Prototype]], not a named key
-  check('collectMutatedStaticMembers/Reflect.defineProperty',
-    collect("Reflect.defineProperty(Array, 'from', {});").has('Array.from'), true);
-  check('collectMutatedStaticMembers/Reflect.deleteProperty',
-    collect("Reflect.deleteProperty(Array, 'from');").has('Array.from'), true);
-  check('collectMutatedStaticMembers/Reflect.set',
-    collect("Reflect.set(Array, 'from', fn);").has('Array.from'), true);
-  check('collectMutatedStaticMembers/Reflect.setPrototypeOf not tracked',
-    [...collect('Reflect.setPrototypeOf(Array, proto);')].length, 0);
-  check('collectMutatedStaticMembers/Reflect.set dynamic key deopts receiver members',
-    [...collect('Reflect.set(Array, k, fn);')].join(','), 'Array.*');
+  check(
+    'collectMutatedStaticMembers/Reflect.defineProperty',
+    collect("Reflect.defineProperty(Array, 'from', {});").has('Array.from'),
+    true,
+  );
+  check('collectMutatedStaticMembers/Reflect.deleteProperty', collect("Reflect.deleteProperty(Array, 'from');").has('Array.from'), true);
+  check('collectMutatedStaticMembers/Reflect.set', collect("Reflect.set(Array, 'from', fn);").has('Array.from'), true);
+  check('collectMutatedStaticMembers/Reflect.setPrototypeOf not tracked', [...collect('Reflect.setPrototypeOf(Array, proto);')].length, 0);
+  check(
+    'collectMutatedStaticMembers/Reflect.set dynamic key deopts receiver members',
+    [...collect('Reflect.set(Array, k, fn);')].join(','),
+    'Array.*',
+  );
   // identity self-copies: a BARE proxy receiver is exempt, a bound same-named local is not
   // (over-record - the safe direction), and a file that replaces the trusted receiver's own
   // slot re-records the skipped copy in either textual order
-  check('collectMutatedStaticMembers/bare-proxy identity self-copy exempt',
-    [...collect('Promise = globalThis.Promise;')].length, 0);
-  check('collectMutatedStaticMembers/bound self alias not exempt',
-    collect('const self = { Promise: 1 }; Promise = self.Promise;').has('globalThis.Promise'), true);
-  check('collectMutatedStaticMembers/identity re-records when receiver slot replaced',
-    collect('Promise = self.Promise; self = fake;').has('globalThis.Promise'), true);
+  check('collectMutatedStaticMembers/bare-proxy identity self-copy exempt', [...collect('Promise = globalThis.Promise;')].length, 0);
+  check(
+    'collectMutatedStaticMembers/bound self alias not exempt',
+    collect('const self = { Promise: 1 }; Promise = self.Promise;').has('globalThis.Promise'),
+    true,
+  );
+  check(
+    'collectMutatedStaticMembers/identity re-records when receiver slot replaced',
+    collect('Promise = self.Promise; self = fake;').has('globalThis.Promise'),
+    true,
+  );
 }
 checkCollectMutatedStaticMembers();
 
@@ -4172,8 +4396,7 @@ function checkFileStrictness() {
     ['/p.cjs', BARE_BODY, 'script'],
     ['/p.cts', BARE_BODY, 'script'],
   ]) {
-    check(`strictness/${ id } ${ body === CJS_BODY ? 'cjs-body' : body === ESM_BODY ? 'esm-body' : 'bare' }`,
-      strictness(id, body), want);
+    check(`strictness/${ id } ${ body === CJS_BODY ? 'cjs-body' : body === ESM_BODY ? 'esm-body' : 'bare' }`, strictness(id, body), want);
   }
   // `importStyle` is EMISSION configuration and reaches the language fact nowhere: asking for
   // `require` output must not turn a module into a sloppy script (and lose every polyfill under the
@@ -4244,8 +4467,7 @@ function checkRefusedParseGoalIsEvidence() {
   }
   // the control: the SAME shadow in a file the module goal accepts is block-scoped, so the global
   // is what the source reads and the ponyfill is owed
-  check('refused-goal/a module substitutes over the same shadow',
-    run(`export const m = 1;\n${ SHADOW }`, '/a.js').substituted, true);
+  check('refused-goal/a module substitutes over the same shadow', run(`export const m = 1;\n${ SHADOW }`, '/a.js').substituted, true);
   for (const id of ['/a.cjs', '/a.cts']) {
     const script = run(SCRIPT_ONLY, id);
     check(`refused-goal/${ id } keeps a valid script's shadow`, script.substituted, false);
@@ -4340,11 +4562,13 @@ function checkEnforceReachesAdmission() {
   function flat(phase) {
     return stagesFor(phase).map(([enforce, admits]) => `${ enforce }: ${ admits }`).join(' | ');
   }
-  check('enforce/the default only runs compiled ids at post', flat(),
-    `pre: ${ scriptOnly } | post: /src/App.vue /src/App.vue?vue&type=template&lang.js`);
+  check(
+    'enforce/the default only runs compiled ids at post',
+    flat(),
+    `pre: ${ scriptOnly } | post: /src/App.vue /src/App.vue?vue&type=template&lang.js`,
+  );
   check('enforce/an explicit post stage admits them', flat('post'), `post: ${ compiledOnly }`);
-  check('enforce/pre+post gives each stage its own answer',
-    flat('pre+post'), `pre: ${ scriptOnly } | post: ${ compiledOnly }`);
+  check('enforce/pre+post gives each stage its own answer', flat('pre+post'), `pre: ${ scriptOnly } | post: ${ compiledOnly }`);
 }
 checkEnforceReachesAdmission();
 
@@ -4378,8 +4602,7 @@ function checkSfcAdmissionIsSafeWhenWrong() {
     check(`sfc-safety/${ label } skips a markup body`, markup.out, null);
     check(`sfc-safety/${ label } says so`, markup.warned, true);
     const compiled = run(COMPILED, id);
-    check(`sfc-safety/${ label } transforms the compiled body`,
-      (compiled.out?.code ?? '').includes('core-js/modules/es.array.at'), true);
+    check(`sfc-safety/${ label } transforms the compiled body`, (compiled.out?.code ?? '').includes('core-js/modules/es.array.at'), true);
   }
 }
 checkSfcAdmissionIsSafeWhenWrong();
@@ -4468,10 +4691,16 @@ function checkModeMonotonicity() {
   }
   // ... and the receiver is owed exactly where nothing else guarantees it: a member no stable layer
   // carries keeps its constructor at EVERY mode, while one that a layer does polyfill adds nothing
-  check('monotone/an out-of-layer member keeps its receiver',
-    modules('Symbol.metadata;', 'full').has('core-js/modules/es.symbol.constructor'), true);
-  check('monotone/an in-layer member does not over-inject its receiver',
-    [...modules('Number.isFinite(x);', 'actual')].join(' '), 'core-js/modules/es.number.is-finite');
+  check(
+    'monotone/an out-of-layer member keeps its receiver',
+    modules('Symbol.metadata;', 'full').has('core-js/modules/es.symbol.constructor'),
+    true,
+  );
+  check(
+    'monotone/an in-layer member does not over-inject its receiver',
+    [...modules('Number.isFinite(x);', 'actual')].join(' '),
+    'core-js/modules/es.number.is-finite',
+  );
 }
 checkModeMonotonicity();
 
@@ -4490,8 +4719,11 @@ function checkTypedOuterInnerDefault() {
   // the literal inner default COMPOSES: hop dispatch feeds the leaf dispatch through the
   // canonical guard - the babel canon spelling, byte-for-byte
   const composed = transformed('const { at: { name } = {} } = src;');
-  check('typed-outer inner default/composes the two-step extraction',
-    composed.includes('_nameMaybeFunction((_ref = _atMaybeArray(src)) === void 0 ? {} : _ref)'), true);
+  check(
+    'typed-outer inner default/composes the two-step extraction',
+    composed.includes('_nameMaybeFunction((_ref = _atMaybeArray(src)) === void 0 ? {} : _ref)'),
+    true,
+  );
   check('typed-outer inner default/both steps import', importCount('const { at: { name } = {} } = src;'), 2);
   // A stable source binding keeps the sibling read without another copy of the receiver's identity,
   // and owes the ordered native coercion only where it may be nullish: a literal binding never is
@@ -4505,20 +4737,29 @@ function checkTypedOuterInnerDefault() {
   const leaf = siblingDecls.find(node => node.id.name === 'name');
   const coercion = siblingDecls.find(node => node.id.type === 'ObjectPattern' && !node.id.properties.length);
   const residual = siblingDecls.find(node => node.id.type === 'ObjectPattern' && node.id.properties[0]?.key.name === 'other');
-  check('typed-outer inner default/multi-prop keeps the residual',
+  check(
+    'typed-outer inner default/multi-prop keeps the residual',
     captures.length === 0 && !coercion && residual?.init.name === 'src'
-      && siblingDecls.indexOf(leaf) < siblingDecls.indexOf(residual), true);
+      && siblingDecls.indexOf(leaf) < siblingDecls.indexOf(residual),
+    true,
+  );
   const opaqueDecls = siblingDeclarators(createPlugin(OPTIONS)
     .transform('const src = make();\nconst { at: { name } = {}, other } = src;\nexport { src };\n', '/p.mjs')?.code ?? '');
   const opaqueLeaf = opaqueDecls.find(node => node.id.name === 'name');
   const opaqueCoercion = opaqueDecls.find(node => node.id.type === 'ObjectPattern' && !node.id.properties.length);
-  check('typed-outer inner default/a source that may be nullish keeps its coercion',
-    opaqueCoercion?.init.name === 'src' && opaqueDecls.indexOf(opaqueCoercion) < opaqueDecls.indexOf(opaqueLeaf), true);
+  check(
+    'typed-outer inner default/a source that may be nullish keeps its coercion',
+    opaqueCoercion?.init.name === 'src' && opaqueDecls.indexOf(opaqueCoercion) < opaqueDecls.indexOf(opaqueLeaf),
+    true,
+  );
   const guarded = unwrapNode(leaf.init.arguments[0]);
   const dispatch = unwrapNode(guarded.test.left).right;
-  check('typed-outer inner default/reused source keeps its array type',
+  check(
+    'typed-outer inner default/reused source keeps its array type',
     leaf.init.callee.name === '_nameMaybeFunction' && guarded.type === 'ConditionalExpression' && guarded.test.operator === '==='
-      && dispatch?.callee?.name === '_atMaybeArray' && dispatch.arguments[0].name === 'src', true);
+      && dispatch?.callee?.name === '_atMaybeArray' && dispatch.arguments[0].name === 'src',
+    true,
+  );
   const runtimeSource = 'const src = [1, [2]]; const { at: { name } = {}, other } = src; module.exports = [name, other];';
   const runtimeCode = createPlugin({ ...OPTIONS, importStyle: 'require' })
     .transform(runtimeSource, '/typed-outer-default.cjs')?.code ?? runtimeSource;
@@ -4532,18 +4773,22 @@ function checkTypedOuterInnerDefault() {
   }
   // the receiver-bearing default folds through the SAME guard (the climb's carriesReceiver
   // answers false on the typed outer, so the hop stays and the composition owns the claim)
-  check('typed-outer inner default/receiver default folds into the guard',
+  check(
+    'typed-outer inner default/receiver default folds into the guard',
     transformed('const { at: { name } = fallback } = src;')
-      .includes('_nameMaybeFunction((_ref = _atMaybeArray(src)) === void 0 ? fallback : _ref)'), true);
-  check('typed-outer inner default/receiver default imports both steps',
-    importCount('const { at: { name } = fallback } = src;'), 2);
+      .includes('_nameMaybeFunction((_ref = _atMaybeArray(src)) === void 0 ? fallback : _ref)'),
+    true,
+  );
+  check('typed-outer inner default/receiver default imports both steps', importCount('const { at: { name } = fallback } = src;'), 2);
   // the ARRAY-pattern default binds the guard to its own pattern (form 2 of the same canon);
   // the bare array value stays native (babel extracts only the defaulted spelling)
-  check('typed-outer inner default/array default composes',
+  check(
+    'typed-outer inner default/array default composes',
     transformed('const { at: [first] = [] } = src;')
-      .includes('const [first] = (_ref = _atMaybeArray(src)) === void 0 ? [] : _ref;'), true);
-  check('typed-outer inner default/bare array value stays native',
-    importCount('const { at: [bare] } = src;'), 0);
+      .includes('const [first] = (_ref = _atMaybeArray(src)) === void 0 ? [] : _ref;'),
+    true,
+  );
+  check('typed-outer inner default/bare array value stays native', importCount('const { at: [bare] } = src;'), 0);
   // the LIVE mirrors stay: an empty outer host leaves the default live; a param default is
   // caller-correct
   check('live inner default/empty outer host keeps the mirror', importCount('const { inner: { at } = [1, 2] } = {};'), 1);
@@ -4552,9 +4797,12 @@ function checkTypedOuterInnerDefault() {
   // key names it whatever the receiver turns out to be - the generic dispatcher is that answer, and
   // the flat twin in the same host already gives it. keeping the mirror there spelled the hop RAW,
   // so the source's default fired on the very path the ponyfill answers
-  check('untyped outer/composes through the generic dispatcher',
+  check(
+    'untyped outer/composes through the generic dispatcher',
     transformed('const { at: { name } = fallback } = opaque;')
-      .includes('_nameMaybeFunction((_ref = _at(opaque)) === void 0 ? fallback : _ref)'), true);
+      .includes('_nameMaybeFunction((_ref = _at(opaque)) === void 0 ? fallback : _ref)'),
+    true,
+  );
   check('untyped outer/imports both steps', importCount('const { at: { name } = fallback } = opaque;'), 2);
 }
 checkTypedOuterInnerDefault();
@@ -4580,8 +4828,11 @@ function checkSynthKeyEdges() {
       if (parent?.type === 'ObjectPattern' && node.type === 'Property'
         && (node.key?.name ?? node.key?.value) === '__proto__') properties.push(node);
     } });
-    checkDeep(`synth keys/__proto__ ${ name } capture keeps its native pattern slot`,
-      properties.map(({ key, computed }) => [key.type, key.name, computed]), [['Identifier', '__proto__', false]]);
+    checkDeep(
+      `synth keys/__proto__ ${ name } capture keeps its native pattern slot`,
+      properties.map(({ key, computed }) => [key.type, key.name, computed]),
+      [['Identifier', '__proto__', false]],
+    );
   }
   // An effectful default keeps the mirror route. Its lazy getter still owns a computed
   // string key; it must never become the object-literal prototype setter.
@@ -4594,8 +4845,11 @@ function checkSynthKeyEdges() {
         && (node.key?.name ?? node.key?.value) === '__proto__') protoProperties.push(node);
     },
   });
-  checkDeep('synth keys/__proto__ spells computed-string',
-    protoProperties.map(({ key, computed }) => [key.type, key.value, computed]), [['Literal', '__proto__', true]]);
+  checkDeep(
+    'synth keys/__proto__ spells computed-string',
+    protoProperties.map(({ key, computed }) => [key.type, key.value, computed]),
+    [['Literal', '__proto__', true]],
+  );
   check('synth keys/__proto__ never spells the setter form', protoProperties.some(prop => !prop.computed && prop.kind === 'init'), false);
 }
 checkSynthKeyEdges();
@@ -4607,9 +4861,11 @@ checkSynthKeyEdges();
 // ASCII baseline - a slice taken in the wrong unit would corrupt it silently rather than throw
 function checkOffsetShapes() {
   const OPTIONS = { method: 'usage-pure', version: '4.0', targets: { ie: 11 } };
-  const BODY = ['globalThis.oBox = { list: [\'ab\'] };',
+  const BODY = [
+    'globalThis.oBox = { list: [\'ab\'] };',
     'export const plain = globalThis.window?.self.oBox.list?.at(0);',
-    'export const layered = (globalThis.window?.self.oBox).list?.at(0);'].join('\n');
+    'export const layered = (globalThis.window?.self.oBox).list?.at(0);',
+  ].join('\n');
   function guardLines(code) {
     const out = createPlugin(OPTIONS).transform(code, '/p.mjs')?.code ?? code;
     // the output never carries a BOM, so no strip is needed for the compare
@@ -4649,8 +4905,7 @@ checkBomOutputContract();
 // consumer downstream. assert the decoded positions land on real source lines, including the line
 // the nav sits on
 function checkGuardSourceMap() {
-  const code = ['globalThis.mBox = { list: [\'ab\'] };',
-    'export const r = (globalThis.window?.self.mBox).list?.at(0);', ''].join('\n');
+  const code = ['globalThis.mBox = { list: [\'ab\'] };', 'export const r = (globalThis.window?.self.mBox).list?.at(0);', ''].join('\n');
   const out = createPlugin({ method: 'usage-pure', version: '4.0', targets: { ie: 11 } }).transform(code, '/p.mjs');
   check('sourcemap/emitted', !!out?.map?.mappings, true);
   const tracer = new TraceMap({ ...out.map, sources: ['/p.mjs'], sourcesContent: [code] });
@@ -4702,15 +4957,27 @@ function checkMinifierSplitSourceMap() {
   // each case: the source, and the operands (plus the statement after the sequence) whose products
   // are looked up in the output by their rewritten spelling
   const cases = [
-    ['one-line', 'const o = { x: 1 };\nconsole.log(Object.entries(o)), ({ x } = o);\nconsole.log(Object.assign({}, o));\n',
-      ['console.log(Object.entries(o))', '({ x } = o)', 'console.log(Object.assign({}, o))']],
-    ['multi-line', 'const o = { x: 1 };\nconsole.log(Object.entries(o)),\n  ({ x } = o);\nconsole.log(Object.assign({}, o));\n',
-      ['console.log(Object.entries(o))', '({ x } = o)', 'console.log(Object.assign({}, o))']],
-    ['braced if-body', 'const o = { x: 1 }, c = 1;\nif (c) (Object.entries(o), ({ x } = o)); Object.assign({}, o);\n',
-      ['Object.entries(o)', '({ x } = o)', 'Object.assign({}, o)']],
+    [
+      'one-line',
+      'const o = { x: 1 };\nconsole.log(Object.entries(o)), ({ x } = o);\nconsole.log(Object.assign({}, o));\n',
+      ['console.log(Object.entries(o))', '({ x } = o)', 'console.log(Object.assign({}, o))'],
+    ],
+    [
+      'multi-line',
+      'const o = { x: 1 };\nconsole.log(Object.entries(o)),\n  ({ x } = o);\nconsole.log(Object.assign({}, o));\n',
+      ['console.log(Object.entries(o))', '({ x } = o)', 'console.log(Object.assign({}, o))'],
+    ],
+    [
+      'braced if-body',
+      'const o = { x: 1 }, c = 1;\nif (c) (Object.entries(o), ({ x } = o)); Object.assign({}, o);\n',
+      ['Object.entries(o)', '({ x } = o)', 'Object.assign({}, o)'],
+    ],
     // a require slot splits the same way, and its product maps where the call was written
-    ['require slot', "const o = { x: 1 };\nconsole.log(Object.entries(o)), require('lib'), ({ x } = o);\n",
-      ['console.log(Object.entries(o))', "require('lib')", '({ x } = o)']],
+    [
+      'require slot',
+      "const o = { x: 1 };\nconsole.log(Object.entries(o)), require('lib'), ({ x } = o);\n",
+      ['console.log(Object.entries(o))', "require('lib')", '({ x } = o)'],
+    ],
   ];
   for (const [label, source, operands] of cases) {
     const out = createPlugin({ method: 'usage-pure', version: '4.0', targets: { ie: 11 } }).transform(source, '/p.mjs');
@@ -4731,8 +4998,11 @@ function checkMinifierSplitSourceMap() {
         if (pos.line !== null && pos.line !== undefined) mapped = pos;
       }
       check(`sourcemap/split ${ label }: ${ operand } maps onto its own line`, mapped?.line, start.line);
-      check(`sourcemap/split ${ label }: ${ operand } maps inside its own span`,
-        mapped !== null && mapped.column >= start.column && mapped.column < end.column, true);
+      check(
+        `sourcemap/split ${ label }: ${ operand } maps inside its own span`,
+        mapped !== null && mapped.column >= start.column && mapped.column < end.column,
+        true,
+      );
     }
   }
 }
@@ -4765,10 +5035,8 @@ function checkPerFileBindingIsolation() {
   // would show up as the wrong set here rather than passing unnoticed
   const first = shared.transform(FILES[0][1], FILES[0][0])?.code ?? '';
   const second = shared.transform(FILES[1][1], FILES[1][0])?.code ?? '';
-  check('per-file isolation/first file keeps the preferred names',
-    bindingsOf(first), '_flatMaybeArray,_globalThis,_self');
-  check('per-file isolation/second file dedupes around the user names',
-    bindingsOf(second), '_flatMaybeArray,_globalThis2,_self2');
+  check('per-file isolation/first file keeps the preferred names', bindingsOf(first), '_flatMaybeArray,_globalThis,_self');
+  check('per-file isolation/second file dedupes around the user names', bindingsOf(second), '_flatMaybeArray,_globalThis2,_self2');
 }
 checkPerFileBindingIsolation();
 
@@ -4805,10 +5073,11 @@ function checkRetransformStability() {
   // repeat alone would also pass under a scheme that merely alternates
   for (const [label, source] of [
     ['rest sentinel', 'export const { at, ...rest } = [1, 2];\nexport const r = [at, rest];\n'],
-    ['rest sentinel, two polyfilled keys',
-      'export const { at, flat, ...rest } = [1, [2]];\nexport const r = [at, flat, rest];\n'],
-    ['rest sentinel beside a plain sibling',
-      'export const { at, ...rest } = [1, 2];\nexport const { length } = [3];\nexport const r = [at, rest, length];\n'],
+    ['rest sentinel, two polyfilled keys', 'export const { at, flat, ...rest } = [1, [2]];\nexport const r = [at, flat, rest];\n'],
+    [
+      'rest sentinel beside a plain sibling',
+      'export const { at, ...rest } = [1, 2];\nexport const { length } = [3];\nexport const r = [at, rest, length];\n',
+    ],
     // every sentinel SHAPE the rebuild prints - the origin test reads our extraction beside the
     // sentinel, so each shape has to be recognised: a nested proxy key (the extraction hangs off the
     // NAMESPACE the key names), a symbol iterator key (read through get-iterator-method), a `for`
@@ -4833,8 +5102,7 @@ function checkRetransformStability() {
       for (let round = 0; round < 3; round++) {
         for (const pass of passes) cadence = createPlugin(OPTIONS).transform(cadence, '/p.mjs', pass)?.code ?? cadence;
       }
-      check(`retransform/${ label } is stable over the [${ passes.join('->') }] cadence`,
-        sentinels(cadence), sentinels(first));
+      check(`retransform/${ label } is stable over the [${ passes.join('->') }] cadence`, sentinels(cadence), sentinels(first));
     }
     function sentinels(text) {
       return [...new Set(text.matchAll(/_unused\d*/g).map(m => m[0]))].sort().join(',');
@@ -4949,8 +5217,11 @@ function checkRuntimeParamPatternsUntouched() {
         if (node.kind === 'set') params = node.value.params;
       } });
       const [first, second] = params?.[0]?.elements ?? [];
-      checkDeep(`walked-params/${ name }/bindings and default`, [params?.length, first?.left?.name, first?.right?.callee?.property?.name, second?.name],
-        [1, 'a', 'flat', 'b']);
+      checkDeep(
+        `walked-params/${ name }/bindings and default`,
+        [params?.length, first?.left?.name, first?.right?.callee?.property?.name, second?.name],
+        [1, 'a', 'flat', 'b'],
+      );
     }
   }
 }
@@ -4984,12 +5255,17 @@ checkTypeArgumentListSurvives();
 // the runners' ROOT collapse broke on Windows once and regex escapes once - each time by
 // unifying the two domains; these lock them apart
 function checkMachinePathDomains() {
-  check('slashifyPath walks single-backslash filesystem separators',
-    slashifyPath('D:\\a\\core-js\\core-js'), 'D:/a/core-js/core-js');
-  check('normalizeMachinePaths rewrites the ESCAPED separator spelling',
-    normalizeMachinePaths('import "D:\\\\a\\\\x.js";'), 'import "D:/a/x.js";');
-  check('normalizeMachinePaths leaves regex and String.raw escapes alone',
-    normalizeMachinePaths('const re = /[\\v\\t]/;'), 'const re = /[\\v\\t]/;');
+  check('slashifyPath walks single-backslash filesystem separators', slashifyPath('D:\\a\\core-js\\core-js'), 'D:/a/core-js/core-js');
+  check(
+    'normalizeMachinePaths rewrites the ESCAPED separator spelling',
+    normalizeMachinePaths('import "D:\\\\a\\\\x.js";'),
+    'import "D:/a/x.js";',
+  );
+  check(
+    'normalizeMachinePaths leaves regex and String.raw escapes alone',
+    normalizeMachinePaths('const re = /[\\v\\t]/;'),
+    'const re = /[\\v\\t]/;',
+  );
 }
 checkMachinePathDomains();
 
@@ -5006,9 +5282,23 @@ function checkAstPrintLocator() {
 
   const mixed = buildOffsetToLoc('a\nb\r\nc\rd\u2028e\u2029\uD83D\uDE00z');
   const positions = [
-    [0, 1, 0], [1, 1, 1], [2, 2, 0], [3, 2, 1], [4, 2, 2], [5, 3, 0], [6, 3, 1],
-    [7, 4, 0], [8, 4, 1], [9, 5, 0], [10, 5, 1], [11, 6, 0], [12, 6, 1], [13, 6, 2],
-    [14, 6, 3], [19, 6, 8], [-1, 1, -1],
+    [0, 1, 0],
+    [1, 1, 1],
+    [2, 2, 0],
+    [3, 2, 1],
+    [4, 2, 2],
+    [5, 3, 0],
+    [6, 3, 1],
+    [7, 4, 0],
+    [8, 4, 1],
+    [9, 5, 0],
+    [10, 5, 1],
+    [11, 6, 0],
+    [12, 6, 1],
+    [13, 6, 2],
+    [14, 6, 3],
+    [19, 6, 8],
+    [-1, 1, -1],
   ];
   // Parent endpoints jump ahead of their children; relocated nodes can also jump backwards.
   for (const order of [positions, positions.toReversed(), [positions[0], ...positions.toReversed(), ...positions]]) {
@@ -5049,25 +5339,43 @@ function checkAstPrintQuirks() {
   // strict grammar (the differential's ast print-through leg executes through babel)
   check('a cast assignment target keeps its parens', astPrint('(w as any) = [1];').code, '(w as any) = [1];');
   // EOF comments keep their statement association even without a final line terminator
-  check('EOF trailing comment stays inline without a final newline',
-    astPrint('console.log(1); // keep me').code, 'console.log(1); // keep me');
-  check('CR-only line table keeps a trailing comment inline',
-    astPrint('let a = 1;\rlet b = 2; // tail\r').code, 'let a = 1;\nlet b = 2; // tail');
+  check(
+    'EOF trailing comment stays inline without a final newline',
+    astPrint('console.log(1); // keep me').code,
+    'console.log(1); // keep me',
+  );
+  check(
+    'CR-only line table keeps a trailing comment inline',
+    astPrint('let a = 1;\rlet b = 2; // tail\r').code,
+    'let a = 1;\nlet b = 2; // tail',
+  );
   // padding must not become part of a line comment's value on each reprint
   check('a comment-only file does not accrete the pad space', astPrint('// alone').code, '// alone');
   check('the pad trim reaches a fixed point', astPrint(astPrint('// alone').code).code, '// alone');
   // an object concise method keeps its type parameters in every spelling - plain, generator and
   // computed alike; the printer writes them itself, so nothing here smuggles them past the key
-  check('an object concise method keeps its type parameters',
-    astPrint('const o = { m<T>(x: T): T { return x; } };').code, 'const o = {\n\tm<T>(x: T): T {\n\t\treturn x;\n\t}\n};');
-  check('an async generator concise method keeps its type parameters',
-    astPrint('const o = { async *g<T>(x: T) { yield x; } };').code, 'const o = {\n\tasync *g<T>(x: T) {\n\t\tyield x;\n\t}\n};');
-  check('a computed generic concise method keeps its own spelling',
-    astPrint('const o = { [k]<T>(x: T): T { return x; } };').code, 'const o = {\n\t[k]<T>(x: T): T {\n\t\treturn x;\n\t}\n};');
+  check(
+    'an object concise method keeps its type parameters',
+    astPrint('const o = { m<T>(x: T): T { return x; } };').code,
+    'const o = {\n\tm<T>(x: T): T {\n\t\treturn x;\n\t}\n};',
+  );
+  check(
+    'an async generator concise method keeps its type parameters',
+    astPrint('const o = { async *g<T>(x: T) { yield x; } };').code,
+    'const o = {\n\tasync *g<T>(x: T) {\n\t\tyield x;\n\t}\n};',
+  );
+  check(
+    'a computed generic concise method keeps its own spelling',
+    astPrint('const o = { [k]<T>(x: T): T { return x; } };').code,
+    'const o = {\n\t[k]<T>(x: T): T {\n\t\treturn x;\n\t}\n};',
+  );
   check('a postfix JSDoc-nullable annotation prints', astPrint('function f(a: string?) {}').code, 'function f(a: string?) {}');
   check('hashbang is re-emitted', astPrint('#!/usr/bin/env node\nlet x = 1;').code, '#!/usr/bin/env node\nlet x = 1;');
-  check('jsx prints under the tsx language',
-    astPrint('const el = <div a={1}>hi</div>;', 'input.tsx').code, 'const el = <div a={1}>hi</div>;');
+  check(
+    'jsx prints under the tsx language',
+    astPrint('const el = <div a={1}>hi</div>;', 'input.tsx').code,
+    'const el = <div a={1}>hi</div>;',
+  );
   // Exercise upstream fixes and the remaining adapter gaps through both language visitors.
   // Structure catches lost syntax; spelling also guards ES5 longhand and required grouping.
   for (const [label, source, fragment, tsOnly = false] of [
@@ -5171,8 +5479,11 @@ function checkAstPrintListTails() {
     const reparsed = parseSync('input.ts', printed, { sourceType: 'module' });
     check(`list tail/${ label }/output parses`, reparsed.errors.length, 0);
     checkDeep(`list tail/${ label }/structure`, strip(reparsed.program), strip(original.program));
-    checkDeep(`list tail/${ label }/placement`, commentPlacements(reparsed.program, printed, reparsed.comments),
-      commentPlacements(original.program, source, original.comments));
+    checkDeep(
+      `list tail/${ label }/placement`,
+      commentPlacements(reparsed.program, printed, reparsed.comments),
+      commentPlacements(original.program, source, original.comments),
+    );
     check(`list tail/${ label }/fixed point`, astPrint(printed).code, printed);
   }
   // the transform prints the whole file, the untouched call included: a `-next-line` closing its
@@ -5263,8 +5574,11 @@ function checkRestParameterDecorators() {
           }
         }
         check(`rest decorators/${ method }/${ phase }/${ id }/reprinted`, reprinted, true);
-        check(`rest decorators/${ method }/${ phase }/${ id }/preserved`,
-          code.includes('constructor(@first @second ...args: any[])'), true);
+        check(
+          `rest decorators/${ method }/${ phase }/${ id }/preserved`,
+          code.includes('constructor(@first @second ...args: any[])'),
+          true,
+        );
       }
     }
   }
@@ -5290,8 +5604,11 @@ function checkParameterDecoratorDestructures() {
       const result = plugin.transform.call({ warn(message) { throw new Error(message); } }, code, '/decorated.ts');
       if (result) code = result.code;
     }
-    checkDeep(`parameter decorator destructures/${ phase }/each leaf extracted once`,
-      [code.match(/const includes = _includesMaybeArray\(list\)/g)?.length, code.match(/from = _Array\$from/g)?.length], [1, 1]);
+    checkDeep(
+      `parameter decorator destructures/${ phase }/each leaf extracted once`,
+      [code.match(/const includes = _includesMaybeArray\(list\)/g)?.length, code.match(/from = _Array\$from/g)?.length],
+      [1, 1],
+    );
   }
 }
 checkParameterDecoratorDestructures();
@@ -5400,8 +5717,11 @@ function checkAstPrintMapContract() {
   const banged = astPrint('#!/usr/bin/env node\nlet x = 1;');
   check('hashbang shifts the mappings one generated line down', banged.map.mappings.startsWith(';'), true);
   const traced = new TraceMap({ ...banged.map, version: 3 });
-  check('a mapped token resolves through the hashbang shift',
-    JSON.stringify(originalPositionFor(traced, { line: 2, column: 4 }).line), '2');
+  check(
+    'a mapped token resolves through the hashbang shift',
+    JSON.stringify(originalPositionFor(traced, { line: 2, column: 4 }).line),
+    '2',
+  );
 }
 checkAstPrintMapContract();
 
@@ -5419,37 +5739,49 @@ function checkEngineOptionRetired() {
       return error.message;
     }
   }
-  check('a leftover engine option is rejected as unknown',
+  check(
+    'a leftover engine option is rejected as unknown',
     creationError({ method: 'usage-pure', engine: 'ast' }),
-    '[core-js] Unknown plugin option: engine');
+    '[core-js] Unknown plugin option: engine',
+  );
   const viaDefault = createPlugin({ method: 'usage-pure' }).transform('[1].at(0);', 'input.mjs')?.code;
-  check('the engine-less default transforms usage-pure',
-    viaDefault?.includes('@core-js/pure/'), true);
+  check('the engine-less default transforms usage-pure', viaDefault?.includes('@core-js/pure/'), true);
   // the checks the option section carried that are ENGINE behavior, not flag behavior
   const entryOptions = { method: 'entry-global', version: '4.0', targets: { ie: 11 } };
   const astEntry = createPlugin(entryOptions).transform("import 'core-js/actual/array/from';\nuse();", 'input.mjs');
   check('entry-global transforms', astEntry !== null && astEntry.code.includes('import "core-js/modules/es.array.from";'), true);
   check('the entry output drops the entry statement', astEntry.code.includes('core-js/actual'), false);
-  check('entry-global abstains on entry-less files',
-    createPlugin(entryOptions).transform('use();', 'input.mjs'), null);
+  check('entry-global abstains on entry-less files', createPlugin(entryOptions).transform('use();', 'input.mjs'), null);
   // a module-import input re-expands to itself: babel reprints it, and this engine follows
-  check('a module-import re-transform re-emits the same imports (babel parity)',
-    createPlugin(entryOptions).transform(astEntry.code, 'input.mjs')?.code.includes('import "core-js/modules/es.array.from";'), true);
-  check('require-style entries render',
+  check(
+    'a module-import re-transform re-emits the same imports (babel parity)',
+    createPlugin(entryOptions).transform(astEntry.code, 'input.mjs')?.code.includes('import "core-js/modules/es.array.from";'),
+    true,
+  );
+  check(
+    'require-style entries render',
     createPlugin({ ...entryOptions, importStyle: 'require' })
-      .transform("require('core-js/actual/array/from');", 'input.mjs').code.startsWith('require("core-js/modules/'), true);
+      .transform("require('core-js/actual/array/from');", 'input.mjs').code.startsWith('require("core-js/modules/'),
+    true,
+  );
   const usageOptions = { method: 'usage-global', version: '4.0', targets: { ie: 11 } };
   const astUsage = createPlugin(usageOptions)
     .transform('import "core-js/modules/es.array.at";\narr.at(0);', 'input.mjs');
   check('usage-global transforms', astUsage?.code.startsWith('import "core-js/modules/es.array.at";'), true);
   check('the swept user module import is not doubled', astUsage.code.match(/es\.array\.at/g).length, 1);
-  check('instantiated member normalizes before an optional call',
+  check(
+    'instantiated member normalizes before an optional call',
     createPlugin(usageOptions).transform('const r = ((obj.f)<string>)?.(1);\narr.at(0);', 'input.ts')
-      .code.includes('?.<string>(1)'), true);
+      .code.includes('?.<string>(1)'),
+    true,
+  );
   // standalone post (no pre snapshot) transforms like the single pass at the plugin layer
-  check('phased usage-global transforms at the plugin layer',
+  check(
+    'phased usage-global transforms at the plugin layer',
     createPlugin(usageOptions).transform('arr.at(0);', 'input.mjs', 'post')
-      ?.code.includes('import "core-js/modules/es.array.at";'), true);
+      ?.code.includes('import "core-js/modules/es.array.at";'),
+    true,
+  );
 }
 checkEngineOptionRetired();
 
@@ -5803,24 +6135,29 @@ function checkPhantomViolationFilter() {
     return withoutPhantomDeclarationViolations(bindingFor(src, name)).constantViolations.length;
   }
 
-  check('phantom namespace-twin declaration violation dropped',
-    filteredCount('var x = ({}); namespace N { export var x = [1, 2, 3]; } x.flat();', 'x'), 0);
-  check('real assignment violation preserved',
-    filteredCount('let x = 1; x = 2; x;', 'x'), 1);
-  check('var redeclaration records no violation (unchanged)',
-    filteredCount('var x = 1; { var x = 2; } x;', 'x'), 0);
+  check(
+    'phantom namespace-twin declaration violation dropped',
+    filteredCount('var x = ({}); namespace N { export var x = [1, 2, 3]; } x.flat();', 'x'),
+    0,
+  );
+  check('real assignment violation preserved', filteredCount('let x = 1; x = 2; x;', 'x'), 1);
+  check('var redeclaration records no violation (unchanged)', filteredCount('var x = 1; { var x = 2; } x;', 'x'), 0);
   // every over-hoisted namespace twin is phantom regardless of declaration kind (var/const/function/class)
-  check('const namespace-twin declaration violation dropped',
-    filteredCount('const K = 1; namespace N { const K = 2; } K;', 'K'), 0);
-  check('function namespace-twin declaration violation dropped',
-    filteredCount('function F() {} namespace N { function F() {} } F();', 'F'), 0);
-  check('class namespace-twin declaration violation dropped',
-    filteredCount('class C {} namespace N { class C {} } new C();', 'C'), 0);
+  check('const namespace-twin declaration violation dropped', filteredCount('const K = 1; namespace N { const K = 2; } K;', 'K'), 0);
+  check(
+    'function namespace-twin declaration violation dropped',
+    filteredCount('function F() {} namespace N { function F() {} } F();', 'F'),
+    0,
+  );
+  check('class namespace-twin declaration violation dropped', filteredCount('class C {} namespace N { class C {} } new C();', 'C'), 0);
   // a same-scope function/class redeclaration is a REAL shadow (last wins), NOT phantom - must be KEPT
   const redecl = bindingInFn('function outer() { function F() { return 1; } function F() { return 2; } F(); }', 'outer', 'F');
   check('same-scope function redeclaration is recorded as a violation', redecl.constantViolations.length, 1);
-  check('same-scope function redeclaration violation kept (not phantom)',
-    withoutPhantomDeclarationViolations(redecl).constantViolations.length, 1);
+  check(
+    'same-scope function redeclaration violation kept (not phantom)',
+    withoutPhantomDeclarationViolations(redecl).constantViolations.length,
+    1,
+  );
   // a loop body or a namespace block redeclaring the name binds it apart, while the tracker gives the
   // block no scope of its own: the declaration and the writes there leave the outer binding's list - a
   // `var` head's too - while a body `var` redeclaring a `var` head is the head's own write and stays
@@ -5833,13 +6170,22 @@ function checkPhantomViolationFilter() {
     });
     return withoutPhantomDeclarationViolations(result).constantViolations.length;
   }
-  check('loop body namesake and its write leave a let head',
-    firstBindingFilteredCount('for (let s of xs) { let s = [1]; s = [2]; }', 's'), 0);
-  check('loop body namesake and its write leave a var head',
-    firstBindingFilteredCount('for (var s of xs) { let s = [1]; s = [2]; }', 's'), 0);
+  check(
+    'loop body namesake and its write leave a let head',
+    firstBindingFilteredCount('for (let s of xs) { let s = [1]; s = [2]; }', 's'),
+    0,
+  );
+  check(
+    'loop body namesake and its write leave a var head',
+    firstBindingFilteredCount('for (var s of xs) { let s = [1]; s = [2]; }', 's'),
+    0,
+  );
   check('loop body var redeclaration stays on a var head', firstBindingFilteredCount('for (var s of xs) { var s = [1]; }', 's'), 1);
-  check('namespace namesake write leaves the outer binding',
-    firstBindingFilteredCount('let s = 1; namespace N { let s = 2; s = 3; }', 's'), 0);
+  check(
+    'namespace namesake write leaves the outer binding',
+    firstBindingFilteredCount('let s = 1; namespace N { let s = 2; s = 3; }', 's'),
+    0,
+  );
   // ... and a declaration is found through its pattern: a pattern for-init's own record is phantom too
   check('object pattern for-init self record dropped', firstBindingFilteredCount('for (const { a } = x; c; ) { a.at(0); }', 'a'), 0);
   check('array pattern for-init self record dropped', firstBindingFilteredCount('for (let [a] = x; c; ) { a.at(0); }', 'a'), 0);
@@ -5910,16 +6256,22 @@ function checkUsageGlobalIndirectRequirePrefixBody() {
   const code = plugin.transform(source, '/indirect-require-prefix.js')?.code ?? '';
   const load = /^(?:import "|require(?:\?\.)?\(")core-js\/modules\//;
   const statements = code.slice(code.indexOf('let loads = 0;')).split('\n').filter(Boolean);
-  checkDeep('indirect-require body/each original load follows its own prefix',
-    statements.flatMap((line, i) => load.test(line) ? [[statements[i - 1], line]] : []), [
+  checkDeep(
+    'indirect-require body/each original load follows its own prefix',
+    statements.flatMap((line, i) => load.test(line) ? [[statements[i - 1], line]] : []),
+    [
       ['loads++;', 'require("core-js/modules/es.array.from");'],
       ['arr.includes(1);', 'require("core-js/modules/es.array.includes");'],
       ['opt++;', 'require?.("core-js/modules/es.array.from");'],
       ['outer++;', 'require("core-js/modules/es.array.of");'],
-    ]);
+    ],
+  );
   const body = code.split('\n').filter(line => !load.test(line)).join('\n');
-  check('indirect-require body/prefixes survive as statements in source order',
-    /let loads = 0;\s*loads\+\+;\s*let arr = \[1\];\s*arr\.includes\(1\);\s*let opt = 0;\s*opt\+\+;\s*let outer = 0;\s*outer\+\+;\s*Array\.from\(\[1\]\);/.test(body), true);
+  check(
+    'indirect-require body/prefixes survive as statements in source order',
+    /let loads = 0;\s*loads\+\+;\s*let arr = \[1\];\s*arr\.includes\(1\);\s*let opt = 0;\s*opt\+\+;\s*let outer = 0;\s*outer\+\+;\s*Array\.from\(\[1\]\);/.test(body),
+    true,
+  );
   check('indirect-require body/no extra require call survives', /require\s*\(/.test(body), false);
   check('indirect-require body/kept-prefix usage stays visited', /es\.array\.includes/.test(code), true);
 }
@@ -5989,14 +6341,20 @@ function checkCallArityFromAst() {
       // comments and layout may legitimately ride along in the emitted text; the token stream may
       // not move. the comparator's own lexer decides what "token stream" means here - a hand-rolled
       // comment stripper next to it drifted from that answer on the first comment holding a `*`
-      check(`arity/${ label } is unmoved by ${ JSON.stringify(trivia) }`,
-        collapseWhitespace(emit(template.replaceAll('%s', trivia))), collapseWhitespace(zeroArg));
+      check(
+        `arity/${ label } is unmoved by ${ JSON.stringify(trivia) }`,
+        collapseWhitespace(emit(template.replaceAll('%s', trivia))),
+        collapseWhitespace(zeroArg),
+      );
     }
     // the same rows with a REAL argument, counted rather than matched: one separator per filled slot.
     // this is both the negative (arguments still ride, and ride behind the separator) and the
     // vacuity guard - a row the resolver declines to rewrite renders no separator and lands on 0
-    check(`arity/${ label } renders one separator per argument`,
-      collapseWhitespace(emit(template.replaceAll('%s', '/* n */ 7'))).split(',7').length - 1, slots);
+    check(
+      `arity/${ label } renders one separator per argument`,
+      collapseWhitespace(emit(template.replaceAll('%s', '/* n */ 7'))).split(',7').length - 1,
+      slots,
+    );
   }
   // the slice is taken by OFFSET out of the original source, and the shapes below are the ones that
   // move offsets away from a naive character count - a CRLF pair, a leading BOM, an astral character
@@ -6190,13 +6548,19 @@ for (const [expression, expected] of [
   const names = parsed.program.body.filter(node => node.type === 'ExportNamedDeclaration')
     .flatMap(node => node.declaration?.declarations.map(decl => decl.id.name) ?? node.specifiers.map(spec => spec.exported.name));
   check('the captured binding is exported exactly once', names.filter(name => name === 'from').length, 1);
-  // eslint-disable-next-line node/no-sync -- check that this parser rejects a duplicate binding
-  check('capture oracle detects duplicate exports', parseSync('output.mjs', `${ output }\nexport const from = 0;`,
-    { showSemanticErrors: true }).errors.length > 0, true);
+  check(
+    'capture oracle detects duplicate exports',
+    // eslint-disable-next-line node/no-sync -- check that this parser rejects a duplicate binding
+    parseSync(
+      'output.mjs',
+      `${ output }\nexport const from = 0;`,
+      { showSemanticErrors: true },
+    ).errors.length > 0,
+    true,
+  );
   check('a captured export retires the old host without duplicate bindings', parsed.errors.length, 0);
   check('a separate exported rest level stays native', output.includes('@core-js/pure/actual/instance/includes'), false);
-  check('a captured export retains the native rest declaration',
-    /export const \{ includes, \.\.\.rest \} = obj;/.test(output), true);
+  check('a captured export retains the native rest declaration', /export const \{ includes, \.\.\.rest \} = obj;/.test(output), true);
 }
 
 {
@@ -6261,7 +6625,8 @@ for (const receiver of ['arr', '(arr)', '(arr as number[][][])']) {
   const sourceFacts = { consumed: [], retained: [write], navStart: 0 };
   check('probe excludes a carried source write', directClaimProbeEffects({ decision: sourceFacts, node: host }, [write]).includes(write), false);
   check('probe preserves an unrelated source write', directClaimProbeEffects({
-    decision: { ...sourceFacts, retained: [] }, node: host,
+    decision: { ...sourceFacts, retained: [] },
+    node: host,
   }, [write]).includes(write), true);
   let rewrites = 0;
   const jobs = [{ seqHostStatement: statement, host: 'assignment' }];
@@ -6359,9 +6724,16 @@ for (const [source, typed] of [
   let queries = 0;
   let rewrites = 0;
   const channel = createOptionalDispatchChannel({
-    adapter, injector, injectorState: injector, resolvedType,
-    skippedNodes: new WeakSet(), memoValueClones: new WeakSet(), guardCommaMemos: new WeakSet(),
-    resolveGlobalPolyfill: () => null, resolvePure: () => null, injectPureImport: () => '_at',
+    adapter,
+    injector,
+    injectorState: injector,
+    resolvedType,
+    skippedNodes: new WeakSet(),
+    memoValueClones: new WeakSet(),
+    guardCommaMemos: new WeakSet(),
+    resolveGlobalPolyfill: () => null,
+    resolvePure: () => null,
+    injectPureImport: () => '_at',
     peelNonNullWraps: node => ({ splitSource: node, rewrapNonNull: value => value }),
     markRewrite() { rewrites++; },
     resolveNodeType(path) {
@@ -6470,8 +6842,11 @@ for (const [source, typed] of [
       });
       runInNewContext(program.replaceAll(' as any', '').replaceAll('unknown!', 'unknown'), context);
       check(`single receiver read/${ label }/${ leg }/method identity`, module.exports, selected);
-      checkDeep(`single receiver read/${ label }/${ leg }/one receiver and method read`, events,
-        label === 'sequence read' ? ['prefix', 'receiver', 'method'] : ['receiver', 'method']);
+      checkDeep(
+        `single receiver read/${ label }/${ leg }/one receiver and method read`,
+        events,
+        label === 'sequence read' ? ['prefix', 'receiver', 'method'] : ['receiver', 'method'],
+      );
     }
   }
   // The source type crosses the guarded receiver clone used by both symbol consume forms.
@@ -6487,8 +6862,11 @@ for (const [source, typed] of [
       declare const receiver: ${ annotation }; module.exports = ${ expression };`;
     const code = createPlugin(options).transform(source, '/guarded-symbol-receiver.ts')?.code ?? source;
     check(`guarded symbol receiver/${ label }/typed entry`, code.includes(`/actual/${ entry }`), true);
-    check(`guarded symbol receiver/${ label }/generic only for unknown families`,
-      code.includes('/actual/instance/at'), entry === 'instance/at');
+    check(
+      `guarded symbol receiver/${ label }/generic only for unknown families`,
+      code.includes('/actual/instance/at'),
+      entry === 'instance/at',
+    );
     for (const present of [false, true]) {
       for (const [leg, program] of [['native', source], ['transformed', code]]) {
         let reads = 0;
@@ -6504,8 +6882,11 @@ for (const [source, typed] of [
         // eslint-disable-next-line import/no-dynamic-require -- bind the injected realm entry to this VM
         context.require = request => request.endsWith('/global-this') ? context : require(request);
         runInNewContext(program.replaceAll(/declare const receiver: [^;]+;/g, '').replaceAll(')!', ')'), context);
-        check(`guarded symbol receiver/${ label }/${ present }/${ leg }/value`, module.exports,
-          present ? expected : expression.startsWith('typeof') ? 'undefined' : undefined);
+        check(
+          `guarded symbol receiver/${ label }/${ present }/${ leg }/value`,
+          module.exports,
+          present ? expected : expression.startsWith('typeof') ? 'undefined' : undefined,
+        );
         check(`guarded symbol receiver/${ label }/${ present }/${ leg }/one source read`, reads, 1);
       }
     }
@@ -6541,7 +6922,10 @@ for (const [source, typed] of [
       effects.push(this === globalThis ? 'realm' : 'wrong-this');
       return [1];
     }
-    withTemporaryProperty(globalThis, 'flat', flat, () => withTemporaryProperty(globalThis, 'window', globalThis,
+    withTemporaryProperty(globalThis, 'flat', flat, () => withTemporaryProperty(
+      globalThis,
+      'window',
+      globalThis,
       () => withTemporaryProperty(globalThis, 'self', globalThis, () => {
         for (const [label, source, expected, expectedEffects, expectedCaptures, entry, windowAbsent] of [
           ['TS realm continuation', 'module.exports = (globalThis as any).flat?.().includes(1);', true, ['lookup', 'realm'], 2, '/instance/flat'],
@@ -6780,7 +7164,8 @@ for (const [source, typed] of [
             check(`actual receiver handoff/${ label }/independent helper`, code.includes('/math/cbrt'), true);
           }
         }
-      })));
+      }),
+    ));
     for (const [label, source, expectedCaptures] of [
       ['TS foreign live receiver', 'import held from "foreign"; export const r = (held as any).flat?.().includes(1);', 3],
       [
@@ -7021,14 +7406,20 @@ for (const [source, typed] of [
     });
     check(`sequence optional continuation/${ label }/required captures`, captures, expectedCaptures);
     if (label.startsWith('stable') && expectedCaptures === 2) {
-      check(`sequence optional continuation/${ label }/method lookup captured`,
+      check(
+        `sequence optional continuation/${ label }/method lookup captured`,
         stores.filter(node => {
           const value = unwrapNode(node.type === 'SequenceExpression' ? node.expressions.at(-1) : node);
           return value.type === 'CallExpression' && value.callee.type === 'Identifier';
-        }).length, 1);
-      check(`sequence optional continuation/${ label }/call result captured`,
+        }).length,
+        1,
+      );
+      check(
+        `sequence optional continuation/${ label }/call result captured`,
         stores.filter(node => node.type === 'CallExpression' && node.callee.type === 'MemberExpression'
-          && node.callee.property.name === 'call').length, 1);
+          && node.callee.property.name === 'call').length,
+        1,
+      );
     }
   }
   for (const [label, source, expectedCaptures] of [
@@ -7235,14 +7626,19 @@ for (const [source, typed] of [
     checkDeep('late member reuse/both methods retain their selected receiver', module.exports, [7, true, 1]);
   }
   for (const flag of [false, true]) {
-    const source = await fs.readFile(new URL('../transpiler-fixtures/usage-pure/guarded-static-between-instance-and-native/input.mjs',
-      import.meta.url), 'utf8');
+    const source = await fs.readFile(new URL(
+      '../transpiler-fixtures/usage-pure/guarded-static-between-instance-and-native/input.mjs',
+      import.meta.url,
+    ), 'utf8');
     const code = createPlugin(options).transform(source, '/pending-guard.cjs')?.code ?? source;
     for (const [leg, body] of [['native', source], ['transformed', code]]) {
       const results = [];
       runInNewContext(body, { flag, require, use(name, method, other) { results.push(name, typeof method, other); } });
-      checkDeep(`pending destructure guard/${ flag }/${ leg }/source order and static branch`, results,
-        [flag ? 'user' : 'Map', flag ? 'number' : 'function', undefined]);
+      checkDeep(
+        `pending destructure guard/${ flag }/${ leg }/source order and static branch`,
+        results,
+        [flag ? 'user' : 'Map', flag ? 'number' : 'function', undefined],
+      );
     }
   }
   {
@@ -7460,8 +7856,11 @@ for (const [source, typed] of [
       runInNewContext(`${ setup }try { ${ program } } catch (error) {
         module.exports = [error.name, error.message, reads, trace];
       }`, { module, require });
-      checkDeep(`captured instance leaf/${ label }/${ leg }/earlier read survives later throw`,
-        module.exports, ['RangeError', 'later sibling', 1, ['spread', 'lookup', 'sibling']]);
+      checkDeep(
+        `captured instance leaf/${ label }/${ leg }/earlier read survives later throw`,
+        module.exports,
+        ['RangeError', 'later sibling', 1, ['spread', 'lookup', 'sibling']],
+      );
     }
   }
 }
@@ -7583,8 +7982,11 @@ module.exports = [name, reads];`;
     const [receiver] = child.arguments;
     if (receiver?.object?.name === 'Source' && receiver.property?.name === 'A') chain = [helpers.get(node.callee.name), helpers.get(child.callee.name)];
   } });
-  checkDeep('nested helper consumer/both imported helpers consume the getter', chain,
-    ['@core-js/pure/actual/function/instance/name', '@core-js/pure/actual/get-iterator-method']);
+  checkDeep(
+    'nested helper consumer/both imported helpers consume the getter',
+    chain,
+    ['@core-js/pure/actual/function/instance/name', '@core-js/pure/actual/get-iterator-method'],
+  );
   check('nested helper consumer/no receiver declaration', /_ref\d*\s*=\s*Source\.A/u.test(code), false);
 }
 
@@ -7732,8 +8134,11 @@ module.exports = [collect(callback => callbacks.push(callback)), callbacks[0]()(
     check(`unbound destructure fallback/${ label }/fixed point`, twice, code);
     if (label === 'sole assignment' || label === 'quiet ordered assignment') {
       const fallbackDeclarations = programOf(code).body.flatMap(node => node.type === 'VariableDeclaration' ? node.declarations : []);
-      check(`unbound destructure fallback/${ label } has no capture`,
-        fallbackDeclarations.filter(node => !node.init && ORPHAN_REF_PATTERN.test(node.id.name)).length, 0);
+      check(
+        `unbound destructure fallback/${ label } has no capture`,
+        fallbackDeclarations.filter(node => !node.init && ORPHAN_REF_PATTERN.test(node.id.name)).length,
+        0,
+      );
     }
   }
 }
@@ -7824,8 +8229,11 @@ module.exports = [collect(callback => callbacks.push(callback)), callbacks[0]()(
     for (const [leg, program] of [['native', source], ['transformed', code]]) {
       const module = { exports: null };
       runInNewContext(program, { module, require });
-      checkDeep(`adjacent optional result/${ label }/${ leg }`, module.exports,
-        [true, [...label === 'first receiver prefix' ? ['prefix'] : [], 'lookup']]);
+      checkDeep(
+        `adjacent optional result/${ label }/${ leg }`,
+        module.exports,
+        [true, [...label === 'first receiver prefix' ? ['prefix'] : [], 'lookup']],
+      );
     }
   }
   for (const [form, expression, optionalRoot, computedTail] of [
@@ -7865,8 +8273,7 @@ module.exports = [collect(callback => callbacks.push(callback)), callbacks[0]()(
       for (const [leg, program] of [['native', source], ['transformed', code]]) {
         const module = { exports: null };
         runInNewContext(program, { module, require });
-        checkDeep(`adjacent optional result/${ form }/${ label }/${ leg }`, module.exports,
-          [expectedValue, expectedError, effects]);
+        checkDeep(`adjacent optional result/${ form }/${ label }/${ leg }`, module.exports, [expectedValue, expectedError, effects]);
       }
       let refs = 0;
       walkAstNodes({
@@ -7916,8 +8323,11 @@ module.exports = [collect(callback => callbacks.push(callback)), callbacks[0]()(
     for (const [leg, program] of [['native', source], ['transformed', code]]) {
       const module = { exports: null };
       runInNewContext(program, { module, require });
-      checkDeep(`adjacent optional result/argument reentry/${ leg }`, module.exports,
-        [true, ['outer lookup', 'argument', 'inner lookup', 'inner call', 'nested true', 'outer call']]);
+      checkDeep(
+        `adjacent optional result/argument reentry/${ leg }`,
+        module.exports,
+        [true, ['outer lookup', 'argument', 'inner lookup', 'inner call', 'nested true', 'outer call']],
+      );
     }
   }
 }
@@ -8178,14 +8588,19 @@ module.exports = [collect(callback => callbacks.push(callback)), callbacks[0]()(
     ['catch leading default refs', 'try { throw obj; } catch ({ keys: key = fallback, data: { at } }) { module.exports = { at, key }; }'],
   ]) {
     cases.push([
-      `guard composition/${ label }`, source, ['/instance/at', '/instance/keys'],
-      result => [result.at.call([4], 0), result.key()], [4, 'fallback'],
+      `guard composition/${ label }`,
+      source,
+      ['/instance/at', '/instance/keys'],
+      result => [result.at.call([4], 0), result.key()],
+      [4, 'fallback'],
     ]);
   }
   cases.push([
     'guard composition/ordered effectful key capture',
     "const { data: { at }, [(effect(), 'keys')]: key } = obj; module.exports = { at, key };",
-    ['/instance/at', '/instance/keys'], result => [result.at.call([4], 0), result.key], [4, undefined],
+    ['/instance/at', '/instance/keys'],
+    result => [result.at.call([4], 0), result.key],
+    [4, undefined],
   ]);
   for (const [label, source, entries, read, expected] of cases) {
     const code = createPlugin(options).transform(source, '/deferred-declaration-jobs.cjs')?.code ?? source;
@@ -8196,7 +8611,14 @@ module.exports = [collect(callback => callbacks.push(callback)), callbacks[0]()(
       const src = Object.assign([1, 2], { other: { q: 8 } });
       function run() {
         Function('module', 'require', 'arr', 'src', 'obj', 'effect', 'getArr', 'fallback', code)(
-          module, require, arr, src, { data: [2], keys: undefined }, () => undefined, () => arr, () => 'fallback',
+          module,
+          require,
+          arr,
+          src,
+          { data: [2], keys: undefined },
+          () => undefined,
+          () => arr,
+          () => 'fallback',
         );
       }
       withTemporaryProperty(Array.prototype, 'last', { t: 7 }, () => {
@@ -8229,8 +8651,11 @@ module.exports = [collect(callback => callbacks.push(callback)), callbacks[0]()(
     walkAstNodes({ root: ast, visit(node) {
       if (node.type === 'VariableDeclaration' && node.declarations.some(item => item.id.name === name)) declaration = node;
     } });
-    checkDeep(`source declarator groups/${ fixture }/one original group`,
-      declaration?.declarations.map(item => item.id.name ?? 'pattern'), expected);
+    checkDeep(
+      `source declarator groups/${ fixture }/one original group`,
+      declaration?.declarations.map(item => item.id.name ?? 'pattern'),
+      expected,
+    );
     // eslint-disable-next-line node/no-sync -- the printer's comment channel is independent of the AST comparison
     const comments = [source, code].map(text => commentSignature(parseSync('/group.mjs', text, { sourceType: 'module' }).comments));
     checkDeep(`source declarator groups/${ fixture }/source comments`, comments[1], comments[0]);
@@ -8284,8 +8709,11 @@ for (const instance of [false, true]) for (const throws of [false, true]) {
     const module = { exports: null };
     runInNewContext(program, { module, held, tail: { at: () => 23 }, events, require: createRequire(import.meta.url) });
     checkDeep(`capture following declarator/${ instance }/${ throws }/${ leg }/value`, module.exports, throws ? 'RangeError' : [7, 11, 23]);
-    checkDeep(`capture following declarator/${ instance }/${ throws }/${ leg }/effects`, events,
-      throws ? ['other'] : ['other', 'key', 'at', 'tail:undefined']);
+    checkDeep(
+      `capture following declarator/${ instance }/${ throws }/${ leg }/effects`,
+      events,
+      throws ? ['other'] : ['other', 'key', 'at', 'tail:undefined'],
+    );
   }
 }
 
@@ -8390,8 +8818,11 @@ for (const instance of [false, true]) for (const throws of [false, true]) {
         k3() { trace.push('third-key'); },
       });
       checkDeep(`source receiver key write/${ label }/${ leg }/original receiver`, module.exports, expected);
-      checkDeep(`source receiver key write/${ label }/${ leg }/key order`, trace.filter(event => event.endsWith('-key')),
-        ['claim-key', 'third-key']);
+      checkDeep(
+        `source receiver key write/${ label }/${ leg }/key order`,
+        trace.filter(event => event.endsWith('-key')),
+        ['claim-key', 'third-key'],
+      );
       check(`source receiver key write/${ label }/${ leg }/no replacement method read`, trace.includes('read:new'), false);
     }
   }
@@ -8440,14 +8871,26 @@ for (const instance of [false, true]) for (const throws of [false, true]) {
 // A prior pass's static default keeps its native read while an unowned sibling still captures
 // the actual receiver. Exact imports keep sibling claims from masking another keys dispatcher.
 for (const importStyle of ['import', 'require']) for (const [name, source, entries] of [
-  ['sealed synth default', 'export function f({ keys } = (globalThis.window?.self).Object) { return keys; }',
-    ['global-this', 'object/keys', 'self']],
-  ['mixed owned default', "import Keys from '@core-js/pure/actual/object/keys'; export function f({keys,at}={keys:Keys}){return[keys,at];}",
-    ['instance/at', 'object/keys']],
-  ['body shadow', "import Keys from '@core-js/pure/actual/object/keys'; export function f({keys,at}={keys:Keys}){var Keys=99;return[keys,at,Keys];}",
-    ['instance/at', 'object/keys']],
-  ['unrelated import', "import Keys from '@core-js/pure/actual/object/keys'; export function f({at}){return[Keys,at];}",
-    ['instance/at', 'object/keys']],
+  [
+    'sealed synth default',
+    'export function f({ keys } = (globalThis.window?.self).Object) { return keys; }',
+    ['global-this', 'object/keys', 'self'],
+  ],
+  [
+    'mixed owned default',
+    "import Keys from '@core-js/pure/actual/object/keys'; export function f({keys,at}={keys:Keys}){return[keys,at];}",
+    ['instance/at', 'object/keys'],
+  ],
+  [
+    'body shadow',
+    "import Keys from '@core-js/pure/actual/object/keys'; export function f({keys,at}={keys:Keys}){var Keys=99;return[keys,at,Keys];}",
+    ['instance/at', 'object/keys'],
+  ],
+  [
+    'unrelated import',
+    "import Keys from '@core-js/pure/actual/object/keys'; export function f({at}){return[Keys,at];}",
+    ['instance/at', 'object/keys'],
+  ],
 ]) {
   const options = { method: 'usage-pure', importStyle, version: '4.0', targets: { ie: 11 } };
   const first = createPlugin(options).transform(source, '/retained-owned-default.mjs')?.code ?? source;
@@ -8485,8 +8928,7 @@ for (const importStyle of ['import', 'require']) for (const [name, source, entri
       if (node.type === 'MemberExpression' && node.object?.name === 'shelf' && node.property?.name === 'M') reads++;
     } });
     check(`selected static getter/${ label }/source read`, reads, expectedReads);
-    check(`selected static getter/${ label }/static import`,
-      code.includes(`/actual/${ selected ? 'map' : 'object' }/group-by`), true);
+    check(`selected static getter/${ label }/static import`, code.includes(`/actual/${ selected ? 'map' : 'object' }/group-by`), true);
   }
 }
 
@@ -8504,7 +8946,9 @@ for (const importStyle of ['import', 'require']) for (const [name, source, entri
     const ast = programOf(code);
     const imports = ast.body.filter(node => node.type === 'ImportDeclaration');
     checkDeep(`constructor pattern default/${ label }/exact imports`, imports.map(node => node.source.value).sort(), [
-      '@core-js/pure/actual/array/of', '@core-js/pure/actual/global-this', '@core-js/pure/actual/promise',
+      '@core-js/pure/actual/array/of',
+      '@core-js/pure/actual/global-this',
+      '@core-js/pure/actual/promise',
     ]);
     const promise = imports.find(node => node.source.value.endsWith('/actual/promise'))?.specifiers[0].local.name;
     const of = imports.find(node => node.source.value.endsWith('/actual/array/of'))?.specifiers[0].local.name;
@@ -8516,8 +8960,11 @@ for (const importStyle of ['import', 'require']) for (const [name, source, entri
     check(`constructor pattern default/${ label }/original leaf`, pattern?.id.properties[0]?.value?.type, 'AssignmentPattern');
     check(`constructor pattern default/${ label }/default claim`, pattern?.id.properties[0]?.value?.right?.callee?.name, of);
     check(`constructor pattern default/${ label }/guard retained`, pattern?.init?.type === 'ConditionalExpression', guarded);
-    check(`constructor pattern default/${ label }/served constructor`,
-      guarded ? pattern?.init?.consequent?.name : pattern?.init?.name, promise ?? null);
+    check(
+      `constructor pattern default/${ label }/served constructor`,
+      guarded ? pattern?.init?.consequent?.name : pattern?.init?.name,
+      promise ?? null,
+    );
   }
 }
 
@@ -8560,8 +9007,11 @@ for (const importStyle of ['import', 'require']) for (const [name, source, entri
   const code = createPlugin({ method: 'usage-pure', version: '4.0', targets: { ie: 11 } })
     .transform(source, '/distinct-nested-slots.mjs')?.code ?? source;
   const entries = programOf(code).body.filter(node => node.type === 'ImportDeclaration').map(node => node.source.value).sort();
-  checkDeep('queued nested capture/distinct hop claims stay served', entries,
-    ['@core-js/pure/actual/instance/at', '@core-js/pure/actual/instance/values']);
+  checkDeep(
+    'queued nested capture/distinct hop claims stay served',
+    entries,
+    ['@core-js/pure/actual/instance/at', '@core-js/pure/actual/instance/values'],
+  );
 }
 
 // A sole inner hop belongs to its final read, including quoted and numeric keys.
@@ -8590,8 +9040,11 @@ for (const [label, nested] of [
     } });
     check(`quiet inner hop/${ label }/pass ${ pass }/only the shared root is stored`, stored.length, 1);
     check(`quiet inner hop/${ label }/pass ${ pass }/one direct composed read`, reads.length, 1);
-    check(`quiet inner hop/${ label }/pass ${ pass }/both source hops stay in the final read`,
-      reads[0]?.arguments[0]?.object?.type, 'MemberExpression');
+    check(
+      `quiet inner hop/${ label }/pass ${ pass }/both source hops stay in the final read`,
+      reads[0]?.arguments[0]?.object?.type,
+      'MemberExpression',
+    );
   }
 }
 
@@ -8627,8 +9080,10 @@ for (const [label, nested] of [
     const functions = new Map(ast.body.filter(node => node.type === 'ExportNamedDeclaration')
       .map(node => [node.declaration.id.name, node.declaration]));
     checkDeep(`parameter capture ownership/pass ${ pass }/exact imports`, methods.keys().toArray().sort(), [
-      '@core-js/pure/actual/array/instance/flat', '@core-js/pure/actual/array/of',
-      '@core-js/pure/actual/function/instance/name', '@core-js/pure/actual/global-this',
+      '@core-js/pure/actual/array/instance/flat',
+      '@core-js/pure/actual/array/of',
+      '@core-js/pure/actual/function/instance/name',
+      '@core-js/pure/actual/global-this',
     ]);
     const b = functions.get('b');
     const e = functions.get('e');
@@ -8663,8 +9118,11 @@ for (const [label, nested] of [
     check(`parameter capture boundaries/pass ${ pass }/flat proxy pattern stays raw`, functions.get('raw').params[0].type, 'ObjectPattern');
     check(`parameter capture boundaries/pass ${ pass }/completed mirror keeps its pattern`, functions.get('mixed').params[0].left.type, 'ObjectPattern');
     check(`parameter capture boundaries/pass ${ pass }/completed mirror needs no body capture`, functions.get('mixed').body.type, 'ArrayExpression');
-    check(`parameter capture boundaries/pass ${ pass }/static Array.at has no instance import`,
-      ast.body.some(node => node.type === 'ImportDeclaration' && node.source.value.endsWith('/instance/at')), false);
+    check(
+      `parameter capture boundaries/pass ${ pass }/static Array.at has no instance import`,
+      ast.body.some(node => node.type === 'ImportDeclaration' && node.source.value.endsWith('/instance/at')),
+      false,
+    );
     if (prior) checkDeep('parameter capture boundaries/repass retains its structural verdict', strip(ast), prior);
     prior = strip(ast);
   }

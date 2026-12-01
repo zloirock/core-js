@@ -25,7 +25,11 @@ for (const [source, branch] of [
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure', resolvePure });
   const original = JSON.stringify(program.node);
   const { synthGuard, guardedReceiverPlan } = planSynthReceiverActivation({
-    receiver, scope: path.scope, path, adapter, resolvePure,
+    receiver,
+    scope: path.scope,
+    path,
+    adapter,
+    resolvePure,
   });
   check(`${ label }/fallback identity`, synthGuard.fallback, branch ? null : receiver);
   const rendered = renderProxyReceiverPlan(guardedReceiverPlan, { injectImport: () => 'realm' });
@@ -35,8 +39,11 @@ for (const [source, branch] of [
   const slot = findNodeSlot(receiver, synthGuard.probe);
   slot.owner[slot.key] = identifier('visitedProbe');
   check(`${ label }/probe stays live`, synthGuard.probe.name, 'visitedProbe');
-  check(`${ label }/landing stays on the source proof`,
-    renderProxyReceiverPlan(guardedReceiverPlan, { injectImport: () => 'realm' }).object.name, 'realm');
+  check(
+    `${ label }/landing stays on the source proof`,
+    renderProxyReceiverPlan(guardedReceiverPlan, { injectImport: () => 'realm' }).object.name,
+    'realm',
+  );
 });
 
 for (const [name, expression, prelude, reusable] of [
@@ -59,7 +66,8 @@ for (const [name, expression, prelude, reusable] of [
     let names = 0;
     let probes = 0;
     const result = renderSynthReplacement([served, unresolved], {
-      receiver, aliasCtx: { path, scope: path.scope, adapter },
+      receiver,
+      aliasCtx: { path, scope: path.scope, adapter },
       renderMemoArgument: () => receiver,
       renderLiteral: activation => { captured = activation; return identifier('synth'); },
       createMemo: () => { names++; return identifier('memo'); },
@@ -87,7 +95,9 @@ for (const partial of [false, true]) for (const guarded of [false, true]) {
     let argumentsRead = 0;
     let names = 0;
     const rendered = renderSynthReplacement(partial ? [served, unresolved] : [served], {
-      receiver, guard, aliasCtx: { path, scope: path.scope, adapter },
+      receiver,
+      guard,
+      aliasCtx: { path, scope: path.scope, adapter },
       renderLiteral: () => identifier('synth'),
       renderMemoArgument: () => { argumentsRead++; return null; },
       renderProbe: () => { probes++; return { node: probe, effects }; },
@@ -128,8 +138,11 @@ for (const [name, expression, entries, rescue, effects] of [
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     const source = `consume(${ expression });`;
     const options = {
-      receiver, rescueSe: rescue ? receiver : null, aliasCtx: { path, scope: path.scope, adapter },
-      renderLiteral: () => identifier('synth'), cloneHost: node => node,
+      receiver,
+      rescueSe: rescue ? receiver : null,
+      aliasCtx: { path, scope: path.scope, adapter },
+      renderLiteral: () => identifier('synth'),
+      cloneHost: node => node,
       createMemo: () => { throw new Error('complete receiver allocated a memo'); },
     };
     const rendered = renderSynthReplacement(entries, options);
@@ -139,7 +152,8 @@ for (const [name, expression, entries, rescue, effects] of [
   });
 }
 
-for (const nested of [false, true]) runBoth(`source rescue ownership/${ nested }`,
+for (const nested of [false, true]) runBoth(
+  `source rescue ownership/${ nested }`,
   `consume((effect(), ${ nested ? 'globalThis.self' : 'globalThis' }).Array);`,
   (parser, program, label) => {
     const path = parser.pickPath(program, 'CallExpression', item => item.node.callee.name === 'consume');
@@ -155,13 +169,18 @@ for (const nested of [false, true]) runBoth(`source rescue ownership/${ nested }
     const effect = parser.pickPath(program, 'CallExpression', item => item.node.callee.name === 'effect').node;
     effect.callee = identifier('visitedEffect');
     const rendered = renderSynthReplacement([served], {
-      receiver, rescueSe: receiver, dropRescueReceiver: activation.dropRescueReceiver, aliasCtx,
-      renderLiteral: () => identifier('synth'), cloneHost: node => node,
+      receiver,
+      rescueSe: receiver,
+      dropRescueReceiver: activation.dropRescueReceiver,
+      aliasCtx,
+      renderLiteral: () => identifier('synth'),
+      cloneHost: node => node,
     });
     check(`${ label }/source ownership survives child rewrite`, rendered.expressions[0], nested ? effect : receiver);
     check(`${ label }/one effect before the literal`, rendered.expressions.length, 2);
     check(`${ label }/live effect rewrite`, effect.callee.name, 'visitedEffect');
-  });
+  },
+);
 
 for (const receiver of ['Map', 'globalThis.self.Map']) for (const coverage of ['full', 'partial', 'opted-out']) {
   runBoth(`canonical retained receiver/${ receiver }/${ coverage }`, `consume(${ receiver });`, (parser, program, label) => {
@@ -186,53 +205,65 @@ for (const receiver of ['Map', 'globalThis.self.Map']) for (const coverage of ['
   });
 }
 
-runBoth('a partial optional receiver keeps its canonical landing', 'consume(globalThis.window?.self.Array);',
-  (parser, program, label) => {
-    const path = parser.pickPath(program, 'CallExpression');
-    const [receiver] = path.node.arguments;
-    function resolvePure(meta) {
-      return ['globalThis', 'self'].includes(meta.name) ? { kind: 'global', entry: meta.name, hintName: meta.name } : null;
-    }
-    const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure', resolvePure });
-    const before = JSON.stringify(program.node);
-    const plan = planSynthReceiverActivation({
-      receiver, entries: [{ lookupKey: 'other' }], path, scope: path.scope, adapter, resolvePure,
-    });
-    const rendered = renderMemoReadTarget(plan.memoRead, { injectImport: entry => `_${ entry }` });
-    check(`${ label }/guard`, rendered.type, 'ConditionalExpression');
-    check(`${ label }/landing root`, rendered.alternate.object.name, '_self');
-    check(`${ label }/landing tail`, rendered.alternate.property.name, 'Array');
-    check(`${ label }/source unchanged`, JSON.stringify(program.node), before);
-    const landing = identifier('canonicalLanding');
-    const activation = renderSynthReplacement([served, unresolved], {
-      receiver, guard: plan.synthGuard, checkNullish: plan.checkNullish,
-      aliasCtx: { path, scope: path.scope, adapter },
-      renderMemoArgument: () => landing,
-      renderLiteral: () => identifier('synth'),
-      createMemo: () => identifier('memo'),
-      cloneHost: node => node,
-    });
-    check(`${ label }/guard uses the saved canonical landing`, activation.arguments[0], landing);
+runBoth('a partial optional receiver keeps its canonical landing', 'consume(globalThis.window?.self.Array);', (parser, program, label) => {
+  const path = parser.pickPath(program, 'CallExpression');
+  const [receiver] = path.node.arguments;
+  function resolvePure(meta) {
+    return ['globalThis', 'self'].includes(meta.name) ? { kind: 'global', entry: meta.name, hintName: meta.name } : null;
+  }
+  const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure', resolvePure });
+  const before = JSON.stringify(program.node);
+  const plan = planSynthReceiverActivation({
+    receiver,
+    entries: [{ lookupKey: 'other' }],
+    path,
+    scope: path.scope,
+    adapter,
+    resolvePure,
   });
+  const rendered = renderMemoReadTarget(plan.memoRead, { injectImport: entry => `_${ entry }` });
+  check(`${ label }/guard`, rendered.type, 'ConditionalExpression');
+  check(`${ label }/landing root`, rendered.alternate.object.name, '_self');
+  check(`${ label }/landing tail`, rendered.alternate.property.name, 'Array');
+  check(`${ label }/source unchanged`, JSON.stringify(program.node), before);
+  const landing = identifier('canonicalLanding');
+  const activation = renderSynthReplacement([served, unresolved], {
+    receiver,
+    guard: plan.synthGuard,
+    checkNullish: plan.checkNullish,
+    aliasCtx: { path, scope: path.scope, adapter },
+    renderMemoArgument: () => landing,
+    renderLiteral: () => identifier('synth'),
+    createMemo: () => identifier('memo'),
+    cloneHost: node => node,
+  });
+  check(`${ label }/guard uses the saved canonical landing`, activation.arguments[0], landing);
+});
 
 for (const [receiver, prelude, checkNullish] of [
   ['Array', '', false],
   ['(effect(), Array)', '', false],
   ['Array', 'const Array = unknown;', true],
   ['unknown', '', true],
-]) runBoth(`partial receiver null arm/${ receiver }/${ prelude }`, `${ prelude } consume(${ receiver });`,
-  (parser, program, label) => {
-    const path = parser.pickPath(program, 'CallExpression', item => item.node.callee.name === 'consume');
-    const [node] = path.node.arguments;
-    const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
-    const plan = planSynthReceiverActivation({
-      receiver: node, entries: [{ lookupKey: 'missing' }], path, scope: path.scope, adapter, resolvePure: () => null,
-    });
-    check(`${ label }/source proof`, plan.checkNullish, checkNullish);
+]) runBoth(`partial receiver null arm/${ receiver }/${ prelude }`, `${ prelude } consume(${ receiver });`, (parser, program, label) => {
+  const path = parser.pickPath(program, 'CallExpression', item => item.node.callee.name === 'consume');
+  const [node] = path.node.arguments;
+  const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
+  const plan = planSynthReceiverActivation({
+    receiver: node,
+    entries: [{ lookupKey: 'missing' }],
+    path,
+    scope: path.scope,
+    adapter,
+    resolvePure: () => null,
   });
+  check(`${ label }/source proof`, plan.checkNullish, checkNullish);
+});
 
-for (const prefix of ['', 'effect(), ']) runBoth(`memo landing below a user member/${ !!prefix }`,
-  `consume((${ prefix }globalThis.self.box.deep));`, (parser, program, label) => {
+for (const prefix of ['', 'effect(), ']) runBoth(
+  `memo landing below a user member/${ !!prefix }`,
+  `consume((${ prefix }globalThis.self.box.deep));`,
+  (parser, program, label) => {
     const path = parser.pickPath(program, 'CallExpression', item => item.node.callee.name === 'consume');
     const [receiver] = path.node.arguments;
     function resolvePure({ name }) {
@@ -250,6 +281,7 @@ for (const prefix of ['', 'effect(), ']) runBoth(`memo landing below a user memb
     check(`${ label }/retained inner key`, chain.expression.object.property.name, 'box');
     check(`${ label }/backed realm hop`, chain.expression.object.object.name, '_self');
     check(`${ label }/source unchanged`, JSON.stringify(program.node), before);
-  });
+  },
+);
 
 finish();

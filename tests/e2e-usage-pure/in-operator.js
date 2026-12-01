@@ -339,16 +339,25 @@ if (!Symbol.sham) {
   QUnit.test('Symbol.iterator in <short-circuited proxy nav> -> the helper still runs', assert => {
     /* eslint-disable no-unsafe-optional-chaining -- the short-circuited operand IS the form under test */
     if (typeof window == 'undefined') {
-      assert.throws(() => Symbol.iterator in globalThis.window?.self, TypeError,
-        'the collapsible nav short-circuits and the membership test throws on it');
-      assert.throws(() => Symbol.iterator in globalThis.window?.self.missingBox, TypeError,
-        'a deeper hop off the same nav throws the same way');
+      assert.throws(
+        () => Symbol.iterator in globalThis.window?.self,
+        TypeError,
+        'the collapsible nav short-circuits and the membership test throws on it',
+      );
+      assert.throws(
+        () => Symbol.iterator in globalThis.window?.self.missingBox,
+        TypeError,
+        'a deeper hop off the same nav throws the same way',
+      );
     } else {
       assert.false(Symbol.iterator in globalThis.window?.self, 'a present host answers the real test');
     }
     const host = {};
-    assert.throws(() => Symbol.iterator in host.missing?.self, TypeError,
-      'control: a non-proxy short-circuited operand throws in every host');
+    assert.throws(
+      () => Symbol.iterator in host.missing?.self,
+      TypeError,
+      'control: a non-proxy short-circuited operand throws in every host',
+    );
     assert.true(Symbol.iterator in [], 'control: a defined operand answers the test');
     /* eslint-enable no-unsafe-optional-chaining -- end of the short-circuited operands */
   });

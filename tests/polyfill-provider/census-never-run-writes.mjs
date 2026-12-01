@@ -14,7 +14,9 @@ function censusAdapter(parser, program) {
   const census = collectFileCensus(program.node, [mutationShapesReducer()]);
   let mutated = null;
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
-    method: 'usage-pure', resolvePure, getMutatedStatics: () => mutated,
+    method: 'usage-pure',
+    resolvePure,
+    getMutatedStatics: () => mutated,
   });
   mutated = (parser.name === 'babel'
     ? collectBabelPrePassSites(program, adapter, census)

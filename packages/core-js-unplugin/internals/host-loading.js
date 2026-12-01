@@ -21,12 +21,16 @@ export function esbuildSetup(include, transform) {
       const loader = build.initialOptions.loader?.[extension]
         ?? (language?.ts ? language.jsx ? 'tsx' : 'ts' : extension === '.jsx' ? 'jsx' : 'js');
       if (!['js', 'jsx', 'ts', 'tsx'].includes(loader)) return;
-      const result = await transform.call({ warn: warning => warnings.push({ text: String(warning) }) },
-        await readFile(args.path, 'utf8'), id, {
+      const result = await transform.call(
+        { warn: warning => warnings.push({ text: String(warning) }) },
+        await readFile(args.path, 'utf8'),
+        id,
+        {
           loader,
           validateRequires: esbuildEmitsESM(build.initialOptions)
             ? requires => validateEsbuildRequires(build, requires, args.path, args.namespace) : null,
-        });
+        },
+      );
       if (!result) return;
       let contents = result.code;
       if (result.map) contents += `\n//# sourceMappingURL=data:application/json;charset=utf-8;base64,${ Buffer.from(JSON.stringify(result.map)).toString('base64') }`;

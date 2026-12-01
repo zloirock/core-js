@@ -31,49 +31,85 @@ cases.push(
   ['unconstrained widening', "declare function read<T>(value: T): T extends 'lines' ? number[] : string; read('lines').at(0);", 'string'],
   ['object constraint widening', "declare function read<T extends {}>(value: T): T extends 'lines' ? number[] : string; read('lines').at(0);", 'string'],
   ['mixed primitive constraint', "declare function read<T extends string | number>(value: T): T extends 'lines' ? number[] : string; read('lines').at(0);", 'Array'],
-  ['aliased primitive constraint',
-    "type Mode = 'lines' | 'text'; declare function read<T extends Mode>(value: T): T extends 'lines' ? number[] : string; read('lines').at(0);", 'Array'],
-  ['method literal substitution',
-    "class Box<T extends string> { constructor(value: T) {} get(): T extends 'lines' ? number[] : string { return null as any; } } new Box('lines').get().at(0);", 'Array'],
+  [
+    'aliased primitive constraint',
+    "type Mode = 'lines' | 'text'; declare function read<T extends Mode>(value: T): T extends 'lines' ? number[] : string; read('lines').at(0);",
+    'Array',
+  ],
+  [
+    'method literal substitution',
+    "class Box<T extends string> { constructor(value: T) {} get(): T extends 'lines' ? number[] : string { return null as any; } } new Box('lines').get().at(0);",
+    'Array',
+  ],
   ['member literal substitution', "declare function read<T extends string>(value: T): { rows: T extends 'lines' ? number[] : string }; read('lines').rows.at(0);", 'Array'],
-  ['constraint declaration scope',
+  [
+    'constraint declaration scope',
     "type Mode = 'lines' | 'text'; declare function read<T extends Mode>(value: T): { rows: T extends 'lines' ? number[] : string }; "
-      + "function local() { type Mode = {}; return read('lines').rows.at(0); }", 'Array'],
-  ['class constraint scope',
+      + "function local() { type Mode = {}; return read('lines').rows.at(0); }",
+    'Array',
+  ],
+  [
+    'class constraint scope',
     "type Mode = 'lines' | 'text'; "
       + "class Box<T extends Mode> { constructor(value: T) {} get(): T extends 'lines' ? number[] : string { return null as any; } } "
-      + "function local() { type Mode = {}; return new Box('lines').get().at(0); }", 'Array'],
+      + "function local() { type Mode = {}; return new Box('lines').get().at(0); }",
+    'Array',
+  ],
   ['template literal argument', "declare function read<T extends string>(value: T): T extends 'lines' ? number[] : string; read(`lines`).at(0);", 'Array'],
   ['wide asserted argument', "declare function read<T extends string>(value: T): T extends 'lines' ? number[] : string; read('lines' as string).at(0);", 'string'],
-  ['wide declared argument',
-    "declare function read<T extends string>(value: T): T extends 'lines' ? number[] : string; const choice: string = 'lines'; read(choice).at(0);", 'string'],
-  ['wide aliased annotation',
+  [
+    'wide declared argument',
+    "declare function read<T extends string>(value: T): T extends 'lines' ? number[] : string; const choice: string = 'lines'; read(choice).at(0);",
+    'string',
+  ],
+  [
+    'wide aliased annotation',
     "type Mode = string; declare function read<T extends string>(value: T): { rows: T extends 'lines' ? number[] : string }; "
-      + "const choice: Mode = 'lines'; read(choice).rows.at(0);", 'string'],
-  ['satisfies keeps literal',
-    "declare function read<T extends string>(value: T): T extends 'lines' ? number[] : string; const choice = 'lines' satisfies string; read(choice).at(0);", 'Array'],
-  ['satisfies keeps inner assertion',
-    "declare function read<T extends string>(value: T): T extends 'lines' ? number[] : string; read(('lines' as string) satisfies string).at(0);", 'string'],
-  ['declared literal argument',
-    "declare function read<T extends string>(value: T): T extends 'lines' ? number[] : string; declare const choice: 'lines'; read(choice).at(0);", 'Array'],
+      + "const choice: Mode = 'lines'; read(choice).rows.at(0);",
+    'string',
+  ],
+  [
+    'satisfies keeps literal',
+    "declare function read<T extends string>(value: T): T extends 'lines' ? number[] : string; const choice = 'lines' satisfies string; read(choice).at(0);",
+    'Array',
+  ],
+  [
+    'satisfies keeps inner assertion',
+    "declare function read<T extends string>(value: T): T extends 'lines' ? number[] : string; read(('lines' as string) satisfies string).at(0);",
+    'string',
+  ],
+  [
+    'declared literal argument',
+    "declare function read<T extends string>(value: T): T extends 'lines' ? number[] : string; declare const choice: 'lines'; read(choice).at(0);",
+    'Array',
+  ],
   ['recursive argument annotation budget', `
     declare function read<T extends string>(value: T): { rows: T };
     // @ts-expect-error A recursive initializer must terminate analysis without a claimed type.
     const value = read(value).rows;
     value.at(0);`, null],
-  ['non-null satisfies wrapper',
+  [
+    'non-null satisfies wrapper',
     'declare function read(value: string): number[]; declare function read(value: string | undefined): string; '
-      + 'declare const value: string | undefined; read((value!) satisfies string).at(0);', 'Array'],
-  ['nullable assertion after non-null',
+      + 'declare const value: string | undefined; read((value!) satisfies string).at(0);',
+    'Array',
+  ],
+  [
+    'nullable assertion after non-null',
     'declare function read(value: string): number[]; declare function read(value: string | undefined): string; '
-      + 'declare const value: string | undefined; read(value! as string | undefined).at(0);', null],
+      + 'declare const value: string | undefined; read(value! as string | undefined).at(0);',
+    null,
+  ],
   ['unknown boolean call', 'declare function read<T extends boolean>(value: T): T extends true ? number[] : string; declare const flag: boolean; read(flag).at(0);', null],
   ['boolean alias', 'type Result<T> = T extends true ? number[] : string; declare const value: Result<boolean>; value.at(0);', null],
   ['boolean member', 'type Result<T> = T extends true ? { rows: number[] } : { rows: string }; declare const value: Result<boolean>; value.rows.at(0);', null],
   ['boolean alias chain', 'type Result<T> = T extends true ? number[] : string; type Forward<U> = Result<U>; declare const value: Forward<boolean>; value.at(0);', null],
   ['awaited boolean alias', 'type Result<T> = T extends true ? Promise<number[]> : Promise<string>; declare const value: Awaited<Result<boolean>>; value.at(0);', null],
-  ['awaited boolean member',
-    'type Result<T> = T extends true ? { rows: Promise<number[]> } : { rows: Promise<string> }; declare const value: Awaited<Result<boolean>["rows"]>; value.at(0);', null],
+  [
+    'awaited boolean member',
+    'type Result<T> = T extends true ? { rows: Promise<number[]> } : { rows: Promise<string> }; declare const value: Awaited<Result<boolean>["rows"]>; value.at(0);',
+    null,
+  ],
   ['boolean equal families', 'type Result<T> = T extends true ? number[] : string[]; declare const value: Result<boolean>; value.at(0);', 'Array'],
   ['boolean direct', 'declare const value: boolean extends true ? number[] : string; value.at(0);', 'string'],
   ['boolean tuple', 'type Result<T> = [T] extends [true] ? number[] : string; declare const value: Result<boolean>; value.at(0);', 'string'],

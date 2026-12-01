@@ -108,7 +108,9 @@ for (const [name, source, constructor, families] of [
 
 // an install a render takes out of the tree after one read typed the receiver is not read by a later
 // one: the answer remembered for the binding is checked against the tree on every ask
-runBoth('an install the tree lost after an earlier read', 'const target = {}; (c ? Object : Reflect).setPrototypeOf(target, Array.prototype); target.at(0); target.findLast(f);',
+runBoth(
+  'an install the tree lost after an earlier read',
+  'const target = {}; (c ? Object : Reflect).setPrototypeOf(target, Array.prototype); target.at(0); target.findLast(f);',
   (adapter, program, label) => {
     const resolver = adapter.makeResolver();
     const early = adapter.pickPath(program, 'MemberExpression', path => path.node.property?.name === 'at');
@@ -118,11 +120,13 @@ runBoth('an install the tree lost after an earlier read', 'const target = {}; (c
     const late = adapter.pickPath(program, 'MemberExpression', path => path.node.property?.name === 'findLast');
     const type = resolver.resolvePropertyObjectType(late);
     check(`${ label } after`, type ? type.constructor ?? type.type : null, 'Object');
-  });
+  },
+);
 
 // A replacement retains the call argument in a new parent chain. Both an
 // already queried install and a first query after replacement must still see it.
-for (const early of [false, true]) runBoth(`an install carried by a replacement/${ early }`,
+for (const early of [false, true]) runBoth(
+  `an install carried by a replacement/${ early }`,
   'const target = {}; (c ? Object : Reflect).setPrototypeOf(target, Array.prototype); target.at(0); target.findLast(f);',
   (adapter, program, label) => {
     const resolver = adapter.makeResolver();
@@ -130,12 +134,15 @@ for (const early of [false, true]) runBoth(`an install carried by a replacement/
     if (early) check(`${ label }/before`, [...resolver.resolvePropertyUnionHints(before)].join(','), 'array');
     const statement = adapter.pickPath(program, 'ExpressionStatement', path => path.node.expression?.callee?.property?.name === 'setPrototypeOf');
     const call = statement.node.expression;
-    statement.get('expression').replaceWith({ type: 'SequenceExpression',
-      expressions: [{ type: 'Identifier', name: 'other' }, structuredClone(call)] });
+    statement.get('expression').replaceWith({
+      type: 'SequenceExpression',
+      expressions: [{ type: 'Identifier', name: 'other' }, structuredClone(call)],
+    });
     const after = adapter.pickPath(program, 'MemberExpression', path => path.node.property?.name === 'findLast');
     const hints = resolver.resolvePropertyUnionHints(after);
     check(`${ label }/after`, hints ? [...hints].join(',') : null, 'array');
-  });
+  },
+);
 
 // A local setter may write its first argument's prototype through an alias. Its live body
 // supplies a possible install, but its second argument proves no installed family.
@@ -144,37 +151,47 @@ for (const method of ['usage-pure', 'usage-global']) for (const [name, setup, bo
   ['typed target', 'const target = new String("43");', 'object.__proto__ = proto;'],
   ['aliased target write', 'const target = {};', 'const held = object; held.__proto__ = proto;'],
   ['invoked nested writer', 'const target = {};', 'function writer() { object.__proto__ = proto; } writer();'],
-]) runBoth(`selected prototype writer/${ method }/${ name }`,
+]) runBoth(
+  `selected prototype writer/${ method }/${ name }`,
   `(flag => { ${ setup }
     const setter = flag ? (object, proto) => { ${ body } } : Object.setPrototypeOf;
     setter(target, Array.prototype); target.at(0);
-  })(true);`, (parser, program, label) => {
+  })(true);`,
+  (parser, program, label) => {
     const member = parser.pickPath(program, 'MemberExpression', path => path.node.property?.name === 'at');
     const decision = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
-      method, isEntryAvailable: () => true, resolveConstantSelection: (...args) => resolver.resolveConstantSelection(...args),
+      method,
+      isEntryAvailable: () => true,
+      resolveConstantSelection: (...args) => resolver.resolveConstantSelection(...args),
     });
     const resolver = parser.makeResolver({ getDecisionAdapter: () => decision });
     const type = resolver.resolvePropertyObjectType(member);
     check(`${ label }/type`, type ? type.constructor ?? type.type : null, null);
     const hints = resolver.resolvePropertyUnionHints(member);
     check(`${ label }/no family from the discarded setter`, hints ? [...hints].sort().join(',') : null, null);
-  });
+  },
+);
 
 for (const method of ['usage-pure', 'usage-global']) for (const [name, callee] of [
   ['direct arrow', '(object, proto) => { object.__proto__ = proto; }'],
   ['direct function', 'function (object, proto) { object.__proto__ = proto; }'],
-]) runBoth(`direct prototype writer/${ method }/${ name }`,
-  `const target = {}; (${ callee })(target, Array.prototype); target.at(0);`, (parser, program, label) => {
+]) runBoth(
+  `direct prototype writer/${ method }/${ name }`,
+  `const target = {}; (${ callee })(target, Array.prototype); target.at(0);`,
+  (parser, program, label) => {
     const member = parser.pickPath(program, 'MemberExpression', path => path.node.property?.name === 'at');
     const decision = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
-      method, isEntryAvailable: () => true, resolveConstantSelection: (...args) => resolver.resolveConstantSelection(...args),
+      method,
+      isEntryAvailable: () => true,
+      resolveConstantSelection: (...args) => resolver.resolveConstantSelection(...args),
     });
     const resolver = parser.makeResolver({ getDecisionAdapter: () => decision });
     const type = resolver.resolvePropertyObjectType(member);
     check(`${ label }/type`, type ? type.constructor ?? type.type : null, null);
     const hints = resolver.resolvePropertyUnionHints(member);
     check(`${ label }/no argument-derived family`, hints ? [...hints].sort().join(',') : null, null);
-  });
+  },
+);
 
 for (const method of ['usage-pure', 'usage-global']) for (const [name, callee] of [
   ['selected no-op', 'flag ? (object, proto) => {} : Object.setPrototypeOf'],
@@ -186,16 +203,21 @@ for (const method of ['usage-pure', 'usage-global']) for (const [name, callee] o
   ['unused retained writer', 'flag ? (object, proto) => { const unused = () => { object.__proto__ = proto; }; } : Object.setPrototypeOf'],
   ['discarded nested writer', 'flag ? (object, proto) => { (() => { object.__proto__ = proto; }); } : Object.setPrototypeOf'],
   ['dead presence setter', "typeof Symbol == 'undefined' ? Object.setPrototypeOf : (object, proto) => {}"],
-]) runBoth(`a non-installing selected body/${ method }/${ name }`,
-  `(flag => { const target = {}; (${ callee })(target, Array.prototype); target.at(0); })(true);`, (parser, program, label) => {
+]) runBoth(
+  `a non-installing selected body/${ method }/${ name }`,
+  `(flag => { const target = {}; (${ callee })(target, Array.prototype); target.at(0); })(true);`,
+  (parser, program, label) => {
     const member = parser.pickPath(program, 'MemberExpression', path => path.node.property?.name === 'at');
     const decision = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
-      method, isEntryAvailable: () => true, resolveConstantSelection: (...args) => resolver.resolveConstantSelection(...args),
+      method,
+      isEntryAvailable: () => true,
+      resolveConstantSelection: (...args) => resolver.resolveConstantSelection(...args),
     });
     const resolver = parser.makeResolver({ getDecisionAdapter: () => decision });
     const type = resolver.resolvePropertyObjectType(member);
     check(`${ label }/keeps its own type`, type ? type.constructor ?? type.type : null, 'Object');
-  });
+  },
+);
 
 // Opening the callee selection cannot supply a family its actual writer never promised.
 // A native setter beside a proven no-op still contributes its ordinary conditional install.
@@ -204,17 +226,22 @@ for (const method of ['usage-pure', 'usage-global']) for (const [name, callee, p
   ['reverse open writer', 'flag ? (object, proto) => { object.__proto__ = String.prototype; } : Object.setPrototypeOf', 'Array.prototype', null],
   ['nested open writer', 'flag ? Object.setPrototypeOf : other ? (object, proto) => { object.__proto__ = String.prototype; } : Reflect.setPrototypeOf', 'Array.prototype', null],
   ['open no-op', 'flag ? Object.setPrototypeOf : (object, proto) => {}', 'String.prototype', 'array,string'],
-]) runBoth(`open prototype writer/${ method }/${ name }`,
-  `(flag => { const target = [4, 3]; (${ callee })(target, ${ prototype }); target.at(0); })(input);`, (parser, program, label) => {
+]) runBoth(
+  `open prototype writer/${ method }/${ name }`,
+  `(flag => { const target = [4, 3]; (${ callee })(target, ${ prototype }); target.at(0); })(input);`,
+  (parser, program, label) => {
     const member = parser.pickPath(program, 'MemberExpression', path => path.node.property?.name === 'at');
     const decision = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
-      method, isEntryAvailable: () => true, resolveConstantSelection: (...args) => resolver.resolveConstantSelection(...args),
+      method,
+      isEntryAvailable: () => true,
+      resolveConstantSelection: (...args) => resolver.resolveConstantSelection(...args),
     });
     const resolver = parser.makeResolver({ getDecisionAdapter: () => decision });
     const type = resolver.resolvePropertyObjectType(member);
     check(`${ label }/type`, type ? type.constructor ?? type.type : null, null);
     const hints = resolver.resolvePropertyUnionHints(member);
     check(`${ label }/families`, hints ? [...hints].sort().join(',') : null, families);
-  });
+  },
+);
 
 finish();

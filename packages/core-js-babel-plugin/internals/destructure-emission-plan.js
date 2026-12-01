@@ -60,7 +60,13 @@ export function planDestructureEmission({
   hasSideEffects,
 }) {
   if (parentType === 'VariableDeclarator') return planVariableDeclarator({
-    isEmpty, isExport, isMultiDecl, isForInit, isBodyless, isStaticValue, hasSideEffects,
+    isEmpty,
+    isExport,
+    isMultiDecl,
+    isForInit,
+    isBodyless,
+    isStaticValue,
+    hasSideEffects,
   });
   // AssignmentExpression is the only other shape callers reach here with -
   // function-param destructure / catch / nested-proxy go through other emit paths
@@ -70,7 +76,13 @@ export function planDestructureEmission({
 // VariableDeclarator branch dispatcher. extracted as a sub-function to keep the top-level
 // planner under the lint statement-cap; logic and traversal order otherwise unchanged
 function planVariableDeclarator({
-  isEmpty, isExport, isMultiDecl, isForInit, isBodyless, isStaticValue, hasSideEffects,
+  isEmpty,
+  isExport,
+  isMultiDecl,
+  isForInit,
+  isBodyless,
+  isStaticValue,
+  hasSideEffects,
 }) {
   if (!isEmpty) {
     if (isMultiDecl || isForInit) return STRATEGIES.INSERT_BEFORE_DECLARATOR;

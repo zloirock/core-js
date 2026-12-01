@@ -18,8 +18,13 @@ const { check, checkTruthy, fail, finish } = createChecker('scoped-hosts-runtime
 const OPTIONS = { method: 'usage-pure', version: '4.0', targets: { ie: 11 } };
 // Babel AST input can omit function spans while keeping the surrounding source nodes.
 async function transformBabel(source, spanless) {
-  const options = { configFile: false, babelrc: false,
-    filename: 'input.ts', parserOpts: { plugins: ['typescript'] }, plugins: [[babelPlugin, OPTIONS]] };
+  const options = {
+    configFile: false,
+    babelrc: false,
+    filename: 'input.ts',
+    parserOpts: { plugins: ['typescript'] },
+    plugins: [[babelPlugin, OPTIONS]],
+  };
   if (!spanless) return (await transformAsync(source, options)).code;
   const ast = await parseAsync(source, { configFile: false, babelrc: false });
   traverseFast(ast, node => {
@@ -38,8 +43,13 @@ for (const [name, head] of [
   ['for-of', 'for (const {\n// core-js-disable-next-line\nat\n} of [JSON.parse("[7]")]) { r = typeof at; }'],
   ['bodyless-for-of', 'for (const {\n// core-js-disable-next-line\nat\n} of [JSON.parse("[7]")]) r = typeof at;'],
   ['for-in', 'for (const {\n// core-js-disable-next-line\nat\n} in { abc: 1 }) { r = typeof at; }'],
-]) cases.push({ name, source: `let r; ${ head } export { r }; export const effects = [];`,
-  want: 'function', stripped: 'undefined', optedOut: true });
+]) cases.push({
+  name,
+  source: `let r; ${ head } export { r }; export const effects = [];`,
+  want: 'function',
+  stripped: 'undefined',
+  optedOut: true,
+});
 for (const signature of ['(...xs: number[]) => void', '([x]: number[]) => void', '({ x }: { x: number }) => void']) {
   const setup = 'const o: { p?: number[] } | undefined = JSON.parse(\'{"p":[4,8]}\'); const cb = (..._args: unknown[]) => {};';
   const value = `[o?.p?.at(-1), cb as ${ signature }]`;
@@ -53,35 +63,47 @@ for (const flag of [false, true]) for (const host of ['assignment', 'declaration
   const value = `(${ effectful ? `(effects.push('test'), ${ flag })` : 'flag' } ? globalThis : G)`;
   const statement = host === 'assignment' ? `let a, g; const held = (${ pattern } = ${ value });`
     : `const ${ pattern } = ${ value }; const held = G;`;
-  cases.push({ name: `selection/${ host }/${ flag }/${ effectful }`,
+  cases.push({
+    name: `selection/${ host }/${ flag }/${ effectful }`,
     source: `export const effects = []; const flag = JSON.parse('${ flag }'); const G = globalThis; ${ statement } export const r = [typeof a, typeof g, held === G];`,
-    want: ['function', 'function', true], effects: effectful ? ['test'] : [],
+    want: ['function', 'function', true],
+    effects: effectful ? ['test'] : [],
     // A captured assignment with several realm hops and an effectful selection retains
     // native reads. Its supported collapse requires an effect-free selection test.
-    nativeOnly: effectful && host === 'assignment' });
+    nativeOnly: effectful && host === 'assignment',
+  });
 }
 for (const host of ['class', 'function', 'expression']) for (const supplied of [false, true]) {
   const body = '([{ from, [(effects.push("key"), "extra")]: extra } = Array]) { effects.push(from([7])[0]); }';
   const callable = host === 'class' ? `class A { constructor${ body } }`
     : host === 'function' ? `function A${ body }` : `const A = function ${ body };`;
-  cases.push({ name: `constructor/${ host }/${ supplied }`,
+  cases.push({
+    name: `constructor/${ host }/${ supplied }`,
     source: `export const effects = []; ${ callable } new A([${ supplied ? '{ from: () => [9] }' : 'void 0' }]); export const r = effects.length;`,
-    want: 2, effects: ['key', supplied ? 9 : 7] });
+    want: 2,
+    effects: ['key', supplied ? 9 : 7],
+  });
 }
 for (const member of ['m() { effects.push("body"); }', 'get m() { effects.push("get"); return () => {}; }']) {
-  cases.push({ name: `nonconstructor/${ member }`,
+  cases.push({
+    name: `nonconstructor/${ member }`,
     source: `export const effects = []; const o = { ${ member } }; let r; try { new o.m(); } catch (error) { r = error.name; } export { r };`,
-    want: 'TypeError', effects: member.startsWith('get') ? ['get'] : [] });
+    want: 'TypeError',
+    effects: member.startsWith('get') ? ['get'] : [],
+  });
 }
 for (const [name, callable] of [
   ['method', 'const owner = { m({ from } = (effects.push("default"), Array)) { effects.push(from([7])[0]); } }; const A = owner.m;'],
   ['generator', 'const A = function* ({ from } = (effects.push("default"), Array)) { effects.push(from([7])[0]); };'],
   ['async', 'const A = async function ({ from } = (effects.push("default"), Array)) { effects.push(from([7])[0]); };'],
   ['arrow', 'const A = ({ from } = (effects.push("default"), Array)) => { effects.push(from([7])[0]); };'],
-]) cases.push({ name: `nonconstructor-default/${ name }`,
+]) cases.push({
+  name: `nonconstructor-default/${ name }`,
   source: `export const effects = []; ${ callable } let r;
     try { new A((effects.push('argument'), void 0)); } catch (error) { r = error.name; } export { r };`,
-  want: 'TypeError', effects: ['argument'] });
+  want: 'TypeError',
+  effects: ['argument'],
+});
 for (const [name, callable, want] of [
   ['method', 'const owner = { make() { return globalThis; } }; const A = owner.make;', 'TypeError'],
   ['static-method', 'class Owner { static make() { return globalThis; } } const A = Owner.make;', 'TypeError'],
@@ -89,9 +111,12 @@ for (const [name, callable, want] of [
   ['declaration', 'function A() { return globalThis; }', 'function'],
   ['expression', 'const A = function () { return globalThis; };', 'function'],
   ['named-expression-alias', 'const maker = function createRealm() { return globalThis; }; const A = maker;', 'function'],
-]) cases.push({ name: `constructed-realm/${ name }`,
+]) cases.push({
+  name: `constructed-realm/${ name }`,
   source: `export const effects = []; ${ callable } let r;
-    try { r = typeof new A().Array.from; } catch (error) { r = error.name; } export { r };`, want });
+    try { r = typeof new A().Array.from; } catch (error) { r = error.name; } export { r };`,
+  want,
+});
 const directory = await createTestDirectory('scoped-hosts-');
 let serial = 0;
 try {
@@ -121,9 +146,12 @@ try {
     for (const [host, code] of outputs) {
       for (const lower of host === 'native' ? [false] : [false, true]) {
         const plugins = [requireBabel.resolve('@babel/plugin-transform-typescript')];
-        if (lower) plugins.push(requireBabel.resolve('@babel/plugin-transform-object-rest-spread'),
-          requireBabel.resolve('@babel/plugin-transform-destructuring'), requireBabel.resolve('@babel/plugin-transform-optional-chaining'),
-          requireBabel.resolve('@babel/plugin-transform-class-properties'));
+        if (lower) plugins.push(
+          requireBabel.resolve('@babel/plugin-transform-object-rest-spread'),
+          requireBabel.resolve('@babel/plugin-transform-destructuring'),
+          requireBabel.resolve('@babel/plugin-transform-optional-chaining'),
+          requireBabel.resolve('@babel/plugin-transform-class-properties'),
+        );
         const output = (await transformAsync(code, { configFile: false, babelrc: false, filename: 'input.ts', plugins })).code;
         const file = path.join(directory, `case-${ serial++ }.mjs`);
         await fs.writeFile(file, output);

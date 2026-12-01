@@ -40,7 +40,9 @@ try {
   await run`git -c tag.gpgSign=false tag v${ previous }`;
   await fs.copy('LICENSE', path.join(directory, 'LICENSE'));
   for (const file of [
-    'CHANGELOG.md', 'packages/core-js/internals/shared-store.js', 'packages/core-js-builder/config.js',
+    'CHANGELOG.md',
+    'packages/core-js/internals/shared-store.js',
+    'packages/core-js-builder/config.js',
   ]) await fs.ensureFile(path.join(directory, file));
   for (const [file, text] of Object.entries(documents(previous, '4.1'))) await fs.outputFile(path.join(directory, file), text);
   await fs.outputJson(path.join(directory, 'packages/core-js/package.json'), { version: previous });
@@ -49,7 +51,8 @@ try {
   await fs.writeJson(path.join(directory, 'package.json'), { version: target, scripts: { 'build-compat': '', 'build-types': '' } });
   for (const name of histories) {
     await fs.outputJson(path.join(directory, 'packages/core-js-compat', `${ name }.json`), {
-      '4.1.0': ['existing'], '4.10.0-unreleased': [name],
+      '4.1.0': ['existing'],
+      '4.10.0-unreleased': [name],
     });
   }
 

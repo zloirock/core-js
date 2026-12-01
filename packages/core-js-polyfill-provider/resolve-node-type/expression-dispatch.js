@@ -282,7 +282,10 @@ export function createExpressionDispatch({
       const firstInstall = arms === 'reflect' && sourceRef === refs[0]
         && (host.node.type === 'ObjectExpression' || host.node.type === 'ArrayExpression')
         && refs.every(other => other === sourceRef || reassignmentDominatesUsage({
-          reassignmentNodes: [prototypeWriteHostPath(ref).parentPath.node], usagePath: other, adapter, climb: true,
+          reassignmentNodes: [prototypeWriteHostPath(ref).parentPath.node],
+          usagePath: other,
+          adapter,
+          climb: true,
         }));
       let partial = arms === 'reflect' && !firstInstall ? 'reflect' : arms === 'some';
       if (assignment?.type === 'AssignmentExpression') {
@@ -553,8 +556,7 @@ export function createExpressionDispatch({
       case 'TaggedTemplateExpression':
         return resolveCallReturnType(path.get('tag'));
       case 'UnaryExpression': {
-        const kind = unaryOperatorResultKind(path.node.operator,
-          () => primitiveTypeOf(resolveNodeType(resolvePath(path.get('argument')))));
+        const kind = unaryOperatorResultKind(path.node.operator, () => primitiveTypeOf(resolveNodeType(resolvePath(path.get('argument')))));
         return kind ? new $Primitive(kind) : null;
       }
       case 'UpdateExpression': {

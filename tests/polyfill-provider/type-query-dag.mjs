@@ -28,14 +28,24 @@ function typeDagSource(shape, size) {
   if (shape === 'element') actual += '[number]';
   else if (suffix) actual += "['list']";
   const expected = shape === 'closed' ? '{ a?: 1; b?: 1 }' : 'number[]';
-  lines.push(`declare const observed: ${ actual }; const expected: ${ expected } = observed;`,
-    `declare const returned: ${ expected }; const same: ${ actual } = returned;`);
+  lines.push(
+    `declare const observed: ${ actual }; const expected: ${ expected } = observed;`,
+    `declare const returned: ${ expected }; const same: ${ actual } = returned;`,
+  );
   return lines.join('\n');
 }
 // Exact depth and guard contexts allow polynomial revisits, never exponential branch expansion.
 const measured = new Map();
 for (const parser of adapters) for (const shape of [
-  'conditional', 'conditional-member', 'conditional-awaited', 'union', 'intersection', 'element', 'closed', 'indexed', 'awaited-member',
+  'conditional',
+  'conditional-member',
+  'conditional-awaited',
+  'union',
+  'intersection',
+  'element',
+  'closed',
+  'indexed',
+  'awaited-member',
 ]) {
   for (const size of [6, 12]) {
     const tree = parser.parseAndScope(typeDagSource(shape, size));
@@ -143,8 +153,11 @@ for (const parser of adapters) {
       const answer = resolver.resolveNodeType(path.get('object'));
       return answer?.primitive ? answer.type : answer?.constructor;
     }));
-    checkDeep(`${ parser.name }/distinct contexts/${ order === paths ? 'forward' : 'reverse' }`, answers,
-      order === paths ? ['Array', 'string', 'Array', 'string'] : ['string', 'Array', 'string', 'Array']);
+    checkDeep(
+      `${ parser.name }/distinct contexts/${ order === paths ? 'forward' : 'reverse' }`,
+      answers,
+      order === paths ? ['Array', 'string', 'Array', 'string'] : ['string', 'Array', 'string', 'Array'],
+    );
   }
 }
 
@@ -225,7 +238,9 @@ const second = { ...first };
 const intersection = { type: 'TSIntersectionType', types: [first, second] };
 check('single repeated node collapses', compositeAnnotationOf([first, first], 'TSUnionType'), first);
 checkDeep('distinct nodes and connective survive', compositeAnnotationOf([
-  first, { type: 'TSUnionType', types: [first, second] }, intersection,
+  first,
+  { type: 'TSUnionType', types: [first, second] },
+  intersection,
 ], 'TSUnionType'), { type: 'TSUnionType', types: [first, second, intersection] });
 
 // Wrapper modifiers apply inside every composite arm, including both conditional outcomes.
@@ -239,8 +254,11 @@ for (const parser of adapters) for (const body of ['A | A', 'A & A', 'U extends 
       }
     `);
     const path = parser.pickPath(tree, 'MemberExpression', p => p.node.property?.name === 'includes');
-    check(`${ parser.name }/${ required ? 'required' : 'partial' }/${ body }`,
-      parser.makeResolver().resolveNodeType(path.get('object'))?.constructor ?? null, required ? 'Array' : null);
+    check(
+      `${ parser.name }/${ required ? 'required' : 'partial' }/${ body }`,
+      parser.makeResolver().resolveNodeType(path.get('object'))?.constructor ?? null,
+      required ? 'Array' : null,
+    );
   }
 }
 

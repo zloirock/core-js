@@ -36,8 +36,14 @@ require('polyfill-alias/actual/array/at');
 // eslint-disable-next-line node/no-sync -- same parser as the fixture gate
 deepEqual(importSources(parseSync('input.ts', phaseImportsSource).program), [
   '/vendor/core-js/modules/es.array.at.js',
-  '@core-js/pure/actual/array/from', '@core-js/pure/actual/array/instance/at', '@core-js/pure/actual/map',
-  'another-package', 'core-js/actual/map', 'core-js/modules/es.array.at', 'core-js/modules/es.array.includes', 'core-js/modules/es.promise.constructor',
+  '@core-js/pure/actual/array/from',
+  '@core-js/pure/actual/array/instance/at',
+  '@core-js/pure/actual/map',
+  'another-package',
+  'core-js/actual/map',
+  'core-js/modules/es.array.at',
+  'core-js/modules/es.array.includes',
+  'core-js/modules/es.promise.constructor',
   'polyfill-alias/actual/array/at',
   'wrapped',
 ]);
@@ -109,17 +115,23 @@ for (const [left, right] of [
   ['name = method; ({ [key]: value } = source);', '(name = method, { [key]: value } = source);'],
   ['switch (x) { case 1: a(), b(); }', 'switch (x) { case 1: a(); b(); }'],
   ['function f() { var _ref2, _ref; use(_ref, _ref2); }', 'function f() { var _ref, _ref2; use(_ref, _ref2); }'],
-  ['function f() { var _ref3, _ref2; const a = f(_ref2), b = g(_ref3); }',
-    'function f() { var _ref2, _ref3; const a = f(_ref2); const b = g(_ref3); }'],
+  [
+    'function f() { var _ref3, _ref2; const a = f(_ref2), b = g(_ref3); }',
+    'function f() { var _ref2, _ref3; const a = f(_ref2); const b = g(_ref3); }',
+  ],
   ['const _ref = f(); use(_ref);', 'const _ref2 = f(); use(_ref2);'],
   ['const _unused = f(); use(_unused);', 'const _unused2 = f(); use(_unused2);'],
   ['let _ref = 1, _unused = 2; use(_ref, _unused);', 'let _ref2 = 1, _unused2 = 2; use(_ref2, _unused2);'],
-  ['function f(_ref) { return _ref; } function g(_ref) { return _ref; }',
-    'function f(_ref2) { return _ref2; } function g(_ref3) { return _ref3; }'],
+  [
+    'function f(_ref) { return _ref; } function g(_ref) { return _ref; }',
+    'function f(_ref2) { return _ref2; } function g(_ref3) { return _ref3; }',
+  ],
   ['let _ref = 0; _ref = f(); use(_ref);', 'let _ref2 = 0; _ref2 = f(); use(_ref2);'],
   ['const _ref = 1; use(object[_ref]);', 'const _ref2 = 1; use(object[_ref2]);'],
-  ['declare function f([x]?: number[]): void; const a = x(), b = y();',
-    'declare function f([x]?: number[]): void; const a = x(); const b = y();'],
+  [
+    'declare function f([x]?: number[]): void; const a = x(), b = y();',
+    'declare function f([x]?: number[]): void; const a = x(); const b = y();',
+  ],
 ]) equal(identity(left), identity(right));
 
 for (const [left, right] of [
@@ -131,10 +143,14 @@ for (const [left, right] of [
   ['("use strict", f());', '"use strict"; f();'],
   ['(o.m)();', '(0, o.m)();'],
   ['let a = 1; { let b = 2; use(a, b); }', 'let a = 1, b = 2; { use(a, b); }'],
-  ['function f() { var _ref = a(), _ref2 = b(); return [_ref, _ref2]; }',
-    'function f() { var _ref2 = b(), _ref = a(); return [_ref, _ref2]; }'],
-  ['function f() { var _ref, _ref2; _ref = a(); _ref2 = b(); return [_ref, _ref2]; }',
-    'function f() { var _ref, _ref2; _ref = a(); _ref2 = b(); return [_ref2, _ref]; }'],
+  [
+    'function f() { var _ref = a(), _ref2 = b(); return [_ref, _ref2]; }',
+    'function f() { var _ref2 = b(), _ref = a(); return [_ref, _ref2]; }',
+  ],
+  [
+    'function f() { var _ref, _ref2; _ref = a(); _ref2 = b(); return [_ref, _ref2]; }',
+    'function f() { var _ref, _ref2; _ref = a(); _ref2 = b(); return [_ref2, _ref]; }',
+  ],
   ['function f() { var b, a; use(a, b); }', 'function f() { var a, b; use(a, b); }'],
   ['function f() { var _ref; { use(_ref); } }', 'function f() { { var _ref; use(_ref); } }'],
   ['(0, object).member;', 'object.member;'],
@@ -153,10 +169,14 @@ for (const [left, right] of [
   ['const _ref = 1; const object = { _ref };', 'const _ref2 = 1; const object = { _ref2 };'],
   ['_ref;', '_ref2;'],
   ['var _unused, _unused2; use(_unused, _unused2);', 'var _unused, _unused2; use(_unused2, _unused2);'],
-  ['const _ref = 1; declare function f([x]?: number[]): void; use(_ref);',
-    'const _ref2 = 1; declare function f([x]?: number[]): void; use(_ref2);'],
-  ['const _ref = 1; function f() { type F = ([x]?: number[]) => void; } use(_ref);',
-    'const _ref2 = 1; function f() { type F = ([x]?: number[]) => void; } use(_ref2);'],
+  [
+    'const _ref = 1; declare function f([x]?: number[]): void; use(_ref);',
+    'const _ref2 = 1; declare function f([x]?: number[]): void; use(_ref2);',
+  ],
+  [
+    'const _ref = 1; function f() { type F = ([x]?: number[]) => void; } use(_ref);',
+    'const _ref2 = 1; function f() { type F = ([x]?: number[]) => void; } use(_ref2);',
+  ],
 ]) notEqual(identity(left), identity(right));
 
 // Public and authored names stay observable even with a generated-looking spelling.

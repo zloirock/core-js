@@ -1,11 +1,16 @@
 // An inward fold preserves source stores and effect order while selecting a single
 // realm surface. A deleted navigation and the value stored below it can land apart.
 import {
-  collapseRootHoldsItsGlobal, planInnerProxyCollapse, planProxyReceiver,
+  collapseRootHoldsItsGlobal,
+  planInnerProxyCollapse,
+  planProxyReceiver,
 } from '../../packages/core-js-polyfill-provider/detect-usage/members.js';
 import { guardProbeUndefinable } from '../../packages/core-js-polyfill-provider/detect-usage/guard-preparation.js';
 import {
-  claimProbeSourceSlot, maximalProxyGlobalPrefix, proxyRunValueIsProven, undefinableOptionalGuard,
+  claimProbeSourceSlot,
+  maximalProxyGlobalPrefix,
+  proxyRunValueIsProven,
+  undefinableOptionalGuard,
 } from '../../packages/core-js-polyfill-provider/detect-usage/resolve.js';
 import { unwrapRuntimeExpr } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
 import { createBabelAdapter } from '../../packages/core-js-babel-plugin/internals/detect-usage.js';
@@ -31,41 +36,71 @@ for (const [expression, accepted] of [
   ['(held = globalThis[key]).self', false],
   ['((held = (globalThis.host as any))!).self', false],
   ['(held ||= globalThis).self', false],
-]) runBoth(`stored prefix/${ expression }`, `let held, inner; const box = {}; const realm = globalThis; const result = ${ expression };`,
+]) runBoth(
+  `stored prefix/${ expression }`,
+  `let held, inner; const box = {}; const realm = globalThis; const result = ${ expression };`,
   (parser, program, label) => {
     const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'result');
     const node = unwrapRuntimeExpr(path.node.init);
     const ctx = context(parser, path);
     const before = JSON.stringify(program.node);
     for (const allowSideEffectKeys of [false, true]) {
-      check(`${ label }/${ allowSideEffectKeys }/prefix`, maximalProxyGlobalPrefix(node, ctx,
-        { throughChainAssign: true, allowSideEffectKeys }) === node, accepted);
+      check(
+        `${ label }/${ allowSideEffectKeys }/prefix`,
+        maximalProxyGlobalPrefix(
+          node,
+          ctx,
+          { throughChainAssign: true, allowSideEffectKeys },
+        ) === node,
+        accepted,
+      );
     }
     check(`${ label }/default keeps assignment opaque`, maximalProxyGlobalPrefix(node, ctx), null);
     check(`${ label }/query preserves source`, JSON.stringify(program.node), before);
-  });
+  },
+);
 
-runBoth('stored prefix uses the same computed-key and mutation rules',
-  'let held; const result = (held = globalThis[(effect(), "self")]).window;', (parser, program, label) => {
+runBoth(
+  'stored prefix uses the same computed-key and mutation rules',
+  'let held; const result = (held = globalThis[(effect(), "self")]).window;',
+  (parser, program, label) => {
     const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'result');
     const node = unwrapRuntimeExpr(path.node.init);
     const ctx = context(parser, path);
     for (const allowSideEffectKeys of [false, true]) {
-      check(`${ label }/${ allowSideEffectKeys }`, maximalProxyGlobalPrefix(node, ctx,
-        { throughChainAssign: true, allowSideEffectKeys }) === node, allowSideEffectKeys);
+      check(
+        `${ label }/${ allowSideEffectKeys }`,
+        maximalProxyGlobalPrefix(
+          node,
+          ctx,
+          { throughChainAssign: true, allowSideEffectKeys },
+        ) === node,
+        allowSideEffectKeys,
+      );
       const patched = { ...ctx, adapter: { ...ctx.adapter, isMutatedStatic(name, key) {
         return name === 'globalThis' && key === 'self';
       } } };
-      check(`${ label }/${ allowSideEffectKeys }/patched value`, maximalProxyGlobalPrefix(node, patched,
-        { throughChainAssign: true, allowSideEffectKeys }) === node, false);
+      check(
+        `${ label }/${ allowSideEffectKeys }/patched value`,
+        maximalProxyGlobalPrefix(
+          node,
+          patched,
+          { throughChainAssign: true, allowSideEffectKeys },
+        ) === node,
+        false,
+      );
     }
-  });
+  },
+);
 
-runBoth('stored prefix cannot borrow a shadowed realm root',
-  'function read(globalThis) { let held; const result = (held = globalThis.self).window; }', (parser, program, label) => {
+runBoth(
+  'stored prefix cannot borrow a shadowed realm root',
+  'function read(globalThis) { let held; const result = (held = globalThis.self).window; }',
+  (parser, program, label) => {
     const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'result');
     check(label, maximalProxyGlobalPrefix(path.node.init, context(parser, path), { throughChainAssign: true }), null);
-  });
+  },
+);
 
 function resolvePure({ name }) {
   return ['globalThis', 'self', 'Array'].includes(name) ? { entry: name, hintName: name } : null;
@@ -94,7 +129,9 @@ for (const [expression, expected, spellable, effectNames] of [
   ['(first(), (second(), saved = (inside(), globalThis.self))).window', 'self', true, ['first', 'second', 'saved']],
   ['(saved = inner = globalThis.self).window', 'self', true, ['saved']],
   ['(first(), saved = globalThis.window).self', 'self', false, ['first', 'saved']],
-]) runBoth(`source/${ expression }`, `let saved, inner; const alias = globalThis; const result = ${ expression };`,
+]) runBoth(
+  `source/${ expression }`,
+  `let saved, inner; const alias = globalThis; const result = ${ expression };`,
   (parser, program, label) => {
     const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'result');
     const node = unwrapRuntimeExpr(path.node.init);
@@ -117,7 +154,8 @@ for (const [expression, expected, spellable, effectNames] of [
       check(`${ label }/${ deleteFold }/fresh effects`, second.effects === plan.effects, false);
     }
     check(`${ label }/source unchanged`, JSON.stringify(program.node), before);
-  });
+  },
+);
 
 for (const [expression, facts, admitted] of [
   ['globalThis.userField', {}, false],
@@ -129,13 +167,12 @@ for (const [expression, facts, admitted] of [
   ['(() => globalThis.window)().self', { provenCallRoot: true }, false],
   ['(() => { effect(); return globalThis; })().self', { provenCallRoot: true }, false],
   ['(() => globalThis)()?.window?.self', { provenCallRoot: true, allowOptional: true }, false],
-]) runBoth(`admission/${ expression }/${ admitted }`, `const result = ${ expression };`,
-  (parser, program, label) => {
-    const path = parser.pickPath(program, 'VariableDeclarator');
-    const aliasCtx = context(parser, path);
-    const node = unwrapRuntimeExpr(path.node.init);
-    check(`${ label }/admitted`, !!planInnerProxyCollapse(node, { aliasCtx, resolvePure, ...facts }), admitted);
-  });
+]) runBoth(`admission/${ expression }/${ admitted }`, `const result = ${ expression };`, (parser, program, label) => {
+  const path = parser.pickPath(program, 'VariableDeclarator');
+  const aliasCtx = context(parser, path);
+  const node = unwrapRuntimeExpr(path.node.init);
+  check(`${ label }/admitted`, !!planInnerProxyCollapse(node, { aliasCtx, resolvePure, ...facts }), admitted);
+});
 
 // An optional on the outer reader does not protect reads erased below it.
 for (const init of ['globalThis.window?.self', 'globalThis.window == null ? void 0 : globalThis.self']) {
@@ -143,14 +180,16 @@ for (const init of ['globalThis.window?.self', 'globalThis.window == null ? void
     ['alias.self.window', false, false],
     ['alias.self.window?.value', false, false],
     ['alias.self.window?.value', true, true],
-  ]) runBoth(`held read/${ init }/${ expression }/${ guarded }`,
+  ]) runBoth(
+    `held read/${ init }/${ expression }/${ guarded }`,
     `const alias = ${ init }; ${ guarded ? 'if (alias)' : '' } { const result = ${ expression }; }`,
     (parser, program, label) => {
       const path = parser.pickPath(program, 'MemberExpression', item => item.node.property.name === 'self'
         && unwrapRuntimeExpr(item.node.object)?.name === 'alias');
       const aliasCtx = context(parser, path);
       check(`${ label }/admitted`, !!planInnerProxyCollapse(path.node, { aliasCtx, resolvePure }), admitted);
-    });
+    },
+  );
 }
 
 for (const [source, admitted] of [
@@ -167,11 +206,18 @@ for (const [source, admitted] of [
   // The root proof is independent of the pattern's decision to consume the whole source.
   let root = node;
   while (root.object) root = unwrapRuntimeExpr(root.object);
-  const plan = planInnerProxyCollapse(node, { aliasCtx, resolvePure, root,
-    valueConsumer: { target: path.node.id, observed: false } });
+  const plan = planInnerProxyCollapse(node, { aliasCtx, resolvePure, root, valueConsumer: { target: path.node.id, observed: false } });
   check(`${ label }/source admission`, !!plan?.entry, admitted);
-  check(`${ label }/fallback observes its value`, planInnerProxyCollapse(node, { aliasCtx, resolvePure, root,
-    valueConsumer: { target: path.node.id, observed: true } }), null);
+  check(
+    `${ label }/fallback observes its value`,
+    planInnerProxyCollapse(node, {
+      aliasCtx,
+      resolvePure,
+      root,
+      valueConsumer: { target: path.node.id, observed: true },
+    }),
+    null,
+  );
 });
 
 for (const [expression, admitted] of [
@@ -179,15 +225,18 @@ for (const [expression, admitted] of [
   ['alias.self["value"]', true],
   ['alias.self?.value', false],
   ['alias.self[key()]', false],
-]) runBoth(`retained reader/${ expression }`,
-  `const alias = globalThis.window?.self; const result = ${ expression };`, (parser, program, label) => {
+]) runBoth(
+  `retained reader/${ expression }`,
+  `const alias = globalThis.window?.self; const result = ${ expression };`,
+  (parser, program, label) => {
     const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'result');
     const reader = unwrapRuntimeExpr(path.node.init);
     const aliasCtx = context(parser, path);
     const plan = planInnerProxyCollapse(reader.object, { aliasCtx, resolvePure, reader });
     check(`${ label }/admitted`, !!plan, admitted);
     if (admitted) check(`${ label }/source alias`, plan.aliasRoot, reader.object.object);
-  });
+  },
+);
 
 runBoth('targets and patched realm slots', 'const result = globalThis.self.window;', (parser, program, label) => {
   const path = parser.pickPath(program, 'VariableDeclarator');
@@ -195,8 +244,11 @@ runBoth('targets and patched realm slots', 'const result = globalThis.self.windo
   const aliasCtx = context(parser, path);
   for (const [excluded, expected] of [['globalThis', 'self'], ['self', 'globalThis']]) {
     for (const deleteFold of [false, true]) {
-      const plan = planInnerProxyCollapse(node, { aliasCtx, deleteFold,
-        resolvePure: meta => meta.name === excluded ? null : resolvePure(meta) });
+      const plan = planInnerProxyCollapse(node, {
+        aliasCtx,
+        deleteFold,
+        resolvePure: meta => meta.name === excluded ? null : resolvePure(meta),
+      });
       check(`${ label }/${ excluded }/${ deleteFold }`, plan.entry, expected);
     }
   }
@@ -213,18 +265,25 @@ runBoth('shadowed root', 'function read(globalThis) { const result = globalThis.
   check(label, planInnerProxyCollapse(path.node.init, { aliasCtx: context(parser, path), resolvePure }), null);
 });
 
-for (const store of ['held = globalThis.self', 'held = (effect(), globalThis.self)',
-  'box.value = (first(), held = (second(), globalThis.self))']) {
-  runBoth(`stored surface probe/${ store }`, `let held; const box = {}; const result = (${ store }).window;`,
-    (parser, program, label) => {
-      const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'result');
-      check(label, guardProbeUndefinable(unwrapRuntimeExpr(path.node.init), { ...context(parser, path), resolvePure }), true);
-      check(`${ label }/outer fold cannot erase the observed value`,
-        proxyRunValueIsProven(unwrapRuntimeExpr(path.node.init), resolvePure, context(parser, path)), false);
-    });
+for (const store of [
+  'held = globalThis.self',
+  'held = (effect(), globalThis.self)',
+  'box.value = (first(), held = (second(), globalThis.self))',
+]) {
+  runBoth(`stored surface probe/${ store }`, `let held; const box = {}; const result = (${ store }).window;`, (parser, program, label) => {
+    const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'result');
+    check(label, guardProbeUndefinable(unwrapRuntimeExpr(path.node.init), { ...context(parser, path), resolvePure }), true);
+    check(
+      `${ label }/outer fold cannot erase the observed value`,
+      proxyRunValueIsProven(unwrapRuntimeExpr(path.node.init), resolvePure, context(parser, path)),
+      false,
+    );
+  });
 }
 
-runBoth('receiver retains probe store', 'let saved; const result = (head(), saved = globalThis.window).self.userField;',
+runBoth(
+  'receiver retains probe store',
+  'let saved; const result = (head(), saved = globalThis.window).self.userField;',
   (parser, program, label) => {
     const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'result');
     const node = unwrapRuntimeExpr(path.node.init);
@@ -234,11 +293,11 @@ runBoth('receiver retains probe store', 'let saved; const result = (head(), save
     check(`${ label }/retained store`, plan.rootBinding.keep, write);
     checkDeep(`${ label }/store not replayed twice`, plan.harvestedSE.map(effect => effect.callee.name), ['head']);
     check(`${ label }/leaf identity`, plan.property, node.property);
-  });
+  },
+);
 
 runBoth('one probe above nested stores', `let saved; const box = {};
-  const result = (box.value = (head(), saved = (tail(), globalThis.self))).window?.Array?.from;`,
-(parser, program, label) => {
+  const result = (box.value = (head(), saved = (tail(), globalThis.self))).window?.Array?.from;`, (parser, program, label) => {
   const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'result');
   const node = unwrapRuntimeExpr(path.node.init);
   const aliasCtx = context(parser, path);
@@ -246,8 +305,14 @@ runBoth('one probe above nested stores', `let saved; const box = {};
   const plan = undefinableOptionalGuard(node, resolvePure, aliasCtx);
   check(`${ label }/one guard`, plan.kind, 'guard');
   check(`${ label }/source probe identity`, plan.object, probe);
-  check(`${ label }/receiver cannot erase its probe`, planProxyReceiver(unwrapRuntimeExpr(node.object),
-    { aliasCtx, resolvePure, throughChainAssign: true }), null);
+  check(
+    `${ label }/receiver cannot erase its probe`,
+    planProxyReceiver(
+      unwrapRuntimeExpr(node.object),
+      { aliasCtx, resolvePure, throughChainAssign: true },
+    ),
+    null,
+  );
   const slot = claimProbeSourceSlot(probe, resolvePure, aliasCtx);
   check(`${ label }/only one probe is served`, slot.served.length, 1);
   check(`${ label }/served probe identity`, slot.served[0], probe);
@@ -255,14 +320,21 @@ runBoth('one probe above nested stores', `let saved; const box = {};
   check(`${ label }/stored value remains a live child`, slot.children.includes(write.right), true);
 });
 
-runBoth('unclaimed optional receiver', 'let held; const result = (held = globalThis.self).window?.userField;',
-  (parser, program, label) => {
-    const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'result');
-    check(label, planProxyReceiver(unwrapRuntimeExpr(path.node.init),
-      { aliasCtx: context(parser, path), resolvePure, throughChainAssign: true }), null);
-  });
+runBoth('unclaimed optional receiver', 'let held; const result = (held = globalThis.self).window?.userField;', (parser, program, label) => {
+  const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'result');
+  check(
+    label,
+    planProxyReceiver(
+      unwrapRuntimeExpr(path.node.init),
+      { aliasCtx: context(parser, path), resolvePure, throughChainAssign: true },
+    ),
+    null,
+  );
+});
 
-runBoth('rescue belongs to source', 'const result = (first(), (() => { effect(); return globalThis; })()).self;',
+runBoth(
+  'rescue belongs to source',
+  'const result = (first(), (() => { effect(); return globalThis; })()).self;',
   (parser, program, label) => {
     const path = parser.pickPath(program, 'VariableDeclarator');
     const node = unwrapRuntimeExpr(path.node.init);
@@ -277,22 +349,22 @@ runBoth('rescue belongs to source', 'const result = (first(), (() => { effect();
       check(`${ label }/${ run }/rescue stays owned by caller`, rescue.has(call), true);
     }
     check(`${ label }/source unchanged`, JSON.stringify(program.node), before);
-  });
+  },
+);
 
-runBoth('admitted memo and source alias differ', 'const alias = globalThis; const result = alias.self;',
-  (parser, program, label) => {
-    const path = parser.collectPaths(program, 'VariableDeclarator').at(-1);
-    const aliasCtx = context(parser, path);
-    const node = unwrapRuntimeExpr(path.node.init);
-    const root = node.object;
-    const original = aliasCtx.adapter.getBinding;
-    aliasCtx.adapter = { ...aliasCtx.adapter, getBinding(args) {
-      return args.name === 'alias' ? { polyfillHint: 'globalThis', importSource: '@core-js/pure/features/global-this' } : original(args);
-    } };
-    check(`${ label }/source cannot refold a minted root`, planInnerProxyCollapse(node, { aliasCtx, resolvePure }), null);
-    check(`${ label }/source import is not a trusted alias`, collapseRootHoldsItsGlobal(root, aliasCtx), false);
-    const plan = planInnerProxyCollapse(node, { aliasCtx, resolvePure, root });
-    check(`${ label }/admitted memo keeps identity`, plan.aliasRoot, root);
-  });
+runBoth('admitted memo and source alias differ', 'const alias = globalThis; const result = alias.self;', (parser, program, label) => {
+  const path = parser.collectPaths(program, 'VariableDeclarator').at(-1);
+  const aliasCtx = context(parser, path);
+  const node = unwrapRuntimeExpr(path.node.init);
+  const root = node.object;
+  const original = aliasCtx.adapter.getBinding;
+  aliasCtx.adapter = { ...aliasCtx.adapter, getBinding(args) {
+    return args.name === 'alias' ? { polyfillHint: 'globalThis', importSource: '@core-js/pure/features/global-this' } : original(args);
+  } };
+  check(`${ label }/source cannot refold a minted root`, planInnerProxyCollapse(node, { aliasCtx, resolvePure }), null);
+  check(`${ label }/source import is not a trusted alias`, collapseRootHoldsItsGlobal(root, aliasCtx), false);
+  const plan = planInnerProxyCollapse(node, { aliasCtx, resolvePure, root });
+  check(`${ label }/admitted memo keeps identity`, plan.aliasRoot, root);
+});
 
 finish();

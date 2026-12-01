@@ -226,8 +226,11 @@ for (const initializer of [false, true]) for (const size of [16, 32]) {
         },
       });
     }
-    const escapes = withTraversalCaches(true, () => resolver.inheritedFamilyEscapes(classes[0].get('superClass'),
-      key => key === 'isError', () => false));
+    const escapes = withTraversalCaches(true, () => resolver.inheritedFamilyEscapes(
+      classes[0].get('superClass'),
+      key => key === 'isError',
+      () => false,
+    ));
     check(`${ label }: only the direct check may call the inherited method`, escapes, !initializer);
     checkTruthy(`${ label }: observed subclass member reads`, reads >= size);
     const series = `${ parser.name }/${ initializer }`;
@@ -254,8 +257,11 @@ runBoth('selected initializer with joined methods', `
   collectFileCensus(program.node, [escapedCtorReferencesReducer({ preserveRealmReads: true })]);
   const [base] = parser.collectPaths(program, 'ClassDeclaration');
   const resolver = parser.makeResolver();
-  const escapes = withTraversalCaches(true, () => resolver.inheritedFamilyEscapes(base.get('superClass'),
-    key => key === 'isError', () => false));
+  const escapes = withTraversalCaches(true, () => resolver.inheritedFamilyEscapes(
+    base.get('superClass'),
+    key => key === 'isError',
+    () => false,
+  ));
   check(`${ label }: all methods return without reading the inherited slot`, escapes, false);
 });
 // All selected families in a program share the inventory of writes to the same callback.
@@ -288,7 +294,9 @@ for (const size of [8, 16]) {
     const roots = parser.collectPaths(program, 'ClassDeclaration').filter(cls => cls.node.superClass.name === 'RangeError');
     const resolver = parser.makeResolver();
     const open = withTraversalCaches(true, () => roots.filter(cls => resolver.inheritedFamilyEscapes(
-      cls.get('superClass'), key => key === 'isError', () => false,
+      cls.get('superClass'),
+      key => key === 'isError',
+      () => false,
     )).length);
     check(`${ label }: only two initializers invoke the inherited method`, open, 2);
     const previous = writeReads.get(parser.name);

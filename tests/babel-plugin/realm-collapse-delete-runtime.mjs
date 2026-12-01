@@ -112,9 +112,13 @@ const cases = [
 for (const createParenthesizedExpressions of [false, true]) {
   const source = 'export let held; export const deleted = delete (held = globalThis).self.customProp;';
   const { code } = await transformAsync(source, {
-    configFile: false, babelrc: false, filename: 'input.mjs',
-    plugins: [[babelPlugin, { method: 'usage-pure', version: '4.0', targets: { ie: 11 }, exclude: ['web.self'] }],
-      requireBabel('@babel/plugin-transform-modules-commonjs')],
+    configFile: false,
+    babelrc: false,
+    filename: 'input.mjs',
+    plugins: [
+      [babelPlugin, { method: 'usage-pure', version: '4.0', targets: { ie: 11 }, exclude: ['web.self'] }],
+      requireBabel('@babel/plugin-transform-modules-commonjs'),
+    ],
     parserOpts: { createParenthesizedExpressions },
   });
   const exports = {};
@@ -135,7 +139,10 @@ try {
       for (const host of ['babel', 'babel-parens', 'unplugin', 'pre+post']) {
         let code = source;
         if (host.startsWith('babel')) code = (await transformAsync(source, {
-          configFile: false, babelrc: false, filename: 'input.mjs', plugins: [[babelPlugin, options]],
+          configFile: false,
+          babelrc: false,
+          filename: 'input.mjs',
+          plugins: [[babelPlugin, options]],
           parserOpts: { createParenthesizedExpressions: host === 'babel-parens' },
         })).code;
         else {
@@ -145,8 +152,11 @@ try {
         outputs.push([host, code]);
       }
       const imports = JSON.stringify([...importSet(outputs[1][1])].sort());
-      for (const [host, code] of outputs.slice(2)) check(`${ name }/${ method }/${ host }/imports`,
-        JSON.stringify([...importSet(code)].sort()), imports);
+      for (const [host, code] of outputs.slice(2)) check(
+        `${ name }/${ method }/${ host }/imports`,
+        JSON.stringify([...importSet(code)].sort()),
+        imports,
+      );
       for (const present of [false, true]) {
         let wanted;
         for (const [host, output] of outputs) {

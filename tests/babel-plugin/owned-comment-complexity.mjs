@@ -17,12 +17,18 @@ const { transformFromAstSync } = requireBabel('@babel/core');
 const { checkTruthy, finish } = createChecker('owned-comment-complexity');
 
 const SHAPES = {
-  'declarations lifting their initializer effects': k => Array.from({ length: k },
-    (unused, i) => `// owned ${ i }\nconst { from: f${ i } } = (log(${ i }), Array);\nuse(f${ i });`),
-  'assignments lifting their effects': k => ['let a;', ...Array.from({ length: k },
-    (unused, i) => `// owned ${ i }\n({ from: a } = (log(${ i }), Array));\nuse(a);`)],
-  'declarations whose next statement owns a comment': k => Array.from({ length: k },
-    (unused, i) => `const { of: o${ i } } = (log(${ i }), Array); // trailing ${ i }\n// owned ${ i }\nuse(o${ i });`),
+  'declarations lifting their initializer effects': k => Array.from(
+    { length: k },
+    (unused, i) => `// owned ${ i }\nconst { from: f${ i } } = (log(${ i }), Array);\nuse(f${ i });`,
+  ),
+  'assignments lifting their effects': k => ['let a;', ...Array.from(
+    { length: k },
+    (unused, i) => `// owned ${ i }\n({ from: a } = (log(${ i }), Array));\nuse(a);`,
+  )],
+  'declarations whose next statement owns a comment': k => Array.from(
+    { length: k },
+    (unused, i) => `const { of: o${ i } } = (log(${ i }), Array); // trailing ${ i }\n// owned ${ i }\nuse(o${ i });`,
+  ),
 };
 const SIZES = [128, 256, 512];
 
@@ -75,8 +81,11 @@ for (const [shape, lines] of Object.entries(SHAPES)) {
   }
   for (let i = 1; i < SIZES.length; i++) {
     const ratio = counts[i] / counts[i - 1];
-    checkTruthy(`${ shape }: ${ SIZES[i - 1] } -> ${ SIZES[i] } statements grow the reads ${ ratio.toFixed(4) }x, at most 2x`,
-      ratio <= 2, counts.join(' -> '));
+    checkTruthy(
+      `${ shape }: ${ SIZES[i - 1] } -> ${ SIZES[i] } statements grow the reads ${ ratio.toFixed(4) }x, at most 2x`,
+      ratio <= 2,
+      counts.join(' -> '),
+    );
   }
 }
 

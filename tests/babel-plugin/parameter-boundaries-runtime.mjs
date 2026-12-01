@@ -16,8 +16,11 @@ const { check, finish } = createChecker('parameter-boundaries-runtime', {
 const OPTIONS = { method: 'usage-pure', version: '4.0', targets: { ie: 11 } };
 const cases = [];
 for (const [name, tail, want] of [
-  ['object', 'value = {}', {}], ['array', 'value = []', []], ['null', 'value = null', null],
-  ['number', 'value = -1', -1], ['nested', 'value = { xs: [1, -2, null] }', { xs: [1, -2, null] }],
+  ['object', 'value = {}', {}],
+  ['array', 'value = []', []],
+  ['null', 'value = null', null],
+  ['number', 'value = -1', -1],
+  ['nested', 'value = { xs: [1, -2, null] }', { xs: [1, -2, null] }],
   ['rest', '...value', []],
 ]) for (const nested of [false, true]) {
   cases.push([`tail/${ name }/${ nested }`, `
@@ -27,21 +30,32 @@ for (const [name, tail, want] of [
 for (const before of [false, true]) {
   const off = '// core-js-disable-next-line\n flat';
   const pattern = before ? `${ off },\n at` : `at,\n ${ off }`;
-  cases.push([`disabled/instance/${ before }`, `
+  cases.push([
+    `disabled/instance/${ before }`,
+    `
     export function read({ ${ pattern } }) { return [at.call([3, 7], -1), flat]; }
     const source = [3, 7]; Object.defineProperty(source, 'flat', { get() { effects.push('flat'); return 9; } });
-    export const r = read(source);`, [7, 9], ['flat']],
-  [`disabled/getter-order/${ before }`, `
+    export const r = read(source);`,
+    [7, 9],
+    ['flat'],
+  ], [
+    `disabled/getter-order/${ before }`,
+    `
     export function read({ ${ pattern } }) { effects.push('body'); return [at(), flat]; }
     export const r = read({ get at() { effects.push('at'); return () => 7; }, get flat() { effects.push('flat'); return 9; } });`,
-  [7, 9], before ? ['flat', 'at', 'body'] : ['at', 'flat', 'body']],
-  [`disabled/realm/${ before }`, `
+    [7, 9],
+    before ? ['flat', 'at', 'body'] : ['at', 'flat', 'body'],
+  ], [
+    `disabled/realm/${ before }`,
+    `
     const realm = globalThis;
     // core-js-disable-next-line
     const nativeSet = realm.Set;
     export function read({ ${ before ? '// core-js-disable-next-line\n Set: S,\n Array: { from }'
       : 'Array: { from },\n // core-js-disable-next-line\n Set: S' } } = globalThis) { return [from([3]), S === nativeSet]; }
-    export const r = read();`, [[3], true]]);
+    export const r = read();`,
+    [[3], true],
+  ]);
 }
 cases.push(
   ['disabled/constructor-order', `
@@ -129,7 +143,10 @@ try {
     for (const host of ['babel', 'unplugin', 'pre+post']) {
       let code = source;
       if (host === 'babel') code = (await transformAsync(code, {
-        configFile: false, babelrc: false, filename: 'input.mjs', plugins: [[babelPlugin, OPTIONS]],
+        configFile: false,
+        babelrc: false,
+        filename: 'input.mjs',
+        plugins: [[babelPlugin, OPTIONS]],
       })).code;
       else {
         const plugin = createUnplugin(OPTIONS);
@@ -139,7 +156,8 @@ try {
     }
     for (const [host, code] of outputs) for (const lower of [false, true]) {
       const output = lower ? (await transformAsync(code, {
-        configFile: false, babelrc: false,
+        configFile: false,
+        babelrc: false,
         plugins: ['transform-object-rest-spread', 'transform-destructuring', 'transform-parameters'].map(pluginName => requireBabel.resolve(`@babel/plugin-${ pluginName }`)),
       })).code : code;
       const file = path.join(directory, `case-${ serial++ }.mjs`);
@@ -151,11 +169,17 @@ try {
         // The disabled Set leaf and its globalThis default share one source line.
         // With the root kept, the native pattern still reads a stripped Array.from.
         const disabledRoot = strip && name === 'disabled/realm/false';
-        check(`${ name }/${ host }/${ lower }/${ strip }`, await runInWorker(file, { strip }),
-          disabledRoot ? 'ERR|ReferenceError' : expectedResult);
+        check(
+          `${ name }/${ host }/${ lower }/${ strip }`,
+          await runInWorker(file, { strip }),
+          disabledRoot ? 'ERR|ReferenceError' : expectedResult,
+        );
       }
-      if (name === 'disabled/realm/false') check(`${ name }/${ host }/${ lower }/native root`,
-        await runInWorker(file, { stripGlobals: ['Iterator'] }), 'ERR|TypeError');
+      if (name === 'disabled/realm/false') check(
+        `${ name }/${ host }/${ lower }/native root`,
+        await runInWorker(file, { stripGlobals: ['Iterator'] }),
+        'ERR|TypeError',
+      );
     }
   }
 } finally {

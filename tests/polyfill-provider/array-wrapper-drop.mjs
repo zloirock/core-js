@@ -51,15 +51,13 @@ runBoth('rest element', 'const [{ at }, ...rest] = [arr, 1];', (adapter, prog, l
 runBoth('defaulted element', 'const [{ at } = {}] = [arr];', (adapter, prog, lbl) => {
   const { pattern, elements } = elementsOf(adapter, prog);
   check(`${ lbl }/by the default`, arrayWrapperResidualDroppable(pattern, new Set([elements[0]])), true);
-  check(`${ lbl }/by the pattern under it`,
-    arrayWrapperResidualDroppable(pattern, new Set([elements[0].left])), true);
+  check(`${ lbl }/by the pattern under it`, arrayWrapperResidualDroppable(pattern, new Set([elements[0].left])), true);
 });
 
 // a wrapper CHAIN coerces once per level, and the extraction repeats every level it descended
 runBoth('nested wrapper chain', 'const [[{ at }]] = [[arr]];', (adapter, prog, lbl) => {
   const { pattern, elements } = elementsOf(adapter, prog);
-  check(`${ lbl }/inner claimed`,
-    arrayWrapperResidualDroppable(pattern, new Set([elements[0].elements[0]])), true);
+  check(`${ lbl }/inner claimed`, arrayWrapperResidualDroppable(pattern, new Set([elements[0].elements[0]])), true);
   check(`${ lbl }/nothing claimed`, arrayWrapperResidualDroppable(pattern, new Set()), false);
 });
 

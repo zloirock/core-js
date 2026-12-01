@@ -148,10 +148,9 @@ QUnit.test('destructuring: a retained nested key keeps its own polyfills', asser
   let keys;
   let defaults = 0;
   /* eslint-disable prefer-const -- the assignment pattern is the subject */
-  ({ Array: { [(events.push('first'), 'from')]: from },
-    [(events.push('outer'), 'Object')]: {
-      [(events.push('x'.at(0)), 'keys')]: keys = (defaults++, null),
-    } } = globalThis);
+  ({ Array: { [(events.push('first'), 'from')]: from }, [(events.push('outer'), 'Object')]: {
+    [(events.push('x'.at(0)), 'keys')]: keys = (defaults++, null),
+  } } = globalThis);
   /* eslint-enable prefer-const -- end of the assignment-pattern control */
   assert.same(from([7])[0], 7);
   assert.deepEqual(keys({ x: 1 }), ['x']);
@@ -166,18 +165,21 @@ QUnit.test('destructuring: native static targets keep their computed keys live',
   let from;
   let bind;
   let defaults = 0;
-  ({ Array: { [(events.push('first'), 'from')]: from },
-    Object: { keys: { [(events.push('x'.at(0)), 'bind')]: bind } } } = globalThis);
+  ({ Array: { [(events.push('first'), 'from')]: from }, Object: { keys: { [(events.push('x'.at(0)), 'bind')]: bind } } } = globalThis);
   assert.deepEqual(from([5]), [5]);
   assert.same(from, pureFrom);
-  ({ Array: { [(events.push('second'), 'from')]: from },
+  ({
+    Array: { [(events.push('second'), 'from')]: from },
     // eslint-disable-next-line no-sequences -- the computed assignment target sequence is the subject
-    Object: { keys: box[events.push('y'.at(0)), 'value'] } } = globalThis);
+    Object: { keys: box[events.push('y'.at(0)), 'value'] },
+  } = globalThis);
   assert.deepEqual(from([6]), [6]);
   assert.same(from, pureFrom);
-  ({ Array: { [(events.push('third'), 'from')]: from },
+  ({
+    Array: { [(events.push('third'), 'from')]: from },
     // eslint-disable-next-line no-sequences -- the computed assignment target sequence is the subject
-    Object: { keys: box[events.push('z'.at(0)), 'value'] = (defaults++, null) } } = globalThis);
+    Object: { keys: box[events.push('z'.at(0)), 'value'] = (defaults++, null) },
+  } = globalThis);
   assert.deepEqual(from([7]), [7]);
   assert.same(from, pureFrom);
   assert.same(typeof bind, 'function');
@@ -193,9 +195,11 @@ QUnit.test('destructuring: guarded assignments separate pure bindings and native
   let from = 'old';
   let error;
   try {
-    ({ Array: { [(events.push('first'), 'from')]: from },
+    ({
+      Array: { [(events.push('first'), 'from')]: from },
       // eslint-disable-next-line no-sequences -- this target observes the preceding write
-      Object: { keys: box[events.push(from === pureFrom, 'x'.at(0)), 'value'] } }
+      Object: { keys: box[events.push(from === pureFrom, 'x'.at(0)), 'value'] },
+    }
       // eslint-disable-next-line no-unsafe-optional-chaining -- absence must reject before the target write
       = (events.push('source'), globalThis.window?.self));
   } catch (error_) {
@@ -221,9 +225,11 @@ QUnit.test('destructuring: a guarded partial assignment polyfills its preceding 
     let from = 'old';
     let error;
     try {
-      ({ Array: { [(events.push('first'), 'from')]: from },
+      ({
+        Array: { [(events.push('first'), 'from')]: from },
         // eslint-disable-next-line no-sequences -- this native target observes the pure binding write
-        Object: { keys: box[events.push(from === pureFrom, 'x'.at(0)), 'value'] } }
+        Object: { keys: box[events.push(from === pureFrom, 'x'.at(0)), 'value'] },
+      }
         // eslint-disable-next-line no-unsafe-optional-chaining -- absence rejects before either target write
         = (events.push('source'), globalThis.window?.self));
     } catch (error_) {
@@ -264,9 +270,11 @@ QUnit.skip('destructuring: partial static assignments read native siblings after
     });
     try {
       observing = true;
-      ({ Array: { [(events.push('key'), 'from')]: from },
+      ({
+        Array: { [(events.push('key'), 'from')]: from },
         // eslint-disable-next-line no-sequences -- this native target observes the preceding binding write
-        Object: { keys: box[events.push('target', from === pureFrom), 'value'] } }
+        Object: { keys: box[events.push('target', from === pureFrom), 'value'] },
+      }
         // eslint-disable-next-line no-unsafe-optional-chaining -- the foreign host supplies both aliases
         = (events.push('source'), globalThis.window?.self));
     } finally {
@@ -345,9 +353,11 @@ QUnit.test('destructuring: a partial static member target reads its native const
     });
     try {
       observing = true;
-      ({ Array: { [(events.push('key'), 'from')]: from },
+      ({
+        Array: { [(events.push('key'), 'from')]: from },
         // eslint-disable-next-line no-sequences -- keep the member target in the original source form
-        Object: { keys: box[events.push('target'), 'value'] } }
+        Object: { keys: box[events.push('target'), 'value'] },
+      }
         // eslint-disable-next-line no-unsafe-optional-chaining -- the foreign host supplies both aliases
         = (events.push('source'), globalThis.window?.self));
     } finally {
@@ -372,10 +382,14 @@ QUnit.test('destructuring: nested bindings consume the static value and keep the
       seen = error.name;
     }
   }
-  const { Array: { [(events.push('declaration'), observe(), 'from')]: from },
-    Object: { keys: { [(events.push('x'.at(0)), 'bind')]: bind } } } = globalThis;
-  function read({ Array: { [(events.push('parameter'), 'from')]: method },
-    Object: { keys: { [(events.push('y'.at(0)), 'bind')]: bound } } } = globalThis) {
+  const {
+    Array: { [(events.push('declaration'), observe(), 'from')]: from },
+    Object: { keys: { [(events.push('x'.at(0)), 'bind')]: bind } },
+  } = globalThis;
+  function read({
+    Array: { [(events.push('parameter'), 'from')]: method },
+    Object: { keys: { [(events.push('y'.at(0)), 'bind')]: bound } },
+  } = globalThis) {
     return [method([8])[0], typeof bound];
   }
   assert.deepEqual(from([7]), [7]);
@@ -2286,6 +2300,7 @@ QUnit.test('destructuring: un-mirrorable nested ternary keeps native undefined o
   const userObj = { Array: {} };
   const outer = true;
   const inner = false;
+  // eslint-disable-next-line unicorn/no-unnecessary-nested-ternary -- the nested conditional IS the shape under test
   const { Array: { from, ...rest } } = outer ? (inner ? globalThis : userObj) : globalThis;
   assert.same(typeof from, 'undefined');
   assert.deepEqual(rest, {});
@@ -4771,8 +4786,11 @@ QUnit.test('destructuring: a claim in a loop head relocates and keeps its bindin
   const held = [];
   for (const { at } of [[1, 2], [3, 4]]) held.push(row => at.call(row, -1));
   assert.same(held.length, 2, 'both iterations made their own closure');
-  assert.same(held.map((call, index) => call([[10, 20], [30, 40]][index])).join(','), '20,40',
-    'and the relocated const still binds per iteration');
+  assert.same(
+    held.map((call, index) => call([[10, 20], [30, 40]][index])).join(','),
+    '20,40',
+    'and the relocated const still binds per iteration',
+  );
   let value;
   for (const { name } of [{ name: [7, 8] }]) value = name.at(-1);
   assert.same(value, 8, 'a data key keeps its own binding type through the loop');
@@ -7199,7 +7217,8 @@ function captureAncestor(make, outer) {
 
 export function captureBesideOuter(receiver, events) {
   const { y: { [(events.push('key'), 'flat')]: method }, q } = {
-    y: (events.push('source'), receiver), q: 9,
+    y: (events.push('source'), receiver),
+    q: 9,
   };
   return [method, q];
 }
@@ -7236,7 +7255,9 @@ QUnit.test('destructuring: nested computed keys keep receiver, hop and leaf read
   assert.same(method.call(rows, -1), 4);
   events.length = 0;
   const literalMethod = captureLiteral(
-    rows, () => { events.push('outer'); }, () => { events.push('leaf'); },
+    rows,
+    () => { events.push('outer'); },
+    () => { events.push('leaf'); },
   );
   assert.deepEqual(events, ['outer', 'leaf']);
   assert.same(literalMethod.call(rows, 0), 3);
@@ -9501,8 +9522,10 @@ QUnit.test('destructuring: a declined child keeps the realm default and caller v
 QUnit.test('destructuring: a declined child leaves sibling defaults live', assert => {
   const events = [];
   let key = 'Promise';
-  const { globalThis: { [(events.push('key'), key)]: { prototype } },
-    declinedMissing = (events.push('default'), 'abc'.at(-1)) } = (events.push('rhs'), key = 'Array', globalThis);
+  const {
+    globalThis: { [(events.push('key'), key)]: { prototype } },
+    declinedMissing = (events.push('default'), 'abc'.at(-1)),
+  } = (events.push('rhs'), key = 'Array', globalThis);
   assert.same(Array.isArray(prototype), true);
   assert.same(declinedMissing, 'c');
   assert.deepEqual(events, ['rhs', 'key', 'default']);

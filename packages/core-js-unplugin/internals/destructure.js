@@ -305,14 +305,19 @@ export default function createAstDestructureEmitter({
   function selectingInitSurface(node, site = null) {
     const ctx = { adapter, injectorState, scope: site?.scope ?? null, path: site };
     // ... never through a sequence prefix that still runs something: the flatten discards the init
-    if (site && observablePrefixElements(peelNestedSequenceExpressions(peelTransparentExpr(node)).prefix,
-      { scope: site.scope, adapter, path: site }).length) return null;
+    if (site && observablePrefixElements(
+      peelNestedSequenceExpressions(peelTransparentExpr(node)).prefix,
+      { scope: site.scope, adapter, path: site },
+    ).length) return null;
     return allProxySelectingInit(node, ctx) ? firstProxyBranch(node) : realmSelectionCollapseOperand(node, ctx);
   }
 
   const instanceSynthCtx = { adapter, resolvePure, injectPureImport, skippedNodes, resolveNodeType, toHint };
   const defaultCtx = {
-    adapter, resolvePure, resolveNodeType, toHint,
+    adapter,
+    resolvePure,
+    resolveNodeType,
+    toHint,
     hasSubstitutedConstructor: name => !!injectorState?.getBindingInfo?.(name),
   };
   // the per-branch mirror (`= cond ? Array : Iterator`): each viable branch collects its
@@ -339,8 +344,7 @@ export default function createAstDestructureEmitter({
 
   // the drain half rides the same per-transform state; `resolveProxyNavReceiver` is hoisted,
   // so handing it across at creation time is safe
-  const { buildValue, drain, extractCatchClause, extractLoopLeft, planMemoArg,
-    recordJob: recordPristineJob } = createDestructureDrains({
+  const { buildValue, drain, extractCatchClause, extractLoopLeft, planMemoArg, recordJob: recordPristineJob } = createDestructureDrains({
     adapter,
     capturedSiblingHosts,
     hopHosts,
@@ -472,7 +476,10 @@ export default function createAstDestructureEmitter({
     resolvePure,
     parameterCallSites,
     renderMirror: (metaPath, meta, { parameterCallSites: argumentSites, ...options }) => renderNestedParamSynth({
-      metaPath, meta, argumentSites, ...options,
+      metaPath,
+      meta,
+      argumentSites,
+      ...options,
     }),
     primeReceiverTypes: primeDestructureReceiverTypes,
     renderArrayFlatten: renderArrayFlattenPlan,
@@ -523,8 +530,10 @@ export default function createAstDestructureEmitter({
     // same surface (`const g = globalThis; g.self.Map` reads `_Map` / `g.Object` per key)
     let baseIsProxy = false;
     const navBase = sePolicy.callBranch ? null
-      : proxyNavSynthBase(receiver?.type === 'LogicalExpression' ? peelTransparentExpr(receiver.left) : receiver,
-        { ...nodeSite(receiver, metaPath), adapter, resolveGlobalPolyfill });
+      : proxyNavSynthBase(
+        receiver?.type === 'LogicalExpression' ? peelTransparentExpr(receiver.left) : receiver,
+        { ...nodeSite(receiver, metaPath), adapter, resolveGlobalPolyfill },
+      );
     // a fallback LEFT takes the nav base only when it spells NO effect of its own: an
     // SE-bearing one routes through the callBranch memo, which owns the re-emission order
     if (navBase && !(receiver?.type === 'LogicalExpression' && navBase.leadingEffects)) {
@@ -557,11 +566,16 @@ export default function createAstDestructureEmitter({
       const plan = buildPatternRenderPlan(pattern, { scope: metaPath.scope, path: metaPath, adapter });
       if (!plan) return false;
       const activation = planSynthReceiverActivation({
-        receiver, entries: plan, callBranch, ...nodeSite(receiver, metaPath), adapter,
+        receiver,
+        entries: plan,
+        callBranch,
+        ...nodeSite(receiver, metaPath),
+        adapter,
         resolvePure: meta => resolvePure(meta, metaPath),
       });
       pending = {
-        plan, receiver,
+        plan,
+        receiver,
         passthroughBase: !callBranch && !baseIsProxy && receiver.type === 'LogicalExpression'
           && baseIdent.type !== 'Identifier' && baseIdent.type !== 'ThisExpression' ? baseIdent : null,
         // the provider's own verdict on whether the receiver's READ has to run: the same
@@ -638,8 +652,7 @@ export default function createAstDestructureEmitter({
     if (prepareDestructureLiteralWrapper({ propPath: metaPath, kind: 'static', adapter, meta })) return;
     // the receiver the pattern reads: its host's slot, the IIFE argument, or - under an ARRAY
     // WRAPPER - the element the host's literal pairs it with, the shared resolver's own climb
-    const desc = resolveFallbackReceiver(patternPath.parentPath, pattern,
-      adapter?.isMutatedStaticSlot ?? adapter?.isMutatedStatic, true);
+    const desc = resolveFallbackReceiver(patternPath.parentPath, pattern, adapter?.isMutatedStaticSlot ?? adapter?.isMutatedStatic, true);
     if (!desc?.rhsNode) return;
     // the SECOND way a foreign-frame receiver enters the channel (the first is the arg detector):
     // the shared resolver hands back the call-ARG plus the site it evaluates at, so the subtree
@@ -661,7 +674,11 @@ export default function createAstDestructureEmitter({
     const undefinedArmFallback = wrapperNode?.type === 'AssignmentPattern' && desc.rhsNode !== wrapperNode.right
       ? wrapperNode.right : null;
     if (!visitFallbackSynthBranches({
-      branch: desc.rhsNode, key: lookupKey, undefinedArmFallback, adapter, resolvePure,
+      branch: desc.rhsNode,
+      key: lookupKey,
+      undefinedArmFallback,
+      adapter,
+      resolvePure,
       readBranch: branch => ({ node: peelFallbackBranchInner(branch) }),
       childBranch: ({ node }, slot) => node[slot],
       contextFor: node => nodeSite(node, metaPath),
@@ -684,7 +701,13 @@ export default function createAstDestructureEmitter({
   // a plain replacement whole. The shared walk has already chosen the leaf and route;
   // unresolved properties use the same provider literal renderer as every flat synth.
   function registerBranchSynth({
-    source: { node: receiver }, pure, callBranch, rescueSe, dedupKey, pattern, metaPath,
+    source: { node: receiver },
+    pure,
+    callBranch,
+    rescueSe,
+    dedupKey,
+    pattern,
+    metaPath,
   }) {
     let pending = pendingBranchSynths.get(receiver);
     if (!pending) {
@@ -698,7 +721,11 @@ export default function createAstDestructureEmitter({
         metaPath,
         // Capture the source guard and sealed read before child claims rewrite either.
         ...planSynthReceiverActivation({
-          receiver, entries: plan, callBranch, ...nodeSite(receiver, metaPath), adapter,
+          receiver,
+          entries: plan,
+          callBranch,
+          ...nodeSite(receiver, metaPath),
+          adapter,
           resolvePure: meta => resolvePure(meta, metaPath),
         }),
         sealedProbePlan: captureSealedNavProbe(receiver, metaPath, probeRenderCtx),
@@ -879,8 +906,13 @@ export default function createAstDestructureEmitter({
         || patternSlotTarget(metaPath.node.value)?.type === 'ObjectPattern')) {
       const declarator = assignment ? { id: restHost.node.left, init: restHost.node.right, loc: restHost.node.loc } : restHost.node;
       const plan = buildNestedDestructurePlan({
-        declarator, scope: restHost.scope, path: restHost, adapter, injectorState,
-        resolvePure: (value, at) => resolvePure(value, at ?? metaPath), resolveGlobalPolyfill,
+        declarator,
+        scope: restHost.scope,
+        path: restHost,
+        adapter,
+        injectorState,
+        resolvePure: (value, at) => resolvePure(value, at ?? metaPath),
+        resolveGlobalPolyfill,
         isDisabledProp: isDisabled,
       });
       if ((plan?.guarded || plan?.discardSe?.length && POSSIBLE_GLOBAL_OBJECTS.has(plan.anchor))
@@ -889,9 +921,11 @@ export default function createAstDestructureEmitter({
         // pattern first, keeping the plan's ordered prefix and store in its initializer.
         const prefix = !plan.guarded && assignment ? plan.anchorSe ?? [] : [];
         let init = renderResidualAnchor(plan.guarded ? plan : {
-          ...plan, prefix: [...assignment ? [] : plan.anchorSe ?? [], ...plan.discardSe ?? [], ...plan.prefix ?? []],
+          ...plan,
+          prefix: [...assignment ? [] : plan.anchorSe ?? [], ...plan.discardSe ?? [], ...plan.prefix ?? []],
         }, {
-          injectImport: injectPureImport, mintRef: () => injector.generateDeclaredRef(metaPath),
+          injectImport: injectPureImport,
+          mintRef: () => injector.generateDeclaredRef(metaPath),
         });
         if (prefix.length) init = sequenceExpression([...prefix.map(node => cloneNode(node)), init]);
         retireDeclaratorJobs(restHost);
@@ -959,7 +993,12 @@ export default function createAstDestructureEmitter({
       // The drain owns earlier reads. A stable plain name needs no extra holder;
       // other sources share a declaration that evaluates the initializer for the capture too.
       const rendered = renderRetainedObjectCapture(deferredReceiver ? {
-        ...restPlan, receiverRef: null, receiverNode: null, reuseReceiver: false, inlineReceiver: false, preserveResult: true,
+        ...restPlan,
+        receiverRef: null,
+        receiverNode: null,
+        reuseReceiver: false,
+        inlineReceiver: false,
+        preserveResult: true,
       } : restPlan, {
         mintRef: mintRefName,
         mintDeclaredRef: () => injector.generateDeclaredRef(metaPath),
@@ -984,7 +1023,10 @@ export default function createAstDestructureEmitter({
         // the capture binds the constructor's ponyfill where its single key reads the pristine realm
         anchorPure: capturedRealmCtorPure({
           capture: restPlan.capture ?? restPlan.elementPlan?.capture,
-          scope: metaPath.scope, adapter, path: metaPath, resolveGlobalPolyfill,
+          scope: metaPath.scope,
+          adapter,
+          path: metaPath,
+          resolveGlobalPolyfill,
         }),
       });
       // the capture writes the pattern's targets anew: the source pattern's writes leave the tree
@@ -1085,13 +1127,22 @@ export default function createAstDestructureEmitter({
       && hop?.computed && patternSlotTarget(hop.value)?.type === 'ObjectPattern'
       && computedKeyHasSideEffects(hop, { scope: metaPath.scope, adapter, path: metaPath })) {
       const keyed = buildNestedDestructurePlan({
-        declarator: declarator.node, scope: metaPath.scope, path: metaPath, adapter, resolvePure,
-        resolveGlobalPolyfill, isDisabledProp: isDisabled,
+        declarator: declarator.node,
+        scope: metaPath.scope,
+        path: metaPath,
+        adapter,
+        resolvePure,
+        resolveGlobalPolyfill,
+        isDisabledProp: isDisabled,
       });
       if (keyed?.orderedRealmKeys) {
         if (unwrapExportedHost(declarator.parentPath)) return true;
         const { declarations, privateDeclaration } = renderOrderedRealmKeys(keyed, {
-          init: declarator.node.init, mintRef: mintRefName, mintUnused: mintUnusedName, injectImport: injectPureImport, embed: cloneNode,
+          init: declarator.node.init,
+          mintRef: mintRefName,
+          mintUnused: mintUnusedName,
+          injectImport: injectPureImport,
+          embed: cloneNode,
         });
         retireDeclaratorJobs(declarator);
         if (privateDeclaration) {
@@ -1178,7 +1229,10 @@ export default function createAstDestructureEmitter({
       // a declaration binds through declarations: its leading expression statements are the lifted effects
       const lifted = statements.findIndex(item => item.type !== 'ExpressionStatement');
       const replacements = statement.replaceWithMultiple(anchorLeadingStatement({
-        statements, hostNode: declaration.node, statementNode: statement.node, lifted,
+        statements,
+        hostNode: declaration.node,
+        statementNode: statement.node,
+        lifted,
       }));
       for (const replacement of replacements) {
         const emittedDeclaration = replacement.node.type === 'ExportNamedDeclaration' ? replacement.get('declaration') : replacement;
@@ -1205,7 +1259,11 @@ export default function createAstDestructureEmitter({
 
   function captureParameterInstance(metaPath) {
     const plan = planParameterInstanceExtraction({
-      propPath: metaPath, adapter, resolvePure, isDisabledProp: isDisabled, parameterCallSites,
+      propPath: metaPath,
+      adapter,
+      resolvePure,
+      isDisabledProp: isDisabled,
+      parameterCallSites,
       isClaimedProp: path => overwriteRebindEmitted({ metaPath: path, injectorState, adapter }),
     });
     // The shared plan excludes served leaves; a sibling mirror can leave instance reads pending.
@@ -1247,13 +1305,20 @@ export default function createAstDestructureEmitter({
     // it is the provider's `seKeyStaticOwesTheMirror`, so neither leg carries a gate of its own, and
     // `fallbackOnBail` is what keeps a declined plan falling through to those routes instead of
     // swallowing the claim
-    if (seKeyStaticOwesTheMirror({ propPath: metaPath, meta, kind, adapter,
-      resolvePure: (value, at) => resolvePure(value, at ?? metaPath) })
+    if (seKeyStaticOwesTheMirror({
+      propPath: metaPath,
+      meta,
+      kind,
+      adapter,
+      resolvePure: (value, at) => resolvePure(value, at ?? metaPath),
+    })
       && renderNestedParamSynth({ metaPath, meta, fallbackOnBail: true })) return;
     const restHost = destructurePatternHostPath(metaPath);
     if (renderArrayFlattenPlan(metaPath)) return;
     const arrayCapture = buildNestedDestructurePlan({
-      arrayPath: restHost, adapter, injectorState,
+      arrayPath: restHost,
+      adapter,
+      injectorState,
       captureFor: { prop: metaPath.node, pattern: metaPath.parentPath.node, kind },
     })?.array?.capture;
     const nestedRest = arrayCapture ?? (restHost?.node?.type === 'VariableDeclarator'
@@ -1266,8 +1331,13 @@ export default function createAstDestructureEmitter({
         meta,
         ctx: keyCtx,
         anchored: entry === 'get-iterator-method' && !!buildNestedDestructurePlan({
-          declarator: restHost.node, scope: metaPath.scope, adapter, path: metaPath,
-          resolvePure: value => resolvePure(value, metaPath), resolveGlobalPolyfill, isDisabledProp: isDisabled,
+          declarator: restHost.node,
+          scope: metaPath.scope,
+          adapter,
+          path: metaPath,
+          resolvePure: value => resolvePure(value, metaPath),
+          resolveGlobalPolyfill,
+          isDisabledProp: isDisabled,
         })?.anchor,
       }));
     if (nestedRest) {
@@ -1300,7 +1370,10 @@ export default function createAstDestructureEmitter({
       // A retained plain static binding still has its known return type. A native
       // default may supply another function, so only the unguarded binding is an alias.
       if (kind === 'static' && metaPath.node.value.type === 'Identifier') registerExtractAliases({
-        metaPath, kind, entry, prop: metaPath.node,
+        metaPath,
+        kind,
+        entry,
+        prop: metaPath.node,
       });
       renderNestedParamSynth({ metaPath, meta, fallbackOnBail: true });
       return;
@@ -1420,10 +1493,15 @@ export default function createAstDestructureEmitter({
     // still need the nested overwrite to own their whole host.
     const memberHost = destructurePatternHostPath(metaPath);
     const memberSlot = kind === 'static' || kind === 'global'
-      ? !!memberTargetTakesExtraction(prop.value,
-        { hostPattern: memberHost?.node?.left, prop, gone: item => propLeftByQueuedJob(memberHost, item) })
-      : !!symbolIteratorMemberTarget(prop, entry,
-        { hostPattern: memberHost?.node?.left, gone: item => propLeftByQueuedJob(memberHost, item), ctx: keyCtx })
+      ? !!memberTargetTakesExtraction(
+        prop.value,
+        { hostPattern: memberHost?.node?.left, prop, gone: item => propLeftByQueuedJob(memberHost, item) },
+      )
+      : !!symbolIteratorMemberTarget(
+        prop,
+        entry,
+        { hostPattern: memberHost?.node?.left, gone: item => propLeftByQueuedJob(memberHost, item), ctx: keyCtx },
+      )
         || kind === 'instance' && !!overwriteMemberTarget(metaPath, keyCtx);
     if (!isPlainConsumableProp(prop, { symbolProp, ctorPattern, patternLeft, memberSlot })) return;
     const keyReadPlan = kind === 'instance' || (kind === 'static' && computedKeyHasSideEffects(prop, keyCtx))
@@ -1441,7 +1519,12 @@ export default function createAstDestructureEmitter({
       const { discarded, inlineReceiver } = evaluation;
       const receiverName = evaluation.storeReceiver ? injector.generateDeclaredRef(metaPath) : null;
       let value = buildValue({
-        kind, entry, hintName, receiverNode: declaratorPath.node.init, prop, metaPath,
+        kind,
+        entry,
+        hintName,
+        receiverNode: declaratorPath.node.init,
+        prop,
+        metaPath,
         literalRoute: true,
         liveReceiver: inlineReceiver ? () => keyReadPlan.receiver : null,
       });
@@ -1459,24 +1542,29 @@ export default function createAstDestructureEmitter({
         for (const node of discarded) skippedNodes.keepLive?.add(node);
         markSubtreeSkipped(skippedNodes, keyReadPlan.receiver, skippedNodes.keepLive);
       }
-      recordJob({ hostPath: declaratorPath.parentPath,
-        job: {
-          host: 'key-read',
-          declarator: declaratorPath.node,
-          prop,
-          value,
-          collapseLeafName: keyedLeaf?.localName ?? null,
-          keyReadPlan,
-          receiverName,
-          evaluation,
-          metaPath,
-          declarationPath: declaratorPath.parentPath,
-          readsReceiver: kind === 'instance',
-        } });
+      recordJob({ hostPath: declaratorPath.parentPath, job: {
+        host: 'key-read',
+        declarator: declaratorPath.node,
+        prop,
+        value,
+        collapseLeafName: keyedLeaf?.localName ?? null,
+        keyReadPlan,
+        receiverName,
+        evaluation,
+        metaPath,
+        declarationPath: declaratorPath.parentPath,
+        readsReceiver: kind === 'instance',
+      } });
       // the bound name registers as the static's alias during the walk, as an extraction's does: a
       // later call off it narrows by the static's known return (`from(x).at(-1)`)
       if (kind === 'static') registerExtractAliases({
-        metaPath, kind, entry, hintName, prop, declaration: declaratorPath.parentPath.node, declarationPath: declaratorPath.parentPath,
+        metaPath,
+        kind,
+        entry,
+        hintName,
+        prop,
+        declaration: declaratorPath.parentPath.node,
+        declarationPath: declaratorPath.parentPath,
       });
       markRewrite();
       return;
@@ -1498,7 +1586,11 @@ export default function createAstDestructureEmitter({
       path: metaPath,
       carriesReceiver(defaultPath) {
         return destructureDefaultCarriesReceiver({
-          defaultPath, path: metaPath, getReceiverPath: defaultReceiverPath, kind, slotStatic: meta?.slotStatic,
+          defaultPath,
+          path: metaPath,
+          getReceiverPath: defaultReceiverPath,
+          kind,
+          slotStatic: meta?.slotStatic,
         }, defaultCtx);
       },
     });
@@ -1518,7 +1610,9 @@ export default function createAstDestructureEmitter({
     // The climb and the post-normalization mirror use the same source extraction decision.
     // Registration still targets the live default path; children may rewrite its right slot later.
     if (chain.length > 0 && !receiverSeOnly && shouldMirrorNestedDestructureDefault({
-      path: metaPath, receiverPath: hostReceiverPath(hostParent), kind,
+      path: metaPath,
+      receiverPath: hostReceiverPath(hostParent),
+      kind,
     }, defaultCtx) && registerSimpleSynthSlot({
       metaPath,
       pattern,
@@ -1541,8 +1635,10 @@ export default function createAstDestructureEmitter({
     // ... and an INNER default above the leaf (`{ A: { B: { at } } = { B: [1, 2] } }`) is the same slot one
     // level in: the mirror replaces the default's paired value, so it fires where the default does.
     // the shared hop climb admits the host, an array wrapper on the way included
-    if (kind === 'instance' && registerHopInstanceSynthSlot({ metaPath, kind, entry, hintName },
-      { adapter, synthLedger, instanceSynthCtx, injectorState })) return;
+    if (kind === 'instance' && registerHopInstanceSynthSlot(
+      { metaPath, kind, entry, hintName },
+      { adapter, synthLedger, instanceSynthCtx, injectorState },
+    )) return;
     if (nestedPlainInstance && hostParent?.node?.type !== 'VariableDeclarator' && !assignHost
       && !arrayWrapHost) return;
     // an element DEFAULT between the pattern and its array host is transparent - the
@@ -1573,7 +1669,9 @@ export default function createAstDestructureEmitter({
       // element's own DEFAULT, which the declarator owns as much as its init
       // (`const [{ Array: { of } } = globalThis] = []` mirrors the default, the babel shape)
       if (chain.length && renderNestedParamSynth({
-        metaPath, meta, withinNode: arrayWrapperDeclarator(hostPatternPath),
+        metaPath,
+        meta,
+        withinNode: arrayWrapperDeclarator(hostPatternPath),
       })) return;
       // ... and an element DEFAULT bearing a receiver (`[{ from } = Array]`) names the arm the slot
       // leaves open: the shared plan reads the slot first - it mirrors the default where the slot
@@ -1728,9 +1826,25 @@ export default function createAstDestructureEmitter({
     forInit = false,
   }) {
     const decision = planLiteralResidual({
-      kind, entry, prop, pattern, sentinel, declarator, declaration, soleBinding, literalReceiver, relaxedReceiver,
-      declaratorConsumedWhole, carried, receiverConsumesInit, slotMemo, symbolPatternResidual,
-      allProxyInit, forInit, injectorState, ctx: { scope: metaPath?.scope, path: metaPath, adapter },
+      kind,
+      entry,
+      prop,
+      pattern,
+      sentinel,
+      declarator,
+      declaration,
+      soleBinding,
+      literalReceiver,
+      relaxedReceiver,
+      declaratorConsumedWhole,
+      carried,
+      receiverConsumesInit,
+      slotMemo,
+      symbolPatternResidual,
+      allProxyInit,
+      forInit,
+      injectorState,
+      ctx: { scope: metaPath?.scope, path: metaPath, adapter },
     });
     if (!decision) return null;
     const { keepKey, siblingAppend, memoizeReceiver, consumeResidualRead, deferMemo } = decision;
@@ -1767,7 +1881,11 @@ export default function createAstDestructureEmitter({
   // Borrowed receiver nodes keep their call/default frame through the native site registry.
   function selectingExtractionPlan(input, metaPath) {
     return planSelectingExtraction(input, {
-      scope: metaPath.scope, path: metaPath, adapter, injectorState, resolveGlobalPolyfill,
+      scope: metaPath.scope,
+      path: metaPath,
+      adapter,
+      injectorState,
+      resolveGlobalPolyfill,
       readSite: node => nodeSite(node, metaPath),
     });
   }
@@ -1901,7 +2019,11 @@ export default function createAstDestructureEmitter({
     // undefaulted twin - the flat bail left the claim unrendered
     const selecting = peelTransparentExpr(declarator.init);
     const selection = selectingExtractionPlan({
-      receiver: declarator.init, kind, object: meta?.object, soleBinding, nested: chain.length > 0,
+      receiver: declarator.init,
+      kind,
+      object: meta?.object,
+      soleBinding,
+      nested: chain.length > 0,
     }, metaPath);
     if (selection && !selection.captured) {
       if (selection.kind === 'operand') {
@@ -1935,7 +2057,10 @@ export default function createAstDestructureEmitter({
         entry,
         hintName,
         declarator,
-        local: propLocalName(prop), host: 'memo-decl', exported, metaPath,
+        local: propLocalName(prop),
+        host: 'memo-decl',
+        exported,
+        metaPath,
         // Symbol patterns keep their extraction order and any live sentinel key;
         // their instance kind already distinguishes them from global hop anchors.
         symbolPattern: isSymbolIteratorPatternClaim(prop, entry),
@@ -2016,7 +2141,8 @@ export default function createAstDestructureEmitter({
     const leafTwin = plan.walk ? twinLeafPattern(declaratorPath, plan.leafPattern.node) : cloneNode(plan.leafPattern.node);
     if (plan.kind === 'assignment') {
       if (plan.prefix?.length) plan.host.declaration.insertBefore(renderDestructureStatements([], {
-        prefix: plan.prefix, embed: cloneNode,
+        prefix: plan.prefix,
+        embed: cloneNode,
       }));
       declaratorPath.get('right').replaceWith(twinInit);
       declaratorPath.get('left').replaceWith(leafTwin);
@@ -2031,8 +2157,10 @@ export default function createAstDestructureEmitter({
     }
     if (memoDeclaration && bodyless && declarationPath.node.declarations.length === 1) {
       // an unbraced slot holds ONE statement: the memo and the twin take a block of their own
-      declarationPath.replaceWith(blockStatement([memoDeclaration,
-        variableDeclaration(declarationPath.node.kind, [variableDeclarator(leafTwin, twinInit)])]));
+      declarationPath.replaceWith(blockStatement([
+        memoDeclaration,
+        variableDeclaration(declarationPath.node.kind, [variableDeclarator(leafTwin, twinInit)]),
+      ]));
       return true;
     }
     if (memoDeclaration) {
@@ -2093,8 +2221,12 @@ export default function createAstDestructureEmitter({
     return (receiver, product) => {
       const call = renderDestructureDispatch(identifier(id), read(receiver), product);
       return ref ? buildInstanceDefaultGuard({
-        assignedRef: identifier(ref), call, defaultValue: leaf.defaultPattern.right,
-        defaultPattern: leaf.defaultPattern, defaultName: leaf.localName, reread: identifier(ref),
+        assignedRef: identifier(ref),
+        call,
+        defaultValue: leaf.defaultPattern.right,
+        defaultPattern: leaf.defaultPattern,
+        defaultName: leaf.localName,
+        reread: identifier(ref),
       }) : call;
     };
   }
@@ -2204,7 +2336,14 @@ export default function createAstDestructureEmitter({
     const memoBoundsInit = (kind === 'instance' && !chain.length && !soleConsume)
       || (kind !== 'instance' && !soleConsume);
     const literalRoute = planLiteralRoute({
-      metaPath, prop, kind, sentinel, chain, declarator: host.declarator, declaration: host.declaration, adapter,
+      metaPath,
+      prop,
+      kind,
+      sentinel,
+      chain,
+      declarator: host.declarator,
+      declaration: host.declaration,
+      adapter,
     });
     const nestedReceiver = chain.length ? literalRoute.literalReceiver : null;
     const carriedReceiver = literalRoute.receiverCarriesInit ? nestedReceiver : null;
@@ -2219,7 +2358,11 @@ export default function createAstDestructureEmitter({
     // declarator: the hop dispatch feeds the leaf, so the slot needs no re-readable receiver of
     // its own. the receiver is handed over as the value it IS - this host holds nodes, not paths
     const { pure: typedHopPure, defaultHost: typedHopDefaultHost } = planNestedDefaultHop({
-      chain, kind, entry, path: metaPath, receiverPath: { node: initValue, scope: metaPath.scope },
+      chain,
+      kind,
+      entry,
+      path: metaPath,
+      receiverPath: { node: initValue, scope: metaPath.scope },
     }, defaultCtx);
     const surfaceLeafValue = kind === 'instance' && chain.length && !isReReferenceableReceiver(nestedReceiver)
       ? buildValue({
@@ -2352,7 +2495,8 @@ export default function createAstDestructureEmitter({
             ? (ref, product) => guardedSlotValue(surfaceLeafValue(null, product), defaultNode, guardRef)
             : (ref, product) => guardedSlotValue(renderDestructureDispatch(
               renderInstanceLookup(entry, hintName, metaPath, adapter, injectPureImport),
-              needsMemo ? identifier(ref) : cloneNode(liveDispatchReceiver()), product,
+              needsMemo ? identifier(ref) : cloneNode(liveDispatchReceiver()),
+              product,
             ), defaultNode, guardRef),
       },
     });
@@ -2406,8 +2550,13 @@ export default function createAstDestructureEmitter({
     const allProxyInit = !!proxyInitSurface;
     // Source admission records the prefix owner before children rewrite its live nodes.
     const initializerNavigation = planInitializerNavigation({
-      init: declarator.init, prop, kind, entry, keys: hopChainKeys(chain),
-      sourcePattern: declarator.id, forInit,
+      init: declarator.init,
+      prop,
+      kind,
+      entry,
+      keys: hopChainKeys(chain),
+      sourcePattern: declarator.id,
+      forInit,
     }, { ...keyCtx, resolvePure: guardCtx.resolvePure, isOwnAlias: isOwnPureAlias });
     const seCarried = !!initializerNavigation?.carried;
     const headerReceiver = forInit && !seCarried && initializerNavigation?.receiver;
@@ -2428,7 +2577,11 @@ export default function createAstDestructureEmitter({
       || (!!navDispatch?.dispatch?.root && isPureNavReceiver(navDispatch.dispatch.node, guardCtx)
         && (sentinel || receiverPerformsEveryInitEffect(declarator.init, navDispatch.dispatch.node, keyCtx)));
     const { pure: typedHopPure, defaultHost: typedHopDefaultHost } = planNestedDefaultHop({
-      chain, kind, entry, path: metaPath, receiverPath: hostReceiverPath(hostParent),
+      chain,
+      kind,
+      entry,
+      path: metaPath,
+      receiverPath: hostReceiverPath(hostParent),
     }, defaultCtx);
     const typedNavChain = typedNavChainFor({ kind, entry, chain, metaPath, allowSurfaceBase: true });
     // An anchored symbol keeps its key swap when extraction would change a raw default
@@ -2466,7 +2619,11 @@ export default function createAstDestructureEmitter({
       && peelTransparentExpr(declarator.init)?.type !== 'Identifier') return;
     // A retained receiver keeps its selection; the common proof bars user-valued arms.
     if (sentinel && !sentinelMemoEligible && selectingExtractionPlan({
-      receiver: declarator.init, kind, object: meta?.object, nested: chain.length > 0, keepsReceiver: true,
+      receiver: declarator.init,
+      kind,
+      object: meta?.object,
+      nested: chain.length > 0,
+      keepsReceiver: true,
     }, metaPath)?.kind === 'native') return;
     // a for-init FULL consume needs no statement slot: the drain keeps the init in a `_ref`
     // declarator beside the extractions (`for (const _ref = bump(), parse = _JSON$parse;`),
@@ -2486,8 +2643,17 @@ export default function createAstDestructureEmitter({
       recordJob({
         hostPath: exported ? declarationPath.parentPath : declarationPath,
         job: {
-          prop, pattern, chain, kind, entry, hintName, declarator,
-          local: propLocalName(prop), host: 'memo-decl', exported, metaPath,
+          prop,
+          pattern,
+          chain,
+          kind,
+          entry,
+          hintName,
+          declarator,
+          local: propLocalName(prop),
+          host: 'memo-decl',
+          exported,
+          metaPath,
         },
       });
       markRewrite();
@@ -2541,7 +2707,9 @@ export default function createAstDestructureEmitter({
       declaration,
       soleBinding,
       forInit,
-      literalReceiver: forInitLiteral ? null : literalReceiver, relaxedReceiver, exported,
+      literalReceiver: forInitLiteral ? null : literalReceiver,
+      relaxedReceiver,
+      exported,
       slotMemo: literalRoute.slotMemo ?? null,
       metaPath,
       declaratorConsumedWhole,
@@ -2600,11 +2768,14 @@ export default function createAstDestructureEmitter({
       receiverNode: memoRecv
         ? (literalRoute.slotMemo?.navKeys ?? []).reduce(memberFromKeyName, memoRecv.ident ?? identifier(memoRecv.refName))
         : navSurface ? navSurface.root
-          : literalReceiver ?? (allProxyInit ? proxyInitSurface : carriedInitValue), prop,
+          : literalReceiver ?? (allProxyInit ? proxyInitSurface : carriedInitValue),
+      prop,
       receiverNavigation: !memoRecv && literalReceiver === literalRoute.literalReceiver ? literalRoute.navigation : null,
       typedHop: typedHopPure ? { pure: typedHopPure, defaultHost: typedHopDefaultHost } : null,
       typedNavChain,
-      nested: (!literalReceiver || !!typedHopPure) && chain.length > 0, chainKeys, metaPath,
+      nested: (!literalReceiver || !!typedHopPure) && chain.length > 0,
+      chainKeys,
+      metaPath,
       literalRoute: (!!literalReceiver && !memoRecv) || sentinelMemoEligible,
       // the live reader is offered whenever the receiver IS this declarator's own init - a LITERAL
       // route reads it too, since a claim inside that init renders by replacing its node and the
@@ -2649,7 +2820,10 @@ export default function createAstDestructureEmitter({
     // `_getIteratorMethod(arr)`); ctor aliases (kind global) registered above
     if (kind !== 'global') registerExtractAliases({ metaPath, kind, entry, hintName, prop, declaration, declarationPath });
     const sinkDrop = forInit && !!discardedReceiverEffects(declarator.init, {
-      scope: metaPath.scope, adapter, path: metaPath, resolvePure: usage => resolvePure(usage, metaPath),
+      scope: metaPath.scope,
+      adapter,
+      path: metaPath,
+      resolvePure: usage => resolvePure(usage, metaPath),
     })?.length;
     recordJob({
       hostPath: exported ? declarationPath.parentPath : declarationPath,
@@ -2796,7 +2970,17 @@ export default function createAstDestructureEmitter({
   // Apply the common overwrite product in the native statement/sequence slot. The
   // deferred render follows borrowed receiver and default slots after child rewrites.
   function emitAssignmentOverwrite({
-    metaPath, entry, hintName, prop, pattern, chain, sentinel, hostParent, exprStmtPath, seqHostStatement, bodyless,
+    metaPath,
+    entry,
+    hintName,
+    prop,
+    pattern,
+    chain,
+    sentinel,
+    hostParent,
+    exprStmtPath,
+    seqHostStatement,
+    bodyless,
   }) {
     if (exprStmtPath?.node?.type !== 'ExpressionStatement' && !seqHostStatement) return false;
     const keyCtx = { scope: metaPath.scope, adapter, path: metaPath, injectorState };
@@ -2836,8 +3020,10 @@ export default function createAstDestructureEmitter({
       assignment: receiverPlan.liveReceiver && !receiverPlan.carriesInit ? null : hostParent.node,
       value: () => {
         // Follow the plan's borrowed slot after child rewrites, then embed it once.
-        const node = !receiverPlan.liveReceiver && receiverPlan.refresh ? resolveNestedReceiverNode(metaPath,
-          { allowSePeeledFragment: true, allowInitCarriedEffects: true, adapter }) ?? receiverPlan.node : receiverPlan.node;
+        const node = !receiverPlan.liveReceiver && receiverPlan.refresh ? resolveNestedReceiverNode(
+          metaPath,
+          { allowSePeeledFragment: true, allowInitCarriedEffects: true, adapter },
+        ) ?? receiverPlan.node : receiverPlan.node;
         const pure = !receiverPlan.liveReceiver && receiverPlan.rebind
           ? bareProxyGlobalPure(peelTransparentExpr(node), metaPath, { adapter, resolveGlobalPolyfill }) : receiverPlan.pure;
         const receiver = renderNestedExtractionReceiver({ ...receiverPlan, node, pure }, {
@@ -2846,7 +3032,10 @@ export default function createAstDestructureEmitter({
         });
         const call = callExpression(cloneNode(lookup), [receiver]);
         return renderAssignmentOverwrite(receiverPlan, {
-          call, ref: overwriteRef, embed: source => source, defaultGuard: buildInstanceDefaultGuard,
+          call,
+          ref: overwriteRef,
+          embed: source => source,
+          defaultGuard: buildInstanceDefaultGuard,
         });
       },
     };
@@ -2926,7 +3115,17 @@ export default function createAstDestructureEmitter({
     // import, and it is what the DECLARATION host renders on both legs. claimed here, the leaf parted
     // the two emitters on the assignment form alone
     if (kind === 'instance' && chain.length > 0 && emitAssignmentOverwrite({
-      metaPath, entry, hintName, prop, pattern, chain, sentinel, hostParent, exprStmtPath, seqHostStatement, bodyless,
+      metaPath,
+      entry,
+      hintName,
+      prop,
+      pattern,
+      chain,
+      sentinel,
+      hostParent,
+      exprStmtPath,
+      seqHostStatement,
+      bodyless,
     })) return;
     // A bodyless slot can still use the consume route when the overwrite declined.
     // an opaque receiver still consumes when the extraction is its ONLY read: a sole
@@ -3093,7 +3292,11 @@ export default function createAstDestructureEmitter({
     // composition - the declarator host's arrangement, one host over. without it the slot fell to
     // the fallback mirror, which fires the source's default on the path the ponyfill answers
     const { pure: typedHopPure, defaultHost: typedHopDefaultHost, consumesPattern } = planNestedDefaultHop({
-      chain, kind, entry, path: metaPath, receiverPath: hostReceiverPath(hostParent),
+      chain,
+      kind,
+      entry,
+      path: metaPath,
+      receiverPath: hostReceiverPath(hostParent),
     }, defaultCtx);
     const typedHopConsume = consumesPattern && !sentinel;
     const chainKeys = hopChainKeys(chain);
@@ -3115,8 +3318,10 @@ export default function createAstDestructureEmitter({
         // dispatches (the composition guards both defaults)
         && kind === 'instance' && !bareProxyGlobalRhs && !typedHopPure
         && !resolveProxyNavReceiver(bareProxyRecvNode, guardCtx)
-        && !isInstanceSurfaceNav(chainKeys.reduce(memberFromKeyName, bareProxyRecvNode),
-          { ctx: guardCtx.aliasCtx, isOwnAlias: isOwnPureAlias }))) {
+        && !isInstanceSurfaceNav(
+          chainKeys.reduce(memberFromKeyName, bareProxyRecvNode),
+          { ctx: guardCtx.aliasCtx, isOwnAlias: isOwnPureAlias },
+        ))) {
       return;
     }
     const keepSentinelBinding = sentinel && !restSentinelOnly && prop.value.type === 'Identifier'
@@ -3129,7 +3334,14 @@ export default function createAstDestructureEmitter({
     }
     let value = buildValue({
       guardCtx,
-      kind, entry, hintName, receiverNode, prop, nested: chain.length > 0, chainKeys, metaPath,
+      kind,
+      entry,
+      hintName,
+      receiverNode,
+      prop,
+      nested: chain.length > 0,
+      chainKeys,
+      metaPath,
       literalRoute: soleConsume || multiInstanceConsume,
       liveReceiver: receiverNode === hostParent.node.right ? () => hostParent.node.right : null,
       typedHop: typedHopPure ? { pure: typedHopPure, defaultHost: typedHopDefaultHost } : null,
@@ -3140,8 +3352,7 @@ export default function createAstDestructureEmitter({
     if (collapseLeaf) value = instanceLeafReader(collapseLeaf, value, metaPath);
     // the assignment-form twin of the declarator-host registrations: the ctor hint / fold
     // source is what lets a later read resolve through the extracted alias
-    registerAssignmentExtractAlias({ prop, kind, entry, hintName, hostParent, exprStmtPath, metaPath },
-      { adapter, injectorState });
+    registerAssignmentExtractAlias({ prop, kind, entry, hintName, hostParent, exprStmtPath, metaPath }, { adapter, injectorState });
     markRewrite();
     // an SE-keyed INSTANCE prop over a MEMBER receiver stands down whole: the kept key
     // re-reads the member in the residual and the rebuild would read it again - babel
@@ -3154,7 +3365,14 @@ export default function createAstDestructureEmitter({
     if (keepSentinelBinding && entry === 'get-iterator-method' && chain.length > 0
       && prop.computed && computedKeyHasSideEffects(prop, keyCtx)) return;
     const job = {
-      prop, pattern, chain, sentinel, bodyless, local: propLocalName(prop), value, collapseLeaf,
+      prop,
+      pattern,
+      chain,
+      sentinel,
+      bodyless,
+      local: propLocalName(prop),
+      value,
+      collapseLeaf,
       host: seqHostStatement ? 'assign-seq' : 'assignment',
       assignment: hostParent.node,
       // A surviving anchored residual performs its stored source itself.
@@ -3222,7 +3440,9 @@ export default function createAstDestructureEmitter({
       isDisabledProp: isDisabled,
     });
     if (plan) hopHosts.set(declarator, {
-      sourceAnchor: plan.anchor ?? keyName, assignHost, metaPath,
+      sourceAnchor: plan.anchor ?? keyName,
+      assignHost,
+      metaPath,
       source: { init: assignHost ? declarator.right : declarator.init, receiver: plan.receiver },
     });
   }
@@ -3267,7 +3487,8 @@ export default function createAstDestructureEmitter({
       const init = host?.node?.type === 'VariableDeclarator' ? peelTransparentExpr(host.node.init) : null;
       if (init?.type !== 'CallExpression' || init.optional) return false;
       const returned = inlineCallReturnExpression(
-        { node: init, seen: new Set(), ctx: { scope: metaPath.scope, adapter, path: metaPath } }, { rejectConditional: true },
+        { node: init, seen: new Set(), ctx: { scope: metaPath.scope, adapter, path: metaPath } },
+        { rejectConditional: true },
       );
       // ... and only where the yielded value carries an EFFECT the extraction would drop: the
       // call evaluation runs its argument, and the harvest has no channel for argument effects.
@@ -3299,8 +3520,7 @@ export default function createAstDestructureEmitter({
     // Returns whether anything collapsed
     collapseRealmSelectingHost(metaPath) {
       const host = destructurePatternHostPath(metaPath);
-      const collapses = host?.node ? realmSelectingHostCollapses(host.node,
-        { adapter, injectorState, scope: host.scope, path: host }) : [];
+      const collapses = host?.node ? realmSelectingHostCollapses(host.node, { adapter, injectorState, scope: host.scope, path: host }) : [];
       for (const { container, key, init, operand, test } of collapses) {
         container[key] = cloneNode(test ? sequenceExpression([test, operand]) : operand);
         markSubtreeSkipped(skippedNodes, init);
@@ -3314,7 +3534,9 @@ export default function createAstDestructureEmitter({
       // the local is the declarator's own binding, which always carries the node
       const aliasBinding = adapter.getBinding({ scope: metaPath.scope, name: localName, path: metaPath });
       registerDeclAliasIfSound({
-        injector: injectorState, adapter, kind: declarationPath?.node?.kind ?? 'const',
+        injector: injectorState,
+        adapter,
+        kind: declarationPath?.node?.kind ?? 'const',
         localName,
         hint: hopKey,
         stmtPath: declarationPath,

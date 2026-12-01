@@ -551,7 +551,9 @@ export function createPatternBindings({
       const value = resolveCallArgument(init.elements, index, isMutatedStatic);
       if (!value
         && prototypeChainMayLend(
-          String(coords.at(-1)), { adapter: { isMutatedStaticSlot: isMutatedStatic } }, ['Array', 'Object'],
+          String(coords.at(-1)),
+          { adapter: { isMutatedStaticSlot: isMutatedStatic } },
+          ['Array', 'Object'],
         )) return null;
       return valuePresence(value);
     }
@@ -792,7 +794,11 @@ export function createPatternBindings({
     if (annotation) {
       const path = bindingAnnotationPath(bindingPath);
       const result = withLookupPath(bindingPath, () => resolveArrayPatternBinding({
-        arrayPattern, varName, annotation, scope: path.scope, index,
+        arrayPattern,
+        varName,
+        annotation,
+        scope: path.scope,
+        index,
       }));
       if (result) return result;
     }
@@ -801,7 +807,11 @@ export function createPatternBindings({
       const initInfo = findExpressionAnnotation(bindingPath.get('init'));
       if (initInfo) {
         const initResult = resolveArrayPatternBinding({
-          arrayPattern, varName, annotation: initInfo.annotation, scope: initInfo.scope, index,
+          arrayPattern,
+          varName,
+          annotation: initInfo.annotation,
+          scope: initInfo.scope,
+          index,
         });
         if (initResult) return initResult;
       }
@@ -836,7 +846,11 @@ export function createPatternBindings({
     const elemInfo = resolveForOfElementAnnotation(forOfPath);
     if (elemInfo) {
       const elemResult = resolveArrayPatternBinding({
-        arrayPattern, varName, annotation: elemInfo.annotation, scope: elemInfo.scope, index,
+        arrayPattern,
+        varName,
+        annotation: elemInfo.annotation,
+        scope: elemInfo.scope,
+        index,
       });
       if (elemResult) return elemResult;
     }
@@ -962,7 +976,8 @@ export function createPatternBindings({
       scope = declared.scope;
     }
     return withTypeReferenceScope(arg, scope, at => ({
-      annotation: peelAwaitedArgument({ arg, scope: at, depth: 0, runtime: true }), scope: at,
+      annotation: peelAwaitedArgument({ arg, scope: at, depth: 0, runtime: true }),
+      scope: at,
     }));
   }
 
@@ -1059,8 +1074,12 @@ export function createPatternBindings({
     cached.set(cacheKey, null);
     if (pathSlotWritten(path, keyPath) || varInitStaleByRedecl({ binding, usagePath: path, name: path.node.name })) return null;
     const adapter = getDecisionAdapter();
-    const values = reassignmentValueEnumeration({ binding, usagePath: path, name: path.node.name,
-      ctx: adapter ? { scope: path.scope, adapter, path } : null });
+    const values = reassignmentValueEnumeration({
+      binding,
+      usagePath: path,
+      name: path.node.name,
+      ctx: adapter ? { scope: path.scope, adapter, path } : null,
+    });
     if (!values.complete || binding.path?.node?.id?.type !== 'Identifier' || !binding.path.node.init) return null;
     const paths = [binding.path.get('init'), ...values.nodes.map(node => pathOfNode(path, node))];
     const options = { projectValues: true, depth: depth + 1, answers };
@@ -1091,8 +1110,13 @@ export function createPatternBindings({
   // init type is the whole truth. `projectValues` admits enumerable reassignments and throwing
   // paths only where no intervening pattern default can supply another receiver.
   // eslint-disable-next-line max-statements -- one walk across literal, typed and reassigned receiver levels
-  function resolveObjectMemberPath(objPath, keyPath, sourcePath = null, unionHints = false,
-    { projectValues = false, depth = 0, answers = null } = {}) {
+  function resolveObjectMemberPath(
+    objPath,
+    keyPath,
+    sourcePath = null,
+    unionHints = false,
+    { projectValues = false, depth = 0, answers = null } = {},
+  ) {
     if (depth > MAX_DEPTH) return null;
     // ... and a binding reached MID-WALK counts the same: an array WRAPPER hands the pattern an
     // element (`[{ y: { at } }] = [box]`), and the slot below that element is as reachable to a
@@ -1442,7 +1466,8 @@ export function createPatternBindings({
   // without a second pairing at the rewrite site.
   // eslint-disable-next-line max-statements -- one census accounts for function, constructor and method owners
   function parameterCallSites(bindingPath, {
-    staticIsMutated = getDecisionAdapter()?.isMutatedStaticSlot ?? isMutatedStatic, getBindingEntry = null,
+    staticIsMutated = getDecisionAdapter()?.isMutatedStaticSlot ?? isMutatedStatic,
+    getBindingEntry = null,
   } = {}) {
     const fnPath = bindingPath.parentPath;
     if (!fnPath?.node || !t.isFunction(fnPath.node)) return null;

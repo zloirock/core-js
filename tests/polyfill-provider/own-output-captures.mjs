@@ -57,7 +57,8 @@ for (const parser of adapters) for (const [label, source, expected] of [
   const path = parser.pickPath(tree, 'MemberExpression', item => item.node.property.name === 'at');
   check(`${ parser.name }/${ label }`, ownEmittedNavClaim(path.node, path, tests), expected);
   if (expected) check(`${ parser.name }/${ label }/current pass`, ownEmittedNavClaim(path.node, path, {
-    ...tests, isOwnPassName: name => name === '_ref',
+    ...tests,
+    isOwnPassName: name => name === '_ref',
   }), false);
 }
 
@@ -95,7 +96,9 @@ for (const parser of adapters) for (const [index, host] of hosts.entries()) for 
   const path = parser.pickPath(tree, parser.name === 'babel' ? 'ObjectProperty' : 'Property', item => item.node.key.name === 'from');
   const injector = { packages: [pkg], hasGeneratedUnusedName: () => true, isAdoptedUnusedName: () => true, getPureImport: () => null };
   check(`${ parser.name }/expression host ${ index }/matching ${ matching }`, sentinelAlreadyProcessed(path, {
-    node: path.node, meta: { key: 'from' }, injector,
+    node: path.node,
+    meta: { key: 'from' },
+    injector,
   }), matching);
 }
 // A large residual shares one capture proof during a read-only census, then expires it.
@@ -119,8 +122,11 @@ for (const parser of adapters) {
     check(`${ parser.name }/large residual/linear visits`, visits > 0 && visits < count * 4, true);
     const imported = parser.pickPath(tree, 'ImportDeclaration').node;
     imported.source.value = 'foreign-package';
-    check(`${ parser.name }/large residual/expired provenance`,
-      withCanonQuestion(() => ownEmittedNavClaim(paths[0].node, paths[0], tests)), false);
+    check(
+      `${ parser.name }/large residual/expired provenance`,
+      withCanonQuestion(() => ownEmittedNavClaim(paths[0].node, paths[0], tests)),
+      false,
+    );
   } finally {
     sequence.expressions = expressions;
   }

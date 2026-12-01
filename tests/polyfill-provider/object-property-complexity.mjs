@@ -40,7 +40,8 @@ for (const parser of adapters) {
       for (const prop of object.properties) {
         const { key } = prop;
         Object.defineProperty(prop, 'key', {
-          configurable: true, enumerable: true,
+          configurable: true,
+          enumerable: true,
           get() { reads++; return key; },
         });
       }
@@ -95,12 +96,18 @@ for (const parser of adapters) {
       check(`${ parser.name }/${ body }/index eligibility`, candidates !== properties, narrow);
       check(`${ parser.name }/${ body }/same winning property`, findObjectKeyBeforeSpread(properties, matches, 'a'), expected);
       for (const [i, spreadVetoes] of [true, false].entries()) {
-        check(`${ parser.name }/${ body }/namespace ${ spreadVetoes }`,
-          findNamespaceMemberValue(object, 'a', null, {}, resolveKey, { spreadVetoes }), namespace[i]);
+        check(
+          `${ parser.name }/${ body }/namespace ${ spreadVetoes }`,
+          findNamespaceMemberValue(object, 'a', null, {}, resolveKey, { spreadVetoes }),
+          namespace[i],
+        );
       }
       function getter(prop) { return matches(prop) && prop.kind === 'get'; }
-      check(`${ parser.name }/${ body }/matcher can reject last duplicate`,
-        findObjectKeyBeforeSpread(properties, getter, 'a'), findObjectKeyBeforeSpread(properties, getter));
+      check(
+        `${ parser.name }/${ body }/matcher can reject last duplicate`,
+        findObjectKeyBeforeSpread(properties, getter, 'a'),
+        findObjectKeyBeforeSpread(properties, getter),
+      );
     });
   }
 
@@ -150,8 +157,11 @@ for (const parser of adapters) {
   object.properties[1].key.name = 'a';
   check(`${ parser.name }/uncached new key`, query(object), 'Math');
   withTraversalCaches(true, () => check(`${ parser.name }/later walk rebuilds`, query(object), 'Math'));
-  check(`${ parser.name }/unknown key keeps original list`,
-    withTraversalCaches(true, () => objectPropertiesForKey(object.properties, null)), object.properties);
+  check(
+    `${ parser.name }/unknown key keeps original list`,
+    withTraversalCaches(true, () => objectPropertiesForKey(object.properties, null)),
+    object.properties,
+  );
 }
 
 finish();

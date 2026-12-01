@@ -252,9 +252,11 @@ const FORMAT = [
 // own spelling - rather than throwing out of the verdict store
 for (const [label, program] of [['null', null], ['undefined', undefined], ['a string', 'x']]) {
   const format = resolveModuleFormat({ program, importStyleOption: 'require' });
-  checkDeep(`format/no program (${ label })`,
+  checkDeep(
+    `format/no program (${ label })`,
     { sourceType: format.sourceType, importStyle: format.importStyle },
-    { sourceType: 'module', importStyle: 'require' });
+    { sourceType: 'module', importStyle: 'require' },
+  );
 }
 
 for (const [label, id, source, declaredSourceType, importStyleOption, sourceType, importStyle] of FORMAT) {
@@ -333,28 +335,31 @@ for (const [label, id, source, declaredSourceType, realm] of REALM) {
 // plugin in the same pipeline reaches the SAME Program with an emission option of its own. the
 // language half may not move under it, or the first plugin's Annex-B answers change behind it -
 // which is the whole reason `importStyle` is absent from that half
-runBoth('verdict: a flipped emission option leaves the language half alone',
-  'module.exports = 1;', (adapter, prog, label) => {
-    const program = prog.node ?? prog;
-    program.sourceType = 'script';
-    function ask(importStyleOption) {
-      return resolveModuleFormat({ id: '/p.js', program, declaredSourceType: 'script', importStyleOption });
-    }
-    const first = ask('import');
-    const second = ask('require');
-    const third = ask('import');
-    checkDeep(label, [
+runBoth('verdict: a flipped emission option leaves the language half alone', 'module.exports = 1;', (adapter, prog, label) => {
+  const program = prog.node ?? prog;
+  program.sourceType = 'script';
+  function ask(importStyleOption) {
+    return resolveModuleFormat({ id: '/p.js', program, declaredSourceType: 'script', importStyleOption });
+  }
+  const first = ask('import');
+  const second = ask('require');
+  const third = ask('import');
+  checkDeep(
+    label,
+    [
       second.sourceType,
       third.sourceType,
       // ... while the SPELLING is the caller's own each time, and this row means nothing unless
       // the two callers really did ask for different ones
       [second.importStyle, third.importStyle],
-    ], [
+    ],
+    [
       first.sourceType,
       first.sourceType,
       ['require', 'import'],
-    ]);
-  });
+    ],
+  );
+});
 
 // --- the verdict's own domain, checked for INTERNAL coherence ---
 
@@ -416,19 +421,20 @@ for (const [label, id, source, importStyle, requireDeclined] of SPELLABLE) {
     const program = prog.node ?? prog;
     program.sourceType = 'script';
     const format = resolveModuleFormat({ id, program, declaredSourceType: 'script' });
-    checkDeep(rowLabel, { importStyle: format.importStyle, requireDeclined: format.requireDeclined },
-      { importStyle, requireDeclined });
+    checkDeep(rowLabel, { importStyle: format.importStyle, requireDeclined: format.requireDeclined }, { importStyle, requireDeclined });
   });
 }
 
 // a MODULE asked for the `require` spelling by its caller is the one host left where a program-level
 // `var require` swallows the call: no loader parameter stands behind the name there
-runBoth('spellable: var require in a module asked to spell it', 'var require = f;\nexport const a = 1;',
-  (adapter, prog, label) => {
-    const format = resolveModuleFormat({ id: '/p.js', program: prog.node ?? prog, importStyleOption: 'require' });
-    checkDeep(label, { importStyle: format.importStyle, requireDeclined: format.requireDeclined },
-      { importStyle: 'import', requireDeclined: true });
-  });
+runBoth('spellable: var require in a module asked to spell it', 'var require = f;\nexport const a = 1;', (adapter, prog, label) => {
+  const format = resolveModuleFormat({ id: '/p.js', program: prog.node ?? prog, importStyleOption: 'require' });
+  checkDeep(
+    label,
+    { importStyle: format.importStyle, requireDeclined: format.requireDeclined },
+    { importStyle: 'import', requireDeclined: true },
+  );
+});
 
 // Webpack-family module kinds override filename heuristics without inventing a realm global.
 for (const moduleType of ['javascript/auto', 'javascript/dynamic', 'javascript/esm']) {
@@ -494,7 +500,8 @@ for (const goal of ['script', 'module', 'commonjs']) for (const cjs of [false, t
     const path = parser.pickPath(prog, 'MemberExpression', p => p.node.property.name === 'at');
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     check(`${ label }/reuse`, isReusableReceiver(path.node.object, {
-      interveningEffects: true, ctx: { scope: path.scope, adapter, path },
+      interveningEffects: true,
+      ctx: { scope: path.scope, adapter, path },
     }), cjs);
   });
 }

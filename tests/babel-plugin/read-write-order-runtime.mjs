@@ -22,62 +22,90 @@ await fs.outputFile(stripIterators, 'delete Array.prototype.entries; delete Arra
 const cases = [
   ['written-default', 'const src = {}; src.list = [1, 2]; const { list: { entries } = Object } = src; r = entries.call(src.list).next().value;', [0, 1]],
   [
-    'escaped-default', 'const src = {}; const fill = Function("o", "o.list = [1, 2]"); '
-    + 'fill(src); const { list: { entries } = Object } = src; r = entries.call(src.list).next().value;', [0, 1],
+    'escaped-default',
+    'const src = {}; const fill = Function("o", "o.list = [1, 2]"); '
+    + 'fill(src); const { list: { entries } = Object } = src; r = entries.call(src.list).next().value;',
+    [0, 1],
   ],
   ['pristine-default', 'const src = {}; const { list: { entries } = Object } = src; r = entries({ a: 1 });', [['a', 1]]],
   ['opaque-default', 'const src = Function("return {}")(); const { list: { entries } = Object } = src; r = entries({ a: 1 });', [['a', 1]]],
   [
-    'supplied-static-default', 'const src = Function("return { list: Object }")(); '
-    + 'const { list: { entries } = Object } = src; r = entries({ a: 1 });', [['a', 1]],
+    'supplied-static-default',
+    'const src = Function("return { list: Object }")(); '
+    + 'const { list: { entries } = Object } = src; r = entries({ a: 1 });',
+    [['a', 1]],
   ],
   [
-    'multiple-default', 'const src = Function("return { list: [1, 2] }")(); '
-    + 'const { list: { entries, keys } = Object } = src; r = [entries.call(src.list).next().value, keys.call(src.list).next().value];', [[0, 1], 0],
+    'multiple-default',
+    'const src = Function("return { list: [1, 2] }")(); '
+    + 'const { list: { entries, keys } = Object } = src; r = [entries.call(src.list).next().value, keys.call(src.list).next().value];',
+    [[0, 1], 0],
   ],
   [
-    'custom-default', 'const log = []; const receiver = { get entries() { log.push("entries"); return function () { return this === receiver; }; } }; '
+    'custom-default',
+    'const log = []; const receiver = { get entries() { log.push("entries"); return function () { return this === receiver; }; } }; '
     + 'const src = { get list() { log.push("list"); return receiver; } }; const { list: { entries } = Object } = src; '
-    + 'r = [entries.call(receiver), log];', [true, ['list', 'entries']],
+    + 'r = [entries.call(receiver), log];',
+    [true, ['list', 'entries']],
   ],
   [
-    'null-default', 'const src = { get list() { return null; } }; '
-    + 'try { const { list: { entries } = Object } = src; r = entries; } catch (error) { r = error.name; }', 'TypeError',
+    'null-default',
+    'const src = { get list() { return null; } }; '
+    + 'try { const { list: { entries } = Object } = src; r = entries; } catch (error) { r = error.name; }',
+    'TypeError',
   ],
   [
-    'throw-default', 'const src = { get list() { throw new RangeError(); } }; '
-    + 'try { const { list: { entries } = Object } = src; r = entries; } catch (error) { r = error.name; }', 'RangeError',
+    'throw-default',
+    'const src = { get list() { throw new RangeError(); } }; '
+    + 'try { const { list: { entries } = Object } = src; r = entries; } catch (error) { r = error.name; }',
+    'RangeError',
   ],
   [
-    'key-default', 'const log = []; const src = { get list() { log.push("slot"); return [3]; } }; '
+    'key-default',
+    'const log = []; const src = { get list() { log.push("slot"); return [3]; } }; '
     + 'const { [(log.push("key"), "list")]: { entries } = (log.push("default"), Object) } = src; '
-    + 'r = [entries.call([3]).next().value, log];', [[0, 3], ['key', 'slot']],
+    + 'r = [entries.call([3]).next().value, log];',
+    [[0, 3], ['key', 'slot']],
   ],
   [
-    'leaf-default', 'const src = Function("return { list: { entries: undefined } }")(); '
-    + 'const { list: { entries = () => 23 } = Object } = src; r = entries();', 23,
+    'leaf-default',
+    'const src = Function("return { list: { entries: undefined } }")(); '
+    + 'const { list: { entries = () => 23 } = Object } = src; r = entries();',
+    23,
   ],
   [
-    'kept-default', 'const src = Function("return { list: [3] }")(); let entries; '
-    + 'const held = ({ list: { entries } = Object } = src); r = [held === src, entries.call(src.list).next().value];', [true, [0, 3]],
+    'kept-default',
+    'const src = Function("return { list: [3] }")(); let entries; '
+    + 'const held = ({ list: { entries } = Object } = src); r = [held === src, entries.call(src.list).next().value];',
+    [true, [0, 3]],
   ],
   [
-    'bodyless-default', 'const src = Function("return { list: [3] }")(); '
-    + 'if (true) var { list: { entries } = Object } = src; r = entries.call(src.list).next().value;', [0, 3],
+    'bodyless-default',
+    'const src = Function("return { list: [3] }")(); '
+    + 'if (true) var { list: { entries } = Object } = src; r = entries.call(src.list).next().value;',
+    [0, 3],
   ],
   [
-    'nested-default', 'const src = Function("return { outer: { list: [3] } }")(); '
-    + 'const { outer: { list: { entries } = ((Object)) } } = ((src)); r = entries.call(src.outer.list).next().value;', [0, 3],
+    'nested-default',
+    'const src = Function("return { outer: { list: [3] } }")(); '
+    + 'const { outer: { list: { entries } = ((Object)) } } = ((src)); r = entries.call(src.outer.list).next().value;',
+    [0, 3],
   ],
   [
-    'shadow-default', '{ const Object = { entries() { return 23; } }; const src = Function("return {}")(); '
-    + 'const { list: { entries } = Object } = src; r = entries(); }', 23,
+    'shadow-default',
+    '{ const Object = { entries() { return 23; } }; const src = Function("return {}")(); '
+    + 'const { list: { entries } = Object } = src; r = entries(); }',
+    23,
   ],
   [
-    'loop-default', 'for (const { list: { entries } = Object } of [Function("return {}")()]) r = entries({ a: 3 });', [['a', 3]],
+    'loop-default',
+    'for (const { list: { entries } = Object } of [Function("return {}")()]) r = entries({ a: 3 });',
+    [['a', 3]],
   ],
   [
-    'parameter-default', 'function read({ list: { entries } = Object }) { return entries; } r = read({})({ a: 3 });', [['a', 3]],
+    'parameter-default',
+    'function read({ list: { entries } = Object }) { return entries; } r = read({})({ a: 3 });',
+    [['a', 3]],
   ],
   ['captured-alias', 'let cur = "ab"; const prev = cur; cur = Map; r = prev.at(0);', 'a'],
   ['captured-pattern', 'let cur = "ab"; const prev = cur; cur = Map; const { at } = prev; r = at.call(prev, 0);', 'a'],
@@ -89,12 +117,16 @@ const cases = [
   ['hoisted-write', 'let P = null; init(); P.resolve(1); r = typeof P.resolve; function init() { P = Promise; }', 'function'],
   ['hoisted-patch', 'let M = null; init(); M.groupBy = Function("return 17"); r = Map.groupBy([]); function init() { M = Map; }', 17],
   [
-    'for-update', 'const Shim = function Shim() {}; const out = []; for (let i = 0; '
-    + 'i < 1; out[out.length] = Promise === Shim, i++) { globalThis.Promise = Shim; } r = out;', [true],
+    'for-update',
+    'const Shim = function Shim() {}; const out = []; for (let i = 0; '
+    + 'i < 1; out[out.length] = Promise === Shim, i++) { globalThis.Promise = Shim; } r = out;',
+    [true],
   ],
   [
-    'for-test-control', 'const Shim = function Shim() {}; const out = []; for (let i = 0; i < 1 && (out[out.length] = Promise === Shim, true); '
-    + 'i++) { globalThis.Promise = Shim; } r = out;', [false],
+    'for-test-control',
+    'const Shim = function Shim() {}; const out = []; for (let i = 0; i < 1 && (out[out.length] = Promise === Shim, true); '
+    + 'i++) { globalThis.Promise = Shim; } r = out;',
+    [false],
   ],
   ['capture-block-shadow', 'let cur = "ab"; const prev = cur; cur = Map; { const cur = Object; r = prev.at(0); }', 'a'],
   ['capture-before-init', 'const prev = cur; var cur = Map; r = prev?.at(0) === undefined;', true],
@@ -104,34 +136,50 @@ const cases = [
   ['hoisted-block-write', 'let P = null; init(); r = typeof P.resolve; function init() { { P = Promise; } }', 'function'],
   ['late-write', 'let P = "ab"; r = P.at(0); P = Promise;', 'a'],
   [
-    'for-body-control', 'const Shim = function Shim() {}; const out = []; for (let i = 0; '
-    + 'i < 1; globalThis.Promise = Shim, i++) { out[out.length] = Promise === Shim; } r = out;', [false],
+    'for-body-control',
+    'const Shim = function Shim() {}; const out = []; for (let i = 0; '
+    + 'i < 1; globalThis.Promise = Shim, i++) { out[out.length] = Promise === Shim; } r = out;',
+    [false],
   ],
   [
-    'for-update-read-first', 'const Shim = function Shim() {}; const out = []; for (let i = 0; '
-    + 'i < 1; out[out.length] = Promise === Shim, globalThis.Promise = Shim, i++) {} r = out;', [false],
+    'for-update-read-first',
+    'const Shim = function Shim() {}; const out = []; for (let i = 0; '
+    + 'i < 1; out[out.length] = Promise === Shim, globalThis.Promise = Shim, i++) {} r = out;',
+    [false],
   ],
   [
-    'for-update-write-first', 'const Shim = function Shim() {}; const out = []; for (let i = 0; '
-    + 'i < 1; globalThis.Promise = Shim, out[out.length] = Promise === Shim, i++) {} r = out;', [true],
+    'for-update-write-first',
+    'const Shim = function Shim() {}; const out = []; for (let i = 0; '
+    + 'i < 1; globalThis.Promise = Shim, out[out.length] = Promise === Shim, i++) {} r = out;',
+    [true],
   ],
   [
-    'for-continue', 'const Shim = function Shim() {}; const out = []; for (let i = 0; i < 1; '
-    + 'out[out.length] = Promise === Shim, i++) { globalThis.Promise = Shim; continue; } r = out;', [true],
+    'for-continue',
+    'const Shim = function Shim() {}; const out = []; for (let i = 0; i < 1; '
+    + 'out[out.length] = Promise === Shim, i++) { globalThis.Promise = Shim; continue; } r = out;',
+    [true],
   ],
   [
-    'deferred-loop-body', 'const Shim = function Shim() {}; let read; for (let i = 0; i < 1; '
-    + 'globalThis.Promise = Shim, i++) { read = () => Promise; } r = read() === Shim;', true,
+    'deferred-loop-body',
+    'const Shim = function Shim() {}; let read; for (let i = 0; i < 1; '
+    + 'globalThis.Promise = Shim, i++) { read = () => Promise; } r = read() === Shim;',
+    true,
   ],
   [
-    'deferred-loop-update', 'const Shim = function Shim() {}; let read; for (let i = 0; i < 1; '
-    + 'read = () => Promise, i++) { globalThis.Promise = Shim; } r = read() === Shim;', true,
+    'deferred-loop-update',
+    'const Shim = function Shim() {}; let read; for (let i = 0; i < 1; '
+    + 'read = () => Promise, i++) { globalThis.Promise = Shim; } r = read() === Shim;',
+    true,
   ],
   [
-    'assigned-capture-block', 'let prev = null; { let cur = "ab"; prev = cur; cur = Map; } r = prev.at(0);', 'a',
+    'assigned-capture-block',
+    'let prev = null; { let cur = "ab"; prev = cur; cur = Map; } r = prev.at(0);',
+    'a',
   ],
   [
-    'assigned-capture-hoisted', 'let prev = null; init(); r = prev.at(0); function init() { let cur = "ab"; prev = cur; cur = Map; }', 'a',
+    'assigned-capture-hoisted',
+    'let prev = null; init(); r = prev.at(0); function init() { let cur = "ab"; prev = cur; cur = Map; }',
+    'a',
   ],
 ];
 
@@ -153,7 +201,10 @@ try {
     for (const method of ['usage-global', 'usage-pure']) {
       const options = { method, version: '4.0', targets: { ie: 11 } };
       const babel = (await transformAsync(source, {
-        filename: 'input.mjs', configFile: false, babelrc: false, plugins: [[babelPlugin, options]],
+        filename: 'input.mjs',
+        configFile: false,
+        babelrc: false,
+        plugins: [[babelPlugin, options]],
       })).code;
       const plugin = createUnplugin(options);
       const single = createUnplugin(options).transform(source, 'input.mjs')?.code ?? source;

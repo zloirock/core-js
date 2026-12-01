@@ -27,15 +27,22 @@ const { check, checkDeep, finish, runBoth } = createChecker('mirror-ctor-passthr
 
 for (const keys of [['Set'], ['self', 'Set'], ['Array', 'from']]) {
   const options = {
-    keyPath: keys, receiverName: 'globalThis', receiverIsProxy: true, raw: true,
+    keyPath: keys,
+    receiverName: 'globalThis',
+    receiverIsProxy: true,
+    raw: true,
     resolveGlobalPolyfill: name => ['globalThis', 'self', 'Set'].includes(name) ? { entry: name } : null,
   };
   checkDeep(`disabled native slot/${ keys }`, resolvePassthroughRef({ ...options, disabled: true }), {
-    pure: { entry: 'globalThis' }, path: keys,
+    pure: { entry: 'globalThis' },
+    path: keys,
   });
 }
 checkDeep('a declined but enabled constructor still needs its pure entry', resolvePassthroughRef({
-  keyPath: ['Set'], receiverName: 'globalThis', receiverIsProxy: true, raw: true,
+  keyPath: ['Set'],
+  receiverName: 'globalThis',
+  receiverIsProxy: true,
+  raw: true,
   resolveGlobalPolyfill: name => ({ entry: name }),
 }), { pure: { entry: 'Set' }, ctor: 'Set', path: [] });
 
@@ -56,7 +63,9 @@ for (const [source, expected] of [
   const prop = leafPatternPath.node.properties.find(item => item.key?.name === 'keys');
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
   const plan = buildNestedParamSynthPlan({
-    leafPatternPath, adapter, meta: { kind: 'property', object: 'Object', key: 'keys', placement: 'static' },
+    leafPatternPath,
+    adapter,
+    meta: { kind: 'property', object: 'Object', key: 'keys', placement: 'static' },
     resolvePure: meta => meta.kind === 'property' && ['from', 'keys', 'values'].includes(meta.key)
       ? { kind: 'static', entry: `${ meta.object.toLowerCase() }/${ meta.key }`, hintName: meta.key } : null,
   });
@@ -72,17 +81,40 @@ for (const host of ['parameter', 'declaration']) {
     const [prop] = parser.pickPath(program, 'ObjectPattern').get('properties');
     for (const [name, kind, callers, callerDone, fromFallback, arrayDone, mirrorDone, expected] of [
       ['instance refuses', 'instance', true, true, true, true, true, []],
-      ['callers settle', 'global', true, true, true, false, true,
-        host === 'parameter' ? ['callers'] : ['prime', 'array', 'mirror']],
-      ['default follows callers', 'global', true, false, true, false, true,
-        host === 'parameter' ? ['callers', 'prime', 'array', 'mirror'] : ['prime', 'array', 'mirror']],
-      ['array owns fallback', 'global', true, false, true, true, true,
-        host === 'parameter' ? ['callers', 'prime', 'array'] : ['prime', 'array']],
+      ['callers settle', 'global', true, true, true, false, true, host === 'parameter' ? ['callers'] : ['prime', 'array', 'mirror']],
+      [
+        'default follows callers',
+        'global',
+        true,
+        false,
+        true,
+        false,
+        true,
+        host === 'parameter' ? ['callers', 'prime', 'array', 'mirror'] : ['prime', 'array', 'mirror'],
+      ],
+      [
+        'array owns fallback',
+        'global',
+        true,
+        false,
+        true,
+        true,
+        true,
+        host === 'parameter' ? ['callers', 'prime', 'array'] : ['prime', 'array'],
+      ],
       ['no caller census', 'global', false, false, true, false, true, ['prime', 'array', 'mirror']],
       ['direct mirror', 'global', false, false, false, true, true, ['mirror']],
       ['all routes decline', 'global', false, false, true, false, false, ['prime', 'array', 'mirror']],
-      ['nested static follows callers', 'static', true, false, false, false, true,
-        host === 'parameter' ? ['callers', 'mirror'] : ['mirror']],
+      [
+        'nested static follows callers',
+        'static',
+        true,
+        false,
+        false,
+        false,
+        true,
+        host === 'parameter' ? ['callers', 'mirror'] : ['mirror'],
+      ],
     ]) {
       const meta = { key: 'globalThis', fromFallback };
       const parameterCallSites = callers ? () => [] : null;
@@ -173,7 +205,9 @@ for (const host of ['parameter', 'declaration']) for (const boundary of ['served
     check(`${ label } asks the realm mirror`, patternClaimOwesMirror('global', prop, meta), true);
     check(`${ label } keeps instance routing`, patternClaimOwesMirror('instance', prop, meta), false);
     const plan = buildNestedParamSynthPlan({
-      leafPatternPath, adapter, meta,
+      leafPatternPath,
+      adapter,
+      meta,
       resolvePure: claim => boundary !== 'excluded' && claim.kind === 'global' && ['globalThis', 'Map'].includes(claim.name)
         ? { kind: 'global', entry: claim.name === 'Map' ? 'map/constructor' : 'global-this', hintName: claim.name } : null,
     });
@@ -210,7 +244,9 @@ for (const [nested, expected] of [
         getBinding: ({ scope, name }) => scope?.getBinding(name),
       };
       const plan = buildNestedParamSynthPlan({
-        leafPatternPath, adapter, meta: { object: 'globalThis', key: 'Set', placement: 'static' },
+        leafPatternPath,
+        adapter,
+        meta: { object: 'globalThis', key: 'Set', placement: 'static' },
         resolvePure: meta => meta.kind === 'global' && meta.name === 'Set'
           ? { kind: 'global', entry: 'set/constructor', hintName: 'Set' } : null,
       });
@@ -224,7 +260,8 @@ for (const [nested, expected] of [
 }
 
 for (const calls of ['read([[]]);', 'read([[]]); read([[]]);', 'read([[]]); read([[custom]]);']) {
-  runBoth(`caller mirror read proofs/${ calls }`,
+  runBoth(
+    `caller mirror read proofs/${ calls }`,
     `function read([[{ WeakSet: Ctor, Array: { at } } = globalThis]]) {} ${ calls }`,
     (parser, program, label) => {
       const leafPatternPath = parser.pickPath(program, 'ObjectPattern');
@@ -235,17 +272,21 @@ for (const calls of ['read([[]]);', 'read([[]]); read([[]]);', 'read([[]]); read
         getBinding: ({ scope, name }) => scope?.getBinding(name),
       };
       const plan = buildParameterArgumentSynthPlan({
-        leafPatternPath, adapter, meta: { object: 'globalThis', key: 'WeakSet', placement: 'static' },
+        leafPatternPath,
+        adapter,
+        meta: { object: 'globalThis', key: 'WeakSet', placement: 'static' },
         resolvePure: meta => meta.kind === 'global' && meta.name === 'WeakSet'
           ? { kind: 'global', entry: 'weak-set/constructor', hintName: 'WeakSet' } : null,
         parameterCallSites: () => callPaths.map(callPath => ({
-          callPath, argIndex: 0, pairing: { args: callPath.node.arguments, argsUnknown: false },
+          callPath,
+          argIndex: 0,
+          pairing: { args: callPath.node.arguments, argsUnknown: false },
         })),
       });
       check(`${ label } mirrors the shared default once`, plan?.targets?.length, 1);
-      check(`${ label } suppresses only fully covered native reads`, plan?.readProperties?.length,
-        calls.includes('custom') ? 0 : 1);
-    });
+      check(`${ label } suppresses only fully covered native reads`, plan?.readProperties?.length, calls.includes('custom') ? 0 : 1);
+    },
+  );
 }
 
 // Live native slots admit these mirrors without advancing or merging their getter reads.
@@ -256,32 +297,31 @@ for (const [pattern, slots] of [
   ['nativeSlot: value, [(hit(), "Array")]: { of }', 1],
   ['Array: { [(hit(), "of")]: of }, nativeSlot: value', 1],
   ['Array: { of }, nativeSlot: value, nativeSlot: again', 1],
-]) runBoth(`native mirror read order/${ pattern }`,
-  `const [{ ${ pattern } } = globalThis] = [];`, (parser, program, label) => {
-    const leafPatternPath = parser.pickPath(program, 'ObjectPattern', node => node.node.properties[0]?.value?.name === 'of');
-    const adapter = {
-      method: 'usage-pure',
-      isStringLiteral: node => node.type === 'StringLiteral' || (node.type === 'Literal' && typeof node.value === 'string'),
-      getStringValue: node => node.value,
-      hasBinding: ({ scope, name }) => !!scope?.getBinding(name),
-      getBinding: ({ scope, name }) => scope?.getBinding(name),
-    };
-    const options = {
-      leafPatternPath,
-      adapter,
-      meta: { object: 'Array', key: 'of', placement: 'static' },
-      resolvePure: meta => meta.object === 'Array' && meta.key === 'of'
-        ? { kind: 'static', entry: 'array/of', hintName: 'Array$of' } : null,
-    };
-    const ordinary = buildNestedParamSynthPlan(options);
-    check(`${ label } admits the deferred mirror`, ordinary?.targets?.length, 1);
-    const native = ordinary?.targets?.[0]?.tree.entries.filter(entry => entry.child.kind === 'passthrough');
-    check(`${ label } keeps every native slot`, native?.length, slots);
-    check(`${ label } reads each slot at binding time`, native?.every(entry => entry.deferred), true);
-    const retained = buildNestedParamSynthPlan({ ...options, retainNativeReads: true });
-    check(`${ label } retained capture keeps the claim`, retained?.targets?.length, 1);
-    check(`${ label } retained proof does not own the ordinary plan`, !!buildNestedParamSynthPlan(options)?.targets?.length, false);
-  });
+]) runBoth(`native mirror read order/${ pattern }`, `const [{ ${ pattern } } = globalThis] = [];`, (parser, program, label) => {
+  const leafPatternPath = parser.pickPath(program, 'ObjectPattern', node => node.node.properties[0]?.value?.name === 'of');
+  const adapter = {
+    method: 'usage-pure',
+    isStringLiteral: node => node.type === 'StringLiteral' || (node.type === 'Literal' && typeof node.value === 'string'),
+    getStringValue: node => node.value,
+    hasBinding: ({ scope, name }) => !!scope?.getBinding(name),
+    getBinding: ({ scope, name }) => scope?.getBinding(name),
+  };
+  const options = {
+    leafPatternPath,
+    adapter,
+    meta: { object: 'Array', key: 'of', placement: 'static' },
+    resolvePure: meta => meta.object === 'Array' && meta.key === 'of'
+      ? { kind: 'static', entry: 'array/of', hintName: 'Array$of' } : null,
+  };
+  const ordinary = buildNestedParamSynthPlan(options);
+  check(`${ label } admits the deferred mirror`, ordinary?.targets?.length, 1);
+  const native = ordinary?.targets?.[0]?.tree.entries.filter(entry => entry.child.kind === 'passthrough');
+  check(`${ label } keeps every native slot`, native?.length, slots);
+  check(`${ label } reads each slot at binding time`, native?.every(entry => entry.deferred), true);
+  const retained = buildNestedParamSynthPlan({ ...options, retainNativeReads: true });
+  check(`${ label } retained capture keeps the claim`, retained?.targets?.length, 1);
+  check(`${ label } retained proof does not own the ordinary plan`, !!buildNestedParamSynthPlan(options)?.targets?.length, false);
+});
 
 // A data definition immediately before a mirror needs no wrapper getter. Crossing
 // effects, repeated reads or a script var write must keep the native read deferred.
@@ -301,7 +341,8 @@ for (const [name, definition, use, deferred] of [
   ['computed descriptor', 'Object.defineProperty(globalThis, "nativeSlot", { ["value"]: 17 });', '({ Set: S, nativeSlot: value } = globalThis);', true],
   ['mutated defineProperty', "Object.defineProperty(globalThis, 'nativeSlot', { value: 17 });", '({ Set: S, nativeSlot: value } = globalThis);', true],
   ['stale statement', "Object.defineProperty(globalThis, 'nativeSlot', { value: 17 });", '({ Set: S, nativeSlot: value } = globalThis);', true],
-]) runBoth(`data mirror timing/${ name }`,
+]) runBoth(
+  `data mirror timing/${ name }`,
   `let S, again, size; ${ definition } ${ use.replace('} = ', ', Array: { of } } = ') }`,
   (parser, program, label) => {
     const leafPatternPath = parser.pickPath(program, 'ObjectPattern', item => item.node.properties[0]?.key?.name === 'of');
@@ -313,7 +354,9 @@ for (const [name, definition, use, deferred] of [
       statement.key = -1;
     }
     const plan = buildNestedParamSynthPlan({
-      leafPatternPath, adapter, meta: { kind: 'property', object: 'Array', key: 'of', placement: 'static' },
+      leafPatternPath,
+      adapter,
+      meta: { kind: 'property', object: 'Array', key: 'of', placement: 'static' },
       resolvePure: meta => meta.kind === 'global' && meta.name === 'Set'
       ? { kind: 'global', entry: 'set/constructor', hintName: 'Set' }
       : meta.key === 'of' ? { kind: 'static', entry: 'array/of', hintName: 'of' } : null,
@@ -321,7 +364,8 @@ for (const [name, definition, use, deferred] of [
     const entry = plan?.targets?.[0]?.tree.entries.find(item => item.key === 'nativeSlot');
     check(`${ label } retains the data slot`, !!entry, true);
     check(`${ label } selects its read window`, !!entry?.deferred, deferred);
-  });
+  },
+);
 
 // Instance-only parameter mirrors use the same caller/default receiver proof as statics.
 for (const [pattern, receiver, expected] of [
@@ -333,8 +377,10 @@ for (const [pattern, receiver, expected] of [
   ['{ prototype: { at, at: again } }', 'Array', false],
   ['{ prototype: { [unknown]: at } }', 'Array', false],
   ['{ prototype: { at } }', 'custom', false],
-]) runBoth(`instance default/${ pattern }/${ receiver }`,
-  `export function read(${ pattern } = ${ receiver }) {}`, (parser, program, label) => {
+]) runBoth(
+  `instance default/${ pattern }/${ receiver }`,
+  `export function read(${ pattern } = ${ receiver }) {}`,
+  (parser, program, label) => {
     const leafPatternPath = parser.pickPath(program, 'ObjectPattern', p => p.node.properties.some(prop => prop.value?.name === 'at'));
     const adapter = {
       method: 'usage-pure',
@@ -344,21 +390,26 @@ for (const [pattern, receiver, expected] of [
       getStringValue: node => node.value,
     };
     const plan = buildNestedParamSynthPlan({
-      leafPatternPath, adapter, meta: { kind: 'property', object: null, key: 'at', placement: null },
+      leafPatternPath,
+      adapter,
+      meta: { kind: 'property', object: null, key: 'at', placement: null },
       resolvePure: meta => meta.key === 'at' || meta.key === 'flat'
         ? { kind: 'instance', entry: `instance/${ meta.key }`, hintName: meta.key } : null,
     });
     check(`${ label } mirrors only proven receivers and keys`, !!plan?.targets?.length, expected);
     if (expected) check(`${ label } keeps the instance claim`, plan.claimedProperties.includes(leafPatternPath.node.properties[0]), true);
-  });
+  },
+);
 
 for (const [argument, closed, expected] of [
   ['String', true, true],
   ['{ prototype: { at: custom } }', true, false],
   ['custom', true, false],
   ['String', false, false],
-]) runBoth(`instance caller/${ argument }/${ closed }`,
-  `function read({ prototype: { at } }) {} read(${ argument });`, (parser, program, label) => {
+]) runBoth(
+  `instance caller/${ argument }/${ closed }`,
+  `function read({ prototype: { at } }) {} read(${ argument });`,
+  (parser, program, label) => {
     const leafPatternPath = parser.pickPath(program, 'ObjectPattern', p => p.node.properties[0]?.value?.name === 'at');
     const callPath = parser.pickPath(program, 'CallExpression');
     const adapter = {
@@ -369,17 +420,21 @@ for (const [argument, closed, expected] of [
       getStringValue: node => node.value,
     };
     const plan = buildParameterArgumentSynthPlan({
-      leafPatternPath, adapter, meta: { kind: 'property', object: null, key: 'at', placement: null },
+      leafPatternPath,
+      adapter,
+      meta: { kind: 'property', object: null, key: 'at', placement: null },
       resolvePure: meta => meta.key === 'at' ? { kind: 'instance', entry: 'instance/at', hintName: 'at' } : null,
       parameterCallSites: () => closed ? [{ callPath, argIndex: 0, pairing: { args: callPath.node.arguments } }] : null,
     });
     check(`${ label } mirrors only a closed known caller`, !!plan?.targets?.length, expected);
-    if (expected) check(`${ label } uses the quiet data slot`,
-      plan.targets[0].tree.entries[0].child.entries[0].deferred, false);
-  });
+    if (expected) check(`${ label } uses the quiet data slot`, plan.targets[0].tree.entries[0].child.entries[0].deferred, false);
+  },
+);
 
-runBoth('caller mirror verdicts belong to each descended pattern',
-  'function read([{ at }, { flat }]) {} read([[1], [[2]]]); read([[3], [[4]]]);', (parser, program, label) => {
+runBoth(
+  'caller mirror verdicts belong to each descended pattern',
+  'function read([{ at }, { flat }]) {} read([[1], [[2]]]); read([[3], [[4]]]);',
+  (parser, program, label) => {
     const patterns = parser.collectPaths(program, 'ObjectPattern');
     const calls = parser.collectPaths(program, 'CallExpression');
     const adapter = {
@@ -408,7 +463,8 @@ runBoth('caller mirror verdicts belong to each descended pattern',
       check(`${ label } sibling ${ index } shares its completed verdict`, !!planAt(index, calls[0])?.targets?.length, false);
     }
     check(`${ label } another caller owns its target`, planAt(0, calls[1])?.targets?.length, 1);
-  });
+  },
+);
 
 for (const [receiver, expected] of [
   ['[1]', true],
@@ -417,8 +473,10 @@ for (const [receiver, expected] of [
   ['receiver', true],
   ['factory()', true],
   ['{ at: own }', false],
-]) runBoth(`a direct IIFE retains its instance receiver/${ receiver }`,
-  `const receiver = [1]; const result = (({ at }, other) => at)(${ receiver }, effect());`, (parser, program, label) => {
+]) runBoth(
+  `a direct IIFE retains its instance receiver/${ receiver }`,
+  `const receiver = [1]; const result = (({ at }, other) => at)(${ receiver }, effect());`,
+  (parser, program, label) => {
     const leafPatternPath = parser.pickPath(program, 'ObjectPattern');
     const callPath = parser.pickPath(program, 'CallExpression', path => path.node.callee.type === 'ArrowFunctionExpression'
       || path.node.callee.type === 'ParenthesizedExpression');
@@ -436,10 +494,13 @@ for (const [receiver, expected] of [
       check(`${ label } captures its receiver per evaluation`, plan.targets[0].localMemo, true);
       check(`${ label } preserves a possibly nullish receiver`, !!plan.targets[0].preserveNullishReceiver, receiver === 'factory()');
     }
-  });
+  },
+);
 
-for (const [receiver, expected] of [['receiver', true], ['external', false], ['{ at: own }', false]]) runBoth(`named callers retain their receiver boundary/${ receiver }`,
-  `const receiver = [1]; function read({ at }) {} read(${ receiver });`, (parser, program, label) => {
+for (const [receiver, expected] of [['receiver', true], ['external', false], ['{ at: own }', false]]) runBoth(
+  `named callers retain their receiver boundary/${ receiver }`,
+  `const receiver = [1]; function read({ at }) {} read(${ receiver });`,
+  (parser, program, label) => {
     const leafPatternPath = parser.pickPath(program, 'ObjectPattern');
     const callPath = parser.pickPath(program, 'CallExpression');
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
@@ -451,10 +512,12 @@ for (const [receiver, expected] of [['receiver', true], ['external', false], ['{
       parameterCallSites: () => [{ callPath, argIndex: 0, pairing: { args: callPath.node.arguments } }],
     });
     check(`${ label } admits a binding while retaining unbound and supplied-object boundaries`, !!plan?.targets?.length, expected);
-  });
+  },
+);
 
 for (const [argument, targets] of [['[1]', 1], ['Array.prototype', 1], ['source()', 2], ['undefined', 1], ['', 1]]) {
-  runBoth(`a caller closes only the default receiver it serves/${ argument }`,
+  runBoth(
+    `a caller closes only the default receiver it serves/${ argument }`,
     `function source() { return undefined; } const result = (({ at } = Array.prototype) => at)(${ argument });`,
     (parser, program, label) => {
       const leafPatternPath = parser.pickPath(program, 'ObjectPattern');
@@ -470,14 +533,19 @@ for (const [argument, targets] of [['[1]', 1], ['Array.prototype', 1], ['source(
       });
       check(`${ label } keeps live default and caller targets`, plan?.targets?.length, targets);
       check(`${ label } settles without a second default synth`, plan?.settled, true);
-      check(`${ label } serves the default when a caller may be undefined`,
+      check(
+        `${ label } serves the default when a caller may be undefined`,
         !!plan?.targets?.some(target => target.node === leafPatternPath.parentPath.node.right),
-        argument === 'source()' || argument === 'undefined' || argument === '');
-    });
+        argument === 'source()' || argument === 'undefined' || argument === '',
+      );
+    },
+  );
 }
 
-runBoth('quiet root-default instance and symbol reads stay eager',
-  'const key = Symbol.iterator; const result = (function ({ at, [key]: it } = [1, 2]) {})();', (parser, program, label) => {
+runBoth(
+  'quiet root-default instance and symbol reads stay eager',
+  'const key = Symbol.iterator; const result = (function ({ at, [key]: it } = [1, 2]) {})();',
+  (parser, program, label) => {
     const leafPatternPath = parser.pickPath(program, 'ObjectPattern');
     const callPath = parser.pickPath(program, 'CallExpression');
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
@@ -493,7 +561,8 @@ runBoth('quiet root-default instance and symbol reads stay eager',
     check(`${ label } eagerly reads its ordinary instance key`, plan?.targets?.[0].tree.entries[0].deferred, false);
     check(`${ label } eagerly reads its symbol key`, plan?.targets?.[0].tree.entries[1].deferred, false);
     check(`${ label } retains the symbol's native read proof`, plan?.readProperties?.includes(leafPatternPath.node.properties[1]), true);
-  });
+  },
+);
 
 for (const [argument, selecting] of [
   ['value', false],
@@ -507,7 +576,8 @@ for (const [argument, selecting] of [
   ["flag ? '' : fallback", false],
   ["(flag ? '' : []) || fallback", true],
   ["value || ''", false],
-]) for (const host of ['argument', 'default']) runBoth(`a mirror preserves falsiness only where it selects a logical arm/${ host }/${ argument }`,
+]) for (const host of ['argument', 'default']) runBoth(
+  `a mirror preserves falsiness only where it selects a logical arm/${ host }/${ argument }`,
   `const value = ''; const fallback = [1]; const flag = Date.now() > 0;
   const result = ${ host === 'argument' ? `(({ at }) => at)(${ argument })` : `(({ at } = ${ argument }) => at)()` };`,
   (parser, program, label) => {
@@ -528,7 +598,8 @@ for (const [argument, selecting] of [
     check(`${ label } keeps the string's instance mirror`, !!target, true);
     check(`${ label } preserves only a truthiness-selecting operand`, !!target?.preserveFalsyReceiver, selecting);
     if (selecting) check(`${ label } keeps the guard activation`, target.localMemo, true);
-  });
+  },
+);
 
 for (const [receiver, whole] of [
   ["'' && [1]", true],
@@ -539,9 +610,11 @@ for (const [receiver, whole] of [
   ['"text" && [1]', false],
   ['false && [1]', true],
   ['null && [1]', false],
-]) for (const host of ['argument', 'default']) runBoth(`an instance mirror reads the selected AND receiver/${ host }/${ receiver }`,
+]) for (const host of ['argument', 'default']) runBoth(
+  `an instance mirror reads the selected AND receiver/${ host }/${ receiver }`,
   `function read(${ host === 'argument' ? '{ includes, length }' : `{ includes, length } = ${ receiver }` }) {}
-  const result = read(${ host === 'argument' ? receiver : '' });`, (parser, program, label) => {
+  const result = read(${ host === 'argument' ? receiver : '' });`,
+  (parser, program, label) => {
     const leafPatternPath = parser.pickPath(program, 'ObjectPattern');
     const callPath = parser.pickPath(program, 'CallExpression', path => path.node.callee.name === 'read');
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
@@ -561,7 +634,8 @@ for (const [receiver, whole] of [
       check(`${ label } the native sibling waits too`, target.tree.entries[1].deferred, true);
     }
     check(`${ label } read-only question`, JSON.stringify(program.node), before);
-  });
+  },
+);
 
 for (const [receiver, key, expected, deferred] of [
   ['1', 'toFixed', true, false],
@@ -583,8 +657,10 @@ for (const [receiver, key, expected, deferred] of [
   ['factory()', 'toFixed', false, false],
   ['external', 'toFixed', false, false],
   ['{ toFixed: own }', 'toFixed', false, false],
-]) runBoth(`closed instance callers share the default receiver admission/${ receiver }`,
-  `const value = 1; function read({ ${ key } }) {} read(${ receiver });`, (parser, program, label) => {
+]) runBoth(
+  `closed instance callers share the default receiver admission/${ receiver }`,
+  `const value = 1; function read({ ${ key } }) {} read(${ receiver });`,
+  (parser, program, label) => {
     const leafPatternPath = parser.pickPath(program, 'ObjectPattern');
     const callPath = parser.pickPath(program, 'CallExpression', path => path.node.callee.name === 'read');
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
@@ -604,16 +680,25 @@ for (const [receiver, key, expected, deferred] of [
       check(`${ label } defers only the non-quiet source`, plan.targets[0].tree.entries[0].deferred, deferred);
     }
     check(`${ label } read-only question`, JSON.stringify(program.node), before);
-  });
+  },
+);
 
-for (const setup of ['const receiver = [1]', 'let receiver = [1]', 'var receiver = [1]',
-  'let receiver; receiver = [1]', 'const [receiver] = [[1]]']) runBoth(`stored instance callers use the binding admission/${ setup }`,
-  `${ setup }; function read({ at }) {} read(receiver);`, (parser, program, label) => {
+for (const setup of [
+  'const receiver = [1]',
+  'let receiver = [1]',
+  'var receiver = [1]',
+  'let receiver; receiver = [1]',
+  'const [receiver] = [[1]]',
+]) runBoth(
+  `stored instance callers use the binding admission/${ setup }`,
+  `${ setup }; function read({ at }) {} read(receiver);`,
+  (parser, program, label) => {
     const leafPatternPath = parser.pickPath(program, 'ObjectPattern');
     const callPath = parser.pickPath(program, 'CallExpression', path => path.node.callee.name === 'read');
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     const plan = buildParameterArgumentSynthPlan({
-      leafPatternPath, adapter,
+      leafPatternPath,
+      adapter,
       meta: { kind: 'property', object: null, key: 'at', placement: null },
       resolvePure: meta => meta.key === 'at' ? { kind: 'instance', entry: 'instance/at', hintName: 'at' } : null,
       parameterCallSites: () => [{ callPath, argIndex: 0, pairing: { args: callPath.node.arguments } }],
@@ -621,7 +706,8 @@ for (const setup of ['const receiver = [1]', 'let receiver = [1]', 'var receiver
     check(`${ label } supplies the stored receiver`, plan?.targets?.length, 1);
     check(`${ label } needs no capture for its quiet read`, !!plan?.targets?.[0].localMemo, false);
     check(`${ label } consumes the method as a data slot`, plan?.targets?.[0].tree.entries[0].deferred, false);
-  });
+  },
+);
 
 for (const [receiver, expected] of [
   ['receiver = [1]', true],
@@ -632,14 +718,17 @@ for (const [receiver, expected] of [
   ['receiver = factory()', true],
   ['receiver = { at: own }', false],
   ['receiver ||= [1]', false],
-]) runBoth(`closed instance callers classify the installed argument value/${ receiver }`,
-  `let receiver, other; const holder = {}; function read({ at }) {} read(${ receiver });`, (parser, program, label) => {
+]) runBoth(
+  `closed instance callers classify the installed argument value/${ receiver }`,
+  `let receiver, other; const holder = {}; function read({ at }) {} read(${ receiver });`,
+  (parser, program, label) => {
     const leafPatternPath = parser.pickPath(program, 'ObjectPattern');
     const callPath = parser.pickPath(program, 'CallExpression', path => path.node.callee.name === 'read');
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     const before = JSON.stringify(program.node);
     const plan = buildParameterArgumentSynthPlan({
-      leafPatternPath, adapter,
+      leafPatternPath,
+      adapter,
       meta: { kind: 'property', object: null, key: 'at', placement: null },
       resolvePure: meta => meta.key === 'at' ? { kind: 'instance', entry: 'instance/at', hintName: 'at' } : null,
       parameterCallSites: () => [{ callPath, argIndex: 0, pairing: { args: callPath.node.arguments } }],
@@ -650,11 +739,11 @@ for (const [receiver, expected] of [
       check(`${ label } consumes the argument once`, plan.targets[0].receiverNode, callPath.node.arguments[0]);
       check(`${ label } needs no activation before its sole read`, !!plan.targets[0].localMemo, false);
       check(`${ label } uses a data slot before binding`, plan.targets[0].tree.entries[0].deferred, false);
-      check(`${ label } preserves a possibly nullish installed value`,
-        !!plan.targets[0].preserveNullishReceiver, true);
+      check(`${ label } preserves a possibly nullish installed value`, !!plan.targets[0].preserveNullishReceiver, true);
     }
     check(`${ label } read-only question`, JSON.stringify(program.node), before);
-  });
+  },
+);
 
 // A sole quiet read can move to its argument; real work in between retains the lazy slot.
 for (const [source, index, deferred] of [
@@ -687,7 +776,9 @@ for (const [source, index, deferred] of [
   ['function read({ [(effect(), "at")]: at }) {} read([1]);', 0, true],
   ['function read({ before = effect(), row: { at } }) {} read({ row: [1] });', 0, true],
 ]) runBoth(
-  `instance data slots respect their source evaluation window/${ source }`, source, (parser, program, label) => {
+  `instance data slots respect their source evaluation window/${ source }`,
+  source,
+  (parser, program, label) => {
     const leafPatternPath = parser.pickPath(program, 'ObjectPattern', path => path.node.properties
       .some(prop => (prop.value?.left ?? prop.value)?.name === 'at'));
     const callPath = parser.pickPath(program, parser.name === 'babel' && source.includes('read?.(')
@@ -695,7 +786,8 @@ for (const [source, index, deferred] of [
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     const before = JSON.stringify(program.node);
     const plan = buildParameterArgumentSynthPlan({
-      leafPatternPath, adapter,
+      leafPatternPath,
+      adapter,
       meta: { kind: 'property', object: null, key: 'at', placement: null },
       resolvePure: meta => meta.key === 'at' ? { kind: 'instance', entry: 'instance/at', hintName: 'at' } : null,
       parameterCallSites: () => [{ callPath, argIndex: index, pairing: { args: callPath.node.arguments } }],
@@ -720,11 +812,13 @@ for (const [source, deferred] of [
     .some(prop => prop.value?.name === 'at'));
   const callPath = parser.pickPath(program, 'CallExpression', path => path.node.callee.name === 'read');
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
-    method: 'usage-pure', isEntryAvailable: () => true,
+    method: 'usage-pure',
+    isEntryAvailable: () => true,
   });
   const before = JSON.stringify(program.node);
   const plan = buildParameterArgumentSynthPlan({
-    leafPatternPath, adapter,
+    leafPatternPath,
+    adapter,
     meta: { kind: 'property', object: null, key: 'at', placement: null },
     resolvePure: meta => meta.key === 'at' ? { kind: 'instance', entry: 'instance/at', hintName: 'at' } : null,
     parameterCallSites: () => [{ callPath, argIndex: 0, pairing: { args: callPath.node.arguments } }],
@@ -738,29 +832,40 @@ for (const [nested, deferred] of [
   ['{ at = effect() }', false],
   ['{ 0: missing = effect(), at }', true],
   ['{ at, flat }', false],
-]) runBoth(`a nested default keeps the method read in its own pattern/${ nested }`,
-  `export function read({ prototype: ${ nested } } = Array) {}`, (parser, program, label) => {
+]) runBoth(
+  `a nested default keeps the method read in its own pattern/${ nested }`,
+  `export function read({ prototype: ${ nested } } = Array) {}`,
+  (parser, program, label) => {
     const leafPatternPath = parser.pickPath(program, 'ObjectPattern', path => path.node.properties
       .some(prop => (prop.value?.left ?? prop.value)?.name === 'at'));
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     const plan = buildNestedParamSynthPlan({
-      leafPatternPath, adapter,
+      leafPatternPath,
+      adapter,
       meta: { kind: 'property', object: null, key: 'at', placement: null },
       resolvePure: meta => meta.key === 'at' || meta.key === 'flat'
         ? { kind: 'instance', entry: `instance/${ meta.key }`, hintName: meta.key } : null,
     });
     check(`${ label } keeps the mirror`, plan?.targets?.length, 1);
-    check(`${ label } orders the nested read`, plan?.targets?.[0].tree.entries[0].child.entries
-      .find(entry => entry.key === 'at').deferred, deferred);
-  });
+    check(
+      `${ label } orders the nested read`,
+      plan?.targets?.[0].tree.entries[0].child.entries
+        .find(entry => entry.key === 'at').deferred,
+      deferred,
+    );
+  },
+);
 
-runBoth('a served prototype leaf default does not defer the next method',
-  'export function read({ prototype: { at = effect(), flat } } = Array) {}', (parser, program, label) => {
+runBoth(
+  'a served prototype leaf default does not defer the next method',
+  'export function read({ prototype: { at = effect(), flat } } = Array) {}',
+  (parser, program, label) => {
     const leafPatternPath = parser.pickPath(program, 'ObjectPattern', path => path.node.properties
       .some(prop => (prop.value?.left ?? prop.value)?.name === 'at'));
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     const plan = buildNestedParamSynthPlan({
-      leafPatternPath, adapter,
+      leafPatternPath,
+      adapter,
       meta: { kind: 'property', object: null, key: 'at', placement: null },
       resolvePure: meta => meta.key === 'at' || meta.key === 'flat'
         ? { kind: 'instance', entry: `instance/${ meta.key }`, hintName: meta.key } : null,
@@ -768,13 +873,16 @@ runBoth('a served prototype leaf default does not defer the next method',
     const entries = plan?.targets?.[0].tree.entries[0].child.entries;
     check(`${ label } reads the first method before its own default`, entries?.find(entry => entry.key === 'at').deferred, false);
     check(`${ label } reads the next method after the defined helper value`, entries?.find(entry => entry.key === 'flat').deferred, false);
-  });
+  },
+);
 
 for (const [source, family] of [
   ['const left = [1]; const right = [2];', 'Array'],
   ["const left = [1]; const right = '';", 'generic'],
-]) runBoth(`a selected instance argument is consumed whole/${ family }`,
-  `${ source } const flag = Date.now() > 0; (({ at }) => at)(flag ? left : right);`, (parser, program, label) => {
+]) runBoth(
+  `a selected instance argument is consumed whole/${ family }`,
+  `${ source } const flag = Date.now() > 0; (({ at }) => at)(flag ? left : right);`,
+  (parser, program, label) => {
     const leafPatternPath = parser.pickPath(program, 'ObjectPattern');
     const callPath = parser.pickPath(program, 'CallExpression', path => path.node.callee.type === 'ArrowFunctionExpression'
       || path.node.callee.type === 'ParenthesizedExpression');
@@ -790,7 +898,8 @@ for (const [source, family] of [
     check(`${ label } has one conditional target`, plan?.targets?.length, 1);
     check(`${ label } keeps the conditional whole`, plan?.targets?.[0].node.type, 'ConditionalExpression');
     check(`${ label } selects the shared family`, plan?.targets?.[0].tree.entries[0].child.entry, `${ family }/instance/at`);
-  });
+  },
+);
 
 // A nested parameter default dispatches on its receiver value, including a bound array literal.
 // The supplied arm stays in the native pattern; knowing the default does not close its callers.
@@ -808,8 +917,10 @@ for (const [declarations, parameter, family, patchedConstructor] of [
   ['const String = function () { return [1, 2]; }; const arr = new String();', '[{ at }] = [arr]', 'generic'],
   ['const arr = new Object([1, 2]);', '[{ at }] = [arr]', 'generic'],
   ['const arr = new Array(1, 2);', '[{ at }] = [arr]', 'generic', 'Array'],
-]) runBoth(`a bound nested default keeps its instance family/${ declarations }/${ parameter }`,
-  `${ declarations } export function read(${ parameter }) { return at; }`, (parser, program, label) => {
+]) runBoth(
+  `a bound nested default keeps its instance family/${ declarations }/${ parameter }`,
+  `${ declarations } export function read(${ parameter }) { return at; }`,
+  (parser, program, label) => {
     const leafPatternPath = parser.pickPath(program, 'ObjectPattern');
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     const plan = buildNestedParamSynthPlan({
@@ -823,10 +934,10 @@ for (const [declarations, parameter, family, patchedConstructor] of [
         ? { kind: 'instance', entry: `${ meta.object ?? 'generic' }/instance/at`, hintName: 'at' } : null,
     });
     check(`${ label } mirrors the known default alone`, plan?.targets?.length, 1);
-    check(`${ label } keeps the receiver family`, plan?.targets?.[0].tree.entries[0].child.entry,
-      `${ family }/instance/at`);
+    check(`${ label } keeps the receiver family`, plan?.targets?.[0].tree.entries[0].child.entry, `${ family }/instance/at`);
     check(`${ label } replaces only the default receiver`, plan?.targets?.[0].node?.name, 'arr');
-  });
+  },
+);
 
 for (const [name, source, deferred] of [
   ['quiet surface', 'export function read({ at, flat } = Array.prototype) {}', false],
@@ -860,7 +971,9 @@ for (const backed of [false, true]) for (const key of ['undefined', 'NaN', 'Infi
       .some(prop => prop.key?.name === 'of'));
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     const plan = buildNestedParamSynthPlan({
-      leafPatternPath, adapter, meta: { kind: 'property', object: 'Array', key: 'of', placement: 'static' },
+      leafPatternPath,
+      adapter,
+      meta: { kind: 'property', object: 'Array', key: 'of', placement: 'static' },
       resolvePure: meta => backed && meta.kind === 'global' && meta.name === 'globalThis'
         ? { kind: 'global', entry: 'global-this', hintName: 'globalThis' }
         : meta.key === 'of' ? { kind: 'static', entry: 'array/of', hintName: 'of' } : null,
@@ -926,7 +1039,8 @@ for (const [method, ownDefault] of [['at', true], ['flat', false]]) runBoth(
     check(`${ label } mirrors the realm arm`, !!prototype, true);
     check(`${ label } reads the prototype method eagerly`, prototype?.entries[0].deferred, false);
     check(`${ label } needs no activation`, !!target?.localMemo, false);
-  });
+  },
+);
 
 // Whole receiver capture keeps open callers and quiet closed callers on the ordinary body renderer.
 // Parameter reads and later binding work retain their original parameter environment.
@@ -1025,8 +1139,11 @@ for (const [name, source, accepted, padding = false, goal = 'module', siblingCla
   ['later binding through earlier closure', 'export function read(probe = () => tail, { at } = { get at() { return probe(); } }, tail) { return at; }', false],
   ['later binding write through earlier closure', 'export function read(probe = () => tail = 7, { at } = { get at() { return probe(); } }, tail) { return at; }', false],
   ['later binding update through earlier closure', 'export function read(probe = () => ++tail, { at } = { get at() { return probe(); } }, tail) { return at; }', false],
-  ['later binding pattern write through earlier closure',
-    'export function read(probe = () => ({ x: tail } = { x: 7 }), { at } = { get at() { return probe(); } }, tail) { return at; }', false],
+  [
+    'later binding pattern write through earlier closure',
+    'export function read(probe = () => ({ x: tail } = { x: 7 }), { at } = { get at() { return probe(); } }, tail) { return at; }',
+    false,
+  ],
   ['later binding through receiver getter', 'export function read({ at } = { get at() { return tail; } }, tail) { return at; }', false],
   ['initialized earlier binding', 'export function read(earlier = 7, { at } = { get at() { return earlier; } }, tail) { return at; }', true],
   ['later binding as a property name', 'export function read({ at } = { tail: 7, at: 9 }, tail) { return at; }', true],
@@ -1043,10 +1160,12 @@ for (const [name, source, accepted, padding = false, goal = 'module', siblingCla
     || prop.value?.left?.name === 'at'));
   const property = pattern.get('properties').find(path => path.node.value?.name === 'at' || path.node.value?.left?.name === 'at');
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
-    method: 'usage-pure', collectBindingReferences: parser.makeResolver().collectBindingReferences,
+    method: 'usage-pure',
+    collectBindingReferences: parser.makeResolver().collectBindingReferences,
   });
   const options = {
-    propPath: property, adapter,
+    propPath: property,
+    adapter,
     resolvePure: meta => ['at', 'flat'].includes(meta.key) ? { kind: 'instance', entry: `instance/${ meta.key }` } : null,
   };
   const before = JSON.stringify(program.node);
@@ -1054,7 +1173,8 @@ for (const [name, source, accepted, padding = false, goal = 'module', siblingCla
   check(`${ label } admission`, !!plan, accepted);
   check(`${ label } is speculative`, JSON.stringify(program.node), before);
   check(`${ label } global keeps the source parameter`, planParameterInstanceExtraction({
-    ...options, adapter: { ...adapter, method: 'usage-global' },
+    ...options,
+    adapter: { ...adapter, method: 'usage-global' },
   }), null);
   if (!accepted || !plan) return;
   check(`${ label } pads only observable sloppy arguments`, plan.paddingRequired, padding);
@@ -1064,24 +1184,28 @@ for (const [name, source, accepted, padding = false, goal = 'module', siblingCla
   checkDeep(`${ label } rendering does not mutate source keys`, [...plan.keys].map(([prop]) => prop.node.key), sourceKeys);
   for (const { path, node } of rendered.keys) {
     check(`${ label } a moved key is a proven string`, node.type, 'Literal');
-    check(`${ label } a moved key keeps its source answer`, node.value,
-      [...plan.keys].find(([prop]) => prop.node.key === path.node)?.[1]);
+    check(`${ label } a moved key keeps its source answer`, node.value, [...plan.keys].find(([prop]) => prop.node.key === path.node)?.[1]);
   }
   check(`${ label } body declaration remains mutable`, rendered.declaration.kind, 'let');
   check(`${ label } keeps the property node for its source receiver fact`, subtreeContainsNode(rendered.declaration, property.node), true);
   check(`${ label } keeps the source receiver default`, rendered.head.right, plan.root.right);
-  checkDeep(`${ label } preserves the receiver annotation on its parameter`,
-    (plan.root.type === 'AssignmentPattern' ? rendered.head.left : rendered.head).typeAnnotation ?? null, plan.pattern.typeAnnotation ?? null);
+  checkDeep(
+    `${ label } preserves the receiver annotation on its parameter`,
+    (plan.root.type === 'AssignmentPattern' ? rendered.head.left : rendered.head).typeAnnotation ?? null,
+    plan.pattern.typeAnnotation ?? null,
+  );
   if (plan.pattern.typeAnnotation) {
     const head = rendered.head.left ?? rendered.head;
     check(`${ label } parameter and body do not share a mutable annotation`, head.typeAnnotation !== plan.pattern.typeAnnotation, true);
   }
   check(`${ label } pads without allocating rest`, rendered.padding?.type, padding ? 'AssignmentPattern' : undefined);
   check(`${ label } disabled properties keep the source parameter`, planParameterInstanceExtraction({
-    ...options, isDisabledProp: () => true,
+    ...options,
+    isDisabledProp: () => true,
   }), null);
   check(`${ label } a disabled leaf can ride only a sibling claim`, !!planParameterInstanceExtraction({
-    ...options, isDisabledProp: node => node === property.node,
+    ...options,
+    isDisabledProp: node => node === property.node,
   }), siblingClaim);
 }, undefined, goal);
 
@@ -1092,7 +1216,9 @@ for (const param of ['@dec { at }: number[]', '@dec { at }: number[] = []']) {
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     const before = JSON.stringify(program.node);
     check(`${ label } leaves the decorated binding in the parameter list`, !!planParameterInstanceExtraction({
-      propPath, adapter, resolvePure: () => ({ kind: 'instance', entry: 'array/at' }),
+      propPath,
+      adapter,
+      resolvePure: () => ({ kind: 'instance', entry: 'array/at' }),
     }), false);
     check(`${ label } keeps decorator site and annotation`, JSON.stringify(program.node), before);
   }, ['decorators-legacy']);
@@ -1102,7 +1228,8 @@ for (const param of ['@dec { at }: number[]', '@dec { at }: number[] = []']) {
 // Both emitters revisit the same source pattern after replacing or removing earlier expressions.
 for (const tail of ['tail', 'tail = {}', '...tail']) for (const expression of ['tail', 'tail = 7', '++tail', '({ x: tail } = { x: 7 })']) {
   for (const edit of ['replace body', 'remove default', 'rename target', 'move expression to body', 'reparent pattern']) {
-    runBoth(`parameter body receiver warm edit/${ tail }/${ expression }/${ edit }`,
+    runBoth(
+      `parameter body receiver warm edit/${ tail }/${ expression }/${ edit }`,
       `export function read(probe = () => (${ expression }), shadow = (tail => tail)(1), { at }, ${ tail }) { return at; } function other(a, b, replacement, tail) {}`,
       (parser, program, label) => {
         const pattern = parser.pickPath(program, 'ObjectPattern', path => path.node.properties.some(prop => prop.value?.name === 'at'));
@@ -1144,7 +1271,8 @@ for (const tail of ['tail', 'tail = {}', '...tail']) for (const expression of ['
           }
         }
         check(`${ label } serves the unchanged pattern after the dependency is retired`, !!withCanonQuestion(() => planParameterInstanceExtraction(options)), true);
-      });
+      },
+    );
   }
 }
 
@@ -1157,14 +1285,20 @@ for (const [kind, expression, expected] of [
   ['assignment value', '({ [tail]: (tail = 7) })', false],
   ['update value', '({ [tail]: ++tail })', false],
   ['destructuring value', '({ [tail]: ({ x: tail } = { x: 7 }) })', false],
-]) runBoth(`parameter body receiver warm key role/${ kind }`,
-  `export function read(probe = () => (${ expression }), { at }, tail) { return at; }`, (parser, program, label) => {
+]) runBoth(
+  `parameter body receiver warm key role/${ kind }`,
+  `export function read(probe = () => (${ expression }), { at }, tail) { return at; }`,
+  (parser, program, label) => {
     const pattern = parser.pickPath(program, 'ObjectPattern', path => path.node.properties.some(prop => prop.value?.name === 'at'));
-    const computed = parser.pickPath(program, kind === 'member key' ? 'MemberExpression' : parser.name === 'babel' ? 'ObjectProperty' : 'Property',
-      path => path.node.computed);
+    const computed = parser.pickPath(
+      program,
+      kind === 'member key' ? 'MemberExpression' : parser.name === 'babel' ? 'ObjectProperty' : 'Property',
+      path => path.node.computed,
+    );
     function makeAdapter() {
       return (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
-        method: 'usage-pure', collectBindingReferences: parser.makeResolver().collectBindingReferences,
+        method: 'usage-pure',
+        collectBindingReferences: parser.makeResolver().collectBindingReferences,
       });
     }
     const adapter = makeAdapter();
@@ -1177,13 +1311,15 @@ for (const [kind, expression, expected] of [
     check(`${ label } keeps the exact source key node`, computed.node.key ?? computed.node.property, key);
     check(`${ label } fresh query follows the current role`, !!withCanonQuestion(() => planParameterInstanceExtraction({ ...options, adapter: makeAdapter() })), expected);
     check(`${ label } warm query follows the current role`, !!withCanonQuestion(() => planParameterInstanceExtraction(options)), expected);
-  });
+  },
+);
 
 // Rebuilding scope can shadow a live parameter dependency without replacing its source node.
 // Refusals follow the current program context; selective crawls keep the same binding answers.
 for (const edit of ['add parameter', 'rename parameter']) {
   for (const crawl of ['program and current path', 'function and current path', 'arrow scope', 'arrow and current path']) {
-    runBoth(`parameter dependency scope refresh/${ edit }/${ crawl }`,
+    runBoth(
+      `parameter dependency scope refresh/${ edit }/${ crawl }`,
       `export function read(probe = (${ edit === 'rename parameter' ? 'local' : '' }) => tail, shadow = (tail => tail)(1), { at }, tail, pad) { return at; }`,
       (parser, program, label) => {
         const pattern = parser.pickPath(program, 'ObjectPattern');
@@ -1192,7 +1328,8 @@ for (const edit of ['add parameter', 'rename parameter']) {
         const witness = arrow.node.body;
         function makeAdapter() {
           return (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
-            method: 'usage-pure', collectBindingReferences: parser.makeResolver().collectBindingReferences,
+            method: 'usage-pure',
+            collectBindingReferences: parser.makeResolver().collectBindingReferences,
           });
         }
         const adapter = makeAdapter();
@@ -1213,19 +1350,22 @@ for (const edit of ['add parameter', 'rename parameter']) {
         check(`${ label } current binding is the inner parameter`, bindingLoopAnchor(currentRead.scope.getBinding('tail')).decl, arrow.node.params[0]);
         check(`${ label } warm adapter follows the current binding`, !!withCanonQuestion(() => planParameterInstanceExtraction(options)), true);
         check(`${ label } fresh adapter follows the current binding`, !!withCanonQuestion(() => planParameterInstanceExtraction({ ...options, adapter: makeAdapter() })), true);
-      });
+      },
+    );
   }
 }
 
 // Moving the receiver after a dependency keeps that binding initialized before its getter.
-runBoth('parameter dependency moves before the receiver',
+runBoth(
+  'parameter dependency moves before the receiver',
   'export function read(probe = () => tail, shadow = (tail => tail)(1), { at }, tail, pad) { return at; }',
   (parser, program, label) => {
     const pattern = parser.pickPath(program, 'ObjectPattern');
     const fn = pattern.parentPath;
     const resolver = parser.makeResolver();
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
-      method: 'usage-pure', collectBindingReferences: resolver.collectBindingReferences,
+      method: 'usage-pure',
+      collectBindingReferences: resolver.collectBindingReferences,
     });
     const options = { propPath: pattern.get('properties')[0], adapter, resolvePure: () => ({ kind: 'instance', entry: 'instance/at' }) };
     check(`${ label } refuses the future binding dependency`, withCanonQuestion(() => planParameterInstanceExtraction(options)), null);
@@ -1234,14 +1374,16 @@ runBoth('parameter dependency moves before the receiver',
     program.scope.crawl();
     check(`${ label } keeps the same pattern node`, options.propPath.parentPath.node, pattern.node);
     check(`${ label } admits the already initialized binding`, !!withCanonQuestion(() => planParameterInstanceExtraction(options)), true);
-  });
+  },
+);
 
 // A selective crawl can introduce a later-parameter dependency without a new Program path.
 for (const expression of ['tail', 'tail = 7', '++tail', '({ x: tail } = { x: 7 })']) {
   for (const edit of ['rename inner parameter', 'rename body target']) {
     for (const crawl of expression === 'tail' ? ['arrow scope', 'program and current path'] : ['arrow scope']) {
       const body = edit === 'rename inner parameter' ? expression : expression.replaceAll('tail', 'outer');
-      runBoth(`parameter dependency introduced after admission/${ expression }/${ edit }/${ crawl }`,
+      runBoth(
+        `parameter dependency introduced after admission/${ expression }/${ edit }/${ crawl }`,
         `export function read(probe = (${ edit === 'rename inner parameter' ? 'tail' : '' }) => ${ body }, shadow = (tail => tail)(1), { at }, tail, pad) { return at; }`,
         (parser, program, label) => {
           const pattern = parser.pickPath(program, 'ObjectPattern', path => path.node.properties.some(prop => prop.value?.name === 'at'));
@@ -1249,7 +1391,8 @@ for (const expression of ['tail', 'tail = 7', '++tail', '({ x: tail } = { x: 7 }
           const arrow = fn.get('params')[0].get('right');
           function makeAdapter() {
             return (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
-              method: 'usage-pure', collectBindingReferences: parser.makeResolver().collectBindingReferences,
+              method: 'usage-pure',
+              collectBindingReferences: parser.makeResolver().collectBindingReferences,
             });
           }
           const adapter = makeAdapter();
@@ -1267,13 +1410,15 @@ for (const expression of ['tail', 'tail = 7', '++tail', '({ x: tail } = { x: 7 }
           check(`${ label } native binding now reaches the later parameter`, bindingLoopAnchor(currentArrow.scope.getBinding('tail')).decl, fn.node.params[3]);
           check(`${ label } warm adapter refuses the new dependency`, !!withCanonQuestion(() => planParameterInstanceExtraction(options)), false);
           check(`${ label } fresh adapter refuses the new dependency`, !!withCanonQuestion(() => planParameterInstanceExtraction({ ...options, adapter: makeAdapter() })), false);
-        });
+        },
+      );
     }
   }
 }
 
 // Current native references join the source census once per binding and read-only question.
-for (const width of [16, 32]) runBoth(`current reference merge width/${ width }`,
+for (const width of [16, 32]) runBoth(
+  `current reference merge width/${ width }`,
   `export function read(tail) { return [${ Array.from({ length: width }, () => 'tail').join(', ') }]; }`,
   (parser, program, label) => {
     const fn = parser.pickPath(program, 'FunctionDeclaration');
@@ -1298,10 +1443,12 @@ for (const width of [16, 32]) runBoth(`current reference merge width/${ width }`
     check(`${ label } merges the current native set at most once`, iterations <= 1, true);
     withCanonQuestion(() => resolver.collectBindingReferences(anchor, 'tail'));
     check(`${ label } later questions can observe a new native set`, iterations, Array.isArray(raw.references) ? 2 : 0);
-  });
+  },
+);
 
 // Census source extras can retain a former key read; its current literal role owns no binding use.
-runBoth('parameter dependency cold census follows a changed key role',
+runBoth(
+  'parameter dependency cold census follows a changed key role',
   'export function read(probe = () => ({ [tail]: 1 }), shadow = (tail => tail)(1), { at }, tail) { return at; }',
   (parser, program, label) => {
     const pattern = parser.pickPath(program, 'ObjectPattern');
@@ -1309,7 +1456,8 @@ runBoth('parameter dependency cold census follows a changed key role',
     const [property] = peelTransparentWrapperPath(arrow.get('body')).get('properties');
     function makeAdapter() {
       return (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
-        method: 'usage-pure', collectBindingReferences: parser.makeResolver().collectBindingReferences,
+        method: 'usage-pure',
+        collectBindingReferences: parser.makeResolver().collectBindingReferences,
       });
     }
     const options = { propPath: pattern.get('properties')[0], adapter: makeAdapter(), resolvePure: () => ({ kind: 'instance', entry: 'instance/at' }) };
@@ -1318,7 +1466,8 @@ runBoth('parameter dependency cold census follows a changed key role',
     arrow.scope.crawl();
     check(`${ label } warm adapter ignores the retired value-position read`, !!withCanonQuestion(() => planParameterInstanceExtraction(options)), true);
     check(`${ label } fresh adapter ignores the same name-literal key`, !!withCanonQuestion(() => planParameterInstanceExtraction({ ...options, adapter: makeAdapter() })), true);
-  });
+  },
+);
 
 // A served method on a pristine constructor prototype cannot run its leaf default.
 // Other defaults remain an ordering barrier, including for well-known symbol reads.
@@ -1336,13 +1485,20 @@ for (const [name, source, mode, expected] of [
   ['instance receiver default', 'export function read({ at = effect(), flat } = Array.prototype) {}', 'served', [true, true]],
   ['literal receiver default', 'export function read({ at = effect(), flat } = []) {}', 'served', [true, true]],
   ['receiver closure prefix', 'let probe; export function read({ prototype: { at = effect(), flat } } = (probe = () => at, Array)) {}', 'served', [true, true]],
-  ['earlier parameter closure',
-    'export function read(probe = () => at, { prototype: { at = effect(), flat } } = Array) {}', 'served', [true, true]],
+  [
+    'earlier parameter closure',
+    'export function read(probe = () => at, { prototype: { at = effect(), flat } } = Array) {}',
+    'served',
+    [true, true],
+  ],
   ['native default before symbol', 'export function read({ prototype: { missing = effect(), at, [Symbol.iterator]: iterator } } = Array) {}', 'served', [false, true, true]],
   ['served default before symbol', 'export function read({ prototype: { at = effect(), [Symbol.iterator]: iterator, flat } } = Array) {}', 'served', [false, false, false]],
-  ['native default after served',
+  [
+    'native default after served',
     'export function read({ prototype: { at = effect(), missing = other(), [Symbol.iterator]: iterator, flat } } = Array) {}',
-    'served', [false, false, true, true]],
+    'served',
+    [false, false, true, true],
+  ],
   ['excluded default before symbol', 'export function read({ prototype: { at = effect(), [Symbol.iterator]: iterator, flat } } = Array) {}', 'excluded', [false, true, true]],
 ]) runBoth(`prototype default settlement/${ name }`, source, (parser, program, label) => {
   const leafPatternPath = parser.pickPath(program, 'ObjectPattern', path => path.node.properties
@@ -1351,7 +1507,9 @@ for (const [name, source, mode, expected] of [
   if (mode === 'mutated') adapter.isMutatedStatic = (object, key) => object === 'Array.prototype' && key === 'at';
   const before = JSON.stringify(program.node);
   const plan = buildNestedParamSynthPlan({
-    leafPatternPath, adapter, allowFlatInstanceDefault: true,
+    leafPatternPath,
+    adapter,
+    allowFlatInstanceDefault: true,
     meta: { kind: 'property', object: null, key: 'flat', placement: null },
     resolvePure: meta => meta.kind === 'global' && meta.name === 'globalThis'
       ? { kind: 'global', entry: 'global-this', hintName: 'globalThis' }
@@ -1380,10 +1538,12 @@ runBoth('mixed caller reads only the safe prefix', `
   const leafPatternPath = parser.pickPath(program, 'ObjectPattern');
   const callPath = parser.pickPath(program, 'CallExpression', path => path.node.callee.name === 'read');
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
-    method: 'usage-pure', isEntryAvailable: () => true,
+    method: 'usage-pure',
+    isEntryAvailable: () => true,
   });
   const plan = buildParameterArgumentSynthPlan({
-    leafPatternPath, adapter,
+    leafPatternPath,
+    adapter,
     meta: { kind: 'property', object: null, key: 'at', placement: null },
     resolvePure: meta => meta.key === 'at' || meta.key === 'flat'
       ? { kind: 'instance', entry: `instance/${ meta.key }`, hintName: meta.key } : null,
@@ -1408,10 +1568,12 @@ for (const [source, deferred] of [
   const callPath = parser.pickPath(program, 'CallExpression', path => path.node.callee.name === 'read'
     || path.node.callee.type === 'ArrowFunctionExpression' || path.node.callee.type === 'ParenthesizedExpression');
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
-    method: 'usage-pure', isEntryAvailable: () => true,
+    method: 'usage-pure',
+    isEntryAvailable: () => true,
   });
   const plan = buildParameterArgumentSynthPlan({
-    leafPatternPath, adapter,
+    leafPatternPath,
+    adapter,
     meta: { kind: 'property', object: null, key: 'flat', placement: null },
     resolvePure: meta => meta.key === 'at' || meta.key === 'flat'
       ? { kind: 'instance', entry: `instance/${ meta.key }`, hintName: meta.key } : null,
@@ -1433,21 +1595,26 @@ for (const [name, source, expected] of [
     .some(prop => prop.value?.name === 'flat'));
   const callPath = parser.pickPath(program, 'CallExpression', path => path.node.callee.name === 'read');
   const baseAdapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
-    method: 'usage-pure', isEntryAvailable: () => true,
+    method: 'usage-pure',
+    isEntryAvailable: () => true,
   });
   const adapter = name === 'visible iterator replacement' ? {
     ...baseAdapter,
     isMutatedStatic: (owner, key) => owner === 'Array.prototype' && key === 'Symbol.iterator',
   } : baseAdapter;
   const plan = buildParameterArgumentSynthPlan({
-    leafPatternPath, adapter,
+    leafPatternPath,
+    adapter,
     meta: { kind: 'property', object: null, key: 'flat', placement: null },
     resolvePure: meta => meta.key === 'at' || meta.key === 'flat'
       ? { kind: 'instance', entry: `instance/${ meta.key }`, hintName: meta.key } : null,
     parameterCallSites: () => [{ callPath, argIndex: 0, pairing: { args: callPath.node.arguments } }],
   });
-  check(`${ label } keeps the second receiver at its required position`,
-    plan?.targets?.[0]?.tree?.entries?.find(entry => entry.key === 'flat')?.deferred ?? null, expected);
+  check(
+    `${ label } keeps the second receiver at its required position`,
+    plan?.targets?.[0]?.tree?.entries?.find(entry => entry.key === 'flat')?.deferred ?? null,
+    expected,
+  );
 });
 
 runBoth('a missing receiver keeps its native throw', 'function read([{ at }, { flat }]) {} read([{ at: served }]);', (parser, program, label) => {
@@ -1455,10 +1622,12 @@ runBoth('a missing receiver keeps its native throw', 'function read([{ at }, { f
     .some(prop => prop.value?.name === 'flat'));
   const callPath = parser.pickPath(program, 'CallExpression', path => path.node.callee.name === 'read');
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
-    method: 'usage-pure', isEntryAvailable: () => true,
+    method: 'usage-pure',
+    isEntryAvailable: () => true,
   });
   const plan = buildParameterArgumentSynthPlan({
-    leafPatternPath, adapter,
+    leafPatternPath,
+    adapter,
     meta: { kind: 'property', object: null, key: 'flat', placement: null },
     resolvePure: meta => meta.key === 'flat'
       ? { kind: 'instance', entry: 'instance/flat', hintName: 'flat' } : null,
@@ -1475,10 +1644,12 @@ for (const [source, deferred] of [
   const leafPatternPath = parser.pickPath(program, 'ObjectPattern', path => path.node.properties
     .some(prop => prop.value?.name === 'flat'));
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
-    method: 'usage-pure', isEntryAvailable: () => true,
+    method: 'usage-pure',
+    isEntryAvailable: () => true,
   });
   const plan = buildNestedParamSynthPlan({
-    leafPatternPath, adapter,
+    leafPatternPath,
+    adapter,
     meta: { kind: 'property', object: null, key: 'flat', placement: null },
     resolvePure: meta => meta.key === 'flat'
       ? { kind: 'instance', entry: 'instance/flat', hintName: 'flat' } : null,
@@ -1507,7 +1678,8 @@ for (const [name, source, expected] of [
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
   const before = JSON.stringify(program.node);
   const plan = planParameterInstanceExtraction({
-    propPath: property, adapter,
+    propPath: property,
+    adapter,
     resolvePure: meta => meta.object === 'Object' && meta.key === 'entries'
       ? { kind: 'static', entry: 'object/entries' }
       : ['entries', 'at'].includes(meta.key) ? { kind: 'instance', entry: `instance/${ meta.key }` } : null,
@@ -1516,7 +1688,8 @@ for (const [name, source, expected] of [
   check(`${ label } admission`, !!plan, expected);
   check(`${ label } is speculative`, JSON.stringify(program.node), before);
   const options = {
-    propPath: property, adapter,
+    propPath: property,
+    adapter,
     resolvePure: meta => meta.object === 'Object' && meta.key === 'entries'
       ? { kind: 'static', entry: 'object/entries' }
       : ['entries', 'at'].includes(meta.key) ? { kind: 'instance', entry: `instance/${ meta.key }` } : null,
@@ -1529,7 +1702,10 @@ for (const [name, source, expected] of [
     return receiverPattern.get('properties').map(prop => {
       const meta = buildDestructureLeafMeta({
         descriptor: classifyDestructureLeafHost({ objectPattern: receiverPattern }),
-        key: prop.node.key.name, adapter: receiverAdapter, resolvePure: options.resolvePure, parameterCallSites: callerSites,
+        key: prop.node.key.name,
+        adapter: receiverAdapter,
+        resolvePure: options.resolvePure,
+        parameterCallSites: callerSites,
       });
       return Object.fromEntries(['kind', 'object', 'key', 'placement', 'guardedAliasHint', 'guardOnly', 'fromFallback', 'parameterArgumentsOnly']
         .map(key => [key, meta?.[key] ?? null]));
@@ -1543,22 +1719,30 @@ for (const [name, source, expected] of [
     return freshCalls.length
       ? freshCalls.map(callPath => ({ callPath, argIndex: 0, pairing: { args: callPath.node.arguments } })) : null;
   }
-  checkDeep(`${ label } ignored planning preserves source metadata`, describe(pattern, adapter, options.parameterCallSites),
-    describe(freshPattern, freshAdapter, freshSites));
-  check(`${ label } ignored planning preserves admission`, !!planParameterInstanceExtraction(options),
-    !!planParameterInstanceExtraction({ ...options, propPath: freshPattern.get('properties')[0], adapter: freshAdapter, parameterCallSites: freshSites }));
+  checkDeep(
+    `${ label } ignored planning preserves source metadata`,
+    describe(pattern, adapter, options.parameterCallSites),
+    describe(freshPattern, freshAdapter, freshSites),
+  );
+  check(
+    `${ label } ignored planning preserves admission`,
+    !!planParameterInstanceExtraction(options),
+    !!planParameterInstanceExtraction({ ...options, propPath: freshPattern.get('properties')[0], adapter: freshAdapter, parameterCallSites: freshSites }),
+  );
 });
 
 // Each moved slot retains the original annotation and property identity. A split declaration
 // still passes one mutable receiver through the ordinary per-declarator extraction channel.
-for (const type of ['string', 'number[]']) runBoth(`body capture split annotation/${ type }`,
+for (const type of ['string', 'number[]']) runBoth(
+  `body capture split annotation/${ type }`,
   `export function read({ length, at, constructor }: ${ type }) { return [length, at, constructor]; }`,
   (parser, program, label) => {
     const pattern = parser.pickPath(program, 'ObjectPattern');
     const properties = pattern.get('properties');
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     const plan = planParameterInstanceExtraction({
-      propPath: properties[1], adapter,
+      propPath: properties[1],
+      adapter,
       resolvePure: meta => meta.key === 'at' ? { kind: 'instance', entry: 'instance/at' } : null,
     });
     const sourceKeys = [...plan.keys].map(([prop]) => prop.node.key);
@@ -1566,8 +1750,11 @@ for (const type of ['string', 'number[]']) runBoth(`body capture split annotatio
     checkDeep(`${ label } rendering does not mutate source keys`, [...plan.keys].map(([prop]) => prop.node.key), sourceKeys);
     for (const { path, node } of rendered.keys) {
       check(`${ label } a moved key is a proven string`, node.type, 'Literal');
-      check(`${ label } a moved key keeps its source answer`, node.value,
-        [...plan.keys].find(([prop]) => prop.node.key === path.node)?.[1]);
+      check(
+        `${ label } a moved key keeps its source answer`,
+        node.value,
+        [...plan.keys].find(([prop]) => prop.node.key === path.node)?.[1],
+      );
     }
     check(`${ label } one declarator per original slot`, rendered.declaration.declarations.length, 3);
     for (const [index, declaration] of rendered.declaration.declarations.entries()) {
@@ -1575,7 +1762,8 @@ for (const type of ['string', 'number[]']) runBoth(`body capture split annotatio
       check(`${ label }/${ index } preserves the leaf type hint`, declaration.id.typeAnnotation, pattern.node.typeAnnotation);
       check(`${ label }/${ index } reuses the captured receiver`, declaration.init.name, '_ref');
     }
-  });
+  },
+);
 
 // Slot mutation deopts only actual statics. A named user object remains an instance receiver
 // whose generic dispatcher preserves own custom, undefined and null values.
@@ -1598,7 +1786,8 @@ for (const [name, source, expected] of [
   const callPath = parser.pickPath(program, 'CallExpression', path => path.node.callee.name === 'read');
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
   const plan = buildParameterArgumentSynthPlan({
-    leafPatternPath, adapter,
+    leafPatternPath,
+    adapter,
     meta: { kind: 'property', object: null, key: 'entries', placement: 'static', guardedAliasHint: 'Object', guardOnly: true },
     parameterCallSites: () => [{ callPath, argIndex: 0, pairing: { args: callPath.node.arguments } }],
     resolvePure: meta => meta.object === 'Object' && meta.placement === 'static'
@@ -1645,7 +1834,8 @@ for (const [name, source, enabled, capture] of [
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
   const before = JSON.stringify(program.node);
   const plan = planParameterInstanceExtraction({
-    propPath: pattern.get('properties')[0], adapter,
+    propPath: pattern.get('properties')[0],
+    adapter,
     resolvePure: meta => enabled && meta.object === 'Array' && ['from', 'of'].includes(meta.key)
       ? { kind: 'static', entry: `array/${ meta.key }` }
       : meta.key === 'name' ? { kind: 'instance', entry: 'function/instance/name' } : null,
@@ -1662,7 +1852,8 @@ runBoth('body capture retains prior-owned siblings', 'export function read({ key
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
   const before = JSON.stringify(program.node);
   const options = {
-    propPath: owned, adapter,
+    propPath: owned,
+    adapter,
     isClaimedProp: path => path.node === owned.node,
     resolvePure: meta => meta.key === 'at' ? { kind: 'instance', entry: 'instance/at' } : null,
   };
@@ -1675,7 +1866,8 @@ runBoth('body capture retains prior-owned siblings', 'export function read({ key
 });
 
 // The same witness can stop being a future read when its binding moves earlier or its role changes.
-for (const edit of ['earlier declaration', 'literal role']) runBoth(`parameter dependency cached declaration role/${ edit }`,
+for (const edit of ['earlier declaration', 'literal role']) runBoth(
+  `parameter dependency cached declaration role/${ edit }`,
   'export function read(probe = () => tail, pad, { at }, tail, other) { return at; }',
   (parser, program, label) => {
     const pattern = parser.pickPath(program, 'ObjectPattern');
@@ -1683,7 +1875,8 @@ for (const edit of ['earlier declaration', 'literal role']) runBoth(`parameter d
     const read = fn.node.params[0].right.body;
     function makeAdapter() {
       return (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
-        method: 'usage-pure', collectBindingReferences: parser.makeResolver().collectBindingReferences,
+        method: 'usage-pure',
+        collectBindingReferences: parser.makeResolver().collectBindingReferences,
       });
     }
     const options = { propPath: pattern.get('properties')[0], adapter: makeAdapter(), resolvePure: () => ({ kind: 'instance', entry: 'instance/at' }) };
@@ -1705,16 +1898,23 @@ for (const edit of ['earlier declaration', 'literal role']) runBoth(`parameter d
       check(`${ label } actual binding now initializes first`, bindingLoopAnchor(currentRead.scope.getBinding('tail')).decl, fn.node.params[1]);
     }
     check(`${ label } warm query serves the harmless parameter`, !!withCanonQuestion(() => planParameterInstanceExtraction(options)), true);
-    check(`${ label } fresh query agrees`, !!withCanonQuestion(() => planParameterInstanceExtraction({
-      ...options, propPath: currentPattern.get('properties')[0], adapter: makeAdapter(),
-    })), true);
-  });
+    check(
+      `${ label } fresh query agrees`,
+      !!withCanonQuestion(() => planParameterInstanceExtraction({
+        ...options,
+        propPath: currentPattern.get('properties')[0],
+        adapter: makeAdapter(),
+      })),
+      true,
+    );
+  },
+);
 
-runBoth('nested body capture caches a live moved-binding refusal',
+runBoth(
+  'nested body capture caches a live moved-binding refusal',
   'export function read(probe = () => at, { row: { at } }) { return at; }',
   (parser, program, label) => {
-    const prop = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property',
-      path => path.node.value?.name === 'at');
+    const prop = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property', path => path.node.value?.name === 'at');
     const resolver = parser.makeResolver();
     let referenceQuestions = 0;
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
@@ -1730,6 +1930,7 @@ runBoth('nested body capture caches a live moved-binding refusal',
     const coldQuestions = referenceQuestions;
     check(`${ label } the warm witness keeps its refusal`, !!withCanonQuestion(() => planParameterInstanceExtraction(options)), false);
     check(`${ label } the moved leaf keeps its cached witness`, referenceQuestions, coldQuestions);
-  });
+  },
+);
 
 finish();

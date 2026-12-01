@@ -48,14 +48,17 @@ for (const pattern of [
 }
 
 for (const value of ['undefined', 'null', '[9]']) for (const caller of [false, true]) cases.push([
-  `default/${ value }/${ caller }`, `
+  `default/${ value }/${ caller }`,
+  `
     function fallback() { effects.push('default'); return [7]; }
     function read(box) {
       function use({ y: { at } = fallback() }${ caller ? '' : ' = { y: box.list }' }) { return at.call([11], 0); }
       try { return use(${ caller ? '{ y: box.list }' : '' }); } catch (error) { return error.name; }
     }
     return read({ get list() { effects.push('slot'); return ${ value }; } });
-  `, value === 'null' ? 'TypeError' : 11, value === 'undefined' ? ['slot', 'default'] : ['slot'],
+  `,
+  value === 'null' ? 'TypeError' : 11,
+  value === 'undefined' ? ['slot', 'default'] : ['slot'],
 ]);
 
 cases.push(['lazy/key-order', `
@@ -113,15 +116,19 @@ for (const depth of [1, 2]) cases.push([`lazy/imported/${ depth }`, `
   return read();
 `, 17, ['key', 'read'], 'import { source, key, reset } from \'./mirror-data.mjs\';']);
 
-for (const value of ['undefined', 'null', '[7]']) cases.push([`user-slot-default/${ value }`, `
+for (const value of ['undefined', 'null', '[7]']) cases.push([
+  `user-slot-default/${ value }`,
+  `
   Object.defineProperty(globalThis, 'userList', { configurable: true, get() { effects.push('slot'); return ${ value }; } });
   function fallback() { effects.push('default'); return [9]; }
   function use({ userList: { at, includes } = fallback(), Map: M } = globalThis, other = effects.push('later')) {
     return [at.call([7], 0), includes.call([7], 7), typeof M];
   }
   try { return use(); } catch (error) { return error.name; } finally { delete globalThis.userList; }
-`, value === 'null' ? 'TypeError' : [7, true, 'function'],
-value === 'null' ? ['slot'] : value === 'undefined' ? ['slot', 'default', 'later'] : ['slot', 'later']]);
+`,
+  value === 'null' ? 'TypeError' : [7, true, 'function'],
+  value === 'null' ? ['slot'] : value === 'undefined' ? ['slot', 'default', 'later'] : ['slot', 'later'],
+]);
 
 cases.push(['user-slot-iterations', `
   let list = [7];
@@ -197,7 +204,8 @@ for (const assign of [false, true]) cases.push([`native-binding-order/${ assign 
 // Only the outer data read is movable. Its nested getter observes the preceding
 // binding write; a real outer accessor must observe that write too.
 for (const assign of [false, true]) for (const accessor of [false, true]) cases.push([
-  `data-slot/${ assign }/${ accessor }`, `
+  `data-slot/${ assign }/${ accessor }`,
+  `
     ${ assign ? 'let C = 0, value;' : '' }
     const slot = { get x() { effects.push('inner'); return typeof C; } };
     Object.defineProperty(globalThis, 'mirrorDataSlot', { configurable: true,
@@ -207,7 +215,9 @@ for (const assign of [false, true]) for (const accessor of [false, true]) cases.
     : 'const { Set: C, mirrorDataSlot: { x: value } } = globalThis;' }
     delete globalThis.mirrorDataSlot;
     return [typeof C, value];
-  `, ['function', 'function'], accessor ? ['function', 'inner'] : ['inner'],
+  `,
+  ['function', 'function'],
+  accessor ? ['function', 'inner'] : ['inner'],
 ]);
 
 for (const prefix of ['key', 'default', 'setter']) cases.push([`data-slot-effects/${ prefix }`, `
@@ -246,25 +256,35 @@ try {
   for (const [name, body, expected, events = [], prelude = ''] of cases) {
     const source = ` ${ prelude } export const effects = []; export const r = (() => { ${ body } })();`;
     const babel = (await transformAsync(source, {
-      filename: 'input.mjs', configFile: false, babelrc: false, plugins: [[babelPlugin, OPTIONS]],
+      filename: 'input.mjs',
+      configFile: false,
+      babelrc: false,
+      plugins: [[babelPlugin, OPTIONS]],
     })).code;
     const plugin = createUnplugin(OPTIONS);
     const pre = plugin.transform(source, 'input.mjs', 'pre')?.code ?? source;
     const post = plugin.transform(pre, 'input.mjs', 'post')?.code ?? pre;
     if (name.startsWith('lazy/imported/')) {
-      check(`${ name }/stable lazy claims`, JSON.stringify(structural((await parse('input.mjs', post)).program)),
-        JSON.stringify(structural((await parse('input.mjs', pre)).program)));
+      check(
+        `${ name }/stable lazy claims`,
+        JSON.stringify(structural((await parse('input.mjs', post)).program)),
+        JSON.stringify(structural((await parse('input.mjs', pre)).program)),
+      );
     }
     for (const [host, output] of [['native', source], ['babel', babel], ['unplugin', pre], ['pre+post', post]]) {
       for (const lowered of host === 'native' ? [false] : [false, true]) {
         const code = lowered ? (await lower(output, {
-          jsc: { parser: { syntax: 'ecmascript' }, target: 'es2015' }, module: { type: 'es6' },
+          jsc: { parser: { syntax: 'ecmascript' }, target: 'es2015' },
+          module: { type: 'es6' },
         })).code : output;
         const file = path.join(DIR, `case-${ index++ }.mjs`);
         await fs.outputFile(file, code);
         for (const strip of host === 'native' ? [false] : [false, true]) {
-          check(`${ name }/${ host }/${ lowered }/${ strip }`, await runInWorker(file, { strip }),
-            `OK|${ JSON.stringify(expected) }|${ JSON.stringify(events) }`);
+          check(
+            `${ name }/${ host }/${ lowered }/${ strip }`,
+            await runInWorker(file, { strip }),
+            `OK|${ JSON.stringify(expected) }|${ JSON.stringify(events) }`,
+          );
         }
       }
     }

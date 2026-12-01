@@ -1,6 +1,9 @@
 // A source write needs its own lexical scope, not a path index over every sibling body.
 import {
-  buildOwnerWritePathIndex, ownerSourceWritePath, ownerWritePathIndex, synthHoistedBinding,
+  buildOwnerWritePathIndex,
+  ownerSourceWritePath,
+  ownerWritePathIndex,
+  synthHoistedBinding,
 } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
 import { adapters, createChecker } from './harness.mjs';
 
@@ -54,8 +57,13 @@ for (const parser of adapters) {
   const statements = owner.get('body').get('body');
   const block = statements[0].get('body');
   const targets = [
-    block[1].get('declarations')[0], block[2].get('expression'), block[3].get('expression'),
-    statements[1], statements[2], statements[3], statements[3].get('body').get('body')[0].get('expression'),
+    block[1].get('declarations')[0],
+    block[2].get('expression'),
+    block[3].get('expression'),
+    statements[1],
+    statements[2],
+    statements[3],
+    statements[3].get('body').get('body')[0].get('expression'),
   ];
   const found = targets.map(path => ownerSourceWritePath(owner, path.node));
   const scopes = found.map(path => path.scope);
@@ -72,8 +80,11 @@ for (const parser of adapters) {
   const [foreign] = second.get('body').get('body')[0].get('declarations');
   check(`${ parser.name }/a neighbouring owner is not searched`, ownerSourceWritePath(first, foreign.node) === null, true);
   // Native traversals differ on visiting their root; retain their indexed answer.
-  check(`${ parser.name }/owner lookup keeps the traversal contract`,
-    ownerSourceWritePath(first, first.node)?.node ?? null, buildOwnerWritePathIndex(first).get(first.node)?.node ?? null);
+  check(
+    `${ parser.name }/owner lookup keeps the traversal contract`,
+    ownerSourceWritePath(first, first.node)?.node ?? null,
+    buildOwnerWritePathIndex(first).get(first.node)?.node ?? null,
+  );
 
   const spanless = parser.parseAndScope('function outer() { var x = 1; x = 2; }');
   const [spanlessOwner] = spanless.get('body');

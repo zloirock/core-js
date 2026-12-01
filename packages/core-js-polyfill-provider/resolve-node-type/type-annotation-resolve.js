@@ -291,7 +291,10 @@ export function createTypeAnnotationResolve({
 
   function resolveConstructorType(name, path) {
     return resolveKnownContainerType({
-      name, base: resolveKnownConstructor(name), node: path.node, innerResolver: p => resolveTypeAnnotation(p, path.scope),
+      name,
+      base: resolveKnownConstructor(name),
+      node: path.node,
+      innerResolver: p => resolveTypeAnnotation(p, path.scope),
     });
   }
 
@@ -359,8 +362,12 @@ export function createTypeAnnotationResolve({
       const target = peelTSParenthesized(followTypeAliasChain(spelled ?? arg, scope).node);
       if (isObjectTypeLiteral(target)) return true;
       return (isUnionType(target) || target?.type === 'TSIntersectionType') && hops < MAX_DEPTH
-        && typeAnswer(spellsClosedObject, target, { scope, depth: hops, map: typeParamMap },
-          () => target.types.every(part => spellsClosedObject(part, hops + 1)));
+        && typeAnswer(
+          spellsClosedObject,
+          target,
+          { scope, depth: hops, map: typeParamMap },
+          () => target.types.every(part => spellsClosedObject(part, hops + 1)),
+        );
     }
     // structure-preserving wrappers (T[] stays array, {..} stays object). null fallback
     // to $Object('Object') keeps arg-type=object filters firing for TSTypeLiteral inners.
@@ -446,7 +453,11 @@ export function createTypeAnnotationResolve({
         if (thisAnn === undefined) return null;
         const annotation = unwrapTypeAnnotation(thisAnn);
         return annotation ? withTypeReferenceScope(annotation, scope, at => resolveAnnotationInContext({
-          node: annotation, scope: at, depth, typeParamMap, seen,
+          node: annotation,
+          scope: at,
+          depth,
+          typeParamMap,
+          seen,
         })) : new $Object('Object');
       }
       case 'OmitThisParameter':
@@ -507,7 +518,13 @@ export function createTypeAnnotationResolve({
         const params = getTypeArgs(node)?.params;
         return params?.length >= 2
           ? resolveExtractExclude({
-            first: params[0], second: params[1], scope, depth, keep: name === 'Extract', typeParamMap, seen,
+            first: params[0],
+            second: params[1],
+            scope,
+            depth,
+            keep: name === 'Extract',
+            typeParamMap,
+            seen,
           }) : null;
       }
       // Flow $ReadOnlyArray<T> -> Array with inner type (equivalent to ReadonlyArray<T>)
@@ -701,7 +718,11 @@ export function createTypeAnnotationResolve({
       // shared subset carries that same type - or degrades. it cannot over-resolve
       const selfKeyof = isKeyofTargeting(node.indexType, objectType, scope);
       return typeAnswer(resolveIndexedAccessType, objectUnion, {
-        scope, depth, map: objectAlias.subst, key: node.indexType, selfKeyof,
+        scope,
+        depth,
+        map: objectAlias.subst,
+        key: node.indexType,
+        selfKeyof,
       }, () => foldUnionTypes(objectUnion.types, arm => {
         const armNode = applySubst(arm, objectAlias.subst);
         return resolveTypeAnnotation({
@@ -862,8 +883,11 @@ export function createTypeAnnotationResolve({
         // non-nullable one strips the mark a union fold leaves on the survivor, so
         // `(string | null)[]` lost what `Array<string | null>` keeps - and the picker, which reads
         // that mark to refuse a branch chosen on a survivor, decided TRUE against `string[]`
-        return elementContainerType(new $Object('Array'), node.elementType,
-          resolveAnnotationInContext({ node: node.elementType, scope, depth, seen }))
+        return elementContainerType(
+          new $Object('Array'),
+          node.elementType,
+          resolveAnnotationInContext({ node: node.elementType, scope, depth, seen }),
+        )
           .withArgumentMembers([structuralMembers(node.elementType, scope)]);
       case 'TSTupleType':
       case 'TupleTypeAnnotation':

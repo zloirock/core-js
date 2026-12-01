@@ -113,8 +113,11 @@ runBoth('deferred whole read', 'const result = (before(), globalThis).Array; con
   check(`${ label }/one evaluation`, actual.effects.length, 1);
   check(`${ label }/native relocation`, actual.replay, true);
   check(`${ label }/source unchanged`, JSON.stringify(program.node), before);
-  check(`${ label }/negative does not retain dead tail`,
-    planDiscardedInit(live, ctx, null, { readWhole: false }).effects[0], unwrapRuntimeExpr(live).expressions[0]);
+  check(
+    `${ label }/negative does not retain dead tail`,
+    planDiscardedInit(live, ctx, null, { readWhole: false }).effects[0],
+    unwrapRuntimeExpr(live).expressions[0],
+  );
   const [read] = unwrapRuntimeExpr(live).expressions;
   const probe = { node: read, decision: { consumed: [], retained: [read] }, effects: [read] };
   check(`${ label }/accepted probe owns its read`, planDiscardedInit(live, ctx, probe, sourceFacts).effects.length, 0);
@@ -197,11 +200,17 @@ runBoth('effect ownership and placement', 'let held; const result = (effect(), h
   }
   check(`${ label }/sole plain prefix`, planDiscardedInitPlacement([effects[0]]).placement, 'value');
   check(`${ label }/nothing to place`, planDiscardedInitPlacement([], { forInit: true, readCount: 2 }).placement, 'none');
-  const ctx = { scope: path.scope, path,
-    adapter: (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' }) };
+  const ctx = {
+    scope: path.scope,
+    path,
+    adapter: (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' }),
+  };
   for (const read of [{ readsReceiver: true }, { seCarried: true, readsReceiver: true }]) {
-    checkDeep(`${ label }/owned ${ Object.keys(read)[0] }`, planDiscardedInit(path.node.init, ctx, null, null, [read]),
-      { effects: [], replay: false });
+    checkDeep(
+      `${ label }/owned ${ Object.keys(read)[0] }`,
+      planDiscardedInit(path.node.init, ctx, null, null, [read]),
+      { effects: [], replay: false },
+    );
   }
   const prefixOnly = planDiscardedInit(path.node.init, ctx, null, null, [{ seCarried: true }]);
   check(`${ label }/prefix leaves tail write`, prefixOnly.effects[0], effects[1]);
@@ -266,7 +275,9 @@ runBoth('consumed header roles', 'let held; const result = held = (effect(), Arr
   check(`${ label }/query leaves source intact`, JSON.stringify(path.node), source);
 });
 
-runBoth('missing facts cannot drop a stored receiver', 'let held; const value = (held = (tick(), globalThis.window)).Array;',
+runBoth(
+  'missing facts cannot drop a stored receiver',
+  'let held; const value = (held = (tick(), globalThis.window)).Array;',
   (parser, program, label) => {
     const path = parser.pickPath(program, 'VariableDeclarator', p => p.node.id.name === 'value');
     const source = unwrapRuntimeExpr(path.node.init);
@@ -275,10 +286,13 @@ runBoth('missing facts cannot drop a stored receiver', 'let held; const value = 
     check(`${ label }/missing resolver`, shouldDropRescueReceiver(source, frame), false);
     check(`${ label }/missing frame`, shouldDropRescueReceiver(source), false);
     check(`${ label }/absence proved`, shouldDropRescueReceiver(source, { ...frame, resolvePure }), false);
-  });
+  },
+);
 
 // A carried prefix is not ownership of the quiet getter after it.
-runBoth('carried prefix with a getter', 'const box = { get value() { return Array; } }; const result = (effect(), box.value);',
+runBoth(
+  'carried prefix with a getter',
+  'const box = { get value() { return Array; } }; const result = (effect(), box.value);',
   (parser, program, label) => {
     const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'result');
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
@@ -289,9 +303,19 @@ runBoth('carried prefix with a getter', 'const box = { get value() { return Arra
     check(`${ label }/getter once`, plan.effects.length, 1);
     check(`${ label }/borrowed tail`, plan.effects[0], tail);
     check(`${ label }/source unchanged`, JSON.stringify(path.node.init), before);
-    check(`${ label }/receiver owns tail`, planDiscardedInit(path.node.init, ctx, null, null,
-      [{ seCarried: true, readsReceiver: true }]).effects.length, 0);
-  });
+    check(
+      `${ label }/receiver owns tail`,
+      planDiscardedInit(
+        path.node.init,
+        ctx,
+        null,
+        null,
+        [{ seCarried: true, readsReceiver: true }],
+      ).effects.length,
+      0,
+    );
+  },
+);
 
 // A nested static consumes no receiver read. The header still owns its getter.
 for (const expression of ['holder.box', 'holder?.box', '(effect(), holder.box)']) {

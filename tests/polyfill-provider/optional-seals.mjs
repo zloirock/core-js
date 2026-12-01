@@ -3,7 +3,10 @@ import { createChecker } from './harness.mjs';
 import { createBabelAdapter } from '../../packages/core-js-babel-plugin/internals/detect-usage.js';
 import { createEstreeAdapter } from '../../packages/core-js-unplugin/internals/detect-usage.js';
 import {
-  spineHasOptionalHop, conditionalEvaluationEdge, definedBranchOfGuardConditional, unwrapRuntimeExpr,
+  spineHasOptionalHop,
+  conditionalEvaluationEdge,
+  definedBranchOfGuardConditional,
+  unwrapRuntimeExpr,
 } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
 import { chainReadsThroughSeal, composableNavGuardPlan, probedDestructureInitValue } from '../../packages/core-js-polyfill-provider/detect-usage/resolve.js';
 import { planOptionalProbe, planGuardRootMemo } from '../../packages/core-js-polyfill-provider/detect-usage/guard-preparation.js';
@@ -65,12 +68,15 @@ for (const source of [
   check(`${ label }/no resolver`, planGuardRootMemo(unwrapRuntimeExpr(node.object.object), { ...ctx, resolvePure: null }), null);
   check(`${ label }/read only`, JSON.stringify(program.node), before);
 });
-for (const operator of ['||', '??']) runBoth(`fallback/${ operator }`,
-  `let held; const result = (held = globalThis.window)?.Promise ${ operator } {};`, (parser, program, label) => {
+for (const operator of ['||', '??']) runBoth(
+  `fallback/${ operator }`,
+  `let held; const result = (held = globalThis.window)?.Promise ${ operator } {};`,
+  (parser, program, label) => {
     const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'result');
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     check(`${ label }/live fallback`, probedDestructureInitValue(path.node.init, resolvePure, { scope: path.scope, path, adapter }), null);
-  });
+  },
+);
 for (const [source, retained] of [
   ['(held = globalThis.window)?.self.Promise', false],
   ['(held = globalThis.window).self.Promise', true],

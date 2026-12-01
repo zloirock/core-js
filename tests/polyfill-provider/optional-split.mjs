@@ -20,14 +20,19 @@ function context(parser, path) {
   function resolveGlobal(name) {
     return ['globalThis', 'self', 'Array', 'Map', 'Set'].includes(name) ? { kind: 'global', entry: name, hintName: name } : null;
   }
-  return { path, scope: path.scope, adapter, resolveGlobal,
+  return {
+    path,
+    scope: path.scope,
+    adapter,
+    resolveGlobal,
     resolvePure(meta) {
       if (meta.kind === 'global') return resolveGlobal(meta.name);
       if (meta.object === 'Object' && meta.key === 'values') return { kind: 'static', entry: 'Object.values' };
       if (meta.key === 'at') return { kind: 'instance', entry: 'at' };
       return null;
     },
-    resolvePrototype: (host, key) => host === 'Array' && key === 'at' ? { kind: 'instance', entry: 'Array.at' } : null };
+    resolvePrototype: (host, key) => host === 'Array' && key === 'at' ? { kind: 'instance', entry: 'Array.at' } : null,
+  };
 }
 function member(parser, program, key) {
   const type = parser.name === 'babel' ? 'OptionalMemberExpression' : 'MemberExpression';
@@ -122,8 +127,10 @@ runBoth('mutated and excluded constructor', 'globalThis?.Map;', (parser, program
   check(`${ label }/excluded read remains`, planOptionalMemberSplit(path.node, excluded).kind, 'member');
 });
 
-for (const key of ['at', 'Map', 'self']) runBoth(`private optional/${ key }`,
-  `class Box { #${ key }; read() { return globalThis.window?.#${ key }; } }`, (parser, program, label) => {
+for (const key of ['at', 'Map', 'self']) runBoth(
+  `private optional/${ key }`,
+  `class Box { #${ key }; read() { return globalThis.window?.#${ key }; } }`,
+  (parser, program, label) => {
     const type = parser.name === 'babel' ? 'OptionalMemberExpression' : 'MemberExpression';
     const path = parser.pickPath(program, type, item => item.node.optional);
     const ctx = context(parser, path);
@@ -131,7 +138,8 @@ for (const key of ['at', 'Map', 'self']) runBoth(`private optional/${ key }`,
     check(`${ label }/private member`, plan.kind, 'member');
     check(`${ label }/no public guard key`, plan.guard.readerKey, null);
     check(`${ label }/continuation`, planSplitMemberLanding(path.node, { proxySurface: true }, ctx).kind, 'member');
-  });
+  },
+);
 
 for (const [source, entry] of [
   ['globalThis.window?.Map.prototype', 'Map'],
@@ -191,14 +199,17 @@ for (const value of ['globalThis.window', '(effect(), globalThis.window)', 'glob
     check(`${ label } queries leave source intact`, JSON.stringify(program.node), before);
   });
 }
-runBoth('plain read-through keeps the stored guarded realm collapse',
-  'let held; const result = (held = globalThis.window?.self).window;', (parser, program, label) => {
+runBoth(
+  'plain read-through keeps the stored guarded realm collapse',
+  'let held; const result = (held = globalThis.window?.self).window;',
+  (parser, program, label) => {
     const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'result').get('init');
     const node = unwrapRuntimeExpr(path.node);
     const ctx = context(parser, path);
     check(`${ label } plain collapse`, proxyReceiverValueCanBeUndefined(node, ctx.resolvePure, ctx), false);
     check(`${ label } observed value`, proxyReceiverValueCanBeUndefined(node, ctx.resolvePure, ctx, { throughChainAssign: true }), true);
-  });
+  },
+);
 
 runBoth('excluded and target-native self are different value proofs', 'globalThis.self?.Array;', (parser, program, label) => {
   const path = member(parser, program, 'Array');
@@ -260,12 +271,15 @@ for (const [source, reuse] of [
   if (reuse) check(`${ label }/original probe`, landing.probe, path.node.object);
 });
 
-for (const operator of ['||', '??']) runBoth(`decided local/${ operator }`,
-  `const A = Array; const result = (A ${ operator } Object)?.from;`, (parser, program, label) => {
+for (const operator of ['||', '??']) runBoth(
+  `decided local/${ operator }`,
+  `const A = Array; const result = (A ${ operator } Object)?.from;`,
+  (parser, program, label) => {
     const path = member(parser, program, 'from');
     const plan = planOptionalMemberSplit(path.node, context(parser, path));
     check(`${ label }/reused operand`, plan.guard.decided, unwrapRuntimeExpr(path.node.object).left);
-  });
+  },
+);
 
 runBoth('unserved member retains its proven constructor', 'realm.unknown;', (parser, program, label) => {
   const path = parser.pickPath(program, 'MemberExpression');
@@ -280,19 +294,25 @@ runBoth('a realm key ends nested claim ownership', 'globalThis.window?.Map.self.
   check(label, nestedOptionalClaim(unwrapRuntimeExpr(path.node), context(parser, path)), null);
 });
 
-for (const kind of ['static', 'global', 'instance']) runBoth(`nested static claim kind/${ kind }`,
-  'globalThis.window?.Object.values.name;', (parser, program, label) => {
+for (const kind of ['static', 'global', 'instance']) runBoth(
+  `nested static claim kind/${ kind }`,
+  'globalThis.window?.Object.values.name;',
+  (parser, program, label) => {
     const path = parser.pickPath(program, 'ExpressionStatement').get('expression');
     const ctx = context(parser, path);
     const claim = { kind, entry: 'Object.values' };
     ctx.resolvePure = meta => meta.object === 'Object' && meta.key === 'values' ? claim : null;
     check(label, nestedOptionalClaim(unwrapRuntimeExpr(path.node), ctx)?.pure ?? null, kind === 'static' ? claim : null);
-  });
+  },
+);
 
-runBoth('effectful call root is not a replaceable realm spelling',
-  '(() => { effect(); return globalThis; })().Map?.name;', (parser, program, label) => {
+runBoth(
+  'effectful call root is not a replaceable realm spelling',
+  '(() => { effect(); return globalThis; })().Map?.name;',
+  (parser, program, label) => {
     const path = member(parser, program, 'name');
     check(label, optionalConstructorLanding(path.node.object, context(parser, path)), null);
-  });
+  },
+);
 
 finish();

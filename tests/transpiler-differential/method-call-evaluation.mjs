@@ -74,20 +74,24 @@ const rows = [
   ['optional symbol guarded keyed continuation', 'getReceiver()?.[(effect(), Symbol.iterator)]?.(argument()).toString()', '', null, true],
   ['sealed symbol key and arguments', '(getReceiver()?.[(effect(), Symbol.iterator)])(argument())'],
   ['sealed symbol key consume', '(getReceiver()?.[(effect(), Symbol.iterator)])()'],
-  ['sealed symbol key past a receiver getter', '(box?.rows[(effect(), Symbol.iterator)])()',
-    'const box = receiver === null ? null : { get rows() { effect(); return receiver; } };'],
+  [
+    'sealed symbol key past a receiver getter',
+    '(box?.rows[(effect(), Symbol.iterator)])()',
+    'const box = receiver === null ? null : { get rows() { effect(); return receiver; } };',
+  ],
   ['symbol key consume', 'getReceiver()?.[(effect(), Symbol.iterator)]()'],
   ['extracted method call', 'receiver[(effect(), "at")].call(receiver, argument())'],
   ['extracted method apply', 'receiver[(effect(), "at")].apply(receiver, [argument()])'],
   ['extracted method bind', 'receiver[(effect(), "at")].bind(receiver)(argument())'],
   ['identity instance optional', 'Ctor.entries?.(argument())', 'const Ctor = effect ? receiver : Object;'],
   ['identity raw optional', 'Ctor.from?.(argument())', 'const Ctor = effect ? receiver : Array;'],
-  ['captured identity instance optional', 'realm.Object.entries?.(argument())',
-    'const realm = effect ? { Object: receiver } : globalThis;'],
-  ['captured identity raw optional', 'realm.Array.from?.(argument())',
-    'const realm = effect ? { Array: receiver } : globalThis;'],
-  ['captured identity pure optional', 'realm.Object.entries?.(argument())',
-    'const realm = effect ? globalThis : { Object: receiver };'],
+  [
+    'captured identity instance optional',
+    'realm.Object.entries?.(argument())',
+    'const realm = effect ? { Object: receiver } : globalThis;',
+  ],
+  ['captured identity raw optional', 'realm.Array.from?.(argument())', 'const realm = effect ? { Array: receiver } : globalThis;'],
+  ['captured identity pure optional', 'realm.Object.entries?.(argument())', 'const realm = effect ? globalThis : { Object: receiver };'],
   ['parameter capture', '((value = getReceiver()[(effect(), "at")](argument())) => value)()'],
   ['field capture', 'new class { value = getReceiver()[(effect(), "at")](argument()); }().value'],
   ['spread', 'receiver.at(...argument())'],
@@ -131,20 +135,28 @@ for (const [label, expression, before = '', needsGuard = null, optionalIterator 
     const options = { method, version: '4.0', targets: { ie: 11 } };
     const outputs = {
       babel: (await transformAsync(source, {
-        configFile: false, babelrc: false, filename: 'input.mjs', plugins: [[corejs, options]],
+        configFile: false,
+        babelrc: false,
+        filename: 'input.mjs',
+        plugins: [[corejs, options]],
       })).code,
       unplugin: createUnplugin(options).transform(source, 'input.mjs')?.code ?? source,
     };
     outputs.babelAgain = (await transformAsync(outputs.babel, {
-      configFile: false, babelrc: false, filename: 'input.mjs', plugins: [[corejs, options]],
+      configFile: false,
+      babelrc: false,
+      filename: 'input.mjs',
+      plugins: [[corejs, options]],
     })).code;
     outputs.unpluginAgain = createUnplugin(options).transform(outputs.unplugin, 'input.mjs')?.code ?? outputs.unplugin;
     for (const [emitter, output] of Object.entries(outputs)) {
       if (method === 'usage-pure' && needsGuard !== null) {
         checkDeep(`${ label }/${ emitter }/only necessary guard`, /\|\|\s*0/u.test(output), needsGuard);
       }
-      const executable = output.replaceAll(/import\s+(?<name>[\w$]+)\s+from\s+["'](?<entry>[^"']+)["'];?/gu,
-        (_, name, entry) => `const ${ name } = require(${ JSON.stringify(entry) });`)
+      const executable = output.replaceAll(
+        /import\s+(?<name>[\w$]+)\s+from\s+["'](?<entry>[^"']+)["'];?/gu,
+        (_, name, entry) => `const ${ name } = require(${ JSON.stringify(entry) });`,
+      )
         .replaceAll(/import\s+["'][^"']+["'];?/gu, '').replace('export ', '');
       const invoke = runInNewContext(`${ executable }; invoke;`, { require, externalArgument: 7 });
       for (const value of [undefined, null, 0, false, '', 17, 'callable', 'null receiver']) {
@@ -164,7 +176,12 @@ for (const [label, expression, before = '', needsGuard = null, optionalIterator 
             if (receiver) {
               const descriptor = Object.getOwnPropertyDescriptor(receiver, 'at');
               Object.defineProperties(receiver, {
-                [Symbol.iterator]: descriptor, values: descriptor, from: descriptor, groupBy: descriptor, entries: descriptor, raw: descriptor,
+                [Symbol.iterator]: descriptor,
+                values: descriptor,
+                from: descriptor,
+                groupBy: descriptor,
+                entries: descriptor,
+                raw: descriptor,
               });
             }
             function argument() {
@@ -179,8 +196,12 @@ for (const [label, expression, before = '', needsGuard = null, optionalIterator 
             };
             argument[Symbol.toPrimitive] = argument.valueOf;
             try {
-              events.push(['result', call(receiver, argument,
-                () => events.push('effect'), () => { events.push('receiver'); return receiver; })]);
+              events.push(['result', call(
+                receiver,
+                argument,
+                () => events.push('effect'),
+                () => { events.push('receiver'); return receiver; },
+              )]);
             } catch (error) {
               events.push(['error', error.name]);
             }
@@ -209,7 +230,10 @@ for (const [source, needsGuard] of [
 ]) {
   const options = { method: 'usage-pure', version: '4.0', targets: { ie: 11 } };
   const babel = (await transformAsync(source, {
-    configFile: false, babelrc: false, filename: 'input.mjs', plugins: [[corejs, options]],
+    configFile: false,
+    babelrc: false,
+    filename: 'input.mjs',
+    plugins: [[corejs, options]],
   })).code;
   const unplugin = createUnplugin(options).transform(source, 'input.mjs')?.code ?? source;
   for (const [emitter, output] of Object.entries({ babel, unplugin })) {

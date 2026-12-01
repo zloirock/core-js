@@ -1,6 +1,7 @@
 import { sealedClaimDisposition } from '@core-js/polyfill-provider/detect-usage/proxy-navigation';
 import {
-  optionalMemberStaysGuarded, planStaticFallbackReceiver,
+  optionalMemberStaysGuarded,
+  planStaticFallbackReceiver,
 } from '@core-js/polyfill-provider/detect-usage/guard-preparation';
 import {
   navValueCanShortCircuit,
@@ -254,7 +255,8 @@ export default function createAstUsagePureCallback({
     });
     if (plan.kind === 'noop') return;
     const rendered = renderInExpressionPlan(plan, {
-      injectImport: injectPureImport, cloneSource: () => cloneNode(metaPath.node),
+      injectImport: injectPureImport,
+      cloneSource: () => cloneNode(metaPath.node),
     });
     if (rendered.swapLeft) {
       // swap only the LHS in place so the RHS keeps its visited state
@@ -283,7 +285,8 @@ export default function createAstUsagePureCallback({
       && object.type !== 'ParenthesizedExpression' && object.type !== 'AssignmentExpression')) return;
     const proxyPlan = planProxyReceiver(node, {
       aliasCtx: { scope: metaPath.scope, adapter, path: metaPath },
-      throughChainAssign: true, resolvePure: m => resolvePure(m, metaPath),
+      throughChainAssign: true,
+      resolvePure: m => resolvePure(m, metaPath),
     });
     // a 'member' plan is a deeper nav under a kept leaf chain (`(() => globalThis)().window
     // .foo[Symbol.iterator]` - the collapse sits below the user hop): the render spells the
@@ -314,8 +317,7 @@ export default function createAstUsagePureCallback({
     eraseVestigialReceiverOptionals({ memberOptional: node.optional === true, object: node.object, metaPath });
     // asked of the PROVIDER, before the collapse erases the span that carried the `?.` - the
     // same flag-based verdict the other two emitters read, so all three route alike
-    const proxyRootFired = collapseSymbolProxyRoot(meta, metaPath,
-      { resolvePure, injectPureImport, skippedNodes });
+    const proxyRootFired = collapseSymbolProxyRoot(meta, metaPath, { resolvePure, injectPureImport, skippedNodes });
     const state = {
       object: node.object,
       memberOptional: node.optional === true,
@@ -339,13 +341,17 @@ export default function createAstUsagePureCallback({
   // Apply the shared patch product and register the new subtree with the native traversal.
   function spellLogicalPatchDetect(meta, metaPath) {
     const patch = planLogicalSlotPatch(meta, metaPath, {
-      tests: ownOutputTests(injectorState), skippedNodes, resolvePure,
+      tests: ownOutputTests(injectorState),
+      skippedNodes,
+      resolvePure,
       ctx: { path: metaPath, scope: metaPath.scope, adapter, injectorState },
     });
     if (!patch) return;
     const sourceRhs = patch.host.right;
     const product = renderLogicalSlotPatch(patch, {
-      injectImport: injectPureImport, cloneReceiver: cloneNode, mintRef: () => injector.generateDeclaredRef(metaPath),
+      injectImport: injectPureImport,
+      cloneReceiver: cloneNode,
+      mintRef: () => injector.generateDeclaredRef(metaPath),
     });
     metaPath.node.object = product.receiver;
     metaPath.node.property = product.property;
@@ -425,8 +431,11 @@ export default function createAstUsagePureCallback({
         || destructureEmit.overwriteRebindEmitted({ metaPath })))) return;
     if (node.type === 'MemberExpression' && !deleteHostedSpines.has(sourceSpanKey(node))
       && deleteHostAboveChain(metaPath, node, unwrapRuntimeExpr)) {
-      markDeleteHostedSpine(node, deleteHostedSpines, value => navValueCanShortCircuit(value,
-        m => resolvePure(m, metaPath), { scope: metaPath.scope, adapter, path: metaPath }));
+      markDeleteHostedSpine(node, deleteHostedSpines, value => navValueCanShortCircuit(
+        value,
+        m => resolvePure(m, metaPath),
+        { scope: metaPath.scope, adapter, path: metaPath },
+      ));
     }
     const parent = semanticParentNode(metaPath);
 
@@ -456,7 +465,9 @@ export default function createAstUsagePureCallback({
       && (patternSlotTarget(node.value)?.type === 'ObjectPattern'
         && isFunctionParamDestructureParent(metaPath.parentPath) && destructureEmit.captureParameterInstance(metaPath)
         || destructureEmit.tryPatternMirror({ metaPath, meta }) || destructureEmit.capturePatternForExtraction({
-        metaPath, meta, ...isSourcedSymbolIteratorMeta(meta)
+        metaPath,
+        meta,
+        ...isSourcedSymbolIteratorMeta(meta)
           ? SYMBOL_ITERATOR_PURE_RESULT : resolvePureOrGlobalFallback(meta, metaPath).result ?? { kind: null },
       })))
       || earlyStagedBail(meta, metaPath)) return;
@@ -546,8 +557,7 @@ export default function createAstUsagePureCallback({
     // test-clone arm asked for a leaf the realm-hop canon does not name
     if (node.type === 'MemberExpression' && !POSSIBLE_GLOBAL_OBJECTS.has(hintName)
       && insideMemoClone(metaPath, probeTestClones)
-      && navHasUnresolvableProxyHop(node.object, m => resolvePure(m, metaPath),
-        { scope: metaPath.scope, adapter, path: metaPath })) return;
+      && navHasUnresolvableProxyHop(node.object, m => resolvePure(m, metaPath), { scope: metaPath.scope, adapter, path: metaPath })) return;
     // an OPTIONAL static member (`X.Promise?.resolve`) substitutes like the plain spelling:
     // the claimed binding is always defined, so the `?.` erases with the member; an object
     // that can genuinely be undefined (an environment probe) keeps its guard routes
@@ -572,29 +582,37 @@ export default function createAstUsagePureCallback({
   // a claim with NO pure result: the ctor-fallback receiver swap, then the alias-spine
   // drop for hops the declined meta subsumed
   function handleUnresolvedClaim({ meta, metaPath, node, fallback }) {
-    const plan = fallback && planStaticFallbackReceiver(node, meta, fallback,
-      { scope: metaPath.scope, adapter, path: metaPath }, {
-        resolvePure: m => resolvePure(m, metaPath),
-        resolveGlobal: ({ name }) => resolveGlobalPolyfill(name),
-        mintedAliasRef: name => injectorState.getBindingInfo(name)?.minted === true,
-        // This enter visit leaves the receiver's original children queued. Moving their
-        // live source would detach those visits; the common answer names the retained slot.
-        pendingReceiver: node.object,
-      });
+    const plan = fallback && planStaticFallbackReceiver(node, meta, fallback, { scope: metaPath.scope, adapter, path: metaPath }, {
+      resolvePure: m => resolvePure(m, metaPath),
+      resolveGlobal: ({ name }) => resolveGlobalPolyfill(name),
+      mintedAliasRef: name => injectorState.getBindingInfo(name)?.minted === true,
+      // This enter visit leaves the receiver's original children queued. Moving their
+      // live source would detach those visits; the common answer names the retained slot.
+      pendingReceiver: node.object,
+    });
     if (plan?.kind === 'retain') return;
     if (plan?.kind === 'stage') stagedFallbackHosts.add(node);
     else if (plan?.kind === 'guard') {
       const probeInner = cloneNode(unwrapRuntimeExpr(plan.guard));
       probeTestClones.add(probeInner);
-      for (const hop of vestigialNavOptionals(probeInner, m => resolvePure(m, metaPath),
-        { scope: metaPath.scope, adapter, path: metaPath })) hop.optional = false;
+      for (const hop of vestigialNavOptionals(
+        probeInner,
+        m => resolvePure(m, metaPath),
+        { scope: metaPath.scope, adapter, path: metaPath },
+      )) hop.optional = false;
       const test = nullFirstGuardTest(receiverCarriesOptional(probeInner) ? chainExpression(probeInner) : probeInner);
       markRewrite();
       replaceGuardedHop({
-        hopPath: metaPath, test,
-        built: memberExpression(renderStaticFallbackReceiver(plan, { injectImport: injectPureImport }),
-          cloneNode(node.property), { computed: node.computed }),
-        skippedNodes, navAlternate: true, prefixSe: plan.prefix.map(cloneNode),
+        hopPath: metaPath,
+        test,
+        built: memberExpression(
+          renderStaticFallbackReceiver(plan, { injectImport: injectPureImport }),
+          cloneNode(node.property),
+          { computed: node.computed },
+        ),
+        skippedNodes,
+        navAlternate: true,
+        prefixSe: plan.prefix.map(cloneNode),
         fallbackTarget: plan.target,
       });
       return;
@@ -629,8 +647,12 @@ export default function createAstUsagePureCallback({
       // one's twin - leaving it out of the fold kept a hop the rest of the run drops
       // (`ga.window.self?.window.k` -> `ga.k`)
       const optionalFolds = deleteHostForClaim(metaPath, node, { forFold: true })
-        || !navValueCanShortCircuit(node, m => resolvePure(m, metaPath),
-          { scope: metaPath.scope, adapter, path: metaPath }, { throughChainAssign: true });
+        || !navValueCanShortCircuit(
+          node,
+          m => resolvePure(m, metaPath),
+          { scope: metaPath.scope, adapter, path: metaPath },
+          { throughChainAssign: true },
+        );
       // the node that is ITSELF a pristine hop (`g.self.window`, `.window` claimless)
       // collapses whole; a dead leaf (`.Array`) collapses its object spine under it - asked
       // through the wrappers a SEAL puts between them (`((f().self.window)).customUserSlot`),
@@ -647,8 +669,11 @@ export default function createAstUsagePureCallback({
       // (`ga.window?.Array` is undefined off-window), and folding the spine respells the leaf off
       // the realm itself
       const leafProbeLive = spineNode !== node && node.optional && !optionalFolds;
-      const collapsed = spineNode && !leafProbeLive && collapseProxyHopSpine(spineNode, metaPath,
-        { allowOptional: optionalFolds, provenCallRoot: deleteFolds || !deleteHostForClaim(metaPath, node) });
+      const collapsed = spineNode && !leafProbeLive && collapseProxyHopSpine(
+        spineNode,
+        metaPath,
+        { allowOptional: optionalFolds, provenCallRoot: deleteFolds || !deleteHostForClaim(metaPath, node) },
+      );
       // ... and only where something READS through the hop: in VALUE position the drop would
       // change what the expression yields (`t = g.window` stores the window object, not `g`).
       // a dead leaf above the spine is that reader itself
@@ -693,7 +718,10 @@ export default function createAstUsagePureCallback({
         sequence.target.replaceWith(sequence.value);
         markSubtreeSkipped(skippedNodes, source, skippedNodes.keepLive);
         if (!sequence.keptGuard) deoptionalizeOverSubstituted({
-          metaPath: sequence.target, node: source, replacement: unwrapRuntimeExpr(sequence.value), proxyRoot: true,
+          metaPath: sequence.target,
+          node: source,
+          replacement: unwrapRuntimeExpr(sequence.value),
+          proxyRoot: true,
         });
       } else if (plan.verdict === 'swap-call') {
         // the flat probe-leaf read keeps the probe spelled where the source wrote it - it is the

@@ -43,7 +43,9 @@ function detect({ parser, method, source, budget }) {
   const program = parser.parseAndScope(source);
   let mutated = null;
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
-    method, resolvePure, getMutatedStatics: () => mutated,
+    method,
+    resolvePure,
+    getMutatedStatics: () => mutated,
   });
   let lookups = 0;
   let claims = 0;
@@ -97,8 +99,11 @@ for (const parser of adapters) for (const method of ['usage-pure', 'usage-global
     const program = parser.parseAndScope(fan(sources));
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method, resolvePure });
     const [usage] = parser.pickPath(program, 'CallExpression', path => path.node.callee.name === 'observe').get('arguments');
-    checkDeep(`${ parser.name }/${ method }/an alias with ${ sources } sources`,
-      aliasWriteCtorNames({ name: 'held', scope: usage.scope, adapter, path: usage }), expected);
+    checkDeep(
+      `${ parser.name }/${ method }/an alias with ${ sources } sources`,
+      aliasWriteCtorNames({ name: 'held', scope: usage.scope, adapter, path: usage }),
+      expected,
+    );
   }
 }
 

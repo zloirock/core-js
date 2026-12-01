@@ -20,7 +20,8 @@ let count = 0;
 // Each source owns its imports and stripped realm; nested work must settle before copying.
 const cases = [
   [
-    'callback-inner-static', `
+    'callback-inner-static',
+    `
     const R = [];
     function sink(value) {
       R[R.length] = value;
@@ -47,7 +48,8 @@ const cases = [
     ['undefined'],
   ],
   [
-    'callback-inner-static-assign', `
+    'callback-inner-static-assign',
+    `
     const R = [];
     function sink(value) {
       R[R.length] = value;
@@ -75,7 +77,8 @@ const cases = [
     ['undefined'],
   ],
   [
-    'callback-inner-instance', `
+    'callback-inner-instance',
+    `
     const R = [];
     function sink(value) {
       R[R.length] = value;
@@ -102,7 +105,8 @@ const cases = [
     [true, 2],
   ],
   [
-    'callback-inner-default', `
+    'callback-inner-default',
+    `
     const R = [];
     function sink(value) {
       R[R.length] = value;
@@ -129,7 +133,8 @@ const cases = [
     [true, 2],
   ],
   [
-    'for-init-inner', `
+    'for-init-inner',
+    `
     const R = [];
     function sink(value) {
       R[R.length] = value;
@@ -158,7 +163,8 @@ const cases = [
     [true, 2],
   ],
   [
-    'bodyless-inner', `
+    'bodyless-inner',
+    `
     const R = [];
     function sink(value) {
       R[R.length] = value;
@@ -185,7 +191,8 @@ const cases = [
     [true, 2],
   ],
   [
-    'nested-outer-inner', `
+    'nested-outer-inner',
+    `
     const R = [];
     function sink(value) {
       R[R.length] = value;
@@ -216,7 +223,8 @@ const cases = [
     [true, 2],
   ],
   [
-    'iife-inner-instance', `
+    'iife-inner-instance',
+    `
     const R = [];
     function sink(value) {
       R[R.length] = value;
@@ -244,7 +252,8 @@ const cases = [
     [2, 2],
   ],
   [
-    'realistic-filter', `
+    'realistic-filter',
+    `
     const R = [];
     function sink(value) {
       R[R.length] = value;
@@ -276,7 +285,8 @@ const cases = [
     [2],
   ],
   [
-    'inner-hop-host', `
+    'inner-hop-host',
+    `
     const R = [];
     function sink(value) {
       R[R.length] = value;
@@ -305,7 +315,8 @@ const cases = [
     ['undefined', 2],
   ],
   [
-    'depth2', `
+    'depth2',
+    `
     const R = [];
     function sink(value) {
       R[R.length] = value;
@@ -337,7 +348,8 @@ const cases = [
     [2, true, 2],
   ],
   [
-    'control-two-outer-claims', `
+    'control-two-outer-claims',
+    `
     const R = [];
     function sink(value) {
       R[R.length] = value;
@@ -366,7 +378,8 @@ const cases = [
     [2, 2, true],
   ],
   [
-    'push-wrapper-control', `
+    'push-wrapper-control',
+    `
     const R = [];
     function sink(value) {
       R[R.length] = value;
@@ -384,7 +397,8 @@ const cases = [
     [1],
   ],
   [
-    'iife-static-inner-synth', `
+    'iife-static-inner-synth',
+    `
     const R = [];
     function sink(value) {
       R[R.length] = value;
@@ -410,7 +424,8 @@ const cases = [
     [1, 'function'],
   ],
   [
-    'iife-static-arrow-inner-synth', `
+    'iife-static-arrow-inner-synth',
+    `
     const R = [];
     function sink(value) {
       R[R.length] = value;
@@ -434,7 +449,8 @@ const cases = [
     [1, 'function'],
   ],
   [
-    'iife-static-inner-iife-synth', `
+    'iife-static-inner-iife-synth',
+    `
     const R = [];
     function sink(value) {
       R[R.length] = value;
@@ -457,7 +473,8 @@ const cases = [
     [1, 'function'],
   ],
   [
-    'partial-synth-inner-synth', `
+    'partial-synth-inner-synth',
+    `
     const R = [];
     function sink(value) {
       R[R.length] = value;
@@ -484,7 +501,8 @@ const cases = [
     [1, 'functionfunction'],
   ],
   [
-    'fallback-receiver', `
+    'fallback-receiver',
+    `
     const R = [];
     function sink(value) {
       R[R.length] = value;
@@ -511,7 +529,8 @@ const cases = [
     [1, 'function'],
   ],
   [
-    'control-walk-claim-inside', `
+    'control-walk-claim-inside',
+    `
     const R = [];
     function sink(value) {
       R[R.length] = value;
@@ -532,7 +551,8 @@ const cases = [
     [7, 'function'],
   ],
   [
-    'control-param-default-seq', `
+    'control-param-default-seq',
+    `
     const R = [];
     function sink(value) {
       R[R.length] = value;
@@ -553,7 +573,8 @@ const cases = [
     [0, 'function'],
   ],
   [
-    'call-root', `
+    'call-root',
+    `
     export let r;
     export const effects = [];
     function eff(x) {
@@ -567,10 +588,13 @@ const cases = [
     } = getWin()?.Promise;
     r = typeof resolve;
   `,
-    'function', [], 'TypeError',
+    'function',
+    [],
+    'TypeError',
   ],
   [
-    'stored-root', `
+    'stored-root',
+    `
     export let r;
     export const effects = [];
     function eff(x) {
@@ -582,10 +606,13 @@ const cases = [
     } = (held = globalThis.window)?.Promise;
     r = typeof resolve;
   `,
-    'function', [], 'TypeError',
+    'function',
+    [],
+    'TypeError',
   ],
   [
-    'prefix-at', `
+    'prefix-at',
+    `
     export let r;
     export const effects = [];
     function eff(x) {
@@ -597,10 +624,13 @@ const cases = [
     } = (list.at(0), globalThis.window)?.Promise;
     r = typeof resolve;
   `,
-    'function', [], 'TypeError',
+    'function',
+    [],
+    'TypeError',
   ],
   [
-    'prefix-has-own', `
+    'prefix-has-own',
+    `
     export let r;
     export const effects = [];
     function eff(x) {
@@ -612,10 +642,13 @@ const cases = [
     } = (Object.hasOwn(list, 0), globalThis.window)?.Promise;
     r = typeof resolve;
   `,
-    'function', [], 'TypeError',
+    'function',
+    [],
+    'TypeError',
   ],
   [
-    'prefix-alias', `
+    'prefix-alias',
+    `
     export let r;
     export const effects = [];
     function eff(x) {
@@ -628,10 +661,13 @@ const cases = [
     } = (list.flat(), eff("p"), w).Promise;
     r = typeof resolve;
   `,
-    'function', ['p'], 'TypeError',
+    'function',
+    ['p'],
+    'TypeError',
   ],
   [
-    'assignment-nested', `
+    'assignment-nested',
+    `
     export let r;
     export const effects = [];
     function eff(x) {
@@ -645,10 +681,13 @@ const cases = [
     } = (globalThis.window?.self).Promise);
     r = name;
   `,
-    'resolve', [], 'TypeError',
+    'resolve',
+    [],
+    'TypeError',
   ],
   [
-    'fallback-prefix', `
+    'fallback-prefix',
+    `
     export let r;
     export const effects = [];
     function eff(x) {
@@ -659,10 +698,13 @@ const cases = [
     } = ((eff("p"), globalThis.window)?.self).Promise ?? {};
     r = typeof resolve;
   `,
-    'function', ['p'], 'TypeError',
+    'function',
+    ['p'],
+    'TypeError',
   ],
   [
-    'quiet-tail', `
+    'quiet-tail',
+    `
     export let r;
     export const effects = [];
     function eff(x) {
@@ -683,10 +725,13 @@ const cases = [
     } = (eff("p"), holder.box);
     r = typeof from;
   `,
-    'function', ['p', 'box'], null,
+    'function',
+    ['p', 'box'],
+    null,
   ],
   [
-    'quiet-tail-let', `
+    'quiet-tail-let',
+    `
     export let r;
     export const effects = [];
     function eff(x) {
@@ -707,10 +752,12 @@ const cases = [
     } = (eff("p"), holder.box);
     r = typeof from;
   `,
-    'function', ['p', 'box'],
+    'function',
+    ['p', 'box'],
   ],
   [
-    'quiet-tail-throw', `
+    'quiet-tail-throw',
+    `
     export let r;
     export const effects = [];
     function eff(x) {
@@ -733,10 +780,12 @@ const cases = [
       r = error.name;
     }
   `,
-    'RangeError', ['p', 'box'],
+    'RangeError',
+    ['p', 'box'],
   ],
   [
-    'quiet-tail-two-prefixes', `
+    'quiet-tail-two-prefixes',
+    `
     export let r;
     export const effects = [];
     function eff(x) {
@@ -757,10 +806,12 @@ const cases = [
     } = (eff("p"), eff("q"), holder.box);
     r = typeof from;
   `,
-    'function', ['p', 'q', 'box'],
+    'function',
+    ['p', 'q', 'box'],
   ],
   [
-    'quiet-tail-instance-control', `
+    'quiet-tail-instance-control',
+    `
     export let r;
     export const effects = [];
     function eff(x) {
@@ -777,10 +828,12 @@ const cases = [
     } = (eff("p"), holder.box);
     r = at.call([7], 0);
   `,
-    7, ['p', 'box'],
+    7,
+    ['p', 'box'],
   ],
   [
-    'quiet-tail-residual-control', `
+    'quiet-tail-residual-control',
+    `
     export let r;
     export const effects = [];
     function eff(x) {
@@ -803,10 +856,12 @@ const cases = [
     } = (eff("p"), holder.box);
     r = [typeof from, other];
   `,
-    ['function', 3], ['p', 'box'],
+    ['function', 3],
+    ['p', 'box'],
   ],
   [
-    'nested-synth-in-declaration', `
+    'nested-synth-in-declaration',
+    `
     export let r;
     export const effects = [];
     function eff(x) {
@@ -828,10 +883,12 @@ const cases = [
     });
     r = at.call([3], 0);
   `,
-    3, [7],
+    3,
+    [7],
   ],
   [
-    'nested-declaration-in-synth', `
+    'nested-declaration-in-synth',
+    `
     export let r;
     export const effects = [];
     function eff(x) {
@@ -852,10 +909,12 @@ const cases = [
     }));
     r = value;
   `,
-    ['function', 'function'], [7],
+    ['function', 'function'],
+    [7],
   ],
   [
-    'sequence-assignment-inner', `
+    'sequence-assignment-inner',
+    `
     export let r;
     export const effects = [];
     function eff(x) {
@@ -876,10 +935,12 @@ const cases = [
     }), at.call([3], 0));
     r = result;
   `,
-    3, [7],
+    3,
+    [7],
   ],
   [
-    'sibling-callback-hosts', `
+    'sibling-callback-hosts',
+    `
     export let r;
     export const effects = [];
     function eff(x) {
@@ -902,10 +963,12 @@ const cases = [
     });
     r = at.call([3], 0);
   `,
-    3, [true],
+    3,
+    [true],
   ],
   [
-    'throwing-inner-host', `
+    'throwing-inner-host',
+    `
     export let r;
     export const effects = [];
     function eff(x) {
@@ -929,10 +992,12 @@ const cases = [
       r = error.name;
     }
   `,
-    'TypeError', [],
+    'TypeError',
+    [],
   ],
   [
-    'probe-nested-host', `
+    'probe-nested-host',
+    `
     export let r;
     export const effects = [];
     function eff(x) {
@@ -952,10 +1017,13 @@ const cases = [
     })?.Promise;
     r = typeof resolve;
   `,
-    'function', [7], 'TypeError',
+    'function',
+    [7],
+    'TypeError',
   ],
   [
-    'probe-nested-synth', `
+    'probe-nested-synth',
+    `
     export let r;
     export const effects = [];
     function eff(x) {
@@ -977,10 +1045,13 @@ const cases = [
     })?.Promise;
     r = typeof resolve;
   `,
-    'function', [7], 'TypeError',
+    'function',
+    [7],
+    'TypeError',
   ],
   [
-    'prefix-nested-host', `
+    'prefix-nested-host',
+    `
     export let r;
     export const effects = [];
     function eff(x) {
@@ -999,10 +1070,13 @@ const cases = [
     }), globalThis.window)?.Promise;
     r = typeof resolve;
   `,
-    'function', [7], 'TypeError',
+    'function',
+    [7],
+    'TypeError',
   ],
   [
-    'flat-guarded-residual-prefix', `
+    'flat-guarded-residual-prefix',
+    `
     export let r;
     export const effects = [];
     function record(value) {
@@ -1017,7 +1091,8 @@ const cases = [
     const { groupBy, other } = (record('prefix'), Box.value.Map);
     r = [typeof groupBy, typeof other];
   `,
-    ['function', 'undefined'], ['prefix', 'get'],
+    ['function', 'undefined'],
+    ['prefix', 'get'],
   ],
 ];
 

@@ -425,8 +425,10 @@ export function collectPrePassSites({
   const aliasSites = [];
   if (!handleSite && !wantsAliases) return { mutated, aliasSites };
   const siteVisitors = wantsAliases
-    ? mergeVisitors(handleSite ? mutationSiteVisitors(handleSite, census?.needsMemberMutationVisitor !== false) : {},
-      destructureSiteVisitors(aliasSites, isDisabled))
+    ? mergeVisitors(
+      handleSite ? mutationSiteVisitors(handleSite, census?.needsMemberMutationVisitor !== false) : {},
+      destructureSiteVisitors(aliasSites, isDisabled),
+    )
     : handleSite ? mutationSiteVisitors(handleSite, census?.needsMemberMutationVisitor !== false) : {};
   let programPath = null;
   withOverlappingWriteScans(() => traverse(ast, {
@@ -620,7 +622,12 @@ export function createEstreeAdapter(options = {}) {
         // hoist, so the shape-judged alias must surface here too or the emitters desync
         const synthInfo = synthIdentity ?? getInjector()?.getBindingInfo(name, useAnchorStart(path)) ?? null;
         const aliasSymbolSource = isSymbolDestructureAliasBinding({
-          info: synthInfo, binding: synth, scope, adapter, injector: getInjector(), boundName: name,
+          info: synthInfo,
+          binding: synth,
+          scope,
+          adapter,
+          injector: getInjector(),
+          boundName: name,
           keyCtx: { resolveKey: sharedResolveKey, path },
         }) ? `${ getInjector().pkg }/${ synthInfo.source }` : null;
         // babel hoists the nested-block `var` natively and reports the declarator's own scope for
@@ -679,7 +686,13 @@ export function createEstreeAdapter(options = {}) {
       // against its registered write span; the raw estree list carries phantoms) - so it runs after them
       // a VERIFIED identity hit needs no live shape verification - see the babel twin
       const isAliasBindingShape = !!identityInfo?.aliasVerified || isPolyfillAliasBinding({
-        info, binding: { path: b.path, constantViolations }, scope, adapter, injector: getInjector(), boundName: name, path,
+        info,
+        binding: { path: b.path, constantViolations },
+        scope,
+        adapter,
+        injector: getInjector(),
+        boundName: name,
+        path,
       });
       const polyfillHint = trustedBindingHint({
         info,
@@ -694,7 +707,13 @@ export function createEstreeAdapter(options = {}) {
       // folds `obj[iterator]` uniformly with babel. the shadow gate rejects a nested same-name binding
       // whose RHS is not Symbol (the name-keyed injector info is flat)
       const aliasSymbolSource = isSymbolDestructureAliasBinding({
-        info, binding: b, scope, adapter, injector: getInjector(), boundName: name, keyCtx: { resolveKey: sharedResolveKey, path },
+        info,
+        binding: b,
+        scope,
+        adapter,
+        injector: getInjector(),
+        boundName: name,
+        keyCtx: { resolveKey: sharedResolveKey, path },
       }) ? `${ getInjector().pkg }/${ info.source }` : null;
       return {
         node: b.path.node,

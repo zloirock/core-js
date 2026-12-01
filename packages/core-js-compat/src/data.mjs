@@ -636,7 +636,8 @@ export const data = {
     firefox: '141',
     safari: '27.3',
   },
-  'es.async-iterator.async-dispose': { // `Promise` dependency should be loaded before
+  // `Promise` dependency should be loaded before
+  'es.async-iterator.async-dispose': {
   },
   'es.math.log2': {
     chrome: '41',

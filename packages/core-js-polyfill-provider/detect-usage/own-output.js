@@ -413,7 +413,10 @@ function patternDefaultHoldsPureImport(path, tests, adapter) {
   if (!FUNCTION_LIKE_NODE_TYPES.has(wrapper.parentPath?.node.type)) return true;
   const sites = adapter?.parameterCallSites?.(wrapper);
   return sites?.every(({ pairing, callPath, argIndex }) => !pairing.argsUnknown && !argumentOverridesSlot(
-    pairing.args ?? [], argIndex, () => !!callPath.scope?.getBinding('undefined'), adapter.isMutatedStaticSlot,
+    pairing.args ?? [],
+    argIndex,
+    () => !!callPath.scope?.getBinding('undefined'),
+    adapter.isMutatedStaticSlot,
   )) ?? false;
 }
 
@@ -532,8 +535,10 @@ function navHoldsRenderedGuard(objectNode, path, tests, adapter = null) {
       continue;
     }
     if (cur.type === 'LogicalExpression' || cur.type === 'BinaryExpression') {
-      stack.push({ node: cur.left, scope, readNode, followAliases, fromAlias },
-        { node: cur.right, scope, readNode, followAliases, fromAlias });
+      stack.push(
+        { node: cur.left, scope, readNode, followAliases, fromAlias },
+        { node: cur.right, scope, readNode, followAliases, fromAlias },
+      );
     }
   }
   return false;
@@ -711,7 +716,10 @@ export function sentinelAlreadyProcessed(path, { node, meta, injector, adapter =
     key: typeof meta?.key === 'string' ? meta.key : consumableHopSlotName(node, { scope: path.scope, path, adapter }),
     symbolIterator: meta ? isSourcedSymbolIteratorMeta(meta)
       : !!adapter && node.computed && computedKeyWellKnownSymbolName({
-        keyNode: node.key, scope: path.scope, path, adapter,
+        keyNode: node.key,
+        scope: path.scope,
+        path,
+        adapter,
       }) === 'iterator',
     injector,
   });
@@ -1146,8 +1154,14 @@ function patternSlotHoldsPureImport(path, tests, adapter, { defined = false, out
     const structural = foldedPropertyKeyName(prop);
     if (structural !== null || !adapter) return structural;
     const keyPath = pathOfNode(path, prop.key);
-    return keyPath ? resolveKey({ node: prop.key, computed: prop.computed,
-      scope: keyPath.scope, path: keyPath, adapter, bailOnSideEffectKey: true }) : null;
+    return keyPath ? resolveKey({
+      node: prop.key,
+      computed: prop.computed,
+      scope: keyPath.scope,
+      path: keyPath,
+      adapter,
+      bailOnSideEffectKey: true,
+    }) : null;
   }
   const keys = [];
   let defaultBoundary = false;

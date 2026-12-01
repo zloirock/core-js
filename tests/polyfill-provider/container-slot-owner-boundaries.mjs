@@ -6,7 +6,11 @@ import { staticContainerReceiverName } from '../../packages/core-js-polyfill-pro
 import { resolveObjectName } from '../../packages/core-js-polyfill-provider/detect-usage/resolve.js';
 import { escapedCtorReferencesReducer, mutationShapesReducer } from '../../packages/core-js-polyfill-provider/detect-usage/mutations.js';
 import {
-  bindingLoopAnchor, collectFileCensus, ownerSourceWritePath, reachingContainerValueNode, resolveModuleFormat,
+  bindingLoopAnchor,
+  collectFileCensus,
+  ownerSourceWritePath,
+  reachingContainerValueNode,
+  resolveModuleFormat,
   usageCrossesLoopBackEdgeReassign,
 } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
 import { adapters, createChecker } from './harness.mjs';
@@ -53,7 +57,11 @@ for (const parser of adapters) for (const method of ['usage-global', 'usage-pure
     };
     const candidates = [];
     const primary = staticContainerReceiverName({
-      node: read.node.object, scope: read.scope, adapter, path: read, unionSink: candidates,
+      node: read.node.object,
+      scope: read.scope,
+      adapter,
+      path: read,
+      unionSink: candidates,
     });
     const label = `${ parser.name }: ${ method }: ${ name }`;
     check(`${ label }: primary`, primary, null);
@@ -76,23 +84,31 @@ for (const parser of adapters) for (const method of ['usage-global', 'usage-pure
   checkDeep(`${ label }: unindexed owner has no values`, adapter.writtenContainerSlotValues('r', ['0'], opaque.node), []);
   check(`${ label }: indexed owner keeps writes`, adapter.isWrittenContainerSlot('r', ['0'], array.node), true);
   check(`${ label }: an unnamed receiver excludes named writes`, adapter.isWrittenContainerSlot(null, ['0']), false);
-  checkDeep(`${ label }: indexed owner keeps values`,
-    adapter.writtenContainerSlotValues('r', ['0'], array.node).map(node => node.name), ['Map']);
-  checkDeep(`${ label }: name-only lookup keeps its union`,
-    adapter.writtenContainerSlotValues('r', ['0']).map(node => node.name), ['Map']);
+  checkDeep(
+    `${ label }: indexed owner keeps values`,
+    adapter.writtenContainerSlotValues('r', ['0'], array.node).map(node => node.name),
+    ['Map'],
+  );
+  checkDeep(`${ label }: name-only lookup keeps its union`, adapter.writtenContainerSlotValues('r', ['0']).map(node => node.name), ['Map']);
   const legacy = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
     method,
     getWrittenContainerSlots: () => new Map([['r.0', [array.node.init]]]),
   });
   check(`${ label }: a name-keyed adapter without an index keeps its writes`, legacy.isWrittenContainerSlot('r', ['0']), true);
-  checkDeep(`${ label }: a name-keyed adapter without an index keeps its values`,
-    legacy.writtenContainerSlotValues('r', ['0']), [array.node.init]);
+  checkDeep(
+    `${ label }: a name-keyed adapter without an index keeps its values`,
+    legacy.writtenContainerSlotValues('r', ['0']),
+    [array.node.init],
+  );
   // Source-preserving clones keep their own declaration, including Babel's loc-only form.
   for (const [kind, original, expected] of [['indexed', array.node, ['Map']], ['unindexed', opaque.node, []]]) {
     for (const clone of [{ ...original }, { ...original, start: undefined, end: undefined }]) {
       if (clone.start === undefined && !clone.loc?.start?.index) continue;
-      checkDeep(`${ label }: ${ kind } clone keeps its values`,
-        adapter.writtenContainerSlotValues('r', ['0'], clone).map(node => node.name), expected);
+      checkDeep(
+        `${ label }: ${ kind } clone keeps its values`,
+        adapter.writtenContainerSlotValues('r', ['0'], clone).map(node => node.name),
+        expected,
+      );
     }
   }
   const unknown = { ...array.node, start: -2, end: -1 };
@@ -108,8 +124,11 @@ for (const parser of adapters) for (const method of ['usage-global', 'usage-pure
   const owner = parser.pickPath(writesProgram, 'VariableDeclarator').node;
   const usage = parser.pickPath(writesProgram, 'MemberExpression', path => path.node.property.name === 'from');
   for (const node of [owner, { ...owner }]) {
-    check(`${ label }: a dominating write survives cloning`,
-      writesAdapter.containerSlotWriteDominatesUsage(['value'], node, usage, usage.node), true);
+    check(
+      `${ label }: a dominating write survives cloning`,
+      writesAdapter.containerSlotWriteDominatesUsage(['value'], node, usage, usage.node),
+      true,
+    );
   }
   // A write an enclosing owner completes before the reading closure is created dominates a read whose
   // caller names the replacement. A closure created first - above the write, or a function declaration,
@@ -135,8 +154,11 @@ for (const parser of adapters) for (const method of ['usage-global', 'usage-pure
     const read = parser.pickPath(tree, 'MemberExpression', path => path.node.property.name === 'from');
     // the replacement is read where its write stands, which the read's own owner does not hold
     const nameValue = named ? (value, writePath) => value?.type === 'Identifier' && writePath?.node?.right === value ? value.name : null : null;
-    check(`${ label }: ${ name }`,
-      reader.containerSlotWriteDominatesUsage(['C'], declaration, read, read.node, nameValue), expected && (named ? 'Map' : true));
+    check(
+      `${ label }: ${ name }`,
+      reader.containerSlotWriteDominatesUsage(['C'], declaration, read, read.node, nameValue),
+      expected && (named ? 'Map' : true),
+    );
   }
   // A census can ask a source-only question before a host read path exists. No
   // dominating write can be proven there, and the query must never ask an absent scope.
@@ -154,8 +176,11 @@ for (const parser of adapters) for (const method of ['usage-global', 'usage-pure
     return getBinding(input);
   };
   for (const readPath of [null, undefined]) for (const nameValue of [null, value => value.name]) {
-    check(`${ label }: no read path keeps the initializer`,
-      noPathAdapter.containerSlotWriteDominatesUsage(['0'], noPathOwner, readPath, null, nameValue), false);
+    check(
+      `${ label }: no read path keeps the initializer`,
+      noPathAdapter.containerSlotWriteDominatesUsage(['0'], noPathOwner, readPath, null, nameValue),
+      false,
+    );
   }
   // Synthesized declarations have no source span: only that exact node owns their records.
   const synthetic = parser.parseAndScope('const box = []; box.push(Map);');
@@ -206,8 +231,13 @@ for (const parser of adapters) for (const method of ['usage-global', 'usage-pure
   const classBinding = classAdapter.getBinding({ scope: classRead.scope, name: 'Box', path: classRead });
   check(`${ label }: class declarations retain their loop anchor`, bindingLoopAnchor(classBinding).decl?.name, 'Box');
   const classCandidates = [];
-  staticContainerReceiverName({ node: classRead.node.object, scope: classRead.scope, adapter: classAdapter, path: classRead,
-    unionSink: classCandidates });
+  staticContainerReceiverName({
+    node: classRead.node.object,
+    scope: classRead.scope,
+    adapter: classAdapter,
+    path: classRead,
+    unionSink: classCandidates,
+  });
   check(`${ label }: global follows values written to class fields`, classCandidates.includes('Map'), method === 'usage-global');
   for (const [name, source, expected] of [
     ['assignment capture', 'let item; const box = { item: Array }; item = box.item; box.item = {}; item.from;', 'Array'],
@@ -227,7 +257,10 @@ for (const parser of adapters) for (const method of ['usage-global', 'usage-pure
     });
     const read = parser.pickPath(tree, 'MemberExpression', path => path.node.property.name === 'from');
     if (method === 'usage-pure' || expected) check(`${ label }: ${ name }`, staticContainerReceiverName({
-      node: read.node.object, scope: read.scope, adapter: reader, path: read,
+      node: read.node.object,
+      scope: read.scope,
+      adapter: reader,
+      path: read,
     }), expected);
   }
   for (const [name, source, expected] of [
@@ -239,7 +272,9 @@ for (const parser of adapters) for (const method of ['usage-global', 'usage-pure
     const read = parser.pickPath(tree, 'MemberExpression', path => path.node.property.name === 'from');
     const binding = reader.getBinding({ scope: read.scope, name: 'item', path: read });
     const reached = reachingContainerValueNode(binding, {
-      node: read.node.object, readNode: read.node.object, ctx: { scope: read.scope, adapter: reader, path: read },
+      node: read.node.object,
+      readNode: read.node.object,
+      ctx: { scope: read.scope, adapter: reader, path: read },
     });
     check(`${ label }: ${ name }`, reached?.name ?? null, method === 'usage-pure' ? expected : 'Array');
   }
@@ -254,7 +289,8 @@ for (const parser of adapters) for (const method of ['usage-global', 'usage-pure
     const declaration = parser.pickPath(tree, 'VariableDeclarator', path => path.node.id.name === 'box');
     const write = parser.pickPath(tree, 'AssignmentExpression');
     check(`${ label }: ${ name }`, usageCrossesLoopBackEdgeReassign(read, [write.node], {
-      decl: declaration.node.id, kind: 'var',
+      decl: declaration.node.id,
+      kind: 'var',
     }), expected);
   }
   const writesTree = parser.parseAndScope('let box; box = 1; box = 2;');
@@ -269,10 +305,16 @@ for (const parser of adapters) for (const method of ['usage-global', 'usage-pure
   const [firstWrite, secondWrite] = parser.collectPaths(writesTree, 'AssignmentExpression');
   check(`${ label }: live source write`, ownerSourceWritePath(writesTree, firstWrite.node)?.node, firstWrite.node);
   check(`${ label }: cloned source write`, ownerSourceWritePath(writesTree, { ...firstWrite.node })?.node, firstWrite.node);
-  check(`${ label }: a different node type has no matching write`,
-    ownerSourceWritePath(writesTree, { ...firstWrite.node, type: 'UpdateExpression' }), null);
-  check(`${ label }: a positionless clone has no matching write`,
-    ownerSourceWritePath(writesTree, { ...firstWrite.node, start: undefined, end: undefined, loc: undefined }), null);
+  check(
+    `${ label }: a different node type has no matching write`,
+    ownerSourceWritePath(writesTree, { ...firstWrite.node, type: 'UpdateExpression' }),
+    null,
+  );
+  check(
+    `${ label }: a positionless clone has no matching write`,
+    ownerSourceWritePath(writesTree, { ...firstWrite.node, start: undefined, end: undefined, loc: undefined }),
+    null,
+  );
   const ambiguous = parser.parseAndScope('let box; box = 1; box = 2;');
   const [one, two] = parser.collectPaths(ambiguous, 'AssignmentExpression');
   Object.assign(two.node, { start: one.node.start, end: one.node.end, loc: one.node.loc });
@@ -373,8 +415,7 @@ for (const parser of adapters) for (const [name, body, source, keyPath, expected
     });
     const declaration = parser.pickPath(program, 'VariableDeclarator', path => path.node.id.name === 'box');
     const read = parser.pickPath(program, 'MemberExpression', path => path.node.property.name === 'entries');
-    check(`${ parser.name }: ${ name }`,
-      adapter.isWrittenContainerSlot('box', keyPath, declaration.node, read, read.node), expected);
+    check(`${ parser.name }: ${ name }`, adapter.isWrittenContainerSlot('box', keyPath, declaration.node, read, read.node), expected);
   }
 }
 // Aliased escapes retain invocation provenance for a scoped proof, without making
@@ -422,8 +463,11 @@ for (const parser of adapters) for (const [name, source, expected] of [
   });
   const owner = parser.pickPath(program, 'VariableDeclarator', p => p.node.id.name === 'box').node;
   const read = parser.pickPath(program, 'CallExpression', p => p.node.callee.name === 'opaque');
-  check(`${ parser.name }: leaf escape/${ name }`,
-    adapter.containerSlotWriteDominatesUsage(['C'], owner, read, read.node.arguments[0]), expected);
+  check(
+    `${ parser.name }: leaf escape/${ name }`,
+    adapter.containerSlotWriteDominatesUsage(['C'], owner, read, read.node.arguments[0]),
+    expected,
+  );
 }
 // Constructor-only writes start at an exposure of the class, not at its definition.
 // An unknown caller, re-entered read or definition-time exposure keeps the slot written.
@@ -458,8 +502,7 @@ for (const parser of adapters) for (const [name, body, expected, sourceType = 'm
   });
   const owner = parser.pickPath(program, 'ClassDeclaration', p => p.node.id.name === 'Bag').node;
   const read = parser.collectPaths(program, 'MemberExpression', p => p.node.object.name === 'Bag' && p.node.property.name === 'of').at(-1);
-  check(`${ parser.name }: constructor timing/${ name }`,
-    adapter.isWrittenContainerSlot('Bag', ['of'], owner, read, read.node), expected);
+  check(`${ parser.name }: constructor timing/${ name }`, adapter.isWrittenContainerSlot('Bag', ['of'], owner, read, read.node), expected);
 }
 // A bind captures the argument. The call of the bound value determines when the writer runs.
 for (const parser of adapters) for (const [name, before, after, replacement, possible, patch = '', scansExpected = 1, exported = ''] of [
@@ -468,10 +511,23 @@ for (const parser of adapters) for (const [name, before, after, replacement, pos
   ['discarded', 'void held;', '', false, []],
   ['called after capture', '', 'held();', false, []],
   ['opaque consumer', 'consume(held);', '', false, ['Map']],
-  ['own bind can write immediately', 'void held;', '', false, ['Map'],
-    'if (flag) fill.bind = (t, target) => { target.C = Map; return () => {}; };', 0],
-  ['own bind accessor can write immediately', 'void held;', '', false, ['Map'],
-    "if (flag) Object.defineProperty(fill, 'bind', { get() { return (t, target) => { target.C = Map; return () => {}; }; } });"],
+  [
+    'own bind can write immediately',
+    'void held;',
+    '',
+    false,
+    ['Map'],
+    'if (flag) fill.bind = (t, target) => { target.C = Map; return () => {}; };',
+    0,
+  ],
+  [
+    'own bind accessor can write immediately',
+    'void held;',
+    '',
+    false,
+    ['Map'],
+    "if (flag) Object.defineProperty(fill, 'bind', { get() { return (t, target) => { target.C = Map; return () => {}; }; } });",
+  ],
   ['caller can replace an exported writer bind', 'held();', '', false, ['Map'], '', 1, 'export { fill };'],
   ['caller can replace bind through an alias', 'held();', '', false, ['Map'], '', 1, 'export const writer = fill;'],
 ]) {
@@ -495,8 +551,11 @@ for (const parser of adapters) for (const [name, before, after, replacement, pos
   const read = parser.pickPath(tree, 'VariableDeclarator', path => path.node.id.type === 'ObjectPattern');
   const possibleWrites = [];
   function collectWrites(names) { possibleWrites.push(...names); }
-  check(`${ parser.name }: bound slot/${ name }/replacement`,
-    adapter.containerSlotWriteDominatesUsage(['C'], box, read, read.node.init, value => value.name, collectWrites), replacement);
+  check(
+    `${ parser.name }: bound slot/${ name }/replacement`,
+    adapter.containerSlotWriteDominatesUsage(['C'], box, read, read.node.init, value => value.name, collectWrites),
+    replacement,
+  );
   checkDeep(`${ parser.name }: bound slot/${ name }/candidates`, possibleWrites, possible);
   adapter.containerSlotWriteDominatesUsage(['C'], box, read, read.node.init, value => value.name, collectWrites);
   check(`${ parser.name }: bound slot/${ name }/reference scans`, scans, scansExpected);

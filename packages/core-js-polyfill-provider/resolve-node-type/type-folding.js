@@ -171,8 +171,11 @@ export function createTypeFolding({
       // Parameters<> observes just that slot, with an initializer making it optional.
       const wrapper = slot.type === 'TSParameterProperty' ? slot.parameter : slot;
       if (param === slot && !subst) return slot;
-      return { ...param, optional: param.optional || wrapper.type === 'AssignmentPattern',
-        typeAnnotation: applyAliasSubstDeep(param.typeAnnotation, subst) };
+      return {
+        ...param,
+        optional: param.optional || wrapper.type === 'AssignmentPattern',
+        typeAnnotation: applyAliasSubstDeep(param.typeAnnotation, subst),
+      };
     });
   }
 
@@ -216,7 +219,9 @@ export function createTypeFolding({
         // the caller's `scope` is the `ConstructorParameters<>` reference site, where the super name
         // may be shadowed by an unrelated declaration
         current = findClassPathForTypeReference(
-          { type: 'TSTypeReference', typeName: superNode }, superClassPath.scope ?? scope);
+          { type: 'TSTypeReference', typeName: superNode },
+          superClassPath.scope ?? scope,
+        );
       } else current = runtimeSuper;
       if (current?.node) subst = buildParentClassSubst(child, current, subst, child.scope);
     }
@@ -289,8 +294,10 @@ export function createTypeFolding({
           const { param, isRest } = effectiveParam(params[i]);
           // `Parameters<typeof f>[N]` of an optional param is `T | undefined` - the flag sits on
           // the param node, so the tuple element has to carry it forward like a member does
-          const annotation = withMemberModifiers(param?.typeAnnotation?.typeAnnotation,
-            { optional: Boolean(param?.optional || params[i].type === 'AssignmentPattern') });
+          const annotation = withMemberModifiers(
+            param?.typeAnnotation?.typeAnnotation,
+            { optional: Boolean(param?.optional || params[i].type === 'AssignmentPattern') },
+          );
           if (!isRest && i === index) return withTupleElementDelta(applyAliasSubstDeep(annotation, subst) ?? null, modifiers);
           if (isRest && i <= index) {
             if (lookupRest) {

@@ -8,7 +8,8 @@ QUnit.test('iterator extraction consumes the guarded receiver once', assert => {
     return { next() { return { done: true }; } };
   }
   Object.defineProperty(globalThis, Symbol.iterator, {
-    configurable: true, get() { reads.push('iterator'); return iterate; },
+    configurable: true,
+    get() { reads.push('iterator'); return iterate; },
   });
   try {
     for (const requested of [false, true]) withWindowPresence(requested, present => {

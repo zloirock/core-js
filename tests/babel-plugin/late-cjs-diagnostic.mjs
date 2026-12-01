@@ -37,7 +37,9 @@ function makePartialCJSRewriter({ types: t }) {
           }
           const root = t.identifier('module');
           programPath.pushContainer('body', t.expressionStatement(t.assignmentExpression(
-            '=', t.memberExpression(root, t.identifier('exports')), t.identifier('dep'),
+            '=',
+            t.memberExpression(root, t.identifier('exports')),
+            t.identifier('dep'),
           )));
           // Count reads of the sibling's CommonJS marker on the same emitted tree.
           const { metadata } = state.file;

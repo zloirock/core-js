@@ -31,14 +31,18 @@ for (const throwing of [false, true]) for (const [name, statement, events] of [
   ['sequence', 'let from; (note("before"), ({ A: { from } } = holder.box), note("after")); result = from([7])[0];', ['before', 'get', 'after']],
 ]) {
   const runs = events.includes('get');
-  cases.push([`${ name }/${ throwing }`, `
+  cases.push([
+    `${ name }/${ throwing }`,
+    `
     function note(value) { effects.push(value); return value; }
     const holder = { get box() { note('get'); ${ throwing ? 'throw new RangeError();' : '' } return { A: Array, O: Object }; } };
     let result;
     try { ${ statement } } catch (error) { result = error.name; }
     return result;
-  `, throwing && runs ? 'RangeError' : !runs ? 'undefined' : name.endsWith('two') ? 'a' : 7,
-  throwing && runs ? events.slice(0, events.indexOf('get') + 1) : events]);
+  `,
+    throwing && runs ? 'RangeError' : !runs ? 'undefined' : name.endsWith('two') ? 'a' : 7,
+    throwing && runs ? events.slice(0, events.indexOf('get') + 1) : events,
+  ]);
 }
 
 for (const [name, statement, events] of [
@@ -58,12 +62,15 @@ for (const [name, statement, events] of [
 `, 'undefined', events]);
 
 for (const kind of ['const', 'let', 'var']) for (const wrapper of [false, true]) cases.push([
-  `partial/${ kind }/${ wrapper }`, `
+  `partial/${ kind }/${ wrapper }`,
+  `
     function note(value) { effects.push(value); return value; }
     ${ kind } before = note('before'), ${ wrapper ? '[' : '' }{ [note('Array')]: { from }, other }${ wrapper ? ']' : '' }
       = ${ wrapper ? '[' : '' }(note('prefix'), globalThis)${ wrapper ? ']' : '' }, after = note('after');
     return [before, from([7])[0], after, typeof other];
-  `, ['before', 7, 'after', 'undefined'], ['before', 'prefix', 'Array', 'after'],
+  `,
+  ['before', 7, 'after', 'undefined'],
+  ['before', 'prefix', 'Array', 'after'],
 ]);
 
 for (const rest of [false, true]) cases.push([`tdz/${ rest }`, `
@@ -88,7 +95,10 @@ try {
   for (const [name, body, expected, events = []] of cases) {
     const source = `export const effects = []; export const r = (() => { ${ body } })();`;
     const babel = (await transformAsync(source, {
-      filename: 'input.mjs', configFile: false, babelrc: false, plugins: [[babelPlugin, OPTIONS]],
+      filename: 'input.mjs',
+      configFile: false,
+      babelrc: false,
+      plugins: [[babelPlugin, OPTIONS]],
     })).code;
     const plugin = createUnplugin(OPTIONS);
     const pre = plugin.transform(source, 'input.mjs', 'pre')?.code ?? source;
@@ -96,15 +106,19 @@ try {
     for (const [host, output] of [['native', source], ['babel', babel], ['unplugin', pre], ['pre+post', post]]) {
       for (const lowered of host === 'native' ? [false] : [false, true]) {
         const code = lowered ? (await lower(output, {
-          jsc: { parser: { syntax: 'ecmascript' }, target: 'es2015' }, module: { type: 'es6' },
+          jsc: { parser: { syntax: 'ecmascript' }, target: 'es2015' },
+          module: { type: 'es6' },
         })).code : output;
         const file = path.join(DIR, `case-${ index++ }.mjs`);
         await fs.outputFile(file, code);
         // Realm statics under a partial array wrapper keep their native form by contract.
         const nativeOnly = name.startsWith('partial/') && name.endsWith('/true');
         for (const strip of host === 'native' || nativeOnly ? [false] : [false, true]) {
-          check(`${ name }/${ host }/${ lowered }/${ strip }`, await runInWorker(file, { strip }),
-            `OK|${ JSON.stringify(expected) }|${ JSON.stringify(events) }`);
+          check(
+            `${ name }/${ host }/${ lowered }/${ strip }`,
+            await runInWorker(file, { strip }),
+            `OK|${ JSON.stringify(expected) }|${ JSON.stringify(events) }`,
+          );
         }
       }
     }

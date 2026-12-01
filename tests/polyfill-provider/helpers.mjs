@@ -166,9 +166,11 @@ const { check, checkDeep, checkTruthy, doesNotThrow, finish, runBoth, throwsWith
   check('toStatelessRegExp/gy anchors too', globalSticky.test('es.array.at'), false);
   check('toStatelessRegExp/gy flags stripped', globalSticky.flags, '');
   check('toStatelessRegExp/other flags survive', toStatelessRegExp(/array/iy).flags, 'i');
-  checkDeep('toStatelessRegExp/anchored copy is stateless',
+  checkDeep(
+    'toStatelessRegExp/anchored copy is stateless',
     [stateless.test('array.at'), stateless.test('array.at'), stateless.test('array.at'), stateless.lastIndex],
-    [true, true, true, 0]);
+    [true, true, true, 0],
+  );
   // the raw sticky is the state the helper exists to remove: the second test starts at lastIndex 5
   const raw = /array/y;
   checkDeep('toStatelessRegExp/control - the raw sticky is stateful', [raw.test('array.at'), raw.test('array.at')], [true, false]);
@@ -181,10 +183,8 @@ const { check, checkDeep, checkTruthy, doesNotThrow, finish, runBoth, throwsWith
 }
 
 // non-RegExp input throws TypeError
-throwsWith('toStatelessRegExp/null throws',
-  () => toStatelessRegExp(null), '[core-js] toStatelessRegExp: expected RegExp');
-throwsWith('toStatelessRegExp/string throws',
-  () => toStatelessRegExp('foo'), '[core-js] toStatelessRegExp: expected RegExp');
+throwsWith('toStatelessRegExp/null throws', () => toStatelessRegExp(null), '[core-js] toStatelessRegExp: expected RegExp');
+throwsWith('toStatelessRegExp/string throws', () => toStatelessRegExp('foo'), '[core-js] toStatelessRegExp: expected RegExp');
 
 // --- patternToRegExp ---
 
@@ -320,111 +320,83 @@ check('safeStringify/NaN', safeStringify(NaN), 'NaN');
 // --- validatePatternList ---
 
 // undefined/null/empty array: no-op
-checkTruthy('validatePatternList/undefined no-op',
-  validatePatternList('include', undefined) === undefined);
-checkTruthy('validatePatternList/null no-op',
-  validatePatternList('include', null) === undefined);
-checkTruthy('validatePatternList/empty array no-op',
-  validatePatternList('include', []) === undefined);
+checkTruthy('validatePatternList/undefined no-op', validatePatternList('include', undefined) === undefined);
+checkTruthy('validatePatternList/null no-op', validatePatternList('include', null) === undefined);
+checkTruthy('validatePatternList/empty array no-op', validatePatternList('include', []) === undefined);
 
 // valid list passes
-checkTruthy('validatePatternList/valid mixed',
-  validatePatternList('include', ['es.array.at', /web\..+/]) === undefined);
+checkTruthy('validatePatternList/valid mixed', validatePatternList('include', ['es.array.at', /web\..+/]) === undefined);
 
 // non-array throws
-throwsWith('validatePatternList/non-array throws',
-  () => validatePatternList('include', 'es.array.at'),
-  '`include` must be an array');
+throwsWith('validatePatternList/non-array throws', () => validatePatternList('include', 'es.array.at'), '`include` must be an array');
 
 // empty string item rejected
-throwsWith('validatePatternList/empty string item rejected',
+throwsWith(
+  'validatePatternList/empty string item rejected',
   () => validatePatternList('include', ['ok', '']),
-  '`include[1]` must be a non-empty string');
+  '`include[1]` must be a non-empty string',
+);
 
 // non-string non-regex item rejected
-throwsWith('validatePatternList/number item rejected',
+throwsWith(
+  'validatePatternList/number item rejected',
   () => validatePatternList('include', ['ok', 42]),
-  '`include[1]` must be a string or RegExp');
+  '`include[1]` must be a string or RegExp',
+);
 
 // --- findUniqueName ---
 
 // startSuffix=null, prefix free: returns prefix bare
-check('findUniqueName/null suffix bare available',
-  findUniqueName('_x', null, () => false), '_x');
+check('findUniqueName/null suffix bare available', findUniqueName('_x', null, () => false), '_x');
 
 // startSuffix=null, prefix taken: skips 1, returns _x2
 {
   const taken = new Set(['_x']);
-  check('findUniqueName/null suffix prefix taken skips 1',
-    findUniqueName('_x', null, n => taken.has(n)), '_x2');
+  check('findUniqueName/null suffix prefix taken skips 1', findUniqueName('_x', null, n => taken.has(n)), '_x2');
 }
 
 // startSuffix=null, prefix taken AND _x2 taken: returns _x3
 {
   const taken = new Set(['_x', '_x2']);
-  check('findUniqueName/null suffix walks past first taken',
-    findUniqueName('_x', null, n => taken.has(n)), '_x3');
+  check('findUniqueName/null suffix walks past first taken', findUniqueName('_x', null, n => taken.has(n)), '_x3');
 }
 
 // numeric startSuffix=3: starts at _x3
-check('findUniqueName/numeric start=3',
-  findUniqueName('_x', 3, () => false), '_x3');
+check('findUniqueName/numeric start=3', findUniqueName('_x', 3, () => false), '_x3');
 
 // numeric startSuffix=0: clamped to 2 (skip-1 invariant)
-check('findUniqueName/numeric start<2 clamped to 2',
-  findUniqueName('_x', 0, () => false), '_x2');
-check('findUniqueName/numeric start=1 clamped to 2',
-  findUniqueName('_x', 1, () => false), '_x2');
+check('findUniqueName/numeric start<2 clamped to 2', findUniqueName('_x', 0, () => false), '_x2');
+check('findUniqueName/numeric start=1 clamped to 2', findUniqueName('_x', 1, () => false), '_x2');
 
 // startSuffix=undefined throws explicitly
-throwsWith('findUniqueName/undefined suffix throws',
-  () => findUniqueName('_x', undefined, () => false),
-  'startSuffix must be null');
+throwsWith('findUniqueName/undefined suffix throws', () => findUniqueName('_x', undefined, () => false), 'startSuffix must be null');
 
 // throw message carries `[core-js]` prefix (consistent with sibling helpers)
-throwsWith('findUniqueName/undefined suffix throw is core-js-prefixed',
-  () => findUniqueName('_x', undefined, () => false),
-  '[core-js]');
+throwsWith('findUniqueName/undefined suffix throw is core-js-prefixed', () => findUniqueName('_x', undefined, () => false), '[core-js]');
 
 // negative startSuffix throws RangeError-shape (silent clamp would mask caller bug)
-throwsWith('findUniqueName/negative throws non-negative',
-  () => findUniqueName('_x', -1, () => false),
-  'must be non-negative');
-throwsWith('findUniqueName/negative throw is core-js-prefixed',
-  () => findUniqueName('_x', -5, () => false),
-  '[core-js]');
+throwsWith('findUniqueName/negative throws non-negative', () => findUniqueName('_x', -1, () => false), 'must be non-negative');
+throwsWith('findUniqueName/negative throw is core-js-prefixed', () => findUniqueName('_x', -5, () => false), '[core-js]');
 
 // non-number startSuffix (string / boolean / object): TypeError, not coerced
-throwsWith('findUniqueName/string suffix throws',
-  () => findUniqueName('_x', '3', () => false),
-  'finite non-negative number');
-throwsWith('findUniqueName/boolean suffix throws',
-  () => findUniqueName('_x', true, () => false),
-  'finite non-negative number');
-throwsWith('findUniqueName/object suffix throws',
-  () => findUniqueName('_x', {}, () => false),
-  'finite non-negative number');
+throwsWith('findUniqueName/string suffix throws', () => findUniqueName('_x', '3', () => false), 'finite non-negative number');
+throwsWith('findUniqueName/boolean suffix throws', () => findUniqueName('_x', true, () => false), 'finite non-negative number');
+throwsWith('findUniqueName/object suffix throws', () => findUniqueName('_x', {}, () => false), 'finite non-negative number');
 
 // non-finite startSuffix (NaN, Infinity): TypeError (silent NaN would loop forever)
-throwsWith('findUniqueName/NaN suffix throws',
-  () => findUniqueName('_x', NaN, () => false),
-  'finite non-negative number');
-throwsWith('findUniqueName/Infinity suffix throws',
-  () => findUniqueName('_x', Infinity, () => false),
-  'finite non-negative number');
+throwsWith('findUniqueName/NaN suffix throws', () => findUniqueName('_x', NaN, () => false), 'finite non-negative number');
+throwsWith('findUniqueName/Infinity suffix throws', () => findUniqueName('_x', Infinity, () => false), 'finite non-negative number');
 
 // conflict scan from numeric start: _x3 taken -> _x4
 {
   const taken = new Set(['_x3']);
-  check('findUniqueName/numeric start with conflict increments',
-    findUniqueName('_x', 3, n => taken.has(n)), '_x4');
+  check('findUniqueName/numeric start with conflict increments', findUniqueName('_x', 3, n => taken.has(n)), '_x4');
 }
 
 // large gap: _x5..._x9 taken, returns _x10 (cross 1-digit / 2-digit boundary)
 {
   const taken = new Set(['_x5', '_x6', '_x7', '_x8', '_x9']);
-  check('findUniqueName/conflict span crosses digit boundary',
-    findUniqueName('_x', 5, n => taken.has(n)), '_x10');
+  check('findUniqueName/conflict span crosses digit boundary', findUniqueName('_x', 5, n => taken.has(n)), '_x10');
 }
 
 // --- stripQueryHash ---
@@ -432,33 +404,25 @@ throwsWith('findUniqueName/Infinity suffix throws',
 check('stripQueryHash/no query passes through', stripQueryHash('foo/bar'), 'foo/bar');
 check('stripQueryHash/query suffix stripped', stripQueryHash('foo/bar?t=1'), 'foo/bar');
 check('stripQueryHash/hash suffix stripped', stripQueryHash('foo/bar#h'), 'foo/bar');
-check('stripQueryHash/Vite import suffix stripped',
-  stripQueryHash('foo/bar?import&t=123'), 'foo/bar');
+check('stripQueryHash/Vite import suffix stripped', stripQueryHash('foo/bar?import&t=123'), 'foo/bar');
 
 // Windows UNC long-path: `\\?\` prefix preserved, query inside not detected
-check('stripQueryHash/UNC long-path preserved',
-  stripQueryHash('\\\\?\\C:\\foo'), '\\\\?\\C:\\foo');
+check('stripQueryHash/UNC long-path preserved', stripQueryHash('\\\\?\\C:\\foo'), '\\\\?\\C:\\foo');
 // Windows device path: `\\.\` preserved
-check('stripQueryHash/UNC device path preserved',
-  stripQueryHash('\\\\.\\COM1'), '\\\\.\\COM1');
+check('stripQueryHash/UNC device path preserved', stripQueryHash('\\\\.\\COM1'), '\\\\.\\COM1');
 // forward-slash UNC: `//?/` preserved (Vite/Rollup path-normalization stage)
-check('stripQueryHash/forward UNC preserved',
-  stripQueryHash('//?/C:/foo'), '//?/C:/foo');
+check('stripQueryHash/forward UNC preserved', stripQueryHash('//?/C:/foo'), '//?/C:/foo');
 
 // --- normalizeImportSource ---
 
 // lowercase + forward slashes
-check('normalizeImportSource/Windows backslash to forward',
-  normalizeImportSource('Core-JS\\Actual\\Promise'), 'core-js/actual/promise');
+check('normalizeImportSource/Windows backslash to forward', normalizeImportSource('Core-JS\\Actual\\Promise'), 'core-js/actual/promise');
 // duplicate slashes collapsed (Farm artifact)
-check('normalizeImportSource/duplicate slashes collapsed',
-  normalizeImportSource('core-js//actual///promise'), 'core-js/actual/promise');
+check('normalizeImportSource/duplicate slashes collapsed', normalizeImportSource('core-js//actual///promise'), 'core-js/actual/promise');
 // query/hash stripped
-check('normalizeImportSource/strip query',
-  normalizeImportSource('core-js/actual/promise?t=1'), 'core-js/actual/promise');
+check('normalizeImportSource/strip query', normalizeImportSource('core-js/actual/promise?t=1'), 'core-js/actual/promise');
 // UNC prefix stripped before slash collapse
-check('normalizeImportSource/UNC forward stripped',
-  normalizeImportSource('//?/C:/foo'), 'c:/foo');
+check('normalizeImportSource/UNC forward stripped', normalizeImportSource('//?/C:/foo'), 'c:/foo');
 
 // --- WINDOWS_UNC_PREFIX_RE ---
 
@@ -496,18 +460,20 @@ check('lookupEntryModules/__proto__ guarded', lookupEntryModules('__proto__'), n
 // --- resolveImportPath ---
 
 // absoluteImports=false: returns plain `pkg/subpath`
-check('resolveImportPath/relative path',
-  resolveImportPath('core-js', 'actual/promise', false), 'core-js/actual/promise');
-check('resolveImportPath/default false',
-  resolveImportPath('core-js', 'actual/promise'), 'core-js/actual/promise');
+check('resolveImportPath/relative path', resolveImportPath('core-js', 'actual/promise', false), 'core-js/actual/promise');
+check('resolveImportPath/default false', resolveImportPath('core-js', 'actual/promise'), 'core-js/actual/promise');
 
 // An absolute request cannot silently become a bare import on a resolution failure.
-throwsWith('resolveImportPath/absoluteImports unknown fails',
+throwsWith(
+  'resolveImportPath/absoluteImports unknown fails',
   () => resolveImportPath('totally-not-a-real-package-xyz', 'foo', true),
-  '[core-js] cannot resolve');
-check('resolveImportPath/bare unknown remains available',
+  '[core-js] cannot resolve',
+);
+check(
+  'resolveImportPath/bare unknown remains available',
   resolveImportPath('totally-not-a-real-package-xyz', 'foo', false),
-  'totally-not-a-real-package-xyz/foo');
+  'totally-not-a-real-package-xyz/foo',
+);
 
 // --- isCoreJSFile ---
 
@@ -520,10 +486,8 @@ check('isCoreJSFile/core-js-bundle root', isCoreJSFile('node_modules/core-js-bun
 check('isCoreJSFile/@core-js/bundle root', isCoreJSFile('node_modules/@core-js/bundle/index.js'), true);
 
 // canonical form: backslashes / case / queries handled via normalizeImportSource
-check('isCoreJSFile/Windows backslashes',
-  isCoreJSFile('node_modules\\core-js\\modules\\es.array.at.js'), true);
-check('isCoreJSFile/Uppercase path',
-  isCoreJSFile('node_modules/Core-JS/MODULES/es.array.at.js'), true);
+check('isCoreJSFile/Windows backslashes', isCoreJSFile('node_modules\\core-js\\modules\\es.array.at.js'), true);
+check('isCoreJSFile/Uppercase path', isCoreJSFile('node_modules/Core-JS/MODULES/es.array.at.js'), true);
 
 // non-core-js paths
 check('isCoreJSFile/user code', isCoreJSFile('src/index.js'), false);
@@ -638,8 +602,7 @@ check('isCoreJSFile/core-js configurator', isCoreJSFile('node_modules/core-js/co
   const a = { CallExpression: () => 'a' };
   const b = { MemberExpression: () => 'b' };
   const merged = mergeVisitors(a, b);
-  checkTruthy('mergeVisitors/no overlap keeps both',
-    merged.CallExpression && merged.MemberExpression);
+  checkTruthy('mergeVisitors/no overlap keeps both', merged.CallExpression && merged.MemberExpression);
 }
 
 // overlap with function shorthand on both: chained as enter
@@ -650,8 +613,7 @@ check('isCoreJSFile/core-js configurator', isCoreJSFile('node_modules/core-js/co
     { Foo: () => calls.push('b') },
   );
   merged.Foo.enter();
-  checkTruthy('mergeVisitors/function shorthand chained',
-    calls.length === 2 && calls[0] === 'a' && calls[1] === 'b');
+  checkTruthy('mergeVisitors/function shorthand chained', calls.length === 2 && calls[0] === 'a' && calls[1] === 'b');
 }
 
 // overlap with { enter, exit } shape: phase-aligned chaining
@@ -663,8 +625,10 @@ check('isCoreJSFile/core-js configurator', isCoreJSFile('node_modules/core-js/co
   );
   merged.Foo.enter();
   merged.Foo.exit();
-  checkTruthy('mergeVisitors/enter+exit chained per phase',
-    log.length === 4 && log[0] === 'aE' && log[1] === 'bE' && log[2] === 'aX' && log[3] === 'bX');
+  checkTruthy(
+    'mergeVisitors/enter+exit chained per phase',
+    log.length === 4 && log[0] === 'aE' && log[1] === 'bE' && log[2] === 'aX' && log[3] === 'bX',
+  );
 }
 
 // only one side has the phase: kept as-is
@@ -673,8 +637,7 @@ check('isCoreJSFile/core-js configurator', isCoreJSFile('node_modules/core-js/co
     { Foo: { enter: () => 'a-enter' } },
     { Foo: { exit: () => 'b-exit' } },
   );
-  checkTruthy('mergeVisitors/different phases preserved',
-    typeof merged.Foo.enter === 'function' && typeof merged.Foo.exit === 'function');
+  checkTruthy('mergeVisitors/different phases preserved', typeof merged.Foo.enter === 'function' && typeof merged.Foo.exit === 'function');
 }
 
 // `$` metadata: shallow merge
@@ -683,8 +646,7 @@ check('isCoreJSFile/core-js configurator', isCoreJSFile('node_modules/core-js/co
     { $: { scope: true } },
     { $: { other: 'flag' } },
   );
-  checkTruthy('mergeVisitors/$ metadata shallow-merged',
-    merged.$.scope === true && merged.$.other === 'flag');
+  checkTruthy('mergeVisitors/$ metadata shallow-merged', merged.$.scope === true && merged.$.other === 'flag');
 }
 
 // Splitting the overlap path must preserve mixed formats, call state and source handlers.
@@ -702,7 +664,9 @@ check('isCoreJSFile/core-js configurator', isCoreJSFile('node_modules/core-js/co
   merged.Foo.enter.call(state, path, argument);
   merged.Foo.exit.call(state);
   checkDeep('mergeVisitors/mixed handlers retain order and arguments', calls, [
-    ['first', state, path, argument], ['second', state, path, argument], ['leave', state],
+    ['first', state, path, argument],
+    ['second', state, path, argument],
+    ['leave', state],
   ]);
   check('mergeVisitors/source shorthand unchanged', base.Foo, first);
   check('mergeVisitors/source enter unchanged', extra.Foo.enter, second);
@@ -737,14 +701,22 @@ check('parseDisableDirectives/empty array', parseDisableDirectives({ comments: [
 // comments array can carry a hole: neither is a directive, and neither aborts the whole file
 {
   const synthetic = [{ type: 'CommentLine' }, null, { type: 'CommentBlock', value: undefined }];
-  doesNotThrow('parseDisableDirectives/value-less and null comments do not throw',
-    () => parseDisableDirectives({ comments: synthetic, firstStmtStart: 10 }));
-  check('parseDisableDirectives/value-less comments are no directive',
-    parseDisableDirectives({ comments: synthetic, firstStmtStart: 10 }), null);
+  doesNotThrow(
+    'parseDisableDirectives/value-less and null comments do not throw',
+    () => parseDisableDirectives({ comments: synthetic, firstStmtStart: 10 }),
+  );
+  check(
+    'parseDisableDirectives/value-less comments are no directive',
+    parseDisableDirectives({ comments: synthetic, firstStmtStart: 10 }),
+    null,
+  );
   // ... and the real directive beside them is still read
   const mixed = [...synthetic, { type: 'CommentLine', value: ' core-js-disable-file', start: 0, end: 25 }];
-  check('parseDisableDirectives/a real directive beside synthesized comments still counts',
-    parseDisableDirectives({ comments: mixed, firstStmtStart: 30 }), true);
+  check(
+    'parseDisableDirectives/a real directive beside synthesized comments still counts',
+    parseDisableDirectives({ comments: mixed, firstStmtStart: 30 }),
+    true,
+  );
   check('disableDirectiveKind/non-string value', disableDirectiveKind(undefined), null);
 }
 
@@ -778,8 +750,7 @@ check('parseDisableDirectives/empty array', parseDisableDirectives({ comments: [
   const result = parseDisableDirectives({
     comments: [{ value: 'core-js-disable-line', loc: { start: { line: 5 }, end: { line: 5 } } }],
   });
-  checkTruthy('parseDisableDirectives/disable-line via loc',
-    result instanceof Set && result.has(5));
+  checkTruthy('parseDisableDirectives/disable-line via loc', result instanceof Set && result.has(5));
 }
 
 // `core-js-disable-line` via offsetToLine fallback when loc missing
@@ -789,8 +760,7 @@ check('parseDisableDirectives/empty array', parseDisableDirectives({ comments: [
     comments: [{ value: 'core-js-disable-line', start: 6, end: 11 }],
     offsetToLine,
   });
-  checkTruthy('parseDisableDirectives/disable-line via offsetToLine',
-    result instanceof Set && result.has(2));
+  checkTruthy('parseDisableDirectives/disable-line via offsetToLine', result instanceof Set && result.has(2));
 }
 
 // a `-line` inside a block comment that closes lower covers the line the comment OPENS on: the
@@ -800,13 +770,18 @@ check('parseDisableDirectives/empty array', parseDisableDirectives({ comments: [
   const result = parseDisableDirectives({
     comments: [{ value: ' note\n core-js-disable-line ', loc: { start: { line: 3 }, end: { line: 5 } } }],
   });
-  checkTruthy('parseDisableDirectives/block -line covers the line it opens on',
-    result instanceof Set && result.has(3) && !result.has(5));
+  checkTruthy('parseDisableDirectives/block -line covers the line it opens on', result instanceof Set && result.has(3) && !result.has(5));
   check('directiveCoveredLine/block -line', directiveCoveredLine({ value: ' note\n core-js-disable-line ', loc: { start: { line: 3 }, end: { line: 5 } } }), 3);
-  check('directiveCoveredLine/-next-line covers the line after it closes',
-    directiveCoveredLine({ value: ' core-js-disable-next-line', loc: { start: { line: 3 }, end: { line: 5 } } }), 6);
-  check('directiveCoveredLine/offsets',
-    directiveCoveredLine({ value: ' core-js-disable-line', start: 6, end: 30 }, buildOffsetToLine('abc\n\n// core-js-disable-line\nx')), 3);
+  check(
+    'directiveCoveredLine/-next-line covers the line after it closes',
+    directiveCoveredLine({ value: ' core-js-disable-next-line', loc: { start: { line: 3 }, end: { line: 5 } } }),
+    6,
+  );
+  check(
+    'directiveCoveredLine/offsets',
+    directiveCoveredLine({ value: ' core-js-disable-line', start: 6, end: 30 }, buildOffsetToLine('abc\n\n// core-js-disable-line\nx')),
+    3,
+  );
   check('directiveCoveredLine/no position', directiveCoveredLine({ value: ' core-js-disable-line' }, null), null);
 }
 
@@ -815,8 +790,7 @@ check('parseDisableDirectives/empty array', parseDisableDirectives({ comments: [
   const result = parseDisableDirectives({
     comments: [{ value: 'core-js-disable-next-line', loc: { start: { line: 3 }, end: { line: 3 } } }],
   });
-  checkTruthy('parseDisableDirectives/disable-next-line adds next',
-    result instanceof Set && result.has(4));
+  checkTruthy('parseDisableDirectives/disable-next-line adds next', result instanceof Set && result.has(4));
 }
 
 // `core-js-disable-next-line` over a MULTI-LINE statement covers the statement's whole span, and
@@ -845,10 +819,14 @@ check('parseDisableDirectives/empty array', parseDisableDirectives({ comments: [
   }
   for (const depth of [8, 80]) {
     const result = directiveLines(depth);
-    checkTruthy(`parseDisableDirectives/multi-line span at depth ${ depth } covers statement start`,
-      result instanceof Set && result.has(depth + 1));
-    checkTruthy(`parseDisableDirectives/multi-line span at depth ${ depth } covers statement end`,
-      result instanceof Set && result.has(depth + 3));
+    checkTruthy(
+      `parseDisableDirectives/multi-line span at depth ${ depth } covers statement start`,
+      result instanceof Set && result.has(depth + 1),
+    );
+    checkTruthy(
+      `parseDisableDirectives/multi-line span at depth ${ depth } covers statement end`,
+      result instanceof Set && result.has(depth + 3),
+    );
   }
 }
 
@@ -869,24 +847,32 @@ check('parseDisableDirectives/empty array', parseDisableDirectives({ comments: [
   }
   // two statements open on line 3; the second runs to line 6 - the span is 3..6, not 3
   const shared = scan([spanStmt(1, 1), spanStmt(3, 3), spanStmt(3, 6), spanStmt(7, 7)], 2);
-  checkTruthy('parseDisableDirectives/siblings sharing the covered line: the farthest end wins',
-    shared instanceof Set && shared.has(3) && shared.has(6) && !shared.has(7));
+  checkTruthy(
+    'parseDisableDirectives/siblings sharing the covered line: the farthest end wins',
+    shared instanceof Set && shared.has(3) && shared.has(6) && !shared.has(7),
+  );
   // a multi-line member in the middle of a long list, and one at its very end
   const long = [];
   for (let line = 1; line <= 3000; line++) long.push(spanStmt(line, line));
   long[1500] = spanStmt(1501, 1505);
   for (let i = 1501; i < long.length; i++) long[i] = spanStmt(i + 5, i + 5);
   const middle = scan(long, 1500);
-  checkTruthy('parseDisableDirectives/a multi-line member found deep in a long list',
-    middle instanceof Set && middle.has(1501) && middle.has(1505) && !middle.has(1506));
+  checkTruthy(
+    'parseDisableDirectives/a multi-line member found deep in a long list',
+    middle instanceof Set && middle.has(1501) && middle.has(1505) && !middle.has(1506),
+  );
   const tail = scan(long, long.at(-1).loc.start.line - 1);
-  checkTruthy('parseDisableDirectives/the last member of a long list is found',
-    tail instanceof Set && tail.has(long.at(-1).loc.start.line));
+  checkTruthy(
+    'parseDisableDirectives/the last member of a long list is found',
+    tail instanceof Set && tail.has(long.at(-1).loc.start.line),
+  );
   // a block closing on the covered line beside a statement opening there: only what OPENS there spans
   const block = { type: 'BlockStatement', body: [spanStmt(2, 2)], loc: { start: { line: 1 }, end: { line: 4 } } };
   const closing = scan([block, spanStmt(4, 5), spanStmt(6, 6)], 3);
-  checkTruthy('parseDisableDirectives/a block closing on the covered line does not widen the span',
-    closing instanceof Set && closing.has(4) && closing.has(5) && !closing.has(6) && !closing.has(2));
+  checkTruthy(
+    'parseDisableDirectives/a block closing on the covered line does not widen the span',
+    closing instanceof Set && closing.has(4) && closing.has(5) && !closing.has(6) && !closing.has(2),
+  );
   // a hole in a list the scan has to SEARCH (a sparse array literal opening a line above the covered
   // one, the member opening on the covered line behind the hole): a probe landing on the hole cannot
   // order the list, and the element-wise push still finds that member and its span
@@ -897,19 +883,25 @@ check('parseDisableDirectives/empty array', parseDisableDirectives({ comments: [
   };
   const holeStmt = { type: 'ExpressionStatement', expression: holey, loc: { start: { line: 2 }, end: { line: 6 } } };
   const withHole = scan([spanStmt(1, 1), holeStmt, spanStmt(7, 7)], 2);
-  checkTruthy('parseDisableDirectives/a sparse list still finds the member behind the hole',
-    withHole instanceof Set && withHole.has(3) && withHole.has(5) && !withHole.has(6) && !withHole.has(7));
+  checkTruthy(
+    'parseDisableDirectives/a sparse list still finds the member behind the hole',
+    withHole instanceof Set && withHole.has(3) && withHole.has(5) && !withHole.has(6) && !withHole.has(7),
+  );
   const synthetic = { type: 'ExpressionStatement' };
   const withSynthetic = scan([spanStmt(1, 1), synthetic, spanStmt(3, 6), synthetic, spanStmt(7, 7)], 2);
-  checkTruthy('parseDisableDirectives/position-less members do not hide the covered one',
-    withSynthetic instanceof Set && withSynthetic.has(3) && withSynthetic.has(6) && !withSynthetic.has(7));
+  checkTruthy(
+    'parseDisableDirectives/position-less members do not hide the covered one',
+    withSynthetic instanceof Set && withSynthetic.has(3) && withSynthetic.has(6) && !withSynthetic.has(7),
+  );
   // ... and one sitting between the members opening on the covered line and the block enclosing them
   // from a line above: the walk back steps over it and still descends the block, whose own member
   // opening on the covered line runs the farthest
   const enclosing = { type: 'BlockStatement', body: [spanStmt(3, 6)], loc: { start: { line: 2 }, end: { line: 6 } } };
   const between = scan([spanStmt(1, 1), enclosing, synthetic, spanStmt(3, 3), spanStmt(3, 3), spanStmt(3, 3), spanStmt(3, 3), spanStmt(7, 7), spanStmt(8, 8)], 2);
-  checkTruthy('parseDisableDirectives/a position-less member is stepped over on the way back',
-    between instanceof Set && between.has(3) && between.has(6) && !between.has(7));
+  checkTruthy(
+    'parseDisableDirectives/a position-less member is stepped over on the way back',
+    between instanceof Set && between.has(3) && between.has(6) && !between.has(7),
+  );
 }
 
 // the offset-carrying parser: the same scan through `offsetToLine` on a real oxc program, the covered
@@ -924,8 +916,10 @@ check('parseDisableDirectives/empty array', parseDisableDirectives({ comments: [
   const offsetToLine = buildOffsetToLine(code);
   const comments = [{ value: ' core-js-disable-next-line', start: code.indexOf('// core-js'), end: code.indexOf('// core-js') + '// core-js-disable-next-line'.length }];
   const result = parseDisableDirectives({ comments, offsetToLine, firstStmtStart: 0, ast: program });
-  checkTruthy('parseDisableDirectives/oxc offsets: the multi-line statement among many one-liners is spanned',
-    result instanceof Set && result.has(202) && result.has(204) && !result.has(205) && !result.has(200));
+  checkTruthy(
+    'parseDisableDirectives/oxc offsets: the multi-line statement among many one-liners is spanned',
+    result instanceof Set && result.has(202) && result.has(204) && !result.has(205) && !result.has(200),
+  );
 }
 
 // a whitespace JSXText run between two children opens on the covered line and ends on the next: it is
@@ -944,17 +938,25 @@ check('parseDisableDirectives/empty array', parseDisableDirectives({ comments: [
     comments: [{ value: 'core-js-disable-next-line', loc: { start: { line: 2 }, end: { line: 2 } } }],
     ast: { type: 'Program', body: [statement], loc: { start: { line: 1 }, end: { line: 5 } } },
   });
-  checkTruthy('parseDisableDirectives/JSX text run does not span the directive onto the next child',
-    result instanceof Set && result.has(3) && !result.has(4));
+  checkTruthy(
+    'parseDisableDirectives/JSX text run does not span the directive onto the next child',
+    result instanceof Set && result.has(3) && !result.has(4),
+  );
 }
 
 // comment without directive: ignored
-check('parseDisableDirectives/foreign comment ignored',
-  parseDisableDirectives({ comments: [{ value: ' just a regular comment', end: 10 }] }), null);
+check(
+  'parseDisableDirectives/foreign comment ignored',
+  parseDisableDirectives({ comments: [{ value: ' just a regular comment', end: 10 }] }),
+  null,
+);
 
 // comment missing both loc and offsetToLine: skipped silently
-check('parseDisableDirectives/no loc no offsetToLine skipped',
-  parseDisableDirectives({ comments: [{ value: 'core-js-disable-line' }] }), null);
+check(
+  'parseDisableDirectives/no loc no offsetToLine skipped',
+  parseDisableDirectives({ comments: [{ value: 'core-js-disable-line' }] }),
+  null,
+);
 
 // JSDoc multi-line continuation: `m` flag picks up directive on continuation line
 {
@@ -964,8 +966,7 @@ check('parseDisableDirectives/no loc no offsetToLine skipped',
       loc: { start: { line: 1 }, end: { line: 4 } },
     }],
   });
-  checkTruthy('parseDisableDirectives/JSDoc continuation directive recognised',
-    result instanceof Set && result.size > 0);
+  checkTruthy('parseDisableDirectives/JSDoc continuation directive recognised', result instanceof Set && result.size > 0);
 }
 
 // --- isStatementPosition ---
@@ -994,22 +995,32 @@ check('disableDirectiveKind/plain comment', disableDirectiveKind(' plain note'),
 check('isNextLineDisableDirective/line spelling is not', isNextLineDisableDirective(' core-js-disable-line'), false);
 check('isNextLineDisableDirective/JSDoc continuation', isNextLineDisableDirective('*\n * core-js-disable-next-line\n '), true);
 for (const type of ['Block', 'CommentBlock']) {
-  check(`lineDisableDirectiveText/${ type } keeps the quoted spelling and the reason`,
+  check(
+    `lineDisableDirectiveText/${ type } keeps the quoted spelling and the reason`,
     lineDisableDirectiveText({ type, value: ' docs: core-js-disable-next-line\n * core-js-disable-next-line for this key ' }, false),
-    '/* docs: core-js-disable-next-line\n * core-js-disable-line for this key */');
+    '/* docs: core-js-disable-next-line\n * core-js-disable-line for this key */',
+  );
 }
-check('lineDisableDirectiveText/line comment moves with the read',
+check(
+  'lineDisableDirectiveText/line comment moves with the read',
   lineDisableDirectiveText({ type: 'Line', value: ' core-js-disable-line because of a getter' }, true),
-  '// core-js-disable-next-line because of a getter');
+  '// core-js-disable-next-line because of a getter',
+);
 
 // Every line terminator still starts a directive; indentation keeps the full whitespace alphabet.
 for (const newline of ['\n', '\r', '\r\n', '\u2028', '\u2029']) {
   for (const kind of ['file', 'line', 'next-line']) {
     const prefix = `*${ newline }\t *\v\f\u00A0\uFEFF `;
-    check(`disableDirectiveKind/continuation ${ JSON.stringify(newline) }/${ kind }`,
-      disableDirectiveKind(`${ prefix }core-js-disable-${ kind } -- reason`), kind);
-    check(`disableDirectiveKind/invalid suffix ${ JSON.stringify(newline) }/${ kind }`,
-      disableDirectiveKind(`${ prefix }core-js-disable-${ kind }-extra`), null);
+    check(
+      `disableDirectiveKind/continuation ${ JSON.stringify(newline) }/${ kind }`,
+      disableDirectiveKind(`${ prefix }core-js-disable-${ kind } -- reason`),
+      kind,
+    );
+    check(
+      `disableDirectiveKind/invalid suffix ${ JSON.stringify(newline) }/${ kind }`,
+      disableDirectiveKind(`${ prefix }core-js-disable-${ kind }-extra`),
+      null,
+    );
   }
 }
 {
@@ -1017,8 +1028,11 @@ for (const newline of ['\n', '\r', '\r\n', '\u2028', '\u2029']) {
   const prefix = ' *\n'.repeat(20000);
   check('disableDirectiveKind/long blank JSDoc miss', disableDirectiveKind(`${ prefix } * ordinary comment`), null);
   check('disableDirectiveKind/long blank JSDoc hit', disableDirectiveKind(`${ prefix } * core-js-disable-file`), 'file');
-  check('disableDirectiveKind/first directive wins',
-    disableDirectiveKind(`${ prefix } * core-js-disable-line\n * core-js-disable-file`), 'line');
+  check(
+    'disableDirectiveKind/first directive wins',
+    disableDirectiveKind(`${ prefix } * core-js-disable-line\n * core-js-disable-file`),
+    'line',
+  );
 }
 
 // --- disableDirectiveAnchors ---
@@ -1125,8 +1139,10 @@ for (const newline of ['\n', '\r', '\r\n', '\u2028', '\u2029']) {
   // a synthesized wrapper without a position is looked through
   {
     const inner = read(2);
-    checkTruthy('disableDirectiveAnchors/a positionless wrapper is looked through',
-      same(anchorsOf([{ type: 'BlockStatement', body: [inner] }], [2]), [inner]));
+    checkTruthy(
+      'disableDirectiveAnchors/a positionless wrapper is looked through',
+      same(anchorsOf([{ type: 'BlockStatement', body: [inner] }], [2]), [inner]),
+    );
   }
   // the oxc dialect: offsets plus the line mapper
   {
@@ -1141,13 +1157,19 @@ for (const newline of ['\n', '\r', '\r\n', '\u2028', '\u2029']) {
     const second = expressionAt(5, 9);
     const ast = span('Program', 0, code.length, { body: [first, second, expressionAt(10, 14)] });
     const anchors = disableDirectiveAnchors({
-      ast, disabledLines: new Set([1]), offsetToLine: buildOffsetToLine(code), isLed: node => node === first,
+      ast,
+      disabledLines: new Set([1]),
+      offsetToLine: buildOffsetToLine(code),
+      isLed: node => node === first,
     });
     checkTruthy('disableDirectiveAnchors/oxc offsets resolve through the line mapper', same(anchors, [second]));
   }
   check('disableDirectiveAnchors/no directive set means no anchors', anchorsOf([read(1)], [], { isLed: notLed }).length, 0);
-  check('disableDirectiveAnchors/a null directive set means no anchors',
-    disableDirectiveAnchors({ ast: program([read(1)], 1), disabledLines: null, isLed: notLed }).length, 0);
+  check(
+    'disableDirectiveAnchors/a null directive set means no anchors',
+    disableDirectiveAnchors({ ast: program([read(1)], 1), disabledLines: null, isLed: notLed }).length,
+    0,
+  );
 }
 
 // --- tagError ---
@@ -1172,8 +1194,7 @@ for (const newline of ['\n', '\r', '\r\n', '\u2028', '\u2029']) {
 {
   const error = new Error('[core-js] inner callback failed');
   tagError(error, 'input.ts');
-  check('tagError/tags a branded message behind its brand', error.message,
-    '[core-js] [input.ts] inner callback failed');
+  check('tagError/tags a branded message behind its brand', error.message, '[core-js] [input.ts] inner callback failed');
 }
 
 // non-string tag: the brand alone. on babel's `unknown file:` path the host names no file and the
@@ -1312,8 +1333,7 @@ check('brand/bracket without the separator is not the brand', brand('[core-js]bo
 {
   const error = new Error('failure at [input.ts] during phase 2');
   tagError(error, 'input.ts');
-  check('tagError/mid-message tag does not block', error.message,
-    '[core-js] [input.ts] failure at [input.ts] during phase 2');
+  check('tagError/mid-message tag does not block', error.message, '[core-js] [input.ts] failure at [input.ts] during phase 2');
 }
 
 // already head-tagged: skip (idempotent at outer wrapper rethrow)
@@ -1328,8 +1348,7 @@ check('brand/bracket without the separator is not the brand', brand('[core-js]bo
 {
   const error = new Error('[core-js] [inner.ts] inner failure');
   tagError(error, 'outer.ts');
-  check('tagError/head-tagged different tag re-stamps', error.message,
-    '[core-js] [outer.ts] [inner.ts] inner failure');
+  check('tagError/head-tagged different tag re-stamps', error.message, '[core-js] [outer.ts] [inner.ts] inner failure');
 }
 
 // --- peelSequenceTail ---
@@ -1350,10 +1369,8 @@ check('brand/bracket without the separator is not the brand', brand('[core-js]bo
 
   // `step` runs on each tail - a wrapper between hops peels only through it
   const wrapped = commaSeq(id('a'), { type: 'ParenthesizedExpression', expression: commaSeq(id('b'), id('X')) });
-  check('peelSequenceTail/without step a wrapper stops the descent',
-    peelSequenceTail(wrapped)?.type, 'ParenthesizedExpression');
-  check('peelSequenceTail/step peels between hops',
-    peelSequenceTail(wrapped, { step: unwrapRuntimeExpr })?.name, 'X');
+  check('peelSequenceTail/without step a wrapper stops the descent', peelSequenceTail(wrapped)?.type, 'ParenthesizedExpression');
+  check('peelSequenceTail/step peels between hops', peelSequenceTail(wrapped, { step: unwrapRuntimeExpr })?.name, 'X');
 
   // `onPrefix` sees every hop's full expression list
   {
@@ -1366,8 +1383,11 @@ check('brand/bracket without the separator is not the brand', brand('[core-js]bo
 
   // returning false from `onPrefix` REFUSES the hop: the descent stops on that node, which is how
   // a caller that must not step through an effectful prefix reports it
-  check('peelSequenceTail/onPrefix false stops on the node',
-    peelSequenceTail(commaSeq(id('a'), id('X')), { onPrefix: () => false })?.type, 'SequenceExpression');
+  check(
+    'peelSequenceTail/onPrefix false stops on the node',
+    peelSequenceTail(commaSeq(id('a'), id('X')), { onPrefix: () => false })?.type,
+    'SequenceExpression',
+  );
 
   // a self-referential tail terminates instead of spinning; an empty list is not stepped into
   {
@@ -1383,8 +1403,11 @@ check('brand/bracket without the separator is not the brand', brand('[core-js]bo
     const tail = id('X');
     const outer = commaSeq(id('a'), tail);
     check('peelSequenceTail/shared visited first pass', peelSequenceTail(outer, { visited })?.name, 'X');
-    check('peelSequenceTail/shared visited refuses a re-descent to the same tail',
-      peelSequenceTail(outer, { visited })?.type, 'SequenceExpression');
+    check(
+      'peelSequenceTail/shared visited refuses a re-descent to the same tail',
+      peelSequenceTail(outer, { visited })?.type,
+      'SequenceExpression',
+    );
   }
 }
 
@@ -1449,11 +1472,9 @@ for (const adapter of adapters) {
   }
   // the RETURN peel reaches the same arrow through either nesting - refusal is the effect gate's
   // job, not the peel's
-  check('peelZeroArgIifeReturn/through a flat sequence callee',
-    peelZeroArgIifeReturn(iife(commaSeq(id('p'), fn)))?.name, 'X');
+  check('peelZeroArgIifeReturn/through a flat sequence callee', peelZeroArgIifeReturn(iife(commaSeq(id('p'), fn)))?.name, 'X');
   const nestedPure = commaSeq(id('p'), commaSeq(id('q'), fn));
-  check('peelZeroArgIifeReturn/through a nested sequence callee',
-    peelZeroArgIifeReturn(iife(nestedPure))?.name, 'X');
+  check('peelZeroArgIifeReturn/through a nested sequence callee', peelZeroArgIifeReturn(iife(nestedPure))?.name, 'X');
 }
 
 // --- isFunctionParamDestructureParent ---
@@ -1472,12 +1493,8 @@ for (const adapter of adapters) {
   const valueProp = { type: 'ObjectProperty', value: innerOP };
   const outerOP = { type: 'ObjectPattern', properties: [valueProp] };
   const fnDecl = { type: 'FunctionDeclaration', params: [outerOP] };
-  const innerPath = buildPath(innerOP,
-    buildPath(valueProp,
-      buildPath(outerOP,
-        buildPath(fnDecl, null))));
-  checkTruthy('isFunctionParamDestructureParent/normal nested ObjectPattern',
-    isFunctionParamDestructureParent(innerPath));
+  const innerPath = buildPath(innerOP, buildPath(valueProp, buildPath(outerOP, buildPath(fnDecl, null))));
+  checkTruthy('isFunctionParamDestructureParent/normal nested ObjectPattern', isFunctionParamDestructureParent(innerPath));
 }
 
 // nesting past the retired 32-hop budget is answered by the TREE, both ways: a 40-deep chain
@@ -1498,10 +1515,16 @@ for (const adapter of adapters) {
     if (ownerNode) currentPath.parentPath = { node: { ...ownerNode, params: [prevNode] }, parentPath: null };
     return innerPath;
   }
-  check('isFunctionParamDestructureParent/40-deep param nest resolves',
-    isFunctionParamDestructureParent(nestedPatternPath(40, { type: 'FunctionDeclaration' })), true);
-  check('isFunctionParamDestructureParent/40-deep non-param nest still false',
-    isFunctionParamDestructureParent(nestedPatternPath(40, null)), false);
+  check(
+    'isFunctionParamDestructureParent/40-deep param nest resolves',
+    isFunctionParamDestructureParent(nestedPatternPath(40, { type: 'FunctionDeclaration' })),
+    true,
+  );
+  check(
+    'isFunctionParamDestructureParent/40-deep non-param nest still false',
+    isFunctionParamDestructureParent(nestedPatternPath(40, null)),
+    false,
+  );
 }
 
 // a CYCLIC parent chain - the case the retired budget nominally defended - terminates on the
@@ -1523,8 +1546,7 @@ for (const adapter of adapters) {
   const objectPattern = { type: 'ObjectPattern', properties: [] };
   const declarator = { type: 'VariableDeclarator', id: objectPattern };
   const path = { node: objectPattern, parentPath: { node: declarator, parentPath: null } };
-  check('isFunctionParamDestructureParent/non-param destructure returns false',
-    isFunctionParamDestructureParent(path), false);
+  check('isFunctionParamDestructureParent/non-param destructure returns false', isFunctionParamDestructureParent(path), false);
 }
 
 // --- paramListReadsName ---
@@ -1537,7 +1559,9 @@ for (const adapter of adapters) {
   const restEl = { type: 'RestElement', argument: id('rest') };
   function dflt(name, right) {
     return {
-      type: 'ObjectProperty', key: id(name), computed: false,
+      type: 'ObjectProperty',
+      key: id(name),
+      computed: false,
       value: { type: 'AssignmentPattern', left: id(name), right },
     };
   }
@@ -1548,65 +1572,70 @@ for (const adapter of adapters) {
     left: { type: 'ObjectPattern', properties: [ofBinding, dflt('dflt', id('of')), restEl] },
     right: id('Array'),
   }];
-  checkTruthy('paramListReadsName/in-pattern default reads binding',
-    paramListReadsName(patternDefaultReadsOf, 'of'));
+  checkTruthy('paramListReadsName/in-pattern default reads binding', paramListReadsName(patternDefaultReadsOf, 'of'));
 
   // the binding declaration itself is never counted as a read
-  check('paramListReadsName/bare binding is not a read',
+  check(
+    'paramListReadsName/bare binding is not a read',
     paramListReadsName([{
       type: 'AssignmentPattern',
       left: { type: 'ObjectPattern', properties: [ofBinding, restEl] },
       right: id('Array'),
-    }], 'of'), false);
+    }], 'of'),
+    false,
+  );
 
   // later top-level param default reads an earlier param binding: `({ of } = Array, y = of)`
-  checkTruthy('paramListReadsName/later param default reads binding',
-    paramListReadsName([
-      { type: 'AssignmentPattern', left: { type: 'ObjectPattern', properties: [ofBinding] }, right: id('Array') },
-      { type: 'AssignmentPattern', left: id('y'), right: id('of') },
-    ], 'of'));
+  checkTruthy('paramListReadsName/later param default reads binding', paramListReadsName([
+    { type: 'AssignmentPattern', left: { type: 'ObjectPattern', properties: [ofBinding] }, right: id('Array') },
+    { type: 'AssignmentPattern', left: id('y'), right: id('of') },
+  ], 'of'));
 
   // ArrayPattern element default reads a sibling element binding: `[of, y = of]`
-  checkTruthy('paramListReadsName/array-pattern element default reads binding',
-    paramListReadsName([{
-      type: 'ArrayPattern',
-      elements: [id('of'), { type: 'AssignmentPattern', left: id('y'), right: id('of') }],
-    }], 'of'));
+  checkTruthy('paramListReadsName/array-pattern element default reads binding', paramListReadsName([{
+    type: 'ArrayPattern',
+    elements: [id('of'), { type: 'AssignmentPattern', left: id('y'), right: id('of') }],
+  }], 'of'));
 
   // computed key reads the binding: `{ of, [of]: picked }`
-  checkTruthy('paramListReadsName/computed key reads binding',
-    paramListReadsName([{
-      type: 'ObjectPattern',
-      properties: [ofBinding, { type: 'ObjectProperty', key: id('of'), value: id('picked'), computed: true }],
-    }], 'of'));
+  checkTruthy('paramListReadsName/computed key reads binding', paramListReadsName([{
+    type: 'ObjectPattern',
+    properties: [ofBinding, { type: 'ObjectProperty', key: id('of'), value: id('picked'), computed: true }],
+  }], 'of'));
 
   // a default-position closure captures the param binding: `{ p = () => of }`
-  checkTruthy('paramListReadsName/nested closure default reads binding',
-    paramListReadsName([{
-      type: 'ObjectPattern',
-      properties: [dflt('p', { type: 'ArrowFunctionExpression', params: [], body: id('of') })],
-    }], 'of'));
+  checkTruthy('paramListReadsName/nested closure default reads binding', paramListReadsName([{
+    type: 'ObjectPattern',
+    properties: [dflt('p', { type: 'ArrowFunctionExpression', params: [], body: id('of') })],
+  }], 'of'));
 
   // estree `Property` node type behaves like babel `ObjectProperty`
-  checkTruthy('paramListReadsName/estree Property default reads binding',
-    paramListReadsName([{
-      type: 'ObjectPattern',
-      properties: [{
-        type: 'Property', key: id('dflt'), computed: false,
-        value: { type: 'AssignmentPattern', left: id('dflt'), right: id('of') },
-      }],
-    }], 'of'));
+  checkTruthy('paramListReadsName/estree Property default reads binding', paramListReadsName([{
+    type: 'ObjectPattern',
+    properties: [{
+      type: 'Property',
+      key: id('dflt'),
+      computed: false,
+      value: { type: 'AssignmentPattern', left: id('dflt'), right: id('of') },
+    }],
+  }], 'of'));
 
   // negative: default reads a DIFFERENT name, not the queried binding
-  check('paramListReadsName/default reads unrelated name',
-    paramListReadsName([{ type: 'ObjectPattern', properties: [ofBinding, dflt('dflt', id('seed'))] }], 'of'), false);
+  check(
+    'paramListReadsName/default reads unrelated name',
+    paramListReadsName([{ type: 'ObjectPattern', properties: [ofBinding, dflt('dflt', id('seed'))] }], 'of'),
+    false,
+  );
 
   // negative: a non-computed member property is a name, not a read (`{ p = x.of }`)
-  check('paramListReadsName/non-computed member property is not a read',
+  check(
+    'paramListReadsName/non-computed member property is not a read',
     paramListReadsName([{
       type: 'ObjectPattern',
       properties: [dflt('p', { type: 'MemberExpression', object: id('x'), property: id('of'), computed: false })],
-    }], 'of'), false);
+    }], 'of'),
+    false,
+  );
 
   // guards
   check('paramListReadsName/empty params', paramListReadsName([], 'of'), false);
@@ -1618,16 +1647,25 @@ for (const adapter of adapters) {
 // oxc + babel real directives carry `.directive` on the ExpressionStatement
 check('isDirectiveStatement/stmt marker', isDirectiveStatement({ type: 'ExpressionStatement', directive: 'use strict' }), true);
 // sibling-plugin synth shape: marker on the inner StringLiteral / Literal instead of the statement
-check('isDirectiveStatement/inner-literal marker',
-  isDirectiveStatement({ type: 'ExpressionStatement', expression: { type: 'Literal', value: 'use strict', directive: 'use strict' } }), true);
+check(
+  'isDirectiveStatement/inner-literal marker',
+  isDirectiveStatement({ type: 'ExpressionStatement', expression: { type: 'Literal', value: 'use strict', directive: 'use strict' } }),
+  true,
+);
 // an empty-string directive IS part of the prologue per the spec (any string-literal statement
 // extends it) - rejecting it stopped the prologue scan ahead of a following 'use strict'
 check('isDirectiveStatement/empty stmt marker', isDirectiveStatement({ type: 'ExpressionStatement', directive: '' }), true);
-check('isDirectiveStatement/empty inner marker',
-  isDirectiveStatement({ type: 'ExpressionStatement', expression: { type: 'Literal', value: '', directive: '' } }), true);
+check(
+  'isDirectiveStatement/empty inner marker',
+  isDirectiveStatement({ type: 'ExpressionStatement', expression: { type: 'Literal', value: '', directive: '' } }),
+  true,
+);
 // a bare non-directive string-literal statement must NOT qualify (would wrongly extend the import region)
-check('isDirectiveStatement/non-directive string',
-  isDirectiveStatement({ type: 'ExpressionStatement', expression: { type: 'Literal', value: 'foo' } }), false);
+check(
+  'isDirectiveStatement/non-directive string',
+  isDirectiveStatement({ type: 'ExpressionStatement', expression: { type: 'Literal', value: 'foo' } }),
+  false,
+);
 check('isDirectiveStatement/non-expression-statement', isDirectiveStatement({ type: 'ReturnStatement' }), false);
 check('isDirectiveStatement/nullish', isDirectiveStatement(null), false);
 
@@ -1635,11 +1673,17 @@ check('isDirectiveStatement/nullish', isDirectiveStatement(null), false);
 // statement marker shape (oxc / babel real directives)
 check('directiveValue/stmt marker', directiveValue({ type: 'ExpressionStatement', directive: 'use strict' }), 'use strict');
 // inner-literal marker shape (sibling-plugin synth re-emit) - the value the statement-only read missed
-check('directiveValue/inner-literal marker',
-  directiveValue({ type: 'ExpressionStatement', expression: { type: 'Literal', value: 'use strict', directive: 'use strict' } }), 'use strict');
+check(
+  'directiveValue/inner-literal marker',
+  directiveValue({ type: 'ExpressionStatement', expression: { type: 'Literal', value: 'use strict', directive: 'use strict' } }),
+  'use strict',
+);
 // statement marker wins when both present
-check('directiveValue/stmt marker preferred over inner',
-  directiveValue({ directive: 'use asm', expression: { directive: 'use strict' } }), 'use asm');
+check(
+  'directiveValue/stmt marker preferred over inner',
+  directiveValue({ directive: 'use asm', expression: { directive: 'use strict' } }),
+  'use asm',
+);
 // empty-string directive is a real (prologue-extending) value, NOT null
 check('directiveValue/empty stmt marker', directiveValue({ directive: '' }), '');
 // a non-directive node yields null so `=== 'use strict'` is cleanly false
@@ -1665,27 +1709,38 @@ for (const [name, end] of [['prologueEndIndex', prologueEndIndex], ['programProl
   check(`${ name }/no prologue`, end([realCode, markedDirective('use strict')]), 0);
   check(`${ name }/one marked directive`, end([markedDirective('use strict'), realCode]), 1);
   check(`${ name }/empty directive extends the prologue`, end([markedDirective(''), realCode]), 1);
-  check(`${ name }/empty directive before strict`,
-    end([markedDirective(''), markedDirective('use strict'), realCode]), 2);
-  check(`${ name }/empty directive after strict`,
-    end([markedDirective('use strict'), markedDirective(''), realCode]), 2);
-  check(`${ name }/consecutive marked directives`,
-    end([markedDirective('use strict'), markedDirective('use asm'), realCode]), 2);
-  check(`${ name }/a marked directive past code does not extend`,
-    end([markedDirective('use strict'), realCode, markedDirective('use asm')]), 1);
+  check(`${ name }/empty directive before strict`, end([markedDirective(''), markedDirective('use strict'), realCode]), 2);
+  check(`${ name }/empty directive after strict`, end([markedDirective('use strict'), markedDirective(''), realCode]), 2);
+  check(`${ name }/consecutive marked directives`, end([markedDirective('use strict'), markedDirective('use asm'), realCode]), 2);
+  check(
+    `${ name }/a marked directive past code does not extend`,
+    end([markedDirective('use strict'), realCode, markedDirective('use asm')]),
+    1,
+  );
   check(`${ name }/whole body is prologue`, end([markedDirective('use strict')]), 1);
 }
 
-check('prologueEndIndex/marker-less known directive is NOT prologue',
-  prologueEndIndex([bareDirective('use client'), realCode]), 0);
-check('programPrologueEndIndex/marker-less known directive IS prologue',
-  programPrologueEndIndex([bareDirective('use client'), realCode]), 1);
-check('programPrologueEndIndex/marker-less UNKNOWN string is not',
-  programPrologueEndIndex([bareDirective('not-a-directive'), realCode]), 0);
-check('programPrologueEndIndex/marker-less known value after a marked one',
-  programPrologueEndIndex([markedDirective('use strict'), bareDirective('use server'), realCode]), 2);
-check('programPrologueEndIndex/an unknown string stops the scan at itself',
-  programPrologueEndIndex([markedDirective('use strict'), bareDirective('nope'), bareDirective('use client')]), 1);
+check('prologueEndIndex/marker-less known directive is NOT prologue', prologueEndIndex([bareDirective('use client'), realCode]), 0);
+check(
+  'programPrologueEndIndex/marker-less known directive IS prologue',
+  programPrologueEndIndex([bareDirective('use client'), realCode]),
+  1,
+);
+check(
+  'programPrologueEndIndex/marker-less UNKNOWN string is not',
+  programPrologueEndIndex([bareDirective('not-a-directive'), realCode]),
+  0,
+);
+check(
+  'programPrologueEndIndex/marker-less known value after a marked one',
+  programPrologueEndIndex([markedDirective('use strict'), bareDirective('use server'), realCode]),
+  2,
+);
+check(
+  'programPrologueEndIndex/an unknown string stops the scan at itself',
+  programPrologueEndIndex([markedDirective('use strict'), bareDirective('nope'), bareDirective('use client')]),
+  1,
+);
 
 // --- findTSRuntimeBindingInPath: a parameter property binds the body, never the decorators ---
 // The two arms of this climb have DIFFERENT reach and the difference is the whole point: a TS
@@ -1725,18 +1780,31 @@ check('programPrologueEndIndex/an unknown string stops the scan at itself',
     id: { type: 'Identifier', name: 'Map' },
     members: [],
   };
-  checkTruthy('findTSRuntimeBindingInPath/parameter property reaches the constructor body',
-    findTSRuntimeBindingInPath(buildConstructorPath({ probeIn: 'body' }), 'Map'));
-  check('findTSRuntimeBindingInPath/parameter property does not reach its own decorator',
-    findTSRuntimeBindingInPath(buildConstructorPath({ probeIn: 'decorator' }), 'Map'), false);
+  checkTruthy(
+    'findTSRuntimeBindingInPath/parameter property reaches the constructor body',
+    findTSRuntimeBindingInPath(buildConstructorPath({ probeIn: 'body' }), 'Map'),
+  );
+  check(
+    'findTSRuntimeBindingInPath/parameter property does not reach its own decorator',
+    findTSRuntimeBindingInPath(buildConstructorPath({ probeIn: 'decorator' }), 'Map'),
+    false,
+  );
   // the other arm keeps its wider reach - the decorator really does sit inside the enum's scope
-  checkTruthy('findTSRuntimeBindingInPath/enum declaration reaches the decorator',
-    findTSRuntimeBindingInPath(buildConstructorPath({ probeIn: 'decorator', statement: enumStatement }), 'Map'));
+  checkTruthy(
+    'findTSRuntimeBindingInPath/enum declaration reaches the decorator',
+    findTSRuntimeBindingInPath(buildConstructorPath({ probeIn: 'decorator', statement: enumStatement }), 'Map'),
+  );
   // an unrelated name is unaffected from either position
-  check('findTSRuntimeBindingInPath/unshadowed name from the body',
-    findTSRuntimeBindingInPath(buildConstructorPath({ probeIn: 'body' }), 'Set'), false);
-  check('findTSRuntimeBindingInPath/unshadowed name from the decorator',
-    findTSRuntimeBindingInPath(buildConstructorPath({ probeIn: 'decorator' }), 'Set'), false);
+  check(
+    'findTSRuntimeBindingInPath/unshadowed name from the body',
+    findTSRuntimeBindingInPath(buildConstructorPath({ probeIn: 'body' }), 'Set'),
+    false,
+  );
+  check(
+    'findTSRuntimeBindingInPath/unshadowed name from the decorator',
+    findTSRuntimeBindingInPath(buildConstructorPath({ probeIn: 'decorator' }), 'Set'),
+    false,
+  );
 }
 
 // --- nodeHasUseStrict directive-shape coverage (end-to-end via hoistedDeclarationInScope) ---
@@ -1761,14 +1829,22 @@ check('programPrologueEndIndex/an unknown string stops the scan at itself',
   const stmtMarker = { type: 'ExpressionStatement', directive: 'use strict', expression: { type: 'Literal', value: 'use strict' } };
   const innerMarker = { type: 'ExpressionStatement', expression: { type: 'Literal', value: 'use strict', directive: 'use strict' } };
   // sloppy (no directive): the Annex-B block-function shadow is detected
-  checkTruthy('hoistedDeclarationInScope/sloppy block-fn shadow detected',
-    !!hoistedDeclarationInScope(null, buildSloppyShadowPath(null), 'Foo'));
+  checkTruthy(
+    'hoistedDeclarationInScope/sloppy block-fn shadow detected',
+    !!hoistedDeclarationInScope(null, buildSloppyShadowPath(null), 'Foo'),
+  );
   // strict via statement marker: shadow block-scoped, gate stays silent
-  check('hoistedDeclarationInScope/strict stmt-marker suppresses shadow',
-    !!hoistedDeclarationInScope(null, buildSloppyShadowPath(stmtMarker), 'Foo'), false);
+  check(
+    'hoistedDeclarationInScope/strict stmt-marker suppresses shadow',
+    !!hoistedDeclarationInScope(null, buildSloppyShadowPath(stmtMarker), 'Foo'),
+    false,
+  );
   // strict via inner-literal marker: same suppression
-  check('hoistedDeclarationInScope/strict inner-literal suppresses shadow',
-    !!hoistedDeclarationInScope(null, buildSloppyShadowPath(innerMarker), 'Foo'), false);
+  check(
+    'hoistedDeclarationInScope/strict inner-literal suppresses shadow',
+    !!hoistedDeclarationInScope(null, buildSloppyShadowPath(innerMarker), 'Foo'),
+    false,
+  );
 }
 
 // --- extractIndirectRequireSEPrefix ---
@@ -1791,13 +1867,16 @@ function requireStmt(callType) {
   };
 }
 // non-optional indirect require keeps the callee-sequence side-effect prefix
-check('extractIndirectRequireSEPrefix/plain call recovers prefix',
-  extractIndirectRequireSEPrefix(requireStmt('CallExpression')).length, 1);
+check('extractIndirectRequireSEPrefix/plain call recovers prefix', extractIndirectRequireSEPrefix(requireStmt('CallExpression')).length, 1);
 // babel models `(spy(), require)?.('core-js/...')` as OptionalCallExpression - same recovery
-check('extractIndirectRequireSEPrefix/optional call recovers prefix',
-  extractIndirectRequireSEPrefix(requireStmt('OptionalCallExpression')).length, 1);
+check(
+  'extractIndirectRequireSEPrefix/optional call recovers prefix',
+  extractIndirectRequireSEPrefix(requireStmt('OptionalCallExpression')).length,
+  1,
+);
 // a side-effect-free callee prefix yields no recovered slots on either call shape
-check('extractIndirectRequireSEPrefix/optional call no SE prefix',
+check(
+  'extractIndirectRequireSEPrefix/optional call no SE prefix',
   extractIndirectRequireSEPrefix({
     type: 'ExpressionStatement',
     expression: {
@@ -1805,7 +1884,9 @@ check('extractIndirectRequireSEPrefix/optional call no SE prefix',
       callee: seq({ type: 'NumericLiteral', value: 0 }, { type: 'Identifier', name: 'require' }),
       arguments: [{ type: 'StringLiteral', value: 'core-js/promise' }],
     },
-  }).length, 0);
+  }).length,
+  0,
+);
 
 for (const [label, prefix, expected] of [
   ['accessor callee prefix', '(box.g, require)', 1],
@@ -1821,8 +1902,11 @@ for (const [label, prefix, expected] of [
     || p.parentPath.node.type === 'Program');
   for (const method of ['entry-global', 'usage-global', 'usage-pure']) {
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method });
-    check(`${ row }/${ method }/scope answers accessor`,
-      extractIndirectRequireSEPrefix(stmt.node, { scope: stmt.scope, adapter, path: stmt }).length, expected);
+    check(
+      `${ row }/${ method }/scope answers accessor`,
+      extractIndirectRequireSEPrefix(stmt.node, { scope: stmt.scope, adapter, path: stmt }).length,
+      expected,
+    );
   }
   check(`${ row }/context-free answer is not reused`, extractIndirectRequireSEPrefix(stmt.node).length, 0);
 });
@@ -1830,12 +1914,17 @@ for (const [label, prefix, expected] of [
 // --- peelMemoizeWrappers: peel parens / chain ONLY (TS wrappers kept) - shared memo peel ---
 {
   const inner = { type: 'Identifier', name: 'z' };
-  check('peelMemoizeWrappers/ParenthesizedExpression peeled',
-    peelMemoizeWrappers({ type: 'ParenthesizedExpression', expression: inner }), inner);
-  check('peelMemoizeWrappers/ChainExpression peeled',
-    peelMemoizeWrappers({ type: 'ChainExpression', expression: inner }), inner);
-  check('peelMemoizeWrappers/nested wrappers peeled',
-    peelMemoizeWrappers({ type: 'ChainExpression', expression: { type: 'ParenthesizedExpression', expression: inner } }), inner);
+  check(
+    'peelMemoizeWrappers/ParenthesizedExpression peeled',
+    peelMemoizeWrappers({ type: 'ParenthesizedExpression', expression: inner }),
+    inner,
+  );
+  check('peelMemoizeWrappers/ChainExpression peeled', peelMemoizeWrappers({ type: 'ChainExpression', expression: inner }), inner);
+  check(
+    'peelMemoizeWrappers/nested wrappers peeled',
+    peelMemoizeWrappers({ type: 'ChainExpression', expression: { type: 'ParenthesizedExpression', expression: inner } }),
+    inner,
+  );
   // Source-shape consumers retain the cast; runtime reuse has its own transparent view.
   const tsWrap = { type: 'TSAsExpression', expression: inner };
   check('peelMemoizeWrappers/TSAsExpression NOT peeled', peelMemoizeWrappers(tsWrap), tsWrap);
@@ -1852,8 +1941,11 @@ for (const [label, prefix, expected] of [
     check(`unwrapRuntimeExpr/${ type } peeled`, unwrapRuntimeExpr({ type, expression: inner }), inner);
     // the memo peel keeps exactly the TS members and drops the rest
     const wrapped = { type, expression: inner };
-    check(`peelMemoizeWrappers/${ type } ${ TS_EXPR_WRAPPERS.has(type) ? 'kept' : 'peeled' }`,
-      peelMemoizeWrappers(wrapped), TS_EXPR_WRAPPERS.has(type) ? wrapped : inner);
+    check(
+      `peelMemoizeWrappers/${ type } ${ TS_EXPR_WRAPPERS.has(type) ? 'kept' : 'peeled' }`,
+      peelMemoizeWrappers(wrapped),
+      TS_EXPR_WRAPPERS.has(type) ? wrapped : inner,
+    );
   }
   check('unwrapRuntimeExpr/nested mixed wrappers peeled', unwrapRuntimeExpr({
     type: 'ChainExpression',
@@ -1869,20 +1961,33 @@ check('isReusableReceiver/Identifier', isReusableReceiver({ type: 'Identifier', 
 check('isReusableReceiver/ThisExpression', isReusableReceiver({ type: 'ThisExpression' }), true);
 check('isReusableReceiver/CallExpression', isReusableReceiver({ type: 'CallExpression' }), false);
 check('isReusableReceiver/MemberExpression', isReusableReceiver({ type: 'MemberExpression' }), false);
-check('isReusableReceiver/parenthesized Identifier',
-  isReusableReceiver({ type: 'ParenthesizedExpression', expression: { type: 'Identifier', name: 'x' } }), true);
-check('isReusableReceiver/chain-wrapped this',
-  isReusableReceiver({ type: 'ChainExpression', expression: { type: 'ThisExpression' } }), true);
-check('isReusableReceiver/TS-wrapped Identifier uses the runtime view',
-  isReusableReceiver({ type: 'TSAsExpression', expression: { type: 'Identifier', name: 'x' } }), true);
+check(
+  'isReusableReceiver/parenthesized Identifier',
+  isReusableReceiver({ type: 'ParenthesizedExpression', expression: { type: 'Identifier', name: 'x' } }),
+  true,
+);
+check(
+  'isReusableReceiver/chain-wrapped this',
+  isReusableReceiver({ type: 'ChainExpression', expression: { type: 'ThisExpression' } }),
+  true,
+);
+check(
+  'isReusableReceiver/TS-wrapped Identifier uses the runtime view',
+  isReusableReceiver({ type: 'TSAsExpression', expression: { type: 'Identifier', name: 'x' } }),
+  true,
+);
 check('isReusableReceiver/null safe', isReusableReceiver(null), false);
-check('isReusableReceiver/identifier across key effects',
-  isReusableReceiver({ type: 'Identifier', name: 'x' }, { interveningEffects: true }), false);
-check('isReusableReceiver/this across key effects',
-  isReusableReceiver({ type: 'ThisExpression' }, { interveningEffects: true }), true);
-check('isReusableReceiver/parenthesized identifier across key effects',
-  isReusableReceiver({ type: 'ParenthesizedExpression', expression: { type: 'Identifier', name: 'x' } },
-    { interveningEffects: true }), false);
+check(
+  'isReusableReceiver/identifier across key effects',
+  isReusableReceiver({ type: 'Identifier', name: 'x' }, { interveningEffects: true }),
+  false,
+);
+check('isReusableReceiver/this across key effects', isReusableReceiver({ type: 'ThisExpression' }, { interveningEffects: true }), true);
+check(
+  'isReusableReceiver/parenthesized identifier across key effects',
+  isReusableReceiver({ type: 'ParenthesizedExpression', expression: { type: 'Identifier', name: 'x' } }, { interveningEffects: true }),
+  false,
+);
 for (const [label, source, expected, keyExpected = expected, calleeExpected = expected] of [
   ['const', 'const rows = []; rows.at(0);', true],
   ['unchanged let', 'let rows = []; rows.at(0);', true],
@@ -1908,7 +2013,8 @@ for (const [label, source, writes, expected] of [
 ]) runBoth(`isReusableReceiver/realm store ${ label }`, source, (parser, program, row) => {
   const path = parser.pickPath(program, 'MemberExpression', p => p.node.property.name === 'at');
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
-    method: 'usage-pure', getMutatedStatics: () => new Set(writes),
+    method: 'usage-pure',
+    getMutatedStatics: () => new Set(writes),
   });
   check(row, isReusableReceiver(path.node.object, { ctx: { scope: path.scope, adapter, path } }), expected);
 });
@@ -1939,18 +2045,24 @@ for (const [label, source, expected, effectExpected = expected, calleeExpected =
   const ctx = { scope: path.scope, adapter, path };
   check(row, isReusableReceiver(path.node.object, { ctx }), expected);
   check(`${ row }/key effect`, isReusableReceiver(path.node.object, { interveningEffects: true, ctx }), effectExpected);
-  check(`${ row }/direct callee does not revive an erased binding`,
-    isReusableReceiver(path.node.object, { directCallee: true, ctx }), calleeExpected);
+  check(
+    `${ row }/direct callee does not revive an erased binding`,
+    isReusableReceiver(path.node.object, { directCallee: true, ctx }),
+    calleeExpected,
+  );
 });
 
-runBoth('isReusableReceiver/guarded ambient receiver', 'declare const rows: number[][]; (rows as number[][]).flat?.().includes(1);',
+runBoth(
+  'isReusableReceiver/guarded ambient receiver',
+  'declare const rows: number[][]; (rows as number[][]).flat?.().includes(1);',
   (parser, program, row) => {
     const path = parser.pickPath(program, 'MemberExpression', p => p.node.property.name === 'flat');
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     const ctx = { scope: path.scope, adapter, path };
     check(row, isReusableReceiver(path.node.object, { ctx }), true);
     check(`${ row }/key effect`, isReusableReceiver(path.node.object, { interveningEffects: true, ctx }), true);
-  });
+  },
+);
 
 for (const [label, source, discarded] of [
   ['statement tail', 'let x; (before(), ({ x } = source));', true],
@@ -2200,7 +2312,8 @@ for (const [label, source, expected, writerExpected, effectExpected = expected] 
   check(`${ row }/missing owner supplies no frame proof`, isReusableReceiver(path.node.object, { ctx: { ...ctx, path: null } }), false);
 });
 
-runBoth('isReusableReceiver/definition-time method decorator write',
+runBoth(
+  'isReusableReceiver/definition-time method decorator write',
   'function probe(rows) { class Writer { @decorate(rows = other) value() {} } return rows.at(0); }',
   (parser, program, row) => {
     const path = parser.pickPath(program, 'MemberExpression', p => p.node.property.name === 'at');
@@ -2210,29 +2323,36 @@ runBoth('isReusableReceiver/definition-time method decorator write',
     check(`${ row }/writer frame`, bindingWrittenBeyondItsFrame(binding), false);
     check(`${ row }/adjacent reuse`, isReusableReceiver(path.node.object, { ctx }), true);
     check(`${ row }/key effects use the definition-time proof`, isReusableReceiver(path.node.object, { interveningEffects: true, ctx }), true);
-  }, ['decorators-legacy']);
+  },
+  ['decorators-legacy'],
+);
 
 for (const key of ["(rows = [2], 'at')", "(() => (rows = [2], 'at'))()"]) {
-  runBoth('isReusableReceiver/store inside the computed read', `let rows = [1]; rows[${ key }](0);`,
-    (parser, program, row) => {
-      const path = parser.pickPath(program, 'MemberExpression', p => p.node.computed);
-      const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
-      check(row, isReusableReceiver(path.node.object, { interveningEffects: true, ctx: { scope: path.scope, adapter, path } }), false);
-    });
+  runBoth('isReusableReceiver/store inside the computed read', `let rows = [1]; rows[${ key }](0);`, (parser, program, row) => {
+    const path = parser.pickPath(program, 'MemberExpression', p => p.node.computed);
+    const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
+    check(row, isReusableReceiver(path.node.object, { interveningEffects: true, ctx: { scope: path.scope, adapter, path } }), false);
+  });
 }
 
-for (const source of ["'held'", '12', 'true', 'null', '1n']) runBoth(`isReusableReceiver/primitive ${ source }`, `void 0; ${ source };`,
+for (const source of ["'held'", '12', 'true', 'null', '1n']) runBoth(
+  `isReusableReceiver/primitive ${ source }`,
+  `void 0; ${ source };`,
   (parser, program, row) => {
     const node = program.node.body.at(-1).expression;
     check(row, isReusableReceiver(node), true);
     check(`${ row }/key effects`, isReusableReceiver(node, { interveningEffects: true }), true);
-  });
-for (const source of ['/held/', '[]', '({})']) runBoth(`isReusableReceiver/allocated identity ${ source }`, `${ source };`,
+  },
+);
+for (const source of ['/held/', '[]', '({})']) runBoth(
+  `isReusableReceiver/allocated identity ${ source }`,
+  `${ source };`,
   (parser, program, row) => {
     const node = program.node.body[0].expression;
     check(row, isReusableReceiver(node), false);
     check(`${ row }/key effects`, isReusableReceiver(node, { interveningEffects: true }), false);
-  });
+  },
+);
 
 for (const [label, source, dropped, expected, carriedImportHint, priorPass] of [
   ['matching import', 'import _self from "@core-js/pure/actual/self"; _self.at(0);', false, true],
@@ -2257,8 +2377,11 @@ for (const [label, source, dropped, expected, carriedImportHint, priorPass] of [
   const ctx = { scope: path.scope, adapter, path, injectorState: state };
   check(`${ row }/receiver reuse`, isReusableReceiver(path.node.object, { ctx }), expected);
   check(`${ row }/key effects`, isReusableReceiver(path.node.object, { interveningEffects: true, ctx }), expected);
-  check(`${ row }/first receiver read`, observableSequenceElements([path.node.object], ctx, { preserveSourceReads: true }).length,
-    expected ? 0 : 1);
+  check(
+    `${ row }/first receiver read`,
+    observableSequenceElements([path.node.object], ctx, { preserveSourceReads: true }).length,
+    expected ? 0 : 1,
+  );
 });
 
 // An alias initializer carries its declaration scope even when its consumer path
@@ -2279,8 +2402,10 @@ for (const [label, source] of [
 
 // A later sibling can add or remove a parameter property on an existing constructor node.
 // A previous lookup must not freeze that constructor's parameter names.
-runBoth('wrapScopeBindingLookup/current parameter property shape',
-  'const rows = []; class C { constructor() { rows.at(0); } }', (parser, program, row) => {
+runBoth(
+  'wrapScopeBindingLookup/current parameter property shape',
+  'const rows = []; class C { constructor() { rows.at(0); } }',
+  (parser, program, row) => {
     const use = parser.pickPath(program, 'MemberExpression', p => p.node.property.name === 'at');
     const owner = findNearestVarScopeOwner(use).node;
     const lookup = wrapScopeBindingLookup((scope, name) => scope.getBinding(name));
@@ -2290,7 +2415,8 @@ runBoth('wrapScopeBindingLookup/current parameter property shape',
     check(`${ row }/new property shadows outer binding`, lookup({ scope: use.scope, name: 'rows', path: use })?.kind, 'param');
     owner.params.pop();
     check(`${ row }/removed property restores outer binding`, lookup({ scope: use.scope, name: 'rows', path: use })?.path, outer.path);
-  });
+  },
+);
 
 // Only the exact empty lexical activation an allocator owns may lose its frame.
 for (const [label, source, expected] of [
@@ -2344,8 +2470,11 @@ check('spreadAtOrBefore/empty + null safe', spreadAtOrBefore([], 3) || spreadAtO
 // literal, opaque nested spreads staying unresolved
 check('pairedArrayWrapInitElement/inline spread expands', pairedArrayWrapInitElement([INLINE, EL('c')], 1)?.name, 'y');
 check('pairedArrayWrapInitElement/bare spread declines', pairedArrayWrapInitElement([SP, EL('c')], 1), null);
-check('pairedArrayWrapInitElement/parenthesized inline spread expands',
-  pairedArrayWrapInitElement([{ type: 'SpreadElement', argument: { type: 'ParenthesizedExpression', expression: INLINE.argument } }], 1)?.name, 'y');
+check(
+  'pairedArrayWrapInitElement/parenthesized inline spread expands',
+  pairedArrayWrapInitElement([{ type: 'SpreadElement', argument: { type: 'ParenthesizedExpression', expression: INLINE.argument } }], 1)?.name,
+  'y',
+);
 
 // --- callArgumentPathAt ---
 // the coordinate steps into the spread array through its wrappers on both legs: babel strips the
@@ -2369,13 +2498,19 @@ runBoth('callArgumentPathAt/spread of a wrapped binding has no coordinate', 'f(.
 // a spread of a binding leaves no static position at or past it
 runBoth('positionalElementPath/positions through an inline spread and a hole', '[...[[1, 2]], , x, ...g, y];', (adapter, programPath, name) => {
   const arrayPath = programPath.get('body')[0].get('expression');
-  checkDeep(`${ name } types`, [0, 1, 2, 3, 4].map(i => positionalElementPath(arrayPath, i)?.node?.type ?? null),
-    ['ArrayExpression', null, 'Identifier', null, null]);
+  checkDeep(
+    `${ name } types`,
+    [0, 1, 2, 3, 4].map(i => positionalElementPath(arrayPath, i)?.node?.type ?? null),
+    ['ArrayExpression', null, 'Identifier', null, null],
+  );
   check(`${ name } length`, effectiveArgsLength(arrayPath.node.elements), null);
   check(`${ name } length (static)`, effectiveArgsLength(arrayPath.node.elements.slice(0, 3)), 3);
 });
-check('positionalElements/inline spread expands, hole stays null',
-  positionalElements([INLINE, null, EL('c')]).map(el => el?.name ?? null).join(','), 'x,y,,c');
+check(
+  'positionalElements/inline spread expands, hole stays null',
+  positionalElements([INLINE, null, EL('c')]).map(el => el?.name ?? null).join(','),
+  'x,y,,c',
+);
 check('positionalElements/spread of a binding has no list', positionalElements([EL('a'), SP]), null);
 
 // Nested literal spreads share one coordinate for node and path readers. Unknown spreads
@@ -2399,14 +2534,13 @@ for (const [source, expected] of [
     checkDeep(`${ name } list`, positionalElements(nodes)?.map(node => node?.name ?? null) ?? null, opaque ? null : expected);
   });
 }
-runBoth('nested spread keeps the selected receiver path',
-  'const [{ values }] = [...[...[Object]]];', (adapter, programPath, name) => {
-    const [statement] = programPath.get('body');
-    const [declarator] = statement.get('declarations');
-    const pattern = declarator.get('id');
-    const [object] = pattern.get('elements');
-    check(`${ name } receiver`, resolveFallbackReceiverPath(pattern, object.node)?.node?.name, 'Object');
-  });
+runBoth('nested spread keeps the selected receiver path', 'const [{ values }] = [...[...[Object]]];', (adapter, programPath, name) => {
+  const [statement] = programPath.get('body');
+  const [declarator] = statement.get('declarations');
+  const pattern = declarator.get('id');
+  const [object] = pattern.get('elements');
+  check(`${ name } receiver`, resolveFallbackReceiverPath(pattern, object.node)?.node?.name, 'Object');
+});
 
 // Loop readers expand only fully known literal spreads; the path keeps raw coordinates.
 for (const [source, expected] of [
@@ -2422,10 +2556,16 @@ for (const [source, expected] of [
     const [declarator] = loop.get('left').get('declarations');
     check(`${ name } path`, resolveFallbackReceiverPath(declarator, declarator.node.id)?.node?.name ?? null, expected);
     const list = arrayLiteralIterableElements(loop.node.right);
-    check(`${ name } literal expansion`, list?.length ?? null,
-      source.includes('unknown') ? null : source.includes('Object') || source.includes('[,') ? 2 : 1);
-    check(`${ name } iterable proof`, !!forOfIterableElements(loop.node),
-      !source.includes('unknown') && !source.includes('[,') && !source.includes('await'));
+    check(
+      `${ name } literal expansion`,
+      list?.length ?? null,
+      source.includes('unknown') ? null : source.includes('Object') || source.includes('[,') ? 2 : 1,
+    );
+    check(
+      `${ name } iterable proof`,
+      !!forOfIterableElements(loop.node),
+      !source.includes('unknown') && !source.includes('[,') && !source.includes('await'),
+    );
   });
 }
 
@@ -2433,9 +2573,11 @@ for (const [source, expected] of [
 // the per-branch mirror, the bare-pattern locator and the coordinate read all step into
 // `...([[x]] as any)` the way `unwrapRuntimeExpr` peels the node: a leg that read the raw argument
 // mirrored on one parser and bailed on the other
-runBoth('iife arg through a cast spread array: per-branch receiver path',
+runBoth(
+  'iife arg through a cast spread array: per-branch receiver path',
   '// @ts-expect-error a spread argument tsc cannot place is the shape under test\n'
-  + 'const r = (([{ from: f }]) => f)(...([[pick ? Array : userObj]] as any));', (adapter, programPath, name) => {
+  + 'const r = (([{ from: f }]) => f)(...([[pick ? Array : userObj]] as any));',
+  (adapter, programPath, name) => {
     const [declaration] = programPath.get('body');
     const [declarator] = declaration.get('declarations');
     const arrow = peelTransparentWrapperPath(declarator.get('init').get('callee'));
@@ -2443,17 +2585,23 @@ runBoth('iife arg through a cast spread array: per-branch receiver path',
     const [objectPattern] = arrayPattern.get('elements');
     check(`${ name } receiver`, resolveFallbackReceiverPath(arrayPattern, objectPattern.node)?.node?.type, 'ConditionalExpression');
     check(`${ name } argument`, findIifeArgPath(arrow, arrayPattern.node)?.node?.type, 'ArrayExpression');
-  });
-runBoth('iife arg through a cast spread array: bare-pattern locator',
-  '// @ts-expect-error a spread argument tsc cannot place is the shape under test\nconst r = (({ at }) => at)(...([[1, 2]] as any));', (adapter, programPath, name) => {
+  },
+);
+runBoth(
+  'iife arg through a cast spread array: bare-pattern locator',
+  '// @ts-expect-error a spread argument tsc cannot place is the shape under test\nconst r = (({ at }) => at)(...([[1, 2]] as any));',
+  (adapter, programPath, name) => {
     const [declaration] = programPath.get('body');
     const [declarator] = declaration.get('declarations');
     const arrow = peelTransparentWrapperPath(declarator.get('init').get('callee'));
     const [param] = arrow.get('params');
     check(`${ name } argument`, findIifeArgPath(arrow, param.node)?.node?.elements?.map(el => el.value).join(','), '1,2');
-  });
-runBoth('call argument coordinates: cast spread, nested spread, later positional',
-  'f(...([a] as any), ...[b, ...c]); g(a, ...[b], c);', (adapter, programPath, name) => {
+  },
+);
+runBoth(
+  'call argument coordinates: cast spread, nested spread, later positional',
+  'f(...([a] as any), ...[b, ...c]); g(a, ...[b], c);',
+  (adapter, programPath, name) => {
     const [first, second] = programPath.get('body').map(statement => statement.get('expression'));
     function nodes(callPath) {
       return callPath.get('arguments').map(path => path.node);
@@ -2464,7 +2612,8 @@ runBoth('call argument coordinates: cast spread, nested spread, later positional
     check(`${ name } nested spread has no length`, effectiveArgsLength(nodes(first)), null);
     checkDeep(`${ name } later positional`, resolveCallArgumentCoords(nodes(second), 2), [2]);
     check(`${ name } length`, effectiveArgsLength(nodes(second)), 3);
-  });
+  },
+);
 {
   const elements = [INLINE, EL('c'), { type: 'SpreadElement', argument: { type: 'ArrayExpression', elements: [SP] } }];
   flattenInlineArraySpreads(elements);
@@ -2472,7 +2621,12 @@ runBoth('call argument coordinates: cast spread, nested spread, later positional
 }
 // Retaining a sibling path before a splice exposes stale indices independently of printing.
 for (const [spread, count] of [
-  ['...[]', 1], ['...[a, b]', 3], ['...[...[a, b]]', 3], ['...unknown', 2], ['...[a, , b]', 2], ['...[...[a, , b]]', 2],
+  ['...[]', 1],
+  ['...[a, b]', 3],
+  ['...[...[a, b]]', 3],
+  ['...unknown', 2],
+  ['...[a, , b]', 2],
+  ['...[...[a, , b]]', 2],
 ]) {
   runBoth(`flattenInlineArraySpreads/live siblings ${ spread }`, `const values = [${ spread }, Map];`, (parser, program, label) => {
     const array = program.get('body')[0].get('declarations')[0].get('init');
@@ -2494,14 +2648,14 @@ for (const [spread, count] of [
 // findObjectKeyBeforeSpread: last matching data property, or null if a spread sits AFTER the match
 function prop(key, tag) { return { type: 'Property', key, tag }; }
 function matchA(p) { return p.key === 'a'; }
-check('findObjectKeyBeforeSpread/trailing spread bails',
-  findObjectKeyBeforeSpread([prop('a', 1), SP], matchA), null);
-check('findObjectKeyBeforeSpread/leading spread keeps later match',
-  findObjectKeyBeforeSpread([SP, prop('a', 2)], matchA)?.tag, 2);
-check('findObjectKeyBeforeSpread/duplicate keys last-wins',
-  findObjectKeyBeforeSpread([prop('a', 1), prop('a', 2)], matchA)?.tag, 2);
-check('findObjectKeyBeforeSpread/match after a mid spread wins',
-  findObjectKeyBeforeSpread([prop('a', 1), SP, prop('a', 2)], matchA)?.tag, 2);
+check('findObjectKeyBeforeSpread/trailing spread bails', findObjectKeyBeforeSpread([prop('a', 1), SP], matchA), null);
+check('findObjectKeyBeforeSpread/leading spread keeps later match', findObjectKeyBeforeSpread([SP, prop('a', 2)], matchA)?.tag, 2);
+check('findObjectKeyBeforeSpread/duplicate keys last-wins', findObjectKeyBeforeSpread([prop('a', 1), prop('a', 2)], matchA)?.tag, 2);
+check(
+  'findObjectKeyBeforeSpread/match after a mid spread wins',
+  findObjectKeyBeforeSpread([prop('a', 1), SP, prop('a', 2)], matchA)?.tag,
+  2,
+);
 check('findObjectKeyBeforeSpread/no match', findObjectKeyBeforeSpread([prop('b', 1)], matchA), null);
 
 // objectLevelPairedProperty: the property a plain key pairs with in an object LEVEL - last wins,
@@ -2511,14 +2665,22 @@ function dataProp(name, value, computed = false) {
   return { type: 'Property', key: computed ? { type: 'CallExpression' } : { type: 'Identifier', name }, value: EL(value), computed };
 }
 function level(...properties) { return { type: 'ObjectExpression', properties }; }
-check('objectLevelPairedProperty/pairs the last spelling of the key',
-  objectLevelPairedProperty(level(dataProp('w', 'x'), dataProp('w', 'y')), 'w')?.read?.name, 'y');
-check('objectLevelPairedProperty/a spread after the match declines',
-  objectLevelPairedProperty(level(dataProp('w', 'x'), SP), 'w'), null);
-check('objectLevelPairedProperty/a later unnameable key declines',
-  objectLevelPairedProperty(level(dataProp('w', 'x'), dataProp('k', 'z', true)), 'w'), null);
-check('objectLevelPairedProperty/a caller naming the later key keeps the pair',
-  objectLevelPairedProperty(level(dataProp('w', 'x'), dataProp('k', 'z', true)), 'w', () => 'q')?.read?.name, 'x');
+check(
+  'objectLevelPairedProperty/pairs the last spelling of the key',
+  objectLevelPairedProperty(level(dataProp('w', 'x'), dataProp('w', 'y')), 'w')?.read?.name,
+  'y',
+);
+check('objectLevelPairedProperty/a spread after the match declines', objectLevelPairedProperty(level(dataProp('w', 'x'), SP), 'w'), null);
+check(
+  'objectLevelPairedProperty/a later unnameable key declines',
+  objectLevelPairedProperty(level(dataProp('w', 'x'), dataProp('k', 'z', true)), 'w'),
+  null,
+);
+check(
+  'objectLevelPairedProperty/a caller naming the later key keeps the pair',
+  objectLevelPairedProperty(level(dataProp('w', 'x'), dataProp('k', 'z', true)), 'w', () => 'q')?.read?.name,
+  'x',
+);
 const getterProp = {
   type: 'Property',
   kind: 'get',
@@ -2526,8 +2688,11 @@ const getterProp = {
   value: { type: 'FunctionExpression', body: { type: 'BlockStatement', body: [] } },
 };
 check('objectLevelPairedProperty/a getter is no data value', objectLevelPairedProperty(level(getterProp), 'w'), null);
-check('objectLevelPairedProperty/a non-object level declines',
-  objectLevelPairedProperty({ type: 'ArrayExpression', elements: [] }, 'w'), null);
+check(
+  'objectLevelPairedProperty/a non-object level declines',
+  objectLevelPairedProperty({ type: 'ArrayExpression', elements: [] }, 'w'),
+  null,
+);
 
 // `privateNameSpelling` is the single canon for the private-name `#name`: babel nests the id under
 // `.id`, estree carries `.name` directly - both must spell identically, and a non-private node is null
@@ -2547,8 +2712,7 @@ function accessorFieldClass(memberType) {
 }
 for (const spelling of ['ClassAccessorProperty', 'AccessorProperty']) {
   const info = classOwnThisMethodInfo(accessorFieldClass(spelling), false);
-  check(`classOwnThisMethodInfo/${ spelling } collects the accessor-held method`,
-    [...info?.methodKeys ?? []].join(','), 'm');
+  check(`classOwnThisMethodInfo/${ spelling } collects the accessor-held method`, [...info?.methodKeys ?? []].join(','), 'm');
 }
 
 // --- defaultImportSourcesOf / pureImportEntryOfProgram: the program's one import-binding index ---
@@ -2653,7 +2817,9 @@ for (const adapter of adapters) {
 {
   function varDeclaration(name, { init = null, declare = false } = {}) {
     return {
-      type: 'VariableDeclaration', kind: 'var', declare: declare || undefined,
+      type: 'VariableDeclaration',
+      kind: 'var',
+      declare: declare || undefined,
       declarations: [{ type: 'VariableDeclarator', id: { type: 'Identifier', name }, init }],
     };
   }
@@ -2662,7 +2828,9 @@ for (const adapter of adapters) {
   const ambient = varDeclaration('A', { declare: true });
   const nested = varDeclaration('M');
   const innerFn = {
-    type: 'FunctionDeclaration', id: { type: 'Identifier', name: 'inner' }, params: [],
+    type: 'FunctionDeclaration',
+    id: { type: 'Identifier', name: 'inner' },
+    params: [],
     body: { type: 'BlockStatement', body: [nested] },
   };
   const usageStmt = { type: 'ExpressionStatement', expression: { type: 'Identifier', name: 'M' } };
@@ -2672,14 +2840,10 @@ for (const adapter of adapters) {
 
   const found = findVarOwnerDeclaring(usagePath, 'M');
   checkTruthy('findVarOwnerDeclaring/owner is the program', found?.owner.node === program);
-  check('findVarOwnerDeclaring/declarator is the FIRST declaration',
-    found?.declarator === first.declarations[0], true);
-  check('findVarOwnerDeclaring/every same-name declarator, source order',
-    found?.declarators.length, 2);
-  check('findVarOwnerDeclaring/value-less redeclaration kept',
-    found?.declarators[1] === bare.declarations[0], true);
-  check('findVarOwnerDeclaring/nested function var excluded',
-    found?.declarators.includes(nested.declarations[0]), false);
+  check('findVarOwnerDeclaring/declarator is the FIRST declaration', found?.declarator === first.declarations[0], true);
+  check('findVarOwnerDeclaring/every same-name declarator, source order', found?.declarators.length, 2);
+  check('findVarOwnerDeclaring/value-less redeclaration kept', found?.declarators[1] === bare.declarations[0], true);
+  check('findVarOwnerDeclaring/nested function var excluded', found?.declarators.includes(nested.declarations[0]), false);
   // ambient: tsc erases it, so the reference resolves to the global and the name is not declared here
   check('findVarOwnerDeclaring/ambient declare var is not a declaration', findVarOwnerDeclaring(usagePath, 'A'), null);
 }
@@ -2689,10 +2853,12 @@ for (const adapter of adapters) {
 // string as the first (and the relative form must stay untouched by the memo entirely)
 {
   const first = resolveImportPath('@core-js/pure', 'actual/array/from', true);
-  check('resolveImportPath/absolute is stable across calls',
-    resolveImportPath('@core-js/pure', 'actual/array/from', true), first);
-  check('resolveImportPath/relative unaffected',
-    resolveImportPath('@core-js/pure', 'actual/array/from', false), '@core-js/pure/actual/array/from');
+  check('resolveImportPath/absolute is stable across calls', resolveImportPath('@core-js/pure', 'actual/array/from', true), first);
+  check(
+    'resolveImportPath/relative unaffected',
+    resolveImportPath('@core-js/pure', 'actual/array/from', false),
+    '@core-js/pure/actual/array/from',
+  );
 }
 
 // --- methodReadsUsageCensus: the census gate both emitters read ---
@@ -2715,7 +2881,10 @@ check('methodReadsUsageCensus/entry-global does not', methodReadsUsageCensus('en
   }
   function region() {
     return {
-      type: 'MemberExpression', start: 0, end: 10, computed: false,
+      type: 'MemberExpression',
+      start: 0,
+      end: 10,
+      computed: false,
       object: { type: 'Identifier', start: 0, end: 5, name: 'globalThis' },
       property: { type: 'Identifier', start: 6, end: 10, name: 'Map' },
     };
@@ -2724,12 +2893,13 @@ check('methodReadsUsageCensus/entry-global does not', methodReadsUsageCensus('en
 
   const omitted = subsume(region(), { ...base });
   checkTruthy('subsume/omitted rescue list skips the region', omitted.size > 0);
-  checkDeep('subsume/undefined rescue list matches omitted',
-    [...subsume(region(), { ...base, rescueRoots: undefined })].length, [...omitted].length);
-  checkDeep('subsume/null rescue list matches omitted',
-    [...subsume(region(), { ...base, rescueRoots: null })].length, [...omitted].length);
-  check('subsume/an empty region is the empty set regardless of the list',
-    subsume(null, { ...base, rescueRoots: null }).size, 0);
+  checkDeep(
+    'subsume/undefined rescue list matches omitted',
+    [...subsume(region(), { ...base, rescueRoots: undefined })].length,
+    [...omitted].length,
+  );
+  checkDeep('subsume/null rescue list matches omitted', [...subsume(region(), { ...base, rescueRoots: null })].length, [...omitted].length);
+  check('subsume/an empty region is the empty set regardless of the list', subsume(null, { ...base, rescueRoots: null }).size, 0);
 
   // every form named in the contract is accepted; nothing else is
   for (const form of ['replace', 'dropped-key', 'kept-spine', 'init-globals']) {
@@ -2739,10 +2909,12 @@ check('methodReadsUsageCensus/entry-global does not', methodReadsUsageCensus('en
     } catch { threw = true; }
     check(`subsume/known form ${ form } is accepted`, threw, false);
   }
-  throwsWith('subsume/unknown form throws instead of answering "consumed nothing"',
-    () => subsume(region(), { ...base, form: 'replace-all' }), 'unknown form');
-  throwsWith('subsume/a missing form throws too',
-    () => subsume(region(), { ...base, form: undefined }), 'unknown form');
+  throwsWith(
+    'subsume/unknown form throws instead of answering "consumed nothing"',
+    () => subsume(region(), { ...base, form: 'replace-all' }),
+    'unknown form',
+  );
+  throwsWith('subsume/a missing form throws too', () => subsume(region(), { ...base, form: undefined }), 'unknown form');
   // the message carries the SUBSYSTEM prefix and no brand of its own: this throw happens during a
   // transform, where each plugin's outer catch stamps `[core-js] [<file>] ` exactly once. a
   // self-applied brand here would double-stamp, the same reason the queue's invariants stay bare
@@ -2819,13 +2991,15 @@ check('methodReadsUsageCensus/entry-global does not', methodReadsUsageCensus('en
     ['dom-exception', 'DOMException'],
   ];
   for (const [segment, want] of constructors) {
-    check(`pureCtorNameFromImportSource/${ segment }`,
-      pureCtorNameFromImportSource(source(segment), null, entryToGlobalHint), want);
+    check(`pureCtorNameFromImportSource/${ segment }`, pureCtorNameFromImportSource(source(segment), null, entryToGlobalHint), want);
   }
   // a namespace the hint index does not name keeps the plain conversion - dropping it would lose
   // constructors the index has no entry for
-  check('pureCtorNameFromImportSource/outside the hint index',
-    pureCtorNameFromImportSource(source('array-buffer'), null, entryToGlobalHint), 'ArrayBuffer');
+  check(
+    'pureCtorNameFromImportSource/outside the hint index',
+    pureCtorNameFromImportSource(source('array-buffer'), null, entryToGlobalHint),
+    'ArrayBuffer',
+  );
   // and with no resolver injected at all, the conversion is all there is
   check('pureCtorNameFromImportSource/no resolver', pureCtorNameFromImportSource(source('url')), 'Url');
 
@@ -2840,15 +3014,12 @@ check('methodReadsUsageCensus/entry-global does not', methodReadsUsageCensus('en
     ['Date', 'utc', 'UTC'],
   ];
   for (const [constructor, segment, want] of members) {
-    check(`staticMemberFromEntrySegment/${ constructor }.${ segment }`,
-      staticMemberFromEntrySegment(constructor, segment), want);
+    check(`staticMemberFromEntrySegment/${ constructor }.${ segment }`, staticMemberFromEntrySegment(constructor, segment), want);
   }
   // an unresolved constructor and a segment the table does not name both keep the plain
   // conversion rather than inventing a key
-  check('staticMemberFromEntrySegment/no constructor',
-    staticMemberFromEntrySegment(null, 'is-nan'), 'isNan');
-  check('staticMemberFromEntrySegment/unknown member',
-    staticMemberFromEntrySegment('Number', 'no-such-method'), 'noSuchMethod');
+  check('staticMemberFromEntrySegment/no constructor', staticMemberFromEntrySegment(null, 'is-nan'), 'isNan');
+  check('staticMemberFromEntrySegment/unknown member', staticMemberFromEntrySegment('Number', 'no-such-method'), 'noSuchMethod');
 }
 
 // the desugared-default ternary (`_ref === void 0 ? D : _ref`) is matched by SHAPE, and equality has
@@ -2920,31 +3091,60 @@ check('methodReadsUsageCensus/entry-global does not', methodReadsUsageCensus('en
   const unpositioned = migratableClaimSe({ sideEffects: effects, rootNode, node: invocation });
   check('migratableClaimSe/unpositioned prefix', unpositioned?.leading[0], leading);
   check('migratableClaimSe/unpositioned key and argument', shape(unpositioned?.migrated), shape([key, argument]));
-  check('migratableClaimSe/an unrelated unpositioned effect declines',
-    migratableClaimSe({ sideEffects: [{ ...key }], rootNode, node: invocation }), null);
-  check('migratableClaimSe/a guard off the receiver spine declines',
-    migratableClaimSe({ sideEffects: effects, rootNode: key, node: invocation }), null);
+  check(
+    'migratableClaimSe/an unrelated unpositioned effect declines',
+    migratableClaimSe({ sideEffects: [{ ...key }], rootNode, node: invocation }),
+    null,
+  );
+  check(
+    'migratableClaimSe/a guard off the receiver spine declines',
+    migratableClaimSe({ sideEffects: effects, rootNode: key, node: invocation }),
+    null,
+  );
   check('migratableClaimSe/no SE channel at all', shape(migratableClaimSe({ sideEffects: [], rootNode: root, end: 30 })), shape({ leading: [], migrated: [] }));
   const inside = se(12, 15);
   const after = se(21, 25);
   const before = se(2, 5);
-  check('migratableClaimSe/inside the root rides in the test',
-    shape(migratableClaimSe({ sideEffects: [inside], rootNode: root, end: 30 })), shape({ leading: [], migrated: [] }));
-  check('migratableClaimSe/between root and claim migrates',
-    shape(migratableClaimSe({ sideEffects: [after], rootNode: root, end: 30 })), shape({ leading: [], migrated: [after] }));
-  check('migratableClaimSe/before the root leads',
-    shape(migratableClaimSe({ sideEffects: [before], rootNode: root, end: 30 })), shape({ leading: [before], migrated: [] }));
-  check('migratableClaimSe/all three regions at once',
-    shape(migratableClaimSe({ sideEffects: [before, inside, after], rootNode: root, end: 30 })), shape({ leading: [before], migrated: [after] }));
-  check('migratableClaimSe/an effect straddling the root has no region',
-    migratableClaimSe({ sideEffects: [se(5, 15)], rootNode: root, end: 30 }), null);
-  check('migratableClaimSe/an effect past the claim has no region',
-    migratableClaimSe({ sideEffects: [se(31, 40)], rootNode: root, end: 30 }), null);
-  check('migratableClaimSe/a position-less effect has no region',
-    migratableClaimSe({ sideEffects: [{ type: 'CallExpression' }], rootNode: root, end: 30 }), null);
-  check('migratableClaimSe/a CLONE root still answers',
+  check(
+    'migratableClaimSe/inside the root rides in the test',
+    shape(migratableClaimSe({ sideEffects: [inside], rootNode: root, end: 30 })),
+    shape({ leading: [], migrated: [] }),
+  );
+  check(
+    'migratableClaimSe/between root and claim migrates',
+    shape(migratableClaimSe({ sideEffects: [after], rootNode: root, end: 30 })),
+    shape({ leading: [], migrated: [after] }),
+  );
+  check(
+    'migratableClaimSe/before the root leads',
+    shape(migratableClaimSe({ sideEffects: [before], rootNode: root, end: 30 })),
+    shape({ leading: [before], migrated: [] }),
+  );
+  check(
+    'migratableClaimSe/all three regions at once',
+    shape(migratableClaimSe({ sideEffects: [before, inside, after], rootNode: root, end: 30 })),
+    shape({ leading: [before], migrated: [after] }),
+  );
+  check(
+    'migratableClaimSe/an effect straddling the root has no region',
+    migratableClaimSe({ sideEffects: [se(5, 15)], rootNode: root, end: 30 }),
+    null,
+  );
+  check(
+    'migratableClaimSe/an effect past the claim has no region',
+    migratableClaimSe({ sideEffects: [se(31, 40)], rootNode: root, end: 30 }),
+    null,
+  );
+  check(
+    'migratableClaimSe/a position-less effect has no region',
+    migratableClaimSe({ sideEffects: [{ type: 'CallExpression' }], rootNode: root, end: 30 }),
+    null,
+  );
+  check(
+    'migratableClaimSe/a CLONE root still answers',
     shape(migratableClaimSe({ sideEffects: [after], rootNode: { loc: { start: { index: 10 }, end: { index: 20 } } }, end: 30 })),
-    shape({ leading: [], migrated: [after] }));
+    shape({ leading: [], migrated: [after] }),
+  );
 }
 
 // --- buildScopeReassignmentIndex: the target through its wrappers, the shadows the census owns ---
@@ -2965,34 +3165,58 @@ for (const adapter of adapters) {
   check(`buildScopeReassignmentIndex/wrapped update target [${ adapter.name }]`, wrappedIndex.get('d')?.length ?? 0, 1);
 
   const exported = adapter.parseAndScope('var X = 1; namespace N { export let X; X = 2; }');
-  check(`buildScopeReassignmentIndex/export-wrapped namespace lexical shadows [${ adapter.name }]`,
-    buildScopeReassignmentIndex(exported.node).get('X').length, 1);
+  check(
+    `buildScopeReassignmentIndex/export-wrapped namespace lexical shadows [${ adapter.name }]`,
+    buildScopeReassignmentIndex(exported.node).get('X').length,
+    1,
+  );
   const unshadowed = adapter.parseAndScope('var X = 1; namespace N { X = 2; }');
-  check(`buildScopeReassignmentIndex/a namespace write of the outer name counts [${ adapter.name }]`,
-    buildScopeReassignmentIndex(unshadowed.node).get('X').length, 2);
+  check(
+    `buildScopeReassignmentIndex/a namespace write of the outer name counts [${ adapter.name }]`,
+    buildScopeReassignmentIndex(unshadowed.node).get('X').length,
+    2,
+  );
 
   const switched = adapter.parseAndScope("function f() { var K = 'x'; switch (K = 'q') { case 'q': let K = 'a'; K = 'b'; } }");
   const fn = adapter.pickPath(switched, 'FunctionDeclaration');
-  check(`buildScopeReassignmentIndex/discriminant writes the outer binding [${ adapter.name }]`,
-    buildScopeReassignmentIndex(fn.node).get('K').length, 2);
-  check(`buildScopeReassignmentIndex/at the switch root the discriminant is skipped [${ adapter.name }]`,
-    buildScopeReassignmentIndex(adapter.pickPath(switched, 'SwitchStatement').node).get('K').length, 1);
+  check(
+    `buildScopeReassignmentIndex/discriminant writes the outer binding [${ adapter.name }]`,
+    buildScopeReassignmentIndex(fn.node).get('K').length,
+    2,
+  );
+  check(
+    `buildScopeReassignmentIndex/at the switch root the discriminant is skipped [${ adapter.name }]`,
+    buildScopeReassignmentIndex(adapter.pickPath(switched, 'SwitchStatement').node).get('K').length,
+    1,
+  );
 
   // a loop's body block is a scope of its own, so a namesake it declares owns the writes there: the head
   // keeps the writes of its own name in the body
   const twinned = adapter.parseAndScope("for (let s = 'abc'; c; ) { let s = [1]; s = [2]; }");
-  check(`buildScopeReassignmentIndex/a loop body namesake owns its writes [${ adapter.name }]`,
-    buildScopeReassignmentIndex(adapter.pickPath(twinned, 'ForStatement').node).get('s')?.length ?? 0, 0);
+  check(
+    `buildScopeReassignmentIndex/a loop body namesake owns its writes [${ adapter.name }]`,
+    buildScopeReassignmentIndex(adapter.pickPath(twinned, 'ForStatement').node).get('s')?.length ?? 0,
+    0,
+  );
   const headWritten = adapter.parseAndScope("for (let s = 'abc'; c; ) { s = [2]; }");
-  check(`buildScopeReassignmentIndex/a loop body write of the head counts [${ adapter.name }]`,
-    buildScopeReassignmentIndex(adapter.pickPath(headWritten, 'ForStatement').node).get('s')?.length ?? 0, 1);
+  check(
+    `buildScopeReassignmentIndex/a loop body write of the head counts [${ adapter.name }]`,
+    buildScopeReassignmentIndex(adapter.pickPath(headWritten, 'ForStatement').node).get('s')?.length ?? 0,
+    1,
+  );
 
   const annexB = adapter.parseAndScope('function h() { var A = 1; function inner() { { function A() {} } A = 2; } }');
   const owner = adapter.pickPath(annexB, 'FunctionDeclaration').node;
-  check(`buildScopeReassignmentIndex/sloppy: the nested block function hoists and shadows [${ adapter.name }]`,
-    buildScopeReassignmentIndex(owner, true).get('A').length, 1);
-  check(`buildScopeReassignmentIndex/strict: the block function is block-scoped, the write reaches out [${ adapter.name }]`,
-    buildScopeReassignmentIndex(owner, false).get('A').length, 2);
+  check(
+    `buildScopeReassignmentIndex/sloppy: the nested block function hoists and shadows [${ adapter.name }]`,
+    buildScopeReassignmentIndex(owner, true).get('A').length,
+    1,
+  );
+  check(
+    `buildScopeReassignmentIndex/strict: the block function is block-scoped, the write reaches out [${ adapter.name }]`,
+    buildScopeReassignmentIndex(owner, false).get('A').length,
+    2,
+  );
 
   // An enclosing scan can hide writes to an inner binding. Reading that owner's
   // body again must recover its writes in source order, including unknown AST slots.
@@ -3022,7 +3246,11 @@ for (const adapter of adapters) {
   });
   function writesAt(bindingPath) {
     return recomputedBindingWrites({
-      kind: 'var', bindingPath, usePath: bindingPath, name: bindingPath.node.id.name, fallback: [],
+      kind: 'var',
+      bindingPath,
+      usePath: bindingPath,
+      name: bindingPath.node.id.name,
+      fallback: [],
     });
   }
   withOverlappingWriteScans(() => {
@@ -3044,7 +3272,11 @@ for (const adapter of adapters) {
   let bodyReads = 0;
   Object.defineProperty(branch.node, 'body', { get() { bodyReads++; } });
   const lexicalWrites = withOverlappingWriteScans(() => recomputedBindingWrites({
-    kind: 'let', bindingPath: local, usePath: local, name: 'x', fallback: [],
+    kind: 'let',
+    bindingPath: local,
+    usePath: local,
+    name: 'x',
+    fallback: [],
   }));
   checkDeep(`lexical write scan/assignments [${ adapter.name }]`, lexicalWrites.map(write => write.right.value), [7]);
   check(`lexical write scan/function body reads [${ adapter.name }]`, bodyReads, 0);
@@ -3069,8 +3301,11 @@ for (const [mode, sourceType, sloppy, writes] of [['sloppy script', 'script', tr
   const prog = babelAdapter.parseAndScope(code, sourceType);
   const owner = babelAdapter.pickPath(prog, 'FunctionDeclaration', p => p.node.id?.name === 'h');
   check(`isSloppyAtPath/${ mode }`, isSloppyAtPath(owner), sloppy);
-  check(`buildScopeReassignmentIndex/${ mode }: writes recorded for the outer name`,
-    (buildScopeReassignmentIndex(owner.node, isSloppyAtPath(owner)).get('A') ?? []).length, writes);
+  check(
+    `buildScopeReassignmentIndex/${ mode }: writes recorded for the outer name`,
+    (buildScopeReassignmentIndex(owner.node, isSloppyAtPath(owner)).get('A') ?? []).length,
+    writes,
+  );
 }
 
 // --- isConditionalExpressionSlot: the expression slots that run on some paths only ---
@@ -3108,8 +3343,11 @@ for (const adapter of adapters) {
   const classPath = adapter.pickPath(prog, 'ClassDeclaration');
   const slots = classDefinitionTimePaths(classPath);
   const spelled = slots.map(p => p.node.type === 'Decorator' ? `@${ p.node.expression.name }` : p.node.name).sort();
-  checkDeep(`classDefinitionTimePaths/heritage, every decorator, the computed key - never a value [${ adapter.name }]`,
-    spelled, ['@d', '@dec', '@p', 'B', 'k']);
+  checkDeep(
+    `classDefinitionTimePaths/heritage, every decorator, the computed key - never a value [${ adapter.name }]`,
+    spelled,
+    ['@d', '@dec', '@p', 'B', 'k'],
+  );
 }
 
 // --- getDirectStatementBody: only a scope anchor hosts a statement list ---
@@ -3120,8 +3358,11 @@ for (const adapter of adapters) {
   check('getDirectStatementBody/a loop holds a block, not a list', getDirectStatementBody({ type: 'WhileStatement', body: block }), null);
   check('getDirectStatementBody/a catch clause holds a block, not a list', getDirectStatementBody({ type: 'CatchClause', body: block }), null);
   check('getDirectStatementBody/a block hosts directly', getDirectStatementBody(block), list);
-  checkDeep('getDirectStatementBody/a switch flattens its cases',
-    getDirectStatementBody({ type: 'SwitchStatement', cases: [{ consequent: [1] }, { consequent: [2, 3] }] }), [1, 2, 3]);
+  checkDeep(
+    'getDirectStatementBody/a switch flattens its cases',
+    getDirectStatementBody({ type: 'SwitchStatement', cases: [{ consequent: [1] }, { consequent: [2, 3] }] }),
+    [1, 2, 3],
+  );
 }
 
 // --- findTSRuntimeBindingInPath: a parameter default never sees the body's declaration ---
@@ -3141,8 +3382,11 @@ for (const adapter of adapters) {
     const synth = synthHoistedBinding(use, 'Array');
     check(`synthHoistedBinding/${ mode }: block function binding [${ adapter.name }]`, synth?.kind ?? null, hoisted ? 'hoisted' : null);
     if (hoisted) check(`synthHoistedBinding/${ mode }: stands on the declaration [${ adapter.name }]`, synth.node.type, 'FunctionDeclaration');
-    check(`functionScopeBindsVarOrFunction/${ mode }: the body-extract bail follows Annex B [${ adapter.name }]`,
-      functionScopeBindsVarOrFunction(adapter.pickPath(prog, 'FunctionDeclaration'), 'Array'), hoisted);
+    check(
+      `functionScopeBindsVarOrFunction/${ mode }: the body-extract bail follows Annex B [${ adapter.name }]`,
+      functionScopeBindsVarOrFunction(adapter.pickPath(prog, 'FunctionDeclaration'), 'Array'),
+      hoisted,
+    );
   }
 }
 
@@ -3165,13 +3409,19 @@ for (const adapter of adapters) {
     check(`annexBHoistOutrunsBinding/${ label } [${ adapter.name }]`, annexBHoistOutrunsBinding(decl), outruns);
   }
   const varProg = adapter.parseAndScope('{ var F = 1; }', 'script');
-  check(`annexBHoistOutrunsBinding/a declarator is not a block function [${ adapter.name }]`,
-    annexBHoistOutrunsBinding(adapter.pickPath(varProg, 'VariableDeclarator')), false);
+  check(
+    `annexBHoistOutrunsBinding/a declarator is not a block function [${ adapter.name }]`,
+    annexBHoistOutrunsBinding(adapter.pickPath(varProg, 'VariableDeclarator')),
+    false,
+  );
   // the hoist carries a NAME, and a default export declares a FunctionDeclaration that binds none -
   // the question is answered off the id slot, before any scope walk
   const anonProg = adapter.parseAndScope('export default function () {}');
-  check(`annexBHoistOutrunsBinding/a nameless default export binds no name [${ adapter.name }]`,
-    annexBHoistOutrunsBinding(adapter.pickPath(anonProg, 'FunctionDeclaration')), false);
+  check(
+    `annexBHoistOutrunsBinding/a nameless default export binds no name [${ adapter.name }]`,
+    annexBHoistOutrunsBinding(adapter.pickPath(anonProg, 'FunctionDeclaration')),
+    false,
+  );
   check('annexBHoistOutrunsBinding/no path', annexBHoistOutrunsBinding(null), false);
 }
 
@@ -3200,10 +3450,12 @@ for (const adapter of adapters) {
   };
   for (const [name, body] of bodies) {
     check(`identifierReferencedInSubtree/${ name } [${ adapter.name }]`, identifierReferencedInSubtree(body, name), expected[name]);
-    check(`identifierReferencedInSubtree/set/${ name } [${ adapter.name }]`,
-      identifierReferencedInSubtree(body, new Set([name, 'absentName'])), expected[name]);
-    check(`identifierReferencedInSubtree/empty/${ name } [${ adapter.name }]`,
-      identifierReferencedInSubtree(body, new Set()), false);
+    check(
+      `identifierReferencedInSubtree/set/${ name } [${ adapter.name }]`,
+      identifierReferencedInSubtree(body, new Set([name, 'absentName'])),
+      expected[name],
+    );
+    check(`identifierReferencedInSubtree/empty/${ name } [${ adapter.name }]`, identifierReferencedInSubtree(body, new Set()), false);
   }
   check(`identifierReferencedInSubtree/every declaration probed [${ adapter.name }]`, bodies.length, Object.keys(expected).length);
 }
@@ -3218,12 +3470,16 @@ for (const adapter of adapters) for (const width of [16, 64]) {
   const descriptors = functions.map(node => Object.getOwnPropertyDescriptor(node, 'body'));
   let visits = 0;
   for (const [index, node] of functions.entries()) Object.defineProperty(node, 'body', {
-    configurable: true, enumerable: true,
+    configurable: true,
+    enumerable: true,
     get() { visits++; return descriptors[index].value; },
   });
   const queries = [
-    ['nearby', true, false], ['hidden', true, true], ['fallback', true, null],
-    ['nestedOnly', false, true], ['absent', false, true],
+    ['nearby', true, false],
+    ['hidden', true, true],
+    ['fallback', true, null],
+    ['nestedOnly', false, true],
+    ['absent', false, true],
   ].flatMap(([name, expected, walked]) => [false, true].map(set => ({ name, expected, walked, set })));
   try {
     for (const { name, expected, walked, set } of queries) {
@@ -3272,10 +3528,16 @@ for (const adapter of adapters) for (const width of [32, 128]) {
       check(`${ label }/reference`, answer, expected);
       checkTruthy(`${ label }/bounded sets`, allocations > 0 && allocations <= 8, `${ allocations } sets`);
     }
-    checkDeep(`declaredIdentifierNodes/all/${ adapter.name }/${ width }/${ shape }`,
-      [...declaredIdentifierNodes(fn)], [fn.id, fn.params[0]]);
-    check(`declaredIdentifierNodes/empty selection/${ adapter.name }/${ width }/${ shape }`,
-      declaredIdentifierNodes(fn, () => false), null);
+    checkDeep(
+      `declaredIdentifierNodes/all/${ adapter.name }/${ width }/${ shape }`,
+      [...declaredIdentifierNodes(fn)],
+      [fn.id, fn.params[0]],
+    );
+    check(
+      `declaredIdentifierNodes/empty selection/${ adapter.name }/${ width }/${ shape }`,
+      declaredIdentifierNodes(fn, () => false),
+      null,
+    );
   }
 }
 
@@ -3369,14 +3631,15 @@ for (const adapter of adapters) {
       return property;
     } });
     for (let index = 0; index < width; index++) member[`metadata${ index }`] = index;
-    check(`identifierReferencedInSubtree/metadata/${ width } [${ adapter.name }]`,
-      identifierReferencedInSubtree(member, 'absentName'), false);
+    check(
+      `identifierReferencedInSubtree/metadata/${ width } [${ adapter.name }]`,
+      identifierReferencedInSubtree(member, 'absentName'),
+      false,
+    );
     reads.push(count);
-    check(`identifierReferencedInSubtree/property name [${ adapter.name }]`,
-      identifierReferencedInSubtree(member, 'property'), false);
+    check(`identifierReferencedInSubtree/property name [${ adapter.name }]`, identifierReferencedInSubtree(member, 'property'), false);
     member.computed = true;
-    check(`identifierReferencedInSubtree/computed property [${ adapter.name }]`,
-      identifierReferencedInSubtree(member, 'property'), true);
+    check(`identifierReferencedInSubtree/computed property [${ adapter.name }]`, identifierReferencedInSubtree(member, 'property'), true);
   }
   check(`identifierReferencedInSubtree/metadata width budget [${ adapter.name }]`, reads[1], reads[0]);
 }
@@ -3386,8 +3649,7 @@ for (const adapter of adapters) {
   for (const [left, expected] of [['value', true], ['other', false]]) {
     const program = adapter.parseAndScope(`const out = ${ left } && value.member;`);
     const read = adapter.pickPath(program, 'Identifier', p => p.node.name === 'value' && p.parentPath.node.type === 'MemberExpression');
-    check(`aliasReadGuardedAgainstNullish/logical/${ left } [${ adapter.name }]`,
-      aliasReadGuardedAgainstNullish(read, 'value'), expected);
+    check(`aliasReadGuardedAgainstNullish/logical/${ left } [${ adapter.name }]`, aliasReadGuardedAgainstNullish(read, 'value'), expected);
   }
   for (const [expression, expected] of [
     ['value?.member', true],
@@ -3400,8 +3662,11 @@ for (const adapter of adapters) {
   ]) {
     const program = adapter.parseAndScope(`const out = ${ expression };`);
     const read = adapter.collectPaths(program, 'Identifier', p => p.node.name === 'value').at(-1);
-    check(`aliasReadGuardedAgainstNullish/optional/${ expression } [${ adapter.name }]`,
-      aliasReadGuardedAgainstNullish(read, 'value'), expected);
+    check(
+      `aliasReadGuardedAgainstNullish/optional/${ expression } [${ adapter.name }]`,
+      aliasReadGuardedAgainstNullish(read, 'value'),
+      expected,
+    );
   }
 }
 
@@ -3473,24 +3738,34 @@ for (const adapter of adapters) {
     return first;
   }
   const expected = {
-    Set: true, WeakSet: true, WeakMap: true, ArrayBuffer: true, Reflect: true, BigInt: true, Uint8Array: true,
-    DisposableStack: false, AggregateError: false, WeakRef: true, Date: false,
+    Set: true,
+    WeakSet: true,
+    WeakMap: true,
+    ArrayBuffer: true,
+    Reflect: true,
+    BigInt: true,
+    Uint8Array: true,
+    DisposableStack: false,
+    AggregateError: false,
+    WeakRef: true,
+    Date: false,
   };
   for (const [name, typeOnly] of Object.entries(expected)) {
     check(`isTSTypeOnlyIdentifierPath/${ name }`, isTSTypeOnlyIdentifierPath(identifierIn(name)), typeOnly);
   }
   check('isTSTypeOnlyIdentifierPath/overload signature parameter', isTSTypeOnlyIdentifierPath(identifierIn('Symbol', 'TSDeclareMethod')), true);
-  check('isTSTypeOnlyIdentifierPath/implementation parameter is a binding, not type space',
-    isTSTypeOnlyIdentifierPath(identifierIn('Symbol', 'ClassMethod')), false);
+  check(
+    'isTSTypeOnlyIdentifierPath/implementation parameter is a binding, not type space',
+    isTSTypeOnlyIdentifierPath(identifierIn('Symbol', 'ClassMethod')),
+    false,
+  );
   check('isTSTypeOnlyIdentifierPath/reference to a type parameter in scope', isTSTypeOnlyIdentifierPath(identifierIn('Promise', 'TSTypeReference')), true);
   check('isTSTypeOnlyIdentifierPath/qualified root is the reference', isTSTypeOnlyIdentifierPath(identifierIn('NS', 'TSQualifiedName')), false);
   // a COMPUTED key is decided by its HOST, not by being computed: erased with an interface,
   // evaluated by a class. the read is dispatched on the MEMBER, so the member is what is asked
   const keyReads = babelAdapter.collectPaths(prog, 'MemberExpression', p => p.node.object?.name === 'Map');
-  check('isTSTypeOnlyIdentifierPath/computed key of an interface member is erased',
-    isTSTypeOnlyIdentifierPath(keyReads[0]), true);
-  check('isTSTypeOnlyIdentifierPath/the same key on a class field is a read',
-    isTSTypeOnlyIdentifierPath(keyReads[1]), false);
+  check('isTSTypeOnlyIdentifierPath/computed key of an interface member is erased', isTSTypeOnlyIdentifierPath(keyReads[0]), true);
+  check('isTSTypeOnlyIdentifierPath/the same key on a class field is a read', isTSTypeOnlyIdentifierPath(keyReads[1]), false);
   check('isTSTypeOnlyIdentifierPath/both key hosts were found', keyReads.length, 2);
 }
 
@@ -3578,37 +3853,59 @@ for (const adapter of adapters) {
   const prog = adapter.parseAndScope('const w = (v = globalThis).window.self;\nconst t = (nav as any).at;');
   const [carried] = adapter.collectPaths(prog, 'Identifier', p => p.node.name === 'globalThis');
   const atRoot = stepOverChainWrappers(carried.node, carried.parentPath, true);
-  check(`stepOverChainWrappers/carrier at the root is transparent [${ adapter.name }]`,
-    atRoot[1]?.node?.type, 'MemberExpression');
+  check(`stepOverChainWrappers/carrier at the root is transparent [${ adapter.name }]`, atRoot[1]?.node?.type, 'MemberExpression');
   const notRoot = stepOverChainWrappers(carried.node, carried.parentPath, false);
-  check(`stepOverChainWrappers/the same carrier off the root is a consumer [${ adapter.name }]`,
-    notRoot[1]?.node?.type, 'AssignmentExpression');
-  check(`stepOverChainWrappers/off the root the child is unchanged [${ adapter.name }]`,
-    notRoot[0], carried.node);
+  check(
+    `stepOverChainWrappers/the same carrier off the root is a consumer [${ adapter.name }]`,
+    notRoot[1]?.node?.type,
+    'AssignmentExpression',
+  );
+  check(`stepOverChainWrappers/off the root the child is unchanged [${ adapter.name }]`, notRoot[0], carried.node);
   const [wrapped] = adapter.collectPaths(prog, 'Identifier', p => p.node.name === 'nav');
   const overCast = stepOverChainWrappers(wrapped.node, wrapped.parentPath);
-  check(`stepOverChainWrappers/a TS cast between hops is stepped over [${ adapter.name }]`,
-    overCast[1]?.node?.type, 'MemberExpression');
+  check(`stepOverChainWrappers/a TS cast between hops is stepped over [${ adapter.name }]`, overCast[1]?.node?.type, 'MemberExpression');
   // the wrappers a cast wears differ by dialect (oxc keeps the source paren over the cast, babel
   // drops it), so the claim is the INVARIANT: whatever the step returns is what the member reads
-  check(`stepOverChainWrappers/and the stepped-over wrapper is what the member reads [${ adapter.name }]`,
-    overCast[1]?.node?.object, overCast[0]);
+  check(
+    `stepOverChainWrappers/and the stepped-over wrapper is what the member reads [${ adapter.name }]`,
+    overCast[1]?.node?.object,
+    overCast[0],
+  );
   const [plain] = adapter.collectPaths(prog, 'Identifier', p => p.node.name === 'w');
-  checkDeep(`stepOverChainWrappers/nothing to step over [${ adapter.name }]`,
-    stepOverChainWrappers(plain.node, plain.parentPath)[0], plain.node);
+  checkDeep(
+    `stepOverChainWrappers/nothing to step over [${ adapter.name }]`,
+    stepOverChainWrappers(plain.node, plain.parentPath)[0],
+    plain.node,
+  );
 }
 
 // --- isDeclarationFile: the file-level twin of the emit question ---
 {
   const declaration = [
-    'a.d.ts', 'a.d.mts', 'a.d.cts', '/pkg/types/index.d.ts', 'C:\\pkg\\index.d.ts',
-    '/pkg/a.d.ts?v=2', '/pkg/a.d.ts#frag', 'file:///pkg/a.d.ts', 'A.D.TS',
+    'a.d.ts',
+    'a.d.mts',
+    'a.d.cts',
+    '/pkg/types/index.d.ts',
+    'C:\\pkg\\index.d.ts',
+    '/pkg/a.d.ts?v=2',
+    '/pkg/a.d.ts#frag',
+    'file:///pkg/a.d.ts',
+    'A.D.TS',
   ];
   for (const name of declaration) check(`isDeclarationFile/${ name }`, isDeclarationFile(name), true);
   // the suffix is the WHOLE claim, so every near-miss around it is spelled out
   const source = [
-    'a.ts', 'a.mts', 'a.cts', 'a.js', 'a.d.js', 'declaration.ts', '/pkg/d.ts',
-    'a.d.ts.js', 'ad.ts', 'a.dts', '/pkg/x.d.ts/inner.ts',
+    'a.ts',
+    'a.mts',
+    'a.cts',
+    'a.js',
+    'a.d.js',
+    'declaration.ts',
+    '/pkg/d.ts',
+    'a.d.ts.js',
+    'ad.ts',
+    'a.dts',
+    '/pkg/x.d.ts/inner.ts',
   ];
   for (const name of source) check(`isDeclarationFile/${ name } is source`, isDeclarationFile(name), false);
   check('isDeclarationFile/no name', isDeclarationFile(null), false);
@@ -3663,7 +3960,9 @@ for (const adapter of adapters) {
 // duck-typed, which is what the policy reads - the decision is positional, never parser-dialect
 function promotionVerdict(body, candidateIndices, injectedImportsBreakPrologue = false) {
   const { toRemove, toReplaceWithNoop } = resolveBatchDirectivePromotionPolicy({
-    body, candidateIndices, injectedImportsBreakPrologue,
+    body,
+    candidateIndices,
+    injectedImportsBreakPrologue,
   });
   return { removed: toRemove.length, noop: toReplaceWithNoop.length };
 }
@@ -3726,20 +4025,29 @@ check('bindingBoundName/an empty view', bindingBoundName({}), null);
   const classNode = { type: 'ClassDeclaration', decorators: [decorator], body: { type: 'ClassBody', body: [field] }, start: 0, end: 60 };
   const classPath = { node: classNode, parentPath: null };
   const decPath = { node: decorator, listKey: 'decorators', key: 0, parentPath: classPath };
-  check('early slot, mirror: a use in the class\'s own decorator outruns a field value below it',
-    useOutrunsWrite(write, { node: useNode, key: 'expression', parentPath: decPath }), true);
+  check(
+    'early slot, mirror: a use in the class\'s own decorator outruns a field value below it',
+    useOutrunsWrite(write, { node: useNode, key: 'expression', parentPath: decPath }),
+    true,
+  );
   // its own nodes, not the pair above: the span index is memoized per use NODE, and a shared one
   // would answer this row from the row before it
   const holedUse = { type: 'Identifier', name: 'z', start: 5, end: 6 };
   const holedDec = { type: 'Decorator', expression: holedUse, start: 2, end: 8 };
   const holedPath = { node: holedDec, listKey: 'decorators', key: 0, parentPath: { node: null, parentPath: classPath } };
   check('early slot, mirror: the climb stops at a detached step', useOutrunsWrite(write, { node: holedUse, key: 'expression', parentPath: holedPath }), false);
-  check('early slot, mirror: a use path with no parent at all outruns nothing',
-    useOutrunsWrite(write, { node: { type: 'Identifier', name: 'y', start: 5, end: 6 } }), false);
+  check(
+    'early slot, mirror: a use path with no parent at all outruns nothing',
+    useOutrunsWrite(write, { node: { type: 'Identifier', name: 'y', start: 5, end: 6 } }),
+    false,
+  );
   // the OTHER half of the memo pair asks the same question in reverse and reads the same parent slot
   // to key its memo by, so the parentless use reaches it too
-  check('early slot: a use path with no parent at all is outrun by nothing',
-    writeOutrunsUse(write, { node: { type: 'Identifier', name: 'w', start: 5, end: 6 } }), false);
+  check(
+    'early slot: a use path with no parent at all is outrun by nothing',
+    writeOutrunsUse(write, { node: { type: 'Identifier', name: 'w', start: 5, end: 6 } }),
+    false,
+  );
 }
 
 // statement placement over a list an emitter has dropped a member from: the hole occupies no span
@@ -3750,10 +4058,16 @@ check('bindingBoundName/an empty view', bindingBoundName({}), null);
   const block = { type: 'BlockStatement', body: [first, null, third] };
   const blockPath = { node: block, parentPath: null };
   const siblings = block.body.map((node, key) => ({ node, listKey: 'body', key, parentPath: blockPath }));
-  check('statement placement: a dropped member does not displace the ones around it',
-    siblingHostingIndex(siblings, { type: 'AssignmentExpression', start: 33, end: 40 }), 2);
-  check('statement placement: and hosts nothing where it stood',
-    siblingHostingIndex(siblings, { type: 'AssignmentExpression', start: 12, end: 20 }), -1);
+  check(
+    'statement placement: a dropped member does not displace the ones around it',
+    siblingHostingIndex(siblings, { type: 'AssignmentExpression', start: 33, end: 40 }),
+    2,
+  );
+  check(
+    'statement placement: and hosts nothing where it stood',
+    siblingHostingIndex(siblings, { type: 'AssignmentExpression', start: 12, end: 20 }),
+    -1,
+  );
   // a bare node placed by span alone, with no span to place it by: the search over an ASCENDING
   // list of disjoint spans answers "no member" for every partial one, so the placement needs no
   // span test of its own ahead of it
@@ -3794,12 +4108,15 @@ for (const [label, source, name, all, supplied] of [
   ['stored object slot', 'let held; const { x: { of } = Array } = { x: held = Map };', 'of', ['Map.of', 'Array.of'], ['Map.of']],
   ['absent slot', 'const [{ of } = Array] = [];', 'of', ['Array.of'], []],
   ['unknown source', 'const [{ of } = Array] = values;', 'of', ['Array.of'], []],
-  ['array siblings', 'const [other, { of: value } = Array, ...rest] = [Boolean, Map];',
-    'value', ['Map.of', 'Array.of'], ['Map.of']],
-  ['renamed object siblings', 'const { value: other, x: { of: value } = Array, tail } = { value: Number, x: Map };',
-    'value', ['Map.of', 'Array.of'], ['Map.of']],
-  ['property name is not a binding', 'const { value: other, x: { of } = Array } = { value: Number, x: Map };',
-    'value', [], []],
+  ['array siblings', 'const [other, { of: value } = Array, ...rest] = [Boolean, Map];', 'value', ['Map.of', 'Array.of'], ['Map.of']],
+  [
+    'renamed object siblings',
+    'const { value: other, x: { of: value } = Array, tail } = { value: Number, x: Map };',
+    'value',
+    ['Map.of', 'Array.of'],
+    ['Map.of'],
+  ],
+  ['property name is not a binding', 'const { value: other, x: { of } = Array } = { value: Number, x: Map };', 'value', [], []],
 ]) {
   for (const adapter of adapters) {
     const program = adapter.parseAndScope(source);
@@ -3898,8 +4215,11 @@ for (const [source, keys] of [
   for (const adapter of adapters) {
     const program = adapter.parseAndScope(source);
     const { id, init } = adapter.pickPath(program, 'VariableDeclarator', path => path.node.init !== null).node;
-    checkDeep(`patternReceiverSlotNodes/sibling bindings [${ adapter.name }]: ${ source }`,
-      patternReceiverSlotNodes(id, init, 'value').map(property => property.key.name), keys);
+    checkDeep(
+      `patternReceiverSlotNodes/sibling bindings [${ adapter.name }]: ${ source }`,
+      patternReceiverSlotNodes(id, init, 'value').map(property => property.key.name),
+      keys,
+    );
   }
 }
 
@@ -4150,37 +4470,42 @@ for (const [name, expression, expected, before = 'const index = 0;', after = '']
   ['computed method key', '{ [effect()]() {} }', true],
   ['lexical TDZ value', 'later', true, '', 'const later = 0;'],
   ['lexical TDZ typeof', 'typeof later', true, '', 'const later = 0;'],
-]) runBoth(`call argument timing/${ name }`,
-  `function probe(value) { ${ before } consume(${ expression }); ${ after } }`, (parser, program, label) => {
+]) runBoth(
+  `call argument timing/${ name }`,
+  `function probe(value) { ${ before } consume(${ expression }); ${ after } }`,
+  (parser, program, label) => {
     const path = parser.pickPath(program, 'CallExpression', candidate => candidate.node.callee.name === 'consume');
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     check(label, callArgumentMayBeObserved(path.node.arguments[0], { scope: path.scope, path, adapter }), expected);
-  });
+  },
+);
 
-runBoth('isReusableReceiver/function name shadowed by block var',
-  'const probe = function rows() { if (flag) { var rows = readAnything(); } return rows.at(0); };', (parser, program, label) => {
+runBoth(
+  'isReusableReceiver/function name shadowed by block var',
+  'const probe = function rows() { if (flag) { var rows = readAnything(); } return rows.at(0); };',
+  (parser, program, label) => {
     const use = parser.pickPath(program, 'MemberExpression', candidate => candidate.node.property.name === 'at');
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     const ctx = { scope: use.scope, adapter, path: use };
     const binding = adapter.getBinding({ scope: use.scope, name: 'rows', path: use });
     check(`${ label }/write stays in the activation`, bindingWrittenBeyondItsFrame(binding), false);
     check(`${ label }/read has a scope anchor`, isReusableReceiver(use.node.object, { ctx }), true);
-  });
+  },
+);
 
 // An emptied tracker path must rebuild the binding's live writes, not erase the surviving assignment.
-runBoth('wrapScopeBindingLookup/emptied tracker path',
-  'let rows = []; if (flag) rows = other; rows.at(0);', (parser, program, label) => {
-    const use = parser.pickPath(program, 'MemberExpression', candidate => candidate.node.property.name === 'at');
-    const native = use.scope.getBinding('rows');
-    const empty = { node: null, type: 'AssignmentExpression', parentPath: null };
-    const binding = { ...native, constantViolations: [empty, ...native.constantViolations], constant: false };
-    const lookup = wrapScopeBindingLookup(() => binding);
-    const options = { scope: use.scope, name: 'rows', path: use };
-    const live = lookup(options);
-    check(`${ label }/retired path removed`, live.constantViolations.includes(empty), false);
-    check(`${ label }/live conditional write retained`, live.constantViolations.length, 1);
-    check(`${ label }/repeated lookup preserves identity`, lookup(options), live);
-  });
+runBoth('wrapScopeBindingLookup/emptied tracker path', 'let rows = []; if (flag) rows = other; rows.at(0);', (parser, program, label) => {
+  const use = parser.pickPath(program, 'MemberExpression', candidate => candidate.node.property.name === 'at');
+  const native = use.scope.getBinding('rows');
+  const empty = { node: null, type: 'AssignmentExpression', parentPath: null };
+  const binding = { ...native, constantViolations: [empty, ...native.constantViolations], constant: false };
+  const lookup = wrapScopeBindingLookup(() => binding);
+  const options = { scope: use.scope, name: 'rows', path: use };
+  const live = lookup(options);
+  check(`${ label }/retired path removed`, live.constantViolations.includes(empty), false);
+  check(`${ label }/live conditional write retained`, live.constantViolations.length, 1);
+  check(`${ label }/repeated lookup preserves identity`, lookup(options), live);
+});
 
 for (const [id, expected] of [
   ['/app/C#/main.js?t=1#frag', '/app/C#/main.js'],

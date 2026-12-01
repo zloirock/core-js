@@ -24,8 +24,12 @@ for (const [name, pattern, right, expected, prunes] of [
   const assignment = parser.pickPath(program, 'AssignmentExpression').node;
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
   const ctx = {
-    scope: path.scope, path, adapter, isOwnAlias: () => false,
-    resolveGlobalPolyfill: () => null, resolveStaticPolyfill: () => null,
+    scope: path.scope,
+    path,
+    adapter,
+    isOwnAlias: () => false,
+    resolveGlobalPolyfill: () => null,
+    resolveStaticPolyfill: () => null,
   };
   const before = JSON.stringify(program.node);
   for (const pending of [false, true]) {
@@ -61,7 +65,9 @@ for (const [name, pattern, right, expected, prunes] of [
     const call = identifier('dispatch');
     const defaults = [];
     const rendered = renderAssignmentOverwrite(plan, {
-      call, ref, embed(node) { defaults.push(node); return node; },
+      call,
+      ref,
+      embed(node) { defaults.push(node); return node; },
       defaultGuard(options) { guard = options; return call; },
     });
     check(`${ tag }/rendered`, rendered, call);
@@ -86,8 +92,12 @@ runBoth('live nested source', 'let method; ({ prototype: { at: method } } = self
   const assignment = parser.pickPath(program, 'AssignmentExpression').node;
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
   const plan = planAssignmentOverwrite({ path, assignment, entry: 'instance/at', pending: true }, {
-    scope: path.scope, path, adapter, isOwnAlias: () => false,
-    resolveGlobalPolyfill: () => null, resolveStaticPolyfill: () => null,
+    scope: path.scope,
+    path,
+    adapter,
+    isOwnAlias: () => false,
+    resolveGlobalPolyfill: () => null,
+    resolveStaticPolyfill: () => null,
   });
   check(`${ label }/borrowed source`, plan.liveReceiver, assignment);
   check(`${ label }/consumed source effects`, plan.carriesInit, true);
@@ -109,8 +119,12 @@ runBoth('live ancestor default keeps its read', 'let method; ({ flat: { at: meth
   const assignment = parser.pickPath(program, 'AssignmentExpression').node;
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
   const plan = planAssignmentOverwrite({ path, assignment, entry: 'instance/at', pending: true }, {
-    scope: path.scope, path, adapter, isOwnAlias: () => false,
-    resolveGlobalPolyfill: () => null, resolveStaticPolyfill: () => null,
+    scope: path.scope,
+    path,
+    adapter,
+    isOwnAlias: () => false,
+    resolveGlobalPolyfill: () => null,
+    resolveStaticPolyfill: () => null,
   });
   check(`${ label }/default owns its receiver`, plan, null);
 });
@@ -121,8 +135,12 @@ for (const key of ['Symbol.iterator', 'Symbol["iterator"]', 'key']) {
     const assignment = parser.pickPath(program, 'AssignmentExpression').node;
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     const plan = planAssignmentOverwrite({ path, assignment, entry: 'function/instance/name', pending: true }, {
-      scope: path.scope, path, adapter, isOwnAlias: () => false,
-      resolveGlobalPolyfill: () => null, resolveStaticPolyfill: () => null,
+      scope: path.scope,
+      path,
+      adapter,
+      isOwnAlias: () => false,
+      resolveGlobalPolyfill: () => null,
+      resolveStaticPolyfill: () => null,
     });
     check(`${ label }/no competing source borrower`, plan, null);
   });

@@ -5,7 +5,10 @@ import { withTemporaryProperty } from '../../helpers/restore-property.cjs';
 export function readParameterRealmMethod({ at } = (globalThis.window?.self).self.box) { return at; }
 
 export function parameterRealmMethodCases() {
-  return withTemporaryProperty(globalThis, 'window', globalThis, () => withTemporaryProperty(globalThis, 'self', globalThis,
+  return withTemporaryProperty(globalThis, 'window', globalThis, () => withTemporaryProperty(
+    globalThis,
+    'self',
+    globalThis,
     () => withTemporaryProperty(globalThis, 'box', [7], () => {
       // eslint-disable-next-line no-unsafe-optional-chaining -- the source delete reads its sealed receiver
       delete (globalThis.window?.self).self.box.at;
@@ -27,5 +30,6 @@ export function parameterRealmMethodCases() {
         nullThrows = error instanceof TypeError;
       }
       return [missing, explicitUndefined, supplied, custom === own, ownUndefined === undefined, ownNull === null, nullThrows, gets];
-    })));
+    }),
+  ));
 }

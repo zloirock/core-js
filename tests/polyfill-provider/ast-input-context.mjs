@@ -91,8 +91,10 @@ for (const recursive of [false, true]) for (const callable of [false, true]) for
     leave(node) { visits.push(['leave', node.type]); },
   });
   checkDeep('raw walk/depth and position', visits, [
-    ['visit', 'Program', undefined, null, null], ['visit', 'Extension', 'Program', 0, 'body'],
-    ['leave', 'Extension'], ['leave', 'Program'],
+    ['visit', 'Program', undefined, null, null],
+    ['visit', 'Extension', 'Program', 0, 'body'],
+    ['leave', 'Extension'],
+    ['leave', 'Program'],
   ]);
   visits.length = 0;
   walkAstNodes({
@@ -322,8 +324,11 @@ for (const parser of adapters) {
 
   // Parameter decorators are outside the method's receiver even when a host omits them from traversal.
   for (const value of ['this', '(() => { const self = this; return self; })()']) {
-    const tree = parser.parseAndScope(`const h = { rows: [], m() { class C { m(@dec(${ value }) value) {} } return C; } }; h.m(); h.rows;`,
-      'module', ['decorators-legacy']);
+    const tree = parser.parseAndScope(
+      `const h = { rows: [], m() { class C { m(@dec(${ value }) value) {} } return C; } }; h.m(); h.rows;`,
+      'module',
+      ['decorators-legacy'],
+    );
     const read = parser.pickPath(tree, 'MemberExpression', path => path.node.object.name === 'h' && path.node.property.name === 'rows');
     check(`${ parser.name }/parameter decorator exposes holder: ${ value }`, parser.makeResolver().resolveNodeType(read)?.constructor, undefined);
   }
@@ -381,8 +386,11 @@ for (const parser of adapters) {
         break;
       case 'remove keyed parent': params[0].remove(); break;
     }
-    check(`${ parser.name }/${ edit }/cached descendant attachment`, ancestorChainDetached(reference),
-      !['none', 'reverse list', 'replace list'].includes(edit));
+    check(
+      `${ parser.name }/${ edit }/cached descendant attachment`,
+      ancestorChainDetached(reference),
+      !['none', 'reverse list', 'replace list'].includes(edit),
+    );
     check(`${ parser.name }/${ edit }/surviving sibling attachment`, ancestorChainDetached(trailing), false);
   }
   for (const size of [16, 32]) {
@@ -447,7 +455,8 @@ for (const parser of adapters) {
 }
 
 // Native paths cached from one traversal must not carry its bindings into a new context.
-for (const edit of ['rename parameter', 'move declaration']) runBoth(`source path current context/${ edit }`,
+for (const edit of ['rename parameter', 'move declaration']) runBoth(
+  `source path current context/${ edit }`,
   'export function read(local) { const box = { first: globalThis, second: globalThis }; return box; } function other(globalThis) { return box; }',
   (parser, program, label) => {
     const fn = parser.pickPath(program, 'FunctionDeclaration', path => path.node.id.name === 'read');
@@ -471,15 +480,21 @@ for (const edit of ['rename parameter', 'move declaration']) runBoth(`source pat
     check(`${ label } native scope sees the parameter`, bindingLoopAnchor(native.scope.getBinding('globalThis')).decl, current.node.params[0]);
     const known = pathOfNode(anchor, first);
     check(`${ label } cached source path sees the parameter`, bindingLoopAnchor(known?.scope.getBinding('globalThis')).decl, current.node.params[0]);
-    check(`${ label } uncached sibling descends through current paths`,
-      bindingLoopAnchor(pathOfNode(edit === 'move declaration' ? literal : currentRoot, second)?.scope.getBinding('globalThis')).decl, current.node.params[0]);
+    check(
+      `${ label } uncached sibling descends through current paths`,
+      bindingLoopAnchor(pathOfNode(edit === 'move declaration' ? literal : currentRoot, second)?.scope.getBinding('globalThis')).decl,
+      current.node.params[0],
+    );
     const lookup = lookupReadPath(current.get('body').get('body')[1].get('argument'), first);
     check(`${ label } apart read uses the current frame`, bindingLoopAnchor(lookup.scope.getBinding('globalThis')).decl, current.node.params[0]);
-  });
+  },
+);
 
 // Every delayed alias write resolves the value in its current frame in both usage modes.
-for (const method of ['usage-global', 'usage-pure']) runBoth(`realm alias after source scope rebuild/${ method }`,
-  'export function read(local) { let realm; realm = globalThis; return realm.Array; }', (parser, program, label) => {
+for (const method of ['usage-global', 'usage-pure']) runBoth(
+  `realm alias after source scope rebuild/${ method }`,
+  'export function read(local) { let realm; realm = globalThis; return realm.Array; }',
+  (parser, program, label) => {
     function makeAdapter() { return (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method }); }
     function realm(path) {
       return withCanonQuestion(() => proxyGlobalRootName({ node: path.node, path, scope: path.scope, adapter: makeAdapter() }));
@@ -494,7 +509,8 @@ for (const method of ['usage-global', 'usage-pure']) runBoth(`realm alias after 
     const after = current.get('body').get('body')[2].get('argument').get('object');
     check(`${ label } native binding is the user parameter`, bindingLoopAnchor(after.scope.getBinding('globalThis')).decl, current.node.params[0]);
     check(`${ label } the rewritten frame no longer names the realm`, realm(after), null);
-  });
+  },
+);
 
 // Live-path checks share a deep ancestor suffix only within the current read-only question.
 for (const width of [16, 32]) runBoth(`source path shared ancestry/${ width }`, (() => {
@@ -556,7 +572,8 @@ for (const depth of [16, 32]) for (const width of [16, 32]) runBoth(`source path
   const descriptors = functions.map(path => Object.getOwnPropertyDescriptor(path.node, 'type'));
   let reads = 0;
   functions.forEach((path, index) => Object.defineProperty(path.node, 'type', {
-    configurable: descriptors[index].configurable, enumerable: descriptors[index].enumerable,
+    configurable: descriptors[index].configurable,
+    enumerable: descriptors[index].enumerable,
     get() {
       reads++;
       return descriptors[index].value;

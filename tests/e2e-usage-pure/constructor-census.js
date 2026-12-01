@@ -157,8 +157,10 @@ QUnit.test('constructing again selects the parameter default at each call', asse
     get from() { log.push('get'); return () => [9]; },
     name: 4,
   });
-  assert.deepEqual([first.read(), supplied.read(), supplied.extra, new Again(undefined).read(), new Again({}).read()],
-    [1, 9, 4, 1, 'undefined']);
+  assert.deepEqual(
+    [first.read(), supplied.read(), supplied.extra, new Again(undefined).read(), new Again({}).read()],
+    [1, 9, 4, 1, 'undefined'],
+  );
   assert.deepEqual(log, ['key', 'get', 'key', 'key', 'key']);
 });
 

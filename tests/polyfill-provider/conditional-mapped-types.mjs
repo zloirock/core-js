@@ -53,10 +53,16 @@ for (const [name, first, second] of [
   ['readonly arrays', 'Array<string>', 'ReadonlyArray<string>'],
 ]) for (const [a, b] of [[first, second], [second, first]]) {
   const target = name === 'promises' ? 'Promise<string>' : 'Array<string>';
-  family(`${ name }/${ a }/distributed`,
-    `type Pick<T> = T extends ${ target } ? number[] : string; declare const value: Pick<${ a } | ${ b }>; value.at(0);`, null);
-  family(`${ name }/${ a }/fixed`,
-    `type Pick = (${ a } | ${ b }) extends ${ target } ? number[] : string; declare const value: Pick; value.at(0);`, 'string');
+  family(
+    `${ name }/${ a }/distributed`,
+    `type Pick<T> = T extends ${ target } ? number[] : string; declare const value: Pick<${ a } | ${ b }>; value.at(0);`,
+    null,
+  );
+  family(
+    `${ name }/${ a }/fixed`,
+    `type Pick = (${ a } | ${ b }) extends ${ target } ? number[] : string; declare const value: Pick; value.at(0);`,
+    'string',
+  );
 }
 
 for (const [wide, narrow, checkType] of [['Object', 'object', 'string'], ['Function', '(() => string)', '(() => number)']]) {
@@ -73,20 +79,38 @@ for (const type of ['string[]', 'readonly string[]', '[string, number]', 'Array<
     type R = Copy extends ${ type } ? string : number[]; declare const value: R; value.at(0);`, 'string');
 }
 
-family('inline keyof source with reordered names',
-  'declare const value: { a: number[]; b: string[] }[keyof { b: string[]; a: number[] }]; value.at(0);', 'Array');
+family(
+  'inline keyof source with reordered names',
+  'declare const value: { a: number[]; b: string[] }[keyof { b: string[]; a: number[] }]; value.at(0);',
+  'Array',
+);
 
-family('two inferred map parameters',
-  'type Pick<T> = T extends Map<infer K, infer V> ? [K, V] : never; declare const value: Pick<Map<string, number[]>>; value[1].at(0);', 'Array');
-family('rejected inferred member',
-  'type Pick<T> = T extends (infer U extends string)[] ? { item: U } : { item: number[] }; declare const value: Pick<number[]>; value.item.at(0);', 'Array');
-family('admitted inferred member',
-  'type Pick<T> = T extends (infer U extends string)[] ? { item: U } : { item: number[] }; declare const value: Pick<string[]>; value.item.at(0);', 'string');
-family('mutable array infer alias rejects a readonly check',
+family(
+  'two inferred map parameters',
+  'type Pick<T> = T extends Map<infer K, infer V> ? [K, V] : never; declare const value: Pick<Map<string, number[]>>; value[1].at(0);',
+  'Array',
+);
+family(
+  'rejected inferred member',
+  'type Pick<T> = T extends (infer U extends string)[] ? { item: U } : { item: number[] }; declare const value: Pick<number[]>; value.item.at(0);',
+  'Array',
+);
+family(
+  'admitted inferred member',
+  'type Pick<T> = T extends (infer U extends string)[] ? { item: U } : { item: number[] }; declare const value: Pick<string[]>; value.item.at(0);',
+  'string',
+);
+family(
+  'mutable array infer alias rejects a readonly check',
   'type Mutable<T> = T[]; type P<T> = T extends Mutable<infer E> ? { item: string } : { item: number[] }; '
-    + 'declare const value: P<readonly string[]>; value.item.at(0);', 'Array');
-family('unresolved conditional member',
-  'function read<T>(v: T extends string ? { item: string } : { item: number[] }) { return v.item.at(0); }', null);
+    + 'declare const value: P<readonly string[]>; value.item.at(0);',
+  'Array',
+);
+family(
+  'unresolved conditional member',
+  'function read<T>(v: T extends string ? { item: string } : { item: number[] }) { return v.item.at(0); }',
+  null,
+);
 
 for (const [name, source, expected] of [
   ['cross projection', '{ [K in keyof Box<{ length: unknown }>]: Box<string[]>[K] }', 'Array'],

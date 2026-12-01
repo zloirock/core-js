@@ -135,7 +135,8 @@ export function createUserTypeResolve({
       function supplied(bindings) {
         if (!callArgs?.length || (base.size && !bindings)) return null;
         return new Map(callArgs.slice(0, declParams.length).map((arg, i) => [
-          typeParamName(declParams[i]), bindings ? applyAliasSubstDeep(arg, bindings) : arg,
+          typeParamName(declParams[i]),
+          bindings ? applyAliasSubstDeep(arg, bindings) : arg,
         ]));
       }
       const written = supplied(callerWritten);
@@ -298,7 +299,12 @@ export function createUserTypeResolve({
           const cycleFlipped = cycleFlipDetector(visited);
           const parentSegments = superName.split('.');
           const result = runParentWalkWithCycleIsolation(visited, () => resolveUserDefinedType({
-            name: superName, node: parentRef, scope, depth: depth + 1, typeParamMap, seen: visited,
+            name: superName,
+            node: parentRef,
+            scope,
+            depth: depth + 1,
+            typeParamMap,
+            seen: visited,
           }));
           if (result) return withDeclarationIdentity(result, declaration);
           if (cycleFlipped()) return null;

@@ -221,8 +221,12 @@ await beginCase({ name: 'live', code: SRC });
 const sameRun = await evaluated('live', 'pure-babel', OUT, 'ERR|TypeError');
 check('reopening the evicted case cannot read the old disk value', sameRun.key, 'ERR|TypeError');
 const replayFile = join(TMP, 'after-failure.json');
-const retained = mergeCases({ existing: (await readJson(CACHE)).cases, sets: [collectCases()],
-  names: new Set(['live', 'moved']), evicted: store.collectEvicted() });
+const retained = mergeCases({
+  existing: (await readJson(CACHE)).cases,
+  sets: [collectCases()],
+  names: new Set(['live', 'moved']),
+  evicted: store.collectEvicted(),
+});
 checkDeep('a live failure keeps the other stored group', Object.keys(retained), ['moved']);
 await writeJson(replayFile, { cases: retained });
 process.env.DIFF_CACHE = replayFile;
@@ -383,13 +387,18 @@ await Promise.all([
   ownerA.write({ round: 20, cases: { a: { src: 'a', native: 'A' } } }),
   incompatibleB.write({ round: 21, cases: { b: { src: 'b', native: 'B' } } }),
 ]);
-checkDeep('parallel writers remain in their own worktrees',
+checkDeep(
+  'parallel writers remain in their own worktrees',
   [(await readJson(ownerA.file)).cases, (await readJson(incompatibleB.file)).cases],
-  [{ a: { src: 'a', native: 'A' } }, { b: { src: 'b', native: 'B' } }]);
+  [{ a: { src: 'a', native: 'A' } }, { b: { src: 'b', native: 'B' } }],
+);
 await Promise.all([ownerA.write({ round: 22, cases: { one: {} } }), ownerA.write({ round: 23, cases: { two: {} } })]);
 const concurrentA = await readJson(ownerA.file);
-check('same-tree concurrent writes leave one complete payload',
-  (concurrentA.round === 22 && 'one' in concurrentA.cases) || (concurrentA.round === 23 && 'two' in concurrentA.cases), true);
+check(
+  'same-tree concurrent writes leave one complete payload',
+  (concurrentA.round === 22 && 'one' in concurrentA.cases) || (concurrentA.round === 23 && 'two' in concurrentA.cases),
+  true,
+);
 checkDeep('concurrent writes cannot change the earlier worker snapshot', (await readJson(snapshotB)).cases, STAMPED.cases);
 const ALIAS_A = join(TMP, 'alias-a');
 await fs.symlink(TREE_A, ALIAS_A, process.platform === 'win32' ? 'junction' : 'dir');
@@ -462,9 +471,13 @@ check('Windows donor paths use the same identity as owned paths', windowsBorrowe
 // Well-formed JSON can still hold damaged groups/cells. Preserve the healthy cells and the audit
 // rather than crashing during runtime invalidation or accepting a non-string evaluation result.
 const damaged = {
-  round: 1.5, runtime: ownerA.runtime,
+  round: 1.5,
+  runtime: ownerA.runtime,
   cases: {
-    ...STAMPED.cases, empty: null, array: [], noSource: { native: 'n' },
+    ...STAMPED.cases,
+    empty: null,
+    array: [],
+    noSource: { native: 'n' },
     cells: { src: 's', native: 3, arming: 'a', 'pure-babel': { h: 'x', r: null }, 'global-babel': { h: 3, r: 'r' }, 'strip-babel': [] },
   },
 };
@@ -500,8 +513,16 @@ check('a shard set overwrites the cells it carries', merged.kept.native, 'new');
 checkDeep('  and leaves the cells it never touched', merged.kept['global-babel'], { h: 'g', r: 'untouched' });
 const evictedOut = mergeCases({ existing, sets: [], names: new Set(['kept', 'dropped']), evicted: ['kept'] });
 checkDeep('an evicted group leaves the file even when the shard wrote nothing', Object.keys(evictedOut), ['dropped']);
-checkDeep('an eviction also outranks incoming groups', mergeCases({ existing, sets: [existing],
-  names: new Set(['kept', 'dropped']), evicted: ['kept'] }), { dropped: existing.dropped });
+checkDeep(
+  'an eviction also outranks incoming groups',
+  mergeCases({
+    existing,
+    sets: [existing],
+    names: new Set(['kept', 'dropped']),
+    evicted: ['kept'],
+  }),
+  { dropped: existing.dropped },
+);
 // manual invalidation: the file must end up holding exactly what the run computed, so a group the
 // run never touched cannot survive from the stored copy
 const afterReset = mergeCases({ existing, sets: [{ kept: { src: 's', native: 'new' } }], names: new Set(['kept', 'dropped']), reset: true });
@@ -654,14 +675,22 @@ function coverageWith(legSkips) {
   coverage['global-stripped'].skipped = legSkips;
   return coverage;
 }
-check('a pure-only run accounts for its switched-off leg',
-  coverageShortfalls(coverageWith({ 'pure-only': 10 }), 10, { off: ['global-stripped'] }).length, 0);
-check('a full run may not skip under the pure-only switch',
-  coverageShortfalls(coverageWith({ 'pure-only': 10 }), 10).length > 0, true);
-check('a switched-off leg may not skip for another reason',
-  coverageShortfalls(coverageWith({ 'pure-only': 9, 'not-armed': 1 }), 10, { off: ['global-stripped'] }).length > 0, true);
-check('source goal is part of the cache address',
-  store.hashCode('var x;', false, 'script') !== store.hashCode('var x;', false, 'module'), true);
+check(
+  'a pure-only run accounts for its switched-off leg',
+  coverageShortfalls(coverageWith({ 'pure-only': 10 }), 10, { off: ['global-stripped'] }).length,
+  0,
+);
+check('a full run may not skip under the pure-only switch', coverageShortfalls(coverageWith({ 'pure-only': 10 }), 10).length > 0, true);
+check(
+  'a switched-off leg may not skip for another reason',
+  coverageShortfalls(coverageWith({ 'pure-only': 9, 'not-armed': 1 }), 10, { off: ['global-stripped'] }).length > 0,
+  true,
+);
+check(
+  'source goal is part of the cache address',
+  store.hashCode('var x;', false, 'script') !== store.hashCode('var x;', false, 'module'),
+  true,
+);
 // A cleanup audit must observe a leaked property, never delete it before checking.
 const realm = createContext({});
 runInContext(buildStripScript([]), realm);
@@ -693,8 +722,11 @@ const iteratorRealm = createContext({});
 runInContext(`if (!Symbol.dispose) Object.defineProperty(Symbol, 'dispose', { value: Symbol('dispose') });
 Object.getPrototypeOf(Object.getPrototypeOf([].values()))[Symbol.dispose] = function () {};`, iteratorRealm);
 runInContext(buildStripScript([], ['Symbol.dispose']), iteratorRealm);
-check('iterator disposal is stripped with the named helpers',
-  runInContext('Symbol.dispose in Object.getPrototypeOf(Object.getPrototypeOf([].values()))', iteratorRealm), false);
+check(
+  'iterator disposal is stripped with the named helpers',
+  runInContext('Symbol.dispose in Object.getPrototypeOf(Object.getPrototypeOf([].values()))', iteratorRealm),
+  false,
+);
 runInContext('Object.getPrototypeOf(Object.getPrototypeOf([].values()))[Symbol.dispose] = undefined;', iteratorRealm);
 let iteratorPollution = '';
 try {

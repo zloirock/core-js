@@ -6,8 +6,7 @@ function restoreProperty(receiver, key, descriptor) {
   // when the writable, non-enumerable, non-configurable descriptor already matches.
   if (descriptor && key === 'length' && Array.isArray(receiver) && 'value' in descriptor &&
     descriptor.writable && descriptor.enumerable === false && descriptor.configurable === false &&
-    Object.getOwnPropertyDescriptor(receiver, key).writable
-  ) {
+    Object.getOwnPropertyDescriptor(receiver, key).writable) {
     receiver.length = descriptor.value;
     return;
   }

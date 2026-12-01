@@ -31,8 +31,11 @@ for (const [pattern, receiver, count] of [
 ]) runBoth(`restore/${ receiver }`, `function read(${ pattern } = ${ receiver }, b = a) { return b; }`, (parser, program, label) => {
   const other = parser.parseAndScope('function next([{ at: other }] = [...[nb]], b = other) { return b; }');
   const roots = [program, other];
-  const props = roots.map(root => parser.pickPath(root, parser.name === 'babel' ? 'ObjectProperty' : 'Property',
-    path => path.node.value?.type === 'Identifier'));
+  const props = roots.map(root => parser.pickPath(
+    root,
+    parser.name === 'babel' ? 'ObjectProperty' : 'Property',
+    path => path.node.value?.type === 'Identifier',
+  ));
   const arrays = roots.map(root => parser.collectPaths(root, 'ArrayExpression').map(path => path.node));
   const original = arrays.map(nodes => nodes.map(node => [...node.elements]));
   for (const prop of props) flattenArrayWrapperInits(prop);
@@ -60,9 +63,14 @@ for (const [pattern, receiver, count] of [
 // A visitor can retain a sibling path or replace another array element between
 // preparation and file exit. Both changes must survive restoration in the same traversal.
 for (const [source, flatIndex] of [
-  ['...[], seed, tail', 1], ['seed, ...[], tail', 1], ['seed, ...[], ...[], tail', 1],
-  ['seed, ...[], , tail', 2], ['seed, ...[x, y], tail', 3], ['seed, ...[...[x, y]], tail', 3],
-  ['seed, ...[x, , y], tail', 2], ['seed, ...[x, y], tail, ...[]', 3],
+  ['...[], seed, tail', 1],
+  ['seed, ...[], tail', 1],
+  ['seed, ...[], ...[], tail', 1],
+  ['seed, ...[], , tail', 2],
+  ['seed, ...[x, y], tail', 3],
+  ['seed, ...[...[x, y]], tail', 3],
+  ['seed, ...[x, , y], tail', 2],
+  ['seed, ...[x, y], tail, ...[]', 3],
 ]) runBoth(`retained sibling/${ source }`, `function read([{ at }] = [${ source }]) { return at; }`, (parser, program, label) => {
   const [param] = program.get('body')[0].get('params');
   const [prop] = param.get('left').get('elements')[0].get('properties');
@@ -92,8 +100,11 @@ runBoth('empty spread next to a hole', 'function read([{ at }] = [seed, , ...[],
   array.unshiftContainer('elements', [{ type: 'Identifier', name: 'head' }]);
   array.get('elements').at(-1).replaceWith({ type: 'Identifier', name: 'changed' });
   restoreUnclaimedFlattens(program.node);
-  checkDeep(`${ label } restored order`, array.node.elements.map(node => node?.name ?? node?.type ?? null),
-    ['head', 'seed', null, 'SpreadElement', 'changed']);
+  checkDeep(
+    `${ label } restored order`,
+    array.node.elements.map(node => node?.name ?? node?.type ?? null),
+    ['head', 'seed', null, 'SpreadElement', 'changed'],
+  );
   check(`${ label } original spread`, array.node.elements[3], spread);
 });
 

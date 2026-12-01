@@ -19,8 +19,11 @@ QUnit.test('computed pattern reads precede the next key and retain one receiver'
     effects.push('source');
     return values;
   }
-  const { [(effects.push('first'), 'at')]: method = function () { return 7; },
-    [(effects.push(typeof method), 'includes')]: contains, length } = source();
+  const {
+    [(effects.push('first'), 'at')]: method = function () { return 7; },
+    [(effects.push(typeof method), 'includes')]: contains,
+    length,
+  } = source();
   assert.deepEqual(effects, ['source', 'first', 'function']);
   assert.same(method.call(values, -1), 9);
   assert.same(contains.call(values, 4), true);

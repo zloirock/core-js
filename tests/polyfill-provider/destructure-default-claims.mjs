@@ -15,8 +15,7 @@ for (const [name, pattern, expected] of [
   ['no default', '{ [key]: { groupBy } }', null],
   ['empty default', '{ [key]: { groupBy } = {} }', null],
 ]) runBoth(name, `const ${ pattern } = source;`, (parser, program, row) => {
-  const prop = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property',
-    item => item.node.key.name === 'groupBy');
+  const prop = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property', item => item.node.key.name === 'groupBy');
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-global' });
   const descriptor = classifyDestructureLeafHost({ objectPattern: prop.parentPath });
   const meta = buildDestructureLeafMeta({ descriptor, key: 'groupBy', adapter });

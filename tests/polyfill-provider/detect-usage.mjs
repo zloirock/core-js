@@ -188,7 +188,8 @@ check('isKnownGlobalName/AsyncIterator', isKnownGlobalName('AsyncIterator'), tru
 // including injectable names outside the return-type catalogue. The two ordinary names are
 // intentionally unbound here: their rejection must not depend on a successful scope lookup.
 for (const method of ['usage-global', 'usage-pure']) {
-  runBoth(`global visitor/name screening/${ method }`,
+  runBoth(
+    `global visitor/name screening/${ method }`,
     'ordinary; realmAlias; Map; Iterator; AsyncIterator; structuredClone; function f(Map) { Map; }',
     (adapter, prog, lbl) => {
       const queried = [];
@@ -212,11 +213,14 @@ for (const method of ['usage-global', 'usage-pure']) {
         core.emitGlobalUsage(statement.get('expression'));
       }
       checkDeep(`${ lbl } globals and shadow`, emitted, ['Map', 'Iterator', 'AsyncIterator', 'structuredClone']);
-      checkDeep(`${ lbl } unknown names need no scope query`, queried,
-        ['Map', 'Iterator', 'AsyncIterator', 'structuredClone', 'Map']);
-      checkDeep(`${ lbl } alias hook precedes screening`, hooked,
-        ['ordinary', 'realmAlias', 'Map', 'Iterator', 'AsyncIterator', 'structuredClone', 'Map']);
-    });
+      checkDeep(`${ lbl } unknown names need no scope query`, queried, ['Map', 'Iterator', 'AsyncIterator', 'structuredClone', 'Map']);
+      checkDeep(
+        `${ lbl } alias hook precedes screening`,
+        hooked,
+        ['ordinary', 'realmAlias', 'Map', 'Iterator', 'AsyncIterator', 'structuredClone', 'Map'],
+      );
+    },
+  );
   runBoth(`member visitor/user properties/${ method }`, `
     function read(point) { this.instanceSlot; point.argumentSlot; return () => this.values; }
     class Points extends Array {
@@ -279,11 +283,11 @@ check('staticReceiverHint/missing object', staticReceiverHint('static', null), n
 // safe is asserted here: whatever the predicate rejects, the resolver rejects too - so a new
 // accepting arm added without widening the set fails closed in ONE place instead of reaching
 // one emitter's detector and not the other's
-runBoth('mayBeEntryStatement/rejected types resolve to null',
+runBoth(
+  'mayBeEntryStatement/rejected types resolve to null',
   'label: 0;\nclass C {}\nfunction f() {}\nlet v = require("core-js");\nexport const e = 1;',
   (adapter, prog, lbl) => {
-    for (const type of ['LabeledStatement', 'ClassDeclaration', 'FunctionDeclaration',
-      'VariableDeclaration', 'ExportNamedDeclaration']) {
+    for (const type of ['LabeledStatement', 'ClassDeclaration', 'FunctionDeclaration', 'VariableDeclaration', 'ExportNamedDeclaration']) {
       const path = adapter.pickPath(prog, type);
       if (!path) continue;
       check(`${ lbl } ${ type } predicate`, mayBeEntryStatement(path.node), false);
@@ -292,7 +296,8 @@ runBoth('mayBeEntryStatement/rejected types resolve to null',
     // and the two accepted types are exactly the ones the predicate admits
     check(`${ lbl } accepted set`, ['ImportDeclaration', 'ExpressionStatement'].every(type => mayBeEntryStatement({ type })), true);
     check(`${ lbl } nullish node`, mayBeEntryStatement(null), false);
-  });
+  },
+);
 
 // TS `import X = require('core-js/...')` binds a value like `import X from` and `const X = require()`
 // do - a binding import, never a side-effect entry: neither the predicate nor the resolver admits it
@@ -373,8 +378,7 @@ runBoth('scanExistingCoreJSImports/finds pure import (named binding)', 'import p
     adapter: minimalAdapter,
     onPureImport: (entry, name) => pures.push({ entry, name }),
   });
-  checkTruthy(lbl, pures.length === 1 && pures[0].entry === 'promise',
-    `expected entry='promise', got ${ JSON.stringify(pures) }`);
+  checkTruthy(lbl, pures.length === 1 && pures[0].entry === 'promise', `expected entry='promise', got ${ JSON.stringify(pures) }`);
 });
 
 // TS `import X = require('<pure>/<mode>/...')` - the require-style pure import tsc/esbuild emit.
@@ -388,8 +392,11 @@ runBoth('scanExistingCoreJSImports/finds pure TSImportEquals require', 'import p
     adapter: minimalAdapter,
     onPureImport: (entry, name) => pures.push({ entry, name }),
   });
-  checkTruthy(lbl, pures.length === 1 && pures[0].entry === 'promise' && pures[0].name === 'promise',
-    `expected entry='promise' name='promise', got ${ JSON.stringify(pures) }`);
+  checkTruthy(
+    lbl,
+    pures.length === 1 && pures[0].entry === 'promise' && pures[0].name === 'promise',
+    `expected entry='promise' name='promise', got ${ JSON.stringify(pures) }`,
+  );
 });
 
 // the exported spelling registers the same binding: neither the wrapper nor the modifier changes
@@ -403,8 +410,11 @@ runBoth('scanExistingCoreJSImports/exported pure TSImportEquals require register
     adapter: minimalAdapter,
     onPureImport: (entry, name) => pures.push({ entry, name }),
   });
-  checkTruthy(lbl, pures.length === 1 && pures[0].entry === 'promise' && pures[0].name === 'promise',
-    `expected entry='promise' name='promise', got ${ JSON.stringify(pures) }`);
+  checkTruthy(
+    lbl,
+    pures.length === 1 && pures[0].entry === 'promise' && pures[0].name === 'promise',
+    `expected entry='promise' name='promise', got ${ JSON.stringify(pures) }`,
+  );
 });
 
 // a NON-pure `import X = require('<pkg>/modules/...')` is a binding import like `import X from
@@ -616,22 +626,34 @@ for (const [code, expected] of [
 // rest slot: babel's natural traverse covers those positions end-to-end, so a gap here is latent
 // until a caller relies on the shared walk instead - which entry-global and unplugin both do
 for (const [label, code, pick, expected] of [
-  ['object type member', 'function f(x: { m: Map<number> }) {}',
-    ast => ast.program.body[0].params[0].typeAnnotation, ['Map']],
-  ['object type indexer', 'let o: { [k: string]: WeakMap<number> };',
-    ast => ast.program.body[0].declarations[0].id.typeAnnotation, ['WeakMap']],
-  ['object type call property', 'let o: { (a: Set<number>): void };',
-    ast => ast.program.body[0].declarations[0].id.typeAnnotation, ['Set']],
-  ['function type rest param', 'let h: (...args: Array<Set<number>>) => void;',
-    ast => ast.program.body[0].declarations[0].id.typeAnnotation, ['Array', 'Set']],
-  ['function type plain param', 'let h: (a: Set<number>) => void;',
-    ast => ast.program.body[0].declarations[0].id.typeAnnotation, ['Set']],
-  ['plain generic (control)', 'let h: Map<number>;',
-    ast => ast.program.body[0].declarations[0].id.typeAnnotation, ['Map']],
+  ['object type member', 'function f(x: { m: Map<number> }) {}', ast => ast.program.body[0].params[0].typeAnnotation, ['Map']],
+  [
+    'object type indexer',
+    'let o: { [k: string]: WeakMap<number> };',
+    ast => ast.program.body[0].declarations[0].id.typeAnnotation,
+    ['WeakMap'],
+  ],
+  [
+    'object type call property',
+    'let o: { (a: Set<number>): void };',
+    ast => ast.program.body[0].declarations[0].id.typeAnnotation,
+    ['Set'],
+  ],
+  [
+    'function type rest param',
+    'let h: (...args: Array<Set<number>>) => void;',
+    ast => ast.program.body[0].declarations[0].id.typeAnnotation,
+    ['Array', 'Set'],
+  ],
+  ['function type plain param', 'let h: (a: Set<number>) => void;', ast => ast.program.body[0].declarations[0].id.typeAnnotation, ['Set']],
+  ['plain generic (control)', 'let h: Map<number>;', ast => ast.program.body[0].declarations[0].id.typeAnnotation, ['Map']],
 ]) {
   const found = [];
-  walkTypeAnnotationGlobals(pick(babelParse(code, { sourceType: 'module', plugins: ['flow'] })),
-    name => found.push(name), annotationWalkCtx(null));
+  walkTypeAnnotationGlobals(
+    pick(babelParse(code, { sourceType: 'module', plugins: ['flow'] })),
+    name => found.push(name),
+    annotationWalkCtx(null),
+  );
   checkDeep(`walkTypeAnnotationGlobals/flow ${ label }`, found.sort(), [...expected].sort());
 }
 
@@ -642,23 +664,29 @@ for (const [label, code, pick, expected] of [
 // raw parser binding (`.path` only) - so each was blind exactly where the other saw, and the
 // enumeration only worked because every production caller happened to pass `name`. omit it here: the
 // pattern value must still be enumerated, on both parsers
-runBoth('reachingReassignmentValueNode/pattern-LHS over a raw binding',
-  "let K = 'at'; [K] = ['of']; Array[K]([1]);", (adapter, prog, lbl) => {
+runBoth(
+  'reachingReassignmentValueNode/pattern-LHS over a raw binding',
+  "let K = 'at'; [K] = ['of']; Array[K]([1]);",
+  (adapter, prog, lbl) => {
     const declarator = adapter.pickPath(prog, 'VariableDeclarator');
     const usage = adapter.pickPath(prog, 'MemberExpression');
     const binding = declarator.scope?.getBinding?.('K');
     if (!binding) throw new Error('no binding for K');
     check(lbl, reachingReassignmentValueNode({ binding, usagePath: usage })?.value, 'of');
-  });
-runBoth('reassignmentValueEnumeration/pattern-LHS without a caller-supplied name',
-  "let K = 'at'; [K] = ['of']; Array[K]([1]);", (adapter, prog, lbl) => {
+  },
+);
+runBoth(
+  'reassignmentValueEnumeration/pattern-LHS without a caller-supplied name',
+  "let K = 'at'; [K] = ['of']; Array[K]([1]);",
+  (adapter, prog, lbl) => {
     const declarator = adapter.pickPath(prog, 'VariableDeclarator');
     const usage = adapter.pickPath(prog, 'MemberExpression');
     const binding = declarator.scope?.getBinding?.('K');
     if (!binding) throw new Error('no binding for K');
     const { nodes } = reassignmentValueEnumeration({ binding, usagePath: usage });
     check(lbl, nodes.map(n => n?.value).join(','), 'of');
-  });
+  },
+);
 
 // --- receiver/key side-effect split (the `meta.sideEffects` companion field) ---
 
@@ -701,8 +729,7 @@ for (const [source, expected] of [
   // a coincidental third-party path is rejected by the package-prefix gate
   ['my-lib/symbol/iterator', null],
 ]) {
-  check(`bindingSymbolKey/${ source }`,
-    bindingSymbolKey({ node: { type: 'ImportDefaultSpecifier' }, importSource: source }), expected);
+  check(`bindingSymbolKey/${ source }`, bindingSymbolKey({ node: { type: 'ImportDefaultSpecifier' }, importSource: source }), expected);
 }
 // the module default reaches the key through every import form the surface serves: the bare-CJS
 // require declarator (the spelling the require import style leaves for a later pass) and the TS
@@ -711,8 +738,15 @@ const symbolSource = '@core-js/pure/actual/symbol/iterator';
 for (const [label, binding, expected] of [
   ['require declarator', { node: { type: 'VariableDeclarator', id: { type: 'Identifier', name: 's' } }, importSource: symbolSource }, 'Symbol.iterator'],
   ['pattern-bound require', { node: { type: 'VariableDeclarator', id: { type: 'ObjectPattern' } }, importSource: symbolSource }, null],
-  ['ts import-equals', { node: { type: 'TSImportEqualsDeclaration', id: { type: 'Identifier', name: 's' },
-    moduleReference: { type: 'TSExternalModuleReference', expression: { type: 'StringLiteral', value: symbolSource } } } }, 'Symbol.iterator'],
+  [
+    'ts import-equals',
+    { node: {
+      type: 'TSImportEqualsDeclaration',
+      id: { type: 'Identifier', name: 's' },
+      moduleReference: { type: 'TSExternalModuleReference', expression: { type: 'StringLiteral', value: symbolSource } },
+    } },
+    'Symbol.iterator',
+  ],
   ['named specifier', { node: { type: 'ImportSpecifier', imported: { name: 'foo' } }, importSource: symbolSource }, null],
 ]) {
   check(`bindingSymbolKey/${ label }`, bindingSymbolKey(binding), expected);
@@ -762,9 +796,11 @@ for (const [label, annotation, expected] of [
   ['captured nested argument', 'Map<string, Set<number>> extends Map<string, infer Captured> ? Captured : never', ['Set']],
   ['different generic hosts', 'Map<string, Set<number>> extends Iterable<infer Captured> ? Captured : never', ['Map', 'Set']],
   ['unused different generic capture', 'Map<string, Set<number>> extends Iterable<infer Captured> ? string : never', []],
-  ['deep captured input',
+  [
+    'deep captured input',
     `${ 'Array<'.repeat(33) }Set<number>${ '>'.repeat(33) } extends ${ 'Array<'.repeat(33) }infer Captured${ '>'.repeat(33) } ? Captured : never`,
-    ['Set']],
+    ['Set'],
+  ],
   ['captured member by name', '{ a: Map<string, number>; b: Set<number> } extends { b: infer Captured } ? Captured : never', ['Set']],
   ['unused capture', 'Set<number> extends infer Captured ? string : boolean', []],
   ['unused return capture', '(() => Set<number>) extends (() => infer Captured) ? string : boolean', []],
@@ -776,8 +812,11 @@ for (const [label, annotation, expected] of [
   // a claim that the type resolver picked a particular assignability relation.
   ['unordered capture candidates', '(Set<number> | Promise<number>) extends (Promise<number> | infer Captured) ? Captured : never', ['Promise', 'Set']],
   ['overloaded call candidates', '{ (x: string): Map<string, number>; (x: number): Set<number> } extends { (...args: any[]): infer Captured } ? Captured : never', ['Map', 'Set']],
-  ['overloaded method candidates',
-    '{ m(x: string): Map<string, number>; m(x: number): Set<number> } extends { m(...args: any[]): infer Captured } ? Captured : never', ['Map', 'Set']],
+  [
+    'overloaded method candidates',
+    '{ m(x: string): Map<string, number>; m(x: number): Set<number> } extends { m(...args: any[]): infer Captured } ? Captured : never',
+    ['Map', 'Set'],
+  ],
 ]) {
   runBoth(`walkTypeAnnotationGlobals/conditional ${ label }`, `declare const value: ${ annotation };`, (adapter, prog, lbl) => {
     checkDeep(lbl, annotationGlobals(prog, 'TSConditionalType').sort(), [...expected].sort());
@@ -793,8 +832,7 @@ runBoth('walkTypeAnnotationGlobals/Promise<number>', 'const x: Promise<number> =
 // TSTypeReference (Map) is reached first, and its walk descends into the inner Set
 runBoth('walkTypeAnnotationGlobals/nested generic', 'const x: Map<string, Set<number>> = null!;', (adapter, prog, lbl) => {
   const found = annotationGlobals(prog, 'TSTypeReference');
-  checkTruthy(lbl, found.includes('Map') && found.includes('Set'),
-    `expected Map+Set in [${ found.join(',') }]`);
+  checkTruthy(lbl, found.includes('Map') && found.includes('Set'), `expected Map+Set in [${ found.join(',') }]`);
 });
 
 // Non-reference annotation (primitive): no global emitted
@@ -804,66 +842,87 @@ runBoth('walkTypeAnnotationGlobals/primitive (no global)', 'const x: number = 1;
 
 // qualified `typeof` chain through an ALL-proxy root surfaces every link: each proxy member resolves
 // back to a global (`globalThis.self.Map` references globalThis AND self AND Map)
-runBoth('walkTypeAnnotationGlobals/typeof all-proxy chain surfaces every link',
-  'let x: typeof globalThis.self.Map;', (adapter, prog, lbl) => {
+runBoth(
+  'walkTypeAnnotationGlobals/typeof all-proxy chain surfaces every link',
+  'let x: typeof globalThis.self.Map;',
+  (adapter, prog, lbl) => {
     const found = annotationGlobals(prog, 'TSTypeQuery');
-    checkTruthy(lbl, found.includes('globalThis') && found.includes('self') && found.includes('Map'),
-      `expected globalThis+self+Map, got [${ found.join(',') }]`);
-  });
+    checkTruthy(
+      lbl,
+      found.includes('globalThis') && found.includes('self') && found.includes('Map'),
+      `expected globalThis+self+Map, got [${ found.join(',') }]`,
+    );
+  },
+);
 
 // qualified `typeof` chain stops at the first NON-proxy segment: in `globalThis.Array.Map`, `Map` is a
 // property of the non-proxy `Array`, NOT the global Map - intentionally more precise than babel-plugin's
 // ReferencedIdentifier (which over-surfaces every segment). surfaces globalThis + Array, never Map
-runBoth('walkTypeAnnotationGlobals/typeof non-proxy mid-chain stops at non-proxy',
-  '// @ts-expect-error the member read is the probe, and the right answer is a type without it\nlet x: typeof globalThis.Array.Map;', (adapter, prog, lbl) => {
+runBoth(
+  'walkTypeAnnotationGlobals/typeof non-proxy mid-chain stops at non-proxy',
+  '// @ts-expect-error the member read is the probe, and the right answer is a type without it\nlet x: typeof globalThis.Array.Map;',
+  (adapter, prog, lbl) => {
     const found = annotationGlobals(prog, 'TSTypeQuery');
-    checkTruthy(lbl, found.includes('globalThis') && found.includes('Array') && !found.includes('Map'),
-      `expected [globalThis, Array] without Map, got [${ found.join(',') }]`);
-  });
+    checkTruthy(
+      lbl,
+      found.includes('globalThis') && found.includes('Array') && !found.includes('Map'),
+      `expected [globalThis, Array] without Map, got [${ found.join(',') }]`,
+    );
+  },
+);
 
 // a plain qualified TSTypeReference rooted at a proxy-global names the real global TYPE: `globalThis.Set`
 // is the global Set, so surface globalThis (the proxy root) AND Set (the member it qualifies), matching
 // babel's es.set.* + es.global-this. same proxy-chain precision as the typeof cases, on a type annotation
-runBoth('walkTypeAnnotationGlobals/qualified proxy-global root surfaces member',
-  'let x: globalThis.Set<number>;', (adapter, prog, lbl) => {
-    const found = annotationGlobals(prog, 'TSTypeReference');
-    checkTruthy(lbl, found.includes('globalThis') && found.includes('Set'),
-      `expected globalThis+Set, got [${ found.join(',') }]`);
-  });
+runBoth('walkTypeAnnotationGlobals/qualified proxy-global root surfaces member', 'let x: globalThis.Set<number>;', (adapter, prog, lbl) => {
+  const found = annotationGlobals(prog, 'TSTypeReference');
+  checkTruthy(lbl, found.includes('globalThis') && found.includes('Set'), `expected globalThis+Set, got [${ found.join(',') }]`);
+});
 
 // a qualified TSTypeReference over a NON-proxy root is type-only: `NS.Foo` names a type inside the
 // namespace NS, so neither NS nor Foo is a runtime global - stays silent (unlike a typeof query, whose
 // root IS a runtime binding). guards the proxy-root gate against over-surfacing type-only namespaces
-runBoth('walkTypeAnnotationGlobals/qualified type-only namespace stays silent',
-  'let x: NS.Foo;', (adapter, prog, lbl) => {
-    checkDeep(lbl, annotationGlobals(prog, 'TSTypeReference'), []);
-  });
+runBoth('walkTypeAnnotationGlobals/qualified type-only namespace stays silent', 'let x: NS.Foo;', (adapter, prog, lbl) => {
+  checkDeep(lbl, annotationGlobals(prog, 'TSTypeReference'), []);
+});
 
 // the proxy-chain precision applies to a plain qualified TSTypeReference too: in `globalThis.Array.Map`
 // the chain breaks at the non-proxy `Array`, so `Map` is its property type - surface globalThis + Array
 // but never the global Map (same precision as the typeof variant, on a type annotation)
-runBoth('walkTypeAnnotationGlobals/qualified non-proxy mid-chain stops at non-proxy',
-  '// @ts-expect-error a qualified type through a non-namespace is the shape under test\nlet x: globalThis.Array.Map<string, number>;', (adapter, prog, lbl) => {
+runBoth(
+  'walkTypeAnnotationGlobals/qualified non-proxy mid-chain stops at non-proxy',
+  '// @ts-expect-error a qualified type through a non-namespace is the shape under test\nlet x: globalThis.Array.Map<string, number>;',
+  (adapter, prog, lbl) => {
     const found = annotationGlobals(prog, 'TSTypeReference');
-    checkTruthy(lbl, found.includes('globalThis') && found.includes('Array') && !found.includes('Map'),
-      `expected [globalThis, Array] without Map, got [${ found.join(',') }]`);
-  });
+    checkTruthy(
+      lbl,
+      found.includes('globalThis') && found.includes('Array') && !found.includes('Map'),
+      `expected [globalThis, Array] without Map, got [${ found.join(',') }]`,
+    );
+  },
+);
 
 // a LOCAL binding named like a proxy global owns the qualified chain: `const self = {...}` makes
 // `self.Reflect` a member of the user's object, so no segment of it is a global. the sink's own
 // per-name filter cannot answer this - it is handed the promoted segment with no chain to judge.
 // a module, where the local `self` shadows the window's rather than colliding with it
-runBoth('walkTypeAnnotationGlobals/shadowed proxy root surfaces nothing',
-  'export {};\nconst self = { Reflect: 1 };\nlet x: self.Reflect;', (adapter, prog, lbl) => {
+runBoth(
+  'walkTypeAnnotationGlobals/shadowed proxy root surfaces nothing',
+  'export {};\nconst self = { Reflect: 1 };\nlet x: self.Reflect;',
+  (adapter, prog, lbl) => {
     checkDeep(lbl, annotationGlobals(prog, 'TSTypeReference'), []);
-  });
+  },
+);
 
 // ... and the same shadow answers for a `typeof` query, whose root is a runtime binding: the
 // promotion is off, so only the root reaches the sink (which drops it as bound)
-runBoth('walkTypeAnnotationGlobals/shadowed proxy root in typeof surfaces only the root',
-  'export {};\nconst self = { Reflect: 1 };\nlet x: typeof self.Reflect;', (adapter, prog, lbl) => {
+runBoth(
+  'walkTypeAnnotationGlobals/shadowed proxy root in typeof surfaces only the root',
+  'export {};\nconst self = { Reflect: 1 };\nlet x: typeof self.Reflect;',
+  (adapter, prog, lbl) => {
     checkDeep(lbl, annotationGlobals(prog, 'TSTypeQuery'), ['self']);
-  });
+  },
+);
 
 // fn-type signature param: `(items: Set<number>) => void` keeps its params under babel's
 // `parameters` key (oxc uses `params`). a global referenced ONLY in a fn-type param must
@@ -891,79 +950,109 @@ function pickVarInit(adapter, prog, method) {
 
 // conditional `var` in an OUTER scope, read by a nested closure: holds the global only on the
 // branch path, so it does NOT dominate - pure must bail
-runBoth('varInitDominatesUsage/conditional outer var in closure -> false',
-  'function f(c){ if (c) var M = Object; return () => M.fromEntries(); }', (adapter, prog, lbl) => {
+runBoth(
+  'varInitDominatesUsage/conditional outer var in closure -> false',
+  'function f(c){ if (c) var M = Object; return () => M.fromEntries(); }',
+  (adapter, prog, lbl) => {
     const { declaratorNode, usagePath } = pickVarInit(adapter, prog, 'fromEntries');
     check(lbl, varInitDominatesUsage({ declaratorNode, usagePath }), false);
-  });
+  },
+);
 
 // unconditional outer var read by a closure: ran before the closure can be invoked -> dominates
-runBoth('varInitDominatesUsage/unconditional outer var in closure -> true',
-  'function f(){ var M = Object; return () => M.fromEntries(); }', (adapter, prog, lbl) => {
+runBoth(
+  'varInitDominatesUsage/unconditional outer var in closure -> true',
+  'function f(){ var M = Object; return () => M.fromEntries(); }',
+  (adapter, prog, lbl) => {
     const { declaratorNode, usagePath } = pickVarInit(adapter, prog, 'fromEntries');
     check(lbl, varInitDominatesUsage({ declaratorNode, usagePath }), true);
-  });
+  },
+);
 
 // closure DEFINED before the outer var-init and invoked before it runs (`const g = () => M...; g();
 // var M = Object`): the closure reads the hoisted-undefined value, so the init does NOT dominate -
 // pure must bail (the native `undefined.fromEntries` would throw, and pure must not mask it)
-runBoth('varInitDominatesUsage/closure invoked before outer var-init -> false',
-  'function f(){ const g = () => M.fromEntries(); g(); var M = Object; }', (adapter, prog, lbl) => {
+runBoth(
+  'varInitDominatesUsage/closure invoked before outer var-init -> false',
+  'function f(){ const g = () => M.fromEntries(); g(); var M = Object; }',
+  (adapter, prog, lbl) => {
     const { declaratorNode, usagePath } = pickVarInit(adapter, prog, 'fromEntries');
     check(lbl, varInitDominatesUsage({ declaratorNode, usagePath }), false);
-  });
+  },
+);
 
 // in-scope unconditional declarator preceding the use -> dominates
-runBoth('varInitDominatesUsage/in-scope unconditional -> true',
-  'function f(){ var M = Object; return M.fromEntries(); }', (adapter, prog, lbl) => {
+runBoth(
+  'varInitDominatesUsage/in-scope unconditional -> true',
+  'function f(){ var M = Object; return M.fromEntries(); }',
+  (adapter, prog, lbl) => {
     const { declaratorNode, usagePath } = pickVarInit(adapter, prog, 'fromEntries');
     check(lbl, varInitDominatesUsage({ declaratorNode, usagePath }), true);
-  });
+  },
+);
 
 // in-scope conditional declarator, use OUTSIDE the branch -> does not dominate
-runBoth('varInitDominatesUsage/in-scope conditional, use outside branch -> false',
-  'function f(c){ if (c) var M = Object; M.fromEntries(); }', (adapter, prog, lbl) => {
+runBoth(
+  'varInitDominatesUsage/in-scope conditional, use outside branch -> false',
+  'function f(c){ if (c) var M = Object; M.fromEntries(); }',
+  (adapter, prog, lbl) => {
     const { declaratorNode, usagePath } = pickVarInit(adapter, prog, 'fromEntries');
     check(lbl, varInitDominatesUsage({ declaratorNode, usagePath }), false);
-  });
+  },
+);
 
 // a LABELLED block whose body BREAKS OUT of it ends there: a declaration below the jump never runs,
 // while a read after the label still does. a label is not a conditional host by TYPE - it only names
 // a statement - so nothing in the branch table sees it, and without its own disjunct such a
 // declarator reads as unconditional
-runBoth('varInitDominatesUsage/label body breaks out -> false',
-  'function f(c){ lbl: { if (!c) break lbl; var M = Object; } M.fromEntries(); }', (adapter, prog, lbl) => {
+runBoth(
+  'varInitDominatesUsage/label body breaks out -> false',
+  'function f(c){ lbl: { if (!c) break lbl; var M = Object; } M.fromEntries(); }',
+  (adapter, prog, lbl) => {
     const { declaratorNode, usagePath } = pickVarInit(adapter, prog, 'fromEntries');
     check(lbl, varInitDominatesUsage({ declaratorNode, usagePath }), false);
-  });
+  },
+);
 
 // ... and a break aimed at an OUTER label ends that outer body just the same
-runBoth('varInitDominatesUsage/break targets an outer label -> false',
-  'function f(c){ outer: { inner: { if (!c) break outer; var M = Object; } } M.fromEntries(); }', (adapter, prog, lbl) => {
+runBoth(
+  'varInitDominatesUsage/break targets an outer label -> false',
+  'function f(c){ outer: { inner: { if (!c) break outer; var M = Object; } } M.fromEntries(); }',
+  (adapter, prog, lbl) => {
     const { declaratorNode, usagePath } = pickVarInit(adapter, prog, 'fromEntries');
     check(lbl, varInitDominatesUsage({ declaratorNode, usagePath }), false);
-  });
+  },
+);
 
 // a labelled block nothing jumps out of is the function's own straight line -> dominates
-runBoth('varInitDominatesUsage/label without a break -> true',
-  'function f(){ lbl: { var M = Object; } M.fromEntries(); }', (adapter, prog, lbl) => {
+runBoth(
+  'varInitDominatesUsage/label without a break -> true',
+  'function f(){ lbl: { var M = Object; } M.fromEntries(); }',
+  (adapter, prog, lbl) => {
     const { declaratorNode, usagePath } = pickVarInit(adapter, prog, 'fromEntries');
     check(lbl, varInitDominatesUsage({ declaratorNode, usagePath }), true);
-  });
+  },
+);
 
 // ... and a `break` inside it that targets a LOOP, not the label, leaves it straight-line
-runBoth('varInitDominatesUsage/label with a loop break -> true',
-  'function f(){ lbl: { for (let i = 0; i < 1; i++) { break; } var M = Object; } M.fromEntries(); }', (adapter, prog, lbl) => {
+runBoth(
+  'varInitDominatesUsage/label with a loop break -> true',
+  'function f(){ lbl: { for (let i = 0; i < 1; i++) { break; } var M = Object; } M.fromEntries(); }',
+  (adapter, prog, lbl) => {
     const { declaratorNode, usagePath } = pickVarInit(adapter, prog, 'fromEntries');
     check(lbl, varInitDominatesUsage({ declaratorNode, usagePath }), true);
-  });
+  },
+);
 
 // in-scope conditional declarator, use INSIDE the same branch -> dominates
-runBoth('varInitDominatesUsage/in-scope conditional, use inside branch -> true',
-  'function f(c){ if (c) { var M = Object; M.fromEntries(); } }', (adapter, prog, lbl) => {
+runBoth(
+  'varInitDominatesUsage/in-scope conditional, use inside branch -> true',
+  'function f(c){ if (c) { var M = Object; M.fromEntries(); } }',
+  (adapter, prog, lbl) => {
     const { declaratorNode, usagePath } = pickVarInit(adapter, prog, 'fromEntries');
     check(lbl, varInitDominatesUsage({ declaratorNode, usagePath }), true);
-  });
+  },
+);
 
 // --- reassignmentDominatesUsage: usage-global reassignment-bail gate, incl. for-x head writes ---
 
@@ -977,52 +1066,70 @@ function pickReassignUse(adapter, prog, reassignType) {
 }
 
 // for-of head writes M only when the iterable yields, so it does NOT dominate a use after the loop
-runBoth('reassignmentDominatesUsage/for-of head, use after loop -> false',
-  'function f(arr){ var M = Map; for (M of arr) {} M.foo(); }', (adapter, prog, lbl) => {
+runBoth(
+  'reassignmentDominatesUsage/for-of head, use after loop -> false',
+  'function f(arr){ var M = Map; for (M of arr) {} M.foo(); }',
+  (adapter, prog, lbl) => {
     const { reassignmentNodes, usagePath } = pickReassignUse(adapter, prog, 'ForOfStatement');
     check(lbl, reassignmentDominatesUsage({ reassignmentNodes, usagePath }), false);
-  });
+  },
+);
 
 // for-in head: same conditional-write reasoning as for-of
-runBoth('reassignmentDominatesUsage/for-in head, use after loop -> false',
-  'function f(o){ var M = Map; for (M in o) {} M.foo(); }', (adapter, prog, lbl) => {
+runBoth(
+  'reassignmentDominatesUsage/for-in head, use after loop -> false',
+  'function f(o){ var M = Map; for (M in o) {} M.foo(); }',
+  (adapter, prog, lbl) => {
     const { reassignmentNodes, usagePath } = pickReassignUse(adapter, prog, 'ForInStatement');
     check(lbl, reassignmentDominatesUsage({ reassignmentNodes, usagePath }), false);
-  });
+  },
+);
 
 // unconditional straight-line reassignment before the use -> dominates
-runBoth('reassignmentDominatesUsage/unconditional reassign -> true',
-  'function f(){ var M = Map; M = Set; M.foo(); }', (adapter, prog, lbl) => {
+runBoth(
+  'reassignmentDominatesUsage/unconditional reassign -> true',
+  'function f(){ var M = Map; M = Set; M.foo(); }',
+  (adapter, prog, lbl) => {
     const { reassignmentNodes, usagePath } = pickReassignUse(adapter, prog, 'AssignmentExpression');
     check(lbl, reassignmentDominatesUsage({ reassignmentNodes, usagePath }), true);
-  });
+  },
+);
 
 // conditional reassignment under an if -> does not dominate
-runBoth('reassignmentDominatesUsage/conditional reassign -> false',
-  'function f(c){ var M = Map; if (c) M = Set; M.foo(); }', (adapter, prog, lbl) => {
+runBoth(
+  'reassignmentDominatesUsage/conditional reassign -> false',
+  'function f(c){ var M = Map; if (c) M = Set; M.foo(); }',
+  (adapter, prog, lbl) => {
     const { reassignmentNodes, usagePath } = pickReassignUse(adapter, prog, 'AssignmentExpression');
     check(lbl, reassignmentDominatesUsage({ reassignmentNodes, usagePath }), false);
-  });
+  },
+);
 
 // a for-loop UPDATE-clause reassignment is textually before the body use but runs AFTER it each
 // iteration (and on the back-edge), so iteration 1's body read sees the init - it does NOT dominate.
 // pins the loop-back-edge guard directly (a fixture's union recovery could mask a regressed predicate)
-runBoth('reassignmentDominatesUsage/for-update clause, use in body -> false',
-  'function f(c){ var M = Map; for (var i = 0; c; M = Set) { M.foo(); } }', (adapter, prog, lbl) => {
+runBoth(
+  'reassignmentDominatesUsage/for-update clause, use in body -> false',
+  'function f(c){ var M = Map; for (var i = 0; c; M = Set) { M.foo(); } }',
+  (adapter, prog, lbl) => {
     const { reassignmentNodes, usagePath } = pickReassignUse(adapter, prog, 'AssignmentExpression');
     check(lbl, reassignmentDominatesUsage({ reassignmentNodes, usagePath }), false);
-  });
+  },
+);
 
 // a logical-assignment writes M only on the short-circuit path, so the init stays live on the other
 // (every-path-here) branch - the conditional write does NOT dominate. enumerate the WHOLE operator set
 // element-by-element: a regression dropping one of the trio from the recognized set would silently
 // re-dominate that operator while the others still pass
 for (const op of ['||=', '&&=', '??=']) {
-  runBoth(`reassignmentDominatesUsage/logical-assign ${ op } reassign -> false`,
-    `function f(){ var M = Map; M ${ op } Set; M.foo(); }`, (adapter, prog, lbl) => {
+  runBoth(
+    `reassignmentDominatesUsage/logical-assign ${ op } reassign -> false`,
+    `function f(){ var M = Map; M ${ op } Set; M.foo(); }`,
+    (adapter, prog, lbl) => {
       const { reassignmentNodes, usagePath } = pickReassignUse(adapter, prog, 'AssignmentExpression');
       check(lbl, reassignmentDominatesUsage({ reassignmentNodes, usagePath }), false);
-    });
+    },
+  );
 }
 
 // --- bareAssignmentPatternLeafPath: the write-position policy split both emitters consult ---
@@ -1054,11 +1161,10 @@ for (const [id, src, expected] of [
   ['for-of declaration pattern', 'for (const [Promise] of xs) use(Promise);', false],
   ['object literal value is a read', 'use({ p: Promise });', false],
 ]) {
-  runBoth(`bareAssignmentPatternLeafPath/${ id } ${ expected ? 'matches' : 'silent' }`, src,
-    (adapter, prog, lbl) => {
-      const path = namedIdentPath(adapter, prog, 'Promise');
-      check(lbl, bareAssignmentPatternLeafPath(path), expected);
-    });
+  runBoth(`bareAssignmentPatternLeafPath/${ id } ${ expected ? 'matches' : 'silent' }`, src, (adapter, prog, lbl) => {
+    const path = namedIdentPath(adapter, prog, 'Promise');
+    check(lbl, bareAssignmentPatternLeafPath(path), expected);
+  });
 }
 
 // SHALLOW: a reassignment in an OUTER scope (the use sits in a nested closure) does NOT dominate via
@@ -1066,25 +1172,31 @@ for (const [id, src, expected] of [
 // init-FOLLOW on it would drop the primary key and under-inject; the dead init across a closure is
 // instead pruned by preferring the reaching value in resolveKey (the climbing variant is exercised by
 // the varInitDominatesUsage closure tests above)
-runBoth('reassignmentDominatesUsage/cross-closure reassign stays shallow -> false',
-  'function f(){ var M = Map; M = Set; return () => M.foo(); }', (adapter, prog, lbl) => {
+runBoth(
+  'reassignmentDominatesUsage/cross-closure reassign stays shallow -> false',
+  'function f(){ var M = Map; M = Set; return () => M.foo(); }',
+  (adapter, prog, lbl) => {
     const { reassignmentNodes, usagePath } = pickReassignUse(adapter, prog, 'AssignmentExpression');
     check(lbl, reassignmentDominatesUsage({ reassignmentNodes, usagePath }), false);
-  });
+  },
+);
 
 // A write below a nested function is deliberately outside the owner's parent index. Many distinct
 // excluded writes must not each rebuild that index. Count raw walks instead of machine-dependent
 // elapsed time, then attach a fresh write to verify that a real cache miss still refreshes it.
 {
   const nested = Array.from({ length: 32 }, (unused, index) => `function inner${ index }() { for (; flag;) { M = Set; } }`).join('\n');
-  runBoth('reassignmentDominatesUsage/excluded writes do not repeatedly rebuild the owner',
-    `function outer() { var M = Map; ${ nested } M.foo(); }`, (adapter, prog, lbl) => {
+  runBoth(
+    'reassignmentDominatesUsage/excluded writes do not repeatedly rebuild the owner',
+    `function outer() { var M = Map; ${ nested } M.foo(); }`,
+    (adapter, prog, lbl) => {
       const owner = adapter.pickPath(prog, 'FunctionDeclaration', p => p.node.id?.name === 'outer').node;
       const writes = adapter.collectPaths(prog, 'AssignmentExpression').map(p => p.node);
       const usagePath = adapter.pickPath(prog, 'MemberExpression', p => p.node.object?.name === 'M');
       let walks = 0;
       Object.defineProperty(owner, 'indexWalkProbe', {
-        configurable: true, enumerable: true,
+        configurable: true,
+        enumerable: true,
         get() { walks++; return null; },
       });
       check(`${ lbl } nested writes stay deferred`, reassignmentDominatesUsage({ reassignmentNodes: writes, usagePath }), false);
@@ -1095,9 +1207,9 @@ runBoth('reassignmentDominatesUsage/cross-closure reassign stays shallow -> fals
       // dominates the use even though the original write remains inside a nested loop.
       const clone = { ...writes[0] };
       owner.body.body.splice(1, 0, { type: 'ExpressionStatement', expression: clone, start: clone.start, end: clone.end });
-      check(`${ lbl } attached clone refreshes the index`,
-        reassignmentDominatesUsage({ reassignmentNodes: [clone], usagePath }), true);
-    });
+      check(`${ lbl } attached clone refreshes the index`, reassignmentDominatesUsage({ reassignmentNodes: [clone], usagePath }), true);
+    },
+  );
 }
 
 // X11: reassignmentDominatesUsage must stay SUB-CUBIC on a heavily-reassigned alias. without memoizing
@@ -1111,48 +1223,52 @@ runBoth('reassignmentDominatesUsage/cross-closure reassign stays shallow -> fals
   let body = 'var M = Map;';
   for (let i = 0; i < N; i++) body += ` if (c${ i }) { M = G${ i }; }`;
   for (let i = 0; i < N; i++) body += ' M.foo();';
-  runBoth('reassignmentDominatesUsage/heavy alias stays sub-cubic', `function f() {${ body } }`,
-    (adapter, prog, lbl) => {
-      const reassignmentNodes = adapter.collectPaths(prog, 'AssignmentExpression', p => p.node.left?.name === 'M')
-        .map(p => p.node);
-      const uses = adapter.collectPaths(prog, 'MemberExpression', p => p.node.property?.name === 'foo');
-      const start = Date.now();
-      let anyDominates = false;
-      for (const usagePath of uses) {
-        if (reassignmentDominatesUsage({ reassignmentNodes, usagePath })) anyDominates = true;
-      }
-      const elapsed = Date.now() - start;
-      check(`${ lbl } (all conditional -> none dominates)`, anyDominates, false);
-      checkTruthy(`${ lbl } (perf ${ elapsed }ms under 2500ms ceiling)`, elapsed < 2500);
-    });
+  runBoth('reassignmentDominatesUsage/heavy alias stays sub-cubic', `function f() {${ body } }`, (adapter, prog, lbl) => {
+    const reassignmentNodes = adapter.collectPaths(prog, 'AssignmentExpression', p => p.node.left?.name === 'M')
+      .map(p => p.node);
+    const uses = adapter.collectPaths(prog, 'MemberExpression', p => p.node.property?.name === 'foo');
+    const start = Date.now();
+    let anyDominates = false;
+    for (const usagePath of uses) {
+      if (reassignmentDominatesUsage({ reassignmentNodes, usagePath })) anyDominates = true;
+    }
+    const elapsed = Date.now() - start;
+    check(`${ lbl } (all conditional -> none dominates)`, anyDominates, false);
+    checkTruthy(`${ lbl } (perf ${ elapsed }ms under 2500ms ceiling)`, elapsed < 2500);
+  });
 }
 
 // --- noReassignmentReachesUsage: usage-pure substitute gate (mirror direction) ---
 
 // a for-of head write before the use can run before the read -> init not provably live -> bail
-runBoth('noReassignmentReachesUsage/for-of head before use -> false',
-  'function f(arr){ var M = Map; for (M of arr) {} M.foo(); }', (adapter, prog, lbl) => {
+runBoth(
+  'noReassignmentReachesUsage/for-of head before use -> false',
+  'function f(arr){ var M = Map; for (M of arr) {} M.foo(); }',
+  (adapter, prog, lbl) => {
     const { reassignmentNodes, usagePath } = pickReassignUse(adapter, prog, 'ForOfStatement');
     check(lbl, noReassignmentReachesUsage({ reassignmentNodes, usagePath }), false);
-  });
+  },
+);
 
 // reassignment strictly AFTER the use can't change the read value -> init reaches unmodified
-runBoth('noReassignmentReachesUsage/reassign after use -> true',
-  'function f(){ var M = Map; M.foo(); M = Set; }', (adapter, prog, lbl) => {
-    const { reassignmentNodes, usagePath } = pickReassignUse(adapter, prog, 'AssignmentExpression');
-    check(lbl, noReassignmentReachesUsage({ reassignmentNodes, usagePath }), true);
-  });
+runBoth('noReassignmentReachesUsage/reassign after use -> true', 'function f(){ var M = Map; M.foo(); M = Set; }', (adapter, prog, lbl) => {
+  const { reassignmentNodes, usagePath } = pickReassignUse(adapter, prog, 'AssignmentExpression');
+  check(lbl, noReassignmentReachesUsage({ reassignmentNodes, usagePath }), true);
+});
 
 // A path removed after the binding lookup cannot prove the initializer still reaches the read.
-runBoth('noReassignmentReachesUsage/empty write path supplies no order proof',
-  'let rows = []; rows.at(0); rows = other;', (adapter, prog, lbl) => {
+runBoth(
+  'noReassignmentReachesUsage/empty write path supplies no order proof',
+  'let rows = []; rows.at(0); rows = other;',
+  (adapter, prog, lbl) => {
     const usagePath = adapter.pickPath(prog, 'MemberExpression', path => path.node.property.name === 'at');
     const write = adapter.pickPath(prog, 'AssignmentExpression').node;
     for (const reassignmentNodes of [[null], [write, null], [null, write]]) {
       check(lbl, noReassignmentReachesUsage({ reassignmentNodes, usagePath }), false);
     }
     check(`${ lbl } known later write`, noReassignmentReachesUsage({ reassignmentNodes: [write], usagePath }), true);
-  });
+  },
+);
 
 // --- returnedReceiverHasEffects: an inlined call's returned expr carries droppable side effects ---
 // (the receiver value the caller resolves is excluded; only writes / SE-prefixes around it count)
@@ -1225,17 +1341,25 @@ runBoth('hoistedDeclarationInScope/deeply nested block-function shadow', '{ { fu
 }, undefined, 'script');
 
 // --- statement-host type-set lattice (canonical single source of truth, built by ADDITION) ---
-check('RUNTIME_BLOCK_TYPES members (the atom)',
-  [...RUNTIME_BLOCK_TYPES].sort().join(','), 'BlockStatement,StaticBlock');
+check('RUNTIME_BLOCK_TYPES members (the atom)', [...RUNTIME_BLOCK_TYPES].sort().join(','), 'BlockStatement,StaticBlock');
 // brace = runtime blocks + the TS namespace body
-check('BRACE_STATEMENT_HOST_TYPES = runtime blocks + TSModuleBlock',
-  [...BRACE_STATEMENT_HOST_TYPES].sort().join(','), 'BlockStatement,StaticBlock,TSModuleBlock');
+check(
+  'BRACE_STATEMENT_HOST_TYPES = runtime blocks + TSModuleBlock',
+  [...BRACE_STATEMENT_HOST_TYPES].sort().join(','),
+  'BlockStatement,StaticBlock,TSModuleBlock',
+);
 // host = brace blocks + the unbraced Program
-check('STATEMENT_LIST_HOST_TYPES = brace + Program',
-  [...STATEMENT_LIST_HOST_TYPES].sort().join(','), 'BlockStatement,Program,StaticBlock,TSModuleBlock');
+check(
+  'STATEMENT_LIST_HOST_TYPES = brace + Program',
+  [...STATEMENT_LIST_HOST_TYPES].sort().join(','),
+  'BlockStatement,Program,StaticBlock,TSModuleBlock',
+);
 // source-order = runtime blocks + Program (the TS namespace body is excluded by intent)
-check('SOURCE_ORDER_STATEMENT_HOST_TYPES = runtime blocks + Program',
-  [...SOURCE_ORDER_STATEMENT_HOST_TYPES].sort().join(','), 'BlockStatement,Program,StaticBlock');
+check(
+  'SOURCE_ORDER_STATEMENT_HOST_TYPES = runtime blocks + Program',
+  [...SOURCE_ORDER_STATEMENT_HOST_TYPES].sort().join(','),
+  'BlockStatement,Program,StaticBlock',
+);
 // lexical-scope hosts carry the TS namespace body too, so consumers compose the set instead of
 // re-adding `TSModuleBlock` by hand next to it
 checkTruthy('LET_SCOPE_HOST_TYPES carries TSModuleBlock', LET_SCOPE_HOST_TYPES.has('TSModuleBlock'));
@@ -1293,8 +1417,11 @@ for (const [name, code, expected] of PROVENANCE_CASES) {
     const prop = pickProp(adapter, prog);
     const meta = tagSymbolSourcedMeta({
       meta: { kind: 'property', object: null, key: 'Symbol.iterator', placement: null },
-      keyNode: prop.node.key, computed: prop.node.computed,
-      scope: prop.scope, adapter: provenanceAdapter, path: prop,
+      keyNode: prop.node.key,
+      computed: prop.node.computed,
+      scope: prop.scope,
+      adapter: provenanceAdapter,
+      path: prop,
     });
     check(lbl, !!meta.symbolSourced, expected);
     // the consumer-side predicate mirrors the tag: provenance + the iterator key
@@ -1318,7 +1445,11 @@ for (const [name, code, resolvePure, expected] of MACHINERY_CASES) {
   runBoth(`computedPropKeyHostsMachinery/${ name }`, code, (adapter, prog, lbl) => {
     const prop = pickProp(adapter, prog);
     check(lbl, computedPropKeyHostsMachinery({
-      propNode: prop.node, scope: prop.scope, adapter: provenanceAdapter, path: prop, resolvePure,
+      propNode: prop.node,
+      scope: prop.scope,
+      adapter: provenanceAdapter,
+      path: prop,
+      resolvePure,
     }), expected);
   });
 }
@@ -1377,25 +1508,38 @@ for (const [source, expected] of [
 function unionExtras(adapter, prog, receiverIsStatic) {
   const member = adapter.pickPath(prog, 'MemberExpression', p => p.node.computed);
   return collectMemberUnionCandidates({
-    objectNode: member.node.object, computedKeyNode: member.node.property,
-    primaryObject: receiverIsStatic ? 'Array' : null, primaryKey: 'at',
-    scope: member.scope, adapter: unionAdapter, path: member,
+    objectNode: member.node.object,
+    computedKeyNode: member.node.property,
+    primaryObject: receiverIsStatic ? 'Array' : null,
+    primaryKey: 'at',
+    scope: member.scope,
+    adapter: unionAdapter,
+    path: member,
   });
 }
-runBoth('collectMemberUnionCandidates/unresolved receiver unions reachable key',
-  'let k = "at"; if (c) k = "flat"; const arr = [1]; arr[k];', (adapter, prog, lbl) => {
+runBoth(
+  'collectMemberUnionCandidates/unresolved receiver unions reachable key',
+  'let k = "at"; if (c) k = "flat"; const arr = [1]; arr[k];',
+  (adapter, prog, lbl) => {
     const extras = unionExtras(adapter, prog, false);
     checkDeep(lbl, extras, [{ kind: 'property', object: null, key: 'flat', placement: 'prototype', receiverHint: null }]);
-  });
-runBoth('collectMemberUnionCandidates/static receiver keeps static extras',
-  'let k = "at"; if (c) k = "flat"; Array[k];', (adapter, prog, lbl) => {
+  },
+);
+runBoth(
+  'collectMemberUnionCandidates/static receiver keeps static extras',
+  'let k = "at"; if (c) k = "flat"; Array[k];',
+  (adapter, prog, lbl) => {
     const extras = unionExtras(adapter, prog, true);
     checkDeep(lbl, extras, [{ kind: 'property', object: 'Array', key: 'flat', placement: 'static', receiverHint: 'function' }]);
-  });
-runBoth('collectMemberUnionCandidates/no reassignment yields no extras',
-  'const k = "at"; const arr = [1]; arr[k];', (adapter, prog, lbl) => {
+  },
+);
+runBoth(
+  'collectMemberUnionCandidates/no reassignment yields no extras',
+  'const k = "at"; const arr = [1]; arr[k];',
+  (adapter, prog, lbl) => {
     checkDeep(lbl, unionExtras(adapter, prog, false), []);
-  });
+  },
+);
 // a PATTERN-bound alias reaches the union through its slot's values, each branching value
 // unfolded to its arms: the object-slot, array-slot and nested spellings of one union enumerate
 // alike (`m` is unbound and resolves to nothing; `Array` and `Map` are the arms)
@@ -1462,7 +1606,10 @@ for (const [name, source, pure, global] of [
     const call = unwrapRuntimeExpr(statements.at(-1).node.expression);
     for (const [method, expected] of [['usage-pure', pure], ['usage-global', global]]) {
       const answer = callYieldedLiteral({
-        node: call, readNode: call, seen: new Set(), ctx: { scope: statements.at(-1).scope, adapter: { ...unionAdapter, method }, path: statements.at(-1) },
+        node: call,
+        readNode: call,
+        seen: new Set(),
+        ctx: { scope: statements.at(-1).scope, adapter: { ...unionAdapter, method }, path: statements.at(-1) },
       });
       check(`${ lbl } ${ method }`, answer?.literal?.type ?? null, expected);
     }
@@ -1478,7 +1625,10 @@ function enumerate(adapter, prog, name) {
   const binding = declarator.scope?.getBinding?.(name);
   if (!binding) throw new Error(`no binding for ${ name }`);
   const { nodes, complete } = reassignmentValueEnumeration({
-    binding, usagePath: usage, name, ctx: { scope: usage.scope, adapter: unionAdapter, path: usage },
+    binding,
+    usagePath: usage,
+    name,
+    ctx: { scope: usage.scope, adapter: unionAdapter, path: usage },
   });
   return { names: nodes.map(node => node.name), complete };
 }
@@ -1502,18 +1652,26 @@ for (const [source, names, complete] of [
 {
   let chain = 'maybe';
   for (let i = 0; i < 40; i++) chain = `(c${ i } ? ${ chain } : Object)`;
-  runBoth('reassignmentValueEnumeration/deep branching write unfolds every arm',
-    `let O = Object; O = ${ chain }; O.entries;`, (adapter, prog, lbl) => {
+  runBoth(
+    'reassignmentValueEnumeration/deep branching write unfolds every arm',
+    `let O = Object; O = ${ chain }; O.entries;`,
+    (adapter, prog, lbl) => {
       const { names, complete } = enumerate(adapter, prog, 'O');
-      checkDeep(lbl, { first: names[0], arms: names.length, objects: names.filter(n => n === 'Object').length, complete },
-        { first: 'maybe', arms: 41, objects: 40, complete: true });
-    });
+      checkDeep(
+        lbl,
+        { first: names[0], arms: names.length, objects: names.filter(n => n === 'Object').length, complete },
+        { first: 'maybe', arms: 41, objects: 40, complete: true },
+      );
+    },
+  );
 }
 // a write the next unconditional one overwrites before the read installs nothing it sees: the union
 // drops it in either method, whose identity guards and imports read the same set
 for (const method of ['usage-pure', 'usage-global']) {
-  runBoth(`reassignmentValueEnumeration/superseded write ${ method }`,
-    'let C = Iterator; C = Object; C = Map; const read = () => C.groupBy; C = Set;', (adapter, prog, lbl) => {
+  runBoth(
+    `reassignmentValueEnumeration/superseded write ${ method }`,
+    'let C = Iterator; C = Object; C = Map; const read = () => C.groupBy; C = Set;',
+    (adapter, prog, lbl) => {
       const declarator = adapter.pickPath(prog, 'VariableDeclarator', p => p.node.id?.name === 'C');
       const usage = adapter.pickPath(prog, 'MemberExpression', p => p.node.object?.name === 'C');
       const { nodes } = reassignmentValueEnumeration({
@@ -1523,19 +1681,29 @@ for (const method of ['usage-pure', 'usage-global']) {
         ctx: { scope: usage.scope, adapter: { ...unionAdapter, method }, path: usage },
       });
       checkDeep(lbl, nodes.map(node => node.name), ['Map', 'Set']);
-    });
+    },
+  );
 }
 // the prototype-navigated producer forces prototype placement: a reachable ctor value read
 // through `.prototype` dispatches the key as ITS prototype method, never as a static
-runBoth('collectMemberUnionCandidates/placement override types the reachable ctor as prototype',
-  'let C = Array; if (c) C = String; C.prototype.includes;', (adapter, prog, lbl) => {
+runBoth(
+  'collectMemberUnionCandidates/placement override types the reachable ctor as prototype',
+  'let C = Array; if (c) C = String; C.prototype.includes;',
+  (adapter, prog, lbl) => {
     const proto = adapter.pickPath(prog, 'MemberExpression', p => p.node.property?.name === 'prototype');
     const extras = collectMemberUnionCandidates({
-      objectNode: proto.node.object, computedKeyNode: null, primaryObject: null, primaryKey: 'includes',
-      placement: 'prototype', scope: proto.scope, adapter: unionAdapter, path: proto,
+      objectNode: proto.node.object,
+      computedKeyNode: null,
+      primaryObject: null,
+      primaryKey: 'includes',
+      placement: 'prototype',
+      scope: proto.scope,
+      adapter: unionAdapter,
+      path: proto,
     });
     checkDeep(lbl, extras, [{ kind: 'property', object: 'String', key: 'includes', placement: 'prototype', receiverHint: null }]);
-  });
+  },
+);
 
 // --- the `extends` base as a union receiver (helpers/class-walk) ---
 
@@ -1607,17 +1775,21 @@ const SUPER_BASE_SPELLINGS = [
   ['nested container hop', `${ AMBIGUOUS_SLOT }const NN = { inner: N }; ${ staticRead('NN.inner.Base') }`, REACHES_ARRAY],
   ['alias of the container', `${ AMBIGUOUS_SLOT }const M = N; ${ staticRead('M.Base') }`, REACHES_ARRAY],
   ['optional hop', AMBIGUOUS_SLOT + staticRead('N?.Base'), REACHES_ARRAY],
-  ['class-static slot',
+  [
+    'class-static slot',
     `class S0 { static Base = Boolean; } class S1 { static Base = Array; } let S = S0; if (c) S = S1; ${ staticRead('S.Base') }`,
-    REACHES_ARRAY],
+    REACHES_ARRAY,
+  ],
   ['iife over the alias', AMBIGUOUS_ALIAS + staticRead('(() => B)()'), REACHES_ARRAY],
   // ... and the branching spellings of the same reachability: what the arms are is one question
   // (the fallback-branch canon), and a hop spelling must answer it exactly as the bare alias does
   ['branching slot', `const N = { Base: c ? Boolean : Array }; ${ staticRead('N.Base') }`, REACHES_BOTH],
   ['branching container', `const N = c ? { Base: Boolean } : { Base: Array }; ${ staticRead('N.Base') }`, REACHES_BOTH],
-  ['branching container alias',
+  [
+    'branching container alias',
     `const NL = { Base: Boolean }; const NR = { Base: Array }; const N = c ? NL : NR; ${ staticRead('N.Base') }`,
-    REACHES_BOTH],
+    REACHES_BOTH,
+  ],
   ['branching array element', `const N = [c ? Boolean : Array]; ${ staticRead('N[0]') }`, REACHES_BOTH],
   ['branching nested slot', `const N = { inner: { Base: c ? Boolean : Array } }; ${ staticRead('N.inner.Base') }`, REACHES_BOTH],
   ['logical-defaulted slot', `const N = { Base: globalThis.Boolean ?? Array }; ${ staticRead('N.Base') }`, REACHES_BOTH],
@@ -1646,14 +1818,16 @@ const SUPER_BASE_BOUNDARIES = [
   ['unambiguous bare base', `const B = Array; ${ staticRead('B') }`, 'Array', null],
   ['parameter base', `function h(P) { ${ staticRead('P') } return X; }`, null, null],
   ['opaque call base', staticRead('mk()'), null, null],
-  ['user class among the arms',
+  [
+    'user class among the arms',
     `class L {} let N = { Base: L }; if (c) N = { Base: Boolean }; ${ staticRead('N.Base') }`,
-    null, [staticExtra('Boolean')]],
+    null,
+    [staticExtra('Boolean')],
+  ],
   // the arms are answered by the canonical branch enumeration, so a value naming no global -
   // a user class, a local, a literal - contributes nothing here either
   ['branching arms naming no global', `class L {} class R {} const N = { Base: c ? L : R }; ${ staticRead('N.Base') }`, null, null],
-  ['branching arms with one user class',
-    `class L {} const N = { Base: c ? L : Array }; ${ staticRead('N.Base') }`, null, REACHES_ARRAY],
+  ['branching arms with one user class', `class L {} const N = { Base: c ? L : Array }; ${ staticRead('N.Base') }`, null, REACHES_ARRAY],
   ['branching arms that are not constructors', `const N = { Base: c ? 1 : "s" }; ${ staticRead('N.Base') }`, null, null],
   ['branching arm that is a bare local', `const N = { Base: (c && Boolean) || Array }; ${ staticRead('N.Base') }`, null, REACHES_BOTH],
 ];
@@ -1685,47 +1859,76 @@ function destructureExtras(adapter, prog, meta, method = 'usage-global') {
   // the funnel runs in two phases so the meta's instance-free verdict reaches the PRIMARY dispatch
   // (`prepare` stamps it, `collect` enumerates) - the production caller orders them the same way
   return collectDestructureUnionCandidates(prepareDestructureUnion({
-    meta, keyNode: prop.node.key, computed: prop.node.computed,
-    scope: prop.scope, adapter: { ...unionAdapter, method }, path: prop,
+    meta,
+    keyNode: prop.node.key,
+    computed: prop.node.computed,
+    scope: prop.scope,
+    adapter: { ...unionAdapter, method },
+    path: prop,
   }));
 }
-runBoth('collectDestructureUnionCandidates/reassigned key on unresolved receiver',
-  'let k = "at"; if (c) k = "flat"; const arr = [1]; const { [k]: v } = arr;', (adapter, prog, lbl) => {
-    checkDeep(lbl, destructureExtras(adapter, prog, { kind: 'property', object: null, key: 'at', placement: null }),
-      [{ kind: 'property', object: null, key: 'flat', placement: 'prototype', receiverHint: null }]);
-  });
-runBoth('collectDestructureUnionCandidates/receiver alias reaching a constructor',
-  'var M = [1]; if (c) M = Iterator; const { from } = M;', (adapter, prog, lbl) => {
-    checkDeep(lbl, destructureExtras(adapter, prog, { kind: 'property', object: null, key: 'from', placement: null }),
-      [{ kind: 'property', object: 'Iterator', key: 'from', placement: 'static', receiverHint: 'function' }]);
-  });
-runBoth('collectDestructureUnionCandidates/usage-pure yields none',
-  'let k = "at"; if (c) k = "flat"; const arr = [1]; const { [k]: v } = arr;', (adapter, prog, lbl) => {
+runBoth(
+  'collectDestructureUnionCandidates/reassigned key on unresolved receiver',
+  'let k = "at"; if (c) k = "flat"; const arr = [1]; const { [k]: v } = arr;',
+  (adapter, prog, lbl) => {
+    checkDeep(
+      lbl,
+      destructureExtras(adapter, prog, { kind: 'property', object: null, key: 'at', placement: null }),
+      [{ kind: 'property', object: null, key: 'flat', placement: 'prototype', receiverHint: null }],
+    );
+  },
+);
+runBoth(
+  'collectDestructureUnionCandidates/receiver alias reaching a constructor',
+  'var M = [1]; if (c) M = Iterator; const { from } = M;',
+  (adapter, prog, lbl) => {
+    checkDeep(
+      lbl,
+      destructureExtras(adapter, prog, { kind: 'property', object: null, key: 'from', placement: null }),
+      [{ kind: 'property', object: 'Iterator', key: 'from', placement: 'static', receiverHint: 'function' }],
+    );
+  },
+);
+runBoth(
+  'collectDestructureUnionCandidates/usage-pure yields none',
+  'let k = "at"; if (c) k = "flat"; const arr = [1]; const { [k]: v } = arr;',
+  (adapter, prog, lbl) => {
     checkDeep(lbl, destructureExtras(adapter, prog, { kind: 'property', object: null, key: 'at', placement: null }, 'usage-pure'), []);
-  });
+  },
+);
 // a param-default host supplies the receiver alias like a declarator init does
-runBoth('collectDestructureUnionCandidates/param-default host supplies the receiver alias',
-  'var M = [1]; if (c) M = Iterator; function f({ from } = M) { return from; }', (adapter, prog, lbl) => {
-    checkDeep(lbl, destructureExtras(adapter, prog, { kind: 'property', object: null, key: 'from', placement: null }),
-      [{ kind: 'property', object: 'Iterator', key: 'from', placement: 'static', receiverHint: 'function' }]);
-  });
+runBoth(
+  'collectDestructureUnionCandidates/param-default host supplies the receiver alias',
+  'var M = [1]; if (c) M = Iterator; function f({ from } = M) { return from; }',
+  (adapter, prog, lbl) => {
+    checkDeep(
+      lbl,
+      destructureExtras(adapter, prog, { kind: 'property', object: null, key: 'from', placement: null }),
+      [{ kind: 'property', object: 'Iterator', key: 'from', placement: 'static', receiverHint: 'function' }],
+    );
+  },
+);
 
 // the array-wrapper peel COLLECTS the sequence prefixes of every CONSUMED wrapper level
 // (source order) - the flatten discards those levels, so both emitters re-emit effects from
 // this list; a bail keeps the original init and commits nothing
-runBoth('peelArrayWrapperPair/collects consumed wrapper-level SE prefixes in order',
-  'const [[{ x }]] = (o(), [(m(), [(i(), globalThis)])]);', (adapter, prog, lbl) => {
+runBoth(
+  'peelArrayWrapperPair/collects consumed wrapper-level SE prefixes in order',
+  'const [[{ x }]] = (o(), [(m(), [(i(), globalThis)])]);',
+  (adapter, prog, lbl) => {
     const decl = adapter.pickPath(prog, 'VariableDeclarator');
     const { init, peeledPrefixes } = peelArrayWrapperPair({ pattern: decl.node.id, init: decl.node.init });
     const names = peeledPrefixes.map(e => e.callee?.name);
     checkDeep(lbl, names, ['o', 'm']);
     // babel strips the paren node, oxc keeps it around the leaf's sequence - both carry the prefix
     check(`${ lbl } leaf keeps its own prefix`, /^(?:Parenthesized|Sequence)Expression$/.test(init?.type), true);
-  });
+  },
+);
 // a pattern hop names a MISSING-ABLE ctor when the pure flavor ships that ctor as an entry of its own:
 // a sentinel or a raw residual read under such a hop would read the native ctor off the realm. an
 // always-present hop, a proxy-global name and a computed key never do
-runBoth('hopNamesMissingAbleCtor/asks the pure entry of a hop that spells a slot',
+runBoth(
+  'hopNamesMissingAbleCtor/asks the pure entry of a hop that spells a slot',
   'const { Map: { groupBy }, Iterator: { from }, Object: { keys }, globalThis: { self }, [k]: { at }, ["Map"]: { has } } = globalThis;',
   (adapter, prog, lbl) => {
     const decl = adapter.pickPath(prog, 'VariableDeclarator');
@@ -1734,7 +1937,8 @@ runBoth('hopNamesMissingAbleCtor/asks the pure entry of a hop that spells a slot
     }
     const verdicts = decl.node.id.properties.map(hop => hopNamesMissingAbleCtor(hop, resolve));
     checkDeep(lbl, verdicts, [true, true, false, false, false, true]);
-  });
+  },
+);
 // the OBJECT level of the same peel: a sole-key hop pairs with the slot it names - a GETTER too,
 // where its body is one pure return. what the literal still OWES does not keep the claim native: an
 // effect-bearing sibling (and a spread ahead of the key) pairs and leaves the literal ALIVE, the way
@@ -1742,19 +1946,24 @@ runBoth('hopNamesMissingAbleCtor/asks the pure entry of a hop that spells a slot
 // read itself an effect: a spread that could override it, an unnameable key that could BE it at
 // runtime, a getter body that runs an effect, and a paired value whose own `?.` belongs to the probe
 // channel
-runBoth('peelArrayWrapperPair/object hop pairs the slot its sole key names',
-  'const { w: { Map: m } } = { z: 1, w: globalThis };', (adapter, prog, lbl) => {
+runBoth(
+  'peelArrayWrapperPair/object hop pairs the slot its sole key names',
+  'const { w: { Map: m } } = { z: 1, w: globalThis };',
+  (adapter, prog, lbl) => {
     const decl = adapter.pickPath(prog, 'VariableDeclarator');
     const { pattern, init } = peelArrayWrapperPair({ pattern: decl.node.id, init: decl.node.init });
     check(lbl, init?.type === 'Identifier' && init.name === 'globalThis', true);
     check(`${ lbl } pattern descends`, pattern?.properties?.[0]?.key?.name, 'Map');
-  });
-runBoth('peelArrayWrapperPair/object hop keeps the level whole on every hazard',
+  },
+);
+runBoth(
+  'peelArrayWrapperPair/object hop keeps the level whole on every hazard',
   `const a = { w: globalThis, z: eff() };
    const b = { w: globalThis, ...extra };
    const c = { Q: globalThis, [k]: other };
    const d = { get w() { eff(); return globalThis; } };
-   const e = { w: globalThis.window?.Array };`, (adapter, prog, lbl) => {
+   const e = { w: globalThis.window?.Array };`,
+  (adapter, prog, lbl) => {
     const peeled = adapter.collectPaths(prog, 'VariableDeclarator').map(decl => {
       const pattern = { type: 'ObjectPattern', properties: [{
         type: 'ObjectProperty',
@@ -1765,24 +1974,30 @@ runBoth('peelArrayWrapperPair/object hop keeps the level whole on every hazard',
       return peelArrayWrapperPair({ pattern, init: decl.node.init });
     });
     // the sibling effect pairs and keeps its literal alive; every other hazard leaves the level whole
-    checkDeep(lbl, peeled.map((result, at) => result.init === adapter
-      .collectPaths(prog, 'VariableDeclarator')[at].node.init), [false, true, true, true, true]);
+    checkDeep(
+      lbl,
+      peeled.map((result, at) => result.init === adapter
+        .collectPaths(prog, 'VariableDeclarator')[at].node.init),
+      [false, true, true, true, true],
+    );
     check(`${ lbl } sibling effect keeps the literal alive`, peeled[0].wrapperSurvives, true);
-  });
-runBoth('peelArrayWrapperPair/bail commits no prefixes',
-  'const [{ y }] = (o(), notAnArray);', (adapter, prog, lbl) => {
-    const decl = adapter.pickPath(prog, 'VariableDeclarator');
-    const { init, peeledPrefixes } = peelArrayWrapperPair({ pattern: decl.node.id, init: decl.node.init });
-    checkDeep(lbl, peeledPrefixes, []);
-    check(`${ lbl } init unchanged`, init, decl.node.init);
-  });
+  },
+);
+runBoth('peelArrayWrapperPair/bail commits no prefixes', 'const [{ y }] = (o(), notAnArray);', (adapter, prog, lbl) => {
+  const decl = adapter.pickPath(prog, 'VariableDeclarator');
+  const { init, peeledPrefixes } = peelArrayWrapperPair({ pattern: decl.node.id, init: decl.node.init });
+  checkDeep(lbl, peeledPrefixes, []);
+  check(`${ lbl } init unchanged`, init, decl.node.init);
+});
 // an SE-bearing element the pattern does not bind keeps the level whole by default (its effect would
 // vanish with the consumed wrapper); a host that lifts statements takes it HARVESTED instead -
 // innermost level first, the order native runs them after the element - and a pure extra is never
 // harvested. a SPREAD is never harvested either (no statement re-emits an iteration): a lifting host
 // consumes the level and keeps its ARRAY alive instead, any other host bails
-runBoth('peelArrayWrapperPair/trailing effect bails unless the host lifts',
-  'const [[{ x }]] = [[(i(), globalThis), a(), 7], b()];', (adapter, prog, lbl) => {
+runBoth(
+  'peelArrayWrapperPair/trailing effect bails unless the host lifts',
+  'const [[{ x }]] = [[(i(), globalThis), a(), 7], b()];',
+  (adapter, prog, lbl) => {
     const decl = adapter.pickPath(prog, 'VariableDeclarator');
     const kept = peelArrayWrapperPair({ pattern: decl.node.id, init: decl.node.init });
     check(`${ lbl } keeps the init`, kept.init, decl.node.init);
@@ -1791,9 +2006,12 @@ runBoth('peelArrayWrapperPair/trailing effect bails unless the host lifts',
     check(`${ lbl } reaches the leaf`, /^(?:Parenthesized|Sequence)Expression$/.test(lifted.init?.type), true);
     checkDeep(`${ lbl } innermost first`, lifted.trailingEffects.map(e => e.callee?.name), ['a', 'b']);
     check(`${ lbl } two levels consumed`, lifted.consumedLevels.length, 2);
-  });
-runBoth('peelArrayWrapperPair/spread extra keeps the wrapper alive for a lifting host, bails otherwise',
-  'const [{ x }] = [(e(), globalThis), a(), ...rest];', (adapter, prog, lbl) => {
+  },
+);
+runBoth(
+  'peelArrayWrapperPair/spread extra keeps the wrapper alive for a lifting host, bails otherwise',
+  'const [{ x }] = [(e(), globalThis), a(), ...rest];',
+  (adapter, prog, lbl) => {
     const decl = adapter.pickPath(prog, 'VariableDeclarator');
     const kept = peelArrayWrapperPair({ pattern: decl.node.id, init: decl.node.init });
     check(`${ lbl } keeps the init`, kept.init, decl.node.init);
@@ -1802,119 +2020,180 @@ runBoth('peelArrayWrapperPair/spread extra keeps the wrapper alive for a lifting
     check(`${ lbl } reaches the leaf`, /^(?:Parenthesized|Sequence)Expression$/.test(lifted.init?.type), true);
     check(`${ lbl } wrapper survives`, lifted.wrapperSurvives, true);
     checkDeep(`${ lbl } harvests nothing off that level`, lifted.trailingEffects, []);
-  });
+  },
+);
 // a level reached through a const ALIAS lives in the alias's own declaration: its extras run there
 // and are never harvested, while an INLINE level above it still is
-runBoth('peelArrayWrapperPair/aliased level harvests nothing, the inline level above it does',
-  'const w = [globalThis, a()]; const [[{ x }]] = [w, b()];', (adapter, prog, lbl) => {
+runBoth(
+  'peelArrayWrapperPair/aliased level harvests nothing, the inline level above it does',
+  'const w = [globalThis, a()]; const [[{ x }]] = [w, b()];',
+  (adapter, prog, lbl) => {
     const decl = adapter.pickPath(prog, 'VariableDeclarator', p => p.node.id.type === 'ArrayPattern');
     const { init, trailingEffects } = peelArrayWrapperPair({
-      pattern: decl.node.id, init: decl.node.init, scope: decl.scope, adapter: unionAdapter, path: decl, liftTrailing: true,
+      pattern: decl.node.id,
+      init: decl.node.init,
+      scope: decl.scope,
+      adapter: unionAdapter,
+      path: decl,
+      liftTrailing: true,
     });
     check(`${ lbl } reaches the aliased element`, init?.type === 'Identifier' && init.name === 'globalThis', true);
     checkDeep(`${ lbl } inline extra only`, trailingEffects.map(e => e.callee?.name), ['b']);
-  });
+  },
+);
 // a PATTERN-bound wrapper alias derefs through its slot's unique pairing, like the plain-const
 // spelling - the walk lands on the aliased literal's element
-runBoth('peelArrayWrapperPair/pattern-bound alias derefs its unique slot',
-  'const [wrapper] = [[globalThis]]; const [{ x }] = wrapper;', (adapter, prog, lbl) => {
-    const decl = adapter.pickPath(prog, 'VariableDeclarator',
-      p => p.node.id?.elements?.[0]?.type === 'ObjectPattern');
+runBoth(
+  'peelArrayWrapperPair/pattern-bound alias derefs its unique slot',
+  'const [wrapper] = [[globalThis]]; const [{ x }] = wrapper;',
+  (adapter, prog, lbl) => {
+    const decl = adapter.pickPath(prog, 'VariableDeclarator', p => p.node.id?.elements?.[0]?.type === 'ObjectPattern');
     const { pattern, init } = peelArrayWrapperPair({
-      pattern: decl.node.id, init: decl.node.init, scope: decl.scope, adapter: unionAdapter, path: decl,
+      pattern: decl.node.id,
+      init: decl.node.init,
+      scope: decl.scope,
+      adapter: unionAdapter,
+      path: decl,
     });
     check(lbl, init?.name, 'globalThis');
     check(`${ lbl } pattern peeled`, pattern?.type, 'ObjectPattern');
-  });
+  },
+);
 // ... but a spread at the alias's own declarator makes the slot's union INCOMPLETE - the lone
 // enumerable candidate is not what the runtime may hand the slot, so the pure-precision walk
 // declines and the pair stays whole
-runBoth('peelArrayWrapperPair/spread-shifted alias slot declines',
-  'const xs = []; const [wrapper] = [...xs, [globalThis]]; const [{ x }] = wrapper;', (adapter, prog, lbl) => {
-    const decl = adapter.pickPath(prog, 'VariableDeclarator',
-      p => p.node.id?.elements?.[0]?.type === 'ObjectPattern');
+runBoth(
+  'peelArrayWrapperPair/spread-shifted alias slot declines',
+  'const xs = []; const [wrapper] = [...xs, [globalThis]]; const [{ x }] = wrapper;',
+  (adapter, prog, lbl) => {
+    const decl = adapter.pickPath(prog, 'VariableDeclarator', p => p.node.id?.elements?.[0]?.type === 'ObjectPattern');
     const { pattern, init } = peelArrayWrapperPair({
-      pattern: decl.node.id, init: decl.node.init, scope: decl.scope, adapter: unionAdapter, path: decl,
+      pattern: decl.node.id,
+      init: decl.node.init,
+      scope: decl.scope,
+      adapter: unionAdapter,
+      path: decl,
     });
     check(lbl, init, decl.node.init);
     check(`${ lbl } pattern unchanged`, pattern, decl.node.id);
-  });
+  },
+);
 // ... and so does a slot whose union is a LONE DEFAULT: the pairing is an over-approximation (a
 // pair the enumerator cannot read - here the object spread - contributes nothing), so the default
 // is not certain to fire and pure precision must not read it as the value
-runBoth('peelArrayWrapperPair/lone-default alias slot declines',
-  'const { wrapper = [globalThis] } = { ...src }; const [{ x }] = wrapper;', (adapter, prog, lbl) => {
-    const decl = adapter.pickPath(prog, 'VariableDeclarator',
-      p => p.node.id?.elements?.[0]?.type === 'ObjectPattern');
+runBoth(
+  'peelArrayWrapperPair/lone-default alias slot declines',
+  'const { wrapper = [globalThis] } = { ...src }; const [{ x }] = wrapper;',
+  (adapter, prog, lbl) => {
+    const decl = adapter.pickPath(prog, 'VariableDeclarator', p => p.node.id?.elements?.[0]?.type === 'ObjectPattern');
     const { pattern, init } = peelArrayWrapperPair({
-      pattern: decl.node.id, init: decl.node.init, scope: decl.scope, adapter: unionAdapter, path: decl,
+      pattern: decl.node.id,
+      init: decl.node.init,
+      scope: decl.scope,
+      adapter: unionAdapter,
+      path: decl,
     });
     check(lbl, init, decl.node.init);
     check(`${ lbl } pattern unchanged`, pattern, decl.node.id);
-  });
+  },
+);
 // the WRAPPED spellings of the alias's init hand the same runtime value: a paren (an oxc NODE)
 // and a sequence tail follow like the bare literal - judging the raw spelling split the parsers
-runBoth('peelArrayWrapperPair/paren-wrapped alias init derefs like the bare one',
-  'const [wrapper] = ([[globalThis]]); const [{ x }] = wrapper;', (adapter, prog, lbl) => {
-    const decl = adapter.pickPath(prog, 'VariableDeclarator',
-      p => p.node.id?.elements?.[0]?.type === 'ObjectPattern');
+runBoth(
+  'peelArrayWrapperPair/paren-wrapped alias init derefs like the bare one',
+  'const [wrapper] = ([[globalThis]]); const [{ x }] = wrapper;',
+  (adapter, prog, lbl) => {
+    const decl = adapter.pickPath(prog, 'VariableDeclarator', p => p.node.id?.elements?.[0]?.type === 'ObjectPattern');
     const { init } = peelArrayWrapperPair({
-      pattern: decl.node.id, init: decl.node.init, scope: decl.scope, adapter: unionAdapter, path: decl,
+      pattern: decl.node.id,
+      init: decl.node.init,
+      scope: decl.scope,
+      adapter: unionAdapter,
+      path: decl,
     });
     check(lbl, init?.name, 'globalThis');
-  });
+  },
+);
 // the wrap can sit on the slot VALUE itself: the pairing hands the element as written, and the
 // deref judges it effective before descending (`[([globalThis])]` holds an array, not a paren)
-runBoth('peelArrayWrapperPair/paren-wrapped slot element derefs like the bare one',
-  'const [wrapper] = [([globalThis])]; const [{ x }] = wrapper;', (adapter, prog, lbl) => {
-    const decl = adapter.pickPath(prog, 'VariableDeclarator',
-      p => p.node.id?.elements?.[0]?.type === 'ObjectPattern');
+runBoth(
+  'peelArrayWrapperPair/paren-wrapped slot element derefs like the bare one',
+  'const [wrapper] = [([globalThis])]; const [{ x }] = wrapper;',
+  (adapter, prog, lbl) => {
+    const decl = adapter.pickPath(prog, 'VariableDeclarator', p => p.node.id?.elements?.[0]?.type === 'ObjectPattern');
     const { init } = peelArrayWrapperPair({
-      pattern: decl.node.id, init: decl.node.init, scope: decl.scope, adapter: unionAdapter, path: decl,
+      pattern: decl.node.id,
+      init: decl.node.init,
+      scope: decl.scope,
+      adapter: unionAdapter,
+      path: decl,
     });
     check(lbl, init?.name, 'globalThis');
-  });
-runBoth('peelArrayWrapperPair/sequence-tail alias init derefs to its value',
-  'let e = 0; const [wrapper] = (e++, [[globalThis]]); const [{ x }] = wrapper;', (adapter, prog, lbl) => {
-    const decl = adapter.pickPath(prog, 'VariableDeclarator',
-      p => p.node.id?.elements?.[0]?.type === 'ObjectPattern');
+  },
+);
+runBoth(
+  'peelArrayWrapperPair/sequence-tail alias init derefs to its value',
+  'let e = 0; const [wrapper] = (e++, [[globalThis]]); const [{ x }] = wrapper;',
+  (adapter, prog, lbl) => {
+    const decl = adapter.pickPath(prog, 'VariableDeclarator', p => p.node.id?.elements?.[0]?.type === 'ObjectPattern');
     const { init } = peelArrayWrapperPair({
-      pattern: decl.node.id, init: decl.node.init, scope: decl.scope, adapter: unionAdapter, path: decl,
+      pattern: decl.node.id,
+      init: decl.node.init,
+      scope: decl.scope,
+      adapter: unionAdapter,
+      path: decl,
     });
     check(lbl, init?.name, 'globalThis');
-  });
+  },
+);
 // ... and the completeness gate reads the SAME normalized value: a spread reached through a
 // SECOND alias hop (or hidden by a paren) still declines - values enumerated through the follow
 // with completeness judged on the raw spelling would read the lone candidate as certain
-runBoth('peelArrayWrapperPair/spread through a second alias declines',
-  'const xs = []; const src = [...xs, [globalThis]]; const [wrapper] = src; const [{ x }] = wrapper;', (adapter, prog, lbl) => {
-    const decl = adapter.pickPath(prog, 'VariableDeclarator',
-      p => p.node.id?.elements?.[0]?.type === 'ObjectPattern');
+runBoth(
+  'peelArrayWrapperPair/spread through a second alias declines',
+  'const xs = []; const src = [...xs, [globalThis]]; const [wrapper] = src; const [{ x }] = wrapper;',
+  (adapter, prog, lbl) => {
+    const decl = adapter.pickPath(prog, 'VariableDeclarator', p => p.node.id?.elements?.[0]?.type === 'ObjectPattern');
     const { pattern, init } = peelArrayWrapperPair({
-      pattern: decl.node.id, init: decl.node.init, scope: decl.scope, adapter: unionAdapter, path: decl,
+      pattern: decl.node.id,
+      init: decl.node.init,
+      scope: decl.scope,
+      adapter: unionAdapter,
+      path: decl,
     });
     check(lbl, init, decl.node.init);
     check(`${ lbl } pattern unchanged`, pattern, decl.node.id);
-  });
+  },
+);
 // a cycle spelled ACROSS two pattern declarators re-enters the follow through the slot pairing
 // without spinning any single loop - only the threaded depth budget stops it, and this row is
 // the termination proof (a regression hangs the suite instead of failing an assert)
-runBoth('peelArrayWrapperPair/cross-pattern declarator cycle terminates',
-  'const [a] = b; const [b] = a; const [{ x }] = a;', (adapter, prog, lbl) => {
-    const decl = adapter.pickPath(prog, 'VariableDeclarator',
-      p => p.node.id?.elements?.[0]?.type === 'ObjectPattern');
+runBoth(
+  'peelArrayWrapperPair/cross-pattern declarator cycle terminates',
+  'const [a] = b; const [b] = a; const [{ x }] = a;',
+  (adapter, prog, lbl) => {
+    const decl = adapter.pickPath(prog, 'VariableDeclarator', p => p.node.id?.elements?.[0]?.type === 'ObjectPattern');
     const { init } = peelArrayWrapperPair({
-      pattern: decl.node.id, init: decl.node.init, scope: decl.scope, adapter: unionAdapter, path: decl,
+      pattern: decl.node.id,
+      init: decl.node.init,
+      scope: decl.scope,
+      adapter: unionAdapter,
+      path: decl,
     });
     check(lbl, init, decl.node.init);
-  });
+  },
+);
 
-runBoth('destructure init meta resolves this-in-static through the adapter hook',
-  'class C extends Array { static m() { const { from } = this; return from; } }', (adapter, prog, lbl) => {
+runBoth(
+  'destructure init meta resolves this-in-static through the adapter hook',
+  'class C extends Array { static m() { const { from } = this; return from; } }',
+  (adapter, prog, lbl) => {
     const prop = adapter.pickPath(prog, 'Property') ?? adapter.pickPath(prog, 'ObjectProperty');
     const meta = buildDestructuringInitMeta({
       initNode: prop.parentPath.parent.init ?? { type: 'ThisExpression' },
-      key: 'from', scope: prop.scope, path: prop,
+      key: 'from',
+      scope: prop.scope,
+      path: prop,
       adapter: {
         ...adapter,
         resolveClassStaticHost: () => ({ kind: 'property', object: 'Array', key: 'from', placement: 'static', inheritedStatic: true }),
@@ -1922,19 +2201,28 @@ runBoth('destructure init meta resolves this-in-static through the adapter hook'
     });
     check(lbl, meta?.object, 'Array');
     check(`${ lbl } placement`, meta?.placement, 'static');
-  });
-runBoth('destructure init meta keeps this untyped without the hook',
-  'class C extends Array { static m() { const { from } = this; return from; } }', (adapter, prog, lbl) => {
+  },
+);
+runBoth(
+  'destructure init meta keeps this untyped without the hook',
+  'class C extends Array { static m() { const { from } = this; return from; } }',
+  (adapter, prog, lbl) => {
     const prop = adapter.pickPath(prog, 'Property') ?? adapter.pickPath(prog, 'ObjectProperty');
     const meta = buildDestructuringInitMeta({
-      initNode: { type: 'ThisExpression' }, key: 'from', scope: prop.scope, path: prop,
+      initNode: { type: 'ThisExpression' },
+      key: 'from',
+      scope: prop.scope,
+      path: prop,
       adapter: { ...adapter, isStringLiteral: () => false },
     });
     check(lbl, meta?.object, null);
-  });
+  },
+);
 
-runBoth('proxyGlobalMemberCtorPureSwap/harvests buried key SE with the pure-ctor leaf',
-  'let e = 0; const r = globalThis.self[(e++, "Map")];', (adapter, prog, lbl) => {
+runBoth(
+  'proxyGlobalMemberCtorPureSwap/harvests buried key SE with the pure-ctor leaf',
+  'let e = 0; const r = globalThis.self[(e++, "Map")];',
+  (adapter, prog, lbl) => {
     const member = adapter.pickPath(prog, 'MemberExpression');
     const swap = proxyGlobalMemberCtorPureSwap({
       receiver: member.node,
@@ -1943,9 +2231,12 @@ runBoth('proxyGlobalMemberCtorPureSwap/harvests buried key SE with the pure-ctor
     });
     check(lbl, swap?.pure?.entry, 'actual/map/constructor');
     checkDeep(`${ lbl } se`, swap?.se.map(n => n.type), ['UpdateExpression']);
-  });
-runBoth('proxyGlobalMemberCtorPureSwap/keeps the SE-bearing chain-root call in the rescue plan',
-  'let n = 0; const r = (() => (n++, globalThis))().Map;', (adapter, prog, lbl) => {
+  },
+);
+runBoth(
+  'proxyGlobalMemberCtorPureSwap/keeps the SE-bearing chain-root call in the rescue plan',
+  'let n = 0; const r = (() => (n++, globalThis))().Map;',
+  (adapter, prog, lbl) => {
     const member = adapter.pickPath(prog, 'MemberExpression');
     const swap = proxyGlobalMemberCtorPureSwap({
       receiver: member.node,
@@ -1954,17 +2245,17 @@ runBoth('proxyGlobalMemberCtorPureSwap/keeps the SE-bearing chain-root call in t
     });
     check(lbl, swap?.pure?.entry, 'actual/map/constructor');
     checkDeep(`${ lbl } se`, swap?.se.map(node => node.type), ['CallExpression']);
+  },
+);
+runBoth('proxyGlobalMemberCtorPureSwap/non-pure leaf resolves nothing', 'const r = globalThis.self.Math;', (adapter, prog, lbl) => {
+  const member = adapter.pickPath(prog, 'MemberExpression');
+  const swap = proxyGlobalMemberCtorPureSwap({
+    receiver: member.node,
+    aliasCtx: { scope: member.scope, adapter: { ...adapter, getBinding: () => null }, path: member },
+    resolvePure: () => null,
   });
-runBoth('proxyGlobalMemberCtorPureSwap/non-pure leaf resolves nothing',
-  'const r = globalThis.self.Math;', (adapter, prog, lbl) => {
-    const member = adapter.pickPath(prog, 'MemberExpression');
-    const swap = proxyGlobalMemberCtorPureSwap({
-      receiver: member.node,
-      aliasCtx: { scope: member.scope, adapter: { ...adapter, getBinding: () => null }, path: member },
-      resolvePure: () => null,
-    });
-    check(lbl, swap, null);
-  });
+  check(lbl, swap, null);
+});
 
 // WHERE a kept-spelled realm run lands, and the THREE answers its callers have to tell apart: a
 // node when the swap spells the run, `false` when the guard-lowering collapse owns it instead, and
@@ -2011,120 +2302,167 @@ function landStoredRun(adapter, prog, pure = null) {
   };
 }
 
-runBoth('landRunOnDeepestBackedSpan/a probe above the span swaps the span in place',
-  'let w; w = globalThis.self.window?.Array;', (adapter, prog, lbl) => {
+runBoth(
+  'landRunOnDeepestBackedSpan/a probe above the span swaps the span in place',
+  'let w; w = globalThis.self.window?.Array;',
+  (adapter, prog, lbl) => {
     const landed = landStoredRun(adapter, prog);
     check(lbl, landed.verdict, 'node');
     check(`${ lbl } minted`, landed.minted, true);
-  });
-runBoth('landRunOnDeepestBackedSpan/the source `?.` over a probe keeps its slot above the landing',
-  'let w; w = globalThis.self.window?.Array;', (adapter, prog, lbl) => {
+  },
+);
+runBoth(
+  'landRunOnDeepestBackedSpan/the source `?.` over a probe keeps its slot above the landing',
+  'let w; w = globalThis.self.window?.Array;',
+  (adapter, prog, lbl) => {
     check(lbl, landStoredRun(adapter, prog).keptProbe, true);
-  });
+  },
+);
 // ... and the other half of the same rule: a probe nothing branches on, with a member READING
 // THROUGH it, is not a value the source reads - the read-through fold owns it here exactly as it
 // owns it under a plain claim, so the landing may not leave it standing
-runBoth('landRunOnDeepestBackedSpan/a read-through probe above the landing folds onto it',
-  'let w; w = globalThis.self.window.Number;', (adapter, prog, lbl) => {
+runBoth(
+  'landRunOnDeepestBackedSpan/a read-through probe above the landing folds onto it',
+  'let w; w = globalThis.self.window.Number;',
+  (adapter, prog, lbl) => {
     const landed = landStoredRun(adapter, prog);
     check(lbl, landed.verdict, 'node');
     check(`${ lbl } minted`, landed.minted, true);
     check(`${ lbl } folded`, landed.keptProbe, false);
-  });
-runBoth('landRunOnDeepestBackedSpan/a TERMINAL probe keeps its slot over the landing',
-  'let w; w = globalThis.self.window;', (adapter, prog, lbl) => {
+  },
+);
+runBoth(
+  'landRunOnDeepestBackedSpan/a TERMINAL probe keeps its slot over the landing',
+  'let w; w = globalThis.self.window;',
+  (adapter, prog, lbl) => {
     const landed = landStoredRun(adapter, prog);
     check(lbl, landed.verdict, 'node');
     check(`${ lbl } kept`, landed.keptProbe, true);
-  });
-runBoth('landRunOnDeepestBackedSpan/a probe INSIDE the span hands the run to the collapse',
-  'let w; w = globalThis.window?.self.Number;', (adapter, prog, lbl) => {
+  },
+);
+runBoth(
+  'landRunOnDeepestBackedSpan/a probe INSIDE the span hands the run to the collapse',
+  'let w; w = globalThis.window?.self.Number;',
+  (adapter, prog, lbl) => {
     const landed = landStoredRun(adapter, prog);
     check(lbl, landed.verdict, 'collapse');
     check(`${ lbl } spells nothing itself`, landed.minted, false);
-  });
+  },
+);
 // the run's own ROOT is a span like any other: a backed name spelled BARE is the deepest thing pure
 // can back, so the landing reaches it and every rule it carries reaches the run - read as "no span
 // exists", one source got two landings, and the fold moved with a `?.` standing over the CLAIM
-runBoth('landRunOnDeepestBackedSpan/the run lands its bare ROOT when nothing above it is backed',
-  'let w; w = globalThis.window?.Array;', (adapter, prog, lbl) => {
+runBoth(
+  'landRunOnDeepestBackedSpan/the run lands its bare ROOT when nothing above it is backed',
+  'let w; w = globalThis.window?.Array;',
+  (adapter, prog, lbl) => {
     const landed = landStoredRun(adapter, prog);
     check(lbl, landed.verdict, 'node');
     check(`${ lbl } minted`, landed.minted, true);
     check(`${ lbl } the source branch keeps the probe`, landed.keptProbe, true);
-  });
-runBoth('landRunOnDeepestBackedSpan/a read-through probe over a bare ROOT folds onto it',
-  'let w; w = self.window.Number;', (adapter, prog, lbl) => {
+  },
+);
+runBoth(
+  'landRunOnDeepestBackedSpan/a read-through probe over a bare ROOT folds onto it',
+  'let w; w = self.window.Number;',
+  (adapter, prog, lbl) => {
     const landed = landStoredRun(adapter, prog);
     check(lbl, landed.verdict, 'node');
     check(`${ lbl } folded`, landed.keptProbe, false);
-  });
-runBoth('landRunOnDeepestBackedSpan/the `?.` the ROOT landing makes vestigial drops with it',
-  'let w; w = self?.window;', (adapter, prog, lbl) => {
+  },
+);
+runBoth(
+  'landRunOnDeepestBackedSpan/the `?.` the ROOT landing makes vestigial drops with it',
+  'let w; w = self?.window;',
+  (adapter, prog, lbl) => {
     const landed = landStoredRun(adapter, prog);
     check(lbl, landed.verdict, 'node');
     check(`${ lbl } the terminal probe stands`, landed.keptProbe, true);
     check(`${ lbl } no optional over the landing`, landed.optionalOverTheLanding, false);
-  });
+  },
+);
 // ... and the same boundary drawn by a `?.` ABOVE the landing: the value it OBSERVES is the
 // environment probe just as a terminal realm hop is, so the run under it keeps every slot it spells.
 // folded only up to the `?.`, the run came out one hop shorter than the source wrote it and answered
 // `undefined` where the read it stands for throws
-runBoth('landRunOnDeepestBackedSpan/an observing `?.` keeps every hop under it',
-  'let w; w = globalThis.window.window?.Array;', (adapter, prog, lbl) => {
+runBoth(
+  'landRunOnDeepestBackedSpan/an observing `?.` keeps every hop under it',
+  'let w; w = globalThis.window.window?.Array;',
+  (adapter, prog, lbl) => {
     const landed = landStoredRun(adapter, prog);
     check(lbl, landed.verdict, 'node');
     check(`${ lbl } both hops stand`, landed.probeHops, 2);
-  });
-runBoth('landRunOnDeepestBackedSpan/... however deep the run runs',
-  'let w; w = globalThis.window.window.window?.Array;', (adapter, prog, lbl) => {
+  },
+);
+runBoth(
+  'landRunOnDeepestBackedSpan/... however deep the run runs',
+  'let w; w = globalThis.window.window.window?.Array;',
+  (adapter, prog, lbl) => {
     check(lbl, landStoredRun(adapter, prog).probeHops, 3);
-  });
+  },
+);
 // NEGATIVE: with no `?.` observing it, a PLAIN member reads THROUGH the same hops and the
 // read-through fold owns them - the rule above moves no boundary that one already draws
-runBoth('landRunOnDeepestBackedSpan/a plain reader over the same hops still folds them',
-  'let w; w = globalThis.window.window.Array;', (adapter, prog, lbl) => {
+runBoth(
+  'landRunOnDeepestBackedSpan/a plain reader over the same hops still folds them',
+  'let w; w = globalThis.window.window.Array;',
+  (adapter, prog, lbl) => {
     const landed = landStoredRun(adapter, prog);
     check(lbl, landed.verdict, 'node');
     check(`${ lbl } folded`, landed.probeHops, 0);
-  });
+  },
+);
 
 // ... and the boundary of that fold: a run whose own TERMINAL is a realm hop THIS BUILD leaves raw
 // is the environment probe the source reads, so every slot it spells stays - what the hop's name
 // says about core-js having an entry for it answers a different question
-runBoth('landRunOnDeepestBackedSpan/a terminal hop this build leaves raw keeps the run whole',
-  'let w; w = globalThis.window.self;', (adapter, prog, lbl) => {
-    const landed = landStoredRun(adapter, prog,
-      { globalThis: { entry: 'actual/global-this', hintName: 'globalThis', kind: 'global' } });
+runBoth(
+  'landRunOnDeepestBackedSpan/a terminal hop this build leaves raw keeps the run whole',
+  'let w; w = globalThis.window.self;',
+  (adapter, prog, lbl) => {
+    const landed = landStoredRun(adapter, prog, { globalThis: { entry: 'actual/global-this', hintName: 'globalThis', kind: 'global' } });
     check(lbl, landed.verdict, 'node');
     check(`${ lbl } keeps the read-through probe`, landed.keptProbe, true);
-  });
+  },
+);
 // ... and the run whose own TERMINAL is that probe: it IS the value the source reads, so every slot
 // it spells stays over the landing rather than one of them riding the ponyfill
-runBoth('landRunOnDeepestBackedSpan/a run TERMINATING in the probe keeps every slot it spells',
-  'let w; w = self.window.window;', (adapter, prog, lbl) => {
+runBoth(
+  'landRunOnDeepestBackedSpan/a run TERMINATING in the probe keeps every slot it spells',
+  'let w; w = self.window.window;',
+  (adapter, prog, lbl) => {
     const landed = landStoredRun(adapter, prog);
     check(lbl, landed.verdict, 'node');
     check(`${ lbl } keeps both hops`, landed.probeHops, 2);
-  });
-runBoth('landRunOnDeepestBackedSpan/no backed span and no spellable root leaves the run alone',
-  'let w; w = window.window?.Array;', (adapter, prog, lbl) => {
+  },
+);
+runBoth(
+  'landRunOnDeepestBackedSpan/no backed span and no spellable root leaves the run alone',
+  'let w; w = window.window?.Array;',
+  (adapter, prog, lbl) => {
     const landed = landStoredRun(adapter, prog);
     check(lbl, landed.verdict, 'null');
     check(`${ lbl } spells nothing itself`, landed.minted, false);
-  });
-runBoth('landRunOnDeepestBackedSpan/a DEAD `?.` inside the span still swaps in place',
-  'let w; w = globalThis?.self.window?.Array;', (adapter, prog, lbl) => {
+  },
+);
+runBoth(
+  'landRunOnDeepestBackedSpan/a DEAD `?.` inside the span still swaps in place',
+  'let w; w = globalThis?.self.window?.Array;',
+  (adapter, prog, lbl) => {
     const landed = landStoredRun(adapter, prog);
     check(lbl, landed.verdict, 'node');
     check(`${ lbl } minted`, landed.minted, true);
-  });
-runBoth('landRunOnDeepestBackedSpan/a `?.` over a STORED probe inside the span still collapses',
-  'let w, d; w = (d = globalThis.window)?.self.Number;', (adapter, prog, lbl) => {
+  },
+);
+runBoth(
+  'landRunOnDeepestBackedSpan/a `?.` over a STORED probe inside the span still collapses',
+  'let w, d; w = (d = globalThis.window)?.self.Number;',
+  (adapter, prog, lbl) => {
     const landed = landStoredRun(adapter, prog);
     check(lbl, landed.verdict, 'collapse');
     check(`${ lbl } spells nothing itself`, landed.minted, false);
-  });
+  },
+);
 
 // the `delete` fold's BASE. the operator names a slot rather than reading a value, so the run's own
 // ROOT binding answers - and where this build can spell no root, the deepest span pure can back
@@ -2144,20 +2482,27 @@ function deleteFoldLanding(adapter, prog, rootName, pure) {
 const SELF_PURE = { entry: 'actual/self', hintName: 'self', kind: 'global' };
 const GLOBAL_THIS_PURE = { entry: 'actual/global-this', hintName: 'globalThis', kind: 'global' };
 
-runBoth('proxyRunLandingPure/a delete fold keeps the ROOT binding over every hop above it',
-  'let w; w = globalThis.self.window;', (adapter, prog, lbl) => {
-    check(lbl, deleteFoldLanding(adapter, prog, 'globalThis',
-      { self: SELF_PURE, globalThis: GLOBAL_THIS_PURE }), 'globalThis');
-  });
-runBoth('proxyRunLandingPure/a delete fold on an UNSPELLABLE root rides the deepest backed span',
-  'let w; w = window.self;', (adapter, prog, lbl) => {
+runBoth(
+  'proxyRunLandingPure/a delete fold keeps the ROOT binding over every hop above it',
+  'let w; w = globalThis.self.window;',
+  (adapter, prog, lbl) => {
+    check(lbl, deleteFoldLanding(adapter, prog, 'globalThis', { self: SELF_PURE, globalThis: GLOBAL_THIS_PURE }), 'globalThis');
+  },
+);
+runBoth(
+  'proxyRunLandingPure/a delete fold on an UNSPELLABLE root rides the deepest backed span',
+  'let w; w = window.self;',
+  (adapter, prog, lbl) => {
     check(lbl, deleteFoldLanding(adapter, prog, 'window', { self: SELF_PURE }), 'self');
-  });
-runBoth('proxyRunLandingPure/a delete fold with neither a root nor a backed span lands nothing',
-  'let w; w = window.window;', (adapter, prog, lbl) => {
-    check(lbl, deleteFoldLanding(adapter, prog, 'window',
-      { self: SELF_PURE, globalThis: GLOBAL_THIS_PURE }), null);
-  });
+  },
+);
+runBoth(
+  'proxyRunLandingPure/a delete fold with neither a root nor a backed span lands nothing',
+  'let w; w = window.window;',
+  (adapter, prog, lbl) => {
+    check(lbl, deleteFoldLanding(adapter, prog, 'window', { self: SELF_PURE, globalThis: GLOBAL_THIS_PURE }), null);
+  },
+);
 
 // WHICH name a realm hop has is the name canon's question and never the fold's: the dotted key, the
 // string-literal computed key and one BOUND to a constant string all name the same slot, so a fold
@@ -2193,18 +2538,31 @@ function hopFolds(adapter, prog) {
   });
 }
 
-runBoth('foldableRealmHop/a dotted unbacked hop folds', 'let w; w = globalThis.self.window;',
-  (adapter, prog, lbl) => check(lbl, hopFolds(adapter, prog), true));
-runBoth('foldableRealmHop/a STRING-LITERAL key names the same hop', "let w; w = globalThis.self['window'];",
-  (adapter, prog, lbl) => check(lbl, hopFolds(adapter, prog), true));
-runBoth('foldableRealmHop/a key BOUND to a constant string names it too',
+runBoth(
+  'foldableRealmHop/a dotted unbacked hop folds',
+  'let w; w = globalThis.self.window;',
+  (adapter, prog, lbl) => check(lbl, hopFolds(adapter, prog), true),
+);
+runBoth(
+  'foldableRealmHop/a STRING-LITERAL key names the same hop',
+  "let w; w = globalThis.self['window'];",
+  (adapter, prog, lbl) => check(lbl, hopFolds(adapter, prog), true),
+);
+runBoth(
+  'foldableRealmHop/a key BOUND to a constant string names it too',
   "const k = 'window'; let w; w = globalThis.self[k];",
-  (adapter, prog, lbl) => check(lbl, hopFolds(adapter, prog), true));
-runBoth('foldableRealmHop/an EFFECT-bearing key is a hop no fold may take',
+  (adapter, prog, lbl) => check(lbl, hopFolds(adapter, prog), true),
+);
+runBoth(
+  'foldableRealmHop/an EFFECT-bearing key is a hop no fold may take',
   "let c = 0, w; w = globalThis.self[(c++, 'window')];",
-  (adapter, prog, lbl) => check(lbl, hopFolds(adapter, prog), false));
-runBoth('foldableRealmHop/a BACKED hop is not this fold\'s either', 'let w; w = globalThis.window.self;',
-  (adapter, prog, lbl) => check(lbl, hopFolds(adapter, prog), false));
+  (adapter, prog, lbl) => check(lbl, hopFolds(adapter, prog), false),
+);
+runBoth(
+  'foldableRealmHop/a BACKED hop is not this fold\'s either',
+  'let w; w = globalThis.window.self;',
+  (adapter, prog, lbl) => check(lbl, hopFolds(adapter, prog), false),
+);
 
 // the claimless CALL-rooted plan reads the same canon for the hops it walks and for the run's own
 // TERMINAL: read off the node alone a computed key named nothing, the plan declined the whole shape,
@@ -2225,65 +2583,93 @@ function callRootedVerdict(adapter, prog, { deleteFold = false, loweredGuardTest
 }
 
 const CALL_ROOT = 'const dh = () => globalThis;';
-runBoth('planClaimlessCallRootedNav/a dotted hop run folds whole',
+runBoth(
+  'planClaimlessCallRootedNav/a dotted hop run folds whole',
   `${ CALL_ROOT } const r = dh().self.window.customQ;`,
-  (adapter, prog, lbl) => check(lbl, callRootedVerdict(adapter, prog), 'fold-whole'));
-runBoth('planClaimlessCallRootedNav/a STRING-LITERAL hop key folds with it',
+  (adapter, prog, lbl) => check(lbl, callRootedVerdict(adapter, prog), 'fold-whole'),
+);
+runBoth(
+  'planClaimlessCallRootedNav/a STRING-LITERAL hop key folds with it',
   `${ CALL_ROOT } const r = dh().self['window'].customQ;`,
-  (adapter, prog, lbl) => check(lbl, callRootedVerdict(adapter, prog), 'fold-whole'));
-runBoth('planClaimlessCallRootedNav/a key BOUND to a constant string folds with it',
+  (adapter, prog, lbl) => check(lbl, callRootedVerdict(adapter, prog), 'fold-whole'),
+);
+runBoth(
+  'planClaimlessCallRootedNav/a key BOUND to a constant string folds with it',
   `const k = 'window'; ${ CALL_ROOT } const r = dh().self[k].customQ;`,
-  (adapter, prog, lbl) => check(lbl, callRootedVerdict(adapter, prog), 'fold-whole'));
-runBoth('planClaimlessCallRootedNav/an EFFECT-bearing hop key declines the shape',
+  (adapter, prog, lbl) => check(lbl, callRootedVerdict(adapter, prog), 'fold-whole'),
+);
+runBoth(
+  'planClaimlessCallRootedNav/an EFFECT-bearing hop key declines the shape',
   `let c = 0; ${ CALL_ROOT } const r = dh().self[(c++, 'window')].customQ;`,
-  (adapter, prog, lbl) => check(lbl, callRootedVerdict(adapter, prog), null));
-runBoth('planClaimlessCallRootedNav/a BOUND-key TERMINAL hop is the value the source reads',
+  (adapter, prog, lbl) => check(lbl, callRootedVerdict(adapter, prog), null),
+);
+runBoth(
+  'planClaimlessCallRootedNav/a BOUND-key TERMINAL hop is the value the source reads',
   `const k = 'window'; ${ CALL_ROOT } let w; w = dh().self[k];`,
-  (adapter, prog, lbl) => check(lbl, callRootedVerdict(adapter, prog, { end: 'k' }), 'kept-value'));
+  (adapter, prog, lbl) => check(lbl, callRootedVerdict(adapter, prog, { end: 'k' }), 'kept-value'),
+);
 // ... and the `delete` fold is handed the member ENDING the run like every other consumer: walked to
 // the chain TOP instead it carries plain members the plan declines outright, and the run then fell
 // back to a hop claim that stopped mid-run
-runBoth('planClaimlessCallRootedNav/the delete fold reaches past a PLAIN tail',
+runBoth(
+  'planClaimlessCallRootedNav/the delete fold reaches past a PLAIN tail',
   `${ CALL_ROOT } const r = dh().self.window.a.customQ;`,
-  (adapter, prog, lbl) => check(lbl, callRootedVerdict(adapter, prog, { deleteFold: true, end: 'a' }), 'fold-whole'));
-runBoth('planClaimlessCallRootedNav/... and declines the chain TOP, which is not that member',
+  (adapter, prog, lbl) => check(lbl, callRootedVerdict(adapter, prog, { deleteFold: true, end: 'a' }), 'fold-whole'),
+);
+runBoth(
+  'planClaimlessCallRootedNav/... and declines the chain TOP, which is not that member',
   `${ CALL_ROOT } const r = dh().self.window.a.customQ;`,
-  (adapter, prog, lbl) => check(lbl, callRootedVerdict(adapter, prog, { deleteFold: true }), null));
+  (adapter, prog, lbl) => check(lbl, callRootedVerdict(adapter, prog, { deleteFold: true }), null),
+);
 // the guard that decides whether the delete HAPPENS spans the whole deleted RUN, so it is asked at
 // the chain END: read off the anchored member alone, a `?.` on the tail ABOVE it went unseen and
 // the fold then performed a delete on exactly the branch the source short-circuits past
-runBoth('planClaimlessCallRootedNav/the delete-deciding guard is asked at the chain END',
+runBoth(
+  'planClaimlessCallRootedNav/the delete-deciding guard is asked at the chain END',
   `${ CALL_ROOT } delete dh().self.window?.a.customQ;`,
-  (adapter, prog, lbl) => check(lbl, callRootedVerdict(adapter, prog, { deleteFold: true, end: 'window' }), 'stand-down'));
+  (adapter, prog, lbl) => check(lbl, callRootedVerdict(adapter, prog, { deleteFold: true, end: 'window' }), 'stand-down'),
+);
 // an already-LOWERED guard test carries no `?.` for these rules to reach - the branch it spells was
 // the source's own, consumed by the test - so only a run landing on its own ROOT has nothing left
 // above that landing for the test to read, and there the fold spells the identifier twin's bytes
-runBoth('planClaimlessCallRootedNav/inside a lowered guard test a BACKED landing stands down',
+runBoth(
+  'planClaimlessCallRootedNav/inside a lowered guard test a BACKED landing stands down',
   `${ CALL_ROOT } const r = dh().self.window.customQ;`,
-  (adapter, prog, lbl) => check(lbl, callRootedVerdict(adapter, prog, { loweredGuardTest: true }), 'stand-down'));
-runBoth('planClaimlessCallRootedNav/... and a ROOT landing folds there like its identifier twin',
+  (adapter, prog, lbl) => check(lbl, callRootedVerdict(adapter, prog, { loweredGuardTest: true }), 'stand-down'),
+);
+runBoth(
+  'planClaimlessCallRootedNav/... and a ROOT landing folds there like its identifier twin',
   `${ CALL_ROOT } const r = dh().window.customQ;`,
-  (adapter, prog, lbl) => check(lbl, callRootedVerdict(adapter, prog, { loweredGuardTest: true }), 'fold-whole'));
+  (adapter, prog, lbl) => check(lbl, callRootedVerdict(adapter, prog, { loweredGuardTest: true }), 'fold-whole'),
+);
 
 // the run's own END is the PLAN's to find, climbed from the anchor it is handed: a claim fires one
 // hop short of that end whenever navigation continues above, and the climb spelled out at each
 // binding instead asked the hop through a canon of its own, stopping a hop apart. the three anchors
 // of one run answer alike, and the chain TOP - which is not that member - still declines
-runBoth('planClaimlessCallRootedNav/the plan climbs to the run END from a claim one hop short',
+runBoth(
+  'planClaimlessCallRootedNav/the plan climbs to the run END from a claim one hop short',
   `${ CALL_ROOT } const r = dh().self.window.customQ;`,
-  (adapter, prog, lbl) => check(lbl, callRootedVerdict(adapter, prog, { end: 'self' }), 'fold-whole'));
-runBoth('planClaimlessCallRootedNav/... and stops where the realm run itself stops',
+  (adapter, prog, lbl) => check(lbl, callRootedVerdict(adapter, prog, { end: 'self' }), 'fold-whole'),
+);
+runBoth(
+  'planClaimlessCallRootedNav/... and stops where the realm run itself stops',
   `${ CALL_ROOT } const r = dh().self.window.a.customQ;`,
-  (adapter, prog, lbl) => check(lbl, callRootedVerdict(adapter, prog, { end: 'self' }), 'fold-whole'));
-runBoth('planClaimlessCallRootedNav/... reaching the same verdict from the run END itself',
+  (adapter, prog, lbl) => check(lbl, callRootedVerdict(adapter, prog, { end: 'self' }), 'fold-whole'),
+);
+runBoth(
+  'planClaimlessCallRootedNav/... reaching the same verdict from the run END itself',
   `${ CALL_ROOT } const r = dh().self.window.a.customQ;`,
-  (adapter, prog, lbl) => check(lbl, callRootedVerdict(adapter, prog, { end: 'a' }), 'fold-whole'));
+  (adapter, prog, lbl) => check(lbl, callRootedVerdict(adapter, prog, { end: 'a' }), 'fold-whole'),
+);
 
 // the exported fallback-branch walker: the member / `in` producers enumerate a BRANCHING
 // static receiver through the same walk the destructure form uses - lock the flattened
 // per-branch metas (nested conditionals flatten; a shadowed branch drops)
-runBoth('flattenFallbackBranches/nested conditional flattens static branches',
-  'const r = (c ? Array : (d ? Iterator : Map)).from;', (adapter, prog, lbl) => {
+runBoth(
+  'flattenFallbackBranches/nested conditional flattens static branches',
+  'const r = (c ? Array : (d ? Iterator : Map)).from;',
+  (adapter, prog, lbl) => {
     const cond = adapter.pickPath(prog, 'ConditionalExpression', p => p.parentPath?.node?.type !== 'ConditionalExpression');
     const metas = flattenFallbackBranches({ node: cond.node, key: 'from', scope: cond.scope, adapter: unionAdapter, path: cond });
     checkDeep(lbl, metas.map(m => ({ object: m.object, placement: m.placement })), [
@@ -2291,14 +2677,19 @@ runBoth('flattenFallbackBranches/nested conditional flattens static branches',
       { object: 'Iterator', placement: 'static' },
       { object: 'Map', placement: 'static' },
     ]);
-  });
+  },
+);
 
 // A constructor arm cannot suppress an instance-only key on the other receiver.
 for (const source of ['flag ? Array : user', 'flag ? user : Array', 'user || Array', 'user ?? Array', 'user && Array']) {
   runBoth(`destructure instance selection/${ source }`, `const value = ${ source };`, (adapter, prog, lbl) => {
     const decl = adapter.pickPath(prog, 'VariableDeclarator');
     const meta = buildDestructuringInitMeta({
-      initNode: decl.node.init, key: 'at', scope: decl.scope, adapter: unionAdapter, path: decl,
+      initNode: decl.node.init,
+      key: 'at',
+      scope: decl.scope,
+      adapter: unionAdapter,
+      path: decl,
     });
     check(`${ lbl } object`, meta?.object, null);
     check(`${ lbl } fallback`, !!meta?.fromFallback, false);
@@ -2317,7 +2708,11 @@ for (const [source, key, object, fromFallback] of [
   runBoth(`destructure instance-named static selection/${ source } ${ key }`, `const value = ${ source };`, (adapter, prog, lbl) => {
     const decl = adapter.pickPath(prog, 'VariableDeclarator');
     const meta = buildDestructuringInitMeta({
-      initNode: decl.node.init, key, scope: decl.scope, adapter: unionAdapter, path: decl,
+      initNode: decl.node.init,
+      key,
+      scope: decl.scope,
+      adapter: unionAdapter,
+      path: decl,
     });
     check(`${ lbl } object`, meta?.object, object);
     check(`${ lbl } fallback`, !!meta?.fromFallback, fromFallback);
@@ -2337,54 +2732,92 @@ for (const [source, objects] of [
     const decl = adapter.pickPath(prog, 'VariableDeclarator');
     for (const includeUnresolved of [false, true]) {
       const metas = flattenFallbackBranches({
-        node: decl.node.init, key: 'at', scope: decl.scope, adapter: unionAdapter, path: decl, includeUnresolved,
+        node: decl.node.init,
+        key: 'at',
+        scope: decl.scope,
+        adapter: unionAdapter,
+        path: decl,
+        includeUnresolved,
       });
-      checkDeep(`${ lbl }/${ includeUnresolved }`, metas.map(meta => meta.object),
-        includeUnresolved ? objects : objects.filter(object => object !== null));
+      checkDeep(
+        `${ lbl }/${ includeUnresolved }`,
+        metas.map(meta => meta.object),
+        includeUnresolved ? objects : objects.filter(object => object !== null),
+      );
     }
   });
 }
 
-runBoth('flattenFallbackBranches/null alias adds no instance receiver',
-  'const empty = null; const value = flag ? empty : Object;', (adapter, prog, lbl) => {
+runBoth(
+  'flattenFallbackBranches/null alias adds no instance receiver',
+  'const empty = null; const value = flag ? empty : Object;',
+  (adapter, prog, lbl) => {
     const decl = adapter.pickPath(prog, 'VariableDeclarator', p => p.node.id.name === 'value');
     const metas = flattenFallbackBranches({
-      node: decl.node.init, key: 'entries', scope: decl.scope, adapter: unionAdapter, path: decl,
-      followAliasLeaves: true, includeUnresolved: true,
+      node: decl.node.init,
+      key: 'entries',
+      scope: decl.scope,
+      adapter: unionAdapter,
+      path: decl,
+      followAliasLeaves: true,
+      includeUnresolved: true,
     });
     checkDeep(lbl, metas.map(meta => meta.object), ['Object']);
-  });
+  },
+);
 
 // Logical assignment retains a left value or installs the right value. Usage-global needs
 // the union without changing the expression; usage-pure keeps its existing residual boundary.
 for (const op of ['??=', '||=', '&&=']) {
-  runBoth(`flattenFallbackBranches/logical method boundary ${ op }`,
-    `let a = null; const result = a ${ op } Array;`, (adapter, prog, lbl) => {
+  runBoth(
+    `flattenFallbackBranches/logical method boundary ${ op }`,
+    `let a = null; const result = a ${ op } Array;`,
+    (adapter, prog, lbl) => {
       const assignment = adapter.pickPath(prog, 'AssignmentExpression');
       for (const method of ['usage-global', 'usage-pure']) {
         const metas = flattenFallbackBranches({
-          node: assignment.node, key: 'of', scope: assignment.scope, path: assignment,
+          node: assignment.node,
+          key: 'of',
+          scope: assignment.scope,
+          path: assignment,
           adapter: { ...unionAdapter, method },
         });
         checkDeep(`${ lbl }/${ method }`, metas.map(meta => meta.object), method === 'usage-global' ? ['Array'] : []);
         check(`${ lbl }/${ method } keeps source operator`, assignment.node.operator, op);
       }
-    });
+    },
+  );
   for (const receiver of [`a ${ op } Array`, `(a ${ op } globalThis).Array`]) {
-    runBoth(`collectMemberUnionCandidates/logical receiver ${ receiver }`,
-      `let a = null; const result = ${ receiver };`, (adapter, prog, lbl) => {
+    runBoth(
+      `collectMemberUnionCandidates/logical receiver ${ receiver }`,
+      `let a = null; const result = ${ receiver };`,
+      (adapter, prog, lbl) => {
         const decl = adapter.pickPath(prog, 'VariableDeclarator', p => p.node.id.name === 'result');
-        const args = { objectNode: decl.node.init, primaryObject: null, primaryKey: 'of',
-          scope: decl.scope, path: decl, adapter: unionAdapter };
+        const args = {
+          objectNode: decl.node.init,
+          primaryObject: null,
+          primaryKey: 'of',
+          scope: decl.scope,
+          path: decl,
+          adapter: unionAdapter,
+        };
         checkDeep(lbl, collectMemberUnionCandidates(args).map(m => [m.object, m.key, m.placement]), [['Array', 'of', 'static']]);
         checkDeep(`${ lbl }/pure residual`, collectMemberUnionCandidates({ ...args, adapter: { ...unionAdapter, method: 'usage-pure' } }), []);
-      });
+      },
+    );
   }
-  runBoth(`collectDestructureUnionCandidates/effect-bearing array slot ${ op }`,
-    `let a = null; const [{ of }] = [(a ${ op } (effect(), globalThis)).Array];`, (adapter, prog, lbl) => {
-      checkDeep(lbl, destructureExtras(adapter, prog, { kind: 'property', object: null, key: 'of', placement: null })
-        .map(m => [m.object, m.key, m.placement]), [['Array', 'of', 'static']]);
-    });
+  runBoth(
+    `collectDestructureUnionCandidates/effect-bearing array slot ${ op }`,
+    `let a = null; const [{ of }] = [(a ${ op } (effect(), globalThis)).Array];`,
+    (adapter, prog, lbl) => {
+      checkDeep(
+        lbl,
+        destructureExtras(adapter, prog, { kind: 'property', object: null, key: 'of', placement: null })
+          .map(m => [m.object, m.key, m.placement]),
+        [['Array', 'of', 'static']],
+      );
+    },
+  );
 }
 
 // the `in`-branch and prototype-branch ATTACH sites are exercised through the fixture pipeline
@@ -2475,8 +2908,7 @@ for (const [variant, code, expected, parserPlugins, rejected] of [
     }
     const top = adapter.pickPath(prog, 'MemberExpression', isBoxRead)
       ?? adapter.pickPath(prog, 'OptionalMemberExpression', isBoxRead);
-    check(lbl, chainReadsThroughSeal(top.node, ({ name }) => sealReadPure(name),
-      { scope: top.scope, adapter, path: top }), expected);
+    check(lbl, chainReadsThroughSeal(top.node, ({ name }) => sealReadPure(name), { scope: top.scope, adapter, path: top }), expected);
   }, parserPlugins);
 }
 
@@ -2508,30 +2940,38 @@ for (const [variant, code, expected] of [
   ['update slot keeps it', 'function u() { (globalThis.self.window?.self).Box++; }', true],
   ['destructuring slot keeps it', 'function p(a) { [(globalThis.self.window?.self).Box] = a; }', true],
   ['for-of head keeps it', 'function f(a) { for ((globalThis.self.window?.self).Box of a); }', true],
-  ['a store between the run and the delete keeps it',
-    'let s; const d = () => delete (s = globalThis.self?.window?.self).Box;', true],
+  ['a store between the run and the delete keeps it', 'let s; const d = () => delete (s = globalThis.self?.window?.self).Box;', true],
   // NEGATIVE: nothing is written, so the collapse answers a VALUE and the accepted price applies
   ['a plain read takes the accepted price', 'const r = (globalThis.self.window?.self).Box;', false],
   // NEGATIVE: the value canon already sees this branch - the ordinary channels build the guard
-  ['a probe off the bare root is the value canon\'s own',
-    'function w(v) { (globalThis.window?.self).Box = v; }', false],
+  ['a probe off the bare root is the value canon\'s own', 'function w(v) { (globalThis.window?.self).Box = v; }', false],
   // NEGATIVE: the base under the probe is absent-able itself, so the read THROWS rather than
   // answering undefined and the `?.` above it is dead by throw
-  ['a probe read off another probe is dead by throw',
-    'function w(v) { (globalThis.window.window?.self).Box = v; }', false],
+  ['a probe read off another probe is dead by throw', 'function w(v) { (globalThis.window.window?.self).Box = v; }', false],
   // NEGATIVE: a hop naming no realm holds the user's own object - no environment probe here
-  ['a non-realm hop below the probe is no realm span',
-    'function w(v) { (globalThis.foo.window?.self).Box = v; }', false],
-  ['a stored user value below the probe is no realm span',
-    'function w(v) { let held; ((held = globalThis.foo).self.window?.self).Box = v; }', false],
+  ['a non-realm hop below the probe is no realm span', 'function w(v) { (globalThis.foo.window?.self).Box = v; }', false],
+  [
+    'a stored user value below the probe is no realm span',
+    'function w(v) { let held; ((held = globalThis.foo).self.window?.self).Box = v; }',
+    false,
+  ],
 ]) {
   runBoth(`mutationGuardKeepingHop/${ variant }`, code, (adapter, prog, lbl) => {
     // the `?.` hop is the claim's own path, which is what both emitters hand in; the two parsers
     // spell it as different node TYPES and agree only on the flag
-    const [hop] = [...adapter.collectPaths(prog, 'MemberExpression', p => p.node.optional),
-      ...adapter.collectPaths(prog, 'OptionalMemberExpression', p => p.node.optional)];
-    check(lbl, !!mutationGuardKeepingHop(hop.node, ({ name }) => mutationHopPure(name),
-      { scope: hop.scope, adapter, path: hop }), expected);
+    const [hop] = [
+      ...adapter.collectPaths(prog, 'MemberExpression', p => p.node.optional),
+      ...adapter.collectPaths(prog, 'OptionalMemberExpression', p => p.node.optional),
+    ];
+    check(
+      lbl,
+      !!mutationGuardKeepingHop(
+        hop.node,
+        ({ name }) => mutationHopPure(name),
+        { scope: hop.scope, adapter, path: hop },
+      ),
+      expected,
+    );
   });
 }
 
@@ -2638,11 +3078,15 @@ for (const [variant, code, expected] of [
   }, ['typescript']);
 }
 // the wrapped head member itself stays a write target through the identity route
-runBoth('isForXWriteTarget/cast-wrapped head target itself',
-  'for ((o as any).values of fns) { use(o); }', (adapter, prog, lbl) => {
+runBoth(
+  'isForXWriteTarget/cast-wrapped head target itself',
+  'for ((o as any).values of fns) { use(o); }',
+  (adapter, prog, lbl) => {
     const head = adapter.pickPath(prog, 'MemberExpression', () => true);
     checkTruthy(lbl, isForXWriteTarget(head));
-  }, ['typescript']);
+  },
+  ['typescript'],
+);
 
 // --- destructurePatternHostPath / destructureAssignmentValueIsCaptured ---
 
@@ -2702,7 +3146,11 @@ for (const [variant, code, localName, expected] of CATCH_PROP_CASES) {
     const propNode = clause.node.param.properties.find(p => p.value?.name === localName
       || p.value?.left?.name === localName);
     check(lbl, catchPropRewriteObservable({
-      propNode, patternNode: clause.node.param, bodyNode: clause.node.body, localName, walkNode: walkNodes,
+      propNode,
+      patternNode: clause.node.param,
+      bodyNode: clause.node.body,
+      localName,
+      walkNode: walkNodes,
     }), expected);
   });
 }
@@ -2734,7 +3182,10 @@ for (const [variant, code, hints, expected] of SYMBOL_REF_CASES) {
   runBoth(`asSymbolRef/${ variant }`, code, (adapter, prog, lbl) => {
     const member = adapter.pickPath(prog, 'MemberExpression', p => p.node.object?.type === 'Identifier');
     check(lbl, !!asSymbolRef({
-      node: member.node.object, scope: member.scope, adapter: hintAdapter(hints), path: member,
+      node: member.node.object,
+      scope: member.scope,
+      adapter: hintAdapter(hints),
+      path: member,
     }), expected);
   });
 }
@@ -2755,7 +3206,9 @@ for (const [variant, code, hints, expected] of PROBE_RECEIVER_CASES) {
   runBoth(`probeRenderedReceiver/${ variant }`, `const held = globalThis.window; ${ code }`, (adapter, prog, lbl) => {
     const member = adapter.pickPath(prog, 'MemberExpression', p => p.node.property?.name === 'noSuchStatic');
     check(lbl, probeRenderedReceiver(member.node.object, {
-      scope: member.scope, adapter: hintAdapter(hints), path: member,
+      scope: member.scope,
+      adapter: hintAdapter(hints),
+      path: member,
     }), expected);
   });
 }
@@ -2843,8 +3296,7 @@ for (const [variant, code, covered] of DECORATOR_VAR_CASES) {
   check(`decoratorVarFrame/${ variant } [babel]`, !!hoistedDeclarationInScope(null, use, 'Map'), covered);
   // the same climb feeds the two RESOLVER-side readers; asked here directly rather than through the
   // emitted helper, which cannot tell them apart
-  check(`decoratorVarFrame/${ variant } declarator [babel]`,
-    !!hoistedDeclarationInScope(null, use, 'Map')?.declarator, covered);
+  check(`decoratorVarFrame/${ variant } declarator [babel]`, !!hoistedDeclarationInScope(null, use, 'Map')?.declarator, covered);
   check(`decoratorVarFrame/${ variant } synth twin [babel]`, !!synthHoistedBinding(use, 'Map'), covered);
   check(`decoratorVarFrame/${ variant } var owner [babel]`, !!findVarOwnerDeclaring(use, 'Map'), covered);
 }
@@ -2990,15 +3442,13 @@ function annotationHosts(prog, type) {
   return found;
 }
 
-runBoth('walkTypeAnnotationGlobals/reports a plain type reference host',
-  'let x: Set<number>;', (adapter, prog, lbl) => {
-    checkDeep(lbl, annotationHosts(prog, 'TSTypeReference'), ['Set@TSTypeReference']);
-  });
+runBoth('walkTypeAnnotationGlobals/reports a plain type reference host', 'let x: Set<number>;', (adapter, prog, lbl) => {
+  checkDeep(lbl, annotationHosts(prog, 'TSTypeReference'), ['Set@TSTypeReference']);
+});
 
-runBoth('walkTypeAnnotationGlobals/reports a typeof query host apart',
-  'let x: typeof Set;', (adapter, prog, lbl) => {
-    checkDeep(lbl, annotationHosts(prog, 'TSTypeQuery'), ['Set@TSTypeQuery']);
-  });
+runBoth('walkTypeAnnotationGlobals/reports a typeof query host apart', 'let x: typeof Set;', (adapter, prog, lbl) => {
+  checkDeep(lbl, annotationHosts(prog, 'TSTypeQuery'), ['Set@TSTypeQuery']);
+});
 
 {
   // the predicate reads the binding through the adapter view, so a stub adapter states the case
@@ -3008,7 +3458,11 @@ runBoth('walkTypeAnnotationGlobals/reports a typeof query host apart',
   }
   function ask(importKind, hostType) {
     return typeOnlyImportShadows({
-      adapter: adapterFor(importKind), scope: null, name: 'Set', path: null, hostType,
+      adapter: adapterFor(importKind),
+      scope: null,
+      name: 'Set',
+      path: null,
+      hostType,
     });
   }
   check('typeOnlyImportShadows/type import shadows a type reference', ask('type', 'TSTypeReference'), true);
@@ -3019,7 +3473,11 @@ runBoth('walkTypeAnnotationGlobals/reports a typeof query host apart',
   check('typeOnlyImportShadows/typeof query is value space', ask('type', 'TSTypeQuery'), false);
   // a binding-less name view must not read as a shadow either
   check('typeOnlyImportShadows/no binding at all', typeOnlyImportShadows({
-    adapter: { getBinding: () => null }, scope: null, name: 'Set', path: null, hostType: 'TSTypeReference',
+    adapter: { getBinding: () => null },
+    scope: null,
+    name: 'Set',
+    path: null,
+    hostType: 'TSTypeReference',
   }), false);
 }
 
@@ -3041,28 +3499,43 @@ runBoth('walkTypeAnnotationGlobals/reports a typeof query host apart',
     const hop = adapter.pickPath(prog, 'MemberExpression', p => p.node.object?.type === 'Identifier'
       && p.node.object.name === 'g');
     return mutatedStaticLandingVerdict({
-      path: hop, scope: hop.scope, adapter: landingAdapter, mutatedSet: new Set(mutated),
+      path: hop,
+      scope: hop.scope,
+      adapter: landingAdapter,
+      mutatedSet: new Set(mutated),
     });
   }
-  runBoth('mutatedStaticLandingVerdict/replaced landing answers yes',
-    'const g = globalThis;\nexport const r = g.Array.of(1);', (adapter, prog, lbl) => {
+  runBoth(
+    'mutatedStaticLandingVerdict/replaced landing answers yes',
+    'const g = globalThis;\nexport const r = g.Array.of(1);',
+    (adapter, prog, lbl) => {
       check(lbl, landingVerdict(adapter, prog, ['Array.of']), 'yes');
-    });
-  runBoth('mutatedStaticLandingVerdict/untouched landing answers no',
-    'const g = globalThis;\nexport const r = g.Array.of(1);', (adapter, prog, lbl) => {
+    },
+  );
+  runBoth(
+    'mutatedStaticLandingVerdict/untouched landing answers no',
+    'const g = globalThis;\nexport const r = g.Array.of(1);',
+    (adapter, prog, lbl) => {
       check(lbl, landingVerdict(adapter, prog, ['Array.from']), 'no');
-    });
+    },
+  );
   // an unnameable key is the case the boolean could not express: the landing may or may not be the
   // replaced one, and every consumer has to hear that rather than a verdict
-  runBoth('mutatedStaticLandingVerdict/unnameable landing key answers unknown',
-    'const g = globalThis;\nconst k = String(Math.random());\nexport const r = g.Array[k](1);', (adapter, prog, lbl) => {
+  runBoth(
+    'mutatedStaticLandingVerdict/unnameable landing key answers unknown',
+    'const g = globalThis;\nconst k = String(Math.random());\nexport const r = g.Array[k](1);',
+    (adapter, prog, lbl) => {
       check(lbl, landingVerdict(adapter, prog, ['Array.of']), 'unknown');
-    });
+    },
+  );
   // ... and a file that replaced nothing answers before any walk happens
-  runBoth('mutatedStaticLandingVerdict/no mutation at all answers no',
-    'const g = globalThis;\nconst k = String(Math.random());\nexport const r = g.Array[k](1);', (adapter, prog, lbl) => {
+  runBoth(
+    'mutatedStaticLandingVerdict/no mutation at all answers no',
+    'const g = globalThis;\nconst k = String(Math.random());\nexport const r = g.Array[k](1);',
+    (adapter, prog, lbl) => {
       check(lbl, landingVerdict(adapter, prog, []), 'no');
-    });
+    },
+  );
 }
 
 // --- checkTypeAnnotations: the class / function annotation slots, descended by the walk's own table ---
@@ -3081,20 +3554,24 @@ runBoth('walkTypeAnnotationGlobals/reports a typeof query host apart',
   }
   // babel spells a class method `ClassMethod`, oxc `MethodDefinition` over a FunctionExpression -
   // the annotated parameter list is the same node either way
-  runBoth('checkTypeAnnotations/parameter property',
+  runBoth(
+    'checkTypeAnnotations/parameter property',
     '// @ts-expect-error a generic named without its type arguments is the shape under test\n'
     + 'class C { constructor(public m: Map<number>) {} }',
     (adapter, prog, lbl) => {
       checkDeep(lbl, slotGlobals(adapter, prog, adapter.name === 'babel' ? 'ClassMethod' : 'FunctionExpression'), ['Map']);
-    });
-  runBoth('checkTypeAnnotations/defaulted parameter', 'declare function f(x: Set<number>): void;',
+    },
+  );
+  runBoth('checkTypeAnnotations/defaulted parameter', 'declare function f(x: Set<number>): void;', (adapter, prog, lbl) => {
+    checkDeep(lbl, slotGlobals(adapter, prog, 'TSDeclareFunction'), ['Set']);
+  });
+  runBoth(
+    'checkTypeAnnotations/return type and type parameters',
+    '// @ts-expect-error the global namespace named as a type is the shape under test\ndeclare function h<T extends Promise<number>>(): Reflect;',
     (adapter, prog, lbl) => {
-      checkDeep(lbl, slotGlobals(adapter, prog, 'TSDeclareFunction'), ['Set']);
-    });
-  runBoth('checkTypeAnnotations/return type and type parameters',
-    '// @ts-expect-error the global namespace named as a type is the shape under test\ndeclare function h<T extends Promise<number>>(): Reflect;', (adapter, prog, lbl) => {
       checkDeep(lbl, slotGlobals(adapter, prog, 'TSDeclareFunction'), ['Promise', 'Reflect']);
-    });
+    },
+  );
 }
 
 // --- the annotation lane's shadow question: a type parameter in scope, an infer in its branch ---
@@ -3108,57 +3585,77 @@ runBoth('walkTypeAnnotationGlobals/reports a typeof query host apart',
   }
   // An unresolved inferred input reaches the sink's scope filter like a result reference.
   // The inferred name itself is suppressed by the walk; its pattern's container stays erased.
-  runBoth('walkTypeAnnotationGlobals/an infer covers the true branch', 'type U<T> = T extends Array<infer Set> ? Set : never;',
+  runBoth(
+    'walkTypeAnnotationGlobals/an infer covers the true branch',
+    'type U<T> = T extends Array<infer Set> ? Set : never;',
     (adapter, prog, lbl) => {
       checkDeep(lbl, slotGlobals(adapter, prog, 'TSTypeAliasDeclaration'), ['T']);
-    });
-  runBoth('walkTypeAnnotationGlobals/the false branch reads the global', 'type U<T> = T extends Array<infer Set> ? 1 : Set<T>;',
+    },
+  );
+  runBoth(
+    'walkTypeAnnotationGlobals/the false branch reads the global',
+    'type U<T> = T extends Array<infer Set> ? 1 : Set<T>;',
     (adapter, prog, lbl) => {
       checkDeep(lbl, slotGlobals(adapter, prog, 'TSTypeAliasDeclaration'), ['Set', 'T']);
-    });
-  runBoth('annotationNameIsGlobal/a type parameter of the host shadows', 'interface Box<Set> { v: Set }',
-    (adapter, prog, lbl) => {
-      const host = adapter.pickPath(prog, 'TSInterfaceDeclaration');
-      check(lbl, annotationNameIsGlobal({ ...annotationWalkCtx(prog), path: host, name: 'Set', hostType: 'TSTypeReference' }), false);
-    });
-  runBoth('annotationNameIsGlobal/an enclosing class parameter shadows the method annotation', 'class C<WeakMap> { m(v: WeakMap): void {} }',
+    },
+  );
+  runBoth('annotationNameIsGlobal/a type parameter of the host shadows', 'interface Box<Set> { v: Set }', (adapter, prog, lbl) => {
+    const host = adapter.pickPath(prog, 'TSInterfaceDeclaration');
+    check(lbl, annotationNameIsGlobal({ ...annotationWalkCtx(prog), path: host, name: 'Set', hostType: 'TSTypeReference' }), false);
+  });
+  runBoth(
+    'annotationNameIsGlobal/an enclosing class parameter shadows the method annotation',
+    'class C<WeakMap> { m(v: WeakMap): void {} }',
     (adapter, prog, lbl) => {
       const method = adapter.pickPath(prog, adapter.name === 'babel' ? 'ClassMethod' : 'FunctionExpression');
       check(lbl, annotationNameIsGlobal({ ...annotationWalkCtx(prog), path: method, name: 'WeakMap', hostType: 'TSTypeReference' }), false);
-    });
-  runBoth('annotationNameIsGlobal/no parameter, the global', '// @ts-expect-error the global namespace named as a type is the shape under test\ninterface Plain { v: Reflect }',
+    },
+  );
+  runBoth(
+    'annotationNameIsGlobal/no parameter, the global',
+    '// @ts-expect-error the global namespace named as a type is the shape under test\ninterface Plain { v: Reflect }',
     (adapter, prog, lbl) => {
       const host = adapter.pickPath(prog, 'TSInterfaceDeclaration');
       check(lbl, annotationNameIsGlobal({ ...annotationWalkCtx(prog), path: host, name: 'Reflect', hostType: 'TSTypeReference' }), true);
-    });
+    },
+  );
 }
 
 // the positional element slot pairs a reading claim beside a SPREAD (the wrapper survives whole
 // there), and never a computed key carrying an EFFECT: the rename drops the pattern that spells
 // the key, and with it the effect the source runs
-runBoth('resolvePositionalElementSlot/spread-bearing init takes the plain leaf',
-  'const [{ y: { at: v } }] = [{ y: arr }, ...rest];', (adapter, prog, lbl) => {
+runBoth(
+  'resolvePositionalElementSlot/spread-bearing init takes the plain leaf',
+  'const [{ y: { at: v } }] = [{ y: arr }, ...rest];',
+  (adapter, prog, lbl) => {
     const leaf = adapter.pickPath(prog, 'Property', p => p.node.key?.name === 'at')
       ?? adapter.pickPath(prog, 'ObjectProperty', p => p.node.key?.name === 'at');
     const slot = resolvePositionalElementSlot(leaf);
     check(lbl, slot?.declarator?.node?.type, 'VariableDeclarator');
     checkDeep(`${ lbl } keys`, slot?.keys, ['y']);
-  });
-runBoth('resolvePositionalElementSlot/effectful computed key declines even when sole',
-  'const [{ [(k(), "at")]: v }] = [arr, ...rest];', (adapter, prog, lbl) => {
+  },
+);
+runBoth(
+  'resolvePositionalElementSlot/effectful computed key declines even when sole',
+  'const [{ [(k(), "at")]: v }] = [arr, ...rest];',
+  (adapter, prog, lbl) => {
     const leaf = adapter.pickPath(prog, 'Property', p => p.node.computed)
       ?? adapter.pickPath(prog, 'ObjectProperty', p => p.node.computed);
     check(lbl, resolvePositionalElementSlot(leaf), null);
-  });
+  },
+);
 
 for (const [init, paired] of [['[receiver]', true], ['[...[...[receiver]]]', true], ['[...unknown, receiver]', false]]) {
-  runBoth('resolvePositionalElementSlot/wrapped rest carrier', `const [{ y: { at: method }, ...rest }] = ${ init };`,
+  runBoth(
+    'resolvePositionalElementSlot/wrapped rest carrier',
+    `const [{ y: { at: method }, ...rest }] = ${ init };`,
     (parser, program, label) => {
       const leaf = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property', p => p.node.key?.name === 'at');
       const slot = resolvePositionalElementSlot(leaf);
       check(label, !!slot?.declarator, paired);
       if (paired) check(`${ label } keeps the exclusion hop`, slot.hopProp.node.key.name, 'y');
-    });
+    },
+  );
 }
 
 // --- the escaping-constructor census over the slots a source can leave ABSENT ---
@@ -3170,23 +3667,35 @@ function censusNames(programNode) {
 
 // an array literal's element slot can be a HOLE, and a hole redefines nothing: the container is
 // handed out whole only where a SPREAD may have filled the slot the read names
-runBoth('escaped-ctor census/an array hole is no spread', 'const NS = [, Map];\nsink(NS[9]);',
-  (adapter, prog, lbl) => check(lbl, censusNames(prog.node), false));
-runBoth('escaped-ctor census/a spread hands the container out whole', 'const NS = [...s, Map];\nsink(NS[9]);',
-  (adapter, prog, lbl) => check(lbl, censusNames(prog.node), true));
+runBoth(
+  'escaped-ctor census/an array hole is no spread',
+  'const NS = [, Map];\nsink(NS[9]);',
+  (adapter, prog, lbl) => check(lbl, censusNames(prog.node), false),
+);
+runBoth(
+  'escaped-ctor census/a spread hands the container out whole',
+  'const NS = [...s, Map];\nsink(NS[9]);',
+  (adapter, prog, lbl) => check(lbl, censusNames(prog.node), true),
+);
 
 // a class DECLARATION can bind no name at all - `export default class {}` - and a container nothing
 // names is reachable through no chain the census can follow. the export hands the class itself out,
 // which exposes its own static either way; the read through an unrelated object adds no family
-runBoth('escaped-ctor census/a nameless class declaration exposes its static through its export',
+runBoth(
+  'escaped-ctor census/a nameless class declaration exposes its static through its export',
   'const x = {};\nexport default class { static Base = Map; }',
-  (adapter, prog, lbl) => check(lbl, censusNames(prog.node), true));
-runBoth('escaped-ctor census/an unexported anonymous class binds no container name',
+  (adapter, prog, lbl) => check(lbl, censusNames(prog.node), true),
+);
+runBoth(
+  'escaped-ctor census/an unexported anonymous class binds no container name',
   'const x = {};\n(class { static Base = Map; });\nsink(x.Base);',
-  (adapter, prog, lbl) => check(lbl, censusNames(prog.node), false));
-runBoth('escaped-ctor census/a named class declaration binds its statics',
+  (adapter, prog, lbl) => check(lbl, censusNames(prog.node), false),
+);
+runBoth(
+  'escaped-ctor census/a named class declaration binds its statics',
   'class NS { static Base = Map; }\nsink(NS.Base);',
-  (adapter, prog, lbl) => check(lbl, censusNames(prog.node), true));
+  (adapter, prog, lbl) => check(lbl, censusNames(prog.node), true),
+);
 
 // The alias pre-pass can register only a known global key. Ordinary destructuring must
 // not start a scoped file walk; nested wrappers and all key spellings it accepts still do.
@@ -3283,8 +3792,11 @@ runBoth('callPairing/pending Reflect.apply binding', '_apply(f, null, [Array]);'
   const pairing = callPairing(call, null, { getCalleeEntry: callee => callee.name === '_apply' ? 'reflect/apply' : null });
   check(`${ label }: target`, pairing.callee.name, 'f');
   check(`${ label }: supplied argument`, pairing.args[0] === supplied, true);
-  check(`${ label }: shadow or reassignment removes authority`,
-    callPairing(call, prog.node, { getCalleeEntry: () => null }).callee.name, '_apply');
+  check(
+    `${ label }: shadow or reassignment removes authority`,
+    callPairing(call, prog.node, { getCalleeEntry: () => null }).callee.name,
+    '_apply',
+  );
 });
 
 const forwardedMutator = 'function put(R) { R.apply.call(null, R.set, null, [Object, "groupBy", replacement]); }';
@@ -3410,7 +3922,10 @@ function inlineCallContainerReceiver(adapter, prog, extraAdapter = {}) {
   const read = adapter.pickPath(prog, 'MemberExpression', p => p.node.property?.name === 'Map');
   const object = read.get('object');
   return staticContainerReceiverName({
-    node: object.node, scope: object.scope, adapter: { ...superBaseAdapter, ...extraAdapter }, path: read,
+    node: object.node,
+    scope: object.scope,
+    adapter: { ...superBaseAdapter, ...extraAdapter },
+    path: read,
   }) ?? null;
 }
 for (const [label, init, expected] of [
@@ -3462,20 +3977,24 @@ runBoth('inline-call container/the body resolves in its own declaration scope', 
 
 // the value was captured where the call RAN, so a write after that cannot replace it - the walk keeps
 // the capture site as its dominance anchor across the peel
-runBoth('inline-call container/a write after the capture leaves it standing',
-  'let box = { g: globalThis };\nconst ns = (() => box)();\nbox = {};\nf(ns.g.Map);', (adapter, prog, lbl) => {
+runBoth(
+  'inline-call container/a write after the capture leaves it standing',
+  'let box = { g: globalThis };\nconst ns = (() => box)();\nbox = {};\nf(ns.g.Map);',
+  (adapter, prog, lbl) => {
     check(lbl, inlineCallContainerReceiver(adapter, prog), 'globalThis');
-  });
+  },
+);
 
 // a call with nothing left to descend belongs to the NAME channel - this walk answers about the
 // container a call forwards, and forwards nothing of its own
-runBoth('inline-call container/a call with no keys left is not this walk\'s',
-  'f((() => globalThis)().Map);', (adapter, prog, lbl) => {
-    check(lbl, inlineCallContainerReceiver(adapter, prog), null);
-  });
+runBoth('inline-call container/a call with no keys left is not this walk\'s', 'f((() => globalThis)().Map);', (adapter, prog, lbl) => {
+  check(lbl, inlineCallContainerReceiver(adapter, prog), null);
+});
 
-runBoth('inline-call container/a conditional pure receiver requires a capture',
-  'let make; if (c) make = () => ({ g: globalThis }); const ns = make?.(); f(ns.g.Map);', (adapter, prog, lbl) => {
+runBoth(
+  'inline-call container/a conditional pure receiver requires a capture',
+  'let make; if (c) make = () => ({ g: globalThis }); const ns = make?.(); f(ns.g.Map);',
+  (adapter, prog, lbl) => {
     const read = adapter.pickPath(prog, 'MemberExpression', p => p.node.property?.name === 'Map');
     const object = read.get('object');
     const options = { node: object.node, scope: object.scope, path: read, adapter: { ...superBaseAdapter, method: 'usage-pure' } };
@@ -3483,30 +4002,30 @@ runBoth('inline-call container/a conditional pure receiver requires a capture',
     const conditionalSink = [];
     check(`${ lbl }: retained receiver`, staticContainerReceiverName({ ...options, conditionalSink }), 'globalThis');
     check(`${ lbl }: conditional call recorded`, conditionalSink.length, 1);
-  });
+  },
+);
 
 // Adding a capture sink cannot make global retry the same failed callee query: its first query
 // already accepts conditional definitions. Count AST reads instead of relying on transform time.
-runBoth('inline-call container/global does not retry an unrestricted query',
-  'f(missing().g.Map);', (adapter, prog, lbl) => {
-    const read = adapter.pickPath(prog, 'MemberExpression', p => p.node.property?.name === 'Map');
-    const object = read.get('object');
-    const callee = adapter.pickPath(prog, 'Identifier', p => p.node.name === 'missing').node;
-    let reads = 0;
-    Object.defineProperty(callee, 'name', { configurable: true, get() {
-      reads++;
-      return 'missing';
-    } });
-    const options = { node: object.node, scope: object.scope, path: read, adapter: { ...superBaseAdapter, method: 'usage-global' } };
-    check(`${ lbl }: no capture`, staticContainerReceiverName({ ...options, unionSink: [] }), null);
-    const withoutCapture = reads;
-    reads = 0;
-    const conditionalSink = [];
-    check(`${ lbl }: with capture`, staticContainerReceiverName({ ...options, unionSink: [], conditionalSink }), null);
-    check(`${ lbl }: callee query is live`, withoutCapture > 0, true);
-    check(`${ lbl }: capture adds no duplicate query`, reads, withoutCapture);
-    check(`${ lbl }: no conditional candidate`, conditionalSink.length, 0);
-  });
+runBoth('inline-call container/global does not retry an unrestricted query', 'f(missing().g.Map);', (adapter, prog, lbl) => {
+  const read = adapter.pickPath(prog, 'MemberExpression', p => p.node.property?.name === 'Map');
+  const object = read.get('object');
+  const callee = adapter.pickPath(prog, 'Identifier', p => p.node.name === 'missing').node;
+  let reads = 0;
+  Object.defineProperty(callee, 'name', { configurable: true, get() {
+    reads++;
+    return 'missing';
+  } });
+  const options = { node: object.node, scope: object.scope, path: read, adapter: { ...superBaseAdapter, method: 'usage-global' } };
+  check(`${ lbl }: no capture`, staticContainerReceiverName({ ...options, unionSink: [] }), null);
+  const withoutCapture = reads;
+  reads = 0;
+  const conditionalSink = [];
+  check(`${ lbl }: with capture`, staticContainerReceiverName({ ...options, unionSink: [], conditionalSink }), null);
+  check(`${ lbl }: callee query is live`, withoutCapture > 0, true);
+  check(`${ lbl }: capture adds no duplicate query`, reads, withoutCapture);
+  check(`${ lbl }: no conditional candidate`, conditionalSink.length, 0);
+});
 
 // the usage-global slot union rides through the peel like the primary value does: an alternative
 // recorded for the slot walks the SAME remaining path
@@ -3581,10 +4100,13 @@ for (const [label, init, expected] of [
 
 // the same chain with NO binding between the literal and the read: the entry classifies the root it
 // stands on exactly as the fold does, so the two spellings of one reachability answer alike
-runBoth('literal-rooted container/no binding between the literal and the read',
-  'f(({ h: { g: globalThis } }).h.g.Map);', (adapter, prog, lbl) => {
+runBoth(
+  'literal-rooted container/no binding between the literal and the read',
+  'f(({ h: { g: globalThis } }).h.g.Map);',
+  (adapter, prog, lbl) => {
     check(lbl, inlineCallContainerReceiver(adapter, prog), 'globalThis');
-  });
+  },
+);
 
 const LITERAL_ROOTED_CONTAINER = 'const ns = ({ h: { g: globalThis } }).h;\nf(ns.g.Map);';
 
@@ -3626,13 +4148,20 @@ runBoth('literal-rooted container/a written slot keeps resolving in global', LIT
 // the keys the LITERAL spells are not the name's: `ns` stands at the fold's keys, so a write to the
 // slot ABOVE it (`ns.h`, which the read never goes through) leaves the read resolving. carrying the
 // container name past the re-root would ask about `h` under `ns` and decline on exactly this
-runBoth('literal-rooted container/a write to the literal\'s own key is not the name\'s slot',
-  LITERAL_ROOTED_CONTAINER, (adapter, prog, lbl) => {
-    check(lbl, inlineCallContainerReceiver(adapter, prog, {
-      method: 'usage-pure',
-      isWrittenContainerSlot(name, slot) { return name === 'ns' && slot.join('.') === 'h'; },
-    }), 'globalThis');
-  });
+runBoth(
+  'literal-rooted container/a write to the literal\'s own key is not the name\'s slot',
+  LITERAL_ROOTED_CONTAINER,
+  (adapter, prog, lbl) => {
+    check(
+      lbl,
+      inlineCallContainerReceiver(adapter, prog, {
+        method: 'usage-pure',
+        isWrittenContainerSlot(name, slot) { return name === 'ns' && slot.join('.') === 'h'; },
+      }),
+      'globalThis',
+    );
+  },
+);
 
 // the entry classifies the root it stands on, and the binding gate still owns a NAME: a read the
 // declaration does not reach resolves nothing, whichever spelling the init uses
@@ -3647,14 +4176,20 @@ for (const [label, code] of [
 
 // the other two roots the entry stands up with no binding to look up, at the USE site: a call
 // forwarding the container, and a transparent sequence around a bound one
-runBoth('literal-rooted container/a call is still a root the entry stands on',
-  'const mk = () => ({ h: { g: globalThis } });\nf(mk().h.g.Map);', (adapter, prog, lbl) => {
+runBoth(
+  'literal-rooted container/a call is still a root the entry stands on',
+  'const mk = () => ({ h: { g: globalThis } });\nf(mk().h.g.Map);',
+  (adapter, prog, lbl) => {
     check(lbl, inlineCallContainerReceiver(adapter, prog), 'globalThis');
-  });
-runBoth('literal-rooted container/a transparent sequence at the use site peels',
-  'const w = { h: { g: globalThis } };\nf((0, w).h.g.Map);', (adapter, prog, lbl) => {
+  },
+);
+runBoth(
+  'literal-rooted container/a transparent sequence at the use site peels',
+  'const w = { h: { g: globalThis } };\nf((0, w).h.g.Map);',
+  (adapter, prog, lbl) => {
     check(lbl, inlineCallContainerReceiver(adapter, prog), 'globalThis');
-  });
+  },
+);
 
 // --- the union sink of the container walk ---
 
@@ -3665,7 +4200,11 @@ function containerWalkUnion({ adapter, prog, unionSink = null, extraAdapter = {}
   const read = adapter.pickPath(prog, 'MemberExpression', p => p.node.property?.name === key);
   const object = read.get('object');
   return staticContainerReceiverName({
-    node: object.node, scope: object.scope, adapter: { ...superBaseAdapter, ...extraAdapter }, path: read, unionSink,
+    node: object.node,
+    scope: object.scope,
+    adapter: { ...superBaseAdapter, ...extraAdapter },
+    path: read,
+    unionSink,
   }) ?? null;
 }
 
@@ -3673,7 +4212,9 @@ const BRANCHING_HOP = 'const w1 = { k: Map };\nconst w2 = { k: Set };\nconst box
 
 // a branching hop names NO single container, so the primary answers nothing while each arm walks the
 // remaining path into the sink
-for (const hasSink of [false, true]) runBoth(`container union/branch lookups with sink=${ hasSink }`, BRANCHING_HOP,
+for (const hasSink of [false, true]) runBoth(
+  `container union/branch lookups with sink=${ hasSink }`,
+  BRANCHING_HOP,
   (adapter, prog, lbl) => {
     const lookedUp = new Set();
     const unionSink = hasSink ? [] : null;
@@ -3684,7 +4225,8 @@ for (const hasSink of [false, true]) runBoth(`container union/branch lookups wit
     check(`${ lbl } primary`, containerWalkUnion({ adapter, prog, unionSink, extraAdapter }), null);
     checkDeep(`${ lbl } branch bindings`, [...lookedUp].sort(), hasSink ? ['w1', 'w2'] : ['w2']);
     if (hasSink) checkDeep(`${ lbl } sink`, unionSink, ['Map', 'Set']);
-  });
+  },
+);
 
 // the sink holds receiver NAMES: an arm the walk resolves nothing for contributes nothing, or the
 // union axis crosses a nameless entry with every reachable key
@@ -3734,21 +4276,46 @@ runBoth('container union/a branching array slot resolves in global', BRANCHING_S
 });
 runBoth('container union/a decided array slot resolves in pure', BRANCHING_SLOT, (adapter, prog, lbl) => {
   check(`${ lbl } with a sink`, containerWalkUnion({
-    adapter, prog, unionSink: [], key: 'Map', extraAdapter: { method: 'usage-pure' },
+    adapter,
+    prog,
+    unionSink: [],
+    key: 'Map',
+    extraAdapter: { method: 'usage-pure' },
   }), 'globalThis');
   check(`${ lbl } without`, containerWalkUnion({
-    adapter, prog, key: 'Map', extraAdapter: { method: 'usage-pure' },
+    adapter,
+    prog,
+    key: 'Map',
+    extraAdapter: { method: 'usage-pure' },
   }), 'globalThis');
 });
-runBoth('container union/an undecided array slot retains its alternatives in pure',
-  'const box = [flag ? globalThis : userObj];\nf(box[0].Map);', (adapter, prog, lbl) => {
-    check(`${ lbl } with a sink`, containerWalkUnion({
-      adapter, prog, unionSink: [], key: 'Map', extraAdapter: { method: 'usage-pure' },
-    }), null);
-    check(`${ lbl } without`, containerWalkUnion({
-      adapter, prog, key: 'Map', extraAdapter: { method: 'usage-pure' },
-    }), null);
-  });
+runBoth(
+  'container union/an undecided array slot retains its alternatives in pure',
+  'const box = [flag ? globalThis : userObj];\nf(box[0].Map);',
+  (adapter, prog, lbl) => {
+    check(
+      `${ lbl } with a sink`,
+      containerWalkUnion({
+        adapter,
+        prog,
+        unionSink: [],
+        key: 'Map',
+        extraAdapter: { method: 'usage-pure' },
+      }),
+      null,
+    );
+    check(
+      `${ lbl } without`,
+      containerWalkUnion({
+        adapter,
+        prog,
+        key: 'Map',
+        extraAdapter: { method: 'usage-pure' },
+      }),
+      null,
+    );
+  },
+);
 
 for (const [name, setup, call, expected] of [
   ['shorthand', 'const o = { m() { return Map; } };', 'o.m()', 'Map'],
@@ -3778,7 +4345,10 @@ for (const [name, setup, call, expected] of [
   const adapter = parser.name === 'babel' ? createBabelAdapter({ method: 'usage-pure' }) : createEstreeAdapter({ method: 'usage-pure' });
   check(label, resolveObjectName({ objectNode: value.node, scope: value.scope, adapter, path: value }), expected);
   if (expected) check(`${ label }: preserves call`, inlineCallHasObservableEffects({
-    callNode: unwrapRuntimeExpr(value.node), scope: value.scope, adapter, path: value,
+    callNode: unwrapRuntimeExpr(value.node),
+    scope: value.scope,
+    adapter,
+    path: value,
   }), true);
 });
 
@@ -3807,10 +4377,15 @@ for (const [name, expression, mutated, expected] of [
   const value = parser.pickPath(program, 'VariableDeclarator', p => p.node.id.name === 'result').get('init');
   // the adapter answers the mutated static as the census-backed build does (`isDeoptedStaticRead`)
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
-    method: 'usage-pure', getMutatedStatics: () => new Set(mutated),
+    method: 'usage-pure',
+    getMutatedStatics: () => new Set(mutated),
   });
   check(label, isPolyfillableOptional({
-    node: unwrapRuntimeExpr(value.node), scope: value.scope, adapter, path: value, mutatedSet: new Set(mutated),
+    node: unwrapRuntimeExpr(value.node),
+    scope: value.scope,
+    adapter,
+    path: value,
+    mutatedSet: new Set(mutated),
     resolve(meta) {
       if (meta.kind === 'global' && ['globalThis', 'self', 'Array'].includes(meta.name)) return { kind: 'global' };
       return meta.object === 'Array' && ['from', 'of'].includes(meta.key) ? { kind: 'static' } : null;
@@ -3962,11 +4537,17 @@ for (const [name, source, expected] of [
   ['early exported caller', 'f(); export function f() { arr[K]; } const K = "at";', null],
 ]) runBoth(`string pattern key/${ name }`, source, (parser, program, label) => {
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
-    method: 'usage-pure', collectBindingReferences: parser.makeResolver().collectBindingReferences,
+    method: 'usage-pure',
+    collectBindingReferences: parser.makeResolver().collectBindingReferences,
   });
   const read = parser.pickPath(program, 'MemberExpression', path => path.node.object.name === 'arr');
   check(label, resolveStringKey({
-    node: read.node.property, computed: true, scope: read.scope, adapter, path: read, bailOnSideEffectKey: true,
+    node: read.node.property,
+    computed: true,
+    scope: read.scope,
+    adapter,
+    path: read,
+    bailOnSideEffectKey: true,
   }), expected);
 });
 
@@ -3980,13 +4561,16 @@ for (const [key, expected, retainingEffects = expected] of [
   ['[Symbol.iterator]', null],
   ['["Symbol.iterator"]', 'Symbol.iterator'],
   ['[(effect(), "row")]', null, 'row'],
-]) runBoth(`structural string pattern key/${ key }`,
-  `const bound = 'row'; const { ${ key }: value } = source;`, (parser, program, label) => {
+]) runBoth(
+  `structural string pattern key/${ key }`,
+  `const bound = 'row'; const { ${ key }: value } = source;`,
+  (parser, program, label) => {
     const [prop] = parser.pickPath(program, 'ObjectPattern').node.properties;
     const options = { node: prop.key, computed: prop.computed };
     check(`${ label } consuming key`, resolveStringKey({ ...options, bailOnSideEffectKey: true }), expected);
     check(`${ label } retaining key`, resolveStringKey(options), retainingEffects);
-  });
+  },
+);
 
 // Pending emission changes the initializer, not the binding's scope or write history.
 for (const [name, source, expected] of [
@@ -4026,9 +4610,13 @@ for (const method of ['usage-global', 'usage-pure']) {
 }
 
 for (const method of ['usage-global', 'usage-pure']) for (const receiver of [
-  'globalThis.selected || Map', 'globalThis.selected ?? Map', 'flag ? globalThis.selected : Map',
-]) runBoth(`a generic instance claim reads every selected arm/${ receiver }/${ method }`,
-  `const { includes, groupBy } = ${ receiver };`, (parser, program, label) => {
+  'globalThis.selected || Map',
+  'globalThis.selected ?? Map',
+  'flag ? globalThis.selected : Map',
+]) runBoth(
+  `a generic instance claim reads every selected arm/${ receiver }/${ method }`,
+  `const { includes, groupBy } = ${ receiver };`,
+  (parser, program, label) => {
     const host = parser.pickPath(program, 'VariableDeclarator');
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method });
     const before = JSON.stringify(host.node);
@@ -4038,7 +4626,8 @@ for (const method of ['usage-global', 'usage-pure']) for (const receiver of [
     check(`${ label } keeps ordinary instance extraction`, !!instance?.fromFallback, false);
     check(`${ label } keeps the static sibling on its branch`, !!sibling?.fromFallback, true);
     check(`${ label } read-only decision`, JSON.stringify(host.node), before);
-  });
+  },
+);
 
 // The OR's static receiver is the running value of a decided AND, before its fallback is considered.
 for (const method of ['usage-pure', 'usage-global']) for (const [name, source, key, target, direct] of [
@@ -4070,7 +4659,9 @@ for (const [name, source, walkPath, expected] of [
   const host = parser.pickPath(program, 'VariableDeclarator', path => path.node.id.type === 'ObjectPattern');
   const resolver = parser.makeResolver({ getDecisionAdapter: () => adapter });
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
-    method: 'usage-pure', isEntryAvailable: () => true, resolveConstantSelection: resolver.resolveConstantSelection,
+    method: 'usage-pure',
+    isEntryAvailable: () => true,
+    resolveConstantSelection: resolver.resolveConstantSelection,
   });
   const before = JSON.stringify(host.node);
   check(label, walkStaticReceiverChain({ receiverNode: host.node.init, walkPath, scope: host.scope, adapter, path: host }), expected);
@@ -4089,11 +4680,17 @@ for (const [name, source, key, fallback] of [
   const [property] = objectPattern.get('properties');
   const resolver = parser.makeResolver({ getDecisionAdapter: () => adapter });
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
-    method: 'usage-pure', isEntryAvailable: () => true, resolveConstantSelection: resolver.resolveConstantSelection,
+    method: 'usage-pure',
+    isEntryAvailable: () => true,
+    resolveConstantSelection: resolver.resolveConstantSelection,
   });
   const before = JSON.stringify(objectPattern.node);
   const { meta } = destructurePropLeafMeta({
-    prop: property.node, objectPattern, scope: property.scope, path: property, adapter,
+    prop: property.node,
+    objectPattern,
+    scope: property.scope,
+    path: property,
+    adapter,
   });
   check(`${ label }/static receiver`, meta?.object, 'Array');
   check(`${ label }/selection obligation`, !!meta?.fromFallback, fallback);
@@ -4156,7 +4753,9 @@ for (const [name, source, changed] of [
 });
 
 for (const source of ['globalThis.Array;', 'globalThis.self.Array;']) runBoth(
-  `unscoped realm census preserves its optional adapter/${ source }`, source, (parser, program, label) => {
+  `unscoped realm census preserves its optional adapter/${ source }`,
+  source,
+  (parser, program, label) => {
     const { node } = parser.pickPath(program, 'MemberExpression');
     check(label, globalProxyMemberName({ node }), 'Array');
   },
@@ -4188,20 +4787,23 @@ for (const width of [32, 64]) {
     getContainerSlotIndex: () => index,
   }, () => ({}));
   for (const phase of ['cold', 'warm']) {
-    for (let read = 0; read < width; read++) check(`iterator summary/${ width }/${ phase }/${ read }`,
-      adapter.isWrittenContainerSlot('items', [Symbol.iterator]), false);
+    for (let read = 0; read < width; read++) check(
+      `iterator summary/${ width }/${ phase }/${ read }`,
+      adapter.isWrittenContainerSlot('items', [Symbol.iterator]),
+      false,
+    );
     check(`iterator summary/${ width }/${ phase }/no repeated list reads`, reads, 0);
   }
   index.nonIterationEscapes.add('items#0.*');
-  check(`iterator summary/${ width }/an actual writer still invalidates the slot`,
-    adapter.isWrittenContainerSlot('items', [Symbol.iterator]), true);
-  check(`iterator summary/${ width }/async protocol after escape`,
-    adapter.isWrittenContainerSlot('items', [Symbol.asyncIterator]), true);
+  check(
+    `iterator summary/${ width }/an actual writer still invalidates the slot`,
+    adapter.isWrittenContainerSlot('items', [Symbol.iterator]),
+    true,
+  );
+  check(`iterator summary/${ width }/async protocol after escape`, adapter.isWrittenContainerSlot('items', [Symbol.asyncIterator]), true);
   index.nonIterationEscapes.clear();
-  check(`iterator summary/${ width }/async iteration alone`,
-    adapter.isWrittenContainerSlot('items', [Symbol.asyncIterator]), false);
-  check(`iterator summary/${ width }/other slots keep their iteration escape`,
-    adapter.isWrittenContainerSlot('items', ['at']), true);
+  check(`iterator summary/${ width }/async iteration alone`, adapter.isWrittenContainerSlot('items', [Symbol.asyncIterator]), false);
+  check(`iterator summary/${ width }/other slots keep their iteration escape`, adapter.isWrittenContainerSlot('items', ['at']), true);
 }
 
 // Certain defaults depend on the protocol as well as literal length. The returned default
@@ -4223,21 +4825,32 @@ for (const [name, source, mutated, certain] of [
   const host = pattern.parentPath;
   const rhs = host.node.type === 'VariableDeclarator' ? host.node.init : host.node.type === 'AssignmentExpression'
     || host.node.type === 'AssignmentPattern' ? host.node.right : null;
-  const ctx = { path: host, scope: host.scope, followIifeReturns: true, resolveKey,
-    adapter: { ...minimalAdapter, isMutatedStaticSlot: (owner, key) => mutated && owner === 'Array.prototype' && key === 'Symbol.iterator' } };
+  const ctx = {
+    path: host,
+    scope: host.scope,
+    followIifeReturns: true,
+    resolveKey,
+    adapter: { ...minimalAdapter, isMutatedStaticSlot: (owner, key) => mutated && owner === 'Array.prototype' && key === 'Symbol.iterator' },
+  };
   check(label, patternSlotCertainDefault(pattern.node, rhs, 'value', ctx), certain ? wrapper.node.right : null);
 });
 
 // A replaced iterator declines pure extraction, while global still needs its typeless import.
-runBoth('a nested default retains the global instance claim after unknown iteration',
-  'const [{ at } = [1]] = [];', (parser, program, label) => {
+runBoth(
+  'a nested default retains the global instance claim after unknown iteration',
+  'const [{ at } = [1]] = [];',
+  (parser, program, label) => {
     const prop = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property', path => path.node.key?.name === 'at');
     for (const method of ['usage-global', 'usage-pure']) {
-      const adapter = { ...minimalAdapter, method,
-        isMutatedStatic: (owner, key) => owner === 'Array.prototype' && key === 'Symbol.iterator' };
+      const adapter = {
+        ...minimalAdapter,
+        method,
+        isMutatedStatic: (owner, key) => owner === 'Array.prototype' && key === 'Symbol.iterator',
+      };
       const meta = buildDestructureLeafMeta({ descriptor: { host: 'array', objectPattern: prop.parentPath }, key: 'at', adapter });
       checkDeep(`${ label }/${ method }`, meta, method === 'usage-global' ? { kind: 'property', object: null, key: 'at', placement: null } : null);
     }
-  });
+  },
+);
 
 finish();

@@ -52,8 +52,11 @@ async function runProjects() {
     check(`${ label } path`, output.includes(installed.replaceAll('\\', '/')), true);
     if (host === 'unplugin' && method !== 'entry-global') {
       const subpath = method === 'usage-pure' ? 'actual/array/instance/at' : 'modules/es.array.at';
-      check(`${ label } finalized dependency`, JSON.stringify(dependencies),
-        JSON.stringify([[resolveImportPath('project-polyfills', subpath, true), method === 'usage-pure']]));
+      check(
+        `${ label } finalized dependency`,
+        JSON.stringify(dependencies),
+        JSON.stringify([[resolveImportPath('project-polyfills', subpath, true), method === 'usage-pure']]),
+      );
     }
     await writeFile(file, output);
     const require = createRequire(file);
@@ -72,16 +75,20 @@ async function runProjects() {
       await mkdir(join(installed, 'modules'), { recursive: true });
       await mkdir(join(cwd, 'node_modules'), { recursive: true });
       await symlink(installed, join(cwd, 'node_modules/project-polyfills'), 'junction');
-      await json(join(installed, 'package.json'), { name: 'project-polyfills', version: '4.0.0',
-        exports: { './package.json': './package.json', './*': './*.js' } });
+      await json(join(installed, 'package.json'), {
+        name: 'project-polyfills',
+        version: '4.0.0',
+        exports: { './package.json': './package.json', './*': './*.js' },
+      });
       await json(join(cwd, 'package.json'), { dependencies: { 'project-polyfills': '^4.0.0', 'core-js': '^3.0.0' } });
       await json(join(cwd, 'node_modules/core-js/package.json'), { name: 'core-js', version: '3.0.0' });
       await mkdir(join(cwd, 'node_modules/@core-js'), { recursive: true });
       await symlink(installed, join(cwd, 'node_modules/@core-js/pure'), 'junction');
-      await writeFile(join(installed, 'actual/array/instance/at.js'),
-        `module.exports = function () { return function () { return ${ JSON.stringify(project) }; }; };`);
-      await writeFile(join(installed, 'modules/es.array.at.js'),
-        `globalThis.packageResolutionMarker = ${ JSON.stringify(project) };`);
+      await writeFile(
+        join(installed, 'actual/array/instance/at.js'),
+        `module.exports = function () { return function () { return ${ JSON.stringify(project) }; }; };`,
+      );
+      await writeFile(join(installed, 'modules/es.array.at.js'), `globalThis.packageResolutionMarker = ${ JSON.stringify(project) };`);
       process.chdir(cwd);
       check(`${ project }/pure default uses pure version`, errorOf(() => createPolyfillContext({ method: 'usage-pure' })), '');
       check(`${ project }/global default rejects old version`, errorOf(() => createPolyfillContext({
@@ -113,7 +120,8 @@ async function runProjects() {
       for (const [name, version] of [['old', '3.99.0'], ['invalid', 'bad'], ['absent', undefined]]) {
         await json(join(cwd, `node_modules/${ name }/package.json`), { name, version });
         check(`${ project }/${ name } metadata rejects`, errorOf(() => createPolyfillContext({
-          method: 'usage-pure', package: name,
+          method: 'usage-pure',
+          package: name,
         })).startsWith('[core-js] invalid `version` option:'), true);
       }
       // Each range is read from its own project: the JSON module cache is intentionally stable.
@@ -128,21 +136,29 @@ async function runProjects() {
         await json(join(nested, 'package.json'), fields);
         process.chdir(nested);
         check(`${ project }/${ label }`, normalizeCoreJSVersion('package.json', {
-          package: 'project-polyfills', resolve: source => createRequire(join(nested, 'package.json')).resolve(source),
+          package: 'project-polyfills',
+          resolve: source => createRequire(join(nested, 'package.json')).resolve(source),
         }).toString(), want);
         check(`${ project }/${ label } provider`, errorOf(() => createPolyfillContext({
-          method: 'usage-pure', package: 'project-polyfills', version: 'package.json',
+          method: 'usage-pure',
+          package: 'project-polyfills',
+          version: 'package.json',
         })), '');
       }
       process.chdir(cwd);
       check(`${ project }/additional package cannot supply main version`, errorOf(() => createPolyfillContext({
-        method: 'usage-pure', package: 'project-polyfills', additionalPackages: ['old', 'missing-package'],
+        method: 'usage-pure',
+        package: 'project-polyfills',
+        additionalPackages: ['old', 'missing-package'],
       })), '');
       check(`${ project }/missing version rejects`, errorOf(() => createPolyfillContext({
-        method: 'usage-pure', package: 'missing-package',
+        method: 'usage-pure',
+        package: 'missing-package',
       })).includes('missing-package'), true);
       check(`${ project }/explicit version needs no install`, errorOf(() => createPolyfillContext({
-        method: 'usage-pure', package: 'missing-package', version: '4.0',
+        method: 'usage-pure',
+        package: 'missing-package',
+        version: '4.0',
       })), '');
     }
   } finally {

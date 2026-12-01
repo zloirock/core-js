@@ -88,8 +88,7 @@ for (const [source, storeAllowed, arrayWrapped] of [
   const input = unwrapRuntimeExpr(path.node.init);
   const member = arrayWrapped ? input.elements[0] : input;
   check(`${ label }/retained holder`, directClaimProbePlan(member, resolvePure, ctx), null);
-  check(`${ label }/discarded holder`, directClaimProbePlan(member, resolvePure, ctx,
-    { allowStoreHolder: true })?.kind, 'alias');
+  check(`${ label }/discarded holder`, directClaimProbePlan(member, resolvePure, ctx, { allowStoreHolder: true })?.kind, 'alias');
   check(`${ label }/discarded source retains store`, !!discardedInitProbePlan(path.node.init, resolvePure, ctx)?.aliasProbe, storeAllowed);
 });
 
@@ -113,8 +112,10 @@ for (const [source, leafIsProbe, alias] of [
 
 // A retained alias probes its first served constructor read, without reading THROUGH a native
 // constructor that the target can lack. A denied constructor entry keeps the original read.
-runBoth('alias probe above a served constructor',
-  'const held = globalThis.window; const value = held.Promise.resolve;', (parser, program, label) => {
+runBoth(
+  'alias probe above a served constructor',
+  'const held = globalThis.window; const value = held.Promise.resolve;',
+  (parser, program, label) => {
     const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'value');
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     const ctx = { scope: path.scope, adapter, path };
@@ -124,11 +125,14 @@ runBoth('alias probe above a served constructor',
     const denied = directClaimProbePlan(path.node.init, meta => meta.name === 'Promise' ? null : resolvePure(meta), ctx);
     check(`${ label }/unserved constructor`, denied?.aliasProbe.key, 'resolve');
     check(`${ label }/unserved intermediate read`, denied?.aliasProbe.innerKeys.join('.'), 'Promise');
-  });
+  },
+);
 
 // Selecting away a fallback must not turn a complete throwing read into a constructor value.
-for (const name of ['Array', 'Promise']) runBoth(`fallback source read/${ name }`,
-  `const value = (globalThis.window?.self).${ name } ?? {};`, (parser, program, label) => {
+for (const name of ['Array', 'Promise']) runBoth(
+  `fallback source read/${ name }`,
+  `const value = (globalThis.window?.self).${ name } ?? {};`,
+  (parser, program, label) => {
     const path = parser.pickPath(program, 'VariableDeclarator');
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     const ctx = { scope: path.scope, adapter, path };
@@ -139,30 +143,30 @@ for (const name of ['Array', 'Promise']) runBoth(`fallback source read/${ name }
     check(`${ label }/complete read`, plan?.readsSource, true);
     check(`${ label }/same source key`, plan?.key, direct.key);
     check(`${ label }/query leaves source intact`, JSON.stringify(path.node.init), before);
-  });
+  },
+);
 
 // An outer seal ending at a claim does not hide the inner throwing boundary.
-runBoth('nested seal source facts',
-  'const value = (before(), (globalThis.window?.self).Array).of(after());', (parser, program, label) => {
-    const path = parser.pickPath(program, 'CallExpression', item => item.node.callee.property?.name === 'of');
-    const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
-    const ctx = { scope: path.scope, adapter, path };
-    const source = path.node.callee;
-    const before = JSON.stringify(source);
-    const plan = directClaimProbePlan(source, resolvePure, ctx);
-    check(`${ label }/inner read`, plan?.key, 'Array');
-    check(`${ label }/source anchor`, plan?.source, source);
-    check(`${ label }/retained test`, plan?.test.source.source, plan?.navPlan.hops[0].node);
-    check(`${ label }/served source reads`, plan?.test.source.served.length, 1);
-    check(`${ label }/explicit root`, plan?.test.source.root.pure.hintName, 'globalThis');
-    const prefix = parser.pickPath(program, 'CallExpression', item => item.node.callee.name === 'before').node;
-    const [after] = path.node.arguments;
-    const rendered = { type: 'Identifier', name: 'probe' };
-    const effects = directClaimProbeEffects({ decision: plan, node: rendered }, [prefix, plan.test.source.source, after]);
-    check(`${ label }/remaining effect count`, effects.length, 3);
-    [prefix, rendered, after].forEach((effect, index) => check(`${ label }/effect ${ index }`, effects[index], effect));
-    check(`${ label }/query is pure`, JSON.stringify(source), before);
-  });
+runBoth('nested seal source facts', 'const value = (before(), (globalThis.window?.self).Array).of(after());', (parser, program, label) => {
+  const path = parser.pickPath(program, 'CallExpression', item => item.node.callee.property?.name === 'of');
+  const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
+  const ctx = { scope: path.scope, adapter, path };
+  const source = path.node.callee;
+  const before = JSON.stringify(source);
+  const plan = directClaimProbePlan(source, resolvePure, ctx);
+  check(`${ label }/inner read`, plan?.key, 'Array');
+  check(`${ label }/source anchor`, plan?.source, source);
+  check(`${ label }/retained test`, plan?.test.source.source, plan?.navPlan.hops[0].node);
+  check(`${ label }/served source reads`, plan?.test.source.served.length, 1);
+  check(`${ label }/explicit root`, plan?.test.source.root.pure.hintName, 'globalThis');
+  const prefix = parser.pickPath(program, 'CallExpression', item => item.node.callee.name === 'before').node;
+  const [after] = path.node.arguments;
+  const rendered = { type: 'Identifier', name: 'probe' };
+  const effects = directClaimProbeEffects({ decision: plan, node: rendered }, [prefix, plan.test.source.source, after]);
+  check(`${ label }/remaining effect count`, effects.length, 3);
+  [prefix, rendered, after].forEach((effect, index) => check(`${ label }/effect ${ index }`, effects[index], effect));
+  check(`${ label }/query is pure`, JSON.stringify(source), before);
+});
 
 // Provenance admits a copy; a true minted read must not recursively acquire a probe.
 runBoth('probe source provenance', 'const held = globalThis.window; const value = held.Array;', (parser, program, label) => {
@@ -177,23 +181,24 @@ runBoth('probe source provenance', 'const held = globalThis.window; const value 
 });
 // Immediate consumers share a complete guarded-value decision, including the key effect
 // inside the reached arm and the fact that the pattern still owes its first property read.
-runBoth('discarded initializer live key facts',
-  'const value = globalThis.window?.[(effect(), "Array")];', (parser, program, label) => {
-    const path = parser.pickPath(program, 'VariableDeclarator');
-    const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
-    const ctx = { scope: path.scope, adapter, path };
-    const before = JSON.stringify(path.node.init);
-    destructureProbePlan(path.node.init, resolvePure, ctx);
-    const plan = destructureProbePlan(path.node.init, resolvePure, ctx);
-    check(`${ label }/guarded value`, plan?.kind, 'value');
-    check(`${ label }/pattern still owes its read`, plan.readsSource, false);
-    check(`${ label }/one branch effect`, plan.alternateEffects.length, 1);
-    check(`${ label }/consumed source effect`, plan.consumed.includes(plan.alternateEffects[0]), true);
-    check(`${ label }/source root fact`, plan.test.source.root.pure.entry, 'globalThis');
-    check(`${ label }/ignored question leaves source intact`, JSON.stringify(path.node.init), before);
-  });
-runBoth('discarded alias keeps the whole source frame',
-  'const held = globalThis.window; const value = (effect(), held.Array);', (parser, program, label) => {
+runBoth('discarded initializer live key facts', 'const value = globalThis.window?.[(effect(), "Array")];', (parser, program, label) => {
+  const path = parser.pickPath(program, 'VariableDeclarator');
+  const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
+  const ctx = { scope: path.scope, adapter, path };
+  const before = JSON.stringify(path.node.init);
+  destructureProbePlan(path.node.init, resolvePure, ctx);
+  const plan = destructureProbePlan(path.node.init, resolvePure, ctx);
+  check(`${ label }/guarded value`, plan?.kind, 'value');
+  check(`${ label }/pattern still owes its read`, plan.readsSource, false);
+  check(`${ label }/one branch effect`, plan.alternateEffects.length, 1);
+  check(`${ label }/consumed source effect`, plan.consumed.includes(plan.alternateEffects[0]), true);
+  check(`${ label }/source root fact`, plan.test.source.root.pure.entry, 'globalThis');
+  check(`${ label }/ignored question leaves source intact`, JSON.stringify(path.node.init), before);
+});
+runBoth(
+  'discarded alias keeps the whole source frame',
+  'const held = globalThis.window; const value = (effect(), held.Array);',
+  (parser, program, label) => {
     const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'value');
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     const plan = discardedInitProbePlan(path.node.init, resolvePure, { scope: path.scope, adapter, path });
@@ -201,7 +206,8 @@ runBoth('discarded alias keeps the whole source frame',
     const node = { type: 'Identifier', name: 'probe' };
     check(`${ label }/source includes its prefix`, plan.source, path.node.init);
     check(`${ label }/prefix remains ahead of the probe`, directClaimProbeEffects({ decision: plan, node }, [effect])[0], effect);
-  });
+  },
+);
 for (const [source, children, root] of [
   ['const value = globalThis.window;', [], 'globalThis'],
   ['const value = (before(), globalThis.window);', ['CallExpression'], 'globalThis'],
@@ -234,14 +240,19 @@ for (const init of [
     const rendered = renderClaimProbe(plan, { injectImport: name => name });
     check(`${ label }/${ query.name }/store survives`, unwrapRuntimeExpr(rendered).type, 'AssignmentExpression');
     check(`${ label }/${ query.name }/no repeated effect`, JSON.stringify(rendered).match(/"name":"effect"/g)?.length, 1);
-    check(`${ label }/${ query.name }/no separate store replay`,
-      directClaimProbeEffects({ decision: plan, node: identifier('probe') }, [path.node.init]).length, 1);
+    check(
+      `${ label }/${ query.name }/no separate store replay`,
+      directClaimProbeEffects({ decision: plan, node: identifier('probe') }, [path.node.init]).length,
+      1,
+    );
   }
   check(`${ label }/query preserves source`, JSON.stringify(path.node), before);
 });
 
-runBoth('root sequence outside a guarded key',
-  'const value = ((before(), globalThis.window)?.[(key(), "Array")]).of;', (parser, program, label) => {
+runBoth(
+  'root sequence outside a guarded key',
+  'const value = ((before(), globalThis.window)?.[(key(), "Array")]).of;',
+  (parser, program, label) => {
     const path = parser.pickPath(program, 'VariableDeclarator');
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     const plan = directClaimProbePlan(path.node.init, resolvePure, { scope: path.scope, adapter, path });
@@ -250,7 +261,8 @@ runBoth('root sequence outside a guarded key',
     check(`${ label } root before test`, plan.prefix[0], before);
     check(`${ label } only the computed key in the live arm`, plan.alternateEffects.length, 1);
     check(`${ label } key identity`, plan.alternateEffects[0], key);
-  });
+  },
+);
 
 for (const [read, ownsRead] of [
   ['(effect(), globalThis).window.Array.of', true],
@@ -269,8 +281,11 @@ for (const [read, ownsRead] of [
   const firstRead = parser.pickPath(program, 'MemberExpression', item => item.node.property.name === 'Array').node;
   check(`${ label }/retains the first property above window`, plan.retained[0], firstRead);
   check(`${ label }/effects stay in their source slot`, plan.test.source.source, firstRead);
-  check(`${ label }/foreign effect does not justify retaining the read`,
-    effectfulClaimReadProbe(path.node.init, [identifier('foreign')], resolvePure, ctx), null);
+  check(
+    `${ label }/foreign effect does not justify retaining the read`,
+    effectfulClaimReadProbe(path.node.init, [identifier('foreign')], resolvePure, ctx),
+    null,
+  );
 });
 
 for (const [init, needsRead] of [
@@ -290,24 +305,38 @@ for (const [receiver, needsRead] of [
   ['(tick(), first = held).self', true],
   ['(first = held)?.self', false],
   ['(first = globalThis).self', false],
-]) runBoth(`stored alias read/${ receiver }`,
-  `const held = globalThis.window; let first, second; const value = ${ receiver };`, (parser, program, label) => {
+]) runBoth(
+  `stored alias read/${ receiver }`,
+  `const held = globalThis.window; let first, second; const value = ${ receiver };`,
+  (parser, program, label) => {
     const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'value');
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     check(`${ label }/owes read`, aliasRootedReadMayThrow(path.node.init, resolvePure, { scope: path.scope, path, adapter }), needsRead);
-  });
+  },
+);
 
 for (const [receiver, accepted] of [['held.self', false], ['globalThis.self', true]]) {
-  runBoth(`stored navigation/${ receiver }`,
-    `const held = globalThis.window; let saved; const value = saved = ${ receiver };`, (parser, program, label) => {
+  runBoth(
+    `stored navigation/${ receiver }`,
+    `const held = globalThis.window; let saved; const value = saved = ${ receiver };`,
+    (parser, program, label) => {
       const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'value');
       const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
       const before = JSON.stringify(path.node.init);
-      check(`${ label }/plan owns the stored value`, !!planProvenNavGuardCollapse({
-        rootNode: path.node.init, scope: path.scope, path, adapter, resolvePure,
-      }), accepted);
+      check(
+        `${ label }/plan owns the stored value`,
+        !!planProvenNavGuardCollapse({
+          rootNode: path.node.init,
+          scope: path.scope,
+          path,
+          adapter,
+          resolvePure,
+        }),
+        accepted,
+      );
       check(`${ label }/query does not change the source`, JSON.stringify(path.node.init), before);
-    });
+    },
+  );
 }
 
 // Call and store roots keep a served constructor leaf on stripped targets too.

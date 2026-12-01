@@ -39,7 +39,10 @@ try {
         else if (name === 'object') checkTruthy(`${ name }/${ phase }/type pattern`, /as\s*\(\{\s*value\s*\}/.test(output));
       }
       const lowered = await transformAsync(output, {
-        configFile: false, babelrc: false, filename: 'params.ts', plugins: [require.resolve('@babel/plugin-transform-typescript')],
+        configFile: false,
+        babelrc: false,
+        filename: 'params.ts',
+        plugins: [require.resolve('@babel/plugin-transform-typescript')],
       });
       const file = join(dir, `case-${ fileIndex++ }.mjs`);
       await writeFile(file, lowered.code);

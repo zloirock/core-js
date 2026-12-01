@@ -44,7 +44,8 @@ QUnit.test('destructuring: a throwing getter does not run its default or later k
   let caught;
   try {
     const { at: read = (events.push('default'), Array.from), [(events.push('key'), 'other')]: other } = {
-      get at() { events.push('get'); throw failure; }, other: 3,
+      get at() { events.push('get'); throw failure; },
+      other: 3,
     };
     events.push(read, other);
   } catch (error) { caught = error; }

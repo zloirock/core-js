@@ -268,7 +268,12 @@ import {
 // keep a logical over known library surfaces; an opaque operand still bars extraction.
 // readSite supplies the scope of source nodes borrowed from another evaluation frame.
 export function planSelectingExtraction({
-  receiver, kind, object = null, soleBinding = false, nested = false, keepsReceiver = false,
+  receiver,
+  kind,
+  object = null,
+  soleBinding = false,
+  nested = false,
+  keepsReceiver = false,
 }, ctx) {
   let selecting = peelTransparentExpr(receiver);
   const captured = isChainAssignment(selecting);
@@ -368,12 +373,23 @@ export function liveDestructureDefault(value, kind) {
 // locating the live path and registering the replacement remain native. A paired slot minted
 // by this pass already holds its ponyfill value and must not be mirrored again.
 export function planDestructureInstanceSynth({
-  path, receiverPath, pureResult, adapter, resolvePure, resolveNodeType, toHint, isOwnPassBinding = null,
+  path,
+  receiverPath,
+  pureResult,
+  adapter,
+  resolvePure,
+  resolveNodeType,
+  toHint,
+  isOwnPassBinding = null,
 }) {
   const receiver = receiverPath?.node;
   if (!receiver || !propBindingIdentifier(path.node.value) || (receiver.type === 'Identifier' && isOwnPassBinding?.(receiver.name))
     || !paramDefaultInstanceSynthAllowed({
-      objectPatternNode: path.parentPath.node, receiverNode: receiver, scope: path.scope, adapter, path,
+      objectPatternNode: path.parentPath.node,
+      receiverNode: receiver,
+      scope: path.scope,
+      adapter,
+      path,
       resolvePure: meta => resolvePure(meta, path),
     })) return null;
   if (instanceSynthCrossesParameterWork(path, receiverPath, adapter)) return null;
@@ -381,7 +397,13 @@ export function planDestructureInstanceSynth({
   if (!key) return null;
   const { lookupKey } = resolveSynthKeys({ node: path.node, scope: path.scope, adapter, path });
   const pure = refineInstanceEntryByReceiver({
-    pureResult, key: lookupKey, receiverPath, resolveNodeType, toHint, resolvePure, path,
+    pureResult,
+    key: lookupKey,
+    receiverPath,
+    resolveNodeType,
+    toHint,
+    resolvePure,
+    path,
   });
   return { key, entry: pure.entry, hintName: pure.hintName };
 }
@@ -390,7 +412,11 @@ export function planDestructureInstanceSynth({
 // an instance dispatch still needs the live default guard. Typeless receivers keep the generic
 // dispatch, but an instance of a substituted constructor already reads its ponyfill prototype.
 function nestedDefaultHopPure({ defaultPath, receiverPath, path }, {
-  adapter, resolvePure, resolveNodeType, toHint, hasSubstitutedConstructor,
+  adapter,
+  resolvePure,
+  resolveNodeType,
+  toHint,
+  hasSubstitutedConstructor,
 }) {
   const outerProp = defaultPath?.parentPath;
   const keyNode = isPropertyNode(outerProp?.node) && !outerProp.node.computed ? outerProp.node.key : null;
@@ -448,7 +474,9 @@ export function shouldMirrorNestedDestructureDefault({ path, receiverPath, kind 
   if (defaultPath?.node?.type !== 'AssignmentPattern' || defaultPath.node.left !== pattern
     || namedDefaultReceiver(defaultPath.node.right)) return false;
   return (kind === 'instance' && pattern.properties.length > 1 && hopPatternLeafClaims({
-    pattern, resolvePure: ctx.resolvePure, keyCtx: { scope: path.scope, adapter: ctx.adapter, path },
+    pattern,
+    resolvePure: ctx.resolvePure,
+    keyCtx: { scope: path.scope, adapter: ctx.adapter, path },
   })) || destructureAssignmentValueIsCaptured(path)
     || !nestedDefaultHasExtraction({ defaultPath, receiverPath, path, kind }, ctx);
 }
@@ -541,8 +569,11 @@ function planNestedAssignmentReceiver({ path, assignment, entry, pending = false
   if (pending && direct) return direct;
   const surface = pending && peelTransparentExpr(assignment.right)?.type === 'ObjectExpression'
     ? resolveNestedNavDispatch(path, { adapter, resolvePure }).dispatch : null;
-  if (surface?.kind === 'surface' && surface.root && dispatchMayReadNav(path, surface.node,
-    { isOwnAlias, adapter, allowOptionalHops: surface.allowOptionalHops })) {
+  if (surface?.kind === 'surface' && surface.root && dispatchMayReadNav(
+    path,
+    surface.node,
+    { isOwnAlias, adapter, allowOptionalHops: surface.allowOptionalHops },
+  )) {
     return { kind: 'receiver', node: surface.root, keys: surface.keys, rebind: true };
   }
   // Pending residual anchors can serve leaf siblings and built-in surfaces. A slot default
@@ -593,8 +624,11 @@ function planNestedAssignmentReceiver({ path, assignment, entry, pending = false
   // Only a generated alias may be saved across pending root rewrites. A rendered nav may
   // also read a proven surface, or a surface whose residual the extraction consumes whole.
   if (fallback && (carried || (!pending && isReReferenceableReceiver(fallback))
-    || isReReadableSurfaceNav(fallback, name => !!injectorState?.getBindingInfo?.(name),
-      { ownAliasRoot: pending, allowOptionalHops: !pending, ctx })
+    || isReReadableSurfaceNav(
+      fallback,
+      name => !!injectorState?.getBindingInfo?.(name),
+      { ownAliasRoot: pending, allowOptionalHops: !pending, ctx },
+    )
     || (!pending && consumedAssignmentSlotDropsNav(path, isOwnAlias, ctx) && isInstanceSurfaceNav(fallback, surfaceOptions)))) {
     return pending ? { kind: 'receiver', node: fallback, keys: [], rebind: true } : direct;
   }
@@ -609,7 +643,14 @@ function planNestedAssignmentReceiver({ path, assignment, entry, pending = false
 // The product owns the base, prefix, default and initializer read. It imports nothing and
 // borrows source slots; a deferred render can refresh the root but cannot resolve it again.
 export function planNestedDeclarationReceiver({
-  path, receiver, keys, entry, typedChain = null, read = null, guardCtx = null, captured = false,
+  path,
+  receiver,
+  keys,
+  entry,
+  typedChain = null,
+  read = null,
+  guardCtx = null,
+  captured = false,
 }, { adapter, isOwnAlias, injectorState, resolveGlobalPolyfill, resolveStaticPolyfill }) {
   if (!receiver || !keys?.length) return null;
   const ctx = { scope: path.scope, path, adapter };
@@ -631,7 +672,11 @@ export function planNestedDeclarationReceiver({
     });
     if (ref?.static) return { pure: ref.pure, keys: [], carriesInit: false };
     const base = resolvePassthroughRef({
-      keyPath: headKeys, receiverName: rootName, receiverIsProxy: true, resolveGlobalPolyfill, adapter,
+      keyPath: headKeys,
+      receiverName: rootName,
+      receiverIsProxy: true,
+      resolveGlobalPolyfill,
+      adapter,
     });
     const hops = pristineProxyHopTail(keys, adapter, null, true);
     if (!symbolLeaf && !typedChain && !isInstanceSurfaceNav(hops.reduce(memberFromKeyName, identifier('_')))) return null;
@@ -699,18 +744,33 @@ export function planNestedDeclarationReceiver({
 // not grant a second read. Host placement, claimed hops and pure bases retain their own
 // shared gates. The result decides the twin, split and memo without changing the tree.
 export function planNestedLeafTwin({ path, sourceLeafCount, queuedReceiverRead = null }, {
-  adapter, resolvePure, resolveGlobalPolyfill, resolveStaticPolyfill, isOwnAlias,
+  adapter,
+  resolvePure,
+  resolveGlobalPolyfill,
+  resolveStaticPolyfill,
+  isOwnAlias,
 }) {
   if (patternSlotTarget(path.node.value)?.type !== 'Identifier') return null;
   const ctx = { scope: path.scope, path, adapter };
-  const options = { soleSlots: true, allowLeafSiblings: true, allowSlotDefault: true,
-    siblingLevels: true, adapter, allowAssignmentHost: true, captureReceiver: true };
+  const options = {
+    soleSlots: true,
+    allowLeafSiblings: true,
+    allowSlotDefault: true,
+    siblingLevels: true,
+    adapter,
+    allowAssignmentHost: true,
+    captureReceiver: true,
+  };
   function owed(walk, host) {
     const leaves = walk.leafPattern?.node?.properties ?? [];
     return (leaves.length > 1 || sourceLeafCount > 1
       || leaves.some(item => !isRestProperty(item) && computedKeyHasSideEffects(item, ctx)))
       && walk.keys.length > 0 && (!host.forInit || !leafPatternHoldsClaimedHop({
-      leafPattern: walk.leafPattern, claimProp: path.node, scope: path.scope, adapter, resolvePure,
+      leafPattern: walk.leafPattern,
+      claimProp: path.node,
+      scope: path.scope,
+      adapter,
+      resolvePure,
     }));
   }
   const walk = resolveNestedReceiverChain(path, options);
@@ -734,8 +794,14 @@ export function planNestedLeafTwin({ path, sourceLeafCount, queuedReceiverRead =
   const host = planNestedLeafHost(walk, statement);
   if (!host || !owed(walk, host)) return null;
   const binding = adapter.getBinding({ scope: path.scope, name: walk.root.name, path, read: walk.root });
-  const base = resolveNestedReceiverBase({ rootName: walk.root.name, keys: walk.keys, binding,
-    adapter, resolveGlobalPolyfill, resolveStaticPolyfill });
+  const base = resolveNestedReceiverBase({
+    rootName: walk.root.name,
+    keys: walk.keys,
+    binding,
+    adapter,
+    resolveGlobalPolyfill,
+    resolveStaticPolyfill,
+  });
   // A constructor's pure residual and a claimed static level keep their existing routes.
   if (!base || base.pure) return null;
   const builtInRoot = isBuiltInSurfaceNav(unwrapRuntimeExpr(declarator.node.init ?? declarator.node.right), { ctx, isOwnAlias });
@@ -752,8 +818,18 @@ export function planNestedLeafTwin({ path, sourceLeafCount, queuedReceiverRead =
   // a typed root without that sequence keeps its assertion for re-detection.
   const { prefix, tail } = assignment && node.type === 'SequenceExpression'
     ? peelNestedSequenceExpressions(node) : { prefix: [], tail: node };
-  return { kind: assignment ? 'assignment' : 'declaration', declarator, leafPattern, walk, host, split,
-    receiver: { node: tail, keys: base.path }, prefix, slotDefault: walk.slotDefault, memo };
+  return {
+    kind: assignment ? 'assignment' : 'declaration',
+    declarator,
+    leafPattern,
+    walk,
+    host,
+    split,
+    receiver: { node: tail, keys: base.path },
+    prefix,
+    slotDefault: walk.slotDefault,
+    memo,
+  };
 }
 
 // A discarded literal assignment can hand its paired slot to the same flat channel.
@@ -800,7 +876,9 @@ export function partitionDestructureReads(reads, frameOf, { grouped = false } = 
 // Records keep their native payload; source/sourceProps or sourceAt retain the original
 // slot. Unowned initializer products lead only THIS source group, not unrelated siblings.
 export function orderDestructureParts(partition, residuals, {
-  sourceProps = null, captured = false, initRuns = false,
+  sourceProps = null,
+  captured = false,
+  initRuns = false,
 } = {}) {
   const { before, after, keyFirst, initializers = [] } = partition;
   const reads = [...before, ...after];
@@ -835,8 +913,10 @@ export function initializerEffectParts(initNode) {
   if (init?.type === 'AssignmentExpression') return { prefix: [init], tail: peelChainRootValue(init) };
   if (init?.type !== 'SequenceExpression') return null;
   const { prefix, tail } = peelNestedSequenceExpressions(init);
-  return { prefix: peelTransparentExpr(tail)?.type === 'AssignmentExpression' ? [...prefix, tail] : prefix,
-    tail: peelChainRootValue(init) };
+  return {
+    prefix: peelTransparentExpr(tail)?.type === 'AssignmentExpression' ? [...prefix, tail] : prefix,
+    tail: peelChainRootValue(init),
+  };
 }
 
 // Source navigation behind an initializer prefix. Whole-pattern reads can carry the
@@ -881,9 +961,17 @@ export function planInitializerNavigation({ init, prop, kind, entry, keys, sourc
 // Counts refer to the source readers at this boundary, not all bindings in the declaration.
 // The two callbacks are read-only facts and are asked only if their branch needs them.
 export function planInitializerCarrier({
-  readCount = 1, inline = true, residual = false, prefix = false, repeatable = false,
-  forInit = false, statement = true, bodyless = false, liftStatement = statement,
-  consumesPattern = () => false, precedersPure = () => true,
+  readCount = 1,
+  inline = true,
+  residual = false,
+  prefix = false,
+  repeatable = false,
+  forInit = false,
+  statement = true,
+  bodyless = false,
+  liftStatement = statement,
+  consumesPattern = () => false,
+  precedersPure = () => true,
 }) {
   if (!residual) {
     if (inline && (readCount === 1 || forInit || !statement)) return 'dispatch';
@@ -1069,8 +1157,10 @@ export function planForInitSink(init, ctx, { probe = null, dropReceiver = false,
     if (reads.some(read => read.chain?.length)) {
       const sink = consumedInitSink(init);
       if (!sink.writes && reads.every(read => !read.readsReceiver)) {
-        return planDiscardedInitPlacement(planDiscardedInit(init, ctx, probe, { dropReceiver }, reads).effects,
-          { readCount: reads.length, forInit: true });
+        return planDiscardedInitPlacement(
+          planDiscardedInit(init, ctx, probe, { dropReceiver }, reads).effects,
+          { readCount: reads.length, forInit: true },
+        );
       }
       const prefix = sink.writes ? sink.effects : reads.length === 1 && reads[0].carriesPrefix
         ? observablePrefixElements(forInitSESinkParts({ init, id: reads[0].declarator?.id }, true)?.prefix ?? [], ctx) : [];
@@ -1162,7 +1252,10 @@ function collapseLogicalInitOperand({ init, scope, adapter, path, resolveGlobalP
   const leftName = resolveObjectName({ objectNode: left, scope, adapter, path });
   return {
     value: leftName && leftName === resolveObjectName({
-      objectNode: unwrapExpressionChain(init.right), scope, adapter, path,
+      objectNode: unwrapExpressionChain(init.right),
+      scope,
+      adapter,
+      path,
     }) ? left : null,
     dropped: true,
   };
@@ -1336,7 +1429,9 @@ export function peelArrayWrapperPair({ pattern, init, scope = null, adapter = nu
       // followed value is EFFECTIVE - the alias's own paren / cast / sequence spelling evaluates at
       // ITS declaration, so only the value flows here
       const followed = followConstIdentifierInit({
-        node: effectiveInit, readNode, ctx: { scope, adapter, path, resolveKey: sharedResolveKey },
+        node: effectiveInit,
+        readNode,
+        ctx: { scope, adapter, path, resolveKey: sharedResolveKey },
       });
       // a dereferenced alias is only as good as its SLOTS: a container this file writes into, or
       // lets escape, may no longer hold what its literal spelled, and the level below binds a
@@ -1379,8 +1474,12 @@ export function peelArrayWrapperPair({ pattern, init, scope = null, adapter = nu
       // to decide - so it commits an empty trailing list and rides the same level bookkeeping
       // the hop key through the CONSUMING canon: a bound computed key folds to the slot it names
       // (`{ [k]: { Map } }` with `const k = 'w'`), the way the other leg's consume already read it
-      const paired = objectHopPairedValue(effectiveInit, consumableHopSlotName(hopProp, hopKeyCtx), dereferenced,
-        adapter ? { scope, adapter, path } : null);
+      const paired = objectHopPairedValue(
+        effectiveInit,
+        consumableHopSlotName(hopProp, hopKeyCtx),
+        dereferenced,
+        adapter ? { scope, adapter, path } : null,
+      );
       if (!paired || (paired.read && !yieldedSlotValue(paramArgs, paired.read))) return done(pattern, init);
       if (paired.survives || hopRest) wrapperSurvives = true;
       // an OBJECT hop level holds its child at the property its key names, not at an element: the
@@ -1439,7 +1538,10 @@ function objectHopPairedValue(objectNode, key, dereferenced, keyCtx) {
   // guaranteed realm name): the value canon that every seal-aware channel asks answers here too, so
   // the level pairs with the nav the way the walk already resolves it for a static claim
   if (receiverCarriesLiveOptional(read) && (!keyCtx || navValueCanShortCircuit(
-    unwrapRuntimeExpr(read), ({ name }) => resolveBuiltIn({ kind: 'global', name }), keyCtx))) return null;
+    unwrapRuntimeExpr(read),
+    ({ name }) => resolveBuiltIn({ kind: 'global', name }),
+    keyCtx,
+  ))) return null;
   // ... and a value the level SELECTS between arms is not one value to pair with: which arm answers
   // is the selecting-receiver channel's question, asked where the source wrote the branch
   // ... EXCEPT the defensive realm default, where nothing selects: a guaranteed realm name is an
@@ -1470,7 +1572,9 @@ function objectHopPairedValue(objectNode, key, dereferenced, keyCtx) {
   const seqPrefixOwed = !!readTail && readPrefix.some(expression => mayHaveSideEffects(expression, keyCtx))
     && readTail.type === 'Identifier' && POSSIBLE_GLOBAL_OBJECTS.has(readTail.name);
   return {
-    match, read: realmNamed ?? read, survives: seqPrefixOwed || objectLiteralHoldsObservable(objectNode, match, keyCtx),
+    match,
+    read: realmNamed ?? read,
+    survives: seqPrefixOwed || objectLiteralHoldsObservable(objectNode, match, keyCtx),
   };
 }
 
@@ -1491,8 +1595,7 @@ export function leafCarriesOwnClaim({ leaf, receiver, resolvePure, keyCtx, folds
     : plainSynthKeyName(leaf.key);
   if (key === null) return true;
   const { object, placement } = receiver;
-  return !!resolvePure({ kind: 'property', object, key, placement },
-    placement === 'prototype' ? null : keyCtx.path);
+  return !!resolvePure({ kind: 'property', object, key, placement }, placement === 'prototype' ? null : keyCtx.path);
 }
 
 // does a hop's pattern (its default's target included) hold a leaf with a claim of its own - by key
@@ -1501,7 +1604,10 @@ export function leafCarriesOwnClaim({ leaf, receiver, resolvePure, keyCtx, folds
 // raw off the result, and the funnel keeps the leaf native under an instance hop anyway
 export function hopPatternLeafClaims({ pattern, resolvePure, keyCtx }) {
   return pattern?.type === 'ObjectPattern' && pattern.properties.some(leaf => !isRestProperty(leaf) && leafCarriesOwnClaim({
-    leaf, receiver: { object: undefined, placement: 'prototype' }, resolvePure, keyCtx,
+    leaf,
+    receiver: { object: undefined, placement: 'prototype' },
+    resolvePure,
+    keyCtx,
   }));
 }
 
@@ -1514,7 +1620,12 @@ function leafPatternHoldsClaimedHop({ leafPattern, claimProp, scope, adapter, re
     const hopPattern = slot.node?.type === 'AssignmentPattern' ? slot.get('left') : slot;
     return hopPattern.node?.type === 'ObjectPattern' && hopPattern.get('properties').some(leaf => {
       const { meta } = isPropertyNode(leaf.node) ? destructurePropLeafMeta({
-        prop: leaf.node, objectPattern: hopPattern, scope, path: hopPattern, adapter, resolvePure,
+        prop: leaf.node,
+        objectPattern: hopPattern,
+        scope,
+        path: hopPattern,
+        adapter,
+        resolvePure,
       }) : {};
       return !!meta && !!resolvePure(meta, hopPattern);
     });
@@ -1578,7 +1689,12 @@ function hasExtractions(planNode) {
 // the bare `resolveBuiltIn` instance pre-filter is required: a pathless `resolvePure` crashes on
 // `enhanceMeta`'s member-like check for instance resolutions
 export function resolvePolyfillableStaticProp({
-  prop, receiverName, resolvePure, isDisabled = null, keyName = null, allowPattern = false,
+  prop,
+  receiverName,
+  resolvePure,
+  isDisabled = null,
+  keyName = null,
+  allowPattern = false,
 }) {
   if (isDisabled?.(prop)) return null;
   // caller may pre-resolve a scope-aware key (an Identifier computed key `[K]` folds to its binding
@@ -1620,8 +1736,12 @@ export function symbolIteratorInstanceLeaf({ value, resolvePure, isDisabled, key
   if (!bound) return null;
   const pure = resolvePure({ kind: 'property', object: 'function', key, placement: 'prototype' });
   return pure?.kind === 'instance'
-    ? { localName: bound.name, instanceEntry: pure.entry, instanceHint: pure.hintName,
-      defaultPattern: leaf.value.type === 'AssignmentPattern' ? leaf.value : null } : null;
+    ? {
+      localName: bound.name,
+      instanceEntry: pure.entry,
+      instanceHint: pure.hintName,
+      defaultPattern: leaf.value.type === 'AssignmentPattern' ? leaf.value : null,
+    } : null;
 }
 
 // the KEY a full-consume throw probe re-reads off the guarded PROBED value: native
@@ -1776,7 +1896,10 @@ function arrayReadingPropPlan(propPath, {
     if (hopLevels.some(level => level.pattern.properties.length !== 1)) return { kind: 'verbatim', prop };
     // A folded name can still throw before initialization; a native capture retains that key read.
     const keyNeedsCapture = walk.climbed.some(level => level.prop?.computed && resolveStringKey({
-      node: level.prop.key, computed: true, ...ctx, bailOnSideEffectKey: true,
+      node: level.prop.key,
+      computed: true,
+      ...ctx,
+      bailOnSideEffectKey: true,
     }) === null);
     const sharedLeaf = capturedRoot && leaf.parentPath.node.properties.length > 1;
     const keyedCapture = (keyNeedsCapture || sharedLeaf) && capturedRoot
@@ -1838,11 +1961,21 @@ function arrayReadingPropPlan(propPath, {
   // method must still be distinguished when the property is read.
   if (guardStatic && !rest && !nativeKey && receiver && meta?.fromFallback && pure?.kind === 'static') {
     const narrow = planGuardedStaticNarrow({
-      memberNode: memberFromKeyName(receiver, meta.key), parent: null, path: propPath, adapter, resolvePure,
+      memberNode: memberFromKeyName(receiver, meta.key),
+      parent: null,
+      path: propPath,
+      adapter,
+      resolvePure,
       meta: { key: meta.key, guardedAliasHint: meta.object, guardOnly: true, captureGuardReceiver: true },
     });
     if (narrow && !narrow.bail) return { kind: 'consumed', prop, extractions: [{
-      kind: 'static', narrow, key: meta.key, targetNode, localName: targetNode.name, receiver, prop,
+      kind: 'static',
+      narrow,
+      key: meta.key,
+      targetNode,
+      localName: targetNode.name,
+      receiver,
+      prop,
       defaultNode: prop.value.type === 'AssignmentPattern' ? prop.value.right : null,
     }] };
   }
@@ -1979,10 +2112,16 @@ function keyedArrayAssignmentPlan(path, arrayRoot, keyedCapture, { adapter, reso
   const bodyless = statement && isBodylessStatementSlot(statement.parentPath?.node, statement.node);
   const claim = statement && (bodyless || statementListOf(statement.parentPath?.node))
     && firstPatternProp(arrayRoot, candidate => arrayReadingPropPlan(candidate, {
-      adapter, resolvePure, isDisabledProp, isClaimedProp, defaults: false,
+      adapter,
+      resolvePure,
+      isDisabledProp,
+      isClaimedProp,
+      defaults: false,
     })?.kind === 'consumed');
   return claim ? {
-    pattern: path.node.left, extractions: [], array: { assignment: true, statement: statement.node, bodyless, keyedCapture },
+    pattern: path.node.left,
+    extractions: [],
+    array: { assignment: true, statement: statement.node, bodyless, keyedCapture },
   } : null;
 }
 
@@ -1994,8 +2133,12 @@ function positionalArrayDestructurePlan({ path, adapter, resolvePure, isDisabled
   const pattern = assignment ? path.node.left : path.node.id;
   const { init, level: arrayRoot, keyed, keyedCapture } = positionalArrayRoot(path, { adapter, resolvePure }) ?? {};
   if (!arrayRoot) return null;
-  const capture = assignment && keyedArrayAssignmentPlan(path, arrayRoot, keyedCapture,
-    { adapter, resolvePure, isDisabledProp, isClaimedProp });
+  const capture = assignment && keyedArrayAssignmentPlan(
+    path,
+    arrayRoot,
+    keyedCapture,
+    { adapter, resolvePure, isDisabledProp, isClaimedProp },
+  );
   if (capture) return capture;
   const slots = [];
   const capturedSlots = new Set();
@@ -2051,7 +2194,16 @@ function positionalArrayDestructurePlan({ path, adapter, resolvePure, isDisabled
       continue;
     }
     const interleaved = interleavedIteratorClaimPlan({
-      assignment, position, arrayRoot, element, propPath, pattern, init, path, leafPlans, adapter,
+      assignment,
+      position,
+      arrayRoot,
+      element,
+      propPath,
+      pattern,
+      init,
+      path,
+      leafPlans,
+      adapter,
     });
     if (interleaved || resolveNestedReceiverNode(propPath, { adapter })) return interleaved;
     const surface = resolveNestedReceiverNode(propPath, { allowSePeeledFragment: true, allowNavSegments: true, adapter });
@@ -2137,7 +2289,10 @@ function positionalArrayDestructurePlan({ path, adapter, resolvePure, isDisabled
         pattern,
         init,
         elements: elements.map(element => ({
-          pattern: element.node, defaultValue: element.defaultValue, index: element.index, path: element.path,
+          pattern: element.node,
+          defaultValue: element.defaultValue,
+          index: element.index,
+          path: element.path,
         })),
         keyed,
       },
@@ -2579,8 +2734,10 @@ function pairedArrayDestructurePlan({ path, adapter, resolvePure, isDisabledProp
       init.elements[index] = sourceElements[index];
       elements.push({ kind: 'verbatim', node: sourcePath.node, index, children });
     } else {
-      const residual = { ...element,
-        properties: children.filter(item => item.kind === 'verbatim' || item.sentinel).map(item => item.prop) };
+      const residual = {
+        ...element,
+        properties: children.filter(item => item.kind === 'verbatim' || item.sentinel).map(item => item.prop),
+      };
       elements.push({
         kind: 'rebuilt',
         node: element,
@@ -2753,8 +2910,11 @@ export function residualAnchorSurface(initNode, { adapter, injectorState, path =
   const ctx = { adapter, injectorState, scope: path?.scope, path };
   // A source store retains the nullable value as well as its effects. Its whole value
   // must feed the residual read; replaying the store before a constructor loses the throw.
-  if (stored?.operator === '=' && proxyReceiverValueCanBeUndefined(tail,
-    ({ name }) => resolveGlobalPolyfill(name), ctx)) return { init, tail: init, shape: 'guard' };
+  if (stored?.operator === '=' && proxyReceiverValueCanBeUndefined(
+    tail,
+    ({ name }) => resolveGlobalPolyfill(name),
+    ctx,
+  )) return { init, tail: init, shape: 'guard' };
   // An alias probe reads the initializer, not the constructor below it. Keep that
   // receiver live until the anchor adds its member and chooses the pure constructor.
   const probe = discardedInitProbePlan(tail, ({ name }) => resolveGlobalPolyfill(name), ctx);
@@ -2797,7 +2957,8 @@ function patternHasPolyfillableDefault(node) {
     }
     case 'ArrayPattern': return node.elements.some(patternHasPolyfillableDefault);
     case 'ObjectPattern': return node.properties.some(prop => patternHasPolyfillableDefault(
-      isRestProperty(prop) ? prop.argument : prop.value));
+      isRestProperty(prop) ? prop.argument : prop.value,
+    ));
     default: return false;
   }
 }
@@ -2830,7 +2991,12 @@ export function planResidualAnchorHop({
   const inner = prop && patternSlotTarget(prop.value);
   if (inner?.type !== 'ObjectPattern' || !inner.properties.length) return null;
   const key = keyName ? keyName(prop) : propertyKeyName(prop) ?? (prop.computed && path ? sharedResolveKey({
-    node: prop.key, computed: true, scope: path.scope, adapter, path, bailOnSideEffectKey: true,
+    node: prop.key,
+    computed: true,
+    scope: path.scope,
+    adapter,
+    path,
+    bailOnSideEffectKey: true,
   }) : null);
   if (typeof key !== 'string') return null;
   const proxy = POSSIBLE_GLOBAL_OBJECTS.has(key);
@@ -2859,23 +3025,39 @@ export function planResidualAnchorHop({
     memberNode: memberFromKeyName(guardedSource.tail, key),
     parent: null,
     pattern: inner,
-    path, adapter, resolvePure,
+    path,
+    adapter,
+    resolvePure,
     meta: { key, guardedAliasHint: receiver, captureGuardReceiver: true, guardOnly: true },
   }) : null;
   const probeNarrow = probe && resolvePure && planGuardedStaticNarrow({
     memberNode: renderAliasHeldProbeRead(probe.aliasProbe, probe.aliasProbe.object, node => node),
-    parent: null, path, adapter, resolvePure,
+    parent: null,
+    path,
+    adapter,
+    resolvePure,
     meta: { key: probe.aliasProbe.key, guardedAliasHint: receiver, captureGuardReceiver: true, guardOnly: true },
   });
   // The alias read is itself a realm member. Apply the same identity choice now,
   // so reparsing the anchor does not discover another claim or erase a stored holder's throw.
-  const probeRead = probeNarrow && !probeNarrow.bail ? { ...probe, narrow: probeNarrow,
-    capture: claimProbeSourceSlot(probeNarrow.captureReceiver ?? probeNarrow.recvIdent,
-      resolvePure, { path, scope: path?.scope, adapter }) } : probe;
-  return { kind: 'ctor', prop, key, pattern: inner, pure, mutated, restPure,
+  const probeRead = probeNarrow && !probeNarrow.bail ? {
+    ...probe,
+    narrow: probeNarrow,
+    capture: claimProbeSourceSlot(probeNarrow.captureReceiver ?? probeNarrow.recvIdent, resolvePure, { path, scope: path?.scope, adapter }),
+  } : probe;
+  return {
+    kind: 'ctor',
+    prop,
+    key,
+    pattern: inner,
+    pure,
+    mutated,
+    restPure,
     probe: probeRead,
     defaultValue: guarded && prop.value.type === 'AssignmentPattern' ? prop.value.right : null,
-    narrow: narrow?.bail ? null : narrow, prefix: narrow && !narrow.bail ? guardedSource.prefix : [] };
+    narrow: narrow?.bail ? null : narrow,
+    prefix: narrow && !narrow.bail ? guardedSource.prefix : [],
+  };
 }
 
 // Plan instance reads from an array host, or a direct declaration/assignment over a realm or constructor.
@@ -3010,7 +3192,13 @@ export function buildNestedDestructurePlan({
     if (!isPropertyNode(prop)) return null;
     return prop.computed
       ? sharedResolveKey({
-        node: prop.key, computed: true, scope, adapter, path, bailOnSideEffectKey: !keepsKey, keepsKeyNode: keepsKey,
+        node: prop.key,
+        computed: true,
+        scope,
+        adapter,
+        path,
+        bailOnSideEffectKey: !keepsKey,
+        keepsKeyNode: keepsKey,
       })
       // through the synth namer, which also names a NUMERIC key: it addresses an array SLOT and the
       // static descent reads that slot like any other container member. the narrower namer stays for
@@ -3025,12 +3213,21 @@ export function buildNestedDestructurePlan({
   function planInnerProp(prop, receiverName, source = null) {
     const keyName = propKeyNameScoped(prop);
     if (source) {
-      const meta = importedStaticReadMeta({ ...source, scope, adapter, path,
-        meta: { kind: 'property', object: receiverName, key: keyName, placement: 'static' } });
+      const meta = importedStaticReadMeta({
+        ...source,
+        scope,
+        adapter,
+        path,
+        meta: { kind: 'property', object: receiverName, key: keyName, placement: 'static' },
+      });
       if (!meta?.object || meta.placement !== 'static') return { kind: 'verbatim', prop };
     }
     const resolved = resolvePolyfillableStaticProp({
-      prop, receiverName, resolvePure, isDisabled: leafDisabled, keyName,
+      prop,
+      receiverName,
+      resolvePure,
+      isDisabled: leafDisabled,
+      keyName,
     });
     if (!resolved) {
       // ... a STATIC whose slot holds a PATTERN with no claim of its own (`{ of: { length: arity } }`):
@@ -3040,7 +3237,10 @@ export function buildNestedDestructurePlan({
       const patternStatic = patternValuedStaticProp(prop, receiverName, keyName);
       if (!patternStatic) return { kind: 'verbatim', prop };
       return consumedLeaf({
-        prop, entry: patternStatic.pure.entry, hint: patternStatic.pure.hintName, pattern: patternStatic.pattern,
+        prop,
+        entry: patternStatic.pure.entry,
+        hint: patternStatic.pure.hintName,
+        pattern: patternStatic.pattern,
       }, keyName);
     }
     return consumedLeaf({
@@ -3174,7 +3374,8 @@ export function buildNestedDestructurePlan({
     // An assignment to a member observes write order through its setter. It belongs
     // in this ordered plan, not in an independent extraction ahead of the residual.
     const targetNode = symbolIteratorMemberTarget(prop, 'get-iterator-method', {
-      hostPattern: declarator.id, ctx: { scope, adapter, path },
+      hostPattern: declarator.id,
+      ctx: { scope, adapter, path },
     });
     if (targetNode) return consumedLeaf({ prop, synth: 'symbol-iterator', targetNode });
     if (isSymbolIteratorPatternProp(prop, { scope, adapter, path })) {
@@ -3183,7 +3384,10 @@ export function buildNestedDestructurePlan({
         return { kind: 'verbatim', prop };
       }
       const leaf = symbolIteratorInstanceLeaf({
-        value: prop.value, resolvePure, isDisabled: leafDisabled, keyNameOf: propKeyNameScoped,
+        value: prop.value,
+        resolvePure,
+        isDisabled: leafDisabled,
+        keyNameOf: propKeyNameScoped,
       });
       if (leaf) return consumedLeaf({ prop, synth: 'symbol-iterator', ...leaf });
       return consumedLeaf({ prop, synth: 'symbol-iterator', pattern: prop.value });
@@ -3304,12 +3508,14 @@ export function buildNestedDestructurePlan({
     // an effect-bearing key still names the member it names, and that prop is exactly the one the
     // flatten could not consume
     if (residualProps.some(p => residualLeafBelongsToMirror(p, name))) return planned;
-    return { kind: 'anchored',
+    return {
+      kind: 'anchored',
       prop: planned.prop,
       keyName: name,
       anchorPure,
       residualProps,
-      extractions: [...planned.extractions ?? [], ...anchorWks] };
+      extractions: [...planned.extractions ?? [], ...anchorWks],
+    };
   }
 
   // Follow this nested property's folded key through the container path. A constructor plans
@@ -3326,7 +3532,11 @@ export function buildNestedDestructurePlan({
     // written AFTER the read - so the flatten resolves and collapses to `const from = _Array$from`
     // (polyfill-always-wins) instead of bailing to the native-wins default-injection
     const constructor = walkStaticReceiverChain({
-      receiverNode: hostInit, walkPath: newPath, scope, adapter, path,
+      receiverNode: hostInit,
+      walkPath: newPath,
+      scope,
+      adapter,
+      path,
       writtenOnly: literal,
       // a DECLARATION and an ASSIGNMENT host both replay a discarded receiver read on both legs -
       // the emptied-init rescue and the emptied-pattern one - so a value only an object-literal
@@ -3335,8 +3545,7 @@ export function buildNestedDestructurePlan({
       rescuesReceiverRead,
     });
     if (constructor && !POSSIBLE_GLOBAL_OBJECTS.has(constructor)) {
-      return foldNestedPattern(outerProp, value, innerProp => planInnerProp(innerProp, constructor,
-        { node: hostInit, walkPath: newPath }));
+      return foldNestedPattern(outerProp, value, innerProp => planInnerProp(innerProp, constructor, { node: hostInit, walkPath: newPath }));
     }
     // a slot holding the REALM itself (`{ w: globalThis }`) is a proxy level: its ctor leaves consume
     // like the ones read off a proxy-global init (`{ w: { Map } } = { w: globalThis }` -> `const Map
@@ -3422,8 +3631,11 @@ export function buildNestedDestructurePlan({
     // NAME - so every receiver shape (proxy global, constructor leaf, static object) carries the
     // verdict. a collapse that dropped a `||` / `??` / ternary fallback rescues the nullish path
     // by construction - the fallback IS the value there - so the probe stays off
-    const probedNav = !!init && !fallbackDropped && proxyReceiverValueCanBeUndefined(init,
-      ({ name }) => resolveGlobalPolyfill(name), { scope, adapter, path });
+    const probedNav = !!init && !fallbackDropped && proxyReceiverValueCanBeUndefined(
+      init,
+      ({ name }) => resolveGlobalPolyfill(name),
+      { scope, adapter, path },
+    );
     // the PROBED value is the collapsed init - a fallback logical hands its selected operand
     // on (`(nav).Array ?? {}` probes `(nav).Array`), and the renders must not re-derive the
     // nav from the raw declarator slot, whose logical shape no guard render owns
@@ -3559,8 +3771,7 @@ export function buildNestedDestructurePlan({
           anchorSe: guarded ? null : anchorSe,
         };
       }
-      const { accounted: anchoredSeAccounted, anchorSe } = anchoredSeAccounting(declarator, declarator.init,
-        { scope, adapter, path });
+      const { accounted: anchoredSeAccounted, anchorSe } = anchoredSeAccounting(declarator, declarator.init, { scope, adapter, path });
       const hopHostEligible = singleHopHost && (guarded || anchoredSeAccounted);
       if (hopHostEligible) plan = planCtorKeyAnchor(pattern);
       if (!plan) {
@@ -3605,17 +3816,32 @@ export function buildNestedDestructurePlan({
         let effPattern = pattern;
         let lastHop = null;
         for (;;) {
-          const hop = planResidualAnchorHop({ pattern: effPattern, receiver, adapter, path,
-            resolveGlobalPolyfill, keyName: propKeyNameScoped, isDisabledProp: leafDisabled, phase: 'source' });
+          const hop = planResidualAnchorHop({
+            pattern: effPattern,
+            receiver,
+            adapter,
+            path,
+            resolveGlobalPolyfill,
+            keyName: propKeyNameScoped,
+            isDisabledProp: leafDisabled,
+            phase: 'source',
+          });
           if (hop?.kind !== 'proxy') break;
           effPattern = hop.pattern;
           lastHop = hop.key;
         }
         if (!lastHop) return null;
         return planCtorKeyAnchor(effPattern) ?? {
-          receiver, receiverPure, anchor: lastHop, anchorPure: receiverPure, probedNav, probedNavNode,
+          receiver,
+          receiverPure,
+          anchor: lastHop,
+          anchorPure: receiverPure,
+          probedNav,
+          probedNavNode,
           outerProps: effPattern.properties.map(planOuterProp),
-          pattern: effPattern, discardSe, anchorSe,
+          pattern: effPattern,
+          discardSe,
+          anchorSe,
         };
       }
       if (!plan && hopHostEligible) plan = planPeeledProxyHop();
@@ -3836,7 +4062,9 @@ function levelPassthroughOutruns({ node, pattern, literalServes, ctx }) {
     return key === null || !literalServes(prop, key);
   });
   return passthroughs.length > 0 && passthroughOutrunsEffect({
-    patternNode: pattern, isPassthrough: prop => passthroughs.includes(prop), ctx,
+    patternNode: pattern,
+    isPassthrough: prop => passthroughs.includes(prop),
+    ctx,
   });
 }
 
@@ -3860,9 +4088,11 @@ function nestedClaimBeyondMirror(node, receivers, {
   if (pattern?.type === 'ArrayPattern') {
     const arrayUnmirrored = unmirrored || (pattern.elements ?? []).some(element => element?.type === 'RestElement');
     return (pattern.elements ?? []).some((element, index) => element && element.type !== 'RestElement'
-      && nestedClaimBeyondMirror(element, receivers.map(receiver => slotOrInnerDefault(element,
-        headLevelSlot(receiver, { index }, { scope, adapter, path }))),
-      { scope, adapter, path, resolvePure, sharedTop, sharedReceivers, unmirrored: arrayUnmirrored }));
+      && nestedClaimBeyondMirror(
+        element,
+        receivers.map(receiver => slotOrInnerDefault(element, headLevelSlot(receiver, { index }, { scope, adapter, path }))),
+        { scope, adapter, path, resolvePure, sharedTop, sharedReceivers, unmirrored: arrayUnmirrored },
+      ));
   }
   if (pattern?.type !== 'ObjectPattern') return false;
   const ctx = { scope, adapter, path };
@@ -3899,8 +4129,10 @@ function nestedClaimBeyondMirror(node, receivers, {
     // constructor, as `values` already is by name - and that read is what the child's passthroughs are
     // asked off too
     const child = patternSlotTarget(prop.value);
-    const unmirroredBelow = key === null ? [] : receivers.map(receiver => slotOrInnerDefault(prop.value,
-      headLevelSlot(receiver, { key }, ctx) ?? (receiver ? memberFromKeyName(unwrapRuntimeExpr(receiver), key) : null)));
+    const unmirroredBelow = key === null ? [] : receivers.map(receiver => slotOrInnerDefault(
+      prop.value,
+      headLevelSlot(receiver, { key }, ctx) ?? (receiver ? memberFromKeyName(unwrapRuntimeExpr(receiver), key) : null),
+    ));
     const childUnmirrored = levelUnmirrored || (child?.type === 'ObjectPattern'
       && (!patternKeysMirrorable({ paramNode: child, ...ctx }) || levelPassthroughOutruns({
         node: prop.value,
@@ -3910,14 +4142,20 @@ function nestedClaimBeyondMirror(node, receivers, {
           key: itemKey,
           receivers: unmirroredBelow,
           claim: leafClaimOff({ key: itemKey, receivers: unmirroredBelow, ctx, resolvePure }),
-          resolvePure, ctx,
+          resolvePure,
+          ctx,
         }),
         ctx,
       })));
-    const below = key === null ? [] : childUnmirrored ? unmirroredBelow : receivers.map(receiver => slotOrInnerDefault(prop.value,
-      headLevelSlot(receiver, { key }, ctx)));
-    return nestedClaimBeyondMirror(prop.value, below,
-      { scope, adapter, path, resolvePure, sharedTop, sharedReceivers, unmirrored: childUnmirrored });
+    const below = key === null ? [] : childUnmirrored ? unmirroredBelow : receivers.map(receiver => slotOrInnerDefault(
+      prop.value,
+      headLevelSlot(receiver, { key }, ctx),
+    ));
+    return nestedClaimBeyondMirror(
+      prop.value,
+      below,
+      { scope, adapter, path, resolvePure, sharedTop, sharedReceivers, unmirrored: childUnmirrored },
+    );
   });
 }
 
@@ -3925,8 +4163,13 @@ function nestedClaimBeyondMirror(node, receivers, {
 // declaration preserves its kind; a bare pattern assigns its existing targets each iteration.
 // Receiver typing is primed before the catch/head admission query, including refused mirrors.
 export function planLoopHeadExtraction(path, {
-  adapter, resolvePure, walkNode, primeDestructureReceiverTypes,
-  resolveForOfResolvedElement, resolvePropertyObjectType, toHint,
+  adapter,
+  resolvePure,
+  walkNode,
+  primeDestructureReceiverTypes,
+  resolveForOfResolvedElement,
+  resolvePropertyObjectType,
+  toHint,
 }) {
   const left = path.get('left');
   const assignment = isDestructurePattern(left.node);
@@ -3939,9 +4182,17 @@ export function planLoopHeadExtraction(path, {
   const elementType = path.node.type === 'ForOfStatement' ? resolveForOfResolvedElement?.(path) ?? null
     : typeProbe ? resolvePropertyObjectType?.(typeProbe) ?? null : null;
   const plan = planCatchClauseExtraction({
-    paramNode: declarator.id, bodyNode: path.node.body, scope: path.scope, adapter, path,
-    resolvePure, walkNode, objectHint: toHint?.(elementType) ?? null,
-    iterableNode: path.node.right, mirrorHosts: !!forOfHeadIterableElements(host, adapter.isMutatedStatic), assignment,
+    paramNode: declarator.id,
+    bodyNode: path.node.body,
+    scope: path.scope,
+    adapter,
+    path,
+    resolvePure,
+    walkNode,
+    objectHint: toHint?.(elementType) ?? null,
+    iterableNode: path.node.right,
+    mirrorHosts: !!forOfHeadIterableElements(host, adapter.isMutatedStatic),
+    assignment,
     bindingsEscape: assignment || left.node.kind === 'var',
   });
   return plan && !loopRhsObservesHead(path.node) ? { ...plan, left, declarator, assignment, elementType } : null;
@@ -4024,7 +4275,10 @@ export function planCatchClauseExtraction({
       const direct = meta?.placement === 'static' && resolvePure(meta)?.kind === 'static';
       if (elementNodes.length === 1 && isMemberAccessNode(unwrapRuntimeExpr(element))) {
         needsHost = direct && meta.writtenLoopElement || meta?.guardedWriteObjects?.some(name => resolvePure({
-          kind: 'property', object: name, key, placement: 'static',
+          kind: 'property',
+          object: name,
+          key,
+          placement: 'static',
         })?.kind === 'static');
       }
       return direct;
@@ -4037,7 +4291,11 @@ export function planCatchClauseExtraction({
     return spelled;
   });
   const hasMachinery = paramNode.properties.some(prop => computedPropKeyHostsMachinery({
-    propNode: prop, scope, adapter, path, resolvePure,
+    propNode: prop,
+    scope,
+    adapter,
+    path,
+    resolvePure,
   }));
   // ... and a prop whose VALUE is a nested pattern buys the same thing the array param buys: the
   // key here names no member, the claim sits below it, and what it lacks is a declaration host -
@@ -4059,7 +4317,10 @@ export function planCatchClauseExtraction({
   if (mirrorHosts && !hasMachinery && !nestedBeyondMirror && viaElement.length === resolvableProps.length
     && patternKeysMirrorable({ paramNode, scope, adapter, path })
     && !levelPassthroughOutruns({
-      node: paramNode, pattern: paramNode, literalServes: prop => resolvableProps.includes(prop), ctx: { scope, adapter, path },
+      node: paramNode,
+      pattern: paramNode,
+      literalServes: prop => resolvableProps.includes(prop),
+      ctx: { scope, adapter, path },
     })) return null;
   // Existing targets and var declarations remain observable after the loop.
   const unobservable = bindingsEscape ? [] : resolvableProps.filter(prop => !catchPropRewriteObservable({
@@ -4103,8 +4364,20 @@ export function chainThroughNamedDefaults(chain) {
 // navigation keeps the source root and generated keys of a literalReceiver projection
 // separate until the binding renders them; replacing the receiver clears that plan.
 export function planLiteralRoute({
-  metaPath, prop, kind, sentinel, chain, declarator, declaration, pureNav, forInit = false, adapter = null,
-  entry = null, typedNavChain, allProxyInit = false, sourceBindingCount = patternBindingCount(declarator.id),
+  metaPath,
+  prop,
+  kind,
+  sentinel,
+  chain,
+  declarator,
+  declaration,
+  pureNav,
+  forInit = false,
+  adapter = null,
+  entry = null,
+  typedNavChain,
+  allProxyInit = false,
+  sourceBindingCount = patternBindingCount(declarator.id),
   patternCtx = { scope: metaPath.scope, adapter, path: metaPath },
 }) {
   if (chain === undefined) {
@@ -4124,14 +4397,17 @@ export function planLiteralRoute({
   if (kind === 'instance' && !pureNav && chain.length > 0) {
     const receiverPlan = declaratorConsumedWhole && !sentinel && !throughNamedDefaults
       && resolveDestructureReceiverPlan(metaPath, {
-        allowSeFreeSingleRead: true, adapter,
+        allowSeFreeSingleRead: true,
+        adapter,
       });
     navigation = receiverPlan?.navigation ?? null;
     literalReceiver = receiverPlan?.channel === 'resolved' ? receiverPlan.node
       : resolveNestedReceiverNode(metaPath, { adapter, throughNamedDefaults }) ?? null;
     if (!literalReceiver) {
       const relaxed = resolveNestedReceiverNode(metaPath, {
-        allowSeFreeSingleRead: true, adapter, throughNamedDefaults,
+        allowSeFreeSingleRead: true,
+        adapter,
+        throughNamedDefaults,
       }) ?? null;
       // a SENTINEL leaves a residual that reads the fragment a second time, so only a
       // value-SELECTING one qualifies for the relaxation: its memo is what makes the branch
@@ -4139,8 +4415,11 @@ export function planLiteralRoute({
       // also perform every effect the init would - a spread or getter beside it runs nowhere else
       if (relaxed && (!sentinel
         || relaxed.type === 'ConditionalExpression' || relaxed.type === 'LogicalExpression')
-        && (!declaratorConsumedWhole || receiverPerformsEveryInitEffect(declarator.init, relaxed,
-          adapter ? { scope: metaPath.scope, adapter, path: metaPath } : null))) {
+        && (!declaratorConsumedWhole || receiverPerformsEveryInitEffect(
+          declarator.init,
+          relaxed,
+          adapter ? { scope: metaPath.scope, adapter, path: metaPath } : null,
+        ))) {
         literalReceiver = relaxed;
         relaxedReceiver = true;
       }
@@ -4153,15 +4432,21 @@ export function planLiteralRoute({
       // The carried slot keeps its prefix. A retained level shares that read through
       // the slot memo below instead of evaluating the prefix again in the dispatch.
       if (!literalReceiver && declaratorConsumedWhole && !sentinel) {
-        const carried = carriedInitReceiverNode({ path: metaPath, initNode: declarator.init,
-          resolveOptions: { throughNamedDefaults }, adapter });
+        const carried = carriedInitReceiverNode({
+          path: metaPath,
+          initNode: declarator.init,
+          resolveOptions: { throughNamedDefaults },
+          adapter,
+        });
         if (carried) {
           literalReceiver = carried;
           relaxedReceiver = true;
           // the slot is re-resolved at DRAIN: a claim INSIDE it renders by replacing its node, and
           // this plan-time copy predates that rewrite
           carriedLive = () => resolveNestedReceiverNode(metaPath, {
-            allowInitCarriedEffects: true, adapter, throughNamedDefaults,
+            allowInitCarriedEffects: true,
+            adapter,
+            throughNamedDefaults,
           }) ?? carried;
         }
       }
@@ -4183,8 +4468,11 @@ export function planLiteralRoute({
     relaxedReceiver = true;
   }
   const receiverCarriesInit = declaratorConsumedWhole && !sentinel && !!literalReceiver
-    && receiverPerformsEveryInitEffect(declarator.init, literalReceiver,
-      adapter ? { scope: metaPath.scope, adapter, path: metaPath } : null);
+    && receiverPerformsEveryInitEffect(
+      declarator.init,
+      literalReceiver,
+      adapter ? { scope: metaPath.scope, adapter, path: metaPath } : null,
+    );
   let sentinelMemoEligible = sentinel && sentinelMemoInitShape(unwrapRuntimeExpr(declarator.init), allProxyInit || kind !== 'instance');
   // A surviving literal owns its prefix; the dispatch reads only the value it yields.
   // A consumed literal instead carries the whole sequence through the single read above.
@@ -4284,10 +4572,25 @@ export function forInitNeedsReceiverMemo(declarator, claims, ctx) {
 // operations. The binding allocates the selected ref and applies export/statement edits.
 // A slot memo keeps its source evaluation point; a deferred memo keeps sibling numbering.
 export function planLiteralResidual({
-  kind, entry, prop, pattern, sentinel, declarator, declaration, soleBinding, literalReceiver, relaxedReceiver,
-  declaratorConsumedWhole = false, carried = false, receiverConsumesInit = false,
-  slotMemo = null, symbolPatternResidual = false, allProxyInit = false, forInit = false,
-  ctx = {}, injectorState = null,
+  kind,
+  entry,
+  prop,
+  pattern,
+  sentinel,
+  declarator,
+  declaration,
+  soleBinding,
+  literalReceiver,
+  relaxedReceiver,
+  declaratorConsumedWhole = false,
+  carried = false,
+  receiverConsumesInit = false,
+  slotMemo = null,
+  symbolPatternResidual = false,
+  allProxyInit = false,
+  forInit = false,
+  ctx = {},
+  injectorState = null,
 }) {
   // the key is kept when the residual still needs it. a SOLE binding leaves none, and
   // there the extraction may carry the init whole - including its effects, when the
@@ -4344,8 +4647,11 @@ export function planLiteralResidual({
     // the second read is free, and the other leg's residual keeps the source spelling. it overrides
     // every memo arm: a surface enters this block only under a pure key and no rest (no sentinel arm
     // admits one), which is where the shared key strategy exempts it as well
-    const surfaceReRead = isReReadableSurfaceNav(literalReceiver, name => !!injectorState?.getBindingInfo?.(name),
-      { ctx: ctx.path ? ctx : null });
+    const surfaceReRead = isReReadableSurfaceNav(
+      literalReceiver,
+      name => !!injectorState?.getBindingInfo?.(name),
+      { ctx: ctx.path ? ctx : null },
+    );
     const relaxedMemoizable = relaxedReceiver
       && literalReceiver.type !== 'ArrayExpression' && literalReceiver.type !== 'ObjectExpression';
     memoizeReceiver = !surfaceReRead && (relaxedMemoizable || branchingReceiver
@@ -4385,7 +4691,10 @@ export function synthPlanFullyCovered(plan, receiver, { contextFor, resolvePure 
   const named = value?.type === 'LogicalExpression' ? synthReadReceiver(value, contextFor(value)) : receiver;
   const objectName = named ? resolveObjectName({ objectNode: named, ...contextFor(named) }) : null;
   return !!objectName && plan.every(entry => !entry.optedOut && typeof entry.lookupKey === 'string' && resolvePure({
-    kind: 'property', object: objectName, key: entry.lookupKey, placement: 'static',
+    kind: 'property',
+    object: objectName,
+    key: entry.lookupKey,
+    placement: 'static',
   })?.kind === 'static');
 }
 
@@ -4398,7 +4707,8 @@ export function planSynthReceiverActivation({ receiver, entries = null, callBran
   const aliasCtx = { scope, adapter, path };
   const source = synthReadReceiver(receiver, aliasCtx);
   const fullyCovered = entries && synthPlanFullyCovered(entries, receiver, {
-    contextFor: () => aliasCtx, resolvePure,
+    contextFor: () => aliasCtx,
+    resolvePure,
   });
   return {
     synthGuard,
@@ -4409,11 +4719,14 @@ export function planSynthReceiverActivation({ receiver, entries = null, callBran
     // A partial mirror reads the same canonical receiver as its retained properties.
     // Save that landing before child claims rewrite the navigation.
     memoRead: callBranch || entries && !fullyCovered ? planMemoReadTarget(
-      source, { aliasCtx, resolvePure },
+      source,
+      { aliasCtx, resolvePure },
     ) : null,
     dropRescueReceiver: shouldDropRescueReceiver(source, { ...aliasCtx, resolvePure }),
     guardedReceiverPlan: synthGuard ? planProxyReceiver(unwrapRuntimeExpr(synthGuard.fallback?.left ?? receiver), {
-      aliasCtx, guardedProbe: synthGuard.probe, resolvePure,
+      aliasCtx,
+      guardedProbe: synthGuard.probe,
+      resolvePure,
     }) : null,
   };
 }
@@ -4460,7 +4773,11 @@ export function renderSynthReplacement(entries, {
   const value = renderLiteral({ receiver: reusable ? tail : receiver, memo });
   if (!value) return null;
   if (guard || partial) return renderSynthActivation(embed(value), {
-    guard, memo: memo ?? (reusable ? tail : null), argument, reusable, checkNullish,
+    guard,
+    memo: memo ?? (reusable ? tail : null),
+    argument,
+    reusable,
+    checkNullish,
   }, { embed });
   const savedProbe = readProbe();
   if (savedProbe) return sequenceExpression([...savedProbe.effects.map(embed), embed(value)]);
@@ -4568,8 +4885,15 @@ export function renderSynthLiteral(entries, {
       const argument = source ? captured ? embed(cloneHost(memo))
         : sourcePure ? imported(sourcePure) : embed(cloneHost(source))
         : planReceiver().selectsInstance ? embed(cloneHost(memo ?? receiver)) : receiverRef();
-      const lookup = renderInstanceLookup(slot.entry, slot.hintName, aliasCtx?.path, aliasCtx?.adapter,
-        injectImport, entry.lookupKey, slot.name);
+      const lookup = renderInstanceLookup(
+        slot.entry,
+        slot.hintName,
+        aliasCtx?.path,
+        aliasCtx?.adapter,
+        injectImport,
+        entry.lookupKey,
+        slot.name,
+      );
       value = callExpression(lookup, [argument]);
     } else if (slot) value = imported(slot);
     else if (dispatch || entry.wks === 'iterator' && !entry.optedOut) {

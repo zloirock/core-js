@@ -75,21 +75,33 @@ for (const parser of adapters) for (const method of ['usage-global', 'usage-pure
       adapter.getBinding = ({ scope, name: boundName, path }) => {
         const binding = getBinding({ scope, name: boundName, path });
         return binding && boundName === 'held' ? {
-          ...binding, guardedAliasHint: 'globalThis', guardedAliasHints: ['globalThis'], guardedAliasWrite: origin.node,
+          ...binding,
+          guardedAliasHint: 'globalThis',
+          guardedAliasHints: ['globalThis'],
+          guardedAliasWrite: origin.node,
         } : binding;
       };
     }
-    checkDeep(`${ parser.name }: ${ method }: ${ name }`,
-      aliasWriteCtorNames({ name: 'held', scope: usage.scope, adapter, path: usage }), expected);
+    checkDeep(
+      `${ parser.name }: ${ method }: ${ name }`,
+      aliasWriteCtorNames({ name: 'held', scope: usage.scope, adapter, path: usage }),
+      expected,
+    );
     if (name.startsWith('opposite')) {
       check(`${ parser.name }: ${ method }: ${ name }: no definite receiver`, resolveObjectName({
-        objectNode: usage.node, scope: usage.scope, adapter, path: usage,
+        objectNode: usage.node,
+        scope: usage.scope,
+        adapter,
+        path: usage,
       }), null);
       checked++;
     }
     if (name === 'guarded source') {
       checkDeep(`${ parser.name }: ${ method }: ordinary union retains its declared-value contract`, reachableAliasValues({
-        aliasNode: usage.node, scope: usage.scope, adapter, path: usage,
+        aliasNode: usage.node,
+        scope: usage.scope,
+        adapter,
+        path: usage,
         resolve: hop => resolveObjectName({ objectNode: hop.node, ...hop.ctx, usageNode: hop.readNode }),
       }), []);
       checked++;
@@ -110,8 +122,12 @@ for (const parser of adapters) for (const [name, source, key, expected] of [
   const usage = parser.pickPath(program, 'MemberExpression', path => path.node.property?.name === key);
   const adapter = parser.name === 'babel' ? createBabelAdapter({ method: 'usage-pure' }) : createEstreeAdapter({ method: 'usage-pure' });
   const meta = handleMemberExpressionNode({
-    node: usage.node, path: usage, scope: usage.scope, adapter,
-    handledObjects: new WeakSet(), suppressProxyGlobals: new WeakSet(),
+    node: usage.node,
+    path: usage,
+    scope: usage.scope,
+    adapter,
+    handledObjects: new WeakSet(),
+    suppressProxyGlobals: new WeakSet(),
   });
   check(`${ parser.name }: ${ name }: captured candidate`, meta?.captureGuardReceiver ? meta.guardedAliasHint : null, expected);
 }
@@ -128,7 +144,10 @@ for (const [shape, head, source] of [
   const [usage] = parser.pickPath(program, 'CallExpression', path => path.node.callee.name === 'observe').get('arguments');
   const adapter = parser.name === 'babel' ? createBabelAdapter({ method }) : createEstreeAdapter({ method });
   checkDeep(`${ parser.name }: ${ method }: loop candidates ${ shape }`, reachableAliasValues({
-    aliasNode: usage.node, scope: usage.scope, adapter, path: usage,
+    aliasNode: usage.node,
+    scope: usage.scope,
+    adapter,
+    path: usage,
     resolve: hop => resolveObjectName({ objectNode: hop.node, ...hop.ctx, usageNode: hop.readNode }),
   }), shape === 'opaque' ? [] : shape === 'several elements' ? ['Map', 'Object'] : ['Map']);
 }
@@ -163,7 +182,9 @@ for (const parser of adapters) for (const [key, candidates, expected] of [
   const usage = parser.pickPath(program, 'MemberExpression');
   const queried = [];
   const plan = planGuardedStaticNarrow({
-    memberNode: usage.node, parent: usage.parentPath.node, path: usage,
+    memberNode: usage.node,
+    parent: usage.parentPath.node,
+    path: usage,
     meta: { key, guardedAliasHint: candidates[0], guardedAliasHints: candidates },
     resolvePure(meta) {
       if (meta.kind === 'property' && meta.placement === 'static') queried.push(meta.object);
@@ -172,7 +193,10 @@ for (const parser of adapters) for (const [key, candidates, expected] of [
     },
   });
   checkDeep(`${ parser.name }: ${ key }: only eligible static candidates are queried`, queried, expected);
-  checkDeep(`${ parser.name }: ${ key }: guard retains all eligible constructors`,
-    plan?.branches.map(branch => branch.ctorName) ?? [], expected);
+  checkDeep(
+    `${ parser.name }: ${ key }: guard retains all eligible constructors`,
+    plan?.branches.map(branch => branch.ctorName) ?? [],
+    expected,
+  );
 }
 finish();

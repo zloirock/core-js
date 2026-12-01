@@ -13,7 +13,9 @@ import {
 import { stampReplacementSpan } from './emit-shared.js';
 import { restoreSourceMapColumns } from './source-maps.js';
 import {
-  sortedPrefixLength, STATEMENT_LIST_HOST_TYPES, TRANSPARENT_EXPR_WRAPPER_TYPES,
+  sortedPrefixLength,
+  STATEMENT_LIST_HOST_TYPES,
+  TRANSPARENT_EXPR_WRAPPER_TYPES,
 } from '@core-js/polyfill-provider/helpers/ast-patterns';
 
 // the esrap printer adapter: oxc-parser hands out offsets, esrap attaches comments and
@@ -785,8 +787,16 @@ function followsOnLine(source, offset) {
 // the plugin's map contract: `sources[0]` keeps the full id (SFC sub-block
 // identity), `file` is the query-stripped basename. The printer includes original content;
 // the post stage owns its omission when chaining through a pre-stage map.
-export function printProgram({ program, comments, source, id, jsx = false,
-  anchoredComments = null, leadingPragmas = [], originalSource = source }) {
+export function printProgram({
+  program,
+  comments,
+  source,
+  id,
+  jsx = false,
+  anchoredComments = null,
+  leadingPragmas = [],
+  originalSource = source,
+}) {
   // for a `.mjs`/`.cjs` parse oxc reports the hashbang BOTH as `program.hashbang` and as a
   // comment; printing both would double it - the re-emission below owns it
   const hashbangStart = program.hashbang?.start;
@@ -810,8 +820,17 @@ export function printProgram({ program, comments, source, id, jsx = false,
     return false;
   }
   const {
-    comments: locatedComments, bodies, blankBefore, endOwners, hasChainExpression, hasOptionalSuffix,
-    heirs, listHosts, locate, sourceStarts, trailEnds,
+    comments: locatedComments,
+    bodies,
+    blankBefore,
+    endOwners,
+    hasChainExpression,
+    hasOptionalSuffix,
+    heirs,
+    listHosts,
+    locate,
+    sourceStarts,
+    trailEnds,
   } = synthesizeLocs(program, ownComments, source);
   // A surviving source node keeps its default's comments, including a rewritten default's span.
   // No source node in the span means the default was removed: do not annotate a lifted effect.
@@ -867,7 +886,8 @@ export function printProgram({ program, comments, source, id, jsx = false,
     // sibling must not flush their interiors, including annotations inside call arguments.
     function createLanguage(dialectComments) {
       const dialect = withCorpusGapOverrides((jsx ? tsx : ts)({ comments: dialectComments }), tails, program.sourceType === 'script', {
-        blankBefore, hasOptionalSuffix,
+        blankBefore,
+        hasOptionalSuffix,
       });
       for (const type of new Set(anchors.keys().map(node => node.type))) {
         const base = dialect[type];
@@ -898,7 +918,8 @@ export function printProgram({ program, comments, source, id, jsx = false,
         // Empty argument lists have no child to flush their interior comments. End the local
         // cursor here, as the next source token would, before restoring the enclosing frame.
         if (node.loc) local._(
-          { type: 'EmptyStatement', loc: { start: node.loc.end, end: node.loc.end } }, context,
+          { type: 'EmptyStatement', loc: { start: node.loc.end, end: node.loc.end } },
+          context,
           () => { /* Flush comments without a source token. */ },
         );
       } finally {

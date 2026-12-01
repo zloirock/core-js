@@ -184,48 +184,75 @@ const D_PATTERNS = [
   // a receiver that carries a CLAIM OF ITS OWN: the extraction spells that receiver, and a copy of
   // it taken before its own step rendered ships the source read with the polyfill lost. the axis is
   // the SPELLING channel, so it belongs beside the plain receivers rather than in a type family
-  { id: 'receiver-carries-claim', recv: 'arr.flat()', lhs: '{ at: rc }',
-    names: ['rc'], observe: 'typeof rc', strip: false },
+  { id: 'receiver-carries-claim', recv: 'arr.flat()', lhs: '{ at: rc }', names: ['rc'], observe: 'typeof rc', strip: false },
   // ... and the same shape with an OBSERVABLE evaluation: a leg that keeps the residual beside the
   // dispatch reads the receiver TWICE, which shows as a duplicated log entry rather than a wrong
   // value - the pure `arr.flat()` above reads the same both times and cannot show it
   // the LOG is this row's oracle, not the injection: a receiver spelling its own effect is declined
   // wherever that effect cannot be spelled exactly once, so the stripped leg would only re-ask a
   // question both legs answer "declined, by design"
-  { id: 'carried-flat-effect', recv: '(log.push("f"), arr).flat()', lhs: '{ at: cf }',
-    names: ['cf'], observe: 'typeof cf', strip: false },
+  { id: 'carried-flat-effect', recv: '(log.push("f"), arr).flat()', lhs: '{ at: cf }', names: ['cf'], observe: 'typeof cf', strip: false },
   // ... and the same call one level IN: the slot of a literal init, whose every other part is
   // effect-free. the residual that would re-read it is dropped, so the effect runs ONCE - which is
   // what the log observes, and what a leg keeping that residual would double
-  { id: 'carried-init-slot', recv: '{ y: (log.push("c"), arr) }', lhs: '{ y: { at: ci } }',
-    names: ['ci'], observe: 'typeof ci', strip: false },
+  {
+    id: 'carried-init-slot',
+    recv: '{ y: (log.push("c"), arr) }',
+    lhs: '{ y: { at: ci } }',
+    names: ['ci'],
+    observe: 'typeof ci',
+    strip: false,
+  },
   // ... and the same slot spelled as an observable READ rather than a sequence: the sequence form
   // declines (a claim inside it lifts its prefix into the residual), so a plain read is what
   // actually reaches the carry - and every host drops its residual by a route of its own, one of
   // which kept re-evaluating the init beside the dispatch
-  { id: 'carried-init-read-slot', recv: '{ y: nb.y }', lhs: '{ y: { at: cr } }',
-    names: ['cr'], observe: 'typeof cr', strip: false },
+  { id: 'carried-init-read-slot', recv: '{ y: nb.y }', lhs: '{ y: { at: cr } }', names: ['cr'], observe: 'typeof cr', strip: false },
   // ... and a receiver whose OWN claim renders INSIDE it, with a REST keeping the residual reading
   // it: the memo the two share has to hold what the tree holds AFTER that render, not the copy the
   // plan captured - a stranded memo read the receiver a second time
-  { id: 'claim-inside-shared-memo', recv: 'nb.y.slice()', lhs: '{ at: cm, ...cmr }',
-    names: ['cm', 'cmr'], observe: '[typeof cm, Object.keys(cmr).length]', strip: false },
+  {
+    id: 'claim-inside-shared-memo',
+    recv: 'nb.y.slice()',
+    lhs: '{ at: cm, ...cmr }',
+    names: ['cm', 'cmr'],
+    observe: '[typeof cm, Object.keys(cmr).length]',
+    strip: false,
+  },
   // ... and its DEFAULTED twin: the guard a default owes wraps the dispatch, so the receiver is
   // spelled through the same channel - a route reading the copy captured before the inner claim
   // rendered ships that receiver with its own step lost, which only the STRIPPED leg can see
-  { id: 'claim-inside-defaulted-leaf', recv: 'arr.flat()', lhs: '{ at: cdl = nul }',
-    names: ['cdl'], observe: 'cdl === null ? "DEFAULT" : typeof cdl', strip: true },
+  {
+    id: 'claim-inside-defaulted-leaf',
+    recv: 'arr.flat()',
+    lhs: '{ at: cdl = nul }',
+    names: ['cdl'],
+    observe: 'cdl === null ? "DEFAULT" : typeof cdl',
+    strip: true,
+  },
   // a MULTI-prop INSTANCE consume: several dispatches and any surviving residual read ONE receiver,
   // which the drain memoizes. the axis is the HOST, since a bodyless slot has no statement list and
   // must open a block for that memo
-  { id: 'instance-multi-prop', recv: 'arr.flat()', lhs: '{ at: imp, length: impLen }',
-    names: ['imp', 'impLen'], observe: '[typeof imp, impLen]', strip: true },
+  {
+    id: 'instance-multi-prop',
+    recv: 'arr.flat()',
+    lhs: '{ at: imp, length: impLen }',
+    names: ['imp', 'impLen'],
+    observe: '[typeof imp, impLen]',
+    strip: true,
+  },
   // ... and its INSTANCE twin over a receiver nothing can RE-READ: the rest re-reads it past the
   // renamed key, so the two readers need one memo - and the routes that mint one are not the same
   // as the static rest's. the literal is built inside the snippet, so counting its keys is a fact
   // about this snippet alone
-  { id: 'rest-instance-literal', recv: '[3, [1, 2]]', lhs: '{ at: ra, ...rrest }',
-    names: ['ra', 'rrest'], observe: '[typeof ra, Object.keys(rrest).length]', strip: false },
+  {
+    id: 'rest-instance-literal',
+    recv: '[3, [1, 2]]',
+    lhs: '{ at: ra, ...rrest }',
+    names: ['ra', 'rrest'],
+    observe: '[typeof ra, Object.keys(rrest).length]',
+    strip: false,
+  },
   // a nested pattern off a root the source COMPUTES: the extraction spells that root once, exactly
   // where the source evaluates it, and the stripped realm is what sees a leaf left native. the
   // hosts a computed root cannot yet be spelled on are named beside the row, not carried red: the
@@ -233,18 +260,36 @@ const D_PATTERNS = [
   // and an opaque call has none - the flat host memoizes the init instead and keeps the claim. an
   // INLINE-array spread in the wrapper reads as the flat literal it spells, so those hosts share
   // the flat twin's gap (a sole slot beside a trailing effect included)
-  { id: 'nested-computed-root', recv: '(v => v)({ data: arr })', lhs: '{ data: { at: ncr } }',
-    names: ['ncr'], observe: 'typeof ncr', strip: true,
+  {
+    id: 'nested-computed-root',
+    recv: '(v => v)({ data: arr })',
+    lhs: '{ data: { at: ncr } }',
+    names: ['ncr'],
+    observe: 'typeof ncr',
+    strip: true,
     skipHosts: [
       'array-wrap-effect-before-hole',
       'array-wrap-sole-spread',
       'array-wrap-inline-spread',
       'array-wrap-inline-spread-shifted',
       'array-wrap-inline-spread-cast',
-      'array-wrap-sibling-trailing-effect', 'param-default', 'assign', 'assign-array-wrap-sole', 'assign-array-wrap-multi', 'assign-bodyless-skipped',
-      'assign-bodyless-taken', 'assign-discarded-seq', 'array-wrap-sole', 'array-wrap-effect-neighbour',
-      'array-wrap-pure-neighbour', 'array-wrap-effect-leading-sibling', 'array-wrap-trailing-sibling',
-      'array-wrap-twin-declarators', 'array-wrap-sole-trailing-effect'] },
+      'array-wrap-sibling-trailing-effect',
+      'param-default',
+      'assign',
+      'assign-array-wrap-sole',
+      'assign-array-wrap-multi',
+      'assign-bodyless-skipped',
+      'assign-bodyless-taken',
+      'assign-discarded-seq',
+      'array-wrap-sole',
+      'array-wrap-effect-neighbour',
+      'array-wrap-pure-neighbour',
+      'array-wrap-effect-leading-sibling',
+      'array-wrap-trailing-sibling',
+      'array-wrap-twin-declarators',
+      'array-wrap-sole-trailing-effect',
+    ],
+  },
   { id: 'object', wrapperStatic: true, recv: 'Object', lhs: '{ fromEntries }', names: ['fromEntries'], observe: 'typeof fromEntries', strip: true },
   { id: 'nested-proxy', wrapperStatic: true, recv: 'globalThis', lhs: '{ Array: { from } }', names: ['from'], observe: 'typeof from', strip: true },
   // the receiver spine wearing the optional-chain MARKER: on ESTree it is a node the extraction
@@ -263,90 +308,200 @@ const D_PATTERNS = [
   // ... the MULTI-element assignment wrapper is the gap these three leave: babel mirrors a plain
   // element there and has no overwrite route for a kept write (the mirror would replace what the
   // write stores), where the other leg appends the overwrite behind the raw destructure
-  { id: 'se-prefixed-kept-write', wrapperStatic: true, recv: '(kw = (log.push("w"), globalThis))', lhs: '{ Map: { groupBy: g } }', names: ['g'], observe: 'typeof g', strip: true,
-    skipHosts: ['assign-array-wrap-multi'] },
+  {
+    id: 'se-prefixed-kept-write',
+    wrapperStatic: true,
+    recv: '(kw = (log.push("w"), globalThis))',
+    lhs: '{ Map: { groupBy: g } }',
+    names: ['g'],
+    observe: 'typeof g',
+    strip: true,
+    skipHosts: ['assign-array-wrap-multi'],
+  },
   // ... the same receiver with a SURVIVING residual (the init keeps a reader of its own) and with a
   // DEAD default (a static ponyfill is always defined, so the source's default never fires): both
   // ride the opaque-init routes the assignment and bodyless hosts gained
-  { id: 'se-prefixed-kept-write-residual', wrapperStatic: true, recv: '(kw = (log.push("w"), globalThis))', lhs: '{ Map: { groupBy: g }, other }',
-    names: ['g', 'other'], observe: '[typeof g, typeof other]', strip: true,
-    skipHosts: ['assign-array-wrap-multi'] },
-  { id: 'se-prefixed-kept-write-defaulted', wrapperStatic: true, recv: '(kw = (log.push("w"), globalThis))', lhs: '{ Map: { groupBy: g = null } }',
-    names: ['g'], observe: 'typeof g', strip: true,
-    skipHosts: ['assign-array-wrap-multi'] },
+  {
+    id: 'se-prefixed-kept-write-residual',
+    wrapperStatic: true,
+    recv: '(kw = (log.push("w"), globalThis))',
+    lhs: '{ Map: { groupBy: g }, other }',
+    names: ['g', 'other'],
+    observe: '[typeof g, typeof other]',
+    strip: true,
+    skipHosts: ['assign-array-wrap-multi'],
+  },
+  {
+    id: 'se-prefixed-kept-write-defaulted',
+    wrapperStatic: true,
+    recv: '(kw = (log.push("w"), globalThis))',
+    lhs: '{ Map: { groupBy: g = null } }',
+    names: ['g'],
+    observe: 'typeof g',
+    strip: true,
+    skipHosts: ['assign-array-wrap-multi'],
+  },
   // the DEFAULTED instance leaf, whose dispatch answers `it.method` VERBATIM off a surface that is
   // not the polyfilled one: the axis BRANCHES on what the receiver names, and the `null` sentinel
   // separates "the ponyfill bound" from "the source's default fired" on every leg
-  { id: 'defaulted-instance-foreign-slot', recv: '{ y: { flat: undefined } }', lhs: '{ y: { flat: m = nul } }',
-    names: ['m'], observe: 'm === null ? "DEFAULT" : typeof m', strip: true },
-  { id: 'defaulted-instance-array-slot', recv: '{ y: arr }', lhs: '{ y: { flat: m = nul } }',
-    names: ['m'], observe: 'm === null ? "DEFAULT" : typeof m', strip: true },
+  {
+    id: 'defaulted-instance-foreign-slot',
+    recv: '{ y: { flat: undefined } }',
+    lhs: '{ y: { flat: m = nul } }',
+    names: ['m'],
+    observe: 'm === null ? "DEFAULT" : typeof m',
+    strip: true,
+  },
+  {
+    id: 'defaulted-instance-array-slot',
+    recv: '{ y: arr }',
+    lhs: '{ y: { flat: m = nul } }',
+    names: ['m'],
+    observe: 'm === null ? "DEFAULT" : typeof m',
+    strip: true,
+  },
   // ... and the PROXY-surface twins, where the receiver names the polyfilled surface itself: the
   // claim dispatches on what the hops NAME (`_globalThis.Array.prototype`), not on the root
-  { id: 'defaulted-instance-proxy-surface', recv: 'globalThis', lhs: '{ Array: { prototype: { flat: m = nul } } }',
-    names: ['m'], observe: 'm === null ? "DEFAULT" : typeof m', strip: true },
-  { id: 'defaulted-instance-proxy-nav', recv: 'globalThis.globalThis', lhs: '{ Array: { prototype: { flat: m = nul } } }',
-    names: ['m'], observe: 'm === null ? "DEFAULT" : typeof m', strip: true },
-  { id: 'instance-proxy-surface', recv: 'globalThis', lhs: '{ Array: { prototype: { flat: m } } }',
-    names: ['m'], observe: 'typeof m', strip: true },
+  {
+    id: 'defaulted-instance-proxy-surface',
+    recv: 'globalThis',
+    lhs: '{ Array: { prototype: { flat: m = nul } } }',
+    names: ['m'],
+    observe: 'm === null ? "DEFAULT" : typeof m',
+    strip: true,
+  },
+  {
+    id: 'defaulted-instance-proxy-nav',
+    recv: 'globalThis.globalThis',
+    lhs: '{ Array: { prototype: { flat: m = nul } } }',
+    names: ['m'],
+    observe: 'm === null ? "DEFAULT" : typeof m',
+    strip: true,
+  },
+  {
+    id: 'instance-proxy-surface',
+    recv: 'globalThis',
+    lhs: '{ Array: { prototype: { flat: m } } }',
+    names: ['m'],
+    observe: 'typeof m',
+    strip: true,
+  },
   // ... and the SE-PREFIXED init of the same surface claim: the prefix rides INSIDE the dispatch (or
   // lifts ahead of it), so the effect log answers whether it ran once, in source order
   // ... and the kept WRITE, whose lifted statement STORES the value the nav then reads: `kw` is
   // observed, so a lift that dropped the write shows as a wrong binding and not merely as an import
-  { id: 'instance-proxy-surface-kept-write', recv: '(kw = globalThis)',
-    lhs: '{ Array: { prototype: { flat: m } } }', names: ['m'],
-    observe: '[typeof m, kw === globalThis]', strip: true },
+  {
+    id: 'instance-proxy-surface-kept-write',
+    recv: '(kw = globalThis)',
+    lhs: '{ Array: { prototype: { flat: m } } }',
+    names: ['m'],
+    observe: '[typeof m, kw === globalThis]',
+    strip: true,
+  },
   // ... and SEVERAL claims sharing that init: the prefix must run ONCE for all of them, so the row
   // reads both bindings and the effect log answers whether any reader ran it a second time
-  { id: 'instance-proxy-surface-se-prefix-multi', recv: '(log.push("e"), globalThis)',
-    lhs: '{ Array: { prototype: { flat: m, at: m2 } } }', names: ['m', 'm2'],
-    observe: '[typeof m, typeof m2]', strip: true },
-  { id: 'instance-proxy-surface-se-prefix', recv: '(log.push("e"), globalThis)',
-    lhs: '{ Array: { prototype: { flat: m } } }', names: ['m'], observe: 'typeof m', strip: true },
+  {
+    id: 'instance-proxy-surface-se-prefix-multi',
+    recv: '(log.push("e"), globalThis)',
+    lhs: '{ Array: { prototype: { flat: m, at: m2 } } }',
+    names: ['m', 'm2'],
+    observe: '[typeof m, typeof m2]',
+    strip: true,
+  },
+  {
+    id: 'instance-proxy-surface-se-prefix',
+    recv: '(log.push("e"), globalThis)',
+    lhs: '{ Array: { prototype: { flat: m } } }',
+    names: ['m'],
+    observe: 'typeof m',
+    strip: true,
+  },
   // ... and a STATIC claim sharing that init with the INSTANCE one: the two dispatch through
   // different routes, and the prefix or the store the init carries belongs to exactly one of them -
   // a leg whose routes each replay it runs the effect twice and stores twice, which the log and the
   // observed store both see; the plain twin is the control where nothing in the init can double
-  { id: 'mixed-instance-static-se-prefix', recv: '(log.push("e"), globalThis)',
-    lhs: '{ Array: { prototype: { at: m } }, Object: { keys: k } }', names: ['m', 'k'],
-    observe: '[typeof m, typeof k]', strip: true },
-  { id: 'mixed-instance-static-kept-write', recv: '(kw = (log.push("w"), globalThis))',
-    lhs: '{ Array: { prototype: { at: m } }, Object: { keys: k } }', names: ['m', 'k'],
-    observe: '[typeof m, typeof k, kw === globalThis]', strip: true },
-  { id: 'mixed-instance-static', recv: 'globalThis',
-    lhs: '{ Array: { prototype: { at: m } }, Object: { keys: k } }', names: ['m', 'k'],
-    observe: '[typeof m, typeof k]', strip: true },
+  {
+    id: 'mixed-instance-static-se-prefix',
+    recv: '(log.push("e"), globalThis)',
+    lhs: '{ Array: { prototype: { at: m } }, Object: { keys: k } }',
+    names: ['m', 'k'],
+    observe: '[typeof m, typeof k]',
+    strip: true,
+  },
+  {
+    id: 'mixed-instance-static-kept-write',
+    recv: '(kw = (log.push("w"), globalThis))',
+    lhs: '{ Array: { prototype: { at: m } }, Object: { keys: k } }',
+    names: ['m', 'k'],
+    observe: '[typeof m, typeof k, kw === globalThis]',
+    strip: true,
+  },
+  {
+    id: 'mixed-instance-static',
+    recv: 'globalThis',
+    lhs: '{ Array: { prototype: { at: m } }, Object: { keys: k } }',
+    names: ['m', 'k'],
+    observe: '[typeof m, typeof k]',
+    strip: true,
+  },
   // a leaf off a MISSING-ABLE constructor beside a claim the pattern consumes: whatever keeps the
   // residual - a wrapper a spread holds alive, a sibling - that leaf must still read through the
   // ponyfilled constructor, since the native one is exactly what the stripped realm lacks
   // ... and the MULTI-element assignment wrapper is this one's gap too: a sibling hop naming a
   // missing-able ctor has to re-anchor on the pure, which no route owning that host can express -
   // one leg mirrors the whole element instead, the other anchors the residual beside the overwrite
-  { id: 'missing-able-leaf-beside-claim', wrapperStatic: true, recv: 'globalThis',
-    lhs: '{ AggregateError: { customZ }, Iterator: { from: itFrom } }', names: ['customZ', 'itFrom'],
-    observe: '[typeof customZ, typeof itFrom]', strip: true,
-    skipHosts: ['assign-array-wrap-multi'] },
+  {
+    id: 'missing-able-leaf-beside-claim',
+    wrapperStatic: true,
+    recv: 'globalThis',
+    lhs: '{ AggregateError: { customZ }, Iterator: { from: itFrom } }',
+    names: ['customZ', 'itFrom'],
+    observe: '[typeof customZ, typeof itFrom]',
+    strip: true,
+    skipHosts: ['assign-array-wrap-multi'],
+  },
   // ... and the same pair beside a SURVIVING residual (a leaf the source keeps): the residual
   // re-reads the init, so the setup runs once for the extractions AND that re-read
-  { id: 'mixed-instance-static-residual', recv: '(log.push("e"), globalThis)',
-    lhs: '{ Array: { prototype: { at: m } }, Object: { keys: k }, other }', names: ['m', 'k', 'other'],
-    observe: '[typeof m, typeof k, typeof other]', strip: true },
-  { id: 'mixed-instance-static-kept-write-residual', recv: '(kw = (log.push("w"), globalThis))',
-    lhs: '{ Array: { prototype: { at: m } }, Object: { keys: k }, other }', names: ['m', 'k', 'other'],
-    observe: '[typeof m, typeof k, typeof other, kw === globalThis]', strip: true },
+  {
+    id: 'mixed-instance-static-residual',
+    recv: '(log.push("e"), globalThis)',
+    lhs: '{ Array: { prototype: { at: m } }, Object: { keys: k }, other }',
+    names: ['m', 'k', 'other'],
+    observe: '[typeof m, typeof k, typeof other]',
+    strip: true,
+  },
+  {
+    id: 'mixed-instance-static-kept-write-residual',
+    recv: '(kw = (log.push("w"), globalThis))',
+    lhs: '{ Array: { prototype: { at: m } }, Object: { keys: k }, other }',
+    names: ['m', 'k', 'other'],
+    observe: '[typeof m, typeof k, typeof other, kw === globalThis]',
+    strip: true,
+  },
   // ... and the GETTER-backed capitalised hop off a USER object: a name that LOOKS like a built-in
   // surface is still a user key, and an emitter that re-spelled it beside the surviving residual
   // fired that getter twice where the source reads it once - the effect log is the oracle
-  { id: 'opaque-ctor-hop-getter', recv: '({ get Array() { log.push("g"); return { prototype: { flat: undefined } }; } })',
-    lhs: '{ Array: { prototype: { flat: m } } }', names: ['m'], observe: 'typeof m', strip: true },
+  {
+    id: 'opaque-ctor-hop-getter',
+    recv: '({ get Array() { log.push("g"); return { prototype: { flat: undefined } }; } })',
+    lhs: '{ Array: { prototype: { flat: m } } }',
+    names: ['m'],
+    observe: 'typeof m',
+    strip: true,
+  },
   // ... and its NEGATIVE twin one hop short: the chain stops at the object it reaches, where the
   // leaf is a name match and not a surface claim - both legs keep the native slot
-  { id: 'instance-proxy-name-match', recv: 'globalThis', lhs: '{ Array: { keys: m } }',
-    names: ['m'], observe: 'typeof m', strip: true },
+  { id: 'instance-proxy-name-match', recv: 'globalThis', lhs: '{ Array: { keys: m } }', names: ['m'], observe: 'typeof m', strip: true },
   // ... and its MARKED twin: the `?.` must not buy the claim a route around that rule - the hop
   // short-circuits the whole chain, so the question it answers is the plain one's
-  { id: 'marker-name-match', recv: 'globalThis?.globalThis', lhs: '{ Array: { keys: m } }',
-    names: ['m'], observe: 'typeof m', strip: true },
+  {
+    id: 'marker-name-match',
+    recv: 'globalThis?.globalThis',
+    lhs: '{ Array: { keys: m } }',
+    names: ['m'],
+    observe: 'typeof m',
+    strip: true,
+  },
   { id: 'nested-proxy-multi', wrapperStatic: true, recv: 'globalThis', lhs: '{ Array: { from, of } }', names: ['from', 'of'], observe: '[typeof from, typeof of]', strip: true },
   { id: 'se-key', wrapperStatic: true, recv: 'Array', lhs: '{ [(log.push("k"), "from")]: f }', names: ['f'], observe: 'typeof f', strip: true },
   // SE-key off a CONSTANT-LITERAL receiver: the literal cannot be re-referenced, so the emitter
@@ -401,47 +556,61 @@ const D_PATTERNS = [
   // Rest above the hop keeps the complete nested extraction native in pure.
   { id: 'nested-instance-typed-host-rest', recv: 'nb', lhs: '{ y: { at: a }, ...rest }', names: ['a', 'rest'], observe: '[typeof a, rest.keep]', strip: true, nativeRest: true },
   { id: 'nested-instance-typed-slot-default', recv: 'nb', lhs: '{ y: { at: a } = [7] }', names: ['a'], observe: 'typeof a', strip: true },
-  { id: 'nested-instance-leaf-typed-pair',
+  {
+    id: 'nested-instance-leaf-typed-pair',
     recv: 'nb',
     lhs: '{ y: { at: a, findLast: f } }',
     names: ['a', 'f'],
     observe: '[typeof a, typeof f]',
-    strip: true },
-  { id: 'nested-instance-leaf-two-claims',
+    strip: true,
+  },
+  {
+    id: 'nested-instance-leaf-two-claims',
     recv: 'nb',
     lhs: '{ y: { flat: m, at: a } }',
     names: ['m', 'a'],
     observe: '[typeof m, typeof a]',
-    strip: true },
+    strip: true,
+  },
   // the claim's own KEY, spelled the two ways a pattern may spell it: a constant computed key folds
   // to the same slot as the bare one, and an SE key runs where the source runs it - the `log` order
   // is the assertion, since the hop read and the key effect are two events the routes may reorder
   { id: 'nested-instance-computed-claim', recv: 'nb', lhs: "{ y: { ['flat']: m } }", names: ['m'], observe: 'typeof m', strip: true },
-  { id: 'nested-instance-se-key-claim',
+  {
+    id: 'nested-instance-se-key-claim',
     recv: 'nb',
     lhs: '{ y: { [(log.push("k"), "flat")]: m } }',
     names: ['m'],
     observe: 'typeof m',
-    strip: true },
+    strip: true,
+  },
   // Rest at either level keeps the nested method native, preserving exclusion and reads.
-  { id: 'nested-instance-host-rest',
+  {
+    id: 'nested-instance-host-rest',
     recv: 'nb',
     lhs: '{ y: { flat: m }, ...rest }',
     names: ['m', 'rest'],
     observe: '[typeof m, rest.keep]',
-    strip: true, nativeRest: true },
-  { id: 'nested-instance-leaf-rest',
+    strip: true,
+    nativeRest: true,
+  },
+  {
+    id: 'nested-instance-leaf-rest',
     recv: 'nb',
     lhs: '{ y: { flat: m, ...rest } }',
     names: ['m', 'rest'],
     observe: '[typeof m, Object.keys(rest).length]',
-    strip: true, nativeRest: true },
-  { id: 'nested-instance-leaf-sibling',
+    strip: true,
+    nativeRest: true,
+  },
+  {
+    id: 'nested-instance-leaf-sibling',
     recv: 'nb',
     lhs: '{ y: { flat: m, length: len } }',
     names: ['m', 'len'],
     observe: '[typeof m, len]',
-    strip: true },
+    strip: true,
+  },
   { id: 'nested-instance-slot-default', recv: 'nb', lhs: '{ y: { flat: m } = [7] }', names: ['m'], observe: 'typeof m', strip: true },
   { id: 'nested-instance-slot-default-absent', recv: '{ q: 1 }', lhs: '{ y: { flat: m } = [7] }', names: ['m'], observe: 'typeof m', strip: true },
   // ... and the same slot default where the OUTER hop is itself a claim: the receiver's own type
@@ -450,15 +619,19 @@ const D_PATTERNS = [
   // row above hops through a plain USER key, where the source's own read answers the outer step, so
   // the arm a leg mirrors into is invisible to them. both hop kinds are here: an instance method of
   // the receiver's type, and a static of the constructor the receiver names
-  { id: 'typed-outer-hop-slot-default', recv: 'arr', lhs: '{ flat: { at: a } = [] }',
-    names: ['a'], observe: 'typeof a', strip: false },
-  { id: 'static-outer-hop-slot-default', recv: 'Array', lhs: '{ from: { name: nm } = {} }',
-    names: ['nm'], observe: 'typeof nm', strip: false },
+  { id: 'typed-outer-hop-slot-default', recv: 'arr', lhs: '{ flat: { at: a } = [] }', names: ['a'], observe: 'typeof a', strip: false },
+  {
+    id: 'static-outer-hop-slot-default',
+    recv: 'Array',
+    lhs: '{ from: { name: nm } = {} }',
+    names: ['nm'],
+    observe: 'typeof nm',
+    strip: false,
+  },
   // ... and the FLAT defaulted leaf over a receiver nothing can RE-READ: the consume spells the
   // literal once and the guard decides off the dispatcher's own answer, where a leg that demands a
   // re-readable token for the guard has no route and ships the destructure native
-  { id: 'flat-defaulted-literal-recv', recv: '[3, [1, 2]]', lhs: '{ at: m = nul }',
-    names: ['m'], observe: 'typeof m', strip: false },
+  { id: 'flat-defaulted-literal-recv', recv: '[3, [1, 2]]', lhs: '{ at: m = nul }', names: ['m'], observe: 'typeof m', strip: false },
   // the HELD container: the claim resolves through a slot a holder could replace, so it dispatches
   // generically - and its flat twin (`{ flat: m } = nbHeld.y`) answers the same, which is the pair
   // the row exists to keep together
@@ -472,42 +645,81 @@ const D_PATTERNS = [
   // SE-key off a side-effect-free BRANCHING receiver (ternary / logical): the receiver is memoized into a
   // `_ref` read once (branch selects once, like the native single read) and the instance polyfill extracts
   // off the memo - the import-set leg is the seed-bug oracle for an emitter that declines the shape
-  { id: 'se-key-ternary',
-    recv: '1 ? Array.prototype : []', lhs: '{ [(log.push("k"), "findLast")]: m, other }',
-    names: ['m', 'other'], observe: '[typeof m, typeof other]', strip: true },
-  { id: 'se-key-logical',
-    recv: 'Array.prototype || []', lhs: '{ [(log.push("k"), "flatMap")]: m, other }',
-    names: ['m', 'other'], observe: '[typeof m, typeof other]', strip: true },
+  {
+    id: 'se-key-ternary',
+    recv: '1 ? Array.prototype : []',
+    lhs: '{ [(log.push("k"), "findLast")]: m, other }',
+    names: ['m', 'other'],
+    observe: '[typeof m, typeof other]',
+    strip: true,
+  },
+  {
+    id: 'se-key-logical',
+    recv: 'Array.prototype || []',
+    lhs: '{ [(log.push("k"), "flatMap")]: m, other }',
+    names: ['m', 'other'],
+    observe: '[typeof m, typeof other]',
+    strip: true,
+  },
   // whole-init memo: a top-level receiver with its OWN effects (call / SE-bearing ternary) memoizes the
   // whole init at the source slot - the `log` entries pin call-once + key-order; a decliner shows in the
   // import-set leg, a double-evaluation in the effects log
-  { id: 'se-key-call',
-    recv: '(() => { log.push("call"); return Array.prototype; })()', lhs: '{ [(log.push("k"), "flat")]: m, other }',
-    names: ['m', 'other'], observe: '[typeof m, typeof other]', strip: true },
-  { id: 'se-key-se-ternary',
-    recv: '(log.push("se"), 1) ? Array.prototype : []', lhs: '{ [(log.push("k"), "at")]: m, other }',
-    names: ['m', 'other'], observe: '[typeof m, typeof other]', strip: true },
+  {
+    id: 'se-key-call',
+    recv: '(() => { log.push("call"); return Array.prototype; })()',
+    lhs: '{ [(log.push("k"), "flat")]: m, other }',
+    names: ['m', 'other'],
+    observe: '[typeof m, typeof other]',
+    strip: true,
+  },
+  {
+    id: 'se-key-se-ternary',
+    recv: '(log.push("se"), 1) ? Array.prototype : []',
+    lhs: '{ [(log.push("k"), "at")]: m, other }',
+    names: ['m', 'other'],
+    observe: '[typeof m, typeof other]',
+    strip: true,
+  },
   // a USER DEFAULT on an instance leaf stays LIVE behind the `=== void 0` guard: on a FOREIGN
   // receiver the dispatcher returns the (undefined) own property and the default fires WITH its
   // effect, in per-prop order (the residual splits around the guard - the interleave pattern's
   // effects log pins key/default alternation); on a TYPED receiver the polyfill wins and the
   // default stays dead. foreign patterns observe the default value, so they are full-env only
-  { id: 'se-key-default-foreign',
-    recv: '{ q: 1 }', lhs: '{ [(log.push("k"), "at")]: a = (log.push("d"), "D") }',
-    names: ['a'], observe: 'a', strip: false },
-  { id: 'se-key-default-typed',
-    recv: 'Array.prototype', lhs: '{ [(log.push("k"), "flat")]: m = (log.push("dead"), 0) }',
-    names: ['m'], observe: 'typeof m', strip: true,
-    skipHosts: ['array-wrap-effect-before-hole'] },
-  { id: 'se-key-default-interleave',
+  {
+    id: 'se-key-default-foreign',
+    recv: '{ q: 1 }',
+    lhs: '{ [(log.push("k"), "at")]: a = (log.push("d"), "D") }',
+    names: ['a'],
+    observe: 'a',
+    strip: false,
+  },
+  {
+    id: 'se-key-default-typed',
+    recv: 'Array.prototype',
+    lhs: '{ [(log.push("k"), "flat")]: m = (log.push("dead"), 0) }',
+    names: ['m'],
+    observe: 'typeof m',
+    strip: true,
+    skipHosts: ['array-wrap-effect-before-hole'],
+  },
+  {
+    id: 'se-key-default-interleave',
     recv: '{ q: 1 }',
     lhs: '{ [(log.push("k1"), "findLast")]: x = (log.push("d1"), 1), [(log.push("k2"), "findLastIndex")]: y = (log.push("d2"), 2) }',
-    names: ['x', 'y'], observe: '[x, y]', strip: false },
+    names: ['x', 'y'],
+    observe: '[x, y]',
+    strip: false,
+  },
   // a resolvable SE-free TAIL under an impure sequence prefix: hoisting the tail alone would reorder,
   // so the memo must capture the WHOLE init - a decliner drops the provision (import-set leg)
-  { id: 'se-key-seq-se-tail',
-    recv: '(log.push("pre"), 1 ? Array.prototype : [])', lhs: '{ [(log.push("k"), "findLast")]: m, other }',
-    names: ['m', 'other'], observe: '[typeof m, typeof other]', strip: true },
+  {
+    id: 'se-key-seq-se-tail',
+    recv: '(log.push("pre"), 1 ? Array.prototype : [])',
+    lhs: '{ [(log.push("k"), "findLast")]: m, other }',
+    names: ['m', 'other'],
+    observe: '[typeof m, typeof other]',
+    strip: true,
+  },
 ];
 const D_HOSTS = [
   { id: 'decl', strip: true, build: p => `(() => { const ${ p.lhs } = ${ p.recv }; return ${ p.observe }; })()` },
@@ -519,20 +731,35 @@ const D_HOSTS = [
   // neighbour still binds, and `zn` is observed for that), and the bodyless twin answers whether the
   // overwrite stayed CONDITIONAL: the guard is false here, so a leg that hoisted it out of the slot
   // binds where native leaves the initial value
-  { id: 'assign-array-wrap-sole', strip: false,
-    build: p => `(() => { let ${ p.names.join(', ') }; ([${ p.lhs }] = [${ p.recv }]); return ${ p.observe }; })()` },
-  { id: 'assign-array-wrap-multi', strip: false,
-    build: p => `(() => { let ${ p.names.join(', ') }, zn; ([${ p.lhs }, zn] = [${ p.recv }, 7]); return [zn, ${ p.observe }]; })()` },
-  { id: 'assign-bodyless-skipped', strip: false,
-    build: p => `(() => { let ${ p.names.join(', ') }; if (log.length < 0) (${ p.lhs } = ${ p.recv }); return ${ p.observe }; })()` },
-  { id: 'assign-bodyless-taken', strip: false,
-    build: p => `(() => { let ${ p.names.join(', ') }; if (log.length >= 0) (${ p.lhs } = ${ p.recv }); return ${ p.observe }; })()` },
+  {
+    id: 'assign-array-wrap-sole',
+    strip: false,
+    build: p => `(() => { let ${ p.names.join(', ') }; ([${ p.lhs }] = [${ p.recv }]); return ${ p.observe }; })()`,
+  },
+  {
+    id: 'assign-array-wrap-multi',
+    strip: false,
+    build: p => `(() => { let ${ p.names.join(', ') }, zn; ([${ p.lhs }, zn] = [${ p.recv }, 7]); return [zn, ${ p.observe }]; })()`,
+  },
+  {
+    id: 'assign-bodyless-skipped',
+    strip: false,
+    build: p => `(() => { let ${ p.names.join(', ') }; if (log.length < 0) (${ p.lhs } = ${ p.recv }); return ${ p.observe }; })()`,
+  },
+  {
+    id: 'assign-bodyless-taken',
+    strip: false,
+    build: p => `(() => { let ${ p.names.join(', ') }; if (log.length >= 0) (${ p.lhs } = ${ p.recv }); return ${ p.observe }; })()`,
+  },
   // the assignment DISCARDED as a NON-TAIL element of a sequence: nothing reads its value, so the
   // position is as free as a statement's and what a leg may do here is what it may do there. it is
   // NOT a statement though - the rewrite has to land in the element slot, and a leg that reaches
   // for the enclosing statement drops whatever the sequence held after it
-  { id: 'assign-discarded-seq', strip: false,
-    build: p => `(() => { let ${ p.names.join(', ') }; const zd = ((${ p.lhs } = ${ p.recv }), 7); return [zd, ${ p.observe }]; })()` },
+  {
+    id: 'assign-discarded-seq',
+    strip: false,
+    build: p => `(() => { let ${ p.names.join(', ') }; const zd = ((${ p.lhs } = ${ p.recv }), 7); return [zd, ${ p.observe }]; })()`,
+  },
   // bodyless control-body declaration hosts: a polyfill extract emitted before the surviving residual must
   // share the body's `{ }` block with it. `var` is required (a bodyless body cannot host a lexical
   // declaration); `if (1)` / `while (0)` run the body once so the binding is assigned. without the block a
@@ -541,20 +768,32 @@ const D_HOSTS = [
   // flatten-claimed sibling: a nested-proxy flatten declarator shares the declaration, so every
   // pattern's artifacts must route through the flatten's slot render (either declarator order is
   // exercised by the pattern list itself - the flatten declarator here is always first)
-  { id: 'decl-flatten-sibling', strip: true,
-    build: p => `(() => { var { Array: { from: xfrom } } = globalThis, ${ p.lhs } = ${ p.recv }; return [typeof xfrom, ${ p.observe }]; })()` },
+  {
+    id: 'decl-flatten-sibling',
+    strip: true,
+    build: p => `(() => { var { Array: { from: xfrom } } = globalThis, ${ p.lhs } = ${ p.recv }; return [typeof xfrom, ${ p.observe }]; })()`,
+  },
   { id: 'bodyless-if', strip: true, build: p => `(() => { if (1) var ${ p.lhs } = ${ p.recv }; return ${ p.observe }; })()` },
   { id: 'bodyless-do-while', strip: true, build: p => `(() => { do var ${ p.lhs } = ${ p.recv }; while (0); return ${ p.observe }; })()` },
   // sibling-declarator hosts: a plain declarator sharing the declaration flips the emitter onto its
   // sibling arm - the extraction becomes a trailing pair and a receiver memo a preceding comma
   // declarator, since no preceding statement slot exists between declarators. both orders; the
   // for-init head is the same arm inside a loop header, which cannot host a statement at all
-  { id: 'decl-sibling-trailing', strip: true,
-    build: p => `(() => { var ${ p.lhs } = ${ p.recv }, zTail = 1; return [zTail, ${ p.observe }]; })()` },
-  { id: 'decl-sibling-leading', strip: true,
-    build: p => `(() => { var zLead = 1, ${ p.lhs } = ${ p.recv }; return [zLead, ${ p.observe }]; })()` },
-  { id: 'for-init', strip: true,
-    build: p => `(() => { for (var ${ p.lhs } = ${ p.recv }, i0 = 0; i0 < 1; i0++); return ${ p.observe }; })()` },
+  {
+    id: 'decl-sibling-trailing',
+    strip: true,
+    build: p => `(() => { var ${ p.lhs } = ${ p.recv }, zTail = 1; return [zTail, ${ p.observe }]; })()`,
+  },
+  {
+    id: 'decl-sibling-leading',
+    strip: true,
+    build: p => `(() => { var zLead = 1, ${ p.lhs } = ${ p.recv }; return [zLead, ${ p.observe }]; })()`,
+  },
+  {
+    id: 'for-init',
+    strip: true,
+    build: p => `(() => { for (var ${ p.lhs } = ${ p.recv }, i0 = 0; i0 < 1; i0++); return ${ p.observe }; })()`,
+  },
 
   // ARRAY-WRAPPED hosts: the pattern is paired with an element of a literal array, which changes
   // both what the residual may drop and WHEN the receiver is read. native evaluates every element
@@ -562,12 +801,17 @@ const D_HOSTS = [
   // the order against any extraction hoisted ahead of the declaration - `log` records it, and the
   // pure-neighbour twin is the control where nothing pins and the residual is free to shed the
   // consumed props. the sole form is the one that may drop the wrapper whole
-  { id: 'array-wrap-sole', strip: true,
-    build: p => `(() => { const [${ p.lhs }] = [${ p.recv }]; return ${ p.observe }; })()` },
-  { id: 'array-wrap-effect-neighbour', strip: true,
-    build: p => `(() => { const [${ p.lhs }, zn] = [${ p.recv }, log.push("n")]; return [zn, ${ p.observe }]; })()` },
-  { id: 'array-wrap-pure-neighbour', strip: true,
-    build: p => `(() => { const [${ p.lhs }, zn] = [${ p.recv }, 7]; return [zn, ${ p.observe }]; })()` },
+  { id: 'array-wrap-sole', strip: true, build: p => `(() => { const [${ p.lhs }] = [${ p.recv }]; return ${ p.observe }; })()` },
+  {
+    id: 'array-wrap-effect-neighbour',
+    strip: true,
+    build: p => `(() => { const [${ p.lhs }, zn] = [${ p.recv }, log.push("n")]; return [zn, ${ p.observe }]; })()`,
+  },
+  {
+    id: 'array-wrap-pure-neighbour',
+    strip: true,
+    build: p => `(() => { const [${ p.lhs }, zn] = [${ p.recv }, 7]; return [zn, ${ p.observe }]; })()`,
+  },
   // ... the effect standing BEFORE the slot with nothing bound beside it: the wrapper dies with the
   // claim, so the neighbour rides the extraction as its prefix and the log pins the order; and the
   // effect standing AFTER a sole slot: a receiver-less static drops the wrapper and lifts the
@@ -578,38 +822,69 @@ const D_HOSTS = [
   // it leaves keeps the elision the pattern already reads - which is what lets a claim behind such a
   // neighbour be served at all. the pattern naming this host in `skipHosts` is the gap that leaves:
   // a DEFAULTED claim behind an effect-bearing key, whose arms the two legs order differently
-  { id: 'array-wrap-effect-before-hole', strip: true,
-    build: p => `(() => { const [, ${ p.lhs }] = [log.push("n"), ${ p.recv }]; return ${ p.observe }; })()` },
-  { id: 'array-wrap-sole-trailing-effect', strip: true,
-    build: p => `(() => { const [${ p.lhs }] = [${ p.recv }, log.push("n")]; return ${ p.observe }; })()` },
+  {
+    id: 'array-wrap-effect-before-hole',
+    strip: true,
+    build: p => `(() => { const [, ${ p.lhs }] = [log.push("n"), ${ p.recv }]; return ${ p.observe }; })()`,
+  },
+  {
+    id: 'array-wrap-sole-trailing-effect',
+    strip: true,
+    build: p => `(() => { const [${ p.lhs }] = [${ p.recv }, log.push("n")]; return ${ p.observe }; })()`,
+  },
   // ... and a SPREAD after a sole slot: the wrapper cannot drop (the spread iterates), so the
   // claim keeps a residual - a sentinel for a receiver-less static, the positional ref for a
   // reading one - and the log pins that the iteration still runs
-  { id: 'array-wrap-sole-spread', strip: true,
-    build: p => `(() => { const [${ p.lhs }] = [${ p.recv }, ...[log.push("s")]]; return ${ p.observe }; })()` },
+  {
+    id: 'array-wrap-sole-spread',
+    strip: true,
+    build: p => `(() => { const [${ p.lhs }] = [${ p.recv }, ...[log.push("s")]]; return ${ p.observe }; })()`,
+  },
   // an array-wrapped pattern SHARING its declaration: a memo of the element hoisted ahead of the
   // whole declaration would run the element read before an EFFECT the leading declarator performs,
   // and the trailing-sibling row is the control where nothing precedes. the second wrapped declarator makes
   // each residual verdict answer for its own slot instead of the declaration's first
-  { id: 'array-wrap-effect-leading-sibling', strip: true,
-    build: p => `(() => { const zLead = log.push("lead"), [${ p.lhs }] = [${ p.recv }]; return [zLead, ${ p.observe }]; })()` },
+  {
+    id: 'array-wrap-effect-leading-sibling',
+    strip: true,
+    build: p => `(() => { const zLead = log.push("lead"), [${ p.lhs }] = [${ p.recv }]; return [zLead, ${ p.observe }]; })()`,
+  },
   // ... and a leading effect beside a TRAILING neighbour: the neighbour lifts at the slot, behind the
   // sibling's own init and ahead of the extraction, and the log pins both orders at once
-  { id: 'array-wrap-sibling-trailing-effect', strip: true,
-    build: p => `(() => { const zLead = log.push("lead"), [${ p.lhs }] = [${ p.recv }, log.push("n")]; return [zLead, ${ p.observe }]; })()` },
-  { id: 'array-wrap-trailing-sibling', strip: true,
-    build: p => `(() => { const [${ p.lhs }] = [${ p.recv }], zTail = 1; return [zTail, ${ p.observe }]; })()` },
-  { id: 'array-wrap-twin-declarators', strip: true,
-    build: p => `(() => { const [${ p.lhs }] = [${ p.recv }], [{ at: zAt }] = [[1, 2]]; return [typeof zAt, ${ p.observe }]; })()` },
+  {
+    id: 'array-wrap-sibling-trailing-effect',
+    strip: true,
+    build: p => `(() => { const zLead = log.push("lead"), [${ p.lhs }] = [${ p.recv }, log.push("n")]; return [zLead, ${ p.observe }]; })()`,
+  },
+  {
+    id: 'array-wrap-trailing-sibling',
+    strip: true,
+    build: p => `(() => { const [${ p.lhs }] = [${ p.recv }], zTail = 1; return [zTail, ${ p.observe }]; })()`,
+  },
+  {
+    id: 'array-wrap-twin-declarators',
+    strip: true,
+    build: p => `(() => { const [${ p.lhs }] = [${ p.recv }], [{ at: zAt }] = [[1, 2]]; return [typeof zAt, ${ p.observe }]; })()`,
+  },
   // an INLINE-array spread in the wrapper is a longer literal read at its static positions: the sole
   // slot through it, a slot shifted behind a leading effect (the log pins that it still runs), and
   // the spread array under a transparent wrapper the source spells - a cast, so TS rows only
-  { id: 'array-wrap-inline-spread', strip: true,
-    build: p => `(() => { const [${ p.lhs }] = [...[${ p.recv }]]; return ${ p.observe }; })()` },
-  { id: 'array-wrap-inline-spread-shifted', strip: true,
-    build: p => `(() => { const [, ${ p.lhs }] = [...[log.push("s"), ${ p.recv }]]; return ${ p.observe }; })()` },
-  { id: 'array-wrap-inline-spread-cast', strip: true, ts: true,
-    build: p => `(() => { const [${ p.lhs }] = [...([${ p.recv }] as any)]; return ${ p.observe }; })()` },
+  {
+    id: 'array-wrap-inline-spread',
+    strip: true,
+    build: p => `(() => { const [${ p.lhs }] = [...[${ p.recv }]]; return ${ p.observe }; })()`,
+  },
+  {
+    id: 'array-wrap-inline-spread-shifted',
+    strip: true,
+    build: p => `(() => { const [, ${ p.lhs }] = [...[log.push("s"), ${ p.recv }]]; return ${ p.observe }; })()`,
+  },
+  {
+    id: 'array-wrap-inline-spread-cast',
+    strip: true,
+    ts: true,
+    build: p => `(() => { const [${ p.lhs }] = [...([${ p.recv }] as any)]; return ${ p.observe }; })()`,
+  },
   // the POSITIONAL element claim (an array pattern element renamed to a minted binding) is fixture
   // work, not an axis here: every host in this table wraps the pattern in a literal of its own, and
   // over a literal the PAIRING routes own the element - so the axis would only ever measure their
@@ -658,11 +933,9 @@ const SPO_PATTERNS = [
   { id: 'full-consume', lhs: '{ from, of }', name: 'from', observe: '[typeof from, typeof of]' },
   // ... and a residual carrying its OWN key effect: the source ordered that key after the receiver
   // read, so both effects have to survive and in that order
-  { id: 'se-key-residual', lhs: '{ from, [(log.push("k"), "other")]: keyed }', name: 'from',
-    observe: '[typeof from, typeof keyed]' },
+  { id: 'se-key-residual', lhs: '{ from, [(log.push("k"), "other")]: keyed }', name: 'from', observe: '[typeof from, typeof keyed]' },
   // ... and the key effect on the EXTRACTED prop itself, where the consume takes the key with it
-  { id: 'se-key-extracted', lhs: '{ [(log.push("k"), "from")]: f, other }', name: 'f',
-    observe: '[typeof f, typeof other]' },
+  { id: 'se-key-extracted', lhs: '{ [(log.push("k"), "from")]: f, other }', name: 'f', observe: '[typeof f, typeof other]' },
 ];
 
 const SPO_HOSTS = [
@@ -678,8 +951,7 @@ function * generateSequencePrefixOrder() {
     for (const pat of SPO_PATTERNS) {
       const body = host.build(pat, `log.push(typeof ${ pat.name })`);
       yield {
-        ...snippet(`sequence-prefix-order/${ host.id }/${ pat.id }`,
-          `(() => { ${ body } return ${ pat.observe }; })()`),
+        ...snippet(`sequence-prefix-order/${ host.id }/${ pat.id }`, `(() => { ${ body } return ${ pat.observe }; })()`),
         strip: true,
       };
     }
@@ -719,8 +991,10 @@ function * generateDisableDirectives() {
     for (const directive of DD_DIRECTIVES) {
       for (const [a, b, c] of DD_READS) {
         yield {
-          ...snippet(`disable-directive/${ host.id }/${ directive.id }`,
-            `(() => { ${ host.build(directive, a, b, c) } return log.length; })()`),
+          ...snippet(
+            `disable-directive/${ host.id }/${ directive.id }`,
+            `(() => { ${ host.build(directive, a, b, c) } return log.length; })()`,
+          ),
           fullEnv: true,
         };
       }
@@ -826,18 +1100,26 @@ const CONSUMED_HOST_ROWS = [
   ['label-call', 'let of, from; lbl: ({ of, from } = g()); return [OBS, log.join(",")];'],
 ];
 const HEAD_SYMBOL_ROWS = [
-  ['forof-decl-tag-neighbour',
-    'let of, from, tag; for (const { [Symbol.toStringTag]: t, of: o, from: f } of [Array]) { of = o; from = f; tag = typeof t; } return [OBS, tag];'],
-  ['forof-decl-iterator-neighbour',
-    'let of, from, it; for (const { [Symbol.iterator]: i, of: o, from: f } of [Array]) { of = o; from = f; it = typeof i; } return [OBS, it];'],
+  [
+    'forof-decl-tag-neighbour',
+    'let of, from, tag; for (const { [Symbol.toStringTag]: t, of: o, from: f } of [Array]) { of = o; from = f; tag = typeof t; } return [OBS, tag];',
+  ],
+  [
+    'forof-decl-iterator-neighbour',
+    'let of, from, it; for (const { [Symbol.iterator]: i, of: o, from: f } of [Array]) { of = o; from = f; it = typeof i; } return [OBS, it];',
+  ],
   // several elements that AGREE: the head still resolves one element, and the relocated pattern
   // must read it on every pass
-  ['forof-decl-tag-multi-element',
-    'let of, from, tag; for (const { [Symbol.toStringTag]: t, of: o, from: f } of [Array, Array]) { of = o; from = f; tag = typeof t; } return [OBS, tag];'],
+  [
+    'forof-decl-tag-multi-element',
+    'let of, from, tag; for (const { [Symbol.toStringTag]: t, of: o, from: f } of [Array, Array]) { of = o; from = f; tag = typeof t; } return [OBS, tag];',
+  ],
   // the head that DECLARES nothing: no relocation is possible, so the mirror of the iterated
   // element is the only route left and a key it cannot spell must not take the level down with it
-  ['forof-assign-tag-neighbour',
-    'let of, from, tag; for ({ [Symbol.toStringTag]: tag, of, from } of [Array]) break; return [OBS, typeof tag];'],
+  [
+    'forof-assign-tag-neighbour',
+    'let of, from, tag; for ({ [Symbol.toStringTag]: tag, of, from } of [Array]) break; return [OBS, typeof tag];',
+  ],
 ];
 const CONSUMED_HOST_PRELUDE = 'function g() { log.push("g"); return Array; } ';
 // the leaves are OBSERVED BY CALLING them: a row that only read `typeof` would pass on a slot left
@@ -872,10 +1154,18 @@ function * generateStaticRestHosts() {
     ['proxy-inner', '{ Array: { of, from, ...rest } }', 'globalThis'],
     ['array', '[{ of, from, ...rest }]', '[Array]'],
     ['alias-array', '[{ of, from, ...rest }]', 'source', 'const source = [Array];'],
-    ['written-array', '[{ of, from, ...rest }]', 'source',
-      'const source = [Array]; source[0] = { of: () => [7], from: () => [8], extra: 11 };'],
-    ['written-array-string', '[{ of, from, ...rest }]', 'source',
-      "const source = [Array]; source[0] = { of: () => 'abc', from: () => 'def', extra: 12 };"],
+    [
+      'written-array',
+      '[{ of, from, ...rest }]',
+      'source',
+      'const source = [Array]; source[0] = { of: () => [7], from: () => [8], extra: 11 };',
+    ],
+    [
+      'written-array-string',
+      '[{ of, from, ...rest }]',
+      'source',
+      "const source = [Array]; source[0] = { of: () => 'abc', from: () => 'def', extra: 12 };",
+    ],
     ['call', '{ of, from, ...rest }', 'get()'],
     ['effect', '{ of, from, ...rest }', '(log.push("receiver"), Array)'],
     ['select', '{ of, from, ...rest }', 'cond ? Array : Array'],
@@ -896,8 +1186,10 @@ function * generateStaticRestHosts() {
       ['head', `let result; for (const ${ lhs } of [${ rhs }]) result = ${ observe }; return result;`],
     ];
     for (const [host, body] of hosts) yield {
-      ...snippet(`static-rest-host/${ shape }/${ host }`,
-        `(() => { function get() { log.push("get"); return Array; } ${ setup } ${ body } })()`),
+      ...snippet(
+        `static-rest-host/${ shape }/${ host }`,
+        `(() => { function get() { log.push("get"); return Array; } ${ setup } ${ body } })()`,
+      ),
       // Object wrappers remain native in declarations; assignment mirrors and array
       // captures serve their static leaves. Parameter admission stays explicit above.
       strip: (!['outer', 'inner'].includes(shape) || ['assignment', 'retained', 'chained'].includes(host))
@@ -917,8 +1209,10 @@ function * generateDestructure() {
       const name = `destructure-grammar/${ host.id }/${ pat.id }`;
       // Rest and effectful keys take the common capture even inside an array wrapper.
       const capturedWrapper = pat.id === 'se-key' || pat.id === 'rest' && ![
-        'array-wrap-effect-neighbour', 'array-wrap-pure-neighbour',
-        'array-wrap-effect-before-hole', 'array-wrap-inline-spread-shifted',
+        'array-wrap-effect-neighbour',
+        'array-wrap-pure-neighbour',
+        'array-wrap-effect-before-hole',
+        'array-wrap-inline-spread-shifted',
       ].includes(host.id);
       const wrapperStatic = host.id.includes('array-wrap') && pat.wrapperStatic && !capturedWrapper;
       yield { ...snippet(name, host.build(pat)), strip: host.strip && pat.strip && !pat.nativeRest && !wrapperStatic, ...host.ts ? { ts: true } : {} };
@@ -954,9 +1248,8 @@ const ANCHOR_RECEIVERS = [
 const ANCHOR_HOSTS = [
   { id: 'decl', build: (lhs, recv, names) => `const { ${ lhs }: { ${ names } } } = ${ recv };` },
   { id: 'assign', build: (lhs, recv, names) => `let ${ names }; ({ ${ lhs }: { ${ names } } } = ${ recv });` },
-  { id: 'param-default',
-    build: (lhs, recv, names) => `const [${ names }] = (function ({ ${ lhs }: { ${ names } } } = ${ recv })`
-      + ` { return [${ names }]; })();` },
+  { id: 'param-default', build: (lhs, recv, names) => `const [${ names }] = (function ({ ${ lhs }: { ${ names } } } = ${ recv })`
+    + ` { return [${ names }]; })();` },
 ];
 // --- Receiver-bearing inner default (the default IS the receiver) ---
 // `{ inner: { from } = Array }` reads `Array.from` exactly when the outer slot is undefined, so a
@@ -995,8 +1288,7 @@ function * generateReceiverBearingDefault() {
         if (host.own && arm === 'present') continue;
         const body = `${ host.build(pat, outer, recv.key) } return ${ recv.observe }; ${ host.close ?? '' }`;
         const expr = `(() => { const flag = true; ${ body } })()`;
-        yield { ...snippet(`receiver-bearing-default/${ arm }/${ recv.id }/${ host.id }`, expr),
-          strip: recv.strip && arm === 'absent' };
+        yield { ...snippet(`receiver-bearing-default/${ arm }/${ recv.id }/${ host.id }`, expr), strip: recv.strip && arm === 'absent' };
       }
     }
   }
@@ -1072,8 +1364,11 @@ function * generateRealmKeyInnerDefault() {
         }
       }
       // a default that answers differently from the constructor shows a wrongly live arm
-      const known = `(() => { ${ recv.setup ?? '' } ${ read('{ Map: { groupBy } = { groupBy: () => "dead" } }', 'groupBy',
-        'return String(groupBy([1, 2, 3], x => x % 2).get(1));') } })()`;
+      const known = `(() => { ${ recv.setup ?? '' } ${ read(
+        '{ Map: { groupBy } = { groupBy: () => "dead" } }',
+        'groupBy',
+        'return String(groupBy([1, 2, 3], x => x % 2).get(1));',
+      ) } })()`;
       yield { ...snippet(`realm-key-inner-default/known/${ recv.id }/${ host.id }`, known, { rig: recv.rig }), strip: host.id !== 'array-wrap' };
     }
   }
@@ -1206,8 +1501,14 @@ function * generateNestedMemberInstance() {
       const pattern = depth === 1 ? '{ data: { at } }' : '{ Inner: { data: { at } } }';
       const data = `{ get data() { log.push("data"); return ${ value }; } }`;
       const box = depth === 1 ? data : `{ Inner: ${ data } }`;
-      for (const [source, spelling] of [['member', 'wrap.box'], ['paren', '(wrap.box)'],
-        ['computed', 'wrap["box"]'], ['call', 'getBox()'], ['new', 'new Box()'], ['optional', 'wrap?.box']]) {
+      for (const [source, spelling] of [
+        ['member', 'wrap.box'],
+        ['paren', '(wrap.box)'],
+        ['computed', 'wrap["box"]'],
+        ['call', 'getBox()'],
+        ['new', 'new Box()'],
+        ['optional', 'wrap?.box'],
+      ]) {
         for (const host of ['declaration', 'assignment', 'bodyless', 'untaken', 'sequence', 'value-sequence']) {
           const assign = `(${ pattern } = ${ spelling })`;
           const read = host === 'declaration' ? `const ${ pattern } = ${ spelling };`
@@ -1352,8 +1653,7 @@ function * generateMultiCtorHopResidual() {
         const names = [...sibling.names, ...hops.map(hop => hop.leaf)].join(', ');
         const observe = [sibling.observe, ...hops.map(hop => `typeof ${ hop.leaf }`)].join(', ');
         const body = `(() => { ${ host.build(pattern, names) } return [${ observe }]; })()`;
-        yield { ...snippet(`multi-ctor-hop-residual/${ host.id }/${ count }-hops/${ sibling.id }`, body),
-          strip: sibling.prop !== null };
+        yield { ...snippet(`multi-ctor-hop-residual/${ host.id }/${ count }-hops/${ sibling.id }`, body), strip: sibling.prop !== null };
       }
     }
   }
@@ -1366,15 +1666,21 @@ function * generateMultiCtorHopResidual() {
 const ANCHOR_INNERS = [
   { id: 'array-pattern', lhs: '[from]', value: '["A", "B"]', observe: 'from' },
   { id: 'bare-binding', lhs: 'from', value: '{ tag: "T" }', observe: 'from && from.tag' },
-  { id: 'inner-rest',
-    lhs: '{ from, ...rest }', value: '{ from: Array.from, tag: "T" }',
-    observe: '[typeof from, rest.tag, "from" in rest]' },
+  {
+    id: 'inner-rest',
+    lhs: '{ from, ...rest }',
+    value: '{ from: Array.from, tag: "T" }',
+    observe: '[typeof from, rest.tag, "from" in rest]',
+  },
   // the rest arm routed through an `Object` static: that static declines exactly when its argument is
   // provably non-primitive, so the cell also pins that a rest binding the emitter RELOCATED still
   // answers "object" - reading it off the pruned host declarator instead re-injects the decline away
-  { id: 'inner-rest-static-arg',
-    lhs: '{ from, ...rest }', value: '{ from: Array.from, tag: "T" }',
-    observe: '[typeof from, Object.keys(rest).join()]' },
+  {
+    id: 'inner-rest-static-arg',
+    lhs: '{ from, ...rest }',
+    value: '{ from: Array.from, tag: "T" }',
+    observe: '[typeof from, Object.keys(rest).join()]',
+  },
   // a leaf that is an INSTANCE member of the extracted value: the plan binds the dispatcher result
   // instead of destructuring, so the import set is the oracle - a full realm answers the same either
   // way. the defaulted twin must NOT take that route, or the user default is dropped outright
@@ -1451,8 +1757,15 @@ const OHP_HOSTS = [
   { id: 'trailing-spread', src: '{ w: globalThis, ...ohpExtra }', setup: 'const ohpExtra = {};', strip: false },
   // a key nothing can NAME could be this one at runtime, so the level stays whole; a key that folds
   // through its binding names another slot and leaves the pairing alone
-  { id: 'unnameable-key', src: '{ w: globalThis, [ohpKey]: ohpOther }', setup: 'const ohpOther = {};',
-    params: 'ohpKey', arg: "'q'", strip: false, skipClaims: ['static', 'static-default'] },
+  {
+    id: 'unnameable-key',
+    src: '{ w: globalThis, [ohpKey]: ohpOther }',
+    setup: 'const ohpOther = {};',
+    params: 'ohpKey',
+    arg: "'q'",
+    strip: false,
+    skipClaims: ['static', 'static-default'],
+  },
   // ... and the shapes where the PATTERN keeps the level alive beside the hop: a sibling prop bound
   // off the same literal (the hop's leaf consumes, the sibling keeps the residual), a sibling
   // DECLARATOR on the host (the memo of an effectful slot stands ahead, the join keeps the tail), and
@@ -1464,12 +1777,10 @@ const OHP_HOSTS = [
   // through an overwrite after it
   { id: 'assign-sibling', src: '{ w: globalThis, z: (hit(), 1) }', patternExtra: ', z', assign: true, strip: true },
   { id: 'assign-effect-slot', src: '{ z: (hit(), 1), w: (hit(), globalThis) }', patternExtra: ', z', assign: true, strip: true },
-  { id: 'bound-key', src: '{ w: globalThis, [ohpBound]: ohpOther2 }',
-    setup: "const ohpBound = 'q'; const ohpOther2 = {};", strip: true },
+  { id: 'bound-key', src: '{ w: globalThis, [ohpBound]: ohpOther2 }', setup: "const ohpBound = 'q'; const ohpOther2 = {};", strip: true },
   // a spread standing AHEAD of the key reads its source's own enumerable keys, so the count says
   // whether a leg dropped the literal the claim reads through
-  { id: 'spread-ahead', src: '{ ...ohpAhead, w: globalThis }',
-    setup: 'const ohpAhead = { get z() { return hit(); } };', strip: false },
+  { id: 'spread-ahead', src: '{ ...ohpAhead, w: globalThis }', setup: 'const ohpAhead = { get z() { return hit(); } };', strip: false },
   // a binding REASSIGNED between realm names: one object under several spellings, so the read
   // answers the same whichever write reached it - and the value the row observes proves it
   { id: 'realm-alias', src: 'ohpAlias', setup: 'let ohpAlias = globalThis; ohpAlias = globalThis.globalThis;', strip: true },
@@ -1500,8 +1811,14 @@ const OHP_HOSTS = [
   // it to the slot it names and claims exactly what the literal spelling claims, on the realm slot
   // and on a value slot alike
   { id: 'bound-hop-key', src: '{ w: globalThis }', key: '[ohpHopKey]', setup: "const ohpHopKey = 'w';", strip: true },
-  { id: 'bound-hop-key-array', src: '{ w: [5, 6] }', key: '[ohpHopKey]', setup: "const ohpHopKey = 'w';",
-    strip: true, skipClaims: ['instance', 'static', 'ctor'] },
+  {
+    id: 'bound-hop-key-array',
+    src: '{ w: [5, 6] }',
+    key: '[ohpHopKey]',
+    setup: "const ohpHopKey = 'w';",
+    strip: true,
+    skipClaims: ['instance', 'static', 'ctor'],
+  },
   // a comma run in front of a VALUE slot: the hop rides the prefix inside its dispatch exactly as
   // the flat spelling does (`_at((hit(), [5, 6]))`), and the count says the prefix ran once
   { id: 'seq-array-value', src: '{ w: (hit(), [5, 6]) }', strip: true, skipClaims: ['instance', 'static', 'ctor'] },
@@ -1572,32 +1889,41 @@ const SKS_PATTERNS = [
   { id: 'unclaimed-key', pattern: (key, dflt) => `{ [(hit("other-key"), 'x')]: sksX, [(hit("key"), '${ key }')]: m${ dflt }, sksOther }` },
 ];
 function * generateSeKeySiblingHosts() {
-  yield { ...snippet('sekey-sibling-hosts/binding-order/array-wrapped-tdz',
+  yield { ...snippet(
+    'sekey-sibling-hosts/binding-order/array-wrapped-tdz',
     '(() => { let seen; function observe() { try { seen = typeof from; } catch (error) { seen = error.name; } }'
     + ' const [{ [(observe(), "from")]: from }, other] = [Array, {}];'
-    + ' return [seen, from([7])[0], Object.keys(other).length]; })()'), strip: true };
+    + ' return [seen, from([7])[0], Object.keys(other).length]; })()',
+  ), strip: true };
   for (const [id, key, source] of [['realm', 'Array', 'globalThis'], ['literal', 'w', '{ w: Array }']]) {
-    yield { ...snippet(`sekey-sibling-hosts/nested-binding-order/keyed-hop-${ id }`,
+    yield { ...snippet(
+      `sekey-sibling-hosts/nested-binding-order/keyed-hop-${ id }`,
       `(() => { var { [(log.push('outer'), '${ key }')]: { [(log.push(typeof from), 'from')]: from } } = ${ source };
-      return from('ab'); })()`), strip: true };
+      return from('ab'); })()`,
+    ), strip: true };
   }
-  yield { ...snippet('sekey-sibling-hosts/nested-binding-order/rest',
+  yield { ...snippet(
+    'sekey-sibling-hosts/nested-binding-order/rest',
     `(() => { var { x: { [(log.push(typeof from), 'from')]: from, ...rest } } = { x: Array };
-    return [from('ab'), typeof rest, Object.hasOwn(rest, 'from')]; })()`), strip: false };
-  yield { ...snippet('sekey-sibling-hosts/nested-binding-order/mixed',
-    `(() => { var { x: { [(log.push(typeof from), 'from')]: from },
+    return [from('ab'), typeof rest, Object.hasOwn(rest, 'from')]; })()`,
+  ), strip: false };
+  yield { ...snippet('sekey-sibling-hosts/nested-binding-order/mixed', `(() => { var { x: { [(log.push(typeof from), 'from')]: from },
       y: { [(log.push(typeof from, typeof at), 'at')]: at } } = { x: Array, y: [4, 8] };
     return [from('ab'), at.call([4, 8], -1)]; })()`), strip: true };
   for (const source of ['globalThis', '(log.length ? globalThis : globalThis)']) {
-    yield { ...snippet(`sekey-sibling-hosts/nested-binding-order/${ source === 'globalThis' ? 'direct' : 'conditional' }`,
-      `(() => { var { Array: { [(log.push(typeof from), 'from')]: from } } = ${ source }; return from('ab'); })()`), strip: true };
+    yield { ...snippet(
+      `sekey-sibling-hosts/nested-binding-order/${ source === 'globalThis' ? 'direct' : 'conditional' }`,
+      `(() => { var { Array: { [(log.push(typeof from), 'from')]: from } } = ${ source }; return from('ab'); })()`,
+    ), strip: true };
   }
   // Counts alone miss a key moved across its own binding. Observe the old var value in
   // that key and the initialized value in the next key, including a retained rest slot.
   for (const host of ['module', 'export', 'assignment']) {
     for (const shape of ['sibling', 'default', 'rest']) {
-      const row = snippet(`sekey-sibling-hosts/binding-order/${ host }/${ shape }`,
-        `[method('ab'), isArray([])${ shape === 'rest' ? ', Object.hasOwn(rest, "from"), Object.hasOwn(rest, "isArray")' : '' }]`);
+      const row = snippet(
+        `sekey-sibling-hosts/binding-order/${ host }/${ shape }`,
+        `[method('ab'), isArray([])${ shape === 'rest' ? ', Object.hasOwn(rest, "from"), Object.hasOwn(rest, "isArray")' : '' }]`,
+      );
       const bind = `{
         [(log.push(typeof method), 'from')]: method${ shape === 'default' ? ' = null' : '' },
         [(log.push(typeof method), 'isArray')]: isArray${ shape === 'rest' ? ', ...rest' : '' }
@@ -1794,12 +2120,18 @@ const C_SLOTS = [
   { id: 'reposition-named-key', setup: 'const b = [{ q: 1 }, Array]; const key = "reverse"; b[key]();', use: 'JSON.stringify(b[0].of(7))', strip: false },
   { id: 'reposition-object-pattern', setup: 'const b = [Object]; b.reverse(); const { 0: { fromEntries } } = b;', use: 'JSON.stringify(fromEntries([["a", 7]]))', strip: false },
   { id: 'written-local-wrapper', setup: 'const b = { k: Array }; const host = { b }; b.k = Object;', use: 'JSON.stringify(host.b.k.fromEntries([["a", 7]]))', strip: false },
-  { id: 'written-identity-argument',
+  {
+    id: 'written-identity-argument',
     setup: 'const id = value => value; const b = { k: Array }; b.k = Object; id(b);',
-    use: 'JSON.stringify(b.k.fromEntries([["a", 7]]))', strip: false },
-  { id: 'finite-static-argument',
+    use: 'JSON.stringify(b.k.fromEntries([["a", 7]]))',
+    strip: false,
+  },
+  {
+    id: 'finite-static-argument',
     setup: 'const flag = log.length === 0; const method = (({ [flag ? "from" : "of"]: selected }) => selected)(Array);',
-    use: 'JSON.stringify(method([7]))', strip: false },
+    use: 'JSON.stringify(method([7]))',
+    strip: false,
+  },
   ...[
     ['direct', 'arg = replacement;'],
     ['immediate-closure', '(() => { arg = replacement; })();'],
@@ -1808,7 +2140,8 @@ const C_SLOTS = [
     id: `constructor-argument-overwrite-${ id }`,
     setup: 'const replacement = { value: 7 }; const sink = {};'
       + ` const chosen = (arg => { ${ overwrite } return arg; })(Map);`,
-    use: 'chosen.value', strip: true,
+    use: 'chosen.value',
+    strip: true,
   })),
   // `void Map.groupBy` for the same reason the ctor-narrow block carries it: the read lands on the
   // pure ctor, which is ONE object per realm, so the static's presence would otherwise depend on
@@ -1820,42 +2153,50 @@ const C_SLOTS = [
   {
     id: 'array-slot-fresh-replacement',
     setup: 'const b = [globalThis.Array]; b[0] = { from(value) { log.push("from"); return value; } };',
-    use: 'JSON.stringify(b[0].from([1]))', strip: true,
+    use: 'JSON.stringify(b[0].from([1]))',
+    strip: true,
   },
   {
     id: 'object-slot-fresh-replacement',
     setup: 'const b = { value: globalThis.Array }; b.value = { from(value) { log.push("from"); return value; } };',
-    use: 'JSON.stringify(b.value.from([1]))', strip: true,
+    use: 'JSON.stringify(b.value.from([1]))',
+    strip: true,
   },
   {
     id: 'array-slot-fresh-replacement-destructure',
     setup: 'const b = [globalThis.Array]; b[0] = { from(value) { log.push("from"); return value; } }; const { from } = b[0];',
-    use: 'JSON.stringify(from([1]))', strip: true,
+    use: 'JSON.stringify(from([1]))',
+    strip: true,
   },
   {
     id: 'array-slot-fresh-instance',
     setup: 'const b = [globalThis.Array]; b[0] = [8];',
-    use: 'b[0].at(0)', strip: true,
+    use: 'b[0].at(0)',
+    strip: true,
   },
   {
     id: 'array-slot-instance-effect',
     setup: 'const b = ["old"]; b[0] = (log.push("replace"), [8]);',
-    use: 'b[0].at(0)', strip: true,
+    use: 'b[0].at(0)',
+    strip: true,
   },
   {
     id: 'array-slot-instance-string',
     setup: 'const b = [[8]]; b[0] = "text";',
-    use: 'b[0].at(0)', strip: true,
+    use: 'b[0].at(0)',
+    strip: true,
   },
   {
     id: 'array-slot-instance-second-write',
     setup: 'const b = ["old"]; b[0] = [8]; b[0] = "text";',
-    use: 'b[0].at(0)', strip: true,
+    use: 'b[0].at(0)',
+    strip: true,
   },
   {
     id: 'array-slot-instance-mutator',
     setup: 'const b = ["old"]; b[0] = [8]; b.unshift("text");',
-    use: 'b[0].at(0)', strip: true,
+    use: 'b[0].at(0)',
+    strip: true,
   },
   // the slot-WRITE family that never spells a member write: a mutator call, a callee that may
   // write (the escape), a delete, a dynamic key. all full-env - the observable is the native value
@@ -1906,7 +2247,9 @@ const C_SLOTS = [
   {
     id: 'replaced-ctor-ts-cast',
     setup: 'const w = { k: Object } as { k: any }; (w as { k: any }).k = Map; const { k: { groupBy: g } } = w;',
-    use: 'JSON.stringify(g([1], x => x))', strip: true, ts: true,
+    use: 'JSON.stringify(g([1], x => x))',
+    strip: true,
+    ts: true,
   },
   // Known local calls can replace an own slot. Uncertain calls retain the initial candidate.
   ...[
@@ -1920,13 +2263,15 @@ const C_SLOTS = [
     id: `local-call-slot-${ tagged ? 'tag' : 'call' }-${ id }`,
     // eslint-disable-next-line no-template-curly-in-string -- the tag is generated source
     setup: `function install(${ tagged ? 'strings, ' : '' }value) { ${ body } } const source = { realm: Object }; ${ tagged ? 'install`${source}`;' : 'install(source);' } const { realm: { groupBy } } = source;`,
-    use: 'JSON.stringify(groupBy([1], x => x))', strip: true,
+    use: 'JSON.stringify(groupBy([1], x => x))',
+    strip: true,
   }))),
   ...[false, true].map(tagged => ({
     id: `local-call-slot-${ tagged ? 'tag' : 'call' }-later-compound`,
     // eslint-disable-next-line no-template-curly-in-string -- the tag is generated source
     setup: `function install(${ tagged ? 'strings, ' : '' }value) { value.realm = Map; } const source = { realm: Object }; ${ tagged ? 'install`${source}`;' : 'install(source);' } source.realm &&= Object; const { realm: { groupBy } } = source;`,
-    use: 'JSON.stringify(groupBy([1], x => x))', strip: true,
+    use: 'JSON.stringify(groupBy([1], x => x))',
+    strip: true,
   })),
   // Detached call/apply insertion still covers the later static read. Deferred insertion
   // routes - and which modules each spelling injects - are locked in builtin-*-static-read
@@ -1950,12 +2295,21 @@ const C_SLOTS = [
     ['stored', 'const o = { m() { return Map; } }; const C = o.m();', 'typeof C.groupBy'],
     ['destructured', 'const o = { m() { return Map; } }; const { groupBy } = o.m();', 'typeof groupBy'],
     ['nested', 'const o = { m() { return { C: Map }; } };', 'typeof o.m().C.groupBy'],
-    ['argument-order', 'const events = []; const o = { m() { events.push("body"); return Map; } };',
-      '[typeof o.m(events.push("argument")).groupBy, events]'],
-    ['call-order', 'const events = []; const o = { m() { events.push("body"); return Map; } };',
-      '[o.m().groupBy((events.push("argument"), [1]), value => value).get(1), events]'],
-    ['throw', 'const events = []; const o = { m() { events.push("body"); throw new Error("stop"); return Map; } }; let caught;',
-      '(() => { try { o.m().groupBy(events.push("argument")); } catch (error) { caught = error.message; } return [caught, events]; })()'],
+    [
+      'argument-order',
+      'const events = []; const o = { m() { events.push("body"); return Map; } };',
+      '[typeof o.m(events.push("argument")).groupBy, events]',
+    ],
+    [
+      'call-order',
+      'const events = []; const o = { m() { events.push("body"); return Map; } };',
+      '[o.m().groupBy((events.push("argument"), [1]), value => value).get(1), events]',
+    ],
+    [
+      'throw',
+      'const events = []; const o = { m() { events.push("body"); throw new Error("stop"); return Map; } }; let caught;',
+      '(() => { try { o.m().groupBy(events.push("argument")); } catch (error) { caught = error.message; } return [caught, events]; })()',
+    ],
     ['declared-scope', 'const o = { m() { return Map; } }; function read(Map) { return typeof o.m().groupBy; }', 'read({})'],
     ['named-shadow', 'const o = { m: function Map() { return Map; } };', 'typeof o.m().groupBy'],
     ['aliased-named-shadow', 'const m = function Map() { return Map; }; const o = { m };', 'typeof o.m().groupBy'],
@@ -1963,35 +2317,54 @@ const C_SLOTS = [
     ['optional-absent-owner', 'if (false) { var o = { m() { return Map; } }; }', 'typeof o?.m().groupBy'],
   ].map(([id, setup, use]) => ({ id: `method-return-${ id }`, setup, use, strip: true })),
   { id: 'getter-return-ctor', setup: 'const o = { get m() { return Map; } };', use: 'typeof o.m.groupBy', strip: false, fullEnvSnippet: true },
-  { id: 'write-reaching-destructure', setup: 'void Map.groupBy; const w = { k: Object }; w.k = Map; const { k: { groupBy: g } } = w;',
-    use: 'JSON.stringify(g([1], x => x))', strip: false },
+  {
+    id: 'write-reaching-destructure',
+    setup: 'void Map.groupBy; const w = { k: Object }; w.k = Map; const { k: { groupBy: g } } = w;',
+    use: 'JSON.stringify(g([1], x => x))',
+    strip: false,
+  },
   {
     id: 'write-reaching-dynamic-key',
     setup: 'void Map.groupBy; const w = { k: Object }; const dk = "k"; w[dk] = Map; const { k: { groupBy: g } } = w;',
-    use: 'JSON.stringify(g([1], x => x))', strip: false,
+    use: 'JSON.stringify(g([1], x => x))',
+    strip: false,
   },
   {
     id: 'write-reaching-nested',
     setup: 'void Map.groupBy; const i = { g: Object }; const w = { k: i }; i.g = Map; const { k: { g: { groupBy: g } } } = w;',
-    use: 'JSON.stringify(g([1], x => x))', strip: false,
+    use: 'JSON.stringify(g([1], x => x))',
+    strip: false,
   },
   { id: 'reposition-destructure-read', setup: 'const b = [{ q: 1 }, Array]; b.reverse(); const { 0: { of: o } } = b;', use: 'JSON.stringify(o(7))', strip: false },
   // the FLAT destructure spelling over a container member asks the same walk: clean extracts
   // (strippable - the pure static must be polyfill-backed), written unions in global and bails pure
   { id: 'flat-destructure-clean', setup: 'const w = { k: Array }; const { of: o } = w.k;', use: 'JSON.stringify(o(6))', strip: true },
-  { id: 'flat-destructure-written', setup: 'void Map.groupBy; const w = { k: Object }; w.k = Map; const { groupBy: g } = w.k;',
-    use: 'JSON.stringify(g([1], x => x))', strip: false },
+  {
+    id: 'flat-destructure-written',
+    setup: 'void Map.groupBy; const w = { k: Object }; w.k = Map; const { groupBy: g } = w.k;',
+    use: 'JSON.stringify(g([1], x => x))',
+    strip: false,
+  },
   // a REASSIGNED container binding: the dominating write's value is the reaching primary, a
   // conditional write joins the union, a wrapper chain follows the same hop canon. pure bails all
-  { id: 'reassigned-dominating', setup: 'void Map.groupBy; let w = { k: Object }; w = { k: Map }; const { k: { groupBy: g } } = w;',
-    use: 'JSON.stringify(g([1], x => x))', strip: false },
+  {
+    id: 'reassigned-dominating',
+    setup: 'void Map.groupBy; let w = { k: Object }; w = { k: Map }; const { k: { groupBy: g } } = w;',
+    use: 'JSON.stringify(g([1], x => x))',
+    strip: false,
+  },
   {
     id: 'reassigned-conditional',
     setup: 'void Map.groupBy; let w = { k: Object }; if (Math.random() < 2) w = { k: Map }; const { groupBy: g } = w.k;',
-    use: 'JSON.stringify(g([1], x => x))', strip: false,
+    use: 'JSON.stringify(g([1], x => x))',
+    strip: false,
   },
-  { id: 'reassigned-wrapper', setup: 'void Map.groupBy; let w = [{ p: Object }]; w = [{ p: Map }]; const [{ p: { groupBy: g } }] = w;',
-    use: 'JSON.stringify(g([1], x => x))', strip: false },
+  {
+    id: 'reassigned-wrapper',
+    setup: 'void Map.groupBy; let w = [{ p: Object }]; w = [{ p: Map }]; const [{ p: { groupBy: g } }] = w;',
+    use: 'JSON.stringify(g([1], x => x))',
+    strip: false,
+  },
   // reassignment VALUE semantics: an identity self-assign is a no-op (pure still resolves -
   // strippable), an SE-carrying write installs its sequence tail, cross-writes capture at the
   // write site (`a = b` reads b BEFORE `b = a` overwrites it)
@@ -1999,33 +2372,42 @@ const C_SLOTS = [
   {
     id: 'reassigned-se-tail',
     setup: 'void Map.groupBy; let n = 0; const eff = () => n++; let w = { k: Object }; w = (eff(), { k: Map }); const { k: { groupBy: g } } = w;',
-    use: 'JSON.stringify(g([1], x => x)) + n', strip: false,
+    use: 'JSON.stringify(g([1], x => x)) + n',
+    strip: false,
   },
   {
     id: 'reassigned-cross-write',
     setup: 'void Map.groupBy; let a = { k: Object }; let b = { k: Map }; a = b; b = a; const { k: { groupBy: g } } = a;',
-    use: 'JSON.stringify(g([1], x => x))', strip: false,
+    use: 'JSON.stringify(g([1], x => x))',
+    strip: false,
   },
   // an object-pattern key spelling an array index pairs cross-form - the written value reaches
   {
     id: 'reassigned-pattern-obj-lhs',
     setup: 'void Map.groupBy; let w = { k: Object }; ({ 0: w } = [{ k: Map }]); const { k: { groupBy: g } } = w;',
-    use: 'JSON.stringify(g([1], x => x))', strip: false,
+    use: 'JSON.stringify(g([1], x => x))',
+    strip: false,
   },
   // a branching / ambiguous write installs one of its arm values - each arm joins the union
   {
     id: 'reassigned-branching-write',
     setup: 'void Map.groupBy; let w = { k: Object }; w = Math.random() < 2 ? { k: Map } : { k: Object }; const { k: { groupBy: g } } = w;',
-    use: 'JSON.stringify(g([1], x => x))', strip: false,
+    use: 'JSON.stringify(g([1], x => x))',
+    strip: false,
   },
   {
     id: 'reassigned-ambiguous-default',
     setup: 'void Map.groupBy; let w = { k: Object }; ({ 0: w = { k: Map } } = [{ k: Object }]); const { k: { groupBy: g } } = w;',
-    use: 'JSON.stringify(g([1], x => x))', strip: false,
+    use: 'JSON.stringify(g([1], x => x))',
+    strip: false,
   },
   // a logical BINDING assign flows its RHS as a possible value
-  { id: 'reassigned-logical-binding', setup: 'void Map.groupBy; let w = null; w ||= { k: Map }; const { k: { groupBy: g } } = w;',
-    use: 'JSON.stringify(g([1], x => x))', strip: false },
+  {
+    id: 'reassigned-logical-binding',
+    setup: 'void Map.groupBy; let w = null; w ||= { k: Map }; const { k: { groupBy: g } } = w;',
+    use: 'JSON.stringify(g([1], x => x))',
+    strip: false,
+  },
 ];
 
 // --- A patch installed through a PARAMETER's own default ---
@@ -2050,8 +2432,7 @@ function * generateParamInstalledPatch() {
         ? `${ named.head }(target = Map) => { ${ write }; };`
         : `${ named.head }(target = Map) { ${ write }; }`;
     yield {
-      ...snippet(`param-installed-patch/${ named.id }-own-default`,
-        `(() => { ${ put } const _o = Map.groupBy; ${ body }`
+      ...snippet(`param-installed-patch/${ named.id }-own-default`, `(() => { ${ put } const _o = Map.groupBy; ${ body }`
         + ` try { ${ named.call }(); ${ read } } finally { put(Map, _o); } })()`),
       strip: false,
     };
@@ -2113,8 +2494,7 @@ function * generateCallValueProof() {
     for (const host of CV_HOSTS) {
       // every host names the value slot `a`, the tag included - its strings array takes the slot ahead
       yield {
-        ...snippet(`call-value-proof/${ callee.id }-${ host.id }`,
-          `(() => { ${ setup } function f(${ host.params }) { ${ callee.body } }`
+        ...snippet(`call-value-proof/${ callee.id }-${ host.id }`, `(() => { ${ setup } function f(${ host.params }) { ${ callee.body } }`
           + ` return String(${ host.call('{ M: Map }') }${ callee.yields }.M.groupBy([1], x => x)); })()`),
         strip: false,
       };
@@ -2149,8 +2529,10 @@ function * generateLoopHeadElements() {
   for (const element of LH_ELEMENTS) {
     for (const head of LH_HEADS) {
       yield {
-        ...snippet(`loop-head-element/${ element.id }-${ head.id }`,
-          `(() => { ${ setup } const seen = []; ${ head.head(element.pair) } return String(seen); })()`),
+        ...snippet(
+          `loop-head-element/${ element.id }-${ head.id }`,
+          `(() => { ${ setup } const seen = []; ${ head.head(element.pair) } return String(seen); })()`,
+        ),
         strip: false,
       };
     }
@@ -2194,8 +2576,10 @@ const HR_PATTERNS = [
 const HR_HOSTS = [
   { id: 'head-assignment', wrap: (pattern, expr, read) => `let from, of, absent, rest, name; for (${ pattern } of [${ expr }]) { ${ read } }` },
   { id: 'head', wrap: (pattern, expr, read) => `for (const ${ pattern } of [${ expr }]) { ${ read } }` },
-  { id: 'head-reentered',
-    wrap: (pattern, expr, read) => `for (let i = 0; i < 2; i += 1) { for (const ${ pattern } of [${ expr }]) { ${ read } } }` },
+  {
+    id: 'head-reentered',
+    wrap: (pattern, expr, read) => `for (let i = 0; i < 2; i += 1) { for (const ${ pattern } of [${ expr }]) { ${ read } } }`,
+  },
   { id: 'declaration', wrap: (pattern, expr, read) => `{ const ${ pattern } = ${ expr }; ${ read } }` },
 ];
 function * generateHeadReceiverShapes() {
@@ -2204,9 +2588,11 @@ function * generateHeadReceiverShapes() {
     for (const pattern of HR_PATTERNS) {
       for (const host of HR_HOSTS) {
         yield {
-          ...snippet(`head-receiver-shape/${ receiver.id }-${ pattern.id }-${ host.id }`,
+          ...snippet(
+            `head-receiver-shape/${ receiver.id }-${ pattern.id }-${ host.id }`,
             `(() => { const log = []; ${ setup } ${ receiver.setup }`
-            + ` ${ host.wrap(pattern.pattern, receiver.expr, pattern.read) } return String(log); })()`),
+            + ` ${ host.wrap(pattern.pattern, receiver.expr, pattern.read) } return String(log); })()`,
+          ),
           strip: !pattern.mayDecline,
         };
       }
@@ -2218,8 +2604,10 @@ function * generateInvokerReceiverReads() {
   for (const host of IR_HOSTS) {
     for (const read of IR_READS) {
       yield {
-        ...snippet(`invoker-receiver-read/${ host.id }-${ read.id }`,
-          `(() => { function read(${ host.params }) { ${ read.body } } return ${ read.observe(host.call) }; })()`),
+        ...snippet(
+          `invoker-receiver-read/${ host.id }-${ read.id }`,
+          `(() => { function read(${ host.params }) { ${ read.body } } return ${ read.observe(host.call) }; })()`,
+        ),
         strip: true,
       };
     }
@@ -2229,203 +2617,235 @@ function * generateInvokerReceiverReads() {
 function * generateContainerSlots() {
   for (const s of C_SLOTS) {
     const body = `(() => { ${ s.setup } return ${ s.use }; })()`;
-    yield { ...snippet(`container-slot/${ s.id }`, body), strip: s.strip,
-      ...s.ts ? { ts: true } : {}, ...s.fullEnvSnippet ? { fullEnv: true } : {} };
+    yield {
+      ...snippet(`container-slot/${ s.id }`, body),
+      strip: s.strip,
+      ...s.ts ? { ts: true } : {},
+      ...s.fullEnvSnippet ? { fullEnv: true } : {},
+    };
   }
 }
 
 // Each isolated source reads the value after the class, container or prototype write.
 function * generateClassFieldContracts() {
   const cases = [
-    ['factory-write', "function make() { const box = { items: [7] }; box.items = 'abc'; return box; }",
-      'make().items.at(0)'],
-    ['factory-held', "function make(x) { const box = { items: [7] }; if (x) box.items = 'str'; return box; } const a = make(false); const b = make(true);",
-      '[a.items.at(0), b.items.at(0)]'],
-    ['factory-clean', 'function make() { const box = { items: [7] }; return box; }',
-      'make().items.at(0)'],
-    ['tag', "const patch = function () { this.items = 'abc'; }; const data = { items: [7], patch }; data.patch`go`;",
-      'data.items.at(0)'],
+    ['factory-write', "function make() { const box = { items: [7] }; box.items = 'abc'; return box; }", 'make().items.at(0)'],
+    [
+      'factory-held',
+      "function make(x) { const box = { items: [7] }; if (x) box.items = 'str'; return box; } const a = make(false); const b = make(true);",
+      '[a.items.at(0), b.items.at(0)]',
+    ],
+    ['factory-clean', 'function make() { const box = { items: [7] }; return box; }', 'make().items.at(0)'],
+    ['tag', "const patch = function () { this.items = 'abc'; }; const data = { items: [7], patch }; data.patch`go`;", 'data.items.at(0)'],
     ['tag-carrier', "const patch = function () { this.data.items = 'abc'; }; const data = { items: [7] }; const carrier = { data, patch };"
-      + ' carrier.patch`go`;',
-    'data.items.at(0)'],
+      + ' carrier.patch`go`;', 'data.items.at(0)'],
     ['iterator', 'const proto = { *[Symbol.iterator]() { yield this; } }; const holder = { __proto__: proto, data: [7], read() {'
-      + " return this.data.at(0); } }; const [slot] = holder; slot.data = 'xyz';",
-    'holder.read()'],
+      + " return this.data.at(0); } }; const [slot] = holder; slot.data = 'xyz';", 'holder.read()'],
     ['wrapped-iterator', 'const proto = { *[Symbol.iterator]() { yield this; } }; const holder = { __proto__: proto, data: [7], read() {'
-      + " return this.data.at(0); } }; const [[slot]] = [holder]; slot.data = 'xyz';",
-    'holder.read()'],
+      + " return this.data.at(0); } }; const [[slot]] = [holder]; slot.data = 'xyz';", 'holder.read()'],
     ['getter-read', "const proto = { get touch() { this.data = 'xyz'; } }; const holder = { __proto__: proto, data: [7], read() {"
-      + ' return this.data.at(0); } }; void holder.touch;',
-    'holder.read()'],
+      + ' return this.data.at(0); } }; void holder.touch;', 'holder.read()'],
     ['getter-destructure', "const proto = { get touch() { this.data = 'xyz'; } }; const holder = { __proto__: proto, data: [7], read() {"
-      + ' return this.data.at(0); } }; const { touch } = holder;',
-    'holder.read()'],
+      + ' return this.data.at(0); } }; const { touch } = holder;', 'holder.read()'],
     ['then', "const proto = { get then() { this.data = 'xyz'; } }; const holder = { __proto__: proto, data: [7], read() {"
-      + ' return this.data.at(0); } }; void Promise.resolve(holder);',
-    'holder.read()'],
+      + ' return this.data.at(0); } }; void Promise.resolve(holder);', 'holder.read()'],
     ['inert-keys', "const proto = { get then() { this.data = 'xyz'; } }; const holder = { __proto__: proto, data: [7], read() {"
-      + ' return this.data.at(0); } }; void Object.keys(holder);',
-    'holder.read()'],
-    ['coercion', "const proto = { toString() { this.data = 'xyz'; return 'key'; } }; const holder = { __proto__: proto, data: [7], read() {"
+      + ' return this.data.at(0); } }; void Object.keys(holder);', 'holder.read()'],
+    [
+      'coercion',
+      "const proto = { toString() { this.data = 'xyz'; return 'key'; } }; const holder = { __proto__: proto, data: [7], read() {"
       + ' return this.data.at(0); } }; void `${holder}`;', // eslint-disable-line no-template-curly-in-string -- source under test
-    'holder.read()'],
+      'holder.read()',
+    ],
     ['key-coercion', "const proto = { toString() { this.data = 'xyz'; return 'key'; } }; const holder = { __proto__: proto, data: [7], read() {"
-      + ' return this.data.at(0); } }; void ({})[holder];',
-    'holder.read()'],
+      + ' return this.data.at(0); } }; void ({})[holder];', 'holder.read()'],
     ['field-alias', 'class Rows { value = [4]; first() { return this.value.map(x => x).at(0); } } const rows = new Rows();'
-      + " const first = rows.first(); const values = rows.value; values.map = () => 'z';",
-    '[first, rows.first()]'],
+      + " const first = rows.first(); const values = rows.value; values.map = () => 'z';", '[first, rows.first()]'],
     ['private-static', 'class Reader { static #owner = Map; static set(value) { Reader.#owner = value; } static read(items) {'
-      + ' return Reader.#owner.groupBy(items, String); } } Reader.set(Object);',
-    "Reader.read([1])['1']"],
+      + ' return Reader.#owner.groupBy(items, String); } } Reader.set(Object);', "Reader.read([1])['1']"],
     ['private-forwarded-shadow', 'class C { static #x = Map; static put(v) { this.#x = v; } static read(xs) { return this.#x.groupBy(xs, String); } }'
-      + ' const saved = C; function set(Object) { saved.put(Object); } set(Object);',
-    "C.read([4])['4']"],
+      + ' const saved = C; function set(Object) { saved.put(Object); } set(Object);', "C.read([4])['4']"],
     ['private-before-after-this', 'class C { static #x = Map; static put(v) { this.#x = v; } static read(xs) { return this.#x.groupBy(xs, String); } }'
-      + " const first = C.read([3]).get('3'); C.put(Object);",
-    "[first, C.read([4])['4']]"],
-    ['private-wrong-brand', 'class C { static #x = Array; static read() { return this.#x.from([4]); } } class Child extends C {}'
+      + " const first = C.read([3]).get('3'); C.put(Object);", "[first, C.read([4])['4']]"],
+    [
+      'private-wrong-brand',
+      'class C { static #x = Array; static read() { return this.#x.from([4]); } } class Child extends C {}'
       + ' function read(receiver) { try { return C.read.call(receiver); } catch (e) { return e.name; } }',
-    '[read(C), read(Child), read({})]'],
-    ['private-brand-shadow-source', 'class C { static #x = Object; static pick(v) { C.#x = v; } static read() { return C.#x.groupBy([4], String); } }'
+      '[read(C), read(Child), read({})]',
+    ],
+    [
+      'private-brand-shadow-source',
+      'class C { static #x = Object; static pick(v) { C.#x = v; } static read() { return C.#x.groupBy([4], String); } }'
       + ' function forward(value) { C.pick(value); } const own = { groupBy(xs) { return this === own ? xs : []; } }; forward(own);',
-    'C.read()'],
+      'C.read()',
+    ],
     ['private-instance-collision', "class C { #x = 0; static ['#x'] = Array; static put(value) { this.#x = value; }"
-      + " static read() { return C['#x'].from([4]); } } C.put.call(new C(), Object);",
-    'C.read()'],
+      + " static read() { return C['#x'].from([4]); } } C.put.call(new C(), Object);", 'C.read()'],
     ['private-writer-accessor', "const events = []; class C { static get #x() { events.push('get'); return Array; } static set #x(v) { events.push(v); }"
-      + " static put(v) { this.#x = v; } static read() { return this.#x.from([4]); } } C.put('set');",
-    '[C.read(), events]'],
-    ['private-same-nested', 'class Outer { static #owner = Array; static read() { return this.#owner.from([1]); } static build() { return class Inner {'
+      + " static put(v) { this.#x = v; } static read() { return this.#x.from([4]); } } C.put('set');", '[C.read(), events]'],
+    [
+      'private-same-nested',
+      'class Outer { static #owner = Array; static read() { return this.#owner.from([1]); } static build() { return class Inner {'
       + ' static #owner = Object; static read() { return this.#owner.groupBy([4], String); } }; } } const Inner = Outer.build();',
-    "[Outer.read(), Inner.read()['4']]"],
-    ['optional-delete', "const box = { __proto__: { data: 'pq' }, data: [1] }; delete box?.data;",
-      'box.data.at(-1)'],
-    ['namespace-member', 'class Base { static getData(): any { return [1]; } } class Sub extends Base {} namespace Sub { export function getData() {'
+      "[Outer.read(), Inner.read()['4']]",
+    ],
+    ['optional-delete', "const box = { __proto__: { data: 'pq' }, data: [1] }; delete box?.data;", 'box.data.at(-1)'],
+    [
+      'namespace-member',
+      'class Base { static getData(): any { return [1]; } } class Sub extends Base {} namespace Sub { export function getData() {'
       + " return 'apple'; } }",
-    'Sub.getData().at(0)', true],
-    ['namespace-field', "class Base { static data: string | number[] = [1]; } class Sub extends Base {} namespace Sub { export const data = 'apple'; }",
-      'Sub.data.at(0)', true],
+      'Sub.getData().at(0)',
+      true,
+    ],
+    [
+      'namespace-field',
+      "class Base { static data: string | number[] = [1]; } class Sub extends Base {} namespace Sub { export const data = 'apple'; }",
+      'Sub.data.at(0)',
+      true,
+    ],
     ['static-order', "class Base { static items = [7]; } class Derived extends Base { static first = this.items.at(-1); static items = 'abc';"
-      + ' static last = this.items.at(-1); }',
-    '[Derived.first, Derived.last]'],
+      + ' static last = this.items.at(-1); }', '[Derived.first, Derived.last]'],
     ['instance-order', "class Base { items = [7]; } class Derived extends Base { first = this.items.at(-1); items = 'abc'; last = this.items.at(-1);"
-      + ' } const x = new Derived();',
-    '[x.first,x.last]'],
-    ['setter-only', 'class Base { get items() { return [7]; } } class Derived extends Base { set items(x) {} }',
-      "(new Derived().items ?? 'abc').at(-1)"],
-    ['setter-own-field', 'class Base { items = [7]; } class Derived extends Base { set items(x) {} }',
-      'new Derived().items.at(0)'],
-    ['object-computed', "function read(key) { const box = { r: [0], [key]: 'abc' }; return box.r.at(-1); }",
-      "[read('r'), read('z')]"],
-    ['class-computed', "function read(key) { class Box { items = [0]; [key] = 'abc'; } return new Box().items.at(-1); }",
-      "[read('items'),read('z')]"],
-    ['descriptor', "class C { get items() { return [7]; } } const c = new C(); Object.defineProperty(c,'items',{ value: 'abc' });",
-      'c.items.at(-1)'],
-    ['descriptor-call', "class C { get items() { return () => [7]; } } const c = new C(); Object.defineProperty(c,'items',{value: () => 'abc'});",
-      'c.items().at(-1)'],
+      + ' } const x = new Derived();', '[x.first,x.last]'],
+    [
+      'setter-only',
+      'class Base { get items() { return [7]; } } class Derived extends Base { set items(x) {} }',
+      "(new Derived().items ?? 'abc').at(-1)",
+    ],
+    ['setter-own-field', 'class Base { items = [7]; } class Derived extends Base { set items(x) {} }', 'new Derived().items.at(0)'],
+    ['object-computed', "function read(key) { const box = { r: [0], [key]: 'abc' }; return box.r.at(-1); }", "[read('r'), read('z')]"],
+    [
+      'class-computed',
+      "function read(key) { class Box { items = [0]; [key] = 'abc'; } return new Box().items.at(-1); }",
+      "[read('items'),read('z')]",
+    ],
+    [
+      'descriptor',
+      "class C { get items() { return [7]; } } const c = new C(); Object.defineProperty(c,'items',{ value: 'abc' });",
+      'c.items.at(-1)',
+    ],
+    [
+      'descriptor-call',
+      "class C { get items() { return () => [7]; } } const c = new C(); Object.defineProperty(c,'items',{value: () => 'abc'});",
+      'c.items().at(-1)',
+    ],
     ['virtual-descriptor', 'class A extends Array { static read(v) { return this.from([v])[0]; } } class B extends A {}'
-      + " Object.defineProperty(B,'from',{ value(xs) { return this === B ? [xs[0]+1] : [0]; } });",
-    '[A.read(6),B.read(6)]'],
-    ['proto-inline', '',
-      "'flat' in Object.setPrototypeOf([],null)"],
-    ['proto-result', 'const a = Object.setPrototypeOf([],null);',
-      "'flat' in a"],
-    ['proto-own', 'const a = []; a.flat = undefined;',
-      "'flat' in Object.setPrototypeOf(a,null)"],
-    ['proto-reflect', 'const a = [1]; Object.preventExtensions(a); const ok = Reflect.setPrototypeOf(a,String.prototype);',
-      '[ok,a.at(0)]'],
-    ['proto-reflect-success', "const a = [1]; a.toString = () => '1'; const ok = Reflect.setPrototypeOf(a,String.prototype);",
-      '[ok,a.at(0)]'],
+      + " Object.defineProperty(B,'from',{ value(xs) { return this === B ? [xs[0]+1] : [0]; } });", '[A.read(6),B.read(6)]'],
+    ['proto-inline', '', "'flat' in Object.setPrototypeOf([],null)"],
+    ['proto-result', 'const a = Object.setPrototypeOf([],null);', "'flat' in a"],
+    ['proto-own', 'const a = []; a.flat = undefined;', "'flat' in Object.setPrototypeOf(a,null)"],
+    ['proto-reflect', 'const a = [1]; Object.preventExtensions(a); const ok = Reflect.setPrototypeOf(a,String.prototype);', '[ok,a.at(0)]'],
+    [
+      'proto-reflect-success',
+      "const a = [1]; a.toString = () => '1'; const ok = Reflect.setPrototypeOf(a,String.prototype);",
+      '[ok,a.at(0)]',
+    ],
     ['global-written', "function read() { const Saved = globalThis.Array; try { globalThis.Array = String; return new globalThis.Array('abc').at(0);"
-      + ' } finally { globalThis.Array = Saved; } }',
-    'read()'],
+      + ' } finally { globalThis.Array = Saved; } }', 'read()'],
     ['global-extends', 'function read() { const Saved = globalThis.Array; try { globalThis.Array = String; class D extends globalThis.Array {}'
-      + " return new D('abc').at(0); } finally { globalThis.Array = Saved; } }",
-    'read()'],
-    ['tag-installed', "const h = { items: [3] }; const write = function () { this.items = 'zip'; }; h.update = write; h.update`a`;",
-      'h.items.at(1)'],
-    ['computed-last', "function get(key) { const h = { [key]: 'abc', x: [1] }; return h.x.at(0); }",
-      "[get('x'), get('y')]"],
-    ['class-computed-last', "function get(key) { class D { [key] = 'abc'; x = [1]; } return new D().x.at(0); }",
-      "[get('x'), get('y')]"],
+      + " return new D('abc').at(0); } finally { globalThis.Array = Saved; } }", 'read()'],
+    [
+      'tag-installed',
+      "const h = { items: [3] }; const write = function () { this.items = 'zip'; }; h.update = write; h.update`a`;",
+      'h.items.at(1)',
+    ],
+    ['computed-last', "function get(key) { const h = { [key]: 'abc', x: [1] }; return h.x.at(0); }", "[get('x'), get('y')]"],
+    ['class-computed-last', "function get(key) { class D { [key] = 'abc'; x = [1]; } return new D().x.at(0); }", "[get('x'), get('y')]"],
     ['explicit-class-initializer', "class A { static items = 'abc'; } class B extends A {"
-      + ' static first = B.items.at(-1); static items = [6]; fromInstance = B.items.at(0); }',
-    '[B.first, new B().fromInstance]'],
-    ['class-field-absent', "class C { static first = (this.items ?? 'ok').at(1); static items = [1]; }",
-      'C.first'],
-    ['proto-separate', 'const x = []; Object.setPrototypeOf(x, null);',
-      "'flat' in x"],
-    ['reflect-alias', 'const x = [9]; Object.preventExtensions(x); const R = Reflect; const done = R.setPrototypeOf(x, String.prototype);',
-      '[done, x.at(0)]'],
-    ['write-through-return', "function pick() { return [Array]; } pick.apply(null, [])[0].from = () => 'abc';",
-      'Array.from([1]).at(0)'],
-    ['unwritten-return', "function pick() { return [Array]; } pick.apply(null, [])[0].other = () => 'abc';",
-      'Array.from([1]).at(0)'],
+      + ' static first = B.items.at(-1); static items = [6]; fromInstance = B.items.at(0); }', '[B.first, new B().fromInstance]'],
+    ['class-field-absent', "class C { static first = (this.items ?? 'ok').at(1); static items = [1]; }", 'C.first'],
+    ['proto-separate', 'const x = []; Object.setPrototypeOf(x, null);', "'flat' in x"],
+    [
+      'reflect-alias',
+      'const x = [9]; Object.preventExtensions(x); const R = Reflect; const done = R.setPrototypeOf(x, String.prototype);',
+      '[done, x.at(0)]',
+    ],
+    ['write-through-return', "function pick() { return [Array]; } pick.apply(null, [])[0].from = () => 'abc';", 'Array.from([1]).at(0)'],
+    ['unwritten-return', "function pick() { return [Array]; } pick.apply(null, [])[0].other = () => 'abc';", 'Array.from([1]).at(0)'],
     ['private-native', 'class Reader { static #owner = Map; static set(value) { Reader.#owner = value; } static read(items) {'
-      + ' return Reader.#owner.groupBy(items, String); } } Reader.set({ groupBy() { return { own: 4 }; } });',
-    'Reader.read([1]).own'],
-    ['namespace-type', "class A { static read(): string | number[] { return [4]; } } class B extends A {} namespace B { export function read() { return 'xyz'; } }"
+      + ' return Reader.#owner.groupBy(items, String); } } Reader.set({ groupBy() { return { own: 4 }; } });', 'Reader.read([1]).own'],
+    [
+      'namespace-type',
+      "class A { static read(): string | number[] { return [4]; } } class B extends A {} namespace B { export function read() { return 'xyz'; } }"
       + ' function last(value: ReturnType<typeof B.read>) { return value.at(-1); }',
-    'last(B.read())', true],
-    ['namespace-type-field', "class A { static value: string | number[] = [2]; } class B extends A {} namespace B { export const value = 'xyz'; }"
+      'last(B.read())',
+      true,
+    ],
+    [
+      'namespace-type-field',
+      "class A { static value: string | number[] = [2]; } class B extends A {} namespace B { export const value = 'xyz'; }"
       + ' function last(value: typeof B.value) { return value.at(0); }',
-    'last(B.value)', true],
-    ['namespace-middle', "class A { static read(): string | number[] { return [2]; } } class B extends A {} namespace B { export function read() { return 'xyz'; } }"
+      'last(B.value)',
+      true,
+    ],
+    [
+      'namespace-middle',
+      "class A { static read(): string | number[] { return [2]; } } class B extends A {} namespace B { export function read() { return 'xyz'; } }"
       + ' class C extends B {}',
-    'C.read().at(-1)', true],
-    ['namespace-other', "class A { static read() { return [2]; } } class B extends A {} namespace B { export const value = 'xyz'; }",
-      'B.read().at(-1)', true],
-    ['ancestor-own', 'function read(key) { class A { data = [3]; } class B extends A { [key]() {} } return new B().data.at(0); }',
-      "[read('data'), read('other')]"],
-    ['symbol-disjoint', "const k = Symbol(); const rows = { value: [3], [k]: 'z' };",
-      'rows.value.at(0)'],
-    ['descriptor-map', "class C { get items() { return [3]; } } Object.defineProperties(C.prototype, { items: { get() { return 'abc'; } } });",
-      'new C().items.at(-1)'],
+      'C.read().at(-1)',
+      true,
+    ],
+    [
+      'namespace-other',
+      "class A { static read() { return [2]; } } class B extends A {} namespace B { export const value = 'xyz'; }",
+      'B.read().at(-1)',
+      true,
+    ],
+    [
+      'ancestor-own',
+      'function read(key) { class A { data = [3]; } class B extends A { [key]() {} } return new B().data.at(0); }',
+      "[read('data'), read('other')]",
+    ],
+    ['symbol-disjoint', "const k = Symbol(); const rows = { value: [3], [k]: 'z' };", 'rows.value.at(0)'],
+    [
+      'descriptor-map',
+      "class C { get items() { return [3]; } } Object.defineProperties(C.prototype, { items: { get() { return 'abc'; } } });",
+      'new C().items.at(-1)',
+    ],
     ['descriptor-other', "class A { get items() { return [2]; } } class B { get items() { return 'other'; } }"
-      + " Reflect.defineProperty(B.prototype,'items',{ get() { return 'xyz'; } });",
-    '[new A().items.at(0), new B().items.at(-1)]'],
-    ['descriptor-pair', "class A { get rows() { return [5]; } set rows(v) { this.other = v; } } const a = new A(); a.rows = 'other';",
-      '[a.rows.at(0), a.other.at(0)]'],
+      + " Reflect.defineProperty(B.prototype,'items',{ get() { return 'xyz'; } });", '[new A().items.at(0), new B().items.at(-1)]'],
+    [
+      'descriptor-pair',
+      "class A { get rows() { return [5]; } set rows(v) { this.other = v; } } const a = new A(); a.rows = 'other';",
+      '[a.rows.at(0), a.other.at(0)]',
+    ],
     ['field-alias-dynamic', 'class Rows { value = [5]; head() { return this.value.map(x => x).at(0); } } const b = new Rows(); function change(k) {'
-      + " const seq = b.value; seq[k] = () => 'abc'; } change('map');",
-    'b.head()'],
+      + " const seq = b.value; seq[k] = () => 'abc'; } change('map');", 'b.head()'],
     ['computed-private-static', 'class Reader { static #owner = Map; static set(value) { Reader.#owner = value; } static read(items) {'
       + " return Reader.#owner.groupBy(items, String); } } const s = { groupBy(list) { return this === s && { '3': list }; } };"
-      + " Reader.set(Object); const a = Reader.read([3])['3']; Reader.set(s);",
-    "[a,Reader.read([3])['3']]"],
-    ['reflect-mixture', 'const target = [7]; Object.preventExtensions(target);'
+      + " Reader.set(Object); const a = Reader.read([3])['3']; Reader.set(s);", "[a,Reader.read([3])['3']]"],
+    [
+      'reflect-mixture',
+      'const target = [7]; Object.preventExtensions(target);'
       + ' const install = Math.random() < 2 ? Reflect.setPrototypeOf : Object.setPrototypeOf; const ok = install(target, String.prototype);',
-    '[ok,target.at(0)]'],
-    ['no-null-array', 'const a = Object.setPrototypeOf({},null);',
-      "['flat' in a,typeof a.flat]"],
-    ['tag-read-only', 'const value = { rows: [6], tag() { return this.rows; } };',
-      'value.tag`x`.at(0)'],
-    ['discard-coercion', "const seq = { __proto__: { valueOf() { this.x = 'abc'; return 1; } }, x: [3] }; const result = +seq;",
-      '[result,seq.x.at(0)]'],
+      '[ok,target.at(0)]',
+    ],
+    ['no-null-array', 'const a = Object.setPrototypeOf({},null);', "['flat' in a,typeof a.flat]"],
+    ['tag-read-only', 'const value = { rows: [6], tag() { return this.rows; } };', 'value.tag`x`.at(0)'],
+    [
+      'discard-coercion',
+      "const seq = { __proto__: { valueOf() { this.x = 'abc'; return 1; } }, x: [3] }; const result = +seq;",
+      '[result,seq.x.at(0)]',
+    ],
     ['nullish-symbol', 'function read(key) { const value = { null: [3], undefined: [4], rows: [5], [key]: "abc" }; return'
-      + ' [value.null.at(0), value.undefined.at(0), value.rows.at(0)]; }',
-    '[read(null), read(void 0), read(Symbol())]'],
-    ['written-symbol', 'let key = Symbol(); key = "rows"; const x = { rows: [1], [key]: "abc" };',
-      'x.rows.at(-1)'],
+      + ' [value.null.at(0), value.undefined.at(0), value.rows.at(0)]; }', '[read(null), read(void 0), read(Symbol())]'],
+    ['written-symbol', 'let key = Symbol(); key = "rows"; const x = { rows: [1], [key]: "abc" };', 'x.rows.at(-1)'],
     ['setter-dynamic', 'function read(key) { const a = { get [key]() { return "abc"; }, set rows(value) {} }; const {'
-      + ' rows = [6] } = a; return rows.at(0); }',
-    '[read("rows"), read("other")]'],
+      + ' rows = [6] } = a; return rows.at(0); }', '[read("rows"), read("other")]'],
     ['getter-same-type', 'function read(key) { const a = { get x() { return [1]; }, [key]: [2] }; a.x.at = 0; return'
-      + ' a.x[0]; }',
-    '[read("x"), read("y")]'],
+      + ' a.x[0]; }', '[read("x"), read("y")]'],
     ['async-coerced-key', 'async function key() { return "unused"; } function read() { const box = { rows: [3], [key()]:'
       + ' "xyz" }; return box.rows.at(-1); } const first = read();'
-      + ' Object.defineProperty(Promise.prototype, Symbol.toPrimitive, { value() { return "rows"; } });',
-    '[first, read()]'],
+      + ' Object.defineProperty(Promise.prototype, Symbol.toPrimitive, { value() { return "rows"; } });', '[first, read()]'],
     ['generator-coerced-key', 'function * key() {} function read() { const box = { rows: [3], [key()]: "xyz" }; return'
       + ' box.rows.at(-1); } const first = read(); Object.defineProperty(key.prototype,'
-      + ' Symbol.toPrimitive, { value() { return "rows"; } });',
-    '[first, read()]'],
-    ['read-through-return', 'function pick() { return [Array]; } pick.apply(null, [])[0].from;',
-      'Array.from([1]).at(0)'],
-    ['computed-matches', "function read(key) { const x = { get rows() { return [6]; }, [key]: 'abc' }; return x.rows.at(0); }",
-      "[read('other'),read('rows')]"],
+      + ' Symbol.toPrimitive, { value() { return "rows"; } });', '[first, read()]'],
+    ['read-through-return', 'function pick() { return [Array]; } pick.apply(null, [])[0].from;', 'Array.from([1]).at(0)'],
+    [
+      'computed-matches',
+      "function read(key) { const x = { get rows() { return [6]; }, [key]: 'abc' }; return x.rows.at(0); }",
+      "[read('other'),read('rows')]",
+    ],
   ];
   for (const [kind, slot] of [['private', '#v'], ['public', 'v']]) {
     const setup = `class C { static ${ slot } = Object; static put(v) { C.${ slot } = v; }`
@@ -2433,14 +2853,19 @@ function * generateClassFieldContracts() {
       + ' const own = { groupBy(xs) { return { 4: this === own ? [xs[0] + 1] : [] }; } };';
     cases.push(
       [`${ kind }-read-before-write-object`, `${ setup } const first = C.read()[4]; C.put(own);`, '[first, C.read()[4]]'],
-      [`${ kind }-conditional-install-object`, `${ setup } function branch(run) { if (run) C.put(own); return C.read()[4]; }`,
-        '[branch(false), branch(true)]'],
+      [
+        `${ kind }-conditional-install-object`,
+        `${ setup } function branch(run) { if (run) C.put(own); return C.read()[4]; }`,
+        '[branch(false), branch(true)]',
+      ],
     );
   }
   for (const [name, setup, observation, ts] of cases) yield {
     name: `class-field-contract/${ name }`,
     code: `export const effects = []; ${ setup }\nexport const r = ${ observation };`,
-    strip: true, isolated: true, ...ts ? { ts } : {},
+    strip: true,
+    isolated: true,
+    ...ts ? { ts } : {},
   };
 }
 
@@ -2449,52 +2874,101 @@ function * generateFunctionArgumentContracts() {
   const cases = [
     ['escaped-instance', 'function run(use) { class C { static read(A) { return A.from([1])[0]; } }'
       + ' C.read(Array); return use(new C()); }', 'run(v => v.constructor.read({ from: () => [9] }))'],
-    ['factory-before-escape', 'class Lists { static make(C, text) { return new Lists(C.from(text)); } constructor(items) { this.items = items; } }'
+    [
+      'factory-before-escape',
+      'class Lists { static make(C, text) { return new Lists(C.from(text)); } constructor(items) { this.items = items; } }'
       + " const list = Lists.make(Array, 'ab'); const custom = { from() { effects.push(this === custom); return [9]; } };",
-    "[list.items, list.constructor.make(custom, 'cd').items]"],
+      "[list.items, list.constructor.make(custom, 'cd').items]",
+    ],
     ['static-forwards-argument', "const observe = Function('value', 'return value.name');"
       + " class Lists { static make(C) { return [observe(C), C.from('ab')]; } }", 'Lists.make(Array)'],
     ['escaped-instance-method', 'function run(hand) { class C { handTo(f) { return f(this); } static read(A) { return A.from([1])[0]; } }'
       + ' C.read(Array); const value = new C(); return value.handTo(hand); }', 'run(v => v.constructor.read({ from: () => [19] }))'],
-    ['member-default', "function f({ x = 'ab' } = { x: [7] }) { return x; }",
-      '[f({ x: undefined }).at(0), f().at(0), f({ x: null }) === null]'],
+    [
+      'member-default',
+      "function f({ x = 'ab' } = { x: [7] }) { return x; }",
+      '[f({ x: undefined }).at(0), f().at(0), f({ x: null }) === null]',
+    ],
     ['ancestor-default', "function f({ a: { v = 'ab' } = { v: [7] } }) { return v; }", '[f({}).at(0), f({ a: {} }).at(0)]'],
-    ['rest-pattern', 'function first(...[x]) { return x; } function zero(...{ 0: x }) { return x; } function all(...xs) { return xs; }',
-      "[first('abc').at(0), zero('abc').at(0), all('abc').at(0)]"],
+    [
+      'rest-pattern',
+      'function first(...[x]) { return x; } function zero(...{ 0: x }) { return x; } function all(...xs) { return xs; }',
+      "[first('abc').at(0), zero('abc').at(0), all('abc').at(0)]",
+    ],
     ['redeclared', "function f(x = [], change) { if (change) { var x = 'abc'; } return x; }", '[f([7], false).at(0), f([7], true).at(0)]'],
     ['catch-shadow', "function f(x = []) { try { throw 'abc'; } catch (x) { return x; } }", 'f([7]).at(0)'],
-    ['custom-builtin-member', "Object.defineProperty(Array, 'consumeGroup', { configurable: true, value: C => C.groupBy([7], Boolean).get(true)[0] });",
-      '(() => { try { return Array.consumeGroup(Map); } finally { delete Array.consumeGroup; } })()'],
-    ['mutated-callee-capture', "const change = Function('a', 'a[0] = { allSettled(C) { return C.groupBy([3], Boolean).get(true)[0]; } }');"
+    [
+      'custom-builtin-member',
+      "Object.defineProperty(Array, 'consumeGroup', { configurable: true, value: C => C.groupBy([7], Boolean).get(true)[0] });",
+      '(() => { try { return Array.consumeGroup(Map); } finally { delete Array.consumeGroup; } })()',
+    ],
+    [
+      'mutated-callee-capture',
+      "const change = Function('a', 'a[0] = { allSettled(C) { return C.groupBy([3], Boolean).get(true)[0]; } }');"
       + ' let box = [Object], saved; box = saved = [Promise]; change(saved); const [{ allSettled }] = box;',
-    'allSettled.call(Promise, Map)'],
-    ['inheritable-factory', 'class Lists { constructor(xs) { this.xs = xs; } static make(C, text) { return new this(C.from(text)); } }',
-      "Lists.make(Array, 'ab').xs"],
+      'allSettled.call(Promise, Map)',
+    ],
+    [
+      'inheritable-factory',
+      'class Lists { constructor(xs) { this.xs = xs; } static make(C, text) { return new this(C.from(text)); } }',
+      "Lists.make(Array, 'ab').xs",
+    ],
     ['escaped-class-replaces-method', 'class C { static read(M) { return M.name; } } const alias = C;'
       + " Function('C', 'C.read = M => M.groupBy([7], Boolean).get(true)[0]')(alias);", 'C.read(Map)'],
     ['escaped-instance-replaces-method', 'class C { static read(M) { return M.name; } } const value = new C();'
       + " Function('v', 'v.constructor.read = M => M.groupBy([7], Boolean).get(true)[0]')(value);", 'C.read(Map)'],
-    ['retained-map', 'function make(flag) { return flag ? Map : Set; }'
+    [
+      'retained-map',
+      'function make(flag) { return flag ? Map : Set; }'
       + ' function read(flag) { const { groupBy = null } = make(flag); return groupBy ? groupBy([7], Boolean).get(true)[0] : null; }',
-    '[read(true), read(false)]'],
-    ['retained-iterator', 'function read(pick) { const { from } = (() => pick ? Array : Iterator)(); return from([2])[Symbol.iterator]().next().value; }',
-      'read(false)'],
-    ['explicit-this', 'function root() { return this; } const user = { Array: { from() { effects.push(this === user.Array); return 21; } } };',
-      'root.call(user).Array.from([1])'],
-    ['pattern-tdz', 'let result; try { result = make().Array.from([3]); } catch (e) { result = e.name; } const { make } = { make() { return globalThis; } };',
-      'result'],
-    ['assigned-closure', 'const Family = Object; let factory = () => Family; if (globalThis.choice ?? true) { const Family = Array; factory = () => Family; }',
-      'factory().from([42])', false, false],
+      '[read(true), read(false)]',
+    ],
+    [
+      'retained-iterator',
+      'function read(pick) { const { from } = (() => pick ? Array : Iterator)(); return from([2])[Symbol.iterator]().next().value; }',
+      'read(false)',
+    ],
+    [
+      'explicit-this',
+      'function root() { return this; } const user = { Array: { from() { effects.push(this === user.Array); return 21; } } };',
+      'root.call(user).Array.from([1])',
+    ],
+    [
+      'pattern-tdz',
+      'let result; try { result = make().Array.from([3]); } catch (e) { result = e.name; } const { make } = { make() { return globalThis; } };',
+      'result',
+    ],
+    [
+      'assigned-closure',
+      'const Family = Object; let factory = () => Family; if (globalThis.choice ?? true) { const Family = Array; factory = () => Family; }',
+      'factory().from([42])',
+      false,
+      false,
+    ],
     ['reflected-spread', "function pick(C) { return C; } Reflect.apply(...[pick, null, [Array]]).from = () => 'installed';", 'Array.from([1])'],
-    ['own-invoker', "const helper = { call(C) { return C; }, apply(C) { return C; } }; helper.call(Array).from = () => 'installed';",
-      '[Array.from([1]), helper.apply(Object) === Object]'],
-    ['own-apply-with-owner', 'const methods = { apply(C) { return C; } }; Reflect.apply(methods.apply, methods, [Array]).from = () => [9];',
-      'Array.from([3])[0]'],
+    [
+      'own-invoker',
+      "const helper = { call(C) { return C; }, apply(C) { return C; } }; helper.call(Array).from = () => 'installed';",
+      '[Array.from([1]), helper.apply(Object) === Object]',
+    ],
+    [
+      'own-apply-with-owner',
+      'const methods = { apply(C) { return C; } }; Reflect.apply(methods.apply, methods, [Array]).from = () => [9];',
+      'Array.from([3])[0]',
+    ],
     ['cast-default', "const { row: { at } = 'xy' } = ({} as { row?: number[] });", "at.call('xy', 0)", true],
-    ['optional-parent', "const source: { box?: { value: string } } = JSON.parse('{}'); const { box: { value } = { value: [7] } } = source;",
-      'value.at(0)', true],
-    ['signature-scope', "type Shape = string; function check(value: Shape = 'hello') { type Shape = number[]; return value.at(0); }",
-      "[check(), check('there')]", true],
+    [
+      'optional-parent',
+      "const source: { box?: { value: string } } = JSON.parse('{}'); const { box: { value } = { value: [7] } } = source;",
+      'value.at(0)',
+      true,
+    ],
+    [
+      'signature-scope',
+      "type Shape = string; function check(value: Shape = 'hello') { type Shape = number[]; return value.at(0); }",
+      "[check(), check('there')]",
+      true,
+    ],
     ['tuple-rest', 'function first(...[value]: [string]) { return value.at(0); }', "first('abc')", true],
     ['deferred-nullish', "let xs = [7]; function read() { return (xs ?? 'abc').at(0); } const first = read(); xs = null;", '[first, read()]'],
     ['contextual-member', 'type Pair<T> = { items: T }; type Holder<U> = { use(cb: (p: Pair<U>) => void): void };'
@@ -2504,11 +2978,17 @@ function * generateFunctionArgumentContracts() {
       + ' return grouped.true ? grouped.true[0] : grouped.get(true)[0]; }', '[read(true), read(false)]'],
   ];
   for (const [name, setup, observed, ts = false, strip = true] of cases) yield {
-    name: `function-arguments/${ name }`, ts, strip, isolated: true,
+    name: `function-arguments/${ name }`,
+    ts,
+    strip,
+    isolated: true,
     code: `export const effects = []; ${ setup }\nexport const r = ${ observed };`,
   };
   for (const strict of [false, true]) yield {
-    name: `function-arguments/mapped-arguments/${ strict ? 'strict' : 'sloppy' }`, sourceType: 'script', strip: true, isolated: true,
+    name: `function-arguments/mapped-arguments/${ strict ? 'strict' : 'sloppy' }`,
+    sourceType: 'script',
+    strip: true,
+    isolated: true,
     code: `${ strict ? '"use strict";' : '' } function factory(value) {
       arguments[0] = { Array: { from() { return ['custom']; } } }; return value;
     } module.exports = { r: factory(globalThis).Array.from([3])[0], effects: [] };`,
@@ -2521,17 +3001,29 @@ function * generateClassReceiverContracts() {
   const cases = [
     ['open-static', 'function run(k) { class C { static read(T) { return T.from([1])[0]; } } const c = new C();'
       + ' return [C.read(Array), c[k].read({ from() { return [this.n]; }, n: 9 })]; }', "run('constructor')"],
-    ['reinvoked', "const first = new (function ({ from, [(effects.push('key'), 'extra')]: x } = Array) {"
+    [
+      'reinvoked',
+      "const first = new (function ({ from, [(effects.push('key'), 'extra')]: x } = Array) {"
       + " this.read = () => typeof from === 'function' ? from([1])[0] : typeof from; })(); const F = first.constructor;",
-    "[first.read(), new F(undefined).read(), new F({ get from() { effects.push('get'); return () => [9]; } }).read(), new F({}).read()]"],
+      "[first.read(), new F(undefined).read(), new F({ get from() { effects.push('get'); return () => [9]; } }).read(), new F({}).read()]",
+    ],
     ['captured-heritage', 'class Own { static race() { return 7; } } const ns = { Base: Own }; const captured = ns;'
       + ' function run() { const ns = { Base: Promise }; class C extends captured.Base { static read() { return super.race([1]); } } return C.read(); }', 'run()'],
-    ['computed-own', 'function run(key) { class C extends Array { static [key]() { return [9]; } static read() { return this.from([1])[0]; } } return C.read(); }',
-      "[run('of'), run('from')]"],
-    ['descendant-static', 'class C extends Array { static read() { return this.from([1])[0]; } } class D extends C { static from() { return [9]; } }',
-      '[C.read(), D.read()]'],
-    ['deleted-override', 'function run(drop) { class C extends Array { static from() { return [9]; } } if (drop) delete C.from; return C.from([1])[0]; }',
-      '[run(false), run(true)]'],
+    [
+      'computed-own',
+      'function run(key) { class C extends Array { static [key]() { return [9]; } static read() { return this.from([1])[0]; } } return C.read(); }',
+      "[run('of'), run('from')]",
+    ],
+    [
+      'descendant-static',
+      'class C extends Array { static read() { return this.from([1])[0]; } } class D extends C { static from() { return [9]; } }',
+      '[C.read(), D.read()]',
+    ],
+    [
+      'deleted-override',
+      'function run(drop) { class C extends Array { static from() { return [9]; } } if (drop) delete C.from; return C.from([1])[0]; }',
+      '[run(false), run(true)]',
+    ],
     ['new-super', "class A extends Array { static from() { return 'a'; } } class B extends Array { static read() { return super.from([1]); } }"
       + ' Object.setPrototypeOf(B, A);', 'B.read()'],
     ['own-method', "const a = [1]; const alias = a; alias.map = () => 'text';", 'a.map(x => x).at(0)'],
@@ -2542,16 +3034,23 @@ function * generateClassReceiverContracts() {
       + ' return function (x) { return this === Bag ? x : 0; }; } }', 'Bag.union(9)'],
     ['field-arrow-callback', 'class C { #v = [3]; write = () => { this.#v = "xy"; }; read() { return this.#v.at(0); } }'
       + ' const c = new C(); await Promise.resolve().then(c.write);', 'c.read()'],
-    ['captured-field-write', "class T { rows = [2]; } const obj = new T(); const rows = obj.rows; const other = rows; other.map = () => 'xy';",
-      '[rows.map(x => x).at(1), obj.rows.map(x => x).at(0)]'],
+    [
+      'captured-field-write',
+      "class T { rows = [2]; } const obj = new T(); const rows = obj.rows; const other = rows; other.map = () => 'xy';",
+      '[rows.map(x => x).at(1), obj.rows.map(x => x).at(0)]',
+    ],
     ['instance-field-method', "class A { rows = [2]; change() { this.rows.map = () => 'xy'; } read() { return this.rows.map(x => x).at(1); } }"
       + ' const a = new A(); a.change(); const rows = a.rows;', '[a.read(), rows.map().at(0)]'],
     ['captured-field-scope', "class T { rows = [2]; } const obj = new T(); function change() { const obj = new T(); obj.rows.map = () => 'xy'; }"
       + " change(); const rows = obj.rows; const first = rows.map(x => x).at(0); rows.map = () => 'z';", '[first, rows.map().at(0)]'],
     ['reflect-field', "class C { m = [7]; } class D { get m() { return 'd'; } }", 'Reflect.construct(C, [], D).m.at(0)'],
     ['reflect-prototype', "class C { m() { return 'c'; } } class D { m() { return [7]; } }", 'Reflect.construct(C, ...[[], D]).m().at(0)'],
-    ['constructor-body', 'class C extends Array<number> { constructor(); constructor() { super(); return new String("hello") as unknown as C; } }',
-      'new C().at(0)', true],
+    [
+      'constructor-body',
+      'class C extends Array<number> { constructor(); constructor() { super(); return new String("hello") as unknown as C; } }',
+      'new C().at(0)',
+      true,
+    ],
   ];
   const store = 'class Store { rows = [1]; first() { return this.rows.at(0); } }';
   for (const [name, setup] of [
@@ -2562,7 +3061,9 @@ function * generateClassReceiverContracts() {
   for (const [name, setup, result, ts] of cases) yield {
     name: `class-receiver-contract/${ name }`,
     code: `export const effects = []; ${ setup }\nexport const r = ${ result };`,
-    strip: true, isolated: true, ...ts ? { ts } : {},
+    strip: true,
+    isolated: true,
+    ...ts ? { ts } : {},
   };
 }
 
@@ -2577,25 +3078,40 @@ function * generateContainerMutationContracts() {
     ['array-rest', "const [, ...copy] = [0, Array]; copy[0].of = () => 'patched';", 'Array.of(3)'],
     ['object-rest', "const { skip, ...copy } = { skip: 0, ctor: Array }; copy.ctor.of = () => 'patched';", 'Array.of(3)'],
     ['replaced-rest-slot', "const [, ...copy] = [0, Array]; copy[0] = {}; copy[0].of = () => 'patched';", 'Array.of(3)'],
-    ['iterated-array', 'const item = { C: Object }; const items = [item]; for (const v of items) v.C = Map;',
-      'item.C.groupBy([3], x => x).get(3)'],
-    ['iterated-generator', 'const item = { C: Object }; function * items(v) { yield v; } for (const v of items(item)) v.C = Map;',
-      'item.C.groupBy([3], x => x).get(3)'],
+    [
+      'iterated-array',
+      'const item = { C: Object }; const items = [item]; for (const v of items) v.C = Map;',
+      'item.C.groupBy([3], x => x).get(3)',
+    ],
+    [
+      'iterated-generator',
+      'const item = { C: Object }; function * items(v) { yield v; } for (const v of items(item)) v.C = Map;',
+      'item.C.groupBy([3], x => x).get(3)',
+    ],
     ['iterated-after-read', 'const item = { C: Object }; const items = [item]; const before = typeof item.C.hasOwn;'
       + ' for (const v of items) v.C = Map;', '[before, item.C.groupBy([1], x => x).get(1)]'],
-    ['iterated-replaced', 'const a = { C: Object }, b = { C: Object }; const items = [a]; items[0] = b; for (const v of items) v.C = Map;',
-      '[a.C === Object, b.C.groupBy([1], x => x).get(1)]'],
+    [
+      'iterated-replaced',
+      'const a = { C: Object }, b = { C: Object }; const items = [a]; items[0] = b; for (const v of items) v.C = Map;',
+      '[a.C === Object, b.C.groupBy([1], x => x).get(1)]',
+    ],
     ['iterated-custom', 'const a = { C: Object }, b = { C: Object }; const items = [a]; items[Symbol.iterator] = function * () { yield b; };'
       + ' for (const v of items) v.C = Map;', '[a.C === Object, b.C.groupBy([1], x => x).get(1)]'],
-    ['rest-offset', 'function use(xs) { const [, , ...tail] = [...xs, Map]; return tail; }',
-      "Reflect.get(use([0, 1])[0], ['group', 'By'].join(''))([3], x => x).get(3)"],
+    [
+      'rest-offset',
+      'function use(xs) { const [, , ...tail] = [...xs, Map]; return tail; }',
+      "Reflect.get(use([0, 1])[0], ['group', 'By'].join(''))([3], x => x).get(3)",
+    ],
     ['nested-spread', 'function use(xs) { const [C] = [...xs, ...[Map]]; return C.groupBy([3], x => x).get(3); }', 'use([])'],
     ['returned-alias', 'function registry() { const C = Map; return { C }; }', 'registry().C.groupBy([3], x => x).get(3)'],
     ['thenable', 'async function pick(flag) { const box = { C: Promise }; if (flag) box.then = done => done({ C: { withResolvers: () => ({ resolve: 7 }) } });'
       + ' const { C } = await box; return typeof C.withResolvers().resolve; }', '[await pick(false), await pick(true)]'],
     ['call-result', 'function pick(P) { return P || Promise; } const cap = ({ P: pick() }).P.withResolvers(); cap.resolve(7);', 'await cap.promise'],
-    ['descriptor-getter', "const box = { C: Object }; Object.defineProperty(box, 'C', { get() { return Map; } }); const { C: { groupBy } } = box;",
-      'groupBy([3], x => x).get(3)'],
+    [
+      'descriptor-getter',
+      "const box = { C: Object }; Object.defineProperty(box, 'C', { get() { return Map; } }); const { C: { groupBy } } = box;",
+      'groupBy([3], x => x).get(3)',
+    ],
     ['selected-mutator', "const install = cond ? Reflect.defineProperty : Object.defineProperty; install(Array, 'of', { value: () => 7 });", 'Array.of(3)'],
     ['apply-mutator', "Reflect.apply(Object.defineProperty, Object, [Array, 'of', { value: () => 7 }]);", 'Array.of(3)'],
     ['spread-mutator', "const args = [Array, 'of', { value: () => 7 }]; Object.defineProperty(...args);", 'Array.of(3)'],
@@ -2653,38 +3169,60 @@ function * generateContainerMutationContracts() {
     ['prototype-iterator', 'const proto = Array.prototype; const previous = proto[Symbol.iterator]; let result;'
       + " try { proto[Symbol.iterator] = function * () { yield 'of'; }; function keys() { return ['from']; } let k; [k] = keys(); result = Array[k]('12'); }"
       + ' finally { proto[Symbol.iterator] = previous; }', 'result', false],
-    ['own-iterator-object-read', "const xs = ['from']; xs[Symbol.iterator] = function * () { yield 'of'; }; let k; ({ 0: k } = xs);",
-      "Array[k]('12')"],
+    [
+      'own-iterator-object-read',
+      "const xs = ['from']; xs[Symbol.iterator] = function * () { yield 'of'; }; let k; ({ 0: k } = xs);",
+      "Array[k]('12')",
+    ],
     ['local-mutator', 'const source = { fill() { return 1; } }; const box = [Object]; source.fill.call(box, Map);', 'box[0].groupBy([1], x => x)[1]'],
     ['written-spread-argument', "const args = [Array, 'from', { value: () => 7 }]; args[1] = 'of'; Object.defineProperty(...args);", 'Array.of(1)'],
-    ['iterated-escape', 'function get() { const item = { C: Object }; const items = [item]; for (const v of items) v.C = Map; return item; }',
-      'get().C.groupBy([1], x => x).get(1)'],
+    [
+      'iterated-escape',
+      'function get() { const item = { C: Object }; const items = [item]; for (const v of items) v.C = Map; return item; }',
+      'get().C.groupBy([1], x => x).get(1)',
+    ],
     ['wrapped-proto', 'const box = { 0: 3, length: 1 }; (box.__proto__) = Array.prototype;', 'box.at(0)'],
     ['arithmetic-proto', 'const list = [3]; list.__proto__ += String.prototype;', 'list.at(0)'],
-    ['own-proto', "const list = [3]; Object.defineProperty(list, '__proto__', { value: null, writable: true }); list.__proto__ = String.prototype;",
-      'list.at(0)'],
-    ['inherited-descriptor', "const rows = [3]; rows.toString = () => '7'; Object.defineProperty(rows, '__proto__',"
+    [
+      'own-proto',
+      "const list = [3]; Object.defineProperty(list, '__proto__', { value: null, writable: true }); list.__proto__ = String.prototype;",
+      'list.at(0)',
+    ],
+    [
+      'inherited-descriptor',
+      "const rows = [3]; rows.toString = () => '7'; Object.defineProperty(rows, '__proto__',"
       + ' { __proto__: { configurable: true }, value: null, writable: true }); delete rows.__proto__; rows.__proto__ = String.prototype;',
-    'rows.at(0)'],
-    ['spread-overwrite', 'const defaults = { C: Object }; const { C: { groupBy } = Map } = { C: Map, ...defaults };',
-      'groupBy([3], x => x)[3]', false],
+      'rows.at(0)',
+    ],
+    [
+      'spread-overwrite',
+      'const defaults = { C: Object }; const { C: { groupBy } = Map } = { C: Map, ...defaults };',
+      'groupBy([3], x => x)[3]',
+      false,
+    ],
   ];
   for (const invocation of ['donor.fill.call(box, Map)', 'donor.fill.apply(box, [Map])', 'Reflect.apply(donor.fill, box, [Map])']) {
     const name = invocation.startsWith('Reflect') ? 'reflect' : invocation.includes('.call') ? 'call' : 'apply';
-    cases.push([`borrowed-${ name }`, `const donor = [Object]; const box = [Object]; ${ invocation }; const { 0: { groupBy } } = box;`,
-      'groupBy([3], x => x).get(3)']);
+    cases.push([
+      `borrowed-${ name }`,
+      `const donor = [Object]; const box = [Object]; ${ invocation }; const { 0: { groupBy } } = box;`,
+      'groupBy([3], x => x).get(3)',
+    ]);
   }
   for (const [name, setup, result, strip = true] of cases) {
     yield {
       name: `container-mutation-contract/${ name }`,
       code: `const cond = true; ${ setup }\nexport const r = ${ result }; export const effects = [];`,
-      strip, isolated: true,
+      strip,
+      isolated: true,
     };
   }
   yield {
     name: 'container-mutation-contract/asserted-proto',
     code: 'const box: any = { 0: 3, length: 1 }; (box.__proto__ as any) = Array.prototype; export const r = box.at(0); export const effects = [];',
-    ts: true, strip: true, isolated: true,
+    ts: true,
+    strip: true,
+    isolated: true,
   };
 }
 
@@ -2711,12 +3249,14 @@ const W_DOMINATING = [
   {
     id: 'wrapper-two-levels-write-after-capture',
     setup: 'let inner = [Array]; const outer = [inner]; inner = [Object]; const [[{ from }]] = outer;',
-    use: 'typeof from', strip: false,
+    use: 'typeof from',
+    strip: false,
   },
   {
     id: 'wrapper-two-levels-write-before-capture',
     setup: 'let inner = [Array]; inner = [Object]; const outer = [inner]; const [[{ fromEntries }]] = outer;',
-    use: 'typeof fromEntries', strip: false,
+    use: 'typeof fromEntries',
+    strip: false,
   },
   { id: 'wrapper-chain-assign', setup: 'let w = [Object], q; w = q = [Array]; const [{ from }] = w;', use: 'typeof from', strip: false },
   { id: 'wrapper-closure-write', setup: 'let w = [Array]; const set = () => { w = [Object]; }; set(); const [{ fromEntries }] = w;', use: 'typeof fromEntries', strip: false },
@@ -2726,24 +3266,28 @@ const W_DOMINATING = [
   {
     id: 'class-base-chain-assign',
     setup: 'let B = Object, C; B = C = Array; class R extends B { static go() { return super.of(1, 2); } }',
-    use: 'JSON.stringify(R.go())', strip: true,
+    use: 'JSON.stringify(R.go())',
+    strip: true,
   },
   {
     id: 'class-base-conditional-write',
     setup: 'let B = Object; if (Math.random() < 2) B = Array; class R extends B { static go() { return super.from("ab"); } }',
-    use: 'JSON.stringify(R.go())', strip: false,
+    use: 'JSON.stringify(R.go())',
+    strip: false,
   },
   {
     id: 'class-container-dominating',
     setup: 'let NS = { B: Object }; NS = { B: Array }; class R extends NS.B { static go() { return super.of(3); } }',
-    use: 'JSON.stringify(R.go())', strip: true,
+    use: 'JSON.stringify(R.go())',
+    strip: true,
   },
   // a chain assignment installs its TAIL into every name - one write-value canon for every channel
   { id: 'key-chain-assign', setup: 'let k = "of", j; k = j = "from";', use: 'typeof Array[k]', strip: true },
   {
     id: 'class-container-chain-assign',
     setup: 'let NS = { B: Object }, Q; NS = Q = { B: Array }; class R extends NS.B { static go() { return super.from("ab"); } }',
-    use: 'JSON.stringify(R.go())', strip: true,
+    use: 'JSON.stringify(R.go())',
+    strip: true,
   },
   { id: 'bare-chain-assign', setup: 'let M = Object, q; M = q = Array;', use: 'typeof M.from', strip: true },
   { id: 'pattern-slot-chain-assign', setup: 'let k = "of", j; [k] = [j = "from"];', use: 'typeof Array[k]', strip: true },
@@ -2751,7 +3295,8 @@ const W_DOMINATING = [
   {
     id: 'branching-arm-chain-assign',
     setup: 'let w = [Object], q; w = Math.random() < 2 ? (q = [Array]) : [Object]; const [{ from }] = w;',
-    use: 'typeof from', strip: false,
+    use: 'typeof from',
+    strip: false,
   },
   { id: 'container-slot-chain-assign', setup: 'const w = { k: Object }; let q; w.k = q = Array; const { k: { from } } = w;', use: 'typeof from', strip: false },
   // a pattern-slot DEFAULT leaves the key alias without a dominating value - the written keys still
@@ -2954,16 +3499,17 @@ function * generateIifeArgShadow() {
   ];
   for (const [id, params, receiver] of shadowed) {
     yield {
-      ...snippet(`iife-arg-shadow/${ id }`,
-        `(function ({ from } = Number, ${ params }) { return typeof from; })(${ receiver })`),
+      ...snippet(`iife-arg-shadow/${ id }`, `(function ({ from } = Number, ${ params }) { return typeof from; })(${ receiver })`),
       strip: true,
     };
   }
   // the SEALED nav needs the rigged aliases: its guard reads `window` off the global object
   yield {
-    ...snippet('iife-arg-shadow/sealed-nav',
+    ...snippet(
+      'iife-arg-shadow/sealed-nav',
       '(function ({ from } = Number, globalThis, mk) { return typeof from; })((globalThis.window?.self).Array)',
-      { rig: true }),
+      { rig: true },
+    ),
     strip: false,
   };
 }
@@ -2974,41 +3520,52 @@ function * generateIifeArgShadow() {
 // helper. the runtime result is identical either way (the generic handles arrays too) - the
 // divergence this catches is the IMPORT SET, which the harness compares alongside
 function * generateTypeVarHoist() {
-  yield { ...snippet('type-var-hoist/inferred-array',
-    '(() => { const src = ["x", "y"]; { var held = src; } { return held.at(0); } })()'), strip: true };
+  yield { ...snippet(
+    'type-var-hoist/inferred-array',
+    '(() => { const src = ["x", "y"]; { var held = src; } { return held.at(0); } })()',
+  ), strip: true };
   // the init reads a block-local shadow, so the type follows THAT value, not the outer array
-  yield { ...snippet('type-var-hoist/init-shadowed',
-    '(() => { const src = ["x", "y"]; { const src = "ab"; var held = src; } { return held.at(0); } })()'), strip: true };
+  yield { ...snippet(
+    'type-var-hoist/init-shadowed',
+    '(() => { const src = ["x", "y"]; { const src = "ab"; var held = src; } { return held.at(0); } })()',
+  ), strip: true };
   // reading a hoisted var's WRITES needs them in the shape the flow layer climbs - the last write
   // before the use decides the type
-  yield { ...snippet('type-var-hoist/reassigned',
-    '(() => { const src = ["x", "y"]; { var held = src; } held = "ab"; { return held.at(0); } })()'), strip: true };
+  yield { ...snippet(
+    'type-var-hoist/reassigned',
+    '(() => { const src = ["x", "y"]; { var held = src; } held = "ab"; { return held.at(0); } })()',
+  ), strip: true };
   // a for-x head writes the binding without an assignment node, so the write list must still see it.
   // the trailing guard is what makes that observable: an unguarded read past a for-x write widens to
   // the generic helper whether or not the write was seen, so only a row that PROVES the type inside a
   // guard can tell the two apart. `typeof` over `Array.isArray` - an operator survives the stripped realm
-  yield { ...snippet('type-var-hoist/for-of-head-write',
-    '(() => { const src = ["x", "y"]; { var held = src; } for (held of ["a", "b"]) {}'
+  yield { ...snippet('type-var-hoist/for-of-head-write', '(() => { const src = ["x", "y"]; { var held = src; } for (held of ["a", "b"]) {}'
     + ' if (typeof held === "string") { return held.at(0); } return "no"; })()'), strip: true };
   // for-in is a SEPARATE entry in the write map, so it regresses independently of for-of
-  yield { ...snippet('type-var-hoist/for-in-head-write',
+  yield { ...snippet(
+    'type-var-hoist/for-in-head-write',
     '(() => { const src = ["x", "y"]; { var held = src; } for (held in { a: 1, b: 2 }) {}'
-    + ' if (typeof held === "string") { return held.at(0); } return "no"; })()'), strip: true };
+    + ' if (typeof held === "string") { return held.at(0); } return "no"; })()',
+  ), strip: true };
   // an update is a write with no assignment node - its own entry again
-  yield { ...snippet('type-var-hoist/update-write',
-    '(() => { const src = ["x", "y"]; { var held = src; } held++; held = "ab";'
+  yield { ...snippet('type-var-hoist/update-write', '(() => { const src = ["x", "y"]; { var held = src; } held++; held = "ab";'
     + ' if (typeof held === "string") { return held.at(0); } return "no"; })()'), strip: true };
   // a second initialized `var` of the same name is a WRITE, not a second binding
-  yield { ...snippet('type-var-hoist/redeclare-write',
-    '(() => { const src = ["x", "y"]; { var held = src; } { var held = "ab"; }'
+  yield { ...snippet('type-var-hoist/redeclare-write', '(() => { const src = ["x", "y"]; { var held = src; } { var held = "ab"; }'
     + ' if (typeof held === "string") { return held.at(0); } return "no"; })()'), strip: true };
   // a discriminant check gates on the binding IDENTITY through its own resolver, so it regresses
   // independently of the typeof guards above. the union has to stay opaque behind a call: an
   // annotated LITERAL resolves the member off the initializer and the discriminant never runs
-  yield { ...snippet('type-var-hoist/discriminant-narrow',
-    '(() => { const mk = (n: number): { kind: "a", v: string[] } | { kind: "b", v: string } =>'
-    + ' n ? { kind: "a", v: ["x", "y"] } : { kind: "b", v: "ab" }; const src = mk(1); { var box = src; }'
-    + ' if (box.kind === "a") { return box.v.at(0); } return "no"; })()'), ts: true, strip: true };
+  yield {
+    ...snippet(
+      'type-var-hoist/discriminant-narrow',
+      '(() => { const mk = (n: number): { kind: "a", v: string[] } | { kind: "b", v: string } =>'
+      + ' n ? { kind: "a", v: ["x", "y"] } : { kind: "b", v: "ab" }; const src = mk(1); { var box = src; }'
+      + ' if (box.kind === "a") { return box.v.at(0); } return "no"; })()',
+    ),
+    ts: true,
+    strip: true,
+  };
 }
 
 // --- type-layer MARKERS crossed with the peels that make them invisible ---
@@ -3046,33 +3603,48 @@ function * generateTypeMarkerPeels() {
   // the marked side: the value really IS absent at runtime, so the fold takes the fallback and only
   // a GENERIC dispatch can serve it. a lost marker emits the array helper and the strip leg throws
   for (const [id, prelude] of MARKER_ADDING) {
-    yield { ...snippet(`type-marker-peel/adds-${ id }`,
-      `(() => { ${ prelude } return String((v ?? "fallback").at(0)); })()`), ts: true, strip: true };
+    yield {
+      ...snippet(
+        `type-marker-peel/adds-${ id }`,
+        `(() => { ${ prelude } return String((v ?? "fallback").at(0)); })()`,
+      ),
+      ts: true,
+      strip: true,
+    };
   }
   // the stripped side: the wrapper REMOVES the optionality its source declares, so the read really
   // is always-present and the narrow is correct. a marker that outlives the strip degrades to the
   // generic helper - same runtime answer, different import set, which the harness compares
   for (const [id, prelude] of MARKER_REMOVING) {
-    yield { ...snippet(`type-marker-peel/removes-${ id }`,
-      `(() => { ${ prelude } return String((v ?? "fallback").at(0)); })()`), ts: true, strip: true };
+    yield {
+      ...snippet(
+        `type-marker-peel/removes-${ id }`,
+        `(() => { ${ prelude } return String((v ?? "fallback").at(0)); })()`,
+      ),
+      ts: true,
+      strip: true,
+    };
   }
   // a user declaration and a type PARAMETER both outrank the built-in reading of the same name -
   // answering with the utility hands the wrong family to a value the source declares as an array
   // the ANNOTATION has to be the only source of the type, or the row proves nothing: an array
   // LITERAL initializer answers the same whether or not the shadow gate ran, so the value arrives
   // through a call the resolver cannot see into
-  yield { ...snippet('type-marker-peel/shadowed-utility-alias',
-    '(() => { type Record<K, V> = V[]; const opaque: any = JSON.parse("[7,8]");'
+  yield { ...snippet('type-marker-peel/shadowed-utility-alias', '(() => { type Record<K, V> = V[]; const opaque: any = JSON.parse("[7,8]");'
     + ' const v: Record<string, number> = opaque; return v.at(-1); })()'), ts: true, strip: true };
-  yield { ...snippet('type-marker-peel/shadowed-utility-param',
-    '(() => { function pick<Awaited extends number[]>(x: Awaited) { return x; }'
-    + ' const opaque: any = JSON.parse("[7,8]"); return pick(opaque as number[]).at(-1); })()'),
-  ts: true, strip: true };
+  yield {
+    ...snippet('type-marker-peel/shadowed-utility-param', '(() => { function pick<Awaited extends number[]>(x: Awaited) { return x; }'
+      + ' const opaque: any = JSON.parse("[7,8]"); return pick(opaque as number[]).at(-1); })()'),
+    ts: true,
+    strip: true,
+  };
   // an identity static returns its ARGUMENT, so an unresolvable one makes the call unresolvable -
   // the registry's Object hint would suppress the instance polyfill outright
-  yield { ...snippet('type-marker-peel/identity-static-opaque',
+  yield { ...snippet(
+    'type-marker-peel/identity-static-opaque',
     '(() => { function frozenLast(value) { return Object.freeze(value).at(-1); }'
-    + ' return String(frozenLast("abc")) + String(frozenLast([4, 5])); })()'), strip: true };
+    + ' return String(frozenLast("abc")) + String(frozenLast([4, 5])); })()',
+  ), strip: true };
   // a value binding outranks the ambient declaration it shadows; the overload IMPLEMENTATION of a
   // name is not a shadow of its own heads, and both directions ride on one predicate
   // the value-vs-ambient gate has NO row here on purpose: for a parameter to shadow an ambient
@@ -3102,10 +3674,8 @@ const CONTAINER_HOSTS = [
   ['switch-unbraced', (decl, expr) => `let out = ""; switch (1) { case 1: ${ decl } out = ${ expr }; }\nreturn out;`],
 ];
 const CONTAINER_READS = [
-  ['annotated-local', 'const raw: any = JSON.parse(\'{"items":[7,8]}\'); const v: Row = raw;',
-    'String(v.items.at(-1))'],
-  ['param', 'function take(v: Row) { return String(v.items.at(-1)); }',
-    'take(JSON.parse(\'{"items":[7,8]}\'))'],
+  ['annotated-local', 'const raw: any = JSON.parse(\'{"items":[7,8]}\'); const v: Row = raw;', 'String(v.items.at(-1))'],
+  ['param', 'function take(v: Row) { return String(v.items.at(-1)); }', 'take(JSON.parse(\'{"items":[7,8]}\'))'],
 ];
 // a destructured name binds a MEMBER of its container, and a member of FUNCTION type is where the
 // call lane has to descend the key path: handing back the container's annotation loses the return
@@ -3123,8 +3693,14 @@ function * generateContainerLocalTypes() {
       // family; without one, it answers nothing and the read widens - different failures, both real
       for (const shadowing of [true, false]) {
         const prelude = shadowing ? 'interface Row { items: string }\n' : '';
-        yield { ...snippet(`container-local-type/${ host }-${ read }-${ shadowing ? 'shadowing' : 'alone' }`,
-          `(() => { ${ prelude }${ wrap(`interface Row { items: number[] }\n${ decl }`, expr) } })()`), ts: true, strip: true };
+        yield {
+          ...snippet(
+            `container-local-type/${ host }-${ read }-${ shadowing ? 'shadowing' : 'alone' }`,
+            `(() => { ${ prelude }${ wrap(`interface Row { items: number[] }\n${ decl }`, expr) } })()`,
+          ),
+          ts: true,
+          strip: true,
+        };
       }
     }
   }
@@ -3132,11 +3708,12 @@ function * generateContainerLocalTypes() {
     // the overloaded shape is the BAIL half of this axis: without the call site the name cannot be
     // answered, so the read has to widen instead of picking a head - in usage-pure a wrong head
     // throws, while a widened read only degrades
-    for (const [shape, member, arg] of [['method', 'list(): number[];', ''],
+    for (const [shape, member, arg] of [
+      ['method', 'list(): number[];', ''],
       ['fn-prop', 'list: () => number[];', ''],
-      ['overloaded', 'list(x: number): number[]; list(x: string): string;', '1']]) {
-      yield { ...snippet(`destructured-member/${ pattern }-${ shape }`,
-        `(() => { interface Api { ${ member } }\n`
+      ['overloaded', 'list(x: number): number[]; list(x: string): string;', '1'],
+    ]) {
+      yield { ...snippet(`destructured-member/${ pattern }-${ shape }`, `(() => { interface Api { ${ member } }\n`
         + 'const api: Api = { list: (() => [7, 8]) as Api[\'list\'] };\n'
         + 'const wrap: { inner: Api } = { inner: api };\n'
         + 'const pair: [Api[\'list\'], string] = [api.list, "x"];\n'
@@ -3172,8 +3749,14 @@ function * generateRestSlices() {
   for (const [kind, type, json] of REST_SLICE_SOURCES) {
     for (const [host, wrap] of REST_SLICE_HOSTS) {
       for (const [start, pattern] of [['past-0', '[, ...rest]'], ['from-0', '[...rest]']]) {
-        yield { ...snippet(`tuple-rest-slice/${ kind }-${ host }-${ start }`,
-          `(() => { ${ wrap(type, json, pattern, 'String(rest[0].at(-1))') } })()`), ts: true, strip: true };
+        yield {
+          ...snippet(
+            `tuple-rest-slice/${ kind }-${ host }-${ start }`,
+            `(() => { ${ wrap(type, json, pattern, 'String(rest[0].at(-1))') } })()`,
+          ),
+          ts: true,
+          strip: true,
+        };
       }
     }
   }
@@ -3191,13 +3774,24 @@ const ENUM_REWRITE_CASES = [
 ];
 function * generateEnumRewrites() {
   for (const [label, mutation] of ENUM_REWRITE_CASES) {
-    yield { ...snippet(`enum-rewrite/${ label }`,
-      `(() => { enum S { Ready = "xy" }\n${ mutation }\nreturn String((S.Ready as any).at(-1)); })()`),
-    ts: true, strip: true };
+    yield {
+      ...snippet(
+        `enum-rewrite/${ label }`,
+        `(() => { enum S { Ready = "xy" }\n${ mutation }\nreturn String((S.Ready as any).at(-1)); })()`,
+      ),
+      ts: true,
+      strip: true,
+    };
   }
   // the untouched enum keeps its declared member type, and the read stays string-narrowed
-  yield { ...snippet('enum-rewrite/untouched-stays-narrowed',
-    '(() => { enum S { Ready = "xy" }\nreturn String(S.Ready.at(-1)); })()'), ts: true, strip: true };
+  yield {
+    ...snippet(
+      'enum-rewrite/untouched-stays-narrowed',
+      '(() => { enum S { Ready = "xy" }\nreturn String(S.Ready.at(-1)); })()',
+    ),
+    ts: true,
+    strip: true,
+  };
 }
 
 function * generateEnumMethodKeyWrites() {
@@ -3205,11 +3799,20 @@ function * generateEnumMethodKeyWrites() {
   // map and filter produce different values even when both source methods are present.
   for (const [label, declared, write, argument] of [
     ['assigned-key', 'slice', '(K as any).name = "at";', '-1'],
-    ...[false, true].map(flag => [`conditional-key-${ flag }`, 'map',
-      `if (JSON.parse("${ flag }")) (K as any).name = "filter";`, 'n => (log.push(n), n % 2)']),
-  ]) yield { ...snippet(`enum-rewrite/${ label }`,
-    `(() => { enum K { name = "${ declared }" }\n${ write }\nreturn [[1, 2], [3]].flat?.()[K.name](${ argument }); })()`),
-  ts: true, strip: true };
+    ...[false, true].map(flag => [
+      `conditional-key-${ flag }`,
+      'map',
+      `if (JSON.parse("${ flag }")) (K as any).name = "filter";`,
+      'n => (log.push(n), n % 2)',
+    ]),
+  ]) yield {
+    ...snippet(
+      `enum-rewrite/${ label }`,
+      `(() => { enum K { name = "${ declared }" }\n${ write }\nreturn [[1, 2], [3]].flat?.()[K.name](${ argument }); })()`,
+    ),
+    ts: true,
+    strip: true,
+  };
 }
 
 function * generateIteratedElementReads() {
@@ -3221,8 +3824,11 @@ function * generateIteratedElementReads() {
     ['changed-contents', 'for (const el of rows) el[0] = "ab";', 'rows[0][0].at(-1)'],
     ['copied-contents', 'const copy = [...rows]; copy[0][0] = "ab";', 'rows[0][0].at(-1)'],
     ['replaced-slot', 'for (const el of rows) log.push(el.length); rows[0] = "ab";', 'rows[0].at(-1)'],
-    ['replaced-prototype', 'for (const el of rows) { el.toString = () => "ab"; Object.setPrototypeOf(el, String.prototype); }',
-      'rows[0].at(-1)'],
+    [
+      'replaced-prototype',
+      'for (const el of rows) { el.toString = () => "ab"; Object.setPrototypeOf(el, String.prototype); }',
+      'rows[0].at(-1)',
+    ],
   ]) yield { ...snippet(`iterated-element/${ name }`, `(() => { const rows = [[[7]]]; ${ body } return ${ read }; })()`), strip: true };
 }
 
@@ -3233,8 +3839,10 @@ function * generateExtractedArrayMethodReads() {
       get() { log.push(this === rows); this[0] = 'abc'; return function () { return this[0]; }; },
     }); const has = rows.includes; log.push(has.call([3]));`],
     ['receiver-passed', 'function use(fn, list) { log.push(fn.call(list, list[0])); list[0] = "xy"; } use(rows.includes, rows);'],
-  ]) yield { ...snippet(`array-method-extraction/${ name }`,
-    `(() => { const rows = [[7]]; ${ extract } return rows[0].at(-1); })()`), strip: true };
+  ]) yield { ...snippet(
+    `array-method-extraction/${ name }`,
+    `(() => { const rows = [[7]]; ${ extract } return rows[0].at(-1); })()`,
+  ), strip: true };
   yield { ...snippet('array-method-extraction/wrapped', `(() => {
     const rows = [[7]]; const has = (rows as number[][]).includes;
     return [has.call(rows, rows[0]), rows[0].at(-1)];
@@ -3283,30 +3891,38 @@ function * generateDirectiveArgForms() {
     for (const [shape, invoke] of DIRECTIVE_CALLS) {
       // `argument`: the identity static hands argument 0 back. the LATER slot is a string, so a
       // read that drifts off slot 0 answers String for an Array receiver
-      yield { ...snippet(`directive-arg-form/argument-${ form }-${ shape }`,
-        '(() => { const held = [1, 2]; const spread = [[1, 2]];'
+      yield { ...snippet(`directive-arg-form/argument-${ form }-${ shape }`, '(() => { const held = [1, 2]; const spread = [[1, 2]];'
         + ` return String(${ invoke('Object.freeze', write('[1, 2]')) }.at(-1)); })()`), ts: true, strip: true };
       // `argument-element`: argument 0 is the ITERABLE and its ELEMENT is the answer. the element is
       // a string while the iterable is an array, so answering with the container is a wrong family
-      yield { ...snippet(`directive-arg-form/argument-element-${ form }-${ shape }`,
-        'await (async () => { const held = [\'xy\']; const spread = [[\'xy\']];'
-        + ` return String((await ${ invoke('Promise.any', write('[\'xy\']')) }).at(-1)); })()`),
-      ts: true, strip: true };
+      yield {
+        ...snippet(
+          `directive-arg-form/argument-element-${ form }-${ shape }`,
+          'await (async () => { const held = [\'xy\']; const spread = [[\'xy\']];'
+          + ` return String((await ${ invoke('Promise.any', write('[\'xy\']')) }).at(-1)); })()`,
+        ),
+        ts: true,
+        strip: true,
+      };
       // `argument-return`: the callback's RETURN is the answer - a string - while the later slot is
       // an array. reading the slot instead of its return, or the next slot, lands on the wrong one.
       // the carrier is `then` rather than `Promise.try`, which the lowest supported Node lacks - a
       // snippet whose NATIVE leg throws for want of the built-in compares nothing. the callback is
       // written parenthesised so the TS wrapper lands on the FUNCTION and not on its body
-      yield { ...snippet(`directive-arg-form/argument-return-${ form }-${ shape }`,
-        'await (async () => { const held = () => \'xy\'; const spread = [() => \'xy\'];'
-        + ` return String((await ${ invoke('Promise.resolve(0).then', `${ write('(() => \'xy\')') }, [1, 2]`) }).at(-1)); })()`),
-      ts: true, strip: true };
+      yield {
+        ...snippet(
+          `directive-arg-form/argument-return-${ form }-${ shape }`,
+          'await (async () => { const held = () => \'xy\'; const spread = [() => \'xy\'];'
+          + ` return String((await ${ invoke('Promise.resolve(0).then', `${ write('(() => \'xy\')') }, [1, 2]`) }).at(-1)); })()`,
+        ),
+        ts: true,
+        strip: true,
+      };
     }
   }
   // a tagged template is the third returning shape: argument 0 is the strings array the runtime
   // builds, not anything written at the call site
-  yield { ...snippet('directive-arg-form/argument-tagged-template',
-    '(() => String(Object.freeze`xy`.at(-1)))()'), strip: true };
+  yield { ...snippet('directive-arg-form/argument-tagged-template', '(() => String(Object.freeze`xy`.at(-1)))()'), strip: true };
 }
 
 // --- shared type-alias declaration across union arms ---
@@ -3317,14 +3933,12 @@ function * generateDirectiveArgForms() {
 // parity leg is blind here (one shared resolver), and the e2e bundle only runs babel: this is the one
 // oracle that reaches the unplugin runtime too
 function * generateSharedAliasUnionArms() {
-  yield { ...snippet('shared-alias-union/arms-disagree-on-args',
-    '(() => { type Pair<T> = { kind: "a"; v: T } | { kind: "b"; v: string };'
+  yield { ...snippet('shared-alias-union/arms-disagree-on-args', '(() => { type Pair<T> = { kind: "a"; v: T } | { kind: "b"; v: string };'
     + ' const mk = (n: number): Pair<string[]> | Pair<string> =>'
     + ' n ? { kind: "a", v: "oops" } : { kind: "b", v: "x" };'
     + ' const u = mk(1); return u.kind === "a" ? u.v.at(0) : ""; })()'), ts: true, strip: true };
   // the arms AGREE, so the proven arm is an array on every path and the narrow is correct
-  yield { ...snippet('shared-alias-union/arms-agree-on-args',
-    '(() => { type Pair<T> = { kind: "a"; v: T } | { kind: "b"; v: string };'
+  yield { ...snippet('shared-alias-union/arms-agree-on-args', '(() => { type Pair<T> = { kind: "a"; v: T } | { kind: "b"; v: string };'
     + ' const mk = (n: number): Pair<string[]> | Pair<string[]> =>'
     + ' n ? { kind: "a", v: ["p", "q"] } : { kind: "b", v: "x" };'
     + ' const u = mk(1); return u.kind === "a" ? u.v.at(0) : ""; })()'), ts: true, strip: true };
@@ -3339,19 +3953,31 @@ function * generateSharedAliasUnionArms() {
 // unresolved-receiver row is the other side: it must keep resolving, and it runs stripped because
 // the polyfill has to carry the call there
 function * generateOptionalForeignReceiver() {
-  yield { ...snippet('optional-foreign-receiver/union-all-foreign',
+  yield { ...snippet(
+    'optional-foreign-receiver/union-all-foreign',
     '(() => { const mk = (n: number): Date | RegExp => n ? new Date() : /a/; const u = mk(1);'
-    + ' try { return String(u?.at(0)); } catch (e) { return "throws"; } })()'), ts: true };
+    + ' try { return String(u?.at(0)); } catch (e) { return "throws"; } })()',
+  ), ts: true };
   // second desc shape on the same carrier - `includes` narrows differently from `at`
-  yield { ...snippet('optional-foreign-receiver/union-all-foreign-includes',
+  yield { ...snippet(
+    'optional-foreign-receiver/union-all-foreign-includes',
     '(() => { const mk = (n: number): Date | Map<string, number> => n ? new Date() : new Map();'
-    + ' const u = mk(1); try { return String(u?.includes(1)); } catch (e) { return "throws"; } })()'), ts: true };
+    + ' const u = mk(1); try { return String(u?.includes(1)); } catch (e) { return "throws"; } })()',
+  ), ts: true };
   // constructor-named receiver: plain JS, so it also covers the non-TS parse path
-  yield snippet('optional-foreign-receiver/ctor-named-proto',
-    '(() => { try { return String(RegExp.prototype?.at(0)); } catch (e) { return "throws"; } })()');
-  yield { ...snippet('optional-foreign-receiver/unresolved-receiver',
-    '(() => { const mk = (n: number): any => n ? ["p", "q"] : "ab"; const u = mk(1);'
-    + ' return String(u?.at(0)); })()'), ts: true, strip: true };
+  yield snippet(
+    'optional-foreign-receiver/ctor-named-proto',
+    '(() => { try { return String(RegExp.prototype?.at(0)); } catch (e) { return "throws"; } })()',
+  );
+  yield {
+    ...snippet(
+      'optional-foreign-receiver/unresolved-receiver',
+      '(() => { const mk = (n: number): any => n ? ["p", "q"] : "ab"; const u = mk(1);'
+      + ' return String(u?.at(0)); })()',
+    ),
+    ts: true,
+    strip: true,
+  };
 }
 
 // --- minifier-collapsed destructure in statement positions ---
@@ -3373,11 +3999,12 @@ function * generateUnbracedBodyMinifierSplit() {
     ['static', 'at', 'class C { static { (log.push("before"), ({ at: m } = src), log.push("after")); } }'],
   ];
   // The shared plan flattens nested operands before the binding braces the slot.
-  rows.push(['for-nested', 'flatMap',
-    'for (let i = 0; i < 1; i++) (log.push("e"), (log.push("i"), ({ flatMap: m } = src)));']);
+  rows.push(['for-nested', 'flatMap', 'for (let i = 0; i < 1; i++) (log.push("e"), (log.push("i"), ({ flatMap: m } = src)));']);
   for (const [host, method, stmt] of rows) {
-    yield { ...snippet(`unbraced-body-split/${ host }-${ method }`,
-      `(() => { const src = ["p", "q"]; let m; ${ stmt } return typeof m; })()`), strip: true };
+    yield { ...snippet(
+      `unbraced-body-split/${ host }-${ method }`,
+      `(() => { const src = ["p", "q"]; let m; ${ stmt } return typeof m; })()`,
+    ), strip: true };
   }
 }
 
@@ -3392,29 +4019,40 @@ function * generateNestingDepth() {
     const close = ']'.repeat(depth);
     // the polyfill belongs in the LEAF's own default slot, reached through `depth` array wrappers.
     // an empty slot takes it - stripped, because a missed injection leaves nothing to call
-    yield { ...snippet(`nesting-depth/param-default-${ depth }`,
-      `(function (${ open }{ from } = Array${ close }) { return typeof from; })(${ open }undefined${ close })`), strip: true };
+    yield { ...snippet(
+      `nesting-depth/param-default-${ depth }`,
+      `(function (${ open }{ from } = Array${ close }) { return typeof from; })(${ open }undefined${ close })`,
+    ), strip: true };
     // the same slot FILLED: the caller's own value must win over the default, so a polyfill that
     // overreaches here answers with the array `Array.from` builds instead of the string
-    yield { ...snippet(`nesting-depth/param-caller-${ depth }`,
-      `(function (${ open }{ from } = Array${ close }) { return from("caller"); })(${ open }{ from: v => v }${ close })`) };
+    yield { ...snippet(
+      `nesting-depth/param-caller-${ depth }`,
+      `(function (${ open }{ from } = Array${ close }) { return from("caller"); })(${ open }{ from: v => v }${ close })`,
+    ) };
     // pattern and default paired POSITIONALLY at every level: a different walk than the leaf
     // default above - the rendered replacement is DELIVERED by descending to the target, and that
     // descent used to give up past a fixed hop count on one emitter only
-    yield { ...snippet(`nesting-depth/param-paired-${ depth }`,
-      `(() => { function paired(${ open }{ from }${ close } = ${ open }Array${ close }) { return typeof from; } return paired(); })()`), strip: false };
+    yield { ...snippet(
+      `nesting-depth/param-paired-${ depth }`,
+      `(() => { function paired(${ open }{ from }${ close } = ${ open }Array${ close }) { return typeof from; } return paired(); })()`,
+    ), strip: false };
     // Every retained prefix still owns its claims after the outer read consumes a deep run.
     // Cross a guard boundary and a rewritten receiver: both can re-home the inner paths.
     const proxy = `(log.push(Array.of("receiver")[0]), globalThis)${ '.self'.repeat(depth) }`;
     for (const guarded of [false, true]) for (const carried of [false, true]) {
       const read = `${ proxy }${ guarded ? '.window?.self' : '' }.Array.from([7])[0]`;
-      yield { ...snippet(`nesting-depth/proxy-context-${ depth }-${ guarded }-${ carried }`,
-        carried ? `[${ read }].at(0)` : read, { rig: true }), strip: true };
+      yield { ...snippet(
+        `nesting-depth/proxy-context-${ depth }-${ guarded }-${ carried }`,
+        carried ? `[${ read }].at(0)` : read,
+        { rig: true },
+      ), strip: true };
     }
     // a comma-sequence receiver nested `depth` deep: the descent to the tail is what resolves it,
     // and every prefix must still run - the effect log counts them
-    yield { ...snippet(`nesting-depth/sequence-receiver-${ depth }`,
-      `${ '(log.push("e"), '.repeat(depth) }Array${ ')'.repeat(depth) }.of(7)[0]`), strip: true };
+    yield { ...snippet(
+      `nesting-depth/sequence-receiver-${ depth }`,
+      `${ '(log.push("e"), '.repeat(depth) }Array${ ')'.repeat(depth) }.of(7)[0]`,
+    ), strip: true };
   }
   // a computed destructure key branching over `arms` arms, the trailing one naming a DIFFERENT
   // method than its siblings. usage-pure leaves a branching key raw by design, so the observable
@@ -3423,8 +4061,10 @@ function * generateNestingDepth() {
     const key = `${ Array.from({ length: arms }, (_, i) => `c${ i } ? "flat" : `).join('') }"at"`;
     const params = Array.from({ length: arms }, (_, i) => `c${ i }`).join(', ');
     const args = Array.from({ length: arms }, () => 'false').join(', ');
-    yield { ...snippet(`nesting-depth/branch-key-${ arms }`,
-      `(function (${ params }) { const { [${ key }]: m } = [1, [2]]; return typeof m; })(${ args })`) };
+    yield { ...snippet(
+      `nesting-depth/branch-key-${ arms }`,
+      `(function (${ params }) { const { [${ key }]: m } = [1, [2]]; return typeof m; })(${ args })`,
+    ) };
   }
 }
 
@@ -3451,16 +4091,19 @@ function * generateFieldShadowsAccessor() {
     ['computed-literal-key-duplicate', 'class C { a = "sq"; ["a"] = ["p", "q"]; } const recv = new C();'],
   ];
   for (const [id, decl] of rows) {
-    yield { ...snippet(`field-shadows-accessor/${ id }`,
-      `(() => { ${ decl } return String(recv.a.includes("p")); })()`), strip: true };
+    yield { ...snippet(`field-shadows-accessor/${ id }`, `(() => { ${ decl } return String(recv.a.includes("p")); })()`), strip: true };
   }
   // the boundary: with no field the accessor really is the answer, and a STATIC read follows the
   // constructor chain, where an own accessor on the subclass shadows the field it inherits
-  yield { ...snippet('field-shadows-accessor/accessor-only',
-    '(() => { class C { get a() { return "pq"; } } return String(new C().a.includes("p")); })()'), strip: true };
-  yield { ...snippet('field-shadows-accessor/static-subclass-accessor-wins',
+  yield { ...snippet(
+    'field-shadows-accessor/accessor-only',
+    '(() => { class C { get a() { return "pq"; } } return String(new C().a.includes("p")); })()',
+  ), strip: true };
+  yield { ...snippet(
+    'field-shadows-accessor/static-subclass-accessor-wins',
     '(() => { class A { static a = ["p", "q"]; } class B extends A { static get a() { return "pq"; } }'
-    + ' return String(B.a.includes("p")); })()'), strip: true };
+    + ' return String(B.a.includes("p")); })()',
+  ), strip: true };
 }
 
 // --- `this` as a receiver: is the lexical anchor proof of the runtime one ---
@@ -3472,16 +4115,20 @@ function * generateFieldShadowsAccessor() {
 // precise family, so the axis fails on an over-correction too
 function * generateThisAnchorProvability() {
   const rows = [
-    ['proto-extracted-to-string',
-      'class C extends Array { read() { return String(this.includes("p")); } } return C.prototype.read.call("pq");'],
-    ['proto-extracted-to-array',
-      'class C { read() { return String(this.includes("p")); } } return C.prototype.read.call(["p"]);'],
-    ['instance-method-handed-out',
-      'class C extends Array { read() { return String(this.at(0)); } } const f = C.prototype.read; return f.call("pq");'],
-    ['object-method-extracted',
-      'const o = { read() { return String(this.at(0)); } }; return o.read.call("pq");'],
-    ['object-own-member-under-builtin-name',
-      'const o = { entries: ["p", "q"], read() { return String(this.entries.at(0)); } }; return o.read();'],
+    [
+      'proto-extracted-to-string',
+      'class C extends Array { read() { return String(this.includes("p")); } } return C.prototype.read.call("pq");',
+    ],
+    ['proto-extracted-to-array', 'class C { read() { return String(this.includes("p")); } } return C.prototype.read.call(["p"]);'],
+    [
+      'instance-method-handed-out',
+      'class C extends Array { read() { return String(this.at(0)); } } const f = C.prototype.read; return f.call("pq");',
+    ],
+    ['object-method-extracted', 'const o = { read() { return String(this.at(0)); } }; return o.read.call("pq");'],
+    [
+      'object-own-member-under-builtin-name',
+      'const o = { entries: ["p", "q"], read() { return String(this.entries.at(0)); } }; return o.read();',
+    ],
     ['anchor-provable-class', 'class C extends Array { read() { return String(this.at(0)); } } return new C("p").read();'],
   ];
   for (const [id, body] of rows) {
@@ -3497,91 +4144,78 @@ function * generateThisAnchorProvability() {
 // the read-only rows are the boundary - a method that only reads `this` opens no channel
 function * generateOwnThisHandedOut() {
   const rows = [
-    ['object-method-passes-this',
-      'const h = { rows: ["p", "q"], leak() { poison(this); }, read() { return String(this.rows.at(0)); } };'
+    ['object-method-passes-this', 'const h = { rows: ["p", "q"], leak() { poison(this); }, read() { return String(this.rows.at(0)); } };'
       + ' function poison(o) { o.rows = "xy"; } h.leak(); return h.read();'],
-    ['object-method-returns-this',
-      'const h = { rows: ["p", "q"], self() { return this; }, read() { return String(this.rows.at(0)); } };'
+    ['object-method-returns-this', 'const h = { rows: ["p", "q"], self() { return this; }, read() { return String(this.rows.at(0)); } };'
       + ' h.self().rows = "xy"; return h.read();'],
-    ['instance-member-passes-this',
-      'class C { rows = ["p", "q"]; leak() { poison(this); } read() { return String(this.rows.at(0)); } }'
+    ['instance-member-passes-this', 'class C { rows = ["p", "q"]; leak() { poison(this); } read() { return String(this.rows.at(0)); } }'
       + ' function poison(o) { o.rows = "xy"; } const c = new C(); c.leak(); return c.read();'],
-    ['static-member-passes-this',
-      'class C { static rows = ["p", "q"]; static leak() { poison(this); } }'
+    ['static-member-passes-this', 'class C { static rows = ["p", "q"]; static leak() { poison(this); } }'
       + ' function poison(o) { o.rows = "xy"; } C.leak(); return String(C.rows.at(0));'],
     // a FIELD initializer runs at construction with the instance as `this`, so it opens the channel
     // without a method being involved at all
-    ['field-initializer-passes-this',
-      'class C { rows = ["p", "q"]; hook = poison(this); read() { return String(this.rows.at(0)); } }'
+    ['field-initializer-passes-this', 'class C { rows = ["p", "q"]; hook = poison(this); read() { return String(this.rows.at(0)); } }'
       + ' function poison(o) { o.rows = "xy"; return 1; } return new C().read();'],
-    ['read-only-method-keeps-narrow',
+    [
+      'read-only-method-keeps-narrow',
       'const h = { rows: ["p", "q"], size() { return this.rows.length; }, read() { return String(this.rows.at(0)); } };'
-      + ' h.size(); return h.read();'],
+      + ' h.size(); return h.read();',
+    ],
     // the leaking body need not be written in the literal at all: a spread copies another object's
     // own enumerable properties in, and calling one of them runs it with THIS receiver
-    ['spread-brings-the-leaking-method',
-      'const src = { leak() { poison(this); } };'
+    ['spread-brings-the-leaking-method', 'const src = { leak() { poison(this); } };'
       + ' const h = { ...src, rows: ["p", "q"], read() { return String(this.rows.at(0)); } };'
       + ' function poison(o) { o.rows = "xy"; } h.leak(); return h.read();'],
     // a key spelled out AFTER the spread supersedes the copy, so reading it reaches nothing foreign
-    ['own-key-after-spread-keeps-narrow',
-      'const src = { rows: "zz" };'
+    ['own-key-after-spread-keeps-narrow', 'const src = { rows: "zz" };'
       + ' const h = { ...src, rows: ["p", "q"], read() { return String(this.rows.at(0)); } };'
       + ' return h.read();'],
     // a PARAM DEFAULT runs with the same receiver as the body it belongs to
-    ['param-default-passes-this',
+    [
+      'param-default-passes-this',
       'const h = { rows: ["p", "q"], m(a = poison(this)) { return a; }, read() { return String(this.rows.at(0)); } };'
-      + ' function poison(o) { o.rows = "xy"; return 1; } h.m(); return h.read();'],
+      + ' function poison(o) { o.rows = "xy"; return 1; } h.m(); return h.read();',
+    ],
     // an inherited body runs with the SUBCLASS instance as `this`, so a base-class write lands on the
     // slot the subclass declared
-    ['base-class-writes-subclass-field',
-      'class Base { touch() { this.rows = "xy"; } }'
+    ['base-class-writes-subclass-field', 'class Base { touch() { this.rows = "xy"; } }'
       + ' class C extends Base { rows = ["p", "q"]; read() { return String(this.rows.at(0)); } }'
       + ' const c = new C(); c.touch(); return c.read();'],
     // a base this module holds a binding for but cannot read as a class owns bodies nobody scanned
-    ['foreign-base-owns-unscanned-bodies',
-      'const Base = (() => class { inherited() { this.rows = "xy"; } })();'
+    ['foreign-base-owns-unscanned-bodies', 'const Base = (() => class { inherited() { this.rows = "xy"; } })();'
       + ' class C extends Base { rows = ["p", "q"]; read() { return String(this.rows.at(0)); } }'
       + ' const c = new C(); c.inherited(); return c.read();'],
     // a `__proto__` key installs a PROTOTYPE whose members the literal inherits, bodies included
-    ['proto-key-installs-foreign-bodies',
-      'const base = { inherited() { this.rows = "xy"; } };'
+    ['proto-key-installs-foreign-bodies', 'const base = { inherited() { this.rows = "xy"; } };'
       + ' const h = { __proto__: base, rows: ["p", "q"], read() { return String(this.rows.at(0)); } };'
       + ' h.inherited(); return h.read();'],
     // the iterator is looked up along the prototype chain, so an installed prototype supplies one
-    ['proto-key-supplies-the-iterator',
-      'const base = { [Symbol.iterator]() { let sent = false; const self = this;'
+    ['proto-key-supplies-the-iterator', 'const base = { [Symbol.iterator]() { let sent = false; const self = this;'
       + ' return { next: () => sent ? { done: true } : (sent = true, { value: self, done: false }) }; } };'
       + ' const h = { __proto__: base, rows: ["p", "q"], read() { return String(this.rows.at(0)); } };'
       + ' for (const el of h) el.rows = "xy"; return h.read();'],
     // a body written onto the shared prototype after the class is declared belongs to every instance
-    ['prototype-write-installs-a-body',
-      'class C { rows = ["p", "q"]; read() { return String(this.rows.at(0)); } }'
+    ['prototype-write-installs-a-body', 'class C { rows = ["p", "q"]; read() { return String(this.rows.at(0)); } }'
       + ' C.prototype.added = function () { this.rows = "xy"; };'
       + ' const c = new C(); c.added(); return c.read();'],
     // a member written onto the object after it is declared is a body nobody read either
-    ['member-written-onto-the-object',
-      'const h = { rows: ["p", "q"], read() { return String(this.rows.at(0)); } };'
+    ['member-written-onto-the-object', 'const h = { rows: ["p", "q"], read() { return String(this.rows.at(0)); } };'
       + ' h.added = function () { this.rows = "xy"; }; h.added(); return h.read();'],
     // the prototype can be installed at RUNTIME too, with the same consequence as a `__proto__` key
-    ['set-prototype-of-installs-bodies',
-      'const base = { inherited() { this.rows = "xy"; } };'
+    ['set-prototype-of-installs-bodies', 'const base = { inherited() { this.rows = "xy"; } };'
       + ' const h = { rows: ["p", "q"], read() { return String(this.rows.at(0)); } };'
       + ' Object.setPrototypeOf(h, base); h.inherited(); return h.read();'],
     // the STATIC surface acquires the same way the instance one does
-    ['unread-base-writes-a-static',
-      'const Base = (() => class { static touch() { this.rows = "xy"; } })();'
+    ['unread-base-writes-a-static', 'const Base = (() => class { static touch() { this.rows = "xy"; } })();'
       + ' class C extends Base { static rows = ["p", "q"]; }'
       + ' C.touch(); return String(C.rows.at(0));'],
     // an ANCESTOR's body runs with the subclass instance as `this`
-    ['ancestor-method-passes-this',
-      'class B { leak() { poison(this); } }'
+    ['ancestor-method-passes-this', 'class B { leak() { poison(this); } }'
       + ' class C extends B { rows = ["p", "q"]; read() { return String(this.rows.at(0)); } }'
       + ' function poison(o) { o.rows = "xy"; } const c = new C(); c.leak(); return c.read();'],
     // a nested NON-arrow function re-binds `this` to its own call receiver, so what it hands out is
     // not this object - the narrow has to survive that
-    ['nested-function-rebinds-this',
-      'const h = { rows: ["p", "q"], m() { function inner() { return this; } inner(); },'
+    ['nested-function-rebinds-this', 'const h = { rows: ["p", "q"], m() { function inner() { return this; } inner(); },'
       + ' read() { return String(this.rows.at(0)); } }; h.m(); return h.read();'],
   ];
   for (const [id, body] of rows) {
@@ -3615,9 +4249,11 @@ function * generateChannelCombinations() {
       // every shape runs the same way: build it, trigger whatever it has, then read the field
       const trigger = hid === 'own-method' ? 'h.leak();' : hid === 'param-default' ? 'h.m();'
         : hid === 'getter' ? 'String(h.peek);' : '';
-      yield { ...snippet(`channel-combinations/${ aid }-${ hid }`,
+      yield { ...snippet(
+        `channel-combinations/${ aid }-${ hid }`,
         `(() => { ${ SETUP } const h = { ${ acquire }rows: ["p", "q"], ${ handout } };`
-        + ` ${ trigger } return h.read(); })()`), strip: true };
+        + ` ${ trigger } return h.read(); })()`,
+      ), strip: true };
     }
   }
 }
@@ -3641,10 +4277,12 @@ function * generateClassChannelCombinations() {
   ];
   for (const [bid, ext, decl] of BASES) {
     for (const [hid, body, trigger] of HANDOUT) {
-      yield { ...snippet(`class-channel-combinations/${ bid }-${ hid }`,
+      yield { ...snippet(
+        `class-channel-combinations/${ bid }-${ hid }`,
         `(() => { function poison(o) { o.rows = "xy"; return 1; } ${ decl }`
         + ` class C${ ext } { rows = ["p", "q"]; ${ body } }`
-        + ` const c = new C(); ${ trigger } return c.read(); })()`), strip: true };
+        + ` const c = new C(); ${ trigger } return c.read(); })()`,
+      ), strip: true };
     }
   }
 }
@@ -3660,22 +4298,17 @@ function * generateSelfYieldingIterator() {
   const ITER = '[Symbol.iterator]() { let sent = false; const self = this;'
     + ' return { next: () => sent ? { done: true } : (sent = true, { value: self, done: false }) }; },';
   const rows = [
-    ['named-for-of',
-      `const h = { rows: ["p", "q"], ${ ITER } read() { return String(this.rows.at(0)); } };`
+    ['named-for-of', `const h = { rows: ["p", "q"], ${ ITER } read() { return String(this.rows.at(0)); } };`
       + ' for (const el of h) el.rows = "xy"; return h.read();'],
-    ['named-array-spread',
-      `const h = { rows: ["p", "q"], ${ ITER } read() { return String(this.rows.at(0)); } };`
+    ['named-array-spread', `const h = { rows: ["p", "q"], ${ ITER } read() { return String(this.rows.at(0)); } };`
       + ' for (const el of [...h]) el.rows = "xy"; return h.read();'],
-    ['no-computed-key-keeps-narrow',
-      'const h = { rows: ["p", "q"], read() { return String(this.rows.at(0)); } };'
+    ['no-computed-key-keeps-narrow', 'const h = { rows: ["p", "q"], read() { return String(this.rows.at(0)); } };'
       + ' try { for (const el of h) el.rows = "xy"; } catch (e) {} return h.read();'],
-    ['for-in-head-keeps-narrow',
-      'const h = { rows: ["p", "q"], read() { return String(this.rows.at(0)); } };'
+    ['for-in-head-keeps-narrow', 'const h = { rows: ["p", "q"], read() { return String(this.rows.at(0)); } };'
       + ' for (const k in h) String(k); return h.read();'],
     // the iterator need not be written in the literal at all: a spread copies another object's own
     // enumerable properties in, `Symbol.iterator` among them
-    ['spread-brings-the-iterator',
-      `const src = { ${ ITER } };`
+    ['spread-brings-the-iterator', `const src = { ${ ITER } };`
       + ' const h = { ...src, rows: ["p", "q"], read() { return String(this.rows.at(0)); } };'
       + ' for (const el of h) el.rows = "xy"; return h.read();'],
   ];
@@ -3691,15 +4324,12 @@ function * generateSelfYieldingIterator() {
 // helper for a field a later write has already replaced - again only the stripped realm reports it
 function * generateCarrierReachedMidClimb() {
   const rows = [
-    ['member-read-after-assign',
-      'let h; (h = { rows: ["p", "q"], read() { return String(this.rows.at(0)); } }).rows;'
+    ['member-read-after-assign', 'let h; (h = { rows: ["p", "q"], read() { return String(this.rows.at(0)); } }).rows;'
       + ' h.rows = "xy"; return h.read();'],
-    ['call-after-assign',
-      'let h; (h = { rows: ["p", "q"], read() { return String(this.rows.at(0)); } }).read();'
+    ['call-after-assign', 'let h; (h = { rows: ["p", "q"], read() { return String(this.rows.at(0)); } }).read();'
       + ' h.rows = "xy"; return h.read();'],
     // the boundary: no write through the name, so the narrow the read allows is the right one
-    ['no-write-keeps-narrow',
-      'let h; (h = { rows: ["p", "q"], read() { return String(this.rows.at(0)); } }).rows; return h.read();'],
+    ['no-write-keeps-narrow', 'let h; (h = { rows: ["p", "q"], read() { return String(this.rows.at(0)); } }).rows; return h.read();'],
   ];
   for (const [id, body] of rows) {
     yield { ...snippet(`carrier-reached-mid-climb/${ id }`, `(() => { ${ body } })()`), strip: true };
@@ -3712,31 +4342,41 @@ function * generateCarrierReachedMidClimb() {
 // the `var` rows carry the parser split: babel hoists the declaration natively while the estree
 // side synthesizes the hoisted twin, and both must report the same declaration scope
 function * generateAliasHopShadow() {
-  yield { ...snippet('alias-hop-shadow/const-chain-param',
-    '(() => { const B = Array; const A = B; return (function (B) { const { of } = A; return typeof of; })(); })()'), strip: true };
-  yield { ...snippet('alias-hop-shadow/block-after-capture',
-    '(() => { const B = Array; const A = B; { const B = {}; return (function () { const { of } = A; return typeof of; })(); } })()'), strip: true };
-  yield { ...snippet('alias-hop-shadow/var-hoist-use-site',
-    '(() => { const B = Object; const A = B; return (function () { { var h = A; } { const B = {}; const { groupBy } = h; return typeof groupBy; } })(); })()'), strip: true };
+  yield { ...snippet(
+    'alias-hop-shadow/const-chain-param',
+    '(() => { const B = Array; const A = B; return (function (B) { const { of } = A; return typeof of; })(); })()',
+  ), strip: true };
+  yield { ...snippet(
+    'alias-hop-shadow/block-after-capture',
+    '(() => { const B = Array; const A = B; { const B = {}; return (function () { const { of } = A; return typeof of; })(); } })()',
+  ), strip: true };
+  yield { ...snippet(
+    'alias-hop-shadow/var-hoist-use-site',
+    '(() => { const B = Object; const A = B; return (function () { { var h = A; } { const B = {}; const { groupBy } = h; return typeof groupBy; } })(); })()',
+  ), strip: true };
   // the mirror image: the hop is shadowed where the declarator ITSELF sits, so the shadow wins and
   // the receiver is a plain object - neither side may fold a static onto it
-  yield { ...snippet('alias-hop-shadow/var-init-block-shadow',
-    '(() => { const B = Array; return (function () { { const B = {}; var h = B; } { const { of } = h; return typeof of; } })(); })()') };
+  yield { ...snippet(
+    'alias-hop-shadow/var-init-block-shadow',
+    '(() => { const B = Array; return (function () { { const B = {}; var h = B; } { const { of } = h; return typeof of; } })(); })()',
+  ) };
   // a computed-KEY alias resolves its source in the declarator's scope. the block shadow holds a
   // DIFFERENT valid key, so a use-site resolve dispatches the WRONG static (`of` for `from` -
   // `[[7]]` for `[7]`); the param row locks the positive collapse, whose miss the stripped realm
   // catches as the raw dispatch of a stripped native
-  yield { ...snippet('alias-hop-shadow/key-block-shadow-wrong-static',
-    '(() => { const j = "from"; const k = j; { const j = "of"; void j; return JSON.stringify(Array[k]?.([7])); } })()') };
-  yield { ...snippet('alias-hop-shadow/key-chain-param',
-    '(() => { const j = "from"; const k = j; return (function (j) { return JSON.stringify(Array[k]?.([1])); })("of"); })()'), strip: true };
+  yield { ...snippet(
+    'alias-hop-shadow/key-block-shadow-wrong-static',
+    '(() => { const j = "from"; const k = j; { const j = "of"; void j; return JSON.stringify(Array[k]?.([7])); } })()',
+  ) };
+  yield { ...snippet(
+    'alias-hop-shadow/key-chain-param',
+    '(() => { const j = "from"; const k = j; return (function (j) { return JSON.stringify(Array[k]?.([1])); })("of"); })()',
+  ), strip: true };
   // a CALLEE alias follows to the provable arrow through its own scope, while an alias of the
   // PARAM stays the caller's value - a wrong proof swaps the caller's own object for the ponyfill
-  yield { ...snippet('alias-hop-shadow/callee-param-alias-fake',
-    '(() => { const fake = { window: { self: { WeakSet: "callers-own" } } };'
+  yield { ...snippet('alias-hop-shadow/callee-param-alias-fake', '(() => { const fake = { window: { self: { WeakSet: "callers-own" } } };'
     + ' return (function (mk) { const inner = mk; return String(inner()?.window?.self?.WeakSet); })(() => fake); })()') };
-  yield { ...snippet('alias-hop-shadow/nav-root-param-alias-fake',
-    '(() => { const fake = { window: { self: { WeakMap: "callers-own" } } };'
+  yield { ...snippet('alias-hop-shadow/nav-root-param-alias-fake', '(() => { const fake = { window: { self: { WeakMap: "callers-own" } } };'
     + ' return (function (root) { const p = root; return String(p.window?.self?.WeakMap); })(fake); })()') };
 }
 
@@ -3750,17 +4390,16 @@ function * generateAliasHopShadow() {
 // env three-way catches (full-env only); the POSITIVE rows give the global so the static resolves and
 // the stripped realm catches the mirror under-resolve
 function * generateAliasReceiverShadow() {
-  yield { ...snippet('alias-receiver-shadow/member-bail',
-    '(() => { const host = { Map: { groupBy: () => "u" } }; const g = host.Map;'
+  yield { ...snippet('alias-receiver-shadow/member-bail', '(() => { const host = { Map: { groupBy: () => "u" } }; const g = host.Map;'
     + ' function make() { var host = globalThis; return g.groupBy([1], x => x); } return make(); })()') };
-  yield { ...snippet('alias-receiver-shadow/member-pos',
-    '(() => { const host = globalThis; const g = host.Array;'
+  yield { ...snippet('alias-receiver-shadow/member-pos', '(() => { const host = globalThis; const g = host.Array;'
     + ' function make() { var host = {}; return g.from([1, 2]).join(","); } return make(); })()'), strip: true };
-  yield { ...snippet('alias-receiver-shadow/destructure-bail',
+  yield { ...snippet(
+    'alias-receiver-shadow/destructure-bail',
     '(() => { const host = { Map: { groupBy: () => "u" } }; const { Map: g } = host;'
-    + ' function make() { var host = globalThis; return g.groupBy([1], x => x); } return make(); })()') };
-  yield { ...snippet('alias-receiver-shadow/destructure-pos',
-    '(() => { const host = globalThis; const { Array: g } = host;'
+    + ' function make() { var host = globalThis; return g.groupBy([1], x => x); } return make(); })()',
+  ) };
+  yield { ...snippet('alias-receiver-shadow/destructure-pos', '(() => { const host = globalThis; const { Array: g } = host;'
     + ' function make() { var host = {}; return g.from([1, 2]).join(","); } return make(); })()'), strip: true };
 }
 
@@ -3772,17 +4411,19 @@ function * generateAliasReceiverShadow() {
 // helper diverges from (both emitters, shared provider); the POSITIVE global base + stripped realm
 // catch the under-resolve
 function * generateSuperClassAliasReceiverShadow() {
-  yield { ...snippet('super-class-alias-shadow/member-bail',
+  yield { ...snippet(
+    'super-class-alias-shadow/member-bail',
     '(() => { const host = { Promise: class { static race() { return "u"; } } }; const Base = host.Promise;'
-    + ' function make() { var host = globalThis; class D extends Base { static go() { return super.race([]); } } return D.go(); } return make(); })()') };
-  yield { ...snippet('super-class-alias-shadow/member-pos',
-    '(() => { const host = globalThis; const Base = host.Array;'
+    + ' function make() { var host = globalThis; class D extends Base { static go() { return super.race([]); } } return D.go(); } return make(); })()',
+  ) };
+  yield { ...snippet('super-class-alias-shadow/member-pos', '(() => { const host = globalThis; const Base = host.Array;'
     + ' function make() { var host = {}; class D extends Base { static go() { return super.from([1, 2]).join(","); } } return D.go(); } return make(); })()'), strip: true };
-  yield { ...snippet('super-class-alias-shadow/destructure-bail',
+  yield { ...snippet(
+    'super-class-alias-shadow/destructure-bail',
     '(() => { const host = { Promise: class { static race() { return "u"; } } }; const { Promise: Base } = host;'
-    + ' function make() { var host = globalThis; class D extends Base { static go() { return super.race([]); } } return D.go(); } return make(); })()') };
-  yield { ...snippet('super-class-alias-shadow/destructure-pos',
-    '(() => { const host = globalThis; const { Array: Base } = host;'
+    + ' function make() { var host = globalThis; class D extends Base { static go() { return super.race([]); } } return D.go(); } return make(); })()',
+  ) };
+  yield { ...snippet('super-class-alias-shadow/destructure-pos', '(() => { const host = globalThis; const { Array: Base } = host;'
     + ' function make() { var host = {}; class D extends Base { static go() { return super.from([1, 2]).join(","); } } return D.go(); } return make(); })()'), strip: true };
 }
 
@@ -3963,8 +4604,7 @@ function * generateThisReceiverGuards() {
   for (const [claimId, claim] of THIS_CLAIMS) {
     for (const [bindingId, shape] of THIS_BINDINGS) {
       const body = shape.replace('%s', claim);
-      yield snippet(`this-receiver-guard/${ claimId }-${ bindingId }`,
-        `(() => { ${ body } })()`);
+      yield snippet(`this-receiver-guard/${ claimId }-${ bindingId }`, `(() => { ${ body } })()`);
     }
   }
 }
@@ -4265,10 +4905,8 @@ const PROVEN_CALL_GUARD_ROOTS = [
   // guard-test spelling must replay BOTH, and a per-level walk lost exactly the second one
   ['se-nested', 'const dh = () => globalThis;', '(log.push("a"), (log.push("b"), dh()))'],
   ['se-prefix-arg', 'const dh = () => globalThis;', '(log.push("a"), dh(log.push("b")))'],
-  ['probe-yield-se-nested', 'const dh = () => globalThis.window;',
-    '(log.push("a"), (log.push("b"), dh()))'],
-  ['probe-yield-se-arg', 'const dh = () => globalThis.window;',
-    '(log.push("a"), dh(log.push("b")))'],
+  ['probe-yield-se-nested', 'const dh = () => globalThis.window;', '(log.push("a"), (log.push("b"), dh()))'],
+  ['probe-yield-se-arg', 'const dh = () => globalThis.window;', '(log.push("a"), dh(log.push("b")))'],
   // the probe-yield negative: proving WHICH global a call yields is not proving it yields a
   // DEFINED one - the guard stays (one test, sourced from the call itself; the realm hops
   // fold onto the tested value), and under the rig the live `window` answers it. the
@@ -4286,9 +4924,11 @@ function * generateProvenCallGuardHops() {
   // a run of ONLY probe hops off a proven DEFINED yield keeps the probe read spelled - folding
   // it answers the ponyfill where native throws on the absent host (positional fold canon)
   yield {
-    ...snippet('proven-call-guard/probe-only-run',
+    ...snippet(
+      'proven-call-guard/probe-only-run',
       '(() => { const dh = () => globalThis; try { return String(dh().window.customQ); } catch (error) { return "T:" + error.constructor.name; } })()',
-      { rig: true }),
+      { rig: true },
+    ),
     strip: false,
   };
 }
@@ -4383,14 +5023,15 @@ function * generateProxyGlobalSEReceiver() {
     + ' return [from([7])[0], keys({ x: 1 })[0]]; } catch (error) { return error.name; } })()';
   yield { ...snippet('proxy-global-se-receiver/guarded-assignment-later-key', expr), strip: true };
   yield { ...snippet('proxy-global-se-receiver/guarded-assignment-later-key-rigged', expr, { rig: true }), strip: true };
-  yield { ...snippet('proxy-global-se-receiver/direct-assignment-later-key-throw',
+  yield { ...snippet(
+    'proxy-global-se-receiver/direct-assignment-later-key-throw',
     '(() => { const pureFrom = Array.from; let from = "old-from", keys = "old-keys";'
     + ' function next() { log.push(from === pureFrom); throw "stop"; }'
     + ' try { ({ Array: { [(log.push("key"), "from")]: from },'
     + ' [(next(), "Object")]: { keys } } = globalThis); } catch (error) { log.push(error); }'
-    + ' return [from === pureFrom, keys]; })()'), strip: true };
-  yield { ...snippet('proxy-global-se-receiver/direct-assignment-nested-key',
-    '(() => { let from, keys; let defaults = 0;'
+    + ' return [from === pureFrom, keys]; })()',
+  ), strip: true };
+  yield { ...snippet('proxy-global-se-receiver/direct-assignment-nested-key', '(() => { let from, keys; let defaults = 0;'
     + ' ({ Array: { [(log.push("first"), "from")]: from },'
     + ' [(log.push("outer"), "Object")]: { [(log.push("x".at(0)), "keys")]: keys = (defaults++, null) } } = globalThis);'
     + ' return [from([7])[0], keys({ x: 1 })[0], defaults]; })()'), strip: true };
@@ -4402,10 +5043,12 @@ function * generateProxyGlobalSEReceiver() {
     ['member', 'box[(log.push("x".at(0)), "value")]', 'typeof box.value'],
     ['default-member', 'box[(log.push("x".at(0)), "value")] = (defaults++, null)', '[typeof box.value, defaults]'],
   ]) {
-    yield { ...snippet(`proxy-global-se-receiver/native-target-${ id }`,
+    yield { ...snippet(
+      `proxy-global-se-receiver/native-target-${ id }`,
       '(() => { const pureFrom = Array.from; let from, bind; const box = {}; let defaults = 0;'
       + ` ({ Array: { [(log.push("from"), "from")]: from }, Object: { keys: ${ target } } } = globalThis);`
-      + ` return [from([7])[0], from === pureFrom, ${ result }]; })()`), strip: false };
+      + ` return [from([7])[0], from === pureFrom, ${ result }]; })()`,
+    ), strip: false };
   }
   // Binding patterns may consume the pure static value; only assignment targets have that bail.
   const boundPattern = '{ Array: { [(log.push("from"), "from")]: from },'
@@ -5237,7 +5880,8 @@ function * generateBareProxyProbe() {
 // Rig writes stay outside the source so neither emitter can deoptimize these clean reads.
 function * generateUnbackedWindowOptionals() {
   const changingRig = `import { withChangingWindow } from ${ JSON.stringify(
-    new URL('../e2e-usage-pure/unbacked-window-host.cjs', import.meta.url).href) };`;
+    new URL('../e2e-usage-pure/unbacked-window-host.cjs', import.meta.url).href,
+  ) };`;
   // A computed unbacked prefix must retain the optional above it when stored. The first
   // window exists, while the second may disappear: dropping ?.Array then invents a throw.
   for (const [keyId, key] of [['dotted', '.window'], ['computed', "['window']"]]) {
@@ -5247,14 +5891,18 @@ function * generateUnbackedWindowOptionals() {
           const value = (held = globalThis.window?.self${ key }${ optional ? '?.' : '.' }Array)?.of(1);
           return [value, typeof held];
         } catch (e) { return [e.name, held === 7]; } })()`;
-        const row = snippet(`unbacked-window-optionals/stored-${ keyId }-${ optional ? 'optional' : 'plain' }-${ rig }`,
-          rig === true ? expr : `withChangingWindow(() => ${ expr })`, { rig: rig === true });
+        const row = snippet(
+          `unbacked-window-optionals/stored-${ keyId }-${ optional ? 'optional' : 'plain' }-${ rig }`,
+          rig === true ? expr : `withChangingWindow(() => ${ expr })`,
+          { rig: rig === true },
+        );
         yield { ...row, code: `${ changingRig }\n${ row.code }`, strip: true };
       }
     }
   }
   const rigImport = `import { withNestedWindow } from ${ JSON.stringify(
-    new URL('../e2e-usage-pure/unbacked-window-host.cjs', import.meta.url).href) };`;
+    new URL('../e2e-usage-pure/unbacked-window-host.cjs', import.meta.url).href,
+  ) };`;
   for (const [keyId, probe] of [
     ['dotted', 'window.window.window'],
   ]) {
@@ -5263,8 +5911,10 @@ function * generateUnbackedWindowOptionals() {
       ['static-call', "Array.of((log.push('arg'), 5))"],
     ]) {
       for (const absent of [true, false]) {
-        const row = snippet(`unbacked-window-optionals/${ keyId }/${ leafId }/${ absent ? 'absent' : 'defined' }`,
-          `withNestedWindow(${ absent }, () => ${ probe }?.window.${ leaf })`);
+        const row = snippet(
+          `unbacked-window-optionals/${ keyId }/${ leafId }/${ absent ? 'absent' : 'defined' }`,
+          `withNestedWindow(${ absent }, () => ${ probe }?.window.${ leaf })`,
+        );
         yield { ...row, code: `${ rigImport }\n${ row.code }`, strip: true };
       }
     }
@@ -5282,8 +5932,10 @@ function * generateUnbackedWindowOptionals() {
         const hops = `${ firstOptional ? '?.window' : '.window' }?.window?.window`;
         const nav = `${ root }${ hops }?.Array?.of(1).length`;
         const expr = prefix === 'seq' ? `(log.push('p'), ${ nav })` : nav;
-        const row = snippet(`unbacked-window-optionals/self-reference-run/${ rootId }/${ firstOptional ? 'optional' : 'plain' }-first/${ prefix }`,
-          `withNestedWindow(false, () => { const g = globalThis; return ${ expr }; })`);
+        const row = snippet(
+          `unbacked-window-optionals/self-reference-run/${ rootId }/${ firstOptional ? 'optional' : 'plain' }-first/${ prefix }`,
+          `withNestedWindow(false, () => { const g = globalThis; return ${ expr }; })`,
+        );
         yield { ...row, code: `${ rigImport }\n${ row.code }`, strip: true };
       }
     }
@@ -5323,32 +5975,57 @@ const OCRG_SHAPES = [
   { id: 'guarded-hop-order-swap-bare', tail: '?.self?.Array.of(5).at(0)', bare: true },
   // an SE-carrying provable inline BODY of the root call replays exactly once (the count is the
   // case); self-first hop order reaches the sequence-prefix collapse
-  { id: 'guarded-se-body-root', hops: '?.self', tail: '?.window?.Array.of(6).at(0)',
-    def: 'let c = 0; const f = () => { c++; return globalThis; };', post: 'log.push(String(c)); ' },
+  {
+    id: 'guarded-se-body-root',
+    hops: '?.self',
+    tail: '?.window?.Array.of(6).at(0)',
+    def: 'let c = 0; const f = () => { c++; return globalThis; };',
+    post: 'log.push(String(c)); ',
+  },
   // a CONST-bound computed hop key resolves like the dotted spelling; the BARE variant proves
   // the nested window test short-circuits (a collapse to the bare ponyfill would run the branch
   // where native yields undefined)
-  { id: 'guarded-computed-mid-hop-bare', tail: '?.[hopKey]?.Array.of(7).at(0)', bare: true,
-    def: "const hopKey = 'self'; const f = () => globalThis;" },
+  {
+    id: 'guarded-computed-mid-hop-bare',
+    tail: '?.[hopKey]?.Array.of(7).at(0)',
+    bare: true,
+    def: "const hopKey = 'self'; const f = () => globalThis;",
+  },
   // a NESTED provable wrapper proves through the inline canon layer by layer - a stalled
   // recursion strands the raw chain in one emitter (import-set parity is the tripwire)
-  { id: 'guarded-nested-call-root', tail: '?.self?.Array.of(8).at(0)',
-    def: 'const g = () => globalThis; const f = () => g();' },
+  { id: 'guarded-nested-call-root', tail: '?.self?.Array.of(8).at(0)', def: 'const g = () => globalThis; const f = () => g();' },
   // an IDENTITY-IIFE directly at the chain root, BARE: window stays absent, so the chain must
   // short-circuit to undefined - a claim sealed inside the instance helper slot throws instead.
   // the bare `self` anchor equalizes the import-set: the emitters legitimately differ on
   // whether the guard spelling reads the self ponyfill (locked by fixture sidecar), and this
   // axis exists for the runtime short-circuit invariant
-  { id: 'guarded-identity-root-bare', tail: '?.self?.Array.of(9).at(0)', bare: true,
-    rootExpr: '((x) => x)(globalThis)', def: 'void self; ' },
+  {
+    id: 'guarded-identity-root-bare',
+    tail: '?.self?.Array.of(9).at(0)',
+    bare: true,
+    rootExpr: '((x) => x)(globalThis)',
+    def: 'void self; ',
+  },
   // a PAREN-SEALED undefinable nav root, BARE: the sealed value is undefined off-window, so the
   // outer `?.` must short-circuit - an eaten guard returns the branch value (the flatten read
   // the static off the always-defined root). `void self;` anchors the import-set like the
   // identity row
-  { id: 'paren-sealed-nav-root-bare', hops: '', tail: '?.Array.of(9).at(0)', bare: true,
-    rootExpr: '(globalThis.window?.self.window)', def: 'void self; ' },
-  { id: 'paren-sealed-nav-field-bare', hops: '', tail: '?.Number.MAX_SAFE_INTEGER.toFixed(2)', bare: true,
-    rootExpr: '(globalThis.window?.self.window)', def: 'void self; ' },
+  {
+    id: 'paren-sealed-nav-root-bare',
+    hops: '',
+    tail: '?.Array.of(9).at(0)',
+    bare: true,
+    rootExpr: '(globalThis.window?.self.window)',
+    def: 'void self; ',
+  },
+  {
+    id: 'paren-sealed-nav-field-bare',
+    hops: '',
+    tail: '?.Number.MAX_SAFE_INTEGER.toFixed(2)',
+    bare: true,
+    rootExpr: '(globalThis.window?.self.window)',
+    def: 'void self; ',
+  },
   // the callee written INLINE at the root instead of bound above: the proxy-global is then buried
   // inside the span the guard test keeps, where it has no rewrite of its own. crossing it with a
   // hop set that holds NO ponyfillable member is what makes the row discriminating - with a `self`
@@ -5356,42 +6033,55 @@ const OCRG_SHAPES = [
   // import parity is the tripwire (a missed root substitution emits no global entry at all)
   { id: 'guarded-buried-iife-root', rootExpr: '(() => globalThis)()', tail: '?.Array.of(5).at(0)', def: '' },
   { id: 'guarded-buried-identity-arg-root', rootExpr: '((x) => x)(globalThis)', tail: '?.Array.of(6).at(0)', def: '' },
-  { id: 'guarded-buried-fn-expr-root', rootExpr: '(function () { return globalThis; })()',
-    tail: '?.Array.of(7).at(0)', def: '' },
-  { id: 'guarded-buried-se-body-root', rootExpr: '(() => { log.push("body"); return globalThis; })()',
-    tail: '?.Array.of(8).at(0)', def: '' },
+  { id: 'guarded-buried-fn-expr-root', rootExpr: '(function () { return globalThis; })()', tail: '?.Array.of(7).at(0)', def: '' },
+  {
+    id: 'guarded-buried-se-body-root',
+    rootExpr: '(() => { log.push("body"); return globalThis; })()',
+    tail: '?.Array.of(8).at(0)',
+    def: '',
+  },
   // a POLYFILLABLE call inside the buried body / argument: its rewrite has no slot in the claim that
   // replaces the chain, and one in the guard's re-emitted root - the compose has to reach the outer
-  { id: 'guarded-buried-polyfill-in-body', rootExpr: '(() => (Array.from([1]), globalThis))()',
-    tail: '?.Array.of(9).at(0)', def: '' },
-  { id: 'guarded-buried-polyfill-in-arg', rootExpr: '((x) => globalThis)(Array.from([1]))',
-    tail: '?.Array.of(10).at(0)', def: '' },
-  { id: 'guarded-buried-root-computed-key', rootExpr: '(() => globalThis)()',
-    tail: '?.Array[(log.push("k"), "of")](9).at(0)', def: '' },
-  { id: 'guarded-buried-root-ctor-field', rootExpr: '((x) => x)(globalThis)',
-    tail: '?.Number.MAX_SAFE_INTEGER.toFixed(2)', def: '' },
+  { id: 'guarded-buried-polyfill-in-body', rootExpr: '(() => (Array.from([1]), globalThis))()', tail: '?.Array.of(9).at(0)', def: '' },
+  { id: 'guarded-buried-polyfill-in-arg', rootExpr: '((x) => globalThis)(Array.from([1]))', tail: '?.Array.of(10).at(0)', def: '' },
+  { id: 'guarded-buried-root-computed-key', rootExpr: '(() => globalThis)()', tail: '?.Array[(log.push("k"), "of")](9).at(0)', def: '' },
+  { id: 'guarded-buried-root-ctor-field', rootExpr: '((x) => x)(globalThis)', tail: '?.Number.MAX_SAFE_INTEGER.toFixed(2)', def: '' },
   // the buried value is a proxy NAVIGATION, so the render owes it the hop collapse as well as the
   // root rename - import parity is the tripwire (the ponyfilled leaf entry against the root's), and
   // the unponyfillable hop is the negative that must keep the root spelling
   { id: 'guarded-buried-nav-root', rootExpr: '(() => globalThis.self)()', tail: '?.Array.of(5).at(0)', def: '' },
-  { id: 'guarded-buried-nav-identity-arg', rootExpr: '((x) => x)(globalThis.self)',
-    tail: '?.Array.of(6).at(0)', def: '' },
+  { id: 'guarded-buried-nav-identity-arg', rootExpr: '((x) => x)(globalThis.self)', tail: '?.Array.of(6).at(0)', def: '' },
   { id: 'guarded-buried-nav-deep', rootExpr: '(() => globalThis.self.self)()', tail: '?.Array.of(7).at(0)', def: '' },
-  { id: 'guarded-buried-nav-unponyfillable', rootExpr: '(() => globalThis.window)()',
-    tail: '?.Array.of(8).at(0)', def: '' },
-  { id: 'guarded-buried-nav-under-claim', rootExpr: '(() => globalThis.self)()',
-    tail: '?.Array.from([3])', def: '' },
+  { id: 'guarded-buried-nav-unponyfillable', rootExpr: '(() => globalThis.window)()', tail: '?.Array.of(8).at(0)', def: '' },
+  { id: 'guarded-buried-nav-under-claim', rootExpr: '(() => globalThis.self)()', tail: '?.Array.from([3])', def: '' },
   // BARE twins of the same roots, armed for the stripped realm: with the rig off, `window` is
   // absent and the chain short-circuits, so the whole row is the guard TEST - and a root left raw
   // there is a reference to a binding that realm does not have
-  { id: 'guarded-buried-iife-root-bare', rootExpr: '(() => globalThis)()', tail: '?.Array.of(5).at(0)',
-    def: '', bare: true, strip: true },
-  { id: 'guarded-buried-identity-arg-root-bare', rootExpr: '((x) => x)(globalThis)',
-    tail: '?.Array.of(6).at(0)', def: '', bare: true, strip: true },
-  { id: 'guarded-buried-fn-expr-root-bare', rootExpr: '(function () { return globalThis; })()',
-    tail: '?.Array.of(7).at(0)', def: '', bare: true, strip: true },
-  { id: 'guarded-buried-root-computed-key-bare', rootExpr: '(() => globalThis)()',
-    tail: '?.Array[(log.push("k"), "of")](9).at(0)', def: '', bare: true, strip: true },
+  { id: 'guarded-buried-iife-root-bare', rootExpr: '(() => globalThis)()', tail: '?.Array.of(5).at(0)', def: '', bare: true, strip: true },
+  {
+    id: 'guarded-buried-identity-arg-root-bare',
+    rootExpr: '((x) => x)(globalThis)',
+    tail: '?.Array.of(6).at(0)',
+    def: '',
+    bare: true,
+    strip: true,
+  },
+  {
+    id: 'guarded-buried-fn-expr-root-bare',
+    rootExpr: '(function () { return globalThis; })()',
+    tail: '?.Array.of(7).at(0)',
+    def: '',
+    bare: true,
+    strip: true,
+  },
+  {
+    id: 'guarded-buried-root-computed-key-bare',
+    rootExpr: '(() => globalThis)()',
+    tail: '?.Array[(log.push("k"), "of")](9).at(0)',
+    def: '',
+    bare: true,
+    strip: true,
+  },
 ];
 // --- computed-key and receiver side effects, per consumer ---
 // the SE pipeline decides "who re-emits this effect" in a dozen places, and the emitters can diverge
@@ -5514,8 +6204,7 @@ function * generateOpaqueCallRootGuard() {
     // the rig itself reads the `globalThis` binding the stripped realm deletes, so a RIGGED row
     // cannot arm the strip leg; a bare row can, and there it is the only oracle left - the shared
     // prelude already imports the global entry, so import parity cannot see a missed root
-    yield { ...snippet(`opaque-call-root-guard/${ shape.id }`, inner, { rig: !shape.bare }),
-      strip: shape.strip === true };
+    yield { ...snippet(`opaque-call-root-guard/${ shape.id }`, inner, { rig: !shape.bare }), strip: shape.strip === true };
   }
 }
 
@@ -5533,16 +6222,16 @@ const SRC_SHAPES = [
   // ... and the slot it reads is one its SIBLINGS below write and delete on the shared realm, so
   // the row has to own its own state: the leading `delete` pins the answer to `undefined` whatever
   // ran before it, and the GET under test still folds the same root
-  { id: 'window-get',
+  {
+    id: 'window-get',
     body: 'delete globalThis.self[Symbol.iterator]; const v = window.self[Symbol.iterator]; '
       + 'log.push(typeof v); return typeof v;',
-    fullEnv: true },
-  { id: 'update-host',
-    body: 'globalThis.self[Symbol.iterator]++; const d = Object.getOwnPropertyDescriptor(globalThis, Symbol.iterator); '
-      + 'log.push(typeof d.value); delete globalThis.self[Symbol.iterator]; return typeof d.value;' },
-  { id: 'for-x-alias',
-    body: 'let last; for (globalThis.self[Symbol.iterator] of [[1], [2]]) { last = globalThis.self[Symbol.iterator]; } '
-      + 'delete globalThis.self[Symbol.iterator]; log.push(String(last)); return String(last);' },
+    fullEnv: true,
+  },
+  { id: 'update-host', body: 'globalThis.self[Symbol.iterator]++; const d = Object.getOwnPropertyDescriptor(globalThis, Symbol.iterator); '
+    + 'log.push(typeof d.value); delete globalThis.self[Symbol.iterator]; return typeof d.value;' },
+  { id: 'for-x-alias', body: 'let last; for (globalThis.self[Symbol.iterator] of [[1], [2]]) { last = globalThis.self[Symbol.iterator]; } '
+    + 'delete globalThis.self[Symbol.iterator]; log.push(String(last)); return String(last);' },
 ];
 function * generateSymbolReceiverContextFold() {
   for (const shape of SRC_SHAPES) {
@@ -5570,11 +6259,17 @@ function * generateLoweredOptionalAlias() {
       shape.tail }; log.push(t === ${ shape.value }); return v; })()`;
     yield { ...snippet(`lowered-optional-alias/${ shape.id }`, inner, { rig: true }), strip: false };
   }
-  yield { ...snippet('lowered-optional-alias/conditional-write-negative',
-    '(() => { var _c; if (log.length > 9000) _c = globalThis; return typeof _c; })()', { rig: true }), strip: false };
+  yield { ...snippet(
+    'lowered-optional-alias/conditional-write-negative',
+    '(() => { var _c; if (log.length > 9000) _c = globalThis; return typeof _c; })()',
+    { rig: true },
+  ), strip: false };
   // return-hosted guard: the lowered ternary sits in a ReturnStatement - an unconditional host
-  yield { ...snippet('lowered-optional-alias/return-hosted',
-    '(() => { var _a; return (_a = globalThis) == null ? void 0 : _a.self.WeakMap.name; })()', { rig: true }), strip: false };
+  yield { ...snippet(
+    'lowered-optional-alias/return-hosted',
+    '(() => { var _a; return (_a = globalThis) == null ? void 0 : _a.self.WeakMap.name; })()',
+    { rig: true },
+  ), strip: false };
 }
 
 // --- Discarded computed-key prefix proxy-global (stranded-rewrite crash) ---
@@ -5678,8 +6373,7 @@ function * generateGetterReceiverDescent() {
         const cell = `${ recv.id }/${ depth.id }/${ host.id }`;
         const body = `${ recv.setup } ${ host.build(depth.pattern, depth.names, recv.src) }`
           + ` log.push("b"); return [${ depth.observe }, log.join()];`;
-        yield { ...snippet(`getter-receiver-descent/${ cell }`, `(() => { ${ body } })()`),
-          strip: true };
+        yield { ...snippet(`getter-receiver-descent/${ cell }`, `(() => { ${ body } })()`), strip: true };
       }
     }
   }
@@ -5730,24 +6424,41 @@ function * generateOptionalNameChainRootCall() {
 // instance-method read, bare STATIC read (separate emitter), and the call-in-arg control
 // (the member's parent is the inner CALL, not the `new` - must never regress into the wrap)
 const NAM_SHAPES = [
-  { id: 'accessor-name', strip: false,
-    expr: '(() => { function base() {} function Tag(a, b) { this.v = [a, b]; } return new Tag(base.name, "x").v; })()' },
-  { id: 'bare-instance-at', strip: true,
-    expr: '(() => { function Tag(a, b) { this.v = [typeof a, b]; } return new Tag(arr.at, "x").v; })()' },
-  { id: 'bare-static-from', strip: true,
-    expr: '(() => { function Tag(a, b) { this.v = [typeof a, b]; } return new Tag(Array.from, "x").v; })()' },
-  { id: 'call-arg-control', strip: true,
-    expr: '(() => { function Tag(a, b) { this.v = [a, b]; } return new Tag(arr.at(0), "x").v; })()' },
-  { id: 'mixed-slots', strip: true,
-    expr: '(() => { function base() {} function Tag(a, b, c) { this.v = [a, typeof b, c]; } return new Tag(base.name, arr.at, "x").v; })()' },
+  {
+    id: 'accessor-name',
+    strip: false,
+    expr: '(() => { function base() {} function Tag(a, b) { this.v = [a, b]; } return new Tag(base.name, "x").v; })()',
+  },
+  {
+    id: 'bare-instance-at',
+    strip: true,
+    expr: '(() => { function Tag(a, b) { this.v = [typeof a, b]; } return new Tag(arr.at, "x").v; })()',
+  },
+  {
+    id: 'bare-static-from',
+    strip: true,
+    expr: '(() => { function Tag(a, b) { this.v = [typeof a, b]; } return new Tag(Array.from, "x").v; })()',
+  },
+  { id: 'call-arg-control', strip: true, expr: '(() => { function Tag(a, b) { this.v = [a, b]; } return new Tag(arr.at(0), "x").v; })()' },
+  {
+    id: 'mixed-slots',
+    strip: true,
+    expr: '(() => { function base() {} function Tag(a, b, c) { this.v = [a, typeof b, c]; } return new Tag(base.name, arr.at, "x").v; })()',
+  },
   // sequence receiver of the folded argument: the side effect must survive and run ONCE, in
   // source order - the `effects` log is the oracle for a drop or a double evaluation
-  { id: 'se-receiver', strip: true,
-    expr: '(() => { function Tag(a, b) { this.v = [typeof a, b]; } return new Tag((log.push("e"), arr).at, "x").v; })()' },
+  {
+    id: 'se-receiver',
+    strip: true,
+    expr: '(() => { function Tag(a, b) { this.v = [typeof a, b]; } return new Tag((log.push("e"), arr).at, "x").v; })()',
+  },
   // side-effecting COMPUTED key on the folded argument - the key-SE peel is a separate emit
   // path from the sequence receiver above; same once-in-order oracle
-  { id: 'se-key', strip: true,
-    expr: '(() => { function Tag(a, b) { this.v = [typeof a, b]; } return new Tag(arr[(log.push("k"), "at")], "x").v; })()' },
+  {
+    id: 'se-key',
+    strip: true,
+    expr: '(() => { function Tag(a, b) { this.v = [typeof a, b]; } return new Tag(arr[(log.push("k"), "at")], "x").v; })()',
+  },
 ];
 function * generateNewArgMember() {
   for (const shape of NAM_SHAPES) {
@@ -6064,20 +6775,36 @@ const AW_CTOR_ALIAS = [
   // a spread BEFORE the slot shifts runtime positions: the slot binds the spread element's USER
   // value, so every fold / extraction must bail - resolving past the spread substituted the pure
   // static (flat), extracted the pure ctor (deep) and folded the well-known symbol over it
-  { id: 'spread-before-static',
-    pre: 'const t = [{}, { Map: { groupBy: () => "U" } }]; const [, { Map: M }] = [...t, globalThis];', obs: 'String(M.groupBy([1], x => x))', strip: false },
-  { id: 'spread-before-deep',
-    pre: 'const t = [{}, { Iterator: { range: () => "U" } }]; const [[, { Iterator: I }]] = [[...t, globalThis]];', obs: 'String(I.range(0, 3))', strip: false },
+  {
+    id: 'spread-before-static',
+    pre: 'const t = [{}, { Map: { groupBy: () => "U" } }]; const [, { Map: M }] = [...t, globalThis];',
+    obs: 'String(M.groupBy([1], x => x))',
+    strip: false,
+  },
+  {
+    id: 'spread-before-deep',
+    pre: 'const t = [{}, { Iterator: { range: () => "U" } }]; const [[, { Iterator: I }]] = [[...t, globalThis]];',
+    obs: 'String(I.range(0, 3))',
+    strip: false,
+  },
   { id: 'spread-before-symbol', pre: 'const t = [{}, { Symbol: { iterator: "fake" } }]; const [, { Symbol: S }] = [...t, globalThis];', obs: 'String(S.iterator)', strip: false },
   { id: 'spread-at', pre: 'const h = [{ Promise: { allSettled: () => "U" } }]; const [{ Promise: P }] = [...h];', obs: 'String(P.allSettled([]))', strip: false },
   { id: 'spread-after-control', pre: 'const t = [{}, {}]; const [{ Map: M }] = [globalThis, ...t];', obs: 'typeof M.groupBy', strip: false },
   // receiver-bearing slot default fires only on an undefined pair: a defined foreign pair keeps
   // the user's value, a spread-shifted pair keeps the runtime pairing, a sound pair extracts
   // (the import-set leg locks the babel/unplugin extraction convergence)
-  { id: 'slot-default-foreign-pair',
-    pre: 'const u = { Map: { groupBy: () => "U" } }; const [{ Map: M } = globalThis] = [u];', obs: 'String(M.groupBy([1], x => x))', strip: false },
-  { id: 'slot-default-spread-pair',
-    pre: 'const t = [{}, { Map: { groupBy: () => "U" } }]; const [, { Map: M } = globalThis] = [...t];', obs: 'String(M.groupBy([1], x => x))', strip: false },
+  {
+    id: 'slot-default-foreign-pair',
+    pre: 'const u = { Map: { groupBy: () => "U" } }; const [{ Map: M } = globalThis] = [u];',
+    obs: 'String(M.groupBy([1], x => x))',
+    strip: false,
+  },
+  {
+    id: 'slot-default-spread-pair',
+    pre: 'const t = [{}, { Map: { groupBy: () => "U" } }]; const [, { Map: M } = globalThis] = [...t];',
+    obs: 'String(M.groupBy([1], x => x))',
+    strip: false,
+  },
   { id: 'slot-default-sound-pair', pre: 'const fb = {}; const [{ Map: M } = fb] = [globalThis];', obs: 'typeof M.groupBy', strip: false },
   // sibling elements resolve independently: the walk's cycle guard must backtrack, else the
   // first element's resolved init name poisons the second's identical init (babel-only - its
@@ -6087,9 +6814,12 @@ const AW_CTOR_ALIAS = [
   // the duplicate-var split anchor judges the writing declarator with the init arm's pattern
   // rejections: a mispaired write keeps the user value; a non-binding nested wrapper sibling
   // does not abort the positional scan of a later element
-  { id: 'split-anchor-mispair',
+  {
+    id: 'split-anchor-mispair',
     pre: 'const { Map: M } = globalThis; void M.groupBy; function inn(u) { var M; var [, { Map: M }] = [globalThis, u]; return M.groupBy([1], x => x); }',
-    obs: 'String(inn({ Map: { groupBy: () => "U" } }))', strip: false },
+    obs: 'String(inn({ Map: { groupBy: () => "U" } }))',
+    strip: false,
+  },
   { id: 'scan-past-nested-sibling', pre: 'const [[{ Set: X }], { Map: M }] = [[globalThis], globalThis];', obs: 'typeof M.groupBy', strip: false },
   // a deep array-wrap layer beside a sibling registers through the positional recursion - the
   // one-level registration walk left the deep alias hintless and its static raw (babel only)
@@ -6126,17 +6856,28 @@ const AW_SYMBOL_ITER = [
   // engine) and its uncovered slot through the method lookup, while an ALIASED spelling and a
   // STRING spelling of the same text stay what the source wrote - the string one is an ordinary
   // property, and reading it through the symbol would substitute a different value entirely
-  { id: 'synth-param-default-direct',
-    pre: 'const f = ({ at, [Symbol.iterator]: it } = [9, 10]) => [typeof at, typeof it]; const dsyn = f();', obs: 'dsyn' },
-  { id: 'synth-param-default-alias',
+  {
+    id: 'synth-param-default-direct',
+    pre: 'const f = ({ at, [Symbol.iterator]: it } = [9, 10]) => [typeof at, typeof it]; const dsyn = f();',
+    obs: 'dsyn',
+  },
+  {
+    id: 'synth-param-default-alias',
     pre: 'const sAl = Symbol.iterator; const g = ({ at, [sAl]: it } = [9, 10]) => [typeof at, typeof it]; const asyn = g();',
-    obs: 'asyn' },
-  { id: 'synth-param-default-string-spelling',
+    obs: 'asyn',
+  },
+  {
+    id: 'synth-param-default-string-spelling',
     pre: 'const src = { at: [].at, "Symbol.iterator": "own" }; const h = ({ at, ["Symbol.iterator"]: named } = src) => [typeof at, named]; const ssyn = h();',
-    obs: 'ssyn', fullEnv: true },
-  { id: 'synth-param-passed-argument',
+    obs: 'ssyn',
+    fullEnv: true,
+  },
+  {
+    id: 'synth-param-passed-argument',
     pre: 'const k = ({ at, [Symbol.iterator]: it } = [9]) => [typeof at, typeof it]; const psyn = k({ at: "own-at", [Symbol.iterator]: "own-it" });',
-    obs: 'psyn', fullEnv: true },
+    obs: 'psyn',
+    fullEnv: true,
+  },
   // a UNION-typed default (`[9] : "s"`) serves BOTH arms: the array arm the test selects keeps
   // its own instance method beside the string arm's (a leg injecting the string method alone
   // reads `at` as undefined off the array in a stripped realm)
@@ -6242,12 +6983,16 @@ const VU_EDGES = [
   // LF-09: a REACHABLE `&&` arm under a `||` fallback keeps its guard - the falsy left selects the
   // user's fallback (`a = 0`), the truthy one the realm's static (`a = 1`); the guarded arm must
   // neither lose its throw path nor bind the polyfill where the fallback fires
-  { id: 'and-arm-under-or-fallback-taken',
+  {
+    id: 'and-arm-under-or-fallback-taken',
     pre: 'const fb = { Array: { from: () => "FB" } }; const a = 0; const { Array: { from } } = (cond ? (a && globalThis) : globalThis) || fb;',
-    obs: 'String(from([1]))' },
-  { id: 'and-arm-under-or-realm-taken',
+    obs: 'String(from([1]))',
+  },
+  {
+    id: 'and-arm-under-or-realm-taken',
     pre: 'const fb = { Array: { from: () => "FB" } }; const a = 1; const { Array: { from } } = (cond ? (a && globalThis) : globalThis) || fb;',
-    obs: 'String(from([1, 2]))' },
+    obs: 'String(from([1, 2]))',
+  },
   // a nested destructure over `||` / `??` reaches the proxy on EITHER operand whatever the left spells
   { id: 'nested-or-member-left', pre: 'const obj = { p: 0 }; const { Array: { from } } = obj.p || globalThis;', obs: 'String(from([1, 2]))' },
   { id: 'nested-nullish-member-left', pre: 'const obj = { p: null }; const { Array: { from } } = obj.p ?? globalThis;', obs: 'String(from([3]))' },
@@ -6271,9 +7016,11 @@ const VU_EDGES = [
   { id: 'leading-spread-positional-static', pre: 'const rest = [1]; const [, w] = [...rest, Map];', obs: 'typeof w.groupBy' },
   // a deeply nested branching write unfolds to its LAST arm: the open value at the bottom of
   // forty levels keeps the instance dispatch the way a shallow chain does
-  { id: 'deep-branching-write-bottom-arm',
+  {
+    id: 'deep-branching-write-bottom-arm',
     pre: `const maybe = [7]; let O = Array; O = ${ Array.from({ length: 40 }).reduce(expr => `(cond ? ${ expr } : Array)`, 'maybe') };`,
-    obs: 'String(O.at(0))' },
+    obs: 'String(O.at(0))',
+  },
   // a UNION-typed parameter default serves the arm the runtime takes: the array arm keeps its own
   // instance method beside the string arm's
   { id: 'union-param-default-array-arm', pre: 'const f = ({ at } = cond ? [9] : "s") => at; const got = f();', obs: 'typeof got' },
@@ -6546,7 +7293,8 @@ const CP_ROWS = [
   [
     'for-of-array-head-iife-body',
     'let got; for (const [{ from: F }] of [(() => { log.push(1); return [Array]; })()]) got = String(F([1, 2])) + log.length;',
-    'got', false,
+    'got',
+    false,
   ],
   ['for-of-array-head-call-sibling', 'const f = () => [Array, 1]; let got; for (const [{ from: F }, x] of [f()]) got = String(F([1, 2])) + x;', 'got'],
   ['array-under-key-alias', 'const w = { k: [Array] }; const { k: [{ from: F }] } = w;', 'String(F([1, 2]))', false],
@@ -6570,9 +7318,11 @@ const CP_ROWS = [
   // bound container reads the sibling by name; a call argument over a call keeps the call ahead
   ['memo-head-object', 'const f = () => (log.push(1), { k: Array, z: 2 }); let got; for (const { k: { from: F }, z } of [f()]) got = String(F([1, 2])) + z + log.length;', 'got'],
   ['memo-head-array', 'const f = () => (log.push(1), [Array, 2]); let got; for (const [{ from: F }, x] of [f()]) got = String(F([1, 2])) + x + log.length;', 'got'],
-  ['memo-param-default',
+  [
+    'memo-param-default',
     'const f = () => (log.push(1), { k: Array, z: 2 }); function g({ k: { from: F }, z } = f()) { return String(F([1, 2])) + z + log.length; }',
-    'g() + g({ k: { from: () => [] }, z: 9 })'],
+    'g() + g({ k: { from: () => [] }, z: 9 })',
+  ],
   ['memo-call-argument', 'const f = () => (log.push(1), [Array, 2]); function g([{ from: F }, x]) { return String(F([1, 2])) + x + log.length; }', 'g(f())'],
   ['call-argument-array', 'const f = () => [Array]; function g([{ from: F }]) { return String(F([1, 2])); }', 'g(f())'],
   ['call-argument-object', 'const f = () => ({ k: Array }); function g({ k: { from: F } }) { return String(F([1, 2])); }', 'g(f())'],
@@ -6801,8 +7551,12 @@ const NESTED_INSTANCE = [
   // _at(_ref.y)`); a SIBLING beside the claim rides the same capture, its slot bound after the claim's
   // in source order (`[_ref, tail] = [mk(), log.push("t")]`)
   { id: 'wrapped-computed-element-sole', pre: 'const mk = () => ({ y: [7, 8] }); const [{ y: { at } }] = [mk()];', obs: 'typeof at', strip: true },
-  { id: 'wrapped-computed-element-sibling',
-    pre: 'const mk = () => ({ y: [7, 8] }); const [{ y: { at } }, tail] = [mk(), log.push("t")];', obs: '[typeof at, tail]', strip: true },
+  {
+    id: 'wrapped-computed-element-sibling',
+    pre: 'const mk = () => ({ y: [7, 8] }); const [{ y: { at } }, tail] = [mk(), log.push("t")];',
+    obs: '[typeof at, tail]',
+    strip: true,
+  },
   // ... and a getter beside the claim pins the ORDER a memo of the whole literal would flip: native
   // reads the claim's own level first (`y` before `z`), and the capture keeps it - the literal is
   // captured position for position, then each element's own pattern reads in source order
@@ -6826,12 +7580,24 @@ const NESTED_INSTANCE = [
   { id: 'positional-getter-order-two-claims', pre: `${ NI_ORDER } const rows = [mk(), { get z() { log.push("z"); return { includes: [1].includes }; } }].map(x => x); const [{ y: { at } }, { z: { includes } }] = rows;`, obs: '[typeof at, typeof includes, log.join()]', strip: true },
   // an ASSIGNMENT host whose right the overwrite channel cannot spell (a call) still takes the
   // positional route: the babel channel used to report the claim handled after emitting nothing
-  { id: 'positional-assignment-call-right',
-    pre: 'const f = () => [[1, 2], [3, 4]]; let a, b; [{ at: a }, { at: b }] = f();', obs: '[typeof a, typeof b]', strip: true },
-  { id: 'positional-assignment-nested-call-right',
-    pre: 'const f = () => [[[1, 2]], [[3, 4]]]; let a, b; [[{ at: a }], [{ at: b }]] = f();', obs: '[typeof a, typeof b]', strip: true },
-  { id: 'positional-assignment-rewritten-right',
-    pre: 'const rows = [[1, 2], [3, 4]]; let a, b; [{ at: a }, { at: b }] = rows.map(x => x);', obs: '[typeof a, typeof b]', strip: true },
+  {
+    id: 'positional-assignment-call-right',
+    pre: 'const f = () => [[1, 2], [3, 4]]; let a, b; [{ at: a }, { at: b }] = f();',
+    obs: '[typeof a, typeof b]',
+    strip: true,
+  },
+  {
+    id: 'positional-assignment-nested-call-right',
+    pre: 'const f = () => [[[1, 2]], [[3, 4]]]; let a, b; [[{ at: a }], [{ at: b }]] = f();',
+    obs: '[typeof a, typeof b]',
+    strip: true,
+  },
+  {
+    id: 'positional-assignment-rewritten-right',
+    pre: 'const rows = [[1, 2], [3, 4]]; let a, b; [{ at: a }, { at: b }] = rows.map(x => x);',
+    obs: '[typeof a, typeof b]',
+    strip: true,
+  },
 ];
 function * generateNestedInstanceReceiver() {
   for (const c of NESTED_INSTANCE) {
@@ -6863,10 +7629,8 @@ const NIS_RECEIVERS = [
 const NIS_HOSTS = [
   { id: 'decl', build: (pat, names, observe) => `const { ${ pat } } = globalThis; return ${ observe };` },
   { id: 'assign', build: (pat, names, observe) => `let ${ names }; ({ ${ pat } } = globalThis); return ${ observe };` },
-  { id: 'for-of',
-    build: (pat, names, observe) => `let out; for (const { ${ pat } } of [globalThis]) out = ${ observe }; return out;` },
-  { id: 'bodyless-if',
-    build: (pat, names, observe) => `let ${ names }; if (cond) ({ ${ pat } } = globalThis); return ${ observe };` },
+  { id: 'for-of', build: (pat, names, observe) => `let out; for (const { ${ pat } } of [globalThis]) out = ${ observe }; return out;` },
+  { id: 'bodyless-if', build: (pat, names, observe) => `let ${ names }; if (cond) ({ ${ pat } } = globalThis); return ${ observe };` },
 ];
 const NIS_LEAVES = [
   { id: 'plain', leaf: 'name', name: 'name', observe: 'typeof name', appendHosts: ['decl', 'for-of'] },
@@ -6880,8 +7644,7 @@ function * generateNestedInstanceSurfaceBase(append = false) {
       for (const leaf of NIS_LEAVES) {
         if (!!leaf.appendHosts?.includes(host.id) !== append) continue;
         const body = `(() => { ${ host.build(recv.build(leaf.leaf), leaf.name, leaf.observe) } })()`;
-        yield { ...snippet(`nested-instance-surface/${ recv.id }/${ host.id }/${ leaf.id }`, body, { rig: !!recv.rig }),
-          strip: false };
+        yield { ...snippet(`nested-instance-surface/${ recv.id }/${ host.id }/${ leaf.id }`, body, { rig: !!recv.rig }), strip: false };
       }
     }
   }
@@ -6905,9 +7668,12 @@ const PD_INSTANCE = [
   // an OPTIONAL link may be `undefined` at runtime - native then THROWS destructuring it, while a synth
   // default is always defined; both emitters must bail to native (throw-parity locked by the null root)
   { id: 'optional-member-native', pre: 'const h = { x: Array.prototype }; function f({ at } = h?.x) { return at; }', obs: 'typeof f()', strip: false },
-  { id: 'optional-null-throw',
+  {
+    id: 'optional-null-throw',
     pre: 'const h = null; function f({ at } = h?.x) { return at; } let out; try { out = typeof f(); } catch (e) { out = "T:" + e.constructor.name; }',
-    obs: 'out', strip: false },
+    obs: 'out',
+    strip: false,
+  },
   // a string-literal key is NOT replayable by the synth-literal renderers - synthing would drop the
   // key from the rebuilt literal and lose the binding; the gate keeps it native in both emitters
   { id: 'string-key-native', pre: 'function f({ "at": x } = Array.prototype) { return x; }', obs: 'typeof f()', strip: false },
@@ -7003,8 +7769,10 @@ function * generateAssignAliasReassign() {
     // the value must stay statically OPAQUE (`process.platform` resolves to nothing) so the
     // typeof guard is the ONLY narrow source; a literal value would narrow via the
     // straight-line flow and mask a broken guard channel
-    { id: 'alias-guard-narrow-let',
-      body: 'let L; ({ Map: L } = globalThis); L = globalThis.process.platform; if (typeof L !== \'string\') throw new Error(\'x\'); return String(L.at(0));' },
+    {
+      id: 'alias-guard-narrow-let',
+      body: 'let L; ({ Map: L } = globalThis); L = globalThis.process.platform; if (typeof L !== \'string\') throw new Error(\'x\'); return String(L.at(0));',
+    },
   ];
   for (const c of REDECL) {
     const body = `(() => { ${ c.body } })()`;
@@ -7020,11 +7788,12 @@ function * generateAssignAliasReassign() {
   // rather than in `deferred-reads` because they need the untouched realm - a stripped one has no
   // `Array.of` to observe
   const KEY_ALIAS_OUTRUN = [
-    ['key-alias-destructure-rhs-write',
-      'let K = "from"; const [v = String(Array[K]("ab"))] = ((K = "of"), []); return v;'],
-    ['key-alias-default-case-test-write',
+    ['key-alias-destructure-rhs-write', 'let K = "from"; const [v = String(Array[K]("ab"))] = ((K = "of"), []); return v;'],
+    [
+      'key-alias-default-case-test-write',
       'let K = "from"; let out = "z"; const s = "zz"; switch (s) { default: out = String(Array[K]("ab")); break; '
-      + 'case ((K = "of"), "b"): break; } return out;'],
+      + 'case ((K = "of"), "b"): break; } return out;',
+    ],
   ];
   for (const [id, body] of KEY_ALIAS_OUTRUN) {
     yield { ...snippet(`assign-alias-reassign/${ id }`, `(() => { ${ body } })()`), strip: false };
@@ -7343,69 +8112,71 @@ function * generateAssignAliasReassign() {
   // swapped pure ctor's surface (modern-engine reflection canon) - not native-lockable here,
   // so observables stick to order / throws / user-value flows
   const REFUSED_NATIVE = [
-    { id: 'conditional-untaken-throw',
-      code: '(() => { function t(c) { let M; if (c) ({ Map: M } = globalThis); '
-        + 'try { return typeof M.groupBy; } catch (e) { return "T"; } } return [t(false), (() => { let x; if (1) ({ Map: x } = globalThis); return typeof x; })()]; })()' },
-    { id: 'var-in-if-untaken-throw',
-      code: '(() => { function t(c) { if (c) { var { Map: M } = globalThis; } '
-        + 'try { return typeof M.groupBy; } catch (e) { return "T"; } } return [t(false), typeof t]; })()' },
-    { id: 'cross-fn-value',
-      code: '(() => { let M; function w() { ({ Map: M } = globalThis); } '
-        + 'function t() { try { return typeof M.groupBy; } catch (e) { return "T"; } } return [t(), (w(), typeof M)]; })()' },
-    { id: 'duplicate-writes-value',
-      code: '(() => { let M; ({ Map: M } = globalThis); ({ Map: M } = globalThis); return typeof M; })()' },
-    { id: 'use-before-closure',
-      code: '(() => { let M; const f = () => { try { return typeof M.groupBy; } catch (e) { return "T"; } }; '
-        + '({ Map: M } = globalThis); return f(); })()' },
+    { id: 'conditional-untaken-throw', code: '(() => { function t(c) { let M; if (c) ({ Map: M } = globalThis); '
+      + 'try { return typeof M.groupBy; } catch (e) { return "T"; } } return [t(false), (() => { let x; if (1) ({ Map: x } = globalThis); return typeof x; })()]; })()' },
+    { id: 'var-in-if-untaken-throw', code: '(() => { function t(c) { if (c) { var { Map: M } = globalThis; } '
+      + 'try { return typeof M.groupBy; } catch (e) { return "T"; } } return [t(false), typeof t]; })()' },
+    { id: 'cross-fn-value', code: '(() => { let M; function w() { ({ Map: M } = globalThis); } '
+      + 'function t() { try { return typeof M.groupBy; } catch (e) { return "T"; } } return [t(), (w(), typeof M)]; })()' },
+    { id: 'duplicate-writes-value', code: '(() => { let M; ({ Map: M } = globalThis); ({ Map: M } = globalThis); return typeof M; })()' },
+    { id: 'use-before-closure', code: '(() => { let M; const f = () => { try { return typeof M.groupBy; } catch (e) { return "T"; } }; '
+      + '({ Map: M } = globalThis); return f(); })()' },
     // raw exactness on the natively-observable paths of every refused form
-    { id: 'refused-conditional-untaken',
-      code: '(() => { function t(c) { let M; if (c) ({ Map: M } = globalThis); '
-        + 'try { return typeof M.groupBy; } catch (e) { return "T"; } } return t(false); })()' },
-    { id: 'refused-var-in-if-untaken',
-      code: '(() => { function t(c) { if (c) { var { Map: M } = globalThis; } '
-        + 'try { return typeof M.groupBy; } catch (e) { return "T"; } } return t(false); })()' },
-    { id: 'refused-cross-fn-uncalled',
-      code: '(() => { let M; function w() { ({ Map: M } = globalThis); } '
-        + 'function t() { try { return typeof M.groupBy; } catch (e) { return "T"; } } return [t(), typeof w]; })()' },
-    { id: 'refused-reassigned-this-binding',
+    { id: 'refused-conditional-untaken', code: '(() => { function t(c) { let M; if (c) ({ Map: M } = globalThis); '
+      + 'try { return typeof M.groupBy; } catch (e) { return "T"; } } return t(false); })()' },
+    { id: 'refused-var-in-if-untaken', code: '(() => { function t(c) { if (c) { var { Map: M } = globalThis; } '
+      + 'try { return typeof M.groupBy; } catch (e) { return "T"; } } return t(false); })()' },
+    { id: 'refused-cross-fn-uncalled', code: '(() => { let M; function w() { ({ Map: M } = globalThis); } '
+      + 'function t() { try { return typeof M.groupBy; } catch (e) { return "T"; } } return [t(), typeof w]; })()' },
+    {
+      id: 'refused-reassigned-this-binding',
       code: '(() => { let M; ({ Map: M } = globalThis); M = { tag: "U", groupBy() { return this.tag; } }; '
-        + 'return M.groupBy(); })()' },
+        + 'return M.groupBy(); })()',
+    },
     // a this-PRESERVING wrapper between the guarded member and its call: the raw branch must
     // still bind `this` (the wrapper peels alike on both parsers); a SEQUENCE callee detaches
     // `this` natively and the guard must NOT re-bind it
-    { id: 'refused-paren-callee-this-binding',
-      code: '(() => { function t(c) { let M; if (c) ({ Map: M } = globalThis); '
-        + 'M = { tag: "P", groupBy() { return this && this.tag; } }; return (M.groupBy)([1]); } return t(false); })()' },
-    { id: 'refused-cast-callee-this-binding', ts: true,
+    { id: 'refused-paren-callee-this-binding', code: '(() => { function t(c) { let M; if (c) ({ Map: M } = globalThis); '
+      + 'M = { tag: "P", groupBy() { return this && this.tag; } }; return (M.groupBy)([1]); } return t(false); })()' },
+    {
+      id: 'refused-cast-callee-this-binding',
+      ts: true,
       code: '(() => { function t(c: boolean) { let M: any; if (c) ({ Map: M } = globalThis); '
-        + 'M = { tag: "C", groupBy() { return this && this.tag; } }; return (M.groupBy as any)([1]); } return t(false); })()' },
-    { id: 'refused-seq-callee-detached-this',
-      code: '(() => { function t(c) { let M; if (c) ({ Map: M } = globalThis); '
-        + 'M = { tag: "S", groupBy() { return this && this.tag || "detached"; } }; return (0, M.groupBy)([1]); } return t(false); })()' },
+        + 'M = { tag: "C", groupBy() { return this && this.tag; } }; return (M.groupBy as any)([1]); } return t(false); })()',
+    },
+    { id: 'refused-seq-callee-detached-this', code: '(() => { function t(c) { let M; if (c) ({ Map: M } = globalThis); '
+      + 'M = { tag: "S", groupBy() { return this && this.tag || "detached"; } }; return (0, M.groupBy)([1]); } return t(false); })()' },
     // a wrapped OPTIONAL callee bails out of the guard: the raw read keeps `this` = the alias
-    { id: 'refused-paren-optional-callee-this-binding',
-      code: '(() => { function t(c) { let M; if (c) ({ Map: M } = globalThis); '
-        + 'M = { tag: "O", groupBy() { return this && this.tag; } }; return (M.groupBy)?.([1]); } return t(false); })()' },
+    { id: 'refused-paren-optional-callee-this-binding', code: '(() => { function t(c) { let M; if (c) ({ Map: M } = globalThis); '
+      + 'M = { tag: "O", groupBy() { return this && this.tag; } }; return (M.groupBy)?.([1]); } return t(false); })()' },
     // an instantiation-expression callee: the guard conditional must stay parenthesized in the
     // `expr<T>` slot - printed bare, the call re-parses into the alternate and the TAKEN branch
     // returns the polyfill uninvoked
-    { id: 'refused-instantiation-callee-this-binding', ts: true,
+    {
+      id: 'refused-instantiation-callee-this-binding',
+      ts: true,
       code: '(() => { function t(c: boolean) { let M: any; if (c) ({ Map: M } = globalThis); '
         + 'else M = { tag: "N", groupBy() { return this && this.tag; } }; '
         + 'return c ? typeof (M.groupBy<any>)([1, 2], x => x % 2) : (M.groupBy<any>)([1]); } '
-        + 'return [t(true), t(false)]; })()' },
+        + 'return [t(true), t(false)]; })()',
+    },
     // a wrapper STACK in the instantiation slot (`(expr as any)<T>`): the slot-filling cast must
     // stay parenthesized or the type-argument list re-parses into a type
-    { id: 'refused-cast-instantiation-callee-this-binding', ts: true,
+    {
+      id: 'refused-cast-instantiation-callee-this-binding',
+      ts: true,
       code: '(() => { function t(c: boolean) { let M: any; if (c) ({ Map: M } = globalThis); '
         + 'else M = { tag: "W", groupBy() { return this && this.tag; } }; '
         + 'return c ? typeof ((M.groupBy as any)<any>)([1, 2], x => x % 2) : ((M.groupBy as any)<any>)([1]); } '
-        + 'return [t(true), t(false)]; })()' },
+        + 'return [t(true), t(false)]; })()',
+    },
     // a call-rooted Symbol chain in a computed KEY: the iterator-helper collapse discards the
     // receiver, whose effects re-emit in SOURCE order (chain-root call BEFORE the hop-key effect)
-    { id: 'computed-symbol-key-callroot-key-order',
+    {
+      id: 'computed-symbol-key-callroot-key-order',
       code: '(() => { const log = []; const m = [1, 2][(() => (log.push("call"), globalThis))()'
-        + '[(log.push("key"), "Symbol")].iterator]; return [log.join("-"), typeof m]; })()' },
+        + '[(log.push("key"), "Symbol")].iterator]; return [log.join("-"), typeof m]; })()',
+    },
     // a loop's TEST clause re-runs on the back-edge: the alias key must re-dispatch on the
     // update-clause / body write (a pinned first-iteration substitution returns [2,2], not [2,1])
     // a for-UPDATE write runs 0+ times: the post-loop read must see the untouched key on a
@@ -7415,200 +8186,203 @@ function * generateAssignAliasReassign() {
     // import sets diverged)
     // a transparent wrapper between a member and its WRITE / TAG host: the substituted forms
     // are invalid LHS (parse error) or a silently-returning tag - the gates must climb wrappers
-    { id: 'wrapped-cast-write-target', ts: true,
+    {
+      id: 'wrapped-cast-write-target',
+      ts: true,
       code: '(() => { const a: number[] = [1, 2]; (a.at as any) = function () { return "own"; }; '
-        + 'return Object.prototype.hasOwnProperty.call(a, "at"); })()' },
+        + 'return Object.prototype.hasOwnProperty.call(a, "at"); })()',
+    },
     // (wrapped TAG emission is fixture-locked only: a paren/cast tag preserves `this` like a
     // callee, so the substituted and raw forms coincide at runtime on modern engines)
-    { id: 'wrapped-paren-forx-write',
-      code: '(() => { const f = []; let n = 0; for ((f.at) of [[9]]) n++; '
-        + 'return [n, typeof f.at]; })()' },
-    { id: 'switch-case-shadow-outer-resolves',
+    { id: 'wrapped-paren-forx-write', code: '(() => { const f = []; let n = 0; for ((f.at) of [[9]]) n++; '
+      + 'return [n, typeof f.at]; })()' },
+    {
+      id: 'switch-case-shadow-outer-resolves',
       code: '(() => { function f(cond, mk) { let M = Array; switch (cond) { case 1: let M = mk(); M = mk(); } '
-        + 'return M.from([1, 2]).length; } return f(0, () => 0); })()' },
+        + 'return M.from([1, 2]).length; } return f(0, () => 0); })()',
+    },
     // the switch DISCRIMINANT evaluates in the OUTER env: its write retargets the outer alias
     // even when a case-level lexical shadows the name - the dispatch must read the live value
-    { id: 'switch-discriminant-write-bails',
-      code: '(() => { let D = Array; switch (D = { from: () => "patched" }) { default: let D = 0; } '
-        + 'return D.from([1]); })()' },
+    { id: 'switch-discriminant-write-bails', code: '(() => { let D = Array; switch (D = { from: () => "patched" }) { default: let D = 0; } '
+      + 'return D.from([1]); })()' },
     // a DISCRIMINANT-CLOSURE write may run and targets the outer alias: the scope model that
     // attributes it to the case-level shadow resolved on one emitter only (import-set desync)
-    { id: 'switch-discriminant-closure-write-bails',
+    {
+      id: 'switch-discriminant-closure-write-bails',
       code: '(() => { let C = Array; switch ((f => f())(() => { C = { from: () => "patched" }; return 1; })) '
-        + '{ case 1: let C = 0; C += 1; } return C.from([1]); })()' },
-    { id: 'loop-update-write-later-use',
-      code: '(() => { let k = "from"; function r(n) { for (; n-- > 0; k = "of"); '
-        + 'return Array[k]([5, 6]).length; } const a = r(0); k = "from"; return [a, r(2)].join("-"); })()' },
-    { id: 'loop-test-alias-rerun',
-      code: '(() => { let k = "from"; const lens = []; '
-        + 'while (lens.push(Array[k]([7, 6]).length) < 2) k = "of"; return lens.join("-"); })()' },
+        + '{ case 1: let C = 0; C += 1; } return C.from([1]); })()',
+    },
+    { id: 'loop-update-write-later-use', code: '(() => { let k = "from"; function r(n) { for (; n-- > 0; k = "of"); '
+      + 'return Array[k]([5, 6]).length; } const a = r(0); k = "from"; return [a, r(2)].join("-"); })()' },
+    { id: 'loop-test-alias-rerun', code: '(() => { let k = "from"; const lens = []; '
+      + 'while (lens.push(Array[k]([7, 6]).length) < 2) k = "of"; return lens.join("-"); })()' },
     // IIFE identity-peel: a param rebind hidden in an LHS pattern DEFAULT / an update-target
     // computed key must bail the peel (the runtime receiver is the rebound value)
-    { id: 'iife-lhs-default-rebind',
-      code: '(() => { let x; const R = (arg => { ({ x = (arg = Promise) } = {}); return arg; })(Array); '
-        + 'const { from } = R; return typeof from; })()' },
-    { id: 'iife-update-key-rebind',
+    { id: 'iife-lhs-default-rebind', code: '(() => { let x; const R = (arg => { ({ x = (arg = Promise) } = {}); return arg; })(Array); '
+      + 'const { from } = R; return typeof from; })()' },
+    {
+      id: 'iife-update-key-rebind',
       code: '(() => { const counts = { rebound: 0 }; const R = (arg => { counts[arg = "rebound"]++; return arg; })(Array); '
-        + 'const { of } = R; return typeof of; })()' },
-    { id: 'refused-optional-read-untaken',
+        + 'const { of } = R; return typeof of; })()',
+    },
+    {
+      id: 'refused-optional-read-untaken',
       code: '(() => { function t(c) { let M; if (c) ({ Map: M } = globalThis); return typeof M?.groupBy; } '
-        + 'return t(false); })()' },
-    { id: 'refused-optional-call-untaken',
-      code: '(() => { function t(c) { let M; if (c) ({ Map: M } = globalThis); '
-        + 'return typeof M?.groupBy?.([1], x => x); } return t(false); })()' },
+        + 'return t(false); })()',
+    },
+    { id: 'refused-optional-call-untaken', code: '(() => { function t(c) { let M; if (c) ({ Map: M } = globalThis); '
+      + 'return typeof M?.groupBy?.([1], x => x); } return t(false); })()' },
     // before-visit forms: the use is textually earlier than its alias write / declaration
-    { id: 'before-closure-trusted-raw',
+    {
+      id: 'before-closure-trusted-raw',
       code: '(() => { let M; const f = () => { try { return typeof M.groupBy; } catch (e) { return "T"; } }; '
-        + 'const before = f(); ({ Map: M } = globalThis); return [before, f()]; })()' },
-    { id: 'before-same-scope-trusted-raw',
+        + 'const before = f(); ({ Map: M } = globalThis); return [before, f()]; })()',
+    },
+    {
+      id: 'before-same-scope-trusted-raw',
       code: '(() => { let M; let before; try { before = typeof M.groupBy; } catch (e) { before = "T"; } '
-        + '({ Map: M } = globalThis); return [before, typeof M.groupBy]; })()' },
-    { id: 'before-closure-refused-conditional',
+        + '({ Map: M } = globalThis); return [before, typeof M.groupBy]; })()',
+    },
+    {
+      id: 'before-closure-refused-conditional',
       code: '(() => { let M; const f = () => { try { return typeof M.groupBy; } catch (e) { return "T"; } }; '
-        + 'const before = f(); if (globalThis.Math) ({ Map: M } = globalThis); return [before, f()]; })()' },
-    { id: 'before-closure-decl-raw',
+        + 'const before = f(); if (globalThis.Math) ({ Map: M } = globalThis); return [before, f()]; })()',
+    },
+    { id: 'before-closure-decl-raw', code: '(() => { const f = () => { try { return typeof M.groupBy; } catch (e) { return "T"; } }; '
+      + 'const before = f(); var { Map: M } = globalThis; return [before, f()]; })()' },
+    { id: 'before-decl-hoisted-use', code: '(() => { function t() { try { return typeof M.groupBy; } catch (e) { return "T"; } } '
+      + 'const before = t(); var { Map: M } = globalThis; return [before, t()]; })()' },
+    {
+      id: 'before-closure-decl-conditional-var',
       code: '(() => { const f = () => { try { return typeof M.groupBy; } catch (e) { return "T"; } }; '
-        + 'const before = f(); var { Map: M } = globalThis; return [before, f()]; })()' },
-    { id: 'before-decl-hoisted-use',
-      code: '(() => { function t() { try { return typeof M.groupBy; } catch (e) { return "T"; } } '
-        + 'const before = t(); var { Map: M } = globalThis; return [before, t()]; })()' },
-    { id: 'before-closure-decl-conditional-var',
-      code: '(() => { const f = () => { try { return typeof M.groupBy; } catch (e) { return "T"; } }; '
-        + 'const before = f(); if (globalThis.Math) { var { Map: M } = globalThis; } return [before, f()]; })()' },
+        + 'const before = f(); if (globalThis.Math) { var { Map: M } = globalThis; } return [before, f()]; })()',
+    },
     // an INSTANCE-method key off a refused alias stays raw on the untaken path
-    { id: 'refused-instance-key-untaken-throw',
-      code: '(() => { function t(c) { let M; if (c) ({ Map: M } = globalThis); '
-        + 'try { return String(M.getOrInsert); } catch (e) { return "T"; } } return t(false); })()' },
+    { id: 'refused-instance-key-untaken-throw', code: '(() => { function t(c) { let M; if (c) ({ Map: M } = globalThis); '
+      + 'try { return String(M.getOrInsert); } catch (e) { return "T"; } } return t(false); })()' },
     // distinct same-name bindings in separate scopes: the PER-BINDING registry keeps them
     // independent - the clean binding narrows statically, the refused one stays raw
-    { id: 'same-name-bindings-collision',
-      code: '(() => { function a() { let M; ({ Map: M } = globalThis); return typeof M.groupBy; } '
-        + 'function b(c) { let M; if (c) ({ Map: M } = globalThis); try { return typeof M.groupBy; } catch (e) { return "T"; } } '
-        + 'return [a(), b(true), b(false)]; })()' },
+    { id: 'same-name-bindings-collision', code: '(() => { function a() { let M; ({ Map: M } = globalThis); return typeof M.groupBy; } '
+      + 'function b(c) { let M; if (c) ({ Map: M } = globalThis); try { return typeof M.groupBy; } catch (e) { return "T"; } } '
+      + 'return [a(), b(true), b(false)]; })()' },
     // ONE binding written from TWO different globals: a dirty binding - member reads stay raw
     // (its trust was refused), user-value flows and the value kind stay exact
-    { id: 'same-name-different-ctors-value',
-      code: '(() => { let M; ({ Map: M } = globalThis); ({ Promise: M } = globalThis); '
-        + 'M = { try: () => "U" }; return [typeof M, M.try()]; })()' },
+    { id: 'same-name-different-ctors-value', code: '(() => { let M; ({ Map: M } = globalThis); ({ Promise: M } = globalThis); '
+      + 'M = { try: () => "U" }; return [typeof M, M.try()]; })()' },
     // a write under a conditional EXPRESSION container (ternary branch / logical operand /
     // expression-body arrow) runs on one path even though its statement placement is
     // unconditional - flow-trust refused, member reads stay raw; TEST-position, sequence
     // and call-argument writes evaluate whenever the statement runs and keep the static narrow
-    { id: 'ternary-branch-write-both-paths',
-      code: '(() => { function t(c) { let M; c ? ({ Map: M } = globalThis) : 0; '
-        + 'try { return typeof M.groupBy; } catch (e) { return "T"; } } return [t(true), t(false)]; })()' },
-    { id: 'logical-and-write-both-paths',
-      code: '(() => { function t(c) { let M; c && ({ Map: M } = globalThis); '
-        + 'try { return typeof M.groupBy; } catch (e) { return "T"; } } return [t(true), t(false)]; })()' },
-    { id: 'logical-or-write-both-paths',
-      code: '(() => { function t(c) { let M; c || ({ Map: M } = globalThis); '
-        + 'try { return typeof M.groupBy; } catch (e) { return "T"; } } return [t(true), t(false)]; })()' },
-    { id: 'expression-body-arrow-write',
-      code: '(() => { let M; const w = () => ({ Map: M } = globalThis); '
-        + 'function t() { try { return typeof M.groupBy; } catch (e) { return "T"; } } return [t(), (w(), t())]; })()' },
-    { id: 'ternary-test-position-write-trusted',
-      code: '(() => { let M; (({ Map: M } = globalThis) ? 1 : 2); return typeof M.groupBy; })()' },
-    { id: 'sequence-write-trusted',
-      code: '(() => { let n = 0; let M; (n++, { Map: M } = globalThis); return [typeof M.groupBy, n]; })()' },
-    { id: 'call-argument-write-trusted',
-      code: '(() => { let M; String(({ Map: M } = globalThis)); return typeof M.groupBy; })()' },
+    { id: 'ternary-branch-write-both-paths', code: '(() => { function t(c) { let M; c ? ({ Map: M } = globalThis) : 0; '
+      + 'try { return typeof M.groupBy; } catch (e) { return "T"; } } return [t(true), t(false)]; })()' },
+    { id: 'logical-and-write-both-paths', code: '(() => { function t(c) { let M; c && ({ Map: M } = globalThis); '
+      + 'try { return typeof M.groupBy; } catch (e) { return "T"; } } return [t(true), t(false)]; })()' },
+    { id: 'logical-or-write-both-paths', code: '(() => { function t(c) { let M; c || ({ Map: M } = globalThis); '
+      + 'try { return typeof M.groupBy; } catch (e) { return "T"; } } return [t(true), t(false)]; })()' },
+    { id: 'expression-body-arrow-write', code: '(() => { let M; const w = () => ({ Map: M } = globalThis); '
+      + 'function t() { try { return typeof M.groupBy; } catch (e) { return "T"; } } return [t(), (w(), t())]; })()' },
+    {
+      id: 'ternary-test-position-write-trusted',
+      code: '(() => { let M; (({ Map: M } = globalThis) ? 1 : 2); return typeof M.groupBy; })()',
+    },
+    { id: 'sequence-write-trusted', code: '(() => { let n = 0; let M; (n++, { Map: M } = globalThis); return [typeof M.groupBy, n]; })()' },
+    { id: 'call-argument-write-trusted', code: '(() => { let M; String(({ Map: M } = globalThis)); return typeof M.groupBy; })()' },
     // duplicate `var`: a bare same-name redeclaration writes no value (babel records a phantom
     // violation; the binding may anchor on the bare declarator while the redeclaration carries
     // the global) - the narrow must survive both orders, and a redeclaration WITH init stays a
     // real write (user value wins)
-    { id: 'var-redecl-bare-after',
-      code: '(() => { var { Map: M } = globalThis; var M; return typeof M.groupBy; })()' },
-    { id: 'var-redecl-bare-before',
-      code: '(() => { var M; var { Map: M } = globalThis; return typeof M.groupBy; })()' },
-    { id: 'var-redecl-with-init-user-wins',
-      code: '(() => { var { Map: M } = globalThis; var M = { groupBy: () => "U" }; return M.groupBy(); })()' },
-    { id: 'var-redecl-before-conditional-raw',
-      code: '(() => { function t(c) { var M; if (c) { var { Map: M } = globalThis; } '
-        + 'try { return typeof M.groupBy; } catch (e) { return "T"; } } return [t(true), t(false)]; })()' },
+    { id: 'var-redecl-bare-after', code: '(() => { var { Map: M } = globalThis; var M; return typeof M.groupBy; })()' },
+    { id: 'var-redecl-bare-before', code: '(() => { var M; var { Map: M } = globalThis; return typeof M.groupBy; })()' },
+    {
+      id: 'var-redecl-with-init-user-wins',
+      code: '(() => { var { Map: M } = globalThis; var M = { groupBy: () => "U" }; return M.groupBy(); })()',
+    },
+    { id: 'var-redecl-before-conditional-raw', code: '(() => { function t(c) { var M; if (c) { var { Map: M } = globalThis; } '
+      + 'try { return typeof M.groupBy; } catch (e) { return "T"; } } return [t(true), t(false)]; })()' },
     // a conditional redeclaration SUPERSEDED by an unconditional one: the later decl dominates
     // every use after it, so the narrow follows it; user writes after the decl still win
-    { id: 'var-redecl-conditional-then-unconditional',
-      code: '(() => { if (globalThis.Math) { var { Promise: M } = globalThis; } '
-        + 'var { Map: M } = globalThis; return typeof M.groupBy; })()' },
-    { id: 'var-redecl-decl-then-user-write-wins',
-      code: '(() => { var { Map: M } = globalThis; M = { groupBy: () => "U" }; return M.groupBy(); })()' },
+    { id: 'var-redecl-conditional-then-unconditional', code: '(() => { if (globalThis.Math) { var { Promise: M } = globalThis; } '
+      + 'var { Map: M } = globalThis; return typeof M.groupBy; })()' },
+    {
+      id: 'var-redecl-decl-then-user-write-wins',
+      code: '(() => { var { Map: M } = globalThis; M = { groupBy: () => "U" }; return M.groupBy(); })()',
+    },
     // a same-named LOCAL alias in another function must not shadow a DIRECT global use: the
     // registration's existence is scope-bound, so the top-level read keeps its global narrow
-    { id: 'local-alias-not-shadowing-direct-global',
-      code: '(() => { function f(c) { let Map; if (c) ({ Map } = globalThis); '
-        + 'try { return typeof Map.groupBy; } catch (e) { return "T"; } } return [f(false), typeof globalThis.Map.groupBy]; })()' },
+    { id: 'local-alias-not-shadowing-direct-global', code: '(() => { function f(c) { let Map; if (c) ({ Map } = globalThis); '
+      + 'try { return typeof Map.groupBy; } catch (e) { return "T"; } } return [f(false), typeof globalThis.Map.groupBy]; })()' },
     // a class static block is a var-scope owner: a decl alias placed directly in it is
     // unconditional relative to the block and narrows inside; the binding never leaks outside
-    { id: 'static-block-alias-narrows-inside',
+    {
+      id: 'static-block-alias-narrows-inside',
       code: '(() => { let out; class C { static { var { Map: M } = globalThis; out = typeof M.groupBy; } } '
-        + 'void C; return out; })()' },
+        + 'void C; return out; })()',
+    },
     // `key in alias` reflection over a REFUSED alias stays a live check: the untaken path
     // throws, a user value reflects its own surface
-    { id: 'in-refused-untaken',
-      code: '(() => { function t(c) { let M; if (c) ({ Map: M } = globalThis); '
-        + 'try { return "groupBy" in M; } catch (e) { return "T"; } } return t(false); })()' },
-    { id: 'in-refused-reassigned-user',
-      code: '(() => { let M; ({ Map: M } = globalThis); M = { groupBy: 1 }; return ["groupBy" in M, "x" in M]; })()' },
-    { id: 'in-multi-ctor-user-reassigned',
-      code: '(() => { let M; ({ Map: M } = globalThis); ({ Promise: M } = globalThis); '
-        + 'M = { try: 1 }; return ["try" in M, "rand" in M]; })()' },
-    { id: 'in-unresolvable-key-raw',
-      code: '(() => { function t(c) { let M; if (c) ({ Map: M } = globalThis); '
-        + 'try { return "rand" in M; } catch (e) { return "T"; } } return [t(true), t(false)]; })()' },
+    { id: 'in-refused-untaken', code: '(() => { function t(c) { let M; if (c) ({ Map: M } = globalThis); '
+      + 'try { return "groupBy" in M; } catch (e) { return "T"; } } return t(false); })()' },
+    {
+      id: 'in-refused-reassigned-user',
+      code: '(() => { let M; ({ Map: M } = globalThis); M = { groupBy: 1 }; return ["groupBy" in M, "x" in M]; })()',
+    },
+    { id: 'in-multi-ctor-user-reassigned', code: '(() => { let M; ({ Map: M } = globalThis); ({ Promise: M } = globalThis); '
+      + 'M = { try: 1 }; return ["try" in M, "rand" in M]; })()' },
+    { id: 'in-unresolvable-key-raw', code: '(() => { function t(c) { let M; if (c) ({ Map: M } = globalThis); '
+      + 'try { return "rand" in M; } catch (e) { return "T"; } } return [t(true), t(false)]; })()' },
     // destructure FROM a refused alias stays raw: untaken throws on the destructure exactly
     // like untranspiled code, a user value reads its own member; caller args always win for a
     // param DEFAULT
-    { id: 'destructure-from-refused-untaken',
-      code: '(() => { function t(c) { let M; if (c) ({ Map: M } = globalThis); '
-        + 'try { const { groupBy } = M; return typeof groupBy; } catch (e) { return "T"; } } return t(false); })()' },
-    { id: 'destructure-from-refused-renamed-assignment',
-      code: '(() => { function t(c) { let M; if (c) ({ Map: M } = globalThis); let g; '
-        + 'try { ({ groupBy: g } = M); return typeof g; } catch (e) { return "T"; } } return t(false); })()' },
-    { id: 'destructure-from-refused-user-reassigned',
-      code: '(() => { let M; ({ Map: M } = globalThis); M = { groupBy: () => "U" }; '
-        + 'const { groupBy } = M; return groupBy(); })()' },
-    { id: 'destructure-from-multi-ctor-user-value',
-      code: '(() => { let M; ({ Map: M } = globalThis); ({ Promise: M } = globalThis); '
-        + 'M = { try: () => "U" }; const { try: tr } = M; return tr(); })()' },
-    { id: 'param-default-from-refused-untaken',
-      code: '(() => { function t(c) { let M; if (c) ({ Map: M } = globalThis); '
-        + 'function f({ groupBy } = M) { return typeof groupBy; } '
-        + 'try { return f(); } catch (e) { return "T"; } } return t(false); })()' },
-    { id: 'param-default-from-refused-caller-wins',
+    { id: 'destructure-from-refused-untaken', code: '(() => { function t(c) { let M; if (c) ({ Map: M } = globalThis); '
+      + 'try { const { groupBy } = M; return typeof groupBy; } catch (e) { return "T"; } } return t(false); })()' },
+    { id: 'destructure-from-refused-renamed-assignment', code: '(() => { function t(c) { let M; if (c) ({ Map: M } = globalThis); let g; '
+      + 'try { ({ groupBy: g } = M); return typeof g; } catch (e) { return "T"; } } return t(false); })()' },
+    { id: 'destructure-from-refused-user-reassigned', code: '(() => { let M; ({ Map: M } = globalThis); M = { groupBy: () => "U" }; '
+      + 'const { groupBy } = M; return groupBy(); })()' },
+    { id: 'destructure-from-multi-ctor-user-value', code: '(() => { let M; ({ Map: M } = globalThis); ({ Promise: M } = globalThis); '
+      + 'M = { try: () => "U" }; const { try: tr } = M; return tr(); })()' },
+    { id: 'param-default-from-refused-untaken', code: '(() => { function t(c) { let M; if (c) ({ Map: M } = globalThis); '
+      + 'function f({ groupBy } = M) { return typeof groupBy; } '
+      + 'try { return f(); } catch (e) { return "T"; } } return t(false); })()' },
+    {
+      id: 'param-default-from-refused-caller-wins',
       code: '(() => { let M; ({ Map: M } = globalThis); function f({ groupBy } = M) { return groupBy; } '
-        + 'return [typeof f(), f({ groupBy: "C" })]; })()' },
-    { id: 'param-default-from-refused-user-reassigned',
-      code: '(() => { let M; ({ Map: M } = globalThis); M = { groupBy: () => "U" }; '
-        + 'function f({ groupBy } = M) { return groupBy(); } return f(); })()' },
+        + 'return [typeof f(), f({ groupBy: "C" })]; })()',
+    },
+    { id: 'param-default-from-refused-user-reassigned', code: '(() => { let M; ({ Map: M } = globalThis); M = { groupBy: () => "U" }; '
+      + 'function f({ groupBy } = M) { return groupBy(); } return f(); })()' },
     // extraction whose use runs BEFORE the trusted write (an earlier-defined closure) stays
     // raw - a pre-write read throws exactly like the untranspiled destructure; the dominance
     // gate keeps every static channel (hint, lazy write resolution, flat-static plan) off it
-    { id: 'extraction-before-closure-guarded',
+    {
+      id: 'extraction-before-closure-guarded',
       code: '(() => { let M; const f = () => { try { const { groupBy } = M; return typeof groupBy; } '
-        + 'catch (e) { return "T"; } }; const before = f(); ({ Map: M } = globalThis); return [before, f()]; })()' },
-    { id: 'extraction-same-scope-before-write',
-      code: '(() => { let M; let before; try { const { groupBy } = M; before = typeof groupBy; } '
-        + 'catch (e) { before = "T"; } ({ Map: M } = globalThis); const { groupBy } = M; return [before, typeof groupBy]; })()' },
+        + 'catch (e) { return "T"; } }; const before = f(); ({ Map: M } = globalThis); return [before, f()]; })()',
+    },
+    { id: 'extraction-same-scope-before-write', code: '(() => { let M; let before; try { const { groupBy } = M; before = typeof groupBy; } '
+      + 'catch (e) { before = "T"; } ({ Map: M } = globalThis); const { groupBy } = M; return [before, typeof groupBy]; })()' },
     // an SE-bearing init on a refused-alias destructure stays raw - order-exact: the SE runs
     // once, in native init-first order, even when the destructure read throws
-    { id: 'extraction-seq-init-se-sole',
-      code: '(() => { let n = 0; function t(c) { let M; if (c) ({ Map: M } = globalThis); '
-        + 'try { const { groupBy } = (n++, M); return [typeof groupBy, n]; } catch (e) { return ["T", n]; } } '
-        + 'return [t(true), t(false)]; })()' },
-    { id: 'extraction-seq-init-se-sole-assignment',
+    { id: 'extraction-seq-init-se-sole', code: '(() => { let n = 0; function t(c) { let M; if (c) ({ Map: M } = globalThis); '
+      + 'try { const { groupBy } = (n++, M); return [typeof groupBy, n]; } catch (e) { return ["T", n]; } } '
+      + 'return [t(true), t(false)]; })()' },
+    {
+      id: 'extraction-seq-init-se-sole-assignment',
       code: '(() => { let n = 0; function t(c) { let M; if (c) ({ Map: M } = globalThis); let g; '
         + 'try { ({ groupBy: g } = (n++, M)); return [typeof g, n]; } catch (e) { return ["T", n]; } } '
-        + 'return [t(true), t(false)]; })()' },
+        + 'return [t(true), t(false)]; })()',
+    },
     // ... and the VALUE-CONSUMING twin: the expression's value is natively the RHS object,
     // which the render must preserve (`(g = <narrow>, M)`)
-    { id: 'extraction-seq-init-se-sole-assignment-value',
+    {
+      id: 'extraction-seq-init-se-sole-assignment-value',
       code: '(() => { let n = 0; function t(c) { let M; if (c) ({ Map: M } = globalThis); let g; '
         + 'try { const v = ({ groupBy: g } = (n++, M)); return [typeof g, n, v === M]; } catch (e) { return ["T", n, null]; } } '
-        + 'return [t(true), t(false)]; })()' },
-    { id: 'extraction-seq-init-se-multi-order',
-      code: '(() => { let n = 0; function t(c) { let M; if (c) ({ Map: M } = globalThis); '
-        + 'try { const { rand, other } = (n++, M); return [typeof rand, typeof other, n]; } catch (e) { return ["T", n]; } } '
-        + 'return [t(true), t(false)]; })()' },
+        + 'return [t(true), t(false)]; })()',
+    },
+    { id: 'extraction-seq-init-se-multi-order', code: '(() => { let n = 0; function t(c) { let M; if (c) ({ Map: M } = globalThis); '
+      + 'try { const { rand, other } = (n++, M); return [typeof rand, typeof other, n]; } catch (e) { return ["T", n]; } } '
+      + 'return [t(true), t(false)]; })()' },
   ];
   for (const c of REFUSED_NATIVE) {
     yield { ...snippet(`assign-alias-reassign/${ c.id }`, c.code), strip: false, ts: !!c.ts };
@@ -7643,8 +8417,11 @@ function * generateAssignAliasReassign() {
     // a user value whose method READS `this`: the guard puts the raw read in CALLEE position, where
     // a bare member would be invoked with `this === undefined`. every other user-value row answers
     // the same on both spellings, so this is the one that sees the rebind
-    { id: 'user-value-this', pre: 'if (c) ',
-      post: 'M = { tag: "U", groupBy() { return { get: () => this.tag }; }, get() { return this.tag; } };' },
+    {
+      id: 'user-value-this',
+      pre: 'if (c) ',
+      post: 'M = { tag: "U", groupBy() { return { get: () => this.tag }; }, get() { return this.tag; } };',
+    },
   ];
   for (const write of NARROW_WRITES) {
     for (const read of NARROW_READS) {
@@ -7678,16 +8455,24 @@ function * generateAssignAliasReassign() {
 // stripped: the sound bail keeps the raw `Array[K]`, which the stripped realm's absent statics throw on
 function * generateClosureReassignedKey() {
   const CASES = [
-    { id: 'after-def-write',
-      body: 'let K = "from"; const f = s => Array[K](s); const a = f("ab").length; K = "of"; const b = f("ab").length; return a + "|" + b;' },
-    { id: 'dead-init-plus-after',
-      body: 'let K = "of"; K = "from"; const f = s => Array[K](s); const a = f("ab").length; K = "of"; const b = f("ab").length; return a + "|" + b;' },
-    { id: 'nested-closure',
-      body: 'let K = "from"; const outer = () => s => Array[K](s); const g = outer(); const a = g("ab").length; K = "of"; const b = outer()("ab").length; return a + "|" + b;' },
+    {
+      id: 'after-def-write',
+      body: 'let K = "from"; const f = s => Array[K](s); const a = f("ab").length; K = "of"; const b = f("ab").length; return a + "|" + b;',
+    },
+    {
+      id: 'dead-init-plus-after',
+      body: 'let K = "of"; K = "from"; const f = s => Array[K](s); const a = f("ab").length; K = "of"; const b = f("ab").length; return a + "|" + b;',
+    },
+    {
+      id: 'nested-closure',
+      body: 'let K = "from"; const outer = () => s => Array[K](s); const g = outer(); const a = g("ab").length; K = "of"; const b = outer()("ab").length; return a + "|" + b;',
+    },
     // a single write with NO reassignment after the closure definition IS the uniquely observed value
     // - pure still folds it; the native and folded results must agree (guards against over-bailing)
-    { id: 'no-after-write-resolves',
-      body: 'let K = "from"; const f = s => Array[K](s); const a = f("ab").length; const b = f("cd").length; return a + "|" + b;' },
+    {
+      id: 'no-after-write-resolves',
+      body: 'let K = "from"; const f = s => Array[K](s); const a = f("ab").length; const b = f("cd").length; return a + "|" + b;',
+    },
   ];
   for (const c of CASES) {
     yield { ...snippet(`closure-reassigned-key/${ c.id }`, `(() => { ${ c.body } })()`), strip: false };
@@ -7767,16 +8552,26 @@ function * generateReassignedCallableSlot() {
   // each host builds a class / object whose `rows` slot returns an array, plus `read()` calling
   // the polyfilled method on the result. `write` is spliced in as the reassignment channel
   const HOSTS = [
-    { id: 'instance-method',
-      build: write => `class C { rows() { return [1, 2]; } poison() { ${ write('this.rows') } } read() { return this.rows().at(0); } } const h = new C();` },
-    { id: 'static-method',
-      build: write => `class C { static rows() { return [1, 2]; } static poison() { ${ write('C.rows') } } static read() { return C.rows().at(0); } } const h = C;` },
-    { id: 'fn-field',
-      build: write => `class C { rows = () => [1, 2]; poison() { ${ write('this.rows') } } read() { return this.rows().at(0); } } const h = new C();` },
-    { id: 'object-shorthand',
-      build: write => `const h = { rows() { return [1, 2]; }, poison() { ${ write('h.rows') } }, read() { return h.rows().at(0); } };` },
-    { id: 'object-fn-prop',
-      build: write => `const h = { rows: () => [1, 2], poison() { ${ write('h.rows') } }, read() { return h.rows().at(0); } };` },
+    {
+      id: 'instance-method',
+      build: write => `class C { rows() { return [1, 2]; } poison() { ${ write('this.rows') } } read() { return this.rows().at(0); } } const h = new C();`,
+    },
+    {
+      id: 'static-method',
+      build: write => `class C { static rows() { return [1, 2]; } static poison() { ${ write('C.rows') } } static read() { return C.rows().at(0); } } const h = C;`,
+    },
+    {
+      id: 'fn-field',
+      build: write => `class C { rows = () => [1, 2]; poison() { ${ write('this.rows') } } read() { return this.rows().at(0); } } const h = new C();`,
+    },
+    {
+      id: 'object-shorthand',
+      build: write => `const h = { rows() { return [1, 2]; }, poison() { ${ write('h.rows') } }, read() { return h.rows().at(0); } };`,
+    },
+    {
+      id: 'object-fn-prop',
+      build: write => `const h = { rows: () => [1, 2], poison() { ${ write('h.rows') } }, read() { return h.rows().at(0); } };`,
+    },
   ];
   // a write channel returns the statement that installs the foreign-family replacement
   const WRITERS = [
@@ -7810,23 +8605,29 @@ function * generateReassignedCallableSlot() {
   // SUBCLASS writing the inherited slot. both must degrade the narrow just like an own-body write
   const BASE_WITH_READ = 'class B { rows() { return [1, 2]; } read() { return this.rows().at(0); } }';
   const EXTERNAL = [
-    { id: 'alias-of-binding',
-      code: '(() => { class C { static rows() { return [1, 2]; } static read() { return C.rows().at(0); } } const D = C; D.rows = () => "text"; return C.read(); })()' },
-    { id: 'alias-no-write',
-      code: '(() => { class C { static rows() { return [1, 2]; } static read() { return C.rows().at(0); } } const D = C; return [C.read(), typeof D]; })()' },
-    { id: 'subclass-writes-inherited',
-      code: `(() => { ${ BASE_WITH_READ } class S extends B { poison() { this.rows = () => "text"; } }`
-        + ' const s = new S(); s.poison(); return s.read(); })()' },
-    { id: 'subclass-no-write',
-      code: `(() => { ${ BASE_WITH_READ } class S extends B { tag() { return "s"; } }`
-        + ' const s = new S(); return [s.read(), s.tag()]; })()' },
+    {
+      id: 'alias-of-binding',
+      code: '(() => { class C { static rows() { return [1, 2]; } static read() { return C.rows().at(0); } } const D = C; D.rows = () => "text"; return C.read(); })()',
+    },
+    {
+      id: 'alias-no-write',
+      code: '(() => { class C { static rows() { return [1, 2]; } static read() { return C.rows().at(0); } } const D = C; return [C.read(), typeof D]; })()',
+    },
+    { id: 'subclass-writes-inherited', code: `(() => { ${ BASE_WITH_READ } class S extends B { poison() { this.rows = () => "text"; } }`
+      + ' const s = new S(); s.poison(); return s.read(); })()' },
+    { id: 'subclass-no-write', code: `(() => { ${ BASE_WITH_READ } class S extends B { tag() { return "s"; } }`
+      + ' const s = new S(); return [s.read(), s.tag()]; })()' },
     // a PRIVATE method has no writable slot at all - nothing can replace it, narrow stays
-    { id: 'private-method-sealed',
-      code: '(() => { class C { #rows() { return [1, 2]; } read() { return this.#rows().includes(1); } } return new C().read(); })()' },
+    {
+      id: 'private-method-sealed',
+      code: '(() => { class C { #rows() { return [1, 2]; } read() { return this.#rows().includes(1); } } return new C().read(); })()',
+    },
     // a PRIVATE FIELD read (`this.#x`) is skipped as a polyfill candidate on both parsers - the
     // member-meta builder must recognise the private-name property under either spelling
-    { id: 'private-field-read',
-      code: '(() => { class C { #rows = [1, 2, 3]; read() { return this.#rows.at(-1); } } return new C().read(); })()' },
+    {
+      id: 'private-field-read',
+      code: '(() => { class C { #rows = [1, 2, 3]; read() { return this.#rows.at(-1); } } return new C().read(); })()',
+    },
   ];
   for (const c of EXTERNAL) yield { ...snippet(`reassigned-callable-slot/${ c.id }`, c.code), strip: true };
 }
@@ -7843,12 +8644,16 @@ function * generateSpreadShiftedSlot() {
   const PATTERNS = [
     { id: 'array', shifted: 'const [, , , A] = [...tail, Map];', exact: 'const [, A] = [Object, Map];' },
     { id: 'object-key', shifted: 'const { x: [, , , A] } = { x: [...tail, Map] };', exact: 'const { x: [, A] } = { x: [Object, Map] };' },
-    { id: 'computed-key',
+    {
+      id: 'computed-key',
       shifted: 'const k = "x"; const { [k]: [, , , A] } = { x: [...tail, Map] };',
-      exact: 'const k = "x"; const { [k]: [, A] } = { x: [Object, Map] };' },
-    { id: 'nested-deep',
+      exact: 'const k = "x"; const { [k]: [, A] } = { x: [Object, Map] };',
+    },
+    {
+      id: 'nested-deep',
       shifted: 'const { x: { y: [, , , A] } } = { x: { y: [...tail, Map] } };',
-      exact: 'const { x: { y: [, A] } } = { x: { y: [Object, Map] } };' },
+      exact: 'const { x: { y: [, A] } } = { x: { y: [Object, Map] } };',
+    },
   ];
   for (const pattern of PATTERNS) {
     yield { ...snippet(`spread-shifted-slot/${ pattern.id }/shifted`, `(() => { ${ TAIL } ${ pattern.shifted } ${ OBSERVE } })()`) };
@@ -7865,22 +8670,18 @@ function * generateTypeParamBindingTs() {
   const CASES = [
     // a SPREAD contributes an unknown number of values, so `second` is not the trailing argument:
     // the call returns "b", while the shifted binding would claim `number[]`
-    { id: 'spread-shifted-binding',
-      code: '(() => { function pick<T>(first: unknown, second: T): T { return second; }'
-        + ' const words = ["a", "b"]; const nums = [1, 2]; return pick(...words, nums).at(0); })()' },
+    { id: 'spread-shifted-binding', code: '(() => { function pick<T>(first: unknown, second: T): T { return second; }'
+      + ' const words = ["a", "b"]; const nums = [1, 2]; return pick(...words, nums).at(0); })()' },
     // no spread: the pairing is exact and the narrow is legitimate (control)
-    { id: 'exact-binding',
-      code: '(() => { function pick<T>(first: unknown, second: T): T { return second; }'
-        + ' const nums = [1, 2]; return pick("a", nums).at(0); })()' },
+    { id: 'exact-binding', code: '(() => { function pick<T>(first: unknown, second: T): T { return second; }'
+      + ' const nums = [1, 2]; return pick("a", nums).at(0); })()' },
     // `infer U extends string` binds U only when the check is ESTABLISHED. `object` is merely
     // POSSIBLY assignable, so the false branch wins and the value is the string it returns
-    { id: 'unestablished-constraint',
-      code: '(() => { function make<T>(x: T): T extends Array<infer U extends string> ? number[] : string'
-        + ' { return "text" as any; } return make({} as object).at(0); })()' },
+    { id: 'unestablished-constraint', code: '(() => { function make<T>(x: T): T extends Array<infer U extends string> ? number[] : string'
+      + ' { return "text" as any; } return make({} as object).at(0); })()' },
     // the check IS established here, so the true branch and its narrow are legitimate (control)
-    { id: 'established-constraint',
-      code: '(() => { function make<T>(x: T): T extends Array<infer U extends string> ? U[] : string'
-        + ' { return ["a"] as any; } return make(["a"] as string[]).includes("a"); })()' },
+    { id: 'established-constraint', code: '(() => { function make<T>(x: T): T extends Array<infer U extends string> ? U[] : string'
+      + ' { return ["a"] as any; } return make(["a"] as string[]).includes("a"); })()' },
   ];
   for (const c of CASES) yield { ...snippet(`type-param-binding-ts/${ c.id }`, c.code), ts: true, strip: true };
 }
@@ -7893,18 +8694,25 @@ function * generateTypeParamBindingTs() {
 // resolver changes its verdict with the spelling while the value does not
 function * generateCallableIntersectionTs() {
   const CASES = [
-    { id: 'array-first-string-value',
-      code: '(() => { const f = (() => "text") as ((() => string[]) & (() => string)); return f().at(0); })()' },
-    { id: 'string-first-string-value',
-      code: '(() => { const f = (() => "text") as ((() => string) & (() => string[])); return f().at(0); })()' },
-    { id: 'array-first-array-value',
-      code: '(() => { const f = (() => ["a", "b"]) as ((() => string[]) & (() => string)); return f().at(0); })()' },
-    { id: 'string-first-array-value',
-      code: '(() => { const f = (() => ["a", "b"]) as ((() => string) & (() => string[])); return f().at(0); })()' },
+    {
+      id: 'array-first-string-value',
+      code: '(() => { const f = (() => "text") as ((() => string[]) & (() => string)); return f().at(0); })()',
+    },
+    {
+      id: 'string-first-string-value',
+      code: '(() => { const f = (() => "text") as ((() => string) & (() => string[])); return f().at(0); })()',
+    },
+    {
+      id: 'array-first-array-value',
+      code: '(() => { const f = (() => ["a", "b"]) as ((() => string[]) & (() => string)); return f().at(0); })()',
+    },
+    {
+      id: 'string-first-array-value',
+      code: '(() => { const f = (() => ["a", "b"]) as ((() => string) & (() => string[])); return f().at(0); })()',
+    },
     // an intersection whose members AGREE is a legitimate narrow - the control that keeps the
     // widening from being asserted as unconditional
-    { id: 'agreeing-members',
-      code: '(() => { const f = (() => "text") as ((() => string) & (() => string)); return f().at(0); })()' },
+    { id: 'agreeing-members', code: '(() => { const f = (() => "text") as ((() => string) & (() => string)); return f().at(0); })()' },
   ];
   for (const c of CASES) yield { ...snippet(`callable-intersection-ts/${ c.id }`, c.code), ts: true, strip: true };
 }
@@ -7925,10 +8733,8 @@ function * generateDeferredWriteNarrow() {
     { id: 'uncalled-writer', code: `let data = [1, 2]; ${ READ } function never() { data = "text"; }` },
     { id: 'no-writer', code: `let data = [1, 2]; ${ READ }` },
     // the same deferred write reaching a binding introduced by a PATTERN rather than a declarator
-    { id: 'destructured-target',
-      code: `let [data] = [[1, 2]]; fill(); ${ READ } function fill() { data = "text"; }` },
-    { id: 'destructured-uncalled',
-      code: `let [data] = [[1, 2]]; ${ READ } function never() { data = "text"; }` },
+    { id: 'destructured-target', code: `let [data] = [[1, 2]]; fill(); ${ READ } function fill() { data = "text"; }` },
+    { id: 'destructured-uncalled', code: `let [data] = [[1, 2]]; ${ READ } function never() { data = "text"; }` },
   ];
   for (const c of CHANNELS) yield { ...snippet(`deferred-write-narrow/${ c.id }`, `(() => { ${ c.code } })()`), strip: true };
 }
@@ -7942,14 +8748,19 @@ function * generateUnpluginDestructureEmit() {
   const CASES = [
     // a preserved sibling holding an ArrayPattern-wrapped nested proxy destructure - a
     // sibling-walk double-claim crashed the transform (parse/run failure the three-way run surfaces)
-    { id: 'sibling-array-pattern',
+    {
+      id: 'sibling-array-pattern',
       code: '(() => { const { Array: { from } } = globalThis, val = (function () {'
-        + ' const [{ Array: { of } }] = [globalThis]; return of; })(); return [typeof from, typeof val]; })()', strip: false },
+        + ' const [{ Array: { of } }] = [globalThis]; return of; })(); return [typeof from, typeof val]; })()',
+      strip: false,
+    },
     // a symbol-iterator default whose instance call must stay polyfilled - a native leak throws on
     // the stripped realm (the trailing-comma / dead-fallback-conditional shapes are parity-only,
     // locked by fixtures rather than this value oracle)
-    { id: 'symbol-iterator-default',
-      code: '(() => { const { Array: { from }, [Symbol.iterator]: it = [10, 20].at(-1) } = globalThis; return [typeof from, it]; })()' },
+    {
+      id: 'symbol-iterator-default',
+      code: '(() => { const { Array: { from }, [Symbol.iterator]: it = [10, 20].at(-1) } = globalThis; return [typeof from, it]; })()',
+    },
   ];
   for (const c of CASES) yield { ...snippet(`unplugin-destructure-emit/${ c.id }`, c.code), strip: c.strip ?? true };
 }
@@ -7962,19 +8773,29 @@ function * generateUnpluginDestructureEmit() {
 function * generateUnionHopFoldTs() {
   const CASES = [
     // the value matches the STRING branch while the array branch resolves first
-    { id: 'call-return-divergent',
-      code: '(() => { const d: { make(): { rows: number[] } } | { make(): { rows: string } } = { make: () => ({ rows: "text" }) }; return d.make().rows.at(0); })()' },
-    { id: 'member-divergent',
-      code: '(() => { const d: { item: { rows: number[] } } | { item: { rows: string } } = { item: { rows: "text" } }; return d.item.rows.at(0); })()' },
+    {
+      id: 'call-return-divergent',
+      code: '(() => { const d: { make(): { rows: number[] } } | { make(): { rows: string } } = { make: () => ({ rows: "text" }) }; return d.make().rows.at(0); })()',
+    },
+    {
+      id: 'member-divergent',
+      code: '(() => { const d: { item: { rows: number[] } } | { item: { rows: string } } = { item: { rows: "text" } }; return d.item.rows.at(0); })()',
+    },
     // both branches are ARRAYS differing only in element type - the narrow is entitled
-    { id: 'call-return-convergent',
-      code: '(() => { const d: { make(): number[] } | { make(): string[] } = { make: () => ["a"] }; return d.make().includes("a"); })()' },
-    { id: 'member-convergent',
-      code: '(() => { const d: { item: number[] } | { item: string[] } = { item: ["a"] }; return d.item.at(0); })()' },
+    {
+      id: 'call-return-convergent',
+      code: '(() => { const d: { make(): number[] } | { make(): string[] } = { make: () => ["a"] }; return d.make().includes("a"); })()',
+    },
+    {
+      id: 'member-convergent',
+      code: '(() => { const d: { item: number[] } | { item: string[] } = { item: ["a"] }; return d.item.at(0); })()',
+    },
     // a union of METHODS whose returns are the same family resolves; differing families degrade.
     // both signatures collapse to `Function` under a runtime resolve, so only the RETURN separates them
-    { id: 'signature-family-divergent',
-      code: '(() => { const d: { go(): number[] } | { go(): string } = { go: () => "text" }; return d.go().at(0); })()' },
+    {
+      id: 'signature-family-divergent',
+      code: '(() => { const d: { go(): number[] } | { go(): string } = { go: () => "text" }; return d.go().at(0); })()',
+    },
   ];
   for (const c of CASES) yield { ...snippet(`union-hop-fold-ts/${ c.id }`, c.code), ts: true, strip: true };
 }
@@ -7988,27 +8809,38 @@ function * generateUnionHopFoldTs() {
 // (`g.Object.missing`) on both sides
 function * generateSynthSwapPureCtorReRead() {
   const CASES = [
-    { id: 'pure-ctor-leaf',
-      code: '(() => { function f({ groupBy, other } = globalThis.Map) { return [typeof groupBy, typeof other]; } return f(); })()' },
-    { id: 'alias-pure-ctor-leaf',
-      code: '(() => { const g = globalThis; function f({ groupBy, other } = g.Map) { return [typeof groupBy, typeof other]; } return f(); })()' },
-    { id: 'alias-nonpure-leaf-keeps-alias',
-      code: '(() => { const g = globalThis; function f({ fromEntries, missing } = g.Object) { return [typeof fromEntries, typeof missing]; } return f(); })()' },
-    { id: 'iife-arg-pure-ctor-leaf',
-      code: '(() => (({ groupBy, other } = globalThis.Map) => [typeof groupBy, typeof other])())()' },
+    {
+      id: 'pure-ctor-leaf',
+      code: '(() => { function f({ groupBy, other } = globalThis.Map) { return [typeof groupBy, typeof other]; } return f(); })()',
+    },
+    {
+      id: 'alias-pure-ctor-leaf',
+      code: '(() => { const g = globalThis; function f({ groupBy, other } = g.Map) { return [typeof groupBy, typeof other]; } return f(); })()',
+    },
+    {
+      id: 'alias-nonpure-leaf-keeps-alias',
+      code: '(() => { const g = globalThis; function f({ fromEntries, missing } = g.Object) { return [typeof fromEntries, typeof missing]; } return f(); })()',
+    },
+    { id: 'iife-arg-pure-ctor-leaf', code: '(() => (({ groupBy, other } = globalThis.Map) => [typeof groupBy, typeof other])())()' },
     // MEMOIZED re-read (SE receiver): the buried leaf-key SE must survive the pure-ctor
     // whole-swap and run exactly once - a memo arg that folds the key without harvesting
     // drops the increment (runtime-visible: e stays 0)
-    { id: 'memo-leafkey-se-pure-ctor',
-      code: '(() => { let e = 0; function f({ groupBy, other } = globalThis[(e++, "Map")]) { return [typeof groupBy, typeof other, e]; } return f(); })()' },
+    {
+      id: 'memo-leafkey-se-pure-ctor',
+      code: '(() => { let e = 0; function f({ groupBy, other } = globalThis[(e++, "Map")]) { return [typeof groupBy, typeof other, e]; } return f(); })()',
+    },
     // seq-prefixed memo receiver: both emitters must agree on the whole-swap target
     // (`(n++, _Map)`), not fall to per-emitter fallbacks
-    { id: 'memo-seq-prefix-pure-ctor',
-      code: '(() => { let n = 0; function f({ groupBy, other } = (n++, globalThis.Map) || null) { return [typeof groupBy, typeof other, n]; } return f(); })()' },
+    {
+      id: 'memo-seq-prefix-pure-ctor',
+      code: '(() => { let n = 0; function f({ groupBy, other } = (n++, globalThis.Map) || null) { return [typeof groupBy, typeof other, n]; } return f(); })()',
+    },
     // an SE-bearing chain-root call must survive the whole-swap (run exactly once, ahead of
     // the binding) - dropping it is runtime-visible (n stays 0)
-    { id: 'memo-se-call-root-pure-ctor',
-      code: '(() => { let n = 0; function f({ groupBy, other } = (() => (n++, globalThis))().Map) { return [typeof groupBy, typeof other, n]; } return f(); })()' },
+    {
+      id: 'memo-se-call-root-pure-ctor',
+      code: '(() => { let n = 0; function f({ groupBy, other } = (() => (n++, globalThis))().Map) { return [typeof groupBy, typeof other, n]; } return f(); })()',
+    },
   ];
   for (const c of CASES) yield { ...snippet(`synth-swap-pure-ctor-reread/${ c.id }`, c.code), strip: true };
 }
@@ -8019,12 +8851,15 @@ function * generateSynthSwapPureCtorReRead() {
 // substitution - a leaked raw `globalThis` dies in the stripped realm (the binding is deleted)
 function * generateFlattenRebuiltInit() {
   const CASES = [
-    { id: 'nested-rebuilt',
-      code: '(() => { const { from, deep: { other } } = globalThis.Array; return [typeof from, typeof other]; })()' },
-    { id: 'logical-init',
-      code: '(() => { const { of, nested: { more } } = globalThis.Array || null; return [typeof of, typeof more]; })()' },
-    { id: 'symbol-iter-sibling-default',
-      code: '(() => { const { isArray, [Symbol.iterator]: { x = [1].at(0) } } = globalThis.Array; return [typeof isArray, x]; })()' },
+    { id: 'nested-rebuilt', code: '(() => { const { from, deep: { other } } = globalThis.Array; return [typeof from, typeof other]; })()' },
+    {
+      id: 'logical-init',
+      code: '(() => { const { of, nested: { more } } = globalThis.Array || null; return [typeof of, typeof more]; })()',
+    },
+    {
+      id: 'symbol-iter-sibling-default',
+      code: '(() => { const { isArray, [Symbol.iterator]: { x = [1].at(0) } } = globalThis.Array; return [typeof isArray, x]; })()',
+    },
   ];
   for (const c of CASES) yield { ...snippet(`flatten-rebuilt-init/${ c.id }`, c.code), strip: true };
 }
@@ -8036,18 +8871,26 @@ function * generateFlattenRebuiltInit() {
 // dies, the extraction substitutes the pure binding)
 function * generateThisStaticDestructure() {
   const CASES = [
-    { id: 'basic-from',
-      code: '(() => { class C extends Array { static m() { const { from } = this; return from([7]).length; } } return C.m(); })()' },
-    { id: 'renamed-groupby',
-      code: '(() => { class C extends Map { static m() { const { groupBy: g } = this; return typeof g; } } return C.m(); })()' },
+    {
+      id: 'basic-from',
+      code: '(() => { class C extends Array { static m() { const { from } = this; return from([7]).length; } } return C.m(); })()',
+    },
+    {
+      id: 'renamed-groupby',
+      code: '(() => { class C extends Map { static m() { const { groupBy: g } = this; return typeof g; } } return C.m(); })()',
+    },
     // the `this` PARAM-DEFAULT synth: pre-fix pure lost the inherited static through the
     // extends swap even in a full environment
-    { id: 'param-default-this',
-      code: '(() => { class C extends Map { static m({ groupBy: g } = this) { return typeof g; } } return C.m(); })()' },
+    {
+      id: 'param-default-this',
+      code: '(() => { class C extends Map { static m({ groupBy: g } = this) { return typeof g; } } return C.m(); })()',
+    },
     // sibling declarators: the first declarator's split must not derail (or crash on) the
     // second `this` read's stale re-visit
-    { id: 'two-declarators',
-      code: '(() => { class C extends Map { static m() { const { groupBy: g } = this, { keyOf } = this; return [typeof g, typeof keyOf]; } } return C.m(); })()' },
+    {
+      id: 'two-declarators',
+      code: '(() => { class C extends Map { static m() { const { groupBy: g } = this, { keyOf } = this; return [typeof g, typeof keyOf]; } } return C.m(); })()',
+    },
   ];
   for (const c of CASES) yield { ...snippet(`this-static-destructure/${ c.id }`, c.code), strip: true };
 }
@@ -8064,54 +8907,65 @@ function * generateThisStaticDestructure() {
 // on the stale path while narrowing the folded call's return type
 function * generateSeSplitNativeCtorAlias() {
   const CASES = [
-    { id: 'unconditional-array-from',
-      code: '(() => { let A; (0, ({ Array: A } = globalThis)); return A.from([1, 2, 3]).length; })()' },
-    { id: 'unconditional-object-from-entries',
-      code: '(() => { let O; (0, ({ Object: O } = globalThis)); return O.fromEntries([["k", 7]]).k; })()' },
-    { id: 'unconditional-array-from-chain',
-      code: '(() => { let A; (0, ({ Array: A } = globalThis)); return A.from([4, 5]).at(-1); })()' },
-    { id: 'conditional-array-from-native',
-      code: '(() => { let A; if (Math.random() > 2) { (0, ({ Array: A } = globalThis)); } try { return A.from([6])[0]; } catch (e) { return "throws"; } })()' },
+    { id: 'unconditional-array-from', code: '(() => { let A; (0, ({ Array: A } = globalThis)); return A.from([1, 2, 3]).length; })()' },
+    {
+      id: 'unconditional-object-from-entries',
+      code: '(() => { let O; (0, ({ Object: O } = globalThis)); return O.fromEntries([["k", 7]]).k; })()',
+    },
+    { id: 'unconditional-array-from-chain', code: '(() => { let A; (0, ({ Array: A } = globalThis)); return A.from([4, 5]).at(-1); })()' },
+    {
+      id: 'conditional-array-from-native',
+      code: '(() => { let A; if (Math.random() > 2) { (0, ({ Array: A } = globalThis)); } try { return A.from([6])[0]; } catch (e) { return "throws"; } })()',
+    },
   ];
   for (const c of CASES) yield snippet(`se-split-native-ctor/${ c.id }`, c.code);
 }
 
 function * generateSymbolAliasShadow() {
   const CASES = [
-    { id: 'shadowed-identifier',
-      code: '(() => { const { iterator } = Symbol; const outer = typeof [][iterator]; '
-        + 'const inner = (() => { const Symbol = { iterator: 0 }; const { iterator } = Symbol; return [7][iterator]; })(); '
-        + 'return [outer, inner]; })()' },
+    { id: 'shadowed-identifier', code: '(() => { const { iterator } = Symbol; const outer = typeof [][iterator]; '
+      + 'const inner = (() => { const Symbol = { iterator: 0 }; const { iterator } = Symbol; return [7][iterator]; })(); '
+      + 'return [outer, inner]; })()' },
     // a binary init can never be the global object: the alias must not register, the member
     // read stays native and keeps its TypeError
-    { id: 'binary-init-throws',
-      code: '(() => { var { Map: M } = globalThis > 0; try { return typeof M.groupBy; } catch (e) { return "throws"; } })()' },
+    {
+      id: 'binary-init-throws',
+      code: '(() => { var { Map: M } = globalThis > 0; try { return typeof M.groupBy; } catch (e) { return "throws"; } })()',
+    },
     // a MIXED ternary init through the flat name-keyed collision must keep the shim
     // branch's value; a reversed `||` yields its truthy LEFT operand, so the member read
     // keeps the native TypeError
-    { id: 'mixed-ternary-symbol',
-      code: '(() => { const { iterator } = Symbol; const probe = typeof [][iterator]; '
-        + 'const inner = (() => { const c = Math.random() > 2; const { iterator } = c ? Symbol : { iterator: 0 }; return [7][iterator]; })(); '
-        + 'return [probe, inner]; })()' },
-    { id: 'reversed-or-global',
-      code: '(() => { const fake = { Map: null }; var { Map: M } = fake || globalThis; try { M.groupBy([1], (x) => x); return "no-throw"; } catch (e) { return "throws"; } })()' },
+    { id: 'mixed-ternary-symbol', code: '(() => { const { iterator } = Symbol; const probe = typeof [][iterator]; '
+      + 'const inner = (() => { const c = Math.random() > 2; const { iterator } = c ? Symbol : { iterator: 0 }; return [7][iterator]; })(); '
+      + 'return [probe, inner]; })()' },
+    {
+      id: 'reversed-or-global',
+      code: '(() => { const fake = { Map: null }; var { Map: M } = fake || globalThis; try { M.groupBy([1], (x) => x); return "no-throw"; } catch (e) { return "throws"; } })()',
+    },
     // a conditionally-executed aliasing write registers no fold source: the untaken path
     // reads undefined natively and a fold would mask it
-    { id: 'conditional-var-alias',
-      code: '(() => { function pick(flag) { if (flag) { var { iterator } = Symbol; } return typeof [][iterator]; } return [pick(false), pick(true)]; })()' },
-    { id: 'conditional-assign-alias',
-      code: '(() => { var it; if (Math.random() > 2) { ({ iterator: it } = Symbol); } return typeof [][it]; })()' },
+    {
+      id: 'conditional-var-alias',
+      code: '(() => { function pick(flag) { if (flag) { var { iterator } = Symbol; } return typeof [][iterator]; } return [pick(false), pick(true)]; })()',
+    },
+    {
+      id: 'conditional-assign-alias',
+      code: '(() => { var it; if (Math.random() > 2) { ({ iterator: it } = Symbol); } return typeof [][it]; })()',
+    },
     // a repeated aliasing write refuses the fold source on the pristine tree; the lagged
     // re-registration desynced the emitters' import sets
-    { id: 'double-assign-alias',
-      code: '(() => { let it; ({ iterator: it } = Symbol); ({ iterator: it } = Symbol); return typeof [][it]; })()' },
+    {
+      id: 'double-assign-alias',
+      code: '(() => { let it; ({ iterator: it } = Symbol); ({ iterator: it } = Symbol); return typeof [][it]; })()',
+    },
     // UNCONDITIONAL nested-block writes fold on both emitters: the estree side resolves a
     // labeled block through the synthetic var-hoist binding and a for-init past the
     // loop-reinit self record
-    { id: 'labeled-block-alias',
-      code: '(() => { labeled: { var { iterator } = Symbol; } return typeof [][iterator]; })()' },
-    { id: 'for-init-alias',
-      code: '(() => { for (var { iterator } = Symbol; Math.random() > 2;) { break; } return typeof [][iterator]; })()' },
+    { id: 'labeled-block-alias', code: '(() => { labeled: { var { iterator } = Symbol; } return typeof [][iterator]; })()' },
+    {
+      id: 'for-init-alias',
+      code: '(() => { for (var { iterator } = Symbol; Math.random() > 2;) { break; } return typeof [][iterator]; })()',
+    },
   ];
   for (const c of CASES) yield snippet(`symbol-alias-shadow/${ c.id }`, c.code);
 }
@@ -8124,12 +8978,16 @@ function * generateSymbolAliasShadow() {
 function * generateFieldNarrowStale() {
   const CASES = [
     // cast-wrapped object writer: its `this.field =` write must widen the field
-    { id: 'object-writer-cast-wrapped',
-      code: '(() => { const obj = { field: ["a", "b"], m: (function () { this.field = "zz"; }) as any }; obj.m(); return (obj.field as any).at(0); })()' },
+    {
+      id: 'object-writer-cast-wrapped',
+      code: '(() => { const obj = { field: ["a", "b"], m: (function () { this.field = "zz"; }) as any }; obj.m(); return (obj.field as any).at(0); })()',
+    },
     // namespace destructuring export shadows the subclass static slot at runtime
-    { id: 'namespace-pattern-shadow',
+    {
+      id: 'namespace-pattern-shadow',
       code: '(() => { class Base { static list = ["a", "b"]; static m() { return (this.list as any).at(0); } } '
-        + 'class Sub extends Base {} namespace Sub { export const { list } = { list: "zz" }; } return Sub.m(); })()' },
+        + 'class Sub extends Base {} namespace Sub { export const { list } = { list: "zz" }; } return Sub.m(); })()',
+    },
   ];
   for (const c of CASES) yield { ...snippet(`field-narrow-stale/${ c.id }`, c.code), strip: true, ts: true };
 }
@@ -8143,13 +9001,11 @@ function * generateFieldNarrowStale() {
 function * generateAssertGuardStale() {
   const CASES = [
     // stale narrow: the runtime value is an ARRAY - dispatch must stay generic to survive
-    { id: 'own-arg-reassign-array',
-      code: '(() => { function g(v: unknown): asserts v is string { void v; } let x: unknown = "zz"; '
-        + 'g((x = ["c", "d"], x)); return (x as any).at(0); })()' },
+    { id: 'own-arg-reassign-array', code: '(() => { function g(v: unknown): asserts v is string { void v; } let x: unknown = "zz"; '
+      + 'g((x = ["c", "d"], x)); return (x as any).at(0); })()' },
     // clean assertion: the narrow holds - the Maybe-String helper must itself stand alone
-    { id: 'clean-narrow-string',
-      code: '(() => { function g(v: unknown): asserts v is string { void v; } let x: unknown = "cd"; '
-        + 'g(x); return (x as any).at(0); })()' },
+    { id: 'clean-narrow-string', code: '(() => { function g(v: unknown): asserts v is string { void v; } let x: unknown = "cd"; '
+      + 'g(x); return (x as any).at(0); })()' },
   ];
   for (const c of CASES) yield { ...snippet(`assert-guard-stale/${ c.id }`, c.code), strip: true, ts: true };
 }
@@ -8169,16 +9025,22 @@ function * generateChainTrailingContinuations() {
     { id: 'member-tail-root-nullish', code: "(o => o?.rows.flat?.().length)(JSON.parse('null'))" },
     { id: 'member-tail-method-missing', code: '(o => o?.rows.flat?.().length)(JSON.parse(\'{"rows":{}}\'))' },
     { id: 'member-tail-full', code: '(o => o?.rows.flat?.().length)(JSON.parse(\'{"rows":[[1],[2,3]]}\'))' },
-    { id: 'combined-tail-method-missing',
-      code: '(o => o?.rows.flat?.().map(x => x).filter?.(Boolean).length)(JSON.parse(\'{"rows":{}}\'))' },
-    { id: 'combined-tail-full',
-      code: '(o => o?.rows.flat?.().map(x => x + 1).filter?.(x => x > 1).length)(JSON.parse(\'{"rows":[[0],[1]]}\'))' },
+    {
+      id: 'combined-tail-method-missing',
+      code: '(o => o?.rows.flat?.().map(x => x).filter?.(Boolean).length)(JSON.parse(\'{"rows":{}}\'))',
+    },
+    {
+      id: 'combined-tail-full',
+      code: '(o => o?.rows.flat?.().map(x => x + 1).filter?.(x => x > 1).length)(JSON.parse(\'{"rows":[[0],[1]]}\'))',
+    },
     { id: 'computed-tail-method-missing', code: '(o => o?.rows.flat?.().filter?.(Boolean)[0])(JSON.parse(\'{"rows":{}}\'))' },
     { id: 'optional-call-tail-method-missing', code: '(o => o?.list.at?.(0).includes?.(2))(JSON.parse(\'{"list":{}}\'))' },
     { id: 'optional-call-tail-full', code: '(o => o?.list.at?.(0).includes?.(2))(JSON.parse(\'{"list":[[2]]}\'))' },
     { id: 'optional-member-tail', code: '(o => o?.rows.flat?.()?.length)(JSON.parse(\'{"rows":[[1],[2]]}\'))' },
-    { id: 'paren-terminated-throws',
-      code: '(o => { try { return (o?.rows.flat?.()).length; } catch (error) { return "native-throw"; } })(JSON.parse(\'{"rows":{}}\'))' },
+    {
+      id: 'paren-terminated-throws',
+      code: '(o => { try { return (o?.rows.flat?.()).length; } catch (error) { return "native-throw"; } })(JSON.parse(\'{"rows":{}}\'))',
+    },
     // a CALL link under the optional root: the nested dispatch's guard must migrate into the
     // enclosing combined test (nested-graft canon) instead of riding inside the helper-GET
     // argument, where a nullish root would hand void 0 to the nullish-intolerant helper
@@ -8192,47 +9054,63 @@ function * generateChainTrailingContinuations() {
     // reachable at all - `cond ? nul : arr` unions to array while running null - and the axis walks
     // both spellings of the short-circuit, the source `?.` and the LOWERED ternary a sibling
     // transform leaves behind. the effect row also pins that the receiver's own argument stays unrun
-    { id: 'in-short-circuit-nullish',
-      code: '(() => { const r = cond ? nul : arr; try { return String(\'flat\' in (r?.slice())); } catch (e) { return "throw"; } })()' },
-    { id: 'in-short-circuit-full',
-      code: '(() => { const r = cond ? arr : nul; try { return String(\'flat\' in (r?.slice())); } catch (e) { return "throw"; } })()' },
-    { id: 'in-short-circuit-lowered',
-      code: '(() => { const r = cond ? nul : arr; try { return String(\'at\' in (r == null ? void 0 : r.slice())); } catch (e) { return "throw"; } })()' },
-    { id: 'in-nested-test-throws',
-      code: '(() => { const r = cond ? nul : arr; try { return String(\'flat\' in ((\'at\' in (r?.slice())) ? arr.slice() : arr)); } catch (e) { return "throw"; } })()' },
-    { id: 'in-nested-test-full',
-      code: '(() => { const r = cond ? arr : nul; try { return String(\'flat\' in ((\'at\' in (r?.slice())) ? arr.slice() : arr)); } catch (e) { return "throw"; } })()' },
-    { id: 'in-logical-and',
-      code: '(() => { const r = cond ? nul : arr; try { return String(\'flat\' in (r && arr.slice())); } catch (e) { return "throw"; } })()' },
-    { id: 'in-logical-or',
-      code: '(() => { const r = cond ? nul : arr; try { return String(\'at\' in (r || arr.slice())); } catch (e) { return "throw"; } })()' },
-    { id: 'in-logical-and-literal-left',
-      code: '(() => { try { return String(\'flat\' in ([1] && arr.slice())); } catch (e) { return "throw"; } })()' },
-    { id: 'in-short-circuit-effect',
-      code: '(() => { const r = cond ? nul : arr; try { return String(\'flat\' in (r?.slice(log.push("k")))) + log.length; } catch (e) { return "throw" + log.length; } })()' },
-    { id: 'arg-guard-inner-nullish',
-      code: '(o => o.arr.flat?.().map(x => o.inner?.at(0)).length)(JSON.parse(\'{"arr":[[1]],"inner":null}\'))' },
-    { id: 'arg-guard-inner-full',
-      code: '(o => o.arr.flat?.().map(x => o.inner?.at(0)).length)(JSON.parse(\'{"arr":[[1]],"inner":[7]}\'))' },
+    {
+      id: 'in-short-circuit-nullish',
+      code: '(() => { const r = cond ? nul : arr; try { return String(\'flat\' in (r?.slice())); } catch (e) { return "throw"; } })()',
+    },
+    {
+      id: 'in-short-circuit-full',
+      code: '(() => { const r = cond ? arr : nul; try { return String(\'flat\' in (r?.slice())); } catch (e) { return "throw"; } })()',
+    },
+    {
+      id: 'in-short-circuit-lowered',
+      code: '(() => { const r = cond ? nul : arr; try { return String(\'at\' in (r == null ? void 0 : r.slice())); } catch (e) { return "throw"; } })()',
+    },
+    {
+      id: 'in-nested-test-throws',
+      code: '(() => { const r = cond ? nul : arr; try { return String(\'flat\' in ((\'at\' in (r?.slice())) ? arr.slice() : arr)); } catch (e) { return "throw"; } })()',
+    },
+    {
+      id: 'in-nested-test-full',
+      code: '(() => { const r = cond ? arr : nul; try { return String(\'flat\' in ((\'at\' in (r?.slice())) ? arr.slice() : arr)); } catch (e) { return "throw"; } })()',
+    },
+    {
+      id: 'in-logical-and',
+      code: '(() => { const r = cond ? nul : arr; try { return String(\'flat\' in (r && arr.slice())); } catch (e) { return "throw"; } })()',
+    },
+    {
+      id: 'in-logical-or',
+      code: '(() => { const r = cond ? nul : arr; try { return String(\'at\' in (r || arr.slice())); } catch (e) { return "throw"; } })()',
+    },
+    {
+      id: 'in-logical-and-literal-left',
+      code: '(() => { try { return String(\'flat\' in ([1] && arr.slice())); } catch (e) { return "throw"; } })()',
+    },
+    {
+      id: 'in-short-circuit-effect',
+      code: '(() => { const r = cond ? nul : arr; try { return String(\'flat\' in (r?.slice(log.push("k")))) + log.length; } catch (e) { return "throw" + log.length; } })()',
+    },
+    {
+      id: 'arg-guard-inner-nullish',
+      code: '(o => o.arr.flat?.().map(x => o.inner?.at(0)).length)(JSON.parse(\'{"arr":[[1]],"inner":null}\'))',
+    },
+    {
+      id: 'arg-guard-inner-full',
+      code: '(o => o.arr.flat?.().map(x => o.inner?.at(0)).length)(JSON.parse(\'{"arr":[[1]],"inner":[7]}\'))',
+    },
     // a receiver carrying its OWN live `?.` short-circuits the whole chain natively - the
     // combined dispatch must test it instead of folding it into the nullish-intolerant helper
-    { id: 'receiver-optional-root-nullish',
-      code: '(a => a?.b?.c.flat?.().map(x => x).length)(JSON.parse(\'null\'))' },
-    { id: 'receiver-optional-mid-nullish',
-      code: '(a => a?.b?.c.flat?.().map(x => x).length)(JSON.parse(\'{"b":null}\'))' },
-    { id: 'receiver-optional-full',
-      code: '(a => a?.b?.c.flat?.().map(x => x).length)(JSON.parse(\'{"b":{"c":[[1],[2]]}}\'))' },
-    { id: 'receiver-deeper-optional-nullish',
-      code: '(a => a.b?.c.flat?.().map(x => x).length)(JSON.parse(\'{"b":null}\'))' },
+    { id: 'receiver-optional-root-nullish', code: '(a => a?.b?.c.flat?.().map(x => x).length)(JSON.parse(\'null\'))' },
+    { id: 'receiver-optional-mid-nullish', code: '(a => a?.b?.c.flat?.().map(x => x).length)(JSON.parse(\'{"b":null}\'))' },
+    { id: 'receiver-optional-full', code: '(a => a?.b?.c.flat?.().map(x => x).length)(JSON.parse(\'{"b":{"c":[[1],[2]]}}\'))' },
+    { id: 'receiver-deeper-optional-nullish', code: '(a => a.b?.c.flat?.().map(x => x).length)(JSON.parse(\'{"b":null}\'))' },
     // a polyfilled optional call AS the receiver: a missing method short-circuits the outer chain
     { id: 'receiver-poly-call-missing', code: "(a => a.flat?.().flat?.().includes(2))(JSON.parse('{}'))" },
     { id: 'receiver-poly-call-full', code: '(a => a.flat?.().flat?.().includes(2))(JSON.parse(\'[[1],[2]]\'))' },
     // the same receiver rule on the NON-polyfilled inner path: the method read off the
     // receiver memo must short-circuit, not throw
-    { id: 'nonpoly-inner-recv-nullish',
-      code: '(o => o?.b.c.notPolyfilled?.().map(x => x).length)(JSON.parse(\'null\'))' },
-    { id: 'nonpoly-inner-method-missing',
-      code: '(o => o?.b.c.notPolyfilled?.().map(x => x).length)(JSON.parse(\'{"b":{"c":{}}}\'))' },
+    { id: 'nonpoly-inner-recv-nullish', code: '(o => o?.b.c.notPolyfilled?.().map(x => x).length)(JSON.parse(\'null\'))' },
+    { id: 'nonpoly-inner-method-missing', code: '(o => o?.b.c.notPolyfilled?.().map(x => x).length)(JSON.parse(\'{"b":{"c":{}}}\'))' },
   ];
   for (const c of CASES) yield snippet(`chain-trailing/${ c.id }`, c.code);
 }
@@ -8298,37 +9176,64 @@ function * generateConditionalMirror() {
 // the step is spelled `globalThis` rather than `self`: bare Node has no `self`, so such a row would
 // throw natively and stop discriminating
 const BRANCH_MIRROR_STEP_SLOT_ROWS = [
-  { id: 'ctor-slot-under-proxy-step',
+  {
+    id: 'ctor-slot-under-proxy-step',
     body: 'const { globalThis: { Map: { groupBy }, Set: S } } = globalThis.window ?? globalThis; '
-      + 'return [String(groupBy([1, 2, 3], x => x % 2).size), String(new S([1, 1, 2]).size)];', strip: true },
-  { id: 'ctor-slot-flat-off-root',
+      + 'return [String(groupBy([1, 2, 3], x => x % 2).size), String(new S([1, 1, 2]).size)];',
+    strip: true,
+  },
+  {
+    id: 'ctor-slot-flat-off-root',
     body: 'const { Map: { groupBy }, Set: S } = globalThis.window ?? globalThis; '
-      + 'return [String(groupBy([1, 2, 3], x => x % 2).size), String(new S([1, 1, 2]).size)];', strip: true },
+      + 'return [String(groupBy([1, 2, 3], x => x % 2).size), String(new S([1, 1, 2]).size)];',
+    strip: true,
+  },
   // ... and a pattern of only flat ctor slots, which has no nested prop to lead a flatten: the host
   // collapse is what leaves it a plain proxy receiver to resolve against, on both legs
-  { id: 'ctor-slot-sole-prop',
-    body: 'const { Set: S } = globalThis.window ?? globalThis; return [String(new S([1, 1, 2]).size)];', strip: true },
-  { id: 'ctor-slots-only-pair',
+  {
+    id: 'ctor-slot-sole-prop',
+    body: 'const { Set: S } = globalThis.window ?? globalThis; return [String(new S([1, 1, 2]).size)];',
+    strip: true,
+  },
+  {
+    id: 'ctor-slots-only-pair',
     body: 'const { Set: S, Map: M } = globalThis.window ?? globalThis; '
-      + 'return [String(new S([1, 1, 2]).size), String(new M([[1, 2]]).size)];', strip: true },
-  { id: 'ctor-slot-earns-no-literal',
+      + 'return [String(new S([1, 1, 2]).size), String(new M([[1, 2]]).size)];',
+    strip: true,
+  },
+  {
+    id: 'ctor-slot-earns-no-literal',
     body: 'let S, customZ; ({ Set: S, Promise: { customZ } } = globalThis.window ?? globalThis); '
-      + 'return [typeof S, typeof customZ];', strip: false },
-  { id: 'wks-hop-rides-the-step',
+      + 'return [typeof S, typeof customZ];',
+    strip: false,
+  },
+  {
+    id: 'wks-hop-rides-the-step',
     body: 'const { globalThis: { Map: { groupBy }, Symbol: { [Symbol.iterator]: it } } } = globalThis.window ?? globalThis; '
-      + 'return [String(groupBy([1, 2, 3], x => x % 2).size), typeof it];', strip: true },
-  { id: 'container-key-aliases-ctor',
+      + 'return [String(groupBy([1, 2, 3], x => x % 2).size), typeof it];',
+    strip: true,
+  },
+  {
+    id: 'container-key-aliases-ctor',
     body: 'const src = { O: Object, A: Array }; let gate = 1; let se = 0; let keys, from; '
       + '({ [(se += 1, "O")]: { keys } } = gate && src); ({ [(se += 1, "A")]: { from } } = gate && src); '
-      + 'return [String(keys({ a: 1 }).length), String(from([1, 2])[1]), String(se)];', strip: true },
-  { id: 'user-branch-refuses-default',
+      + 'return [String(keys({ a: 1 }).length), String(from([1, 2])[1]), String(se)];',
+    strip: true,
+  },
+  {
+    id: 'user-branch-refuses-default',
     body: 'let reads = 0; const host = { Object, get Array() { reads += 1; return {}; } }; '
       + 'const { Object: { keys }, Array: { from = "SENTINEL" } } = globalThis.window ?? host; '
-      + 'return [typeof keys, typeof from, String(reads)];', strip: false },
-  { id: 'named-container-keeps-the-mirror',
+      + 'return [typeof keys, typeof from, String(reads)];',
+    strip: false,
+  },
+  {
+    id: 'named-container-keeps-the-mirror',
     body: 'const plain = { Object, Array }; '
       + 'const { Object: { keys }, Array: { from = "SENTINEL" } } = globalThis.window ?? plain; '
-      + 'return [String(keys({ a: 1 }).length), String(from([1, 2])[1])];', strip: false },
+      + 'return [String(keys({ a: 1 }).length), String(from([1, 2])[1])];',
+    strip: false,
+  },
 ];
 function * generateBranchMirrorStepSlots() {
   for (const row of BRANCH_MIRROR_STEP_SLOT_ROWS) {
@@ -8506,14 +9411,22 @@ const M_MUTATORS = [
   { id: 'defineprop', patch: s => `Object.defineProperty(${ s.recv }, "${ s.key }", { value: () => "P", writable: true, configurable: true });` },
   { id: 'reflect', patch: s => `Reflect.defineProperty(${ s.recv }, "${ s.key }", { value: () => "P", writable: true, configurable: true });` },
   { id: 'computed-defineprop', patch: s => `Object["defineProperty"](${ s.recv }, "${ s.key }", { value: () => "P", writable: true, configurable: true });` },
-  { id: 'proxy-shadow-defineprop',
+  {
+    id: 'proxy-shadow-defineprop',
     prologue: 'const Object = { defineProperty() { return 0; } }; void Object.defineProperty;',
     skipObjectRecv: true,
-    patch: s => `globalThis.Object.defineProperty(${ s.recv }, "${ s.key }", { value: () => "P", writable: true, configurable: true });` },
-  { id: 'aliased-ns-defineprop', prologue: 'const O = Object;',
-    patch: s => `O.defineProperty(${ s.recv }, "${ s.key }", { value: () => "P", writable: true, configurable: true });` },
-  { id: 'extracted-defineprop', prologue: 'const dp = Object.defineProperty;',
-    patch: s => `dp(${ s.recv }, "${ s.key }", { value: () => "P", writable: true, configurable: true });` },
+    patch: s => `globalThis.Object.defineProperty(${ s.recv }, "${ s.key }", { value: () => "P", writable: true, configurable: true });`,
+  },
+  {
+    id: 'aliased-ns-defineprop',
+    prologue: 'const O = Object;',
+    patch: s => `O.defineProperty(${ s.recv }, "${ s.key }", { value: () => "P", writable: true, configurable: true });`,
+  },
+  {
+    id: 'extracted-defineprop',
+    prologue: 'const dp = Object.defineProperty;',
+    patch: s => `dp(${ s.recv }, "${ s.key }", { value: () => "P", writable: true, configurable: true });`,
+  },
 ];
 function * generateMutatedStatic() {
   for (const s of M_STATICS) {
@@ -8591,22 +9504,40 @@ function * generateMutatedSibling() {
 // always-defined ponyfill (guard never firing). the rigged leg exercises the live-window
 // path, where the patched static must stay visible through the raw navigation
 const MUT_SEAL_SHAPES = [
-  { id: 'undefined-root', rig: false,
-    body: 'let n; let sc = 0; const r = (sc++, n = globalThis.window)?.self?.self.Array.of(1).flat?.(); log.push(sc, String(r)); return String(r);' },
-  { id: 'live-root', rig: true,
-    body: 'let n; const r = (n = globalThis.window)?.self?.self.Array.of(1).flat?.(); log.push(String(r)); return String(r);' },
+  {
+    id: 'undefined-root',
+    rig: false,
+    body: 'let n; let sc = 0; const r = (sc++, n = globalThis.window)?.self?.self.Array.of(1).flat?.(); log.push(sc, String(r)); return String(r);',
+  },
+  {
+    id: 'live-root',
+    rig: true,
+    body: 'let n; const r = (n = globalThis.window)?.self?.self.Array.of(1).flat?.(); log.push(String(r)); return String(r);',
+  },
   // single hop under a DOUBLE `?.`: the leaf swap used to eat the ROOT guard (read a live
   // value where native short-circuits on the absent `window`)
-  { id: 'single-hop-undefined-root', rig: false,
-    body: 'let v; const r = (v = globalThis.window)?.self?.Array.of(1); log.push(String(v), String(r)); return String(r);' },
-  { id: 'single-hop-live-root', rig: true,
-    body: 'let v; const r = (v = globalThis.window)?.self?.Array.of(1); log.push(String(r)); return String(r);' },
+  {
+    id: 'single-hop-undefined-root',
+    rig: false,
+    body: 'let v; const r = (v = globalThis.window)?.self?.Array.of(1); log.push(String(v), String(r)); return String(r);',
+  },
+  {
+    id: 'single-hop-live-root',
+    rig: true,
+    body: 'let v; const r = (v = globalThis.window)?.self?.Array.of(1); log.push(String(r)); return String(r);',
+  },
   // a receiver-independent proto/static fallback claim under the same root: the fold used to
   // eat the root guard and return a live value where native short-circuits
-  { id: 'proto-fallback-undefined-root', rig: false,
-    body: 'let c; const r = (c = globalThis.window)?.self.Set.prototype.has.call(new Set([1]), 1); log.push(String(c), String(r)); return String(r);' },
-  { id: 'proto-fallback-live-root', rig: true,
-    body: 'let c; const r = (c = globalThis.window)?.self.Set.prototype.has.call(new Set([1]), 1); log.push(String(r)); return String(r);' },
+  {
+    id: 'proto-fallback-undefined-root',
+    rig: false,
+    body: 'let c; const r = (c = globalThis.window)?.self.Set.prototype.has.call(new Set([1]), 1); log.push(String(c), String(r)); return String(r);',
+  },
+  {
+    id: 'proto-fallback-live-root',
+    rig: true,
+    body: 'let c; const r = (c = globalThis.window)?.self.Set.prototype.has.call(new Set([1]), 1); log.push(String(r)); return String(r);',
+  },
 ];
 function * generateMutatedSealChain() {
   for (const shape of MUT_SEAL_SHAPES) {
@@ -8706,21 +9637,27 @@ function * generateSlotBackstop() {
   const restore = 'if (_o === undefined) delete globalThis.Iterator; else globalThis.Iterator = _o;';
   const forms = [
     // pre-write bare STATIC read (backstop branch) + post-write marker read (live-slot branch)
-    { id: 'read-before-write',
+    {
+      id: 'read-before-write',
       pre: 'const early = Iterator.from([1].values()).next().value;',
       shim: '{ slotMarker: () => "S" }',
-      use: '[early, Iterator.slotMarker()]' },
+      use: '[early, Iterator.slotMarker()]',
+    },
     // guarded or-shim on a bare receiver under the slot taint: the present key (native or
     // backstop ponyfill) keeps the shim dead, the self-assign leaves the realm value intact
-    { id: 'or-shim-under-taint',
+    {
+      id: 'or-shim-under-taint',
       pre: 'Iterator.from = Iterator.from || (() => "G"); const used = Iterator.from([2].values()).next().value;',
       shim: '{ slotMarker: () => "S" }',
-      use: '[used, Iterator.slotMarker()]' },
+      use: '[used, Iterator.slotMarker()]',
+    },
     // `new` position: the backstopped callee must stay a valid construct target in both emitters
-    { id: 'new-position',
+    {
+      id: 'new-position',
       pre: 'const early = Iterator.from([3].values()).next().value;',
       shim: 'function Shim() { this.mark = "S"; }',
-      use: '[early, new Iterator().mark]' },
+      use: '[early, new Iterator().mark]',
+    },
   ];
   for (const f of forms) {
     const body = `(() => { ${ f.pre } const _o = globalThis.Iterator; try { globalThis.Iterator = ${ f.shim }; `
@@ -8871,10 +9808,14 @@ function * generateMutatedLiteralKey() {
 function * generateVarShadowedStatic() {
   for (const s of M_STATICS) {
     const local = `{ ${ s.key }: () => "P" }`;
-    yield { ...snippet(`var-shadowed-static/direct/${ s.recv }.${ s.key }`,
-      `(() => { var ${ s.recv } = ${ local }; return ${ s.use }; })()`), strip: false };
-    yield { ...snippet(`var-shadowed-static/hoist/${ s.recv }.${ s.key }`,
-      `(() => { function g() { return ${ s.use }; } var ${ s.recv } = ${ local }; return g(); })()`), strip: false };
+    yield { ...snippet(
+      `var-shadowed-static/direct/${ s.recv }.${ s.key }`,
+      `(() => { var ${ s.recv } = ${ local }; return ${ s.use }; })()`,
+    ), strip: false };
+    yield { ...snippet(
+      `var-shadowed-static/hoist/${ s.recv }.${ s.key }`,
+      `(() => { function g() { return ${ s.use }; } var ${ s.recv } = ${ local }; return g(); })()`,
+    ), strip: false };
   }
 }
 
@@ -8909,8 +9850,10 @@ function * generateValuelessRedecl() {
     for (const phantom of REDECL_PHANTOMS) {
       for (const writer of REDECL_WRITERS) {
         const body = phantom.build(`var x = ${ host.init };`, writer.stmt, 'out = x.at(-1);');
-        yield { ...snippet(`valueless-redecl/${ phantom.id }/${ writer.id }/${ host.id }`,
-          `(() => { let out; ${ body } return out; })()`), strip: true };
+        yield { ...snippet(
+          `valueless-redecl/${ phantom.id }/${ writer.id }/${ host.id }`,
+          `(() => { let out; ${ body } return out; })()`,
+        ), strip: true };
       }
     }
   }
@@ -8956,8 +9899,10 @@ function * generateForXHeadKind() {
   for (const kind of HEAD_KINDS) {
     for (const element of HEAD_ELEMENTS) {
       yield {
-        ...snippet(`for-x-head-kind/${ kind }/${ element.id }`,
-          `(() => { const seen = []; for (${ kind } { from } of [${ element.src }]) seen.push(${ element.obs }); return seen; })()`),
+        ...snippet(
+          `for-x-head-kind/${ kind }/${ element.id }`,
+          `(() => { const seen = []; for (${ kind } { from } of [${ element.src }]) seen.push(${ element.obs }); return seen; })()`,
+        ),
         strip: true,
       };
     }
@@ -8971,9 +9916,11 @@ function * generateForXHeadKind() {
       const tail = sibling === 'effect' ? 'log.push("tail")' : '1';
       for (const [shape, pattern, element] of [['flat', '{ from }', 'Array'], ['nested-hop', '{ Array: { from } }', 'globalThis']]) {
         yield {
-          ...snippet(`for-x-head-kind/${ kind }/wrapped-${ sibling }/${ shape }`,
+          ...snippet(
+            `for-x-head-kind/${ kind }/wrapped-${ sibling }/${ shape }`,
             `(() => { const seen = []; for (${ kind } [${ pattern }, tail] of [[${ element }, ${ tail }], [${ element }, ${ tail }]])`
-            + ' seen.push(from([7])[0], tail); return seen; })()'),
+            + ' seen.push(from([7])[0], tail); return seen; })()',
+          ),
           strip: false,
         };
       }
@@ -10323,9 +11270,12 @@ const TS_FAMILIES = {
   // Postfix assertions must preserve both an open optional chain and an explicit seal.
   // The nullish twin observes short-circuiting; the live twin observes receiver and key order.
   'ts-nonnull-chain-boundary': [
-    'root?.fn!().value', '(root?.fn)!().value',
-    'root?.fn!()[key()]', '(root?.fn)!()[key()]',
-    'root?.fn!?.().value', '(root?.fn)!?.().value',
+    'root?.fn!().value',
+    '(root?.fn)!().value',
+    'root?.fn!()[key()]',
+    '(root?.fn)!()[key()]',
+    'root?.fn!?.().value',
+    '(root?.fn)!?.().value',
   ].flatMap(expression => [false, true].map(present => `(() => {
     const effects: string[] = [];
     const root: any = ${ present ? '{ get fn() { effects.push("get"); return function(this: unknown) { effects.push(this === root ? "this" : "other"); return { value: 7 }; }; } }' : 'null' };
@@ -10522,49 +11472,64 @@ function * generateTsLeadingThis() {
 // `&&` keeps its right-fold (a falsy left short-circuits to a nullish RESULT, throwing either way)
 const D_NULLABLE_TRUTHY_FOLD = [
   // TS union param, runtime takes the nullish path: `??` / `||` must reach the string fallback
-  { id: 'ts-union-nullish', ts: true,
-    expr: '(() => { function f(r: number[] | null) { return (r ?? "abcde").at(1); } return f(null); })()' },
-  { id: 'ts-union-or', ts: true,
-    expr: '(() => { function f(r: number[] | null) { return (r || "abcde").at(2); } return f(null); })()' },
+  {
+    id: 'ts-union-nullish',
+    ts: true,
+    expr: '(() => { function f(r: number[] | null) { return (r ?? "abcde").at(1); } return f(null); })()',
+  },
+  { id: 'ts-union-or', ts: true, expr: '(() => { function f(r: number[] | null) { return (r || "abcde").at(2); } return f(null); })()' },
   // ternary with a statically-null branch as the logical left - same strip, no TS needed
-  { id: 'ternary-null-nullish', ts: false,
-    expr: '((arr.length > 9 ? arr : null) ?? "abcde").at(1)' },
+  { id: 'ternary-null-nullish', ts: false, expr: '((arr.length > 9 ? arr : null) ?? "abcde").at(1)' },
   // runtime takes the LEFT path: the generic dispatch must handle the array side stripped, too
-  { id: 'ternary-null-left-path', ts: false,
-    expr: '((arr.length > 0 ? arr : null) ?? "abcde").at(0)' },
+  { id: 'ternary-null-left-path', ts: false, expr: '((arr.length > 0 ? arr : null) ?? "abcde").at(0)' },
   // `&&` control: the right-fold survives the marker, the string narrow stands alone stripped
-  { id: 'ternary-null-and', ts: false,
-    expr: '((arr.length > 0 ? arr : null) && "abcde").at(1)' },
+  { id: 'ternary-null-and', ts: false, expr: '((arr.length > 0 ? arr : null) && "abcde").at(1)' },
   // sibling folds of the union fold, each dropping a statically-nullish arm the runtime
   // may still take: cross-return body fold (plain JS), typeof-object guard narrow (the
   // guard keeps null at runtime), undecided conditional type with a nullable branch
-  { id: 'return-null-arm', ts: false,
-    expr: '(() => { function f(c) { if (!c) return null; return arr.slice(); } return (f(false) ?? "abcde").at(1); })()' },
-  { id: 'typeof-object-guard', ts: true,
-    expr: '(() => { function f(r: number[] | null) { if (typeof r === "object") return (r ?? "abcde").at(1); } return f(null); })()' },
+  {
+    id: 'return-null-arm',
+    ts: false,
+    expr: '(() => { function f(c) { if (!c) return null; return arr.slice(); } return (f(false) ?? "abcde").at(1); })()',
+  },
+  {
+    id: 'typeof-object-guard',
+    ts: true,
+    expr: '(() => { function f(r: number[] | null) { if (typeof r === "object") return (r ?? "abcde").at(1); } return f(null); })()',
+  },
   // the argument must stay OPAQUE to the resolver (an unknown global member) - a concrete
   // arg decides the conditional statically and skips the undecided-branch fold
-  { id: 'conditional-null-branch', ts: true,
-    expr: '(() => { function pick<T>(x: T): T extends string ? number[] : null '
-      + '{ return (typeof x === "string" ? arr.slice() : null) as any; } '
-      + 'return (pick(globalThis.__missing) ?? "abcde").at(1); })()' },
+  { id: 'conditional-null-branch', ts: true, expr: '(() => { function pick<T>(x: T): T extends string ? number[] : null '
+    + '{ return (typeof x === "string" ? arr.slice() : null) as any; } '
+    + 'return (pick(globalThis.__missing) ?? "abcde").at(1); })()' },
   // a tuple optional slot admits undefined: the empty tuple's t[0] takes the string fallback
-  { id: 'tuple-optional-slot', ts: true,
-    expr: '(() => { const t: [number[]?] = []; return (t[0] ?? "abcde").at(1); })()' },
+  { id: 'tuple-optional-slot', ts: true, expr: '(() => { const t: [number[]?] = []; return (t[0] ?? "abcde").at(1); })()' },
   // optional-chain short-circuit and an optional property both admit undefined WITHOUT
   // throwing, so `??` reaches the string fallback at runtime
-  { id: 'optional-chain-short-circuit', ts: true,
-    expr: '(() => { function f(o: { a: number[] } | null) { return (o?.a ?? "abcde").at(1); } return f(null); })()' },
-  { id: 'optional-property', ts: true,
-    expr: '(() => { function f(i: { a?: number[] }) { return (i.a ?? "abcde").at(1); } return f({}); })()' },
+  {
+    id: 'optional-chain-short-circuit',
+    ts: true,
+    expr: '(() => { function f(o: { a: number[] } | null) { return (o?.a ?? "abcde").at(1); } return f(null); })()',
+  },
+  {
+    id: 'optional-property',
+    ts: true,
+    expr: '(() => { function f(i: { a?: number[] }) { return (i.a ?? "abcde").at(1); } return f({}); })()',
+  },
   // Array#find returns element | undefined per spec: an unmatched predicate takes the
   // string fallback at runtime
-  { id: 'spec-nullable-find-return', ts: true,
-    expr: '(() => { const a: number[][] = [[3]]; return (a.find(v => v.length > 9) ?? "abcde").at(1); })()' },
+  {
+    id: 'spec-nullable-find-return',
+    ts: true,
+    expr: '(() => { const a: number[][] = [[3]]; return (a.find(v => v.length > 9) ?? "abcde").at(1); })()',
+  },
   // union-annotated receiver: the exact hint-set injection must still cover BOTH runtime
   // families stripped - an over-narrowed set (regression) drops one leg and throws
-  { id: 'union-annotation-receiver', ts: true,
-    expr: '(() => { function f(x: number[] | string) { return String(x.at(0)); } return f(arr.slice()) + f("xy"); })()' },
+  {
+    id: 'union-annotation-receiver',
+    ts: true,
+    expr: '(() => { function f(x: number[] | string) { return String(x.at(0)); } return f(arr.slice()) + f("xy"); })()',
+  },
 ];
 function * generateNullableTruthyFold() {
   for (const c of D_NULLABLE_TRUTHY_FOLD) {
@@ -10591,8 +11556,7 @@ function * generateSameTextTagUnion() {
     ['negated-literal', '', '1'],
     ['negated-enum-member', 'enum K { A = 1 } ', 'K.A'],
   ]) {
-    yield { ...snippet(`same-text-tag/${ id }`,
-      `(() => { ${ prelude }const mk = ${ SAME_TEXT_TAG_UNION }; const src = mk(2);`
+    yield { ...snippet(`same-text-tag/${ id }`, `(() => { ${ prelude }const mk = ${ SAME_TEXT_TAG_UNION }; const src = mk(2);`
       + ` if (src.k !== ${ tag }) { return src.v.at(0); } return "no"; })()`), ts: true, strip: true };
   }
 }
@@ -10613,8 +11577,7 @@ function * generateDeclarationNarrowRuntime() {
     ['keeps-initialiser', '0', '["a", "b"]'],
     ['takes-assignment', '1', '["a", "b"]'],
   ]) {
-    yield { ...snippet(`declared-narrow/branch-exit-${ id }`,
-      `(() => { const c = ${ flag }; let x: string[] | string = ${ init };`
+    yield { ...snippet(`declared-narrow/branch-exit-${ id }`, `(() => { const c = ${ flag }; let x: string[] | string = ${ init };`
       + ' if (c) { x = "xy"; } else { switch (0) { default: break; return "no"; } }'
       + ' return x.at(0); })()'), ts: true, strip: true };
   }
@@ -10626,8 +11589,7 @@ function * generateDeclarationNarrowRuntime() {
     ['se-comma', '(0, x).at(0)'],
     ['nonnull', '(x)!.at(0)'],
   ]) {
-    yield { ...snippet(`declared-narrow/branch-exit-via-${ id }`,
-      '(() => { const c = 0; let x: string[] | string = ["a", "b"];'
+    yield { ...snippet(`declared-narrow/branch-exit-via-${ id }`, '(() => { const c = 0; let x: string[] | string = ["a", "b"];'
       + ' if (c) { x = "xy"; } else { switch (0) { default: break; return "no"; } }'
       + ` return ${ read }; })()`), ts: true, strip: true };
   }
@@ -10639,8 +11601,7 @@ function * generateDeclarationNarrowRuntime() {
     ['reassigned-to-string', '{ f: "xy" } as any'],
     ['reassigned-to-array', '{ f: ["a", "b"] } as any'],
   ]) {
-    yield { ...snippet(`declared-narrow/typeof-member-${ id }`,
-      `(() => { let o = { f: ["q", "r"] }; o = ${ second };`
+    yield { ...snippet(`declared-narrow/typeof-member-${ id }`, `(() => { let o = { f: ["q", "r"] }; o = ${ second };`
       + ' function take(v: typeof o.f) { return v.at(0); } return take(o.f); })()'), ts: true, strip: true };
   }
 }
@@ -10657,10 +11618,12 @@ function * generateDeclaredTypeOverResolve() {
     ['matching-wrapper', 'String', '["a", "b"]'],
     ['foreign-wrapper', 'Number', '"xy"'],
   ]) {
-    yield { ...snippet(`declared-over-resolve/boxed-${ id }`,
-      `(() => { type C<T> = T extends ${ extend } ? string[] : string;`
-      + ` function take(v: C<string>) { return v.at(0); } return take(${ arg } as any); })()`),
-    ts: true, strip: true };
+    yield {
+      ...snippet(`declared-over-resolve/boxed-${ id }`, `(() => { type C<T> = T extends ${ extend } ? string[] : string;`
+        + ` function take(v: C<string>) { return v.at(0); } return take(${ arg } as any); })()`),
+      ts: true,
+      strip: true,
+    };
   }
   // Conditional results span two receiver families; the negative controls retain both union arms.
   // TypeScript validates each relation independently; stripped execution catches a wrong narrow.
@@ -10689,21 +11652,31 @@ function * generateDeclaredTypeOverResolve() {
     ['parenthesized-map-value', '', 'Map<string, ({ a: string })>', 'Map<string, ({ b: number })>', ['"xy"']],
   ]) {
     for (const [index, value] of values.entries()) {
-      yield { ...snippet(`declared-over-resolve/container-members-${ id }-${ index }`,
-        `(() => { ${ prelude } type Sel<T> = T extends ${ target } ? number[] : string;`
-        + ` function take(v: ${ subject }, value: Sel<typeof v>) { return value.at(-1); }`
-        + ` return take(null as any, ${ value }); })()`), ts: true, strip: true };
+      yield {
+        ...snippet(
+          `declared-over-resolve/container-members-${ id }-${ index }`,
+          `(() => { ${ prelude } type Sel<T> = T extends ${ target } ? number[] : string;`
+          + ` function take(v: ${ subject }, value: Sel<typeof v>) { return value.at(-1); }`
+          + ` return take(null as any, ${ value }); })()`,
+        ),
+        ts: true,
+        strip: true,
+      };
     }
   }
   // a type-parameter shadows the same-named global, so the receiver is opaque and both families
   // have to be imported; resolving it as the container imports only that one
-  yield { ...snippet('declared-over-resolve/type-param-shadows-container',
-    '(() => { function take<Array>(v: Array) { return v.at(0); } return take("xy" as any); })()'),
-  ts: true, strip: true };
+  yield {
+    ...snippet(
+      'declared-over-resolve/type-param-shadows-container',
+      '(() => { function take<Array>(v: Array) { return v.at(0); } return take("xy" as any); })()',
+    ),
+    ts: true,
+    strip: true,
+  };
   // the same shadowed name in a type-ARGUMENT resolves through the substitution lane instead -
   // a separate container lookup that needs the same suppression
-  yield { ...snippet('declared-over-resolve/type-param-shadows-in-argument',
-    '(() => { type Box<T> = { inner: T };'
+  yield { ...snippet('declared-over-resolve/type-param-shadows-in-argument', '(() => { type Box<T> = { inner: T };'
     + ' function take<Array>(v: Box<Array>) { return v.inner.at(0); }'
     + ' return take({ inner: "xy" } as any); })()'), ts: true, strip: true };
 }
@@ -10714,13 +11687,14 @@ function * generateDeclaredTypeOverResolve() {
 // `Symbol.iterator` calls, so the dropped effect shows up as a plain VALUE difference in the
 // full-env three-way leg - no stripped realm needed
 function * generateSpreadArgumentIteration() {
-  yield { ...snippet('spread-argument/counted-iteration',
+  yield { ...snippet(
+    'spread-argument/counted-iteration',
     '(() => { let n = 0; const src = { [Symbol.iterator]() { n += 1; return [1][Symbol.iterator](); } };'
-    + ' const out = (() => Array)(...src).from(["x"]); return out[0] + "|" + n; })()') };
+    + ' const out = (() => Array)(...src).from(["x"]); return out[0] + "|" + n; })()',
+  ) };
   // the mirror control: the same receiver with a plainly effectful argument, which was already
   // preserved - it keeps the pair from passing on a blanket "never fold" answer
-  yield { ...snippet('spread-argument/counted-call-argument',
-    '(() => { let n = 0; const bump = () => { n += 1; return 0; };'
+  yield { ...snippet('spread-argument/counted-call-argument', '(() => { let n = 0; const bump = () => { n += 1; return 0; };'
     + ' const out = (() => Array)(bump()).from(["x"]); return out[0] + "|" + n; })()') };
 }
 
@@ -10740,18 +11714,27 @@ function * generateIndexSignatureUnknownKey() {
   // the two signatures DISAGREE, so no single one describes the access; the rows land on opposite
   // families through the same declaration
   const diverging = '{ [k: number]: number[]; [k: string]: string }';
-  yield { ...snippet('index-unknown-key/diverging-lands-array',
-    read(diverging, '{ 0: [1, 2] }', '0')), ts: true, strip: true };
-  yield { ...snippet('index-unknown-key/diverging-lands-string',
-    read(diverging, "{ s: 'abc' }", "'s'")), ts: true, strip: true };
+  yield { ...snippet('index-unknown-key/diverging-lands-array', read(diverging, '{ 0: [1, 2] }', '0')), ts: true, strip: true };
+  yield { ...snippet('index-unknown-key/diverging-lands-string', read(diverging, "{ s: 'abc' }", "'s'")), ts: true, strip: true };
   // a SINGLE signature leaves no question about which applies, so the access still narrows
-  yield { ...snippet('index-unknown-key/single-signature',
-    read('{ [k: string]: number[] }', '{ s: [1, 2] }', "'s'")), ts: true, strip: true };
+  yield {
+    ...snippet(
+      'index-unknown-key/single-signature',
+      read('{ [k: string]: number[] }', '{ s: [1, 2] }', "'s'"),
+    ),
+    ts: true,
+    strip: true,
+  };
   // a CONFORMING pair - the numeric value is assignable to the string one - collapses back to the
   // string signature, so the union costs nothing where the declaration follows the rule
-  yield { ...snippet('index-unknown-key/conforming-pair',
-    read('{ [k: number]: number[]; [k: string]: number[] | string }', '{ 0: [1, 2] }', '0')),
-  ts: true, strip: true };
+  yield {
+    ...snippet(
+      'index-unknown-key/conforming-pair',
+      read('{ [k: number]: number[]; [k: string]: number[] | string }', '{ 0: [1, 2] }', '0'),
+    ),
+    ts: true,
+    strip: true,
+  };
 }
 
 // --- a tagged template is a CALL, and its arguments decide the receiver ---
@@ -10769,27 +11752,30 @@ function * generateTaggedTemplateCallArgs() {
     ['generic-binds-string', 'number[]', "'abc'"],
     ['generic-binds-array', 'string', '[1, 2]'],
   ]) {
-    yield { ...snippet(`tagged-call-args/${ id }`,
-      `(() => { function tag<T = ${ dflt }>(s: TemplateStringsArray, v: T): T { return v; }`
+    yield { ...snippet(`tagged-call-args/${ id }`, `(() => { function tag<T = ${ dflt }>(s: TemplateStringsArray, v: T): T { return v; }`
       + ` return tag\`x\${${ interp }}\`.at(-1); })()`), ts: true, strip: true };
   }
   // slot 0 IS the strings array, so a body reading that parameter reads an Array whatever the
   // quasi looks like; the mirror reads an INTERPOLATION in the same shape, so the pair cannot pass
   // on a blanket answer about either slot
-  yield { ...snippet('tagged-call-args/strings-param-is-array',
-    '(() => { function readStrings(s: readonly string[]) { return s.at(0); }'
+  yield { ...snippet('tagged-call-args/strings-param-is-array', '(() => { function readStrings(s: readonly string[]) { return s.at(0); }'
     + ' return readStrings`only`; })()'), ts: true, strip: true };
-  yield { ...snippet('tagged-call-args/interpolation-param-is-value',
-    '(() => { function readValue(s: TemplateStringsArray, v: string) { return v.at(-1); }'
-    + " return readValue`x${'abc'}`; })()"), ts: true, strip: true };
+  yield {
+    ...snippet(
+      'tagged-call-args/interpolation-param-is-value',
+      '(() => { function readValue(s: TemplateStringsArray, v: string) { return v.at(-1); }'
+      + " return readValue`x${'abc'}`; })()",
+    ),
+    ts: true,
+    strip: true,
+  };
   // an overload set reached through a tag: the arity the tag really supplies refutes one arm, and
   // the two rows pick opposite arms so neither answer can be a constant
   for (const [id, call] of [
     ['overload-arity-three', 'pick`x${1}${2}`'],
     ['overload-arity-one', 'pick`solo`'],
   ]) {
-    yield { ...snippet(`tagged-call-args/${ id }`,
-      '(() => { function pick(s: TemplateStringsArray): string;'
+    yield { ...snippet(`tagged-call-args/${ id }`, '(() => { function pick(s: TemplateStringsArray): string;'
       + ' function pick(s: TemplateStringsArray, a: number, b: number): number[];'
       + ' function pick(s: TemplateStringsArray, a?: number, b?: number) {'
       + ' return a === undefined ? s[0] : [a, b]; }'
@@ -10797,10 +11783,8 @@ function * generateTaggedTemplateCallArgs() {
   }
   // a KNOWN static used as a tag: the `argument` directive hands back the strings array, while a
   // static with a declared string return hands back a string - same syntax, opposite families
-  yield { ...snippet('tagged-call-args/returns-argument-static',
-    '(() => Object.freeze`x`.at(0))()'), strip: true };
-  yield { ...snippet('tagged-call-args/string-raw-static',
-    '(() => String.raw`x`.at(0))()'), strip: true };
+  yield { ...snippet('tagged-call-args/returns-argument-static', '(() => Object.freeze`x`.at(0))()'), strip: true };
+  yield { ...snippet('tagged-call-args/string-raw-static', '(() => String.raw`x`.at(0))()'), strip: true };
 }
 /* eslint-enable no-template-curly-in-string -- restore the rule after the tagged-template family */
 
@@ -10838,18 +11822,23 @@ function * generateReEmittedReceiver() {
 // its OWN family rather than a `D_PATTERNS` row, because the memo is the channel under test - the
 // param-default and flatten-sibling hosts route the same pattern through the synth literal instead
 const MEMO_STATIC_PATTERNS = [
-  { id: 'after-instance', lhs: '{ name, of, from }', recv: '(log.push("r"), Array)',
-    observe: '[typeof name, typeof of, typeof from]' },
-  { id: 'around-instance', lhs: '{ of, name, from }', recv: '(() => { log.push("call"); return Array; })()',
-    observe: '[typeof of, typeof name, typeof from]' },
-  { id: 'two-instances-then-static', lhs: '{ name, length, of }', recv: '(log.push("r"), Array)',
-    observe: '[typeof name, typeof length, typeof of]' },
+  { id: 'after-instance', lhs: '{ name, of, from }', recv: '(log.push("r"), Array)', observe: '[typeof name, typeof of, typeof from]' },
+  {
+    id: 'around-instance',
+    lhs: '{ of, name, from }',
+    recv: '(() => { log.push("call"); return Array; })()',
+    observe: '[typeof of, typeof name, typeof from]',
+  },
+  {
+    id: 'two-instances-then-static',
+    lhs: '{ name, length, of }',
+    recv: '(log.push("r"), Array)',
+    observe: '[typeof name, typeof length, typeof of]',
+  },
   // NEGATIVE: an un-memoized bare constructor never lost them, and a proxy-global member receiver
   // already registered its constructor through the other arm of the same registration
-  { id: 'bare-ctor-control', lhs: '{ name, of, from }', recv: 'Array',
-    observe: '[typeof name, typeof of, typeof from]' },
-  { id: 'proxy-member-control', lhs: '{ name, of, from }', recv: 'globalThis.Array',
-    observe: '[typeof name, typeof of, typeof from]' },
+  { id: 'bare-ctor-control', lhs: '{ name, of, from }', recv: 'Array', observe: '[typeof name, typeof of, typeof from]' },
+  { id: 'proxy-member-control', lhs: '{ name, of, from }', recv: 'globalThis.Array', observe: '[typeof name, typeof of, typeof from]' },
 ];
 const MEMO_STATIC_HOSTS = [
   { id: 'decl', build: p => `(() => { const ${ p.lhs } = ${ p.recv }; return ${ p.observe }; })()` },
@@ -10919,10 +11908,11 @@ const KEPT_ASSIGN_HOPS = [
   { id: 'instance-call', code: '(k = globalThis.globalThis.globalThis).Array.prototype.at(0)' },
   { id: 'instance-get', code: 'typeof (k = globalThis.globalThis.globalThis).Array.prototype.at' },
   { id: 'vestigial-optional', code: '(k = globalThis.globalThis?.globalThis).Array.prototype.at(0)' },
-  { id: 'nested-seq',
-    code: '(log.push("r"), (log.push("i"), k = globalThis.globalThis?.globalThis)).Array.prototype.at(0)' },
-  { id: 'destructure-host',
-    code: '(() => { const { name } = (k = globalThis.globalThis?.globalThis).Array.prototype.at(0); return typeof name; })()' },
+  { id: 'nested-seq', code: '(log.push("r"), (log.push("i"), k = globalThis.globalThis?.globalThis)).Array.prototype.at(0)' },
+  {
+    id: 'destructure-host',
+    code: '(() => { const { name } = (k = globalThis.globalThis?.globalThis).Array.prototype.at(0); return typeof name; })()',
+  },
   // NEGATIVE: the static claim above the same value - the spelling both emitters already agreed on
   { id: 'static-claim-control', code: '(k = globalThis.globalThis).Array.of(3)' },
   // a SEQUENCE writing the alias the store reads (`seq-store-direct`): the trust verdict answering
@@ -10930,15 +11920,20 @@ const KEPT_ASSIGN_HOPS = [
   // over the store is dead - the store hands the always-defined value on
   { id: 'seq-store-direct', code: '(k = globalThis, j = k.globalThis)?.Array.prototype.at(0)' },
   { id: 'seq-store-direct-get', code: 'typeof (k = globalThis, j = k.globalThis)?.Array.prototype.at' },
-  { id: 'seq-store-direct-twice',
-    code: '[(k = globalThis, j = k.globalThis)?.Array.prototype.at(0), (k = globalThis, j = k.globalThis)?.Array.prototype.at(0)].length' },
+  {
+    id: 'seq-store-direct-twice',
+    code: '[(k = globalThis, j = k.globalThis)?.Array.prototype.at(0), (k = globalThis, j = k.globalThis)?.Array.prototype.at(0)].length',
+  },
   // MIXED tails over one alias: the first statement's render replaces its span CARRYING the kept
   // alias write, and the second still owes that alias its trust - a placement judged over the
   // replaced span's dead ancestry kept the second store raw, an order-dependence no same-body
   // twice-read can see. The effectful realm hop stays native, so this mixed row keeps
   // full-environment and global coverage without requiring a stripped pure realm slot.
-  { id: 'seq-store-mixed-tails', strip: false,
-    code: '[(k = globalThis, j = k[(log.push("w"), "globalThis")].globalThis)?.globalThis.noSuchStatic, (k = globalThis, j = k.globalThis)?.Array.prototype.at(0)].length' },
+  {
+    id: 'seq-store-mixed-tails',
+    strip: false,
+    code: '[(k = globalThis, j = k[(log.push("w"), "globalThis")].globalThis)?.globalThis.noSuchStatic, (k = globalThis, j = k.globalThis)?.Array.prototype.at(0)].length',
+  },
 ];
 function * generateKeptAssignHops() {
   for (const c of KEPT_ASSIGN_HOPS) {
@@ -10959,30 +11954,40 @@ const KEPT_SEQ_GUARDS = [
   { id: 'instance-nav-root-hop', code: '(log.push("r"), (log.push("i"), globalThis.globalThis))?.Array.prototype.at(0)' },
   { id: 'claimless-fold', code: 'typeof (log.push("r"), (log.push("i"), globalThis.self))?.foo' },
   { id: 'combined-probe', code: '(log.push("r"), (log.push("i"), globalThis.window))?.Map.name' },
-  { id: 'shadowed-root',
-    code: '(() => { const f = (self) => (log.push("s"), (log.push("t"), self.globalThis))?.foo; return f({ globalThis: { foo: 7 } }); })()' },
-  { id: 'alias-root',
-    code: '(() => { const g = globalThis; return (log.push("r"), (log.push("i"), g.self))?.Map.foo; })()' },
-  { id: 'alias-root-claimless',
-    code: '(() => { const g = globalThis; return typeof (log.push("r"), (log.push("i"), g.self))?.foo; })()' },
+  {
+    id: 'shadowed-root',
+    code: '(() => { const f = (self) => (log.push("s"), (log.push("t"), self.globalThis))?.foo; return f({ globalThis: { foo: 7 } }); })()',
+  },
+  { id: 'alias-root', code: '(() => { const g = globalThis; return (log.push("r"), (log.push("i"), g.self))?.Map.foo; })()' },
+  { id: 'alias-root-claimless', code: '(() => { const g = globalThis; return typeof (log.push("r"), (log.push("i"), g.self))?.foo; })()' },
   // a SHADOWED realm name is the user's binding: nothing folds, nothing claims - runtime-live
-  { id: 'shadowed-claim',
-    code: '(() => { const f = (self) => (log.push("s"), (log.push("t"), self.globalThis))?.Map; return typeof f({ globalThis: { Map: 7 } }); })()' },
+  {
+    id: 'shadowed-claim',
+    code: '(() => { const f = (self) => (log.push("s"), (log.push("t"), self.globalThis))?.Map; return typeof f({ globalThis: { Map: 7 } }); })()',
+  },
   // the effect log reads ORDER, not just count: a receiver's own sequence prefix is part of
   // evaluating that receiver and runs BEFORE the memo capturing it, while an effect lifted out of
   // the KEY runs after. a receiver that logs when it is read is what tells the two apart
-  { id: 'prefix-runs-before-the-receiver',
-    code: '(() => { const box = { get list() { log.push("recv"); return [3, 4]; } }; return (log.push("pre"), box.list).at(0); })()' },
-  { id: 'key-effect-runs-after-the-receiver',
-    code: '(() => { const box = { get list() { log.push("recv"); return [3, 4]; } }; return box.list[(log.push("key"), "at")](0); })()' },
+  {
+    id: 'prefix-runs-before-the-receiver',
+    code: '(() => { const box = { get list() { log.push("recv"); return [3, 4]; } }; return (log.push("pre"), box.list).at(0); })()',
+  },
+  {
+    id: 'key-effect-runs-after-the-receiver',
+    code: '(() => { const box = { get list() { log.push("recv"); return [3, 4]; } }; return box.list[(log.push("key"), "at")](0); })()',
+  },
   // the only shape where BOTH groups are populated, so it is the only one that runs the split with
   // anything to split - and the member hop stays PLAIN on purpose: a `?.` there folds into the guard
   // and takes the memo-less branch, where the two groups never meet the split at all
-  { id: 'prefix-and-key-effect-straddle-the-memo',
-    code: '(() => { const box = { get list() { log.push("recv"); return [3, 4]; } }; return (log.push("pre"), box.list)[(log.push("key"), "at")](0); })()' },
+  {
+    id: 'prefix-and-key-effect-straddle-the-memo',
+    code: '(() => { const box = { get list() { log.push("recv"); return [3, 4]; } }; return (log.push("pre"), box.list)[(log.push("key"), "at")](0); })()',
+  },
   // the optional spelling of the same shape, which is a different branch rather than the same one
-  { id: 'prefix-and-key-effect-under-an-optional-hop',
-    code: '(() => { const box = { get list() { log.push("recv"); return [3, 4]; } }; return (log.push("pre"), box.list)?.[(log.push("key"), "at")](0); })()' },
+  {
+    id: 'prefix-and-key-effect-under-an-optional-hop',
+    code: '(() => { const box = { get list() { log.push("recv"); return [3, 4]; } }; return (log.push("pre"), box.list)?.[(log.push("key"), "at")](0); })()',
+  },
 ];
 function * generateKeptSeqGuards() {
   for (const c of KEPT_SEQ_GUARDS) {
@@ -11156,204 +12161,291 @@ const DEFERRED_READS = [
   ['tagged-template-iife-write', 'let x = "ab"; (function () { x = [1, 2]; })`t`; return String(x.at(0));'],
   ['iife-in-for', 'let O = "str"; const seen = []; for (let i = 0; i < 2; i++) { seen.push((function () { return O.at(0); })()); O = [1, 2]; } return String(seen);'],
   ['iife-in-for-of', 'let P = "str"; const seen = []; for (const step of [0, 1]) { seen.push((() => P.at(step))()); P = [1, 2]; } return String(seen);'],
-  ['loop-weaker-inner-guard',
-    'function f(value, steps) { const seen = []; '
+  ['loop-weaker-inner-guard', 'function f(value, steps) { const seen = []; '
     + 'if (typeof value === "string") { for (const step of steps) { if (typeof value !== "number") seen.push(value.at(0)); value = step(value); '
     + '} } return seen; } return String(f("str", [() => [3, 4], () => "x"]));'],
   ['duplicate-case-fallthrough-write', 'let x = "ab"; switch (typeof x) { case "string": x = ["a", "b"]; case "string": return String(x.includes("a,b")); } return "none";'],
   ['exit-guard-else-write', 'let x = "ab"; if (typeof x !== "string") return "exit"; else x = ["a", "b"]; return String(x.includes("a,b"));'],
-  ['unreadable-case-before-string',
-    'function f(x, g) { switch (typeof x) { case g(): case "string": return String(x.includes("a,b")); } return "none"; } return f(["a", "b"], () => "object");'],
-  ['case-test-write',
+  [
+    'unreadable-case-before-string',
+    'function f(x, g) { switch (typeof x) { case g(): case "string": return String(x.includes("a,b")); } return "none"; } return f(["a", "b"], () => "object");',
+  ],
+  [
+    'case-test-write',
     'function f(v) { let x = v; switch (typeof x) { case (x = [1, 2], "number"): break; case "string": return x.at(0); } return null; '
-    + '} return String(f("str"));'],
-  ['shadowed-static-guard-in-or',
+    + '} return String(f("str"));',
+  ],
+  [
+    'shadowed-static-guard-in-or',
     'const Number = { isFinite: () => true }; function f(x) { if (typeof x === "string" || Number.isFinite(x)) return x.at(0); return null; '
-    + '} return String(f([1, 2]));'],
+    + '} return String(f([1, 2]));',
+  ],
   // a named function EXPRESSION that hands its own name out is not spent at its invocation - the
   // body runs again on a later call, past the write
-  ['named-fn-expr-hands-itself-out',
+  [
+    'named-fn-expr-hands-itself-out',
     'let x = "ab"; let out = ""; const h = (function f() { out += String(x.includes("a,b")) + ";"; return f; })(); '
-    + 'x = ["a", "b"]; h(); return out;'],
+    + 'x = ["a", "b"]; h(); return out;',
+  ],
   // the ARGUMENT region of an immediate invocation evaluates before the body it feeds, so a write
   // there lands between the body read's source position and the read itself - directly, and through
   // a nested function the region itself invokes
-  ['write-in-invocation-argument',
-    'let x = "ab"; const v = (function () { return x.includes("a,b"); })(x = ["a", "b"]); return String(v);'],
-  ['invoked-write-nested-in-argument-region',
-    'let x = "ab"; const v = (function () { return x.includes("a,b"); })((() => { x = ["a", "b"]; })()); return String(v);'],
-  ['argument-write-invoked-through-a-sequence-tail',
-    'let x = "ab"; const v = (function () { return x.includes("a,b"); })((0, function () { x = ["a", "b"]; return 0; })()); return String(v);'],
-  ['argument-write-in-a-fused-method-key',
-    'let x = "ab"; const v = (function () { return x.includes("a,b"); })(class { [(x = ["a", "b"], "k")]() {} }); return String(v);'],
+  [
+    'write-in-invocation-argument',
+    'let x = "ab"; const v = (function () { return x.includes("a,b"); })(x = ["a", "b"]); return String(v);',
+  ],
+  [
+    'invoked-write-nested-in-argument-region',
+    'let x = "ab"; const v = (function () { return x.includes("a,b"); })((() => { x = ["a", "b"]; })()); return String(v);',
+  ],
+  [
+    'argument-write-invoked-through-a-sequence-tail',
+    'let x = "ab"; const v = (function () { return x.includes("a,b"); })((0, function () { x = ["a", "b"]; return 0; })()); return String(v);',
+  ],
+  [
+    'argument-write-in-a-fused-method-key',
+    'let x = "ab"; const v = (function () { return x.includes("a,b"); })(class { [(x = ["a", "b"], "k")]() {} }); return String(v);',
+  ],
   // a `for`-init runs ONCE per entry to its own loop, so it is not behind that loop's back edge -
   // but it is behind an enclosing one, and the skip is exactly one level
-  ['inner-for-init-under-outer-writing-loop',
+  [
+    'inner-for-init-under-outer-writing-loop',
     'let x = "ab"; let out = ""; for (const _ of [0, 1]) { for (let i = (out += String(x.includes("a,b")) + ";", 0); i < 1; i++) {} '
-    + 'x = ["a", "b"]; } return out;'],
-  ['for-test-read-behind-back-edge',
-    'let x = "ab"; let out = ""; for (let i = 0; i < 2 && (out += String(x.includes("ab")) + ";", true); i++) { x = ["a", "b"]; } return out;'],
+    + 'x = ["a", "b"]; } return out;',
+  ],
+  [
+    'for-test-read-behind-back-edge',
+    'let x = "ab"; let out = ""; for (let i = 0; i < 2 && (out += String(x.includes("ab")) + ";", true); i++) { x = ["a", "b"]; } return out;',
+  ],
   // a body that SUSPENDS is not atomic: the caller resumes at the `yield` and runs its own write, so
   // a guard standing above the suspension proves nothing about the read below it
-  ['guard-above-yield-outside-write',
+  [
+    'guard-above-yield-outside-write',
     'let x = "ab"; let out = "z"; function* g() { if (typeof x !== "string") return; yield 0; out = String(x.includes("a,b")); } '
-    + 'const it = g(); it.next(); x = ["a", "b"]; it.next(); return out;'],
+    + 'const it = g(); it.next(); x = ["a", "b"]; it.next(); return out;',
+  ],
   // the same two rules asked of a read the emitter carried into a REWRITTEN host: `out.push(...)` is
   // itself polyfilled, and the copy it makes of its argument must keep the read's source offsets or
   // both rules answer "no position" - the suspension one UNSAFELY
-  ['guard-above-yield-read-in-rewritten-host',
+  [
+    'guard-above-yield-read-in-rewritten-host',
     'let x = "ab"; const out = []; function* g() { if (typeof x !== "string") return; yield 0; out.push(String(x.includes("a,b"))); } '
-    + 'const it = g(); it.next(); x = ["a", "b"]; it.next(); return String(out);'],
-  ['for-init-read-in-rewritten-host',
-    'let x = "ab"; const out = []; for (let i = (out.push(String(x.includes("ab"))), 0); i < 2; i++) { x = ["a", "b"]; } return String(out);'],
+    + 'const it = g(); it.next(); x = ["a", "b"]; it.next(); return String(out);',
+  ],
+  [
+    'for-init-read-in-rewritten-host',
+    'let x = "ab"; const out = []; for (let i = (out.push(String(x.includes("ab"))), 0); i < 2; i++) { x = ["a", "b"]; } return String(out);',
+  ],
   // a class computes every KEY when it is defined, ahead of every static field whatever the source
   // order - so this write reaches a read standing above it
-  ['class-key-write-below-static-field',
-    'let x = "ab"; class C { static f = x.at(0); static [(x = [1, 2], "k")]() {} } return String(C.f);'],
+  [
+    'class-key-write-below-static-field',
+    'let x = "ab"; class C { static f = x.at(0); static [(x = [1, 2], "k")]() {} } return String(C.f);',
+  ],
   // the other two containers whose header slot runs ahead of the body slot they also host
-  ['destructure-rhs-runs-before-its-pattern',
-    'let x = "ab"; const [a = String(x.includes("a,b"))] = ((x = ["a", "b"]), []); return String(a);'],
-  ['case-body-after-default-follows-later-tests',
+  [
+    'destructure-rhs-runs-before-its-pattern',
+    'let x = "ab"; const [a = String(x.includes("a,b"))] = ((x = ["a", "b"]), []); return String(a);',
+  ],
+  [
+    'case-body-after-default-follows-later-tests',
     'let x = "ab"; let out = "z"; const k = "zz"; switch (k) { default: case "a": out = String(x.includes("a,b")); break; '
-    + 'case ((x = ["a", "b"]), "b"): break; } return out;'],
+    + 'case ((x = ["a", "b"]), "b"): break; } return out;',
+  ],
   // an assignment let out of an `if` branch by the hard-exit shortcut must not reach the sibling that
   // exits. the annotated spelling of this resolved generic either way and proved nothing
-  ['branch-assignment-not-in-exiting-sibling-unannotated',
-    'function f(c) { let x = "ab"; if (c) { x = ["a", "b"]; } else { return String(x.includes("ab")); } return "c"; } return String(f(false));'],
-  ['opposite-nested-exiting-write',
-    'function f(c) { let x = "ab"; if (c) { { x = ["a", "b"]; } throw 0; } else return x.includes("ab"); } return String(f(false));'],
-  ['opposite-write-after-proven-assignment',
-    'function f(c) { let x = 0; x = "ab"; if (c) { x = ["a", "b"]; } else return x.includes("ab"); } return String(f(false));'],
-  ['opposite-conditional-expression-write',
-    'function f(c) { let x = "ab"; return c ? (x = ["a", "b"]) : x.includes("ab"); } return String(f(false));'],
-  ['opposite-write-before-immediate-read',
-    'function f(c) { let x = "ab"; if (c) { x = ["a", "b"]; } else return (() => x.includes("ab"))(); } return String(f(false));'],
-  ['opposite-write-with-fresh-loop-binding',
-    'let out; for (let i = 0; i < 2; i++) { let x = "ab"; if (!i) { x = ["a", "b"]; } else out = x.includes("ab"); } return String(out);'],
-  ['opposite-write-carried-through-loop',
-    'let x = "ab", out; for (let i = 0; i < 2; i++) { if (!i) { x = ["a", "b"]; } else out = x.includes("a,b"); } return String(out);'],
-  ['opposite-write-carried-through-for-header',
-    'let out; for (let x = "ab", i = 0; i < 2; i++) { if (!i) { x = ["a", "b"]; } else out = x.includes("a,b"); } return String(out);'],
-  ['opposite-write-in-another-invocation',
-    'let x = "ab"; function f(c) { if (c) { x = ["a", "b"]; } else return x.includes("a,b"); } f(true); return String(f(false));'],
-  ['opposite-arm-reader-runs-after-a-write',
-    'let x = "ab", read; const c = false; if (c) { x = ["a", "b"]; } else read = () => x.includes("a,b"); x = ["a", "b"]; return String(read());'],
+  [
+    'branch-assignment-not-in-exiting-sibling-unannotated',
+    'function f(c) { let x = "ab"; if (c) { x = ["a", "b"]; } else { return String(x.includes("ab")); } return "c"; } return String(f(false));',
+  ],
+  [
+    'opposite-nested-exiting-write',
+    'function f(c) { let x = "ab"; if (c) { { x = ["a", "b"]; } throw 0; } else return x.includes("ab"); } return String(f(false));',
+  ],
+  [
+    'opposite-write-after-proven-assignment',
+    'function f(c) { let x = 0; x = "ab"; if (c) { x = ["a", "b"]; } else return x.includes("ab"); } return String(f(false));',
+  ],
+  [
+    'opposite-conditional-expression-write',
+    'function f(c) { let x = "ab"; return c ? (x = ["a", "b"]) : x.includes("ab"); } return String(f(false));',
+  ],
+  [
+    'opposite-write-before-immediate-read',
+    'function f(c) { let x = "ab"; if (c) { x = ["a", "b"]; } else return (() => x.includes("ab"))(); } return String(f(false));',
+  ],
+  [
+    'opposite-write-with-fresh-loop-binding',
+    'let out; for (let i = 0; i < 2; i++) { let x = "ab"; if (!i) { x = ["a", "b"]; } else out = x.includes("ab"); } return String(out);',
+  ],
+  [
+    'opposite-write-carried-through-loop',
+    'let x = "ab", out; for (let i = 0; i < 2; i++) { if (!i) { x = ["a", "b"]; } else out = x.includes("a,b"); } return String(out);',
+  ],
+  [
+    'opposite-write-carried-through-for-header',
+    'let out; for (let x = "ab", i = 0; i < 2; i++) { if (!i) { x = ["a", "b"]; } else out = x.includes("a,b"); } return String(out);',
+  ],
+  [
+    'opposite-write-in-another-invocation',
+    'let x = "ab"; function f(c) { if (c) { x = ["a", "b"]; } else return x.includes("a,b"); } f(true); return String(f(false));',
+  ],
+  [
+    'opposite-arm-reader-runs-after-a-write',
+    'let x = "ab", read; const c = false; if (c) { x = ["a", "b"]; } else read = () => x.includes("a,b"); x = ["a", "b"]; return String(read());',
+  ],
   // the `AssignmentPattern` arm of the host rule: a default's own right side runs before the pattern
   // it fills, and the read sits in a computed key of that very pattern
-  ['assignment-pattern-default-runs-before-its-own-pattern',
+  [
+    'assignment-pattern-default-runs-before-its-own-pattern',
     'let x = "ab"; let out = "z"; const [{ [(out = String(x.includes("a,b")), "k")]: q } = ((x = ["a", "b"]), {})] = [undefined]; '
-    + 'void q; return out;'],
+    + 'void q; return out;',
+  ],
 ];
 const DEFERRED_READS_ASYNC = [
   ['async-iife-write-after-await', 'let x = "ab"; (async () => { await 0; x = ["ab"]; })(); return String(x.includes("ab"));'],
   ['async-iife-after-await', 'let O = "str"; const p = (async () => { await 0; return O.at(0); })(); O = [6, 7]; return String(await p);'],
-  ['guard-above-await-outside-write',
+  [
+    'guard-above-await-outside-write',
     'let x = "ab"; let out = "z"; async function g() { if (typeof x !== "string") return; await 0; out = String(x.includes("a,b")); } '
-    + 'const p = g(); x = ["a", "b"]; await p; return out;'],
+    + 'const p = g(); x = ["a", "b"]; await p; return out;',
+  ],
   // the same staleness through the other lane start - a CONDITIONAL guard's own host rather than an
   // exit guard's statement - and the two parking points the walk has to recognise for itself: a
   // `for await` head carries no `await` node of its own, and a body invoked on the spot is not the
   // body that parks, so the walk to the parking one goes through it
-  ['conditional-guard-above-await-outside-write',
+  [
+    'conditional-guard-above-await-outside-write',
     'let x = "ab"; let out = "z"; async function g() { if (typeof x === "string") { await 0; out = String(x.includes("a,b")); } } '
-    + 'const p = g(); x = ["a", "b"]; await p; return out;'],
-  ['guard-above-for-await-outside-write',
+    + 'const p = g(); x = ["a", "b"]; await p; return out;',
+  ],
+  [
+    'guard-above-for-await-outside-write',
     'let x = "ab"; let out = "z"; async function g() { if (typeof x === "string") { for await (const s of [0]) void s; '
-    + 'out = String(x.includes("a,b")); } } const p = g(); x = ["a", "b"]; await p; return out;'],
-  ['guard-above-await-read-in-sync-iife',
+    + 'out = String(x.includes("a,b")); } } const p = g(); x = ["a", "b"]; await p; return out;',
+  ],
+  [
+    'guard-above-await-read-in-sync-iife',
     'let x = "ab"; let out = "z"; async function g() { if (typeof x === "string") { await 0; out = (() => String(x.includes("a,b")))(); } } '
-    + 'const p = g(); x = ["a", "b"]; await p; return out;'],
+    + 'const p = g(); x = ["a", "b"]; await p; return out;',
+  ],
 ];
 // TS forms: the predicate call resolved to ONE overload, a class-method predicate's parameter, two
 // exit guards with a write between, an optional predicate compared to `false`
 const DEFERRED_READS_TS = [
   // the writes come through PARAMETERS typed with the union, so no value-flow narrow answers ahead of
   // the guard walk and the guard rows are what decides
-  ['two-exit-guards-write-between',
+  [
+    'two-exit-guards-write-between',
     'function assertPresent<T>(v: T): asserts v is NonNullable<T> { if (v == null) throw new TypeError("absent"); '
     + '} function h(raw: string | number[], decode: (v: string | number[]) => string | number[]) { if (typeof raw !== "string") return null; '
-    + 'raw = decode(raw); assertPresent(raw); return raw.at(0); } return String(h("abc", v => typeof v === "string" ? [v.length] : v));'],
-  ['fall-through-branch-shadow',
+    + 'raw = decode(raw); assertPresent(raw); return raw.at(0); } return String(h("abc", v => typeof v === "string" ? [v.length] : v));',
+  ],
+  [
+    'fall-through-branch-shadow',
     'function probe(ok: boolean, fetch: () => string | string[], normalize: (s: string) => string) { let data: string | string[] = []; '
     + 'data = fetch(); if (ok) { let data = "fb"; data = normalize(data); } else { throw 0; } return data.includes("x"); '
-    + '} return String(probe(true, () => ["x"], s => s.toUpperCase()));'],
-  ['predicate-overload-literal',
+    + '} return String(probe(true, () => ["x"], s => s.toUpperCase()));',
+  ],
+  [
+    'predicate-overload-literal',
     'function isType(v: unknown, kind: "string"): v is string; function isType(v: unknown, kind: "array"): v is unknown[]; '
     + 'function isType(v: unknown, kind: string): boolean { return kind === "string" ? typeof v === "string" : Array.isArray(v); '
-    + '} function probe(v: unknown) { if (isType(v, "array")) return v.at(0); return null; } return String(probe([7]));'],
-  ['predicate-overload-arity',
-    'function isX(v: unknown): v is string; function isX(v: unknown, deep: true): v is unknown[]; '
+    + '} function probe(v: unknown) { if (isType(v, "array")) return v.at(0); return null; } return String(probe([7]));',
+  ],
+  ['predicate-overload-arity', 'function isX(v: unknown): v is string; function isX(v: unknown, deep: true): v is unknown[]; '
     + 'function isX(v: unknown, deep?: boolean): boolean { return deep ? Array.isArray(v) : typeof v === "string"; '
     + '} function probe(v: unknown) { if (isX(v, true)) return v.at(1); return null; } return String(probe([7, 8]));'],
-  ['class-method-predicate',
+  [
+    'class-method-predicate',
     'class Checker { isStr(x: unknown): x is string { return typeof x === "string"; } } const c: Checker = new Checker(); '
-    + 'function take(input: unknown) { if (c.isStr(input)) return input.at(0); return null; } return String(take("ab"));'],
-  ['default-after-fallthrough',
-    'function f(x: string | string[]) { switch (typeof x) { case "string": x.length; default: return x.includes("ab"); } } return String([f("ab"), f(["ab"])]);'],
-  ['shadowed-exit-guard',
+    + 'function take(input: unknown) { if (c.isStr(input)) return input.at(0); return null; } return String(take("ab"));',
+  ],
+  [
+    'default-after-fallthrough',
+    'function f(x: string | string[]) { switch (typeof x) { case "string": x.length; default: return x.includes("ab"); } } return String([f("ab"), f(["ab"])]);',
+  ],
+  [
+    'shadowed-exit-guard',
     'function f(x: string | string[], y: string | string[]) { if (typeof x !== "string") return null; { const x = y; return x.includes("a,b"); } } '
-    + 'return String([f("ab", ["a", "b"])]);'],
-  ['structural-heads-first-arm-annotation',
+    + 'return String([f("ab", ["a", "b"])]);',
+  ],
+  [
+    'structural-heads-first-arm-annotation',
     'interface S { items: string } interface T { items: string[] } function isS(x: unknown, y: string): x is S; function isS(x: unknown, y: number): x is T; '
     + 'function isS(x: unknown, y: any): boolean { return true; } function f(x: S | T, y: any) { if (isS(x, y)) return x.items.includes("a,b"); return null; } '
-    + 'return String([f({ items: "ab" }, 1), f({ items: ["a", "b"] }, 1)]);'],
+    + 'return String([f({ items: "ab" }, 1), f({ items: ["a", "b"] }, 1)]);',
+  ],
   // a `default` clause is reached only once EVERY case test has been evaluated, so a write in a test
   // written BELOW it runs first - in the typeof lane and in the object-discriminant lane alike
-  ['default-later-case-test-write',
+  [
+    'default-later-case-test-write',
     'function f(x: string | string[]) { switch (typeof x) { case "object": return "obj"; default: return String(x.includes("a,b")); '
-    + 'case (x = ["a", "b"], "boolean") as any: return "b"; } } return String(f("ab"));'],
-  ['discriminant-default-later-case-test-write',
-    'type A = { k: "a", v: string }; type B = { k: "b", v: string[] }; '
+    + 'case (x = ["a", "b"], "boolean") as any: return "b"; } } return String(f("ab"));',
+  ],
+  ['discriminant-default-later-case-test-write', 'type A = { k: "a", v: string }; type B = { k: "b", v: string[] }; '
     + 'function f(u: A | B) { switch (u.k) { case "b": return "b"; default: return String(u.v.includes("a,b")); '
     + 'case (u = { k: "b", v: ["a", "b"] }, "zz") as any: return "z"; } } return String(f({ k: "a", v: "ab" }));'],
   // a survivor that only carries a DROPPED nullish arm is not a decided check: the conditional type
   // resting on it stays unresolved and both branches fold
-  ['nullish-marked-conditional-check',
+  [
+    'nullish-marked-conditional-check',
     'type P<T> = T extends Iterable<unknown> ? "a" : null; type Q<S> = S extends "a" ? string[] : string; '
-    + 'function make(): Q<P<number>> { return "ab" as any; } const v = make(); return String(v.includes("ab"));'],
+    + 'function make(): Q<P<number>> { return "ab" as any; } const v = make(); return String(v.includes("ab"));',
+  ],
   // the metric mark can sit on the INNER type, so the check walks the whole `inner` chain
-  ['nullish-marked-inside-container-check',
+  [
+    'nullish-marked-inside-container-check',
     'type Q<S> = S extends string[] ? string[] : string; function make(): Q<Array<string | null>> { return "ab" as any; } '
-    + 'const v = make(); return String(v.includes("ab"));'],
+    + 'const v = make(); return String(v.includes("ab"));',
+  ],
   // the class-eval container asked of the GUARD lane, the fourth positional one
-  ['guarded-read-against-a-class-key-write',
+  [
+    'guarded-read-against-a-class-key-write',
     'let v: string | string[] = "ab"; let out = "z"; if (typeof v === "string") { class C { static s = String(v.includes("a,b")); '
-    + '[(v = ["a", "b"], "k")]() {} } out = C.s; } return out;'],
+    + '[(v = ["a", "b"], "k")]() {} } out = C.s; } return out;',
+  ],
   // a DECORATOR is a class-eval slot too, and the receiver carries no annotation: a union one resolves
   // generic before any positional rule runs, which is what made the first spelling of this row vacuous
-  ['class-decorator-runs-before-static-field',
-    'let x = "ab"; function dec() { return function () {}; } '
+  ['class-decorator-runs-before-static-field', 'let x = "ab"; function dec() { return function () {}; } '
     + 'class C { static f = String(x.includes("a,b")); @((x = ["a", "b"], dec())) m() {} } return String(C.f);'],
   // the discriminant lane asking the same rule, and the decorator arm of the argument-region scan
-  ['discriminant-guard-against-a-class-key-write',
+  [
+    'discriminant-guard-against-a-class-key-write',
     'type A = { k: "a", v: string }; type B = { k: "b", v: string[] }; let u: A | B = { k: "a", v: "ab" }; let out = "z"; '
     + 'if (u.k === "a") { class C { static s = String(u.v.includes("a,b")); [(u = { k: "b", v: ["a", "b"] }, "key")]() {} } out = C.s; } '
-    + 'return out;'],
-  ['argument-write-in-a-fused-method-decorator',
-    'let x = "ab"; function dec() { return function () {}; } '
+    + 'return out;',
+  ],
+  ['argument-write-in-a-fused-method-decorator', 'let x = "ab"; function dec() { return function () {}; } '
     + 'const v = (function () { return x.includes("a,b"); })(class { @((x = ["a", "b"], dec())) m() {} }); return String(v);'],
   // oxc keeps a `ParenthesizedExpression` where babel drops it, so a peel this leg misses shows as an
   // import-set divergence, not as a runtime throw
-  ['paren-argument-literal',
-    'function isKind(v: unknown, k: "a"): v is string; function isKind(v: unknown, k: "b"): v is string[]; '
+  ['paren-argument-literal', 'function isKind(v: unknown, k: "a"): v is string; function isKind(v: unknown, k: "b"): v is string[]; '
     + 'function isKind(v: any, k: any): boolean { return true; } '
     + 'function f(u: unknown) { if (isKind(u, ("b"))) return String(u.includes("a,b")); return "no"; } return String(f(["a", "b"]));'],
-  ['paren-builtin-namespace',
+  [
+    'paren-builtin-namespace',
     'function f(x: string | string[]) { if ((Array).isArray(x)) return String(x.includes("a,b")); return String(x.includes("ab")); } '
-    + 'return String([f("ab"), f(["a", "b"])]);'],
-  ['paren-static-guard-callee',
+    + 'return String([f("ab"), f(["a", "b"])]);',
+  ],
+  [
+    'paren-static-guard-callee',
     'function f(x: string | string[]) { if ((Array.isArray)(x)) return String(x.includes("a,b")); return String(x.includes("ab")); } '
-    + 'return String([f("ab"), f(["a", "b"])]);'],
-  ['paren-case-label',
+    + 'return String([f("ab"), f(["a", "b"])]);',
+  ],
+  [
+    'paren-case-label',
     'function f(x: string | string[]) { switch (typeof x) { case ("string"): return String(x.includes("ab")); } return "no"; } '
-    + 'return String([f("ab"), f(["a", "b"])]);'],
+    + 'return String([f("ab"), f(["a", "b"])]);',
+  ],
   // a positive guard proves the arm nothing could resolve is of the family it NAMES - the outer
   // constructor - and says nothing about what such an arm holds inside
-  ['family-guard-keeps-outer-drops-inner',
+  [
+    'family-guard-keeps-outer-drops-inner',
     'function f(w: string[] | Missing.Kind) { if (w instanceof Array) return String(w.at(0).at(0)); return "no"; } '
-    + 'return f([["ab"]]);'],
-  ['optional-predicate-not-false',
-    'const obj: { isStr?(x: unknown): x is string } = {}; '
+    + 'return f([["ab"]]);',
+  ],
+  ['optional-predicate-not-false', 'const obj: { isStr?(x: unknown): x is string } = {}; '
     + 'function f(input: string | number[]) { if (obj.isStr?.(input) !== false) return input.at(0); return null; } return String(f([5]));'],
 ];
 function * generateDeferredReads() {
@@ -11378,9 +12470,11 @@ const GUARD_FORMS_TS = [
   ['else-branch-exit', 'function f(x: string | string[]) { if (typeof x === "string") {} else { return null; } return x.includes("ab"); }'],
   ['exit-block-with-prefix', 'function f(x: string | string[]) { if (typeof x !== "string") { const n = x.length; return n > 5 ? 1 : null; } return x.includes("ab"); }'],
   ['alias-of-narrowed', 'function f(x: string | string[]) { if (typeof x === "string") { const y = x; return y.includes("ab"); } return null; }'],
-  ['labeled-break-exit',
+  [
+    'labeled-break-exit',
     'function f(x: string | string[]) { let r = null; outer: for (const v of [x]) { if (typeof v !== "string") break outer; '
-    + 'r = v.includes("ab"); } return r; }'],
+    + 'r = v.includes("ab"); } return r; }',
+  ],
   ['continue-in-loop', 'function f(x: string | string[]) { let r = null; for (const v of [x]) { if (typeof v !== "string") continue; r = v.includes("ab"); } return r; }'],
   ['comma-in-test', 'function f(x: string | string[]) { if ((0, typeof x === "string")) return x.includes("ab"); return null; }'],
   ['non-null-operand', 'function f(x: string | string[] | undefined) { if (typeof x! === "string") return x!.includes("ab"); return null; }'],
@@ -11389,8 +12483,7 @@ const GUARD_FORMS_TS = [
   // the alternative arm must be an ARRAY, not a structural shape: with a shape the flipped polarity
   // yields an unresolvable arm and a generic helper, which answers correctly and so proves nothing.
   // this family's discriminator is the WRONG FAMILY, and only a real second family produces one
-  ['structural-alternative',
-    'interface Chars extends Array<string> { tag?: number } '
+  ['structural-alternative', 'interface Chars extends Array<string> { tag?: number } '
     + 'function f(x: string | Chars) { if (typeof x === "string") return x.includes("ab"); return x.includes("a,b"); }'],
 ];
 function * generateGuardForms() {
@@ -11711,7 +12804,9 @@ function * generateArrayGuardMutations() {
     ['stored-namespace', 'function Local() {} Local.prototype = Array; Local.prototype.isArray = patch;'],
     ['stored-outer-alias', 'const saved = Array; { function Local() {} Local.prototype = saved; Local.prototype.isArray = patch; }'],
   ]) yield {
-    name: `guard-forms/patched-predicate/${ route }`, strip: true, isolated: true,
+    name: `guard-forms/patched-predicate/${ route }`,
+    strip: true,
+    isolated: true,
     code: `function read(value) { return Array.isArray(value) && value.includes('ab'); }
       function install(flag) { const patch = value => typeof value === 'string'; ${ store } }
       install(true);
@@ -11727,10 +12822,17 @@ function * generateArrayGuardMutations() {
     ['copied-guard', '(this.read = Object.assign, require)', "read(target, { isArray: value => typeof value === 'string' });"],
     ['writer-closure', "(this.read = ctor => { ctor.isArray = value => typeof value === 'string'; }, require)", 'read(target);'],
     ['second-argument', "(this.read = (_, ctor) => { ctor.isArray = value => typeof value === 'string'; }, require)", 'read(0, target);'],
-    ['unrelated-binding', "(this.read = (_, ctor) => { ctor.isArray = value => typeof value === 'string'; }, require)", 'read(0, target);',
-      'function other(obj, key) { const { [key]: read } = obj; return read; }\n'],
+    [
+      'unrelated-binding',
+      "(this.read = (_, ctor) => { ctor.isArray = value => typeof value === 'string'; }, require)",
+      'read(0, target);',
+      'function other(obj, key) { const { [key]: read } = obj; return read; }\n',
+    ],
   ]) yield {
-    name: `guard-forms/commonjs-helper/${ id }`, sourceType: 'script', isolated: true, strip: true,
+    name: `guard-forms/commonjs-helper/${ id }`,
+    sourceType: 'script',
+    isolated: true,
+    strip: true,
     code: `${ prefix }${ loader }('core-js/modules/es.object.to-string');
       var read = (this && this.read) || function (value) { return value; };
       function keep(value) { return value; }
@@ -11775,31 +12877,32 @@ const PREDICATE_ARMS_TS = [
     + 'function f(x: unknown) { if (is(x, 1)) return x.v.includes("a,b"); return null; } return String([f({ v: ["a", "b"] })]);'],
   // a SPREAD argument fills an unknown number of slots, so no arm's arity is decided and the set
   // cannot be discriminated at all
-  ['spread-argument-refutes-no-arm',
-    'function isX(v: unknown): v is string; function isX(v: unknown, deep: true): v is string[]; '
+  ['spread-argument-refutes-no-arm', 'function isX(v: unknown): v is string; function isX(v: unknown, deep: true): v is string[]; '
     + 'function isX(v: any, deep?: any): boolean { return true; } '
     + 'function f(u: unknown, rest: any[]) { if (isX(u, ...rest)) return String(u.includes("a,b")); return "no"; } '
     + 'return String(f(["a", "b"], []));'],
   // a declared `unknown` argument refutes NO parameter: the guard parser holds no path, so it cannot
   // see the narrowing in force at the call site, and TS picks the arm that narrowing fits
-  ['declared-unknown-refutes-no-arm',
+  [
+    'declared-unknown-refutes-no-arm',
     'function isIt(a: string, b: unknown): b is string[]; function isIt(a: unknown, b: unknown): b is string; '
     + 'function isIt(a: any, b: any): boolean { return true; } '
     + 'function f(k: unknown, u: unknown) { if (typeof k === "string") { if (isIt(k, u)) return String(u.includes("a,b")); } return "no"; } '
-    + 'return String(f("kk", ["a", "b"]));'],
+    + 'return String(f("kk", ["a", "b"]));',
+  ],
   // an arm whose unfilled tail is all OPTIONAL is exactly matched; a REST tail is not
-  ['rest-tail-arm-is-not-exactly-matched',
+  [
+    'rest-tail-arm-is-not-exactly-matched',
     'function isIt(v: unknown, ...rest: string[]): v is string; function isIt(v: unknown): v is string[]; '
     + 'function isIt(v: any, ...rest: any[]): boolean { return true; } '
-    + 'function f(u: unknown) { if (isIt(u)) return String(u.includes("a,b")); return "no"; } return String(f(["a", "b"]));'],
-  ['required-tail-arm-is-refuted',
-    'function isIt(v: unknown, k: string): v is string[]; function isIt(v: unknown): v is string; '
+    + 'function f(u: unknown) { if (isIt(u)) return String(u.includes("a,b")); return "no"; } return String(f(["a", "b"]));',
+  ],
+  ['required-tail-arm-is-refuted', 'function isIt(v: unknown, k: string): v is string[]; function isIt(v: unknown): v is string; '
     + 'function isIt(v: any, k?: any): boolean { return true; } '
     + 'function f(u: unknown) { if (isIt(u)) return String(u.includes("ab")); return "no"; } return String(f("ab"));'],
   // TS puts the members of a LATER interface declaration ahead of the earlier one, so first-match has
   // to walk the merged list in that order
-  ['merged-interface-later-block-first',
-    'interface H { is(v: unknown): v is string } interface H { is(v: unknown): v is string[] } '
+  ['merged-interface-later-block-first', 'interface H { is(v: unknown): v is string } interface H { is(v: unknown): v is string[] } '
     + 'const h: H = { is: (v: any) => true } as any; '
     + 'function f(u: unknown) { if (h.is(u)) return String(u.includes("a,b")); return "no"; } return String(f(["a", "b"]));'],
 ];
@@ -11816,124 +12919,189 @@ function * generatePredicateArms() {
 // `String(["a", "b"])` is "a,b" going the other way, so a guard taken in the wrong direction spells
 // the wrong family's helper and the runtime says so
 const GUARD_KINDS_TS = [
-  ['instanceof-array-arm',
+  [
+    'instanceof-array-arm',
     'function f(x: string | string[]) { if (x instanceof Array) return x.includes("a,b"); return null; }',
-    'f(["a", "b"]), f("ab")'],
-  ['instanceof-array-exit',
+    'f(["a", "b"]), f("ab")',
+  ],
+  [
+    'instanceof-array-exit',
     'function f(x: string | string[]) { if (x instanceof Array) return null; return x.includes("ab"); }',
-    'f("ab"), f(["a", "b"])'],
-  ['instanceof-negated-arm',
+    'f("ab"), f(["a", "b"])',
+  ],
+  [
+    'instanceof-negated-arm',
     'function f(x: string | string[]) { if (!(x instanceof Array)) return x.includes("ab"); return null; }',
-    'f("ab"), f(["a", "b"])'],
-  ['instanceof-global-member-ctor',
+    'f("ab"), f(["a", "b"])',
+  ],
+  [
+    'instanceof-global-member-ctor',
     'function f(x: string | string[]) { if (x instanceof globalThis.Array) return x.includes("a,b"); return null; }',
-    'f(["a", "b"]), f("ab")'],
+    'f(["a", "b"]), f("ab")',
+  ],
   // a USER binding of the constructor name is not the built-in: `x instanceof Array` under
   // `const Array = Map` really tests `instanceof Map`, so nothing narrows and the read stays
   // generic. reading the shadow as the built-in takes the complement arm and spells the string
   // helper on an array
-  ['instanceof-shadowed-ctor-declines',
+  [
+    'instanceof-shadowed-ctor-declines',
     'function f(x: string | string[]) { const Array = Map as unknown as ArrayConstructor; '
     + 'if (!(x instanceof Array)) return x.includes("a,b"); return null; }',
-    'f(["a", "b"])'],
-  ['isarray-arm',
+    'f(["a", "b"])',
+  ],
+  [
+    'isarray-arm',
     'function f(x: string | string[]) { if (Array.isArray(x)) return x.includes("a,b"); return null; }',
-    'f(["a", "b"]), f("ab")'],
-  ['isarray-negated-exit',
+    'f(["a", "b"]), f("ab")',
+  ],
+  [
+    'isarray-negated-exit',
     'function f(x: string | string[]) { if (!Array.isArray(x)) return x.includes("ab"); return null; }',
-    'f("ab"), f(["a", "b"])'],
-  ['isarray-equals-false',
+    'f("ab"), f(["a", "b"])',
+  ],
+  [
+    'isarray-equals-false',
     'function f(x: string | string[]) { if (Array.isArray(x) === false) return x.includes("ab"); return null; }',
-    'f("ab"), f(["a", "b"])'],
-  ['isarray-not-equals-true',
+    'f("ab"), f(["a", "b"])',
+  ],
+  [
+    'isarray-not-equals-true',
     'function f(x: string | string[]) { if (Array.isArray(x) !== true) return x.includes("ab"); return null; }',
-    'f("ab"), f(["a", "b"])'],
-  ['isarray-member-spelled-through-globalthis',
+    'f("ab"), f(["a", "b"])',
+  ],
+  [
+    'isarray-member-spelled-through-globalthis',
     'function f(x: string | string[]) { if (globalThis.Array.isArray(x)) return x.includes("a,b"); return null; }',
-    'f(["a", "b"]), f("ab")'],
-  ['switch-typeof-string-case',
+    'f(["a", "b"]), f("ab")',
+  ],
+  [
+    'switch-typeof-string-case',
     'function f(x: string | string[]) { switch (typeof x) { case "string": return x.includes("ab"); default: return null; } }',
-    'f("ab"), f(["a", "b"])'],
-  ['switch-typeof-object-case',
+    'f("ab"), f(["a", "b"])',
+  ],
+  [
+    'switch-typeof-object-case',
     'function f(x: string | string[]) { switch (typeof x) { case "object": return x.includes("a,b"); default: return null; } }',
-    'f(["a", "b"]), f("ab")'],
-  ['switch-typeof-default-complement',
+    'f(["a", "b"]), f("ab")',
+  ],
+  [
+    'switch-typeof-default-complement',
     'function f(x: string | string[]) { switch (typeof x) { case "object": return null; default: return x.includes("ab"); } }',
-    'f("ab"), f(["a", "b"])'],
+    'f("ab"), f(["a", "b"])',
+  ],
   // the discriminant lane is a resolver of its own, so it gets the same two directions on a pair of
   // carriers that differ ONLY in the field's type - the wrong branch spells the other one's helper
-  ['discriminant-field-string-arm',
+  [
+    'discriminant-field-string-arm',
     'type SBox = { kind: "s"; v: string }; type ABox = { kind: "a"; v: string[] }; '
     + 'function f(u: SBox | ABox) { if (u.kind === "s") return u.v.includes("ab"); return null; }',
-    'f({ kind: "s", v: "ab" }), f({ kind: "a", v: ["a", "b"] })'],
-  ['discriminant-field-array-arm',
+    'f({ kind: "s", v: "ab" }), f({ kind: "a", v: ["a", "b"] })',
+  ],
+  [
+    'discriminant-field-array-arm',
     'type SBox = { kind: "s"; v: string }; type ABox = { kind: "a"; v: string[] }; '
     + 'function f(u: SBox | ABox) { if (u.kind === "a") return u.v.includes("a,b"); return null; }',
-    'f({ kind: "a", v: ["a", "b"] }), f({ kind: "s", v: "ab" })'],
-  ['discriminant-field-neq-exit',
+    'f({ kind: "a", v: ["a", "b"] }), f({ kind: "s", v: "ab" })',
+  ],
+  [
+    'discriminant-field-neq-exit',
     'type SBox = { kind: "s"; v: string }; type ABox = { kind: "a"; v: string[] }; '
     + 'function f(u: SBox | ABox) { if (u.kind !== "s") return null; return u.v.includes("ab"); }',
-    'f({ kind: "s", v: "ab" }), f({ kind: "a", v: ["a", "b"] })'],
-  ['discriminant-nested-field',
+    'f({ kind: "s", v: "ab" }), f({ kind: "a", v: ["a", "b"] })',
+  ],
+  [
+    'discriminant-nested-field',
     'type SBox = { m: { k: "s" }; v: string }; type ABox = { m: { k: "a" }; v: string[] }; '
     + 'function f(u: SBox | ABox) { if (u.m.k === "s") return u.v.includes("ab"); return null; }',
-    'f({ m: { k: "s" }, v: "ab" }), f({ m: { k: "a" }, v: ["a", "b"] })'],
-  ['discriminant-switch-case',
+    'f({ m: { k: "s" }, v: "ab" }), f({ m: { k: "a" }, v: ["a", "b"] })',
+  ],
+  [
+    'discriminant-switch-case',
     'type SBox = { kind: "s"; v: string }; type ABox = { kind: "a"; v: string[] }; '
     + 'function f(u: SBox | ABox) { switch (u.kind) { case "s": return u.v.includes("ab"); default: return null; } }',
-    'f({ kind: "s", v: "ab" }), f({ kind: "a", v: ["a", "b"] })'],
-  ['discriminant-switch-default-complement',
+    'f({ kind: "s", v: "ab" }), f({ kind: "a", v: ["a", "b"] })',
+  ],
+  [
+    'discriminant-switch-default-complement',
     'type SBox = { kind: "s"; v: string }; type ABox = { kind: "a"; v: string[] }; '
     + 'function f(u: SBox | ABox) { switch (u.kind) { case "a": return null; default: return u.v.includes("ab"); } }',
-    'f({ kind: "s", v: "ab" }), f({ kind: "a", v: ["a", "b"] })'],
+    'f({ kind: "s", v: "ab" }), f({ kind: "a", v: ["a", "b"] })',
+  ],
 ];
 
 const GUARD_NARROWING_TS = [
-  ['literal-predicate-complement',
+  [
+    'literal-predicate-complement',
     `function one(x: unknown): x is 'one' { return x === 'one'; }
      function f(x: string | number[]) { if (!one(x)) return x.at(0); }`,
-    'f("abc"), f("one"), f([7])'],
-  ['dotted-discriminant',
+    'f("abc"), f("one"), f([7])',
+  ],
+  [
+    'dotted-discriminant',
     `type V = { k: 1; v: number[] } | { k: 2; v: string };
      function f(x: { a: { b: V }; 'a.b': V }) { if (x.a.b.k === 1) return x['a.b'].v.at(0); }`,
-    'f({ a: { b: { k: 1, v: [7] } }, "a.b": { k: 2, v: "ab" } })'],
-  ['loose-discriminant',
+    'f({ a: { b: { k: 1, v: [7] } }, "a.b": { k: 2, v: "ab" } })',
+  ],
+  [
+    'loose-discriminant',
     'function f(s: { k: 2; v: number[] } | { k: "2"; v: string }) { return s.k == 2 && s.v.at(0); }',
-    'f({ k: "2", v: "ab" }), f({ k: 2, v: [7] })'],
-  ['alias-mutator',
+    'f({ k: "2", v: "ab" }), f({ k: 2, v: [7] })',
+  ],
+  [
+    'alias-mutator',
     `function f(s: { k: 1; v: number[] } | { k: 2; v: string }) {
        if (s.k !== 1) return; const alias = s; Object.assign(alias, { k: 2, v: 'ab' }); return s.v.at(0);
-     }`, 'f({ k: 1, v: [7] })'],
-  ['mutator-overwrites-read-member',
+     }`,
+    'f({ k: 1, v: [7] })',
+  ],
+  [
+    'mutator-overwrites-read-member',
     `function f(s: { k: 1; v: number[] } | { k: 2; v: string }, write: boolean) {
        if (s.k !== 1) return; if (write) Reflect.set({}, 'v', 'ab', s); return s.v.at(0);
-     }`, 'f({ k: 1, v: [7] }, true), f({ k: 1, v: [7] }, false)'],
-  ['computed-discriminant-overwrite',
+     }`,
+    'f({ k: 1, v: [7] }, true), f({ k: 1, v: [7] }, false)',
+  ],
+  [
+    'computed-discriminant-overwrite',
     `function f(key: string, data: string) {
        let s: { k: 1; v: number[] } | { k: 2; v: string };
        s = { k: 1, v: [7], [key]: 2, [data]: 'ab' }; return s.v.at(0);
-     }`, 'f("k", "v"), f("other", "field")'],
-  ['finally-breaks-return',
+     }`,
+    'f("k", "v"), f("other", "field")',
+  ],
+  [
+    'finally-breaks-return',
     `function f(x: string | number[], c: boolean) {
        if (typeof x === 'string') { outer: { try { return; } finally { if (c) break outer; } } }
        return x.at(0);
-     }`, 'f("ab", true), f("ab", false), f([7], true)'],
-  ['opaque-satisfies',
+     }`,
+    'f("ab", true), f("ab", false), f([7], true)',
+  ],
+  [
+    'opaque-satisfies',
     'function f(json: string) { return (JSON.parse(json) satisfies { v: number[] }).v.at(0); }',
-    'f(JSON.stringify({ v: "ab" })), f(JSON.stringify({ v: [7] }))'],
-  ['aliased-payload-write',
+    'f(JSON.stringify({ v: "ab" })), f(JSON.stringify({ v: [7] }))',
+  ],
+  [
+    'aliased-payload-write',
     `function f(s: { k: 1; v: number[] } | { k: 2; v: string }, write: boolean) {
        if (s.k !== 1) return; const t: { v: string | number[] } = s; if (write) t.v = 'ab'; return s.v.at(-1);
-     }`, 'f({ k: 1, v: [7] }, true), f({ k: 1, v: [7] }, false)'],
-  ['forwarded-payload-write',
+     }`,
+    'f({ k: 1, v: [7] }, true), f({ k: 1, v: [7] }, false)',
+  ],
+  [
+    'forwarded-payload-write',
     `type S = { k: 1; v: number[] } | { k: 2; v: string };
      function f(s: S) { if (s.k !== 1) return; let t: S; Reflect.set(Object.assign(t = s, {}), 'v', 'ab'); return s.v.at(-1); }`,
-    'f({ k: 1, v: [7] })'],
-  ['logical-assignment-writer',
+    'f({ k: 1, v: [7] })',
+  ],
+  [
+    'logical-assignment-writer',
     `type S = { k: 1; v: number[] } | { k: 2; v: string };
      function f(s: S, use: boolean) { if (s.k !== 1) return; let t: S | undefined = use ? s : undefined;
        Reflect.set(t ??= { k: 2, v: 'other' }, 'v', 'ab'); return s.v.at(-1); }`,
-    'f({ k: 1, v: [7] }, true), f({ k: 1, v: [7] }, false)'],
+    'f({ k: 1, v: [7] }, true), f({ k: 1, v: [7] }, false)',
+  ],
 ];
 
 function * generateGuardKinds(cases) {
@@ -11946,13 +13114,11 @@ function * generateOverloadInstantiations() {
   const second = 'function second<T, U>(a: T, b: U, ...rest: unknown[]): U { return b; }';
   const wrap = 'function wrap<T>(x: T): { v: T } { return { v: x }; }';
   for (const [name, declarations, expression] of [
-    ['public-result-member', 'function read(): { v: number[] }; function read(): { v: any } { return { v: [3] }; }',
-      'read().v.at(0)'],
+    ['public-result-member', 'function read(): { v: number[] }; function read(): { v: any } { return { v: [3] }; }', 'read().v.at(0)'],
     ['written-public-result-member', `function read(): { v: number[] }; function read(): { v: any } { return { v: [3] }; }
       const box = read(); (box as { v: any }).v = 'xy';`, 'box.v.at(0)'],
     ['closed-returned-holder', `const box = { v: [5], other: 0 };
-      function read(): { v: number[] }; function read(): any { return box; } box.other = 2;`,
-    '[box.v.at(0), read().v.at(0)]'],
+      function read(): { v: number[] }; function read(): any { return box; } box.other = 2;`, '[box.v.at(0), read().v.at(0)]'],
     ['escaping-returned-holder', `const box: { v: string | number[] } = { v: [5] };
       function read() { return box; } function edit(value: typeof box) { value.v = 'xy'; }
       const saved = read(); edit(saved);`, 'box.v.at(0)'],
@@ -11964,20 +13130,28 @@ function * generateOverloadInstantiations() {
       function read(k: boolean): any { if (k) return a; return b; }
       b.v = 'xy';`, '[read(true).v.at(0), read(false).v.at(0)]'],
     ['forwarded-object-method', wrap, "wrap({ a: 1, at(_index: number) { log.push('at'); return this.a; } }).v.at(0)"],
-    ['forwarded-changed-prototype', 'function set(x: any): { v: any } { Object.setPrototypeOf(x, Array.prototype); return { v: x }; }',
-      'set({ 0: 11, length: 1 }).v.at(0)'],
+    [
+      'forwarded-changed-prototype',
+      'function set(x: any): { v: any } { Object.setPrototypeOf(x, Array.prototype); return { v: x }; }',
+      'set({ 0: 11, length: 1 }).v.at(0)',
+    ],
     ['forwarded-call-result', 'function set(x) { return { v: x }; }', 'set(() => [11]).v().at(0)'],
     ['forwarded-array', wrap, 'wrap(Object.assign([7], { a: 1 })).v.at(0)'],
-    ['intersection', `type Api = { get(k: 'name'): string } & { get(k: 'values'): number[] };
+    [
+      'intersection',
+      `type Api = { get(k: 'name'): string } & { get(k: 'values'): number[] };
       function read(api: Api) { return api.get('values').at(0); }`,
-    "read({ get(k: string): any { return k === 'values' ? [7] : 'ab'; } })"],
-    ['union-in-intersection', `type Api = ({ get(): string } | { get(): number[] }) & { flag: boolean };
+      "read({ get(k: string): any { return k === 'values' ? [7] : 'ab'; } })",
+    ],
+    [
+      'union-in-intersection',
+      `type Api = ({ get(): string } | { get(): number[] }) & { flag: boolean };
       function read(api: Api) { return api.get().at(-1); }`,
-    "[read({ flag: true, get: () => 'ab' }), read({ flag: false, get: () => [7] })]"],
+      "[read({ flag: true, get: () => 'ab' }), read({ flag: false, get: () => [7] })]",
+    ],
     ['spread', second, "second(...['ab', 'cd'] as const, [7]).at(0)"],
     ['stored-spread', `${ second } const xs = ['ab', 'cd'] as const;`, 'second(...xs, [7]).at(0)'],
-    ['written-spread', `${ second } const xs: [string, string | number[]] = ['ab', 'cd']; xs[1] = [9];`,
-      "second(...xs, 'ef').at(0)"],
+    ['written-spread', `${ second } const xs: [string, string | number[]] = ['ab', 'cd']; xs[1] = [9];`, "second(...xs, 'ef').at(0)"],
     ['shifted-argument', `function pick<T>(a: T, b: T = a, ...tail: unknown[]): T { return b; }
       function read(xs: any[]) { return pick('ab', ...xs, 'cd').at(0); }`, '[read([]), read([[7]])]'],
     ['homogeneous-shift', `function pick<T>(a: T, b: T = a, ...tail: unknown[]): { v: T } { return { v: b }; }
@@ -11996,11 +13170,17 @@ function * generateOverloadInstantiations() {
     ['copied-written-member', `const box: any = { v: [5] }; box.v = 'xy';
       function read(): { v: number[] };
       function read(): any { return { get v() { return box.v; } }; }`, 'read().v.at(0)'],
-    ['yield-defined-argument', `class Box { *values<T>(x: T, update = (x = JSON.parse('[37]'))) { yield x; } }
+    [
+      'yield-defined-argument',
+      `class Box { *values<T>(x: T, update = (x = JSON.parse('[37]'))) { yield x; } }
       function first(args: Iterable<string | number[]>) { for (const v of args) return v.at(0); }`,
-    "[first(new Box().values('ab')), first(new Box().values('ab', 'skip'))]"],
-    ['explicit-union', 'function last<T>(a: T, b: T): T { return b; }',
-      "[last<string | number[]>('ab', [7]).at(0), last<string | number[]>([7], 'ab').at(0)]"],
+      "[first(new Box().values('ab')), first(new Box().values('ab', 'skip'))]",
+    ],
+    [
+      'explicit-union',
+      'function last<T>(a: T, b: T): T { return b; }',
+      "[last<string | number[]>('ab', [7]).at(0), last<string | number[]>([7], 'ab').at(0)]",
+    ],
     ['constructor', `class Box { constructor(v: number[]); constructor(v: string); constructor(v: unknown) {} }
       function read(v: ConstructorParameters<typeof Box>[0]) { return v.at(-1); }`, "read('ab')"],
     ['parameters', `function first<T>(a: T, b: T): T { return a; }
@@ -12027,15 +13207,23 @@ function * generateConditionalMappedTypes() {
     ['weak', 'type R = { size: number } extends { text?: string } ? number[] : string;', 'v', "'ab'"],
     ['map-properties', 'type R = Readonly<Map<string, number>> extends Map<infer K, infer V> ? K[] : string;', 'v', "['ok']"],
     ['thenable', 'type R = PromiseLike<string> extends Promise<infer V> ? V : number[];', 'v', '[7]'],
-    ['nested-object-keyword', 'type E<T> = T extends Array<infer U> ? U : never; type R = string extends E<object[] | Object[]> ? string : number[];',
-      'v', "'ab'"],
+    [
+      'nested-object-keyword',
+      'type E<T> = T extends Array<infer U> ? U : never; type R = string extends E<object[] | Object[]> ? string : number[];',
+      'v',
+      "'ab'",
+    ],
     ['map-entry', 'type R = Map<string, number> extends Iterable<infer E extends string> ? string : number[];', 'v', '[7]'],
     ['case-union', "type R = Uppercase<'a' | 'b'> extends 'A' | 'B' ? string : number[];", 'v', "'ab'"],
     ['constrained-member', 'type Pick<T> = T extends (infer U extends string)[] ? { item: U } : { item: number[] }; type R = Pick<number[]>;', 'v.item', '{ item: [7] }'],
     ['optional', 'type Src = Partial<{ item: number[] }>; type R = { readonly [K in keyof Src]: Src[K] };', "(v.item ?? 'xy')", '{}'],
     ['optional-present', 'type Src = Partial<{ item: number[] }>; type R = { readonly [K in keyof Src]: Src[K] };', "(v.item ?? 'xy')", '{ item: [7] }'],
-    ['string-key', "type Src = { '0': string; 1: number[] }; type R = { [K in keyof Src as K extends number ? 'num' : 'text']: Src[K] };",
-      'v.text', "{ num: [7], text: 'ab' }"],
+    [
+      'string-key',
+      "type Src = { '0': string; 1: number[] }; type R = { [K in keyof Src as K extends number ? 'num' : 'text']: Src[K] };",
+      'v.text',
+      "{ num: [7], text: 'ab' }",
+    ],
   ]) {
     yield { ...snippet(`conditional-mapped/${ name }`, `(() => {
       ${ source }
@@ -12219,39 +13407,61 @@ function * generateNumericUpdateReads(asserted = false) {
 // truthiness does not follow from either arm carries no guard, and taking its consequent for one
 // hands the string helper to the array the alternate lets through
 const GUARD_CHAINS_TS = [
-  ['and-second-conjunct',
+  [
+    'and-second-conjunct',
     'function f(x: string | string[], ok: boolean) { if (ok && typeof x === "string") return x.includes("ab"); return null; }',
-    'f("ab", true), f(["a", "b"], true)'],
-  ['and-first-conjunct',
+    'f("ab", true), f(["a", "b"], true)',
+  ],
+  [
+    'and-first-conjunct',
     'function f(x: string | string[], ok: boolean) { if (typeof x === "string" && ok) return x.includes("ab"); return null; }',
-    'f("ab", true), f(["a", "b"], true)'],
-  ['and-expression-host',
+    'f("ab", true), f(["a", "b"], true)',
+  ],
+  [
+    'and-expression-host',
     'function f(x: string | string[]) { return typeof x === "string" && x.includes("ab"); }',
-    'f("ab"), f(["a", "b"])'],
-  ['or-expression-host-complement',
+    'f("ab"), f(["a", "b"])',
+  ],
+  [
+    'or-expression-host-complement',
     'function f(x: string | string[]) { return typeof x !== "string" || x.includes("ab"); }',
-    'f("ab"), f(["a", "b"])'],
-  ['ternary-consequent',
+    'f("ab"), f(["a", "b"])',
+  ],
+  [
+    'ternary-consequent',
     'function f(x: string | string[]) { return typeof x === "string" ? x.includes("ab") : null; }',
-    'f("ab"), f(["a", "b"])'],
-  ['ternary-alternate',
+    'f("ab"), f(["a", "b"])',
+  ],
+  [
+    'ternary-alternate',
     'function f(x: string | string[]) { return typeof x !== "string" ? null : x.includes("ab"); }',
-    'f("ab"), f(["a", "b"])'],
-  ['de-morgan-exit-or',
+    'f("ab"), f(["a", "b"])',
+  ],
+  [
+    'de-morgan-exit-or',
     'function f(x: string | string[], ok: boolean) { if (typeof x !== "string" || !ok) return null; return x.includes("ab"); }',
-    'f("ab", true), f(["a", "b"], true)'],
-  ['mixed-operator-conjunct',
+    'f("ab", true), f(["a", "b"], true)',
+  ],
+  [
+    'mixed-operator-conjunct',
     'function f(x: string | string[], ok: boolean) { if ((ok || !ok) && typeof x === "string") return x.includes("ab"); return null; }',
-    'f("ab", true), f(["a", "b"], true)'],
-  ['typeof-or-group-membership',
+    'f("ab", true), f(["a", "b"], true)',
+  ],
+  [
+    'typeof-or-group-membership',
     'function f(x: string | string[]) { if (typeof x === "string" || typeof x === "boolean") return x.includes("ab"); return null; }',
-    'f("ab"), f(["a", "b"])'],
-  ['typeof-or-de-morgan-membership',
+    'f("ab"), f(["a", "b"])',
+  ],
+  [
+    'typeof-or-de-morgan-membership',
     'function f(x: string | string[]) { if (typeof x !== "string" && typeof x !== "boolean") return null; return x.includes("ab"); }',
-    'f("ab"), f(["a", "b"])'],
-  ['opaque-ternary-test-carries-no-guard',
+    'f("ab"), f(["a", "b"])',
+  ],
+  [
+    'opaque-ternary-test-carries-no-guard',
     'function f(x: string | string[], ok: boolean) { if (ok ? typeof x === "string" : true) return x.includes("a,b"); return null; }',
-    'f(["a", "b"], false), f("ab", true)'],
+    'f(["a", "b"], false), f("ab", true)',
+  ],
 ];
 function * generateGuardChains() {
   for (const [id, body, calls] of GUARD_CHAINS_TS) {
@@ -12278,29 +13488,27 @@ const GDX_GUARDS = [
 ];
 // [id, constant body, late body] - KEEP / STALE are the two reads, WRITE the reassignment
 const GDX_HOSTS = [
-  ['field-init',
-    'class K { p = KEEP; } return new K().p;',
-    'class K { p = STALE; } WRITE return new K().p;'],
-  ['generator',
+  ['field-init', 'class K { p = KEEP; } return new K().p;', 'class K { p = STALE; } WRITE return new K().p;'],
+  [
+    'generator',
     'function * g() { yield KEEP; } return g().next().value;',
-    'function * g() { yield STALE; } const it = g(); WRITE return it.next().value;'],
-  ['default-param',
-    'function h(v = KEEP) { return v; } return h();',
-    'function h(v = STALE) { return v; } WRITE return h();'],
-  ['getter',
-    'const o = { get p() { return KEEP; } }; return o.p;',
-    'const o = { get p() { return STALE; } }; WRITE return o.p;'],
-  ['arrow-field',
-    'class K { m = () => KEEP; } return new K().m();',
-    'class K { m = () => STALE; } const k = new K(); WRITE return k.m();'],
+    'function * g() { yield STALE; } const it = g(); WRITE return it.next().value;',
+  ],
+  ['default-param', 'function h(v = KEEP) { return v; } return h();', 'function h(v = STALE) { return v; } WRITE return h();'],
+  ['getter', 'const o = { get p() { return KEEP; } }; return o.p;', 'const o = { get p() { return STALE; } }; WRITE return o.p;'],
+  ['arrow-field', 'class K { m = () => KEEP; } return new K().m();', 'class K { m = () => STALE; } const k = new K(); WRITE return k.m();'],
   // the two hosts that run where they stand: their `late` leg is the CONTROL that a write past them
   // is not folded back into the read, so it keeps the narrow the parking hosts must drop
-  ['computed-key',
+  [
+    'computed-key',
     'class K { [KEEP] = 1; } return Object.keys(new K()).join();',
-    'class K { [KEEP] = 1; } WRITE return Object.keys(new K()).join();'],
-  ['static-block',
+    'class K { [KEEP] = 1; } WRITE return Object.keys(new K()).join();',
+  ],
+  [
+    'static-block',
     'let seen = "z"; class C { static { seen = KEEP; } } void C; return seen;',
-    'let seen = "z"; class C { static { seen = KEEP; } } void C; WRITE return seen;'],
+    'let seen = "z"; class C { static { seen = KEEP; } } void C; WRITE return seen;',
+  ],
 ];
 function * generateGuardDeferralCross() {
   const predicate = 'function isStr(v: string | string[]): v is string { return typeof v === "string"; } ';
@@ -12658,8 +13866,10 @@ const log = [];
     // read: every leg then sees the engine's settled protocol, and a rewrite that drops or
     // duplicates a read still shows up, because each leg is handed the same warm read
     const once = `(() => { const observed = []; ${ body } return observed; })`;
-    yield { ...snippet(`native-rest-semantics/${ name }`,
-      `(() => { const read = ${ once }; read(); log.length = 0; return read(); })()`), strip: false };
+    yield { ...snippet(
+      `native-rest-semantics/${ name }`,
+      `(() => { const read = ${ once }; read(); log.length = 0; return read(); })()`,
+    ), strip: false };
   }
 }
 
@@ -12714,8 +13924,7 @@ function * generateGetterRealmReads() {
         const extraction = read === 'member' ? 'const Value = source.w.WeakSet;'
           : read === 'pattern' ? 'const { w: { WeakSet: Value } } = source;'
             : 'const { before, w: { WeakSet: Value }, after } = source; log.push(before, after);';
-        const row = snippet(`getter-realm-read/${ shape }/${ read }/${ value }`,
-          `read(${ value === 'realm' ? '"other"' : '"w"' },`
+        const row = snippet(`getter-realm-read/${ shape }/${ read }/${ value }`, `read(${ value === 'realm' ? '"other"' : '"w"' },`
           + ` ${ shape === 'spread-override' ? `{ ${ value === 'realm' ? 'other' : 'w' }: ${ selection } }` : selection })`);
         yield { ...row, strip: true, code: `${ row.code }\n`
           + 'function Custom() { this.has = function () { return "custom"; }; this.add = function () {}; }'
@@ -12744,7 +13953,8 @@ function * generateGetterRealmReads() {
         const key = ['group', 'By'].join('');
         export const r = Reflect.get(Ctor, key)([1, 2, 3], x => x % 2).get(1);
         export { effects };`,
-      strip: true, isolated: true,
+      strip: true,
+      isolated: true,
     };
   }
 }
@@ -12778,8 +13988,10 @@ function * generateParameterReceiverChannels() {
           + ` return ${ call(args) }; })()`;
           // Caller-correct emission leaves an observed supplied object native. In that lane the
           // full-env and usage-global oracles apply; consumed arguments and defaults owe pure injection.
-          yield { ...snippet(`parameter-receiver/${ patternId }/${ host }/${ value }/${ kept ? 'kept' : 'consumed' }`, expr),
-            strip: value !== 'Array' || patternId === 'flat' && !kept };
+          yield {
+            ...snippet(`parameter-receiver/${ patternId }/${ host }/${ value }/${ kept ? 'kept' : 'consumed' }`, expr),
+            strip: value !== 'Array' || patternId === 'flat' && !kept,
+          };
         }
       }
     }
@@ -12822,10 +14034,14 @@ function * generateCapturedContainerWrites() {
     ['direct', 'let alias = original;', 'alias'],
     ['direct-inline', 'let alias = original;', 'alias', "{ from: xs => ['custom', xs[0]] }"],
     ['nested-inline', 'let alias = original.part;', 'alias', "{ from: xs => ['custom', xs[0]] }", true],
-    ['nested-wrapper-inline', 'const local = original.part; let alias = { box: local };', 'alias.box',
-      "{ from: xs => ['custom', xs[0]] }", true],
-    ['nested-array-inline', 'const local = original.part; let alias = [local];', 'alias[0]',
-      "{ from: xs => ['custom', xs[0]] }", true],
+    [
+      'nested-wrapper-inline',
+      'const local = original.part; let alias = { box: local };',
+      'alias.box',
+      "{ from: xs => ['custom', xs[0]] }",
+      true,
+    ],
+    ['nested-array-inline', 'const local = original.part; let alias = [local];', 'alias[0]', "{ from: xs => ['custom', xs[0]] }", true],
     ['plain', 'const local = original; let alias = { box: local };'],
     ['block', 'let alias; { const local = original; alias = { box: local }; }'],
     ['called-function', 'let alias; function capture() { const local = original; alias = { box: local }; } capture();'],
@@ -12842,8 +14058,10 @@ function * generateCapturedContainerWrites() {
         const expr = `(() => { const original = ${ nested ? '{ part: { x: Array } }' : '{ x: Array }' };`
           + ' const custom = { from: xs => [\'custom\', xs[0]] };'
           + ` function opaque() { log.push('rebind'); return {}; } ${ capture } ${ update } return ${ observe }; })()`;
-        yield { ...snippet(`captured-container-write/${ captureId }/${ write }/${ read }`, expr),
-          strip: read !== 'pattern' || nested && ['clean', 'replace-wrapper'].includes(write) };
+        yield {
+          ...snippet(`captured-container-write/${ captureId }/${ write }/${ read }`, expr),
+          strip: read !== 'pattern' || nested && ['clean', 'replace-wrapper'].includes(write),
+        };
       }
     }
   }
@@ -12855,8 +14073,7 @@ function * generateScopedContainerEscapes() {
   const sources = [
     ['opaque-alias', 'const box = { value: Map }; let alias = box; alias = opaque();'
       + ' function opaque() { return {}; }', ''],
-    ['independent', 'function hidden() { const box = { value: Set }; return box.value; }',
-      'const box = { value: Map };'],
+    ['independent', 'function hidden() { const box = { value: Set }; return box.value; }', 'const box = { value: Map };'],
     ['closure', 'const box = { value: Map }; function hidden() { const box = { value: Set }; return box.value; }', ''],
     ['same-name-hop', 'const box = { value: Map }; const holder = { box };', 'const { box } = holder;'],
     ['parameter-default', 'const box = { value: Map };', 'var box = { value: Set };'],
@@ -12874,7 +14091,8 @@ function * generateScopedContainerEscapes() {
           const Ctor = read(); const key = ['group', 'By'].join('');
           export const r = Reflect.get(Ctor, key)([1, 2, 3], x => x % 2).get(1);
           export { effects };`,
-        strip: true, isolated: true,
+        strip: true,
+        isolated: true,
       };
     }
   }
@@ -12894,7 +14112,8 @@ function * generateScopedContainerEscapes() {
           (observe.results || (observe.results = [])).push(kind === 'map' ? value.get(1)[0] : typeof value.resolve);
         }
         export const r = observe.results; export const effects = [];`,
-      strip: true, isolated: true,
+      strip: true,
+      isolated: true,
     };
   }
 }
@@ -12970,8 +14189,10 @@ function * generateCapturedSiblingClaims() {
         const leaf = multiple ? '{ at, includes }' : '{ at }';
         const slots = position === 'first' ? `slot: ${ leaf }, before, after`
           : position === 'middle' ? `before, slot: ${ leaf }, after` : `before, after, slot: ${ leaf }`;
-        const row = snippet(`captured-sibling-claims/nested-order/${ exported ? 'export' : 'module' }/${ position }/${ multiple ? 'multiple' : 'single' }`,
-          `[before, at.call([4, 8], -1), after${ multiple ? ', includes.call([4, 8], 8)' : '' }]`);
+        const row = snippet(
+          `captured-sibling-claims/nested-order/${ exported ? 'export' : 'module' }/${ position }/${ multiple ? 'multiple' : 'single' }`,
+          `[before, at.call([4, 8], -1), after${ multiple ? ', includes.call([4, 8], 8)' : '' }]`,
+        );
         const setup = `const source = {
           get before() { log.push('before'); return 1; },
           get slot() { log.push('slot'); return [4, 8]; },
@@ -12984,14 +14205,18 @@ function * generateCapturedSiblingClaims() {
   for (const constructor of [false, true]) {
     const pattern = constructor ? '{ prototype: { at, entries } }' : '{ Array: { prototype: { at, entries } } }';
     const receiver = constructor ? 'globalThis.Array' : 'globalThis';
-    yield { ...snippet(`captured-sibling-claims/surface/${ constructor ? 'constructor' : 'realm' }`,
+    yield { ...snippet(
+      `captured-sibling-claims/surface/${ constructor ? 'constructor' : 'realm' }`,
       `(() => { const ${ pattern } = (log.push('source'), ${ receiver });
-        return [at.call([4, 8], -1), entries.call([4]).next().value]; })()`), strip: true };
+        return [at.call([4, 8], -1), entries.call([4]).next().value]; })()`,
+    ), strip: true };
   }
   for (const exported of [false, true]) {
     for (const sibling of [false, true]) {
-      const row = snippet(`captured-sibling-claims/${ exported ? 'export' : 'module' }/${ sibling ? 'declarator' : 'single' }`,
-        `[at.call([4, 8], -1), keys({ a: 1 }), other, held === source${ sibling ? ", from('ab')" : '' }]`);
+      const row = snippet(
+        `captured-sibling-claims/${ exported ? 'export' : 'module' }/${ sibling ? 'declarator' : 'single' }`,
+        `[at.call([4, 8], -1), keys({ a: 1 }), other, held === source${ sibling ? ", from('ab')" : '' }]`,
+      );
       const setup = `const source = { get Array() { log.push('Array'); return Array; },
         get Object() { log.push('Object'); return Object; }, get other() { log.push('other'); return 7; } };
         let held;
@@ -13230,7 +14455,8 @@ function * generateInnerDefaultReceivers() {
       // a head iterates the mixed pair too: one pass reads the element, the next takes the default
       const mixed = slot.id === 'ctor';
       const spelled = {
-        element, object,
+        element,
+        object,
         elementTail: slot.value === null ? '[, 1]' : `[${ slot.value }, 1]`,
         elements: mixed ? `${ element }, [undefined]` : element,
         elementsTail: mixed ? `[${ slot.value }, 1], [undefined, 2]` : slot.value === null ? '[, 1]' : `[${ slot.value }, 1]`,
@@ -13303,20 +14529,35 @@ const STATIC_HOP_PATTERNS = [
   { id: 'rest-stays', body: 'const { Array: { of: { ...rest } } } = globalThis; return [typeof rest];', strip: false },
   { id: 'call-declarator', body: 'const g = () => globalThis; const { Array: { of: { length: arity } } } = g(); return [arity];', strip: true },
   { id: 'call-assignment', body: 'const g = () => globalThis; let arity; ({ Array: { of: { length: arity } } } = g()); return [arity];', strip: true },
-  { id: 'call-effect-assignment',
+  {
+    id: 'call-effect-assignment',
     body: 'function realm() { log.push("r"); return globalThis; } let arity;'
-      + ' ({ Array: { of: { length: arity } } } = realm()); return [arity, log.join("|")];', strip: true },
-  { id: 'call-seq-tail',
+      + ' ({ Array: { of: { length: arity } } } = realm()); return [arity, log.join("|")];',
+    strip: true,
+  },
+  {
+    id: 'call-seq-tail',
     body: 'function realm() { log.push("r"); return globalThis; } let arity;'
-      + ' ({ Array: { of: { length: arity } } } = (log.push("p"), realm())); return [arity, log.join("|")];', strip: true },
-  { id: 'call-member-callee',
-    body: 'const h = { g: () => globalThis }; let arity; ({ Array: { of: { length: arity } } } = h.g()); return [arity];', strip: true },
-  { id: 'call-opaque-stays',
+      + ' ({ Array: { of: { length: arity } } } = (log.push("p"), realm())); return [arity, log.join("|")];',
+    strip: true,
+  },
+  {
+    id: 'call-member-callee',
+    body: 'const h = { g: () => globalThis }; let arity; ({ Array: { of: { length: arity } } } = h.g()); return [arity];',
+    strip: true,
+  },
+  {
+    id: 'call-opaque-stays',
     body: 'const mk = () => ({ Array: { of: { length: 7 } } }); let arity;'
-      + ' ({ Array: { of: { length: arity } } } = mk()); return [arity];', strip: true },
-  { id: 'call-captured-stays',
+      + ' ({ Array: { of: { length: arity } } } = mk()); return [arity];',
+    strip: true,
+  },
+  {
+    id: 'call-captured-stays',
     body: 'function realm() { log.push("r"); return globalThis; } let arity;'
-      + ' const held = ({ Array: { of: { length: arity } } } = realm()); return [arity, held === globalThis, log.join("|")];', strip: false },
+      + ' const held = ({ Array: { of: { length: arity } } } = realm()); return [arity, held === globalThis, log.join("|")];',
+    strip: false,
+  },
   // ... and the two value-transparent wrappers over a call that still yield the realm: `new` over a
   // CONSTRUCTIBLE callee - the construction stays where the source ran it, which only a counter beside
   // the neighbouring effects can say - and `await`, whose TICK is an effect of its own: the row watches
@@ -13324,28 +14565,50 @@ const STATIC_HOP_PATTERNS = [
   // an ARROW is not constructible at all, so `new` over one throws natively and the row keeps that
   // throw (full-env: the realm's own static never runs). a FOR-OF head over the same call keeps the
   // source - the head binds per iteration and the proof has no placement there
-  { id: 'call-new-declarator',
-    body: 'function Realm() { return globalThis; } const { Array: { of: { length: arity } } } = new Realm(); return [arity];', strip: true },
-  { id: 'call-new-effect',
+  {
+    id: 'call-new-declarator',
+    body: 'function Realm() { return globalThis; } const { Array: { of: { length: arity } } } = new Realm(); return [arity];',
+    strip: true,
+  },
+  {
+    id: 'call-new-effect',
     body: 'let built = 0; function Realm() { built++; log.push("n"); return globalThis; } let arity; log.push("a");'
-      + ' ({ Array: { of: { length: arity } } } = new Realm()); log.push("b"); return [arity, built, log.join("|")];', strip: true },
-  { id: 'call-new-arrow-stays',
+      + ' ({ Array: { of: { length: arity } } } = new Realm()); log.push("b"); return [arity, built, log.join("|")];',
+    strip: true,
+  },
+  {
+    id: 'call-new-arrow-stays',
     body: 'const Realm = () => globalThis; let arity, thrown;'
       + ' try { ({ Array: { of: { length: arity } } } = new Realm()); } catch (error) { thrown = error.name; }'
-      + ' return [String(arity), thrown];', strip: false },
-  { id: 'call-await-declarator',
+      + ' return [String(arity), thrown];',
+    strip: false,
+  },
+  {
+    id: 'call-await-declarator',
     body: 'const realm = () => globalThis; const { Array: { of: { length: arity } } } = await realm(); return [arity];',
-    strip: true, asyncHost: true },
-  { id: 'call-await-tick',
+    strip: true,
+    asyncHost: true,
+  },
+  {
+    id: 'call-await-tick',
     body: 'const seen = []; const realm = () => globalThis; const tick = (async () => { await 0; seen.push("micro"); })();'
       + ' const { Array: { of: { length: arity } } } = await realm(); seen.push("after"); await tick;'
-      + ' return [arity, seen.join()];', strip: true, asyncHost: true },
-  { id: 'call-assignment-two-leaves',
+      + ' return [arity, seen.join()];',
+    strip: true,
+    asyncHost: true,
+  },
+  {
+    id: 'call-assignment-two-leaves',
     body: 'function realm() { return globalThis; } let name, arity;'
-      + ' ({ Array: { of: { name, length: arity } } } = realm()); return [typeof name, arity];', strip: true },
-  { id: 'forof-head-stays',
+      + ' ({ Array: { of: { name, length: arity } } } = realm()); return [typeof name, arity];',
+    strip: true,
+  },
+  {
+    id: 'forof-head-stays',
     body: 'const realm = () => globalThis; let arity;'
-      + ' for (const { Array: { of: { length: seen } } } of [realm()]) arity = seen; return [arity];', strip: false },
+      + ' for (const { Array: { of: { length: seen } } } of [realm()]) arity = seen; return [arity];',
+    strip: false,
+  },
   { id: 'declarator-se-key-leaf', body: 'const { Array: { of: { [(log.push("k"), "length")]: arity } } } = globalThis; return [arity, log.join()];', strip: true },
   { id: 'declarator-folded-key-leaf', body: 'const k = "length"; const { Array: { of: { [k]: arity } } } = globalThis; return [arity];', strip: true },
   { id: 'declarator-numeric-key-leaf', body: 'const { Array: { of: { 0: z } } } = globalThis; return [typeof z];', strip: true },
@@ -13369,24 +14632,18 @@ function * generateStaticHopPatternAnchor() {
 // INSTANCE leaf of a mirrored hop is spelled the same way, dispatching on the hop read resolved the
 // way every other nav resolves it.
 const MIRROR_SLOT_CANON_ROWS = [
-  { id: 'reversed-order',
-    body: 'let from, bind; ({ Object: { keys: { [(log.push("x"), "bind")]: bind } },'
-      + ' Array: { [(log.push("f"), "from")]: from } } = globalThis); return [typeof from, typeof bind, log.join()];' },
-  { id: 'hop-middle',
-    body: 'let from, bind, nm; ({ Array: { [(log.push("a"), "from")]: from },'
-      + ' Object: { keys: { [(log.push("m"), "bind")]: bind } }, Set: { [(log.push("z"), "name")]: nm } } = globalThis);'
-      + ' return [typeof from, typeof bind, typeof nm, log.join()];' },
-  { id: 'claiming-leaf',
-    body: 'let from, name; ({ Array: { [(log.push("f"), "from")]: from }, Object: { keys: { name } } } = globalThis);'
-      + ' return [typeof from, typeof name, log.join()];' },
-  { id: 'two-leaves',
-    body: 'let from, name, len; ({ Array: { [(log.push("f"), "from")]: from },'
-      + ' Object: { keys: { name, length: len } } } = globalThis); return [typeof from, typeof name, len, log.join()];' },
-  { id: 'instance-leaf-under-hop',
-    body: 'let from, name; ({ Array: { [(log.push("f"), "from")]: from }, Object: { name } } = globalThis);'
-      + ' return [typeof from, typeof name, log.join()];' },
-  { id: 'sole-chain-keeps-the-lift',
-    body: 'let arity; ({ Array: { of: { length: arity } } } = globalThis); return [arity];' },
+  { id: 'reversed-order', body: 'let from, bind; ({ Object: { keys: { [(log.push("x"), "bind")]: bind } },'
+    + ' Array: { [(log.push("f"), "from")]: from } } = globalThis); return [typeof from, typeof bind, log.join()];' },
+  { id: 'hop-middle', body: 'let from, bind, nm; ({ Array: { [(log.push("a"), "from")]: from },'
+    + ' Object: { keys: { [(log.push("m"), "bind")]: bind } }, Set: { [(log.push("z"), "name")]: nm } } = globalThis);'
+    + ' return [typeof from, typeof bind, typeof nm, log.join()];' },
+  { id: 'claiming-leaf', body: 'let from, name; ({ Array: { [(log.push("f"), "from")]: from }, Object: { keys: { name } } } = globalThis);'
+    + ' return [typeof from, typeof name, log.join()];' },
+  { id: 'two-leaves', body: 'let from, name, len; ({ Array: { [(log.push("f"), "from")]: from },'
+    + ' Object: { keys: { name, length: len } } } = globalThis); return [typeof from, typeof name, len, log.join()];' },
+  { id: 'instance-leaf-under-hop', body: 'let from, name; ({ Array: { [(log.push("f"), "from")]: from }, Object: { name } } = globalThis);'
+    + ' return [typeof from, typeof name, log.join()];' },
+  { id: 'sole-chain-keeps-the-lift', body: 'let arity; ({ Array: { of: { length: arity } } } = globalThis); return [arity];' },
 ];
 // ... and the proxy STEP the hops hang under is an axis of its own: a PRISTINE step descends into
 // EVERY hop below it, each carrying its own key path, and the drain merges them back under the step
@@ -13407,30 +14664,54 @@ const MIRROR_SLOT_CANON_ROWS = [
 // whole - and they disagreed the same way before this descent existed, so the pair is a standing gap
 // to fix, never a row to carry red
 const MIRROR_STEP_HOP_ROWS = [
-  { id: 'proxy-step-branches',
+  {
+    id: 'proxy-step-branches',
     user: "{ self: { Map: { groupBy: () => 'U' }, Array: { prototype: { at: () => 'U' } } } }",
     pattern: 'self: { Map: { groupBy: gb }, Array: { prototype: { at } } }',
-    names: 'gb, at', read: '[gb, at]', anchor: '[Map.groupBy, Array.prototype.at]' },
-  { id: 'proxy-step-two-statics',
+    names: 'gb, at',
+    read: '[gb, at]',
+    anchor: '[Map.groupBy, Array.prototype.at]',
+  },
+  {
+    id: 'proxy-step-two-statics',
     user: "{ self: { Map: { groupBy: () => 'U' }, Array: { of: () => 'U' } } }",
     pattern: 'self: { Map: { groupBy: gb }, Array: { of } }',
-    names: 'gb, of', read: '[gb, of]', anchor: '[Map.groupBy, Array.of]' },
-  { id: 'proxy-step-nested',
+    names: 'gb, of',
+    read: '[gb, of]',
+    anchor: '[Map.groupBy, Array.of]',
+  },
+  {
+    id: 'proxy-step-nested',
     user: "{ self: { self: { Map: { groupBy: () => 'U' }, Array: { of: () => 'U' } } } }",
     pattern: 'self: { self: { Map: { groupBy: gb }, Array: { of } } }',
-    names: 'gb, of', read: '[gb, of]', anchor: '[Map.groupBy, Array.of]' },
-  { id: 'proxy-step-arity',
+    names: 'gb, of',
+    read: '[gb, of]',
+    anchor: '[Map.groupBy, Array.of]',
+  },
+  {
+    id: 'proxy-step-arity',
     user: "{ self: { Map: { groupBy: () => 'U' }, Array: { of: () => 'U' } }, JSON: { parse: () => 'U' } }",
     pattern: 'self: { Map: { groupBy: gb }, Array: { of } }, JSON: { parse: ps }',
-    names: 'gb, of, ps', read: '[gb, of, ps]', anchor: '[Map.groupBy, Array.of, JSON.parse]' },
-  { id: 'proxy-step-outer-rest',
+    names: 'gb, of, ps',
+    read: '[gb, of, ps]',
+    anchor: '[Map.groupBy, Array.of, JSON.parse]',
+  },
+  {
+    id: 'proxy-step-outer-rest',
     user: "{ self: { Map: { groupBy: () => 'U' }, Array: { of: () => 'U' } } }",
     pattern: 'self: { Map: { groupBy: gb }, Array: { of } }, ...rest',
-    names: 'gb, of, rest', read: '[gb, of]', kept: true },
-  { id: 'proxy-step-inner-rest',
+    names: 'gb, of, rest',
+    read: '[gb, of]',
+    kept: true,
+  },
+  {
+    id: 'proxy-step-inner-rest',
     user: "{ self: { Map: { groupBy: () => 'U' }, Array: { of: () => 'U' } } }",
     pattern: 'self: { Map: { groupBy: gb }, ...rest }',
-    names: 'gb, rest', read: '[gb]', kept: true },
+    names: 'gb, rest',
+    read: '[gb]',
+    kept: true,
+  },
 ];
 function * generateMirrorSlotCanon() {
   for (const [host, source] of [
@@ -13750,7 +15031,8 @@ function * generateArrayPropertyOrder() {
     [
       'paired-single-static-alias',
       `const source = [Array]; const alias = source;
-      const [{ from }] = alias; return from([4, 9]);`, false,
+      const [{ from }] = alias; return from([4, 9]);`,
+      false,
     ],
     [
       'paired-single-static-alias-getter',
@@ -13771,24 +15053,28 @@ function * generateArrayPropertyOrder() {
     [
       'paired-single-static-call',
       `const make = value => (log.push('make'), [value]);
-      const [{ from }] = make(Array); return [from([4, 9]), log];`, false,
+      const [{ from }] = make(Array); return [from([4, 9]), log];`,
+      false,
     ],
     [
       'paired-single-static-nested-alias',
       `const wrapper = [[Array]];
-      const [[{ from }]] = wrapper; return from([4, 9]);`, false,
+      const [[{ from }]] = wrapper; return from([4, 9]);`,
+      false,
     ],
     [
       'paired-nested-static-alias',
       `const wrapper = [globalThis];
       const [{ Object: { fromEntries } }] = wrapper;
-      return fromEntries([['k', 4]]).k;`, false,
+      return fromEntries([['k', 4]]).k;`,
+      false,
     ],
     [
       'paired-static-iife-alias',
       `let calls = 0;
       const wrapper = [(() => { calls++; return Array; })()];
-      const [{ from }] = wrapper; return [from([4, 9]), calls];`, false,
+      const [{ from }] = wrapper; return [from([4, 9]), calls];`,
+      false,
     ],
     [
       'paired-static-defaulted-alias',
@@ -13800,7 +15086,8 @@ function * generateArrayPropertyOrder() {
       'paired-nested-static-trailing-effect',
       `const w3 = [globalThis];
       const [[{ Object: { hasOwn } }]] = [w3, log.push('tail')];
-      return [hasOwn({ k: 4 }, 'k'), log];`, false,
+      return [hasOwn({ k: 4 }, 'k'), log];`,
+      false,
     ],
     [
       'paired-folded-key-before-pure-read',
@@ -13935,7 +15222,8 @@ function * generateArrayPropertyOrder() {
       install(Array.prototype, Symbol.iterator, function* () { log.push('iterate'); yield* original.call(this); });
       try { const wrapper = [globalThis]; const [{ Object: { fromEntries } }] = wrapper;
         return [fromEntries({ * [Symbol.iterator]() { yield ['k', 4]; } }).k, log]; }
-      finally { install(Array.prototype, Symbol.iterator, original); }`, false,
+      finally { install(Array.prototype, Symbol.iterator, original); }`,
+      false,
     ],
     [
       'static-iife-alias-external-iterator',
@@ -13944,7 +15232,8 @@ function * generateArrayPropertyOrder() {
       install(Array.prototype, Symbol.iterator, function* () { log.push('iterate'); yield* original.call(this); });
       try { const wrapper = [(() => Array)()]; const [{ from }] = wrapper;
         return [from([4, 9]).length, log]; }
-      finally { install(Array.prototype, Symbol.iterator, original); }`, false,
+      finally { install(Array.prototype, Symbol.iterator, original); }`,
+      false,
     ],
     [
       'static-default-alias-external-iterator',
@@ -13961,7 +15250,8 @@ function * generateArrayPropertyOrder() {
       install(Array.prototype, Symbol.iterator, function* () { log.push('iterate'); yield* original.call(this); });
       try { const w3 = [globalThis]; const [[{ Object: { hasOwn } }]] = [w3, log.push('tail')];
         return [hasOwn({ k: 4 }, 'k'), log]; }
-      finally { install(Array.prototype, Symbol.iterator, original); }`, false,
+      finally { install(Array.prototype, Symbol.iterator, original); }`,
+      false,
     ],
     [
       'static-default-call-external-iterator',
@@ -14075,7 +15365,8 @@ function * generateArrayPropertyOrder() {
     [
       'positional-static-optional-call',
       `const make = () => { log.push('call'); return [Array]; };
-      const [{ of }] = make?.(); return [of(4)[0], log];`, false,
+      const [{ of }] = make?.(); return [of(4)[0], log];`,
+      false,
     ],
     [
       'positional-static-optional-absent',
@@ -14101,7 +15392,8 @@ function * generateArrayPropertyOrder() {
     [
       'array-retained-static-rest-assignment',
       `let of, rest, tail;
-      ([{ of, ...rest }, tail] = [Array, 7]); return [of(4), tail, 'of' in rest];`, false,
+      ([{ of, ...rest }, tail] = [Array, 7]); return [of(4), tail, 'of' in rest];`,
+      false,
     ],
     [
       'array-retained-realm-rest-assignment',
@@ -14361,7 +15653,8 @@ function * generateArrayPropertyOrder() {
       'static-rest-sentinels',
       `const [{ 'from': from, ...rest }, tail] = [Array, 1];
       const [{ [Symbol.iterator]: iterator, of, ...remaining }] = [Array];
-      return [from([tail]), of(2), typeof iterator, Object.hasOwn(rest, 'from'), Object.hasOwn(remaining, 'of')];`, false,
+      return [from([tail]), of(2), typeof iterator, Object.hasOwn(rest, 'from'), Object.hasOwn(remaining, 'of')];`,
+      false,
     ],
     [
       'builtin',
@@ -14505,8 +15798,11 @@ function * generateIteratorStepEffects() {
 const HOISTED_BINDING_READS = [
   { id: 'container-var-after', body: 'let r; try { const { a: { from } } = w; r = from([1]).length; } catch (e) { r = e.name; } var w = { a: Array }; return r;', strip: false },
   { id: 'container-var-before', body: 'var w = { a: Array }; const { a: { from } } = w; return from([1]).length;', strip: false },
-  { id: 'alias-var-after',
-    body: 'let r; try { const a = w; const { k: { from } } = a; r = from([1]).length; } catch (e) { r = e.name; } var w = { k: Array }; return r;', strip: false },
+  {
+    id: 'alias-var-after',
+    body: 'let r; try { const a = w; const { k: { from } } = a; r = from([1]).length; } catch (e) { r = e.name; } var w = { k: Array }; return r;',
+    strip: false,
+  },
   { id: 'wrapper-slot-var-after', body: 'let r; try { const [{ from }] = w; r = from([1]).length; } catch (e) { r = e.name; } var w = [Array]; return r;', strip: false },
   { id: 'wrapper-slot-var-before', body: 'var w = [Array]; const [{ from }] = w; return from([1]).length;', strip: false },
   { id: 'key-fold-var-after', body: 'const { [k]: from } = Array; var k = "from"; return typeof from;', strip: false },
@@ -14515,8 +15811,11 @@ const HOISTED_BINDING_READS = [
   { id: 'inner-default-slot-var-before', body: 'var u = { of: x => [x, "early"] }; const [{ of } = Array] = [u]; return of(1);', strip: false },
   // ... and a CALLEE read ahead of its initializer: inlining its body would erase the source's throw
   { id: 'callee-var-after', body: 'let r; try { r = f().Array.from([1]).length; } catch (e) { r = e.name; } var f = () => globalThis; return r;', strip: false },
-  { id: 'callee-var-after-destructure',
-    body: 'let r; try { const { Array: { from } } = f(); r = from([1]).length; } catch (e) { r = e.name; } var f = () => globalThis; return r;', strip: false },
+  {
+    id: 'callee-var-after-destructure',
+    body: 'let r; try { const { Array: { from } } = f(); r = from([1]).length; } catch (e) { r = e.name; } var f = () => globalThis; return r;',
+    strip: false,
+  },
   { id: 'callee-var-before', body: 'var f = () => globalThis; const { Array: { from } } = f(); return from([1]).length;', strip: true },
 ];
 function * generateHoistedBindingReads() {
@@ -14550,7 +15849,9 @@ const SELF_BINDING_INITS = [
 ];
 const SELF_BINDING_ROWS = [
   ...SELF_BINDING_PATTERN_HOSTS.flatMap(([host, bind]) => SELF_BINDING_INITS.map(({ id, src, prelude = '', awaits = false }) => ({
-    id: `${ host }-pattern/${ id }`, bind: `${ prelude } ${ bind(src) }`, awaits,
+    id: `${ host }-pattern/${ id }`,
+    bind: `${ prelude } ${ bind(src) }`,
+    awaits,
   }))),
   { id: 'const-plain/optional', bind: 'const at = at?.at;' },
   { id: 'assign-plain/optional', bind: 'let at; at = at?.at;' },
@@ -14611,15 +15912,16 @@ function * generateInnerDefaultHostFallbacks() {
     for (const leaf of INNER_DEFAULT_HOST_LEAVES) {
       if (leaf.hosts && !leaf.hosts.includes(host)) continue;
       const body = `const getKey = () => "Map"; const box = {}; ${ wrap(leaf.pattern).replace('READ', leaf.read) }`;
-      yield { ...snippet(`inner-default-host-fallback/${ host }/${ leaf.id }`, `(() => { ${ body } })()`),
-        strip: leaf.strip };
+      yield { ...snippet(`inner-default-host-fallback/${ host }/${ leaf.id }`, `(() => { ${ body } })()`), strip: leaf.strip };
     }
   }
   const leaf = { pattern: 'Set: S, "with-dash": d, Array: { of }', read: '[typeof S, of(1).length]' };
   for (const [host, wrap] of Object.entries(INNER_DEFAULT_IN_FUNCTION_HOSTS)) {
     const fn = wrap(leaf.pattern).replace('READ', leaf.read);
-    yield { ...snippet(`inner-default-host-fallback/in-function/${ host }`,
-      `(() => { ${ fn } return [f([{ Set: 'X', Array: { of: x => [x, 'own'] } }]), f([])]; })()`), strip: true };
+    yield { ...snippet(
+      `inner-default-host-fallback/in-function/${ host }`,
+      `(() => { ${ fn } return [f([{ Set: 'X', Array: { of: x => [x, 'own'] } }]), f([])]; })()`,
+    ), strip: true };
   }
   // A supplied argument retains its own values. Only an omitted/undefined slot can permit
   // body extraction; nested leaves that cannot be mirrored remain native.
@@ -14631,28 +15933,44 @@ function * generateInnerDefaultHostFallbacks() {
     void: '(void 0)',
   };
   for (const [id, args] of Object.entries(IIFE_ARGUMENTS)) {
-    yield snippet(`inner-default-host-fallback/iife/top-stmt-${ id }`,
-      `((({ ${ leaf.pattern } } = globalThis) => { return ${ leaf.read }; })${ args })`);
+    yield snippet(
+      `inner-default-host-fallback/iife/top-stmt-${ id }`,
+      `((({ ${ leaf.pattern } } = globalThis) => { return ${ leaf.read }; })${ args })`,
+    );
   }
   // ... and the `undefined` argument runs the default for the FLAT and the nested-only pattern too:
   // the argument lifter answers "the default" there, so the leaf resolves against it
-  yield snippet('inner-default-host-fallback/iife/flat-stmt-undefined',
-    "((({ from } = Array) => { return from('ab').length; })(undefined))");
-  yield snippet('inner-default-host-fallback/iife/nested-only-stmt-undefined',
-    '((({ Array: { of } } = globalThis) => { return of(1).length; })(undefined))');
+  yield snippet(
+    'inner-default-host-fallback/iife/flat-stmt-undefined',
+    "((({ from } = Array) => { return from('ab').length; })(undefined))",
+  );
+  yield snippet(
+    'inner-default-host-fallback/iife/nested-only-stmt-undefined',
+    '((({ Array: { of } } = globalThis) => { return of(1).length; })(undefined))',
+  );
   // ... and the same defaulted parameter inside a class field initializer, a catch parameter's
   // object-key inner default, and a declarator with an unknown receiver inside a static block
-  yield snippet('inner-default-host-fallback/iife/class-field-present',
+  yield snippet(
+    'inner-default-host-fallback/iife/class-field-present',
     "(() => { class A { x = (({ Set: S, 'with-dash': d, Array: { of } } = globalThis) => { return [typeof S, of(1).length]; })"
-      + "({ Set: 'X', Array: { of: x => [x, 'own'] } }); } return new A().x; })()");
-  yield snippet('inner-default-host-fallback/iife/class-field-absent',
-    "(() => { class A { x = (({ Set: S, 'with-dash': d, Array: { of } } = globalThis) => { return [typeof S, of(1).length]; })(); } return new A().x; })()");
-  yield snippet('inner-default-host-fallback/catch/objkey-inner-default',
-    "(() => { let r; try { throw {}; } catch ({ k: { Set: S, 'with-dash': d, Array: { of } } = globalThis }) { r = [typeof S, of(1).length]; } return r; })()");
-  yield snippet('inner-default-host-fallback/iife/key-stmt-present',
-    `((({ k: { ${ leaf.pattern } } = globalThis }) => { return ${ leaf.read }; })({ k: { Set: 'X', Array: { of: x => [x, 'own'] } } }))`);
-  yield snippet('inner-default-host-fallback/iife/inner-stmt-present',
-    `((([{ ${ leaf.pattern } } = globalThis]) => { return ${ leaf.read }; })([{ Set: 'X', Array: { of: x => [x, 'own'] } }]))`);
+      + "({ Set: 'X', Array: { of: x => [x, 'own'] } }); } return new A().x; })()",
+  );
+  yield snippet(
+    'inner-default-host-fallback/iife/class-field-absent',
+    "(() => { class A { x = (({ Set: S, 'with-dash': d, Array: { of } } = globalThis) => { return [typeof S, of(1).length]; })(); } return new A().x; })()",
+  );
+  yield snippet(
+    'inner-default-host-fallback/catch/objkey-inner-default',
+    "(() => { let r; try { throw {}; } catch ({ k: { Set: S, 'with-dash': d, Array: { of } } = globalThis }) { r = [typeof S, of(1).length]; } return r; })()",
+  );
+  yield snippet(
+    'inner-default-host-fallback/iife/key-stmt-present',
+    `((({ k: { ${ leaf.pattern } } = globalThis }) => { return ${ leaf.read }; })({ k: { Set: 'X', Array: { of: x => [x, 'own'] } } }))`,
+  );
+  yield snippet(
+    'inner-default-host-fallback/iife/inner-stmt-present',
+    `((([{ ${ leaf.pattern } } = globalThis]) => { return ${ leaf.read }; })([{ Set: 'X', Array: { of: x => [x, 'own'] } }]))`,
+  );
 }
 
 // A residual leaf naming one of the anchored ctor's OWN statics with no extraction to serve it - a
@@ -14666,63 +15984,104 @@ function * generateInnerDefaultHostFallbacks() {
 // on the pure constructor exactly as the declarator twin does, so a realm without the constructor
 // does not throw on a residual read of it
 const RESIDUAL_CTOR_STATIC_ROWS = [
-  { id: 'flat-consumed-beside-anchored-hop',
-    body: 'let S, customZ; ({ Set: S, Promise: { customZ } } = globalThis); return [typeof S, typeof customZ];' },
-  { id: 'flat-consumed-beside-anchored-hop-strip',
-    body: 'let S, customY; ({ Set: S, Iterator: { customY } } = globalThis); return [typeof S, typeof customY];', strip: true },
-  { id: 'anchored-hop-before-flat-consumed',
-    body: 'let S, customZ; ({ Promise: { customZ }, Set: S } = globalThis); return [typeof S, typeof customZ];' },
+  {
+    id: 'flat-consumed-beside-anchored-hop',
+    body: 'let S, customZ; ({ Set: S, Promise: { customZ } } = globalThis); return [typeof S, typeof customZ];',
+  },
+  {
+    id: 'flat-consumed-beside-anchored-hop-strip',
+    body: 'let S, customY; ({ Set: S, Iterator: { customY } } = globalThis); return [typeof S, typeof customY];',
+    strip: true,
+  },
+  {
+    id: 'anchored-hop-before-flat-consumed',
+    body: 'let S, customZ; ({ Promise: { customZ }, Set: S } = globalThis); return [typeof S, typeof customZ];',
+  },
   // object-rest stops pure extraction at its level, the accepted boundary: the whole pattern reads the
   // realm natively, so a stripped realm throws here exactly as the source does - nothing to assert
-  { id: 'flat-consumed-beside-rest',
+  {
+    id: 'flat-consumed-beside-rest',
     body: 'let S, customZ, rest; ({ Set: S, Promise: { customZ }, ...rest } = globalThis); return [typeof S, typeof customZ, typeof rest];',
-    strip: false },
-  { id: 'flat-consumed-beside-always-present',
-    body: 'let S, customZ; ({ Set: S, Array: { customZ } } = globalThis); return [typeof S, typeof customZ];' },
-  { id: 'flat-consumed-beside-selecting-init',
-    body: 'let S, customZ; ({ Set: S, Promise: { customZ } } = globalThis.window ?? globalThis); return [typeof S, typeof customZ];' },
+    strip: false,
+  },
+  {
+    id: 'flat-consumed-beside-always-present',
+    body: 'let S, customZ; ({ Set: S, Array: { customZ } } = globalThis); return [typeof S, typeof customZ];',
+  },
+  {
+    id: 'flat-consumed-beside-selecting-init',
+    body: 'let S, customZ; ({ Set: S, Promise: { customZ } } = globalThis.window ?? globalThis); return [typeof S, typeof customZ];',
+  },
   { id: 'promise-race-member', body: 'const box = {}; ({ Promise: { race: box.race } } = globalThis); return [typeof box.race];' },
   { id: 'map-group-by-member', body: 'const box = {}; ({ Map: { groupBy: box.g } } = globalThis); return [typeof box.g];' },
   { id: 'iterator-from-member', body: 'const box = {}; ({ Iterator: { from: box.f } } = globalThis); return [typeof box.f];' },
   { id: 'symbol-for-member', body: 'const box = {}; ({ Symbol: { for: box.sf } } = globalThis); return [typeof box.sf];' },
-  { id: 'promise-race-member-beside-custom',
-    body: 'const box = {}; let customZ; ({ Promise: { race: box.race, customZ } } = globalThis); return [typeof box.race, typeof customZ];' },
+  {
+    id: 'promise-race-member-beside-custom',
+    body: 'const box = {}; let customZ; ({ Promise: { race: box.race, customZ } } = globalThis); return [typeof box.race, typeof customZ];',
+  },
   { id: 'custom-key-control', body: 'let customZ; ({ Promise: { customZ } } = globalThis); return [typeof customZ];', strip: true },
   { id: 'binding-control', body: 'let race; ({ Promise: { race } } = globalThis); return [typeof race];', strip: true },
-  { id: 'mirror-bailed-promise',
-    body: 'const box = {}; let S, of; [{ Set: S, Array: { of }, Promise: { race: box.race } } = globalThis] = []; return [typeof S, of(7)[0], typeof box.race];' },
-  { id: 'mirror-bailed-array',
-    body: 'const box = {}; let race; [{ Array: { of: box.of }, Promise: { race } } = globalThis] = []; return [typeof box.of, typeof race];' },
-  { id: 'mirror-bailed-array-after',
-    body: 'const box = {}; let race; [{ Promise: { race }, Array: { of: box.of } } = globalThis] = []; return [typeof race, typeof box.of];' },
+  {
+    id: 'mirror-bailed-promise',
+    body: 'const box = {}; let S, of; [{ Set: S, Array: { of }, Promise: { race: box.race } } = globalThis] = []; return [typeof S, of(7)[0], typeof box.race];',
+  },
+  {
+    id: 'mirror-bailed-array',
+    body: 'const box = {}; let race; [{ Array: { of: box.of }, Promise: { race } } = globalThis] = []; return [typeof box.of, typeof race];',
+  },
+  {
+    id: 'mirror-bailed-array-after',
+    body: 'const box = {}; let race; [{ Promise: { race }, Array: { of: box.of } } = globalThis] = []; return [typeof race, typeof box.of];',
+  },
   // ... and the key spelled COMPUTED names the static as the literal does where it folds (`[k]` with
   // `const k = 'race'`, `['race']`), on every re-anchor route of the assignment host; a key nothing
   // folds (an effect, an unknown binding) may name any static at runtime, so the anchor declines too
   { id: 'folded-key-statement', body: "const box = {}; const k = 'race'; ({ Promise: { [k]: box.race } } = globalThis); return [typeof box.race];" },
-  { id: 'folded-key-bodyless-if',
-    body: "const box = {}; const k = 'race'; const c = true; if (c) ({ Promise: { [k]: box.race } } = globalThis); return [typeof box.race];" },
-  { id: 'folded-key-seq-prefix',
-    body: "const box = {}; const k = 'race'; let n = 0; ({ Promise: { [k]: box.race } } = (n++, globalThis)); return [typeof box.race, n];" },
-  { id: 'folded-key-array-element',
-    body: "const box = {}; const k = 'race'; [{ Promise: { [k]: box.race } }] = [globalThis]; return [typeof box.race];" },
-  { id: 'folded-key-beside-consumed',
-    body: "const box = {}; const k = 'race'; let S; ({ Set: S, Promise: { [k]: box.race } } = globalThis); return [typeof S, typeof box.race];" },
+  {
+    id: 'folded-key-bodyless-if',
+    body: "const box = {}; const k = 'race'; const c = true; if (c) ({ Promise: { [k]: box.race } } = globalThis); return [typeof box.race];",
+  },
+  {
+    id: 'folded-key-seq-prefix',
+    body: "const box = {}; const k = 'race'; let n = 0; ({ Promise: { [k]: box.race } } = (n++, globalThis)); return [typeof box.race, n];",
+  },
+  {
+    id: 'folded-key-array-element',
+    body: "const box = {}; const k = 'race'; [{ Promise: { [k]: box.race } }] = [globalThis]; return [typeof box.race];",
+  },
+  {
+    id: 'folded-key-beside-consumed',
+    body: "const box = {}; const k = 'race'; let S; ({ Set: S, Promise: { [k]: box.race } } = globalThis); return [typeof S, typeof box.race];",
+  },
   { id: 'literal-computed-key', body: "const box = {}; ({ Promise: { ['race']: box.race } } = globalThis); return [typeof box.race];" },
   // ... a key carrying an EFFECT keeps its prop in the pattern, so the member cannot be extracted -
   // and the RHS becomes a LITERAL carrying that member's own ponyfill instead, which is what makes
   // the answer independent of the rest of the bundle. Reading it off the bare `*/constructor` was an
   // UNDER-inject (that entry installs none of the ctor's own statics) and the index entry would be an
   // OVER-inject. The counter is the other half: the effect runs once, where the source wrote it
-  { id: 'se-computed-key',
-    body: "const box = {}; let n = 0; ({ Promise: { [(n++, 'race')]: box.race } } = globalThis); return [typeof box.race, n];", strip: true },
-  { id: 'se-computed-key-binding',
-    body: "let v; let n = 0; ({ Promise: { [(n++, 'race')]: v } } = globalThis); return [typeof v, n];", strip: true },
-  { id: 'se-computed-key-beside-plain-sibling',
-    body: "let v, all; let n = 0; ({ Promise: { [(n++, 'race')]: v, all } } = globalThis); return [typeof v, typeof all, n];", strip: true },
+  {
+    id: 'se-computed-key',
+    body: "const box = {}; let n = 0; ({ Promise: { [(n++, 'race')]: box.race } } = globalThis); return [typeof box.race, n];",
+    strip: true,
+  },
+  {
+    id: 'se-computed-key-binding',
+    body: "let v; let n = 0; ({ Promise: { [(n++, 'race')]: v } } = globalThis); return [typeof v, n];",
+    strip: true,
+  },
+  {
+    id: 'se-computed-key-beside-plain-sibling',
+    body: "let v, all; let n = 0; ({ Promise: { [(n++, 'race')]: v, all } } = globalThis); return [typeof v, typeof all, n];",
+    strip: true,
+  },
   // ... and a key no entry defines has nothing to spell into the literal, so the residual re-anchors
   // on the constructor - which is still what a realm without that constructor has instead of it
-  { id: 'se-computed-key-unknown-member',
-    body: "const box = {}; let n = 0; ({ Promise: { [(n++, 'customZ')]: box.z } } = globalThis); return [typeof box.z, n];", strip: true },
+  {
+    id: 'se-computed-key-unknown-member',
+    body: "const box = {}; let n = 0; ({ Promise: { [(n++, 'customZ')]: box.z } } = globalThis); return [typeof box.z, n];",
+    strip: true,
+  },
   { id: 'unfoldable-key-custom', body: "const box = {}; const k = 'customZ'; ({ Promise: { [k]: box.z } } = globalThis); return [typeof box.z];" },
   // ... and a PATTERN under the folded static key destructures the static's own ponyfill on both
   // legs (`{ Promise: { [k]: { length } } }` reads `_Promise$race.length`), as the literal key does
@@ -14730,42 +16089,66 @@ const RESIDUAL_CTOR_STATIC_ROWS = [
   { id: 'folded-key-pattern-value-beside', body: "const k = 'race'; const { Set: S, Promise: { [k]: { length: L } } } = globalThis; return [typeof S, L];" },
   { id: 'folded-key-pattern-value-assign', body: "const k = 'race'; let L; ({ Promise: { [k]: { length: L } } } = globalThis); return [L];" },
   { id: 'template-key-member', body: 'const box = {}; ({ Promise: { [`race`]: box.race } } = globalThis); return [typeof box.race];' },
-  { id: 'symbol-key-beside-custom',
-    body: 'const box = {}; ({ Map: { [Symbol.iterator]: box.it, customK: box.c } } = globalThis); return [typeof box.it, typeof box.c];' },
+  {
+    id: 'symbol-key-beside-custom',
+    body: 'const box = {}; ({ Map: { [Symbol.iterator]: box.it, customK: box.c } } = globalThis); return [typeof box.it, typeof box.c];',
+  },
   { id: 'numeric-key-beside-custom', body: 'const box = {}; ({ Map: { 0: box.zero, customK: box.c } } = globalThis); return [typeof box.zero, typeof box.c];' },
   // ... and under a SELECTING receiver (`window ?? globalThis`, `||`, an optional nav) the fallback
   // arm's mirror keeps the member target as a RAW slot beside the ponyfilled siblings, or does not
   // fire at all where every leaf is one; a defaulted member target keeps the user's default
   { id: 'nullish-fallback-member', body: 'const box = {}; ({ Promise: { race: box.race } } = globalThis.window ?? globalThis); return [typeof box.race];' },
-  { id: 'nullish-fallback-mixed',
-    body: 'const box = {}; let all; ({ Promise: { race: box.race, all } } = globalThis.window ?? globalThis); return [typeof box.race, typeof all];' },
-  { id: 'nullish-fallback-member-default',
-    body: 'const box = {}; ({ Promise: { race: box.race = 1 } } = globalThis.window ?? globalThis); return [typeof box.race];' },
+  {
+    id: 'nullish-fallback-mixed',
+    body: 'const box = {}; let all; ({ Promise: { race: box.race, all } } = globalThis.window ?? globalThis); return [typeof box.race, typeof all];',
+  },
+  {
+    id: 'nullish-fallback-member-default',
+    body: 'const box = {}; ({ Promise: { race: box.race = 1 } } = globalThis.window ?? globalThis); return [typeof box.race];',
+  },
   { id: 'or-fallback-member', body: 'const box = {}; ({ Promise: { race: box.race } } = globalThis.window || globalThis); return [typeof box.race];' },
-  { id: 'optional-nav-fallback-member',
-    body: 'const box = {}; ({ Promise: { race: box.race } } = globalThis.window?.self ?? globalThis); return [typeof box.race];' },
+  {
+    id: 'optional-nav-fallback-member',
+    body: 'const box = {}; ({ Promise: { race: box.race } } = globalThis.window?.self ?? globalThis); return [typeof box.race];',
+  },
   { id: 'nullish-fallback-pattern-value', body: 'const { Promise: { race: { length: len } } } = globalThis.window ?? globalThis; return [len];' },
   // ... and a MULTI-hop pattern under the selecting receiver renders one literal: a hop with nothing
   // to polyfill (a member target, a custom key, a well-known-symbol leaf) joins it as a passthrough
   // beside the sibling hop's ponyfill, and a hop the literal cannot spell at all leaves the branch
   // with its proxy root substituted rather than raw
-  { id: 'two-hops-mixed-nullish',
-    body: 'const box = {}; let gb; ({ Map: { groupBy: gb }, Promise: { race: box.race } } = globalThis.window ?? globalThis); return [typeof gb, typeof box.race];' },
-  { id: 'two-hops-custom-hop-nullish',
-    body: 'let gb, z; ({ Map: { groupBy: gb }, Promise: { customZ: z } } = globalThis.window ?? globalThis); return [typeof gb, typeof z];' },
-  { id: 'two-hops-wks-hop-nullish',
-    body: 'let gb, it; ({ Map: { groupBy: gb }, Symbol: { [Symbol.iterator]: it } } = globalThis.window ?? globalThis); return [typeof gb, typeof it];' },
-  { id: 'two-hops-member-nullish',
-    body: 'const box = {}; ({ Set: { customQ: box.u }, Map: { groupBy: box.g } } = globalThis.window ?? globalThis); return [typeof box.u, typeof box.g];' },
-  { id: 'flat-mixed-nullish',
-    body: 'const box = {}; let all; ({ race: box.race, all } = globalThis.window?.Promise ?? Promise); return [typeof box.race, typeof all];' },
-  { id: 'effect-key-member-nullish',
+  {
+    id: 'two-hops-mixed-nullish',
+    body: 'const box = {}; let gb; ({ Map: { groupBy: gb }, Promise: { race: box.race } } = globalThis.window ?? globalThis); return [typeof gb, typeof box.race];',
+  },
+  {
+    id: 'two-hops-custom-hop-nullish',
+    body: 'let gb, z; ({ Map: { groupBy: gb }, Promise: { customZ: z } } = globalThis.window ?? globalThis); return [typeof gb, typeof z];',
+  },
+  {
+    id: 'two-hops-wks-hop-nullish',
+    body: 'let gb, it; ({ Map: { groupBy: gb }, Symbol: { [Symbol.iterator]: it } } = globalThis.window ?? globalThis); return [typeof gb, typeof it];',
+  },
+  {
+    id: 'two-hops-member-nullish',
+    body: 'const box = {}; ({ Set: { customQ: box.u }, Map: { groupBy: box.g } } = globalThis.window ?? globalThis); return [typeof box.u, typeof box.g];',
+  },
+  {
+    id: 'flat-mixed-nullish',
+    body: 'const box = {}; let all; ({ race: box.race, all } = globalThis.window?.Promise ?? Promise); return [typeof box.race, typeof all];',
+  },
+  {
+    id: 'effect-key-member-nullish',
     body: "const box = {}; let n = 0, all; ({ Promise: { [(n++, 'race')]: box.race, all } } = globalThis.window ?? globalThis);"
-      + ' return [typeof box.race, typeof all, n];' },
-  { id: 'wrapper-selecting-element-member',
-    body: 'const box = {}; let S; [{ Set: S, Promise: { race: box.race } }] = [globalThis.window ?? globalThis]; return [typeof S, typeof box.race];' },
-  { id: 'wrapper-member-default',
-    body: 'const box = {}; let S; [{ Set: S, Promise: { race: box.race = 1 } } = globalThis] = []; return [typeof S, typeof box.race];' },
+      + ' return [typeof box.race, typeof all, n];',
+  },
+  {
+    id: 'wrapper-selecting-element-member',
+    body: 'const box = {}; let S; [{ Set: S, Promise: { race: box.race } }] = [globalThis.window ?? globalThis]; return [typeof S, typeof box.race];',
+  },
+  {
+    id: 'wrapper-member-default',
+    body: 'const box = {}; let S; [{ Set: S, Promise: { race: box.race = 1 } } = globalThis] = []; return [typeof S, typeof box.race];',
+  },
 ];
 function * generateResidualCtorStatics() {
   // every row here asserts an INJECTION, so the stripped-realm leg is the oracle that matters: a
@@ -14782,31 +16165,40 @@ function * generateResidualCtorStatics() {
 // mirror fills the default's arms (a member target riding raw beside the ponyfilled leaf). A slot
 // the host's literal provably leaves empty is what hands the pattern its own default.
 const SELECTING_INNER_DEFAULT_ROWS = [
-  { id: 'objkey-assign',
-    body: 'const box = {}; let gb; ({ k: { Map: { groupBy: gb }, Promise: { race: box.race } '
-      + '} = globalThis.window ?? globalThis } = {}); return [typeof gb, typeof box.race];' },
-  { id: 'objkey-decl',
-    body: 'const { k: { Map: { groupBy: gb }, Promise: { customZ: z } } = globalThis.window ?? globalThis } = {}; return [typeof gb, typeof z];' },
+  { id: 'objkey-assign', body: 'const box = {}; let gb; ({ k: { Map: { groupBy: gb }, Promise: { race: box.race } '
+    + '} = globalThis.window ?? globalThis } = {}); return [typeof gb, typeof box.race];' },
+  {
+    id: 'objkey-decl',
+    body: 'const { k: { Map: { groupBy: gb }, Promise: { customZ: z } } = globalThis.window ?? globalThis } = {}; return [typeof gb, typeof z];',
+  },
   { id: 'objkey-decl-binding-only', body: 'const { k: { Map: { groupBy: gb } } = globalThis.window ?? globalThis } = {}; return [typeof gb];' },
-  { id: 'element-assign',
-    body: 'const box = {}; let gb; [{ Map: { groupBy: gb }, Promise: { race: box.race } '
-      + '} = globalThis.window ?? globalThis] = []; return [typeof gb, typeof box.race];' },
-  { id: 'element-decl',
-    body: 'const [{ Map: { groupBy: gb }, Promise: { customZ: z } } = globalThis.window ?? globalThis] = []; return [typeof gb, typeof z];' },
-  { id: 'catch-param',
-    body: 'let r; try { throw []; } catch ([{ Map: { groupBy: gb }, Promise: { customZ: z } '
-      + '} = globalThis.window ?? globalThis]) { r = [typeof gb, typeof z]; } return r;' },
-  { id: 'function-param',
-    body: 'return (([{ Map: { groupBy: gb }, Promise: { customZ: z } } = globalThis.window ?? globalThis]) => [typeof gb, typeof z])([]);' },
+  { id: 'element-assign', body: 'const box = {}; let gb; [{ Map: { groupBy: gb }, Promise: { race: box.race } '
+    + '} = globalThis.window ?? globalThis] = []; return [typeof gb, typeof box.race];' },
+  {
+    id: 'element-decl',
+    body: 'const [{ Map: { groupBy: gb }, Promise: { customZ: z } } = globalThis.window ?? globalThis] = []; return [typeof gb, typeof z];',
+  },
+  { id: 'catch-param', body: 'let r; try { throw []; } catch ([{ Map: { groupBy: gb }, Promise: { customZ: z } '
+    + '} = globalThis.window ?? globalThis]) { r = [typeof gb, typeof z]; } return r;' },
+  {
+    id: 'function-param',
+    body: 'return (([{ Map: { groupBy: gb }, Promise: { customZ: z } } = globalThis.window ?? globalThis]) => [typeof gb, typeof z])([]);',
+  },
   // ... whatever the host's literal holds for the slot: absent, a spread / computed key / getter no
   // pairing can read through, a hole or an `undefined` element, an outer level that throws natively
   // before the default runs - the default's own arms are the mirror's, and a present slot wins
-  { id: 'outer-level-absent-throws',
-    body: 'let gb, r; try { ({ w: { k: { Map: { groupBy: gb } } = globalThis.window ?? globalThis } } = {}); r = typeof gb; } catch (e) { r = e.name; } return r;', strip: false },
+  {
+    id: 'outer-level-absent-throws',
+    body: 'let gb, r; try { ({ w: { k: { Map: { groupBy: gb } } = globalThis.window ?? globalThis } } = {}); r = typeof gb; } catch (e) { r = e.name; } return r;',
+    strip: false,
+  },
   { id: 'host-spread', body: 'let gb; const extra = {}; ({ k: { Map: { groupBy: gb } } = globalThis.window ?? globalThis } = { ...extra }); return [typeof gb];' },
-  { id: 'host-computed-key-present',
+  {
+    id: 'host-computed-key-present',
     body: "let gb; const kk = 'k'; ({ k: { Map: { groupBy: gb } } = globalThis.window ?? globalThis } = { [kk]: { Map: { groupBy: () => 'own' } } });"
-      + ' return [gb()];', strip: false },
+      + ' return [gb()];',
+    strip: false,
+  },
   { id: 'host-getter', body: 'let gb; ({ k: { Map: { groupBy: gb } } = globalThis.window ?? globalThis } = { get k() { return undefined; } }); return [typeof gb];' },
   { id: 'element-hole', body: 'let gb; [, { Map: { groupBy: gb } } = globalThis.window ?? globalThis] = [1, , 3]; return [typeof gb];' },
   { id: 'element-undefined', body: 'let gb; [{ Map: { groupBy: gb } } = globalThis.window ?? globalThis] = [undefined]; return [typeof gb];' },
@@ -14822,32 +16214,47 @@ const SELECTING_INNER_DEFAULT_ROWS = [
   // effect-bearing default in its own right - the assignment host consumed the pattern whole and
   // dropped the mirror with it. the counter is the teeth: the prefix runs exactly where the source
   // runs it, once, and only when the host's slot is empty
-  { id: 'seq-objkey-assign',
-    body: 'let h = 0; const box = {}; let gb; ({ k: { Map: { groupBy: gb }, Promise: { race: box.race } '
-      + '} = (h++, globalThis.window ?? globalThis) } = {}); return [typeof gb, typeof box.race, h];' },
-  { id: 'seq-objkey-decl',
+  { id: 'seq-objkey-assign', body: 'let h = 0; const box = {}; let gb; ({ k: { Map: { groupBy: gb }, Promise: { race: box.race } '
+    + '} = (h++, globalThis.window ?? globalThis) } = {}); return [typeof gb, typeof box.race, h];' },
+  {
+    id: 'seq-objkey-decl',
     body: 'let h = 0; const { k: { Map: { groupBy: gb }, Promise: { customZ: z } } = (h++, globalThis.window ?? globalThis) } = {}; '
-      + 'return [typeof gb, typeof z, h];' },
-  { id: 'seq-objkey-assign-present-key',
+      + 'return [typeof gb, typeof z, h];',
+  },
+  {
+    id: 'seq-objkey-assign-present-key',
     body: "let h = 0; let gb; ({ k: { Map: { groupBy: gb } } = (h++, globalThis.window ?? globalThis) } = { k: { Map: { groupBy: () => 'own' } } }); "
-      + 'return [gb(), h];', strip: false },
-  { id: 'seq-element-assign',
-    body: 'let h = 0; let gb; [{ Map: { groupBy: gb } } = (h++, globalThis.window ?? globalThis)] = []; return [typeof gb, h];' },
+      + 'return [gb(), h];',
+    strip: false,
+  },
+  {
+    id: 'seq-element-assign',
+    body: 'let h = 0; let gb; [{ Map: { groupBy: gb } } = (h++, globalThis.window ?? globalThis)] = []; return [typeof gb, h];',
+  },
   // ... and an SE-KEY sibling inside that default names a STATIC of its own receiver, which the
   // generic instance ladder also answers: the leaf is the mirror's to spell, and a route that keeps
   // the key alive and dispatches anyway bound `_keys(host)` - an array where the source binds the
   // function. the row observes WHAT the leaf holds, not only that it was written
-  { id: 'se-key-sibling-decl',
+  {
+    id: 'se-key-sibling-decl',
     body: "let h = 0; const { k: { Map: { groupBy: gb }, Object: { [(h++, 'keys')]: ks } } = (globalThis.window ?? globalThis) } = {}; "
-      + 'return [typeof gb, typeof ks, Array.isArray(ks), h];' },
-  { id: 'seq-se-key-sibling-decl',
+      + 'return [typeof gb, typeof ks, Array.isArray(ks), h];',
+  },
+  {
+    id: 'seq-se-key-sibling-decl',
     body: "let h = 0; const { k: { Map: { groupBy: gb }, Object: { [(h++, 'keys')]: ks } } = (h++, globalThis.window ?? globalThis) } = {}; "
-      + 'return [typeof gb, typeof ks, Array.isArray(ks), h];' },
-  { id: 'seq-se-key-sibling-assign',
+      + 'return [typeof gb, typeof ks, Array.isArray(ks), h];',
+  },
+  {
+    id: 'seq-se-key-sibling-assign',
     body: "let h = 0; let gb, ks; ({ k: { Map: { groupBy: gb }, Object: { [(h++, 'keys')]: ks } } = (h++, globalThis.window ?? globalThis) } = {}); "
-      + 'return [typeof gb, typeof ks, Array.isArray(ks), h];' },
-  { id: 'objkey-present-key',
-    body: "const box = {}; let gb; ({ k: { Map: { groupBy: gb } } = globalThis.window ?? globalThis } = { k: { Map: { groupBy: () => 'own' } } }); return [gb()];", strip: false },
+      + 'return [typeof gb, typeof ks, Array.isArray(ks), h];',
+  },
+  {
+    id: 'objkey-present-key',
+    body: "const box = {}; let gb; ({ k: { Map: { groupBy: gb } } = globalThis.window ?? globalThis } = { k: { Map: { groupBy: () => 'own' } } }); return [gb()];",
+    strip: false,
+  },
 ];
 function * generateSelectingInnerDefaults() {
   for (const row of SELECTING_INNER_DEFAULT_ROWS) {
@@ -14889,8 +16296,7 @@ const ACRL_HOSTS = [
 // pattern merely REACHES through stores no constructor, and a key that names no static of the stored
 // one is answered alike by either entry.
 const CTOR_SLOT_ROWS = [
-  { id: 'mixed-ctor-native-getter-order',
-    body: `let ctor = 0, value;
+  { id: 'mixed-ctor-native-getter-order', body: `let ctor = 0, value;
       Object.defineProperty(globalThis, 'mixedCtorProbe', {
         configurable: true, value: { get x() { return typeof ctor; } }
       });
@@ -14903,15 +16309,19 @@ const CTOR_SLOT_ROWS = [
     function wrap(value) {
       return shape === 'flat' ? value : shape === 'array' ? `[${ value }]` : `[[${ value }]]`;
     }
-    return { id: `mixed-ctor-default-${ shape }-${ supplied ? 'supplied' : 'omitted' }`,
+    return {
+      id: `mixed-ctor-default-${ shape }-${ supplied ? 'supplied' : 'omitted' }`,
       body: `function read(${ pattern }) { return [floor(1.9), Ctor]; }
         const value = read(${ wrap('') });
         ${ supplied ? `function Custom() {} const own = read(${ wrap('{ Math: { floor: () => 9 }, Set: Custom }') });` : '' }
         return [value[0], value[1] === Set, new value[1]([7]).has(7)
-          ${ supplied ? ', own[0], own[1] === Custom' : '' }];` };
+          ${ supplied ? ', own[0], own[1] === Custom' : '' }];`,
+    };
   })),
   ...['flat', 'array', 'nested', 'keyed-array', 'spread', 'alias', 'assignment', 'iife', 'default', 'loop'].flatMap(shape => [
-    'static', 'array', 'custom',
+    'static',
+    'array',
+    'custom',
   ].map(arm => {
     const binding = shape === 'flat' ? 'const { entries } = flag ? Object : user;'
         : shape === 'array' ? 'const [[{ entries }]] = [[flag ? Object : user]];'
@@ -14925,10 +16335,10 @@ const CTOR_SLOT_ROWS = [
                         : 'for (const { entries } of [flag ? Object : user]) return entries;';
     // Entries is not in the differential strip manifest; broad e2e owns absence.
     return { id: `mixed-static-instance-${ shape }-${ arm }`, strip: false, body:
-        `function read(flag, user) { ${ binding } return entries; } ${
-         arm === 'static' ? 'return read(true, null)({ a: 4 });'
-          : arm === 'array' ? 'const value = [7]; return read(false, value).call(value).next().value;'
-            : "const value = { get entries() { log.push('get'); return function () { return this === value; }; } }; return read(false, value).call(value);" }` };
+      `function read(flag, user) { ${ binding } return entries; } ${
+       arm === 'static' ? 'return read(true, null)({ a: 4 });'
+        : arm === 'array' ? 'const value = [7]; return read(false, value).call(value).next().value;'
+          : "const value = { get entries() { log.push('get'); return function () { return this === value; }; } }; return read(false, value).call(value);" }` };
   })),
   ...['declaration', 'assignment', 'loop', 'iife', 'call', 'apply'].map(shape => {
     const source = "[...[...[(log.push('receiver'), Array)]]]";
@@ -14947,108 +16357,154 @@ const CTOR_SLOT_ROWS = [
           : shape === 'nested' ? 'const { w: { from, at } } = { w: flag ? Array : user };'
             : shape === 'loop' ? 'for (const { from, at } of [flag ? Array : user]) return [typeof from, at.call(user, -1)];'
               : `const { from, at } = user ${ shape === 'or' ? '||' : '??' } Array;`;
-    return { id: `selected-constructor-instance-${ shape }-${ index }`, strip: index !== 2,
-      body: `function read(flag, user) { ${ binding } ${ shape === 'loop' ? '' : 'return [typeof from, at.call(user, -1)];' } } return read(false, ${ value });` };
+    return {
+      id: `selected-constructor-instance-${ shape }-${ index }`,
+      strip: index !== 2,
+      body: `function read(flag, user) { ${ binding } ${ shape === 'loop' ? '' : 'return [typeof from, at.call(user, -1)];' } } return read(false, ${ value });`,
+    };
   })),
   ...['flat', 'array', 'nested', 'loop'].map(shape => {
     const binding = shape === 'flat' ? 'const { from, at } = flag ? Array : user;'
       : shape === 'array' ? 'const [{ from, at }] = [flag ? Array : user];'
         : shape === 'nested' ? 'const { w: { from, at } } = { w: flag ? Array : user };'
           : 'for (const { from, at } of [flag ? Array : user]) return [typeof at, from([1, 2]).join(",")];';
-    return { id: `selected-constructor-static-${ shape }`, strip: !['array', 'nested'].includes(shape),
-      body: `function read(flag, user) { ${ binding } ${ shape === 'loop' ? '' : 'return [typeof at, from([1, 2]).join(",")];' } } return read(true);` };
+    return {
+      id: `selected-constructor-static-${ shape }`,
+      strip: !['array', 'nested'].includes(shape),
+      body: `function read(flag, user) { ${ binding } ${ shape === 'loop' ? '' : 'return [typeof at, from([1, 2]).join(",")];' } } return read(true);`,
+    };
   }),
-  ...[false, true].map(flag => ({ id: `nested-loop-selected-static-${ flag }`,
+  ...[false, true].map(flag => ({
+    id: `nested-loop-selected-static-${ flag }`,
     body: `function read(flag, user) { for (const { w: [{ is }] } of [{ w: [flag ? Object : user] }]) return is; }
-      return read(${ flag }, { is() { return 'custom'; } })(1, 1);`, strip: flag })),
-  { id: 'array-pattern-static-call-result',
+      return read(${ flag }, { is() { return 'custom'; } })(1, 1);`,
+    strip: flag,
+  })),
+  {
+    id: 'array-pattern-static-call-result',
     body: "const [{ from: make }] = (log.push('source'), [Array]); let keys; ([{ keys }] = [Object]);"
       + ' let result; for (const [{ of: wrap }] of [[Array], [Array]]) result = wrap(2).at(0);'
-      + " return [make([1]).at(0), keys({ a: 1 }).includes('a'), result];", strip: false },
-  { id: 'opaque-returned-array-static',
-    body: 'function box(value) { return [value]; } const key = [0].pop(); return box(Array)[key].from([1, 2]);' },
-  { id: 'opaque-literal-object-static',
-    body: 'const key = [0].pop(); return [Object][key].groupBy([1, 2], value => value % 2);' },
-  { id: 'opaque-nested-promise-static',
+      + " return [make([1]).at(0), keys({ a: 1 }).includes('a'), result];",
+    strip: false,
+  },
+  {
+    id: 'opaque-returned-array-static',
+    body: 'function box(value) { return [value]; } const key = [0].pop(); return box(Array)[key].from([1, 2]);',
+  },
+  { id: 'opaque-literal-object-static', body: 'const key = [0].pop(); return [Object][key].groupBy([1, 2], value => value % 2);' },
+  {
+    id: 'opaque-nested-promise-static',
     body: 'const box = { values: [Promise] }; const key = [0].pop(); const value = box.values[key].withResolvers();'
-      + ' return [typeof value.resolve, typeof value.reject, typeof value.promise.then];' },
-  { id: 'shorthand-slot-rest',
-    body: 'const box = { Map }; const { Map: { groupBy: g }, ...rest } = box; return [typeof g, typeof rest];' },
-  { id: 'renamed-key-rest',
-    body: 'const box = { M: Map }; const { M: { groupBy: g }, ...rest } = box; return [typeof g, typeof rest];' },
-  { id: 'array-index-rest',
-    body: 'const box = [Map]; const [{ groupBy: g, ...rest }] = box; return [typeof g, typeof rest];' },
-  { id: 'nested-rest-under-the-hop',
-    body: 'const box = { Map }; const { Map: { groupBy: g, ...inner } } = box; return [typeof g, typeof inner];' },
-  { id: 'promise-slot-rest',
-    body: 'const box = { Promise }; const { Promise: { allSettled: a }, ...rest } = box; return [typeof a, typeof rest];' },
+      + ' return [typeof value.resolve, typeof value.reject, typeof value.promise.then];',
+  },
+  { id: 'shorthand-slot-rest', body: 'const box = { Map }; const { Map: { groupBy: g }, ...rest } = box; return [typeof g, typeof rest];' },
+  { id: 'renamed-key-rest', body: 'const box = { M: Map }; const { M: { groupBy: g }, ...rest } = box; return [typeof g, typeof rest];' },
+  { id: 'array-index-rest', body: 'const box = [Map]; const [{ groupBy: g, ...rest }] = box; return [typeof g, typeof rest];' },
+  {
+    id: 'nested-rest-under-the-hop',
+    body: 'const box = { Map }; const { Map: { groupBy: g, ...inner } } = box; return [typeof g, typeof inner];',
+  },
+  {
+    id: 'promise-slot-rest',
+    body: 'const box = { Promise }; const { Promise: { allSettled: a }, ...rest } = box; return [typeof a, typeof rest];',
+  },
   // ... and a SELECTION between values reaches every arm, so a container standing as one owes it too
-  { id: 'selection-arm-rest',
-    body: 'const box = { Map }; const { Map: { groupBy: g }, ...rest } = globalThis.window ?? box; return [typeof g, typeof rest];' },
+  {
+    id: 'selection-arm-rest',
+    body: 'const box = { Map }; const { Map: { groupBy: g }, ...rest } = globalThis.window ?? box; return [typeof g, typeof rest];',
+  },
   // ... and the READ-BACK axis, which is what the obligation is actually about: a leaf the EXTRACTION
   // serves reads no slot at runtime (the pass binds the static's own import in its place), so the
   // narrow entry answers everything the file spells - while every leaf an extraction cannot serve
   // does come back through the slot and needs the wide one. Asking of the whole pattern instead cost
   // the file a constructor's whole namespace for a read the pass had already answered. Each row
   // names the ONE thing that bars the extraction, and the stripped realm is what sees a lost static
-  { id: 'shorthand-slot-extracted',
-    body: 'const box = { Map }; const { Map: { groupBy: g } } = box; return [typeof g];' },
-  { id: 'read-back-member-target',
-    body: 'const out = {}; const box = { Map }; ({ Map: { groupBy: out.g } } = box); return [typeof out.g];' },
-  { id: 'read-back-computed-key',
-    body: "const k = 'groupBy'; const box = { Map }; const { Map: { [k]: g } } = box; return [typeof g];" },
-  { id: 'read-back-through-a-selection-arm',
-    body: 'const box = { Map }; const { Map: { groupBy: g } } = globalThis.window ?? box; return [typeof g];' },
-  { id: 'read-back-off-a-kept-alias',
-    body: 'const box = { Map }; const held = box.Map; return [typeof held.groupBy];' },
-  { id: 'extracted-beside-a-ctor-binding',
-    body: 'const box = { Map, Set }; const { Map: { groupBy: g }, Set: S } = box; return [typeof g, typeof S];' },
+  { id: 'shorthand-slot-extracted', body: 'const box = { Map }; const { Map: { groupBy: g } } = box; return [typeof g];' },
+  {
+    id: 'read-back-member-target',
+    body: 'const out = {}; const box = { Map }; ({ Map: { groupBy: out.g } } = box); return [typeof out.g];',
+  },
+  { id: 'read-back-computed-key', body: "const k = 'groupBy'; const box = { Map }; const { Map: { [k]: g } } = box; return [typeof g];" },
+  {
+    id: 'read-back-through-a-selection-arm',
+    body: 'const box = { Map }; const { Map: { groupBy: g } } = globalThis.window ?? box; return [typeof g];',
+  },
+  { id: 'read-back-off-a-kept-alias', body: 'const box = { Map }; const held = box.Map; return [typeof held.groupBy];' },
+  {
+    id: 'extracted-beside-a-ctor-binding',
+    body: 'const box = { Map, Set }; const { Map: { groupBy: g }, Set: S } = box; return [typeof g, typeof S];',
+  },
   // the container SPELLING axis: the literal need not stand bare in the declarator for the file to
   // have stored the constructor there - an effect ahead of it, a chain assignment through it, a name
   // holding it, a selection between two such names, an array slot one hop away
-  { id: 'effect-ahead-of-the-literal',
-    body: 'let n = 0; const box = (n++, { Map }); const { Map: { groupBy: g }, ...rest } = box; return [typeof g, n];' },
-  { id: 'chain-assigned-literal',
-    body: 'let shared; const box = shared = { Map }; const { Map: { groupBy: g }, ...rest } = box; return [typeof g, typeof shared];' },
-  { id: 'name-holds-the-literal',
-    body: 'const src = { Map }; const box = src; const { Map: { groupBy: g }, ...rest } = box; return [typeof g, typeof rest];' },
-  { id: 'selection-between-two-names',
-    body: 'const a = { Map }; const b = { Map }; const box = a || b; const { Map: { groupBy: g }, ...rest } = box; return [typeof g, typeof rest];' },
-  { id: 'array-slot-one-hop-away',
-    body: 'const src = [Map]; const box = src; const { 0: { groupBy: g }, ...rest } = box; return [typeof g, typeof rest];' },
+  {
+    id: 'effect-ahead-of-the-literal',
+    body: 'let n = 0; const box = (n++, { Map }); const { Map: { groupBy: g }, ...rest } = box; return [typeof g, n];',
+  },
+  {
+    id: 'chain-assigned-literal',
+    body: 'let shared; const box = shared = { Map }; const { Map: { groupBy: g }, ...rest } = box; return [typeof g, typeof shared];',
+  },
+  {
+    id: 'name-holds-the-literal',
+    body: 'const src = { Map }; const box = src; const { Map: { groupBy: g }, ...rest } = box; return [typeof g, typeof rest];',
+  },
+  {
+    id: 'selection-between-two-names',
+    body: 'const a = { Map }; const b = { Map }; const box = a || b; const { Map: { groupBy: g }, ...rest } = box; return [typeof g, typeof rest];',
+  },
+  {
+    id: 'array-slot-one-hop-away',
+    body: 'const src = [Map]; const box = src; const { 0: { groupBy: g }, ...rest } = box; return [typeof g, typeof rest];',
+  },
   // ... and the spelling widens nothing on its own: a name holding a literal that stores no
   // constructor asks the entry for nothing, and pure leaves that read where the source wrote it
-  { id: 'hop-to-a-slot-holding-no-ctor',
+  {
+    id: 'hop-to-a-slot-holding-no-ctor',
     body: 'const src = { Map: {} }; const box = src; const { Map: { groupBy: g }, ...rest } = box; return [typeof g, typeof rest];',
-    strip: false },
+    strip: false,
+  },
   // the negatives: nothing stored under the slot the read names, and a key that names no static
-  { id: 'getter-reaches-the-realm',
+  {
+    id: 'getter-reaches-the-realm',
     body: 'const box = { get realm() { return globalThis; } }; const { realm: { Map: { groupBy: g } } } = box; return [typeof g];',
-    strip: false },
-  { id: 'non-static-key-off-the-slot',
+    strip: false,
+  },
+  {
+    id: 'non-static-key-off-the-slot',
     body: 'const box = { Set }; const { Set: { customZ: z }, ...rest } = box; return [typeof z, typeof rest];',
-    strip: false },
+    strip: false,
+  },
 ];
 // A ternary selecting the realm is decided by its TEST, so an arm the environment may not have
 // cannot stand for the whole selection: naming the same proxy is not agreeing on definability.
 // The `||` row is the control - there the language rescues a nullish left with the right.
 const REALM_TERNARY_ROWS = [
-  { id: 'foreign-test-takes-the-realm-arm',
-    body: 'const flagged = false; const { Array: { of } } = flagged ? globalThis.window : globalThis; return [of(1)[0]];' },
-  { id: 'test-is-the-probe-itself',
-    body: 'const { Array: { of } } = globalThis.window ? globalThis.window : globalThis; return [of(2)[0]];' },
-  { id: 'probe-sits-in-the-alternate',
-    body: 'const flagged = true; const { Array: { of } } = flagged ? globalThis : globalThis.window; return [of(3)[0]];' },
-  { id: 'both-arms-guaranteed',
-    body: 'const flagged = false; const { Array: { of } } = flagged ? globalThis : globalThis; return [of(4)[0]];' },
-  { id: 'control-logical-fallback',
-    body: 'const { Array: { of } } = globalThis.window || globalThis; return [of(5)[0]];' },
+  {
+    id: 'foreign-test-takes-the-realm-arm',
+    body: 'const flagged = false; const { Array: { of } } = flagged ? globalThis.window : globalThis; return [of(1)[0]];',
+  },
+  {
+    id: 'test-is-the-probe-itself',
+    body: 'const { Array: { of } } = globalThis.window ? globalThis.window : globalThis; return [of(2)[0]];',
+  },
+  {
+    id: 'probe-sits-in-the-alternate',
+    body: 'const flagged = true; const { Array: { of } } = flagged ? globalThis : globalThis.window; return [of(3)[0]];',
+  },
+  {
+    id: 'both-arms-guaranteed',
+    body: 'const flagged = false; const { Array: { of } } = flagged ? globalThis : globalThis; return [of(4)[0]];',
+  },
+  { id: 'control-logical-fallback', body: 'const { Array: { of } } = globalThis.window || globalThis; return [of(5)[0]];' },
   // ... and the arm the test PICKS keeps its own value: taken off a host without the probe it
   // throws, which an always-defined literal in that arm would have erased. no stripped leg - the
   // realm never reaches the read
-  { id: 'test-picks-the-probe-arm',
+  {
+    id: 'test-picks-the-probe-arm',
     body: 'const flagged = true; const { Array: { of } } = flagged ? globalThis.window : globalThis; return [typeof of];',
-    strip: false },
+    strip: false,
+  },
 ];
 // --- Per-branch mirror, by host form ---
 // A SELECTING receiver under a nested pattern is mirrored arm by arm, and the two bindings reach
@@ -15072,24 +16528,29 @@ const MIRROR_RECEIVERS = [
   // ponyfill over whatever the opaque arm yields - which is wrong wherever that arm runs. both
   // bindings therefore keep the source's own read here, and the stripped realm reports the absence
   // it is designed to report. named host by host so the boundary stays enumerable from the corpus
-  { id: 'chain-assigned', build: () => '(held = shim || globalThis)', observeExtra: 'typeof held.Math',
-    skipHosts: ['decl', 'assign', 'inner-default', 'iife-argument', 'for-of', 'param-default'] },
+  {
+    id: 'chain-assigned',
+    build: () => '(held = shim || globalThis)',
+    observeExtra: 'typeof held.Math',
+    skipHosts: ['decl', 'assign', 'inner-default', 'iife-argument', 'for-of', 'param-default'],
+  },
 ];
 const MIRROR_PATTERNS = [
   { id: 'hop-leaf', pattern: '{ Array: { from } }', names: 'from', observe: '[typeof from, hits]' },
-  { id: 'leaf-beside-passthrough', pattern: '{ Array: { from }, Math: { floor } }', names: 'from, floor',
-    observe: '[typeof from, typeof floor, hits]' },
+  {
+    id: 'leaf-beside-passthrough',
+    pattern: '{ Array: { from }, Math: { floor } }',
+    names: 'from, floor',
+    observe: '[typeof from, typeof floor, hits]',
+  },
 ];
 const MIRROR_HOSTS = [
   { id: 'decl', build: (pat, names, observe, recv) => `const ${ pat } = ${ recv }; return ${ observe };` },
   { id: 'assign', build: (pat, names, observe, recv) => `let ${ names }; (${ pat } = ${ recv }); return ${ observe };` },
-  { id: 'param-default',
-    build: (pat, names, observe, recv) => `function f(${ pat } = ${ recv }) { return ${ observe }; } return f();` },
-  { id: 'inner-default',
-    build: (pat, names, observe, recv) => `const { slot: ${ pat } = ${ recv } } = {}; return ${ observe };` },
+  { id: 'param-default', build: (pat, names, observe, recv) => `function f(${ pat } = ${ recv }) { return ${ observe }; } return f();` },
+  { id: 'inner-default', build: (pat, names, observe, recv) => `const { slot: ${ pat } = ${ recv } } = {}; return ${ observe };` },
   { id: 'iife-argument', build: (pat, names, observe, recv) => `return ((${ pat }) => ${ observe })(${ recv });` },
-  { id: 'for-of',
-    build: (pat, names, observe, recv) => `let out; for (const ${ pat } of [${ recv }]) out = ${ observe }; return out;` },
+  { id: 'for-of', build: (pat, names, observe, recv) => `let out; for (const ${ pat } of [${ recv }]) out = ${ observe }; return out;` },
 ];
 const MIRROR_PRELUDE = 'const pick = () => null; const shim = pick(); const cond = pick(); let hits = 0; let held;'
   + ' const other = { Array: { from: () => ["other"] }, Math: { floor: () => 0 } };';
@@ -15101,28 +16562,38 @@ const MIRROR_PRELUDE = 'const pick = () => null; const shim = pick(); const cond
 // dispatch are armed; what each remaining row costs is written beside it, and re-arming one is that
 // gap's own fail-before.
 const SOLE_HOP_INSTANCE_ROWS = [
-  { id: 'assignment-host',
-    body: 'let name; ({ Promise: { name } } = globalThis); return [typeof name];' },
-  { id: 'declaration-host',
-    body: 'const { Promise: { name } } = globalThis; return [typeof name];' },
+  { id: 'assignment-host', body: 'let name; ({ Promise: { name } } = globalThis); return [typeof name];' },
+  { id: 'declaration-host', body: 'const { Promise: { name } } = globalThis; return [typeof name];' },
   // the head RELOCATES its pattern onto a minted name, and what that name carries is a TYPE: that
   // the element IS the realm object is a value the stash has no slot for, so the hop resolves to a
   // runtime identity guard on one leg and folds onto the constructor on the other. registering the
   // minted name as an alias of the realm is refuted - it takes the guard away and the hop with it
-  { id: 'for-of-head', skip: 'the relocated head binds a minted name carrying the element type, not its realm identity',
-    body: 'let out; for (const { Promise: { name } } of [globalThis]) out = typeof name; return out;' },
+  {
+    id: 'for-of-head',
+    skip: 'the relocated head binds a minted name carrying the element type, not its realm identity',
+    body: 'let out; for (const { Promise: { name } } of [globalThis]) out = typeof name; return out;',
+  },
   // a REALM ALIAS is the same claim one binding out: the nested base reads a user binding raw
   // whatever it holds, so the hop keeps the realm's own constructor where the direct spelling folds
-  { id: 'realm-alias-root', skip: 'the nested base reads a user binding raw, so the hop keeps the realm constructor',
-    body: 'const g = globalThis; const { Promise: { name } } = g; return [typeof name];' },
+  {
+    id: 'realm-alias-root',
+    skip: 'the nested base reads a user binding raw, so the hop keeps the realm constructor',
+    body: 'const g = globalThis; const { Promise: { name } } = g; return [typeof name];',
+  },
   // the two SE-KEY rows are ONE decision: what the sentinel a kept computed key needs reads for the
   // hop - the ponyfill constructor (an extra module entry, and the realm probe goes dead) or the
   // realm's own read (no substitution for the hop at all). The mirror literal answers both and is
   // what the assignment host already prints; until both legs ask it, the rows stay here
-  { id: 'se-key-leaf', skip: 'one leg dispatches off the ponyfill constructor, the other off the realm read',
-    body: 'let name; let n = 0; ({ Promise: { [(n++, "name")]: name } } = globalThis); return [typeof name, n];' },
-  { id: 'se-key-binding-leaf', skip: 'equal runtime, different module sets - the sentinel form against the mirror',
-    body: 'let race; let n = 0; ({ Promise: { [(n++, "race")]: race } } = globalThis); return [typeof race, n];' },
+  {
+    id: 'se-key-leaf',
+    skip: 'one leg dispatches off the ponyfill constructor, the other off the realm read',
+    body: 'let name; let n = 0; ({ Promise: { [(n++, "name")]: name } } = globalThis); return [typeof name, n];',
+  },
+  {
+    id: 'se-key-binding-leaf',
+    skip: 'equal runtime, different module sets - the sentinel form against the mirror',
+    body: 'let race; let n = 0; ({ Promise: { [(n++, "race")]: race } } = globalThis); return [typeof race, n];',
+  },
 ];
 function * generateSoleHopInstanceLeaf() {
   for (const row of SOLE_HOP_INSTANCE_ROWS) {
@@ -15139,34 +16610,36 @@ function * generateSoleHopInstanceLeaf() {
 // is the asserted semantics here, so each row catches it and reports the outcome as a value: a
 // snippet that threw would be skipped by the deep legs and compared by nothing.
 const BRANCH_DIVERT_ROWS = [
-  { id: 'switch-conditional-break',
-    body: 'function f(k, c) { switch (k) { case 1: if (c) break; var M = globalThis; break;'
-      + ' default: var M = globalThis; } return M.Array.from([1]); }'
-      + ' try { return [JSON.stringify(f(1, true))]; } catch (e) { return ["THREW"]; }' },
-  { id: 'switch-conditional-break-other-path',
-    body: 'function f(k, c) { switch (k) { case 1: if (c) break; var M = globalThis; break;'
-      + ' default: var M = globalThis; } return M.Array.from([1]); }'
-      + ' try { return [JSON.stringify(f(1, false)), JSON.stringify(f(2, true))]; } catch (e) { return ["THREW"]; }' },
-  { id: 'try-conditional-break-out',
+  { id: 'switch-conditional-break', body: 'function f(k, c) { switch (k) { case 1: if (c) break; var M = globalThis; break;'
+    + ' default: var M = globalThis; } return M.Array.from([1]); }'
+    + ' try { return [JSON.stringify(f(1, true))]; } catch (e) { return ["THREW"]; }' },
+  { id: 'switch-conditional-break-other-path', body: 'function f(k, c) { switch (k) { case 1: if (c) break; var M = globalThis; break;'
+    + ' default: var M = globalThis; } return M.Array.from([1]); }'
+    + ' try { return [JSON.stringify(f(1, false)), JSON.stringify(f(2, true))]; } catch (e) { return ["THREW"]; }' },
+  {
+    id: 'try-conditional-break-out',
     body: 'function f(k, c) { switch (k) { case 1: try { if (c) break; var M = globalThis; } finally { } break;'
       + ' default: var M = globalThis; } return M.Array.from([1]); }'
-      + ' try { return [JSON.stringify(f(1, true))]; } catch (e) { return ["THREW"]; }' },
-  { id: 'labelled-break-in-an-arm',
-    body: 'function f(c) { outer: { if (c) break outer; var M = globalThis; } return M.Array.from([1]); }'
-      + ' return [true, false].map(c => { try { return JSON.stringify(f(c)); } catch (e) { return e.name; } });' },
-  { id: 'loop-conditional-continue',
+      + ' try { return [JSON.stringify(f(1, true))]; } catch (e) { return ["THREW"]; }',
+  },
+  { id: 'labelled-break-in-an-arm', body: 'function f(c) { outer: { if (c) break outer; var M = globalThis; } return M.Array.from([1]); }'
+    + ' return [true, false].map(c => { try { return JSON.stringify(f(c)); } catch (e) { return e.name; } });' },
+  {
+    id: 'loop-conditional-continue',
     body: 'function f(c) { for (let i = 0; i < 1; i++) { try { if (c) continue; var M = globalThis; } finally { } }'
       + ' return M.Array.from([1]); }'
-      + ' try { return [JSON.stringify(f(true))]; } catch (e) { return ["THREW"]; }' },
+      + ' try { return [JSON.stringify(f(true))]; } catch (e) { return ["THREW"]; }',
+  },
   // the NEGATIVES, which are what keeps the refusal off an ordinary complete branch: no divert at
   // all, and a switch whose every arm writes
-  { id: 'negative-switch-complete',
-    body: 'function f(k) { switch (k) { case 1: var M = globalThis; break; default: var M = globalThis; }'
-      + ' return M.Array.from([1]); }'
-      + ' try { return [JSON.stringify(f(1)), JSON.stringify(f(2))]; } catch (e) { return ["THREW"]; }' },
-  { id: 'negative-try-complete',
+  { id: 'negative-switch-complete', body: 'function f(k) { switch (k) { case 1: var M = globalThis; break; default: var M = globalThis; }'
+    + ' return M.Array.from([1]); }'
+    + ' try { return [JSON.stringify(f(1)), JSON.stringify(f(2))]; } catch (e) { return ["THREW"]; }' },
+  {
+    id: 'negative-try-complete',
     body: 'function f() { try { var M = globalThis; } catch (e) { var M = globalThis; } return M.Array.from([1]); }'
-      + ' try { return [JSON.stringify(f())]; } catch (e) { return ["THREW"]; }' },
+      + ' try { return [JSON.stringify(f())]; } catch (e) { return ["THREW"]; }',
+  },
 ];
 function * generateBranchDivertWrites() {
   for (const row of BRANCH_DIVERT_ROWS) {
@@ -15190,36 +16663,47 @@ const MISSING_CTOR_RESIDUAL_ROWS = [
   { id: 'prototype-member-hop', body: 'const { Set: { union: { name } = {} } } = globalThis; return [typeof name === "string" || typeof name === "undefined"];' },
   { id: 'unknown-key-leaf', body: 'const { Set: { customQ } } = globalThis; return [typeof customQ];' },
   { id: 'member-target-leaf', body: 'const box = {}; ({ Set: { customQ: box.q } } = globalThis); return [typeof box.q];' },
-  { id: 'member-target-prototype-member',
-    body: 'const box = {}; ({ Iterator: { map: box.m, from } } = globalThis); return ["m" in box, typeof from];' },
-  { id: 'unfoldable-computed-key',
-    body: "const keys = ['customZ']; let n = 0; const { Promise: { [(n++, keys[0])]: x } } = globalThis; return [typeof x, n];" },
-  { id: 'se-computed-key',
-    body: "let n = 0; const { Set: { [(n++, 'union')]: v } } = globalThis; return [typeof v === 'function' || typeof v === 'undefined', n];" },
+  {
+    id: 'member-target-prototype-member',
+    body: 'const box = {}; ({ Iterator: { map: box.m, from } } = globalThis); return ["m" in box, typeof from];',
+  },
+  {
+    id: 'unfoldable-computed-key',
+    body: "const keys = ['customZ']; let n = 0; const { Promise: { [(n++, keys[0])]: x } } = globalThis; return [typeof x, n];",
+  },
+  {
+    id: 'se-computed-key',
+    body: "let n = 0; const { Set: { [(n++, 'union')]: v } } = globalThis; return [typeof v === 'function' || typeof v === 'undefined', n];",
+  },
   { id: 'assignment-host', body: 'let v; ({ Set: { union: v } } = globalThis); return [typeof v === "function" || typeof v === "undefined"];' },
-  { id: 'for-of-head',
-    body: 'let out; for (const { Set: { union: { name } = {} } } of [globalThis]) out = typeof name; return [out === "string" || out === "undefined"];' },
+  {
+    id: 'for-of-head',
+    body: 'let out; for (const { Set: { union: { name } = {} } } of [globalThis]) out = typeof name; return [out === "string" || out === "undefined"];',
+  },
   // ... and an INSTANCE leaf under a ctor hop whose key carries an EFFECT: the prop cannot leave the
   // pattern, so the read happens at runtime off whatever the capture bound - and capturing the key
   // off the REALM binds nothing on an engine without that constructor, which turned the miss into a
   // throw on one leg while the other dispatched the ponyfill. the mirror has no slot for an instance
   // leaf, so the capture binds the constructor's own ponyfill and the dispatch reads off that
-  { id: 'instance-leaf-se-key-declaration',
-    body: "let n = 0; const { Promise: { [(n++, 'name')]: v } } = globalThis; return [typeof v, n];" },
-  { id: 'instance-leaf-se-key-assignment',
-    body: "let v; let n = 0; ({ Promise: { [(n++, 'name')]: v } } = globalThis); return [typeof v, n];" },
-  { id: 'instance-leaf-plain-key-control',
-    body: 'const { Promise: { name: v } } = globalThis; return [typeof v];' },
+  {
+    id: 'instance-leaf-se-key-declaration',
+    body: "let n = 0; const { Promise: { [(n++, 'name')]: v } } = globalThis; return [typeof v, n];",
+  },
+  {
+    id: 'instance-leaf-se-key-assignment',
+    body: "let v; let n = 0; ({ Promise: { [(n++, 'name')]: v } } = globalThis); return [typeof v, n];",
+  },
+  { id: 'instance-leaf-plain-key-control', body: 'const { Promise: { name: v } } = globalThis; return [typeof v];' },
   // ... and through a USER ALIAS of the realm, which is the realm: a nested INSTANCE leaf there kept
   // the source's raw read and lost the ponyfill outright, while its STATIC twin resolved. The MEMO
   // control is what keeps the rule narrow - an effectful init is memoized precisely so the reads
   // below go through the memo, and re-reading what it stands for is not this rule's business
-  { id: 'realm-alias-instance-leaf',
-    body: 'const g = globalThis; const { Promise: { name: v } } = g; return [typeof v];' },
-  { id: 'realm-alias-static-leaf',
-    body: 'const g = globalThis; const { Promise: { race: v } } = g; return [typeof v];' },
-  { id: 'realm-alias-effectful-init-control',
-    body: 'const log = []; const g = (log.push("r"), globalThis); const { Promise: { name: v } } = g; return [typeof v, log.length];' },
+  { id: 'realm-alias-instance-leaf', body: 'const g = globalThis; const { Promise: { name: v } } = g; return [typeof v];' },
+  { id: 'realm-alias-static-leaf', body: 'const g = globalThis; const { Promise: { race: v } } = g; return [typeof v];' },
+  {
+    id: 'realm-alias-effectful-init-control',
+    body: 'const log = []; const g = (log.push("r"), globalThis); const { Promise: { name: v } } = g; return [typeof v, log.length];',
+  },
   // ... and through a for-x HEAD, whose binding holds what the loop ITERATES - the one value no init
   // can spell. An array literal whose every element names the realm hands the realm to every pass,
   // in both spellings: the element bound to a name the body destructures, and the pattern written
@@ -15227,16 +16711,18 @@ const MISSING_CTOR_RESIDUAL_ROWS = [
   // the leaf raw and dropped the constructor with it. The MIXED control is the boundary - one
   // element that is not the realm and the loop really does see two objects, so the read stays the
   // source's own
-  { id: 'for-of-element-instance-leaf',
+  {
+    id: 'for-of-element-instance-leaf',
     body: 'let out; for (const e of [globalThis]) { const { Promise: { name } } = e; out = typeof name; }'
-      + ' return [out === "string" || out === "undefined"];' },
-  { id: 'for-of-element-static-leaf',
-    body: 'let out; for (const e of [globalThis]) { const { Promise: { race } } = e; out = typeof race; } return [out];' },
-  { id: 'for-of-head-instance-leaf',
-    body: 'let out; for (const { Promise: { name } } of [globalThis]) out = typeof name;'
-      + ' return [out === "string" || out === "undefined"];' },
-  { id: 'for-of-head-static-leaf',
-    body: 'let out; for (const { Promise: { race } } of [globalThis]) out = typeof race; return [out];' },
+      + ' return [out === "string" || out === "undefined"];',
+  },
+  {
+    id: 'for-of-element-static-leaf',
+    body: 'let out; for (const e of [globalThis]) { const { Promise: { race } } = e; out = typeof race; } return [out];',
+  },
+  { id: 'for-of-head-instance-leaf', body: 'let out; for (const { Promise: { name } } of [globalThis]) out = typeof name;'
+    + ' return [out === "string" || out === "undefined"];' },
+  { id: 'for-of-head-static-leaf', body: 'let out; for (const { Promise: { race } } of [globalThis]) out = typeof race; return [out];' },
   // ... and an SE-key STATIC under the same ctor hop, whose receiver the mirror owns: the capture that
   // owned it before bound the realm's own key, which an engine without the constructor has nothing in,
   // and the guard over it turned the miss into a THROW on one binding while the other ponyfilled. the
@@ -15244,19 +16730,23 @@ const MISSING_CTOR_RESIDUAL_ROWS = [
   // capture - and the sole-static form is the economy twin, which bound the ctor and then guarded a
   // value that cannot be nullish. The CONTROL is a hop naming a global with no constructor ponyfill:
   // reading it off the realm is present on every floor, so the routes that fold it keep it
-  { id: 'se-key-static-sibling-declaration',
-    body: "let n = 0; const { Promise: { [(n++, 'race')]: v, all: w } } = globalThis;"
-      + ' return [typeof v, typeof w, n];' },
-  { id: 'se-key-static-sole-declaration',
-    body: "let n = 0; const { Promise: { [(n++, 'race')]: v } } = globalThis; return [typeof v, n];" },
-  { id: 'se-key-static-sibling-assignment',
-    body: "let n = 0; let v, w; ({ Promise: { [(n++, 'race')]: v, all: w } } = globalThis);"
-      + ' return [typeof v, typeof w, n];' },
-  { id: 'se-key-static-no-ctor-ponyfill-control',
-    body: "let n = 0; const { Array: { [(n++, 'from')]: v } } = globalThis; return [typeof v, n];" },
-  { id: 'for-of-head-mixed-iterable-control',
+  { id: 'se-key-static-sibling-declaration', body: "let n = 0; const { Promise: { [(n++, 'race')]: v, all: w } } = globalThis;"
+    + ' return [typeof v, typeof w, n];' },
+  {
+    id: 'se-key-static-sole-declaration',
+    body: "let n = 0; const { Promise: { [(n++, 'race')]: v } } = globalThis; return [typeof v, n];",
+  },
+  { id: 'se-key-static-sibling-assignment', body: "let n = 0; let v, w; ({ Promise: { [(n++, 'race')]: v, all: w } } = globalThis);"
+    + ' return [typeof v, typeof w, n];' },
+  {
+    id: 'se-key-static-no-ctor-ponyfill-control',
+    body: "let n = 0; const { Array: { [(n++, 'from')]: v } } = globalThis; return [typeof v, n];",
+  },
+  {
+    id: 'for-of-head-mixed-iterable-control',
     body: "const seen = []; try { for (const { Promise: { customQ } } of [{ Promise: { customQ: 'USER' } }, globalThis])"
-      + " seen.push(String(customQ)); } catch (e) { seen.push('THREW'); } return seen;" },
+      + " seen.push(String(customQ)); } catch (e) { seen.push('THREW'); } return seen;",
+  },
 ];
 function * generateMissingCtorResidual() {
   for (const row of MISSING_CTOR_RESIDUAL_ROWS) {
@@ -15272,18 +16762,17 @@ function * generateMissingCtorResidual() {
 // pure constructor carries but the spec does not (`Set.union`) answers differently from native
 // whatever the emitters do, and the row would measure that instead.
 const SE_RECEIVER_ROWS = [
-  { id: 'getter-declaration',
-    body: 'let reads = 0; const holder = { get g() { reads++; return globalThis; } }; const k = "from";'
-      + ' const { Array: { [k]: f }, Object: { keys } } = holder.g; return [typeof f, typeof keys, reads];' },
-  { id: 'getter-assignment',
+  { id: 'getter-declaration', body: 'let reads = 0; const holder = { get g() { reads++; return globalThis; } }; const k = "from";'
+    + ' const { Array: { [k]: f }, Object: { keys } } = holder.g; return [typeof f, typeof keys, reads];' },
+  {
+    id: 'getter-assignment',
     body: 'let reads = 0; const holder = { get g() { reads++; return globalThis; } }; const k = "from"; let f, keys;'
-      + ' ({ Array: { [k]: f }, Object: { keys } } = holder.g); return [typeof f, typeof keys, reads];' },
-  { id: 'call-declaration',
-    body: 'let reads = 0; const getG = () => { reads++; return globalThis; }; const k = "from";'
-      + ' const { Array: { [k]: f }, Object: { keys } } = getG(); return [typeof f, typeof keys, reads];' },
-  { id: 'call-assignment',
-    body: 'let reads = 0; const getG = () => { reads++; return globalThis; }; const k = "from"; let f, keys;'
-      + ' ({ Array: { [k]: f }, Object: { keys } } = getG()); return [typeof f, typeof keys, reads];' },
+      + ' ({ Array: { [k]: f }, Object: { keys } } = holder.g); return [typeof f, typeof keys, reads];',
+  },
+  { id: 'call-declaration', body: 'let reads = 0; const getG = () => { reads++; return globalThis; }; const k = "from";'
+    + ' const { Array: { [k]: f }, Object: { keys } } = getG(); return [typeof f, typeof keys, reads];' },
+  { id: 'call-assignment', body: 'let reads = 0; const getG = () => { reads++; return globalThis; }; const k = "from"; let f, keys;'
+    + ' ({ Array: { [k]: f }, Object: { keys } } = getG()); return [typeof f, typeof keys, reads];' },
 ];
 function * generateSeReceiverSpellings() {
   for (const row of SE_RECEIVER_ROWS) {
@@ -15308,18 +16797,15 @@ const OPAQUE_ARM_ROWS = [
 // DEFAULT beside a PASSTHROUGH sibling reaches the mirror by a different route than a bare
 // declarator does, and one binding's route rendered the tree where the other's declined
 const OPAQUE_ARM_HOSTS = [
-  { id: 'declarator',
-    build: pre => `${ pre } const { Array: { from } } = shim || globalThis; return [typeof from];` },
-  { id: 'inner-default-beside-passthrough',
-    build: pre => `${ pre } let hits = 0;`
-      + ' const { slot: { Array: { from }, Math: { floor } } = (hits++, shim || globalThis) } = {};'
-      + ' return [typeof from, typeof floor, hits];' },
+  { id: 'declarator', build: pre => `${ pre } const { Array: { from } } = shim || globalThis; return [typeof from];` },
+  { id: 'inner-default-beside-passthrough', build: pre => `${ pre } let hits = 0;`
+    + ' const { slot: { Array: { from }, Math: { floor } } = (hits++, shim || globalThis) } = {};'
+    + ' return [typeof from, typeof floor, hits];' },
 ];
 function * generateOpaqueArmSpellings() {
   for (const row of OPAQUE_ARM_ROWS) {
     for (const host of OPAQUE_ARM_HOSTS) {
-      yield { ...snippet(`opaque-arm-spellings/${ row.id }/${ host.id }`, `(() => { ${ host.build(row.pre) } })()`),
-        strip: true };
+      yield { ...snippet(`opaque-arm-spellings/${ row.id }/${ host.id }`, `(() => { ${ host.build(row.pre) } })()`), strip: true };
     }
   }
 }
@@ -15333,21 +16819,21 @@ function * generateOpaqueArmSpellings() {
 const CAPTURED_SELECTION_ROWS = [
   // no stripped leg: the value read here is the opaque arm's own, so a realm without the built-in
   // says nothing about it
-  { id: 'opaque-arm-truthy', strip: false,
-    body: 'const shim = { Array: { from: () => ["SHIM"] } }; let held;'
-      + ' const { Array: { from } } = (held = shim || globalThis); return [from([1])[0], typeof held.Math];' },
+  { id: 'opaque-arm-truthy', strip: false, body: 'const shim = { Array: { from: () => ["SHIM"] } }; let held;'
+    + ' const { Array: { from } } = (held = shim || globalThis); return [from([1])[0], typeof held.Math];' },
   // ... and none here either: with a capture in the way neither binding may inject (a literal in the
   // arm would hand the capture our object), so the read stays the source's own by design
-  { id: 'opaque-arm-falsy', strip: false,
-    body: 'const shim = null; let held;'
-      + ' const { Array: { from } } = (held = shim || globalThis); return [String(from([1])[0]), typeof held.Math];' },
-  { id: 'capture-without-selection', strip: true,
-    body: 'let held; const { Array: { from } } = (held = globalThis); return [String(from([1])[0]), typeof held.Math];' },
+  { id: 'opaque-arm-falsy', strip: false, body: 'const shim = null; let held;'
+    + ' const { Array: { from } } = (held = shim || globalThis); return [String(from([1])[0]), typeof held.Math];' },
+  {
+    id: 'capture-without-selection',
+    strip: true,
+    body: 'let held; const { Array: { from } } = (held = globalThis); return [String(from([1])[0]), typeof held.Math];',
+  },
   // the arm is spelled OPAQUE on purpose: a const-bound object literal is provably truthy, which
   // makes the realm arm dead text and turns the row into a question about dead code instead
-  { id: 'selection-without-capture', strip: false,
-    body: 'const own = () => ({ Array: { from: () => ["SHIM"] } }); const shim = own();'
-      + ' const { Array: { from } } = shim || globalThis; return [from([1])[0]];' },
+  { id: 'selection-without-capture', strip: false, body: 'const own = () => ({ Array: { from: () => ["SHIM"] } }); const shim = own();'
+    + ' const { Array: { from } } = shim || globalThis; return [from([1])[0]];' },
   // ... and the literal-bound twin: a static container is always truthy, so the realm arm is dead on
   // both legs - neither mirrors it, neither ships its import
   {
@@ -15392,8 +16878,7 @@ function * generateMirrorHostForms() {
         const observe = recv.observeExtra
           ? `[...${ pat.observe }, ${ recv.observeExtra }]` : pat.observe;
         const body = `${ MIRROR_PRELUDE } ${ host.build(pat.pattern, pat.names, observe, recv.build()) }`;
-        yield { ...snippet(`mirror-host-forms/${ recv.id }/${ host.id }/${ pat.id }`, `(() => { ${ body } })()`),
-          strip: true };
+        yield { ...snippet(`mirror-host-forms/${ recv.id }/${ host.id }/${ pat.id }`, `(() => { ${ body } })()`), strip: true };
       }
     }
   }
@@ -15417,13 +16902,14 @@ function * generateAnchoredCtorResidualLeaf() {
       for (const host of ACRL_HOSTS) {
         const pattern = `${ entry.ctor }: { ${ key }: box.x, ${ entry.sibling }: s }`;
         const body = `const box = {}; let s; ${ host.build(pattern) } return ["x" in box, typeof s];`;
-        yield { ...snippet(`anchored-ctor-residual-leaf/${ entry.id }/${ key }/${ host.id }`, `(() => { ${ body } })()`),
-          strip: false };
+        yield { ...snippet(`anchored-ctor-residual-leaf/${ entry.id }/${ key }/${ host.id }`, `(() => { ${ body } })()`), strip: false };
       }
       const control = `let bound, s; ({ ${ entry.ctor }: { ${ key }: bound, ${ entry.sibling }: s } } = globalThis);`
         + ' return [typeof s];';
-      yield { ...snippet(`anchored-ctor-residual-leaf/${ entry.id }/${ key }/binding-control`, `(() => { ${ control } })()`),
-        strip: false };
+      yield {
+        ...snippet(`anchored-ctor-residual-leaf/${ entry.id }/${ key }/binding-control`, `(() => { ${ control } })()`),
+        strip: false,
+      };
     }
   }
 }
@@ -15451,7 +16937,9 @@ function * generateReturnedStaticLoopHeads() {
 // The opaque consumer reads a constructor static at runtime; source and body log separately.
 function * generateLoopAliasOwners() {
   for (const [shape, pattern, element] of [
-    ['plain', 'value', 'Map'], ['array', '[value]', '[Map]'], ['object', '{ item: value }', '{ item: Map }'],
+    ['plain', 'value', 'Map'],
+    ['array', '[value]', '[Map]'],
+    ['object', '{ item: value }', '{ item: Map }'],
   ]) {
     for (const kind of ['var', 'let', 'const', 'assignment']) for (const member of [false, true]) {
       if (member && kind !== 'assignment') continue;
@@ -15471,7 +16959,14 @@ function * generateLoopAliasOwners() {
   // Finite and opaque iteration record where the head came from without exposing its whole namespace.
   // Static reads still have to work, including reads through a pattern or a local alias.
   for (const source of [
-    'await', 'plain', 'spread', 'nested-spread', 'array-binding', 'object-binding', 'named', 'returned',
+    'await',
+    'plain',
+    'spread',
+    'nested-spread',
+    'array-binding',
+    'object-binding',
+    'named',
+    'returned',
   ]) for (const use of ['static', 'pattern', 'alias', 'dynamic']) {
     const read = use === 'pattern' ? 'const { groupBy } = value; return groupBy([1], x => x).get(1)[0];'
       : use === 'alias' ? 'const alias = value; return hand(alias);'
@@ -15564,15 +17059,16 @@ function * generateInlineReturnPaths() {
       ['shadow', 'const Array = { of: x => ["local", x] }; return Array;'],
     ]) {
       yield {
-        ...snippet(`inline-return-paths/${ shape }/${ flag }`,
+        ...snippet(
+          `inline-return-paths/${ shape }/${ flag }`,
           `(() => { const flag = ${ flag }; try { return (() => { ${ body } })()?.of((log.push("arg"), 5)); }
-            catch (error) { return error.name; } })()`),
+            catch (error) { return error.name; } })()`,
+        ),
         strip: true,
       };
     }
     yield {
-      ...snippet(`inline-return-self-binding/${ flag }`,
-        `(() => { const flag = ${ flag }; return typeof (function Array() {
+      ...snippet(`inline-return-self-binding/${ flag }`, `(() => { const flag = ${ flag }; return typeof (function Array() {
           const local = flag; if (local) return Array; return Array;
         })().of; })()`),
       strip: true,
@@ -15586,9 +17082,11 @@ function * generateInlineReturnPaths() {
       ['sealed', '(forward?.()?.window).Array.of((log.push("arg"), 7))'],
     ]) {
       yield {
-        ...snippet(`inline-return-forwarder/${ shape }/${ flag }`,
+        ...snippet(
+          `inline-return-forwarder/${ shape }/${ flag }`,
           `(() => { let forward; if (${ flag }) forward = () => ({ window: { Array } });
-            try { return ${ read }; } catch (error) { return error.name; } })()`),
+            try { return ${ read }; } catch (error) { return error.name; } })()`,
+        ),
         strip: true,
       };
     }
@@ -15599,10 +17097,12 @@ function * generateInlineReturnPaths() {
     ['method', 'const box = { pick() { while (flag) return Map; return custom; } }; function outer() { return box.pick(); }'],
   ]) {
     yield {
-      ...snippet(`inline-return-opaque-forwarder/${ host }/${ flag }`,
+      ...snippet(
+        `inline-return-opaque-forwarder/${ host }/${ flag }`,
         `(() => { const flag = ${ flag }; const custom = { groupBy: () => ({ get: () => ["custom"] }) };
           function inner() { while (flag) return Map; return custom; } ${ source }
-          return outer().groupBy([1, 2, 3], value => value % 2).get(1); })()`),
+          return outer().groupBy([1, 2, 3], value => value % 2).get(1); })()`,
+      ),
       strip: true,
     };
   }
@@ -15622,9 +17122,12 @@ function * generateInlineReturnPaths() {
     ]) {
       yield {
         name: `inline-return-escaped-carrier/${ shape }/${ flag }`,
-        code: [...PRELUDE, `export const held = ${ value };`,
+        code: [
+          ...PRELUDE,
+          `export const held = ${ value };`,
           `export const r = (${ read }).groupBy([1, 2, 3], value => value % 2).get(1);`,
-          'export const effects = log;'].join('\n'),
+          'export const effects = log;',
+        ].join('\n'),
         strip: true,
       };
     }
@@ -15634,9 +17137,11 @@ function * generateInlineReturnPaths() {
       ['switch', 'switch (flag) { case true: return Map; default: return custom; }'],
     ]) {
       yield {
-        ...snippet(`inline-return-opaque-static/${ shape }/${ flag }`,
+        ...snippet(
+          `inline-return-opaque-static/${ shape }/${ flag }`,
           `(() => { const flag = ${ flag }; const custom = { groupBy: () => ({ get: () => ["custom"] }) };
-            function pick() { ${ body } } return pick().groupBy([1, 2, 3], value => value % 2).get(1); })()`),
+            function pick() { ${ body } } return pick().groupBy([1, 2, 3], value => value % 2).get(1); })()`,
+        ),
         strip: true,
       };
     }
@@ -15659,8 +17164,7 @@ function * generateReturnedContainerWrites() {
     ['direct', 'swap({ M: Object })'],
     ['invoker', 'Reflect.apply(swap, null, [{ M: Object }])'],
   ]) yield {
-    ...snippet(`returned-container-write/${ write }/${ host }`,
-      `(() => { function swap(box) { ${ statement } return box; }
+    ...snippet(`returned-container-write/${ write }/${ host }`, `(() => { function swap(box) { ${ statement } return box; }
         return ${ call }.M.groupBy([1, 2], value => value % 2).get(1)[0]; })()`),
     // Pure retains the written receiver and carries the installed constructor namespace.
     strip: true,
@@ -15676,8 +17180,7 @@ function * generateReturnedContainerWrites() {
     ['data-last', '{ get M() { return Object; }, set M(value) {}, M: Object }', ''],
     ['last-write', '{ M: Object }', 'box.M = Object;'],
   ]) yield {
-    ...snippet(`returned-container-write/${ write }/${ shape }`,
-      `(() => { function swap(box) { ${ statement } ${ suffix } return box; }
+    ...snippet(`returned-container-write/${ write }/${ shape }`, `(() => { function swap(box) { ${ statement } ${ suffix } return box; }
         const groups = swap(${ source }).M.groupBy([1, 2], value => value % 2);
         return typeof groups.get === "function" ? groups.get(1) : groups[1]; })()`),
     // Object has no pure constructor entry; retained Object reads still bail in pure.
@@ -15693,40 +17196,48 @@ function * generateParameterStaticSources() {
     ['literal', '', '({ value: Array }).value'],
     ['nested', '', '({ box: { value: Array } }).box.value'],
     ['returned', 'function get() { log.push("get"); return Array; }', 'get()'],
-  ]) yield { ...snippet(`parameter-static-source/${ source }`,
-    `(() => { ${ setup } function read(held) { return held.from([7]); } return read(${ argument }); })()`), strip: true };
-  yield { ...snippet('parameter-static-source/assigned-getter',
-    `(() => { const box = { value: Array };
+  ]) yield { ...snippet(
+    `parameter-static-source/${ source }`,
+    `(() => { ${ setup } function read(held) { return held.from([7]); } return read(${ argument }); })()`,
+  ), strip: true };
+  yield { ...snippet('parameter-static-source/assigned-getter', `(() => { const box = { value: Array };
       Object.assign(box, { get value() { log.push("getter"); return { from: () => "custom" }; } });
       function read(held) { return held.from([1]); } return read(box.value); })()`), strip: true };
-  yield { ...snippet('parameter-static-source/scoped-callable-namesakes',
-    `(() => { function first() { const box = { value: Array };
+  yield { ...snippet('parameter-static-source/scoped-callable-namesakes', `(() => { function first() { const box = { value: Array };
       function read(held) { return held.from([1]); } return read(box.value); }
       function second() { function read(held) { return held.from([2]); }
       return read({ from: values => values }); } return [first(), second()]; })()`), strip: true };
-  for (const selection of [true, false]) yield { ...snippet(`parameter-static-source/selection/${ selection }`,
+  for (const selection of [true, false]) yield { ...snippet(
+    `parameter-static-source/selection/${ selection }`,
     `(() => { function choose() { log.push("test"); return ${ selection }; }
       function read({ value: { of } }, other) { log.push("body"); return of(7); }
-      return read(choose() ? { value: Array } : { value: Array }, log.push("argument")); })()`), strip: false };
-  yield { ...snippet('parameter-static-source/member-pattern',
-    '(() => { const box = { value: Array }; function read({ of }) { return of(7); } return read(box.value); })()'), strip: true };
+      return read(choose() ? { value: Array } : { value: Array }, log.push("argument")); })()`,
+  ), strip: false };
+  yield { ...snippet(
+    'parameter-static-source/member-pattern',
+    '(() => { const box = { value: Array }; function read({ of }) { return of(7); } return read(box.value); })()',
+  ), strip: true };
 }
 
 // Each element is evaluated once; a key's effect precedes the method read, including a getter.
 function * generateWrapperKeyEffects() {
   for (const siblings of [false, true]) for (const receiver of ['Array.prototype', 'own']) {
-    yield { ...snippet(`wrapper-key-effects/${ siblings }/${ receiver }`,
+    yield { ...snippet(
+      `wrapper-key-effects/${ siblings }/${ receiver }`,
       `(() => { const own = { get at() { log.push("getter"); return function () { return 9; }; } };
         function mark(tag, value) { log.push(tag); return value; }
         let at, tail; [{ [(mark("key"), "at")]: at }${ siblings ? ', tail' : '' }] = [mark("receiver", ${ receiver })${ siblings ? ', 7' : '' }];
-        return [at.call([3, 4], -1), ${ siblings ? 'tail' : '0' }]; })()`), strip: true };
+        return [at.call([3, 4], -1), ${ siblings ? 'tail' : '0' }]; })()`,
+    ), strip: true };
   }
-  yield { ...snippet('wrapper-key-effects/opaque-getter',
+  yield { ...snippet(
+    'wrapper-key-effects/opaque-getter',
     `(() => { function read(input) { function mark(tag, value) { log.push(tag); return value; }
       let at, tail; [{ [(mark("key"), "at")]: at }, tail] = [mark("receiver", input), 7];
       return [at.call([3, 4], -1), tail]; }
       const own = { get at() { log.push("getter"); return function () { return 9; }; } };
-      return [read(Array.prototype), read(own)]; })()`), strip: true };
+      return [read(Array.prototype), read(own)]; })()`,
+  ), strip: true };
 }
 
 // Source goal changes Annex-B block-function bindings. Script means the CommonJS wrapper
@@ -15765,8 +17276,10 @@ function * generateLogicalDestructure() {
         const receiver = navigated ? `(a ${ op } (n++, ${ rhs })).Array` : `a ${ op } (n++, ${ rhs })`;
         const extraction = shape === 'array-wrapper' ? `const [{ of }] = [${ receiver }];`
           : shape === 'alias' ? `const holder = ${ receiver }; const { of } = holder;` : `const { of } = ${ receiver };`;
-        yield { ...snippet(`logical-destructure/${ op }/${ shape }/${ retained ? 'retain' : 'install' }`,
-          `(() => { let a = ${ lhs }, n = 0; ${ extraction } return [typeof of, n, of?.(7)]; })()`), strip: false };
+        yield { ...snippet(
+          `logical-destructure/${ op }/${ shape }/${ retained ? 'retain' : 'install' }`,
+          `(() => { let a = ${ lhs }, n = 0; ${ extraction } return [typeof of, n, of?.(7)]; })()`,
+        ), strip: false };
       }
     }
   }
@@ -15791,22 +17304,30 @@ function * generateForXMemberReads() {
       ['receiver-fresh-getter', 'const o = { get value() { return [3, 4]; } };', 'o.value.at', 'return o.value.at(-1);'],
       ['captured-slot-write', 'const inner = { value: [] }; const o = { inner };', 'o.inner.value.at', 'inner.value = "abc"; return o.inner.value.at(-1);'],
     ]) {
-      yield { ...snippet(`for-member-reads/${ operator }/${ name }`,
-        `(() => { ${ setup } for (${ target } ${ operator } ${ source }) { ${ body } } })()`), strip: true };
+      yield { ...snippet(
+        `for-member-reads/${ operator }/${ name }`,
+        `(() => { ${ setup } for (${ target } ${ operator } ${ source }) { ${ body } } })()`,
+      ), strip: true };
     }
-    yield { ...snippet(`for-member-reads/${ operator }/iterable`,
-      `(() => { const o = [[3, 4]], out = []; for (o.at ${ operator } o.at(0)) out.push(o.at); return out; })()`), strip: true };
+    yield { ...snippet(
+      `for-member-reads/${ operator }/iterable`,
+      `(() => { const o = [[3, 4]], out = []; for (o.at ${ operator } o.at(0)) out.push(o.at); return out; })()`,
+    ), strip: true };
   }
   for (const [name, head, source] of [
     ['key', '{ [o.at(0)]: o.at }', '[{ 3: 7 }]'],
     ['default', '[o.at = o.at(-1)]', '[[]]'],
   ]) {
-    yield { ...snippet(`for-member-reads/of/${ name }`,
-      `(() => { const o = [3, 4]; for (${ head } of ${ source }) return o.at; })()`), strip: true };
+    yield { ...snippet(
+      `for-member-reads/of/${ name }`,
+      `(() => { const o = [3, 4]; for (${ head } of ${ source }) return o.at; })()`,
+    ), strip: true };
   }
-  yield { ...snippet('for-member-reads/of/captured-getter-shadow',
+  yield { ...snippet(
+    'for-member-reads/of/captured-getter-shadow',
     '(() => { function read() { const inner = { value: [] }; for (box.inner.value.at of [0]) return box.inner.value.at(-1); }'
-    + ' const inner = { get value() { return [3, 4]; } }; const box = { inner }; return read(); })()'), strip: true };
+    + ' const inner = { get value() { return [3, 4]; } }; const box = { inner }; return read(); })()',
+  ), strip: true };
 }
 
 // Definition-time keys read the enclosing caller's receiver.
@@ -15819,8 +17340,10 @@ function * generateDefinitionTimeReceivers() {
     ['class-field', 'Object.keys(new class { [typeof this.groupBy] = 1; })[0]'],
   ]) {
     for (const call of ['read.call(Map)', 'Reflect.apply(read, Map, [])']) {
-      yield { ...snippet(`definition-time-receiver/${ name }/${ call }`,
-        `(() => { function read() { return ${ value }; } return ${ call }; })()`), strip: true };
+      yield { ...snippet(
+        `definition-time-receiver/${ name }/${ call }`,
+        `(() => { function read() { return ${ value }; } return ${ call }; })()`,
+      ), strip: true };
     }
   }
 }
@@ -15848,17 +17371,21 @@ function * generateOwnThisDefinitionSlots() {
       ['instance', `class C { rows = [1, 2, 3]; touch() { ${ body } } } const h = new C();`],
       ['static', `class C { static rows = [1, 2, 3]; static touch() { ${ body } } } const h = C;`],
     ]) {
-      yield { ...snippet(`own-this-definition/${ owner }/${ name }`,
+      yield { ...snippet(
+        `own-this-definition/${ owner }/${ name }`,
         '(() => { const sink = Function("value", "value.rows = \'abc\'; return \'key\';"); '
-        + `${ declaration } h.touch(); return h.rows.at(-1); })()`), strip: true };
+        + `${ declaration } h.touch(); return h.rows.at(-1); })()`,
+      ), strip: true };
     }
   }
   for (const parameter of ['value = this.rows = "abc"', '{ [this.rows = "abc"]: value } = {}', '{ value = this.rows = "abc" } = {}']) {
     for (const statics of [false, true]) {
       const prefix = statics ? 'static ' : '';
-      yield { ...snippet(`own-this-definition/parameter/${ statics }/${ parameter }`,
+      yield { ...snippet(
+        `own-this-definition/parameter/${ statics }/${ parameter }`,
         `(() => { class C { ${ prefix }rows = [1, 2]; ${ prefix }touch(${ parameter }) { return value; } } `
-        + `const h = ${ statics ? 'C' : 'new C()' }; h.touch(); return h.rows.at(-1); })()`), strip: true };
+        + `const h = ${ statics ? 'C' : 'new C()' }; h.touch(); return h.rows.at(-1); })()`,
+      ), strip: true };
     }
   }
 }
@@ -16791,10 +18318,18 @@ function * generateContainerSlotReaders() {
     ['computed', 'function reader(t) { return t["k"]; }', '{ k: Object }', 'reader(box)'],
     ['alias', 'function read(t) { return t.k; } const reader = read;', '{ k: Object }', 'reader(box)'],
     ['invoker', 'function reader(t) { return t.k; }', '{ k: Object }', 'reader.call(null, box)'],
-    ['writer', 'function reader(t) { t.k = { entries() { log.push("custom"); return [["written", 9]]; } }; return t.k; }',
-      '{ k: Object }', 'reader(box)'],
-    ['method', 'function reader(t) { return t.change(); }',
-      '{ k: Object, change() { this.k = { entries() { log.push("custom"); return [["written", 9]]; } }; } }', 'reader(box)'],
+    [
+      'writer',
+      'function reader(t) { t.k = { entries() { log.push("custom"); return [["written", 9]]; } }; return t.k; }',
+      '{ k: Object }',
+      'reader(box)',
+    ],
+    [
+      'method',
+      'function reader(t) { return t.change(); }',
+      '{ k: Object, change() { this.k = { entries() { log.push("custom"); return [["written", 9]]; } }; } }',
+      'reader(box)',
+    ],
   ]) yield {
     name: `container-slot-reader/${ name }`,
     code: `const log = []; ${ body } const box = ${ holder }; ${ call };
@@ -16916,7 +18451,8 @@ function * generateMirrorReceiverReadOrder() {
     const key = effects ? "[(log.push('key'), siblingValue = 2, 'Array')]" : 'Array';
     for (const repeated of [false, true]) {
       const pattern = `${ key }: { from }, fc551Sibling: first${ repeated ? ', fc551Sibling: second' : '' }`;
-      const row = snippet(`mirror-receiver-read-order/sibling/${ effects ? 'effect' : 'quiet' }/${ repeated ? 'repeated' : 'single' }`,
+      const row = snippet(
+        `mirror-receiver-read-order/sibling/${ effects ? 'effect' : 'quiet' }/${ repeated ? 'repeated' : 'single' }`,
         `(() => { let reads = 0; let siblingValue = 1;
           const previous = Object.getOwnPropertyDescriptor(globalThis, 'fc551Sibling');
           restoreProperty(globalThis, 'fc551Sibling', { configurable: true,
@@ -16924,11 +18460,11 @@ function * generateMirrorReceiverReadOrder() {
           try { const { ${ pattern } } = globalThis;
             return [from([7])[0], first${ repeated ? ', second' : '' }, reads];
           } finally { restoreProperty(globalThis, 'fc551Sibling', previous); }
-        })()`);
+        })()`,
+      );
       yield { ...row, code: `${ RESTORE_IMPORT }\n${ row.code }`, strip: true };
     }
-    const row = snippet(`mirror-receiver-read-order/assignment/${ effects ? 'effect' : 'quiet' }`,
-      `(() => { let from, of = 'old';
+    const row = snippet(`mirror-receiver-read-order/assignment/${ effects ? 'effect' : 'quiet' }`, `(() => { let from, of = 'old';
         ({ of, ${ effects ? "[(log.push(['key', typeof of]), 'from')]" : 'from' }: from }
           = ${ effects ? "(log.push(['rhs', of]), Array)" : 'Array' });
         return [of(7)[0], from([8])[0]]; })()`);
@@ -17423,8 +18959,10 @@ function * generateDecidedFallbackReads() {
     for (const [host, build] of DECIDED_FALLBACK_HOSTS) {
       if (skipHosts.includes(host)) continue;
       yield {
-        ...snippet(`decided-fallback-reads/${ selection }/${ host }`,
-          `(() => { const maybe = [null][0]; let held; ${ prelude }${ build(source) } })()`),
+        ...snippet(
+          `decided-fallback-reads/${ selection }/${ host }`,
+          `(() => { const maybe = [null][0]; let held; ${ prelude }${ build(source) } })()`,
+        ),
         strip: decides,
       };
     }
@@ -17549,8 +19087,10 @@ function * generateKeyedReceiverNullness() {
   for (const [receiver, setup, source] of KEYED_RECEIVER_ROWS) {
     for (const [host, build] of KEYED_RECEIVER_HOSTS) {
       yield {
-        ...snippet(`keyed-receiver-nullness/${ receiver }/${ host }`,
-          `(() => { ${ setup } try { ${ build(source) } } catch (error) { return error.constructor.name; } })()`),
+        ...snippet(
+          `keyed-receiver-nullness/${ receiver }/${ host }`,
+          `(() => { ${ setup } try { ${ build(source) } } catch (error) { return error.constructor.name; } })()`,
+        ),
         strip: true,
       };
     }
@@ -17984,9 +19524,11 @@ function * generateDecidedForOfHeadReads() {
           const body = `${ RUN_SHOW } const out = [];
             for (${ head(elements) }) { ${ write } out.push(run(() => { ${ read(spelled, key, args) } })); }
             return out;`;
-          yield { ...snippet(`decided-for-of-head-reads/${ list }/${ kind }/${ selection }/${ host }`, `(() => { ${ body } })()`),
+          yield {
+            ...snippet(`decided-for-of-head-reads/${ list }/${ kind }/${ selection }/${ host }`, `(() => { ${ body } })()`),
             strip: list === 'map-null' || list === 'map-array' || !['nested-level', 'array-sibling'].includes(host)
-              || host === 'nested-level' && list !== 'number' };
+              || host === 'nested-level' && list !== 'number',
+          };
         }
       }
     }
@@ -18274,8 +19816,10 @@ function * generateKeyedCapturesBesideSiblings() {
         if (KEYED_CAPTURE_GAPS.has(`${ receiver }/${ shape }/${ host }`)) continue;
         const body = `let count = 0; ${ setup }
           try { ${ build(pattern, spelled, names, report) } } catch (error) { return error.constructor.name; }`;
-        yield { ...snippet(`keyed-captures-beside-siblings/${ receiver }/${ shape }/${ host }`, `(() => { ${ body } })()`),
-          strip: shape !== 'two-keyed' || host !== 'assignment' || receiver === 'call' };
+        yield {
+          ...snippet(`keyed-captures-beside-siblings/${ receiver }/${ shape }/${ host }`, `(() => { ${ body } })()`),
+          strip: shape !== 'two-keyed' || host !== 'assignment' || receiver === 'call',
+        };
       }
     }
   }
@@ -19023,8 +20567,10 @@ function * generateDecidedAnswerReads() {
   for (const [selection, source] of DECIDED_ANSWER_SELECTIONS) {
     for (const [host, build] of DECIDED_ANSWER_HOSTS) {
       yield {
-        ...snippet(`decided-answer-reads/${ selection }/${ host }`,
-          `(() => { ${ use } try { ${ build(source) } } catch (error) { return error.constructor.name; } })()`),
+        ...snippet(
+          `decided-answer-reads/${ selection }/${ host }`,
+          `(() => { ${ use } try { ${ build(source) } } catch (error) { return error.constructor.name; } })()`,
+        ),
         strip: false,
       };
     }
@@ -19052,9 +20598,11 @@ const ALIAS_WRITE_ROUTES = [
   ['pattern-path', 'const outer = { inner: { C: Map } }; const { inner: via } = outer;', 'outer.inner.C'],
   ['nested-path', 'const outer = { a: { b: { C: Map } } }; const mid = outer.a; const via = mid.b;', 'outer.a.b.C'],
   ['unknown-key', 'const outer = { inner: { C: Map } }; const via = outer[String(["inner"])];', 'outer.inner.C'],
-  ['pattern-binding-arm',
+  [
+    'pattern-binding-arm',
     'const outer = { inner: { C: Map } }; const { inner: taken } = outer; const spare = {}; const via = log.length < 9 ? taken : spare;',
-    'outer.inner.C'],
+    'outer.inner.C',
+  ],
   ['alias-arm', 'const box = { C: Map }; const alias = box; const spare = {}; const via = log.length < 9 ? alias : spare;', 'box.C'],
 ];
 // what the write stores, and whether it runs: a static owner with no constructor entry and a constructor are
@@ -19547,8 +21095,10 @@ function * generateNestedLeafSourceOrder(extension = false) {
       const appended = patternId === 'host-claim-ahead' && ['unbraced-var', 'loop-head'].includes(hostId);
       if (appended !== extension) continue;
       const bind = host(pattern, use);
-      yield { ...snippet(`nested-leaf-source-order/${ hostId }/${ patternId }`,
-        `(() => { ${ receiver } function read(box) { let out; ${ bind } return out; } return read(nloBox()); })()`), strip: false };
+      yield { ...snippet(
+        `nested-leaf-source-order/${ hostId }/${ patternId }`,
+        `(() => { ${ receiver } function read(box) { let out; ${ bind } return out; } return read(nloBox()); })()`,
+      ), strip: false };
     }
   }
 }
@@ -19586,9 +21136,11 @@ function * generateLiteralContainerEffectKeys() {
   for (const [hostId, host] of LITERAL_CONTAINER_HOSTS) {
     for (const [patternId, pattern, use] of LITERAL_CONTAINER_PATTERNS) {
       const bind = host(pattern, use);
-      yield { ...snippet(`literal-container-effect-keys/${ hostId }/${ patternId }`,
+      yield { ...snippet(
+        `literal-container-effect-keys/${ hostId }/${ patternId }`,
         '(() => { function read(src) { let out; function touch() { log.push("touch"); src.at = "after"; src.includes = "after"; }'
-        + ` ${ bind } return out; } return read({ other: { q: 1 }, length: 3, at: "before", includes: "before" }); })()`), strip: false };
+        + ` ${ bind } return out; } return read({ other: { q: 1 }, length: 3, at: "before", includes: "before" }); })()`,
+      ), strip: false };
     }
   }
 }
@@ -19631,9 +21183,13 @@ function * generateClaimsBesideANestedClaim() {
     + ' function load() { log.push("load"); return page; }';
   for (const [receiverId, receiver] of CLAIMS_BESIDE_NESTED_RECEIVERS) {
     for (const [patternId, pattern, use] of CLAIMS_BESIDE_NESTED_PATTERNS) {
-      yield { ...snippet(`claims-beside-a-nested-claim/${ receiverId }/${ patternId }`,
-        `(() => { ${ setup } function read() { const ${ pattern } = ${ receiver }; return ${ use }; } return read.call(holder); })()`),
-      strip: true };
+      yield {
+        ...snippet(
+          `claims-beside-a-nested-claim/${ receiverId }/${ patternId }`,
+          `(() => { ${ setup } function read() { const ${ pattern } = ${ receiver }; return ${ use }; } return read.call(holder); })()`,
+        ),
+        strip: true,
+      };
     }
   }
 }
@@ -19896,10 +21452,12 @@ function * generateReceiverEffectsAndDefaults() {
         const body = host === 'declaration' ? `const ${ read };` : host === 'for-init'
           ? `for (var ${ read }; false;) {}` : `let at; (${ read });`;
         yield {
-          ...snippet(`receiver-effects/literal/${ receiver }/${ host }/${ order }`,
+          ...snippet(
+            `receiver-effects/literal/${ receiver }/${ host }/${ order }`,
             `(() => { const hits = []; const row = ${ value }; const source = { `
             + 'get y() { hits.push("y"); return row; }, get z() { hits.push("z"); return 1; } }; '
-            + `${ body } return [at.call(row, -1), hits.join()]; })()`),
+            + `${ body } return [at.call(row, -1), hits.join()]; })()`,
+          ),
           strip: true,
         };
       }
@@ -19911,8 +21469,7 @@ function * generateReceiverEffectsAndDefaults() {
     ['own-method', '[{ at: 9 }]', '[7, 8]'],
     ['default-own-method', '[]', '{ at: 9 }'],
   ]) yield {
-    ...snippet(`receiver-effects/element-default/${ id }`,
-      `(() => { const hits = []; const wrapper = ${ init }; let at; `
+    ...snippet(`receiver-effects/element-default/${ id }`, `(() => { const hits = []; const wrapper = ${ init }; let at; `
       + `([{ at } = (hits.push("default"), ${ fallback })] = (hits.push("prefix"), wrapper)); `
       + 'return [typeof at, typeof at === "function" ? at.call([5, 6], -1) : at, hits.join()]; })()'),
     strip: true,
@@ -19921,8 +21478,7 @@ function * generateReceiverEffectsAndDefaults() {
     ['selected', '...source, y: choose ? [5, 6] : [7, 8]'],
     ['overridden', 'y: [5, 6], ...source'],
   ]) yield {
-    ...snippet(`receiver-effects/spread/${ id }`,
-      '(() => { const hits = []; const row = [7, 8]; const source = { '
+    ...snippet(`receiver-effects/spread/${ id }`, '(() => { const hits = []; const row = [7, 8]; const source = { '
       + 'get y() { hits.push("y"); return row; }, get z() { hits.push("z"); return 1; } }; '
       + `function read(source, choose) { const { y: { at } } = { ${ slots } }; return at; } `
       + 'return [read(source, true).call(row, -1), read(source, false).call(row, -1), hits.join()]; })()'),
@@ -19932,10 +21488,12 @@ function * generateReceiverEffectsAndDefaults() {
     ['single', 'at', 'at.call([5, 6], -1)'],
     ['pair', 'at, flat', '[at.call([5, 6], -1), flat.call([1, [2]])]'],
   ]) for (const [prefix, effect] of [['getter', 'Source.effect'], ['call', 'hits.push("call")'], ['update', 'count++']]) yield {
-    ...snippet(`receiver-effects/realm-prototype/${ id }/${ prefix }`,
+    ...snippet(
+      `receiver-effects/realm-prototype/${ id }/${ prefix }`,
       '(() => { const hits = []; let count = 0; class Source { static get effect() { hits.push("prefix"); return 0; } } '
       + `const { Array: { prototype: { ${ fields } } } } = (${ effect }, globalThis) ?? {}; `
-      + `return [${ use }, count, hits.join()]; })()`),
+      + `return [${ use }, count, hits.join()]; })()`,
+    ),
     strip: true,
   };
   for (const [id, receiver, use] of [
@@ -19943,35 +21501,41 @@ function * generateReceiverEffectsAndDefaults() {
     ['own-method', '{ get at() { hits.push("at"); return 7; }, get after() { hits.push("after"); return 9; } }', 'value'],
     ['own-undefined', '{ at: undefined, after: 9 }', 'value'],
   ]) yield {
-    ...snippet(`receiver-effects/forward-default/${ id }`,
+    ...snippet(
+      `receiver-effects/forward-default/${ id }`,
       `(() => { const hits = []; const row = ${ receiver }; const factory = () => (hits.push("init"), row); `
       + 'try { const { [(hits.push("key"), "at")]: value = after, after } = factory(); '
-      + `return [${ use }, after, hits.join()]; } catch (error) { return [error instanceof ReferenceError, hits.join()]; } })()`),
+      + `return [${ use }, after, hits.join()]; } catch (error) { return [error instanceof ReferenceError, hits.join()]; } })()`,
+    ),
     strip: true,
   };
   for (const [id, key, fallback] of [
     ['forward-key', 'after', ''],
     ['unbound-key', 'unboundDestructureKey', ' = after'],
   ]) yield {
-    ...snippet(`receiver-effects/source-key/${ id }`,
-      '(() => { const row = [5, 6]; try { '
+    ...snippet(`receiver-effects/source-key/${ id }`, '(() => { const row = [5, 6]; try { '
       + `const { [(${ key }, "at")]: value${ fallback }, after } = row; `
       + 'return [typeof value, after]; } catch (error) { return error instanceof ReferenceError; } })()'),
     strip: true,
   };
   for (const key of [
+    '(unboundDestructureKey, "at")',
+    '(unboundDestructureKey, "a") + "t"',
     // eslint-disable-next-line no-template-curly-in-string -- the string is a source template under test
-    '(unboundDestructureKey, "at")', '(unboundDestructureKey, "a") + "t"', '`a${(unboundDestructureKey, "t")}`',
-    '(true ? (unboundDestructureKey, "a") : "a") + "t"', 'unboundDestructureKey ? "at" : "at"',
+    '`a${(unboundDestructureKey, "t")}`',
+    '(true ? (unboundDestructureKey, "a") : "a") + "t"',
+    'unboundDestructureKey ? "at" : "at"',
     '(false && (unboundDestructureKey, "at")) || "at"',
   ]) {
     // General Boolean short-circuit keys are outside the key canon's presence decisions.
     // This full-environment control keeps that native spelling; agreeing ternaries exercise replay.
     const fullEnv = key.startsWith('(false &&');
     for (const call of [false, true]) yield {
-      ...snippet(`receiver-effects/member-key/${ key }/${ call }`,
+      ...snippet(
+        `receiver-effects/member-key/${ key }/${ call }`,
         `(() => { const row = [5, 6]; try { const value = row[${ key }]${ call ? '(0)' : '' }; `
-        + 'return typeof value; } catch (error) { return error instanceof ReferenceError; } })()'),
+        + 'return typeof value; } catch (error) { return error instanceof ReferenceError; } })()',
+      ),
       strip: !fullEnv,
       fullEnv,
     };
@@ -19980,15 +21544,16 @@ function * generateReceiverEffectsAndDefaults() {
     ['method', '[5, 6]', 'at', 'hits.push("prefix")', 'at.call([5, 6], -1)'],
     ['default', '{}', 'at = step', 'step = 9', 'at'],
   ]) yield {
-    ...snippet(`receiver-effects/reused-split/${ id }`,
+    ...snippet(
+      `receiver-effects/reused-split/${ id }`,
       `(() => { const hits = []; let step = 0; const source = { row: ${ source }, other: 1 }; `
       + `const { [(hits.push("key"), "row")]: { ${ target } }, other } = (${ prefix }, source); `
-      + `return [${ use }, other, hits.join()]; })()`),
+      + `return [${ use }, other, hits.join()]; })()`,
+    ),
     strip: true,
   };
   for (const [id, body, use] of [
-    ['bound-default', 'const { row = [5, [6]] } = {}; const { w: { at, flat } = [] } = { w: row };',
-      '[at.call(row, -1), flat.call(row)]'],
+    ['bound-default', 'const { row = [5, [6]] } = {}; const { w: { at, flat } = [] } = { w: row };', '[at.call(row, -1), flat.call(row)]'],
     ['reassignable-realm', 'let realm = globalThis; const rebind = () => { realm = {}; }; '
       + 'const { Array: { prototype: { at } } } = (hits.push("prefix"), realm); void rebind;', 'at.call([5, 6], -1)'],
   ]) yield {
@@ -20001,21 +21566,25 @@ function * generateReceiverEffectsAndDefaults() {
     ['string', '{ Array: { prototype: "ab" } }', 'at.call("ab", -1)'],
     ['null', 'null', 'at.call([5, 6], -1)'],
   ]) for (const invoke of [false, true]) yield {
-    ...snippet(`receiver-effects/written-realm/${ id }/${ invoke }`,
+    ...snippet(
+      `receiver-effects/written-realm/${ id }/${ invoke }`,
       `(() => { let effects = 0; let realm = globalThis; const rebind = () => { realm = ${ replacement }; }; `
       + `${ invoke ? 'rebind();' : 'void rebind;' } try { `
       + 'const { Array: { prototype: { at } } } = (effects++, realm); '
-      + `return [${ use }, effects]; } catch (error) { return [error instanceof TypeError, effects]; } })()`),
+      + `return [${ use }, effects]; } catch (error) { return [error instanceof TypeError, effects]; } })()`,
+    ),
     strip: true,
   };
   for (const guard of ['global', 'shadowed-missing', 'shadowed-present']) for (const invoke of [false, true]) yield {
-    ...snippet(`receiver-effects/guarded-realm/${ guard }/${ invoke }`,
+    ...snippet(
+      `receiver-effects/guarded-realm/${ guard }/${ invoke }`,
       `(() => { ${ guard === 'global' ? '' : 'function read(Map) {' } let realm = globalThis; `
       + 'function rebind() { realm = {}; if (typeof Map === "undefined") realm = { Array: { prototype: "ab" } }; } '
       + `${ invoke ? 'rebind();' : 'void rebind;' } try { const { Array: { prototype: { at } } } = realm; `
       + `return at.call(${ guard === 'shadowed-missing' && invoke ? '"ab"' : '[5, 6]' }, -1); `
       + '} catch (error) { return error instanceof TypeError; } '
-      + `${ guard === 'global' ? '' : `} return read(${ guard === 'shadowed-missing' ? 'undefined' : 'Array' });` } })()`),
+      + `${ guard === 'global' ? '' : `} return read(${ guard === 'shadowed-missing' ? 'undefined' : 'Array' });` } })()`,
+    ),
     strip: true,
   };
   // Exported readers keep their constructor choice open. Native statics alone would mask a
@@ -20799,31 +22368,41 @@ function * generateScopeLessBlocks() {
     yield { ...snippet(`scope-less-blocks/static-${ id }/method`, `(() => { class C { static { ${ declare } } static read() { return typeof Array.from; } } return C.read(); })()`), strip: true };
     yield { ...snippet(`scope-less-blocks/static-${ id }/own`, `(() => { let own; class C { static { ${ declare } own = typeof Array.from; } } return own; })()`), strip: true };
     yield {
-      ...snippet(`scope-less-blocks/static-${ id }/twin-block`,
-        `(() => { let own; class C { static { let Array = 1; } static { ${ declare } own = typeof Array.from; } static read() { return typeof Array.from; } } return [own, C.read()]; })()`),
+      ...snippet(
+        `scope-less-blocks/static-${ id }/twin-block`,
+        `(() => { let own; class C { static { let Array = 1; } static { ${ declare } own = typeof Array.from; } static read() { return typeof Array.from; } } return [own, C.read()]; })()`,
+      ),
       strip: true,
     };
     yield {
-      ...snippet(`scope-less-blocks/static-nested-${ id }/block-body`,
-        `(() => { let own; class C { static { { ${ declare } } own = typeof Array.from; } } return own; })()`),
+      ...snippet(
+        `scope-less-blocks/static-nested-${ id }/block-body`,
+        `(() => { let own; class C { static { { ${ declare } } own = typeof Array.from; } } return own; })()`,
+      ),
       strip: true,
     };
     if (caseDeclare) {
       yield {
-        ...snippet(`scope-less-blocks/case-${ id }/discriminant-and-own`,
-          `(() => { switch (typeof Array.from) { case 'function': ${ caseDeclare } return typeof Array.from; } return 'unmatched'; })()`),
+        ...snippet(
+          `scope-less-blocks/case-${ id }/discriminant-and-own`,
+          `(() => { switch (typeof Array.from) { case 'function': ${ caseDeclare } return typeof Array.from; } return 'unmatched'; })()`,
+        ),
         strip: true,
       };
     }
   }
   yield {
-    ...snippet('scope-less-blocks/static-class-name-twin/own',
-      '(() => { const K = class Array { static { let Array = [1, 2]; this.last = Array.at(-1); } }; return K.last; })()'),
+    ...snippet(
+      'scope-less-blocks/static-class-name-twin/own',
+      '(() => { const K = class Array { static { let Array = [1, 2]; this.last = Array.at(-1); } }; return K.last; })()',
+    ),
     strip: true,
   };
   yield {
-    ...snippet('scope-less-blocks/static-class-name-twin/guard',
-      "(v => { const K = class Array { static { let Array = v; if (typeof Array !== 'string') throw 0; this.last = Array.at(-1); } }; return K.last; })('ab')"),
+    ...snippet(
+      'scope-less-blocks/static-class-name-twin/guard',
+      "(v => { const K = class Array { static { let Array = v; if (typeof Array !== 'string') throw 0; this.last = Array.at(-1); } }; return K.last; })('ab')",
+    ),
     strip: true,
   };
 }
@@ -20848,8 +22427,10 @@ function * generateRetainedWrapperDefaults() {
         ['bodyless', `if (true) var ${ lhs } = ${ rhs };`],
         ['assignment', `let isArray, at; (${ lhs } = ${ rhs });`],
       ]) yield {
-        ...snippet(`retained-wrapper-defaults/${ host }/${ receiver }/${ arm }`,
-          `(() => { ${ binding } return [isArray([]), at.call(${ value }, -1)]; })()`),
+        ...snippet(
+          `retained-wrapper-defaults/${ host }/${ receiver }/${ arm }`,
+          `(() => { ${ binding } return [isArray([]), at.call(${ value }, -1)]; })()`,
+        ),
         // The assignment and bodyless hosts already leave this mixed default native.
         strip: host === 'declaration',
       };
@@ -20867,10 +22448,14 @@ function * generateRetainedWrapperOrder() {
       const source = `[${ receiver }, (log.push('select'), ${ supplied } ? Array : custom)]`;
       const bind = host === 'declaration' ? `const ${ pattern } = ${ source };`
         : `let at, from; (${ pattern } = ${ source });`;
-      yield { ...snippet(`retained-wrapper-order/${ host }/${ supplied }/${ getter }/${ staticRead }`,
-        `(() => { const custom = { get from() { log.push('from'); return () => [9]; } };
-          ${ bind } return [at.call([7, 8], -1)${ staticRead ? ', from([4])[0]' : '' }]; })()`),
-      strip: !getter && (!staticRead || host === 'declaration' || !supplied) };
+      yield {
+        ...snippet(
+          `retained-wrapper-order/${ host }/${ supplied }/${ getter }/${ staticRead }`,
+          `(() => { const custom = { get from() { log.push('from'); return () => [9]; } };
+          ${ bind } return [at.call([7, 8], -1)${ staticRead ? ', from([4])[0]' : '' }]; })()`,
+        ),
+        strip: !getter && (!staticRead || host === 'declaration' || !supplied),
+      };
     }
   }
 }
@@ -20890,8 +22475,14 @@ function * generateRetainedWrapperNamespaces() {
     ['default', '', `const { value: { C: { ${ key }: method } } = { C } } = {};`],
     ['held-default', 'const fallback = { C };', `const { value: { C: { ${ key }: method } } = fallback } = {};`],
     ['array-default', '', `const { value: [{ ${ key }: method }] = [C] } = {};`],
-  ]) yield { ...snippet(`retained-wrapper-namespace/${ name }/${ shape }`,
-    `await (async () => { const C = ${ name }; ${ setup } ${ read } return ${ call }; })()`), strip: name !== 'Promise', isolated: true };
+  ]) yield {
+    ...snippet(
+      `retained-wrapper-namespace/${ name }/${ shape }`,
+      `await (async () => { const C = ${ name }; ${ setup } ${ read } return ${ call }; })()`,
+    ),
+    strip: name !== 'Promise',
+    isolated: true,
+  };
 }
 
 // Direct probes preserve the absent holder, the first throwing seal and both effect halves.
@@ -20922,8 +22513,11 @@ function * generateDestructureProbeEffects() {
     ['for-init', `for (const { of } = ${ receiver };;) { return of(3); }`],
     ['bodyless', `let of; if (log.push('before')) ({ of } = ${ receiver }); return of(3);`],
   ]) for (const rig of [false, true]) {
-    yield { ...snippet(`destructure-probe-effects/${ name }/${ rig ? 'window' : 'off-window' }`,
-      `(() => { try { ${ body } } catch (error) { return error.name; } })()`, { rig }), strip: true };
+    yield { ...snippet(
+      `destructure-probe-effects/${ name }/${ rig ? 'window' : 'off-window' }`,
+      `(() => { try { ${ body } } catch (error) { return error.name; } })()`,
+      { rig },
+    ), strip: true };
   }
 }
 
@@ -20949,8 +22543,11 @@ function * generateDeferredProbeSiblings() {
     ['supplied', `function f({ of, from } = (log.push('default'), ${ receiver })) { return [of(3), from([4])]; }
       return f({ of: n => [n + 1], from: ns => ns[0] });`],
   ]) for (const rig of [false, true]) {
-    yield { ...snippet(`deferred-probe-siblings/${ name }/${ rig ? 'window' : 'off-window' }`,
-      `(() => { try { ${ body } } catch (error) { return error.name; } })()`, { rig }), strip: true };
+    yield { ...snippet(
+      `deferred-probe-siblings/${ name }/${ rig ? 'window' : 'off-window' }`,
+      `(() => { try { ${ body } } catch (error) { return error.name; } })()`,
+      { rig },
+    ), strip: true };
   }
 }
 
@@ -20963,8 +22560,11 @@ function * generateGuardedResidualValues() {
     ['default', 'function f({ of } = (globalThis.window?.self).Array) { return of(log.push(1)); } return f();'],
     ['supplied', 'function f({ of } = (globalThis.window?.self).Array) { return of(log.push(1)); } return f({ of: x => [x + 1] });'],
   ]) for (const rig of [false, true]) {
-    yield { ...snippet(`guarded-residual-values/${ name }/${ rig ? 'window' : 'off-window' }`,
-      `(() => { try { ${ body } } catch (error) { return error.name; } })()`, { rig }), strip: true };
+    yield { ...snippet(
+      `guarded-residual-values/${ name }/${ rig ? 'window' : 'off-window' }`,
+      `(() => { try { ${ body } } catch (error) { return error.name; } })()`,
+      { rig },
+    ), strip: true };
   }
 }
 
@@ -20986,8 +22586,11 @@ function * generateNavigationMemoReads() {
     ['supplied', `function f({ of, length } = ${ receiver }) { return [of(3), length]; }
       return f({ of: n => [n + 1], length: 4 });`],
   ]) for (const rig of [false, true]) {
-    yield { ...snippet(`navigation-memo-reads/${ name }/${ rig ? 'window' : 'off-window' }`,
-      `(() => { try { ${ body } } catch (error) { return error.name; } })()`, { rig }), strip: true };
+    yield { ...snippet(
+      `navigation-memo-reads/${ name }/${ rig ? 'window' : 'off-window' }`,
+      `(() => { try { ${ body } } catch (error) { return error.name; } })()`,
+      { rig },
+    ), strip: true };
   }
 }
 
@@ -21088,8 +22691,10 @@ function * generateDestructureEvaluation() {
       ['caller', `return ((${ pattern }) => ${ result })(${ init });`],
       ['caller-plain', `return ((${ plainPattern }) => ${ result })(${ init });`],
     ]) yield {
-      ...snippet(`destructure-evaluation/${ nested ? 'nested' : 'flat' }/${ partial ? 'partial' : 'full' }/${ pair ? 'pair' : 'single' }/${ host }`,
-        `(() => { ${ setup } ${ body } })()`),
+      ...snippet(
+        `destructure-evaluation/${ nested ? 'nested' : 'flat' }/${ partial ? 'partial' : 'full' }/${ pair ? 'pair' : 'single' }/${ host }`,
+        `(() => { ${ setup } ${ body } })()`,
+      ),
       // The caller capture serves one consumed claim; multiple/residual caller leaves
       // keep their native boundary. Other hosts retain their stripped controls.
       strip: host !== 'caller' || !partial && !pair,
@@ -21273,8 +22878,10 @@ function * generateLateSynthReceivers() {
       } return [read(true), read(false)];`],
       ['supplied', `function read(${ pattern } = ${ receiver }) { return ${ result }; }
         return read({ of: value => [value + 1], from: value => value, length: 9 });`],
-    ]) yield { ...snippet(`late-synth-receivers/${ shape }/${ partial ? 'partial' : 'full' }/${ host }`,
-      `(() => { ${ body } })()`), strip: true };
+    ]) yield { ...snippet(
+      `late-synth-receivers/${ shape }/${ partial ? 'partial' : 'full' }/${ host }`,
+      `(() => { ${ body } })()`,
+    ), strip: true };
   }
 }
 
@@ -21349,8 +22956,7 @@ function * generateLocalFlowJoins() {
     ['prototype', 'if (flag) value = ["ab"]; else value = ["cd"]; Object.setPrototypeOf(value, String.prototype); value.toString = () => "value";'],
     ['alias-prototype', 'if (flag) value = ["ab"]; else value = ["cd"]; const alias = value; Object.setPrototypeOf(alias, String.prototype); value.toString = () => "alias";'],
     ['prototype-readable', 'if (flag) value = ["ab"]; else value = ["cd"]; value.toString = () => "wrapped"; Object.setPrototypeOf(value, String.prototype);'],
-    ['alias-prototype-readable',
-      'if (flag) value = ["ab"]; else value = ["cd"]; value.toString = () => "wrapped";'
+    ['alias-prototype-readable', 'if (flag) value = ["ab"]; else value = ["cd"]; value.toString = () => "wrapped";'
       + ' const alias = value; Object.setPrototypeOf(alias, String.prototype);'],
     ['nullish', 'if (flag) value = "ab"; else value = undefined;'],
   ];
@@ -21416,7 +23022,8 @@ function * generateNamedFunctionLocalReceivers() {
 // Each result depends on the nested claim in a stripped realm, independently of print parity.
 function * generateUnsupportedMemberTails() {
   for (const [id, receiver, key] of [
-    ['static', 'Array.from([1, 2])', 'length'], ['instance', '[1, [2]].flat()', 'length'],
+    ['static', 'Array.from([1, 2])', 'length'],
+    ['instance', '[1, [2]].flat()', 'length'],
     ['global', 'new globalThis.Map([[1, 2]])', 'size'],
   ]) for (const tail of ['dot', 'optional', 'computed']) {
     const read = tail === 'computed' ? `[(log.push("key"), ${ JSON.stringify(key) })]` : `${ tail === 'optional' ? '?.' : '.' }${ key }`;
@@ -21789,7 +23396,8 @@ function * generateFallbackSynthBranches() {
         return [from([7])[0], of(8)[0], missing];
       }
       return read(${ pick }, ${ nested });
-    })()`), strip: true,
+    })()`),
+    strip: true,
   };
   yield mutationSnippet('fallback-synth-branches/default-getter-after-arguments', `(() => {
     const previous = _nativeObject.getOwnPropertyDescriptor(Array, 'missing');
@@ -21806,7 +23414,8 @@ function * generateFallbackSynthBranches() {
   for (const operator of ['||', '??', '&&']) yield {
     ...snippet(`fallback-synth-branches/default-selector/${ operator }`, `
       (({ from } = Iterator) => typeof from([7]).next)(undefined ${ operator } Array)
-    `), strip: true,
+    `),
+    strip: true,
   };
   for (const [name, receiver] of [
     ['nested-left', '(cond ? undefined : Array) && Array'],
@@ -21817,7 +23426,8 @@ function * generateFallbackSynthBranches() {
   ]) yield {
     ...snippet(`fallback-synth-branches/default-delivery/${ name }`, `
       (({ from } = Iterator) => typeof from([7]).next)(${ receiver })
-    `), strip: true,
+    `),
+    strip: true,
   };
   for (const [name, arm] of [['undefined', 'undefined'], ['void', 'void 0'], ['null', 'null']]) {
     for (const pick of [true, false]) yield {
@@ -21826,7 +23436,8 @@ function * generateFallbackSynthBranches() {
           return (({ from, missing = 9 } = Array) => [from([7])[0], missing])(pick ? ${ arm } : globalThis.Array);
         }
         try { return read(${ pick }); } catch (error) { return error.name; }
-      })()`), strip: true,
+      })()`),
+      strip: true,
     };
   }
 }
@@ -21835,7 +23446,9 @@ function * generateFallbackSynthBranches() {
 // Each row has one claim, so imports in another spelling cannot mask a missing entry.
 function * generateKeptProxyValues() {
   for (const [id, source] of [
-    ['root', 'globalThis'], ['hop', 'globalThis.self'], ['prefix', '(log.push("value"), globalThis)'],
+    ['root', 'globalThis'],
+    ['hop', 'globalThis.self'],
+    ['prefix', '(log.push("value"), globalThis)'],
   ]) {
     for (const [host, declaration] of [
       ['read', `const { from: read } = (held = ${ source }).Array;`],
@@ -21990,8 +23603,10 @@ function * generateProxyNavigationRoutes() {
     ['delete-stored-effects', 'delete (log.push("before"), held = (log.push("inside"), globalThis.window))?.self.routeSelectionBox.value'],
     ['delete-hop-effects', 'delete (held = globalThis.window)?.[log.push("hop"), "self"].routeSelectionBox.value'],
     ['delete-slot-effects', 'delete (held = globalThis.window)?.self.routeSelectionBox[log.push("slot"), "value"]'],
-    ['delete-combined-effects',
-      'delete (log.push("before"), held = (log.push("inside"), globalThis.window))?.[log.push("hop"), "self"].routeSelectionBox[log.push("slot"), "value"]'],
+    [
+      'delete-combined-effects',
+      'delete (log.push("before"), held = (log.push("inside"), globalThis.window))?.[log.push("hop"), "self"].routeSelectionBox[log.push("slot"), "value"]',
+    ],
     ['delete-call', 'delete (() => globalThis)().self.routeSelectionBox.value'],
     ['delete-call-probe', 'delete (() => globalThis.window)()?.self.routeSelectionBox.value'],
     ['guarded-static', 'globalThis.window?.self.Array.from((log.push("arg"), [7]))'],
@@ -22265,15 +23880,17 @@ function * generateNestedDefaultReceiverChoices() {
         : host === 'assignment' ? `let method, size, remaining; (${ pattern } = source); return ${ result };`
         : host === 'parameter' ? `function read(${ pattern }) { return ${ result }; } return read(source);`
         : `if (true) var ${ pattern } = source; return ${ result };`;
-      yield { ...snippet(`nested-default-receiver-choice/${ host }/${ shape }/${ present ? 'present' : 'default' }`, `(() => {
+      yield {
+        ...snippet(`nested-default-receiver-choice/${ host }/${ shape }/${ present ? 'present' : 'default' }`, `(() => {
         const source = { get k() { log.push("get"); return ${ present ? '"ab"' : 'undefined' }; } };
         ${ read }
       })()`),
-      // These exotic getter/default reads already stay native in pure: rest on every
-      // host, the parameter, and the assignment's supplied or sibling-bearing slot.
-      // Keep their full-environment/order oracle; usage-global still arms every row.
-      strip: shape !== 'rest' && host !== 'parameter'
-        && (host !== 'assignment' || shape === 'effect-key' || (shape === 'sole' && !present)) };
+        // These exotic getter/default reads already stay native in pure: rest on every
+        // host, the parameter, and the assignment's supplied or sibling-bearing slot.
+        // Keep their full-environment/order oracle; usage-global still arms every row.
+        strip: shape !== 'rest' && host !== 'parameter'
+          && (host !== 'assignment' || shape === 'effect-key' || (shape === 'sole' && !present)),
+      };
     }
   }
   // Direct defaults and paired literal arguments exercise all synth registrations with
@@ -22284,17 +23901,20 @@ function * generateNestedDefaultReceiverChoices() {
       const pattern = paired ? '{ k: { at: method } }' : '{ at: method }';
       const value = paired ? `{ k: ${ receiver } }` : receiver;
       const fallback = host.endsWith('default');
-      yield { ...snippet(`nested-default-receiver-choice/synth/${ host }/${ family }`,
+      yield { ...snippet(
+        `nested-default-receiver-choice/synth/${ host }/${ family }`,
         `((${ pattern }${ fallback ? ` = (log.push("default"), ${ value })` : '' }) => method.call(${ actual }, -1))(${
           fallback ? '' : `(log.push("argument"), ${ value })`
-        })`), strip: true };
+        })`,
+      ), strip: true };
     }
   }
   for (const active of [false, true]) yield {
     ...snippet(`nested-default-receiver-choice/typed-bodyless/${ active }`, `(() => {
       if (${ active }) var { at: { name } = (log.push("default"), { name: "fallback" }) } = [4, 9];
       return typeof name;
-    })()`), strip: true,
+    })()`),
+    strip: true,
   };
 }
 
@@ -22409,7 +24029,8 @@ function * generateNestedExtractionReceivers() {
         : host === 'bodyless' ? `if (true) (${ pattern } = ${ init });`
         : host === 'sequence' ? `(log.push("before"), (${ pattern } = ${ init }), log.push("after"));`
         : `(${ pattern } = ${ init });`;
-      yield { ...snippet(`nested-extraction-receiver/${ host }/${ shape }`, `(() => {
+      yield {
+        ...snippet(`nested-extraction-receiver/${ host }/${ shape }`, `(() => {
         var method, kept;
         const rows = [4, 9];
         const holder = { get y() { log.push("get"); return rows; } };
@@ -22419,8 +24040,9 @@ function * generateNestedExtractionReceivers() {
         ${ read }
         return [method.call(rows, -1), ${ shape === 'rest' ? 'kept[0]' : 'kept' }];
       })()`),
-      // A getter-backed rest retains native extraction in pure; global still arms it.
-      strip: shape !== 'rest' };
+        // A getter-backed rest retains native extraction in pure; global still arms it.
+        strip: shape !== 'rest',
+      };
     }
   }
 }
@@ -22744,8 +24366,10 @@ function * generateNestedDeclarationReceivers() {
       ${ read }
       return ${ result };
     })()`;
-    yield { ...snippet(`nested-declaration-receiver/${ shape }/${ rebuilt ? 'rebuilt' : 'plain' }`,
-      rebuilt ? `[1].map(() => ${ body })[0]` : body), strip: true };
+    yield { ...snippet(
+      `nested-declaration-receiver/${ shape }/${ rebuilt ? 'rebuilt' : 'plain' }`,
+      rebuilt ? `[1].map(() => ${ body })[0]` : body,
+    ), strip: true };
   }
 }
 
@@ -22786,11 +24410,12 @@ function * generateNestedLeafTwins() {
       ${ read }
       return ${ result };
     })()`;
-    yield { ...snippet(`nested-leaf-twin/${ shape }/${ rebuilt ? 'rebuilt' : 'plain' }`,
-      rebuilt ? `[1].map(() => ${ body })[0]` : body),
-    // Nested rest and wrapped statics retain their existing native reads in pure.
-    // Their full-environment effects and the independently armed global leg still run.
-    strip: shape !== 'plain rest' && shape !== 'rest' && shape !== 'wrapped static sibling' };
+    yield {
+      ...snippet(`nested-leaf-twin/${ shape }/${ rebuilt ? 'rebuilt' : 'plain' }`, rebuilt ? `[1].map(() => ${ body })[0]` : body),
+      // Nested rest and wrapped statics retain their existing native reads in pure.
+      // Their full-environment effects and the independently armed global leg still run.
+      strip: shape !== 'plain rest' && shape !== 'rest' && shape !== 'wrapped static sibling',
+    };
   }
 }
 
@@ -22835,8 +24460,10 @@ function * generateInitializerCarriers() {
         return [lead, method.call(rows, -1), tail];
       } catch (error) { return error.message; }
     })()`;
-    yield { ...snippet(`initializer-carrier/${ throws ? 'throw' : 'getter' }/${ rebuilt ? 'rebuilt' : 'plain' }`,
-      rebuilt ? `[1].map(() => ${ body })[0]` : body), strip: true };
+    yield { ...snippet(
+      `initializer-carrier/${ throws ? 'throw' : 'getter' }/${ rebuilt ? 'rebuilt' : 'plain' }`,
+      rebuilt ? `[1].map(() => ${ body })[0]` : body,
+    ), strip: true };
   }
 }
 
@@ -22863,8 +24490,10 @@ function * generateAssignmentOverwriteDefaults() {
           }
           return read({ get at() { log.push("getter"); ${ source === 'throw' ? 'throw new Error("stop");' : `return ${ source === 'present' ? '0' : 'undefined' };` } } });
         })()`;
-        yield { ...snippet(`assignment-overwrite-default/${ host }/${ source }/${ enabled }`,
-          host === 'rebuilt' ? `[1].map(() => ${ body })[0]` : body), strip: true };
+        yield { ...snippet(
+          `assignment-overwrite-default/${ host }/${ source }/${ enabled }`,
+          host === 'rebuilt' ? `[1].map(() => ${ body })[0]` : body,
+        ), strip: true };
       }
     }
   }
@@ -22897,8 +24526,10 @@ function * generateSelectingExtractions() {
     // A captured receiver or a rest keeps the native pattern: a mirror would replace
     // the stored value or change the rest's properties. These are full-realm negatives;
     // the uncaptured sole leaf also owes its polyfill in the stripped realm.
-    yield { ...snippet(`selecting-extraction/${ selection }/${ host }/${ captured ? 'captured' : 'bare' }/${ rest ? 'rest' : 'sole' }`,
-      `(() => { ${ body } })()`), strip: !captured && !rest };
+    yield { ...snippet(
+      `selecting-extraction/${ selection }/${ host }/${ captured ? 'captured' : 'bare' }/${ rest ? 'rest' : 'sole' }`,
+      `(() => { ${ body } })()`,
+    ), strip: !captured && !rest };
   }
   for (const partial of [false, true]) {
     const body = `function read(flag) {
@@ -22906,8 +24537,7 @@ function * generateSelectingExtractions() {
       return [at.call([1, 3], -1), ${ partial ? 'length' : 'null' }];
     }
     return [read(true), read(false)];`;
-    yield { ...snippet(`selecting-extraction/instance/${ partial ? 'partial' : 'sole' }`,
-      `(() => { ${ body } })()`), strip: true };
+    yield { ...snippet(`selecting-extraction/instance/${ partial ? 'partial' : 'sole' }`, `(() => { ${ body } })()`), strip: true };
   }
 }
 
@@ -22921,14 +24551,18 @@ function * generateOptionalSplitLandings() {
     const read = claim === 'static'
       ? `${ source }?.Object[(log.push('key'), 'values')]({ a: 5 }).at(0)`
       : `${ source }?.Map?.prototype.has.call(new Map([[1, 3]]), (log.push('arg'), 1))`;
-    yield { ...snippet(`optional-split-landing/${ root }/${ claim }`,
-      `(() => { const realm = globalThis; let held; return [${ read }, ${ root === 'alias' ? 'true' : 'held === realm' }]; })()`), strip: true };
+    yield { ...snippet(
+      `optional-split-landing/${ root }/${ claim }`,
+      `(() => { const realm = globalThis; let held; return [${ read }, ${ root === 'alias' ? 'true' : 'held === realm' }]; })()`,
+    ), strip: true };
   }
   const rig = new URL('../e2e-usage-pure/unbacked-window-host.cjs', import.meta.url).href;
   for (const present of [false, true]) for (const ts of [false, true]) {
     const root = ts ? '(globalThis.window as any)' : 'globalThis.window';
-    const row = snippet(`optional-split-landing/probe/${ present }/${ ts ? 'ts' : 'js' }`,
-      `withWindowPresence(${ present }, () => ${ root }?.self?.Object[(log.push('key'), 'values')]({ a: 5 }).at(0))`);
+    const row = snippet(
+      `optional-split-landing/probe/${ present }/${ ts ? 'ts' : 'js' }`,
+      `withWindowPresence(${ present }, () => ${ root }?.self?.Object[(log.push('key'), 'values')]({ a: 5 }).at(0))`,
+    );
     yield { ...row, code: `import { withWindowPresence } from ${ JSON.stringify(rig) };\n${ row.code }`, ts, strip: true };
   }
   for (const [claim, read] of [
@@ -22936,8 +24570,10 @@ function * generateOptionalSplitLandings() {
     ['prototype', 'Map.prototype.has.call(new Map(), 1)'],
   ]) for (const prefix of [false, true]) {
     const store = prefix ? "(log.push('root'), held = globalThis.window)" : '(held = globalThis.window)';
-    const changing = snippet(`optional-split-landing/two-probe-reads/${ claim }/${ prefix }`,
-      `withChangingWindow(() => { let held; return ${ store }?.window?.self.${ read }; })`);
+    const changing = snippet(
+      `optional-split-landing/two-probe-reads/${ claim }/${ prefix }`,
+      `withChangingWindow(() => { let held; return ${ store }?.window?.self.${ read }; })`,
+    );
     yield { ...changing, code: `import { withChangingWindow } from ${ JSON.stringify(rig) };\n${ changing.code }`, strip: true };
   }
 }
@@ -23167,8 +24803,7 @@ function * generateLiveListPaths() {
     const body = victim === 'assignment'
       ? 'let entries, status; ({ data: { entries }, status } = state); return [values, entries, status];'
       : 'const [{ includes }] = [[2]]; return [values, typeof includes];';
-    yield { name: `live-list/parameter/${ victim }`, strip: true,
-      code: `export function read({ values }, state) { ${ body } }
+    yield { name: `live-list/parameter/${ victim }`, strip: true, code: `export function read({ values }, state) { ${ body } }
         export const r = read({ values: 1 }, { data: { entries: 2 }, status: 3 }); export const effects = [];` };
   }
   for (const directive of [false, true]) {
@@ -23385,8 +25020,10 @@ function * generateConsumedRealmStatics() {
     const result = host === 'return' ? `(() => ${ assignment })()`
       : host === 'argument' ? `(value => value)(${ assignment })`
         : host === 'condition' ? `true && ${ assignment }` : assignment;
-    yield { ...snippet(`consumed-realm-static/${ host }`,
-      `(() => { let iterator; const result = ${ result }; return [result === globalThis, iterator === Symbol.iterator]; })()`), strip: true };
+    yield { ...snippet(
+      `consumed-realm-static/${ host }`,
+      `(() => { let iterator; const result = ${ result }; return [result === globalThis, iterator === Symbol.iterator]; })()`,
+    ), strip: true };
   }
 }
 
@@ -23402,8 +25039,10 @@ function * generateEmittedReceiverClones() {
     })()`, { rig: true }), strip: true };
   }
   for (const expression of ['rows.flat?.().at(0)', 'rows?.flat?.().at(0)', 'rows[(log.push("key"), "at")](0)']) {
-    yield { ...snippet(`emitted-receiver-clone/call/${ expression }`,
-      `(() => { const rows = [7]; return ${ expression }; })()`), strip: true };
+    yield { ...snippet(
+      `emitted-receiver-clone/call/${ expression }`,
+      `(() => { const rows = [7]; return ${ expression }; })()`,
+    ), strip: true };
   }
   yield { ...snippet('emitted-receiver-clone/catch', `(() => {
     const rows = [4, 9]; rows.message = 'kept';
@@ -23449,8 +25088,11 @@ function * generateGuardPrefixStores() {
     })()`, { rig: true }), strip: true };
   }
   for (const prefix of ['log.push("prefix")', 'log.push([2].at(0))']) {
-    yield { ...snippet(`guard-prefix-stores/instance/${ prefix }`,
-      `(${ prefix }, globalThis.window)?.self?.Array.of(8).at(0)`, { rig: true }), strip: true };
+    yield { ...snippet(
+      `guard-prefix-stores/instance/${ prefix }`,
+      `(${ prefix }, globalThis.window)?.self?.Array.of(8).at(0)`,
+      { rig: true },
+    ), strip: true };
   }
 }
 
@@ -23493,7 +25135,8 @@ function * generateStoredUserReceivers() {
                 : kind === 'guard' ? `r = ${ base }.self?.list.at(-1);`
                   : `r = (saved = ${ base }.self)?.list.includes(9);`;
       yield {
-        name: `stored-user-receiver/${ kind }/${ nested }/${ absent }`, strip: true,
+        name: `stored-user-receiver/${ kind }/${ nested }/${ absent }`,
+        strip: true,
         code: `import { withTemporaryProperty } from ${ helper };
           export const effects = []; export let r;
           const own = { value: 17, diffStoredSlot: 11, list: [4, 9], [Symbol.iterator]() {
@@ -23526,7 +25169,8 @@ function * generateRealmSourceIdentity() {
             : `const { at, includes } = test() ? void 0 : ${ name }; return [at.call(${ name }, 0), includes.call(${ name }, 7)];`;
       const argument = kind === 'guard' ? '[7]' : '{ rows: [3, 7], box: { inner: [7] } }';
       yield {
-        name: `realm-source-identity/${ name }/${ kind }`, strip: true,
+        name: `realm-source-identity/${ name }/${ kind }`,
+        strip: true,
         code: `export const effects = [];
           export function read(${ name }, test) { ${ body } }
           export const r = read(${ argument }, () => { effects.push("test"); return effects.length > 1; });`,
@@ -23536,7 +25180,9 @@ function * generateRealmSourceIdentity() {
   const helper = JSON.stringify(new URL('../helpers/restore-property.cjs', import.meta.url).href);
   for (const name of ['globalThis', 'self']) for (const kind of ['const', 'var']) {
     yield {
-      name: `realm-source-identity/ambient/${ name }/${ kind }`, strip: true, ts: true,
+      name: `realm-source-identity/ambient/${ name }/${ kind }`,
+      strip: true,
+      ts: true,
       code: `import { withTemporaryProperty } from ${ helper };
         declare ${ kind } ${ name }: any;
         export const effects = [];
@@ -23547,7 +25193,8 @@ function * generateRealmSourceIdentity() {
     const statement = assignment ? `({ Array: { from } } = (effects.push("prefix"), ${ base })[(effects.push("key"), "window")]);`
       : `const { Array: { from } } = (effects.push("prefix"), ${ base })[(effects.push("key"), "window")];`;
     yield {
-      name: `realm-source-identity/effectful-key/${ base }/${ assignment }`, strip: false,
+      name: `realm-source-identity/effectful-key/${ base }/${ assignment }`,
+      strip: false,
       code: `import { withTemporaryProperty } from ${ helper };
         export const effects = []; export let r;
         ${ base.startsWith('(') ? 'let realm;' : 'const realm = globalThis;' }
@@ -23572,7 +25219,8 @@ function * generateNativePatternStatics() {
         : host === 'parameter' ? `function read({ C: { groupBy } } = ${ source }) { return groupBy; } return read();`
           : `let answer; for (const { C: { groupBy } } of [${ source }]) answer = groupBy; return answer;`;
     yield {
-      name: `native-pattern-statics/${ sourceName }/${ host }`, strip: true,
+      name: `native-pattern-statics/${ sourceName }/${ host }`,
+      strip: true,
       // The shared pure realm must not borrow a namespace static from an earlier snippet.
       // Missing namespace imports are locked by isolated runtime probes and fixtures.
       code: `export const effects = []; const canonical = Map.groupBy;
@@ -23586,7 +25234,8 @@ function * generateNativePatternStatics() {
       : host === 'assignment' ? `let groupBy; (${ pattern } = {}); return groupBy;`
         : `function read(${ pattern }) { return groupBy; } return read({});`;
     yield {
-      name: `native-pattern-statics/opaque-default/${ host }`, strip: true,
+      name: `native-pattern-statics/opaque-default/${ host }`,
+      strip: true,
       code: `export const effects = []; const canonical = Map.groupBy;
         function key() { effects.push("key"); return String(Math.random()); }
         function pick() { ${ body } }
@@ -23599,14 +25248,16 @@ function * generateNativePatternStatics() {
       : host === 'assignment' ? `let groupBy; (${ pattern } = {}); rows.push(groupBy);`
         : `function read(${ pattern }) { rows.push(groupBy); } read({});`;
     yield {
-      name: `native-pattern-statics/container-key/${ host }`, strip: true,
+      name: `native-pattern-statics/container-key/${ host }`,
+      strip: true,
       code: `export const effects = []; const canonical = Map.groupBy;
         const rows = []; const key = String(rows.length); ${ body }
         export const r = rows[0]([7], value => value).get(7)[0];`,
     };
   }
   for (const flag of [false, true]) yield {
-    name: `native-pattern-statics/positional/${ flag }`, strip: true,
+    name: `native-pattern-statics/positional/${ flag }`,
+    strip: true,
     code: `export const effects = []; const canonical = Map.groupBy;
       function pick(flag) { let C = Map; if (flag) C = Set; const [{ groupBy }] = [C]; return groupBy; }
       export const r = [typeof pick(${ flag }), typeof canonical];`,
@@ -23655,8 +25306,11 @@ function * generateLiteralWrapperSources() {
     const body = host === 'first' ? read : host === 'later' ? `effects.push("before"); ${ read }`
       : host === 'block' ? `{ ${ read } }` : host === 'closure' ? `(() => { ${ read } })();`
         : `let from; effects.push("before"); ({ C: { from } } = ${ source }); answer = from([3])[0];`;
-    yield { name: `literal-wrapper-source/loop/${ host }/${ parens }`, strip: false,
-      code: `export const effects = []; let answer; for (const row of [{ C: Array }]) { ${ body } } export const r = answer;` };
+    yield {
+      name: `literal-wrapper-source/loop/${ host }/${ parens }`,
+      strip: false,
+      code: `export const effects = []; let answer; for (const row of [{ C: Array }]) { ${ body } } export const r = answer;`,
+    };
   }
   for (const host of ['assignment', 'head', 'iife']) {
     const body = host === 'assignment'
@@ -23664,8 +25318,11 @@ function * generateLiteralWrapperSources() {
       : host === 'head'
         ? 'let from, at; for ({ C: { from }, values: { at } } of [{ C: Array, values: [5] }]) return [from([3])[0], at.call([5], 0)];'
         : 'return (({ C: { from } }) => from([3])[0])((effects.push("argument"), { C: Array }));';
-    yield { name: `literal-wrapper-source/capture/${ host }`, strip: false,
-      code: `export const effects = []; export const r = (() => { ${ body } })();` };
+    yield {
+      name: `literal-wrapper-source/capture/${ host }`,
+      strip: false,
+      code: `export const effects = []; export const r = (() => { ${ body } })();`,
+    };
   }
   for (const host of ['declaration', 'assignment', 'catch', 'for-of', 'parameter']) for (const source of ['Map', 'globalThis.Map', 'Held', 'flag ? Object : Map']) {
     const pattern = `{ W: { C: { groupBy } } = { C: ${ source } } }`;
@@ -23674,17 +25331,23 @@ function * generateLiteralWrapperSources() {
         : host === 'catch' ? `try { throw {}; } catch (${ pattern }) { return groupBy; }`
           : host === 'for-of' ? `for (const ${ pattern } of [{}]) return groupBy;`
             : `function read(${ pattern } = {}) { return groupBy; } return read();`;
-    yield { name: `literal-wrapper-source/default/${ host }/${ source }`, strip: true,
+    yield {
+      name: `literal-wrapper-source/default/${ host }/${ source }`,
+      strip: true,
       // Pin the shared ponyfill's static independently of the preceding corpus snippets.
       code: `export const effects = []; const canonical = Map.groupBy; const Held = Map; const flag = false;
-        function read() { ${ body } } export const r = read()([7], value => value).get(7)[0];` };
+        function read() { ${ body } } export const r = read()([7], value => value).get(7)[0];`,
+    };
   }
   for (const nested of [false, true]) for (const supplied of ['[11, 13]', '{ entries() { effects.push("custom"); return [[0, 17]]; } }']) {
     const pattern = nested ? '{ C: { entries } } = { C: Object }' : '[{ entries }] = [Object]';
     const argument = nested ? '{ C: value }' : '[value]';
-    yield { name: `literal-wrapper-source/parameter/${ nested }/${ supplied[0] === '[' ? 'array' : 'custom' }`, strip: true,
+    yield {
+      name: `literal-wrapper-source/parameter/${ nested }/${ supplied[0] === '[' ? 'array' : 'custom' }`,
+      strip: true,
       code: `export const effects = []; function read(${ pattern }) { return entries; } const value = ${ supplied };
-        export const r = Array.from(read(${ argument }).call(value));` };
+        export const r = Array.from(read(${ argument }).call(value));`,
+    };
   }
 }
 
@@ -23702,13 +25365,17 @@ function * generateLiteralWrapperBranches() {
               : `return ((${ pattern }) => ${ result })(${ host.endsWith('spread')
                 ? `...([${ source }]${ host === 'ts-spread' ? ' as any' : '' })` : source });`;
       // A sole caller can settle the receiver before admission; that native wrapper has no fallback claim.
-      yield { name: `literal-wrapper-branch/${ host }/${ decided }/${ flag }`, strip: !decided, ts: host === 'ts-spread',
+      yield {
+        name: `literal-wrapper-branch/${ host }/${ decided }/${ flag }`,
+        strip: !decided,
+        ts: host === 'ts-spread',
         code: `export const effects = []; function read(flag, value) {
           ${ body }
         } const foreign = { get from() { effects.push("get"); return function (value) {
           effects.push(this === foreign ? "this" : "lost-this"); return value;
         }; } };
-        export const r = ${ decided ? `read(${ flag }, foreign)` : `[read(${ flag }, foreign), read(${ !flag }, foreign)]` };` };
+        export const r = ${ decided ? `read(${ flag }, foreign)` : `[read(${ flag }, foreign), read(${ !flag }, foreign)]` };`,
+      };
     }
   }
 }
@@ -23726,8 +25393,7 @@ function * generateMirrorRetainedReads() {
       : host === 'loop' ? `let from, includes${ duplicate ? ', again' : '' };
         for (${ pattern } of [${ source }]) return ${ result };`
         : `const ${ pattern } = ${ source }; return ${ result };`;
-    yield { name: `mirror-retained-read/${ host }/${ duplicate }`, strip: true,
-      code: `export const effects = [];
+    yield { name: `mirror-retained-read/${ host }/${ duplicate }`, strip: true, code: `export const effects = [];
         function read(flag) {
           const previous = Object.getOwnPropertyDescriptor(Array, 'includes');
           try {
@@ -23745,25 +25411,29 @@ function * generateMirrorRetainedReads() {
     const pattern = host === 'object' ? '{ a: { of } }' : '[{ of }]';
     const source = host === 'object' ? '{ a: realm?.Array }' : '[realm?.Array]';
     // The unresolved nullable alias has no static claim; its wrapper remains native.
-    yield { name: `mirror-retained-read/optional-alias/${ host }`, strip: false,
-      code: `export const effects = []; function read(missing) {
+    yield { name: `mirror-retained-read/optional-alias/${ host }`, strip: false, code: `export const effects = []; function read(missing) {
         const realm = missing ? null : globalThis;
         try { const ${ pattern } = ${ source }; return of(3); } catch (error) { return error.name; }
       } export const r = [read(false), read(true)];` };
     for (const missing of [false, true]) {
       const direct = host === 'object' ? '{ a: globalThis.window?.self.Array }' : '[globalThis.window?.self.Array]';
       const helper = JSON.stringify(new URL('../helpers/restore-property.cjs', import.meta.url).href);
-      yield { name: `mirror-retained-read/optional/${ host }/${ missing }`, strip: true,
+      yield {
+        name: `mirror-retained-read/optional/${ host }/${ missing }`,
+        strip: true,
         code: `import { withTemporaryProperty } from ${ helper };
           export const effects = []; function read() {
             try { const ${ pattern } = ${ direct }; return of(3); } catch (error) { return error.name; }
           } export const r = withTemporaryProperty(globalThis, 'window', ${ missing ? 'null' : 'globalThis' }, () =>
-            withTemporaryProperty(globalThis, 'self', globalThis, read));` };
+            withTemporaryProperty(globalThis, 'self', globalThis, read));`,
+      };
     }
   }
   const helper = JSON.stringify(new URL('../helpers/restore-property.cjs', import.meta.url).href);
   for (const missing of [false, true]) {
-    yield { name: `mirror-retained-read/partial-optional/${ missing }`, strip: true,
+    yield {
+      name: `mirror-retained-read/partial-optional/${ missing }`,
+      strip: true,
       code: `import { withTemporaryProperty } from ${ helper };
         export const effects = [];
         function read({ [(effects.push('key'), 'of')]: of, length } = globalThis.window?.self.Array) {
@@ -23772,18 +25442,17 @@ function * generateMirrorRetainedReads() {
         export const r = withTemporaryProperty(globalThis, 'window', ${ missing ? 'null' : 'globalThis' }, () =>
           withTemporaryProperty(globalThis, 'self', globalThis, () => {
             try { return read(); } catch (error) { return error.name; }
-          }));` };
+          }));`,
+    };
   }
-  yield { name: 'mirror-retained-read/opted-out', strip: true,
-    code: `import { withTemporaryProperty } from ${ helper };
+  yield { name: 'mirror-retained-read/opted-out', strip: true, code: `import { withTemporaryProperty } from ${ helper };
       export const effects = [];
       function read({ from,
         // core-js-disable-next-line
         of
       } = Array) { return [from([3]), of()]; }
       export const r = withTemporaryProperty(Array, 'of', () => 41, read);` };
-  yield { name: 'mirror-retained-read/instance-capture', strip: true,
-    code: `import { restoreProperty } from ${ helper };
+  yield { name: 'mirror-retained-read/instance-capture', strip: true, code: `import { restoreProperty } from ${ helper };
       export const effects = []; const key = 'mirrorPeer'; let held;
       const atDescriptor = Object.getOwnPropertyDescriptor(Array.prototype, 'at');
       const peerDescriptor = Object.getOwnPropertyDescriptor(Array.prototype, key);
@@ -23805,8 +25474,7 @@ function * generateMirrorRetainedReads() {
     const body = host === 'assignment' ? `let first, groupBy, last; (${ pattern } = source || Map); ${ result }`
       : host === 'for-init' ? `for (const ${ pattern } = source || Map;;) ${ result }`
         : `const ${ pattern } = source || Map; ${ result }`;
-    yield { name: `mirror-retained-read/constructor-slot/${ host }/${ throws }`, strip: true,
-      code: `export const effects = [];
+    yield { name: `mirror-retained-read/constructor-slot/${ host }/${ throws }`, strip: true, code: `export const effects = [];
         const foreign = {
           get name() { effects.push(this === foreign ? 'name' : 'wrong receiver'); return effects.length; },
           get groupBy() { effects.push('groupBy'); ${ throws ? 'throw new RangeError();' : 'return 17;' } }
@@ -23819,20 +25487,22 @@ function * generateMirrorRetainedReads() {
 // Local value arms retain their own dispatch families, while a positional capture cycle
 // remains unknown. The directive rows build the absent environment outside the source reader.
 function * generateLocalValueAvailability() {
-  for (const mutual of [false, true]) yield { name: `local-value-availability/self-capture/${ mutual }`, strip: true,
+  for (const mutual of [false, true]) yield {
+    name: `local-value-availability/self-capture/${ mutual }`,
+    strip: true,
     code: `export const effects = [];
       function read() {
         var [saved] = [${ mutual ? 'other' : 'saved' }];
         ${ mutual ? 'var [other] = [saved];' : '' }
         try { return saved.at(0); } catch (error) { return error.name; }
-      } export const r = read();` };
+      } export const r = read();`,
+  };
   for (const present of [false, true]) for (const [name, body] of [
     ['capture', 'const [{ includes } = fallback({ includes() { return 7; } })] = [source]; return includes();'],
     ['nested', 'const [{ at: { length } } = fallback({ at: [1, 2] })] = [source]; return length;'],
     ['leading', 'const [first = fallback(1), { flat }, last] = [source, receiver, 3], extra = 2; return [typeof first, flat(), last, extra];'],
     ['trailing', 'const [{ flat }, last = fallback(flat())] = [receiver, source]; return typeof last;'],
-  ]) yield { name: `local-value-availability/default/${ name }/${ present }`, strip: true,
-    code: `export const effects = [];
+  ]) yield { name: `local-value-availability/default/${ name }/${ present }`, strip: true, code: `export const effects = [];
       const receiver = Object.create({ get flat() { effects.push("read"); return () => 7; } });
       function fallback(value) { effects.push("default"); return value; }
       function read(source, receiver) { ${ body } }
@@ -23841,8 +25511,7 @@ function * generateLocalValueAvailability() {
     const initial = source === 'presence' ? 'typeof Promise !== "undefined" ? "ab" : ["x"]' : '["z"]';
     const value = source === 'presence' ? '"cd"' : source === 'alias' ? 'arm'
       : source === 'field' ? 'box.field' : 'Object.create(Array.prototype)';
-    yield { name: `local-value-availability/${ source }/${ flag }`, strip: true,
-      code: `export const effects = [];
+    yield { name: `local-value-availability/${ source }/${ flag }`, strip: true, code: `export const effects = [];
         function read(write) {
           const arm = ${ flag } ? "x" : ["y"];
           const box = { field: arm };
@@ -23852,8 +25521,7 @@ function * generateLocalValueAvailability() {
         } export const r = [read(false), read(true)];` };
   }
   for (const bodyless of [false, true]) {
-    yield { name: `local-value-availability/capture-cycle/${ bodyless }`, strip: true,
-      code: `export const effects = [];
+    yield { name: `local-value-availability/capture-cycle/${ bodyless }`, strip: true, code: `export const effects = [];
         function read(flag) {
           const list = { a: 3, values() { return 7; } };
           try {
@@ -23865,7 +25533,9 @@ function * generateLocalValueAvailability() {
   const helper = JSON.stringify(new URL('../helpers/restore-property.cjs', import.meta.url).href);
   for (const selection of ['realm.self || realm', 'realm.self ?? realm', 'typeof self !== "undefined" ? self : realm']) {
     for (const assignment of [false, true]) {
-      yield { name: `local-value-availability/directive/${ selection }/${ assignment }`, strip: true,
+      yield {
+        name: `local-value-availability/directive/${ selection }/${ assignment }`,
+        strip: true,
         code: `import { withTemporaryProperty } from ${ helper };
           export const effects = [];
           const realm = globalThis;
@@ -23875,7 +25545,8 @@ function * generateLocalValueAvailability() {
             ${ assignment ? `({ Math: M } = ${ selection });` : `const { Math: M } = ${ selection };` }
             return M.max(2, 5);
           }
-          export const r = withTemporaryProperty(globalThis, "self", undefined, read);` };
+          export const r = withTemporaryProperty(globalThis, "self", undefined, read);`,
+      };
     }
   }
 }
@@ -24004,8 +25675,12 @@ function * generateOptionalStoreSurfaces() {
         return [value, held === "unset" ? "unset" : held == null ? "empty" : "present"];
       } finally { delete root.storeItems; }
     })`);
-    yield { ...row, code: `import { withWindowPresence } from ${ JSON.stringify(host) };\n${ row.code }`,
-      ...shape === 'typed-store' ? { ts: true } : {}, strip: true };
+    yield {
+      ...row,
+      code: `import { withWindowPresence } from ${ JSON.stringify(host) };\n${ row.code }`,
+      ...shape === 'typed-store' ? { ts: true } : {},
+      strip: true,
+    };
   }
   for (const operator of ['||=', '??=', '&&=']) for (const keep of [false, true]) {
     const retained = operator === '&&=' ? keep ? 'null' : 'foreign' : keep ? 'foreign' : 'null';
@@ -24288,8 +25963,10 @@ function * generateOptionalClaimSources() {
       ['sealed-method', '(box?.rows?.[(log.push("key"), "at")])((log.push("arg"), -1))'],
       ['sealed-receiver', '(box?.rows)[(log.push("key"), "at")]((log.push("arg"), -1))'],
       ['iterator', 'box?.rows[(log.push("key"), Symbol.iterator)]?.()?.next()?.value'],
-    ]) yield { ...snippet(`optional-claims/${ form }-${ value === 'null' ? 'null' : value.includes('get') ? 'getter' : 'missing' }`,
-      `(() => { const box = ${ value }; try { return ${ expr }; } catch (error) { return error.name; } })()`), strip: true };
+    ]) yield { ...snippet(
+      `optional-claims/${ form }-${ value === 'null' ? 'null' : value.includes('get') ? 'getter' : 'missing' }`,
+      `(() => { const box = ${ value }; try { return ${ expr }; } catch (error) { return error.name; } })()`,
+    ), strip: true };
   }
   for (const present of [false, true]) {
     const make = present ? 'function () { log.push(this === box); return [9]; }' : 'undefined';
@@ -24342,7 +26019,9 @@ function * generateOptionalClaimSources() {
 // The binding values and the trace distinguish a serviced key from a second-pass import.
 function * generateGroupedKeyCaptures() {
   for (const [name, receiver] of [
-    ['logical', 'user || Array'], ['conditional', 'flag ? user : Array'], ['saved', '(held = user || Array)'],
+    ['logical', 'user || Array'],
+    ['conditional', 'flag ? user : Array'],
+    ['saved', '(held = user || Array)'],
   ]) yield { ...snippet(`grouped-keys/select-${ name }`, `(() => {
     const user = { from() { log.push("user"); return 31; } }; let held; const flag = true;
     const { box: { [(log.push("key"), "from")]: read } } = { box: ${ receiver } };
@@ -24362,7 +26041,9 @@ function * generateGroupedKeyCaptures() {
     })()`), strip: true };
   }
   for (const [name, fallback, value] of [
-    ['array', '[]', '[3, 7]'], ['object', '{}', '{ at: 13 }'], ['missing', '[]', 'undefined'],
+    ['array', '[]', '[3, 7]'],
+    ['object', '{}', '{ at: 13 }'],
+    ['missing', '[]', 'undefined'],
     ['null', '{}', 'null'],
   ]) yield { ...snippet(`grouped-keys/hop-default-${ name }`, `(() => {
     let at; const input = ${ value };
@@ -24371,7 +26052,9 @@ function * generateGroupedKeyCaptures() {
     return typeof at === "function" ? at.call([3, 7], -1) : at;
   })()`), strip: true };
   for (const [name, source] of [
-    ['alias', 'box'], ['literal', '{ O: Object, A: Array }'], ['class', 'Statics'],
+    ['alias', 'box'],
+    ['literal', '{ O: Object, A: Array }'],
+    ['class', 'Statics'],
   ]) yield { ...snippet(`grouped-keys/static-siblings-${ name }`, `(() => {
     const box = { O: Object, A: Array }; class Statics { static O = Object; static A = Array; }
     let keys, from;
@@ -24379,7 +26062,10 @@ function * generateGroupedKeyCaptures() {
     return [keys({ a: 3 }), from([7])];
   })()`), strip: true };
   for (const [name, value] of [
-    ['realm', 'globalThis'], ['foreign', '{ Promise: 17 }'], ['null', 'null'], ['throw', 'fail()'],
+    ['realm', 'globalThis'],
+    ['foreign', '{ Promise: 17 }'],
+    ['null', 'null'],
+    ['throw', 'fail()'],
   ]) yield { ...snippet(`grouped-keys/guarded-${ name }`, `(() => {
     let S, P; function fail() { throw new RangeError(); }
     try { ({ set: { WeakSet: S }, map: { Promise: P } } = {
@@ -24429,8 +26115,7 @@ function * generateUnknownConstructorReceivers() {
     ['string', 'Object("ab")'],
     ['own', '{ label: 10, at(index) { effects.push(this.label); return this.label + index; } }'],
   ]) for (const [form, body] of bodies) {
-    yield { name: `unknown-constructor/${ family }/${ form }`, strip: true,
-      code: `import { withTemporaryProperty } from ${ helper };
+    yield { name: `unknown-constructor/${ family }/${ form }`, strip: true, code: `import { withTemporaryProperty } from ${ helper };
         export const effects = [];
         const value = ${ value };
         function External() { effects.push("construct"); return value; }
@@ -24438,8 +26123,7 @@ function * generateUnknownConstructorReceivers() {
           ${ body }
         });` };
   }
-  yield { name: 'unknown-constructor/foreign-base', strip: true,
-    code: `import { withTemporaryProperty } from ${ helper };
+  yield { name: 'unknown-constructor/foreign-base', strip: true, code: `import { withTemporaryProperty } from ${ helper };
       export const effects = [];
       function External() { return { value() { return [4, 9]; } }; }
       export const r = withTemporaryProperty(globalThis, "ExternalConstructorForDiff", External, () => {
@@ -24451,8 +26135,7 @@ function * generateUnknownConstructorReceivers() {
     ['stored', 'const held = new Proxy(value, {}); return held.at(-1);'],
     ['alias', 'const Alias = Proxy; return new Alias(value, {}).at(-1);'],
   ]) {
-    yield { name: `proxy-constructor/${ form }`, strip: true,
-      code: `export const effects = [];
+    yield { name: `proxy-constructor/${ form }`, strip: true, code: `export const effects = [];
         const value = [4, 9];
         export const r = (() => { ${ body } })();` };
   }
@@ -24465,15 +26148,17 @@ function * generateUnknownConstructorReceivers() {
     ['reflect-class', 'class C { value = "ab"; constructor() { return { value: [4, 9] }; } }', 'Reflect.construct(C, []).value'],
     ['reflect-new-target', 'class B { constructor() { return { value: [4, 9] }; } } class C { value = "ab"; }', 'Reflect.construct(B, [], C).value'],
   ]) {
-    yield { name: `unknown-constructor/${ form }`, strip: true,
-      code: `export const effects = []; ${ declaration } export const r = (${ expression }).at((effects.push("argument"), -1));` };
+    yield {
+      name: `unknown-constructor/${ form }`,
+      strip: true,
+      code: `export const effects = []; ${ declaration } export const r = (${ expression }).at((effects.push("argument"), -1));`,
+    };
   }
   for (const [form, declaration] of [
     ['decorated-class', '@replace class C {}'],
     ['decorated-parent', '@replace class B {} class C extends B {}'],
   ]) {
-    yield { name: `unknown-constructor/${ form }`, ts: true, strip: true,
-      code: `export const effects = [];
+    yield { name: `unknown-constructor/${ form }`, ts: true, strip: true, code: `export const effects = [];
         const replace = Function("return function () { return [4, 9]; }");
         ${ declaration } export const r = new C().at(-1);` };
   }
@@ -24481,16 +26166,18 @@ function * generateUnknownConstructorReceivers() {
     ['reflect-method', 'class C { value() { return "ab"; } constructor() { return { value() { return [4, 9]; } }; } }', 'R.construct(C, [])'],
     ['reflect-new-target-method', 'class B { constructor() { return { value() { return [4, 9]; } }; } } class C { value() { return "ab"; } }', 'R.construct(B, [], C)'],
   ]) {
-    yield { name: `unknown-constructor/${ form }`, strip: true,
-      code: `import "@core-js/pure/actual/reflect/construct";
+    yield { name: `unknown-constructor/${ form }`, strip: true, code: `import "@core-js/pure/actual/reflect/construct";
         import R from "@core-js/pure/actual/reflect/namespace";
         export const effects = []; ${ declaration } export const r = ${ expression }.value().at(-1);` };
   }
   for (const ctor of ['Map', 'Set']) for (const arrow of [false, true]) {
     const params = `({ keys: { at } = [] } = new ${ ctor }())`;
-    yield { name: `unknown-constructor/parameter-default/${ ctor }/${ arrow ? 'arrow' : 'function' }`, strip: true,
+    yield {
+      name: `unknown-constructor/parameter-default/${ ctor }/${ arrow ? 'arrow' : 'function' }`,
+      strip: true,
       code: `export const effects = []; ${ arrow ? `const f = ${ params } => at;` : `function f${ params } { return at; }` }
-        export const r = f();` };
+        export const r = f();`,
+    };
   }
 }
 
@@ -24528,7 +26215,9 @@ function * generatePrivateNamespaceCaptures() {
         { Set: { [(log.push('key'), Symbol.iterator)]: method } } = globalThis as any,
         { WeakMap: { [(log.push('default-key'), Symbol.iterator)]: fallback = null } } = globalThis as any; }
       return [Object.keys(N).join(','), typeof N.method, N.fallback];
-    })()`), ts: true, strip: true,
+    })()`),
+    ts: true,
+    strip: true,
   };
   yield { ...snippet('private-namespace-after-dispatch', `(() => {
     namespace N { export const { array: { at: first }, realm: { WeakSet: Value }, tail } = {
@@ -24543,7 +26232,9 @@ function * generatePrivateNamespaceCaptures() {
       let from, other;
       try { ({ from, other } = held); return [from([3])[0], typeof other]; }
       catch (error) { return error.name; }
-    })()`, { rig }), strip: true, isolated: true,
+    })()`, { rig }),
+    strip: true,
+    isolated: true,
   };
   // Seals and stored receivers keep the branch and the read observed by consumers.
   for (const rig of [false, true]) for (const [shape, root, ts] of [
@@ -24562,7 +26253,10 @@ function * generatePrivateNamespaceCaptures() {
       let held;
       function note() { log[log.length] = 'prefix'; }
       try { ${ body } } catch (error) { return error.name; }
-    })()`, { rig }), ts: !!ts, strip: true, isolated: true,
+    })()`, { rig }),
+    ts: !!ts,
+    strip: true,
+    isolated: true,
   };
   for (const rig of [false, true]) for (const operator of ['||', '??']) for (const assignment of [false, true]) yield {
     ...snippet(`kept-fallback/${ operator }/${ assignment }/${ rig }`, `(() => {
@@ -24571,14 +26265,18 @@ function * generatePrivateNamespaceCaptures() {
         (held = (log[log.length] = 'store', globalThis.window))?.Promise ${ operator }
         (log[log.length] = 'fallback', {})${ assignment ? ')' : '' };
       return typeof ${ assignment ? 'resolve' : 'value' };
-    })()`, { rig }), strip: true, isolated: true,
+    })()`, { rig }),
+    strip: true,
+    isolated: true,
   };
   for (const rig of [false, true]) for (const reverse of [false, true]) yield {
     ...snippet(`kept-conditional/${ reverse }/${ rig }`, `(() => {
       try { return typeof (${ reverse ? 'globalThis.window != null ? globalThis : void 0'
         : 'globalThis.window == null ? void 0 : globalThis' }).self.Promise.resolve; }
       catch (error) { return error.name; }
-    })()`, { rig }), strip: true, isolated: true,
+    })()`, { rig }),
+    strip: true,
+    isolated: true,
   };
   for (const rig of [false, true]) for (const hop of ['', '.self']) yield {
     ...snippet(`kept-mirror/${ hop || 'direct' }/${ rig }`, `(() => {
@@ -24587,7 +26285,9 @@ function * generatePrivateNamespaceCaptures() {
         const ref = (log[log.length] = 'source', ((memo = globalThis.window) == null ? void 0 : memo.self)${ hop }.Map);
         return ref[(log[log.length] = 'key', 'groupBy')].length;
       } catch (error) { return error.name; }
-    })()`, { rig }), strip: true, isolated: true,
+    })()`, { rig }),
+    strip: true,
+    isolated: true,
   };
 }
 
@@ -24597,27 +26297,31 @@ function * generateIifeSynthReceivers() {
   for (const setup of ['const list = Array;', 'var list = Array;', 'let list; list = Array;']) yield {
     ...snippet(`iife-live-argument/${ setup }`, `(() => {
       ${ setup } return (({ of } = Object) => of(3)[0])(list);
-    })()`), strip: true,
+    })()`),
+    strip: true,
   };
   for (const fallback of ['', ' = Object']) {
     for (const invocation of ['make()', 'make?.()', 'new make()', 'make`tag`']) yield {
       ...snippet(`iife-invocation/${ invocation }/${ fallback }`, `(() => {
         function make() { log[log.length] = 'make'; return Array; }
         return (({ from, length }${ fallback }) => [from([4])[0], length])(${ invocation });
-      })()`), strip: true,
+      })()`),
+      strip: true,
     };
     for (const argument of ['Array', '(log[log.length] = "argument", Array)', '...[Array]']) yield {
       ...snippet(`iife-observed/${ argument }/${ fallback }`, `(() => {
         return (function ({ from }${ fallback }) {
           return [from([5])[0], arguments[0] === Array];
         })(${ argument });
-      })()`), strip: true,
+      })()`),
+      strip: true,
     };
     for (const argument of ['pick ? Array : Iterator', 'pick && Array', 'pick ? Array : undefined']) yield {
       ...snippet(`iife-observed-selection/${ argument }/${ fallback }`, `(() => {
         const pick = JSON.parse('true');
         return (function ({ from }${ fallback }) { void from; return arguments[0] === Array; })(${ argument });
-      })()`), strip: true,
+      })()`),
+      strip: true,
     };
   }
   for (const value of ['[4, 15]', '"ab"']) {
@@ -24625,7 +26329,8 @@ function * generateIifeSynthReceivers() {
       ...snippet(`iife-instance-observed/${ value }/${ observe }`, `(() => {
         const value = ${ value };
         return (function ({ at } = []) { return [at.call(value, -1), ${ observe }]; })(value);
-      })()`), strip: true,
+      })()`),
+      strip: true,
     };
   }
   for (const prefix of ['arguments[1].row = "ab"', 'change(arguments)']) yield {
@@ -24635,7 +26340,8 @@ function * generateIifeSynthReceivers() {
       return (function (first = (${ prefix }), { row: { at } }) {
         return [at.call(box.row, -1), arguments[1] === box];
       })(undefined, box);
-    })()`), strip: true,
+    })()`),
+    strip: true,
   };
 }
 
@@ -24646,7 +26352,8 @@ function * generateBindingReadPositions() {
       { var NS = { Base: Array }; }
       class List extends NS.Base { static read() { return ${ receiver }.from([9]); } }
       return [List.read()[0], List.read() instanceof List];
-    })()`), strip: true,
+    })()`),
+    strip: true,
   };
   for (const kind of ['block', 'try', 'label']) {
     const declaration = kind === 'block' ? '{ var Base = Array; }'
@@ -24657,20 +26364,23 @@ function * generateBindingReadPositions() {
         class List extends Base { static read() { return ${ receiver }.from([9]); } }
         Base = String;
         return [List.read()[0], List.read() instanceof List];
-      })()`), strip: true,
+      })()`),
+      strip: true,
     };
     yield {
       ...snippet(`binding-read/iife/${ kind }`, `(() => {
         ${ declaration }
         return (({ from } = Object) => from([10])[0])(Base);
-      })()`), strip: true,
+      })()`),
+      strip: true,
     };
   }
   yield {
     ...snippet('binding-read/local-undefined', `(() => {
       { var undefined = Array; }
       return (({ from } = Object) => from([11])[0])(undefined);
-    })()`), strip: true,
+    })()`),
+    strip: true,
   };
   for (const value of ['[1, 2]', '"ab"']) for (const outside of [false, true]) yield {
     ...snippet(`binding-read/key/${ value }/${ outside }`, `(() => {
@@ -24683,19 +26393,22 @@ function * generateBindingReadPositions() {
       } }
       ${ outside ? `const box = { [key]: ${ value }, other: {} }; result.push(box.items.at(-1));` : '' }
       return result;
-    })()`), strip: true,
+    })()`),
+    strip: true,
   };
   for (const init of ['', ' = void 0']) yield {
     ...snippet(`binding-read/undefined-default/${ init || 'empty' }`, `(() => {
       { var undefined${ init }; }
       return (({ from } = Array) => from([4])[0])(undefined);
-    })()`), strip: true,
+    })()`),
+    strip: true,
   };
   yield {
     ...snippet('binding-read/undefined-tdz', `(() => {
       try { (({ from } = Array) => from([4])[0])(undefined); let undefined; }
       catch (error) { return error.name; }
-    })()`), strip: true,
+    })()`),
+    strip: true,
   };
 }
 
@@ -24715,7 +26428,9 @@ function * generateClassStaticAliases() {
         }
         const value = Bag.read();
         return [value.length, value[0], value instanceof Bag];
-      })()`), strip: true, isolated: true,
+      })()`),
+      strip: true,
+      isolated: true,
     };
   }
   for (const receiver of ['this', 'super']) yield {
@@ -24725,7 +26440,9 @@ function * generateClassStaticAliases() {
         static read() { const from = ${ receiver }[(log.push("key"), "from")]; return from.call(this, [3]); }
       }
       return Bag.read() instanceof Bag;
-    })()`), strip: true, isolated: true,
+    })()`),
+    strip: true,
+    isolated: true,
   };
   for (const [shape, body, strip = true] of [
     ['class-alias', 'class Bag extends Array {} const B = Bag; return B.of(3) instanceof Bag;'],
@@ -24767,19 +26484,19 @@ function * generateClassStaticAliases() {
       ${ capture }
       const value = ${ invoke };
       return [typeof value === "number" ? value : value[0], Bag.read()];
-    })()`), strip: true, isolated: true,
+    })()`),
+    strip: true,
+    isolated: true,
   };
   for (const [shape, body] of [
     ['namespace', 'class Bag extends Map {} const groupBy = Bag.groupBy; return [groupBy === Bag.groupBy, groupBy([3], x => x).get(3)[0]];'],
     ['namespace-chain-key', 'class Base extends Map {} class Bag extends Base {} return Bag[(log.push("key"), "groupBy")]([3], x => x).get(3)[0];'],
     ['opaque-key', 'class Bag extends Array {} const key = String("of"); return Bag[key](3)[0];'],
-    ['namespace-container',
-      `const ns = { inner: { Base: Map } }; const alias = ns.inner;
+    ['namespace-container', `const ns = { inner: { Base: Map } }; const alias = ns.inner;
        function read(Map) { class Bag extends alias[(log.push("base"), "Base")] {}
          return Bag[(log.push("key"), "groupBy")]([3], x => x).get(3)[0]; }
        return read(null);`],
-    ['namespace-computed-key',
-      `const key = "Base"; const ns = { [key]: Map };
+    ['namespace-computed-key', `const key = "Base"; const ns = { [key]: Map };
        function read(key) { class Bag extends ns.Base {} return Bag.groupBy([3], x => x).get(3)[0]; }
        return read(null);`],
     ['array-pattern-base', 'const [Base] = [Array]; class Bag extends Base {} return Bag.of(3)[0];'],
@@ -24800,7 +26517,9 @@ function * generateDestructurePlanLifecycle() {
         const list = { get list() { log.push('list'); return [[7, 8]]; } };
         const obj = { ${ deep ? 'outer: list' : 'get list() { return list.list; }' }, get y() { log.push('y'); return 1; } };
         return read(obj);
-      })()`), strip: true, isolated: true,
+      })()`),
+      strip: true,
+      isolated: true,
     };
   }
   for (const assignment of [false, true]) for (const iterator of [false, true]) yield {
@@ -24810,7 +26529,9 @@ function * generateDestructurePlanLifecycle() {
         ${ iterator ? '[Symbol.iterator]' : 'at' }: method
       } }, Object: o } } = globalThis${ assignment ? ')' : '' };
       return [${ iterator ? 'method.call([7]).next().value' : 'method.call([7, 8], -1)' }, typeof o];
-    })()`), strip: true, isolated: true,
+    })()`),
+    strip: true,
+    isolated: true,
   };
   for (const [name, body] of [
     ['fallback-param', 'function read({ w: { Array: { from } } = choose() ? globalThis : {} } = {}) { return from([7])[0]; } return read();'],
@@ -24819,15 +26540,21 @@ function * generateDestructurePlanLifecycle() {
     ['static-member', 'const box = {}; ({ from: { length: box.length = 9 } } = Array); return box.length;'],
     ['static-default', 'let value; ({ from: { absent: value = (log.push("default"), 9) } } = Array); return value;'],
     ['call-root', 'const get = () => globalThis; const { Array: { prototype: { flat }, isArray } } = get(); return [flat.call([[7]])[0], isArray([])];'],
-    ['call-effects',
-      'function get() { log.push("call"); return globalThis; } const { Array: { prototype: { flat }, isArray } } = get(); return [flat.call([[7]])[0], isArray([])];'],
+    [
+      'call-effects',
+      'function get() { log.push("call"); return globalThis; } const { Array: { prototype: { flat }, isArray } } = get(); return [flat.call([[7]])[0], isArray([])];',
+    ],
     ['static-sibling', 'const { from: { length }, missing } = globalThis.Array; return [length, missing];'],
     ['static-for-init', 'for (const { from: { length }, missing } = globalThis.Array; ;) return [length, missing];'],
-    ['stored-realm-iterator',
+    [
+      'stored-realm-iterator',
       'let held; const { globalThis: { Array: { prototype: { [Symbol.iterator]: it } }, Object: o } } = (log.push("init"), held = globalThis); '
-      + 'return [it.call([7]).next().value, typeof o, held === globalThis];'],
+      + 'return [it.call([7]).next().value, typeof o, held === globalThis];',
+    ],
   ]) yield {
-    ...snippet(`destructure-plan/${ name }`, `(() => { function choose() { return true; } ${ body } })()`), strip: true, isolated: true,
+    ...snippet(`destructure-plan/${ name }`, `(() => { function choose() { return true; } ${ body } })()`),
+    strip: true,
+    isolated: true,
   };
 }
 
@@ -24840,7 +26567,8 @@ function * generateResidualExtractionOrder() {
       ${ kind === 'header' ? 'for (const ' : kind === 'assign' ? '(' : `${ kind } ` }
         { ${ nested ? 'Array: { from }' : 'from' }, make = from } = holder.value
       ${ kind === 'header' ? ';;) return make([7])[0];' : `${ kind === 'assign' ? ')' : '' }; return make([7])[0];` }
-    })()`), strip: true,
+    })()`),
+    strip: true,
   };
   for (const kind of ['const', 'var']) for (const trailing of [false, true]) yield {
     ...snippet(`residual-extraction-order/interleave/${ kind }/${ trailing }`, `(() => {
@@ -24851,7 +26579,8 @@ function * generateResidualExtractionOrder() {
         return [x, at${ trailing ? ', after' : '' }];
       }
       return read({});
-    })()`), strip: true,
+    })()`),
+    strip: true,
   };
   for (const first of [false, true]) yield {
     ...snippet(`residual-extraction-order/live-name/${ first }`, `(() => {
@@ -24859,7 +26588,8 @@ function * generateResidualExtractionOrder() {
       function rebind() { rows = { at: () => 99 }; return {}; }
       const ${ first ? '' : 'before = 1,' } { y: { 0: { value } = rebind(), at } } = { y: rows }${ first ? ', after = 1' : '' };
       return [typeof value, at.call([8], 0)];
-    })()`), strip: true,
+    })()`),
+    strip: true,
   };
   for (const kind of ['const', 'var', 'assign', 'header']) for (const trailing of [false, true]) yield {
     ...snippet(`residual-extraction-order/symbol-default/${ kind }/${ trailing }`, `(() => {
@@ -24872,7 +26602,8 @@ function * generateResidualExtractionOrder() {
         return [before, iterator${ trailing ? ', after' : '' }];
       }
       return read({});
-    })()`), strip: true,
+    })()`),
+    strip: true,
   };
   for (const host of ['if', 'while', 'for']) for (const first of [false, true]) for (const mutate of [false, true]) yield {
     ...snippet(`residual-extraction-order/native-sibling/${ host }/${ first }/${ mutate }`, `(() => {
@@ -24889,7 +26620,8 @@ function * generateResidualExtractionOrder() {
       ${ host === 'if' ? 'if (true)' : host === 'while' ? 'while (turns--)' : 'for (; turns--;)' }
         var { y: { ${ first ? 'other: { q }, at, includes' : 'at, other: { q }, includes' } } } = { y: box.y }, end = log.push('end');
       return [q, at(), includes(), end];
-    })()`), strip: true,
+    })()`),
+    strip: true,
   };
   // A consumed outer claim must not make the next nested method lose its capture.
   for (const wrapped of [false, true]) for (const leading of [false, true]) yield {
@@ -24912,7 +26644,8 @@ function * generateResidualExtractionOrder() {
         return [q, at.call([8], 0)];
       }
       return read();
-    })()`), strip: true,
+    })()`),
+    strip: true,
   };
 }
 
@@ -24932,7 +26665,8 @@ function * generateInitializerEffects() {
       function note(value) { log.push(value); return value; }
       const holder = { get box() { note('get'); return { A: Array, O: Object }; } };
       ${ body.replace('INIT', prefixed ? '(note("prefix"), holder.box)' : 'holder.box') }
-    })()`), strip: true,
+    })()`),
+    strip: true,
   };
   for (const kind of ['const', 'let', 'var']) for (const rest of [false, true]) yield {
     ...snippet(`initializer-effects/binding/${ kind }/${ rest }`, `(() => {
@@ -24942,7 +26676,9 @@ function * generateInitializerEffects() {
         Number: { isInteger${ rest ? ', ...numbers' : '' } }, WeakMap: W
       } = (observe(), globalThis), last = (log.push('last'), 2);
       return [first, seen, isInteger(7), typeof W, last];
-    })()`), strip: true, isolated: true,
+    })()`),
+    strip: true,
+    isolated: true,
   };
   // Partial realm patterns under array wrappers retain native statics.
   for (const wrapper of [false, true]) for (const key of [false, true]) yield {
@@ -24951,7 +26687,8 @@ function * generateInitializerEffects() {
         ${ key ? '[(log.push("key"), "Array")]' : 'Array' }: { from }, other
       }${ wrapper ? ']' : '' } = ${ wrapper ? '[' : '' }(log.push('prefix'), globalThis)${ wrapper ? ']' : '' }, last = (log.push('last'), 2);
       return [first, from([7])[0], typeof other, last];
-    })()`), strip: !wrapper,
+    })()`),
+    strip: !wrapper,
   };
   for (const sequence of [false, true]) yield {
     ...snippet(`initializer-effects/reanchor/${ sequence }`, `(() => {
@@ -24959,7 +26696,9 @@ function * generateInitializerEffects() {
       let custom;
       ${ sequence ? '(log.push("before"), ({ Map: { custom } } = realm.value), log.push("after"));' : '({ Map: { custom } } = realm.value);' }
       return typeof custom;
-    })()`), strip: true, isolated: true,
+    })()`),
+    strip: true,
+    isolated: true,
   };
   for (const [name, setup, value, throwing = '', pattern = 'custom', init = 'realm.value', disabled = false, mutate = ''] of [
     ['mutated-global', 'globalThis.self = { Map: { custom: 23 } };', 'self'],
@@ -24971,8 +26710,16 @@ function * generateInitializerEffects() {
     ['default', '', 'globalThis', '', 'custom = 7'],
     ['stored', '', 'globalThis', '', 'custom', 'held = realm.value'],
     ['disabled', '', 'globalThis', '', 'custom', 'realm.value', true],
-    ['mutated-source', '', 'globalThis', '', 'custom', 'realm.value', false,
-      'Object.defineProperty(realm, "value", { value: { Map: { custom: 23 } } });'],
+    [
+      'mutated-source',
+      '',
+      'globalThis',
+      '',
+      'custom',
+      'realm.value',
+      false,
+      'Object.defineProperty(realm, "value", { value: { Map: { custom: 23 } } });',
+    ],
   ]) yield {
     ...snippet(`initializer-effects/reanchor-control/${ name }`, `(() => {
       ${ setup }
@@ -24984,7 +26731,9 @@ function * generateInitializerEffects() {
         ({ Map: { ${ pattern } } } = ${ init });
         return custom;
       } catch (error) { return error.name; }
-    })()`), strip: true, isolated: true,
+    })()`),
+    strip: true,
+    isolated: true,
   };
   for (const [name, body] of [
     ['header', 'for (const { A: { from } } = INIT; ;) return from([7])[0];'],
@@ -24996,7 +26745,9 @@ function * generateInitializerEffects() {
       function note(value: string) { log.push(value); return value; }
       const holder = { get box() { note('get'); return { A: Array }; } };
       ${ body.replace('INIT', wrapper) }
-    })()`), ts: true, strip: true,
+    })()`),
+    ts: true,
+    strip: true,
   };
 }
 
@@ -25010,7 +26761,8 @@ function * generateNestedMirrorReceivers() {
       for (${ assignment ? '' : 'const' } { globalThis: { Array: { prototype: { at }, from } } }
         of [${ Array(count).fill('globalThis').join(', ') }]) out.push(at.call(from([7]), 0));
       return out;
-    })()`), strip: true,
+    })()`),
+    strip: true,
   };
   yield {
     ...snippet('nested-mirror/dynamic-sibling', `(() => {
@@ -25018,7 +26770,8 @@ function * generateNestedMirrorReceivers() {
         for (const { globalThis: { [key]: value, Array: { from } } } of [globalThis]) return [typeof value, from([7])[0]];
       }
       return read('Object');
-    })()`), strip: true,
+    })()`),
+    strip: true,
   };
   for (const value of ['undefined', 'null', '[9]']) for (const caller of [false, true]) yield {
     ...snippet(`nested-mirror/default/${ value }/${ caller }`, `(() => {
@@ -25028,21 +26781,30 @@ function * generateNestedMirrorReceivers() {
         try { return use(${ caller ? '{ y: box.list }' : '' }); } catch (error) { return error.name; }
       }
       return read({ get list() { log.push('slot'); return ${ value }; } });
-    })()`), strip: true,
+    })()`),
+    strip: true,
   };
 }
 
 // Nested instance roots retain their evaluation, while defaults below rest own only their arm.
 function * generateNestedReceiverRoots() {
   for (const [shape, expression] of [
-    ['call', 'make()'], ['optional-call', 'owner.make?.()'], ['optional-base', 'owner?.make()'],
-    ['await', 'await make()'], ['await-value', 'await box'], ['tag', 'owner.tag`value`'],
-    ['or-store', '(held ||= make())'], ['nullish-store', '(held ??= make())'], ['and-store', '(held &&= make())'],
-    ['member', 'owner.value'], ['computed-member', 'owner["value"]'],
+    ['call', 'make()'],
+    ['optional-call', 'owner.make?.()'],
+    ['optional-base', 'owner?.make()'],
+    ['await', 'await make()'],
+    ['await-value', 'await box'],
+    ['tag', 'owner.tag`value`'],
+    ['or-store', '(held ||= make())'],
+    ['nullish-store', '(held ??= make())'],
+    ['and-store', '(held &&= make())'],
+    ['member', 'owner.value'],
+    ['computed-member', 'owner["value"]'],
   ]) for (const prefix of [false, true]) for (const assignment of [false, true]) {
     const root = prefix ? `(effects.push('prefix'), ${ expression })` : expression;
     yield {
-      name: `nested-receiver-root/${ shape }/${ prefix }/${ assignment }`, strip: true,
+      name: `nested-receiver-root/${ shape }/${ prefix }/${ assignment }`,
+      strip: true,
       code: `export const effects = [];
         const rows = [3, 7];
         const box = { get list() { effects.push('list'); return rows; } };
@@ -25056,7 +26818,8 @@ function * generateNestedReceiverRoots() {
     };
   }
   for (const prefix of [false, true]) yield {
-    name: `nested-receiver-root/yield/${ prefix }`, strip: true,
+    name: `nested-receiver-root/yield/${ prefix }`,
+    strip: true,
     code: `export const effects = [];
       function* read() {
         const { list: { at } } = ${ prefix ? "(effects.push('prefix'), yield 1)" : '(yield 1)' };
@@ -25072,11 +26835,15 @@ function * generateNestedReceiverRoots() {
       : host === 'arrow' ? `const read = (...${ pattern }) => from([7])[0]; const result = read(${ input });`
         : host === 'declaration' ? `const [first, ...${ pattern }] = [0, ${ input }]; const result = from([7])[0];`
           : `let from; [ignored, ...${ pattern }] = [0, ${ input }]; const result = from([7])[0];`;
-    yield { name: `nested-receiver-rest/${ host }/${ supplied }`, strip: true,
-      code: `export const effects = []; let ignored; ${ body } export const r = result;` };
+    yield {
+      name: `nested-receiver-rest/${ host }/${ supplied }`,
+      strip: true,
+      code: `export const effects = []; let ignored; ${ body } export const r = result;`,
+    };
   }
   for (const defaulted of [false, true]) yield {
-    name: `nested-receiver-realm/loop/${ defaulted }`, strip: true,
+    name: `nested-receiver-realm/loop/${ defaulted }`,
+    strip: true,
     code: `export const effects = []; let result;
       for (const realm of [globalThis]) {
         const { ${ defaulted ? 'self' : 'globalThis' }: { Array: { prototype: { at } } }${ defaulted ? ' = globalThis' : '' } } = realm;
@@ -25084,9 +26851,12 @@ function * generateNestedReceiverRoots() {
       }
       export const r = result;`,
   };
-  yield { name: 'nested-receiver-realm/multiple-hops', strip: true,
+  yield {
+    name: 'nested-receiver-realm/multiple-hops',
+    strip: true,
     code: `const { globalThis: { self: { Array: { prototype: { at } } } = globalThis } } = globalThis.globalThis;
-      export const r = at.call([3, 7], -1); export const effects = [];` };
+      export const r = at.call([3, 7], -1); export const effects = [];`,
+  };
   for (const [shape, body] of [
     ['compound', 'let value = "a"; const { constructor: { prototype: { at } } } = (value += "b"); return [at.call(value, -1), value];'],
     ['optional-null', 'const source = null; try { const { list: { at } } = (effects.push("prefix"), source?.value); return at; } catch (error) { return error.name; }'],
@@ -25149,8 +26919,11 @@ function * generateNestedReceiverRoots() {
       } const { list: { at }, other } = make();
       return [at.call([3,7], -1), other];
     `],
-  ]) yield { name: `nested-receiver-boundary/${ shape }`, strip: true,
-    code: `export const effects = []; export const r = (() => { ${ body } })();` };
+  ]) yield {
+    name: `nested-receiver-boundary/${ shape }`,
+    strip: true,
+    code: `export const effects = []; export const r = (() => { ${ body } })();`,
+  };
   // A lowercase head over several constructors carries every alternative into the write census.
   // Restore from foreign code so cleanup cannot independently announce the slot being tested.
   for (const kind of ['const', 'let', 'var']) for (const wrapped of [false, true]) for (const indexed of [false, true]) {
@@ -25159,12 +26932,14 @@ function * generateNestedReceiverRoots() {
       const loop = indexed
         ? `for (var i = 0, items = ${ elements }; i < items.length; i++) { ${ kind } c = items[i]; ${ write } }`
         : `for (${ kind } c of ${ elements }) { ${ write } }`;
-      yield mutationSnippet(`iterated-constructor-write/${ kind }/${ wrapped }/${ indexed }/${ write.startsWith('c.') ? 'direct' : 'define' }`,
+      yield mutationSnippet(
+        `iterated-constructor-write/${ kind }/${ wrapped }/${ indexed }/${ write.startsWith('c.') ? 'direct' : 'define' }`,
         `(() => { const arrayDescriptor = _nativeObject.getOwnPropertyDescriptor(Array, "from");
           const mapDescriptor = _nativeObject.getOwnPropertyDescriptor(Map, "from");
           try { ${ loop }
             return Array.from([1]); }
-          finally { restoreProperty(Array, "from", arrayDescriptor); restoreProperty(Map, "from", mapDescriptor); } })()`);
+          finally { restoreProperty(Array, "from", arrayDescriptor); restoreProperty(Map, "from", mapDescriptor); } })()`,
+      );
     }
   }
   for (const outer of [false, true]) for (const define of [false, true]) {
@@ -25173,11 +26948,13 @@ function * generateNestedReceiverRoots() {
     const setup = outer
       ? `const items = [Array, Map]; (function (Array, Map) { ${ loop } })(function () {}, function () {});`
       : `let items; (function (Array, Map) { items = [Array, Map]; })(function () {}, function () {}); ${ loop }`;
-    yield mutationSnippet(`iterated-constructor-write/scope/${ outer }/${ define }`,
+    yield mutationSnippet(
+      `iterated-constructor-write/scope/${ outer }/${ define }`,
       `(() => { const arrayDescriptor = _nativeObject.getOwnPropertyDescriptor(Array, "from");
         const mapDescriptor = _nativeObject.getOwnPropertyDescriptor(Map, "from");
         try { ${ setup } return Array.from([1]); }
-        finally { restoreProperty(Array, "from", arrayDescriptor); restoreProperty(Map, "from", mapDescriptor); } })()`);
+        finally { restoreProperty(Array, "from", arrayDescriptor); restoreProperty(Map, "from", mapDescriptor); } })()`,
+    );
   }
   // Every output gets its own realm: another import cannot decorate a narrow constructor.
   for (const [shape, body] of [
@@ -25192,20 +26969,22 @@ function * generateNestedReceiverRoots() {
     ['key-effects', "const k = 'w'; const { [(effects.push('key'), k)]: { groupBy } } = { get w() { effects.push('get'); return Map; } };"],
     ['assignment', "let groupBy; const k = 'w'; ({ [k]: { groupBy } } = { w: Map });"],
     ['nested', "const { w: { inner: { groupBy } } } = { get w() { effects.push('get'); return { inner: Map }; } };"],
-  ]) yield { name: `retained-literal-slots/${ shape }`, strip: true, isolated: true,
-    code: `export const effects = []; ${ body } export const r = groupBy([1, 2, 3], value => value % 2).get(1);` };
+  ]) yield {
+    name: `retained-literal-slots/${ shape }`,
+    strip: true,
+    isolated: true,
+    code: `export const effects = []; ${ body } export const r = groupBy([1, 2, 3], value => value % 2).get(1);`,
+  };
   // Folded keys cross parameter scopes and positional/capture hosts without losing their claims.
   for (const bound of [false, true]) for (const fallback of [false, true]) {
     const key = bound ? 'K' : "'at'";
-    yield { name: `computed-pattern-keys/parameter/${ bound }/${ fallback }`, strip: true,
-      code: `export const effects = []; const K = 'at';
+    yield { name: `computed-pattern-keys/parameter/${ bound }/${ fallback }`, strip: true, code: `export const effects = []; const K = 'at';
         export function read({ [${ key }]: at${ fallback ? ' = null' : '' } }) {
           const K = 'length'; return ${ fallback ? "at === null ? 'default' : " : '' }at.call([3, 7], -1);
         } export const r = ${ fallback ? '[read([3, 7]), read({})]' : 'read([3, 7])' };` };
   }
   for (const bound of [false, true]) for (const sibling of [false, true]) {
-    yield { name: `computed-pattern-keys/positional/${ bound }/${ sibling }`, strip: true,
-      code: `export const effects = []; const K = 'at';
+    yield { name: `computed-pattern-keys/positional/${ bound }/${ sibling }`, strip: true, code: `export const effects = []; const K = 'at';
         function* source() { try { effects.push('next'); yield [3, 7]; } finally { effects.push('close'); } }
         const [{ [${ bound ? 'K' : "'at'" }]: at${ sibling ? ', length' : '' } }] = source();
         export const r = ${ sibling ? '[at.call([3, 7], -1), length]' : 'at.call([3, 7], -1)' };` };
@@ -25214,91 +26993,112 @@ function * generateNestedReceiverRoots() {
     const pattern = '[{ [K]: { at }, marker }]';
     const setup = host === 'parameter' ? `export function read(${ pattern }) {`
       : `export function read(source) { const ${ pattern } = source;`;
-    yield { name: `computed-pattern-keys/nested/${ host }`, strip: true,
-      code: `export const effects = []; const K = 'row'; ${ setup }
+    yield { name: `computed-pattern-keys/nested/${ host }`, strip: true, code: `export const effects = []; const K = 'row'; ${ setup }
         return [at.call([3, 7], -1), marker];
       } export const r = read([{ row: [3, 7], marker: 9 }]);` };
   }
   for (const bound of [false, true]) {
-    yield { name: `computed-pattern-keys/captured-assignment/${ bound }`, strip: true,
+    yield {
+      name: `computed-pattern-keys/captured-assignment/${ bound }`,
+      strip: true,
       code: `export const effects = []; const K = 'row'; const source = [{ row: [3, 7] }]; let at;
         [{ [${ bound ? 'K' : "'row'" }]: { at } }] = source;
-        export const r = at.call([3, 7], -1);` };
+        export const r = at.call([3, 7], -1);`,
+    };
   }
   for (const kind of ['const', 'let', 'var']) for (const wrapped of [false, true]) {
-    yield { name: `computed-pattern-keys/early/${ kind }/${ wrapped }`, strip: true,
-      code: `export const effects = []; export let r;
+    yield { name: `computed-pattern-keys/early/${ kind }/${ wrapped }`, strip: true, code: `export const effects = []; export let r;
         const source = { at: () => 7, undefined: () => 11 };
         try { r = ${ wrapped ? 'invoke()' : 'read(source)' }; } catch (error) { r = error.name; }
         ${ kind } K = 'at';
         function read({ [K]: at }) { return at(); }
         function invoke() { return read(source); }` };
   }
-  yield { name: 'computed-pattern-keys/early-array', strip: true,
-    code: `export const effects = []; export let r;
+  yield { name: 'computed-pattern-keys/early-array', strip: true, code: `export const effects = []; export let r;
       try { r = read([3, 7]); } catch (error) { r = error.name; }
       const K = 'at'; function read({ [K]: at }) { return at.call([3, 7], -1); }` };
-  for (const sibling of [false, true]) yield { name: `computed-pattern-keys/early-positional/${ sibling }`, strip: true,
+  for (const sibling of [false, true]) yield {
+    name: `computed-pattern-keys/early-positional/${ sibling }`,
+    strip: true,
     code: `export const effects = []; export let r;
       try { r = read(); } catch (error) { r = error.name; } const K = 'at';
       function* source() { yield [3, 7]; }
-      function read() { const [{ [K]: at${ sibling ? ', length' : '' } }] = source(); return at.call([3, 7], -1); }` };
-  yield { name: 'computed-pattern-keys/early-capture', strip: true,
-    code: `export const effects = []; export let r;
+      function read() { const [{ [K]: at${ sibling ? ', length' : '' } }] = source(); return at.call([3, 7], -1); }`,
+  };
+  yield { name: 'computed-pattern-keys/early-capture', strip: true, code: `export const effects = []; export let r;
       try { r = read([{ row: [3, 7], marker: 1 }]); } catch (error) { r = error.name; } const K = 'row';
       function read(source) { const [{ [K]: { at }, marker }] = source; return at.call([3, 7], -marker); }` };
-  yield { name: 'computed-pattern-keys/lowered-member-key', strip: true,
+  yield {
+    name: 'computed-pattern-keys/lowered-member-key',
+    strip: true,
     code: `export const effects = []; const receiver = { at: () => 7, undefined: () => 11 };
       const early = read(receiver); var key = 'at'; function read(value) { return value[key](); }
-    export const r = [early, read(receiver)];` };
-  for (const effect of [false, true]) yield { name: `computed-pattern-keys/lowered-call-key/${ effect }`, strip: true,
+    export const r = [early, read(receiver)];`,
+  };
+  for (const effect of [false, true]) yield {
+    name: `computed-pattern-keys/lowered-call-key/${ effect }`,
+    strip: true,
     code: `export const effects = []; const receiver = { at: () => 7, undefined: () => 11 };
     const early = read(receiver); var key = 'at';
     function read(value) { return value[(() => { ${ effect ? "effects.push('key');" : '' } return key; })()](); }
-    export const r = [early, read(receiver)];` };
-  for (const exported of ['export', 'export default']) yield { name: `computed-pattern-keys/deferred-key/${ exported }`, strip: true,
+    export const r = [early, read(receiver)];`,
+  };
+  for (const exported of ['export', 'export default']) yield {
+    name: `computed-pattern-keys/deferred-key/${ exported }`,
+    strip: true,
     code: `export const effects = []; ${ exported } function read(value) { return value[key](-1); }
-    const key = 'at'; export const r = read([3, 7]);` };
+    const key = 'at'; export const r = read([3, 7]);`,
+  };
   for (const [shape, setup, expression] of [
     ['call', 'const hop = "map";', '[[3, 7]].flat?.()[hop](value => value)?.at(-1)'],
     ['read', 'const arr = [[[3, 7]]]; const hop = "flat";', 'arr.at?.(0)[hop].name'],
     ['early', `let early; try { early = read(); } catch (error) { early = error.name; }
       var hop = 'map'; function read() { return [[3, 7]].flat?.()[hop](value => value)?.at(-1); }`, '[early, read()]'],
-  ]) yield { name: `computed-pattern-keys/combined-key/${ shape }`, strip: true,
-    code: `export const effects = []; ${ setup } export const r = ${ expression };` };
+  ]) yield {
+    name: `computed-pattern-keys/combined-key/${ shape }`,
+    strip: true,
+    code: `export const effects = []; ${ setup } export const r = ${ expression };`,
+  };
 
   // Parameter boundaries: later inert bindings, opt-outs and their TDZ witnesses.
   for (const tail of ['options = {}', 'options = { xs: [1, -2] }', '...options']) {
-    for (const nested of [false, true]) yield { name: `parameter-boundaries/tail/${ tail }/${ nested }`, strip: true,
+    for (const nested of [false, true]) yield {
+      name: `parameter-boundaries/tail/${ tail }/${ nested }`,
+      strip: true,
       code: `export const effects = [];
         export function read(${ nested ? '{ row: { at } }' : '{ at }' }, ${ tail }) { return [at.call([3, 7], -1), options]; }
-        export const r = [read(${ nested ? '{ row: [3, 7] }' : '[3, 7]' }), read.length];` };
+        export const r = [read(${ nested ? '{ row: [3, 7] }' : '[3, 7]' }), read.length];`,
+    };
   }
   for (const first of [false, true]) {
     const off = '// core-js-disable-next-line\n flat';
     const pattern = first ? `${ off },\n at` : `at,\n ${ off }`;
-    yield { name: `parameter-boundaries/disabled/${ first }`, strip: true, isolated: true,
-      code: `export const effects = [];
+    yield { name: `parameter-boundaries/disabled/${ first }`, strip: true, isolated: true, code: `export const effects = [];
         export function read({ ${ pattern } }) { return [at.call([3, 7], -1), flat]; }
         const source = [3, 7]; Object.defineProperty(source, 'flat', { get() { effects.push('flat'); return 9; } });
         export const r = read(source);` };
-    yield { name: `parameter-boundaries/disabled-order/${ first }`, strip: true, isolated: true,
-      code: `export const effects = [];
+    yield { name: `parameter-boundaries/disabled-order/${ first }`, strip: true, isolated: true, code: `export const effects = [];
         export function read({ ${ pattern } }) { effects.push('body'); return [at(), flat]; }
         export const r = read({ get at() { effects.push('at'); return () => 7; }, get flat() { effects.push('flat'); return 9; } });` };
   }
   for (const tail of ['tail = {}', '...tail']) for (const witness of ['tail', 'tail = []', '++tail']) {
-    yield { name: `parameter-boundaries/tdz/${ tail }/${ witness }`, strip: true,
-      code: `export const effects = [];
+    yield { name: `parameter-boundaries/tdz/${ tail }/${ witness }`, strip: true, code: `export const effects = [];
         export function read(probe = () => (${ witness }), { at } = { get at() { effects.push('get'); return probe(); } }, ${ tail }) { return at; }
         export let r; try { read(); } catch (error) { r = error.name; }` };
   }
-  for (const nested of [false, true]) yield { name: `parameter-boundaries/coercion/${ nested }`, strip: true, isolated: true,
+  for (const nested of [false, true]) yield {
+    name: `parameter-boundaries/coercion/${ nested }`,
+    strip: true,
+    isolated: true,
     code: `export const effects = [];
       Array.prototype.valueOf = function () { effects.push('coerce'); return 9; };
       export function read({ at }, options = ${ nested ? '{ value: +[] }' : '+[]' }) { return [at(), options]; }
-      export const r = read({ get at() { effects.push('get'); return () => 7; } });` };
-  yield { name: 'parameter-boundaries/disabled-realm', strip: true, isolated: true,
+      export const r = read({ get at() { effects.push('get'); return () => 7; } });`,
+  };
+  yield {
+    name: 'parameter-boundaries/disabled-realm',
+    strip: true,
+    isolated: true,
     code: `export const effects = []; const realm = globalThis;
       // core-js-disable-next-line
       const nativeSet = realm.Set;
@@ -25306,18 +27106,16 @@ function * generateNestedReceiverRoots() {
         // core-js-disable-next-line
         Set: S
       } = globalThis) { return [from([3]), S === nativeSet]; }
-      export const r = read();` };
-  yield { name: 'parameter-boundaries/rest-arguments', strip: true,
-    code: `export const effects = [];
+      export const r = read();`,
+  };
+  yield { name: 'parameter-boundaries/rest-arguments', strip: true, code: `export const effects = [];
       export function read({ at }, value, ...tail) { value = 9; return [at.call([3, 7], -1), arguments[1], tail, read.length]; }
       export const r = read([3, 7], 5, 11);` };
-  yield { name: 'parameter-boundaries/constructor-selection', strip: true, isolated: true,
-    code: `export const effects = [], r = [];
+  yield { name: 'parameter-boundaries/constructor-selection', strip: true, isolated: true, code: `export const effects = [], r = [];
       for (const C of [Array, String, null]) (function ({ W: { concat } } = { W: C || Array }) { r.push(typeof concat); })();` };
   for (const first of [false, true]) {
     const nested = 'row: { value } = { value: +[] }';
-    yield { name: `parameter-boundaries/nested-coercion/${ first }`, strip: true, isolated: true,
-      code: `export const effects = [];
+    yield { name: `parameter-boundaries/nested-coercion/${ first }`, strip: true, isolated: true, code: `export const effects = [];
         Array.prototype.valueOf = function () { effects.push('coerce'); return 9; };
         export function read({ ${ first ? `${ nested }, at` : `at, ${ nested }` } }) { return [at.call([3, 7], -1), value]; }
         export const r = read([3, 7]);` };
@@ -25328,8 +27126,7 @@ function * generateNestedReceiverRoots() {
     ['call', 'return ((value) => value)(({ of } = globalThis.window?.Array));'],
     ['arrow', 'return (() => ({ of } = globalThis.window?.Array))();'],
     ['statement', '({ of } = globalThis.window?.Array); return of;'],
-  ]) yield { name: `capture-ownership/nullish/${ host }`, strip: true,
-    code: `export const effects = []; let of = 'unchanged';
+  ]) yield { name: `capture-ownership/nullish/${ host }`, strip: true, code: `export const effects = []; let of = 'unchanged';
       export const r = (() => { try { ${ spelling } } catch (error) { return [error.name, of]; } })();` };
   for (const [name, pattern, source, receiver, expectedKey] of [
     ['iterator', '[{ [key()]: method }]', 'values([7, 8])', '[7, 8]', 'at'],
@@ -25337,21 +27134,30 @@ function * generateNestedReceiverRoots() {
     ['nested', '[[{ [key()]: method }]]', 'values([[7, 8]])', '[7, 8]', 'at'],
     ['sibling', '[{ [key()]: method, length }]', 'values([7, 8])', '[7, 8]', 'at'],
     ['string', '[{ [key()]: method }]', 'values("ab")', '"ab"', 'at'],
-  ]) yield { name: `capture-ownership/array/${ name }`, strip: true,
+  ]) yield {
+    name: `capture-ownership/array/${ name }`,
+    strip: true,
     code: `export const effects = []; function key() { effects.push('key'); return '${ expectedKey }'; }
       function* values(...items) { yield* items; }
-      const ${ pattern } = ${ source }; export const r = method.call(${ receiver }, -1);` };
-  for (const assignment of [false, true]) yield { name: `capture-ownership/prototype/${ assignment }`, strip: true,
+      const ${ pattern } = ${ source }; export const r = method.call(${ receiver }, -1);`,
+  };
+  for (const assignment of [false, true]) yield {
+    name: `capture-ownership/prototype/${ assignment }`,
+    strip: true,
     code: `export const effects = [];
       ${ assignment ? 'let from, it; ({ Array: { from, prototype: { [Symbol.iterator]: it } } } = globalThis);'
         : 'const { Array: { from, prototype: { [Symbol.iterator]: it } } } = globalThis;' }
-      export const r = [from([7])[0], it.call([8]).next().value];` };
-  for (const parameter of [false, true]) yield { name: `capture-ownership/namespace/${ parameter }`, strip: true,
+      export const r = [from([7])[0], it.call([8]).next().value];`,
+  };
+  for (const parameter of [false, true]) yield {
+    name: `capture-ownership/namespace/${ parameter }`,
+    strip: true,
     code: `export const effects = []; export const r = (() => {
       try { ${ parameter ? 'return read();' : 'const { Math: { trunc, prototype: { [Symbol.iterator]: it } } } = globalThis; return it;' } }
       catch (error) { return error.name; }
       function read({ Math: { trunc, prototype: { [Symbol.iterator]: it } } } = globalThis) { return it; }
-    })();` };
+    })();`,
+  };
   // Naming a constructor through an alias cannot erase absence, read errors or argument order.
   const nullableHost = new URL('../e2e-usage-pure/unbacked-window-host.cjs', import.meta.url).href;
   for (const [name, body] of [
@@ -25371,11 +27177,15 @@ function * generateNestedReceiverRoots() {
     ['selected-read', 'return typeof (typeof Symbol !== "undefined" ? globalThis.window?.Array : Set).from;'],
     ['selected-optional', 'return typeof (typeof Symbol !== "undefined" ? globalThis.window?.Array : Set)?.from;'],
     ['fallback', 'const held = globalThis.window?.Array; return (({ from }) => typeof from)(held ?? Array);'],
-  ]) for (const present of [false, true]) yield { name: `nullable-capture-sources/${ name }/${ present }`, strip: true, isolated: true,
+  ]) for (const present of [false, true]) yield {
+    name: `nullable-capture-sources/${ name }/${ present }`,
+    strip: true,
+    isolated: true,
     code: `import { withWindowPresence } from ${ JSON.stringify(nullableHost) };
       export const effects = []; export const r = withWindowPresence(${ present }, () => {
         try { ${ body } } catch (error) { return error.name; }
-      });` };
+      });`,
+  };
   // Realm probes retain their optional prefix; call results must denote the whole realm.
   const globalHost = new URL('../e2e-usage-pure/unbacked-global-host.cjs', import.meta.url).href;
   const propertyHost = new URL('../helpers/restore-property.cjs', import.meta.url).href;
@@ -25390,27 +27200,39 @@ function * generateNestedReceiverRoots() {
     ['selection-effect', 'return ((effects.push("test"), present) ? globalThis : self).window?.Array.from([3]);'],
     ['sealed', 'return typeof (globalThis.window?.self)?.Iterator?.from;'],
     ['leaf-effects', 'function get() { effects.push("call"); return globalThis.window; } return get()?.Array?.[(effects.push("key"), "from")]((effects.push("argument"), [3]));'],
-  ]) for (const present of [false, true]) yield { name: `realm-guard-sources/${ name }/${ present }`, strip: true, isolated: true,
+  ]) for (const present of [false, true]) yield {
+    name: `realm-guard-sources/${ name }/${ present }`,
+    strip: true,
+    isolated: true,
     code: `import { withWindowPresence } from ${ JSON.stringify(nullableHost) };
-      export const effects = []; export const r = withWindowPresence(${ present }, present => { ${ body } });` };
+      export const effects = []; export const r = withWindowPresence(${ present }, present => { ${ body } });`,
+  };
   for (const root of ['globalThis', 'get()', '(held = globalThis)']) for (const optional of ['', '?.']) {
     for (const windowPresent of [false, true]) for (const globalPresent of [false, true]) {
-      yield { name: `realm-guard-sources/independent/${ root }/${ !!optional }/${ windowPresent }/${ globalPresent }`, strip: true, isolated: true,
+      yield {
+        name: `realm-guard-sources/independent/${ root }/${ !!optional }/${ windowPresent }/${ globalPresent }`,
+        strip: true,
+        isolated: true,
         code: `import { withWindowPresence } from ${ JSON.stringify(nullableHost) };
         import { withGlobalPresence } from ${ JSON.stringify(globalHost) };
         function get() { return globalThis; } let held;
         export const effects = []; export const r = withWindowPresence(${ windowPresent }, () =>
-          withGlobalPresence(${ globalPresent }, () => typeof ${ root }.window?.global?.Iterator${ optional || '.' }from));` };
+          withGlobalPresence(${ globalPresent }, () => typeof ${ root }.window?.global?.Iterator${ optional || '.' }from));`,
+      };
     }
   }
   for (const [name, read] of [['static', 'get().self.Array.from([3])'], ['member', 'get().window.value']]) {
-    yield { name: `realm-guard-sources/user/${ name }`, strip: true, isolated: true,
+    yield {
+      name: `realm-guard-sources/user/${ name }`,
+      strip: true,
+      isolated: true,
       code: `import { withTemporaryProperty } from ${ JSON.stringify(propertyHost) };
         export const effects = [];
         const user = { self: { Array: { from() { effects.push('from'); return 31; } } }, window: { value: 41 } };
         export const r = withTemporaryProperty(globalThis, 'lib', user, () => {
           function get() { return globalThis.lib; } return ${ read };
-        });` };
+        });`,
+    };
   }
   // Discarded realm probes retain throws, stores and receiver-prefix order.
   for (const [name, body] of [
@@ -25436,15 +27258,18 @@ function * generateNestedReceiverRoots() {
     ['effectful-key', 'function key() { effects.push("key"); return "self"; } return globalThis[key()].Math.abs(-3);'],
     ['throwing-key', 'function key() { effects.push("key"); throw new RangeError(); } return globalThis[key()].Math.abs(-3);'],
     ['changed-key', 'let key = () => "self"; key = () => "Math"; return globalThis[key()].abs(-3);'],
-    ['observed-store',
-      'let held; try { const { resolve } = (held = globalThis.self).window.Promise; '
+    ['observed-store', 'let held; try { const { resolve } = (held = globalThis.self).window.Promise; '
       + 'return [typeof resolve, held === globalThis.self]; } catch (error) { return [error.name, held === globalThis.self]; }'],
     ['two-prefix-levels', 'const held = globalThis.window; return typeof ((effects.push("a"), (effects.push("b"), held).self).Promise).resolve;'],
-  ]) for (const present of [false, true]) yield { name: `realm-probe-effects/${ name }/${ present }`, strip: true, isolated: true,
+  ]) for (const present of [false, true]) yield {
+    name: `realm-probe-effects/${ name }/${ present }`,
+    strip: true,
+    isolated: true,
     code: `import { withWindowPresence } from ${ JSON.stringify(nullableHost) };
       export const effects = []; export const r = withWindowPresence(${ present }, () => {
         try { ${ body } } catch (error) { return error.name; }
-      });` };
+      });`,
+  };
   // Source probes survive delete, branch selection, sealed reads and mutation hosts.
   for (const [name, body] of [
     [
@@ -25577,7 +27402,9 @@ function * generateNestedReceiverRoots() {
     ],
   ]) {
     for (const present of [false, true]) yield {
-      name: `realm-collapse-delete/${ name }/${ present }`, strip: true, isolated: true,
+      name: `realm-collapse-delete/${ name }/${ present }`,
+      strip: true,
+      isolated: true,
       code: `import { withWindowPresence } from ${ JSON.stringify(nullableHost) };
         import { withTemporaryProperty } from ${ JSON.stringify(propertyHost) };
         export const effects = []; const root = globalThis;
@@ -25763,7 +27590,10 @@ function * generateGuardedKeys() {
     ],
   ]) {
     for (const present of window ? [false, true] : [false]) yield {
-      name: `guarded-keys/${ name }/${ present }`, strip: true, isolated: true, ts,
+      name: `guarded-keys/${ name }/${ present }`,
+      strip: true,
+      isolated: true,
+      ts,
       code: `import { withWindowPresence } from ${ JSON.stringify(nullableHost) };
         export const effects = []; function read(choice) { ${ body } }
         export const r = withWindowPresence(${ present }, () => [false, true].map(choice => {
@@ -25977,7 +27807,9 @@ function * generateIteratorReceivers() {
     ],
   ]) {
     for (const present of window ? [false, true] : [false]) yield {
-      name: `iterator-receivers/${ name }/${ present }`, strip: true, isolated: true,
+      name: `iterator-receivers/${ name }/${ present }`,
+      strip: true,
+      isolated: true,
       code: `import { withWindowPresence } from ${ JSON.stringify(nullableHost) };
         import { withTemporaryProperty } from ${ JSON.stringify(propertyHost) };
         export const effects = []; function read(choice) { ${ body } }
@@ -26016,7 +27848,10 @@ function * generateOptionalWrapperGuards() {
       + 'values.push(w?.Array.of((effects.push("arg"), 3))!.length); return values[0];'],
     ['unbound-optional-call', 'let f: any; return f?.()?.self.box;'],
   ]) for (const present of [false, true]) yield {
-    name: `optional-wrapper-guards/${ name }/${ present }`, ts: true, strip: true, isolated: true,
+    name: `optional-wrapper-guards/${ name }/${ present }`,
+    ts: true,
+    strip: true,
+    isolated: true,
     code: `import { withWindowPresence } from ${ JSON.stringify(windowHost) };
       import { withTemporaryProperty } from ${ JSON.stringify(propertyHost) };
       export const effects = []; function read(choice) { ${ body } }
@@ -26095,12 +27930,17 @@ function * generateSelectedStaticGuards() {
     ['private-written', 'class F { static #owner = Map; static set(value) { F.#owner = value; } static read() { return F.#owner.groupBy([3], String); } } '
       + 'if (choice) F.set({ groupBy() { effects.push("custom"); return 7; } }); return F.read();'],
   ]) yield {
-    name: `selected-static-guards/${ name }`, ts, strip: true, isolated: true,
+    name: `selected-static-guards/${ name }`,
+    ts,
+    strip: true,
+    isolated: true,
     code: `export const effects = []; function read(choice) { ${ body } }
       export const r = [false, true].map(choice => { try { return read(choice); } catch (error) { return error.name; } });`,
   };
   yield {
-    name: 'selected-static-guards/exported-private-field', strip: true, isolated: true,
+    name: 'selected-static-guards/exported-private-field',
+    strip: true,
+    isolated: true,
     code: `export class Reader {
       static #owner = Map;
       static read() { return Reader.#owner.groupBy([3], String).get("3"); }
@@ -26113,60 +27953,82 @@ function * generateSelectedStaticGuards() {
 // Private method names and public string keys stay separate under both parser dialects.
 function * generateCalleeSourceFacts() {
   for (const [name, body] of [
-    ['private-array-parameter',
-      'class F { static #c(C) { return C.from([3]); } static run() { return F.#c(Array); } } r = F.run();'],
-    ['private-iterator',
-      'class K { static #iterator() { return Iterator; } static run() { return K.#iterator().from([1]); } } r = [...K.run()];'],
-    ['private-method',
-      'class F { static #c() { effects.push("callee"); return Promise; } static run() { return typeof F.#c().withResolvers; } } r = F.run();'],
-    ['private-field',
-      'class F { static #c = () => Promise; static run() { return typeof F.#c().withResolvers; } } r = F.run();'],
-    ['private-field-written',
+    ['private-array-parameter', 'class F { static #c(C) { return C.from([3]); } static run() { return F.#c(Array); } } r = F.run();'],
+    [
+      'private-iterator',
+      'class K { static #iterator() { return Iterator; } static run() { return K.#iterator().from([1]); } } r = [...K.run()];',
+    ],
+    [
+      'private-method',
+      'class F { static #c() { effects.push("callee"); return Promise; } static run() { return typeof F.#c().withResolvers; } } r = F.run();',
+    ],
+    ['private-field', 'class F { static #c = () => Promise; static run() { return typeof F.#c().withResolvers; } } r = F.run();'],
+    [
+      'private-field-written',
       'class F { static #c = () => Array; static run() { F.#c = () => ({ from() { effects.push("custom"); return 17; } }); '
-      + 'return F.#c().from([3]); } } r = F.run();'],
-    ['private-parameter-alias',
-      'class F { static #c(C) { return C.from([3]); } static run() { const Alias = F; return Alias.#c(Array); } } r = F.run();'],
-    ['private-parameter',
-      'class F { static #c(P) { return typeof P.allSettled; } static run() { return F.#c(Promise); } } r = F.run();'],
-    ['private-pattern',
-      'class F { static #c({ C }) { return typeof C.allSettled; } static run() { return F.#c({ C: Promise }); } } r = F.run();'],
-    ['private-in-push',
-      'const out = []; class F { static #c() { effects.push("callee"); return Array; } static run() { '
+      + 'return F.#c().from([3]); } } r = F.run();',
+    ],
+    [
+      'private-parameter-alias',
+      'class F { static #c(C) { return C.from([3]); } static run() { const Alias = F; return Alias.#c(Array); } } r = F.run();',
+    ],
+    ['private-parameter', 'class F { static #c(P) { return typeof P.allSettled; } static run() { return F.#c(Promise); } } r = F.run();'],
+    [
+      'private-pattern',
+      'class F { static #c({ C }) { return typeof C.allSettled; } static run() { return F.#c({ C: Promise }); } } r = F.run();',
+    ],
+    ['private-in-push', 'const out = []; class F { static #c() { effects.push("callee"); return Array; } static run() { '
       + 'out.push(F.#c().from((effects.push("arg"), [3]))); } } F.run(); r = out;'],
-    ['public-private-same-key',
+    [
+      'public-private-same-key',
       'class F { static #c() { return { withResolvers: 17 }; } static ["#c"]() { return Promise; } static run() { return '
-      + '[F.#c().withResolvers, typeof F["#c"]().withResolvers]; } } r = F.run();'],
-    ['private-public-same-key',
+      + '[F.#c().withResolvers, typeof F["#c"]().withResolvers]; } } r = F.run();',
+    ],
+    [
+      'private-public-same-key',
       'class F { static ["#c"]() { return { withResolvers: 17 }; } static #c() { return Promise; } static run() { return [typeof '
-      + 'F.#c().withResolvers, F["#c"]().withResolvers]; } } r = F.run();'],
-    ['private-wrong-brand',
+      + 'F.#c().withResolvers, F["#c"]().withResolvers]; } } r = F.run();',
+    ],
+    [
+      'private-wrong-brand',
       'class F { static #c() { return Promise; } static run() { return G.#c().withResolvers; } } class G extends F {} try { F.run(); } catch '
-      + '(error) { r = error.name; }'],
-    ['member-push',
+      + '(error) { r = error.name; }',
+    ],
+    [
+      'member-push',
       'const out = []; const o = { make() { effects.push("callee"); return Array; } }; out.push(o.make().from((effects.push("arg"), [3]))); r '
-      + '= out;'],
-    ['member-map',
-      'const o = { make() { effects.push("callee"); return Array; } }; r = [3, 4].map(x => o.make().from([x]));'],
-    ['member-spread',
-      'const out = []; const o = { make() { effects.push("callee"); return Array; } }; out.push(...o.make().from([3])); r = out;'],
-    ['member-loop',
-      'const out = []; const o = { make() { return Array; } }; for (const x of [3, 4]) out.push(o.make().from([x])); r = out;'],
-    ['member-optional',
-      'const out = []; const o = { make() { return Array; } }; out.push(o.make()?.from([3])); r = out;'],
-    ['member-write',
+      + '= out;',
+    ],
+    ['member-map', 'const o = { make() { effects.push("callee"); return Array; } }; r = [3, 4].map(x => o.make().from([x]));'],
+    [
+      'member-spread',
+      'const out = []; const o = { make() { effects.push("callee"); return Array; } }; out.push(...o.make().from([3])); r = out;',
+    ],
+    [
+      'member-loop',
+      'const out = []; const o = { make() { return Array; } }; for (const x of [3, 4]) out.push(o.make().from([x])); r = out;',
+    ],
+    ['member-optional', 'const out = []; const o = { make() { return Array; } }; out.push(o.make()?.from([3])); r = out;'],
+    [
+      'member-write',
       'const out = []; const o = { make() { return Array; } }; o.make = () => ({ from() { effects.push("custom"); return 17; } }); '
-      + 'out.push(o.make().from([3])); r = out;'],
-    ['parameter-push',
-      'const out = []; out.push(((C) => C.from((effects.push("arg"), [3])))(Array)); r = out;'],
-    ['parameter-narrow',
-      'const out = []; out.push(((P) => P.allSettled)(Promise)); r = typeof out[0];'],
-    ['parameter-written',
-      'const out = []; out.push(((C) => { C = { from() { effects.push("custom"); return 17; } }; return C.from([3]); })(Array)); r = out;'],
-    ['parameter-shadow',
+      + 'out.push(o.make().from([3])); r = out;',
+    ],
+    ['parameter-push', 'const out = []; out.push(((C) => C.from((effects.push("arg"), [3])))(Array)); r = out;'],
+    ['parameter-narrow', 'const out = []; out.push(((P) => P.allSettled)(Promise)); r = typeof out[0];'],
+    [
+      'parameter-written',
+      'const out = []; out.push(((C) => { C = { from() { effects.push("custom"); return 17; } }; return C.from([3]); })(Array)); r = out;',
+    ],
+    [
+      'parameter-shadow',
       'const out = []; out.push(((C) => { function read(C) { return C.from(); } return read({ from() { effects.push("custom"); return 17; } '
-      + '}); })(Array)); r = out;'],
+      + '}); })(Array)); r = out;',
+    ],
   ]) yield {
-    name: `callee-source-facts/${ name }`, strip: true, isolated: true,
+    name: `callee-source-facts/${ name }`,
+    strip: true,
+    isolated: true,
     code: `export let r; export const effects = []; ${ body }`,
   };
 }
@@ -26181,7 +28043,9 @@ function * generateMutatedReceiverReads() {
     ['loop', 'const out = []; for (const value of [3]) { const { prototype: { at } } = self.Array; '
       + 'out.push(at.call([value], 0)); } r = out;'],
   ]) yield {
-    name: `mutated-receiver-reads/${ shape }`, strip: true, isolated: true,
+    name: `mutated-receiver-reads/${ shape }`,
+    strip: true,
+    isolated: true,
     code: `${ RESTORE_IMPORT }
       export let r; export const effects = [];
       const saved = Object.getOwnPropertyDescriptor(globalThis, 'self');
@@ -26202,7 +28066,8 @@ function * generateReadWriteOrder() {
       ['pattern', 'const { at } = captured; r = at.call(captured, -1);'],
       ['optional', 'r = captured?.at(-1);'],
     ]) for (const later of [false, true]) yield {
-      name: `read-write-order/capture-${ kind }-${ shape }-${ later }`, strip: true,
+      name: `read-write-order/capture-${ kind }-${ shape }-${ later }`,
+      strip: true,
       code: `export let r; export const effects = []; let current = ${ initial }; const captured = current;
         ${ later ? 'current = Map;' : '' } ${ read } ${ later ? '' : 'current = Map;' }`,
     };
@@ -26215,11 +28080,14 @@ function * generateReadWriteOrder() {
     ['pattern', 'const { slot: { at } } = box; r = at.call(box.slot, -1);'],
     ['optional', 'r = box.slot?.at(-1);'],
   ]) yield {
-    name: `read-write-order/slot-${ write }-${ shape }`, strip: true,
+    name: `read-write-order/slot-${ write }-${ shape }`,
+    strip: true,
     code: `export let r; export const effects = []; const box = { slot: Object }; ${ install } ${ read }`,
   };
   for (const block of [false, true]) yield {
-    name: `read-write-order/hoisted-${ block }`, strip: true, isolated: true,
+    name: `read-write-order/hoisted-${ block }`,
+    strip: true,
+    isolated: true,
     code: `export let r; export const effects = []; let P = null; init(); P.resolve(3); r = typeof P.resolve;
       function init() { ${ block ? '{ P = Promise; }' : 'P = Promise;' } }`,
   };
@@ -26229,7 +28097,9 @@ function * generateReadWriteOrder() {
     ['test', 'for (let i = 0; i < 1 && (out[out.length] = Promise === Shim, true); i++) { globalThis.Promise = Shim; }'],
     ['read-first', 'for (let i = 0; i < 1; out[out.length] = Promise === Shim, globalThis.Promise = Shim, i++) {}'],
   ]) yield {
-    name: `read-write-order/loop-${ shape }`, strip: true, isolated: true,
+    name: `read-write-order/loop-${ shape }`,
+    strip: true,
+    isolated: true,
     code: `${ RESTORE_IMPORT }
       export let r; export const effects = []; const out = []; function Shim() {}
       const saved = Object.getOwnPropertyDescriptor(globalThis, 'Promise');
@@ -26249,7 +28119,9 @@ function * generateOpenInstanceDefaults() {
     ['assignment', 'let entries; ({ list: { entries } = (effects.push("default"), Object) } = source); result = entries;'],
     ['for-init', 'for (const { list: { entries } = (effects.push("default"), Object) } = source; ; ) { result = entries; break; }'],
   ]) yield {
-    name: `open-instance-default/${ selection }-${ host }`, strip: true, isolated: true,
+    name: `open-instance-default/${ selection }-${ host }`,
+    strip: true,
+    isolated: true,
     code: `export let r; export const effects = [];
       const supplied = ${ value };
       const source = { get list() { effects.push('slot'); return supplied; } };
@@ -26442,7 +28314,9 @@ function * generateOptOutReceivers() {
       + 'Promise // core-js-disable-line\n) === nativeResolve;',
     ],
   ]) yield {
-    name: `opt-out-receiver/${ name }`, strip: true, isolated: true,
+    name: `opt-out-receiver/${ name }`,
+    strip: true,
+    isolated: true,
     code: `import { withTemporaryProperty } from ${ helper };
       export let r; export const effects = [];
       const realm = Function('return this')();
@@ -26462,8 +28336,7 @@ function * generateDestructureDefaultClaims() {
     const body = host === 'declaration' ? `const ${ pattern } = {}; return groupBy;`
       : host === 'assignment' ? `let groupBy; (${ pattern } = {}); return groupBy;`
         : `function read(${ pattern }) { return groupBy; } return read({});`;
-    yield { name: `destructure-default-claims/opaque-key/${ host }`, strip: true,
-      code: `export const effects = [];
+    yield { name: `destructure-default-claims/opaque-key/${ host }`, strip: true, code: `export const effects = [];
         function key() { effects.push('key'); return String(Math.random()); }
         function pick() { ${ body } }
         export const r = pick()([5], value => value).get(5)[0];` };
@@ -26473,14 +28346,16 @@ function * generateDestructureDefaultClaims() {
     const init = '(effects.push("init"), globalThis)';
     const body = host === 'declaration' ? `const ${ pattern } = ${ init };`
       : host === 'assignment' ? `let C, other; (${ pattern } = ${ init });` : `for (var ${ pattern } = ${ init };;) break;`;
-    yield { name: `destructure-default-claims/global/${ name }/${ host }`, strip: true,
-      code: `export const effects = []; function fallback() { effects.push('default'); return function replacement() {}; } ${ body } export const r = typeof C;` };
+    yield {
+      name: `destructure-default-claims/global/${ name }/${ host }`,
+      strip: true,
+      code: `export const effects = []; function fallback() { effects.push('default'); return function replacement() {}; } ${ body } export const r = typeof C;`,
+    };
   }
   for (const key of ['values', 'entries']) for (const nested of [false, true]) {
     const pattern = nested ? '{ entries: { at } }' : '{ at }';
     const value = nested ? '{ entries: [7] }' : '[7]';
-    yield { name: `destructure-default-claims/capture/${ key }/${ nested }`, strip: true,
-      code: `export const effects = []; let from, at;
+    yield { name: `destructure-default-claims/capture/${ key }/${ nested }`, strip: true, code: `export const effects = []; let from, at;
         ({ C: { from }, ${ key }: ${ pattern } } = { C: Array, ${ key }: (effects.push('slot'), ${ value }) });
         export const r = at.call([7], 0);` };
   }
@@ -26502,8 +28377,12 @@ function * generateStandaloneConstructorImports() {
       return ${ call };`],
     ['spread-grow', `const [first, second, { ${ key }: method }] = [...[1, 2], ${ name }]; return [first, second, ${ call }];`],
     ['spread-shrink', `const [{ ${ key }: method }, ...rest] = [...[], ${ name }, Set]; return [${ call }, rest.length, rest[0] === Set];`],
-  ]) yield { name: `standalone-constructor-imports/${ name }/${ shape }`, strip: true, isolated: true,
-    code: `export const effects = []; export const r = await (async () => { ${ body } })();` };
+  ]) yield {
+    name: `standalone-constructor-imports/${ name }/${ shape }`,
+    strip: true,
+    isolated: true,
+    code: `export const effects = []; export const r = await (async () => { ${ body } })();`,
+  };
 
   for (const [shape, body] of [
     ['parameter-shadow', `const key = 'name'; function read(key) { const alias = key; return Map[alias]([7], value => value); }
@@ -26520,11 +28399,15 @@ function * generateStandaloneConstructorImports() {
       // core-js-disable-next-line
       C: { from },
     } = wrapper; return from([7]).next().value;`],
-  ]) yield { name: `standalone-constructor-imports/${ shape }`, strip: true, isolated: true,
+  ]) yield {
+    name: `standalone-constructor-imports/${ shape }`,
+    strip: true,
+    isolated: true,
     // Pure substitutes the constructor; global deliberately honors the disabled static read.
     // Its exact full/stripped results are checked in standalone-imports.mjs.
     fullEnv: shape === 'disabled-static',
-    code: `export const effects = []; export const r = await (async () => { ${ body } })();` };
+    code: `export const effects = []; export const r = await (async () => { ${ body } })();`,
+  };
 }
 
 // The original shared rows remain in place to preserve their successors' cache prefixes.
@@ -26579,7 +28462,9 @@ function * generateTypeCallContracts() {
       const value = shape.startsWith('virtual-') || shape === 'nullable-overload' || shape === 'wide-argument'
         ? receiver : `${ receiver }.at(-1)`;
       yield {
-        name: `type-call-contract/${ shape }/${ flag }/${ rebuilt }`, ts: true, strip: true,
+        name: `type-call-contract/${ shape }/${ flag }/${ rebuilt }`,
+        ts: true,
+        strip: true,
         code: `const log = []; ${ setup }
           function result() { ${ rebuilt ? `const out = []; out.push(${ value }); return out[0];` : `return ${ value };` } }
           export const r = result(); export const effects = log;`,
@@ -26603,7 +28488,8 @@ function * generateReceiverQueryLifetimes() {
         : host === 'try' ? `let r; try { r = ${ claim }; } catch (error) { r = error.name; }`
           : `const r = ${ claim };`;
       yield {
-        name: `receiver-query-lifetime/${ family }/${ flag }/${ shape }/${ host }`, strip: true,
+        name: `receiver-query-lifetime/${ family }/${ flag }/${ shape }/${ host }`,
+        strip: true,
         code: `const log = []; const flag = ${ flag }; let value = ${ initial };
           function next(previous) { log.push(previous.length); return ${ other }; }
           ${ writes } ${ read } export { r }; export const effects = log;`,
@@ -26625,7 +28511,8 @@ function * generateOptionalQuerySources() {
         : shape === 'sealed' ? `(root${ optional }${ next })${ list }`
           : `${ shape === 'prefix' ? '(log.push("prefix"), root)' : shape === 'call' ? 'read()' : 'root' }${ optional }${ next }${ optional }${ list }`;
       yield {
-        name: `optional-query-source/${ shape }/${ present }/${ computed }`, strip: true,
+        name: `optional-query-source/${ shape }/${ present }/${ computed }`,
+        strip: true,
         code: `const log = []; const values = [3, 7];
           const inner = { get list() { log.push("list"); return values; } };
           const root = ${ present } ? { get next() { log.push("next"); return inner; } } : null;
@@ -26644,8 +28531,11 @@ function * generateOptionalQuerySources() {
     ]) {
       const claim = `${ receiver }?.Array.from((log.push("argument"), [3]))`;
       const body = rebuilt ? `const out = []; out.push(${ claim }); return out[0];` : `return ${ claim };`;
-      yield { ...snippet(`optional-query-source/${ shape }/${ rig }/${ rebuilt }`,
-        `(() => { ${ setup } ${ body } })()`, { rig }), strip: true };
+      yield { ...snippet(
+        `optional-query-source/${ shape }/${ rig }/${ rebuilt }`,
+        `(() => { ${ setup } ${ body } })()`,
+        { rig },
+      ), strip: true };
     }
   }
 }
@@ -26677,7 +28567,8 @@ function * generateSelectionDagSources() {
         claim = `${ receiver }((log.push("argument"), [3]))[0]`;
       }
       yield {
-        name: `selection-dag/${ shape }/${ flag }/${ rebuilt }`, strip: !['slot', 'return'].includes(shape),
+        name: `selection-dag/${ shape }/${ flag }/${ rebuilt }`,
+        strip: !['slot', 'return'].includes(shape),
         code: `const log = []; const flag = JSON.parse('${ flag }'); ${ setup }
           let r; try { ${ rebuilt ? `const out = []; out.push(${ claim }); r = out[0];` : `r = ${ claim };` } }
           catch (error) { r = error.name; }
@@ -26693,7 +28584,8 @@ function * generateSelectionDagSources() {
     }
     const call = '(log.push("receiver"), f5()).from((log.push("argument"), [3]))[0]';
     yield {
-      name: `selection-dag/cycle/${ flag }/${ other }/${ rebuilt }`, strip: false,
+      name: `selection-dag/cycle/${ flag }/${ other }/${ rebuilt }`,
+      strip: false,
       code: `const log = []; const flag = JSON.parse('${ flag }'); ${ setup }
         let r; try { ${ rebuilt ? `const out = []; out.push(${ call }); r = out[0];` : `r = ${ call };` } }
         catch (error) { r = error.name; }
@@ -26730,7 +28622,8 @@ function * generatePatternPairingSources() {
       let a = [3], b = 'ab';
       ${ '[a, b] = [b, a];'.repeat(swaps) }
       return a.at((log.push('index'), 0));
-    })()`), strip: true,
+    })()`),
+    strip: true,
   };
 }
 
@@ -26756,7 +28649,9 @@ function * generateTypeQueryDagSources() {
         : `return x${ member && shape !== 'indexed' ? '.list' : '' }.at(-1);`;
       const argument = shape === 'element' ? `[${ value }]` : member && shape !== 'indexed' ? `{ list: ${ value } }` : value;
       yield {
-        name: `type-query-dag/${ shape }/${ string ? 'string' : 'array' }`, ts: true, strip: true,
+        name: `type-query-dag/${ shape }/${ string ? 'string' : 'array' }`,
+        ts: true,
+        strip: true,
         code: `${ declarations.join('\n') }
           export const effects = [];
           function read<U>(x: ${ annotation }) { ${ body } }
@@ -26767,7 +28662,9 @@ function * generateTypeQueryDagSources() {
   for (const body of ['A | A', 'A & A', 'T extends number ? A : A', 'T extends (infer E)[] ? A : A']) {
     for (const required of [false, true]) for (const missing of required ? [false] : [false, true]) {
       yield {
-        name: `type-query-dag/modifiers/${ body }/${ required }/${ missing }`, ts: true, strip: true,
+        name: `type-query-dag/modifiers/${ body }/${ required }/${ missing }`,
+        ts: true,
+        strip: true,
         code: `type A = { list${ required ? '?' : '' }: string[] }; type X<T> = ${ body };
           export const effects = [];
           function read<T>(x: ${ required ? 'Required' : 'Partial' }<X<${ body.includes('infer') ? 'number[]' : 'T' }>>) {
@@ -26787,7 +28684,9 @@ function * generateModuleReceiverScopes() {
       ['key', 'list[(effects.push("key"), "at")]((effects.push("index"), 0))'],
       ['write-key', 'list[(effects.push("key"), list = [9], "at")]((effects.push("index"), 0))'],
     ]) yield {
-      name: `module-receiver-scope/${ sourceType }/${ kind }/${ shape }`, sourceType, strip: true,
+      name: `module-receiver-scope/${ sourceType }/${ kind }/${ shape }`,
+      sourceType,
+      strip: true,
       code: `const effects = []; ${ kind } list; list = [3, 7];
         const value = ${ read }; const r = [value, list[0]];
         ${ sourceType === 'script' ? 'module.exports = { r, effects };' : 'export { r, effects };' }`,
@@ -26804,7 +28703,9 @@ function * generateCensusBoundarySources() {
       const value = kind === 'writes' ? 'C' : `box${ '.a'.repeat(count) }`;
       const receiver = alias ? 'held' : value;
       yield {
-        name: `census-boundary/${ kind }/${ count }/${ alias }/${ effectful }`, strip: true, isolated: true,
+        name: `census-boundary/${ kind }/${ count }/${ alias }/${ effectful }`,
+        strip: true,
+        isolated: true,
         code: `export const effects = [];
           function run() { ${ setup } ${ alias ? `const held = ${ value };` : '' }
             return ${ effectful ? `(effects.push('receiver'), ${ receiver })` : receiver }
@@ -26827,7 +28728,10 @@ function * generateCensusBoundarySources() {
     ['computed-read', `let C = Map; ${ 'C = Map;'.repeat(65) }`, 'C'],
   ]) {
     yield {
-      name: `census-boundary/${ shape }`, ts: shape === 'wrapped-update', strip: true, isolated: true,
+      name: `census-boundary/${ shape }`,
+      ts: shape === 'wrapped-update',
+      strip: true,
+      isolated: true,
       code: `export const effects = [];
         function run() { ${ setup }
           return ${ receiver }[${ shape === 'computed-read' ? "(effects.push('key'), 'groupBy')" : "'groupBy'" }]
@@ -26837,7 +28741,9 @@ function * generateCensusBoundarySources() {
     };
   }
   for (const reversed of [false, true]) yield {
-    name: `census-boundary/multiple-keys/${ reversed }`, strip: true, isolated: true,
+    name: `census-boundary/multiple-keys/${ reversed }`,
+    strip: true,
+    isolated: true,
     code: `export const effects = [];
       function run(flag) { let C; ${ 'C = flag ? Map : Promise;'.repeat(65) }
         const { ${ reversed ? 'withResolvers, groupBy' : 'groupBy, withResolvers' } } = C;
@@ -26859,7 +28765,11 @@ function * generateReassignedRefImports() {
     ['nonnull', 'use(NAME! = replacement());', true],
     ['satisfies', 'use((NAME satisfies any) = replacement());', true],
   ]) yield {
-    name: `reassigned-ref-import/${ name }/${ shape }`, sourceType: 'script', strip: true, isolated: true, ts,
+    name: `reassigned-ref-import/${ name }/${ shape }`,
+    sourceType: 'script',
+    strip: true,
+    isolated: true,
+    ts,
     code: `var ${ name } = require('@core-js/pure/actual/array/instance/at');
       var effects = [];
       function replacement() { effects.push('write'); return function () { return function () { return 99; }; }; }
@@ -26875,21 +28785,28 @@ function * generateGuardedReceiverEffects() {
   const propertyHost = new URL('../helpers/restore-property.cjs', import.meta.url).href;
   for (const [name, body] of [
     ['stored-sequence', 'let held; const value = (held = (effects.push("prefix"), globalThis).window?.self); return [value === undefined, held === undefined];'],
-    ['stored-call',
-      'function get() { effects.push("call"); return globalThis; } let held; const value = (held = get().window?.self); return [value === undefined, held === undefined];'],
-    ['captured-method',
-      'const box = { get list() { effects.push("read"); return [3]; } }; return box.list.at?.((effects.push("argument"), 0));'],
+    [
+      'stored-call',
+      'function get() { effects.push("call"); return globalThis; } let held; const value = (held = get().window?.self); return [value === undefined, held === undefined];',
+    ],
+    [
+      'captured-method',
+      'const box = { get list() { effects.push("read"); return [3]; } }; return box.list.at?.((effects.push("argument"), 0));',
+    ],
     ['sequence-method', 'const list = [3]; return (effects.push("receiver"), list).at?.((effects.push("argument"), 0));'],
-    ['captured-combined',
-      'const box = { get list() { effects.push("read"); return [[3]]; } }; return box.list.at?.((effects.push("argument"), 0)).includes(3);'],
+    [
+      'captured-combined',
+      'const box = { get list() { effects.push("read"); return [[3]]; } }; return box.list.at?.((effects.push("argument"), 0)).includes(3);',
+    ],
     ['sequence-combined', 'const list = [[3]]; return (effects.push("receiver"), list).at?.((effects.push("argument"), 0)).includes(3);'],
-    ['raw-combined',
-      'const box = { get list() { effects.push("read"); return { read() { effects.push("call"); return [3]; } }; } };'
-        + ' return box.list.read?.(effects.push("argument")).includes(3);'],
+    ['raw-combined', 'const box = { get list() { effects.push("read"); return { read() { effects.push("call"); return [3]; } }; } };'
+      + ' return box.list.read?.(effects.push("argument")).includes(3);'],
     ['iterator-read', 'return typeof (effects.push("prefix"), globalThis.self)[(effects.push("key"), Symbol.iterator)];'],
     ['partial-synth', 'return (({ from, extra = (effects.push("default"), 7) } = (effects.push("source"), Array)) => [from([3])[0], extra])();'],
   ]) for (const present of [false, true]) yield {
-    name: `guarded-receiver-effects/${ name }/${ present }`, strip: true, isolated: true,
+    name: `guarded-receiver-effects/${ name }/${ present }`,
+    strip: true,
+    isolated: true,
     code: `import { withWindowPresence } from ${ JSON.stringify(windowHost) };
       import { withTemporaryProperty } from ${ JSON.stringify(propertyHost) };
       export const effects = []; function read() { ${ body } }
@@ -26901,7 +28818,9 @@ function * generateGuardedReceiverEffects() {
 // Constructor landings keep root effects before key effects, including abrupt completion.
 function * generateOptionalConstructorEffects() {
   for (const shape of ['prefix', 'key', 'both']) for (const throwing of [false, true]) yield {
-    name: `optional-constructor-effects/${ shape }/${ throwing }`, strip: true, isolated: true,
+    name: `optional-constructor-effects/${ shape }/${ throwing }`,
+    strip: true,
+    isolated: true,
     code: `export const effects = [];
       function step(label) { effects.push(label); ${ throwing ? 'throw new RangeError();' : '' } }
       export const r = (() => { try {
@@ -26915,39 +28834,55 @@ function * generateOptionalConstructorEffects() {
     ['optional-call', '(effects.push("root"), globalThis)?.Map?.bind?.((effects.push("arg"), null))'],
     ['sealed-call', '((effects.push("root"), globalThis)?.Map?.bind)((effects.push("arg"), null))'],
     ['iterator-read', '(effects.push("root"), globalThis)?.Map?.[(effects.push("key"), Symbol.iterator)]'],
-  ]) yield { name: `optional-constructor-effects/${ shape }`, strip: true, isolated: true,
-    code: `export const effects = []; export const r = typeof ${ expression };` };
-  yield { name: 'optional-constructor-effects/iterator-call', strip: true, isolated: true,
+  ]) yield {
+    name: `optional-constructor-effects/${ shape }`,
+    strip: true,
+    isolated: true,
+    code: `export const effects = []; export const r = typeof ${ expression };`,
+  };
+  yield {
+    name: 'optional-constructor-effects/iterator-call',
+    strip: true,
+    isolated: true,
     code: `export const effects = []; export const r = (() => { try {
       return (effects.push("root"), globalThis)?.Map?.[Symbol.iterator]((effects.push("arg"), 0));
-    } catch (error) { return error.name; } })();` };
+    } catch (error) { return error.name; } })();`,
+  };
 }
 
 // Prior imports own their constructor and retained level defaults on every new pass.
 function * generateOwnedImportReceivers() {
   for (const alias of [false, true]) yield {
-    name: `owned-import-receivers/static/${ alias }`, strip: true, isolated: true,
+    name: `owned-import-receivers/static/${ alias }`,
+    strip: true,
+    isolated: true,
     code: `import I from '@core-js/pure/actual/iterator';
       ${ alias ? 'const C = I;' : '' }
       export const effects = [];
       export const r = typeof ${ alias ? 'C' : 'I' }[(effects.push('key'), 'range')];`,
   };
   for (const assignment of [false, true]) yield {
-    name: `owned-import-receivers/pattern/${ assignment }`, strip: true, isolated: true,
+    name: `owned-import-receivers/pattern/${ assignment }`,
+    strip: true,
+    isolated: true,
     code: `import R from '@core-js/pure/actual/global-this'; import C from '@core-js/pure/actual/set';
       ${ assignment ? 'let _unused, rest;' : '' }
       ${ assignment ? '(' : 'const ' }{ Map: { groupBy: _unused, ...rest } = C } = R${ assignment ? ')' : '' };
       export const r = typeof rest; export const effects = [];`,
   };
   for (const alias of [false, true]) yield {
-    name: `owned-import-receivers/prototype/${ alias }`, strip: true, isolated: true,
+    name: `owned-import-receivers/prototype/${ alias }`,
+    strip: true,
+    isolated: true,
     code: `import ${ alias ? 'C' : 'Map' } from '@core-js/pure/actual/map';
       ${ alias ? 'const Map = C;' : '' }
       export const effects = [];
       export const r = Map.prototype[(effects.push('key'), 'has')].call(new Map([[3, 7]]), 3);`,
   };
   for (const alias of [false, true]) yield {
-    name: `owned-import-receivers/prototype-key/${ alias }`, strip: true, isolated: true,
+    name: `owned-import-receivers/prototype-key/${ alias }`,
+    strip: true,
+    isolated: true,
     code: `import ${ alias ? 'C' : 'Map' } from '@core-js/pure/actual/map';
       ${ alias ? 'const Map = C;' : '' }
       const key = 'prototype'; export const effects = [];
@@ -26994,7 +28929,8 @@ function * generateDestructureCarrierHosts() {
         result.push(typeof from === 'function' ? from([index])[0] : -1);
       }
       return [result, typeof rest, Object.prototype.hasOwnProperty.call(rest, "from")];
-    })()`), strip: true,
+    })()`),
+    strip: true,
   };
   yield { ...snippet('destructure-carrier-hosts/sibling-memo', `(() => {
     const rows = [3, 7]; function makeRows() { log.push("make"); return rows; }
@@ -27008,14 +28944,16 @@ function * generateDestructureCarrierHosts() {
       function getRealm() { ${ prefix ? '' : 'log.push("call");' } return globalThis; }
       const { Array: { prototype: { flat }, isArray } } = ${ prefix ? '(log.push("init"), getRealm())' : 'getRealm()' };
       return [flat.call([[7]])[0], isArray([])];
-    })()`), strip: true,
+    })()`),
+    strip: true,
   };
   for (const active of [false, true]) yield {
     ...snippet(`destructure-carrier-hosts/sealed/${ active }`, `(() => {
       try { if (${ active }) var { from } = (globalThis.window?.self).Array;
         return typeof from;
       } catch (error) { return error.name; }
-    })()`), strip: true,
+    })()`),
+    strip: true,
   };
   yield { ...snippet('destructure-carrier-hosts/header-prefix', `(() => {
     const holder = { get box() { log.push("get"); return { A: Array }; } };
@@ -27182,7 +29120,9 @@ function * generateStaticFallbackPrefixes() {
     ['live-key', '(effects.push("prefix"), globalThis.window)?.self[(effects.push("key"), "WeakMap")].hasOwnProperty'],
     ['inner-guard', '(effects.push("before"), missingRealmPrefix, effects.push("after"), realm?.self)?.WeakMap.mode'],
   ]) for (const present of [false, true]) yield {
-    name: `static-fallback-prefix/${ name }/${ present }`, strip: true, isolated: true,
+    name: `static-fallback-prefix/${ name }/${ present }`,
+    strip: true,
+    isolated: true,
     code: `import { withWindowPresence } from ${ JSON.stringify(windowHost) };
       export const effects = [];
       export const r = withWindowPresence(${ present }, () => {
@@ -27200,7 +29140,9 @@ function * generateCallReceiverPrefixes() {
     ['throw', 'effects.push("first"), missingReceiverPrefix, effects.push("late"), read()'],
     ['argument', 'effects.push("first"), read([missingArgument])'],
   ]) yield {
-    name: `call-receiver-prefix/${ root }/${ name }`, strip: true, isolated: true,
+    name: `call-receiver-prefix/${ root }/${ name }`,
+    strip: true,
+    isolated: true,
     code: `import { withWindowPresence } from ${ JSON.stringify(windowHost) };
       export const effects = [];
       export const r = withWindowPresence(true, () => {
@@ -27221,7 +29163,8 @@ function * generateFoldedSequencePrefixes() {
     ['assignment', 'let M; ({ Map: M } = (missingPrefix, effects.push("late"), globalThis)); return typeof M;'],
     ['initialized', 'const ready = 1; return (ready, (0, globalThis.globalThis))?.Math.PI;'],
   ]) yield {
-    name: `folded-sequence-prefix/${ name }`, strip: true,
+    name: `folded-sequence-prefix/${ name }`,
+    strip: true,
     code: `export const effects = []; function read() { ${ body } }
       export let r; try { r = read(); } catch (error) { r = error.name; }`,
   };
@@ -27253,7 +29196,9 @@ function * generateBorrowedPrototypeReceivers() {
       ${ stored ? 'const has = C.prototype.has;' : '' }
       return [${ stored ? 'Reflect.apply(has, value, [key])' : 'C.prototype.has.call(value, key)' },
         ${ family }.prototype.has.call(value, key), value instanceof ${ family }, Map.groupBy([3], x => x).get(3)[0]];
-    })()`), strip: true, isolated: true,
+    })()`),
+    strip: true,
+    isolated: true,
   };
   // With the borrow disabled at runtime, an opaque consumer must see the same brand.
   for (const [name, result] of [
@@ -27313,7 +29258,9 @@ function * generateRealmReceiverObservations() {
     })()`, { rig });
   }
   for (const [shape, chain] of [
-    ['bare', 'a?.b.c'], ['non-null', 'a?.b!.c'], ['grouped', '(a?.b as { c: number[] }).c'],
+    ['bare', 'a?.b.c'],
+    ['non-null', 'a?.b!.c'],
+    ['grouped', '(a?.b as { c: number[] }).c'],
   ]) yield { ...snippet(`realm-receiver/typescript/${ shape }`, `(() => {
     function read(a: { b: { c: number[] } } | null) {
       try { return (${ chain } || 'fallback').at(0); } catch (error) { return error.name; }
@@ -27379,13 +29326,20 @@ function * generateRealmReceiverObservations() {
     try { ${ body } } catch (error) { return error.name; }
   })()`), isolated: true };
   for (const [shape, expression] of [
-    ['static', 'M.from([7])'], ['iterator-in', 'r.Symbol.iterator in []'],
-  ]) yield { name: `realm-receiver/import-identity/${ shape }`, strip: true, isolated: true,
+    ['static', 'M.from([7])'],
+    ['iterator-in', 'r.Symbol.iterator in []'],
+  ]) yield {
+    name: `realm-receiver/import-identity/${ shape }`,
+    strip: true,
+    isolated: true,
     code: `import P from '@core-js/pure/actual/promise';
       const opt = {}; let M, r; if (opt) { M = globalThis.Array; r = globalThis; }
-      export const rValue = opt === P ? 'skip' : ${ expression }; export { rValue as r }; export const effects = [];` };
+      export const rValue = opt === P ? 'skip' : ${ expression }; export { rValue as r }; export const effects = [];`,
+  };
   yield {
-    name: 'realm-receiver/import-identity/remaining-constructor', strip: true, isolated: true,
+    name: 'realm-receiver/import-identity/remaining-constructor',
+    strip: true,
+    isolated: true,
     code: `import M from '@core-js/pure/actual/map/constructor';
       function group(chooseMap) {
         let C;
@@ -27401,14 +29355,17 @@ function * generateRealmReceiverObservations() {
 function * generateReachingWritePositions() {
   for (const kind of ['async function', 'function*', 'async function*', 'function']) {
     const ordinary = kind === 'function';
-    yield { name: `write-position/annex-b/${ kind }`, sourceType: 'script', strip: true,
+    yield {
+      name: `write-position/annex-b/${ kind }`,
+      sourceType: 'script',
+      strip: true,
       code: `function read() { { ${ kind } Map() {} ${ ordinary ? 'Map.groupBy = () => 9;' : '' } }
         return ${ ordinary ? 'Map.groupBy()' : 'Map.groupBy([7], x => x).get(7)[0]' }; }
-        module.exports = { r: read(), effects: [] };` };
+        module.exports = { r: read(), effects: [] };`,
+    };
   }
   for (const local of ['var C;', 'function C() {}', '']) {
-    yield { name: `write-position/default/${ local || 'plain' }`, strip: true,
-      code: `export const effects = []; let C = Array;
+    yield { name: `write-position/default/${ local || 'plain' }`, strip: true, code: `export const effects = []; let C = Array;
         function install(value = (C = { from(xs) { effects.push(xs[0]); return [19]; } })) { ${ local } }
         install(); export const r = C.from([8])[0];` };
   }
@@ -27416,28 +29373,35 @@ function * generateReachingWritePositions() {
     const alternate = shadow ? '{ let C; C = Array; }' : 'C = Array;';
     const branch = construct === 'if' ? `if (flag) C = Array; else ${ alternate }`
       : `switch (flag) { case true: C = Array; break; default: ${ alternate } }`;
-    yield { name: `write-position/${ construct }/shadow-${ shadow }`,
+    yield {
+      name: `write-position/${ construct }/shadow-${ shadow }`,
       code: `function read(flag) { let C = { from() { return 7; } }; ${ branch } return C.from([3]); }
-        export const r = [read(false), read(true)]; export const effects = [];` };
+        export const r = [read(false), read(true)]; export const effects = [];`,
+    };
   }
   for (const [shape, setup, value, change] of [
     ['constant', 'const selected = Array;', 'selected', ''],
     ['binding', 'let selected = Array;', 'selected', 'selected = custom;'],
     ['member', 'const box = { selected: Array };', 'box.selected', 'box.selected = custom;'],
     ['key', 'const box = { yes: Array, no: custom }; let key = "yes";', 'box[key]', 'key = "no";'],
-  ]) yield { name: `write-position/branch-value/${ shape }`,
-    code: `export const effects = []; function read(flag) {
+  ]) yield { name: `write-position/branch-value/${ shape }`, code: `export const effects = []; function read(flag) {
       const custom = { from() { effects.push("custom"); return 7; } }; ${ setup }
       let C; if (flag) C = ${ value }; else { ${ change } C = ${ value }; } return C.from([3]);
     } export const r = [read(false), read(true)];` };
   for (const write of ['for (xs of ["xNaNy"]) {}', 'for ([xs] of [["xNaNy"]]) {}', 'for (xs in { xNaNy: 0 }) {}', 'xs = "xNaNy";']) {
-    yield { name: `write-position/argument/${ write }`, strip: true,
-      code: `let xs = [123]; export const r = (() => xs.includes(NaN))((() => { ${ write } })()); export const effects = [];` };
+    yield {
+      name: `write-position/argument/${ write }`,
+      strip: true,
+      code: `let xs = [123]; export const r = (() => xs.includes(NaN))((() => { ${ write } })()); export const effects = [];`,
+    };
   }
   for (const source of ['const o = { [await 0]() {} };', 'class C { [await 0]() {} }', 'await 0;']) {
-    yield { name: `write-position/suspension/${ source }`, strip: true,
+    yield {
+      name: `write-position/suspension/${ source }`,
+      strip: true,
       code: `let x = [7]; async function read() { if (Array.isArray(x)) { ${ source } return x.at(0); } }
-        const running = read(); x = "abc"; export const r = await running; export const effects = [];` };
+        const running = read(); x = "abc"; export const r = await running; export const effects = [];`,
+    };
   }
   for (const [shape, setup, operand] of [
     ['class-reassignment', 'class Box { static C = Object; } if (choose()) Box = { C: Map };', 'Box.C'],
@@ -27447,106 +29411,151 @@ function * generateReachingWritePositions() {
     ['helper-slot', 'function fill(box) { if (box) box.C = Map; } function read() { const box = { C: Object }; fill(box); const { C: { groupBy } } = box; return groupBy; }', null],
     ['numeric-key', 'const offset = 1; const box = { 3: Map, 12: Object };', 'box[offset + 2]'],
     ['string-key', 'const offset = "1"; const box = { 3: Object, 12: Map };', 'box[offset + 2]'],
-  ]) yield { name: `write-position/static-slot/${ shape }`,
-    code: `function choose() { return JSON.parse("true"); } ${ setup }
+  ]) yield { name: `write-position/static-slot/${ shape }`, code: `function choose() { return JSON.parse("true"); } ${ setup }
       const group = ${ operand ? `${ operand }.groupBy` : 'read()' };
       export const r = group([7], x => x).get(7)[0]; export const effects = [];` };
   for (const call of ['fill(box)', 'fill(...[box])', 'fill.apply(null, [box])']) {
-    yield { name: `write-position/conditional-helper/${ call }`,
-      code: `function fill(box) { if (box) box.C = Map; } function read(flag) {
+    yield { name: `write-position/conditional-helper/${ call }`, code: `function fill(box) { if (box) box.C = Map; } function read(flag) {
         const box = { C: Object }; if (flag) ${ call }; const { C: { groupBy } } = box;
         const result = groupBy([7], Boolean); return flag ? result.get(true)[0] : result.true[0];
       } export const r = [read(false), read(true)]; export const effects = [];` };
   }
-  yield { name: 'write-position/conditional-helper/next-iteration',
+  yield {
+    name: 'write-position/conditional-helper/next-iteration',
     code: `function fill(box) { if (box) box.C = Map; } const box = { C: Object }, result = [];
       for (let i = 0; i < 2; i++) { const { C: { groupBy } } = box; const groups = groupBy([7], Boolean);
         result.push(i ? groups.get(true)[0] : groups.true[0]); if (!i) fill(box); }
-      export const r = result; export const effects = [];` };
-  for (const operator of ['||=', '??=']) yield { name: `write-position/logical-mutation/${ operator }`, isolated: true,
+      export const r = result; export const effects = [];`,
+  };
+  for (const operator of ['||=', '??=']) yield {
+    name: `write-position/logical-mutation/${ operator }`,
+    isolated: true,
     code: `export const effects = []; let C = Array;
       (C ${ operator } Object).from = () => { effects.push("called"); return [9]; };
-      export const r = Array.from([1])[0];` };
-  yield { name: 'write-position/mutation-rhs-scope', isolated: true,
+      export const r = Array.from([1])[0];`,
+  };
+  yield {
+    name: 'write-position/mutation-rhs-scope',
+    isolated: true,
     code: `export const effects = []; let target = Object; if (JSON.parse("true")) { const C = Map; target = C; }
-      target.groupBy = () => { effects.push("called"); return 9; }; export const r = Map.groupBy([7], Boolean);` };
+      target.groupBy = () => { effects.push("called"); return 9; }; export const r = Map.groupBy([7], Boolean);`,
+  };
   for (const count of [2, 66]) for (const flag of [false, true]) {
     const writes = Array.from({ length: count }, (unused, i) => {
       const [test, value] = i % 2 === 0 ? ['!flag', 'Object'] : ['flag', 'Map'];
       return `if (${ test }) { const Local = ${ value }; target = Local; }`;
     }).join('\n');
-    yield { name: `write-position/mutation-scope/${ count }/${ flag }`, isolated: true,
+    yield {
+      name: `write-position/mutation-scope/${ count }/${ flag }`,
+      isolated: true,
       code: `const flag = JSON.parse("${ flag }"); let target; ${ writes }
         target.groupBy = () => 19; export const r = flag ? Map.groupBy([7], Boolean) : Object.groupBy([7], Boolean);
-        export const effects = [];` };
+        export const effects = [];`,
+    };
   }
-  yield { name: 'write-position/destructured-key', strip: true,
+  yield {
+    name: 'write-position/destructured-key',
+    strip: true,
     code: `const key = "groups"; const { [key]: C } = { groups: Map, rows: Object };
       function read() { const key = "rows"; return C.groupBy([7], Boolean).get(true)[0]; }
-      export const r = read(); export const effects = [];` };
+      export const r = read(); export const effects = [];`,
+  };
   for (const access of ['return Array[key()]("ab");', 'const { [key()]: fn } = Array; return fn("ab");']) {
-    yield { name: `write-position/key-return/${ access }`, strip: true,
+    yield {
+      name: `write-position/key-return/${ access }`,
+      strip: true,
       code: `const k = "from"; const key = () => k; function read() { const k = "of"; ${ access } }
-        export const r = read(); export const effects = [];` };
+        export const r = read(); export const effects = [];`,
+    };
   }
-  yield { name: 'write-position/switch/lexical-discriminant', strip: true,
-    code: `function read() {
+  yield { name: 'write-position/switch/lexical-discriminant', strip: true, code: `function read() {
       switch (typeof Map.groupBy) { case 'function': const Map = { None: 0 }; return Map.None; default: return -1; }
     } export const r = read(); export const effects = [];` };
   for (const [shape, cases] of [
     ['earlier-test', 'case (x = [8], "number"): return 1; case "object": return 2; default: return x.at(0);'],
     ['later-test', 'default: return x.at(0); case (x = [8], "number"): return 1; case "object": return 2;'],
     ['fallthrough', 'case "string": x = [8]; default: return x.at(0);'],
-  ]) yield { name: `write-position/switch/${ shape }`, ts: true, strip: true,
+  ]) yield {
+    name: `write-position/switch/${ shape }`,
+    ts: true,
+    strip: true,
     code: `function read(x: string | number[]) { switch (typeof x) { ${ cases } } }
-      export const r = read("s"); export const effects = [];` };
+      export const r = read("s"); export const effects = [];`,
+  };
   for (const [shape, expression] of [
     ['first', 'slot = (slot = "inner", [7]);'],
     ['last', 'slot = "inner"; slot = [7];'],
     ['nested-body', '(() => { slot = [7]; })(); slot = "done";'],
     ['argument-before-body', '(() => { slot = [7]; })(slot = "argument");'],
   ]) {
-    yield { name: `write-position/iife/${ shape }`, strip: true,
-      code: `let slot = "initial"; (() => { ${ expression } })(); export const r = slot.at(0); export const effects = [];` };
+    yield {
+      name: `write-position/iife/${ shape }`,
+      strip: true,
+      code: `let slot = "initial"; (() => { ${ expression } })(); export const r = slot.at(0); export const effects = [];`,
+    };
   }
-  for (const operator of ['&&=', '||=', '??=']) yield { name: `write-position/logical-branch/${ operator }`, isolated: true,
+  for (const operator of ['&&=', '||=', '??=']) yield {
+    name: `write-position/logical-branch/${ operator }`,
+    isolated: true,
     code: `let owner = Map; (owner ${ operator } Array).from = () => [9];
-      export const r = [Array.from([1])[0], typeof Map.from === 'function' && Map.from()[0]]; export const effects = [];` };
+      export const r = [Array.from([1])[0], typeof Map.from === 'function' && Map.from()[0]]; export const effects = [];`,
+  };
   for (const [kind, setup, key, slots] of [
     ['enum', 'enum Key { Offset = 1 }', 'Key.Offset + 2', '3: Map, 12: Object'],
     ['undefined', 'let key;', 'key + 2', 'NaN: Map, undefined2: Object'],
-  ]) yield { name: `write-position/static-slot/plus-${ kind }`, ts: kind === 'enum',
+  ]) yield {
+    name: `write-position/static-slot/plus-${ kind }`,
+    ts: kind === 'enum',
     code: `${ setup } const box = { ${ slots } }; export const r = box[${ key }].groupBy([7], Boolean).get(true)[0];
-      export const effects = [];` };
-  yield { name: 'write-position/static-slot/numeric-and-string', strip: true,
+      export const effects = [];`,
+  };
+  yield {
+    name: 'write-position/static-slot/numeric-and-string',
+    strip: true,
     code: `const n = 1, s = '1'; const box = { 3: Map, 12: Object };
       export const r = [box[n + 2].groupBy([8], Boolean).get(true)[0], box[s + 2].groupBy([7], Boolean).true[0]];
-      export const effects = [];` };
-  yield { name: 'write-position/class-field/numeric-addition', strip: true,
-    code: `class Box { static [1 + 2] = Map; static 12 = Object; }
+      export const effects = [];`,
+  };
+  yield { name: 'write-position/class-field/numeric-addition', strip: true, code: `class Box { static [1 + 2] = Map; static 12 = Object; }
       export const r = Box[3].groupBy([7], Boolean).get(true)[0]; export const effects = [];` };
-  yield { name: 'write-position/destructure/default-after-rhs', strip: true,
+  yield {
+    name: 'write-position/destructure/default-after-rhs',
+    strip: true,
     code: `const box = { f: [7], m() { return this.f.at(0); } }; let value;
-      [value = box.m()] = (box.f = "str", []); export const r = value; export const effects = [];` };
-  yield { name: 'write-position/closure/calls-between-writes', strip: true,
+      [value = box.m()] = (box.f = "str", []); export const r = value; export const effects = [];`,
+  };
+  yield {
+    name: 'write-position/closure/calls-between-writes',
+    strip: true,
     code: `let C = Array; const first = read(); C = Int16Array; const second = read(); C = Math;
       function read() { return C.of(7); }
-      export const r = [Array.isArray(first), second instanceof Int16Array, second[0]]; export const effects = [];` };
-  yield { name: 'write-position/closure/class-initialization',
+      export const r = [Array.isArray(first), second instanceof Int16Array, second[0]]; export const effects = [];`,
+  };
+  yield {
+    name: 'write-position/closure/class-initialization',
     code: `let C = Set; function define() { return class { static v = (C = Array); [(C = Iterator, "x")] = 1; }; }
-      define(); const later = () => C.from([7])[0]; define(); export const r = later(); export const effects = [];` };
-  yield { name: 'write-position/closure/symbol-scope', strip: true,
+      define(); const later = () => C.from([7])[0]; define(); export const r = later(); export const effects = [];`,
+  };
+  yield {
+    name: 'write-position/closure/symbol-scope',
+    strip: true,
     code: `function inside() { const { iterator: local = 0 } = Symbol; return typeof [][local]; }
       function outside() { try { return typeof [][local]; } catch (error) { return error.name; } }
-      export const r = [inside(), outside()]; export const effects = [];` };
-  yield { name: 'write-position/enum/patched-key', ts: true, strip: true,
+      export const r = [inside(), outside()]; export const effects = [];`,
+  };
+  yield {
+    name: 'write-position/enum/patched-key',
+    ts: true,
+    strip: true,
     code: `enum Patched { KEY = "map" } (Patched as any).KEY = "filter";
-      export const r = [[1, 2, 3]].flat?.()[Patched.KEY](x => x > 1); export const effects = [];` };
+      export const r = [[1, 2, 3]].flat?.()[Patched.KEY](x => x > 1); export const effects = [];`,
+  };
   for (const [key, invocation] of [
-    ['apply', 'alias.apply(null, [box])'], ['call', 'alias.call(null, box)'], ['bind', 'alias.bind(null, box)()'],
+    ['apply', 'alias.apply(null, [box])'],
+    ['call', 'alias.call(null, box)'],
+    ['bind', 'alias.bind(null, box)()'],
   ]) {
-    yield { name: `write-position/conditional-helper/own-${ key }`, strip: true, isolated: true,
-      code: `function read(override) {
+    yield { name: `write-position/conditional-helper/own-${ key }`, strip: true, isolated: true, code: `function read(override) {
         function fill(target) { target.C = Map; }
         const alias = fill;
         if (override) fill.${ key } = () => () => {};
@@ -27556,7 +29565,10 @@ function * generateReachingWritePositions() {
         return override ? groups.true[0] : groups.get(true)[0];
       } export const r = [read(true), read(false)]; export const effects = [];` };
   }
-  yield { name: 'write-position/conditional-helper/stored-bind', strip: true, isolated: true,
+  yield {
+    name: 'write-position/conditional-helper/stored-bind',
+    strip: true,
+    isolated: true,
     code: `function fill(target) { target.C = Map; }
       function read(run) {
         const box = { C: Object }, bound = fill.bind(null, box);
@@ -27564,9 +29576,9 @@ function * generateReachingWritePositions() {
         const { C: { groupBy } } = box;
         const groups = groupBy([7], Boolean);
         return run ? groups.get(true)[0] : groups.true[0];
-      } export const r = [read(false), read(true)]; export const effects = [];` };
-  yield { name: 'write-position/conditional-helper/invoker-before-argument', strip: true, isolated: true,
-    code: `export const effects = [];
+      } export const r = [read(false), read(true)]; export const effects = [];`,
+  };
+  yield { name: 'write-position/conditional-helper/invoker-before-argument', strip: true, isolated: true, code: `export const effects = [];
       function fill(box) { box.C = Map; }
       const box = { C: Object };
       fill.apply(null, [(fill.apply = () => effects.push('late'), effects.push('arg'), box)]);
@@ -27576,7 +29588,10 @@ function * generateReachingWritePositions() {
 
 function * generateBoundSlotWritePositions() {
   for (const afterCapture of [false, true]) {
-    yield { name: `write-position/bound-slot/${ afterCapture ? 'after' : 'before' }-capture`, strip: true, isolated: true,
+    yield {
+      name: `write-position/bound-slot/${ afterCapture ? 'after' : 'before' }-capture`,
+      strip: true,
+      isolated: true,
       code: `function fill(target) { target.C = Map; }
         const box = { C: Object };
         const held = fill.bind(null, box);
@@ -27584,10 +29599,10 @@ function * generateBoundSlotWritePositions() {
         const { C: { groupBy } } = box;
         ${ afterCapture ? 'held();' : '' }
         const groups = groupBy([7], Boolean);
-        export const r = ${ afterCapture ? 'groups.true[0]' : 'groups.get(true)[0]' }; export const effects = [];` };
+        export const r = ${ afterCapture ? 'groups.true[0]' : 'groups.get(true)[0]' }; export const effects = [];`,
+    };
   }
-  yield { name: 'write-position/bound-slot/own-bind-writes-before-call', strip: true, isolated: true,
-    code: `function read(override) {
+  yield { name: 'write-position/bound-slot/own-bind-writes-before-call', strip: true, isolated: true, code: `function read(override) {
         function fill(target) { target.C = Map; }
         const box = { C: Map };
         if (override) fill.bind = (receiver, target) => { target.C = Object; return () => {}; };
@@ -27599,7 +29614,10 @@ function * generateBoundSlotWritePositions() {
       } export const r = [read(false), read(true)]; export const effects = [];` };
   for (const bound of [false, true]) for (const initial of ['Object', 'Map']) {
     const objectFirst = initial === 'Object';
-    yield { name: `write-position/bound-slot/closure-${ initial }-across-${ bound ? 'bound' : 'direct' }-write`, strip: true, isolated: true,
+    yield {
+      name: `write-position/bound-slot/closure-${ initial }-across-${ bound ? 'bound' : 'direct' }-write`,
+      strip: true,
+      isolated: true,
       code: `function fill(target) { target.C = ${ objectFirst ? 'Map' : 'Object' }; }
         const box = { C: ${ initial } };
         ${ bound ? 'const held = fill.bind(null, box);' : '' }
@@ -27608,21 +29626,30 @@ function * generateBoundSlotWritePositions() {
         ${ bound ? 'held()' : 'fill(box)' };
         const after = capture();
         export const r = [before([7], Boolean).${ objectFirst ? 'true' : 'get(true)' }[0], after([8], Boolean).${ objectFirst ? 'get(true)' : 'true' }[0]];
-        export const effects = [];` };
+        export const effects = [];`,
+    };
   }
-  yield { name: 'write-position/bound-slot/closure-with-unused-writer', strip: true, isolated: true,
+  yield {
+    name: 'write-position/bound-slot/closure-with-unused-writer',
+    strip: true,
+    isolated: true,
     code: `function fill(target) { target.C = Map; }
       const box = { C: Object };
       const held = fill.bind(null, box);
       const capture = () => box.C.groupBy;
       void held;
-      export const r = capture()([3], Boolean).true[0]; export const effects = [];` };
-  yield { name: 'write-position/bound-slot/optional-closure-after-null-write', strip: true, isolated: true,
+      export const r = capture()([3], Boolean).true[0]; export const effects = [];`,
+  };
+  yield {
+    name: 'write-position/bound-slot/optional-closure-after-null-write',
+    strip: true,
+    isolated: true,
     code: `function clear(target) { target.C = null; }
       const box = { C: Object };
       const capture = () => box.C?.groupBy;
       const before = capture(); clear(box);
-      export const r = [before([9], Boolean).true[0], capture() === undefined]; export const effects = [];` };
+      export const r = [before([9], Boolean).true[0], capture() === undefined]; export const effects = [];`,
+  };
 }
 
 function * generateMembershipOperands() {
@@ -27717,8 +29744,10 @@ function * generateArrayPatternReads() {
     return { name: `array-pattern-read/${ name }`, strip: true, code: `export const effects = [];\nexport const r = ${ expression };` };
   }
   for (const parameter of ['...{ at }', '[head, ...{ at }] = [1, 2]']) {
-    yield row(`rest/${ parameter.startsWith('...') ? 'arguments' : 'default' }`,
-      `(function (${ parameter }) { return at.call([7], -1); })()`);
+    yield row(
+      `rest/${ parameter.startsWith('...') ? 'arguments' : 'default' }`,
+      `(function (${ parameter }) { return at.call([7], -1); })()`,
+    );
   }
   yield row('rest/loop', '(() => { for (const [head, ...{ at }] of [[1, 2]]) return at.call([7], -1); })()');
   yield row('rest/written', `(() => {
@@ -27916,13 +29945,22 @@ function * generatePriorOutputReads() {
   for (const flag of [false, true]) {
     for (const [name, imports, body] of [
       ['nested-argument', '', `const C = ${ flag } ? Array : { from: x => x }; const r = C.from(Object.fromEntries([['x', 2]]));`],
-      ['different-static', "import fromArray from '@core-js/pure/actual/array/from';",
-        `const C = ${ flag } ? Array : Object; const r = C === Array ? fromArray([1]) : C.fromEntries([['x', 2]]);`],
-      ['supplied-default', "import PureMap from '@core-js/pure/actual/map';",
-        `function read({ groupBy } = PureMap) { return groupBy([7], String); } const r = ${ flag } ? read().get('7') : read(Object)['7'];`],
-      ['compared-container', "import PureMap from '@core-js/pure/actual/map';",
+      [
+        'different-static',
+        "import fromArray from '@core-js/pure/actual/array/from';",
+        `const C = ${ flag } ? Array : Object; const r = C === Array ? fromArray([1]) : C.fromEntries([['x', 2]]);`,
+      ],
+      [
+        'supplied-default',
+        "import PureMap from '@core-js/pure/actual/map';",
+        `function read({ groupBy } = PureMap) { return groupBy([7], String); } const r = ${ flag } ? read().get('7') : read(Object)['7'];`,
+      ],
+      [
+        'compared-container',
+        "import PureMap from '@core-js/pure/actual/map';",
         `const box = { C: Object }; function read(other) { const { groupBy } = other === box ? PureMap : box.C; return groupBy([7], String); }
-        const r = ${ flag } ? read(box).get('7') : read({})['7'];`],
+        const r = ${ flag } ? read(box).get('7') : read({})['7'];`,
+      ],
     ]) yield { name: `prior-output-reads/${ name }/${ flag }`, isolated: true, strip: true, code: `${ imports }\n${ body }\nexport { r }; export const effects = [];` };
   }
 }
@@ -27972,84 +30010,127 @@ function * generateSettledReceivers() {
     const setup = source === 'object' ? 'const task = { then(done) { effects.push(1); done([7]); } };'
       : source === 'array' ? 'const task = []; task.then = done => { effects.push(1); done("xy"); };'
       : 'class Task { then(done) { effects.push(1); done([9]); } } const task = new Task();';
-    yield { name: `settled-receivers/${ name }/${ source }`, strip: true,
-      code: `export const effects = []; ${ setup } const value = ${ expression }; export const r = ${ name === 'sync-iterator' ? 'value' : 'value.at(0)' };` };
+    yield {
+      name: `settled-receivers/${ name }/${ source }`,
+      strip: true,
+      code: `export const effects = []; ${ setup } const value = ${ expression }; export const r = ${ name === 'sync-iterator' ? 'value' : 'value.at(0)' };`,
+    };
   }
   for (const [name, expression] of [
     ['member', 'Promise.reject(0).then(() => [1], handlers.no)'],
     ['spread', 'Promise.reject(0).then(...[() => [1], handlers.no])'],
-  ]) yield { name: `settled-receivers/handler/${ name }`, strip: true,
-    code: `export const effects = []; const handlers = { no: () => "x" }; export const r = (await ${ expression }).at(0);` };
+  ]) yield {
+    name: `settled-receivers/handler/${ name }`,
+    strip: true,
+    code: `export const effects = []; const handlers = { no: () => "x" }; export const r = (await ${ expression }).at(0);`,
+  };
   for (const [name, setup, value] of [
     ['quoted-then', 'const task = { "then": done => done("xy") };', 'await task'],
     ['returned-then', 'const task = []; task.then = done => done("xy"); function get() { return task; }', 'await get()'],
-    ['untyped-mapper', 'const make = () => Object.assign([7], { then(done) { effects.push(1); done("xy"); } });',
-      '(await Array.fromAsync([0], make))[0]'],
+    [
+      'untyped-mapper',
+      'const make = () => Object.assign([7], { then(done) { effects.push(1); done("xy"); } });',
+      '(await Array.fromAsync([0], make))[0]',
+    ],
     ['promised-mapper', '', '(await Array.fromAsync([1], async () => "xy"))[0]'],
-  ]) yield { name: `settled-receivers/${ name }`, strip: true,
-    code: `export const effects = []; ${ setup } export const r = (${ value }).at(1);` };
+  ]) yield {
+    name: `settled-receivers/${ name }`,
+    strip: true,
+    code: `export const effects = []; ${ setup } export const r = (${ value }).at(1);`,
+  };
   for (const [name, expression] of [
     // Node 22 lacks Promise.try. Await the same thenable in the native reference on that host.
     ['try', 'typeof Promise.try === "function" ? await Promise.try<Job, []>(make) : await make()'],
     ['mapper', '(await Array.fromAsync([0], make))[0]'],
-  ]) yield { name: `settled-receivers/annotated-callback/${ name }`, strip: true, ts: true,
+  ]) yield {
+    name: `settled-receivers/annotated-callback/${ name }`,
+    strip: true,
+    ts: true,
     code: `export const effects = []; interface Job extends Array<number> { then(done: (s: string) => void): void }
       const make = (): Job => Object.assign([2], { then(done) { effects.push(3); done("xy"); } });
-      export const r = (${ expression }).at(0);` };
+      export const r = (${ expression }).at(0);`,
+  };
   for (const [name, write] of [
-    ['initial', ''], ['written', 'box.C = Map;'], ['taken', 'if (flag) box.C = Map;'], ['untaken', 'if (!flag) box.C = Map;'],
-  ]) yield { name: `settled-receivers/head-source/${ name }`, strip: true,
+    ['initial', ''],
+    ['written', 'box.C = Map;'],
+    ['taken', 'if (flag) box.C = Map;'],
+    ['untaken', 'if (!flag) box.C = Map;'],
+  ]) yield {
+    name: `settled-receivers/head-source/${ name }`,
+    strip: true,
     code: `export const effects = []; const box = { C: Array }; const flag = true; ${ write }
-      export let r; for (const { of, groupBy } of [box.C]) r = [typeof of, typeof groupBy];` };
+      export let r; for (const { of, groupBy } of [box.C]) r = [typeof of, typeof groupBy];`,
+  };
   for (const [name, write] of [['definite', 'box.C = Array;'], ['selected', 'if (flag) box.C = flag ? Array : Map;']]) {
-    yield { name: `settled-receivers/head-source/written-${ name }`, strip: true,
+    yield {
+      name: `settled-receivers/head-source/written-${ name }`,
+      strip: true,
       code: `export const effects = [], r = []; for (const flag of [false, true]) { const box = { C: Map }; ${ write }
-        for (const { of, groupBy } of [box.C]) r.push(of ? of(3) : groupBy([5], x => x).get(5)); }` };
+        for (const { of, groupBy } of [box.C]) r.push(of ? of(3) : groupBy([5], x => x).get(5)); }`,
+    };
   }
-  yield { name: 'settled-receivers/head-source/reentered', strip: true,
-    code: `export const effects = [], r = []; const box = { C: Map };
+  yield { name: 'settled-receivers/head-source/reentered', strip: true, code: `export const effects = [], r = []; const box = { C: Map };
       for (const flag of [false, true]) {
         if (flag) box.C = Array;
         for (const { of, groupBy } of [box.C]) r.push(flag ? of(9) : groupBy([3], x => x).get(3));
       }` };
-  for (const method of ['values', 'slice']) yield { name: `settled-receivers/sync-iterator/${ method }`, strip: true,
+  for (const method of ['values', 'slice']) yield {
+    name: `settled-receivers/sync-iterator/${ method }`,
+    strip: true,
     code: `export const effects = []; const item = Object.assign([17], { then(ok) { effects.push(1); ok("xy"); } });
-      export let r; for await (const value of [item].${ method }()) r = value.at(-1);` };
-  yield { name: 'settled-receivers/sync-iterator/later-write', strip: true,
+      export let r; for await (const value of [item].${ method }()) r = value.at(-1);`,
+  };
+  yield {
+    name: 'settled-receivers/sync-iterator/later-write',
+    strip: true,
     code: `export const effects = []; const leaf = [17]; const items = [leaf].values();
       leaf.then = ok => { effects.push(1); ok("xy"); };
-      export let r; for await (const value of items) r = value.at(-1);` };
-  yield { name: 'settled-receivers/sync-iterator/write-after-element-capture', strip: true,
+      export let r; for await (const value of items) r = value.at(-1);`,
+  };
+  yield {
+    name: 'settled-receivers/sync-iterator/write-after-element-capture',
+    strip: true,
     code: `export const effects = []; const leaf = [17]; const source = [leaf]; const alias = leaf;
       alias.then = ok => { effects.push(1); ok("xy"); };
-      export let r; for await (const value of source.values()) r = value.at(-1);` };
-  yield { name: 'settled-receivers/head-source/custom', strip: true,
-    code: `export const effects = []; const box = { C: Array };
+      export let r; for await (const value of source.values()) r = value.at(-1);`,
+  };
+  yield { name: 'settled-receivers/head-source/custom', strip: true, code: `export const effects = []; const box = { C: Array };
       const other = { get of() { effects.push(this === other); return 9; }, get groupBy() { effects.push(2); return 3; } };
       if (Math) box.C = other;
       export let r; for (const { of, groupBy } of [box.C]) r = [of, groupBy];` };
   for (const [name, pattern, value] of [['slot', 'v', '"xy"'], ['pattern', '[v]', '["xy"]']]) {
-    yield { name: `settled-receivers/replaced-protocol/${ name }`, ts: true, strip: true,
+    yield {
+      name: `settled-receivers/replaced-protocol/${ name }`,
+      ts: true,
+      strip: true,
       code: `export const effects = []; const xs: number[][] = [[1]];
         Object.defineProperty(xs, Symbol.asyncIterator, { value: async function* () { effects.push(1); yield ${ value }; } });
-        export let r; for await (const ${ pattern } of xs) r = v.at(0);` };
+        export let r; for await (const ${ pattern } of xs) r = v.at(0);`,
+    };
   }
-  yield { name: 'settled-receivers/sync-iterator/fulfilled-property', strip: true,
-    code: `export const effects = []; export let r;
+  yield { name: 'settled-receivers/sync-iterator/fulfilled-property', strip: true, code: `export const effects = []; export let r;
       for await (const { value } of [{ value: [1], then(resolve) { effects.push(1); resolve({ value: "xy" }); } }]) r = value.at(0);` };
   // The global then is removed before the module finishes evaluating.
-  yield { name: 'settled-receivers/realm', isolated: true, strip: true,
+  yield {
+    name: 'settled-receivers/realm',
+    isolated: true,
+    strip: true,
     code: 'export const effects = []; globalThis.then = done => done({ Array: { of: () => 19 } }); '
-      + 'const make = () => globalThis; export let r; try { r = (await make()).Array.of(1); } finally { delete globalThis.then; }' };
+      + 'const make = () => globalThis; export let r; try { r = (await make()).Array.of(1); } finally { delete globalThis.then; }',
+  };
   for (const [name, head, receiver] of [['pattern', '{ items }', 'items'], ['member', 'row', 'row.items']]) {
-    yield { name: `settled-receivers/declared-promise/${ name }`, ts: true, strip: true,
+    yield {
+      name: `settled-receivers/declared-promise/${ name }`,
+      ts: true,
+      strip: true,
       code: `export const effects = []; const value = Object.assign(Promise.resolve({ items: [7] }), { items: 'abc' });
         const rows = { [Symbol.asyncIterator]() { return { async next() { effects.push(1); return { done: false, value }; } }; } };
         async function read(source: AsyncIterable<Promise<{ items: number[] }>>) {
           for await (const ${ head } of source) return ${ receiver }.at(-1);
         }
         async function* settled() { yield value; }
-        export const r = [await read(rows), await read(settled())];` };
+        export const r = [await read(rows), await read(settled())];`,
+    };
   }
 }
 
@@ -28510,8 +30591,7 @@ export function * generate() {
   yield * generateMirrorRetainedReads();
   yield * generateLocalValueAvailability();
   for (const middle of ['Map', 'null', 'pick ? Map : null']) for (const primer of ['before', 'after']) {
-    yield { name: `guard-reader-order/${ middle }/${ primer }`, strip: true,
-      code: `export const effects = [];
+    yield { name: `guard-reader-order/${ middle }/${ primer }`, strip: true, code: `export const effects = [];
         const other = { of(value) { effects.push(this === other ? 'this' : 'lost receiver'); return [value + 1]; } };
         function read(pick) {
           let a = Object, b = ${ middle }, c = Array;
@@ -28536,8 +30616,7 @@ export function * generate() {
   yield * generatePhaseTargetOrder();
   // Primitive/instance guards stay open, while their cyclic writes can change the receiver's family.
   for (const middle of ['[1]', '""', 'pick ? [1] : ""']) for (const primer of ['before', 'after']) {
-    yield { name: `open-guard-reader-order/${ middle }/${ primer }`, strip: true,
-      code: `export const effects = [];
+    yield { name: `open-guard-reader-order/${ middle }/${ primer }`, strip: true, code: `export const effects = [];
         function read(pick) {
           let a = [], b = ${ middle }, c = [7];
           if (!b) if (!c) a = (effects.push('a'), ['unused']);
@@ -28554,20 +30633,24 @@ export function * generate() {
   for (const [name, setup, expression] of [
     ['alias', 'function Factory() { return Array; } const Alias = Factory;', 'new Alias()'],
     ['native-name-shadow', 'function Int32Array() { return Array; }', 'new Int32Array(1)'],
-  ]) yield mutationSnippet(`constructed-mutation-receiver/${ name }`,
+  ]) yield mutationSnippet(
+    `constructed-mutation-receiver/${ name }`,
     `(() => { const descriptor = _nativeObject.getOwnPropertyDescriptor(Array, "from");
       const patched = () => "patched"; ${ setup }
       try { const held = ${ expression }; held.from = patched; return Array.from([1]); }
-      finally { restoreProperty(Array, "from", descriptor); } })()`);
+      finally { restoreProperty(Array, "from", descriptor); } })()`,
+  );
   // A mutation follows the alias's captured receiver, not a later write or a use-site shadow.
   for (const written of [false, true]) for (const shadowed of [false, true]) {
-    yield mutationSnippet(`captured-mutation-receiver/${ written }/${ shadowed }`,
+    yield mutationSnippet(
+      `captured-mutation-receiver/${ written }/${ shadowed }`,
       `(() => { const descriptor = _nativeObject.getOwnPropertyDescriptor(Array, "from");
         const patched = () => "patched";
         let source = Array; const held = source; ${ written ? 'source = Map;' : '' }
         try { { ${ shadowed ? 'const source = Map;' : '' }
           held.from = patched; return Array.from([1]); } }
-        finally { restoreProperty(Array, "from", descriptor); } })()`);
+        finally { restoreProperty(Array, "from", descriptor); } })()`,
+    );
   }
   // A deferred mutation observes writes from a sibling function, including paired targets.
   // The loop twin also keeps writes from another invocation; neither may use the initial object.
@@ -28577,13 +30660,15 @@ export function * generate() {
     ['pattern', 'const key = "picked"; ({ [key]: held } = { picked: Array });'],
     ['for-of', 'for (held of [Array]) {}'],
   ]) for (const loop of [false, true]) {
-    yield { ...mutationSnippet(`deferred-write-context/${ name }/${ loop }`,
+    yield { ...mutationSnippet(
+      `deferred-write-context/${ name }/${ loop }`,
       `(() => { const descriptor = _nativeObject.getOwnPropertyDescriptor(Array, "from");
         const patched = () => "patched"; const key = "other"; let held = {};
         function assign() { ${ write } }
         function patch() { ${ loop ? 'for (let i = 0; i < 2; i++)' : '' } { held.from = patched; } }
         try { assign(); patch(); return Array.from([1]); }
-        finally { restoreProperty(Array, "from", descriptor); } })()`), ts };
+        finally { restoreProperty(Array, "from", descriptor); } })()`,
+    ), ts };
   }
   // The live call owns its plain continuation, even after a receiver guard or a combined dispatch.
   // Keep grouping as an independent axis: it ends the chain and must retain the resulting throw.
@@ -28594,10 +30679,12 @@ export function * generate() {
     ['selected-static', '(a ? Array : null)?.from(a).foo?.(log.push("arg"))'],
   ]) for (const sealed of [false, true]) {
     const read = `${ sealed ? `(${ expression })` : expression }.bar`;
-    yield { ...snippet(`optional-call-continuation/${ name }/${ sealed }`,
+    yield { ...snippet(
+      `optional-call-continuation/${ name }/${ sealed }`,
       `(() => { function read(a) { try { return ${ read }; } catch (error) { return error.name; } }
         const item = { foo() { log.push(this === item ? "this" : "wrong"); return { bar: 23 }; } };
-        return [read(null), read([{}]), read([item])]; })()`), strip: true };
+        return [read(null), read([{}]), read([item])]; })()`,
+    ), strip: true };
   }
   // A realm pattern owns its anchor even when no global-identifier visit drives that host.
   // Append families so existing case IDs and cached runtime results remain stable.
@@ -28605,15 +30692,19 @@ export function * generate() {
     ['alias', 'const realm = globalThis; const { globalThis: { Array: { prototype: { at, includes } } } } = realm;'],
     ['prefixed-alias', 'const realm = globalThis; const { globalThis: { Array: { prototype: { at, includes } } } } = (log.push("prefix"), realm);'],
     ['assignment', 'const realm = globalThis; let at, includes; ({ globalThis: { Array: { prototype: { at, includes } } } } = realm);'],
-  ]) yield { ...snippet(`realm-pattern-anchor/${ name }`,
-    `(() => { ${ source } return [at.call([3, 4], -1), includes.call([3], 3)]; })()`), strip: true };
-  yield { ...snippet('realm-pattern-anchor/loop',
-    `(() => { const result = []; for (const realm of [globalThis]) {
+  ]) yield { ...snippet(
+    `realm-pattern-anchor/${ name }`,
+    `(() => { ${ source } return [at.call([3, 4], -1), includes.call([3], 3)]; })()`,
+  ), strip: true };
+  yield { ...snippet('realm-pattern-anchor/loop', `(() => { const result = []; for (const realm of [globalThis]) {
       const { globalThis: { Array: { prototype: { at, includes } } } } = realm;
       result.push(at.call([3, 4], -1), includes.call([3], 3));
     } return result; })()`), strip: true };
-  for (const prefixed of [false, true]) yield { ...snippet(`realm-pattern-anchor/sealed/${ prefixed }`,
-    `(${ prefixed ? '(log.push("prefix"), globalThis)' : 'globalThis' }?.window).window === window`, { rig: true }), strip: true };
+  for (const prefixed of [false, true]) yield { ...snippet(
+    `realm-pattern-anchor/sealed/${ prefixed }`,
+    `(${ prefixed ? '(log.push("prefix"), globalThis)' : 'globalThis' }?.window).window === window`,
+    { rig: true },
+  ), strip: true };
   // Append source-provenance cases without changing existing IDs or their cached evaluations.
   const foreignImports = new URL('../transpiler-fixtures/usage-pure/pure-import-sources/foreign/features/', import.meta.url);
   for (const binder of ['default', 'named']) {
@@ -28650,7 +30741,9 @@ export function * generate() {
     ['object', '(object as ({ value }: { value: number }) => number[])({ value: 5 })'],
     ['property', 'new (class { constructor(public readonly values: number[] = (effects.push("default"), Array.from([1, 2]))) {} })().values'],
   ]) yield {
-    name: `cloned-typed-parameters/${ shape }`, ts: true, strip: true,
+    name: `cloned-typed-parameters/${ shape }`,
+    ts: true,
+    strip: true,
     code: `export const effects = [];
       const handlers = [(n: number) => n + 1];
       const make = ([a, b]: number[]) => [a, b];
@@ -28671,7 +30764,9 @@ export function * generate() {
     ['member', 'const r = C.M.groupBy([3], value => value).get(3);'],
     ['pattern', 'const { M: { groupBy } } = C; const r = groupBy([3], value => value).get(3);'],
   ]) yield {
-    name: `constructor-census-class/${ shape }/${ read }`, strip: true, isolated: true,
+    name: `constructor-census-class/${ shape }/${ read }`,
+    strip: true,
+    isolated: true,
     code: `export const effects = []; const key = String('other'); class C { ${ members } } ${ body } export { r };`,
   };
   for (const [shape, body] of [
@@ -28691,7 +30786,9 @@ export function * generate() {
   ]) yield {
     // Native owners have no pure replacement for an opaque key; global's stripped oracle
     // still checks every row. The runtime matrix also locks pure's unchanged native read.
-    name: `constructor-census-key/${ shape }`, strip: !shape.startsWith('native-'), isolated: true,
+    name: `constructor-census-key/${ shape }`,
+    strip: !shape.startsWith('native-'),
+    isolated: true,
     code: `export let r; ${ body }`,
   };
   for (const [shape, store] of [
@@ -28701,11 +30798,15 @@ export function * generate() {
     ['bound', "const M = Map; Object.defineProperty(api, 'M', { enumerable: true, get: function () { effects.push('get'); return M; } });"],
     ['branched', "Object.defineProperty(api, 'M', { get() { effects.push('get'); if (Date.now()) return Map; return Set; } });"],
   ]) yield {
-    name: `constructor-census-export/${ shape }`, strip: true, isolated: true,
+    name: `constructor-census-export/${ shape }`,
+    strip: true,
+    isolated: true,
     code: `export const effects = [], api = {}; ${ store } export const r = typeof api.M.groupBy;`,
   };
   for (const key of ['P', 'other']) for (const nested of [false, true]) yield {
-    name: `constructor-census-guard/${ key }/${ nested }`, strip: true, isolated: true,
+    name: `constructor-census-guard/${ key }/${ nested }`,
+    strip: true,
+    isolated: true,
     code: `export const effects = []; const key = String('${ key }');
       class C { static P = ${ nested ? '{ M: Map }' : 'Map' }; static [key] = ${ nested ? '{ M: Object }' : 'Object' }; }
       const { P: ${ nested ? '{ M: { groupBy } }' : '{ groupBy }' } } = C;
@@ -28716,7 +30817,9 @@ export function * generate() {
     const reads = ["for (const key of ['groupBy']) effects.push(key in C);", 'effects.push(String("groupBy") in C);'];
     if (reverse) reads.reverse();
     yield {
-      name: `constructor-census-presence-order/${ reverse }`, strip: true, isolated: true,
+      name: `constructor-census-presence-order/${ reverse }`,
+      strip: true,
+      isolated: true,
       code: `export const effects = []; const C = Map; ${ reads.join(' ') } export const r = true;`,
     };
   }
@@ -28736,7 +30839,9 @@ export function * generate() {
     ...snippet(`retained-realm-read/${ shape }/${ rig }`, `(() => {
       const held = globalThis.window; let saved, second;
       try { return ${ read }; } catch (error) { return error.name; }
-    })()`, { rig }), strip: true, isolated: true,
+    })()`, { rig }),
+    strip: true,
+    isolated: true,
   };
   for (const [shape, body] of [
     ['selected', 'var root = typeof window !== "undefined" ? window : undefined; return typeof root.Promise.resolve;'],
@@ -28752,7 +30857,9 @@ export function * generate() {
     ['for-init', 'let allSettled, i; for (i = 0, { Promise: { allSettled } = {} } = (undefined || globalThis); i < 1; i++) return typeof allSettled;'],
     ['field', 'let allSettled; class C { field = ({ Promise: { allSettled } = {} } = (undefined || globalThis)); } new C(); return typeof allSettled;'],
   ]) yield {
-    ...snippet(`retained-constructor/${ shape }`, `(() => { ${ body } })()`, { rig: true }), strip: true, isolated: true,
+    ...snippet(`retained-constructor/${ shape }`, `(() => { ${ body } })()`, { rig: true }),
+    strip: true,
+    isolated: true,
   };
   // Appended write-origin/static-probe axis keeps prior evaluation-cache prefixes intact.
   for (const rig of [false, true]) for (const [shape, body] of [
@@ -28787,7 +30894,8 @@ export function * generate() {
     ['shadowed-realm', 'const globalThis = { window: { self: { Map: { groupBy: { length: 23 } } } } }; const { groupBy: { length } } = (globalThis.window?.self).Map; r = length;'],
   ]) yield {
     ...snippet(`static-flow/${ shape }/${ rig }`, `(() => { let r; ${ body } return r; })()`, { rig }),
-    strip: true, isolated: true,
+    strip: true,
+    isolated: true,
   };
   // Append deferred source ownership cases without changing earlier cache keys.
   for (const rig of [false, true]) for (const [shape, body] of [
@@ -29709,7 +31817,8 @@ export function * generate() {
     `],
   ]) yield {
     ...snippet(`deferred-receiver/${ shape }/${ rig }`, `(() => { ${ body } })()`, { rig }),
-    strip: true, isolated: true,
+    strip: true,
+    isolated: true,
   };
   // Source probes retain their realm, key identity and sealed exception after rewriting.
   for (const rig of [false, true]) for (const [shape, body, ts] of [
@@ -29742,7 +31851,10 @@ export function * generate() {
     ...snippet(`realm-probe-spine/${ shape }/${ rig }`, `(() => {
       function note() { log[log.length] = 'prefix'; }
       try { return (() => { ${ body } })(); } catch (error) { return error.name; }
-    })()`, { rig }), strip: true, isolated: true, ts,
+    })()`, { rig }),
+    strip: true,
+    isolated: true,
+    ts,
   };
   yield * generatePrivateNamespaceCaptures();
   yield * generateIifeSynthReceivers();
@@ -29765,7 +31877,8 @@ export function * generate() {
         : 'const { Set: C, mirrorDataSlot: { x: value } } = globalThis;' }
         return [typeof C, value];
       } finally { delete globalThis.mirrorDataSlot; }
-    })()`), strip: true,
+    })()`),
+    strip: true,
   };
   // Foreign temporary names survive other lowerings; no spelling proves prior ownership.
   for (const scope of ['program', 'function']) for (const shape of ['member', 'pattern', 'lowered']) {
@@ -29773,20 +31886,24 @@ export function * generate() {
       ${ shape === 'lowered' ? 'return (_ref = rows || []) === null || _ref === void 0 ? void 0 : _ref.at(-1);'
         : `_ref = rows; ${ shape === 'pattern' ? 'const { at } = _ref; return at.call(_ref, -1);' : 'return _ref.at(-1);' }` }`;
     yield {
-      name: `foreign-capture/${ scope }/${ shape }`, strip: true,
+      name: `foreign-capture/${ scope }/${ shape }`,
+      strip: true,
       code: scope === 'program' ? `${ body.replace('return ', 'export const r = ') } export const effects = [];`
         : `function read() { ${ body } } export const r = read(); export const effects = [];`,
     };
   }
   // Reparsed alias probes retain their throw while discarding only unused values.
   for (const rig of [false, true]) for (const [shape, read] of [
-    ['statement', 'w.self;'], ['void', 'void (0, w.self);'],
-    ['prefix', '(w.globalThis, 1);'], ['consumed', 'return (0, w.self) === w;'],
+    ['statement', 'w.self;'],
+    ['void', 'void (0, w.self);'],
+    ['prefix', '(w.globalThis, 1);'],
+    ['consumed', 'return (0, w.self) === w;'],
   ]) yield {
     ...snippet(`prior-output-probe/${ shape }/${ rig }`, `(() => {
       const w = globalThis.window;
       try { ${ read } return 1; } catch (error) { return error.name; }
-    })()`, { rig }), strip: true,
+    })()`, { rig }),
+    strip: true,
   };
   yield { ...snippet('prior-output-probe/mapped-iterator', `(() => {
     const row = [[], 0];
@@ -29812,7 +31929,9 @@ export function * generate() {
       ${ assignment ? 'let a, g; const held = ({ Promise: { allSettled: a }, Map: { groupBy: g } } = (flag ? globalThis : G));'
       : 'const { Promise: { allSettled: a }, Map: { groupBy: g } } = (flag ? globalThis : G); const held = G;' }
       return [typeof a, typeof g, held === G];
-    })()`), strip: true, isolated: true,
+    })()`),
+    strip: true,
+    isolated: true,
   };
   for (const [shape, callable] of [
     ['method', 'const owner = { make() { return globalThis; } }; const A = owner.make;'],
@@ -29829,18 +31948,26 @@ export function * generate() {
     ['class', 'class hidden { read() { return [7].at(0); } }'],
     ['logical', '(function hidden() { return [7].at(0); }) || 0'],
   ]) yield {
-    name: `printer-export-role/${ shape }`, strip: true,
+    name: `printer-export-role/${ shape }`,
+    strip: true,
     code: `export default (${ expression }); export const r = typeof hidden; export const effects = [];`,
   };
-  yield { name: 'printer-export-role/shadow', strip: true,
-    code: 'const same = 7; export default (function same() { return [7].at(0); }); export const r = same; export const effects = [];' };
+  yield {
+    name: 'printer-export-role/shadow',
+    strip: true,
+    code: 'const same = 7; export default (function same() { return [7].at(0); }); export const r = same; export const effects = [];',
+  };
   for (const [shape, body] of [
     ['let-member', 'var let = [0]; (let[0] = 7); const r = let[0];'],
     ['let-for-of', 'var let; for ((let) of [7]) ; const r = let;'],
     ['async-for-of', 'var async; for ((async) of [7]) ; const r = async;'],
     ['let-for-in', 'var let = []; for ((let)[0] in { value: 1 }) ; const r = let[0];'],
-  ]) yield { name: `printer-script-lookahead/${ shape }`, sourceType: 'script', strip: true,
-    code: `${ body } module.exports = { r, effects: [[7].at(0)] };` };
+  ]) yield {
+    name: `printer-script-lookahead/${ shape }`,
+    sourceType: 'script',
+    strip: true,
+    code: `${ body } module.exports = { r, effects: [[7].at(0)] };`,
+  };
   yield * generateNestedReceiverRoots();
   yield * generateGuardedKeys();
   yield * generateIteratorReceivers();

@@ -137,7 +137,10 @@ try {
   ]);
   const delta = await canon(['delta', 'HEAD'], 1);
   deepEqual(delta.added.filter(entry => entry.name.endsWith('Data')).map(entry => entry.name), [
-    'moduleData', 'hoistedData', 'savedData', 'patternData',
+    'moduleData',
+    'hoistedData',
+    'savedData',
+    'patternData',
   ]);
   const peels = `${ pkg }/peels.js`;
   await write(peels, [

@@ -65,7 +65,8 @@ for (const [source, kind, setup = '', placement = 'static'] of [
   }
   const imports = [];
   const render = renderStaticFallbackReceiver(plan, {
-    injectImport(entry, hint) { imports.push([entry, hint]); return '_pure'; }, embed: hostSlot,
+    injectImport(entry, hint) { imports.push([entry, hint]); return '_pure'; },
+    embed: hostSlot,
   });
   check(`${ label } receiver import`, imports[0][0], fallback.entry);
   check(`${ label } source untouched after render`, JSON.stringify(program.node), before);
@@ -94,8 +95,10 @@ runBoth('tail and computed key effects', 'const result = (effect(), Promise)[(ke
   check(`${ label } absent constructor declines`, planStaticFallbackReceiver(node, meta, null, ctx, { resolvePure }), null);
 });
 
-runBoth('guarded computed constructor and optional call',
-  'const result = (before(), globalThis.window)?.[(key(), "Map")].hasOwnProperty?.(arg());', (parser, program, label) => {
+runBoth(
+  'guarded computed constructor and optional call',
+  'const result = (before(), globalThis.window)?.[(key(), "Map")].hasOwnProperty?.(arg());',
+  (parser, program, label) => {
     let call = parser.pickPath(program, 'VariableDeclarator').get('init');
     if (call.node.type === 'ChainExpression') call = call.get('expression');
     const path = call.get('callee');
@@ -107,7 +110,8 @@ runBoth('guarded computed constructor and optional call',
     check(`${ label } call owns its receiver`, plan.target?.node, call.node);
     check(`${ label } root prefix`, plan.prefix?.[0], before);
     check(`${ label } key in the live arm`, plan.effects[0], key);
-  });
+  },
+);
 
 for (const expression of ['(globalThis.window?.Promise.noSuchStatic)()', '(globalThis.window?.Promise.noSuchStatic)`tag`']) {
   runBoth(`sealed callee fallback/${ expression }`, `const result = ${ expression };`, (parser, program, label) => {
@@ -115,8 +119,13 @@ for (const expression of ['(globalThis.window?.Promise.noSuchStatic)()', '(globa
     const path = parser.pickPath(program, type, item => item.node.property.name === 'noSuchStatic');
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     const before = JSON.stringify(program.node);
-    const plan = planStaticFallbackReceiver(path.node, { placement: 'static' }, fallback,
-      { path, scope: path.scope, adapter }, { resolvePure });
+    const plan = planStaticFallbackReceiver(
+      path.node,
+      { placement: 'static' },
+      fallback,
+      { path, scope: path.scope, adapter },
+      { resolvePure },
+    );
     check(`${ label }/reference stays`, plan.kind, 'retain');
     check(`${ label }/receiver is released`, plan.release, path.node.object);
     check(`${ label }/source unchanged`, JSON.stringify(program.node), before);
@@ -124,7 +133,8 @@ for (const expression of ['(globalThis.window?.Promise.noSuchStatic)()', '(globa
 }
 
 for (const root of ['realm', 'globalThis.window', 'realm?.self']) {
-  runBoth(`fallback prefix on ${ root }`,
+  runBoth(
+    `fallback prefix on ${ root }`,
     `const realm = globalThis.window; const read = (missing, before(), ${ root })?.self[(key(), "Promise")].mode;`,
     (parser, program, label) => {
       const type = parser.name === 'babel' ? 'OptionalMemberExpression' : 'MemberExpression';
@@ -143,7 +153,9 @@ for (const root of ['realm', 'globalThis.window', 'realm?.self']) {
       check(`${ label }/queued receiver`, pending.kind, 'stage');
       const child = path.get('object');
       const probe = planOptionalProbe(child.node, { ...ctx, path: child }, {
-        hintName: fallback.hintName, effects: meta.sideEffects, receiverEffectCount: 2,
+        hintName: fallback.hintName,
+        effects: meta.sideEffects,
+        receiverEffectCount: 2,
         guard: { kind: 'guard', object: root === 'realm' ? sequence : testedReceiver },
       });
       for (const [route, tested, prefix, live] of [
@@ -154,27 +166,42 @@ for (const root of ['realm', 'globalThis.window', 'realm?.self']) {
         checkDeep(`${ label }/${ route }/original prefix order`, prefix, [missing, before]);
         checkDeep(`${ label }/${ route }/guarded key`, live, [key]);
       }
-    });
+    },
+  );
 }
 
 for (const expression of ['(before(), held = realm?.self)', '(before(), (second(), realm?.self))']) {
-  runBoth(`retained fallback prefix on ${ expression }`,
-    `const realm = globalThis.window; let held; const read = ${ expression }?.Promise.mode;`, (parser, program, label) => {
-      const path = parser.pickPath(program, parser.name === 'babel' ? 'OptionalMemberExpression' : 'MemberExpression',
-        item => item.node.property.name === 'mode');
+  runBoth(
+    `retained fallback prefix on ${ expression }`,
+    `const realm = globalThis.window; let held; const read = ${ expression }?.Promise.mode;`,
+    (parser, program, label) => {
+      const path = parser.pickPath(
+        program,
+        parser.name === 'babel' ? 'OptionalMemberExpression' : 'MemberExpression',
+        item => item.node.property.name === 'mode',
+      );
       const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
       const ctx = { path, scope: path.scope, adapter, resolvePure };
       const effects = parser.collectPaths(program, 'CallExpression').map(item => item.node);
       const child = path.get('object');
       const source = unwrapRuntimeExpr(child.node.object);
-      const immediate = planStaticFallbackReceiver(path.node, {
-        placement: 'static', sideEffects: effects, receiverEffectCount: effects.length,
-      }, fallback, ctx, { resolvePure });
+      const immediate = planStaticFallbackReceiver(
+        path.node,
+        {
+          placement: 'static',
+          sideEffects: effects,
+          receiverEffectCount: effects.length,
+        },
+        fallback,
+        ctx,
+        { resolvePure },
+      );
       const queued = planOptionalProbe(child.node, { ...ctx, path: child }, { hintName: fallback.hintName, reader: path.node, effects });
       check(`${ label }/immediate guard keeps original sequence`, immediate.guard, source);
       check(`${ label }/child guard keeps original sequence`, queued.source, source);
       checkDeep(`${ label }/no repeated prefixes`, [immediate.prefix, queued.prefix], [[], []]);
-    });
+    },
+  );
 }
 
 finish();

@@ -44,7 +44,9 @@ for (const parser of adapters) {
     const nested = parser.pickPath(program, 'FunctionDeclaration', path => path.node.id.name === 'nested').node;
     let visits = 0;
     for (const node of nested.body.body) Object.defineProperty(node, 'writeIndexProbe', {
-      configurable: true, enumerable: true, get() { visits++; return null; },
+      configurable: true,
+      enumerable: true,
+      get() { visits++; return null; },
     });
     const label = `${ parser.name }/${ size }/${ shape }/${ view }`;
     try {

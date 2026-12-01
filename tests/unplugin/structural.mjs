@@ -27,8 +27,7 @@ let mintedBindings = null;
 // Comments are a separate parser channel. Block indentation can reflow; text, kind,
 // multiplicity and order still participate in fixture comparison.
 export function commentSignature(comments) {
-  return comments.map(comment => [comment.type,
-    comment.type === 'Block' ? comment.value.replaceAll(/\n[\t ]*/g, '\n') : comment.value]);
+  return comments.map(comment => [comment.type, comment.type === 'Block' ? comment.value.replaceAll(/\n[\t ]*/g, '\n') : comment.value]);
 }
 function canonicalMinted(node) {
   const binding = mintedBindings?.get(node);

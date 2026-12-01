@@ -13,7 +13,9 @@ import { createChecker } from './harness.mjs';
 
 const { check, checkTruthy, runBoth, finish } = createChecker('binding-query-cache');
 
-runBoth('query lifetime and key', 'const value = [1]; { const value = "ab"; value.at(0); } value.includes(1);',
+runBoth(
+  'query lifetime and key',
+  'const value = [1]; { const value = "ab"; value.at(0); } value.includes(1);',
   (parser, program, label) => {
     const paths = parser.collectPaths(program, 'MemberExpression');
     const [inner, outer] = paths;
@@ -25,7 +27,9 @@ runBoth('query lifetime and key', 'const value = [1]; { const value = "ab"; valu
       calls++;
       if (input.name === 'missing') return null;
       return {
-        ...input, version, receiver: this,
+        ...input,
+        version,
+        receiver: this,
         get declarationScope() { scopeReads++; return input.scope; },
       };
     }
@@ -78,7 +82,8 @@ runBoth('query lifetime and key', 'const value = [1]; { const value = "ab"; valu
       once();
     });
     check(`${ label }/one lookup in a read-only traversal`, calls - beforeWalk, 1);
-  });
+  },
+);
 
 // An interrupted or cycle-cut lookup cannot seed the following complete answer.
 let fails = true;
@@ -156,7 +161,8 @@ runBoth('minted alias between questions', 'held.from([]);', (parser, program, la
   const path = parser.pickPath(program, 'MemberExpression');
   let info = null;
   const host = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
-    method: 'usage-pure', getInjector: () => ({ pkg: '@core-js/pure', getBindingInfo: () => info, hasAliasName: () => !!info }),
+    method: 'usage-pure',
+    getInjector: () => ({ pkg: '@core-js/pure', getBindingInfo: () => info, hasAliasName: () => !!info }),
   });
   const input = { scope: path.scope, name: 'held', path };
   withCanonQuestion(() => check(`${ label }/initially absent`, host.getBinding(input), null));
@@ -168,7 +174,9 @@ runBoth('minted alias between questions', 'held.from([]);', (parser, program, la
 });
 
 // Presence is a separate host question: a runtime or minted binding can exist without metadata.
-runBoth('presence query lifetime and key', 'const value = [1]; { const value = "ab"; value.at(0); } value.includes(1);',
+runBoth(
+  'presence query lifetime and key',
+  'const value = [1]; { const value = "ab"; value.at(0); } value.includes(1);',
   (parser, program, label) => {
     const [inner, outer] = parser.collectPaths(program, 'MemberExpression');
     const input = { scope: outer.scope, name: 'value', path: outer, read: outer.node.object };
@@ -221,7 +229,8 @@ runBoth('presence query lifetime and key', 'const value = [1]; { const value = "
     check(`${ label }/outside question sees insertion`, presenceAdapter.hasBinding(input), true);
     available = false;
     check(`${ label }/outside question sees removal`, presenceAdapter.hasBinding(input), false);
-  });
+  },
+);
 
 // A failed or incomplete presence proof must be retried, just like enriched metadata.
 let presenceReads = 0;

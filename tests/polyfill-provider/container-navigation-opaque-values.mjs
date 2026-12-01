@@ -49,10 +49,8 @@ for (const adapter of adapters) {
     const usagePath = adapter.pickPath(program, 'MemberExpression', path => path.node.property.name === 'from');
     const reassignmentNodes = adapter.collectPaths(program, type).map(path => path.node);
     check(`${ adapter.name }: ${ name } has one access`, reassignmentNodes.length, 1);
-    check(`${ adapter.name }: ${ name } proves overwrite`,
-      reassignmentDominatesUsage({ reassignmentNodes, usagePath }), dominates);
-    check(`${ adapter.name }: ${ name } preserves certainty`,
-      noReassignmentReachesUsage({ reassignmentNodes, usagePath }), preserved);
+    check(`${ adapter.name }: ${ name } proves overwrite`, reassignmentDominatesUsage({ reassignmentNodes, usagePath }), dominates);
+    check(`${ adapter.name }: ${ name } preserves certainty`, noReassignmentReachesUsage({ reassignmentNodes, usagePath }), preserved);
     checked += 3;
   }
 }

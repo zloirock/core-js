@@ -191,8 +191,13 @@ export function createDiscriminantNarrow({
       // A write can replace the payload without changing the tag. A simple assignment
       // also tells the member resolver which value may reach this read.
       if (key === targetKey || targetKey.startsWith(`${ key }.`)) out.push(host);
-      else if (key.startsWith(`${ targetKey }.`)) out.push({ node: host.node, parentPath: host.parentPath,
-        canonicalRecovered: host.canonicalRecovered, writeKey: key, value });
+      else if (key.startsWith(`${ targetKey }.`)) out.push({
+        node: host.node,
+        parentPath: host.parentPath,
+        canonicalRecovered: host.canonicalRecovered,
+        writeKey: key,
+        value,
+      });
     }
 
     function captureAlias(path, key, dynamic) {
@@ -233,7 +238,8 @@ export function createDiscriminantNarrow({
           if (unwrapRuntimeExpr(assigned?.node.left)?.type === 'Identifier'
             && unwrapRuntimeExpr(assigned.node.right)?.type === 'ObjectExpression'
             || identifierDeclaratorInit(binding)?.type === 'ObjectExpression' && noReassignmentReachesUsage({
-              reassignmentNodes: binding.constantViolations.map(violationNode), usagePath: ref,
+              reassignmentNodes: binding.constantViolations.map(violationNode),
+              usagePath: ref,
               bindingScopeNode: scopeNode(binding.scope),
             })) continue;
         }
@@ -296,8 +302,17 @@ export function createDiscriminantNarrow({
       if (writes) for (const write of writes) (write.writeKey === undefined ? violations : fieldWrites).push(write);
       else writesUnknown = true;
     }
-    return { rootName, objectBinding, violations, fieldWrites, writesUnknown, targetKey, readKey,
-      varPath, objectStart: varPath.node.start };
+    return {
+      rootName,
+      objectBinding,
+      violations,
+      fieldWrites,
+      writesUnknown,
+      targetKey,
+      readKey,
+      varPath,
+      objectStart: varPath.node.start,
+    };
   }
 
   // the `<targetKey>.<field>` write-keys a guard's discriminant clauses test, so a field write only

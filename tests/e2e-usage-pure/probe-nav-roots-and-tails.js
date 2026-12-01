@@ -192,8 +192,11 @@ QUnit.test('inner collapse: stored surfaces keep guards and throwing reads', ass
     assert.same(stored, held, 'the retained RHS still serves its own claims');
     assert.same(effects, live ? 5 : 4, 'the stored effects run once before either outcome');
     withTemporaryProperty(globalThis, 'e2eInnerMark', 7, () => {
-      assert.same((held = globalThis.self).window?.e2eInnerMark, live ? 7 : undefined,
-        'a non-polyfillable reader still observes the stored surface probe');
+      assert.same(
+        (held = globalThis.self).window?.e2eInnerMark,
+        live ? 7 : undefined,
+        'a non-polyfillable reader still observes the stored surface probe',
+      );
     });
   });
 });

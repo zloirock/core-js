@@ -105,8 +105,7 @@ await checkBoth('superclass: two classes keep their own', `
   class A extends Promise<number> { static a() { return super.try(() => 1); } }
   class B extends Array<number> { static b() { return super.from([1]); } }
   export const r = [A.a(), B.b()];
-`, ['@core-js/pure/actual/array/from', '@core-js/pure/actual/promise/constructor',
-  '@core-js/pure/actual/promise/try']);
+`, ['@core-js/pure/actual/array/from', '@core-js/pure/actual/promise/constructor', '@core-js/pure/actual/promise/try']);
 
 // the positive direction of the same cache: two DIFFERENT statics off ONE superclass share the
 // resolution and both still resolve
@@ -116,8 +115,7 @@ await checkBoth('superclass: two statics off one superclass', `
     static b() { return super.try(() => 1); }
   }
   export const r = [C.a(), C.b()];
-`, ['@core-js/pure/actual/promise/constructor', '@core-js/pure/actual/promise/try',
-  '@core-js/pure/actual/promise/with-resolvers']);
+`, ['@core-js/pure/actual/promise/constructor', '@core-js/pure/actual/promise/try', '@core-js/pure/actual/promise/with-resolvers']);
 
 // --- merged-namespace shadow census: keyed on (program, namespace name) ---
 
@@ -151,10 +149,8 @@ await checkBoth('namespace census: an unrelated namespace does not shadow', `
   // hold if the transform emitted nothing at all, which is a different (and broken) world. the
   // shadow WIDENS the dispatch, so the generic helper is what must be there
   const widened = ['@core-js/pure/actual/instance/at'];
-  checkDeep('namespace census: a descendant namespace widens the dispatch [babel]',
-    imports(await babel(shadowed)), widened);
-  checkDeep('namespace census: a descendant namespace widens the dispatch [unplugin]',
-    imports(unplugin(shadowed)), widened);
+  checkDeep('namespace census: a descendant namespace widens the dispatch [babel]', imports(await babel(shadowed)), widened);
+  checkDeep('namespace census: a descendant namespace widens the dispatch [unplugin]', imports(unplugin(shadowed)), widened);
 }
 
 // --- synthesized class type reference: interned on the typeName node ---
@@ -193,19 +189,31 @@ await checkBoth('synth class ref: two members of one class', `
     return process.platform === 'win32' || /[#%?]/u.test(path) ? url : path;
   }).sort();
   const first = await babel(source, { absoluteImports: true }, 'input.mjs');
-  check('absolute imports: stable across transforms in one process [babel]',
-    await babel(source, { absoluteImports: true }, 'input.mjs'), first);
+  check(
+    'absolute imports: stable across transforms in one process [babel]',
+    await babel(source, { absoluteImports: true }, 'input.mjs'),
+    first,
+  );
   checkDeep('absolute imports: exact targets [babel]', imports(first), expected);
   const firstUnplugin = unplugin(source, { absoluteImports: true }, 'input.mjs');
-  check('absolute imports: stable across transforms in one process [unplugin]',
-    unplugin(source, { absoluteImports: true }, 'input.mjs'), firstUnplugin);
+  check(
+    'absolute imports: stable across transforms in one process [unplugin]',
+    unplugin(source, { absoluteImports: true }, 'input.mjs'),
+    firstUnplugin,
+  );
   checkDeep('absolute imports: exact targets [unplugin]', imports(firstUnplugin), expected);
   for (const absolute of [false, true]) {
-    checkDeep(`unplugin absoluteImports=${ absolute } after switching`,
-      imports(unplugin(source, { absoluteImports: absolute }, 'input.mjs')), absolute ? expected : BOTH);
+    checkDeep(
+      `unplugin absoluteImports=${ absolute } after switching`,
+      imports(unplugin(source, { absoluteImports: absolute }, 'input.mjs')),
+      absolute ? expected : BOTH,
+    );
   }
-  checkDeep('absolute imports: the relative form is not served from the absolute memo [babel]',
-    imports(await babel(source, { absoluteImports: false }, 'input.mjs')), BOTH);
+  checkDeep(
+    'absolute imports: the relative form is not served from the absolute memo [babel]',
+    imports(await babel(source, { absoluteImports: false }, 'input.mjs')),
+    BOTH,
+  );
 }
 
 // --- the guard-lane and positional caches: keyed on (node, polarity) / (node, name) / binding ---
@@ -284,10 +292,8 @@ await checkBoth('straight-line assignments: two reads of one binding across a se
 // failure at the write, so it is a contract, not decoration
 check('content-free nodes: the unknown singleton is frozen', Object.isFrozen(TS_UNKNOWN_TYPE), true);
 check('content-free nodes: the number singleton is frozen', Object.isFrozen(TS_NUMBER_TYPE), true);
-checkDeep('content-free nodes: the unknown singleton carries only its type',
-  Object.keys(TS_UNKNOWN_TYPE), ['type']);
-checkDeep('content-free nodes: the number singleton carries only its type',
-  Object.keys(TS_NUMBER_TYPE), ['type']);
+checkDeep('content-free nodes: the unknown singleton carries only its type', Object.keys(TS_UNKNOWN_TYPE), ['type']);
+checkDeep('content-free nodes: the number singleton carries only its type', Object.keys(TS_NUMBER_TYPE), ['type']);
 
 // --- the evaluation-order predicate: the one memo whose key cannot carry its whole dependency ---
 // `writeOutrunsUse` reads the chain ABOVE the use - the classes on it and the members they hold - so
@@ -320,12 +326,9 @@ checkDeep('content-free nodes: the number singleton carries only its type',
     key: 'expression',
     parentPath: { node: { type: 'ExpressionStatement', start: 90, end: 99 }, parentPath: null },
   };
-  check('evaluation order: a class key outruns a static field the source puts above it',
-    writeOutrunsUse(write, insidePath), true);
-  check('evaluation order: the same node re-parented outside the class is recomputed',
-    writeOutrunsUse(write, outsidePath), false);
-  check('evaluation order: and recomputed again on the way back, so the check is not one-shot',
-    writeOutrunsUse(write, insidePath), true);
+  check('evaluation order: a class key outruns a static field the source puts above it', writeOutrunsUse(write, insidePath), true);
+  check('evaluation order: the same node re-parented outside the class is recomputed', writeOutrunsUse(write, outsidePath), false);
+  check('evaluation order: and recomputed again on the way back, so the check is not one-shot', writeOutrunsUse(write, insidePath), true);
 }
 
 // the MIRROR relation reads its own span index, memoized the same way and validated the same way -
@@ -357,12 +360,13 @@ checkDeep('content-free nodes: the number singleton carries only its type',
     key: 'expression',
     parentPath: { node: { type: 'ExpressionStatement', start: 90, end: 99 }, parentPath: null },
   };
-  check('evaluation order, mirror: a use in a class key outruns a write in a static field value',
-    useOutrunsWrite(write, insidePath), true);
-  check('evaluation order, mirror: the same node re-parented outside the class is recomputed',
-    useOutrunsWrite(write, outsidePath), false);
-  check('evaluation order, mirror: and recomputed again on the way back, so the check is not one-shot',
-    useOutrunsWrite(write, insidePath), true);
+  check('evaluation order, mirror: a use in a class key outruns a write in a static field value', useOutrunsWrite(write, insidePath), true);
+  check('evaluation order, mirror: the same node re-parented outside the class is recomputed', useOutrunsWrite(write, outsidePath), false);
+  check(
+    'evaluation order, mirror: and recomputed again on the way back, so the check is not one-shot',
+    useOutrunsWrite(write, insidePath),
+    true,
+  );
 }
 
 // the one pair inside a class that source position CANNOT rank and the implementations disagree on:
@@ -394,12 +398,21 @@ checkDeep('content-free nodes: the number singleton carries only its type',
   const heritageUseNode = { type: 'Identifier', name: 'y', start: 40, end: 41 };
   const heritageUsePath = { node: heritageUseNode, listKey: 'expressions', key: 0, parentPath: superPath };
   const decoratorWrite = { type: 'AssignmentExpression', start: 6, end: 16 };
-  check('evaluation order: a heritage write reaches a use in the class\'s own decorator below it',
-    writeOutrunsUse(write, decUsePath), true);
-  check('evaluation order: and the decorator write reaches a heritage use, the pair ranking neither way',
-    writeOutrunsUse(decoratorWrite, heritageUsePath), true);
-  check('evaluation order: a write outside both slots stays positional against the decorator use',
-    writeOutrunsUse({ type: 'AssignmentExpression', start: 90, end: 99 }, decUsePath), false);
+  check(
+    'evaluation order: a heritage write reaches a use in the class\'s own decorator below it',
+    writeOutrunsUse(write, decUsePath),
+    true,
+  );
+  check(
+    'evaluation order: and the decorator write reaches a heritage use, the pair ranking neither way',
+    writeOutrunsUse(decoratorWrite, heritageUsePath),
+    true,
+  );
+  check(
+    'evaluation order: a write outside both slots stays positional against the decorator use',
+    writeOutrunsUse({ type: 'AssignmentExpression', start: 90, end: 99 }, decUsePath),
+    false,
+  );
 }
 
 // --- statement-list placement: read LIVE, never snapshotted ---
@@ -420,21 +433,29 @@ checkDeep('content-free nodes: the number singleton carries only its type',
   const siblings = block.body.map((node, key) => ({ node, listKey: 'body', key, parentPath: blockPath }));
   const writeA = { type: 'AssignmentExpression', start: 13, end: 20 };
   const writeB = { type: 'AssignmentExpression', start: 21, end: 28 };
-  check('statement placement: a write is placed by the member statement hosting it',
-    siblingHostingIndex(siblings, { node: writeA, key: 'expression', parentPath: siblings[1] }), 1);
+  check(
+    'statement placement: a write is placed by the member statement hosting it',
+    siblingHostingIndex(siblings, { node: writeA, key: 'expression', parentPath: siblings[1] }),
+    1,
+  );
   const replaced = { type: 'ExpressionStatement', start: 11, end: 30 };
   siblings[1].node = replaced;
   block.body[1] = replaced;
-  check('statement placement: a write under a REPLACED statement is still placed by that statement',
-    siblingHostingIndex(siblings, { node: writeB, key: 'expression', parentPath: siblings[1] }), 1);
-  check('statement placement: a bare node carries no chain and is placed by its span',
-    siblingHostingIndex(siblings, writeB), 1);
-  check('statement placement: a path outside the list is hosted by no member of it',
+  check(
+    'statement placement: a write under a REPLACED statement is still placed by that statement',
+    siblingHostingIndex(siblings, { node: writeB, key: 'expression', parentPath: siblings[1] }),
+    1,
+  );
+  check('statement placement: a bare node carries no chain and is placed by its span', siblingHostingIndex(siblings, writeB), 1);
+  check(
+    'statement placement: a path outside the list is hosted by no member of it',
     siblingHostingIndex(siblings, {
       node: { type: 'Identifier', start: 90, end: 91 },
       key: 'expression',
       parentPath: { node: { type: 'Program' }, parentPath: null },
-    }), -1);
+    }),
+    -1,
+  );
   check('statement placement: an empty list hosts nothing', siblingHostingIndex([], writeB), -1);
 }
 
@@ -500,12 +521,21 @@ export function withoutWrite(q) {
   const bodyPath = { node: fnBody, key: 'body', parentPath: fnPath };
   const stmtPath = { node: stmt, listKey: 'body', key: 0, parentPath: bodyPath };
   const violation = { node: write, key: 'expression', parentPath: stmtPath };
-  check('deferral memo: a write inside a function is deferred against the scope above it',
-    flow.violationRunsDeferred(violation, { block: program }), true);
-  check('deferral memo: the same write is straight-line against the function that hosts it',
-    flow.violationRunsDeferred(violation, { block: fn }), false);
-  check('deferral memo: and the outer stop is answered again, so the check is not one-shot',
-    flow.violationRunsDeferred(violation, { block: program }), true);
+  check(
+    'deferral memo: a write inside a function is deferred against the scope above it',
+    flow.violationRunsDeferred(violation, { block: program }),
+    true,
+  );
+  check(
+    'deferral memo: the same write is straight-line against the function that hosts it',
+    flow.violationRunsDeferred(violation, { block: fn }),
+    false,
+  );
+  check(
+    'deferral memo: and the outer stop is answered again, so the check is not one-shot',
+    flow.violationRunsDeferred(violation, { block: program }),
+    true,
+  );
 }
 
 // the reassignment set is kept against the violations ARRAY - the adapters hand that array back
@@ -523,10 +553,16 @@ export function withoutWrite(q) {
   // the binding it declares - but only a shape that can name that declarator gets to exclude it
   const declarator = { type: 'VariableDeclarator', id: identifier, start: 4, end: 20 };
   const reinit = [{ node: declarator }];
-  check('reassignment memo: the declaring shape excludes its own declarator',
-    reassignBailApplies({ binding: { path: { node: declarator }, identifier, constantViolations: reinit }, adapter, path: usagePath }), false);
-  check('reassignment memo: the path-less shape of the same list keeps it',
-    reassignBailApplies({ binding: { identifier, constantViolations: reinit }, adapter, path: usagePath }), true);
+  check(
+    'reassignment memo: the declaring shape excludes its own declarator',
+    reassignBailApplies({ binding: { path: { node: declarator }, identifier, constantViolations: reinit }, adapter, path: usagePath }),
+    false,
+  );
+  check(
+    'reassignment memo: the path-less shape of the same list keeps it',
+    reassignBailApplies({ binding: { identifier, constantViolations: reinit }, adapter, path: usagePath }),
+    true,
+  );
 
   // the NAME dimension, with the declarator held FIXED: an identity self-assign is a value no-op only
   // for the name it writes, and a pattern-bound shape has no name to compare it against
@@ -541,10 +577,16 @@ export function withoutWrite(q) {
   };
   const identity = [{ node: selfAssign }];
   const patternPath = { node: patternDeclarator };
-  check('reassignment memo: a named shape reads its identity self-assign as no write',
-    reassignBailApplies({ binding: { path: patternPath, identifier, constantViolations: identity }, adapter, path: usagePath }), false);
-  check('reassignment memo: the nameless shape of the same list and declarator keeps it',
-    reassignBailApplies({ binding: { path: patternPath, constantViolations: identity }, adapter, path: usagePath }), true);
+  check(
+    'reassignment memo: a named shape reads its identity self-assign as no write',
+    reassignBailApplies({ binding: { path: patternPath, identifier, constantViolations: identity }, adapter, path: usagePath }),
+    false,
+  );
+  check(
+    'reassignment memo: the nameless shape of the same list and declarator keeps it',
+    reassignBailApplies({ binding: { path: patternPath, constantViolations: identity }, adapter, path: usagePath }),
+    true,
+  );
 }
 
 finish();

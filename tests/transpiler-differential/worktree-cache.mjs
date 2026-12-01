@@ -87,7 +87,9 @@ export async function openWorktreeCache({ root, directory, name, trees, invalida
     stored = { ...stored, runtime: stamps.compatible };
   }
   return {
-    file, runtime, borrowedFrom,
+    file,
+    runtime,
+    borrowedFrom,
     stored: stored ?? {},
     // One private input per run: publishing twice is an error, never a worker-visible replacement.
     async snapshot(input, { round, cases }) {

@@ -93,8 +93,13 @@ export function planInExpression({ meta, left, right, isEntryNeeded, resolveFall
     // a realm-guarded LHS (detection's `guardedRealmSymbolIn`) carries its guard to the render:
     // the helper answers only where the receiver IS one of the realms, the source test elsewhere
     return {
-      kind: 'symbol', call: meta.key === 'Symbol.iterator',
-      entry: symbolIn.entry, hint: symbolIn.hint, leadingSe, right, skip: [left],
+      kind: 'symbol',
+      call: meta.key === 'Symbol.iterator',
+      entry: symbolIn.entry,
+      hint: symbolIn.hint,
+      leadingSe,
+      right,
+      skip: [left],
       ...meta.realmGuard ? { realmGuard: meta.realmGuard } : {},
     };
   }

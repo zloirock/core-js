@@ -139,8 +139,13 @@ export function destructureReachesAnon(pattern, fieldPath, methodInfo = null, le
       if (!item) return false;
       if (item.type === 'RestElement' || item.type === 'SpreadElement') {
         // Rest creates a different array. Its index origin no longer matches the literal.
-        return !targetLeaks || destructureReachesAnon(item.argument,
-          fieldPath.map(part => part.index ? { index: true } : part), methodInfo, level, targetLeaks);
+        return !targetLeaks || destructureReachesAnon(
+          item.argument,
+          fieldPath.map(part => part.index ? { index: true } : part),
+          methodInfo,
+          level,
+          targetLeaks,
+        );
       }
       return (!step.index || step.position === undefined || step.position === index)
         && destructureReachesAnon(item, fieldPath, methodInfo, level + 1, targetLeaks);
@@ -610,7 +615,9 @@ export function createBindingAnalysis({
     const index = memoize(programIndexCache, programPath, () => {
       const { referenceIdentifiersByName, newExprByName } = programCensus(programPath);
       return {
-        identifierByBinding: new Map(), bindingByDeclaration: new Map(), newExprByName,
+        identifierByBinding: new Map(),
+        bindingByDeclaration: new Map(),
+        newExprByName,
         pendingNames: new Map(referenceIdentifiersByName),
       };
     });
@@ -1100,7 +1107,9 @@ export function createBindingAnalysis({
         const [parameter] = value.get('params');
         const binding = getScopeBinding({ scope: parameter.scope, name: parameter.node.name, path: parameter });
         const closure = binding && computeAliasClosureFromBinding({
-          rootBinding: binding, rootName: parameter.node.name, anchorPath: value,
+          rootBinding: binding,
+          rootName: parameter.node.name,
+          anchorPath: value,
         });
         const undefinedShadowed = !!getScopeBinding({ scope: value.scope, name: 'undefined', path: value });
         const nextSeen = new Set(seen).add(value.node);
@@ -1233,7 +1242,11 @@ export function createBindingAnalysis({
       if (methodInfo && (parent?.type === 'CallExpression' || parent?.type === 'NewExpression'
         || parent?.type === 'OptionalCallExpression') && parent.arguments?.includes(refNode)) {
         return callArgumentEscapes({
-          callNode: parent, argNode: refNode, argPath: refPath, methodInfo, valueRead,
+          callNode: parent,
+          argNode: refNode,
+          argPath: refPath,
+          methodInfo,
+          valueRead,
         }) ? 'leak' : base(parent, refNode, refPath);
       }
       if (!methodInfo) return base(parent, refNode, refPath);
@@ -1349,7 +1362,9 @@ export function createBindingAnalysis({
           const key = member.computed ? resolveComputedKeyName(member.property, readPath.scope) : memberReadKeyName(member);
           if (receiverInfo?.getterKeys?.has(key)) return 'trivial';
           const step = receiverPath && memoize(
-            memoize(getterStepCache ??= new WeakMap(), receiverPath.node, () => new Map()), key, () => {
+            memoize(getterStepCache ??= new WeakMap(), receiverPath.node, () => new Map()),
+            key,
+            () => {
               const path = walkObjectLiteralPropertyPath(receiverPath, key, getterDataCache ??= new WeakMap());
               return { path, info: path && objectOwnThisMethodInfo(resolveRuntimeExpression(path).node) };
             },

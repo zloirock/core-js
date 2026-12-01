@@ -10,33 +10,74 @@ import { adapters, createChecker } from './harness.mjs';
 const { check, checkDeep, finish } = createChecker('guarded-container-receiver-candidates');
 
 const rows = [
-  ['unknown later receiver', 'const source = { realm: Object, [key]: Array };',
-    'const { realm: { of: value } } = source;', 'Object', ['Array'], null, ['Array', 'Object']],
-  ['known later receiver', 'const source = { [key]: Array, realm: Object };',
-    'const { realm: { of: value } } = source;', 'Object', [], 'Object', []],
-  ['written literal receiver', 'const source = { realm: Array };',
-    'const { realm: { of: value } } = source;', null, ['Array'], null, ['Array'], true],
-  ['written array receiver stays native in pure', 'const source = [Array];',
-    'const { 0: { of: value } } = source;', null, ['Array'], null, [], true],
-  ['default writes captured binding', 'let source = { leading: undefined, get realm() { mark(); return globalThis; } };',
+  [
+    'unknown later receiver',
+    'const source = { realm: Object, [key]: Array };',
+    'const { realm: { of: value } } = source;',
+    'Object',
+    ['Array'],
+    null,
+    ['Array', 'Object'],
+  ],
+  [
+    'known later receiver',
+    'const source = { [key]: Array, realm: Object };',
+    'const { realm: { of: value } } = source;',
+    'Object',
+    [],
+    'Object',
+    [],
+  ],
+  [
+    'written literal receiver',
+    'const source = { realm: Array };',
+    'const { realm: { of: value } } = source;',
+    null,
+    ['Array'],
+    null,
+    ['Array'],
+    true,
+  ],
+  [
+    'written array receiver stays native in pure',
+    'const source = [Array];',
+    'const { 0: { of: value } } = source;',
+    null,
+    ['Array'],
+    null,
+    [],
+    true,
+  ],
+  [
+    'default writes captured binding',
+    'let source = { leading: undefined, get realm() { mark(); return globalThis; } };',
     'const { leading = (source = {}, 1), realm: { WeakSet: value } } = source;',
-    'globalThis', [], null, ['globalThis']],
+    'globalThis',
+    [],
+    null,
+    ['globalThis'],
+  ],
 ];
 let checked = 0;
 for (const parser of adapters) for (const method of ['usage-global', 'usage-pure']) {
   for (const [name, before, statement, globalPrimary, globalCandidates, purePrimary, pureCandidates, written = false] of rows) {
     const program = parser.parseAndScope(`${ before } ${ statement }`);
     const propertyType = parser.name === 'babel' ? 'ObjectProperty' : 'Property';
-    const outer = parser.pickPath(program, propertyType,
-      path => path.parentPath.node.type === 'ObjectPattern' && path.node.value.type === 'ObjectPattern');
+    const outer = parser.pickPath(
+      program,
+      propertyType,
+      path => path.parentPath.node.type === 'ObjectPattern' && path.node.value.type === 'ObjectPattern',
+    );
     const adapter = parser.name === 'babel' ? createBabelAdapter({ method }) : createEstreeAdapter({ method });
     if (written) adapter.isWrittenContainerSlot = () => true;
     const candidates = [];
     const primary = resolveNestedDestructureReceiver(outer, adapter, candidates);
-    check(`${ parser.name }: ${ method }: ${ name }: primary`,
-      primary, method === 'usage-global' ? globalPrimary : purePrimary);
-    checkDeep(`${ parser.name }: ${ method }: ${ name }: candidates`,
-      candidates, method === 'usage-global' ? globalCandidates : pureCandidates);
+    check(`${ parser.name }: ${ method }: ${ name }: primary`, primary, method === 'usage-global' ? globalPrimary : purePrimary);
+    checkDeep(
+      `${ parser.name }: ${ method }: ${ name }: candidates`,
+      candidates,
+      method === 'usage-global' ? globalCandidates : pureCandidates,
+    );
     checked += 2;
   }
 }
@@ -100,8 +141,11 @@ const writtenRows = [
 for (const parser of adapters) for (const method of ['usage-global', 'usage-pure']) {
   for (const [name, before, receiver, expected, key = 'realm'] of writtenRows) {
     const program = parser.parseAndScope(`${ before } const { ${ key }: { groupBy } } = ${ receiver };`);
-    const outer = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property',
-      path => path.parentPath.node.type === 'ObjectPattern' && path.node.value.type === 'ObjectPattern');
+    const outer = parser.pickPath(
+      program,
+      parser.name === 'babel' ? 'ObjectProperty' : 'Property',
+      path => path.parentPath.node.type === 'ObjectPattern' && path.node.value.type === 'ObjectPattern',
+    );
     const census = collectFileCensus(program.node, [escapedCtorReferencesReducer(), mutationShapesReducer()]);
     const options = {
       method,

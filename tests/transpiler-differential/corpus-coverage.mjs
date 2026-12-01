@@ -72,9 +72,21 @@ function checkCorpusCoverage() {
   }
 
   const hosts = [
-    'element', 'element-default', 'element-prefix', 'double', 'param-default', 'iife-arg',
-    'keyed', 'keyed-array', 'array-keyed', 'hop-default', 'index-key', 'assign',
-    'spread-shift', 'spread-level', 'later-key',
+    'element',
+    'element-default',
+    'element-prefix',
+    'double',
+    'param-default',
+    'iife-arg',
+    'keyed',
+    'keyed-array',
+    'array-keyed',
+    'hop-default',
+    'index-key',
+    'assign',
+    'spread-shift',
+    'spread-level',
+    'later-key',
   ];
   const wrapped = families.get('wrapped-selecting-receiver');
   check('wrapped selecting matrix', wrapped.size, 120);
@@ -117,10 +129,25 @@ function checkCorpusCoverage() {
   }
   // Host-local counts pin the larger matrix without copying its admission predicate.
   for (const [host, stripped] of Object.entries({
-    const: 436, let: 436, var: 436, assign: 448, assignValue: 528, assignBodyless: 448,
-    assignSeq: 452, wrapMulti: 424, wrapSoleDecl: 344, wrapMultiDecl: 344,
-    forOfConst: 356, forOfAssign: 360, paramDefault: 340, paramArg: 340, arrowDefault: 340,
-    exportConst: 436, exportLet: 436, exportVar: 436, exportMulti: 436,
+    const: 436,
+    let: 436,
+    var: 436,
+    assign: 448,
+    assignValue: 528,
+    assignBodyless: 448,
+    assignSeq: 452,
+    wrapMulti: 424,
+    wrapSoleDecl: 344,
+    wrapMultiDecl: 344,
+    forOfConst: 356,
+    forOfAssign: 360,
+    paramDefault: 340,
+    paramArg: 340,
+    arrowDefault: 340,
+    exportConst: 436,
+    exportLet: 436,
+    exportVar: 436,
+    exportMulti: 436,
   })) {
     const cells = [...families.get('destructure-matrix')].filter(([cell]) => cell.startsWith(`${ host }/`));
     check(`${ host } matrix size`, cells.length, 528);

@@ -3,10 +3,13 @@
 import { createBabelAdapter } from '../../packages/core-js-babel-plugin/internals/detect-usage.js';
 import { createEstreeAdapter } from '../../packages/core-js-unplugin/internals/detect-usage.js';
 import {
-  buildDestructureLeafMeta, flattenFallbackBranches, visitFallbackSynthBranches,
+  buildDestructureLeafMeta,
+  flattenFallbackBranches,
+  visitFallbackSynthBranches,
 } from '../../packages/core-js-polyfill-provider/detect-usage/destructure.js';
 import {
-  peelFallbackBranchInner, unwrapSafeSequenceTailPath,
+  peelFallbackBranchInner,
+  unwrapSafeSequenceTailPath,
 } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
 import { createChecker } from './harness.mjs';
 
@@ -41,7 +44,8 @@ for (const [name, expr, expected, fallback = null] of rows) {
     const source = `const chosen = ${ expr }; const fallback = ${ fallback };`;
     const original = JSON.stringify(program.node);
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
-      method: 'usage-pure', resolvePure,
+      method: 'usage-pure',
+      resolvePure,
       resolveConstantSelection: (...args) => resolver.resolveConstantSelection(...args),
     });
     const resolver = parser.makeResolver({ getDecisionAdapter: () => adapter });
@@ -54,8 +58,11 @@ for (const [name, expr, expected, fallback = null] of rows) {
       for (const disposition of ['register', 'reject', 'owned']) {
         const events = [];
         const result = visitFallbackSynthBranches({
-          branch: cursor === 'path' ? init : init.node, key: 'from', undefinedArmFallback: defaultNode,
-          adapter, resolvePure,
+          branch: cursor === 'path' ? init : init.node,
+          key: 'from',
+          undefinedArmFallback: defaultNode,
+          adapter,
+          resolvePure,
           readBranch(target) {
             if (cursor === 'node') return { node: peelFallbackBranchInner(target) };
             const path = unwrapSafeSequenceTailPath(target);
@@ -90,7 +97,10 @@ runBoth('shadowed undefined stays a caller value', `function read(undefined) {
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
   const seen = [];
   visitFallbackSynthBranches({
-    branch: path, key: 'from', undefinedArmFallback: { type: 'Identifier', name: 'Array' }, adapter,
+    branch: path,
+    key: 'from',
+    undefinedArmFallback: { type: 'Identifier', name: 'Array' },
+    adapter,
     resolvePure: meta => meta.kind === 'property' && ['Array', 'Iterator'].includes(meta.object) ? { kind: 'static' } : null,
     readBranch: target => ({ node: target.node, path: target, scope: target.scope }),
     childBranch: (target, slot) => target.path.get(slot),
@@ -109,12 +119,15 @@ for (const pick of [true, false]) runBoth(`decided caller ${ pick } still claims
 `, (parser, program, label) => {
   const pattern = parser.pickPath(program, 'AssignmentPattern', path => path.node.left.type === 'ObjectPattern');
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
-    method: 'usage-pure', resolvePure: meta => meta.object === 'Array' ? { kind: 'static' } : null,
+    method: 'usage-pure',
+    resolvePure: meta => meta.object === 'Array' ? { kind: 'static' } : null,
     resolveConstantSelection: (...args) => resolver.resolveConstantSelection(...args),
   });
   const resolver = parser.makeResolver({ getDecisionAdapter: () => adapter });
   const meta = buildDestructureLeafMeta({
-    descriptor: { host: 'param-default', pattern }, key: 'from', adapter,
+    descriptor: { host: 'param-default', pattern },
+    key: 'from',
+    adapter,
     resolvePure: resolved => resolved.object === 'Array' ? { kind: 'static' } : null,
   });
   check(`${ label }/owner`, meta.object, 'Array');
@@ -129,7 +142,10 @@ runBoth('the default and argument keep their own scopes', `
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
   const seen = [];
   visitFallbackSynthBranches({
-    branch: call.get('arguments')[0], key: 'from', undefinedArmFallback: fallback.node, adapter,
+    branch: call.get('arguments')[0],
+    key: 'from',
+    undefinedArmFallback: fallback.node,
+    adapter,
     resolvePure: meta => meta.kind === 'property' && meta.object === 'Array' ? { kind: 'static' } : null,
     readBranch(target) { const path = unwrapSafeSequenceTailPath(target); return { node: path.node, scope: path.scope, path }; },
     childBranch: (target, slot) => target.path.get(slot),
@@ -157,11 +173,16 @@ for (const [expr, expected] of [
   const init = parser.pickPath(program, 'VariableDeclarator', path => path.node.id.name === 'chosen').get('init');
   const fallback = parser.pickPath(program, 'VariableDeclarator', path => path.node.id.name === 'fallback').get('init');
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
-    method: 'usage-global', resolveConstantSelection: (...args) => resolver.resolveConstantSelection(...args),
+    method: 'usage-global',
+    resolveConstantSelection: (...args) => resolver.resolveConstantSelection(...args),
   });
   const resolver = parser.makeResolver({ getDecisionAdapter: () => adapter });
   const metas = flattenFallbackBranches({
-    node: init.node, key: 'from', scope: init.scope, path: init, adapter,
+    node: init.node,
+    key: 'from',
+    scope: init.scope,
+    path: init,
+    adapter,
     paramDefault: { node: fallback.node, scope: fallback.scope, path: fallback },
   });
   checkDeep(label, metas.map(meta => meta.object), expected);

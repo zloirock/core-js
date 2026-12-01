@@ -5272,7 +5272,12 @@ function nodeDominatesUsage({ node, usagePath, owner, climb, usageNode = null, a
   if (!holder) return null;
   return undecidedVarGuards(holder, node, adapter).length === 0 && provablyPrecedes(node, owner.node)
     && !(replaces && hoistedFunctionRunsBefore({
-      closure: closureCreatedBy(owner, holder).node, holder: holder.node, node, readNode, usagePath, adapter,
+      closure: closureCreatedBy(owner, holder).node,
+      holder: holder.node,
+      node,
+      readNode,
+      usagePath,
+      adapter,
     }));
 }
 
@@ -5349,7 +5354,13 @@ export function bindingWrittenBeforeUsage({ binding, usagePath, usageNode = null
   const declaration = bindingDeclaratorNode(binding);
   const before = reassignmentNodesBeyondDeclarator(binding).filter(node => precedesOrUnordered(node, readNode));
   return before.some(node => nodeDominatesUsage({
-    node, usagePath, owner, climb: true, usageNode, adapter, replaces: valueObservedBefore({ declaration, before, node }),
+    node,
+    usagePath,
+    owner,
+    climb: true,
+    usageNode,
+    adapter,
+    replaces: valueObservedBefore({ declaration, before, node }),
   }) === true) || !!settlingConstructBefore({ before, declaration, usagePath, name: bindingDeclaratorName(binding), readNode });
 }
 
@@ -5486,7 +5497,10 @@ export function completeBranchWritesBefore({ ownerNode, name, writeNodes, readNo
 function settlingConstructBefore({ before, declaration, usagePath, name, readNode }) {
   const owner = before.length ? varScopeOwnerHolding(before.at(-1), usagePath) : null;
   const construct = owner && completeBranchWritesBefore({
-    ownerNode: owner.node, name, writeNodes: declaration?.init ? [...before, declaration] : before, readNode,
+    ownerNode: owner.node,
+    name,
+    writeNodes: declaration?.init ? [...before, declaration] : before,
+    readNode,
   });
   return construct && before.every(node => nodeRangeContains(construct, node) || provablyPrecedes(node, construct))
     ? { construct, owner } : null;
@@ -5588,7 +5602,13 @@ export function initializerReachesRead({ adapter, binding, declaratorNode, usage
     const at = lookupReadPath(usagePath, usageNode);
     const owner = at && varScopeOwnerHolding(declaratorNode, at);
     if (!owner || codeMayRunBefore({
-      path: at, holder: owner.node, node: declaratorNode, usagePath: at, adapter, seen: new Set(), readNode: usageNode ?? usagePath.node,
+      path: at,
+      holder: owner.node,
+      node: declaratorNode,
+      usagePath: at,
+      adapter,
+      seen: new Set(),
+      readNode: usageNode ?? usagePath.node,
     })) return false;
   }
   if (adapter.method === 'usage-pure' && !adapter.keepsReads) {
@@ -5619,7 +5639,14 @@ export function initializerReachesRead({ adapter, binding, declaratorNode, usage
 // `isLive` excludes dead writes only after the structural gates: a loop read admits no dominating write,
 // so settling those writes' guards would recursively ask a question whose answer cannot matter.
 export function reassignmentDominatesUsage({
-  reassignmentNodes, usagePath, usageNode = null, afterNode = null, beforeNode = null, adapter = null, climb = false, isLive = null,
+  reassignmentNodes,
+  usagePath,
+  usageNode = null,
+  afterNode = null,
+  beforeNode = null,
+  adapter = null,
+  climb = false,
+  isLive = null,
 }) {
   if (!usagePath || !reassignmentNodes?.length) return false;
   const owner = findNearestVarScopeOwner(usagePath);
@@ -5665,7 +5692,11 @@ function nodeFollowsUsageInScope({ node, readNode, owner }) {
 // there, so a same-scope write between the capture and the eventual use cannot reach the captured value
 // A consumer may prove a deferred write follows this read; the frame and back-edge gates still apply.
 export function noReassignmentReachesUsage({
-  reassignmentNodes, usagePath, usageNode = null, bindingScopeNode = null, bindingAnchor = null,
+  reassignmentNodes,
+  usagePath,
+  usageNode = null,
+  bindingScopeNode = null,
+  bindingAnchor = null,
   deferredWriteFollows = null,
 }) {
   if (!usagePath) return false;
@@ -5850,7 +5881,11 @@ function reassignmentRhsForBinding(node, ownerNode, bindingName, ctx) {
       const keys = patternRootKeyPathsFor(write.target, bindingName, ctx);
       const owner = keys?.length === 1 && namedContainerOwner(write.value, ctx);
       return owner && ctx.adapter.containerSlotWriteDominatesUsage?.(
-        keys[0], owner.ownerNode, ctx.path, write.value, primitiveSlotWrite,
+        keys[0],
+        owner.ownerNode,
+        ctx.path,
+        write.value,
+        primitiveSlotWrite,
       ) || null;
     }
     const values = patternSlotValues(write.target, write.value, bindingName, ctx);
@@ -5884,7 +5919,9 @@ export function patternSlotHasDefault(pattern, name) {
           continue;
         case 'ArrayPattern': return node.elements.some(el => reached(el, underDefault));
         case 'ObjectPattern': return node.properties.some(prop => reached(
-          prop.type === 'RestElement' || prop.type === 'SpreadElement' ? prop.argument : prop.value, underDefault));
+          prop.type === 'RestElement' || prop.type === 'SpreadElement' ? prop.argument : prop.value,
+          underDefault,
+        ));
         default: return false;
       }
     }
@@ -6077,7 +6114,13 @@ export function containerSlotWritten(init, keys, ctx, usageNode = init, escapePr
   if (!adapter?.isWrittenContainerSlot) return false;
   const owner = namedContainerOwner(init, ctx);
   return !!owner && adapter.isWrittenContainerSlot(
-    owner.ownerName, keys, owner.ownerNode, ctx.path, usageNode, escapePreserves, escapeOnly,
+    owner.ownerName,
+    keys,
+    owner.ownerNode,
+    ctx.path,
+    usageNode,
+    escapePreserves,
+    escapeOnly,
   );
 }
 
@@ -6369,7 +6412,13 @@ function writeSitsInGuardTest(ownerNode, writeNode) {
 // goes to it (`{ pattern, value }`, for the call canon) and the answer is null; without one it reads
 // as flow-dependent
 export function reachingReassignmentValueNode({
-  binding, usagePath, ctx = null, usageNode = null, requireSingleObservation = false, callSites = null, writeScopes = null,
+  binding,
+  usagePath,
+  ctx = null,
+  usageNode = null,
+  requireSingleObservation = false,
+  callSites = null,
+  writeScopes = null,
 }) {
   if (!usagePath || writesPastCeiling(binding.constantViolations)) return null;
   const adapter = ctx?.adapter;
@@ -6471,7 +6520,13 @@ export function reachingReassignmentValueNode({
   // substituting one value would silently miscompile the other invocations. global stays over-inject-safe
   if (requireSingleObservation && writes.some(node => !precedesOrUnordered(node, readNode))) return null;
   const dominating = before.filter(node => nodeDominatesUsage({
-    node, usagePath, owner, climb: true, usageNode, adapter, replaces: valueObservedBefore({ declaration, before, node }),
+    node,
+    usagePath,
+    owner,
+    climb: true,
+    usageNode,
+    adapter,
+    replaces: valueObservedBefore({ declaration, before, node }),
   }) === true);
   if (!dominating.length) return null;
   const last = lastDominatingWrite({ dominating, before, usagePath, requireSingleObservation });
@@ -6536,7 +6591,14 @@ function handOnCallSite(callSite, callSites) {
 // `since` excludes writes before a complete branch join by their write site, never by the position
 // of their value: a transformed RHS may have no source span. Unknown write positions remain live.
 export function reassignmentValueEnumeration({
-  binding, usagePath, name = null, ctx = null, usageNode = null, countDeadWrites = false, everyWrite = false, since = null,
+  binding,
+  usagePath,
+  name = null,
+  ctx = null,
+  usageNode = null,
+  countDeadWrites = false,
+  everyWrite = false,
+  since = null,
 }) {
   if (!binding?.constantViolations?.length) return { nodes: [], complete: true, callSites: [] };
   if (!usagePath || (!countDeadWrites && writesPastCeiling(binding.constantViolations))) {
@@ -6549,7 +6611,13 @@ export function reassignmentValueEnumeration({
 
 // ... the value nodes alone, for a consumer that needs no completeness verdict
 export function reassignmentValueNodes({
-  binding, usagePath, name = null, ctx = null, usageNode = null, countDeadWrites = false, everyWrite = false,
+  binding,
+  usagePath,
+  name = null,
+  ctx = null,
+  usageNode = null,
+  countDeadWrites = false,
+  everyWrite = false,
 }) {
   return reassignmentValueEnumeration({ binding, usagePath, name, ctx, usageNode, countDeadWrites, everyWrite }).nodes;
 }
@@ -6713,7 +6781,13 @@ function reassignmentValueEnumerationCore({ binding, usagePath, owner, name, ctx
   // a write a later one overwrites before the read installs nothing the read sees: the union drops it,
   // while the census keeps every write
   const superseded = countDeadWrites ? null : supersededWrites({
-    writes, usagePath, owner, usageNode, adapter: ctx?.adapter, bindingScopeNode: violationSearchRoot, name: bindingName,
+    writes,
+    usagePath,
+    owner,
+    usageNode,
+    adapter: ctx?.adapter,
+    bindingScopeNode: violationSearchRoot,
+    name: bindingName,
   });
   for (const node of writes) {
     if (since && typeof node.start === 'number' && node.start < since.start) continue;
@@ -7018,8 +7092,11 @@ export function objectLiteralSlotMember(container, key, accessor = null, cache =
   let member = findObjectKeyBeforeSpread(properties, prop => cache || (synthSlotName(prop) ?? key) === key, key);
   if (member && synthSlotName(member) === null) return null;
   if (accessor && member?.kind === (accessor === 'get' ? 'set' : 'get')) {
-    const preceding = findObjectKeyBeforeSpread(properties.slice(0, properties.indexOf(member)),
-      prop => !cache && synthSlotName(prop) === null || (cache || synthSlotName(prop) === key) && prop.kind !== member.kind, key);
+    const preceding = findObjectKeyBeforeSpread(
+      properties.slice(0, properties.indexOf(member)),
+      prop => !cache && synthSlotName(prop) === null || (cache || synthSlotName(prop) === key) && prop.kind !== member.kind,
+      key,
+    );
     member = preceding?.kind === accessor && synthSlotName(preceding) !== null ? preceding : null;
   }
   return member;
@@ -7041,7 +7118,12 @@ export function reachingContainerValueNode(binding, hop, callSites = null) {
   const { method } = adapter;
   if (method !== 'usage-global' && method !== 'usage-pure') return null;
   const reaching = reachingReassignmentValueNode({
-    binding, usagePath: path, ctx: hop.ctx, usageNode: hop.readNode, requireSingleObservation: method === 'usage-pure', callSites,
+    binding,
+    usagePath: path,
+    ctx: hop.ctx,
+    usageNode: hop.readNode,
+    requireSingleObservation: method === 'usage-pure',
+    callSites,
   });
   if (!reaching) return null;
   return getFallbackBranchSlots(peelNestedSequenceExpressions(reaching).tail) ? null : reaching;
@@ -7075,7 +7157,12 @@ export function literalIsFreshAtRead(input, literal, { scope, adapter, path }) {
   if (!refs) return binding?.references === 1;
   const holder = findNearestVarScopeOwner(binding.declarationPath ?? binding.path)?.node;
   return !!holder && refs.every(ref => ref.node === input || !codeMayRunBefore({
-    path: ref, holder, node: input, usagePath: path, adapter, seen: new Set(),
+    path: ref,
+    holder,
+    node: input,
+    usagePath: path,
+    adapter,
+    seen: new Set(),
   }));
 }
 
@@ -7086,8 +7173,13 @@ export function aliasSlotWritten(aliasNode, key, adapter, { scope = null, path =
   if (aliasNode?.type !== 'Identifier' || key === null || key === undefined) return false;
   const binding = scope ? adapter?.getBinding?.({ scope, name: aliasNode.name, path, read: aliasNode }) : null;
   // the record keys slots by their STRING spelling, and a numeric key names one like any other
-  return !!adapter?.isWrittenContainerSlot?.(aliasNode.name, Array.isArray(key) ? key.map(String) : [String(key)],
-    ownerNode ?? binding?.path?.node ?? binding?.node ?? null, path, path?.node);
+  return !!adapter?.isWrittenContainerSlot?.(
+    aliasNode.name,
+    Array.isArray(key) ? key.map(String) : [String(key)],
+    ownerNode ?? binding?.path?.node ?? binding?.node ?? null,
+    path,
+    path?.node,
+  );
 }
 
 // the ONE const-alias follow: an Identifier through its binding's init at each hop, peeling parens /
@@ -7162,7 +7254,11 @@ export function followConstIdentifierInit(hop, { maybe = false, onReassignedHop 
     // rule the static walk applies per hop - usage-pure resolves on proof alone (it rewrites the read
     // receiver-less), global / entry keep the call site and stay sound on either answer
     if (!definite && adapter.method === 'usage-pure' && path && !initializerReachesRead({
-      adapter, binding, declaratorNode: binding.path?.node ?? binding.node, usagePath: path, usageNode: readNode,
+      adapter,
+      binding,
+      declaratorNode: binding.path?.node ?? binding.node,
+      usagePath: path,
+      usageNode: readNode,
     })) break;
     // a pattern declarator binds the name to a SLOT of the init, not the init itself: the canon
     // pairing follows only a unique slot value (`const [wrapper] = [[globalThis]]` holds
@@ -7745,7 +7841,10 @@ function writesKeyBefore(root, key, readNode) {
 // `undefined` means a block or unknown key may have replaced the slot; `null` means no own slot.
 // A setter without a getter still owns the key. Injecting readers may collect unknown-key candidates.
 export function classStaticSlotMember(classNode, key, {
-  keyOf = foldedPropertyKeyName, unknown = null, ignoreUnknown = false, readNode = null,
+  keyOf = foldedPropertyKeyName,
+  unknown = null,
+  ignoreUnknown = false,
+  readNode = null,
 } = {}) {
   let members = classNode?.body?.body ?? [];
   // a read the class's own static evaluation performs sees only the static elements run before it
@@ -8027,8 +8126,11 @@ export function patternSlotSpreadShifted(pattern, rhs, name, ctx = null) {
           ctx?.adapter?.isMutatedStaticSlot ?? ctx?.adapter?.isMutatedStatic,
         )
           : key !== null && rhs?.type === 'ObjectExpression'
-            ? objectPropertyReadValue(findObjectKeyBeforeSpread(rhs.properties,
-              rp => patternPropKey(rp, ctx, pattern) === key, key)) : null;
+            ? objectPropertyReadValue(findObjectKeyBeforeSpread(
+              rhs.properties,
+              rp => patternPropKey(rp, ctx, pattern) === key,
+              key,
+            )) : null;
         if ((paired || prop.value.type !== 'AssignmentPattern') && patternSlotSpreadShifted(slot, paired, name, ctx)) return true;
       }
       if (prop.value.type === 'AssignmentPattern'
@@ -8068,8 +8170,12 @@ function patternPropKey(prop, ctx, anchorPattern) {
   if (!prop.computed && prop.key?.type === 'Identifier') return prop.key.name;
   return ctx?.resolveKey
     ? ctx.resolveKey({
-      node: prop.key, computed: prop.computed, scope: ctx.scope, adapter: ctx.adapter,
-      path: ctx.path, usageNode: ctx.usageNode ?? anchorPattern,
+      node: prop.key,
+      computed: prop.computed,
+      scope: ctx.scope,
+      adapter: ctx.adapter,
+      path: ctx.path,
+      usageNode: ctx.usageNode ?? anchorPattern,
     })
     : propertyKeyName(prop);
 }
@@ -9310,7 +9416,11 @@ export function reassignBailApplies({ binding, adapter, path, usageNode = null, 
   // the anchor, pure bails a provably-live init whose only writes flip the key AFTER the capture
   if (method === 'usage-pure') return reassignmentReachesUsage({ binding, adapter, path, usageNode });
   return reassignmentDominatesUsage({
-    reassignmentNodes: reassignmentNodesBeyondDeclarator(binding), usagePath: path, usageNode, afterNode, adapter,
+    reassignmentNodes: reassignmentNodesBeyondDeclarator(binding),
+    usagePath: path,
+    usageNode,
+    afterNode,
+    adapter,
     isLive: node => !writeNeverRuns({ write: recordedWrite(binding, node), usagePath: path, adapter }),
   });
 }
@@ -9589,7 +9699,10 @@ export function boundInvocation(node, staticIsMutated = null, ownInvoker = null)
     || staticIsMutated?.('Function.prototype', 'bind') || ownInvoker?.(inner)) return null;
   const captured = invokerSlots(node.arguments ?? [], staticIsMutated);
   return {
-    callee: peelToBareExpr(inner.object), args: captured.slice(1), argsUnknown: captured[0]?.type === 'SpreadElement', thisArg: captured[0],
+    callee: peelToBareExpr(inner.object),
+    args: captured.slice(1),
+    argsUnknown: captured[0]?.type === 'SpreadElement',
+    thisArg: captured[0],
   };
 }
 
@@ -9686,7 +9799,9 @@ function findIifeArgForParam(fnParentPath, paramNode, staticIsMutated = null) {
 function iifeArgumentOverridesDefault({ callPath, paramIndex }, staticIsMutated) {
   return argumentOverridesSlot(callPath.node.arguments ?? [], paramIndex, () => {
     const binding = wrapScopeBindingLookup((scope, name) => scope?.getBinding?.(name))({
-      scope: callPath.scope, name: 'undefined', path: callPath,
+      scope: callPath.scope,
+      name: 'undefined',
+      path: callPath,
     });
     if (!binding) return false;
     const decl = binding.path?.node;
@@ -10180,8 +10295,13 @@ export function patternLiteralKeyPath(pattern, name, ctx = null) {
     let keyName;
     if (prop.computed) {
       keyName = ctx?.resolveKey ? ctx.resolveKey({
-        node: prop.key, computed: true, scope: ctx.scope, adapter: ctx.adapter,
-        path: ctx.path ?? null, usageNode: ctx.usageNode ?? null, bailOnSideEffectKey: true,
+        node: prop.key,
+        computed: true,
+        scope: ctx.scope,
+        adapter: ctx.adapter,
+        path: ctx.path ?? null,
+        usageNode: ctx.usageNode ?? null,
+        bailOnSideEffectKey: true,
       }) : null;
     } else {
       // through the plain-key canon, which also names a NUMERIC key (`{ 0: X }` addresses a slot
@@ -10251,8 +10371,12 @@ export function resolveFallbackReceiver(wrapperPath, paramNode, staticIsMutated 
   const head = slot ? forOfHeadReceiverPair(wrapperPath, staticIsMutated) : null;
   if (head) {
     return {
-      rhsNode: head.node, slot: 'right', callPath: null, paramIndex: -1,
-      hostPath: head.loopPath, descend: [{ container: 'elements', coords: head.coords }],
+      rhsNode: head.node,
+      slot: 'right',
+      callPath: null,
+      paramIndex: -1,
+      hostPath: head.loopPath,
+      descend: [{ container: 'elements', coords: head.coords }],
     };
   }
   if (slot && wrapperNode[slot]) return { rhsNode: wrapperNode[slot], slot, callPath: null, paramIndex: -1 };
@@ -11690,7 +11814,8 @@ export function isTypeOnlyImportKind(kind) {
 // erase the binding, so both must gate - the two-level rule itself lives in `importBindingKind`
 export function importBindingIsTypeOnly(binding) {
   return isTypeOnlyImportKind(binding?.importKind ?? importBindingKind(
-    binding?.node, binding?.path?.parent ?? binding?.path?.parentPath?.node,
+    binding?.node,
+    binding?.path?.parent ?? binding?.path?.parentPath?.node,
   ));
 }
 
@@ -11853,8 +11978,13 @@ export function proxySurfaceIdentifier(node, { adapter, injectorState, throughRe
 // preserving the selection may supply a scoped value proof (`readSurface`): it can classify a
 // stored value while keeping its write, and it checks every leaf against the binding at the read.
 export function allProxySelectingInit(node, {
-  adapter, injectorState, allowEffectfulTest = false, throughRealmHop = null, readSurface = null,
-  scope = null, path = null,
+  adapter,
+  injectorState,
+  allowEffectfulTest = false,
+  throughRealmHop = null,
+  readSurface = null,
+  scope = null,
+  path = null,
 }) {
   const stack = [{ node, branch: false }];
   while (stack.length) {
@@ -11874,8 +12004,10 @@ export function allProxySelectingInit(node, {
       // never nullish, so the right operand never evaluates and dies with the init. a LEFT that is
       // itself an all-proxy selection decides the same way, at every depth (`(globalThis ?? {}) ?? {}`)
       if (inner.operator !== '&&'
-        && allProxySelectingInit(inner.left,
-          { adapter, injectorState, allowEffectfulTest, throughRealmHop, readSurface, scope, path })) continue;
+        && allProxySelectingInit(
+          inner.left,
+          { adapter, injectorState, allowEffectfulTest, throughRealmHop, readSurface, scope, path },
+        )) continue;
       // ... and a left that fails there fails as a live branch too wherever the scoped proof judges the
       // leaves: only a write left peels differently as a branch. its right cannot change the verdict
       // then, and a right that aliases the rest of a chain walked that whole chain again at every level
@@ -13156,7 +13288,11 @@ export function relocatedCatchPropUnobservable({ declaratorPath, propNode, patte
   const relocated = relocatedHostPattern(declaratorPath);
   if (!relocated || declaratorPath.parentPath?.node?.kind === 'var') return false;
   return !catchPropRewriteObservable({
-    propNode, patternNode, bodyNode: relocated.body, localName, relocatedDeclaration: relocated.skip,
+    propNode,
+    patternNode,
+    bodyNode: relocated.body,
+    localName,
+    relocatedDeclaration: relocated.skip,
     walkNode: (root, visit) => {
       for (const stmt of root.body ?? []) {
         if (stmt === relocated.skip) {
@@ -13200,7 +13336,8 @@ export function patternHasAnyDefault(node) {
     case 'AssignmentPattern': return true;
     case 'ArrayPattern': return node.elements.some(patternHasAnyDefault);
     case 'ObjectPattern': return node.properties.some(prop => patternHasAnyDefault(
-      isRestProperty(prop) ? prop.argument : prop.value));
+      isRestProperty(prop) ? prop.argument : prop.value,
+    ));
     default: return false;
   }
 }
@@ -13599,7 +13736,11 @@ function collectContainerMemberSideEffect(node, options) {
 // key also keeps source prefix reads that can throw (`preserveSourceReads`); import-only usage
 // leaves the key in place and needs no such replay.
 export function collectFoldedReceiverSideEffects(node, {
-  out = [], rescue = null, chainAssignAt = null, ctx = null, preserveSourceReads = false,
+  out = [],
+  rescue = null,
+  chainAssignAt = null,
+  ctx = null,
+  preserveSourceReads = false,
   observePrefix = preserveSourceReads ? (operand, frame) => !performsNothing(operand, frame) : mayHaveSideEffects,
 } = {}) {
   const nested = { out, rescue, ctx, preserveSourceReads, observePrefix };
@@ -13902,7 +14043,8 @@ function collectPatternBindingNames(node, names) {
       return target.elements.every(element => element === null || collectPatternBindingNames(element, names));
     case 'ObjectPattern':
       return target.properties.every(property => collectPatternBindingNames(
-        property.type === 'RestElement' ? property.argument : property.value, names,
+        property.type === 'RestElement' ? property.argument : property.value,
+        names,
       ));
     default:
       return false;
@@ -15842,7 +15984,12 @@ export function callArgumentMayBeObserved(value, ctx = null, depth = 0) {
     // After a pattern splits, its source declaration still orders its reads even when the new declarator has no span.
     const anchor = nodeCarriesSourceSpan(decl) ? decl : binding.declarationPath?.parentPath?.node;
     return nodeCarriesSourceSpan(anchor) && !initializerReachesRead({
-      adapter: ctx.adapter, binding, declaratorNode: anchor, usagePath: ctx.path, usageNode: node, requireInitialized: true,
+      adapter: ctx.adapter,
+      binding,
+      declaratorNode: anchor,
+      usagePath: ctx.path,
+      usageNode: node,
+      requireInitialized: true,
     });
   }
   if (depth >= SIDE_EFFECTS_MAX_DEPTH) return true;
@@ -16056,7 +16203,10 @@ export function definedBranchOfGuardConditional(node, ctx = null) {
   if (consequentUndefined === isUndefinedNode(node.alternate)) return null;
   const absent = consequentUndefined ? node.consequent : node.alternate;
   if (absent.type === 'Identifier' && ctx?.adapter?.hasBinding({
-    scope: ctx.scope, name: absent.name, path: ctx.path, read: absent,
+    scope: ctx.scope,
+    name: absent.name,
+    path: ctx.path,
+    read: absent,
   })) return null;
   return consequentUndefined ? node.alternate : node.consequent;
 }
@@ -16923,7 +17073,9 @@ export function trustedIdentifierAliasWrite({ scope, name, adapter, path, readNo
   if (writeIsInOppositeBranch(write, path, readNode ?? path?.node)) {
     const binding = adapter.getBinding?.({ scope, name, path });
     if (binding && noReassignmentReachesUsage({
-      reassignmentNodes: [write], usagePath: path, usageNode: readNode,
+      reassignmentNodes: [write],
+      usagePath: path,
+      usageNode: readNode,
       bindingScopeNode: binding.scope?.block ?? binding.scope?.path?.node,
       bindingAnchor: bindingLoopAnchor(binding),
     })) return null;
@@ -17010,7 +17162,8 @@ export function patternFullyConsumed(pattern, isConsumed, ctx = null) {
   return pattern?.type === 'ObjectPattern' && pattern.properties.every(prop => isConsumed(prop)
     || (isPropertyNode(prop) && !computedKeyHasSideEffects(prop, ctx) && patternFullyConsumed(
       prop.value?.type === 'AssignmentPattern' && !mayHaveSideEffects(prop.value.right, ctx) ? prop.value.left : prop.value,
-      isConsumed, ctx,
+      isConsumed,
+      ctx,
     )));
 }
 

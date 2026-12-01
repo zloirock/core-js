@@ -39,7 +39,8 @@ export async function checkGlobalOutputs({ code, ts, sourceType, native, rawStri
   }
   const babel = key('global-babel', babelOut);
   const [babelKey, unpluginKey] = await Promise.all([
-    babel, babelOut === unpluginOut ? babel : key('global-unplugin', unpluginOut),
+    babel,
+    babelOut === unpluginOut ? babel : key('global-unplugin', unpluginOut),
   ]);
   const failed = (WANT_BABEL && babelKey !== native) || (WANT_UNPLUGIN && unpluginKey !== native);
   return { skip, failed, detail: failed ? `stripped-realm native=${ native } babel=${ babelKey } unplugin=${ unpluginKey }` : '' };

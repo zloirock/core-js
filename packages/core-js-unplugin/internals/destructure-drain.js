@@ -346,7 +346,8 @@ export default function createDestructureDrains(ctx) {
         });
         if (!receiverPlan) return null;
         const lookup = methodLookup();
-        const nestedValue = guarded((override, product) => renderDestructureDispatch(cloneNode(lookup),
+        const nestedValue = guarded((override, product) => renderDestructureDispatch(
+          cloneNode(lookup),
           renderNestedDeclarationReceiver(receiverPlan, {
             product,
             embed: node => node === receiver ? duplicateReceiver(liveReceiver?.() ?? receiverSpelling, injector) : cloneNode(node),
@@ -355,7 +356,9 @@ export default function createDestructureDrains(ctx) {
             liveReceiver,
             capturedReceiver: override ? identifier(override) : null,
             defaultGuard: buildInstanceDefaultGuard,
-          }), product));
+          }),
+          product,
+        ));
         nestedValue.spellsInit = receiverPlan.carriesInit;
         return nestedValue;
       }
@@ -481,32 +484,31 @@ export default function createDestructureDrains(ctx) {
     sealedProbePlan = null,
     passthroughBase = null,
   }) {
-    return renderSynthLiteral(plan,
-      {
-        receiver: instanceReceiver ?? passthroughBase ?? receiver,
-        memo,
-        aliasCtx: metaPath ? { ...nodeSite(receiver, metaPath), adapter } : null,
-        guardedReceiverPlan,
-        sealedReceiverPlan: sealedProbePlan,
-        resolvePure: meta => resolvePure(meta, metaPath),
-        injectImport: injectPureImport,
-        slotFor: entry => synthSlot(slots, entry),
-        cloneHost: source => metaPath ? substituteProxyRootsInClone(
-          duplicateReceiver(source, injector),
-          metaPath,
-          { adapter, resolveGlobalPolyfill, injectPureImport },
-        ) : cloneStamped(source),
-        cloneKey: cloneStamped,
-        markSkipped: value => markSubtreeSkipped(skippedNodes, value),
-      },
-    );
+    return renderSynthLiteral(plan, {
+      receiver: instanceReceiver ?? passthroughBase ?? receiver,
+      memo,
+      aliasCtx: metaPath ? { ...nodeSite(receiver, metaPath), adapter } : null,
+      guardedReceiverPlan,
+      sealedReceiverPlan: sealedProbePlan,
+      resolvePure: meta => resolvePure(meta, metaPath),
+      injectImport: injectPureImport,
+      slotFor: entry => synthSlot(slots, entry),
+      cloneHost: source => metaPath ? substituteProxyRootsInClone(
+        duplicateReceiver(source, injector),
+        metaPath,
+        { adapter, resolveGlobalPolyfill, injectPureImport },
+      ) : cloneStamped(source),
+      cloneKey: cloneStamped,
+      markSkipped: value => markSubtreeSkipped(skippedNodes, value),
+    });
   }
 
   // Bind the source decision and native cloning. Memo ordering and proxy rendering
   // belong to the provider; source roots kept live by this traversal finish here.
   function planMemoArg(memoReceiver, metaPath) {
     return planMemoReadTarget(memoReceiver, {
-      aliasCtx: { ...nodeSite(memoReceiver, metaPath), adapter }, resolvePure: meta => resolvePure(meta, metaPath),
+      aliasCtx: { ...nodeSite(memoReceiver, metaPath), adapter },
+      resolvePure: meta => resolvePure(meta, metaPath),
     });
   }
 
@@ -520,18 +522,24 @@ export default function createDestructureDrains(ctx) {
   function renderRegisteredSynth(pending) {
     const { plan, receiver, slots, metaPath } = pending;
     function cloneSource(source) {
-      return substituteProxyRootsInClone(duplicateReceiver(source, injector), metaPath,
-        { adapter, resolveGlobalPolyfill, injectPureImport });
+      return substituteProxyRootsInClone(
+        duplicateReceiver(source, injector),
+        metaPath,
+        { adapter, resolveGlobalPolyfill, injectPureImport },
+      );
     }
     const rendered = renderSynthReplacement(plan, {
-      receiver, rescueSe: pending.rescueSe, guard: pending.synthGuard,
+      receiver,
+      rescueSe: pending.rescueSe,
+      guard: pending.synthGuard,
       dropRescueReceiver: pending.dropRescueReceiver,
       checkNullish: pending.checkNullish,
       aliasCtx: { ...nodeSite(receiver, metaPath), adapter, injectorState },
       slotFor: entry => synthSlot(slots, entry),
       cloneHost: cloneSource,
       renderLiteral: activation => renderPatternLiteral({
-        ...pending, ...activation,
+        ...pending,
+        ...activation,
       }),
       renderMemoArgument: () => {
         const argument = renderMemoArg(pending.memoRead, metaPath);
@@ -546,8 +554,11 @@ export default function createDestructureDrains(ctx) {
       createMemo: () => identifier(pending.memoName ?? mintRefName()),
     });
     // The common guard carries raw source slots; bind its surviving realm roots now.
-    return rendered && pending.synthGuard ? substituteProxyRootsInClone(rendered, metaPath,
-      { adapter, resolveGlobalPolyfill, injectPureImport }) : rendered;
+    return rendered && pending.synthGuard ? substituteProxyRootsInClone(
+      rendered,
+      metaPath,
+      { adapter, resolveGlobalPolyfill, injectPureImport },
+    ) : rendered;
   }
 
   // Mark only landed rewrites; nested work has settled before this receiver is copied.
@@ -580,7 +591,9 @@ export default function createDestructureDrains(ctx) {
       const receiver = unwrapRuntimeExpr(running);
       const { proven, discarded } = job.evaluation;
       const { inlineReceiver, reuseReceiver, storeReceiver } = keyedReadEvaluation(job.keyReadPlan, {
-        receiver: running, proven, discarded,
+        receiver: running,
+        proven,
+        discarded,
       });
       const receiverRef = reuseReceiver ? receiver.name : discarded ? null : job.receiverName ?? mintRefName();
       const rendered = renderKeyedDestructureRead({
@@ -689,7 +702,8 @@ export default function createDestructureDrains(ctx) {
     for (const [node, entry] of ledger) work.push({ node, path: entry.hostPath, apply: () => drainHost(entry) });
     for (const [node, body] of pendingSplits) work.push({ node: owners.get(node) ?? node, apply: () => drainSplit(node, body) });
     for (const [host, options] of hopHosts) work.push({
-      node: owners.get(host) ?? host, apply: () => drainHop(host, options, jobHostSiblings),
+      node: owners.get(host) ?? host,
+      apply: () => drainHop(host, options, jobHostSiblings),
     });
     if (work.length) {
       const wanted = new Set(work.map(item => item.node));
@@ -722,7 +736,11 @@ export default function createDestructureDrains(ctx) {
       const list = split.specifiers
         ?? split.publicNames.map(name => ({ type: 'ExportSpecifier', local: identifier(name), exported: identifier(name) }));
       program.body.splice(index, 1, ...split.declaration ? [split.declaration] : [], ...list.length ? [{
-        type: 'ExportNamedDeclaration', declaration: null, source: null, attributes: [], specifiers: list,
+        type: 'ExportNamedDeclaration',
+        declaration: null,
+        source: null,
+        attributes: [],
+        specifiers: list,
       }] : []);
     }
   }
@@ -806,8 +824,7 @@ export default function createDestructureDrains(ctx) {
   // the ctor-pattern re-anchor arm of the memo declarator, extracted for its size
   function emitCtorPatternReanchor({ hostNode, declarator, soleJob, rescues, consumeProbe, statements, exported }) {
     const init = ctorPatternAnchorValue(declarator, soleJob, consumeProbe, rescues);
-    statements.push(exportDeclaration(variableDeclaration(hostNode.kind,
-      [variableDeclarator(soleJob.prop.value, init)]), exported));
+    statements.push(exportDeclaration(variableDeclaration(hostNode.kind, [variableDeclarator(soleJob.prop.value, init)]), exported));
     markSubtreeSkipped(skippedNodes, soleJob.prop.key);
     return 'consumed';
   }
@@ -846,7 +863,9 @@ export default function createDestructureDrains(ctx) {
     // the collapsed symbol leaf dispatches on what the extraction just built
     if (job.collapseLeaf) {
       value = callExpression(
-        identifier(injectPureImport(job.collapseLeaf.instanceEntry, job.collapseLeaf.instanceHint)), [value]);
+        identifier(injectPureImport(job.collapseLeaf.instanceEntry, job.collapseLeaf.instanceHint)),
+        [value],
+      );
     }
     const defaultPattern = job.collapseLeaf?.defaultPattern ?? liveDestructureDefault(job.prop.value, job.kind);
     if (!defaultPattern) return value;
@@ -868,7 +887,10 @@ export default function createDestructureDrains(ctx) {
   function emitStaticMemoRescues({ hostNode, declarator, declJobs, statements, exported, seqRescues, consumeProbe }) {
     const [{ metaPath }] = declJobs;
     const rescues = consumeProbe ? probeResidualEffects(consumeProbe) : planDiscardedInit(
-      declarator.init, patternFrame(metaPath), null, pristineInitFacts.get(declarator),
+      declarator.init,
+      patternFrame(metaPath),
+      null,
+      pristineInitFacts.get(declarator),
     ).effects;
     // A pattern-valued sole read supplies the residual's receiver. Its source probe
     // owns the guarded value; otherwise the pure constructor carries the rescued prefix.
@@ -976,7 +998,9 @@ export default function createDestructureDrains(ctx) {
       return emitPartialMemo({ hostNode, declarator, declJobs, consumed, statements, exported });
     }
     const carrier = planConsumedInitializerCarrier(declarator.init, declJobs, {
-      ...patternCtx, injectorState, resolveGlobalPolyfill,
+      ...patternCtx,
+      injectorState,
+      resolveGlobalPolyfill,
     });
     const needsValue = carrier.carrier !== 'effects';
     let refName = null;
@@ -1014,7 +1038,13 @@ export default function createDestructureDrains(ctx) {
       statements.push(...renderDestructureStatements([], { capture: { name: refName, value: declarator.init } }));
     } else if (!needsValue) {
       const consumedCtor = emitStaticMemoRescues({
-        hostNode, declarator, declJobs, statements, exported, seqRescues, consumeProbe,
+        hostNode,
+        declarator,
+        declJobs,
+        statements,
+        exported,
+        seqRescues,
+        consumeProbe,
       });
       if (consumedCtor) return consumedCtor;
     }
@@ -1054,12 +1084,18 @@ export default function createDestructureDrains(ctx) {
       const after = [];
       for (const item of extracted) {
         (destructureResidualFirst([item.job], {
-          anchored: true, captured, pattern, sourceProps, initRuns: residualRuns(declarator),
+          anchored: true,
+          captured,
+          pattern,
+          sourceProps,
+          initRuns: residualRuns(declarator),
         }) ? after : before).push(item);
       }
-      statements.push(...groupMemoExtractions(before, exported),
+      statements.push(
+        ...groupMemoExtractions(before, exported),
         exportDeclaration(variableDeclaration(hostNode.kind, [declarator]), exported),
-        ...groupMemoExtractions(after, exported));
+        ...groupMemoExtractions(after, exported),
+      );
       return 'consumed';
     }
     // the receiver-LESS half: each claim extracts its own pure, the leftover residual keeps the init
@@ -1100,7 +1136,8 @@ export default function createDestructureDrains(ctx) {
         const guardRefs = new Map();
         const value = memoJobValue({ job, refName, guardRefs });
         extracted.push({
-          job, list: jobStatements({ job, value, guardRefs, kind: hostNode.kind, exported }),
+          job,
+          list: jobStatements({ job, value, guardRefs, kind: hostNode.kind, exported }),
         });
         markSubtreeSkipped(skippedNodes, job.prop);
       }
@@ -1165,13 +1202,16 @@ export default function createDestructureDrains(ctx) {
         // ahead of the residual (its slot read owes the key nothing)
         // ... SEVERAL keys interleave, each segment ahead of the extraction reading it
         if (seKeyJobs.length) {
-          declarations.push(...renderDestructureDeclarators(declJobs.filter(job => !seKeyJobs.includes(job))
-            .map(job => ({ id: job.bindingTarget, init: job.value(memoRef) })), { capture }),
-          ...seKeySegmentedDeclarators(declarator, orderDeclaratorJobs(seKeyJobs), memoRef, adapter));
+          declarations.push(
+            ...renderDestructureDeclarators(declJobs.filter(job => !seKeyJobs.includes(job))
+              .map(job => ({ id: job.bindingTarget, init: job.value(memoRef) })), { capture }),
+            ...seKeySegmentedDeclarators(declarator, orderDeclaratorJobs(seKeyJobs), memoRef, adapter),
+          );
         } else {
           const reads = declJobs.map(job => ({ id: job.bindingTarget, init: job.value(memoRef) }));
           declarations.push(...renderDestructureDeclarators(reads, {
-            capture, residual: !patternDead(declarator.id) && !residualDies(declarator, declJobs) ? declarator : null,
+            capture,
+            residual: !patternDead(declarator.id) && !residualDies(declarator, declJobs) ? declarator : null,
           }));
         }
         continue;
@@ -1192,8 +1232,10 @@ export default function createDestructureDrains(ctx) {
         // residual keeps the init: extracted siblings go ahead of it - except under an
         // SE-KEY sentinel, whose key effect must run before the extraction reads the slot.
         // SEVERAL such keys interleave, each segment ahead of the extraction reading it
-        if ((declJobs.length > 1 || isReReferenceableAcrossReads(declarator.init,
-          { ...patternFrame(declJobs[0].metaPath), injectorState, path: declJobs[0].metaPath?.parentPath?.parentPath }))
+        if ((declJobs.length > 1 || isReReferenceableAcrossReads(
+          declarator.init,
+          { ...patternFrame(declJobs[0].metaPath), injectorState, path: declJobs[0].metaPath?.parentPath?.parentPath },
+        ))
           && declJobs.every(job => job.sentinel && job.seKey)) {
           declarations.push(...seKeySegmentedDeclarators(declarator, orderDeclaratorJobs(declJobs), null, adapter));
         } else {
@@ -1223,17 +1265,22 @@ export default function createDestructureDrains(ctx) {
       const [{ metaPath }] = declJobs;
       const init = peelTransparentExpr(declarator.init);
       const sinkPlan = planForInitSink(init, patternFrame(metaPath), {
-        reads: declJobs, dropReceiver: declJobs.some(job => job.sinkDrop), memo: declJobs.find(job => job.sinkPlan)?.sinkPlan ?? null,
+        reads: declJobs,
+        dropReceiver: declJobs.some(job => job.sinkDrop),
+        memo: declJobs.find(job => job.sinkPlan)?.sinkPlan ?? null,
         binding: extracted.length === 1 ? extracted[0].id : null,
       });
       const sink = renderForInitSink(sinkPlan, {
-        init, value: extracted[0]?.init, prefix: carried,
+        init,
+        value: extracted[0]?.init,
+        prefix: carried,
         receiver: !carried.length && extracted[0]?.init === soleValue ? product?.receiver : null,
         renderMemo: memo => renderMemoArg(memo, metaPath),
       });
       if (extracted.length) extracted[0].init = sink.value;
       if (sink.sink) declarations.push(variableDeclarator(identifier(
-        sinkPlan.placement === 'sink' ? mintUnusedName() : mintRefName()), sink.sink));
+        sinkPlan.placement === 'sink' ? mintUnusedName() : mintRefName(),
+      ), sink.sink));
       declarations.push(...extracted);
     }
     hostNode.declarations = declarations;
@@ -1389,8 +1436,11 @@ export default function createDestructureDrains(ctx) {
       if (!emptiedHere) declarators.push(declarator);
     }
     hostNode.declarations = declarators;
-    if (ahead.length) body.splice(at, declarators.length ? 0 : 1,
-      ...anchorLeadingStatement({ statements: ahead, hostNode, statementNode: body[at] }));
+    if (ahead.length) body.splice(
+      at,
+      declarators.length ? 0 : 1,
+      ...anchorLeadingStatement({ statements: ahead, hostNode, statementNode: body[at] }),
+    );
     markRewrite();
     return true;
   }
@@ -1466,8 +1516,7 @@ export default function createDestructureDrains(ctx) {
 
   function rescueEmptiedDeclaratorInit({ declarator, declJobsHere, statements, insertAt = -1 }) {
     const [{ metaPath }] = declJobsHere;
-    const { effects } = planDiscardedInit(declarator.init, patternFrame(metaPath),
-      null, pristineInitFacts.get(declarator), declJobsHere);
+    const { effects } = planDiscardedInit(declarator.init, patternFrame(metaPath), null, pristineInitFacts.get(declarator), declJobsHere);
     // a value-SELECTING init re-emits WHOLE - an effect buried in an operand (a proxy-hop KEY) has
     // no slot of its own, so the rescue canon answers with the selection itself. the POSITION is the
     // separate half: whatever the rescue keeps LEADS the extraction where the caller knows its slot,
@@ -1499,7 +1548,8 @@ export default function createDestructureDrains(ctx) {
   // claim consumed leaves with it
   function drainAssignOverwrite({ body, at, jobs }) {
     const overwrites = jobs.map(job => expressionStatement(
-      assignmentExpression('=', jobBindingTarget(job), job.value())));
+      assignmentExpression('=', jobBindingTarget(job), job.value()),
+    ));
     const remains = consumedAssignmentRemains(jobs);
     // Instance overwrite jobs never rename rest-excluded keys; those remain native.
     const statements = [...remains ?? [body[at]], ...overwrites];
@@ -1544,7 +1594,11 @@ export default function createDestructureDrains(ctx) {
       if (memoJobs) {
         flushGroup();
         const emitted = emitMemoDeclarator({
-          hostNode, declarator, declJobs: memoJobs, statements: appendStatements, exported: appendExported,
+          hostNode,
+          declarator,
+          declJobs: memoJobs,
+          statements: appendStatements,
+          exported: appendExported,
         });
         if (emitted !== 'consumed') {
           appendStatements.push(exportDeclaration(variableDeclaration(hostNode.kind, [declarator]), appendExported));
@@ -1717,8 +1771,7 @@ export default function createDestructureDrains(ctx) {
       });
       const carryIntoFirst = initPlacement.placement === 'value';
       for (const job of jobsHere) {
-        const leading = extractedHere.length !== 0 ? []
-          : probeRead ? probeEffectNodes(probeRead) : [];
+        const leading = extractedHere.length !== 0 || !probeRead ? [] : probeEffectNodes(probeRead);
         const carried = extractedHere.length !== 0 || !carryIntoFirst ? [] : initPrefix;
         const carriedValue = renderDestructurePrefix(firstValue || job.value(refName), carried, firstProduct?.receiver);
         const value = leading.length ? sequenceExpression([...leading, carriedValue]) : carriedValue;
@@ -1777,7 +1830,8 @@ export default function createDestructureDrains(ctx) {
           (destructureResidualFirst([extractionJobs.get(statement)], facts) ? after : before).push({ statement });
         }
         statements.push(...renderDestructureStatements([...before, ...after], {
-          residual, residualAt: before.length,
+          residual,
+          residualAt: before.length,
         }));
       } else {
         if (initPrefix.length && !carryIntoFirst) statements.push(
@@ -1806,23 +1860,32 @@ export default function createDestructureDrains(ctx) {
   // source edit occurs until a residual hop has accepted the result.
   function surfaceInitInfo(declarator, metaPath = null, source = null) {
     return residualAnchorSurface(declarator.init, {
-      adapter, injectorState, path: metaPath, resolveGlobalPolyfill, source,
+      adapter,
+      injectorState,
+      path: metaPath,
+      resolveGlobalPolyfill,
+      source,
     });
   }
 
   // Apply common hop decisions to the live residual. The drain owns source nodes and
   // detached clones; constructor/member admission and effect spelling belong to the provider.
-  function reanchorSoleCtorHopResidual(declarator,
-    { sourceAnchor = null, metaPath = null, source = null } = {}) {
+  function reanchorSoleCtorHopResidual(declarator, { sourceAnchor = null, metaPath = null, source = null } = {}) {
     const info = surfaceInitInfo(declarator, metaPath, source);
     if (!info) return false;
     let changed = false;
     for (;;) {
       const hop = planResidualAnchorHop({
-        pattern: declarator.id, receiver: 'globalThis', adapter, path: metaPath, resolveGlobalPolyfill,
+        pattern: declarator.id,
+        receiver: 'globalThis',
+        adapter,
+        path: metaPath,
+        resolveGlobalPolyfill,
         isDisabledProp: isDisabled,
-        guarded: info.shape === 'guard', guardedValue: info.shape === 'guard' ? info.tail : null,
-        resolvePure, sourceAnchor,
+        guarded: info.shape === 'guard',
+        guardedValue: info.shape === 'guard' ? info.tail : null,
+        resolvePure,
+        sourceAnchor,
         isConsumedProp: prop => prop.value?.type === 'Identifier' && (injectorState.isOwnPassUnusedName(prop.value.name)
           || metaPath && sentinelAlreadyProcessed(metaPath, { node: prop, injector: injectorState, adapter })),
       });
@@ -1834,8 +1897,11 @@ export default function createDestructureDrains(ctx) {
           const replacement = info.sourceAlias && info.pure ? identifier(injectPureImport(info.pure.entry, info.pure.hintName)) : null;
           declarator.init = renderResidualAnchorInit(declarator.init, info, replacement, { injectImport: injectPureImport });
           // A detached clone made before traversal still needs native root substitution.
-          if (metaPath) declarator.init = substituteProxyRootsInClone(declarator.init, metaPath,
-            { adapter, resolveGlobalPolyfill, injectPureImport });
+          if (metaPath) declarator.init = substituteProxyRootsInClone(
+            declarator.init,
+            metaPath,
+            { adapter, resolveGlobalPolyfill, injectPureImport },
+          );
         }
         changed = true;
         continue;
@@ -1878,7 +1944,8 @@ export default function createDestructureDrains(ctx) {
       = partitionDestructureReads(jobs, job => patternFrame(job.metaPath));
     const product = jobs.length === 1 && flatJobs.length && jobs[0].seqPrefix?.length ? {} : null;
     const flatExtracted = renderDestructureStatements(flatJobs.map(job => ({
-      id: memoJobBindingTarget(job), init: job.value(null, product),
+      id: memoJobBindingTarget(job),
+      init: job.value(null, product),
     })));
     const nestedExtracted = renderDestructureStatements(nestedJobs.map(job => ({ id: memoJobBindingTarget(job), init: job.value() })));
     // the SOURCE slot of the residual, read before the removal empties the pattern: an
@@ -1944,8 +2011,12 @@ export default function createDestructureDrains(ctx) {
         }
       }
     }
-    const anchoredResidual = anchorAssignmentResidual(assignment, jobs,
-      view => reanchorSoleCtorHopResidual(view, { metaPath: jobs[0]?.metaPath ?? null }), surfaceInitInfo);
+    const anchoredResidual = anchorAssignmentResidual(
+      assignment,
+      jobs,
+      view => reanchorSoleCtorHopResidual(view, { metaPath: jobs[0]?.metaPath ?? null }),
+      surfaceInitInfo,
+    );
     // sentinel names declare ADJACENT to their statement (babel plants the `var` right there)
     const mintedNames = jobs.flatMap(job => job.mintedSentinels ?? []);
     const varDecl = mintedNames.length
@@ -1981,8 +2052,12 @@ export default function createDestructureDrains(ctx) {
     // That owns the getter after a prefix too; the later rescue must not replay either.
     const anchorRhsPrefix = inSequence && !wholeRhsLift && rhsExprs && jobs.length === 1
       && jobs[0].prop?.value?.type === 'ObjectPattern'
-      ? planDiscardedInit(assignment.right, patternFrame(jobs[0].metaPath), null,
-        { dropReceiver: pristineInitFacts.get(assignment)?.dropReceiver }).effects : null;
+      ? planDiscardedInit(
+        assignment.right,
+        patternFrame(jobs[0].metaPath),
+        null,
+        { dropReceiver: pristineInitFacts.get(assignment)?.dropReceiver },
+      ).effects : null;
     const frame = patternFrame(jobs[0].metaPath);
     // a SOLE flat extraction that READS the receiver carries the source's prefix INSIDE its dispatch
     // argument (`at = _atMaybeArray((eff(), arr))`), the declaration hosts' shape and the other leg's:
@@ -2002,8 +2077,12 @@ export default function createDestructureDrains(ctx) {
         ? liftedPrefixStatements(probeResidualEffects(probeLead), frame)
         // A child may have respelled a dropped realm navigation onto a minted alias.
         // Preserve that source proof while asking the common plan for its live effects.
-        : liftedPrefixStatements(planDiscardedInit(assignment.right, frame, null,
-          { dropReceiver: pristineInitFacts.get(assignment)?.dropReceiver }).effects, frame))
+        : liftedPrefixStatements(planDiscardedInit(
+          assignment.right,
+          frame,
+          null,
+          { dropReceiver: pristineInitFacts.get(assignment)?.dropReceiver },
+        ).effects, frame))
       // A fully consumed pattern without a receiver reader discards its source, whose
       // getter can still own the whole expression, including the lifted prefix.
       // A flat pattern's remaining effects stay in one expression -
@@ -2023,10 +2102,15 @@ export default function createDestructureDrains(ctx) {
     const partialProbe = residualLives && !memoRef && !nestedJobs.length
       && flatJobs.some(job => job.initProbePlan) && flatJobs.every(job => !job.sentinel && !job.readsReceiver);
     if (partialProbe) {
-      const ref = renderResidualProbeWrites(assignSourceProps, assignment.left, assignment.right,
-        new Map(flatJobs.map((job, index) => [job.prop, flatExtracted[index].expression])), {
+      const ref = renderResidualProbeWrites(
+        assignSourceProps,
+        assignment.left,
+        assignment.right,
+        new Map(flatJobs.map((job, index) => [job.prop, flatExtracted[index].expression])),
+        {
           mintRef: () => identifier(injector.generateDeclaredRef(flatJobs[0].metaPath)),
-        });
+        },
+      );
       if (ref) assignment.right = ref;
     }
     if (assignment.left.properties.length === 0 && !partialProbe) {
@@ -2050,8 +2134,12 @@ export default function createDestructureDrains(ctx) {
       const rhsFrame = patternFrame(jobs[0].metaPath);
       const owesInit = !memoDecl.length && !stmtSeqPrefix.length && !anchorRhsPrefix && !discardedRead && !probeLead
         && jobs.every(job => !job.readsReceiver);
-      const owed = owesInit ? planDiscardedInit(assignment.right, rhsFrame, null,
-        { dropReceiver: pristineInitFacts.get(assignment)?.dropReceiver }) : null;
+      const owed = owesInit ? planDiscardedInit(
+        assignment.right,
+        rhsFrame,
+        null,
+        { dropReceiver: pristineInitFacts.get(assignment)?.dropReceiver },
+      ) : null;
       // Source comma expressions keep one statement and their span. A sequence minted by
       // a child drain unfolds into its statements; the retired value needs no new grouping.
       const rescued = owed?.replay && Number.isInteger(peelTransparentExpr(assignment.right)?.start)
@@ -2065,7 +2153,9 @@ export default function createDestructureDrains(ctx) {
     } else {
       const remainingProps = partialProbe ? assignment.left.properties : residualSourceProps;
       const residuals = anchoredResidual?.split ? anchoredResidual.split.map(({ hop, view }) => ({
-        source: hop, anchored: true, statement: expressionStatement(assignmentExpression('=', view.id, view.init)),
+        source: hop,
+        anchored: true,
+        statement: expressionStatement(assignmentExpression('=', view.id, view.init)),
       })) : [{
         sourceProps: remainingProps.length ? remainingProps : null,
         // An emptied native segment stays behind its preceding write and before the last source key.
@@ -2113,8 +2203,7 @@ export default function createDestructureDrains(ctx) {
     const quietInit = jobs[0].seqPrefix?.length ? jobs[0].initTail : declarator.init;
     const facts = pristineInitFacts.get(declarator);
     if (!quietInit || mayHaveSideEffects(jobs[0].initTail ?? quietInit)) return { quietRescue: [], wholeReplay: false };
-    const { effects } = planDiscardedInit(quietInit,
-      { ...nodeSite(quietInit, jobs[0].metaPath), adapter, resolvePure }, null, facts, jobs);
+    const { effects } = planDiscardedInit(quietInit, { ...nodeSite(quietInit, jobs[0].metaPath), adapter, resolvePure }, null, facts, jobs);
     return { quietRescue: effects, wholeReplay: !!jobs[0].seqPrefix?.length && effects.length > 0 && !!facts?.readWhole };
   }
 
@@ -2130,8 +2219,10 @@ export default function createDestructureDrains(ctx) {
       && jobs.every(job => job.sentinel && computedKeyHasSideEffects(job.prop, patternFrame(job.metaPath)))
       && (jobs.length > 1 || residualKeepsSibling(jobs[0].declarator, jobs));
     if (declaration.declarations.length > 1 || soleSeKeyMemo) {
-      return drainBodylessMultiMemo({ hostNode, declaration, jobs, adapter, resolvePure, sourceFacts: pristineInitFacts, probeRenderCtx },
-        { program, mintRefName, removeConsumedProps, markRewrite });
+      return drainBodylessMultiMemo(
+        { hostNode, declaration, jobs, adapter, resolvePure, sourceFacts: pristineInitFacts, probeRenderCtx },
+        { program, mintRefName, removeConsumedProps, markRewrite },
+      );
     }
     const [declarator] = declaration.declarations;
     // asked before the drain reshapes the host (`statements` below replays it for an emptied pattern)
@@ -2166,7 +2257,8 @@ export default function createDestructureDrains(ctx) {
     // so its prefix must lift and the slot becomes a block. Only the declared BARE dispatch
     // qualifies here; a default-wrapped value retains this channel's separate prefix placement.
     const prefixPlacement = planDiscardedInitPlacement(seqPrefix ?? [], {
-      readCount: jobs.length, carrier: product?.receiver === values[0] ? 'receiver' : null,
+      readCount: jobs.length,
+      carrier: product?.receiver === values[0] ? 'receiver' : null,
     });
     // A slot capture leaves the enclosing initializer live; only a whole capture spends it.
     const capturedLeaf = jobs.some(job => job.consumeResidualRead);
@@ -2197,12 +2289,13 @@ export default function createDestructureDrains(ctx) {
         // The shared discard decision reads live children while retaining a whole-read proof
         // made before the walk could replace the source with a generated guard or memo.
         const frame = patternFrame(jobs[0].metaPath);
-        const { effects } = planDiscardedInit(declarator.init, frame,
-          null, pristineInitFacts.get(declarator));
+        const { effects } = planDiscardedInit(declarator.init, frame, null, pristineInitFacts.get(declarator));
         statements.push(...effects.map(expr => expressionStatement(expr)));
       } else {
-        const lifted = observablePrefixElements(livePrefixOf(declarator, seqPrefix, patternFrame(jobs[0].metaPath)),
-          patternFrame(jobs[0].metaPath));
+        const lifted = observablePrefixElements(
+          livePrefixOf(declarator, seqPrefix, patternFrame(jobs[0].metaPath)),
+          patternFrame(jobs[0].metaPath),
+        );
         statements.push(...lifted.map(expr => expressionStatement(expr)));
       }
       if (seqPrefix?.length) declarator.init = liveTailOf(declarator, { seqPrefix, initTail, ctx: patternFrame(jobs[0].metaPath) });
@@ -2273,7 +2366,8 @@ export default function createDestructureDrains(ctx) {
     for (const prop of plan.unobservable) skippedNodes.add(prop);
     const refName = mintRefName();
     const { head, statement: relocated } = renderDestructureHeadCapture(param, {
-      binding: identifier(refName), receiver: identifier(refName),
+      binding: identifier(refName),
+      receiver: identifier(refName),
     });
     const originalBody = plan.separateBody ? path.node.body : null;
     path.get('param').replaceWith(head);
@@ -2310,7 +2404,10 @@ export default function createDestructureDrains(ctx) {
     if (elementType) resolvedType?.set(slot, elementType);
     // the head's kind: a `const` binding written in the body throws as the source's does
     const { head, statement: relocated } = renderDestructureHeadCapture(declarator.id, {
-      binding: identifier(refName), receiver: slot, kind: left.kind, assignment,
+      binding: identifier(refName),
+      receiver: slot,
+      kind: left.kind,
+      assignment,
     });
     const originalBody = plan.separateBody || body.type !== 'BlockStatement' ? body : null;
     // The printer starts a new comment cursor at the block. The original body's

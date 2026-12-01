@@ -15,7 +15,9 @@ import {
 import { proxyCollapseBase } from '../../packages/core-js-polyfill-provider/detect-usage/resolve.js';
 import { renderSynthTree } from '../../packages/core-js-polyfill-provider/detect-usage/destructure.js';
 import {
-  renderArrayDestructurePlan, renderNestedKeyedPatternCapture, renderRetainedObjectCapture,
+  renderArrayDestructurePlan,
+  renderNestedKeyedPatternCapture,
+  renderRetainedObjectCapture,
 } from '../../packages/core-js-polyfill-provider/destructure-host-shape.js';
 import { unwrapRuntimeExpr } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
 
@@ -55,24 +57,31 @@ const control = identifier('shared');
 checkDeep('the identity oracle detects two output slots', sharedNodes([control, control]), ['Identifier']);
 
 for (const carrySource of [false, true]) for (const embedded of [false, true]) {
-  runBoth(`kept store/${ carrySource }/${ embedded }`, 'let held; (held /* store */ = source).self.Map;',
-    (parser, program, label) => {
-      const store = parser.pickPath(program, 'AssignmentExpression').node;
-      const hop = parser.pickPath(program, 'MemberExpression', path => path.node.property.name === 'self').node;
-      const base = proxyCollapseBase({ keptStore: store, earlyReadReceiver: hop });
-      const before = JSON.stringify(store);
-      const context = { injectImport: () => '_pure', embed: embedded ? hostSlot : node => node,
-        cloneHost: carrySource ? node => node : cloneNode };
-      const renders = [
-        renderProxyReceiverPlan({ kind: 'collapse', rootBinding: base, harvestedSE: [],
-          property: identifier('Map'), computed: false }, { ...context, carrySource }),
-        renderDeclinedNavigation({ base, effects: [] }, context),
-        renderResolvedStaticClaim({ base, effects: [] }, context),
-        renderOuterCollapseValue({ kind: 'store', base, prefix: [] }, context),
-      ];
-      for (const [index, rendered] of renders.entries()) checkDeep(`${ label }/route ${ index }/owned positions`, sharedNodes(rendered), []);
-      check(`${ label }/source is unchanged`, JSON.stringify(store), before);
-    });
+  runBoth(`kept store/${ carrySource }/${ embedded }`, 'let held; (held /* store */ = source).self.Map;', (parser, program, label) => {
+    const store = parser.pickPath(program, 'AssignmentExpression').node;
+    const hop = parser.pickPath(program, 'MemberExpression', path => path.node.property.name === 'self').node;
+    const base = proxyCollapseBase({ keptStore: store, earlyReadReceiver: hop });
+    const before = JSON.stringify(store);
+    const context = {
+      injectImport: () => '_pure',
+      embed: embedded ? hostSlot : node => node,
+      cloneHost: carrySource ? node => node : cloneNode,
+    };
+    const renders = [
+      renderProxyReceiverPlan({
+        kind: 'collapse',
+        rootBinding: base,
+        harvestedSE: [],
+        property: identifier('Map'),
+        computed: false,
+      }, { ...context, carrySource }),
+      renderDeclinedNavigation({ base, effects: [] }, context),
+      renderResolvedStaticClaim({ base, effects: [] }, context),
+      renderOuterCollapseValue({ kind: 'store', base, prefix: [] }, context),
+    ];
+    for (const [index, rendered] of renders.entries()) checkDeep(`${ label }/route ${ index }/owned positions`, sharedNodes(rendered), []);
+    check(`${ label }/source is unchanged`, JSON.stringify(store), before);
+  });
 }
 
 // An alias can also occur inside a harvested write; moving the write must preserve its identity.
@@ -81,8 +90,13 @@ for (const carrySource of [false, true]) {
   const store = assignmentExpression('=', identifier('held'), alias);
   const context = { carrySource, cloneHost: carrySource ? node => node : cloneNode, injectImport: () => '_pure' };
   const renders = [
-    renderProxyReceiverPlan({ kind: 'collapse', rootBinding: { alias }, harvestedSE: [store],
-      property: identifier('Array'), computed: false }, context),
+    renderProxyReceiverPlan({
+      kind: 'collapse',
+      rootBinding: { alias },
+      harvestedSE: [store],
+      property: identifier('Array'),
+      computed: false,
+    }, context),
     renderDeclinedNavigation({ base: { alias }, effects: [store] }, context),
     renderResolvedStaticClaim({ base: { alias }, effects: [store] }, context),
     renderOuterCollapseValue({ kind: 'store', base: { alias }, prefix: [store] }, context),
@@ -91,7 +105,9 @@ for (const carrySource of [false, true]) {
   if (carrySource) check('harvested write keeps its scope identity', renders[0].object.expressions[0], store);
 }
 
-for (const embedded of [false, true]) runBoth(`synth reads/${ embedded }`, 'const value = realm.Array.prototype;',
+for (const embedded of [false, true]) runBoth(
+  `synth reads/${ embedded }`,
+  'const value = realm.Array.prototype;',
   (parser, program, label) => {
     const receiver = parser.pickPath(program, 'VariableDeclarator').node.init;
     const source = embedded ? hostSlot(receiver) : receiver;
@@ -104,8 +120,10 @@ for (const embedded of [false, true]) runBoth(`synth reads/${ embedded }`, 'cons
       ] } } },
     ] };
     const ctx = {
-      receiverNode: source, injectImport: (entry, hint) => `_${ hint }`,
-      mintLocalRef: () => 'captured', resolveGlobalPolyfill: () => null,
+      receiverNode: source,
+      injectImport: (entry, hint) => `_${ hint }`,
+      mintLocalRef: () => 'captured',
+      resolveGlobalPolyfill: () => null,
     };
     const before = JSON.stringify(ctx);
     const result = renderSynthTree(tree, ctx);
@@ -118,7 +136,8 @@ for (const embedded of [false, true]) runBoth(`synth reads/${ embedded }`, 'cons
     const firstNode = embedded ? first.node : first;
     firstNode.property.name = 'changed';
     check(`${ label }/a later receiver is isolated from edits`, secondNode.property.name, 'prototype');
-  });
+  },
+);
 
 // A lone read consumes the supplied slot without copying. Recursive arrays and symbol
 // entries share that one allowance, including through a root prefix.
@@ -128,35 +147,57 @@ for (const count of [0, 1, 3]) {
   const tree = { kind: 'array', elements: Array.from({ length: count }, () => ({ kind: 'object', entries: [
     { key: 'iterator', symbolKey: { entry: 'symbol/iterator', hintName: 'iterator' }, child: { kind: 'passthrough' } },
   ] })) };
-  const result = renderSynthTree(tree, { receiverNode: receiver, receiverPrefix: identifier('prefix'),
-    repeatReceiver(node) { copies++; return cloneNode(node); }, injectImport: () => '_iterator' });
+  const result = renderSynthTree(tree, {
+    receiverNode: receiver,
+    receiverPrefix: identifier('prefix'),
+    repeatReceiver(node) { copies++; return cloneNode(node); },
+    injectImport: () => '_iterator',
+  });
   check(`recursive reads/${ count }/only repeated slots copy`, copies, Math.max(0, count - 1));
   checkDeep(`recursive reads/${ count }/owned positions`, sharedNodes(result), []);
 }
 
-for (const assignment of [false, true]) runBoth(`retained default/${ assignment }`,
+for (const assignment of [false, true]) runBoth(
+  `retained default/${ assignment }`,
   assignment ? 'let at; ({ at = fallback(), extra } = rows);' : 'const { at = fallback(), extra } = rows;',
   (parser, program, label) => {
     const host = parser.pickPath(program, assignment ? 'AssignmentExpression' : 'VariableDeclarator').node;
     const pattern = assignment ? host.left : host.id;
     let minted = 0;
-    const result = renderRetainedObjectCapture({ pattern, prop: pattern.properties[0], assignment,
-      init: assignment ? host.right : host.init }, {
-      mintRef: () => `ref${ ++minted }`, mintDeclaredRef: () => `ref${ ++minted }`,
-      injectImport: () => '_at', entry: 'array/instance/at',
+    const result = renderRetainedObjectCapture({
+      pattern,
+      prop: pattern.properties[0],
+      assignment,
+      init: assignment ? host.right : host.init,
+    }, {
+      mintRef: () => `ref${ ++minted }`,
+      mintDeclaredRef: () => `ref${ ++minted }`,
+      injectImport: () => '_at',
+      entry: 'array/instance/at',
     });
     checkDeep(`${ label }/owned positions`, sharedNodes(result.expression ?? result.declarations), []);
     check(`${ label }/receiver and default each mint once`, minted, 2);
-  });
+  },
+);
 
 runBoth('rest exclusions', 'let from, of, rest; ({ from, of, ...rest } = Array);', (parser, program, label) => {
   const host = parser.pickPath(program, 'AssignmentExpression').node;
   const [from, of, rest] = host.left.properties;
   let minted = 0;
-  const result = renderRetainedObjectCapture({ pattern: host.left, prop: from, rest, assignment: true,
-    retainedStatic: true, init: host.right, siblingStatics: new Map([[of, { key: 'of', entry: 'array/of' }]]) }, {
-    mintRef: () => `ref${ ++minted }`, mintDeclaredRef: () => `ref${ ++minted }`,
-    mintUnused: () => `unused${ ++minted }`, injectImport: () => '_from', entry: 'array/from',
+  const result = renderRetainedObjectCapture({
+    pattern: host.left,
+    prop: from,
+    rest,
+    assignment: true,
+    retainedStatic: true,
+    init: host.right,
+    siblingStatics: new Map([[of, { key: 'of', entry: 'array/of' }]]),
+  }, {
+    mintRef: () => `ref${ ++minted }`,
+    mintDeclaredRef: () => `ref${ ++minted }`,
+    mintUnused: () => `unused${ ++minted }`,
+    injectImport: () => '_from',
+    entry: 'array/from',
   });
   checkDeep(`${ label }/owned positions`, sharedNodes(result.expression), []);
   check(`${ label }/one receiver and one exclusion binding`, minted, 2);
@@ -168,63 +209,106 @@ runBoth('interleaved iterator', 'const [{ at }, tail] = rows;', (parser, program
   const extraction = { prop: claimPattern.properties[0] };
   let minted = 0;
   const rendered = renderArrayDestructurePlan({ array: { interleavedIterator: {
-    receiver: host.init, extraction, claimPattern, tailPattern: host.id, tail, claimIndex: 0,
+    receiver: host.init,
+    extraction,
+    claimPattern,
+    tailPattern: host.id,
+    tail,
+    claimIndex: 0,
   } } }, {
-    kind: 'const', embed: node => node,
-    mintRef: () => `ref${ ++minted }`, injectImport: (entry, hint) => `_${ hint }`,
+    kind: 'const',
+    embed: node => node,
+    mintRef: () => `ref${ ++minted }`,
+    injectImport: (entry, hint) => `_${ hint }`,
     read: (plan, receiver) => memberExpression(receiver, identifier('at')),
   });
   checkDeep(`${ label }/owned positions`, sharedNodes(rendered), []);
   check(`${ label }/one name for each binding`, minted, 4);
 });
 
-for (const dropsResidual of [false, true]) runBoth(`array memo/${ dropsResidual }`,
-  'const [{ at = fallback(), flat }] = [rows];', (parser, program, label) => {
+for (const dropsResidual of [false, true]) runBoth(
+  `array memo/${ dropsResidual }`,
+  'const [{ at = fallback(), flat }] = [rows];',
+  (parser, program, label) => {
     const host = parser.pickPath(program, 'VariableDeclarator').node;
     const [receiver] = host.init.elements;
     let minted = 0;
     const result = renderArrayDestructurePlan({
-      array: { memos: [receiver], inDeclaration: true, leading: [], discarded: [], dropsResidual,
-        initElements: [receiver], residualPattern: { ...host.id, elements: [] }, elements: [] },
-      extractions: host.id.elements[0].properties.map(prop => ({ prop, receiver,
-        targetNode: prop.value.left ?? prop.value, defaultNode: prop.value.right, localName: prop.key.name })),
+      array: {
+        memos: [receiver],
+        inDeclaration: true,
+        leading: [],
+        discarded: [],
+        dropsResidual,
+        initElements: [receiver],
+        residualPattern: { ...host.id, elements: [] },
+        elements: [],
+      },
+      extractions: host.id.elements[0].properties.map(prop => ({
+        prop,
+        receiver,
+        targetNode: prop.value.left ?? prop.value,
+        defaultNode: prop.value.right,
+        localName: prop.key.name,
+      })),
     }, {
-      kind: 'const', init: host.init, embed: node => node,
-      mintRef: () => `ref${ ++minted }`, mintDeclaredRef: () => `ref${ ++minted }`,
+      kind: 'const',
+      init: host.init,
+      embed: node => node,
+      mintRef: () => `ref${ ++minted }`,
+      mintDeclaredRef: () => `ref${ ++minted }`,
       read: (plan, value) => memberExpression(value, identifier(plan.localName)),
     });
     checkDeep(`${ label }/owned positions`, sharedNodes(result), []);
     check(`${ label }/one receiver and one default binding`, minted, 2);
-  });
+  },
+);
 
 runBoth('guarded static sibling default', 'const { at, groupBy = fallback() } = source;', (parser, program, label) => {
   const host = parser.pickPath(program, 'VariableDeclarator').node;
   const [at, groupBy] = host.id.properties;
   const narrow = { branches: [{ ctorName: 'Map', staticPure: { entry: 'map/group-by', hintName: 'groupBy' } }] };
   let minted = 0;
-  const result = renderRetainedObjectCapture({ pattern: host.id, prop: at, init: host.init,
-    siblingStatics: new Map([[groupBy, { key: 'groupBy', narrow }]]) }, {
-    mintRef: () => `ref${ ++minted }`, mintDeclaredRef: () => `ref${ ++minted }`,
-    injectImport: (entry, hint) => `_${ hint ?? 'at' }`, entry: 'instance/at',
+  const result = renderRetainedObjectCapture({
+    pattern: host.id,
+    prop: at,
+    init: host.init,
+    siblingStatics: new Map([[groupBy, { key: 'groupBy', narrow }]]),
+  }, {
+    mintRef: () => `ref${ ++minted }`,
+    mintDeclaredRef: () => `ref${ ++minted }`,
+    injectImport: (entry, hint) => `_${ hint ?? 'at' }`,
+    entry: 'instance/at',
   });
   checkDeep(`${ label }/owned positions`, sharedNodes(result.declarations), []);
   check(`${ label }/one receiver and one default binding`, minted, 2);
 });
 
 for (const splitCapture of [false, true]) for (const anchored of splitCapture ? [false] : [false, true]) {
-  for (const preserveResult of [false, true]) runBoth(`keyed result/${ splitCapture }/${ anchored }/${ preserveResult }`,
-    'let method; const result = ({ prototype: { at: method } } = source);', (parser, program, label) => {
+  for (const preserveResult of [false, true]) runBoth(
+    `keyed result/${ splitCapture }/${ anchored }/${ preserveResult }`,
+    'let method; const result = ({ prototype: { at: method } } = source);',
+    (parser, program, label) => {
       const host = unwrapRuntimeExpr(parser.pickPath(program, 'VariableDeclarator', path => path.node.id.name === 'result').node.init);
       const [prop] = host.left.properties;
       let minted = 0;
-      const result = renderNestedKeyedPatternCapture({ init: host.right, leafPattern: prop.value,
-        leaf: prop.value.properties[0], ancestors: [{ pattern: host.left, prop }], splitCapture }, {
-        mintRef: () => `ref${ ++minted }`, assignment: true, preserveResult,
-        anchorPure: anchored ? { entry: 'array', hintName: 'Array' } : null, injectImport: () => '_Array',
+      const result = renderNestedKeyedPatternCapture({
+        init: host.right,
+        leafPattern: prop.value,
+        leaf: prop.value.properties[0],
+        ancestors: [{ pattern: host.left, prop }],
+        splitCapture,
+      }, {
+        mintRef: () => `ref${ ++minted }`,
+        assignment: true,
+        preserveResult,
+        anchorPure: anchored ? { entry: 'array', hintName: 'Array' } : null,
+        injectImport: () => '_Array',
       });
       checkDeep(`${ label }/owned positions`, sharedNodes(result.expression), []);
       check(`${ label }/one name per captured value`, minted, splitCapture || preserveResult && !anchored ? 2 : 1);
-    });
+    },
+  );
 }
 
 finish();

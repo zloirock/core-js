@@ -1,6 +1,14 @@
 import {
-  buildScopeReassignmentIndex, collectFileCensus, createDeclaredNameIndex, declarationScopeIn, declaratorBindsName,
-  extractStaticString, isRequireCall, resolveModuleFormat, unwrapRuntimeExpr, userRequireAt,
+  buildScopeReassignmentIndex,
+  collectFileCensus,
+  createDeclaredNameIndex,
+  declarationScopeIn,
+  declaratorBindsName,
+  extractStaticString,
+  isRequireCall,
+  resolveModuleFormat,
+  unwrapRuntimeExpr,
+  userRequireAt,
 } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
 
 // Every fixture must retain its imports across pre+post. No known phase deltas remain.

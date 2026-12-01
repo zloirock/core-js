@@ -308,10 +308,14 @@ export function createCallResolution({
     // each head resolves its return under ITS OWN declaration path: the annotation was written
     // there, so the type names in it belong to that container - anchoring on the call site instead
     // hands a `declare function` written outside a namespace the namesake declared inside it
-    return foldOverloadReturns(paths, p => ambientSignatureNode(p.node).params,
+    return foldOverloadReturns(
+      paths,
+      p => ambientSignatureNode(p.node).params,
       p => withLookupPath(p, () => resolveReturnType(p, callPath)
         ?? resolveTypeAnnotation(unwrapTypeAnnotation(ambientSignatureNode(p.node).returnType), p.scope)),
-      p => ambientSignatureNode(p.node).returnType, callPath);
+      p => ambientSignatureNode(p.node).returnType,
+      callPath,
+    );
   }
 
   // An instance entry reads a property from its argument. Recover that property's
@@ -417,7 +421,11 @@ export function createCallResolution({
     // source (`if (c) { var G = Array } const { from } = G`) the same way babel does; without
     // it the static-receiver walk loses the source binding and the narrow diverges
     const constructor = walkStaticReceiverChain({
-      receiverNode: unwrapExpressionChain(source), walkPath: keyPath.slice(0, -1), scope, adapter: staticPairAdapter, path,
+      receiverNode: unwrapExpressionChain(source),
+      walkPath: keyPath.slice(0, -1),
+      scope,
+      adapter: staticPairAdapter,
+      path,
     });
     if (!constructor || !hasOwn(KNOWN_STATIC_METHOD_RETURN_TYPES, constructor)) return null;
     return { constructor, method: keyPath.at(-1) };
@@ -495,8 +503,13 @@ export function createCallResolution({
       const segments = collectQualifiedSegments(annotation.exprName);
       const overloads = segments ? findOverloadsForName(segments, scope) : [];
       if (overloads.length >= 2) {
-        return foldOverloadReturns(overloads, o => o.node.params,
-          o => resolveReturnType(o, callee.parentPath), o => o.node.returnType, callee.parentPath);
+        return foldOverloadReturns(
+          overloads,
+          o => o.node.params,
+          o => resolveReturnType(o, callee.parentPath),
+          o => o.node.returnType,
+          callee.parentPath,
+        );
       }
       return resolveReturnTypeFromTypeQuery(annotation, scope);
     }
@@ -577,7 +590,10 @@ export function createCallResolution({
 
   // callable annotation shapes - a method / call signature or a function type
   const SIGNATURE_ANNOTATION_TYPES = new Set([
-    'TSMethodSignature', 'TSFunctionType', 'TSCallSignatureDeclaration', 'FunctionTypeAnnotation',
+    'TSMethodSignature',
+    'TSFunctionType',
+    'TSCallSignatureDeclaration',
+    'FunctionTypeAnnotation',
   ]);
 
   // structural fingerprint of a type annotation, bounded in depth. a node that resolves to a
@@ -699,8 +715,7 @@ export function createCallResolution({
       && m.kind !== 'get' && m.kind !== 'set' && m.type === 'TSMethodSignature');
     if (named.length >= 2) {
       const selected = callPath
-        && discriminateOverloads(named, m => m.parameters ?? m.params,
-          callArgumentPaths(callPath), resolveNodeType).selected;
+        && discriminateOverloads(named, m => m.parameters ?? m.params, callArgumentPaths(callPath), resolveNodeType).selected;
       if (!selected) return null;
       return { annotation: applySubst(selected, subst), scope, path: anchor };
     }
@@ -873,7 +888,9 @@ export function createCallResolution({
       // the annotation of a destructured binding describes its CONTAINER (`function f({ m }: I)`),
       // so the same key-path descent the initializer lane needs applies here too
       return destructuredMemberAnnotation(
-        annotationAt(narrowed ?? annotation, binding.path, annotationPath.scope), binding.path, path.node.name,
+        annotationAt(narrowed ?? annotation, binding.path, annotationPath.scope),
+        binding.path,
+        path.node.name,
       );
     }
     if (binding.path.node.type === 'Identifier' && t.isFunction(binding.path.parentPath?.node)) {
@@ -963,8 +980,7 @@ export function createCallResolution({
         // arg-match ONE overload or bail to generic - the first head's return narrowed a
         // call TS routes to a later overload (`pick(0).m` off a divergent pair)
         if (ambients.length >= 2) {
-          const { selected } = discriminateOverloads(ambients, a => a.node.params,
-            callArgumentPaths(path), resolveNodeType);
+          const { selected } = discriminateOverloads(ambients, a => a.node.params, callArgumentPaths(path), resolveNodeType);
           if (!selected) return null;
           fnPath = selected;
         } else if (ambients.length === 1) {

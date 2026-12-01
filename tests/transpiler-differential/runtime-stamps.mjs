@@ -35,6 +35,7 @@ export async function readRuntimeStamps(root, trees, previous = {}) {
 // Normalize only legacy stamps proven against the files just read; unknown stamps stay mismatched.
 export function compatibleRuntimeStamps(previous, { runtime, legacy }) {
   return Object.fromEntries(Object.entries(runtime).map(([tree, stamp]) => [
-    tree, previous?.[tree] === legacy[tree] ? stamp : previous?.[tree],
+    tree,
+    previous?.[tree] === legacy[tree] ? stamp : previous?.[tree],
   ]));
 }

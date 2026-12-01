@@ -190,7 +190,10 @@ try {
       const options = { method, version: '4.0', targets: { ie: 11 } };
       async function transform(code) {
         return (await transformAsync(code, {
-          filename: 'input.mjs', configFile: false, babelrc: false, plugins: [[babelPlugin, options]],
+          filename: 'input.mjs',
+          configFile: false,
+          babelrc: false,
+          plugins: [[babelPlugin, options]],
         })).code;
       }
       const babel = await transform(source);
@@ -206,10 +209,16 @@ try {
         // Global injection also serves the live pattern on another line; pure leaves the disabled root native.
         const globalReadsRealm = method === 'usage-global' && host !== 'native'
           && ['disabled-realm', 'disabled-realm-arm', 'disabled-realm-loop'].includes(name);
-        check(`${ name }/${ method }/${ host }/stripped`,
-          await runInWorker(file), needsRealm && !globalReadsRealm ? 'ERR|ReferenceError' : expected);
-        if (needsRealm) check(`${ name }/${ method }/${ host }/stripped with native root`,
-          await runInWorker(file, { stripGlobals: ['Iterator'] }), expected);
+        check(
+          `${ name }/${ method }/${ host }/stripped`,
+          await runInWorker(file),
+          needsRealm && !globalReadsRealm ? 'ERR|ReferenceError' : expected,
+        );
+        if (needsRealm) check(
+          `${ name }/${ method }/${ host }/stripped with native root`,
+          await runInWorker(file, { stripGlobals: ['Iterator'] }),
+          expected,
+        );
       }
     }
   }

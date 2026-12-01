@@ -155,8 +155,11 @@ export async function armingEval(code, ts, sourceType) {
   const t0 = process.hrtime.bigint();
   let key;
   try {
-    key = await cached({ type: 'arming', code,
-      evaluate: async () => runInWorker(await writeModule(code, ts, sourceType), { sourceType }) });
+    key = await cached({
+      type: 'arming',
+      code,
+      evaluate: async () => runInWorker(await writeModule(code, ts, sourceType), { sourceType }),
+    });
   } catch (error) {
     key = `WORKER-CRASH|arming: ${ error?.message ?? error }`;
   }

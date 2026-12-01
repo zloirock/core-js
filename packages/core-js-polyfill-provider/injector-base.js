@@ -605,8 +605,16 @@ export default class ImportInjectorState {
   #aliasEntriesByName = new Map();
 
   registerGlobalAlias(name, globalName, {
-    bindingNode = null, trusted = false, write = null, guarded = false, declSpan = null, scopeSpan = null,
-    verified = false, srcPos = null, extraBindingNodes = null, minted = false,
+    bindingNode = null,
+    trusted = false,
+    write = null,
+    guarded = false,
+    declSpan = null,
+    scopeSpan = null,
+    verified = false,
+    srcPos = null,
+    extraBindingNodes = null,
+    minted = false,
   } = {}) {
     this.usedNames.add(name);
     if (!bindingNode) {
@@ -1154,7 +1162,8 @@ export function collectInjectorCensus(program, {
   const memoStatementWrites = [];
   const memoBindings = new Map();
   const callContext = { injectorState: {
-    isOwnPassGeneratedName: name => mintedRefNames.has(name), isOwnPassPureBinding: name => pureNames.has(name),
+    isOwnPassGeneratedName: name => mintedRefNames.has(name),
+    isOwnPassPureBinding: name => pureNames.has(name),
   } };
   const ancestors = [];
   const ancestorKeys = [];

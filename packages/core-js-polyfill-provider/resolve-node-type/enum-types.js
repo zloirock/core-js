@@ -81,8 +81,7 @@ export function createEnumTypes({ babelNodeType }) {
     if (init.type === 'UnaryExpression') {
       kind = unaryOperatorResultKind(init.operator, () => resolveEnumMemberKind(init.argument));
     } else if (init.type === 'BinaryExpression') {
-      kind = binaryOperatorResultKind(init.operator,
-        () => resolveEnumMemberKind(init.left), () => resolveEnumMemberKind(init.right));
+      kind = binaryOperatorResultKind(init.operator, () => resolveEnumMemberKind(init.left), () => resolveEnumMemberKind(init.right));
     }
     return ENUM_VALUE_KINDS.has(kind) ? kind : null;
   }

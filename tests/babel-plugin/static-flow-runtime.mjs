@@ -24,70 +24,141 @@ const cases = [
   ['nested name', 'const { allSettled: { name } } = (globalThis.window?.self).Promise; r = name;', 'allSettled', true],
   ['direct name', 'const { allSettled: { name } } = globalThis.window?.Promise; r = name;', 'allSettled', true],
   ['for-init length', 'for (const { of: { length } } = (globalThis.window?.self).Array; !r;) { r = [length]; break; }', [0], true],
-  ['for-init name',
+  [
+    'for-init name',
     'for (const { allSettled: { name } } = (globalThis.window?.self).Promise; !r;) { r = name; break; }',
-    'allSettled', true],
+    'allSettled',
+    true,
+  ],
   ['nested map', 'const { groupBy: { length } } = (globalThis.window?.self).Map; r = length;', 2, true],
-  ['stored root',
+  [
+    'stored root',
     'let held; const { Array: { of: { length } } } = (held = globalThis.window); r = [length,held === globalThis];',
-    [0, true], true],
+    [0, true],
+    true,
+  ],
   ['custom receiver', 'const source = { of: { length: 23 } }; const { of: { length } } = source; r = length;', 23, false],
-  ['grouped iterator',
+  [
+    'grouped iterator',
     'const a = Iterator.from, b = Iterator[(effects.push(\'key\'), \'from\')]; r = [typeof a,typeof b];',
-    ['function', 'function'], false, ['key']],
-  ['grouped promise',
+    ['function', 'function'],
+    false,
+    ['key'],
+  ],
+  [
+    'grouped promise',
     'const a = Promise.resolve, b = Promise[(effects.push(\'key\'), \'reject\')]; r = [typeof a,typeof b];',
-    ['function', 'function'], false, ['key']],
-  ['flow string',
+    ['function', 'function'],
+    false,
+    ['key'],
+  ],
+  [
+    'flow string',
     'function f(c) { let x = [1]; if (c) x = \'ab\'.padStart(3); else x = [2]; return x.at(-1); } r = [f(true),f(false)];',
-    ['b', 2], false],
-  ['flow array',
+    ['b', 2],
+    false,
+  ],
+  [
+    'flow array',
     'function f(c) { let x = \'\'; if (c) x = [1,[7]].flat(); else x = \'str\'; return x.at(-1); } r = [f(true),f(false)];',
-    [7, 'r'], false],
-  ['flow join',
+    [7, 'r'],
+    false,
+  ],
+  [
+    'flow join',
     'function f(c) { let x = []; if (c) x = [1,2].join(\'-\'); else x = []; return x.includes(\'1\'); } r = [f(true),f(false)];',
-    [true, false], false],
-  ['flow iterator',
+    [true, false],
+    false,
+  ],
+  [
+    'flow iterator',
     'function f(c) { let x = []; if (c) x = [1,7].values(); else x = [2]; return Array.from(x.map(v => v)); } r = [f(true),f(false)];',
-    [[1, 7], [2]], false],
-  ['flow ternary',
+    [[1, 7], [2]],
+    false,
+  ],
+  [
+    'flow ternary',
     'function f(c,d) { let x; if (c) x = d ? [1,[7]].flat() : \'ab\'.padStart(3); else x = \'str\'; return x.at(-1); } r = [f(true,true),f(true,false),f(false,false)];',
-    [7, 'b', 'r'], false],
-  ['flow stale',
+    [7, 'b', 'r'],
+    false,
+  ],
+  [
+    'flow stale',
     'function f(c) { let x = [9].flat(); if (c) x = \'ab\'; else x = \'cd\'; return x.at(-1); } r = [f(true),f(false)];',
-    ['b', 'd'], false],
-  ['flow partial',
+    ['b', 'd'],
+    false,
+  ],
+  [
+    'flow partial',
     'function f(c) { let x = [9].flat(); if (c) x = \'ab\'.padStart(3); return x.at(-1); } r = [f(true),f(false)];',
-    ['b', 9], false],
-  ['for-init source order',
+    ['b', 9],
+    false,
+  ],
+  [
+    'for-init source order',
     'try { for (const before = (effects.push("before"), 0), { groupBy: { length } } = (globalThis.window?.self).Map; !r;)'
       + ' { r = length; break; } } catch (error) { r = error.name; }',
-    2, false, ['before'], 'TypeError', ['before']],
-  ['source prefix once',
+    2,
+    false,
+    ['before'],
+    'TypeError',
+    ['before'],
+  ],
+  [
+    'source prefix once',
     'try { const { groupBy: { length } } = (effects.push("source"), (globalThis.window?.self).Map); r = length; }'
       + ' catch (error) { r = error.name; }',
-    2, false, ['source'], 'TypeError', ['source']],
-  ['key after seal',
+    2,
+    false,
+    ['source'],
+    'TypeError',
+    ['source'],
+  ],
+  [
+    'key after seal',
     'try { const { [(effects.push("key"), "groupBy")]: { length } } = (globalThis.window?.self).Map; r = length; }'
       + ' catch (error) { r = error.name; }',
-    2, false, ['key'], 'TypeError', []],
-  ['residual sibling',
+    2,
+    false,
+    ['key'],
+    'TypeError',
+    [],
+  ],
+  [
+    'residual sibling',
     'const { groupBy: { length }, size } = (globalThis.window?.self).Map; r = [length,typeof size];',
-    [2, 'undefined'], true],
+    [2, 'undefined'],
+    true,
+  ],
   ['assignment length', 'let length; ({ of: { length } } = (globalThis.window?.self).Array); r = length;', 0, true],
-  ['grouped alias',
+  [
+    'grouped alias',
     'const C = Iterator; const a = C.from, b = C[(effects.push("key"), "from")]; r = [typeof a,typeof b];',
-    ['function', 'function'], false, ['key']],
-  ['live fallback',
+    ['function', 'function'],
+    false,
+    ['key'],
+  ],
+  [
+    'live fallback',
     'const { resolve } = globalThis.window?.Promise ?? { resolve: "fallback" }; r = typeof resolve;',
-    'function', false, [], 'string'],
-  ['mutated static',
+    'function',
+    false,
+    [],
+    'string',
+  ],
+  [
+    'mutated static',
     'Promise.resolve = function own() {}; const { resolve: { name } } = (globalThis.window?.self).Promise; r = name;',
-    'own', true],
-  ['shadowed realm',
+    'own',
+    true,
+  ],
+  [
+    'shadowed realm',
     'const globalThis = { window: { self: { Map: { groupBy: { length: 23 } } } } };'
       + ' const { groupBy: { length } } = (globalThis.window?.self).Map; r = length;',
-    23, false],
+    23,
+    false,
+  ],
 ];
 
 async function runCases() {
@@ -96,7 +167,10 @@ async function runCases() {
     for (const method of ['usage-global', 'usage-pure']) {
       const options = { method, version: '4.0', targets: { ie: 11 } };
       const babel = (await transformAsync(source, {
-        filename: 'input.mjs', configFile: false, babelrc: false, plugins: [[babelPlugin, options]],
+        filename: 'input.mjs',
+        configFile: false,
+        babelrc: false,
+        plugins: [[babelPlugin, options]],
       })).code;
       const plugin = createUnplugin(options);
       const single = createUnplugin(options).transform(source, 'input.mjs')?.code ?? source;
@@ -114,8 +188,11 @@ async function runCases() {
           // The setup is outside the transformed program. It supplies no static or claim.
           await fs.outputFile(file, `${ present ? 'global.window = global;' : 'delete global.window;' }\n${ output }`);
           check(`${ name }/${ method }/${ present }/${ host }/full`, await runInWorker(file, { strip: false }), expected);
-          if (host !== 'native') check(`${ name }/${ method }/${ present }/${ host }/stripped`,
-            await runInWorker(file, { stripGlobals: ['Promise', 'Iterator'] }), expected);
+          if (host !== 'native') check(
+            `${ name }/${ method }/${ present }/${ host }/stripped`,
+            await runInWorker(file, { stripGlobals: ['Promise', 'Iterator'] }),
+            expected,
+          );
         }
       }
     }

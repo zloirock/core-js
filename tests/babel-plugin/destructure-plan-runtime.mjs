@@ -44,27 +44,31 @@ const cases = [
     'realm-hop-iterator-stored-declaration',
     'let held; const { globalThis: { Array: { prototype: { [Symbol.iterator]: it } }, Object: o } } = '
       + '(effects.push(["init"].at(0)), held = globalThis); return [it.call([7]).next().value, typeof o, held === globalThis];',
-    [7, 'function', true], ['init'],
+    [7, 'function', true],
+    ['init'],
   ],
   [
     'realm-hop-iterator-stored-siblings',
     'let held; const before = effects.push("before"), { globalThis: { Array: { prototype: { [Symbol.iterator]: it } }, Object: o } } = '
       + '(effects.push("init"), held = globalThis), after = effects.push("after"); '
       + 'return [it.call([7]).next().value, typeof o, held === globalThis, before, after];',
-    [7, 'function', true, 1, 3], ['before', 'init', 'after'],
+    [7, 'function', true, 1, 3],
+    ['before', 'init', 'after'],
   ],
   [
     'realm-hop-iterator-stored-for-init',
     'let held; for (const { globalThis: { Array: { prototype: { [Symbol.iterator]: it } }, Object: o } } = '
       + '(effects.push("init"), held = globalThis);;) return [it.call([7]).next().value, typeof o, held === globalThis];',
-    [7, 'function', true], ['init'],
+    [7, 'function', true],
+    ['init'],
   ],
   [
     'stored-realm-prefix-throws',
     'let held; function fail() { effects.push("init"); throw new RangeError(); } try { '
       + 'const { globalThis: { Array: { prototype: { [Symbol.iterator]: it } }, Object: o } } = (fail(), held = globalThis); '
       + 'return [it, o]; } catch (error) { return [error.name, held === undefined]; }',
-    ['RangeError', true], ['init'],
+    ['RangeError', true],
+    ['init'],
   ],
   [
     'realm-hop-iterator-sibling',
@@ -106,38 +110,44 @@ const cases = [
     'opaque-instance-prefix',
     'const get = () => globalThis; const { Array: { prototype: { flat }, isArray } } = (effects.push("init"), get()); return '
       + '[flat.call([[7]])[0], isArray([])];',
-    [7, true], ['init'],
+    [7, true],
+    ['init'],
   ],
   [
     'opaque-instance-call-effects',
     'function get() { effects.push("call"); return globalThis; } const { Array: { prototype: { flat }, isArray } } = get(); return '
       + '[flat.call([[7]])[0], isArray([])];',
-    [7, true], ['call'],
+    [7, true],
+    ['call'],
   ],
   [
     'opaque-instance-written',
     'function get() { Array.prototype.flat = function () { effects.push("user"); return [23]; }; return globalThis; } const { Array: { '
       + 'prototype: { flat }, isArray } } = get(); return [flat.call([[7]])[0], isArray([])];',
-    [23, true], ['user'],
+    [23, true],
+    ['user'],
   ],
   [
     'opaque-instance-throw',
     'function get() { effects.push("call"); throw new RangeError(); return globalThis; } try { const { Array: { prototype: { flat }, '
-      + 'isArray } } = get(); return [flat, isArray]; } catch (error) { return error.name; }', 'RangeError',
+      + 'isArray } } = get(); return [flat, isArray]; } catch (error) { return error.name; }',
+    'RangeError',
     ['call'],
   ],
   [
     'opaque-user-receiver',
     'function get() { effects.push("call"); return { Array: { prototype: { flat() { effects.push("user"); return [23]; } }, isArray() { '
       + 'return false; } } }; } const { Array: { prototype: { flat }, isArray } } = get(); return [flat.call([[7]])[0], isArray([])];',
-    [23, false], ['call', 'user'],
+    [23, false],
+    ['call', 'user'],
   ],
   [
     'opaque-written-realm-slot',
     'function get() { effects.push("call"); globalThis.Array = { prototype: { flat() { effects.push("user"); return [23]; } }, isArray() '
       + '{ return false; } }; return globalThis; } const { Array: { prototype: { flat }, isArray } } = get(); return [flat.call([[7]])[0], '
       + 'isArray([])];',
-    [23, false], ['call', 'user'],
+    [23, false],
+    ['call', 'user'],
   ],
 ];
 
@@ -199,7 +209,8 @@ cases.push([
   'const rows = [3, 7]; function makeRows() { effects.push("make"); return rows; } '
     + 'if (true) { const first = effects.push("lead"), { y: { at } } = { y: rows }, { at: other, length } = makeRows(); '
     + 'return [first, at.call(rows, -1), other.call(rows, -1), length]; }',
-  [1, 7, 7, 2], ['lead', 'make'],
+  [1, 7, 7, 2],
+  ['lead', 'make'],
 ]);
 for (const placement of ['init', 'update']) cases.push([
   `carrier/rest-${ placement }`,
@@ -217,14 +228,18 @@ for (const active of [false, true]) {
     `carrier/bodyless-realm-call/${ active }`,
     `function realm() { return globalThis; }
      if (${ active }) var { Array: { prototype: { flat }, isArray } } = (effects.push('prefix'), realm());
-     return typeof flat === 'function' && isArray(flat.call([[7]]));`, active, active ? ['prefix'] : [],
+     return typeof flat === 'function' && isArray(flat.call([[7]]));`,
+    active,
+    active ? ['prefix'] : [],
   ], [
     `carrier/bodyless-navigation/${ active }`,
     `function read(source) {
        if (${ active }) var { slot: { items: { at } } } = { slot: source };
        return typeof at === 'function' && at.call([7], 0);
      }
-     return read({ get items() { effects.push('items'); return [7]; } });`, active && 7, active ? ['items'] : [],
+     return read({ get items() { effects.push('items'); return [7]; } });`,
+    active && 7,
+    active ? ['items'] : [],
   ]);
 }
 cases.push([
@@ -232,13 +247,15 @@ cases.push([
   `function realm() { return globalThis; }
    for (var before = effects.push('before'), { Array: { prototype: { flat }, isArray } } = (effects.push('prefix'), realm()),
      after = effects.push('after');;) return [before, flat.call([[7]])[0], isArray([]), after];`,
-  [1, 7, true, 3], ['before', 'prefix', 'after'],
+  [1, 7, true, 3],
+  ['before', 'prefix', 'after'],
 ], [
   'carrier/update-rest-on-realm',
   `let from, rest;
    for (let i = 0; i < 1; i++, (({ globalThis: { Array: { from } }, ...rest } = globalThis), 0)) effects.push('body');
    return [from([7])[0], Object.prototype.hasOwnProperty.call(rest, 'globalThis')];`,
-  [7, false], ['body'],
+  [7, false],
+  ['body'],
 ]);
 
 for (const assign of [false, true]) {
@@ -256,7 +273,8 @@ for (const assign of [false, true]) {
        ${ wrap("{ slot: { Map: { groupBy: m } } = (effects.push('default'), flag) ? globalThis : user } = source") }
        return m(); }
      return read(${ supplied ? '{ slot: { Map: { groupBy: () => 7 } } }' : '{}' }, false);`,
-    supplied ? 7 : 23, supplied ? [] : ['default'],
+    supplied ? 7 : 23,
+    supplied ? [] : ['default'],
   ]);
 }
 
@@ -270,20 +288,23 @@ for (const reverse of [false, true]) {
     `const src = { codes: { get at() { effects.push('at'); return () => 7; }, keys: 17 },
        other: { get toFixed() { effects.push('fixed'); return () => 8; } } };
      try { throw src; } catch ({ ${ (reverse ? [other, codes] : [codes, other]).join(', ') } }) { return [m(), k, t()]; }`,
-    [7, 17, 8], reverse ? ['fixed', 'at'] : ['at', 'fixed'],
+    [7, 17, 8],
+    reverse ? ['fixed', 'at'] : ['at', 'fixed'],
   ]);
 }
 cases.push([
   'carrier/captured-computed-sibling',
   `const { Map: { groupBy: g, [(effects.push('key'), 'name')]: name }, other } = globalThis;
    return [g([7], x => x).get(7)[0], name, typeof other];`,
-  [7, 'Map', 'undefined'], ['key'],
+  [7, 'Map', 'undefined'],
+  ['key'],
 ], [
   'carrier/header-user-receiver',
   `function get() { effects.push('call'); return { Array: { prototype: { flat() { return [23]; } }, isArray: () => false } }; }
    for (var before = effects.push('before'), { Array: { prototype: { flat }, isArray } } = (effects.push('prefix'), get()),
      after = effects.push('after');;) return [before, flat()[0], isArray([]), after];`,
-  [1, 23, false, 4], ['before', 'prefix', 'call', 'after'],
+  [1, 23, false, 4],
+  ['before', 'prefix', 'call', 'after'],
 ]);
 
 for (const throws of [false, true]) cases.push([
@@ -323,8 +344,9 @@ for (const rootState of ['missing', 'undefined', 'present']) for (const outcome 
        if (win) Object.defineProperty(root, 'window', win); else delete root.window;
      }`,
     supplied ? 7 : rootState === 'missing' ? 'ReferenceError' : outcome === 'throw' ? 'RangeError'
-      : rootState === 'undefined' ? 'TypeError' : 3, supplied || rootState === 'missing' ? [] : ['key'],
-      { ...OPTIONS, exclude: ['self'] },
+      : rootState === 'undefined' ? 'TypeError' : 3,
+    supplied || rootState === 'missing' ? [] : ['key'],
+    { ...OPTIONS, exclude: ['self'] },
   ]);
 }
 
@@ -336,7 +358,10 @@ for (const method of ['entry-global', 'usage-global', 'usage-pure']) {
       : `// core-js-disable-${ directive }\n${ body }`;
     const options = { ...OPTIONS, method };
     const babel = (await transformAsync(source, {
-      filename: 'input.mjs', configFile: false, babelrc: false, plugins: [[babelPlugin, options]],
+      filename: 'input.mjs',
+      configFile: false,
+      babelrc: false,
+      plugins: [[babelPlugin, options]],
     })).code;
     const plugin = createUnplugin(options);
     const pre = plugin.transform(source, 'input.mjs', 'pre')?.code ?? source;
@@ -357,7 +382,10 @@ try {
   for (const [name, body, expected, events = [], options = OPTIONS] of cases) {
     const source = scenarioSource(`export const effects = []; export const r = (() => { ${ body } })();`);
     const babel = (await transformAsync(source, {
-      filename: 'input.mjs', configFile: false, babelrc: false, plugins: [[babelPlugin, options]],
+      filename: 'input.mjs',
+      configFile: false,
+      babelrc: false,
+      plugins: [[babelPlugin, options]],
       parserOpts: { createParenthesizedExpressions: name.startsWith('parenthesized/') },
     })).code;
     const plugin = createUnplugin(options);
@@ -366,23 +394,30 @@ try {
     for (const [host, output] of [['native', source], ['babel', babel], ['unplugin', pre], ['pre+post', post]]) {
       for (const lowered of host === 'native' ? [false] : [false, true]) {
         const code = lowered ? (await lower(output, {
-          jsc: { parser: { syntax: 'ecmascript' }, target: 'es2015' }, module: { type: 'es6' },
+          jsc: { parser: { syntax: 'ecmascript' }, target: 'es2015' },
+          module: { type: 'es6' },
         })).code : output;
         const file = path.join(DIR, `case-${ index++ }.mjs`);
         await fs.outputFile(file, code);
         for (const strip of host === 'native' ? [false] : [false, true]) {
-          check(`${ name }/${ host }/${ lowered }/${ strip }`, await runInWorker(file, { strip }),
+          check(
+            `${ name }/${ host }/${ lowered }/${ strip }`,
+            await runInWorker(file, { strip }),
             // Instance entries retain core-js after a prototype patch; the native control observes the patch.
             name === 'opaque-instance-written' && host !== 'native' ? 'OK|[7,true]|[]'
-              : `OK|${ JSON.stringify(expected) }|${ JSON.stringify(events) }`);
+              : `OK|${ JSON.stringify(expected) }|${ JSON.stringify(events) }`,
+          );
         }
         if (name.startsWith('realm-hop-iterator')) {
           const wrapper = path.join(DIR, `case-${ index++ }.mjs`);
           await fs.outputFile(wrapper, `globalThis.Symbol = undefined;
             const result = await import(${ JSON.stringify(pathToFileURL(file).href) });
             export const r = result.r; export const effects = result.effects;`);
-          check(`${ name }/${ host }/${ lowered }/without-symbol`, await runInWorker(wrapper, { strip: false }),
-            host === 'native' ? 'ERR|TypeError' : `OK|${ JSON.stringify(expected) }|${ JSON.stringify(events) }`);
+          check(
+            `${ name }/${ host }/${ lowered }/without-symbol`,
+            await runInWorker(wrapper, { strip: false }),
+            host === 'native' ? 'ERR|TypeError' : `OK|${ JSON.stringify(expected) }|${ JSON.stringify(events) }`,
+          );
         }
       }
     }
@@ -395,7 +430,10 @@ try {
 for (const spread of ['...[]', '...[x, y]']) {
   const source = `function read([{ y: { at: method } }] = [seed, ${ spread }, tail], b = method) { return b; }`;
   const { ast } = await transformAsync(source, {
-    babelrc: false, configFile: false, ast: true, code: false,
+    babelrc: false,
+    configFile: false,
+    ast: true,
+    code: false,
     plugins: [[babelPlugin, OPTIONS], ({ types: t }) => ({ visitor: {
       Identifier(id) {
         if (id.node.name === 'tail' && id.parentPath.isArrayExpression()) id.replaceWith(t.identifier('changed'));

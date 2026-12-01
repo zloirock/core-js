@@ -479,7 +479,8 @@ const cases = [
     const { ...rest } = C;
     const foreign = { isError() { effects.push(this === foreign); return 99; } };
     return [C.check(new RangeError()), rest.check.call(foreign, 0)];`,
-    [true, 99], [true],
+    [true, 99],
+    [true],
   ]),
   ...[
     ['super', 'static run(x) { return super.check(x); }', 'D.run(0)'],
@@ -564,27 +565,55 @@ const cases = [
   ],
   ...[
     // A possibly redirected stored list preserves an existing method on the skipped write.
-    ['class-replaces-target', "const items = [Object, 'groupBy', () => 81];",
-      'class K { field = (items[0] = {}); static { new this(); } }'],
-    ['uncalled-static-method', "const items = [Object, 'groupBy', () => 81];",
-      'class K { field = (items[0] = {}); static self() { return this; } static { new this(); } }'],
-    ['uncalled-static-getter', "const items = [Object, 'groupBy', () => 81];",
-      'class K { field = (items[0] = {}); static get self() { return this; } static { new this(); } }'],
-    ['directive-before-super', "const items = [Object, 'groupBy', () => 81];",
-      'class K extends Object { constructor() { "use strict"; (super()); return {}; } field = (items[0] = {}); static { new this(); } }'],
-    ['unrelated-constructor', "const items = [{}, 'groupBy', () => 81];",
-      'class Other {} class K { field = (items[0] = Object); static { (function () { new this(); }).call(Other); } }'],
-    ['shadowed-class-name', "const items = [{}, 'groupBy', () => 81];",
-      'const K = class Self { field = (items[0] = Object); static { const Self = class {}; new Self(); } };'],
-    ['property-named-like-class', "const items = [{}, 'groupBy', () => 81];",
-      'const K = class Self { field = (items[0] = Object); static meta = { Self: 0 }; };'],
-    ['unreached-construction', "const items = [{}, 'groupBy', () => 81];",
-      'class K { field = (items[0] = Object); static { if (false) new this(); } }'],
+    [
+      'class-replaces-target',
+      "const items = [Object, 'groupBy', () => 81];",
+      'class K { field = (items[0] = {}); static { new this(); } }',
+    ],
+    [
+      'uncalled-static-method',
+      "const items = [Object, 'groupBy', () => 81];",
+      'class K { field = (items[0] = {}); static self() { return this; } static { new this(); } }',
+    ],
+    [
+      'uncalled-static-getter',
+      "const items = [Object, 'groupBy', () => 81];",
+      'class K { field = (items[0] = {}); static get self() { return this; } static { new this(); } }',
+    ],
+    [
+      'directive-before-super',
+      "const items = [Object, 'groupBy', () => 81];",
+      'class K extends Object { constructor() { "use strict"; (super()); return {}; } field = (items[0] = {}); static { new this(); } }',
+    ],
+    [
+      'unrelated-constructor',
+      "const items = [{}, 'groupBy', () => 81];",
+      'class Other {} class K { field = (items[0] = Object); static { (function () { new this(); }).call(Other); } }',
+    ],
+    [
+      'shadowed-class-name',
+      "const items = [{}, 'groupBy', () => 81];",
+      'const K = class Self { field = (items[0] = Object); static { const Self = class {}; new Self(); } };',
+    ],
+    [
+      'property-named-like-class',
+      "const items = [{}, 'groupBy', () => 81];",
+      'const K = class Self { field = (items[0] = Object); static meta = { Self: 0 }; };',
+    ],
+    [
+      'unreached-construction',
+      "const items = [{}, 'groupBy', () => 81];",
+      'class K { field = (items[0] = Object); static { if (false) new this(); } }',
+    ],
   ].map(([name, list, klass]) => [
     `spread-${ name }`,
     `${ list } ${ klass } Reflect.set(...items);
     const out = Object.groupBy('z', String); return typeof out === 'number' ? out : out.z[0];`,
-    -5, [], false, -5, 'Object.groupBy = () => -5;',
+    -5,
+    [],
+    false,
+    -5,
+    'Object.groupBy = () => -5;',
   ]),
   [
     'spread-single-write-before-call',
@@ -1895,11 +1924,15 @@ const cases = [
   ['named', 'class Bag extends Array {} const result = Bag.from([3]); return [result[0], result instanceof Bag];', [3, true], []],
   ['carried-map-static', 'class Bag extends Map {} const groupBy = Bag.groupBy; return [groupBy === Bag.groupBy, groupBy([3], x => x).get(3)[0]];', [true, 3], []],
   ['carried-map-key', 'class Base extends Map {} class Bag extends Base {} return Bag[(effects.push("key"), "groupBy")]([3], x => x).get(3)[0];', 3, ['key']],
-  ['carried-map-container',
+  [
+    'carried-map-container',
     `const ns = { inner: { Base: Map } }; const alias = ns.inner;
      function read(Map) { class Bag extends alias[(effects.push("base"), "Base")] {}
        return Bag[(effects.push("key"), "groupBy")]([3], x => x).get(3)[0]; }
-     return read(null);`, 3, ['base', 'key']],
+     return read(null);`,
+    3,
+    ['base', 'key'],
+  ],
   ['carried-map-replaced-base', `// core-js-disable-next-line
      const Native = Map;
      const ns = { Base: Map }; ns.Base = Native;
@@ -1907,19 +1940,37 @@ const cases = [
   ['named-static', 'class Bag extends Array { static read() { return Bag.from([3]); } } return Bag.read() instanceof Bag;', true, []],
   ['named-instance', 'class Bag extends Array { read() { return Bag.of(4); } } const result = new Bag().read(); return [result[0], result instanceof Bag];', [4, true], []],
   ['chain-super', 'class Base extends Array {} class Bag extends Base { static read() { return super.from([3]); } } return Bag.read() instanceof Bag;', true, []],
-  ['chain-this',
-    'class Base extends Array {} class Middle extends Base {} class Bag extends Middle { static read() { return this.from([3]); } } return Bag.read() instanceof Bag;', true, []],
-  ['effectful-base',
-    'const ns = { Base: Array }; class Bag extends (effects.push(\'base\'), ns.Base) { static read() { return super.of(3); } } return Bag.read() instanceof Bag;', true, ['base']],
+  [
+    'chain-this',
+    'class Base extends Array {} class Middle extends Base {} class Bag extends Middle { static read() { return this.from([3]); } } return Bag.read() instanceof Bag;',
+    true,
+    [],
+  ],
+  [
+    'effectful-base',
+    'const ns = { Base: Array }; class Bag extends (effects.push(\'base\'), ns.Base) { static read() { return super.of(3); } } return Bag.read() instanceof Bag;',
+    true,
+    ['base'],
+  ],
   ['chain-name', 'class Base extends Array {} class Bag extends Base {} return Bag.from([3]) instanceof Bag;', true, []],
-  ['super-extracted',
-    'class Base extends Array {} class Bag extends Base { static read() { const from = super.from; return from.call(this, [3]); } } return Bag.read() instanceof Bag;', true, []],
+  [
+    'super-extracted',
+    'class Base extends Array {} class Bag extends Base { static read() { const from = super.from; return from.call(this, [3]); } } return Bag.read() instanceof Bag;',
+    true,
+    [],
+  ],
   ['super-field', 'class Base extends Array {} class Bag extends Base { static f = super.from; } return Bag.f.call(Bag, [3]) instanceof Bag;', true, []],
-  ['super-key-read',
+  [
+    'super-key-read',
     `class Base extends Array {} class Bag extends Base {
       static read() { const from = super[(effects.push("key"), "from")]; return from.call(this, [3]); }
-    } return Bag.read() instanceof Bag;`, true, ['key']],
-  ['inherited-method-foreign-and-anonymous', `class Base extends RangeError {
+    } return Bag.read() instanceof Bag;`,
+    true,
+    ['key'],
+  ],
+  [
+    'inherited-method-foreign-and-anonymous',
+    `class Base extends RangeError {
     static check(x) { return this.isError(x); }
     static field = function (x) { return this.isError(x); };
   }
@@ -1930,11 +1981,17 @@ const cases = [
   const check = Base.check;
   return [check.call(foreign, 0), copy.field.call(foreign, 0),
     Base.field(new RangeError()), (class extends RangeError { static f(x) { return this.isError(x); } }).f(new RangeError())];`,
-  [99, 99, true, true], ['isError', 'isError']],
-  ['this-key-read',
+    [99, 99, true, true],
+    ['isError', 'isError'],
+  ],
+  [
+    'this-key-read',
     `class Base extends Array {} class Bag extends Base {
       static read() { const from = this[(effects.push("key"), "from")]; return from.call(this, [3]); }
-    } return Bag.read() instanceof Bag;`, true, ['key']],
+    } return Bag.read() instanceof Bag;`,
+    true,
+    ['key'],
+  ],
   ['local-iterator', 'class Iterator { static from() { return "user"; } } const I = Iterator; return I.from([3]);', 'user', []],
   ['local-container', 'class Map { static groupBy() { return "user"; } } const box = { C: Map }; return box.C.groupBy([3], x => x);', 'user', []],
   ['opted-native-instance', `// core-js-disable-next-line
@@ -1970,18 +2027,27 @@ return [C.prototype.has.call(m, 1), Reflect.apply(get, m, [1]), m instanceof Map
       } catch (error) { return error.name; }
     }
     return [check(false), check(true)];`,
-    [true, true], [], true, [true, onBorrow],
+    [true, true],
+    [],
+    true,
+    [true, onBorrow],
   ]),
   ...[
     ['shared-constructor', `const a = new Map(), b = new Map(), D = Map;
       return [C.prototype.has.call(a, 1), a instanceof D, b instanceof D, D.prototype.has.call(b, 1)];`, [false, true, true, false]],
-    ['shared-new-target', `const m = new Map(), D = Map, other = new D([[1, 7]]);
+    [
+      'shared-new-target',
+      `const m = new Map(), D = Map, other = new D([[1, 7]]);
       return [C.prototype.has.call(m, 1), m instanceof D, D.prototype.get.call(other, 1), other instanceof D, other instanceof Map];`,
-    [false, true, 7, true, true]],
-    ['shared-methods', `const a = new Map([[1, 1]]), b = new Map([[1, 2]]), c = new Map([[1, 3]]);
+      [false, true, 7, true, true],
+    ],
+    [
+      'shared-methods',
+      `const a = new Map([[1, 1]]), b = new Map([[1, 2]]), c = new Map([[1, 3]]);
       const f = Map.prototype.get, g = Map.prototype.get;
       return [g.call(c, 1), g.call(b, 1), f.call(b, 1), f.call(a, 1), C.prototype.has.call(a, 1), c instanceof Map];`,
-    [3, 2, 2, 1, true, true]],
+      [3, 2, 2, 1, true, true],
+    ],
     ['returned-instance', 'function make() { return new Map([[1, 7]]); } return C.prototype.get.call(make(), 1);', 7],
     ['local-holder', 'const box = { m: new Map([[1, 5]]), has: C.prototype.has }; return box.has.call(box.m, 1);', true],
     ['inline-parameter', 'return (m => C.prototype.has.call(m, 1))(new Map([[1, 7]]));', true],
@@ -2040,12 +2106,16 @@ return [C.prototype.has.call(local, 1), p.get.call(local, 1), new S([7]).has(7)]
   ['opted-wrong-family', `// core-js-disable-next-line
 const C = Map;
 try { C.prototype.has.call(new Set(), (effects.push('argument'), 1)); } catch (error) { return error.name; }`, 'TypeError', ['argument']],
-  ['opted-inherited-instance', `// core-js-disable-next-line
+  [
+    'opted-inherited-instance',
+    `// core-js-disable-next-line
 const C = Map;
 class Bag extends Map { constructor() { super(); this.set(1, 7); } }
 const value = new Bag();
 return [C.prototype.has.call(value, 1), Map.prototype.get.call(value, 1), value instanceof Bag, Bag.groupBy([5], x => x).get(5)[0]];`,
-  [true, 7, true, 5], []],
+    [true, 7, true, 5],
+    [],
+  ],
   ['opted-prototype-constructor', `// core-js-disable-next-line
 const C = Map;
 const value = new Map.prototype.constructor();
@@ -2095,8 +2165,12 @@ return C.prototype.has.call(new C(), 1);`, false, []],
   ['own-computed', 'const key = "from"; class Bag extends Array { static [key]() { return 12; } } return Bag.from([]);', 12, []],
   ['own-dynamic', 'function key() { effects.push("key"); return "from"; } class Bag extends Array { static [key()]() { return 13; } } return Bag.from([]);', 13, ['key']],
   ['parent-method', 'class Base extends Array { static from() { return this; } } class Bag extends Base {} return Bag.from([]) === Bag;', true, []],
-  ['parent-super',
-    'class Base extends Array { static from() { return this; } } class Bag extends Base { static read() { return super.from([]); } } return Bag.read() === Bag;', true, []],
+  [
+    'parent-super',
+    'class Base extends Array { static from() { return this; } } class Bag extends Base { static read() { return super.from([]); } } return Bag.read() === Bag;',
+    true,
+    [],
+  ],
   ['class-alias', 'class Bag extends Array {} const B = Bag; return B.of(3) instanceof Bag;', true, []],
   ['wrapped-class', 'class Bag extends (Array as typeof Array) {} return ((Bag as typeof Bag)!).of(3) instanceof Bag;', true, []],
   ['class-expr', 'const Bag = class extends Array {}; return Bag.of(3) instanceof Bag;', true, []],
@@ -2110,90 +2184,201 @@ return C.prototype.has.call(new C(), 1);`, false, []],
   ['tagged-read', 'class Bag extends Array {} const result = Bag.from`x`; return [result[0], result instanceof Bag];', ['x', true], [], false],
   ['new-read', 'class Bag extends Array {} try { new Bag.from([]); return \'missed\'; } catch (error) { return error.name; }', 'TypeError', [], false],
   ['extracted', 'class Bag extends Array {} const from = Bag.from; return from.call(Bag, [3]) instanceof Bag;', true, []],
-  ['extracted-and-method',
+  [
+    'extracted-and-method',
     `class Base extends Array {}
      class Bag extends Base { static fromBase(xs) { return super.from(xs); } read() { return Bag.of(5); } }
      const of = Bag.of; return [new Bag().read()[0], of.call(Bag, 6)[0]];`,
-    [5, 6], []],
-  ['extracted-apply-and-method',
-    'class Bag extends Array { read() { return Bag.of(5); } } const of = Bag.of; return [new Bag().read()[0], of.apply(Bag, [6])[0]];', [5, 6], []],
-  ['extracted-reflect-and-method',
-    'class Bag extends Array { read() { return Bag.of(5); } } const of = Bag.of; return [new Bag().read()[0], Reflect.apply(of, Bag, [6])[0]];', [5, 6], []],
-  ['extracted-before-reader',
-    'class Bag extends Array {} const of = Bag.of; function read() { return Bag.of(5); } return [read()[0], of.call(Bag, 6)[0]];', [5, 6], []],
-  ['extracted-parent-alias',
+    [5, 6],
+    [],
+  ],
+  [
+    'extracted-apply-and-method',
+    'class Bag extends Array { read() { return Bag.of(5); } } const of = Bag.of; return [new Bag().read()[0], of.apply(Bag, [6])[0]];',
+    [5, 6],
+    [],
+  ],
+  [
+    'extracted-reflect-and-method',
+    'class Bag extends Array { read() { return Bag.of(5); } } const of = Bag.of; return [new Bag().read()[0], Reflect.apply(of, Bag, [6])[0]];',
+    [5, 6],
+    [],
+  ],
+  [
+    'extracted-before-reader',
+    'class Bag extends Array {} const of = Bag.of; function read() { return Bag.of(5); } return [read()[0], of.call(Bag, 6)[0]];',
+    [5, 6],
+    [],
+  ],
+  [
+    'extracted-parent-alias',
     `class Base extends Array {} const B = Base; class Bag extends B { read() { return Bag.of(5); } }
-     const of = B.of; return [new Bag().read()[0], of.call(B, 6)[0]];`, [5, 6], []],
-  ['extracted-parent-alias-write',
+     const of = B.of; return [new Bag().read()[0], of.call(B, 6)[0]];`,
+    [5, 6],
+    [],
+  ],
+  [
+    'extracted-parent-alias-write',
     `class Base extends Array {} const B = Base; class Bag extends B { read() { return Bag.of(5); } }
-     const of = function () { this.of = () => 29; }; of.call(B); return new Bag().read();`, 29, []],
-  ['extracted-patched-builtin',
+     const of = function () { this.of = () => 29; }; of.call(B); return new Bag().read();`,
+    29,
+    [],
+  ],
+  [
+    'extracted-patched-builtin',
     `Array.of = function () { return 17; }; class Bag extends Array { read() { return Bag.of(5); } }
-     const of = Bag.of; return [new Bag().read(), of.call(Bag, 6)];`, [17, 17], []],
-  ['extracted-before-write',
-    'class Bag extends Array { read() { return Bag.of(5); } } const of = Bag.of; Bag.of = () => 19; return [new Bag().read(), of.call(Bag, 6)[0]];', [19, 6], []],
-  ['extracted-own-method',
+     const of = Bag.of; return [new Bag().read(), of.call(Bag, 6)];`,
+    [17, 17],
+    [],
+  ],
+  [
+    'extracted-before-write',
+    'class Bag extends Array { read() { return Bag.of(5); } } const of = Bag.of; Bag.of = () => 19; return [new Bag().read(), of.call(Bag, 6)[0]];',
+    [19, 6],
+    [],
+  ],
+  [
+    'extracted-own-method',
     `class Bag extends Array { static of() { this.from = () => 23; } read() { return Bag.from([]); } }
-     const of = Bag.of; of.call(Bag); return new Bag().read();`, 23, []],
-  ['extracted-unknown-method',
-    'class Bag extends Array { read() { return Bag.of(5); } } const of = function () { this.of = () => 29; }; of.call(Bag); return new Bag().read();', 29, []],
-  ['extracted-constructor-write',
+     const of = Bag.of; of.call(Bag); return new Bag().read();`,
+    23,
+    [],
+  ],
+  [
+    'extracted-unknown-method',
+    'class Bag extends Array { read() { return Bag.of(5); } } const of = function () { this.of = () => 29; }; of.call(Bag); return new Bag().read();',
+    29,
+    [],
+  ],
+  [
+    'extracted-constructor-write',
     `class Bag extends Array { constructor(...args) { super(...args); Bag.of = () => 31; } static read() { return Bag.of(5); } }
-     const of = Bag.of; of.call(Bag, 6); return Bag.read();`, 31, []],
-  ['constructor-write-capture',
+     const of = Bag.of; of.call(Bag, 6); return Bag.read();`,
+    31,
+    [],
+  ],
+  [
+    'constructor-write-capture',
     `class Bag extends Array { constructor(...args) { super(...args); effects.push("construct"); Bag.of = () => 31; } }
-     const of = Bag.of; return [of.call(Bag, 6)[0], Bag.of(7)];`, [6, 31], ['construct']],
-  ['constructor-write-expression',
+     const of = Bag.of; return [of.call(Bag, 6)[0], Bag.of(7)];`,
+    [6, 31],
+    ['construct'],
+  ],
+  [
+    'constructor-write-expression',
     `const Bag = class extends Array { constructor(...args) { super(...args); Bag.of = () => 31; } };
-     const of = Bag.of; return [of.apply(Bag, [6])[0], Bag.of(7)];`, [6, 31], []],
-  ['constructor-default-write',
+     const of = Bag.of; return [of.apply(Bag, [6])[0], Bag.of(7)];`,
+    [6, 31],
+    [],
+  ],
+  [
+    'constructor-default-write',
     `class Bag extends Array { constructor(value = (Bag.from = () => 31)) { super(); } }
-     const from = Bag.from; return [from.call(Bag, [6])[0], Bag.from([7])];`, [6, 31], []],
-  ['constructor-write-direct',
+     const from = Bag.from; return [from.call(Bag, [6])[0], Bag.from([7])];`,
+    [6, 31],
+    [],
+  ],
+  [
+    'constructor-write-direct',
     `class Bag extends Array { constructor(...args) { super(...args); Bag.of = () => 31; } }
-     return [Bag.of(6)[0], Bag.of(7)];`, [6, 31], []],
-  ['constructor-write-before-capture',
+     return [Bag.of(6)[0], Bag.of(7)];`,
+    [6, 31],
+    [],
+  ],
+  [
+    'constructor-write-before-capture',
     `class Bag extends Array { constructor(...args) { super(...args); Bag.of = () => 31; } }
-     new Bag(); const of = Bag.of; return of.call(Bag, 6);`, 31, []],
-  ['constructor-write-method-before',
+     new Bag(); const of = Bag.of; return of.call(Bag, 6);`,
+    31,
+    [],
+  ],
+  [
+    'constructor-write-method-before',
     `class Bag extends Array { constructor(...args) { super(...args); Bag.of = () => 31; } static make() { return new Bag(); } }
-     Bag.make(); const of = Bag.of; return of.call(Bag, 6);`, 31, []],
-  ['constructor-write-field-before',
+     Bag.make(); const of = Bag.of; return of.call(Bag, 6);`,
+    31,
+    [],
+  ],
+  [
+    'constructor-write-field-before',
     `class Bag extends Array { constructor(...args) { super(...args); Bag.of = () => 31; } static value = (() => new Bag())(); }
-     const of = Bag.of; return of.call(Bag, 6);`, 31, []],
-  ['constructor-write-static-this-before',
+     const of = Bag.of; return of.call(Bag, 6);`,
+    31,
+    [],
+  ],
+  [
+    'constructor-write-static-this-before',
     `class Bag extends Array { constructor(...args) { super(...args); Bag.of = () => 31; } static value = new this(); }
-     const of = Bag.of; return of.call(Bag, 6);`, 31, []],
-  ['constructor-write-static-closure-before',
+     const of = Bag.of; return of.call(Bag, 6);`,
+    31,
+    [],
+  ],
+  [
+    'constructor-write-static-closure-before',
     `function run(make) { return make(); }
      class Bag extends Array { constructor(...args) { super(...args); Bag.of = () => 31; } static value = run(() => new Bag()); }
-     const of = Bag.of; return of.call(Bag, 6);`, 31, []],
-  ['constructor-write-alias-before',
+     const of = Bag.of; return of.call(Bag, 6);`,
+    31,
+    [],
+  ],
+  [
+    'constructor-write-alias-before',
     `class Bag extends Array { constructor(...args) { super(...args); Bag.of = () => 31; } }
-     const Alias = Bag; new Alias(); const of = Bag.of; return of.call(Bag, 6);`, 31, []],
-  ['constructor-write-key-before',
+     const Alias = Bag; new Alias(); const of = Bag.of; return of.call(Bag, 6);`,
+    31,
+    [],
+  ],
+  [
+    'constructor-write-key-before',
     `class Bag extends Array { constructor(...args) { super(...args); Bag.of = () => 31; } }
-     const of = Bag[(new Bag(), "of")]; return of.call(Bag, 6);`, 31, []],
+     const of = Bag[(new Bag(), "of")]; return of.call(Bag, 6);`,
+    31,
+    [],
+  ],
   ['written', 'class Bag extends Array {} Bag.from = function () { effects.push("write"); return this; }; return Bag.from([]) === Bag;', true, ['write']],
   ['container-base-written', 'const ns = { Base: class extends Array {} }; ns.Base.from = () => 17; class Bag extends ns.Base {} return Bag.from([]);', 17, []],
-  ['container-base-alias-written',
-    'const ns = { Base: class extends Array {} }; const Base = ns.Base; ns.Base.from = () => 17; class Bag extends Base {} return Bag.from([]);', 17, []],
-  ['this-destructure',
-    'class Base extends Array {} class Bag extends Base { static read() { const { from } = this; return from.call(this, [3]); } } return Bag.read() instanceof Bag;', true, []],
+  [
+    'container-base-alias-written',
+    'const ns = { Base: class extends Array {} }; const Base = ns.Base; ns.Base.from = () => 17; class Bag extends Base {} return Bag.from([]);',
+    17,
+    [],
+  ],
+  [
+    'this-destructure',
+    'class Base extends Array {} class Bag extends Base { static read() { const { from } = this; return from.call(this, [3]); } } return Bag.read() instanceof Bag;',
+    true,
+    [],
+  ],
   ['named-optional-result', 'class Base extends Array {} class Bag extends Base {} return Bag.from?.([3]).at(-1);', 3, []],
-  ['this-optional-result',
-    'class Base extends Array {} class Bag extends Base { static read() { return this.from?.([3]).at(-1); } } return Bag.read();', 3, []],
-  ['super-optional-result',
-    'class Base extends Array {} class Bag extends Base { static read() { return super.from?.([3]).at(-1); } } return Bag.read();', 3, []],
+  [
+    'this-optional-result',
+    'class Base extends Array {} class Bag extends Base { static read() { return this.from?.([3]).at(-1); } } return Bag.read();',
+    3,
+    [],
+  ],
+  [
+    'super-optional-result',
+    'class Base extends Array {} class Bag extends Base { static read() { return super.from?.([3]).at(-1); } } return Bag.read();',
+    3,
+    [],
+  ],
   ['written-parent', 'class Base extends Array {} Base.from = function () { return this; }; class Bag extends Base {} return Bag.from([]) === Bag;', true, []],
   ['written-prototype', 'class Bag extends Array {} Object.setPrototypeOf(Bag, { from() { return 29; } }); return Bag.from([3]);', 29, []],
   ['reassigned', 'class Bag extends Array {} Bag = class { static from() { return 17; } }; return Bag.from([]);', 17, []],
-  ['key-reassigned',
+  [
+    'key-reassigned',
     'class Bag extends Array {} const Original = Bag; class Other extends Array {} const r = Bag[(Bag = Other, "from")]([3]); return [r instanceof Original, r instanceof Other];',
-    [true, false], [], false],
-  ['arg-reassigned',
+    [true, false],
+    [],
+    false,
+  ],
+  [
+    'arg-reassigned',
     'class Bag extends Array {} const Original = Bag; class Other extends Array {} const r = Bag.from((Bag = Other, [3])); return [r instanceof Original, r instanceof Other];',
-    [true, false], [], false],
+    [true, false],
+    [],
+    false,
+  ],
   ['tdz', 'try { return Bag.from([]); class Bag extends Array {} } catch (error) { return error.name; }', 'ReferenceError', []],
   ['object', 'class Bag extends Object {} return Bag.fromEntries([["value", 3]]).value;', 3, []],
   ['promise', 'class Bag extends Promise {} const result = Bag.withResolvers(); return result.promise instanceof Bag;', true, []],
@@ -2202,16 +2387,33 @@ return C.prototype.has.call(new C(), 1);`, false, []],
   ['block-write', 'class Bag extends Array { static { this.from = () => 20; } } return Bag.from([]);', 20, []],
   ['expression-written', 'const Bag = class extends Array {}; Bag.from = function () { return 21; }; return Bag.from([]);', 21, []],
   ['expression-parent-written', 'const Base = class extends Array {}; Base.from = function () { return 22; }; class Bag extends Base {} return Bag.from([]);', 22, []],
-  ['key-tdz',
-    'try { Bag[(effects.push("key"), "from")]([]); class Bag extends Array {} } catch (error) { return error.name; }', 'ReferenceError', []],
-  ['optional-key-tdz',
-    'try { Bag?.[(effects.push("key"), "from")]([]); class Bag extends Array {} } catch (error) { return error.name; }', 'ReferenceError', []],
+  [
+    'key-tdz',
+    'try { Bag[(effects.push("key"), "from")]([]); class Bag extends Array {} } catch (error) { return error.name; }',
+    'ReferenceError',
+    [],
+  ],
+  [
+    'optional-key-tdz',
+    'try { Bag?.[(effects.push("key"), "from")]([]); class Bag extends Array {} } catch (error) { return error.name; }',
+    'ReferenceError',
+    [],
+  ],
   ['value-tdz', 'try { const f = Bag.from; class Bag extends Array {} return 0; } catch (error) { return error.name; }', 'ReferenceError', []],
-  ['named-optional-key',
-    'class Bag extends Array {} const result = Bag?.[(effects.push("key"), "of")]?.((effects.push("arg"), 3)); return result instanceof Bag;', true, ['key', 'arg']],
+  [
+    'named-optional-key',
+    'class Bag extends Array {} const result = Bag?.[(effects.push("key"), "of")]?.((effects.push("arg"), 3)); return result instanceof Bag;',
+    true,
+    ['key', 'arg'],
+  ],
   // A later opaque call cannot prove this assignment reached its receiver; pure keeps the native read.
-  ['opaque-assigned-class',
-    'let Bag; { const Base = Array; Bag = class extends Base {}; } function read() { const Base = Object; return Bag.of(3) instanceof Bag; } return read();', true, [], false],
+  [
+    'opaque-assigned-class',
+    'let Bag; { const Base = Array; Bag = class extends Base {}; } function read() { const Base = Object; return Bag.of(3) instanceof Bag; } return read();',
+    true,
+    [],
+    false,
+  ],
 ];
 let index = 0;
 try {
@@ -2224,8 +2426,11 @@ try {
     plugins: [[babelPlugin, { ...OPTIONS, targets: { chrome: 130 } }]],
   });
   const read = ast.program.body.find(node => node.declaration?.id?.name === 'read').declaration.body.body.at(-1).argument;
-  check('required call continues the optional constructor chain', [read.type, read.optional, read.callee.type, read.callee.optional].join('/'),
-    'OptionalCallExpression/false/OptionalMemberExpression/true');
+  check(
+    'required call continues the optional constructor chain',
+    [read.type, read.optional, read.callee.type, read.callee.optional].join('/'),
+    'OptionalCallExpression/false/OptionalMemberExpression/true',
+  );
   for (const [dialect, receiver, parserOpts] of [
     ['Flow', '(RangeError: any)', { plugins: ['flow'] }],
     ['explicit parentheses', '(RangeError)', { createParenthesizedExpressions: true }],
@@ -2321,7 +2526,10 @@ try {
       || name === 'wrapped-static-function-typed';
     const filename = typed ? 'input.ts' : 'input.mjs';
     const babelOptions = {
-      filename, configFile: false, babelrc: false, parserOpts: { plugins: typed ? ['typescript'] : [], createParenthesizedExpressions: typed },
+      filename,
+      configFile: false,
+      babelrc: false,
+      parserOpts: { plugins: typed ? ['typescript'] : [], createParenthesizedExpressions: typed },
       plugins: [[babelPlugin, options]],
     };
     const babel = (await transformAsync(source, babelOptions)).code;
@@ -2367,15 +2575,21 @@ try {
           case 'inherited-conditional-selected-field-late-this':
           case 'inherited-conditional-selected-field-getter':
           case 'inherited-conditional-selected-field-dead':
-            check(`${ name }/${ host } observes the inherited implementation`,
-              /["']@core-js\/pure\/actual\/range-error["']/u.test(output), name.includes('-early-'));
+            check(
+              `${ name }/${ host } observes the inherited implementation`,
+              /["']@core-js\/pure\/actual\/range-error["']/u.test(output),
+              name.includes('-early-'),
+            );
             break;
           case 'inherited-conditional-selected-base':
           case 'inherited-conditional-selected-base-overridden':
           case 'inherited-conditional-selected-delete-before':
           case 'inherited-conditional-selected-delete-after':
-            check(`${ name }/${ host } carries the selected method`,
-              /["']@core-js\/pure\/actual\/range-error["']/u.test(output), name.endsWith('-base') || name.endsWith('-before'));
+            check(
+              `${ name }/${ host } carries the selected method`,
+              /["']@core-js\/pure\/actual\/range-error["']/u.test(output),
+              name.endsWith('-base') || name.endsWith('-before'),
+            );
             break;
           case 'inherited-conditional-private-name':
             check(`${ name }/${ host } needs no public static`, output.includes('@core-js/pure/actual/range-error'), false);
@@ -2399,7 +2613,8 @@ try {
       const stages = name === 'spread-installer-derived-return-skips-field' ? [false] : host === 'native' ? [true] : [false, true];
       for (const lowered of stages) {
         const code = lowered || typed ? (await lower(output, {
-          filename, jsc: { parser: { syntax: typed ? 'typescript' : 'ecmascript' }, target: lowered ? 'es2015' : 'es2022' },
+          filename,
+          jsc: { parser: { syntax: typed ? 'typescript' : 'ecmascript' }, target: lowered ? 'es2015' : 'es2022' },
           module: { type: 'es6' },
         })).code : output;
         let file = path.join(DIR, `case-${ index++ }.mjs`);
@@ -2412,8 +2627,11 @@ try {
           await fs.outputFile(file, `${ setup }\nexport const { r, effects } = await import(${ moduleURL });`);
         }
         for (const strip of host === 'native' || !stripped ? [false] : [false, true]) {
-          check(`${ name }/${ host }/${ lowered }/${ strip }`, await runInWorker(file, { strip, nativeAlias: needsBrand || (name.startsWith('inherited-optional-self') ? false : undefined) }),
-            `OK|${ JSON.stringify(host === 'native' ? expected : transformed) }|${ JSON.stringify(events) }`);
+          check(
+            `${ name }/${ host }/${ lowered }/${ strip }`,
+            await runInWorker(file, { strip, nativeAlias: needsBrand || (name.startsWith('inherited-optional-self') ? false : undefined) }),
+            `OK|${ JSON.stringify(host === 'native' ? expected : transformed) }|${ JSON.stringify(events) }`,
+          );
         }
       }
     }

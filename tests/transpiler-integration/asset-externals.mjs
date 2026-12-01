@@ -130,7 +130,12 @@ export async function assetExternals(run) {
               await bundle.close();
             }
           } else await compileWebpack(compilers[host]({
-            mode: 'development', devtool: false, target: 'web', entry, plugins, experiments: { outputModule: true },
+            mode: 'development',
+            devtool: false,
+            target: 'web',
+            entry,
+            plugins,
+            experiments: { outputModule: true },
             output: { path: project, filename, module: true, library: { type: 'module' } },
           }));
           outputs.set(outfile, adapter === 'author' ? 23 : 17);
@@ -149,8 +154,16 @@ export async function assetExternals(run) {
       const outfile = join(dir, 'late-external.mjs');
       await writeFile(input, `export const effects = [typeof Array.from]; await import('core-js/actual/array/from');
         export const r = Array.from([7])[0];`);
-      const result = await esbuild.build({ entryPoints: [input], outfile, bundle: true, platform: 'node', format: 'esm',
-        metafile: true, external: ['core-js/*'], plugins: [unplugin.esbuild(entryOptions)] });
+      const result = await esbuild.build({
+        entryPoints: [input],
+        outfile,
+        bundle: true,
+        platform: 'node',
+        format: 'esm',
+        metafile: true,
+        external: ['core-js/*'],
+        plugins: [unplugin.esbuild(entryOptions)],
+      });
       const [{ imports }] = Object.values(result.metafile.outputs);
       assert.deepEqual(imports.map(({ kind, path }) => [kind, path]), modules.map(name => ['dynamic-import', `core-js/modules/${ name }`]));
       assert.equal(await runInWorker(outfile, { strip: true, stripGlobals: [] }), 'OK|7|["undefined"]');
@@ -164,7 +177,11 @@ export async function assetExternals(run) {
         await writeFile(join(dir, 'babel-optional.cjs'), `${ code }\nmodule.exports = ${ read };`);
         await writeFile(entry, 'export { default as r } from "./babel-optional.cjs"; export const effects = [];');
         const stats = await compileWebpack(compilers[host]({
-          mode: 'development', devtool: false, target: 'web', entry, experiments: { outputModule: true },
+          mode: 'development',
+          devtool: false,
+          target: 'web',
+          entry,
+          experiments: { outputModule: true },
           output: { path: dir, filename, module: true, library: { type: 'module' } },
         }));
         assert.doesNotMatch(stats.toString({ all: false, warnings: true }), /Critical dependency: require function/);
@@ -176,7 +193,11 @@ export async function assetExternals(run) {
         const file = join(dir, 'neutral.mjs');
         function compile() {
           return esbuild.build({
-            entryPoints: [join(dir, 'entry.mjs')], bundle: true, platform: 'neutral', outfile: file, logLevel: 'silent',
+            entryPoints: [join(dir, 'entry.mjs')],
+            bundle: true,
+            platform: 'neutral',
+            outfile: file,
+            logLevel: 'silent',
             banner: scenario === 'loader' ? { js: 'import { createRequire } from "node:module"; const { load: require } = { load: createRequire(import.meta.url) };' } : undefined,
             plugins: [unplugin.esbuild(options('usage-pure')), { name: 'external-from-file', setup(build) {
               build.onResolve({ filter: external, namespace: 'file' }, ({ path }) => ({ path, external: true }));
@@ -206,14 +227,22 @@ export async function assetExternals(run) {
             const file = join(out, 'out.mjs');
             async function build() {
               if (host === 'esbuild') return esbuild.build({
-                entryPoints: [join(dir, 'entry.mjs')], bundle: true, outfile: file, format: 'esm', platform: 'node',
-                packages: 'external', banner: compatible ? { js: banner } : undefined,
-                plugins: [unplugin.esbuild(options(method))], logLevel: 'silent',
+                entryPoints: [join(dir, 'entry.mjs')],
+                bundle: true,
+                outfile: file,
+                format: 'esm',
+                platform: 'node',
+                packages: 'external',
+                banner: compatible ? { js: banner } : undefined,
+                plugins: [unplugin.esbuild(options(method))],
+                logLevel: 'silent',
               });
               if (host === 'rolldown') {
                 const bundle = await rolldown.rolldown({
-                  input: join(dir, 'entry.mjs'), external: id => external.test(id),
-                  platform: compatible ? 'node' : 'neutral', plugins: [unplugin.rolldown(options(method))],
+                  input: join(dir, 'entry.mjs'),
+                  external: id => external.test(id),
+                  platform: compatible ? 'node' : 'neutral',
+                  plugins: [unplugin.rolldown(options(method))],
                 });
                 try {
                   return await bundle.write({ file, format: 'es' });
@@ -222,13 +251,24 @@ export async function assetExternals(run) {
                 }
               }
               if (host === 'vite') return vite.build({
-                root: dir, configFile: false, logLevel: 'silent', plugins: [unplugin.vite(options(method))],
-                build: { outDir: out, minify: false, lib: { entry: join(dir, 'entry.mjs'), formats: ['es'], fileName: () => 'out.mjs' },
-                  rolldownOptions: { external: id => external.test(id) || compatible && id.startsWith('node:'), platform: compatible ? 'node' : 'neutral' } },
+                root: dir,
+                configFile: false,
+                logLevel: 'silent',
+                plugins: [unplugin.vite(options(method))],
+                build: {
+                  outDir: out,
+                  minify: false,
+                  lib: { entry: join(dir, 'entry.mjs'), formats: ['es'], fileName: () => 'out.mjs' },
+                  rolldownOptions: { external: id => external.test(id) || compatible && id.startsWith('node:'), platform: compatible ? 'node' : 'neutral' },
+                },
               });
               return compileWebpack(compilers[host]({
-                mode: 'development', devtool: false, entry: join(dir, 'entry.mjs'), target: 'node',
-                experiments: { outputModule: true }, externals: [external],
+                mode: 'development',
+                devtool: false,
+                entry: join(dir, 'entry.mjs'),
+                target: 'node',
+                experiments: { outputModule: true },
+                externals: [external],
                 externalsType: compatible ? 'node-commonjs' : 'import',
                 output: { path: out, filename: 'out.mjs', module: true, library: { type: 'module' } },
                 plugins: [unplugin[host](options(method))],
@@ -247,8 +287,12 @@ export async function assetExternals(run) {
       for (const member of [false, true]) await run(`${ host }/${ method }/external namespace/${ member ? 'default' : 'whole' }`, async () => {
         const out = join(dir, `${ host }-${ method }-namespace-${ member }`);
         const compiler = compilers[host]({
-          mode: 'development', devtool: false, entry: join(dir, 'entry.mjs'), target: 'node',
-          experiments: { outputModule: true }, externalsType: 'module',
+          mode: 'development',
+          devtool: false,
+          entry: join(dir, 'entry.mjs'),
+          target: 'node',
+          experiments: { outputModule: true },
+          externalsType: 'module',
           // eslint-disable-next-line promise/prefer-await-to-callbacks -- webpack and rspack external resolver protocol
           externals: [({ request }, callback) => callback(null, external.test(request)
             ? member && method === 'usage-pure' ? [request, 'default'] : request : undefined)],
@@ -273,22 +317,33 @@ export async function assetExternals(run) {
           + 'export const worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });';
         const opts = { method: 'usage-pure', version: '4.0', targets: { ie: 11 } };
         if (leg === 'babel') ({ code } = await transformAsync(code, {
-          configFile: false, babelrc: false, filename: join(input, 'entry.mjs'), plugins: [[babelPlugin, opts]],
+          configFile: false,
+          babelrc: false,
+          filename: join(input, 'entry.mjs'),
+          plugins: [[babelPlugin, opts]],
         }));
         const entry = join(input, 'entry.mjs');
         await writeFile(entry, code);
         let files;
         if (host === 'vite') {
           const result = await vite.build({
-            root: input, configFile: false, logLevel: 'silent', base: './',
-            resolve: { alias: aliases }, plugins: leg === 'unplugin' ? [unplugin.vite(opts)] : [],
+            root: input,
+            configFile: false,
+            logLevel: 'silent',
+            base: './',
+            resolve: { alias: aliases },
+            plugins: leg === 'unplugin' ? [unplugin.vite(opts)] : [],
             build: { outDir: out, minify: false, assetsInlineLimit: 0, rolldownOptions: { input: entry } },
           });
           files = (Array.isArray(result) ? result : [result]).flatMap(build => build.output);
         } else {
           const compiler = require('webpack')({
-            mode: 'development', devtool: false, entry, resolve: { alias: aliases },
-            experiments: { outputModule: true }, output: { path: out, filename: 'out.mjs', module: true, library: { type: 'module' } },
+            mode: 'development',
+            devtool: false,
+            entry,
+            resolve: { alias: aliases },
+            experiments: { outputModule: true },
+            output: { path: out, filename: 'out.mjs', module: true, library: { type: 'module' } },
             plugins: leg === 'unplugin' ? [unplugin.webpack(opts)] : [],
           });
           compiler.hooks.done.tap('asset-result', stats => {

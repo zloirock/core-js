@@ -61,8 +61,10 @@ for (const [name, source, expected, mutated = []] of [
     path,
     resolve(meta) {
       // Both emitters filter a mutated global or static before returning a replacement.
-      if (adapter.isMutatedStatic(meta.kind === 'global' ? 'globalThis' : meta.object,
-        meta.kind === 'global' ? meta.name : meta.key)) return null;
+      if (adapter.isMutatedStatic(
+        meta.kind === 'global' ? 'globalThis' : meta.object,
+        meta.kind === 'global' ? meta.name : meta.key,
+      )) return null;
       return resolve(meta);
     },
   };

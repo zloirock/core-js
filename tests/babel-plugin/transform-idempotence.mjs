@@ -20,8 +20,10 @@ const { check, finish } = createChecker('transform-idempotence');
 const CASES = [
   ['computed optional call retains the receiver type', 'function get(value) { mark(); return value; }\n'
     + 'export const r = get({ at: null })[(key(), "at")]?.(arg()).toFixed(1);'],
-  ['selected container resolves both statics on its first pass',
-    'export function f(flag) { const { C: { groupBy } } = flag ? { C: Map } : { C: Object }; return groupBy; }'],
+  [
+    'selected container resolves both statics on its first pass',
+    'export function f(flag) { const { C: { groupBy } } = flag ? { C: Map } : { C: Object }; return groupBy; }',
+  ],
   ['patched static', 'Object.create = shim;\nvar o = Object.create(null);\nexport const r = o.at(0);'],
   ['reachable-value union', 'let x = null;\nconst f = () => x.at(0);\nx = [1];\nexport const r = f();'],
   ['installed prototype', 'let o = { __proto__: Array.prototype };\nexport const r = o.at(-1);'],
@@ -103,7 +105,9 @@ for (const [label, source, ts, file] of CASES) {
   // parser plugin and a filename the pipeline reads as TS; a case that NAMES its own file picks the
   // module format instead, which is what the injection spelling follows from
   const config = {
-    configFile: false, babelrc: false, plugins: [[babelPlugin, OPTIONS]],
+    configFile: false,
+    babelrc: false,
+    plugins: [[babelPlugin, OPTIONS]],
     filename: file ?? (ts ? 'input.ts' : 'input.mjs'),
     ...ts && { parserOpts: { plugins: ['typescript'] } },
   };

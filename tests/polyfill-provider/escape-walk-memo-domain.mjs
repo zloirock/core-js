@@ -170,15 +170,14 @@ function countHopVisits(program, label) {
   return visits;
 }
 
-runBoth('a root is derived once per file, not once per escape', hopCounterSource(ESCAPE_READS),
-  (adapter, programPath, label) => {
-    const many = countHopVisits(programPath.node, label);
-    const one = countHopVisits(adapter.parseAndScope(hopCounterSource(1)).node, label);
-    // the comparison is a bound only while the walk actually crosses that hop: a shape it never
-    // reaches counts zero for every read count, and the row would then pass on nothing
-    checkTruthy(`${ label }: the counted hop is on the walk path`, one > 0);
-    check(`${ label }: visits do not grow with the read count`, many, one);
-  });
+runBoth('a root is derived once per file, not once per escape', hopCounterSource(ESCAPE_READS), (adapter, programPath, label) => {
+  const many = countHopVisits(programPath.node, label);
+  const one = countHopVisits(adapter.parseAndScope(hopCounterSource(1)).node, label);
+  // the comparison is a bound only while the walk actually crosses that hop: a shape it never
+  // reaches counts zero for every read count, and the row would then pass on nothing
+  checkTruthy(`${ label }: the counted hop is on the walk path`, one > 0);
+  check(`${ label }: visits do not grow with the read count`, many, one);
+});
 
 // A generated return value has no source span. Reads synthesized over it share the
 // same root, but different paths and different roots must keep separate answers.

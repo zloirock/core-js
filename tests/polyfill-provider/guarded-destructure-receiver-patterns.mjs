@@ -35,8 +35,14 @@ for (const parser of adapters) for (const [name, statement, expected, live] of r
   const adapter = parser.name === 'babel' ? createBabelAdapter({ method: 'usage-pure' }) : createEstreeAdapter({ method: 'usage-pure' });
   const meta = buildDestructureLeafMeta({ descriptor: classifyDestructureLeafHost({ objectPattern: pattern }), key: 'Promise', adapter });
   const plan = planGuardedDestructureNarrow({
-    propNode: prop.node, patternNode: pattern.node, hostNode: host.node, hostInStatement: false,
-    meta, path: prop, resolvePure, adapter,
+    propNode: prop.node,
+    patternNode: pattern.node,
+    hostNode: host.node,
+    hostInStatement: false,
+    meta,
+    path: prop,
+    resolvePure,
+    adapter,
   });
   check(`${ parser.name }: ${ name }: route`, plan ? plan.nested ? 'nested' : 'direct' : 'bail', expected);
   check(`${ parser.name }: ${ name }: nested claims stay live`, !!plan?.keepPatternLive, live);
@@ -57,8 +63,11 @@ for (const parser of adapters) for (const [statement, expected] of [
   const propertyType = parser.name === 'babel' ? 'ObjectProperty' : 'Property';
   const path = parser.pickPath(program, propertyType, prop => prop.node.key.name === 'of');
   const plan = planGuardedDestructureNarrow({
-    propNode: path.node, patternNode: path.parentPath.node, hostNode: path.parentPath.parentPath.node,
-    hostInStatement: false, path,
+    propNode: path.node,
+    patternNode: path.parentPath.node,
+    hostNode: path.parentPath.parentPath.node,
+    hostInStatement: false,
+    path,
     meta: { key: 'of', guardedAliasHint: 'Array', guardOnly: true },
     resolvePure: meta => meta.kind === 'property' && meta.object === 'Array' && ['of', 'from'].includes(meta.key)
       ? { kind: 'static', entry: `array/${ meta.key }`, hintName: meta.key } : null,
@@ -75,11 +84,14 @@ for (const parser of adapters) for (const [keys, consumed, expected] of [
   ['name: nm, groupBy: method, ...rest', ['name'], null],
 ]) {
   const program = parser.parseAndScope(`const { ${ keys } } = source;`);
-  const prop = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property',
-    path => path.node.key.name === 'groupBy');
+  const prop = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property', path => path.node.key.name === 'groupBy');
   const input = {
-    propNode: prop.node, patternNode: prop.parentPath.node, hostNode: prop.parentPath.parentPath.node,
-    hostInStatement: false, path: prop, meta: { key: 'groupBy', guardedAliasHint: 'Map', guardOnly: true },
+    propNode: prop.node,
+    patternNode: prop.parentPath.node,
+    hostNode: prop.parentPath.parentPath.node,
+    hostInStatement: false,
+    path: prop,
+    meta: { key: 'groupBy', guardedAliasHint: 'Map', guardOnly: true },
     resolvePure: meta => meta.kind === 'property' && meta.object === 'Map' && meta.key === 'groupBy'
       ? { kind: 'static', entry: 'map/group-by', hintName: 'groupBy' } : null,
   };
@@ -103,12 +115,19 @@ for (const parser of adapters) for (const [fields, expected] of [
   ['of: value = 1, ...rest', false],
 ]) {
   const program = parser.parseAndScope(`const key = 'of'; const { ${ fields } } = source;`);
-  const path = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property',
-    prop => (prop.node.value.left ?? prop.node.value).name === 'value');
+  const path = parser.pickPath(
+    program,
+    parser.name === 'babel' ? 'ObjectProperty' : 'Property',
+    prop => (prop.node.value.left ?? prop.node.value).name === 'value',
+  );
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
   const plan = planGuardedDestructureNarrow({
-    propNode: path.node, patternNode: path.parentPath.node, hostNode: path.parentPath.parentPath.node,
-    hostInStatement: false, path, adapter,
+    propNode: path.node,
+    patternNode: path.parentPath.node,
+    hostNode: path.parentPath.parentPath.node,
+    hostInStatement: false,
+    path,
+    adapter,
     meta: { key: 'of', guardedAliasHint: 'Array', guardOnly: true },
     resolvePure: meta => meta.kind === 'property' && meta.object === 'Array' && ['of', 'from'].includes(meta.key)
       ? { kind: 'static', entry: `array/${ meta.key }`, hintName: meta.key } : null,
@@ -120,16 +139,22 @@ for (const parser of adapters) for (const [fields, expected] of [
 }
 for (const parser of adapters) for (const fields of ['of: value = 1, extra', 'extra, of: value = 1', 'of: source, from: tail', 'of: source']) {
   const program = parser.parseAndScope(`let value, extra, tail; let source; const result = ({ ${ fields } } = source);`);
-  const path = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property',
-    prop => prop.node.key.name === 'of');
+  const path = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property', prop => prop.node.key.name === 'of');
   const plan = planGuardedDestructureNarrow({
-    propNode: path.node, patternNode: path.parentPath.node, hostNode: path.parentPath.parentPath.node,
-    hostInStatement: false, path, meta: { key: 'of', guardedAliasHint: 'Array', guardOnly: true },
+    propNode: path.node,
+    patternNode: path.parentPath.node,
+    hostNode: path.parentPath.parentPath.node,
+    hostInStatement: false,
+    path,
+    meta: { key: 'of', guardedAliasHint: 'Array', guardOnly: true },
     resolvePure: meta => meta.kind === 'property' && meta.object === 'Array' && ['of', 'from'].includes(meta.key)
       ? { kind: 'static', entry: `array/${ meta.key }`, hintName: meta.key } : null,
   });
-  check(`${ parser.name }: value host captures original source: ${ fields }`, plan?.plan.captureReceiver,
-    path.parentPath.parentPath.node.right);
+  check(
+    `${ parser.name }: value host captures original source: ${ fields }`,
+    plan?.plan.captureReceiver,
+    path.parentPath.parentPath.node.right,
+  );
   check(`${ parser.name }: value host preserves RHS: ${ fields }`, plan?.hostKind, 'assignment-value');
 }
 
@@ -143,12 +168,20 @@ for (const parser of adapters) for (const [label, extra, statement, captured, ta
   ['source as target', 'let first;', 'const result = ({ from: first, of: M } = M);', true, 'M'],
 ]) {
   const program = parser.parseAndScope(`let M = pickConstructor(); if (!M) M = Array; ${ extra } ${ statement }`);
-  const path = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property',
-    prop => (prop.node.value.left ?? prop.node.value).name === target);
+  const path = parser.pickPath(
+    program,
+    parser.name === 'babel' ? 'ObjectProperty' : 'Property',
+    prop => (prop.node.value.left ?? prop.node.value).name === target,
+  );
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
   const plan = planGuardedDestructureNarrow({
-    propNode: path.node, patternNode: path.parentPath.node, hostNode: path.parentPath.parentPath.node,
-    hostInStatement: false, path, adapter, meta: { key: 'of', guardedAliasHint: 'Array', guardOnly: true },
+    propNode: path.node,
+    patternNode: path.parentPath.node,
+    hostNode: path.parentPath.parentPath.node,
+    hostInStatement: false,
+    path,
+    adapter,
+    meta: { key: 'of', guardedAliasHint: 'Array', guardOnly: true },
     resolvePure: meta => meta.kind === 'property' && meta.object === 'Array' && ['of', 'from'].includes(meta.key)
       ? { kind: 'static', entry: `array/${ meta.key }`, hintName: meta.key } : null,
   });
@@ -169,7 +202,8 @@ for (const parser of adapters) for (const [name, expression, pick, expected] of 
   const program = parser.parseAndScope(`import _Array$of from '@core-js/pure/actual/array/of'; let held; ${ expression };`);
   const path = parser.pickPath(program, 'MemberExpression', item => item.node.object.name === pick);
   check(`${ parser.name }: own scalar guard: ${ name }`, ownEmittedNavClaim(path.node, path, {
-    isPureImportSource: source => source.startsWith('@core-js/pure/'), isOwnPassBinding: () => false,
+    isPureImportSource: source => source.startsWith('@core-js/pure/'),
+    isOwnPassBinding: () => false,
   }), expected);
 }
 

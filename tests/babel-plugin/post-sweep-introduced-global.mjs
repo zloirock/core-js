@@ -67,19 +67,18 @@ async function transform(method, name = 'Map', source = 'var x = __M__;') {
 // raw. without the post-sweep covering usage-global, `Map` stays unpolyfilled - broken on ie:11
 {
   const code = await transform('usage-global');
-  checkTruthy('usage-global/introduced bare global side-effect import injected',
-    code.includes('core-js/modules/es.map.constructor'));
-  checkTruthy('usage-global/introduced global reference left raw',
-    /\bvar x = Map;/.test(code) && !code.includes('@core-js/pure'));
+  checkTruthy('usage-global/introduced bare global side-effect import injected', code.includes('core-js/modules/es.map.constructor'));
+  checkTruthy('usage-global/introduced global reference left raw', /\bvar x = Map;/.test(code) && !code.includes('@core-js/pure'));
 }
 
 // usage-pure must substitute the introduced `Map` with the pure import binding
 {
   const code = await transform('usage-pure');
-  checkTruthy('usage-pure/introduced bare global substituted with pure import',
-    code.includes('@core-js/pure/actual/map/constructor') && /\bvar x = _Map\b/.test(code));
-  checkTruthy('usage-pure/no global side-effect import emitted',
-    !code.includes('core-js/modules/es.map'));
+  checkTruthy(
+    'usage-pure/introduced bare global substituted with pure import',
+    code.includes('@core-js/pure/actual/map/constructor') && /\bvar x = _Map\b/.test(code),
+  );
+  checkTruthy('usage-pure/no global side-effect import emitted', !code.includes('core-js/modules/es.map'));
 }
 
 // sibling plugin that swaps a marker callee for a position-less `Object.assign` member at exit -
@@ -118,13 +117,17 @@ async function transformStatic(method) {
 // it with the pure import. without the post-sweep member branch the inlined static stays unpolyfilled
 {
   const code = await transformStatic('usage-global');
-  checkTruthy('usage-global/introduced static side-effect import injected',
-    code.includes('core-js/modules/es.object.assign') && /\bObject\.assign\b/.test(code));
+  checkTruthy(
+    'usage-global/introduced static side-effect import injected',
+    code.includes('core-js/modules/es.object.assign') && /\bObject\.assign\b/.test(code),
+  );
 }
 {
   const code = await transformStatic('usage-pure');
-  checkTruthy('usage-pure/introduced static substituted with pure import',
-    code.includes('@core-js/pure') && code.includes('assign') && !/\bObject\.assign\b/.test(code));
+  checkTruthy(
+    'usage-pure/introduced static substituted with pure import',
+    code.includes('@core-js/pure') && code.includes('assign') && !/\bObject\.assign\b/.test(code),
+  );
 }
 
 // Screening uses the complete global catalogue, not only known constructor return types.
@@ -135,11 +138,15 @@ for (const method of ['usage-global', 'usage-pure']) {
     ? cloned.includes('@core-js/pure/actual/structured-clone') && /\bvar x = _structuredClone\b/.test(cloned)
     : cloned.includes('core-js/modules/web.structured-clone') && /\bvar x = structuredClone;/.test(cloned));
   const local = await transform(method, 'Map', 'function read(Map) { return __M__; }');
-  checkTruthy(`${ method }/introduced shadowed global stays local`,
-    !local.includes('core-js/') && !local.includes('@core-js/pure') && /return Map;/.test(local));
+  checkTruthy(
+    `${ method }/introduced shadowed global stays local`,
+    !local.includes('core-js/') && !local.includes('@core-js/pure') && /return Map;/.test(local),
+  );
   const ordinary = await transform(method, 'ordinary');
-  checkTruthy(`${ method }/introduced ordinary name stays raw`,
-    !ordinary.includes('core-js/') && !ordinary.includes('@core-js/pure') && /\bvar x = ordinary;/.test(ordinary));
+  checkTruthy(
+    `${ method }/introduced ordinary name stays raw`,
+    !ordinary.includes('core-js/') && !ordinary.includes('@core-js/pure') && /\bvar x = ordinary;/.test(ordinary),
+  );
 }
 
 // a SHADOWED object must not be polyfilled: the gate's binding check excludes a sibling-introduced
@@ -153,8 +160,7 @@ for (const method of ['usage-global', 'usage-pure']) {
       ['@core-js', { method: 'usage-global', version: '4.0', targets: { ie: 11 } }],
     ],
   });
-  checkTruthy('shadowed object: introduced static left unpolyfilled',
-    !code.includes('core-js/modules/es.object.assign'));
+  checkTruthy('shadowed object: introduced static left unpolyfilled', !code.includes('core-js/modules/es.object.assign'));
 }
 
 // `core-js-disable-file` must suppress the introduced static too: programExit short-circuits before
@@ -169,8 +175,10 @@ for (const method of ['usage-global', 'usage-pure']) {
       ['@core-js', { method: 'usage-global', version: '4.0', targets: { ie: 11 } }],
     ],
   });
-  checkTruthy('disable-file: introduced static left unpolyfilled',
-    !code.includes('core-js/modules/es.object.assign') && /\bObject\.assign\b/.test(code));
+  checkTruthy(
+    'disable-file: introduced static left unpolyfilled',
+    !code.includes('core-js/modules/es.object.assign') && /\bObject\.assign\b/.test(code),
+  );
 }
 
 // a MUTATED static (`Object.assign = ...` in source) must not be substituted to the pure import even
@@ -185,18 +193,24 @@ for (const method of ['usage-global', 'usage-pure']) {
       ['@core-js', { method: 'usage-pure', version: '4.0', targets: { ie: 11 } }],
     ],
   });
-  checkTruthy('usage-pure/mutated static: introduced reference not substituted',
-    !code.includes('_Object$assign') && !code.includes('@core-js/pure') && /\bObject\.assign\b/.test(code));
+  checkTruthy(
+    'usage-pure/mutated static: introduced reference not substituted',
+    !code.includes('_Object$assign') && !code.includes('@core-js/pure') && /\bObject\.assign\b/.test(code),
+  );
 }
 
 // the member branch gates the object on `isKnownGlobalName`, NOT shape alone: the plugin's own
 // proxy chains (`_globalThis.Array`) and substitution wrappers (`_Array$from.call`) share the
 // `<unbound Identifier>.<member>` shape, so the predicate is what keeps them out of the sweep.
 // lock its contract: real globals classify in, the plugin's synth import names classify out
-checkTruthy('isKnownGlobalName accepts real global objects',
-  isKnownGlobalName('Object') && isKnownGlobalName('Array') && isKnownGlobalName('Math'));
-checkTruthy('isKnownGlobalName rejects the plugin\'s synth import names',
-  !isKnownGlobalName('_globalThis') && !isKnownGlobalName('_Array$from') && !isKnownGlobalName('_Object$assign'));
+checkTruthy(
+  'isKnownGlobalName accepts real global objects',
+  isKnownGlobalName('Object') && isKnownGlobalName('Array') && isKnownGlobalName('Math'),
+);
+checkTruthy(
+  'isKnownGlobalName rejects the plugin\'s synth import names',
+  !isKnownGlobalName('_globalThis') && !isKnownGlobalName('_Array$from') && !isKnownGlobalName('_Object$assign'),
+);
 
 // Model a sibling's import elision before a new global reference reaches the exit sweep.
 for (const elide of [false, true, 'clone']) {
@@ -208,8 +222,10 @@ for (const elide of [false, true, 'clone']) {
       ['@core-js', { method: 'usage-pure', version: '4.0', targets: { ie: 11 } }],
     ],
   });
-  checkTruthy(`late pure import/${ elide }/one constructor family`,
-    (code.match(/@core-js\/pure\/actual\/symbol(?:\/constructor)?(?=["'])/gu)?.length ?? 0) === 1);
+  checkTruthy(
+    `late pure import/${ elide }/one constructor family`,
+    (code.match(/@core-js\/pure\/actual\/symbol(?:\/constructor)?(?=["'])/gu)?.length ?? 0) === 1,
+  );
   const lowered = await transformAsync(code, {
     configFile: false,
     babelrc: false,
@@ -244,8 +260,10 @@ for (const importStyle of [undefined, 'require']) {
     runInNewContext(code, context);
     const value = label === 'unused' ? context.exports.value : await context.exports.run();
     checkTruthy(`removed pure import/${ importStyle ?? 'import' }/${ label }/runtime`, value === 7);
-    checkTruthy(`removed pure import/${ importStyle ?? 'import' }/${ label }/one live constructor family`,
-      (code.match(/@core-js\/pure\/full\/symbol(?:\/constructor)?(?=["'])/gu)?.length ?? 0) === Number(label !== 'unused'));
+    checkTruthy(
+      `removed pure import/${ importStyle ?? 'import' }/${ label }/one live constructor family`,
+      (code.match(/@core-js\/pure\/full\/symbol(?:\/constructor)?(?=["'])/gu)?.length ?? 0) === Number(label !== 'unused'),
+    );
   }
 }
 
@@ -458,8 +476,10 @@ for (const [label, test, takesFallback] of [
   checkTruthy('late iterator census/the counted selections are read', counter.reads > 0);
   checkTruthy('late iterator census/shared returns converge', !failure, failure?.message);
   if (code) {
-    checkTruthy('late iterator census/actual static imports are retained',
-      code.includes('@core-js/pure/full/array/from-async') && code.includes('@core-js/pure/full/array/of'));
+    checkTruthy(
+      'late iterator census/actual static imports are retained',
+      code.includes('@core-js/pure/full/array/from-async') && code.includes('@core-js/pure/full/array/of'),
+    );
     runInNewContext(code, {
       exports: {},
       require: createRequire(import.meta.url),

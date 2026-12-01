@@ -67,7 +67,11 @@ function realmHopReader(hopPath) {
 // (a probe the source reads on past the replaced hop) keeps a `?.` the climb would otherwise fold
 // with its always-defined value, so the read above still short-circuits where the source did
 function climbAbsorbedTail(hopPath, {
-  alwaysDefined, navAlternate, navCollapse, unbackedHopKey = null, preserveOptionalHops,
+  alwaysDefined,
+  navAlternate,
+  navCollapse,
+  unbackedHopKey = null,
+  preserveOptionalHops,
 }) {
   const absorbedWrappers = [];
   const planStep = createGuardTailPlanner({ alwaysDefined, navAlternate, navCollapse, preserveOptionalHops });
@@ -375,6 +379,9 @@ export function sealedLayerAbove(metaPath) {
 // Bind the shared value question to the caller's native scope and entry resolver.
 export function guardProbeUndefinable(probe, { metaPath, adapter, resolvePure, ...options }) {
   return probeValueCanBeUndefined(probe, {
-    path: metaPath, adapter, resolvePure: meta => resolvePure(meta, metaPath), ...options,
+    path: metaPath,
+    adapter,
+    resolvePure: meta => resolvePure(meta, metaPath),
+    ...options,
   });
 }

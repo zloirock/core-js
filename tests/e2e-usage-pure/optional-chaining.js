@@ -760,8 +760,11 @@ QUnit.test('optional chaining: an unplanned tail keeps its receiver through the 
 QUnit[typeof E2E_DETECT_LOWERED === 'undefined' ? 'test' : 'skip']('optional chaining: delete over a probe nav keeps its guard', assert => {
   globalThis.e2eGuardProbe = 'present';
   assert.same(delete globalThis.window?.self?.e2eGuardProbe, true);
-  assert.same(globalThis.e2eGuardProbe, WINDOW_PRESENT ? undefined : 'present',
-    'the slot goes only where the probe hop is there to reach it');
+  assert.same(
+    globalThis.e2eGuardProbe,
+    WINDOW_PRESENT ? undefined : 'present',
+    'the slot goes only where the probe hop is there to reach it',
+  );
   // a deeper tail rides the same guard, and deletes as a REFERENCE where it runs at all
   globalThis.e2eGuardNest = { key: 'present' };
   assert.same(delete globalThis.window?.self.e2eGuardNest.key, true);
@@ -1439,25 +1442,21 @@ QUnit.test('optional chaining: effect order through the collapsed guard', assert
     return name;
   }
   // a sequence prefix runs before the guard; the call argument only on the taken branch
-  assert.deepEqual((k(1), globalThis.window?.self.e2eSeBox.arr)?.flat(k(2)),
-    WINDOW_PRESENT ? [3, [1, 2]] : undefined);
+  assert.deepEqual((k(1), globalThis.window?.self.e2eSeBox.arr)?.flat(k(2)), WINDOW_PRESENT ? [3, [1, 2]] : undefined);
   assert.deepEqual(log, WINDOW_PRESENT ? [1, 2] : [1]);
   log.length = 0;
   // a computed key sits BEHIND the probe's `?.`, so an absent probe skips it entirely
-  assert.deepEqual(globalThis.window?.self.e2eSeBox[key('arr')]?.flat(),
-    WINDOW_PRESENT ? [3, 1, 2] : undefined);
+  assert.deepEqual(globalThis.window?.self.e2eSeBox[key('arr')]?.flat(), WINDOW_PRESENT ? [3, 1, 2] : undefined);
   assert.deepEqual(log, WINDOW_PRESENT ? ['arr'] : []);
   log.length = 0;
   // repeated navs under a chained consumer: each key runs on its own, in order
   assert.deepEqual(globalThis.window?.self.e2eSeBox[key('arr')]?.flat()
-    .concat(globalThis.window?.self.e2eSeBox[key('arr')]?.flat() ?? []),
-  WINDOW_PRESENT ? [3, 1, 2, 3, 1, 2] : undefined);
+    .concat(globalThis.window?.self.e2eSeBox[key('arr')]?.flat() ?? []), WINDOW_PRESENT ? [3, 1, 2, 3, 1, 2] : undefined);
   assert.deepEqual(log, WINDOW_PRESENT ? ['arr', 'arr'] : []);
   log.length = 0;
   // an effectful ROOT rides the guard test and runs exactly once on both branches
   let held;
-  assert.deepEqual((held = (k(9), globalThis))?.window?.self.e2eSeBox.arr?.flat(k(3)),
-    WINDOW_PRESENT ? [3, [1, 2]] : undefined);
+  assert.deepEqual((held = (k(9), globalThis))?.window?.self.e2eSeBox.arr?.flat(k(3)), WINDOW_PRESENT ? [3, [1, 2]] : undefined);
   assert.deepEqual(log, WINDOW_PRESENT ? [9, 3] : [9]);
   assert.same(held, globalThis);
   delete globalThis.e2eSeBox;
@@ -1494,8 +1493,7 @@ QUnit.test('optional chaining: the receiver runs before a harvested computed key
   globalThis.e2eOrderBox.list = ['first'];
   // the same through the collapsed guard; where the probe is absent the whole chain short-circuits
   // and the key effect never runs, so the property keeps its value
-  assert.same(globalThis.window?.self.e2eOrderBox.list[swap(), 'at'](0),
-    WINDOW_PRESENT ? 'first' : undefined);
+  assert.same(globalThis.window?.self.e2eOrderBox.list[swap(), 'at'](0), WINDOW_PRESENT ? 'first' : undefined);
   assert.deepEqual(globalThis.e2eOrderBox.list, WINDOW_PRESENT ? ['second'] : ['first']);
   delete globalThis.e2eOrderBox;
 });
@@ -1510,12 +1508,12 @@ QUnit.test('optional chaining: a nested nav in an argument keeps its own test pa
     hops += 1;
     return 0;
   }
-  assert.deepEqual(globalThis.window?.self.Array.of(globalThis.window?.self.Math.trunc(1.5)),
-    WINDOW_PRESENT ? [1] : undefined);
-  assert.deepEqual(globalThis.window?.self.Array.of(bump(), globalThis.window?.self.Math.trunc(1.5)),
-    WINDOW_PRESENT ? [0, 1] : undefined);
-  assert.deepEqual(globalThis.window?.self.Array.of(hops += 1, globalThis.window?.self.Math.trunc(2.5)),
-    WINDOW_PRESENT ? [2, 2] : undefined);
+  assert.deepEqual(globalThis.window?.self.Array.of(globalThis.window?.self.Math.trunc(1.5)), WINDOW_PRESENT ? [1] : undefined);
+  assert.deepEqual(globalThis.window?.self.Array.of(bump(), globalThis.window?.self.Math.trunc(1.5)), WINDOW_PRESENT ? [0, 1] : undefined);
+  assert.deepEqual(
+    globalThis.window?.self.Array.of(hops += 1, globalThis.window?.self.Math.trunc(2.5)),
+    WINDOW_PRESENT ? [2, 2] : undefined,
+  );
   // the guard short-circuits BEFORE the arguments, so an absent probe leaves both effects unrun
   assert.same(hops, WINDOW_PRESENT ? 2 : 0);
 });

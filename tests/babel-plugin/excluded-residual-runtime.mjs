@@ -58,20 +58,28 @@ ${ state === 'absent-self' ? 'delete realm.self;' : `Object.defineProperty(realm
   get() { effects.push('self'); return ${ state === 'undefined-self' ? 'undefined' : 'realm' }; } });` }
 ${ stored ? '' : `Object.defineProperty(realm, 'Map', { configurable: true,
   get() { effects.push('Map'); return { get missing() { effects.push('missing'); } }; } });` }`;
-    const expectedEffects = [...prefix, 'window',
+    const expectedEffects = [
+      ...prefix,
+      'window',
       ...!constructor && (state === 'undefined-self' || state === 'present') ? ['self'] : [],
-      ...state === 'present' || constructor && state !== 'null-window' ? [...stored ? [] : ['Map', 'missing'], 'default'] : []];
+      ...state === 'present' || constructor && state !== 'null-window' ? [...stored ? [] : ['Map', 'missing'], 'default'] : [],
+    ];
     const value = state === 'present' || constructor && state !== 'null-window'
       ? (symbol ? ['undefined', 'ok', true] : staticClaim ? [1, 'ok', true] : stored ? ['ok', true] : 'ok') : 'TypeError';
     const expected = `OK|${ JSON.stringify(value) }|${ JSON.stringify(expectedEffects) }`;
     const { code: babel } = await transformAsync(source, {
-      configFile: false, babelrc: false, filename: 'input.ts',
-      parserOpts: { plugins: ['typescript'] }, plugins: [[babelPlugin, OPTIONS]],
+      configFile: false,
+      babelrc: false,
+      filename: 'input.ts',
+      parserOpts: { plugins: ['typescript'] },
+      plugins: [[babelPlugin, OPTIONS]],
     });
     const unplugin = createUnplugin(OPTIONS).transform(source, 'input.ts').code;
     for (const [host, output] of [['native', source], ['babel', babel], ['unplugin', unplugin]]) {
       const { code } = await transformAsync(output, {
-        configFile: false, babelrc: false, filename: 'input.ts',
+        configFile: false,
+        babelrc: false,
+        filename: 'input.ts',
         plugins: [requireBabel.resolve('@babel/plugin-transform-typescript'), requireBabel.resolve('@babel/plugin-transform-optional-chaining')],
       });
       // Output imports run before the foreign setup, so getters measure only the source read.

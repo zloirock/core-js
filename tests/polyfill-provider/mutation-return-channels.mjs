@@ -13,25 +13,38 @@ const { check, runBoth, finish } = createChecker('mutation-return-channels');
 const options = { method: 'usage-pure', version: '4.0', targets: { ie: 11 }, mode: 'full' };
 const transforms = [
   ['babel', async source => (await transformAsync(source, {
-    filename: 'input.mjs', configFile: false, babelrc: false, plugins: [[plugin, options]],
+    filename: 'input.mjs',
+    configFile: false,
+    babelrc: false,
+    plugins: [[plugin, options]],
   })).code],
   ['unplugin', source => createUnplugin(options).transform(source, 'input.mjs')?.code ?? source],
 ];
 const rows = [];
 for (const params of ['', 'ignored']) for (const [value, tail] of [
-  ['Array', ''], ['[Array]', '[0]'], ['{ value: Array }', '.value'],
+  ['Array', ''],
+  ['[Array]', '[0]'],
+  ['{ value: Array }', '.value'],
 ]) for (const call of [
-  'pick()', 'pick.call(null)', 'pick.apply(null, args)', 'Reflect.apply(pick, null, args)',
-  'pick.bind(null)()', 'pick``',
-]) rows.push([`${ params || 'no params' }: ${ value }: ${ call }`,
-  `function pick(${ params }) { return ${ value }; } ${ call }${ tail }.from = patched; Array.from([1]);`]);
+  'pick()',
+  'pick.call(null)',
+  'pick.apply(null, args)',
+  'Reflect.apply(pick, null, args)',
+  'pick.bind(null)()',
+  'pick``',
+]) rows.push([
+  `${ params || 'no params' }: ${ value }: ${ call }`,
+  `function pick(${ params }) { return ${ value }; } ${ call }${ tail }.from = patched; Array.from([1]);`,
+]);
 
 for (const [value, tail] of [['value', ''], ['[value]', '[0]'], ['{ value }', '.value']]) {
   for (const prefix of [
     'import invoke from "@core-js/pure/actual/reflect/apply";',
     'const invoke = require("@core-js/pure/actual/reflect/apply");',
-  ]) rows.push([`${ prefix }: ${ value }`,
-    `${ prefix } function pick(value) { return ${ value }; } invoke(pick, null, [Array])${ tail }.from = patched; Array.from([1]);`]);
+  ]) rows.push([
+    `${ prefix }: ${ value }`,
+    `${ prefix } function pick(value) { return ${ value }; } invoke(pick, null, [Array])${ tail }.from = patched; Array.from([1]);`,
+  ]);
 }
 rows.push(
   [
@@ -43,41 +56,37 @@ rows.push(
     'function box(value) { return [value]; } box(flag ? Array : Object)[0].from = patched; Array.from([1]);',
     true,
   ],
-  ['caller shadow does not capture a free return',
-    'function pick() { return Array; } function run(Array) { pick.apply(null, []).from = patched; } run({}); Array.from([1]);'],
-  ['nested return keeps declaration scope',
-    'function pick() { return Array; } function next() { return pick(); }'
-      + ' function run(Array) { next.call(null).from = patched; } run({}); Array.from([1]);'],
+  [
+    'caller shadow does not capture a free return',
+    'function pick() { return Array; } function run(Array) { pick.apply(null, []).from = patched; } run({}); Array.from([1]);',
+  ],
+  ['nested return keeps declaration scope', 'function pick() { return Array; } function next() { return pick(); }'
+    + ' function run(Array) { next.call(null).from = patched; } run({}); Array.from([1]);'],
 );
 // Lowering block functions creates var initializers; mutation reachability keeps their possible return.
 for (const [value, tail] of [['Array', ''], ['[Array]', '[0]'], ['{ value: Array }', '.value']]) {
   for (const call of ['pick.call(null)', 'pick.apply(null, [])', 'Reflect.apply(pick, null, [])']) {
-    rows.push([`conditional var: ${ value }: ${ call }`,
-      `try { var pick = function () { return ${ value }; };`
-        + ` var install = function (Array) { ${ call }${ tail }.from = patched; }; install({}); } finally {}`
-        + ' Array.from([1]);']);
+    rows.push([`conditional var: ${ value }: ${ call }`, `try { var pick = function () { return ${ value }; };`
+      + ` var install = function (Array) { ${ call }${ tail }.from = patched; }; install({}); } finally {}`
+      + ' Array.from([1]);']);
   }
 }
 for (const [value, tail] of [['value', ''], ['[value]', '[0]'], ['{ value }', '.value']]) {
-  rows.push([`conditional var parameter: ${ value }`,
-    `try { var pick = function (value) { return ${ value }; };`
-      + ` var install = function () { pick.call(null, Array)${ tail }.from = patched; }; install(); } finally {}`
-      + ' Array.from([1]);']);
+  rows.push([`conditional var parameter: ${ value }`, `try { var pick = function (value) { return ${ value }; };`
+    + ` var install = function () { pick.call(null, Array)${ tail }.from = patched; }; install(); } finally {}`
+    + ' Array.from([1]);']);
 }
 // Module lowering carries the same invoker in an interop wrapper's default slot.
 for (const helper of ['_interopRequireDefault', '_interopRequireWildcard', '_interop_require_default', '_interop_require_wildcard']) {
-  rows.push([`lowered invoker: ${ helper }`,
-    `var invoke = ${ helper }(require("@core-js/pure/actual/reflect/apply"));`
-      + ' function pick(value) { return { value }; } (0, invoke.default)(pick, null, [Array]).value.from = patched; Array.from([1]);']);
+  rows.push([`lowered invoker: ${ helper }`, `var invoke = ${ helper }(require("@core-js/pure/actual/reflect/apply"));`
+    + ' function pick(value) { return { value }; } (0, invoke.default)(pick, null, [Array]).value.from = patched; Array.from([1]);']);
 }
-rows.push(['namespace invoker',
-  'import * as invoke from "@core-js/pure/actual/reflect/apply";'
-    + ' function pick(value) { return value; } invoke.default(pick, null, [Array]).from = patched; Array.from([1]);']);
+rows.push(['namespace invoker', 'import * as invoke from "@core-js/pure/actual/reflect/apply";'
+  + ' function pick(value) { return value; } invoke.default(pick, null, [Array]).from = patched; Array.from([1]);']);
 // The pure Reflect namespace binding invokes through its `apply` member like the entry does.
 for (const [value, tail] of [['value', ''], ['[value]', '[0]'], ['{ value }', '.value']]) {
-  rows.push([`Reflect namespace import: ${ value }`,
-    'import Reflect from "@core-js/pure/actual/reflect";'
-      + ` function pick(value) { return ${ value }; } Reflect.apply(pick, null, [Array])${ tail }.from = patched; Array.from([1]);`]);
+  rows.push([`Reflect namespace import: ${ value }`, 'import Reflect from "@core-js/pure/actual/reflect";'
+    + ` function pick(value) { return ${ value }; } Reflect.apply(pick, null, [Array])${ tail }.from = patched; Array.from([1]);`]);
 }
 // Invoker identity follows aliases at their declarations, including the lowered default slot.
 for (const [prefix, value] of [
@@ -86,9 +95,8 @@ for (const [prefix, value] of [
   ['var invoke = _interopRequireDefault(require("@core-js/pure/actual/reflect/apply"));', 'invoke.default'],
   ['import * as invoke from "@core-js/pure/actual/reflect/apply";', 'invoke.default'],
 ]) for (const aliases of [`const alias = ${ value };`, `const first = ${ value }; const next = first; const alias = next;`]) {
-  rows.push([`invoker alias: ${ prefix }: ${ aliases }`,
-    `${ prefix } ${ aliases } function pick(value) { return { value }; }`
-      + ' function run(invoke) { alias(pick, null, [Array]).value.from = patched; } run({}); Array.from([1]);']);
+  rows.push([`invoker alias: ${ prefix }: ${ aliases }`, `${ prefix } ${ aliases } function pick(value) { return { value }; }`
+    + ' function run(invoke) { alias(pick, null, [Array]).value.from = patched; } run({}); Array.from([1]);']);
 }
 for (const [label, source] of rows) runBoth(label, source, (parser, program, name) => {
   const census = collectFileCensus(program.node, [mutationShapesReducer()]);
@@ -140,8 +148,11 @@ for (const [store, expected, constructor = 'Array', predicate = 'isArray'] of [
 // The stored constructor reaches a mutation through the same function object only.
 for (const [label, store, entry] of [
   ['one carrier', 'function C() {} C.prototype = Array; C.prototype.isArray = patch;', 'instance/includes'],
-  ['saved outside the carrier scope',
-    'const saved = Array; { function C() {} C.prototype = saved; C.prototype.isArray = patch; }', 'instance/includes'],
+  [
+    'saved outside the carrier scope',
+    'const saved = Array; { function C() {} C.prototype = saved; C.prototype.isArray = patch; }',
+    'instance/includes',
+  ],
   ['namesakes', '{ function C() {} C.prototype = Array; } { function C() {} C.prototype.isArray = patch; }', 'array/instance/includes'],
 ]) for (const [host, transform] of transforms) {
   const output = await transform(`${ store } export function test(x) { return Array.isArray(x) && x.includes(1); }`);
@@ -247,15 +258,25 @@ for (const [emitter, transform] of transforms) {
   for (const [label, source, expected, entry = 'from'] of [
     ['later handout', 'const source = [Array]; const [{ from }] = source; use(source); from([1]);', false],
     ['earlier handout', 'const source = [Array]; use(source); const [{ from }] = source; from([1]);', false],
-    ['selected container identity',
+    [
+      'selected container identity',
       'const source = [Array]; function read([{ from, ...rest }]) { return from([1]); } read(source);'
-        + ' const [{ of }] = source; of(2);', false, 'of'],
-    ['selected leaf can replace a deeper slot',
+        + ' const [{ of }] = source; of(2);',
+      false,
+      'of',
+    ],
+    [
+      'selected leaf can replace a deeper slot',
       'const source = [{ w: Array }]; function install([held]) { held.w = {}; } install(source);'
-        + ' const [{ w: { from } }] = source; from([1]);', false],
-    ['arguments retains the container',
+        + ' const [{ w: { from } }] = source; from([1]);',
+      false,
+    ],
+    [
+      'arguments retains the container',
       'const source = [Array]; function install([{}]) { arguments[0][0] = {}; } install(source);'
-        + ' const [{ from }] = source; from([1]);', false],
+        + ' const [{ from }] = source; from([1]);',
+      false,
+    ],
   ]) check(`${ emitter }: container read ${ label }`, (await transform(source)).includes(`/array/${ entry }`), expected);
   // A write to one of two owners leaves the other eligible for a fallback.
   for (const [label, source, needsFallback = false] of rows) {
@@ -266,9 +287,12 @@ for (const [emitter, transform] of transforms) {
     }
   }
   // An unknown actual argument is not the free global sharing the parameter's spelling.
-  check(`${ emitter }: opaque parameter stays unknown`,
+  check(
+    `${ emitter }: opaque parameter stays unknown`,
     (await transform('function pick(Array) { return Array; } pick.apply(null, args).from = patched; Array.from([1]);'))
-      .includes('/array/from'), true);
+      .includes('/array/from'),
+    true,
+  );
   for (const shadow of [
     'function invoke() { return {}; }',
     'const invoke = () => ({});',
@@ -296,20 +320,28 @@ for (const [prefix, expression, expected] of [
 ]) runBoth(`module default source: ${ expression }`, `${ prefix } ${ expression };`, (parser, program, name) => {
   const statement = parser.pickPath(program, 'ExpressionStatement');
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
-  check(name, moduleDefaultSource({ node: statement.node.expression, scope: statement.scope, adapter, path: statement }),
-    expected ? '@core-js/pure/actual/reflect/apply' : null);
+  check(
+    name,
+    moduleDefaultSource({ node: statement.node.expression, scope: statement.scope, adapter, path: statement }),
+    expected ? '@core-js/pure/actual/reflect/apply' : null,
+  );
 });
 // A read proof still requires definite initialization; only mutation reachability opts out.
-runBoth('conditional var callee authority',
+runBoth(
+  'conditional var callee authority',
   'function read() { return pick(); } try { var pick = function () { return Array; }; } finally {}',
   (parser, program, name) => {
     const call = parser.pickPath(program, 'CallExpression', path => path.node.callee.name === 'pick');
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     const hop = { node: call.node, readNode: call.node, seen: new Set(), ctx: { scope: call.scope, adapter, path: call } };
     check(`${ name }: strict read declines`, resolveInlineCalleeFunction(hop), null);
-    check(`${ name }: possible mutation callee`,
-      resolveInlineCalleeFunction(hop, { allowUninitializedCallee: true })?.node.type, 'FunctionExpression');
-  });
+    check(
+      `${ name }: possible mutation callee`,
+      resolveInlineCalleeFunction(hop, { allowUninitializedCallee: true })?.node.type,
+      'FunctionExpression',
+    );
+  },
+);
 for (const source of unavailableCallees) runBoth(`unavailable callee: ${ source }`, source, (parser, program, name) => {
   const call = parser.pickPath(program, 'CallExpression', path => ['pick', 'alias'].includes(path.node.callee.name));
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
@@ -353,8 +385,12 @@ for (const method of ['usage-global', 'usage-pure']) for (const [prefix, invocat
   ['function Factory() { return Array; }', 'Factory()', 'FunctionDeclaration', 1],
   ['const Factory = () => Array;', 'Factory?.()', 'ArrowFunctionExpression', 1],
   ['let Factory; Factory = function () { return Array; };', 'new Factory()', 'FunctionExpression', 1],
-  ['import invoke from "@core-js/pure/actual/reflect/apply"; function Factory() { return Array; }',
-    'invoke(Factory, null, [])', 'FunctionDeclaration', 1],
+  [
+    'import invoke from "@core-js/pure/actual/reflect/apply"; function Factory() { return Array; }',
+    'invoke(Factory, null, [])',
+    'FunctionDeclaration',
+    1,
+  ],
 ]) runBoth(`${ method }/callee opening: ${ prefix } ${ invocation }`, `${ prefix } ${ invocation };`, (parser, program, label) => {
   const path = parser.pickPath(program, 'ExpressionStatement', item => item.node.expression.type !== 'AssignmentExpression');
   const node = unwrapRuntimeExpr(path.node.expression);

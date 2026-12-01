@@ -28,8 +28,16 @@ const UTF8 = { encoding: 'utf8' };
 const fixturesDir = path.resolve('../transpiler-fixtures');
 
 const counts = {
-  passed: 0, failed: 0, skipped: 0, rewritten: 0, regenerated: 0,
-  phasePassed: 0, phaseKnown: 0, phaseFailed: 0, phaseSkipped: 0, phaseRecorded: 0,
+  passed: 0,
+  failed: 0,
+  skipped: 0,
+  rewritten: 0,
+  regenerated: 0,
+  phasePassed: 0,
+  phaseKnown: 0,
+  phaseFailed: 0,
+  phaseSkipped: 0,
+  phaseRecorded: 0,
 };
 
 // OVERWRITE sweeps run over thousands of untouched fixtures - write (and report) only what
@@ -392,8 +400,7 @@ async function compareMainOutput({ directory, source, actual, babelOutput, babel
     return pass();
   }
   if (hasUnpluginOutput) return compareStrict(directory, actual, unpluginOutputFile, babelOptions.parserOpts);
-  fail(directory, 'differs from the babel baseline (structurally, or by import set on a loose lane)',
-    firstDiff(actual, babelOutput));
+  fail(directory, 'differs from the babel baseline (structurally, or by import set on a loose lane)', firstDiff(actual, babelOutput));
 }
 
 // four different reasons decline to compare a fixture, and one nameless counter reported them as a
@@ -455,8 +462,15 @@ async function checkFixture(directory) {
     if (!checkOutputParses(directory, code, testId)) return;
     checkPrePost(directory, source, pluginOptions, testId, code);
     await compareMainOutput({
-      directory, source, actual, babelOutput, babelOptions, parseId: liftSfcLangSuffix(testId), abstained,
-      hasUnpluginOutput, unpluginOutputFile,
+      directory,
+      source,
+      actual,
+      babelOutput,
+      babelOptions,
+      parseId: liftSfcLangSuffix(testId),
+      abstained,
+      hasUnpluginOutput,
+      unpluginOutputFile,
       rewritten: sideChannels.rewritten,
     });
   } catch (error) {
@@ -495,7 +509,9 @@ if (FIXTURE_SHARD) {
   echo(green(`unplugin fixtures (structural against the babel baseline): ${ cyan(fixtures.length) } in ${ cyan(shards) } shard(s); only failures and rewrites are printed below`));
   if (shards > 1) {
     Object.assign(counts, await runShards({
-      script: fileURLToPath(import.meta.url), shards, extraEnv: subtree ? { FIXTURE_SUBTREE: subtree } : {},
+      script: fileURLToPath(import.meta.url),
+      shards,
+      extraEnv: subtree ? { FIXTURE_SUBTREE: subtree } : {},
     }));
   } else {
     for (const dir of fixtures) await runFixture(dir);

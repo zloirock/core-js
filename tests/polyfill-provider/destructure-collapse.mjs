@@ -85,8 +85,11 @@ for (const [name, source, expected, kind = 'static'] of [
   ['IIFE unknown argument', '(({ C: { from } }) => from)(source);', false],
   ['instance sibling', 'const [{ from }] = [Array.prototype];', false, 'instance'],
 ]) runBoth(`retained literal wrapper/${ name }`, source, (parser, program, label) => {
-  const propPath = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property',
-    item => item.parentPath.node.type === 'ObjectPattern' && item.node.key.name === 'from');
+  const propPath = parser.pickPath(
+    program,
+    parser.name === 'babel' ? 'ObjectProperty' : 'Property',
+    item => item.parentPath.node.type === 'ObjectPattern' && item.node.key.name === 'from',
+  );
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
   const before = JSON.stringify(propPath.node);
   check(label, destructureRetainsLiteralWrapper({ propPath, kind, adapter }), expected);
@@ -102,16 +105,24 @@ for (const [name, source] of [
   ['wrapped selection', '(([{ from }]) => from)([(effect(), flag ? Array : foreign)]);'],
   ['logical selection', '(([{ from }]) => from)([foreign || Array]);'],
 ]) runBoth(`literal wrapper branch admission/${ name }`, source, (parser, program, label) => {
-  const propPath = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property',
-    item => item.parentPath.node.type === 'ObjectPattern' && item.node.key.name === 'from');
+  const propPath = parser.pickPath(
+    program,
+    parser.name === 'babel' ? 'ObjectProperty' : 'Property',
+    item => item.parentPath.node.type === 'ObjectPattern' && item.node.key.name === 'from',
+  );
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
   const meta = buildDestructureLeafMeta({
-    descriptor: classifyDestructureLeafHost({ objectPattern: propPath.parentPath }), key: 'from', adapter,
+    descriptor: classifyDestructureLeafHost({ objectPattern: propPath.parentPath }),
+    key: 'from',
+    adapter,
   });
   check(`${ label }/existing branch proof`, meta?.fromFallback, true);
   check(`${ label }/source remains a literal`, destructureRetainsLiteralWrapper({ propPath, kind: 'static', adapter }), true);
   check(`${ label }/generic route is not forbidden`, destructureRetainsLiteralWrapper({
-    propPath, kind: 'static', adapter, meta,
+    propPath,
+    kind: 'static',
+    adapter,
+    meta,
   }), false);
 });
 
@@ -139,13 +150,16 @@ for (const [name, source, object, placement] of [
   [
     'imported inner default',
     'import M from "@core-js/pure/actual/map/constructor"; function read({ a: { b: { entries } = M } = { b: undefined } } = { a: undefined }) {}',
-    null, 'prototype',
+    null,
+    'prototype',
   ],
 ]) runBoth(`parameter default receiver/${ name }`, source, (parser, program, label) => {
   const objectPattern = parser.pickPath(program, 'ObjectPattern', path => path.node.properties.some(prop => prop.key?.name === 'entries'));
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
   const meta = buildDestructureLeafMeta({
-    descriptor: classifyDestructureLeafHost({ objectPattern }), key: 'entries', adapter,
+    descriptor: classifyDestructureLeafHost({ objectPattern }),
+    key: 'entries',
+    adapter,
     resolvePure: candidate => candidate.object
       ? candidate.object === 'Object' ? { kind: 'static', entry: 'object/entries' } : null
       : { kind: 'instance', entry: 'instance/entries' },
@@ -165,7 +179,8 @@ for (const [name, source, folded] of [
 ]) runBoth(`logical namespace collapse/${ name }`, source, (parser, program, label) => {
   const path = parser.pickPath(program, 'LogicalExpression');
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
-    method: 'usage-pure', isEntryAvailable: () => true,
+    method: 'usage-pure',
+    isEntryAvailable: () => true,
   });
   const original = JSON.stringify(path.node);
   const decision = decidedSelection(path.node, { scope: path.scope, adapter, path });
@@ -185,7 +200,8 @@ for (const [name, source, expected, mutations = []] of [
 ]) runBoth(`pattern receiver reuse/${ name }`, source, (parser, program, label) => {
   const path = parser.pickPath(program, 'VariableDeclarator', p => p.node.id.type === 'ArrayPattern');
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
-    method: 'usage-pure', getMutatedStatics: () => new Set(mutations),
+    method: 'usage-pure',
+    getMutatedStatics: () => new Set(mutations),
   });
   check(label, isReReferenceableAcrossReads(path.node.init.elements[0], { path, scope: path.scope, adapter }), expected);
 });
@@ -226,8 +242,11 @@ for (const pattern of ['{ list: [{ at }], y }', '{ y, list: [{ at }] }', '{ oute
     const arrayPath = parser.pickPath(program, 'AssignmentExpression');
     const adapter = parser.name === 'babel' ? createBabelAdapter() : createEstreeAdapter();
     const original = JSON.stringify(arrayPath.node);
-    const plan = buildNestedDestructurePlan({ arrayPath, adapter,
-      resolvePure: meta => meta.key === 'at' ? { kind: 'instance', entry: 'actual/instance/at', hintName: 'at' } : null });
+    const plan = buildNestedDestructurePlan({
+      arrayPath,
+      adapter,
+      resolvePure: meta => meta.key === 'at' ? { kind: 'instance', entry: 'actual/instance/at', hintName: 'at' } : null,
+    });
     check(`${ label }/ordered capture`, plan?.array.keyedCapture?.splitCapture, true);
     check(`${ label }/one source evaluation`, plan?.array.keyedCapture?.init, arrayPath.node.right);
     check(`${ label }/claims wait for the captured array`, plan?.extractions.length, 0);
@@ -236,7 +255,10 @@ for (const pattern of ['{ list: [{ at }], y }', '{ y, list: [{ at }] }', '{ oute
 );
 
 for (const [receiver, globalEntry, expected] of [
-  ['Map', 'map', false], ['Map', 'map/constructor', true], ['Array', null, true], ['this', null, false],
+  ['Map', 'map', false],
+  ['Map', 'map/constructor', true],
+  ['Array', null, true],
+  ['this', null, false],
 ]) runBoth('pattern-valued static/namespace ownership', `const { groupBy: { length } } = ${ receiver };`, (parser, program, label) => {
   const prop = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property', item => item.node.key.name === 'groupBy');
   function resolvePure(meta) {
@@ -247,8 +269,10 @@ for (const [receiver, globalEntry, expected] of [
 });
 
 for (const [pattern, kind, expected] of [
-  ['{ self: { value } }', 'global', true], ['{ self: { value } = {} }', 'global', true],
-  ['{ self: value }', 'global', false], ['{ [key()]: { value } }', 'global', false],
+  ['{ self: { value } }', 'global', true],
+  ['{ self: { value } = {} }', 'global', true],
+  ['{ self: value }', 'global', false],
+  ['{ [key()]: { value } }', 'global', false],
   ['{ self: { value } }', 'instance', false],
 ]) runBoth('pattern-valued realm hop/anchor ownership', `const ${ pattern } = globalThis;`, (parser, program, label) => {
   const prop = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property');
@@ -271,8 +295,11 @@ for (const [name, source, expected, kind = 'static', placement = 'static'] of [
   ['instance claim', 'const { Array: { [(effect(), "from")]: from } } = globalThis;', false, 'instance'],
   ['prototype placement', 'const { Array: { [(effect(), "from")]: from } } = globalThis;', false, 'static', 'prototype'],
 ]) runBoth(`static key mirror/${ name }`, source, (parser, program, label) => {
-  const propPath = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property',
-    node => node.node.value?.name === 'from');
+  const propPath = parser.pickPath(
+    program,
+    parser.name === 'babel' ? 'ObjectProperty' : 'Property',
+    node => node.node.value?.name === 'from',
+  );
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
   check(label, seKeyStaticOwesTheMirror({
     propPath,
@@ -353,14 +380,15 @@ for (const [pattern, key] of [
 });
 
 for (const [pattern, captured] of [['{ at }', true], ['{ other, at }', true], ['{ other }', false]]) for (const key of [
-  'self', 'Data', captured ? 'at' : 'other',
+  'self',
+  'Data',
+  captured ? 'at' : 'other',
 ]) runBoth(
   'array plan/proxy trigger finds its instance leaf',
   `const [{ self: { Data: ${ pattern } = [] } }] = [globalThis, effect()];`,
   (parser, program, label) => {
     const arrayPath = parser.pickPath(program, 'VariableDeclarator');
-    const arrayProp = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property',
-      item => item.node.key.name === key);
+    const arrayProp = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property', item => item.node.key.name === key);
     const original = JSON.stringify(arrayPath.node);
     const adapter = parser.name === 'babel' ? createBabelAdapter() : createEstreeAdapter();
     const plan = buildNestedDestructurePlan({
@@ -684,10 +712,16 @@ for (const [name, source, expected] of [
   ['static sibling', 'let of, from, length, tail; [{ of, [(effect(), "from")]: from, length }, tail] = [Array, 31];', false],
   ['ordinary static', 'const [{ of }] = [Array];', false],
 ]) runBoth(`array plan/per-property owner/${ name }`, source, (parser, program, label) => {
-  const arrayPath = parser.pickPath(program, source.startsWith('let') ? 'AssignmentExpression' : 'VariableDeclarator',
-    item => item.node.id?.type === 'ArrayPattern' || item.node.left?.type === 'ArrayPattern');
-  const prop = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property',
-    item => ['of', 'entries'].includes(item.node.key.name));
+  const arrayPath = parser.pickPath(
+    program,
+    source.startsWith('let') ? 'AssignmentExpression' : 'VariableDeclarator',
+    item => item.node.id?.type === 'ArrayPattern' || item.node.left?.type === 'ArrayPattern',
+  );
+  const prop = parser.pickPath(
+    program,
+    parser.name === 'babel' ? 'ObjectProperty' : 'Property',
+    item => ['of', 'entries'].includes(item.node.key.name),
+  );
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
   const plan = buildNestedDestructurePlan({
     arrayPath,
@@ -1200,7 +1234,8 @@ for (const [name, source, reusable] of [
   const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.type === 'ArrayPattern');
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
   const plan = buildNestedDestructurePlan({
-    arrayPath: path, adapter,
+    arrayPath: path,
+    adapter,
     resolvePure: meta => ['at', 'keys'].includes(meta.key)
       ? { kind: 'instance', entry: `actual/instance/${ meta.key }`, hintName: meta.key } : null,
   });
@@ -1225,7 +1260,9 @@ for (const [name, source, reusable] of [
   const prop = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property', item => item.node.key.name === 'at');
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
   const plan = buildNestedDestructurePlan({
-    arrayPath: path, arrayProp: prop, adapter,
+    arrayPath: path,
+    arrayProp: prop,
+    adapter,
     resolvePure: meta => meta.key === 'at' ? { kind: 'instance', entry: 'actual/instance/at', hintName: 'at' } : null,
   });
   checkTruthy(`${ label }/normalization plan`, plan?.array.normalize);
@@ -1254,22 +1291,32 @@ for (const [source, nestedCapture] of [
   });
   let minted = 0;
   const rendered = renderArrayDestructurePlan(plan, {
-    kind: 'const', embed: hostSlot, retain: hostSlot,
+    kind: 'const',
+    embed: hostSlot,
+    retain: hostSlot,
     read: (extraction, receiver) => callExpression(identifier('dispatch'), [receiver]),
-    injectImport: () => 'dispatch', mintRef: () => `held${ ++minted }`, mintDeclaredRef: () => `held${ ++minted }`,
+    injectImport: () => 'dispatch',
+    mintRef: () => `held${ ++minted }`,
+    mintDeclaredRef: () => `held${ ++minted }`,
   });
   check(`${ label }/only sibling and shared property captures`, minted, nestedCapture ? 2 : 1);
   check(`${ label }/original RHS still evaluates first`, rendered[0].declarations[0].init.node, path.node.init);
 });
 
-runBoth('array capture/outer sequence retains fallback ownership',
-  'const [{ y: { at }, z: { keys } }, tail] = (before(), [box, effect()]);', (parser, program, label) => {
+runBoth(
+  'array capture/outer sequence retains fallback ownership',
+  'const [{ y: { at }, z: { keys } }, tail] = (before(), [box, effect()]);',
+  (parser, program, label) => {
     const arrayPath = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.type === 'ArrayPattern');
     const adapter = parser.name === 'babel' ? createBabelAdapter() : createEstreeAdapter();
-    check(label, buildNestedDestructurePlan({ arrayPath, adapter,
-      resolvePure: meta => ['at', 'keys'].includes(meta.key)
-        ? { kind: 'instance', entry: `actual/instance/${ meta.key }`, hintName: meta.key } : null }), null);
-  });
+    check(
+      label,
+      buildNestedDestructurePlan({ arrayPath, adapter, resolvePure: meta => ['at', 'keys'].includes(meta.key)
+        ? { kind: 'instance', entry: `actual/instance/${ meta.key }`, hintName: meta.key } : null }),
+      null,
+    );
+  },
+);
 
 for (const [pattern, init, accepted, capture = false] of [
   ['[{ y: { at, other } }]', '[box]', true],
@@ -1306,21 +1353,20 @@ for (const [pattern, init, capture = false] of [
   ['[{ y: { at, other } }]', '[box, effect()]', true],
   ['[{ y: { other, at } }]', '[box]', true],
   ['[{ y: { at = fallback() } }]', '[box]', true],
-]) runBoth('array plan/closed nested receiver slot', `const box = { y: {} }; const ${ pattern } = ${ init };`,
-  (parser, program, label) => {
-    const arrayPath = parser.pickPath(program, 'VariableDeclarator', path => path.node.id.type === 'ArrayPattern');
-    const adapter = parser.name === 'babel' ? createBabelAdapter() : createEstreeAdapter();
-    const plan = buildNestedDestructurePlan({
-      arrayPath,
-      adapter,
-      resolvePure: meta => ['at', 'keys'].includes(meta.key)
-        ? { kind: 'instance', entry: `actual/instance/${ meta.key }`, hintName: meta.key } : null,
-    });
-    checkTruthy(`${ label } plans every original claim`, plan);
-    check(`${ label } source property retained`, plan?.extractions[0].receiver.type, 'MemberExpression');
-    check(`${ label } capture placement`, !!plan?.array.capture, capture);
-    check(`${ label } shared hop memo`, plan?.array.memos?.length ?? 0, capture ? 0 : 1);
+]) runBoth('array plan/closed nested receiver slot', `const box = { y: {} }; const ${ pattern } = ${ init };`, (parser, program, label) => {
+  const arrayPath = parser.pickPath(program, 'VariableDeclarator', path => path.node.id.type === 'ArrayPattern');
+  const adapter = parser.name === 'babel' ? createBabelAdapter() : createEstreeAdapter();
+  const plan = buildNestedDestructurePlan({
+    arrayPath,
+    adapter,
+    resolvePure: meta => ['at', 'keys'].includes(meta.key)
+      ? { kind: 'instance', entry: `actual/instance/${ meta.key }`, hintName: meta.key } : null,
   });
+  checkTruthy(`${ label } plans every original claim`, plan);
+  check(`${ label } source property retained`, plan?.extractions[0].receiver.type, 'MemberExpression');
+  check(`${ label } capture placement`, !!plan?.array.capture, capture);
+  check(`${ label } shared hop memo`, plan?.array.memos?.length ?? 0, capture ? 0 : 1);
+});
 
 for (const [code, memoCount, split] of [
   ['const [{ at, keys }] = [choose ? first : second];', 1, false],
@@ -1507,7 +1553,8 @@ for (const [code, inDeclaration, positional, exportedSiblings] of [
   const arrayPath = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.type === 'ArrayPattern')
     ?? parser.pickPath(program, 'AssignmentExpression', item => item.node.left.type === 'ArrayPattern');
   const plan = buildNestedDestructurePlan({
-    arrayPath, adapter,
+    arrayPath,
+    adapter,
     resolvePure: meta => meta.key === 'at' ? { kind: 'instance', entry: 'actual/instance/at', hintName: 'at' } : null,
   });
   checkTruthy(`${ label } host plan`, plan);
@@ -1554,8 +1601,11 @@ for (const [pattern, keys, memoizeHop, residualCount] of [
   const arrayPath = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.type === 'ArrayPattern');
   const adapter = parser.name === 'babel' ? createBabelAdapter() : createEstreeAdapter();
   const original = JSON.stringify(arrayPath.node);
-  const plan = buildNestedDestructurePlan({ arrayPath, adapter,
-    resolvePure: meta => meta.key === 'at' ? { kind: 'instance', entry: 'actual/instance/at', hintName: 'at' } : null });
+  const plan = buildNestedDestructurePlan({
+    arrayPath,
+    adapter,
+    resolvePure: meta => meta.key === 'at' ? { kind: 'instance', entry: 'actual/instance/at', hintName: 'at' } : null,
+  });
   check(`${ label } positional admission`, !!plan, keys !== null);
   if (plan) {
     const [element] = plan.array.elements;
@@ -1587,58 +1637,82 @@ function collapsePlan(extra = {}) {
 
 // --- renderProxyReceiverPlan: one spelling for both bindings ---
 
-check('render/pure root swaps to the injected binding',
-  renderProxyReceiverPlan(collapsePlan(), { injectImport }).object.name, '_globalThis');
-check('render/pure root keeps the leaf key plain',
-  renderProxyReceiverPlan(collapsePlan(), { injectImport }).property.name, 'Array');
-check('render/alias root is spelled verbatim',
-  renderProxyReceiverPlan(collapsePlan({ rootBinding: { alias: identifier('g') } }), { injectImport }).object.name, 'g');
+check(
+  'render/pure root swaps to the injected binding',
+  renderProxyReceiverPlan(collapsePlan(), { injectImport }).object.name,
+  '_globalThis',
+);
+check('render/pure root keeps the leaf key plain', renderProxyReceiverPlan(collapsePlan(), { injectImport }).property.name, 'Array');
+check(
+  'render/alias root is spelled verbatim',
+  renderProxyReceiverPlan(collapsePlan({ rootBinding: { alias: identifier('g') } }), { injectImport }).object.name,
+  'g',
+);
 
 // a clone, never the plan's own node: the substrate mutates what it inserts, and the plan is
 // re-read by the other routes off the same receiver
-checkTruthy('render/alias root is CLONED',
-  (() => {
-    const alias = identifier('g');
-    return renderProxyReceiverPlan(collapsePlan({ rootBinding: { alias } }), { injectImport }).object !== alias;
-  })());
+checkTruthy('render/alias root is CLONED', (() => {
+  const alias = identifier('g');
+  return renderProxyReceiverPlan(collapsePlan({ rootBinding: { alias } }), { injectImport }).object !== alias;
+})());
 
 // harvested effects ride AHEAD of the root, in the order the plan collected them
-check('render/harvested effects prefix the root',
+check(
+  'render/harvested effects prefix the root',
   (() => {
     const rendered = renderProxyReceiverPlan(collapsePlan({
       harvestedSE: [identifier('a'), identifier('b')],
     }), { injectImport });
     return rendered.object.expressions.map(e => e.name).join(',');
-  })(), 'a,b,_globalThis');
+  })(),
+  'a,b,_globalThis',
+);
 
-check('render/a kept root re-hangs its guard on the leaf',
+check(
+  'render/a kept root re-hangs its guard on the leaf',
   renderProxyReceiverPlan(collapsePlan({
-    rootBinding: { keep: identifier('q') }, optional: true,
-  }), { injectImport }).optional, true);
+    rootBinding: { keep: identifier('q') },
+    optional: true,
+  }), { injectImport }).optional,
+  true,
+);
 
-check('render/member kind wraps the inner plan',
+check(
+  'render/member kind wraps the inner plan',
   (() => {
     const rendered = renderProxyReceiverPlan({
-      kind: 'member', inner: collapsePlan(), property: identifier('from'), computed: false,
+      kind: 'member',
+      inner: collapsePlan(),
+      property: identifier('from'),
+      computed: false,
     }, { injectImport });
     return `${ rendered.property.name }.${ rendered.object.property.name }`;
-  })(), 'from.Array');
+  })(),
+  'from.Array',
+);
 
 // `embed` is the seam for a binding whose dialect is NOT canonical: every carried node passes
 // through it, and the babel converter reads exactly that wrapper
-check('render/embed wraps every carried node',
+check(
+  'render/embed wraps every carried node',
   (() => {
     const rendered = renderProxyReceiverPlan(collapsePlan({
-      rootBinding: { alias: identifier('g') }, harvestedSE: [identifier('a')],
+      rootBinding: { alias: identifier('g') },
+      harvestedSE: [identifier('a')],
     }), { injectImport, embed: hostSlot });
     const root = rendered.object.expressions;
     return [root[0].type, root[1].type, rendered.property.type].join(',');
-  })(), [HOST_SLOT, HOST_SLOT, HOST_SLOT].join(','));
+  })(),
+  [HOST_SLOT, HOST_SLOT, HOST_SLOT].join(','),
+);
 
 // ... and the INJECTED binding is the canon's own node, never host-slotted - the binding name
 // comes from the injector, so there is no source node to carry
-check('render/an injected root is canonical, not embedded',
-  renderProxyReceiverPlan(collapsePlan(), { injectImport, embed: hostSlot }).object.type, 'Identifier');
+check(
+  'render/an injected root is canonical, not embedded',
+  renderProxyReceiverPlan(collapsePlan(), { injectImport, embed: hostSlot }).object.type,
+  'Identifier',
+);
 
 // --- planMemoReadTarget: what a memoized receiver re-reads ---
 
@@ -1692,14 +1766,19 @@ for (const [receiver, expected, flat = false, leaf = 'is'] of [
   ['({ is: custom })', false],
   ['Object, { is: custom }', false, true],
   ['{ is: custom }, Object', false, true],
-]) runBoth(`loop capture/a static-only nested claim from ${ receiver }`,
+]) runBoth(
+  `loop capture/a static-only nested claim from ${ receiver }`,
   flat ? `for (const { is } of [${ receiver }]) use(is);`
     : `for (const { w: { ${ leaf } } } of [{ w: ${ receiver } }, { w: ${ receiver } }]) use(is);`,
   (adapter, prog, lbl) => {
     const loop = adapter.pickPath(prog, 'ForOfStatement');
     const plan = planCatchClauseExtraction({
-      paramNode: loop.node.left.declarations[0].id, bodyNode: loop.node.body,
-      scope: loop.scope, path: loop, iterableNode: loop.node.right, mirrorHosts: true,
+      paramNode: loop.node.left.declarations[0].id,
+      bodyNode: loop.node.body,
+      scope: loop.scope,
+      path: loop,
+      iterableNode: loop.node.right,
+      mirrorHosts: true,
       adapter: {
         method: 'usage-pure',
         isStringLiteral: () => false,
@@ -1712,20 +1791,26 @@ for (const [receiver, expected, flat = false, leaf = 'is'] of [
       walkNode: (root, visit) => walkAstNodes({ root, visit }),
     });
     check(lbl, !!plan, expected);
-  });
+  },
+);
 
-for (const assignment of [false, true]) runBoth(`loop/outside read assignment=${ assignment }`,
+for (const assignment of [false, true]) runBoth(
+  `loop/outside read assignment=${ assignment }`,
   assignment ? 'let at; for ({ at } of [[1]]) {} use(at);' : 'for (const { at } of [[1]]) {}',
   (adapter, prog, lbl) => {
     const loop = adapter.pickPath(prog, 'ForOfStatement');
     const plan = planCatchClauseExtraction({
       paramNode: assignment ? loop.node.left : loop.node.left.declarations[0].id,
-      bodyNode: loop.node.body, scope: loop.scope, path: loop, assignment,
+      bodyNode: loop.node.body,
+      scope: loop.scope,
+      path: loop,
+      assignment,
       resolvePure: catchResolvePure,
       walkNode: (root, visit) => walkAstNodes({ root, visit }),
     });
     check(lbl, !!plan, assignment);
-  });
+  },
+);
 
 // A moved pattern belongs outside the original body when a body lexical shadows a head
 // binding or a read. A wholly shadowed method can stay in the head.
@@ -1816,12 +1901,11 @@ runBoth('catch/a bare param declines', 'try { f(); } catch (e) { use(e); }', (ad
 
 // a read prop beside an unread one relocates for the read one and hands the other back, so the
 // binding can leave it a native read in the residual
-runBoth('catch/an unread sibling comes back to be skipped',
-  'try { f(); } catch ({ at, message }) { use(at); }', (adapter, prog, lbl) => {
-    const plan = planCatch(adapter, prog);
-    checkTruthy(`${ lbl } plans`, plan);
-    check(`${ lbl } skips nothing readable`, plan?.unobservable.length, 0);
-  });
+runBoth('catch/an unread sibling comes back to be skipped', 'try { f(); } catch ({ at, message }) { use(at); }', (adapter, prog, lbl) => {
+  const plan = planCatch(adapter, prog);
+  checkTruthy(`${ lbl } plans`, plan);
+  check(`${ lbl } skips nothing readable`, plan?.unobservable.length, 0);
+});
 
 // --- sentinelAlreadyProcessed: our own output, recognised ---
 
@@ -1856,7 +1940,9 @@ runBoth('sentinel/our own unused name is processed', 'const { from: _unused } = 
   const type = adapter.name === 'babel' ? 'ObjectProperty' : 'Property';
   const propPath = adapter.pickPath(prog, type);
   check(lbl, sentinelAlreadyProcessed(propPath, {
-    node: propPath.node, meta: null, injector: injectorFor({ generated: ['_unused'] }),
+    node: propPath.node,
+    meta: null,
+    injector: injectorFor({ generated: ['_unused'] }),
   }), true);
 });
 
@@ -1866,7 +1952,9 @@ runBoth('sentinel/an adopted name with no extraction sibling is not', 'const { f
   const type = adapter.name === 'babel' ? 'ObjectProperty' : 'Property';
   const propPath = adapter.pickPath(prog, type);
   check(lbl, sentinelAlreadyProcessed(propPath, {
-    node: propPath.node, meta: null, injector: injectorFor({ generated: ['_unused'], adopted: ['_unused'] }),
+    node: propPath.node,
+    meta: null,
+    injector: injectorFor({ generated: ['_unused'], adopted: ['_unused'] }),
   }), false);
 });
 
@@ -1874,7 +1962,9 @@ runBoth('sentinel/a live binding is not a sentinel', 'const { from: f } = R;', (
   const type = adapter.name === 'babel' ? 'ObjectProperty' : 'Property';
   const propPath = adapter.pickPath(prog, type);
   check(lbl, sentinelAlreadyProcessed(propPath, {
-    node: propPath.node, meta: null, injector: injectorFor({ generated: ['_unused'] }),
+    node: propPath.node,
+    meta: null,
+    injector: injectorFor({ generated: ['_unused'] }),
   }), false);
 });
 
@@ -1883,14 +1973,17 @@ runBoth('sentinel/a pattern value is not a sentinel', 'const { Array: { from } }
   const type = adapter.name === 'babel' ? 'ObjectProperty' : 'Property';
   const propPath = adapter.pickPath(prog, type, p => p.node.key?.name === 'Array');
   check(lbl, sentinelAlreadyProcessed(propPath, {
-    node: propPath.node, meta: null, injector: injectorFor({ generated: ['_unused'] }),
+    node: propPath.node,
+    meta: null,
+    injector: injectorFor({ generated: ['_unused'] }),
   }), false);
 });
 
 // an ADOPTED sentinel standing in a PARAM pattern is answered by the function's BODY, where
 // our own extraction for that key went - reading the list the FUNCTION sits in finds nothing,
 // and the next pass re-extracts the sentinel as a live binding
-runBoth('sentinel/a param sentinel reads its extraction from the body',
+runBoth(
+  'sentinel/a param sentinel reads its extraction from the body',
   'function f({ from: _unused, ...rest } = R) { let from = _Array$from; return from([1]); }',
   (adapter, prog, lbl) => {
     const type = adapter.name === 'babel' ? 'ObjectProperty' : 'Property';
@@ -1904,24 +1997,31 @@ runBoth('sentinel/a param sentinel reads its extraction from the body',
         pureImports: { _Array$from: { entry: 'actual/array/from' } },
       }),
     }), true);
-  });
+  },
+);
 
 // ... and with no extraction beside it in that body the sentinel is a live binding again
-runBoth('sentinel/a param sentinel with no body extraction is not processed',
+runBoth(
+  'sentinel/a param sentinel with no body extraction is not processed',
   'function f({ from: _unused, ...rest } = R) { return 1; }',
   (adapter, prog, lbl) => {
     const type = adapter.name === 'babel' ? 'ObjectProperty' : 'Property';
     const propPath = adapter.pickPath(prog, type, p => p.node.key?.name === 'from');
-    check(lbl, sentinelAlreadyProcessed(propPath, {
-      node: propPath.node,
-      meta: { key: 'from' },
-      injector: injectorFor({
-        generated: ['_unused'],
-        adopted: ['_unused'],
-        pureImports: { _Array$from: { entry: 'actual/array/from' } },
+    check(
+      lbl,
+      sentinelAlreadyProcessed(propPath, {
+        node: propPath.node,
+        meta: { key: 'from' },
+        injector: injectorFor({
+          generated: ['_unused'],
+          adopted: ['_unused'],
+          pureImports: { _Array$from: { entry: 'actual/array/from' } },
+        }),
       }),
-    }), false);
-  });
+      false,
+    );
+  },
+);
 
 // --- buildNestedDestructurePlan: the sole-constructor-hop anchor honours the opt-out ---
 // a `{ K: { leaf } }` pattern over the proxy root anchors its residual on K's ponyfill constructor;
@@ -1981,20 +2081,39 @@ for (const [name, source, supplied, staticEntry, expected, mutated = false] of [
   ['store without a claim', 'let held; const { Array: { name } } = (held = globalThis);', {}, false, false],
   ['guard without a claim', 'let held; const { Array: { name } } = (held = globalThis.window?.self);', {}, false, false],
   ['guarded constructor', 'let held; const { Map: { unknown } } = (held = globalThis.window?.self);', { globalThis: 'global-this', Map: 'map/constructor' }, false, true],
-  ['prefixed guarded constructor', 'let held; const { Map: { name } } = (effect(), held = globalThis.window?.self);',
-    { globalThis: 'global-this', Map: 'map/constructor' }, false, true],
-  ['nested prefix guarded constructor', 'let held; const { Map: { name } } = (effect(), (other(), held = globalThis.window?.self));',
-    { globalThis: 'global-this', Map: 'map/constructor' }, false, true],
-  ['defaulted guarded constructor', 'let held; const { Map: { name } = fallback() } = (held = globalThis.window?.self);',
-    { globalThis: 'global-this', Map: 'map/constructor' }, false, true],
+  [
+    'prefixed guarded constructor',
+    'let held; const { Map: { name } } = (effect(), held = globalThis.window?.self);',
+    { globalThis: 'global-this', Map: 'map/constructor' },
+    false,
+    true,
+  ],
+  [
+    'nested prefix guarded constructor',
+    'let held; const { Map: { name } } = (effect(), (other(), held = globalThis.window?.self));',
+    { globalThis: 'global-this', Map: 'map/constructor' },
+    false,
+    true,
+  ],
+  [
+    'defaulted guarded constructor',
+    'let held; const { Map: { name } = fallback() } = (held = globalThis.window?.self);',
+    { globalThis: 'global-this', Map: 'map/constructor' },
+    false,
+    true,
+  ],
   ['unknown slot', 'const { Other: { name } } = globalThis;', { globalThis: 'global-this' }, false, false],
 ]) runBoth(`anchor activation/${ name }`, source, (parser, program, label) => {
   const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.type === 'ObjectPattern');
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
-    method: 'usage-pure', getMutatedStatics: () => new Set(mutated ? ['globalThis.Array'] : []),
+    method: 'usage-pure',
+    getMutatedStatics: () => new Set(mutated ? ['globalThis.Array'] : []),
   });
   const options = {
-    declarator: path.node, scope: path.scope, path, adapter,
+    declarator: path.node,
+    scope: path.scope,
+    path,
+    adapter,
     resolvePure: meta => staticEntry === 'prototype' && meta.object === 'Array' && meta.placement === 'prototype' && meta.key === 'at'
       ? { kind: 'instance', entry: 'array/instance/at', hintName: 'at' }
       : staticEntry === 'instance' && (mutated ? meta.object === undefined : meta.object === 'Array') && meta.key === 'name'
@@ -2133,7 +2252,9 @@ for (const [name, source, accepted] of [
   const imports = [];
   let minted = 0;
   const output = renderArrayDestructurePlan(plan, {
-    kind: 'const', embed: node => node, retain: node => node,
+    kind: 'const',
+    embed: node => node,
+    retain: node => node,
     injectImport(entry) { imports.push(entry); return entry.replaceAll('/', '$'); },
     read: (extraction, receiver) => callExpression(identifier('readAt'), [receiver]),
     mintRef: () => `held${ ++minted }`,
@@ -2141,8 +2262,7 @@ for (const [name, source, accepted] of [
   const [iterator, first, claim, tail] = output.map(statement => statement.declarations[0]);
   checkDeep(`${ label }/control imports`, imports, ['get-iterator', 'iterator/map']);
   check(`${ label }/one mapped source`, iterator.init.callee.name, 'iterator$map');
-  check(`${ label }/mapper materializes the claimed read`,
-    iterator.init.arguments[1].body.consequent.properties[0].kind, 'init');
+  check(`${ label }/mapper materializes the claimed read`, iterator.init.arguments[1].body.consequent.properties[0].kind, 'init');
   check(`${ label }/first step precedes claim binding`, first.init.callee.object.name, iterator.id.name);
   check(`${ label }/first step owns its reference node`, first.init.callee.object === iterator.id, false);
   check(`${ label }/original claim pattern owns binding`, claim.id, arrayPath.node.id.properties[0].value.elements[0]);
@@ -2164,21 +2284,31 @@ for (const [name, prefix, pattern, suffix, expected] of [
   ['shadowed Symbol', 'function read(Symbol) {', '[Symbol.iterator]', '}', false],
   ['shadowed require', 'function read(require) { const iteratorKey = require("@core-js/pure/actual/symbol/iterator");', '[iteratorKey]', '}', false],
   ['reassigned key', 'let iteratorKey = Symbol.iterator; iteratorKey = "custom";', '[iteratorKey]', '', false],
-]) runBoth(`sentinel/meta-free iterator/${ name }`,
+]) runBoth(
+  `sentinel/meta-free iterator/${ name }`,
   `${ prefix } const { ${ pattern }: _unused } = source; const method = _getIteratorMethod(source); ${ suffix }`,
   (parser, program, label) => {
     const type = parser.name === 'babel' ? 'ObjectProperty' : 'Property';
     const path = parser.pickPath(program, type);
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     const injector = injectorFor({
-      generated: ['_unused'], adopted: ['_unused'],
+      generated: ['_unused'],
+      adopted: ['_unused'],
       pureImports: { _getIteratorMethod: { entry: 'get-iterator-method' } },
     });
     check(label, sentinelAlreadyProcessed(path, { node: path.node, meta: null, injector, adapter }), expected);
-    check(`${ label }/missing sibling`, sentinelAlreadyProcessed(path, {
-      node: path.node, meta: null, adapter, injector: injectorFor({ generated: ['_unused'], adopted: ['_unused'] }),
-    }), false);
-  });
+    check(
+      `${ label }/missing sibling`,
+      sentinelAlreadyProcessed(path, {
+        node: path.node,
+        meta: null,
+        adapter,
+        injector: injectorFor({ generated: ['_unused'], adopted: ['_unused'] }),
+      }),
+      false,
+    );
+  },
+);
 
 // Prior output can come from another flavor, outside this pass's import registry.
 // Recognition still needs a runtime binding for the same key, in the same scope.
@@ -2206,18 +2336,27 @@ for (const [name, prefix, params, key, expression, expected, packages] of [
     'method(globalThis)',
     false,
   ],
-]) runBoth(`sentinel/source import/${ name }`,
+]) runBoth(
+  `sentinel/source import/${ name }`,
   `${ prefix } function read(${ params }){const{${ key }:_unused}=globalThis;return ${ expression };}`,
   (parser, program, label) => {
     const type = parser.name === 'babel' ? 'ObjectProperty' : 'Property';
     const path = parser.pickPath(program, type, item => item.node.value?.name === '_unused');
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     const original = JSON.stringify(program.node);
-    check(label, sentinelAlreadyProcessed(path, {
-      node: path.node, meta: null, adapter, injector: { ...injectorFor({ generated: ['_unused'], adopted: ['_unused'] }), packages },
-    }), expected);
+    check(
+      label,
+      sentinelAlreadyProcessed(path, {
+        node: path.node,
+        meta: null,
+        adapter,
+        injector: { ...injectorFor({ generated: ['_unused'], adopted: ['_unused'] }), packages },
+      }),
+      expected,
+    );
     check(`${ label }/read only`, JSON.stringify(program.node), original);
-  });
+  },
+);
 
 // The extraction can be the terminal value rather than an intermediate declaration.
 // Import aliases still name the same entry; a local shadow or live pattern binding does not.
@@ -2242,7 +2381,8 @@ for (const [name, prefix, params, terminal, expected, parameter = false, readabl
   ['ordinary throw', '', 'extra', 'throw 7;', false],
   ['nested helper', iteratorHelperImport, 'extra', 'function nested(){return readIterator(globalThis)}return nested;', false],
   ['live sentinel', iteratorHelperImport, 'extra', 'return[_unused,readIterator(globalThis)];', false, false, true],
-]) runBoth(`sentinel/terminal sibling/${ name }`,
+]) runBoth(
+  `sentinel/terminal sibling/${ name }`,
   `${ prefix } function read(${ parameter ? '{[Symbol.iterator]:_unused}=globalThis' : params }){`
     + `${ parameter ? '' : 'const{w:{[Symbol.iterator]:_unused}}={...extra,w:globalThis};' }${ terminal }}`,
   (parser, program, label) => {
@@ -2253,16 +2393,25 @@ for (const [name, prefix, params, terminal, expected, parameter = false, readabl
     check(`${ label }/read census`, restSentinelNames.has('_unused'), !readable);
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     const injector = injectorFor({
-      generated: [...restSentinelNames], adopted: [...restSentinelNames],
+      generated: [...restSentinelNames],
+      adopted: [...restSentinelNames],
       pureImports: { readIterator: { entry: 'get-iterator-method' } },
     });
     for (const meta of [null, { symbolSourced: true, key: 'Symbol.iterator' }]) {
-      check(`${ label }/${ meta ? 'metadata' : 'host preflight' }`, sentinelAlreadyProcessed(path, {
-        node: path.node, meta, injector, adapter,
-      }), expected);
+      check(
+        `${ label }/${ meta ? 'metadata' : 'host preflight' }`,
+        sentinelAlreadyProcessed(path, {
+          node: path.node,
+          meta,
+          injector,
+          adapter,
+        }),
+        expected,
+      );
     }
     check(`${ label }/question leaves source intact`, JSON.stringify(program.node), original);
-  });
+  },
+);
 
 // An explicit expression read is the same extraction sibling as an init or terminal value.
 // Suspension and unary operators keep their argument; a lookup helper value is not its call.
@@ -2284,7 +2433,8 @@ for (const [name, kind, expression, expected, params = 'extra', readable = false
   ['uninvoked helper', 'function', '(()=>readIterator(globalThis));', false],
   ['shadowed helper', 'function', 'readIterator(globalThis);', false, 'extra,readIterator'],
   ['live sentinel', 'function', 'readIterator(globalThis);use(_unused);', false, 'extra', true],
-]) runBoth(`sentinel/expression sibling/${ name }`,
+]) runBoth(
+  `sentinel/expression sibling/${ name }`,
   `${ iteratorHelperImport } ${ kind } read(${ params }){const{w:{[Symbol.iterator]:_unused}}={...extra,w:globalThis};${ expression }}`,
   (parser, program, label) => {
     const type = parser.name === 'babel' ? 'ObjectProperty' : 'Property';
@@ -2294,32 +2444,48 @@ for (const [name, kind, expression, expected, params = 'extra', readable = false
     check(`${ label }/read census`, restSentinelNames.has('_unused'), !readable);
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     const injector = injectorFor({
-      generated: [...restSentinelNames], adopted: [...restSentinelNames],
+      generated: [...restSentinelNames],
+      adopted: [...restSentinelNames],
       pureImports: { readIterator: { entry: 'get-iterator-method' } },
     });
     for (const meta of [null, { symbolSourced: true, key: 'Symbol.iterator' }]) {
-      check(`${ label }/${ meta ? 'metadata' : 'host preflight' }`, sentinelAlreadyProcessed(path, {
-        node: path.node, meta, injector, adapter,
-      }), expected);
+      check(
+        `${ label }/${ meta ? 'metadata' : 'host preflight' }`,
+        sentinelAlreadyProcessed(path, {
+          node: path.node,
+          meta,
+          injector,
+          adapter,
+        }),
+        expected,
+      );
     }
     check(`${ label }/source intact`, JSON.stringify(program.node), original);
-  });
+  },
+);
 
 for (const [kind, expression] of [
   ['function', 'readFrom;'],
   ['function', 'void readFrom;'],
   ['async function', 'await readFrom;'],
   ['function*', 'yield readFrom;'],
-]) runBoth(`sentinel/expression static value/${ expression }`,
+]) runBoth(
+  `sentinel/expression static value/${ expression }`,
   `import readFrom from "@core-js/pure/actual/array/from";${ kind } read(){const{from:_unused}=source;${ expression }}`,
   (parser, program, label) => {
     const type = parser.name === 'babel' ? 'ObjectProperty' : 'Property';
     const path = parser.pickPath(program, type);
-    check(label, sentinelAlreadyProcessed(path, {
-      node: path.node, meta: { key: 'from' },
-      injector: injectorFor({ generated: ['_unused'], adopted: ['_unused'], pureImports: { readFrom: { entry: 'actual/array/from' } } }),
-    }), true);
-  });
+    check(
+      label,
+      sentinelAlreadyProcessed(path, {
+        node: path.node,
+        meta: { key: 'from' },
+        injector: injectorFor({ generated: ['_unused'], adopted: ['_unused'], pureImports: { readFrom: { entry: 'actual/array/from' } } }),
+      }),
+      true,
+    );
+  },
+);
 
 // A direct export reads its declared leaves outside the file, even with no local reference.
 // Exporting a function or class leaves that declaration's local patterns private.
@@ -2335,7 +2501,8 @@ for (const [name, source, unread] of [
   ['exported key is not its binding', 'const{at:_unused}=[];const held=dispatch([]);export const{_unused:published}={_unused:1};', true],
   ['exported function local', 'export function read(){const{at:_unused}=[];return dispatch([]);}', true],
   ['exported class local', 'export class Read{method(){const{at:_unused}=[];return dispatch([]);}}', true],
-]) runBoth(`sentinel/export reader/${ name }`,
+]) runBoth(
+  `sentinel/export reader/${ name }`,
   `import dispatch from "@core-js/pure/actual/instance/at";import method from "@core-js/pure/actual/array/from";${ source }`,
   (parser, program, label) => {
     const type = parser.name === 'babel' ? 'ObjectProperty' : 'Property';
@@ -2345,17 +2512,28 @@ for (const [name, source, unread] of [
     check(`${ label }/external read census`, restSentinelNames.has('_unused'), unread);
     if (unread) {
       const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
-      check(`${ label }/private extraction remains adopted`, sentinelAlreadyProcessed(path, {
-        node: path.node, meta: { key: 'at' }, adapter,
-        injector: injectorFor({ generated: [...restSentinelNames], adopted: [...restSentinelNames],
-          pureImports: { dispatch: { entry: 'instance/at' } } }),
-      }), true);
+      check(
+        `${ label }/private extraction remains adopted`,
+        sentinelAlreadyProcessed(path, {
+          node: path.node,
+          meta: { key: 'at' },
+          adapter,
+          injector: injectorFor({
+            generated: [...restSentinelNames],
+            adopted: [...restSentinelNames],
+            pureImports: { dispatch: { entry: 'instance/at' } },
+          }),
+        }),
+        true,
+      );
     }
     check(`${ label }/source intact`, JSON.stringify(program.node), original);
-  });
+  },
+);
 
 // A moved or foreign callee without source identity cannot borrow the sentinel's scope.
-runBoth('sentinel/terminal source path',
+runBoth(
+  'sentinel/terminal source path',
   'import readIterator from "@core-js/pure/actual/get-iterator-method";function read({[Symbol.iterator]:_unused}=globalThis){return readIterator(globalThis);}',
   (parser, program, label) => {
     const type = parser.name === 'babel' ? 'ObjectProperty' : 'Property';
@@ -2367,19 +2545,27 @@ runBoth('sentinel/terminal source path',
     delete callee.start;
     delete callee.end;
     check(`${ label }/absent callee span`, sentinelAlreadyProcessed(path, { node: path.node, meta, injector }), false);
-  });
+  },
+);
 
 // Unlike the iterator lookup helper, a static import itself is the extracted slot value.
-for (const terminal of ['return readFrom;', 'throw readFrom;']) runBoth('sentinel/terminal static value',
+for (const terminal of ['return readFrom;', 'throw readFrom;']) runBoth(
+  'sentinel/terminal static value',
   `import readFrom from "@core-js/pure/actual/array/from";function read(){const{from:_unused}=source;${ terminal }}`,
   (parser, program, label) => {
     const type = parser.name === 'babel' ? 'ObjectProperty' : 'Property';
     const path = parser.pickPath(program, type);
-    check(`${ label }/${ terminal }`, sentinelAlreadyProcessed(path, {
-      node: path.node, meta: { key: 'from' },
-      injector: injectorFor({ generated: ['_unused'], adopted: ['_unused'], pureImports: { readFrom: { entry: 'actual/array/from' } } }),
-    }), true);
-  });
+    check(
+      `${ label }/${ terminal }`,
+      sentinelAlreadyProcessed(path, {
+        node: path.node,
+        meta: { key: 'from' },
+        injector: injectorFor({ generated: ['_unused'], adopted: ['_unused'], pureImports: { readFrom: { entry: 'actual/array/from' } } }),
+      }),
+      true,
+    );
+  },
+);
 
 // A slot default remains inside native iteration while its object pattern captures the
 // selected receiver. A method's own default still belongs to the guarded leaf route.
@@ -2442,7 +2628,8 @@ for (const assignment of [false, true]) for (const key of ['"a-b"', '0']) {
     const arrayPath = parser.pickPath(program, 'VariableDeclarator');
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     const plan = buildNestedDestructurePlan({
-      arrayPath, adapter,
+      arrayPath,
+      adapter,
       resolvePure: meta => meta.key === 'at' ? { kind: 'instance', entry: 'instance/at', hintName: 'at' } : null,
     });
     check(`${ label }/positional plan`, !!plan?.array.positional, true);
@@ -2450,7 +2637,9 @@ for (const assignment of [false, true]) for (const key of ['"a-b"', '0']) {
     const readers = [];
     // The same canonical receiver feeds either statement form at the render boundary.
     const output = renderArrayDestructurePlan({ ...plan, array: { ...plan.array, assignment } }, {
-      kind: 'const', retain: hostSlot, init: arrayPath.node.init,
+      kind: 'const',
+      retain: hostSlot,
+      init: arrayPath.node.init,
       embed(node) {
         check(`${ label }/generated receiver bypasses embedding`, node.type === 'MemberExpression' && node.property.type === 'Literal', false);
         return hostSlot(node);
@@ -2473,22 +2662,31 @@ for (const assignment of [false, true]) for (const key of ['"a-b"', '0']) {
   });
 }
 
-runBoth('live array default cannot reuse its source name',
-  'const source = supplied; const [{ at } = fallback()] = [source];', (parser, program, label) => {
+runBoth(
+  'live array default cannot reuse its source name',
+  'const source = supplied; const [{ at } = fallback()] = [source];',
+  (parser, program, label) => {
     const host = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.type === 'ArrayPattern');
-    const ctx = { path: host, scope: host.scope,
-      adapter: (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' }) };
+    const ctx = {
+      path: host,
+      scope: host.scope,
+      adapter: (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' }),
+    };
     const capture = planArrayWrapperCapture({ pattern: host.node.id, init: host.node.init, force: true, ctx });
     const [element] = capture.elements;
     checkTruthy(`${ label }/live default recorded`, element.defaultValue);
     check(`${ label }/selected value needs a capture`, reusableArrayCaptureReceiver(capture, element, ctx), null);
-    check(`${ label }/plain source can still be reused`,
-      reusableArrayCaptureReceiver(capture, { ...element, defaultValue: null }, ctx)?.name, 'source');
+    check(
+      `${ label }/plain source can still be reused`,
+      reusableArrayCaptureReceiver(capture, { ...element, defaultValue: null }, ctx)?.name,
+      'source',
+    );
     const rendered = renderArrayWrapperCapture(capture, { mintRef: () => 'saved' });
     check(`${ label }/default remains in position`, rendered.capture.id.elements[0].type, 'AssignmentPattern');
     check(`${ label }/default value identity`, rendered.capture.id.elements[0].right, element.defaultValue.right);
     check(`${ label }/declaration reads captured choice`, rendered.elements[0].declarator.init.name, 'saved');
-  });
+  },
+);
 
 // The computed constructor is reached through a live realm slot. Its imported static
 // must bind only after the key, even if that key reads the binding or throws.
@@ -2498,7 +2696,10 @@ for (const [label, key, ordered] of [['computed', "(effect(), 'Promise')", true]
     const adapter = parser.name === 'babel' ? createBabelAdapter({ method: 'usage-pure' }) : createEstreeAdapter({ method: 'usage-pure' });
     const before = JSON.stringify(path.node);
     const plan = buildNestedDestructurePlan({
-      declarator: path.node, path, scope: path.scope, adapter,
+      declarator: path.node,
+      path,
+      scope: path.scope,
+      adapter,
       resolvePure: meta => meta.key === 'resolve' ? { kind: 'static', entry: 'promise/resolve', hintName: 'resolve' } : null,
       resolveGlobalPolyfill: keyName => keyName === 'globalThis' ? { entry: 'global-this', hintName: 'globalThis' } : null,
     });
@@ -2519,7 +2720,8 @@ for (const key of ['at', "['at']", '[K]']) for (const loop of [false, true]) {
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     check(`${ label } standalone residual needs a statement slot`, !!resolvePositionalElementSlot(prop, adapter), !loop);
     const plan = buildNestedDestructurePlan({
-      arrayPath, adapter,
+      arrayPath,
+      adapter,
       resolvePure: meta => meta.key === 'at' ? { kind: 'instance', entry: 'instance/at', hintName: 'at' } : null,
     });
     checkTruthy(`${ label } whole host captures the element`, plan?.array.positional);
@@ -2529,13 +2731,12 @@ for (const key of ['at', "['at']", '[K]']) for (const loop of [false, true]) {
   });
 }
 for (const key of ['0', "'a-b'", '[K]']) {
-  runBoth(`nested receiver key spelling/${ key }`, `const K = 'a-b'; const { ${ key }: { at } } = source;`,
-    (parser, program, label) => {
-      const [prop] = parser.pickPath(program, 'ObjectPattern', item => item.node.properties[0]?.key.name === 'at').get('properties');
-      const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
-      const chain = resolveNestedReceiverChain(prop, { adapter });
-      checkDeep(`${ label } string key remains renderable`, chain?.keys, [key === '0' ? '0' : 'a-b']);
-    });
+  runBoth(`nested receiver key spelling/${ key }`, `const K = 'a-b'; const { ${ key }: { at } } = source;`, (parser, program, label) => {
+    const [prop] = parser.pickPath(program, 'ObjectPattern', item => item.node.properties[0]?.key.name === 'at').get('properties');
+    const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
+    const chain = resolveNestedReceiverChain(prop, { adapter });
+    checkDeep(`${ label } string key remains renderable`, chain?.keys, [key === '0' ? '0' : 'a-b']);
+  });
 }
 
 for (const [key, expected] of [
@@ -2563,7 +2764,9 @@ for (const rest of [false, true]) for (const namespace of [false, true]) for (co
     const before = JSON.stringify(host.node);
     let resolutions = 0;
     const options = {
-      declarator: host.node, scope: host.scope, adapter,
+      declarator: host.node,
+      scope: host.scope,
+      adapter,
       resolvePure(meta) {
         resolutions++;
         return meta.object === 'Array' && meta.key === 'from'

@@ -104,7 +104,8 @@ function lastMemberWriteBefore(writes, path, adapter) {
   return provablyPrecedes(write.node, path.node)
     && reassignmentDominatesUsage({ reassignmentNodes: [write.node], usagePath: path, adapter })
     && writes.every(other => other === write || noReassignmentReachesUsage({
-      reassignmentNodes: [write.node], usagePath: other,
+      reassignmentNodes: [write.node],
+      usagePath: other,
     })) ? write : null;
 }
 
@@ -400,7 +401,9 @@ export function createMemberResolve({
     const intersection = annotation.type === 'TSIntersectionType' || annotation.type === 'IntersectionTypeAnnotation';
     const sources = intersection ? new Set() : null;
     const members = getTypeMembers({
-      objectType: intersection ? applySubst(annotation, subst) : annotation, scope, depth,
+      objectType: intersection ? applySubst(annotation, subst) : annotation,
+      scope,
+      depth,
       onPart: intersection ? (part, source) => { if (part.some(matches)) sources.add(source); } : undefined,
     });
     if (!members) return null;
@@ -479,7 +482,13 @@ export function createMemberResolve({
     // An intersection contributes one ordered overload set. getTypeMembers substitutes each
     // constituent's own type arguments before the shared selector sees its parameter and result.
     return resolveMemberCallReturnFromAnnotation({
-      annotation: aliased ?? annotation, name, scope, resolve, depth, subst, callPath,
+      annotation: aliased ?? annotation,
+      name,
+      scope,
+      resolve,
+      depth,
+      subst,
+      callPath,
     });
   }
 
@@ -539,7 +548,9 @@ export function createMemberResolve({
     // Passing it to another consumer can change its prototype.
     const callee = resolveRuntimeExpression(objectPath.get('callee')).node;
     const yielded = callee?.returnType && calleeYieldedContainer(callee, {
-      confined: true, typeRead: true, unwrap: unwrapRuntimeExpr,
+      confined: true,
+      typeRead: true,
+      unwrap: unwrapRuntimeExpr,
     });
     if (!yielded?.slots.length) return null;
     const value = objectLevelPairedProperty(yielded.literal, name)?.match.value;
@@ -619,7 +630,12 @@ export function createMemberResolve({
       const classPath = findClassPathForTypeReference(annotation, scope);
       if (classPath) {
         const result = resolveClassMember({
-          classPath, name, isStatic: false, callPath, receiverArgs: getTypeArgs(annotation)?.params, declaredReceiver: true,
+          classPath,
+          name,
+          isStatic: false,
+          callPath,
+          receiverArgs: getTypeArgs(annotation)?.params,
+          declaredReceiver: true,
         });
         if (result) return result;
       }
@@ -893,7 +909,9 @@ export function createMemberResolve({
     if (literal?.node?.type !== 'ObjectExpression') return null;
     const yielded = calleeYieldedContainer(fn, { typeRead: true, unwrap: unwrapRuntimeExpr });
     callFreshLiterals.set(literal.node, {
-      returned, callPath, slots: yielded?.literal === literal.node ? yielded.slots : null,
+      returned,
+      callPath,
+      slots: yielded?.literal === literal.node ? yielded.slots : null,
       confined: yielded?.confined.size === dropLeadingThisParam(fn.params).length,
     });
     return literal;
@@ -1004,7 +1022,10 @@ export function createMemberResolve({
       // resolved. the lookup is keyed by SEGMENTS and never needed a class - it is asked here for
       // the namespace's own name, once, since a namespace has no super chain to walk
       const namespaceExport = namespaceExportReturn({
-        hostName: objectPath.node.name, scope: objectPath.scope, name, callPath,
+        hostName: objectPath.node.name,
+        scope: objectPath.scope,
+        name,
+        callPath,
       });
       if (namespaceExport !== undefined && namespaceExport !== null) return namespaceExport;
       // the VALUE half of the same question: `NS.v` where the namespace exports a const. its name
@@ -1130,7 +1151,11 @@ export function createMemberResolve({
   // `followed` is the reference an alias read reached this binding through (`aliasedElementsMayBeRetyped`)
   // eslint-disable-next-line max-statements -- keep the shared read-only proof and per-read writer fold in one pass
   function arrayElementsMayBeRetyped(objectPath, anchorPath, {
-    elementWrites = null, permutes = null, followed = null, literalPath = null, dispatchOnly = false,
+    elementWrites = null,
+    permutes = null,
+    followed = null,
+    literalPath = null,
+    dispatchOnly = false,
   } = {}) {
     // Follow the holder's references only along the path to this array.
     let heldKeys;
@@ -1277,7 +1302,8 @@ export function createMemberResolve({
           && literalPath.node.elements.slice(0, writtenIndex + 1).every(element => element?.type !== 'SpreadElement')) continue;
         if (memberKeyName(memberNode) !== memberKeyName(anchorPath.node)) return true;
         if (!noReassignmentReachesUsage({
-          reassignmentNodes: [write.node], usagePath: anchorPath,
+          reassignmentNodes: [write.node],
+          usagePath: anchorPath,
           bindingScopeNode: lifetimeBinding.scope?.block ?? lifetimeBinding.scope?.path?.node,
           bindingAnchor: bindingLoopAnchor(lifetimeBinding),
         })) elementWrites.push(write);
@@ -1312,7 +1338,10 @@ export function createMemberResolve({
       }
     }
     if (cacheable && readOnly) arrayElementReadProofs.set(literalPath.node, {
-      binding, references: nativeReferences, size: nativeReferences.length, iterations,
+      binding,
+      references: nativeReferences,
+      size: nativeReferences.length,
+      iterations,
     });
     return false;
   }
@@ -1426,7 +1455,9 @@ export function createMemberResolve({
     // Another module can change a directly exported enum between the write and this read.
     if (!bindingScopeNode || bindingScopeNode.type === 'ExportNamedDeclaration') return null;
     const live = writes.filter(write => !noReassignmentReachesUsage({
-      reassignmentNodes: [write.node], usagePath: read, bindingScopeNode,
+      reassignmentNodes: [write.node],
+      usagePath: read,
+      bindingScopeNode,
     }));
     if (!live.length) return null;
     const write = lastMemberWriteBefore(live, read, getDecisionAdapter());
@@ -1539,7 +1570,9 @@ export function createMemberResolve({
       const owner = findNearestVarScopeOwner(pathOfNode(path, declaration))?.node;
       if (!owner || !keys.slots.has(key) || writesPastCeiling(entries)) return null;
       const live = entries.filter(({ path: write, value }) => !noReassignmentReachesUsage({
-        reassignmentNodes: [write.node], usagePath: path, bindingScopeNode: owner,
+        reassignmentNodes: [write.node],
+        usagePath: path,
+        bindingScopeNode: owner,
         deferredWriteFollows: () => nodeRangeContains(value.node, path.node)
           && findNearestVarScopeOwner(value)?.node === findNearestVarScopeOwner(path)?.node,
       }));
@@ -1643,7 +1676,9 @@ export function createMemberResolve({
     const pristine = CENSUS_ENUM_RECEIVERS.get(program)?.owns(path.node, true);
     const open = pristine === false || segments.length > 1 && pathSlotWritten(path.get('object'), [key])
       || enumSlotWrites(path, segments.at(-1), key).some(write => enumIsNearestValue(
-        segments, write.scope, bindingDeclaratorPath(segments[0], write.scope),
+        segments,
+        write.scope,
+        bindingDeclaratorPath(segments[0], write.scope),
       ));
     return open || pristine !== true ? null : new $Primitive('string').mark('mayBeNullish');
   }

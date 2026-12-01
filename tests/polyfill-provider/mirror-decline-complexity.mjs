@@ -22,13 +22,17 @@ for (const shape of ['missing', 'done', 'bail', 'empty', 'applied', 'failed', 'p
     const node = { type: 'Identifier', name: 'source' };
     const target = { node, tree: {}, deferredReads: ['local', 'imported'].includes(shape), localMemo: shape === 'local', memo: shape === 'local' };
     const plan = shape === 'missing' ? null : {
-      done: shape === 'done', bail: shape === 'bail', settled,
+      done: shape === 'done',
+      bail: shape === 'bail',
+      settled,
       targets: ['empty', 'done', 'bail'].includes(shape) ? [] : shape === 'partial' ? [target, target] : [target],
     };
     const events = [];
     let replaced = 0;
     const applied = applyNestedParamSynthPlan({
-      plan, callerMirror, deferredOnly,
+      plan,
+      callerMirror,
+      deferredOnly,
       mintMemoRef() { events.push('memo'); return 'memo'; },
       renderTree() { events.push('render'); return node; },
       replaceTarget() { events.push('replace'); return shape !== 'failed' && ++replaced === 1; },
@@ -39,8 +43,13 @@ for (const shape of ['missing', 'done', 'bail', 'empty', 'applied', 'failed', 'p
     const success = ['bail', 'applied', 'partial', 'local', 'imported'].includes(shape);
     check(`${ label } result`, applied, admitted && (callerMirror ? !!plan?.settled : success));
     const work = ['missing', 'done', 'bail', 'empty'].includes(shape) ? []
-      : [...shape === 'local' ? ['memo'] : [], 'render', 'replace', ...shape === 'failed' ? [] : ['skip'],
-        ...shape === 'partial' ? ['render', 'replace'] : []];
+      : [
+        ...shape === 'local' ? ['memo'] : [],
+        'render',
+        'replace',
+        ...shape === 'failed' ? [] : ['skip'],
+        ...shape === 'partial' ? ['render', 'replace'] : [],
+      ];
     checkDeep(`${ label } application precedes native bookkeeping`, events, admitted ? [...work, ...success ? ['applied'] : []] : []);
   }
 }
@@ -50,7 +59,8 @@ for (const shape of ['missing', 'done', 'bail', 'empty', 'applied', 'failed', 'p
 for (const size of [8, 32, 80]) for (const mixed of [false, true]) {
   const properties = Array.from({ length: size }, (unused, i) => `k${ i }: x${ i }`).join(', ');
   const receiver = mixed ? 'flag ? globalThis : own' : 'globalThis';
-  runBoth(`declined mirror/${ size }/${ mixed }`,
+  runBoth(
+    `declined mirror/${ size }/${ mixed }`,
     `function f({ Array: { ${ properties }, [key()]: last } } = ${ receiver }) {}`,
     (parser, program, label) => {
       const leafPatternPath = parser.pickPath(program, 'ObjectPattern', p => p.node.properties.some(prop => prop.computed));
@@ -65,7 +75,9 @@ for (const size of [8, 32, 80]) for (const mixed of [false, true]) {
       let firstCalls;
       for (let i = 0; i < size; i++) {
         const plan = buildNestedParamSynthPlan({
-          leafPatternPath, adapter, meta: { object: 'Array', key: `k${ i }`, placement: 'static' },
+          leafPatternPath,
+          adapter,
+          meta: { object: 'Array', key: `k${ i }`, placement: 'static' },
           resolvePure(meta) {
             calls++;
             return meta.kind === 'property' && meta.key.startsWith('k')
@@ -77,7 +89,8 @@ for (const size of [8, 32, 80]) for (const mixed of [false, true]) {
         else check(`${ label }/memoized ${ i }`, calls, firstCalls);
       }
       checkTruthy(`${ label }/linear, non-vacuous work`, calls >= size && calls <= size + 2);
-    });
+    },
+  );
 }
 
 // Rejected parameter shapes do not inspect a function body once per property. Accepted flat
@@ -91,7 +104,8 @@ function countTypeReads(root, include = () => true) {
     if (typeof node.type === 'string' && include(node)) {
       const { type } = node;
       Object.defineProperty(node, 'type', {
-        configurable: true, enumerable: true,
+        configurable: true,
+        enumerable: true,
         get() { reads++; return type; },
       });
     }
@@ -110,7 +124,8 @@ for (const size of [16, 32]) for (const shape of ['computed', 'default', 'repeat
   const fields = Array.from({ length: size }, (unused, i) => `k${ i }: v${ i }`);
   const extra = { computed: '[key()]: last', default: 'tail: last = fallback', repeated: 'k0: last' }[shape];
   if (extra) fields.push(extra);
-  runBoth(`parameter capture complexity/${ shape }/${ size }`,
+  runBoth(
+    `parameter capture complexity/${ shape }/${ size }`,
     `export function read({ ${ fields.join(', ') } }) { return [${ fields.slice(0, size).map((unused, i) => `v${ i }`).join(', ') }]; }`,
     (parser, program, label) => {
       const fn = parser.pickPath(program, 'FunctionDeclaration');
@@ -122,7 +137,8 @@ for (const size of [16, 32]) for (const shape of ['computed', 'default', 'repeat
       let sourceQuestions = 0;
       for (const prop of shape === 'accepted' ? [props[0]] : props) {
         const plan = planParameterInstanceExtraction({
-          propPath: prop, adapter,
+          propPath: prop,
+          adapter,
           parameterCallSites() { sourceQuestions++; return null; },
           resolvePure() { resolutions++; return { kind: 'instance', entry: 'instance/at' }; },
         });
@@ -139,7 +155,8 @@ for (const size of [16, 32]) for (const shape of ['computed', 'default', 'repeat
         if (size === 16) acceptedReads.set(parser.name, reads());
         else checkTruthy(`${ label } doubling stays linear`, reads() <= acceptedReads.get(parser.name) * 2.6);
       }
-    });
+    },
+  );
 }
 
 // Model the emitter's visit order: each successful plan is materialized before the next
@@ -172,7 +189,8 @@ for (const size of [16, 32]) for (const inlineSpread of [false, true]) {
   const fields = Array.from({ length: size }, (unused, index) => `{ m${ index } }`);
   const receivers = Array.from({ length: size }, (unused, index) => `[[[${ index }]]]`);
   const supplied = inlineSpread ? `[...[${ receivers.join(', ') }]]` : `[${ receivers.join(', ') }]`;
-  runBoth(`instance caller window complexity/${ inlineSpread ? 'inline spread' : 'plain' }/${ size }`,
+  runBoth(
+    `instance caller window complexity/${ inlineSpread ? 'inline spread' : 'plain' }/${ size }`,
     `function read([${ fields.join(', ') }]) {} read(${ supplied });`,
     (parser, program, label) => {
       const patterns = parser.collectPaths(program, 'ObjectPattern');
@@ -180,7 +198,8 @@ for (const size of [16, 32]) for (const inlineSpread of [false, true]) {
       const [callArgument] = callPath.node.arguments;
       const argument = inlineSpread ? callArgument.elements[0].argument : callArgument;
       const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
-        method: 'usage-pure', isEntryAvailable: () => true,
+        method: 'usage-pure',
+        isEntryAvailable: () => true,
       });
       // Numeric leaves are private to the original source suffix proof. The wider pattern
       // nodes also participate in older planner walks and would hide this analysis's class.
@@ -196,10 +215,14 @@ for (const size of [16, 32]) for (const inlineSpread of [false, true]) {
           adapter,
           meta: { kind: 'property', object: null, key, placement: null },
           resolvePure: meta => ({
-            kind: 'instance', entry: `instance/${ meta.key }`, hintName: meta.key,
+            kind: 'instance',
+            entry: `instance/${ meta.key }`,
+            hintName: meta.key,
           }),
           parameterCallSites: () => [{
-            callPath, argIndex: 0, pairing: { args: callPath.node.arguments },
+            callPath,
+            argIndex: 0,
+            pairing: { args: callPath.node.arguments },
           }],
         });
         eager += materializeArgumentTarget({ plan, argument, adapter, index, label });
@@ -213,7 +236,8 @@ for (const size of [16, 32]) for (const inlineSpread of [false, true]) {
         const ratio = work / instanceWindowReads.get(key);
         checkTruthy(`${ label }/doubling stays linear`, ratio <= 2.6, `${ ratio.toFixed(2) }x scoped type reads`);
       }
-    });
+    },
+  );
 }
 
 // A wide import-backed default is paired once in the planner's read-only question. Repeating
@@ -231,7 +255,8 @@ for (const size of [16, 32]) runBoth(`body capture owned sibling complexity/${ s
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
   const tests = { isPureImportSource: source => source.startsWith('@core-js/pure/'), isOwnPassBinding: () => false };
   const plan = planParameterInstanceExtraction({
-    propPath: prop, adapter,
+    propPath: prop,
+    adapter,
     isClaimedProp: path => ownEmittedPatternClaim(path, tests),
     resolvePure: meta => meta.key === 'at' ? { kind: 'instance', entry: 'instance/at' } : null,
   });
@@ -265,7 +290,9 @@ for (const size of [16, 32]) runBoth(`parameter dependency decline complexity/${
   let firstBodyReads;
   for (const [index, propPath] of properties.entries()) {
     check(`${ label }/declined ${ index }`, withCanonQuestion(() => planParameterInstanceExtraction({
-      propPath, adapter, resolvePure: () => ({ kind: 'instance', entry: 'instance/at' }),
+      propPath,
+      adapter,
+      resolvePure: () => ({ kind: 'instance', entry: 'instance/at' }),
     })), null);
     if (index === 0) {
       firstReferences = references;
@@ -309,7 +336,9 @@ for (const size of [16, 32]) runBoth(`parameter wide write witness/${ size }`, `
   let coldReferences;
   for (const [index, propPath] of pattern.get('properties').entries()) {
     check(`${ label }/refuses ${ index }`, withCanonQuestion(() => planParameterInstanceExtraction({
-      propPath, adapter, resolvePure: () => ({ kind: 'instance', entry: 'instance/at' }),
+      propPath,
+      adapter,
+      resolvePure: () => ({ kind: 'instance', entry: 'instance/at' }),
     })), null);
     if (index === 0) {
       coldSlots = slotReads;

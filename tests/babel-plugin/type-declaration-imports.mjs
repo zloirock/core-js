@@ -13,8 +13,13 @@ const { transformAsync } = requireBabel('@babel/core');
 const options = { method: 'usage-global', version: '4.0', targets: { ie: 11 } };
 const { transform } = unplugin(options);
 async function checkImports(label, source, required, absent) {
-  const babel = (await transformAsync(source, { filename: 'input.ts', configFile: false, babelrc: false,
-    parserOpts: { plugins: ['typescript'] }, plugins: [[babelPlugin, options]] })).code;
+  const babel = (await transformAsync(source, {
+    filename: 'input.ts',
+    configFile: false,
+    babelrc: false,
+    parserOpts: { plugins: ['typescript'] },
+    plugins: [[babelPlugin, options]],
+  })).code;
   for (const [host, output] of [['babel', babel], ['unplugin', transform(source, 'input.ts')?.code ?? source]]) {
     const imports = importSet(output);
     for (const item of required) check(`${ label }/${ host }/requires ${ item }`, imports.has(`core-js/modules/${ item }`), true);

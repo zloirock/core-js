@@ -49,14 +49,19 @@ try { r = [${ expression }]; } catch (error) { r = [error.name]; }
 r.push(held === undefined ? 'undefined' : held === null ? 'null' : held === globalThis, written());`;
     scenarioSource(source);
     const { code: babel } = await transformAsync(source, {
-      configFile: false, babelrc: false, filename: 'input.ts',
-      parserOpts: { plugins: ['typescript'] }, plugins: [[babelPlugin, OPTIONS]],
+      configFile: false,
+      babelrc: false,
+      filename: 'input.ts',
+      parserOpts: { plugins: ['typescript'] },
+      plugins: [[babelPlugin, OPTIONS]],
     });
     const unplugin = createUnplugin(OPTIONS).transform(source, 'input.ts').code;
     const lowered = [];
     for (const [host, output] of [['native', source], ['babel', babel], ['unplugin', unplugin]]) {
       const { code } = await transformAsync(output, {
-        configFile: false, babelrc: false, filename: 'input.ts',
+        configFile: false,
+        babelrc: false,
+        filename: 'input.ts',
         plugins: [requireBabel.resolve('@babel/plugin-transform-typescript'), requireBabel.resolve('@babel/plugin-transform-optional-chaining')],
       });
       lowered.push([host, code]);

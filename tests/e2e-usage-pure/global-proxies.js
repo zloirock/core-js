@@ -43,8 +43,11 @@ QUnit.test('optional static calls keep an earlier environment guard over instanc
     withRealmSlot('aliasNavBox', {
       get list() { aliasEvents.push('receiver'); return [4, 5]; },
     }, () => {
-      assert.same(realm?.window?.self.aliasNavBox.list.at((aliasEvents.push('argument'), -1)), live ? 5 : undefined,
-        'an alias assigned after its declaration keeps the instance receiver guard');
+      assert.same(
+        realm?.window?.self.aliasNavBox.list.at((aliasEvents.push('argument'), -1)),
+        live ? 5 : undefined,
+        'an alias assigned after its declaration keeps the instance receiver guard',
+      );
       assert.arrayEqual(aliasEvents, live ? ['receiver', 'argument'] : [], 'capture and arguments run once behind the guard');
     });
     function undefinedValue() {
@@ -1738,8 +1741,11 @@ testUnlessDetectLowered('global-proxy: a wrapper between the rewrites still comp
      the two rewrites IS the form under test, and so is the call it terminates */
   assert.same((getArr().flat?.()?.flatMap)(x => x)?.at(0), 1, 'wrapped callee at statement start');
   assert.same((globalThis).Array.of(3, 4).at(-1), 4, 'wrapped plain root');
-  assert.same((globalThis.window)?.self.Array.of(2).at(0), typeof window == 'undefined' ? undefined : 2,
-    'wrapped chain root follows its host');
+  assert.same(
+    (globalThis.window)?.self.Array.of(2).at(0),
+    typeof window == 'undefined' ? undefined : 2,
+    'wrapped chain root follows its host',
+  );
   assert.same((globalThis.globalThis)?.Array.of(2).at(0), 2, 'wrapped chain root on a present hop');
   /* eslint-enable @stylistic/no-extra-parens, no-unsafe-optional-chaining -- end of the wrapped forms */
 });
@@ -1795,8 +1801,11 @@ testUnlessDetectLowered('global-proxy: a seal under an absorbed proxy hop keeps 
   // the OPPOSITE polarity: the `?.` sits OUTSIDE the seal, so the sealed value is what it produced
   // and the plain read above it throws on either host - the negative that must not follow the fix
   let held = 'unwritten';
-  assert.throws(() => ((held = globalThis.window)?.self).self.missingBox.at(0), TypeError,
-    'a `?.` outside the seal still leaves a plain read above it');
+  assert.throws(
+    () => ((held = globalThis.window)?.self).self.missingBox.at(0),
+    TypeError,
+    'a `?.` outside the seal still leaves a plain read above it',
+  );
   assert.same(held, globalThis.window, 'the write below the seal still ran');
   /* eslint-enable @stylistic/no-extra-parens, no-unsafe-optional-chaining -- end of the sealed forms */
 });
@@ -2230,10 +2239,12 @@ testUnlessDetectLowered('global-proxy: a nav whose leaf is the probe collapses i
   // a DEEPER unbacked hop is a realm self-reference the collapse assumption defines, so the `?.`
   // over it guards nothing and the whole nav folds: the raw leaf read answers the realm's own slot
   // (absent in Node, present in a browser) and a claim above it answers its ponyfill on every host
-  assert.same(typeof globalThis.self.window?.document, WINDOW_PRESENT ? 'object' : 'undefined',
-    'the folded leaf read answers the realm, and never throws');
-  assert.same(globalThis.self.window?.Symbol?.iterator, Symbol.iterator,
-    'a claim above the folded nav answers through its ponyfill');
+  assert.same(
+    typeof globalThis.self.window?.document,
+    WINDOW_PRESENT ? 'object' : 'undefined',
+    'the folded leaf read answers the realm, and never throws',
+  );
+  assert.same(globalThis.self.window?.Symbol?.iterator, Symbol.iterator, 'a claim above the folded nav answers through its ponyfill');
   // the `?.`-free twin of the same nav collapses whole - the multihop canon, unchanged by this
   globalThis.deepNavProbeKey = 'here';
   assert.same(globalThis.self.window.deepNavProbeKey, 'here', 'the plain spelling collapses whole');
@@ -2246,8 +2257,10 @@ testUnlessDetectLowered('global-proxy: a nav whose leaf is the probe collapses i
 testUnlessDetectLowered('global-proxy: a deleted member is not polyfilled, the ones below it are', assert => {
   const box = { fn: { name: 'named' } };
   assert.same(box.fn.name, 'named', 'the own name is there to start with');
-  assert.true(delete globalThis.self.Object.getOwnPropertyDescriptor(box, 'fn').value.name,
-    'a delete through a collapsed nav answers true');
+  assert.true(
+    delete globalThis.self.Object.getOwnPropertyDescriptor(box, 'fn').value.name,
+    'a delete through a collapsed nav answers true',
+  );
   assert.false(Object.hasOwn(box.fn, 'name'), 'the polyfillable leaf was actually deleted');
   // the claim BELOW the deleted member still runs through its ponyfill
   assert.same(typeof globalThis.self.Array.prototype.flat, 'function', 'the read below it keeps its polyfill');
@@ -2467,8 +2480,11 @@ QUnit.test('global-proxy: a sealed nav folds the hop above it', assert => {
   /* eslint-disable @stylistic/no-extra-parens -- the seal IS the form under test */
   assert.same((globalThis.window.self)?.window.noSuchStatic, undefined, 'the sealed run answers the fold');
   assert.same(globalThis.window.self?.window.noSuchStatic, undefined, 'and its unsealed twin answers the same');
-  assert.same((globalThis.window.self).window.Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER,
-    'a backed claim above the seal still lands');
+  assert.same(
+    (globalThis.window.self).window.Number.MAX_SAFE_INTEGER,
+    Number.MAX_SAFE_INTEGER,
+    'a backed claim above the seal still lands',
+  );
   /* eslint-enable @stylistic/no-extra-parens -- end of the sealed forms */
 });
 
@@ -2525,9 +2541,11 @@ testUnlessDetectLowered('global-proxy: a stored terminal realm hop keeps its opt
   assert.same(held, hasWindow ? globalThis : undefined, 'the optional observes the stored probe');
   assert.same(value, hasWindow ? Number.MAX_SAFE_INTEGER : undefined, 'the static runs only on the present branch');
   const windowValue = globalThis.window;
-  assert.same(globalThis.window?.self.window.Number.MAX_SAFE_INTEGER,
+  assert.same(
+    globalThis.window?.self.window.Number.MAX_SAFE_INTEGER,
     windowValue === undefined ? undefined : Number.MAX_SAFE_INTEGER,
-    'the probe still discriminates a window-less realm');
+    'the probe still discriminates a window-less realm',
+  );
 });
 
 // an alias write proven in the SAME execution region is trusted for the read beside it, whatever
@@ -2541,8 +2559,7 @@ testUnlessDetectLowered('global-proxy: an alias write is trusted for the read in
   assert.same(typeof atTop, 'function', 'the statement-level store reads through the ponyfill');
   assert.true(v === globalThis, 'and stored the realm global');
   let g2;
-  assert.same(typeof [() => (g2 = globalThis, v = g2.self).Array.prototype.at][0](), 'function',
-    'an arrow body proves the same write');
+  assert.same(typeof [() => (g2 = globalThis, v = g2.self).Array.prototype.at][0](), 'function', 'an arrow body proves the same write');
   let g3;
   function inBody() {
     return (g3 = globalThis, v = g3.self).Array.prototype.at;
@@ -2714,10 +2731,12 @@ QUnit.test('global-proxy: a proven call root under a live optional folds onto th
   }
   // eslint-disable-next-line unicorn/consistent-function-style -- the proven arrow callee IS the case under test
   const dh = () => globalThis;
-  assert.same(foldedOrLowered((0, dh())?.self?.window.Array.of(1).at(0)), true,
-    'the sequence-wrapped proven base folds, and never throws on the raw hop');
-  assert.same(foldedOrLowered(dh()?.self?.window.Array.of(1).at(0)), true,
-    'the bare proven base folds the same way');
+  assert.same(
+    foldedOrLowered((0, dh())?.self?.window.Array.of(1).at(0)),
+    true,
+    'the sequence-wrapped proven base folds, and never throws on the raw hop',
+  );
+  assert.same(foldedOrLowered(dh()?.self?.window.Array.of(1).at(0)), true, 'the bare proven base folds the same way');
   let effects = 0;
   // eslint-disable-next-line unicorn/consistent-function-style -- the proven arrow callee IS the case under test
   const eff = () => {
@@ -2734,12 +2753,14 @@ QUnit.test('global-proxy: a proven call root under a live optional folds onto th
   // TWO buried effects: a nested prefix level, and an effectful argument under a prefix -
   // the fold replays BOTH, in source order; a per-level walk lost exactly the second one
   // eslint-disable-next-line @stylistic/no-extra-parens -- the nested sequence LEVEL is the case
-  assert.same(foldedOrLowered((effects++, (effects++, dh()))?.self?.window.Array.of(1).at(0)), true,
-    'a nested sequence prefix folds');
+  assert.same(foldedOrLowered((effects++, (effects++, dh()))?.self?.window.Array.of(1).at(0)), true, 'a nested sequence prefix folds');
   assert.same(effects, 5, '... with both levels running once');
-  // eslint-disable-next-line sonarjs/no-extra-arguments -- the effect in the unused argument slot is the case
-  assert.same(foldedOrLowered((effects++, dh(effects++))?.self?.window.Array.of(1).at(0)), true,
-    'an effectful argument under a prefix folds');
+  assert.same(
+    // eslint-disable-next-line sonarjs/no-extra-arguments -- the effect in the unused argument slot is the case
+    foldedOrLowered((effects++, dh(effects++))?.self?.window.Array.of(1).at(0)),
+    true,
+    'an effectful argument under a prefix folds',
+  );
   assert.same(effects, 7, '... with both effects running once');
   // the claimless deep receiver: folded it answers `undefined`, and a lowered-input leg
   // reproduces the native off-window throw instead - the fixture locks WHICH legs fold;
@@ -2750,13 +2771,11 @@ QUnit.test('global-proxy: a proven call root under a live optional folds onto th
   } catch {
     deep = 'native-throw';
   }
-  assert.same(deep === 'undefined' || deep === 'native-throw', true,
-    'the claimless deep receiver folds away or keeps the native throw');
+  assert.same(deep === 'undefined' || deep === 'native-throw', true, 'the claimless deep receiver folds away or keeps the native throw');
   // eslint-disable-next-line unicorn/consistent-function-style -- the probe-yielding arrow callee IS the case
   const dw = () => globalThis.window;
   const hasWindow = globalThis.window !== undefined;
-  assert.same(dw()?.self?.window.Array.of(1)?.at(0), hasWindow ? 1 : undefined,
-    'a probe-yielding call keeps its own guard');
+  assert.same(dw()?.self?.window.Array.of(1)?.at(0), hasWindow ? 1 : undefined, 'a probe-yielding call keeps its own guard');
 });
 
 // a kept write storing the environment probe hands its RAW value to the member above: a plain
@@ -2819,7 +2838,9 @@ testUnlessDetectLowered('global-proxy: a probe-yield call root guards on the cal
   let counted = 0;
   assert.same(
     // eslint-disable-next-line @stylistic/no-extra-parens -- the nested sequence LEVEL is the case
-    (counted++, (counted++, dhw()))?.self?.window.Array.of(2).at(0), hasWindow ? 2 : undefined);
+    (counted++, (counted++, dhw()))?.self?.window.Array.of(2).at(0),
+    hasWindow ? 2 : undefined,
+  );
   assert.same(counted, 2);
 });
 
@@ -3420,8 +3441,11 @@ testUnlessDetectLowered('global-proxy: a sequence-rooted computed hop keeps its 
   assert.same(log.length, WINDOW_PRESENT ? 1 : 0, 'the key effect runs only on the branch the source reaches');
   // NEGATIVE: the dotted twin of the same hop already answered this way
   let dotted = 0;
-  assert.same((dotted++, globalThis).window?.self?.Array.name, WINDOW_PRESENT ? 'Array' : undefined,
-    'the dotted spelling answers the same');
+  assert.same(
+    (dotted++, globalThis).window?.self?.Array.name,
+    WINDOW_PRESENT ? 'Array' : undefined,
+    'the dotted spelling answers the same',
+  );
   assert.same(dotted, 1, 'and counts its prefix once too');
 });
 
@@ -3682,8 +3706,11 @@ testUnlessDetectLowered('global-proxy: a delete fold with no spellable root ride
       delete (window.window)?.e2eLandingDeleteHost.box.slot;
     } catch { threw = true; }
     assert.same(threw, !hasWindow, 'a run with nothing backed under it stays raw whole');
-    assert.same(globalThis.e2eLandingDeleteHost.box.slot, hasWindow ? undefined : 1,
-      'so the delete lands only where the environment answers the read');
+    assert.same(
+      globalThis.e2eLandingDeleteHost.box.slot,
+      hasWindow ? undefined : 1,
+      'so the delete lands only where the environment answers the read',
+    );
   });
 });
 
@@ -3696,8 +3723,11 @@ testUnlessDetectLowered('global-proxy: a call-rooted delete keeps the guard that
   function dh() { return globalThis; }
   withRealmSlot('e2eCallRootGuardHost', { box: { slot: 1 } }, () => {
     delete dh().self.window?.e2eCallRootGuardHost.box.slot;
-    assert.same(globalThis.e2eCallRootGuardHost.box.slot, WINDOW_PRESENT ? undefined : 1,
-      'the delete happens only where the probe the source guards on answers');
+    assert.same(
+      globalThis.e2eCallRootGuardHost.box.slot,
+      WINDOW_PRESENT ? undefined : 1,
+      'the delete happens only where the probe the source guards on answers',
+    );
   });
   withRealmSlot('e2eCallRootGuardHost', { box: { slot: 1 } }, () => {
     delete dh().self.window?.e2eCallRootGuardHost.box.missing;
@@ -3707,8 +3737,11 @@ testUnlessDetectLowered('global-proxy: a call-rooted delete keeps the guard that
   // there, so the run folds whole and the delete lands the root binding on every host
   withRealmSlot('e2eCallRootGuardHost', { box: { slot: 1 } }, () => {
     delete dh()?.window.self.e2eCallRootGuardHost.box.slot;
-    assert.same(globalThis.e2eCallRootGuardHost.box.slot, undefined,
-      'a `?.` over the proven call guards nothing, so the delete lands the root');
+    assert.same(
+      globalThis.e2eCallRootGuardHost.box.slot,
+      undefined,
+      'a `?.` over the proven call guards nothing, so the delete lands the root',
+    );
   });
 });
 
@@ -3757,18 +3790,23 @@ QUnit.test('branch selection: an absent realm operand retains its failure', asse
   }
   assert.same(ternary(false), Promise.length, 'the realm arm provides Promise without a window probe');
   if (typeof window === 'undefined') {
-    assert.throws(() => ((held = globalThis.window) && globalThis).Promise.length,
-      TypeError, 'an absent stored AND operand keeps the throwing member read');
+    assert.throws(
+      () => ((held = globalThis.window) && globalThis).Promise.length,
+      TypeError,
+      'an absent stored AND operand keeps the throwing member read',
+    );
     assert.same(held, undefined, 'the AND store holds the absent value');
     assert.throws(() => ternary(true), TypeError, 'the selected absent ternary arm still throws');
     assert.same(held, undefined, 'the ternary store holds the absent value');
     // eslint-disable-next-line unicorn/prefer-global-this -- the missing bare binding is the tested failure
-    assert.throws(() => (window && globalThis).Promise.length,
-      ReferenceError, 'a missing bare window operand retains its ReferenceError');
+    assert.throws(() => (window && globalThis).Promise.length, ReferenceError, 'a missing bare window operand retains its ReferenceError');
   } else {
     assert.same(ternary(true), Promise.length, 'the present window arm provides Promise');
-    assert.same(((held = globalThis.window) && globalThis).Promise.length, Promise.length,
-      'a present stored AND operand reaches the constructor');
+    assert.same(
+      ((held = globalThis.window) && globalThis).Promise.length,
+      Promise.length,
+      'a present stored AND operand reaches the constructor',
+    );
     assert.same(held, globalThis, 'the AND store retains the present window');
     // eslint-disable-next-line unicorn/prefer-global-this -- retain the bare environment probe
     assert.same((window && globalThis).Promise.length, Promise.length, 'the bare window AND reaches the constructor');
@@ -3799,25 +3837,22 @@ QUnit.test('branch selection: stored realm values retain their constructor and e
       const loweredNullish = label === 'nullish' && typeof E2E_DETECT_LOWERED !== 'undefined';
       assert.same(Constructor, Map, `${ label }: the selected realm provides the constructor`);
       assert.same(new Constructor([['key', 9]]).get('key'), 9, `${ label }: the constructor works`);
-      assert.same(held === globalThis, stores && (!loweredNullish || typeof window !== 'undefined'),
-        `${ label }: the stored identity survives`);
+      assert.same(
+        held === globalThis,
+        stores && (!loweredNullish || typeof window !== 'undefined'),
+        `${ label }: the stored identity survives`,
+      );
       assert.deepEqual(events, stores ? ['store'] : [], `${ label }: only the selected store runs`);
       held = undefined;
       events.length = 0;
     }
 
-    check((flag ? held = (events.push('store'), globalThis.self).window : globalThis).Map,
-      flag, 'consequent');
-    check((flag ? globalThis : held = (events.push('store'), globalThis.self).window).Map,
-      !flag, 'alternate');
-    check(((held = (events.push('store'), globalThis.self).window) || globalThis).Map,
-      true, 'or');
-    check(((held = (events.push('store'), globalThis.self).window) ?? globalThis).Map,
-      true, 'nullish');
-    check((globalThis && (held = (events.push('store'), globalThis.self).window)).Map,
-      true, 'and right');
-    check(((held = (events.push('store'), globalThis.self).window) && globalThis).Map,
-      true, 'and left');
+    check((flag ? held = (events.push('store'), globalThis.self).window : globalThis).Map, flag, 'consequent');
+    check((flag ? globalThis : held = (events.push('store'), globalThis.self).window).Map, !flag, 'alternate');
+    check(((held = (events.push('store'), globalThis.self).window) || globalThis).Map, true, 'or');
+    check(((held = (events.push('store'), globalThis.self).window) ?? globalThis).Map, true, 'nullish');
+    check((globalThis && (held = (events.push('store'), globalThis.self).window)).Map, true, 'and right');
+    check(((held = (events.push('store'), globalThis.self).window) && globalThis).Map, true, 'and left');
   }
 });
 
@@ -4291,8 +4326,11 @@ QUnit.test('proxy guard keeps a stored terminal environment probe', assert => {
   assert.same(effects, 1, 'the value effect runs once before its guard');
   const staticTail = (stored = globalThis.self.window)?.Map.length;
   assert.same(stored === globalThis.window, true, 'a residual static read keeps the same probe');
-  assert.same(typeof staticTail, typeof window === 'undefined' ? 'undefined' : 'number',
-    'a residual static read runs only on the reached branch');
+  assert.same(
+    typeof staticTail,
+    typeof window === 'undefined' ? 'undefined' : 'number',
+    'a residual static read runs only on the reached branch',
+  );
 });
 
 // Standalone post sees already-lowered native reads; the other lanes own the proxy collapse.

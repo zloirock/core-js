@@ -52,7 +52,14 @@ export function injectImportStatements({ program, modules, importStyle, pkg, abs
 // standalone statements), a promotion-hazard slot becomes the `0;` terminator. seam ASI
 // needs no machinery here: the printer derives separators from structure
 export default function applyEntryProgram({
-  program, plan, modules, importStyle, pkg, absoluteImports, adapter, prepareScope,
+  program,
+  plan,
+  modules,
+  importStyle,
+  pkg,
+  absoluteImports,
+  adapter,
+  prepareScope,
 }) {
   const removed = new Set(plan.toRemove);
   const nooped = new Set(plan.toReplaceWithNoop);

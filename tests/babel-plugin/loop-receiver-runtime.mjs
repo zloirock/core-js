@@ -19,8 +19,20 @@ let count = 0;
 
 try {
   for (const shape of [
-    'one', 'same', 'prefix', 'closure', 'rebuilt', 'mixed', 'written',
-    'shadowed', 'default', 'rest', 'throw', 'symbol', 'symbol-prefix', 'constructor',
+    'one',
+    'same',
+    'prefix',
+    'closure',
+    'rebuilt',
+    'mixed',
+    'written',
+    'shadowed',
+    'default',
+    'rest',
+    'throw',
+    'symbol',
+    'symbol-prefix',
+    'constructor',
   ]) {
     const custom = ['default', 'rest', 'throw'].includes(shape);
     const elements = shape === 'same' ? 'globalThis, globalThis' : shape === 'mixed' ? 'globalThis, other' : custom ? 'other' : 'globalThis';
@@ -49,13 +61,17 @@ try { for (${ shape === 'written' ? 'let' : 'const' } realm of [${ elements }]) 
 catch (error) { r.push(error.name); }`;
     scenarioSource(source);
     const { code: babel } = await transformAsync(source, {
-      configFile: false, babelrc: false, filename: 'input.mjs', plugins: [[babelPlugin, OPTIONS]],
+      configFile: false,
+      babelrc: false,
+      filename: 'input.mjs',
+      plugins: [[babelPlugin, OPTIONS]],
     });
     const unplugin = createUnplugin(OPTIONS).transform(source, 'input.mjs').code;
     const outputs = [['native', source], ['babel', babel], ['unplugin', unplugin]];
     for (const [host, output] of outputs.slice(1)) {
       const { code } = await transformAsync(output, {
-        configFile: false, babelrc: false,
+        configFile: false,
+        babelrc: false,
         plugins: [requireBabel.resolve('@babel/plugin-transform-object-rest-spread'), requireBabel.resolve('@babel/plugin-transform-destructuring')],
       });
       outputs.push([`${ host }/lowered`, code]);
@@ -98,16 +114,24 @@ try { ${ body } } catch (error) { r.push(error.name); }`;
     scenarioSource(source);
     const plugins = shape === 'typed' ? [requireBabel.resolve('@babel/plugin-transform-typescript')] : [];
     const { code: babel } = await transformAsync(source, {
-      configFile: false, babelrc: false, filename: 'input.ts', plugins: [[babelPlugin, OPTIONS], ...plugins],
+      configFile: false,
+      babelrc: false,
+      filename: 'input.ts',
+      plugins: [[babelPlugin, OPTIONS], ...plugins],
     });
     const unplugin = createUnplugin(OPTIONS).transform(source, 'input.ts').code;
     const { code: native } = await transformAsync(source, {
-      configFile: false, babelrc: false, filename: 'input.ts', plugins,
+      configFile: false,
+      babelrc: false,
+      filename: 'input.ts',
+      plugins,
     });
     const outputs = [['native', native], ['babel', babel], ['unplugin', unplugin]];
     for (const [host, output] of outputs.slice(1)) {
       const { code } = await transformAsync(output, {
-        configFile: false, babelrc: false, filename: 'input.ts',
+        configFile: false,
+        babelrc: false,
+        filename: 'input.ts',
         plugins: [...plugins, requireBabel.resolve('@babel/plugin-transform-destructuring')],
       });
       outputs.push([`${ host }/lowered`, code]);
@@ -127,7 +151,10 @@ Object.defineProperty(__realm, "Array", { configurable: true, get() {
         const file = path.join(DIR, `case-${ count++ }.mjs`);
         // Erase TS from the unplugin output only after the plugin has seen its wrappers.
         const { code } = await transformAsync(output, {
-          configFile: false, babelrc: false, filename: 'input.ts', plugins,
+          configFile: false,
+          babelrc: false,
+          filename: 'input.ts',
+          plugins,
         });
         await fs.outputFile(file, `${ setup }\n${ code }\n${ cleanup }`);
         check(`twin/${ shape }/${ throwing }/${ host }/full`, await runInWorker(file, { strip: false }), expected);
@@ -154,7 +181,10 @@ Object.defineProperty(__realm, "Array", { configurable: true, get() {
     for (const method of ['usage-pure', 'usage-global']) {
       const options = { ...OPTIONS, method };
       const { code: babel } = await transformAsync(source, {
-        configFile: false, babelrc: false, filename: 'input.mjs', plugins: [[babelPlugin, options]],
+        configFile: false,
+        babelrc: false,
+        filename: 'input.mjs',
+        plugins: [[babelPlugin, options]],
       });
       const plugin = createUnplugin(options);
       const unplugin = plugin.transform(source, 'input.mjs').code;
@@ -163,7 +193,8 @@ Object.defineProperty(__realm, "Array", { configurable: true, get() {
       const outputs = [['native', source], ['babel', babel], ['unplugin', unplugin], ['pre+post', post]];
       for (const [host, output] of outputs.slice(1)) {
         const { code } = await transformAsync(output, {
-          configFile: false, babelrc: false,
+          configFile: false,
+          babelrc: false,
           plugins: [requireBabel.resolve('@babel/plugin-transform-object-rest-spread'), requireBabel.resolve('@babel/plugin-transform-destructuring')],
         });
         outputs.push([`${ host }/lowered`, code]);
@@ -236,7 +267,10 @@ Object.defineProperty(__realm, "Array", { configurable: true, get() {
       ? 'OK|[31,17,23,41,43]|["name","keys","values","at","flat"]'
       : 'OK|[31,17,23]|["name","keys","values"]';
     const { code: babel } = await transformAsync(source, {
-      configFile: false, babelrc: false, filename: 'input.mjs', plugins: [[babelPlugin, OPTIONS]],
+      configFile: false,
+      babelrc: false,
+      filename: 'input.mjs',
+      plugins: [[babelPlugin, OPTIONS]],
     });
     const plugin = createUnplugin(OPTIONS);
     const single = plugin.transform(source, 'input.mjs').code;
@@ -281,7 +315,10 @@ ${ body }`;
       : leafDefault ? 'OK|["fallback",[7]]|["child","name","default","options"]'
         : nested ? 'OK|["fallback",true]|["at","default","meta"]' : 'OK|["fallback",[7]]|["name","default","options"]';
     const { code: babel } = await transformAsync(source, {
-      configFile: false, babelrc: false, filename: 'input.mjs', plugins: [[babelPlugin, OPTIONS]],
+      configFile: false,
+      babelrc: false,
+      filename: 'input.mjs',
+      plugins: [[babelPlugin, OPTIONS]],
     });
     const plugin = createUnplugin(OPTIONS);
     const single = createUnplugin(OPTIONS).transform(source, 'input.mjs')?.code ?? source;
@@ -290,7 +327,8 @@ ${ body }`;
     const outputs = [['native', source], ['babel', babel], ['unplugin', single], ['pre+post', post]];
     for (const [host, output] of outputs.slice(1)) {
       const { code } = await transformAsync(output, {
-        configFile: false, babelrc: false,
+        configFile: false,
+        babelrc: false,
         plugins: [requireBabel.resolve('@babel/plugin-transform-object-rest-spread'), requireBabel.resolve('@babel/plugin-transform-destructuring')],
       });
       outputs.push([`${ host }/lowered`, code]);
@@ -313,7 +351,10 @@ try { ${ shape.endsWith('-for') ? `for (${ head };;) { ${ read } break; }` : `${
 catch (error) { r.push(error.name); }`;
     scenarioSource(source);
     const { code: babel } = await transformAsync(source, {
-      configFile: false, babelrc: false, filename: 'input.mjs', plugins: [[babelPlugin, OPTIONS]],
+      configFile: false,
+      babelrc: false,
+      filename: 'input.mjs',
+      plugins: [[babelPlugin, OPTIONS]],
     });
     const plugin = createUnplugin(OPTIONS);
     const single = createUnplugin(OPTIONS).transform(source, 'input.mjs')?.code ?? source;
@@ -327,7 +368,8 @@ catch (error) { r.push(error.name); }`;
     check(`alias residual/${ shape }/phase parity`, imports(post), imports(single));
     for (const [host, output] of outputs.slice(1)) {
       const { code } = await transformAsync(output, {
-        configFile: false, babelrc: false,
+        configFile: false,
+        babelrc: false,
         plugins: [requireBabel.resolve('@babel/plugin-transform-object-rest-spread'), requireBabel.resolve('@babel/plugin-transform-destructuring')],
       });
       outputs.push([`${ host }/lowered`, code]);
@@ -355,8 +397,18 @@ Object.defineProperty(realm, "window", { configurable: true, get() { effects.pus
   }
   // An eager capture takes ownership of earlier queued claims and evaluates their shared
   // initializer once. The printed module must keep every binding through lowering too.
-  for (const shape of ['assignment', 'assignment-bodyless', 'assignment-default', 'assignment-throw',
-    'keyed', 'keyed-object', 'keyed-for', 'repeated', 'repeated-export', 'repeated-for']) {
+  for (const shape of [
+    'assignment',
+    'assignment-bodyless',
+    'assignment-default',
+    'assignment-throw',
+    'keyed',
+    'keyed-object',
+    'keyed-for',
+    'repeated',
+    'repeated-export',
+    'repeated-for',
+  ]) {
     const assigned = shape.startsWith('assignment');
     const repeated = shape.startsWith('repeated');
     const pattern = shape === 'assignment-default' ? '{ at = (effects.push("default"), 17), M: { flat } }' : '{ at, M: { flat } }';
@@ -378,7 +430,10 @@ Object.defineProperty(realm, "window", { configurable: true, get() { effects.pus
     const source = `export const effects = []; export const r = []; ${ body }`;
     scenarioSource(source);
     const { code: babel } = await transformAsync(source, {
-      configFile: false, babelrc: false, filename: 'input.mjs', plugins: [[babelPlugin, OPTIONS]],
+      configFile: false,
+      babelrc: false,
+      filename: 'input.mjs',
+      plugins: [[babelPlugin, OPTIONS]],
     });
     const plugin = createUnplugin(OPTIONS);
     const unplugin = plugin.transform(source, 'input.mjs').code;
@@ -393,9 +448,13 @@ Object.defineProperty(realm, "window", { configurable: true, get() { effects.pus
     check(`capture handoff/${ shape }/pre+post imports`, importSet(post), importSet(babel));
     for (const [host, output] of outputs.slice(1)) {
       const { code } = await transformAsync(output, {
-        configFile: false, babelrc: false,
-        plugins: [requireBabel.resolve('@babel/plugin-transform-optional-chaining'),
-          requireBabel.resolve('@babel/plugin-transform-object-rest-spread'), requireBabel.resolve('@babel/plugin-transform-destructuring')],
+        configFile: false,
+        babelrc: false,
+        plugins: [
+          requireBabel.resolve('@babel/plugin-transform-optional-chaining'),
+          requireBabel.resolve('@babel/plugin-transform-object-rest-spread'),
+          requireBabel.resolve('@babel/plugin-transform-destructuring'),
+        ],
       });
       outputs.push([`${ host }/lowered`, code]);
     }
@@ -427,7 +486,10 @@ Object.defineProperty(realm, "window", { configurable: true, get() { effects.pus
       try { ${ loop } } catch (error) { r.push(error.name); }`;
     scenarioSource(source);
     const { code: babel } = await transformAsync(source, {
-      configFile: false, babelrc: false, filename: 'input.mjs', plugins: [[babelPlugin, OPTIONS]],
+      configFile: false,
+      babelrc: false,
+      filename: 'input.mjs',
+      plugins: [[babelPlugin, OPTIONS]],
     });
     const single = createUnplugin(OPTIONS).transform(source, 'input.mjs')?.code ?? source;
     const phases = createUnplugin(OPTIONS);
@@ -436,7 +498,8 @@ Object.defineProperty(realm, "window", { configurable: true, get() { effects.pus
     const outputs = [['native', source], ['babel', babel], ['unplugin', single], ['pre+post', post]];
     for (const [host, output] of outputs.slice(1)) {
       const { code } = await transformAsync(output, {
-        configFile: false, babelrc: false,
+        configFile: false,
+        babelrc: false,
         plugins: ['destructuring', 'for-of', 'block-scoping'].map(name => requireBabel.resolve(`@babel/plugin-transform-${ name }`)),
       });
       outputs.push([`${ host }/lowered`, code]);
@@ -458,7 +521,10 @@ Object.defineProperty(realm, "window", { configurable: true, get() { effects.pus
     ['live-assigned', 'let at; for (/* head */ {at} of rows) /* body */ use(at);'],
   ]) {
     const { code } = await transformAsync(source, {
-      configFile: false, babelrc: false, filename: 'input.mjs', plugins: [[babelPlugin, OPTIONS]],
+      configFile: false,
+      babelrc: false,
+      filename: 'input.mjs',
+      plugins: [[babelPlugin, OPTIONS]],
     });
     // eslint-disable-next-line node/no-sync -- inspect the completed printer output, not an AST comment side table
     const comments = parseSync(code, { configFile: false, babelrc: false }).comments.map(comment => comment.value.trim());
@@ -474,8 +540,10 @@ Object.defineProperty(realm, "window", { configurable: true, get() { effects.pus
     const plugin = createUnplugin(OPTIONS);
     const pre = plugin.transform(source, 'input.mjs', 'pre')?.code ?? source;
     for (const [name, output] of [
-      ['babel', first], ['babel twice', (await transformAsync(first, options)).code],
-      ['unplugin', pre], ['unplugin pre+post', plugin.transform(pre, 'input.mjs', 'post')?.code ?? pre],
+      ['babel', first],
+      ['babel twice', (await transformAsync(first, options)).code],
+      ['unplugin', pre],
+      ['unplugin pre+post', plugin.transform(pre, 'input.mjs', 'post')?.code ?? pre],
     ]) {
       const file = path.join(DIR, 'mixed-source.mjs');
       await fs.writeFile(file, output);

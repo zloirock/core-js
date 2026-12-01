@@ -118,7 +118,11 @@ export function createAwaited({
   // optional or overloaded then methods, whose actual result can differ from Awaited<T>.
   function peelAwaitedArgument(args) {
     return typeAnswer(peelAwaitedArgument, args.arg, {
-      scope: args.scope, depth: args.depth, map: args.typeParamMap, seen: args.seen, key: args.runtime,
+      scope: args.scope,
+      depth: args.depth,
+      map: args.typeParamMap,
+      seen: args.seen,
+      key: args.runtime,
     }, () => peelAwaitedArgumentUncached(args));
   }
 
@@ -175,7 +179,10 @@ export function createAwaited({
     const next = peelAwaitedCommonSteps(peeled, scope, depth, runtime);
     const fulfilled = next ?? fulfilledAnnotation(peeled, scope, depth, { runtime });
     return fulfilled ? withTypeReferenceScope(fulfilled, scope, at => peelAwaitedArgument({
-      arg: fulfilled, scope: at, depth: depth + 1, runtime,
+      arg: fulfilled,
+      scope: at,
+      depth: depth + 1,
+      runtime,
     })) : peeled;
   }
 
@@ -324,7 +331,10 @@ export function createAwaited({
   // `followTypeAliasChain`'s budget
   function resolveAwaitedAnnotation(args) {
     return typeAnswer(resolveAwaitedAnnotation, args.node, {
-      scope: args.scope, depth: args.depth, map: args.typeParamMap, seen: args.seen,
+      scope: args.scope,
+      depth: args.depth,
+      map: args.typeParamMap,
+      seen: args.seen,
     }, () => resolveAwaitedAnnotationUncached(args));
   }
 
@@ -361,7 +371,11 @@ export function createAwaited({
     const next = peelAwaitedCommonSteps(peeled, scope, depth);
     const fulfilled = next ?? fulfilledAnnotation(peeled, scope, depth);
     if (fulfilled) return withTypeReferenceScope(fulfilled, scope, at => resolveAwaitedAnnotation({
-      node: fulfilled, scope: at, depth: depth + 1, typeParamMap, seen,
+      node: fulfilled,
+      scope: at,
+      depth: depth + 1,
+      typeParamMap,
+      seen,
     }));
     const resolved = resolveAnnotationInContext({ node, scope, depth: depth + 1, typeParamMap, seen });
     // the terminal sees a FREE type-param through the caller's map, but the peel steps above

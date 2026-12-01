@@ -63,7 +63,10 @@ try {
     for (const method of ['usage-pure', 'usage-global']) {
       const options = { ...OPTIONS, method };
       const { code: babel } = await transformAsync(source, {
-        configFile: false, babelrc: false, filename, plugins: [[babelPlugin, options], ...plugins],
+        configFile: false,
+        babelrc: false,
+        filename,
+        plugins: [[babelPlugin, options], ...plugins],
       });
       const plugin = createUnplugin(options);
       const unplugin = plugin.transform(source, filename).code;
@@ -73,7 +76,9 @@ try {
         const erased = ts ? (await transformAsync(output, { configFile: false, babelrc: false, filename, plugins })).code : output;
         outputs.push([`${ method }/${ host }`, erased]);
         const { code } = await transformAsync(erased, {
-          configFile: false, babelrc: false, plugins: [requireBabel.resolve('@babel/plugin-transform-optional-chaining')],
+          configFile: false,
+          babelrc: false,
+          plugins: [requireBabel.resolve('@babel/plugin-transform-optional-chaining')],
         });
         outputs.push([`${ method }/${ host }/lowered`, code]);
       }

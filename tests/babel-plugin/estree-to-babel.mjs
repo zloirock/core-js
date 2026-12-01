@@ -144,11 +144,17 @@ runBoth('direct probe source frame', 'const value = (globalThis.window?.self).Ar
   });
   check('method render live argument and receiver', print(built), '(lookup(_receiver = get()) || 0).call(_receiver, argument())');
   const guarded = planMethodCall({ receiver: identifier('receiver'), prepared: true, methodGuarded: true, args });
-  check('method render enclosing guard owns nullish check',
-    print(renderMethodCall(guarded, { lookup: identifier('method') })), 'method.call(receiver, argument())');
+  check(
+    'method render enclosing guard owns nullish check',
+    print(renderMethodCall(guarded, { lookup: identifier('method') })),
+    'method.call(receiver, argument())',
+  );
   const optional = planMethodCall({ receiver: identifier('receiver'), prepared: true, optional: true, args });
-  check('method render optional chain converts through the call',
-    print(renderMethodCall(optional, { lookup: identifier('method') })), 'method?.call(receiver, argument())');
+  check(
+    'method render optional chain converts through the call',
+    print(renderMethodCall(optional, { lookup: identifier('method') })),
+    'method?.call(receiver, argument())',
+  );
 }
 
 // --- per-element shape locks: every builder output converts, one lock per element ---
@@ -158,7 +164,8 @@ check('this', print({ type: 'ThisExpression' }), 'this');
   const callee = memberExpression(hostSlot({ type: 'Super' }), identifier('read'));
   const plan = planOptionalMethodCall({ callee: { ...callee, object: { type: 'Super' } } });
   const product = renderOptionalMethodCall(plan, {
-    callee, args: [callExpression(identifier('argument'), [])],
+    callee,
+    args: [callExpression(identifier('argument'), [])],
     embed: node => node.type === 'Super' ? hostSlot(node) : node,
     mintRef: role => `_${ role }`,
   });
@@ -190,37 +197,55 @@ check('literal/plain zero stays a NumericLiteral', estreeToBabel(literal(0)).typ
 check('literal/fraction stays a NumericLiteral', print(literal(1.5)), '1.5');
 check('expressionStatement', print(expressionStatement(identifier('x'))), 'x;');
 check('blockStatement', print(blockStatement([expressionStatement(identifier('x'))])), '{\n  x;\n}');
-check('rest assignment target', print({ type: 'RestElement', argument: memberExpression(identifier('box'), literal(0), { computed: true }) }),
-  '...box[0]');
-check('spread object properties', print(objectExpression([{ type: 'SpreadElement', argument: identifier('source') }])),
-  '{\n  ...source\n}');
+check(
+  'rest assignment target',
+  print({ type: 'RestElement', argument: memberExpression(identifier('box'), literal(0), { computed: true }) }),
+  '...box[0]',
+);
+check(
+  'spread object properties',
+  print(objectExpression([{ type: 'SpreadElement', argument: identifier('source') }])),
+  '{\n  ...source\n}',
+);
 check('for without clauses', print({ type: 'ForStatement', init: null, test: null, update: null, body: blockStatement([]) }), 'for (;;) {}');
-check('if with alternate', print({ type: 'IfStatement', test: identifier('x'), consequent: blockStatement([]), alternate: blockStatement([]) }),
-  'if (x) {} else {}');
+check(
+  'if with alternate',
+  print({ type: 'IfStatement', test: identifier('x'), consequent: blockStatement([]), alternate: blockStatement([]) }),
+  'if (x) {} else {}',
+);
 check('callExpression', print(callExpression(identifier('f'), [literal(1)])), 'f(1)');
 check('memberExpression/plain', print(memberExpression(identifier('a'), identifier('b'))), 'a.b');
 check('memberExpression/computed', print(memberExpression(identifier('a'), literal('k'), { computed: true })), 'a["k"]');
 check('sequenceExpression', print(sequenceExpression([identifier('a'), identifier('b')])), 'a, b');
 check('variableDeclaration', print(variableDeclaration('var', [variableDeclarator(identifier('a'))])), 'var a;');
-check('variableDeclarator/init',
-  print(variableDeclaration('const', [variableDeclarator(identifier('a'), literal(1))])), 'const a = 1;');
+check('variableDeclarator/init', print(variableDeclaration('const', [variableDeclarator(identifier('a'), literal(1))])), 'const a = 1;');
 check('binaryExpression', print(binaryExpression('==', literal(null), identifier('x'))), 'null == x');
 check('logicalExpression', print(logicalExpression('||', identifier('a'), identifier('b'))), 'a || b');
 check('conditionalExpression', print(conditionalExpression(identifier('t'), voidZero(), identifier('x'))), 't ? void 0 : x');
 check('unaryExpression keeps prefix', print(unaryExpression('!', identifier('x'))), '!x');
 check('assignmentExpression', print(assignmentExpression('=', identifier('a'), identifier('b'))), 'a = b');
 const angleHost = { type: 'TSTypeAssertion', typeAnnotation: { type: 'TSAnyKeyword' }, expression: { type: 'Identifier', name: 'x' } };
-check('assignmentExpression/preserves the host angle assertion as the write target',
-  estreeToBabel(assignmentExpression('=', hostSlot(angleHost), identifier('v'))).left, angleHost);
-check('objectExpression + objectProperty',
-  print(objectExpression([objectProperty(identifier('k'), identifier('v'))])), '{\n  k: v\n}');
-const restPattern = objectPattern([objectProperty(literal('from'), identifier('unused')),
-  hostSlot({ type: 'RestElement', argument: { type: 'Identifier', name: 'rest' } })]);
+check(
+  'assignmentExpression/preserves the host angle assertion as the write target',
+  estreeToBabel(assignmentExpression('=', hostSlot(angleHost), identifier('v'))).left,
+  angleHost,
+);
+check('objectExpression + objectProperty', print(objectExpression([objectProperty(identifier('k'), identifier('v'))])), '{\n  k: v\n}');
+const restPattern = objectPattern([
+  objectProperty(literal('from'), identifier('unused')),
+  hostSlot({ type: 'RestElement', argument: { type: 'Identifier', name: 'rest' } }),
+]);
 const restDeclarator = variableDeclarator(restPattern, identifier('source'));
-check('objectPattern + native rest', print(variableDeclaration('const', [restDeclarator])),
-  'const {\n  "from": unused,\n  ...rest\n} = source;');
-check('objectProperty/computed becomes ObjectProperty',
-  estreeToBabel(objectProperty(identifier('k'), identifier('v'), { computed: true })).type, 'ObjectProperty');
+check(
+  'objectPattern + native rest',
+  print(variableDeclaration('const', [restDeclarator])),
+  'const {\n  "from": unused,\n  ...rest\n} = source;',
+);
+check(
+  'objectProperty/computed becomes ObjectProperty',
+  estreeToBabel(objectProperty(identifier('k'), identifier('v'), { computed: true })).type,
+  'ObjectProperty',
+);
 const quotedProperty = objectProperty(literal('with-dash'), memberExpression(identifier('source'), literal('with-dash'), { computed: true }));
 check('objectProperty/quoted key keeps a data slot', print(objectExpression([quotedProperty])), '{\n  "with-dash": source["with-dash"]\n}');
 check('objectProperty/quoted key becomes ObjectProperty', estreeToBabel(quotedProperty).type, 'ObjectProperty');
@@ -229,29 +254,30 @@ check('objectGetter becomes ObjectMethod', estreeToBabel(getter).type, 'ObjectMe
 check('objectGetter delays its read', print(objectExpression([getter])), '{\n  get "with-dash"() {\n    return source.length;\n  }\n}');
 check('objectGetter keeps its computed key', estreeToBabel(objectGetter(identifier('key'), identifier('value'), { computed: true })).computed, true);
 check('bareImport', print(bareImport('core-js/modules/es.array.flat')), 'import "core-js/modules/es.array.flat";');
-check('defaultImport', print(defaultImport('_at', '@core-js/pure/actual/array/at')),
-  'import _at from "@core-js/pure/actual/array/at";');
+check('defaultImport', print(defaultImport('_at', '@core-js/pure/actual/array/at')), 'import _at from "@core-js/pure/actual/array/at";');
 check('voidZero', print(voidZero()), 'void 0');
 check('late imported module', print(awaitedImport('core-js/modules/es.array.at')), 'await import("core-js/modules/es.array.at");');
 check('filtered late import', print(awaitedImport()), 'await 0;');
 check('bareRequire', print(bareRequire('core-js/modules/es.array.flat')), 'require("core-js/modules/es.array.flat");');
-check('varRequire', print(varRequire('_at', '@core-js/pure/actual/array/at')),
-  'var _at = require("@core-js/pure/actual/array/at");');
+check('varRequire', print(varRequire('_at', '@core-js/pure/actual/array/at')), 'var _at = require("@core-js/pure/actual/array/at");');
 
 // Immediate statement composition preserves a residual's slot, keeps captures private,
 // and carries native declarations unchanged across the insertion boundary.
 {
   const read = variableDeclarator(identifier('value'), callExpression(identifier('read'), [identifier('_receiver')]));
   const residual = variableDeclaration('const', [variableDeclarator(
-    objectPattern([objectProperty(identifier('other'), identifier('other'))]), identifier('_receiver'),
+    objectPattern([objectProperty(identifier('other'), identifier('other'))]),
+    identifier('_receiver'),
   )]);
   for (const residualAt of [0, 1]) {
     const source = JSON.stringify({ read, residual });
     const rendered = renderDestructureStatements([read], {
-      kind: 'const', exported: true,
+      kind: 'const',
+      exported: true,
       prefix: [callExpression(identifier('before'), [])],
       capture: { name: '_receiver', value: callExpression(identifier('load'), []) },
-      residual: exportDeclaration(residual, true), residualAt,
+      residual: exportDeclaration(residual, true),
+      residualAt,
     });
     const printed = rendered.map(print);
     check(`statements/${ residualAt }/effects first`, printed[0], 'before();');
@@ -262,15 +288,22 @@ check('varRequire', print(varRequire('_at', '@core-js/pure/actual/array/at')),
   }
   check('statements/empty output', renderDestructureStatements([]).length, 0);
   check('statements/residual alone', renderDestructureStatements([], { residual })[0], residual);
-  check('statements/group stays together', print(renderDestructureStatements([[read,
-    variableDeclarator(identifier('tail'), literal(2)),
-  ]], { kind: 'var' })[0]), 'var value = read(_receiver),\n  tail = 2;');
+  check(
+    'statements/group stays together',
+    print(renderDestructureStatements([[
+      read,
+      variableDeclarator(identifier('tail'), literal(2)),
+    ]], { kind: 'var' })[0]),
+    'var value = read(_receiver),\n  tail = 2;',
+  );
   check('statements/member target', print(renderDestructureStatements([{
-    id: memberExpression(identifier('target'), identifier('slot')), init: literal(3),
+    id: memberExpression(identifier('target'), identifier('slot')),
+    init: literal(3),
   }])[0]), 'target.slot = 3;');
   const target = objectPattern([objectProperty(identifier('name'), identifier('name'))]);
   check('statements/pattern target', print(renderDestructureStatements([{
-    id: target, init: identifier('method'),
+    id: target,
+    init: identifier('method'),
   }])[0]), '({\n  name: name\n} = method);');
   const native = estreeToBabel(read);
   const kept = variableDeclarator(identifier('kept'));
@@ -286,7 +319,8 @@ check('varRequire', print(varRequire('_at', '@core-js/pure/actual/array/at')),
   const bindings = [];
   // eslint-disable-next-line node/no-sync -- insertion and scope registration are one synchronous assertion
   const inserted = core.transformSync('export {};', {
-    configFile: false, babelrc: false,
+    configFile: false,
+    babelrc: false,
     plugins: [() => ({ visitor: { Program(program) {
       program.pushContainer('body', estreeToBabel(exported));
       program.scope.crawl();
@@ -329,7 +363,10 @@ runBoth('activation capture identity', 'let { [key()]: value = fallback(), ...re
   const init = { type: 'AwaitExpression', argument: identifier('source') };
   for (const residualAt of [0, 1, 2]) {
     const built = renderDestructureDeclarators([native, { id: identifier('tail'), init: null }], {
-      capture: { id: binding, init }, residual, residualAt, embed: hostSlot,
+      capture: { id: binding, init },
+      residual,
+      residualAt,
+      embed: hostSlot,
     }).map(node => estreeToBabel(node));
     check(`for-init/${ residualAt }/capture binding`, built[0].id, binding);
     check(`for-init/${ residualAt }/opaque capture source`, built[0].init, init);
@@ -351,12 +388,10 @@ const memoCallee = memberExpression(memoRead, identifier('call'), { optional: tr
 const memoDispatch = chainExpression(callExpression(memoCallee, [identifier('_ref2'), identifier('f')]));
 check('chain/memo dispatch spelling', print(memoDispatch), '_flatMapMaybeArray(_ref2 = res.data)?.call(_ref2, f)');
 check('chain/link types', estreeToBabel(memoDispatch).type, 'OptionalCallExpression');
-check('chain/call link above the ?. is optional-typed with optional=false',
-  estreeToBabel(memoDispatch).optional, false);
+check('chain/call link above the ?. is optional-typed with optional=false', estreeToBabel(memoDispatch).optional, false);
 check('chain/member link carries the ?.', estreeToBabel(memoDispatch).callee.type, 'OptionalMemberExpression');
 check('chain/member link optional=true', estreeToBabel(memoDispatch).callee.optional, true);
-check('chain/link BELOW the first ?. stays plain',
-  estreeToBabel(memoDispatch).callee.object.type, 'CallExpression');
+check('chain/link BELOW the first ?. stays plain', estreeToBabel(memoDispatch).callee.object.type, 'CallExpression');
 // a sealed chain as the object of an outer OPTIONAL link: `(a?.b)?.c` and `a?.b?.c`
 // short-circuit identically (the outer `?.` absorbs the seal), so the babel dialect may
 // fuse them - grouping only, formatting-class. the seal that CARRIES semantics is a PLAIN
@@ -364,13 +399,15 @@ check('chain/link BELOW the first ?. stays plain',
 const resealed = chainExpression(memberExpression(
   chainExpression(memberExpression(identifier('a'), identifier('b'), { optional: true })),
   identifier('c'),
-  { optional: true }));
+  { optional: true },
+));
 check('chain/nested seal under an outer ?. fuses (runtime-equal)', print(resealed), 'a?.b?.c');
 
 // plain continuation above an optional link (`a?.b.c`) - both links optional-typed, flags differ
 const plainTail = chainExpression(memberExpression(
   memberExpression(identifier('a'), identifier('b'), { optional: true }),
-  identifier('c')));
+  identifier('c'),
+));
 check('chain/plain continuation spelling', print(plainTail), 'a?.b.c');
 check('chain/continuation link optional=false', estreeToBabel(plainTail).optional, false);
 
@@ -381,18 +418,28 @@ check('chain/bare optional call base stays plain', estreeToBabel(bareOptionalCal
 const computedOptional = chainExpression(memberExpression(identifier('a'), identifier('k'), { computed: true, optional: true }));
 check('chain/computed optional member', print(computedOptional), 'a?.[k]');
 const hostOptionalCall = { type: 'OptionalCallExpression', callee: { type: 'Identifier', name: 'f' }, arguments: [], optional: true };
-check('chain/open host call extends the segment',
-  print(chainExpression(memberExpression(hostSlot(hostOptionalCall, { chain: true }), identifier('value')))), 'f?.().value');
-check('chain/plain host slot stays sealed',
-  print(chainExpression(memberExpression(hostSlot(hostOptionalCall), identifier('value')))), '(f?.()).value');
+check(
+  'chain/open host call extends the segment',
+  print(chainExpression(memberExpression(hostSlot(hostOptionalCall, { chain: true }), identifier('value')))),
+  'f?.().value',
+);
+check(
+  'chain/plain host slot stays sealed',
+  print(chainExpression(memberExpression(hostSlot(hostOptionalCall), identifier('value')))),
+  '(f?.()).value',
+);
 const doubleOptionalCall = chainExpression(callExpression(
-  memberExpression(identifier('a'), identifier('b'), { optional: true }), [], { optional: true }));
+  memberExpression(identifier('a'), identifier('b'), { optional: true }),
+  [],
+  { optional: true },
+));
 check('chain/optional member then optional call', print(doubleOptionalCall), 'a?.b?.()');
 
 // a seal ends the segment: `(a?.b).c` is a PLAIN member over an optional one
 const sealed = memberExpression(
   chainExpression(memberExpression(identifier('a'), identifier('b'), { optional: true })),
-  identifier('c'));
+  identifier('c'),
+);
 check('chain/seal boundary spelling', print(sealed), '(a?.b).c');
 check('chain/seal boundary types', estreeToBabel(sealed).type, 'MemberExpression');
 
@@ -403,8 +450,7 @@ check('chain/seal boundary types', estreeToBabel(sealed).type, 'MemberExpression
   const hostNode = { type: 'ClassExpression', id: null, superClass: null, body: { type: 'ClassBody', body: [] } };
   checkTruthy('host-slot/unwraps to the very node', estreeToBabel(hostSlot(hostNode)) === hostNode);
   const shell = callExpression(identifier('f'), [hostSlot(hostNode)]);
-  checkTruthy('host-slot/inside a canonical shell passes through by identity',
-    estreeToBabel(shell).arguments[0] === hostNode);
+  checkTruthy('host-slot/inside a canonical shell passes through by identity', estreeToBabel(shell).arguments[0] === hostNode);
   // the one guard shape both legs print, host operands embedded
   const ref = { type: 'Identifier', name: '_ref' };
   const guard = renderInstanceDefaultGuard({
@@ -413,8 +459,11 @@ check('chain/seal boundary types', estreeToBabel(sealed).type, 'MemberExpression
     defaultValue: hostSlot({ type: 'ObjectExpression', properties: [] }),
     reread: hostSlot(ref),
   });
-  check('host-slot/instance default guard prints the canonical spelling',
-    generate(estreeToBabel(guard)).code, '(_ref = _at()) === void 0 ? {} : _ref');
+  check(
+    'host-slot/instance default guard prints the canonical spelling',
+    generate(estreeToBabel(guard)).code,
+    '(_ref = _at()) === void 0 ? {} : _ref',
+  );
 }
 
 // --- totality: outside the vocabulary or misminted = loud throw, never a wrong print ---
@@ -432,18 +481,31 @@ check('memo activation/all supplied memos need no var declaration', print(
   renderMemoActivation(identifier('_ref'), ['_ref'], [callExpression(identifier('source'), [])]),
 ), '(_ref => {\n  return _ref;\n})(source())');
 const synthActivation = renderSynthActivation(identifier('value'), {
-  memo: identifier('_ref'), argument: callExpression(identifier('source'), []),
+  memo: identifier('_ref'),
+  argument: callExpression(identifier('source'), []),
 });
-check('synth activation/ordinary function binds its receiver', print(expressionStatement(synthActivation)),
-  '(function (_ref) {\n  return null == _ref ? _ref : value;\n})(source());');
-check('synth property/prototype name is an own data slot', print(renderSynthProperty(identifier('__proto__'), identifier('value'))),
-  '["__proto__"]: value');
-checkTruthy('totality/function declarations stay outside the vocabulary',
-  caught({ type: 'FunctionDeclaration', id: identifier('f'), params: [], body: blockStatement([]) })?.includes('outside the canonical vocabulary'));
-checkTruthy('totality/optional member outside chain throws',
-  caught(memberExpression(identifier('a'), identifier('b'), { optional: true }))?.includes('outside a ChainExpression'));
-checkTruthy('totality/optional call outside chain throws',
-  caught(callExpression(identifier('f'), [], { optional: true }))?.includes('outside a ChainExpression'));
+check(
+  'synth activation/ordinary function binds its receiver',
+  print(expressionStatement(synthActivation)),
+  '(function (_ref) {\n  return null == _ref ? _ref : value;\n})(source());',
+);
+check(
+  'synth property/prototype name is an own data slot',
+  print(renderSynthProperty(identifier('__proto__'), identifier('value'))),
+  '["__proto__"]: value',
+);
+checkTruthy(
+  'totality/function declarations stay outside the vocabulary',
+  caught({ type: 'FunctionDeclaration', id: identifier('f'), params: [], body: blockStatement([]) })?.includes('outside the canonical vocabulary'),
+);
+checkTruthy(
+  'totality/optional member outside chain throws',
+  caught(memberExpression(identifier('a'), identifier('b'), { optional: true }))?.includes('outside a ChainExpression'),
+);
+checkTruthy(
+  'totality/optional call outside chain throws',
+  caught(callExpression(identifier('f'), [], { optional: true }))?.includes('outside a ChainExpression'),
+);
 checkTruthy('totality/nullish input throws controlled', caught(null)?.includes('outside the canonical vocabulary'));
 
 // --- purity: the canon reuses nodes, so conversion may not mutate or alias its input ---
@@ -467,8 +529,7 @@ frozenMeta.leadingComments = [{ type: 'Line', value: ' held', loc: { start: { li
   }
 })(frozenMeta);
 check('purity/frozen input with meta converts', estreeToBabel(frozenMeta).leadingComments[0].type, 'CommentLine');
-checkTruthy('purity/output aliases nothing from the input',
-  estreeToBabel(frozenChain).object !== frozenChain.expression.object);
+checkTruthy('purity/output aliases nothing from the input', estreeToBabel(frozenChain).object !== frozenChain.expression.object);
 
 // --- meta contract: loc/start/end copied per node; comment types convert ---
 const withMeta = identifier('x');
@@ -515,11 +576,15 @@ const secondOwner = expressionStatement(identifier('two'));
 secondOwner.leadingComments = [sharedComment];
 const convertedFirst = estreeToBabel(firstOwner);
 const convertedSecond = estreeToBabel(secondOwner);
-checkTruthy('meta/shared comment object survives as ONE object across calls',
-  convertedFirst.trailingComments[0] === convertedSecond.leadingComments[0]);
-check('meta/shared comment prints once, not twice',
-  generate({ type: 'Program', sourceType: 'module', body: [convertedFirst, convertedSecond], directives: [] },
-    { comments: true }).code, 'one; // shared note\ntwo;');
+checkTruthy(
+  'meta/shared comment object survives as ONE object across calls',
+  convertedFirst.trailingComments[0] === convertedSecond.leadingComments[0],
+);
+check(
+  'meta/shared comment prints once, not twice',
+  generate({ type: 'Program', sourceType: 'module', body: [convertedFirst, convertedSecond], directives: [] }, { comments: true }).code,
+  'one; // shared note\ntwo;',
+);
 
 // --- host acceptance: converted nodes survive babel's OWN pipeline (traverse, scope,
 // insertion), not only its printer - the insertion boundary the converter exists for ---
@@ -530,8 +595,7 @@ const hostImport = await transformAsync('user(_at);', { configFile: false, plugi
   programPath.scope.crawl();
   hostBinding = !!programPath.scope.getBinding('_at');
 } } }] });
-check('host/inserted import prints in place',
-  hostImport.code.startsWith('import _at from "@core-js/pure/actual/array/at";'), true);
+check('host/inserted import prints in place', hostImport.code.startsWith('import _at from "@core-js/pure/actual/array/at";'), true);
 checkTruthy('host/scope registers the inserted binding', hostBinding);
 const hostCallee = memberExpression(identifier('_flat'), identifier('call'), { optional: true });
 const hostDispatch = expressionStatement(chainExpression(callExpression(hostCallee, [identifier('x')])));
@@ -549,12 +613,22 @@ for (const assignment of [false, true]) for (const key of ['from', '"from": from
   const claimed = [];
   let refs = 0;
   const rendered = renderRetainedObjectCapture({
-    pattern, init: t.identifier('Array'), prop: pattern.properties[0], rest: pattern.properties[1],
-    assignment, primaryKey: 'from', retainedStatic: true,
-    primaryPure: { kind: 'static', entry: 'array/from', hintName: 'from' }, siblingStatics: new Map(),
+    pattern,
+    init: t.identifier('Array'),
+    prop: pattern.properties[0],
+    rest: pattern.properties[1],
+    assignment,
+    primaryKey: 'from',
+    retainedStatic: true,
+    primaryPure: { kind: 'static', entry: 'array/from', hintName: 'from' },
+    siblingStatics: new Map(),
   }, {
-    embed: hostSlot, sourceNode: estreeToBabel, injectImport: () => '_from',
-    mintRef: () => `_ref${ ++refs }`, mintDeclaredRef: () => `_ref${ ++refs }`, mintUnused: () => `_unused${ ++refs }`,
+    embed: hostSlot,
+    sourceNode: estreeToBabel,
+    injectImport: () => '_from',
+    mintRef: () => `_ref${ ++refs }`,
+    mintDeclaredRef: () => `_ref${ ++refs }`,
+    mintUnused: () => `_unused${ ++refs }`,
     claimProperties: properties => claimed.push(...properties),
   });
   const nodes = assignment ? [estreeToBabel(rendered.expression)] : rendered.declarations.map(node => estreeToBabel(node));

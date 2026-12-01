@@ -84,8 +84,10 @@ export function collectPrePassSites(programPath, adapter, census = null, resolve
   const sites = [];
   if (!handleSite && !collectDestructures) return { mutated, sites };
   withOverlappingWriteScans(() => programPath.traverse({
-    ...mergeVisitors(handleSite ? mutationSiteVisitors(handleSite, census?.needsMemberMutationVisitor !== false, true) : {},
-      collectDestructures ? destructureSiteVisitors(sites) : {}),
+    ...mergeVisitors(
+      handleSite ? mutationSiteVisitors(handleSite, census?.needsMemberMutationVisitor !== false, true) : {},
+      collectDestructures ? destructureSiteVisitors(sites) : {},
+    ),
     ...adapter.parameterPropertyVisitors,
   }));
   finalize?.();
@@ -196,8 +198,15 @@ export function createBabelAdapter(options = {}) {
         const memoHint = memoTrusted && aliasSpanDominatesUse({ info: memoInfo, useStart: memoUseStart, usagePath: path })
           ? memoInfo.hint : null;
         return {
-          node: memoDecl, kind: 'var', name, constantViolations: [], importSource: null, scope,
-          polyfillHint: memoHint, aliasSymbolSource: null, aliasWrite: memoInfo?.aliasWrite ?? null,
+          node: memoDecl,
+          kind: 'var',
+          name,
+          constantViolations: [],
+          importSource: null,
+          scope,
+          polyfillHint: memoHint,
+          aliasSymbolSource: null,
+          aliasWrite: memoInfo?.aliasWrite ?? null,
           mintedAlias: !!memoHint && memoInfo.minted === true,
           guardedAliasHint: !memoHint ? memoInfo?.hint ?? null : null,
           guardedAliasHints: !memoHint ? memoInfo?.hints ?? null : null,
@@ -245,7 +254,13 @@ export function createBabelAdapter(options = {}) {
         // since is our own mutation (the value swap), not user flow. decl-form entries stay
         // live-checked (their gate judged placement only - a redeclaration write must be caught)
         const isAliasBindingShape = !!identityInfo?.aliasVerified || isPolyfillAliasBinding({
-          info, binding: { path: b.path, constantViolations }, scope, adapter, injector: getInjector(), boundName: name, path,
+          info,
+          binding: { path: b.path, constantViolations },
+          scope,
+          adapter,
+          injector: getInjector(),
+          boundName: name,
+          path,
         });
         const polyfillHint = trustedBindingHint({
           info,
@@ -260,10 +275,21 @@ export function createBabelAdapter(options = {}) {
         // source so `bindingSymbolKey` can fold `obj[iterator]`. the shadow gate rejects a nested
         // same-name binding whose RHS is not Symbol (the name-keyed injector info is flat)
         const aliasSymbolSource = isSymbolDestructureAliasBinding({
-          info, binding: b, scope, adapter, injector: getInjector(), boundName: name, keyCtx: { resolveKey: sharedResolveKey, path },
+          info,
+          binding: b,
+          scope,
+          adapter,
+          injector: getInjector(),
+          boundName: name,
+          keyCtx: { resolveKey: sharedResolveKey, path },
         }) ? `${ getInjector().pkg }/${ info.source }` : null;
         return {
-          node: b.path.node, kind: b.kind, name, constantViolations, importSource, importKind,
+          node: b.path.node,
+          kind: b.kind,
+          name,
+          constantViolations,
+          importSource,
+          importKind,
           declarationViolations: b.declarationViolations ?? b.constantViolations,
           references: b.references,
           // the scope the DECLARATOR is written in - the const-alias walkers advance to it per hop
@@ -279,7 +305,9 @@ export function createBabelAdapter(options = {}) {
           // and a write through `g` may sit in any function below). null where there is no
           // declaration to point at - a minted memo, a scope-lag name view
           declarationPath: b.path,
-          polyfillHint, aliasSymbolSource, aliasWrite: polyfillHint ? info?.aliasWrite ?? null : null,
+          polyfillHint,
+          aliasSymbolSource,
+          aliasWrite: polyfillHint ? info?.aliasWrite ?? null : null,
           // Our prepended require has no source span. A late crawl must not turn its
           // published binding into an unproven initializer; user imports and writes stay gated.
           mintedAlias: isRequireBinding && !constantViolations.length
@@ -316,7 +344,9 @@ export function createBabelAdapter(options = {}) {
       const blindTrusted = info.source !== null || info.aliasTrusted || !!info.aliasWrite || !!info.aliasVerified;
       const blindHint = blindTrusted && aliasSpanDominatesUse({ info, useStart, usagePath: path }) ? info.hint : null;
       return {
-        node: null, constantViolations: null, importSource: `${ getInjector().pkg }/${ info.source }`,
+        node: null,
+        constantViolations: null,
+        importSource: `${ getInjector().pkg }/${ info.source }`,
         polyfillHint: blindHint,
         aliasWrite: info.aliasWrite ?? null,
         // no scope binding at all - a user shadow would HAVE one, so the positional name view
@@ -999,7 +1029,10 @@ export function createUsageVisitors({
 // (virtual `Function` / `Class` aliases cover the split method node types)
 export function createSyntaxVisitors({ injectModulesForModeEntry, injectModulesForEntry, isDisabled, isWebpack = false }) {
   const handlers = createSyntaxPathHandlers({
-    injectModulesForModeEntry, injectModulesForEntry, isDisabled, isWebpack,
+    injectModulesForModeEntry,
+    injectModulesForEntry,
+    isDisabled,
+    isWebpack,
   });
   return {
     // CallExpression path covers @babel/parser@7 where `import('mod')` is

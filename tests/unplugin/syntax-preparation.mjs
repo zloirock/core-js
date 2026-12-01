@@ -39,7 +39,8 @@ const hooks = registerHooks({
     if (url === standardURL) return { format: 'module', shortCircuit: true, source: `export { parseSync } from ${ JSON.stringify(parserURL) };` };
     if (url !== wrapperURL) return next(url, context);
     return {
-      format: 'module', shortCircuit: true,
+      format: 'module',
+      shortCircuit: true,
       source: `import { parseSync as parse } from ${ JSON.stringify(parserURL) };
         export * from ${ JSON.stringify(parserURL) };
         export function parseSync(...args) {
@@ -55,9 +56,14 @@ const hooks = registerHooks({
 try {
   const { default: createPlugin } = await import(pluginURL);
   for (const [id, typed, jsx] of [
-    ['/input.js', false, false], ['/input.mjs', false, false], ['/input.cjs', false, false],
-    ['/input.jsx', false, true], ['/input.ts', true, false], ['/input.mts', true, false],
-    ['/input.cts', true, false], ['/input.tsx', true, true],
+    ['/input.js', false, false],
+    ['/input.mjs', false, false],
+    ['/input.cjs', false, false],
+    ['/input.jsx', false, true],
+    ['/input.ts', true, false],
+    ['/input.mts', true, false],
+    ['/input.cts', true, false],
+    ['/input.tsx', true, true],
     ['/app.vue?vue&type=script&lang=ts', true, false],
   ]) for (const method of ['entry-global', 'usage-global', 'usage-pure']) {
     const typeSource = typed ? 'type F = (...args: number[]) => void;\nclass Box { constructor(public value = [1].at(0)) {} }\n' : '';

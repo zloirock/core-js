@@ -483,8 +483,12 @@ function walkGuardSourceHops(value, aliasCtx, resolvePure) {
     depth++;
     const name = root.computed
       ? resolveKey({
-        node: root.property, computed: true, scope: aliasCtx.scope, adapter: aliasCtx.adapter,
-        seen: new Set(), path: aliasCtx.path,
+        node: root.property,
+        computed: true,
+        scope: aliasCtx.scope,
+        adapter: aliasCtx.adapter,
+        seen: new Set(),
+        path: aliasCtx.path,
       })
       : memberKeyName(root);
     hopsInfo.push({ node: root, name });
@@ -566,8 +570,7 @@ export function deleteGuardKeepingHop(node, resolvePure, aliasCtx) {
     if (below?.type !== 'MemberExpression' && below?.type !== 'OptionalMemberExpression') return false;
     const leaf = memberProxyHopName(below);
     if (!leaf || resolvePure({ kind: 'global', name: leaf })) return false;
-    return !proxyReceiverValueCanBeUndefined(unwrapRuntimeExpr(peelReceiverSequenceTail(below.object)),
-      resolvePure, aliasCtx);
+    return !proxyReceiverValueCanBeUndefined(unwrapRuntimeExpr(peelReceiverSequenceTail(below.object)), resolvePure, aliasCtx);
   }
   for (let cur = unwrapRuntimeExpr(node);
     cur?.type === 'MemberExpression' || cur?.type === 'OptionalMemberExpression';
@@ -591,11 +594,15 @@ export function deleteGuardKeepingHop(node, resolvePure, aliasCtx) {
 // Omitting it asks only ownership; it does not authorize erasing an optional guard.
 // A previously proven nav plan supplies pristine hops and needs only its guard.
 export function canCollapseDeletedNavigation({
-  hosted, loweredGuardTest = false, mutationPath = null, guardNode = null, aliasCtx, resolvePure,
+  hosted,
+  loweredGuardTest = false,
+  mutationPath = null,
+  guardNode = null,
+  aliasCtx,
+  resolvePure,
 }) {
   return !!hosted && !loweredGuardTest
-    && !(mutationPath && deletedRunCarriesMutatedRealmHop(mutationPath,
-      { adapter: aliasCtx.adapter, unwrap: unwrapRuntimeExpr }))
+    && !(mutationPath && deletedRunCarriesMutatedRealmHop(mutationPath, { adapter: aliasCtx.adapter, unwrap: unwrapRuntimeExpr }))
     && !(guardNode && deleteGuardKeepingHop(guardNode, resolvePure, aliasCtx));
 }
 
@@ -654,7 +661,9 @@ export function undefinableOptionalGuard(memberNode, resolvePure, aliasCtx = nul
   // so the verdict falls through to the guard flavors below
   if (aliasCtx?.path && canCollapseDeletedNavigation({
     hosted: deleteHostAboveChain(aliasCtx.path, memberNode, unwrapRuntimeExpr),
-    guardNode: memberNode, resolvePure, aliasCtx,
+    guardNode: memberNode,
+    resolvePure,
+    aliasCtx,
   })) return { kind: 'erase' };
   const objects = ownChainOptionalObjects(memberNode);
   // the member's OWN live `?.` counts only when its key is SE-free: an SE-computed key rides the
@@ -665,8 +674,13 @@ export function undefinableOptionalGuard(memberNode, resolvePure, aliasCtx = nul
     // a binding-resolvable SE-free key (`const k = 'self'; chain?.[k]`) is the dotted form in
     // disguise - only a genuinely SE-carrying / opaque key rides the harvest canon
     && !(aliasCtx && resolveKey({
-      node: memberNode.property, computed: true, scope: aliasCtx.scope, adapter: aliasCtx.adapter,
-      seen: new Set(), path: aliasCtx.path, bailOnSideEffectKey: true,
+      node: memberNode.property,
+      computed: true,
+      scope: aliasCtx.scope,
+      adapter: aliasCtx.adapter,
+      seen: new Set(),
+      path: aliasCtx.path,
+      bailOnSideEffectKey: true,
     }))
     && seKeyFoldHasSurvivingKey(memberNode, aliasCtx);
   const undefinable = [];
@@ -909,8 +923,7 @@ export function claimReceiverEvaluationMayThrow(receiverObj, resolvePure, aliasC
   // (`(w = globalThis.window).self` throws off-window): asked of the assignment NODE the value
   // canon calls an undefinable probe root defined, which is the answer for the VALUE, not the read
   const object = unwrapRuntimeExpr(core.object);
-  return proxyReceiverValueCanBeUndefined(unwrapRuntimeExpr(peelChainAssignment(object).value ?? object),
-    resolvePure, aliasCtx);
+  return proxyReceiverValueCanBeUndefined(unwrapRuntimeExpr(peelChainAssignment(object).value ?? object), resolvePure, aliasCtx);
 }
 
 // the one question every guard-keep decision asks about a chain root's VALUE: can it
@@ -1227,7 +1240,11 @@ function enterIdentifierBindingFollow(hop) {
   if (!binding || (reassignmentBlocksGlobalResolve({ binding, adapter, path, usageNode })
     && !binding.aliasSymbolSource
     && !everyReachableValueNamesRealm({
-      binding, path, name: node.name, ctx: { scope, adapter, path }, usageNode,
+      binding,
+      path,
+      name: node.name,
+      ctx: { scope, adapter, path },
+      usageNode,
     }))) return null;
   const nextSeen = new Set(seen);
   nextSeen.add(node.name);
@@ -1276,13 +1293,21 @@ export function bindingSymbolKey(binding, packages = null, ctx = null) {
   const declarator = bindingDeclaratorNode(binding);
   if (declarator?.id?.type !== 'ObjectPattern' || !declarator.init
     || isReassignedBeyondDeclarator(binding)
-    || !varInitDominatesUsage({ declaratorNode: declarator, usagePath: ctx.path,
-      usageNode: ctx.usageNode, kind: binding.kind })) return null;
+    || !varInitDominatesUsage({
+      declaratorNode: declarator,
+      usagePath: ctx.path,
+      usageNode: ctx.usageNode,
+      kind: binding.kind,
+    })) return null;
   const keys = patternLiteralKeyPath(declarator.id, ctx.name);
   if (keys?.length !== 1 || !SYMBOL_STATIC_KEYS.has(keys[0])
     || ctx.adapter.isMutatedStatic?.('Symbol', keys[0], ctx.path && { node: declarator, path: ctx.path })) return null;
-  const source = moduleDefaultSource({ node: declarator.init, adapter: ctx.adapter,
-    scope: aliasDeclScope(binding, ctx.scope), path: binding.declarationPath ?? binding.path ?? ctx.path });
+  const source = moduleDefaultSource({
+    node: declarator.init,
+    adapter: ctx.adapter,
+    scope: aliasDeclScope(binding, ctx.scope),
+    path: binding.declarationPath ?? binding.path ?? ctx.path,
+  });
   if (!source) return asSymbolRef({
     node: declarator.init,
     adapter: ctx.adapter,
@@ -1318,7 +1343,8 @@ const INTEROP_DEFAULT_CALLEE = /^_+interop_?[Rr]equire_?(?:[Dd]efault|[Ww]ildcar
 // matches; extensions beyond `.js` are real files in these packages (unlike core-js entries)
 const INTEROP_HELPER_SOURCE = new RegExp(
   '^@(?:babel\\/runtime(?:-corejs\\d+)?\\/helpers\\/(?:esm\\/)?interopRequire(?:Default|Wildcard)'
-  + '|swc\\/helpers\\/(?:_\\/|cjs\\/|esm\\/|lib\\/|src\\/)?_interop_require_(?:default|wildcard))(?:\\.[cm]?js)?$');
+  + '|swc\\/helpers\\/(?:_\\/|cjs\\/|esm\\/|lib\\/|src\\/)?_interop_require_(?:default|wildcard))(?:\\.[cm]?js)?$',
+);
 
 // is `callee` one of the CJS-interop default/wildcard helpers? three provenances:
 // inline definition (NAME convention), an imported/required helper binding (SOURCE match,
@@ -1590,7 +1616,13 @@ export function proxyGlobalRootName({ node, scope, adapter, path, seen, binding 
     const reaching = isReassignedBeyondDeclarator(binding)
       && reachingReassignmentValueNode({ binding, usagePath: usageNode ?? path, usageNode: readNode });
     const reached = reaching && resolveAliasValueNode({
-      value: reaching, name: node.name, binding, scope, adapter, seen: nextSeen, path,
+      value: reaching,
+      name: node.name,
+      binding,
+      scope,
+      adapter,
+      seen: nextSeen,
+      path,
     });
     return isPristineProxyGlobal(adapter, reached) ? reached : null;
   }
@@ -1641,8 +1673,7 @@ export function globalProxyMemberName({ node, scope, adapter, path, seen, resolv
       ?? (member.computed && resolveStaticKey
         ? resolveKey({ node: member.property, computed: true, scope, adapter, path, resolveStaticKey }) : null);
     return adapter?.method === 'usage-pure' && member.computed && POSSIBLE_GLOBAL_OBJECTS.has(key)
-      ? resolveKey({ node: member.property, computed: true, scope, adapter, path, resolveStaticKey,
-        bailOnSideEffectKey: true }) : key;
+      ? resolveKey({ node: member.property, computed: true, scope, adapter, path, resolveStaticKey, bailOnSideEffectKey: true }) : key;
   }
   node = unwrapRuntimeExpr(node);
   if (node?.type !== 'MemberExpression' && node?.type !== 'OptionalMemberExpression') return null;
@@ -1935,7 +1966,14 @@ function resolveVariableBindingToGlobal({ name, binding, scope, adapter, seen, p
       // stops the assign peel's own SE-bailing sequence walk, and the binding then resolved to
       // nothing - every claim read off it stayed raw off the ponyfill
       const alias = resolveAliasValueNode({
-        value: peelChainRootValue(idWrite.right), name, binding, scope, adapter, seen, path, valueScope: writeScopeAt(path, idWrite),
+        value: peelChainRootValue(idWrite.right),
+        name,
+        binding,
+        scope,
+        adapter,
+        seen,
+        path,
+        valueScope: writeScopeAt(path, idWrite),
       });
       if (alias) return alias;
     }
@@ -1946,7 +1984,11 @@ function resolveVariableBindingToGlobal({ name, binding, scope, adapter, seen, p
     // a user object on one binding while the other folded it onto the constructor. This source
     // does not depend on the adapter's support for finding trusted assignment writes.
     const iterated = forXElementProxyGlobal({
-      name, scope, adapter, seen, path: path ?? binding.declarationPath ?? null,
+      name,
+      scope,
+      adapter,
+      seen,
+      path: path ?? binding.declarationPath ?? null,
     });
     if (iterated) return iterated;
   }
@@ -1965,7 +2007,11 @@ function resolveVariableBindingToGlobal({ name, binding, scope, adapter, seen, p
   if (isReassignedBeyondDeclarator(binding) && reassignBailApplies({ binding, adapter, path, usageNode })
     && !reaching
     && !everyReachableValueNamesRealm({
-      binding, path, name, ctx: { scope, adapter, path }, usageNode,
+      binding,
+      path,
+      name,
+      ctx: { scope, adapter, path },
+      usageNode,
     })) return null;
   // a function-scoped `var` whose assignment is conditional (`if (c) { var M = globalThis }`)
   // holds the global only on paths through that branch. usage-pure rewrites `M.Array.from` to a
@@ -1979,12 +2025,19 @@ function resolveVariableBindingToGlobal({ name, binding, scope, adapter, seen, p
   // the write's RHS was spelled where the binding lives, not at the use - resolve it in the
   // binding's own declaration scope so a use-site shadow of an RHS name cannot capture it
   if (reaching) return resolveObjectName({
-    objectNode: reaching, scope: aliasDeclScope(binding, scope), adapter, seen: new Set(seen).add(name), path, usageNode: reaching,
+    objectNode: reaching,
+    scope: aliasDeclScope(binding, scope),
+    adapter,
+    seen: new Set(seen).add(name),
+    path,
+    usageNode: reaching,
   });
   // Even the global union excludes an initializer from the opposite arm when no
   // earlier iteration or invocation can carry its value into this read.
   if (writeIsInOppositeBranch(declarator, path, readNode ?? usageNode ?? path?.node) && noReassignmentReachesUsage({
-    reassignmentNodes: [declarator], usagePath: path, usageNode: readNode ?? usageNode,
+    reassignmentNodes: [declarator],
+    usagePath: path,
+    usageNode: readNode ?? usageNode,
     bindingScopeNode: binding.scope?.block ?? binding.scope?.path?.node,
     bindingAnchor: bindingLoopAnchor(binding),
   })) return null;
@@ -2038,7 +2091,10 @@ function resolveVariableBindingToGlobal({ name, binding, scope, adapter, seen, p
     // would otherwise resolve a DIFFERENT constructor's static: a wrong value, not a missed one.
     // usage-global keeps resolving - the union injects for the written values beside it
     if (adapter?.method === 'usage-pure' && patternSlotWritten({
-      pattern, init, name, ctx: { scope: initScope, adapter, path: bindingDeclarationPath(binding) ?? path, resolveKey },
+      pattern,
+      init,
+      name,
+      ctx: { scope: initScope, adapter, path: bindingDeclarationPath(binding) ?? path, resolveKey },
     })) return null;
     // a NAME answers only where every possible value agrees (a realm-selecting value collapses
     // inside the receiver resolver). a disagreeing set is not this resolver's to collapse - the
@@ -2049,7 +2105,12 @@ function resolveVariableBindingToGlobal({ name, binding, scope, adapter, seen, p
       : patternSlotValues(pattern, init, name, pairingCtx).map(value => ({ node: value, scope: initScope }));
     for (const { node: value, scope: valueScope } of slotValues) {
       const global = resolveObjectName({
-        objectNode: value, scope: valueScope, adapter, seen: new Set(seen).add(name), path, usageNode: value,
+        objectNode: value,
+        scope: valueScope,
+        adapter,
+        seen: new Set(seen).add(name),
+        path,
+        usageNode: value,
       });
       if (global) globals.add(global);
     }
@@ -2092,7 +2153,10 @@ function walkAliasValueNode({ value, name, binding, scope, adapter, seen, path, 
   const initScope = valueScope ?? aliasDeclScope(binding, scope);
   // Lexical this is classified where the alias captured it, before a later use can bind its own.
   if (unwrapped?.type === 'ThisExpression') return proxyGlobalRootName({
-    node: unwrapped, scope: initScope, adapter, path: pathOfNode(bindingDeclarationPath(binding) ?? path, unwrapped),
+    node: unwrapped,
+    scope: initScope,
+    adapter,
+    path: pathOfNode(bindingDeclarationPath(binding) ?? path, unwrapped),
   });
   // a guard-shaped conditional value (the stored kept-nav render - `null == _globalThis.window
   // ? void 0 : _self.window` - or any user ternary of the same shape) stores either undefined
@@ -2335,7 +2399,13 @@ export function patternBoundSlotOpen({ binding, name, scope, adapter, path }) {
   const ctx = { scope: declScope, adapter, path, resolveKey };
   // a CALL init pairs through the call canon's literal, which is then the init the certainty canon reads
   const called = callInitSlotValues({
-    pattern: declarator.id, init: declarator.init, name, scope: declScope, adapter, path, resolveKey,
+    pattern: declarator.id,
+    init: declarator.init,
+    name,
+    scope: declScope,
+    adapter,
+    path,
+    resolveKey,
   });
   if (called && !called.complete) return true;
   if (patternSlotWritten({ pattern: declarator.id, init: declarator.init, name, ctx })) return true;
@@ -2362,7 +2432,11 @@ export function readsReachedAlias(node, ctx) {
     if (patternBoundSlotOpen({ binding, name: root.name, scope, adapter: ctx.adapter, path: ctx.path })) return true;
     const declarator = bindingDeclaratorNode(binding);
     if (binding.kind === 'var' && declarator?.type === 'VariableDeclarator' && declarator.init && !varInitDominatesUsage({
-      declaratorNode: declarator, usagePath: ctx.path, usageNode, kind: 'var', adapter: ctx.adapter,
+      declaratorNode: declarator,
+      usagePath: ctx.path,
+      usageNode,
+      kind: 'var',
+      adapter: ctx.adapter,
     })) return true;
     usageNode = declarator?.type === 'VariableDeclarator' ? declarator.init : null;
     scope = aliasDeclScope(binding, scope);
@@ -2952,8 +3026,7 @@ function plainProxySegment(node, cache) {
   return segment;
 }
 
-function resolveProxyGlobalRoot({ receiver, scope, adapter, seen, path, usageNode = null, resolveStaticKey = null,
-  proxySegments = null }) {
+function resolveProxyGlobalRoot({ receiver, scope, adapter, seen, path, usageNode = null, resolveStaticKey = null, proxySegments = null }) {
   while (true) {
     // peel chain-assign AND SE-tail to fixpoint at every step: `((a = globalThis).Array).from(x)`
     // buries the assignment inside .object's .object, and `(eff(), globalThis).Map.groupBy` buries the
@@ -2970,8 +3043,18 @@ function resolveProxyGlobalRoot({ receiver, scope, adapter, seen, path, usageNod
       // carry `seen` into computed-key resolution so a shared alias chain across the
       // proxy-global walk and its intermediate member keys can't exceed the cycle guard
       const memberKey = obj.computed
-        ? resolveKey({ node: obj.property, computed: true, scope, adapter, seen, path, usageNode, resolveStaticKey,
-          keepsKeyNode: true, bailOnSideEffectKey: adapter?.method === 'usage-pure' })
+        ? resolveKey({
+          node: obj.property,
+          computed: true,
+          scope,
+          adapter,
+          seen,
+          path,
+          usageNode,
+          resolveStaticKey,
+          keepsKeyNode: true,
+          bailOnSideEffectKey: adapter?.method === 'usage-pure',
+        })
         : memberKeyName(obj);
       // a mutated hop slot (`window.self = fake`) is the user's replacement, not the global -
       // the chain no longer re-enters the pristine global-object surface.
@@ -3009,7 +3092,12 @@ function resolveProxyGlobalRoot({ receiver, scope, adapter, seen, path, usageNod
     if (obj.type === 'ConditionalExpression' || obj.type === 'LogicalExpression') {
       return isPristineProxyGlobal(adapter, resolveObjectName({
         objectNode: definedBranchOfGuardConditional(obj, { scope, adapter, path }) || obj,
-        scope, adapter, seen, path, usageNode, resolveStaticKey,
+        scope,
+        adapter,
+        seen,
+        path,
+        usageNode,
+        resolveStaticKey,
       }), path && { node: obj, path });
     }
     // mutated-root gating (direct name AND alias-resolved) lives inside the recognizer.
@@ -3140,7 +3228,14 @@ export function resolveObjectName(ask) {
 // initialize at entry so the cycle guard accumulates across recursion regardless of whether
 // the caller passed one - matches resolveBindingToGlobal's convention
 function objectNameAt({
-  objectNode, scope, adapter, seen, path, usageNode = null, readNode = null, resolveStaticKey = null,
+  objectNode,
+  scope,
+  adapter,
+  seen,
+  path,
+  usageNode = null,
+  readNode = null,
+  resolveStaticKey = null,
   proxySegments = null,
 }) {
   seen ??= new Set();
@@ -3192,7 +3287,14 @@ function objectNameAt({
           const leaf = peelChainRootValue(value);
           return proxyRunValueIsProven(leaf, resolveBuiltInMeta, { scope, adapter, seen, path })
             && isPristineProxyGlobal(adapter, resolveObjectName({
-              objectNode: leaf, scope, adapter, seen, path, usageNode, readNode, resolveStaticKey,
+              objectNode: leaf,
+              scope,
+              adapter,
+              seen,
+              path,
+              usageNode,
+              readNode,
+              resolveStaticKey,
             }), path && { node: leaf, path });
         },
       })) {
@@ -3227,7 +3329,12 @@ function objectNameAt({
     // (`inlineCallHasObservableEffects`), this is pure shape classification.
     // the recursion re-anchors at the callee's scope with the advanced cycle set
     return inlined ? resolveObjectName({
-      objectNode: peelReceiverSequenceTail(inlined.node), scope: inlined.ctx.scope, adapter, seen: inlined.seen, path, usageNode,
+      objectNode: peelReceiverSequenceTail(inlined.node),
+      scope: inlined.ctx.scope,
+      adapter,
+      seen: inlined.seen,
+      path,
+      usageNode,
     }) : null;
   }
   if (objectNode.type !== 'MemberExpression' && objectNode.type !== 'OptionalMemberExpression') return null;
@@ -3243,8 +3350,15 @@ function objectNameAt({
   // Pure navigation keeps effectful realm keys in their source slots. Global detection can
   // still name the slot without rewriting it; ordinary static and instance keys are unchanged.
   if (adapter?.method === 'usage-pure' && objectNode.computed && POSSIBLE_GLOBAL_OBJECTS.has(propertyName)
-    && !resolveKey({ node: objectNode.property, computed: true, scope, adapter, path, resolveStaticKey,
-      bailOnSideEffectKey: true })) return null;
+    && !resolveKey({
+      node: objectNode.property,
+      computed: true,
+      scope,
+      adapter,
+      path,
+      resolveStaticKey,
+      bailOnSideEffectKey: true,
+    })) return null;
   // `X.default` of a CJS-interop-wrapped pure GLOBAL-PROXY require resolves to the proxy
   // itself (the wrapper is not the global, its `.default` is) - the receiver shape babel's
   // module lowering leaves for a pure global-this import, and the host of slot writes like
@@ -3254,7 +3368,14 @@ function objectNameAt({
     if (interopProxy) return interopProxy;
   }
   if (!resolveProxyGlobalRoot({
-    receiver: objectNode.object, scope, adapter, seen, path, usageNode, resolveStaticKey, proxySegments,
+    receiver: objectNode.object,
+    scope,
+    adapter,
+    seen,
+    path,
+    usageNode,
+    resolveStaticKey,
+    proxySegments,
   })) return null;
   // a mutated ctor slot read THROUGH the global (`globalThis.Map = Shim; globalThis.Map.<...>`)
   // holds the user's replacement - the member chain no longer names the pristine built-in, so
@@ -3276,11 +3397,21 @@ function objectNameAt({
 // every level of a walk standing on the binding
 export function reassignedAliasValues({ binding, name, scope, declScope, adapter, path, usageNode, seen }) {
   const enumeration = reassignmentValueEnumeration({
-    binding, usagePath: path, name, usageNode,
+    binding,
+    usagePath: path,
+    name,
+    usageNode,
     ctx: { scope, adapter, path, resolveKey, enumerateGetterReturns: adapter.method === 'usage-global' },
   });
   const called = enumeration.callSites.flatMap(({ pattern, value: init }) => callInitSlotValues({
-    pattern, init, name, scope: declScope, adapter, path, seen, resolveKey,
+    pattern,
+    init,
+    name,
+    scope: declScope,
+    adapter,
+    path,
+    seen,
+    resolveKey,
   })?.values ?? []);
   return [...enumeration.nodes.filter(node => !readsOffBindingItself(node, name)).map(node => {
     const site = pathOfNode(path, node);
@@ -3370,13 +3501,22 @@ export function reachableAliasValues({
       }
       if (binding && isReassignedBeyondDeclarator(binding)) {
         for (const { node: rhs, scope: valueScope, path: valuePath } of reassignedAliasValues({
-          binding, name: aliasNode.name, scope, declScope, adapter, path, usageNode, seen: pathSeen,
+          binding,
+          name: aliasNode.name,
+          scope,
+          declScope,
+          adapter,
+          path,
+          usageNode,
+          seen: pathSeen,
         })) {
           // the written value was READ at its write site - anchor its own resolution there, so a
           // cross-write (`a = b; b = x`) resolves b's value as captured BEFORE `b = x` overwrote it,
           // and in the write's own scope, so a use-site shadow cannot swallow the RHS name
           yield { value: resolve({
-            node: rhs, readNode: rhs, ctx: { scope: valueScope, adapter: readKeepingAdapter(adapter), path: valuePath ?? path },
+            node: rhs,
+            readNode: rhs,
+            ctx: { scope: valueScope, adapter: readKeepingAdapter(adapter), path: valuePath ?? path },
           }) };
           yield hop(rhs, aliasNode.name, false, valueScope, valuePath ?? path);
         }
@@ -3385,7 +3525,10 @@ export function reachableAliasValues({
       // following the whole init smuggled the CONTAINER into the union (`const { M } = src` fanned
       // src's reachable values as M's)
       if (binding && (!includeDeclaredCandidates || !reassignmentBlocksGlobalResolve({
-        binding, adapter: { method: 'usage-global' }, path, usageNode,
+        binding,
+        adapter: { method: 'usage-global' },
+        path,
+        usageNode,
       }))) {
         const init = identifierDeclaratorInit(binding);
         const declarator = bindingDeclaratorNode(binding);
@@ -3436,7 +3579,14 @@ export function reachableAliasValues({
         // pass the factory name so pattern-LHS reassignments (`[f] = [() => Array]`) pair via
         // patternSlotValues - the Identifier-receiver branch above passes it for the same reason
         for (const { node: rhs, scope: valueScope, path: valuePath } of reassignedAliasValues({
-          binding, name: callee.name, scope, declScope, adapter, path, usageNode, seen: pathSeen,
+          binding,
+          name: callee.name,
+          scope,
+          declScope,
+          adapter,
+          path,
+          usageNode,
+          seen: pathSeen,
         })) {
           const fn = unwrapTransparentSeq(rhs);
           if ((fn.type === 'ArrowFunctionExpression' || fn.type === 'FunctionExpression')
@@ -3493,7 +3643,11 @@ export function reachableAliasValues({
     stack.push({
       depth: frame.depth + 1,
       entries: entriesOf({
-        aliasNode: recursed, scope: sourceScope, path: sourcePath, usageNode: node, pathSeen: new Set(pathSeen).add(currentName),
+        aliasNode: recursed,
+        scope: sourceScope,
+        path: sourcePath,
+        usageNode: node,
+        pathSeen: new Set(pathSeen).add(currentName),
       }),
     });
   }
@@ -3513,7 +3667,8 @@ function pairedCallView(node, { scope, adapter, path }, getBinding = null) {
     staticIsMutated: adapter.isMutatedStaticSlot ?? adapter.isMutatedStatic ?? null,
     ownInvoker: member => !!sourceCensusFact(LOCAL_MEMBER_CALLEES, member, path),
     getCalleeEntry: callee => pureImportSourceEntry(pureImportSubpath(
-      moduleDefaultSource({ node: callee, scope, adapter, path, getBinding }), adapter.packages,
+      moduleDefaultSource({ node: callee, scope, adapter, path, getBinding }),
+      adapter.packages,
     )),
   });
   if (!pairing?.callee) return null;
@@ -3533,8 +3688,12 @@ export function callYieldedContainer(hop, options = {}) {
   // which every reader of the yielded container keeps running in place
   const yielded = resolved && calleeYieldedContainer(resolved.node, { unwrap: unwrapExpressionChain });
   return yielded ? {
-    ...yielded, args: resolved.args, argsUnknown: resolved.argsUnknown,
-    callee: resolved.node, scope: resolved.ctx.scope, seen: resolved.seen,
+    ...yielded,
+    args: resolved.args,
+    argsUnknown: resolved.argsUnknown,
+    callee: resolved.node,
+    scope: resolved.ctx.scope,
+    seen: resolved.seen,
   } : null;
 }
 
@@ -3578,7 +3737,15 @@ export function pairedYieldedContainer(hop, options = {}) {
 // `nested` - the level hooks a consumer pairing every level asks (`pairedSlotValues`) - reaches the
 // literal's own levels too.
 function callInitSlotValues({
-  pattern, init, name, scope, adapter, path, seen = new Set(), resolveKey: keyResolver = null, nested = null,
+  pattern,
+  init,
+  name,
+  scope,
+  adapter,
+  path,
+  seen = new Set(),
+  resolveKey: keyResolver = null,
+  nested = null,
 }) {
   const paired = callPairingSources({ init, scope, adapter, path, seen });
   if (!paired) return null;
@@ -3635,7 +3802,9 @@ function callPairingSources({ init, scope, adapter, path, seen }) {
   }
   const proven = yielded ?? returned;
   const sources = (proven ? [proven] : returnSink).map(source => ({
-    literal: unwrapExpressionChain(source.literal ?? source.node), scope: source.scope ?? source.ctx.scope, seen: source.seen,
+    literal: unwrapExpressionChain(source.literal ?? source.node),
+    scope: source.scope ?? source.ctx.scope,
+    seen: source.seen,
   })).filter(({ literal }) => literal?.type === 'ObjectExpression' || literal?.type === 'ArrayExpression');
   return sources.length
     ? { sources, paramArgs: yielded?.paramArgs, argumentScope: hop.ctx.scope, proven, held: followed.node !== initNode } : null;
@@ -3677,7 +3846,15 @@ function pairSlotValues({ pattern, init, name, ctx, seen }) {
   }
   const nested = { pairedSources: levelSources, valueScopes };
   const called = callInitSlotValues({
-    pattern, init, name, scope: ctx.scope, adapter: ctx.adapter, path: ctx.path, seen, resolveKey: ctx.resolveKey ?? null, nested,
+    pattern,
+    init,
+    name,
+    scope: ctx.scope,
+    adapter: ctx.adapter,
+    path: ctx.path,
+    seen,
+    resolveKey: ctx.resolveKey ?? null,
+    nested,
   });
   return {
     called,
@@ -3705,8 +3882,13 @@ export function callYieldedLiteral(hop, { allowUninitializedCallee = false } = {
   const returned = inlineCallReturnExpression(callHop, { rejectConditional, allowUninitializedCallee });
   const literal = returned && unwrapExpressionChain(returned.node);
   return literal && !(invocationNode(literal) && hop.ctx.adapter.method === 'usage-pure')
-    ? { literal, scope: returned.ctx.scope, seen: returned.seen, paramArgs: null,
-      fresh: returned.fromBody && unwrapRuntimeExpr(returned.node) === literal } : null;
+    ? {
+      literal,
+      scope: returned.ctx.scope,
+      seen: returned.seen,
+      paramArgs: null,
+      fresh: returned.fromBody && unwrapRuntimeExpr(returned.node) === literal,
+    } : null;
 }
 
 // what a slot of that literal holds for a reader (`paramArgs` from `pairedYieldedContainer`): the call's
@@ -3817,7 +3999,13 @@ export function resolveInlineCalleeFunction(hop, {
       ? unwrapTransparentSeq(write.right) : null;
     // a PATTERN-bound name holds the slot its declarator pairs (`const { make } = o`)
     const bound = write ? null : patternBoundCallee({
-      binding, name, hop, scope: hopScope, readPath: lookupPath, readNode: anchor, initAvailable,
+      binding,
+      name,
+      hop,
+      scope: hopScope,
+      readPath: lookupPath,
+      readNode: anchor,
+      initAvailable,
     });
     if (bound?.declined) declinedSink?.push(hop.node);
     if (bound?.declined || bound?.open) return { done: null };
@@ -3873,7 +4061,10 @@ export function resolveInlineCalleeFunction(hop, {
     // Mutation census admits conditional initialization, but a definitely earlier read or
     // alias capture cannot observe that initializer and still declines.
     if (initNode && !initAvailable({
-      declaratorNode: bindingDeclaratorNode(binding), usagePath: lookupPath, usageNode: anchor, kind: binding.kind,
+      declaratorNode: bindingDeclaratorNode(binding),
+      usagePath: lookupPath,
+      usageNode: anchor,
+      kind: binding.kind,
     })) {
       declinedSink?.push(hop.node);
       return null;
@@ -3936,10 +4127,16 @@ function patternBoundCallee({ binding, name, hop, scope, readPath, readNode, ini
   if (!declarator?.init) return null;
   const ctx = { scope: aliasDeclScope(binding, scope), adapter: hop.ctx.adapter, path: readPath, resolveKey };
   if (patternSlotWritten({
-    pattern: declarator.id, init: declarator.init, name, ctx: { ...ctx, path: bindingDeclarationPath(binding) ?? readPath },
+    pattern: declarator.id,
+    init: declarator.init,
+    name,
+    ctx: { ...ctx, path: bindingDeclarationPath(binding) ?? readPath },
   })) return { open: true };
-  const paired = withBindingLookupGuard(declarator, name,
-    () => certainPairedSlotValue({ pattern: declarator.id, init: declarator.init, name, ctx }));
+  const paired = withBindingLookupGuard(
+    declarator,
+    name,
+    () => certainPairedSlotValue({ pattern: declarator.id, init: declarator.init, name, ctx }),
+  );
   const method = !paired && patternMethodSlot(declarator, name, { ...hop.ctx, scope, path: readPath });
   if (!paired && !method) return null;
   if (!initAvailable({ declaratorNode: declarator, usagePath: readPath, usageNode: readNode, kind: binding.kind })) {
@@ -4001,7 +4198,10 @@ const conditionallyProvenCallees = new WeakSet();
 // Body returns carry the callee's advanced `seen`; argument returns fork the call site's set.
 // The caller's own set stays unmutated.
 export function inlineCallReturnExpression(hop, {
-  rejectConditional = false, allowMutatingForwarder = false, returnSink = null, allowUninitializedCallee = false,
+  rejectConditional = false,
+  allowMutatingForwarder = false,
+  returnSink = null,
+  allowUninitializedCallee = false,
 } = {}) {
   const resolved = resolveInlineCalleeFunction(hop, { allowIdentityParam: true, rejectConditional, allowUninitializedCallee });
   if (!resolved) return null;
@@ -4064,9 +4264,12 @@ export function inlineCallReturnExpression(hop, {
     // answered nothing at all (`pick(pick(Array)).from` lost its polyfill on both methods); what
     // ends this descent is the finite tree, since every step moves strictly inward
     let source;
-    if (param.type === 'AssignmentPattern' && !argumentOverridesSlot(resolved.args, argIndex,
+    if (param.type === 'AssignmentPattern' && !argumentOverridesSlot(
+      resolved.args,
+      argIndex,
       read => !!hop.ctx.adapter.getBinding({ scope: hop.ctx.scope, name: 'undefined', path: hop.ctx.path, read }),
-      hop.ctx.adapter.isMutatedStaticSlot ?? hop.ctx.adapter.isMutatedStatic)) {
+      hop.ctx.adapter.isMutatedStaticSlot ?? hop.ctx.adapter.isMutatedStatic,
+    )) {
       const names = collectParamBindingNames(callee.params);
       if (!names || identifierReferencedInSubtree(param.right, names)
         || identifierReferencedInSubtree(param.right, 'arguments')) return null;
@@ -4165,7 +4368,10 @@ function awaitedValueNoThenable(call, ctx) {
     return value.properties.every(prop => prop.type !== 'SpreadElement' && !THENABLE_KEYS.has(foldedPropertyKeyName(prop)));
   }
   const name = !!value && resolveObjectName({
-    objectNode: value, scope: followed.ctx.scope, adapter: ctx.adapter, path: ctx.path,
+    objectNode: value,
+    scope: followed.ctx.scope,
+    adapter: ctx.adapter,
+    path: ctx.path,
   });
   if (POSSIBLE_GLOBAL_OBJECTS.has(name)) return !ctx.adapter?.isMutatedStaticSlot?.('globalThis', 'then');
   return !!name && isKnownStaticGlobal(name, ctx.adapter)
@@ -4566,7 +4772,12 @@ export function planKeptSequenceTail(node, ctx) {
 // `readThrough` is the caller's own position fact: a member reads the memoized value on (see the plan),
 // `readerKey` that member's key
 export function composableNavGuardPlan(navNode, {
-  scope, adapter, path, resolvePure, readThrough = false, readerKey = null,
+  scope,
+  adapter,
+  path,
+  resolvePure,
+  readThrough = false,
+  readerKey = null,
 }) {
   if (!adapter || !scope || !resolvePure) return null;
   // Composition moves the reader into the live branch. A sealed plain read owns
@@ -4647,7 +4858,13 @@ function lastGuardEarningHopIdx(hops, { collapseIdx, path, resolvePure, rootIsPr
 // wrote is load-bearing. what a computed key spells is not part of the question: the hop is named by
 // the canon like any other. Effectful keys never enter the collapse plan.
 function foldReadThroughRealmHops(hops, {
-  adapter, resolvePure, keptProbe = null, storedProbe = null, storedValue = null, keepTerminal = true, path = null,
+  adapter,
+  resolvePure,
+  keptProbe = null,
+  storedProbe = null,
+  storedValue = null,
+  keepTerminal = true,
+  path = null,
 }) {
   let overPure = false;
   return hops.filter((hop, index) => {
@@ -4684,9 +4901,17 @@ function foldReadThroughRealmHops(hops, {
 // past the probe every hop names the realm the probe read
 // eslint-disable-next-line max-statements -- the descent, the root proof and the per-hop verdicts of one plan
 export function planProvenNavGuardCollapse({
-  rootNode, scope, adapter, path, resolvePure, allowSequenceRoot = false,
-  throughKeptAssign = false, descendSequenceTail = false, storedValueSequenceTail = false,
-  allowUndefinableRoot = false, readThrough = false,
+  rootNode,
+  scope,
+  adapter,
+  path,
+  resolvePure,
+  allowSequenceRoot = false,
+  throughKeptAssign = false,
+  descendSequenceTail = false,
+  storedValueSequenceTail = false,
+  allowUndefinableRoot = false,
+  readThrough = false,
 }) {
   let core = unwrapTransparentSeq(rootNode);
   const dug = digChainAssignSteps(core);
@@ -4813,9 +5038,10 @@ export function planProvenNavGuardCollapse({
       || (isMemberAccessNode(path?.node) && nodeRangeContains(path.node, topAssign)));
   // A root guard already protects the backed claim. Its continuation folds the
   // same realm hops as the claim-tail planner; a kept mutation probe still wins.
-  hops.splice(0, hops.length, ...foldReadThroughRealmHops(hops,
-    { adapter, resolvePure, keptProbe, storedProbe, storedValue,
-      keepTerminal: !consumedStore && !readThrough && !rootUndefinable, path }));
+  hops.splice(0, hops.length, ...foldReadThroughRealmHops(
+    hops,
+    { adapter, resolvePure, keptProbe, storedProbe, storedValue, keepTerminal: !consumedStore && !readThrough && !rootUndefinable, path },
+  ));
   let collapseIdx = -1;
   // the winning entry travels with the plan: every renderer needs exactly this resolution, and
   // re-asking it there also carried a `!pure` bail that the plan's own existence rules out
@@ -4832,8 +5058,10 @@ export function planProvenNavGuardCollapse({
     if (leafPure) collapseIdx = hops.length - 1;
   }
   if (collapseIdx === -1) return null;
-  const lastUnresolvableIdx = lastGuardEarningHopIdx(hops,
-    { collapseIdx, path, resolvePure, rootIsProbe: rootUndefinable, keptProbe, storedValue, storedProbe });
+  const lastUnresolvableIdx = lastGuardEarningHopIdx(
+    hops,
+    { collapseIdx, path, resolvePure, rootIsProbe: rootUndefinable, keptProbe, storedValue, storedProbe },
+  );
   // per-hop `?.` verdict for the TAIL, the spelling both emitters read off the plan: an optional
   // is load-bearing only over a value that can short-circuit, and above the collapse that value
   // starts as the always-defined ponyfill leaf (`_self.window?.global`). the KEPT prefix's own
@@ -4868,9 +5096,16 @@ export function planProvenNavGuardCollapse({
     // the claim's side effects must skip it, or the source's single store runs twice - and a raw
     // replay spells it unpolyfilled (`w = globalThis`), a bare global in usage-pure output
     rootAssign: chainAssign ?? null,
-    topAssign, topAssignSteps, hops, collapseIdx, lastUnresolvableIdx,
+    topAssign,
+    topAssignSteps,
+    hops,
+    collapseIdx,
+    lastUnresolvableIdx,
     seqAroundPrefix,
-    leafName: hops[collapseIdx].name, leafPure, rootValueNode: seqRootNode ?? n, seqRoot: !!seqRootNode,
+    leafName: hops[collapseIdx].name,
+    leafPure,
+    rootValueNode: seqRootNode ?? n,
+    seqRoot: !!seqRootNode,
     // the root itself can be absent (an alias holding a probe, a bare probe name): the render owes a
     // test on it, ahead of whatever the hops fold to
     rootUndefinable,
@@ -4883,11 +5118,13 @@ export function planProvenNavGuardCollapse({
     // the proven root identifier and its resolved global name: an IDENT root's own node (a
     // call root's inlined identifier lives off-span inside the callee and is not this), so a
     // piecewise render can substitute the root inside a kept source slice
-    rootId: identRoot, rootName,
+    rootId: identRoot,
+    rootName,
     call: identRoot ? null : call,
     // the resolve context travels with the plan: a render re-asks the shared vestigial-`?.`
     // verdict about the kept prefix (a CLONE of it, so node identity cannot carry it)
-    ctx: aliasCtx, resolvePure,
+    ctx: aliasCtx,
+    resolvePure,
     // an effect-bearing CALL root the render re-emits (nested: inside the prefix test;
     // sequence: as the kept prefix) - it runs exactly ONCE there, so every other SE channel
     // (a discard harvest, a claim side-effect replay) must not re-run it
@@ -4899,8 +5136,7 @@ export function planProvenNavGuardCollapse({
     valueFormSpells: planValueFormSpells(valueFormShape),
     storedValueSpells: planValueFormSpells(valueFormShape)
       && !!topAssignSteps.at(-1)?.right
-      && !navValueCanShortCircuit(topAssignSteps.at(-1).right, resolvePure, { scope, adapter, path },
-        { observableRead: true }),
+      && !navValueCanShortCircuit(topAssignSteps.at(-1).right, resolvePure, { scope, adapter, path }, { observableRead: true }),
   };
 }
 
@@ -5221,7 +5457,8 @@ function followKeyIdentifier({ node, seen, scope, adapter, path, usageNode, requ
     // Initialization needs the key's own read position, even inside a rebuilt member.
     // Reaching writes below keep the live path's phase, including early class keys.
     if (adapter.method === 'usage-pure' && !initializerReachesRead({
-      adapter, requireInitialized,
+      adapter,
+      requireInitialized,
       binding: entry.binding,
       declaratorNode: bindingDeclaratorNode(entry.binding),
       usagePath: path,
@@ -5254,7 +5491,11 @@ function followKeyIdentifier({ node, seen, scope, adapter, path, usageNode, requ
 function iteratorOrFallbackKey({ binding, name, scope, adapter, path, usageNode, seen }) {
   if (identifierDeclaratorInit(binding) || !bindingWrittenBeforeUsage({ binding, usagePath: path, usageNode, adapter })) return false;
   const { nodes, complete } = reassignmentValueEnumeration({
-    binding, usagePath: path, name, ctx: { scope, adapter, path, resolveKey }, usageNode,
+    binding,
+    usagePath: path,
+    name,
+    ctx: { scope, adapter, path, resolveKey },
+    usageNode,
   });
   if (!complete) return false;
   let symbol = false;
@@ -5274,7 +5515,12 @@ function iteratorOrFallbackKey({ binding, name, scope, adapter, path, usageNode,
 // evaluation runs code bails under `bailOnSideEffectKey`. A moved key requests `requireInitialized`
 // as well: deferred reads then need their initializer before the actual invocation, not just a hint.
 export function resolveKey({
-  node, computed, scope, adapter, seen, path,
+  node,
+  computed,
+  scope,
+  adapter,
+  seen,
+  path,
   depth = 0,
   bailOnSideEffectKey = false,
   usageNode = null,
@@ -5295,7 +5541,17 @@ export function resolveKey({
       if (node === KEY_SIDE_EFFECT_BAIL) return null;
       const operand = decidedKeyOperand(node, { scope, adapter, path, seen, depth });
       if (!operand && node?.type === 'ConditionalExpression') return agreeingKey(node, {
-        scope, adapter, path, seen, depth, bailOnSideEffectKey, usageNode, resolveStaticKey, keepsKeyNode, requireInitialized, plusOperand,
+        scope,
+        adapter,
+        path,
+        seen,
+        depth,
+        bailOnSideEffectKey,
+        usageNode,
+        resolveStaticKey,
+        keepsKeyNode,
+        requireInitialized,
+        plusOperand,
       })?.key ?? null;
       if (operand) {
         node = operand;
@@ -5327,7 +5583,13 @@ export function resolveKey({
           // trip the cycle guard after the first interpolation mutates a shared Set.
           // mirrors the fork pattern in the BinaryExpression `+` branch below
           const part = resolveKey({
-            scope, adapter, path, resolveStaticKey, usageNode, bailOnSideEffectKey, requireInitialized,
+            scope,
+            adapter,
+            path,
+            resolveStaticKey,
+            usageNode,
+            bailOnSideEffectKey,
+            requireInitialized,
             node: node.expressions[i],
             computed: true,
             seen: new Set(seen),
@@ -5355,14 +5617,28 @@ export function resolveKey({
       // fork `seen` per branch so `a + a` (same binding both sides) doesn't mis-trigger the
       // cycle guard on the right branch after the left added `a` to the shared Set
       const left = resolveKey({
-        scope, adapter, path, resolveStaticKey, usageNode, bailOnSideEffectKey, requireInitialized, plusOperand: true,
+        scope,
+        adapter,
+        path,
+        resolveStaticKey,
+        usageNode,
+        bailOnSideEffectKey,
+        requireInitialized,
+        plusOperand: true,
         node: node.left,
         computed: true,
         seen: new Set(seen),
         depth: depth + 1,
       });
       const right = resolveKey({
-        scope, adapter, path, resolveStaticKey, usageNode, bailOnSideEffectKey, requireInitialized, plusOperand: true,
+        scope,
+        adapter,
+        path,
+        resolveStaticKey,
+        usageNode,
+        bailOnSideEffectKey,
+        requireInitialized,
+        plusOperand: true,
         node: node.right,
         computed: true,
         seen: new Set(seen),
@@ -5387,7 +5663,13 @@ export function resolveKey({
     if (computed && (node.type === 'MemberExpression' || node.type === 'OptionalMemberExpression')
       && asSymbolRef({ node: node.object, scope, adapter, seen: new Set(seen), path })) {
       const name = resolveKey({
-        scope, adapter, path, resolveStaticKey, usageNode, bailOnSideEffectKey, requireInitialized,
+        scope,
+        adapter,
+        path,
+        resolveStaticKey,
+        usageNode,
+        bailOnSideEffectKey,
+        requireInitialized,
         node: node.property,
         computed: node.computed,
         seen: new Set(seen),
@@ -5478,8 +5760,10 @@ function resolvesToGlobalSymbol({ node, scope, adapter, seen, path, preserveSour
     const selected = decidedSelectionValue(node, { scope, adapter, path });
     const values = selected !== node ? [selected]
       : node.type === 'ConditionalExpression' ? [node.consequent, node.alternate] : [];
-    return values.length > 0 && values.every(value => withinAliasWalkBudget(asSymbolRef,
-      { node: peelReceiverSequenceTail(value), scope, adapter, seen: new Set(seen), path, preserveSourceReads }));
+    return values.length > 0 && values.every(value => withinAliasWalkBudget(
+      asSymbolRef,
+      { node: peelReceiverSequenceTail(value), scope, adapter, seen: new Set(seen), path, preserveSourceReads },
+    ));
   }
   if (node.type === 'Identifier') {
     if (node.name === 'Symbol') return !adapter.hasBinding({ scope, name: 'Symbol', path, read: node });
@@ -5612,8 +5896,16 @@ function proxyNavSpellsClaimPure({ navigated }) {
 // patch, whereas an ordinary patched global can also stand below the deleted leaf.
 // Native bindings supply write/delete facts for their live cursor, never a fold verdict.
 export function proxyCollapseConsumer({
-  node, source = node, host, writeTarget = false, deleted = false, deleteAbove = false,
-  keptWrite = null, hasKeptTail = false, deadOptional = false, storeHoldsProbe = false,
+  node,
+  source = node,
+  host,
+  writeTarget = false,
+  deleted = false,
+  deleteAbove = false,
+  keptWrite = null,
+  hasKeptTail = false,
+  deadOptional = false,
+  storeHoldsProbe = false,
   keyName = isMemberAccessNode(host) ? realmHopKeyName(host) : null,
 }, { adapter, resolvePure }) {
   const member = isMemberAccessNode(host) && host.object === node;
@@ -5680,11 +5972,18 @@ export function planOuterCollapseValue(outer, collapsed, claim, ctx, facts) {
   let mutatedGuards;
   // The inward collapse already proved the realm root, including a call that returns it.
   const deadOptional = facts.allowOptional || (!(mutatedGuards = facts.mutatedGuards)
-    && !proxyReceiverValueCanBeUndefined(target.node, resolvePure, ctx,
-      { throughChainAssign: true, observableRead: consumer.writeTarget || consumer.deleteAbove }));
+    && !proxyReceiverValueCanBeUndefined(
+      target.node,
+      resolvePure,
+      ctx,
+      { throughChainAssign: true, observableRead: consumer.writeTarget || consumer.deleteAbove },
+    ));
   const source = { ...consumer, keptWrite: collapsed.keptWrite ?? writeStep, hasKeptTail: !!keptTail.length };
-  const navigation = proxyCollapseConsumer({ ...source, deadOptional,
-    storeHoldsProbe: !!collapsed.keptWrite && !collapsed.writeStoreSpellable }, ctx);
+  const navigation = proxyCollapseConsumer({
+    ...source,
+    deadOptional,
+    storeHoldsProbe: !!collapsed.keptWrite && !collapsed.writeStoreSpellable,
+  }, ctx);
   const sealedDeleteValue = facts.sealed && facts.deletedAbove && !facts.deleteFold;
   const navigated = navigation.navigated && !sealedDeleteValue;
   const { mutatedAbove } = navigation;
@@ -5702,20 +6001,28 @@ export function planOuterCollapseValue(outer, collapsed, claim, ctx, facts) {
     const base = proxyCollapseBase({ aliasRoot: !collapsed.effects?.length && collapsed.aliasRoot, rootPure: outerPure });
     if (!inPlace && !base.alias && !base.pure) return { kind: 'decline' };
     return {
-      kind: inPlace ? 'write-in-place' : 'write', base, write: writeStep, tail: keptTail,
-      innerTail: innerKeptTail, prefix: seqPrefixEffects,
-      innerPure: { entry: collapsed.valueEntry ?? collapsed.entry ?? claim.entry,
-        hintName: collapsed.valueHintName ?? collapsed.hintName ?? claim.hintName },
+      kind: inPlace ? 'write-in-place' : 'write',
+      base,
+      write: writeStep,
+      tail: keptTail,
+      innerTail: innerKeptTail,
+      prefix: seqPrefixEffects,
+      innerPure: {
+        entry: collapsed.valueEntry ?? collapsed.entry ?? claim.entry,
+        hintName: collapsed.valueHintName ?? collapsed.hintName ?? claim.hintName,
+      },
       storedEffects: [...valueEffects, ...collapsed.effects ?? []],
-      readsOffWrite: tail.readsOffWrite, valuePosition, optional: !!target.node.optional,
+      readsOffWrite: tail.readsOffWrite,
+      valuePosition,
+      optional: !!target.node.optional,
     };
   }
   if (navigated && collapsed.keptWrite && !collapsed.writeStoreSpellable) {
     const earlyReadReceiver = (navigation.writeThrough && !facts.deletedAbove
       || consumer.host?.computed && memberKeyName(consumer.host) === null) ? target.node : null;
     return {
-      kind: 'store', base: proxyCollapseBase({ keptStore: collapsed.keptWrite,
-        earlyReadReceiver, aliasCtx: ctx }),
+      kind: 'store',
+      base: proxyCollapseBase({ keptStore: collapsed.keptWrite, earlyReadReceiver, aliasCtx: ctx }),
       prefix: collapsed.effects.slice(0, collapsed.effects.indexOf(collapsed.keptWrite)),
       optional: storeReadHopOptional(target.node),
     };
@@ -5728,10 +6035,18 @@ export function planOuterCollapseValue(outer, collapsed, claim, ctx, facts) {
   const deleted = !!collapsed.entry && !storedUserAssignmentOf(ctx.path) && facts.deleteFold;
   const effects = [...seqPrefixEffects, ...collapsed.effects];
   return {
-    kind: 'value', base: proxyCollapseBase({ aliasRoot: collapsed.aliasRoot, sourceValue,
-      claimPure: claim, rootPure: collapsed, keepClaim: (valuePosition || mutatedAbove) && !forced && !deleted }),
+    kind: 'value',
+    base: proxyCollapseBase({
+      aliasRoot: collapsed.aliasRoot,
+      sourceValue,
+      claimPure: claim,
+      rootPure: collapsed,
+      keepClaim: (valuePosition || mutatedAbove) && !forced && !deleted,
+    }),
     prefix: navigated ? observablePrefixElements(effects, ctx) : effects,
-    tail: valuePosition ? keptTail : [], valuePosition, deadOptional,
+    tail: valuePosition ? keptTail : [],
+    valuePosition,
+    deadOptional,
     swallowDeadSequence: navigated,
   };
 }
@@ -5968,7 +6283,9 @@ function partitionEffectsAtProbe(effects, navStart) {
 // position belong to this read; deferred consumers capture the guard before rewriting, retain
 // the live effectsHost for child claims, and never cache the answer across source mutations.
 function sealedClaimProbePlan(source, resolvePure, aliasCtx, {
-  preserveRead = false, allowStoreHolder = false, retainPassthrough = false,
+  preserveRead = false,
+  allowStoreHolder = false,
+  retainPassthrough = false,
 } = {}) {
   const sourceValue = peelTransparentExpr(source);
   // A fallback changes the bound value, but its left read always runs, including its throw.
@@ -5987,12 +6304,12 @@ function sealedClaimProbePlan(source, resolvePure, aliasCtx, {
   // boundaries: that claim's value does not discharge a throwing read through an inner seal.
   for (let boundary = outerBoundary; boundary; boundary = sealedChainBoundary(boundary.inner)) {
     const key = realmHopKeyName(boundary.member, aliasCtx, {
-      allowSideEffectKeys: true, keepsKeyNode: true,
+      allowSideEffectKeys: true,
+      keepsKeyNode: true,
     });
     const stored = peelChainAssignment(peelReceiverSequenceTail(boundary.inner));
     const value = stored.outer ? peelChainRootValue(stored.value) : boundary.inner;
-    if (key === null || !proxyReceiverValueCanBeUndefined(value,
-      resolvePure, aliasCtx, { throughChainAssign: true })) continue;
+    if (key === null || !proxyReceiverValueCanBeUndefined(value, resolvePure, aliasCtx, { throughChainAssign: true })) continue;
     // An erased computed read evaluates its original key before throwing on an
     // absent receiver. The probe owns that key, including its live child claims.
     const keyNode = boundary.member.computed ? boundary.member.property : null;
@@ -6006,8 +6323,12 @@ function sealedClaimProbePlan(source, resolvePure, aliasCtx, {
       continue;
     }
     const navPlan = !preserveRead && planProvenNavGuardCollapse({
-      rootNode: boundary.inner, ...aliasCtx, resolvePure,
-      throughKeptAssign: true, allowSequenceRoot: true, descendSequenceTail: true,
+      rootNode: boundary.inner,
+      ...aliasCtx,
+      resolvePure,
+      throughKeptAssign: true,
+      allowSequenceRoot: true,
+      descendSequenceTail: true,
     });
     if (navPlan && !navPlan.topAssign && navPlan.kind === 'nested' && navPlan.leafPure) {
       return { ...facts, kind: 'nav', navPlan };
@@ -6020,7 +6341,10 @@ function sealedClaimProbePlan(source, resolvePure, aliasCtx, {
       continue;
     }
     return {
-      ...facts, kind: 'leaf', navPlan: navPlan || null, leafPlan,
+      ...facts,
+      kind: 'leaf',
+      navPlan: navPlan || null,
+      leafPlan,
       guardEffects: discardRescueNodes({ node: leafPlan.guardObject, ...aliasCtx }),
       foldLeafOntoBase: !preserveRead && !!leafPlan.foldLeafOntoBase,
     };
@@ -6136,8 +6460,7 @@ export function navGuardSourcePlan(guard, resolvePure, ctx) {
   let root = guard;
   const rehang = [];
   function planFor(node) {
-    return planProvenNavGuardCollapse({ rootNode: node, ...ctx, resolvePure,
-      allowSequenceRoot: true, descendSequenceTail: true });
+    return planProvenNavGuardCollapse({ rootNode: node, ...ctx, resolvePure, allowSequenceRoot: true, descendSequenceTail: true });
   }
   const sealedRead = chainReadsThroughSeal(guard, resolvePure, ctx);
   let plan = !sealedRead && planFor(root);
@@ -6152,8 +6475,11 @@ export function navGuardSourcePlan(guard, resolvePure, ctx) {
   if (plan.rootEffectCall && inlineCallHasObservableEffects({ callNode: plan.rootEffectCall, ...ctx })) {
     prefix.push(plan.rootEffectCall);
   }
-  return { pure: plan.leafPure, prefix: prefix.map(node => claimProbeSourceSlot(node, resolvePure, ctx)),
-    tail: [...plan.hops.slice(plan.collapseIdx + 1), ...rehang] };
+  return {
+    pure: plan.leafPure,
+    prefix: prefix.map(node => claimProbeSourceSlot(node, resolvePure, ctx)),
+    tail: [...plan.hops.slice(plan.collapseIdx + 1), ...rehang],
+  };
 }
 
 // Rendering facts for ordinary claims and receiver rebases. Pattern/deferred consumers keep
@@ -6200,7 +6526,8 @@ export function effectfulClaimReadProbe(node, effects, resolvePure, ctx) {
 // lets the residual planner remove them without scanning a rendered clone.
 function retainedSourceProbe(kind, source, read, resolvePure, ctx) {
   return {
-    kind, source,
+    kind,
+    source,
     test: { source: claimProbeSourceSlot(read, resolvePure, ctx) },
     retained: [read],
     consumed: [],
@@ -6323,10 +6650,17 @@ export function discardedInitProbePlan(initNode, resolvePure, aliasCtx) {
       aliasCtx,
     );
   }
-  const aliasProbe = aliasHeldClaimProbe(sealedChainBoundary(nav)?.member ?? nav,
-    resolvePure, aliasCtx, { allowStoreHolder: true });
-  return aliasProbe ? claimProbeRenderPlan({ kind: 'alias', source: initNode, aliasProbe,
-    navStart: aliasProbe.navStart }, resolvePure, aliasCtx) : null;
+  const aliasProbe = aliasHeldClaimProbe(sealedChainBoundary(nav)?.member ?? nav, resolvePure, aliasCtx, { allowStoreHolder: true });
+  return aliasProbe ? claimProbeRenderPlan(
+    {
+      kind: 'alias',
+      source: initNode,
+      aliasProbe,
+      navStart: aliasProbe.navStart,
+    },
+    resolvePure,
+    aliasCtx,
+  ) : null;
 }
 
 // The immediate pattern's discarded receiver: a sealed source read takes precedence over
@@ -6354,8 +6688,17 @@ export function destructureProbePlan(source, resolvePure, ctx, { mirror = false 
   const navPlan = planProvenNavGuardCollapse({ rootNode: source, ...ctx, resolvePure });
   if (navPlan) {
     if (navPlan.topAssign || navPlan.kind !== 'nested' || !navPlan.leafPure) return null;
-    return claimProbeRenderPlan({ kind: 'nav', source, navPlan, boundary: { inner: source },
-      navStart: discardedInitProbeNavStart(source) }, resolvePure, ctx);
+    return claimProbeRenderPlan(
+      {
+        kind: 'nav',
+        source,
+        navPlan,
+        boundary: { inner: source },
+        navStart: discardedInitProbeNavStart(source),
+      },
+      resolvePure,
+      ctx,
+    );
   }
   return discardedInitProbePlan(source, resolvePure, ctx);
 }
@@ -6453,7 +6796,7 @@ function proxyRunLeafPure(node, aliasCtx, resolvePure) {
 // names the realm's global whatever carries it
 function navProxyRooted(node, aliasCtx) {
   const { root } = descendToChainRoot(node, true);
-  if (root?.type === 'Identifier') return !!aliasCtx && !!isProxyGlobalIdentifierNode({ node: root, ...aliasCtx });
+  if (root?.type === 'Identifier') return !!aliasCtx && isProxyGlobalIdentifierNode({ node: root, ...aliasCtx });
   return isCallShape(root) && !!aliasCtx && !!inlineCallProxyGlobalRoot({ callNode: root, ...aliasCtx });
 }
 
@@ -6515,8 +6858,7 @@ export function storedGuardReadsThroughProbe(node, resolvePure, ctx) {
 // only whether the value can vanish takes the boolean above. Alias steps copy their context:
 // key its fields and guard contents, not that copy's identity. A cycle-cut answer is not a fact
 // about the node, and none of these answers outlives the read-only question or traversal.
-export function navShortCircuitSource(navNode, resolvePure, aliasCtx = null,
-  { throughChainAssign = false, observableRead = false } = {}) {
+export function navShortCircuitSource(navNode, resolvePure, aliasCtx = null, { throughChainAssign = false, observableRead = false } = {}) {
   const core = unwrapRuntimeExpr(peelReceiverSequenceTail(navNode));
   if (!isMemberAccessNode(core)) return null;
   return withCanonQuestion(() => {
@@ -6562,9 +6904,13 @@ function walkNavShortCircuitSource(cur, resolvePure, aliasCtx, throughChainAssig
     // tests the stored `_self.window` - folded, the store held the realm where native holds undefined)
     // ... or an alias HOLDING a value that can be absent (`const w = globalThis.window;
     // w?.Array` short-circuits like the value it hides)
-      : proxyReceiverValueCanBeUndefined(throughChainAssign
-        ? peelChainAssignment(object).value ?? object : object, resolvePure, aliasCtx,
-      { throughChainAssign, observableRead: observableRead || (throughChainAssign && !!peelChainAssignment(object).outer) })
+      : proxyReceiverValueCanBeUndefined(
+        throughChainAssign
+          ? peelChainAssignment(object).value ?? object : object,
+        resolvePure,
+        aliasCtx,
+        { throughChainAssign, observableRead: observableRead || (throughChainAssign && !!peelChainAssignment(object).outer) },
+      )
         || (object?.type === 'Identifier'
           && aliasHeldValueCanBeUndefined(object, resolvePure, aliasCtx)))) source = object;
     // a PARENTHESIZED layer (source parens or a paren'd cast - `(nav).X`, `(nav as any).X`) stops
@@ -6591,8 +6937,12 @@ function walkNavShortCircuitSource(cur, resolvePure, aliasCtx, throughChainAssig
 // an Identifier resolves through the alias walk (`undefinableProxyRootValue` - an alias
 // HOLDING a probe/nav is as undefinable as the nav); other shapes (opaque calls, ...) stay
 // with each caller's own arm - pass only nav/Identifier cores here
-export function proxyReceiverValueCanBeUndefined(node, resolvePure, aliasCtx = null,
-  { throughChainAssign = false, observableRead = false } = {}) {
+export function proxyReceiverValueCanBeUndefined(
+  node,
+  resolvePure,
+  aliasCtx = null,
+  { throughChainAssign = false, observableRead = false } = {},
+) {
   const core = unwrapRuntimeExpr(peelReceiverSequenceTail(node));
   if (core?.type !== 'MemberExpression' && core?.type !== 'OptionalMemberExpression') {
     if (isCallShape(core) && core.optional) return callYieldCanBeUndefined(core, aliasCtx, resolvePure);
@@ -6723,7 +7073,10 @@ export function callYieldCanBeUndefined(callNode, aliasCtx, resolvePure) {
 // A dispatch result is not navigation. A nav collapse additionally stops at the next live
 // guard once a retained hop has made its leaf undefinable. Each planner belongs to one climb.
 export function createGuardTailPlanner({
-  alwaysDefined = false, navAlternate = false, navCollapse = false, preserveOptionalHops = false,
+  alwaysDefined = false,
+  navAlternate = false,
+  navCollapse = false,
+  preserveOptionalHops = false,
 } = {}) {
   let absorbed = false;
   let adjacent = alwaysDefined;
@@ -6735,8 +7088,15 @@ export function createGuardTailPlanner({
   let inChain = false;
   let pulled = 0;
   return function planTailStep({
-    optional, isCall, realmHop = false, computed = false, property = null,
-    reader = null, readsMember = false, readsThrough = false, foreign = false,
+    optional,
+    isCall,
+    realmHop = false,
+    computed = false,
+    property = null,
+    reader = null,
+    readsMember = false,
+    readsThrough = false,
+    foreign = false,
   }) {
     if (foreign) return null;
     const sourceReadContinues = preserveOptionalHops && !optional && readsThrough
@@ -7160,14 +7520,29 @@ export function keptProxyTailPlan(write, tail, resolvePure, { navigated = true, 
 // and nothing in the source is mutated.
 export function createOuterCollapsePlanner({ allowOptional = false, resolvePure }) {
   const plan = {
-    seqPrefixEffects: [], valueEffects: [], keptTail: [], writeStep: null,
-    innerKeptTail: null, outerHopName: null, outerBacked: false,
+    seqPrefixEffects: [],
+    valueEffects: [],
+    keptTail: [],
+    writeStep: null,
+    innerKeptTail: null,
+    outerHopName: null,
+    outerBacked: false,
   };
   function canCrossWrite({ reader = null, optional = false, deadOptional = false, readerHop = false }) {
     return !plan.writeStep && readerHop && !isRenderedProbeRead(reader) && (!optional || allowOptional || deadOptional);
   }
-  function step({ kind, node, reader = null, keyName, optional = false, deadOptional = false, readerHop = false,
-    stored = false, prefixes = [], writeTarget = false }) {
+  function step({
+    kind,
+    node,
+    reader = null,
+    keyName,
+    optional = false,
+    deadOptional = false,
+    readerHop = false,
+    stored = false,
+    prefixes = [],
+    writeTarget = false,
+  }) {
     switch (kind) {
       case 'write':
         if (!canCrossWrite({ reader, optional, deadOptional, readerHop })) return false;
@@ -7294,7 +7669,8 @@ export function seBearingChainRootCall({ node, scope, adapter, path }) {
   // `inlineCallHasObservableEffects` answers the opposite question (may I INLINE this call), where
   // a callee it cannot reach simply means there is nothing to inline, so it answers "no effects"
   const callee = resolveInlineCalleeFunction(
-    { node: rootCall, seen: new Set(), ctx: { scope, adapter, path } }, { allowIdentityParam: true },
+    { node: rootCall, seen: new Set(), ctx: { scope, adapter, path } },
+    { allowIdentityParam: true },
   );
   if (!callee) return rootCall;
   return inlineCallHasObservableEffects({ callNode: rootCall, scope, adapter, path }) ? rootCall : null;
@@ -7331,7 +7707,11 @@ export function isSymbolSourcedKey({ node, scope, adapter, seen, path, depth = 0
     node = unwrapTransparentSeq(node);
     const operand = decidedKeyOperand(node, { scope, adapter, path, seen, depth });
     if (!operand && node?.type === 'ConditionalExpression') return agreeingKey(node, {
-      scope, adapter, path, seen, depth,
+      scope,
+      adapter,
+      path,
+      seen,
+      depth,
     })?.symbol ?? false;
     if (operand) {
       node = operand;
@@ -7361,7 +7741,13 @@ export function isSymbolSourcedKey({ node, scope, adapter, seen, path, depth = 0
       }
       if (node.computed) {
         const name = resolveKey({
-          node: node.property, computed: true, scope, adapter, seen: new Set(seen), path, depth: depth + 1,
+          node: node.property,
+          computed: true,
+          scope,
+          adapter,
+          seen: new Set(seen),
+          path,
+          depth: depth + 1,
         });
         if (name !== null) return symbolKeyToEntry(`Symbol.${ name }`) !== null;
       }

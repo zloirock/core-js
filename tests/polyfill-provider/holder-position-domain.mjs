@@ -136,12 +136,14 @@ const found = new Map();
 for (const { root, takes } of CORPUS) collectPositions(root, takes, found);
 // a corpus that suddenly yields almost nothing means the walk stopped finding fixtures, not that the
 // domain shrank - without this the whole suite would pass vacuously
-checkTruthy('the fixture corpus yields a position domain', found.size >= 25,
-  `expected at least 25 object-literal positions, found ${ found.size }`);
+checkTruthy(
+  'the fixture corpus yields a position domain',
+  found.size >= 25,
+  `expected at least 25 object-literal positions, found ${ found.size }`,
+);
 
 for (const [position, file] of [...found].sort()) {
-  checkTruthy(`${ position } is classified`, DOMAIN.has(position),
-    `unclassified position, first seen in ${ relative(resolve('..'), file) }`
+  checkTruthy(`${ position } is classified`, DOMAIN.has(position), `unclassified position, first seen in ${ relative(resolve('..'), file) }`
     + ' - decide it and add it to DOMAIN as consumes | forwards | hands-out | inspects | type-only');
 }
 
@@ -169,8 +171,11 @@ for (const source of [...POSITIONS.map(([, shape]) => shape.replace('@', LITERAL
   });
 }
 for (const position of found.keys().toArray().sort()) {
-  checkTruthy(`${ position } is exercised`, covered.has(position),
-    'the corpus puts an object literal here but no position probe does - add a probe for it');
+  checkTruthy(
+    `${ position } is exercised`,
+    covered.has(position),
+    'the corpus puts an object literal here but no position probe does - add a probe for it',
+  );
 }
 
 // --- Calling-convention convergence of `positionDisposition` ---
@@ -209,21 +214,27 @@ for (const position of found.keys().toArray().sort()) {
     const raw = inner();
     // convention A: raw node under an UNPEELED (wrapped) slot
     const wrappedSlotParent = makeParent(wrap(raw));
-    checkTruthy(`${ label }: raw node under a wrapped slot -> ${ expected }`,
+    checkTruthy(
+      `${ label }: raw node under a wrapped slot -> ${ expected }`,
       positionDisposition(wrappedSlotParent, raw, null) === expected,
-      `got ${ positionDisposition(wrappedSlotParent, raw, null) }`);
+      `got ${ positionDisposition(wrappedSlotParent, raw, null) }`,
+    );
     // convention B: the outermost WRAPPER handed as the node
     const wrapped = wrap(inner());
     const plainSlotParent = makeParent(wrapped);
-    checkTruthy(`${ label }: wrapper handed as the node -> ${ expected }`,
+    checkTruthy(
+      `${ label }: wrapper handed as the node -> ${ expected }`,
       positionDisposition(plainSlotParent, wrapped, null) === expected,
-      `got ${ positionDisposition(plainSlotParent, wrapped, null) }`);
+      `got ${ positionDisposition(plainSlotParent, wrapped, null) }`,
+    );
     // control: the unwrapped convention pair agrees too
     const bare = inner();
     const bareParent = makeParent(bare);
-    checkTruthy(`${ label }: bare pair -> ${ expected }`,
+    checkTruthy(
+      `${ label }: bare pair -> ${ expected }`,
       positionDisposition(bareParent, bare, null) === expected,
-      `got ${ positionDisposition(bareParent, bare, null) }`);
+      `got ${ positionDisposition(bareParent, bare, null) }`,
+    );
   }
 }
 

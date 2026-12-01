@@ -8,11 +8,18 @@ const { check, finish } = createChecker('external-requires');
 const request = '@core-js/pure/actual/array/at';
 const requires = [[request, true]];
 for (const [banner, loader] of [
-  ['', false], ['// const require = loader;', false], ['function nested() { const require = loader; }', false],
-  ['const require;', false], ['const require = loader;', true], ['function require(id) { return loader(id); }', true],
-  ['const { load: require } = host;', true], ['const [{ require }] = loaders;', true],
-  ['function f() { const { require } = host; }', false], ['const { require: other } = host;', false],
-  ['import require from "loader";', true], ['export const require = loader;', true],
+  ['', false],
+  ['// const require = loader;', false],
+  ['function nested() { const require = loader; }', false],
+  ['const require;', false],
+  ['const require = loader;', true],
+  ['function require(id) { return loader(id); }', true],
+  ['const { load: require } = host;', true],
+  ['const [{ require }] = loaders;', true],
+  ['function f() { const { require } = host; }', false],
+  ['const { require: other } = host;', false],
+  ['import require from "loader";', true],
+  ['export const require = loader;', true],
 ]) {
   let resolved = 0;
   const build = {
@@ -63,13 +70,16 @@ for (const host of ['vite', 'rolldown', 'webpack', 'rspack']) {
   const last = (post.transform.handler ?? post.transform).call(context, `${ first.code }\nmodule.exports = Array.from("a");`, id);
   Object.assign(info, last.meta);
   check(`${ host }/current require from each stage`, JSON.stringify(info.coreJSRequires), JSON.stringify([
-    ['@core-js/pure/actual/array/instance/at', true], ['@core-js/pure/actual/array/from', true],
+    ['@core-js/pure/actual/array/instance/at', true],
+    ['@core-js/pure/actual/array/from', true],
   ]));
 }
 
 for (const [format, platform, code, reject] of [
-  ['es', 'neutral', 'const r = 1;', true], ['cjs', 'neutral', '', false],
-  ['es', 'node', '', false], ['es', 'neutral', 'const require = loader;', false],
+  ['es', 'neutral', 'const r = 1;', true],
+  ['cjs', 'neutral', '', false],
+  ['es', 'node', '', false],
+  ['es', 'neutral', 'const require = loader;', false],
 ]) {
   const hooks = externalRequireHooks();
   hooks.options({ platform });

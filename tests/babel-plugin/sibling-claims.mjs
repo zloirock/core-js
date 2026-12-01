@@ -75,8 +75,11 @@ async function checkExitOrder(method) {
     const file = path.join(dir, `macro.${ extension }`);
     await fs.writeFile(file, code);
     for (const strip of [false, true]) {
-      check(`${ label }/strip ${ strip }`, await runInWorker(file, { strip, stripGlobals: [] }),
-        required || injected || !strip ? 'OK|{"x":3}|[]' : 'ERR|TypeError');
+      check(
+        `${ label }/strip ${ strip }`,
+        await runInWorker(file, { strip, stripGlobals: [] }),
+        required || injected || !strip ? 'OK|{"x":3}|[]' : 'ERR|TypeError',
+      );
     }
   }
 }
@@ -107,8 +110,11 @@ async function checkExposedStatic(method) {
     const { code } = await transformAsync(input, { ...config, plugins });
     check(`binding/${ method }/${ name }/import`, code.includes('from-entries'), name !== 'unchanged');
     await fs.writeFile(file, code);
-    check(`binding/${ method }/${ name }/stripped`, await runInWorker(file, { stripGlobals: [] }),
-      name === 'unchanged' ? 'OK|["local","local"]|[]' : 'OK|[{"x":3},"local"]|[]');
+    check(
+      `binding/${ method }/${ name }/stripped`,
+      await runInWorker(file, { stripGlobals: [] }),
+      name === 'unchanged' ? 'OK|["local","local"]|[]' : 'OK|[{"x":3},"local"]|[]',
+    );
   }
 }
 
@@ -138,7 +144,9 @@ async function checkRemovedShadows(method) {
     const separate = await transformAsync(input, { ...opts, plugins: [macro] });
     // Reuse the standalone plugin instance with a sibling, in both orders.
     for (const [order, source, plugins] of [
-      ['separate', separate.code, [corejs]], ['before', input, [macro, corejs]], ['after', input, [corejs, macro]],
+      ['separate', separate.code, [corejs]],
+      ['before', input, [macro, corejs]],
+      ['after', input, [corejs, macro]],
     ]) {
       const { code } = await transformAsync(source, { ...opts, plugins });
       const imported = name === 'enum'
@@ -159,8 +167,11 @@ async function checkRemovedShadows(method) {
   const file = path.join(dir, 'lowered-read.mjs');
   const { code } = await transformAsync(source, { ...config, parserOpts: { plugins: ['typescript'] }, plugins: [corejs, macro, ...lower] });
   await fs.writeFile(file, code);
-  check(`removed/${ method }/unrelated-lowered-default`, await runInWorker(file, { stripGlobals: [] }),
-    method === 'usage-pure' ? 'OK|[[7],"string"]|["default"]' : 'OK|[[7],"function"]|[]');
+  check(
+    `removed/${ method }/unrelated-lowered-default`,
+    await runInWorker(file, { stripGlobals: [] }),
+    method === 'usage-pure' ? 'OK|[[7],"string"]|["default"]' : 'OK|[[7],"function"]|[]',
+  );
   if (method === 'usage-global') {
     const union = `
       function read(which) { var Map, Object; return which ? Map : Object; }
@@ -225,7 +236,8 @@ async function checkLateMemberVisits() {
   };
   try {
     const { code } = await transformAsync(source, {
-      ...config, plugins: [[babelPlugin, { ...options, method: 'usage-pure' }], editCall('static', 'fresh', 'visit')],
+      ...config,
+      plugins: [[babelPlugin, { ...options, method: 'usage-pure' }], editCall('static', 'fresh', 'visit')],
     });
     check('late member visit counter sees the introduced static', introduced > 0, true);
     check('late sweep skips unrelated members', visits, 0);
@@ -242,13 +254,17 @@ async function checkStage(phase) {
     check(`${ phase }/${ method }/${ form }/disabled ${ disabled }/import`, output.includes('from-entries'), !disabled);
     const file = path.join(dir, 'record.mjs');
     await fs.writeFile(file, `${ output }\nexport const effects = [];`);
-    check(`${ phase }/${ method }/${ form }/disabled ${ disabled }/value`, await runInWorker(file, { stripGlobals: [] }),
-      disabled ? 'ERR|TypeError' : 'OK|{"x":3}|[]');
+    check(
+      `${ phase }/${ method }/${ form }/disabled ${ disabled }/value`,
+      await runInWorker(file, { stripGlobals: [] }),
+      disabled ? 'ERR|TypeError' : 'OK|{"x":3}|[]',
+    );
   }
   for (const kind of ['async', 'dynamic']) for (const form of ['replace', 'insert']) for (const disabled of [false, true]) {
     const input = `${ disabled ? '// core-js-disable-next-line\n' : '' }export const widget = marker();`;
     const output = (await transformAsync(input, {
-      ...config, plugins: [[babelPlugin, { ...options, method: 'usage-global' }], editCall(kind, form, phase)],
+      ...config,
+      plugins: [[babelPlugin, { ...options, method: 'usage-global' }], editCall(kind, form, phase)],
     })).code;
     const label = `${ phase }/${ kind }/${ form }/disabled ${ disabled }`;
     check(`${ label }/Promise`, output.includes('es.promise.constructor'), !disabled);

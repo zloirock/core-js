@@ -35,7 +35,9 @@ function detect({ parser, method, memberWrite, blocks, budget = Infinity }) {
   const program = parser.parseAndScope(cursorSource(blocks, memberWrite));
   let mutated = null;
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
-    method, resolvePure, getMutatedStatics: () => mutated,
+    method,
+    resolvePure,
+    getMutatedStatics: () => mutated,
   });
   let lookups = 0;
   let claims = 0;
@@ -68,8 +70,11 @@ for (const parser of adapters) for (const method of ['usage-pure', 'usage-global
     // again per such write eight times and more, one folding them into their own union thousands of times
     const long = detect({ parser, method, memberWrite, blocks: 12, budget: short.lookups * 5 });
     checkTruthy(`${ label }/the member reads claim`, short.claims > 0, `${ short.claims } claims`);
-    checkTruthy(`${ label }/lookups stay quadratic in the blocks`, long.lookups !== null,
-      `${ short.lookups } -> ${ long.lookups ?? `past ${ short.lookups * 5 }` }`);
+    checkTruthy(
+      `${ label }/lookups stay quadratic in the blocks`,
+      long.lookups !== null,
+      `${ short.lookups } -> ${ long.lookups ?? `past ${ short.lookups * 5 }` }`,
+    );
   }
 }
 

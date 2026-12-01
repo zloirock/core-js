@@ -79,7 +79,9 @@ for (const [source, typed] of [['f(1);', false], ['(f<number>)(1);', true]]) {
     }), options);
   }
   const { code } = await transformFromAstAsync(parseTS(source), null, {
-    configFile: false, babelrc: false, filename: 'input.mjs',
+    configFile: false,
+    babelrc: false,
+    filename: 'input.mjs',
     plugins: [[observed, { method: 'entry-global', version: '4.0', targets: { ie: 11 } }]],
   });
   checkTruthy(`standalone generator walk/${ source }`, typed ? walks > 0 : walks === 0);
@@ -137,8 +139,13 @@ checkTruthy('printed call ends the optional chain', parseTS(planted.code).progra
 // Patched generators print both tag spellings without help. Older ones need the
 // late walk, including when a TS wrapper sits between the tag and the optional chain.
 for (const [release, instantiation, tag, write] of [
-  ['7.29.7', true, true, true], ['7.29.12', false, true, true], ['7.29.13', false, false, true],
-  ['8.0.4', true, true, true], ['8.0.5', true, false, true], ['8.0.10', false, false, false], ['8.1.0', false, false, false],
+  ['7.29.7', true, true, true],
+  ['7.29.12', false, true, true],
+  ['7.29.13', false, false, true],
+  ['8.0.4', true, true, true],
+  ['8.0.5', true, false, true],
+  ['8.0.10', false, false, false],
+  ['8.1.0', false, false, false],
 ]) {
   const actual = generatorWorkarounds(release);
   checkTruthy(`workaround boundaries/${ release }`, actual.instantiation === instantiation && actual.tag === tag && actual.write === write);
@@ -149,8 +156,7 @@ for (const [release, pending] of [['7.29.11', true], ['7.29.12', false], ['8.0.9
 for (const release of [version, '7.29.7', '8.0.4']) {
   const workarounds = generatorWorkarounds(release);
   for (const source of ['(o?.f)`x`', '(o?.f!)`x`']) {
-    const { visited, code } = await plant('in-existing-statement',
-      `const tag = ${ source }; var seed = 0;`, ['typescript'], release);
+    const { visited, code } = await plant('in-existing-statement', `const tag = ${ source }; var seed = 0;`, ['typescript'], release);
     checkTruthy(`tag gets a late walk only on old generators: ${ release }/${ source }`, visited === workarounds.tag);
     checkTruthy(`tag remains grouped: ${ release }/${ source }`, code.includes(source));
   }
@@ -167,11 +173,15 @@ for (const release of [version, '7.29.7', '8.0.4']) {
 
 for (const [release, legacy] of [['7.29.13', true], ['8.1.1', true], ['8.1.2-beta.0', true], ['8.1.2', false]]) {
   for (const [source, pending] of [
-    ['(o?.f)!()', true], ['(o?.f!)()', legacy], ['(o?.f!).x', legacy], ['o?.f!()', false],
-    ['(o?.f)!?.()', true], ['o?.f!?.()', false], ['use((o?.f)!)', true],
+    ['(o?.f)!()', true],
+    ['(o?.f!)()', legacy],
+    ['(o?.f!).x', legacy],
+    ['o?.f!()', false],
+    ['(o?.f)!?.()', true],
+    ['o?.f!?.()', false],
+    ['use((o?.f)!)', true],
   ]) {
-    const { visited, code } = await plant('in-existing-statement',
-      `var b = ${ source };\nvar a = [1, 2].flat();`, ['typescript'], release);
+    const { visited, code } = await plant('in-existing-statement', `var b = ${ source };\nvar a = [1, 2].flat();`, ['typescript'], release);
     checkTruthy(`non-null seal schedules a late walk/${ release }/${ source }`, visited === pending);
     if (source.includes('(o?.f)!')) {
       checkTruthy(`grouping on the assertion operand survives/${ release }/${ source }`, code.includes(source), code);
@@ -224,7 +234,9 @@ function decoratorArgumentResult(code) {
   // Lower optionals too: a second print through an old generator can lose a tag's seal again.
   // eslint-disable-next-line node/no-sync -- the temporary traversal table must not leak to other unit modules
   const lowered = transformFromAstSync(t.file(t.program([t.expressionStatement(argument)])), null, {
-    configFile: false, babelrc: false, plugins: [typescript, requireBabel('@babel/plugin-transform-optional-chaining')],
+    configFile: false,
+    babelrc: false,
+    plugins: [typescript, requireBabel('@babel/plugin-transform-optional-chaining')],
   }).code;
   try {
     return runInNewContext(lowered, { o: null, x: 1 });
@@ -239,14 +251,18 @@ function checkDecoratorHosts(method, omitDecorators) {
       for (const late of [false, true]) {
         for (const directive of ['', '// core-js-disable-file\n']) {
           for (const [expression, expected] of [
-            ['(o?.f)!()', 'TypeError'], ['o?.f!()', undefined],
-            ['((o?.f)<number>)()', 'TypeError'], ['(o?.f)`x`', 'TypeError'],
+            ['(o?.f)!()', 'TypeError'],
+            ['o?.f!()', undefined],
+            ['((o?.f)<number>)()', 'TypeError'],
+            ['(o?.f)`x`', 'TypeError'],
             ['(x as number)++', 1],
           ]) {
             const source = `class C { constructor(@dec(${ expression }) ${ parameter }) {} }`;
             // eslint-disable-next-line node/no-sync -- the temporary traversal table must not leak to other unit modules
             const { code } = transformSync(directive + (late ? '' : source), {
-              configFile: false, babelrc: false, filename: 'decorator-parens.ts',
+              configFile: false,
+              babelrc: false,
+              filename: 'decorator-parens.ts',
               parserOpts: { ...decoratorParser, createParenthesizedExpressions },
               plugins: [
                 ['@core-js', { method, targets: { ie: 11 } }],
@@ -268,8 +284,10 @@ for (const omitDecorators of [false, true]) {
   try {
     if (omitDecorators) VISITOR_KEYS.TSParameterProperty = parameterKeys.filter(key => key !== 'decorators');
     const control = parse('class C { constructor(@dec public value: number) {} }', decoratorParser);
-    checkTruthy(`parameter decorators/traversal control/${ omitDecorators }`,
-      traverse.hasType(control, 'Decorator') === (!omitDecorators && parameterKeys.includes('decorators')));
+    checkTruthy(
+      `parameter decorators/traversal control/${ omitDecorators }`,
+      traverse.hasType(control, 'Decorator') === (!omitDecorators && parameterKeys.includes('decorators')),
+    );
     for (const method of ['entry-global', 'usage-global', 'usage-pure']) checkDecoratorHosts(method, omitDecorators);
   } finally {
     VISITOR_KEYS.TSParameterProperty = parameterKeys;
@@ -288,12 +306,16 @@ for (const createParenthesizedExpressions of [false, true]) {
     'x!++;',
   ].join('\n');
   const { code } = await transformAsync(source, {
-    configFile: false, babelrc: false, filename: 'asserted-writes.ts',
+    configFile: false,
+    babelrc: false,
+    filename: 'asserted-writes.ts',
     parserOpts: { plugins: ['typescript'], createParenthesizedExpressions },
     plugins: [['@core-js', { method: 'usage-pure', targets: { ie: 11 } }]],
   });
-  checkTruthy(`asserted write targets round-trip/${ createParenthesizedExpressions }`,
-    requireBabel('@babel/types').isNodesEquivalent(parseTS(source).program, parseTS(code).program));
+  checkTruthy(
+    `asserted write targets round-trip/${ createParenthesizedExpressions }`,
+    requireBabel('@babel/types').isNodesEquivalent(parseTS(source).program, parseTS(code).program),
+  );
 }
 
 // the planted statement's own top-level expression: what the whole thing evaluates AS
@@ -335,8 +357,10 @@ try {
         await import(pathToFileURL(file).href);
         reprinted = plantedExpressionType(emitted);
       } catch { /* stays null: unparsable output fails the check below with the same verdict */ }
-      checkTruthy(`sibling-planted ${ release }/${ name }: reprint compiles with the same outer expression`,
-        reprinted === plantedExpressionType(snippet));
+      checkTruthy(
+        `sibling-planted ${ release }/${ name }: reprint compiles with the same outer expression`,
+        reprinted === plantedExpressionType(snippet),
+      );
     }
   }
 } finally {
@@ -362,13 +386,15 @@ for (const [name, receiverSlot, wants] of [
     `function early() { return ${ receiverSlot }; }
 var { ['Map']: M } = globalThis;
 export const r = early();
-`, {
+`,
+    {
       configFile: false,
       babelrc: false,
       filename: 'guarded.ts',
       parserOpts: { plugins: ['typescript'] },
       plugins: [['@core-js', { method: 'usage-pure', version: '4.0', targets: { ie: 11 } }]],
-    });
+    },
+  );
   const emitted = code.split('\n').filter(line => !line.startsWith('import')).join('\n');
   let spine = null;
   try {
@@ -380,8 +406,7 @@ export const r = early();
       node = node.expression;
     }
   } catch { /* stays null: an unparsable reprint fails the check below with the same verdict */ }
-  checkTruthy(`guarded narrow ${ name }: the swap keeps its instantiation association`,
-    JSON.stringify(spine) === JSON.stringify(wants));
+  checkTruthy(`guarded narrow ${ name }: the swap keeps its instantiation association`, JSON.stringify(spine) === JSON.stringify(wants));
 }
 
 // A separate TS lowering observes the semantics of the generated text, rather than the
@@ -390,24 +415,37 @@ for (const method of ['entry-global', 'usage-global', 'usage-pure']) {
   for (const createParenthesizedExpressions of [false, true]) {
     for (const directive of ['', '// core-js-disable-file\n', '// core-js-disable-next-line\n', '// core-js-disable-line']) {
       for (const [expression, throws] of [
-        ['o?.f!()', false], ['(o?.f)!()', true], ['(o?.f!)!()', true],
-        ['((o?.f)<number>)()', true], ['(o?.f)<number>?.()', false],
-        ['(o?.f!)()', true], ['(o?.f!!)()', true], ['(o?.f!).x', true],
-        ['(o?.f)!?.()', false], ['(o?.f)!.x', true], ['(o?.f)?.x', false],
+        ['o?.f!()', false],
+        ['(o?.f)!()', true],
+        ['(o?.f!)!()', true],
+        ['((o?.f)<number>)()', true],
+        ['(o?.f)<number>?.()', false],
+        ['(o?.f!)()', true],
+        ['(o?.f!!)()', true],
+        ['(o?.f!).x', true],
+        ['(o?.f)!?.()', false],
+        ['(o?.f)!.x', true],
+        ['(o?.f)?.x', false],
       ]) {
         const source = `const o: any = null; let result;
 ${ directive.endsWith('\n') ? directive : '' }try { result = ${ expression }; } catch { result = "throw"; } ${ directive.endsWith('\n') ? '' : directive }`;
         const { code } = await transformAsync(source, {
-          configFile: false, babelrc: false, filename: 'seal.ts',
+          configFile: false,
+          babelrc: false,
+          filename: 'seal.ts',
           parserOpts: { plugins: ['typescript'], createParenthesizedExpressions },
           plugins: [['@core-js', { method, version: '4.0', targets: { ie: 11 } }]],
         });
         const lowered = await transformAsync(code, {
-          configFile: false, babelrc: false, filename: 'seal.ts',
+          configFile: false,
+          babelrc: false,
+          filename: 'seal.ts',
           plugins: [requireBabel('@babel/plugin-transform-typescript')],
         });
-        checkTruthy(`non-null seal/${ method }/${ createParenthesizedExpressions }/${ directive.trim() }/${ expression }`,
-          runInNewContext(`${ lowered.code }\nresult`) === (throws ? 'throw' : undefined));
+        checkTruthy(
+          `non-null seal/${ method }/${ createParenthesizedExpressions }/${ directive.trim() }/${ expression }`,
+          runInNewContext(`${ lowered.code }\nresult`) === (throws ? 'throw' : undefined),
+        );
       }
     }
   }

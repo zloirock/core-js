@@ -46,9 +46,13 @@ try {
   // Load the printed TypeScript in Node to check the generator's placement of both `!` and the type arguments.
   const receiver = { f(value) { return this === receiver && value === 1; } };
   for (const [expression, optional, nullResult] of [
-    ['(o?.f)!?.<number>(++calls)', true], ['(o?.f!)?.<number>(++calls)', true],
-    ['((o?.f)<number>)?.(++calls)', true], ['((o.f!)<number>)?.(++calls)', true, 'TypeError'],
-    ['o?.f?.<number>(++calls)', true], ['o.f!?.<number>(++calls)', true, 'TypeError'], ['o?.f!<number>(++calls)', false],
+    ['(o?.f)!?.<number>(++calls)', true],
+    ['(o?.f!)?.<number>(++calls)', true],
+    ['((o?.f)<number>)?.(++calls)', true],
+    ['((o.f!)<number>)?.(++calls)', true, 'TypeError'],
+    ['o?.f?.<number>(++calls)', true],
+    ['o.f!?.<number>(++calls)', true, 'TypeError'],
+    ['o?.f!<number>(++calls)', false],
   ]) {
     const source = `
       export let calls = 0;
@@ -58,7 +62,10 @@ try {
     `;
     for (const createParenthesizedExpressions of [false, true]) {
       const { code } = await transformAsync(source, {
-        configFile: false, babelrc: false, filename: 'optional-call.ts', parserOpts: { plugins: ['typescript'], createParenthesizedExpressions },
+        configFile: false,
+        babelrc: false,
+        filename: 'optional-call.ts',
+        parserOpts: { plugins: ['typescript'], createParenthesizedExpressions },
         plugins: [[babelPlugin, { method: 'entry-global', targets: { ie: 11 } }]],
       });
       const file = path.join(directory, `call-${ serial++ }.mts`);
@@ -80,7 +87,10 @@ try {
       for (const host of ['babel', 'babel-parens', 'unplugin', 'pre+post']) {
         let code = source;
         if (host.startsWith('babel')) code = (await transformAsync(source, {
-          filename: 'input.ts', configFile: false, babelrc: false, plugins: [[babelPlugin, options]],
+          filename: 'input.ts',
+          configFile: false,
+          babelrc: false,
+          plugins: [[babelPlugin, options]],
           parserOpts: { plugins: ['typescript'], createParenthesizedExpressions: host === 'babel-parens' },
         })).code;
         else {
@@ -90,14 +100,20 @@ try {
         outputs.push([host, code]);
       }
       const imports = JSON.stringify([...importSet(outputs[1][1])].sort());
-      for (const [host, code] of outputs.slice(2)) check(`${ name }/${ method }/${ host }/imports`,
-        JSON.stringify([...importSet(code)].sort()), imports);
+      for (const [host, code] of outputs.slice(2)) check(
+        `${ name }/${ method }/${ host }/imports`,
+        JSON.stringify([...importSet(code)].sort()),
+        imports,
+      );
       for (const present of [false, true]) {
         let expected;
         for (const [host, output] of outputs) {
           const module = path.join(directory, `module-${ serial++ }.mjs`);
           const { code } = await transformAsync(output, {
-            filename: 'input.ts', configFile: false, babelrc: false, plugins: [tsStrip],
+            filename: 'input.ts',
+            configFile: false,
+            babelrc: false,
+            plugins: [tsStrip],
           });
           await fs.writeFile(module, code);
           for (const strip of host === 'native' ? [false] : [false, true]) {

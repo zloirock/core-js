@@ -157,13 +157,27 @@ for (const parser of adapters) {
   // The emission funnel rejects an ordinary key once its plain receiver names no global.
   // The metadata API below still answers unsupported keys for callers that need that shape.
   for (const [source, admitted] of [
-    ['source.unrelatedField', false], ['source?.unrelatedField', false], ['Map.unrelatedField', true],
-    ['globalThis.Map.unrelatedField', true], ['(effect(), source).length', true],
-    ['source["unrelatedField"]', true], ['source[key()]', true], ['source[Symbol.iterator]', true],
-    ['source.at', true], ['Array.from', true], ['globalThis.Map', true], ['globalThis.Array', true],
-    ['source.call', false], ['source.apply', true], ['source.bind', false],
-    ['source.prototype', false], ['source.constructor', false],
-    ['Map.call', true], ['Map.bind', true], ['Map.prototype', true], ['Map.constructor', true],
+    ['source.unrelatedField', false],
+    ['source?.unrelatedField', false],
+    ['Map.unrelatedField', true],
+    ['globalThis.Map.unrelatedField', true],
+    ['(effect(), source).length', true],
+    ['source["unrelatedField"]', true],
+    ['source[key()]', true],
+    ['source[Symbol.iterator]', true],
+    ['source.at', true],
+    ['Array.from', true],
+    ['globalThis.Map', true],
+    ['globalThis.Array', true],
+    ['source.call', false],
+    ['source.apply', true],
+    ['source.bind', false],
+    ['source.prototype', false],
+    ['source.constructor', false],
+    ['Map.call', true],
+    ['Map.bind', true],
+    ['Map.prototype', true],
+    ['Map.constructor', true],
   ]) for (const method of ['usage-global', 'usage-pure']) {
     const program = parser.parseAndScope(`${ source };`);
     const path = parser.pickPath(program, 'MemberExpression') ?? parser.pickPath(program, 'OptionalMemberExpression');
@@ -223,8 +237,16 @@ for (const parser of adapters) {
         configurable: true,
         get() { reads++; return receiver; },
       });
-      meta = handleMemberExpressionNode({ node: path.node, path, scope: path.scope, adapter,
-        handledObjects, suppressProxyGlobals: new Set(), resolveMeta: resolve, isEntryAvailable: () => true });
+      meta = handleMemberExpressionNode({
+        node: path.node,
+        path,
+        scope: path.scope,
+        adapter,
+        handledObjects,
+        suppressProxyGlobals: new Set(),
+        resolveMeta: resolve,
+        isEntryAvailable: () => true,
+      });
     } finally {
       Object.defineProperty(path.node, 'object', { configurable: true, enumerable: true, writable: true, value: receiver });
     }
@@ -316,8 +338,10 @@ for (const parser of adapters) {
     } catch (error) { caught = error; }
     check(`${ parser.name }/readonly error propagated`, caught === failure, throws);
     middle.replaceWith({
-      type: 'ConditionalExpression', test: { type: 'Identifier', name: 'condition' },
-      consequent: { type: 'Identifier', name: 'other' }, alternate: middle.node,
+      type: 'ConditionalExpression',
+      test: { type: 'Identifier', name: 'condition' },
+      consequent: { type: 'Identifier', name: 'other' },
+      alternate: middle.node,
     });
     check(`${ parser.name }/interior replacement`, memberContextPath(inner) === expected, true);
     withTraversalCaches(true, () => {
@@ -334,8 +358,10 @@ for (const parser of adapters) {
     withTraversalCaches(false, () => {
       check(`${ parser.name }/mutable traversal before`, memberContextPath(inner), paths[0]);
       middle.replaceWith({
-        type: 'ConditionalExpression', test: { type: 'Identifier', name: 'condition' },
-        consequent: { type: 'Identifier', name: 'other' }, alternate: middle.node,
+        type: 'ConditionalExpression',
+        test: { type: 'Identifier', name: 'condition' },
+        consequent: { type: 'Identifier', name: 'other' },
+        alternate: middle.node,
       });
       check(`${ parser.name }/mutable traversal after`, memberContextPath(inner) === expected, true);
     });
@@ -554,7 +580,8 @@ for (const parser of adapters) {
     for (const path of paths) {
       let { parentPath } = path;
       Object.defineProperty(path, 'parentPath', {
-        configurable: true, enumerable: true,
+        configurable: true,
+        enumerable: true,
         get() {
           reads++;
           return parentPath;

@@ -33,7 +33,8 @@ for (const method of ['usage-global', 'usage-pure']) for (const [name, source, v
   ['shadowed-head', 'let target; for ({ entries: target } of list) { let target = 4; use(target); }', { list: [{ entries: 1 }] }, [[4]]],
 ]) {
   const { code } = await transformAsync(source, {
-    ...base, plugins: [[plugin, { ...options, method }], lowering('destructuring'), lowering('for-of'), lowering('modules-commonjs')],
+    ...base,
+    plugins: [[plugin, { ...options, method }], lowering('destructuring'), lowering('for-of'), lowering('modules-commonjs')],
   });
   const seen = [];
   execute(code, { ...values, use(...args) { seen.push(args); } });
@@ -103,8 +104,10 @@ for (const [name, source] of [
 }
 
 for (const name of [
-  'array-wrap-inline-spread-hosts', 'residual-excluded-receiver-claims',
-  'audit-wrapper-element-memo', 'effectful-iterator-key-past-a-realm-probe-runs-inside-the-guard',
+  'array-wrap-inline-spread-hosts',
+  'residual-excluded-receiver-claims',
+  'audit-wrapper-element-memo',
+  'effectful-iterator-key-past-a-realm-probe-runs-inside-the-guard',
 ]) {
   const source = await readFile(new URL(`../transpiler-fixtures/usage-pure/${ name }/input.mjs`, import.meta.url), 'utf8');
   const { code: once } = await transformAsync(source, { ...base, plugins: [[plugin, options]] });
@@ -171,7 +174,10 @@ function shadow(_Map) { return _Map.groupBy; }
 result = [_Map, m.groupBy([1], x => x).get(1)[0], typeof p.then, call, shadow({ groupBy: 23 })];`;
   const { code } = await transformAsync(source, { ...base, plugins: [[plugin, options], lowering('modules-commonjs')] });
   checkDeep('pending imports retain hints and user shadows', execute(code, {
-    Map: undefined, Promise: undefined, Symbol: undefined, box: { run: value => value + 2 },
+    Map: undefined,
+    Promise: undefined,
+    Symbol: undefined,
+    box: { run: value => value + 2 },
   }).result, [17, 1, 'function', 5, 23]);
 }
 

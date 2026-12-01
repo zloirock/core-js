@@ -49,8 +49,12 @@ runBoth('exported namespace alias resolves its private target', `namespace Model
   check(label, parser.makeResolver().resolveNodeType(value)?.constructor, 'Array');
 });
 for (const [label, declarations, read, family] of [
-  ['export list hides other ambient members',
-    'declare namespace Model { const row: string; export {}; } declare namespace Model { const row: number[]; }', 'Model.row', 'Array'],
+  [
+    'export list hides other ambient members',
+    'declare namespace Model { const row: string; export {}; } declare namespace Model { const row: number[]; }',
+    'Model.row',
+    'Array',
+  ],
   ['ambient renamed value', 'const hidden = 0; declare namespace Model { const hidden: string; export { hidden as row }; }', 'Model.row', 'string'],
 ]) runBoth(label, `${ declarations } const value = ${ read };`, (parser, program, site) => {
   const value = parser.pickPath(program, 'VariableDeclarator', path => path.node.id.name === 'value').get('init');

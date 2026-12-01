@@ -50,8 +50,7 @@ checkTruthy('VALID_MODES has stable + es + full', VALID_MODES.has('stable') && V
 
 // --- validateOptions: happy path ---
 
-doesNotThrow('validateOptions/minimal happy path',
-  () => validateOptions(validBase));
+doesNotThrow('validateOptions/minimal happy path', () => validateOptions(validBase));
 
 doesNotThrow('validateOptions/full happy path', () => validateOptions({
   ...validBase,
@@ -71,171 +70,157 @@ doesNotThrow('validateOptions/full happy path', () => validateOptions({
 
 // --- validateOptions: method enum ---
 
-throwsWith('validateOptions/method invalid value',
-  () => validateOptions({ ...validBase, method: 'unknown' }),
-  '`method` must be one of');
-throwsWith('validateOptions/method missing',
-  () => validateOptions({ ...validBase, method: undefined }),
-  '`method`');
+throwsWith('validateOptions/method invalid value', () => validateOptions({ ...validBase, method: 'unknown' }), '`method` must be one of');
+throwsWith('validateOptions/method missing', () => validateOptions({ ...validBase, method: undefined }), '`method`');
 
 // --- validateOptions: mode enum (optional) ---
 
-doesNotThrow('validateOptions/mode undefined OK',
-  () => validateOptions({ ...validBase, mode: undefined }));
-doesNotThrow('validateOptions/mode null OK (isEmpty-style)',
-  () => validateOptions({ ...validBase, mode: null }));
-throwsWith('validateOptions/mode invalid value',
-  () => validateOptions({ ...validBase, mode: 'unknown' }),
-  '`mode` must be one of');
+doesNotThrow('validateOptions/mode undefined OK', () => validateOptions({ ...validBase, mode: undefined }));
+doesNotThrow('validateOptions/mode null OK (isEmpty-style)', () => validateOptions({ ...validBase, mode: null }));
+throwsWith('validateOptions/mode invalid value', () => validateOptions({ ...validBase, mode: 'unknown' }), '`mode` must be one of');
 
 // --- validateOptions: importStyle ---
 
-doesNotThrow('validateOptions/importStyle import',
-  () => validateOptions({ ...validBase, importStyle: 'import' }));
-doesNotThrow('validateOptions/importStyle require',
-  () => validateOptions({ ...validBase, importStyle: 'require' }));
-throwsWith('validateOptions/importStyle invalid',
-  () => validateOptions({ ...validBase, importStyle: 'foo' }),
-  '`importStyle`');
+doesNotThrow('validateOptions/importStyle import', () => validateOptions({ ...validBase, importStyle: 'import' }));
+doesNotThrow('validateOptions/importStyle require', () => validateOptions({ ...validBase, importStyle: 'require' }));
+throwsWith('validateOptions/importStyle invalid', () => validateOptions({ ...validBase, importStyle: 'foo' }), '`importStyle`');
 // same nullish acceptance as every other option, and `init` is what turns it into ONE spelling
-doesNotThrow('validateOptions/importStyle null OK',
-  () => validateOptions({ ...validBase, importStyle: null }));
+doesNotThrow('validateOptions/importStyle null OK', () => validateOptions({ ...validBase, importStyle: null }));
 
 // --- validateOptions: boolean options ---
 
 for (const key of ['absoluteImports', 'debug', 'ignoreBrowserslistConfig']) {
-  doesNotThrow(`validateOptions/${ key } boolean OK`,
-    () => validateOptions({ ...validBase, [key]: true }));
-  doesNotThrow(`validateOptions/${ key } false OK`,
-    () => validateOptions({ ...validBase, [key]: false }));
+  doesNotThrow(`validateOptions/${ key } boolean OK`, () => validateOptions({ ...validBase, [key]: true }));
+  doesNotThrow(`validateOptions/${ key } false OK`, () => validateOptions({ ...validBase, [key]: false }));
   // `isEmpty` treats null and undefined symmetrically so conditional-spread
   // (`{ debug: cond ? true : null }`) clears the option without crashing
-  doesNotThrow(`validateOptions/${ key } null OK`,
-    () => validateOptions({ ...validBase, [key]: null }));
-  doesNotThrow(`validateOptions/${ key } undefined OK`,
-    () => validateOptions({ ...validBase, [key]: undefined }));
-  throwsWith(`validateOptions/${ key } non-boolean`,
-    () => validateOptions({ ...validBase, [key]: 'yes' }),
-    `\`${ key }\``);
+  doesNotThrow(`validateOptions/${ key } null OK`, () => validateOptions({ ...validBase, [key]: null }));
+  doesNotThrow(`validateOptions/${ key } undefined OK`, () => validateOptions({ ...validBase, [key]: undefined }));
+  throwsWith(`validateOptions/${ key } non-boolean`, () => validateOptions({ ...validBase, [key]: 'yes' }), `\`${ key }\``);
   // error message reflects nullish acceptance (`null, or undefined`) - users see
   // the actual contract not a half-truth
-  throwsWith(`validateOptions/${ key } error message mentions null`,
+  throwsWith(
+    `validateOptions/${ key } error message mentions null`,
     () => validateOptions({ ...validBase, [key]: 42 }),
-    'null, or undefined');
+    'null, or undefined',
+  );
 }
 
 // --- validateOptions: string options ---
 
 for (const key of ['configPath', 'browserslistEnv', 'version']) {
-  doesNotThrow(`validateOptions/${ key } string OK`,
-    () => validateOptions({ ...validBase, [key]: 'value' }));
-  doesNotThrow(`validateOptions/${ key } null OK`,
-    () => validateOptions({ ...validBase, [key]: null }));
-  throwsWith(`validateOptions/${ key } non-string`,
-    () => validateOptions({ ...validBase, [key]: 42 }),
-    `\`${ key }\``);
+  doesNotThrow(`validateOptions/${ key } string OK`, () => validateOptions({ ...validBase, [key]: 'value' }));
+  doesNotThrow(`validateOptions/${ key } null OK`, () => validateOptions({ ...validBase, [key]: null }));
+  throwsWith(`validateOptions/${ key } non-string`, () => validateOptions({ ...validBase, [key]: 42 }), `\`${ key }\``);
 }
 
 // `configPath` / `browserslistEnv` intentionally accept `''` (build tools commonly
 // pipe `process.env.VAR || ''`); `targets` rejects empty as suspicious. asymmetric
 // by design - documented in validate.js. see `audit-config-path-empty-string` /
 // `audit-browserslist-env-empty` for the integration-level contract
-doesNotThrow('validateOptions/configPath empty string OK (env-var passthrough)',
-  () => validateOptions({ ...validBase, configPath: '' }));
-doesNotThrow('validateOptions/browserslistEnv empty string OK (env-var passthrough)',
-  () => validateOptions({ ...validBase, browserslistEnv: '' }));
+doesNotThrow('validateOptions/configPath empty string OK (env-var passthrough)', () => validateOptions({ ...validBase, configPath: '' }));
+doesNotThrow(
+  'validateOptions/browserslistEnv empty string OK (env-var passthrough)',
+  () => validateOptions({ ...validBase, browserslistEnv: '' }),
+);
 
 // --- validateOptions: shouldInjectPolyfill ---
 
-doesNotThrow('validateOptions/shouldInjectPolyfill function',
-  () => validateOptions({ ...validBase, shouldInjectPolyfill: () => true }));
-throwsWith('validateOptions/shouldInjectPolyfill non-function',
+doesNotThrow('validateOptions/shouldInjectPolyfill function', () => validateOptions({ ...validBase, shouldInjectPolyfill: () => true }));
+throwsWith(
+  'validateOptions/shouldInjectPolyfill non-function',
   () => validateOptions({ ...validBase, shouldInjectPolyfill: 'no' }),
-  '`shouldInjectPolyfill`');
+  '`shouldInjectPolyfill`',
+);
 
 // --- validateOptions: include/exclude vs shouldInjectPolyfill conflict ---
 
 // empty arrays are intentionally NOT a conflict - users can use conditional spread
 // to clear include/exclude without removing shouldInjectPolyfill
-doesNotThrow('validateOptions/empty include + shouldInjectPolyfill OK',
-  () => validateOptions({
-    ...validBase,
-    include: [],
-    shouldInjectPolyfill: () => true,
-  }));
-throwsWith('validateOptions/non-empty include + shouldInjectPolyfill conflict',
+doesNotThrow('validateOptions/empty include + shouldInjectPolyfill OK', () => validateOptions({
+  ...validBase,
+  include: [],
+  shouldInjectPolyfill: () => true,
+}));
+throwsWith(
+  'validateOptions/non-empty include + shouldInjectPolyfill conflict',
   () => validateOptions({
     ...validBase,
     include: ['es.array.at'],
     shouldInjectPolyfill: () => true,
   }),
-  '`include` and `exclude` are not supported when using `shouldInjectPolyfill`');
-throwsWith('validateOptions/non-empty exclude + shouldInjectPolyfill conflict',
+  '`include` and `exclude` are not supported when using `shouldInjectPolyfill`',
+);
+throwsWith(
+  'validateOptions/non-empty exclude + shouldInjectPolyfill conflict',
   () => validateOptions({
     ...validBase,
     exclude: ['web.url'],
     shouldInjectPolyfill: () => true,
   }),
-  '`include` and `exclude`');
+  '`include` and `exclude`',
+);
 
 // --- validateOptions: package ---
 
-doesNotThrow('validateOptions/package undefined OK',
-  () => validateOptions({ ...validBase, package: undefined }));
+doesNotThrow('validateOptions/package undefined OK', () => validateOptions({ ...validBase, package: undefined }));
 // `null = same as absent` per index.d.ts (`package?: string | null`); conditional-spread
 // shapes like `{ package: cond ? '@my/fork' : null }` must not throw at validate time
-doesNotThrow('validateOptions/package null OK',
-  () => validateOptions({ ...validBase, package: null }));
-doesNotThrow('validateOptions/package valid string',
-  () => validateOptions({ ...validBase, package: '@my/fork' }));
-throwsWith('validateOptions/package non-string',
-  () => validateOptions({ ...validBase, package: 42 }),
-  '`package`');
-throwsWith('validateOptions/package empty string',
-  () => validateOptions({ ...validBase, package: '' }),
-  '`package`');
-throwsWith('validateOptions/package pure slash',
-  () => validateOptions({ ...validBase, package: '/' }),
-  '`package`');
-throwsWith('validateOptions/package multi slash',
-  () => validateOptions({ ...validBase, package: '///' }),
-  '`package`');
+doesNotThrow('validateOptions/package null OK', () => validateOptions({ ...validBase, package: null }));
+doesNotThrow('validateOptions/package valid string', () => validateOptions({ ...validBase, package: '@my/fork' }));
+throwsWith('validateOptions/package non-string', () => validateOptions({ ...validBase, package: 42 }), '`package`');
+throwsWith('validateOptions/package empty string', () => validateOptions({ ...validBase, package: '' }), '`package`');
+throwsWith('validateOptions/package pure slash', () => validateOptions({ ...validBase, package: '/' }), '`package`');
+throwsWith('validateOptions/package multi slash', () => validateOptions({ ...validBase, package: '///' }), '`package`');
 
 // --- validateOptions: additionalPackages ---
 
-doesNotThrow('validateOptions/additionalPackages undefined OK',
-  () => validateOptions({ ...validBase, additionalPackages: undefined }));
-doesNotThrow('validateOptions/additionalPackages null OK',
-  () => validateOptions({ ...validBase, additionalPackages: null }));
-doesNotThrow('validateOptions/additionalPackages empty array OK',
-  () => validateOptions({ ...validBase, additionalPackages: [] }));
-doesNotThrow('validateOptions/additionalPackages valid array',
-  () => validateOptions({ ...validBase, additionalPackages: ['@my/fork', 'core-js-pure'] }));
-throwsWith('validateOptions/additionalPackages non-array',
+doesNotThrow('validateOptions/additionalPackages undefined OK', () => validateOptions({ ...validBase, additionalPackages: undefined }));
+doesNotThrow('validateOptions/additionalPackages null OK', () => validateOptions({ ...validBase, additionalPackages: null }));
+doesNotThrow('validateOptions/additionalPackages empty array OK', () => validateOptions({ ...validBase, additionalPackages: [] }));
+doesNotThrow(
+  'validateOptions/additionalPackages valid array',
+  () => validateOptions({ ...validBase, additionalPackages: ['@my/fork', 'core-js-pure'] }),
+);
+throwsWith(
+  'validateOptions/additionalPackages non-array',
   () => validateOptions({ ...validBase, additionalPackages: 'foo' }),
-  '`additionalPackages`');
+  '`additionalPackages`',
+);
 // labels point to the failing index so users of long lists get a direct pointer
 // to the bad entry instead of a generic `[*]` wildcard
-throwsWith('validateOptions/additionalPackages contains non-string',
+throwsWith(
+  'validateOptions/additionalPackages contains non-string',
   () => validateOptions({ ...validBase, additionalPackages: ['ok', 42] }),
-  '`additionalPackages[1]`');
-throwsWith('validateOptions/additionalPackages contains undefined',
+  '`additionalPackages[1]`',
+);
+throwsWith(
+  'validateOptions/additionalPackages contains undefined',
   () => validateOptions({ ...validBase, additionalPackages: ['ok', undefined] }),
-  '`additionalPackages[1]`');
-throwsWith('validateOptions/additionalPackages contains empty string',
+  '`additionalPackages[1]`',
+);
+throwsWith(
+  'validateOptions/additionalPackages contains empty string',
   () => validateOptions({ ...validBase, additionalPackages: ['ok', ''] }),
-  '`additionalPackages[1]`');
-throwsWith('validateOptions/additionalPackages contains pure slash',
+  '`additionalPackages[1]`',
+);
+throwsWith(
+  'validateOptions/additionalPackages contains pure slash',
   () => validateOptions({ ...validBase, additionalPackages: ['ok', '/'] }),
-  '`additionalPackages[1]`');
+  '`additionalPackages[1]`',
+);
 // first bad entry decides the index; later bad entries are silent until the first is fixed
-throwsWith('validateOptions/additionalPackages first bad item wins index',
+throwsWith(
+  'validateOptions/additionalPackages first bad item wins index',
   () => validateOptions({ ...validBase, additionalPackages: [42, ''] }),
-  '`additionalPackages[0]`');
+  '`additionalPackages[0]`',
+);
 // index reflects position past valid prefix entries, not the count of bad ones
-throwsWith('validateOptions/additionalPackages index past long prefix',
+throwsWith(
+  'validateOptions/additionalPackages index past long prefix',
   () => validateOptions({ ...validBase, additionalPackages: ['a', 'b', 'c', 'd', 42] }),
-  '`additionalPackages[4]`');
+  '`additionalPackages[4]`',
+);
 
 // all-good long list (size > 1) - confirm validator iterates the whole array without bailing
 doesNotThrow('validateOptions/additionalPackages all-good long list', () => validateOptions({
@@ -244,24 +229,33 @@ doesNotThrow('validateOptions/additionalPackages all-good long list', () => vali
 }));
 
 // all-bad array - first-bad-wins behavior holds even when every entry is invalid
-throwsWith('validateOptions/additionalPackages all bad - first wins',
+throwsWith(
+  'validateOptions/additionalPackages all bad - first wins',
   () => validateOptions({ ...validBase, additionalPackages: [42, '', '/', null] }),
-  '`additionalPackages[0]`');
+  '`additionalPackages[0]`',
+);
 
 // single-element bad array - confirm `[0]` index format (no off-by-one)
-throwsWith('validateOptions/additionalPackages single-element bad',
+throwsWith(
+  'validateOptions/additionalPackages single-element bad',
   () => validateOptions({ ...validBase, additionalPackages: [42] }),
-  '`additionalPackages[0]`');
-throwsWith('validateOptions/additionalPackages single-element empty string',
+  '`additionalPackages[0]`',
+);
+throwsWith(
+  'validateOptions/additionalPackages single-element empty string',
   () => validateOptions({ ...validBase, additionalPackages: [''] }),
-  '`additionalPackages[0]`');
-throwsWith('validateOptions/additionalPackages single-element pure slash',
+  '`additionalPackages[0]`',
+);
+throwsWith(
+  'validateOptions/additionalPackages single-element pure slash',
   () => validateOptions({ ...validBase, additionalPackages: ['/'] }),
-  '`additionalPackages[0]`');
+  '`additionalPackages[0]`',
+);
 
 // non-array shape (number) bails at the outer Array.isArray check, NOT the index-aware
 // per-item loop - the label stays the bare `additionalPackages` without a `[i]` suffix
-throwsWith('validateOptions/additionalPackages non-array number label has no index',
+throwsWith(
+  'validateOptions/additionalPackages non-array number label has no index',
   () => {
     try { validateOptions({ ...validBase, additionalPackages: 42 }); } catch (error) {
       // re-throw if the label has a stray `[` (would mean the inner loop fired)
@@ -269,88 +263,82 @@ throwsWith('validateOptions/additionalPackages non-array number label has no ind
       throw error;
     }
   },
-  '`additionalPackages`');
+  '`additionalPackages`',
+);
 
 // --- validateOptions: cross-section interactions ---
 
 // each section validates independently; mixing valid + invalid across fields surfaces
 // the first failing field in validation order. include is checked BEFORE additionalPackages,
 // so a bad include element wins over a bad additionalPackages element
-throwsWith('validateOptions/include-bad + additionalPackages-bad - include wins',
+throwsWith(
+  'validateOptions/include-bad + additionalPackages-bad - include wins',
   () => validateOptions({
     ...validBase,
     include: [42],
     additionalPackages: [42],
   }),
-  '`include[0]`');
+  '`include[0]`',
+);
 
 // exclude is also checked before additionalPackages
-throwsWith('validateOptions/exclude-bad + additionalPackages-bad - exclude wins',
+throwsWith(
+  'validateOptions/exclude-bad + additionalPackages-bad - exclude wins',
   () => validateOptions({
     ...validBase,
     exclude: [{}],
     additionalPackages: [''],
   }),
-  '`exclude[0]`');
+  '`exclude[0]`',
+);
 
 // valid include + valid exclude + valid additionalPackages - no error (all-good integration)
-doesNotThrow('validateOptions/all three list fields valid',
-  () => validateOptions({
-    ...validBase,
-    include: ['es.array.at'],
-    exclude: ['web.url'],
-    additionalPackages: ['@scope/extra'],
-  }));
+doesNotThrow('validateOptions/all three list fields valid', () => validateOptions({
+  ...validBase,
+  include: ['es.array.at'],
+  exclude: ['web.url'],
+  additionalPackages: ['@scope/extra'],
+}));
 
 // valid include + valid additionalPackages + invalid targets - targets is validated last,
 // so it surfaces only when the earlier sections pass
-throwsWith('validateOptions/lists ok + targets bad',
+throwsWith(
+  'validateOptions/lists ok + targets bad',
   () => validateOptions({
     ...validBase,
     include: ['es.array.at'],
     additionalPackages: ['@scope/extra'],
     targets: () => ({}),
   }),
-  '`targets`');
+  '`targets`',
+);
 
 // package bad + additionalPackages bad: package is checked first within the package
 // pair so its label wins. confirms isolation of single-vs-array package validators
-throwsWith('validateOptions/package-bad + additionalPackages-bad - package wins',
+throwsWith(
+  'validateOptions/package-bad + additionalPackages-bad - package wins',
   () => validateOptions({
     ...validBase,
     package: 42,
     additionalPackages: [42],
   }),
-  '`package`');
+  '`package`',
+);
 
 // --- validateOptions: targets ---
 
-doesNotThrow('validateOptions/targets string',
-  () => validateOptions({ ...validBase, targets: 'defaults' }));
-doesNotThrow('validateOptions/targets object',
-  () => validateOptions({ ...validBase, targets: { ie: 11 } }));
-doesNotThrow('validateOptions/targets array',
-  () => validateOptions({ ...validBase, targets: ['last 2 versions'] }));
+doesNotThrow('validateOptions/targets string', () => validateOptions({ ...validBase, targets: 'defaults' }));
+doesNotThrow('validateOptions/targets object', () => validateOptions({ ...validBase, targets: { ie: 11 } }));
+doesNotThrow('validateOptions/targets array', () => validateOptions({ ...validBase, targets: ['last 2 versions'] }));
 // an empty targets OBJECT passes the SHAPE check here, unlike an empty ARRAY / empty STRING (both
 // rejected below as a suspicious env-var-passthrough mistake); the engine set it resolves to is the
 // resolve step's question, and there an empty one is diagnosed (`resolveTargets` below)
-doesNotThrow('validateOptions/targets empty object passes the shape check',
-  () => validateOptions({ ...validBase, targets: {} }));
-throwsWith('validateOptions/targets function',
-  () => validateOptions({ ...validBase, targets: () => ({}) }),
-  '`targets`');
-throwsWith('validateOptions/targets boolean',
-  () => validateOptions({ ...validBase, targets: true }),
-  '`targets`');
-throwsWith('validateOptions/targets number',
-  () => validateOptions({ ...validBase, targets: 42 }),
-  '`targets`');
-throwsWith('validateOptions/targets empty string',
-  () => validateOptions({ ...validBase, targets: '' }),
-  '`targets`');
-throwsWith('validateOptions/targets empty array',
-  () => validateOptions({ ...validBase, targets: [] }),
-  '`targets`');
+doesNotThrow('validateOptions/targets empty object passes the shape check', () => validateOptions({ ...validBase, targets: {} }));
+throwsWith('validateOptions/targets function', () => validateOptions({ ...validBase, targets: () => ({}) }), '`targets`');
+throwsWith('validateOptions/targets boolean', () => validateOptions({ ...validBase, targets: true }), '`targets`');
+throwsWith('validateOptions/targets number', () => validateOptions({ ...validBase, targets: 42 }), '`targets`');
+throwsWith('validateOptions/targets empty string', () => validateOptions({ ...validBase, targets: '' }), '`targets`');
+throwsWith('validateOptions/targets empty array', () => validateOptions({ ...validBase, targets: [] }), '`targets`');
 
 // --- validateOptions: adversarial input hardening ---
 
@@ -363,9 +351,11 @@ throwsWith('validateOptions/targets empty array',
   const adversarialProxy = new Proxy({}, {
     getPrototypeOf() { throw new Error('adversarial trap'); },
   });
-  throwsWith('validateOptions/Proxy with throwing getPrototypeOf as debug value',
+  throwsWith(
+    'validateOptions/Proxy with throwing getPrototypeOf as debug value',
     () => validateOptions({ ...validBase, debug: adversarialProxy }),
-    '`debug`');
+    '`debug`',
+  );
 }
 
 // `formatReceived`'s class-instance branch reads `value.constructor?.name` (guarded) then
@@ -375,13 +365,17 @@ throwsWith('validateOptions/targets empty array',
 // `[core-js] \`debug\`` diagnostic survives (the Symbol crash message would not contain it)
 {
   const symbolCtorName = Object.create({ constructor: { get name() { return Symbol('X'); } } });
-  throwsWith('validateOptions/Symbol constructor.name does not mask shape error',
+  throwsWith(
+    'validateOptions/Symbol constructor.name does not mask shape error',
     () => validateOptions({ ...validBase, debug: symbolCtorName }),
-    '`debug`');
+    '`debug`',
+  );
   const throwingCtorName = Object.create({ constructor: { get name() { throw new Error('boom'); } } });
-  throwsWith('validateOptions/throwing constructor.name getter does not mask shape error',
+  throwsWith(
+    'validateOptions/throwing constructor.name getter does not mask shape error',
     () => validateOptions({ ...validBase, debug: throwingCtorName }),
-    '`debug`');
+    '`debug`',
+  );
 }
 
 // `resolveTargets` wraps upstream errors with `[core-js] failed to resolve targets:`.
@@ -402,7 +396,8 @@ throwsWith('validateOptions/targets empty array',
   const targetsThatThrows = new Proxy({}, {
     ownKeys() { throw adversarialError; },
   });
-  throwsWith('resolveTargets/wraps adversarial-message error without crashing',
+  throwsWith(
+    'resolveTargets/wraps adversarial-message error without crashing',
     () => resolveTargets({
       targets: targetsThatThrows,
       configPath: undefined,
@@ -410,7 +405,8 @@ throwsWith('validateOptions/targets empty array',
       browserslistEnv: undefined,
       getBabelTargets: undefined,
     }),
-    '[core-js] failed to resolve targets:');
+    '[core-js] failed to resolve targets:',
+  );
 }
 
 // --- polyfillOrderComparator ---
@@ -418,8 +414,11 @@ throwsWith('validateOptions/targets empty array',
 // known modules sort in compat-data registry order (es.* before web.*); use specific
 // well-known modules to avoid coupling to exact internal ordering changes
 const orderKnownKnown = polyfillOrderComparator('es.array.at', 'web.url.constructor');
-checkTruthy('polyfillOrderComparator/known < known (registry-driven)', orderKnownKnown < 0,
-  `expected es.array.at < web.url.constructor, got ${ orderKnownKnown }`);
+checkTruthy(
+  'polyfillOrderComparator/known < known (registry-driven)',
+  orderKnownKnown < 0,
+  `expected es.array.at < web.url.constructor, got ${ orderKnownKnown }`,
+);
 
 // unknown vs unknown: lex comparison fallback (both miss the registry)
 check('polyfillOrderComparator/unknown < unknown lex', polyfillOrderComparator('aaa.unknown', 'zzz.unknown'), -1);
@@ -429,10 +428,8 @@ check('polyfillOrderComparator/unknown === unknown', polyfillOrderComparator('aa
 // known always precedes unknown regardless of lex order - the split is what keeps the
 // comparator a strict weak order. prior version fell through to lex on any non-finite
 // delta, which let mixed-group lex break transitivity
-check('polyfillOrderComparator/known before lex-smaller unknown',
-  polyfillOrderComparator('web.url.constructor', 'aaa.unknown') < 0, true);
-check('polyfillOrderComparator/lex-smaller unknown after known',
-  polyfillOrderComparator('aaa.unknown', 'web.url.constructor') > 0, true);
+check('polyfillOrderComparator/known before lex-smaller unknown', polyfillOrderComparator('web.url.constructor', 'aaa.unknown') < 0, true);
+check('polyfillOrderComparator/lex-smaller unknown after known', polyfillOrderComparator('aaa.unknown', 'web.url.constructor') > 0, true);
 
 // transitivity: a < b, b < c => a < c across mixed known / unknown inputs.
 // the failure mode the fix targets: known `web.url.constructor` < known `es.array.at` (by rank
@@ -451,8 +448,7 @@ check('polyfillOrderComparator/lex-smaller unknown after known',
       counterExample = { a, b, c, ab, bc, ac };
     }
   }
-  checkTruthy('polyfillOrderComparator/transitive on mixed inputs', transitive,
-    `counter-example: ${ JSON.stringify(counterExample) }`);
+  checkTruthy('polyfillOrderComparator/transitive on mixed inputs', transitive, `counter-example: ${ JSON.stringify(counterExample) }`);
 }
 
 // antisymmetry: cmp(a, b) and cmp(b, a) have opposite signs (or both zero)
@@ -468,12 +464,10 @@ check('polyfillOrderComparator/lex-smaller unknown after known',
 }
 
 // reflexivity: a known entry compared with itself yields 0 (same registry rank)
-check('polyfillOrderComparator/known reflexive zero',
-  polyfillOrderComparator('es.array.at', 'es.array.at'), 0);
+check('polyfillOrderComparator/known reflexive zero', polyfillOrderComparator('es.array.at', 'es.array.at'), 0);
 
 // reflexivity for unknown names too - lex fallback's `a === b` branch
-check('polyfillOrderComparator/unknown reflexive zero',
-  polyfillOrderComparator('xyz.unknown', 'xyz.unknown'), 0);
+check('polyfillOrderComparator/unknown reflexive zero', polyfillOrderComparator('xyz.unknown', 'xyz.unknown'), 0);
 
 // --- sortByPolyfillOrder ---
 
@@ -486,10 +480,8 @@ check('polyfillOrderComparator/unknown reflexive zero',
 // known modules cluster before unknown ones; within each group internal ordering holds
 {
   const sorted = sortByPolyfillOrder(['zzz.unknown', 'es.array.at', 'aaa.unknown', 'web.url.constructor']);
-  check('sortByPolyfillOrder/known cluster before unknown',
-    sorted.indexOf('web.url.constructor') < sorted.indexOf('aaa.unknown'), true);
-  check('sortByPolyfillOrder/unknown aaa before zzz',
-    sorted.indexOf('aaa.unknown') < sorted.indexOf('zzz.unknown'), true);
+  check('sortByPolyfillOrder/known cluster before unknown', sorted.indexOf('web.url.constructor') < sorted.indexOf('aaa.unknown'), true);
+  check('sortByPolyfillOrder/unknown aaa before zzz', sorted.indexOf('aaa.unknown') < sorted.indexOf('zzz.unknown'), true);
 }
 
 // idempotent: re-sorting an already-sorted array returns the same order
@@ -511,12 +503,16 @@ check('sortByPolyfillOrder/empty array', JSON.stringify(sortByPolyfillOrder([]))
 
 // the contract call sites rely on: any ITERABLE in, a fresh array out. without it they each
 // materialised their own copy first and every sort paid for two
-check('sortByPolyfillOrder/accepts a Set',
+check(
+  'sortByPolyfillOrder/accepts a Set',
   JSON.stringify(sortByPolyfillOrder(new Set(['web.url.constructor', 'es.array.at']))),
-  '["es.array.at","web.url.constructor"]');
-check('sortByPolyfillOrder/accepts Map keys',
+  '["es.array.at","web.url.constructor"]',
+);
+check(
+  'sortByPolyfillOrder/accepts Map keys',
   JSON.stringify(sortByPolyfillOrder(new Map([['web.url.constructor', 1], ['es.array.at', 1]]).keys())),
-  '["es.array.at","web.url.constructor"]');
+  '["es.array.at","web.url.constructor"]',
+);
 
 // single element passes through (no comparator invocation at all)
 check('sortByPolyfillOrder/single element known', JSON.stringify(sortByPolyfillOrder(['es.array.at'])), '["es.array.at"]');
@@ -526,8 +522,7 @@ check('sortByPolyfillOrder/single element unknown', JSON.stringify(sortByPolyfil
 // known/unknown split into the lex branch)
 {
   const sorted = sortByPolyfillOrder(['zzz.unknown', 'aaa.unknown', 'mmm.unknown']);
-  check('sortByPolyfillOrder/all unknown pure lex',
-    JSON.stringify(sorted), '["aaa.unknown","mmm.unknown","zzz.unknown"]');
+  check('sortByPolyfillOrder/all unknown pure lex', JSON.stringify(sorted), '["aaa.unknown","mmm.unknown","zzz.unknown"]');
 }
 
 // all-known input -> stable registry-rank order; integration check that idempotence
@@ -539,10 +534,8 @@ check('sortByPolyfillOrder/single element unknown', JSON.stringify(sortByPolyfil
     'es.array.at',
     'es.array.from',
   ]);
-  check('sortByPolyfillOrder/all known by registry rank',
-    sorted.indexOf('es.object.entries') < sorted.indexOf('es.array.at'), true);
-  check('sortByPolyfillOrder/all known web after es',
-    sorted.indexOf('es.array.from') < sorted.indexOf('web.url.constructor'), true);
+  check('sortByPolyfillOrder/all known by registry rank', sorted.indexOf('es.object.entries') < sorted.indexOf('es.array.at'), true);
+  check('sortByPolyfillOrder/all known web after es', sorted.indexOf('es.array.from') < sorted.indexOf('web.url.constructor'), true);
 }
 
 // large mixed input (>=5 entries spanning both groups + lex pairs) - exercises the
@@ -567,16 +560,20 @@ check('sortByPolyfillOrder/single element unknown', JSON.stringify(sortByPolyfil
     sorted.indexOf('mmm.unknown'),
     sorted.indexOf('zzz.unknown'),
   );
-  check('sortByPolyfillOrder/mixed known cluster before unknown',
-    lastKnownIdx < firstUnknownIdx, true);
+  check('sortByPolyfillOrder/mixed known cluster before unknown', lastKnownIdx < firstUnknownIdx, true);
   // known-group order matches registry rank
-  check('sortByPolyfillOrder/mixed known by rank (es.object.entries < es.array.at)',
-    sorted.indexOf('es.object.entries') < sorted.indexOf('es.array.at'), true);
+  check(
+    'sortByPolyfillOrder/mixed known by rank (es.object.entries < es.array.at)',
+    sorted.indexOf('es.object.entries') < sorted.indexOf('es.array.at'),
+    true,
+  );
   // unknown-group order matches lex
-  check('sortByPolyfillOrder/mixed unknown by lex',
+  check(
+    'sortByPolyfillOrder/mixed unknown by lex',
     sorted.indexOf('aaa.unknown') < sorted.indexOf('mmm.unknown')
       && sorted.indexOf('mmm.unknown') < sorted.indexOf('zzz.unknown'),
-    true);
+    true,
+  );
 }
 
 // duplicates preserve count (sort is stable enough at the comparator level for
@@ -653,10 +650,11 @@ check('isPolyfillModule/inherited key', isPolyfillModule('constructor'), false);
   function hasEntry(entry) { return (compatEntries[entry]?.length ?? 0) > 0; }
   // the control: the test means nothing unless these spellings are the ones the data uses, and
   // unless a web entry really does split the layers an `es` one does not
-  checkTruthy('mode-monotonicity/control - a web entry is stable-only',
-    !hasEntry('es/url/constructor') && hasEntry('stable/url/constructor'));
-  checkTruthy('mode-monotonicity/control - an es entry is in both',
-    hasEntry('es/array/from') && hasEntry('stable/array/from'));
+  checkTruthy(
+    'mode-monotonicity/control - a web entry is stable-only',
+    !hasEntry('es/url/constructor') && hasEntry('stable/url/constructor'),
+  );
+  checkTruthy('mode-monotonicity/control - an es entry is in both', hasEntry('es/array/from') && hasEntry('stable/array/from'));
 
   const narrowing = [];
   let cells = 0;
@@ -708,8 +706,7 @@ check('isPolyfillModule/inherited key', isPolyfillModule('constructor'), false);
   // member nor its receiver resolves to anything, and at `full` the member's entry already pulls the
   // whole `AsyncIterator` family the receiver would have brought. The injection dedups, so the cost
   // is nothing - but a NEW name here is the reason reaching past what it is for
-  checkDeep('receiver-obligation/the proposal reason fires on no cell it never helps',
-    idle.sort(), ['AsyncIterator.from']);
+  checkDeep('receiver-obligation/the proposal reason fires on no cell it never helps', idle.sort(), ['AsyncIterator.from']);
   checkTruthy('receiver-obligation/... and it helps on some', helps > 0);
 }
 
@@ -722,8 +719,7 @@ check('isPolyfillModule/inherited key', isPolyfillModule('constructor'), false);
     getDebugOutput: () => null,
     injectGlobal: m => injected.push(m),
   });
-  doesNotThrow('createModuleInjectors/null debug-output safe',
-    () => injectors.injectModulesForModeEntry('symbol/iterator'));
+  doesNotThrow('createModuleInjectors/null debug-output safe', () => injectors.injectModulesForModeEntry('symbol/iterator'));
   check('createModuleInjectors/null debug-output still injects', injected[0], 'es.symbol.iterator');
 }
 
@@ -782,16 +778,28 @@ throwsWith('resolveTargets/wraps error with prefix', () => resolveTargets({
 // browserslist-config probe keeps its empty-means-no-config fallback (`ignoreBrowserslistConfig`
 // without targets polyfills everything, as documented)
 for (const targets of [{ op_mini: 'all' }, { browsers: {} }, { unknown_engine: '1' }]) {
-  throwsWith(`resolveTargets/explicit targets ${ JSON.stringify(targets) } resolving to no engine throw`,
-    () => resolveTargets({ targets }), '`targets` resolved to no engine');
+  throwsWith(
+    `resolveTargets/explicit targets ${ JSON.stringify(targets) } resolving to no engine throw`,
+    () => resolveTargets({ targets }),
+    '`targets` resolved to no engine',
+  );
 }
 check('resolveTargets/the empty object is the documented no-engine set', resolveTargets({ targets: {} })?.size, 0);
-throwsWith('resolveTargets/babel targets resolving to no engine throw',
-  () => resolveTargets({ getBabelTargets: () => ({ unknown_engine: '1' }) }), 'the babel targets resolved to no engine');
-check('resolveTargets/ignoreBrowserslistConfig without targets is the polyfill-everything fallback',
-  resolveTargets({ ignoreBrowserslistConfig: true }), null);
-check('resolveTargets/an empty babel targets object is "not configured", not "no engine"',
-  resolveTargets({ ignoreBrowserslistConfig: true, getBabelTargets: () => ({}) }), null);
+throwsWith(
+  'resolveTargets/babel targets resolving to no engine throw',
+  () => resolveTargets({ getBabelTargets: () => ({ unknown_engine: '1' }) }),
+  'the babel targets resolved to no engine',
+);
+check(
+  'resolveTargets/ignoreBrowserslistConfig without targets is the polyfill-everything fallback',
+  resolveTargets({ ignoreBrowserslistConfig: true }),
+  null,
+);
+check(
+  'resolveTargets/an empty babel targets object is "not configured", not "no engine"',
+  resolveTargets({ ignoreBrowserslistConfig: true, getBabelTargets: () => ({}) }),
+  null,
+);
 
 // --- buildShouldInjectPolyfill ---
 
@@ -810,10 +818,16 @@ check('resolveTargets/an empty babel targets object is "not configured", not "no
 // the option's FORM has one policy, the validator's: a scalar that reaches this layer is a caller
 // bug and fails here as one, instead of being quietly read as a one-element list the documented
 // input rejects (the third policy, `collectEntryPaths`, reads nothing but a list either)
-throwsWith('buildShouldInjectPolyfill/a scalar include is not coerced into a list',
-  () => buildShouldInjectPolyfill({ include: 'es.array.at' }), 'map');
-throwsWith('validateOptions/the one policy on the form rejects the scalar',
-  () => validateOptions({ ...validBase, include: 'es.array.at' }), '`include` must be an array');
+throwsWith(
+  'buildShouldInjectPolyfill/a scalar include is not coerced into a list',
+  () => buildShouldInjectPolyfill({ include: 'es.array.at' }),
+  'map',
+);
+throwsWith(
+  'validateOptions/the one policy on the form rejects the scalar',
+  () => validateOptions({ ...validBase, include: 'es.array.at' }),
+  '`include` must be an array',
+);
 
 // --- buildTargetsNeedPolyfill ---
 
@@ -856,24 +870,28 @@ throwsWith('validateOptions/the one policy on the form rejects the scalar',
 }
 
 // userCallback errors get wrapped with `[core-js]` prefix + module name
-throwsWith('buildShouldInjectPolyfill/userCallback error wrapped',
+throwsWith(
+  'buildShouldInjectPolyfill/userCallback error wrapped',
   () => {
     const should = buildShouldInjectPolyfill({
       userCallback: () => { throw new Error('inner-fail'); },
     });
     should('es.array.at');
   },
-  '[core-js] shouldInjectPolyfill("es.array.at") threw: inner-fail');
+  '[core-js] shouldInjectPolyfill("es.array.at") threw: inner-fail',
+);
 
 // primitive throw inside userCallback (non-Error) also gets wrapped
-throwsWith('buildShouldInjectPolyfill/userCallback primitive throw',
+throwsWith(
+  'buildShouldInjectPolyfill/userCallback primitive throw',
   () => {
     const should = buildShouldInjectPolyfill({
       userCallback: () => { throw 'primitive'; },
     });
     should('es.array.at');
   },
-  '[core-js] shouldInjectPolyfill("es.array.at") threw: primitive');
+  '[core-js] shouldInjectPolyfill("es.array.at") threw: primitive',
+);
 
 // the wrapper preserves the original through `cause`, and `cause` must stay NON-ENUMERABLE:
 // a post-hoc `wrapped.cause = error` makes it an own enumerable property, so the original
@@ -888,10 +906,8 @@ throwsWith('buildShouldInjectPolyfill/userCallback primitive throw',
     thrown = error;
   }
   check('buildShouldInjectPolyfill/wrap carries the original as cause', thrown?.cause, inner);
-  check('buildShouldInjectPolyfill/cause is not enumerable',
-    Object.keys(thrown ?? {}).includes('cause'), false);
-  check('buildShouldInjectPolyfill/cause does not leak through spread',
-    'cause' in { ...thrown }, false);
+  check('buildShouldInjectPolyfill/cause is not enumerable', Object.keys(thrown ?? {}).includes('cause'), false);
+  check('buildShouldInjectPolyfill/cause does not leak through spread', 'cause' in { ...thrown }, false);
 }
 
 // a module name spelled like an `Object.prototype` key must not read the inherited member as its
@@ -902,8 +918,11 @@ throwsWith('buildShouldInjectPolyfill/userCallback primitive throw',
 // spelling is indistinguishable either way, so this is the shape that discriminates
 {
   for (const name of ['toString', 'constructor', 'hasOwnProperty', 'valueOf']) {
-    checkDeep(`getUnsupportedTargets/inherited key ${ name } carries no compat row`,
-      getUnsupportedTargets(name, new Map([['name', '11']])), { name: '11' });
+    checkDeep(
+      `getUnsupportedTargets/inherited key ${ name } carries no compat row`,
+      getUnsupportedTargets(name, new Map([['name', '11']])),
+      { name: '11' },
+    );
   }
   const should = buildShouldInjectPolyfill({ parsedTargets: new Map([['name', '11']]) });
   check('buildShouldInjectPolyfill/inherited key carries no compat row', should('toString'), true);
@@ -915,8 +934,11 @@ throwsWith('buildShouldInjectPolyfill/userCallback primitive throw',
 {
   const parsed = resolveTargets({ targets: { ie: 11 } });
   const unsupported = getUnsupportedTargets('es.array.at', parsed);
-  checkTruthy('getUnsupportedTargets/known module + old IE',
-    Object.keys(unsupported).length > 0, `expected unsupported, got ${ JSON.stringify(unsupported) }`);
+  checkTruthy(
+    'getUnsupportedTargets/known module + old IE',
+    Object.keys(unsupported).length > 0,
+    `expected unsupported, got ${ JSON.stringify(unsupported) }`,
+  );
 }
 
 // unknown module against any parsedTargets returns all targets (no compat info -> all unsupported)
@@ -927,15 +949,13 @@ throwsWith('buildShouldInjectPolyfill/userCallback primitive throw',
 }
 
 // no parsedTargets returns empty object
-check('getUnsupportedTargets/no targets returns empty',
-  JSON.stringify(getUnsupportedTargets('es.array.at', null)), '{}');
+check('getUnsupportedTargets/no targets returns empty', JSON.stringify(getUnsupportedTargets('es.array.at', null)), '{}');
 
 // --- formatTargets ---
 
 check('formatTargets/empty', formatTargets({}), '{}');
 check('formatTargets/single', formatTargets({ ie: '11' }), '{ "ie":"11" }');
-check('formatTargets/multi', formatTargets({ ie: '11', chrome: '60' }),
-  '{ "ie":"11", "chrome":"60" }');
+check('formatTargets/multi', formatTargets({ ie: '11', chrome: '60' }), '{ "ie":"11", "chrome":"60" }');
 
 // --- createDebugOutputFactory ---
 
@@ -971,25 +991,29 @@ check('formatTargets/multi', formatTargets({ ie: '11', chrome: '60' }),
   function lineFor(mod) {
     return lines.find(line => line.trimStart().startsWith(`${ mod } `) || line.trimStart() === mod);
   }
-  checkTruthy('debugOutput/the two modules render different suffixes',
-    formatTargets(getUnsupportedTargets('es.array.at', parsed))
-      !== formatTargets(getUnsupportedTargets('es.array.from', parsed)));
-  check('debugOutput/suffix of the unsupported module',
+  checkTruthy('debugOutput/the two modules render different suffixes', formatTargets(getUnsupportedTargets('es.array.at', parsed))
+    !== formatTargets(getUnsupportedTargets('es.array.from', parsed)));
+  check(
+    'debugOutput/suffix of the unsupported module',
     lineFor('es.array.at')?.trimStart(),
-    `es.array.at ${ formatTargets(getUnsupportedTargets('es.array.at', parsed)) }`);
-  check('debugOutput/suffix of the supported module',
+    `es.array.at ${ formatTargets(getUnsupportedTargets('es.array.at', parsed)) }`,
+  );
+  check(
+    'debugOutput/suffix of the supported module',
     lineFor('es.array.from')?.trimStart(),
-    `es.array.from ${ formatTargets(getUnsupportedTargets('es.array.from', parsed)) }`);
+    `es.array.from ${ formatTargets(getUnsupportedTargets('es.array.from', parsed)) }`,
+  );
   // the suffix belongs to a MODULE, whose compat row names the targets that made it necessary; an
   // ENTRY (the pure emission) has no row and prints bare. the rule is per item, not per method: a
   // report holding both prints each in its own form
   const pureCollector = createDebugOutputFactory({ method: 'usage-pure', parsedTargets: parsed })();
   const pureLines = pureCollector.format(['array/at', 'es.array.at']).split('\n');
-  check('debugOutput/an entry prints bare',
-    pureLines.find(line => line.trimStart().startsWith('array/at'))?.trimStart(), 'array/at');
-  check('debugOutput/a re-homed module prints its suffix in a pure report',
+  check('debugOutput/an entry prints bare', pureLines.find(line => line.trimStart().startsWith('array/at'))?.trimStart(), 'array/at');
+  check(
+    'debugOutput/a re-homed module prints its suffix in a pure report',
     pureLines.find(line => line.trimStart().startsWith('es.array.at'))?.trimStart(),
-    `es.array.at ${ formatTargets(getUnsupportedTargets('es.array.at', parsed)) }`);
+    `es.array.at ${ formatTargets(getUnsupportedTargets('es.array.at', parsed)) }`,
+  );
 }
 
 // A filter can suppress even a module that the targets require.
@@ -999,8 +1023,7 @@ for (const method of ['entry-global', 'usage-global', 'usage-pure']) {
   collector.warn('the following polyfills:');
   const logs = ['compiler: DEBUG enabled', collector.format([])];
   check(`debugOutput/one ${ method } report among compiler logs`, reportCount(logs), 1);
-  check(`debugOutput/empty ${ method } before warnings`, reportedPolyfills(logs),
-    'The core-js@4 polyfill did not add any polyfill.');
+  check(`debugOutput/empty ${ method } before warnings`, reportedPolyfills(logs), 'The core-js@4 polyfill did not add any polyfill.');
 }
 
 // entry-global without markEntryFound -> "entry point not found"
@@ -1151,27 +1174,28 @@ const KNOWN_OPTION_NAMES = Object.keys(HAPPY_PATH_VALUES);
 for (const key of KNOWN_OPTION_NAMES) {
   // happy path - exclude the cross-section conflict (`shouldInjectPolyfill` + `include`)
   if (key === 'shouldInjectPolyfill') continue;
-  doesNotThrow(`initPluginOptions/known key '${ key }' accepted`,
-    () => initPluginOptions({ ...validBase, [key]: HAPPY_PATH_VALUES[key] }));
+  doesNotThrow(`initPluginOptions/known key '${ key }' accepted`, () => initPluginOptions({ ...validBase, [key]: HAPPY_PATH_VALUES[key] }));
 }
 
 for (const key of KNOWN_OPTION_NAMES) {
   // typo (key + 'X') is NOT in the destructure -> caught by `...unknown`
   const typo = `${ key }X`;
-  throwsWith(`initPluginOptions/typo '${ typo }' rejected`,
+  throwsWith(
+    `initPluginOptions/typo '${ typo }' rejected`,
     () => initPluginOptions({ ...validBase, [typo]: HAPPY_PATH_VALUES[key] }),
-    `Unknown plugin option: ${ typo }`);
+    `Unknown plugin option: ${ typo }`,
+  );
 }
 
 // multiple unknown keys at once -> pluralised error
-throwsWith('initPluginOptions/multiple unknown keys pluralised',
+throwsWith(
+  'initPluginOptions/multiple unknown keys pluralised',
   () => initPluginOptions({ ...validBase, fooX: 1, barX: 2 }),
-  'Unknown plugin options: fooX, barX');
+  'Unknown plugin options: fooX, barX',
+);
 
 // validateOptions with no args at all - default `= {}` engages, throws on missing `method`
-throwsWith('validateOptions/no args throws on method missing',
-  () => validateOptions(),
-  '`method` must be one of');
+throwsWith('validateOptions/no args throws on method missing', () => validateOptions(), '`method` must be one of');
 
 // Every in-place mutator must tell the element resolver whether it can introduce new values.
 for (const [effect, names] of [

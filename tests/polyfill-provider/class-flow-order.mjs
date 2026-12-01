@@ -1,7 +1,9 @@
 // Evaluation slots and statement-list nesting must agree across both parser dialects.
 import { createChecker } from './harness.mjs';
 import {
-  noReassignmentReachesUsage, bindingLoopAnchor, reassignmentValueNodes,
+  noReassignmentReachesUsage,
+  bindingLoopAnchor,
+  reassignmentValueNodes,
 } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
 
 const { check, checkDeep, runBoth, finish } = createChecker('class-flow-order');
@@ -25,8 +27,11 @@ for (const [name, source, expected] of [
     const reassignmentNodes = adapter.collectPaths(program, 'AssignmentExpression', path => path.node.left?.name === 'key').map(path => path.node);
     check(label, noReassignmentReachesUsage({ reassignmentNodes, usagePath, bindingScopeNode: program.node }), expected);
     const binding = usagePath.scope.getBinding('key');
-    checkDeep(`${ label }: reachable union values`,
-      reassignmentValueNodes({ binding, usagePath }).map(node => node.value), expected ? [] : ['of']);
+    checkDeep(
+      `${ label }: reachable union values`,
+      reassignmentValueNodes({ binding, usagePath }).map(node => node.value),
+      expected ? [] : ['of'],
+    );
   });
 }
 
@@ -43,10 +48,21 @@ for (const [name, source, expected] of [
     const usagePath = adapter.pickPath(program, 'MemberExpression', path => path.node.object?.name === 'Array');
     const binding = usagePath.scope.getBinding('key');
     const reassignmentNodes = adapter.collectPaths(program, 'AssignmentExpression', path => path.node.left?.name === 'key').map(path => path.node);
-    check(label, noReassignmentReachesUsage({ reassignmentNodes, usagePath,
-      bindingScopeNode: binding.scope.block ?? binding.scope.path.node, bindingAnchor: bindingLoopAnchor(binding) }), expected);
-    check(`${ label }: late write in reachable union`,
-      reassignmentValueNodes({ binding, usagePath }).some(node => node.value === 'of'), !expected);
+    check(
+      label,
+      noReassignmentReachesUsage({
+        reassignmentNodes,
+        usagePath,
+        bindingScopeNode: binding.scope.block ?? binding.scope.path.node,
+        bindingAnchor: bindingLoopAnchor(binding),
+      }),
+      expected,
+    );
+    check(
+      `${ label }: late write in reachable union`,
+      reassignmentValueNodes({ binding, usagePath }).some(node => node.value === 'of'),
+      !expected,
+    );
   });
 }
 
@@ -59,17 +75,30 @@ for (const [name, source, expected] of [
     const usageNode = adapter.pickPath(program, 'VariableDeclarator', path => path.node.id?.name === 'captured').node.init;
     const binding = usagePath.scope.getBinding('key');
     const reassignmentNodes = adapter.collectPaths(program, 'AssignmentExpression').map(path => path.node);
-    check(label, noReassignmentReachesUsage({ reassignmentNodes, usagePath, usageNode,
-      bindingScopeNode: program.node, bindingAnchor: bindingLoopAnchor(binding) }), expected);
+    check(
+      label,
+      noReassignmentReachesUsage({
+        reassignmentNodes,
+        usagePath,
+        usageNode,
+        bindingScopeNode: program.node,
+        bindingAnchor: bindingLoopAnchor(binding),
+      }),
+      expected,
+    );
   });
 }
 
-runBoth('class decorator precedes static write', "let key = 'from'; @deco(Array[key]()) class C { static x = (key = 'of'); }",
+runBoth(
+  'class decorator precedes static write',
+  "let key = 'from'; @deco(Array[key]()) class C { static x = (key = 'of'); }",
   (adapter, program, label) => {
     const usagePath = adapter.pickPath(program, 'MemberExpression', path => path.node.object?.name === 'Array');
     const reassignmentNodes = adapter.collectPaths(program, 'AssignmentExpression').map(path => path.node);
     check(label, noReassignmentReachesUsage({ reassignmentNodes, usagePath, bindingScopeNode: program.node }), true);
-  }, ['decorators']);
+  },
+  ['decorators'],
+);
 
 for (const [name, source, expected] of [
   ['capture before write', "let key = 'from'; const captured = key; key = 'of'; function read() { return Array[captured]; }", true],

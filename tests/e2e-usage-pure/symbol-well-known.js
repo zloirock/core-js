@@ -531,7 +531,8 @@ QUnit.test('destructuring: nested static and iterator read once before rest', as
   try {
     // eslint-disable-next-line unicorn/prefer-object-define-properties -- install the symbol keys independently
     Object.defineProperty(globalThis, Symbol.iterator, {
-      configurable: true, enumerable: true,
+      configurable: true,
+      enumerable: true,
       get() { reads++; return ownIterator; },
     });
     Object.defineProperty(globalThis, retainedKey, { configurable: true, enumerable: true, value: 42 });
@@ -545,7 +546,10 @@ QUnit.test('destructuring: nested static and iterator read once before rest', as
     // asserted only where symbols are native
     if (!Symbol.sham) {
       assert.deepEqual(Object.getOwnPropertyDescriptor(result[2], retainedKey), {
-        value: 42, enumerable: true, configurable: true, writable: true,
+        value: 42,
+        enumerable: true,
+        configurable: true,
+        writable: true,
       });
     }
   } finally {
@@ -564,7 +568,8 @@ QUnit.test('destructuring: an iterator read keeps its polyfilled static sibling'
   try {
     // eslint-disable-next-line unicorn/prefer-object-define-properties -- install the symbol keys independently
     Object.defineProperty(receiver, Symbol.iterator, {
-      configurable: true, enumerable: true,
+      configurable: true,
+      enumerable: true,
       get() { reads++; return ownIterator; },
     });
     Object.defineProperty(receiver, retainedKey, { configurable: true, enumerable: true, value: 42 });
@@ -576,7 +581,10 @@ QUnit.test('destructuring: an iterator read keeps its polyfilled static sibling'
     assert.same(Object.getOwnPropertyDescriptor(result[2], Symbol.iterator), undefined);
     if (!Symbol.sham) {
       assert.deepEqual(Object.getOwnPropertyDescriptor(result[2], retainedKey), {
-        value: 42, enumerable: true, configurable: true, writable: true,
+        value: 42,
+        enumerable: true,
+        configurable: true,
+        writable: true,
       });
     }
   } finally {

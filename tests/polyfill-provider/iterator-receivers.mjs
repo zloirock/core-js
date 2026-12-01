@@ -29,8 +29,11 @@ for (const [setup, expression, expected] of [
   const before = JSON.stringify(node);
   check(`${ label }/proof`, !!asSymbolRef(ctx), expected);
   check(`${ label }/repeated`, !!asSymbolRef(ctx), expected);
-  check(`${ label }/replayed key`, !!asSymbolRef({ ...ctx, preserveSourceReads: true }),
-    expected || expression === 'choice ? Symbol : (globalThis.window?.self).Symbol');
+  check(
+    `${ label }/replayed key`,
+    !!asSymbolRef({ ...ctx, preserveSourceReads: true }),
+    expected || expression === 'choice ? Symbol : (globalThis.window?.self).Symbol',
+  );
   check(`${ label }/source identity`, JSON.stringify(node), before);
   adapter.isMutatedStatic = (object, key) => object === 'globalThis' && key === 'Symbol';
   check(`${ label }/user Symbol slot`, asSymbolRef(ctx), null);
@@ -56,7 +59,8 @@ for (const [expression, planned] of [
 });
 
 check('iterator helper owns its source throw', probedNavProbeKey({
-  probedNav: true, outerProps: [{ kind: 'consumed', extractions: [{ synth: 'symbol-iterator' }] }],
+  probedNav: true,
+  outerProps: [{ kind: 'consumed', extractions: [{ synth: 'symbol-iterator' }] }],
 }), null);
 checkDeep('static extraction retains its source probe', probedNavProbeKey({ probedNav: true, anchor: 'Array' }), { name: 'Array' });
 for (const native of [false, true]) {
@@ -71,8 +75,12 @@ for (const native of [false, true]) {
 }
 runBoth('one iterator dispatch owns its guarded source', 'const value = null == w ? void 0 : self;', (parser, program, label) => {
   const { init } = parser.pickPath(program, 'VariableDeclarator').node;
-  const read = { kind: 'instance', collapseLeaf: { localName: 'name' }, symbolPattern: true,
-    prop: { value: { type: 'ObjectPattern', properties: [] } } };
+  const read = {
+    kind: 'instance',
+    collapseLeaf: { localName: 'name' },
+    symbolPattern: true,
+    prop: { value: { type: 'ObjectPattern', properties: [] } },
+  };
   const ctx = { injectorState: null };
   check(`${ label }/user guard stays captured`, planConsumedInitializerCarrier(init, [read], ctx).carrier, 'memo');
   markRenderedStoredValue(init);

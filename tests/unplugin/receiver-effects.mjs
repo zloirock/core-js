@@ -43,8 +43,7 @@ for (const mutate of [false, true]) {
       return '_iterator';
     },
   });
-  applyUsage({ kind: 'property', key: 'Symbol.iterator', symbolSourced: true,
-    sideEffects: [key], receiverEffectCount: 0 }, path);
+  applyUsage({ kind: 'property', key: 'Symbol.iterator', symbolSourced: true, sideEffects: [key], receiverEffectCount: 0 }, path);
   const [first, effect, lookup] = tree.node.body[1].expression.expressions;
   check(`${ mutate }/symbol route reached`, imports, 1);
   check(`${ mutate }/symbol replacement applied`, rewrites, 1);
@@ -63,10 +62,10 @@ for (const operator of ['=', '||=', '&&=', '??=', '+=']) for (const atStore of [
   const field = parser.pickPath(tree, 'MemberExpression', item => item.node.property.name === 'field');
   const windowRead = field.node.object;
   foldRealmHopOverCarriedValue(atStore ? store : store.get('right'), {
-    adapter: createEstreeAdapter({ method: 'usage-pure' }), resolvePure: () => null,
+    adapter: createEstreeAdapter({ method: 'usage-pure' }),
+    resolvePure: () => null,
   });
-  check(`carrier/${ operator }/${ atStore ? 'store' : 'rhs' }`, field.node.object,
-    operator === '=' ? windowRead.object : windowRead);
+  check(`carrier/${ operator }/${ atStore ? 'store' : 'rhs' }`, field.node.object, operator === '=' ? windowRead.object : windowRead);
 }
 
 finish();

@@ -85,7 +85,8 @@ function references(source) {
   for (const dialect of [['typescript'], ['typescript', 'jsx'], ['flow', 'jsx']]) {
     try {
       ast = parse(source, {
-        sourceType: 'unambiguous', allowReturnOutsideFunction: true,
+        sourceType: 'unambiguous',
+        allowReturnOutsideFunction: true,
         plugins: [...dialect, 'decorators-legacy', 'decoratorAutoAccessors'],
       });
       break;

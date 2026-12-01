@@ -11,8 +11,11 @@ QUnit.test('deferred sibling claims keep their captured receiver after a key wri
   const effects = [];
   let values = [4, 7];
   const original = values;
-  const { [(effects.push('key'), values = { at() { return 'changed'; } }, 'at')]: method,
-          [(effects.push('second'), 'includes')]: contains, length } = values,
+  const {
+          [(effects.push('key'), values = { at() { return 'changed'; } }, 'at')]: method,
+          [(effects.push('second'), 'includes')]: contains,
+          length,
+        } = values,
         after = (effects.push('after'), 1);
   assert.deepEqual([method.call(original, -1), contains.call(original, 4), length, after], [7, true, 2, 1]);
   assert.deepEqual(effects, ['key', 'second', 'after']);
@@ -29,8 +32,7 @@ QUnit.test('deferred assignment claims retain a throwing residual after both wri
   };
   let method, contains, tail;
   assert.throws(() => {
-    ({ [(effects.push('first'), 'at')]: method,
-      [(effects.push('second'), 'includes')]: contains, tail } = source);
+    ({ [(effects.push('first'), 'at')]: method, [(effects.push('second'), 'includes')]: contains, tail } = source);
   }, error => error === failure);
   assert.deepEqual([method(), contains(), tail], [7, true, undefined]);
   assert.deepEqual(effects, ['first', 'second', 'tail']);

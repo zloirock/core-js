@@ -163,8 +163,11 @@ Object.prototype.constructor = saved;`);
       const realm = createContext({ require: requireBabel });
       runInContext("Object.defineProperty(this, '_getObject', { value: 19 }); delete Object.groupBy;", realm);
       runInContext(code, realm);
-      checkDeep(`classic/${ form }/${ !!before }/${ host }`, [Array.from(realm.r), Object.getOwnPropertyDescriptor(realm, '_getObject').value],
-        [form === 'objectSuper' ? ['a', 81] : ['y', 'replacement'], 19]);
+      checkDeep(
+        `classic/${ form }/${ !!before }/${ host }`,
+        [Array.from(realm.r), Object.getOwnPropertyDescriptor(realm, '_getObject').value],
+        [form === 'objectSuper' ? ['a', 81] : ['y', 'replacement'], 19],
+      );
     }
   }
   function keep(name, needed) {
@@ -242,8 +245,11 @@ Object.getPrototypeOf = value => {
         : name === 'realm-module' || name === 'constructor-missing-realm' ? "delete globalThis.globalThis; String.prototype.at = () => 'broken';"
         : "String.prototype.at = () => 'broken';";
       await fs.writeFile(boot, `${ setup }\nexport const { r, effects } = await import('./case.mjs');`);
-      check(`${ label }/broken native and replacement`, await runInWorker(boot, { strip: false }),
-        runtimeKey({ ok: true, r: form === 'super' ? [false, 81] : form === 'objectSuper' ? ['a', 81] : ['y', 'replacement'], effects: [] }));
+      check(
+        `${ label }/broken native and replacement`,
+        await runInWorker(boot, { strip: false }),
+        runtimeKey({ ok: true, r: form === 'super' ? [false, 81] : form === 'objectSuper' ? ['a', 81] : ['y', 'replacement'], effects: [] }),
+      );
     }
   }
 } finally {

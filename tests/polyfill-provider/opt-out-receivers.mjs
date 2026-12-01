@@ -60,8 +60,11 @@ for (const parser of adapters) {
     const source = `${ setup }\n${ write }`;
     const program = parser.parseAndScope(source);
     const lines = new Set(optedOut ? [2] : []);
-    const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure', resolvePure,
-      isOptedOut: (node, receiver) => isDisabledByLines(node, lines, buildOffsetToLine(source), receiver) });
+    const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
+      method: 'usage-pure',
+      resolvePure,
+      isOptedOut: (node, receiver) => isDisabledByLines(node, lines, buildOffsetToLine(source), receiver),
+    });
     const census = collectFileCensus(program.node, [mutationShapesReducer(null, true)]);
     const { mutated, handleSite, finalize } = beginMutationPrePass({ rootNode: program.node, adapter, census });
     if (handleSite) withOverlappingWriteScans(() => program.traverse(mutationSiteVisitors(handleSite, true, parser.name === 'babel')));
@@ -76,28 +79,39 @@ for (const parser of adapters) {
     const program = parser.parseAndScope(source);
     const leafPatternPath = parser.pickPath(program, 'ObjectPattern');
     const callPath = parser.pickPath(program, 'CallExpression');
-    const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure', resolvePure,
-      isOptedOut: (node, receiver) => isDisabledByLines(node, new Set([disabled]), buildOffsetToLine(source), receiver) });
+    const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
+      method: 'usage-pure',
+      resolvePure,
+      isOptedOut: (node, receiver) => isDisabledByLines(node, new Set([disabled]), buildOffsetToLine(source), receiver),
+    });
     const plan = buildParameterArgumentSynthPlan({
-      leafPatternPath, adapter, resolvePure,
+      leafPatternPath,
+      adapter,
+      resolvePure,
       meta: { kind: 'property', object: 'Promise', key: 'resolve', placement: 'static' },
       parameterCallSites: () => [{ callPath, argIndex: 0, pairing: { args: callPath.node.arguments } }],
     });
     check(`${ parser.name }/caller slot ${ disabled }`, !!plan?.targets.length, disabled === 0);
     const sites = [{ callPath, argIndex: 0, pairing: { args: callPath.node.arguments } }];
-    check(`${ parser.name }/static caller slot ${ disabled }`,
-      parameterStaticSource(sites, null, value => value.name, adapter.isOptedOut), disabled === 0 ? 'Promise' : null);
-    check(`${ parser.name }/census observes caller slot ${ disabled }`,
-      parameterStaticSource(sites, null, value => value.name), 'Promise');
+    check(
+      `${ parser.name }/static caller slot ${ disabled }`,
+      parameterStaticSource(sites, null, value => value.name, adapter.isOptedOut),
+      disabled === 0 ? 'Promise' : null,
+    );
+    check(`${ parser.name }/census observes caller slot ${ disabled }`, parameterStaticSource(sites, null, value => value.name), 'Promise');
   }
   const decl = parser.pickPath(parser.parseAndScope('const { Promise: { resolve } } = globalThis;'), 'VariableDeclarator');
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
-    method: 'usage-pure', resolvePure,
+    method: 'usage-pure',
+    resolvePure,
     isOptedOut: node => node === decl.node.init,
   });
   check(`${ parser.name }/disabled realm leaf`, realmSelectionLeafKind(decl.node.init, { adapter, scope: decl.scope, path: decl }), null);
   check(`${ parser.name }/disabled nested plan`, buildNestedDestructurePlan({
-    declarator: decl.node, path: decl, scope: decl.scope, adapter,
+    declarator: decl.node,
+    path: decl,
+    scope: decl.scope,
+    adapter,
     resolvePure() { throw new Error('disabled source queried pure resolution'); },
     resolveGlobalPolyfill() { throw new Error('disabled source queried global resolution'); },
   }), null);

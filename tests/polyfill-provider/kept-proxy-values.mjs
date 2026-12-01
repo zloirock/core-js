@@ -1,7 +1,11 @@
 // A kept write preserves its stored value; a sequence keeps effects outside its chosen tail.
 // Source proofs and rewritten binding facts are independent inputs to the same decisions.
 import {
-  isPureNavReceiver, keptWriteRidesValue, navHopChain, peelDeadChainMarker, runSwallowsStoreProbe,
+  isPureNavReceiver,
+  keptWriteRidesValue,
+  navHopChain,
+  peelDeadChainMarker,
+  runSwallowsStoreProbe,
 } from '../../packages/core-js-polyfill-provider/detect-usage/resolve.js';
 import { renderSubstitutedSequenceReceiver } from '../../packages/core-js-polyfill-provider/render.js';
 import { planKeptSequenceReceiver } from '../../packages/core-js-polyfill-provider/detect-usage/members.js';
@@ -45,15 +49,14 @@ for (const expression of [
   '(effect(), (otherEffect(), held = globalThis.window)).self.item',
   '(holder.value = globalThis.window).self.item',
   '(held = other = globalThis.window)["self"].item',
-]) runBoth(`excluded stored hop/${ expression }`, `let held, other; const result = ${ expression };`,
-  (parser, program, label) => {
-    const node = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'result').node.init;
-    const before = JSON.stringify(node);
-    function excluded(meta) { return meta.name === 'self' ? null : resolvePure(meta); }
-    check(`${ label }/source read survives exclusion`, runSwallowsStoreProbe(node, excluded), true);
-    check(`${ label }/available hop still folds`, runSwallowsStoreProbe(node, resolvePure), false);
-    check(`${ label }/query leaves source intact`, JSON.stringify(node), before);
-  });
+]) runBoth(`excluded stored hop/${ expression }`, `let held, other; const result = ${ expression };`, (parser, program, label) => {
+  const node = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'result').node.init;
+  const before = JSON.stringify(node);
+  function excluded(meta) { return meta.name === 'self' ? null : resolvePure(meta); }
+  check(`${ label }/source read survives exclusion`, runSwallowsStoreProbe(node, excluded), true);
+  check(`${ label }/available hop still folds`, runSwallowsStoreProbe(node, resolvePure), false);
+  check(`${ label }/query leaves source intact`, JSON.stringify(node), before);
+});
 
 for (const [expression, rides] of [
   ['held = globalThis', true],
@@ -78,8 +81,11 @@ for (const [expression, rides] of [
   const ctx = { adapter, resolvePure, isSubstituted: name => name === '_realm' };
   check(`${ label }/rides`, keptWriteRidesValue(node, ctx), rides);
   check(`${ label }/repeated query`, keptWriteRidesValue(node, ctx), rides);
-  check(`${ label }/no inferred generated name`, keptWriteRidesValue(node, { adapter, resolvePure }),
-    expression === 'held = _realm' ? false : rides);
+  check(
+    `${ label }/no inferred generated name`,
+    keptWriteRidesValue(node, { adapter, resolvePure }),
+    expression === 'held = _realm' ? false : rides,
+  );
   check(`${ label }/source unchanged`, JSON.stringify(node), before);
 });
 
@@ -162,8 +168,11 @@ for (const [expression, landing, prefix = ''] of [
   const plan = planKeptSequenceReceiver(path, ctx);
   check(`${ label }/landing`, plan?.pure?.entry ?? plan?.root?.name ?? null, landing);
   checkDeep(`${ label }/stable source slot`, planKeptSequenceReceiver(path, ctx)?.keys, plan?.keys);
-  if (plan) check(`${ label }/only the member tail is replaced`,
-    plan.keys.reduce((node, key) => node[key], receiver).type, 'MemberExpression');
+  if (plan) check(
+    `${ label }/only the member tail is replaced`,
+    plan.keys.reduce((node, key) => node[key], receiver).type,
+    'MemberExpression',
+  );
   check(`${ label }/source unchanged`, JSON.stringify(receiver), before);
   if (plan) {
     const tail = plan.keys.reduce((node, key) => node[key], receiver);

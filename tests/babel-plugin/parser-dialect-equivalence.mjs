@@ -72,61 +72,99 @@ function imports(code) {
 // the effect-bearing sequence around a nav, the same inside a store, and the seal shapes whose
 // decisions were already dialect-aware (they stay in the list as the negative half of the gate)
 const CASES = [
-  ['nullable alias through a nested store',
-    'const held = globalThis.window; let first, second; export const value = (((first = (second = held)))).self.Array.of(1);'],
-  ['optional nullable alias through a stored value',
-    'const held = globalThis.window; let first; export const value = ((first = held))?.self.Array;'],
-  ['delete through an optional stored alias',
-    'const held = globalThis.window; let first; export const value = delete ((first = held))?.self.Array.realmTemporary;'],
-  ['nested static pattern on an aliased IIFE argument',
-    'const held = globalThis.window; export const value = (({ resolve: { length } }) => length)(((held.Promise)));'],
-  ['retained static through a parameter default',
-    'function read({ Promise: P } = ((globalThis))) { return typeof ((P)).resolve; } export const value = read();'],
+  [
+    'nullable alias through a nested store',
+    'const held = globalThis.window; let first, second; export const value = (((first = (second = held)))).self.Array.of(1);',
+  ],
+  [
+    'optional nullable alias through a stored value',
+    'const held = globalThis.window; let first; export const value = ((first = held))?.self.Array;',
+  ],
+  [
+    'delete through an optional stored alias',
+    'const held = globalThis.window; let first; export const value = delete ((first = held))?.self.Array.realmTemporary;',
+  ],
+  [
+    'nested static pattern on an aliased IIFE argument',
+    'const held = globalThis.window; export const value = (({ resolve: { length } }) => length)(((held.Promise)));',
+  ],
+  [
+    'retained static through a parameter default',
+    'function read({ Promise: P } = ((globalThis))) { return typeof ((P)).resolve; } export const value = read();',
+  ],
   ['unknown constructor in wrappers', 'export const value = (new ((External))()).at(-1);'],
   ['own constructor in a captured parameter', 'function f({ keys: { at } = [] } = (new Map())) { return at; } f();'],
   ['typed constructor in wrappers', 'export const value = (new ((External as any)!)()).at(-1);', ['typescript']],
   ['class constructor returning a wrapped object', 'class C { constructor() { return ((effect(), [])); } } export const value = new ((C))().at(-1);'],
   ['stored optional constructor static', 'let held; export const r = (held = Array)?.from?.([1, 2]).at(-1);'],
   ['stored optional constructor callee wrapper', 'let held; export const r = ((held = Array).from)?.([1, 2]).at(-1);'],
-  ['typed optional constructor store',
-    'let held: ArrayConstructor; export const r = ((held = Array) as ArrayConstructor)?.from?.([1, 2]).at(-1);', ['typescript']],
+  [
+    'typed optional constructor store',
+    'let held: ArrayConstructor; export const r = ((held = Array) as ArrayConstructor)?.from?.([1, 2]).at(-1);',
+    ['typescript'],
+  ],
   ['parenthesized target in a kept optional store', 'let held; export const r = ((held) = globalThis.window)?.self.foo;'],
   ['parenthesized member target in a kept optional store', 'const box = {}; export const r = ((box.held) = globalThis.window)?.self.foo;'],
   ['nested parenthesized target and source prefix', 'let held; export const r = (effect(), (((held)) = globalThis.window))?.self.Array;'],
   ['cast target in a kept optional store', 'let held: any; export const r = ((held as any) = globalThis.window)?.self.foo;', ['typescript']],
   ['delete over a parenthesized store target', 'let held; export const r = delete ((held) = globalThis.window)?.self.foo;'],
   ['uncollapsed root with a parenthesized store target', 'let held; export const r = ((held) = globalThis)?.self.foo;'],
-  ['local reader through parenthesized callee and argument',
-    'function pick<T extends { rows: unknown }>(o: T): T["rows"] { return o.rows; } const box = { rows: [8, 9] }; use(((pick))(((box))).at(-1));', ['typescript']],
-  ['local reader after a wrapped argument write',
+  [
+    'local reader through parenthesized callee and argument',
+    'function pick<T extends { rows: unknown }>(o: T): T["rows"] { return o.rows; } const box = { rows: [8, 9] }; use(((pick))(((box))).at(-1));',
+    ['typescript'],
+  ],
+  [
+    'local reader after a wrapped argument write',
     'function pick<T extends { rows: unknown }>(o: T): T["rows"] { return o.rows; } '
-      + 'const box: any = { rows: [8, 9] }; box.rows = "ab"; use(pick(((box as typeof box))).at(-1));', ['typescript']],
-  ['local reader after a wrapped argument handout',
-    'function pick<T extends { rows: unknown }>(o: T): T["rows"] { return o.rows; } const box = { rows: [8, 9] }; mutate(box); use(pick(((box!))).at(-1));', ['typescript']],
-  ['positional capture before a later name rebind',
-    'let value = [0, 2]; const [saved] = ([((value))]); value = "02"; export const r = saved.includes("02");'],
-  ['constructor element with two prototype leaves',
-    'for (const C of [((Array))]) { const { prototype: { at, includes } } = (C); use(at, includes); }'],
-  ['nested constructor surface under a parenthesized element',
-    'for (const { w: { prototype: { at, includes } } } of [(({ w: ((Array)) }))]) use(at, includes);'],
-  ['typed constructor element with two prototype leaves',
-    'for (const { prototype: { at, includes } } of [(Array as ArrayConstructor)]) use(at, includes);', ['typescript']],
-  ['nested assignment off a parenthesized call',
-    'const getBox = () => ({ data: [1, 2] }); let at; ({ data: { at } } = (getBox()));'],
-  ['optional carrier method followed by an alias write',
-    'const box = { data: [1, 2] }; const [alias] = ([box])?.map(x => x); alias.data = "xy"; export const r = box.data.includes("x");'],
-  ['nested optional member extraction',
-    'const wrap = { box: { data: [1, 2] } }; let at; ({ data: { at } } = (wrap?.box));'],
-  ['ambient Flow instance under parentheses',
-    'declare class C { m(): string } export const r = (((new C()).m)()).at(0);', ['flow']],
-  ['ambient Flow generic rest in a rebuilt argument',
-    'declare class C { m<T = number[]>(...xs: T[]): T } const values = []; values.push(((new C()).m("abc")).at(0));', ['flow']],
-  ['ambient Flow optional callable',
-    'declare class C { m?: () => string } export const r = (new C()).m?.().at(0);', ['flow']],
-  ['ambient Flow inherited builtin',
-    'declare class B extends Array<string> {} declare class C extends B {} export const r = ((new C())).at(0);', ['flow']],
-  ['ambient Flow typeof under a function call',
-    'declare class C { static m(): string } function read(f: typeof C.m) { return ((f)()).at(0); }', ['flow']],
+      + 'const box: any = { rows: [8, 9] }; box.rows = "ab"; use(pick(((box as typeof box))).at(-1));',
+    ['typescript'],
+  ],
+  [
+    'local reader after a wrapped argument handout',
+    'function pick<T extends { rows: unknown }>(o: T): T["rows"] { return o.rows; } const box = { rows: [8, 9] }; mutate(box); use(pick(((box!))).at(-1));',
+    ['typescript'],
+  ],
+  [
+    'positional capture before a later name rebind',
+    'let value = [0, 2]; const [saved] = ([((value))]); value = "02"; export const r = saved.includes("02");',
+  ],
+  [
+    'constructor element with two prototype leaves',
+    'for (const C of [((Array))]) { const { prototype: { at, includes } } = (C); use(at, includes); }',
+  ],
+  [
+    'nested constructor surface under a parenthesized element',
+    'for (const { w: { prototype: { at, includes } } } of [(({ w: ((Array)) }))]) use(at, includes);',
+  ],
+  [
+    'typed constructor element with two prototype leaves',
+    'for (const { prototype: { at, includes } } of [(Array as ArrayConstructor)]) use(at, includes);',
+    ['typescript'],
+  ],
+  ['nested assignment off a parenthesized call', 'const getBox = () => ({ data: [1, 2] }); let at; ({ data: { at } } = (getBox()));'],
+  [
+    'optional carrier method followed by an alias write',
+    'const box = { data: [1, 2] }; const [alias] = ([box])?.map(x => x); alias.data = "xy"; export const r = box.data.includes("x");',
+  ],
+  ['nested optional member extraction', 'const wrap = { box: { data: [1, 2] } }; let at; ({ data: { at } } = (wrap?.box));'],
+  ['ambient Flow instance under parentheses', 'declare class C { m(): string } export const r = (((new C()).m)()).at(0);', ['flow']],
+  [
+    'ambient Flow generic rest in a rebuilt argument',
+    'declare class C { m<T = number[]>(...xs: T[]): T } const values = []; values.push(((new C()).m("abc")).at(0));',
+    ['flow'],
+  ],
+  ['ambient Flow optional callable', 'declare class C { m?: () => string } export const r = (new C()).m?.().at(0);', ['flow']],
+  [
+    'ambient Flow inherited builtin',
+    'declare class B extends Array<string> {} declare class C extends B {} export const r = ((new C())).at(0);',
+    ['flow'],
+  ],
+  [
+    'ambient Flow typeof under a function call',
+    'declare class C { static m(): string } function read(f: typeof C.m) { return ((f)()).at(0); }',
+    ['flow'],
+  ],
   [
     'parenthesized array receiver with ordered reads and a default',
     'export function read(receiver, fallback) { const [{ other, at = fallback() }] = ([receiver]); return [at, other]; }',
@@ -135,45 +173,58 @@ const CASES = [
   // the whole sequence and around each operand: the products, their order and the demoted string
   // head are one program on both dialects (a string operand PARENTHESIZED by the source is the
   // one documented dialect difference and stays out of this row)
-  ['minifier sequence, nested operand and demoted head',
-    'const src = [1, [2]];\nlet at, flat;\n("use strict", ({ at } = src), (eff(), ({ flat } = src)), use(at, flat));'],
+  [
+    'minifier sequence, nested operand and demoted head',
+    'const src = [1, [2]];\nlet at, flat;\n("use strict", ({ at } = src), (eff(), ({ flat } = src)), use(at, flat));',
+  ],
   ['minifier sequence in an unbraced body', 'const src = [1, [2]];\nlet at;\nif (c) (eff(), ({ at } = src));'],
-  ['served alias probe through a cast',
-    'const held = globalThis.window; export const value = typeof ((held as any).Promise).resolve;', ['typescript']],
-  ['nested seal probe and prefix through a cast',
+  [
+    'served alias probe through a cast',
+    'const held = globalThis.window; export const value = typeof ((held as any).Promise).resolve;',
+    ['typescript'],
+  ],
+  [
+    'nested seal probe and prefix through a cast',
     'const log: unknown[] = []; export const value = (log.push("prefix"), ((globalThis.window?.self) as any).Array).of(3);',
-    ['typescript']],
+    ['typescript'],
+  ],
   ['sequence-prefixed nav, claimless leaf', 'let c = 0;\nexport const r = (c++, globalThis.window.self).noSuchStatic;'],
-  ['sequence-prefixed nav, instance claim',
-    'let c = 0;\nexport const r = (c++, globalThis.window.self).Array.prototype.at;'],
-  ['sequence-prefixed nav, static claim',
-    'let c = 0;\nexport const r = (c++, globalThis.window.self).Number.MAX_SAFE_INTEGER;'],
-  ['sequence-prefixed probe under delete',
-    'let c = 0;\nexport const r = delete (c++, globalThis.window?.self).Number.MAX_SAFE_INTEGER;'],
-  ['effect-bearing sequence inside a store',
-    'let c = 0;\nlet v;\nexport const r = (v = (c++, globalThis.window.self)).Array.prototype.at;'],
-  ['nested sequences inside a store',
-    'let c = 0;\nlet v;\nexport const r = (v = (c++, (c++, globalThis.window.self))).Array.prototype.at;'],
+  ['sequence-prefixed nav, instance claim', 'let c = 0;\nexport const r = (c++, globalThis.window.self).Array.prototype.at;'],
+  ['sequence-prefixed nav, static claim', 'let c = 0;\nexport const r = (c++, globalThis.window.self).Number.MAX_SAFE_INTEGER;'],
+  ['sequence-prefixed probe under delete', 'let c = 0;\nexport const r = delete (c++, globalThis.window?.self).Number.MAX_SAFE_INTEGER;'],
+  [
+    'effect-bearing sequence inside a store',
+    'let c = 0;\nlet v;\nexport const r = (v = (c++, globalThis.window.self)).Array.prototype.at;',
+  ],
+  [
+    'nested sequences inside a store',
+    'let c = 0;\nlet v;\nexport const r = (v = (c++, (c++, globalThis.window.self))).Array.prototype.at;',
+  ],
   // a store a pattern's init keeps swaps the bare global it stores in the slot the sequence peel ended on
-  ['kept store of a bare global behind an effect',
-    'let kv;\nexport const { Array: { prototype: { keys: k } } } = (kv = (e1(), globalThis));'],
-  ['kept store of a bare global behind nested effects',
-    'let kv;\nexport const { Array: { prototype: { keys: k } } } = (kv = (e1(), (e2(), globalThis)));'],
+  [
+    'kept store of a bare global behind an effect',
+    'let kv;\nexport const { Array: { prototype: { keys: k } } } = (kv = (e1(), globalThis));',
+  ],
+  [
+    'kept store of a bare global behind nested effects',
+    'let kv;\nexport const { Array: { prototype: { keys: k } } } = (kv = (e1(), (e2(), globalThis)));',
+  ],
   [
     'kept store of a cast bare global behind an effect',
     'let kv: any;\nexport const { Array: { prototype: { keys: k } } } = (kv = (e1(), globalThis as any));',
     ['typescript'],
   ],
-  ['kept store of a parenthesized bare global',
-    'let kv;\nexport const { Array: { prototype: { keys: k } } } = (kv = (globalThis));'],
-  ['stored plain nav, ctor under a computed key',
-    'let c = 0;\nlet k;\nlet v;\nexport const r = (v = (c++, globalThis.window.self))?.Promise[k].at;'],
-  ['stored plain nav, static under a plain tail',
-    'let c = 0;\nlet v;\nexport const r = (v = (c++, globalThis.window.self))?.Promise.race.zzz;'],
-  ['stored probe under an optional consumer',
-    'let c = 0;\nlet v;\nexport const r = (v = (c++, globalThis.window?.self))?.Promise.race;'],
-  ['stored probe read for its own keys',
-    'let c = 0;\nlet v;\nexport const { trunc: r } = (v = (c++, globalThis.window?.self)).Math;'],
+  ['kept store of a parenthesized bare global', 'let kv;\nexport const { Array: { prototype: { keys: k } } } = (kv = (globalThis));'],
+  [
+    'stored plain nav, ctor under a computed key',
+    'let c = 0;\nlet k;\nlet v;\nexport const r = (v = (c++, globalThis.window.self))?.Promise[k].at;',
+  ],
+  [
+    'stored plain nav, static under a plain tail',
+    'let c = 0;\nlet v;\nexport const r = (v = (c++, globalThis.window.self))?.Promise.race.zzz;',
+  ],
+  ['stored probe under an optional consumer', 'let c = 0;\nlet v;\nexport const r = (v = (c++, globalThis.window?.self))?.Promise.race;'],
+  ['stored probe read for its own keys', 'let c = 0;\nlet v;\nexport const { trunc: r } = (v = (c++, globalThis.window?.self)).Math;'],
   ['paren layer over the nav', 'export const r = (globalThis.window?.self).Array.of(1);'],
   ['chain assign below the hops', 'let v;\nexport const r = (v = globalThis).window.self.Array.from([1]);'],
   ['sealed tagged tag over the guarded nav', 'export const r = (globalThis.window?.self.someTag)`x`;'],
@@ -182,41 +233,54 @@ const CASES = [
   ['whole-sealed probe chain under delete', 'export const r = delete (globalThis.window?.self?.window.zzz);'],
   ['member off a sealed probe nav under delete', 'export const r = delete (globalThis.window?.self?.window).zzz;'],
   ['member off a sealed probe nav with a tail, under delete', 'export const r = delete (globalThis.window?.self?.window.aaa).zzz;'],
-  ['call-rooted sealed chain under delete, unresolvable mid-hop',
-    'const dh = () => globalThis;\nexport const r = delete (dh().window?.window?.self.zzz);'],
-  ['call-rooted run under delete, paren between two hops',
-    'const dh = () => globalThis;\nexport const r = delete (dh().window).self.zzz;'],
+  [
+    'call-rooted sealed chain under delete, unresolvable mid-hop',
+    'const dh = () => globalThis;\nexport const r = delete (dh().window?.window?.self.zzz);',
+  ],
+  ['call-rooted run under delete, paren between two hops', 'const dh = () => globalThis;\nexport const r = delete (dh().window).self.zzz;'],
   // TS rows: the seal may be spelled through a wrapper stack, and a tag the plugin never touches
   // still owes the reprint its parens - the output must stay parseable on top of equivalent
   ['sealed tagged tag under a non-null wrapper', 'export const r = (globalThis.window?.self.someTag!)`x`;', ['typescript']],
-  ['untouched optional-chain tag under a non-null wrapper, reprint only',
-    'const q = [1].at(0);\nexport const r = (a?.b.tag!)`x`;', ['typescript']],
+  [
+    'untouched optional-chain tag under a non-null wrapper, reprint only',
+    'const q = [1].at(0);\nexport const r = (a?.b.tag!)`x`;',
+    ['typescript'],
+  ],
   // the cascade flattens the statement's paren NODE by re-seating that path onto the assignment; a
   // leaf dispatched after the flatten climbs through the shadow to the same statement
-  ['assignment destructure, SE keys on two hops, pattern-valued static',
+  [
+    'assignment destructure, SE keys on two hops, pattern-valued static',
     'const log = [];\nlet from, l;\n({ Array: { [(log.push("f"), "from")]: from }, Object: { keys: { [(log.push("k"), "length")]: l } } } = globalThis);\n'
-    + 'export const r = [from, l];'],
+    + 'export const r = [from, l];',
+  ],
   // a member target the source parenthesizes is the same slot: the node dialect hands the write a
   // `ParenthesizedExpression`, which is no assignment target of its own
   ['parenthesized member target of a static claim', 'const sink = {};\n({ from: (sink.f) } = Array);\n({ of: (sink.g) = fallback } = Array);'],
   ['parenthesized defaulted binding target of a static claim', 'let f;\n({ fromAsync: (f) = fallback } = Array);'],
-  ['parenthesized binding leaves of a captured hop',
-    'let t, u, r1, r2;\n({ Array: { from: (t), ...r1 } } = globalThis);\n({ Array: { of: ((u)) = fallback, ...r2 } } = globalThis);'],
-  ['parenthesized targets under a nested rest keep the inline default',
-    'const o = {};\nlet r1, r2, g, f;\n({ Array: { from: (o.f), ...r1 } } = globalThis);\n({ Array: { [k]: g, of: (f), ...r2 } } = globalThis);'],
-  ['parenthesized binding targets of static, instance, rest and effect-keyed claims',
-    'let f, a, g, r, h;\n({ from: (f) } = Array);\n({ at: (a) } = arr);\n({ of: (g), ...r } = Array);\n({ [(e(), "from")]: (h) } = Array);'],
+  [
+    'parenthesized binding leaves of a captured hop',
+    'let t, u, r1, r2;\n({ Array: { from: (t), ...r1 } } = globalThis);\n({ Array: { of: ((u)) = fallback, ...r2 } } = globalThis);',
+  ],
+  [
+    'parenthesized targets under a nested rest keep the inline default',
+    'const o = {};\nlet r1, r2, g, f;\n({ Array: { from: (o.f), ...r1 } } = globalThis);\n({ Array: { [k]: g, of: (f), ...r2 } } = globalThis);',
+  ],
+  [
+    'parenthesized binding targets of static, instance, rest and effect-keyed claims',
+    'let f, a, g, r, h;\n({ from: (f) } = Array);\n({ at: (a) } = arr);\n({ of: (g), ...r } = Array);\n({ [(e(), "from")]: (h) } = Array);',
+  ],
   ['parenthesized cast member target of a static claim', 'const sink: any = {};\n({ from: ((sink.f as any)) } = Array);', ['typescript']],
   ['parenthesized logical patch target', '(Array.prototype.flatMap) ||= shim;'],
   ['cast logical patch target', '((Array.prototype.flatMap as any)) ??= shim;', ['typescript']],
   ['non-null logical patch target', '(Array.prototype.flatMap!) ||= shim;', ['typescript']],
   ['parenthesized member target of an instance claim', 'const sink = {};\n({ at: (sink.m) } = arr);\n({ y: { flat: (sink.n) } } = { y: arr });'],
-  ['mixed inner default under a parenthesized slot',
-    'const held = { Set: class {}, Array: { of: x => [x] } };\nexport const r = (([{ Set: S, Array: { of } } = globalThis]) => [S, of(7)])([(held)]);'],
+  [
+    'mixed inner default under a parenthesized slot',
+    'const held = { Set: class {}, Array: { of: x => [x] } };\nexport const r = (([{ Set: S, Array: { of } } = globalThis]) => [S, of(7)])([(held)]);',
+  ],
   ['instantiated optional static callee', 'export const r = (Array.of<number>)?.(7);', ['typescript']],
   ['optional inherited static callee', 'class Bag extends Array { static read() { return (super.of)?.(7); } } export const r = Bag.read();'],
-  ['computed default nested under an array pattern',
-    'let at; ({ row: [{ [(effect(), "at")]: at = Array.prototype.at }] } = source);'],
+  ['computed default nested under an array pattern', 'let at; ({ row: [{ [(effect(), "at")]: at = Array.prototype.at }] } = source);'],
   ['optional reader above a cast seal', 'export const r = (globalThis.window?.self as any)?.Array.from([7]);', ['typescript']],
 ];
 
@@ -246,7 +310,10 @@ for (const method of ['usage-pure', 'usage-global']) {
   let original;
   let hub;
   await transformFromAstAsync(ast, source, {
-    cloneInputAst: false, configFile: false, babelrc: false, code: false,
+    cloneInputAst: false,
+    configFile: false,
+    babelrc: false,
+    code: false,
     plugins: [() => ({ visitor: { Program(program) {
       const fn = program.get('body')[0].get('declaration');
       original = fn.node.body.body[0].declarations[0].init.properties[0].value;
@@ -260,7 +327,10 @@ for (const method of ['usage-pure', 'usage-global']) {
   requireBabel('@babel/traverse').default.cache.clear();
   ast.program.body[0].declaration.params[0].name = 'globalThis';
   await transformFromAstAsync(ast, source, {
-    cloneInputAst: false, configFile: false, babelrc: false, code: false,
+    cloneInputAst: false,
+    configFile: false,
+    babelrc: false,
+    code: false,
     plugins: [() => ({ visitor: { Program(program) {
       const fn = program.get('body')[0].get('declaration');
       const literal = fn.get('body').get('body')[0].get('declarations')[0].get('init');
@@ -315,15 +385,20 @@ Object.defineProperty(realm, 'probeValue', { configurable: true, get() { effects
     for (const method of ['usage-global', 'usage-pure']) {
       const options = { method, version: '4.0', targets: { ie: 11 } };
       for (const parens of [false, true]) outputs.push([`${ method }/babel/${ parens }`, (await transformAsync(source, {
-        configFile: false, babelrc: false, filename: 'input.ts',
-        parserOpts: { plugins: ['typescript'], createParenthesizedExpressions: parens }, plugins: [[babelPlugin, options]],
+        configFile: false,
+        babelrc: false,
+        filename: 'input.ts',
+        parserOpts: { plugins: ['typescript'], createParenthesizedExpressions: parens },
+        plugins: [[babelPlugin, options]],
       })).code]);
       outputs.push([`${ method }/unplugin`, createUnplugin(options).transform(source, '/input.ts').code]);
     }
     let expected;
     for (const [host, output] of outputs) {
       const { code } = await transformAsync(output, {
-        configFile: false, babelrc: false, filename: 'input.ts',
+        configFile: false,
+        babelrc: false,
+        filename: 'input.ts',
         plugins: [requireBabel.resolve('@babel/plugin-transform-typescript'), requireBabel.resolve('@babel/plugin-transform-optional-chaining')],
       });
       const file = path.join(DIR, `case-${ count++ }.mjs`);

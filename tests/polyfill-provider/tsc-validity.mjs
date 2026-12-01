@@ -217,8 +217,11 @@ try {
     cyan(counts.plain) } without TS syntax, ${ cyan(counts.flow) } Flow`);
   echo(`tsc-validity: ${ cyan(fixtureCounts.checked) } TS fixture inputs checked, ${ cyan(fixtureCounts.plain) } without TS syntax, ${
     cyan(fixtureCounts.other) } parsed as Flow or JavaScript`);
-  check('tsc-validity: every scenario source is counted once', counts.checked + counts.suiteReasoned + counts.plain + counts.flow,
-    scenarioSources.length);
+  check(
+    'tsc-validity: every scenario source is counted once',
+    counts.checked + counts.suiteReasoned + counts.plain + counts.flow,
+    scenarioSources.length,
+  );
   check('tsc-validity: every fixture is counted once', fixtureCounts.checked + fixtureCounts.plain + fixtureCounts.other, fixtureCount);
 
   // --- Leg controls ---
@@ -237,10 +240,16 @@ try {
   check('tsc-validity: the detector reads a TS node', typescriptOf('let x: number;'), true);
   check('tsc-validity: the detector reads a TS flag', typescriptOf('declare class C {}'), true);
   check('tsc-validity: the detector passes JavaScript by', typescriptOf('a?.b(); class C { m() {} }'), false);
-  checkDeep('tsc-validity: a marker without its reason is caught, in either comment form',
-    markersOf('// @ts-expect-error\nlet a;\n/* @ts-expect-error */\nlet b;\n// @ts-expect-error why\nlet c;\n'), ['@ts-expect-error', '@ts-expect-error ']);
-  checkDeep('tsc-validity: a directive mentioned inside a comment is no marker',
-    markersOf('// names `@ts-expect-error` in passing\n// /@ts-expect-error\n'), []);
+  checkDeep(
+    'tsc-validity: a marker without its reason is caught, in either comment form',
+    markersOf('// @ts-expect-error\nlet a;\n/* @ts-expect-error */\nlet b;\n// @ts-expect-error why\nlet c;\n'),
+    ['@ts-expect-error', '@ts-expect-error '],
+  );
+  checkDeep(
+    'tsc-validity: a directive mentioned inside a comment is no marker',
+    markersOf('// names `@ts-expect-error` in passing\n// /@ts-expect-error\n'),
+    [],
+  );
   check('tsc-validity: tsc rejects', rejectionsOf('const x: number = "a";'), 1);
   check('tsc-validity: a marker answers for its line', rejectionsOf('// @ts-expect-error a control\nconst x: number = "a";'), 0);
   check('tsc-validity: a stale marker is reported', rejectionsOf('// @ts-expect-error a control\nconst x = 1;'), 1);
@@ -256,14 +265,18 @@ try {
   checkDeep('tsc-validity: a reason opens after whitespace', markersOf('// @ts-expect-error: why\nconst x: number = "a";\n'), ['@ts-expect-error: why']);
   checkDeep('tsc-validity: the core-js types are read', rejections('Iterator.zip([[1], [2]]);', CONTROL), []);
   check('tsc-validity: ... and check a member they lack', rejectionsOf('Iterator.notAMember();'), 1);
-  checkDeep('tsc-validity: syntactic diagnostics are checked', rejections('const x: = 1;', CONTROL),
-    ['TS1110 on line 1: Type expected.']);
-  checkDeep('tsc-validity: diagnostic positions count UTF-16 and CRLF lines',
+  checkDeep('tsc-validity: syntactic diagnostics are checked', rejections('const x: = 1;', CONTROL), ['TS1110 on line 1: Type expected.']);
+  checkDeep(
+    'tsc-validity: diagnostic positions count UTF-16 and CRLF lines',
     rejections('const text = "\u{1F642}";\r\nconst x: number = "a";', CONTROL),
-    ["TS2322 on line 2: Type 'string' is not assignable to type 'number'."]);
-  check('tsc-validity: chained diagnostics retain the underlying type mismatch',
+    ["TS2322 on line 2: Type 'string' is not assignable to type 'number'."],
+  );
+  check(
+    'tsc-validity: chained diagnostics retain the underlying type mismatch',
     rejections('declare const value: { nested: { count: string } };\nconst result: { nested: { count: number } } = value;', CONTROL)
-      .some(message => message.includes("Type 'string' is not assignable to type 'number'.")), true);
+      .some(message => message.includes("Type 'string' is not assignable to type 'number'.")),
+    true,
+  );
   check('tsc-validity: a new snapshot reads the corrected source', rejectionsOf('const x: number = 1;'), 0);
   check('tsc-validity: a script declaration is checked against the lib', rejectionsOf('let String: number;'), 1);
   check('tsc-validity: a module declaration shadows the lib', rejectionsOf('export {}; let String: number;'), 0);
@@ -272,12 +285,21 @@ try {
   check('tsc-validity: switching to TSX keeps JSX valid', rejections('const view = <div />;', '/rows/row.tsx').length, 0);
   check('tsc-validity: TSX is still type-checked', rejections('const x: number = "a";', '/rows/row.tsx').length, 1);
   for (const extension of ['ts', 'cts', 'mts']) {
-    check(`tsc-validity: a .${ extension } file accepts a runtime declaration`,
-      rejections('let value: string;', `/rows/row.${ extension }`).length, 0);
-    check(`tsc-validity: a .d.${ extension } file retains skipLibCheck`,
-      rejections('let value: string;', `/rows/row.d.${ extension }`).length, 0);
-    check(`tsc-validity: a .d.${ extension } file still reports syntax errors`,
-      rejections('let value: = 1;', `/rows/row.d.${ extension }`).length, 1);
+    check(
+      `tsc-validity: a .${ extension } file accepts a runtime declaration`,
+      rejections('let value: string;', `/rows/row.${ extension }`).length,
+      0,
+    );
+    check(
+      `tsc-validity: a .d.${ extension } file retains skipLibCheck`,
+      rejections('let value: string;', `/rows/row.d.${ extension }`).length,
+      0,
+    );
+    check(
+      `tsc-validity: a .d.${ extension } file still reports syntax errors`,
+      rejections('let value: = 1;', `/rows/row.d.${ extension }`).length,
+      1,
+    );
   }
   const walkRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'core-js-tsc-validity-'));
   try {
@@ -285,8 +307,11 @@ try {
       await fs.outputFile(path.join(walkRoot, fixture, 'input.mjs'), '');
       await fs.writeJson(path.join(walkRoot, fixture, 'options.json'), { plugins: [['@core-js', {}]] });
     }
-    checkDeep('tsc-validity: the walk collects a fixture at any depth, including below a fixture',
-      (await collectFixtures(walkRoot)).map(directory => path.relative(walkRoot, directory).replaceAll('\\', '/')), ['flat', 'flat/inner', 'group/deeper/nested', 'group/nested']);
+    checkDeep(
+      'tsc-validity: the walk collects a fixture at any depth, including below a fixture',
+      (await collectFixtures(walkRoot)).map(directory => path.relative(walkRoot, directory).replaceAll('\\', '/')),
+      ['flat', 'flat/inner', 'group/deeper/nested', 'group/nested'],
+    );
   } finally {
     await fs.remove(walkRoot);
   }

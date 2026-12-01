@@ -415,7 +415,8 @@ QUnit.test('destructuring parameter: an awaited argument evaluates outside its r
   // eslint-disable-next-line es/no-async-functions -- exercise suspension in the caller's source argument
   async function run() {
     return (({ at }, other) => [at.call('ab', -1), other])(
-      make(await Promise.resolve('resume')), events.push('argument'),
+      make(await Promise.resolve('resume')),
+      events.push('argument'),
     );
   }
   return run().then(result => {
@@ -432,7 +433,8 @@ QUnit.test('destructuring parameter: a yielded argument suspends outside its rec
   }
   function * run() {
     return (({ at }, other) => [at.call('ab', -1), other])(
-      make(yield 'pause'), events.push('argument'),
+      make(yield 'pause'),
+      events.push('argument'),
     );
   }
   const iterator = run();
@@ -708,7 +710,8 @@ QUnit.test('destructuring parameter: a stored factory receiver keeps its argumen
     assert.same(stored, 'changed');
     nullish = true;
     assert.throws(() => (({ at }, after) => [at, after])(
-      stored = factory(), later('after-null'),
+      stored = factory(),
+      later('after-null'),
     ), TypeError);
     assert.same(stored, 'after-null');
     assert.same(calls, 2);

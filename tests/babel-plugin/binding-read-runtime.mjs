@@ -117,7 +117,9 @@ const object = { [key()]: 'alice' }; result = object.name.at(-1); } } return res
 const { [key]: { at } } = { items: [1, 2] }; result = at.call([3, 4], -1); } } return result;`, 4, []],
 ];
 await transformAsync('let value; value; value;', {
-  filename: 'input.mjs', configFile: false, babelrc: false,
+  filename: 'input.mjs',
+  configFile: false,
+  babelrc: false,
   plugins: [() => ({
     visitor: {
       Program(program) {
@@ -135,7 +137,10 @@ try {
     const typed = name.startsWith('namespace-') || name.startsWith('parameter-') && name !== 'parameter-runtime-scope';
     const filename = typed ? 'input.ts' : 'input.mjs';
     const babel = (await transformAsync(source, {
-      filename, configFile: false, babelrc: false, parserOpts: { plugins: typed ? ['typescript'] : [] },
+      filename,
+      configFile: false,
+      babelrc: false,
+      parserOpts: { plugins: typed ? ['typescript'] : [] },
       plugins: [[babelPlugin, OPTIONS]],
     })).code;
     const plugin = createUnplugin(OPTIONS);
@@ -144,14 +149,18 @@ try {
     for (const [host, output] of [['native', source], ['babel', babel], ['unplugin', pre], ['pre+post', post]]) {
       for (const lowered of host === 'native' ? [true] : [false, true]) {
         const code = typed || lowered ? (await lower(output, {
-          filename, jsc: { parser: { syntax: typed ? 'typescript' : 'ecmascript' }, target: lowered ? 'es2015' : 'es2022' },
+          filename,
+          jsc: { parser: { syntax: typed ? 'typescript' : 'ecmascript' }, target: lowered ? 'es2015' : 'es2022' },
           module: { type: 'es6' },
         })).code : output;
         const file = path.join(DIR, `case-${ index++ }.mjs`);
         await fs.outputFile(file, code);
         for (const strip of host === 'native' ? [false] : [false, true]) {
-          check(`${ name }/${ host }/${ lowered }/${ strip }`, await runInWorker(file, { strip }),
-            `OK|${ JSON.stringify(expected) }|${ JSON.stringify(events) }`);
+          check(
+            `${ name }/${ host }/${ lowered }/${ strip }`,
+            await runInWorker(file, { strip }),
+            `OK|${ JSON.stringify(expected) }|${ JSON.stringify(events) }`,
+          );
         }
       }
     }

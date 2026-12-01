@@ -104,7 +104,9 @@ for (const input of [
       // A completed early claim can mint a root without source offsets. Its native slot
       // still receives the later deferred replacement, just like a source-spelled root.
       if (input.includes('(getWin())')) child = child.replaceWith({
-        type: 'CallExpression', callee: { type: 'Identifier', name: 'getWin' }, arguments: [],
+        type: 'CallExpression',
+        callee: { type: 'Identifier', name: 'getWin' },
+        arguments: [],
       });
     },
   };

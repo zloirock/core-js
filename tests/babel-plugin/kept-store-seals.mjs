@@ -88,7 +88,10 @@ try {
 export const r = (() => { try { ${ body } } catch (error) { return error.name; } })();`);
     const filename = typed ? 'input.ts' : 'input.mjs';
     const babel = await transformAsync(source, {
-      filename, configFile: false, babelrc: false, parserOpts: { plugins: typed ? ['typescript'] : [] },
+      filename,
+      configFile: false,
+      babelrc: false,
+      parserOpts: { plugins: typed ? ['typescript'] : [] },
       plugins: [[babelPlugin, OPTIONS]],
     });
     const plugin = createUnplugin(OPTIONS);
@@ -98,7 +101,8 @@ export const r = (() => { try { ${ body } } catch (error) { return error.name; }
     for (const [host, output] of outputs) {
       for (const lowered of host === 'native' ? [true] : [false, true]) {
         const code = typed || lowered ? (await lower(output, {
-          filename, jsc: { parser: { syntax: typed ? 'typescript' : 'ecmascript' }, target: lowered ? 'es2015' : 'es2022' },
+          filename,
+          jsc: { parser: { syntax: typed ? 'typescript' : 'ecmascript' }, target: lowered ? 'es2015' : 'es2022' },
           module: { type: 'es6' },
         })).code : output;
         for (const window of [false, true]) {
@@ -116,9 +120,11 @@ export const r = (() => { try { ${ body } } catch (error) { return error.name; }
           // The existing second pass follows its identity guard and serves Promise.
           const nativeRead = name === 'computed-tail' || name === 'conditional-shadow' && host !== 'pre+post';
           const expected = nativeRead && strip && window ? 'TypeError' : value;
-          check(`${ name }/${ host }/${ lowered }/${ window }`,
+          check(
+            `${ name }/${ host }/${ lowered }/${ window }`,
             await runInWorker(file, { strip, nativeAlias: host === 'native' || name === 'computed-tail', stripGlobals: ['Promise', 'Iterator', 'globalThis'] }),
-            `OK|${ JSON.stringify(expected) }|${ JSON.stringify(events) }`);
+            `OK|${ JSON.stringify(expected) }|${ JSON.stringify(events) }`,
+          );
         }
       }
     }

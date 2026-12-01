@@ -30,11 +30,15 @@ for (const [name, pattern, source, key, expected] of [
   ['element-default', '[{ [key()]: method } = [7, 8]]', 'values(undefined)', 'at', 8],
   ['string', '[{ [key()]: method }]', 'values("ab")', 'at', 'b'],
 ]) {
-  cases.push([`array/${ name }`, `function key() { effects.push('key'); return '${ key }'; }
+  cases.push([
+    `array/${ name }`,
+    `function key() { effects.push('key'); return '${ key }'; }
     function* values(...items) { effects.push('start'); try { yield* items; } finally { effects.push('close'); } }
-    const ${ pattern } = ${ source }; return method.call(${ name === 'string' ? '"ab"' : '[7, 8]' }, -1);`, expected,
-  // Positional extraction intentionally reads after native iteration; the key stays after close.
-  ['start', 'key', 'close']]);
+    const ${ pattern } = ${ source }; return method.call(${ name === 'string' ? '"ab"' : '[7, 8]' }, -1);`,
+    expected,
+    // Positional extraction intentionally reads after native iteration; the key stays after close.
+    ['start', 'key', 'close'],
+  ]);
 }
 for (const [name, expression] of [
   ['value', 'const result = ({ of } = globalThis.window?.Array); return result;'],
@@ -76,7 +80,10 @@ try {
     for (const host of ['babel', 'unplugin', 'pre+post']) {
       let code = source;
       if (host === 'babel') code = (await transformAsync(code, {
-        configFile: false, babelrc: false, filename: 'input.mjs', plugins: [[babelPlugin, options]],
+        configFile: false,
+        babelrc: false,
+        filename: 'input.mjs',
+        plugins: [[babelPlugin, options]],
         parserOpts: { createParenthesizedExpressions: true },
       })).code;
       else {
@@ -86,21 +93,30 @@ try {
       outputs.push([host, code]);
     }
     for (const [host, output] of outputs) for (const lowered of host === 'native' || name.startsWith('array/') ? [false] : [false, true]) {
-      const code = lowered ? (await transformAsync(output, { configFile: false, babelrc: false,
-        plugins: ['transform-destructuring', 'transform-optional-chaining'].map(plugin => requireBabel.resolve(`@babel/plugin-${ plugin }`)) })).code : output;
+      const code = lowered ? (await transformAsync(output, {
+        configFile: false,
+        babelrc: false,
+        plugins: ['transform-destructuring', 'transform-optional-chaining'].map(plugin => requireBabel.resolve(`@babel/plugin-${ plugin }`)),
+      })).code : output;
       const file = path.join(directory, `case-${ serial++ }.mjs`);
       await fs.writeFile(file, code);
       for (const strip of host === 'native' ? [false] : [false, true]) {
-        check(`${ name }/${ host }/${ lowered }/${ strip }`, await runInWorker(file, { strip }),
-          `OK|${ JSON.stringify(want) }|${ JSON.stringify(host !== 'native' && name.startsWith('array/') ? ['start', 'close', 'key'] : effects) }`);
+        check(
+          `${ name }/${ host }/${ lowered }/${ strip }`,
+          await runInWorker(file, { strip }),
+          `OK|${ JSON.stringify(want) }|${ JSON.stringify(host !== 'native' && name.startsWith('array/') ? ['start', 'close', 'key'] : effects) }`,
+        );
       }
       if (name.startsWith('prototype/')) {
         const wrapper = path.join(directory, `case-${ serial++ }.mjs`);
         await fs.writeFile(wrapper, `globalThis.Symbol = undefined;
           const value = await import(${ JSON.stringify(pathToFileURL(file).href) });
           export const r = value.r; export const effects = value.effects;`);
-        check(`${ name }/${ host }/${ lowered }/without-symbol`, await runInWorker(wrapper, { strip: false }),
-          host === 'native' ? 'ERR|TypeError' : `OK|${ JSON.stringify(want) }|${ JSON.stringify(effects) }`);
+        check(
+          `${ name }/${ host }/${ lowered }/without-symbol`,
+          await runInWorker(wrapper, { strip: false }),
+          host === 'native' ? 'ERR|TypeError' : `OK|${ JSON.stringify(want) }|${ JSON.stringify(effects) }`,
+        );
       }
     }
   }

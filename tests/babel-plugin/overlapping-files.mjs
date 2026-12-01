@@ -127,8 +127,12 @@ function observeSourceReferences() {
     };
   } };
 }
-const refSettings = { configFile: false, babelrc: false, filename: 'references.mjs',
-  plugins: [observeSourceReferences, [corejsPlugin, { method: 'usage-pure', version: '4.0', targets: { ie: 11 } }]] };
+const refSettings = {
+  configFile: false,
+  babelrc: false,
+  filename: 'references.mjs',
+  plugins: [observeSourceReferences, [corejsPlugin, { method: 'usage-pure', version: '4.0', targets: { ie: 11 } }]],
+};
 const refCounts = [];
 for (const wave of ['fresh', 'reused']) {
   reads = 0;

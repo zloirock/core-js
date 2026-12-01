@@ -52,8 +52,10 @@ function transform(code, options, filename = 'input.mjs') {
   check('debug report/usage-global: one report per file', reportCount(logs), 1);
   checkDeep('debug report/usage-global: lists exactly the emitted modules', reportedPolyfills(logs), importedPolyfills(out));
   checkTruthy('debug report/usage-global: the emission is non-empty', importedPolyfills(out).length > 0);
-  checkTruthy("debug report/usage-global: the user's own import is kept and not reported",
-    out.includes("'core-js/actual/array/at'") && !reportedPolyfills(logs).includes('es.array.at'));
+  checkTruthy(
+    "debug report/usage-global: the user's own import is kept and not reported",
+    out.includes("'core-js/actual/array/at'") && !reportedPolyfills(logs).includes('es.array.at'),
+  );
 }
 
 // a file that emits nothing says so, and says it once

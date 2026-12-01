@@ -1,8 +1,12 @@
 // Census answers belong to a source site in one program, including copies of that site.
 import { adapters, createChecker, findNode } from './harness.mjs';
 import {
-  classStaticCallSlot, collectFileCensus, LOCAL_MEMBER_CALLEES, PARAMETER_STATIC_SOURCES,
-  privateNameSpelling, sourceCensusFact,
+  classStaticCallSlot,
+  collectFileCensus,
+  LOCAL_MEMBER_CALLEES,
+  PARAMETER_STATIC_SOURCES,
+  privateNameSpelling,
+  sourceCensusFact,
 } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
 import { cloneNode } from '../../packages/core-js-polyfill-provider/render.js';
 import { escapedCtorReferencesReducer, mutationShapesReducer } from '../../packages/core-js-polyfill-provider/detect-usage/mutations.js';

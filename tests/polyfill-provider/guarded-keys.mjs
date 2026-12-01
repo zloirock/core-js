@@ -29,8 +29,10 @@ for (const [key, expected, calls] of [
   }
 });
 for (const [setup, expression, expected] of [
-  ['', 'Symbol', true], ['', 'globalThis.Symbol', true],
-  ['', 'globalThis.window?.Symbol', false], ['', 'globalThis.window?.self.Symbol', false],
+  ['', 'Symbol', true],
+  ['', 'globalThis.Symbol', true],
+  ['', 'globalThis.window?.Symbol', false],
+  ['', 'globalThis.window?.self.Symbol', false],
   ['', '(globalThis.window?.self).Symbol', false],
   ['', '(choice ? globalThis : self).Symbol', true],
   ['', '((choice ? globalThis : self) as any).Symbol', true],
@@ -51,7 +53,10 @@ for (const [setup, expression, expected] of [
     check(`${ label }/${ method }/no mutation`, JSON.stringify(node), before);
     check(`${ label }/${ method }/anchored residual`, anchoredResidualSymbolKeyName({
       key: { type: 'MemberExpression', object: node, property: { type: 'Identifier', name: 'iterator' }, computed: false },
-      computed: true, path, scope: path.scope, adapter,
+      computed: true,
+      path,
+      scope: path.scope,
+      adapter,
     }), expected ? 'iterator' : null);
     adapter.isMutatedStatic = (object, key) => object === 'globalThis' && key === 'Symbol';
     check(`${ label }/${ method }/overwritten slot`, asSymbolRef(ctx), null);
@@ -63,14 +68,19 @@ for (const source of [
 ]) runBoth(`identity prefixes/${ source }`, source, (parser, program, label) => {
   const path = parser.pickPath(program, 'MemberExpression', item => item.node.property.name === 'groupBy');
   const plan = planGuardedStaticNarrow({
-    memberNode: path.node, path, parent: path.parentPath.node,
+    memberNode: path.node,
+    path,
+    parent: path.parentPath.node,
     meta: { key: 'groupBy', guardedAliasHint: 'Map' },
     resolvePure: () => ({ kind: 'static', entry: 'actual/map/group-by', hintName: 'Map$groupBy' }),
   });
   check(`${ label }/receiver`, plan.recvIdent.name, 'C');
   check(`${ label }/prefix length`, plan.seqPrefix.length, 2);
   check(`${ label }/first`, plan.seqPrefix[0].callee.name, 'a');
-  check(`${ label }/second`, plan.seqPrefix[1].name ?? plan.seqPrefix[1].callee.name,
-    source.includes('missingPrefix') ? 'missingPrefix' : 'b');
+  check(
+    `${ label }/second`,
+    plan.seqPrefix[1].name ?? plan.seqPrefix[1].callee.name,
+    source.includes('missingPrefix') ? 'missingPrefix' : 'b',
+  );
 });
 finish();

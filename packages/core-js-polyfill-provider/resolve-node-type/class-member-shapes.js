@@ -6,7 +6,11 @@
 // `.get(...)`); the two factories carry adapter (`t`) and key resolvers required by
 // shape-aware variants.
 import {
-  isDeleteTarget, isMemberAccessNode, peelSkippableWrapperPath, unwrapRuntimeExpr, singleQuasiString,
+  isDeleteTarget,
+  isMemberAccessNode,
+  peelSkippableWrapperPath,
+  unwrapRuntimeExpr,
+  singleQuasiString,
 } from '../helpers/ast-patterns.js';
 
 // shape unification of `<expr>.<field> = ...` / `<expr>.<field>++` writes: AssignmentExpression

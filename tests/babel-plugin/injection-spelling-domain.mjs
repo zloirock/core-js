@@ -92,22 +92,26 @@ for (const id of ['/p.js', '/p.mjs']) for (const method of ['entry-global', 'usa
       if (!source.trim()) continue;
       // eslint-disable-next-line node/no-sync -- the enumeration is synchronous, and so is the compare
       const out = transformSync(source, {
-        filename: id, babelrc: false, configFile: false, sourceType: 'module',
-        plugins: [['../../packages/core-js-babel-plugin/index.js',
-          { method, version: '4.0', targets: { ie: 11 } }]],
+        filename: id,
+        babelrc: false,
+        configFile: false,
+        sourceType: 'module',
+        plugins: [['../../packages/core-js-babel-plugin/index.js', { method, version: '4.0', targets: { ie: 11 } }]],
       })?.code ?? '';
       const { verdict, injects } = verdictOf(out, id);
       if (injects) injected.set(method, (injected.get(method) ?? 0) + 1);
-      check(`spelling/${ id }/${ method } esm=${ esmLabel } cjs=${ cjsLabel }`,
-        verdict.startsWith('loads nowhere') ? `${ verdict }\n${ out }` : 'ok', 'ok');
+      check(
+        `spelling/${ id }/${ method } esm=${ esmLabel } cjs=${ cjsLabel }`,
+        verdict.startsWith('loads nowhere') ? `${ verdict }\n${ out }` : 'ok',
+        'ok',
+      );
       // the format owner is shared, so a cell the two legs spell differently is a binding defect -
       // and this enumeration is the only place the whole domain is asked of both
       // a leg that changed nothing answers `null`, and comparing that against the printed source
       // would read every untouched cell as a divergence
       const other = createUnplugin({ method, version: '4.0', targets: { ie: 11 } })
         .transform.call({ warn: noop }, source, id)?.code ?? source;
-      check(`spelling/${ id }/${ method } esm=${ esmLabel } cjs=${ cjsLabel } - both legs agree`,
-        verdictOf(other, id).verdict, verdict);
+      check(`spelling/${ id }/${ method } esm=${ esmLabel } cjs=${ cjsLabel } - both legs agree`, verdictOf(other, id).verdict, verdict);
     }
   }
 }

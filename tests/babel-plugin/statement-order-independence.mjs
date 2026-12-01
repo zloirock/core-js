@@ -78,7 +78,10 @@ function copies(code) {
 
 const LEGS = [
   ['babel', async (source, options) => (await transformAsync(source, {
-    configFile: false, babelrc: false, filename: 'input.mjs', plugins: [[babelPlugin, options]],
+    configFile: false,
+    babelrc: false,
+    filename: 'input.mjs',
+    plugins: [[babelPlugin, options]],
   })).code],
   ['unplugin', (source, options) => createUnplugin({ ...options }).transform(source, 'input.mjs')?.code ?? source],
 ];
@@ -93,8 +96,7 @@ for (const method of ['usage-pure', 'usage-global']) {
       const pair = copies(await transform(twice, options));
       const control = copies(await transform(alone, options));
       check(`${ method } ${ leg }: both copies render the same: ${ label }`, pair.first, pair.twin);
-      check(`${ method } ${ leg }: a following copy does not change the first: ${ label }`,
-        pair.first, control.first);
+      check(`${ method } ${ leg }: a following copy does not change the first: ${ label }`, pair.first, control.first);
     }
   }
 
@@ -104,8 +106,7 @@ for (const method of ['usage-pure', 'usage-global']) {
     const differing = `${ PRELUDE }out = globalThis.window?.self?.Number.MAX_SAFE_INTEGER;\n`
       + 'export const twin = globalThis.window?.self?.Array;\n';
     const pair = copies(await transform(differing, options));
-    check(`${ method } ${ leg }: the comparator separates two different sources`,
-      pair.first === pair.twin, false);
+    check(`${ method } ${ leg }: the comparator separates two different sources`, pair.first === pair.twin, false);
   }
 }
 

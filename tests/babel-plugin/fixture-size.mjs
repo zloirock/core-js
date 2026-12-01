@@ -21,9 +21,15 @@ checkFixtureSize(source, 'indivisible');
 throws(() => checkFixtureSize(`${ source }// extra\n`, 'over-exception'), /has 32 lines \(limit 31\)/u);
 throws(() => checkFixtureSize(`${ directive }// short\n`, 'obsolete'), /no longer needs/u);
 throws(() => checkFixtureSize(`// leading\n${ source }`, 'misplaced'), /has 32 lines \(limit 30\)/u);
-for (const invalid of ['// fixture-size', '// fixture-size: 30 -- reason', '// fixture-size: 31.5 -- reason',
-  '// fixture-size: many -- reason', '// fixture-size: 31', '// fixture-size: 31 -- ',
-  '// fixture-size: 999999999999999999999 -- reason']) {
+for (const invalid of [
+  '// fixture-size',
+  '// fixture-size: 30 -- reason',
+  '// fixture-size: 31.5 -- reason',
+  '// fixture-size: many -- reason',
+  '// fixture-size: 31',
+  '// fixture-size: 31 -- ',
+  '// fixture-size: 999999999999999999999 -- reason',
+]) {
   throws(() => checkFixtureSize(`${ invalid }\n${ '// row\n'.repeat(30) }`, 'malformed'), /invalid fixture-size directive/u);
 }
 
@@ -70,8 +76,12 @@ try {
   await fs.outputFile(path.join(broken, 'input.mjs'), '[].at(0);');
   await fs.writeFile(path.join(broken, 'output.mjs'), '[].at(0);');
   await fs.writeJson(path.join(broken, 'options.json'), { plugins: [['@core-js', { method: 'invalid-fixture-method' }]] });
-  const env = { ...process.env, OVERWRITE: '', FIXTURE_SHARD: '0/1',
-    FIXTURE_SUBTREE: path.relative(path.join(import.meta.dirname, '../transpiler-fixtures'), broken) };
+  const env = {
+    ...process.env,
+    OVERWRITE: '',
+    FIXTURE_SHARD: '0/1',
+    FIXTURE_SUBTREE: path.relative(path.join(import.meta.dirname, '../transpiler-fixtures'), broken),
+  };
   const failureRun = await $({ cwd: import.meta.dirname, env, quiet: true })`zx ./index.mjs`;
   match(failureRun.stdout, /unexpected error: .*invalid-fixture-method/u);
   match(failureRun.stdout, /"failed":1/u);
@@ -85,7 +95,8 @@ try {
     ['console.log("no marker");', /produced no result.*no marker/su],
     ['console.log("@@FIXTURE-SHARD@@bad@@");', /invalid counters/u],
     ...['null', '[]', '{"passed":true}', '{"failed":-1}'].map(json => [
-      `console.log('@@FIXTURE-SHARD@@${ json }@@');`, /invalid counters/u,
+      `console.log('@@FIXTURE-SHARD@@${ json }@@');`,
+      /invalid counters/u,
     ]),
     [`process.stdout.write(Buffer.from([0xCE])); await new Promise(resolve => setTimeout(resolve, 20));
       process.stdout.write(Buffer.from([0xBB, 0x0A])); process.exitCode = 1;`, /\u{3BB}/u],

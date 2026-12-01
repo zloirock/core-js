@@ -814,7 +814,9 @@ export default function createPlugin(options) {
       ...readsCensus ? [
         bindingNamesReducer(),
         escapedCtorReferencesReducer({
-          packages, isOptedOut: disabledLines?.size ? isDisabled : null, preserveRealmReads: method === 'usage-pure',
+          packages,
+          isOptedOut: disabledLines?.size ? isDisabled : null,
+          preserveRealmReads: method === 'usage-pure',
         }),
         restSentinelNamesReducer(),
         memberKeyNamesReducer(),
@@ -1224,8 +1226,11 @@ export default function createPlugin(options) {
         // validates external require protocols against its actual resolution and output format.
         if (hostOptions.onRequire && !deferImports && importStyle === 'require') {
           for (const moduleName of injector.globalImports) {
-            hostOptions.onRequire(resolveImportPath(injector.globalImportPackages.get(moduleName) ?? injector.pkg,
-              `modules/${ moduleName }`, injector.absoluteImports), false);
+            hostOptions.onRequire(resolveImportPath(
+              injector.globalImportPackages.get(moduleName) ?? injector.pkg,
+              `modules/${ moduleName }`,
+              injector.absoluteImports,
+            ), false);
           }
           for (const source of injector.pureImports.keys()) {
             if (!injector.existingPureImports.has(source)) {
@@ -1320,7 +1325,9 @@ export default function createPlugin(options) {
           resolvePure,
         });
         const syntaxVisitors = createSyntaxVisitors({
-          injectModulesForModeEntry, injectModulesForEntry, isWebpack,
+          injectModulesForModeEntry,
+          injectModulesForEntry,
+          isWebpack,
           isDisabled: deferredImportSyntax ? node => deferredImportSyntax.has(node) || isDisabled(node) : isDisabled,
         });
 

@@ -22,7 +22,9 @@ let serial = 0;
 async function checkOutput(name, directive, hostName, output) {
   check(`${ name }/${ directive }/${ hostName }/no self import`, /from ["'][^"']*\/self["']/.test(output), false);
   const { code: lowered } = await transformAsync(output, {
-    configFile: false, babelrc: false, plugins: [requireBabel.resolve('@babel/plugin-transform-nullish-coalescing-operator')],
+    configFile: false,
+    babelrc: false,
+    plugins: [requireBabel.resolve('@babel/plugin-transform-nullish-coalescing-operator')],
   });
   for (const [form, code] of [['printed', output], ['lowered', lowered]]) for (const present of [false, true]) {
     const setup = `${ directive === 'file' ? 'const realm = Function("return this")();' : '' }
@@ -31,8 +33,7 @@ Object.defineProperty(Function('return this')(), 'self', { configurable: true,
     const file = path.join(dir, `case-${ serial++ }.mjs`);
     await fs.outputFile(file, setup + code);
     for (const strip of [false, true]) {
-      check(`${ name }/${ directive }/${ hostName }/${ form }/${ present }/${ strip }`,
-        await runInWorker(file, { strip }), 'OK|3|[]');
+      check(`${ name }/${ directive }/${ hostName }/${ form }/${ present }/${ strip }`, await runInWorker(file, { strip }), 'OK|3|[]');
     }
   }
 }
@@ -55,7 +56,10 @@ function read() { ${ host }
 export const r = read();`;
     scenarioSource(source);
     const { code: babel } = await transformAsync(source, {
-      configFile: false, babelrc: false, filename: 'input.js', plugins: [[babelPlugin, options]],
+      configFile: false,
+      babelrc: false,
+      filename: 'input.js',
+      plugins: [[babelPlugin, options]],
     });
     const unplugin = createUnplugin(options).transform(source, 'input.js')?.code ?? source;
     const prepost = transformPrePost(createUnplugin(options), source, 'input.js')?.code ?? source;

@@ -16,7 +16,10 @@ const { check, finish } = createChecker('destructure-default-claims-runtime', {
 async function transform(source, host, method) {
   const options = { method, version: '4.0', targets: { ie: 11 } };
   if (host === 'babel') return (await transformAsync(source, {
-    configFile: false, babelrc: false, filename: 'input.mjs', plugins: [[babelPlugin, options]],
+    configFile: false,
+    babelrc: false,
+    filename: 'input.mjs',
+    plugins: [[babelPlugin, options]],
     parserOpts: { createParenthesizedExpressions: true },
   })).code;
   const plugin = createUnplugin(options);
@@ -38,8 +41,13 @@ for (const name of ['Map', 'Object']) for (const host of ['declaration', 'assign
     : host === 'parameter' ? `function run(${ pattern }) { return ${ read }; } return run({});`
       : `const ${ pattern } = {}; return ${ read };`;
   // Object has no pure constructor substitution beneath an opaque key; global still owes its static.
-  cases.push([`key/${ name }/${ host }`, `function key() { effects.push('key'); return String(Math.random()); } ${ source }`, 1,
-    ['key', 'default'], name === 'Map' ? ['usage-global', 'usage-pure'] : ['usage-global']]);
+  cases.push([
+    `key/${ name }/${ host }`,
+    `function key() { effects.push('key'); return String(Math.random()); } ${ source }`,
+    1,
+    ['key', 'default'],
+    name === 'Map' ? ['usage-global', 'usage-pure'] : ['usage-global'],
+  ]);
 }
 for (const key of ['values', 'entries']) for (const nested of [false, true]) {
   const slot = nested ? '{ entries: { at } }' : '{ at }';
@@ -48,21 +56,48 @@ for (const key of ['values', 'entries']) for (const nested of [false, true]) {
     ({ C: { from }, ${ key }: ${ slot } } = { C: Array, ${ key }: (effects.push('slot'), ${ value }) });
     return at.call([7], 0);`, 7, ['slot'], ['usage-global', 'usage-pure']]);
 }
-cases.push(['capture/string', `let from, at;
+cases.push([
+  'capture/string',
+  `let from, at;
   ({ C: { from }, values: { at } } = { C: Array, values: 'ab' }); return at.call('ab', -1);`,
-'b', [], ['usage-global', 'usage-pure']], ['capture/live-child', `let from, at;
+  'b',
+  [],
+  ['usage-global', 'usage-pure'],
+], [
+  'capture/live-child',
+  `let from, at;
   ({ C: { from }, values: { at } } = { C: Array, values: [Array.of(7)] }); return at.call([[7]], 0)[0];`,
-7, [], ['usage-global', 'usage-pure']], ['null slot', `const key = String(Math.random());
+  7,
+  [],
+  ['usage-global', 'usage-pure'],
+], [
+  'null slot',
+  `const key = String(Math.random());
   try { const { [(effects.push('key'), key)]: { groupBy } = (effects.push('default'), Map) } = { [key]: null };
     return groupBy; } catch (error) { return error.name; }`,
-'TypeError', ['key'], ['usage-global', 'usage-pure']], ['throwing getter', `const key = String(Math.random());
+  'TypeError',
+  ['key'],
+  ['usage-global', 'usage-pure'],
+], [
+  'throwing getter',
+  `const key = String(Math.random());
   const source = { get [key]() { effects.push('get'); throw new RangeError('slot'); } };
   try { const { [(effects.push('key'), key)]: { groupBy } = (effects.push('default'), Map) } = source;
     return groupBy; } catch (error) { return error.name; }`,
-'RangeError', ['key', 'get'], ['usage-global', 'usage-pure']], ['present user slot', `function key() { effects.push('key'); return 'present'; }
+  'RangeError',
+  ['key', 'get'],
+  ['usage-global', 'usage-pure'],
+], [
+  'present user slot',
+  `function key() { effects.push('key'); return 'present'; }
   const source = { present: { groupBy() { effects.push('custom'); return 23; } } };
   const { [key()]: { groupBy } = (effects.push('default'), Map) } = source; return groupBy();`,
-23, ['key', 'custom'], ['usage-global', 'usage-pure']], ['iterator close on first property', `const row = {
+  23,
+  ['key', 'custom'],
+  ['usage-global', 'usage-pure'],
+], [
+  'iterator close on first property',
+  `const row = {
     [Symbol.iterator]() {
       return {
         next() { effects.push('next'); return { value: { get at() { effects.push('at'); throw new RangeError(); } } }; },
@@ -71,11 +106,16 @@ cases.push(['capture/string', `let from, at;
     },
   };
   try { const [{ at }, tail] = row; return [at, tail]; } catch (error) { return error.name; }`,
-'RangeError', ['next', 'at', 'return'], ['usage-pure']]);
+  'RangeError',
+  ['next', 'at', 'return'],
+  ['usage-pure'],
+]);
 for (const abrupt of [false, true]) {
   const effects = ['spread', 'source', 1, 'iterator', 1];
   if (!abrupt) effects.push('other', 1);
-  cases.push([`nested iterator order/${ abrupt }`, `let count = 0;
+  cases.push([
+    `nested iterator order/${ abrupt }`,
+    `let count = 0;
     function read() {
       const id = ++count;
       effects.push('source', id);
@@ -89,9 +129,14 @@ for (const abrupt of [false, true]) {
       const { w: { [Symbol.iterator]: method, other } } = { ...extra, w: read() };
       return [method(), other];
     } catch (error) { return error.name; }`,
-  abrupt ? 'RangeError' : [1, 1], effects, ['usage-pure']]);
+    abrupt ? 'RangeError' : [1, 1],
+    effects,
+    ['usage-pure'],
+  ]);
 }
-cases.push(['missing iterator before sibling', `const receiver = new Proxy({
+cases.push([
+  'missing iterator before sibling',
+  `const receiver = new Proxy({
     other: 41,
     get [Symbol.toStringTag]() { effects.push('tag'); this.other = 99; },
   }, {
@@ -99,13 +144,23 @@ cases.push(['missing iterator before sibling', `const receiver = new Proxy({
     has() { throw new RangeError('has'); },
   });
   const { w: { [Symbol.iterator]: it, other } } = { w: receiver };
-  return [typeof it, other];`, ['undefined', 41], ['iterator', 'other'], ['usage-pure'],
-[['undefined', 99], ['iterator', 'Symbol(Symbol.toStringTag)', 'tag', 'other']]], ['missing iterator in parameter', `function read(value) {
+  return [typeof it, other];`,
+  ['undefined', 41],
+  ['iterator', 'other'],
+  ['usage-pure'],
+  [['undefined', 99], ['iterator', 'Symbol(Symbol.toStringTag)', 'tag', 'other']],
+], [
+  'missing iterator in parameter',
+  `function read(value) {
     const { w: { [Symbol.iterator]: it, other } } = { w: value };
     return [typeof it, other];
   }
   return read({ other: 41, get [Symbol.toStringTag]() { effects.push('tag'); this.other = 99; } });`,
-['undefined', 41], [], ['usage-pure'], [['undefined', 99], ['tag']]]);
+  ['undefined', 41],
+  [],
+  ['usage-pure'],
+  [['undefined', 99], ['tag']],
+]);
 for (const [name, body, expected, effects] of [
   ['own null', 'return ({ [Symbol.iterator]: null })[Symbol.iterator];', null, []],
   ['own iterator in a rebuilt call', `const flag = JSON.parse('true');
@@ -130,16 +185,27 @@ cases.push(['iterator before and after write', `const a = [];
   a[Symbol.iterator] = false;
   return [before, a[Symbol.iterator]];`, ['function', false], [], ['usage-pure']]);
 const arrayFixture = await fs.readFile(new URL('../transpiler-fixtures/usage-pure/iterator-assignment-captures-replaced-global/input.mjs', import.meta.url), 'utf8');
-cases.push(['iterator assignment on a replaced array', `${ arrayFixture.replace('export function', 'function') }
+cases.push([
+  'iterator assignment on a replaced array',
+  `${ arrayFixture.replace('export function', 'function') }
   const expose = rows => Object.defineProperty(self, 'window', { configurable: true, value: rows });
-  return first(expose, () => { effects.push('default'); return function * () { yield 77; }; });`, 3, [], ['usage-pure']],
-['iterator assignment key TDZ', `Object.defineProperty(self, 'window', { value: [3], configurable: true });
+  return first(expose, () => { effects.push('default'); return function * () { yield 77; }; });`,
+  3,
+  [],
+  ['usage-pure'],
+], [
+  'iterator assignment key TDZ',
+  `Object.defineProperty(self, 'window', { value: [3], configurable: true });
   try {
     let method;
     ({ [(effects.push('key'), later, Symbol.iterator)]: method } = window);
     const later = 1;
     return method.call(window).next().value + later;
-  } catch (error) { return error.name; }`, 'ReferenceError', ['key'], ['usage-pure']]);
+  } catch (error) { return error.name; }`,
+  'ReferenceError',
+  ['key'],
+  ['usage-pure'],
+]);
 for (const mode of ['array', 'getter', 'missing', 'null', 'throw']) {
   const receiver = mode === 'null' ? 'null' : mode === 'missing' ? '{}' : '[3]';
   const getter = mode === 'getter' ? `let count = 0;
@@ -165,8 +231,13 @@ for (const mode of ['array', 'getter', 'missing', 'null', 'throw']) {
 for (const assignment of [false, true]) {
   const pattern = '{ Map: { groupBy, name }, [effects.push(typeof groupBy)]: other }';
   const statement = assignment ? `let groupBy, name, other; (${ pattern } = globalThis);` : `const ${ pattern } = globalThis;`;
-  cases.push([`captured Map/${ assignment ? 'assignment' : 'declaration' }`, `${ statement } return [name, typeof groupBy];`,
-    ['Map', 'function'], ['function'], ['usage-pure']]);
+  cases.push([
+    `captured Map/${ assignment ? 'assignment' : 'declaration' }`,
+    `${ statement } return [name, typeof groupBy];`,
+    ['Map', 'function'],
+    ['function'],
+    ['usage-pure'],
+  ]);
 }
 
 const directory = await createTestDirectory('default-claims-');
@@ -190,8 +261,14 @@ try {
       // The runtime initializes its collection helpers with native Map. Remove the ambient
       // constructor after imports, before the generated pattern first accesses its receiver.
       await fs.writeFile(file, name.startsWith('captured Map/') ? `delete self.Map;\n${ output }` : output);
-      for (const strip of [false, true]) check(`${ name }/${ method }/${ host }/${ strip }`, await runInWorker(file, { strip,
-        stripGlobals: name.startsWith('global/AggregateError/') ? ['Iterator', 'globalThis', 'AggregateError'] : undefined }), transformed);
+      for (const strip of [false, true]) check(
+        `${ name }/${ method }/${ host }/${ strip }`,
+        await runInWorker(file, {
+          strip,
+          stripGlobals: name.startsWith('global/AggregateError/') ? ['Iterator', 'globalThis', 'AggregateError'] : undefined,
+        }),
+        transformed,
+      );
       if (['iterator before and after write', 'iterator assignment on a replaced array', 'keyed iterator assignment/array'].includes(name)) {
         const legacy = path.join(directory, `legacy-${ serial++ }.mjs`);
         await fs.writeFile(legacy, `import './missing-iterator.mjs';\nexport * from ${ JSON.stringify(pathToFileURL(file).href) };`);

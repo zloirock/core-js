@@ -39,7 +39,10 @@ try {
       const label = `${ name }/${ method }/${ lowered }`;
       try {
         const { code, ast } = await transformAsync(source, {
-          configFile: false, babelrc: false, ast: true, filename: 'optional-new.mjs',
+          configFile: false,
+          babelrc: false,
+          ast: true,
+          filename: 'optional-new.mjs',
           plugins: [
             ...method === 'native' ? [] : [[method === 'legacy-pure'
               ? (api, opts, dirname) => babelPlugin(Object.create(api, { version: { value: '7.29.7' } }), opts, dirname)

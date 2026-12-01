@@ -11,7 +11,14 @@
 import { collectPrePassSites as collectBabelPrePassSites, createBabelAdapter } from '../../packages/core-js-babel-plugin/internals/detect-usage.js';
 import { collectPrePassSites, createEstreeAdapter } from '../../packages/core-js-unplugin/internals/detect-usage.js';
 import {
-  collectFileCensus, cutDeepWalk, cycleGuardHas, readDecidesWrite, reassignBailApplies, refuseReentry, withReentrantQuestion, writeNeverRuns,
+  collectFileCensus,
+  cutDeepWalk,
+  cycleGuardHas,
+  readDecidesWrite,
+  reassignBailApplies,
+  refuseReentry,
+  withReentrantQuestion,
+  writeNeverRuns,
 } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
 import { mutationShapesReducer } from '../../packages/core-js-polyfill-provider/detect-usage/mutations.js';
 import { createUsageHandlerCore } from '../../packages/core-js-polyfill-provider/detect-usage/visitors.js';
@@ -100,8 +107,11 @@ for (const parser of adapters) for (const method of ['usage-pure', 'usage-global
   checkTruthy(`${ label }/the member reads claim`, short.claims > 0, `${ short.claims } claims`);
   // A loop read admits no dominating write in global: settling its guards cannot change that.
   // The cycle probes below still require live guard decisions in both methods.
-  checkTruthy(`${ label }/only required guards are settled`,
-    method === 'usage-global' ? short.count === 0 : short.count > 0, `${ short.count ?? `past ${ CEILING }` } decisions`);
+  checkTruthy(
+    `${ label }/only required guards are settled`,
+    method === 'usage-global' ? short.count === 0 : short.count > 0,
+    `${ short.count ?? `past ${ CEILING }` } decisions`,
+  );
   if (short.count === null) continue;
   // twice the blocks: twice the writes under twice the tests, each settled once per settling in flight
   const long = detect({ parser, method, source: wrapLoop(3, 6), budget: short.count * 8 });
@@ -131,8 +141,7 @@ for (const parser of adapters) for (const dead of [false, true]) for (const loop
   };
   const binding = adapter.getBinding({ scope: read.scope, name: 'a', path: read });
   const label = `${ parser.name }/dominance/dead=${ dead }/loop=${ loop }/inside=${ inside }`;
-  check(`${ label }/only a live write outside the loop dominates`,
-    reassignBailApplies({ binding, adapter, path: read }), !dead && !loop);
+  check(`${ label }/only a live write outside the loop dominates`, reassignBailApplies({ binding, adapter, path: read }), !dead && !loop);
   check(`${ label }/only a relevant guard is settled`, decisions, loop ? 0 : 1);
 }
 

@@ -361,8 +361,10 @@ export default class ImportInjector extends ImportInjectorState {
         bodyPath.replaceWith(t.blockStatement([t.returnStatement(path.node.body)]));
         bodyPath = path.get('body');
       }
-      bodyPath.unshiftContainer('body', t.variableDeclaration('var',
-        refParams.map(p => markGeneratedMemoDeclarator(t.variableDeclarator(t.cloneNode(p))))));
+      bodyPath.unshiftContainer('body', t.variableDeclaration(
+        'var',
+        refParams.map(p => markGeneratedMemoDeclarator(t.variableDeclarator(t.cloneNode(p)))),
+      ));
     }
     this.#programPath.traverse({
       ArrowFunctionExpression: normalize,
@@ -587,7 +589,9 @@ export default class ImportInjector extends ImportInjectorState {
       // state routes to the crawl below, where the taken-aware canonical renumber decides
       if (!hasDead && printRank.length === allGenerated.size
         && families.every(([prefix]) => isCanonicalSlotOrder(
-          prefix, printRank.filter(name => this.generatedRefFamilies().get(prefix).has(name))))) return this.#registerAppendedRefs();
+          prefix,
+          printRank.filter(name => this.generatedRefFamilies().get(prefix).has(name)),
+        ))) return this.#registerAppendedRefs();
     }
     this.#programPath.scope.crawl();
     const { byName, taken } = this.#indexBindingsAndTakenNames();

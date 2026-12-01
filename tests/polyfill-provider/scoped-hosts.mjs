@@ -67,8 +67,11 @@ for (const parser of adapters) {
         : shape === 'assignment' ? `let M; ({ Math: M } = ${ receiver });`
           : `const [{ Math: M }] = ${ wrap(`[${ receiver }]`) };`;
       const tree = parser.parseAndScope((bound ? 'const flag = choose(); ' : '') + source);
-      const host = parser.pickPath(tree, shape === 'assignment' ? 'AssignmentExpression' : 'VariableDeclarator',
-        item => shape === 'assignment' || item.node.id.name !== 'flag' && !!item.node.init);
+      const host = parser.pickPath(
+        tree,
+        shape === 'assignment' ? 'AssignmentExpression' : 'VariableDeclarator',
+        item => shape === 'assignment' || item.node.id.name !== 'flag' && !!item.node.init,
+      );
       const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
       const ctx = { adapter, scope: host.scope, path: host };
       const before = JSON.stringify(host.node);

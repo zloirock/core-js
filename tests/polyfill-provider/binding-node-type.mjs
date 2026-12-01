@@ -13,15 +13,28 @@ import { createChecker } from './harness.mjs';
 const { check, runBoth, finish } = createChecker('binding-node-type');
 
 for (const [title, source, ask, expected, reads] of [
-  ['global alias', 'const first = Array; first.from([]);',
-    ctx => resolveObjectName({ objectNode: ctx.node, ...ctx }), 'Array', 1],
-  ['navigation alias', 'const first = globalThis.Array; const second = first; second.from([]);',
-    ctx => navigatedChainKeys(ctx.node, ctx)?.keys.join(','), 'Array', 2],
-  ['container alias', 'const first = { slot: Array }; const second = first; second.from([]);',
-    ctx => walkStaticReceiverChain({ receiverNode: ctx.node, walkPath: ['slot'], ...ctx }), 'Array', 3],
-  ['branching alias', 'const first = flag ? Array : Iterator; const second = first; second.from([]);',
+  ['global alias', 'const first = Array; first.from([]);', ctx => resolveObjectName({ objectNode: ctx.node, ...ctx }), 'Array', 1],
+  [
+    'navigation alias',
+    'const first = globalThis.Array; const second = first; second.from([]);',
+    ctx => navigatedChainKeys(ctx.node, ctx)?.keys.join(','),
+    'Array',
+    2,
+  ],
+  [
+    'container alias',
+    'const first = { slot: Array }; const second = first; second.from([]);',
+    ctx => walkStaticReceiverChain({ receiverNode: ctx.node, walkPath: ['slot'], ...ctx }),
+    'Array',
+    3,
+  ],
+  [
+    'branching alias',
+    'const first = flag ? Array : Iterator; const second = first; second.from([]);',
     ctx => flattenFallbackBranches({ key: 'from', followAliasLeaves: true, ...ctx }).map(meta => meta.object).join(','),
-    'Array,Iterator', 24],
+    'Array,Iterator',
+    24,
+  ],
 ]) runBoth(title, source, (parser, program, label) => {
   const path = parser.pickPath(program, 'CallExpression');
   const reader = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-global' });

@@ -56,7 +56,9 @@ export function identifier(name) {
 // the value as `"0"`, a wrong VALUE, so minting any of them throws
 export function literal(value) {
   if (typeof value === 'string') return {
-    type: 'Literal', value, raw: JSON.stringify(value).replaceAll('\u2028', '\\u2028').replaceAll('\u2029', '\\u2029'),
+    type: 'Literal',
+    value,
+    raw: JSON.stringify(value).replaceAll('\u2028', '\\u2028').replaceAll('\u2029', '\\u2029'),
   };
   if (typeof value === 'number' && (value < 0 || Object.is(value, -0))) {
     throw new TypeError(`[builders] negative number outside the canonical Literal domain: ${ value }`);
@@ -114,7 +116,10 @@ function intrinsicObjectConstructor() {
 export function renderInheritedStaticCall(meta, imported, args, embed) {
   if (staticMethodUsesReceiver(meta.object, meta.key)) {
     const call = renderMethodCall(planMethodCall({
-      receiver: meta.inheritedReceiver ?? { type: 'ThisExpression' }, prepared: true, methodGuarded: true, args,
+      receiver: meta.inheritedReceiver ?? { type: 'ThisExpression' },
+      prepared: true,
+      methodGuarded: true,
+      args,
     }), { lookup: imported, embed });
     return { call, effects: meta.inheritedCallEffects ?? meta.sideEffects };
   }
@@ -175,8 +180,10 @@ export function renderInheritedFallbackReceiver(meta, receiver, imported, invoke
   const effects = keyEffect ? observableSequenceElements([hostSlotNode(keyEffect)], null, { preserveSourceReads: true }) : [];
   const live = sequenceExpression([...effects.map(embed), selected]);
   function select(value) {
-    return sequenceExpression([assignmentExpression('=', cloneNode(base), value),
-      optional ? conditionalExpression(binaryExpression('==', cloneNode(base), literal(null)), cloneNode(base), live) : live]);
+    return sequenceExpression([
+      assignmentExpression('=', cloneNode(base), value),
+      optional ? conditionalExpression(binaryExpression('==', cloneNode(base), literal(null)), cloneNode(base), live) : live,
+    ]);
   }
   // Split at the last live ?. in a qualified constructor. Its receiver includes all earlier
   // short circuits. Only that guard may skip a required lookup on an absent constructor.
@@ -316,8 +323,11 @@ export function renderInstanceLookup(entry, hint, path, adapter, injectImport, k
         matchesPrototype = objectMethod('isPrototypeOf', [value, cloneNode(proto)]);
       }
     }
-    const matches = logicalExpression('||', binaryExpression('===', unaryExpression('typeof', value), literal(primitive)),
-      matchesPrototype);
+    const matches = logicalExpression(
+      '||',
+      binaryExpression('===', unaryExpression('typeof', value), literal(primitive)),
+      matchesPrototype,
+    );
     const hasMethod = binaryExpression('in', assignmentExpression('=', method, literal(key)), cloneNode(proto));
     const present = logicalExpression('&&', matches, hasMethod);
     // Read an accessor once with its primitive receiver. Dispatch on that value without re-entering it.
@@ -340,8 +350,11 @@ export function renderInstanceLookup(entry, hint, path, adapter, injectImport, k
           const getter = returningFunction([], cloneNode(method));
           const initialize = memberExpression(cloneNode(proto), identifier('call'));
           const holder = returningFunction([], callExpression(initialize, [{ type: 'ThisExpression' }, literal(key), getter]));
-          const define = assignmentExpression('=', cloneNode(proto),
-            memberExpression(objectExpression([]), identifier('__defineGetter__')));
+          const define = assignmentExpression(
+            '=',
+            cloneNode(proto),
+            memberExpression(objectExpression([]), identifier('__defineGetter__')),
+          );
           const available = binaryExpression('===', unaryExpression('typeof', define), literal('function'));
           boxed = sequenceExpression([
             assignmentExpression('=', cloneNode(value), holder),
@@ -352,10 +365,14 @@ export function renderInstanceLookup(entry, hint, path, adapter, injectImport, k
       }
       return boxed;
     }
-    body = sequenceExpression([assignmentExpression('=', cloneNode(proto), prototype),
-      conditionalExpression(present,
+    body = sequenceExpression([
+      assignmentExpression('=', cloneNode(proto), prototype),
+      conditionalExpression(
+        present,
         logicalExpression('&&', assignmentExpression('=', method, read), callExpression(helper, [boxMethod()])),
-        body ?? callExpression(helper, [value]))]);
+        body ?? callExpression(helper, [value]),
+      ),
+    ]);
   }
   if (!body) return helper;
   const lookup = returningFunction([value, method, proto], body);
@@ -370,7 +387,10 @@ export function renderInstanceLookup(entry, hint, path, adapter, injectImport, k
 // captured receiver with the proven key. The live target wrappers and RHS move unchanged.
 // Bindings install receiver/property in that target before inserting the expression.
 export function renderLogicalSlotPatch({ host, operator, receiverMemo, pure, key, computed, keyNode, path, adapter }, {
-  injectImport, cloneReceiver, mintRef, embed = node => node,
+  injectImport,
+  cloneReceiver,
+  mintRef,
+  embed = node => node,
 }) {
   const helper = renderInstanceLookup(pure.entry, pure.hintName, path, adapter, injectImport, key);
   const memo = renderReceiverMemo(receiverMemo, {
@@ -398,7 +418,13 @@ export function renderNestedExtractionReceiver({ node, pure, keys, liveReceiver 
 // receiver or a substituted pure base. Prefix children remain live through host embedding;
 // the default guard's binding wrapper only attaches native source/comment ownership.
 export function renderNestedDeclarationReceiver(plan, {
-  embed, importPure, mintRef, liveReceiver = null, capturedReceiver = null, defaultGuard = renderInstanceDefaultGuard, product = null,
+  embed,
+  importPure,
+  mintRef,
+  liveReceiver = null,
+  capturedReceiver = null,
+  defaultGuard = renderInstanceDefaultGuard,
+  product = null,
 }) {
   const live = plan.refresh && (capturedReceiver ?? liveReceiver?.());
   if (product) product.sourceReceiver = !!(live && live !== plan.refresh.source) || !plan.pure;
@@ -429,8 +455,16 @@ export function renderNestedDeclarationReceiver(plan, {
 // slots and ctx belong to this synchronous question; apply must retain the read's frame and
 // register a newly allocated ref before asking any subsequent scope question about it.
 export function planMethodCall({
-  receiver, sourceReceiver = receiver, sideEffects = [], receiverEffectCount = 0,
-  prepared = false, methodGuarded = false, args = [], optional = false, callPath = null, ctx = null,
+  receiver,
+  sourceReceiver = receiver,
+  sideEffects = [],
+  receiverEffectCount = 0,
+  prepared = false,
+  methodGuarded = false,
+  args = [],
+  optional = false,
+  callPath = null,
+  ctx = null,
 }) {
   const effects = sideEffects ?? [];
   const keyEffects = effects.slice(receiverEffectCount);
@@ -514,8 +548,14 @@ function renderMethodCallMember(method, { optional = false, methodGuarded = fals
 // All slots are read at apply time; nested claims stay live. `chain` seals a callee-optional
 // invocation only where the host has no continuing chain around it.
 export function renderMethodCall(plan, {
-  helper, lookup = null, lookupGuard = null, chain = true, leadingEffects = [],
-  mintRef, embed = node => node, recordCapture = node => node,
+  helper,
+  lookup = null,
+  lookupGuard = null,
+  chain = true,
+  leadingEffects = [],
+  mintRef,
+  embed = node => node,
+  recordCapture = node => node,
 }) {
   // A stable whole receiver under the lookup guard needs no duplicate pre-key read.
   // A prefixed first read still owns work that its stable tail does not perform.
@@ -602,7 +642,9 @@ export function renderReceiverEffects(plan, { memo = null, ...hooks } = {}) {
 // the captured value or the proven stable tail. The host registers a capture before
 // any subsequent scope query; embedding gives repeated base reads distinct identities.
 export function renderReceiverMemo({ firstReceiver, receiver = firstReceiver, capture }, {
-  mintRef, embed = node => node, recordCapture = node => node,
+  mintRef,
+  embed = node => node,
+  recordCapture = node => node,
 }) {
   const name = capture ? mintRef() : null;
   const firstRead = name
@@ -620,8 +662,7 @@ export function renderReceiverMemo({ firstReceiver, receiver = firstReceiver, ca
 export function planReceiverMemo(receiver, { interveningEffects = false, directCallee = false, ctx = null } = {}) {
   const { prefix, tail } = peelNestedSequenceExpressions(receiver);
   const value = prefix.length ? tail : receiver;
-  return { firstReceiver: receiver, receiver: value,
-    capture: !isReusableReceiver(value, { interveningEffects, directCallee, ctx }) };
+  return { firstReceiver: receiver, receiver: value, capture: !isReusableReceiver(value, { interveningEffects, directCallee, ctx }) };
 }
 
 // In a parenthesized lookup the key is guarded, but the helper still consumes the
@@ -643,11 +684,19 @@ export function renderMethodLookup(helper, receiver, keyEffects, sealedTest = nu
 // Hooks only clone source slots, allocate/register refs and retain host provenance. Arguments
 // are read here, after child rewrites, and the returned call uses the ordinary call canon.
 export function renderOptionalMethodCall(plan, {
-  callee, args, helper = null, guard = null, checks = [],
-  mintRef, embed = node => node, recordCapture = node => node, recordLookup = node => node,
+  callee,
+  args,
+  helper = null,
+  guard = null,
+  checks = [],
+  mintRef,
+  embed = node => node,
+  recordCapture = node => node,
+  recordLookup = node => node,
 }) {
   const memo = !guard && renderReceiverMemo(plan, {
-    mintRef: () => mintRef('receiver'), embed,
+    mintRef: () => mintRef('receiver'),
+    embed,
     recordCapture: node => recordCapture(node, 'receiver'),
   });
   const receiver = guard ? () => embed(guard.receiver, 'receiver')
@@ -659,8 +708,11 @@ export function renderOptionalMethodCall(plan, {
   const separateCapture = !helper && !guard && plan.capture && !plan.interveningEffects;
   let lookup = helper
     ? callExpression(helper, [guard || testsReceiver ? receiver() : firstRead])
-    : memberExpression(guard || separateCapture ? receiver() : firstRead, embed(callee.property, 'key'),
-      { computed: callee.computed, optional: !guard && !!callee.optional });
+    : memberExpression(
+      guard || separateCapture ? receiver() : firstRead,
+      embed(callee.property, 'key'),
+      { computed: callee.computed, optional: !guard && !!callee.optional },
+    );
   if (!helper && !guard && callee.optional) lookup = chainExpression(lookup);
   lookup = recordLookup(lookup);
   const disjuncts = [...checks, ...guard ? guard.checks : testsReceiver ? [firstRead] : []];
@@ -674,7 +726,10 @@ export function renderOptionalMethodCall(plan, {
     lookup = embed(identifier(methodName), 'method');
   }
   const call = renderMethodCall(planMethodCall({
-    receiver: receiver(), prepared: true, methodGuarded: !compact, optional: compact,
+    receiver: receiver(),
+    prepared: true,
+    methodGuarded: !compact,
+    optional: compact,
     args: args.map(node => embed(node, 'argument')),
   }), { lookup });
   return { disjuncts, receiver: call, methodCheck };
@@ -797,7 +852,11 @@ export function renderParameterInstanceCapture(plan, { receiverName, unusedName,
 // source binding kind, or writes the original assignment targets; only the fresh head is const.
 // Bindings allocate the refs and pass distinct read/write nodes where their trackers require it.
 export function renderDestructureHeadCapture(pattern, {
-  binding, receiver, kind = 'let', assignment = false, embed = node => node,
+  binding,
+  receiver,
+  kind = 'let',
+  assignment = false,
+  embed = node => node,
 }) {
   return {
     head: assignment ? variableDeclaration('const', [variableDeclarator(embed(binding))]) : embed(binding),
@@ -824,11 +883,16 @@ export function renderObjectRestAfterRead(receiver, excluded, { injectImport, mi
   const define = identifier(injectImport('object/define-property', 'Object$defineProperty'));
   // Only a primitive needs a stand-in for Reflect.ownKeys. Its enumerable own
   // properties are string indices. Passing objects through preserves Proxy traps.
-  const objectSource = logicalExpression('||',
+  const objectSource = logicalExpression(
+    '||',
     binaryExpression('===', unaryExpression('typeof', identifier(source)), literal('object')),
-    binaryExpression('===', unaryExpression('typeof', identifier(source)), literal('function')));
-  const keySource = conditionalExpression(objectSource, identifier(source),
-    objectExpression([{ type: 'SpreadElement', argument: identifier(source) }]));
+    binaryExpression('===', unaryExpression('typeof', identifier(source)), literal('function')),
+  );
+  const keySource = conditionalExpression(
+    objectSource,
+    identifier(source),
+    objectExpression([{ type: 'SpreadElement', argument: identifier(source) }]),
+  );
   const data = objectExpression([
     objectProperty(identifier('__proto__'), literal(null)),
     objectProperty(identifier('value'), memberExpression(identifier(source), identifier(key), { computed: true })),
@@ -842,8 +906,11 @@ export function renderObjectRestAfterRead(receiver, excluded, { injectImport, mi
   function restBlock(statements) {
     return { ...blockStatement(statements), start: rest.start, end: rest.start };
   }
-  const descriptorRead = logicalExpression('&&', binaryExpression('!==', identifier(key), literal(excluded)),
-    callExpression(getDescriptor, [identifier(source), identifier(key)]));
+  const descriptorRead = logicalExpression(
+    '&&',
+    binaryExpression('!==', identifier(key), literal(excluded)),
+    callExpression(getDescriptor, [identifier(source), identifier(key)]),
+  );
   const copy = {
     type: 'IfStatement',
     test: logicalExpression('&&', identifier(descriptor), memberFromKeyName(identifier(descriptor), 'enumerable')),
@@ -855,8 +922,11 @@ export function renderObjectRestAfterRead(receiver, excluded, { injectImport, mi
     init: declare(index, literal(0), 'let'),
     test: binaryExpression('<', identifier(index), memberFromKeyName(identifier(keys), 'length')),
     update: assignmentExpression('+=', identifier(index), literal(1)),
-    body: restBlock([declare(key, memberExpression(identifier(keys), identifier(index), { computed: true })),
-      declare(descriptor, descriptorRead), copy]),
+    body: restBlock([
+      declare(key, memberExpression(identifier(keys), identifier(index), { computed: true })),
+      declare(descriptor, descriptorRead),
+      copy,
+    ]),
   };
   const body = restBlock([
     declare(result, objectExpression([])),
@@ -876,9 +946,13 @@ export function objectProperty(key, value, { computed = false } = {}) {
 export function objectGetter(key, value, { computed = false } = {}) {
   return {
     ...objectProperty(key, {
-      type: 'FunctionExpression', id: null, params: [],
+      type: 'FunctionExpression',
+      id: null,
+      params: [],
       body: blockStatement([{ type: 'ReturnStatement', argument: value }]),
-      generator: false, async: false, expression: false,
+      generator: false,
+      async: false,
+      expression: false,
     }, { computed }),
     kind: 'get',
   };
@@ -1025,7 +1099,11 @@ export function synthEntryKey({ keyNode, dedupKey, slotKey, lookupKey, computedK
 // A native well-known key needs no symbol import. Native key cloning may retain
 // directive comments; the key's meaning and computed form belong to this renderer.
 export function renderSynthEntryKey(entry, {
-  resolvedSpelling = false, resolvePure, injectImport, cloneHost = cloneNode, embed = node => node,
+  resolvedSpelling = false,
+  resolvePure,
+  injectImport,
+  cloneHost = cloneNode,
+  embed = node => node,
 }) {
   if (entry.wksSpelling) {
     const pure = resolvePure(symbolStaticMeta(entry.wksSpelling));
@@ -1047,21 +1125,26 @@ function renderProxyCollapseBase(base, { injectImport, embed, carry, effects = [
   // value and early throw without introducing destructuring after external lowering.
   if (base.read && !base.read.object) {
     const memo = identifier('value');
-    return renderSynthActivation(conditionalExpression(nullFirstGuardTest(memo),
-      renderAliasHeldProbeRead(base.read, literal(null)), identifier(memo.name)),
-    { memo, argument: value, checkNullish: false });
+    return renderSynthActivation(
+      conditionalExpression(nullFirstGuardTest(memo), renderAliasHeldProbeRead(base.read, literal(null)), identifier(memo.name)),
+      { memo, argument: value, checkNullish: false },
+    );
   }
   // The plan permits rereading only an identifier. Its source comments belong to the kept write.
   return base.read ? sequenceExpression([value, conditionalExpression(
     nullFirstGuardTest(identifier(base.read.object.name)),
-    renderAliasHeldProbeRead(base.read, literal(null)), identifier(base.read.object.name),
+    renderAliasHeldProbeRead(base.read, literal(null)),
+    identifier(base.read.object.name),
   )]) : value;
 }
 
 // A declined navigation owns one replacement base and the effects of its dropped span.
 // Bindings choose source cloning/identity; they do not choose the landing or replay order.
 export function renderDeclinedNavigation(plan, {
-  injectImport, embed = node => node, cloneHost = cloneNode, carryEffect = cloneHost,
+  injectImport,
+  embed = node => node,
+  cloneHost = cloneNode,
+  carryEffect = cloneHost,
 }) {
   const base = renderProxyCollapseBase(plan.base, { injectImport, embed, carry: cloneHost, effects: plan.effects });
   return plan.effects.length
@@ -1167,8 +1250,11 @@ export function renderSynthSlotRead({ base, key, computed, lookupKey }) {
   // a host-slotted key is the caller's own node passing through - its SPELLING still decides
   const spelled = hostSlotNode(key);
   const literalKey = !computed && PRIMITIVE_LITERAL_TYPES.has(spelled.type);
-  return memberExpression(base, computed || literalKey || spelled.name === lookupKey ? cloneNode(key) : identifier(lookupKey),
-    { computed: computed || literalKey });
+  return memberExpression(
+    base,
+    computed || literalKey || spelled.name === lookupKey ? cloneNode(key) : identifier(lookupKey),
+    { computed: computed || literalKey },
+  );
 }
 
 // --- the short-circuit guard both bindings print ---
@@ -1228,14 +1314,19 @@ export function renderResidualAnchor({
     // Keep the probe on a captured holder. A later parsed pass must still see the
     // throwing read, including when the holder was an inline store in the source.
     const holder = probe?.narrow ? identifier(mintRef()) : null;
-    const capture = holder ? renderCtorIdentityNarrow(probe.narrow,
-      renderAliasHeldProbeRead({ ...probe.aliasProbe, innerKeys: [] }, cloneNode(holder)), {
+    const capture = holder ? renderCtorIdentityNarrow(
+      probe.narrow,
+      renderAliasHeldProbeRead({ ...probe.aliasProbe, innerKeys: [] }, cloneNode(holder)),
+      {
         injectImport,
         spellRecv: () => cloneNode(holder),
         captureReceiver: renderProbeSource(probe.capture, { injectImport, cloneHost, embed }),
-      }) : probe ? renderClaimProbe(probe, { injectImport, cloneHost, embed }) : source(narrow.captureReceiver);
+      },
+    ) : probe ? renderClaimProbe(probe, { injectImport, cloneHost, embed }) : source(narrow.captureReceiver);
     value = renderCtorIdentityNarrow(narrow, memberFromKeyName(identifier(ref), anchor), {
-      injectImport, spellRecv: () => identifier(ref), captureReceiver: capture,
+      injectImport,
+      spellRecv: () => identifier(ref),
+      captureReceiver: capture,
     });
   } else if (guarded) {
     const base = probe ? renderClaimProbe(probe, { injectImport, cloneHost, embed }) : source(guarded);
@@ -1247,8 +1338,10 @@ export function renderResidualAnchor({
     const ref = identifier(mintRef());
     value = renderInstanceDefaultGuard({ assignedRef: ref, call: value, reread: cloneNode(ref), defaultValue: source(defaultValue) });
   }
-  return prefix.length ? sequenceExpression([...prefix.map(node => source(node, 'prefix')),
-    ...value.type === 'SequenceExpression' ? value.expressions : [value]]) : value;
+  return prefix.length ? sequenceExpression([
+    ...prefix.map(node => source(node, 'prefix')),
+    ...value.type === 'SequenceExpression' ? value.expressions : [value],
+  ]) : value;
 }
 
 // Keep an initializer's prefix/store ahead of its decided residual value. Query products
@@ -1317,8 +1410,7 @@ export function renderDeleteShortCircuitGuard(test, operand, consequent = litera
 
 // the synth value keeps its probe, each side of that probe's effects, and the source fallback.
 // a memo spells only its parameter probe inside the body and carries the fallback around the call.
-function renderSynthReceiverGuard({ probe = null, ahead = [], after = [], fallback = null }, value,
-  { embed = node => node } = {}) {
+function renderSynthReceiverGuard({ probe = null, ahead = [], after = [], fallback = null }, value, { embed = node => node } = {}) {
   let rendered = after.length ? sequenceExpression([...after.map(node => embed(cloneNode(node))), value]) : value;
   if (probe) rendered = renderShortCircuitGuard(nullFirstGuardTest(probe, { embed: node => embed(cloneNode(node)) }), rendered);
   if (ahead.length) rendered = sequenceExpression([...ahead.map(node => embed(cloneNode(node))), rendered]);
@@ -1331,8 +1423,11 @@ function renderSynthReceiverGuard({ probe = null, ahead = [], after = [], fallba
 // receiver stays nullish so the native pattern rejects it before any binding or key.
 // A proven defined source needs no null arm. A fully served synth has no memo and
 // uses the original guard directly.
-export function renderSynthActivation(value, { guard = null, memo = null, argument = null, reusable = false, checkNullish = true } = {},
-  { embed = node => node } = {}) {
+export function renderSynthActivation(
+  value,
+  { guard = null, memo = null, argument = null, reusable = false, checkNullish = true } = {},
+  { embed = node => node } = {},
+) {
   if (!memo) return guard ? renderSynthReceiverGuard(guard, value, { embed }) : value;
   const body = guard ? renderSynthReceiverGuard({ probe: memo }, value, { embed })
     : checkNullish ? conditionalExpression(nullFirstGuardTest(memo, { embed }), embed(cloneNode(memo)), value) : value;
@@ -1365,9 +1460,11 @@ export function renderInExpressionPlan(plan, { injectImport, embed = node => nod
     // The raw branch's own `Symbol` read stays a read off a written binding, which the member
     // census recognises as the alternate of an emitted guard and leaves alone
     if (plan.realmGuard) {
-      const raw = leadingSe.length ? binaryExpression('in',
+      const raw = leadingSe.length ? binaryExpression(
+        'in',
         memberFromKeyName(memberFromKeyName(embed(cloneNode(plan.realmGuard.receiver)), 'Symbol'), 'iterator'),
-        embed(cloneNode(plan.right))) : embed(cloneSource());
+        embed(cloneNode(plan.right)),
+      ) : embed(cloneSource());
       const guarded = plan.realmGuard.realms.reduceRight((alternate, realm) => conditionalExpression(
         binaryExpression('===', embed(cloneNode(plan.realmGuard.receiver)), identifier(injectImport(realm.entry, realm.hintName))),
         helperCall(),
@@ -1435,10 +1532,11 @@ export function renderNavGuardTest(test, { injectImport, cloneHost = cloneNode, 
     return prefix.length ? sequenceExpression([...prefix, probe]) : probe;
   }
   return test.base ? own(renderNavGuardTestBase(test.base, { prefix, injectImport }))
-    : renderNavCollapseValue({ hops: test.tail, collapseIdx: -1 },
-      identifier(injectImport(test.pure.entry, test.pure.hintName)), {
-        prefix, cloneHost: node => embed(cloneHost(node)), own,
-      });
+    : renderNavCollapseValue({ hops: test.tail, collapseIdx: -1 }, identifier(injectImport(test.pure.entry, test.pure.hintName)), {
+      prefix,
+      cloneHost: node => embed(cloneHost(node)),
+      own,
+    });
 }
 
 // Compose the retained navigation tail over its leaf, with effects inside the receiver slot.
@@ -1600,15 +1698,25 @@ export function renderCapturedReceiver(recv, value, built) {
 // empty here. a branch carrying neither would mint a nameless identifier and print `undefined`
 // A scalar destructure default tests the raw read once; its source stays claim-live through `embed`.
 export function renderCtorIdentityNarrow(plan, rawBranch, {
-  injectImport, spellRecv, captureReceiver = null, call = null,
+  injectImport,
+  spellRecv,
+  captureReceiver = null,
+  call = null,
   cloneCall = (_source, callee, args, optional) => callExpression(callee, args, { optional }),
-  mintRef, embed = node => node, ctx = null,
+  mintRef,
+  embed = node => node,
+  ctx = null,
 }) {
   if (plan.missingKey) {
     const { entry, hintName } = plan.staticPure;
     const receiver = spellRecv();
-    const { object } = renderInheritedFallbackReceiver({ key: plan.missingKey, inheritedFallbackOwner: receiver },
-      receiver, identifier(injectImport(entry, hintName)), false, { mintRef });
+    const { object } = renderInheritedFallbackReceiver(
+      { key: plan.missingKey, inheritedFallbackOwner: receiver },
+      receiver,
+      identifier(injectImport(entry, hintName)),
+      false,
+      { mintRef },
+    );
     return memberExpression(object, identifier(plan.missingKey));
   }
   const sharedCall = call && !call.optional && !plan.hoisted && !captureReceiver && !plan.sealedCall
@@ -1618,7 +1726,11 @@ export function renderCtorIdentityNarrow(plan, rawBranch, {
     const optional = raw && !!call.optional;
     const args = call.arguments.map(argument => embed(argument, 'argument'));
     let built = receiver ? renderMethodCall(planMethodCall({
-      receiver, prepared: true, optional, args, ctx,
+      receiver,
+      prepared: true,
+      optional,
+      args,
+      ctx,
     }), { lookup: callee, chain: false }) : cloneCall(call, callee, args, optional);
     if (plan.branchTail) built = renderGuardedChainTail(plan.chainTail, built, {
       cloneHost: node => embed(node, 'continuation'),
@@ -1651,8 +1763,11 @@ export function renderCtorIdentityNarrow(plan, rawBranch, {
   if (plan.destructureDefault) {
     const ref = mintRef();
     fallback = renderInstanceDefaultGuard({
-      assignedRef: identifier(ref), call: fallback, reread: identifier(ref),
-      defaultValue: embed(plan.destructureDefault.value), defaultName: plan.destructureDefault.name,
+      assignedRef: identifier(ref),
+      call: fallback,
+      reread: identifier(ref),
+      defaultValue: embed(plan.destructureDefault.value),
+      defaultName: plan.destructureDefault.name,
     });
   }
   const guard = plan.branches.reduceRight((alternate, branch) => {
@@ -1671,8 +1786,12 @@ export function renderCtorIdentityNarrow(plan, rawBranch, {
     const callable = staticMethodType(plan.ctorName, plan.key)
       ? identifier(guard.consequent.name) : arrowFunctionExpression([], blockStatement([]));
     const invokeMethod = memberExpression(callable, identifier('call'));
-    return cloneCall(call, memberExpression(invokeMethod, identifier('call')),
-      [guard, spellRecv(), ...call.arguments.map(arg => embed(arg, 'argument'))], false);
+    return cloneCall(
+      call,
+      memberExpression(invokeMethod, identifier('call')),
+      [guard, spellRecv(), ...call.arguments.map(arg => embed(arg, 'argument'))],
+      false,
+    );
   }
   return captureReceiver ? renderCapturedReceiver(spellRecv(), captureReceiver, guard) : guard;
 }
@@ -1739,7 +1858,9 @@ export function renderDestructurePrefix(value, prefix, receiver = null) {
 // receiver; native slots before a served key execute there, and the remaining pattern
 // reuses that capture. A final served key can simply follow the native residual.
 export function renderResidualProbeWrites(sourceProps, pattern, init, writes, {
-  mintRef, embed = node => node, toHost = node => node,
+  mintRef,
+  embed = node => node,
+  toHost = node => node,
 }) {
   const remaining = new Set(pattern.properties);
   if (!remaining.size || sourceProps.some(prop => !remaining.has(prop)
@@ -1775,7 +1896,8 @@ export function renderForInitSink(plan, { init, value = null, prefix = [], recei
   const effects = plan.effects?.map(embed);
   if (plan.placement === 'value' || plan.placement === 'none') {
     return { sink: null, value: sequenceExpression([
-      ...prefix.map(embed), renderDestructurePrefix(embed(value), effects, receiver),
+      ...prefix.map(embed),
+      renderDestructurePrefix(embed(value), effects, receiver),
     ]) };
   }
   const memo = !effects && renderMemo(plan.memo);
@@ -1783,8 +1905,10 @@ export function renderForInitSink(plan, { init, value = null, prefix = [], recei
     ? effects ?? peelNestedSequenceExpressions(init).prefix.map(embed) : [];
   const slot = effects ? effects.length ? sequenceExpression(effects) : null : memo ?? embed(init);
   const sink = residualPrefix.length ? null : slot;
-  return { sink: sink ? sequenceExpression([...prefix.map(embed), sink]) : null,
-    value: sink ? embed(value) : sequenceExpression([...prefix.map(embed), ...residualPrefix, embed(value)]) };
+  return {
+    sink: sink ? sequenceExpression([...prefix.map(embed), sink]) : null,
+    value: sink ? embed(value) : sequenceExpression([...prefix.map(embed), ...residualPrefix, embed(value)]),
+  };
 }
 
 // the `(ref = <dispatcher call>) === void 0 ? <default> : ref` guard for an instance
@@ -1813,7 +1937,10 @@ export function renderInstanceDefaultGuard({ assignedRef, call, defaultValue, re
 // Its fresh reference owns no source comments: those remain on the retained pattern.
 // The host's guard adapter only supplies source/comment ownership for the embedded default.
 export function renderAssignmentOverwrite({ fallback, target }, {
-  call, ref, embed, defaultGuard = renderInstanceDefaultGuard,
+  call,
+  ref,
+  embed,
+  defaultGuard = renderInstanceDefaultGuard,
 }) {
   if (!fallback) return call;
   return defaultGuard({
@@ -1965,8 +2092,7 @@ function renderNamespacePatternGroup(statements, group, owners, embed, convert) 
     }
     return variableDeclarator(id, init);
   });
-  if (effects.length) declarations.push(variableDeclarator(objectPattern([]),
-    sequenceExpression([...effects, objectExpression([])])));
+  if (effects.length) declarations.push(variableDeclarator(objectPattern([]), sequenceExpression([...effects, objectExpression([])])));
   const output = exportDeclaration(variableDeclaration(kind, declarations), true);
   return [...temps.length ? [convert(variableDeclaration('let', temps))] : [], convert(output)];
 }
@@ -2027,7 +2153,10 @@ export function restoreNamespacePatternExports(program, embed = node => node, co
 // declarators retain identity; read pairs build only their shell. A receiver capture precedes
 // the reads and residual, whose position is already decided by the source plan.
 export function renderDestructureDeclarators(reads, {
-  capture = null, residual = null, residualAt = reads.length, embed = node => node,
+  capture = null,
+  residual = null,
+  residualAt = reads.length,
+  embed = node => node,
 } = {}) {
   const declarations = capture ? [variableDeclarator(embed(capture.id), embed(capture.init))] : [];
   for (let index = 0; index <= reads.length; index++) {
@@ -2058,8 +2187,13 @@ export function renderDestructureKeySegments(segments, receiver, { read = null, 
 // `embed` carries native nodes without cloning them implicitly: the binding owns source
 // identity, spans and live paths. No host insertion, pattern pruning or source query runs here.
 export function renderDestructureStatements(reads, {
-  kind = null, exported = false, prefix = [], capture = null,
-  residual = null, residualAt = reads.length, embed = node => node,
+  kind = null,
+  exported = false,
+  prefix = [],
+  capture = null,
+  residual = null,
+  residualAt = reads.length,
+  embed = node => node,
 } = {}) {
   const statements = prefix.map(node => expressionStatement(embed(node)));
   if (capture) statements.push(variableDeclaration(capture.kind ?? 'const', [

@@ -68,10 +68,12 @@ QUnit.test('for-member write: a changed computed key reads a different receiver'
 });
 
 QUnit.test('disable-next-line: trailing block comment leaves the next statement enabled', assert => {
+  /* eslint-disable @stylistic/list-style -- the call closing on the line the disable directive below covers IS the shape under test */
   assert.true(
     // core-js-disable-next-line
     true); /* continued
     comment */ assert.same([1, 2].at(-1), 2);
+  /* eslint-enable @stylistic/list-style -- end of the shape */
 });
 
 QUnit.test('for-member write: replacement receivers retain their polyfills', assert => {

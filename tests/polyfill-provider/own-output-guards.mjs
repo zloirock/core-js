@@ -38,8 +38,11 @@ for (const parser of adapters) {
     ['non-declaration predecessor', mapperSource.replace('const mapped = map', 'use(map').replace(': value);', ': value));'), false],
   ]) {
     const tree = parser.parseAndScope(source);
-    const path = parser.pickPath(tree, parser.name === 'babel' ? 'ObjectProperty' : 'Property',
-      item => item.parentPath.node.type === 'ObjectPattern' && item.node.value.type === 'Identifier');
+    const path = parser.pickPath(
+      tree,
+      parser.name === 'babel' ? 'ObjectProperty' : 'Property',
+      item => item.parentPath.node.type === 'ObjectPattern' && item.node.value.type === 'Identifier',
+    );
     check(`${ parser.name }/${ name }`, withCanonQuestion(() => ownEmittedPatternClaim(path, tests)), expected);
   }
   for (const flavor of ['actual', 'stable', 'es', 'features']) for (const cjs of [false, true]) {
@@ -54,10 +57,14 @@ for (const parser of adapters) {
     mapperSource,
   ]) {
     const tree = parser.parseAndScope(source);
-    const path = parser.pickPath(tree, parser.name === 'babel' ? 'ObjectProperty' : 'Property',
-      item => item.parentPath.node.type === 'ObjectPattern');
+    const path = parser.pickPath(
+      tree,
+      parser.name === 'babel' ? 'ObjectProperty' : 'Property',
+      item => item.parentPath.node.type === 'ObjectPattern',
+    );
     check(`${ parser.name }/current-pass helper stays live`, ownEmittedPatternClaim(path, {
-      ...tests, isOwnPassBinding: () => true,
+      ...tests,
+      isOwnPassBinding: () => true,
     }), false);
   }
   for (const [name, expression, expected] of [

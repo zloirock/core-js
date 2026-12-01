@@ -241,73 +241,90 @@ const NAME_ROWS = [
     name: `object rest excludes the nested constructor on both arms of ${ selection }`,
     code: 'const a = { C: Map, keep: Set }; const b = { C: Map };'
       + ` const { C: { name }, ...rest } = ${ selection }; hand(rest);`,
-    homeOnly: ['Map'], realm: ['Set'], mintedToo: ['Set'], withContainerCensus: true,
+    homeOnly: ['Map'],
+    realm: ['Set'],
+    mintedToo: ['Set'],
+    withContainerCensus: true,
   })),
   {
     name: 'a later write can copy the excluded constructor to another key',
     code: 'const a = { C: Map }; const b = { C: Map }; a.other = a.C;'
       + ' const { C: { name }, ...rest } = flag ? a : b; hand(rest);',
-    realm: ['Map'], mintedToo: ['Map'], withContainerCensus: true,
+    realm: ['Map'],
+    mintedToo: ['Map'],
+    withContainerCensus: true,
   },
   {
     name: 'positional wrapper renders no identity guard',
     code: 'function read(flag) { let M = Map; if (flag) M = Set; const [{ groupBy }] = [M]; use(groupBy); }',
-    heldInSlot: ['Map'], withContainerCensus: true,
+    heldInSlot: ['Map'],
+    withContainerCensus: true,
   },
   {
     name: 'nested positional wrapper renders no identity guard',
     code: 'function read(flag) { let M = Map; if (flag) M = Set; const [[{ groupBy }]] = [[M]]; use(groupBy); }',
-    heldInSlot: ['Map'], withContainerCensus: true,
+    heldInSlot: ['Map'],
+    withContainerCensus: true,
   },
   {
     name: 'opaque-key default declaration',
     code: 'const { [key()]: { groupBy } = Map } = {}; use(groupBy);',
-    heldInSlot: ['Map'], withContainerCensus: true,
+    heldInSlot: ['Map'],
+    withContainerCensus: true,
   },
   {
     name: 'opaque-key default assignment',
     code: 'let groupBy; ({ [key()]: { groupBy } = Map } = {}); use(groupBy);',
-    heldInSlot: ['Map'], withContainerCensus: true,
+    heldInSlot: ['Map'],
+    withContainerCensus: true,
   },
   {
     name: 'opaque-key parameter default',
     code: 'function read({ [key()]: { groupBy } = Map }) { use(groupBy); }',
-    heldInSlot: ['Map'], withContainerCensus: true,
+    heldInSlot: ['Map'],
+    withContainerCensus: true,
   },
   {
     name: 'literal IIFE declaration',
     code: 'const { C: { groupBy } } = (() => ({ C: Map }))(); use(groupBy);',
-    heldInSlot: ['Map'], withContainerCensus: true,
+    heldInSlot: ['Map'],
+    withContainerCensus: true,
   },
   {
     name: 'literal function IIFE declaration',
     code: 'const { C: { groupBy } } = (function () { return { C: Map }; })(); use(groupBy);',
-    heldInSlot: ['Map'], withContainerCensus: true,
+    heldInSlot: ['Map'],
+    withContainerCensus: true,
   },
   {
     name: 'literal IIFE default',
     code: 'function read({ C: { groupBy } } = (() => ({ C: Map }))()) { use(groupBy); }',
-    heldInSlot: ['Map'], withContainerCensus: true,
+    heldInSlot: ['Map'],
+    withContainerCensus: true,
   },
   {
     name: 'literal IIFE loop element',
     code: 'for (const { C: { groupBy } } of [(() => ({ C: Map }))()]) use(groupBy);',
-    heldInSlot: ['Map'], withContainerCensus: true,
+    heldInSlot: ['Map'],
+    withContainerCensus: true,
   },
   {
     name: 'literal IIFE getter keeps the supported capture narrow',
     code: 'const { C: { groupBy } } = (() => ({ get C() { effect(); return Map; } }))(); use(groupBy);',
-    homeOnly: ['Map'], withContainerCensus: true,
+    homeOnly: ['Map'],
+    withContainerCensus: true,
   },
   {
     name: 'bound constant key keeps a served default narrow',
     code: "const key = 'C'; const { [key]: { groupBy } = Map } = {}; use(groupBy);",
-    homeOnly: ['Map'], withContainerCensus: true,
+    homeOnly: ['Map'],
+    withContainerCensus: true,
   },
   {
     name: 'branching key keeps its constructor default native',
     code: "const key = choose ? 'C' : 'D'; const { [key]: { groupBy } = Map } = {}; use(groupBy);",
-    heldInSlot: ['Map'], withContainerCensus: true,
+    heldInSlot: ['Map'],
+    withContainerCensus: true,
   },
   ...[
     ['getter rest source', 'const source = { get p() { effect(); return Promise; } }; const { p: { all, ...rest } } = source;'],
@@ -322,17 +339,20 @@ const NAME_ROWS = [
   {
     name: 'rest on a global-only constructor requires only the global family',
     code: 'const { isView, ...rest } = ArrayBuffer;',
-    globalOnly: ['ArrayBuffer'], withContainerCensus: true,
+    globalOnly: ['ArrayBuffer'],
+    withContainerCensus: true,
   },
   {
     name: 'a local constructor namesake cannot require a constructor rest family',
     code: 'const Promise = {}; const { all, ...rest } = Promise;',
-    homeOnly: ['Promise'], withContainerCensus: true,
+    homeOnly: ['Promise'],
+    withContainerCensus: true,
   },
   {
     name: 'a shadowed realm cannot require a constructor rest family',
     code: 'const globalThis = { Promise: {} }; const { Promise: { all, ...rest } } = globalThis;',
-    homeOnly: ['Promise'], withContainerCensus: true,
+    homeOnly: ['Promise'],
+    withContainerCensus: true,
   },
 
   // Return count does not decide escape. The consumer of the function or its result does.
@@ -349,8 +369,7 @@ const NAME_ROWS = [
     ['async returns are wrapped', '(async () => { if (flag) return Array; return custom; })().of(3);'],
     ['generator returns are deferred', '(function* () { if (flag) return Array; return custom; })().of(3);'],
     ['private method of exported class', 'export class Box { #pick() { if (flag) return Array; return custom; } }'],
-  ].map(([name, code]) => ({ name: `multiple returns stay local: ${ name }`, code,
-    homeOnly: ['Array'], withContainerCensus: true })),
+  ].map(([name, code]) => ({ name: `multiple returns stay local: ${ name }`, code, homeOnly: ['Array'], withContainerCensus: true })),
   ...[
     ['call result argument', 'hand((() => { if (flag) return Array; return custom; })());'],
     ['named call result argument', 'function pick() { if (flag) return Array; return custom; } hand(pick());'],
@@ -368,8 +387,13 @@ const NAME_ROWS = [
     ['class method', 'export class Box { pick() { if (flag) return Array; return custom; } }'],
     ['inherited namespace', 'export class Box extends (() => { if (flag) return Array; return custom; })() {}'],
     ['effect before local read', 'export const value = (() => { hand(Array); if (flag) return Array; return custom; })().of(3);'],
-  ].map(([name, code]) => ({ name: `multiple returns escape through ${ name }`, code,
-    realm: ['Array'], mintedToo: ['Array'], withContainerCensus: true })),
+  ].map(([name, code]) => ({
+    name: `multiple returns escape through ${ name }`,
+    code,
+    realm: ['Array'],
+    mintedToo: ['Array'],
+    withContainerCensus: true,
+  })),
   // a return, a class member's value - save a static of a class that never reaches itself unnamed -, a write
   // in a static block and a slot of a literal whose functions read `this` are routes the census does not
   // follow, whatever reaches the value later - a call no callee answers, a read through `this` or an
@@ -409,8 +433,7 @@ const NAME_ROWS = [
       'new K().groupBy([], x => x);',
       'const { groupBy } = new K();',
       'const list = [new K()]; list[0].groupBy([], x => x);',
-    ].map((read, index) => [`constructor return ${ index }`,
-      `class K { constructor() { return Map; } } ${ read }`]),
+    ].map((read, index) => [`constructor return ${ index }`, `class K { constructor() { return Map; } } ${ read }`]),
     ['awaited async call', 'async function f() { return Map; } export async function run() { return (await f()).groupBy([], x => x); }'],
     ['awaited value that is no call', 'export async function run() { return (await Map).groupBy([], x => x); }'],
     ['alias of an awaited async call', 'async function f() { return Map; } export async function run() { const M = await f(); return M.groupBy; }'],
@@ -421,12 +444,14 @@ const NAME_ROWS = [
       + ' const { C: { setPrototypeOf } } = a; return typeof setPrototypeOf; }'
       + 'function second() { const b = { C: Array }; const ys = [b]; for (const item of ys) item.C = Object;'
       + ' const { C: { groupBy } } = b; return groupBy([1], x => x)[1]; } export const result = [first(), second()];',
-    homeOnly: ['Map'], withContainerCensus: true,
+    homeOnly: ['Map'],
+    withContainerCensus: true,
   },
   {
     name: 'a static read of a selected return in a slot keeps the pure constructor family',
     code: 'function f(opt) { return opt || Map; } const list = [f()]; list[0].groupBy([], x => x);',
-    heldInSlot: ['Map'], withContainerCensus: true,
+    heldInSlot: ['Map'],
+    withContainerCensus: true,
   },
   // ... a single return that selects, whatever spelling reads the call, and a call through a name holding
   // several functions are such returns too
@@ -639,18 +664,22 @@ const NAME_ROWS = [
     ['array alias instance', 'const list = []; list.includes(Map);'],
     ['constructed instance', 'new Set().has(Map);'],
     ['constructed alias instance', 'const values = new Set(); values.has(Map);'],
-    ['repeated global beside a local namesake',
-      'function hidden() { const Object = unknown; } Object.is(Map, Map); Object.is(Map, Map);'],
-    ['repeated alias beside a local namesake',
-      'function hidden() { const compare = unknown; } const compare = Object.is; compare(Map, Map); compare(Map, Map);'],
+    ['repeated global beside a local namesake', 'function hidden() { const Object = unknown; } Object.is(Map, Map); Object.is(Map, Map);'],
+    [
+      'repeated alias beside a local namesake',
+      'function hidden() { const compare = unknown; } const compare = Object.is; compare(Map, Map); compare(Map, Map);',
+    ],
   ].map(([name, code]) => ({
-    name: `builtin argument does not widen: ${ name }`, code,
-    homeOnly: ['Map'], withContainerCensus: true,
+    name: `builtin argument does not widen: ${ name }`,
+    code,
+    homeOnly: ['Map'],
+    withContainerCensus: true,
   })),
   {
     name: 'builtin argument still exposes an enum to mutation analysis',
     code: 'enum Keys { METHOD = "map" } Object.assign(Keys, { METHOD: "filter" });',
-    local: ['Keys'], withContainerCensus: true,
+    local: ['Keys'],
+    withContainerCensus: true,
   },
   ...[
     ['unknown function', 'unknown(Map);'],
@@ -665,8 +694,11 @@ const NAME_ROWS = [
     ['user method', 'const host = { keys(value) { hand(value); } }; host.keys(Map);'],
     ['direct export beside builtin call', 'Object.keys(Map); export const value = Map;'],
   ].map(([name, code]) => ({
-    name: `builtin argument boundary: ${ name }`, code,
-    realm: ['Map'], mintedToo: ['Map'], withContainerCensus: true,
+    name: `builtin argument boundary: ${ name }`,
+    code,
+    realm: ['Map'],
+    mintedToo: ['Map'],
+    withContainerCensus: true,
   })),
   // the alias graph holds every value these bindings take, so a leaf spelling one hands out that
   // value - and whatever the value NAMES the walk reaches on its own, stamping it where it stands
@@ -1024,16 +1056,20 @@ const NAME_ROWS = [
     ['loop binding', 'for (const { w: { Map: Held } } of [{ get w() { mark(); return globalThis; } }]) hand(Held);'],
     ['parameter default', 'export function read({ w: { Map: Held } } = { get w() { mark(); return globalThis; } }) { return Held; }'],
     ['separate receiver binding', 'const { w } = { get w() { mark(); return globalThis; } }; const { Map: Held } = w; hand(Held);'],
-  ].map(([name, code]) => ({ name: `getter escape through ${ name }`, code,
-    realm: ['Map'], mintedToo: ['Map'], withContainerCensus: true })),
+  ].map(([name, code]) => ({
+    name: `getter escape through ${ name }`,
+    code,
+    realm: ['Map'],
+    mintedToo: ['Map'],
+    withContainerCensus: true,
+  })),
   ...[
     ['local constructor', 'const { w: { Map: Held } } = { get w() { mark(); return globalThis; } }; new Held();'],
     ['local realm shadow', 'const { w: { Map: Held } } = { get w() { mark(); const globalThis = {}; return globalThis; } }; hand(Held);'],
     ['this-dependent return', 'const { w: { Map: Held } } = { get w() { mark(); return this; } }; hand(Held);'],
     ['overridden getter', 'const { w: { Map: Held } } = { get w() { mark(); return globalThis; }, w: {} }; hand(Held);'],
     ['static extraction', 'const { w: { Map: { groupBy } } } = { get w() { mark(); return globalThis; } }; hand(groupBy);'],
-  ].map(([name, code]) => ({ name: `getter pairing keeps ${ name } narrow`, code,
-    homeOnly: ['Map'], withContainerCensus: true })),
+  ].map(([name, code]) => ({ name: `getter pairing keeps ${ name } narrow`, code, homeOnly: ['Map'], withContainerCensus: true })),
   // ... and the third answer: a constructor this file only STORED. a write puts its value inside the
   // receiver rather than handing it out, so where the container never leaves, the value is reachable
   // exactly where the container is - which usage-global can still see, and usage-pure cannot read
@@ -1227,7 +1263,8 @@ const NAME_ROWS = [
   ].map(([name, parameter, argument]) => ({
     name: `an opaque default does not expose a known caller: ${ name }`,
     code: `export function outer(Array) { function f(${ parameter }) { return of(1); } return f(${ argument }); }`,
-    heldInSlot: ['Array'], withContainerCensus: true,
+    heldInSlot: ['Array'],
+    withContainerCensus: true,
   })),
   {
     name: 'a bare constructor selected from a wrapper still needs its namespace',
@@ -1293,7 +1330,9 @@ const NAME_ROWS = [
   {
     name: 'a native invoker hands the argument to the function it invokes',
     code: 'Reflect.apply(fn, null, [Map]);',
-    realm: ['Map'], mintedToo: ['Map'], withContainerCensus: true,
+    realm: ['Map'],
+    mintedToo: ['Map'],
+    withContainerCensus: true,
   },
   {
     name: 'an inline literal holding only parameter values keeps its tracked slots narrow',
@@ -1661,8 +1700,10 @@ const NAME_ROWS = [
     ['member key parameter overwrite', 'sink[arg = 1] = 2;'],
     ['update key parameter overwrite', 'sink[arg = 1]++;'],
   ].map(([name, body]) => ({
-    name, code: `use((arg => { ${ body } return arg; })(Map));`,
-    homeOnly: ['Map'], withContainerCensus: true,
+    name,
+    code: `use((arg => { ${ body } return arg; })(Map));`,
+    homeOnly: ['Map'],
+    withContainerCensus: true,
   })),
   ...[
     ['parameter read before overwrite', 'hand(arg); arg = 1;'],
@@ -1674,8 +1715,11 @@ const NAME_ROWS = [
     ['hoisted closure before overwrite', 'read(); arg = 1; function read() { hand(arg); }'],
     ['unreachable closure overwrite', '(() => { return; arg = 1; })();'],
   ].map(([name, body]) => ({
-    name, code: `use((arg => { ${ body } return arg; })(Map));`,
-    realm: ['Map'], mintedToo: ['Map'], withContainerCensus: true,
+    name,
+    code: `use((arg => { ${ body } return arg; })(Map));`,
+    realm: ['Map'],
+    mintedToo: ['Map'],
+    withContainerCensus: true,
   })),
   ...[
     ['named parameter write', 'function install(ctor) { ctor.groupBy = patch; } install(Map);'],
@@ -1696,8 +1740,10 @@ const NAME_ROWS = [
     ['returned parameter after write', 'ctor.groupBy = patch; return ctor;'],
     ['truthy parameter returned', 'if (ctor) return ctor;'],
   ].map(([name, body]) => ({
-    name, code: `function install(ctor) { ${ body } } install(Map);`,
-    heldInSlot: ['Map'], withContainerCensus: true,
+    name,
+    code: `function install(ctor) { ${ body } } install(Map);`,
+    heldInSlot: ['Map'],
+    withContainerCensus: true,
   })),
   ...[
     ['parameter in write key effect', 'ctor[(hand(ctor), "groupBy")] = patch;'],
@@ -1708,8 +1754,11 @@ const NAME_ROWS = [
     ['arguments after parameter write', 'ctor.groupBy = patch; hand(arguments);'],
     ['closure reads written parameter', 'ctor.groupBy = patch; hand(() => ctor);'],
   ].map(([name, body]) => ({
-    name, code: `function install(ctor) { ${ body } } install(Map);`,
-    realm: ['Map'], mintedToo: ['Map'], withContainerCensus: true,
+    name,
+    code: `function install(ctor) { ${ body } } install(Map);`,
+    realm: ['Map'],
+    mintedToo: ['Map'],
+    withContainerCensus: true,
   })),
   ...[
     ['replaced method', 'host.install = unknown;'],
@@ -1723,8 +1772,11 @@ const NAME_ROWS = [
     ['released method container', 'hand(host);'],
     ['aliased method container', 'const alias = host; alias.install = unknown;'],
   ].map(([name, edit]) => ({
-    name, code: `const host = { install(ctor) { ctor.groupBy = patch; } }; ${ edit } host.install(Map);`,
-    realm: ['Map'], mintedToo: ['Map'], withContainerCensus: true,
+    name,
+    code: `const host = { install(ctor) { ctor.groupBy = patch; } }; ${ edit } host.install(Map);`,
+    realm: ['Map'],
+    mintedToo: ['Map'],
+    withContainerCensus: true,
   })),
   ...[
     ['method can replace itself through this', 'const host = { install(ctor) { ctor.groupBy = patch; this.install = unknown; } }; host.install(Map);'],
@@ -1741,12 +1793,15 @@ const NAME_ROWS = [
   {
     name: 'an identity return with unrelated effects keeps the argument local',
     code: 'const ctor = (arg => { effect(); return arg; })(Map); use(ctor.groupBy);',
-    homeOnly: ['Map'], withContainerCensus: true,
+    homeOnly: ['Map'],
+    withContainerCensus: true,
   },
   {
     name: 'an identity return with unrelated effects can still hand the argument out',
     code: 'hand((arg => { effect(); return arg; })(Map));',
-    realm: ['Map'], mintedToo: ['Map'], withContainerCensus: true,
+    realm: ['Map'],
+    mintedToo: ['Map'],
+    withContainerCensus: true,
   },
   ...[
     ['first parameter', 'function pick(value, label) { effect(label); return value; }', 'pick(Map, 1)'],
@@ -1762,12 +1817,17 @@ const NAME_ROWS = [
     {
       name: `returned argument stays local: ${ name }`,
       code: `${ declaration } const ctor = ${ call }; use(ctor.groupBy);`,
-      homeOnly: ['Map'], withContainerCensus: true, plugins,
+      homeOnly: ['Map'],
+      withContainerCensus: true,
+      plugins,
     },
     {
       name: `returned argument escapes: ${ name }`,
       code: `${ declaration } hand(${ call });`,
-      realm: ['Map'], mintedToo: ['Map'], withContainerCensus: true, plugins,
+      realm: ['Map'],
+      mintedToo: ['Map'],
+      withContainerCensus: true,
+      plugins,
     },
   ]),
   ...[
@@ -1784,12 +1844,15 @@ const NAME_ROWS = [
   ].map(([name, declaration, call]) => ({
     name: `returned argument cannot narrow: ${ name }`,
     code: `${ declaration } const ctor = ${ call }; use(ctor.groupBy);`,
-    realm: ['Map'], mintedToo: ['Map'], withContainerCensus: true,
+    realm: ['Map'],
+    mintedToo: ['Map'],
+    withContainerCensus: true,
   })),
   {
     name: 'overwriting a returned parameter discards its argument',
     code: 'function pick(label, value) { value = replacement; return value; } hand(pick(1, Map));',
-    homeOnly: ['Map'], withContainerCensus: true,
+    homeOnly: ['Map'],
+    withContainerCensus: true,
   },
   // One synthesized source is queried both as an ordinary slot and through a guarded alias.
   // The first query must not suppress synthetic names needed by the other cache domain.
@@ -1805,12 +1868,16 @@ const NAME_ROWS = [
   {
     name: 'duplicate sloppy parameters do not prove which argument is returned',
     code: 'function pick(value, value) { return value; } const ctor = pick(Map, replacement); use(ctor.groupBy);',
-    sourceType: 'script', realm: ['Map'], mintedToo: ['Map'], withContainerCensus: true,
+    sourceType: 'script',
+    realm: ['Map'],
+    mintedToo: ['Map'],
+    withContainerCensus: true,
   },
   {
     name: 'finite inline static keys need the family only for the retained pure argument',
     code: 'use((({ [flag ? "try" : "withResolvers"]: method }) => method)(Promise));',
-    heldInSlot: ['Promise'], withContainerCensus: true,
+    heldInSlot: ['Promise'],
+    withContainerCensus: true,
   },
   ...[
     ['one unresolved key arm', 'use((({ [flag ? "try" : pick()]: method }) => method)(Promise));'],
@@ -1820,12 +1887,15 @@ const NAME_ROWS = [
   {
     name: 'an exported subclass exposes its container-held base statics',
     code: 'const box = { Base: Map }; export class Derived extends box.Base {}',
-    realm: ['Map'], mintedToo: ['Map'], withContainerCensus: true,
+    realm: ['Map'],
+    mintedToo: ['Map'],
+    withContainerCensus: true,
   },
   {
     name: 'an exported namespace-local name does not expose the same-spelled global',
     code: 'namespace N { export const Map = 1; } new Map();',
-    homeOnly: ['Map'], withContainerCensus: true,
+    homeOnly: ['Map'],
+    withContainerCensus: true,
   },
   // a receiver invoker, the pure `reflect/apply` entry in any of its spellings and a tag are calls
   // of the function they invoke: the argument pairs with that function's parameter and takes the
@@ -1843,17 +1913,21 @@ const NAME_ROWS = [
     {
       name: `returned argument stays local through an invoker: ${ name }`,
       code: `function pick(value) { return value; } const ctor = ${ call }; use(ctor.groupBy);`,
-      homeOnly: ['Map'], withContainerCensus: true,
+      homeOnly: ['Map'],
+      withContainerCensus: true,
     },
     {
       name: `returned argument escapes through an invoker: ${ name }`,
       code: `function pick(value) { return value; } hand(${ call });`,
-      realm: ['Map'], mintedToo: ['Map'], withContainerCensus: true,
+      realm: ['Map'],
+      mintedToo: ['Map'],
+      withContainerCensus: true,
     },
     {
       name: `a parameter static read pairs through an invoker: ${ name }`,
       code: `function pick(value) { use(value.groupBy); } ${ call };`,
-      homeOnly: ['Map'], withContainerCensus: true,
+      homeOnly: ['Map'],
+      withContainerCensus: true,
     },
   ]),
   ...[
@@ -1864,25 +1938,30 @@ const NAME_ROWS = [
   ].map(([name, prefix, invoker]) => ({
     name: `the pure invoker is the invoker: ${ name }`,
     code: `${ prefix } function pick(value) { return value; } const ctor = ${ invoker }(pick, null, [Map]); use(ctor.groupBy);`,
-    homeOnly: ['Map'], withContainerCensus: true,
+    homeOnly: ['Map'],
+    withContainerCensus: true,
   })),
   {
     name: 'the pure namespace binding invokes through its apply member',
     code: 'import Reflect from "@core-js/pure/actual/reflect"; function pick(value) { return value; }'
       + ' const ctor = Reflect.apply(pick, null, [Map]); use(ctor.groupBy);',
-    homeOnly: ['Map'], withContainerCensus: true,
+    homeOnly: ['Map'],
+    withContainerCensus: true,
   },
   {
     name: 'a local function under the invoker name is not the invoker',
     code: 'import invoke from "@core-js/pure/actual/reflect/apply"; function pick(value) { return value; }'
       + ' { function invoke() { return {}; } use(invoke(pick, null, [Map]).groupBy); }',
-    homeOnly: ['Map'], withContainerCensus: true,
+    homeOnly: ['Map'],
+    withContainerCensus: true,
   },
   {
     name: 'a parameter under the invoker name is an unknown callee',
     code: 'import invoke from "@core-js/pure/actual/reflect/apply"; function pick(value) { return value; }'
       + ' function run(invoke) { use(invoke(pick, null, [Map]).groupBy); }',
-    realm: ['Map'], mintedToo: ['Map'], withContainerCensus: true,
+    realm: ['Map'],
+    mintedToo: ['Map'],
+    withContainerCensus: true,
   },
   // a callee that puts its parameter in a container it yields keeps the argument home per call,
   // by name and through an invoker alike, and only that parameter has to stay in its slot; a read
@@ -1896,12 +1975,14 @@ const NAME_ROWS = [
   ].map(([name, declaration, read]) => ({
     name: `yielded container keeps the argument home: ${ name }`,
     code: `${ declaration } use(${ read }.groupBy);`,
-    homeOnly: ['Map'], withContainerCensus: true,
+    homeOnly: ['Map'],
+    withContainerCensus: true,
   })),
   {
     name: 'a yielded container stored in a binding keeps the argument home',
     code: 'function box(v) { return [v]; } const held = box(Map); use(held[0].groupBy);',
-    homeOnly: ['Map'], withContainerCensus: true,
+    homeOnly: ['Map'],
+    withContainerCensus: true,
   },
   ...[
     ['the parameter is read beside its slot', 'function box(v) { effect(v); return [v]; } use(box(Map)[0].groupBy);'],
@@ -1964,7 +2045,8 @@ const NAME_ROWS = [
   {
     name: 'a key bound to a constant string folds',
     code: 'function box(v) { return [v]; } const k = "0"; use(box(Map)[k].groupBy);',
-    homeOnly: ['Map'], withContainerCensus: true,
+    homeOnly: ['Map'],
+    withContainerCensus: true,
   },
   // a pattern over a NAMED call pairs through the callee's yielded literal, whichever census asks
   // first: a slot value handed out carries the callee-spelled constructor out, a static read off
@@ -2135,8 +2217,7 @@ for (const adapter of adapters) {
         check(`${ label }: '${ name }' is owed by no flavor`, escapedCtorNames.has(name, true), false);
         // the CONTAINER half indexes what the FILE bound and takes every escaping leaf, so the narrow
         // above must not have pruned the walk that feeds it
-        check(`${ label }: '${ name }' still counted as an escaped container`,
-          ESCAPED_CONTAINER_NAMES.get(program).has(name), true);
+        check(`${ label }: '${ name }' still counted as an escaped container`, ESCAPED_CONTAINER_NAMES.get(program).has(name), true);
       }
     }
   }
@@ -2227,8 +2308,11 @@ for (const adapter of adapters) for (const declaration of ['function', 'var']) f
     check(`${ label } preserves the returned constructor escape`, escapedCtorNames.has('Map', true), true);
     counts.push(scopeReads);
   }
-  checkTruthy(`${ adapter.name }: ${ declaration } ${ nested ? 'nested' : 'module' } callees reuse their resolved owners`,
-    counts[1] - counts[0] <= 2 * (16 - 1), `${ counts[0] } -> ${ counts[1] } scope queries`);
+  checkTruthy(
+    `${ adapter.name }: ${ declaration } ${ nested ? 'nested' : 'module' } callees reuse their resolved owners`,
+    counts[1] - counts[0] <= 2 * (16 - 1),
+    `${ counts[0] } -> ${ counts[1] } scope queries`,
+  );
 }
 
 // Resolving a local method only needs the scopes of names that can open its owner.
@@ -2452,8 +2536,11 @@ for (const parser of adapters) for (const order of [false, true]) {
     check(`${ label }: namespace for an unserved read`, answer.escapedCtorNames.has('Map', true), count > 64);
     check(`${ label }: no actual handout`, answer.escapedCtorNames.has('Map'), false);
     const read = findNode(program, node => node.property?.name === 'groupBy');
-    check(`${ label }: global has a per-key candidate`, JSON.stringify([...CENSUS_STATIC_RECEIVERS.get(program)(read.object, true)]),
-      count >= (kind === 'depth' ? 64 : 65) ? '["Map"]' : '[]');
+    check(
+      `${ label }: global has a per-key candidate`,
+      JSON.stringify([...CENSUS_STATIC_RECEIVERS.get(program)(read.object, true)]),
+      count >= (kind === 'depth' ? 64 : 65) ? '["Map"]' : '[]',
+    );
     check(`${ label }: pure does not bypass the claim ceiling`, JSON.stringify([...CENSUS_STATIC_RECEIVERS.get(program)(read.object)]), '[]');
     check(`${ label }: querying candidates does not hand out the constructor`, answer.escapedCtorNames.has('Map'), false);
   }
@@ -2529,8 +2616,7 @@ for (const parser of adapters) {
     collectFileCensus(program, [mutationShapesReducer(), escapedCtorReferencesReducer()]);
     counts.push(visits);
   }
-  checkTruthy(`${ parser.name }: object rest visits scale with the number of patterns`,
-    counts[0] > 0 && counts[1] <= counts[0] * 2.25);
+  checkTruthy(`${ parser.name }: object rest visits scale with the number of patterns`, counts[0] > 0 && counts[1] <= counts[0] * 2.25);
 }
 
 // A borrowed installer writes to the receiver supplied by the invoker. Reading its method,
@@ -2608,24 +2694,36 @@ ${ '((value) => value)(Map);'.repeat(inline) }`).node;
 // Each call keeps its own ordering proof, including calls beyond the reference budget.
 const savedDataWriters = [];
 for (const count of [1, 16, 32, 64, 128]) for (const active of [false, true]) {
-  savedDataWriters.push([`repeated/${ count }/${ active }`,
+  savedDataWriters.push([
+    `repeated/${ count }/${ active }`,
     `const methods = { active: ${ active }, put(C) { if (this.active) C.groupBy = () => 81; } }; const put = methods.put;${
-      ' put.call(methods, Object);'.repeat(count) }`, active]);
+      ' put.call(methods, Object);'.repeat(count) }`,
+    active,
+  ]);
 }
-for (const before of [false, true]) savedDataWriters.push([`late data write/${ before }`,
+for (const before of [false, true]) savedDataWriters.push([
+  `late data write/${ before }`,
   `const methods = { active: false, put(C) { if (this.active) C.groupBy = () => 81; } }; const put = methods.put;${
     ' put.call(methods, Object);'.repeat(63)
-  }${ before ? 'methods.active = true; put.call(methods, Object);' : 'put.call(methods, Object); methods.active = true;' }`, before]);
+  }${ before ? 'methods.active = true; put.call(methods, Object);' : 'put.call(methods, Object); methods.active = true;' }`,
+  before,
+]);
 for (const [name, body, calls, expected] of [
   ['named data write', 'if (this.active) C.groupBy = () => 81; methods.active = true;', 2, true],
   ['this data write', 'if (this.active) C.groupBy = () => 81; this.active = true;', 2, true],
   ['early return', 'if (!this.active) { methods.active = true; return; } C.groupBy = () => 81;', 2, true],
   ['unused writer', 'if (this.active) C.groupBy = () => 81; methods.active = true;', 0, false],
-]) savedDataWriters.push([name,
-  `const methods = { active: false, put(C) { ${ body } } }; const put = methods.put;${ 'put.call(methods, Object);'.repeat(calls) }`, expected]);
-savedDataWriters.push(['live replacement changes data',
+]) savedDataWriters.push([
+  name,
+  `const methods = { active: false, put(C) { ${ body } } }; const put = methods.put;${ 'put.call(methods, Object);'.repeat(calls) }`,
+  expected,
+]);
+savedDataWriters.push([
+  'live replacement changes data',
   'const methods = { active: false, put(C) { if (this.active) C.groupBy = () => 81; } }; const put = methods.put;'
-    + 'put.call(methods, Object); methods.put = function () { methods.active = true; }; methods.put(); put.call(methods, Object);', true]);
+    + 'put.call(methods, Object); methods.put = function () { methods.active = true; }; methods.put(); put.call(methods, Object);',
+  true,
+]);
 for (const [name, source, expected] of savedDataWriters) for (const parser of adapters) {
   const program = parser.parseAndScope(`${ source } Object.groupBy('z', String);`).node;
   const census = collectFileCensus(program, [escapedCtorReferencesReducer(), mutationShapesReducer()]);

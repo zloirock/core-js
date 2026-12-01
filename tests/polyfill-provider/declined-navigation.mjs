@@ -36,7 +36,9 @@ for (const [source, entry, effects] of [
   checkDeep(`${ label } repeat effect identities`, again.fold.effects, plan.fold.effects);
   const imports = [];
   const rendered = renderDeclinedNavigation(plan.fold, {
-    injectImport(name) { imports.push(name); return '_base'; }, embed: hostSlot, carryEffect: node => node,
+    injectImport(name) { imports.push(name); return '_base'; },
+    embed: hostSlot,
+    carryEffect: node => node,
   });
   checkDeep(`${ label } imports`, imports, [entry]);
   if (effects.length) {
@@ -46,7 +48,9 @@ for (const [source, entry, effects] of [
   check(`${ label } query and render preserve source`, JSON.stringify(program.node), before);
 });
 
-runBoth('climbed end owns the complete prefix', 'const root = () => globalThis; const result = (outer(), root()).self.window.slot;',
+runBoth(
+  'climbed end owns the complete prefix',
+  'const root = () => globalThis; const result = (outer(), root()).self.window.slot;',
   (parser, program, label) => {
     const path = parser.pickPath(program, 'MemberExpression', item => item.node.property.name === 'self');
     const options = context(parser, path);
@@ -54,9 +58,12 @@ runBoth('climbed end owns the complete prefix', 'const root = () => globalThis; 
     check(`${ label } climbed`, plan.endPath === path, false);
     check(`${ label } replaced source`, plan.fold.source, plan.endPath.node.object);
     check(`${ label } outer prefix retained`, plan.fold.effects[0].callee.name, 'outer');
-  });
+  },
+);
 
-runBoth('receiver and key shares', 'const root = () => globalThis; const result = (outer(inner()), root()).self[(key(), "slot")];',
+runBoth(
+  'receiver and key shares',
+  'const root = () => globalThis; const result = (outer(inner()), root()).self[(key(), "slot")];',
   (parser, program, label) => {
     const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'result').get('init');
     const options = context(parser, path);
@@ -64,11 +71,24 @@ runBoth('receiver and key shares', 'const root = () => globalThis; const result 
     const [key] = unwrapRuntimeExpr(path.node.property).expressions;
     const meta = { sideEffects: [first.arguments[0], key], receiverEffectCount: 1 };
     check(`${ label } containing effect owns nested receiver`, !!planDeclinedNavigation({ ...options, meta }).fold, true);
-    check(`${ label } missing receiver effect declines`, !!planDeclinedNavigation({ ...options,
-      meta: { sideEffects: [key], receiverEffectCount: 1 } }).fold, false);
-    check(`${ label } key stays in surviving property`, !!planDeclinedNavigation({ ...options,
-      meta: { sideEffects: [key], receiverEffectCount: 0 } }).fold, true);
-  });
+    check(
+      `${ label } missing receiver effect declines`,
+      !!planDeclinedNavigation({
+        ...options,
+        meta: { sideEffects: [key], receiverEffectCount: 1 },
+      }).fold,
+      false,
+    );
+    check(
+      `${ label } key stays in surviving property`,
+      !!planDeclinedNavigation({
+        ...options,
+        meta: { sideEffects: [key], receiverEffectCount: 0 },
+      }).fold,
+      true,
+    );
+  },
+);
 
 for (const [source, setup, navigated, deleted, admitted] of [
   ['alias.window.self.slot', 'const alias = globalThis;', true, false, true],
@@ -100,23 +120,26 @@ for (const [source, facts, verdict] of [
   ['root().self.window?.slot', { deleteFold: true }, 'stand-down'],
   ['root()[(effect(), "self")].slot', {}, null],
   ['(() => { effect(); return globalThis; })().self.slot', {}, null],
-]) runBoth(`refusal/${ source }/${ verdict }`, `const root = () => globalThis; const result = ${ source };`,
-  (parser, program, label) => {
-    const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'result').get('init');
-    const options = context(parser, path);
-    const plan = planDeclinedNavigation({ ...options, ...facts });
-    check(`${ label } verdict`, plan.verdict, verdict);
-    check(`${ label } complete fold only when admitted`, !!plan.fold, verdict === 'fold-whole');
-    if (plan.fold) check(`${ label } landing`, plan.fold.base.pure.entry, facts.deleteFold ? 'globalThis' : 'self');
-    const patched = { ...options.adapter, isMutatedStatic: (name, key) => name === 'globalThis' && key === 'self' };
-    check(`${ label } patched hop refuses`, !!planDeclinedNavigation({ ...options, adapter: patched }).fold, false);
-  });
+]) runBoth(`refusal/${ source }/${ verdict }`, `const root = () => globalThis; const result = ${ source };`, (parser, program, label) => {
+  const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'result').get('init');
+  const options = context(parser, path);
+  const plan = planDeclinedNavigation({ ...options, ...facts });
+  check(`${ label } verdict`, plan.verdict, verdict);
+  check(`${ label } complete fold only when admitted`, !!plan.fold, verdict === 'fold-whole');
+  if (plan.fold) check(`${ label } landing`, plan.fold.base.pure.entry, facts.deleteFold ? 'globalThis' : 'self');
+  const patched = { ...options.adapter, isMutatedStatic: (name, key) => name === 'globalThis' && key === 'self' };
+  check(`${ label } patched hop refuses`, !!planDeclinedNavigation({ ...options, adapter: patched }).fold, false);
+});
 
-for (const receiver of ['globalThis', 'globalThis.window']) runBoth(`call receiver effects/${ receiver }`,
+for (const receiver of ['globalThis', 'globalThis.window']) runBoth(
+  `call receiver effects/${ receiver }`,
   `const root = () => ${ receiver }; const result = (first(), missingPrefix, (last(), root())).self?.[(key(), "slot")];`,
   (parser, program, label) => {
-    const path = parser.pickPath(program, parser.name === 'babel' ? 'OptionalMemberExpression' : 'MemberExpression',
-      item => item.node.optional);
+    const path = parser.pickPath(
+      program,
+      parser.name === 'babel' ? 'OptionalMemberExpression' : 'MemberExpression',
+      item => item.node.optional,
+    );
     const member = path.node;
     const options = context(parser, path);
     const plan = planDeclinedNavigation(options);
@@ -127,9 +150,12 @@ for (const receiver of ['globalThis', 'globalThis.window']) runBoth(`call receiv
       ...unwrapRuntimeExpr(member.object.object).expressions.slice(0, 2),
       unwrapRuntimeExpr(unwrapRuntimeExpr(member.object.object).expressions[2]).expressions[0],
     ]);
-  });
+  },
+);
 
-runBoth('reuse an exact inner source', 'const root = () => globalThis; const result = (effect(), root()).self.slot;',
+runBoth(
+  'reuse an exact inner source',
+  'const root = () => globalThis; const result = (effect(), root()).self.slot;',
   (parser, program, label) => {
     const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'result').get('init');
     const options = context(parser, path);
@@ -138,9 +164,12 @@ runBoth('reuse an exact inner source', 'const root = () => globalThis; const res
     const plan = planDeclinedNavigation({ ...options, receiver: { node, collapse, navigated: true } });
     check(`${ label } queried effects reused`, plan.fold.effects, collapse.effects);
     check(`${ label } source identity`, plan.fold.source, node);
-  });
+  },
+);
 
-runBoth('a cached call receiver keeps a throwing read', 'function root() { return globalThis; } (missingPrefix, root()).self.slot;',
+runBoth(
+  'a cached call receiver keeps a throwing read',
+  'function root() { return globalThis; } (missingPrefix, root()).self.slot;',
   (parser, program, label) => {
     const path = parser.pickPath(program, 'MemberExpression', item => item.node.property.name === 'slot');
     const options = context(parser, path);
@@ -149,7 +178,8 @@ runBoth('a cached call receiver keeps a throwing read', 'function root() { retur
     const plan = planDeclinedNavigation({ ...options, receiver: { node, collapse, navigated: true } });
     check(`${ label } exact effect source`, collapse.effects[0], unwrapRuntimeExpr(node.object).expressions[0]);
     check(`${ label } reuse effects`, plan.fold.effects, collapse.effects);
-  });
+  },
+);
 
 for (const [argument, setup, after, expected] of [
   ['missing', '', '', true],
@@ -159,11 +189,14 @@ for (const [argument, setup, after, expected] of [
   ['x', '', 'var x;', false],
   ['() => missing', '', '', false],
   ['[1, {}]', '', '', false],
-]) runBoth(`discarded call argument/${ argument }`, `function root() { return Array; } ${ setup } root(${ argument }); ${ after }`,
+]) runBoth(
+  `discarded call argument/${ argument }`,
+  `function root() { return Array; } ${ setup } root(${ argument }); ${ after }`,
   (parser, program, label) => {
     const call = parser.pickPath(program, 'CallExpression', item => item.node.callee.name === 'root');
     check(label, inlineCallHasObservableEffects({ callNode: call.node, ...context(parser, call) }), expected);
-  });
+  },
+);
 
 runBoth('pending import and same-named source reads', 'root(_globalThis); const _globalThis = 1;', (parser, program, label) => {
   const call = parser.pickPath(program, 'CallExpression', item => item.node.callee.name === 'root');
@@ -182,7 +215,9 @@ runBoth('pending import and same-named source reads', 'root(_globalThis); const 
   }
 });
 
-runBoth('whole source owned by a destructure', 'const alias = globalThis; const { slot } = alias.window.self;',
+runBoth(
+  'whole source owned by a destructure',
+  'const alias = globalThis; const { slot } = alias.window.self;',
   (parser, program, label) => {
     const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.type === 'ObjectPattern').get('init');
     const options = context(parser, path);
@@ -194,6 +229,7 @@ runBoth('whole source owned by a destructure', 'const alias = globalThis; const 
     const rendered = renderDeclinedNavigation(plan.fold, { injectImport() { throw new Error('alias does not import'); } });
     check(`${ label } alias preserved`, rendered.name, 'alias');
     check(`${ label } alias occurrence cloned`, rendered === collapse.aliasRoot, false);
-  });
+  },
+);
 
 finish();

@@ -30,10 +30,15 @@ const cases = [
   ['kept chain', 'const held = globalThis.window; let v, w; r = typeof (v = w = held.self);', 'object', true],
   ['stored alias', 'const held = globalThis.window; let x; const alias = (x = held); r = alias.self.Array.of(1);', [1], true],
   ['stored call', 'const held = globalThis.window; let w, v; r = (w = v = held).self.Array.of(3);', [3], true],
-  ['stored call once',
+  [
+    'stored call once',
     'const held = globalThis.window; let count = 0, w; const box = { set value(x) { count++; } }; let value;'
       + 'try { value = (box.value = w = held).self.Array.of(3); } catch (error) { value = error.name; } r = [value, count, w === held];',
-    [[3], 1, true], false, [], ['TypeError', 1, true]],
+    [[3], 1, true],
+    false,
+    [],
+    ['TypeError', 1, true],
+  ],
   ['stored pattern', 'const held = globalThis.window; let w, v; const { of } = (w = v = held).self.Array; r = of(1);', [1], true],
   ['literal alias', 'const w = globalThis.window; const [{ resolve }] = [w.Promise]; r = typeof resolve;', 'function', true],
   ['optional element', 'for (const { resolve } of [globalThis.window?.Promise]) r = typeof resolve;', 'function', true],
@@ -51,9 +56,11 @@ const cases = [
   ['literal default', 'function f({ P } = { P: Promise }) { return typeof P.resolve; } r = f();', 'function'],
   ['head assignment', 'let P; for ({ Promise: P } of [(undefined || globalThis)]) r = typeof P.allSettled;', 'function'],
   ['head declaration', 'for (const { Promise: P } of [globalThis]) r = typeof P.resolve;', 'function'],
-  ['head selecting call',
+  [
+    'head selecting call',
     'const on = [1].length > 0; let n = 0; function pick() { return on ? URL : Set; } for (const { canParse } of [(n++, pick())]) r = [typeof canParse, n];',
-    ['function', 1]],
+    ['function', 1],
+  ],
   ['head constructor return', 'class K { constructor() { return Map; } } for (const { groupBy } of [new K()]) r = typeof groupBy;', 'function'],
   ['catch parameter', 'try { throw Promise; } catch ({ resolve }) { r = typeof resolve; }', 'function'],
   ['nested assignment default', 'let length, other; ({ groupBy: { length = 9 }, other } = Map); r = typeof length;', 'number'],
@@ -85,7 +92,10 @@ async function runCases() {
     for (const method of ['usage-global', 'usage-pure']) {
       const options = { method, version: '4.0', targets: { ie: 11 } };
       const babel = (await transformAsync(source, {
-        filename: 'input.mjs', configFile: false, babelrc: false, plugins: [[babelPlugin, options]],
+        filename: 'input.mjs',
+        configFile: false,
+        babelrc: false,
+        plugins: [[babelPlugin, options]],
       })).code;
       const plugin = createUnplugin(options);
       const single = createUnplugin(options).transform(source, 'input.mjs')?.code ?? source;
@@ -104,8 +114,11 @@ async function runCases() {
           // in the lexical-shadowing negative. It neither supplies a static nor a claim.
           await fs.outputFile(file, `${ present ? 'global.window = global;' : 'delete global.window;' }\n${ output }`);
           check(`${ name }/${ method }/${ present }/${ host }/full`, await runInWorker(file, { strip: false }), expected);
-          if (host !== 'native') check(`${ name }/${ method }/${ present }/${ host }/stripped`,
-            await runInWorker(file, { stripGlobals: [] }), expected);
+          if (host !== 'native') check(
+            `${ name }/${ method }/${ present }/${ host }/stripped`,
+            await runInWorker(file, { stripGlobals: [] }),
+            expected,
+          );
         }
       }
     }

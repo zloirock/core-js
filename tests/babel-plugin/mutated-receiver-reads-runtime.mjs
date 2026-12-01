@@ -46,12 +46,20 @@ const cases = [
     + 'catch (error) { r = error.name; }', 'TypeError', []],
   ['iterator-assignment-null', 'globalThis.self = { inner: null }; let method; try { ({ inner: { [Symbol.iterator]: method } } = self); } '
     + 'catch (error) { r = error.name; }', 'TypeError', []],
-  ['sibling-getter', 'globalThis.self = custom; const { prototype: { at, includes, extra } } = self.Array; r = [at(), includes(), extra];',
-    [17, 23, 31], ['Array', 'prototype', 'at', 'includes', 'extra']],
+  [
+    'sibling-getter',
+    'globalThis.self = custom; const { prototype: { at, includes, extra } } = self.Array; r = [at(), includes(), extra];',
+    [17, 23, 31],
+    ['Array', 'prototype', 'at', 'includes', 'extra'],
+  ],
   ['sibling-assignment', 'globalThis.self = custom; let at, includes, extra; ({ prototype: { at, includes, extra } } = self.Array); '
     + 'r = [at(), includes(), extra];', [17, 23, 31], ['Array', 'prototype', 'at', 'includes', 'extra']],
-  ['computed-hop', 'globalThis.self = custom; const { [(effects.push("key"), "prototype")]: { at } } = self.Array; r = at();',
-    17, ['Array', 'key', 'prototype', 'at']],
+  [
+    'computed-hop',
+    'globalThis.self = custom; const { [(effects.push("key"), "prototype")]: { at } } = self.Array; r = at();',
+    17,
+    ['Array', 'key', 'prototype', 'at'],
+  ],
   ['prefix-assignment', 'globalThis.self = foreign; let at; ({ prototype: { at } } = (effects.push("prefix"), self.Array)); '
     + 'r = at.call([3, 4], -1);', 4, ['prefix', 'Array', 'prototype']],
   ['early-keys', 'r = Object.keys({ a: 1 }).at(0); if (flag) globalThis.Object = other;', 'a', [], 'array/instance/at'],
@@ -76,7 +84,10 @@ try {
     for (const method of ['usage-global', 'usage-pure']) {
       const options = { method, version: '4.0', targets: { ie: 11 } };
       const babel = (await transformAsync(source, {
-        filename: 'input.mjs', configFile: false, babelrc: false, plugins: [[babelPlugin, options]],
+        filename: 'input.mjs',
+        configFile: false,
+        babelrc: false,
+        plugins: [[babelPlugin, options]],
       })).code;
       const plugin = createUnplugin(options);
       const single = createUnplugin(options).transform(source, 'input.mjs')?.code ?? source;

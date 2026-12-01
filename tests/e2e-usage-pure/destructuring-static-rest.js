@@ -16,7 +16,8 @@ QUnit.test('nested static rest: an unused array element runs before the capture'
   let from;
   let rest;
   const result = ([{ Array: { from, ...rest } }] = [
-    held = (events.push('source'), globalThis), events.push(typeof from),
+    held = (events.push('source'), globalThis),
+    events.push(typeof from),
   ]);
   assert.true(result[0] === held);
   assert.true(held === globalThis);
@@ -131,8 +132,7 @@ QUnit.test('an outer capture survives reassignment and an inner namesake', asser
 testBeforeLowering('static rest: computed keys observe ordered bindings', assert => {
   const events = [];
   /* eslint-disable no-var -- the key observes the uninitialized var binding */
-  var { [(events.push(typeof from), 'from')]: from,
-    [(events.push(typeof from), 'isArray')]: isArray, ...rest } = Array;
+  var { [(events.push(typeof from), 'from')]: from, [(events.push(typeof from), 'isArray')]: isArray, ...rest } = Array;
   /* eslint-enable no-var -- restore declaration style outside the var-head case */
   assert.deepEqual(events, ['undefined', 'function']);
   assert.deepEqual(from([1, 2]), [1, 2]);
@@ -150,8 +150,7 @@ testBeforeLowering('static rest: a retained assignment keeps its receiver and ke
     events.push('receiver');
     return Array;
   }
-  const held = ({ [(events.push(typeof of), 'of')]: of,
-    [(events.push(typeof of), 'from')]: from, ...rest } = get());
+  const held = ({ [(events.push(typeof of), 'of')]: of, [(events.push(typeof of), 'from')]: from, ...rest } = get());
   assert.same(held, Array);
   assert.deepEqual(events, ['receiver', 'undefined', 'function']);
   assert.deepEqual(of(1), [1]);
