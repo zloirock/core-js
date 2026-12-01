@@ -207,6 +207,12 @@ check(
   print(objectExpression([{ type: 'SpreadElement', argument: identifier('source') }])),
   '{\n  ...source\n}',
 );
+check('catch around a later class binding', print({
+  type: 'TryStatement',
+  block: blockStatement([expressionStatement(identifier('Later'))]),
+  handler: { type: 'CatchClause', param: null, body: blockStatement([]) },
+  finalizer: null,
+}), 'try {\n  Later;\n} catch {}');
 check('for without clauses', print({ type: 'ForStatement', init: null, test: null, update: null, body: blockStatement([]) }), 'for (;;) {}');
 check(
   'if with alternate',
@@ -494,9 +500,14 @@ check(
   print(renderSynthProperty(identifier('__proto__'), identifier('value'))),
   '["__proto__"]: value',
 );
+check(
+  'named helper declaration',
+  print({ type: 'FunctionDeclaration', id: identifier('f'), params: [], body: blockStatement([]) }),
+  'function f() {}',
+);
 checkTruthy(
-  'totality/function declarations stay outside the vocabulary',
-  caught({ type: 'FunctionDeclaration', id: identifier('f'), params: [], body: blockStatement([]) })?.includes('outside the canonical vocabulary'),
+  'totality/class declarations stay outside the vocabulary',
+  caught({ type: 'ClassDeclaration', id: identifier('C'), body: { type: 'ClassBody', body: [] } })?.includes('outside the canonical vocabulary'),
 );
 checkTruthy(
   'totality/optional member outside chain throws',

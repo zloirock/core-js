@@ -11,6 +11,7 @@ import {
   findNearestVarScopeOwner,
   foldedPropertyKeyName,
   installedWriteValue,
+  importHeaderEnd,
   isBindingDeclarationPath,
   isForInitDeclaration,
   isGeneratedMemoDeclarator,
@@ -55,16 +56,24 @@ import {
   writesPastCeiling,
 } from './helpers/ast-patterns.js';
 import {
+  assignmentExpression,
+  binaryExpression,
   callExpression,
   cloneNode,
+  conditionalExpression,
   expressionStatement,
   identifier,
+  literal as literalNode,
+  logicalExpression,
   memberExpression,
   renderMemoActivation,
-  renderHoistedRequire,
+  renderNativeStaticDescriptor,
+  renderHoistedLoad,
   settleMethodCallGuard,
   sequenceExpression,
   variableDeclaration,
+  variableDeclarator,
+  voidZero,
   primitiveLookupShape,
   primitiveLookupShapes,
 } from './render.js';
@@ -225,6 +234,10 @@ function aliasBindingPoisoned(binding) {
   return (binding.kind !== 'const' && !isCleanDestructureAliasBinding(binding)) || isGuardedAliasingWrite(binding);
 }
 
+function mayCallBeforeModuleBody(program) {
+  return program.sourceType !== 'script' && program.body.some(isEagerModuleDependency) && program.body.some(mayExportHoistedFunction);
+}
+
 // Shared import-emitter state; each binding owns its AST flush.
 // augment via `super.foo()` overrides - plugin-specific bookkeeping stays in the subclass.
 //
@@ -273,6 +286,8 @@ export default class ImportInjectorState {
   // Symbol.X polyfills via source-path); `hint` is the global class name so
   // `resolveSuperImportName` can map `class C extends MyPromise` back to `Promise`
   #importInfoByName = new Map();
+  #nativeStaticCaptures;
+  #staticClassCaptures;
   #latePureImports;
   latePureNamespaces;
   #importUse;
@@ -300,9 +315,53 @@ export default class ImportInjectorState {
     if (pkg && pkg !== this.pkg && !this.emitsGlobalModules) this.globalImportPackages.set(moduleName, pkg);
   }
 
+  nativeStaticCapture({ owner, program, written = [] }, key, injectImport) {
+    const writers = written.map(writer => {
+      if (!writer.capture) return writer;
+      const { element, host } = writer.capture;
+      const slots = this.#staticClassCaptures ??= new Map();
+      let slot = slots.get(element);
+      if (!slot) slots.set(element, slot = { name: this.uniqueName(`_${ writer.name }Class`), host });
+      return { name: slot.name, lexical: true };
+    });
+    const captures = this.#nativeStaticCaptures ??= new Map();
+    const slot = `${ owner }.${ key }`;
+    if (!captures.has(slot)) {
+      const id = identifier(this.uniqueName(`_native${ owner }$${ key }`));
+      const load = renderNativeStaticDescriptor(owner, key, injectImport);
+      // A cyclic importer can call a hoisted export first. Both sites share the first descriptor.
+      const early = mayCallBeforeModuleBody(program);
+      const init = early ? conditionalExpression(binaryExpression('===', cloneNode(id), voidZero()),
+        logicalExpression('||', load, literalNode(null)), cloneNode(id)) : load;
+      const beforeRead = early && assignmentExpression('=', cloneNode(id), cloneNode(init));
+      captures.set(slot, { name: id.name, beforeRead, declaration: variableDeclaration('var', [variableDeclarator(id, init)]) });
+    }
+    const { name, beforeRead } = captures.get(slot);
+    return { name, beforeRead: beforeRead && cloneNode(beforeRead), writers };
+  }
+
+  flushNativeStatics(program, convert = node => node) {
+    if (!this.#nativeStaticCaptures) return;
+    for (const [element, slot] of this.#staticClassCaptures ?? []) {
+      if (!slot.host) continue;
+      const host = slot.host.type === 'Program' ? program : slot.host;
+      const declaration = variableDeclaration(host === program ? 'var' : 'let', [variableDeclarator(identifier(slot.name))]);
+      host.body.splice(importHeaderEnd(host.body), 0, convert(declaration));
+      const assign = convert(assignmentExpression('=', identifier(slot.name), { type: 'ThisExpression' }));
+      if (element.type === 'StaticBlock') element.body.unshift(expressionStatement(assign));
+      else element.value = sequenceExpression([assign, element.value]);
+      slot.host = null;
+    }
+    let index = importHeaderEnd(program.body);
+    for (const capture of this.#nativeStaticCaptures.values()) {
+      if (!capture.declaration) continue;
+      program.body.splice(index++, 0, convert(capture.declaration));
+      capture.declaration = null;
+    }
+  }
+
   prepareHoistedRequires(program, append = node => program.body.push(node)) {
-    if (this.importStyle !== 'require' || !this.pureImports.size || program.sourceType === 'script'
-      || !program.body.some(isEagerModuleDependency) || !program.body.some(mayExportHoistedFunction)) return;
+    if (this.importStyle !== 'require' || !this.pureImports.size || !mayCallBeforeModuleBody(program)) return;
     const names = new Set(this.pureImports.values());
     const declarations = new Map();
     for (const statement of program.body) {
@@ -330,7 +389,7 @@ export default class ImportInjectorState {
     }
     for (const [name, loader] of loaders) {
       const declaration = declarations.get(name);
-      append(renderHoistedRequire(loader, declaration.init));
+      append(renderHoistedLoad(loader, declaration.init));
       declaration.init = callExpression(identifier(loader), []);
     }
   }

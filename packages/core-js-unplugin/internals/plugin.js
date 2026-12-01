@@ -37,6 +37,7 @@ import {
   resolveModuleFormat,
   moduleFormatReducer,
   usableAliasInfo,
+  markUnwrappedParameterProperty,
   removedPrologueTerminator,
   walkAstNodes,
   nodePositionKey,
@@ -242,6 +243,7 @@ function unwrapParameterProperty(node, restorations) {
   });
   for (const key of Object.keys(node)) delete node[key];
   Object.assign(node, inner);
+  markUnwrappedParameterProperty(node);
   if (decorators?.length) node.decorators = decorators;
   restorations?.copies.set(`${ node.type }:${ nodePositionKey(node) }`, { original: saved, property: true });
 }
@@ -1294,6 +1296,7 @@ export default function createPlugin(options) {
         adapter: estreeAdapter,
         resolveKey: sharedResolveKey,
         staticThisIsClosed: typeResolvers.staticThisIsClosed,
+        classDescendantNodes: typeResolvers.classDescendantNodes,
         descendantShadowsStatic: typeResolvers.descendantShadowsStatic,
         getInjector: () => injector,
         attachUnionExtras: attachMemberUnionExtras,

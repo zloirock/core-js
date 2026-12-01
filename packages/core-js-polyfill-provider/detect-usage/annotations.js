@@ -18,6 +18,7 @@ import {
   memberKeyName,
   isMemberAccessNode,
   nestedSequenceValueSpelling,
+  pathOfNode,
   POSSIBLE_GLOBAL_OBJECTS,
   TRANSPARENT_EXPR_WRAPPER_TYPES,
   TYPE_REFERENCE_SLOTS,
@@ -408,7 +409,10 @@ export function isPolyfillableOptional({
     // does for any non-polyfillable inner
     if (obj.type === 'ThisExpression' && memberKey
       && isShadowedByClassOwnMember?.(path, memberKey)) return false;
-    const meta = memberKey ? resolveSuperStatic(path, memberKey) : null;
+    const memberPath = path.node === member ? path : pathOfNode(path, member) ?? path;
+    const meta = memberKey ? resolveSuperStatic(memberPath, memberKey) : null;
+    // A borrowed method can see a missing or explicitly null property on its caller.
+    if (meta?.inheritedFallbackOwner) return false;
     // a monkey-patched inherited static keeps its `?.` for the same reason as the bare form below
     if (meta && isDeoptedStaticRead({ meta, adapter, path, read: { node: member, path } })) return false;
     const resolvedSuper = meta && resolve(meta);

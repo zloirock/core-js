@@ -780,14 +780,16 @@ export default function createOptionalDispatchChannel(ctx) {
         meta,
         metaPath.node.object,
         id,
-        parent?.type === 'CallExpression' && unwrapRuntimeExpr(parent.callee) === metaPath.node,
+        parent?.type === 'CallExpression' && unwrapRuntimeExpr(parent.callee) === metaPath.node && parent,
         {
           keyEffect,
           optional: metaPath.node.optional,
           mintRef: () => injector.generateDeclaredRef(metaPath),
+          nativeStatic: (owner, key) => injectorState.nativeStaticCapture(owner, key, injectPureImport),
           injectImport: injectPureImport,
         },
       );
+      if (selection.leadingArgs) parent.arguments.unshift(...selection.leadingArgs);
       if (selection.value) metaPath.replaceWith(selection.value);
       else {
         metaPath.node.object = selection.object;

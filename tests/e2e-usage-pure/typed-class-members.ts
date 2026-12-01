@@ -9,6 +9,8 @@ QUnit.test('typed class members: getters, methods and fields keep their receiver
     list(): string[] { return JSON.parse('["x","y"]'); }
     readPrivate() { return [this.#items.at(-1), this.#word.at(-1)]; }
   }
+  class Text { constructor(public word: string = 'ab') {} }
+  assert.same(new Text().word.at(-1), 'b');
   const box = new Box();
   assert.same(box.items.at(-1), 20);
   assert.deepEqual(box.readPrivate(), [20, 'd']);

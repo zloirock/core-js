@@ -41,6 +41,7 @@ import {
   foldedPropertyKeyName,
   flattenBranchingValueNodes,
   FUNCTION_LIKE_NODE_TYPES,
+  hoistedRequireSource,
   identifierDeclaratorInit,
   initializerReachesRead,
   importBindingView,
@@ -49,6 +50,7 @@ import {
   jsxIdentifierReferencesBinding,
   kebabToCamel,
   memberKeyName,
+  peelParenAndTSSlotPath,
   pathOfNode,
   pureImportEntryOf,
   pureImportSourceEntry,
@@ -81,6 +83,7 @@ export function ownOutputTests(injector) {
       packages: injector.packages ?? [injector.pkg],
       isPureImportSource: pureImportSourceTest(injector.packages ?? [injector.pkg]),
       isOwnPassBinding: name => injector.isOwnPassPureBinding(name),
+      mintedEntry: name => injector.isOwnPassPureBinding(name) && injector.getPureImport?.(name)?.entry,
       isOwnPassName: name => injector.isOwnPassGeneratedName?.(name) === true,
       // Without imports, only a visible source memo can open the bundled-output proof.
       // Scope names are shared by both parsers. Newly minted refs belong to this pass,
@@ -1011,10 +1014,34 @@ function ownResidualReceiverClaim(path, tests, adapter) {
     && (navHoldsRenderedGuard(path.node, path, tests, adapter) || extractionSibling(path, { receiver }));
 }
 
+// The raw Get in ((_ref = this.key) === void 0 ? ... : ...) ? _Owner$key : _ref is already served.
+function borrowedStaticNativeRead(node, path, tests) {
+  const parent = path.parentPath;
+  const host = parent?.node;
+  if (host?.operator !== '=' || host.left.type !== 'Identifier' || unwrapRuntimeExpr(node.object)?.type !== 'ThisExpression') return false;
+  const compare = peelParenAndTSSlotPath(parent).parentPath;
+  const test = compare?.node;
+  if (test?.operator !== '===' || unwrapRuntimeExpr(test.left) !== host || test.right.operator !== 'void') return false;
+  const branch = peelParenAndTSSlotPath(compare).parentPath;
+  if (branch?.node?.type !== 'ConditionalExpression' || unwrapRuntimeExpr(branch.node.test) !== compare.node) return false;
+  const match = unwrapRuntimeExpr(branch.node.alternate)?.right;
+  if (match?.operator !== '===' || match.left.name !== host.left.name || memberKeyName(match.right) !== 'value') return false;
+  const choice = peelParenAndTSSlotPath(branch).parentPath?.node;
+  if (choice?.type !== 'ConditionalExpression' || unwrapRuntimeExpr(choice.test) !== branch.node
+    || choice.alternate.name !== host.left.name) return false;
+  const { consequent } = choice;
+  const { name } = consequent;
+  const entry = consequent.type === 'Identifier'
+    ? tests.mintedEntry?.(name) || (pureDefaultImportBinding(path, name, tests) && pureImportEntryOf(path, name, tests.packages))
+    : pureImportSourceEntry(pureImportSubpath(hoistedRequireSource(consequent, { scope: path.scope, path }), tests.packages));
+  return pureEntryTarget(entry || null)?.member === memberKeyName(node);
+}
+
 // the member funnel: every nav-position census in one gate, ahead of both emitters' member
 // claim routes. `node` is the MemberExpression, `metaPath` its path. The producer's
 // placement keeps arbitrary instance payloads live beneath a prior realm guard.
 export function ownEmittedNavClaim(node, metaPath, tests, adapter = null, meta = null) {
+  if (metaPath.parentPath?.node?.right === node && borrowedStaticNativeRead(node, metaPath, tests)) return true;
   if (tests.programMayHoldOwnOutput) {
     const root = rootProgramOf(metaPath);
     if (!tests.programMayHoldOwnOutput(root)) {

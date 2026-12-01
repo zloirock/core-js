@@ -840,6 +840,7 @@ export default class ImportInjector extends ImportInjectorState {
   }
 
   flush() {
+    this.flushNativeStatics(this.#programPath.node, estreeToBabel);
     while (true) {
       const nodes = this.#buildNodes();
       if (!nodes) break;

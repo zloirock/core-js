@@ -1,7 +1,7 @@
 // Source-specific receiver preparation for the optional dispatch channel.
 import { planSymbolReceiverRoot } from '@core-js/polyfill-provider/detect-usage/guard-preparation';
 import { resolveKey } from '@core-js/polyfill-provider/detect-usage/resolve';
-import { memberKeyName, unwrapRuntimeExpr } from '@core-js/polyfill-provider/helpers/ast-patterns';
+import { memberKeyName, pathOfNode, unwrapRuntimeExpr } from '@core-js/polyfill-provider/helpers/ast-patterns';
 import { remapInheritedStaticMeta } from '@core-js/polyfill-provider/helpers/class-walk';
 import { cloneNode, identifier, renderInheritedStaticCall, renderSymbolReceiverRoot } from '@core-js/polyfill-provider/render';
 import { markSubtreeSkipped } from './nav-spine.js';
@@ -47,7 +47,8 @@ export function inheritedStaticCalleeSplit(node, callee, metaPath, ctx) {
   if (calleeObject?.type !== 'Super' && !thisReceiver) return null;
   // an own class member SHADOWS the inherited surface - `this.<key>` reads that one
   if (thisReceiver && ctx.isShadowedByClassOwnMember(metaPath, key)) return null;
-  const inherited = ctx.resolveStaticInheritedMember(metaPath, key);
+  const inherited = ctx.resolveStaticInheritedMember(pathOfNode(metaPath, callee) ?? metaPath, key);
+  if (inherited?.inheritedFallbackOwner) return null;
   const remapped = inherited && remapInheritedStaticMeta(ctx.injectorState, null, inherited);
   const result = remapped && !ctx.isMutatedStatics(remapped) ? ctx.resolvePure(remapped, metaPath) : null;
   if (!result || result.kind === 'instance') return null;

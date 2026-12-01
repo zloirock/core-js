@@ -25,8 +25,19 @@ import { createClassMemberShape } from './class-member-shapes.js';
 import {
   cachedContainerPaths,
   classBodyMemberPaths,
+  classConstructorFunction,
+  classMethodReads,
   getTypeArgs,
+  isMemberAccessNode,
+  memberReadKeyName,
+  ownThisMemberKeyName,
+  parameterPropertyIndex,
+  pathOfNode,
+  patternSlotTarget,
+  rootProgramOf,
   runsAtImmediateInvocation,
+  unwrapRuntimeExpr,
+  walkAstNodes,
   withTypeArgParams,
 } from '../helpers/ast-patterns.js';
 
@@ -44,6 +55,7 @@ export function createClassObjectMember({
   commonType,
   collectReturnPaths,
   resolveRuntimeExpression,
+  resolveClassContext,
   resolveNodeType,
   resolveReturnType,
   foldOverloadReturns,
@@ -61,6 +73,9 @@ export function createClassObjectMember({
   findNamespacedFunctionPath,
   findOverloadsForName,
   classCallableSlotReassigned,
+  parameterPropertyMayChange,
+  thisAnchorIsProvable,
+  classAncestorPaths,
 }) {
   // class BODY node -> (name -> the positions of the members whose key matches it). one member
   // resolution asks about keys against the same body array three times over - the read
@@ -68,6 +83,7 @@ export function createClassObjectMember({
   // per (body, name) instead. POSITIONS, not paths: the path array is re-materialized per query,
   // and a stored path could outlive the traversal that produced it
   const classBodyNameIndex = new WeakMap();
+  const constructors = new WeakMap();
 
   // A selected class can ask for many different callback slots. Index each stable key once.
   // Unknown computed keys remain candidates; their symbol/nullish answer still depends on the requested name.
@@ -143,6 +159,112 @@ export function createClassObjectMember({
     return Infinity;
   }
 
+  // Attribute a call to its enclosing field or method. An immediately invoked arrow executes in the same phase.
+  function enclosingElement(path) {
+    let deferred = false;
+    for (let at = path; at?.node; at = at.parentPath) {
+      if (at.parentPath?.node.type === 'ClassBody') return { element: at, deferred };
+      if (t.isClass(at.node)) break;
+      if (t.isFunction(at.node) && at.parentPath?.node.type !== 'MethodDefinition' && !runsAtImmediateInvocation(at)) deferred = true;
+    }
+    return null;
+  }
+
+  // Most classes only install data. Index caller positions only if an initializer actually reads its receiver.
+  const initializerReceivers = new WeakMap();
+  function initializerUsesReceiver(cls, isStatic, beforeDerived) {
+    let uses = initializerReceivers.get(cls.node);
+    if (!uses) {
+      initializerReceivers.set(cls.node, uses = new Set());
+      for (const element of cls.node.body.body) {
+        const block = element.type === 'StaticBlock';
+        const ctor = element.kind === 'constructor';
+        if (!block && !ctor && !isDataFieldMember(element)) continue;
+        const kind = ctor ? 'constructor' : block || element.static ? 'static' : 'instance';
+        if (uses.has(kind)) continue;
+        walkAstNodes({
+          root: block || ctor ? element : element.value,
+          visit(node) {
+            if (uses.has(kind) || t.isClass(node)) return false;
+            if (node.type === 'ThisExpression' || kind === 'static' && node.type === 'Identifier' && node.name === cls.node.id?.name) {
+              uses.add(kind);
+            }
+          },
+        });
+      }
+    }
+    return uses.has(isStatic ? 'static' : 'instance') || beforeDerived && uses.has('constructor');
+  }
+
+  // Follow calls backwards to the field that can start them. A base constructor runs before any
+  // derived instance field. A later or externally callable read must also see the completed instance.
+  const callWindows = new WeakMap();
+  function fieldReadWindow(classPath, method, isStatic) {
+    let windows = callWindows.get(classPath.node);
+    if (!windows) callWindows.set(classPath.node, windows = new WeakMap());
+    if (windows.has(method)) return windows.get(method);
+    let first = Infinity;
+    let last = -Infinity;
+    const parents = classAncestorPaths(classPath);
+    if (!initializerUsesReceiver(classPath, isStatic, false)
+      && (isStatic || parents.every(parent => !initializerUsesReceiver(parent, false, true)))) {
+      const window = { first, last };
+      windows.set(method, window);
+      return window;
+    }
+    const family = new Set([classPath.node, ...parents.map(parent => parent.node)]);
+    const program = rootProgramOf(classPath);
+    const pending = new Set([method]);
+    for (const active of pending) {
+      const key = ownThisMemberKeyName(active);
+      for (const { node, receiver, called } of classMethodReads(program, key)) {
+        const base = unwrapRuntimeExpr(receiver);
+        const exact = !isMemberAccessNode(node) || memberReadKeyName(node) === key;
+        const named = isStatic && base.type === 'Identifier' && base.name === classPath.node.id?.name;
+        if (base.type !== 'ThisExpression' && !named) {
+          // A closed instance can also be read as inst[key] or new Derived()[key].
+          if (exact) last = Infinity;
+          else if (base.type === 'Identifier' || base.type === 'NewExpression') {
+            const at = pathOfNode(classPath, base);
+            const value = at && resolveRuntimeExpression(at);
+            const context = value && resolveClassContext(value);
+            if (context?.classPath.node === classPath.node && context.isStatic === isStatic) last = Infinity;
+          }
+          continue;
+        }
+        const site = pathOfNode(classPath, node);
+        const host = site && enclosingElement(site);
+        const element = host?.element;
+        const home = element?.parentPath.parentPath.node;
+        if (!family.has(home)) {
+          if (named) last = Infinity;
+          continue;
+        }
+        const declaration = element.node;
+        const otherPlane = (declaration.type === 'StaticBlock' || !!declaration.static) !== isStatic;
+        if (otherPlane || declaration.kind === 'set') {
+          // A setter or a caller on the other receiver can run during initialization and again after it.
+          if (named || !otherPlane) {
+            first = 0;
+            last = Infinity;
+          }
+          continue;
+        }
+        if (host.deferred || !exact || !called && active.kind !== 'get') last = Infinity;
+        if (isDataFieldMember(declaration) || declaration.type === 'StaticBlock' || declaration.kind === 'constructor') {
+          if (isStatic && home !== classPath.node) continue;
+          const position = home !== classPath.node ? 0 : declaration.kind === 'constructor' ? Infinity : Number(element.key);
+          first = Math.min(first, position);
+          last = Math.max(last, position);
+        } else if (declaration.kind === 'method' || declaration.kind === 'get') pending.add(declaration);
+      }
+    }
+    if (first < Infinity && !isStatic && !thisAnchorIsProvable(classPath)) last = Infinity;
+    const window = { first, last };
+    windows.set(method, window);
+    return window;
+  }
+
   function findClassMember({
     classPath,
     name,
@@ -155,8 +277,8 @@ export function createClassObjectMember({
     visited,
     indexKnown,
     inheritedSlots,
+    limit = initializerPosition(read, classPath, isStatic),
   }) {
-    const limit = initializerPosition(read, classPath, isStatic);
     // instance-only: the nearest prototype member seen so far, held back in case a FIELD turns up
     // further along the chain (see the walk-up note below). it may only be taken once the walk has
     // seen the WHOLE chain - a walk cut short by the depth cap or the cycle guard cannot rule out an
@@ -176,6 +298,19 @@ export function createClassObjectMember({
       // in source order on ONE object, so there a later setter really does shadow an earlier value
       const members = classBodyMemberPaths(classPath);
       const positions = memberPositionsFor(classPath.node.body, members, name, indexKnown);
+      // A parameter property is an instance slot after construction. An own field initializer cannot rely on its assignment.
+      if (!isStatic && !viaPrototype && (depth || limit === Infinity)) {
+        let fn = constructors.get(classPath.node);
+        if (fn === undefined) constructors.set(classPath.node, fn = classConstructorFunction(classPath.node));
+        const slot = parameterPropertyIndex(fn, name);
+        if (slot !== -1 && fn.body) {
+          // Downlevel emit can install an own field after the parameter assignment; native field emit installs it before.
+          if (positions.some(({ index }) => !members[index].node.static && isDataFieldMember(members[index].node))) return null;
+          const param = fn.params[slot];
+          const member = members.find(path => (path.node.value ?? path.node) === fn);
+          return { member, parameter: patternSlotTarget(param.parameter ?? param), subst: classSubst };
+        }
+      }
       let onPrototype = null;
       let uncertainPrototype = false;
       let setter = null;
@@ -285,11 +420,38 @@ export function createClassObjectMember({
     declaredReceiver = false,
   }) {
     const classSubst = buildSubstMap(classPath.node.typeParameters?.params, receiverArgs, classPath.scope);
-    const found = findClassMember({ classPath, name, isStatic, classSubst, viaPrototype, read });
+    const lookup = { classPath, name, isStatic, classSubst, viaPrototype, read };
+    let found = findClassMember(lookup);
     // hoisted above the found / fall-through dispatch so the shadow bail also guards the
     // merged-interface instance and merged-namespace static paths below - a via-`this` narrow
     // off a merged declaration is just as unsound under a subclass override as off the class body
     if (viaThisShadowBail({ classPath, name, isStatic, viaThis, foundNode: found?.member.node ?? null })) return null;
+    if (viaThis && read && (found?.parameter || isDataFieldMember(found?.member.node))
+      && found.member.parentPath.node === classPath.node.body) {
+      const host = enclosingElement(read);
+      const method = host?.element.node;
+      if ((method?.kind === 'method' || method?.kind === 'get') && host.element.parentPath.node === classPath.node.body) {
+        const { first, last } = fieldReadWindow(classPath, method, isStatic);
+        const position = found.parameter ? Infinity : Number(found.member.key);
+        if (first !== Infinity && first <= position) {
+          const earlier = findClassMember({ ...lookup, limit: first });
+          if (earlier?.member.node !== found.member.node) {
+            if (!earlier || host.deferred || (method.value ?? method).async || (method.value ?? method).generator
+              || earlier.member.node !== findClassMember({ ...lookup, limit: last })?.member.node) return null;
+            found = earlier;
+          }
+        }
+      }
+    }
+    if (found?.parameter) {
+      const { member, parameter, subst } = found;
+      if (unionHints || parameterPropertyMayChange(member, name)) return null;
+      const inner = classSubstInner(parameter.typeAnnotation, subst);
+      if (!inner) return null;
+      if (callPath) return declaredCallableReturn(inner, member.scope) ?? null;
+      const type = resolveTypeAnnotation(inner, member.scope);
+      return parameter.optional ? type?.mark('mayBeNullish') : type;
+    }
     // Private members bind their lexical brand and cannot dispatch to an override.
     if (found) return resolveClassMemberNode(
       found.member,

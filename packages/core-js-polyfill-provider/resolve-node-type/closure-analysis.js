@@ -922,7 +922,15 @@ export function createClosureAnalysis({
 
   function collectClassInstanceClosure(classPath, programPath, valueRead) {
     const desc = collectClassDescendantPaths(classPath, programPath);
-    if (!desc) return null;
+    if (!desc) {
+      // An inline construction read immediately has no instance binding that another caller can use.
+      const construction = peelParenAndTSParentPath(classPath);
+      const access = peelParenAndTSParentPath(construction);
+      if (construction?.node.type === 'NewExpression' && unwrapRuntimeExpr(construction.node.callee) === classPath.node
+        && isMemberAccessNode(access?.node) && unwrapRuntimeExpr(access.node.object) === construction.node
+        && !classPath.node.superClass && !classCarriesDecorators(classPath.node) && !ownThisEscapes(classPath)) return new Map();
+      return null;
+    }
     const { newExprByName } = programCensus(programPath);
     const closure = new Map();
     const constructorNames = getClassConstructorNames(classPath, programPath);

@@ -171,6 +171,13 @@ function build(node) {
       return { type: 'ExpressionStatement', expression: convert(node.expression) };
     case 'BlockStatement':
       return { type: 'BlockStatement', body: node.body.map(statement => convert(statement)), directives: [] };
+    case 'TryStatement':
+      return {
+        type: node.type, block: convert(node.block), handler: node.handler && convert(node.handler),
+        finalizer: node.finalizer && convert(node.finalizer),
+      };
+    case 'CatchClause':
+      return { type: node.type, param: node.param && convert(node.param), body: convert(node.body) };
     case 'ForStatement':
       return {
         type: node.type,
@@ -191,9 +198,10 @@ function build(node) {
       return { type: node.type, argument: convert(node.argument) };
     case 'ImportExpression':
       return { type: node.type, source: convert(node.source) };
+    case 'FunctionDeclaration':
     case 'FunctionExpression':
       return {
-        type: 'FunctionExpression',
+        type: node.type,
         id: node.id ? convert(node.id) : null,
         params: node.params.map(param => convert(param)),
         body: convert(node.body),

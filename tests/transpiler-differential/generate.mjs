@@ -2629,6 +2629,33 @@ function * generateContainerSlots() {
 // Each isolated source reads the value after the class, container or prototype write.
 function * generateClassFieldContracts() {
   const cases = [
+    [
+      'constructor-calls-override',
+      "class Base { items = 'xy'; constructor() { this.first = this.read(); } read() {} }"
+        + ' class Derived extends Base { items = [37]; read() { return this.items.at(-1); } } const d = new Derived();',
+      '[d.first, d.read()]',
+    ],
+    [
+      'static-field-calls-through-getter',
+      "class Base { static items = 'xy'; } class Derived extends Base { static first = this.go(); static items = [37];"
+        + ' static go() { return this.last; } static get last() { return this.items.at(-1); } }',
+      '[Derived.first, Derived.last]',
+    ],
+    ['parameter-property-read', "class C { constructor(public value: string = 'xy') {} }", "new C('ab').value.at(-1)", true],
+    [
+      'parameter-property-written',
+      "class C { constructor(public value: string | number[] = 'xy') {} } const c = new C();"
+        + ' c.value = [37];',
+      'c.value.at(-1)',
+      true,
+    ],
+    [
+      'parameter-property-escaped',
+      "class C { constructor(public value: string) {} } const c = new C('xy');"
+        + " Function('object', 'object.value = [37]')(c);",
+      'c.value.at(-1)',
+      true,
+    ],
     ['factory-write', "function make() { const box = { items: [7] }; box.items = 'abc'; return box; }", 'make().items.at(0)'],
     [
       'factory-held',
@@ -2860,6 +2887,16 @@ function * generateClassFieldContracts() {
       ],
     );
   }
+  for (const plane of ['', 'static ']) {
+    const base = `class B { ${ plane }items = 'xy'; }`;
+    const result = `${ plane }result = this.read();`;
+    const items = `${ plane }items = [37];`;
+    for (const [order, fields] of [['before', result + items], ['after', items + result]]) {
+      cases.push([`initializer-call-${ plane ? 'static' : 'instance' }-${ order }`,
+        `${ base } class D extends B { ${ fields } ${ plane }read() { return this.items.at(-1); } } const d = ${ plane ? 'D' : 'new D()' };`,
+        '[d.result, d.read()]']);
+    }
+  }
   for (const [name, setup, observation, ts] of cases) yield {
     name: `class-field-contract/${ name }`,
     code: `export const effects = []; ${ setup }\nexport const r = ${ observation };`,
@@ -2999,6 +3036,25 @@ function * generateFunctionArgumentContracts() {
 // override. Compare actual results in fresh realms so no other case can install a static.
 function * generateClassReceiverContracts() {
   const cases = [
+    [
+      'borrowed-before-subclass',
+      'class B extends Array { static read() { return this.from([7]); } } const read = B.read;'
+        + ' const foreign = new Proxy(function () {}, { get(_, key) { effects.push(key); return function () { return this === foreign && 83; }; },'
+        + " getPrototypeOf() { throw new RangeError('unexpected prototype read'); } }); const early = read.call(foreign); const Alias = B; class D extends Alias {}",
+      '[early, D.read() instanceof D]',
+    ],
+    [
+      'borrowed-optional-continuation',
+      'class C extends Array { static read() { return this.from?.((effects.push(1), [7])).at(0); } }'
+        + ' const read = C.read;',
+      '[read.call({ from: null }) === undefined, C.read()]',
+    ],
+    [
+      'borrowed-error',
+      'class C extends Error { static read(value) { return this.isError(value); } } const read = C.read;'
+        + ' const other = new Proxy({}, { get(_, key) { effects.push(key); return function () { return this === other && 99; }; } });',
+      'read.call(other, 0)',
+    ],
     ['open-static', 'function run(k) { class C { static read(T) { return T.from([1])[0]; } } const c = new C();'
       + ' return [C.read(Array), c[k].read({ from() { return [this.n]; }, n: 9 })]; }', "run('constructor')"],
     [
@@ -3052,6 +3108,15 @@ function * generateClassReceiverContracts() {
       true,
     ],
   ];
+  for (const [name, member] of [
+    ['method', 'static read() { return this.from([7]); }'],
+    ['getter', 'static get read() { return function () { return this.from([7]); }; }'],
+  ]) cases.push([
+    `inherited-${ name }-receivers`,
+    `class B extends Array { ${ member } } class D extends B {} class Own extends B { static from() { return 61; } }`
+      + " const other = { get from() { effects.push('get'); return function () { return this === other && 83; }; } }; const read = B.read;",
+    '[B.read() instanceof B, D.read() instanceof D, Own.read(), read.call(other)]',
+  ]);
   const store = 'class Store { rows = [1]; first() { return this.rows.at(0); } }';
   for (const [name, setup] of [
     ['same-name', "const Base = Store; { class Store extends Base { rows = 'abc'; } result = new Store().first(); }"],
