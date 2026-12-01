@@ -2520,10 +2520,11 @@ export function servedRead(node, ctx) {
 // what backs the static `key` of the global `object` a `read` (a node) reads, the read before every write of
 // either slot excepted - `{ substituted }` or null. `imported`: the read is this build's own pure import of
 // it, which no write reaches
-export function servedStaticBacking({ object, key, read, ctx, imported = false }) {
+export function servedStaticBacking({ object, key, read, ctx, imported = false, receiver = read?.object }) {
   const staticRead = ctx.path && { node: read, path: ctx.path };
   if (!imported && (ctx.adapter?.isMutatedStaticSlot?.('globalThis', object, staticRead)
-    || ctx.adapter?.isMutatedStaticSlot?.(object, key, staticRead))) return null;
+    || ctx.adapter?.isMutatedStaticSlot?.(object, key, staticRead)
+    || receiver && ctx.adapter?.isWrittenImportedSlot?.(null, key, ctx.path, receiver))) return null;
   return servedBacking({ kind: 'property', object, key, placement: 'static' }, ctx, staticRead);
 }
 
@@ -2688,7 +2689,7 @@ function presenceInAnswer(node, ctx) {
   if (!droppable || presenceReceiverNeedsProbe(receiver, ctx, droppable)) return null;
   const owner = presenceReadServed(receiver, ctx);
   if (owner?.global) {
-    const backing = servedStaticBacking({ object: owner.global, key, read: receiver, ctx });
+    const backing = servedStaticBacking({ object: owner.global, key, read: receiver, ctx, receiver });
     return backing && { value: true, substituted: owner.substituted || backing.substituted, boolean: true };
   }
   const method = isPrototypeRead(receiver)
@@ -4005,10 +4006,11 @@ export function resolveInlineCalleeFunction(hop, {
       return false;
     }
     const local = binding && !cycleGuardHas(seen, member) && sourceCensusFact(LOCAL_MEMBER_CALLEES, member, path);
-    if (!binding || !local) return false;
+    if (!binding || !local || Array.isArray(local)) return false;
     seen.add(member);
     callee = local;
     hopScope = aliasDeclScope(binding, hopScope);
+    if (memberKeyName(member) === 'call') hopScope = writeScopeAt(path, local, hopScope);
     lookupPath = bindingDeclarationPath(binding) ?? lookupPath;
     return true;
   }
@@ -4228,10 +4230,33 @@ export function inlineCallReturnExpression(hop, {
   rejectConditional = false,
   allowMutatingForwarder = false,
   returnSink = null,
+  conditionalSink = null,
   allowUninitializedCallee = false,
 } = {}) {
   const resolved = resolveInlineCalleeFunction(hop, { allowIdentityParam: true, rejectConditional, allowUninitializedCallee });
-  if (!resolved) return null;
+  if (resolved) return inlineCalleeReturn(hop, resolved, returnSink, allowMutatingForwarder);
+  const member = returnSink && unwrapTransparentSeq(hop.node.callee);
+  const choices = isMemberAccessNode(member) && sourceCensusFact(LOCAL_MEMBER_CALLEES, member, hop.ctx.path);
+  if (Array.isArray(choices)) {
+    conditionalSink?.push(hop.node);
+    for (const { method, offset } of choices) {
+      const alternative = finishInlineCallee({
+        hop,
+        callee: method,
+        args: hop.node.arguments.slice(offset),
+        argsUnknown: false,
+        scope: writeScopeAt(hop.ctx.path, method, hop.ctx.scope),
+        seen: new Set(hop.seen),
+        allowIdentityParam: true,
+      });
+      const candidate = alternative && inlineCalleeReturn(hop, alternative, returnSink, false);
+      if (candidate) returnSink.push(candidate);
+    }
+  }
+  return null;
+}
+
+function inlineCalleeReturn(hop, resolved, returnSink, allowMutatingForwarder) {
   const callee = resolved.node;
   // a return that reads no parameter, nor the arguments object, hands back the same value whatever
   // the call passed, so a parameter list alone keeps no candidate out; one that reads either is the

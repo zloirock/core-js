@@ -4,9 +4,9 @@
 // a walk that rebuilt and rescanned the chain below every hop grows with the cube of the chain
 import { createChecker } from './harness.mjs';
 import { collectFileCensus, POSSIBLE_GLOBAL_OBJECTS } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
-import { mutationShapesReducer } from '../../packages/core-js-polyfill-provider/detect-usage/mutations.js';
+import { escapedCtorReferencesReducer, mutationShapesReducer } from '../../packages/core-js-polyfill-provider/detect-usage/mutations.js';
 
-const { checkTruthy, finish, runBoth } = createChecker('mutation-gate-complexity');
+const { check, checkTruthy, finish, runBoth } = createChecker('mutation-gate-complexity');
 
 const counts = new Map();
 for (const [shape, hop] of [
@@ -37,4 +37,16 @@ for (const series of new Set(counts.keys().map(key => key.slice(0, key.lastIndex
     checkTruthy(`${ series }: ${ small } -> ${ large } functions grows the probes ${ ratio.toFixed(1) }x, at most 5x`, ratio <= 5);
   }
 }
+// The same imported method has one possible installation per call, however many times the body writes it.
+const calls = 16;
+runBoth('repeated writes to one imported static', `
+  import M from '@core-js/pure/actual/map/constructor';
+  function put(x) { ${ 'x.groupBy = () => 81;'.repeat(16) } }
+  ${ 'put(M);'.repeat(calls) }
+`, (parser, program, label) => {
+  const { containerSlotIndex } = collectFileCensus(program.node, [escapedCtorReferencesReducer(), mutationShapesReducer()]);
+  const sites = containerSlotIndex.importedWrites.get('groupBy').get('@core-js/pure/actual/map/constructor');
+  check(`${ label }/call sites`, sites.length, calls);
+  check(`${ label }/distinct calls`, new Set(sites).size, calls);
+});
 finish();

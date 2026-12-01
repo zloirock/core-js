@@ -3034,6 +3034,91 @@ function * generateFunctionArgumentContracts() {
   };
 }
 
+// Each writer runs in a fresh realm. A different case must not supply its installation.
+function * generateStaticWriterCalls() {
+  const writer = 'function put(x) { x.groupBy = () => 81; }';
+  const read = "Object.groupBy('a', String)";
+  const cases = [
+    ['factory', `${ writer } function get() { return put; } const f = get(); f(Object);`, read],
+    ['inline-factory', `${ writer } function get() { return put; } get()(Object);`, read],
+    ['array', `${ writer } const list = [put]; list[0](Object);`, read],
+    ['reverse', `${ writer } const list = [() => {}, put]; list.reverse(); list[0](Object);`, read],
+    ['replaced-element', `${ writer } const list = [put]; list[0] = () => {}; list[0](Object);`, read],
+    ['effectful-index', `${ writer } const list = [() => {}, put]; list[(list.reverse(), 0)](Object);`, read],
+    ['effectful-array', `${ writer } const list = [() => {}, put]; (list.reverse(), list)[0](Object);`, read],
+    [
+      'reentered-var-call',
+      `var f = () => Object; function step() { const selected = f.call(null); f.call = () => ({ groupBy() { return 83; } });
+      return selected.groupBy('a', String); } effects.push(step().a[0]);`,
+      'step()',
+    ],
+    [
+      'shared-forwarder',
+      `function f() { return Object; } f.call = (_, x) => x;
+      effects.push(f.call(null, { groupBy() { return 84; } }).groupBy());`,
+      "f.call(null, Object).groupBy('a', String)",
+    ],
+    [
+      'shared-container-forwarder',
+      `function swap(box) { box.M = Map; return box; } swap.call = (_, box) => box;
+      effects.push(swap.call(null, { M: Object }).M.groupBy('a', String).a[0]);`,
+      'swap.call(null, { M: { groupBy() { return 84; } } }).M.groupBy()',
+    ],
+    ['reflect-before-rebind', "let f = Reflect.set; f(Object, 'groupBy', () => 7); f = null;", read],
+    ['own-call-writer', 'function f() {} f.call = (_, x) => { x.groupBy = () => 81; }; f.call(null, Object);', read],
+    [
+      'own-call-forwarded-slot',
+      "function swap(box) { box.M = Map; return box; } swap.call = (_, box) => { effects.push('forward'); return box; };",
+      "swap.call(null, { M: Object }).M.groupBy('a', String)",
+    ],
+    [
+      'named-hook-scope',
+      `const owner = { groupBy() { return 93; } }; function hook() { return owner; }
+      function read() { const owner = Object; function f() { return owner; } f.call = hook; return f.call(null); }`,
+      "read().groupBy('a', String)",
+    ],
+    [
+      'setter-ignores-replacement',
+      `${ writer } const box = { get C() { return Object; }, set C(x) { effects.push('set'); } }; Reflect.set(box, 'C', {}); put(box.C);`,
+      read,
+    ],
+    [
+      'non-writable-argument-slot',
+      `${ writer } const box = {}; Object.defineProperty(box, 'C', { value: Object, writable: false }); Reflect.set(box, 'C', {}); put(box.C);`,
+      read,
+    ],
+  ];
+  for (const flag of [false, true]) {
+    cases.push(
+      [`factory/${ flag }`, `${ writer } function get(on) { if (on) return put; return () => {}; } get(${ flag })(Object);`, read],
+      [`slot/${ flag }`, `${ writer } const box = { C: {} }; if (${ flag }) box.C = Object; put(box.C);`, read],
+      [`computed/${ flag }`, `const k = 'O'; const box = {}; box[k] = Object; if (${ flag }) box[k].groupBy = () => 81;`, read],
+      [
+        `forwarding-call/${ flag }`,
+        `function f() { return Object; } if (${ flag }) f.call = (_, x) => x; f();`,
+        "f.call(null, { groupBy() { return 84; } }).groupBy('a', String)",
+      ],
+      [
+        `reaching-mutators/${ flag }`,
+        `var f = Reflect.set; if (${ flag }) f = () => {}; f(Object, 'groupBy', () => 7); f = null;`,
+        read,
+      ],
+      [
+        `own-call/${ flag }`,
+        `function f() { return Object; } function hook() { return { groupBy() { return 84; } }; }
+        if (${ flag }) f.call = hook; const result = f.call(null);`,
+        "result.groupBy('a', String)",
+      ],
+    );
+  }
+  for (const [name, setup, value] of cases) yield {
+    name: `static-writer-calls/${ name }`,
+    code: `export const effects = []; ${ setup } const value = ${ value }; export const r = typeof value === 'number' ? value : value.a[0];`,
+    strip: true,
+    isolated: true,
+  };
+}
+
 // A constructor's visible call can prove a candidate while a second caller supplies an
 // override. Compare actual results in fresh realms so no other case can install a static.
 function * generateClassReceiverContracts() {
@@ -32130,6 +32215,7 @@ export function * generate() {
   yield * generateContainerMutationContracts();
   yield * generateClassFieldContracts();
   yield * generateFunctionArgumentContracts();
+  yield * generateStaticWriterCalls();
   yield * generateClassReceiverContracts();
   yield * generateBoundSlotWritePositions();
   yield * generateWrittenSlotExtractions();

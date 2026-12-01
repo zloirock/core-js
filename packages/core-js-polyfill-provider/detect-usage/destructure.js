@@ -156,6 +156,7 @@ import {
   spelledSlotName,
   statementListOf,
   soleChainToProp,
+  LOCAL_MEMBER_CALLEES,
   sourceCensusFact,
   staticMemberKeyName,
   subtreeContainsNode,
@@ -431,6 +432,27 @@ export function renderedGlobalHint(node, ctx) {
     ? ctx?.adapter?.getBinding?.({ scope: ctx.scope, name: node.name, path: ctx.path })?.polyfillHint ?? null : null;
 }
 
+function explicitImportSource(node, ctx, followFallback = ctx.adapter.method === 'usage-pure') {
+  if (renderedGlobalHint(unwrapRuntimeExpr(node), ctx)) return null;
+  return moduleDefaultSource({ node, ...ctx, followFallback });
+}
+
+// Member reads and presence tests must recognize the same imported value through a container or a pattern.
+export function importedReceiverSource(node, ctx, walkPath = []) {
+  const direct = !walkPath.length && explicitImportSource(node, ctx);
+  if (direct) return direct;
+  const chain = memberChainKeys(node, staticMemberKeyName);
+  return !chain.keys.includes(null) && walkStaticReceiverChain({
+    receiverNode: peelSequenceTail(unwrapTransparentSeq(chain.root), { step: unwrapTransparentSeq }),
+    walkPath: [...chain.keys, ...walkPath],
+    scope: ctx.scope,
+    path: ctx.path,
+    adapter: valueProofAdapter(ctx.adapter),
+    preservesSelection: true,
+    resolveLeaf: hop => explicitImportSource(hop.node, hop.ctx, ctx.adapter.method === 'usage-pure'),
+  });
+}
+
 // Explicit pure receivers keep their own static reads in global mode. Retain their known
 // function/object type so declining a static cannot create unrelated instance claims.
 // Pure substitution still serves narrow constructor entries; full indexes keep method identity.
@@ -461,10 +483,6 @@ export function importedStaticReadMeta({ node, meta, scope, adapter, path, objec
       }
     }
   }
-  function explicitSource(sourceNode, ctx) {
-    if (renderedGlobalHint(unwrapRuntimeExpr(sourceNode), ctx)) return null;
-    return moduleDefaultSource({ node: sourceNode, ...ctx, followFallback: adapter.method === 'usage-pure' });
-  }
   let directSource = null;
   let object = meta?.object;
   const prototypeReceiver = adapter.method === 'usage-pure' && meta?.placement === 'prototype' && object
@@ -473,7 +491,7 @@ export function importedStaticReadMeta({ node, meta, scope, adapter, path, objec
     && containerKeyName(prototypeReceiver, { scope, adapter, path }) === 'prototype';
   if (prototype) node = prototypeReceiver.object;
   if (meta && !meta.object && !objectPattern && !walkPath.length) {
-    directSource = explicitSource(node, { scope, adapter, path });
+    directSource = explicitImportSource(node, { scope, adapter, path });
     const entry = pureImportSourceEntry(pureImportSubpath(directSource, adapter.packages));
     object = entry && entryToGlobalHint(entry);
     if (object && !POSSIBLE_GLOBAL_OBJECTS.has(object)) meta = {
@@ -491,18 +509,7 @@ export function importedStaticReadMeta({ node, meta, scope, adapter, path, objec
     path = walked.host;
     scope = path.scope;
   }
-  directSource ||= !walkPath.length && explicitSource(node, { scope, adapter, path });
-  const proofAdapter = directSource ? adapter : valueProofAdapter(adapter);
-  const chain = memberChainKeys(node, staticMemberKeyName);
-  const source = directSource || (!chain.keys.includes(null) && walkStaticReceiverChain({
-    receiverNode: peelSequenceTail(unwrapTransparentSeq(chain.root), { step: unwrapTransparentSeq }),
-    walkPath: [...chain.keys, ...walkPath],
-    scope,
-    path,
-    adapter: proofAdapter,
-    preservesSelection: true,
-    resolveLeaf: hop => explicitSource(hop.node, hop.ctx),
-  }));
+  const source = directSource || importedReceiverSource(node, { scope, adapter, path }, walkPath);
   if (!source) return meta;
   const subpath = pureImportSubpath(source, adapter.packages);
   const entry = pureImportSourceEntry(subpath);
@@ -515,6 +522,7 @@ export function importedStaticReadMeta({ node, meta, scope, adapter, path, objec
   // ... and an import of the whole namespace that carries the static at its own level reads it as written
   // (`es/promise` lacks `Promise.allKeyed`, which `actual/promise` ships)
   if (adapter.method === 'usage-pure' && hasOwnStaticDefinition(object, meta.key)) {
+    if (adapter.isWrittenImportedSlot?.(source, meta.key, path, node)) return null;
     if (hasConstructorEntry(object) && !entry.includes('/')) {
       if (namespaceEntryCarriesStatic(subpath, object, meta.key)) return null;
       // A later-stage static may still need injection, but the source already owns
@@ -1791,7 +1799,13 @@ export function collectMemberUnionCandidates(options) {
     // the operand a decided selection always yields seeds the union where the caller has no primary of its
     // own: the census of the whole selection named it, and a host with no primary meta (a catch parameter's
     // inner default, a for-in head) reads it through no other channel
-    primary: primaryObject ?? (objectNode === options.objectNode ? null : resolveObjectName({ objectNode, scope, adapter, path })),
+    primary: primaryObject ?? (objectNode === options.objectNode ? null : importedStaticReadMeta({
+      node: objectNode,
+      meta: { placement: 'static', object: resolveObjectName({ objectNode, scope, adapter, path }), key: primaryKey },
+      scope,
+      adapter,
+      path,
+    })?.object),
     scope,
     adapter,
     path,
@@ -5661,6 +5675,7 @@ export function staticContainerReceiverName({
   // ... or of a SELECTION, whose arms the walk's terminal folds to one name where they agree.
   // A reaching write may capture a member instead.
   if (!keys.length && !isDestructurePattern(declaratorNode.id) && aliasInit?.type !== 'Identifier'
+    && !(unionSink && isCallShape(aliasInit) && Array.isArray(sourceCensusFact(LOCAL_MEMBER_CALLEES, aliasInit.callee, path)))
     && !memberNavFold(aliasInit, { scope, adapter, path })
     && !getFallbackBranchSlots(peelFallbackReceiver(aliasInit, adapter.isMutatedStaticSlot ?? adapter.isMutatedStatic))) {
     if (!isReassignedBeyondDeclarator(binding)) return null;
@@ -6242,7 +6257,7 @@ function walkStaticReceiverCallArm(callView, { hop, walk }) {
     const candidates = [];
     const candidate = inlineCallReturnExpression(
       callHop,
-      { allowMutatingForwarder: true, returnSink: candidates },
+      { allowMutatingForwarder: true, returnSink: candidates, conditionalSink },
     );
     for (const value of candidate ? [candidate] : candidates) {
       walkAlternativesIntoSink({ hop: value, walk, values: [value.node] });
