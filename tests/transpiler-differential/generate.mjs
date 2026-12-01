@@ -2892,9 +2892,11 @@ function * generateClassFieldContracts() {
     const result = `${ plane }result = this.read();`;
     const items = `${ plane }items = [37];`;
     for (const [order, fields] of [['before', result + items], ['after', items + result]]) {
-      cases.push([`initializer-call-${ plane ? 'static' : 'instance' }-${ order }`,
+      cases.push([
+        `initializer-call-${ plane ? 'static' : 'instance' }-${ order }`,
         `${ base } class D extends B { ${ fields } ${ plane }read() { return this.items.at(-1); } } const d = ${ plane ? 'D' : 'new D()' };`,
-        '[d.result, d.read()]']);
+        '[d.result, d.read()]',
+      ]);
     }
   }
   for (const [name, setup, observation, ts] of cases) yield {
@@ -17279,14 +17281,16 @@ function * generateParameterStaticSources() {
       return read(choose() ? { value: Array } : { value: Array }, log.push("argument")); })()`,
   ), strip: false };
   yield {
-    ...snippet('parameter-static-source/default-constructor',
+    ...snippet(
+      'parameter-static-source/default-constructor',
       `(() => { function read(C = Array) { return C.from([8])[0]; }
         const custom = { value: 29, from() { log.push("custom"); return [this.value]; } };
         function keyed(C = Array) { return C[(C = custom, log.push("key"), "from")]((log.push("arg"), [8]))[0]; }
         let replace;
         function call(C = Array) { replace = () => { C = { value: 99 }; }; return C.from([8])[0]; }
         const getter = { value: 29, get from() { replace(); return custom.from; } };
-        return [read(), read(undefined), read(custom), keyed(), keyed(custom), call(getter), call()]; })()`),
+        return [read(), read(undefined), read(custom), keyed(), keyed(custom), call(getter), call()]; })()`,
+    ),
     strip: true,
     isolated: true,
   };

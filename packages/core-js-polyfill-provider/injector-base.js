@@ -331,8 +331,11 @@ export default class ImportInjectorState {
       const load = renderNativeStaticDescriptor(owner, key, injectImport);
       // A cyclic importer can call a hoisted export first. Both sites share the first descriptor.
       const early = mayCallBeforeModuleBody(program);
-      const init = early ? conditionalExpression(binaryExpression('===', cloneNode(id), voidZero()),
-        logicalExpression('||', load, literalNode(null)), cloneNode(id)) : load;
+      const init = early ? conditionalExpression(
+        binaryExpression('===', cloneNode(id), voidZero()),
+        logicalExpression('||', load, literalNode(null)),
+        cloneNode(id),
+      ) : load;
       const beforeRead = early && assignmentExpression('=', cloneNode(id), cloneNode(init));
       captures.set(slot, { name: id.name, beforeRead, declaration: variableDeclaration('var', [variableDeclarator(id, init)]) });
     }

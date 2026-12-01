@@ -252,8 +252,11 @@ export const effects = [];`;
     ['babel', await transform(lowered, 'babel', forced, commonJSFile)],
   ]) {
     await fs.outputFile(commonJSFile, output);
-    check(`lowered cycle source/${ host }`, await runInWorker(commonJSFile, { sourceType: 'script', stripGlobals: [] }),
-      'OK|["function","function","function","TypeError","TypeError"]|[]');
+    check(
+      `lowered cycle source/${ host }`,
+      await runInWorker(commonJSFile, { sourceType: 'script', stripGlobals: [] }),
+      'OK|["function","function","function","TypeError","TypeError"]|[]',
+    );
   }
   const replacedLoader = `function _loadRealm() {
   var value = require('@core-js/pure/actual/global-this');
