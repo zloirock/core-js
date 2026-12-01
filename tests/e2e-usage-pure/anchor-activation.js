@@ -57,8 +57,7 @@ QUnit.test('a consumed assignment result stays the original realm', assert => {
   const proxy = 'self';
   const ctor = 'Map';
   let prototype;
-  const result = withTemporaryProperty(globalThis, proxy, globalThis,
-    () => ({ [proxy]: { [ctor]: { prototype } } } = globalThis));
+  const result = withTemporaryProperty(globalThis, proxy, globalThis, () => ({ [proxy]: { [ctor]: { prototype } } } = globalThis));
   assert.same(result, globalThis);
   assert.isFunction(prototype.get);
 });

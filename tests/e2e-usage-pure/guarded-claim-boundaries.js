@@ -115,7 +115,8 @@ QUnit.test('a static fallback guards its key and calls the method on its constru
     let held;
     const expected = live ? true : undefined;
     const result = (log.push('prefix'), held = globalThis.window)?.[(log.push('key'), 'Set')].hasOwnProperty?.(
-      (log.push('arg'), 'prototype'));
+      (log.push('arg'), 'prototype'),
+    );
     assert.same(result, expected);
     assert.same(held, globalThis.window);
     assert.arrayEqual(log, live ? ['prefix', 'key', 'arg'] : ['prefix']);

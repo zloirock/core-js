@@ -127,7 +127,10 @@ export function planGuardedClaimTail(path, { alwaysDefined = false, resolvePure 
 // its uncarried reads and live guard with the child visits, and records that owner.
 // No import or render is committed while this question may still refuse the swap.
 export function planStaticFallbackReceiver(node, meta, fallback, ctx, {
-  resolvePure, resolveGlobal = resolvePure, mintedAliasRef, pendingReceiver = null,
+  resolvePure,
+  resolveGlobal = resolvePure,
+  mintedAliasRef,
+  pendingReceiver = null,
 }) {
   if (!fallback || !isMemberAccessNode(node) || node.object?.type === 'Super') return null;
   const reader = meta.placement === 'prototype' ? unwrapRuntimeExpr(node.object) : node;
@@ -154,8 +157,11 @@ export function planStaticFallbackReceiver(node, meta, fallback, ctx, {
   }
   if (redundant) return { kind: 'retain' };
   const ordered = meta.protoCtorReceiverSE ? [...meta.protoCtorReceiverSE, ...receiverEffects] : receiverEffects;
-  const effects = prependChainAssignmentEffect(receiver, ordered,
-    meta.protoCtorChainAssignAt ?? meta.chainAssignInsertAt ?? ordered.length) ?? [];
+  const effects = prependChainAssignmentEffect(
+    receiver,
+    ordered,
+    meta.protoCtorChainAssignAt ?? meta.chainAssignInsertAt ?? ordered.length,
+  ) ?? [];
   const hadChainAssign = effects.length > ordered.length;
   const guardAssigns = effects.filter(effect => !ordered.includes(effect));
   const optional = undefinableOptionalGuard(node, resolvePure, ctx);
@@ -183,7 +189,13 @@ export function planStaticFallbackReceiver(node, meta, fallback, ctx, {
     const probe = planProbeEvaluation(node, source, lifted, fallback.hintName);
     if (!probe) return { kind: 'retain', release: receiver };
     return {
-      kind: 'guard', receiver, fallback, guard: probe.source, target: end, hadChainAssign, definedReceiverRead,
+      kind: 'guard',
+      receiver,
+      fallback,
+      guard: probe.source,
+      target: end,
+      hadChainAssign,
+      definedReceiverRead,
       prefix: probe.prefix,
       effects: probe.keySe ?? [],
     };
@@ -203,7 +215,11 @@ export function planStaticFallbackReceiver(node, meta, fallback, ctx, {
   if (!probe && !node.optional && aliasRootedReadMayThrow(node.object, resolveGlobal, ctx)) return { kind: 'retain' };
   const emitted = probe ? directClaimProbeEffects({ decision: probe, node: probe }, effects) : effects;
   return {
-    kind: 'replace', receiver, fallback, probe, effects: emitted,
+    kind: 'replace',
+    receiver,
+    fallback,
+    probe,
+    effects: emitted,
     // Prepare only a standalone write. Mutating a probe's retained source here
     // would invalidate the paths it already recorded for the original value.
     hadChainAssign: hadChainAssign && (!probe || guardAssigns.some(write => emitted.includes(write))),
@@ -324,8 +340,7 @@ export function guardProbeUndefinable(probe, {
       return callYieldCanBeUndefined(probe, aliasCtx, resolvePure);
     }
     if (probeCallee?.type === 'ArrowFunctionExpression' || probeCallee?.type === 'FunctionExpression') return false;
-    if (proxyReceiverValueCanBeUndefined(probeCallee, resolvePure,
-      { scope, adapter, path }, { throughChainAssign: true })) return true;
+    if (proxyReceiverValueCanBeUndefined(probeCallee, resolvePure, { scope, adapter, path }, { throughChainAssign: true })) return true;
     // an INIT-LESS declaration (`let condFn;` + conditional assigns) is nullish on the
     // unassigned path - the callee canon only follows kept proxy writes
     if (probeCallee?.type === 'Identifier') {
@@ -384,9 +399,11 @@ export function guardProbeUndefinable(probe, {
   // `self` - the defined branch the value canon classifies through - and the guard over a value
   // the other leg still tests was dropped
   return proxyReceiverValueCanBeUndefined(
-    probeValue, resolvePure,
+    probeValue,
+    resolvePure,
     { scope, adapter, path },
-    { throughChainAssign: true, observableRead: observableRead || storeObserved });
+    { throughChainAssign: true, observableRead: observableRead || storeObserved },
+  );
 }
 
 // Locate a decided source, or the deepest raw slot, on this probe's member spine.
@@ -432,8 +449,7 @@ function ownOptionalProbe(probe, ctx) {
 function callIsOptionalProbe(node, claimCtor, readNode, ctx) {
   const call = unwrapRuntimeExpr(node);
   if (!isCallShape(call) || call.optional) return false;
-  const returned = claimCtor && inlineCallReturnExpression({ node: call, readNode, seen: new Set(), ctx },
-    { rejectConditional: true });
+  const returned = claimCtor && inlineCallReturnExpression({ node: call, readNode, seen: new Set(), ctx }, { rejectConditional: true });
   if (returned && unwrapRuntimeExpr(returned.node)?.type === 'ObjectExpression'
     && !inlineCallProxyGlobalRoot({ callNode: call, ...ctx, rejectConditional: true })) return true;
   const callee = unwrapRuntimeExpr(call.callee);
@@ -451,7 +467,12 @@ function callIsOptionalProbe(node, claimCtor, readNode, ctx) {
 // a claim's guard can erase there without proving that the captured call is defined.
 // A memo request declines non-realm/computed hops before asking the value resolver.
 export function planOptionalProbe(node, ctx, {
-  hintName = null, reader = null, effects = [], receiverEffectCount, memoize = false, guard = null,
+  hintName = null,
+  reader = null,
+  effects = [],
+  receiverEffectCount,
+  memoize = false,
+  guard = null,
 } = {}) {
   if (!ctx?.adapter || !ctx.resolvePure || !isMemberAccessNode(node)) return null;
   if (memoize) {
@@ -488,8 +509,12 @@ export function planOptionalProbe(node, ctx, {
   const navigated = isMemberAccessNode(reader) && unwrapRuntimeExpr(reader.object) === node;
   const call = unwrapRuntimeExpr(probe);
   const instanceRead = navigated && isCallShape(call) && !call.optional
-    && ctx.resolvePure({ kind: 'property', object: 'function', placement: 'prototype',
-      key: reader.computed ? null : reader.property?.name })?.kind === 'instance';
+    && ctx.resolvePure({
+      kind: 'property',
+      object: 'function',
+      placement: 'prototype',
+      key: reader.computed ? null : reader.property?.name,
+    })?.kind === 'instance';
   let undefinable = !!guardObject || instanceRead || guardProbeUndefinable(probe, { ...ctx, nestedSeqUnproven: navigated });
   const claimCtor = hintName?.includes('$') ? hintName.split('$', 1)[0] : null;
   for (let inner = unwrapRuntimeExpr(probe); isMemberAccessNode(inner) && inner.optional && !inner.computed;
@@ -514,17 +539,30 @@ export function planOptionalProbe(node, ctx, {
 
   // A claim with a consumer or a decided guard also owns the enclosing receiver's prefix.
   return planProbeEvaluation(node, probe, effects, hintName, {
-    receiverEffectCount, descended, ctx, resolveGlobal, preserveSourceReads: !!reader || !!guard,
+    receiverEffectCount,
+    descended,
+    ctx,
+    resolveGlobal,
+    preserveSourceReads: !!reader || !!guard,
   });
 }
 
 // The original probe owns its sequence prefixes, including reads that can throw.
 // An immediate fallback and a child claim must place them around the same guard.
 function planProbeEvaluation(node, probe, effects, hintName, {
-  receiverEffectCount, descended, ctx, resolveGlobal, preserveSourceReads = true,
+  receiverEffectCount,
+  descended,
+  ctx,
+  resolveGlobal,
+  preserveSourceReads = true,
 } = {}) {
   const migration = migratableClaimSe({
-    sideEffects: effects, receiverEffectCount, rootNode: probe, end: nodeSpan(node)?.end, node, preserveSourceReads,
+    sideEffects: effects,
+    receiverEffectCount,
+    rootNode: probe,
+    end: nodeSpan(node)?.end,
+    node,
+    preserveSourceReads,
   });
   if (!migration && effects?.length) return null;
   const keySe = migration?.migrated?.length ? migration.migrated : null;
@@ -551,12 +589,14 @@ function planProbeEvaluation(node, probe, effects, hintName, {
   const effectsAreProbe = !navSe?.length || (navSe.length === 1
     && (navSe[0] === probe || unwrapRuntimeExpr(navSe[0]) === unwrapRuntimeExpr(probe)));
   return {
-    probe, source,
+    probe,
+    source,
     prefix: [
       ...!effectsAreProbe && navSe?.some(effect => !subtreeContainsNode(source, effect)) ? navSe : [],
       ...dropped.filter(effect => !performsNothing(effect, ctx) && !(navSe ?? []).includes(effect)),
     ],
-    keySe, keepSequence,
+    keySe,
+    keepSequence,
   };
 }
 
@@ -564,7 +604,8 @@ function planProbeEvaluation(node, probe, effects, hintName, {
 // detached probe before insertion; the decision and the chosen slot stay shared.
 export function prepareKeptMemoTail(node, ctx, { prepareProbe = probe => probe, renderKeptTail }) {
   const plan = planKeptSequenceTail(unwrapRuntimeExpr(node), {
-    adapter: ctx.adapter, aliasCtx: ctx,
+    adapter: ctx.adapter,
+    aliasCtx: ctx,
     resolveGlobalPolyfill: name => ctx.resolvePure({ kind: 'global', name }),
   });
   if (plan) plan.holder[plan.key] = renderKeptTail({ ...plan, probe: plan.probe && prepareProbe(plan.probe) });
@@ -589,7 +630,10 @@ export function prepareMemoReceiver(node, ctx, bindings) {
   if (bindings.renderKeptTail) prepareKeptMemoTail(node, ctx, bindings);
   if (chainReadsThroughSeal(node, ctx.resolvePure, ctx)) return node;
   const nav = planProvenNavGuardCollapse({
-    rootNode: node, ...ctx, allowSequenceRoot: true, descendSequenceTail: true,
+    rootNode: node,
+    ...ctx,
+    allowSequenceRoot: true,
+    descendSequenceTail: true,
   });
   // A nested navigation owns a live test; the guarded reader composes it at the read site.
   return nav && nav.kind !== 'nested' && !nav.topAssign && (nav.kind === 'sequence' || !nav.call || !guardProbeUndefinable(nav.call, ctx))
@@ -619,7 +663,10 @@ export function prepareStaticReceiver(node, ctx, { injectImport, embed = source 
   const pure = instanceSynthReceiverPure(pureView, ctx, node);
   if (!pure || aliasRootedReadMayThrow(node, ctx.resolvePure, ctx)) return node;
   const effects = observableSequenceElements([
-    ...receiverSequence.prefix, ...objectSequence?.prefix ?? [], ...objectKeySequence?.prefix ?? [], ...keySequence?.prefix ?? [],
+    ...receiverSequence.prefix,
+    ...objectSequence?.prefix ?? [],
+    ...objectKeySequence?.prefix ?? [],
+    ...keySequence?.prefix ?? [],
   ], ctx, { preserveSourceReads: true });
   const value = identifier(injectImport(pure.entry, pure.hintName));
   return effects.length ? sequenceExpression([...effects.map(effect => embed(effect)), value]) : value;
@@ -736,8 +783,10 @@ export function registerGuardReceiverAlias(name, source, ctx, { surface = null, 
   if (!getFallbackBranchSlots(value)) return;
   const candidates = flattenFallbackBranches({ node: value, key: null, ...ctx, followAliasLeaves: true })
     .map(branch => branch.object);
-  const guarded = [...guardableSelectionArms(candidates, ctx.adapter),
-    ...candidates.filter(candidate => POSSIBLE_GLOBAL_OBJECTS.has(candidate) && isPristineProxyGlobal(ctx.adapter, candidate))];
+  const guarded = [
+    ...guardableSelectionArms(candidates, ctx.adapter),
+    ...candidates.filter(candidate => POSSIBLE_GLOBAL_OBJECTS.has(candidate) && isPristineProxyGlobal(ctx.adapter, candidate)),
+  ];
   for (const candidate of new Set(guarded)) {
     ctx.injectorState.registerGlobalAlias(name, candidate, { guarded: true, minted: true });
   }
@@ -778,7 +827,11 @@ export function planGuardRootMemo(node, ctx) {
 // yielding an environment probe retain their nullish branch. Bindings only render,
 // clone and deoptionalize decided nodes; scope/type registration follows this result.
 export function prepareGuardReceiver(objectNode, ctx, bindings, {
-  bareMemo = false, mutatedLeaf = false, readerKey = null, reader = null, interveningEffects = false,
+  bareMemo = false,
+  mutatedLeaf = false,
+  readerKey = null,
+  reader = null,
+  interveningEffects = false,
 } = {}) {
   const receiverPure = !mutatedLeaf && instanceSynthReceiverPure(objectNode, ctx);
   if (receiverPure) objectNode = bindings.pure(receiverPure);
@@ -827,8 +880,13 @@ export function prepareGuardReceiver(objectNode, ctx, bindings, {
   const memo = planReceiverMemo(peeled, { interveningEffects, ctx });
   if (!memo.capture) return { ...memo, source: objectNode, surface };
   const composed = planGuardComposition(objectNode, ctx, { readerKey });
-  if (composed) return { firstReceiver: composed.probe, receiver: composed.receiver ?? bindings.pure(composed.pure),
-    capture: false, source: objectNode, surface };
+  if (composed) return {
+    firstReceiver: composed.probe,
+    receiver: composed.receiver ?? bindings.pure(composed.pure),
+    capture: false,
+    source: objectNode,
+    surface,
+  };
 
   // A plain backed hop already throws before a later optional. A kept call yield
   // proves no definedness on its own; inside our rendered test that read is observed.
@@ -886,6 +944,10 @@ export function optionalMemberStaysGuarded(node, { path, adapter, resolvePure, o
   // a BARE call value guards even proven (the strict opaque-root canon: `(() =>
   // globalThis)()?.self...` keeps its test); a KEPT WRITE of it erases (the write observes)
   if (!sawWrite && isCallShape(probeObject) && !probeObject.optional) return true;
-  return proxyReceiverValueCanBeUndefined(probeObject, resolvePure,
-    { scope: path.scope, adapter, path }, { throughChainAssign: true, observableRead });
+  return proxyReceiverValueCanBeUndefined(
+    probeObject,
+    resolvePure,
+    { scope: path.scope, adapter, path },
+    { throughChainAssign: true, observableRead },
+  );
 }

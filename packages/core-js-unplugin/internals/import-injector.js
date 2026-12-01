@@ -194,8 +194,7 @@ function findDetachedRefHosts(program, refs, bindings) {
 // Prune empty declarations from statement lists. Multi-declarator for-heads also lose dead
 // memos; a sole-declarator head stays intact. Owned initializer-local vars are also pruned
 // when a guard unwrap leaves them without a read.
-function dropOrphanedMemoDeclarations(program, census,
-  initlessRefs = null, memoActivations = null) {
+function dropOrphanedMemoDeclarations(program, census, initlessRefs = null, memoActivations = null) {
   const { refCounts, refDeclIdCounts, memoStatementWrites } = census;
   const dead = new Set();
   const deadWrites = new Set();
@@ -330,7 +329,9 @@ export function flushIntoProgram({ injector, program, refNames = [], renameOnly 
   }
   const liveRefs = refNames
     .map((entry, registrationIndex) => ({
-      ...entry, registrationIndex, owned: injector.isOwnPassGeneratedName(entry.name),
+      ...entry,
+      registrationIndex,
+      owned: injector.isOwnPassGeneratedName(entry.name),
       host: entry.hostBodyless?.parent ?? entry.hostBlock ?? entry.hostFunction,
     }))
     .filter(entry => !localRefs.has(entry.name) && (refCounts.get(entry.name) ?? 0) > 0)

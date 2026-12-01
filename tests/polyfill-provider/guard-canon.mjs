@@ -75,8 +75,13 @@ for (const [source, collapses] of [
   const node = unwrapRuntimeExpr(path.node.init);
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
   const original = JSON.stringify(node);
-  const plan = planProvenNavGuardCollapse({ rootNode: node, scope: path.scope, adapter, path,
-    resolvePure: ({ name }) => name === 'self' || name === 'globalThis' ? { entry: name, hintName: name } : null });
+  const plan = planProvenNavGuardCollapse({
+    rootNode: node,
+    scope: path.scope,
+    adapter,
+    path,
+    resolvePure: ({ name }) => name === 'self' || name === 'globalThis' ? { entry: name, hintName: name } : null,
+  });
   check(`${ label }/admission`, !!plan, collapses);
   check(`${ label }/source remains live`, JSON.stringify(node), original);
 });
@@ -95,8 +100,11 @@ const nestedPrefix = identifier('prefix');
 const nestedSequence = { type: 'SequenceExpression', expressions: [
   { type: 'SequenceExpression', expressions: [nestedPrefix, identifier('receiver')] },
 ] };
-check('navigation prefix/single-element intermediate sequence',
-  navRootPrefixNodes({ seqRoot: true, rootValueNode: nestedSequence }, node => node)[0], nestedPrefix);
+check(
+  'navigation prefix/single-element intermediate sequence',
+  navRootPrefixNodes({ seqRoot: true, rootValueNode: nestedSequence }, node => node)[0],
+  nestedPrefix,
+);
 
 for (const [source, expected] of [
   ['const value = (d++, (c++, globalThis.window.self));', 'guard'],
@@ -112,7 +120,8 @@ for (const [source, expected] of [
   const node = unwrapRuntimeExpr(path.node.init);
   const bindingAdapter = { ...adapter, getBinding: wrapScopeBindingLookup((scope, name) => scope.getBinding(name)) };
   const plan = planKeptSequenceTail(node, {
-    adapter: bindingAdapter, aliasCtx: { scope: path.scope, adapter: bindingAdapter, path },
+    adapter: bindingAdapter,
+    aliasCtx: { scope: path.scope, adapter: bindingAdapter, path },
     resolveGlobalPolyfill: name => name === 'window' ? null : { entry: name, hintName: name },
   });
   check(`${ label }/decision`, plan ? plan.probe ? 'guard' : 'value' : null, expected);
@@ -143,16 +152,22 @@ function sides(test) {
 check('shape/identifier reads ident-first', sides(nullGuardTest(identifier('x'))), 'Identifier/null');
 check('shape/host identifier reads ident-first', nullGuardTest(hostSlot(identifier('x'))).left.type, HOST_SLOT);
 check('shape/this reads ident-first', sides(nullGuardTest({ type: 'ThisExpression' })), 'ThisExpression/null');
-check('shape/assignment takes the literal first',
-  sides(nullGuardTest(assign('_ref', identifier('x')))), 'null/AssignmentExpression');
-check('shape/member takes the literal first',
+check('shape/assignment takes the literal first', sides(nullGuardTest(assign('_ref', identifier('x')))), 'null/AssignmentExpression');
+check(
+  'shape/member takes the literal first',
   sides(nullGuardTest({ type: 'MemberExpression', object: identifier('a'), property: identifier('b'), computed: false })),
-  'null/MemberExpression');
-check('shape/sequence takes the literal first',
+  'null/MemberExpression',
+);
+check(
+  'shape/sequence takes the literal first',
   sides(nullGuardTest({ type: 'SequenceExpression', expressions: [identifier('a'), identifier('b')] })),
-  'null/SequenceExpression');
-check('shape/call takes the literal first',
-  sides(nullGuardTest({ type: 'CallExpression', callee: identifier('f'), arguments: [] })), 'null/CallExpression');
+  'null/SequenceExpression',
+);
+check(
+  'shape/call takes the literal first',
+  sides(nullGuardTest({ type: 'CallExpression', callee: identifier('f'), arguments: [] })),
+  'null/CallExpression',
+);
 
 // ... and the operator is `==` on both sides of the rule - `===` would miss `undefined`
 check('shape/loose equality, ident-first', nullGuardTest(identifier('x')).operator, '==');
@@ -162,8 +177,7 @@ check('shape/loose equality, literal-first', nullGuardTest(assign('r', identifie
 
 // the nav-guard channels take it even for a bare identifier: their test is built to be JOINABLE,
 // and a chain that mixed the two forms printed two spellings for one rule
-check('literal-first/identifier still takes the literal first',
-  sides(nullFirstGuardTest(identifier('x'))), 'null/Identifier');
+check('literal-first/identifier still takes the literal first', sides(nullFirstGuardTest(identifier('x'))), 'null/Identifier');
 check('literal-first/assignment', sides(nullFirstGuardTest(assign('r', identifier('x')))), 'null/AssignmentExpression');
 
 // --- the disjunct chain ---
@@ -171,28 +185,36 @@ check('literal-first/assignment', sides(nullFirstGuardTest(assign('r', identifie
 check('chain/no checks yields no test', composeNullGuardTest([]), null);
 check('chain/undefined list yields no test', composeNullGuardTest(undefined), null);
 // ONE check keeps the shape rule - it is not part of a chain
-check('chain/single identifier keeps the shape rule',
-  sides(composeNullGuardTest([identifier('x')])), 'Identifier/null');
+check('chain/single identifier keeps the shape rule', sides(composeNullGuardTest([identifier('x')])), 'Identifier/null');
 check('chain/two checks fold with ||', composeNullGuardTest([identifier('a'), identifier('b')]).operator, '||');
-check('chain/every member spells the literal first',
+check(
+  'chain/every member spells the literal first',
   (() => {
     const chain = composeNullGuardTest([identifier('a'), identifier('b'), identifier('c')]);
     // `((a || b) || c)` - the fold is left-associative, so the deepest left is the first check
     return [sides(chain.left.left), sides(chain.left.right), sides(chain.right)].join(',');
-  })(), 'null/Identifier,null/Identifier,null/Identifier');
-check('chain/order is the caller order',
+  })(),
+  'null/Identifier,null/Identifier,null/Identifier',
+);
+check(
+  'chain/order is the caller order',
   (() => {
     const chain = composeNullGuardTest([identifier('a'), identifier('b')]);
     return `${ chain.left.right.name }${ chain.right.right.name }`;
-  })(), 'ab');
+  })(),
+  'ab',
+);
 
 // --- the short circuit itself ---
 
-check('guard/nullish answers void 0',
+check(
+  'guard/nullish answers void 0',
   (() => {
     const guard = renderShortCircuitGuard(nullGuardTest(identifier('x')), identifier('live'));
     return `${ guard.type }:${ guard.consequent.type }:${ guard.consequent.operator }:${ guard.alternate.name }`;
-  })(), 'ConditionalExpression:UnaryExpression:void:live');
+  })(),
+  'ConditionalExpression:UnaryExpression:void:live',
+);
 
 // --- the ctor-identity narrow ---
 
@@ -205,7 +227,8 @@ const NARROW_PLAN = {
 };
 function narrow() {
   return renderCtorIdentityNarrow(NARROW_PLAN, identifier('raw'), {
-    injectImport, spellRecv: () => identifier('M'),
+    injectImport,
+    spellRecv: () => identifier('M'),
   });
 }
 
@@ -218,12 +241,16 @@ check('narrow/raw read is the innermost alternate', narrow().alternate.alternate
 check('narrow/tests by identity', narrow().test.operator, '===');
 // a ctor with no pure entry is spelled by NAME - there is nothing to import for it
 check('narrow/nameless ctor reads its own binding', narrow().alternate.test.right.type, 'Identifier');
-check('narrow/no branches keeps the raw read',
+check(
+  'narrow/no branches keeps the raw read',
   renderCtorIdentityNarrow({ branches: [] }, identifier('raw'), { injectImport, spellRecv: () => identifier('M') }).name,
-  'raw');
+  'raw',
+);
 
 const capturedNarrow = renderCtorIdentityNarrow(NARROW_PLAN, identifier('raw'), {
-  injectImport, spellRecv: () => identifier('M'), captureReceiver: identifier('source'),
+  injectImport,
+  spellRecv: () => identifier('M'),
+  captureReceiver: identifier('source'),
 });
 check('narrow/captures before testing identity', capturedNarrow.expressions[0].type, 'AssignmentExpression');
 check('narrow/captures the source once', capturedNarrow.expressions[0].right.name, 'source');
@@ -231,7 +258,8 @@ check('narrow/tests the captured value', capturedNarrow.expressions[1].test.left
 
 for (const isCallee of [false, true]) {
   const result = renderCtorIdentityNarrow({
-    ...NARROW_PLAN, isCallee,
+    ...NARROW_PLAN,
+    isCallee,
     instanceFallback: { kind: 'instance', entry: 'actual/instance/entries', hintName: 'entries' },
   }, identifier('raw'), { injectImport, spellRecv: () => identifier('M') });
   const fallback = result.alternate.alternate;
@@ -244,7 +272,9 @@ for (const isCallee of [false, true]) {
 runBoth('guarded static keeps the instance fallback', 'receiver.entries;', (adapter, program, label) => {
   const path = adapter.pickPath(program, 'MemberExpression');
   const plan = planGuardedStaticNarrow({
-    memberNode: path.node, parent: path.parentPath.node, path,
+    memberNode: path.node,
+    parent: path.parentPath.node,
+    path,
     meta: { key: 'entries', guardedAliasHint: 'Object' },
     resolvePure: meta => meta.placement === 'prototype'
       ? { kind: 'instance', entry: 'actual/instance/entries', hintName: 'entries' }
@@ -264,7 +294,9 @@ for (const [source, expected] of [
 ]) runBoth(`captured static with instance fallback/${ source }`, source, (adapter, program, label) => {
   const path = adapter.pickPath(program, 'MemberExpression', candidate => candidate.node.property?.name === 'entries');
   const plan = planGuardedStaticNarrow({
-    memberNode: path.node, parent: path.parentPath.node, path,
+    memberNode: path.node,
+    parent: path.parentPath.node,
+    path,
     meta: { key: 'entries', guardedAliasHint: 'Object', captureGuardReceiver: true },
     resolvePure: meta => meta.placement === 'prototype'
       ? { kind: 'instance', entry: 'actual/instance/entries', hintName: 'entries' }
@@ -307,7 +339,9 @@ for (const [source, expected] of [
   const path = adapter.pickPath(program, 'MemberExpression', candidate => candidate.node.property?.name === 'of');
   const parent = peelParenAndTSSlotPath(path).parentPath;
   const plan = planGuardedStaticNarrow({
-    memberNode: path.node, parent: parent.node, path,
+    memberNode: path.node,
+    parent: parent.node,
+    path,
     meta: { key: 'of', guardedAliasHint: 'Array', captureGuardReceiver: true },
     resolvePure: meta => meta.placement === 'static'
       ? { kind: 'static', entry: 'actual/array/of', hintName: 'Array$of' } : null,
@@ -315,9 +349,13 @@ for (const [source, expected] of [
   check(`${ label }/route`, plan.bail ? 'bail' : plan.callInBranches ? 'call' : 'read', expected);
   if (!plan.callInBranches) return;
   const rendered = renderCtorIdentityNarrow(plan, {
-    type: 'MemberExpression', object: identifier('ref'), property: identifier('of'), computed: false,
+    type: 'MemberExpression',
+    object: identifier('ref'),
+    property: identifier('of'),
+    computed: false,
   }, {
-    injectImport, spellRecv: () => identifier('ref'),
+    injectImport,
+    spellRecv: () => identifier('ref'),
     call: { ...path.parentPath.node, arguments: [identifier('argument')] },
   });
   const tail = source.endsWith('[0];');
@@ -364,26 +402,33 @@ for (const [source, proven, guarded, keeps] of [
   ['((value, key = (value = other)) => value)(source, key);', null, null, true],
   ['((value = other) => value)(source);', null, null, null],
   ['(async (value, key) => value)(source, key);', null, null, null],
-]) for (const initialized of [false, true]) runBoth(`guarded returned container/${ source }/${ initialized }`,
-  initialized ? `var source = {}, key = 'x'; ${ source }` : source, (parser, program, label) => {
+]) for (const initialized of [false, true]) runBoth(
+  `guarded returned container/${ source }/${ initialized }`,
+  initialized ? `var source = {}, key = 'x'; ${ source }` : source,
+  (parser, program, label) => {
     const path = parser.pickPath(program, 'CallExpression', candidate => candidate.node.arguments[0]?.name === 'source');
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     const callHop = { node: path.node, ctx: { adapter, scope: path.scope, path }, seen: new Set() };
     check(`${ label }/proven fold`, inlineCallReturnExpression(callHop)?.node?.name ?? null, proven);
-    check(`${ label }/guard candidate`,
-      inlineCallReturnExpression(callHop, { allowMutatingForwarder: true })?.node?.name ?? null, guarded);
+    check(`${ label }/guard candidate`, inlineCallReturnExpression(callHop, { allowMutatingForwarder: true })?.node?.name ?? null, guarded);
     // With initialized inputs the parameter list and body decide. Without them the first
     // argument can throw before either runs.
     if (keeps !== null) {
-      check(`${ label }/keeps the call`,
-        inlineCallHasObservableEffects({ callNode: path.node, scope: path.scope, adapter, path }), keeps || !initialized);
+      check(
+        `${ label }/keeps the call`,
+        inlineCallHasObservableEffects({ callNode: path.node, scope: path.scope, adapter, path }),
+        keeps || !initialized,
+      );
     }
-  });
+  },
+);
 
 // Callee identity does not require scanning an argument's flow through the body.
 // Only the later return proof may pay for that walk; repeated speculative queries stay constant.
-runBoth('callee lookup does not scan parameter writes',
-  `(value => { ${ 'padding;'.repeat(128) } return Map; })(source);`, (adapter, program, label) => {
+runBoth(
+  'callee lookup does not scan parameter writes',
+  `(value => { ${ 'padding;'.repeat(128) } return Map; })(source);`,
+  (adapter, program, label) => {
     const path = adapter.pickPath(program, 'CallExpression');
     const padding = adapter.pickPath(program, 'Identifier', candidate => candidate.node.name === 'padding').node;
     let reads = 0;
@@ -393,20 +438,26 @@ runBoth('callee lookup does not scan parameter writes',
     } });
     const callHop = { node: path.node, ctx: { adapter, scope: path.scope, path }, seen: new Set() };
     for (let i = 0; i < 128; i++) {
-      check(`${ label }/callee ${ i }`, resolveInlineCalleeFunction(callHop, { allowIdentityParam: true })?.node.type,
-        'ArrowFunctionExpression');
+      check(
+        `${ label }/callee ${ i }`,
+        resolveInlineCalleeFunction(callHop, { allowIdentityParam: true })?.node.type,
+        'ArrowFunctionExpression',
+      );
     }
     check(`${ label }/no speculative body visits`, reads, 0);
     check(`${ label }/return proof stays live`, inlineCallReturnExpression(callHop)?.node.name, 'Map');
     const callee = resolveInlineCalleeFunction(callHop, { allowIdentityParam: true }).node;
     check(`${ label }/explicit write proof`, paramReboundInBody(callee.body, new Set(['value'])), false);
     check(`${ label }/body counter is live`, reads > 0, true);
-  });
+  },
+);
 
 // The binding record already carries its declaration. Following a callee alias must
 // not repeat scope searches just to ask whether that record exists or is a declarator.
-runBoth('callee aliases reuse their binding records',
-  'const first = () => Map; const second = first; second();', (adapter, program, label) => {
+runBoth(
+  'callee aliases reuse their binding records',
+  'const first = () => Map; const second = first; second();',
+  (adapter, program, label) => {
     const path = adapter.pickPath(program, 'CallExpression');
     const reader = (adapter.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     let extraLookups = 0;
@@ -431,7 +482,8 @@ runBoth('callee aliases reuse their binding records',
     check(`${ label }/returned context keeps the original adapter`, resolved?.ctx.adapter, counted);
     firstAvailable = false;
     check(`${ label }/the next query sees an unavailable binding`, resolveInlineCalleeFunction(callHop), null);
-  });
+  },
+);
 
 // Opaque bindings repeat within one receiver question after lowering. Reuse only that
 // terminal refusal; another question must read the binding again, including after a throw.
@@ -455,7 +507,9 @@ for (const source of [
     firstReads = reads;
     checkTruthy(`${ label }/real binding proof`, firstReads > 0);
     for (let i = 0; i < 8; i++) check(`${ label }/repeat ${ i }`, resolveInlineCalleeFunction(callHop, {
-      allowIdentityParam: true, allowAsync: true, allowUninitializedCallee: true,
+      allowIdentityParam: true,
+      allowAsync: true,
+      allowUninitializedCallee: true,
     }), null);
     check(`${ label }/same absent read anchor`, resolveInlineCalleeFunction({ ...callHop, readNode: null }), null);
     check(`${ label }/callee span owns the read`, resolveInlineCalleeFunction({ ...callHop, readNode: path.node }), null);
@@ -490,28 +544,32 @@ runBoth('opaque callee still owes its source call', 'import f from "opaque"; f()
 
 // The same call node can be queried from another binding context. Keep the scope,
 // adapter and path in the key rather than treating a node as an immutable answer.
-runBoth('opaque callee context keys', 'import f from "opaque"; f(); function local() { return Map; }',
-  (parser, program, label) => {
-    const path = parser.pickPath(program, 'CallExpression');
-    const local = parser.pickPath(program, 'FunctionDeclaration');
-    const reader = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
-    const adapter = { ...reader, getBinding(ask) {
-      const useLocal = ask.scope === local.scope || ask.path === local;
-      return reader.getBinding(useLocal && ask.name === 'f' ? { ...ask, name: 'local' } : ask);
-    } };
-    const replacement = { ...reader, getBinding(ask) {
-      return reader.getBinding(ask.name === 'f' ? { ...ask, name: 'local' } : ask);
-    } };
-    const callHop = { node: path.node, ctx: { adapter, scope: path.scope, path }, seen: new Set() };
-    withCanonQuestion(() => {
-      check(`${ label }/original import`, resolveInlineCalleeFunction(callHop), null);
-      for (const [key, value] of [['scope', local.scope], ['adapter', replacement], ['path', local]]) {
-        check(`${ label }/${ key } changes the proof`, resolveInlineCalleeFunction({
-          ...callHop, ctx: { ...callHop.ctx, [key]: value },
-        })?.node.type, 'FunctionDeclaration');
-      }
-    });
+runBoth('opaque callee context keys', 'import f from "opaque"; f(); function local() { return Map; }', (parser, program, label) => {
+  const path = parser.pickPath(program, 'CallExpression');
+  const local = parser.pickPath(program, 'FunctionDeclaration');
+  const reader = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
+  const adapter = { ...reader, getBinding(ask) {
+    const useLocal = ask.scope === local.scope || ask.path === local;
+    return reader.getBinding(useLocal && ask.name === 'f' ? { ...ask, name: 'local' } : ask);
+  } };
+  const replacement = { ...reader, getBinding(ask) {
+    return reader.getBinding(ask.name === 'f' ? { ...ask, name: 'local' } : ask);
+  } };
+  const callHop = { node: path.node, ctx: { adapter, scope: path.scope, path }, seen: new Set() };
+  withCanonQuestion(() => {
+    check(`${ label }/original import`, resolveInlineCalleeFunction(callHop), null);
+    for (const [key, value] of [['scope', local.scope], ['adapter', replacement], ['path', local]]) {
+      check(
+        `${ label }/${ key } changes the proof`,
+        resolveInlineCalleeFunction({
+          ...callHop,
+          ctx: { ...callHop.ctx, [key]: value },
+        })?.node.type,
+        'FunctionDeclaration',
+      );
+    }
   });
+});
 
 // A spanless callee uses the explicit read node to decide whether a parameter write
 // has run. Both reads share the call node, scope, adapter and path.
@@ -523,8 +581,11 @@ runBoth('opaque callee read anchor', 'function host(f) { f(); f = () => Map; f()
   const callHop = { node, ctx: { adapter, scope: path.scope, path }, seen: new Set() };
   withCanonQuestion(() => {
     check(`${ label }/before the write`, resolveInlineCalleeFunction({ ...callHop, readNode: path.node }), null);
-    check(`${ label }/after the write`, resolveInlineCalleeFunction({ ...callHop, readNode: calls[1].node })?.node.type,
-      'ArrowFunctionExpression');
+    check(
+      `${ label }/after the write`,
+      resolveInlineCalleeFunction({ ...callHop, readNode: calls[1].node })?.node.type,
+      'ArrowFunctionExpression',
+    );
   });
 });
 
@@ -548,7 +609,9 @@ for (const [source, first, second, expected] of [
 
 // The metadata question must finish before the emitter can change the binding view.
 // Keeping the scope around onUsage would replay the former opaque verdict here.
-runBoth('member question ends before emission', 'import f from "opaque"; f().from; function local() { return Map; }',
+runBoth(
+  'member question ends before emission',
+  'import f from "opaque"; f().from; function local() { return Map; }',
   (parser, program, label) => {
     const path = parser.pickPath(program, 'MemberExpression');
     const reader = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
@@ -563,13 +626,21 @@ runBoth('member question ends before emission', 'import f from "opaque"; f().fro
       emissions++;
       check(`${ label }/metadata shares its receiver proof`, reads, 1);
       replaced = true;
-      check(`${ label }/emission reads current bindings`, resolveInlineCalleeFunction({
-        node: path.node.object, readNode: null, ctx: { adapter, scope: path.scope, path }, seen: new Set(),
-      })?.node.type, 'FunctionDeclaration');
+      check(
+        `${ label }/emission reads current bindings`,
+        resolveInlineCalleeFunction({
+          node: path.node.object,
+          readNode: null,
+          ctx: { adapter, scope: path.scope, path },
+          seen: new Set(),
+        })?.node.type,
+        'FunctionDeclaration',
+      );
     } });
     core.emitMemberUsage(path);
     check(`${ label }/emitter was reached`, emissions, 1);
-  });
+  },
+);
 
 // Speculative module lookup must not ask for writes on ordinary local callees.
 // A real module binding still owes that proof before its source is returned.
@@ -577,7 +648,8 @@ for (const imported of [false, true]) {
   let writeQueries = 0;
   const binding = {
     node: imported ? { type: 'ImportDefaultSpecifier' } : {
-      type: 'VariableDeclarator', id: identifier('local'),
+      type: 'VariableDeclarator',
+      id: identifier('local'),
       init: { type: 'ArrowFunctionExpression', params: [], body: identifier('Map') },
     },
     importSource: imported ? '@core-js/pure/actual/reflect/apply' : null,
@@ -600,8 +672,11 @@ for (const [source, proven] of [
   ['(function (this: unknown, first, value) { return value; })(first, source);', 'source'],
   ['(function (first, value) { return value; })(first, source);', 'source'],
 ]) runBoth(`this-parameter slot/${ source }`, source, (adapter, program, label) => {
-  const path = adapter.pickPath(program, 'CallExpression',
-    candidate => (candidate.node.arguments ?? []).some(argument => argument?.name === 'source'));
+  const path = adapter.pickPath(
+    program,
+    'CallExpression',
+    candidate => (candidate.node.arguments ?? []).some(argument => argument?.name === 'source'),
+  );
   const callHop = { node: path.node, ctx: { adapter, scope: path.scope, path }, seen: new Set() };
   check(`${ label }/proven fold`, inlineCallReturnExpression(callHop)?.node?.name ?? null, proven);
 });
@@ -622,7 +697,9 @@ for (const [source, expected] of [
   const path = adapter.pickPath(program, adapter.name === 'babel' && source.includes('?.')
     ? 'OptionalMemberExpression' : 'MemberExpression', candidate => candidate.node.property?.name === 'WeakSet');
   const plan = planGuardedStaticNarrow({
-    memberNode: path.node, parent: path.parentPath?.node, path,
+    memberNode: path.node,
+    parent: path.parentPath?.node,
+    path,
     meta: { key: 'WeakSet', guardedAliasHint: 'globalThis', captureGuardReceiver: true, guardOnly: true },
     resolvePure: meta => meta.kind === 'global'
       ? { kind: 'global', entry: 'actual/global-this', hintName: 'globalThis' }
@@ -644,10 +721,15 @@ for (const [source, expected] of [
   ['realm?.Map?.groupBy;', 0],
   ['(realm?.Map).groupBy;', 0],
 ]) runBoth(`guarded narrow chain tail/${ source }`, source, (adapter, program, label) => {
-  const path = adapter.pickPath(program, adapter.name === 'babel' ? 'OptionalMemberExpression' : 'MemberExpression',
-    candidate => candidate.node.property?.name === 'Map');
+  const path = adapter.pickPath(
+    program,
+    adapter.name === 'babel' ? 'OptionalMemberExpression' : 'MemberExpression',
+    candidate => candidate.node.property?.name === 'Map',
+  );
   const plan = planGuardedStaticNarrow({
-    memberNode: path.node, parent: path.parentPath?.node, path,
+    memberNode: path.node,
+    parent: path.parentPath?.node,
+    path,
     meta: { key: 'Map', guardedAliasHint: 'globalThis' },
     resolvePure: meta => meta.kind === 'global'
       ? { kind: 'global', entry: 'actual/map/constructor', hintName: 'Map' }
@@ -664,7 +746,9 @@ for (const [source, expected] of [
 ]) runBoth(`lowered guard keeps environment probe/${ source }`, source, (adapter, program, label) => {
   const path = adapter.pickPath(program, 'MemberExpression', candidate => candidate.node.property?.name === 'self');
   const plan = planGuardedStaticNarrow({
-    memberNode: path.node, parent: path.parentPath?.node, path,
+    memberNode: path.node,
+    parent: path.parentPath?.node,
+    path,
     meta: { key: 'self', guardedAliasHint: 'globalThis' },
     resolvePure: () => ({ kind: 'global', entry: 'actual/global-this', hintName: 'globalThis' }),
   });
@@ -674,7 +758,9 @@ for (const [source, expected] of [
 runBoth('guarded candidate keeps instance dispatch', 'source.w.at;', (adapter, program, label) => {
   const path = adapter.pickPath(program, 'MemberExpression', candidate => candidate.node.property?.name === 'at');
   const plan = planGuardedStaticNarrow({
-    memberNode: path.node, parent: path.parentPath?.node, path,
+    memberNode: path.node,
+    parent: path.parentPath?.node,
+    path,
     meta: { key: 'at', guardedAliasHint: 'globalThis', captureGuardReceiver: true },
     resolvePure: () => ({ kind: 'instance', entry: 'actual/instance/at', hintName: 'at' }),
   });
@@ -685,100 +771,151 @@ runBoth('guarded candidate keeps instance dispatch', 'source.w.at;', (adapter, p
 
 const BASE = { basePure: { entry: 'actual/self', hintName: 'self' }, probeName: 'window' };
 
-check('nav-test/probe reads off the ponyfilled base',
+check(
+  'nav-test/probe reads off the ponyfilled base',
   (() => {
     const test = renderNavGuardTestBase(BASE, { injectImport });
     return `${ test.object.name }.${ test.property.name }`;
-  })(), '_self.window');
+  })(),
+  '_self.window',
+);
 
 // the kept root WRITE is the source's own first act - it rides ahead of the base, inside the value
-check('nav-test/a kept write rides ahead of the base',
+check(
+  'nav-test/a kept write rides ahead of the base',
   (() => {
     const test = renderNavGuardTestBase(BASE, { prefix: [assign('w', identifier('g'))], injectImport });
     return `${ test.object.type }:${ test.object.expressions[0].type }:${ test.object.expressions[1].name }`;
-  })(), 'SequenceExpression:AssignmentExpression:_self');
+  })(),
+  'SequenceExpression:AssignmentExpression:_self',
+);
 
-check('nav-test/retains an embedded prefix write',
+check(
+  'nav-test/retains an embedded prefix write',
   renderNavGuardTestBase(BASE, { prefix: [hostSlot(assign('w', identifier('g')))], injectImport })
-    .object.expressions[0].type, HOST_SLOT);
+    .object.expressions[0].type,
+  HOST_SLOT,
+);
 
 // --- the alias-held probe read ---
 
-check('probe-read/plain key reads after a dot',
+check(
+  'probe-read/plain key reads after a dot',
   (() => {
     const read = renderAliasHeldProbeRead({ computed: false, key: 'of' }, identifier('a'));
     return `${ read.computed }:${ read.property.type }:${ read.property.name }`;
-  })(), 'false:Identifier:of');
+  })(),
+  'false:Identifier:of',
+);
 
 // the SOURCE's own computed flag decides, not the key's validity: the probe reproduces a read the
 // source performs, so `a['of']` stays computed where `a.of` stays plain
-check('probe-read/computed key keeps its string spelling',
+check(
+  'probe-read/computed key keeps its string spelling',
   (() => {
     const read = renderAliasHeldProbeRead({ computed: true, key: 'of' }, identifier('a'));
     return `${ read.computed }:${ read.property.type }:${ read.property.value }`;
-  })(), 'true:Literal:of');
+  })(),
+  'true:Literal:of',
+);
 
 // --- the `in`-expression plan render ---
 
-check('in/always-true fold answers a literal',
-  renderInExpressionPlan({ kind: 'fold', leadingSe: [] }, { injectImport }).replace.value, true);
+check(
+  'in/always-true fold answers a literal',
+  renderInExpressionPlan({ kind: 'fold', leadingSe: [] }, { injectImport }).replace.value,
+  true,
+);
 
-check('in/leading effects ride ahead of the answer',
+check(
+  'in/leading effects ride ahead of the answer',
   (() => {
     const rendered = renderInExpressionPlan({ kind: 'fold', leadingSe: [identifier('e')] }, { injectImport });
     return `${ rendered.replace.type }:${ rendered.replace.expressions[0].name }:${ rendered.replace.expressions[1].value }`;
-  })(), 'SequenceExpression:e:true');
+  })(),
+  'SequenceExpression:e:true',
+);
 
 // the kept membership test carries the throw, so it stays live and the answer follows it
-check('in/fold-after-test keeps the test live',
+check(
+  'in/fold-after-test keeps the test live',
   (() => {
-    const rendered = renderInExpressionPlan({ kind: 'fold-after-test', leadingSe: [] },
-      { injectImport, cloneSource: () => identifier('sourceTest') });
+    const rendered = renderInExpressionPlan(
+      { kind: 'fold-after-test', leadingSe: [] },
+      { injectImport, cloneSource: () => identifier('sourceTest') },
+    );
     return `${ rendered.replace.expressions[0].name }:${ rendered.replace.expressions[1].value }`;
-  })(), 'sourceTest:true');
+  })(),
+  'sourceTest:true',
+);
 
 // a symbol WITHOUT a call swaps only the LHS - the RHS keeps the visited state its own traversal
 // gave it, so the caller gets a swap instruction rather than a whole replacement
-check('in/symbol read swaps only the left',
+check(
+  'in/symbol read swaps only the left',
   (() => {
-    const rendered = renderInExpressionPlan({ kind: 'symbol', call: false, entry: 'e', hint: 'S', leadingSe: [] },
-      { injectImport });
+    const rendered = renderInExpressionPlan({ kind: 'symbol', call: false, entry: 'e', hint: 'S', leadingSe: [] }, { injectImport });
     return `${ rendered.replace === undefined }:${ rendered.swapLeft.name }`;
-  })(), 'true:_S');
+  })(),
+  'true:_S',
+);
 
 // ... and WITH a call the helper consumes the operand the way `in` did - it throws on a nullish
 // one, which the caller has to know to keep any guard INSIDE the argument
-check('in/symbol call consumes the operand',
+check(
+  'in/symbol call consumes the operand',
   (() => {
     const rendered = renderInExpressionPlan({
-      kind: 'symbol', call: true, entry: 'e', hint: 'S', leadingSe: [], right: identifier('o'),
+      kind: 'symbol',
+      call: true,
+      entry: 'e',
+      hint: 'S',
+      leadingSe: [],
+      right: identifier('o'),
     }, { injectImport });
     return `${ rendered.replace.callee.name }:${ rendered.replace.arguments[0].name }:${ rendered.throwsAtTail }`;
-  })(), '_S:o:true');
+  })(),
+  '_S:o:true',
+);
 
 // ... and with leading effects the call sits at the TAIL of the sequence - that is where the
 // throwing mark has to land, not on the wrapper
-check('in/symbol call stays at the tail under leading effects',
+check(
+  'in/symbol call stays at the tail under leading effects',
   (() => {
     const rendered = renderInExpressionPlan({
-      kind: 'symbol', call: true, entry: 'e', hint: 'S', leadingSe: [identifier('eff')], right: identifier('o'),
+      kind: 'symbol',
+      call: true,
+      entry: 'e',
+      hint: 'S',
+      leadingSe: [identifier('eff')],
+      right: identifier('o'),
     }, { injectImport });
     return `${ rendered.replace.type }:${ rendered.replace.expressions.at(-1).callee.name }:${ rendered.throwsAtTail }`;
-  })(), 'SequenceExpression:_S:true');
+  })(),
+  'SequenceExpression:_S:true',
+);
 
-checkTruthy('in/symbol read hands its leading effects back',
-  renderInExpressionPlan({ kind: 'symbol', call: false, entry: 'e', hint: 'S', leadingSe: [identifier('x')] },
-    { injectImport }).leadingSe.length === 1);
+checkTruthy(
+  'in/symbol read hands its leading effects back',
+  renderInExpressionPlan(
+    { kind: 'symbol', call: false, entry: 'e', hint: 'S', leadingSe: [identifier('x')] },
+    { injectImport },
+  ).leadingSe.length === 1,
+);
 
 // --- the narrow's bound raw branch ---
 
 // a conditional standing in CALLEE position is invoked with `this === undefined`, so the raw arm
 // rebinds the receiver the read came off
-check('bound-raw/binds the receiver back',
+check(
+  'bound-raw/binds the receiver back',
   (() => {
     const bound = renderBoundRawBranch(identifier('read'), identifier('M'));
     return `${ bound.callee.object.name }.${ bound.callee.property.name }(${ bound.arguments[0].name })`;
-  })(), 'read.bind(M)');
+  })(),
+  'read.bind(M)',
+);
 
 // --- the nav-collapse leaf and its tail ---
 
@@ -793,44 +930,60 @@ function hop(name, { computed = false, key = null, optional = false } = {}) {
   };
 }
 
-check('tail/nothing above the collapse hangs nothing',
-  renderNavCollapseTail(navPlan([hop('self')], 0), identifier('_self')).name, '_self');
+check('tail/nothing above the collapse hangs nothing', renderNavCollapseTail(navPlan([hop('self')], 0), identifier('_self')).name, '_self');
 
-check('tail/a named hop reads after a dot',
+check(
+  'tail/a named hop reads after a dot',
   (() => {
     const tail = renderNavCollapseTail(navPlan([hop('self'), hop('window')], 0), identifier('_self'));
     return `${ tail.object.name }.${ tail.property.name }:${ tail.computed }`;
-  })(), '_self.window:false');
+  })(),
+  '_self.window:false',
+);
 
 // the SOURCE's spelling survives: a computed hop stays computed, and its key node is the source's
 // own - respelled by name it would read a different property on a non-identifier key
-check('tail/a computed hop keeps its key node',
+check(
+  'tail/a computed hop keeps its key node',
   (() => {
     const key = { type: 'Literal', value: 'window' };
-    const tail = renderNavCollapseTail(navPlan([hop('self'), hop('window', { computed: true, key })], 0),
-      identifier('_self'));
+    const tail = renderNavCollapseTail(navPlan([hop('self'), hop('window', { computed: true, key })], 0), identifier('_self'));
     return `${ tail.computed }:${ tail.property === key }`;
-  })(), 'true:true');
+  })(),
+  'true:true',
+);
 
-check('tail/a computed hop clones through cloneHost',
-  renderNavCollapseTail(navPlan([hop('self'), hop('window', { computed: true, key: identifier('k') })], 0),
-    identifier('_self'), { cloneHost: hostSlot }).property.type, HOST_SLOT);
+check(
+  'tail/a computed hop clones through cloneHost',
+  renderNavCollapseTail(
+    navPlan([hop('self'), hop('window', { computed: true, key: identifier('k') })], 0),
+    identifier('_self'),
+    { cloneHost: hostSlot },
+  ).property.type,
+  HOST_SLOT,
+);
 
 // a live `?.` rides where the source wrote it; a vestigial one (over the always-defined ponyfill)
 // is the plan's own verdict and never reaches the render as live
-check('tail/a live optional hop keeps its marker',
+check(
+  'tail/a live optional hop keeps its marker',
   renderNavCollapseTail(navPlan([hop('self'), hop('top', { optional: true })], 0), identifier('_self')).optional,
-  true);
+  true,
+);
 
-check('tail/hops hang in plan order',
+check(
+  'tail/hops hang in plan order',
   (() => {
     const tail = renderNavCollapseTail(navPlan([hop('self'), hop('window'), hop('top')], 0), identifier('_self'));
     return `${ tail.property.name }/${ tail.object.property.name }/${ tail.object.object.name }`;
-  })(), 'top/window/_self');
+  })(),
+  'top/window/_self',
+);
 
 // The synth guard partitions by tree position, including when a host removes source spans.
 for (const spanless of [false, true]) {
-  runBoth(`synth/kept probe partitions effects${ spanless ? ' without spans' : '' }`,
+  runBoth(
+    `synth/kept probe partitions effects${ spanless ? ' without spans' : '' }`,
     "let held; let before = 0; let after = 0; (before++, held = globalThis.window)?.[(after++, 'self')].Array ?? {};",
     (adapter, program, label) => {
       const receiverPath = adapter.pickPath(program, 'LogicalExpression');
@@ -839,7 +992,9 @@ for (const spanless of [false, true]) {
         delete node.end;
       });
       const plan = planSynthReceiverGuard({
-        receiver: receiverPath.node, scope: receiverPath.scope, path: receiverPath,
+        receiver: receiverPath.node,
+        scope: receiverPath.scope,
+        path: receiverPath,
         adapter: { ...adapter, hasBinding: ({ scope, name }) => !!scope.getBinding(name) },
         resolvePure: ({ name }) => name === 'window' ? null : { entry: name },
       });
@@ -858,13 +1013,16 @@ for (const spanless of [false, true]) {
       check(`${ label }/live probe`, plan.probe.name, 'rewritten_probe');
       check(`${ label }/live ahead`, plan.ahead[0].name, 'rewritten_before');
       check(`${ label }/live after`, plan.after[0].name, 'rewritten_after');
-    });
+    },
+  );
 }
 for (const source of ['globalThis.self.Array ?? {};', '(globalThis.window?.self).Array ?? {};']) {
   runBoth('synth/dead and sealed guards stay with their own channels', source, (adapter, program, label) => {
     const receiverPath = adapter.pickPath(program, 'LogicalExpression');
     check(label, planSynthReceiverGuard({
-      receiver: receiverPath.node, scope: receiverPath.scope, path: receiverPath,
+      receiver: receiverPath.node,
+      scope: receiverPath.scope,
+      path: receiverPath,
       adapter: { ...adapter, hasBinding: ({ scope, name }) => !!scope.getBinding(name) },
       resolvePure: ({ name }) => name === 'window' ? null : { entry: name },
     }), null);
@@ -886,12 +1044,17 @@ for (const [source, guarded] of [
   const receiverPath = adapter.pickPath(program, 'Identifier', path => path.node.name === 'Array').parentPath;
   const patternPath = adapter.pickPath(program, 'ObjectPattern');
   const propertyPath = { node: patternPath.node.properties[0], parentPath: patternPath };
-  for (const path of [receiverPath, propertyPath]) check(`${ label }/${ path === receiverPath ? 'receiver' : 'pattern' }`,
+  for (const path of [receiverPath, propertyPath]) check(
+    `${ label }/${ path === receiverPath ? 'receiver' : 'pattern' }`,
     !!planSynthReceiverGuard({
-      receiver: receiverPath.node, scope: receiverPath.scope, path,
+      receiver: receiverPath.node,
+      scope: receiverPath.scope,
+      path,
       adapter: { ...adapter, hasBinding: ({ scope, name }) => !!scope.getBinding(name) },
       resolvePure: ({ name }) => name === 'window' ? null : { entry: name },
-    }), guarded);
+    }),
+    guarded,
+  );
 });
 
 for (const [source, collapsible] of [
@@ -900,20 +1063,29 @@ for (const [source, collapsible] of [
 ]) runBoth('synth/established probe is exact and does not prove a second probe', source, (adapter, program, label) => {
   const receiverPath = adapter.pickPath(program, 'ExpressionStatement').get('expression');
   const receiver = unwrapRuntimeExpr(receiverPath.node);
-  const aliasCtx = { scope: receiverPath.scope, path: receiverPath,
-    adapter: { ...adapter, hasBinding: ({ scope, name }) => !!scope.getBinding(name) } };
+  const aliasCtx = {
+    scope: receiverPath.scope,
+    path: receiverPath,
+    adapter: { ...adapter, hasBinding: ({ scope, name }) => !!scope.getBinding(name) },
+  };
   function resolvePure({ name }) {
     return ['globalThis', 'self'].includes(name) ? { entry: name } : null;
   }
   const guard = planSynthReceiverGuard({ receiver, ...aliasCtx, resolvePure });
   check(`${ label }/without proof`, planProxyReceiver(receiver, { aliasCtx, resolvePure }), null);
-  check(`${ label }/copied probe is not proof`, planProxyReceiver(receiver,
-    { aliasCtx, resolvePure, guardedProbe: { ...guard.probe } }), null);
-  check(`${ label }/exact proof`, !!planProxyReceiver(receiver,
-    { aliasCtx, resolvePure, guardedProbe: guard.probe }), collapsible);
+  check(
+    `${ label }/copied probe is not proof`,
+    planProxyReceiver(
+      receiver,
+      { aliasCtx, resolvePure, guardedProbe: { ...guard.probe } },
+    ),
+    null,
+  );
+  check(`${ label }/exact proof`, !!planProxyReceiver(receiver, { aliasCtx, resolvePure, guardedProbe: guard.probe }), collapsible);
 });
 
-runBoth('returned getter exposes its parameter only to type reads',
+runBoth(
+  'returned getter exposes its parameter only to type reads',
   'function wrap(x) { void x; return { data: x, get v() { return x; } }; }',
   (adapter, program, label) => {
     const fn = adapter.pickPath(program, 'FunctionDeclaration').node;
@@ -923,7 +1095,8 @@ runBoth('returned getter exposes its parameter only to type reads',
     check(`${ label }/read keys`, reads.slots.map(([keys]) => keys.join('.')).join(','), 'data,v');
     check(`${ label }/getter still holds a reference outside the data slot`, storage.confined.has(0), false);
     check(`${ label }/both reads forward the same parameter`, reads.confined.has(0), true);
-  });
+  },
+);
 
 // Adding candidate parameters must not repeat the returned-container body's occurrence walk.
 for (const literal of ['{ p0 }', '[p0]']) {
@@ -948,8 +1121,11 @@ for (const literal of ['{ p0 }', '[p0]']) {
       check(`${ label }/${ width }/confined returned parameter`, yielded?.confined.has(0), true);
       check(`${ label }/${ width }/observed parameter escapes`, yielded?.confined.has(1), false);
       check(`${ label }/${ width }/unused parameters stay confined`, yielded?.confined.size, width - 1);
-      check(`${ label }/${ width }/whole-callee confinement refuses the observed parameter`,
-        calleeYieldedContainer(callee, { confined: true, unwrap: unwrapRuntimeExpr }), null);
+      check(
+        `${ label }/${ width }/whole-callee confinement refuses the observed parameter`,
+        calleeYieldedContainer(callee, { confined: true, unwrap: unwrapRuntimeExpr }),
+        null,
+      );
     }
     check(`${ label }/body walk count is independent of parameter count`, counts[1], counts[0]);
   });
@@ -963,7 +1139,10 @@ for (const [label, source, captured] of [
   const path = parser.pickPath(program, 'MemberExpression', item => item.node.property.name === 'of');
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
   const plan = planGuardedStaticNarrow({
-    memberNode: path.node, parent: path.parentPath.node, path, adapter,
+    memberNode: path.node,
+    parent: path.parentPath.node,
+    path,
+    adapter,
     meta: { key: 'of', guardedAliasHint: 'Array', captureGuardReceiver: true },
     resolvePure: meta => meta.kind === 'property' && meta.object === 'Array' && meta.key === 'of'
       ? { kind: 'static', entry: 'array/of', hintName: 'of' } : null,
@@ -991,7 +1170,10 @@ for (const [source, expected] of [
   const parent = peelParenAndTSSlotPath(path).parentPath;
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
   const plan = planGuardedStaticNarrow({
-    memberNode: path.node, parent: parent.node, path, adapter,
+    memberNode: path.node,
+    parent: parent.node,
+    path,
+    adapter,
     meta: { key: 'of', guardedAliasHint: 'Array' },
     resolvePure: meta => meta.kind === 'property' && meta.object === 'Array' && meta.key === 'of'
       ? { kind: 'static', entry: 'array/of', hintName: 'of' } : null,
@@ -1025,7 +1207,10 @@ for (const [base, tail] of [['realm', '.length'], ['(realm)', '.length'], ['((re
       ?? parser.pickPath(program, 'OptionalMemberExpression', item => item.node.property.name === 'of');
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     const plan = planGuardedStaticNarrow({
-      memberNode: path.node, parent: path.parentPath.node, path, adapter,
+      memberNode: path.node,
+      parent: path.parentPath.node,
+      path,
+      adapter,
       meta: { key: 'of', guardedAliasHint: 'Array', captureGuardReceiver: true },
       resolvePure: meta => meta.kind === 'property' && meta.object === 'Array' && meta.key === 'of'
         ? { kind: 'static', entry: 'array/of', hintName: 'of' } : null,

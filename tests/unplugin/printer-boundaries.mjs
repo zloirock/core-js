@@ -72,11 +72,17 @@ const directory = await createTestDirectory('printer-boundaries-');
 let serial = 0;
 try {
   for (const [label, source, tokens] of [
-    // eslint-disable-next-line no-template-curly-in-string -- this is source text for the printer
-    ['template interpolation', 'const a = 3; export const t = `a${/*before*/ (a /*inner*/) /*outside*/}b${a /*tail*/}`;',
-      ['`a${', '/*before*/', 'a', '/*inner*/', '/*outside*/', '}b${', 'a', '/*tail*/', '}`']],
-    ['default and namespace import', 'import /*before*/ d /*default*/, /*namespace*/ * as n from "pkg"; export { d, n };',
-      ['import', '/*before*/', 'd', '/*default*/', '/*namespace*/', '*', 'as n', 'from']],
+    [
+      'template interpolation',
+      // eslint-disable-next-line no-template-curly-in-string -- this is source text for the printer
+      'const a = 3; export const t = `a${/*before*/ (a /*inner*/) /*outside*/}b${a /*tail*/}`;',
+      ['`a${', '/*before*/', 'a', '/*inner*/', '/*outside*/', '}b${', 'a', '/*tail*/', '}`'],
+    ],
+    [
+      'default and namespace import',
+      'import /*before*/ d /*default*/, /*namespace*/ * as n from "pkg"; export { d, n };',
+      ['import', '/*before*/', 'd', '/*default*/', '/*namespace*/', '*', 'as n', 'from'],
+    ],
   ]) {
     let text = `${ source }\nArray.from([]);`;
     for (const stage of ['pre', 'post']) {
@@ -90,8 +96,11 @@ try {
       }
       const parsed = await parse('/comments.mjs', text);
       check(`${ label }/${ stage }/parses`, parsed.errors.length, 0);
-      checkDeep(`${ label }/${ stage }/comments`, parsed.comments.map(comment => comment.value.trim()),
-        tokens.filter(token => token.startsWith('/*')).map(token => token.slice(2, -2)));
+      checkDeep(
+        `${ label }/${ stage }/comments`,
+        parsed.comments.map(comment => comment.value.trim()),
+        tokens.filter(token => token.startsWith('/*')).map(token => token.slice(2, -2)),
+      );
     }
   }
   const babel = require('@babel/core');
@@ -117,8 +126,12 @@ try {
       }export const copy = { ...obj };\nexport const witness = (obj.run<number>)?.(1);`;
       const pre = plugin.transform(source, id, 'pre')?.code ?? source;
       const lowered = (await babel.transformAsync(pre, {
-        configFile: false, babelrc: false, filename: id, retainLines: true,
-        assumptions: { setSpreadProperties: true }, plugins: [stripTypes, [lowerSpread, { useBuiltIns: true }]],
+        configFile: false,
+        babelrc: false,
+        filename: id,
+        retainLines: true,
+        assumptions: { setSpreadProperties: true },
+        plugins: [stripTypes, [lowerSpread, { useBuiltIns: true }]],
       })).code;
       const post = plugin.transform(lowered, id, 'post')?.code ?? lowered;
       const entry = method === 'usage-global' ? 'modules/es.object.assign' : 'actual/object/assign';
@@ -133,7 +146,10 @@ try {
       const source = header.replace('PATTERN', pattern);
       const pre = plugin.transform(source, '/loop.mjs', 'pre')?.code ?? source;
       const lowered = (await babel.transformAsync(pre, {
-        configFile: false, babelrc: false, filename: '/loop.mjs', plugins: [lowerPattern],
+        configFile: false,
+        babelrc: false,
+        filename: '/loop.mjs',
+        plugins: [lowerPattern],
       })).code;
       const post = plugin.transform(lowered, '/loop.mjs', 'post')?.code ?? lowered;
       const result = await parse('/loop.mjs', post);
@@ -205,10 +221,8 @@ try {
     }
   }
   for (const [label, source, order] of [
-    ['nested loop', 'for (const { y: { at /* key */: fn }, length } of /* source */ [box]) { /* body */ fn; }',
-      ['source', 'key', 'body']],
-    ['nested default', 'const { y: { at /* key */: fn = /*#__PURE__*/ magic() }, other } = box;',
-      ['key', '#__PURE__']],
+    ['nested loop', 'for (const { y: { at /* key */: fn }, length } of /* source */ [box]) { /* body */ fn; }', ['source', 'key', 'body']],
+    ['nested default', 'const { y: { at /* key */: fn = /*#__PURE__*/ magic() }, other } = box;', ['key', '#__PURE__']],
   ]) {
     let code = source;
     for (const stage of ['pre', 'post']) {
@@ -236,8 +250,10 @@ try {
     checkDeep(`map/${ source }`, [position.line, position.column], [original.length, original.at(-1).length]);
   }
   for (const [kind, rows, lang, sourceType] of [
-    ['typed', typed, 'ts', 'module'], ['phase', phases, 'js', 'module'],
-    ['script', scripts, 'js', 'script'], ['export', exports, 'js', 'module'],
+    ['typed', typed, 'ts', 'module'],
+    ['phase', phases, 'js', 'module'],
+    ['script', scripts, 'js', 'script'],
+    ['export', exports, 'js', 'module'],
   ]) for (const [name, source, want] of rows) {
     const id = `/printer-${ name }.${ lang === 'ts' ? 'ts' : sourceType === 'script' ? 'cjs' : 'mjs' }`;
     const parsed = await parse(id, source, { lang, sourceType, preserveParens: true });
@@ -248,8 +264,16 @@ try {
     check(`${ name }/print parses`, reparsed.errors.length, 0);
     checkDeep(`${ name }/AST`, strip(reparsed.program), expected);
     checkDeep(`${ name }/comments`, commentSignature(reparsed.comments), commentSignature(parsed.comments));
-    if (!reparsed.errors.length) check(`${ name }/idempotent`, printProgram({ program: reparsed.program,
-      comments: reparsed.comments, source: printed, id }).code, printed);
+    if (!reparsed.errors.length) check(
+      `${ name }/idempotent`,
+      printProgram({
+        program: reparsed.program,
+        comments: reparsed.comments,
+        source: printed,
+        id,
+      }).code,
+      printed,
+    );
     const outputs = [['native', source], ['print', printed]];
     for (const method of ['entry-global', 'usage-global', 'usage-pure']) {
       const input = `${ sourceType === 'script' ? '' : 'export {};' }\n${ source }\n${ method === 'entry-global'
@@ -264,8 +288,11 @@ try {
           code = result?.code ?? code;
           const outputAST = await parse(id, code, { lang, sourceType });
           check(`${ name }/${ method }/${ stage }/parses`, outputAST.errors.length, 0);
-          if (kind === 'phase') checkDeep(`${ name }/${ method }/${ stage }/phases`,
-            JSON.stringify(outputAST.program).match(/"phase":"\w+"/g), JSON.stringify(expected).match(/"phase":"\w+"/g));
+          if (kind === 'phase') checkDeep(
+            `${ name }/${ method }/${ stage }/phases`,
+            JSON.stringify(outputAST.program).match(/"phase":"\w+"/g),
+            JSON.stringify(expected).match(/"phase":"\w+"/g),
+          );
           else if (kind === 'typed') {
             const lowered = await transform('printer.ts', code);
             check(`${ name }/${ method }/${ stage }/lowering`, lowered.errors.length, 0);

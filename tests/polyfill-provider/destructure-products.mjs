@@ -30,7 +30,10 @@ for (const source of ['receiver', '(receiver)', 'box.value']) {
       const dispatch = renderDestructureDispatch(identifier('lookup'), receiver, product);
       const decoy = callExpression(identifier('fallback'), [cloneNode(original)]);
       const value = guarded ? renderInstanceDefaultGuard({
-        assignedRef: identifier('memo'), call: dispatch, defaultValue: decoy, reread: identifier('memo'),
+        assignedRef: identifier('memo'),
+        call: dispatch,
+        defaultValue: decoy,
+        reread: identifier('memo'),
       }) : dispatch;
       const effect = callExpression(identifier('effect'), []);
       const before = JSON.stringify(value);
@@ -91,8 +94,11 @@ runBoth('consumed initializer landing', 'const source = (first(), second(), rece
   check(`${ label }/residual replaces sink`, pattern.sink, null);
   checkDeep(`${ label }/residual keeps every planned effect`, pattern.value.expressions, [first, second, read]);
   const sourcePrefix = land({ effects: null, residualPrefix: true }, { renderMemo: () => null, embed: node => ({ source: node }) });
-  checkDeep(`${ label }/source prefix before host embedding`, sourcePrefix.value.expressions.map(item => item.source),
-    [...parser.collectPaths(program, 'CallExpression').map(item => item.node), read]);
+  checkDeep(
+    `${ label }/source prefix before host embedding`,
+    sourcePrefix.value.expressions.map(item => item.source),
+    [...parser.collectPaths(program, 'CallExpression').map(item => item.node), read],
+  );
   const memo = {};
   const memoValue = identifier('memoValue');
   let rendered = 0;
@@ -144,29 +150,28 @@ runBoth('lifted prefix product', 'const source = [0, first(), box.value, second(
 
 // The completed mirror stays behind its source probe. Both the fallback and the
 // probe keep their own identity, including when a binding embeds non-canonical nodes.
-runBoth('mirror target product', 'const source = [receiver, (effect(), receiver), fallback(), value()];',
-  (parser, program, label) => {
-    const [plain, sequence, keepArm, value] = parser.pickPath(program, 'VariableDeclarator').node.init.elements;
-    for (const probe of [plain, sequence]) for (const embedded of [false, true]) {
-      const seen = [];
-      function embed(node) {
-        seen.push(node);
-        return embedded ? hostSlot(node) : node;
-      }
-      const before = JSON.stringify([probe, keepArm, value]);
-      const rendered = renderMirrorTarget(value, { nullTestOn: probe, keepArm }, embed);
-      check(`${ label }/conditional`, rendered.type, 'ConditionalExpression');
-      check(`${ label }/source null test`, rendered.test.operator, '==');
-      check(`${ label }/probe position`, hostSlotNode(probe === plain ? rendered.test.left : rendered.test.right), probe);
-      check(`${ label }/fallback identity`, hostSlotNode(rendered.consequent), keepArm);
-      check(`${ label }/completed value identity`, hostSlotNode(rendered.alternate), value);
-      checkDeep(`${ label }/embed order`, seen, [probe, keepArm, value]);
-      check(`${ label }/source unchanged`, JSON.stringify([probe, keepArm, value]), before);
-      seen.length = 0;
-      check(`${ label }/unguarded value identity`, hostSlotNode(renderMirrorTarget(value, {}, embed)), value);
-      checkDeep(`${ label }/unguarded embeds only its value`, seen, [value]);
+runBoth('mirror target product', 'const source = [receiver, (effect(), receiver), fallback(), value()];', (parser, program, label) => {
+  const [plain, sequence, keepArm, value] = parser.pickPath(program, 'VariableDeclarator').node.init.elements;
+  for (const probe of [plain, sequence]) for (const embedded of [false, true]) {
+    const seen = [];
+    function embed(node) {
+      seen.push(node);
+      return embedded ? hostSlot(node) : node;
     }
-  });
+    const before = JSON.stringify([probe, keepArm, value]);
+    const rendered = renderMirrorTarget(value, { nullTestOn: probe, keepArm }, embed);
+    check(`${ label }/conditional`, rendered.type, 'ConditionalExpression');
+    check(`${ label }/source null test`, rendered.test.operator, '==');
+    check(`${ label }/probe position`, hostSlotNode(probe === plain ? rendered.test.left : rendered.test.right), probe);
+    check(`${ label }/fallback identity`, hostSlotNode(rendered.consequent), keepArm);
+    check(`${ label }/completed value identity`, hostSlotNode(rendered.alternate), value);
+    checkDeep(`${ label }/embed order`, seen, [probe, keepArm, value]);
+    check(`${ label }/source unchanged`, JSON.stringify([probe, keepArm, value]), before);
+    seen.length = 0;
+    check(`${ label }/unguarded value identity`, hostSlotNode(renderMirrorTarget(value, {}, embed)), value);
+    checkDeep(`${ label }/unguarded embeds only its value`, seen, [value]);
+  }
+});
 
 runBoth('partial writes', '({ x, Map: m, y, Set: s, z } = source);', (parser, program, label) => {
   const { left, right } = parser.pickPath(program, 'AssignmentExpression').node;

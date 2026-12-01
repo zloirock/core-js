@@ -22,8 +22,12 @@ for (const [name, expression, entry, effects = [], prelude = ''] of [
   ['source prefix', '(before(), Number.MAX_SAFE_INTEGER)', 'number/max-safe-integer', ['before']],
   ['object prefix', '(object(), Number).MAX_SAFE_INTEGER', 'number/max-safe-integer', ['object']],
   ['key prefix', "Number[(key(), 'MAX_SAFE_INTEGER')]", 'number/max-safe-integer', ['key']],
-  ['nested prefixes', "(before(), (object(), globalThis[(ctor(), 'Number')])[(key(), 'MAX_SAFE_INTEGER')])",
-    'number/max-safe-integer', ['before', 'object', 'ctor', 'key']],
+  [
+    'nested prefixes',
+    "(before(), (object(), globalThis[(ctor(), 'Number')])[(key(), 'MAX_SAFE_INTEGER')])",
+    'number/max-safe-integer',
+    ['before', 'object', 'ctor', 'key'],
+  ],
   ['realm key keeps its read', "globalThis[(key(), 'self')]", null],
   ['realm under static keeps its read', "globalThis[(key(), 'self')].Number.MAX_SAFE_INTEGER", null],
   ['live optional', 'globalThis.window?.Number.MAX_SAFE_INTEGER', null],
@@ -51,7 +55,8 @@ for (const [name, expression, entry, effects = [], prelude = ''] of [
   check(`${ label }/source preserved`, JSON.stringify(program.node), before);
 });
 
-runBoth('a declined consumer keeps its static receiver live',
+runBoth(
+  'a declined consumer keeps its static receiver live',
   "(before(), (object(), globalThis[(ctor(), 'Number')])[(key(), 'MAX_SAFE_INTEGER')]).toString();",
   (parser, program, label) => {
     const path = parser.pickPath(program, 'MemberExpression', item => item.node.property.name === 'toString');
@@ -62,28 +67,48 @@ runBoth('a declined consumer keeps its static receiver live',
       return meta.kind === 'global' && meta.name === 'Number' ? null : resolvePure(meta);
     }
     const meta = handleMemberExpressionNode({
-      node: path.node, scope: path.scope, path, adapter, handledObjects, suppressProxyGlobals: true,
-      resolveMeta: resolve, resolvePure: resolve, isEntryAvailable: () => true, keptProxyHops: new Set(),
+      node: path.node,
+      scope: path.scope,
+      path,
+      adapter,
+      handledObjects,
+      suppressProxyGlobals: true,
+      resolveMeta: resolve,
+      resolvePure: resolve,
+      isEntryAvailable: () => true,
+      keptProxyHops: new Set(),
     });
     check(`${ label }/consumer`, meta.key, 'toString');
     check(`${ label }/no replacement`, resolve(meta), null);
     check(`${ label }/static value remains visitable`, handledObjects.has(receiver), false);
-  });
+  },
+);
 
-for (const receive of ['.window', '[windowKey]']) runBoth(`retained ${ receive } above a carried alias`,
+for (const receive of ['.window', '[windowKey]']) runBoth(
+  `retained ${ receive } above a carried alias`,
   `let held; const alias = globalThis, windowKey = 'window'; (held = alias).self${ receive }[(tick(), 'declinedSlot')];`,
   (parser, program, label) => {
     const path = parser.pickPath(program, 'MemberExpression', item => unwrapRuntimeExpr(item.node.property)?.type === 'SequenceExpression');
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     const handledObjects = new Set();
-    handleMemberExpressionNode({ node: path.node, scope: path.scope, path, adapter, handledObjects,
-      suppressProxyGlobals: true, resolveMeta: resolvePure, resolvePure });
+    handleMemberExpressionNode({
+      node: path.node,
+      scope: path.scope,
+      path,
+      adapter,
+      handledObjects,
+      suppressProxyGlobals: true,
+      resolveMeta: resolvePure,
+      resolvePure,
+    });
     const receiver = unwrapRuntimeExpr(path.node.object);
     if (receive === '.window') check(`${ label } outer hop is reserved`, handledObjects.has(receiver), true);
     check(`${ label } backed self remains visitable`, handledObjects.has(unwrapRuntimeExpr(receiver.object)), false);
-  });
+  },
+);
 
-runBoth('adopted import does not prove receiver reuse',
+runBoth(
+  'adopted import does not prove receiver reuse',
   'import max from "@core-js/pure/actual/number/max-safe-integer"; const value = max;',
   (parser, program, label) => {
     const path = parser.pickPath(program, 'VariableDeclarator');
@@ -93,10 +118,16 @@ runBoth('adopted import does not prove receiver reuse',
         isOwnPassPureBinding: () => own,
         getPureImport: () => ({ entry: 'number/max-safe-integer' }),
       };
-      check(`${ label }/own pass ${ own }`, isReusableReceiver(path.node.init, {
-        interveningEffects: true, ctx: { path, scope: path.scope, adapter, injectorState },
-      }), own);
+      check(
+        `${ label }/own pass ${ own }`,
+        isReusableReceiver(path.node.init, {
+          interveningEffects: true,
+          ctx: { path, scope: path.scope, adapter, injectorState },
+        }),
+        own,
+      );
     }
-  });
+  },
+);
 
 finish();

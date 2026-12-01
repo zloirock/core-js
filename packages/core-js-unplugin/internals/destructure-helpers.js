@@ -337,10 +337,16 @@ export function drainBodylessAssignment({ hostNode, jobs }, {
   // Native anchoring supplies source slots; the shared order keeps each resulting
   // hop beside its extractions, including a residual that splits into several hops.
   if (bodylessAssign.left.properties.length !== 0) {
-    const anchored = anchorAssignmentResidual(bodylessAssign, jobs,
-      view => reanchorSoleCtorHopResidual(view, { metaPath: jobs[0]?.metaPath ?? null }), surfaceInitInfo);
+    const anchored = anchorAssignmentResidual(
+      bodylessAssign,
+      jobs,
+      view => reanchorSoleCtorHopResidual(view, { metaPath: jobs[0]?.metaPath ?? null }),
+      surfaceInitInfo,
+    );
     const residuals = anchored?.split ? anchored.split.map(({ hop, view }) => ({
-      source: hop, anchored: true, statement: expressionStatement(assignmentExpression('=', view.id, view.init)),
+      source: hop,
+      anchored: true,
+      statement: expressionStatement(assignmentExpression('=', view.id, view.init)),
     })) : [{
       sourceProps: residualSourceProps,
       anchored: !!anchored,
@@ -567,8 +573,10 @@ export function buildInstanceDefaultGuard({ defaultValue, defaultPattern = null,
 
 // the assignment-form twin of the declarator-host alias registrations: the ctor hint /
 // fold source is what lets a later read resolve through the extracted alias
-export function registerAssignmentExtractAlias({ prop, kind, entry, hintName, hostParent, exprStmtPath, metaPath },
-  { adapter, injectorState }) {
+export function registerAssignmentExtractAlias(
+  { prop, kind, entry, hintName, hostParent, exprStmtPath, metaPath },
+  { adapter, injectorState },
+) {
   if (prop.value.type !== 'Identifier') return;
   const localName = propLocalName(prop);
   if (kind === 'global' && hintName) {
@@ -613,7 +621,8 @@ function renderCapturedProbe(plan, ctx) {
     }
   }
   return renderClaimProbe(plan, {
-    injectImport: ctx.injectPureImport, cloneHost: source => duplicateReceiver(source, ctx.injector),
+    injectImport: ctx.injectPureImport,
+    cloneHost: source => duplicateReceiver(source, ctx.injector),
   });
 }
 
@@ -635,8 +644,12 @@ export function planSealedNavProbe(receiver, metaPath, ctx) {
   if (!metaPath || !receiver) return null;
   const read = peelTransparentExpr(receiver)?.type === 'LogicalExpression'
     ? peelTransparentExpr(receiver).left : receiver;
-  return directClaimProbePlan(receiver, meta => ctx.resolvePure(meta, metaPath),
-    { ...nodeSite(read, metaPath), adapter: ctx.adapter }, { preserveRead: true });
+  return directClaimProbePlan(
+    receiver,
+    meta => ctx.resolvePure(meta, metaPath),
+    { ...nodeSite(read, metaPath), adapter: ctx.adapter },
+    { preserveRead: true },
+  );
 }
 
 // Accept a read while its child paths are live, for a queued job or immediate rendering.
@@ -653,8 +666,11 @@ export function renderSealedNavProbe(plan, metaPath, ctx) {
   let node;
   if (plan.kind !== 'passthrough') node = renderCapturedProbe(plan, ctx);
   else {
-    const passthrough = bindSealedPassthrough(plan, ({ name }) => ctx.resolveGlobalPolyfill(name),
-      { ...nodeSite(plan.boundary.inner, metaPath), adapter: ctx.adapter });
+    const passthrough = bindSealedPassthrough(
+      plan,
+      ({ name }) => ctx.resolveGlobalPolyfill(name),
+      { ...nodeSite(plan.boundary.inner, metaPath), adapter: ctx.adapter },
+    );
     node = passthrough && renderPassthroughProbe(passthrough, metaPath, ctx);
   }
   if (node) probeFacts.set(node, plan.residual);
@@ -665,8 +681,12 @@ export function renderSealedNavProbe(plan, metaPath, ctx) {
 // drain time the walk has collapsed the nav, and the guard render spells its own leaf. null
 // where the value cannot be undefined - there is nothing for the read to throw on
 export function planDiscardedInitProbe(initNode, metaPath, ctx, options) {
-  return destructureProbePlan(initNode, meta => ctx.resolvePure(meta, metaPath),
-    { scope: metaPath.scope, adapter: ctx.adapter, path: metaPath }, options);
+  return destructureProbePlan(
+    initNode,
+    meta => ctx.resolvePure(meta, metaPath),
+    { scope: metaPath.scope, adapter: ctx.adapter, path: metaPath },
+    options,
+  );
 }
 
 // Retain native slots before accepting children: a replacement updates the container, not
@@ -675,8 +695,10 @@ export function planDiscardedInitProbe(initNode, metaPath, ctx, options) {
 // Deferred callers register their pristine host facts before accepting this plan.
 export function captureProbePlan(plan, metaPath, ctx) {
   if (!plan) return plan;
-  const remaining = directClaimProbeEffects({ decision: plan, node: null }, harvestDiscardedReceiverSE(plan.source,
-    { ...nodeSite(plan.source, metaPath), adapter: ctx.adapter }));
+  const remaining = directClaimProbeEffects({ decision: plan, node: null }, harvestDiscardedReceiverSE(
+    plan.source,
+    { ...nodeSite(plan.source, metaPath), adapter: ctx.adapter },
+  ));
   const residual = remaining.map(node => ({ node, slot: node && pathOfNode(metaPath, node) }));
   const prefix = plan.prefix ?? [];
   const prefixSlots = prefix.map(node => pathOfNode(metaPath, node));
@@ -711,8 +733,11 @@ export function captureProbePlan(plan, metaPath, ctx) {
   function capture(source) {
     if (!source) return source;
     const sourceSlot = slots[index];
-    const captured = claimProbeSourceSlot(live[index++], meta => ctx.resolvePure(meta, metaPath),
-      { ...nodeSite(source.source, metaPath), adapter: ctx.adapter });
+    const captured = claimProbeSourceSlot(
+      live[index++],
+      meta => ctx.resolvePure(meta, metaPath),
+      { ...nodeSite(source.source, metaPath), adapter: ctx.adapter },
+    );
     for (const node of captured.children) {
       const wholeSource = node === captured.source;
       const slot = wholeSource ? sourceSlot : pathOfNode(metaPath, node);
@@ -770,11 +795,17 @@ export function renderConsumedProbe(plan, key, prop, metaPath, ctx) {
   if (!plan.readsSource && typeof key !== 'string') return null;
   // The alias holder's child slots finish their natural claims before drain. Rebind only
   // source-spelling paths to that live value; the read decision remains the pristine one.
-  const captured = plan.kind === 'alias' ? { ...plan, object: claimProbeSourceSlot(plan.aliasProbe.object,
-    meta => ctx.resolvePure(meta, metaPath), { ...nodeSite(plan.aliasProbe.object, metaPath), adapter: ctx.adapter }) } : plan;
+  const captured = plan.kind === 'alias' ? { ...plan, object: claimProbeSourceSlot(
+    plan.aliasProbe.object,
+    meta => ctx.resolvePure(meta, metaPath),
+    { ...nodeSite(plan.aliasProbe.object, metaPath), adapter: ctx.adapter },
+  ) } : plan;
   const guarded = renderCapturedProbe(captured, ctx);
-  const read = plan.readsSource ? guarded : renderAliasHeldProbeRead({ key, computed: !isValidIdentifierName(key),
-    property: prop?.computed && prop.key?.type === 'Identifier' ? cloneNode(prop.key) : null }, guarded);
+  const read = plan.readsSource ? guarded : renderAliasHeldProbeRead({
+    key,
+    computed: !isValidIdentifierName(key),
+    property: prop?.computed && prop.key?.type === 'Identifier' ? cloneNode(prop.key) : null,
+  }, guarded);
   if (plan.residual) probeFacts.set(read, plan.residual);
   return read;
 }
@@ -1084,7 +1115,10 @@ export function residualKeepsSibling(declarator, declJobs) {
 // value, a nested default the routes have no shape for: those keep the prop verbatim, and the
 // residual reads it natively. `patternLeft` admits a defaulted pattern value on a static leaf
 export function isPlainConsumableProp(prop, {
-  symbolProp = false, ctorPattern = false, patternLeft = false, memberSlot = false,
+  symbolProp = false,
+  ctorPattern = false,
+  patternLeft = false,
+  memberSlot = false,
 } = {}) {
   if (prop.type !== 'Property') return false;
   // a computed key qualifies bare-bound (the meta only exists when the key resolved; an
@@ -1156,8 +1190,10 @@ export function anchorAssignmentResidual(assignment, jobs, reanchor, surfaceInit
 // the flat default's instance synth one level down, through the same ledger
 // ... never over a slot THIS pass minted (`of: _Array$of` inside a rendered mirror): the static
 // mirror hands the leaf below it the ponyfill VALUE, and a second mirror there would dispatch on it
-export function registerHopInstanceSynthSlot({ metaPath, kind, entry, hintName },
-  { adapter, synthLedger, instanceSynthCtx, injectorState }) {
+export function registerHopInstanceSynthSlot(
+  { metaPath, kind, entry, hintName },
+  { adapter, synthLedger, instanceSynthCtx, injectorState },
+) {
   if (kind !== 'instance') return false;
   const innerPattern = metaPath.parentPath;
   // the shared climb admits the host: a default's left or an IIFE parameter, an array wrapper on
@@ -1172,7 +1208,8 @@ export function registerHopInstanceSynthSlot({ metaPath, kind, entry, hintName }
     metaPath,
     entry,
     hintName,
-    synthLedger, ctx: instanceSynthCtx,
+    synthLedger,
+    ctx: instanceSynthCtx,
     receiverPath: slotPath,
     isOwnPassBinding: ownOutputTests(injectorState).isOwnPassBinding,
   });
@@ -1181,7 +1218,13 @@ export function registerHopInstanceSynthSlot({ metaPath, kind, entry, hintName }
 // `receiverPath`: the receiver's own path - the type resolver descends by PATH (an array literal's common
 // element type is a per-element walk), and that is where the receiver's own position lives
 export function registerInstanceSynthSlot({
-  metaPath, entry, hintName, synthLedger, ctx, receiverPath, isOwnPassBinding = null,
+  metaPath,
+  entry,
+  hintName,
+  synthLedger,
+  ctx,
+  receiverPath,
+  isOwnPassBinding = null,
 }) {
   const choice = planDestructureInstanceSynth({
     path: metaPath,
@@ -1200,10 +1243,21 @@ export function registerInstanceSynthSlot({
   if (!pending) {
     const plan = buildPatternRenderPlan(pattern, { scope: metaPath.scope, path: metaPath, adapter: ctx.adapter });
     if (!plan) return false;
-    pending = { plan, receiver, slots: new Map(), metaPath, instanceReceiver: receiver,
-      ...planSynthReceiverActivation({ receiver, entries: plan, ...nodeSite(receiver, metaPath), adapter: ctx.adapter,
-        resolvePure: meta => ctx.resolvePure(meta, metaPath) }),
-      sealedProbePlan: captureSealedNavProbe(receiver, metaPath, ctx) };
+    pending = {
+      plan,
+      receiver,
+      slots: new Map(),
+      metaPath,
+      instanceReceiver: receiver,
+      ...planSynthReceiverActivation({
+        receiver,
+        entries: plan,
+        ...nodeSite(receiver, metaPath),
+        adapter: ctx.adapter,
+        resolvePure: meta => ctx.resolvePure(meta, metaPath),
+      }),
+      sealedProbePlan: captureSealedNavProbe(receiver, metaPath, ctx),
+    };
     synthLedger.set(pattern, pending);
   }
   ctx.skippedNodes.add(receiver);
@@ -1289,8 +1343,10 @@ export function forInitMemoVerdicts(byDeclarator, mintRefName, ctx = null) {
   for (const [declarator, claims] of byDeclarator) {
     const [{ metaPath }] = claims;
     if (forInitNeedsReceiverMemo(declarator, claims, {
-      scope: metaPath?.scope, path: metaPath?.parentPath?.parentPath,
-      adapter: ctx?.adapter, injectorState: ctx?.injectorState,
+      scope: metaPath?.scope,
+      path: metaPath?.parentPath?.parentPath,
+      adapter: ctx?.adapter,
+      injectorState: ctx?.injectorState,
     })) memoRefs.set(declarator, mintRefName());
   }
   return memoRefs;
@@ -1301,7 +1357,8 @@ export function forInitMemoVerdicts(byDeclarator, mintRefName, ctx = null) {
 export function drainBodylessWrapKinds({ kind, kindJobs, hostNode }, { program, consumedAssignmentRemains }) {
   if (kind === 'assign-overwrite' && kindJobs[0]?.bodyless) {
     const overwrites = kindJobs.map(job => expressionStatement(
-      assignmentExpression('=', jobBindingTarget(job), job.value())));
+      assignmentExpression('=', jobBindingTarget(job), job.value()),
+    ));
     // the consumed slot leaves in a bodyless slot too, and a slot left with ONE statement keeps its
     // bare shape - the block is what holds two (the surviving destructure and the dispatch)
     const body = [...consumedAssignmentRemains(kindJobs) ?? [hostNode], ...overwrites];
@@ -1400,8 +1457,10 @@ function bodylessExtractionFollows(job, adapter) {
 // Bodyless siblings use the ordinary initializer obligations. A memo or a live residual
 // already reads its source; a fully consumed source keeps unowned effects before its reads.
 // The native slot joins var declarations or wraps the result only when statements need it.
-export function drainBodylessMultiMemo({ hostNode, declaration, jobs, adapter = null, resolvePure, sourceFacts, probeRenderCtx },
-  { program, mintRefName, removeConsumedProps, markRewrite }) {
+export function drainBodylessMultiMemo(
+  { hostNode, declaration, jobs, adapter = null, resolvePure, sourceFacts, probeRenderCtx },
+  { program, mintRefName, removeConsumedProps, markRewrite },
+) {
   const byDeclarator = new Map();
   for (const job of jobs) {
     if (!byDeclarator.has(job.declarator)) byDeclarator.set(job.declarator, []);
@@ -1428,7 +1487,8 @@ export function drainBodylessMultiMemo({ hostNode, declaration, jobs, adapter = 
     } else if (seqPrefix?.length && !memoRef) {
       const prefix = livePrefixOf(declarator, seqPrefix, frame);
       const placed = planDiscardedInitPlacement(prefix, {
-        readCount: declJobs.length, carrier: product?.receiver === values[0] ? 'receiver' : null,
+        readCount: declJobs.length,
+        carrier: product?.receiver === values[0] ? 'receiver' : null,
       });
       if (placed.placement === 'value') renderDestructurePrefix(values[0], prefix, product.receiver);
       else statements.push(...observablePrefixElements(prefix, frame).map(expressionStatement));
@@ -1658,12 +1718,13 @@ export function joinSeKeySiblingDeclarator({
   if (declJobsHere.some(job => !(job.sentinel && job.seKey && !job.catchBorn && !job.chain?.length))) return false;
   if (declJobsHere.some(job => !job.readsReceiver)) return false;
   const jobs = orderDeclaratorJobs(declJobsHere);
-  statements.push(exportDeclaration(variableDeclaration(hostNode.kind,
+  statements.push(exportDeclaration(variableDeclaration(
+    hostNode.kind,
     // ... and props AFTER the job's own read segment the same way: the source reads them past
     // the extraction, so they follow it in their own declarator (`{ [k]: _unused } = _ref, m =
     // ..., { other } = _ref`)
-    seKeySegmentedDeclarators(declarator, jobs, refName, adapter)),
-  exported));
+    seKeySegmentedDeclarators(declarator, jobs, refName, adapter),
+  ), exported));
   markRewrite();
   return true;
 }
@@ -1686,7 +1747,9 @@ export function orderResidualDeclarators({ declarator, jobs, values }, { removeC
   const split = splitCtorHopResidual(declarator, { surfaceInitInfo, reanchor });
   if (split) {
     residuals.push(...split.map(({ hop, view }) => ({
-      source: hop, anchored: true, item: variableDeclarator(view.id, view.init),
+      source: hop,
+      anchored: true,
+      item: variableDeclarator(view.id, view.init),
     })));
     declarator.id.properties = [];
   } else if (declarator.id.properties.length) {

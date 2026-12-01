@@ -39,8 +39,7 @@ function syntheticSingleScope(names) {
   const pad = Array.from({ length: 100 }, (unused, k) => k).join(', ');
   const parts = [];
   for (let i = 0; i < names; i++) {
-    parts.push(`var v${ i } = [${ i }]; v${ i } = [${ i }, 1]; v${ i }.at(0);`,
-      `function pad${ i }(a) { return [${ pad }].length + a; }`);
+    parts.push(`var v${ i } = [${ i }]; v${ i } = [${ i }, 1]; v${ i }.at(0);`, `function pad${ i }(a) { return [${ pad }].length + a; }`);
   }
   return parts.join('\n');
 }
@@ -180,8 +179,11 @@ function syntheticVarDestructuredGlobals(pairs) {
   const pad = Array.from({ length: 100 }, (unused, k) => k).join(', ');
   const parts = [];
   for (let i = 0; i < pairs; i++) {
-    parts.push(`var { Map: M${ i } } = globalThis;`, `M${ i }.groupBy([${ i }], x => x);`,
-      `function pad${ i }(a) { return [${ pad }].length + a; }`);
+    parts.push(
+      `var { Map: M${ i } } = globalThis;`,
+      `M${ i }.groupBy([${ i }], x => x);`,
+      `function pad${ i }(a) { return [${ pad }].length + a; }`,
+    );
   }
   return parts.join('\n');
 }
@@ -209,13 +211,38 @@ function syntheticArraySlotReads(size) {
 // Repeating one method cannot expose a prune pass that scans the body once per entry. Each read is consumed:
 // a bare `Array.from;` renders to a minted import that performs nothing, and that statement leaves with it
 const STATIC_READS = [
-  'Array.from', 'Array.of', 'Object.assign', 'Object.entries', 'Object.values',
-  'Object.fromEntries', 'Object.hasOwn', 'Object.groupBy', 'Map.groupBy', 'String.raw',
-  'String.fromCodePoint', 'Number.isFinite', 'Number.isInteger', 'Number.isNaN',
-  'Number.isSafeInteger', 'Number.parseFloat', 'Number.parseInt', 'Math.acosh',
-  'Math.asinh', 'Math.atanh', 'Math.cbrt', 'Math.clz32', 'Math.cosh', 'Math.expm1',
-  'Math.fround', 'Math.hypot', 'Math.imul', 'Math.log10', 'Math.log1p', 'Math.log2',
-  'Math.sign', 'Math.sinh',
+  'Array.from',
+  'Array.of',
+  'Object.assign',
+  'Object.entries',
+  'Object.values',
+  'Object.fromEntries',
+  'Object.hasOwn',
+  'Object.groupBy',
+  'Map.groupBy',
+  'String.raw',
+  'String.fromCodePoint',
+  'Number.isFinite',
+  'Number.isInteger',
+  'Number.isNaN',
+  'Number.isSafeInteger',
+  'Number.parseFloat',
+  'Number.parseInt',
+  'Math.acosh',
+  'Math.asinh',
+  'Math.atanh',
+  'Math.cbrt',
+  'Math.clz32',
+  'Math.cosh',
+  'Math.expm1',
+  'Math.fround',
+  'Math.hypot',
+  'Math.imul',
+  'Math.log10',
+  'Math.log1p',
+  'Math.log2',
+  'Math.sign',
+  'Math.sinh',
 ];
 function syntheticImportWidth(width) {
   return Array.from({ length: 4096 }, (unused, index) => `sink(${ STATIC_READS[index % width] });`).join('\n');
@@ -277,8 +304,7 @@ function syntheticDirectiveDense(optOuts) {
 function syntheticSharedParamWrites(installers) {
   const parts = [];
   for (let i = 0; i < installers; i++) {
-    parts.push(`function install${ i }(t, v) { t.k${ i } = v; }`,
-      `install${ i }(box${ i }, ${ i });`, `Map.groupBy([${ i }], x => x);`);
+    parts.push(`function install${ i }(t, v) { t.k${ i } = v; }`, `install${ i }(box${ i }, ${ i });`, `Map.groupBy([${ i }], x => x);`);
   }
   return parts.join('\n');
 }
@@ -306,8 +332,10 @@ function syntheticNamesakeWrites(functions) {
 function syntheticNamesakeMethods(classes) {
   const parts = [];
   for (let i = 0; i < classes; i++) {
-    parts.push(`class C${ i } { set(v) { this.v = v; return this; } put(t) { t.v = this.v; return t; } }`,
-      `new C${ i }().set(${ i }).put({ v: Map });`);
+    parts.push(
+      `class C${ i } { set(v) { this.v = v; return this; } put(t) { t.v = this.v; return t; } }`,
+      `new C${ i }().set(${ i }).put({ v: Map });`,
+    );
   }
   parts.push('Array.from([1]);');
   return parts.join('\n');
@@ -419,16 +447,21 @@ function syntheticFactoryPatterns(calls) {
 // literal: what it returns to every call is read once, never once per call - pushed per call, the
 // values every caller's arguments hold are walked again for each of them
 function syntheticSharedReturnHandouts(calls) {
-  return ['const kept = []; function keep(value) { kept.push(value); }',
+  return [
+    'const kept = []; function keep(value) { kept.push(value); }',
     'function interop(object) { return object && object.__esModule ? object : { default: object }; }',
-    syntheticLines(calls, i => `const m${ i } = interop({ default: Map }); keep(m${ i }.default);`)].join('\n');
+    syntheticLines(calls, i => `const m${ i } = interop({ default: Map }); keep(m${ i }.default);`),
+  ].join('\n');
 }
 
 // Parameterless writers share one return fold; an opaque candidate rejects the whole call set.
 function syntheticWrittenFunctionReturns(count, opaque = false) {
-  return ['const box = {};', syntheticLines(count, i => `box.fn = () => [${ i }];`),
+  return [
+    'const box = {};',
+    syntheticLines(count, i => `box.fn = () => [${ i }];`),
     opaque ? 'box.fn = foreign;' : '',
-    syntheticLines(count, i => `box.fn().at(${ i });`)].join('\n');
+    syntheticLines(count, i => `box.fn().at(${ i });`),
+  ].join('\n');
 }
 
 // Every reference to one object-literal binding types through its single initializer: walking the
@@ -506,8 +539,13 @@ async function packageModules(...directories) {
 }
 
 // the view-independent CodeMirror stack: editor state plus the Lezer runtime and one grammar
-const CODEMIRROR_DIRECTORIES = ['@codemirror/state/dist', '@lezer/common/dist', '@lezer/lr/dist',
-  '@lezer/highlight/dist', '@lezer/javascript/dist'];
+const CODEMIRROR_DIRECTORIES = [
+  '@codemirror/state/dist',
+  '@lezer/common/dist',
+  '@lezer/lr/dist',
+  '@lezer/highlight/dist',
+  '@lezer/javascript/dist',
+];
 
 // bounds are per (mode, emitter) - a case runs in exactly the modes they name - set at ~3x the measured wall
 // time of a healthy run on the reference machine, rounded UP to a whole second (re-derive the same way after
@@ -520,173 +558,239 @@ const CODEMIRROR_DIRECTORIES = ['@codemirror/state/dist', '@lezer/common/dist', 
 // and so further inside the bound
 const CASES = [
   ...['three.core.js', 'three.module.js'].map(file => ({
-    name: `entry-global ${ file }`, source: async () => `import 'core-js/actual';\n${ await threeFile(`build/${ file }`) }`,
+    name: `entry-global ${ file }`,
+    source: async () => `import 'core-js/actual';\n${ await threeFile(`build/${ file }`) }`,
     bounds: { 'entry-global': { babel: 1, unplugin: 1 } },
   })),
-  { name: 'rxjs pre+post, shared snapshot lifecycle', source: () => packageModules('rxjs/dist/esm'),
-    emitters: ['unplugin'], phase: 'pre+post', injections: { 'usage-global': 65, 'usage-pure': 47 },
-    bounds: { 'usage-global': { unplugin: 2 }, 'usage-pure': { unplugin: 2 } } },
+  {
+    name: 'rxjs pre+post, shared snapshot lifecycle',
+    source: () => packageModules('rxjs/dist/esm'),
+    emitters: ['unplugin'],
+    phase: 'pre+post',
+    injections: { 'usage-global': 65, 'usage-pure': 47 },
+    bounds: { 'usage-global': { unplugin: 2 }, 'usage-pure': { unplugin: 2 } },
+  },
   { name: 'three.core.js', source: () => threeFile('build/three.core.js'), bounds: {
-    'usage-global': { babel: 4, unplugin: 3 }, 'usage-pure': { babel: 4, unplugin: 4 },
+    'usage-global': { babel: 4, unplugin: 3 },
+    'usage-pure': { babel: 4, unplugin: 4 },
   } },
   { name: 'three.module.js', source: () => threeFile('build/three.module.js'), bounds: {
-    'usage-global': { babel: 2, unplugin: 2 }, 'usage-pure': { babel: 2, unplugin: 2 },
+    'usage-global': { babel: 2, unplugin: 2 },
+    'usage-pure': { babel: 2, unplugin: 2 },
   } },
   // generated decoder code stresses nested control flow, parameter reads and member analysis
-  { name: 'draco_decoder.js, generated decoder',
+  {
+    name: 'draco_decoder.js, generated decoder',
     source: () => threeFile('examples/jsm/libs/draco/draco_decoder.js'),
-    bounds: { 'usage-global': { babel: 7, unplugin: 7 }, 'usage-pure': { babel: 8, unplugin: 8 } } },
+    bounds: { 'usage-global': { babel: 7, unplugin: 7 }, 'usage-pure': { babel: 8, unplugin: 8 } },
+  },
   { name: 'vue runtime-core, container-dense bundle', source: () => vueRuntimeCore(), bounds: {
-    'usage-global': { babel: 2, unplugin: 2 }, 'usage-pure': { babel: 2, unplugin: 2 },
+    'usage-global': { babel: 2, unplugin: 2 },
+    'usage-pure': { babel: 2, unplugin: 2 },
   } },
   ...APPLICATIONS.flatMap(application => [
     { ...application, source: () => applicationSource(application), bounds: {
-      'usage-global': { babel: 1, unplugin: 1 }, 'usage-pure': { babel: 1, unplugin: 1 },
+      'usage-global': { babel: 1, unplugin: 1 },
+      'usage-pure': { babel: 1, unplugin: 1 },
     } },
-    { ...application, name: `${ application.name }, pre+lowering+post`, source: () => applicationSource(application),
-      emitters: ['unplugin'], phase: 'pre+post', lowering: true,
-      bounds: { 'usage-global': { unplugin: 1 }, 'usage-pure': { unplugin: 1 } } },
+    {
+      ...application,
+      name: `${ application.name }, pre+lowering+post`,
+      source: () => applicationSource(application),
+      emitters: ['unplugin'],
+      phase: 'pre+post',
+      lowering: true,
+      bounds: { 'usage-global': { unplugin: 1 }, 'usage-pure': { unplugin: 1 } },
+    },
   ]),
   // Use the browser entry: the Node entry only exports `global` and exercises no realm guards.
-  { name: 'browser realm libraries, global guards and aliases',
+  {
+    name: 'browser realm libraries, global guards and aliases',
     source: () => Promise.all(['whatwg-fetch/fetch.js', 'es6-promise/dist/es6-promise.js', 'globalthis/implementation.browser.js']
       .map(file => readFile(join(HERE, 'node_modules', file), 'utf8'))),
-    injections: 3, bounds: {
-      'usage-global': { babel: 1, unplugin: 1 }, 'usage-pure': { babel: 1, unplugin: 1 },
-    } },
+    injections: 3,
+    bounds: {
+      'usage-global': { babel: 1, unplugin: 1 },
+      'usage-pure': { babel: 1, unplugin: 1 },
+    },
+  },
   { name: 'synthetic wide container patterns, 256 slots in 8 scopes', source: () => syntheticWideContainerPatterns(256, 8), bounds: {
-    'usage-global': { babel: 1, unplugin: 1 }, 'usage-pure': { babel: 1, unplugin: 1 },
+    'usage-global': { babel: 1, unplugin: 1 },
+    'usage-pure': { babel: 1, unplugin: 1 },
   } },
   // keep both Babel codegen paths covered independently of the calibrated source size
   { name: 'synthetic single-scope, 550 reassigned names, compact Babel', source: () => syntheticSingleScope(550), compact: true, bounds: {
-    'usage-global': { babel: 1, unplugin: 1 }, 'usage-pure': { babel: 1, unplugin: 1 },
+    'usage-global': { babel: 1, unplugin: 1 },
+    'usage-pure': { babel: 1, unplugin: 1 },
   } },
   { name: 'synthetic single-scope, 640 reassigned names', source: () => syntheticSingleScope(640), bounds: {
-    'usage-global': { babel: 1, unplugin: 1 }, 'usage-pure': { babel: 1, unplugin: 1 },
+    'usage-global': { babel: 1, unplugin: 1 },
+    'usage-pure': { babel: 1, unplugin: 1 },
   } },
   { name: 'synthetic shared-param writes, 1200 installers', source: () => syntheticSharedParamWrites(1200), bounds: {
-    'usage-global': { babel: 1, unplugin: 1 }, 'usage-pure': { babel: 1, unplugin: 1 },
+    'usage-global': { babel: 1, unplugin: 1 },
+    'usage-pure': { babel: 1, unplugin: 1 },
   } },
   { name: 'synthetic local reader, 1600 parameters and calls', source: () => syntheticLocalArgumentReader(1600), bounds: {
-    'usage-global': { babel: 1, unplugin: 1 }, 'usage-pure': { babel: 1, unplugin: 1 },
+    'usage-global': { babel: 1, unplugin: 1 },
+    'usage-pure': { babel: 1, unplugin: 1 },
   } },
   { name: 'synthetic written function returns, 1000 writes and calls', source: () => syntheticWrittenFunctionReturns(1000), bounds: {
-    'usage-global': { babel: 1, unplugin: 1 }, 'usage-pure': { babel: 1, unplugin: 1 },
+    'usage-global': { babel: 1, unplugin: 1 },
+    'usage-pure': { babel: 1, unplugin: 1 },
   } },
   { name: 'synthetic opaque function returns, 1000 writes and calls', source: () => syntheticWrittenFunctionReturns(1000, true), bounds: {
-    'usage-global': { babel: 1, unplugin: 1 }, 'usage-pure': { babel: 1, unplugin: 1 },
+    'usage-global': { babel: 1, unplugin: 1 },
+    'usage-pure': { babel: 1, unplugin: 1 },
   } },
   { name: 'synthetic returned container writes, 3000 slots', source: () => syntheticReturnedContainerWrites(3000), bounds: {
-    'usage-global': { babel: 1, unplugin: 1 }, 'usage-pure': { babel: 1, unplugin: 1 },
+    'usage-global': { babel: 1, unplugin: 1 },
+    'usage-pure': { babel: 1, unplugin: 1 },
   } },
   { name: 'synthetic namesake writes, 750 functions', source: () => syntheticNamesakeWrites(750), bounds: {
-    'usage-global': { babel: 1, unplugin: 1 }, 'usage-pure': { babel: 1, unplugin: 1 },
+    'usage-global': { babel: 1, unplugin: 1 },
+    'usage-pure': { babel: 1, unplugin: 1 },
   } },
   { name: 'synthetic namesake methods, 1300 classes', source: () => syntheticNamesakeMethods(1300), bounds: {
-    'usage-global': { babel: 1, unplugin: 1 }, 'usage-pure': { babel: 1, unplugin: 1 },
+    'usage-global': { babel: 1, unplugin: 1 },
+    'usage-pure': { babel: 1, unplugin: 1 },
   } },
   { name: 'synthetic selection chains, 1000 links each', source: () => syntheticSelectionChains(1000), bounds: {
-    'usage-global': { babel: 1, unplugin: 1 }, 'usage-pure': { babel: 1, unplugin: 1 },
+    'usage-global': { babel: 1, unplugin: 1 },
+    'usage-pure': { babel: 1, unplugin: 1 },
   } },
   { name: 'synthetic namesake member paths, 500 functions of each spelling', source: () => syntheticNamesakePaths(500), bounds: {
-    'usage-global': { babel: 1, unplugin: 1 }, 'usage-pure': { babel: 1, unplugin: 1 },
+    'usage-global': { babel: 1, unplugin: 1 },
+    'usage-pure': { babel: 1, unplugin: 1 },
   } },
   { name: 'synthetic hub ties, 1000 aliases', source: () => syntheticHubTies(1000), bounds: {
-    'usage-global': { babel: 1, unplugin: 1 }, 'usage-pure': { babel: 1, unplugin: 1 },
+    'usage-global': { babel: 1, unplugin: 1 },
+    'usage-pure': { babel: 1, unplugin: 1 },
   } },
   { name: 'synthetic written slot reads, 1000 slots', source: () => syntheticWrittenSlotReads(1000), bounds: {
-    'usage-global': { babel: 1, unplugin: 1 }, 'usage-pure': { babel: 2, unplugin: 2 },
+    'usage-global': { babel: 1, unplugin: 1 },
+    'usage-pure': { babel: 2, unplugin: 2 },
   } },
   { name: 'synthetic decided selections, 2000 of each spelling', source: () => syntheticDecidedSelections(2000), bounds: {
-    'usage-global': { babel: 3, unplugin: 2 }, 'usage-pure': { babel: 3, unplugin: 2 },
+    'usage-global': { babel: 3, unplugin: 2 },
+    'usage-pure': { babel: 3, unplugin: 2 },
   } },
   { name: 'synthetic unknown-key writes, 2000 pending chains', source: () => syntheticUnknownKeyWrites(2000), bounds: {
-    'usage-global': { babel: 1, unplugin: 1 }, 'usage-pure': { babel: 1, unplugin: 1 },
+    'usage-global': { babel: 1, unplugin: 1 },
+    'usage-pure': { babel: 1, unplugin: 1 },
   } },
   { name: 'synthetic aliased slot writes, 800 aliases', source: () => syntheticAliasedSlotWrites(800), bounds: {
-    'usage-global': { babel: 1, unplugin: 1 }, 'usage-pure': { babel: 1, unplugin: 1 },
+    'usage-global': { babel: 1, unplugin: 1 },
+    'usage-pure': { babel: 1, unplugin: 1 },
   } },
   { name: 'synthetic factory patterns, 1900 calls', source: () => syntheticFactoryPatterns(1900), bounds: {
-    'usage-global': { babel: 2, unplugin: 1 }, 'usage-pure': { babel: 1, unplugin: 1 },
+    'usage-global': { babel: 2, unplugin: 1 },
+    'usage-pure': { babel: 1, unplugin: 1 },
   } },
   { name: 'synthetic shared return handouts, 4000 calls', source: () => syntheticSharedReturnHandouts(4000), bounds: {
-    'usage-global': { babel: 2, unplugin: 2 }, 'usage-pure': { babel: 2, unplugin: 2 },
+    'usage-global': { babel: 2, unplugin: 2 },
+    'usage-pure': { babel: 2, unplugin: 2 },
   } },
   { name: 'synthetic literal stores, 4000 calls', source: () => syntheticLiteralStores(4000), bounds: {
-    'usage-global': { babel: 1, unplugin: 1 }, 'usage-pure': { babel: 1, unplugin: 1 },
+    'usage-global': { babel: 1, unplugin: 1 },
+    'usage-pure': { babel: 1, unplugin: 1 },
   } },
   { name: 'synthetic shared-param calls, 6500 calls', source: () => syntheticSharedParamCalls(6500), bounds: {
-    'usage-global': { babel: 1, unplugin: 1 }, 'usage-pure': { babel: 2, unplugin: 2 },
+    'usage-global': { babel: 1, unplugin: 1 },
+    'usage-pure': { babel: 2, unplugin: 2 },
   } },
   { name: 'synthetic shared container names, 1300 functions', source: () => syntheticSharedContainerNames(1300), bounds: {
-    'usage-global': { babel: 1, unplugin: 1 }, 'usage-pure': { babel: 2, unplugin: 2 },
+    'usage-global': { babel: 1, unplugin: 1 },
+    'usage-pure': { babel: 2, unplugin: 2 },
   } },
   { name: 'synthetic namespace parameter, 1200 reads and callers', source: () => syntheticNamespaceParameterReads(1200), bounds: {
-    'usage-global': { babel: 1, unplugin: 1 }, 'usage-pure': { babel: 1, unplugin: 1 },
+    'usage-global': { babel: 1, unplugin: 1 },
+    'usage-pure': { babel: 1, unplugin: 1 },
   } },
   { name: 'synthetic call-dense top level, 2700 sites', source: () => syntheticCallDenseTopLevel(2700), bounds: {
-    'usage-global': { babel: 1, unplugin: 1 }, 'usage-pure': { babel: 2, unplugin: 2 },
+    'usage-global': { babel: 1, unplugin: 1 },
+    'usage-pure': { babel: 2, unplugin: 2 },
   } },
   { name: 'synthetic directive-dense, 3600 opt-outs', source: () => syntheticDirectiveDense(3600), bounds: {
-    'usage-global': { babel: 1, unplugin: 1 }, 'usage-pure': { babel: 2, unplugin: 1 },
+    'usage-global': { babel: 1, unplugin: 1 },
+    'usage-pure': { babel: 2, unplugin: 1 },
   } },
   { name: 'synthetic lagged aliases, 700 names', source: () => syntheticLaggedAliases(700), bounds: {
-    'usage-global': { babel: 1, unplugin: 1 }, 'usage-pure': { babel: 1, unplugin: 1 },
+    'usage-global': { babel: 1, unplugin: 1 },
+    'usage-pure': { babel: 1, unplugin: 1 },
   } },
   { name: 'synthetic guard-dense, 1500 names', source: () => syntheticGuardDense(1500), bounds: {
-    'usage-global': { babel: 1, unplugin: 1 }, 'usage-pure': { babel: 1, unplugin: 1 },
+    'usage-global': { babel: 1, unplugin: 1 },
+    'usage-pure': { babel: 1, unplugin: 1 },
   } },
   { name: 'synthetic write-dense binding, 900 uses of 64 writes', source: () => syntheticWriteDenseBinding(900, 64), bounds: {
-    'usage-global': { babel: 1, unplugin: 1 }, 'usage-pure': { babel: 1, unplugin: 1 },
+    'usage-global': { babel: 1, unplugin: 1 },
+    'usage-pure': { babel: 1, unplugin: 1 },
   } },
   { name: 'synthetic binding written past the write ceiling, 900 writes and reads', source: () => syntheticWrittenPastTheCeiling(900), bounds: {
-    'usage-global': { babel: 1, unplugin: 1 }, 'usage-pure': { babel: 1, unplugin: 1 },
+    'usage-global': { babel: 1, unplugin: 1 },
+    'usage-pure': { babel: 1, unplugin: 1 },
   } },
   { name: 'synthetic guarded accumulators, 16 over 192 blocks', source: () => syntheticGuardedAccumulators(16, 192), bounds: {
-    'usage-global': { babel: 1, unplugin: 1 }, 'usage-pure': { babel: 1, unplugin: 1 },
+    'usage-global': { babel: 1, unplugin: 1 },
+    'usage-pure': { babel: 1, unplugin: 1 },
   } },
   { name: 'synthetic copied accumulators, 8 over 32 blocks', source: () => syntheticCopiedAccumulators(8, 32), bounds: {
-    'usage-global': { babel: 1, unplugin: 1 }, 'usage-pure': { babel: 1, unplugin: 1 },
+    'usage-global': { babel: 1, unplugin: 1 },
+    'usage-pure': { babel: 1, unplugin: 1 },
   } },
   { name: 'synthetic constructor ring, 8 over 40 blocks', source: () => syntheticConstructorRing(8, 40), bounds: {
-    'usage-global': { babel: 1, unplugin: 1 }, 'usage-pure': { babel: 1, unplugin: 1 },
+    'usage-global': { babel: 1, unplugin: 1 },
+    'usage-pure': { babel: 1, unplugin: 1 },
   } },
   { name: 'synthetic discriminant-dense, 1600 names', source: () => syntheticDiscriminantDense(1600), ts: true, bounds: {
-    'usage-global': { babel: 1, unplugin: 1 }, 'usage-pure': { babel: 2, unplugin: 1 },
+    'usage-global': { babel: 1, unplugin: 1 },
+    'usage-pure': { babel: 2, unplugin: 1 },
   } },
   { name: 'synthetic member-dense class, 1200 members', source: () => syntheticMemberDenseClass(1200), bounds: {
-    'usage-global': { babel: 1, unplugin: 1 }, 'usage-pure': { babel: 2, unplugin: 2 },
+    'usage-global': { babel: 1, unplugin: 1 },
+    'usage-pure': { babel: 2, unplugin: 2 },
   } },
   // stays under the 500kb codegen-deopt threshold, so the normal babel print path is the one measured
   { name: 'synthetic var-destructured globals, 800 pairs', source: () => syntheticVarDestructuredGlobals(800), bounds: {
-    'usage-global': { babel: 2, unplugin: 1 }, 'usage-pure': { babel: 2, unplugin: 2 },
+    'usage-global': { babel: 2, unplugin: 1 },
+    'usage-pure': { babel: 2, unplugin: 2 },
   } },
   ...[64, 128].map(depth => ({ name: `synthetic proxy depth ${ depth }, 120 reads`, source: () => syntheticDeepProxyReads(depth, 120), bounds: {
-    'usage-global': { babel: 1, unplugin: 1 }, 'usage-pure': { babel: 1, unplugin: 1 },
+    'usage-global': { babel: 1, unplugin: 1 },
+    'usage-pure': { babel: 1, unplugin: 1 },
   } })),
   { name: 'synthetic parameter body and callers, 400 each', source: () => syntheticParameterBodyCalls(400), bounds: {
-    'usage-global': { babel: 1, unplugin: 1 }, 'usage-pure': { babel: 1, unplugin: 1 },
+    'usage-global': { babel: 1, unplugin: 1 },
+    'usage-pure': { babel: 1, unplugin: 1 },
   } },
   { name: 'synthetic positional array reads, 1200 references', source: () => syntheticArraySlotReads(1200), bounds: {
-    'usage-global': { babel: 1, unplugin: 1 }, 'usage-pure': { babel: 1, unplugin: 1 },
+    'usage-global': { babel: 1, unplugin: 1 },
+    'usage-pure': { babel: 1, unplugin: 1 },
   } },
   ...[8, 32].map(width => ({
-    name: `synthetic import width ${ width }, 4096 reads`, source: () => syntheticImportWidth(width), entries: width - 1,
+    name: `synthetic import width ${ width }, 4096 reads`,
+    source: () => syntheticImportWidth(width),
+    entries: width - 1,
     bounds: { 'usage-global': { babel: 1, unplugin: 1 }, 'usage-pure': { babel: 1, unplugin: 1 } },
   })),
   ...[32, 128].map(width => ({ name: `synthetic union width ${ width }, 200 reads`, source: () => syntheticUnionWidth(width), ts: true, bounds: {
-    'usage-global': { babel: 1, unplugin: 1 }, 'usage-pure': { babel: 1, unplugin: 1 },
+    'usage-global': { babel: 1, unplugin: 1 },
+    'usage-pure': { babel: 1, unplugin: 1 },
   } })),
   { name: 'synthetic unique type aliases, 2000 names', source: () => syntheticUniqueTypeAliases(2000), ts: true, bounds: {
-    'usage-global': { babel: 1, unplugin: 1 }, 'usage-pure': { babel: 1, unplugin: 1 },
+    'usage-global': { babel: 1, unplugin: 1 },
+    'usage-pure': { babel: 1, unplugin: 1 },
   } },
   // per-call axis, two granularities: rxjs spreads 233kb over ~210 tiny modules so call overhead
   // dominates, the codemirror set puts 402kb in 6 mid-sized ones so per-file work and bytes both show
   { name: 'rxjs esm, tiny modules', source: () => packageModules('rxjs/dist/esm'), injections: { 'usage-global': 65, 'usage-pure': 47 }, bounds: {
-    'usage-global': { babel: 1, unplugin: 1 }, 'usage-pure': { babel: 1, unplugin: 1 },
+    'usage-global': { babel: 1, unplugin: 1 },
+    'usage-pure': { babel: 1, unplugin: 1 },
   } },
   { name: 'codemirror + lezer, mid-sized modules', source: () => packageModules(...CODEMIRROR_DIRECTORIES), injections: 4, bounds: {
-    'usage-global': { babel: 2, unplugin: 2 }, 'usage-pure': { babel: 2, unplugin: 2 },
+    'usage-global': { babel: 2, unplugin: 2 },
+    'usage-pure': { babel: 2, unplugin: 2 },
   } },
   // two opaque member arguments used to branch recursively through the same wildcard write
   // these tiny inputs discriminate exponential work; push also proves detection stayed live
@@ -711,8 +815,14 @@ function emittedSources(code) {
 // One instance per lane, as in a bundler. Both emitters keep their option identity across
 // modules and samples, so the per-call cases exercise their cross-file caches too.
 function createTransform(emitter, mode, {
-  ts = false, jsx = false, decorators = false, tsconfigRaw,
-  filename = ts ? 'input.ts' : 'input.mjs', phase = 'pre', compact = 'auto', lowering = false,
+  ts = false,
+  jsx = false,
+  decorators = false,
+  tsconfigRaw,
+  filename = ts ? 'input.ts' : 'input.mjs',
+  phase = 'pre',
+  compact = 'auto',
+  lowering = false,
 }) {
   const options = { method: mode, version: '4.0', targets: { ie: 11 } };
   if (lowering && (emitter !== 'unplugin' || phase !== 'pre+post')) {
@@ -725,7 +835,9 @@ function createTransform(emitter, mode, {
       compact,
       sourceType: 'module',
       parserOpts: ts || jsx || decorators ? { plugins: [
-        ...decorators ? ['decorators-legacy'] : [], ...ts ? ['typescript'] : [], ...jsx ? ['jsx'] : [],
+        ...decorators ? ['decorators-legacy'] : [],
+        ...ts ? ['typescript'] : [],
+        ...jsx ? ['jsx'] : [],
       ] } : undefined,
       configFile: false,
       babelrc: false,
@@ -740,7 +852,10 @@ function createTransform(emitter, mode, {
     const code = transformStage(stages[0], source);
     const lowered = await lower(code, {
       loader: ts ? jsx ? 'tsx' : 'ts' : jsx ? 'jsx' : 'js',
-      target: 'es2018', format: 'esm', sourcefile: filename, tsconfigRaw,
+      target: 'es2018',
+      format: 'esm',
+      sourcefile: filename,
+      tsconfigRaw,
     });
     return transformStage(stages[1], lowered.code);
   };
@@ -760,7 +875,12 @@ let failed = 0;
 for (const {
   name,
   source,
-  ts, jsx, decorators, tsconfigRaw, filename, lowering,
+  ts,
+  jsx,
+  decorators,
+  tsconfigRaw,
+  filename,
+  lowering,
   injections = 1,
   entries = 0,
   bounds,

@@ -60,8 +60,11 @@ const VALID_TYPES = new Set([
 // can be older than the source it came from - and every check below would then be describing a
 // past version of the contract while reporting success. the writer only writes what this builder
 // returns, so calling it here is the whole comparison
-deepEqual(knownBuiltInReturnTypes, buildReturnTypesArtifact(),
-  'the generated artifact is what the source builds - rebuild it with `npm run prepare`');
+deepEqual(
+  knownBuiltInReturnTypes,
+  buildReturnTypesArtifact(),
+  'the generated artifact is what the source builds - rebuild it with `npm run prepare`',
+);
 
 // the resolution directives, ONE family: `inherit` names the receiver's own inner, the `argument`
 // trio names the call's. a directive carries no inner of its own and may sit wherever a type name
@@ -194,8 +197,10 @@ function checkArgumentQualifiers(label, kind, hint) {
 
 throws(() => checkArgumentQualifiers('probe', 'instanceMethods', { type: 'number', mutatesArgument: [0] }), /outside the static lane/);
 throws(() => checkArgumentQualifiers('probe', 'globalMethods', { type: 'boolean', inert: true }), /outside the static lane/);
-throws(() => checkArgumentQualifiers('probe', 'staticMethods', { type: 'Promise', resolved: 'argument-return', inert: true }),
-  /an inert method runs a callback/);
+throws(
+  () => checkArgumentQualifiers('probe', 'staticMethods', { type: 'Promise', resolved: 'argument-return', inert: true }),
+  /an inert method runs a callback/,
+);
 checkArgumentQualifiers('control', 'staticMethods', { type: 'boolean', mutatesArgument: [0, 3], exposesArgument: [2] });
 checkArgumentQualifiers('control', 'staticMethods', { type: 'argument', exposesArgument: [1], inert: true });
 
@@ -272,10 +277,14 @@ deepEqual(knownBuiltInReturnTypes.staticMethods.Reflect.ownKeys, {
   inert: true,
 });
 // Array.fromAsync maps its elements when called with a mapper. Promise.all always awaits its inputs.
-deepEqual(knownBuiltInReturnTypes.staticMethods.Promise.all,
-  { type: 'Promise', resolved: { type: 'Array', element: 'argument-element' }, usesReceiver: true });
-deepEqual(knownBuiltInReturnTypes.staticMethods.Array.fromAsync,
-  { type: 'Promise', resolved: { type: 'Array', element: 'mapped-element' }, exposesArgument: [2], usesReceiver: true });
+deepEqual(
+  knownBuiltInReturnTypes.staticMethods.Promise.all,
+  { type: 'Promise', resolved: { type: 'Array', element: 'argument-element' }, usesReceiver: true },
+);
+deepEqual(
+  knownBuiltInReturnTypes.staticMethods.Array.fromAsync,
+  { type: 'Promise', resolved: { type: 'Array', element: 'mapped-element' }, exposesArgument: [2], usesReceiver: true },
+);
 deepEqual(knownBuiltInReturnTypes.staticMethods.Promise.resolve, { type: 'Promise', resolved: 'argument', usesReceiver: true });
 deepEqual(knownBuiltInReturnTypes.staticMethods.Promise.race, { type: 'Promise', resolved: 'argument-element', usesReceiver: true });
 deepEqual(knownBuiltInReturnTypes.staticMethods.Promise.try, { type: 'Promise', resolved: 'argument-return', usesReceiver: true });
@@ -310,10 +319,11 @@ for (const [label, table] of [
   throws(() => normalizeConstructors(table), /unknown constructor key/, `${ label } is refused`);
 }
 deepEqual(normalizeConstructors({ Map: 'Map' }), { Map: { new: { type: 'Map' }, call: { type: 'Map' } } });
-deepEqual(normalizeConstructors({ Object: { new: null, call: null } }),
-  { Object: { new: { type: null }, call: { type: null } } });
-deepEqual(normalizeConstructors({ Boolean: { new: 'Boolean', call: 'boolean' } }),
-  { Boolean: { new: { type: 'Boolean' }, call: { type: 'boolean' } } });
+deepEqual(normalizeConstructors({ Object: { new: null, call: null } }), { Object: { new: { type: null }, call: { type: null } } });
+deepEqual(
+  normalizeConstructors({ Boolean: { new: 'Boolean', call: 'boolean' } }),
+  { Boolean: { new: { type: 'Boolean' }, call: { type: 'boolean' } } },
+);
 
 // a name the vocabulary does not carry is a TYPE name, and an unknown one is rejected - this is
 // what a gate holding its own copy of the list cannot say
@@ -404,8 +414,7 @@ deepEqual(knownBuiltInReturnTypes.staticMethods.Promise.allSettled, { type: 'Pro
 // 'inherit' does not occur - every element-returning method admits undefined per spec
 deepEqual(knownBuiltInReturnTypes.instanceMethods.Array.at, { type: 'inherit', nullable: true });
 // nullable typed hint (spec return admits undefined / null)
-deepEqual(knownBuiltInReturnTypes.staticMethods.Object.getOwnPropertyDescriptor,
-  { type: 'Object', nullable: true, exposesArgument: [0] });
+deepEqual(knownBuiltInReturnTypes.staticMethods.Object.getOwnPropertyDescriptor, { type: 'Object', nullable: true, exposesArgument: [0] });
 deepEqual(knownBuiltInReturnTypes.instanceProperties.Element.firstElementChild, { type: 'Element', nullable: true });
 // 'inherit' directive
 deepEqual(knownBuiltInReturnTypes.instanceMethods.Array.filter, { type: 'Array', element: 'inherit', callbackReceiverArgument: 2 });
@@ -444,12 +453,22 @@ function flaggedMutators(className) {
   return Object.entries(knownBuiltInReturnTypes.instanceMethods[className])
     .filter(([, hint]) => hint.mutatesElements).map(([name]) => name).sort();
 }
-deepEqual(flaggedMutators('Array'),
-  ['copyWithin', 'fill', 'pop', 'push', 'reverse', 'shift', 'sort', 'splice', 'unshift']);
+deepEqual(flaggedMutators('Array'), ['copyWithin', 'fill', 'pop', 'push', 'reverse', 'shift', 'sort', 'splice', 'unshift']);
 deepEqual(flaggedMutators('TypedArray'), ['copyWithin', 'fill', 'reverse', 'set', 'sort']);
 const { instanceMethods } = knownBuiltInReturnTypes;
 const arrayCallbacks = [
-  'every', 'filter', 'find', 'findIndex', 'findLast', 'findLastIndex', 'flatMap', 'forEach', 'map', 'reduce', 'reduceRight', 'some',
+  'every',
+  'filter',
+  'find',
+  'findIndex',
+  'findLast',
+  'findLastIndex',
+  'flatMap',
+  'forEach',
+  'map',
+  'reduce',
+  'reduceRight',
+  'some',
 ];
 for (const [owner, receiver, expected] of [
   ['Array', [1, 2], arrayCallbacks],

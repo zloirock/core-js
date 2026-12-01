@@ -2,7 +2,10 @@
 // Unknown keys, class barriers and accessor exports must retain the constructor's namespace.
 import { adapters, createChecker, findNode } from './harness.mjs';
 import {
-  classStaticCallSlot, classStaticSlotMember, collectFileCensus, propertyKeyName,
+  classStaticCallSlot,
+  classStaticSlotMember,
+  collectFileCensus,
+  propertyKeyName,
 } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
 import { findNamespaceMemberValue } from '../../packages/core-js-polyfill-provider/helpers/class-walk.js';
 import { escapedCtorReferencesReducer, mutationShapesReducer } from '../../packages/core-js-polyfill-provider/detect-usage/mutations.js';
@@ -112,8 +115,14 @@ for (const parser of adapters) {
     check(`${ parser.name }/cyclic realm/Promise/${ reverse }`, facts.has('Promise', true), true);
     check(`${ parser.name }/cyclic realm/Map/${ reverse }`, facts.has('Map', true), true);
   }
-  check(`${ parser.name }/cycle without realm`, census(parser,
-    'var a, b; a = b.self; b = a.self; const [{ resolve }] = [b.Promise];').has('Promise', true), false);
+  check(
+    `${ parser.name }/cycle without realm`,
+    census(
+      parser,
+      'var a, b; a = b.self; b = a.self; const [{ resolve }] = [b.Promise];',
+    ).has('Promise', true),
+    false,
+  );
 
   for (const reverse of [false, true]) {
     const readers = [
@@ -168,8 +177,11 @@ for (const parser of adapters) {
     const source = `class C { static #owner = ${ privateMap ? 'Map' : 'Object' };
       static ["#owner"] = ${ privateMap ? 'Object' : 'Map' };
       static read() { ${ reads.join(' ') } } } C.read();`;
-    check(`${ parser.name }/distinct slot escapes/${ privateMap }/${ privateEscape }/${ reverse }`,
-      census(parser, source).has('Map', true), privateMap === privateEscape);
+    check(
+      `${ parser.name }/distinct slot escapes/${ privateMap }/${ privateEscape }/${ reverse }`,
+      census(parser, source).has('Map', true),
+      privateMap === privateEscape,
+    );
   }
   for (const reverse of [false, true]) {
     const reads = ['hand(C.#owner);', 'hand(C["#owner"]);'];
@@ -185,8 +197,14 @@ for (const parser of adapters) {
     'static #owner = Object; static ["#owner"] = Map;',
   ]) for (const privateKey of [false, true]) {
     const program = parser.parseAndScope(`class C { ${ fields } }`);
-    const value = findNamespaceMemberValue(program.node.body[0], '#owner', null, {},
-      ({ node, computed }) => propertyKeyName({ key: node, computed }), { privateKey });
+    const value = findNamespaceMemberValue(
+      program.node.body[0],
+      '#owner',
+      null,
+      {},
+      ({ node, computed }) => propertyKeyName({ key: node, computed }),
+      { privateKey },
+    );
     check(`${ parser.name }/private key kind/${ fields }/${ privateKey }`, value?.name, privateKey ? 'Object' : 'Map');
   }
   for (const [name, field, tail, escaped] of [

@@ -61,8 +61,13 @@ try {
     ['self-tested-in-sequence-tail', { ie: 11 }, `const s = globalThis.self;
       if ((effects.push("test"), !s)) return 0;
       return s[(effects.push("key"), "self")]?.document;`, 0, ['test']],
-    ['self-after-window-guard', { ie: 11 },
-      'return globalThis.window?.self?.[(effects.push("key"), "window")] === globalThis;', true, ['key']],
+    [
+      'self-after-window-guard',
+      { ie: 11 },
+      'return globalThis.window?.self?.[(effects.push("key"), "window")] === globalThis;',
+      true,
+      ['key'],
+    ],
     ['self-after-aliased-window-guard', { ie: 11 }, `const w = globalThis.window;
       return w?.self?.[(effects.push("key"), "window")] === globalThis;`, true, ['key']],
     ['stored-window-guard-backs-self', { ie: 11 }, `const g = globalThis; let held;
@@ -122,7 +127,10 @@ try {
     scenarioSource(source);
     const options = { method: 'usage-pure', version: '4.0', targets, ...extra };
     const { code: babel } = await transformAsync(source, {
-      configFile: false, babelrc: false, filename: 'input.mjs', plugins: [[babelPlugin, options]],
+      configFile: false,
+      babelrc: false,
+      filename: 'input.mjs',
+      plugins: [[babelPlugin, options]],
     });
     const plugin = createUnplugin(options);
     const unplugin = plugin.transform(source, 'input.mjs')?.code ?? source;
@@ -130,7 +138,9 @@ try {
     const post = plugin.transform(pre, 'input.mjs', 'post')?.code ?? pre;
     for (const [host, output] of [['babel', babel], ['unplugin', unplugin], ['pre+post', post]]) {
       const { code: lowered } = await transformAsync(output, {
-        configFile: false, babelrc: false, plugins: [requireBabel.resolve('@babel/plugin-transform-optional-chaining')],
+        configFile: false,
+        babelrc: false,
+        plugins: [requireBabel.resolve('@babel/plugin-transform-optional-chaining')],
       });
       for (const [stage, code] of [['printed', output], ['lowered', lowered]]) {
         // Set up the host outside the transformed source, so these writes do not disable
@@ -151,7 +161,8 @@ export const r = value === undefined ? "undefined" : value;`;
         // Only globals missing on this target are removed. The manifest also removes
         // method natives, exposing an unserved constructor/prototype receiver.
         check(`${ name }/${ host }/${ stage }/stripped`, await runInWorker(file, {
-          stripGlobals: globals, nativeAlias: false,
+          stripGlobals: globals,
+          nativeAlias: false,
         }), wanted);
       }
     }

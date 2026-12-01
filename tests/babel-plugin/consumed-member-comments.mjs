@@ -51,7 +51,8 @@ for (const source of [
   const expected = await signature(output);
   for (let pass = 1; pass <= 2; pass++) {
     output = (await transformAsync(output, {
-      ...config, parserOpts: { plugins: ['typescript'], createParenthesizedExpressions: parens },
+      ...config,
+      parserOpts: { plugins: ['typescript'], createParenthesizedExpressions: parens },
       plugins: [[plugin, { method, version: '4.0', targets: { ie: 11 } }]],
     })).code;
     checkDeep(`${ method }: parens ${ parens }: pass ${ pass }: ${ source }`, await signature(output), expected);
@@ -82,7 +83,8 @@ for (const [label, source] of [
   const expected = await signature(source);
   for (let pass = 1; pass <= 2; pass++) {
     output = (await transformAsync(output, {
-      ...config, parserOpts: { createParenthesizedExpressions: parens },
+      ...config,
+      parserOpts: { createParenthesizedExpressions: parens },
       plugins: [[plugin, { method, version: '4.0', targets: { ie: 11 } }]],
     })).code;
     checkDeep(`receiver copies/${ label }/${ method }/parens ${ parens }/pass ${ pass }`, await signature(output), expected);
@@ -106,7 +108,8 @@ for (const [label, source] of [
   const expected = await signature(source);
   for (let pass = 1; pass <= 2; pass++) {
     output = (await transformAsync(output, {
-      ...config, parserOpts: { createParenthesizedExpressions: parens },
+      ...config,
+      parserOpts: { createParenthesizedExpressions: parens },
       plugins: [[plugin, { method: 'usage-pure', version: '4.0', targets: { ie: 11 } }]],
     })).code;
     checkDeep(`extracted property/${ label }/parens ${ parens }/pass ${ pass }`, await signature(output), expected);
@@ -120,16 +123,22 @@ const commentOwners = [
     // next export
     export const result = 1;`, [['next export', 'export']]],
   ['siblings', 'const { Array: { from /* same */: a, of /* same */: b }, ...rest } = globalThis;', [
-    ['same', 'a'], ['same', 'b'],
+    ['same', 'a'],
+    ['same', 'b'],
   ]],
   ['folded keys', 'const { self /* rest */: { Array /* ctor */: { from /* key */: fn } }, ...rest } = globalThis;', [
-    ['ctor', 'fn'], ['key', 'fn'], ['rest', ':'],
+    ['ctor', 'fn'],
+    ['key', 'fn'],
+    ['rest', ':'],
   ]],
   ['folded parent alone', 'const { self /* rest */: { Array /* ctor */: { from: fn } }, ...rest } = globalThis;', [
-    ['ctor', 'fn'], ['rest', ':'],
+    ['ctor', 'fn'],
+    ['rest', ':'],
   ]],
   ...['touch(), /*#__PURE__*/ magic()', 'touch(/*#__PURE__*/ magic())', '/*#__PURE__*/ magic()'].map(effect => [
-    effect, `const { [(${ effect }, "from")] /* key */: fn, name } = Array;`, [['key', 'fn'], ['#__PURE__', 'magic']],
+    effect,
+    `const { [(${ effect }, "from")] /* key */: fn, name } = Array;`,
+    [['key', 'fn'], ['#__PURE__', 'magic']],
   ]),
 ];
 const unplugin = createUnplugin(pureOptions);
@@ -138,7 +147,9 @@ for (const [label, source, expected] of commentOwners) for (const host of ['babe
   for (const stage of ['pre', 'post']) {
     code = host === 'unplugin' ? unplugin.transform(code, '/input.mjs', stage)?.code ?? code
       : (await transformAsync(code, {
-        ...config, parserOpts: { createParenthesizedExpressions: host === 'babel/parens' }, plugins: [[plugin, pureOptions]],
+        ...config,
+        parserOpts: { createParenthesizedExpressions: host === 'babel/parens' },
+        plugins: [[plugin, pureOptions]],
       })).code;
     const { comments, tokens } = await parseAsync(code, { ...config, parserOpts: { tokens: true } });
     const starts = new Set(comments.map(comment => comment.start));
@@ -147,8 +158,11 @@ for (const [label, source, expected] of commentOwners) for (const host of ['babe
       const next = spelled.find(token => token.start >= comment.end);
       return [comment.value.trim(), code.slice(next.start, next.end)];
     }), expected);
-    if (source.includes('#__PURE__')) check(`annotated call/${ label }/${ host }/${ stage }`,
-      /\/\*#__PURE__\*\/\s*magic\(/.test(code), true);
+    if (source.includes('#__PURE__')) check(
+      `annotated call/${ label }/${ host }/${ stage }`,
+      /\/\*#__PURE__\*\/\s*magic\(/.test(code),
+      true,
+    );
   }
 }
 
@@ -187,7 +201,8 @@ for (const [label, source] of [
   const expected = await signature(source);
   for (let pass = 1; pass <= 2; pass++) {
     output = (await transformAsync(output, {
-      ...config, parserOpts: { createParenthesizedExpressions: parens },
+      ...config,
+      parserOpts: { createParenthesizedExpressions: parens },
       plugins: [[plugin, { method, version: '4.0', targets: { ie: 11 } }]],
     })).code;
     checkDeep(`parameter default comments/${ method }/${ label }/parens ${ parens }/pass ${ pass }`, await signature(output), expected);
@@ -209,7 +224,8 @@ for (const [label, source] of [
   const expected = await signature(source);
   for (let pass = 1; pass <= 2; pass++) {
     output = (await transformAsync(output, {
-      ...config, parserOpts: { createParenthesizedExpressions: parens },
+      ...config,
+      parserOpts: { createParenthesizedExpressions: parens },
       plugins: [[plugin, { method: 'usage-pure', version: '4.0', targets: { ie: 11 } }]],
     })).code;
     checkDeep(`synth key comments/${ label }/parens ${ parens }/pass ${ pass }`, await signature(output), expected);
@@ -228,16 +244,25 @@ for (const directive of ['from /* opted key */ /* core-js-disable-line */', '// 
   let output = source;
   for (let pass = 1; pass <= 2; pass++) {
     output = (await transformAsync(output, {
-      ...config, plugins: [[plugin, { method: 'usage-pure', version: '4.0', targets: { ie: 11 } }]],
+      ...config,
+      plugins: [[plugin, { method: 'usage-pure', version: '4.0', targets: { ie: 11 } }]],
     })).code;
     const ast = await parseAsync(output, config);
-    checkDeep(`synth opt-out/${ directive }/pass ${ pass }/only the covered sibling imports`,
+    checkDeep(
+      `synth opt-out/${ directive }/pass ${ pass }/only the covered sibling imports`,
       ast.program.body.filter(node => node.type === 'ImportDeclaration').map(node => node.source.value),
-      ['@core-js/pure/actual/array/of']);
-    check(`synth opt-out/${ directive }/pass ${ pass }/ordinary comments stay single`,
-      ast.comments.filter(comment => comment.value.trim() === 'native key').length, 1);
-    check(`synth opt-out/${ directive }/pass ${ pass }/the original opted-out key owns its ordinary comment`,
-      ast.comments.filter(comment => comment.value.trim() === 'opted key').length, 1);
+      ['@core-js/pure/actual/array/of'],
+    );
+    check(
+      `synth opt-out/${ directive }/pass ${ pass }/ordinary comments stay single`,
+      ast.comments.filter(comment => comment.value.trim() === 'native key').length,
+      1,
+    );
+    check(
+      `synth opt-out/${ directive }/pass ${ pass }/the original opted-out key owns its ordinary comment`,
+      ast.comments.filter(comment => comment.value.trim() === 'opted key').length,
+      1,
+    );
   }
 }
 
@@ -265,7 +290,8 @@ for (const [label, source] of [
   let output = source;
   for (let pass = 1; pass <= 2; pass++) {
     output = (await transformAsync(output, {
-      ...config, parserOpts: { createParenthesizedExpressions: parens },
+      ...config,
+      parserOpts: { createParenthesizedExpressions: parens },
       plugins: [[plugin, { method, version: '4.0', targets: { ie: 11 } }]],
     })).code;
     checkDeep(`split comments/${ label }/${ method }/parens ${ parens }/pass ${ pass }`, await signature(output), expected);
@@ -281,7 +307,8 @@ for (const [label, source] of [
 for (const parens of [false, true]) {
   let owners;
   await transformAsync('(/* sequence head */before(),({custom}=source),after())/* sequence tail */;', {
-    ...config, parserOpts: { createParenthesizedExpressions: parens },
+    ...config,
+    parserOpts: { createParenthesizedExpressions: parens },
     plugins: [() => ({ post(file) {
       const { comments } = file.ast;
       const { body } = file.ast.program;
@@ -309,12 +336,16 @@ for (const [label, source, names] of [
   let output = source;
   for (let pass = 1; pass <= 2; pass++) {
     output = (await transformAsync(output, {
-      ...config, parserOpts: { createParenthesizedExpressions: parens },
+      ...config,
+      parserOpts: { createParenthesizedExpressions: parens },
       plugins: [[plugin, { method, version: '4.0', targets: { ie: 11 } }]],
     })).code;
     const ast = await parseAsync(output, config);
-    checkDeep(`split opt-out/${ label }/${ method }/parens ${ parens }/pass ${ pass }`,
-      ast.program.body.filter(node => node.type === 'ImportDeclaration').map(node => node.source.value).sort(), expected.toSorted());
+    checkDeep(
+      `split opt-out/${ label }/${ method }/parens ${ parens }/pass ${ pass }`,
+      ast.program.body.filter(node => node.type === 'ImportDeclaration').map(node => node.source.value).sort(),
+      expected.toSorted(),
+    );
   }
 }
 

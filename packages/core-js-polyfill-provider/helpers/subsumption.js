@@ -19,8 +19,14 @@
 //                  sequence / conditional branches
 export function subsume(region, options) {
   const {
-    form, rescueRoots, rescueRanges = null,
-    walkNode, isProxyGlobal, outerPrefix, skippableTypes, tsWrappers,
+    form,
+    rescueRoots,
+    rescueRanges = null,
+    walkNode,
+    isProxyGlobal,
+    outerPrefix,
+    skippableTypes,
+    tsWrappers,
   } = options;
   const skip = new Set();
   if (!region) return skip;

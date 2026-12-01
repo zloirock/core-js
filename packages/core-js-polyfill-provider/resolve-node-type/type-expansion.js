@@ -285,7 +285,11 @@ export function createTypeExpansion({
       // template that we can pattern-match against the concrete key
       if (template.type === 'TSConditionalType') {
         const matched = matchesConditionalPattern({
-          checkType: template.checkType, extendsType: template.extendsType, paramName, keyValue, scope,
+          checkType: template.checkType,
+          extendsType: template.extendsType,
+          paramName,
+          keyValue,
+          scope,
         });
         if (matched === true) {
           template = template.trueType;
@@ -483,7 +487,14 @@ export function createTypeExpansion({
         : literalExactValue(m.key) ?? getKeyName(m.key);
       if (typeof keyName !== 'string' && typeof keyName !== 'number') return null;
       const member = buildMappedMember({
-        node, paramName: shape.paramName, keyName, substValue: literalTypeAnnotation(keyName), body, scope, domain, sourceMember: m,
+        node,
+        paramName: shape.paramName,
+        keyName,
+        substValue: literalTypeAnnotation(keyName),
+        body,
+        scope,
+        domain,
+        sourceMember: m,
       });
       if (member === null) return null;
       if (member !== RENAME_SKIP) pushMappedMember(out, member);
@@ -881,8 +892,13 @@ export function createTypeExpansion({
       // a container whose parameters have no element slot carries them as a LIST, and that list is
       // the whole relation - the inner-slot sub-cases below read an emptiness these two never fill
       if (check.args || extend.args) {
-        return compareArgLists(check.args, extend.args, check.keyDomainArgs && extend.keyDomainArgs,
-          check.argumentMembers, extend.argumentMembers);
+        return compareArgLists(
+          check.args,
+          extend.args,
+          check.keyDomainArgs && extend.keyDomainArgs,
+          check.argumentMembers,
+          extend.argumentMembers,
+        );
       }
       // A missing required member disproves the relation even when neither element has a
       // dispatch type. Equality of these maps adds no new TRUE shortcut.
@@ -1137,8 +1153,12 @@ export function createTypeExpansion({
   // Undecided aliased branches can meet the same conditional exponentially many times without
   // returning to resolveNodeType. Keep its answer for this question's exact substitution and depth.
   function evaluateConditionalType(node, typeParamMap, scope, depth, seen) {
-    return typeAnswer(evaluateConditionalType, node, { scope, depth, map: typeParamMap, seen },
-      () => evaluateConditionalTypeUncached(node, typeParamMap, scope, depth, seen));
+    return typeAnswer(
+      evaluateConditionalType,
+      node,
+      { scope, depth, map: typeParamMap, seen },
+      () => evaluateConditionalTypeUncached(node, typeParamMap, scope, depth, seen),
+    );
   }
 
   // Compute the conditional once for the exact substitution and recursion budget.
@@ -1188,8 +1208,10 @@ export function createTypeExpansion({
     // value position, and `T extends X ? A : null` under `??` must not fold to A's shape), a `never`
     // branch carries no value, and two live branches must converge. two nullish branches leave no
     // shape to dispatch on
-    const folded = foldUnionTypes([node.trueType, node.falseType],
-      branchNode => recurse(branchNode, branchNode === node.trueType ? trueMap() : typeParamMap));
+    const folded = foldUnionTypes(
+      [node.trueType, node.falseType],
+      branchNode => recurse(branchNode, branchNode === node.trueType ? trueMap() : typeParamMap),
+    );
     return folded && !isNullableOrNever(folded) ? folded : null;
   }
 

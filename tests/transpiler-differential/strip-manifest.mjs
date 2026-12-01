@@ -16,16 +16,29 @@
 
 export const STRIP_PROTO = {
   Array: [
-    'at', 'flat', 'flatMap', 'includes', 'findLast', 'findLastIndex',
-    'toReversed', 'toSorted', 'toSpliced', 'with',
+    'at',
+    'flat',
+    'flatMap',
+    'includes',
+    'findLast',
+    'findLastIndex',
+    'toReversed',
+    'toSorted',
+    'toSpliced',
+    'with',
   ],
   String: ['at', 'includes', 'padStart', 'padEnd', 'replaceAll', 'trimStart', 'trimEnd', 'isWellFormed', 'toWellFormed'],
   // the new-Set-methods leaf ops: core-js implements each on its own pure Set and never consumes
   // them internally, so removing them from the native prototype (the constructor stays) only
   // forces a missed `new Set` -> pure-Set rewrite to surface instead of silently using native
   Set: [
-    'union', 'intersection', 'difference', 'symmetricDifference',
-    'isSubsetOf', 'isSupersetOf', 'isDisjointFrom',
+    'union',
+    'intersection',
+    'difference',
+    'symmetricDifference',
+    'isSubsetOf',
+    'isSupersetOf',
+    'isDisjointFrom',
   ],
 };
 
@@ -104,8 +117,18 @@ export const E2E_STRIP_REALM_GLOBALS = [...STRIP_GLOBALS, ...E2E_STRIP_GLOBALS];
 // the %IteratorPrototype% helper methods paired with the `Iterator` global (see the pairing
 // note above) - the broad legs strip them together with it
 export const ITERATOR_PROTO_HELPERS = [
-  'map', 'filter', 'take', 'drop', 'flatMap',
-  'reduce', 'toArray', 'forEach', 'some', 'every', 'find', 'Symbol.dispose',
+  'map',
+  'filter',
+  'take',
+  'drop',
+  'flatMap',
+  'reduce',
+  'toArray',
+  'forEach',
+  'some',
+  'every',
+  'find',
+  'Symbol.dispose',
 ];
 
 // ONE applier for both strip consumers - the differential preload evaluates it in its worker

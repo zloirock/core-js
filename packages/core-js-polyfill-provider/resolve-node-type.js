@@ -270,7 +270,11 @@ function createResolveNodeType(babelNodeType, t, {
   // writes under a case-level shadow), and the per-binding cache keeps identity compares stable
   getScopeBinding = wrapScopeBindingLookup(getScopeBinding, nestedTSRuntimeDeclarations, () => currentValueLookupPath());
   const babelBindingAdapter = makeBabelBindingAdapter(
-    getPolyfillBindingHint, babelNodeType, getScopeBinding, isMutatedStatic, getDecisionAdapter,
+    getPolyfillBindingHint,
+    babelNodeType,
+    getScopeBinding,
+    isMutatedStatic,
+    getDecisionAdapter,
   );
 
   // --- AST walkers & predicates ---
@@ -579,8 +583,12 @@ function createResolveNodeType(babelNodeType, t, {
     }
     if (argPath?.node?.type !== 'ObjectExpression') return null;
     // A getter names the value path through its single returned expression.
-    return findObjectLiteralKey(cachedContainerPaths(argPath, 'properties'), key,
-      prop => prop.node.kind === 'get' ? getterReturnPath(prop) : null, ownDataCache);
+    return findObjectLiteralKey(
+      cachedContainerPaths(argPath, 'properties'),
+      key,
+      prop => prop.node.kind === 'get' ? getterReturnPath(prop) : null,
+      ownDataCache,
+    );
   }
 
   // a literal written INLINE as a getter's return argument is built fresh on every read, so no
@@ -645,7 +653,10 @@ function createResolveNodeType(babelNodeType, t, {
       parameterReadFacts.set(fn.node, facts = { closed, argumentsReads });
     }
     if (!facts.closed || !noReassignmentReachesUsage({
-      reassignmentNodes: facts.argumentsReads, usagePath: parameterRead, usageNode: readNode, bindingScopeNode: fn.node,
+      reassignmentNodes: facts.argumentsReads,
+      usagePath: parameterRead,
+      usageNode: readNode,
+      bindingScopeNode: fn.node,
     })) return null;
     if (parameterLiteralValues.has(parameter.node)) return parameterLiteralValues.get(parameter.node);
     parameterLiteralValues.set(parameter.node, null);
@@ -662,8 +673,7 @@ function createResolveNodeType(babelNodeType, t, {
       for (let cur = argumentPath; cur && cur.node !== callPath.node; cur = cur.parentPath) {
         if (cur.node.type === 'SpreadElement') return null;
       }
-      const argumentValue = resolveComputedKeyName(argument, anchorPathScope(argumentPath).scope,
-        literalExactValue, false, argumentPath);
+      const argumentValue = resolveComputedKeyName(argument, anchorPathScope(argumentPath).scope, literalExactValue, false, argumentPath);
       if (argumentValue === null || (value !== null && !Object.is(value, argumentValue))) return null;
       value = argumentValue;
     }
@@ -730,7 +740,11 @@ function createResolveNodeType(babelNodeType, t, {
         }
         if (!t.isVariableDeclarator(decl.node)) return null;
         if (readPath && !initializerReachesRead({
-          adapter: getDecisionAdapter() ?? babelBindingAdapter, binding, declaratorNode: decl.node, usagePath: readPath, usageNode: key,
+          adapter: getDecisionAdapter() ?? babelBindingAdapter,
+          binding,
+          declaratorNode: decl.node,
+          usagePath: readPath,
+          usageNode: key,
         })) return null;
         if (!decl.node.init) {
           // A type-only or uninitialised declaration provides no runtime value for a selection.
@@ -1476,7 +1490,9 @@ function createResolveNodeType(babelNodeType, t, {
   // and `resolveNodeType`
   const returnTypeCluster = createReturnType({
     argumentSkipsDefault: path => pairedDefaultArm(path.node, {
-      path, scope: path.scope, adapter: getDecisionAdapter() ?? babelBindingAdapter,
+      path,
+      scope: path.scope,
+      adapter: getDecisionAdapter() ?? babelBindingAdapter,
     }) === 'dead',
     visitInferenceArguments,
     functionTypeParams: (...args) => functionTypeParams(...args),
@@ -1631,7 +1647,9 @@ function createResolveNodeType(babelNodeType, t, {
     if (!keys.length) return false;
     const keyPath = keys.map(key => typeof key === 'symbol' ? key : String(key));
     return containerSlotWritten(unwrapRuntimeExpr(holderPath?.node), keyPath, {
-      scope: holderPath?.scope, adapter: slotCensusAdapter, path: holderPath,
+      scope: holderPath?.scope,
+      adapter: slotCensusAdapter,
+      path: holderPath,
     });
   }
 
@@ -1642,7 +1660,10 @@ function createResolveNodeType(babelNodeType, t, {
       if (prop.type === 'SpreadElement') return false;
       if (!prop.computed) continue;
       const symbol = computedKeyWellKnownSymbolName({
-        keyNode: prop.key, scope: value.scope, adapter: getDecisionAdapter() ?? babelBindingAdapter, path: value,
+        keyNode: prop.key,
+        scope: value.scope,
+        adapter: getDecisionAdapter() ?? babelBindingAdapter,
+        path: value,
       });
       if (symbol === 'asyncIterator') {
         const method = prop.value ?? prop;
@@ -1977,7 +1998,8 @@ function createResolveNodeType(babelNodeType, t, {
           break;
         }
         if (initPath && noReassignmentReachesUsage({
-          reassignmentNodes: violations.map(v => v.node), usagePath: path,
+          reassignmentNodes: violations.map(v => v.node),
+          usagePath: path,
           bindingScopeNode: binding.scope?.block ?? binding.scope?.path?.node,
           bindingAnchor: { decl: binding.path.node, kind: binding.kind },
         })) {
@@ -2602,8 +2624,12 @@ function createResolveNodeType(babelNodeType, t, {
   // carries, so member reads off the swapped value (`_Math.max(...)`) keep resolving in the
   // known-static analyses exactly like the original (`Math.max(...)`)
   function namespaceFromPolyfillBinding(name, hop) {
-    const entry = getPolyfillBindingEntry(hop.ctx.scope, name, hopAnchorStart(hop),
-      useBindingThunk({ scope: hop.ctx.scope, name, path: hop.ctx.path, read: hop.node }));
+    const entry = getPolyfillBindingEntry(
+      hop.ctx.scope,
+      name,
+      hopAnchorStart(hop),
+      useBindingThunk({ scope: hop.ctx.scope, name, path: hop.ctx.path, read: hop.node }),
+    );
     if (!entry) return null;
     const segments = entry.split('/');
     // ... and the family a narrow entry widens to (`_Reflect` from 'reflect') carries that same value
@@ -3534,8 +3560,7 @@ function createResolveNodeType(babelNodeType, t, {
     return { receiver, keys };
   }
 
-  function resolveGlobalSurfaceKeyPath(initPath, keyPath, projectValues = true, verdict = null,
-    { unionHints = false, depth = 0 } = {}) {
+  function resolveGlobalSurfaceKeyPath(initPath, keyPath, projectValues = true, verdict = null, { unionHints = false, depth = 0 } = {}) {
     if (depth > MAX_DEPTH) return null;
     if (keyPath.length && keyPath.at(-1) !== 'prototype') return null;
     const init = polyfillHintGlobalName(initPath) ? peelSkippableWrapperPath(initPath) : resolveRuntimeExpression(initPath);
@@ -3547,8 +3572,13 @@ function createResolveNodeType(babelNodeType, t, {
     if (resolved?.node?.type === 'ConditionalExpression') {
       const arms = [resolved.get('consequent'), resolved.get('alternate')];
       return unionHints
-        ? mergeArmHints(arms, 0, () => null, arm => resolveGlobalSurfaceKeyPath(arm, keys, projectValues, verdict,
-          { unionHints: true, depth: depth + 1 }))
+        ? mergeArmHints(arms, 0, () => null, arm => resolveGlobalSurfaceKeyPath(
+          arm,
+          keys,
+          projectValues,
+          verdict,
+          { unionHints: true, depth: depth + 1 },
+        ))
         : foldUnionTypes(arms, arm => resolveGlobalSurfaceKeyPath(arm, keys, projectValues, verdict, { depth: depth + 1 }));
     }
     // a MEMO the emitter planted mid-render stands where the source wrote the nav, and what it holds
@@ -3752,7 +3782,9 @@ function createResolveNodeType(babelNodeType, t, {
     }
     const holder = defaultPath.parentPath?.node?.type === 'ArrayPattern' ? defaultPath.parentPath : defaultPath.parentPath?.parentPath;
     return !!level?.node && !!patternSlotCertainDefault(holder?.node, unwrapRuntimeExpr(level.node), defaultPath.node, {
-      scope: defaultPath.scope, adapter: slotCensusAdapter, path: defaultPath,
+      scope: defaultPath.scope,
+      adapter: slotCensusAdapter,
+      path: defaultPath,
     });
   }
 
@@ -3789,8 +3821,12 @@ function createResolveNodeType(babelNodeType, t, {
     if (!parameterCallerSites.has(parameter.node)) {
       parameterCallerSites.set(parameter.node, patternBindingsCluster.parameterCallSites(parameter, {
         staticIsMutated: isMutatedStatic,
-        getBindingEntry: (scope, name, path, readNode) => getPolyfillBindingEntry(scope, name,
-          hopAnchorStart({ node: readNode, ctx: { path } }), useBindingThunk({ scope, name, path, read: readNode })),
+        getBindingEntry: (scope, name, path, readNode) => getPolyfillBindingEntry(
+          scope,
+          name,
+          hopAnchorStart({ node: readNode, ctx: { path } }),
+          useBindingThunk({ scope, name, path, read: readNode }),
+        ),
       }));
     }
     return parameterCallerSites.get(parameter.node);
@@ -3895,8 +3931,12 @@ function createResolveNodeType(babelNodeType, t, {
     const receivers = sites?.length ? sites.flatMap(({ pairing, callPath, argIndex }) => {
       if (pairing.argsUnknown) return [null];
       const argument = resolveCallArgument(pairing.args ?? [], argIndex, isMutatedStatic);
-      if (!argument && argumentOverridesSlot(pairing.args ?? [], argIndex,
-        () => !!getScopeBinding({ scope: callPath.scope, name: 'undefined', path: callPath }), isMutatedStatic)) return [null];
+      if (!argument && argumentOverridesSlot(
+        pairing.args ?? [],
+        argIndex,
+        () => !!getScopeBinding({ scope: callPath.scope, name: 'undefined', path: callPath }),
+        isMutatedStatic,
+      )) return [null];
       const source = argument ? pathOfNode(callPath, argument) : null;
       return argument && !source?.node ? [null] : project(source, 0, 0, true);
     }) : parameterAnnotation ? [
@@ -4014,8 +4054,13 @@ function createResolveNodeType(babelNodeType, t, {
         if (castType) return foldDefault(castType);
         // the init path travels UNRESOLVED as well: the slot read asks it whether a binding stands
         // between the literal and this read, and answers flow-aware where one does
-        const member = resolveObjectMemberPath(resolveRuntimeExpression(valueInit), keyPath, valueInit, false,
-          { projectValues: !outerDefault });
+        const member = resolveObjectMemberPath(
+          resolveRuntimeExpression(valueInit),
+          keyPath,
+          valueInit,
+          false,
+          { projectValues: !outerDefault },
+        );
         if (member) return foldDefault(member);
         // ... and a BUILT-IN surface the pattern navigates to off a global object answers the way its
         // member spelling does: the hops name a constructor and its `prototype` reads as an instance
@@ -4801,7 +4846,9 @@ function createResolveNodeType(babelNodeType, t, {
             } else if (access.node.type === 'VariableDeclarator' && unwrapRuntimeExpr(access.node.init) === ref.node
               && access.node.id.type === 'Identifier' && access.parentPath.node.kind === 'const') {
               for (const next of scopedBindingReferences(access, access.node.id.name) ?? []) if (varInitDominatesUsage({
-                declaratorNode: access.node, usagePath: next, kind: 'const',
+                declaratorNode: access.node,
+                usagePath: next,
+                kind: 'const',
               })) refs.add(next);
             } else if (EXTENDS_CHILD_RESOLVERS[access.node.type]) {
               if (selectedUse(ref, sub, null, seen ??= new Set())) return true;

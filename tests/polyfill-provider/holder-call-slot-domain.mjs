@@ -163,16 +163,21 @@ async function verdicts(source) {
   return byIndex;
 }
 
-checkTruthy('the static registry yields a callee domain', STATICS.length >= 150,
-  `expected at least 150 known statics, found ${ STATICS.length }`);
+checkTruthy(
+  'the static registry yields a callee domain',
+  STATICS.length >= 150,
+  `expected at least 150 known statics, found ${ STATICS.length }`,
+);
 
 for (const [label, shape, staysLocal] of SHAPES) {
   const named = await verdicts(buildSource(shape, false));
   const inline = await verdicts(buildSource(shape, true));
   // a probe whose body the matcher never found would silently pass every comparison below
-  checkTruthy(`${ label }: every probe reports a verdict`,
+  checkTruthy(
+    `${ label }: every probe reports a verdict`,
     named.size === STATICS.length && inline.size === STATICS.length,
-    `matched ${ named.size } named and ${ inline.size } inline probes of ${ STATICS.length }`);
+    `matched ${ named.size } named and ${ inline.size } inline probes of ${ STATICS.length }`,
+  );
   for (const [index, pair] of STATICS.entries()) {
     const expected = staysLocal(pair) ? 'local' : 'escapes';
     check(`${ pair } (${ label }, bound to a name)`, named.get(index), expected);
@@ -210,8 +215,11 @@ function buildPlainSource(shape) {
 
 for (const [label, shape, escapes] of PLAIN_SHAPES) {
   const observed = await verdicts(buildPlainSource(shape));
-  checkTruthy(`no own-\`this\` holder, ${ label }: every probe reports a verdict`, observed.size === STATICS.length,
-    `matched ${ observed.size } probes of ${ STATICS.length }`);
+  checkTruthy(
+    `no own-\`this\` holder, ${ label }: every probe reports a verdict`,
+    observed.size === STATICS.length,
+    `matched ${ observed.size } probes of ${ STATICS.length }`,
+  );
   for (const [index, pair] of STATICS.entries()) {
     check(`${ pair } (no own-\`this\` holder, ${ label })`, observed.get(index), escapes(pair) ? 'escapes' : 'local');
   }

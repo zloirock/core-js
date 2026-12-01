@@ -863,8 +863,9 @@ QUnit.test('trivia args: a comment-only argument list is a zero-arity call', ass
 QUnit.test('trivia args: whitespace-only and line-comment argument lists too', assert => {
   assert.deepEqual([1, [2]].flat(
   ), [1, 2]);
-  // eslint-disable-next-line @stylistic/space-in-parens -- the whitespace IS the shape under test
+  // eslint-disable-next-line @stylistic/list-style, @stylistic/space-in-parens -- the whitespace IS the shape under test
   assert.same([1, 2, 3].at( ), 1);
+  // eslint-disable-next-line @stylistic/list-style -- the line comment right after the paren IS the shape under test
   assert.deepEqual([1, [2]].flat(// depth
   ), [1, 2]);
 });

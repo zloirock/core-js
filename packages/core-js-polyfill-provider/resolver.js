@@ -186,7 +186,15 @@ export function createPolyfillResolver(options, {
     createDebugOutput,
   } = initPluginOptions(options, { getBabelTargets });
   const ctx = createPolyfillContext({
-    method, mode, version, package: pkg, additionalPackages, include, exclude, shouldInjectPolyfill, targetsNeedPolyfill,
+    method,
+    mode,
+    version,
+    package: pkg,
+    additionalPackages,
+    include,
+    exclude,
+    shouldInjectPolyfill,
+    targetsNeedPolyfill,
   });
 
   // any inherited `receiverHint` from destructure-meta is stale once `enhanceMeta` derives
@@ -383,8 +391,11 @@ export function createPolyfillResolver(options, {
       const { name } = resolved;
       const entry = ctx.inheritedConstructorEntry(name, true);
       if (!entry) return null;
-      const escapes = typeResolvers.inheritedFamilyEscapes?.(path,
-        key => namespaceEntryCarriesStatic(`${ ctx.mode }/${ entry }`, name, key), cls => handsOutCtor?.(name, cls) === true)
+      const escapes = typeResolvers.inheritedFamilyEscapes?.(
+        path,
+        key => namespaceEntryCarriesStatic(`${ ctx.mode }/${ entry }`, name, key),
+        cls => handsOutCtor?.(name, cls) === true,
+      )
         ?? (ctx.inheritedConstructorEntry(name, false) && handsOutCtor?.(name));
       return escapes ? { entry, kind: 'global', hintName: name } : null;
     }

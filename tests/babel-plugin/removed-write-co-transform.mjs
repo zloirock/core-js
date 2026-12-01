@@ -42,17 +42,32 @@ for (const method of ['usage-global', 'usage-pure']) {
 for (const [name, source, names] of [
   ['call-static', 'function mk() { effect(); return Array; } function read() { const { from, of } = mk(); return () => [from, of]; }', ['from', 'of']],
   ['call-native', 'function mk() { effect(); return Array; } function read() { const { from, name } = mk(); return () => [from, name]; }', ['from', 'name']],
-  ['call-multiple',
-    'function mk() { effect(); return Array; } function read() { const z = 1, { from, name } = mk(); return () => [z, from, name]; }', ['z', 'from', 'name']],
-  ['guarded-detach',
-    'let M = Map; if (flag) M = other; function read() { let { groupBy: method, at, name } = M; method = 1; return () => [method, at, name]; }', ['method', 'at', 'name']],
+  [
+    'call-multiple',
+    'function mk() { effect(); return Array; } function read() { const z = 1, { from, name } = mk(); return () => [z, from, name]; }',
+    ['z', 'from', 'name'],
+  ],
+  [
+    'guarded-detach',
+    'let M = Map; if (flag) M = other; function read() { let { groupBy: method, at, name } = M; method = 1; return () => [method, at, name]; }',
+    ['method', 'at', 'name'],
+  ],
   ['guarded-split', 'let M = pickConstructor(); if (!M) M = Array; const { from, of, isArray } = M; use(() => [from, of, isArray]);', ['from', 'of', 'isArray']],
-  ['statement-moves', await readFile(new URL('../transpiler-fixtures/usage-pure/running-init-extractions-keep-source-order/input.mjs', import.meta.url), 'utf8'),
-    ['a1', 'b1', 'a4', 'b4', 'a5', 'b5', 'a7', 'b7']],
-  ['bodyless-moves', await readFile(new URL('../transpiler-fixtures/usage-pure/bodyless-var-discarded-init-live-prefix/input.mjs', import.meta.url), 'utf8'),
-    ['groupBy', 'from', 'allSettled', 'of', 'entries', 'fromEntries', 'values', 'hasOwn']],
-  ['loop-call-moves', await readFile(new URL('../transpiler-fixtures/usage-pure/call-init-memo-ahead-of-every-read/input.mjs', import.meta.url), 'utf8'),
-    ['fromIterator', 'iteratorName', 'fromObject', 'objectName', 'fromPromise', 'promiseName']],
+  [
+    'statement-moves',
+    await readFile(new URL('../transpiler-fixtures/usage-pure/running-init-extractions-keep-source-order/input.mjs', import.meta.url), 'utf8'),
+    ['a1', 'b1', 'a4', 'b4', 'a5', 'b5', 'a7', 'b7'],
+  ],
+  [
+    'bodyless-moves',
+    await readFile(new URL('../transpiler-fixtures/usage-pure/bodyless-var-discarded-init-live-prefix/input.mjs', import.meta.url), 'utf8'),
+    ['groupBy', 'from', 'allSettled', 'of', 'entries', 'fromEntries', 'values', 'hasOwn'],
+  ],
+  [
+    'loop-call-moves',
+    await readFile(new URL('../transpiler-fixtures/usage-pure/call-init-memo-ahead-of-every-read/input.mjs', import.meta.url), 'utf8'),
+    ['fromIterator', 'iteratorName', 'fromObject', 'objectName', 'fromPromise', 'promiseName'],
+  ],
   ['residual', 'function read(row) { const { name, find } = row; return () => [name, find()]; }', ['name', 'find']],
   ['last', 'function read(row) { const { at, flat } = row; return () => [at(), flat()]; }', ['at', 'flat']],
   ['rest', 'function read(row) { const { at: Map, ...rest } = row; return () => [Map(), rest]; }', ['Map', 'rest']],
@@ -76,15 +91,19 @@ for (const [name, source, names] of [
 ]) {
   const original = new Map();
   await transformAsync(source, {
-    filename: 'input.mjs', configFile: false, babelrc: false,
+    filename: 'input.mjs',
+    configFile: false,
+    babelrc: false,
     plugins: [() => ({ pre(file) {
       file.path.traverse({ BindingIdentifier(path) {
         const { name: local } = path.node;
         if (!names.includes(local) || original.has(local)) return;
         const binding = path.scope.getBinding(local);
         original.set(local, {
-          binding, references: binding.referencePaths,
-          writes: binding.constantViolations.filter(write => write.node !== binding.path.node), constant: binding.constant,
+          binding,
+          references: binding.referencePaths,
+          writes: binding.constantViolations.filter(write => write.node !== binding.path.node),
+          constant: binding.constant,
         });
       } });
     } }), [plugin, { method: 'usage-pure', version: '4.0', targets: { ie: 11 } }], () => ({ pre() {
@@ -112,7 +131,10 @@ for (const createParenthesizedExpressions of [false, true]) for (const prefix of
 ${ overwritten ? 'held = other;' : '' }
 const second = held?.Map;`;
     const { ast } = await transformAsync(source, {
-      filename: 'input.mjs', configFile: false, babelrc: false, ast: true,
+      filename: 'input.mjs',
+      configFile: false,
+      babelrc: false,
+      ast: true,
       parserOpts: { createParenthesizedExpressions },
       plugins: [[plugin, { method: 'usage-pure', version: '4.0', targets: { ie: 11 } }]],
     });
@@ -122,8 +144,11 @@ const second = held?.Map;`;
     t.traverseFast(second, node => {
       if ((node.type === 'MemberExpression' || node.type === 'OptionalMemberExpression') && node.property.name === 'Map') native++;
     });
-    check(`guarded store/parens=${ createParenthesizedExpressions }/prefix=${ !!prefix }/sealed=${ sealed }/overwritten=${ overwritten }`,
-      native, overwritten ? 1 : 0);
+    check(
+      `guarded store/parens=${ createParenthesizedExpressions }/prefix=${ !!prefix }/sealed=${ sealed }/overwritten=${ overwritten }`,
+      native,
+      overwritten ? 1 : 0,
+    );
   }
 }
 
@@ -137,7 +162,10 @@ for (const [name, body, dead] of [
   ['instance', "const { at = (list = 'ab', 0) } = opaque;", false],
 ]) {
   const { ast } = await transformAsync(`let list = [1, 2]; ${ body } export const last = list.at(-1);`, {
-    filename: 'input.mjs', configFile: false, babelrc: false, ast: true,
+    filename: 'input.mjs',
+    configFile: false,
+    babelrc: false,
+    ast: true,
     plugins: [[plugin, { method: 'usage-pure', version: '4.0', targets: { ie: 11 } }]],
   });
   const imports = new Set(ast.program.body.filter(node => node.type === 'ImportDeclaration').map(node => node.source.value));

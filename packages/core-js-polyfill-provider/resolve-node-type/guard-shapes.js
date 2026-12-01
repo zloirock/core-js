@@ -317,8 +317,12 @@ export function createPredicateGuards({
     if (!scope) return EMPTY_GUARD_ENTRIES;
     const declared = predicateCandidates(callee, scope);
     const heads = declared.filter(c => !isImplementationSignature(c.fnNode));
-    const { selected, candidates } = discriminateOverloadsByArgs(heads.length ? heads : declared, c => c.params,
-      args, args.map(arg => argKindOf(arg, scope)));
+    const { selected, candidates } = discriminateOverloadsByArgs(
+      heads.length ? heads : declared,
+      c => c.params,
+      args,
+      args.map(arg => argKindOf(arg, scope)),
+    );
     let entry = null;
     for (const arm of selected ? [selected] : candidates) {
       const armEntry = predicateEntryOf(arm, { negated, asserts, args, optionalCall });
@@ -383,7 +387,10 @@ export function createPredicateGuards({
     if (!call) return EMPTY_GUARD_ENTRIES;
     const entries = resolvePredicateGuardEntries({
       callee: unwrapExpressionChain(call.callee),
-      scope: sibling.scope, negated: false, asserts: true, args: call.arguments,
+      scope: sibling.scope,
+      negated: false,
+      asserts: true,
+      args: call.arguments,
     });
     for (const { guard } of entries) stampPolarity(guard, true);
     return entries;

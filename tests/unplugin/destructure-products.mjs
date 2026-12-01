@@ -77,9 +77,14 @@ for (const owned of [false, true]) {
     },
   });
   const value = buildValue({
-    kind: 'instance', entry: 'array/instance/at', hintName: 'at',
-    receiverNode: host.init, prop: metaPath.node, metaPath,
-    nested: true, chainKeys: ['Array', 'prototype'],
+    kind: 'instance',
+    entry: 'array/instance/at',
+    hintName: 'at',
+    receiverNode: host.init,
+    prop: metaPath.node,
+    metaPath,
+    nested: true,
+    chainKeys: ['Array', 'prototype'],
   });
   check(`owned namespace/${ owned }/queries shared registry`, queries > 0, true);
   check(`owned namespace/${ owned }/admission`, !!value, owned);

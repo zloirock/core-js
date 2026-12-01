@@ -13,7 +13,10 @@ const { checkDeep, finish } = createChecker('destructure-guarded-tdz');
 const options = { method: 'usage-pure', version: '4.0', targets: { ie: 11 } };
 const source = await fs.readFile(new URL('../transpiler-fixtures/usage-pure/guarded-nested-tdz/input.mjs', import.meta.url), 'utf8');
 const babel = (await transformAsync(source, {
-  filename: 'guarded-tdz.mjs', configFile: false, babelrc: false, plugins: [[plugin, options]],
+  filename: 'guarded-tdz.mjs',
+  configFile: false,
+  babelrc: false,
+  plugins: [[plugin, options]],
 })).code;
 const unplugin = createUnplugin(options).transform(source, 'guarded-tdz.mjs')?.code ?? source;
 const tmp = path.join(import.meta.dirname, '../transpiler-differential/tmp');

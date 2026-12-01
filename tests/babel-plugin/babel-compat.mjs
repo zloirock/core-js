@@ -197,8 +197,7 @@ for (const { name, code, ident, expect } of TYPE_ANNOT_CASES) {
   const typeRefPath = pickIdent(program, 'Foo');
   helpers.isInTypeAnnotation(typeRefPath);
   helpers.reset();
-  checkTruthy('isInTypeAnnotation/result stable across reset',
-    helpers.isInTypeAnnotation(typeRefPath));
+  checkTruthy('isInTypeAnnotation/result stable across reset', helpers.isInTypeAnnotation(typeRefPath));
 }
 
 // --- isReusableReceiver (exercised via replaceInstanceLike / optional-chain memoize) ---
@@ -242,8 +241,11 @@ for (const { name, code, plugins, headType, headName, parens = 0 } of SAFE_REUSE
   let ok = type === 'ConditionalExpression' && head?.type === headType;
   if (headName) ok &&= head.name === headName;
   checkTruthy(`isReusableReceiver/${ name }`, ok);
-  check(`isReusableReceiver/${ name }: no generated var`,
-    program.node.body.some(stmt => stmt.type === 'VariableDeclaration' && stmt.kind === 'var'), false);
+  check(
+    `isReusableReceiver/${ name }: no generated var`,
+    program.node.body.some(stmt => stmt.type === 'VariableDeclaration' && stmt.kind === 'var'),
+    false,
+  );
 }
 
 // unsafe receivers trigger _ref memoize: `null == (_ref = <receiver>)` guard head.
@@ -272,13 +274,14 @@ for (const { name, code, rhsCheck } of UNSAFE_REUSE_CASES) {
   const { helpers, program } = setup(code);
   const exprStmt = runOptional(helpers, program, '_includes');
   const { test } = exprStmt.expression;
-  checkTruthy(`isReusableReceiver/${ name }`,
-    test.left.type === 'NullLiteral' && rhsCheck(test.right));
+  checkTruthy(`isReusableReceiver/${ name }`, test.left.type === 'NullLiteral' && rhsCheck(test.right));
   const { alternate } = exprStmt.expression;
-  check(`isReusableReceiver/${ name }: helper reads the captured receiver`,
-    alternate.callee.object.arguments[0].name, test.right.left.name);
-  check(`isReusableReceiver/${ name }: call binds the captured receiver`,
-    alternate.arguments[0].name, test.right.left.name);
+  check(
+    `isReusableReceiver/${ name }: helper reads the captured receiver`,
+    alternate.callee.object.arguments[0].name,
+    test.right.left.name,
+  );
+  check(`isReusableReceiver/${ name }: call binds the captured receiver`, alternate.arguments[0].name, test.right.left.name);
 }
 
 // --- generateRef / generateLocalRef / generateUnusedId (delegation smoke) ---
@@ -298,8 +301,7 @@ for (const { name, code, rhsCheck } of UNSAFE_REUSE_CASES) {
   const unused = helpers.generateUnusedId();
   check('generateRef/delegates to generateDeclaredRef', declared.name, '_declared$A');
   check('generateLocalRef/delegates to generateLocalRef', local.name, '_local$B');
-  check('generateUnusedId/wraps generateUnusedName as Identifier',
-    unused.type === 'Identifier' && unused.name, '_unused_xyz');
+  check('generateUnusedId/wraps generateUnusedName as Identifier', unused.type === 'Identifier' && unused.name, '_unused_xyz');
 }
 
 // --- deoptionalizeNode ---
@@ -316,8 +318,7 @@ for (const { kind, code, pick, to } of DEOPT_CASES) {
   const path = pickPath(program, pick);
   helpers.deoptionalizeNode(path);
   check(`deoptionalizeNode/${ pick } -> ${ to }`, path.node.type, to);
-  check(`deoptionalizeNode/clears .optional flag on ${ kind }`,
-    'optional' in path.node, false);
+  check(`deoptionalizeNode/clears .optional flag on ${ kind }`, 'optional' in path.node, false);
 }
 
 // --- normalizeOptionalChain ---
@@ -341,8 +342,7 @@ for (const { kind, code, pick, to } of DEOPT_CASES) {
   objectPath.replaceWith(t.identifier('_polyfilled'));
   const top = helpers.normalizeOptionalChain(objectPath, true);
   checkTruthy('normalizeOptionalChain/stripFirstOptional lifts past ?.', top !== null);
-  check('normalizeOptionalChain/stripFirstOptional deoptionalises immediate ?.',
-    memberPath.node.type, 'MemberExpression');
+  check('normalizeOptionalChain/stripFirstOptional deoptionalises immediate ?.', memberPath.node.type, 'MemberExpression');
 }
 
 // without stripFirstOptional: immediate ?. is user-written, no non-optional link above
@@ -358,16 +358,13 @@ for (const { kind, code, pick, to } of DEOPT_CASES) {
 // deep chain `a?.b?.c?.d` with stripFirstOptional=true: walks deopting intermediates
 {
   const { helpers, program } = setup('a?.b?.c?.d;');
-  const outer = pickPath(program, 'OptionalMemberExpression',
-    p => p.node.property?.name === 'd');
+  const outer = pickPath(program, 'OptionalMemberExpression', p => p.node.property?.name === 'd');
   let bottom = outer;
   while (bottom.node.object?.type?.startsWith('Optional')) bottom = bottom.get('object');
   bottom.get('object').replaceWith(t.identifier('_polyfilled'));
   const top = helpers.normalizeOptionalChain(bottom.get('object'), true);
-  checkTruthy('normalizeOptionalChain/stripFirstOptional deep chain walks up',
-    top !== null);
-  check('normalizeOptionalChain/stripFirstOptional deopts bottom ?.',
-    bottom.node.type, 'MemberExpression');
+  checkTruthy('normalizeOptionalChain/stripFirstOptional deep chain walks up', top !== null);
+  check('normalizeOptionalChain/stripFirstOptional deopts bottom ?.', bottom.node.type, 'MemberExpression');
 }
 
 // ParenthesizedExpression wrapper between replaced node and ?.: parentPath walk peels it.
@@ -376,14 +373,11 @@ for (const { kind, code, pick, to } of DEOPT_CASES) {
   const { helpers, program } = setup('(arr)?.tail;', ['typescript'], { createParenthesizedExpressions: true });
   const optTail = pickPath(program, 'OptionalMemberExpression');
   const parenPath = optTail.get('object');
-  check('normalizeOptionalChain/paren wrapper is materialised',
-    parenPath.node.type, 'ParenthesizedExpression');
+  check('normalizeOptionalChain/paren wrapper is materialised', parenPath.node.type, 'ParenthesizedExpression');
   parenPath.get('expression').replaceWith(t.identifier('_polyfilled'));
   const top = helpers.normalizeOptionalChain(parenPath.get('expression'), true);
-  checkTruthy('normalizeOptionalChain/peels ParenthesizedExpression wrapper',
-    top !== null);
-  check('normalizeOptionalChain/peeled-paren deopts immediate ?.',
-    optTail.node.type, 'MemberExpression');
+  checkTruthy('normalizeOptionalChain/peels ParenthesizedExpression wrapper', top !== null);
+  check('normalizeOptionalChain/peeled-paren deopts immediate ?.', optTail.node.type, 'MemberExpression');
 }
 
 // the seal question asked by a CHANNEL, in both parser modes: the two dialects spell one source
@@ -394,16 +388,13 @@ for (const parserOpts of [{}, { createParenthesizedExpressions: true }]) {
   const mode = parserOpts.createParenthesizedExpressions ? 'node' : 'flag';
   const { helpers, program } = setup('(nav.tag)`x`;', ['typescript'], parserOpts);
   const memberPath = pickPath(program, 'MemberExpression', p => p.node.property?.name === 'tag');
-  check(`seal-both-spellings/${ mode }: a sealed tag reads as wrapped`,
-    helpers.isWrappedInParens(memberPath), true);
+  check(`seal-both-spellings/${ mode }: a sealed tag reads as wrapped`, helpers.isWrappedInParens(memberPath), true);
   const { helpers: h2, program: p2 } = setup('(nav.fn)();', ['typescript'], parserOpts);
   const calleePath = pickPath(p2, 'MemberExpression', p => p.node.property?.name === 'fn');
-  check(`seal-both-spellings/${ mode }: a sealed callee reads as wrapped`,
-    h2.isWrappedInParens(calleePath), true);
+  check(`seal-both-spellings/${ mode }: a sealed callee reads as wrapped`, h2.isWrappedInParens(calleePath), true);
   const { helpers: h3, program: p3 } = setup('nav.tag`x`;', ['typescript'], parserOpts);
   const barePath = pickPath(p3, 'MemberExpression', p => p.node.property?.name === 'tag');
-  check(`seal-both-spellings/${ mode }: an unsealed tag reads as bare`,
-    h3.isWrappedInParens(barePath), false);
+  check(`seal-both-spellings/${ mode }: an unsealed tag reads as bare`, h3.isWrappedInParens(barePath), false);
 }
 
 // --- isWrappedInParens (exercised via replaceInstanceLike paren-lookup-only branch) ---
@@ -414,8 +405,7 @@ for (const parserOpts of [{}, { createParenthesizedExpressions: true }]) {
   const exprStmt = runOptional(helpers, program, '_includes');
   // success path: `arr == null ? void 0 : _includes(arr).call(arr, 1)` shape - the
   // ConditionalExpression head is present, paren-lookup-only branch is NOT taken
-  checkTruthy('isWrappedInParens/bare optional uses standard branch',
-    exprStmt.expression.type === 'ConditionalExpression');
+  checkTruthy('isWrappedInParens/bare optional uses standard branch', exprStmt.expression.type === 'ConditionalExpression');
 }
 
 // extra.parenthesized: parser-default paren marker, triggers paren-lookup-only branch
@@ -423,13 +413,11 @@ for (const parserOpts of [{}, { createParenthesizedExpressions: true }]) {
   const { helpers, program } = setup('(arr?.includes)(1);');
   const memberPath = pickPath(program, 'OptionalMemberExpression');
   // default babel parser strips the parens, marks via extra.parenthesized
-  checkTruthy('isWrappedInParens/extra.parenthesized flag present',
-    !!memberPath.node.extra?.parenthesized);
+  checkTruthy('isWrappedInParens/extra.parenthesized flag present', !!memberPath.node.extra?.parenthesized);
   const exprStmt = runOptional(helpers, program, '_includes');
   // paren-lookup-only branch emits `(...)?.(_ref).call(_ref, 1)` shape with a wrapping
   // CallExpression whose callee is a MemberExpression(.call, ...)
-  checkTruthy('isWrappedInParens/paren-lookup branch emits .call(...)',
-    exprStmt.expression.type === 'CallExpression'
+  checkTruthy('isWrappedInParens/paren-lookup branch emits .call(...)', exprStmt.expression.type === 'CallExpression'
     && exprStmt.expression.callee.type === 'MemberExpression'
     && exprStmt.expression.callee.property.name === 'call');
 }
@@ -440,12 +428,9 @@ for (const parserOpts of [{}, { createParenthesizedExpressions: true }]) {
 {
   const helpers = makeHelpers();
   const result = t.callExpression(t.identifier('foo'), []);
-  check('withSideEffects/empty array returns bare result',
-    helpers.withSideEffects(result, []), result);
-  check('withSideEffects/null returns bare result',
-    helpers.withSideEffects(result, null), result);
-  check('withSideEffects/undefined returns bare result',
-    helpers.withSideEffects(result, undefined), result);
+  check('withSideEffects/empty array returns bare result', helpers.withSideEffects(result, []), result);
+  check('withSideEffects/null returns bare result', helpers.withSideEffects(result, null), result);
+  check('withSideEffects/undefined returns bare result', helpers.withSideEffects(result, undefined), result);
 }
 
 // non-empty sideEffects: wraps in SequenceExpression with prefix entries cloned, result tail
@@ -454,17 +439,12 @@ for (const parserOpts of [{}, { createParenthesizedExpressions: true }]) {
   const result = t.callExpression(t.identifier('foo'), []);
   const se = [t.callExpression(t.identifier('spy'), [])];
   const wrapped = helpers.withSideEffects(result, se);
-  check('withSideEffects/wraps non-empty as SequenceExpression',
-    wrapped.type, 'SequenceExpression');
-  check('withSideEffects/sequence length is se.length + 1',
-    wrapped.expressions.length, 2);
-  check('withSideEffects/result is sequence tail',
-    wrapped.expressions[wrapped.expressions.length - 1], result);
+  check('withSideEffects/wraps non-empty as SequenceExpression', wrapped.type, 'SequenceExpression');
+  check('withSideEffects/sequence length is se.length + 1', wrapped.expressions.length, 2);
+  check('withSideEffects/result is sequence tail', wrapped.expressions[wrapped.expressions.length - 1], result);
   // prefix is a CLONE, not the original SE node - protects shared mutable AST nodes
-  checkTruthy('withSideEffects/prefix is cloned, not aliased',
-    wrapped.expressions[0] !== se[0]);
-  check('withSideEffects/cloned prefix preserves callee name',
-    wrapped.expressions[0].callee.name, 'spy');
+  checkTruthy('withSideEffects/prefix is cloned, not aliased', wrapped.expressions[0] !== se[0]);
+  check('withSideEffects/cloned prefix preserves callee name', wrapped.expressions[0].callee.name, 'spy');
 }
 
 // --- wrapConditional (exercised via replaceInstanceLike with optional chain) ---
@@ -474,10 +454,8 @@ for (const parserOpts of [{}, { createParenthesizedExpressions: true }]) {
   const { helpers, program } = setup('const arr = []; arr?.includes(1);');
   const exprStmt = runOptional(helpers, program, '_includes');
   const { test } = exprStmt.expression;
-  check('wrapConditional/Identifier check head',
-    test.left.type === 'Identifier' && test.left.name, 'arr');
-  check('wrapConditional/Identifier check tail is null',
-    test.right.type, 'NullLiteral');
+  check('wrapConditional/Identifier check head', test.left.type === 'Identifier' && test.left.name, 'arr');
+  check('wrapConditional/Identifier check tail is null', test.right.type, 'NullLiteral');
   check('wrapConditional/operator is loose-eq', test.operator, '==');
 }
 
@@ -487,10 +465,8 @@ for (const parserOpts of [{}, { createParenthesizedExpressions: true }]) {
   const { helpers, program } = setup('getArr()?.includes(1);');
   const exprStmt = runOptional(helpers, program, '_includes');
   const { test } = exprStmt.expression;
-  check('wrapConditional/AssignmentExpression check head is null',
-    test.left.type, 'NullLiteral');
-  check('wrapConditional/AssignmentExpression check tail is the assignment',
-    test.right.type, 'AssignmentExpression');
+  check('wrapConditional/AssignmentExpression check head is null', test.left.type, 'NullLiteral');
+  check('wrapConditional/AssignmentExpression check tail is the assignment', test.right.type, 'AssignmentExpression');
 }
 
 // ThisExpression: ident-like, `this == null`
@@ -498,10 +474,8 @@ for (const parserOpts of [{}, { createParenthesizedExpressions: true }]) {
   const { helpers, program } = setup('this?.indexOf(1);');
   const exprStmt = runOptional(helpers, program, '_indexOf');
   const { test } = exprStmt.expression;
-  check('wrapConditional/ThisExpression check head is ThisExpression',
-    test.left.type, 'ThisExpression');
-  check('wrapConditional/ThisExpression check tail is null',
-    test.right.type, 'NullLiteral');
+  check('wrapConditional/ThisExpression check head is ThisExpression', test.left.type, 'ThisExpression');
+  check('wrapConditional/ThisExpression check tail is null', test.right.type, 'NullLiteral');
 }
 
 // MemberExpression: not safe-to-reuse, _ref allocated, null-first
@@ -509,10 +483,8 @@ for (const parserOpts of [{}, { createParenthesizedExpressions: true }]) {
   const { helpers, program } = setup('obj.arr?.indexOf(1);');
   const exprStmt = runOptional(helpers, program, '_indexOf');
   const { test } = exprStmt.expression;
-  check('wrapConditional/MemberExpression check head is null',
-    test.left.type, 'NullLiteral');
-  checkTruthy('wrapConditional/MemberExpression check tail is _ref assignment',
-    test.right.type === 'AssignmentExpression'
+  check('wrapConditional/MemberExpression check head is null', test.left.type, 'NullLiteral');
+  checkTruthy('wrapConditional/MemberExpression check tail is _ref assignment', test.right.type === 'AssignmentExpression'
     && test.right.right.type === 'MemberExpression');
 }
 
@@ -549,8 +521,7 @@ for (const [label, source, origin, probeYield = false] of [
 {
   const { helpers, program } = setup('(arr as any)?.at(0);');
   const exprStmt = runOptional(helpers, program, '_at');
-  checkTruthy('extractCheck/TS as wrapped receiver reuses its value without a capture',
-    exprStmt.expression.type === 'ConditionalExpression'
+  checkTruthy('extractCheck/TS as wrapped receiver reuses its value without a capture', exprStmt.expression.type === 'ConditionalExpression'
     && exprStmt.expression.test.left.type === 'NullLiteral'
     && exprStmt.expression.test.right.type === 'TSAsExpression'
     && exprStmt.expression.test.right.expression.name === 'arr');
@@ -560,10 +531,8 @@ for (const [label, source, origin, probeYield = false] of [
 // since .includes carries .optional=false. peels TSNonNull at every hop. arr is safe-to-reuse
 {
   const { helpers, program } = setup('const arr = []; arr?.b!.includes(2);');
-  const exprStmt = runOptional(helpers, program, '_includes',
-    { predicate: p => p.node.property?.name === 'includes' });
-  checkTruthy('extractCheck/chain-walk peels TSNonNull, identifier check head',
-    exprStmt.expression.type === 'ConditionalExpression'
+  const exprStmt = runOptional(helpers, program, '_includes', { predicate: p => p.node.property?.name === 'includes' });
+  checkTruthy('extractCheck/chain-walk peels TSNonNull, identifier check head', exprStmt.expression.type === 'ConditionalExpression'
     && exprStmt.expression.test.left.type === 'Identifier'
     && exprStmt.expression.test.left.name === 'arr');
 }
@@ -571,10 +540,8 @@ for (const [label, source, origin, probeYield = false] of [
 // chain-walk: deeper `?.b` deoptionalised after extractCheck; non-optional `.c` stays Member
 {
   const { helpers, program } = setup('const arr = []; arr?.b.c.includes(2);');
-  const exprStmt = runOptional(helpers, program, '_includes',
-    { predicate: p => p.node.property?.name === 'includes' });
-  checkTruthy('extractCheck/chain-walk deopts inner ?. and emits identifier check',
-    exprStmt.expression.type === 'ConditionalExpression'
+  const exprStmt = runOptional(helpers, program, '_includes', { predicate: p => p.node.property?.name === 'includes' });
+  checkTruthy('extractCheck/chain-walk deopts inner ?. and emits identifier check', exprStmt.expression.type === 'ConditionalExpression'
     && exprStmt.expression.test.left.type === 'Identifier'
     && exprStmt.expression.test.left.name === 'arr');
 }
@@ -586,8 +553,7 @@ for (const [label, source, origin, probeYield = false] of [
   const { helpers, program } = setup('let p = arr.includes;');
   const [stmt] = runMember(helpers, program, '_includes');
   // expected `let p = _includes(arr);` - just the polyfill applied to receiver
-  checkTruthy('replaceInstanceLike/non-call -> _polyfill(receiver)',
-    stmt.declarations[0].init.type === 'CallExpression'
+  checkTruthy('replaceInstanceLike/non-call -> _polyfill(receiver)', stmt.declarations[0].init.type === 'CallExpression'
     && stmt.declarations[0].init.callee.name === '_includes'
     && stmt.declarations[0].init.arguments[0].name === 'arr');
 }
@@ -598,8 +564,7 @@ for (const [label, source, origin, probeYield = false] of [
   const body = runMember(helpers, program, '_at');
   const arr = body[0].declarations[0].init;
   // `[_at(arr)]`
-  checkTruthy('replaceInstanceLike/array-element non-call -> _polyfill(receiver)',
-    arr.type === 'ArrayExpression'
+  checkTruthy('replaceInstanceLike/array-element non-call -> _polyfill(receiver)', arr.type === 'ArrayExpression'
     && arr.elements[0].type === 'CallExpression'
     && arr.elements[0].callee.name === '_at'
     && arr.elements[0].arguments[0].name === 'arr');
@@ -610,11 +575,12 @@ for (const [label, source, origin, probeYield = false] of [
   const { helpers, program } = setup('const arr = []; arr.at?.(0);');
   const stmt = firstExprStmt(runMember(helpers, program, '_at'));
   // expected OptionalCallExpression at the top - buildMethodCall observed parent.optional=true
-  check('replaceInstanceLike/optional-call form -> OptionalCallExpression',
-    stmt.expression.type, 'OptionalCallExpression');
-  checkTruthy('replaceInstanceLike/optional-call has .call OptionalMemberExpression callee',
+  check('replaceInstanceLike/optional-call form -> OptionalCallExpression', stmt.expression.type, 'OptionalCallExpression');
+  checkTruthy(
+    'replaceInstanceLike/optional-call has .call OptionalMemberExpression callee',
     stmt.expression.callee.type === 'OptionalMemberExpression'
-    && stmt.expression.callee.property.name === 'call');
+    && stmt.expression.callee.property.name === 'call',
+  );
 }
 
 // multi-arg call: all args cloned into emitted .call(...)
@@ -641,18 +607,15 @@ for (const [label, source, origin, probeYield = false] of [
   // mutate the ORIGINAL argument node post-emit
   originalArg.name = 'MUTATED';
   // emit must reflect the cloned `x`, not the mutated `MUTATED`
-  check('buildMethodCall/args are cloned (mutating original is harmless)',
-    stmt.expression.arguments[1].name, 'x');
+  check('buildMethodCall/args are cloned (mutating original is harmless)', stmt.expression.arguments[1].name, 'x');
 }
 
 // non-optional outer call produces MemberExpression + CallExpression (no `Optional` prefix)
 {
   const { helpers, program } = setup('const arr = []; arr.includes(1);');
   const stmt = firstExprStmt(runMember(helpers, program, '_includes'));
-  check('buildMethodCall/non-optional outer is CallExpression',
-    stmt.expression.type, 'CallExpression');
-  check('buildMethodCall/non-optional callee is MemberExpression',
-    stmt.expression.callee.type, 'MemberExpression');
+  check('buildMethodCall/non-optional outer is CallExpression', stmt.expression.type, 'CallExpression');
+  check('buildMethodCall/non-optional callee is MemberExpression', stmt.expression.callee.type, 'MemberExpression');
 }
 
 // --- replaceInstanceChainCombined ---
@@ -665,14 +628,14 @@ for (const [label, source, origin, probeYield = false] of [
 // expression lives at the trailing ExpressionStatement
 {
   const { helpers, program, ast } = setup('const arr = []; arr.at(0).includes(1);');
-  const exprStmt = runChainCombined(helpers, program, ast,
-    { outerName: 'includes', outerId: '_includes', innerId: '_at' });
+  const exprStmt = runChainCombined(helpers, program, ast, { outerName: 'includes', outerId: '_includes', innerId: '_at' });
   // shape: `null == (_m = _at(arr)) ? void 0 : _includes(...).call(...)`
-  checkTruthy('replaceInstanceChainCombined/emits ConditionalExpression',
-    exprStmt.expression.type === 'ConditionalExpression');
-  checkTruthy('replaceInstanceChainCombined/non-optional folds receiver into single test',
+  checkTruthy('replaceInstanceChainCombined/emits ConditionalExpression', exprStmt.expression.type === 'ConditionalExpression');
+  checkTruthy(
+    'replaceInstanceChainCombined/non-optional folds receiver into single test',
     exprStmt.expression.test.type === 'BinaryExpression'
-    && exprStmt.expression.test.operator === '==');
+    && exprStmt.expression.test.operator === '==',
+  );
 }
 
 // count OR-chained tests by walking the left spine of the `||` chain
@@ -687,20 +650,16 @@ function countOr(n) {
 // (m-ref null, v-ref null), NOT 3
 {
   const { helpers, program, ast } = setup('const arr = []; arr.at(0)?.includes(1);');
-  const exprStmt = runChainCombined(helpers, program, ast,
-    { outerName: 'includes', optional: true, outerId: '_includes', innerId: '_at' });
-  check('replaceInstanceChainCombined/optional outer adds v-ref test',
-    countOr(exprStmt.expression.test), 2);
+  const exprStmt = runChainCombined(helpers, program, ast, { outerName: 'includes', optional: true, outerId: '_includes', innerId: '_at' });
+  check('replaceInstanceChainCombined/optional outer adds v-ref test', countOr(exprStmt.expression.test), 2);
 }
 
 // optional inner (`arr?.at`) + optional outer: the optional inner access emits its own
 // `null == arr` receiver guard, so the full OR-chain has 3 tests (a-ref, m-ref, v-ref null)
 {
   const { helpers, program, ast } = setup('const arr = []; arr?.at(0)?.includes(1);');
-  const exprStmt = runChainCombined(helpers, program, ast,
-    { outerName: 'includes', optional: true, outerId: '_includes', innerId: '_at' });
-  check('replaceInstanceChainCombined/optional inner adds receiver test',
-    countOr(exprStmt.expression.test), 3);
+  const exprStmt = runChainCombined(helpers, program, ast, { outerName: 'includes', optional: true, outerId: '_includes', innerId: '_at' });
+  check('replaceInstanceChainCombined/optional inner adds receiver test', countOr(exprStmt.expression.test), 3);
 }
 
 // a plain inner member over a receiver carrying a live `?.`: that link's object is the first test
@@ -708,15 +667,16 @@ function countOr(n) {
 // value is no test, so a nullish `box.list` throws at the lookup like native
 {
   const { helpers, program, ast } = setup('const box = {}; box?.list.at?.(0).includes(1);');
-  const exprStmt = runChainCombined(helpers, program, ast,
-    { outerName: 'includes', optional: true, outerId: '_includes', innerId: '_at' });
+  const exprStmt = runChainCombined(helpers, program, ast, { outerName: 'includes', optional: true, outerId: '_includes', innerId: '_at' });
   const { test } = exprStmt.expression;
   check('replaceInstanceChainCombined/live link adds its own test', countOr(test), 2);
   check('replaceInstanceChainCombined/live link tests the link object', test.left.right.name, 'box');
   const methodGet = test.right.right.right;
-  checkTruthy('replaceInstanceChainCombined/receiver past the link folds into the method-get',
+  checkTruthy(
+    'replaceInstanceChainCombined/receiver past the link folds into the method-get',
     methodGet.type === 'CallExpression' && methodGet.arguments[0].type === 'AssignmentExpression'
-    && methodGet.arguments[0].right.type === 'MemberExpression');
+    && methodGet.arguments[0].right.type === 'MemberExpression',
+  );
 }
 
 // the same split under a claim over a method the build does not serve: the link's object is the
@@ -739,12 +699,15 @@ function countOr(n) {
 {
   const { helpers, program, ast } = setup('const arr = []; arr.at(0).includes(1);');
   const se = [t.callExpression(t.identifier('spy'), [])];
-  const exprStmt = runChainCombined(helpers, program, ast,
-    { outerName: 'includes', outerId: '_includes', innerId: '_at', sideEffects: se });
+  const exprStmt = runChainCombined(
+    helpers,
+    program,
+    ast,
+    { outerName: 'includes', outerId: '_includes', innerId: '_at', sideEffects: se },
+  );
   // expected: `<tests> ? void 0 : (<ref> = <threaded receiver>, spy(), <method call>)`
   const cond = exprStmt.expression;
-  checkTruthy('replaceInstanceChainCombined/sideEffects fold into conditional alternate',
-    cond.type === 'ConditionalExpression'
+  checkTruthy('replaceInstanceChainCombined/sideEffects fold into conditional alternate', cond.type === 'ConditionalExpression'
     && cond.alternate.type === 'SequenceExpression'
     && cond.alternate.expressions[0].type === 'AssignmentExpression'
     && cond.alternate.expressions[1].callee.name === 'spy'
@@ -762,9 +725,11 @@ function countOr(n) {
   // expected init: `_includes(arr)` - both the TSAsExpression layer AND the outer CallExpression
   // are consumed by the replace (TS wrapper peeled to find true call site)
   const [{ init }] = stmt.declarations;
-  checkTruthy('replaceCallWithSimple/peels TS wrapper between member and call',
+  checkTruthy(
+    'replaceCallWithSimple/peels TS wrapper between member and call',
     init.type === 'CallExpression' && init.callee.name === '_includes'
-    && init.arguments[0].name === 'arr');
+    && init.arguments[0].name === 'arr',
+  );
 }
 
 // call with sideEffects: wraps the polyfill result in SequenceExpression
@@ -773,8 +738,7 @@ function countOr(n) {
   const se = [t.callExpression(t.identifier('spy'), [])];
   const stmt = firstExprStmt(runSimple(helpers, program, '_includes', { sideEffects: se }));
   // expected: `(arr, spy(), _includes(arr));` - the receiver read precedes the key effect.
-  checkTruthy('replaceCallWithSimple/wraps in SequenceExpression when sideEffects',
-    stmt.expression.type === 'SequenceExpression'
+  checkTruthy('replaceCallWithSimple/wraps in SequenceExpression when sideEffects', stmt.expression.type === 'SequenceExpression'
     && stmt.expression.expressions[0].name === 'arr'
     && stmt.expression.expressions[1].callee.name === 'spy'
     && stmt.expression.expressions[2].callee.name === '_includes');
@@ -785,8 +749,7 @@ function countOr(n) {
   const { helpers, program } = setup('const arr = []; arr?.includes(1);');
   const stmt = firstExprStmt(runSimple(helpers, program, '_includes', { optional: true }));
   // expected: `arr == null ? void 0 : _includes(arr);`
-  checkTruthy('replaceCallWithSimple/optional receiver wraps in ConditionalExpression',
-    stmt.expression.type === 'ConditionalExpression'
+  checkTruthy('replaceCallWithSimple/optional receiver wraps in ConditionalExpression', stmt.expression.type === 'ConditionalExpression'
     && stmt.expression.consequent.type === 'UnaryExpression'
     && stmt.expression.consequent.operator === 'void'
     && stmt.expression.alternate.callee.name === '_includes');
@@ -799,21 +762,21 @@ function countOr(n) {
   const stmt = firstExprStmt(runSimple(helpers, program, '_includes', { optional: true, sideEffects: se }));
   // result built BEFORE replaceAndWrap is `withSideEffects(_includes(arr), [spy()])` =
   // `(spy(), _includes(arr))`. then wrapped: `arr == null ? void 0 : (spy(), _includes(arr));`
-  checkTruthy('replaceCallWithSimple/optional + SE keeps SequenceExpression inside ternary',
+  checkTruthy(
+    'replaceCallWithSimple/optional + SE keeps SequenceExpression inside ternary',
     stmt.expression.type === 'ConditionalExpression'
     && stmt.expression.alternate.type === 'SequenceExpression'
     && stmt.expression.alternate.expressions[0].callee.name === 'spy'
-    && stmt.expression.alternate.expressions[1].callee.name === '_includes');
+    && stmt.expression.alternate.expressions[1].callee.name === '_includes',
+  );
 }
 
 // skipOptional returning truthy: null-guard is skipped, no ternary wrap
 {
   const { helpers, program } = setup('const arr = []; arr?.includes(1);');
-  const stmt = firstExprStmt(runSimple(helpers, program, '_includes',
-    { optional: true, skipOptional: () => true }));
+  const stmt = firstExprStmt(runSimple(helpers, program, '_includes', { optional: true, skipOptional: () => true }));
   // expected `_includes(arr);` - no ternary, polyfill consumed the `?.` short-circuit
-  checkTruthy('replaceCallWithSimple/skipOptional truthy drops ternary',
-    stmt.expression.type === 'CallExpression'
+  checkTruthy('replaceCallWithSimple/skipOptional truthy drops ternary', stmt.expression.type === 'CallExpression'
     && stmt.expression.callee.name === '_includes'
     && stmt.expression.arguments[0].name === 'arr');
 }
@@ -828,13 +791,21 @@ for (const [label, source, guarded] of [
   ['shadow', 'export function read(globalThis) { return globalThis?.[(hop(), "self")][(key(), Symbol.iterator)](); }', true],
 ]) {
   const { ast } = await transformAsync(source, {
-    configFile: false, babelrc: false, ast: true, code: false,
+    configFile: false,
+    babelrc: false,
+    ast: true,
+    code: false,
     plugins: [[babelPlugin, { method: 'usage-pure', version: '4.0', targets: { ie: 11 } }]],
   });
-  check(`symbol receiver proof/${ label }/guard`,
-    someNode(ast, node => node.type === 'ConditionalExpression' || node.optional === true), guarded);
-  checkTruthy(`symbol receiver proof/${ label }/served iterator`,
-    ast.program.body.some(node => node.type === 'ImportDeclaration' && node.source.value.includes('/get-iterator')));
+  check(
+    `symbol receiver proof/${ label }/guard`,
+    someNode(ast, node => node.type === 'ConditionalExpression' || node.optional === true),
+    guarded,
+  );
+  checkTruthy(
+    `symbol receiver proof/${ label }/served iterator`,
+    ast.program.body.some(node => node.type === 'ImportDeclaration' && node.source.value.includes('/get-iterator')),
+  );
 }
 
 // --- undriven private-branch coverage ---
@@ -889,8 +860,7 @@ function hasDotCallBoundTo(node, matchArg) {
   const stmt = firstExprStmt(program.node.body);
   // the `.map(f)` hop must survive spliced onto the inner result inside the conditional alternate;
   // a dropped hop would call `.at` on the bare flat() value
-  checkTruthy('replaceInstanceChainCombined/hasHops splices surviving .map hop',
-    stmt.expression.type === 'ConditionalExpression'
+  checkTruthy('replaceInstanceChainCombined/hasHops splices surviving .map hop', stmt.expression.type === 'ConditionalExpression'
     && containsCallee(stmt.expression.alternate, 'map'));
 }
 
@@ -902,8 +872,7 @@ function hasDotCallBoundTo(node, matchArg) {
   const member = pickMember(program, 'OptionalMemberExpression', 'includes');
   member.get('object').replaceWith(t.identifier('_polyfilled'));
   const top = helpers.normalizeOptionalChain(member.get('object'), true);
-  check('normalizeOptionalChain/trailing optional-call stays optional (top is the call)',
-    top?.node.type, 'OptionalCallExpression');
+  check('normalizeOptionalChain/trailing optional-call stays optional (top is the call)', top?.node.type, 'OptionalCallExpression');
   checkTruthy('normalizeOptionalChain/trailing optional-call keeps its ?.', top.node.optional === true);
   check('normalizeOptionalChain/inner member deoptionalized', member.node.type, 'MemberExpression');
 }
@@ -919,8 +888,10 @@ function hasDotCallBoundTo(node, matchArg) {
   const stmt = firstExprStmt(program.node.body);
   // `... : _includes(_ref = _ref.call(obj)).call(_ref, 2)` - the method is invoked via `.call(obj)`
   // so the reusable receiver `obj` stays bound as `this` (a plain `_ref()` would pass this=undefined)
-  checkTruthy('rewriteOptionalMethodCall/reusable receiver bound via .call(obj)',
-    hasDotCallBoundTo(stmt.expression, a => a?.type === 'Identifier' && a.name === 'obj'));
+  checkTruthy(
+    'rewriteOptionalMethodCall/reusable receiver bound via .call(obj)',
+    hasDotCallBoundTo(stmt.expression, a => a?.type === 'Identifier' && a.name === 'obj'),
+  );
 }
 
 // Quiet names need no receiver snapshot. Deferred writers without a closed caller
@@ -939,8 +910,10 @@ for (const [name, code, captures] of [
   if (captures) check(`rewriteOptionalMethodCall/${ name }: receiver captured before method getter`, receiverMemo.right.name, 'obj');
   const receiverName = receiverMemo?.left.name ?? 'obj';
   check(`rewriteOptionalMethodCall/${ name }: method reads selected receiver`, methodMemo.right.object.name, receiverName);
-  checkTruthy(`rewriteOptionalMethodCall/${ name }: invocation binds captured receiver`,
-    hasDotCallBoundTo(expression, arg => arg?.type === 'Identifier' && arg.name === receiverName));
+  checkTruthy(
+    `rewriteOptionalMethodCall/${ name }: invocation binds captured receiver`,
+    hasDotCallBoundTo(expression, arg => arg?.type === 'Identifier' && arg.name === receiverName),
+  );
 }
 
 // super receiver: `super.m?.()` binds `this` (the call arg cannot be `super`)
@@ -949,8 +922,7 @@ for (const [name, code, captures] of [
   const member = pickMember(program, 'OptionalMemberExpression', 'includes');
   helpers.replaceInstanceLike({ path: member, id: t.identifier('_includes'), skipOptional: null, sideEffects: null });
   const returned = pickPath(program, 'ReturnStatement').node.argument;
-  checkTruthy('rewriteOptionalMethodCall/super receiver rebinds to this',
-    hasDotCallBoundTo(returned, a => a?.type === 'ThisExpression'));
+  checkTruthy('rewriteOptionalMethodCall/super receiver rebinds to this', hasDotCallBoundTo(returned, a => a?.type === 'ThisExpression'));
 }
 
 // memoized side-effecting receiver: `getObj().m?.()` memoizes the receiver and folds its assignment
@@ -963,8 +935,7 @@ for (const [name, code, captures] of [
   // the guard test is `null == (_ref = getObj(), _ref2 = _ref.m)` - a SequenceExpression folding the
   // receiver memo ahead of the method memo (receiver evaluated once)
   const { test } = stmt.expression;
-  checkTruthy('rewriteOptionalMethodCall/memoized receiver folded ahead of method memo',
-    stmt.expression.type === 'ConditionalExpression'
+  checkTruthy('rewriteOptionalMethodCall/memoized receiver folded ahead of method memo', stmt.expression.type === 'ConditionalExpression'
     && test.type === 'BinaryExpression'
     && test.right.type === 'SequenceExpression'
     && test.right.expressions[0].right.type === 'CallExpression'
@@ -975,18 +946,24 @@ for (const [name, code, captures] of [
 {
   const { helpers, program } = setup('const arr = []; (f(), arr).includes(1);');
   const se = [t.callExpression(t.identifier('f'), [])];
-  const stmt = firstExprStmt(runMember(helpers, program, '_includes',
-    { sideEffects: se, receiverEffectCount: 1, predicate: p => p.node.property?.name === 'includes' }));
+  const stmt = firstExprStmt(runMember(
+    helpers,
+    program,
+    '_includes',
+    { sideEffects: se, receiverEffectCount: 1, predicate: p => p.node.property?.name === 'includes' },
+  ));
   const call = stmt.expression;
   let prefixCalls = 0;
   t.traverseFast(call, node => { if (node.type === 'CallExpression' && node.callee.name === 'f') prefixCalls++; });
   check('replaceInstanceLike/peel mode retains one first receiver prefix', prefixCalls, 1);
-  checkTruthy('replaceInstanceLike/peel mode reuses the stable tail after the complete first read',
+  checkTruthy(
+    'replaceInstanceLike/peel mode reuses the stable tail after the complete first read',
     call.type === 'CallExpression' && call.callee.property.name === 'call'
     && call.callee.object.callee.name === '_includes'
     && call.callee.object.arguments[0].type === 'SequenceExpression'
     && call.callee.object.arguments[0].expressions.at(-1).name === 'arr'
-    && call.arguments[0].name === 'arr');
+    && call.arguments[0].name === 'arr',
+  );
 }
 
 // hoistReceiverSE memoize + reorder: a side-effecting receiver (`foo()`) with a key-SE - the
@@ -995,11 +972,14 @@ for (const [name, code, captures] of [
 {
   const { helpers, program } = setup('foo().includes(1);');
   const se = [t.callExpression(t.identifier('k'), [])];
-  const stmt = firstExprStmt(runMember(helpers, program, '_includes',
-    { sideEffects: se, receiverEffectCount: 0, predicate: p => p.node.property?.name === 'includes' }));
+  const stmt = firstExprStmt(runMember(
+    helpers,
+    program,
+    '_includes',
+    { sideEffects: se, receiverEffectCount: 0, predicate: p => p.node.property?.name === 'includes' },
+  ));
   // expected `_ref = foo(), k(), _includes(_ref).call(_ref, 1)` - receiver memo hoisted ahead of key
-  checkTruthy('hoistReceiverSE/memoized receiver evaluates before key SE',
-    stmt.expression.type === 'SequenceExpression'
+  checkTruthy('hoistReceiverSE/memoized receiver evaluates before key SE', stmt.expression.type === 'SequenceExpression'
     && stmt.expression.expressions[0].type === 'AssignmentExpression'
     && stmt.expression.expressions[0].right.callee.name === 'foo'
     && stmt.expression.expressions[1].callee.name === 'k');
@@ -1053,8 +1033,7 @@ for (const [name, code, receiverType] of [
   const se = [receiver.expressions[0]];
   const exprStmt = runOptional(helpers, program, '_includes', { sideEffects: se, receiverEffectCount: 1 });
   // receiver SE (index < receiverEffectCount) is dropped from the body - it lives in the guard memo
-  checkTruthy('hoistReceiverSE/optional guard drops already-run receiver SE from body',
-    exprStmt.expression.type === 'ConditionalExpression'
+  checkTruthy('hoistReceiverSE/optional guard drops already-run receiver SE from body', exprStmt.expression.type === 'ConditionalExpression'
     && containsCallee(exprStmt.expression.test, 'recvSE')
     && !containsCallee(exprStmt.expression.alternate, 'recvSE')
     && exprStmt.expression.alternate.type !== 'SequenceExpression');
@@ -1066,10 +1045,8 @@ for (const [name, code, receiverType] of [
 {
   const { helpers, program } = setup('(arr?.[Symbol.iterator])();');
   const stmt = firstExprStmt(runSimple(helpers, program, '_getIterator', { optional: true }));
-  check('replaceCallWithSimple/paren-lookup emits bare call (throws on nullish)',
-    stmt.expression.type, 'CallExpression');
-  checkTruthy('replaceCallWithSimple/paren-lookup bare call is the polyfill on the receiver',
-    stmt.expression.callee.name === '_getIterator'
+  check('replaceCallWithSimple/paren-lookup emits bare call (throws on nullish)', stmt.expression.type, 'CallExpression');
+  checkTruthy('replaceCallWithSimple/paren-lookup bare call is the polyfill on the receiver', stmt.expression.callee.name === '_getIterator'
     && stmt.expression.arguments[0].name === 'arr');
 }
 
@@ -1081,15 +1058,12 @@ for (const [name, code, receiverType] of [
   const stmt = firstExprStmt(runSimple(helpers, program, '_getIterator', { optional: true, sideEffects: se }));
   // `_getIterator(arr == null ? void 0 : (sideKey(), arr))` keeps the helper outside the guard.
   const argument = stmt.expression.arguments?.[0];
-  checkTruthy('replaceCallWithSimple/paren-lookup guards key SE behind receiver nullishness',
-    stmt.expression.type === 'CallExpression'
+  checkTruthy('replaceCallWithSimple/paren-lookup guards key SE behind receiver nullishness', stmt.expression.type === 'CallExpression'
     && stmt.expression.callee.name === '_getIterator'
     && argument?.type === 'ConditionalExpression'
     && containsCallee(argument.alternate, 'sideKey'));
-  check('replaceCallWithSimple/paren-lookup returns the live receiver after key SE',
-    argument?.alternate?.expressions?.at(-1)?.name, 'arr');
-  check('replaceCallWithSimple/paren-lookup passes undefined on the skipped branch',
-    argument?.consequent?.operator, 'void');
+  check('replaceCallWithSimple/paren-lookup returns the live receiver after key SE', argument?.alternate?.expressions?.at(-1)?.name, 'arr');
+  check('replaceCallWithSimple/paren-lookup passes undefined on the skipped branch', argument?.consequent?.operator, 'void');
 }
 
 // replaceInstanceLike paren-lookup SE-fold-into-alternate: `(arr?.includes)(1)` with a receiver SE
@@ -1101,8 +1075,7 @@ for (const [name, code, receiverType] of [
   const exprStmt = runOptional(helpers, program, '_includes', { sideEffects: se });
   // The guard checks the quiet receiver; the key effect stays in its non-null alternate.
   const callee = exprStmt.expression.callee.object;
-  checkTruthy('replaceInstanceLike/paren-lookup folds SE into ternary alternate',
-    exprStmt.expression.callee.property.name === 'call'
+  checkTruthy('replaceInstanceLike/paren-lookup folds SE into ternary alternate', exprStmt.expression.callee.property.name === 'call'
     && callee.type === 'ConditionalExpression'
     && callee.alternate.type === 'SequenceExpression'
     && callee.test.left.type === 'Identifier'
@@ -1118,17 +1091,17 @@ for (const [name, code, receiverType] of [
   const member = pickMember(program, 'MemberExpression', 'flat');
   helpers.replaceInstanceLike({ path: member, id: t.identifier('_flat'), skipOptional: null, sideEffects: null });
   const stmt = firstExprStmt(program.node.body);
-  check('replaceAndWrap/OptionalCall in NewExpression stays open before post',
-    stmt.expression.callee.type, 'OptionalCallExpression');
+  check('replaceAndWrap/OptionalCall in NewExpression stays open before post', stmt.expression.callee.type, 'OptionalCallExpression');
   restoreParenCompensations(program, null, { newCallee: false });
-  check('replaceAndWrap/current generator does not need explicit new-callee parens',
-    stmt.expression.callee.type, 'OptionalCallExpression');
+  check('replaceAndWrap/current generator does not need explicit new-callee parens', stmt.expression.callee.type, 'OptionalCallExpression');
   restoreParenCompensations(program, null, { newCallee: true });
   // `new (_flat(arr)?.call(arr))(z)` - the new-callee is a ParenthesizedExpression around the optional call
-  checkTruthy('replaceAndWrap/OptionalCall in NewExpression callee is parenthesized for the legacy generator',
+  checkTruthy(
+    'replaceAndWrap/OptionalCall in NewExpression callee is parenthesized for the legacy generator',
     stmt.expression.type === 'NewExpression'
     && stmt.expression.callee.type === 'ParenthesizedExpression'
-    && stmt.expression.callee.expression.type === 'OptionalCallExpression');
+    && stmt.expression.callee.expression.type === 'OptionalCallExpression',
+  );
 }
 
 // seededRefClone + pathType: when wired with type resolvers, a chain-descent memoize seeds the
@@ -1142,8 +1115,7 @@ for (const [name, code, receiverType] of [
   const member = pickMember(program, 'OptionalMemberExpression', 'includes');
   helpers.replaceInstanceLike({ path: member, id: t.identifier('_includes'), skipOptional: null, sideEffects: null });
   // a node carrying the seeded Type must be present in the rewritten output
-  checkTruthy('seededRefClone/resolved Type seeded on the emitted ref clone',
-    someNode(firstExprStmt(program.node.body), n => seen.has(n)));
+  checkTruthy('seededRefClone/resolved Type seeded on the emitted ref clone', someNode(firstExprStmt(program.node.body), n => seen.has(n)));
 }
 
 // Symbol consumption clones a guarded receiver without losing its source type.
@@ -1166,8 +1138,11 @@ for (const [label, annotation, expression, expected, entry] of [
     plugins: [[babelPlugin, { method: 'usage-pure', importStyle: 'require', version: '4.0', targets: { ie: 11 } }]],
   });
   check(`guarded symbol receiver/${ label }/typed entry`, code.includes(`/actual/${ entry }`), true);
-  check(`guarded symbol receiver/${ label }/generic only for unknown families`,
-    code.includes('/actual/instance/at'), entry === 'instance/at');
+  check(
+    `guarded symbol receiver/${ label }/generic only for unknown families`,
+    code.includes('/actual/instance/at'),
+    entry === 'instance/at',
+  );
   for (const present of [false, true]) {
     for (const [leg, program] of [['native', source], ['transformed', code]]) {
       let reads = 0;
@@ -1183,8 +1158,11 @@ for (const [label, annotation, expression, expected, entry] of [
       const loadImport = createRequire(import.meta.url);
       context.require = specifier => specifier.endsWith('/global-this') ? context : loadImport(specifier);
       runInNewContext(program.replaceAll(/declare const receiver: [^;]+;/g, '').replaceAll(')!', ')'), context);
-      check(`guarded symbol receiver/${ label }/${ present }/${ leg }/value`, module.exports,
-        present ? expected : expression.startsWith('typeof') ? 'undefined' : undefined);
+      check(
+        `guarded symbol receiver/${ label }/${ present }/${ leg }/value`,
+        module.exports,
+        present ? expected : expression.startsWith('typeof') ? 'undefined' : undefined,
+      );
       check(`guarded symbol receiver/${ label }/${ present }/${ leg }/one source read`, reads, 1);
     }
   }
@@ -1210,8 +1188,10 @@ for (const [label, annotation, expression, expected, entry] of [
     sideEffects: null,
   });
   const stmt = firstExprStmt(program.node.body);
-  checkTruthy('replaceInstanceChainCombined/relocates return-type stamp onto the conditional',
-    stmt.expression.type === 'ConditionalExpression' && seen.get(stmt.expression) === OUT_TYPE);
+  checkTruthy(
+    'replaceInstanceChainCombined/relocates return-type stamp onto the conditional',
+    stmt.expression.type === 'ConditionalExpression' && seen.get(stmt.expression) === OUT_TYPE,
+  );
 }
 
 // --- rangePreservingTypes: what a copy must carry, and what it must not hand the original ---
@@ -1298,10 +1278,14 @@ for (const [label, source, entry, captures] of [
 // The exact fallback fixture is the source oracle. Realm bindings are VM-local; instance helpers
 // are real. R1 constructor synthesis is absent, while nested lookups and default order stay live.
 {
-  const source = await fs.readFile(new URL('../transpiler-fixtures/usage-pure/audit-synth-memo-live-se-claims/input.mjs',
-    import.meta.url), 'utf8');
-  const optionsText = await fs.readFile(new URL('../transpiler-fixtures/usage-pure/audit-synth-memo-live-se-claims/options.json',
-    import.meta.url));
+  const source = await fs.readFile(new URL(
+    '../transpiler-fixtures/usage-pure/audit-synth-memo-live-se-claims/input.mjs',
+    import.meta.url,
+  ), 'utf8');
+  const optionsText = await fs.readFile(new URL(
+    '../transpiler-fixtures/usage-pure/audit-synth-memo-live-se-claims/options.json',
+    import.meta.url,
+  ));
   const options = JSON.parse(optionsText);
   // eslint-disable-next-line node/no-sync -- exact source and native chronology share one AST snapshot
   const { ast, code } = transformSync(source, {
@@ -1313,8 +1297,11 @@ for (const [label, source, entry, captures] of [
     plugins: [[babelPlugin, options.plugins[0][1]]],
   });
   const imports = ast.program.body.filter(node => node.type === 'ImportDeclaration');
-  check('synth receiver fallback: no R1 constructor collapse',
-    imports.some(node => node.source.value.endsWith('/actual/map/constructor')), false);
+  check(
+    'synth receiver fallback: no R1 constructor collapse',
+    imports.some(node => node.source.value.endsWith('/actual/map/constructor')),
+    false,
+  );
   let getObjSnapshots = 0;
   t.traverseFast(ast, node => {
     if (node.type !== 'CallExpression') return;
@@ -1374,8 +1361,10 @@ for (const [label, source, entry, captures] of [
     const results = [];
     for (const [leg, body] of [['native', source], ['emitted', bindings + emitted]]) {
       // Contextified globals can retry a throwing getter on Node 25.
-      const context = Object.assign(createContext(vmConstants.DONT_CONTEXTIFY),
-        { __mode: mode, ...leg === 'emitted' ? importsByName : {} });
+      const context = Object.assign(
+        createContext(vmConstants.DONT_CONTEXTIFY),
+        { __mode: mode, ...leg === 'emitted' ? importsByName : {} },
+      );
       let value, error;
       try {
         value = JSON.parse(runInContext(prelude + body + observe, context));
@@ -1387,8 +1376,7 @@ for (const [label, source, entry, captures] of [
     checkDeep(`synth receiver handoff/${ mode }: native chronology`, results[0].events, expectedEvents);
     check(`synth receiver handoff/${ mode }: native error`, results[0].error, expectedError);
     if (mode === 'ordinary') {
-      checkDeep('synth receiver handoff: native call count, tick and proxy result',
-        results[0].value, [2, 1, ['function', 'undefined', 3]]);
+      checkDeep('synth receiver handoff: native call count, tick and proxy result', results[0].value, [2, 1, ['function', 'undefined', 3]]);
     }
     checkDeep(`synth receiver handoff/${ mode }: emitted equals native`, results[1], results[0]);
   }
@@ -1417,8 +1405,10 @@ for (const [label, source, entry, captures] of [
 
 // The exact guarded computed-static input keeps its source stores and key effects in both branches.
 {
-  const source = await fs.readFile(new URL('../transpiler-fixtures/usage-pure/audit-optional-outer-guard-computed-static-key/input.mjs',
-    import.meta.url), 'utf8');
+  const source = await fs.readFile(new URL(
+    '../transpiler-fixtures/usage-pure/audit-optional-outer-guard-computed-static-key/input.mjs',
+    import.meta.url,
+  ), 'utf8');
   // eslint-disable-next-line node/no-sync -- compare one unchanged fixture input with its emitted AST
   const { ast, code } = transformSync(source, {
     ast: true,
@@ -1438,8 +1428,11 @@ for (const [label, source, entry, captures] of [
       Object.defineProperty(globalThis, 'window', { configurable: true, value: present ? globalThis : undefined });
       const expected = [present ? '9007199254740991.00' : undefined, 1, present ? 1 : 0, true];
       checkDeep(`computed static receiver/window ${ present }: native guard, store and key`, Function(`${ native } ${ observe }`)(), expected);
-      checkDeep(`computed static receiver/window ${ present }: emitted guard, store and key`,
-        Function(...imports.map(node => node.specifiers[0].local.name), `${ emitted } ${ observe }`)(...values), expected);
+      checkDeep(
+        `computed static receiver/window ${ present }: emitted guard, store and key`,
+        Function(...imports.map(node => node.specifiers[0].local.name), `${ emitted } ${ observe }`)(...values),
+        expected,
+      );
     }
   } finally {
     if (descriptor) Object.defineProperty(globalThis, 'window', descriptor); else delete globalThis.window;
@@ -1513,16 +1506,26 @@ for (const key of ['0', '1', '?.', 'v_-1', 'default', '\u03C0']) {
   const emitted = code.replaceAll(/^import .*;$/gm, '').replaceAll(/\bexport const result\b/g, 'const result');
   const native = source.replaceAll(/\bexport const result\b/g, 'const result');
   checkDeep(`receiver key shape/${ key }: native order`, Function(`${ native } return result;`)(), ['held', ['key']]);
-  checkDeep(`receiver key shape/${ key }: emitted order`, Function(...imports.map(node => node.specifiers[0].local.name),
-    `${ emitted } return result;`)(...values), ['held', ['key']]);
+  checkDeep(
+    `receiver key shape/${ key }: emitted order`,
+    Function(
+      ...imports.map(node => node.specifiers[0].local.name),
+      `${ emitted } return result;`,
+    )(...values),
+    ['held', ['key']],
+  );
 }
 
 // Object-hop keys and leaf keys stay in their original first evaluation, behind the source guard.
 {
-  const exact = await fs.readFile(new URL('../transpiler-fixtures/usage-pure/audit-ctor-static-collapse-keeps-hop-key-effects/input.mjs',
-    import.meta.url), 'utf8');
-  const leaf = await fs.readFile(new URL('../transpiler-fixtures/usage-pure/number-static-with-computed-leaf-key/input.mjs',
-    import.meta.url), 'utf8');
+  const exact = await fs.readFile(new URL(
+    '../transpiler-fixtures/usage-pure/audit-ctor-static-collapse-keeps-hop-key-effects/input.mjs',
+    import.meta.url,
+  ), 'utf8');
+  const leaf = await fs.readFile(new URL(
+    '../transpiler-fixtures/usage-pure/number-static-with-computed-leaf-key/input.mjs',
+    import.meta.url,
+  ), 'utf8');
   for (const [label, source, observe, presentResult, absentResult] of [
     [
       'exact below leaf',
@@ -1577,8 +1580,14 @@ for (const key of ['0', '1', '?.', 'v_-1', 'default', '\u03C0']) {
         Object.defineProperty(globalThis, 'window', { configurable: true, value: present ? globalThis : undefined });
         const expected = present ? presentResult : absentResult;
         checkDeep(`receiver object key/${ label }/${ present }: native`, Function(`${ native } return ${ observe };`)(), expected);
-        checkDeep(`receiver object key/${ label }/${ present }: emitted`, Function(...imports.map(node => node.specifiers[0].local.name),
-          `${ emitted } return ${ observe };`)(...values), expected);
+        checkDeep(
+          `receiver object key/${ label }/${ present }: emitted`,
+          Function(
+            ...imports.map(node => node.specifiers[0].local.name),
+            `${ emitted } return ${ observe };`,
+          )(...values),
+          expected,
+        );
       }
     } finally {
       if (descriptor) Object.defineProperty(globalThis, 'window', descriptor); else delete globalThis.window;
@@ -1630,8 +1639,10 @@ for (const [typed, call] of [[false, "events.push('hop')"], [true, "events.push(
 
 // The sealed static read remains outside the guard; its constructor key precedes that read.
 {
-  const exact = await fs.readFile(new URL('../transpiler-fixtures/usage-pure/sealed-static-receiver-key-prefix/input.mjs',
-    import.meta.url), 'utf8');
+  const exact = await fs.readFile(new URL(
+    '../transpiler-fixtures/usage-pure/sealed-static-receiver-key-prefix/input.mjs',
+    import.meta.url,
+  ), 'utf8');
   for (const [label, source] of [
     ['exact', exact],
     ['typed seal', exact.replace(').MAX_SAFE_INTEGER', ' as any).MAX_SAFE_INTEGER')],
@@ -1716,15 +1727,19 @@ for (const [fixture, needle, method, binding] of [
       const selected = ++reads; events.push('method'); return function () { return selected; };
     } });`;
   const observe = `JSON.stringify([${ binding }(), reads, events]);`;
-  checkDeep(`destructure spent instance/${ fixture }: native selected value and getter order`,
+  checkDeep(
+    `destructure spent instance/${ fixture }: native selected value and getter order`,
     JSON.parse(runInNewContext(prelude + emitted + observe, importsByName)),
-    JSON.parse(runInNewContext(prelude + source + observe)));
+    JSON.parse(runInNewContext(prelude + source + observe)),
+  );
 }
 
 // A closed supplied receiver has no mutable default flag; its emitted source remains parseable.
 {
-  const source = await fs.readFile(new URL('../transpiler-fixtures/usage-pure/closed-caller-parameter-retained-read-order/input.mjs',
-    import.meta.url), 'utf8');
+  const source = await fs.readFile(new URL(
+    '../transpiler-fixtures/usage-pure/closed-caller-parameter-retained-read-order/input.mjs',
+    import.meta.url,
+  ), 'utf8');
   // eslint-disable-next-line node/no-sync -- the exact supplied host must compile without an empty declaration
   const { ast, code } = transformSync(source, {
     ast: true,
@@ -1740,9 +1755,11 @@ for (const [fixture, needle, method, binding] of [
   const emitted = code.replaceAll(/^import .*;$/gm, '');
   const prelude = 'let result; const use = (values, events) => { result = [values, events]; };';
   const observe = 'JSON.stringify(result);';
-  checkDeep('retained supplied receiver: native key and binding order',
+  checkDeep(
+    'retained supplied receiver: native key and binding order',
     JSON.parse(runInNewContext(prelude + emitted + observe, importsByName)),
-    JSON.parse(runInNewContext(prelude + source + observe)));
+    JSON.parse(runInNewContext(prelude + source + observe)),
+  );
 }
 
 // The guard owns its root and test keys; discarded leaf keys execute only after that guard.
@@ -1775,8 +1792,7 @@ for (const [label, receiver, nullTrace, presentTrace, independentClaim = false, 
   });
   const imports = ast.program.body.filter(node => node.type === 'ImportDeclaration');
   const values = await Promise.all(imports.map(async node => (await import(node.source.value)).default));
-  if (independentClaim) checkTruthy(`receiver leaf guard/${ label }: independent claim retained`,
-    code.includes('/actual/math/cbrt'));
+  if (independentClaim) checkTruthy(`receiver leaf guard/${ label }: independent claim retained`, code.includes('/actual/math/cbrt'));
   const emitted = code.replaceAll(/^import .*;$/gm, '');
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'window');
   const selfDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'self');
@@ -1797,8 +1813,11 @@ for (const [label, receiver, nullTrace, presentTrace, independentClaim = false, 
         const labels = ['object', 'hop', 'key', 'ctor-first', 'ctor-last', 'test-first', 'test-last'];
         const functions = labels.map(name => () => trace.push(name));
         Function('module', ...callbacks, ...imports.map(node => node.specifiers[0].local.name), body)(module, ...functions, ...values);
-        check(`receiver leaf guard/${ label }/${ present }/${ leg }: value`, module.exports,
-          `${ !present }:${ present && independentClaim ? 2 : null }`);
+        check(
+          `receiver leaf guard/${ label }/${ present }/${ leg }: value`,
+          module.exports,
+          `${ !present }:${ present && independentClaim ? 2 : null }`,
+        );
         checkDeep(`receiver leaf guard/${ label }/${ present }/${ leg }: effect owners`, trace, present ? presentTrace : nullTrace);
       }
     }
@@ -1837,8 +1856,14 @@ for (const [label, source, expected] of [
   const emitted = code.replaceAll(/^import .*;$/gm, '').replaceAll(/\bexport const\b/g, 'const');
   const native = source.replaceAll(/\bexport const\b/g, 'const');
   checkDeep(`receiver object negative/${ label }: native order`, Function(`${ native } return result;`)(), expected);
-  checkDeep(`receiver object negative/${ label }: emitted order`, Function(...imports.map(node => node.specifiers[0].local.name),
-    `${ emitted } return result;`)(...values), expected);
+  checkDeep(
+    `receiver object negative/${ label }: emitted order`,
+    Function(
+      ...imports.map(node => node.specifiers[0].local.name),
+      `${ emitted } return result;`,
+    )(...values),
+    expected,
+  );
 }
 
 // Quiet source prefix reads still precede a computed key, including abrupt completion.
@@ -1862,8 +1887,14 @@ for (const [label, declarations, expression, expected] of [
   const emitted = code.replaceAll(/^import .*;$/gm, '').replaceAll(/\bexport const result\b/g, 'const result');
   const native = source.replaceAll(/\bexport const result\b/g, 'const result');
   checkDeep(`receiver first read/${ label }: native order`, Function(`${ native } return result;`)(), expected);
-  checkDeep(`receiver first read/${ label }: emitted order`, Function(...imports.map(node => node.specifiers[0].local.name),
-    `${ emitted } return result;`)(...values), expected);
+  checkDeep(
+    `receiver first read/${ label }: emitted order`,
+    Function(
+      ...imports.map(node => node.specifiers[0].local.name),
+      `${ emitted } return result;`,
+    )(...values),
+    expected,
+  );
   let captures = 0;
   t.traverseFast(ast, node => { if (node.type === 'VariableDeclarator' && !node.init) captures++; });
   check(`receiver first read/${ label }: stable primitive needs no snapshot`, captures, 0);
@@ -1907,8 +1938,11 @@ for (const [label, declaration, key, expectedLog] of [
   const emitted = code.replaceAll(/^import .*;$/gm, '').replaceAll(/\bexport const r\b/g, 'const r');
   const native = source.replaceAll(/\bexport const r\b/g, 'const r');
   checkDeep(`sealed inline receiver/${ label }: native result and prefix`, Function(`${ native } return r;`)(), ['realm', expectedLog]);
-  checkDeep(`sealed inline receiver/${ label }: emitted result and prefix`,
-    Function(...imports.map(node => node.specifiers[0].local.name), `${ emitted } return r;`)(...values), ['realm', expectedLog]);
+  checkDeep(
+    `sealed inline receiver/${ label }: emitted result and prefix`,
+    Function(...imports.map(node => node.specifiers[0].local.name), `${ emitted } return r;`)(...values),
+    ['realm', expectedLog],
+  );
   const receiver = imports.find(node => node.source.value.endsWith('/actual/self'))?.specifiers[0].local.name;
   const method = imports.find(node => node.source.value.endsWith('/actual/get-iterator-method'))?.specifiers[0].local.name;
   checkTruthy(`sealed inline receiver/${ label }: original receiver and argument retained`, receiver && method
@@ -1990,8 +2024,11 @@ for (const [label, source, copies] of [
 const angleTarget = babelParse('(<any>sink.a);', { plugins: ['typescript'], createParenthesizedExpressions: true })
   .program.body[0].expression;
 const angleClone = cloneWriteTarget(t, angleTarget);
-check('cloneWriteTarget/takes the slot inside a paren node and preserves its angle assertion',
-  `${ angleClone.type } ${ angleClone.expression.type }`, 'TSTypeAssertion MemberExpression');
+check(
+  'cloneWriteTarget/takes the slot inside a paren node and preserves its angle assertion',
+  `${ angleClone.type } ${ angleClone.expression.type }`,
+  'TSTypeAssertion MemberExpression',
+);
 const plainTarget = babelParse('sink.a;').program.body[0].expression;
 const plainClone = cloneWriteTarget(t, plainTarget);
 checkTruthy('cloneWriteTarget/clones any other target as spelled', plainClone !== plainTarget && plainClone.type === 'MemberExpression');
@@ -2032,8 +2069,14 @@ for (const [label, source] of [
     plugins: [[babelPlugin, { method: 'usage-pure', targets: { ie: 11 } }]],
   });
   check(`caller mirror/${ label }: keeps the original array spread`, !!findNode(ast, node => node.type === 'SpreadElement'), true);
-  check(`caller mirror/${ label }: injects the array method`, !!findNode(ast,
-    node => node.type === 'ImportDeclaration' && node.source.value.endsWith('/array/instance/at')), true);
+  check(
+    `caller mirror/${ label }: injects the array method`,
+    !!findNode(
+      ast,
+      node => node.type === 'ImportDeclaration' && node.source.value.endsWith('/array/instance/at'),
+    ),
+    true,
+  );
 }
 
 // Moving the parameter head must not let an old RHS path rewrite the new head's receiver.
@@ -2048,7 +2091,10 @@ for (const [label, invocation, throws, expected] of [
     const result = ${ invocation };`;
   // eslint-disable-next-line node/no-sync -- exercise the parameter relocation and its scheduled RHS paths
   const { ast, code } = transformSync(source, {
-    ast: true, configFile: false, babelrc: false, filename: 'parameter-default-receiver-effect.mjs',
+    ast: true,
+    configFile: false,
+    babelrc: false,
+    filename: 'parameter-default-receiver-effect.mjs',
     plugins: [[babelPlugin, { method: 'usage-pure', version: '4.0', targets: { ie: 11 } }]],
   });
   const imports = ast.program.body.filter(node => node.type === 'ImportDeclaration');
@@ -2064,8 +2110,7 @@ for (const [label, invocation, throws, expected] of [
       result = Function('mark', ...imports.map(node => node.specifiers[0].local.name), `${ body } return result;`)(mark, ...values);
     } catch (error) { result = error.name; }
     check(`parameter default receiver/${ label }/${ leg }: value`, result, expected);
-    checkDeep(`parameter default receiver/${ label }/${ leg }: prefix runs once`, events,
-      label === 'supplied receiver' ? [] : ['default']);
+    checkDeep(`parameter default receiver/${ label }/${ leg }: prefix runs once`, events, label === 'supplied receiver' ? [] : ['default']);
   }
 }
 
@@ -2077,11 +2122,16 @@ for (const [label, before, calls, guards] of [
 ]) {
   // eslint-disable-next-line node/no-sync -- inspect the real alias registration before and after its pattern swap
   const { ast } = transformSync(`function read(flag) { ${ before } if (flag) { var { Promise: P } = globalThis; } return typeof P.try; } ${ calls }`, {
-    ast: true, configFile: false, babelrc: false, filename: 'decided-conditional-alias.mjs',
+    ast: true,
+    configFile: false,
+    babelrc: false,
+    filename: 'decided-conditional-alias.mjs',
     plugins: [[babelPlugin, { method: 'usage-pure', version: '4.0', targets: { ie: 11 } }]],
   });
-  checkTruthy(`conditional var alias/${ label }: pure Promise.try`,
-    ast.program.body.some(node => node.type === 'ImportDeclaration' && node.source.value.endsWith('/promise/try')));
+  checkTruthy(
+    `conditional var alias/${ label }: pure Promise.try`,
+    ast.program.body.some(node => node.type === 'ImportDeclaration' && node.source.value.endsWith('/promise/try')),
+  );
   let identityGuards = 0;
   t.traverseFast(ast, node => {
     if (node.type === 'ConditionalExpression' && node.test.type === 'BinaryExpression'
@@ -2101,13 +2151,19 @@ for (const method of ['usage-global', 'usage-pure']) for (const createParenthesi
       [`({ p: binding = ${ target } } = source);`, true],
     ]) {
       const output = await transformAsync(`const array: number[] = []; ${ statement }`, {
-        configFile: false, babelrc: false, ast: true, code: false,
+        configFile: false,
+        babelrc: false,
+        ast: true,
+        code: false,
         plugins: [[babelPlugin, { method, version: '4.0', targets: { ie: 11 } }]],
         parserOpts: { plugins: ['typescript'], createParenthesizedExpressions },
       });
       const imports = output.ast.program.body.filter(node => node.type === 'ImportDeclaration').map(node => node.source.value);
-      check(`wrapped member target/${ method }/${ createParenthesizedExpressions }/${ statement }`,
-        imports.some(name => method === 'usage-global' ? name === 'core-js/modules/es.array.at' : name.endsWith('/at')), reads);
+      check(
+        `wrapped member target/${ method }/${ createParenthesizedExpressions }/${ statement }`,
+        imports.some(name => method === 'usage-global' ? name === 'core-js/modules/es.array.at' : name.endsWith('/at')),
+        reads,
+      );
     }
   }
 }
@@ -2116,7 +2172,10 @@ for (const method of ['usage-global', 'usage-pure']) for (const createParenthesi
 for (const [expression, entry] of [['source[i]', 'string/instance/at'], ['source.fill([7])', 'instance/at']]) {
   const { ast } = await transformAsync(`const rows = ['ab']; const log = [];
     rows.reduceRight((n, v, i, source) => { log.push(${ expression }); return n; }, 0); rows[0].at(0);`, {
-    ast: true, code: false, configFile: false, babelrc: false,
+    ast: true,
+    code: false,
+    configFile: false,
+    babelrc: false,
     plugins: [[babelPlugin, { method: 'usage-pure', version: '4.0', targets: { ie: 11 } }]],
   });
   const imports = ast.program.body.filter(node => node.type === 'ImportDeclaration').map(node => node.source.value);
@@ -2128,7 +2187,10 @@ for (const method of ['usage-global', 'usage-pure']) for (const property of ['sl
   const { ast } = await transformAsync(`const rows = ['word'];
     Object.defineProperty(Array.prototype, 'slot', { get() { this[0] = [7]; } });
     void rows.${ property }; rows[0].at(0);`, {
-    ast: true, code: false, configFile: false, babelrc: false,
+    ast: true,
+    code: false,
+    configFile: false,
+    babelrc: false,
     plugins: [[babelPlugin, { method, version: '4.0', targets: { ie: 11 } }]],
   });
   const imports = ast.program.body.filter(node => node.type === 'ImportDeclaration').map(node => node.source.value);

@@ -52,19 +52,29 @@ for (const row of rows) {
   for (const method of ['usage-global', 'usage-pure']) {
     runBoth(`${ row.label }/${ method }`, row.source, (parser, program, label) => {
       const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
-        method, getMutatedStatics: () => new Set(row.mutated),
+        method,
+        getMutatedStatics: () => new Set(row.mutated),
       });
-      const props = parser.collectPaths(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property',
-        path => path.parentPath.node.type === 'ObjectPattern' && path.node.value.type === 'Identifier');
+      const props = parser.collectPaths(
+        program,
+        parser.name === 'babel' ? 'ObjectProperty' : 'Property',
+        path => path.parentPath.node.type === 'ObjectPattern' && path.node.value.type === 'Identifier',
+      );
       check(`${ label }/both leaves reach the question`, props.length, 2);
       for (const path of props) {
         const { meta } = destructurePropLeafMeta({
-          prop: path.node, objectPattern: path.parentPath, scope: path.scope, path, adapter,
+          prop: path.node,
+          objectPattern: path.parentPath,
+          scope: path.scope,
+          path,
+          adapter,
         });
-        checkDeep(`${ label }/${ path.node.key.name } receiver`,
+        checkDeep(
+          `${ label }/${ path.node.key.name } receiver`,
           meta && { object: meta.object, placement: meta.placement, receiverHint: meta.receiverHint ?? null },
           row.staticObject ? { object: row.staticObject, placement: 'static', receiverHint: 'function' }
-            : { object: null, placement: null, receiverHint: null });
+            : { object: null, placement: null, receiverHint: null },
+        );
       }
     });
   }
@@ -81,8 +91,11 @@ for (const [name, source, keys] of [
 ]) {
   runBoth(name, source, (parser, program, label) => {
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-global' });
-    const props = parser.collectPaths(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property',
-      path => path.parentPath.node.type === 'ObjectPattern' && ['a', 'b'].includes(path.node.value.name));
+    const props = parser.collectPaths(
+      program,
+      parser.name === 'babel' ? 'ObjectProperty' : 'Property',
+      path => path.parentPath.node.type === 'ObjectPattern' && ['a', 'b'].includes(path.node.value.name),
+    );
     const actual = props.map(path => {
       const { node, scope } = path;
       const { meta } = destructurePropLeafMeta({ prop: node, objectPattern: path.parentPath, scope, path, adapter });

@@ -21,6 +21,9 @@ export const CACHE_MACHINERY = [
 if (!('isError' in Error)) CACHE_MACHINERY.push('native-error-brand.mjs');
 // These transforms prepare runtime source, independently of the emitters under test.
 export const STRIP_DEPS = [
-  '@babel/core', '@babel/plugin-transform-typescript', '@babel/plugin-proposal-decorators',
-  '@babel/plugin-transform-class-properties', '@babel/plugin-transform-class-static-block',
+  '@babel/core',
+  '@babel/plugin-transform-typescript',
+  '@babel/plugin-proposal-decorators',
+  '@babel/plugin-transform-class-properties',
+  '@babel/plugin-transform-class-static-block',
 ];

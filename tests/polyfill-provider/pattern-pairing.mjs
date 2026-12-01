@@ -51,8 +51,13 @@ for (const parser of adapters) for (const array of [false, true]) for (const siz
     const source = node.init ?? node.right;
     const count = countPatternReads(parser, tree);
     const ctx = {
-      preservesBody: true, readsThrough: true, includeNestedReceivers: true, includeBindings: true,
-      slotReceivers: new Map(), rawReads: new Set(), positionalReads: new Set(),
+      preservesBody: true,
+      readsThrough: true,
+      includeNestedReceivers: true,
+      includeBindings: true,
+      slotReceivers: new Map(),
+      rawReads: new Set(),
+      positionalReads: new Set(),
     };
     const answer = kind === 'spread' ? patternSlotSpreadShifted(pattern, source, 'from')
       : kind === 'members' ? patternMemberTargetPairs(pattern, source)
@@ -95,8 +100,11 @@ for (const parser of adapters) for (const method of ['usage-global', 'usage-pure
   withCanonQuestion(() => {
     for (const guard of [[], ['a'], ['unrelated'], ['values'], []]) {
       const context = { ...ctx, seen: new Set(guard) };
-      check(`${ parser.name }/${ method }/guard ${ guard }`, followConstLiteralAlias(result, context),
-        guard.includes('a') || guard.includes('values') ? result : literal);
+      check(
+        `${ parser.name }/${ method }/guard ${ guard }`,
+        followConstLiteralAlias(result, context),
+        guard.includes('a') || guard.includes('values') ? result : literal,
+      );
     }
     withReentrantQuestion(() => check(`${ parser.name }/${ method }/reentry`, followConstLiteralAlias(result, ctx), literal), 'lookup');
     const before = lookups;
@@ -136,7 +144,8 @@ runBoth('opaque receiver keeps its own scope', 'const { [key]: held } = choose; 
   const { id, init } = parser.pickPath(tree, 'VariableDeclarator').node;
   let expansions = 0;
   const [value] = patternSlotValues(id, init, 'held', {
-    scope: { key: 'a' }, resolveKey: ({ scope }) => scope.key,
+    scope: { key: 'a' },
+    resolveKey: ({ scope }) => scope.key,
     pairedSources: () => { expansions++; return []; },
   });
   check(`${ label }/receiver`, value.object, init);
@@ -174,9 +183,17 @@ for (const cut of ['guard', 'lookup']) runBoth(`incomplete pairing/${ cut }`, 'c
 runBoth('receiver sinks', 'const { a: { value, ...rest } = fallback, b: [other] } = source;', (parser, tree, label) => {
   const { id, init } = parser.pickPath(tree, 'VariableDeclarator').node;
   const ctx = {
-    includeBindings: true, includeNestedReceivers: true, readsThrough: true, preservesBody: true,
-    rawReads: new Set(), positionalReads: new Set(), slotReceivers: new Map(),
-    restSources: [], restValues: [], opaqueKeys: [], selectionLevels: [],
+    includeBindings: true,
+    includeNestedReceivers: true,
+    readsThrough: true,
+    preservesBody: true,
+    rawReads: new Set(),
+    positionalReads: new Set(),
+    slotReceivers: new Map(),
+    restSources: [],
+    restValues: [],
+    opaqueKeys: [],
+    selectionLevels: [],
   };
   const first = patternReceiverSlotNodes(id, init, null, ctx);
   checkDeep(`${ label }/slots`, first.map(prop => prop.key.name), ['a', 'value', 'b']);
@@ -196,7 +213,10 @@ runBoth('shared receiver through a stored alternative', 'const { value: held } =
   // Source expansion can return the same node both directly and inside a retained store.
   stored.right = source;
   const ctx = {
-    readsThrough: true, preservesBody: true, rawReads: new Set(), slotReceivers: new Map(),
+    readsThrough: true,
+    preservesBody: true,
+    rawReads: new Set(),
+    slotReceivers: new Map(),
     pairedSources: value => value === init ? [{ source }, { source: stored }] : null,
   };
   const slots = patternReceiverSlotNodes(id, init, 'held', ctx);

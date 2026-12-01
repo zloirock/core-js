@@ -80,8 +80,11 @@ for (const [name, setup] of [
       if (pass === 2) resolver.reset();
       for (const path of paths) {
         const type = resolver.resolveNodeType(path.get('init'));
-        check(`${ label }/${ pass }/${ path.node.id.name }`, type?.primitive ? type.type : type?.constructor ?? null,
-          path.node.id.name === 'arrayResult' ? 'Array' : 'string');
+        check(
+          `${ label }/${ pass }/${ path.node.id.name }`,
+          type?.primitive ? type.type : type?.constructor ?? null,
+          path.node.id.name === 'arrayResult' ? 'Array' : 'string',
+        );
       }
     }
   },
@@ -104,7 +107,8 @@ for (const callFirst of [false, true]) runBoth(
   },
 );
 
-for (const reverse of [false, true]) runBoth('separate parameterless call slots',
+for (const reverse of [false, true]) runBoth(
+  'separate parameterless call slots',
   'const box = {}; box.array = () => [1]; box.string = () => "ab"; const arrayResult = box.array(); const stringResult = box.string();',
   (adapter, program, label) => {
     const paths = adapter.collectPaths(program, 'VariableDeclarator', p => p.node.id?.name?.endsWith('Result'));
@@ -112,13 +116,17 @@ for (const reverse of [false, true]) runBoth('separate parameterless call slots'
     const resolver = adapter.makeResolver();
     for (const path of paths) {
       const type = resolver.resolveNodeType(path.get('init'));
-      check(`${ label }/${ path.node.id.name }`, type?.primitive ? type.type : type?.constructor ?? null,
-        path.node.id.name === 'arrayResult' ? 'Array' : 'string');
+      check(
+        `${ label }/${ path.node.id.name }`,
+        type?.primitive ? type.type : type?.constructor ?? null,
+        path.node.id.name === 'arrayResult' ? 'Array' : 'string',
+      );
     }
   },
 );
 
-runBoth('nullable return fold keeps its marker',
+runBoth(
+  'nullable return fold keeps its marker',
   'const box = { fn: /** @returns {number[] | null} */ () => null }; box.fn = () => [1]; const result = box.fn();',
   (adapter, program, label) => {
     const path = adapter.pickPath(program, 'VariableDeclarator', p => p.node.id?.name === 'result').get('init');
@@ -133,7 +141,8 @@ for (const [name, call, expected] of [
   ['undefined', 'box.fn(undefined)', 'Array'],
   ['void', 'box.fn(void 0)', 'Array'],
   ['opaque spread', 'box.fn(...foreign)', null],
-]) runBoth(`default argument ${ name }`,
+]) runBoth(
+  `default argument ${ name }`,
   `const box = {}; box.fn = (value = [8, 9]) => value; const result = ${ call };`,
   (adapter, program, label) => {
     const path = adapter.pickPath(program, 'VariableDeclarator', p => p.node.id?.name === 'result').get('init');
@@ -201,7 +210,8 @@ for (const [name, setup, call, expected] of [
   ['unknown return', 'const box = {}; box.fn = () => flag ? [1] : foreign;', 'box.fn()', null],
   ['recursive return', 'const box = { fn() { return flag ? [1] : this.fn(); } };', 'box.fn()', null],
   ['opaque spread', 'const box = {}; box.fn = (value = [1]) => value;', 'box.fn(...foreign)', null],
-]) for (const hintsFirst of [false, true]) runBoth(`return hints ${ name }/${ hintsFirst }`,
+]) for (const hintsFirst of [false, true]) runBoth(
+  `return hints ${ name }/${ hintsFirst }`,
   `${ setup } ${ call }.includes("ab");`,
   (adapter, program, label) => {
     const path = adapter.pickPath(program, 'MemberExpression', p => p.node.property?.name === 'includes')
@@ -229,16 +239,14 @@ for (const [name, setup, call, expected, holder = 'const box = {};'] of [
   ['definite null stays null', 'box.fn = (value = [8, 9]) => value;', 'box.fn(null)', 'null'],
   ['typed nullish union', 'box.fn = (value: number[] | null = [8, 9]) => value; const arg: null | undefined = undefined;', 'box.fn(arg)', 'Array', NULLABLE_BOX],
   ['reversed typed nullish union', 'box.fn = (value: number[] | null = [8, 9]) => value; const arg: undefined | null = undefined;', 'box.fn(arg)', 'Array', NULLABLE_BOX],
-]) runBoth(`default argument ${ name }`,
-  `${ holder } ${ setup } const result = ${ call };`,
-  (adapter, program, label) => {
-    const path = adapter.pickPath(program, 'VariableDeclarator', p => p.node.id?.name === 'result').get('init');
-    const type = adapter.makeResolver().resolveNodeType(path);
-    check(label, type?.primitive ? type.type : type?.constructor ?? null, expected);
-  },
-);
+]) runBoth(`default argument ${ name }`, `${ holder } ${ setup } const result = ${ call };`, (adapter, program, label) => {
+  const path = adapter.pickPath(program, 'VariableDeclarator', p => p.node.id?.name === 'result').get('init');
+  const type = adapter.makeResolver().resolveNodeType(path);
+  check(label, type?.primitive ? type.type : type?.constructor ?? null, expected);
+});
 
-for (const union of ['null | undefined', 'undefined | null', 'never | null | undefined']) runBoth(`nullish default marker ${ union }`,
+for (const union of ['null | undefined', 'undefined | null', 'never | null | undefined']) runBoth(
+  `nullish default marker ${ union }`,
   `const flag = true; ${ NULLABLE_BOX } box.fn = (value: number[] | null = [8, 9]) => value;
     const arg: ${ union } = flag ? null : undefined; const result = box.fn(arg);`,
   (adapter, program, label) => {
@@ -263,7 +271,9 @@ for (const adapter of adapters) for (const size of [16, 64]) for (const unionHin
     ArrowFunctionExpression(path) {
       const { body } = path.node;
       Object.defineProperty(path.node, 'body', {
-        configurable: true, enumerable: true, get() { reads++; return body; },
+        configurable: true,
+        enumerable: true,
+        get() { reads++; return body; },
       });
     },
   });
@@ -297,7 +307,9 @@ for (const adapter of adapters) for (const size of [16, 64]) {
     AssignmentExpression(path) {
       const { right } = path.node;
       Object.defineProperty(path.node, 'right', {
-        configurable: true, enumerable: true, get() { reads++; return right; },
+        configurable: true,
+        enumerable: true,
+        get() { reads++; return right; },
       });
     },
   });

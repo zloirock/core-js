@@ -72,13 +72,15 @@ for (const [shape, source, retire] of [
   });
 }
 
-runBoth('census/standalone owned memo writes',
+runBoth(
+  'census/standalone owned memo writes',
   'var _ref; _ref = Array; if (yes) _ref = Object; user = Array; use(_ref = Array);',
   (adapter, programPath, label) => {
     const census = collectInjectorCensus(programPath.node, { mintedRefNames: new Set(['_ref']) });
     check(`${ label } :: only a standalone owned write is eligible`, census.memoStatementWrites.length, 1);
     check(`${ label } :: candidate retains its RHS`, census.memoStatementWrites[0].value.name, 'Array');
-  });
+  },
+);
 
 runBoth('census/counts and rank', 'var _ref; _ref = root; use(_ref);', (adapter, programPath, label) => {
   const census = collectInjectorCensus(programPath.node, { mintedRefNames: new Set(['_ref']) });
@@ -88,11 +90,16 @@ runBoth('census/counts and rank', 'var _ref; _ref = root; use(_ref);', (adapter,
   check(`${ label } :: every spelling reaches usedNames`, census.usedNames.has('root'), true);
 }, [], 'script');
 
-runBoth('census/rank order across names', 'var _ref, _ref2; _ref2 = b; _ref = a; use(_ref2, _ref);',
+runBoth(
+  'census/rank order across names',
+  'var _ref, _ref2; _ref2 = b; _ref = a; use(_ref2, _ref);',
   (adapter, programPath, label) => {
     const census = collectInjectorCensus(programPath.node, { mintedRefNames: new Set(['_ref', '_ref2']) });
     check(`${ label } :: print rank follows first USE, not allocation`, census.printRank.join(','), '_ref2,_ref');
-  }, [], 'script');
+  },
+  [],
+  'script',
+);
 
 runBoth('census/member reads', '_Map.groupBy; _Set["union"]; opt?.chain;', (adapter, programPath, label) => {
   const census = collectInjectorCensus(programPath.node, {});
@@ -155,18 +162,21 @@ for (const expression of ['_ref = Array', '((_ref = Array))']) {
 
 // --- pure counts and the import-binder position ---
 
-runBoth('census/pure binder positions',
+runBoth(
+  'census/pure binder positions',
   'import _at from "@core-js/pure/actual/array/at";\nvar _flat = require("@core-js/pure/actual/array/flat");\n_at();',
   (adapter, programPath, label) => {
     const census = collectInjectorCensus(programPath.node, { pureNames: new Set(['_at', '_flat']) });
     check(`${ label } :: pure name counts every occurrence`, census.pureCounts.get('_at'), 2);
     check(`${ label } :: import specifier is the binder position`, census.pureImportBoundCounts.get('_at'), 1);
     check(`${ label } :: require declarator is the binder position too`, census.pureImportBoundCounts.get('_flat'), 1);
-  });
+  },
+);
 
 // --- retirePureImportReads: overlapping removal and independent census lifetime ---
 
-for (const innerFirst of [false, true]) runBoth(`retired import reads/overlap/${ innerFirst }`,
+for (const innerFirst of [false, true]) runBoth(
+  `retired import reads/overlap/${ innerFirst }`,
   'import _Map from "@core-js/pure/actual/map/constructor"; const outer = () => { const inner = _Map; return _Map; }; use(_Map);',
   (parser, program, label) => {
     const census = collectInjectorCensus(program.node, { pureNames: new Set(['_Map']) });
@@ -180,19 +190,23 @@ for (const innerFirst of [false, true]) runBoth(`retired import reads/overlap/${
     retirePureImportReads(null, census);
     check(`${ label }/remaining import and live use`, census.pureCounts.get('_Map'), 2);
     check(`${ label }/separate census intact`, separate.pureCounts.get('_Map'), 4);
-  });
+  },
+);
 
-runBoth('retired import reads/type wall',
+runBoth(
+  'retired import reads/type wall',
   'import _Map from "@core-js/pure/actual/map/constructor"; const unused = (): typeof _Map => _Map;',
   (parser, program, label) => {
     const census = collectInjectorCensus(program.node, { pureNames: new Set(['_Map']) });
     retirePureImportReads(program.node.body[1].declarations[0].init, census);
     check(`${ label }/only runtime read subtracted`, census.pureCounts.get('_Map'), 1);
-  });
+  },
+);
 
 // --- createPureImportLiveness: use, orphan, ctor-static exception ---
 
-runBoth('liveness/ctor-static exception',
+runBoth(
+  'liveness/ctor-static exception',
   'import _Map from "@core-js/pure/actual/map/constructor";\nimport _Map$groupBy from "@core-js/pure/actual/map/group-by";\n_Map.groupBy;',
   (adapter, programPath, label) => {
     const census = collectInjectorCensus(programPath.node, { pureNames: new Set(['_Map', '_Map$groupBy', '_orphan']) });
@@ -202,10 +216,11 @@ runBoth('liveness/ctor-static exception',
       census,
     });
     checkTruthy(`${ label } :: used name is live`, mintedLive('usage-pure/map/constructor', '_Map'));
-    checkTruthy(`${ label } :: static read through the MINTED ctor keeps the binding-unused import`,
-      mintedLive('usage-pure/map/group-by', '_Map$groupBy'));
-    check(`${ label } :: an orphan with no occurrence and no ctor read is dead`,
-      mintedLive('usage-pure/map/of', '_orphan'), false);
+    checkTruthy(
+      `${ label } :: static read through the MINTED ctor keeps the binding-unused import`,
+      mintedLive('usage-pure/map/group-by', '_Map$groupBy'),
+    );
+    check(`${ label } :: an orphan with no occurrence and no ctor read is dead`, mintedLive('usage-pure/map/of', '_orphan'), false);
     // the ctor table spans the USER-REGISTERED ctor import too: the same static read keeps a
     // minted static alive when the constructor came from the user's own import
     const userLive = createPureImportLiveness({
@@ -213,14 +228,18 @@ runBoth('liveness/ctor-static exception',
       existingPureImports: new Map([['usage-pure/map/constructor', '_Map']]),
       census,
     });
-    checkTruthy(`${ label } :: static read through the USER-REGISTERED ctor keeps the import`,
-      userLive('usage-pure/map/group-by', '_Map$groupBy'));
-  });
+    checkTruthy(
+      `${ label } :: static read through the USER-REGISTERED ctor keeps the import`,
+      userLive('usage-pure/map/group-by', '_Map$groupBy'),
+    );
+  },
+);
 
 // a use ONLY inside a `:` type slot is behind the annotation wall: erased at runtime, it
 // keeps no import (babel's own uid scan draws the same wall; the erased reference cannot
 // execute the module's attachment either)
-runBoth('liveness/type-only use is dead',
+runBoth(
+  'liveness/type-only use is dead',
   'import _at from "@core-js/pure/actual/array/at";\ndeclare const v: { m(): typeof _at };',
   (adapter, programPath, label) => {
     const census = collectInjectorCensus(programPath.node, { pureNames: new Set(['_at']) });
@@ -230,10 +249,12 @@ runBoth('liveness/type-only use is dead',
       census,
     });
     check(`${ label } :: a type-annotation-only use keeps no import`, isLive('usage-pure/array/at', '_at'), false);
-  });
+  },
+);
 
 // a JSX expression slot is a real runtime read - it keeps the import
-runBoth('liveness/JSX use is live',
+runBoth(
+  'liveness/JSX use is live',
   'import _at from "@core-js/pure/actual/array/at";\nexport const el = <X handler={_at} />;',
   (adapter, programPath, label) => {
     const census = collectInjectorCensus(programPath.node, { pureNames: new Set(['_at']) });
@@ -243,7 +264,9 @@ runBoth('liveness/JSX use is live',
       census,
     });
     check(`${ label } :: a JSX expression use keeps the import`, isLive('usage-pure/array/at', '_at'), true);
-  }, ['jsx']);
+  },
+  ['jsx'],
+);
 
 runBoth('liveness/import alone', 'import _at from "@core-js/pure/actual/array/at";', (adapter, programPath, label) => {
   const census = collectInjectorCensus(programPath.node, { pureNames: new Set(['_at']) });
@@ -273,12 +296,17 @@ runBoth('unwrap/write-only memo', `${ NESTED_GUARD }`, (adapter, programPath, la
   unwrapWriteOnlyGuardMemos(census);
   for (const name of ['_ref2', '_ref9']) {
     const kept = byName(census, name);
-    check(`${ label } :: a read ref keeps its memo write (${ name })`,
-      unwrapRuntimeExpr(kept.test[kept.side]).type, 'AssignmentExpression');
+    check(
+      `${ label } :: a read ref keeps its memo write (${ name })`,
+      unwrapRuntimeExpr(kept.test[kept.side]).type,
+      'AssignmentExpression',
+    );
   }
 }, [], 'script');
 
-runBoth('unwrap/write-only memo collapses', 'y = null == (_ref9 = null == (_ref2 = root) ? void 0 : x) ? void 0 : _ref9;',
+runBoth(
+  'unwrap/write-only memo collapses',
+  'y = null == (_ref9 = null == (_ref2 = root) ? void 0 : x) ? void 0 : _ref9;',
   (adapter, programPath, label) => {
     const census = collectInjectorCensus(programPath.node, { mintedRefNames: new Set(['_ref2', '_ref9']) });
     unwrapWriteOnlyGuardMemos(census);
@@ -288,28 +316,44 @@ runBoth('unwrap/write-only memo collapses', 'y = null == (_ref9 = null == (_ref2
     // ... and the one its own alternate READS stays whole
     const read = byName(census, '_ref9');
     check(`${ label } :: the read ref keeps its write`, unwrapRuntimeExpr(read.test[read.side]).type, 'AssignmentExpression');
-  }, [], 'script');
+  },
+  [],
+  'script',
+);
 
-runBoth('unwrap/declared state', 'var _ref2; y = null == (_ref9 = null == (_ref2 = root) ? void 0 : x) ? void 0 : _ref9;',
+runBoth(
+  'unwrap/declared state',
+  'var _ref2; y = null == (_ref9 = null == (_ref2 = root) ? void 0 : x) ? void 0 : _ref9;',
   (adapter, programPath, label) => {
     const census = collectInjectorCensus(programPath.node, { mintedRefNames: new Set(['_ref2', '_ref9']) });
     unwrapWriteOnlyGuardMemos(census);
     const candidate = byName(census, '_ref2');
     check(`${ label } :: declared-state memo collapses on the same criterion`, candidate.test[candidate.side].type, 'Identifier');
-  }, [], 'script');
+  },
+  [],
+  'script',
+);
 
 // a TEST-OWN memo nothing reads collapses too - the shape FC-140 named: the claim in the alternate
 // is receiver-independent, so the ref is a write no reader consumes
-runBoth('unwrap/test-own memo', 'y = null == (_ref3 = root.p) ? void 0 : polyfilled;',
+runBoth(
+  'unwrap/test-own memo',
+  'y = null == (_ref3 = root.p) ? void 0 : polyfilled;',
   (adapter, programPath, label) => {
     const census = collectInjectorCensus(programPath.node, { mintedRefNames: new Set(['_ref3']) });
     check(`${ label } :: the test's own memo is a candidate`, census.nestedGuardMemoCandidates.length, 1);
     unwrapWriteOnlyGuardMemos(census);
     const candidate = byName(census, '_ref3');
-    check(`${ label } :: it collapses to the value the test reads`,
-      unwrapRuntimeExpr(candidate.test[candidate.side]).type, 'MemberExpression');
+    check(
+      `${ label } :: it collapses to the value the test reads`,
+      unwrapRuntimeExpr(candidate.test[candidate.side]).type,
+      'MemberExpression',
+    );
     check(`${ label } :: the count follows the collapse`, census.refCounts.get('_ref3'), 0);
-  }, [], 'script');
+  },
+  [],
+  'script',
+);
 
 // --- buildCanonicalRenameMap ---
 
@@ -344,12 +388,10 @@ function makeInjector() {
 {
   const injector = makeInjector();
   injector.registerUserPureImport('array/from', 'myFrom');
-  check('registry/clean user import is the dedup target',
-    injector.existingPureImports.get('usage-pure/array/from'), 'myFrom');
+  check('registry/clean user import is the dedup target', injector.existingPureImports.get('usage-pure/array/from'), 'myFrom');
   const poisoned = makeInjector();
   poisoned.registerUserPureImport('array/from', 'myFrom', { reassigned: true });
-  check('registry/reassigned user import is NOT a dedup target',
-    poisoned.existingPureImports.has('usage-pure/array/from'), false);
+  check('registry/reassigned user import is NOT a dedup target', poisoned.existingPureImports.has('usage-pure/array/from'), false);
   checkTruthy('registry/reassigned name still reserves its spelling', poisoned.usedNames.has('myFrom'));
   check('registry/reassigned name carries no info record', poisoned.getBindingInfo('myFrom'), null);
   check('registry/a fresh mint dedups PAST the poisoned name', poisoned.addPureImport('array/from', 'Array.from'), '_Array$from');
@@ -400,8 +442,7 @@ function makeInjector() {
   const live = injector.getBindingInfo('aliasA');
   checkTruthy('capture/records exist on both sides', !!live && captured.has('aliasA'));
   captured.get('aliasA').hint = 'MUTATED';
-  check('capture/mutating the capture does not reach the live record',
-    injector.getBindingInfo('aliasA').hint, live.hint);
+  check('capture/mutating the capture does not reach the live record', injector.getBindingInfo('aliasA').hint, live.hint);
 }
 {
   const injector = makeInjector();
@@ -414,8 +455,11 @@ function makeInjector() {
   // a swap-shaped rename funnels no set into its last target, and the registries follow
   injector.canonicalizeGeneratedNames(new Map([['_ref', '_ref2'], ['_ref2', '_ref']]));
   checkTruthy('registry/swap rename keeps both declared refs', injector.declaredRefNames.has('_ref') && injector.declaredRefNames.has('_ref2'));
-  check('registry/declaration order sorts family then slot',
-    ['_unused', '_ref2', '_ref'].toSorted(refDeclarationOrder).join(','), '_ref,_ref2,_unused');
+  check(
+    'registry/declaration order sorts family then slot',
+    ['_unused', '_ref2', '_ref'].toSorted(refDeclarationOrder).join(','),
+    '_ref,_ref2,_unused',
+  );
 }
 {
   // the sentinel handoff travels as a plain set
@@ -434,8 +478,11 @@ function makeInjector() {
   // every same-named binding (the wrong-Maybe over-resolve the span exists to prevent). the
   // plugin-minted record stays file-wide: the allocator owns its name, no user shadow exists
   const injector = makeInjector();
-  injector.registerBodyExtractAlias('from', 'array/from',
-    { kind: 'const', scope: { block: { type: 'FunctionDeclaration', start: 100, end: 200 } } });
+  injector.registerBodyExtractAlias(
+    'from',
+    'array/from',
+    { kind: 'const', scope: { block: { type: 'FunctionDeclaration', start: 100, end: 200 } } },
+  );
   check('registry/user record serves inside its span', injector.getBindingInfo('from', 150)?.entry, 'array/from');
   check('registry/user record includes the opening position', injector.getBindingInfo('from', 100)?.entry, 'array/from');
   check('registry/user record excludes the closing position', injector.getBindingInfo('from', 200), null);
@@ -466,15 +513,19 @@ function makeInjector() {
   check('registry/sibling record excludes the closing position', injector.getBindingInfo('method', 700), null);
   check('registry/same-name aliases decline outside every span', injector.getBindingInfo('method', 800), null);
   injector.registerBodyExtractAlias('method', 'weak-map/upsert', binding(600, 675));
-  check('registry/registration after a lookup selects a narrower equal-start span',
-    injector.getBindingInfo('method', 650)?.entry, 'weak-map/upsert');
-  check('registry/registration after a lookup preserves the enclosing span',
-    injector.getBindingInfo('method', 690)?.entry, 'map/group-by');
+  check(
+    'registry/registration after a lookup selects a narrower equal-start span',
+    injector.getBindingInfo('method', 650)?.entry,
+    'weak-map/upsert',
+  );
+  check('registry/registration after a lookup preserves the enclosing span', injector.getBindingInfo('method', 690)?.entry, 'map/group-by');
   injector.registerBodyExtractAlias('method', 'array/of', binding(210, 250));
-  check('registry/earlier registration does not replace the latest cached span',
-    injector.getBindingInfo('method', 650)?.entry, 'weak-map/upsert');
-  check('registry/earlier registration remains available through its own span',
-    injector.getBindingInfo('method', 225)?.entry, 'array/of');
+  check(
+    'registry/earlier registration does not replace the latest cached span',
+    injector.getBindingInfo('method', 650)?.entry,
+    'weak-map/upsert',
+  );
+  check('registry/earlier registration remains available through its own span', injector.getBindingInfo('method', 225)?.entry, 'array/of');
 
   // a user record is bound to a scope of the tree it was registered on: the next phase reparses
   // another one, so the capture hands over the file-wide records alone
@@ -586,7 +637,8 @@ for (const [label, receiver, expected, pureReads] of [
   ['source read before key', 'source, _realm, key(), use(_realm)', 'Identifier,CallExpression,CallExpression', 2],
   ['own read alone', '_realm, use(_realm)', null, 2],
 ]) {
-  runBoth(`census/quiet prefix/${ label }`,
+  runBoth(
+    `census/quiet prefix/${ label }`,
     `import _realm from '@core-js/pure/actual/global-this'; const value = (${ receiver });`,
     (adapter, programPath, parser) => {
       const injector = new TestInjector({ mode: 'actual', pkg: '@core-js/pure', importStyle: 'import' });
@@ -606,7 +658,8 @@ for (const [label, receiver, expected, pureReads] of [
       check(`${ parser } :: ${ label }/shape`, value.type, expected ? 'SequenceExpression' : 'CallExpression');
       if (expected) check(`${ parser } :: ${ label }/effects retained`, value.expressions.map(node => node.type).join(','), expected);
       check(`${ parser } :: ${ label }/liveness`, census.pureCounts.get('_realm'), pureReads);
-    });
+    },
+  );
 }
 
 // Retiring a standalone capture must leave the same work as retiring one inside a sequence.
@@ -615,14 +668,18 @@ for (const [label, body, keptRead, pureReads] of [
   ['source receiver', 'const source = {}; var _ref; _ref = source; use(_ref);', true, 1],
   ['commented capture', 'var _ref; /* keep capture comment */ _ref = _realm; use(_ref);', false, 2],
   ['directive barrier', 'function read() { var _ref; _ref = _realm; "use strict"; return _ref; }', true, 3],
-]) runBoth(`census/retired standalone capture/${ label }`,
-  `import _realm from '@core-js/pure/actual/global-this'; ${ body }`, (parser, programPath, name) => {
+]) runBoth(
+  `census/retired standalone capture/${ label }`,
+  `import _realm from '@core-js/pure/actual/global-this'; ${ body }`,
+  (parser, programPath, name) => {
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     const injector = new TestInjector({ mode: 'actual', pkg: '@core-js/pure', importStyle: 'import' });
     injector.addPureImport('global-this', 'realm');
     injector.generateLocalRef();
     const census = collectInjectorCensus(programPath.node, {
-      mintedRefNames: new Set(['_ref']), pureNames: new Set(['_realm']), memoReuse: true,
+      mintedRefNames: new Set(['_ref']),
+      pureNames: new Set(['_realm']),
+      memoReuse: true,
     });
     unwrapWriteOnlyGuardMemos(census, {
       injectorState: injector,
@@ -635,13 +692,18 @@ for (const [label, body, keptRead, pureReads] of [
       },
     });
     const statements = label === 'directive barrier' ? programPath.node.body.at(-1).body.body : programPath.node.body;
-    check(`${ name }/${ label }/source read or directive barrier`, statements.some(node => node.type === 'ExpressionStatement'
-      && unwrapRuntimeExpr(node.expression).type === 'Identifier'), keptRead);
+    check(
+      `${ name }/${ label }/source read or directive barrier`,
+      statements.some(node => node.type === 'ExpressionStatement'
+        && unwrapRuntimeExpr(node.expression).type === 'Identifier'),
+      keptRead,
+    );
     check(`${ name }/${ label }/import liveness`, census.pureCounts.get('_realm'), pureReads);
     if (label === 'commented capture' && parser.name === 'babel') {
       check(`${ name }/${ label }/comment retained`, statements.at(-1).leadingComments?.some(comment => comment.value.includes('keep capture comment')) ?? false, true);
     }
-  });
+  },
+);
 
 // a memo no read reached - a later claim consumed its readers - folds into the next initialized declarator
 // of its statement list as a loop header's does: its effects lead that initializer and an own pure terminal
@@ -657,7 +719,8 @@ for (const [label, declarators, kept, folded] of [
   ['unread sentinel', '_unused = (effect(), _realm), value = (key(), pony)', '_unused,value', null],
   ['retired memo', '_ref = (effect(), _realm), value = use(_ref)', 'value', null],
 ]) {
-  runBoth(`census/unread statement memo/${ label }`,
+  runBoth(
+    `census/unread statement memo/${ label }`,
     `import _realm from '@core-js/pure/actual/global-this'; const ${ declarators };`,
     (harnessParser, programPath, parser) => {
       const adapter = (harnessParser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
@@ -699,9 +762,13 @@ for (const [label, declarators, kept, folded] of [
       const next = declarations.at(-1);
       check(`${ parser } :: ${ label }/effects lead the next initializer`, spelled(next.init).join(','), folded);
       check(`${ parser } :: ${ label }/the memo leaves the census`, census.refCounts.get(label.includes('beside') ? '_ref2' : '_ref'), 0);
-      check(`${ parser } :: ${ label }/an own terminal leaves the liveness count`, census.pureCounts.get('_realm'),
-        declarators.includes('_ref = (effect(), _realm)') ? pureReads - 1 : pureReads);
-    });
+      check(
+        `${ parser } :: ${ label }/an own terminal leaves the liveness count`,
+        census.pureCounts.get('_realm'),
+        declarators.includes('_ref = (effect(), _realm)') ? pureReads - 1 : pureReads,
+      );
+    },
+  );
 }
 
 for (const [label, declarators, inline] of [
@@ -711,7 +778,9 @@ for (const [label, declarators, inline] of [
   ['another argument', '{ w: memo } = source, value = helper(memo, effect())', false],
 ]) runBoth(`census/adjacent declarator/${ label }`, `const ${ declarators };`, (parser, programPath, name) => {
   const census = collectInjectorCensus(programPath.node, {
-    mintedRefNames: new Set(['memo']), pureNames: new Set(['helper']), memoReuse: true,
+    mintedRefNames: new Set(['memo']),
+    pureNames: new Set(['helper']),
+    memoReuse: true,
   });
   unwrapWriteOnlyGuardMemos(census, {
     injectorState: {

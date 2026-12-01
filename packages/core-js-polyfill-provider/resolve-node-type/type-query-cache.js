@@ -1,5 +1,9 @@
 import {
-  canonAnswerTable, cycleGuardCuts, cycleGuardHas, getTypeArgs, withCanonQuestion,
+  canonAnswerTable,
+  cycleGuardCuts,
+  cycleGuardHas,
+  getTypeArgs,
+  withCanonQuestion,
 } from '../helpers/ast-patterns.js';
 import { isTypeReferenceNode, typeRefSegments } from './ast-shapes.js';
 import { MAX_DEPTH } from './base.js';
@@ -40,8 +44,16 @@ export function createTypeQueryCache(currentLookupPath, spelledTypeArgsOf) {
 
   function typeAnswer(kind, node, { scope, depth, map, seen, key, modifiers, guarded, selfKeyof }, question) {
     return withCanonQuestion(() => {
-      const context = [typeAnswer, currentLookupPath(), scope, depth, typeSpelling(key),
-        modifiers?.optional, modifiers?.readonly, selfKeyof];
+      const context = [
+        typeAnswer,
+        currentLookupPath(),
+        scope,
+        depth,
+        typeSpelling(key),
+        modifiers?.optional,
+        modifiers?.readonly,
+        selfKeyof,
+      ];
       const written = spelledTypeArgsOf(map);
       const effective = spelledTypeArgsOf(map, true);
       for (const bindings of [map, written, effective === written ? null : effective]) {

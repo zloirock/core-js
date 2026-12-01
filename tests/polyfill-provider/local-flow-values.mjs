@@ -241,10 +241,16 @@ for (const adapter of adapters) {
     withReentrantQuestion(() => first === 'type'
       ? firstResolver.resolvePropertyObjectType(firstMember)
       : firstResolver.resolvePropertyUnionHints(firstMember), 'census');
-    check(`${ adapter.name }/${ first }: re-entrant first query cannot finalize the type`,
-      firstResolver.resolvePropertyObjectType(firstMember)?.type, 'string');
-    check(`${ adapter.name }/${ first }: re-entrant first query cannot finalize hints`,
-      [...firstResolver.resolvePropertyUnionHints(firstMember)].join(','), 'string');
+    check(
+      `${ adapter.name }/${ first }: re-entrant first query cannot finalize the type`,
+      firstResolver.resolvePropertyObjectType(firstMember)?.type,
+      'string',
+    );
+    check(
+      `${ adapter.name }/${ first }: re-entrant first query cannot finalize hints`,
+      [...firstResolver.resolvePropertyUnionHints(firstMember)].join(','),
+      'string',
+    );
   }
   // A conservative first answer is temporary too: a later complete census must be observed
   // before a hints query happens to replace the general type cache's fallback.
@@ -325,10 +331,12 @@ for (const adapter of adapters) {
   }`);
   const nestedReads = adapter.collectPaths(nestedTree, 'MemberExpression');
   const bounded = adapter.makeResolver();
-  check(`${ adapter.name }: a cut keeps the conservative hints`,
-    [...bounded.resolvePropertyUnionHints(nestedReads[0])].sort().join(','), 'array,string');
-  check(`${ adapter.name }: a cut does not poison the following read`,
-    bounded.resolvePropertyObjectType(nestedReads[1])?.type, 'string');
+  check(
+    `${ adapter.name }: a cut keeps the conservative hints`,
+    [...bounded.resolvePropertyUnionHints(nestedReads[0])].sort().join(','),
+    'array,string',
+  );
+  check(`${ adapter.name }: a cut does not poison the following read`, bounded.resolvePropertyObjectType(nestedReads[1])?.type, 'string');
 
   // A failed query releases both its in-progress guard and its memo slot. Precollected
   // references expose failures in the value build rather than in the earlier census.
@@ -373,8 +381,11 @@ for (const adapter of adapters) {
     }) });
     const type = resolver.resolvePropertyObjectType(member);
     check(`${ adapter.name }/${ live }/initializer type`, type?.type ?? null, live ? 'string' : null);
-    check(`${ adapter.name }/${ live }/initializer hints`, [...resolver.resolvePropertyUnionHints(member)].sort().join(','),
-      live ? 'string' : 'array,string');
+    check(
+      `${ adapter.name }/${ live }/initializer hints`,
+      [...resolver.resolvePropertyUnionHints(member)].sort().join(','),
+      live ? 'string' : 'array,string',
+    );
     checkTruthy(`${ adapter.name }/${ live }/initializer consulted`, questions > 0);
   }
   const tree = adapter.parseAndScope('export function read(flag: boolean) { let value; value = flag ? "ab" : "cd"; return value.at(0); }');

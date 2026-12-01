@@ -62,7 +62,13 @@ import { optionalMemberStaysGuarded, planOptionalProbe } from './guard-preparati
 // A refresh keeps the store's identity while native bookkeeping renews its children;
 // ask the receiver plan only after that step, and the sequence fallback after a refusal.
 export function * proxyRootCollapseRoutes({
-  path, aliasCtx, resolvePure, writeTarget, deleteHosted, valueConsumer = null, keptSequence = false,
+  path,
+  aliasCtx,
+  resolvePure,
+  writeTarget,
+  deleteHosted,
+  valueConsumer = null,
+  keptSequence = false,
 }) {
   const { node } = path;
   if (!maximalProxyGlobalHop(node, aliasCtx, { throughChainAssign: true })) return;
@@ -75,20 +81,29 @@ export function * proxyRootCollapseRoutes({
     || sealedClaimDisposition(node, resolvePure, aliasCtx, node)?.kind === 'throw') return;
   if (valueConsumer) {
     const source = planInnerProxyCollapse(node, {
-      aliasCtx, resolvePure, root: findProxyGlobal(node, aliasCtx, true), allowOptional: true, valueConsumer,
+      aliasCtx,
+      resolvePure,
+      root: findProxyGlobal(node, aliasCtx, true),
+      allowOptional: true,
+      valueConsumer,
     });
     if (source?.entry) yield { kind: 'whole', source };
     return;
   }
   const deleteRoot = deleteHosted && !collectChainAssignsThroughMemberChain(node, { throughEffects: false }).length;
   if (writeTarget && !deleteRoot && !proxyCollapseConsumer({
-    node: node.object, host: node, writeTarget: true,
+    node: node.object,
+    host: node,
+    writeTarget: true,
     hasKeptTail: navHasUnresolvableProxyHop(node.object, resolvePure, aliasCtx),
     storeHoldsProbe: !deleteHosted && !!keptStore,
   }, { adapter: aliasCtx?.adapter, resolvePure }).writeThrough) return;
   if (keptStore) yield { kind: 'refresh', store: keptStore };
   const plan = planProxyReceiver(path.node, {
-    aliasCtx, isWriteTarget: writeTarget, throughChainAssign: true, resolvePure,
+    aliasCtx,
+    isWriteTarget: writeTarget,
+    throughChainAssign: true,
+    resolvePure,
   });
   if (plan) yield { kind: 'receiver', plan };
   if (keptSequence && !writeTarget && !deleteRoot) {
@@ -157,8 +172,18 @@ function callRootProbeStaysGuarded(node, resolvePure, aliasCtx) {
 // a declined native guard can settle optional markers, so later proofs read the live
 // source after that attempt. The binding supplies provenance, never route predicates.
 export function * proxyHopClaimRoutes({
-  node, above, aliasCtx, resolvePure, hintName, sealed, stored, probeTest,
-  deleteHosted, deleteFold, deleteClaimFold, deleteRunFold,
+  node,
+  above,
+  aliasCtx,
+  resolvePure,
+  hintName,
+  sealed,
+  stored,
+  probeTest,
+  deleteHosted,
+  deleteFold,
+  deleteClaimFold,
+  deleteRunFold,
 }) {
   const { path, adapter } = aliasCtx;
   function aboveReads() { return isMemberAccessNode(above) && unwrapRuntimeExpr(above.object) === node; }
@@ -176,7 +201,9 @@ export function * proxyHopClaimRoutes({
   }
   const deadSpineOptionals = !navValueCanShortCircuit(node, resolvePure, aliasCtx, { throughChainAssign: true });
   let collapsed = sealedAbove || mutationGuard ? null : planInnerProxyCollapse(node, {
-    aliasCtx, resolvePure, allowOptional: deleteFold || deadOwnOptional || deadSpineOptionals,
+    aliasCtx,
+    resolvePure,
+    allowOptional: deleteFold || deadOwnOptional || deadSpineOptionals,
     reader: above,
     provenCallRoot: deleteClaimFold() || !deleteHosted,
     deleteFold: deleteRunFold() && !dispatchConsumesRun({ path, resolvePure, aliasCtx }),
@@ -238,7 +265,8 @@ export function * navGuardCollapseRoutes(plan, { source, reader = null, aliasCtx
 export function sealedClaimDisposition(node, resolvePure, aliasCtx, retainedReader = null) {
   const boundary = sealedChainBoundary(node);
   const key = boundary && realmHopKeyName(boundary.member, aliasCtx, {
-    allowSideEffectKeys: true, keepsKeyNode: true,
+    allowSideEffectKeys: true,
+    keepsKeyNode: true,
   });
   if (!boundary || key === null || retainedReader === boundary.member) return null;
   const realmHop = POSSIBLE_GLOBAL_OBJECTS.has(key) && isPristineProxyGlobal(aliasCtx?.adapter, key);
@@ -303,7 +331,10 @@ export function * resolvedStaticClaimRoutes({ kind, hintName, entry, meta, alias
     // Only native receivers retain these Gets; ask after the cheap group filter.
     if (ordered && !resolvePure({ kind: 'global', name: meta.object })) {
       if (ordered === 'read') yield {
-        kind: 'replace', base: { pure: { entry, hintName } }, effects: [path.node], live: [path.node],
+        kind: 'replace',
+        base: { pure: { entry, hintName } },
+        effects: [path.node],
+        live: [path.node],
       };
       return;
     }
@@ -339,7 +370,10 @@ export function * resolvedStaticClaimRoutes({ kind, hintName, entry, meta, alias
   if (path.node.object) yield { kind: 'settle', receiver: path.node.object };
   const { node } = path;
   const deleted = realm && planDeletedProxyClaim(node, {
-    aliasCtx, resolvePure, claimName: hintName, deleteFold: !!deletion(),
+    aliasCtx,
+    resolvePure,
+    claimName: hintName,
+    deleteFold: !!deletion(),
   });
   if (deleted?.keep) {
     yield { kind: 'replace', base: deleted, effects: deleted.effects, live: [deleted.keep, ...deleted.effects] };
@@ -370,9 +404,12 @@ export function * resolvedStaticClaimRoutes({ kind, hintName, entry, meta, alias
   const proxyRoot = kind === 'global' && POSSIBLE_GLOBAL_OBJECTS.has(base.pure?.hintName ?? hintName);
   const deletedRun = proxyRoot && !isMemberAccessNode(node) && !!deleteHostAboveCarriedChain(path);
   yield {
-    kind: 'replace', base, probe,
+    kind: 'replace',
+    base,
+    probe,
     effects: probe ? directClaimProbeEffects({ decision: probe, node: probe }, effects) : effects,
-    proxyRoot, deletedRun,
+    proxyRoot,
+    deletedRun,
     foldAbove: proxyRoot && (deletedRun || isMemberAccessNode(node)
       && !(effects.length && carriesRealmAlias(node.object, aliasCtx)) && !probeRunIsTheSourceValue(path, { resolvePure })),
     reread: !POSSIBLE_GLOBAL_OBJECTS.has(base.pure?.hintName ?? hintName),
@@ -440,8 +477,13 @@ export function * staticClaimNavigationRoutes({ node, kind, hintName, meta, alia
     const rootDelete = deletion();
     if (!rootDelete) yield { kind: 'root-guard' };
     const { run, deadOptionalHop } = rootRun(rootDelete);
-    const pure = run && proxyRunLandingPure({ navNode: run.child, ctx: aliasCtx, resolvePure,
-      rootName: node.name, deleteFold: rootDelete });
+    const pure = run && proxyRunLandingPure({
+      navNode: run.child,
+      ctx: aliasCtx,
+      resolvePure,
+      rootName: node.name,
+      deleteFold: rootDelete,
+    });
     if (run && (rootDelete || !unbackedTailRidesAbove(aliasCtx.path, resolvePure, deadOptionalHop))) {
       yield { kind: 'root-collapse', run, pure, deleteFold: rootDelete, deadOptionalHop };
     }
@@ -466,7 +508,11 @@ export function navGuardKeepsStoredProbe(plan, { path, aliasCtx, invoked, delete
   if (!deleteHosted || navHasUnresolvableProxyHop(path.node, plan.resolvePure, aliasCtx)) return true;
   return navHasUnresolvableProxyHop(plan.rootAssign.right, plan.resolvePure, aliasCtx)
     && proxyCollapseConsumer({
-      node: slot.node, host: host?.node, keptWrite: plan.rootAssign,
-      deleted: claimDeleteOperand(host), deleteAbove: deleteHosted, writeTarget: isMemberWriteHost(host),
+      node: slot.node,
+      host: host?.node,
+      keptWrite: plan.rootAssign,
+      deleted: claimDeleteOperand(host),
+      deleteAbove: deleteHosted,
+      writeTarget: isMemberWriteHost(host),
     }, { adapter: aliasCtx.adapter, resolvePure: plan.resolvePure }).navigated;
 }

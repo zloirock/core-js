@@ -12,7 +12,10 @@ const { transformAsync } = requireBabel('@babel/core');
 
 async function transform(source, options, host, filename = 'input.mjs') {
   if (host === 'babel') return (await transformAsync(source, {
-    configFile: false, babelrc: false, filename, plugins: [[babelPlugin, options]],
+    configFile: false,
+    babelrc: false,
+    filename,
+    plugins: [[babelPlugin, options]],
     parserOpts: filename.endsWith('.ts') ? { plugins: ['typescript'] } : undefined,
   })).code;
   const plugin = createUnplugin(options);
@@ -27,14 +30,21 @@ const directory = await fs.mkdtemp(path.join(tmp, 'standalone-imports-'));
 let serial = 0;
 try {
   for (const [name, source, expected = 'OK|7|[]', stripPrelude = ''] of [
-    ...['Error', 'TypeError'].map(receiver => [receiver,
-      `export const effects = []; export const r = [${ receiver }.isError(new Error('x')), ${ receiver }.isError({})];`, 'OK|[true,false]|[]']),
+    ...['Error', 'TypeError'].map(receiver => [
+      receiver,
+      `export const effects = []; export const r = [${ receiver }.isError(new Error('x')), ${ receiver }.isError({})];`,
+      'OK|[true,false]|[]',
+    ]),
     ['call-result', 'export const effects = []; function pick(P) { return P || Promise; } export const r = await ({ P: pick() }).P.try(() => 7);'],
     // Node 22 has no native getOrInsert to compare against in the differential corpus.
-    ['instance-super-weak-map', `class Cache extends WeakMap { read(key, value) { return super.getOrInsert(key, value); } }
+    [
+      'instance-super-weak-map',
+      `class Cache extends WeakMap { read(key, value) { return super.getOrInsert(key, value); } }
       const cache = new Cache(); const key = {};
       export const effects = []; export const r = [cache.read(key, 7), cache.get(key), cache.read(key, 9)];`,
-    'OK|[7,7,7]|[]', 'import "data:text/javascript,delete WeakMap.prototype.getOrInsert";\n'],
+      'OK|[7,7,7]|[]',
+      'import "data:text/javascript,delete WeakMap.prototype.getOrInsert";\n',
+    ],
     ['disabled-static', `export const effects = []; const wrapper = { C: Iterator }; const {
       // core-js-disable-next-line
       C: { from },
@@ -46,8 +56,11 @@ try {
       const file = path.join(directory, `case-${ serial++ }.mjs`);
       for (const strip of [false, true]) {
         await fs.writeFile(file, strip ? stripPrelude + code : code);
-        check(`${ name }/${ method }/${ host }/${ strip }`, await runInWorker(file, { strip }),
-          name === 'disabled-static' && method === 'usage-global' && strip ? 'ERR|TypeError' : expected);
+        check(
+          `${ name }/${ method }/${ host }/${ strip }`,
+          await runInWorker(file, { strip }),
+          name === 'disabled-static' && method === 'usage-global' && strip ? 'ERR|TypeError' : expected,
+        );
       }
     }
   }
@@ -64,7 +77,10 @@ try {
     for (const method of ['usage-pure', 'usage-global']) for (const host of ['babel', 'unplugin', 'pre+post']) {
       const output = await transform(source, { method, version: '4.0', targets: { ie: 11 } }, host, 'input.ts');
       const { code } = await transformAsync(output, {
-        filename: 'input.ts', configFile: false, babelrc: false, plugins: [requireBabel.resolve('@babel/plugin-transform-typescript')],
+        filename: 'input.ts',
+        configFile: false,
+        babelrc: false,
+        plugins: [requireBabel.resolve('@babel/plugin-transform-typescript')],
       });
       for (const strip of [false, true]) {
         const file = path.join(directory, `enum-${ serial++ }.mjs`);

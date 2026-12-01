@@ -45,7 +45,9 @@ for (const [name, expression, options, expected, selected = null, parameters = '
   const path = declaration.get('init');
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
   const ctx = {
-    scope: path.scope, path, adapter,
+    scope: path.scope,
+    path,
+    adapter,
     resolveGlobalPolyfill: global => ['Array', 'Set', 'globalThis', 'self'].includes(global) ? { entry: global } : null,
   };
   const input = { receiver: path.node, kind: 'static', object: 'Array', ...options };
@@ -75,12 +77,15 @@ for (const [kind, expression, expected] of [
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
   const input = { receiver: source.node, kind, keepsReceiver: true };
   const ctx = {
-    scope: destination.scope, path: destination, adapter,
+    scope: destination.scope,
+    path: destination,
+    adapter,
     resolveGlobalPolyfill: name => ['Array', 'Set'].includes(name) ? { entry: name } : null,
   };
   check(`${ label }/wrong frame declines`, planSelectingExtraction(input, ctx)?.kind, 'native');
   check(`${ label }/source frame`, planSelectingExtraction(input, {
-    ...ctx, readSite: () => ({ scope: source.scope, path: source }),
+    ...ctx,
+    readSite: () => ({ scope: source.scope, path: source }),
   })?.kind, expected);
 });
 

@@ -16,7 +16,10 @@ function resolveStaticPolyfill(name, key) {
 function context(parser, generated = []) {
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
   return {
-    adapter, resolveGlobalPolyfill, resolveStaticPolyfill, isOwnAlias: () => false,
+    adapter,
+    resolveGlobalPolyfill,
+    resolveStaticPolyfill,
+    isOwnAlias: () => false,
     injectorState: { isOwnPassGeneratedName: name => generated.includes(name) },
   };
 }
@@ -82,8 +85,13 @@ for (const expression of ['source?.()', 'owner.make?.()', '(effect(), owner.make
     const ctx = context(parser);
     const chain = typedNavClaimChain(path, { adapter: ctx.adapter });
     check(`${ label }/admitted`, !!chain, true);
-    const plan = chain && planNestedDeclarationReceiver({ path, receiver: chain.root, keys: chain.keys,
-      typedChain: chain, entry: 'instance/at' }, ctx);
+    const plan = chain && planNestedDeclarationReceiver({
+      path,
+      receiver: chain.root,
+      keys: chain.keys,
+      typedChain: chain,
+      entry: 'instance/at',
+    }, ctx);
     check(`${ label }/one original expression`, plan?.node, chain?.root);
     checkDeep(`${ label }/keys`, plan?.keys, ['data']);
     check(`${ label }/initializer ownership`, plan?.carriesInit, true);
@@ -102,15 +110,21 @@ for (const [name, source, symbol, expected] of [
   const ctx = context(parser);
   const chain = resolveNestedReceiverChain(path, { adapter: ctx.adapter });
   check(`${ label }/source chain`, !!chain, true);
-  const plan = planNestedDeclarationReceiver({ path, receiver: chain.root, keys: chain.keys,
-    entry: symbol ? 'get-iterator-method' : 'instance/at' }, ctx);
+  const plan = planNestedDeclarationReceiver({
+    path,
+    receiver: chain.root,
+    keys: chain.keys,
+    entry: symbol ? 'get-iterator-method' : 'instance/at',
+  }, ctx);
   check(`${ label }/read admission`, !!plan, expected);
 });
 
 // Source names resembling generated refs are ordinary aliases. Membership, not spelling,
 // preserves a capture's raw realm navigation when no pure base replaces that read.
 for (const [name, minted] of [['_ref', false], ['captured', true]]) {
-  runBoth(`capture/${ name }`, `const ${ name } = globalThis; const { Array: { prototype: { at: method } } } = ${ name };`,
+  runBoth(
+    `capture/${ name }`,
+    `const ${ name } = globalThis; const { Array: { prototype: { at: method } } } = ${ name };`,
     (parser, program, label) => {
       const path = leafPath(parser, program);
       const ctx = context(parser, minted ? [name] : []);
@@ -120,32 +134,42 @@ for (const [name, minted] of [['_ref', false], ['captured', true]]) {
       const plan = planNestedDeclarationReceiver(input, ctx);
       check(`${ label }/capture identity`, plan?.node?.name, minted ? name : 'globalThis');
       checkDeep(`${ label }/navigation preserved`, plan?.keys, ['Array', 'prototype']);
-    });
+    },
+  );
 }
 
-runBoth('captured realm keeps its read', 'const held = globalThis; const { Array: { prototype: { at: method } } } = held;',
+runBoth(
+  'captured realm keeps its read',
+  'const held = globalThis; const { Array: { prototype: { at: method } } } = held;',
   (parser, program, label) => {
     const path = leafPath(parser, program);
     const ctx = context(parser);
     const chain = resolveNestedReceiverChain(path, { adapter: ctx.adapter });
-    const plan = planNestedDeclarationReceiver({ path, receiver: chain.root, keys: chain.keys,
-      entry: 'instance/at', captured: true }, ctx);
+    const plan = planNestedDeclarationReceiver({ path, receiver: chain.root, keys: chain.keys, entry: 'instance/at', captured: true }, ctx);
     check(`${ label }/no replacement import`, plan.pure, null);
     check(`${ label }/captured identity`, plan.node.name, 'held');
     checkDeep(`${ label }/captured navigation`, plan.keys, ['Array', 'prototype']);
-  });
+  },
+);
 
 runBoth('live default', 'const { data: { at: method } = fallback() } = source;', (parser, program, label) => {
   const path = leafPath(parser, program);
   const ctx = context(parser);
   const typedChain = typedNavClaimChain(path, { adapter: ctx.adapter });
-  const plan = planNestedDeclarationReceiver({ path, receiver: typedChain.root, keys: typedChain.keys, typedChain,
-    entry: 'instance/at' }, ctx);
+  const plan = planNestedDeclarationReceiver({
+    path,
+    receiver: typedChain.root,
+    keys: typedChain.keys,
+    typedChain,
+    entry: 'instance/at',
+  }, ctx);
   const slot = parser.pickPath(program, 'AssignmentPattern');
   check(`${ label }/owns source default slot`, plan.defaultSlot, slot.node);
   slot.node.right = identifier('renderedChild');
   const output = renderNestedDeclarationReceiver(plan, {
-    embed: cloneNode, importPure: () => identifier('pure'), mintRef: () => identifier('memo'),
+    embed: cloneNode,
+    importPure: () => identifier('pure'),
+    mintRef: () => identifier('memo'),
     defaultGuard(options) {
       check(`${ label }/native wrapper receives the source slot`, options.defaultPattern, slot.node);
       return renderInstanceDefaultGuard(options);
@@ -168,10 +192,13 @@ runBoth('live member root', 'const { prototype: { at: method } } = globalThis.Ar
   const live = identifier('childResult');
   const capture = identifier('captured');
   check(`${ label }/live child replaces source navigation`, renderNestedDeclarationReceiver(plan, {
-    ...hooks, liveReceiver: () => live,
+    ...hooks,
+    liveReceiver: () => live,
   }).object.name, 'childResult');
   const captured = renderNestedDeclarationReceiver(plan, {
-    ...hooks, liveReceiver: () => live, capturedReceiver: capture,
+    ...hooks,
+    liveReceiver: () => live,
+    capturedReceiver: capture,
   });
   check(`${ label }/host capture has priority`, captured.object.name, 'captured');
   check(`${ label }/capture keeps pattern navigation`, captured.property.name, 'prototype');
@@ -227,8 +254,10 @@ for (const ownThis of [false, true]) {
 // A separately carried prefix allows navigation to expose its root and keys. Without that
 // ownership fact, resolving the same fragment would silently lose the initializer's effects.
 for (const root of ['this', 'globalThis']) for (const carriedInit of [false, true]) {
-  runBoth(`carried surface/${ root }/${ carriedInit }`,
-    `const { prototype: { at: method } } = (effect(), ${ root }.Array);`, (parser, program, label) => {
+  runBoth(
+    `carried surface/${ root }/${ carriedInit }`,
+    `const { prototype: { at: method } } = (effect(), ${ root }.Array);`,
+    (parser, program, label) => {
       const path = leafPath(parser, program);
       const ctx = context(parser);
       const before = JSON.stringify(program.node);
@@ -239,17 +268,17 @@ for (const root of ['this', 'globalThis']) for (const carriedInit of [false, tru
         checkDeep(`${ label }/initializer and pattern keys`, dispatch.keys, ['Array', 'prototype']);
       }
       check(`${ label }/query preserves source effects`, JSON.stringify(program.node), before);
-    });
+    },
+  );
 }
 
 // A carried realm value already selects the pure proxy entry; do not project it to another root.
 for (const init of ['(effect(), globalThis.self)', 'target.value = globalThis.self', 'held = target.value = globalThis.self']) {
-  runBoth(`carried realm/${ init }`, `const { Array: { prototype: { at: method } } } = ${ init };`,
-    (parser, program, label) => {
-      const path = leafPath(parser, program);
-      const { adapter } = context(parser);
-      check(`${ label }/keeps the carried realm route`, resolveNestedNavDispatch(path, { adapter, carriedInit: true }).dispatch, null);
-    });
+  runBoth(`carried realm/${ init }`, `const { Array: { prototype: { at: method } } } = ${ init };`, (parser, program, label) => {
+    const path = leafPath(parser, program);
+    const { adapter } = context(parser);
+    check(`${ label }/keeps the carried realm route`, resolveNestedNavDispatch(path, { adapter, carriedInit: true }).dispatch, null);
+  });
 }
 
 // Type adapters can read loop declarations without exposing trusted assignment writes.
@@ -265,7 +294,10 @@ for (const [name, source, expected] of [
   for (const writes of [true, false]) {
     const view = writes ? adapter : { ...adapter, findTrustedAliasWrite: undefined };
     check(`${ label }/trusted write capability=${ writes }`, proxyGlobalRootName({
-      node: path.node.arguments[0], scope: path.scope, adapter: view, path,
+      node: path.node.arguments[0],
+      scope: path.scope,
+      adapter: view,
+      path,
     }), expected);
   }
 });

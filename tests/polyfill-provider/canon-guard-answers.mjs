@@ -22,9 +22,24 @@ for (const reverse of [false, true]) withCanonQuestion(() => {
   const second = {};
   const symbol = Symbol('context');
   const contexts = [
-    [], [first], [first, 1], [first, 1, 2], [first, 1, 2, 3], [first, 1, 4],
-    [first, second], [second, first], [null], [undefined], [false], [''],
-    [NaN], [NaN, first, NaN], [0], [0, first, -0], [symbol], [Symbol('context')],
+    [],
+    [first],
+    [first, 1],
+    [first, 1, 2],
+    [first, 1, 2, 3],
+    [first, 1, 4],
+    [first, second],
+    [second, first],
+    [null],
+    [undefined],
+    [false],
+    [''],
+    [NaN],
+    [NaN, first, NaN],
+    [0],
+    [0, first, -0],
+    [symbol],
+    [Symbol('context')],
   ];
   if (reverse) contexts.reverse();
   const tables = contexts.map((context, index) => {

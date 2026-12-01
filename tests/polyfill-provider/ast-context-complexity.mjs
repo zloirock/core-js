@@ -83,17 +83,24 @@ for (const parser of adapters) {
     const label = `${ parser.name }/guard indexing/${ shape }/${ size }`;
     let visits = 0;
     for (const node of nested.body.body) Object.defineProperty(node, 'guardWalkProbe', {
-      configurable: true, enumerable: true, get() { visits++; return null; },
+      configurable: true,
+      enumerable: true,
+      get() { visits++; return null; },
     });
     try {
       walkAstNodes({ root: nested.body, visit() { return true; } });
       check(`${ label }/counter control`, visits, size);
       visits = 0;
       if (host) check(`${ label }/complete branch`, completeBranchWritesBefore({
-        ownerNode: owner, name: 'C', writeNodes: writes, readNode: read,
+        ownerNode: owner,
+        name: 'C',
+        writeNodes: writes,
+        readNode: read,
       }), host);
       else check(`${ label }/declaration guard`, isGuardedAliasingWrite({
-        node: writes[0], kind: 'var', ownerNode: owner,
+        node: writes[0],
+        kind: 'var',
+        ownerNode: owner,
       }), guarded);
       check(`${ label }/no unrelated body walk`, visits, 0);
     } finally {
@@ -194,12 +201,17 @@ for (const parser of adapters) {
     const assignment = parser.pickPath(program, 'AssignmentExpression').node;
     const usagePath = parser.pickPath(program, 'CallExpression', path => path.node.callee.name === 'use');
     const binding = {
-      node: declaration.node, declarationPath: declaration, scope: { block: owner.node }, constantViolations: [assignment],
+      node: declaration.node,
+      declarationPath: declaration,
+      scope: { block: owner.node },
+      constantViolations: [assignment],
     };
     const padding = read.node.body.body.slice(0, size);
     let visits = 0;
     for (const node of padding) Object.defineProperty(node, 'writeWalkProbe', {
-      configurable: true, enumerable: true, get() { visits++; return null; },
+      configurable: true,
+      enumerable: true,
+      get() { visits++; return null; },
     });
     const label = `${ parser.name }/write context/${ size }/${ everyWrite }`;
     try {
@@ -220,8 +232,11 @@ for (const parser of adapters) {
     const program = parser.parseAndScope(`function f(C, box) { ${ target } ${ operator } Set; use(${ target }); }`);
     const assignment = parser.pickPath(program, 'AssignmentExpression').node;
     const usagePath = parser.pickPath(program, 'CallExpression', path => path.node.callee.name === 'use');
-    for (const write of [assignment, assignment.left]) check(`${ parser.name }/write guard/${ target }/${ operator }/${ write.type }`,
-      reassignmentDominatesUsage({ reassignmentNodes: [write], usagePath }), operator === '=');
+    for (const write of [assignment, assignment.left]) check(
+      `${ parser.name }/write guard/${ target }/${ operator }/${ write.type }`,
+      reassignmentDominatesUsage({ reassignmentNodes: [write], usagePath }),
+      operator === '=',
+    );
   }
 
   // Width in ordinary expressions must not build empty write/shadow lists per node.
@@ -281,8 +296,11 @@ for (const parser of adapters) {
           check(`${ name }/counter control`, walks, 1);
           walks = 0;
           function query() {
-            for (const declaration of declarations) check(`${ name }/${ declaration.node.id.name }`,
-              varInitDominatesUsage({ declaratorNode: declaration.node, usagePath }), !breaks);
+            for (const declaration of declarations) check(
+              `${ name }/${ declaration.node.id.name }`,
+              varInitDominatesUsage({ declaratorNode: declaration.node, usagePath }),
+              !breaks,
+            );
           }
           // eslint-disable-next-line max-depth -- Preserve the parser, size, break and scope axes.
           if (scope === 'traversal') withTraversalCaches(true, query);
@@ -305,11 +323,13 @@ for (const parser of adapters) {
     const declarations = parser.collectPaths(program, 'VariableDeclarator');
     const usagePath = parser.pickPath(program, 'ReturnStatement');
     withTraversalCaches(false, () => {
-      check(`${ parser.name }/mutable label/has break`,
-        varInitDominatesUsage({ declaratorNode: declarations[0].node, usagePath }), false);
+      check(`${ parser.name }/mutable label/has break`, varInitDominatesUsage({ declaratorNode: declarations[0].node, usagePath }), false);
       branch.consequent = { type: 'EmptyStatement' };
-      check(`${ parser.name }/mutable label/removed break`,
-        varInitDominatesUsage({ declaratorNode: declarations[1].node, usagePath }), true);
+      check(
+        `${ parser.name }/mutable label/removed break`,
+        varInitDominatesUsage({ declaratorNode: declarations[1].node, usagePath }),
+        true,
+      );
     });
   }
 
@@ -360,8 +380,11 @@ for (const parser of adapters) {
     const declarations = parser.collectPaths(program, 'VariableDeclarator');
     const usagePath = parser.pickPath(program, 'ReturnStatement');
     withCanonQuestion(() => {
-      declarations.forEach((declaration, index) => check(`${ parser.name }/equal label names/${ index }`,
-        varInitDominatesUsage({ declaratorNode: declaration.node, usagePath }), index === 1));
+      declarations.forEach((declaration, index) => check(
+        `${ parser.name }/equal label names/${ index }`,
+        varInitDominatesUsage({ declaratorNode: declaration.node, usagePath }),
+        index === 1,
+      ));
     });
   }
 
@@ -640,8 +663,11 @@ for (const parser of adapters) {
       get() { reads++; return parentPath; },
     });
     try {
-      for (const path of paths) check(`${ parser.name }/outer binding/${ size }/declaration`,
-        lookup({ scope: path.scope, name: 'rows', path })?.path?.node, declaration.node);
+      for (const path of paths) check(
+        `${ parser.name }/outer binding/${ size }/declaration`,
+        lookup({ scope: path.scope, name: 'rows', path })?.path?.node,
+        declaration.node,
+      );
       checkTruthy(`${ parser.name }/outer binding/${ size }/bounded declaration ancestry`, reads > 0 && reads <= 2 * (size + 1), `${ reads } parent reads`);
     } finally {
       if (descriptor) Object.defineProperty(declaration, 'parentPath', descriptor);
@@ -675,8 +701,11 @@ for (const parser of adapters) {
         check(`${ label }/initial declaration`, lookup({ scope: use.scope, name: 'rows', path: use })?.path?.node, native.path.node);
         checkTruthy(`${ label }/counter control`, reads > depth);
         reads = 0;
-        for (let i = 0; i < 16; i++) check(`${ label }/repeated declaration/${ i }`,
-          lookup({ scope: use.scope, name: 'rows', path: use })?.path?.node, native.path.node);
+        for (let i = 0; i < 16; i++) check(
+          `${ label }/repeated declaration/${ i }`,
+          lookup({ scope: use.scope, name: 'rows', path: use })?.path?.node,
+          native.path.node,
+        );
         checkTruthy(`${ label }/bounded repeated ancestry`, reads <= 3 * 16 * (depth + 1), `${ reads } parent reads`);
       });
     } finally {
@@ -714,8 +743,11 @@ for (const parser of adapters) {
       check(`${ parser.name }/local reader/${ size }/field type`, resolver.resolveNodeType(result)?.constructor, 'Array');
       checkTruthy(`${ parser.name }/local reader/${ size }/bounded parameter scans`, reads > 0 && reads <= 40 * (size + 1), `${ reads } parameter reads`);
       reads = 0;
-      check(`${ parser.name }/local reader/${ size }/own slot remains unwritten`,
-        adapter.isWrittenContainerSlot('box', ['rows'], box.node, result, result.node), false);
+      check(
+        `${ parser.name }/local reader/${ size }/own slot remains unwritten`,
+        adapter.isWrittenContainerSlot('box', ['rows'], box.node, result, result.node),
+        false,
+      );
       checkTruthy(`${ parser.name }/local reader/${ size }/bounded escape scans`, reads > 0 && reads <= 40 * (size + 1), `${ reads } parameter reads`);
     } finally {
       fn.params.forEach((param, index) => Object.defineProperty(param, 'type', descriptors[index]));
@@ -785,7 +817,9 @@ for (const parser of adapters) {
     const member = parser.pickPath(program, 'MemberExpression').node;
     let reads = 0;
     Object.defineProperty(member, 'censusProbe', {
-      configurable: true, enumerable: true, get() { reads++; return null; },
+      configurable: true,
+      enumerable: true,
+      get() { reads++; return null; },
     });
     try {
       walkAstChildren(member, () => false);
@@ -924,8 +958,11 @@ x.at(0);`);
       },
     });
     const synthesized = [write.left, write.right, argument].map(receiver => receiverSlotRead(receiver, 'k'));
-    checkDeep(`${ parser.name }/synthesized reads/held by no owner`, synthesized.map(read => writeNeverRuns({ write: read, usagePath: top, adapter })),
-      [false, false, false]);
+    checkDeep(
+      `${ parser.name }/synthesized reads/held by no owner`,
+      synthesized.map(read => writeNeverRuns({ write: read, usagePath: top, adapter })),
+      [false, false, false],
+    );
     check(`${ parser.name }/synthesized reads/no walk of the program`, walks, 0);
     delete program.node.indexWalkProbe;
   }

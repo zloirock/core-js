@@ -175,11 +175,15 @@ try {
         let code = source;
         if (host.startsWith('babel')) {
           code = (await transformAsync(source, {
-            configFile: false, babelrc: false, plugins: [[babelPlugin, options]],
+            configFile: false,
+            babelrc: false,
+            plugins: [[babelPlugin, options]],
             parserOpts: { createParenthesizedExpressions: host === 'babel-parens' },
           })).code;
           if (host === 'babel-lowered') code = (await transformAsync(code, {
-            configFile: false, babelrc: false, plugins: [lowerOptional],
+            configFile: false,
+            babelrc: false,
+            plugins: [lowerOptional],
           })).code;
         } else {
           const plugin = createUnplugin(options);
@@ -188,8 +192,11 @@ try {
         outputs.push([host, code]);
       }
       const imports = JSON.stringify([...importSet(outputs[1][1])].sort());
-      for (const [host, code] of outputs.slice(2)) check(`${ name }/${ method }/${ host }/imports`,
-        JSON.stringify([...importSet(code)].sort()), imports);
+      for (const [host, code] of outputs.slice(2)) check(
+        `${ name }/${ method }/${ host }/imports`,
+        JSON.stringify([...importSet(code)].sort()),
+        imports,
+      );
       for (const present of window ? [false, true] : [false]) {
         let expected;
         for (const [host, output] of outputs) {

@@ -148,8 +148,14 @@ export function createTypeSubst({
     const tr = applyAliasSubstDeep(node.trueType, localSubst, depth + 1, visited);
     const fl = applyAliasSubstDeep(node.falseType, subst, depth + 1, visited);
     return ck === node.checkType && ex === node.extendsType && tr === node.trueType && fl === node.falseType
-      ? node : { ...node, checkType: ck, extendsType: ex, trueType: tr, falseType: fl,
-        distributive: isDistributiveConditional(node, subst) };
+      ? node : {
+        ...node,
+        checkType: ck,
+        extendsType: ex,
+        trueType: tr,
+        falseType: fl,
+        distributive: isDistributiveConditional(node, subst),
+      };
   }
 
   function substFunctionType(node, subst, depth, visited) {

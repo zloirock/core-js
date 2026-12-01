@@ -529,17 +529,16 @@ export function acceptsTypeArgumentCount(signature, count) {
 // a set of fewer than two signatures is not discriminated at all - there is nothing to choose
 // between, and the lone arm is the caller's answer whatever the args are
 export function discriminateOverloads(overloads, getParams, argPaths, resolveNodeType) {
-  return discriminateOverloadsByArgs(overloads, getParams, argPaths.map(a => a.node),
-    argPaths.map(a => {
-      const type = resolveNodeType(a);
-      // An object cannot select a primitive overload. Its structural interface may still be unknown.
-      if (isDefinitelyObject(type)) return 'object';
-      // A non-null assertion narrows the TS overload argument, but must not erase the
-      // runtime marker used by optional-chain and fallback decisions elsewhere.
-      let node = unwrapParens(a.node);
-      while (node?.type === 'TSSatisfiesExpression') node = unwrapParens(node.expression);
-      return type?.mayBeNullish && node?.type !== 'TSNonNullExpression' ? null : primitiveTypeKind(type?.type);
-    }));
+  return discriminateOverloadsByArgs(overloads, getParams, argPaths.map(a => a.node), argPaths.map(a => {
+    const type = resolveNodeType(a);
+    // An object cannot select a primitive overload. Its structural interface may still be unknown.
+    if (isDefinitelyObject(type)) return 'object';
+    // A non-null assertion narrows the TS overload argument, but must not erase the
+    // runtime marker used by optional-chain and fallback decisions elsewhere.
+    let node = unwrapParens(a.node);
+    while (node?.type === 'TSSatisfiesExpression') node = unwrapParens(node.expression);
+    return type?.mayBeNullish && node?.type !== 'TSNonNullExpression' ? null : primitiveTypeKind(type?.type);
+  }));
 }
 
 // the kind a literal argument NODE carries on its own (`'a'` is a string, `1n` a bigint) - what a

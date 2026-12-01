@@ -79,8 +79,17 @@ for (const [source, crosses] of [
 });
 
 for (const host of ['for-of', 'for-in', 'for-await', 'assignment', 'catch']) for (const change of [
-  'none', 'location', 'value', 'kind', 'reference', 'renamed', 'renamed-reference',
-  'receiver', 'replaced-head', 'replaced-binding', 'cloned-receiver',
+  'none',
+  'location',
+  'value',
+  'kind',
+  'reference',
+  'renamed',
+  'renamed-reference',
+  'receiver',
+  'replaced-head',
+  'replaced-binding',
+  'cloned-receiver',
 ]) {
   const body = `${ host === 'assignment' ? '({ at, limit = 1n } = moved)' : 'const { at, limit = 1n } = moved' }; use(at, limit);`;
   const source = host === 'catch' ? `try {} catch (moved) { ${ body } }`
@@ -132,22 +141,36 @@ for (const host of ['for-of', 'for-in', 'for-await', 'assignment', 'catch']) for
   });
 }
 
-for (const method of ['usage-global', 'usage-pure']) runBoth(`empty receiver path/${ method }`,
-  'const receiver = unknown;', (parser, program, label) => {
+for (const method of ['usage-global', 'usage-pure']) runBoth(
+  `empty receiver path/${ method }`,
+  'const receiver = unknown;',
+  (parser, program, label) => {
     const host = parser.pickPath(program, 'VariableDeclarator');
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method });
     const meta = buildDestructuringInitMeta({
-      initNode: host.node.init, key: 'at', scope: host.scope, path: { node: null, scope: host.scope }, adapter,
+      initNode: host.node.init,
+      key: 'at',
+      scope: host.scope,
+      path: { node: null, scope: host.scope },
+      adapter,
     });
-    checkDeep(label, { kind: meta.kind, object: meta.object, key: meta.key, placement: meta.placement },
-      { kind: 'property', object: null, key: 'at', placement: null });
-  });
+    checkDeep(
+      label,
+      { kind: meta.kind, object: meta.object, key: meta.key, placement: meta.placement },
+      { kind: 'property', object: null, key: 'at', placement: null },
+    );
+  },
+);
 
-runBoth('nested loop receiver keeps a live lookup anchor',
+runBoth(
+  'nested loop receiver keeps a live lookup anchor',
   'const make = () => ({ data: opts || defaults }); for (const { data: { includes } } of [make()]) use(includes);',
   (parser, program, label) => {
-    const prop = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property',
-      path => path.node.value.type === 'ObjectPattern');
+    const prop = parser.pickPath(
+      program,
+      parser.name === 'babel' ? 'ObjectProperty' : 'Property',
+      path => path.node.value.type === 'ObjectPattern',
+    );
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-global' });
     const { getBinding } = adapter;
     let anchored = 0;
@@ -162,7 +185,8 @@ runBoth('nested loop receiver keeps a live lookup anchor',
     check(`${ label }/opaque element stays unknown`, resolveNestedDestructureReceiver(prop, adapter, null, { innerDefault: false }), null);
     check(`${ label }/lookup observed`, anchored > 0, true);
     check(`${ label }/no missing initializer path`, empty, 0);
-  });
+  },
+);
 
 const orderedStaticParameter = "{ of: a, [(log.push('key'), 'from')]: b, length: c }";
 for (const [name, parameter, argument, body, expected] of [
@@ -195,7 +219,8 @@ for (const [name, parameter, argument, body, expected] of [
   ['array default reads parameter binding', `[${ orderedStaticParameter.replace('length: c', 'length: c, fallback: value = a') }] = [Array]`, '', 'return [a, b, c];', false],
   ['supplied overrides default', `${ orderedStaticParameter } = Array`, 'user', 'return [a, b, c];', false],
 ]) for (const deferred of name === 'supplied builtin' ? ['', 'async ', '*'] : ['']) {
-  runBoth(`ordered parameter capture/${ name }/${ deferred || 'direct' }`,
+  runBoth(
+    `ordered parameter capture/${ name }/${ deferred || 'direct' }`,
     `const log = []; ${ deferred === '*' ? 'function*' : `${ deferred }function` } g(${ parameter }) { ${ body } } g(${ argument });`,
     (parser, program, label) => {
       const prop = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property', p => p.node.value.name === 'a');
@@ -217,19 +242,24 @@ for (const [name, parameter, argument, body, expected] of [
       if (!plan?.defaultCapture) return;
       check(`${ label }/caller host`, plan.defaultCapture.host.node, destructurePatternHostPath(prop).node);
       check(`${ label }/target pattern`, plan.defaultCapture.pattern.type, 'ObjectPattern');
-    });
+    },
+  );
 }
 
-runBoth('a retained default uses its resolved constructor sibling',
+runBoth(
+  'a retained default uses its resolved constructor sibling',
   'function read({ Array: { from }, Map: M, extra: a, extra: b } = globalThis) { return [from, M, a, b]; } read();',
   (parser, program, label) => {
     const prop = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property', path => path.node.key.name === 'from');
     const resolver = parser.makeResolver();
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
-      method: 'usage-pure', collectBindingReferences: resolver.collectBindingReferences,
+      method: 'usage-pure',
+      collectBindingReferences: resolver.collectBindingReferences,
     });
     const plan = planRetainedObjectCapture({
-      propPath: prop, adapter, meta: { kind: 'property', object: 'Array', key: 'from', placement: 'static' },
+      propPath: prop,
+      adapter,
+      meta: { kind: 'property', object: 'Array', key: 'from', placement: 'static' },
       parameterCallSites: resolver.parameterCallSites,
       resolvePure: meta => meta.kind === 'global' && meta.name === 'Map'
         ? { kind: 'global', entry: 'map/constructor', hintName: 'Map' }
@@ -240,13 +270,15 @@ runBoth('a retained default uses its resolved constructor sibling',
     let refs = 0;
     const imports = [];
     renderRetainedObjectCapture(plan, {
-      adapter, mintRef: () => `memo${ ++refs }`,
+      adapter,
+      mintRef: () => `memo${ ++refs }`,
       resolveGlobalPolyfill: () => null,
       injectImport: entry => { imports.push(entry); return entry.replace('/', '$'); },
     });
     check(`${ label }/constructor survives the split`, imports.includes('map/constructor'), true);
     check(`${ label }/static sibling survives the split`, imports.includes('array/from'), true);
-  });
+  },
+);
 
 for (const [source, closed] of [
   ['export const log = []; use(log);', false],
@@ -269,11 +301,14 @@ for (const [source, closed] of [
 function referenceResolver(parser) {
   return parser.makeResolver(parser.name === 'oxc' ? { getScopeBinding: closestVisibleNativeBinding } : {});
 }
-runBoth('reference census of a loop head leaves its body namesake out', 'for (let a = {}; use(a), c; ) { let a = [1]; a.includes(2); }',
+runBoth(
+  'reference census of a loop head leaves its body namesake out',
+  'for (let a = {}; use(a), c; ) { let a = [1]; a.includes(2); }',
   (parser, program, label) => {
     const head = parser.pickPath(program, 'Identifier', path => path.node.name === 'a' && path.parentPath?.node?.type === 'CallExpression');
     check(label, referenceResolver(parser).collectBindingReferences(head)?.length, 1);
-  });
+  },
+);
 runBoth('reference census of a pattern sibling with no reads', 'const { a, b } = obj; use(a);', (parser, program, label) => {
   const sibling = parser.pickPath(program, 'Identifier', path => path.node.name === 'b');
   check(label, referenceResolver(parser).collectBindingReferences(sibling)?.length, 0);
@@ -299,8 +334,11 @@ for (const [prefix, callee, descriptor, expected] of [
   const expression = { type: 'ExpressionStatement', expression: identifier('effect') };
   const declaration = { type: 'VariableDeclaration', kind: 'var', declarations: [{ type: 'VariableDeclarator', id: identifier('a') }] };
   const next = { type: 'VariableDeclaration', kind: 'const', declarations: [{ type: 'VariableDeclarator', id: identifier('b') }] };
-  checkDeep('bodyless var with no surviving statements leaves an empty block',
-    bodylessSlotReplacement(declaration, []), { type: 'BlockStatement', body: [] });
+  checkDeep(
+    'bodyless var with no surviving statements leaves an empty block',
+    bodylessSlotReplacement(declaration, []),
+    { type: 'BlockStatement', body: [] },
+  );
   check('bodyless single statement retains identity', bodylessSlotReplacement(expression, [expression]), expression);
   checkDeep(
     'bodyless declarations join their original var',
@@ -370,8 +408,12 @@ for (const source of [
 });
 
 for (const [name, pure, global] of [
-  ['Promise', true, true], ['Map', true, true], ['ArrayBuffer', false, true],
-  ['Array', false, false], ['Object', false, false], ['Reflect', false, false],
+  ['Promise', true, true],
+  ['Map', true, true],
+  ['ArrayBuffer', false, true],
+  ['Array', false, false],
+  ['Object', false, false],
+  ['Reflect', false, false],
 ]) {
   check(`${ name } pure constructor availability`, hasConstructorEntry(name), pure);
   check(`${ name } global constructor availability`, hasConstructorEntry(name, 'global'), global);
@@ -388,8 +430,15 @@ for (const method of ['usage-global', 'usage-pure']) for (const [source, claimed
 ]) runBoth(`constructor index already supplies its statics/${ method }`, source, (parser, program, label) => {
   const usage = parser.pickPath(program, 'MemberExpression', path => path.node.property.name === 'all');
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method });
-  const meta = handleMemberExpressionNode({ node: usage.node, scope: usage.scope, path: usage, adapter,
-    handledObjects: new WeakSet(), suppressProxyGlobals: new WeakSet(), resolvePure: resolve });
+  const meta = handleMemberExpressionNode({
+    node: usage.node,
+    scope: usage.scope,
+    path: usage,
+    adapter,
+    handledObjects: new WeakSet(),
+    suppressProxyGlobals: new WeakSet(),
+    resolvePure: resolve,
+  });
   check(label, meta?.placement === 'static' && meta.object === 'Promise', claimed);
 });
 
@@ -408,45 +457,70 @@ for (const method of ['usage-global', 'usage-pure']) for (const [source, claimed
 
 for (const method of ['usage-global', 'usage-pure']) {
   for (const entry of ['promise', 'promise/constructor']) for (const receiver of ['P', 'R', 'f()', 'box.P', 'list[0]', 'g().P']) {
-    runBoth(`pure import receiver provenance/${ method }/${ entry }/${ receiver }`,
+    runBoth(
+      `pure import receiver provenance/${ method }/${ entry }/${ receiver }`,
       `import P from "@core-js/pure/actual/${ entry }";
        const R = P, box = { P }, list = [P]; function f() { return P; } function g() { return { P }; } ${ receiver }.all;`,
       (parser, program, label) => {
         const usage = parser.pickPath(program, 'MemberExpression', path => path.node.property.name === 'all');
         const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method });
-        const meta = handleMemberExpressionNode({ node: usage.node, scope: usage.scope, path: usage, adapter,
-          handledObjects: new WeakSet(), suppressProxyGlobals: new WeakSet(), resolvePure: resolve });
-        check(label, meta?.placement === 'static' && meta.object === 'Promise',
-          method === 'usage-pure' && entry === 'promise/constructor');
-      });
+        const meta = handleMemberExpressionNode({
+          node: usage.node,
+          scope: usage.scope,
+          path: usage,
+          adapter,
+          handledObjects: new WeakSet(),
+          suppressProxyGlobals: new WeakSet(),
+          resolvePure: resolve,
+        });
+        check(label, meta?.placement === 'static' && meta.object === 'Promise', method === 'usage-pure' && entry === 'promise/constructor');
+      },
+    );
   }
 }
 
 for (const method of ['usage-global', 'usage-pure']) for (const key of ['at', 'name']) {
-  runBoth(`pure constructor keeps function instance typing/${ method }/${ key }`,
+  runBoth(
+    `pure constructor keeps function instance typing/${ method }/${ key }`,
     `import P from "@core-js/pure/actual/promise/constructor"; const box = { P }; box.P.${ key };`,
     (parser, program, label) => {
       const usage = parser.pickPath(program, 'MemberExpression', path => path.node.property.name === key);
       const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method });
-      const meta = handleMemberExpressionNode({ node: usage.node, scope: usage.scope, path: usage, adapter,
-        handledObjects: new WeakSet(), suppressProxyGlobals: new WeakSet(), resolvePure: resolve });
+      const meta = handleMemberExpressionNode({
+        node: usage.node,
+        scope: usage.scope,
+        path: usage,
+        adapter,
+        handledObjects: new WeakSet(),
+        suppressProxyGlobals: new WeakSet(),
+        resolvePure: resolve,
+      });
       check(label, meta?.receiverHint, 'function');
-    });
+    },
+  );
 }
 
 for (const [source, retained] of [['Promise', false], ['Source', true]]) {
-  runBoth(`constructor rest keeps its local source/${ source }`, `const Source = Promise; const { all, ...rest } = ${ source };`,
+  runBoth(
+    `constructor rest keeps its local source/${ source }`,
+    `const Source = Promise; const { all, ...rest } = ${ source };`,
     (parser, program, label) => {
       const host = parser.pickPath(program, 'VariableDeclarator', path => path.node.id.type === 'ObjectPattern');
       const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
       const plan = planRetainedObjectCapture({
-        pattern: host.node.id, init: host.node.init, prop: host.node.id.properties[0], hostPath: host, adapter,
-        kind: 'static', meta: { object: 'Promise', key: 'all', placement: 'static' },
+        pattern: host.node.id,
+        init: host.node.init,
+        prop: host.node.id.properties[0],
+        hostPath: host,
+        adapter,
+        kind: 'static',
+        meta: { object: 'Promise', key: 'all', placement: 'static' },
         resolvePure: () => ({ entry: 'promise', hintName: 'Promise' }),
       });
       check(`${ label } constructor index`, plan?.restPure?.entry, 'promise');
       check(`${ label } local source`, !!plan?.restSource, retained);
-    });
+    },
+  );
 }
 
 for (const source of [
@@ -457,48 +531,66 @@ for (const source of [
   const host = parser.pickPath(program, 'VariableDeclarator');
   const prop = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property', p => p.node.key.name === 'entries').node;
   const plan = planRetainedObjectCapture({
-    pattern: host.node.id, init: host.node.init, prop, meta: { key: 'entries', guardedAliasHint: 'Object' },
-    resolvePure: () => ({}), planGuardedNarrow: () => ({ instanceFallback: { kind: 'instance' } }),
+    pattern: host.node.id,
+    init: host.node.init,
+    prop,
+    meta: { key: 'entries', guardedAliasHint: 'Object' },
+    resolvePure: () => ({}),
+    planGuardedNarrow: () => ({ instanceFallback: { kind: 'instance' } }),
   });
   let leaf = plan;
   while (leaf?.innerPlan || leaf?.elementPlan) leaf = leaf.innerPlan ?? leaf.elementPlan;
   check(label, leaf?.narrow?.instanceFallback.kind, 'instance');
 });
 
-for (const claimed of [false, true]) runBoth('queued consumption retires a quiet sibling hop',
-  'const { w: { values }, y: { at } } = receiver;', (adapter, program, label) => {
+for (const claimed of [false, true]) runBoth(
+  'queued consumption retires a quiet sibling hop',
+  'const { w: { values }, y: { at } } = receiver;',
+  (adapter, program, label) => {
     const host = adapter.pickPath(program, 'VariableDeclarator');
     const [first, second] = host.node.id.properties;
     const [consumed] = first.value.properties;
     const plan = planRetainedObjectCapture({
-      pattern: host.node.id, init: host.node.init, prop: second.value.properties[0],
+      pattern: host.node.id,
+      init: host.node.init,
+      prop: second.value.properties[0],
       isConsumedProp: item => claimed && item === consumed,
     });
     check(label, !!plan, !claimed);
-  });
+  },
+);
 
 for (const [name, entry, anchored] of [
-  ['Promise', 'promise', true], ['Map', 'map', true],
-  ['Array', 'array', false], ['Object', 'object', false],
-  ['Reflect', 'reflect/namespace', false], ['ArrayBuffer', 'array-buffer/constructor', false],
+  ['Promise', 'promise', true],
+  ['Map', 'map', true],
+  ['Array', 'array', false],
+  ['Object', 'object', false],
+  ['Reflect', 'reflect/namespace', false],
+  ['ArrayBuffer', 'array-buffer/constructor', false],
 ]) for (const rest of ['', ', ...rest']) {
-  runBoth('captured rest requires a pure constructor entry',
-    `const { ${ name }: { method${ rest } } } = globalThis;`, (adapter, program, label) => {
+  runBoth(
+    'captured rest requires a pure constructor entry',
+    `const { ${ name }: { method${ rest } } } = globalThis;`,
+    (adapter, program, label) => {
       const host = adapter.pickPath(program, 'VariableDeclarator');
       const capture = planNestedKeyedPatternCapture({ pattern: host.node.id, init: host.node.init, force: !rest });
       const pure = { entry, hintName: name };
       const anchorPure = capturedRealmCtorPure({
-        capture, scope: host.scope, path: host,
+        capture,
+        scope: host.scope,
+        path: host,
         adapter: { hasBinding: () => false, getBinding: () => null, isMutatedStatic: () => false },
         resolveGlobalPolyfill: () => pure,
       });
       check(`${ label }: ${ name }`, anchorPure, !rest || anchored ? pure : null);
       const rendered = renderNestedKeyedPatternCapture(capture, {
-        mintRef: () => '_held', anchorPure, injectImport: () => '_Constructor',
+        mintRef: () => '_held',
+        anchorPure,
+        injectImport: () => '_Constructor',
       });
-      checkDeep(`${ label }: ${ name } source`, rendered.capture.init,
-        anchorPure ? identifier('_Constructor') : host.node.init);
-    });
+      checkDeep(`${ label }: ${ name } source`, rendered.capture.init, anchorPure ? identifier('_Constructor') : host.node.init);
+    },
+  );
 }
 
 for (const [coerceLeaf, rest] of [[true, false], [false, false], [false, true]]) {
@@ -508,17 +600,24 @@ for (const [coerceLeaf, rest] of [[true, false], [false, false], [false, true]])
     const source = assignment ? `let iterator, rest; ${ hostKind === 'value' ? 'const result = ' : '' }(${ pattern } = realm);`
       : `const ${ pattern } = realm;`;
     runBoth(`anchored capture/${ coerceLeaf }/${ rest }/${ anchored }/${ hostKind }`, source, (parser, program, label) => {
-      const host = parser.pickPath(program, assignment ? 'AssignmentExpression' : 'VariableDeclarator',
-        path => (assignment ? path.node.left : path.node.id)?.type === 'ObjectPattern');
+      const host = parser.pickPath(
+        program,
+        assignment ? 'AssignmentExpression' : 'VariableDeclarator',
+        path => (assignment ? path.node.left : path.node.id)?.type === 'ObjectPattern',
+      );
       const init = assignment ? host.node.right : host.node.init;
       const capture = planNestedKeyedPatternCapture({
-        pattern: assignment ? host.node.left : host.node.id, init, force: !rest,
+        pattern: assignment ? host.node.left : host.node.id,
+        init,
+        force: !rest,
       });
       check(`${ label }/plan admitted`, !!capture, true);
       let refs = 0;
       let leafReceiver;
       const rendered = renderNestedKeyedPatternCapture(capture, {
-        assignment, preserveResult: hostKind === 'value', coerceLeaf,
+        assignment,
+        preserveResult: hostKind === 'value',
+        coerceLeaf,
         mintRef: () => `memo${ ++refs }`,
         anchorPure: anchored ? { entry: 'symbol', hintName: 'Symbol' } : null,
         injectImport: () => 'SymbolImport',
@@ -556,9 +655,15 @@ for (const [source, expected, mutated = false] of [
 ]) runBoth('static rest capture admission', source, (adapter, program, label) => {
   const host = adapter.pickPath(program, 'VariableDeclarator');
   const plan = planRetainedObjectCapture({
-    pattern: host.node.id, init: host.node.init, prop: host.node.id.properties[0], hostPath: host,
-    kind: 'static', adapter: {
-      hasBinding: () => false, getBinding: () => null, isMutatedStatic: () => mutated,
+    pattern: host.node.id,
+    init: host.node.init,
+    prop: host.node.id.properties[0],
+    hostPath: host,
+    kind: 'static',
+    adapter: {
+      hasBinding: () => false,
+      getBinding: () => null,
+      isMutatedStatic: () => mutated,
       isStringLiteral: node => node.type === 'StringLiteral' || node.type === 'Literal' && typeof node.value === 'string',
       getStringValue: node => node.value,
     },
@@ -569,12 +674,15 @@ for (const [source, expected, mutated = false] of [
   check(label, !!plan, expected);
   if (!plan) return;
   const rendered = renderRetainedObjectCapture(plan, {
-    mintRef: () => 'memo', injectImport: entry => entry.replace('/', '$'),
+    mintRef: () => 'memo',
+    injectImport: entry => entry.replace('/', '$'),
   });
   // Host-slot wrappers do not change which properties are exclusions: rest stays live.
   const claimed = [];
   renderRetainedObjectCapture(plan, {
-    mintRef: () => 'memo', injectImport: entry => entry.replace('/', '$'), embed: hostSlot,
+    mintRef: () => 'memo',
+    injectImport: entry => entry.replace('/', '$'),
+    embed: hostSlot,
     claimProperties: properties => claimed.push(...properties),
   });
   check(`${ label }/only exclusions are claimed`, claimed.length, plan.pattern.properties.length - 1);
@@ -612,14 +720,20 @@ for (const [source, expected, kind = 'static'] of [
     method: 'usage-pure',
   };
   const plan = planRetainedObjectCapture({
-    pattern: host.node.id, init: host.node.init, hostPath: host, adapter: bindingAdapter,
-    resolveNodeType: adapter.makeResolver().resolveNodeType, kind,
+    pattern: host.node.id,
+    init: host.node.init,
+    hostPath: host,
+    adapter: bindingAdapter,
+    resolveNodeType: adapter.makeResolver().resolveNodeType,
+    kind,
   });
   check(label, !!plan, expected);
 });
 
-runBoth('retained static capture through an array element path',
-  'const [{ from, [Symbol.iterator]: iter, ...rest }] = [Array];', (adapter, program, label) => {
+runBoth(
+  'retained static capture through an array element path',
+  'const [{ from, [Symbol.iterator]: iter, ...rest }] = [Array];',
+  (adapter, program, label) => {
     const host = adapter.pickPath(program, 'VariableDeclarator');
     const [pattern] = host.get('id').get('elements');
     const bindingAdapter = {
@@ -639,11 +753,14 @@ runBoth('retained static capture through an array element path',
       kind: 'static',
     });
     check(label, !!plan, false);
-  });
+  },
+);
 
 for (const [receiver, expected, changedIterator] of [['Array', true], ['(sourceEffect(), Array)', true], ['custom', false], ['Array', false, true]]) {
-  runBoth('retained array static capture serves a computed sibling in its own slot',
-    `const [{ of: a, [(effect(), "from")]: b, length: c }, tail] = [${ receiver }, 7];`, (parser, program, label) => {
+  runBoth(
+    'retained array static capture serves a computed sibling in its own slot',
+    `const [{ of: a, [(effect(), "from")]: b, length: c }, tail] = [${ receiver }, 7];`,
+    (parser, program, label) => {
       const host = parser.pickPath(program, 'VariableDeclarator');
       const [pattern] = host.node.id.elements;
       const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
@@ -667,8 +784,11 @@ for (const [receiver, expected, changedIterator] of [['Array', true], ['(sourceE
       let refs = 0;
       const rendered = renderRetainedObjectCapture(plan, { mintRef: () => `memo${ ++refs }`, injectImport: entry => entry.replace('/', '$'), entry: 'array/of' });
       const fromIndex = rendered.declarations.findIndex(item => item.id.name === 'b');
-      check(`${ label }/computed binding follows first binding`, fromIndex,
-        rendered.declarations.findIndex(item => item.id.name === 'a') + 1);
+      check(
+        `${ label }/computed binding follows first binding`,
+        fromIndex,
+        rendered.declarations.findIndex(item => item.id.name === 'a') + 1,
+      );
       check(`${ label }/native sibling follows computed binding`, rendered.declarations[fromIndex + 1].id.properties[0], pattern.properties[2]);
       let sourceCalls = 0;
       walkAstNodes({
@@ -678,7 +798,8 @@ for (const [receiver, expected, changedIterator] of [['Array', true], ['(sourceE
         },
       });
       check(`${ label }/source prefix runs once`, sourceCalls, receiver.startsWith('(') ? 1 : 0);
-    });
+    },
+  );
 }
 
 for (const [name, before, receiver, after, reusable] of [
@@ -688,7 +809,8 @@ for (const [name, before, receiver, after, reusable] of [
   ['getter writer', 'let source = unknown; const holder = { get at() { source = other; } };', 'source', '', false],
   ['later RHS writer', 'let source = unknown;', 'source', ', source = other', false],
   ['imported sibling', 'import source from "other";', 'source', '', false],
-]) runBoth(`retained array capture/stable sibling ${ name }`,
+]) runBoth(
+  `retained array capture/stable sibling ${ name }`,
   `${ before } const [{ [(effect(), "of")]: of, from }, { at, length }] = [Array, ${ receiver }${ after }];`,
   (parser, program, label) => {
     const host = parser.pickPath(program, 'VariableDeclarator', path => path.node.id.type === 'ArrayPattern');
@@ -696,8 +818,14 @@ for (const [name, before, receiver, after, reusable] of [
     const [pattern, sibling] = host.node.id.elements;
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     const plan = planRetainedObjectCapture({
-      pattern: host.node.id, init: host.node.init, prop: pattern.properties[0], hostPath: host, adapter,
-      kind: 'static', entry: 'array/of', meta: { object: 'Array', key: 'of', placement: 'static' },
+      pattern: host.node.id,
+      init: host.node.init,
+      prop: pattern.properties[0],
+      hostPath: host,
+      adapter,
+      kind: 'static',
+      entry: 'array/of',
+      meta: { object: 'Array', key: 'of', placement: 'static' },
       resolveStaticProp: resolvePolyfillableStaticProp,
       resolvePure: meta => ['of', 'from'].includes(meta.key)
         ? { kind: 'static', entry: `array/${ meta.key }`, hintName: meta.key } : null,
@@ -707,14 +835,17 @@ for (const [name, before, receiver, after, reusable] of [
     check(`${ label }/sibling reuse`, !!plan.arrayCapture.elements[1].receiver, reusable);
     let refs = 0;
     const rendered = renderRetainedObjectCapture(plan, {
-      mintRef: () => `memo${ ++refs }`, injectImport: entry => entry.replace('/', '$'), entry: 'array/of',
+      mintRef: () => `memo${ ++refs }`,
+      injectImport: entry => entry.replace('/', '$'),
+      entry: 'array/of',
     });
     check(`${ label }/required captures`, refs, Number(!reusable));
     check(`${ label }/full RHS evaluated first`, rendered.declarations[0].init, host.node.init);
     check(`${ label }/native sibling pattern retained`, rendered.declarations.at(-1).id, sibling);
     check(`${ label }/native sibling receiver`, rendered.declarations.at(-1).init.name, reusable ? 'source' : 'memo1');
     check(`${ label }/original host unchanged`, JSON.stringify(host.node), original);
-  });
+  },
+);
 
 for (const [name, source, expected, mutation] of [
   ['paired object array', 'let a, b, c; ({ w: [{ of: a, [(effect(), "from")]: b, length: c }] } = { w: [Array] });', true],
@@ -770,11 +901,17 @@ for (const [name, source, expected, mutation] of [
 });
 
 for (const [key, kind] of [['of', 'static'], ['Set', 'global']]) {
-  runBoth(`static beside iterator pattern/${ kind }`, `const { ${ key }, [Symbol.iterator]: { name } } = source;`,
+  runBoth(
+    `static beside iterator pattern/${ kind }`,
+    `const { ${ key }, [Symbol.iterator]: { name } } = source;`,
     (parser, program, label) => {
       const host = parser.pickPath(program, 'VariableDeclarator');
       const plan = planRetainedObjectCapture({
-        pattern: host.node.id, init: host.node.init, prop: host.node.id.properties[0], hostPath: host, kind,
+        pattern: host.node.id,
+        init: host.node.init,
+        prop: host.node.id.properties[0],
+        hostPath: host,
+        kind,
         adapter: {
           isStringLiteral: node => node.type === 'StringLiteral' || node.type === 'Literal' && typeof node.value === 'string',
           getStringValue: node => node.value,
@@ -785,7 +922,8 @@ for (const [key, kind] of [['of', 'static'], ['Set', 'global']]) {
         resolveNodeType: parser.makeResolver().resolveNodeType,
       });
       check(`${ label }: import is a value, not an instance dispatcher`, plan?.retainedStatic, true);
-    });
+    },
+  );
 }
 
 for (const [pattern, expected] of [
@@ -815,22 +953,27 @@ for (const [label, source, expected] of [
   ['computed-key expression', 'const { [(() => { const { at: method } = xs; return method; })()]: value, ...rest } = source;', false],
   ['default expression', 'const { value = (() => { const { at: method } = xs; return method; })(), ...rest } = source;', false],
 ]) runBoth(`object-rest extraction boundary/${ label }`, source, (adapter, program, parser) => {
-  const prop = adapter.pickPath(program, adapter.name === 'babel' ? 'ObjectProperty' : 'Property',
-    path => path.node.value?.name === 'method');
+  const prop = adapter.pickPath(
+    program,
+    adapter.name === 'babel' ? 'ObjectProperty' : 'Property',
+    path => path.node.value?.name === 'method',
+  );
   check(parser, hasObjectRestAncestor(prop), expected);
 });
 
 for (const [key, entry, expected] of [
   ['"at"', 'actual/instance/at', true],
   ['Symbol.iterator', 'get-iterator-method', false],
-]) runBoth(`nested assignment capture/${ entry }`, `({ w: { [(effect(), ${ key })]: method } } = source);`,
-  (adapter, program, label) => {
-    const host = adapter.pickPath(program, 'AssignmentExpression').node;
-    const prop = adapter.pickPath(program, adapter.name === 'babel' ? 'ObjectProperty' : 'Property',
-      path => path.node.value?.name === 'method').node;
-    const plan = planRetainedObjectCapture({ pattern: host.left, init: host.right, assignment: true, prop, entry });
-    check(`${ label }: ordinary instance capture`, !!plan?.capture, expected);
-  });
+]) runBoth(`nested assignment capture/${ entry }`, `({ w: { [(effect(), ${ key })]: method } } = source);`, (adapter, program, label) => {
+  const host = adapter.pickPath(program, 'AssignmentExpression').node;
+  const prop = adapter.pickPath(
+    program,
+    adapter.name === 'babel' ? 'ObjectProperty' : 'Property',
+    path => path.node.value?.name === 'method',
+  ).node;
+  const plan = planRetainedObjectCapture({ pattern: host.left, init: host.right, assignment: true, prop, entry });
+  check(`${ label }: ordinary instance capture`, !!plan?.capture, expected);
+});
 
 for (const [source, expected] of [
   ['const { [(key(), "at")]: method = fallback, after } = input;', true],
@@ -843,13 +986,20 @@ for (const [source, expected] of [
 });
 
 for (const [source, named] of [
-  ['function () {}', true], ['() => 1', true], ['function* () {}', true], ['class {}', true],
-  ['function own() {}', false], ['eval("local")', false],
+  ['function () {}', true],
+  ['() => 1', true],
+  ['function* () {}', true],
+  ['class {}', true],
+  ['function own() {}', false],
+  ['eval("local")', false],
 ]) runBoth('default guard/inferred binding name', `const method = ${ source };`, (adapter, program, label) => {
   const { init } = adapter.pickPath(program, 'VariableDeclarator').node;
   const guard = renderInstanceDefaultGuard({
-    assignedRef: identifier('memo'), call: identifier('read'), reread: identifier('memo'),
-    defaultValue: hostSlot(init), defaultName: 'method',
+    assignedRef: identifier('memo'),
+    call: identifier('read'),
+    reread: identifier('memo'),
+    defaultValue: hostSlot(init),
+    defaultName: 'method',
   });
   check(`${ label }/name preservation`, guard.consequent.type === 'MemberExpression', named);
   if (named) check(`${ label }/source binding name`, guard.consequent.property.value, 'method');
@@ -1059,43 +1209,57 @@ runBoth('peelLabeledStatementPath/identity and single level', 'x: call();', (ada
 // in `init`, never in `body`. enumerate the three hosts plus a plain block so a future slot-table
 // widening cannot silently make two of them true at once
 for (const [label, code, pick, expected] of [
-  ['export wrapper', 'export const { from } = Array;',
+  [
+    'export wrapper',
+    'export const { from } = Array;',
     (adapter, prog) => adapter.pickPath(prog, 'VariableDeclaration'),
-    { isExport: true, isForInit: false, isBodyless: false }],
-  ['for-init slot', 'for (const { from } = Array; ; ) call();',
+    { isExport: true, isForInit: false, isBodyless: false },
+  ],
+  [
+    'for-init slot',
+    'for (const { from } = Array; ; ) call();',
     (adapter, prog) => adapter.pickPath(prog, 'VariableDeclaration'),
-    { isExport: false, isForInit: true, isBodyless: false }],
-  ['unbraced if consequent', 'if (cond) var { from } = Array;',
+    { isExport: false, isForInit: true, isBodyless: false },
+  ],
+  [
+    'unbraced if consequent',
+    'if (cond) var { from } = Array;',
     (adapter, prog) => adapter.pickPath(prog, 'VariableDeclaration'),
-    { isExport: false, isForInit: false, isBodyless: true }],
-  ['plain block statement', '{ var { from } = Array; }',
+    { isExport: false, isForInit: false, isBodyless: true },
+  ],
+  [
+    'plain block statement',
+    '{ var { from } = Array; }',
     (adapter, prog) => adapter.pickPath(prog, 'VariableDeclaration'),
-    { isExport: false, isForInit: false, isBodyless: false }],
-  ['unbraced for body', 'for (;;) var { from } = Array;',
+    { isExport: false, isForInit: false, isBodyless: false },
+  ],
+  [
+    'unbraced for body',
+    'for (;;) var { from } = Array;',
     (adapter, prog) => adapter.pickPath(prog, 'VariableDeclaration'),
-    { isExport: false, isForInit: false, isBodyless: true }],
+    { isExport: false, isForInit: false, isBodyless: true },
+  ],
 ]) {
   runBoth(`classifyVariableDeclarationHost/${ label }`, code, (adapter, prog, lbl) => {
     const declPath = pick(adapter, prog);
     const shape = classifyVariableDeclarationHost({
-      declaration: declPath.node, declarationParent: declPath.parentPath.node,
+      declaration: declPath.node,
+      declarationParent: declPath.parentPath.node,
     });
     check(`${ lbl }/isExport`, shape.isExport, expected.isExport);
     check(`${ lbl }/isForInit`, shape.isForInit, expected.isForInit);
     check(`${ lbl }/isBodyless`, shape.isBodyless, expected.isBodyless);
-    check(`${ lbl }/at most one shape`,
-      [shape.isExport, shape.isForInit, shape.isBodyless].filter(Boolean).length <= 1, true);
+    check(`${ lbl }/at most one shape`, [shape.isExport, shape.isForInit, shape.isBodyless].filter(Boolean).length <= 1, true);
   });
 }
 
 // the standalone for-init canon answers the same question the classifier reports, so the emitters
 // can consult either without drifting - and the for-BODY slot is NOT the init slot
-runBoth('isForInitDeclaration/init vs body slot', 'for (var { from } = Array; ;) var { of } = Array;',
-  (adapter, prog, lbl) => {
-    const [head, body] = adapter.collectPaths(prog, 'VariableDeclaration', () => true);
-    check(`${ lbl }/init`, isForInitDeclaration(head.parentPath.node, head.node), true);
-    check(`${ lbl }/body`, isForInitDeclaration(body.parentPath.node, body.node), false);
-  });
+runBoth('isForInitDeclaration/init vs body slot', 'for (var { from } = Array; ;) var { of } = Array;', (adapter, prog, lbl) => {
+  const [head, body] = adapter.collectPaths(prog, 'VariableDeclaration', () => true);
+  check(`${ lbl }/init`, isForInitDeclaration(head.parentPath.node, head.node), true);
+  check(`${ lbl }/body`, isForInitDeclaration(body.parentPath.node, body.node), false);
+});
 
 for (const source of ['const [{ inner: { [(key(), "flat")]: method } }] = [box];', 'const [{ y: { at, ...rest } }] = source;']) {
   runBoth('array wrapper capture/retained key or rest keeps native iteration', source, (adapter, prog, lbl) => {
@@ -1111,12 +1275,15 @@ for (const source of ['const [{ inner: { [(key(), "flat")]: method } }] = [box];
   });
 }
 
-runBoth('retained assignment capture/one computed slot keeps its read in order',
-  '({ [(key(), "at")]: method } = source);', (adapter, prog, lbl) => {
+runBoth(
+  'retained assignment capture/one computed slot keeps its read in order',
+  '({ [(key(), "at")]: method } = source);',
+  (adapter, prog, lbl) => {
     const { left: pattern, right: init } = adapter.pickPath(prog, 'AssignmentExpression').node;
     const plan = planRetainedObjectCapture({ pattern, init, assignment: true, prop: pattern.properties[0] });
     check(`${ lbl }/a sole computed slot needs capture`, !!plan, true);
-  });
+  },
+);
 
 for (const source of [
   'const held = ({ of } = Array);',
@@ -1126,12 +1293,20 @@ for (const source of [
 ]) runBoth('ordered assignment capture/preserves the RHS identity', source, (adapter, prog, lbl) => {
   const host = adapter.pickPath(prog, 'AssignmentExpression');
   const { left: pattern, right: init } = host.node;
-  const plan = planRetainedObjectCapture({ pattern, init, assignment: true, prop: pattern.properties[0],
-    hostPath: host, kind: 'static', adapter: { hasBinding: () => false },
-    resolveStaticProp: () => ({ pure: { kind: 'static', entry: 'actual/array/of', hintName: 'Array$of' } }) });
+  const plan = planRetainedObjectCapture({
+    pattern,
+    init,
+    assignment: true,
+    prop: pattern.properties[0],
+    hostPath: host,
+    kind: 'static',
+    adapter: { hasBinding: () => false },
+    resolveStaticProp: () => ({ pure: { kind: 'static', entry: 'actual/array/of', hintName: 'Array$of' } }),
+  });
   check(`${ lbl }/plans`, !!plan, true);
   const rendered = renderRetainedObjectCapture(plan, {
-    mintDeclaredRef: () => 'memo', injectImport: () => 'ofImport',
+    mintDeclaredRef: () => 'memo',
+    injectImport: () => 'ofImport',
   });
   const { expressions } = rendered.expression;
   const consumed = source.startsWith('const held');
@@ -1141,7 +1316,8 @@ for (const source of [
   if (consumed) check(`${ lbl }/the result is the captured receiver`, expressions.at(-1).name, 'memo');
 });
 
-runBoth('array wrapper capture/effects before a nested pattern and its sibling',
+runBoth(
+  'array wrapper capture/effects before a nested pattern and its sibling',
   'for (let [, [{ w: { values }, y: { at } }], { z }] = [eff(), [r], other]; ;) {}',
   (adapter, prog, lbl) => {
     const { id: pattern, init } = adapter.pickPath(prog, 'VariableDeclarator').node;
@@ -1157,7 +1333,8 @@ runBoth('array wrapper capture/effects before a nested pattern and its sibling',
     check(`${ lbl }/first pattern keeps its source identity`, rendered.elements[0].declarator.id === pattern.elements[1].elements[0], true);
     check(`${ lbl }/sibling pattern keeps its source identity`, rendered.elements[1].declarator.id === pattern.elements[2], true);
     check(`${ lbl }/source pattern is untouched`, pattern.elements[1].elements[0].type, 'ObjectPattern');
-  });
+  },
+);
 
 for (const [label, source] of [
   ['opaque nested element', 'const [{ data: { at: method } }] = [make()];'],
@@ -1206,12 +1383,14 @@ for (const [label, source] of [
   });
 }
 
-runBoth('array wrapper capture/leaves realm rest to the receiver mirror',
+runBoth(
+  'array wrapper capture/leaves realm rest to the receiver mirror',
   'const [{ [Symbol.iterator]: iterator, Array: { from }, ...rest }] = [globalThis];',
   (adapter, prog, lbl) => {
     const { id: pattern, init } = adapter.pickPath(prog, 'VariableDeclarator').node;
     check(lbl, planArrayWrapperCapture({ pattern, init, force: true, restPattern: pattern.elements[0], adapter: {} }), null);
-  });
+  },
+);
 
 for (const [source, captured] of [
   ['const [{ at }] = [source, ...tail];', true],
@@ -1223,7 +1402,8 @@ for (const [source, captured] of [
   if (plan) check(`${ label } keeps source iteration`, plan.init, init);
 });
 
-runBoth('nested keyed capture/outer keys and source leaf survive',
+runBoth(
+  'nested keyed capture/outer keys and source leaf survive',
   'const { [(outer(), "w")]: { middle: { [(inner(), "at")]: method } } } = make();',
   (adapter, prog, lbl) => {
     const { id: pattern, init } = adapter.pickPath(prog, 'VariableDeclarator').node;
@@ -1242,7 +1422,8 @@ runBoth('nested keyed capture/outer keys and source leaf survive',
     check(`${ lbl }/leaf preserves its source identity`, rendered.elements.at(-1).declarator.id === plan.leafPattern, true);
     check(`${ lbl }/leaf reads the captured receiver`, rendered.elements.at(-1).declarator.init.name, 'memo1');
     check(`${ lbl }/source chain is untouched`, pattern.properties[0].value.properties[0].value.type, 'ObjectPattern');
-  });
+  },
+);
 
 for (const [label, source] of [
   ['leaf default', 'const { [(outer(), "w")]: { at: method = fallback } } = input;'],
@@ -1265,13 +1446,18 @@ for (const [label, source] of [
       embed: node => ({ type: 'Wrapped', node }),
     });
     check(`${ lbl }/initializer crosses the host boundary`, rendered.capture.init.node === init, true);
-    check(`${ lbl }/leaf crosses the host boundary once`,
-      rendered.elements.filter(element => element.declarator.id.node === plan.leafPattern).length, 1);
+    check(
+      `${ lbl }/leaf crosses the host boundary once`,
+      rendered.elements.filter(element => element.declarator.id.node === plan.leafPattern).length,
+      1,
+    );
   });
 }
 
-runBoth('nested keyed capture/outer siblings surround the leaf',
-  'const { before, w: { [(inner(), "at")]: method }, after } = input;', (adapter, prog, lbl) => {
+runBoth(
+  'nested keyed capture/outer siblings surround the leaf',
+  'const { before, w: { [(inner(), "at")]: method }, after } = input;',
+  (adapter, prog, lbl) => {
     const { id: pattern, init } = adapter.pickPath(prog, 'VariableDeclarator').node;
     const plan = planNestedKeyedPatternCapture({ pattern, init });
     let refs = 0;
@@ -1279,18 +1465,22 @@ runBoth('nested keyed capture/outer siblings surround the leaf',
     const order = rendered.elements.map(({ declarator }) => declarator.id === plan.leafPattern
       ? 'method' : declarator.id.properties[0].key.name);
     checkDeep(`${ lbl }/binding order`, order, ['before', 'w', 'method', 'after']);
-  });
+  },
+);
 
 for (const assignment of [false, true]) for (const first of [false, true]) {
   const pattern = first ? '[key()]: picked, row: { at }' : 'row: { at }, [key()]: picked';
-  runBoth('nested native siblings guard only an uncoerced receiver',
-    assignment ? `({ ${ pattern } } = source);` : `const { ${ pattern } } = source;`, (parser, program, label) => {
+  runBoth(
+    'nested native siblings guard only an uncoerced receiver',
+    assignment ? `({ ${ pattern } } = source);` : `const { ${ pattern } } = source;`,
+    (parser, program, label) => {
       const host = parser.pickPath(program, assignment ? 'AssignmentExpression' : 'VariableDeclarator');
       const plan = planNestedKeyedPatternCapture({ pattern: assignment ? host.node.left : host.node.id, init: assignment ? host.node.right : host.node.init });
       const rendered = renderNestedKeyedPatternCapture(plan, { mintRef: () => 'memo', assignment });
       const read = rendered.elements.find(({ declarator }) => declarator.id.properties?.[0].computed).declarator.init;
       check(`${ label }: preceding native read/${ assignment }/${ first }`, read.type, first ? 'ConditionalExpression' : 'Identifier');
-    });
+    },
+  );
 }
 
 for (const [label, source] of [
@@ -1305,8 +1495,10 @@ for (const [label, source] of [
   });
 }
 
-runBoth('nested guarded capture/one receiver supplies the identity test and fallback',
-  'const { Q: { of: method } } = source;', (adapter, prog, lbl) => {
+runBoth(
+  'nested guarded capture/one receiver supplies the identity test and fallback',
+  'const { Q: { of: method } } = source;',
+  (adapter, prog, lbl) => {
     const { id: pattern, init } = adapter.pickPath(prog, 'VariableDeclarator').node;
     const plan = planNestedKeyedPatternCapture({ pattern, init, force: true });
     const rendered = renderNestedKeyedPatternCapture(plan, {
@@ -1320,7 +1512,8 @@ runBoth('nested guarded capture/one receiver supplies the identity test and fall
     check(`${ lbl }/same receiver in test`, leaf.init.test.left.name, 'memo');
     check(`${ lbl }/same receiver in fallback`, leaf.init.alternate.object.name, 'memo');
     check(`${ lbl }/static import`, leaf.init.consequent.name, 'pureOf');
-  });
+  },
+);
 
 for (const source of [
   'const { Q: { of: method }, other } = source;',
@@ -1348,10 +1541,16 @@ runBoth('planMinifierSequenceSplit/list entry', 'const src = [1];\n(eff(), ({ at
   // oxc keeps the statement's parens as a node, babel drops them - the sequence sits under either
   const sequence = entry.statement.expression.type === 'ParenthesizedExpression' ? entry.statement.expression.expression : entry.statement.expression;
   check(`${ lbl }: products are expression statements`, entry.products.every(product => product.type === 'ExpressionStatement'), true);
-  check(`${ lbl }: products embed the operands themselves`,
-    entry.products.every((product, index) => product.expression === sequence.expressions[index]), true);
-  check(`${ lbl }: products carry their operands' spans`,
-    entry.products.every(product => product.start === product.expression.start && product.end === product.expression.end), true);
+  check(
+    `${ lbl }: products embed the operands themselves`,
+    entry.products.every((product, index) => product.expression === sequence.expressions[index]),
+    true,
+  );
+  check(
+    `${ lbl }: products carry their operands' spans`,
+    entry.products.every(product => product.start === product.expression.start && product.end === product.expression.end),
+    true,
+  );
   check(`${ lbl }: no host in a list entry`, entry.host, undefined);
 });
 
@@ -1504,8 +1703,11 @@ runBoth('minifier split with nested literals', '(before(), (0, ({ from } = Array
   let dropped = 0;
   const [entry] = planMinifierSequenceSplit(prog.node, { onDropLiteral() { dropped++; } });
   check(`${ lbl }: discarded literals`, dropped, 2);
-  checkDeep(`${ lbl }: live operands in source order`, entry.products.map(product => unwrapRuntimeExpr(product.expression).type),
-    ['CallExpression', 'AssignmentExpression']);
+  checkDeep(
+    `${ lbl }: live operands in source order`,
+    entry.products.map(product => unwrapRuntimeExpr(product.expression).type),
+    ['CallExpression', 'AssignmentExpression'],
+  );
 });
 
 for (const host of [
@@ -1543,7 +1745,8 @@ for (const host of [
 
 function splitStatement(tag) {
   return { type: 'ExpressionStatement', expression: {
-    type: 'SequenceExpression', expressions: [
+    type: 'SequenceExpression',
+    expressions: [
       { type: 'Identifier', name: tag },
       { type: 'AssignmentExpression', operator: '=', left: { type: 'ObjectPattern', properties: [] }, right: identifier('source') },
     ],
@@ -1561,31 +1764,43 @@ function splitSlotsOf(root) {
 for (const [type, keys] of SINGLE_STATEMENT_SLOTS) {
   const node = { type };
   for (const key of keys) node[key] = splitStatement(key);
-  check(`minifier census/${ type } reports its slots`,
-    splitSlotsOf(node), keys.map(key => `${ type }.${ key }`).sort().join(','));
+  check(`minifier census/${ type } reports its slots`, splitSlotsOf(node), keys.map(key => `${ type }.${ key }`).sort().join(','));
 }
 
 // a braced body is a statement-list host, so it belongs to the other walk and must NOT be reported
-check('minifier census/braced body skipped',
-  splitSlotsOf({ type: 'ForStatement', body: { type: 'BlockStatement', body: [splitStatement('a')] } }), '');
+check(
+  'minifier census/braced body skipped',
+  splitSlotsOf({ type: 'ForStatement', body: { type: 'BlockStatement', body: [splitStatement('a')] } }),
+  '',
+);
 
 // only one arm of an `if` braced - the bare arm still reports
-check('minifier census/mixed if arms',
+check(
+  'minifier census/mixed if arms',
   splitSlotsOf({ type: 'IfStatement', consequent: { type: 'BlockStatement', body: [] }, alternate: splitStatement('b') }),
-  'IfStatement.alternate');
+  'IfStatement.alternate',
+);
 
 // an absent slot (`if` with no else) reports nothing for it
-check('minifier census/absent alternate',
-  splitSlotsOf({ type: 'IfStatement', consequent: splitStatement('a'), alternate: null }), 'IfStatement.consequent');
+check(
+  'minifier census/absent alternate',
+  splitSlotsOf({ type: 'IfStatement', consequent: splitStatement('a'), alternate: null }),
+  'IfStatement.consequent',
+);
 
 // slots nested inside another statement are reached - the walk recurses structurally
-check('minifier census/nested slot reached',
+check(
+  'minifier census/nested slot reached',
   splitSlotsOf({ type: 'WhileStatement', body: { type: 'ForStatement', body: splitStatement('a') } }),
-  'ForStatement.body');
+  'ForStatement.body',
+);
 
 // a node type outside the table never reports, whatever it holds at `body`
-check('minifier census/non-slot host ignored',
-  splitSlotsOf({ type: 'SwitchCase', consequent: [splitStatement('a')], body: splitStatement('b') }), '');
+check(
+  'minifier census/non-slot host ignored',
+  splitSlotsOf({ type: 'SwitchCase', consequent: [splitStatement('a')], body: splitStatement('b') }),
+  '',
+);
 
 for (const [key, expected] of [
   ['row', true],
@@ -1596,23 +1811,29 @@ for (const [key, expected] of [
   ["['0']", true],
   ['[unknown]', false],
   ['[Symbol.iterator]', false],
-]) runBoth(`structural retained capture/${ key }`,
-  `let at; [{ ${ key }: { at } }] = [{ row: [3, 7], '0': [3, 7] }];`, (parser, program, label) => {
+]) runBoth(
+  `structural retained capture/${ key }`,
+  `let at; [{ ${ key }: { at } }] = [{ row: [3, 7], '0': [3, 7] }];`,
+  (parser, program, label) => {
     const host = parser.pickPath(program, 'AssignmentExpression');
     const [prop] = host.node.left.elements[0].properties[0].value.properties;
     const plan = planRetainedObjectCapture({ pattern: host.node.left, init: host.node.right, assignment: true, prop });
     check(`${ label } plans without a scope adapter`, !!plan, expected);
-  });
+  },
+);
 
-for (const siblings of ['', ', tail']) runBoth('retained wrapper computed key shares one call result',
-  `let method, tail; [{ [(key(), "at")]: method }${ siblings }] = [source(), 7];`, (parser, program, label) => {
+for (const siblings of ['', ', tail']) runBoth(
+  'retained wrapper computed key shares one call result',
+  `let method, tail; [{ [(key(), "at")]: method }${ siblings }] = [source(), 7];`,
+  (parser, program, label) => {
     const host = parser.pickPath(program, 'AssignmentExpression');
     const [prop] = host.node.left.elements[0].properties;
     const plan = planRetainedObjectCapture({ pattern: host.node.left, init: host.node.right, assignment: true, prop });
     check(`${ label }/keeps native iteration`, !!plan?.arrayCapture, true);
     check(`${ label }/owns the keyed element`, plan?.elementPattern, host.node.left.elements[0]);
     check(`${ label }/keeps sibling positions`, plan?.arrayCapture.elements.length, siblings ? 2 : 1);
-  });
+  },
+);
 
 for (const [capture, expected] of [
   ['const result = ({ from, of = fallback } = source || Array);', true],
@@ -1696,8 +1917,16 @@ for (const [body, expected, preserveResult] of [
     return meta.object === 'globalThis' && meta.key === 'Map' ? pure : null;
   }
   const plan = planRetainedObjectCapture({
-    pattern: host.node.left, init: host.node.right, assignment: true, prop, hostPath: host,
-    adapter, kind: 'global', entry: pure.entry, resolvePure, resolveStaticProp: resolvePolyfillableStaticProp,
+    pattern: host.node.left,
+    init: host.node.right,
+    assignment: true,
+    prop,
+    hostPath: host,
+    adapter,
+    kind: 'global',
+    entry: pure.entry,
+    resolvePure,
+    resolveStaticProp: resolvePolyfillableStaticProp,
     injectorState: { getPureImport: name => name === 'realm' ? { entry: 'global-this' } : null },
   });
   check(`${ label } admission`, !!plan, expected);
@@ -1707,13 +1936,25 @@ for (const [body, expected, preserveResult] of [
     check(`${ label } original RHS retained`, plan.init, host.node.right);
   }
   check(`${ label } ordinary extraction still declines the pattern`, resolvePolyfillableStaticProp({
-    prop, receiverName: 'globalThis', keyName: 'Map', resolvePure,
+    prop,
+    receiverName: 'globalThis',
+    keyName: 'Map',
+    resolvePure,
   }), null);
   check(`${ label } unavailable entry stays native`, resolvePolyfillableStaticProp({
-    prop, receiverName: 'globalThis', keyName: 'Map', allowPattern: true, resolvePure: () => null,
+    prop,
+    receiverName: 'globalThis',
+    keyName: 'Map',
+    allowPattern: true,
+    resolvePure: () => null,
   }), null);
   check(`${ label } disabled property stays native`, resolvePolyfillableStaticProp({
-    prop, receiverName: 'globalThis', keyName: 'Map', allowPattern: true, resolvePure, isDisabled: () => true,
+    prop,
+    receiverName: 'globalThis',
+    keyName: 'Map',
+    allowPattern: true,
+    resolvePure,
+    isDisabled: () => true,
   }), null);
 });
 
@@ -1728,20 +1969,29 @@ for (const [source, kind, expected] of [
   ['const { data: { [(effect(), "Map")]: Map } } = source;', 'global', false],
 ]) runBoth(`nested capture claim admission/${ source }`, source, (parser, program, label) => {
   const host = parser.pickPath(program, 'VariableDeclarator');
-  const prop = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property',
-    path => ['at', 'from', 'Map'].includes(path.node.value?.name));
+  const prop = parser.pickPath(
+    program,
+    parser.name === 'babel' ? 'ObjectProperty' : 'Property',
+    path => ['at', 'from', 'Map'].includes(path.node.value?.name),
+  );
   const capture = planNestedKeyedPatternCapture({ pattern: host.node.id, init: host.node.init, prop: prop.node, kind });
   check(`${ label }/${ kind }`, !!capture, expected);
   if (capture) check(`${ label }/capture serves its own leaf`, capture.leafPattern.properties.includes(prop.node), true);
 });
 
-runBoth('nested capture declines an ancestor claim',
-  'const { [(effect(), "data")]: { at } } = source;', (parser, program, label) => {
-    const host = parser.pickPath(program, 'VariableDeclarator');
-    check(label, planNestedKeyedPatternCapture({
-      pattern: host.node.id, init: host.node.init, prop: host.node.id.properties[0], kind: 'instance',
-    }), null);
-  });
+runBoth('nested capture declines an ancestor claim', 'const { [(effect(), "data")]: { at } } = source;', (parser, program, label) => {
+  const host = parser.pickPath(program, 'VariableDeclarator');
+  check(
+    label,
+    planNestedKeyedPatternCapture({
+      pattern: host.node.id,
+      init: host.node.init,
+      prop: host.node.id.properties[0],
+      kind: 'instance',
+    }),
+    null,
+  );
+});
 
 for (const [key, options, mismatch, expected] of [
   ['[(effect(), "from")]', { kind: 'static', leafKeyRuns: true }, false, true],
@@ -1750,12 +2000,17 @@ for (const [key, options, mismatch, expected] of [
   ['[(effect(), "from")]', { kind: 'instance', leafKeyRuns: true }, false, false],
   ['[(effect(), "from")]', { kind: 'static', leafKeyRuns: true, force: true }, false, false],
   ['[(effect(), "from")]', { kind: 'static', leafKeyRuns: true }, true, false],
-]) runBoth(`ordered capture selects its distinct hop/${ key }/${ JSON.stringify(options) }/${ mismatch }`,
+]) runBoth(
+  `ordered capture selects its distinct hop/${ key }/${ JSON.stringify(options) }/${ mismatch }`,
   `let method; const box = {}; const { from: unrelated } = source;
-   ({ Array: { ${ key }: method }, Object: { keys: box.value } } = source);`, (parser, program, label) => {
+   ({ Array: { ${ key }: method }, Object: { keys: box.value } } = source);`,
+  (parser, program, label) => {
     const host = parser.pickPath(program, 'AssignmentExpression', path => path.node.left.type === 'ObjectPattern');
-    const prop = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property',
-      path => path.node.value?.name === (mismatch ? 'unrelated' : 'method'));
+    const prop = parser.pickPath(
+      program,
+      parser.name === 'babel' ? 'ObjectProperty' : 'Property',
+      path => path.node.value?.name === (mismatch ? 'unrelated' : 'method'),
+    );
     const capture = planNestedKeyedPatternCapture({ pattern: host.node.left, init: host.node.right, prop: prop.node, ...options });
     check(`${ label } admission`, !!capture, expected);
     if (capture) {
@@ -1763,22 +2018,33 @@ for (const [key, options, mismatch, expected] of [
       check(`${ label } retained siblings split in order`, capture.splitCapture, true);
       check(`${ label } own outer hop`, capture.ancestors[0].prop.key.name, 'Array');
     }
-  });
+  },
+);
 
-for (const anchored of [false, true]) runBoth(`nested symbol capture/${ anchored }`,
-  'const { Set: { [(effect(), Symbol.iterator)]: iterator } } = globalThis;', (parser, program, label) => {
+for (const anchored of [false, true]) runBoth(
+  `nested symbol capture/${ anchored }`,
+  'const { Set: { [(effect(), Symbol.iterator)]: iterator } } = globalThis;',
+  (parser, program, label) => {
     const host = parser.pickPath(program, 'VariableDeclarator');
-    const prop = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property',
-      path => path.node.value?.name === 'iterator');
-    check(label, !!planNestedKeyedPatternCapture({
-      pattern: host.node.id,
-      init: host.node.init,
-      prop: prop.node,
-      kind: 'instance',
-      entry: 'get-iterator-method',
-      anchored,
-    }), !anchored);
-  });
+    const prop = parser.pickPath(
+      program,
+      parser.name === 'babel' ? 'ObjectProperty' : 'Property',
+      path => path.node.value?.name === 'iterator',
+    );
+    check(
+      label,
+      !!planNestedKeyedPatternCapture({
+        pattern: host.node.id,
+        init: host.node.init,
+        prop: prop.node,
+        kind: 'instance',
+        entry: 'get-iterator-method',
+        anchored,
+      }),
+      !anchored,
+    );
+  },
+);
 
 for (const [constructor, expected] of [[null, true], ['Function', true], ['Object', true], ['Array', false], ['String', false]]) {
   runBoth('instance capture keeps preceding keys on an open receiver', 'const src = source; const { other, name: value } = src;', (parser, program, label) => {
@@ -1840,8 +2106,10 @@ for (const [source, minted, expected, native] of [
   }
 });
 
-for (const order of ['other, at', 'at, other']) runBoth('retained dispatch itself rejects null without key effects',
-  `const { ${ order } } = source;`, (parser, program, label) => {
+for (const order of ['other, at', 'at, other']) runBoth(
+  'retained dispatch itself rejects null without key effects',
+  `const { ${ order } } = source;`,
+  (parser, program, label) => {
     const host = parser.pickPath(program, 'VariableDeclarator');
     const pattern = host.node.id;
     const rendered = renderRetainedObjectCapture(
@@ -1850,11 +2118,14 @@ for (const order of ['other, at', 'at, other']) runBoth('retained dispatch itsel
     );
     const read = rendered.declarations.find(decl => decl.id.name === 'at').init;
     check(`${ label }: no redundant null rejection`, read.type, 'CallExpression');
-  });
+  },
+);
 
 for (const order of ['other, [(effect(), "at")]: at', '[(effect(), "at")]: at, other']) {
-  runBoth('retained computed key rejects null before its effects unless a native read already did',
-    `const { ${ order } } = source;`, (parser, program, label) => {
+  runBoth(
+    'retained computed key rejects null before its effects unless a native read already did',
+    `const { ${ order } } = source;`,
+    (parser, program, label) => {
       const host = parser.pickPath(program, 'VariableDeclarator');
       const pattern = host.node.id;
       const rendered = renderRetainedObjectCapture(
@@ -1862,13 +2133,19 @@ for (const order of ['other, [(effect(), "at")]: at', '[(effect(), "at")]: at, o
         { mintRef: () => 'memo', injectImport: () => 'atImport', entry: 'instance/at' },
       );
       const read = rendered.declarations.find(decl => decl.id.name === 'at').init;
-      check(`${ label }: null rejection stays before key effects`, read.type,
-        order.startsWith('other') ? 'SequenceExpression' : 'ConditionalExpression');
-    });
+      check(
+        `${ label }: null rejection stays before key effects`,
+        read.type,
+        order.startsWith('other') ? 'SequenceExpression' : 'ConditionalExpression',
+      );
+    },
+  );
 }
 
-runBoth('retained instance capture keeps a guarded static sibling',
-  'let M = Map; if (flag) M = source; let nm, method, other; ({ at: other, name: nm, groupBy: method } = M);', (parser, program, label) => {
+runBoth(
+  'retained instance capture keeps a guarded static sibling',
+  'let M = Map; if (flag) M = source; let nm, method, other; ({ at: other, name: nm, groupBy: method } = M);',
+  (parser, program, label) => {
     const host = parser.pickPath(program, 'AssignmentExpression', path => path.node.left.type === 'ObjectPattern');
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     const pattern = host.node.left;
@@ -1893,7 +2170,8 @@ runBoth('retained instance capture keeps a guarded static sibling',
     });
     check(`${ label }: primary has no static identity branch`, plan.narrow, null);
     check(`${ label }: sibling preserves its own branch`, plan.siblingStatics?.get(pattern.properties[2])?.narrow.branches[0].ctorName, 'Map');
-  });
+  },
+);
 
 for (const [key, computed, value] of [['groupBy', false, 'groupBy'], ['with-dash', true, 'with-dash'], ['01', true, '01'], ['0', true, 0]]) {
   runBoth('retained native fallback uses the canonical key spelling', 'const { at, own } = source;', (parser, program, label) => {
@@ -1969,8 +2247,10 @@ for (const [prefix, hop, expected, mutation = null] of [
   ['globalThis.Symbol = replacement;', '[Symbol.iterator]', true, 'globalThis.Symbol'],
   ['const { iterator: key } = Symbol;', '[key]', true, 'Symbol.iterator'],
 ]) {
-  runBoth('ordered declarations leave multi-leaf iterator results to their symbol plan',
-    `${ prefix } const { ${ hop }: { other, at } } = source;`, (parser, program, label) => {
+  runBoth(
+    'ordered declarations leave multi-leaf iterator results to their symbol plan',
+    `${ prefix } const { ${ hop }: { other, at } } = source;`,
+    (parser, program, label) => {
       const host = parser.pickPath(program, 'VariableDeclarator', path => path.node.id.properties?.some(item => item.value?.type === 'ObjectPattern'));
       const pattern = host.node.id;
       const mutatedStatics = new Set(mutation ? [mutation] : []);
@@ -1985,12 +2265,14 @@ for (const [prefix, hop, expected, mutation = null] of [
         entry: 'instance/at',
       });
       check(`${ label }: native result ownership/${ prefix }/${ hop }/${ mutation ?? 'pristine' }`, !!plan?.capture, expected);
-    });
+    },
+  );
 }
 
 for (const [sourcePattern, entry] of [['at', 'instance/at'], ['[Symbol.iterator]: iter', 'get-iterator-method']]) {
   for (const assignment of [false, true]) for (const minted of [false, true]) for (const moved of [false, true]) {
-    runBoth('a moved instance leaf reuses only an owned local capture',
+    runBoth(
+      'a moved instance leaf reuses only an owned local capture',
       assignment ? `({ ${ sourcePattern } } = memo);` : `const { ${ sourcePattern } } = memo;`,
       (parser, program, label) => {
         const host = parser.pickPath(program, assignment ? 'AssignmentExpression' : 'VariableDeclarator');
@@ -2015,13 +2297,16 @@ for (const [sourcePattern, entry] of [['at', 'instance/at'], ['[Symbol.iterator]
           entry,
         });
         check(`${ label }: sole leaf receiver`, rendered.refName, 'memo');
-      });
+      },
+    );
   }
 }
 
 for (const assignment of [false, true]) for (const moved of [false, true]) {
-  runBoth('retained native fragments preserve moved leaf ownership',
-    assignment ? 'let at, includes; ({ at, includes } = memo);' : 'const { at, includes } = memo;', (parser, program, label) => {
+  runBoth(
+    'retained native fragments preserve moved leaf ownership',
+    assignment ? 'let at, includes; ({ at, includes } = memo);' : 'const { at, includes } = memo;',
+    (parser, program, label) => {
       const host = parser.pickPath(program, assignment ? 'AssignmentExpression' : 'VariableDeclarator');
       const pattern = assignment ? host.node.left : host.node.id;
       if (moved) markCapturedKeyedPattern(pattern);
@@ -2042,12 +2327,15 @@ for (const assignment of [false, true]) for (const moved of [false, true]) {
         injectorState: { isOwnPassGeneratedName: () => true },
       });
       check(`${ label }: sibling uses owned capture/${ assignment }/${ moved }`, !!plan, moved);
-    });
+    },
+  );
 }
 
 for (const moved of [false, true]) {
-  runBoth('a moved leaf does not reuse a constructor-name projection as a nullish proof',
-    'const { [(effect(), "at")]: at, other } = Object;', (parser, program, label) => {
+  runBoth(
+    'a moved leaf does not reuse a constructor-name projection as a nullish proof',
+    'const { [(effect(), "at")]: at, other } = Object;',
+    (parser, program, label) => {
       const host = parser.pickPath(program, 'VariableDeclarator', path => !!path.node.id.properties[0].computed);
       const pattern = host.node.id;
       const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
@@ -2064,7 +2352,8 @@ for (const moved of [false, true]) {
         injectorState: { isOwnPassGeneratedName: () => true },
       });
       check(`${ label }: source proof stays phase stable/${ moved }`, plan.receiverNeverNullish, !moved);
-    });
+    },
+  );
 }
 
 // a keyed read drops its null rejection only over a receiver that can never be nullish: a literal, a
@@ -2155,8 +2444,7 @@ for (const [source, reusable, consumed, neverNullish = false] of [
   if (neverNullish) {
     check(`${ label }: no coercion`, rendered.expression.expressions
       .some(item => item.type === 'AssignmentExpression' && item.left.type === 'ObjectPattern'), false);
-    check(`${ label }: an effectful initializer stays first`,
-      host.node.right.type === 'Identifier' || first === host.node.right, true);
+    check(`${ label }: an effectful initializer stays first`, host.node.right.type === 'Identifier' || first === host.node.right, true);
     return;
   }
   check(`${ label }: initializer stays first`, first.right, host.node.right);
@@ -2167,13 +2455,22 @@ for (const [source, reusable, consumed, neverNullish = false] of [
 });
 
 for (const key of ['from', '[(key(), "from")]']) {
-  runBoth('a reusable pristine constructor needs no redundant coercion',
-    `let method; const result = ({ ${ key }: method } = Array);`, (parser, program, label) => {
+  runBoth(
+    'a reusable pristine constructor needs no redundant coercion',
+    `let method; const result = ({ ${ key }: method } = Array);`,
+    (parser, program, label) => {
       const host = parser.pickPath(program, 'AssignmentExpression', path => path.node.left.type === 'ObjectPattern');
       const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
       const plan = planRetainedObjectCapture({
-        pattern: host.node.left, init: host.node.right, assignment: true, prop: host.node.left.properties[0],
-        hostPath: host, adapter, kind: 'static', resolvePure: () => ({}), provenCtorName: 'Array',
+        pattern: host.node.left,
+        init: host.node.right,
+        assignment: true,
+        prop: host.node.left.properties[0],
+        hostPath: host,
+        adapter,
+        kind: 'static',
+        resolvePure: () => ({}),
+        provenCtorName: 'Array',
         resolveStaticProp: () => ({ pure: { kind: 'static', entry: 'array/from' }, localName: 'method', key: 'from' }),
       });
       check(`${ label }/reuses constructor`, !!plan.reuseReceiver, true);
@@ -2184,25 +2481,36 @@ for (const key of ['from', '[(key(), "from")]']) {
       });
       check(`${ label }/no empty coercion`, rendered.expression.expressions.some(item => item.left?.type === 'ObjectPattern'), false);
       check(`${ label }/result identity`, rendered.expression.expressions.at(-1).name, 'Array');
-    });
+    },
+  );
 }
 
-runBoth('ordered source declaration reuses its leading native coercion',
-  'const source = [1]; const { length, [(key(), "at")]: method } = source;', (parser, program, label) => {
+runBoth(
+  'ordered source declaration reuses its leading native coercion',
+  'const source = [1]; const { length, [(key(), "at")]: method } = source;',
+  (parser, program, label) => {
     const host = parser.pickPath(program, 'VariableDeclarator', path => path.node.id.type === 'ObjectPattern');
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     const plan = planRetainedObjectCapture({
-      pattern: host.node.id, init: host.node.init, prop: host.node.id.properties[1], hostPath: host, adapter,
-      kind: 'instance', entry: 'array/instance/at',
+      pattern: host.node.id,
+      init: host.node.init,
+      prop: host.node.id.properties[1],
+      hostPath: host,
+      adapter,
+      kind: 'instance',
+      entry: 'array/instance/at',
     });
     check(`${ label }/reuses source`, !!plan.reuseReceiver, true);
     const rendered = renderRetainedObjectCapture(plan, {
-      mintRef: () => 'memo', injectImport: () => 'atImport', entry: 'array/instance/at',
+      mintRef: () => 'memo',
+      injectImport: () => 'atImport',
+      entry: 'array/instance/at',
     });
     const [first] = rendered.declarations;
     check(`${ label }/native pattern already coerces`, first.id.properties[0]?.key.name, 'length');
     check(`${ label }/source read remains first`, first.init.name, 'source');
-  });
+  },
+);
 
 // a declaration's coercion of a proven receiver rejects nothing and binds nothing the reads take - they re-read
 // the reused name - so what discarding the receiver runs leads the next declarator instead of the coercion; an
@@ -2240,12 +2548,17 @@ for (const [name, source, kind, owed] of [
   check(`${ label }/the residual re-reads the source name`, rendered.declarations.at(-1).init.name, kind === 'static' ? 'Array' : 'source');
   if (owed === null) return;
   const spelled = first.init.type === 'SequenceExpression' ? first.init.expressions : [first.init];
-  check(`${ label }/owed effect, key, then the read`, spelled.map(item => item.callee?.name ?? item.name).join(','),
-    [owed, 'key', 'pony'].filter(Boolean).join(','));
+  check(
+    `${ label }/owed effect, key, then the read`,
+    spelled.map(item => item.callee?.name ?? item.name).join(','),
+    [owed, 'key', 'pony'].filter(Boolean).join(','),
+  );
 });
 
-runBoth('ordered static-only assignment evaluates an effectful RHS without storing its discarded result',
-  'let of, from; ({ of, [(key(), "from")]: from } = (effect(), Array));', (parser, program, label) => {
+runBoth(
+  'ordered static-only assignment evaluates an effectful RHS without storing its discarded result',
+  'let of, from; ({ of, [(key(), "from")]: from } = (effect(), Array));',
+  (parser, program, label) => {
     const host = parser.pickPath(program, 'AssignmentExpression', path => path.node.left.type === 'ObjectPattern');
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     const plan = planRetainedObjectCapture({
@@ -2271,10 +2584,13 @@ runBoth('ordered static-only assignment evaluates an effectful RHS without stori
     check(`${ label }: no unused receiver capture`, minted, 0);
     check(`${ label }: RHS remains first`, rendered.expression.expressions[0], host.node.right);
     check(`${ label }: no terminal receiver read`, rendered.expression.expressions.at(-1).type, 'SequenceExpression');
-  });
+  },
+);
 
-for (const form of ['direct', 'tree']) for (const supplied of [false, true]) runBoth('retained default certainty needs a flag only for a live native arm',
-  'const { at: method } = source;', (parser, program, label) => {
+for (const form of ['direct', 'tree']) for (const supplied of [false, true]) runBoth(
+  'retained default certainty needs a flag only for a live native arm',
+  'const { at: method } = source;',
+  (parser, program, label) => {
     const host = parser.pickPath(program, 'VariableDeclarator');
     const [prop] = host.node.id.properties;
     let minted = 0;
@@ -2295,9 +2611,13 @@ for (const form of ['direct', 'tree']) for (const supplied of [false, true]) run
     check(`${ label }: planned receiver family/${ form }/${ supplied }`, imports.join(','), 'array/instance/at');
     check(`${ label }: mutable flags/${ supplied }`, rendered.mutable.length, supplied ? 0 : 1);
     check(`${ label }: receiver is retained/${ supplied }`, minted, supplied ? 1 : 2);
-    check(`${ label }: mirror selection/${ supplied }`, rendered.declarations.at(-1).init.type,
-      supplied ? 'ObjectExpression' : 'ConditionalExpression');
-  });
+    check(
+      `${ label }: mirror selection/${ supplied }`,
+      rendered.declarations.at(-1).init.type,
+      supplied ? 'ObjectExpression' : 'ConditionalExpression',
+    );
+  },
+);
 
 for (const [receiver, key, consumed, inline] of [
   ['[1]', '(key(), "at")', false, true],
@@ -2306,7 +2626,8 @@ for (const [receiver, key, consumed, inline] of [
   ['[...values]', '(key(), "at")', false, false],
   ['[1]', '(key(), "at")', true, false],
   ['source.value', '"at"', false, true],
-]) runBoth('a sole retained dispatch needs no forwarding capture',
+]) runBoth(
+  'a sole retained dispatch needs no forwarding capture',
   `let method; ${ consumed ? 'const result =' : '' } ({ [${ key }]: method } = ${ receiver });`,
   (parser, program, label) => {
     const host = parser.pickPath(program, 'AssignmentExpression', path => path.node.left.type === 'ObjectPattern');
@@ -2333,9 +2654,11 @@ for (const [receiver, key, consumed, inline] of [
       entry: 'array/instance/at',
     });
     check(`${ label }: capture count/${ receiver }`, minted, inline ? 0 : 1);
-  });
+  },
+);
 
-runBoth('a spent nested static receiver retains its native coercion without an alias',
+runBoth(
+  'a spent nested static receiver retains its native coercion without an alias',
   'let from; const box = {}; ({ Array: { [(key(), "from")]: from }, Object: { keys: box.value } } = source);',
   (parser, program, label) => {
     const host = parser.pickPath(program, 'AssignmentExpression', path => path.node.left.type === 'ObjectPattern');
@@ -2359,9 +2682,11 @@ runBoth('a spent nested static receiver retains its native coercion without an a
     const coercion = rendered.expression.expressions[1].left.properties[0].value;
     check(`${ label }: native leaf coercion`, coercion.type, 'ObjectPattern');
     check(`${ label }: no bound alias in the coercion`, coercion.properties.length, 0);
-  });
+  },
+);
 
-for (const callback of [false, true]) runBoth('a sole final instance read needs no forwarding slot before its ordered dispatch',
+for (const callback of [false, true]) runBoth(
+  'a sole final instance read needs no forwarding slot before its ordered dispatch',
   'let first, method, last; ({ before: first, y: { flat: method }, after: last } = source);',
   (parser, program, label) => {
     const host = parser.pickPath(program, 'AssignmentExpression', path => path.node.left.type === 'ObjectPattern');
@@ -2379,11 +2704,9 @@ for (const callback of [false, true]) runBoth('a sole final instance read needs 
     });
     check(`${ label }: sole ordinary dispatch admission`, plan.inlineLeaf, true);
     let minted = 0;
-    const rendered = renderNestedKeyedPatternCapture(plan, { mintRef: () => `memo${ ++minted }`, assignment: true,
-      ...callback ? {
-        renderLeaf: receiver => assignmentExpression('=', identifier('method'),
-          callExpression(identifier('flatImport'), [receiver])),
-      } : {} });
+    const rendered = renderNestedKeyedPatternCapture(plan, { mintRef: () => `memo${ ++minted }`, assignment: true, ...callback ? {
+      renderLeaf: receiver => assignmentExpression('=', identifier('method'), callExpression(identifier('flatImport'), [receiver])),
+    } : {} });
     check(`${ label }: stored receiver count/${ callback }`, minted, callback ? 1 : 2);
     const [, before, leaf, after] = rendered.expression.expressions;
     check(`${ label }: first native binding stays before dispatch`, before.left.properties[0].value.name, 'first');
@@ -2393,9 +2716,11 @@ for (const callback of [false, true]) runBoth('a sole final instance read needs 
       check(`${ label }: receiver uses the original root capture`, leaf.right.arguments[0].object.name, 'memo1');
       check(`${ label }: final native binding stays after dispatch`, after.left.properties[0].value.name, 'last');
     }
-  });
+  },
+);
 
-for (const observed of [false, true]) runBoth('a retained array assignment stores its result only when the host consumes it',
+for (const observed of [false, true]) runBoth(
+  'a retained array assignment stores its result only when the host consumes it',
   `let at; ${ observed ? 'const result =' : '' } ([{ [(key(), "at")]: at }] = [source]);`,
   (parser, program, label) => {
     const host = parser.pickPath(program, 'AssignmentExpression', path => path.node.left.type === 'ArrayPattern');
@@ -2419,7 +2744,8 @@ for (const observed of [false, true]) runBoth('a retained array assignment store
     check(`${ label }: original RHS is evaluated once/${ observed }`, observed ? capture.right.right : capture.right, host.node.right);
     check(`${ label }: only the observed assignment result needs storage/${ observed }`, minted, Number(observed));
     check(`${ label }: result use/${ observed }`, rendered.expression.expressions.at(-1).type === 'Identifier', observed);
-  });
+  },
+);
 
 for (const [source, assignment, observed, direct] of [
   ['const { [(key(), "w")]: { at } } = { w: source };', false, false, true],
@@ -2429,26 +2755,28 @@ for (const [source, assignment, observed, direct] of [
   ['let at; const value = ({ [(key(), "w")]: { at } } = { w: source });', true, true, false],
   ['const { before, [(key(), "w")]: { at } } = { before: other(), w: make() };', false, false, false],
   ['const { [(key(), "w")]: { at } } = make();', false, false, false],
-]) runBoth('a sole native wrapper capture keeps its RHS without storing the allocation', source,
-  (parser, program, label) => {
-    const host = parser.pickPath(program, assignment ? 'AssignmentExpression' : 'VariableDeclarator',
-      path => (assignment ? path.node.left : path.node.id).type === 'ObjectPattern');
-    const pattern = assignment ? host.node.left : host.node.id;
-    const init = assignment ? host.node.right : host.node.init;
-    const plan = planNestedKeyedPatternCapture({ pattern, init });
-    let minted = 0;
-    const rendered = renderNestedKeyedPatternCapture(plan, { mintRef: () => `memo${ ++minted }`, assignment, preserveResult: observed });
-    const capture = assignment ? rendered.expression.expressions[0] : rendered.capture;
-    const target = assignment ? capture.left : capture.id;
-    check(`${ label }: direct native capture/${ source }`, target.type === 'ObjectPattern', direct);
-    check(`${ label }: leaf and required root storage/${ source }`, minted, direct ? 1 : 2);
-    check(`${ label }: original RHS remains before key/${ source }`, assignment ? capture.right === init : capture.init === init, true);
-    if (direct) {
-      check(`${ label }: native key remains`, target.properties[0].key === pattern.properties[0].key, true);
-      check(`${ label }: selected value still has its own capture`, target.properties[0].value.name, 'memo1');
-      check(`${ label }: no separate root read`, rendered.elements.length, 1);
-    }
-  });
+]) runBoth('a sole native wrapper capture keeps its RHS without storing the allocation', source, (parser, program, label) => {
+  const host = parser.pickPath(
+    program,
+    assignment ? 'AssignmentExpression' : 'VariableDeclarator',
+    path => (assignment ? path.node.left : path.node.id).type === 'ObjectPattern',
+  );
+  const pattern = assignment ? host.node.left : host.node.id;
+  const init = assignment ? host.node.right : host.node.init;
+  const plan = planNestedKeyedPatternCapture({ pattern, init });
+  let minted = 0;
+  const rendered = renderNestedKeyedPatternCapture(plan, { mintRef: () => `memo${ ++minted }`, assignment, preserveResult: observed });
+  const capture = assignment ? rendered.expression.expressions[0] : rendered.capture;
+  const target = assignment ? capture.left : capture.id;
+  check(`${ label }: direct native capture/${ source }`, target.type === 'ObjectPattern', direct);
+  check(`${ label }: leaf and required root storage/${ source }`, minted, direct ? 1 : 2);
+  check(`${ label }: original RHS remains before key/${ source }`, assignment ? capture.right === init : capture.init === init, true);
+  if (direct) {
+    check(`${ label }: native key remains`, target.properties[0].key === pattern.properties[0].key, true);
+    check(`${ label }: selected value still has its own capture`, target.properties[0].value.name, 'memo1');
+    check(`${ label }: no separate root read`, rendered.elements.length, 1);
+  }
+});
 
 for (const assignment of [false, true]) for (const nested of [false, true]) {
   const keyedPattern = '{ [(effect(), "w")]: { at: method } }';
@@ -2464,12 +2792,17 @@ for (const assignment of [false, true]) for (const nested of [false, true]) {
     const keyedCapture = planNestedKeyedPatternCapture({ pattern: keyedSource, init: init.elements[0], force: true, plansLeaf: true });
     let minted = 0;
     const rendered = renderArrayDestructurePlan({ array: {
-      capture, assignment,
+      capture,
+      assignment,
       elements: [{ node: element, nestedKeys: nested ? ['outer'] : [], children: [{
-        keyedCapture, children: [{ extractions: [{ targetNode: keyedCapture.leaf.value, kind: 'instance' }] }],
+        keyedCapture,
+        children: [{ extractions: [{ targetNode: keyedCapture.leaf.value, kind: 'instance' }] }],
       }] }],
     } }, {
-      kind: 'const', init, embed: node => node, mintRef: () => `capture${ ++minted }`,
+      kind: 'const',
+      init,
+      embed: node => node,
+      mintRef: () => `capture${ ++minted }`,
       read: (extraction, receiver) => callExpression(identifier('atImport'), [receiver]),
     });
     check(`${ label }/element and property captures only`, minted, nested ? 3 : 2);
@@ -2496,21 +2829,31 @@ for (const [source, owned, reusable, rejects = true] of [
     const pattern = host.node.id;
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     const plan = planRetainedObjectCapture({
-      pattern, init: host.node.init,
-      prop: pattern.properties[0].value.properties[0], hostPath: host, adapter,
-      kind: 'instance', entry: 'instance/at', injectorState: { isOwnPassGeneratedName: name => owned && name === 'memo' },
+      pattern,
+      init: host.node.init,
+      prop: pattern.properties[0].value.properties[0],
+      hostPath: host,
+      adapter,
+      kind: 'instance',
+      entry: 'instance/at',
+      injectorState: { isOwnPassGeneratedName: name => owned && name === 'memo' },
     });
     check(`${ label }/root reuse proof`, plan.receiverRef, reusable ? 'memo' : undefined);
     let minted = 0;
     const rendered = renderRetainedObjectCapture(plan, {
-      mintRef: () => `capture${ ++minted }`, mintDeclaredRef: () => `capture${ ++minted }`,
-      injectImport: () => 'atImport', entry: 'instance/at',
+      mintRef: () => `capture${ ++minted }`,
+      mintDeclaredRef: () => `capture${ ++minted }`,
+      injectImport: () => 'atImport',
+      entry: 'instance/at',
     });
     check(`${ label }/only the property value needs a new capture`, minted, reusable ? 1 : 2);
     const nodes = rendered.declarations;
     const native = nodes.find(node => node.id.type === 'ObjectPattern');
-    check(`${ label }/null rejection precedes the computed key where the root may be nullish`,
-      native.init.type, rejects ? 'ConditionalExpression' : 'Identifier');
+    check(
+      `${ label }/null rejection precedes the computed key where the root may be nullish`,
+      native.init.type,
+      rejects ? 'ConditionalExpression' : 'Identifier',
+    );
     check(`${ label }/source key stays in its native pattern`, native.id.properties[0].key, pattern.properties[0].key);
     if (reusable) check(`${ label }/native pattern is the first receiver read`, nodes[0], native);
   });
@@ -2533,8 +2876,7 @@ for (const [name, source, target, expected] of [
   ['defaulted iterator pattern leaf', 'const { of, [Symbol.iterator]: { name = fallback() } } = Array;', 'name', false],
   ['assignment beside outer rest', 'let at, rest; ({ m: { at }, ...rest } = h);', 'at', false],
 ]) runBoth('retained nested instance receiver', source, (parser, program, label) => {
-  const leaf = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property',
-    path => path.node.key.name === target);
+  const leaf = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property', path => path.node.key.name === target);
   const host = destructurePatternHostPath(leaf);
   const assignment = host.node.type === 'AssignmentExpression';
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
@@ -2565,7 +2907,8 @@ for (const [name, setup, patternKey, literal, expected] of [
   ['bare object proto setter', '', '__proto__', '{ __proto__: [1], x: 2 }', false],
   ['bare primitive proto setter', '', '__proto__', '{ __proto__: 1, x: 2 }', false],
   ['getter source', '', 'm', '{ get m() { return [1]; }, x: 2 }', false],
-]) runBoth('paired literal data keys admit only a unique quiet source slot',
+]) runBoth(
+  'paired literal data keys admit only a unique quiet source slot',
   `${ setup } let at, x; ({ ${ patternKey }: { at }, x } = ${ literal });`,
   (parser, program, label) => {
     const host = parser.pickPath(program, 'AssignmentExpression', path => path.node.left.type === 'ObjectPattern');
@@ -2574,12 +2917,20 @@ for (const [name, setup, patternKey, literal, expected] of [
     const [prop] = outer.value.properties;
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     const plan = planNestedKeyedPatternCapture({
-      pattern, init: host.node.right, prop, force: true, plansLeaf: true, holdsReceiver: true,
-      ancestors: [{ pattern, prop: outer }], kind: 'instance', entry: 'array/instance/at',
+      pattern,
+      init: host.node.right,
+      prop,
+      force: true,
+      plansLeaf: true,
+      holdsReceiver: true,
+      ancestors: [{ pattern, prop: outer }],
+      kind: 'instance',
+      entry: 'array/instance/at',
       ctx: { scope: host.scope, path: host, adapter },
     });
     check(`${ label }/${ name }/paired source`, !!plan.pairedRoot, expected);
-  });
+  },
+);
 
 // The singleton dispatch reads its hop directly; only an unstable root needs storage.
 for (const observed of [false, true]) for (const [name, setup, receiver, expected] of [
@@ -2590,17 +2941,29 @@ for (const observed of [false, true]) for (const [name, setup, receiver, expecte
   ['prefixed local', 'const source = { row: [1], tail: 2 };', '(effect(), source)', 0],
   ['deferred writer', 'let source = { row: [1], tail: 2 }; function write() { source = other; }', 'source', 1],
   ['live import', 'import source from "foreign";', 'source', 1],
-]) runBoth('ordered assignment reuses only a stable root',
-  `${ setup } let at, tail; ${ observed ? 'const result =' : '' } ({ row: { at }, tail } = ${ receiver });`, (parser, program, label) => {
+]) runBoth(
+  'ordered assignment reuses only a stable root',
+  `${ setup } let at, tail; ${ observed ? 'const result =' : '' } ({ row: { at }, tail } = ${ receiver });`,
+  (parser, program, label) => {
     const host = parser.pickPath(program, 'AssignmentExpression', path => path.node.left.type === 'ObjectPattern');
     const [prop] = host.node.left.properties[0].value.properties;
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
-    const plan = planRetainedObjectCapture({ pattern: host.node.left, init: host.node.right,
-      assignment: true, prop, hostPath: host, adapter, kind: 'instance', entry: 'array/instance/at' });
+    const plan = planRetainedObjectCapture({
+      pattern: host.node.left,
+      init: host.node.right,
+      assignment: true,
+      prop,
+      hostPath: host,
+      adapter,
+      kind: 'instance',
+      entry: 'array/instance/at',
+    });
     check(`${ label }/${ name }/ordered capture`, !!plan?.capture, true);
     let minted = 0;
     const rendered = renderRetainedObjectCapture(plan, {
-      mintDeclaredRef: () => `memo${ ++minted }`, injectImport: () => 'atImport', entry: 'array/instance/at',
+      mintDeclaredRef: () => `memo${ ++minted }`,
+      injectImport: () => 'atImport',
+      entry: 'array/instance/at',
     });
     check(`${ label }/${ name }/capture count`, minted, expected);
     const items = rendered.expression.expressions;
@@ -2609,32 +2972,49 @@ for (const observed of [false, true]) for (const [name, setup, receiver, expecte
       check(`${ label }/${ name }/prefix stays first`, (first.expressions?.[0] ?? first).callee.name, 'effect');
     }
     check(`${ label }/${ name }/sibling stays last`, items.at(observed ? -2 : -1).left.properties[0].key.name, 'tail');
-    if (observed) check(`${ label }/${ name }/assignment returns its source`, items.at(-1).type,
-      receiver.includes('this') ? 'ThisExpression' : 'Identifier');
-  });
+    if (observed) check(
+      `${ label }/${ name }/assignment returns its source`,
+      items.at(-1).type,
+      receiver.includes('this') ? 'ThisExpression' : 'Identifier',
+    );
+  },
+);
 
 for (const [name, declarations, literal, claimed, expected] of [
   ['owned leading read', 'const known = [];', '{ y: unknown, z: known }', true, false],
   ['unowned leading read', 'const known = [];', '{ y: unknown, z: known }', false, true],
   ['second unbound read', '', '{ y: unknown, z: another }', true, true],
   ['different initializer order', 'const known = [];', '{ z: known, y: unknown }', true, true],
-]) runBoth('a queued leading read does not require copying its literal wrapper',
-  `${ declarations } let at, flat; ({ y: { at }, z: { flat } } = ${ literal });`, (parser, program, label) => {
+]) runBoth(
+  'a queued leading read does not require copying its literal wrapper',
+  `${ declarations } let at, flat; ({ y: { at }, z: { flat } } = ${ literal });`,
+  (parser, program, label) => {
     const host = parser.pickPath(program, 'AssignmentExpression', path => path.node.left.type === 'ObjectPattern');
     const [first, second] = host.node.left.properties;
     const [earlier] = first.value.properties;
     const [prop] = second.value.properties;
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
-    const plan = orderedClaimCapture({ pattern: host.node.left, init: host.node.right,
-      assignment: true, prop, hostPath: host, adapter, kind: 'instance', entry: 'array/instance/flat',
-      isClaimedProp: item => claimed && item === earlier });
+    const plan = orderedClaimCapture({
+      pattern: host.node.left,
+      init: host.node.right,
+      assignment: true,
+      prop,
+      hostPath: host,
+      adapter,
+      kind: 'instance',
+      entry: 'array/instance/flat',
+      isClaimedProp: item => claimed && item === earlier,
+    });
     check(`${ label }/${ name }/capture`, !!plan, expected);
-  });
+  },
+);
 
 for (const [returned, expected] of [['Array', 'Array'], ['Custom', 'Custom'], ['flag ? Array : Custom', null], ['Iterator', null], ['Map', null]]) {
-  runBoth('an ordered capture retains a getter constructor for later statics',
+  runBoth(
+    'an ordered capture retains a getter constructor for later statics',
     `class Custom {} class Iterator {} class Map {} class K { static get value() { effect(); return ${ returned }; } }
-      let at, of; ({ prototype: { at }, of } = K.value);`, (parser, program, label) => {
+      let at, of; ({ prototype: { at }, of } = K.value);`,
+    (parser, program, label) => {
       const host = parser.pickPath(program, 'AssignmentExpression', path => path.node.left.type === 'ObjectPattern');
       const census = collectFileCensus(program.node, [escapedCtorReferencesReducer(), mutationShapesReducer()]);
       const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
@@ -2644,12 +3024,18 @@ for (const [returned, expected] of [['Array', 'Array'], ['Custom', 'Custom'], ['
         getMutationRoots: () => census.mutationRoots,
       });
       const plan = planRetainedObjectCapture({
-        pattern: host.node.left, init: host.node.right, assignment: true,
-        prop: host.node.left.properties[0].value.properties[0], hostPath: host, adapter,
-        kind: 'instance', entry: 'array/instance/at',
+        pattern: host.node.left,
+        init: host.node.right,
+        assignment: true,
+        prop: host.node.left.properties[0].value.properties[0],
+        hostPath: host,
+        adapter,
+        kind: 'instance',
+        entry: 'array/instance/at',
       });
       check(`${ label }/${ returned }/the retained root keeps its proven constructor`, plan.capture.levelNames[0], expected);
-    });
+    },
+  );
 }
 
 for (const [nested, trailing, expected] of [
@@ -2657,26 +3043,37 @@ for (const [nested, trailing, expected] of [
   ['{ y: { at }, extra }', '3', true],
   ['{ y: { at } }', 'later', true],
   ['{ y: { at } = fallback() }', '3', true],
-]) runBoth('nested paired literals retain only observable carriers',
+]) runBoth(
+  'nested paired literals retain only observable carriers',
   `let at, tail, extra; ({ x: ${ nested }, tail } = {
     x: { y: make()${ nested.includes('extra') ? ', extra: effect()' : '' } }, tail: ${ trailing }
-  }); const later = 3;`, (parser, program, label) => {
+  }); const later = 3;`,
+  (parser, program, label) => {
     const host = parser.pickPath(program, 'AssignmentExpression', path => path.node.left.type === 'ObjectPattern');
     const prop = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property', path => path.node.key.name === 'at').node;
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     const [outer] = host.node.left.properties;
     const hasDefault = nested.includes('fallback');
     const plan = planNestedKeyedPatternCapture({
-      pattern: host.node.left, init: host.node.right, prop, force: !hasDefault, plansLeaf: true, holdsReceiver: true,
+      pattern: host.node.left,
+      init: host.node.right,
+      prop,
+      force: !hasDefault,
+      plansLeaf: true,
+      holdsReceiver: true,
       ancestors: hasDefault ? null : [
         { pattern: host.node.left, prop: outer },
         { pattern: outer.value, prop: outer.value.properties[0] },
       ],
-      kind: 'instance', entry: 'instance/at', ctx: { scope: host.scope, path: host, adapter },
+      kind: 'instance',
+      entry: 'instance/at',
+      ctx: { scope: host.scope, path: host, adapter },
     });
     let minted = 0;
     const rendered = renderNestedKeyedPatternCapture(plan, {
-      assignment: true, preserveResult: false, mintRef: () => `memo${ ++minted }`,
+      assignment: true,
+      preserveResult: false,
+      mintRef: () => `memo${ ++minted }`,
       renderLeaf: receiver => assignmentExpression('=', identifier('at'), callExpression(identifier('atImport'), [receiver])),
     });
     let captures = 0;
@@ -2686,22 +3083,33 @@ for (const [nested, trailing, expected] of [
       } });
     } });
     check(`${ label }/${ nested }/${ trailing }/only an observable wrapper needs storage`, captures > 0, expected);
-  });
+  },
+);
 
 // A pending flat extraction and a nested capture declare one shared root in the drain.
 for (const [nested, inline, innerRefs] of [
   ['data: { at }', true, 0],
   ['data: { at = fallback() }', false, 1],
   ['wrapper: { data: { at } }', true, 0],
-]) runBoth('a queued slot shares the nested capture root allocator',
-  `let keys, at; ({ keys, ${ nested } } = source);`, (parser, program, label) => {
+]) runBoth(
+  'a queued slot shares the nested capture root allocator',
+  `let keys, at; ({ keys, ${ nested } } = source);`,
+  (parser, program, label) => {
     const host = parser.pickPath(program, 'AssignmentExpression', path => path.node.left.type === 'ObjectPattern');
-    const prop = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property',
-      path => path.node.key.name === 'at').node;
+    const prop = parser.pickPath(
+      program,
+      parser.name === 'babel' ? 'ObjectProperty' : 'Property',
+      path => path.node.key.name === 'at',
+    ).node;
     const [queued] = host.node.left.properties;
     const plan = planRetainedObjectCapture({
-      pattern: host.node.left, init: host.node.right, assignment: true, prop, hostPath: host,
-      kind: 'instance', entry: 'instance/at',
+      pattern: host.node.left,
+      init: host.node.right,
+      assignment: true,
+      prop,
+      hostPath: host,
+      kind: 'instance',
+      entry: 'instance/at',
       isClaimedProp: item => item === queued,
       isConsumedProp: item => item === queued,
     });
@@ -2713,7 +3121,8 @@ for (const [nested, inline, innerRefs] of [
       mintRef: () => 'unused',
       mintDeclaredRef: () => `inner${ ++inner }`,
       mintReceiverRef: () => `root${ ++roots }`,
-      injectImport: () => 'atImport', entry: 'instance/at',
+      injectImport: () => 'atImport',
+      entry: 'instance/at',
     });
     const [capture] = rendered.expression.expressions;
     check(`${ label }/${ nested }/one drain-owned root`, roots, 1);
@@ -2721,7 +3130,8 @@ for (const [nested, inline, innerRefs] of [
     check(`${ label }/${ nested }/root allocation handoff`, capture.left.name, 'root1');
     check(`${ label }/${ nested }/original source read`, capture.right, host.node.right);
     check(`${ label }/${ nested }/queued property stays owned by its job`, plan.capture.claimedProps.has(queued), true);
-  });
+  },
+);
 
 // Only native levels sharing several reads need their own receiver; sole hops stay inline.
 for (const [nested, stored] of [
@@ -2730,22 +3140,33 @@ for (const [nested, stored] of [
   ['{ row: { before, data: { at } } }', 2],
   ["{ 'data': { at } }", 1],
   ['{ 1: { at } }', 1],
-]) runBoth('quiet inner hops keep only receivers shared by native siblings',
-  `let before, at, tail; ({ wrapper: ${ nested }, tail } = source);`, (parser, program, label) => {
+]) runBoth(
+  'quiet inner hops keep only receivers shared by native siblings',
+  `let before, at, tail; ({ wrapper: ${ nested }, tail } = source);`,
+  (parser, program, label) => {
     const host = parser.pickPath(program, 'AssignmentExpression', path => path.node.left.type === 'ObjectPattern');
-    const prop = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property',
-      path => path.node.key.name === 'at');
+    const prop = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property', path => path.node.key.name === 'at');
     const ancestors = [];
     for (let level = prop.parentPath; level.node !== host.node.left;) {
       const hop = level.parentPath;
       level = hop.parentPath;
       ancestors.unshift({ pattern: level.node, prop: hop.node });
     }
-    const plan = planNestedKeyedPatternCapture({ pattern: host.node.left, init: host.node.right,
-      force: true, plansLeaf: true, prop: prop.node, kind: 'instance', entry: 'instance/at', ancestors });
+    const plan = planNestedKeyedPatternCapture({
+      pattern: host.node.left,
+      init: host.node.right,
+      force: true,
+      plansLeaf: true,
+      prop: prop.node,
+      kind: 'instance',
+      entry: 'instance/at',
+      ancestors,
+    });
     let minted = 0;
     const rendered = renderNestedKeyedPatternCapture(plan, {
-      mintRef: () => `memo${ ++minted }`, assignment: true, preserveResult: false,
+      mintRef: () => `memo${ ++minted }`,
+      assignment: true,
+      preserveResult: false,
       renderLeaf: receiver => assignmentExpression('=', identifier('at'), callExpression(identifier('atImport'), [receiver])),
     });
     check(`${ label }/${ nested }/only shared receivers are stored`, minted, stored);
@@ -2754,9 +3175,13 @@ for (const [nested, stored] of [
       if (node.type === 'CallExpression' && node.callee.name === 'atImport') [leaf] = node.arguments;
     } });
     check(`${ label }/${ nested }/the final receiver is a member read`, leaf.type, 'MemberExpression');
-    check(`${ label }/${ nested }/the tail retains its native slot`,
-      rendered.expression.expressions.at(-1).left.properties[0].key.name, 'tail');
-  });
+    check(
+      `${ label }/${ nested }/the tail retains its native slot`,
+      rendered.expression.expressions.at(-1).left.properties[0].key.name,
+      'tail',
+    );
+  },
+);
 
 // The same spelling owner serves new inline hops and both existing synth emitters.
 for (const [key, computed] of [
@@ -2773,8 +3198,12 @@ for (const [key, computed] of [
   runBoth('a source slot read keeps its legal member-key spelling', `const { ${ key }: value } = source;`, (parser, program, label) => {
     const host = parser.pickPath(program, 'VariableDeclarator');
     const [prop] = host.node.id.properties;
-    const read = renderSynthSlotRead({ base: identifier('receiver'), key: prop.key,
-      computed: prop.computed, lookupKey: String(prop.key.name ?? prop.key.value) });
+    const read = renderSynthSlotRead({
+      base: identifier('receiver'),
+      key: prop.key,
+      computed: prop.computed,
+      lookupKey: String(prop.key.name ?? prop.key.value),
+    });
     check(`${ label }/${ key }/computed spelling`, read.computed, computed);
     check(`${ label }/${ key }/source dialect`, read.property.type, prop.key.type);
     check(`${ label }/${ key }/source offset survives`, read.property.start, prop.key.start);
@@ -2784,8 +3213,10 @@ for (const [key, computed] of [
 const renamedSlot = renderSynthSlotRead({ base: identifier('receiver'), key: identifier('authored'), computed: false, lookupKey: 'resolved' });
 check('a differently named slot keeps its existing lookup spelling', renamedSlot.property.name, 'resolved');
 
-for (const fallback of ['[]', '{}']) runBoth('a forced capture follows its source default',
-  `let method, spare; ({ box: { at: method } = ${ fallback }, spare } = input);`, (parser, program, label) => {
+for (const fallback of ['[]', '{}']) runBoth(
+  'a forced capture follows its source default',
+  `let method, spare; ({ box: { at: method } = ${ fallback }, spare } = input);`,
+  (parser, program, label) => {
     const host = parser.pickPath(program, 'AssignmentExpression');
     const { left: pattern, right: init } = host.node;
     const [prop] = pattern.properties;
@@ -2794,7 +3225,8 @@ for (const fallback of ['[]', '{}']) runBoth('a forced capture follows its sourc
     check(`${ label } original leaf`, capture?.leafPattern === prop.value.left, true);
     check(`${ label } original default`, capture?.ancestors[0].defaultValue === prop.value, true);
     check(`${ label } without sibling metadata`, planCaptureSiblings(capture, { hostPath: host, resolvePure: () => null }) === capture, true);
-  });
+  },
+);
 
 // Moving an array-parameter capture must not advance iterator close across observable keys.
 const orderedInstanceParameter = "{ at: a, [(log.push('key'), 'includes')]: b, length: c }";
@@ -2853,14 +3285,16 @@ for (const [name, before, after, expected, mutation] of [
 runBoth('retained array head with a static default', `function f([{ from, [(effect(), 'unknown')]: x } = Array]) {
   return [from, x];
 } f([void 0]);`, (parser, program, label) => {
-  const prop = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property',
-    path => path.node.key.name === 'from');
+  const prop = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property', path => path.node.key.name === 'from');
   const resolver = parser.makeResolver();
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
-    method: 'usage-pure', collectBindingReferences: resolver.collectBindingReferences,
+    method: 'usage-pure',
+    collectBindingReferences: resolver.collectBindingReferences,
   });
   const plan = planRetainedObjectCapture({
-    propPath: prop, adapter, meta: { kind: 'property', object: 'Array', key: 'from', placement: 'static' },
+    propPath: prop,
+    adapter,
+    meta: { kind: 'property', object: 'Array', key: 'from', placement: 'static' },
     parameterCallSites: resolver.parameterCallSites,
     resolvePure: meta => meta.object === 'Array' && meta.key === 'from'
       ? { kind: 'static', entry: 'array/from', hintName: 'Array$from' } : null,
@@ -2880,7 +3314,8 @@ for (const [source, expected] of [
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
   check(`${ label }/${ source }`, canExtractDestructureExport(prop, { adapter, scope: prop.scope, path: prop }), expected);
 });
-runBoth('private captures use allocator ownership, not generated-looking names',
+runBoth(
+  'private captures use allocator ownership, not generated-looking names',
   'var memo = source, _ref = source, _unused = source, { value, _hidden } = source, {} = source;',
   (parser, program, label) => {
     const declarations = parser.collectPaths(program, 'VariableDeclarator').map(item => item.node);
@@ -2891,6 +3326,7 @@ runBoth('private captures use allocator ownership, not generated-looking names',
     const clone = structuredClone(declarations[0]);
     check(`${ label }/replacement retains ownership`, patternBindsOnlyGeneratedNames(clone.id, injectorState), true);
     check(`${ label }/mixed binding stays public`, patternBindsOnlyGeneratedNames(declarations[3].id, injectorState), false);
-  });
+  },
+);
 
 finish();

@@ -63,7 +63,9 @@ export function cloneSpinePeeled(node) {
 // Apply the provider's kept-sequence decision to this host's live slot.
 export function foldTailPristineProxyHops(node, ctx) {
   prepareKeptMemoTail(node, {
-    ...ctx.aliasCtx, adapter: ctx.adapter, resolvePure: ({ name }) => ctx.resolveGlobalPolyfill(name),
+    ...ctx.aliasCtx,
+    adapter: ctx.adapter,
+    resolvePure: ({ name }) => ctx.resolveGlobalPolyfill(name),
   }, { renderKeptTail: plan => renderKeptSequenceTail(plan, { injectImport: ctx.injectPureImport }) });
 }
 
@@ -186,8 +188,12 @@ export function foldRealmHopOverCarriedValue(basePath, ctx) {
       const above = up.parentPath?.node;
       if (above?.type !== 'MemberExpression' || unwrapRuntimeExpr(above.object) !== node) return;
       // An optional reader observes this unbacked tail even when a store carries its base.
-      if (above.optional && navValueCanShortCircuit(above, ctx.resolvePure,
-        { scope: up.scope, adapter: ctx.adapter, path: up }, { throughChainAssign: true })) return;
+      if (above.optional && navValueCanShortCircuit(
+        above,
+        ctx.resolvePure,
+        { scope: up.scope, adapter: ctx.adapter, path: up },
+        { throughChainAssign: true },
+      )) return;
       above.optional = node.optional === true && optionalHeirAbove(above, node) !== null;
       up.replaceWith(node.object);
     }

@@ -12,7 +12,13 @@ import { createBabelAdapter, freshPathOfNode, rebuildLaggedScopeBinding } from '
 import { rangePreservingTypes, removePatternSlot } from '../../packages/core-js-babel-plugin/internals/babel-compat.js';
 import ImportInjectorState from '../../packages/core-js-polyfill-provider/injector-base.js';
 import {
-  withCanonQuestion, ancestorChainDetached, bindingNodeType, buildOwnerWritePathIndex, liveBindingWrites, ownerWritePathIndex, wrapScopeBindingLookup,
+  withCanonQuestion,
+  ancestorChainDetached,
+  bindingNodeType,
+  buildOwnerWritePathIndex,
+  liveBindingWrites,
+  ownerWritePathIndex,
+  wrapScopeBindingLookup,
 } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
 
 const { BABEL_REQUIRE_FROM } = process.env;
@@ -192,8 +198,11 @@ for (const own of [false, true]) for (const shape of ['read', 'written', 'shadow
     getBindingInfo: () => ({ source: 'actual/symbol', entry: 'symbol', hint: 'Symbol' }),
     survivingEmittedNodes: body => own ? body.filter(node => node === declaration) : [],
   }) });
-  check(`require placement/own=${ own }/${ shape }`,
-    adapter.getBinding({ scope: use.scope, name: '_Symbol', path: use }).mintedAlias, own && shape === 'read');
+  check(
+    `require placement/own=${ own }/${ shape }`,
+    adapter.getBinding({ scope: use.scope, name: '_Symbol', path: use }).mintedAlias,
+    own && shape === 'read',
+  );
 }
 
 // A binding babel's scope no longer holds is served by the alias registry's NAME view alone. A
@@ -565,21 +574,34 @@ for (const omitDecorators of [false, true]) {
       if (this.node.type === 'Decorator') manualWalks++;
       return nativeTraverse.apply(this, args);
     };
-    checkTruthy(`parameter decorator write/${ omitDecorators }: uncached index finds it`,
-      buildOwnerWritePathIndex(programPath).get(original)?.node === original);
-    check(`parameter decorator write/${ omitDecorators }: manual traversal only for missing keys`,
-      manualWalks, omitDecorators || !keys.includes('decorators') ? 1 : 0);
-    checkTruthy(`parameter decorator write/${ omitDecorators }: the view starts on the source write`,
-      view().some(write => (write.node ?? write) === original));
-    checkTruthy(`parameter decorator write/${ omitDecorators }: the write index finds it`,
-      ownerWritePathIndex(programPath).get(original)?.node === original);
+    checkTruthy(
+      `parameter decorator write/${ omitDecorators }: uncached index finds it`,
+      buildOwnerWritePathIndex(programPath).get(original)?.node === original,
+    );
+    check(
+      `parameter decorator write/${ omitDecorators }: manual traversal only for missing keys`,
+      manualWalks,
+      omitDecorators || !keys.includes('decorators') ? 1 : 0,
+    );
+    checkTruthy(
+      `parameter decorator write/${ omitDecorators }: the view starts on the source write`,
+      view().some(write => (write.node ?? write) === original),
+    );
+    checkTruthy(
+      `parameter decorator write/${ omitDecorators }: the write index finds it`,
+      ownerWritePathIndex(programPath).get(original)?.node === original,
+    );
     const rendered = t.assignmentExpression('=', t.identifier('M'), t.identifier('_Map'));
     writePath.replaceWith(t.sequenceExpression([rendered, t.identifier('g')]));
     const writes = view();
-    checkTruthy(`parameter decorator write/${ omitDecorators }: the view drops the replaced write`,
-      writes.every(write => (write.node ?? write) !== original));
-    checkTruthy(`parameter decorator write/${ omitDecorators }: the view takes the rendered one`,
-      writes.some(write => write.node === rendered && !ancestorChainDetached(write)));
+    checkTruthy(
+      `parameter decorator write/${ omitDecorators }: the view drops the replaced write`,
+      writes.every(write => (write.node ?? write) !== original),
+    );
+    checkTruthy(
+      `parameter decorator write/${ omitDecorators }: the view takes the rendered one`,
+      writes.some(write => write.node === rendered && !ancestorChainDetached(write)),
+    );
   } finally {
     NodePath.prototype.traverse = nativeTraverse;
     VISITOR_KEYS.TSParameterProperty = keys;

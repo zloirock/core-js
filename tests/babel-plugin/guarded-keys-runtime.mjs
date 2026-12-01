@@ -190,7 +190,10 @@ try {
       for (const host of ['babel', 'babel-parens', 'unplugin', 'pre+post']) {
         let code = source;
         if (host.startsWith('babel')) code = (await transformAsync(source, {
-          configFile: false, babelrc: false, filename: ts ? 'input.ts' : 'input.mjs', plugins: [[babelPlugin, options]],
+          configFile: false,
+          babelrc: false,
+          filename: ts ? 'input.ts' : 'input.mjs',
+          plugins: [[babelPlugin, options]],
           parserOpts: { plugins: ts ? ['typescript'] : [], createParenthesizedExpressions: host === 'babel-parens' },
         })).code;
         else {
@@ -200,14 +203,19 @@ try {
         outputs.push([host, code]);
       }
       const imports = JSON.stringify([...importSet(outputs[1][1])].sort());
-      for (const [host, code] of outputs.slice(2)) check(`${ name }/${ method }/${ host }/imports`,
-        JSON.stringify([...importSet(code)].sort()), imports);
+      for (const [host, code] of outputs.slice(2)) check(
+        `${ name }/${ method }/${ host }/imports`,
+        JSON.stringify([...importSet(code)].sort()),
+        imports,
+      );
       for (const present of window ? [false, true] : [false]) {
         let expected;
         for (const [host, output] of outputs) {
           const module = path.join(directory, `case-${ serial++ }.mjs`);
           await fs.writeFile(module, ts ? (await transformAsync(output, {
-            configFile: false, babelrc: false, filename: 'input.ts',
+            configFile: false,
+            babelrc: false,
+            filename: 'input.ts',
             plugins: [requireBabel('@babel/plugin-transform-typescript')],
           })).code : output);
           const file = path.join(directory, `case-${ serial++ }.mjs`);

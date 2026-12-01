@@ -85,8 +85,11 @@ for (const [name, source, kind, memo = false, placement = null] of [
       check(`${ label }/receiver drops only the lifted prefix`, plan.receiver.node.type, 'Identifier');
     }
     const again = planNestedLeafTwin(input, options);
-    checkDeep(`${ label }/repeat`, { kind: again.kind, receiver: again.receiver, memo: again.memo },
-      { kind: plan.kind, receiver: plan.receiver, memo: plan.memo });
+    checkDeep(
+      `${ label }/repeat`,
+      { kind: again.kind, receiver: again.receiver, memo: again.memo },
+      { kind: plan.kind, receiver: plan.receiver, memo: plan.memo },
+    );
   }
   check(`${ label }/query leaves source intact`, JSON.stringify(program.node), before);
 });
@@ -97,7 +100,8 @@ runBoth('claimed nested hop', 'const { Array: { name: method, prototype: { at } 
   const options = context(parser);
   check(`${ label }/unclaimed sibling admits twin`, planNestedLeafTwin(input, options)?.kind, 'declaration');
   check(`${ label }/declaration can capture a claimed hop`, planNestedLeafTwin(input, {
-    ...options, resolvePure: () => ({ entry: 'array/at', hintName: 'at' }),
+    ...options,
+    resolvePure: () => ({ entry: 'array/at', hintName: 'at' }),
   })?.kind, 'declaration');
 });
 
@@ -107,7 +111,8 @@ for (const [name, source, kind] of [
 ]) runBoth(name, source, (parser, program, label) => {
   const path = findLeaf(parser, program);
   check(`${ label }/claimed sibling placement`, planNestedLeafTwin({ path, sourceLeafCount: 2 }, {
-    ...context(parser), resolvePure: () => ({ entry: 'array/at', hintName: 'at' }),
+    ...context(parser),
+    resolvePure: () => ({ entry: 'array/at', hintName: 'at' }),
   })?.kind ?? null, kind);
 });
 

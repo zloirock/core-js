@@ -32,8 +32,7 @@ QUnit.test('destructuring: array-level assignment keeps keys, getters and its or
   const [stringAt, stringIncludes] = readArrayLevelCapture('1020', []);
   assert.same(stringAt.call('1020', -1), '0');
   assert.same(stringIncludes.call('1020', '02'), true);
-  assert.same(readArrayLevelCapture({ at: undefined, includes: 9 }, [])[0], undefined,
-    'an explicitly absent user method stays absent');
+  assert.same(readArrayLevelCapture({ at: undefined, includes: 9 }, [])[0], undefined, 'an explicitly absent user method stays absent');
 });
 
 QUnit.test('destructuring: nested arrays keep discarded assignments and wrapped navigation live', assert => {

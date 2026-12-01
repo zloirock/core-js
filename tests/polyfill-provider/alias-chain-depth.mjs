@@ -48,7 +48,10 @@ const CASES = [
 async function transformBoth(source, method) {
   const options = { method, version: '4.0', targets: { ie: 11 } };
   const babel = (await transformAsync(source, {
-    filename: 'chain.mjs', configFile: false, babelrc: false, plugins: [[plugin, options]],
+    filename: 'chain.mjs',
+    configFile: false,
+    babelrc: false,
+    plugins: [[plugin, options]],
   })).code;
   const unplugin = createUnplugin(options).transform(source, 'chain.mjs')?.code ?? source;
   return { babel, unplugin };
@@ -73,7 +76,10 @@ for (const parser of adapters) for (const [count, expected] of [[16, 'Array'], [
   const program = parser.parseAndScope(`const a0 = globalThis;\n${ links(count, (k, j) => `const a${ k } = a${ j };`) }\na${ count }.Array;`);
   const read = parser.collectPaths(program, 'MemberExpression').at(-1);
   check(`${ parser.name }/plain chain of ${ count }`, resolveObjectName({
-    objectNode: read.node, scope: read.scope, adapter: detectionAdapter(parser), path: read,
+    objectNode: read.node,
+    scope: read.scope,
+    adapter: detectionAdapter(parser),
+    path: read,
   }), expected);
 }
 

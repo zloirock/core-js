@@ -88,9 +88,11 @@ for (const [name, source, expected] of [
   const { code, ast } = await transformAsync(source, {
     ...options,
     ast: true,
-    plugins: [[babelPlugin, { method: 'usage-pure', version: '4.0', targets: { ie: 11 } }],
+    plugins: [
+      [babelPlugin, { method: 'usage-pure', version: '4.0', targets: { ie: 11 } }],
       ...['destructuring', 'block-scoping', 'for-of', 'computed-properties', 'modules-commonjs']
-        .map(transform => requireBabel(`@babel/plugin-transform-${ transform }`))],
+        .map(transform => requireBabel(`@babel/plugin-transform-${ transform }`)),
+    ],
   });
   let patterns = 0;
   walkAstNodes({ root: ast, visit(node) {
@@ -134,7 +136,8 @@ for (const [name, source, expected] of [
   })).code;
   const output = leg === 'pre+post' ? plugin.transform(lowered, '/input.mjs', 'post')?.code ?? lowered : lowered;
   const { code } = await transformAsync(output, {
-    ...options, plugins: [requireBabel('@babel/plugin-transform-modules-commonjs')],
+    ...options,
+    plugins: [requireBabel('@babel/plugin-transform-modules-commonjs')],
   });
   for (const stripped of [false, true]) {
     const events = [];
@@ -153,7 +156,10 @@ for (const [name, source, expected] of [
     const label = `${ name }/${ leg }/${ stripped ? 'stripped' : 'full' }`;
     check(`${ label }/lowered bindings remain visible`, error, null);
     check(`${ label }/lowered effects and result`, JSON.stringify(events), JSON.stringify([
-      ...name === 'for-init sibling' ? ['key', 'key', 'key'] : ['key'], 'test', JSON.stringify(expected), 'test',
+      ...name === 'for-init sibling' ? ['key', 'key', 'key'] : ['key'],
+      'test',
+      JSON.stringify(expected),
+      'test',
     ]));
   }
 }
@@ -180,7 +186,8 @@ for (const [name, source, expected] of [
     : plugin.transform(source, '/input.mjs', leg === 'pre+post' ? 'pre' : 'single')?.code ?? source;
   if (leg === 'pre+post') code = plugin.transform(code, '/input.mjs', 'post')?.code ?? code;
   code = (await transformAsync(code, {
-    ...options, plugins: [requireBabel('@babel/plugin-transform-modules-commonjs')],
+    ...options,
+    plugins: [requireBabel('@babel/plugin-transform-modules-commonjs')],
   })).code;
   const events = [];
   runInNewContext(code, {
@@ -208,10 +215,12 @@ for (const leg of ['babel', 'babel/reparsed', 'unplugin', 'pre+post']) {
   let code;
   if (leg.startsWith('babel')) {
     code = (await transformAsync(optedOutSource, {
-      ...options, plugins: [[babelPlugin, pluginOptions], ...plugins],
+      ...options,
+      plugins: [[babelPlugin, pluginOptions], ...plugins],
     })).code;
     if (leg === 'babel/reparsed') code = (await transformAsync(code, {
-      ...options, plugins: [[babelPlugin, pluginOptions]],
+      ...options,
+      plugins: [[babelPlugin, pluginOptions]],
     })).code;
   } else {
     const plugin = createUnplugin(pluginOptions);
@@ -256,7 +265,8 @@ for (const leg of ['native', 'babel', 'unplugin', 'pre+post']) {
     : plugin.transform(iteratorClose, '/input.mjs', leg === 'pre+post' ? 'pre' : 'single')?.code ?? iteratorClose;
   if (leg === 'pre+post') printed = plugin.transform(printed, '/input.mjs', 'post')?.code ?? printed;
   const { code } = await transformAsync(printed, {
-    ...options, plugins: [requireBabel('@babel/plugin-transform-modules-commonjs')],
+    ...options,
+    plugins: [requireBabel('@babel/plugin-transform-modules-commonjs')],
   });
   let result;
   runInNewContext(code, { require: requireBabel, publish(...values) { result = JSON.stringify(values); } });

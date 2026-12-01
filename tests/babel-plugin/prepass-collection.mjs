@@ -34,8 +34,11 @@ function observedPlugin(...args) {
 function transform(code, method, extra = {}) {
   // eslint-disable-next-line node/no-sync -- the counted traversal window cannot yield
   return transformSync(code, {
-    filename: '/prepass.mjs', configFile: false, babelrc: false,
-    plugins: [[observedPlugin, { ...OPTIONS, method }]], ...extra,
+    filename: '/prepass.mjs',
+    configFile: false,
+    babelrc: false,
+    plugins: [[observedPlugin, { ...OPTIONS, method }]],
+    ...extra,
   }).code;
 }
 
@@ -113,7 +116,8 @@ for (const method of ['usage-global', 'usage-pure']) {
   let code;
   try {
     code = transform(decoratedParameter, method, {
-      ...decoratorOptions, plugins: [[differentTypes, { ...OPTIONS, method }]],
+      ...decoratorOptions,
+      plugins: [[differentTypes, { ...OPTIONS, method }]],
     });
   } finally {
     NodePath.prototype.requeue = original;
@@ -189,11 +193,13 @@ for (const [label, source] of [
   const native = runInNewContext(lower(source, [typescript]));
   checkDeep('optional instantiation/native receiver', native, [true, 7]);
   for (const method of ['entry-global', 'usage-global', 'usage-pure']) {
-    checkDeep(`${ method }/optional instantiation/sibling lowering`,
-      runInNewContext(lower(source, [[babelPlugin, { ...OPTIONS, method }], optional, typescript])), native);
+    checkDeep(
+      `${ method }/optional instantiation/sibling lowering`,
+      runInNewContext(lower(source, [[babelPlugin, { ...OPTIONS, method }], optional, typescript])),
+      native,
+    );
     const normalized = createPlugin({ ...OPTIONS, method }).transform(source, '/prepass.ts')?.code ?? source;
-    checkDeep(`${ method }/optional instantiation/later lowering`,
-      runInNewContext(lower(normalized, [optional, typescript])), native);
+    checkDeep(`${ method }/optional instantiation/later lowering`, runInNewContext(lower(normalized, [optional, typescript])), native);
   }
 }
 

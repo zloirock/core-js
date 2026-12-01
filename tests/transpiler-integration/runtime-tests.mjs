@@ -35,10 +35,15 @@ for (const [ext, exportResults] of [
   await rejects(verifyInNode('throw new SyntaxError();', 'bundle throw', ext), { actual: 'ERR|SyntaxError' });
   await rejects(verifyInNode(exportResults('{ clamp: _ref, cooked: "hello" }'), 'undeclared temp', ext), /undeclared plugin temps _ref/u);
   const deadRead = 'function f() { var _ref; } if (false) consume(_ref);';
-  await rejects(verifyInNode(deadRead + exportResults('{ clamp: 4, cooked: "hello" }'), 'sibling scope', ext),
-    /undeclared plugin temps _ref/u);
-  await verifyInNode(`function f() { if (false) consume(_ref); var _ref; }${ exportResults('{ clamp: 4, cooked: "hello" }') }`,
-    'hoisted local', ext);
+  await rejects(
+    verifyInNode(deadRead + exportResults('{ clamp: 4, cooked: "hello" }'), 'sibling scope', ext),
+    /undeclared plugin temps _ref/u,
+  );
+  await verifyInNode(
+    `function f() { if (false) consume(_ref); var _ref; }${ exportResults('{ clamp: 4, cooked: "hello" }') }`,
+    'hoisted local',
+    ext,
+  );
   for (const receiver of ['["before", "sib"]', 'values']) {
     const results = exportResults(`{ patched: "patched", control: 4, injected: ${ receiver }.at(-1) }`);
     const raw = `const values = ["before", "sib"];${ results }`;

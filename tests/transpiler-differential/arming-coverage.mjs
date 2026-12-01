@@ -36,8 +36,14 @@ try {
     const verdict = await checkSnippet(code, options, ts, strip, sourceType, isolated);
     check(`${ name } runtime`, summarizeVerdict(verdict).failed, false);
     check(`${ name } pure coverage`, verdict.stripCoverage, strip ? outcome : 'not-strip-family');
-    const global = await checkGlobalSnippet({ code, ts, sourceType, native: verdict.native, options: globalOptions,
-      strippedNative: verdict.strippedNative });
+    const global = await checkGlobalSnippet({
+      code,
+      ts,
+      sourceType,
+      native: verdict.native,
+      options: globalOptions,
+      strippedNative: verdict.strippedNative,
+    });
     check(`${ name } global runtime`, global.failed, false);
     check(`${ name } global coverage`, global.skip ?? 'checked', outcome);
     accountSnippet(coverage, {
@@ -81,10 +87,18 @@ try {
     }
   }
   for (const [left, right] of [
-    [undefined, '__undefined__'], [() => 1, '__function__'], [1n, '1n'], [-0, 0], [NaN, '__NaN__'],
-    [Infinity, '__Infinity__'], [-Infinity, '__-Infinity__'], [Symbol('id'), 'Symbol(id)'],
-    [Symbol.for('id'), Symbol('id')], [Symbol(undefined), Symbol('undefined')],
-    [Array(1), [undefined]], [Object.assign(Object.create(null), { k: 1 }), { k: 1 }],
+    [undefined, '__undefined__'],
+    [() => 1, '__function__'],
+    [1n, '1n'],
+    [-0, 0],
+    [NaN, '__NaN__'],
+    [Infinity, '__Infinity__'],
+    [-Infinity, '__-Infinity__'],
+    [Symbol('id'), 'Symbol(id)'],
+    [Symbol.for('id'), Symbol('id')],
+    [Symbol(undefined), Symbol('undefined')],
+    [Array(1), [undefined]],
+    [Object.assign(Object.create(null), { k: 1 }), { k: 1 }],
   ]) {
     check('different observations have different keys', serialize(left) === serialize(right), false);
     check('nested observations keep their types', serialize([left]) === serialize([right]), false);

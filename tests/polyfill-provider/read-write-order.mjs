@@ -71,8 +71,11 @@ for (const [label, source, key, object, guard, placement] of [
   ['loop default mirror', 'for (const { list: { entries } = Object } of [source]) {}', 'entries', 'Object', null, 'static'],
   ['parameter default mirror', 'function read({ list: { entries } = Object }) {}', 'entries', 'Object', null, 'static'],
 ]) runBoth(label, source, (parser, program, row) => {
-  const prop = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property',
-    item => item.parentPath.node.type === 'ObjectPattern' && item.node.key.name === key);
+  const prop = parser.pickPath(
+    program,
+    parser.name === 'babel' ? 'ObjectProperty' : 'Property',
+    item => item.parentPath.node.type === 'ObjectPattern' && item.node.key.name === key,
+  );
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
   const meta = buildDestructureLeafMeta({ descriptor: classifyDestructureLeafHost({ objectPattern: prop.parentPath }), key, adapter });
   check(`${ row }/receiver`, meta?.object, object);

@@ -495,7 +495,11 @@ export function createClassFields({
         // already pushed). descendant / closure are unbuilt for private (programGate short-circuits)
         if (isPrivate) {
           foldExternalWrites({
-            fieldName, predicate: p => nearestEnclosingClassIsThis(p, classPath.node, fieldName), bound: Infinity, program, out: candidates,
+            fieldName,
+            predicate: p => nearestEnclosingClassIsThis(p, classPath.node, fieldName),
+            bound: Infinity,
+            program,
+            out: candidates,
           });
           return;
         }
@@ -554,7 +558,11 @@ export function createClassFields({
         // closure / descendant are unbuilt for private (programGate short-circuits)
         if (isPrivate) {
           foldExternalWrites({
-            fieldName, predicate: p => nearestEnclosingClassIsThis(p, classPath.node, fieldName), bound: Infinity, program, out: candidates,
+            fieldName,
+            predicate: p => nearestEnclosingClassIsThis(p, classPath.node, fieldName),
+            bound: Infinity,
+            program,
+            out: candidates,
           });
           return;
         }
@@ -661,8 +669,11 @@ export function createClassFields({
           return new $Object('Function').mark('inheritedPresent');
         }
         // A closed literal with no own, inherited or written slot reads undefined.
-        return missingValue && candidates?.length === 0 && !prototypeChainMayLend(fieldName,
-          { adapter: { isMutatedStaticSlot: isMutatedStatic } }, ['Object']) ? new $Primitive('undefined') : null;
+        return missingValue && candidates?.length === 0 && !prototypeChainMayLend(
+          fieldName,
+          { adapter: { isMutatedStaticSlot: isMutatedStatic } },
+          ['Object'],
+        ) ? new $Primitive('undefined') : null;
       },
       null,
       !!callPath,

@@ -1,12 +1,23 @@
 // Ordinary invocation decisions retain source slots and never allocate or mutate on a query.
 import {
-  cloneNode, hostSlot, identifier, planMethodCall, planOptionalMethodCall, renderOptionalMethodCall, renderReceiverMemo,
-  renderMethodCall, renderMethodLookup,
+  cloneNode,
+  hostSlot,
+  identifier,
+  planMethodCall,
+  planOptionalMethodCall,
+  renderOptionalMethodCall,
+  renderReceiverMemo,
+  renderMethodCall,
+  renderMethodLookup,
 } from '../../packages/core-js-polyfill-provider/render.js';
 import { createUsageHandlerCore } from '../../packages/core-js-polyfill-provider/detect-usage/visitors.js';
 import estreeToBabel from '../../packages/core-js-babel-plugin/internals/estree-to-babel.js';
 import {
-  callResultIsChainBase, calleeParenWrapped, peelNestedSequenceExpressions, unwrapRuntimeExpr, withTraversalCaches,
+  callResultIsChainBase,
+  calleeParenWrapped,
+  peelNestedSequenceExpressions,
+  unwrapRuntimeExpr,
+  withTraversalCaches,
 } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
 import { createBabelAdapter } from '../../packages/core-js-babel-plugin/internals/detect-usage.js';
 import { createEstreeAdapter } from '../../packages/core-js-unplugin/internals/detect-usage.js';
@@ -25,7 +36,8 @@ const { check, checkDeep, finish, runBoth } = createChecker('method-call');
   withTraversalCaches(false, () => {
     const argument = { type: 'MemberExpression', object: identifier('user'), property: identifier('call'), computed: false };
     const call = renderMethodCall(planMethodCall({ receiver: identifier('rows'), args: [argument] }), {
-      helper: identifier('_at'), mintRef: () => '_ref',
+      helper: identifier('_at'),
+      mintRef: () => '_ref',
     });
     for (const [host, tree] of [['estree', call], ['babel', estreeToBabel(call)]]) {
       const member = tree.callee;
@@ -63,7 +75,9 @@ for (const [source, continues] of [
   const callPath = path.parentPath;
   check(`${ label } value supplies the object or callee`, callResultIsChainBase(callPath), continues);
   check(`${ label } effect placement`, planMethodCall({
-    receiver: path.node.object, optional: true, callPath,
+    receiver: path.node.object,
+    optional: true,
+    callPath,
   }).continues, continues);
 });
 
@@ -118,14 +132,21 @@ for (const [name, source, capture, keyed = false] of [
   check(`${ label } first read before key`, first.firstReadEffects.length > 0, keyed && !capture);
   const roles = [];
   renderMethodCall(first, {
-    helper: identifier('_method'), mintRef: () => '_receiver',
+    helper: identifier('_method'),
+    mintRef: () => '_receiver',
     embed(node, role) { roles.push([node, role]); return hostSlot(node); },
   });
   if (!capture) {
-    check(`${ label } lookup owns comments only on first evaluation`,
-      roles.filter(([node, role]) => node === first.lookupReceiver && role === 'lookup').length, keyed ? 0 : 1);
-    check(`${ label } repeated receiver role`,
-      roles.filter(([node, role]) => node === first.receiver && role === 'receiver').length, keyed ? 2 : 1);
+    check(
+      `${ label } lookup owns comments only on first evaluation`,
+      roles.filter(([node, role]) => node === first.lookupReceiver && role === 'lookup').length,
+      keyed ? 0 : 1,
+    );
+    check(
+      `${ label } repeated receiver role`,
+      roles.filter(([node, role]) => node === first.receiver && role === 'receiver').length,
+      keyed ? 2 : 1,
+    );
   }
 });
 
@@ -208,10 +229,14 @@ for (const [name, source, guard, capture, superReceiver = false, compactMethod =
     throw new Error('An optional query cannot apply');
   }
   const input = {
-    callee: path.node, call: callPath.node, continuation: continuation?.node,
+    callee: path.node,
+    call: callPath.node,
+    continuation: continuation?.node,
     ctx: { scope: path.scope, path, adapter, injectorState: {
-      isOwnPassGeneratedName: () => false, isOwnPassPureBinding: () => false,
-      generateDeclaredRef: rejectMutation, addPureImport: rejectMutation,
+      isOwnPassGeneratedName: () => false,
+      isOwnPassPureBinding: () => false,
+      generateDeclaredRef: rejectMutation,
+      addPureImport: rejectMutation,
     } },
   };
   const before = JSON.stringify(program.node);
@@ -256,7 +281,9 @@ runBoth('optional render live slots', 'getRows().at?.(before());', (parser, prog
   const registered = [];
   const argumentsSeen = [];
   const product = renderOptionalMethodCall(decision, {
-    callee: path.node, args: call.arguments, helper: identifier('lookup'),
+    callee: path.node,
+    args: call.arguments,
+    helper: identifier('lookup'),
     mintRef: role => `_${ role }`,
     recordCapture(node, role) {
       registered.push(role);
@@ -274,7 +301,9 @@ runBoth('optional render live slots', 'getRows().at?.(before());', (parser, prog
   check(`${ label } one method check carries receiver capture`, product.disjuncts.length, 1);
   check(`${ label } source unchanged by apply`, JSON.stringify(program.node), before);
   const prepared = renderOptionalMethodCall(decision, {
-    callee: path.node, args: [], helper: identifier('lookup'),
+    callee: path.node,
+    args: [],
+    helper: identifier('lookup'),
     guard: { checks: [identifier('earlierCheck')], receiver: identifier('earlierReceiver') },
     mintRef(role) {
       check(`${ label } existing receiver not recaptured`, role, 'method');

@@ -33,13 +33,17 @@ export async function hostBoundaries(run) {
       const file = join(dir, 'unparsed.js');
       await writeFile(file, 'const number: number = 3;');
       const context = await esbuild.context({
-        entryPoints: [file], bundle: true, write: false, format: 'iife',
+        entryPoints: [file],
+        bundle: true,
+        write: false,
+        format: 'iife',
         plugins: [unplugin.esbuild(opts('usage-pure')), {
           name: 'typed-owner',
           setup(build) {
             build.onLoad({ filter: /unparsed\.js$/, namespace: 'file' }, () => ({ contents: 'globalThis.result = 3;', loader: 'js' }));
           },
-        }], logLevel: 'silent',
+        }],
+        logLevel: 'silent',
       });
       try {
         const first = await context.rebuild();
@@ -59,8 +63,12 @@ export async function hostBoundaries(run) {
       await writeFile(file, text);
       const result = await esbuild.build({
         stdin: { contents: 'import text from "./text.js"; globalThis.result = text;', resolveDir: dir },
-        bundle: true, write: false, format: 'iife', loader: { '.js': 'text' },
-        plugins: [unplugin.esbuild(opts('usage-pure'))], logLevel: 'silent',
+        bundle: true,
+        write: false,
+        format: 'iife',
+        loader: { '.js': 'text' },
+        plugins: [unplugin.esbuild(opts('usage-pure'))],
+        logLevel: 'silent',
       });
       verify(result.outputFiles[0].text, text);
     });
@@ -69,22 +77,33 @@ export async function hostBoundaries(run) {
         const file = join(dir, 'view.js');
         await writeFile(file, `const el = <view />; ${ used ? source(method) : 'globalThis.result = el;' }`);
         const result = await esbuild.build({
-          entryPoints: [file], bundle: true, write: false, format: 'iife', alias: aliases,
-          loader: { '.js': 'jsx' }, jsxFactory: 'view', banner: { js: 'function view() { return 3; }' },
-          plugins: [unplugin.esbuild(opts(method))], logLevel: 'silent',
+          entryPoints: [file],
+          bundle: true,
+          write: false,
+          format: 'iife',
+          alias: aliases,
+          loader: { '.js': 'jsx' },
+          jsxFactory: 'view',
+          banner: { js: 'function view() { return 3; }' },
+          plugins: [unplugin.esbuild(opts(method))],
+          logLevel: 'silent',
         });
         verify(result.outputFiles[0].text);
       });
       await run(`esbuild foreign namespace/${ method }`, async () => {
         const result = await esbuild.build({
-          entryPoints: ['virtual.js'], bundle: true, write: false, format: 'iife',
+          entryPoints: ['virtual.js'],
+          bundle: true,
+          write: false,
+          format: 'iife',
           plugins: [unplugin.esbuild(opts(method)), {
             name: 'virtual-owner',
             setup(build) {
               build.onResolve({ filter: /^virtual\.js$/ }, () => ({ path: 'virtual.js', namespace: 'owned' }));
               build.onLoad({ filter: /.*/, namespace: 'owned' }, () => ({ contents: 'globalThis.result = 3;', loader: 'js' }));
             },
-          }], logLevel: 'silent',
+          }],
+          logLevel: 'silent',
         });
         verify(result.outputFiles[0].text);
       });
@@ -93,9 +112,16 @@ export async function hostBoundaries(run) {
         const input = `const number: number = 3; ${ source(method).replace('[3]', '[number]') }`;
         await writeFile(file, input);
         const result = await esbuild.build({
-          entryPoints: [file], bundle: true, write: false, format: 'iife', alias: aliases,
-          loader: { '.js': 'ts' }, sourcemap: 'external', outfile: join(dir, 'typed-output.js'),
-          plugins: [unplugin.esbuild(opts(method))], logLevel: 'silent',
+          entryPoints: [file],
+          bundle: true,
+          write: false,
+          format: 'iife',
+          alias: aliases,
+          loader: { '.js': 'ts' },
+          sourcemap: 'external',
+          outfile: join(dir, 'typed-output.js'),
+          plugins: [unplugin.esbuild(opts(method))],
+          logLevel: 'silent',
         });
         verify(result.outputFiles.find(output => output.path.endsWith('.js')).text);
         const map = JSON.parse(result.outputFiles.find(output => output.path.endsWith('.map')).text);
@@ -106,13 +132,17 @@ export async function hostBoundaries(run) {
           const file = join(dir, 'view.vue');
           await writeFile(file, '<template><div /></template>');
           const result = await esbuild.build({
-            entryPoints: [file], bundle: true, write: false, format: 'iife',
+            entryPoints: [file],
+            bundle: true,
+            write: false,
+            format: 'iife',
             plugins: [unplugin.esbuild({ ...opts(method), phase }), {
               name: 'component-owner',
               setup(build) {
                 build.onLoad({ filter: /\.vue$/, namespace: 'file' }, () => ({ contents: 'globalThis.result = 3;', loader: 'js' }));
               },
-            }], logLevel: 'silent',
+            }],
+            logLevel: 'silent',
           });
           verify(result.outputFiles[0].text);
         });
@@ -122,8 +152,12 @@ export async function hostBoundaries(run) {
     for (const method of ['usage-global', 'usage-pure']) await run(`vite optimized dependencies/${ method }`, async () => {
       const cacheDir = join(dir, 'custom-cache');
       const server = await createServer({
-        root: dir, cacheDir, configFile: false, logLevel: 'silent',
-        plugins: [unplugin.vite(opts(method))], resolve: { alias: aliases },
+        root: dir,
+        cacheDir,
+        configFile: false,
+        logLevel: 'silent',
+        plugins: [unplugin.vite(opts(method))],
+        resolve: { alias: aliases },
         server: { watch: null, middlewareMode: true },
         optimizeDeps: { noDiscovery: true, include: ['@core-js/pure/actual/instance/at'] },
       });
@@ -154,7 +188,11 @@ export async function hostBoundaries(run) {
         await writeFile(join(dir, 'lib.js'), code);
         await writeFile(join(dir, 'entry.js'), entry);
         const compiler = factory({
-          mode: 'development', devtool: false, context: dir, entry: './entry.js', target: 'web',
+          mode: 'development',
+          devtool: false,
+          context: dir,
+          entry: './entry.js',
+          target: 'web',
           output: { path: join(dir, 'out'), filename: 'bundle.js' },
           resolve: { alias: aliases },
           module: { rules: [{ test: /lib\.js$/, ...rule }], ...noParse ? { noParse } : {} },

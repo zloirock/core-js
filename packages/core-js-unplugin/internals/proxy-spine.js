@@ -199,7 +199,10 @@ export default function createProxySpineChannel(ctx) {
   // passing it here too would assign the ref twice
   function guardChainNode(plan, rawBranch, call, captureSource, mintRef, live = null, receiverCtx = null) {
     return renderCtorIdentityNarrow(plan, rawBranch, {
-      injectImport: injectPureImport, spellRecv: () => identifier(plan.recvIdent.name), call, ctx: receiverCtx,
+      injectImport: injectPureImport,
+      spellRecv: () => identifier(plan.recvIdent.name),
+      call,
+      ctx: receiverCtx,
       cloneCall: (source, callee, args, optional) => ({ ...cloneNode(source), callee, arguments: args, optional }),
       captureReceiver: plan.hoistInsideCapture ? null : captureSource,
       mintRef,
@@ -239,9 +242,15 @@ export default function createProxySpineChannel(ctx) {
     const liveArguments = plan.callInBranches ? new Set() : null;
     // Arguments and continuation keys keep their own claims: the guard mark walks around them.
     const tailClaims = new Set();
-    let replacement = guardChainNode(plan, rawBranch, plan.callInBranches ? parent : null,
-      captureSource, undefined, liveArguments,
-      { scope: metaPath.scope, path: metaPath, adapter, injectorState });
+    let replacement = guardChainNode(
+      plan,
+      rawBranch,
+      plan.callInBranches ? parent : null,
+      captureSource,
+      undefined,
+      liveArguments,
+      { scope: metaPath.scope, path: metaPath, adapter, injectorState },
+    );
     // the plan's continuation rides inside the live branch, the short-circuit is spelled once above
     // it, and the replaced target climbs to the outermost absorbed step
     let tailTarget = null;
@@ -389,8 +398,14 @@ export default function createProxySpineChannel(ctx) {
     }
     const live = new Set(captureSource ? [captureSource] : []);
     const chain = !split && !admitted.hasConsumedProps
-      && guardChainNode(plan, memberExpression(identifier(plan.recvIdent.name), identifier(meta.key)),
-        undefined, detach === 'after' ? null : captureSource, mintDefaultRef, live);
+      && guardChainNode(
+        plan,
+        memberExpression(identifier(plan.recvIdent.name), identifier(meta.key)),
+        undefined,
+        detach === 'after' ? null : captureSource,
+        mintDefaultRef,
+        live,
+      );
     if (captureSource && detach) {
       host[hostKind === 'declarator' ? 'init' : 'right'] = detach === 'before' ? identifier(plan.recvIdent.name)
         : renderCapturedReceiver(identifier(plan.recvIdent.name), captureSource, identifier(plan.recvIdent.name));
@@ -407,17 +422,28 @@ export default function createProxySpineChannel(ctx) {
         destructureEmit.recordJob({
           hostPath: exported ? declarationPath.parentPath : declarationPath,
           job: {
-            prop: leaf.prop, pattern, chain: [], local: leaf.name,
+            prop: leaf.prop,
+            pattern,
+            chain: [],
+            local: leaf.name,
             ...hostKind === 'declarator' ? { declarator: host } : { assignment: host },
             guardDetach: detach,
-            metaPath, exported, host: pending.host,
+            metaPath,
+            exported,
+            host: pending.host,
             value: receiverName => {
               const receiver = receiverName ? identifier(receiverName) : captureSource ? plan.recvIdent : leaf.plan.recvIdent;
               const readPlan = { ...leaf.plan, recvIdent: receiver };
               // The queued source default is still visited. Clone its final subtree at drain time.
               if (leaf.defaultValue) readPlan.destructureDefault = { ...leaf.plan.destructureDefault, value: leaf.prop.value.right };
-              return guardChainNode(readPlan, memberExpression(identifier(receiver.name), identifier(leaf.key)),
-                undefined, !receiverName && index === 0 && detach !== 'after' ? captureSource : null, mintDefaultRef, live);
+              return guardChainNode(
+                readPlan,
+                memberExpression(identifier(receiver.name), identifier(leaf.key)),
+                undefined,
+                !receiverName && index === 0 && detach !== 'after' ? captureSource : null,
+                mintDefaultRef,
+                live,
+              );
             },
           },
         });
@@ -432,7 +458,9 @@ export default function createProxySpineChannel(ctx) {
       metaPath.remove();
       if (hostKind === 'assignment-value') {
         hostPath.replaceWith(renderDestructureAssignments([{ name: bindingName, value: chain }], {
-          residual: cloneNode(host), detach, receiver: identifier(plan.recvIdent.name),
+          residual: cloneNode(host),
+          detach,
+          receiver: identifier(plan.recvIdent.name),
         }));
         return true;
       }
@@ -455,16 +483,23 @@ export default function createProxySpineChannel(ctx) {
     if (split) {
       const reads = split.map((item, index) => {
         const readPlan = captureSource ? { ...item.plan, recvIdent: plan.recvIdent } : item.plan;
-        const read = guardChainNode(readPlan,
-          memberExpression(identifier(readPlan.recvIdent.name), identifier(item.key)), undefined,
-          captureSource && index === 0 ? captureSource : null, mintDefaultRef, live);
+        const read = guardChainNode(
+          readPlan,
+          memberExpression(identifier(readPlan.recvIdent.name), identifier(item.key)),
+          undefined,
+          captureSource && index === 0 ? captureSource : null,
+          mintDefaultRef,
+          live,
+        );
         markSubtreeSkipped(skippedNodes, read, live);
         return read;
       });
       if (hostKind === 'declarator') {
         hostPath.replaceWithMultiple([
           ...split.map((item, index) => ({
-            type: 'VariableDeclarator', id: identifier(item.name), init: reads[index],
+            type: 'VariableDeclarator',
+            id: identifier(item.name),
+            init: reads[index],
           })),
           // the REST reads the same receiver BEHIND the reads, with every consumed key renamed to a
           // sentinel so it still gathers exactly what the source left it
@@ -473,9 +508,11 @@ export default function createProxySpineChannel(ctx) {
         return true;
       }
       hostPath.replaceWith(renderDestructureAssignments(
-        split.map((item, index) => ({ name: item.name, value: reads[index] })), {
+        split.map((item, index) => ({ name: item.name, value: reads[index] })),
+        {
           receiver: hostKind === 'assignment-value' ? identifier(plan.recvIdent.name) : null,
-        }));
+        },
+      ));
       return true;
     }
     const receiver = captured ?? plan.recvIdent;
@@ -514,8 +551,7 @@ export default function createProxySpineChannel(ctx) {
   // the hop a MUTATING consumer keeps, asked of the whole chain the claim stands in: the shared
   // exception walks the RUN, and a claim's own node spells only the part of it above the probe
   function mutationKeptHopAt(metaPath) {
-    return mutationGuardKeepingHop(metaPath.node, m => resolvePure(m, metaPath),
-      { scope: metaPath.scope, adapter, path: metaPath });
+    return mutationGuardKeepingHop(metaPath.node, m => resolvePure(m, metaPath), { scope: metaPath.scope, adapter, path: metaPath });
   }
 
   // Name a pristine realm hop through the shared key canon. Effectful keys stay native.
@@ -529,10 +565,14 @@ export default function createProxySpineChannel(ctx) {
   function collapseProxyHopSpine(node, metaPath, facts = {}) {
     const aliasCtx = metaPath ? { scope: metaPath.scope, adapter, path: metaPath } : null;
     function resolve(meta) { return resolvePure(meta, metaPath); }
-    return planInnerProxyCollapse(node, { ...facts, aliasCtx, resolvePure: resolve,
+    return planInnerProxyCollapse(node, {
+      ...facts,
+      aliasCtx,
+      resolvePure: resolve,
       reader: metaPath?.node === node ? climbTransparentWrapperPath(metaPath).parentPath?.node : metaPath?.node,
       deleteFold: !!metaPath && !!deleteHostForClaim(metaPath, node, { forFold: true })
-        && !dispatchConsumesRun({ path: metaPath, resolvePure: resolve, aliasCtx }) });
+        && !dispatchConsumesRun({ path: metaPath, resolvePure: resolve, aliasCtx }),
+    });
   }
 
   // Source-span and lowered-test provenance belong to the native binding. The
@@ -558,8 +598,11 @@ export default function createProxySpineChannel(ctx) {
   // them. `mutationKeptHopAt` is the RENDER's half of the same rule: it weighs the `?.` this claim's
   // own substitution would erase, which is the claim's node and nothing above it
   function mutatedRunKeepsItsGuards(metaPath) {
-    return !!mutationGuardKeepingHop(unwrapRuntimeExpr(deletedNavTopPath(metaPath).node),
-      m => resolvePure(m, metaPath), { scope: metaPath.scope, adapter, path: metaPath });
+    return !!mutationGuardKeepingHop(
+      unwrapRuntimeExpr(deletedNavTopPath(metaPath).node),
+      m => resolvePure(m, metaPath),
+      { scope: metaPath.scope, adapter, path: metaPath },
+    );
   }
 
   // a static / global claim whose receiver navigates a LIVE `?.` over an environment
@@ -689,8 +732,7 @@ export default function createProxySpineChannel(ctx) {
       // standing this arm down handed the run to a fold that drops that read outright
       // (`(w = globalThis?.window.self.Array)?.from(x)` lost the test its `?.`-less twin spells)
       if (probe && !mutationKeptHopAt(metaPath) && !insideMemoClone(metaPath, probeTestClones)
-        && !guardProbeUndefinable(probe,
-          { metaPath, adapter, resolvePure, observableRead: sealedRead })) return false;
+        && !guardProbeUndefinable(probe, { metaPath, adapter, resolvePure, observableRead: sealedRead })) return false;
     }
     // staged corners: sequence wrappers, multi-step chain assigns. a ROOT sequence is not
     // one - but only while the test renders as the probe hop's SOURCE SLICE, which carries
@@ -800,8 +842,7 @@ export default function createProxySpineChannel(ctx) {
       // `?.` over the proven realm is handled by the ordinary spine collapse below, together
       // with its plain twin (`globalThis.self?.window.x` -> `_globalThis.x`).  Building a guard
       // here first preserved the dead source hops and prevented that collapse from running.
-      const liveRootGuard = navValueCanShortCircuit(leafPath.node, resolveHere, aliasCtx,
-        { throughChainAssign: true });
+      const liveRootGuard = navValueCanShortCircuit(leafPath.node, resolveHere, aliasCtx, { throughChainAssign: true });
       if (!liveRootGuard && !spineHoldsKeptWrite(leafPath.node) && !storedUserAssignmentOf(metaPath)) {
         // A declined route must leave source slots attached for the ordinary collapse.
         continue;
@@ -821,7 +862,9 @@ export default function createProxySpineChannel(ctx) {
       if (plan.seqAroundPrefix?.length
         || plan.topAssignSteps.length > 1 || (plan.topAssign && plan.topAssign !== plan.rootAssign)) continue;
       if (navGuardKeepsStoredProbe(plan, {
-        path: leafPath, aliasCtx, invoked: probeValueIsInvoked(leafPath),
+        path: leafPath,
+        aliasCtx,
+        invoked: probeValueIsInvoked(leafPath),
         deleteHosted: deleteHostAboveChain(leafPath, leafPath.node, unwrapRuntimeExpr),
       })) {
         dropValueProbeNavHops(plan, climbed, metaPath);
@@ -929,7 +972,10 @@ export default function createProxySpineChannel(ctx) {
     // the collapse owns the shape wherever a `delete` may still fold it
     if (probe === undefined && deleteHostForClaim(metaPath, node, { forFold: true })) return false;
     const plan = probe === undefined ? planOptionalProbe(node, {
-      scope: metaPath.scope, path: metaPath, adapter, resolvePure: meta => resolvePure(meta, metaPath),
+      scope: metaPath.scope,
+      path: metaPath,
+      adapter,
+      resolvePure: meta => resolvePure(meta, metaPath),
     }, { hintName, reader: metaPath.parentPath?.node, effects, receiverEffectCount }) : probe;
     if (!plan) return false;
     const { source: probeSource, prefix: prefixSe, keySe, keepSequence: keepSeqInTest } = plan;
@@ -952,8 +998,11 @@ export default function createProxySpineChannel(ctx) {
     // the clone IS the guard test: a claim re-visited inside it renders the read the test
     // performs, so an unbacked hop in it stays load-bearing instead of folding away
     probeTestClones.add(probeInner);
-    for (const hop of vestigialNavOptionals(probeInner, m => resolvePure(m, metaPath),
-      { scope: metaPath.scope, adapter, path: metaPath })) hop.optional = false;
+    for (const hop of vestigialNavOptionals(
+      probeInner,
+      m => resolvePure(m, metaPath),
+      { scope: metaPath.scope, adapter, path: metaPath },
+    )) hop.optional = false;
     const probeClone = receiverCarriesOptional(probeInner) || probeInner.optional === true
       ? chainExpression(probeInner) : probeInner;
     const test = nullFirstGuardTest(instanceTailMemoTest(probeClone, metaPath, node, seKeyReadCtx));
@@ -981,8 +1030,11 @@ export default function createProxySpineChannel(ctx) {
     // A constructor's alternate is defined under delete too. Realm alternates
     // retain the guard-tail planner's optional spelling for that consumer.
     if (tailAbove?.type === 'MemberExpression' && (!tailDeleted || !realmLeaf)) {
-      for (const hop of vestigialNavOptionals(tailAbove, m => resolvePure(m, metaPath),
-        { scope: metaPath.scope, adapter, path: metaPath })) hop.optional = false;
+      for (const hop of vestigialNavOptionals(
+        tailAbove,
+        m => resolvePure(m, metaPath),
+        { scope: metaPath.scope, adapter, path: metaPath },
+      )) hop.optional = false;
     }
     // a realm hop reading the guarded value THROUGH a store keeps the probe but not the hop:
     // the defined branch is the ponyfill the hop folds onto, and the void branch still
@@ -1007,7 +1059,9 @@ export default function createProxySpineChannel(ctx) {
     }
     const host = navHost?.node;
     return {
-      node: child, source: targetPath.node, host,
+      node: child,
+      source: targetPath.node,
+      host,
       writeTarget: host?.type === 'MemberExpression' && host.object === child && memberIsWriteTarget(navHost),
       deleted: isDeleteOperand(navHost),
       deleteAbove: deleteHostAboveChain(navHost, host, unwrapRuntimeExpr),
@@ -1043,7 +1097,8 @@ export default function createProxySpineChannel(ctx) {
   function extendCollapseUpward(metaPath, { allowOptional, deadOptionalHop = null }) {
     let target = metaPath;
     const { plan, step, canCrossWrite } = createOuterCollapsePlanner({
-      allowOptional, resolvePure: m => resolvePure(m, metaPath),
+      allowOptional,
+      resolvePure: m => resolvePure(m, metaPath),
     });
     function writeAt(up, span) {
       if (plan.writeStep) return null;
@@ -1074,8 +1129,7 @@ export default function createProxySpineChannel(ctx) {
         const readerHop = !!plan.keptTail.length && reader?.node?.type === 'MemberExpression' && reader.node.object === outer
           && !isMemberWriteHost(reader)
           && !!proxyHopKey(reader.node, { allowOptional: allowOptional || !!deadOptionalHop?.(reader.node), metaPath });
-        if (!step({ kind: 'wrapper', node: up.node, readerHop,
-          stored: !!storedUserAssignmentOf(up, { throughReads: false }) })) break;
+        if (!step({ kind: 'wrapper', node: up.node, readerHop, stored: !!storedUserAssignmentOf(up, { throughReads: false }) })) break;
         target = up;
         continue;
       }
@@ -1083,16 +1137,25 @@ export default function createProxySpineChannel(ctx) {
         const run = sequenceTailRunAbove(up);
         const readerHop = !!run && !!proxyHopKey(run.member, { allowOptional: true, metaPath });
         const held = !readerHop && peelParenAndTSParentPath(up);
-        if (!step({ kind: 'sequence', readerHop, stored: !!held && !!writeAt(held, up),
-          prefixes: [...readerHop ? run.prefixes : [], ...up.node.expressions.slice(0, -1)] })) break;
+        if (!step({
+          kind: 'sequence',
+          readerHop,
+          stored: !!held && !!writeAt(held, up),
+          prefixes: [...readerHop ? run.prefixes : [], ...up.node.expressions.slice(0, -1)],
+        })) break;
         target = readerHop ? run.top : up;
         continue;
       }
       if (up.node.object !== target.node) break;
       const writeTarget = isMemberWriteHost(up);
       const hop = !writeTarget && proxyHopKey(up.node, { allowOptional: true, metaPath });
-      if (!step({ kind: 'member', node: up.node, keyName: hop?.keyName, writeTarget,
-        deadOptional: !writeTarget && !allowOptional && !!plan.keptTail.length && !!deadOptionalHop?.(up.node) })) break;
+      if (!step({
+        kind: 'member',
+        node: up.node,
+        keyName: hop?.keyName,
+        writeTarget,
+        deadOptional: !writeTarget && !allowOptional && !!plan.keptTail.length && !!deadOptionalHop?.(up.node),
+      })) break;
       target = up;
     }
     return { target, ...plan };
@@ -1108,9 +1171,13 @@ export default function createProxySpineChannel(ctx) {
     // Expensive source facts stay lazy: a declined or stored route never asks about
     // the value route's memo ancestry, and an unsealed read never asks about a delete.
     const plan = planOuterCollapseValue(outer, collapsed, { entry, hintName }, {
-      scope: metaPath.scope, adapter, path: metaPath, resolvePure: m => resolvePure(m, metaPath),
+      scope: metaPath.scope,
+      adapter,
+      path: metaPath,
+      resolvePure: m => resolvePure(m, metaPath),
     }, {
-      allowOptional, consumer: spineConsumerFacts(target),
+      allowOptional,
+      consumer: spineConsumerFacts(target),
       get mutatedGuards() { return mutatedRunKeepsItsGuards(metaPath); },
       sealed: sealedLayerAbove(target),
       get deletedAbove() { return deleteHostAboveChain(target, target.node, unwrapRuntimeExpr); },
@@ -1134,8 +1201,11 @@ export default function createProxySpineChannel(ctx) {
         consumer.optional = plan.optional && optionalHeirAbove(consumer, unwrapRuntimeExpr(carried.node)) !== null;
       }
     }
-    const sequence = plan.swallowDeadSequence && renderSubstitutedSequenceReceiver(target, replacement,
-      { scope: target.scope, adapter, path: target });
+    const sequence = plan.swallowDeadSequence && renderSubstitutedSequenceReceiver(
+      target,
+      replacement,
+      { scope: target.scope, adapter, path: target },
+    );
     const replaceAt = plan.kind === 'store' || plan.kind === 'write-in-place' ? target
       : landingOverSubstitutedSpan(sequence?.target ?? target);
     const installed = sequence?.value ?? replacement;
@@ -1143,8 +1213,12 @@ export default function createProxySpineChannel(ctx) {
     markSubtreeSkipped(skippedNodes, consumed);
     skippedNodes.add(replaceAt.node);
     if ((plan.kind === 'write' && !plan.readsOffWrite) || plan.deadOptional && !sequence?.keptGuard) {
-      deoptionalizeOverSubstituted({ metaPath: plan.kind === 'write' ? target : replaceAt,
-        node: consumed, replacement: sequence ? unwrapRuntimeExpr(installed) : replacement, proxyRoot: true });
+      deoptionalizeOverSubstituted({
+        metaPath: plan.kind === 'write' ? target : replaceAt,
+        node: consumed,
+        replacement: sequence ? unwrapRuntimeExpr(installed) : replacement,
+        proxyRoot: true,
+      });
     }
     // Once the plan proves the replacement defined, its unbacked continuation
     // takes the ordinary fold too. Removing only the optional marker leaves a
@@ -1162,7 +1236,9 @@ export default function createProxySpineChannel(ctx) {
   function emitProxyHopClaim({ meta, metaPath, node, entry, hintName }) {
     const above = climbTransparentWrapperPath(metaPath).parentPath?.node;
     const routes = proxyHopClaimRoutes({
-      node, above, hintName,
+      node,
+      above,
+      hintName,
       aliasCtx: { scope: metaPath.scope, adapter, path: metaPath },
       resolvePure: m => resolvePure(m, metaPath),
       sealed: sealedLayerAbove(metaPath),
@@ -1175,8 +1251,16 @@ export default function createProxySpineChannel(ctx) {
     });
     for (const route of routes) {
       if (route.kind === 'static-guard') {
-        if (emitStaticOverGuardedNav({ meta, metaPath, node, entry, hintName,
-          planNode: node, declineValueProbe: route.declineValueProbe, sealedRead: route.sealedRead })) return true;
+        if (emitStaticOverGuardedNav({
+          meta,
+          metaPath,
+          node,
+          entry,
+          hintName,
+          planNode: node,
+          declineValueProbe: route.declineValueProbe,
+          sealedRead: route.sealedRead,
+        })) return true;
         continue;
       }
       if (route.kind === 'root-guard') {
@@ -1226,8 +1310,11 @@ export default function createProxySpineChannel(ctx) {
         // under a FOLDED `delete` the canon has spoken for the whole navigation: the collapse
         // landed the root binding, and a `?.` over it guards a read that never happens
         if (deleteHost && connector.optional) connector.optional = false;
-        for (const hop of vestigialNavOptionals(connector, m => resolvePure(m, metaPath),
-          { scope: aboveScope, adapter, path: metaPath })) hop.optional = false;
+        for (const hop of vestigialNavOptionals(
+          connector,
+          m => resolvePure(m, metaPath),
+          { scope: aboveScope, adapter, path: metaPath },
+        )) hop.optional = false;
       }
       return true;
     }
@@ -1303,7 +1390,10 @@ export default function createProxySpineChannel(ctx) {
           if (renderProxySpineCollapse({
             metaPath,
             collapsed: { entry: route.pure?.entry ?? entry, hintName: route.pure?.hintName ?? hintName, effects: [] },
-            entry, hintName, allowOptional: route.deleteFold, deadOptionalHop: route.deadOptionalHop,
+            entry,
+            hintName,
+            allowOptional: route.deleteFold,
+            deadOptionalHop: route.deadOptionalHop,
           }) !== false) {
             // Only a root binding makes the surviving connector's optional vestigial.
             if (route.deleteFold && route.run.consumer?.type === 'MemberExpression'
@@ -1313,14 +1403,21 @@ export default function createProxySpineChannel(ctx) {
       }
     }
     for (const product of resolvedStaticClaimRoutes({
-      kind, hintName, entry, meta,
+      kind,
+      hintName,
+      entry,
+      meta,
       aliasCtx: { scope: metaPath.scope, adapter, path: metaPath },
       resolvePure: m => resolvePure(m, metaPath),
       deletion: () => deleteHostForClaim(metaPath, node, { forFold: true }),
     })) {
       if (product.kind === 'guard') {
         if (emitLiveOptionalProbeGuard({
-          metaPath, node, entry, hintName, probe: product.probe,
+          metaPath,
+          node,
+          entry,
+          hintName,
+          probe: product.probe,
         })) return;
         continue;
       }

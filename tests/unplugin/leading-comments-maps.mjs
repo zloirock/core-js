@@ -54,8 +54,11 @@ try {
   for (const version of ['babel-plugin', 'babel-plugin-v7']) {
     const { transformSync, transformFromAstSync, parseSync: parseBabel } = createRequire(new URL(`../${ version }/package.json`, import.meta.url))('@babel/core');
     hosts.push([version, (source, method, sibling = false) => transformSync(source, {
-      filename: '/view.tsx', babelrc: false, configFile: false,
-      parserOpts: { plugins: ['jsx', 'typescript'] }, plugins: [
+      filename: '/view.tsx',
+      babelrc: false,
+      configFile: false,
+      parserOpts: { plugins: ['jsx', 'typescript'] },
+      plugins: [
         ...sibling ? [({ types }) => ({ pre(file) {
           file.path.unshiftContainer('body', types.variableDeclaration('const', [types.variableDeclarator(types.identifier('sibling'), types.numericLiteral(1))]));
         } })] : [],
@@ -65,7 +68,8 @@ try {
     const source = '/** @jsx h */\n/** @jsxFrag Fragment */\nexport const r = <>{[7].at(0)}</>;';
     const config = { filename: '/view.tsx', babelrc: false, configFile: false, parserOpts: { plugins: ['jsx'] } };
     const result = transformFromAstSync(parseBabel(source, config), undefined, {
-      ...config, plugins: [[babelPlugin, { ...options, method: 'usage-pure' }]],
+      ...config,
+      plugins: [[babelPlugin, { ...options, method: 'usage-pure' }]],
     });
     const lowered = await transform('view.tsx', result.code, { jsx: { runtime: 'classic' } });
     check(`${ version }/AST without source retains both pragmas`, lowered.code.includes('React'), false);
@@ -110,8 +114,11 @@ export const effects = [];`;
       const source = `${ bom }export const marker = xs => xs.at(0);\n${ entry(method) }export const tail = marker;`;
       const out = createPlugin({ ...options, method }).transform(source, '/bom.mjs');
       check(`${ method }/bom${ bom.length }/content`, out.map.sourcesContent[0], source);
-      checkDeep(`${ method }/bom${ bom.length }/position`,
-        [mappedToken(out, 'marker').line, mappedToken(out, 'marker').column], [1, source.indexOf('marker')]);
+      checkDeep(
+        `${ method }/bom${ bom.length }/position`,
+        [mappedToken(out, 'marker').line, mappedToken(out, 'marker').column],
+        [1, source.indexOf('marker')],
+      );
     }
     for (const separator of ['\n', '\r\n', '\r', '\u2028', '\u2029']) {
       for (const carrier of ['comment', 'string', 'template', 'jsx']) {
@@ -123,8 +130,11 @@ export const effects = [];`;
         const out = createPlugin({ ...options, method }).transform(source, '/separator.tsx');
         const original = linesOf(source.slice(0, source.indexOf('marker')));
         const position = mappedToken(out, 'marker');
-        checkDeep(`${ method }/${ carrier }/${ JSON.stringify(separator) }/map`,
-          [position.line, position.column], [original.length, original.at(-1).length]);
+        checkDeep(
+          `${ method }/${ carrier }/${ JSON.stringify(separator) }/map`,
+          [position.line, position.column],
+          [original.length, original.at(-1).length],
+        );
         check(`${ method }/${ carrier }/${ JSON.stringify(separator) }/parse`, parseSync('/separator.tsx', out.code).errors.length, 0);
       }
     }
@@ -136,8 +146,11 @@ export const effects = [];`;
     const map = { version: 3, names: [], sources: ['../src/original.ts'], sourcesContent: [content], mappings };
     map.mappings = encodedMappings(new TraceMap(map));
     await writeFile(join(directory, 'input.js.map'), JSON.stringify(map));
-    for (const url of ['input.js.map', `data:application/json;base64,${ Buffer.from(JSON.stringify(map)).toString('base64') }`,
-      `data:application/json;charset=utf-8,${ encodeURIComponent(JSON.stringify(map)) }`]) {
+    for (const url of [
+      'input.js.map',
+      `data:application/json;base64,${ Buffer.from(JSON.stringify(map)).toString('base64') }`,
+      `data:application/json;charset=utf-8,${ encodeURIComponent(JSON.stringify(map)) }`,
+    ]) {
       const source = `${ code }\n//# sourceMappingURL=${ url }`;
       const out = createPlugin({ ...options, method }).transform(source, join(directory, 'input.js'));
       const position = mappedToken(out, 'marker');
@@ -150,9 +163,14 @@ export const effects = [];`;
     for (const indexed of [false, true]) {
       const inputMap = indexed ? { version: 3, sections: [{ offset: { line: 0, column: 0 }, map }] } : map;
       const out = createPlugin({ ...options, method }).transform(
-        `${ code }\n//# sourceMappingURL=missing.map\n/*# sourceMappingURL=${ encoded(inputMap) } */`, join(directory, 'input.js'));
-      checkDeep(`${ method }/last block map/indexed=${ indexed }`,
-        [mappedToken(out, 'marker').line, mappedToken(out, 'marker').column], [3, 13]);
+        `${ code }\n//# sourceMappingURL=missing.map\n/*# sourceMappingURL=${ encoded(inputMap) } */`,
+        join(directory, 'input.js'),
+      );
+      checkDeep(
+        `${ method }/last block map/indexed=${ indexed }`,
+        [mappedToken(out, 'marker').line, mappedToken(out, 'marker').column],
+        [3, 13],
+      );
       check(`${ method }/all old map comments removed`, out.code.includes('sourceMappingURL'), false);
     }
     for (const sameLine of [false, true]) {
@@ -190,21 +208,38 @@ export const effects = [];`;
     for (const indexed of [false, true, 'nested']) for (const decoded of [false, true]) {
       const namedMappings = Array.from({ length: before.length }, () => []);
       namedMappings[before.length - 1].push([before.at(-1).length, 1, 2, 13, 0]);
-      const named = { version: 3, sources: ['unused.ts', '../src/original.ts'], names: ['originalMarker'],
-        sourcesContent: ['// unused', content], ignoreList: [1], mappings: namedMappings };
+      const named = {
+        version: 3,
+        sources: ['unused.ts', '../src/original.ts'],
+        names: ['originalMarker'],
+        sourcesContent: ['// unused', content],
+        ignoreList: [1],
+        mappings: namedMappings,
+      };
       if (!decoded) named.mappings = encodedMappings(new TraceMap(named));
       let inputMap = indexed ? { version: 3, sections: [{ offset: { line: 0, column: 0 }, map: named }] } : named;
       if (indexed === 'nested') inputMap = { version: 3, sections: [{ offset: { line: 0, column: 0 }, map: inputMap }] };
       const mapped = createPlugin({ ...options, method }).transform(
-        `${ code }\n//# sourceMappingURL=${ encoded(inputMap) }`, join(directory, 'input.js'));
+        `${ code }\n//# sourceMappingURL=${ encoded(inputMap) }`,
+        join(directory, 'input.js'),
+      );
       const position = mappedToken(mapped, 'marker');
       const label = `${ method }/map metadata/indexed=${ indexed }/decoded=${ decoded }`;
       checkDeep(`${ label }/original`, [position.line, position.column, position.name], [3, 13, 'originalMarker']);
       checkTruthy(`${ label }/ignored source`, mapped.map.ignoreList.includes(mapped.map.sources.indexOf(position.source)));
       checkTruthy(`${ label }/source content`, mapped.map.sourcesContent.includes(content));
     }
-    const malformedSegments = [[0, 1, 0, 0], [0, 2, 0, 0], [0, -1, 0, 0], [0, 0, 0, 0, 0], [0, 0],
-      [-1], [0, 0, -1, 0], [0, 0, 0, 0.5], [0, 0, 0, 0, 0, 1]];
+    const malformedSegments = [
+      [0, 1, 0, 0],
+      [0, 2, 0, 0],
+      [0, -1, 0, 0],
+      [0, 0, 0, 0, 0],
+      [0, 0],
+      [-1],
+      [0, 0, -1, 0],
+      [0, 0, 0, 0.5],
+      [0, 0, 0, 0, 0, 1],
+    ];
     for (const indexed of [false, true]) for (const segment of malformedSegments) {
       // The bad segment is beyond every emitted position: validation must still reject it.
       const broken = { ...map, mappings: [...mappings, [], [segment]] };
@@ -230,9 +265,14 @@ export const effects = [];`;
       check(`${ method }/empty map remains unmapped`, mappedToken(mapped, 'marker').source, null);
       check(`${ method }/empty map consumed`, mapped.code.includes('sourceMappingURL'), false);
     }
-    for (const url of ['missing.map', 'https://example.invalid/input.map', 'data:application/json;base64,broken', encoded({ version: 3 }),
+    for (const url of [
+      'missing.map',
+      'https://example.invalid/input.map',
+      'data:application/json;base64,broken',
+      encoded({ version: 3 }),
       encoded({ ...map, version: 2 }),
-      encoded({ version: 3, names: [], sources: [], mappings: 'AAAA' })]) {
+      encoded({ version: 3, names: [], sources: [], mappings: 'AAAA' }),
+    ]) {
       const source = `${ code }\n//# sourceMappingURL=${ encoded(map) }\n//# sourceMappingURL=${ url }`;
       const out = createPlugin({ ...options, method }).transform(source, join(directory, 'input.js'));
       check(`${ method }/invalid last map keeps transform content`, out.map.sourcesContent[0], source);

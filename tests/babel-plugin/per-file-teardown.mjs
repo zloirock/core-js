@@ -78,7 +78,11 @@ async function transformHoldingMarker(plugin, options, filename, form) {
   const ref = new WeakRef(marker);
   // `cloneInputAst: false` so the plugin walks the very nodes this WeakRef points at
   await transformFromAstAsync(ast, source, {
-    filename, configFile: false, babelrc: false, cloneInputAst: false, plugins: [[plugin, options]],
+    filename,
+    configFile: false,
+    babelrc: false,
+    cloneInputAst: false,
+    plugins: [[plugin, options]],
   });
   return ref;
 }

@@ -60,7 +60,9 @@ for (const kind of ['const', 'var', 'multi', 'header']) for (const trailing of [
   `, trailing ? [7, 8, 8] : [7, 8], [...kind === 'multi' ? ['before'] : [], 'u', 'at:number', ...trailing ? [8] : []]]);
 }
 
-for (const kind of ['const', 'var']) for (const trailing of [false, true]) cases.push([`rest/${ kind }/${ trailing }`, `
+for (const kind of ['const', 'var']) for (const trailing of [false, true]) cases.push([
+  `rest/${ kind }/${ trailing }`,
+  `
   function readLater() { try { effects.push(typeof W); } catch (error) { effects.push(error.name); } return 7; }
   function readInitialized() { effects.push(typeof W); return 8; }
   Object.defineProperty(Number, 'orderProbe', { enumerable: true, configurable: true, get: readLater });
@@ -69,8 +71,10 @@ for (const kind of ['const', 'var']) for (const trailing of [false, true]) cases
   delete Number.orderProbe;
   ${ trailing ? 'delete Math.orderProbe;' : '' }
   return [isInteger(7), numbers.orderProbe, typeof W${ trailing ? ', trunc(1.9), math.orderProbe' : '' }];
-`, trailing ? [true, 7, 'function', 1, 8] : [true, 7, 'function'],
-  ['prefix', kind === 'const' ? 'ReferenceError' : 'undefined', ...trailing ? ['function'] : []]]);
+`,
+  trailing ? [true, 7, 'function', 1, 8] : [true, 7, 'function'],
+  ['prefix', kind === 'const' ? 'ReferenceError' : 'undefined', ...trailing ? ['function'] : []],
+]);
 
 for (const kind of ['const', 'let', 'var', 'assign', 'multi']) cases.push([`instance/${ kind }`, `
   const holder = { get list() { effects.push('init'); return [7]; } };
@@ -206,7 +210,10 @@ try {
   for (const [name, body, expected, events = [], prelude = ''] of cases) {
     const source = ` ${ prelude } export const effects = []; export const r = (() => { ${ body } })();`;
     const babel = (await transformAsync(source, {
-      filename: 'input.mjs', configFile: false, babelrc: false, plugins: [[babelPlugin, OPTIONS]],
+      filename: 'input.mjs',
+      configFile: false,
+      babelrc: false,
+      plugins: [[babelPlugin, OPTIONS]],
     })).code;
     const plugin = createUnplugin(OPTIONS);
     const pre = plugin.transform(source, 'input.mjs', 'pre')?.code ?? source;
@@ -214,13 +221,17 @@ try {
     for (const [host, output] of [['native', source], ['babel', babel], ['unplugin', pre], ['pre+post', post]]) {
       for (const lowered of host === 'native' ? [false] : [false, true]) {
         const code = lowered ? (await lower(output, {
-          jsc: { parser: { syntax: 'ecmascript' }, target: 'es2015' }, module: { type: 'es6' },
+          jsc: { parser: { syntax: 'ecmascript' }, target: 'es2015' },
+          module: { type: 'es6' },
         })).code : output;
         const file = path.join(DIR, `case-${ index++ }.mjs`);
         await fs.outputFile(file, code);
         for (const strip of host === 'native' ? [false] : [false, true]) {
-          check(`${ name }/${ host }/${ lowered }/${ strip }`, await runInWorker(file, { strip }),
-            `OK|${ JSON.stringify(expected) }|${ JSON.stringify(events) }`);
+          check(
+            `${ name }/${ host }/${ lowered }/${ strip }`,
+            await runInWorker(file, { strip }),
+            `OK|${ JSON.stringify(expected) }|${ JSON.stringify(events) }`,
+          );
         }
       }
     }

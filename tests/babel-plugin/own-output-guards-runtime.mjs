@@ -65,9 +65,13 @@ try {
         outputs.push(['pre+post', post]);
       }
       const lowered = (await transformAsync(second, {
-        configFile: false, babelrc: false,
-        plugins: [requireBabel.resolve('@babel/plugin-transform-object-rest-spread'),
-          requireBabel.resolve('@babel/plugin-transform-destructuring'), requireBabel.resolve('@babel/plugin-transform-optional-chaining')],
+        configFile: false,
+        babelrc: false,
+        plugins: [
+          requireBabel.resolve('@babel/plugin-transform-object-rest-spread'),
+          requireBabel.resolve('@babel/plugin-transform-destructuring'),
+          requireBabel.resolve('@babel/plugin-transform-optional-chaining'),
+        ],
       })).code;
       outputs.push([`${ host }/lowered`, lowered]);
     }

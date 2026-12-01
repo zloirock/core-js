@@ -46,8 +46,11 @@ async function verifyResult(code, label, expression, expected, ext, strip = fals
       export const r = ${ expression };
       deepEqual(r, ${ JSON.stringify(expected) });
       export const effects = [];`);
-    deepEqual(await runInWorker(probe, { strip, stripGlobals: [], nativeAlias: false }),
-      `OK|${ JSON.stringify(expected) }|[]`, `${ label }: fresh realm`);
+    deepEqual(
+      await runInWorker(probe, { strip, stripGlobals: [], nativeAlias: false }),
+      `OK|${ JSON.stringify(expected) }|[]`,
+      `${ label }: fresh realm`,
+    );
   });
 }
 

@@ -20,11 +20,20 @@ let count = 0;
 const cases = [
   ['wrapped-root-cast', 'return (({ entries, other }) => [typeof entries, typeof other])((globalThis as any).window?.self.Object);', ['function', 'undefined'], true],
   ['wrapped-root-nonnull', 'return (({ entries, other }) => [typeof entries, typeof other])((globalThis!).window?.self.Object);', ['function', 'undefined'], true],
-  ['wrapped-root-satisfies',
-    'return (({ entries, other }) => [typeof entries, typeof other])((globalThis satisfies any).window?.self.Object);', ['function', 'undefined'], true],
+  [
+    'wrapped-root-satisfies',
+    'return (({ entries, other }) => [typeof entries, typeof other])((globalThis satisfies any).window?.self.Object);',
+    ['function', 'undefined'],
+    true,
+  ],
   ['wrapped-root-parens', 'return (({ entries, other }) => [typeof entries, typeof other])((globalThis).window?.self.Object);', ['function', 'undefined']],
-  ['wrapped-root-sequence',
-    'return (({ entries, other }) => [typeof entries, typeof other])((note(), globalThis as any).window?.self.Object);', ['function', 'undefined'], true, ['prefix']],
+  [
+    'wrapped-root-sequence',
+    'return (({ entries, other }) => [typeof entries, typeof other])((note(), globalThis as any).window?.self.Object);',
+    ['function', 'undefined'],
+    true,
+    ['prefix'],
+  ],
   ['alias-dotted', 'const w = globalThis.window; return typeof w.Promise.resolve;', 'function'],
   ['alias-literal', 'const w = globalThis.window; return typeof w["Promise"].resolve;', 'function'],
   ['alias-const', 'const P = "Promise"; const w = globalThis.window; return typeof w[P].resolve;', 'function'],
@@ -55,7 +64,9 @@ async function runCase([name, body, expected, typescript = false, events = [], b
     const outputs = [['native', source]];
     try {
       outputs.push(['babel', (await transformAsync(source, {
-        filename, configFile: false, babelrc: false,
+        filename,
+        configFile: false,
+        babelrc: false,
         parserOpts: { createParenthesizedExpressions: true, plugins: typescript ? ['typescript'] : [] },
         plugins: [[babelPlugin, options]],
       })).code]);
@@ -67,16 +78,24 @@ async function runCase([name, body, expected, typescript = false, events = [], b
       check(`${ name }/${ method }/transform`, error.message, 'no error');
       continue;
     }
-    check(`${ name }/${ method }/import parity`, JSON.stringify([...importSet(outputs[2][1])].sort()),
-      JSON.stringify([...importSet(outputs[1][1])].sort()));
-    check(`${ name }/${ method }/phase imports`, JSON.stringify([...importSet(outputs[3][1])].sort()),
-      JSON.stringify([...importSet(outputs[2][1])].sort()));
+    check(
+      `${ name }/${ method }/import parity`,
+      JSON.stringify([...importSet(outputs[2][1])].sort()),
+      JSON.stringify([...importSet(outputs[1][1])].sort()),
+    );
+    check(
+      `${ name }/${ method }/phase imports`,
+      JSON.stringify([...importSet(outputs[3][1])].sort()),
+      JSON.stringify([...importSet(outputs[2][1])].sort()),
+    );
     checkTruthy(`${ name }/${ method }/polyfill present`, importSet(outputs[1][1]).size > 0);
     for (const [host, printed] of outputs) {
       check(`${ name }/${ method }/${ host }/legacy string spelling`, /[\u2028\u2029]/.test(printed), false);
       // Print, parse, strip types and lower optionals before executing the actual output.
       const { code } = await transformAsync(printed, {
-        filename, configFile: false, babelrc: false,
+        filename,
+        configFile: false,
+        babelrc: false,
         plugins: [
           ...typescript ? [requireBabel.resolve('@babel/plugin-transform-typescript')] : [],
           requireBabel.resolve('@babel/plugin-transform-optional-chaining'),
@@ -95,7 +114,8 @@ try { r = read(); } catch (error) { r = error.name; }`);
         check(`${ name }/${ method }/${ host }/${ present }/full`, await runInWorker(file, { strip: false }), wanted);
         if (host === 'native') continue;
         check(`${ name }/${ method }/${ host }/${ present }/stripped`, await runInWorker(file, {
-          stripGlobals: ['Promise', 'globalThis', 'self'], nativeAlias: false,
+          stripGlobals: ['Promise', 'globalThis', 'self'],
+          nativeAlias: false,
         }), wanted);
       }
     }

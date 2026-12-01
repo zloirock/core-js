@@ -39,8 +39,11 @@ for (const ext of ['vue', 'svelte', 'astro', 'md', 'mdx', 'svx', 'gjs', 'gts']) 
   checkTruthy(`${ ext }/injection`, result?.code.includes('@core-js/pure/'));
 }
 
-checkDeep('loader overrides syntax but preserves filename goal', sourceDialectOf('/app/view.cjs', 'tsx'),
-  { jsx: true, esm: false, lang: 'tsx', parseGoal: 'commonjs' });
+checkDeep(
+  'loader overrides syntax but preserves filename goal',
+  sourceDialectOf('/app/view.cjs', 'tsx'),
+  { jsx: true, esm: false, lang: 'tsx', parseGoal: 'commonjs' },
+);
 check('loader preserves explicit ESM', sourceDialectOf('/app/view.mjs', 'ts').esm, true);
 
 for (const extension of ['mjs', 'cjs']) for (const moduleType of ['javascript/auto', 'javascript/dynamic', 'javascript/esm']) {
@@ -48,8 +51,11 @@ for (const extension of ['mjs', 'cjs']) for (const moduleType of ['javascript/au
   const esm = moduleType === 'javascript/esm';
   const dialect = sourceDialectOf(id, 'tsx', moduleType);
   check(`${ extension }/${ moduleType }/pinned`, dialect.esm, esm);
-  check(`${ extension }/${ moduleType }/goal`, dialect.parseGoal,
-    !esm && (extension === 'cjs' || moduleType === 'javascript/dynamic') ? 'commonjs' : 'module');
+  check(
+    `${ extension }/${ moduleType }/goal`,
+    dialect.parseGoal,
+    !esm && (extension === 'cjs' || moduleType === 'javascript/dynamic') ? 'commonjs' : 'module',
+  );
   const warnings = [];
   const output = createPlugin({ method: 'usage-pure', targets: { ie: 11 } }).transform.call({
     warn(message) { warnings.push(message); },

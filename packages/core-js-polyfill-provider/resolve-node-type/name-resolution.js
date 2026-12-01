@@ -435,7 +435,13 @@ export function createNameResolution({ t, getScopeBinding = () => null }) {
   }
 
   function walkStatementsForDecl({
-    segments, statements, visible = statements, collect, leafMatch = isTypeBearingDeclaration, visited = new Set(), ambient = false,
+    segments,
+    statements,
+    visible = statements,
+    collect,
+    leafMatch = isTypeBearingDeclaration,
+    visited = new Set(),
+    ambient = false,
   }) {
     if (!Array.isArray(statements) || !Array.isArray(segments) || !segments.length) return null;
     // hot path: a single segment - first-match OR collect - resolves through the O(1) per-statement
@@ -467,7 +473,12 @@ export function createNameResolution({ t, getScopeBinding = () => null }) {
         const refSegments = collectQualifiedSegments(decl.moduleReference);
         if (refSegments?.length) {
           const inner = walkStatementsForDecl({
-            segments: [...refSegments, ...rest], statements, collect, leafMatch, visited, ambient,
+            segments: [...refSegments, ...rest],
+            statements,
+            collect,
+            leafMatch,
+            visited,
+            ambient,
           });
           if (inner && !collect) return inner;
         }
@@ -500,7 +511,13 @@ export function createNameResolution({ t, getScopeBinding = () => null }) {
         else if (!isAmbient || named) publicBody = declarations;
       }
       const inner = walkStatementsForDecl({
-        segments: tail, statements: body, visible: publicBody, collect, leafMatch, visited, ambient: isAmbient,
+        segments: tail,
+        statements: body,
+        visible: publicBody,
+        collect,
+        leafMatch,
+        visited,
+        ambient: isAmbient,
       });
       if (inner && !collect) return inner;
     }
@@ -712,7 +729,10 @@ export function createNameResolution({ t, getScopeBinding = () => null }) {
     for (const container of lookupPathContainers(path)) {
       const collect = all ? [] : null;
       const found = walkStatementsForDecl({
-        segments, statements: container.node.body, collect, leafMatch: isTypeBearingDeclaration,
+        segments,
+        statements: container.node.body,
+        collect,
+        leafMatch: isTypeBearingDeclaration,
       });
       // collect mode stops at the first container that HAS the name, mirroring the scope walk:
       // merged siblings live together, and an outer container's must not join them

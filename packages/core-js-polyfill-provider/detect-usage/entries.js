@@ -132,7 +132,13 @@ export function scanEntryLoads(program, { adapter, getCoreJSEntry, isDisabled },
     if (entry === null) continue;
     const local = awaited ? index > end : !!call && index >= end;
     if (!local || awaited || !userRequireAt(node, program)) visit({
-      source, entry, index, node, local, awaited, optional: local && !!call.optional,
+      source,
+      entry,
+      index,
+      node,
+      local,
+      awaited,
+      optional: local && !!call.optional,
     });
   }
 }

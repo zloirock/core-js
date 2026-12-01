@@ -273,7 +273,16 @@ export function createClassObjectMember({
   // `receiverArgs` instantiate the class as its receiver does - an annotation's, where a missing one
   // takes its default as at any use, or the ones `resolveClassContext` reads off a runtime receiver
   function resolveClassMember({
-    classPath, name, isStatic, callPath, receiverArgs, viaThis, viaPrototype, read, unionHints = false, declaredReceiver = false,
+    classPath,
+    name,
+    isStatic,
+    callPath,
+    receiverArgs,
+    viaThis,
+    viaPrototype,
+    read,
+    unionHints = false,
+    declaredReceiver = false,
   }) {
     const classSubst = buildSubstMap(classPath.node.typeParameters?.params, receiverArgs, classPath.scope);
     const found = findClassMember({ classPath, name, isStatic, classSubst, viaPrototype, read });
@@ -282,8 +291,14 @@ export function createClassObjectMember({
     // off a merged declaration is just as unsound under a subclass override as off the class body
     if (viaThisShadowBail({ classPath, name, isStatic, viaThis, foundNode: found?.member.node ?? null })) return null;
     // Private members bind their lexical brand and cannot dispatch to an override.
-    if (found) return resolveClassMemberNode(found.member, callPath, found.subst, unionHints, !viaThis && !callPath,
-      (declaredReceiver || viaThis) && !isPrivateMemberNode(found.member.node));
+    if (found) return resolveClassMemberNode(
+      found.member,
+      callPath,
+      found.subst,
+      unionHints,
+      !viaThis && !callPath,
+      (declaredReceiver || viaThis) && !isPrivateMemberNode(found.member.node),
+    );
     if (unionHints) return null;
     if (!classPath.node.id?.name) return null;
     // static lookup miss: try TS declaration-merging fallback. when `namespace Foo { export
@@ -306,7 +321,8 @@ export function createClassObjectMember({
     // identity-keyed memo handed an unstable key is a broken contract whatever its traffic.
     // the class's own `id` is the parse node, so it is both the spelling and the intern key
     const members = getTypeMembers({
-      objectType: internedTypeRef(classPath.node.id, receiverArgs ?? null), scope: classPath.scope,
+      objectType: internedTypeRef(classPath.node.id, receiverArgs ?? null),
+      scope: classPath.scope,
     });
     return resolveMemberFromMembers({ members, name, scope: classPath.scope, callPath });
   }
@@ -334,8 +350,7 @@ export function createClassObjectMember({
     // to be discriminated by the arguments, or a divergent set folded, exactly as elsewhere
     const overloads = findOverloadsForName?.(segments, scope) ?? [];
     if (overloads.length >= 2) {
-      return foldOverloadReturns(overloads, p => p.node.params,
-        p => resolveReturnType(p, callPath), p => p.node.returnType, callPath);
+      return foldOverloadReturns(overloads, p => p.node.params, p => resolveReturnType(p, callPath), p => p.node.returnType, callPath);
     }
     const found = findNamespacedFunctionPath(segments, scope);
     if (!found) return undefined;
@@ -368,7 +383,10 @@ export function createClassObjectMember({
       // an export would be declared under, so without one there is nothing to look up at any hop
       if (!findNamespacedFunctionPath || !classPath.node.id?.name) return null;
       const own = namespaceExportReturn({
-        hostName: classPath.node.id.name, scope: classPath.scope, name, callPath,
+        hostName: classPath.node.id.name,
+        scope: classPath.scope,
+        name,
+        callPath,
       });
       if (own !== undefined) return own;
       const seen = visited ?? new Set();

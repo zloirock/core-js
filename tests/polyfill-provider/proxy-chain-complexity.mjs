@@ -1,12 +1,18 @@
 import { createBabelAdapter } from '../../packages/core-js-babel-plugin/internals/detect-usage.js';
 import { createEstreeAdapter } from '../../packages/core-js-unplugin/internals/detect-usage.js';
 import {
-  buildNestedParamSynthPlan, decidingFallbackLeft, flattenFallbackBranches,
+  buildNestedParamSynthPlan,
+  decidingFallbackLeft,
+  flattenFallbackBranches,
 } from '../../packages/core-js-polyfill-provider/detect-usage/destructure.js';
 import { realmSelectingHostCollapses, resolveObjectName } from '../../packages/core-js-polyfill-provider/detect-usage/resolve.js';
 import { createUsageHandlerCore } from '../../packages/core-js-polyfill-provider/detect-usage/visitors.js';
 import {
-  findNearestVarScopeOwner, memberChainKeys, memberKeyNamesReducer, runtimeChainRoot, withTraversalCaches,
+  findNearestVarScopeOwner,
+  memberChainKeys,
+  memberKeyNamesReducer,
+  runtimeChainRoot,
+  withTraversalCaches,
 } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
 import { adapters, createChecker } from './harness.mjs';
 
@@ -26,7 +32,11 @@ for (const parser of adapters) for (const depth of [8, 64, 128, 256]) {
   const adapter = detectionAdapter(parser);
   const proxySegments = new WeakMap();
   for (const path of paths) check(`${ label }/receiver ${ path.node.property.name }`, resolveObjectName({
-    objectNode: path.node, scope: path.scope, adapter, path, proxySegments,
+    objectNode: path.node,
+    scope: path.scope,
+    adapter,
+    path,
+    proxySegments,
   }), path.node.property.name);
   checkTruthy(`${ label }/linear proxy resolution`, counter.reads > 0 && counter.reads <= 12 * paths.length, `${ counter.reads } edge reads`);
 
@@ -64,7 +74,10 @@ for (const parser of adapters) for (const depth of [64, 128, 256]) {
   const counter = countReads(paths.map(path => path.node), 'object');
   let claims = 0;
   const core = createUsageHandlerCore({
-    adapter: detectionAdapter(parser), method: 'usage-global', resolvePure: servedEverywhere, onUsage() { claims++; },
+    adapter: detectionAdapter(parser),
+    method: 'usage-global',
+    resolvePure: servedEverywhere,
+    onUsage() { claims++; },
   });
   withTraversalCaches(true, () => {
     for (const path of paths) core.emitMemberUsage(path);
@@ -136,8 +149,11 @@ for (const parser of adapters) {
     const effectful = parser.parseAndScope('(tick(), globalThis).self.Array.from([]);');
     core.reset();
     core.emitMemberUsage(parser.pickPath(effectful, 'MemberExpression'));
-    checkDeep(`${ parser.name }/${ method }/receiver effects for substitution`,
-      (metas.at(-1).sideEffects ?? []).map(effect => effect.callee?.name), method === 'usage-pure' ? ['tick'] : []);
+    checkDeep(
+      `${ parser.name }/${ method }/receiver effects for substitution`,
+      (metas.at(-1).sideEffects ?? []).map(effect => effect.callee?.name),
+      method === 'usage-pure' ? ['tick'] : [],
+    );
   }
 
   // Root-only queries must not inspect keys; keyed queries retain root-first order and
@@ -148,8 +164,11 @@ for (const parser of adapters) {
   checkDeep(`${ parser.name }/key order`, chain.keys, ['first', null, 'last']);
   check(`${ parser.name }/same root`, runtimeChainRoot(expr), chain.root);
   const sequence = parser.parseAndScope('(effect(), source).first.last;');
-  check(`${ parser.name }/sequence is a root`, runtimeChainRoot(parser.pickPath(sequence, 'ExpressionStatement').node.expression).type,
-    'SequenceExpression');
+  check(
+    `${ parser.name }/sequence is a root`,
+    runtimeChainRoot(parser.pickPath(sequence, 'ExpressionStatement').node.expression).type,
+    'SequenceExpression',
+  );
 }
 
 // A presence test reads its operand without deciding or walking the selections below it: aliases each
@@ -177,8 +196,11 @@ for (const parser of adapters) for (const depth of [8, 16]) for (const [shape, l
   const adapter = detectionAdapter(parser, 'usage-pure', { isEntryAvailable: () => true });
   const counter = countLookups(adapter);
   const label = `${ parser.name }/decided ${ shape }/${ depth }`;
-  check(`${ label }/the first level decides`,
-    resolveObjectName({ objectNode: first.node.object, scope: first.scope, adapter, path: first }), 'Promise');
+  check(
+    `${ label }/the first level decides`,
+    resolveObjectName({ objectNode: first.node.object, scope: first.scope, adapter, path: first }),
+    'Promise',
+  );
   counter.lookups = 0;
   resolveObjectName({ objectNode: last.node.object, scope: last.scope, adapter, path: last });
   checkTruthy(`${ label }/linear lookups`, counter.lookups > 0 && counter.lookups <= 4 * depth, `${ counter.lookups } lookups`);
@@ -413,7 +435,9 @@ for (const parser of adapters) for (const depth of [16, 32]) {
   const selections = parser.collectPaths(program, 'LogicalExpression');
   const counter = countReads(selections.map(path => path.node), 'left');
   const core = createUsageHandlerCore({
-    adapter: detectionAdapter(parser), method: 'usage-global', onUsage() { /* claims are not counted */ },
+    adapter: detectionAdapter(parser),
+    method: 'usage-global',
+    onUsage() { /* claims are not counted */ },
   });
   const dead = withTraversalCaches(true, () => selections.map(path => core.deadBranchOf(path)));
   const label = `${ parser.name }/selection of plain rights/${ depth }`;

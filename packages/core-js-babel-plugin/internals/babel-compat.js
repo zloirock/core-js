@@ -350,8 +350,14 @@ export function cloneReceiverForEmit({ t, collapse, node, path, types = null }) 
     if (cur.type === 'AssignmentExpression' && cur.operator === '=') spine.add(cur);
     // the carrier slots by name - a sequence hands on its LAST expression, and a blind property
     // sweep skips it (the tail lives in an array) exactly where the value flows
-    for (const child of [cur.expression, cur.right, cur.consequent, cur.alternate, cur.left,
-      Array.isArray(cur.expressions) ? cur.expressions.at(-1) : null]) {
+    for (const child of [
+      cur.expression,
+      cur.right,
+      cur.consequent,
+      cur.alternate,
+      cur.left,
+      Array.isArray(cur.expressions) ? cur.expressions.at(-1) : null,
+    ]) {
       if (child && typeof child === 'object' && handsValueOn(cur, child)) descend(child);
     }
   })(node);
@@ -491,8 +497,17 @@ function swapProbeRunBase(endPath, swapNode, basePureId, markRenderedPlanTail) {
 // IDENTIFIER root is not this: its own visitor substitutes the root and the hop drive owns
 // the rest
 function collapseClaimlessCallRootedNav({
-  endPath, adapter, resolvePureGlobalEntry, resolvePurePrototypeEntry, injectPureGlobal, collapseNav, withSideEffects,
-  collapseKeptValue, markRenderedPlanTail, renderFold, meta: claimMeta,
+  endPath,
+  adapter,
+  resolvePureGlobalEntry,
+  resolvePurePrototypeEntry,
+  injectPureGlobal,
+  collapseNav,
+  withSideEffects,
+  collapseKeptValue,
+  markRenderedPlanTail,
+  renderFold,
+  meta: claimMeta,
 }) {
   if (!adapter || !endPath?.scope || !injectPureGlobal || !resolvePureGlobalEntry) return false;
   // a MEMBER consumer only - the same callback also fires for a destructure property, whose node
@@ -538,8 +553,12 @@ function collapseClaimlessCallRootedNav({
       // only slot left for it - without the re-emit channel the swap would drop it
       if (plan.droppedSe.length && !withSideEffects) return false;
       const base = injectPureGlobal(plan.basePure.entry, plan.basePure.hintName);
-      return swapProbeRunBase(endPath, plan.swapNode,
-        plan.droppedSe.length ? withSideEffects(base, plan.droppedSe) : base, markRenderedPlanTail);
+      return swapProbeRunBase(
+        endPath,
+        plan.swapNode,
+        plan.droppedSe.length ? withSideEffects(base, plan.droppedSe) : base,
+        markRenderedPlanTail,
+      );
     }
     case 'leaf-fold':
     case 'fold-whole':
@@ -612,12 +631,13 @@ export default function (t, {
   function prepareMemoReceiver(node, ctx) {
     if (!resolvePureGlobalEntry || !injectPureGlobal) return node;
     return prepareReceiverValue(node, ctx && {
-      ...ctx, resolvePure: ({ name }) => resolvePureGlobalEntry(name, ctx.path),
+      ...ctx,
+      resolvePure: ({ name }) => resolvePureGlobalEntry(name, ctx.path),
     }, {
-      prepareProbe: probe => cloneWithSubstitutedProxyRoot(probe, ctx.path,
-        { t, resolvePureGlobalEntry, injectPureGlobal }),
+      prepareProbe: probe => cloneWithSubstitutedProxyRoot(probe, ctx.path, { t, resolvePureGlobalEntry, injectPureGlobal }),
       renderKeptTail: plan => estreeToBabel(renderKeptSequenceTail(plan, {
-        injectImport: (entry, hintName) => injectPureGlobal(entry, hintName).name, embed: hostSlot,
+        injectImport: (entry, hintName) => injectPureGlobal(entry, hintName).name,
+        embed: hostSlot,
       })),
       renderNav: plan => renderNavCollapseAst(plan, injectPureGlobal(plan.leafPure.entry, plan.leafPure.hintName)),
     });
@@ -790,8 +810,7 @@ export default function (t, {
       const gp = p.parentPath;
       if (gp?.isCallExpression() && isHelperCall(gp.node, p.node)) {
         if (throwingExtractions.has(gp.node)) return null;
-        return [gp, t.callExpression(t.cloneNode(gp.node.callee),
-          [t.assignmentExpression('=', t.cloneNode(p.node.left), body)]), 'helper'];
+        return [gp, t.callExpression(t.cloneNode(gp.node.callee), [t.assignmentExpression('=', t.cloneNode(p.node.left), body)]), 'helper'];
       }
       // memo assign leading a plugin-built SE wrap (`(_ref = <member>, keySE, helper(_ref))`):
       // the whole sequence lifts - its key SE legally moves into the guard's non-null branch
@@ -973,8 +992,15 @@ export default function (t, {
   // shape expresses the source - the caller owns what happens then, and its plain arm spells the
   // claim behind a throw probe, so a stand-down here never costs the polyfill
   function emitGuardedClaim({
-    path, replacePath, id, sideEffects, receiverEffectCount, guardObject,
-    substituteGlobal = null, proxyRootClaim = false, probe = null,
+    path,
+    replacePath,
+    id,
+    sideEffects,
+    receiverEffectCount,
+    guardObject,
+    substituteGlobal = null,
+    proxyRootClaim = false,
+    probe = null,
   }) {
     if (!guardObject || !resolvePureGlobalEntry || !getAdapter?.()) return false;
     // a kept chain-assign VALUE with collapsible pony hops spells through the shared plan
@@ -987,7 +1013,11 @@ export default function (t, {
     // test, while a bare root can carry its effects before the guard.
     const probeObject = probe?.source ?? guardObject;
     const claimSe = probe ? { leading: probe.prefix, migrated: probe.keySe ?? [] } : migratableClaimSe({
-      sideEffects, receiverEffectCount, rootNode: probeObject, end: nodeSpan(path.node)?.end, node: path.node,
+      sideEffects,
+      receiverEffectCount,
+      rootNode: probeObject,
+      end: nodeSpan(path.node)?.end,
+      node: path.node,
     });
     if (!claimSe) return false;
     const { leading: leadingSe, migrated: migratedSe } = claimSe;
@@ -1066,16 +1096,23 @@ export default function (t, {
     // a `delete` the climbed tail runs on into is an act on a member the source names: absorbed
     // into the alternate the member is evaluated and deleted from nothing, so the whole operator
     // takes the guard, and the leading effects run ahead of it, where the source ran them
-    const deleteHost = deleteOverOpenContinuation(target.node, target.parentPath,
-      node => !!node.extra?.parenthesized || node === target.node && isWrappedInParens(target));
+    const deleteHost = deleteOverOpenContinuation(
+      target.node,
+      target.parentPath,
+      node => !!node.extra?.parenthesized || node === target.node && isWrappedInParens(target),
+    );
     if (deleteHost) {
       target.replaceWith(claimBody);
       deleteHost.replaceWith(withSideEffects(estreeToBabel(renderDeleteShortCircuitGuard(
-        nullFirstGuardTest(test, { embed: hostSlot }), hostSlot(deleteHost.node.argument))), leadingSe));
+        nullFirstGuardTest(test, { embed: hostSlot }),
+        hostSlot(deleteHost.node.argument),
+      )), leadingSe));
       return true;
     }
     const claimResult = estreeToBabel(renderShortCircuitGuard(
-      nullFirstGuardTest(test, { embed: hostSlot }), hostSlot(claimBody)));
+      nullFirstGuardTest(test, { embed: hostSlot }),
+      hostSlot(claimBody),
+    ));
     markParenTerminatedIfWrapped(target, claimResult);
     // effects the source wrote AHEAD of the guarded root run before the test, so they wrap the
     // whole claim rather than riding in either of its branches
@@ -1094,7 +1131,9 @@ export default function (t, {
     // the SHAPE spelling of the canon (`x == null` for an identifier-like check, `null == (_ref = x)`
     // otherwise); the nav-guard channels take the literal-first form through `nullFirstGuardTest` instead
     return estreeToBabel(renderShortCircuitGuard(
-      composeNullGuardTest(guardChecks(check), { embed: hostSlot }), hostSlot(result)));
+      composeNullGuardTest(guardChecks(check), { embed: hostSlot }),
+      hostSlot(result),
+    ));
   }
 
   // Apply the shared call with Babel source slots and memo provenance. Registration remains
@@ -1270,8 +1309,7 @@ export default function (t, {
   // untouched; a nav buried in a call root owes one, and the original is already marked handled
   // channels holding a PATH pass it (the resolve context is rebuilt from it); the plan's own
   // render passes the context the plan resolved with
-  function navGuardTestNode(node, anchorPath, plan = null,
-    { detached = false, reenter = false } = {}) {
+  function navGuardTestNode(node, anchorPath, plan = null, { detached = false, reenter = false } = {}) {
     // the member chain of a test this emit spelled ITSELF: `keptNavHopClaimSuppressed` answers for
     // these, so a claim cannot collapse the render to its leaf ponyfill and erase the read the guard
     // exists to reproduce. identifier substitution inside stays live - that is what re-entry is for
@@ -1300,7 +1338,9 @@ export default function (t, {
       const source = claimProbeSourceSlot(node, resolvePure, ctx);
       if (source.root) return markGuardTestRendered(estreeToBabel(renderNavGuardTest({ source }, {
         injectImport: (entry, hintName) => injectPureGlobal(entry, hintName).name,
-        cloneHost: item => t.cloneWithoutRetiring(item), embed: hostSlot, own: item => item,
+        cloneHost: item => t.cloneWithoutRetiring(item),
+        embed: hostSlot,
+        own: item => item,
       })));
     }
     // This source still owes its sealed-read probe and backed hops. Let the claim
@@ -1359,7 +1399,9 @@ export default function (t, {
     if (testPlan.source) for (const node of testPlan.source.served) renderedGuardTests.add(node);
     const test = renderNavGuardTest(testPlan, {
       injectImport: (entry, hintName) => injectPureGlobal(entry, hintName).name,
-      cloneHost: source => t.cloneWithoutRetiring(source), embed: hostSlot, own: source => source,
+      cloneHost: source => t.cloneWithoutRetiring(source),
+      embed: hostSlot,
+      own: source => source,
     });
     return estreeToBabel(renderShortCircuitGuard(nullFirstGuardTest(test), hostSlot(value)));
   }
@@ -1429,9 +1471,14 @@ export default function (t, {
     // render reading the store - a guard test, an instance receiver, the destructure lift - froze
     // the raw spelling it was handed, a native `self` read off the ponyfill root
     const plan = planProvenNavGuardCollapse({
-      rootNode, scope: anchorPath.scope, adapter, path: anchorPath,
+      rootNode,
+      scope: anchorPath.scope,
+      adapter,
+      path: anchorPath,
       resolvePure: ({ name }) => resolvePureGlobalEntry(name, anchorPath),
-      allowSequenceRoot: true, storedValueSequenceTail: true, descendSequenceTail: true,
+      allowSequenceRoot: true,
+      storedValueSequenceTail: true,
+      descendSequenceTail: true,
     });
     if (!plan?.topAssign) return;
     // a stored nav that cannot SHORT-CIRCUIT is the proxy global it navigates, so the value slot takes
@@ -1627,7 +1674,9 @@ export default function (t, {
     // the shared canon returns the owning ASSIGNMENT for the stored case - the caller renders
     // the kept value in place through it
     return storedNavHopClaimSuppressed(path, {
-      scope: path.scope, adapter, resolvePure: ({ name }) => resolvePureGlobalEntry(name, path),
+      scope: path.scope,
+      adapter,
+      resolvePure: ({ name }) => resolvePureGlobalEntry(name, path),
     });
   }
 
@@ -1725,11 +1774,17 @@ export default function (t, {
     // ... and a `?.` a MUTATING consumer keeps IS that short-circuit, whatever the value canon
     // answers for the probe below it: what a fold drops there is the branch deciding whether the
     // act lands, not a value (the shared exception)
-    if (!mutationGuardKeepingHop(memberPath.node, ({ name }) => resolvePureGlobalEntry(name, memberPath),
-      { scope: memberPath.scope, adapter, path: memberPath })
-      && !navValueCanShortCircuit(memberPath.node, ({ name }) => resolvePureGlobalEntry(name, memberPath),
+    if (!mutationGuardKeepingHop(
+      memberPath.node,
+      ({ name }) => resolvePureGlobalEntry(name, memberPath),
+      { scope: memberPath.scope, adapter, path: memberPath },
+    )
+      && !navValueCanShortCircuit(
+        memberPath.node,
+        ({ name }) => resolvePureGlobalEntry(name, memberPath),
         { scope: memberPath.scope, adapter, path: memberPath },
-        { throughChainAssign: true, observableRead: navObserved })) return false;
+        { throughChainAssign: true, observableRead: navObserved },
+      )) return false;
     if (nestedOptionalClaim(memberPath.node, {
       path: memberPath,
       scope: memberPath.scope,
@@ -1754,9 +1809,15 @@ export default function (t, {
       // without it the family the claim routes stand down FOR could not render its own shape, and
       // the run rode raw off a substituted root (`(c++, globalThis).window?.self.X`)
       const plan = planProvenNavGuardCollapse({
-        rootNode: navNode, scope: memberPath.scope, adapter, path: memberPath,
-        resolvePure: ({ name }) => resolvePureGlobalEntry(name, memberPath), allowUndefinableRoot: true,
-        allowSequenceRoot: true, descendSequenceTail: true, throughKeptAssign: true,
+        rootNode: navNode,
+        scope: memberPath.scope,
+        adapter,
+        path: memberPath,
+        resolvePure: ({ name }) => resolvePureGlobalEntry(name, memberPath),
+        allowUndefinableRoot: true,
+        allowSequenceRoot: true,
+        descendSequenceTail: true,
+        throughKeptAssign: true,
       });
       return plan && !plan.topAssign && navPlanNeedsGuard(plan) ? plan : null;
     }
@@ -1817,14 +1878,19 @@ export default function (t, {
       // no `foreign` step here: this emitter re-queues what it pulls, so a claim inside the
       // tail still gets its own rewrite
       const planStep = createGuardTailPlanner({
-        alwaysDefined: plan.hops.length === plan.collapseIdx + 1, navCollapse: true,
+        alwaysDefined: plan.hops.length === plan.collapseIdx + 1,
+        navCollapse: true,
       });
       const steps = [];
       for (const path of paths) {
         const isCall = path.isOptionalCallExpression() || path.isCallExpression();
         const realmHop = !isCall && foldableRealmHop(path.node, { adapter, resolvePure: plan.resolvePure });
         const step = planStep({
-          optional: !!path.node.optional, isCall, realmHop, computed: !!path.node.computed, property: path.node.property,
+          optional: !!path.node.optional,
+          isCall,
+          realmHop,
+          computed: !!path.node.computed,
+          property: path.node.property,
         });
         if (!step) break;
         steps.push({ ...step, isCall });
@@ -1885,8 +1951,10 @@ export default function (t, {
         // the landing SWAPS inside the run here - this caller holds no slot to mint a whole run
         // into, so a node that is not the run itself reports a landing it never made
         if (!plan) {
-          return !foldableRealmHop(unwrapRuntimeExpr(target.node.object),
-            { adapter, resolvePure: ({ name }) => resolvePureGlobalEntry(name, memberPath) })
+          return !foldableRealmHop(
+            unwrapRuntimeExpr(target.node.object),
+            { adapter, resolvePure: ({ name }) => resolvePureGlobalEntry(name, memberPath) },
+          )
             && landRunHere(target.node, memberPath) === target.node;
         }
         break;
@@ -1907,8 +1975,12 @@ export default function (t, {
         case 'sealed-probe': {
           const probe = renderClaimProbeNode(route.probe);
           mintedEffectNodes.add(probe);
-          navSlotPath(target).replaceWith(withSideEffects(navPlanValueAst(t, plan,
-            injectPureGlobal(pure.entry, pure.hintName), renderedPlanTails), [probe]));
+          navSlotPath(target).replaceWith(withSideEffects(navPlanValueAst(
+            t,
+            plan,
+            injectPureGlobal(pure.entry, pure.hintName),
+            renderedPlanTails,
+          ), [probe]));
           if (route.defined && target.node.optional) target.node.optional = false;
           return true;
         }
@@ -1921,7 +1993,9 @@ export default function (t, {
     // from the claim verdict - the plan's own hops carry no probe for it
     if (plan.rootUndefinable) {
       rendered = estreeToBabel(renderShortCircuitGuard(
-        nullFirstGuardTest(t.cloneNode(plan.rootAssign ?? plan.rootId), { embed: hostSlot }), hostSlot(rendered)));
+        nullFirstGuardTest(t.cloneNode(plan.rootAssign ?? plan.rootId), { embed: hostSlot }),
+        hostSlot(rendered),
+      ));
     }
     // Nested guards own their source prefixes. Only the separate root guard above still
     // needs the sequence prefix outside its value render, ahead of every landing below.
@@ -1967,7 +2041,8 @@ export default function (t, {
   function renderClaimProbeNode(decision) {
     return estreeToBabel(renderClaimProbe(decision, {
       injectImport: (entry, hintName) => injectPureGlobal(entry, hintName).name,
-      cloneHost: source => t.cloneWithoutRetiring(source), embed: hostSlot,
+      cloneHost: source => t.cloneWithoutRetiring(source),
+      embed: hostSlot,
     }));
   }
 
@@ -1976,8 +2051,11 @@ export default function (t, {
   function probedNavGuardValueNode(rootNode, anchorPath) {
     const adapter = getAdapter?.();
     if (!adapter || !anchorPath?.scope || !resolvePureGlobalEntry || !injectPureGlobal) return null;
-    const decision = probedNavGuardValuePlan(rootNode, ({ name }) => resolvePureGlobalEntry(name, anchorPath),
-      { scope: anchorPath.scope, adapter, path: anchorPath });
+    const decision = probedNavGuardValuePlan(
+      rootNode,
+      ({ name }) => resolvePureGlobalEntry(name, anchorPath),
+      { scope: anchorPath.scope, adapter, path: anchorPath },
+    );
     if (!decision) return null;
     // A raw leaf becomes a value reference, so the host's grammar check still applies.
     const leaf = decision.leafPlan;
@@ -1992,8 +2070,12 @@ export default function (t, {
   function prepareDestructureProbe(source, anchorPath, options) {
     const adapter = getAdapter?.();
     if (!adapter || !anchorPath?.scope || !resolvePureGlobalEntry || !injectPureGlobal) return null;
-    const decision = destructureProbePlan(source, ({ name }) => resolvePureGlobalEntry(name, anchorPath),
-      { scope: anchorPath.scope, adapter, path: anchorPath }, options);
+    const decision = destructureProbePlan(
+      source,
+      ({ name }) => resolvePureGlobalEntry(name, anchorPath),
+      { scope: anchorPath.scope, adapter, path: anchorPath },
+      options,
+    );
     if (!decision) return null;
     // The next property can remove the prefix or leave a residual. Delay import
     // registration and render until full consumption actually needs this read.
@@ -2012,7 +2094,8 @@ export default function (t, {
   function renderResolvedStaticClaimNode(product) {
     const node = estreeToBabel(renderResolvedStaticClaim(product, {
       injectImport: (entry, hintName) => injectPureGlobal(entry, hintName).name,
-      cloneHost: source => t.cloneWithoutRetiring(source), embed: hostSlot,
+      cloneHost: source => t.cloneWithoutRetiring(source),
+      embed: hostSlot,
     }));
     if (product.kind === 'replace' && node.type === 'SequenceExpression') pluginSeqWraps.add(node);
     return node;
@@ -2138,8 +2221,13 @@ export default function (t, {
 
   // Land the shared root-memo decision in native slots, then re-enter the held hops.
   function memoizeProxyNavRoot(navNode, scope, ownerNode, anchorPath = null) {
-    const ctx = { scope, adapter: getAdapter?.(), path: anchorPath, injectorState: getInjector(),
-      resolvePure: resolvePureGlobalEntry && (({ name }) => resolvePureGlobalEntry(name, anchorPath)) };
+    const ctx = {
+      scope,
+      adapter: getAdapter?.(),
+      path: anchorPath,
+      injectorState: getInjector(),
+      resolvePure: resolvePureGlobalEntry && (({ name }) => resolvePureGlobalEntry(name, anchorPath)),
+    };
     const plan = planGuardRootMemo(navNode, ctx);
     if (!plan) return null;
     const [check, ref] = memoize(plan.source, scope, ownerNode, false, anchorPath && ctx);
@@ -2243,16 +2331,19 @@ export default function (t, {
       // receiver-independently and its test is the only reader of the kept store, so the store
       // spells the guarded value - the shape the other leg renders inside its probe-test clone. a
       // hop deeper below the claim is read on the live tree and keeps the value form (both legs)
-      collapseKeptNavValueNode(chainStart.node[key], chainStart,
-        { immediate: true, observed: true });
+      collapseKeptNavValueNode(chainStart.node[key], chainStart, { immediate: true, observed: true });
       const memoType = pathType(chainStart.get(key));
       check = rewriteOptionalMethodCall(chainStart, key, path.scope, memoType, skipOptional);
       if (check === null) check = memoizeProxyNavRoot(chainStart.node[key], path.scope, chainStart.node, chainStart);
       if (check === null) {
         let ref;
         const rootNode = chainStart.node[key];
-        const ctx = { scope: path.scope, adapter: getAdapter?.(), path,
-          resolvePure: resolvePureGlobalEntry && (({ name }) => resolvePureGlobalEntry(name, path)) };
+        const ctx = {
+          scope: path.scope,
+          adapter: getAdapter?.(),
+          path,
+          resolvePure: resolvePureGlobalEntry && (({ name }) => resolvePureGlobalEntry(name, path)),
+        };
         const surface = key === 'object' && chainStart !== path && optionalSurfaceLanding(chainStart.node, ctx);
         const composedCheck = composeNavGuardCheck(chainStart, key, path, memoType, ctx, surface);
         if (composedCheck) return [composedCheck, node.object];
@@ -2343,11 +2434,16 @@ export default function (t, {
     // `?.` re-hung off the guard's value would take a dispatch yielding `undefined` for the
     // short-circuit (`delete a?.at(-1).j.k` must throw on an empty `a`). the replacement's own seal is
     // the one recorded off the node it replaced
-    const deleteHost = deleteOverOpenContinuation(wrapPath.node, wrapPath.parentPath,
-      node => !!node.extra?.parenthesized || (sealed && node === result));
+    const deleteHost = deleteOverOpenContinuation(
+      wrapPath.node,
+      wrapPath.parentPath,
+      node => !!node.extra?.parenthesized || (sealed && node === result),
+    );
     if (deleteHost) {
       deleteHost.replaceWith(estreeToBabel(renderDeleteShortCircuitGuard(
-        composeNullGuardTest(guardChecks(check), { embed: hostSlot }), hostSlot(deleteHost.node.argument))));
+        composeNullGuardTest(guardChecks(check), { embed: hostSlot }),
+        hostSlot(deleteHost.node.argument),
+      )));
       return;
     }
     wrapPath.replaceWith(wrapConditional(check, wrapPath.node));
@@ -2392,8 +2488,17 @@ export default function (t, {
   // the receiver. memoize the receiver and prepend its assignment to the SE list so it evaluates
   // first (native order). returns `[receiverNode, sideEffects]` - the receiver ref to emit and the
   // reordered SE list. no-op for optional (receiver already memoized in the guard) / SE-free receivers
-  function hoistReceiverSE(object, sideEffects, check, scope, seMode,
-    receiverEffectCount = 0, anchorHostPath = null, receiverReads = 2, firstReceiver = object) {
+  function hoistReceiverSE(
+    object,
+    sideEffects,
+    check,
+    scope,
+    seMode,
+    receiverEffectCount = 0,
+    anchorHostPath = null,
+    receiverReads = 2,
+    firstReceiver = object,
+  ) {
     const ctx = sideEffects?.length && anchorHostPath ? {
       scope,
       path: anchorHostPath,
@@ -2444,8 +2549,7 @@ export default function (t, {
   // `suppress` (optional - the receiver-SE stays in extractCheck's null-guard memoize, so
   // prepending it too would double-eval). shared by `replaceInstanceLike` + `replaceCallWithSimple`
   function applyReceiverSeMode(path, sideEffects, receiverEffectCount) {
-    const seMode = classifyReceiverSE(path.node.object,
-      path.node.optional || path.isOptionalMemberExpression(), sideEffects);
+    const seMode = classifyReceiverSE(path.node.object, path.node.optional || path.isOptionalMemberExpression(), sideEffects);
     if (seMode === 'peel') {
       const peeled = peelReceiverSequenceTail(path.node.object);
       if (peeled !== path.node.object) path.node.object = peeled;
@@ -2498,12 +2602,18 @@ export default function (t, {
     // Prepare the value this member tests before capture; optional links below a
     // plain member retain their own split and are prepared after that extraction.
     if (path.node.optional) path.node.object = prepareDispatchReceiver(receiverSource, {
-      scope: path.scope, path, adapter: getAdapter?.(), injectorState: getInjector(),
+      scope: path.scope,
+      path,
+      adapter: getAdapter?.(),
+      injectorState: getInjector(),
     });
     const { seMode, effectiveSE } = applyReceiverSeMode(path, sideEffects, receiverEffectCount);
     const { callerPath, parent, isCall, isParenLookupOnly } = classifyCallerContext(path);
-    const [check, extracted] = extractCheck(path, skipOptional,
-      (effectiveSE?.length ?? 0) > (seMode === 'suppress' ? 0 : receiverEffectCount));
+    const [check, extracted] = extractCheck(
+      path,
+      skipOptional,
+      (effectiveSE?.length ?? 0) > (seMode === 'suppress' ? 0 : receiverEffectCount),
+    );
     // the unplugin emitter drops redundant proxy hops INSIDE its receiver render; this leg memoizes the
     // receiver raw and would keep them (`_ref.self.foo` - a native `self` read where its ponyfill
     // is the point). the whole receiver cannot collapse while its `?.` is live, but once the guard
@@ -2519,7 +2629,12 @@ export default function (t, {
     if (isParenLookupOnly) {
       // The sealed lookup guards its receiver/key work; arguments remain outside it.
       callerPath.parentPath.replaceWith(buildMethodCall({
-        id, object, scope: path.scope, args: parent.arguments, anchorNode: path.node, anchorPath: path,
+        id,
+        object,
+        scope: path.scope,
+        args: parent.arguments,
+        anchorNode: path.node,
+        anchorPath: path,
         sourceReceiver: receiverSource,
         sideEffects: effectiveSE?.filter(effect => !subtreeContainsNode(receiverSource, effect)),
         lookupGuard: composeNullGuardTest(guardChecks(check), { embed: hostSlot }),
@@ -2571,15 +2686,31 @@ export default function (t, {
       callerPath.parentPath.replaceWith(t.callExpression(id, [t.cloneNode(path.node.object)]));
       return;
     }
-    const [check, object] = extractCheck(path, skipOptional,
-      (effectiveSE?.length ?? 0) > (seMode === 'suppress' ? 0 : receiverEffectCount));
-    const [recvNode, hoistedSE] = hoistReceiverSE(object, effectiveSE, check, path.scope,
-      seMode, receiverEffectCount, path, 1, receiverSource);
+    const [check, object] = extractCheck(
+      path,
+      skipOptional,
+      (effectiveSE?.length ?? 0) > (seMode === 'suppress' ? 0 : receiverEffectCount),
+    );
+    const [recvNode, hoistedSE] = hoistReceiverSE(
+      object,
+      effectiveSE,
+      check,
+      path.scope,
+      seMode,
+      receiverEffectCount,
+      path,
+      1,
+      receiverSource,
+    );
     if (isParenLookupOnly) {
       // Keep the native guard's checks: an inner optional tests its root, not the
       // receiver reached past it. The shared renderer guards that receiver and key.
-      const built = renderMethodLookup(hostSlot(id), cloneHost(recvNode), hoistedSE?.map(cloneHost),
-        composeNullGuardTest(guardChecks(check), { embed: hostSlot }));
+      const built = renderMethodLookup(
+        hostSlot(id),
+        cloneHost(recvNode),
+        hoistedSE?.map(cloneHost),
+        composeNullGuardTest(guardChecks(check), { embed: hostSlot }),
+      );
       callerPath.parentPath.replaceWith(estreeToBabel(built));
       return;
     }
@@ -2588,7 +2719,11 @@ export default function (t, {
       // wrap with the caller's accumulated side effects (e.g. computed-key SE from
       // detect-usage) so they don't drop when the original call is fully replaced
       result: withSideEffects(t.callExpression(id, [cloneReceiverForEmit({
-        t, collapse: collapseKeptNavValueNode, node: recvNode, path, types: resolvedType,
+        t,
+        collapse: collapseKeptNavValueNode,
+        node: recvNode,
+        path,
+        types: resolvedType,
       })]), hoistedSE),
       check,
     });
@@ -2613,8 +2748,19 @@ export default function (t, {
   // ends the emit at the member itself, with no arguments to fold and no `.call` receiver.
   // The optional call product and result capture come from the provider. This binding
   // splices source continuations, retains their types and lands the guard on the live path.
-  function replaceInstanceChainCombined(outerPath, outerId, { innerCallee, innerCalleePath, innerArgs, innerId,
-    chainStartNode, hasHops, sideEffects, outerIsCall = true, chainStartType, outerReturnType = null, skipOptional = null }) {
+  function replaceInstanceChainCombined(outerPath, outerId, {
+    innerCallee,
+    innerCalleePath,
+    innerArgs,
+    innerId,
+    chainStartNode,
+    hasHops,
+    sideEffects,
+    outerIsCall = true,
+    chainStartType,
+    outerReturnType = null,
+    skipOptional = null,
+  }) {
     const callerPath = peelParenAndTSSlotPath(outerPath);
     // a GET tail has no call to fold: the emit ends at the member itself, and the outer dispatch
     // is the bare helper read (`_at(recv)`) instead of `_at(recv).call(recv, args)`
@@ -2638,8 +2784,11 @@ export default function (t, {
       ? guardChecks(extractCheck(innerCalleePath, skipOptional)[0]) : [];
     const receiverNode = prepareMemoReceiver(collapsedSplitReceiver(innerCallee.object, linkChecks, outerPath), receiverCtx);
     const decision = planOptionalMethodCall({
-      callee: innerCallee, receiver: receiverNode, call: chainStartNode,
-      continuation: hasHops ? null : outerPath.node, ctx: receiverCtx,
+      callee: innerCallee,
+      receiver: receiverNode,
+      call: chainStartNode,
+      continuation: hasHops ? null : outerPath.node,
+      ctx: receiverCtx,
     });
     const product = renderOptionalMethodCall(decision, {
       callee: innerCallee,
@@ -2729,8 +2878,10 @@ export default function (t, {
     // re-test the guarded value inside the operand
     const deleteHost = deleteOverOpenContinuation(tipPath.node, tipPath.parentPath);
     if (deleteHost && isMemberAccessNode(unwrapRuntimeExpr(deleteHost.node.argument))) {
-      deleteHost.replaceWith(estreeToBabel(renderDeleteShortCircuitGuard(hostSlot(testOr),
-        hostSlot(spliceChainInner(deleteHost.node.argument, tipPath.node, alternate)))));
+      deleteHost.replaceWith(estreeToBabel(renderDeleteShortCircuitGuard(
+        hostSlot(testOr),
+        hostSlot(spliceChainInner(deleteHost.node.argument, tipPath.node, alternate)),
+      )));
       return;
     }
     const conditional = estreeToBabel(renderShortCircuitGuard(hostSlot(testOr), hostSlot(alternate)));
@@ -2753,20 +2904,28 @@ export default function (t, {
     collapseKeptNavValueNode,
     keptNavHopClaimSuppressed,
     isRenderedPlanTail: node => renderedPlanTails.has(node),
-    collapseClaimlessCallRootedNav: (endPath, meta) => collapseClaimlessCallRootedNav({ endPath, meta, adapter: getAdapter?.(),
-      resolvePureGlobalEntry, resolvePurePrototypeEntry, injectPureGlobal,
-      collapseNav: collapseShortCircuitNavInPlace, withSideEffects,
+    collapseClaimlessCallRootedNav: (endPath, meta) => collapseClaimlessCallRootedNav({
+      endPath,
+      meta,
+      adapter: getAdapter?.(),
+      resolvePureGlobalEntry,
+      resolvePurePrototypeEntry,
+      injectPureGlobal,
+      collapseNav: collapseShortCircuitNavInPlace,
+      withSideEffects,
       renderFold: plan => {
         const rendered = estreeToBabel(renderDeclinedNavigation(plan, {
           injectImport: (entry, hintName) => injectPureGlobal(entry, hintName).name,
-          embed: hostSlot, cloneHost: node => t.cloneNode(node, true),
+          embed: hostSlot,
+          cloneHost: node => t.cloneNode(node, true),
           carryEffect: node => mintedEffectNodes.has(node) ? node : t.cloneWithoutRetiring(node),
         }));
         if (plan.effects.length) pluginSeqWraps.add(rendered);
         return rendered;
       },
       collapseKeptValue: (stored, path) => collapseKeptNavValueNode(stored, path, { immediate: true }),
-      markRenderedPlanTail: node => renderedPlanTails.add(node) }),
+      markRenderedPlanTail: node => renderedPlanTails.add(node),
+    }),
     collapseShortCircuitNavInPlace,
     probedNavGuardValueNode,
     destructureProbeNode,

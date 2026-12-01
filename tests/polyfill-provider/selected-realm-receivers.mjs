@@ -22,8 +22,11 @@ for (const parser of adapters) for (const assignment of [false, true]) {
   const before = JSON.stringify(host.node);
   for (const disabled of [false, true, false]) {
     adapter.isOptedOut = node => node === host.node && disabled;
-    check(`${ parser.name }/${ assignment }/host opt-out ${ disabled }`, realmSelectingHostCollapses(host.node, ctx).length,
-      disabled ? 0 : 1);
+    check(
+      `${ parser.name }/${ assignment }/host opt-out ${ disabled }`,
+      realmSelectingHostCollapses(host.node, ctx).length,
+      disabled ? 0 : 1,
+    );
     check(`${ parser.name }/${ assignment }/source stays intact`, JSON.stringify(host.node), before);
   }
 }
@@ -53,8 +56,13 @@ const rows = [
   ['self conditional binding', 'items', null, 'var items = flag ? items : [1, 2, 3];'],
   ['mutual OR bindings', 'items', null, 'var items = other || [1, 2, 3]; var other = items;'],
   ['circular function binding', 'items', null, 'const items = getItems(); function getItems() { return items || []; }'],
-  ['self guard shadows realm alias', 'realm', null,
-    'const { globalThis: realm } = globalThis; function inspect(Legacy) { var realm = realm || Legacy;', '}'],
+  [
+    'self guard shadows realm alias',
+    'realm',
+    null,
+    'const { globalThis: realm } = globalThis; function inspect(Legacy) { var realm = realm || Legacy;',
+    '}',
+  ],
 ];
 let checked = 0;
 for (const parser of adapters) for (const method of ['usage-global', 'usage-pure']) {
@@ -64,7 +72,10 @@ for (const parser of adapters) for (const method of ['usage-global', 'usage-pure
     const declaration = parser.pickPath(program, 'VariableDeclarator', path => path.node.id.name === 'result');
     const usage = declaration.get('init');
     check(`${ parser.name }: ${ method }: ${ name }`, resolveObjectName({
-      objectNode: usage.node.object, scope: usage.scope, adapter, path: usage,
+      objectNode: usage.node.object,
+      scope: usage.scope,
+      adapter,
+      path: usage,
     }), expected);
     checked++;
   }
@@ -115,8 +126,13 @@ for (const parser of adapters) for (const [name, expression, expected, parameter
     return meta.kind === 'global' && meta.name === excluded ? null : resolve(meta);
   }
   const meta = handleMemberExpressionNode({
-    node: usage.node, path: usage, scope: usage.scope, adapter, resolvePure,
-    handledObjects: new WeakSet(), suppressProxyGlobals: new WeakSet(),
+    node: usage.node,
+    path: usage,
+    scope: usage.scope,
+    adapter,
+    resolvePure,
+    handledObjects: new WeakSet(),
+    suppressProxyGlobals: new WeakSet(),
   });
   check(`${ parser.name }: ${ name }: candidate`, meta?.captureGuardReceiver ? meta.guardedAliasHint : null, expected);
   if (expected) {
@@ -221,8 +237,11 @@ for (const parser of adapters) for (const [prefix, suffix] of [
     ? createBabelAdapter({ method: 'usage-pure', getPackages: () => ['pony'] })
     : createEstreeAdapter({ method: 'usage-pure', getPackages: () => ['pony'] });
   const tests = { isPureImportSource: s => s === specifier, isOwnPassBinding: () => false };
-  check(`${ parser.name }: minted key census: ${ prefix }${ suffix }/${ binder }: ${ name }`,
-    funnel === 'nav' ? ownEmittedNavClaim(path.node, path, tests, adapter) : ownEmittedPatternClaim(path, tests, adapter), expected);
+  check(
+    `${ parser.name }: minted key census: ${ prefix }${ suffix }/${ binder }: ${ name }`,
+    funnel === 'nav' ? ownEmittedNavClaim(path.node, path, tests, adapter) : ownEmittedPatternClaim(path, tests, adapter),
+    expected,
+  );
 }
 
 // The program source index does not grant ownership to a local shadow or a changed require.
@@ -275,8 +294,16 @@ for (const parser of adapters) for (const [name, source, expected] of [
   const adapter = parser.name === 'babel' ? createBabelAdapter({ method: 'usage-pure' }) : createEstreeAdapter({ method: 'usage-pure' });
   const tests = { isPureImportSource: s => s.startsWith('@core-js/pure/'), isOwnPassBinding: () => false };
   check(`${ parser.name }: captured guard: ${ name }`, ownEmittedNavClaim(path.node, path, tests, adapter), expected);
-  if (expected) check(`${ parser.name }: captured guard: ${ name }: current import`, ownEmittedNavClaim(path.node, path,
-    { ...tests, isOwnPassBinding: () => true }, adapter), false);
+  if (expected) check(
+    `${ parser.name }: captured guard: ${ name }: current import`,
+    ownEmittedNavClaim(
+      path.node,
+      path,
+      { ...tests, isOwnPassBinding: () => true },
+      adapter,
+    ),
+    false,
+  );
 }
 
 // The same prior realm guard settles its native static read, while an arbitrary
@@ -307,8 +334,11 @@ for (const parser of adapters) for (const [name, source, key, hint, expected] of
   const tests = { isPureImportSource: s => s.startsWith('@core-js/pure/'), isOwnPassBinding: () => false };
   check(`${ parser.name }: rendered guard domain: ${ name }: placement`, meta?.placement, 'prototype');
   check(`${ parser.name }: rendered guard domain: ${ name }: static hint`, meta?.guardedAliasHint, hint);
-  check(`${ parser.name }: rendered guard domain: ${ name }: ownership`,
-    ownEmittedNavClaim(path.node, path, tests, adapter, meta), expected);
+  check(
+    `${ parser.name }: rendered guard domain: ${ name }: ownership`,
+    ownEmittedNavClaim(path.node, path, tests, adapter, meta),
+    expected,
+  );
 }
 
 // A real pre/post handoff retains the emission map while the post source census
@@ -333,8 +363,11 @@ for (const parser of adapters) for (const [name, minted, priorSource, priorName,
   const injector = new ImportInjectorState({ pkg: '@core-js/pure', mode: 'actual' });
   if (minted) injector.pureImports.set('actual/self', '_self');
   if (priorSource) injector.registerUserPureImport(priorSource, priorName);
-  check(`${ parser.name }: captured guard source ownership: ${ name }`,
-    ownEmittedNavClaim(path.node, path, ownOutputTests(injector), adapter), expected);
+  check(
+    `${ parser.name }: captured guard source ownership: ${ name }`,
+    ownEmittedNavClaim(path.node, path, ownOutputTests(injector), adapter),
+    expected,
+  );
 }
 
 // Import provenance follows a retained receiver default across body-entry capture. It is an
@@ -485,11 +518,17 @@ for (const parser of adapters) for (const [name, code, expected] of [
 ]) for (const current of [false, true]) {
   const program = parser.parseAndScope(`import At from '@core-js/pure/actual/instance/at';
     import Realm from '@core-js/pure/actual/global-this'; import PureMap from '@core-js/pure/actual/map'; ${ code }`);
-  const prop = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property',
-    path => path.parentPath.node.type === 'ObjectPattern' && path.node.value?.name === 'out');
+  const prop = parser.pickPath(
+    program,
+    parser.name === 'babel' ? 'ObjectProperty' : 'Property',
+    path => path.parentPath.node.type === 'ObjectPattern' && path.node.value?.name === 'out',
+  );
   const tests = { isPureImportSource: source => source.startsWith('@core-js/pure/'), isOwnPassBinding: () => current };
-  check(`${ parser.name }: data-slot dispatch ownership/${ name }/current ${ current }`,
-    ownEmittedPatternClaim(prop, tests), expected && !current);
+  check(
+    `${ parser.name }: data-slot dispatch ownership/${ name }/current ${ current }`,
+    ownEmittedPatternClaim(prop, tests),
+    expected && !current,
+  );
 }
 
 for (const parser of adapters) {

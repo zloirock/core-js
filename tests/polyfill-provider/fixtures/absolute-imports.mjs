@@ -16,8 +16,10 @@ import { transformBabel, transformUnplugin } from '../../transpiler-differential
 const project = process.cwd();
 const pkg = join(project, 'node_modules', 'entry-test');
 const requireFromProject = createRequire(join(project, 'input.cjs'));
-assert.throws(() => resolveImportPath('entry-test', 'actual/array/of', true, 'require'),
-  ({ cause }) => cause?.code === 'ERR_PACKAGE_PATH_NOT_EXPORTED');
+assert.throws(
+  () => resolveImportPath('entry-test', 'actual/array/of', true, 'require'),
+  ({ cause }) => cause?.code === 'ERR_PACKAGE_PATH_NOT_EXPORTED',
+);
 
 const requireBabel = createRequire(import.meta.url);
 const babel = requireBabel('@babel/core');
@@ -29,7 +31,9 @@ for (const [kind, config] of Object.entries({
   preset: { passPerPreset: true, presets: [() => ({ plugins: [corejs, commonjs] })] },
 })) {
   const { code } = await babel.transformAsync('const require = () => 99; export const r = [Array.from([]), require()];', {
-    filename: join(project, 'input.mjs'), configFile: false, babelrc: false,
+    filename: join(project, 'input.mjs'),
+    configFile: false,
+    babelrc: false,
     ...config,
   });
   const out = join(project, `lowered-${ kind }.cjs`);
@@ -113,13 +117,14 @@ for (const [host, transform] of [['babel', transformBabel], ['unplugin', transfo
       const code = await transform(`${ source } export default [prior(), Array.from([])];`, { ...opts, absoluteImports });
       const output = join(project, `${ host }-mixed-${ style }-${ absoluteImports }.mjs`);
       await writeFile(output, prelude + code);
-      assert.deepEqual((await import(pathToFileURL(output))).default,
-        [esm ? 23 : 17, esm ? 17 : 23]);
+      assert.deepEqual((await import(pathToFileURL(output))).default, [esm ? 23 : 17, esm ? 17 : 23]);
     }
     const loads = esm ? `require('${ side }'); require('${ relative }');` : `import '${ side }'; import '${ relative }';`;
     for (const use of [false, true]) {
-      const code = await transform(`${ loads } export default ${ use ? '[4].at(0)' : '4' };`,
-        { ...opts, method: 'usage-global', absoluteImports: false });
+      const code = await transform(
+        `${ loads } export default ${ use ? '[4].at(0)' : '4' };`,
+        { ...opts, method: 'usage-global', absoluteImports: false },
+      );
       const output = join(project, `${ host }-effects-${ style }-${ use }.mjs`);
       await writeFile(output, prelude + code);
       const run = 'globalThis.loads = []; const { default: value } = await import(process.argv[1]); console.log(JSON.stringify([value, loads]));';
@@ -151,8 +156,7 @@ for (const [host, transform] of [['babel', transformBabel], ['unplugin', transfo
   await writeFile(receiverFile, receiver);
   assert.equal((await import(pathToFileURL(receiverFile))).default, 81);
   const foreign = `${ mod }#${ host }`;
-  const code = await transform(`import ${ JSON.stringify(foreign) }; export default [1].at(0);`,
-    { ...options, method: 'usage-global' });
+  const code = await transform(`import ${ JSON.stringify(foreign) }; export default [1].at(0);`, { ...options, method: 'usage-global' });
   assert.ok(code.includes(JSON.stringify(foreign)), code);
   assert.ok(code.includes(JSON.stringify(mod)), code);
   const output = join(project, `${ host }-side-effect.mjs`);
@@ -177,7 +181,11 @@ for (const method of ['usage-pure', 'usage-global']) {
   for (const previous of [target, foreign]) {
     const source = `import ${ pure ? 'prior from ' : '' }${ JSON.stringify(previous) }; export default ${ use };`;
     const babelResult = await babel.transformAsync(source, {
-      filename: file, babelrc: false, configFile: false, caller: { name: 'esbuild' }, plugins: [[babelPlugin, opts]],
+      filename: file,
+      babelrc: false,
+      configFile: false,
+      caller: { name: 'esbuild' },
+      plugins: [[babelPlugin, opts]],
     });
     const unpluginResult = createUnplugin({ ...opts, bundler: 'esbuild' }).transform(source, file)?.code ?? source;
     for (const code of [babelResult.code, unpluginResult]) {

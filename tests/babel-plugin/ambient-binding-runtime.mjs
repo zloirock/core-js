@@ -13,29 +13,68 @@ const requireBabel = process.env.BABEL_REQUIRE_FROM
 const { transformAsync } = requireBabel('@babel/core');
 const { check, finish } = createChecker('ambient-binding-runtime');
 const rows = [
-  ...['declare var Map: any;', 'type Map = number;', 'opaque type Map = number;', 'interface Map {}',
-    'declare type Map = number;', 'declare opaque type Map: number;', 'declare interface Map {}',
+  ...[
+    'declare var Map: any;',
+    'type Map = number;',
+    'opaque type Map = number;',
+    'interface Map {}',
+    'declare type Map = number;',
+    'declare opaque type Map: number;',
+    'declare interface Map {}',
   ].map(declaration => [declaration, 'flow', declaration, 'new Map([[1, 2]]).size', 1]),
   ['ambient root', 'flow', 'declare var globalThis: any;', 'typeof globalThis.Array.from', 'function'],
   ['exported ambient', 'flow', 'declare export var Promise: any;', 'typeof Promise.resolve', 'function'],
-  ['function implementation', 'flow', 'declare function structuredClone(v: any): any; function structuredClone(v) { return "user"; }',
-    'structuredClone({ a: 1 })', 'user'],
-  ['overloaded constructor', 'flow', 'declare function Map(v: string): void; declare function Map(v: number): void; function Map() { this.user = true; }',
-    'new Map().user', true],
-  ['module type and value', 'flow', 'declare module "m" { declare type Map = number; } const Map = function () { this.user = true; };',
-    'new Map().user', true],
-  ['import and const', 'typescript', 'import type { default as Map } from "@core-js/pure/actual/map"; const Map = class { user = true; };',
-    'new Map().user', true],
-  ['inline import and function', 'typescript',
+  [
+    'function implementation',
+    'flow',
+    'declare function structuredClone(v: any): any; function structuredClone(v) { return "user"; }',
+    'structuredClone({ a: 1 })',
+    'user',
+  ],
+  [
+    'overloaded constructor',
+    'flow',
+    'declare function Map(v: string): void; declare function Map(v: number): void; function Map() { this.user = true; }',
+    'new Map().user',
+    true,
+  ],
+  [
+    'module type and value',
+    'flow',
+    'declare module "m" { declare type Map = number; } const Map = function () { this.user = true; };',
+    'new Map().user',
+    true,
+  ],
+  [
+    'import and const',
+    'typescript',
+    'import type { default as Map } from "@core-js/pure/actual/map"; const Map = class { user = true; };',
+    'new Map().user',
+    true,
+  ],
+  [
+    'inline import and function',
+    'typescript',
     'import { type default as structuredClone } from "@core-js/pure/actual/structured-clone"; function structuredClone() { return "user"; }',
-    'structuredClone()', 'user'],
+    'structuredClone()',
+    'user',
+  ],
   ['import and empty var', 'typescript', 'import type { default as Map } from "@core-js/pure/actual/map"; var Map;', 'typeof Map', 'undefined'],
   ['ambient class and function', 'typescript', 'declare class Map {} function Map() { this.user = true; }', 'new Map().user', true],
-  ['import and realm value', 'typescript',
+  [
+    'import and realm value',
+    'typescript',
     'import type { default as globalThis } from "@core-js/pure/actual/global-this"; const globalThis = { Array: { from: () => 19 } };',
-    'globalThis.Array.from()', 19],
-  ['ambient realm and runtime function', 'flow', 'declare function globalThis(): void; function globalThis() {} globalThis.Array = { from: () => 23 };',
-    'globalThis.Array.from()', 23],
+    'globalThis.Array.from()',
+    19,
+  ],
+  [
+    'ambient realm and runtime function',
+    'flow',
+    'declare function globalThis(): void; function globalThis() {} globalThis.Array = { from: () => 23 };',
+    'globalThis.Array.from()',
+    23,
+  ],
 ];
 
 function eraseFlow() {
@@ -86,8 +125,11 @@ try {
       const file = path.join(directory, `case-${ index++ }.mjs`);
       await fs.writeFile(file, code);
       for (const strip of host === 'native' ? [false] : [false, true]) {
-        check(`${ name }/${ host }/${ strip ? 'stripped' : 'full' }`, await runInWorker(file, { strip }),
-          `OK|${ JSON.stringify(expected) }|[]`);
+        check(
+          `${ name }/${ host }/${ strip ? 'stripped' : 'full' }`,
+          await runInWorker(file, { strip }),
+          `OK|${ JSON.stringify(expected) }|[]`,
+        );
       }
     }
   }

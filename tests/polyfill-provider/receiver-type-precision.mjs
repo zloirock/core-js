@@ -34,8 +34,15 @@ for (const [expression, key, family] of [
 ]) runBoth(expression, expression, (parser, program, label) => {
   const path = parser.pickPath(program, 'MemberExpression', item => item.node.property.name === key);
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-global' });
-  const meta = handleMemberExpressionNode({ node: path.node, scope: path.scope, path, adapter,
-    handledObjects: new WeakSet(), resolveMeta: () => null, isEntryAvailable: () => true });
+  const meta = handleMemberExpressionNode({
+    node: path.node,
+    scope: path.scope,
+    path,
+    adapter,
+    handledObjects: new WeakSet(),
+    resolveMeta: () => null,
+    isEntryAvailable: () => true,
+  });
   checkDeep(`${ label }/member`, [meta?.kind, meta?.placement, meta?.key], ['property', 'prototype', key]);
   check(`${ label }/receiver`, toHint(parser.makeResolver().resolvePropertyObjectType(path)), family);
 });
@@ -44,8 +51,14 @@ for (const [expression, sourced] of [['(Symbol?.iterator) in obj', true], ['"Sym
   runBoth(expression, expression, (parser, program, label) => {
     const path = parser.pickPath(program, 'BinaryExpression');
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-global' });
-    const meta = handleBinaryIn({ node: path.node, scope: path.scope, path, adapter, handledObjects: new WeakSet(),
-      isEntryAvailable: () => true });
+    const meta = handleBinaryIn({
+      node: path.node,
+      scope: path.scope,
+      path,
+      adapter,
+      handledObjects: new WeakSet(),
+      isEntryAvailable: () => true,
+    });
     checkDeep(label, meta && [meta.kind, meta.key, meta.symbolSourced], sourced ? ['in', 'Symbol.iterator', true] : null);
   });
 }
@@ -123,10 +136,16 @@ const cases = [
   ['a fresh enum on each call', 'function read() { enum E { A } const result = E[0]; Reflect.set(E, 0, [7]); }', 'string'],
   ['a write to an undeclared reverse slot may hit a setter', 'enum E { A } Reflect.set(E, 97, [7]); const result = E[97];', null],
   ['read the alias before a write', 'namespace N { export enum E { A } } const { E: saved } = N; const result = saved[0];', 'string'],
-  ['a runtime TS import alias exposes its enum',
-    'namespace N { export enum E { A } } import Saved = N.E; Reflect.set(Saved, 0, [7]); const result = N.E[0];', null],
-  ['the alias in a TS assertion does not escape',
-    'enum E { A } const saved = E; Reflect.set((saved as typeof saved)!, 0, [7]); const result = E[0];', 'Array'],
+  [
+    'a runtime TS import alias exposes its enum',
+    'namespace N { export enum E { A } } import Saved = N.E; Reflect.set(Saved, 0, [7]); const result = N.E[0];',
+    null,
+  ],
+  [
+    'the alias in a TS assertion does not escape',
+    'enum E { A } const saved = E; Reflect.set((saved as typeof saved)!, 0, [7]); const result = E[0];',
+    'Array',
+  ],
   ['read the written alias', 'enum E { A } const saved = E; Reflect.set(saved, 0, [7]); const result = saved[0];', 'Array'],
   ['namespace enum alias alone', 'namespace N { export enum E { A } } const { E: saved } = N; const result = N.E[0];', 'string'],
   ['namespace enum alias write', 'namespace N { export enum E { A } } const { E: saved } = N; Reflect.set(saved, 0, [7]); const result = N.E[0];', 'Array'],
@@ -200,43 +219,71 @@ for (const [label, source, expected, hints] of [
   ['default receiver assertion', 'function read({ includes: at } = foreign as string) {} read();', [true, 'string'], ['string']],
   ['inner default receiver assertion', 'function read({ row: { includes: at } = foreign as string }) {} read({});', [true, 'string'], ['string']],
   ['nested receiver assertions', '(({ includes: at }) => at)((foreign! as unknown) as string);', [true, 'string'], ['string']],
-  ['open string default annotation',
+  [
+    'open string default annotation',
     'declare const foreign: unknown; export function read({ includes: at } = foreign as string) {}',
-    [true, 'string'], ['string']],
-  ['open array default annotation',
+    [true, 'string'],
+    ['string'],
+  ],
+  [
+    'open array default annotation',
     'declare const foreign: unknown; export function read({ includes: at } = foreign as number[]) {}',
-    [false, 'Array'], ['array']],
-  ['nested open default annotation',
+    [false, 'Array'],
+    ['array'],
+  ],
+  [
+    'nested open default annotation',
     'declare const foreign: unknown; type Box = { row: string }; '
       + 'export function read({ row: { includes: at } } = foreign as Box) {}',
-    [true, 'string'], ['string']],
-  ['open union default remains unknown',
+    [true, 'string'],
+    ['string'],
+  ],
+  [
+    'open union default remains unknown',
     'declare const foreign: unknown; export function read({ includes: at } = foreign as string | number[]) {}',
-    null, null],
-  ['open any default remains unknown',
+    null,
+    null,
+  ],
+  [
+    'open any default remains unknown',
     'declare const foreign: unknown; export function read({ includes: at } = foreign as any) {}',
-    null, null],
-  ['explicit pattern annotation wins',
+    null,
+    null,
+  ],
+  [
+    'explicit pattern annotation wins',
     'declare const foreign: unknown; export function read({ includes: at }: string = foreign as any) {}',
-    [true, 'string'], null],
+    [true, 'string'],
+    null,
+  ],
   // `as any` deliberately admits a runtime value outside the inferred string parameter type.
-  ['supplied Array overrides default source annotation',
+  [
+    'supplied Array overrides default source annotation',
     'declare const foreign: unknown; function read({ includes: at } = foreign as string) {} read([1] as any);',
-    [false, 'Array'], ['array']],
-  ['runtime default and supplied annotation remain distinct arms',
+    [false, 'Array'],
+    ['array'],
+  ],
+  [
+    'runtime default and supplied annotation remain distinct arms',
     'export function read({ includes: at } = [1] as unknown as string) {}',
-    null, ['array', 'string']],
+    null,
+    ['array', 'string'],
+  ],
   // Deliberate double assertions do not erase a runtime union already proved by the value arms.
-  ['runtime branch default and supplied annotation remain distinct arms',
+  [
+    'runtime branch default and supplied annotation remain distinct arms',
     'export function read({ toString: at } = (flag ? Object : {}) as unknown as string) {}',
-    null, ['function', 'object', 'string']],
-  ['caller annotation resolves in caller scope',
+    null,
+    ['function', 'object', 'string'],
+  ],
+  [
+    'caller annotation resolves in caller scope',
     'declare const foreign: unknown; type Receiver = string; '
       + '(({ includes: at }) => { type Receiver = number[]; return at; })(foreign as Receiver);',
-    [true, 'string'], ['string']],
-  ['plain open runtime default stays unknown',
-    'export function read({ includes: at } = [1]) {}',
-    null, null],
+    [true, 'string'],
+    ['string'],
+  ],
+  ['plain open runtime default stays unknown', 'export function read({ includes: at } = [1]) {}', null, null],
   ['asserted array literal', '(({ includes: at }) => at)([1] as unknown as string);', [false, 'Array'], ['array']],
   ['asserted string literal', '(({ includes: at }) => at)("ab" as unknown as number[]);', [true, 'string'], ['string']],
   [
@@ -318,7 +365,8 @@ for (const [label, source, expected, hints] of [
     ? [...resolver.resolvePropertyUnionHints(property)].sort().join(',') : null, hints?.join(',') ?? null);
 });
 
-runBoth('a shadowed arguments binding is not an arguments object',
+runBoth(
+  'a shadowed arguments binding is not an arguments object',
   'function read(arguments, { at }) { return arguments.length; } read(other, [1]);',
   (adapter, program, name) => {
     const property = adapter.pickPath(program, 'ObjectProperty', p => p.node.value?.name === 'at')
@@ -326,14 +374,19 @@ runBoth('a shadowed arguments binding is not an arguments object',
     const resolver = adapter.makeResolver();
     check(`${ name } receiver`, resolver.resolvePropertyObjectType(property), null);
     check(`${ name } hints`, resolver.resolvePropertyUnionHints(property), null);
-  }, undefined, 'script');
+  },
+  undefined,
+  'script',
+);
 
 // Sibling receiver facts share one source observation census, before caller mirrors.
 // Otherwise each parameter rescans the whole function and a wide list becomes quadratic.
-runBoth('argument observations are shared by sibling parameters',
+runBoth(
+  'argument observations are shared by sibling parameters',
   `(function (${ Array.from({ length: 24 }, (_, i) => `{ at: value${ i } }`).join(', ') }) {
     return arguments.length;
-  })(${ Array.from({ length: 24 }, () => '[1]').join(', ') });`, (adapter, program, name) => {
+  })(${ Array.from({ length: 24 }, () => '[1]').join(', ') });`,
+  (adapter, program, name) => {
     const observation = adapter.pickPath(program, 'Identifier', p => p.node.name === 'arguments').node;
     const properties = adapter.collectPaths(program, adapter.name === 'babel' ? 'ObjectProperty' : 'Property');
     const resolver = adapter.makeResolver();
@@ -342,10 +395,14 @@ runBoth('argument observations are shared by sibling parameters',
       configurable: true,
       get() { reads++; return 'arguments'; },
     });
-    for (const property of properties) check(`${ name }/${ property.node.value.name }`,
-      resolver.resolvePropertyObjectType(property)?.constructor, 'Array');
+    for (const property of properties) check(
+      `${ name }/${ property.node.value.name }`,
+      resolver.resolvePropertyObjectType(property)?.constructor,
+      'Array',
+    );
     check(`${ name } one observation census`, reads > 0 && reads < 12, true);
-  });
+  },
+);
 
 // The same source facts reach the dependency decision. A constructor is a Function value,
 // and the plain fallback does not authorize a RegExp patch; a real or unknown arm still does.
@@ -357,8 +414,7 @@ for (const [label, source, expected] of [
 ]) runBoth(`parameter union dependencies/${ label }`, source, (adapter, program, name) => {
   const property = adapter.pickPath(program, adapter.name === 'babel' ? 'ObjectProperty' : 'Property');
   const typeResolvers = adapter.makeResolver();
-  const env = { typeResolvers,
-    astPredicates: { isMemberLike: () => false, isSpreadElement: () => false } };
+  const env = { typeResolvers, astPredicates: { isMemberLike: () => false, isSpreadElement: () => false } };
   for (const method of ['usage-global', 'usage-pure']) {
     const { resolver } = createPolyfillResolver({ method, version: '4.0', targets: { ie: 11 } }, env);
     const meta = { kind: 'property', key: 'toString' };
@@ -367,34 +423,43 @@ for (const [label, source, expected] of [
   }
 });
 
-runBoth('parameter union retains source hints after caller mirrors',
-  '(({ toString }) => toString)(flag ? Object : {});', (adapter, program, name) => {
+runBoth(
+  'parameter union retains source hints after caller mirrors',
+  '(({ toString }) => toString)(flag ? Object : {});',
+  (adapter, program, name) => {
     const property = adapter.pickPath(program, adapter.name === 'babel' ? 'ObjectProperty' : 'Property');
     const call = adapter.pickPath(program, 'CallExpression');
     const resolver = adapter.makeResolver();
     check(`${ name } scalar is a union`, resolver.resolvePropertyObjectType(property), null);
     call.node.arguments[0] = { type: 'ObjectExpression', properties: [] };
     check(`${ name } source families`, [...resolver.resolvePropertyUnionHints(property) ?? []].sort().join(','), 'function,object');
-  });
+  },
+);
 
-runBoth('parameter receivers retain source facts after caller mirrors',
-  'function read([{ at }, { includes }]) {} read([[1], "ab"]);', (adapter, program, name) => {
+runBoth(
+  'parameter receivers retain source facts after caller mirrors',
+  'function read([{ at }, { includes }]) {} read([[1], "ab"]);',
+  (adapter, program, name) => {
     const propertyType = adapter.name === 'babel' ? 'ObjectProperty' : 'Property';
     const properties = adapter.collectPaths(program, propertyType, p => p.parentPath.node.type === 'ObjectPattern');
     const call = adapter.pickPath(program, 'CallExpression');
     const resolver = adapter.makeResolver();
     check(`${ name } first source receiver`, resolver.resolvePropertyObjectType(properties[0])?.constructor, 'Array');
     call.node.arguments[0] = { type: 'ArrayExpression', elements: [
-      { type: 'ObjectExpression', properties: [] }, { type: 'ObjectExpression', properties: [] },
+      { type: 'ObjectExpression', properties: [] },
+      { type: 'ObjectExpression', properties: [] },
     ] };
     const second = resolver.resolvePropertyObjectType(properties[1]);
     check(`${ name } sibling source primitive`, second?.primitive, true);
     check(`${ name } sibling source family`, second?.type, 'string');
     check(`${ name } sibling source union`, [...resolver.resolvePropertyUnionHints(properties[1]) ?? []].join(','), 'string');
-  });
+  },
+);
 
-runBoth('separate parameter receivers retain source facts after caller mirrors',
-  'function read({ at }, { includes }) {} read([1], "ab");', (adapter, program, name) => {
+runBoth(
+  'separate parameter receivers retain source facts after caller mirrors',
+  'function read({ at }, { includes }) {} read([1], "ab");',
+  (adapter, program, name) => {
     const propertyType = adapter.name === 'babel' ? 'ObjectProperty' : 'Property';
     const properties = adapter.collectPaths(program, propertyType, p => p.parentPath.node.type === 'ObjectPattern');
     const call = adapter.pickPath(program, 'CallExpression');
@@ -404,7 +469,8 @@ runBoth('separate parameter receivers retain source facts after caller mirrors',
     const second = resolver.resolvePropertyObjectType(properties[1]);
     check(`${ name } sibling primitive`, second?.primitive, true);
     check(`${ name } sibling family`, second?.type, 'string');
-  });
+  },
+);
 
 // Caller entry lookup adapts the path-based census to the injector's positional, lazy
 // binding lookup. A user-named Reflect.apply alias serves its own binding, including
@@ -412,8 +478,10 @@ runBoth('separate parameter receivers retain source facts after caller mirrors',
 for (const [label, invoke, expected] of [
   ['serving invoker', 'invoke(read, null, [[1]]);', 'Array'],
   ['shadowed invoker', 'function run(invoke) { invoke(read, null, [[1]]); } run(custom);', null],
-]) runBoth(`parameter receiver entry callback/${ label }`,
-  `const invoke = Reflect.apply; function read({ at }) {} ${ invoke }`, (adapter, program, name) => {
+]) runBoth(
+  `parameter receiver entry callback/${ label }`,
+  `const invoke = Reflect.apply; function read({ at }) {} ${ invoke }`,
+  (adapter, program, name) => {
     const call = adapter.pickPath(program, 'CallExpression', path => path.node.callee?.name === 'invoke');
     const binding = program.scope.getBinding('invoke');
     const injector = new ImportInjectorState({ mode: 'actual', pkg: '@core-js/pure', importStyle: 'import' });
@@ -427,7 +495,8 @@ for (const [label, invoke, expected] of [
     check(`${ name } receiver primitive`, type?.primitive ?? null, expected ? false : null);
     check(`${ name } receiver family`, type?.constructor ?? null, expected);
     check(`${ name } invoker binding is caller scoped`, call.scope.getBinding('invoke')?.path.node === binding.path.node, expected !== null);
-  });
+  },
+);
 
 for (const [label, source, object, key] of [
   ['mutated invoker', 'function read({ at }) {} read.call(null, [1]);', 'Function.prototype', 'call'],
@@ -482,7 +551,8 @@ for (const [label, source, expected] of [
   check(name, type ? type.primitive ? type.type : type.constructor : null, expected);
 });
 
-runBoth('ordinary member reads skip scoped enum lookup',
+runBoth(
+  'ordinary member reads skip scoped enum lookup',
   Array.from({ length: 64 }, (unused, index) => `function f${ index }(value) { return value.at; }`).join('\n'),
   (adapter, program, name) => {
     collectFileCensus(program.node, [escapedCtorReferencesReducer()]);
@@ -494,11 +564,13 @@ runBoth('ordinary member reads skip scoped enum lookup',
     });
     for (const member of adapter.collectPaths(program, 'MemberExpression')) cluster.resolveEnumMemberAccess(member, true);
     check(name, lookups, 0);
-  });
+  },
+);
 
 // An alias closure is complete only when every binding in it has an enumerable reference set.
 // A missing set is unknown, not evidence that no write can retype the array's elements.
-runBoth('numeric enum reads share their field index until the file changes',
+runBoth(
+  'numeric enum reads share their field index until the file changes',
   'enum E { A } function read(i: number) { return [E[i], E[i + 1]]; } (E as any)[0] = [];',
   (adapter, program, name) => {
     collectFileCensus(program.node, [escapedCtorReferencesReducer()]);
@@ -523,10 +595,13 @@ runBoth('numeric enum reads share their field index until the file changes',
     fields = new Fields([['0', [adapter.pickPath(program, 'AssignmentExpression')]]]);
     for (const read of reads) check(name, resolver.resolveEnumMemberAccess(read), null);
     check(name, scans, 2);
-  });
+  },
+);
 
-runBoth('an incomplete array alias reference set refuses element precision',
-  'const rows = []; const alias = rows; rows[0];', (adapter, program, name) => {
+runBoth(
+  'an incomplete array alias reference set refuses element precision',
+  'const rows = []; const alias = rows; rows[0];',
+  (adapter, program, name) => {
     const rowsDecl = adapter.pickPath(program, 'VariableDeclarator', path => path.node.id?.name === 'rows');
     const aliasDecl = adapter.pickPath(program, 'VariableDeclarator', path => path.node.id?.name === 'alias');
     const member = adapter.pickPath(program, 'MemberExpression');
@@ -551,11 +626,17 @@ runBoth('an incomplete array alias reference set refuses element precision',
         objectBindingName: () => 'source',
         computeObjectAliasClosure: () => new Map([[binding, true]]),
       });
-      check(`${ name }/${ label }`, cluster.arrayElementsMayBeRetyped(member.get('object'), member, {
-        elementWrites: [], literalPath: rowsDecl.get('init'),
-      }), expected);
+      check(
+        `${ name }/${ label }`,
+        cluster.arrayElementsMayBeRetyped(member.get('object'), member, {
+          elementWrites: [],
+          literalPath: rowsDecl.get('init'),
+        }),
+        expected,
+      );
     }
-  });
+  },
+);
 
 // Assert the key answer itself: constructor-escape precision alone can mask a lost key proof.
 for (const [label, source, expected] of [
@@ -572,8 +653,12 @@ for (const [label, source, expected] of [
   const bindingAdapter = adapter.name === 'babel' ? createBabelAdapter : createEstreeAdapter;
   for (const method of ['usage-global', 'usage-pure']) {
     const result = resolveKey({
-      node: member.node.property, computed: true, scope: member.scope, path: member,
-      adapter: bindingAdapter({ method }), seen: new Set(),
+      node: member.node.property,
+      computed: true,
+      scope: member.scope,
+      path: member,
+      adapter: bindingAdapter({ method }),
+      seen: new Set(),
     });
     check(`${ name }/${ method }`, result, method === 'usage-pure' && expected === 'undefined' ? null : expected);
   }
@@ -611,15 +696,19 @@ runBoth('enum receiver escape without raw census', 'enum E { at = "at" } use(E.a
   const type = adapter.makeResolver().resolvePropertyObjectType(member);
   check(name, type ? type.primitive ? type.type : type.constructor : null, null);
 });
-runBoth('exported enum can be changed by its consumer', "export enum E { K = 'map' } (E as any).K = 'filter'; use(); use([1][E.K]);",
+runBoth(
+  'exported enum can be changed by its consumer',
+  "export enum E { K = 'map' } (E as any).K = 'filter'; use(); use([1][E.K]);",
   (adapter, program, name) => {
     collectFileCensus(program.node, [escapedCtorReferencesReducer()]);
     const member = adapter.pickPath(program, 'MemberExpression', p => p.node.object?.type === 'ArrayExpression');
     check(name, adapter.makeResolver().resolveClaimableComputedKeyName(member.node.property, member.scope, member), null);
-  });
+  },
+);
 
 // Callable-value and constructor-identity questions share a member but require separate cache modes.
-runBoth('class field constructor after callable query',
+runBoth(
+  'class field constructor after callable query',
   'class Box { static C = Array; } const call = Box.C(); const result = Box.C.prototype;',
   (adapter, program, name) => {
     const call = adapter.pickPath(program, 'VariableDeclarator', p => p.node.id?.name === 'call');
@@ -631,11 +720,13 @@ runBoth('class field constructor after callable query',
       if (reverse) resolver.resolveNodeType(call.get('init'));
       check(`${ name }/${ reverse ? 'constructor first' : 'callable first' }`, type?.constructor, 'Array');
     }
-  });
+  },
+);
 
 // Only a proven intrinsic toString call has a known string return. Exercise both cache orders.
 for (const key of ['constructor', 'hasOwnProperty', 'isPrototypeOf', 'propertyIsEnumerable', 'toLocaleString', 'toString', 'valueOf']) {
-  runBoth(`inherited ${ key } read/call cache`,
+  runBoth(
+    `inherited ${ key } read/call cache`,
     `const box = { run() { const read = this.${ key }; const call = this.${ key }(); return call; } }; box.run();`,
     (adapter, program, name) => {
       const read = adapter.pickPath(program, 'VariableDeclarator', p => p.node.id?.name === 'read').get('init');
@@ -645,11 +736,15 @@ for (const key of ['constructor', 'hasOwnProperty', 'isPrototypeOf', 'propertyIs
         const paths = reverse ? [call, read] : [read, call];
         for (const path of paths) {
           const type = resolver.resolveNodeType(path);
-          check(`${ name }/${ reverse ? 'call first' : 'read first' }/${ path === read ? 'value' : 'result' }`,
-            type ? type.primitive ? type.type : type.constructor : null, path === read ? 'Function' : key === 'toString' ? 'string' : null);
+          check(
+            `${ name }/${ reverse ? 'call first' : 'read first' }/${ path === read ? 'value' : 'result' }`,
+            type ? type.primitive ? type.type : type.constructor : null,
+            path === read ? 'Function' : key === 'toString' ? 'string' : null,
+          );
         }
       }
-    });
+    },
+  );
 }
 
 for (const [label, source, expected] of [
@@ -696,7 +791,9 @@ for (const [label, properties, setup, expected, rejected] of [
   check(name, type ? type.primitive ? type.type : type.constructor : null, expected);
 });
 
-runBoth('inherited call cache resets prototype mutation facts', 'const box = {}; const result = box.toString();',
+runBoth(
+  'inherited call cache resets prototype mutation facts',
+  'const box = {}; const result = box.toString();',
   (adapter, program, name) => {
     const path = adapter.pickPath(program, 'VariableDeclarator', p => p.node.id?.name === 'result').get('init');
     let mutated = false;
@@ -708,7 +805,8 @@ runBoth('inherited call cache resets prototype mutation facts', 'const box = {};
     mutated = false;
     resolver.reset();
     check(`${ name }/restored`, resolver.resolveNodeType(path)?.type, 'string');
-  });
+  },
+);
 
 for (const [label, declaration, argument] of [
   ['declaration', 'function pick<T extends { rows: unknown }>(o: T): T["rows"] { return o.rows; }', 'box'],
@@ -872,31 +970,35 @@ for (const [ctor, expected] of [['Map', null], ['Set', null], ['Array', 'instanc
     const receiverPath = parser.pickPath(program, 'VariableDeclarator', p => p.node.id.type === 'ObjectPattern').get('init');
     const typeResolvers = parser.makeResolver();
     const { resolver: { resolvePure } } = createPolyfillResolver({ method: 'usage-pure', version: '4.0', targets: { ie: 11 } }, {
-      typeResolvers, astPredicates: { isMemberLike: () => false, isSpreadElement: () => false },
+      typeResolvers,
+      astPredicates: { isMemberLike: () => false, isSpreadElement: () => false },
     });
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure', resolvePure });
     const result = planNestedDefaultHop({ chain: [{}], kind: 'instance', entry: 'instance/at', path, receiverPath }, {
-      adapter, resolvePure, resolveNodeType: typeResolvers.resolveNodeType, toHint: typeResolvers.toHint,
+      adapter,
+      resolvePure,
+      resolveNodeType: typeResolvers.resolveNodeType,
+      toHint: typeResolvers.toHint,
     });
     check(`${ label }/outer dispatch`, result.pure?.kind ?? null, expected);
   });
 }
 
-runBoth('inherited member cache resets mutation facts', 'const box = {}; const result = box.toString;',
-  (adapter, program, name) => {
-    const path = adapter.pickPath(program, 'VariableDeclarator', p => p.node.id?.name === 'result').get('init');
-    let mutated = false;
-    const resolver = adapter.makeResolver({ isMutatedStatic: () => mutated });
-    check(`${ name }/pristine`, resolver.resolveNodeType(path)?.constructor, 'Function');
-    mutated = true;
-    resolver.reset();
-    check(`${ name }/mutated`, resolver.resolveNodeType(path), null);
-    mutated = false;
-    resolver.reset();
-    check(`${ name }/restored`, resolver.resolveNodeType(path)?.constructor, 'Function');
-  });
+runBoth('inherited member cache resets mutation facts', 'const box = {}; const result = box.toString;', (adapter, program, name) => {
+  const path = adapter.pickPath(program, 'VariableDeclarator', p => p.node.id?.name === 'result').get('init');
+  let mutated = false;
+  const resolver = adapter.makeResolver({ isMutatedStatic: () => mutated });
+  check(`${ name }/pristine`, resolver.resolveNodeType(path)?.constructor, 'Function');
+  mutated = true;
+  resolver.reset();
+  check(`${ name }/mutated`, resolver.resolveNodeType(path), null);
+  mutated = false;
+  resolver.reset();
+  check(`${ name }/restored`, resolver.resolveNodeType(path)?.constructor, 'Function');
+});
 
-for (const calls of [false, true]) runBoth(`inherited member proof scans once per mode/${ calls }`,
+for (const calls of [false, true]) runBoth(
+  `inherited member proof scans once per mode/${ calls }`,
   `const box = { ${ Array.from({ length: 64 }, (unused, index) => `k${ index }: 0`).join(', ') } };
     ${ 'use(box.toString);'.repeat(64) } ${ calls ? 'use(box.toString());'.repeat(64) : '' }`,
   (adapter, program, name) => {
@@ -914,7 +1016,8 @@ for (const calls of [false, true]) runBoth(`inherited member proof scans once pe
       resolver.resolveNodeType(call);
     }
     check(name, scans, calls ? 2 : 1);
-  });
+  },
+);
 
 // These are runtime JavaScript ownership forms; class field/accessor overrides intentionally
 // need not satisfy TypeScript's declaration compatibility rules. Deletion invalidates the narrow.
@@ -1089,12 +1192,15 @@ for (const key of ['constructor', 'hasOwnProperty', 'isPrototypeOf', 'propertyIs
     ['computed setter', 'set [key](value) {}', 'undefined'],
     ['getter setter pair', `get ${ key }() { return [8, 9]; }, set ${ key }(value) {}`, 'Array'],
     ['getter repeated setters', `get ${ key }() { return [8, 9]; }, set ${ key }(value) {}, set ${ key }(value) {}`, 'Array'],
-  ]) runBoth(`own ${ key } ${ label }`, `const key = "${ key }"; const box = { ${ properties } }; const result = box.${ key };`,
+  ]) runBoth(
+    `own ${ key } ${ label }`,
+    `const key = "${ key }"; const box = { ${ properties } }; const result = box.${ key };`,
     (adapter, program, name) => {
       const result = adapter.pickPath(program, 'VariableDeclarator', p => p.node.id?.name === 'result');
       const type = adapter.makeResolver().resolveNodeType(result.get('init'));
       check(name, type ? type.primitive ? type.type : type.constructor : null, expected);
-    });
+    },
+  );
 }
 
 // Defaults react to undefined, not null. Duplicate accessor/data definitions below are
@@ -1210,8 +1316,11 @@ for (const [label, source] of [
   ['declaration', 'const [{ w: [{ prototype: { at, flat } }] }, tail] = [{ w: [Array] }, 7]; use(at, flat, tail);'],
   ['assignment', 'let at, flat, tail; ([{ w: [{ prototype: { at, flat } }] }, tail] = [{ w: [Array] }, 7]); use(at, flat, tail);'],
 ]) runBoth(`constructor carrier sibling ${ label }`, source, (adapter, program, name) => {
-  const properties = adapter.collectPaths(program, adapter.name === 'babel' ? 'ObjectProperty' : 'Property',
-    p => p.parentPath.node.type === 'ObjectPattern' && ['at', 'flat'].includes(p.node.key?.name));
+  const properties = adapter.collectPaths(
+    program,
+    adapter.name === 'babel' ? 'ObjectProperty' : 'Property',
+    p => p.parentPath.node.type === 'ObjectPattern' && ['at', 'flat'].includes(p.node.key?.name),
+  );
   const resolver = adapter.makeResolver();
   for (const property of properties) {
     const type = resolver.resolvePropertyObjectType(property);
@@ -1274,8 +1383,11 @@ for (const [label, source, expected] of [
     getWrittenContainerSlots: () => census.writtenContainerSlots,
     getContainerSlotIndex: () => census.containerSlotIndex,
   });
-  const property = adapter.pickPath(program, adapter.name === 'babel' ? 'ObjectProperty' : 'Property',
-    path => path.node.value?.name === 'at');
+  const property = adapter.pickPath(
+    program,
+    adapter.name === 'babel' ? 'ObjectProperty' : 'Property',
+    path => path.node.value?.name === 'at',
+  );
   const type = adapter.makeResolver({
     isWrittenContainerSlot: (...args) => reader.isWrittenContainerSlot(...args),
   }).resolvePropertyObjectType(property);
@@ -1290,11 +1402,16 @@ for (const [label, argumentSource, mintedFamily, expected] of [
   ['source-spanned Array', '[]', null, 'Array'],
   ['spanless String', '[]', 'String', null],
   ['spanless Array', '[]', 'Array', null],
-]) runBoth(`parameter caller argument anchor/${ label }`,
-  `function read({ at } = []) {} read(${ argumentSource });`, (adapter, program, name) => {
+]) runBoth(
+  `parameter caller argument anchor/${ label }`,
+  `function read({ at } = []) {} read(${ argumentSource });`,
+  (adapter, program, name) => {
     const parameter = adapter.pickPath(program, 'AssignmentPattern', path => path.parentPath?.node?.params?.includes(path.node));
-    const property = adapter.pickPath(program, adapter.name === 'babel' ? 'ObjectProperty' : 'Property',
-      path => path.parentPath?.node?.type === 'ObjectPattern' && path.node.key?.name === 'at');
+    const property = adapter.pickPath(
+      program,
+      adapter.name === 'babel' ? 'ObjectProperty' : 'Property',
+      path => path.parentPath?.node?.type === 'ObjectPattern' && path.node.key?.name === 'at',
+    );
     const callPath = adapter.pickPath(program, 'CallExpression', path => path.node.callee?.name === 'read');
     if (mintedFamily) callPath.node.arguments[0] = adapter.name === 'babel'
       ? mintedFamily === 'String' ? { type: 'StringLiteral', value: 'xy' } : { type: 'ArrayExpression', elements: [] }
@@ -1306,7 +1423,8 @@ for (const [label, argumentSource, mintedFamily, expected] of [
     check(`${ name }/source anchor`, Boolean(pathOfNode(sites[0].callPath, argument)?.node), !mintedFamily);
     const type = resolver.resolvePropertyObjectType(property);
     check(`${ name }/receiver`, type ? type.primitive ? type.type : type.constructor : null, expected);
-  });
+  },
+);
 
 // A nested parameter reads its written container annotation in that declaration's scope.
 // Supplied arguments and runtime defaults remain separate arms, including explicit any casts.
@@ -1402,13 +1520,19 @@ for (const [label, source, expected, expectedHints] of [
     null,
   ],
 ]) runBoth(`nested parameter annotation/${ label }`, source, (adapter, program, name) => {
-  const property = adapter.pickPath(program, adapter.name === 'babel' ? 'ObjectProperty' : 'Property',
-    path => path.parentPath.node.type === 'ObjectPattern' && ['at', 'includes'].includes(path.node.value?.name));
+  const property = adapter.pickPath(
+    program,
+    adapter.name === 'babel' ? 'ObjectProperty' : 'Property',
+    path => path.parentPath.node.type === 'ObjectPattern' && ['at', 'includes'].includes(path.node.value?.name),
+  );
   const resolver = adapter.makeResolver();
   const type = resolver.resolvePropertyObjectType(property);
   const hints = resolver.resolvePropertyUnionHints(property);
-  checkDeep(name, [type ? type.primitive ? type.type : type.constructor : null, hints ? [...hints].sort() : null],
-    [expected, expectedHints]);
+  checkDeep(
+    name,
+    [type ? type.primitive ? type.type : type.constructor : null, hints ? [...hints].sort() : null],
+    [expected, expectedHints],
+  );
 });
 
 // Printed instance dispatch keeps its return family only when it invokes the method

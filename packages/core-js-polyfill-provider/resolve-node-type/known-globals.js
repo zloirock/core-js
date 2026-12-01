@@ -62,7 +62,12 @@ const RETURNING_INVOCATION_TYPES = new Set([
 
 const MAX_PEEL = 16;
 const STRING_PROTOCOLS = {
-  match: 'match', matchAll: 'matchAll', replace: 'replace', replaceAll: 'replace', search: 'search', split: 'split',
+  match: 'match',
+  matchAll: 'matchAll',
+  replace: 'replace',
+  replaceAll: 'replace',
+  search: 'search',
+  split: 'split',
 };
 
 export function createKnownGlobals({
@@ -230,8 +235,14 @@ export function createKnownGlobals({
 
   // resolve return type of a known instance member (method or property) from a lookup table
   // for methods, objectType is passed through to typeFromHint to resolve 'inherit'
-  function resolveKnownInstanceMember(path, table, callPath,
-    object = path.get('object'), name = resolveMemberPropertyName(path), pairing = null) {
+  function resolveKnownInstanceMember(
+    path,
+    table,
+    callPath,
+    object = path.get('object'),
+    name = resolveMemberPropertyName(path),
+    pairing = null,
+  ) {
     if (!name || !object) return null;
     const objectType = resolveNodeType(object);
     if (!objectType) return null;

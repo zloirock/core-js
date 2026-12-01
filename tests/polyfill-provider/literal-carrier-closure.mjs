@@ -87,26 +87,30 @@ const destructures = [
   ['unknown key', 'const { [key]: value } = wrap.box;', false],
 ];
 
-for (const [family, value, expected] of [['array', '[1, 2]', { primitive: false, ctor: 'Array' }],
-  ['string', '"xy"', { primitive: true, ctor: 'string' }]]) {
+for (const [family, value, expected] of [
+  ['array', '[1, 2]', { primitive: false, ctor: 'Array' }],
+  ['string', '"xy"', { primitive: true, ctor: 'string' }],
+]) {
   for (const [name, extra, narrow] of carriers) {
     const writes = extra.replaceAll('REPLACEMENT', family === 'array' ? '"xy"' : '[1, 2]');
-    runBoth(`${ family } carrier ${ name }`, `const box = { data: ${ value } }; ${ writes } box.data.at(0);`,
-      (adapter, prog, label) => {
-        const member = adapter.pickPath(prog, 'MemberExpression', p => p.node.property?.name === 'at');
-        const type = adapter.makeResolver().resolveNodeType(member.get('object'));
-        if (narrow) checkType(label, type, expected);
-        else check(`${ label } widened`, type, null);
-      });
+    runBoth(`${ family } carrier ${ name }`, `const box = { data: ${ value } }; ${ writes } box.data.at(0);`, (adapter, prog, label) => {
+      const member = adapter.pickPath(prog, 'MemberExpression', p => p.node.property?.name === 'at');
+      const type = adapter.makeResolver().resolveNodeType(member.get('object'));
+      if (narrow) checkType(label, type, expected);
+      else check(`${ label } widened`, type, null);
+    });
   }
   for (const [name, extra, narrow] of destructures) {
-    runBoth(`${ family } nested literal ${ name }`, `const wrap = { box: { data: ${ value } } }; ${ extra } wrap.box.data.at(0);`,
+    runBoth(
+      `${ family } nested literal ${ name }`,
+      `const wrap = { box: { data: ${ value } } }; ${ extra } wrap.box.data.at(0);`,
       (adapter, prog, label) => {
         const member = adapter.pickPath(prog, 'MemberExpression', p => p.node.property?.name === 'at');
         const type = adapter.makeResolver().resolveNodeType(member.get('object'));
         if (narrow) checkType(label, type, expected);
         else check(`${ label } widened`, type, null);
-      });
+      },
+    );
   }
 }
 
@@ -144,13 +148,16 @@ for (const [name, read, narrow] of [
   ['data', 'const [{ data }] = list;', true],
   ['own rest', 'const [{ ...copy }] = list; copy.data = "xy";', true],
   ['carrier rest', 'const [...copy] = list; copy[0].data = "xy";', false],
-]) runBoth(`named array pattern ${ name }`,
-  `const box = { data: [1, 2] }; const list = [box]; ${ read } box.data.at(0);`, (adapter, prog, label) => {
+]) runBoth(
+  `named array pattern ${ name }`,
+  `const box = { data: [1, 2] }; const list = [box]; ${ read } box.data.at(0);`,
+  (adapter, prog, label) => {
     const member = adapter.pickPath(prog, 'MemberExpression', p => p.node.property?.name === 'at');
     const type = adapter.makeResolver().resolveNodeType(member.get('object'));
     if (narrow) checkType(label, type, { primitive: false, ctor: 'Array' });
     else check(`${ label } widened`, type, null);
-  });
+  },
+);
 
 // Retained paths keep the source call position while an emitter replaces the live callee.
 // Replacing that node must not turn a carrier method invocation into a harmless member read.
@@ -271,19 +278,28 @@ for (const [name, source, fieldPath, targetLeaks, expected] of [
 for (const [name, source, patternType, fieldPath, targetLeaks, expected, remainingExpected] of [
   ['exhausted object rest follows target', 'const { ...rest } = source;', 'ObjectPattern', [], true, true],
   ['object rest follows a deeper target', 'const { ...rest } = source;', 'ObjectPattern', [{ key: 'x' }], true, true],
-  ['computed object key is a wildcard', 'const { [key]: { y } } = source;', 'ObjectPattern',
-    [{ key: 'x' }, { key: 'z' }], null, true],
-  ['named object mismatch refuses the path', 'const { y: { z } } = source;', 'ObjectPattern',
-    [{ key: 'x' }, { key: 'z' }], null, false],
-  ['array hole leaves a later position reachable', 'const [, { x }] = source;', 'ArrayPattern',
-    [{ index: true, position: 1 }, { key: 'x' }], true, true],
-  ['array rest follows a deeper target', 'const [...rest] = source;', 'ArrayPattern',
-    [{ index: true, position: 0 }], true, true, [{ index: true }]],
-  ['array pattern follows a non-index carrier step', 'const [leaf] = source;', 'ArrayPattern',
-    [{ key: 'x' }], true, true],
+  ['computed object key is a wildcard', 'const { [key]: { y } } = source;', 'ObjectPattern', [{ key: 'x' }, { key: 'z' }], null, true],
+  ['named object mismatch refuses the path', 'const { y: { z } } = source;', 'ObjectPattern', [{ key: 'x' }, { key: 'z' }], null, false],
+  [
+    'array hole leaves a later position reachable',
+    'const [, { x }] = source;',
+    'ArrayPattern',
+    [{ index: true, position: 1 }, { key: 'x' }],
+    true,
+    true,
+  ],
+  [
+    'array rest follows a deeper target',
+    'const [...rest] = source;',
+    'ArrayPattern',
+    [{ index: true, position: 0 }],
+    true,
+    true,
+    [{ index: true }],
+  ],
+  ['array pattern follows a non-index carrier step', 'const [leaf] = source;', 'ArrayPattern', [{ key: 'x' }], true, true],
 ]) runBoth(`anonymous reachability child/${ name }`, source, (adapter, program, label) => {
-  const pattern = adapter.pickPath(program, patternType,
-    path => path.parentPath?.node?.type === 'VariableDeclarator').node;
+  const pattern = adapter.pickPath(program, patternType, path => path.parentPath?.node?.type === 'VariableDeclarator').node;
   let remaining;
   const reached = destructureReachesAnon(pattern, fieldPath, null, 0, targetLeaks === null ? undefined : (_id, path) => {
     remaining = path;

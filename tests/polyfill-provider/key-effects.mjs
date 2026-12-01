@@ -141,8 +141,11 @@ for (const [name, source, readsReceiver, owed] of [
   check(`${ label }/no capture`, rendered.length, 1);
   const [{ init }] = rendered;
   const spelled = init.type === 'SequenceExpression' ? init.expressions : [init];
-  check(`${ label }/order`, spelled.map(item => item.type === 'CoreJsHostSlot' ? owedSpelling(item.node) : item.name).join(','),
-    [owed, 'key()', 'pony'].filter(Boolean).join(','));
+  check(
+    `${ label }/order`,
+    spelled.map(item => item.type === 'CoreJsHostSlot' ? owedSpelling(item.node) : item.name).join(','),
+    [owed, 'key()', 'pony'].filter(Boolean).join(','),
+  );
 });
 
 for (const [name, observable] of [['g', true], ['quiet', false]]) {
@@ -163,7 +166,10 @@ for (const [name, observable] of [['g', true], ['quiet', false]]) {
     check(`${ label }/receiver read`, seKeyKeepsReceiverRead({ prop, receiver: path.node.init, ctx }), observable);
     check(`${ label }/prefix`, !!sequencePrefixWithSideEffects(unwrapRuntimeExpr(prop.key), ctx), observable);
     check(`${ label }/key folding has an effects channel`, resolveKey({
-      node: prop.key, computed: true, ...ctx, bailOnSideEffectKey: true,
+      node: prop.key,
+      computed: true,
+      ...ctx,
+      bailOnSideEffectKey: true,
     }), observable ? null : 'flat');
     check(`${ label }/scope answer cannot contaminate structural cache`, computedKeyHasSideEffects(prop), false);
   });
@@ -218,7 +224,9 @@ runBoth('assignment pattern read positions', `
     for (const prop of patternPath.node.properties) {
       if (!prop.computed) continue;
       check(`${ label }/getter survives the full-file mutation census`, computedKeyHasSideEffects(prop, {
-        scope: patternPath.scope, adapter, path: patternPath,
+        scope: patternPath.scope,
+        adapter,
+        path: patternPath,
       }), true);
     }
   }
@@ -229,7 +237,8 @@ runBoth('a replaced realm slot cannot be demoted into several reads', `
 `, (parser, program, label) => {
   const path = parser.pickPath(program, 'VariableDeclarator');
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
-    method: 'usage-pure', getMutatedStatics: () => new Set(['globalThis.Array']),
+    method: 'usage-pure',
+    getMutatedStatics: () => new Set(['globalThis.Array']),
   });
   check(`${ label }/unscoped spelling alone misses the getter`, isReReadableSurfaceNav(path.node.init), true);
   check(`${ label }/scoped second read refuses`, isReReadableSurfaceNav(path.node.init, null, {
@@ -266,7 +275,8 @@ for (const [label, source, builtIn, reReadable, mutated = null] of [
 ]) runBoth(`typed surface nav/${ label }`, source, (parser, program, row) => {
   const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'methods');
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
-    method: 'usage-pure', getMutatedStatics: () => new Set(mutated ? [mutated] : []),
+    method: 'usage-pure',
+    getMutatedStatics: () => new Set(mutated ? [mutated] : []),
   });
   const ctx = { scope: path.scope, adapter, path };
   const before = JSON.stringify(path.node.init);
@@ -294,7 +304,9 @@ runBoth('a rescue query preserves unsettled getter return candidates', `
   const path = parser.pickPath(program, 'VariableDeclarator');
   const candidates = [];
   const value = findNamespaceMemberValue(path.node.init, 'value', path.scope, { method: 'usage-global' }, resolveKey, {
-    spreadVetoes: false, rescuesRead: true, candidateSink: candidates,
+    spreadVetoes: false,
+    rescuesRead: true,
+    candidateSink: candidates,
   });
   check(`${ label }/no single returned value`, value, null);
   checkDeep(`${ label }/all returns still reach injection`, candidates.map(node => node.name).sort(), ['Math', 'Promise']);

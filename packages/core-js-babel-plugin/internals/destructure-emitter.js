@@ -236,7 +236,13 @@ import {
   renderOrderedRealmKeys,
 } from '@core-js/polyfill-provider/destructure-host-shape';
 import {
-  cloneReceiverForEmit, cloneWriteTarget, inheritSpan, landInSequenceTail, rebindMovedBindings, releaseMovedBindings, removePatternSlot,
+  cloneReceiverForEmit,
+  cloneWriteTarget,
+  inheritSpan,
+  landInSequenceTail,
+  rebindMovedBindings,
+  releaseMovedBindings,
+  removePatternSlot,
 } from './babel-compat.js';
 import { planDestructureEmission, groupNativeDeclarators, STRATEGIES } from './destructure-emission-plan.js';
 
@@ -283,8 +289,7 @@ function collapseRetainedProxyReceiver(synthSwap, hostNode, key, aliasCtx = null
   // through a kept chain-ASSIGN too: a residual reading off a store rides the same landing every
   // other run does - the shared plan keeps the store as its base where the stored value can be
   // absent, and drops the redundant hops off it
-  if (!receiver || !maximalProxyGlobalHop(receiver, aliasCtx,
-    { throughChainAssign: true })) return;
+  if (!receiver || !maximalProxyGlobalHop(receiver, aliasCtx, { throughChainAssign: true })) return;
   const collapsed = synthSwap.collapseProxyGlobalReceiver(receiver, { aliasCtx, throughChainAssign: true });
   if (collapsed) slotParent[slotKey] = collapsed;
 }
@@ -454,7 +459,9 @@ function renderNestedParamSynth({
   });
   return applyNestedParamSynthPlan({
     plan,
-    fallbackOnBail, deferredOnly, callerMirror: !!parameterCallSites,
+    fallbackOnBail,
+    deferredOnly,
+    callerMirror: !!parameterCallSites,
     renderAssignmentProbe(node, key, host) {
       const probe = destructureProbeNode?.(node, host, { mirror: true });
       return probe && hostSlot(probe.decision.readsSource ? probe.node : probeKeyReadNode(probe.node, { name: key }));
@@ -641,8 +648,7 @@ export default function createDestructureEmitter({
       && !adapter.getBinding({ scope: path.scope, name: stored.name, path })
       ? resolveGlobalPure(stored.name) : null;
     if (storedPure) {
-      landInSequenceTail(tail, 'right', t.cloneNode(injectPureImport(storedPure.entry, storedPure.hintName)),
-        { overTailLayers: true });
+      landInSequenceTail(tail, 'right', t.cloneNode(injectPureImport(storedPure.entry, storedPure.hintName)), { overTailLayers: true });
     }
     return node;
   }
@@ -895,7 +901,9 @@ export default function createDestructureEmitter({
       // trailing comments, printed ahead of the statements the rewrite placed behind the host
       const next = region[end + 1];
       const nextOwned = next?.leadingComments?.length ? ownedLeadingComments({
-        comments: next.leadingComments, statementLine: next.loc?.start?.line, codeLine: node.loc?.end?.line ?? 0,
+        comments: next.leadingComments,
+        statementLine: next.loc?.start?.line,
+        codeLine: node.loc?.end?.line ?? 0,
       }) : [];
       const nextAt = nextOwned.length ? printedAbove(region, nextOwned) : null;
       if (nextAt !== null && nextAt !== end + 1) leadStatement(region, end + 1, nextOwned);
@@ -1080,7 +1088,11 @@ export default function createDestructureEmitter({
 
   function captureParameterInstance(prop) {
     const plan = planParameterInstanceExtraction({
-      propPath: prop, adapter, resolvePure, isDisabledProp: isDisabled, parameterCallSites,
+      propPath: prop,
+      adapter,
+      resolvePure,
+      isDisabledProp: isDisabled,
+      parameterCallSites,
       isClaimedProp: path => ownEmittedPatternClaim(path, ownOutputTests(injector), adapter),
     });
     if (!plan) return false;
@@ -1184,12 +1196,19 @@ export default function createDestructureEmitter({
     // the shared classifier flags SE-bearing receivers (call branches AND buried-SE member
     // spines) for the rescue emission - the literal alone would drop the effect
     const sePolicy = classifyCallBranchForSynth({
-      inner: targetPath.node, scope: targetPath.scope, adapter, path: targetPath,
+      inner: targetPath.node,
+      scope: targetPath.scope,
+      adapter,
+      path: targetPath,
     });
     synthSwap.registerPolyfill({
-      targetPath, objectPatternPath: objectPattern,
-      key: synthPropDedupKey(prop.node, { scope: prop.scope, path: prop, adapter }), entry, hintName,
-      callBranch: sePolicy.callBranch, rescueSe: sePolicy.rescueSe,
+      targetPath,
+      objectPatternPath: objectPattern,
+      key: synthPropDedupKey(prop.node, { scope: prop.scope, path: prop, adapter }),
+      entry,
+      hintName,
+      callBranch: sePolicy.callBranch,
+      rescueSe: sePolicy.rescueSe,
     });
   }
 
@@ -1221,13 +1240,24 @@ export default function createDestructureEmitter({
     if (!aliasBinding?.node) registerBindinglessCtorAlias({ injector, adapter, localName: aliasLocal, hint: hintName });
     else if (aliasHost?.isAssignmentExpression()) {
       maybeRegisterAssignmentAliasWrite({
-        injector, adapter, binding: aliasBinding,
-        localName: aliasLocal, hint: hintName, assignNode: aliasHost.node, stmtPath: aliasHost,
+        injector,
+        adapter,
+        binding: aliasBinding,
+        localName: aliasLocal,
+        hint: hintName,
+        assignNode: aliasHost.node,
+        stmtPath: aliasHost,
       });
     } else {
       registerDeclAliasIfSound({
-        injector, adapter, kind: aliasHost?.parentPath?.node?.kind, localName: aliasLocal, hint: hintName,
-        stmtPath: aliasHost?.parentPath, bindingNode: aliasBinding.node ?? null, binding: aliasBinding,
+        injector,
+        adapter,
+        kind: aliasHost?.parentPath?.node?.kind,
+        localName: aliasLocal,
+        hint: hintName,
+        stmtPath: aliasHost?.parentPath,
+        bindingNode: aliasBinding.node ?? null,
+        binding: aliasBinding,
       });
     }
   }
@@ -1246,11 +1276,20 @@ export default function createDestructureEmitter({
     // left where it runs (`decidedRunningOperandPath`)
     const rightPath = decidedRunningOperandPath(wrapper.get('right'), adapter);
     const plan = planDestructureInstanceSynth({
-      path: prop, receiverPath: rightPath, pureResult: { entry, hintName }, adapter, resolvePure, resolveNodeType, toHint,
+      path: prop,
+      receiverPath: rightPath,
+      pureResult: { entry, hintName },
+      adapter,
+      resolvePure,
+      resolveNodeType,
+      toHint,
     });
     if (!plan) return false;
     synthSwap.registerPolyfill({
-      targetPath: rightPath, objectPatternPath: objectPattern, ...plan, instance: true,
+      targetPath: rightPath,
+      objectPatternPath: objectPattern,
+      ...plan,
+      instance: true,
     });
     return true;
   }
@@ -1269,11 +1308,20 @@ export default function createDestructureEmitter({
     const rawArgPath = synthSwap.detectIifeArgPath(wrapper, objectPattern);
     const argPath = rawArgPath && decidedRunningOperandPath(rawArgPath, adapter);
     const plan = planDestructureInstanceSynth({
-      path: prop, receiverPath: argPath, pureResult: { entry, hintName }, adapter, resolvePure, resolveNodeType, toHint,
+      path: prop,
+      receiverPath: argPath,
+      pureResult: { entry, hintName },
+      adapter,
+      resolvePure,
+      resolveNodeType,
+      toHint,
     });
     if (!plan) return false;
     synthSwap.registerPolyfill({
-      targetPath: argPath, objectPatternPath: objectPattern, ...plan, instance: true,
+      targetPath: argPath,
+      objectPatternPath: objectPattern,
+      ...plan,
+      instance: true,
     });
     return true;
   }
@@ -1302,7 +1350,10 @@ export default function createDestructureEmitter({
     });
     if (!plan) return false;
     synthSwap.registerPolyfill({
-      targetPath: slotPath, objectPatternPath: objectPattern, ...plan, instance: true,
+      targetPath: slotPath,
+      objectPatternPath: objectPattern,
+      ...plan,
+      instance: true,
     });
     return true;
   }
@@ -1345,7 +1396,8 @@ export default function createDestructureEmitter({
     // out of strict mode. babel parser typically lifts directives to `node.directives[]`
     // (separate slot), but inline-injected ExpressionStatements with `.directive` survive
     const [newDecl] = renderDestructureStatements([{ id: valueNode, init: id }], {
-      kind: 'let', embed: node => hostSlot(t.cloneNode(node)),
+      kind: 'let',
+      embed: node => hostSlot(t.cloneNode(node)),
     }).map(node => estreeToBabel(node));
     const bindings = releaseMovedBindings(prop, [valueNode.name]);
     const inserted = insertBodyExtractDecl(fnPath, newDecl);
@@ -1397,7 +1449,8 @@ export default function createDestructureEmitter({
     const { twinInit, memoDeclaration } = twinInitNode({ prop, init, memo: plan.memo });
     if (plan.kind === 'assignment') {
       if (plan.prefix?.length) plan.host.declaration.insertBefore(renderDestructureStatements([], {
-        prefix: plan.prefix, embed: node => hostSlot(t.cloneNode(node)),
+        prefix: plan.prefix,
+        embed: node => hostSlot(t.cloneNode(node)),
       }).map(node => estreeToBabel(node)));
       declarator.get('right').replaceWith(twinInit);
       declarator.get('left').replaceWith(t.cloneNode(leafPattern.node));
@@ -1750,7 +1803,9 @@ export default function createDestructureEmitter({
     // loc rides along so the plan's anchor disable-gate sees the real statement line
     const fake = { id: assignPath.node.left, init: assignPath.node.right, loc: assignPath.node.loc };
     const plan = buildFlattenPlan({
-      declaratorNode: fake, scope: assignPath.scope, path: assignPath,
+      declaratorNode: fake,
+      scope: assignPath.scope,
+      path: assignPath,
     });
     if (!plan || recascade && (!plan.anchor || plan.outerProps.some(outer => outer.extractions?.length))) return false;
     // a MULTI-prop host reaching this render from the unconditional trigger claims the pattern only
@@ -1777,8 +1832,11 @@ export default function createDestructureEmitter({
         // pattern-valued symbol extraction: the printer parenthesizes the pattern-LHS assignment
         parts.before.push({
           source: srcProp,
-          statement: buildPolyfillAssignmentStatement(extractionTargetNode(e),
-            extractionValueExpr(e, assignPath.node.right, plan, assignPath), assignPath.node),
+          statement: buildPolyfillAssignmentStatement(
+            extractionTargetNode(e),
+            extractionValueExpr(e, assignPath.node.right, plan, assignPath),
+            assignPath.node,
+          ),
         });
       }
       // anchored residual on an assignment host: `({ union } = _Set)` (the printer parenthesizes the
@@ -1912,7 +1970,9 @@ export default function createDestructureEmitter({
     if (!leaf?.instanceEntry) return value;
     const call = t.callExpression(injectPureImport(leaf.instanceEntry, leaf.instanceHint), [value]);
     return leaf.defaultPattern ? buildInstanceDefaultGuard(t, {
-      call, defaultNode: t.cloneNode(leaf.defaultPattern.right), ref: generateRef(scope, leaf.defaultPattern),
+      call,
+      defaultNode: t.cloneNode(leaf.defaultPattern.right),
+      ref: generateRef(scope, leaf.defaultPattern),
       defaultName: leaf.localName,
     }) : call;
   }
@@ -1932,8 +1992,13 @@ export default function createDestructureEmitter({
     if (!prop.computed && [prop, key, value, slot].every(node => t.COMMENT_KEYS.every(field => !node[field]?.length))) return target;
     if (keepsKey && target.type === 'Identifier') {
       t.inheritLeadingComments(key, prop);
-      key.trailingComments = orderedComments(key.trailingComments, value.leadingComments,
-        slot.leadingComments, slot.trailingComments, prop.trailingComments);
+      key.trailingComments = orderedComments(
+        key.trailingComments,
+        value.leadingComments,
+        slot.leadingComments,
+        slot.trailingComments,
+        prop.trailingComments,
+      );
       return t.removeComments({ ...target });
     }
 
@@ -1957,8 +2022,14 @@ export default function createDestructureEmitter({
         }
       });
     }
-    target.leadingComments = orderedComments(prop.leadingComments, prop.innerComments, fromKey,
-      value.leadingComments, slot.leadingComments, target.leadingComments);
+    target.leadingComments = orderedComments(
+      prop.leadingComments,
+      prop.innerComments,
+      fromKey,
+      value.leadingComments,
+      slot.leadingComments,
+      target.leadingComments,
+    );
     target.trailingComments = orderedComments(target.trailingComments, slot.trailingComments, prop.trailingComments);
     return target;
   }
@@ -1988,7 +2059,8 @@ export default function createDestructureEmitter({
         : flattenSynthReceiver(initNode, plan, path);
       return instanceLeafCall(e, t.callExpression(
         t.cloneNode(injectPureImport(SYMBOL_ITERATOR_PURE_RESULT.entry, SYMBOL_ITERATOR_PURE_RESULT.hintName)),
-        [receiver]), path.scope);
+        [receiver],
+      ), path.scope);
     }
     // a MEMBER target binds no local name, so there is no alias for a later read to resolve through
     if (e.kind !== 'global' && e.localName) {
@@ -1996,7 +2068,9 @@ export default function createDestructureEmitter({
     }
     const id = injectPureImport(e.entry, e.hint);
     if (e.kind === 'global') adapter.recordEmittedBindingSource(
-      path.scope.getBinding(e.localName)?.path.node, e.localName, injector.getBindingInfo(id.name)?.source,
+      path.scope.getBinding(e.localName)?.path.node,
+      e.localName,
+      injector.getBindingInfo(id.name)?.source,
     );
     // A static import is always defined: the dropped default's writes must leave the
     // source analysis too, even though no clone now visits that discarded subtree.
@@ -2149,7 +2223,12 @@ export default function createDestructureEmitter({
     // ctor-alias extractions register through the checked trust path here (a refused registration
     // only withholds the member-narrow hint; the value swap stays - see the helper docstring)
     return registerCtorAliasExtractions({
-      plan, declarator: declaratorNode, scope, adapter, injector, path,
+      plan,
+      declarator: declaratorNode,
+      scope,
+      adapter,
+      injector,
+      path,
     });
   }
 
@@ -2418,8 +2497,7 @@ export default function createDestructureEmitter({
           const keepsNestedKeys = keepsSentinel && patternKeepsEffectfulKey(planNode.prop.value, ctx);
           if (keepsNestedKeys) skippedNodes.add(planNode.prop);
           else {
-            t.traverseFast(keepsSentinel ? planNode.prop.value : planNode.prop,
-              node => { skippedNodes.add(node); });
+            t.traverseFast(keepsSentinel ? planNode.prop.value : planNode.prop, node => { skippedNodes.add(node); });
             if (keepsSentinel) skippedNodes.add(planNode.prop);
           }
           if (hasRest && planNode.kind === 'consumed') {
@@ -2427,7 +2505,8 @@ export default function createDestructureEmitter({
             // native `Symbol` can still evaluate the computed key (the original key was skip-seeded above)
             if (planNode.extractions?.[0]?.synth === 'symbol-iterator') {
               planNode.prop.key = estreeToBabel(renderSynthEntryKey({ wksSpelling: 'iterator' }, {
-                resolvePure, injectImport: (entry, hintName) => injectPureImport(entry, hintName).name,
+                resolvePure,
+                injectImport: (entry, hintName) => injectPureImport(entry, hintName).name,
               }).key);
             }
             // a consumed HOP whose leaves spell an effectful key keeps its shape, the leaves retiring
@@ -2517,7 +2596,8 @@ export default function createDestructureEmitter({
     const emitted = estreeToBabel(renderResidualAnchor(plan, {
       injectImport: (entry, hintName) => injectPureImport(entry, hintName).name,
       mintRef: () => injector.generateDeclaredRef(anchorPath.scope).name,
-      cloneHost: node => t.cloneNode(node), embed: hostSlot,
+      cloneHost: node => t.cloneNode(node),
+      embed: hostSlot,
     }));
     if (plan.probedNav && initNode && anchorPath) {
       const navNode = peelNestedSequenceExpressions(initNode).tail ?? initNode;
@@ -2537,7 +2617,8 @@ export default function createDestructureEmitter({
       const swap = pendingProbedAnchorSwaps[i];
       if (hostNode && swap.hostNode !== hostNode) continue;
       const swapped = estreeToBabel(renderResidualAnchor({ anchor: swap.anchor, guarded: swap.guarded }, {
-        cloneHost: node => node, embed: hostSlot,
+        cloneHost: node => node,
+        embed: hostSlot,
       }));
       for (const key of Object.keys(swap.emitted)) delete swap.emitted[key];
       Object.assign(swap.emitted, swapped);
@@ -2689,9 +2770,11 @@ export default function createDestructureEmitter({
       hoistScope.push({ id: t.identifier(name) });
     }
     cascadedAssignments.add(assignPath.node);
-    const assignExprs = extractions.map(e => inheritSpan(t.assignmentExpression('=',
+    const assignExprs = extractions.map(e => inheritSpan(t.assignmentExpression(
+      '=',
       extractionTargetNode(e),
-      extractionValueExpr(e, assignPath.node.right, plan, assignPath)), assignPath.node));
+      extractionValueExpr(e, assignPath.node.right, plan, assignPath),
+    ), assignPath.node));
     // full consume collapses the host to the assigns sequence. an SE-bearing init keeps its
     // effects verbatim ahead of the assigns - sequence prefixes and a chain-assignment tail,
     // the only SE channels the anchored plan admits - while the dead anchored tail read
@@ -2805,8 +2888,10 @@ export default function createDestructureEmitter({
   // otherwise be re-claimed into a dispatcher call on insertion - while everything INSIDE stays
   // live for nested claims; the shared probe already carries its root-substitution facts
   function probeKeyReadNode(guardNode, probeKey) {
-    const read = estreeToBabel(renderAliasHeldProbeRead({ key: probeKey.name,
-      computed: !isValidIdentifierName(probeKey.name) }, hostSlot(guardNode)));
+    const read = estreeToBabel(renderAliasHeldProbeRead({
+      key: probeKey.name,
+      computed: !isValidIdentifierName(probeKey.name),
+    }, hostSlot(guardNode)));
     skippedNodes.add(read);
     return read;
   }
@@ -2828,8 +2913,10 @@ export default function createDestructureEmitter({
   function collapseRealmSelectingHost(declarator) {
     if (!declarator?.node) return;
     // Both arms yield the same realm. Carry an observable test ahead of the chosen operand.
-    const collapses = realmSelectingHostCollapses(declarator.node,
-      { adapter, injectorState: injector, scope: declarator.scope, path: declarator });
+    const collapses = realmSelectingHostCollapses(
+      declarator.node,
+      { adapter, injectorState: injector, scope: declarator.scope, path: declarator },
+    );
     for (const { container, key, init, operand, test } of collapses) {
       container[key] = t.cloneNode(test ? sequenceExpression([test, operand]) : operand, true);
       realmCollapsedHosts.add(declarator.node);
@@ -2904,7 +2991,9 @@ export default function createDestructureEmitter({
       // An indirect container has no receiver binding: replay its source before the
       // extraction, as the shared fallback's ordinary host does on either emitter.
       const placement = planDiscardedInitPlacement(replayable, {
-        readCount: readers, forInit, carrier: plan.receiver === null ? null : 'value',
+        readCount: readers,
+        forInit,
+        carrier: plan.receiver === null ? null : 'value',
       });
       if (placement.placement === 'statements') return replayed;
       if (placement.placement === 'sink') {
@@ -2932,8 +3021,11 @@ export default function createDestructureEmitter({
     if (plan.orderedRealmKeys) {
       if (unwrapExportedHost(declaration)) return true;
       const { declarations, privateDeclaration } = renderOrderedRealmKeys(plan, {
-        init: declarator.node.init, mintRef: () => generateLocalRef(declarator.scope).name, mintUnused: () => generateUnusedId().name,
-        injectImport: (entry, hint) => injectPureImport(entry, hint).name, embed: hostSlot,
+        init: declarator.node.init,
+        mintRef: () => generateLocalRef(declarator.scope).name,
+        mintUnused: () => generateUnusedId().name,
+        injectImport: (entry, hint) => injectPureImport(entry, hint).name,
+        embed: hostSlot,
       });
       if (privateDeclaration) {
         const statements = declaration.parentPath.insertBefore(estreeToBabel(privateDeclaration));
@@ -2974,9 +3066,12 @@ export default function createDestructureEmitter({
     // residual (`{ w: [, { keys: _unused }] } = { w: [0, Object] }`)
     const patternEmpties = !plan.wrapperSurvives && (!isForInit || declCount > 1 || extracted.length > 0)
       && (plan.pattern.properties.length === 0 || residualHuskIsDead({
-        pattern: declarator.node.id, init: declarator.node.init,
+        pattern: declarator.node.id,
+        init: declarator.node.init,
         isSentinel: id => isUnusedName(id) && !residualKeptSentinels.has(id),
-        scope: declarator.scope, adapter, path: declarator,
+        scope: declarator.scope,
+        adapter,
+        path: declarator,
       }));
     if (!patternEmpties) collapseRealmSelectingHost(declarator);
     // Rebuilt anchors return the setup that must run before their extracted reads.
@@ -2987,8 +3082,7 @@ export default function createDestructureEmitter({
     // substitution - restrict the skip to the pattern (id) in that case. The moved bindings
     // are restored on their rendered declarations rather than registered over stale source ids.
     if (patternEmpties) {
-      t.traverseFast(forInitSE ? declarator.node.id : declarator.node,
-        node => { skippedNodes.add(node); });
+      t.traverseFast(forInitSE ? declarator.node.id : declarator.node, node => { skippedNodes.add(node); });
     }
     // for-init+SE full consume: convert the orphan declarator to an SE-sink
     if (forInitSE && patternEmpties) {
@@ -3021,8 +3115,12 @@ export default function createDestructureEmitter({
     // sequence to the declaration would hoist the effect above pre-sibling declarator inits
     // (reordering vs the native left-to-right evaluation)
     if (!isForInit && (!plan.anchor || patternEmpties)) {
-      liftDeclaratorInitSE(t, declarator.node, declaration,
-        { wrapperDies: patternEmpties, between: liftedSetup, collapse: expr => collapseLiftedStore(expr, declaration), adapter });
+      liftDeclaratorInitSE(
+        t,
+        declarator.node,
+        declaration,
+        { wrapperDies: patternEmpties, between: liftedSetup, collapse: expr => collapseLiftedStore(expr, declaration), adapter },
+      );
     }
     const moved = reanchorBlockWrappedDeclaration(declaration, declarator.node);
     if (moved) ({ declaration, declarator } = moved);
@@ -3034,7 +3132,9 @@ export default function createDestructureEmitter({
       // statements. Keep a single replacement's span as well as its leading comments:
       // the source end places own-line trailing comments before the following statement.
       const stmts = renderDestructureStatements(extracted, {
-        kind: declaration.node.kind, exported: declIsExport, embed: hostSlot,
+        kind: declaration.node.kind,
+        exported: declIsExport,
+        embed: hostSlot,
       }).map(node => estreeToBabel(node));
       const target = declIsExport ? declaration.parentPath : declaration;
       bound(stmts.length === 1 ? target.replaceWith(inheritSpan(stmts[0], target.node)) : target.replaceWithMultiple(stmts));
@@ -3067,7 +3167,9 @@ export default function createDestructureEmitter({
         bound(insertHostDeclarator(declarator, item, { after }));
       } else {
         const newDecls = renderDestructureStatements([item], {
-          kind: declaration.node.kind, exported: declIsExport, embed: hostSlot,
+          kind: declaration.node.kind,
+          exported: declIsExport,
+          embed: hostSlot,
         }).map(node => estreeToBabel(node));
         const host = declIsExport ? declaration.parentPath : declaration;
         const { scope } = host;
@@ -3193,8 +3295,11 @@ export default function createDestructureEmitter({
       || objectPattern.parentPath.node.id !== objectPattern.node) return false;
     // a SEGMENT the split already cut goes on splitting behind its own key: the interleave holds
     // for every key of the source pattern, whichever segment now carries it
-    return patternHasSeveralSeKeys(objectPattern.node,
-      attachToPrevDeclarator.has(objectPattern.parentPath.node) ? 1 : 2, aliasCtxFromPath(objectPattern));
+    return patternHasSeveralSeKeys(
+      objectPattern.node,
+      attachToPrevDeclarator.has(objectPattern.parentPath.node) ? 1 : 2,
+      aliasCtxFromPath(objectPattern),
+    );
   }
 
   // native evaluates a destructure PER PROP (key, read, default, next key), so a guarded
@@ -3461,7 +3566,12 @@ export default function createDestructureEmitter({
     const capture = estreeToBabel(rendered.capture);
     const nodes = rendered.elements.flatMap(element => element.declarator ? [estreeToBabel(element.declarator)] : []);
     const leafAlias = capturedLeafCtorAlias({
-      capture: plan, rendered, leafPattern: prop.parentPath.node, kind, meta, ctx: { scope: prop.scope, adapter, path: prop },
+      capture: plan,
+      rendered,
+      leafPattern: prop.parentPath.node,
+      kind,
+      meta,
+      ctx: { scope: prop.scope, adapter, path: prop },
     });
     if (leafAlias) injector.registerGlobalAlias(leafAlias.ref, leafAlias.ctorName, { trusted: true, minted: true });
     installCaptureDeclarators(declarator, [t.variableDeclarator(capture.id, declarator.node.init), ...nodes]);
@@ -3474,7 +3584,12 @@ export default function createDestructureEmitter({
   // lets the effect read the binding this extraction just wrote. a MULTI-declarator host cannot
   // take the pair above its pre-siblings, so it splits at the slot and the two land inside that split
   function insertExtractionAheadOfResidual({
-    residualDecl, anchor, node, isExport, declaratorNode, extractedDeclarators,
+    residualDecl,
+    anchor,
+    node,
+    isExport,
+    declaratorNode,
+    extractedDeclarators,
   }) {
     const decls = residualDecl.node?.declarations;
     const idx = declaratorNode && Array.isArray(decls) ? decls.indexOf(declaratorNode) : -1;
@@ -3488,7 +3603,9 @@ export default function createDestructureEmitter({
       const lifted = prefix.length ? renderLiftedPrefix(prefix, residualCtx, hostSlot) : null;
       if (prefix.length) declaratorNode.init = tail;
       return splitDeclarationAtSlot({
-        declaration: residualDecl, idx, keepSlot: true,
+        declaration: residualDecl,
+        idx,
+        keepSlot: true,
         sePrefix: lifted ? [estreeToBabel(lifted)] : [],
         extractedDeclarators,
       });
@@ -3517,7 +3634,10 @@ export default function createDestructureEmitter({
     if (keyReadPlan?.sole && (propBindingIdentifier(prop.node.value) || keyedPattern)) {
       const declarator = prop.parentPath.parentPath;
       const { proven, discarded, inlineReceiver, reuseReceiver, storeReceiver } = keyedReadEvaluation(keyReadPlan, {
-        init: declarator.node.init, hostPath: declarator, readsReceiver: kind === 'instance', ctx: aliasCtxFromPath(prop),
+        init: declarator.node.init,
+        hostPath: declarator,
+        readsReceiver: kind === 'instance',
+        ctx: aliasCtxFromPath(prop),
       });
       const receiverRef = inlineReceiver ? keyReadPlan.receiver
         : keyReadPlan.reuseReceiver ? t.identifier(unwrapRuntimeExpr(keyReadPlan.receiver).name)
@@ -3534,13 +3654,18 @@ export default function createDestructureEmitter({
       }
       if (kind === 'instance' && prop.node.value.type === 'AssignmentPattern') {
         read = buildInstanceDefaultGuard(t, {
-          call: read, defaultNode: t.cloneNode(prop.node.value.right), ref: generateRef(prop.scope, prop.node),
+          call: read,
+          defaultNode: t.cloneNode(prop.node.value.right),
+          ref: generateRef(prop.scope, prop.node),
           defaultName: propBindingIdentifier(prop.node.value).name,
         });
       }
       // a single instance leaf binds its own dispatch over the helper result, as the extraction does
       const keyedLeaf = keyedPattern && symbolIteratorInstanceLeaf({
-        value: keyedPattern, resolvePure, isDisabled, keyNameOf: propertyKeyName,
+        value: keyedPattern,
+        resolvePure,
+        isDisabled,
+        keyNameOf: propertyKeyName,
       });
       if (keyedLeaf) read = instanceLeafCall(keyedLeaf, read, prop.scope);
       const binding = keyedLeaf ? t.identifier(keyedLeaf.localName)
@@ -3662,7 +3787,12 @@ export default function createDestructureEmitter({
         // a refused registration (conditional `var` decl) only withholds the member-narrow hint;
         // the SE-key extraction itself stays (value-correct, and the key effect runs in place)
         registerDeclAliasIfSound({
-          injector, adapter, kind: declaration.node.kind, localName: valueNode.name, hint: hintName, stmtPath: declaration,
+          injector,
+          adapter,
+          kind: declaration.node.kind,
+          localName: valueNode.name,
+          hint: hintName,
+          stmtPath: declaration,
           binding: adapter.getBinding({ scope: prop.scope, name: valueNode.name }),
         });
       } else injector.registerBodyExtractAlias(valueNode.name, entry, prop.scope.getBinding(valueNode.name));
@@ -3672,8 +3802,10 @@ export default function createDestructureEmitter({
       polyfillValue = t.cloneNode(pure);
     }
     const bindingKind = residualDecl.node.kind;
-    const bindings = releaseMovedBindings(prop.findParent(item => item.isVariableDeclarator()),
-      Object.keys(t.getBindingIdentifiers(bindingLhs())));
+    const bindings = releaseMovedBindings(
+      prop.findParent(item => item.isVariableDeclarator()),
+      Object.keys(t.getBindingIdentifiers(bindingLhs())),
+    );
     function bound(paths) {
       rebindMovedBindings(paths, bindingKind, bindings);
       return paths;
@@ -3718,7 +3850,9 @@ export default function createDestructureEmitter({
         return true;
       }
       const [extracted] = renderDestructureStatements([declarators], {
-        kind: declaration.node.kind, exported: isExport, embed: hostSlot,
+        kind: declaration.node.kind,
+        exported: isExport,
+        embed: hostSlot,
       }).map(node => estreeToBabel(node));
       bound((isExport ? declaration.parentPath : declaration).replaceWith(extracted));
       return true;
@@ -3818,7 +3952,10 @@ export default function createDestructureEmitter({
         afterResidualAnchors.set(residualDecl.node, inserted);
       } else {
         bound(insertExtractionAheadOfResidual({
-          residualDecl, anchor, node, isExport,
+          residualDecl,
+          anchor,
+          node,
+          isExport,
           declaratorNode: prop.findParent(pp => pp.isVariableDeclarator())?.node ?? null,
           extractedDeclarators: extracted.declarations,
         }));
@@ -3931,7 +4068,8 @@ export default function createDestructureEmitter({
       nestedOverwriteLastInsert.set(opened.node, prevInsert.insertAfter(overwriteAssign)[0]);
     } else if (prevInsert) {
       opened.replaceWith(t.sequenceExpression([
-        ...opened.node.expressions.filter(item => item !== seqElement.node), overwriteAssign,
+        ...opened.node.expressions.filter(item => item !== seqElement.node),
+        overwriteAssign,
       ]));
     } else {
       const [replaced] = seqElement.replaceWith(dropsResidual ? overwriteAssign
@@ -3991,7 +4129,9 @@ export default function createDestructureEmitter({
           seqElement,
           overwriteAssign,
           dropsResidual: prunesSlot && pruneOverwrittenSlotInElement({
-            prop, seqElement, carriesInit: !!receiverPlan.carriesInit,
+            prop,
+            seqElement,
+            carriesInit: !!receiverPlan.carriesInit,
           }),
         });
         return true;
@@ -4041,8 +4181,11 @@ export default function createDestructureEmitter({
     let propNode = prop.node;
     let pattern = prop.parentPath;
     while (pattern?.isObjectPattern?.()) {
-      appendUnusedVarDeclarators(bk, anchor,
-        prunePatternByPlan(pattern.node, [{ kind: 'consumed', prop: propNode }], { ctx: aliasCtxFromPath(pattern) }));
+      appendUnusedVarDeclarators(
+        bk,
+        anchor,
+        prunePatternByPlan(pattern.node, [{ kind: 'consumed', prop: propNode }], { ctx: aliasCtxFromPath(pattern) }),
+      );
       if (memoKey && bk.unusedVarDecl) nestedOverwriteUnusedVar.set(memoKey, bk.unusedVarDecl);
       if (pattern.node.properties.length) return false;
       const { parent, leftmost } = peelTransparentWrappers(pattern);
@@ -4112,7 +4255,11 @@ export default function createDestructureEmitter({
     // ... but a parameter's CALLERS come first, the order the parameter route keeps: the caller
     // mirror serves every argument and answers whether the default arm is left to the mirror below
     if (kind !== 'instance' && parameterCallSites && renderNestedParamSynth({
-      prop, meta, parameterCallSites, deps: synthPlanDeps, fallbackOnBail: true,
+      prop,
+      meta,
+      parameterCallSites,
+      deps: synthPlanDeps,
+      fallbackOnBail: true,
     })) return true;
     if (kind !== 'instance' && renderNestedParamSynth({ prop, meta, deps: synthPlanDeps })) return true;
     // A pattern-valued realm key still runs when its mirror declines. Per-property
@@ -4175,7 +4322,8 @@ export default function createDestructureEmitter({
     const literalRoute = kind === 'instance' && prop.parentPath.node !== declarator?.id ? planLiteralRoute({
       metaPath: prop,
       prop: prop.node,
-      kind, entry,
+      kind,
+      entry,
       declarator,
       declaration: declaration.node,
       sourceBindingCount: bindingCount,
@@ -4291,8 +4439,7 @@ export default function createDestructureEmitter({
       }
       if (!objectNode) {
         // The shared split keeps a store whole and exposes only its stored value.
-        const seqInit = unwrapRuntimeExpr(decidedRunningOperand(declarator?.init,
-          { scope: prop.scope, adapter, path: prop }));
+        const seqInit = unwrapRuntimeExpr(decidedRunningOperand(declarator?.init, { scope: prop.scope, adapter, path: prop }));
         const parts = seqInit?.type === 'AssignmentExpression' && seqInit.operator !== '='
           ? null : initializerEffectParts(seqInit);
         const prefixExprs = parts?.prefix;
@@ -4338,7 +4485,8 @@ export default function createDestructureEmitter({
             case 'lift': {
               // A bodyless slot is braced by the lift; reacquire paths after that move.
               liftDeclaratorInitSE(t, declarator, declaration, {
-                collapse: residualDies ? expr => collapseLiftedStore(expr, prop) : null, adapter,
+                collapse: residualDies ? expr => collapseLiftedStore(expr, prop) : null,
+                adapter,
               });
               const moved = !residualDies && reanchorBlockWrappedDeclaration(declaration, declarator);
               if (moved) {
@@ -4352,7 +4500,10 @@ export default function createDestructureEmitter({
               // Only a proven builtin gives its capture an alias hint; user getters do not.
               const hostDeclarator = prop.findParent(pp => pp.isVariableDeclarator());
               memoizeWholeInit(hostDeclarator, prop.scope, null, resolveObjectName({
-                objectNode: parts.tail, scope: prop.scope, adapter, path: prop,
+                objectNode: parts.tail,
+                scope: prop.scope,
+                adapter,
+                path: prop,
               }));
               flatTouchedMultiDecls.add(hostDeclarator.parentPath);
               noteWholeInitMemoHost(hostDeclarator);
@@ -4365,7 +4516,10 @@ export default function createDestructureEmitter({
               const at = declaration.node.declarations.indexOf(declarator);
               declarator.init = parts.tail;
               splitDeclarationAtSlot({
-                declaration, idx: at, sePrefix: prefixExprs, extractedDeclarators: [declarator],
+                declaration,
+                idx: at,
+                sePrefix: prefixExprs,
+                extractedDeclarators: [declarator],
               });
               const rehomed = hostDeclarationOf(prop);
               if (!rehomed?.node) return true;
@@ -4390,7 +4544,11 @@ export default function createDestructureEmitter({
     // source proof chooses its operand or leaves this claim to the receiver mirror.
     const recv = kind === 'instance' ? null : outerDestructureReceiver(prop.parentPath, prop.scope, adapter);
     const selection = recv && planSelectingExtraction({
-      receiver: recv, kind, object: meta?.object, soleBinding: residualDies, nested: prop.parentPath.node !== declarator?.id,
+      receiver: recv,
+      kind,
+      object: meta?.object,
+      soleBinding: residualDies,
+      nested: prop.parentPath.node !== declarator?.id,
     }, { scope: prop.scope, path: prop, adapter, injectorState: injector, resolveGlobalPolyfill: resolveGlobalPure });
     if (selection?.kind === 'mirror' || selection?.kind === 'native') return false;
     // ... and a FOR-HEAD drops its slot too when the extraction takes the declarator whole AND its
@@ -4420,8 +4578,16 @@ export default function createDestructureEmitter({
     }
     // The sole-key renderer owns the receiver's one evaluation. A residual-only
     // placement question must not decline it before that shared plan is asked.
-    if (kind === 'instance' && keepKeyInResidual({ prop, kind, entry, hintName, declaration, plan: null, objectNode,
-      typedNav: typedNavReceiver })) return true;
+    if (kind === 'instance' && keepKeyInResidual({
+      prop,
+      kind,
+      entry,
+      hintName,
+      declaration,
+      plan: null,
+      objectNode,
+      typedNav: typedNavReceiver,
+    })) return true;
     const plan = planSideEffectKeyStrategy({
       ctx: aliasCtxFromPath(prop),
       polyfillKind: kind,
@@ -4476,8 +4642,7 @@ export default function createDestructureEmitter({
     // leave the destructure NATIVE (return handled): falling through to the default instance extract would
     // discard the whole destructure and with it the key's EFFECT. unplugin likewise leaves it native
     if (!plan) return true;
-    return keepKeyInResidual({ prop, kind, entry, hintName, declaration, plan, objectNode,
-      typedNav: typedNavReceiver });
+    return keepKeyInResidual({ prop, kind, entry, hintName, declaration, plan, objectNode, typedNav: typedNavReceiver });
   }
 
   // A full consume preserves the receiver read before the first extraction. A residual
@@ -4537,7 +4702,9 @@ export default function createDestructureEmitter({
     if (!original?.writes?.size) return;
     patternSources.delete(left);
     const ref = renderResidualProbeWrites(original.properties, left, path.node.right, original.writes, {
-      mintRef: () => generateRef(path.scope, path.node), embed: hostSlot, toHost: estreeToBabel,
+      mintRef: () => generateRef(path.scope, path.node),
+      embed: hostSlot,
+      toHost: estreeToBabel,
     });
     if (ref) path.node.right = t.cloneNode(ref);
   }
@@ -4669,8 +4836,10 @@ export default function createDestructureEmitter({
     // like a binding; one the extraction canon refuses (a computed link beside other props) keeps the
     // source's write
     const staticMemberTarget = kind === 'static' || kind === 'global' ? patternSlotTarget(prop.node.value) : null;
-    if (t.isMemberExpression(unwrapRuntimeExpr(staticMemberTarget)) && !memberTargetTakesExtraction(staticMemberTarget,
-      { hostPattern: destructurePatternHostPath(prop)?.node?.left, prop: prop.node })) return;
+    if (t.isMemberExpression(unwrapRuntimeExpr(staticMemberTarget)) && !memberTargetTakesExtraction(
+      staticMemberTarget,
+      { hostPattern: destructurePatternHostPath(prop)?.node?.left, prop: prop.node },
+    )) return;
     if (meta?.parameterArgumentsOnly) return handleParameterDestructure({ prop, meta, kind, entry, hintName });
     if (retainedClaimProps.has(prop.node)) return;
     // a prop a prior pass already claimed (its overwrite rebind, substituted default,
@@ -4727,7 +4896,8 @@ export default function createDestructureEmitter({
     // extraction can move its setter ahead of the surrounding residual writes.
     if (meta && isSourcedSymbolIteratorMeta(meta)
       && (sourceHost?.isAssignmentExpression() && symbolIteratorMemberTarget(prop.node, entry, {
-        hostPattern: sourceHost.node.left, ctx: aliasCtxFromPath(prop),
+        hostPattern: sourceHost.node.left,
+        ctx: aliasCtxFromPath(prop),
       }) || flattenPlanConsumesProp(prop))
       && (tryFlattenNestedProxyDestructure(prop) || retainedClaimProps.has(prop.node))) return;
     // a RELOCATED catch pattern reaches here as an ordinary declarator - written that way by a
@@ -4738,8 +4908,11 @@ export default function createDestructureEmitter({
     // the clause form never arrives here twice - `extractCatchClause` drops its unobservable
     // props before relocating; what reaches this gate is a declarator someone else wrote
     if (relocatedCatchPropUnobservable({
-      declaratorPath: prop.parentPath?.parentPath, propNode: prop.node, patternNode: prop.parentPath.node,
-      localName: propBindingIdentifier(prop.node.value)?.name ?? null, walkNode: traverseWithParent,
+      declaratorPath: prop.parentPath?.parentPath,
+      propNode: prop.node,
+      patternNode: prop.parentPath.node,
+      localName: propBindingIdentifier(prop.node.value)?.name ?? null,
+      walkNode: traverseWithParent,
     })) return;
     // ... unless the host collapse above already dropped that selection: what the pattern reads is
     // one plain receiver now, there is no branch left to enumerate, and the ordinary route below is
@@ -4848,14 +5021,20 @@ export default function createDestructureEmitter({
     if (kind === 'instance') {
       // a hop pattern holding a leaf with a claim of its own stays native, bar the composed sole leaf
       if (hopPatternLeafClaims({
-        pattern: patternSlotTarget(prop.node.value), resolvePure, keyCtx: { scope: prop.scope, adapter, path: prop },
+        pattern: patternSlotTarget(prop.node.value),
+        resolvePure,
+        keyCtx: { scope: prop.scope, adapter, path: prop },
       }) && !hopComposesSoleLeaf(prop)) return;
       dispatchSiblingFallbackClaims(prop);
       // a STATIC-placement meta names the constructor the receiver denotes (`Array` for both
       // `(eff(), Array)` and a call whose return type is the ctor); a prototype/instance meta
       // carries a lowercase TYPE HINT instead, which is not a global name and must not register
-      const objectNode = resolveDestructuringObject(prop, resolvePropertyObjectType(prop), false,
-        meta?.placement === 'static' ? meta.object : null);
+      const objectNode = resolveDestructuringObject(
+        prop,
+        resolvePropertyObjectType(prop),
+        false,
+        meta?.placement === 'static' ? meta.object : null,
+      );
       if (!objectNode) return;
       // collapse a SE-wrapped proxy-global source receiver (`(c++, globalThis.self).Array.prototype`) BEFORE
       // wrapping it in the instance polyfill: the wrap hides it from the post-statement collapseRetainedProxyReceiver
@@ -4866,8 +5045,10 @@ export default function createDestructureEmitter({
       // through the shared receiver copy: the kept-nav collapse of a chain-assign inside the
       // receiver is deferred and matches by NODE, so the copy this emit hands the helper has to
       // register for it in its own right (see the helper's own contract)
-      value = markThrowingExtraction(t.callExpression(instanceLookup(entry, hintName, prop, meta.key),
-        [cloneReceiverForEmit({ t, collapse: collapseKeptNavValueNode, node: collapsedObj ?? objectNode, path: prop })]));
+      value = markThrowingExtraction(t.callExpression(
+        instanceLookup(entry, hintName, prop, meta.key),
+        [cloneReceiverForEmit({ t, collapse: collapseKeptNavValueNode, node: collapsedObj ?? objectNode, path: prop })],
+      ));
       // a `X || fallback` logical source (`{flat} = (c++, globalThis.self).Array.prototype || {}`) keeps each
       // operand live; the single-member gate above misses it, so collapse the proxy hop in the WRAPPED operands
       // (collapseRetainedProxyReceiver recurses logical operands) - else an evaluated proxy operand reads raw `.self`
@@ -4879,8 +5060,11 @@ export default function createDestructureEmitter({
       value = sealedProbedDestructureValue(prop, id);
       if (kind === 'global') {
         const localName = patternBindingName(prop.node.value);
-        adapter.recordEmittedBindingSource(prop.scope.getBinding(localName)?.path.node,
-          localName, injector.getBindingInfo(id.name)?.source);
+        adapter.recordEmittedBindingSource(
+          prop.scope.getBinding(localName)?.path.node,
+          localName,
+          injector.getBindingInfo(id.name)?.source,
+        );
       }
     }
     // body-extract alias for static methods: AST mutation rewrites the destructure value
@@ -4941,8 +5125,13 @@ export default function createDestructureEmitter({
   // in the head's own kind, or assigns the original targets. Brace a bodyless loop.
   function extractLoopLeft(path) {
     const plan = planLoopHeadExtraction(path, {
-      adapter, resolvePure: meta => resolvePure(meta, path), walkNode: traverseWithParent,
-      primeDestructureReceiverTypes, resolveForOfResolvedElement, resolvePropertyObjectType, toHint,
+      adapter,
+      resolvePure: meta => resolvePure(meta, path),
+      walkNode: traverseWithParent,
+      primeDestructureReceiverTypes,
+      resolveForOfResolvedElement,
+      resolvePropertyObjectType,
+      toHint,
     });
     if (!plan) return;
     const { left, declarator, assignment, elementType } = plan;
@@ -4958,7 +5147,11 @@ export default function createDestructureEmitter({
     // the relocated declaration keeps the head's kind: a `const` binding written in the body throws
     // as the source's does. such a host is an ordinary `const` for its guard refs
     const rendered = renderDestructureHeadCapture(declarator.id, {
-      binding: ref, receiver: slot, kind: left.node.kind, assignment, embed: hostSlot,
+      binding: ref,
+      receiver: slot,
+      kind: left.node.kind,
+      assignment,
+      embed: hostSlot,
     });
     const relocated = estreeToBabel(rendered.statement);
     if (!assignment && left.node.kind !== 'const') catchBornDeclarations.add(relocated);
@@ -5063,7 +5256,8 @@ export default function createDestructureEmitter({
     const nodes = !atHop && moveTrailingInsertsAhead(statementHost);
     if (nodes) {
       statementHost.insertBefore(estreeToBabel(renderDestructureStatements([], {
-        capture: { name: ref.name, value, kind: declarationPath?.node.kind ?? 'const' }, embed: hostSlot,
+        capture: { name: ref.name, value, kind: declarationPath?.node.kind ?? 'const' },
+        embed: hostSlot,
       })[0]));
       const { scope } = statementHost;
       const inserted = statementHost.insertBefore(nodes.nodes);
@@ -5080,7 +5274,8 @@ export default function createDestructureEmitter({
       if (memoAnchor.isVariableDeclarator()) insertMemoDeclarator(memoAnchor, ref, value);
       else {
         memoAnchor.insertBefore(estreeToBabel(renderDestructureStatements([], {
-          capture: { name: ref.name, value, kind: declarationPath?.node.kind ?? 'const' }, embed: hostSlot,
+          capture: { name: ref.name, value, kind: declarationPath?.node.kind ?? 'const' },
+          embed: hostSlot,
         })[0]));
       }
     } else if (exportHost && host.node === declarationPath.node.declarations[0]) {
@@ -5120,7 +5315,8 @@ export default function createDestructureEmitter({
       const anchor = assignmentInStatementPosition(host) || !discardedSequenceElement(host)
         ? blockWrappedHostStatement(host) : findStatementParent(host);
       const [memoPath] = anchor.insertBefore(estreeToBabel(renderDestructureStatements([], {
-        capture: { name: ref.name, value }, embed: hostSlot,
+        capture: { name: ref.name, value },
+        embed: hostSlot,
       })[0]));
       // a later sibling follows this memo back to the receiver, as it follows a declarator host's
       memoPath.scope.registerDeclaration(memoPath);
@@ -5210,8 +5406,13 @@ export default function createDestructureEmitter({
       if (typeOfReceiver && node) resolvedType.set(node, typeOfReceiver);
       return node;
     }
-    return memoizeWholeInit(path.parentPath.parentPath, path.scope, typeOfReceiver, plan.staticMemo ? null : plan.proxyCtor ?? ctorName,
-      { atHop: !!plan.staticMemo });
+    return memoizeWholeInit(
+      path.parentPath.parentPath,
+      path.scope,
+      typeOfReceiver,
+      plan.staticMemo ? null : plan.proxyCtor ?? ctorName,
+      { atHop: !!plan.staticMemo },
+    );
   }
 
   // does the flatten plan of this prop's host declarator, read over the given init (the source's
@@ -5306,7 +5507,9 @@ export default function createDestructureEmitter({
   // Both branches return their live declarators for the caller to restore moved bindings.
   function handleForInitSE({ declaration, parent, localBinding, value, scope, isStatic, probe = null }) {
     const sinkPlan = planForInitSink(parent.node.init, { scope: parent.scope, adapter, path: parent, resolvePure }, {
-      probe, binding: localBinding, reads: [{ readsReceiver: !isStatic, initRidesValue: !isStatic, sinkKeep: isStatic }],
+      probe,
+      binding: localBinding,
+      reads: [{ readsReceiver: !isStatic, initRidesValue: !isStatic, sinkKeep: isStatic }],
     });
     if (sinkPlan.placement !== 'none') {
       // Decide before the native child fold changes the source navigation. Rendering
@@ -5314,10 +5517,13 @@ export default function createDestructureEmitter({
       const effects = sinkPlan.effects?.map(node => sinkPlan.replay ? cloneReplayedEffect(node, parent) : t.cloneDeep(node));
       foldBuriedProxyHopHosts(parent.get('init'));
       const sinkProduct = renderForInitSink({ ...sinkPlan, effects }, {
-        init: parent.node.init, value,
+        init: parent.node.init,
+        value,
         embed: node => hostSlot(node === parent.node.init ? cloneReplayedEffect(node, parent) : node),
         renderMemo: memo => renderMemoReadTarget(memo, {
-          injectImport: (entry, hint) => injectPureImport(entry, hint).name, embed: hostSlot, cloneHost: node => t.cloneDeep(node),
+          injectImport: (entry, hint) => injectPureImport(entry, hint).name,
+          embed: hostSlot,
+          cloneHost: node => t.cloneDeep(node),
         }),
       });
       // A sole value carries its setup inline. A separate sink, when required, precedes
@@ -5476,7 +5682,10 @@ export default function createDestructureEmitter({
       const ref = catchBorn ? generateLocalRef(prop.scope) : generateRef(prop.scope, prop.node);
       if (catchBorn) catchFoldedRef = t.cloneNode(ref);
       value = buildInstanceDefaultGuard(t, {
-        call: value, defaultNode: t.cloneNode(defaultPattern.right), ref, defaultName: localBinding.name,
+        call: value,
+        defaultNode: t.cloneNode(defaultPattern.right),
+        ref,
+        defaultName: localBinding.name,
       });
     } else if (propValue.type === 'AssignmentPattern') {
       // No clone visits the dead default now; retire its writes explicitly so later
@@ -5574,7 +5783,17 @@ export default function createDestructureEmitter({
     if (parent.isVariableDeclarator()) {
       const hostNode = parent.node;
       const inserted = emitVariableDeclaratorDestructure({
-        prop, sourceProp, sourceProps, parent, localBinding, value, isStaticValue, isEmpty, catchFoldedRef, probe, bindings,
+        prop,
+        sourceProp,
+        sourceProps,
+        parent,
+        localBinding,
+        value,
+        isStaticValue,
+        isEmpty,
+        catchFoldedRef,
+        probe,
+        bindings,
       });
       if (inserted?.[0]) recordHostInsert(hostNode, inserted[0]);
     } else {
@@ -5648,7 +5867,17 @@ export default function createDestructureEmitter({
   // VariableDeclarator branch executor. classifies the host shape, asks the planner
   // for a strategy, then dispatches to the matching AST mutation
   function emitVariableDeclaratorDestructure({
-    prop, sourceProp, sourceProps, parent, localBinding, value, isStaticValue, isEmpty, bindings, catchFoldedRef = null, probe = null,
+    prop,
+    sourceProp,
+    sourceProps,
+    parent,
+    localBinding,
+    value,
+    isStaticValue,
+    isEmpty,
+    bindings,
+    catchFoldedRef = null,
+    probe = null,
   }) {
     const declaration = resolveDeclarationPath(parent);
     // save original index before first insertBefore shifts it
@@ -5686,8 +5915,13 @@ export default function createDestructureEmitter({
       case STRATEGIES.FOR_INIT_SE_STATIC:
       case STRATEGIES.FOR_INIT_SE_INSTANCE:
         return bound(handleForInitSE({
-          declaration, parent, localBinding, value, scope: prop.scope,
-          isStatic: strategy === STRATEGIES.FOR_INIT_SE_STATIC, probe,
+          declaration,
+          parent,
+          localBinding,
+          value,
+          scope: prop.scope,
+          isStatic: strategy === STRATEGIES.FOR_INIT_SE_STATIC,
+          probe,
         }), null);
       case STRATEGIES.FOR_INIT_MUTATE_DECL:
         parent.node.id = localBinding;
@@ -5737,7 +5971,12 @@ export default function createDestructureEmitter({
       }
       case STRATEGIES.INSERT_BEFORE_EXPORT:
         return insertBesideResidualHost(
-          declaration.parentPath, parent, t.exportNamedDeclaration(extractedDeclaration), prop, bound, residualFirst,
+          declaration.parentPath,
+          parent,
+          t.exportNamedDeclaration(extractedDeclaration),
+          prop,
+          bound,
+          residualFirst,
         );
       case STRATEGIES.INSERT_BEFORE_DECLARATION:
         // a bodyless control slot is braced first, for the reason the assignment host braces
@@ -5766,7 +6005,9 @@ export default function createDestructureEmitter({
       const memo = g.length === 1 && (memoDeclarators.has(g[0])
         || isExport && patternBindsOnlyGeneratedNames(g[0].id, injector));
       return renderDestructureStatements([g], {
-        kind: memo ? 'const' : kind, exported: !memo && isExport, embed: hostSlot,
+        kind: memo ? 'const' : kind,
+        exported: !memo && isExport,
+        embed: hostSlot,
       }).map(node => estreeToBabel(node));
     });
   }
@@ -5776,13 +6017,24 @@ export default function createDestructureEmitter({
   // and keeps the residual in the common read order. Anchored residuals own their prefix.
   // A loop header cannot lift statements; a sole declarator has no siblings to cross.
   function trySplitAroundConsumedDeclarator({
-    declaration, declarator, extractedDeclarators, willRemoveDeclarator, declCount, isForInit, between = [], anchored = false, sourceProps,
+    declaration,
+    declarator,
+    extractedDeclarators,
+    willRemoveDeclarator,
+    declCount,
+    isForInit,
+    between = [],
+    anchored = false,
+    sourceProps,
   }) {
     if (declCount <= 1 || isForInit || !willRemoveDeclarator && anchored) return false;
     const idx = declaration.node.declarations.indexOf(declarator.node);
     if (idx === -1) return false;
     const descended = descendArrayWrapperToSE(declarator.node, {
-      liftTrailing: true, includeTrailing: willRemoveDeclarator, between, strip: !willRemoveDeclarator,
+      liftTrailing: true,
+      includeTrailing: willRemoveDeclarator,
+      between,
+      strip: !willRemoveDeclarator,
     });
     const { prefix } = descended
       ?? { prefix: [...peelNestedSequenceExpressions(declarator.node.init).prefix, ...between] };
@@ -5791,7 +6043,9 @@ export default function createDestructureEmitter({
       if (!descended) declarator.node.init = peelNestedSequenceExpressions(declarator.node.init).tail;
       const after = destructureResidualFirst([], { init: declarator.node.init, scope: declarator.scope, adapter, path: declarator });
       extractedDeclarators = orderDestructureParts({
-        before: extractedDeclarators.map(item => ({ item, source: extractionPropOf.get(item) })), after: [], keyFirst: after,
+        before: extractedDeclarators.map(item => ({ item, source: extractionPropOf.get(item) })),
+        after: [],
+        keyFirst: after,
       }, [{ item: declarator.node, anchored: true, sourceProps: declarator.node.id.properties }], { sourceProps }).map(part => part.item);
     }
     return splitDeclarationAtSlot({ declaration, idx, sePrefix: prefix, extractedDeclarators });
@@ -5804,7 +6058,13 @@ export default function createDestructureEmitter({
   //   - `trySplitAroundConsumedDeclarator` (nested-proxy cascade, pre-peeled SE prefix)
   //   - `spliceAndLiftSideEffect` (LIFT_SE_AND_SPLICE, single-element SE array or empty)
   function splitDeclarationAtSlot({
-    declaration, idx, sePrefix, extractedDeclarators, sePrefixAt = idx, keepSlot = false, moved = [],
+    declaration,
+    idx,
+    sePrefix,
+    extractedDeclarators,
+    sePrefixAt = idx,
+    keepSlot = false,
+    moved = [],
   }) {
     const { kind } = declaration.node;
     const isExport = declaration.parentPath?.isExportNamedDeclaration();
@@ -5864,7 +6124,9 @@ export default function createDestructureEmitter({
     const firstInsert = hostFirstInsert.get(parent.node);
     const insertedAt = firstInsert ? decls.indexOf(firstInsert.node ?? firstInsert) : -1;
     return splitDeclarationAtSlot({
-      declaration, idx, sePrefix,
+      declaration,
+      idx,
+      sePrefix,
       sePrefixAt: insertedAt >= 0 ? Math.min(idx, insertedAt) : idx,
       extractedDeclarators: [...trailing, ...foldDeclarators, t.variableDeclarator(localBinding, value)],
       moved: trailing,
@@ -5878,7 +6140,15 @@ export default function createDestructureEmitter({
   // assignment, and one owing nothing is the bare assignment. replacing the STATEMENT instead
   // dropped whatever the sequence held after this element
   function emitDiscardedSeqElementDestructure({
-    sourceProp, parent, element, localBinding, value, isStaticValue, isEmpty, probe, residualFirst,
+    sourceProp,
+    parent,
+    element,
+    localBinding,
+    value,
+    isStaticValue,
+    isEmpty,
+    probe,
+    residualFirst,
   }) {
     const prefix = [];
     if (isEmpty && isStaticValue) {
@@ -5916,7 +6186,15 @@ export default function createDestructureEmitter({
     const seqElement = assignmentInStatementPosition(parent) ? null : discardedSequenceElementPath(parent);
     if (seqElement) {
       return emitDiscardedSeqElementDestructure({
-        sourceProp, parent, element: seqElement, localBinding, value, isStaticValue, isEmpty, probe, residualFirst,
+        sourceProp,
+        parent,
+        element: seqElement,
+        localBinding,
+        value,
+        isStaticValue,
+        isEmpty,
+        probe,
+        residualFirst,
       });
     }
     // peel Paren / TS wrappers up to the ExpressionStatement so the rewrite owns the whole
@@ -6204,7 +6482,10 @@ export default function createDestructureEmitter({
     },
     retainedForInitHosts,
     renderNestedParamSynth: ({ prop, meta, fallbackOnBail }) => renderNestedParamSynth({
-      prop, meta, fallbackOnBail, deps: synthPlanDeps,
+      prop,
+      meta,
+      fallbackOnBail,
+      deps: synthPlanDeps,
     }),
     extractCatchClause,
     extractLoopLeft,

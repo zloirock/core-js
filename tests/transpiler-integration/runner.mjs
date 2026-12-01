@@ -142,8 +142,7 @@ const siblingMangler = createUnplugin(() => ({
     //   2. INJECTION into sibling-introduced code - replace the marker with a polyfillable
     //      call, which only the POST pass can ever see. it must be substituted AND have its
     //      temps declared, or the bundle dies with `X is not defined` at runtime
-    let out = code.replace(/(?<![\w$.])globalThis\.Map =/,
-      "let __mangledKey = 'Ma'; __mangledKey += 'p'; globalThis[__mangledKey] =");
+    let out = code.replace(/(?<![\w$.])globalThis\.Map =/, "let __mangledKey = 'Ma'; __mangledKey += 'p'; globalThis[__mangledKey] =");
     out = out.replace("'SIBLING_INJECTS_HERE'", "['before', 'sib'].at(-1)");
     return out === code ? null : { code: out, map: null };
   },
@@ -190,7 +189,9 @@ const builders = {
       plugins: [...extra.siblings ?? [], pluginFor('rollup')(pluginOpts(method, phase)), nodeResolve(), commonjs()],
     });
     const { output } = await bundle.generate({
-      format: 'es', sourcemap: true, inlineDynamicImports: !!extra.inlineDynamic,
+      format: 'es',
+      sourcemap: true,
+      inlineDynamicImports: !!extra.inlineDynamic,
     });
     return { code: output[0].code, map: output[0].map };
   },
@@ -272,7 +273,10 @@ const builders = {
         treeshake: false,
         plugins: [...extra.siblings ?? [], pluginFor('rolldown')(pluginOpts(method, phase))],
         output: {
-          format: 'esm', file, externalLiveBindings: false, keepNames: true,
+          format: 'esm',
+          file,
+          externalLiveBindings: false,
+          keepNames: true,
           // rolldown spells single-chunk output as `codeSplitting: false` and deprecated
           // `inlineDynamicImports`, which warns whenever the key is PRESENT - even set to `false`
           ...extra.inlineDynamic ? { codeSplitting: false } : {},
@@ -426,8 +430,7 @@ for (const name of ['rollup', 'rolldown', 'vite', 'webpack', 'rspack', 'rsbuild'
   const label = `${ name }/usage-pure/pre+post contract`;
   try {
     await runLeg(name, async () => {
-      const { code, ext } = await builders[name](phasesInput, 'usage-pure', 'pre+post',
-        { siblings: [siblingMangler[name]()] });
+      const { code, ext } = await builders[name](phasesInput, 'usage-pure', 'pre+post', { siblings: [siblingMangler[name]()] });
       await verifyPhases(code, label, ext);
     });
     echo(`${ cyan(label) } ${ green('passed') }`);
@@ -439,8 +442,7 @@ for (const name of ['rollup', 'rolldown', 'vite', 'webpack', 'rspack', 'rsbuild'
   try {
     await runLeg(name, async () => {
       const input = resolve(testDir, 'input-phases-global.js');
-      const { code, ext = '.mjs' } = await builders[name](input, 'usage-global', 'pre+post',
-        { siblings: [globalSibling[name]()] });
+      const { code, ext = '.mjs' } = await builders[name](input, 'usage-global', 'pre+post', { siblings: [globalSibling[name]()] });
       await withTmpDir(async dir => {
         const file = join(dir, `bundle${ ext }`);
         await writeFile(file, code);
@@ -467,8 +469,7 @@ for (const name of ['esbuild', 'rollup', 'rolldown', 'vite', 'webpack', 'rspack'
   try {
     await runLeg(name, async () => {
       const splitDynamic = ['webpack', 'rspack', 'rsbuild', 'farm'].includes(name);
-      const { code, ext } = await builders[name](dynamicInput, 'usage-global', undefined,
-        { splitDynamic, inlineDynamic: !splitDynamic });
+      const { code, ext } = await builders[name](dynamicInput, 'usage-global', undefined, { splitDynamic, inlineDynamic: !splitDynamic });
       if (!splitDynamic) await verifyDynamic(code, label, ext);
     });
     echo(`${ cyan(label) } ${ green('passed') }`);

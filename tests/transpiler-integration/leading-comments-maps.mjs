@@ -42,9 +42,17 @@ export async function leadingCommentsAndMaps(run) {
         const url = inline ? `data:application/json;base64,${ Buffer.from(JSON.stringify(raw)).toString('base64') }` : 'maps/input.js.map';
         const file = join(dir, 'input.js');
         await writeFile(file, `${ code }\n//# sourceMappingURL=${ url }`);
-        const built = await esbuild.build({ entryPoints: [file], bundle: true, write: false, format: 'iife',
-          outfile: join(dir, 'output.js'), sourcemap: 'external', alias: aliases,
-          plugins: [unplugin.esbuild(options(method))], logLevel: 'silent' });
+        const built = await esbuild.build({
+          entryPoints: [file],
+          bundle: true,
+          write: false,
+          format: 'iife',
+          outfile: join(dir, 'output.js'),
+          sourcemap: 'external',
+          alias: aliases,
+          plugins: [unplugin.esbuild(options(method))],
+          logLevel: 'silent',
+        });
         const output = built.outputFiles.find(item => item.path.endsWith('.js')).text;
         const mapFile = built.outputFiles.find(item => item.path.endsWith('.map'));
         const map = JSON.parse(mapFile.text);
@@ -61,10 +69,15 @@ export async function leadingCommentsAndMaps(run) {
         const source = `/** @jsx h */\n${ entry }function h(tag, props, child) { return [tag, child]; }
 /* first${ String.fromCharCode(0x2028) }last */ export const mapMarker = <box>{[7].at(0)}</box>;`;
         await writeFile(file, source);
-        const result = await vite.build({ root: dir, configFile: false, logLevel: 'silent',
-          resolve: { alias: aliases }, plugins: [unplugin.vite({ ...options(method), ...phase ? { phase } : {} })],
+        const result = await vite.build({
+          root: dir,
+          configFile: false,
+          logLevel: 'silent',
+          resolve: { alias: aliases },
+          plugins: [unplugin.vite({ ...options(method), ...phase ? { phase } : {} })],
           oxc: { jsx: { runtime: 'classic' } },
-          build: { write: false, minify: false, sourcemap: true, lib: { entry: file, formats: ['es'], fileName: 'view' } } });
+          build: { write: false, minify: false, sourcemap: true, lib: { entry: file, formats: ['es'], fileName: 'view' } },
+        });
         const [{ output: outputs }] = Array.isArray(result) ? result : [result];
         const chunk = outputs.find(output => output.type === 'chunk' && output.isEntry);
         assert.ok(chunk?.map);

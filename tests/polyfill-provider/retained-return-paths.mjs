@@ -69,8 +69,11 @@ for (const adapter of adapters) {
     const program = adapter.parseAndScope(`const f = () => { ${ source } };`);
     const body = adapter.pickPath(program, 'BlockStatement').node;
     const candidates = [];
-    check(`${ adapter.name }: uncertain primary: ${ source }`,
-      singleReturnBodyExpression(body, { preservesBody: true, returnSink: candidates }), null);
+    check(
+      `${ adapter.name }: uncertain primary: ${ source }`,
+      singleReturnBodyExpression(body, { preservesBody: true, returnSink: candidates }),
+      null,
+    );
     check(`${ adapter.name }: guarded candidates: ${ source }`, candidates.map(node => node.name).sort().join(','), expected);
     checked += 2;
   }
@@ -107,9 +110,11 @@ let reads = 0;
 const many = { type: 'BlockStatement', body: [] };
 for (let index = 0; index < 512; index++) {
   many.body.push({ type: 'VariableDeclaration', declarations: [{ id: {
-    type: 'Identifier', get name() { reads++; return `local${ index }`; },
+    type: 'Identifier',
+    get name() { reads++; return `local${ index }`; },
   } }] }, { type: 'IfStatement', consequent: { type: 'ReturnStatement', argument: {
-    type: 'Identifier', get name() { reads++; return 'Map'; },
+    type: 'Identifier',
+    get name() { reads++; return 'Map'; },
   } }, alternate: null });
 }
 many.body.push({ type: 'ReturnStatement', argument: { type: 'Identifier', name: 'Map' } });
@@ -243,8 +248,11 @@ for (const adapter of adapters) {
       function write(R) { ${ 'R.apply.call(null, R.set, null, [Object, "groupBy", installed]);'.repeat(size) } }
       ${ 'write(local);'.repeat(size) } write(Reflect);`);
     let argumentTypeReads = 0;
-    const argumentsToWrite = adapter.collectPaths(program, 'Identifier',
-      path => path.node.name === 'local' && path.parent?.type === 'CallExpression');
+    const argumentsToWrite = adapter.collectPaths(
+      program,
+      'Identifier',
+      path => path.node.name === 'local' && path.parent?.type === 'CallExpression',
+    );
     for (const { node } of argumentsToWrite) {
       Object.defineProperty(node, 'type', {
         configurable: true,
@@ -294,8 +302,11 @@ for (const adapter of adapters) for (const size of [16, 64]) for (const reversed
   }
   // Reanalyzing the same AST must start a new source visit domain, even with identical nodes.
   collectFileCensus(program.node, reversed ? reducers.reverse() : reducers);
-  check(`${ label }: new census keeps the same source candidates`,
-    [...CENSUS_STATIC_RECEIVERS.get(program.node)(member.node.object, true)].join(','), 'Map');
+  check(
+    `${ label }: new census keeps the same source candidates`,
+    [...CENSUS_STATIC_RECEIVERS.get(program.node)(member.node.object, true)].join(','),
+    'Map',
+  );
 }
 // Reusing one root answer must preserve each key's obligation, including an unknown key after
 // a named read. Two bindings spelling the same name must never share that answer. a read through
@@ -319,11 +330,17 @@ for (const adapter of adapters) for (const returns of [
   const { escapedCtorNames } = collectFileCensus(program.node, [escapedCtorReferencesReducer()]);
   const receivers = adapter.collectPaths(program, 'MemberExpression', path => path.node.object?.name === 'ns');
   const candidates = receivers.map(path => [...CENSUS_STATIC_RECEIVERS.get(program.node)(path.node.object, true)].sort().join(','));
-  check(`${ adapter.name }: ${ returns }: ${ name }: receiver candidates stay local`, [...new Set(candidates)].sort().join(';'),
-    name === 'separate bindings' ? 'Map,Promise;Object' : 'Map,Promise');
+  check(
+    `${ adapter.name }: ${ returns }: ${ name }: receiver candidates stay local`,
+    [...new Set(candidates)].sort().join(';'),
+    name === 'separate bindings' ? 'Map,Promise;Object' : 'Map,Promise',
+  );
   for (const ctor of ['Map', 'Promise', 'Object', 'Array']) for (const pure of [false, true]) {
-    check(`${ adapter.name }: ${ returns }: ${ name }: ${ ctor }: pure=${ pure }`, escapedCtorNames.has(ctor, pure),
-      (pure || name.startsWith('unknown key')) && expected.includes(ctor));
+    check(
+      `${ adapter.name }: ${ returns }: ${ name }: ${ ctor }: pure=${ pure }`,
+      escapedCtorNames.has(ctor, pure),
+      (pure || name.startsWith('unknown key')) && expected.includes(ctor),
+    );
   }
 }
 // Unknown selections of constructor slots contribute candidates, without releasing their namespaces.
@@ -389,13 +406,15 @@ for (const adapter of adapters) for (const reversed of [false, true]) {
   const member = adapter.collectPaths(program, 'MemberExpression', path => path.node.property?.name === 'groupBy').at(-1);
   const before = keyReads;
   const query = CENSUS_STATIC_RECEIVERS.get(program.node);
-  check(`${ adapter.name }: wide stores reversed=${ reversed }: replacement`,
-    [...query(member.node.object, true)].join(','), 'Map');
+  check(`${ adapter.name }: wide stores reversed=${ reversed }: replacement`, [...query(member.node.object, true)].join(','), 'Map');
   check(`${ adapter.name }: wide stores reversed=${ reversed }: counter is live`, keyReads - before >= size, true);
   check(`${ adapter.name }: wide stores reversed=${ reversed }: linear property work`, keyReads - before < size * 8, true);
   const firstReads = keyReads;
-  check(`${ adapter.name }: wide stores reversed=${ reversed }: repeated replacement`,
-    [...query(member.node.object, true)].join(','), 'Map');
+  check(
+    `${ adapter.name }: wide stores reversed=${ reversed }: repeated replacement`,
+    [...query(member.node.object, true)].join(','),
+    'Map',
+  );
   check(`${ adapter.name }: wide stores reversed=${ reversed }: reused property proof`, keyReads, firstReads);
 }
 // Repeated definitions of one key must not leave a property-length scan per store either.
@@ -434,14 +453,21 @@ const stores = [
   ['last store wins', 'box.M = Object; box.M = Map;'],
 ];
 for (const adapter of adapters) for (const reversed of [false, true]) for (const [name, store] of stores) {
-  for (const call of ['swap({ M: Object })', 'swap.call(null, { M: Object })',
-    'Reflect.apply(swap, null, [{ M: Object }])', 'swap((effect(), { M: Object }))']) {
+  for (const call of [
+    'swap({ M: Object })',
+    'swap.call(null, { M: Object })',
+    'Reflect.apply(swap, null, [{ M: Object }])',
+    'swap((effect(), { M: Object }))',
+  ]) {
     const program = adapter.parseAndScope(`function swap(box) { ${ store } return box; } ${ call }.M.groupBy([]);`);
     const reducers = [escapedCtorReferencesReducer(), mutationShapesReducer()];
     collectFileCensus(program.node, reversed ? reducers.reverse() : reducers);
     const member = adapter.collectPaths(program, 'MemberExpression', path => path.node.property?.name === 'groupBy').at(-1);
-    check(`${ adapter.name }: definite returned store: ${ name }: ${ call }: reversed ${ reversed }`,
-      [...CENSUS_STATIC_RECEIVERS.get(program.node)(member.node.object, true)].sort().join(','), 'Map');
+    check(
+      `${ adapter.name }: definite returned store: ${ name }: ${ call }: reversed ${ reversed }`,
+      [...CENSUS_STATIC_RECEIVERS.get(program.node)(member.node.object, true)].sort().join(','),
+      'Map',
+    );
   }
 }
 // Conditional execution, aliases, accessors and failed Reflect writes cannot kill the initial slot.
@@ -456,12 +482,24 @@ for (const adapter of adapters) for (const [name, body, argument = '{ M: Object 
   ['nonwritable', "Object.defineProperty(box, 'M', { writable: false }); Reflect.set(box, 'M', Map); return box;"],
   ['nonconfigurable', "Object.defineProperty(box, 'M', { writable: false, configurable: false }); Reflect.defineProperty(box, 'M', { value: Map }); return box;"],
   ['setter source', "Reflect.set(box, 'M', Map); return box;", '{ get M() { return Object; }, set M(value) {} }'],
-  ['separate readonly target', "Reflect.set(target, 'M', Map, box); return box;", '{ M: Object }',
-    "const target = {}; Object.defineProperty(target, 'M', { value: Object });"],
-  ['separate readonly target extra argument', "Reflect.set(target, 'M', Map, box, 0); return box;", '{ M: Object }',
-    "const target = {}; Object.defineProperty(target, 'M', { value: Object });"],
-  ['patched invoker', 'Reflect.apply(Object.assign, null, [box, { M: Map }]); return box;', '{ M: Object }',
-    'const R = Reflect; R.apply = custom;'],
+  [
+    'separate readonly target',
+    "Reflect.set(target, 'M', Map, box); return box;",
+    '{ M: Object }',
+    "const target = {}; Object.defineProperty(target, 'M', { value: Object });",
+  ],
+  [
+    'separate readonly target extra argument',
+    "Reflect.set(target, 'M', Map, box, 0); return box;",
+    '{ M: Object }',
+    "const target = {}; Object.defineProperty(target, 'M', { value: Object });",
+  ],
+  [
+    'patched invoker',
+    'Reflect.apply(Object.assign, null, [box, { M: Map }]); return box;',
+    '{ M: Object }',
+    'const R = Reflect; R.apply = custom;',
+  ],
   ['held source', "Reflect.set(box, 'M', Map); return box;", 'source', 'const source = { M: Object }; Object.freeze(source);'],
   ['effectful invoker receiver', "Object.defineProperty.call(freeze(box), box, 'M', { value: Map }); return box;"],
   ['descriptor changes attributes', "Object.defineProperty(box, 'M', { value: Object, writable: false }); Reflect.set(box, 'M', Map); return box;"],
@@ -469,8 +507,11 @@ for (const adapter of adapters) for (const [name, body, argument = '{ M: Object 
   const program = adapter.parseAndScope(`${ prefix } function swap(box) { ${ body } } swap(${ argument }).M.groupBy([]);`);
   collectFileCensus(program.node, [escapedCtorReferencesReducer(), mutationShapesReducer()]);
   const member = adapter.collectPaths(program, 'MemberExpression', path => path.node.property?.name === 'groupBy').at(-1);
-  check(`${ adapter.name }: uncertain returned store: ${ name }`,
-    [...CENSUS_STATIC_RECEIVERS.get(program.node)(member.node.object, true)].includes('Object'), true);
+  check(
+    `${ adapter.name }: uncertain returned store: ${ name }`,
+    [...CENSUS_STATIC_RECEIVERS.get(program.node)(member.node.object, true)].includes('Object'),
+    true,
+  );
 }
 for (const adapter of adapters) for (const [name, source, expected] of [
   ['array slot', 'function swap(box) { box[0] = Map; return box; } swap([Object])[0].groupBy([]);', 'Map'],
@@ -484,8 +525,11 @@ for (const adapter of adapters) for (const [name, source, expected] of [
   const program = adapter.parseAndScope(source);
   collectFileCensus(program.node, [escapedCtorReferencesReducer(), mutationShapesReducer()]);
   const member = adapter.collectPaths(program, 'MemberExpression', path => path.node.property?.name === 'groupBy').at(-1);
-  check(`${ adapter.name }: returned store: ${ name }`,
-    [...CENSUS_STATIC_RECEIVERS.get(program.node)(member.node.object, true)].sort().join(','), expected);
+  check(
+    `${ adapter.name }: returned store: ${ name }`,
+    [...CENSUS_STATIC_RECEIVERS.get(program.node)(member.node.object, true)].sort().join(','),
+    expected,
+  );
 }
 
 // An inert setter consumes no constructor value. Retain the call but remove its fictitious
@@ -506,8 +550,11 @@ for (const adapter of adapters) for (const reversed of [false, true]) for (const
   const label = `${ adapter.name }: ignored setter: ${ name }: reversed ${ reversed }: ${ accessor }`;
   check(`${ label }: Map has no global family`, escapedCtorNames.has('Map'), false);
   check(`${ label }: Map has no pure family`, escapedCtorNames.has('Map', true), false);
-  check(`${ label }: getter still supplies Object`,
-    [...CENSUS_STATIC_RECEIVERS.get(program.node)(member.node.object, true)].sort().join(','), 'Object');
+  check(
+    `${ label }: getter still supplies Object`,
+    [...CENSUS_STATIC_RECEIVERS.get(program.node)(member.node.object, true)].sort().join(','),
+    'Object',
+  );
 }
 for (const adapter of adapters) for (const [name, setup, setter, extra = ''] of [
   ['setter saves value', '', 'saved = value;'],
@@ -529,8 +576,11 @@ for (const adapter of adapters) for (const key of ['call', 'apply', 'bind', 'inv
   const { escapedCtorNames } = collectFileCensus(program.node, [escapedCtorReferencesReducer(), mutationShapesReducer()]);
   const member = adapter.collectPaths(program, 'MemberExpression', path => path.node.property?.name === 'groupBy').at(-1);
   check(`${ adapter.name }: own ${ key }: Object does not escape`, escapedCtorNames.has('Object'), false);
-  check(`${ adapter.name }: own ${ key }: returned receiver`,
-    [...CENSUS_STATIC_RECEIVERS.get(program.node)(member.node.object, true)].sort().join(','), 'Object');
+  check(
+    `${ adapter.name }: own ${ key }: returned receiver`,
+    [...CENSUS_STATIC_RECEIVERS.get(program.node)(member.node.object, true)].sort().join(','),
+    'Object',
+  );
 }
 for (const adapter of adapters) for (const [name, before, after = ''] of [
   ['conditional install', 'if (flag) swap.call = (receiver, box) => box;'],

@@ -19,7 +19,9 @@ function resolvePure(meta) {
     return { kind: 'static', entry: 'array/from', hintName: 'Array$from' };
   }
   return ['at', 'includes', 'keys', 'name'].includes(meta.key) ? {
-    kind: 'instance', entry: `${ meta.object ? `${ meta.object }/` : '' }instance/${ meta.key }`, hintName: meta.key,
+    kind: 'instance',
+    entry: `${ meta.object ? `${ meta.object }/` : '' }instance/${ meta.key }`,
+    hintName: meta.key,
   } : null;
 }
 
@@ -58,14 +60,20 @@ for (const [name, source, expected] of [
 
 runBoth('paired minted receiver', 'function read({ at } = imported) {}', (parser, program, label) => {
   const path = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property');
-  const options = { ...context(parser), path, receiverPath: path.parentPath.parentPath.get('right'),
-    pureResult: { entry: 'instance/at', hintName: 'at' } };
+  const options = {
+    ...context(parser),
+    path,
+    receiverPath: path.parentPath.parentPath.get('right'),
+    pureResult: { entry: 'instance/at', hintName: 'at' },
+  };
   check(`${ label }/ordinary identifier can mirror`, planDestructureInstanceSynth(options).entry, 'instance/at');
   check(`${ label }/minted paired slot already supplies the value`, planDestructureInstanceSynth({
-    ...options, isOwnPassBinding: name => name === 'imported',
+    ...options,
+    isOwnPassBinding: name => name === 'imported',
   }), null);
   check(`${ label }/foreign import is not ours`, planDestructureInstanceSynth({
-    ...options, isOwnPassBinding: () => false,
+    ...options,
+    isOwnPassBinding: () => false,
   }).entry, 'instance/at');
 });
 
@@ -91,10 +99,16 @@ for (const [name, source, expected, substituted = false] of [
   check(`${ label }/live default slot`, result.defaultHost, path.parentPath.parentPath.node);
   check(`${ label }/source unchanged`, JSON.stringify(program.node), before);
   checkDeep(`${ label }/repeat`, planNestedDefaultHop(options, ctx), result);
-  checkDeep(`${ label }/static leaf has no live fallback`, planNestedDefaultHop({ ...options, kind: 'static' }, ctx),
-    { pure: null, defaultHost: null, consumesPattern: false });
-  checkDeep(`${ label }/iterator keeps its existing route`, planNestedDefaultHop({ ...options, entry: 'get-iterator-method' }, ctx),
-    { pure: null, defaultHost: null, consumesPattern: false });
+  checkDeep(
+    `${ label }/static leaf has no live fallback`,
+    planNestedDefaultHop({ ...options, kind: 'static' }, ctx),
+    { pure: null, defaultHost: null, consumesPattern: false },
+  );
+  checkDeep(
+    `${ label }/iterator keeps its existing route`,
+    planNestedDefaultHop({ ...options, entry: 'get-iterator-method' }, ctx),
+    { pure: null, defaultHost: null, consumesPattern: false },
+  );
   checkDeep(`${ label }/flat path has no hop`, planNestedDefaultHop({ ...options, chain: [] }, ctx), { pure: null, defaultHost: null, consumesPattern: false });
   const replacement = identifier('rewrittenDefault');
   path.parentPath.parentPath.node.right = replacement;
@@ -106,14 +120,13 @@ for (const [name, pattern, consumes] of [
   ['sibling', '{ name: method, length: size }', false],
   ['rest', '{ name: method, ...rest }', false],
   ['leaf default', '{ name: method = fallback }', false],
-]) runBoth(`hop consumption/${ name }`, `let method, size, rest; ({ at: ${ pattern } = fallback } = [4, 9]);`,
-  (parser, program, label) => {
-    const path = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property', p => p.node.key.name === 'name');
-    const receiverPath = parser.pickPath(program, 'AssignmentExpression').get('right');
-    const result = planNestedDefaultHop({ chain: [{}], kind: 'instance', entry: 'instance/name', path, receiverPath }, context(parser));
-    check(`${ label }/outer entry remains available`, result.pure?.entry, 'array/instance/at');
-    check(`${ label }/consume admission`, result.consumesPattern, consumes);
-  });
+]) runBoth(`hop consumption/${ name }`, `let method, size, rest; ({ at: ${ pattern } = fallback } = [4, 9]);`, (parser, program, label) => {
+  const path = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property', p => p.node.key.name === 'name');
+  const receiverPath = parser.pickPath(program, 'AssignmentExpression').get('right');
+  const result = planNestedDefaultHop({ chain: [{}], kind: 'instance', entry: 'instance/name', path, receiverPath }, context(parser));
+  check(`${ label }/outer entry remains available`, result.pure?.entry, 'array/instance/at');
+  check(`${ label }/consume admission`, result.consumesPattern, consumes);
+});
 
 for (const [name, source, carries, mirror] of [
   ['live literal', 'const { k: { at } = [1, 2] } = {};', false, true],
@@ -138,7 +151,9 @@ for (const [name, source, carries, mirror] of [
   check(`${ label }/post-normalization mirror`, !!shouldMirrorNestedDestructureDefault(options, ctx), mirror);
   let outerReads = 0;
   check(`${ label }/slot static never belongs to the default`, destructureDefaultCarriesReceiver({
-    ...options, slotStatic: true, getReceiverPath() { outerReads++; return receiverPath; },
+    ...options,
+    slotStatic: true,
+    getReceiverPath() { outerReads++; return receiverPath; },
   }, ctx), false);
   check(`${ label }/unused outer receiver stays lazy`, outerReads, 0);
   check(`${ label }/source unchanged`, JSON.stringify(program.node), before);
@@ -153,19 +168,25 @@ for (const source of [
   const ctx = context(parser);
   check(`${ label }/no declarator navigation`, typedNavClaimShape(path, { adapter: ctx.adapter, allowLeafSiblings: true }), null);
   check(`${ label }/default keeps its source receiver`, destructureDefaultCarriesReceiver({
-    path, defaultPath: path.parentPath.parentPath, kind: 'instance', getReceiverPath: () => null,
+    path,
+    defaultPath: path.parentPath.parentPath,
+    kind: 'instance',
+    getReceiverPath: () => null,
   }, ctx), true);
 });
 
 // A same-named member of a local object can be undefined and must retain its default.
 for (const name of ['self', 'window', 'globalThis', 'global']) {
   for (const key of ['self', 'window', 'globalThis']) {
-    runBoth(`local realm slot/${ name }/${ key }`,
-      `function read(${ name }) { const value = ${ name }.${ key }; }`, (parser, program, label) => {
+    runBoth(
+      `local realm slot/${ name }/${ key }`,
+      `function read(${ name }) { const value = ${ name }.${ key }; }`,
+      (parser, program, label) => {
         const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'value');
         const ctx = { ...context(parser), path, scope: path.scope };
         check(label, pairedDefaultArm(path.node.init, ctx), 'open');
-      });
+      },
+    );
   }
 }
 for (const [source, expected] of [['globalThis', 'dead'], ['globalThis.globalThis', 'dead'], ['globalThis.window', 'open']]) {

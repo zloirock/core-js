@@ -28,7 +28,10 @@ for (const [source, retained] of [
 ]) {
   let queries = 0;
   const { code } = await transformAsync(`const rows = [[1]]; ${ source }`, {
-    configFile: false, babelrc: false, filename: 'input.ts', parserOpts: { plugins: ['typescript'] },
+    configFile: false,
+    babelrc: false,
+    filename: 'input.ts',
+    parserOpts: { plugins: ['typescript'] },
     plugins: [[(api, options) => babelPlugin(Object.assign(Object.create(api), {
       types: {
         ...api.types,

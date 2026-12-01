@@ -229,8 +229,10 @@ export function createTypeMembers({
     const resolved = name === 'ReturnType' ? pickLastAmbientOverload(binding, arg, argScope) : binding;
     if (!resolved?.node) return null;
     const target = name === 'InstanceType' ? internedTypeRef(resolved.node.id, getTypeArgs(arg)?.params)
-      : applySubst(unwrapTypeAnnotation(resolved.node.returnType ?? resolved.node.typeAnnotation),
-        buildCallSiteSubst(resolved.node, arg, argScope));
+      : applySubst(
+        unwrapTypeAnnotation(resolved.node.returnType ?? resolved.node.typeAnnotation),
+        buildCallSiteSubst(resolved.node, arg, argScope),
+      );
     return target && withLookupPath(resolved, () => withTypeReferenceScope(target, resolved.scope, at => read(target, at)));
   }
 
@@ -274,8 +276,12 @@ export function createTypeMembers({
           // that need not coexist, even when two signatures accept exactly the same arguments.
           // Shared generic aliases create fresh AST nodes on substitution. Intern the
           // result for this lookup before testing the visited set.
-          const substituted = alias.subst ? typeAnswer(collect, part, { scope, map: alias.subst },
-            () => applySubst(part, alias.subst)) : part;
+          const substituted = alias.subst ? typeAnswer(
+            collect,
+            part,
+            { scope, map: alias.subst },
+            () => applySubst(part, alias.subst),
+          ) : part;
           const source = alternative ?? (isUnionType(part) ? substituted : null);
           let seen = expanded.get(source);
           if (!seen) expanded.set(source, seen = new Set());
@@ -335,7 +341,10 @@ export function createTypeMembers({
     if (!shadowedByUserType && segments.length === 1
       && (segments[0] === 'InstanceType' || segments[0] === 'ReturnType')) {
       return withUtilityTarget(segments[0], objectType, scope, (target, at) => getTypeMembers({
-        objectType: target, scope: at, depth: depth + 1, visited,
+        objectType: target,
+        scope: at,
+        depth: depth + 1,
+        visited,
       }));
     }
     // fast path first; only re-walk for the rare interface-merging case
@@ -381,7 +390,12 @@ export function createTypeMembers({
       if (iface.extends?.length) {
         const path = declarationPath(iface, scope);
         withLookupPath(path, () => appendInterfaceExtendsMembers({
-          iface, scope: path?.scope ?? scope, depth, out, ifaceSubst, visited: seen,
+          iface,
+          scope: path?.scope ?? scope,
+          depth,
+          out,
+          ifaceSubst,
+          visited: seen,
         }));
       }
     }
@@ -408,7 +422,12 @@ export function createTypeMembers({
       merged.push(...substMembers(ownBody, curSubst));
       const lookupSegments = cur === declaration ? segments : (cur.id?.name ? [cur.id.name] : null);
       appendMergedInterfaceMembers({
-        segments: lookupSegments, scope, depth, out: merged, receiverArgs: curReceiverArgs, visited,
+        segments: lookupSegments,
+        scope,
+        depth,
+        out: merged,
+        receiverArgs: curReceiverArgs,
+        visited,
       });
       const path = declarationPath(cur, scope);
       const parent = withLookupPath(path, () => findParentClassDecl(cur, path?.scope ?? scope));
@@ -614,7 +633,10 @@ export function createTypeMembers({
     const inferElement = arrayPattern ? arrayElementType(checkSubst, scope) : null;
     function choose(checkAST, extendsAST, distributive = false) {
       return pickConditionalBranchVia({
-        checkAST, extendsAST, distributive, scope,
+        checkAST,
+        extendsAST,
+        distributive,
+        scope,
         resolveOne: ast => resolveTypeAnnotation(ast, scope, depth + 1),
         isUnconstrained: isUnconstrainedTypeShape(extendsAST),
       });
@@ -680,7 +702,11 @@ export function createTypeMembers({
     if (typeRefName(aliased) === 'ReturnType' && canonicalArrayIndex(key) !== null && !findTypeDeclaration('ReturnType', scope)) {
       const lookup = runtime ? findRuntimeTypeMember : findTypeMember;
       return withUtilityTarget('ReturnType', applySubst(aliased, subst), scope, (target, at) => lookup({
-        objectType: target, key, scope: at, depth: depth + 1, modifiers,
+        objectType: target,
+        key,
+        scope: at,
+        depth: depth + 1,
+        modifiers,
       }));
     }
     if (aliased?.type === 'TSIndexedAccessType' || aliased?.type === 'IndexedAccessType') {
@@ -769,8 +795,12 @@ export function createTypeMembers({
       // max-statements lint threshold and the member-lookup-on-conditional path becomes
       // hard to reason about
       if (aliased?.type === 'TSConditionalType') {
-        return typeAnswer(lookup, aliased, { scope, depth, map: subst, key, modifiers },
-          () => findConditionalTypeMember({ aliased, subst, key, scope, depth, withSubst, modifiers, lookup }));
+        return typeAnswer(
+          lookup,
+          aliased,
+          { scope, depth, map: subst, key, modifiers },
+          () => findConditionalTypeMember({ aliased, subst, key, scope, depth, withSubst, modifiers, lookup }),
+        );
       }
       function resolveBranch(member) {
         // Apply the outer modifier in each arm: Required must remove the member's own optionality
@@ -807,7 +837,14 @@ export function createTypeMembers({
       // served the element's own family to a slot the wrapper made optional. `length` is a number
       // and carries no optionality, which the marker writer already answers by node type
       const indexedElement = tryIndexedElementMember({
-        aliased, key, scope, subst, modifiers, depth, runtime: lookup === findRuntimeTypeMember, withMarkers,
+        aliased,
+        key,
+        scope,
+        subst,
+        modifiers,
+        depth,
+        runtime: lookup === findRuntimeTypeMember,
+        withMarkers,
       });
       if (indexedElement) return indexedElement;
       // walk through trivial mapped passthroughs / aliases when looking up members

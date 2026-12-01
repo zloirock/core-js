@@ -76,16 +76,18 @@ check('slot/unresolvable key names no slot', synthSwapPropKey(prop(member('windo
 
 checkTruthy('admit/wks key is replayable', isReplayableSynthKey(prop(member('Symbol', 'iterator'), true)));
 check('admit/unresolvable key is not', isReplayableSynthKey(prop(member('window', 'k'), true)), false);
-checkTruthy('admit/pattern with a wks key synths',
-  isSynthSimpleObjectPattern({ type: 'ObjectPattern', properties: [
-    prop({ type: 'Identifier', name: 'at' }, false),
-    prop(member('Symbol', 'iterator'), true),
-  ] }));
-check('admit/pattern with an unresolvable key does not',
+checkTruthy('admit/pattern with a wks key synths', isSynthSimpleObjectPattern({ type: 'ObjectPattern', properties: [
+  prop({ type: 'Identifier', name: 'at' }, false),
+  prop(member('Symbol', 'iterator'), true),
+] }));
+check(
+  'admit/pattern with an unresolvable key does not',
   isSynthSimpleObjectPattern({ type: 'ObjectPattern', properties: [
     prop({ type: 'Identifier', name: 'at' }, false),
     prop(member('window', 'k'), true),
-  ] }), false);
+  ] }),
+  false,
+);
 
 // --- computedKeyWellKnownSymbolName: the scope-aware fold ---
 
@@ -102,7 +104,10 @@ function foldKey(adapter, prog) {
   const type = adapter.name === 'babel' ? 'ObjectProperty' : 'Property';
   const keyPath = adapter.pickPath(prog, type, p => p.node.computed);
   return computedKeyWellKnownSymbolName({
-    keyNode: keyPath.node.key, scope: keyPath.scope, adapter: keyAdapter, path: keyPath,
+    keyNode: keyPath.node.key,
+    scope: keyPath.scope,
+    adapter: keyAdapter,
+    path: keyPath,
   });
 }
 
@@ -237,32 +242,41 @@ for (const [prefix, entries] of [
   ['', '[Symbol.iterator]: symbol, ["[@@iterator]"]: own'],
   ['const symbolKey = Symbol.iterator;', '[symbolKey]: symbol, ["[@@iterator]"]: own'],
   ['const key = "from";', '[key]: variable, "[key]": own'],
-]) runBoth('plan/symbol and binding labels cannot collide with string properties',
-  `${ prefix } const { ${ entries } } = o;`, (adapter, prog, lbl) => {
+]) runBoth(
+  'plan/symbol and binding labels cannot collide with string properties',
+  `${ prefix } const { ${ entries } } = o;`,
+  (adapter, prog, lbl) => {
     const plan = planOf(adapter, prog);
     check(`${ lbl }: separate property reads/${ entries }`, plan?.length, 2);
     check(`${ lbl }: separate map keys/${ entries }`, new Set(plan?.map(entry => entry.dedupKey)).size, 2);
-  });
+  },
+);
 
 for (const computed of [false, true]) {
   const names = ['[@@iterator]', '[key]', '["from"]', '"[@@iterator]"', '"[key]"'];
   const entries = names.map((name, index) => `${ computed ? `[${ JSON.stringify(name) }]` : JSON.stringify(name) }: own${ index }`).join(', ');
-  runBoth('plan/escaped property labels remain distinct and keep their runtime spelling',
-    `const key = "from"; const { [Symbol.iterator]: symbol, [key]: variable, ${ entries } } = o;`, (adapter, prog, lbl) => {
+  runBoth(
+    'plan/escaped property labels remain distinct and keep their runtime spelling',
+    `const key = "from"; const { [Symbol.iterator]: symbol, [key]: variable, ${ entries } } = o;`,
+    (adapter, prog, lbl) => {
       const plan = planOf(adapter, prog);
       check(`${ lbl }: all string and symbolic slots/${ computed }`, plan?.length, names.length + 2);
       check(`${ lbl }: unique map keys/${ computed }`, new Set(plan?.map(entry => entry.dedupKey)).size, names.length + 2);
       checkDeep(`${ lbl }: runtime property names/${ computed }`, plan?.slice(2).map(entry => entry.lookupKey), names);
-    });
+    },
+  );
 }
 
-for (const name of SYMBOL_STATIC_KEYS) runBoth('plan/every Symbol static remains distinct from its string label',
-  `const { [Symbol.${ name }]: symbol, ${ JSON.stringify(`[@@${ name }]`) }: own } = o;`, (adapter, prog, lbl) => {
+for (const name of SYMBOL_STATIC_KEYS) runBoth(
+  'plan/every Symbol static remains distinct from its string label',
+  `const { [Symbol.${ name }]: symbol, ${ JSON.stringify(`[@@${ name }]`) }: own } = o;`,
+  (adapter, prog, lbl) => {
     const plan = planOf(adapter, prog);
     check(`${ lbl }: distinct properties/${ name }`, plan?.length, 2);
     check(`${ lbl }: Symbol slot/${ name }`, plan?.[0]?.wks, name);
     check(`${ lbl }: actual string/${ name }`, plan?.[1]?.wks, null);
-  });
+  },
+);
 
 // an effect-bearing computed key carries no source spelling either - the literal holds the
 // resolved name and the effect stays on the pattern
@@ -298,41 +312,49 @@ for (const [key, prelude, expected] of [
   ['unknown', '', false],
   ['(effect(), Symbol.toStringTag)', '', false],
   ['Symbol.toStringTag', 'const Symbol = source;', false],
-]) runBoth(`head mirror/${ key }/${ prelude }`,
+]) runBoth(
+  `head mirror/${ key }/${ prelude }`,
   `${ prelude } let tag, of; for ({ [${ key }]: tag, of } of [Array]) {}`,
   (parser, program, label) => {
     const leafPatternPath = parser.pickPath(program, 'ObjectPattern');
     const plan = buildNestedParamSynthPlan({
-      leafPatternPath, adapter: keyAdapter, meta: { object: 'Array', key: 'of', placement: 'static' },
+      leafPatternPath,
+      adapter: keyAdapter,
+      meta: { object: 'Array', key: 'of', placement: 'static' },
       resolvePure(meta) {
         return meta.kind === 'property' && (meta.object === 'Symbol' || (meta.object === 'Array' && meta.key === 'of'))
           ? { kind: 'static', entry: `${ meta.object }/${ meta.key }`, hintName: meta.key } : null;
       },
     });
     check(label, !!plan?.targets?.length, expected);
-  });
+  },
+);
 
 for (const [receiver, aliases, targets] of [
   ['flag ? globalThis : self', 1, 2],
   ['flag ? globalThis : custom', 0, 1],
-]) runBoth(`mirror/static binding agreement/${ receiver }`,
-  `let of; ({ Array: { of } } = ${ receiver });`, (parser, program, label) => {
-    const leafPatternPath = parser.pickPath(program, 'ObjectPattern');
-    const plan = buildNestedParamSynthPlan({
-      leafPatternPath, adapter: keyAdapter, meta: { object: 'globalThis', key: 'Array', placement: 'static', fromFallback: true },
-      resolvePure: meta => meta.object === 'Array' && meta.key === 'of'
-        ? { kind: 'static', entry: 'array/of', hintName: 'Array$of' } : null,
-    });
-    check(`${ label } targets`, plan?.targets?.length, targets);
-    check(`${ label } agreed aliases`, plan?.staticBindings?.length, aliases);
+]) runBoth(`mirror/static binding agreement/${ receiver }`, `let of; ({ Array: { of } } = ${ receiver });`, (parser, program, label) => {
+  const leafPatternPath = parser.pickPath(program, 'ObjectPattern');
+  const plan = buildNestedParamSynthPlan({
+    leafPatternPath,
+    adapter: keyAdapter,
+    meta: { object: 'globalThis', key: 'Array', placement: 'static', fromFallback: true },
+    resolvePure: meta => meta.object === 'Array' && meta.key === 'of'
+      ? { kind: 'static', entry: 'array/of', hintName: 'Array$of' } : null,
   });
+  check(`${ label } targets`, plan?.targets?.length, targets);
+  check(`${ label } agreed aliases`, plan?.staticBindings?.length, aliases);
+});
 
-for (const defaulted of [false, true]) runBoth(`mirror/descended instance beside static/${ defaulted }`,
+for (const defaulted of [false, true]) runBoth(
+  `mirror/descended instance beside static/${ defaulted }`,
   `let flat, of; ({ Array: { prototype: { flat ${ defaulted ? '= fallback' : '' } }, of } } = globalThis);`,
   (parser, program, label) => {
     const leafPatternPath = parser.pickPath(program, 'ObjectPattern');
     const plan = buildNestedParamSynthPlan({
-      leafPatternPath, adapter: keyAdapter, meta: { object: 'globalThis', key: 'Array', placement: 'static' },
+      leafPatternPath,
+      adapter: keyAdapter,
+      meta: { object: 'globalThis', key: 'Array', placement: 'static' },
       resolvePure(meta) {
         if (meta.object === 'Array' && meta.key === 'of') return { kind: 'static', entry: 'array/of', hintName: 'Array$of' };
         if (meta.key === 'flat') return { kind: 'instance', entry: 'array/instance/flat', hintName: 'flatMaybeArray' };
@@ -340,56 +362,64 @@ for (const defaulted of [false, true]) runBoth(`mirror/descended instance beside
       },
     });
     const array = plan?.targets?.[0]?.tree.entries.find(item => item.key === 'Array')?.child;
-    check(`${ label } keeps the descended claim`, array?.entries.find(item => item.key === 'prototype')?.child.kind,
-      'descended-pattern');
-  });
+    check(`${ label } keeps the descended claim`, array?.entries.find(item => item.key === 'prototype')?.child.kind, 'descended-pattern');
+  },
+);
 
 for (const [receiver, coerces] of [['globalThis', false], ['globalThis.window?.self', true]]) {
-  runBoth(`mirror/receiver coercion/${ receiver }`, `const { Array: { from } } = ${ receiver };`,
-    (parser, program, label) => {
-      const leafPatternPath = parser.pickPath(program, 'ObjectPattern');
-      const plan = buildNestedParamSynthPlan({
-        leafPatternPath, adapter: keyAdapter, meta: { object: 'globalThis', key: 'Array', placement: 'static' },
-        resolvePure: meta => meta.object === 'Array' && meta.key === 'from'
-          ? { kind: 'static', entry: 'array/from', hintName: 'Array$from' } : null,
-      });
-      check(`${ label } planned`, !!plan?.targets?.length, true);
-      check(`${ label } coerces before pattern keys`, !!plan?.targets?.[0]?.coerceReceiver, coerces);
+  runBoth(`mirror/receiver coercion/${ receiver }`, `const { Array: { from } } = ${ receiver };`, (parser, program, label) => {
+    const leafPatternPath = parser.pickPath(program, 'ObjectPattern');
+    const plan = buildNestedParamSynthPlan({
+      leafPatternPath,
+      adapter: keyAdapter,
+      meta: { object: 'globalThis', key: 'Array', placement: 'static' },
+      resolvePure: meta => meta.object === 'Array' && meta.key === 'from'
+        ? { kind: 'static', entry: 'array/from', hintName: 'Array$from' } : null,
     });
+    check(`${ label } planned`, !!plan?.targets?.length, true);
+    check(`${ label } coerces before pattern keys`, !!plan?.targets?.[0]?.coerceReceiver, coerces);
+  });
 }
 
 for (const [name, key, expected] of [['Promise', 'all', 'polyfill'], ['Array', 'from', undefined]]) {
-  runBoth(`mirror/constructor rest default/${ name }`, `function f({ ${ key }, ...rest } = ${ name }) {}`,
-    (parser, program, label) => {
-      const leafPatternPath = parser.pickPath(program, 'ObjectPattern');
-      const plan = buildNestedParamSynthPlan({
-        leafPatternPath, adapter: keyAdapter, meta: { object: name, key, placement: 'static' },
-        resolvePure(meta) {
-          if (meta.kind === 'global' && meta.name === name) return { entry: name.toLowerCase(), hintName: name };
-          if (meta.object === name && meta.key === key) return { kind: 'static', entry: `${ name.toLowerCase() }/${ key }` };
-          return null;
-        },
-      });
-      check(`${ label } whole default`, plan?.targets?.[0]?.tree.kind, expected);
-      if (expected) check(`${ label } served property`, plan.targets[0].tree.readProperties.length, 1);
+  runBoth(`mirror/constructor rest default/${ name }`, `function f({ ${ key }, ...rest } = ${ name }) {}`, (parser, program, label) => {
+    const leafPatternPath = parser.pickPath(program, 'ObjectPattern');
+    const plan = buildNestedParamSynthPlan({
+      leafPatternPath,
+      adapter: keyAdapter,
+      meta: { object: name, key, placement: 'static' },
+      resolvePure(meta) {
+        if (meta.kind === 'global' && meta.name === name) return { entry: name.toLowerCase(), hintName: name };
+        if (meta.object === name && meta.key === key) return { kind: 'static', entry: `${ name.toLowerCase() }/${ key }` };
+        return null;
+      },
     });
+    check(`${ label } whole default`, plan?.targets?.[0]?.tree.kind, expected);
+    if (expected) check(`${ label } served property`, plan.targets[0].tree.readProperties.length, 1);
+  });
 }
 
-runBoth('mirror/constructor rest with an effectful default stays on its index',
-  'function f({ all, ...rest } = globalThis[(effect(), "self")].Promise) {} f();', (parser, program, label) => {
+runBoth(
+  'mirror/constructor rest with an effectful default stays on its index',
+  'function f({ all, ...rest } = globalThis[(effect(), "self")].Promise) {} f();',
+  (parser, program, label) => {
     const plan = buildNestedParamSynthPlan({
-      leafPatternPath: parser.pickPath(program, 'ObjectPattern'), adapter: keyAdapter,
+      leafPatternPath: parser.pickPath(program, 'ObjectPattern'),
+      adapter: keyAdapter,
       meta: { object: 'Promise', key: 'all', placement: 'static' },
       resolvePure: meta => meta.kind === 'global' && meta.name === 'Promise'
         ? { entry: 'promise', hintName: 'Promise' } : null,
     });
     check(`${ label } no body extraction`, plan?.bail, true);
-  });
+  },
+);
 
 // ... while a CALL in that slot keeps running ahead of the literal that stands in for its value, the
 // declarator's own shape - and reproduces no throw: the slot fires only on the omitted argument
-runBoth('mirror/constructor rest with a call default keeps the call ahead of its index',
-  'const mk = () => Promise; function f({ all, ...rest } = mk()) {} f();', (parser, program, label) => {
+runBoth(
+  'mirror/constructor rest with a call default keeps the call ahead of its index',
+  'const mk = () => Promise; function f({ all, ...rest } = mk()) {} f();',
+  (parser, program, label) => {
     const plan = buildNestedParamSynthPlan({
       leafPatternPath: parser.pickPath(program, 'ObjectPattern'),
       adapter: keyAdapter,
@@ -400,10 +430,12 @@ runBoth('mirror/constructor rest with a call default keeps the call ahead of its
     check(`${ label } whole default`, plan?.targets?.[0]?.tree.kind, 'polyfill');
     check(`${ label } call kept ahead`, plan?.targets?.[0]?.keepPrefix, true);
     check(`${ label } no coercion`, plan?.targets?.[0]?.coerceReceiver, undefined);
-  });
+  },
+);
 
 for (const fields of ['[(hit(), "p")]: { all }, z', 'p: { all }, missing = hit(), z']) {
-  runBoth(`mirror/call keeps preceding pattern effects/${ fields }`,
+  runBoth(
+    `mirror/call keeps preceding pattern effects/${ fields }`,
     `const mk = () => ({ p: Promise, z: 1 }); function f({ ${ fields } } = mk()) {} f();`,
     (parser, program, label) => {
       const plan = buildNestedParamSynthPlan({
@@ -414,7 +446,8 @@ for (const fields of ['[(hit(), "p")]: { all }, z', 'p: { all }, missing = hit()
           ? { kind: 'static', entry: 'promise/all', hintName: 'Promise$all' } : null,
       });
       check(`${ label } no inline call past source effects`, plan?.targets?.some(target => !!target.receiverNode) ?? false, false);
-    });
+    },
+  );
 }
 
 // Quiet source names and erased declarations follow the same scoped identifier proof.
@@ -428,8 +461,10 @@ for (const [prefix, reusable] of [['', true], ['declare const source: unknown;',
 }
 
 for (const [prefix, expectedMemo] of [['', false], ['const source = {};', false]]) {
-  runBoth(`mirror/array shares its original receiver/${ prefix }`,
-    `${ prefix } const [{ at, includes }] = [source];`, (parser, program, label) => {
+  runBoth(
+    `mirror/array shares its original receiver/${ prefix }`,
+    `${ prefix } const [{ at, includes }] = [source];`,
+    (parser, program, label) => {
       const arrayPath = parser.pickPath(program, 'VariableDeclarator', path => path.node.id.type === 'ArrayPattern');
       const adapter = parser.name === 'babel' ? createBabelAdapter() : createEstreeAdapter();
       const plan = buildNestedDestructurePlan({
@@ -440,11 +475,14 @@ for (const [prefix, expectedMemo] of [['', false], ['const source = {};', false]
       });
       checkTruthy(`${ label } paired plan`, plan?.array);
       check(`${ label } receiver shared before native method getters`, !!plan?.array.memos?.length, expectedMemo);
-    });
+    },
+  );
 }
 
-runBoth('mirror/array single nested leaf reads its unbound receiver once',
-  'const [{ y: { at } }] = [source];', (parser, program, label) => {
+runBoth(
+  'mirror/array single nested leaf reads its unbound receiver once',
+  'const [{ y: { at } }] = [source];',
+  (parser, program, label) => {
     const arrayPath = parser.pickPath(program, 'VariableDeclarator', path => path.node.id.type === 'ArrayPattern');
     const adapter = parser.name === 'babel' ? createBabelAdapter() : createEstreeAdapter();
     const plan = buildNestedDestructurePlan({
@@ -455,10 +493,13 @@ runBoth('mirror/array single nested leaf reads its unbound receiver once',
     checkTruthy(`${ label } direct reading plan`, plan?.array);
     check(`${ label } no duplicated receiver needs capture`, !!plan?.array.capture, false);
     check(`${ label } source member read is carried`, plan?.extractions?.[0]?.receiver?.object?.name, 'source');
-  });
+  },
+);
 
-runBoth('mirror/array preserves the initial name read before its effectful neighbour',
-  'const [{ w: { values }, y: { at } }] = [source, effect()];', (parser, program, label) => {
+runBoth(
+  'mirror/array preserves the initial name read before its effectful neighbour',
+  'const [{ w: { values }, y: { at } }] = [source, effect()];',
+  (parser, program, label) => {
     const arrayPath = parser.pickPath(program, 'VariableDeclarator', path => path.node.id.type === 'ArrayPattern');
     const adapter = parser.name === 'babel' ? createBabelAdapter() : createEstreeAdapter();
     const plan = buildNestedDestructurePlan({
@@ -472,7 +513,8 @@ runBoth('mirror/array preserves the initial name read before its effectful neigh
     checkDeep(`${ label } initial read and RHS effect stay ordered`, plan?.array.discarded?.map(node => node.type), ['Identifier', 'CallExpression']);
     check(`${ label } initial source read retained`, plan?.array.discarded?.[0], arrayPath.node.init.elements[0]);
     check(`${ label } original RHS effect retained`, plan?.array.discarded?.[1], arrayPath.node.init.elements[1]);
-  });
+  },
+);
 
 // Captured ordinary leaves have one method Get, even when the enclosing source keeps
 // native spread, iteration or coercion. Siblings, defaults and symbol reads retain theirs.
@@ -485,8 +527,10 @@ for (const [fields, entry, capture, expected] of [
   ['at, ...rest', 'array/instance/at', true, false],
   ['[Symbol.iterator]: method', 'get-iterator-method', true, false],
   ['[(effect(), "at")]: at', 'array/instance/at', true, false],
-]) runBoth(`mirror/captured leaf read ownership/${ fields }/${ capture }`,
-  `const { w: { ${ fields } } } = { ...source, w: [1] };`, (parser, program, label) => {
+]) runBoth(
+  `mirror/captured leaf read ownership/${ fields }/${ capture }`,
+  `const { w: { ${ fields } } } = { ...source, w: [1] };`,
+  (parser, program, label) => {
     const patternPath = parser.pickPath(program, 'ObjectPattern', path => path.node.properties[0]?.key?.name !== 'w');
     const [leaf] = patternPath.node.properties;
     const literal = parser.pickPath(program, 'ArrayExpression').node;
@@ -503,28 +547,30 @@ for (const [fields, entry, capture, expected] of [
     });
     check(`${ label } source wrapper retained`, plan?.eliminateResidual, false);
     check(`${ label } one ordinary Get owned by dispatcher`, plan?.consumeResidualRead, expected);
-  });
+  },
+);
 
-runBoth('mirror/current literal capture owns its method Get',
-  'const { w: { at } } = { ...source, w: [1] };', (parser, program, label) => {
-    const patternPath = parser.pickPath(program, 'ObjectPattern', path => path.node.properties[0]?.key?.name === 'at');
-    const literal = parser.pickPath(program, 'ArrayExpression').node;
-    const plan = planSideEffectKeyStrategy({
-      polyfillKind: 'instance',
-      entry: 'array/instance/at',
-      receiverNode: literal,
-      prop: patternPath.node.properties[0],
-      pattern: patternPath.node,
-      hostPattern: parser.pickPath(program, 'VariableDeclarator').node.id,
-      sourceBindingCount: 1,
-    });
-    check(`${ label } allocator captures literal before both readers`, plan.memoizeReceiver, true);
-    check(`${ label } native leaf read is spent`, plan.consumeResidualRead, true);
+runBoth('mirror/current literal capture owns its method Get', 'const { w: { at } } = { ...source, w: [1] };', (parser, program, label) => {
+  const patternPath = parser.pickPath(program, 'ObjectPattern', path => path.node.properties[0]?.key?.name === 'at');
+  const literal = parser.pickPath(program, 'ArrayExpression').node;
+  const plan = planSideEffectKeyStrategy({
+    polyfillKind: 'instance',
+    entry: 'array/instance/at',
+    receiverNode: literal,
+    prop: patternPath.node.properties[0],
+    pattern: patternPath.node,
+    hostPattern: parser.pickPath(program, 'VariableDeclarator').node.id,
+    sourceBindingCount: 1,
   });
+  check(`${ label } allocator captures literal before both readers`, plan.memoizeReceiver, true);
+  check(`${ label } native leaf read is spent`, plan.consumeResidualRead, true);
+});
 
 for (const fields of ['w: { at }, z: {}', 'w: { at }, ...rest', 'before: {}, w: { at }']) {
-  runBoth(`mirror/captured leaf cannot cross native siblings/${ fields }`,
-    `const { ${ fields } } = { ...source, w: [1] };`, (parser, program, label) => {
+  runBoth(
+    `mirror/captured leaf cannot cross native siblings/${ fields }`,
+    `const { ${ fields } } = { ...source, w: [1] };`,
+    (parser, program, label) => {
       const patternPath = parser.pickPath(program, 'ObjectPattern', path => path.node.properties[0]?.key?.name === 'at');
       const plan = planSideEffectKeyStrategy({
         polyfillKind: 'instance',
@@ -537,11 +583,14 @@ for (const fields of ['w: { at }, z: {}', 'w: { at }, ...rest', 'before: {}, w: 
         capturedReceiverNode: parser.pickPath(program, 'ArrayExpression').node,
       });
       check(`${ label } native sibling keeps method read in its slot`, plan.consumeResidualRead, false);
-    });
+    },
+  );
 }
 
-runBoth('mirror/earlier extracted binding does not make a source host sole',
-  'const { w: { at } } = { ...source, w: [1] };', (parser, program, label) => {
+runBoth(
+  'mirror/earlier extracted binding does not make a source host sole',
+  'const { w: { at } } = { ...source, w: [1] };',
+  (parser, program, label) => {
     const patternPath = parser.pickPath(program, 'ObjectPattern', path => path.node.properties[0]?.key?.name === 'at');
     const plan = planSideEffectKeyStrategy({
       polyfillKind: 'instance',
@@ -554,7 +603,8 @@ runBoth('mirror/earlier extracted binding does not make a source host sole',
       capturedReceiverNode: parser.pickPath(program, 'ArrayExpression').node,
     });
     check(`${ label } original binding count still constrains the handoff`, plan.consumeResidualRead, false);
-  });
+  },
+);
 
 for (const [pattern, entry, inline] of [
   ['{ y: { at } }', 'instance/at', false],
@@ -566,8 +616,10 @@ for (const [pattern, entry, inline] of [
   ['{ y: { at } = fallback(), other }', 'instance/at', false],
   ['{ y: { at, ...rest }, other }', 'instance/at', false],
   ['{ y: { at }, other }', 'get-iterator-method', false],
-]) runBoth(`mirror/ordered singleton receiver forwarding/${ pattern }/${ entry }`,
-  `let at, includes, other, rest; (${ pattern } = source);`, (parser, program, label) => {
+]) runBoth(
+  `mirror/ordered singleton receiver forwarding/${ pattern }/${ entry }`,
+  `let at, includes, other, rest; (${ pattern } = source);`,
+  (parser, program, label) => {
     const assignment = parser.pickPath(program, 'AssignmentExpression');
     const patternPath = parser.pickPath(program, 'ObjectPattern', path => path.node.properties[0]?.key?.name === 'at'
       || path.node.properties[0]?.computed && path.node.properties[0]?.value?.name === 'at');
@@ -585,25 +637,29 @@ for (const [pattern, entry, inline] of [
       entry,
     });
     check(`${ label } only a final ordinary single read can forward`, !!plan?.inlineLeaf, inline);
-  });
+  },
+);
 
 // A simple mirror must not evaluate a native sibling before an effectful key.
 for (const [fields, allowed] of [
   ['at, "with-dash": other', true],
   ['at, [(hit(), "with-dash")]: other', false],
   ['[(hit(), "at")]: at', true],
-]) runBoth(`instance mirror native read order/${ fields }`, `function read({ ${ fields } } = [1]) {}`,
-  (parser, program, label) => {
-    const assignment = parser.pickPath(program, 'AssignmentPattern');
-    check(label, paramDefaultInstanceSynthAllowed({
+]) runBoth(`instance mirror native read order/${ fields }`, `function read({ ${ fields } } = [1]) {}`, (parser, program, label) => {
+  const assignment = parser.pickPath(program, 'AssignmentPattern');
+  check(
+    label,
+    paramDefaultInstanceSynthAllowed({
       objectPatternNode: assignment.node.left,
       receiverNode: assignment.node.right,
       scope: assignment.scope,
       path: assignment,
       adapter: keyAdapter,
       resolvePure: meta => meta.key === 'at' ? { kind: 'instance', entry: 'instance/at', hintName: 'at' } : null,
-    }), allowed);
-  });
+    }),
+    allowed,
+  );
+});
 
 // A plain store is consumed whole by one instance dispatch; its target never receives the mirror.
 for (const [receiver, fields, expected] of [
@@ -618,21 +674,30 @@ for (const [receiver, fields, expected] of [
   ['receiver ||= [3, 1]', 'toSorted', false],
   ['({ receiver } = holder)', 'toSorted', false],
   ['receiver = [3, 1]', 'toSorted, flat', false],
-]) runBoth(`instance default consumes its stored value/${ receiver }/${ fields }`,
+]) runBoth(
+  `instance default consumes its stored value/${ receiver }/${ fields }`,
   `let receiver, other; const holder = {}; function read({ ${ fields } } = ${ receiver }) {}`,
   (parser, program, label) => {
     const wrapper = parser.pickPath(program, 'AssignmentPattern');
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     const before = JSON.stringify(program.node);
-    check(`${ label } admission`, paramDefaultInstanceSynthAllowed({
-      objectPatternNode: wrapper.node.left, receiverNode: wrapper.node.right,
-      scope: wrapper.scope, path: wrapper, adapter,
-      resolvePure: meta => meta.key === 'toSorted' || meta.key === 'flat'
-        ? { kind: 'instance', entry: `array/instance/${ meta.key }` } : null,
-    }), expected);
+    check(
+      `${ label } admission`,
+      paramDefaultInstanceSynthAllowed({
+        objectPatternNode: wrapper.node.left,
+        receiverNode: wrapper.node.right,
+        scope: wrapper.scope,
+        path: wrapper,
+        adapter,
+        resolvePure: meta => meta.key === 'toSorted' || meta.key === 'flat'
+          ? { kind: 'instance', entry: `array/instance/${ meta.key }` } : null,
+      }),
+      expected,
+    );
     if (expected) check(`${ label } inner claims remain live`, instanceSynthSpellsReceiver(wrapper.node.right), true);
     check(`${ label } read-only`, JSON.stringify(program.node), before);
-  });
+  },
+);
 
 // A deferred mirror retains the source lookup decision while the key slot is rewritten.
 runBoth('late synth key source slot', 'const { ["from"]: from } = Array;', (parser, program, label) => {
@@ -664,20 +729,25 @@ runBoth('late synth symbol spelling', 'const { [Symbol.iterator]: iterator } = A
 });
 
 for (const [key, read] of [['Symbol.iterator', true], ['unknown', false], ['(effect(), Symbol.iterator)', false]]) {
-  runBoth(`mirror/prototype symbol beside static/${ key }`,
+  runBoth(
+    `mirror/prototype symbol beside static/${ key }`,
     `let from, iterator; ({ Array: { from, prototype: { [${ key }]: iterator } } } = globalThis);`,
     (parser, program, label) => {
       const leafPatternPath = parser.pickPath(program, 'ObjectPattern');
-      const plan = buildNestedParamSynthPlan({ leafPatternPath, adapter: keyAdapter,
+      const plan = buildNestedParamSynthPlan({
+        leafPatternPath,
+        adapter: keyAdapter,
         meta: { object: 'globalThis', key: 'Array', placement: 'static' },
         resolvePure(meta) {
           return meta.object === 'Symbol' || meta.object === 'Array' && meta.key === 'from'
             ? { kind: 'static', entry: `${ meta.object }/${ meta.key }`, hintName: meta.key } : null;
-        } });
+        },
+      });
       const array = plan?.targets?.[0]?.tree.entries.find(item => item.key === 'Array')?.child;
       const prototype = array?.entries.find(item => item.key === 'prototype')?.child;
       check(`${ label }/iterator read owner`, !!prototype?.entries?.some(item => item.readPure?.entry === 'get-iterator-method'), read);
-    });
+    },
+  );
 }
 
 finish();

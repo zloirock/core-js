@@ -229,8 +229,14 @@ const TYPED_ARRAY_CONSTRUCTORS = [
   ['int8-array', 'Int8Array', ...TA],
   ['int16-array', 'Int16Array', ...TA],
   ['int32-array', 'Int32Array', ...TA],
-  ['uint8-array', 'Uint8Array',
-    Uint8ArrayMethods, Uint8ArrayPrototypeMethods, Uint8ArrayInstanceMethodEntries, Uint8ArrayStaticMethodEntries],
+  [
+    'uint8-array',
+    'Uint8Array',
+    Uint8ArrayMethods,
+    Uint8ArrayPrototypeMethods,
+    Uint8ArrayInstanceMethodEntries,
+    Uint8ArrayStaticMethodEntries,
+  ],
   ['uint8-clamped-array', 'Uint8ClampedArray', ...TA],
   ['uint16-array', 'Uint16Array', ...TA],
   ['uint32-array', 'Uint32Array', ...TA],
@@ -238,10 +244,12 @@ const TYPED_ARRAY_CONSTRUCTORS = [
 
 function typedArrayMethodEntries(prefix, instanceEntries, staticEntries, prototypeMethods) {
   const instance = instanceEntries.map(([method, ...modules]) => [
-    `${ prefix }/${ method }`, { modules, template: $justImport },
+    `${ prefix }/${ method }`,
+    { modules, template: $justImport },
   ]);
   const statics = staticEntries.map(([method, ...modules]) => [
-    `${ prefix }/${ method }`, { modules: [...modules, ...prototypeMethods], template: $justImport },
+    `${ prefix }/${ method }`,
+    { modules: [...modules, ...prototypeMethods], template: $justImport },
   ]);
   return [...instance, ...statics];
 }

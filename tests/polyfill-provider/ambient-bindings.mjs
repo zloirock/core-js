@@ -28,9 +28,16 @@ const rows = [
   ['runtime class', 'class Map {}', true],
 ];
 const flowRows = [
-  ...['declare var Map: any;', 'type Map = number;', 'opaque type Map = number;', 'interface Map {}',
-    'declare type Map = number;', 'declare opaque type Map: number;', 'declare interface Map {}',
-    'declare module "m" { declare var Map: any; }', 'declare export var Map: any;',
+  ...[
+    'declare var Map: any;',
+    'type Map = number;',
+    'opaque type Map = number;',
+    'interface Map {}',
+    'declare type Map = number;',
+    'declare opaque type Map: number;',
+    'declare interface Map {}',
+    'declare module "m" { declare var Map: any; }',
+    'declare export var Map: any;',
   ].map(source => [source, source, false]),
   ['Flow function implementation', 'declare function Map(v: string): void; declare function Map(v: number): void; function Map(v) {}', true],
   ['Flow variable implementation', 'declare var Map: any; var Map = function () {};', true],

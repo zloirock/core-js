@@ -21,8 +21,12 @@ for (const [host, statement] of [
   ['value', 'let from; const result = ({ [(effects.push("key"), "from")]: from } = held); return [typeof from, result === held];'],
   ['for-init', 'for (const { [(effects.push("key"), "from")]: from } = held;;) return typeof from;'],
   ['bodyless', 'let from; for (; ({ [(effects.push("key"), "from")]: from } = held), false;); return typeof from;'],
-]) cases.push([`keyed/${ host }`, `const held = globalThis.window?.Array; ${ statement }`,
-  host === 'value' ? ['function', true] : 'function', ['key']]);
+]) cases.push([
+  `keyed/${ host }`,
+  `const held = globalThis.window?.Array; ${ statement }`,
+  host === 'value' ? ['function', true] : 'function',
+  ['key'],
+]);
 for (const [name, source] of [
   ['direct', 'globalThis.window?.Array.prototype'],
   ['alias', 'held.prototype'],
@@ -56,13 +60,23 @@ for (const [name, setup, invocation] of [
   ['nested-direct', '', '(({ Array: { from } }) => typeof from)(globalThis.window?.self)'],
   ['nested-alias', 'const held = globalThis.window?.self;', '(({ Array: { from } }) => typeof from)(held)'],
   ['nested-named', 'const held = globalThis.window?.self; function read({ Array: { from } }) { return typeof from; }', 'read(held)'],
-]) cases.push([`argument/${ name }`, `${ setup } return ${ invocation };`, 'function', name === 'prefix' ? ['prefix'] : [],
-  name === 'prefix' ? ['prefix'] : []]);
+]) cases.push([
+  `argument/${ name }`,
+  `${ setup } return ${ invocation };`,
+  'function',
+  name === 'prefix' ? ['prefix'] : [],
+  name === 'prefix' ? ['prefix'] : [],
+]);
 for (const [name, setup, invocation, presentEvents, absentEvents] of [
   ['nested-late', '', '(({ Array: { from } }, last) => typeof from)(globalThis.window?.self, (effects.push("last"), 1))', ['last'], ['last']],
   ['alias-late', 'const held = globalThis.window?.Array;', '(({ from }, last) => typeof from)(held, (effects.push("last"), 1))', ['last'], ['last']],
-  ['key-late', 'const held = globalThis.window?.Array;',
-    '(({ [(effects.push("key"), "from")]: from }, last) => typeof from)(held, (effects.push("last"), 1))', ['last', 'key'], ['last']],
+  [
+    'key-late',
+    'const held = globalThis.window?.Array;',
+    '(({ [(effects.push("key"), "from")]: from }, last) => typeof from)(held, (effects.push("last"), 1))',
+    ['last', 'key'],
+    ['last'],
+  ],
   ['read-late', 'const held = globalThis.window;', '(({ resolve }, last) => typeof resolve)(held.Promise, (effects.push("last"), 1))', ['last'], []],
 ]) cases.push([`argument-order/${ name }`, `${ setup } return ${ invocation };`, 'function', presentEvents, absentEvents]);
 for (const [name, statement, absent] of [
@@ -72,8 +86,14 @@ for (const [name, statement, absent] of [
   ['optional', 'return typeof (source)?.from;', 'undefined'],
   ['alias-member', 'const held = source; return typeof held.from;', 'TypeError'],
   ['alias-pattern', 'const held = source; const { from } = held; return typeof from;', 'TypeError'],
-]) cases.push([`selection/${ name }`, statement.replaceAll('source', "(typeof Symbol !== 'undefined' ? globalThis.window?.Array : Set)"),
-  'function', [], [], absent]);
+]) cases.push([
+  `selection/${ name }`,
+  statement.replaceAll('source', "(typeof Symbol !== 'undefined' ? globalThis.window?.Array : Set)"),
+  'function',
+  [],
+  [],
+  absent,
+]);
 cases.push(
   ['fallback', 'const held = globalThis.window?.Array; return (({ from }) => typeof from)(held ?? Array);', 'function', [], [], 'function'],
   ['defined', 'const held = Array; const { [(effects.push("key"), "from")]: from } = held; return typeof from;', 'function', ['key'], ['key'], 'function'],
@@ -93,7 +113,10 @@ try {
     for (const host of ['babel', 'unplugin', 'pre+post']) {
       let code = source;
       if (host === 'babel') code = (await transformAsync(source, {
-        configFile: false, babelrc: false, filename: 'input.mjs', plugins: [[babelPlugin, options]],
+        configFile: false,
+        babelrc: false,
+        filename: 'input.mjs',
+        plugins: [[babelPlugin, options]],
         parserOpts: { createParenthesizedExpressions: true },
       })).code;
       else {
@@ -112,8 +135,11 @@ try {
           export const r = result.r; export const effects = result.effects;`);
         // A separate write inside try keeps the native parameter route; its absent-host throw is still tested stripped.
         for (const strip of host === 'native' || name === 'argument/write' && hasWindow ? [false] : [false, true]) {
-          check(`${ name }/${ host }/${ hasWindow }/${ strip }`, await runInWorker(wrapper, { strip }),
-            `OK|${ JSON.stringify(hasWindow ? present : absent) }|${ JSON.stringify(hasWindow ? events : absentEvents) }`);
+          check(
+            `${ name }/${ host }/${ hasWindow }/${ strip }`,
+            await runInWorker(wrapper, { strip }),
+            `OK|${ JSON.stringify(hasWindow ? present : absent) }|${ JSON.stringify(hasWindow ? events : absentEvents) }`,
+          );
         }
       }
     }

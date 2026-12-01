@@ -25,7 +25,9 @@ for (const [name, facts, expected] of [
   ['a bodyless residual needs a braced lift', { residual: true, bodyless: true }, 'lift'],
   ['a surviving residual shares a capture', { residual: true }, 'memo'],
   ['earlier effects require splitting the slot', {
-    residual: true, consumesPattern: () => true, precedersPure: () => false,
+    residual: true,
+    consumesPattern: () => true,
+    precedersPure: () => false,
   }, 'split'],
   ['a surviving loop source stays in its header', { residual: true, forInit: true }, 'residual'],
   ['no legal prefix slot leaves the route untouched', { residual: true, statement: false }, null],
@@ -67,7 +69,10 @@ function unexpected() {
 }
 check('inline does not ask speculative consumption', planInitializerCarrier({ consumesPattern: unexpected }), 'dispatch');
 check('bodyless does not ask preceding declaration facts', planInitializerCarrier({
-  residual: true, bodyless: true, consumesPattern: unexpected, precedersPure: unexpected,
+  residual: true,
+  bodyless: true,
+  consumesPattern: unexpected,
+  precedersPure: unexpected,
 }), 'lift');
 check('unused questions remain unasked', questions, 0);
 
@@ -113,8 +118,15 @@ for (const [name, init, sibling, carried, memo, forInit = false] of [
   const declaration = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.type === 'ObjectPattern').node;
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
   const ctx = { adapter, path, scope: path.scope, resolvePure: () => null, isOwnAlias: () => false };
-  const input = { init: declaration.init, prop: path.node, kind: 'instance', entry: 'array/instance/at',
-    keys: ['Array', 'prototype'], sourcePattern: declaration.id, forInit };
+  const input = {
+    init: declaration.init,
+    prop: path.node,
+    kind: 'instance',
+    entry: 'array/instance/at',
+    keys: ['Array', 'prototype'],
+    sourcePattern: declaration.id,
+    forInit,
+  };
   const before = JSON.stringify(program.node);
   let patternReads = 0;
   input.sourcePattern = {
@@ -151,8 +163,11 @@ for (const [name, init, pattern, collapseLeaf, expected] of [
   const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.type === 'ObjectPattern');
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
   const ctx = { adapter, path, scope: path.scope, resolveGlobalPolyfill: () => null };
-  const reads = path.node.id.properties.map(prop => ({ kind: 'instance', prop,
-    collapseLeaf: collapseLeaf === 'default' ? { defaultPattern: prop.value } : collapseLeaf }));
+  const reads = path.node.id.properties.map(prop => ({
+    kind: 'instance',
+    prop,
+    collapseLeaf: collapseLeaf === 'default' ? { defaultPattern: prop.value } : collapseLeaf,
+  }));
   const before = JSON.stringify(program.node);
   const initNode = name === 'a generated guard keeps its probe'
     ? renderShortCircuitGuard(path.node.init.test, path.node.init.alternate) : path.node.init;
@@ -181,8 +196,7 @@ for (const [name, result, available, expected] of [
   check(`${ label }/prefix`, plan.prefix[0], parser.pickPath(program, 'CallExpression', item => item.node.callee.name === 'prefix').node);
 });
 
-checkDeep('receiver-less claims keep only effects', planConsumedInitializerCarrier(null, [{ kind: 'static' }], {}),
-  { carrier: 'effects' });
+checkDeep('receiver-less claims keep only effects', planConsumedInitializerCarrier(null, [{ kind: 'static' }], {}), { carrier: 'effects' });
 checkDeep('an empty read group keeps only effects', planConsumedInitializerCarrier(null, [], {}), { carrier: 'effects' });
 
 // A constructor probe supplies a global residual; a static residual still needs its method.

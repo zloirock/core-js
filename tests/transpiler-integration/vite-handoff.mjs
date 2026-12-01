@@ -15,7 +15,9 @@ async function serve(method, filename, sibling, verify) {
     const id = join(root, filename).replaceAll('\\', '/');
     await writeFile(id, 'export default 0;');
     const server = await createServer({
-      root, configFile: false, server: { middlewareMode: true, watch: null, ws: false },
+      root,
+      configFile: false,
+      server: { middlewareMode: true, watch: null, ws: false },
       optimizeDeps: { noDiscovery: true, include: [] },
       plugins: [vite({ phase: 'pre+post', method, version: '4.0', targets: { ie: 11 }, importStyle: 'require' }), sibling(id)],
     });
@@ -28,8 +30,12 @@ async function serve(method, filename, sibling, verify) {
       while (Date.now() <= node.lastInvalidationTimestamp) await setTimeout(1);
     }
     try {
-      await verify(() => server.transformRequest(`/${ filename }`), invalidate,
-        () => client.pluginContainer.getModuleInfo(id)?.meta.coreJSRequires ?? [], root);
+      await verify(
+        () => server.transformRequest(`/${ filename }`),
+        invalidate,
+        () => client.pluginContainer.getModuleInfo(id)?.meta.coreJSRequires ?? [],
+        root,
+      );
     } finally {
       await server.close();
     }

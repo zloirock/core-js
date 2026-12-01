@@ -12,7 +12,9 @@
 // produce fresh identity and fragment the swap; coexistence with plugins that clone a
 // common ancestor remains unsupported
 import {
-  planSynthReceiverActivation, renderSynthLiteral, renderSynthReplacement,
+  planSynthReceiverActivation,
+  renderSynthLiteral,
+  renderSynthReplacement,
 } from '@core-js/polyfill-provider/detect-usage/destructure-plan';
 import {
   peelTransparentWrapperPath,
@@ -103,15 +105,30 @@ export default function createSynthSwapEmitter({
   // metadata is keyed on the receiver NODE (not path) so apply() locates the receiver
   // by walking the program - survives sibling-plugin moves that orphan the original path
   function registerPolyfill({
-    targetPath, objectPatternPath, key, entry, hintName, callBranch = false, rescueSe = null, instance = false,
+    targetPath,
+    objectPatternPath,
+    key,
+    entry,
+    hintName,
+    callBranch = false,
+    rescueSe = null,
+    instance = false,
   }) {
     const receiver = targetPath.node;
     let pending = synthSwapByReceiver.get(receiver);
     const entries = pending?.entries ?? buildPatternRenderPlan(objectPatternPath.node, {
-      scope: targetPath.scope, path: targetPath, adapter,
+      scope: targetPath.scope,
+      path: targetPath,
+      adapter,
     }) ?? [];
     const activation = pending ?? planSynthReceiverActivation({
-      receiver, entries, callBranch, scope: targetPath.scope, adapter, path: targetPath, resolvePure,
+      receiver,
+      entries,
+      callBranch,
+      scope: targetPath.scope,
+      adapter,
+      path: targetPath,
+      resolvePure,
     });
     const { synthGuard } = activation;
     // synth-swap owns the receiver chain - for proxy-global MemberExpression receivers
@@ -135,7 +152,10 @@ export default function createSynthSwapEmitter({
         t.traverseFast(receiver.right, node => { skippedNodes.add(node); });
       }
       const keepSe = discardRescueNodes({
-        node: receiver.left, scope: targetPath.scope, adapter, path: targetPath,
+        node: receiver.left,
+        scope: targetPath.scope,
+        adapter,
+        path: targetPath,
       });
       if (synthGuard) keepSe.push(synthGuard.probe);
       markReplacedReceiverSkipped({ receiver: receiver.left, keepSe, skippedNodes, walkNode: t.traverseFast });
@@ -155,7 +175,10 @@ export default function createSynthSwapEmitter({
       // import. the harvested SE is re-exposed so its globals still polyfill in the live tree before
       // apply clones them into the re-emitted prefix. keeps the import set identical to the unplugin emitter
       const keepSe = rescueSe || synthGuard ? discardRescueNodes({
-        node: receiver, scope: targetPath.scope, adapter, path: targetPath,
+        node: receiver,
+        scope: targetPath.scope,
+        adapter,
+        path: targetPath,
       }) : [];
       if (synthGuard) keepSe.push(synthGuard.probe);
       markReplacedReceiverSkipped({ receiver, keepSe, skippedNodes, walkNode: t.traverseFast });
@@ -164,12 +187,21 @@ export default function createSynthSwapEmitter({
       // Decide once on the source. Native slots keep child claims live until apply, while
       // the source identities decide which effects the read owns before any rewrite.
       const probeSource = receiver.type === 'LogicalExpression' ? receiver.left : receiver;
-      const probePlan = directClaimProbePlan(probeSource, resolvePure,
-        { scope: targetPath.scope, adapter, path: targetPath }, { retainPassthrough: true });
-      const probeEffects = probePlan && directClaimProbeEffects({ decision: probePlan, node: null },
-        discardRescueNodes({ node: probeSource, scope: targetPath.scope, adapter, path: targetPath }));
+      const probePlan = directClaimProbePlan(
+        probeSource,
+        resolvePure,
+        { scope: targetPath.scope, adapter, path: targetPath },
+        { retainPassthrough: true },
+      );
+      const probeEffects = probePlan && directClaimProbeEffects(
+        { decision: probePlan, node: null },
+        discardRescueNodes({ node: probeSource, scope: targetPath.scope, adapter, path: targetPath }),
+      );
       const probeSlots = probePlan && new Map([
-        ...probePlan.retained, ...probePlan.prefix ?? [], ...probePlan.alternateEffects ?? [], ...probeEffects.filter(Boolean),
+        ...probePlan.retained,
+        ...probePlan.prefix ?? [],
+        ...probePlan.alternateEffects ?? [],
+        ...probeEffects.filter(Boolean),
       ].map(node => [node, pathOfNode(targetPath, node)]));
       // Keep the source slot decisions when a sibling extraction removes its property.
       // Their live key slots carry nested claims without reclassifying generated keys.
@@ -226,7 +258,11 @@ export default function createSynthSwapEmitter({
     // NOTE: do NOT peel chain-assignment here - `foo = cond ? A : B` is intentional
     // escape hatch (rewriting branches as synth literals would change `foo`'s runtime value)
     return visitFallbackSynthBranches({
-      branch: peelTransparentWrapperPath(rhsPath), key: lookupKey, undefinedArmFallback, adapter, resolvePure,
+      branch: peelTransparentWrapperPath(rhsPath),
+      key: lookupKey,
+      undefinedArmFallback,
+      adapter,
+      resolvePure,
       readBranch(target) {
         const path = unwrapSafeSequenceTailPath(target);
         return path?.node ? { node: path.node, scope: path.scope, path } : null;
@@ -238,8 +274,13 @@ export default function createSynthSwapEmitter({
       },
       register({ source, pure, callBranch, rescueSe }) {
         registerPolyfill({
-          targetPath: source.path, objectPatternPath: objectPattern, key: slotKey,
-          entry: pure.entry, hintName: pure.hintName, callBranch, rescueSe,
+          targetPath: source.path,
+          objectPatternPath: objectPattern,
+          key: slotKey,
+          entry: pure.entry,
+          hintName: pure.hintName,
+          callBranch,
+          rescueSe,
         });
         return true;
       },
@@ -330,8 +371,7 @@ export default function createSynthSwapEmitter({
     // argument, unary operand, ...) self-limits the loop.
     for (;;) {
       if (recPath?.isMemberExpression() || recPath?.isOptionalMemberExpression()) {
-        if (maximalProxyGlobalPrefix(recPath.node, aliasCtx,
-          { throughChainAssign: true }) !== recPath.node) break;
+        if (maximalProxyGlobalPrefix(recPath.node, aliasCtx, { throughChainAssign: true }) !== recPath.node) break;
         allProxyMember = recPath;
       } else if (!recPath?.node || descendToChainRoot(recPath.node, true).root !== anchorRoot) {
         if (allProxyMember) {
@@ -362,7 +402,9 @@ export default function createSynthSwapEmitter({
     const target = ctx?.type === 'VariableDeclarator' ? ctx.id
       : ctx?.type === 'AssignmentPattern' || ctx?.type === 'AssignmentExpression' ? ctx.left : null;
     const routes = proxyRootCollapseRoutes({
-      path: recPath, aliasCtx, resolvePure,
+      path: recPath,
+      aliasCtx,
+      resolvePure,
       writeTarget: isMemberWriteHost(recPath),
       deleteHosted: !!deleteHostAboveChain(recPath, recPath.node, unwrapRuntimeExpr),
       valueConsumer: allProxyEnd ? { target, observed: valueObservingCarrier } : null,
@@ -478,7 +520,11 @@ export default function createSynthSwapEmitter({
           aliasCtx,
           ...renderCtx,
           renderLiteral: ({ receiver, memo }) => buildSynthLiteral({
-            receiver, entries, memoParam: memo, aliasCtx, guardedReceiverPlan: pending.guardedReceiverPlan,
+            receiver,
+            entries,
+            memoParam: memo,
+            aliasCtx,
+            guardedReceiverPlan: pending.guardedReceiverPlan,
           }),
           renderMemoArgument: () => {
             const argument = renderMemoReadTarget(pending.memoRead, renderCtx);
@@ -503,9 +549,14 @@ export default function createSynthSwapEmitter({
   }
 
   return {
-    apply, collapseProxyGlobalReceiver, collapseProxyHopRoot, refreshKeptStore,
+    apply,
+    collapseProxyGlobalReceiver,
+    collapseProxyHopRoot,
+    refreshKeptStore,
     findTargetPath: (wrapper, pattern) => findSynthSwapReceiverPath(wrapper, pattern.node, adapter, resolvePure),
-    detectIifeArgPath, registerPolyfill, tryRegisterPerBranchSynth,
+    detectIifeArgPath,
+    registerPolyfill,
+    tryRegisterPerBranchSynth,
     // a suppressed-hop drive must not detach a receiver this ledger will replace at apply().
     ownsReceiver: node => !!synthSwapByReceiver.get(node) && !synthSwapByReceiver.get(node).applied,
   };

@@ -12,8 +12,16 @@ function resolvePure({ name }) {
 }
 function facts(parser, path, extra = {}) {
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
-  return { kind: 'static', hintName: 'ArrayFrom', entry: 'array/from', meta: {},
-    aliasCtx: { path, scope: path.scope, adapter }, resolvePure, deletion: () => false, ...extra };
+  return {
+    kind: 'static',
+    hintName: 'ArrayFrom',
+    entry: 'array/from',
+    meta: {},
+    aliasCtx: { path, scope: path.scope, adapter },
+    resolvePure,
+    deletion: () => false,
+    ...extra,
+  };
 }
 function resultPath(parser, program) {
   let path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'result').get('init');
@@ -40,7 +48,9 @@ for (const [source, effectNames] of [
   check(`${ label }/effect identity`, again.effects.every((effect, index) => effect === plan.effects[index]), true);
   const imports = [];
   const rendered = renderResolvedStaticClaim(plan, {
-    injectImport(entry) { imports.push(entry); return '_from'; }, embed: hostSlot, cloneHost: node => node,
+    injectImport(entry) { imports.push(entry); return '_from'; },
+    embed: hostSlot,
+    cloneHost: node => node,
   });
   checkDeep(`${ label }/one import`, imports, ['array/from']);
   check(`${ label }/value`, (rendered.expressions?.at(-1) ?? rendered).name, '_from');
@@ -76,7 +86,9 @@ for (const [source, setup, hintName, first, probe] of [
   check(`${ label }/source untouched`, JSON.stringify(program.node), before);
 });
 
-runBoth('current receiver after settling', 'let held; const replacement = (held = Array); const result = Array.from;',
+runBoth(
+  'current receiver after settling',
+  'let held; const replacement = (held = Array); const result = Array.from;',
   (parser, program, label) => {
     const path = resultPath(parser, program);
     const replacement = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'replacement').node.init;
@@ -86,19 +98,23 @@ runBoth('current receiver after settling', 'let held; const replacement = (held 
     const product = routes.next().value;
     check(`${ label }/live store`, product.effects[0], unwrapRuntimeExpr(replacement));
     check(`${ label }/one effect`, product.effects.length, 1);
-  });
+  },
+);
 
 for (const [receiver, expected] of [
   ['(held = alias).self.Array', 'alias'],
   ['(held = globalThis.window?.self).Array', 'read'],
   ['(held = globalThis.window).self.Array', null],
-]) runBoth(`stored receiver probe priority/${ receiver }`,
-  `const alias = globalThis.window; let held; const result = ${ receiver }.from;`, (parser, program, label) => {
+]) runBoth(
+  `stored receiver probe priority/${ receiver }`,
+  `const alias = globalThis.window; let held; const result = ${ receiver }.from;`,
+  (parser, program, label) => {
     const path = resultPath(parser, program);
     const plan = [...resolvedStaticClaimRoutes(facts(parser, path))].at(-1);
     check(`${ label }/probe owns the right read`, plan?.probe?.kind ?? null, expected);
     if (expected === 'read') check(`${ label }/keeps the sealed reader`, plan.probe.test.source.source, path.node.object);
-  });
+  },
+);
 
 for (const [source, tail, folds] of [
   ['held = globalThis.window', '.self.slot', true],
@@ -119,8 +135,11 @@ for (const [source, tail, folds] of [
   check(`${ label }/erase only without a later key`, !!products[0]?.effects, folds);
   if (folds) {
     const [{ store }] = products;
-    const rendered = renderResolvedStaticClaim(products[0], { embed: hostSlot, cloneHost: node => node,
-      injectImport() { throw new Error('a kept store must not import'); } });
+    const rendered = renderResolvedStaticClaim(products[0], {
+      embed: hostSlot,
+      cloneHost: node => node,
+      injectImport() { throw new Error('a kept store must not import'); },
+    });
     const base = rendered.expressions.at(-1).type === 'SequenceExpression' ? rendered.expressions.at(-1) : rendered;
     check(`${ label }/store is evaluated once`, base.expressions.filter(effect => effect.node === store).length, 1);
     check(`${ label }/read before write target`, base.expressions.at(-1).consequent.type, 'MemberExpression');
@@ -133,24 +152,28 @@ for (const [source, tail, folds] of [
   }
   check(`${ label }/actual member`, isMemberAccessNode(path.node), true);
 });
-runBoth('unspellable alias probe stays raw', 'const alias = globalThis.window; const result = alias[(effect(), "self")].Array;',
+runBoth(
+  'unspellable alias probe stays raw',
+  'const alias = globalThis.window; const result = alias[(effect(), "self")].Array;',
   (parser, program, label) => {
     const path = resultPath(parser, program);
     const source = JSON.stringify(program.node);
     const plans = [...resolvedStaticClaimRoutes(facts(parser, path, { kind: 'global', hintName: 'Array' }))];
     check(`${ label }/no replacement`, plans.some(plan => plan.kind === 'replace'), false);
     check(`${ label }/no mutation`, JSON.stringify(program.node), source);
-  });
+  },
+);
 
-runBoth('sealed realm hop leaves its throwing reader', 'const result = (globalThis.window?.self).self.Array;',
-  (parser, program, label) => {
-    const path = resultPath(parser, program).get('object');
-    const plans = [...resolvedStaticClaimRoutes(facts(parser, path, { kind: 'global', hintName: 'self' }))];
-    checkDeep(`${ label }/terminal collapse`, plans.map(plan => plan.kind), ['collapse']);
-    check(`${ label }/retained source`, plans[0]?.node, path.node.object);
-  });
+runBoth('sealed realm hop leaves its throwing reader', 'const result = (globalThis.window?.self).self.Array;', (parser, program, label) => {
+  const path = resultPath(parser, program).get('object');
+  const plans = [...resolvedStaticClaimRoutes(facts(parser, path, { kind: 'global', hintName: 'self' }))];
+  checkDeep(`${ label }/terminal collapse`, plans.map(plan => plan.kind), ['collapse']);
+  check(`${ label }/retained source`, plans[0]?.node, path.node.object);
+});
 
-runBoth('member store target is not re-read', 'const box = { held: undefined }; (box.held = globalThis.window).self.slot = rhs();',
+runBoth(
+  'member store target is not re-read',
+  'const box = { held: undefined }; (box.held = globalThis.window).self.slot = rhs();',
   (parser, program, label) => {
     const path = parser.pickPath(program, 'MemberExpression', item => item.node.property.name === 'self');
     const plans = [...resolvedStaticClaimRoutes(facts(parser, path, { kind: 'global', hintName: 'self' }))];
@@ -158,7 +181,8 @@ runBoth('member store target is not re-read', 'const box = { held: undefined }; 
     checkDeep(`${ label }/no detached effects`, plans[0]?.effects, []);
     check(`${ label }/original store`, plans[0]?.base.keep, unwrapRuntimeExpr(path.node.object));
     checkDeep(`${ label }/no second getter`, plans[0]?.base.read, { object: null, key: 'self', computed: false });
-  });
+  },
+);
 for (const [source, ordered, spent, owner] of [
   ['const a = Array.from, b = Array[(key(), "of")];', true, false],
   ['const a = (Array.from, imported), b = Array[(key(), "of")];', true, true],
@@ -169,9 +193,13 @@ for (const [source, ordered, spent, owner] of [
   ['const C = Iterator; const a = C.from, b = C[(key(), "from")];', false, false, 'Iterator'],
 ]) runBoth('a lowered static group retains exactly its observable Gets', source, (parser, program, label) => {
   const path = parser.pickPath(program, 'MemberExpression', item => item.node.property.name === 'from');
-  const plans = [...resolvedStaticClaimRoutes(facts(parser, path, { kind: 'static', entry: 'array/from', hintName: 'Array$from',
+  const plans = [...resolvedStaticClaimRoutes(facts(parser, path, {
+    kind: 'static',
+    entry: 'array/from',
+    hintName: 'Array$from',
     meta: { object: owner ?? path.node.object.name },
-    resolvePure: ({ name }) => name === 'Iterator' ? { entry: name, hintName: name } : null }))];
+    resolvePure: ({ name }) => name === 'Iterator' ? { entry: name, hintName: name } : null,
+  }))];
   check(`${ label }/already served`, plans.length === 0, spent);
   check(`${ label }/raw read`, plans.some(plan => plan.effects?.includes(path.node)), ordered && !spent);
 });

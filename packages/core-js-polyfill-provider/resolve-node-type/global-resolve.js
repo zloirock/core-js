@@ -165,7 +165,10 @@ export function createGlobalResolve({
       // import - recognized via the polyfillHint side-channel). it covers the bare literal-proxy-global
       // case identically and is cycle-guarded against const-alias loops
       return isProxyGlobalIdentifierNode({
-        node: objectPath.node, scope: objectPath.scope, adapter: babelBindingAdapter, path: objectPath,
+        node: objectPath.node,
+        scope: objectPath.scope,
+        adapter: babelBindingAdapter,
+        path: objectPath,
       });
     }
     // top-level `this` (not inside any non-arrow function or class) is a global proxy
@@ -179,10 +182,16 @@ export function createGlobalResolve({
       // collapsed the chain while the type walk bailed, leaving a generic instance helper and
       // over-injected es.string.* imports on a provably Array receiver
       const buried = inlineCallProxyGlobalRoot({
-        callNode: objectPath.node, scope: objectPath.scope, adapter: babelBindingAdapter, path: objectPath,
+        callNode: objectPath.node,
+        scope: objectPath.scope,
+        adapter: babelBindingAdapter,
+        path: objectPath,
       });
       return !!buried && isProxyGlobalIdentifierNode({
-        node: buried, scope: objectPath.scope, adapter: babelBindingAdapter, path: objectPath,
+        node: buried,
+        scope: objectPath.scope,
+        adapter: babelBindingAdapter,
+        path: objectPath,
       });
     }
     return false;
@@ -315,7 +324,10 @@ export function createGlobalResolve({
     const peeled = peelSkippableWrapperPath(superPath)?.node;
     if (!peeled || (peeled.type !== 'MemberExpression' && peeled.type !== 'OptionalMemberExpression')) return null;
     return unmodifiedGlobalMember(globalProxyMemberName({
-      node: peeled, scope: superPath.scope, adapter: babelBindingAdapter, path: superPath,
+      node: peeled,
+      scope: superPath.scope,
+      adapter: babelBindingAdapter,
+      path: superPath,
     }), superPath);
   }
 
@@ -342,7 +354,10 @@ export function createGlobalResolve({
         const args = getHeritageTypeArgs(current.node);
         return args?.params
           ? resolveKnownContainerType({
-            name, base, node: { typeParameters: args }, innerResolver: p => resolveTypeAnnotation(p, current.scope),
+            name,
+            base,
+            node: { typeParameters: args },
+            innerResolver: p => resolveTypeAnnotation(p, current.scope),
           })
           : base;
       }

@@ -77,7 +77,8 @@ for (const expression of [
   const { ast } = await transformAsync(source, { ...options, ast: true, code: false });
   t.removePropertiesDeep(ast);
   const { code } = await transformFromAstAsync(ast, source, {
-    ...options, plugins: [[plugin, { method: 'usage-pure', version: '4.0', targets: { ie: 11 } }]],
+    ...options,
+    plugins: [[plugin, { method: 'usage-pure', version: '4.0', targets: { ie: 11 } }]],
   });
   const reparsed = (await transformAsync(code, { ...options, ast: true, code: false })).ast;
   const imports = reparsed.program.body.filter(item => item.type === 'ImportDeclaration').map(item => item.source.value);
@@ -114,8 +115,13 @@ for (const expression of [
     injectPureGlobal: (entry, name) => t.identifier(`_${ name }`),
   });
   check('stored optional rehang/render', helpers.emitGuardedClaim({
-    path: target, replacePath: target, id: t.identifier('_served'), sideEffects: [], receiverEffectCount: 0,
-    guardObject: target.node.object, substituteGlobal: name => resolve(name) ? t.identifier(`_${ name }`) : null,
+    path: target,
+    replacePath: target,
+    id: t.identifier('_served'),
+    sideEffects: [],
+    receiverEffectCount: 0,
+    guardObject: target.node.object,
+    substituteGlobal: name => resolve(name) ? t.identifier(`_${ name }`) : null,
   }), true);
   const { code } = await transformFromAstAsync(ast, source, options);
   for (const present of [false, true]) for (const property of [false, true]) {

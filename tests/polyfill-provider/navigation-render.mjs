@@ -1,11 +1,19 @@
 // Navigation source decisions are pure across parsers. A retained tail belongs inside the
 // guarded value, while stores and source children retain their original evaluation order.
 import {
-  guardedNavPassthroughPlan, navGuardSourcePlan, navGuardTestPlan,
-  planProvenNavGuardCollapse, terminalNavCollapsePlan,
+  guardedNavPassthroughPlan,
+  navGuardSourcePlan,
+  navGuardTestPlan,
+  planProvenNavGuardCollapse,
+  terminalNavCollapsePlan,
 } from '../../packages/core-js-polyfill-provider/detect-usage/resolve.js';
 import {
-  cloneNode, hostSlot, identifier, renderClaimProbe, renderNavCollapseValue, renderNavGuardTest,
+  cloneNode,
+  hostSlot,
+  identifier,
+  renderClaimProbe,
+  renderNavCollapseValue,
+  renderNavGuardTest,
 } from '../../packages/core-js-polyfill-provider/render.js';
 import { createBabelAdapter } from '../../packages/core-js-babel-plugin/internals/detect-usage.js';
 import { createEstreeAdapter } from '../../packages/core-js-unplugin/internals/detect-usage.js';
@@ -67,8 +75,16 @@ for (const [expression, prefixCount, stored] of [
   const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'value');
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
   const before = JSON.stringify(path.node.init);
-  const plan = planProvenNavGuardCollapse({ rootNode: path.node.init, scope: path.scope, adapter, path,
-    resolvePure, allowSequenceRoot: true, throughKeptAssign: true, descendSequenceTail: true });
+  const plan = planProvenNavGuardCollapse({
+    rootNode: path.node.init,
+    scope: path.scope,
+    adapter,
+    path,
+    resolvePure,
+    allowSequenceRoot: true,
+    throughKeptAssign: true,
+    descendSequenceTail: true,
+  });
   check(`${ label }/nested`, plan?.kind, 'nested');
   const test = navGuardTestPlan(plan);
   check(`${ label }/external prefix`, test.prefix.length, prefixCount);
@@ -96,8 +112,7 @@ for (const [expression, supported, tail] of [
     check(`${ label }/root binding`, plan.test.source.root?.pure.entry, 'globalThis');
     const rendered = renderClaimProbe(plan, { injectImport, embed: hostSlot });
     check(`${ label }/absent value`, rendered.consequent.operator, 'void');
-    checkTruthy(`${ label }/present realm`, findNode(rendered.alternate,
-      node => node.type === 'Identifier' && node.name === '_self'));
+    checkTruthy(`${ label }/present realm`, findNode(rendered.alternate, node => node.type === 'Identifier' && node.name === '_self'));
   }
   check(`${ label }/query purity`, JSON.stringify(path.node.init), before);
 });

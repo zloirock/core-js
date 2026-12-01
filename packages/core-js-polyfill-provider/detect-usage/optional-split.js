@@ -52,8 +52,7 @@ export function optionalConstructorLanding(receiver, ctx) {
   const root = realm || swap.se.length ? findProxyGlobal(receiver, ctx, true) : null;
   if ((swap.se.length && !root)
     || navValueCanShortCircuit(unwrapRuntimeExpr(receiver), ctx.resolvePure, ctx, { throughChainAssign: true })) return null;
-  return { pure: swap.pure, effects: swap.se,
-    source: realm && isAliasProxyRoot(root, ctx) ? root : null };
+  return { pure: swap.pure, effects: swap.se, source: realm && isAliasProxyRoot(root, ctx) ? root : null };
 }
 
 // A bare environment root stays the guard even when the defined arm can serve a

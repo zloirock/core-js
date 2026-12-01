@@ -55,15 +55,24 @@ for (const [key, arms, expected, instanceOnly = false] of [
   ['from', 'Set : WeakMap', false],
   ['banana', 'Set : WeakMap', false],
   ['from', 'Array : Object', false, true],
-]) runBoth(`diagnostic/${ key }/${ arms }/${ instanceOnly }`,
-  `const { ${ key }, ...rest } = choice ? ${ arms };`, (adapter, prog, label) => {
+]) runBoth(
+  `diagnostic/${ key }/${ arms }/${ instanceOnly }`,
+  `const { ${ key }, ...rest } = choice ? ${ arms };`,
+  (adapter, prog, label) => {
     const prop = adapter.pickPath(prog, propType(adapter), path => path.parent?.type === 'ObjectPattern');
     const meta = { kind: 'property', object: null, key, placement: null, fromFallback: true };
-    check(label, fallbackDestructureHasPolyfillableBranch({
-      meta, path: prop, adapter: pluginAdapter(adapter),
-      resolvePure: instanceOnly ? () => ({ kind: 'instance', entry: 'instance/from' }) : resolvePure,
-    }), expected);
-  });
+    check(
+      label,
+      fallbackDestructureHasPolyfillableBranch({
+        meta,
+        path: prop,
+        adapter: pluginAdapter(adapter),
+        resolvePure: instanceOnly ? () => ({ kind: 'instance', entry: 'instance/from' }) : resolvePure,
+      }),
+      expected,
+    );
+  },
+);
 
 // --- isViableBranchForKey ---
 
@@ -72,7 +81,12 @@ for (const [key, arms, expected, instanceOnly = false] of [
 runBoth('viable/const alias of a global carries the static', 'const P = Promise; const { all } = cond ? P : Fallback;', (adapter, prog, lbl) => {
   const ternary = adapter.pickPath(prog, 'ConditionalExpression');
   const pure = isViableBranchForKey({
-    branch: ternary.node.consequent, key: 'all', scope: ternary.scope, adapter: pluginAdapter(adapter), resolvePure, path: ternary,
+    branch: ternary.node.consequent,
+    key: 'all',
+    scope: ternary.scope,
+    adapter: pluginAdapter(adapter),
+    resolvePure,
+    path: ternary,
   });
   check(lbl, pure?.entry, 'promise/all');
 });
@@ -81,7 +95,12 @@ runBoth('viable/const alias of a global carries the static', 'const P = Promise;
 runBoth('viable/bare global carries the static', 'const { all } = cond ? Promise : Fallback;', (adapter, prog, lbl) => {
   const ternary = adapter.pickPath(prog, 'ConditionalExpression');
   const pure = isViableBranchForKey({
-    branch: ternary.node.consequent, key: 'all', scope: ternary.scope, adapter: pluginAdapter(adapter), resolvePure, path: ternary,
+    branch: ternary.node.consequent,
+    key: 'all',
+    scope: ternary.scope,
+    adapter: pluginAdapter(adapter),
+    resolvePure,
+    path: ternary,
   });
   check(lbl, pure?.entry, 'promise/all');
 });
@@ -90,7 +109,12 @@ runBoth('viable/bare global carries the static', 'const { all } = cond ? Promise
 runBoth('viable/parameter shadow declines', 'function f(Promise) { const { all } = cond ? Promise : Fallback; }', (adapter, prog, lbl) => {
   const ternary = adapter.pickPath(prog, 'ConditionalExpression');
   const pure = isViableBranchForKey({
-    branch: ternary.node.consequent, key: 'all', scope: ternary.scope, adapter: pluginAdapter(adapter), resolvePure, path: ternary,
+    branch: ternary.node.consequent,
+    key: 'all',
+    scope: ternary.scope,
+    adapter: pluginAdapter(adapter),
+    resolvePure,
+    path: ternary,
   });
   check(lbl, pure, null);
 });
@@ -99,7 +123,12 @@ runBoth('viable/parameter shadow declines', 'function f(Promise) { const { all }
 runBoth('viable/alias of a user value declines', 'const P = userValue; const { all } = cond ? P : Fallback;', (adapter, prog, lbl) => {
   const ternary = adapter.pickPath(prog, 'ConditionalExpression');
   const pure = isViableBranchForKey({
-    branch: ternary.node.consequent, key: 'all', scope: ternary.scope, adapter: pluginAdapter(adapter), resolvePure, path: ternary,
+    branch: ternary.node.consequent,
+    key: 'all',
+    scope: ternary.scope,
+    adapter: pluginAdapter(adapter),
+    resolvePure,
+    path: ternary,
   });
   check(lbl, pure, null);
 });
@@ -108,7 +137,12 @@ runBoth('viable/alias of a user value declines', 'const P = userValue; const { a
 runBoth('viable/branch without the static declines', 'const { all } = cond ? Promise : Fallback;', (adapter, prog, lbl) => {
   const ternary = adapter.pickPath(prog, 'ConditionalExpression');
   const pure = isViableBranchForKey({
-    branch: ternary.node.alternate, key: 'all', scope: ternary.scope, adapter: pluginAdapter(adapter), resolvePure, path: ternary,
+    branch: ternary.node.alternate,
+    key: 'all',
+    scope: ternary.scope,
+    adapter: pluginAdapter(adapter),
+    resolvePure,
+    path: ternary,
   });
   check(lbl, pure, null);
 });
@@ -155,7 +189,8 @@ for (const [label, source, allowed, pureName, mutated = false] of [
   const assignment = adapter.pickPath(prog, 'AssignmentPattern');
   const receiver = unwrapRuntimeExpr(assignment.node.right);
   const ctx = {
-    scope: assignment.scope, path: assignment,
+    scope: assignment.scope,
+    path: assignment,
     adapter: {
       ...pluginAdapter(adapter),
       isMutatedStatic(object, key) { return mutated && object === 'globalThis' && key === 'Symbol'; },
@@ -166,7 +201,9 @@ for (const [label, source, allowed, pureName, mutated = false] of [
     },
   };
   check(`${ lbl } gate`, paramDefaultInstanceSynthAllowed({
-    objectPatternNode: assignment.node.left, receiverNode: receiver, ...ctx,
+    objectPatternNode: assignment.node.left,
+    receiverNode: receiver,
+    ...ctx,
   }), allowed);
   check(`${ lbl } binding`, instanceSynthReceiverPure(receiver, ctx)?.entry ?? null, pureName);
 });
@@ -220,7 +257,8 @@ for (const [label, source, selection, guarded, viable, mutated = false] of [
 ]) runBoth(`branch guard/${ label }`, source, (adapter, prog, lbl) => {
   const logical = adapter.pickPath(prog, 'LogicalExpression');
   const ctx = {
-    scope: logical.scope, path: logical,
+    scope: logical.scope,
+    path: logical,
     adapter: {
       ...pluginAdapter(adapter),
       isMutatedStatic(object, key) { return mutated && object === 'Array' && key === 'from'; },
@@ -231,7 +269,10 @@ for (const [label, source, selection, guarded, viable, mutated = false] of [
     },
   };
   check(`${ lbl } selection`, fallbackBranchSwapKeepsSelection({
-    hostNode: logical.node, slot: 'left', branchNode: logical.node.left, ...ctx,
+    hostNode: logical.node,
+    slot: 'left',
+    branchNode: logical.node.left,
+    ...ctx,
   }), selection);
   check(`${ lbl } guard`, !!planSynthReceiverGuard({ receiver: logical.node.left, ...ctx }), guarded);
   check(`${ lbl } static`, !!isViableBranchForKey({ branch: logical.node.left, key: 'from', ...ctx }), viable);
@@ -279,7 +320,11 @@ for (const [name, source, expected, build = null] of [
   runBoth(`truthy left/${ name }`, source, (adapter, prog, lbl) => {
     const logical = adapter.pickPath(prog, 'LogicalExpression');
     check(lbl, selectionLeftAlwaysTruthy({
-      node: logical.node.left, scope: logical.scope, adapter: { ...pluginAdapter(adapter), ...build }, path: logical, resolvePure,
+      node: logical.node.left,
+      scope: logical.scope,
+      adapter: { ...pluginAdapter(adapter), ...build },
+      path: logical,
+      resolvePure,
     }), expected);
   });
 }
@@ -321,19 +366,24 @@ for (const [test, dead] of [
   ['"release" === "release"', false],
   ['(12n as bigint) < (3n as bigint)', true],
   ['(/(?i:a)/u as RegExp) !== (null as null)', false],
-]) runBoth(`constant selection/direct static write under ${ test }`,
-  `if (${ test }) Object.groupBy = patch; Object.groupBy('k', String);`, (parser, program, label) => {
+]) runBoth(
+  `constant selection/direct static write under ${ test }`,
+  `if (${ test }) Object.groupBy = patch; Object.groupBy('k', String);`,
+  (parser, program, label) => {
     const { adapter } = constantSelectionBridge(parser);
     const write = parser.pickPath(program, 'AssignmentExpression');
     const usagePath = parser.pickPath(program, 'CallExpression');
     check(label, writeNeverRuns({ write, usagePath, adapter }), dead);
-  });
+  },
+);
 
 for (const [name, source] of [
   ['literal', "const result = (function ({ includes } = '' && [2]) { return includes; })();"],
   ['stable alias', "const empty = ''; const result = (function ({ includes } = empty && [2]) { return includes; })();"],
-]) runBoth(`constant selection/decided non-nullish ${ name } default keeps its sole instance read eager`,
-  source, (parser, program, label) => {
+]) runBoth(
+  `constant selection/decided non-nullish ${ name } default keeps its sole instance read eager`,
+  source,
+  (parser, program, label) => {
     const { adapter, resolver } = constantSelectionBridge(parser);
     const plan = buildParameterArgumentSynthPlan({
       leafPatternPath: parser.pickPath(program, 'ObjectPattern'),
@@ -347,7 +397,8 @@ for (const [name, source] of [
     check(`${ label } planned`, !!target, true);
     check(`${ label } no nullish wrapper`, target?.preserveNullishReceiver, undefined);
     check(`${ label } data property`, target?.tree?.entries?.[0]?.deferred, false);
-  });
+  },
+);
 
 for (const [name, source] of [
   ['mutated alias', "let empty = ''; empty = getValue(); const result = (function ({ includes } = empty && [2]) { return includes; })();"],
@@ -387,11 +438,12 @@ runBoth('constant selection/all exact source values', constantSelectionSource, (
     else {
       const [name, operator] = expression.split(' ', 2);
       const { 2: truthy } = CONSTANT_SELECTION_VALUES.find(entry => entry[0] === name);
-      fold = operator === '&&' ? truthy ? 'right' : 'left'
-        : operator === '||' ? truthy ? 'left' : 'right' : 'left';
+      fold = (operator === '&&' && truthy) || (operator === '||' && !truthy) ? 'right' : 'left';
     }
     checkDeep(`${ label }/${ expression }`, adapter.decidedSelection(path.node, {
-      scope: path.scope, adapter, path,
+      scope: path.scope,
+      adapter,
+      path,
     }), {
       skip: fold === 'left' ? 'right' : fold === 'consequent' ? 'alternate'
         : fold === 'alternate' ? 'consequent' : null,
@@ -424,12 +476,15 @@ for (const [name, source, expected] of [
 
 // The new read anchor is opt-in. Existing computed-key resolution still reads a literal type
 // annotation when no runtime selection asks it to replace the ambient binding's GetValue.
-runBoth('constant selection/legacy computed key keeps ambient annotation',
-  "declare const key: 'at'; receiver[key];", (parser, program, label) => {
+runBoth(
+  'constant selection/legacy computed key keeps ambient annotation',
+  "declare const key: 'at'; receiver[key];",
+  (parser, program, label) => {
     const { resolver } = constantSelectionBridge(parser);
     const key = parser.pickPath(program, 'Identifier', path => path.node.name === 'key' && path.parent?.computed);
     check(label, resolver.resolveComputedKeyName(key.node, key.scope), 'at');
-  });
+  },
+);
 
 // A complete literal caller set proves the parameter's initial value, not its value after
 // a sloppy mapped-arguments access. Ask at the actual test even through an outer claim path:
@@ -437,9 +492,11 @@ runBoth('constant selection/legacy computed key keeps ambient annotation',
 for (const [name, source, expected, sourceType = 'script'] of [
   ['true caller', 'function read(flag) { return flag ? Array : String; } read(true);', ['consequent']],
   ['false caller', 'function read(flag) { return flag ? Array : String; } read(false);', ['alternate']],
-  ['nullish caller before effectful key',
+  [
+    'nullish caller before effectful key',
     "function read(flag) { const { [(key(), 'at')]: method } = flag ? [1] : null; return method; } read(false);",
-    ['alternate']],
+    ['alternate'],
+  ],
   ['empty caller', "function read(flag) { return flag ? Array : String; } read('');", ['alternate']],
   ['bound literal caller', 'const yes = true; function read(flag) { return flag ? Array : String; } read(yes);', ['consequent']],
   ['call pairing', 'function read(flag) { return flag ? Array : String; } read.call(null, true);', ['consequent']],
@@ -455,9 +512,11 @@ for (const [name, source, expected, sourceType = 'script'] of [
   ['handed out binding', 'function read(flag) { return flag ? Array : String; } use(read); read(true);', [null]],
   ['named write', 'function read(flag) { flag = false; return flag ? Array : String; } read(true);', [null]],
   ['mapped prior write', 'function read(flag) { arguments[0] = false; return flag ? Array : String; } read(true);', [null]],
-  ['mapped key and later read',
+  [
+    'mapped key and later read',
     "function read(flag) { const { [(arguments[0] = false, 'at')]: method } = flag ? [1] : 'text'; return flag ? Array : String; } read(true);",
-    ['consequent', null]],
+    ['consequent', null],
+  ],
   ['late hidden callee', 'function read(flag) { const result = flag ? Array : String; if (flag) arguments.callee(false); return result; } read(true);', [null]],
   ['late arguments escape', 'function read(flag) { const result = flag ? Array : String; use(arguments); return result; } read(true);', [null]],
   ['duplicate parameters', 'function read(flag, flag) { return flag ? Array : String; } read(false, true);', [null]],
@@ -470,11 +529,15 @@ for (const [name, source, expected, sourceType = 'script'] of [
   const { adapter } = constantSelectionBridge(parser);
   const paths = parser.collectPaths(program, 'ConditionalExpression');
   checkDeep(`${ label }/at test`, paths.map(path => adapter.decidedSelection(path.node, {
-    scope: path.scope, adapter, path,
+    scope: path.scope,
+    adapter,
+    path,
   })?.fold ?? null), expected);
   // A consuming claim commonly asks from the declarator or return, rather than the selection.
   checkDeep(`${ label }/from host`, paths.map(path => adapter.decidedSelection(path.node, {
-    scope: path.scope, adapter, path: path.parentPath,
+    scope: path.scope,
+    adapter,
+    path: path.parentPath,
   })?.fold ?? null), expected);
 }, undefined, sourceType);
 
@@ -495,7 +558,11 @@ for (const method of ['usage-global', 'usage-pure']) for (const [name, source, e
   const { adapter } = constantSelectionBridge(parser, method);
   const use = parser.pickPath(program, 'CallExpression', path => path.node.callee?.name === 'use');
   checkDeep(label, [false, true].map(eitherLogicalOperand => resolveBranchProxyName({
-    branchNode: use.node.arguments[0], scope: use.scope, adapter, path: use, eitherLogicalOperand,
+    branchNode: use.node.arguments[0],
+    scope: use.scope,
+    adapter,
+    path: use,
+    eitherLogicalOperand,
   })), expected);
 });
 

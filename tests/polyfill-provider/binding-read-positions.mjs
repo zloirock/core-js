@@ -49,12 +49,15 @@ for (const declaration of [
   "label: { var key = 'slot'; }",
   "for (var key = 'slot';;) break;",
   "switch (1) { case 1: var key = 'slot'; }",
-]) runBoth(declaration, `function read() { ${ declaration } const box = { [key]: 'abc' }; const result = box.slot; }`,
+]) runBoth(
+  declaration,
+  `function read() { ${ declaration } const box = { [key]: 'abc' }; const result = box.slot; }`,
   (parser, program, label) => {
     const target = parser.pickPath(program, 'VariableDeclarator', p => p.node.id?.name === 'result');
     const type = parser.makeResolver({ getScopeBinding: (scope, name, path) => visibleBinding(scope, name, path) }).resolveNodeType(target.get('init'));
     check(label, type?.primitive ? type.type : type?.constructor, 'string');
-  });
+  },
+);
 for (const [label, source, expected] of [
   ['static outside', "const key = 'slot'; class C { static { const key = 'other'; } } const box = { [key]: 'abc', other: [] }; const result = box.slot;", 'string'],
   ['namespace outside', "const key = 'slot'; namespace N { const key = 'other'; } const box = { [key]: 'abc', other: [] }; const result = box.slot;", 'string'],

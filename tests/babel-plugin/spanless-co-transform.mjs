@@ -40,13 +40,17 @@ async function transformed(source, wrap) {
 }
 
 // a spanless chain-assignment in a DISCARDED init: the write rides the discard rescue
-const viaWrite = await transformed('let w;\nconst { Array: { from } } = globalThis;\nexport { from, w };',
-  init => t.assignmentExpression('=', t.identifier('w'), init));
+const viaWrite = await transformed(
+  'let w;\nconst { Array: { from } } = globalThis;\nexport { from, w };',
+  init => t.assignmentExpression('=', t.identifier('w'), init),
+);
 check('spanless discard rescue keeps the user write', /w = _globalThis/.test(viaWrite), true);
 
 // a spanless SEQUENCE prefix rides the anchor channel - the control that always held
-const viaPrefix = await transformed('const { Array: { from } } = globalThis;\nexport { from };',
-  init => t.sequenceExpression([t.callExpression(t.identifier('mkSe'), []), init]));
+const viaPrefix = await transformed(
+  'const { Array: { from } } = globalThis;\nexport { from };',
+  init => t.sequenceExpression([t.callExpression(t.identifier('mkSe'), []), init]),
+);
 check('spanless sequence prefix keeps its effect', viaPrefix.includes('mkSe()'), true);
 
 // a co-transform that DEMOTES the directive prologue into raw statements (no `.directive` marker
@@ -64,7 +68,8 @@ function directiveDemotingPlugin() {
 }
 
 const demoted = (await transformAsync('"use client";\nexport const r = globalThis.Array?.prototype.flat.call([1]);\n', {
-  configFile: false, plugins: [directiveDemotingPlugin, [PLUGIN, OPTIONS]],
+  configFile: false,
+  plugins: [directiveDemotingPlugin, [PLUGIN, OPTIONS]],
 })).code;
 const firstStatement = demoted.split('\n').map(line => line.trim()).find(Boolean);
 check('demoted directive keeps the first slot', firstStatement, '"use client";');

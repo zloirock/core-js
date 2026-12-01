@@ -45,7 +45,8 @@ function sharedNodes(root) {
 // A deliberately shared node proves that the detector visits binding and read slots.
 const shared = t.identifier('shared');
 check('ownership detector positive control', sharedNodes(t.program([
-  t.variableDeclaration('var', [t.variableDeclarator(shared)]), t.expressionStatement(shared),
+  t.variableDeclaration('var', [t.variableDeclarator(shared)]),
+  t.expressionStatement(shared),
 ])), 'Identifier');
 
 // The retained-head renderer can be used while the original parameter is live.
@@ -53,7 +54,8 @@ check('ownership detector positive control', sharedNodes(t.program([
 const binding = t.identifier('from');
 const prop = t.objectProperty(t.identifier('from'), binding);
 const rendered = renderRetainedObjectCapture({ defaultCapture: {
-  retainedHead: true, target: { staticBindings: new Map([[prop, 'array/from']]) },
+  retainedHead: true,
+  target: { staticBindings: new Map([[prop, 'array/from']]) },
 } }, { embed: hostSlot, injectImport: () => 'fromImport' });
 const statement = estreeToBabel(rendered.statements[0]);
 check('retained head/independent write node', statement.expression.left === binding, false);
@@ -67,14 +69,16 @@ for (const kind of ['const', 'let', 'var']) {
 namespace N { export ${ kind } before = effects.push('before'),
   { k: { of, [(effects.push('key'), 'missing')]: value } = Array } = select(), after = effects.push('after'); }
 r = [Object.keys(N).sort().join(','), N.of(3), N.value === ${ present ? '19' : 'undefined' }];`,
-    ['after,before,of,value', present ? 10 : [3], true], ['before', 'select', 'key', 'after'],
+    ['after,before,of,value', present ? 10 : [3], true],
+    ['before', 'select', 'key', 'after'],
   ]);
   cases.push([
     `array/${ kind }`,
     `function pick() { effects.push('pick'); return [4, 9]; }
 export namespace N { export ${ kind } q = effects.push('q'), [{ at, keys }] = [pick()], end = effects.push('end'); }
 r = [Object.keys(N).sort().join(','), N.at.call([4, 9], -1), N.keys.call([4, 9]).next().value];`,
-    ['at,end,keys,q', 9, 0], ['q', 'pick', 'end'],
+    ['at,end,keys,q', 9, 0],
+    ['q', 'pick', 'end'],
   ]);
 }
 // The dynamic key reads the realm's Array.of; the explicit from is polyfilled.
@@ -84,7 +88,8 @@ for (const kind of ['let', 'var']) cases.push([
 namespace N { export ${ kind } before, { Array: { [key()]: a, from: b } } = JSON.parse('true') && { Array },
   ready = [typeof N.a, typeof N.b], { at: tail } = [2]; }
 r = [Object.keys(N), N.ready, N.b([3]), N.tail.call([2], 0)];`,
-  [['a', 'b', 'ready', 'tail'], ['function', 'function'], [3], 2], ['key'],
+  [['a', 'b', 'ready', 'tail'], ['function', 'function'], [3], 2],
+  ['key'],
   [['a', 'b', 'ready', 'tail'], ['undefined', 'function'], [3], 2],
 ]);
 cases.push([
@@ -96,7 +101,8 @@ namespace N {
   export var { Array: { [key()]: aa, from: b } } = JSON.parse('true') && { Array }, ready = [typeof N.aa, typeof N.b];
 }
 r = [Object.keys(N), N.b([3]), N.ready];`,
-  [['a', 'b', 'aa', 'ready'], [3], ['function', 'function']], ['key', 'middle', 'key'],
+  [['a', 'b', 'aa', 'ready'], [3], ['function', 'function']],
+  ['key', 'middle', 'key'],
   [['a', 'b', 'aa', 'ready'], [3], ['undefined', 'function']],
 ]);
 for (const flag of [false, true]) cases.push([
@@ -104,14 +110,16 @@ for (const flag of [false, true]) cases.push([
   `const flag = JSON.parse('${ flag }'); const user = { entries: () => 31 };
 export namespace N { export const { w: { entries } } = { w: flag ? Object : user }; }
 r = [Object.keys(N).join(','), N.entries({ a: 2 })];`,
-  ['entries', flag ? [['a', 2]] : 31], [],
+  ['entries', flag ? [['a', 2]] : 31],
+  [],
 ]);
 cases.push([
   'keyed',
   `const cnd = JSON.parse('true');
 export namespace N { export const { Array: { [(effects.push('key'), 'of')]: a, from: b } } = cnd && { Array }; }
 r = [Object.keys(N).sort().join(','), N.b([3])];`,
-  ['a,b', [3]], ['key'],
+  ['a,b', [3]],
+  ['key'],
 ]);
 for (const kind of ['const', 'let', 'var']) cases.push([
   `symbol/${ kind }`,
@@ -119,7 +127,8 @@ for (const kind of ['const', 'let', 'var']) cases.push([
   { Set: { [(effects.push('key'), Symbol.iterator)]: method } } = globalThis as any,
   { WeakMap: { [(effects.push('default-key'), Symbol.iterator)]: fallback = null } } = globalThis as any; }
 r = [Object.keys(N).sort().join(','), typeof N.method, N.fallback];`,
-  ['before,fallback,method', 'undefined', null], ['before', 'key', 'default-key'],
+  ['before,fallback,method', 'undefined', null],
+  ['before', 'key', 'default-key'],
 ]);
 cases.push([
   'guarded-after-dispatch',
@@ -127,12 +136,14 @@ cases.push([
   array: [41], get realm() { effects.push(typeof first); return globalThis; },
   get tail() { effects.push(typeof Value); return 3; },
 }; } r = [Object.keys(N).sort().join(','), N.first.call([41], -1), typeof N.Value, N.tail];`,
-  ['Value,first,tail', 41, 'function', 3], ['function', 'function'],
+  ['Value,first,tail', 41, 'function', 3],
+  ['function', 'function'],
 ], [
   'source-generated-looking-names',
   `namespace N { export const _ref = 17, _unused = 19, [{ at, keys }] = [[4, 9]]; }
 r = [Object.keys(N).sort().join(','), N._ref, N._unused, N.at.call([4, 9], -1), N.keys.call([4]).next().value];`,
-  ['_ref,_unused,at,keys', 17, 19, 9, 0], [],
+  ['_ref,_unused,at,keys', 17, 19, 9, 0],
+  [],
 ]);
 for (const [name, declaration, names, read] of [
   ['rest-static', '{ Array: { from }, ...rest } = globalThis', 'from,rest', 'Object.hasOwn(N.rest, "Array")'],
@@ -144,7 +155,8 @@ cases.push([
   `const flag = JSON.parse('true'); const user = { entries: () => 31 };
 namespace Outer.Inner { export const { w: { entries } } = { w: flag ? Object : user }; }
 r = [Object.keys(Outer).join(','), Object.keys(Outer.Inner).join(','), Outer.Inner.entries({ a: 2 })];`,
-  ['Inner', 'entries', [['a', 2]]], [],
+  ['Inner', 'entries', [['a', 2]]],
+  [],
 ]);
 
 try {
@@ -153,8 +165,12 @@ try {
     const outputs = [['native', source]];
     try {
       const babel = await transformAsync(source, {
-        filename: 'input.ts', ast: true, configFile: false, babelrc: false,
-        parserOpts: { plugins: ['typescript'] }, plugins: [[babelPlugin, OPTIONS]],
+        filename: 'input.ts',
+        ast: true,
+        configFile: false,
+        babelrc: false,
+        parserOpts: { plugins: ['typescript'] },
+        plugins: [[babelPlugin, OPTIONS]],
       });
       check(`${ name }/AST ownership`, sharedNodes(babel.ast), '');
       const single = createUnplugin(OPTIONS).transform(source, 'input.ts')?.code ?? source;
@@ -170,12 +186,17 @@ try {
       // Lower the printed TS, not the plugin's in-memory AST: namespace exports
       // are observable properties only after a downstream compiler has run.
       const { code } = await lower(output, {
-        filename: 'input.ts', jsc: { parser: { syntax: 'typescript' }, target: 'es2022' }, module: { type: 'es6' },
+        filename: 'input.ts',
+        jsc: { parser: { syntax: 'typescript' }, target: 'es2022' },
+        module: { type: 'es6' },
       });
       const file = path.join(DIR, `case-${ count++ }.mjs`);
       await fs.outputFile(file, code);
-      for (const strip of host === 'native' ? [false] : [false, true]) check(`${ name }/${ host }/${ strip }`,
-        await runInWorker(file, { strip }), `OK|${ JSON.stringify(strip ? stripped : result) }|${ JSON.stringify(effects) }`);
+      for (const strip of host === 'native' ? [false] : [false, true]) check(
+        `${ name }/${ host }/${ strip }`,
+        await runInWorker(file, { strip }),
+        `OK|${ JSON.stringify(strip ? stripped : result) }|${ JSON.stringify(effects) }`,
+      );
     }
   }
   for (const kind of ['const', 'let', 'var']) {
@@ -184,18 +205,23 @@ let from, other; let result;
 try { ({ from, other } = held); result = typeof from; } catch (error) { result = error.name; }
 export const r = result;`);
     const { code, ast } = await transformAsync(source, {
-      filename: 'input.mjs', ast: true, configFile: false, babelrc: false, plugins: [[babelPlugin, OPTIONS]],
+      filename: 'input.mjs',
+      ast: true,
+      configFile: false,
+      babelrc: false,
+      plugins: [[babelPlugin, OPTIONS]],
     });
     check(`probe/${ kind }/AST ownership`, sharedNodes(ast), '');
     // A parser rejects a hoisted var accidentally renamed to the source const/let.
     const lowered = await transformAsync(code, {
-      configFile: false, babelrc: false, plugins: [requireBabel.resolve('@babel/plugin-transform-destructuring')],
+      configFile: false,
+      babelrc: false,
+      plugins: [requireBabel.resolve('@babel/plugin-transform-destructuring')],
     });
     for (const present of [false, true]) {
       const file = path.join(DIR, `case-${ count++ }.mjs`);
       await fs.outputFile(file, `${ present ? 'global.window = global;' : 'delete global.window;' }\n${ lowered.code }`);
-      check(`probe/${ kind }/${ present }`, await runInWorker(file, { strip: true }),
-        `OK|"${ present ? 'function' : 'TypeError' }"|[]`);
+      check(`probe/${ kind }/${ present }`, await runInWorker(file, { strip: true }), `OK|"${ present ? 'function' : 'TypeError' }"|[]`);
     }
   }
 } finally {

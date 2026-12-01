@@ -16,7 +16,11 @@ import {
   synthPlanFullyCovered,
 } from '../../packages/core-js-polyfill-provider/detect-usage/destructure-plan.js';
 import {
-  buildNestedParamSynthPlan, destructureHostThroughWrappers, destructureKeyReadPlan, planStaticPatternInstances, residualPrecedesExtractions,
+  buildNestedParamSynthPlan,
+  destructureHostThroughWrappers,
+  destructureKeyReadPlan,
+  planStaticPatternInstances,
+  residualPrecedesExtractions,
 } from '../../packages/core-js-polyfill-provider/detect-usage/destructure.js';
 import { keyedReadEvaluation } from '../../packages/core-js-polyfill-provider/destructure-host-shape.js';
 import { unwrapRuntimeExpr, walkAstNodes } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
@@ -49,8 +53,10 @@ for (const [receiver, readsReceiver, expected] of [
   ['[1, 2]', true, [true, true, false]],
   ['Array', false, [false, true, false]],
   ['(effect(), Array)', false, [false, false, false]],
-]) runBoth(`keyed evaluation/${ receiver }/${ readsReceiver }`,
-  `export const { [(effect(), "at")]: method } = ${ receiver };`, (parser, program, label) => {
+]) runBoth(
+  `keyed evaluation/${ receiver }/${ readsReceiver }`,
+  `export const { [(effect(), "at")]: method } = ${ receiver };`,
+  (parser, program, label) => {
     const host = hostOf(parser, program);
     const [prop] = host.get('id').get('properties');
     const ctx = context(parser, prop);
@@ -67,15 +73,20 @@ for (const [receiver, readsReceiver, expected] of [
     // A deferred consumer keeps its proof but reads the current source slot.
     const live = { type: 'Identifier', name: 'captured' };
     const deferred = keyedReadEvaluation(plan, {
-      receiver: live, proven: evaluation.proven, discarded: evaluation.discarded,
+      receiver: live,
+      proven: evaluation.proven,
+      discarded: evaluation.discarded,
     });
     check(`${ label }/saved proof`, deferred.proven, evaluation.proven);
     checkDeep(`${ label }/saved effects`, deferred.discarded, evaluation.discarded);
-  });
+  },
+);
 
 // A queued read keeps its original proof while children replace the source slots.
-for (const receiver of ['Array', '(effect(), Array)']) runBoth(`live keyed slots/${ receiver }`,
-  `const { [(effect(), "from")]: from } = ${ receiver };`, (parser, program, label) => {
+for (const receiver of ['Array', '(effect(), Array)']) runBoth(
+  `live keyed slots/${ receiver }`,
+  `const { [(effect(), "from")]: from } = ${ receiver };`,
+  (parser, program, label) => {
     const host = hostOf(parser, program);
     const [prop] = host.get('id').get('properties');
     const ctx = context(parser, prop);
@@ -95,7 +106,8 @@ for (const receiver of ['Array', '(effect(), Array)']) runBoth(`live keyed slots
       check(`${ label }/live initializer`, plan.receiver, host.node.init);
     }
     check(`${ label }/pristine proof`, evaluation.proven, proof);
-  });
+  },
+);
 
 for (const [receiver, kind, allProxyInit, expected] of [
   ['rows', 'instance', false, false],
@@ -110,8 +122,16 @@ for (const [receiver, kind, allProxyInit, expected] of [
   const host = hostOf(parser, program);
   const [prop] = host.get('id').get('properties');
   const ctx = context(parser, prop);
-  const options = { metaPath: prop, prop: prop.node, declarator: host.node, declaration: host.parentPath.node,
-    sentinel: true, kind, allProxyInit, adapter: ctx.adapter };
+  const options = {
+    metaPath: prop,
+    prop: prop.node,
+    declarator: host.node,
+    declaration: host.parentPath.node,
+    sentinel: true,
+    kind,
+    allProxyInit,
+    adapter: ctx.adapter,
+  };
   planLiteralRoute(options);
   check(`${ label }/shared capture`, !!planLiteralRoute(options).sentinelMemoEligible, expected);
   check(`${ label }/no second reader`, !!planLiteralRoute({ ...options, sentinel: false }).sentinelMemoEligible, false);
@@ -125,7 +145,8 @@ for (const [receiver, readers, residual, expected] of [
   ['rows', 2, false, false],
   ['this', 2, false, false],
   ['[1, 2]', 2, false, true],
-]) runBoth(`loop receiver/${ receiver }/${ readers }/${ residual }`,
+]) runBoth(
+  `loop receiver/${ receiver }/${ readers }/${ residual }`,
   `for (const { at: method, includes: contains${ residual ? ', other' : '' } } = ${ receiver };;) break;`,
   (parser, program, label) => {
     const host = hostOf(parser, program);
@@ -133,9 +154,17 @@ for (const [receiver, readers, residual, expected] of [
     const ctx = context(parser, host);
     const result = forInitNeedsReceiverMemo(host.node, claims, ctx);
     check(label, result, expected);
-    check(`${ label }/nested slot has its own capture`, forInitNeedsReceiverMemo(host.node,
-      [{ ...claims[0], chain: [{}] }, ...claims.slice(1)], ctx), false);
-  });
+    check(
+      `${ label }/nested slot has its own capture`,
+      forInitNeedsReceiverMemo(
+        host.node,
+        [{ ...claims[0], chain: [{}] }, ...claims.slice(1)],
+        ctx,
+      ),
+      false,
+    );
+  },
+);
 
 runBoth('residual source order', 'const { first, second, third } = source;', (parser, program, label) => {
   const host = hostOf(parser, program);
@@ -143,12 +172,18 @@ runBoth('residual source order', 'const { first, second, third } = source;', (pa
   for (let survivor = 0; survivor < original.length; survivor++) {
     const residual = { ...host.node.id, properties: [original[survivor]] };
     for (let claimed = 0; claimed < original.length; claimed++) {
-      check(`${ label }/${ survivor } before ${ claimed }`,
-        residualPrecedesExtractions(residual, [original[claimed]], original), survivor < claimed);
+      check(
+        `${ label }/${ survivor } before ${ claimed }`,
+        residualPrecedesExtractions(residual, [original[claimed]], original),
+        survivor < claimed,
+      );
     }
   }
   check(`${ label }/unknown residual position`, residualPrecedesExtractions(
-    { ...host.node.id, properties: [{ ...original[0] }] }, [original[1]], original), false);
+    { ...host.node.id, properties: [{ ...original[0] }] },
+    [original[1]],
+    original,
+  ), false);
 });
 
 for (const [source, expectedReceiver, extra = {}] of [
@@ -163,9 +198,16 @@ for (const [source, expectedReceiver, extra = {}] of [
   const [prop] = outer.get('value').get('properties');
   const ctx = context(parser, prop);
   const args = {
-    metaPath: prop, prop: prop.node, kind: 'instance', sentinel: false,
-    chain: [{ hopProp: outer.node }], declarator: host.node, declaration: host.parentPath.node,
-    pureNav: false, adapter: ctx.adapter, ...extra,
+    metaPath: prop,
+    prop: prop.node,
+    kind: 'instance',
+    sentinel: false,
+    chain: [{ hopProp: outer.node }],
+    declarator: host.node,
+    declaration: host.parentPath.node,
+    pureNav: false,
+    adapter: ctx.adapter,
+    ...extra,
   };
   const before = JSON.stringify(host.node);
   planLiteralRoute(args);
@@ -195,18 +237,38 @@ for (const [source, options, expected] of [
   ['for (const { at: method } = [1, 2];;) break;', { forInit: true }, ['ArrayExpression', false, false, false]],
 ]) runBoth(`literal routing/${ source }`, source, (parser, program, label) => {
   const host = hostOf(parser, program);
-  const prop = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property',
-    item => item.node.value?.name === 'method');
+  const prop = parser.pickPath(
+    program,
+    parser.name === 'babel' ? 'ObjectProperty' : 'Property',
+    item => item.node.value?.name === 'method',
+  );
   const ctx = context(parser, prop);
   const sentinel = destructureReadKeepsKey(prop, 'instance', ctx);
-  const args = { metaPath: prop, prop: prop.node, kind: 'instance', sentinel, entry: 'instance/at',
-    declarator: host.node, declaration: host.parentPath.node, adapter: ctx.adapter, ...options };
+  const args = {
+    metaPath: prop,
+    prop: prop.node,
+    kind: 'instance',
+    sentinel,
+    entry: 'instance/at',
+    declarator: host.node,
+    declaration: host.parentPath.node,
+    adapter: ctx.adapter,
+    ...options,
+  };
   const before = JSON.stringify(host.node);
   planLiteralRoute(args);
   const plan = planLiteralRoute(args);
   const receiver = unwrapRuntimeExpr(plan.literalReceiver);
-  checkDeep(label, [receiver?.name ?? receiver?.type ?? null, !!plan.capture,
-    !!plan.receiverCarriesInit, !!plan.sentinelMemoEligible], expected);
+  checkDeep(
+    label,
+    [
+      receiver?.name ?? receiver?.type ?? null,
+      !!plan.capture,
+      !!plan.receiverCarriesInit,
+      !!plan.sentinelMemoEligible,
+    ],
+    expected,
+  );
   checkTruthy(`${ label }/admitted`, plan.admitted);
   check(`${ label }/query leaves source`, JSON.stringify(host.node), before);
   check(`${ label }/loop owns its initializer`, !!plan.forInitLiteral, !!options.forInit);
@@ -237,15 +299,26 @@ for (const [tail, options, expected] of [
   ['', {}, true],
   [' = fallback', { typedNavChain: false }, true],
   [' = fallback', { typedNavChain: true }, true],
-]) runBoth(`iterator literal admission/${ tail }/${ expected }`,
-  `const { w: { [Symbol.iterator]: method${ tail } } } = { w: rows };`, (parser, program, label) => {
+]) runBoth(
+  `iterator literal admission/${ tail }/${ expected }`,
+  `const { w: { [Symbol.iterator]: method${ tail } } } = { w: rows };`,
+  (parser, program, label) => {
     const host = hostOf(parser, program);
     const prop = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property', item => item.node.computed);
     const ctx = context(parser, prop);
-    const plan = planLiteralRoute({ metaPath: prop, prop: prop.node, kind: 'instance', entry: 'get-iterator-method',
-      declarator: host.node, declaration: host.parentPath.node, adapter: ctx.adapter, ...options });
+    const plan = planLiteralRoute({
+      metaPath: prop,
+      prop: prop.node,
+      kind: 'instance',
+      entry: 'get-iterator-method',
+      declarator: host.node,
+      declaration: host.parentPath.node,
+      adapter: ctx.adapter,
+      ...options,
+    });
     check(label, plan.admitted, expected);
-  });
+  },
+);
 
 for (const [receiver, sentinel, whole, expected] of [
   ['holder.rows', false, true, [false, false]],
@@ -253,15 +326,26 @@ for (const [receiver, sentinel, whole, expected] of [
   ['flag ? rows : other', true, false, [true, true]],
   ['rows', true, false, [true, false]],
   ['[1, 2]', false, false, [true, true]],
-]) runBoth(`literal residual/${ receiver }/${ sentinel }/${ whole }`,
-  `const { at: method${ whole ? '' : ', other' } } = ${ receiver };`, (parser, program, label) => {
+]) runBoth(
+  `literal residual/${ receiver }/${ sentinel }/${ whole }`,
+  `const { at: method${ whole ? '' : ', other' } } = ${ receiver };`,
+  (parser, program, label) => {
     const host = hostOf(parser, program);
     const [prop] = host.node.id.properties;
     const ctx = context(parser, host);
     const args = {
-      kind: 'instance', entry: 'instance/at', prop, pattern: host.node.id, sentinel,
-      declarator: host.node, declaration: host.parentPath.node, soleBinding: whole,
-      declaratorConsumedWhole: whole, literalReceiver: unwrapRuntimeExpr(host.node.init), relaxedReceiver: true, ctx,
+      kind: 'instance',
+      entry: 'instance/at',
+      prop,
+      pattern: host.node.id,
+      sentinel,
+      declarator: host.node,
+      declaration: host.parentPath.node,
+      soleBinding: whole,
+      declaratorConsumedWhole: whole,
+      literalReceiver: unwrapRuntimeExpr(host.node.init),
+      relaxedReceiver: true,
+      ctx,
     };
     const before = JSON.stringify(host.node);
     planLiteralResidual(args);
@@ -269,7 +353,8 @@ for (const [receiver, sentinel, whole, expected] of [
     checkTruthy(`${ label }/accepted`, plan);
     checkDeep(label, [!!plan.keepKey, !!plan.memoizeReceiver], expected);
     check(`${ label }/no speculative allocation or source edit`, JSON.stringify(host.node), before);
-  });
+  },
+);
 
 for (const prefix of ['import rows from "./rows.js";', 'let rows = []; export function rebind() { rows = []; }']) {
   runBoth(`literal sibling capture/${ prefix }`, `${ prefix } const before = 1, { at, other } = rows;`, (parser, program, label) => {
@@ -277,9 +362,18 @@ for (const prefix of ['import rows from "./rows.js";', 'let rows = []; export fu
     const [prop] = host.node.id.properties;
     const ctx = context(parser, host);
     const before = JSON.stringify(host.node);
-    const plan = planLiteralResidual({ kind: 'instance', entry: 'instance/at', prop, pattern: host.node.id,
-      sentinel: false, declarator: host.node, declaration: host.parentPath.node,
-      literalReceiver: host.node.init, relaxedReceiver: true, ctx });
+    const plan = planLiteralResidual({
+      kind: 'instance',
+      entry: 'instance/at',
+      prop,
+      pattern: host.node.id,
+      sentinel: false,
+      declarator: host.node,
+      declaration: host.parentPath.node,
+      literalReceiver: host.node.init,
+      relaxedReceiver: true,
+      ctx,
+    });
     check(`${ label }/memoize non-repeatable name`, plan?.memoizeReceiver, true);
     check(`${ label }/no speculative source edit`, JSON.stringify(host.node), before);
   });
@@ -309,8 +403,11 @@ for (const [receiver, key, expected] of [
   }, resolvePure };
   check(label, synthPlanFullyCovered([{ lookupKey: key }], host.node.init, options), expected);
   check(`${ label }/source unchanged`, JSON.stringify(host.node), before);
-  check(`${ label }/frame of selected source`, sites.at(-1),
-    receiver === '(Array || Object)' ? unwrapRuntimeExpr(host.node.init).left : host.node.init);
+  check(
+    `${ label }/frame of selected source`,
+    sites.at(-1),
+    receiver === '(Array || Object)' ? unwrapRuntimeExpr(host.node.init).left : host.node.init,
+  );
 });
 
 for (const [receiver, ctor, selecting] of [
@@ -355,8 +452,11 @@ runBoth('synth receiver after constructor substitution', 'const { name } = held;
   const emitted = { type: 'Identifier', name: 'held' };
   check(`${ label }/emitted constructor`, planSynthLiteralReceiver(emitted, options).receiverCtorName, 'Map');
   check(`${ label }/written receiver`, planSynthLiteralReceiver(host.node.init, options).receiverCtorName, null);
-  check(`${ label }/unregistered reference`,
-    planSynthLiteralReceiver({ type: 'Identifier', name: '_Map' }, options).receiverCtorName, null);
+  check(
+    `${ label }/unregistered reference`,
+    planSynthLiteralReceiver({ type: 'Identifier', name: '_Map' }, options).receiverCtorName,
+    null,
+  );
 });
 
 for (const [pattern, expected] of [
@@ -367,7 +467,10 @@ for (const [pattern, expected] of [
   const host = hostOf(parser, program);
   const ctx = context(parser, host);
   const plan = buildNestedDestructurePlan({
-    declarator: host.node, ...ctx, resolvePure, resolveGlobalPolyfill: () => null,
+    declarator: host.node,
+    ...ctx,
+    resolvePure,
+    resolveGlobalPolyfill: () => null,
   });
   checkTruthy(`${ label }/plan`, plan);
   function facts() {
@@ -378,39 +481,50 @@ for (const [pattern, expected] of [
   checkDeep(`${ label }/source verdict precedes pruning`, facts(), expected);
 });
 
-runBoth('consumed bindings retain an effectful hop',
-  'const { [(effect(), "Array")]: { from } } = globalThis;', (parser, program, label) => {
+runBoth(
+  'consumed bindings retain an effectful hop',
+  'const { [(effect(), "Array")]: { from } } = globalThis;',
+  (parser, program, label) => {
     const host = hostOf(parser, program);
     const plan = buildNestedDestructurePlan({
-      declarator: host.node, ...context(parser, host), resolvePure, resolveGlobalPolyfill: () => null,
+      declarator: host.node,
+      ...context(parser, host),
+      resolvePure,
+      resolveGlobalPolyfill: () => null,
     });
     checkTruthy(`${ label }/plan`, plan);
     check(`${ label }/bindings served`, plan.evaluation.consumesPattern, true);
     check(`${ label }/key retains initializer`, plan.evaluation.discardsInit, false);
-  });
+  },
+);
 
 for (const [initial, written] of [['[4, 5]', '"xy"'], ['"xy"', '[4, 5]']]) {
-  runBoth(`mirror capture frame/${ initial }`, `let current = ${ initial };
+  runBoth(
+    `mirror capture frame/${ initial }`,
+    `let current = ${ initial };
     function read({ value: { [(current = ${ written }, "at")]: method = () => -1 } } = { value: current }) { return method; }`,
-  (parser, program, label) => {
-    const fn = parser.pickPath(program, 'FunctionDeclaration');
-    const [param] = fn.get('params');
-    const [hop] = param.get('left').get('properties');
-    const [prop] = hop.get('value').get('properties');
-    const { adapter } = context(parser, prop);
-    function resolveInstance(meta) {
-      return meta.kind === 'property' && meta.key === 'at'
-        ? { kind: 'instance', entry: `${ meta.object ?? 'generic' }/at`, hintName: 'at' } : null;
-    }
-    const plan = buildNestedParamSynthPlan({
-      leafPatternPath: prop.parentPath, adapter, resolvePure: resolveInstance,
-      meta: { kind: 'property', object: null, key: 'at', placement: 'prototype' },
-    });
-    checkTruthy(`${ label }/plan`, plan);
-    const [target] = plan.targets;
-    check(`${ label }/not the later write's family`, target.tree.entries[0].child.entry, 'generic/at');
-    check(`${ label }/source read keeps its own frame`, target.receiverRead.path.node, target.receiverRead.node);
-  });
+    (parser, program, label) => {
+      const fn = parser.pickPath(program, 'FunctionDeclaration');
+      const [param] = fn.get('params');
+      const [hop] = param.get('left').get('properties');
+      const [prop] = hop.get('value').get('properties');
+      const { adapter } = context(parser, prop);
+      function resolveInstance(meta) {
+        return meta.kind === 'property' && meta.key === 'at'
+          ? { kind: 'instance', entry: `${ meta.object ?? 'generic' }/at`, hintName: 'at' } : null;
+      }
+      const plan = buildNestedParamSynthPlan({
+        leafPatternPath: prop.parentPath,
+        adapter,
+        resolvePure: resolveInstance,
+        meta: { kind: 'property', object: null, key: 'at', placement: 'prototype' },
+      });
+      checkTruthy(`${ label }/plan`, plan);
+      const [target] = plan.targets;
+      check(`${ label }/not the later write's family`, target.tree.entries[0].child.entry, 'generic/at');
+      check(`${ label }/source read keeps its own frame`, target.receiverRead.path.node, target.receiverRead.node);
+    },
+  );
 }
 
 // Head admission sees the original pattern and primes its receiver before asking its type.
@@ -459,8 +573,10 @@ for (const [source, accepted, assignment, typed] of [
 });
 
 // The memo target is a source decision; late replacement changes only its carried slots.
-for (const ctor of ['Array', 'Date']) runBoth(`late synth memo/${ ctor }`,
-  `const { from, other } = (prefix(), (effect(), globalThis).self.${ ctor });`, (parser, program, label) => {
+for (const ctor of ['Array', 'Date']) runBoth(
+  `late synth memo/${ ctor }`,
+  `const { from, other } = (prefix(), (effect(), globalThis).self.${ ctor });`,
+  (parser, program, label) => {
     const host = hostOf(parser, program);
     const source = host.node.init;
     const aliasCtx = context(parser, host);
@@ -487,33 +603,36 @@ for (const ctor of ['Array', 'Date']) runBoth(`late synth memo/${ ctor }`,
     }
     checkTruthy(`${ label }/source landing`, findNode(built, node => node.type === 'Identifier'
       && node.name === (ctor === 'Array' ? '_Array' : '_self')));
-  });
+  },
+);
 
-for (const [prefix, receiver] of [['', 'unknown'], ['', 'getUnknown()'], ['const Map = {};', 'Map']]) runBoth(`late memo decline/${ receiver }`,
-  `${ prefix } const { from } = ${ receiver };`, (parser, program, label) => {
+for (const [prefix, receiver] of [['', 'unknown'], ['', 'getUnknown()'], ['const Map = {};', 'Map']]) runBoth(
+  `late memo decline/${ receiver }`,
+  `${ prefix } const { from } = ${ receiver };`,
+  (parser, program, label) => {
     const host = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.type === 'ObjectPattern');
     check(label, planMemoReadTarget(host.node.init, { aliasCtx: context(parser, host), resolvePure }), null);
-  });
+  },
+);
 
 // Both dialects use the same activation: the argument is outside the function,
 // its null rejection is inside, and the fallback follows the completed invocation.
-runBoth('late synth activation', 'const value = source(); const memo = held; const fallback = other();',
-  (parser, program, label) => {
-    const argument = parser.pickPath(program, 'CallExpression').node;
-    const memo = { type: 'Identifier', name: 'held' };
-    const value = { type: 'Identifier', name: 'synth' };
-    const fallback = { operator: '??', right: parser.pickPath(program, 'CallExpression', item => item.node.callee.name === 'other').node };
-    const guarded = renderSynthActivation(value, { guard: { fallback }, memo, argument }, { embed: hostSlot });
-    check(`${ label }/fallback outside`, guarded.type, 'LogicalExpression');
-    check(`${ label }/argument outside`, guarded.left.arguments[0].node, argument);
-    check(`${ label }/function activation`, guarded.left.callee.type, 'FunctionExpression');
-    check(`${ label }/guard inside`, guarded.left.callee.body.body[0].argument.type, 'ConditionalExpression');
-    check(`${ label }/single argument`, guarded.left.arguments.length, 1);
-    const reused = renderSynthActivation(value, { memo, argument, reusable: true }, { embed: hostSlot });
-    check(`${ label }/stable tail avoids activation`, reused.type, 'SequenceExpression');
-    check(`${ label }/stable tail keeps first read`, reused.expressions[0].node, argument);
-    check(`${ label }/covered literal`, renderSynthActivation(value), value);
-  });
+runBoth('late synth activation', 'const value = source(); const memo = held; const fallback = other();', (parser, program, label) => {
+  const argument = parser.pickPath(program, 'CallExpression').node;
+  const memo = { type: 'Identifier', name: 'held' };
+  const value = { type: 'Identifier', name: 'synth' };
+  const fallback = { operator: '??', right: parser.pickPath(program, 'CallExpression', item => item.node.callee.name === 'other').node };
+  const guarded = renderSynthActivation(value, { guard: { fallback }, memo, argument }, { embed: hostSlot });
+  check(`${ label }/fallback outside`, guarded.type, 'LogicalExpression');
+  check(`${ label }/argument outside`, guarded.left.arguments[0].node, argument);
+  check(`${ label }/function activation`, guarded.left.callee.type, 'FunctionExpression');
+  check(`${ label }/guard inside`, guarded.left.callee.body.body[0].argument.type, 'ConditionalExpression');
+  check(`${ label }/single argument`, guarded.left.arguments.length, 1);
+  const reused = renderSynthActivation(value, { memo, argument, reusable: true }, { embed: hostSlot });
+  check(`${ label }/stable tail avoids activation`, reused.type, 'SequenceExpression');
+  check(`${ label }/stable tail keeps first read`, reused.expressions[0].node, argument);
+  check(`${ label }/covered literal`, renderSynthActivation(value), value);
+});
 
 for (const [setup, argument, expected] of [
   ['', '(() => Array)()', true],
@@ -524,28 +643,32 @@ for (const [setup, argument, expected] of [
   ['const Array = own;', '(() => Array)()', false],
   ['', '(flag => flag ? Array : Map)(unknown)', false],
   ['', '((C) => { C = own; return C; })(Array)', false],
-]) runBoth(`synth call argument/${ setup }/${ argument }`, `${ setup } const { of } = ${ argument };`,
-  (parser, program, label) => {
-    const host = hostOf(parser, program);
-    const path = host.get('init');
-    const ctx = context(parser, path);
-    const before = JSON.stringify(path.node);
-    isExpandedClassifiableReceiver({ node: path.node, ...ctx });
-    check(label, isExpandedClassifiableReceiver({ node: path.node, ...ctx }), expected);
-    check(`${ label }/query preserves source`, JSON.stringify(path.node), before);
-  });
+]) runBoth(`synth call argument/${ setup }/${ argument }`, `${ setup } const { of } = ${ argument };`, (parser, program, label) => {
+  const host = hostOf(parser, program);
+  const path = host.get('init');
+  const ctx = context(parser, path);
+  const before = JSON.stringify(path.node);
+  isExpandedClassifiableReceiver({ node: path.node, ...ctx });
+  check(label, isExpandedClassifiableReceiver({ node: path.node, ...ctx }), expected);
+  check(`${ label }/query preserves source`, JSON.stringify(path.node), before);
+});
 
 // Segmentation preserves native property identity and order, with each extracted read
 // between its own key/default and the next source property. Rest owns one exclusion set.
-runBoth('key segmentation', 'const { first, [key()]: at = fallback(), middle, [other()]: includes, last } = held;',
+runBoth(
+  'key segmentation',
+  'const { first, [key()]: at = fallback(), middle, [other()]: includes, last } = held;',
   (parser, program, label) => {
     const host = hostOf(parser, program).node;
     const properties = [...host.id.properties];
     const claims = [properties[1], properties[3]];
     const before = JSON.stringify(host);
     const segments = planDestructureKeySegments(host.id, claims);
-    checkDeep(`${ label }/partition`, segments.map(segment => segment.properties.map(prop => properties.indexOf(prop))),
-      [[0, 1], [2, 3], [4]]);
+    checkDeep(
+      `${ label }/partition`,
+      segments.map(segment => segment.properties.map(prop => properties.indexOf(prop))),
+      [[0, 1], [2, 3], [4]],
+    );
     checkDeep(`${ label }/claim order`, segments.map(segment => claims.indexOf(segment.claim)), [0, 1, -1]);
     check(`${ label }/query preserves source`, JSON.stringify(host), before);
     const reads = claims.map((prop, index) => ({ id: { type: 'Identifier', name: `read${ index }` }, init: prop.value }));
@@ -560,7 +683,8 @@ runBoth('key segmentation', 'const { first, [key()]: at = fallback(), middle, [o
     check(`${ label }/second live read`, rendered[3].init.node, properties[3].value);
     check(`${ label }/independent receiver refs`, rendered[0].init.node === rendered[2].init.node, false);
     check(`${ label }/foreign claim refused`, planDestructureKeySegments(host.id, [{ ...claims[0] }]), null);
-  });
+  },
+);
 runBoth('rest segmentation refusal', 'const { [key()]: at, ...rest } = held;', (parser, program, label) => {
   const pattern = hostOf(parser, program).node.id;
   check(label, planDestructureKeySegments(pattern, [pattern.properties[0]]), null);
@@ -576,8 +700,10 @@ for (const [pattern, options, expected] of [
   ['{ at, __proto__: other }', {}, null],
   ['{ at: holder.value }', { assignment: true }, ['at']],
   ['{ at: holder().value }', { assignment: true }, null],
-]) runBoth(`static pattern instances/${ pattern }/${ JSON.stringify(options) }`,
-  options.assignment ? `(${ pattern } = source);` : `const ${ pattern } = source;`, (parser, program, label) => {
+]) runBoth(
+  `static pattern instances/${ pattern }/${ JSON.stringify(options) }`,
+  options.assignment ? `(${ pattern } = source);` : `const ${ pattern } = source;`,
+  (parser, program, label) => {
     const target = parser.pickPath(program, 'ObjectPattern').node;
     const before = JSON.stringify(target);
     const plan = planStaticPatternInstances(target, { ...options, resolvePure: meta => meta.key === 'at'
@@ -585,7 +711,8 @@ for (const [pattern, options, expected] of [
     checkDeep(`${ label }/leaves`, plan?.map(leaf => leaf.key) ?? null, expected);
     check(`${ label }/source intact`, JSON.stringify(target), before);
     if (plan) check(`${ label }/dispatch retained`, plan[0].pure.entry, 'instance/at');
-  });
+  },
+);
 
 // Prefix harvesting borrows source occurrences; stripping only relinks the caller's tree.
 // A nested object keeps its own value effects, and trailing array effects follow the leaf.
@@ -596,8 +723,10 @@ for (const [pattern, init, expected, tailType, trailing = false] of [
   ['[{ at }]', '[(inner(), value), after()]', ['inner', 'after'], 'Identifier', true],
   ['[{ at }]', '[value]', null, null],
   ['[{ at }, other]', '(outer(), [value, other])', null, null],
-]) for (const strip of [false, true]) runBoth(`wrapper prefix/${ pattern }/${ init }/${ strip }`,
-  `const ${ pattern } = ${ init };`, (parser, program, label) => {
+]) for (const strip of [false, true]) runBoth(
+  `wrapper prefix/${ pattern }/${ init }/${ strip }`,
+  `const ${ pattern } = ${ init };`,
+  (parser, program, label) => {
     const host = parser.pickPath(program, 'VariableDeclarator');
     const original = JSON.stringify(host.node);
     const firstArray = findNode(host.node.init, node => node.type === 'ArrayExpression');
@@ -616,6 +745,7 @@ for (const [pattern, init, expected, tailType, trailing = false] of [
         check(`${ label } nested effect stays`, unwrapRuntimeExpr(plan.tail.properties[0].value).type, 'SequenceExpression');
       }
     } else check(`${ label } source unchanged`, JSON.stringify(host.node), original);
-  });
+  },
+);
 
 finish();

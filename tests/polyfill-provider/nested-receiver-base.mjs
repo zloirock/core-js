@@ -55,16 +55,22 @@ for (const [name, source, claimed] of [
   ['local alias', 'function read() { const realm = this; const { Data: { at: method } } = realm; }', true],
   ['local object', 'const source = { data: [] }; const { data: { at: method } } = source;', true],
 ]) runBoth(`typed nav/${ name }`, source, (parser, program, label) => {
-  const path = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property',
-    prop => prop.node.value?.name === 'method');
+  const path = parser.pickPath(
+    program,
+    parser.name === 'babel' ? 'ObjectProperty' : 'Property',
+    prop => prop.node.value?.name === 'method',
+  );
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
   check(label, typedNavClaimShape(path, { adapter, allowAssignmentHost: true }) !== null, claimed);
 });
 
 // Decided receiver facts name the realm before either emitter rewrites the initializer.
 runBoth('chain/decided fallback names its realm', 'const { Data: { at: method } } = globalThis || {};', (parser, program, label) => {
-  const path = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property',
-    prop => prop.node.value?.name === 'method');
+  const path = parser.pickPath(
+    program,
+    parser.name === 'babel' ? 'ObjectProperty' : 'Property',
+    prop => prop.node.value?.name === 'method',
+  );
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
   check(`${ label }/root`, resolveNestedReceiverChain(path, { soleSlots: true, adapter })?.root?.name, 'globalThis');
 });
@@ -98,7 +104,9 @@ for (const name of ['self', 'window', 'globalThis', 'global']) {
   ]) {
     const annotation = name === 'global' && declaration.startsWith('interface ')
       ? '// @ts-expect-error The DOM-only check does not declare the Node global value.\n' : '';
-    runBoth(`realm declaration/${ declaration }`, `export {}; ${ declaration }\n${ annotation }const observed = ${ name };`,
+    runBoth(
+      `realm declaration/${ declaration }`,
+      `export {}; ${ declaration }\n${ annotation }const observed = ${ name };`,
       (parser, program, label) => {
         const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'observed');
         const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
@@ -106,7 +114,8 @@ for (const name of ['self', 'window', 'globalThis', 'global']) {
         const binding = adapter.getBinding({ scope: path.scope, name, path });
         check(`${ label }/lookup`, proxyGlobalRootName(ctx), expected);
         check(`${ label }/supplied binding`, proxyGlobalRootName({ ...ctx, binding }), expected);
-      });
+      },
+    );
   }
 }
 
@@ -282,8 +291,13 @@ for (const [name, source, expected] of [
     checkDeep(`${ label }/${ keys }/repeat query`, base(options), resolved);
   }
   for (const [keys, entry] of [[['Map'], 'map/constructor'], [['Array', 'from'], 'array/from']]) {
-    const resolved = base({ rootName: alias, keys, read, adapter,
-      resolveStaticPolyfill: (object, key) => object === 'Array' && key === 'from' ? { entry: 'array/from' } : null });
+    const resolved = base({
+      rootName: alias,
+      keys,
+      read,
+      adapter,
+      resolveStaticPolyfill: (object, key) => object === 'Array' && key === 'from' ? { entry: 'array/from' } : null,
+    });
     check(`${ label }/${ keys }/independent entry still wins`, resolved.pure?.entry, entry);
     checkDeep(`${ label }/${ keys }/no navigation through a constructor entry`, resolved.path, []);
   }
@@ -294,22 +308,32 @@ for (const [name, source, expected] of [
 // Without a claim, the original nested pattern needs no early anchor, even with a realm import.
 for (const loop of [false, true]) for (const imported of [false, true]) for (const claim of [false, true]) {
   const declaration = `const { Array: { ${ claim ? 'from' : 'prototype: { at }' } } } = realm;`;
-  runBoth(`base/anchor/loop=${ loop }/import=${ imported }/claim=${ claim }`,
+  runBoth(
+    `base/anchor/loop=${ loop }/import=${ imported }/claim=${ claim }`,
     loop ? `for (const realm of [globalThis]) { ${ declaration } }` : `const realm = globalThis; ${ declaration }`,
     (parser, program, label) => {
       const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.type === 'ObjectPattern');
       const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
-      const options = { declarator: path.node, scope: path.scope, path, adapter,
+      const options = {
+        declarator: path.node,
+        scope: path.scope,
+        path,
+        adapter,
         resolvePure: meta => claim && meta.object === 'Array' && meta.key === 'from' ? { entry: 'array/from' } : null,
-        resolveGlobalPolyfill: name => imported ? PURE[name] ?? null : null };
+        resolveGlobalPolyfill: name => imported ? PURE[name] ?? null : null,
+      };
       const before = JSON.stringify(path.node);
       buildNestedDestructurePlan(options);
       const plan = buildNestedDestructurePlan(options);
       check(`${ label }/anchor`, plan?.anchor, claim ? 'Array' : undefined);
-      check(`${ label }/selected source`, plan?.receiverNode?.name ?? plan?.receiverPure?.hintName ?? plan?.receiver,
-        claim ? loop ? 'realm' : 'globalThis' : undefined);
+      check(
+        `${ label }/selected source`,
+        plan?.receiverNode?.name ?? plan?.receiverPure?.hintName ?? plan?.receiver,
+        claim ? loop ? 'realm' : 'globalThis' : undefined,
+      );
       check(`${ label }/source preserved`, JSON.stringify(path.node), before);
-    });
+    },
+  );
 }
 
 // a bound root reads raw whatever its name - even one shadowing a pure-resolvable global; the
@@ -319,13 +343,21 @@ checkDeep('base/bound proxy-named root reads raw', base({ rootName: 'self', keys
 // ... and the alias this plugin minted for a global (hinted with the global it holds - the swapped
 // `_globalThis`, the anchored `_Map`) takes a STATIC answer through the global's own name, the narrow
 // constructor entry never read through; every other read stays raw off the alias, the live binding
-checkDeep('base/minted proxy alias keeps the raw read short of a static',
+checkDeep(
+  'base/minted proxy alias keeps the raw read short of a static',
   base({ rootName: '_globalThis', keys: ['self', 'inner'], binding: { polyfillHint: 'globalThis' }, adapter: stubAdapter() }),
-  { name: '_globalThis', path: ['self', 'inner'] });
-checkDeep('base/minted ctor alias keeps the raw read short of a static',
-  base({ rootName: '_Map', keys: ['x'], binding: { polyfillHint: 'Map' }, adapter: stubAdapter() }), { name: '_Map', path: ['x'] });
-checkDeep('base/minted alias with a member hint stays raw',
-  base({ rootName: '_Array$of', keys: ['x'], binding: { polyfillHint: 'Array.of' }, adapter: stubAdapter() }), { name: '_Array$of', path: ['x'] });
+  { name: '_globalThis', path: ['self', 'inner'] },
+);
+checkDeep(
+  'base/minted ctor alias keeps the raw read short of a static',
+  base({ rootName: '_Map', keys: ['x'], binding: { polyfillHint: 'Map' }, adapter: stubAdapter() }),
+  { name: '_Map', path: ['x'] },
+);
+checkDeep(
+  'base/minted alias with a member hint stays raw',
+  base({ rootName: '_Array$of', keys: ['x'], binding: { polyfillHint: 'Array.of' }, adapter: stubAdapter() }),
+  { name: '_Array$of', path: ['x'] },
+);
 
 // an unbound user root reads raw through its own name
 checkDeep('base/user root reads raw', base({ rootName: 'obj', keys: ['inner'], adapter: stubAdapter() }), { name: 'obj', path: ['inner'] });
@@ -337,8 +369,11 @@ checkDeep('base/pristine self substitutes pure', base({ rootName: 'self', keys: 
 checkDeep('base/pristine window stays bare', base({ rootName: 'window', keys: ['inner'], adapter: stubAdapter() }), { name: 'window', path: ['inner'] });
 
 // A mutated root stays raw: an extraction can read it without substituting the pristine realm.
-checkDeep('base/mutated proxy root stays raw',
-  base({ rootName: 'self', keys: ['inner'], adapter: stubAdapter([['globalThis', 'self']]) }), { name: 'self', path: ['inner'] });
+checkDeep(
+  'base/mutated proxy root stays raw',
+  base({ rootName: 'self', keys: ['inner'], adapter: stubAdapter([['globalThis', 'self']]) }),
+  { name: 'self', path: ['inner'] },
+);
 
 // a pristine proxy HOP is pure navigation and drops
 checkDeep('base/pristine proxy hop drops', base({ rootName: 'globalThis', keys: ['self', 'inner'], adapter: stubAdapter() }), { pure: PURE.globalThis, path: ['inner'] });
@@ -350,25 +385,32 @@ checkDeep('base/all-proxy chain collapses', base({ rootName: 'globalThis', keys:
 check('base/all-proxy chain without root pure declines', base({ rootName: 'window', keys: ['self'], adapter: stubAdapter() }), null);
 
 // a mutated proxy HOP is the user's replacement - it stays a raw key, not pure navigation
-checkDeep('base/mutated proxy hop stays a key',
+checkDeep(
+  'base/mutated proxy hop stays a key',
   base({ rootName: 'globalThis', keys: ['self', 'inner'], adapter: stubAdapter([['globalThis', 'self']]) }),
-  { pure: PURE.globalThis, path: ['self', 'inner'] });
+  { pure: PURE.globalThis, path: ['self', 'inner'] },
+);
 
 // a missing-able ctor hop under a proxy root reads through its pure constructor
 checkDeep('base/ctor hop substitutes pure', base({ rootName: 'globalThis', keys: ['Map', 'x'], adapter: stubAdapter() }), { pure: PURE.Map, ctor: 'Map', path: ['x'] });
 
 // ... unless that ctor slot is mutated - the raw proxy member keeps the user's shim
-checkDeep('base/mutated ctor hop reads raw proxy member',
+checkDeep(
+  'base/mutated ctor hop reads raw proxy member',
   base({ rootName: 'globalThis', keys: ['Map', 'x'], adapter: stubAdapter([['globalThis', 'Map']]) }),
-  { pure: PURE.globalThis, path: ['Map', 'x'] });
+  { pure: PURE.globalThis, path: ['Map', 'x'] },
+);
 
 // an unbound ctor ROOT reads through its pure constructor
 checkDeep('base/ctor root substitutes pure', base({ rootName: 'Map', keys: ['x'], adapter: stubAdapter() }), { pure: PURE.Map, ctor: 'Map', path: ['x'] });
 
 // a root with no NAME (the chain walk's call / `new` / member root) is the caller's to spell:
 // the answer is the path alone
-checkDeep('base/nameless root answers the path',
-  base({ rootName: undefined, keys: ['inner'], adapter: stubAdapter() }), { name: null, path: ['inner'] });
+checkDeep(
+  'base/nameless root answers the path',
+  base({ rootName: undefined, keys: ['inner'], adapter: stubAdapter() }),
+  { name: null, path: ['inner'] },
+);
 
 // --- the trailing STATIC: a nav ending on a polyfillable static reads that static's ponyfill ---
 
@@ -378,26 +420,47 @@ function staticOf(ctor, key) {
 }
 
 // off a bare ctor root and through a proxy root alike, whether or not the ctor has a pure of its own
-checkDeep('base/static off ctor root',
-  base({ rootName: 'Array', keys: ['of'], adapter: stubAdapter(), resolveStaticPolyfill: staticOf }), { pure: OF, path: [], static: true });
-checkDeep('base/static through proxy root',
-  base({ rootName: 'globalThis', keys: ['Array', 'of'], adapter: stubAdapter(), resolveStaticPolyfill: staticOf }), { pure: OF, path: [], static: true });
+checkDeep(
+  'base/static off ctor root',
+  base({ rootName: 'Array', keys: ['of'], adapter: stubAdapter(), resolveStaticPolyfill: staticOf }),
+  { pure: OF, path: [], static: true },
+);
+checkDeep(
+  'base/static through proxy root',
+  base({ rootName: 'globalThis', keys: ['Array', 'of'], adapter: stubAdapter(), resolveStaticPolyfill: staticOf }),
+  { pure: OF, path: [], static: true },
+);
 // ... and through the minted proxy alias, after the identifier swap already ran, and off the minted
 // constructor alias an anchored residual reads (`({ groupBy: { name } } = _Map)`)
-checkDeep('base/static through minted proxy alias',
+checkDeep(
+  'base/static through minted proxy alias',
   base({ rootName: '_globalThis', keys: ['Array', 'of'], binding: { polyfillHint: 'globalThis' }, adapter: stubAdapter(), resolveStaticPolyfill: staticOf }),
-  { pure: OF, path: [], static: true });
+  { pure: OF, path: [], static: true },
+);
 const GROUP_BY = { entry: 'map/group-by', hintName: 'Map$groupBy' };
-checkDeep('base/static off minted ctor alias',
-  base({ rootName: '_Map', keys: ['groupBy'], binding: { polyfillHint: 'Map' }, adapter: stubAdapter(),
-    resolveStaticPolyfill: (ctor, key) => ctor === 'Map' && key === 'groupBy' ? GROUP_BY : null }),
-  { pure: GROUP_BY, path: [], static: true });
+checkDeep(
+  'base/static off minted ctor alias',
+  base({
+    rootName: '_Map',
+    keys: ['groupBy'],
+    binding: { polyfillHint: 'Map' },
+    adapter: stubAdapter(),
+    resolveStaticPolyfill: (ctor, key) => ctor === 'Map' && key === 'groupBy' ? GROUP_BY : null,
+  }),
+  { pure: GROUP_BY, path: [], static: true },
+);
 
 // a key the resolver does not name keeps the ctor / raw answer
-checkDeep('base/non-static key keeps the raw read',
-  base({ rootName: 'Array', keys: ['prototype'], adapter: stubAdapter(), resolveStaticPolyfill: staticOf }), { name: 'Array', path: ['prototype'] });
-checkDeep('base/ctor pure wins where no static answers',
-  base({ rootName: 'Map', keys: ['x'], adapter: stubAdapter(), resolveStaticPolyfill: staticOf }), { pure: PURE.Map, ctor: 'Map', path: ['x'] });
+checkDeep(
+  'base/non-static key keeps the raw read',
+  base({ rootName: 'Array', keys: ['prototype'], adapter: stubAdapter(), resolveStaticPolyfill: staticOf }),
+  { name: 'Array', path: ['prototype'] },
+);
+checkDeep(
+  'base/ctor pure wins where no static answers',
+  base({ rootName: 'Map', keys: ['x'], adapter: stubAdapter(), resolveStaticPolyfill: staticOf }),
+  { pure: PURE.Map, ctor: 'Map', path: ['x'] },
+);
 
 // a member of the constructor's own VALUE - a function's `name` - dispatches off the constructor, asked
 // with the hint a static read of it carries; a static of it, or a name that is no static placement,
@@ -413,16 +476,24 @@ check('dispatch/no static placement', instanceHopDispatch({ ctorName: 'box', key
 check('dispatch/computed key', instanceHopDispatch({ ctorName: 'Map', key: null, resolvePure: dispatchPure }), null);
 
 // a mutated static slot keeps the user's own value on the raw read, and so does a mutated ctor slot
-checkDeep('base/mutated static stays raw',
-  base({ rootName: 'Array', keys: ['of'], adapter: stubAdapter([['Array', 'of']]), resolveStaticPolyfill: staticOf }), { name: 'Array', path: ['of'] });
-checkDeep('base/mutated ctor hop stays raw through the proxy',
+checkDeep(
+  'base/mutated static stays raw',
+  base({ rootName: 'Array', keys: ['of'], adapter: stubAdapter([['Array', 'of']]), resolveStaticPolyfill: staticOf }),
+  { name: 'Array', path: ['of'] },
+);
+checkDeep(
+  'base/mutated ctor hop stays raw through the proxy',
   base({ rootName: 'globalThis', keys: ['Array', 'of'], adapter: stubAdapter([['globalThis', 'Array']]), resolveStaticPolyfill: staticOf }),
-  { pure: PURE.globalThis, path: ['Array', 'of'] });
+  { pure: PURE.globalThis, path: ['Array', 'of'] },
+);
 
 // a caller that asks no static question gets none - the synth passthrough answers for keys its plan
 // already judged
-checkDeep('base/no static resolver, no static answer',
-  base({ rootName: 'Array', keys: ['of'], adapter: stubAdapter() }), { name: 'Array', path: ['of'] });
+checkDeep(
+  'base/no static resolver, no static answer',
+  base({ rootName: 'Array', keys: ['of'], adapter: stubAdapter() }),
+  { name: 'Array', path: ['of'] },
+);
 
 // --- resolveNestedDestructureReceiver: the memo belongs to the plugin INSTANCE, not the node ---
 
@@ -441,21 +512,21 @@ checkDeep('base/no static resolver, no static answer',
       isMutatedStatic(object, key) { return object === 'globalThis' && key === mutatedProxySlot; },
     };
   }
-  runBoth('nested receiver/one tree, two instances answer apart',
-    'const { Array: { from } } = globalThis;', (adapter, prog, lbl) => {
-      const type = adapter.name === 'babel' ? 'ObjectProperty' : 'Property';
-      const outer = adapter.pickPath(prog, type, p => p.node.key?.name === 'Array');
-      // the pristine instance answers first and seeds any memo behind the call
-      check(`${ lbl } pristine instance`, resolveNestedDestructureReceiver(outer, nestedAdapter(null)), 'Array');
-      // ... and an instance for which the file overwrote that very slot must NOT be served it
-      check(`${ lbl } mutated-slot instance`, resolveNestedDestructureReceiver(outer, nestedAdapter('Array')), null);
-      // the first instance keeps its own answer after the second asked
-      check(`${ lbl } pristine instance again`, resolveNestedDestructureReceiver(outer, nestedAdapter(null)), 'Array');
-    });
+  runBoth('nested receiver/one tree, two instances answer apart', 'const { Array: { from } } = globalThis;', (adapter, prog, lbl) => {
+    const type = adapter.name === 'babel' ? 'ObjectProperty' : 'Property';
+    const outer = adapter.pickPath(prog, type, p => p.node.key?.name === 'Array');
+    // the pristine instance answers first and seeds any memo behind the call
+    check(`${ lbl } pristine instance`, resolveNestedDestructureReceiver(outer, nestedAdapter(null)), 'Array');
+    // ... and an instance for which the file overwrote that very slot must NOT be served it
+    check(`${ lbl } mutated-slot instance`, resolveNestedDestructureReceiver(outer, nestedAdapter('Array')), null);
+    // the first instance keeps its own answer after the second asked
+    check(`${ lbl } pristine instance again`, resolveNestedDestructureReceiver(outer, nestedAdapter(null)), 'Array');
+  });
 }
 
 // Guard-only candidates survive a capture without freezing an unresolved primary.
-runBoth('nested receiver/guard candidates survive capture',
+runBoth(
+  'nested receiver/guard candidates survive capture',
   'const known = { get w() { mark(); return Object; } }; const [{ w: { is } }] = [known];',
   (parser, program, label) => {
     const type = parser.name === 'babel' ? 'ObjectProperty' : 'Property';
@@ -473,7 +544,8 @@ runBoth('nested receiver/guard candidates survive capture',
     const another = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     resolveNestedDestructureReceiver(outer, another, independent);
     checkDeep(`${ label }/another instance`, independent, []);
-  });
+  },
+);
 
 // --- resolveNestedDestructureReceiver: an ARRAY PATTERN under a key ---
 
@@ -532,8 +604,16 @@ for (const [name, source, expected] of [
   const descriptor = classifyDestructureLeafHost({ objectPattern: leaf.parentPath });
   const head = parser.pickPath(prog, 'ForOfStatement');
   const elements = head ? head.node.right.elements : [null];
-  checkDeep(`${ lbl } receivers`, elements.map(element => resolveNestedDestructureReceiver(descriptor.outerProp, adapter, null,
-    { leafPattern: descriptor.objectPattern, element })), expected);
+  checkDeep(
+    `${ lbl } receivers`,
+    elements.map(element => resolveNestedDestructureReceiver(
+      descriptor.outerProp,
+      adapter,
+      null,
+      { leafPattern: descriptor.objectPattern, element },
+    )),
+    expected,
+  );
 });
 
 // a receiver an inner DEFAULT supplies answers the arm that takes it: where the source may supply the
@@ -589,25 +669,35 @@ for (const [name, source, expected] of [
 // Container fallback must refuse the same effectful realm hop as the name walk.
 for (const method of ['usage-global', 'usage-pure']) {
   for (const receiver of [
-    'globalThis', '(prefix(), globalThis)', 'realm', '(prefix(), realm)',
-    '(realm = globalThis, realm)', '(prefix(), realm = globalThis, realm)',
+    'globalThis',
+    '(prefix(), globalThis)',
+    'realm',
+    '(prefix(), realm)',
+    '(realm = globalThis, realm)',
+    '(prefix(), realm = globalThis, realm)',
   ]) {
     const declaration = receiver.includes('realm =') ? 'let realm;' : 'const realm = globalThis;';
     for (const key of ['"self"', '(key(), "self")']) {
-      runBoth(`realm container key/${ method }/${ receiver }/${ key }`,
-        `${ declaration } use(${ receiver }[${ key }].Array);`, (parser, program, label) => {
+      runBoth(
+        `realm container key/${ method }/${ receiver }/${ key }`,
+        `${ declaration } use(${ receiver }[${ key }].Array);`,
+        (parser, program, label) => {
           const path = parser.pickPath(program, 'CallExpression', item => item.node.callee.name === 'use');
           const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method });
           const result = resolveObjectName({ objectNode: path.node.arguments[0], scope: path.scope, path, adapter });
           check(label, result, method === 'usage-pure' && key.startsWith('(') ? null : 'Array');
-        });
-      runBoth(`realm container alias/${ method }/${ receiver }/${ key }`,
-        `${ declaration } const selected = ${ receiver }[${ key }].Array; use(selected);`, (parser, program, label) => {
+        },
+      );
+      runBoth(
+        `realm container alias/${ method }/${ receiver }/${ key }`,
+        `${ declaration } const selected = ${ receiver }[${ key }].Array; use(selected);`,
+        (parser, program, label) => {
           const path = parser.pickPath(program, 'CallExpression', item => item.node.callee.name === 'use');
           const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method });
           const result = staticContainerReceiverName({ node: path.node.arguments[0], scope: path.scope, path, adapter });
           check(label, result, method === 'usage-pure' && key.startsWith('(') ? null : 'Array');
-        });
+        },
+      );
     }
   }
 }

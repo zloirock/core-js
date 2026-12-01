@@ -35,12 +35,21 @@ function answer(question) {
 {
   const owner = {};
   check('guard: an ownerless question runs', answer(() => withBindingLookupGuard(undefined, 'at', () => 'answer')), 'answer');
-  check('guard: an ownerless re-entry is refused',
-    answer(() => withBindingLookupGuard(undefined, 'at', () => withBindingLookupGuard(null, 'at', () => 'inner'))), undefined);
-  check('guard: another name under the same owner runs',
-    answer(() => withBindingLookupGuard(owner, 'at', () => withBindingLookupGuard(owner, 'flat', () => 'inner'))), 'inner');
-  check('guard: the same name under another owner runs',
-    answer(() => withBindingLookupGuard(owner, 'at', () => withBindingLookupGuard({}, 'at', () => 'inner'))), 'inner');
+  check(
+    'guard: an ownerless re-entry is refused',
+    answer(() => withBindingLookupGuard(undefined, 'at', () => withBindingLookupGuard(null, 'at', () => 'inner'))),
+    undefined,
+  );
+  check(
+    'guard: another name under the same owner runs',
+    answer(() => withBindingLookupGuard(owner, 'at', () => withBindingLookupGuard(owner, 'flat', () => 'inner'))),
+    'inner',
+  );
+  check(
+    'guard: the same name under another owner runs',
+    answer(() => withBindingLookupGuard(owner, 'at', () => withBindingLookupGuard({}, 'at', () => 'inner'))),
+    'inner',
+  );
   answer(() => withBindingLookupGuard(owner, 'at', () => {
     throw new Error('question failed');
   }));
@@ -108,20 +117,26 @@ for (const [source, names] of [
 
 // ... and a Symbol.X alias registers its name for the scope it serves, so a self-referential SHADOW of
 // it in a nested scope is judged against that record too - the shadow is no alias, the outer one stays
-runBoth('symbol alias judgment: a self-referential shadow of a Symbol.X alias',
-  'const { iterator } = Symbol; { const { iterator } = iterator; x[iterator]; } y[iterator];', (parser, program, label) => {
+runBoth(
+  'symbol alias judgment: a self-referential shadow of a Symbol.X alias',
+  'const { iterator } = Symbol; { const { iterator } = iterator; x[iterator]; } y[iterator];',
+  (parser, program, label) => {
     const adapter = makeAdapter(parser, registryOf({ iterator: 'symbol/iterator' }));
     const [inner, outer] = parser.collectPaths(program, 'MemberExpression').map(path => path.get('property'));
     check(`${ label }: the shadow`, adapter.getBinding({ scope: inner.scope, name: 'iterator', path: inner })?.aliasSymbolSource, null);
     check(`${ label }: the alias`, adapter.getBinding({ scope: outer.scope, name: 'iterator', path: outer })?.aliasSymbolSource, '@core-js/pure/actual/symbol/iterator');
-  });
+  },
+);
 
-runBoth('symbol alias judgment control: an alias of Symbol still folds',
-  'const S = Symbol; const { iterator } = S; x[iterator];', (parser, program, label) => {
+runBoth(
+  'symbol alias judgment control: an alias of Symbol still folds',
+  'const S = Symbol; const { iterator } = S; x[iterator];',
+  (parser, program, label) => {
     const adapter = makeAdapter(parser, registryOf({ iterator: 'symbol/iterator' }));
     const read = parser.pickPath(program, 'MemberExpression').get('property');
     check(label, adapter.getBinding({ scope: read.scope, name: 'iterator', path: read })?.aliasSymbolSource, '@core-js/pure/actual/symbol/iterator');
-  });
+  },
+);
 
 // --- the inline callee walk through a pattern slot ---
 // the slot a pattern-bound callee holds is paired from its declarator's init, and a call init naming
@@ -152,25 +167,34 @@ for (const [source, type] of [
 
 // ... and usage-global reads a returned call as what ITS callee yields, so a factory returning a call
 // of the binding reaches the same slot from the other end
-runBoth('pattern-bound callee through a returned call', 'function make() { return at(); } const { at } = make();',
+runBoth(
+  'pattern-bound callee through a returned call',
+  'function make() { return at(); } const { at } = make();',
   (parser, program, label) => {
     const call = pickNamed(parser, program, ['CallExpression'], 'make');
     const adapter = makeAdapter(parser, undefined, 'usage-global');
     check(label, resolveObjectName({ objectNode: call.node, scope: call.scope, adapter, path: call }), null);
-  });
+  },
+);
 
-runBoth('pattern-bound callee control: a factory slot still resolves',
-  'function factory() { return { make: () => globalThis }; } const { make } = factory(); make();', (parser, program, label) => {
+runBoth(
+  'pattern-bound callee control: a factory slot still resolves',
+  'function factory() { return { make: () => globalThis }; } const { make } = factory(); make();',
+  (parser, program, label) => {
     const call = pickNamed(parser, program, ['CallExpression'], 'make');
     const hop = { node: call.node, readNode: call.node, seen: new Set(), ctx: { scope: call.scope, adapter: makeAdapter(parser), path: call } };
     check(label, resolveInlineCalleeFunction(hop)?.node.type, 'ArrowFunctionExpression');
-  });
+  },
+);
 
 // --- the undefinability walk through an alias ---
 // the OBJECT of the `?.` read spelling `property` - the question the probe renders ask of it
 function pickOptionalObject(parser, program, property) {
-  return parser.pickPath(program, parser.name === 'babel' ? 'OptionalMemberExpression' : 'MemberExpression',
-    path => path.node.optional && path.node.property?.name === property).get('object');
+  return parser.pickPath(
+    program,
+    parser.name === 'babel' ? 'OptionalMemberExpression' : 'MemberExpression',
+    path => path.node.optional && path.node.property?.name === property,
+  ).get('object');
 }
 
 // a build backing no global with a ponyfill: an environment probe stays absent-able
@@ -208,12 +232,15 @@ runBoth('held-value undefinability: mutual aliases', 'const v = w?.at, w = v?.at
   check(label, proxyReceiverValueCanBeUndefined(read.node, resolvePure, aliasCtx), false);
 });
 
-runBoth('held-value undefinability control: an alias of an environment probe still counts',
-  'let held; held = globalThis.window?.self; held?.at;', (parser, program, label) => {
+runBoth(
+  'held-value undefinability control: an alias of an environment probe still counts',
+  'let held; held = globalThis.window?.self; held?.at;',
+  (parser, program, label) => {
     const read = pickOptionalObject(parser, program, 'at');
     const aliasCtx = { scope: read.scope, adapter: makeAdapter(parser), path: read };
     checkTruthy(label, proxyReceiverValueCanBeUndefined(read.node, resolvePure, aliasCtx));
-  });
+  },
+);
 
 // These are valid writes into an existing binding, rather than TDZ sources. Reaching-definition
 // pairing can return to the same source through a slot; it shares the alias walk's cycle guard.
@@ -221,12 +248,18 @@ for (const method of ['usage-pure', 'usage-global']) for (const fields of [
   'of: M = 9',
   'name: first, of: M = 9, from: tail',
   '[key]: M = 9, from: tail',
-]) runBoth(`pattern source rebound/${ method }/${ fields }`,
-  `let M = source; let first, tail; const key = 'of'; ({ ${ fields } } = M); use(M);`, (parser, program, label) => {
+]) runBoth(
+  `pattern source rebound/${ method }/${ fields }`,
+  `let M = source; let first, tail; const key = 'of'; ({ ${ fields } } = M); use(M);`,
+  (parser, program, label) => {
     const [read] = parser.pickPath(program, 'CallExpression').get('arguments');
-    const hop = { node: read.node, readNode: read.node, ctx: { scope: read.scope, path: read,
-      adapter: makeAdapter(parser, undefined, method) } };
+    const hop = { node: read.node, readNode: read.node, ctx: {
+      scope: read.scope,
+      path: read,
+      adapter: makeAdapter(parser, undefined, method),
+    } };
     check(label, followConstIdentifierInit(hop).node, read.node);
-  });
+  },
+);
 
 finish();

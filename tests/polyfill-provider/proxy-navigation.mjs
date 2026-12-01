@@ -62,8 +62,20 @@ runBoth('collapse source and retained write', 'let held; const result = (held = 
   const { node } = path;
   const aliasCtx = context(parser, path);
   const source = JSON.stringify(program.node);
-  const facts = { node, above: path.parentPath.node, aliasCtx, resolvePure, hintName: 'self',
-    sealed: false, stored: false, probeTest: false, deleteHosted: false, deleteFold: false, deleteClaimFold: () => false, deleteRunFold: () => false };
+  const facts = {
+    node,
+    above: path.parentPath.node,
+    aliasCtx,
+    resolvePure,
+    hintName: 'self',
+    sealed: false,
+    stored: false,
+    probeTest: false,
+    deleteHosted: false,
+    deleteFold: false,
+    deleteClaimFold: () => false,
+    deleteRunFold: () => false,
+  };
   const routes = [...proxyHopClaimRoutes(facts)];
   checkDeep(`${ label }/single collapse`, routes.map(route => route.kind), ['collapse']);
   check(`${ label }/retained write identity`, routes[0].collapsed.keptWrite, unwrapRuntimeExpr(node.object));
@@ -91,9 +103,16 @@ runBoth('native continuation is lazy', 'const result = globalThis.self;', (parse
   let deleteQueries = 0;
   let runQueries = 0;
   let sourceRun = null;
-  const routes = staticClaimNavigationRoutes({ node, kind: 'global', hintName: 'globalThis', meta: {}, aliasCtx, resolvePure,
+  const routes = staticClaimNavigationRoutes({
+    node,
+    kind: 'global',
+    hintName: 'globalThis',
+    meta: {},
+    aliasCtx,
+    resolvePure,
     deletion() { deleteQueries++; return false; },
-    rootRun() { runQueries++; return { run: sourceRun }; } });
+    rootRun() { runQueries++; return { run: sourceRun }; },
+  });
   check(`${ label }/creation performs no query`, deleteQueries, 0);
   check(`${ label }/host first`, routes.next().value.kind, 'root-host');
   check(`${ label }/only initial consumer queried`, deleteQueries, 1);
@@ -119,21 +138,47 @@ runBoth('mutated middle and deleted leaf differ', 'delete globalThis.window.self
 });
 
 for (const source of ['held = globalThis.window', 'before(), held = globalThis.window']) {
-  for (const [tail, keepsStore] of [['chrome', false], ['box.chrome', true]]) runBoth(`stored absent probe under delete/${ source }/${ tail }`,
-    `let held; delete (${ source })?.self.${ tail };`, (parser, program, label) => {
+  for (const [tail, keepsStore] of [['chrome', false], ['box.chrome', true]]) runBoth(
+    `stored absent probe under delete/${ source }/${ tail }`,
+    `let held; delete (${ source })?.self.${ tail };`,
+    (parser, program, label) => {
       const type = parser.name === 'babel' ? 'OptionalMemberExpression' : 'MemberExpression';
       const path = parser.pickPath(program, type, item => item.node.property.name === 'self');
       const aliasCtx = context(parser, path);
-      const plan = planProvenNavGuardCollapse({ rootNode: path.node, ...aliasCtx, resolvePure,
-        throughKeptAssign: true, allowSequenceRoot: true });
+      const plan = planProvenNavGuardCollapse({
+        rootNode: path.node,
+        ...aliasCtx,
+        resolvePure,
+        throughKeptAssign: true,
+        allowSequenceRoot: true,
+      });
       check(`${ label }/plan owns the store`, plan.rootAssign, parser.pickPath(program, 'AssignmentExpression').node);
-      check(`${ label }/delete keeps the stored probe`, navGuardKeepsStoredProbe(plan,
-        { path, aliasCtx, invoked: false, deleteHosted: true }), keepsStore);
-      check(`${ label }/read also keeps the store`, navGuardKeepsStoredProbe(plan,
-        { path, aliasCtx, invoked: false, deleteHosted: false }), true);
-      check(`${ label }/callee cannot drop its read`, navGuardKeepsStoredProbe(plan,
-        { path, aliasCtx, invoked: true, deleteHosted: true }), false);
-    });
+      check(
+        `${ label }/delete keeps the stored probe`,
+        navGuardKeepsStoredProbe(
+          plan,
+          { path, aliasCtx, invoked: false, deleteHosted: true },
+        ),
+        keepsStore,
+      );
+      check(
+        `${ label }/read also keeps the store`,
+        navGuardKeepsStoredProbe(
+          plan,
+          { path, aliasCtx, invoked: false, deleteHosted: false },
+        ),
+        true,
+      );
+      check(
+        `${ label }/callee cannot drop its read`,
+        navGuardKeepsStoredProbe(
+          plan,
+          { path, aliasCtx, invoked: true, deleteHosted: true },
+        ),
+        false,
+      );
+    },
+  );
 }
 
 for (const [key, keepsStore] of [
@@ -142,14 +187,17 @@ for (const [key, keepsStore] of [
   ["(mark(), 'box')", true],
   ["'self'", true],
   ['unknown', true],
-]) runBoth(`computed read above a stored window/${ key }`, `let held; (held = globalThis.window)?.self?.[${ key }];`,
+]) runBoth(
+  `computed read above a stored window/${ key }`,
+  `let held; (held = globalThis.window)?.self?.[${ key }];`,
   (parser, program, label) => {
     const type = parser.name === 'babel' ? 'OptionalMemberExpression' : 'MemberExpression';
     const path = parser.pickPath(program, type, item => item.node.property.name === 'self');
     const aliasCtx = context(parser, path);
     const plan = planProvenNavGuardCollapse({ rootNode: path.node, ...aliasCtx, resolvePure, throughKeptAssign: true });
     check(label, navGuardKeepsStoredProbe(plan, { path, aliasCtx, invoked: false, deleteHosted: false }), keepsStore);
-  });
+  },
+);
 
 for (const [expression, expected] of [
   ['(held = globalThis.window)?.self.Array', ['stored-probe']],
@@ -160,9 +208,20 @@ for (const [expression, expected] of [
 ]) runBoth(`hop priority/${ expression }`, `let held; const result = ${ expression };`, (parser, program, label) => {
   const type = parser.name === 'babel' ? 'OptionalMemberExpression' : 'MemberExpression';
   const path = parser.pickPath(program, type, item => item.node.property.name === 'self');
-  const routes = proxyHopClaimRoutes({ node: path.node, above: path.parentPath.node, aliasCtx: context(parser, path),
-    resolvePure, hintName: 'self', sealed: false, stored: false, probeTest: false,
-    deleteHosted: false, deleteFold: false, deleteRunFold: () => false, deleteClaimFold: () => false });
+  const routes = proxyHopClaimRoutes({
+    node: path.node,
+    above: path.parentPath.node,
+    aliasCtx: context(parser, path),
+    resolvePure,
+    hintName: 'self',
+    sealed: false,
+    stored: false,
+    probeTest: false,
+    deleteHosted: false,
+    deleteFold: false,
+    deleteRunFold: () => false,
+    deleteClaimFold: () => false,
+  });
   for (const kind of expected) check(`${ label }/${ kind }`, routes.next().value.kind, kind);
   routes.return();
 });
@@ -177,8 +236,15 @@ for (const expression of [
   const path = parser.pickPath(program, type, item => item.node.property.name === 'self');
   const aliasCtx = context(parser, path);
   const before = JSON.stringify(program.node);
-  const plan = planProvenNavGuardCollapse({ rootNode: path.node, ...aliasCtx, resolvePure,
-    allowUndefinableRoot: true, allowSequenceRoot: true, descendSequenceTail: true, throughKeptAssign: true });
+  const plan = planProvenNavGuardCollapse({
+    rootNode: path.node,
+    ...aliasCtx,
+    resolvePure,
+    allowUndefinableRoot: true,
+    allowSequenceRoot: true,
+    descendSequenceTail: true,
+    throughKeptAssign: true,
+  });
   check(`${ label }/real plan needs a guard`, navPlanNeedsGuard(plan), true);
   const routes = [...navGuardCollapseRoutes(plan, { source: () => path.node, aliasCtx })];
   checkDeep(`${ label }/guard owns the admitted plan`, routes.map(route => route.kind), ['guard']);
@@ -204,7 +270,9 @@ for (const [expression, key, expected, mutated = false, rootAvailable = true] of
   ['(globalThis.window?.self)["self"].box', 'self', 'collapse'],
   ['(globalThis.window?.self).self.box', 'self', 'throw', true],
   ['(globalThis.window).self.box', 'self', null, false, false],
-]) runBoth(`sealed disposition/${ expression }/${ mutated }/${ rootAvailable }`, `const result = ${ expression };`,
+]) runBoth(
+  `sealed disposition/${ expression }/${ mutated }/${ rootAvailable }`,
+  `const result = ${ expression };`,
   (parser, program, label) => {
     const paths = parser.collectPaths(program, 'MemberExpression');
     if (parser.name === 'babel') paths.push(...parser.collectPaths(program, 'OptionalMemberExpression'));
@@ -220,32 +288,40 @@ for (const [expression, key, expected, mutated = false, rootAvailable = true] of
     else if (expected === 'throw') check(`${ label }/guard cannot swallow throw`, staticClaimNeedsGuard(path.node, resolve, aliasCtx), false);
     check(`${ label }/repeat`, sealedClaimDisposition(path.node, resolve, aliasCtx)?.kind ?? null, expected);
     check(`${ label }/query is read only`, JSON.stringify(program.node), before);
-  });
+  },
+);
 
 for (const tail of ['[effect()]', '?.[effect()]', '[key]']) {
-  runBoth(`sealed read before consumer/${ tail }`, `const result = (globalThis.window?.self).self${ tail };`,
-    (parser, program, label) => {
-      const paths = parser.collectPaths(program, 'MemberExpression');
-      if (parser.name === 'babel') paths.push(...parser.collectPaths(program, 'OptionalMemberExpression'));
-      const path = paths.find(item => item.node.computed);
-      const aliasCtx = context(parser, path);
-      const before = JSON.stringify(program.node);
-      const source = unwrapRuntimeExpr(path.node.object);
-      const boundary = sealedChainBoundary(path.node);
-      check(`${ label }/sealed member`, boundary.member, source);
-      check(`${ label }/surviving reader`, boundary.reader, path.node);
-      check(`${ label }/source alone has no reader`, sealedChainBoundary(source).reader, null);
-      check(`${ label }/whole run retains throw`, sealedClaimDisposition(source, resolvePure, aliasCtx, path.node).kind, 'throw');
-      const plan = planProvenNavGuardCollapse({ rootNode: source, ...aliasCtx, resolvePure,
-        allowUndefinableRoot: true, allowSequenceRoot: true, descendSequenceTail: true });
-      const routes = [...navGuardCollapseRoutes(plan, {
-        source: () => source, reader: () => path.node, aliasCtx,
-      })];
-      checkDeep(`${ label }/probe before value`, routes.map(route => route.kind), ['sealed-probe']);
-      check(`${ label }/probe retains read`, routes[0].probe.boundary.member, source);
-      check(`${ label }/successful read yields defined value`, routes[0].defined, true);
-      check(`${ label }/source unchanged`, JSON.stringify(program.node), before);
+  runBoth(`sealed read before consumer/${ tail }`, `const result = (globalThis.window?.self).self${ tail };`, (parser, program, label) => {
+    const paths = parser.collectPaths(program, 'MemberExpression');
+    if (parser.name === 'babel') paths.push(...parser.collectPaths(program, 'OptionalMemberExpression'));
+    const path = paths.find(item => item.node.computed);
+    const aliasCtx = context(parser, path);
+    const before = JSON.stringify(program.node);
+    const source = unwrapRuntimeExpr(path.node.object);
+    const boundary = sealedChainBoundary(path.node);
+    check(`${ label }/sealed member`, boundary.member, source);
+    check(`${ label }/surviving reader`, boundary.reader, path.node);
+    check(`${ label }/source alone has no reader`, sealedChainBoundary(source).reader, null);
+    check(`${ label }/whole run retains throw`, sealedClaimDisposition(source, resolvePure, aliasCtx, path.node).kind, 'throw');
+    const plan = planProvenNavGuardCollapse({
+      rootNode: source,
+      ...aliasCtx,
+      resolvePure,
+      allowUndefinableRoot: true,
+      allowSequenceRoot: true,
+      descendSequenceTail: true,
     });
+    const routes = [...navGuardCollapseRoutes(plan, {
+      source: () => source,
+      reader: () => path.node,
+      aliasCtx,
+    })];
+    checkDeep(`${ label }/probe before value`, routes.map(route => route.kind), ['sealed-probe']);
+    check(`${ label }/probe retains read`, routes[0].probe.boundary.member, source);
+    check(`${ label }/successful read yields defined value`, routes[0].defined, true);
+    check(`${ label }/source unchanged`, JSON.stringify(program.node), before);
+  });
 }
 
 for (const [expression, defined] of [
@@ -253,7 +329,9 @@ for (const [expression, defined] of [
   ['(globalThis.window?.self).self.window', false],
   ['((held = globalThis.window)?.self).self', true],
   ['((() => globalThis)().window?.self).self', true],
-]) runBoth(`whole replacement retains reader/${ expression }`, `let held; const result = ${ expression }?.[effect()];`,
+]) runBoth(
+  `whole replacement retains reader/${ expression }`,
+  `let held; const result = ${ expression }?.[effect()];`,
   (parser, program, label) => {
     const paths = parser.collectPaths(program, 'MemberExpression');
     if (parser.name === 'babel') paths.push(...parser.collectPaths(program, 'OptionalMemberExpression'));
@@ -263,23 +341,32 @@ for (const [expression, defined] of [
     const before = JSON.stringify(program.node);
     const plan = planProvenNavGuardCollapse({ rootNode: source, ...aliasCtx, resolvePure, throughKeptAssign: true });
     const routes = [...navGuardCollapseRoutes(plan, {
-      source: () => source, reader: () => path.node, aliasCtx,
+      source: () => source,
+      reader: () => path.node,
+      aliasCtx,
     })];
-    checkDeep(`${ label }/throw survives erased inner readers`, routes.map(route => route.kind),
-      [defined ? 'sealed-probe' : 'sealed-tail']);
+    checkDeep(
+      `${ label }/throw survives erased inner readers`,
+      routes.map(route => route.kind),
+      [defined ? 'sealed-probe' : 'sealed-tail'],
+    );
     if (defined) check(`${ label }/value definedness`, routes[0].defined, true);
     else check(`${ label }/retained tail owns the read`, routes[0].probe.boundary.member, null);
     check(`${ label }/probe source identity`, routes[0].probe.source, source);
     check(`${ label }/source unchanged`, JSON.stringify(program.node), before);
-  });
+  },
+);
 
-runBoth('stored optional receiver under multiple hops',
-  'let held; const value = (held = globalThis)?.self.window?.self.slot;', (parser, program, label) => {
+runBoth(
+  'stored optional receiver under multiple hops',
+  'let held; const value = (held = globalThis)?.self.window?.self.slot;',
+  (parser, program, label) => {
     const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'value');
     const source = unwrapRuntimeExpr(path.node.init).object;
     check(`${ label } retained store under the hops`, spineHoldsKeptWrite(source), true);
     check(`${ label } a hop is not the stored value itself`, spineHoldsKeptWrite(source, { throughHops: false }), false);
-  });
+  },
+);
 
 // Probe membership follows the stored value's source extent, not the outer expression.
 for (const expression of [

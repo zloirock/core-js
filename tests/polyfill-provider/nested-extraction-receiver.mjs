@@ -54,8 +54,11 @@ for (const [name, source, expected] of [
     checkDeep(`${ tag }/repeat`, planAssignmentOverwrite(input, ctx), plan);
     check(`${ tag }/source unchanged`, JSON.stringify(program.node), before);
     if (!plan) continue;
-    check(`${ tag }/carries initializer`, !!plan.carriesInit,
-      ['carried', 'user nav', 'computed root', 'own this', 'realm user nav', 'mutable alias'].includes(name));
+    check(
+      `${ tag }/carries initializer`,
+      !!plan.carriesInit,
+      ['carried', 'user nav', 'computed root', 'own this', 'realm user nav', 'mutable alias'].includes(name),
+    );
     check(`${ tag }/refreshes live child`, !!plan.refresh, name === 'carried' && pending);
     if (name.startsWith('static')) check(`${ tag }/static ponyfill`, plan.pure.entry, 'array/from');
     else if (name === 'mutable alias') {
@@ -83,19 +86,32 @@ for (const [name, pattern, init, inline] of [
   ['outer sibling', '{ y: { at: method }, kept }', '{ y: holder.rows, kept: 1 }', true],
   ['rest keeps capture', '{ y: { at: method, ...rest } }', '{ y: holder.rows }', false],
 ]) runBoth(name, `let method, kept, rest; (${ pattern } = ${ init });`, (parser, program, label) => {
-  const path = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property',
-    item => item.node.value?.name === 'method');
+  const path = parser.pickPath(
+    program,
+    parser.name === 'babel' ? 'ObjectProperty' : 'Property',
+    item => item.node.value?.name === 'method',
+  );
   const hostPath = parser.pickPath(program, 'AssignmentExpression');
   const assignment = hostPath.node;
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
   const ctx = { scope: path.scope, path, adapter, resolveGlobalPolyfill, resolveStaticPolyfill, isOwnAlias: () => false };
   const input = {
-    path, assignment, entry: 'instance/at', pending: true,
+    path,
+    assignment,
+    entry: 'instance/at',
+    pending: true,
   };
   const before = JSON.stringify(program.node);
   const captureInput = {
-    pattern: assignment.left, init: assignment.right, assignment: true, prop: path.node, hostPath,
-    adapter, kind: 'instance', entry: 'instance/at', meta: { kind: 'property', key: 'at' },
+    pattern: assignment.left,
+    init: assignment.right,
+    assignment: true,
+    prop: path.node,
+    hostPath,
+    adapter,
+    kind: 'instance',
+    entry: 'instance/at',
+    meta: { kind: 'property', key: 'at' },
     resolvePure: meta => meta.key === 'at' ? { kind: 'instance', entry: 'instance/at' } : null,
   };
   const plan = planRetainedObjectCapture(captureInput);
@@ -125,8 +141,13 @@ for (const key of ['"m-q"', '0', '["m-q"]', '[`m-q`]']) for (const root of ['box
     check(`${ label }/receiver carries source root`, unwrapRuntimeExpr(receiver.navigation?.node), unwrapRuntimeExpr(sourceRoot));
     check(`${ label }/analysis retains its source projection`, receiver.node.object, unwrapRuntimeExpr(sourceRoot));
     const literal = planLiteralRoute({
-      metaPath: prop, prop: prop.node, kind: 'instance', entry: 'instance/flat',
-      declarator: host.node, declaration: host.parentPath.node, adapter,
+      metaPath: prop,
+      prop: prop.node,
+      kind: 'instance',
+      entry: 'instance/flat',
+      declarator: host.node,
+      declaration: host.parentPath.node,
+      adapter,
     });
     check(`${ label }/literal route carries source root`, unwrapRuntimeExpr(literal.navigation?.node), unwrapRuntimeExpr(sourceRoot));
     const embedded = [];
@@ -138,8 +159,11 @@ for (const key of ['"m-q"', '0', '["m-q"]', '[`m-q`]']) for (const root of ['box
     check(`${ label }/computed key`, native.computed, true);
     check(`${ label }/key value`, native.property.value, key === '0' ? 0 : 'm-q');
     check(`${ label }/native root survives conversion`, unwrapRuntimeExpr(native.object), unwrapRuntimeExpr(sourceRoot));
-    if (root.includes('?.')) check(`${ label }/optional chain ends before the new key`,
-      native.object.type, parser.name === 'babel' ? 'OptionalMemberExpression' : 'ChainExpression');
+    if (root.includes('?.')) check(
+      `${ label }/optional chain ends before the new key`,
+      native.object.type,
+      parser.name === 'babel' ? 'OptionalMemberExpression' : 'ChainExpression',
+    );
     check(`${ label }/read-only planning`, JSON.stringify(program.node), before);
   });
 }

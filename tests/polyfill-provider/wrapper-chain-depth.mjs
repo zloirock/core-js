@@ -27,7 +27,10 @@ function chain(levels, writeThrough) {
 async function transformBoth(source, method) {
   const options = { method, version: '4.0', targets: { ie: 11 } };
   const babel = (await transformAsync(source, {
-    filename: 'chain.mjs', configFile: false, babelrc: false, plugins: [[plugin, options]],
+    filename: 'chain.mjs',
+    configFile: false,
+    babelrc: false,
+    plugins: [[plugin, options]],
   })).code;
   const unplugin = createUnplugin(options).transform(source, 'chain.mjs')?.code ?? source;
   return { babel, unplugin };
@@ -37,22 +40,34 @@ for (const levels of [16, 65, 130]) {
   const global = await transformBoth(chain(levels, true), 'usage-global');
   const pure = await transformBoth(chain(levels, true), 'usage-pure');
   for (const [emitter, code] of Object.entries(global)) {
-    check(`usage-global/${ emitter }: a write down ${ levels } wrappers loads the written static`,
-      code.includes('import "core-js/modules/es.map.group-by";'), true);
+    check(
+      `usage-global/${ emitter }: a write down ${ levels } wrappers loads the written static`,
+      code.includes('import "core-js/modules/es.map.group-by";'),
+      true,
+    );
   }
   for (const [emitter, code] of Object.entries(pure)) {
-    check(`usage-pure/${ emitter }: a read off the end of ${ levels } written wrappers is not served by name`,
-      code.includes('_Object$groupBy'), false);
-    check(`usage-pure/${ emitter }: the constructor written down ${ levels } wrappers keeps its statics`,
-      /import _Map from "@core-js\/pure\/actual\/map";/.test(code), true);
+    check(
+      `usage-pure/${ emitter }: a read off the end of ${ levels } written wrappers is not served by name`,
+      code.includes('_Object$groupBy'),
+      false,
+    );
+    check(
+      `usage-pure/${ emitter }: the constructor written down ${ levels } wrappers keeps its statics`,
+      /import _Map from "@core-js\/pure\/actual\/map";/.test(code),
+      true,
+    );
   }
 }
 
 // ... and a chain past the ceiling that carries no write keeps its literal's slot named
 const unwritten = await transformBoth(chain(130, false), 'usage-pure');
 for (const [emitter, code] of Object.entries(unwritten)) {
-  check(`usage-pure/${ emitter }: a read off the end of 130 unwritten wrappers is served by name`,
-    code.includes('export const grouped = _Object$groupBy(list, pick);'), true);
+  check(
+    `usage-pure/${ emitter }: a read off the end of 130 unwritten wrappers is served by name`,
+    code.includes('export const grouped = _Object$groupBy(list, pick);'),
+    true,
+  );
 }
 
 finish();

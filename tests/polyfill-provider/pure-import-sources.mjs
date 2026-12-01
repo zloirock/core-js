@@ -32,15 +32,17 @@ for (const [label, prefix, expression, expected] of [
   ['captured before init', 'var C = Q ?? other; var Q = P;', 'C', false],
   ['cycle', 'var Q = C ?? P; var C = Q ?? P;', 'C', false],
   ['shadow', 'function read(P) { return P ?? other; }', 'read(other)', false],
-]) runBoth(`selected source/${ label }`, `import P from '@core-js/pure/actual/promise'; ${ prefix } ${ expression };`,
+]) runBoth(
+  `selected source/${ label }`,
+  `import P from '@core-js/pure/actual/promise'; ${ prefix } ${ expression };`,
   (parser, program, name) => {
     const statement = program.get('body').at(-1);
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     const query = { node: statement.node.expression, scope: statement.scope, adapter, path: statement };
     check(`${ name }/guard enumeration`, moduleDefaultSource(query), null);
-    check(name, moduleDefaultSource({ ...query, followFallback: true }),
-      expected ? '@core-js/pure/actual/promise' : null);
-  });
+    check(name, moduleDefaultSource({ ...query, followFallback: true }), expected ? '@core-js/pure/actual/promise' : null);
+  },
+);
 
 for (const [source, key, carries] of [
   ['@core-js/pure/actual/promise', 'try', true],
@@ -52,27 +54,41 @@ for (const [source, key, carries] of [
   `import { default as P } from '${ source }';`,
   `const P = require('${ source }');`,
   `import * as ns from '${ source }'; const P = ns.default;`,
-]) runBoth(`namespace static/${ key }/${ declaration }`,
-  `${ declaration } const Q = P ?? Iterator; const C = Q ?? AggregateError; C;`, (parser, program, name) => {
+]) runBoth(
+  `namespace static/${ key }/${ declaration }`,
+  `${ declaration } const Q = P ?? Iterator; const C = Q ?? AggregateError; C;`,
+  (parser, program, name) => {
     const statement = program.get('body').at(-1);
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     const meta = { kind: 'property', object: null, key, placement: 'prototype' };
     const result = importedStaticReadMeta({
-      node: statement.node.expression, scope: statement.scope, adapter, path: statement, meta,
+      node: statement.node.expression,
+      scope: statement.scope,
+      adapter,
+      path: statement,
+      meta,
     });
     check(`${ name }/namespace owns static`, result === null, carries);
     if (!carries) check(`${ name }/keep guarded claim`, result?.object, null);
-  });
+  },
+);
 
 for (const source of ['foreign/actual/promise', '@core-js/pure/actual/promise/try', '@core-js/pure/actual/instance/at']) {
-  runBoth(`fallback needs a constructor/${ source }`,
-    `import P from '${ source }'; const C = P ?? other; C;`, (parser, program, name) => {
-      const statement = program.get('body').at(-1);
-      const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
-      check(name, moduleDefaultSource({
-        node: statement.node.expression, scope: statement.scope, adapter, path: statement, followFallback: true,
-      }), null);
-    });
+  runBoth(`fallback needs a constructor/${ source }`, `import P from '${ source }'; const C = P ?? other; C;`, (parser, program, name) => {
+    const statement = program.get('body').at(-1);
+    const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
+    check(
+      name,
+      moduleDefaultSource({
+        node: statement.node.expression,
+        scope: statement.scope,
+        adapter,
+        path: statement,
+        followFallback: true,
+      }),
+      null,
+    );
+  });
 }
 
 for (const [label, source, object, key, owned] of [
@@ -83,8 +99,13 @@ for (const [label, source, object, key, owned] of [
 ]) runBoth(`imported fallback receiver/${ label }`, `import C from '${ source }'; C;`, (parser, program, name) => {
   const statement = program.get('body').at(-1);
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
-  const meta = importedStaticReadMeta({ node: statement.node.expression, scope: statement.scope, adapter, path: statement,
-    meta: { kind: 'property', object, key, placement: 'static' } });
+  const meta = importedStaticReadMeta({
+    node: statement.node.expression,
+    scope: statement.scope,
+    adapter,
+    path: statement,
+    meta: { kind: 'property', object, key, placement: 'static' },
+  });
   check(`${ name }/source owns constructor`, !!meta?.importedConstructorReceiver, owned);
   check(`${ name }/static still reaches resolver`, meta?.key, key);
 });
@@ -94,22 +115,33 @@ for (const [source, owned] of [
   ['@core-js/pure/actual/map/constructor', false],
   ['foreign/actual/map', false],
 ]) for (const alias of [false, true]) for (const receiver of ['Map.prototype', '(Map.prototype as any)', 'Map["prototype"]', 'Map[prototypeKey]']) {
-  runBoth(`imported prototype/${ source }/${ alias }/${ receiver }`,
+  runBoth(
+    `imported prototype/${ source }/${ alias }/${ receiver }`,
     `import ${ alias ? 'C' : 'Map' } from '${ source }'; ${ alias ? 'const Map = C;' : '' }
     ${ receiver === 'Map[prototypeKey]' ? 'const prototypeKey = "prototype";' : '' } ${ receiver };`,
     (parser, program, name) => {
       const statement = program.get('body').at(-1);
       const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
-      const meta = importedStaticReadMeta({ node: statement.node.expression, scope: statement.scope, adapter, path: statement,
-        meta: { kind: 'property', object: 'Map', key: 'has', placement: 'prototype' } });
+      const meta = importedStaticReadMeta({
+        node: statement.node.expression,
+        scope: statement.scope,
+        adapter,
+        path: statement,
+        meta: { kind: 'property', object: 'Map', key: 'has', placement: 'prototype' },
+      });
       check(`${ name }/source owns constructor`, !!meta?.importedConstructorReceiver, owned);
       check(`${ name }/prototype still reaches resolver`, meta?.key, 'has');
-    });
+    },
+  );
 }
 
-for (const depth of [8, 32, 128]) runBoth(`fallback query stays linear/${ depth }`,
-  `import P0 from '@core-js/pure/actual/promise'; ${ Array.from({ length: depth },
-    (_, n) => `const P${ n + 1 } = P${ n } ?? other;`).join(' ') } P${ depth };`, (parser, program, name) => {
+for (const depth of [8, 32, 128]) runBoth(
+  `fallback query stays linear/${ depth }`,
+  `import P0 from '@core-js/pure/actual/promise'; ${ Array.from(
+    { length: depth },
+    (_, n) => `const P${ n + 1 } = P${ n } ?? other;`,
+  ).join(' ') } P${ depth };`,
+  (parser, program, name) => {
     const statement = program.get('body').at(-1);
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     const { getBinding } = adapter;
@@ -118,11 +150,20 @@ for (const depth of [8, 32, 128]) runBoth(`fallback query stays linear/${ depth 
       lookups++;
       return getBinding(query);
     };
-    check(name, moduleDefaultSource({
-      node: statement.node.expression, scope: statement.scope, adapter, path: statement, followFallback: true,
-    }), '@core-js/pure/actual/promise');
+    check(
+      name,
+      moduleDefaultSource({
+        node: statement.node.expression,
+        scope: statement.scope,
+        adapter,
+        path: statement,
+        followFallback: true,
+      }),
+      '@core-js/pure/actual/promise',
+    );
     check(`${ name }/bounded lookups`, lookups <= 2 * (depth + 1), true);
-  });
+  },
+);
 
 for (const source of [
   '@core-js/pure/actual/map/constructor',
@@ -145,10 +186,17 @@ for (const source of [
 }
 
 for (const source of [
-  './features/array', '../actual/map/constructor', './vendor/@core-js/pure/actual/map/constructor',
-  'foreign/features/array', 'foreign/core-js-pure/actual/map/constructor',
-  '/app/not-my-pure/actual/map/constructor', 'my-pure-extra/actual/map/constructor',
-  'actual/map/constructor', '', null, 42,
+  './features/array',
+  '../actual/map/constructor',
+  './vendor/@core-js/pure/actual/map/constructor',
+  'foreign/features/array',
+  'foreign/core-js-pure/actual/map/constructor',
+  '/app/not-my-pure/actual/map/constructor',
+  'my-pure-extra/actual/map/constructor',
+  'actual/map/constructor',
+  '',
+  null,
+  42,
 ]) {
   check(`foreign/${ source }`, coreJSImportSubpath(source, packages), null);
   check(`foreign ctor/${ source }`, pureCtorNameFromImportSource(source, packages), null);
@@ -163,8 +211,12 @@ for (const prefix of ['@core-js/pure', 'my-pure', '/app/node_modules/@vendor/pur
 }
 check('foreign proxy', globalProxyNameFromImportSource('./actual/global-this.js', packages), null);
 for (const [entry, expected] of [
-  ['array/instance/find-last', 'findLast'], ['instance/at', 'at'], ['array/from', null],
-  ['array', null], ['array/instance/at/other', null], [null, null],
+  ['array/instance/find-last', 'findLast'],
+  ['instance/at', 'at'],
+  ['array/from', null],
+  ['array', null],
+  ['array/instance/at/other', null],
+  [null, null],
 ]) check(`instance dispatcher/${ entry }`, pureInstanceMethod(entry), expected);
 check('foreign symbol', symbolKeyFromSource('./actual/symbol/iterator.js', packages), null);
 check('unflavored symbol', symbolKeyFromSource('@core-js/pure/symbol/iterator', packages), 'Symbol.iterator');
@@ -191,7 +243,9 @@ for (const mode of ['es', 'stable', 'actual', 'full', 'features']) {
     runBoth(`flavor/${ declaration }`, declaration, (adapter, prog, label) => {
       const found = [];
       scanExistingCoreJSImports(prog.node, {
-        packages, pkg: 'my-pure', mode: 'actual',
+        packages,
+        pkg: 'my-pure',
+        mode: 'actual',
         adapter: { getStringValue: node => node?.value, isStringLiteral: node => typeof node?.value === 'string' },
         onPureImport: (entry, name, flavor) => found.push([entry, name, flavor]),
       });
@@ -204,7 +258,9 @@ for (const source of ['./vendor/my-pure/actual/map/constructor', 'foreign/my-pur
   runBoth(`foreign registry/${ source }`, `import C from '${ source }';`, (adapter, prog, label) => {
     const found = [];
     scanExistingCoreJSImports(prog.node, {
-      packages, pkg: 'my-pure', mode: 'actual',
+      packages,
+      pkg: 'my-pure',
+      mode: 'actual',
       adapter: { getStringValue: node => node?.value },
       onPureImport: (...entry) => found.push(entry),
     });

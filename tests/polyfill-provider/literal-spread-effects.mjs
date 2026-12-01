@@ -28,7 +28,10 @@ for (const [name, init, runs, rescues] of [
     check(`${ label }/rescue`, rescued.length > 0, rescues);
     if (runs) check(`${ label }/whole spread`, rescued[0], path.node.init);
     check(`${ label }/husk`, residualHuskIsDead({
-      pattern: path.node.id, init: path.node.init, isSentinel: node => node.name === '_unused', ...ctx,
+      pattern: path.node.id,
+      init: path.node.init,
+      isSentinel: node => node.name === '_unused',
+      ...ctx,
     }), !rescues);
   });
 }
@@ -52,7 +55,12 @@ for (const [name, pattern, dead] of [
     const path = parser.pickPath(program, 'VariableDeclarator');
     const adapter = parser.name === 'babel' ? createBabelAdapter({ method: 'usage-pure' }) : createEstreeAdapter({ method: 'usage-pure' });
     check(label, residualHuskIsDead({
-      pattern: path.node.id, init: path.node.init, isSentinel: node => node.name.startsWith('_unused'), scope: path.scope, adapter, path,
+      pattern: path.node.id,
+      init: path.node.init,
+      isSentinel: node => node.name.startsWith('_unused'),
+      scope: path.scope,
+      adapter,
+      path,
     }), dead);
   });
 }

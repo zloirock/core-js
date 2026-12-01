@@ -142,13 +142,13 @@ for (const adapter of adapters) {
       const program = adapter.parseAndScope(row.code).node;
       const { writtenContainerSlots, escapedCtorNames } = collectFileCensus(program, reducers());
       if (row.ordered) {
-        checkDeep(`${ label }: destination order`, writtenContainerSlots.keys().map(key => key.replace(/#\d+/u, '')).toArray(),
-          row.writes);
+        checkDeep(`${ label }: destination order`, writtenContainerSlots.keys().map(key => key.replace(/#\d+/u, '')).toArray(), row.writes);
       }
       // Declaration keys have parser-owned identities; the test names each holder only once.
       // Candidate multiplicity is immaterial: a destination owes each possible installed value.
       const slots = [...writtenContainerSlots].map(([key, values]) => [
-        key.replace(/#\d+/u, ''), [...new Set(values.map(value => value.name))],
+        key.replace(/#\d+/u, ''),
+        [...new Set(values.map(value => value.name))],
       ]).sort(([left], [right]) => left.localeCompare(right));
       const expected = [
         ...(row.writes ?? []).map(key => [key, ['Array']]),
@@ -217,8 +217,7 @@ for (const adapter of adapters) {
     }
   }
 }
-check('all bounded rows were checked', boundedChecks,
-  adapters.length * bounded.reduce((sum, row) => sum + row.names.length * 2, 0));
+check('all bounded rows were checked', boundedChecks, adapters.length * bounded.reduce((sum, row) => sum + row.names.length * 2, 0));
 checkTruthy('the bounded rows keep their coverage floor', boundedChecks >= 1800);
 
 // An opaque member cycle must retain its invalidation without expanding wrapper paths. what the
@@ -254,7 +253,6 @@ for (const adapter of adapters) for (const [name, capture, restore] of [
   const program = adapter.parseAndScope(code).node;
   const { writtenContainerSlots } = collectFileCensus(program, [mutationShapesReducer()]);
   const paths = writtenContainerSlots.keys().map(key => key.replace(/#\d+/u, '')).toArray().sort();
-  checkDeep(`${ adapter.name }: ${ name }: opaque paths subsume only their own root`, paths,
-    ['separate.x', 'stack.*']);
+  checkDeep(`${ adapter.name }: ${ name }: opaque paths subsume only their own root`, paths, ['separate.x', 'stack.*']);
 }
 finish();

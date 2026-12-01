@@ -27,23 +27,20 @@ QUnit.test('global-proxy: guarded tails preserve getter, argument and receiver o
     return [value, events.slice()];
   }
   try {
-    const native = Function('realm', 'argument',
-      'var root = realm.window; if (root == null) return; var box = root.self.guardTailBox;'
+    const native = Function('realm', 'argument', 'var root = realm.window; if (root == null) return; var box = root.self.guardTailBox;'
       + 'var read = box.read; if (read == null) return; return read.call(box, argument()).value;');
-    assert.deepEqual(observe(() => globalThis.window?.self.guardTailBox.read?.(argument()).value),
-      observe(() => native(realm, argument)));
-    const keyed = Function('realm', 'argument',
-      'var root = realm.window; if (root == null) return; var base = root.self; argument();'
+    assert.deepEqual(observe(() => globalThis.window?.self.guardTailBox.read?.(argument()).value), observe(() => native(realm, argument)));
+    const keyed = Function('realm', 'argument', 'var root = realm.window; if (root == null) return; var base = root.self; argument();'
       + 'return base.window.guardTailBox.read(3).value;');
-    // eslint-disable-next-line no-sequences -- the key effect must stay behind the source guard
-    assert.deepEqual(observe(() => globalThis.window?.self[argument(), 'window'].guardTailBox.read(3).value),
-      observe(() => keyed(realm, argument)));
-    const sealed = Function('realm', 'argument',
-      'var root = realm.window, box = root == null ? undefined : root.self.guardTailBox;'
+    assert.deepEqual(
+      // eslint-disable-next-line no-sequences -- the key effect must stay behind the source guard
+      observe(() => globalThis.window?.self[argument(), 'window'].guardTailBox.read(3).value),
+      observe(() => keyed(realm, argument)),
+    );
+    const sealed = Function('realm', 'argument', 'var root = realm.window, box = root == null ? undefined : root.self.guardTailBox;'
       + 'var read = root == null ? undefined : box.read, value = argument(); return read.call(box, value).value;');
     // eslint-disable-next-line no-unsafe-optional-chaining -- the seal must still evaluate the argument and throw
-    assert.deepEqual(observe(() => (globalThis.window?.self.guardTailBox.read)(argument()).value),
-      observe(() => sealed(realm, argument)));
+    assert.deepEqual(observe(() => (globalThis.window?.self.guardTailBox.read)(argument()).value), observe(() => sealed(realm, argument)));
   } finally {
     restoreProperty(realm, 'guardTailBox', saved);
   }

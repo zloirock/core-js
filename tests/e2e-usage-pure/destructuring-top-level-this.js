@@ -164,8 +164,12 @@ QUnit.test('destructuring: a user global can hold an instance, an own method or 
 });
 
 QUnit.test('destructuring: navigated top-level this reads each receiver path once', assert => {
-  const includes = withTemporaryProperty(Array.prototype, 'includes', undefined,
-    () => [readNavigatedArray().call([3], 3), readNavigatedArray().call([3], 7)]);
+  const includes = withTemporaryProperty(
+    Array.prototype,
+    'includes',
+    undefined,
+    () => [readNavigatedArray().call([3], 3), readNavigatedArray().call([3], 7)],
+  );
   // QUnit itself uses native includes; restore it before reporting the observations.
   assert.same(includes[0], true);
   assert.same(includes[1], false);

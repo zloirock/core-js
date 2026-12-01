@@ -6,7 +6,10 @@
 import { collectPrePassSites as collectBabelPrePassSites, createBabelAdapter } from '../../packages/core-js-babel-plugin/internals/detect-usage.js';
 import { collectPrePassSites, createEstreeAdapter } from '../../packages/core-js-unplugin/internals/detect-usage.js';
 import {
-  collectFileCensus, refuseReentry, withReentrantQuestion, writeNeverRuns,
+  collectFileCensus,
+  refuseReentry,
+  withReentrantQuestion,
+  writeNeverRuns,
 } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
 import { mutationShapesReducer } from '../../packages/core-js-polyfill-provider/detect-usage/mutations.js';
 import { createUsageHandlerCore } from '../../packages/core-js-polyfill-provider/detect-usage/visitors.js';
@@ -31,7 +34,9 @@ function decisions(parser, shape, count, method) {
   const program = parser.parseAndScope(SHAPES[shape](count));
   let mutated = null;
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
-    method, resolvePure, getMutatedStatics: () => mutated,
+    method,
+    resolvePure,
+    getMutatedStatics: () => mutated,
   });
   let settled = 0;
   const { settledSelection } = adapter;

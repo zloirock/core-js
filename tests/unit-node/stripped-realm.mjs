@@ -33,8 +33,11 @@ const sandbox = {
   clearInterval,
   process,
 };
-deepStrictEqual(Object.keys(sandbox).filter(key => Object.hasOwn(definitions.globals, key)), [],
-  'the stripped sandbox must not copy ponyfilled host globals');
+deepStrictEqual(
+  Object.keys(sandbox).filter(key => Object.hasOwn(definitions.globals, key)),
+  [],
+  'the stripped sandbox must not copy ponyfilled host globals',
+);
 const context = createContext(sandbox);
 const withWindow = process.argv.includes('--window');
 // A realm alias exercises browser-only proxy branches with all native features still stripped.
@@ -67,8 +70,11 @@ runInContext(buildStripScript(E2E_STRIP_REALM_GLOBALS, ITERATOR_PROTO_HELPERS, E
 const checkScript = buildStripScript(E2E_STRIP_REALM_GLOBALS, ITERATOR_PROTO_HELPERS, E2E_STRIP_STATIC, true);
 const errorDescriptorScript = 'Object.getOwnPropertyDescriptor(Error, "isError")';
 sandbox.checkStrippedRealm = () => {
-  deepStrictEqual(runInContext(errorDescriptorScript, context), errorDescriptorAfterImport,
-    'tests must restore the Error.isError descriptor present after bundle import');
+  deepStrictEqual(
+    runInContext(errorDescriptorScript, context),
+    errorDescriptorAfterImport,
+    'tests must restore the Error.isError descriptor present after bundle import',
+  );
   try {
     runInContext(checkScript, context);
   } catch (error) {

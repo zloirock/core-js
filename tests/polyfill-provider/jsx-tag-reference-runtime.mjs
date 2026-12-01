@@ -89,14 +89,18 @@ await runRow('tag behind a conditional', 'true ? <Component from="SUPPLIED" othe
 {
   const source = 'const h = (type, props) => typeof props.value.groupBy;\nexport const value = <host value={Map} />;';
   const babel = (await transformAsync(source, {
-    plugins: [['@core-js', OPTIONS]], parserOpts: { plugins: ['jsx'] },
-    filename: 'case.jsx', babelrc: false, configFile: false,
+    plugins: [['@core-js', OPTIONS]],
+    parserOpts: { plugins: ['jsx'] },
+    filename: 'case.jsx',
+    babelrc: false,
+    configFile: false,
   })).code;
   const unplugin = createUnplugin(OPTIONS).transform(source, 'case.jsx')?.code ?? source;
   for (const [leg, code] of [['babel', babel], ['unplugin', unplugin]]) {
     const { code: lowered } = await swcTransform(code, {
-      filename: 'case.jsx', jsc: { parser: { syntax: 'ecmascript', jsx: true },
-        transform: { react: { pragma: 'h' } }, target: 'es2022' }, module: { type: 'es6' },
+      filename: 'case.jsx',
+      jsc: { parser: { syntax: 'ecmascript', jsx: true }, transform: { react: { pragma: 'h' } }, target: 'es2022' },
+      module: { type: 'es6' },
     });
     const file = path.join(DIR, `prop-${ leg }.mjs`);
     await fs.outputFile(file, lowered);

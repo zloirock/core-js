@@ -374,7 +374,14 @@ function navWithoutRootStore(nav, valueIsDefined) {
 // `skipOptional` callback hop; legacy callers without a path-aware adapter still work
 // because the third argument is optional on `hasBinding`
 export function isPolyfillableOptional({
-  node, scope, adapter, resolve, path, resolveSuperStatic, mutatedSet, isShadowedByClassOwnMember,
+  node,
+  scope,
+  adapter,
+  resolve,
+  path,
+  resolveSuperStatic,
+  mutatedSet,
+  isShadowedByClassOwnMember,
 }) {
   // an optional CALL (`Array.from?.(...)`) carries the polyfillable target on its `callee`, not
   // `.object`; unwrap to the callee so a call-shaped optional resolves against the member below.
@@ -436,8 +443,7 @@ export function isPolyfillableOptional({
   if (member === node
     && !undefinableReceiver
     && realmRootIsSpellable(objCore, resolve)
-    && maximalProxyGlobalPrefix(objCore, { scope, adapter, path },
-      { throughChainAssign: true }) === objCore
+    && maximalProxyGlobalPrefix(objCore, { scope, adapter, path }, { throughChainAssign: true }) === objCore
     // MUTATED landing over an undefinable root: the claim this deopt leans on is cancelled,
     // the raw nav reads through a value that can be undefined - the guard must survive
     // A plain first read already threw on a void stored value. A later guard cannot
@@ -470,8 +476,7 @@ export function isPolyfillableOptional({
   // and it is asked of the chain a CARRIER at the root peels down to, the same peel the ctor-host
   // arm below runs: read as unnamed, `(t = globalThis).self.Array.from?.()` kept a guard over a
   // callee the swap makes always-defined, while the other leg folded that receiver away entirely
-  const objCoreNamed = navWithoutRootStore(objCore,
-    value => !proxyReceiverValueCanBeUndefined(value, resolve, { scope, adapter, path }));
+  const objCoreNamed = navWithoutRootStore(objCore, value => !proxyReceiverValueCanBeUndefined(value, resolve, { scope, adapter, path }));
   // A call tests the static binding held through its carriers. A member still tests
   // the receiver itself, so its existing guard boundaries must remain intact.
   const callValue = member !== node ? peelChainRootValue(objCoreNamed) : objCore;
@@ -493,7 +498,10 @@ export function isPolyfillableOptional({
     // the host is read through its CARRIERS - a store, a sequence tail, the wrappers around either,
     // nested in any order - which is the chain-root peel's own fixpoint
     && POSSIBLE_GLOBAL_OBJECTS.has(resolveObjectName({
-      objectNode: peelChainRootValue(ctorValue.object), scope, adapter, path,
+      objectNode: peelChainRootValue(ctorValue.object),
+      scope,
+      adapter,
+      path,
     }) ?? '')
     ? resolveObjectName({ objectNode: ctorValue, scope, adapter, path }) : null;
   // a PROXY hop is not a constructor read: it names the realm again, and the arms that reason about

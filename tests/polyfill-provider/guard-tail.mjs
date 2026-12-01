@@ -2,7 +2,10 @@ import { planGuardedClaimTail } from '../../packages/core-js-polyfill-provider/d
 // Guard continuations share one decision across AST hosts. These facts describe the
 // source read and its owned realm fold; planning must not edit either record.
 import {
-  createGuardTailPlanner, navPlanNeedsGuard, planProvenNavGuardCollapse, pristineRealmHopKey,
+  createGuardTailPlanner,
+  navPlanNeedsGuard,
+  planProvenNavGuardCollapse,
+  pristineRealmHopKey,
 } from '../../packages/core-js-polyfill-provider/detect-usage/resolve.js';
 import { realmHopRunBase } from '../../packages/core-js-polyfill-provider/detect-usage/members.js';
 import { createBabelAdapter } from '../../packages/core-js-babel-plugin/internals/detect-usage.js';
@@ -20,12 +23,22 @@ const steps = {
   realm: { optional: false, isCall: false, realmHop: true },
   probe: { optional: true, isCall: false, realmHop: true, computed: true },
   foreign: { optional: false, isCall: false, foreign: true },
-  literal: { optional: false, isCall: false, realmHop: true, computed: true,
-    property: { type: 'StringLiteral', value: 'window' } },
-  effect: { optional: false, isCall: false, realmHop: true, computed: true,
-    property: { type: 'CallExpression', callee: { type: 'Identifier', name: 'key' }, arguments: [] } },
-  continued: { optional: false, isCall: false, realmHop: true, readsThrough: true, readsMember: true,
-    reader: { type: 'MemberExpression', computed: false, property: { type: 'Identifier', name: 'box' } } },
+  literal: { optional: false, isCall: false, realmHop: true, computed: true, property: { type: 'StringLiteral', value: 'window' } },
+  effect: {
+    optional: false,
+    isCall: false,
+    realmHop: true,
+    computed: true,
+    property: { type: 'CallExpression', callee: { type: 'Identifier', name: 'key' }, arguments: [] },
+  },
+  continued: {
+    optional: false,
+    isCall: false,
+    realmHop: true,
+    readsThrough: true,
+    readsMember: true,
+    reader: { type: 'MemberExpression', computed: false, property: { type: 'Identifier', name: 'box' } },
+  },
 };
 const nav = { alwaysDefined: true, navCollapse: true };
 const held = { alwaysDefined: false, navCollapse: true };
@@ -43,8 +56,12 @@ for (const [name, options, input, expected] of [
   ['call after member', nav, ['read', 'call'], [[false, false, true], [false, false, false]]],
   ['second live guard', nav, ['optional', 'optional'], [[false, false, true], null]],
   ['plain prefix owns next guard', nav, ['read', 'optional'], [[false, false, true], [false, true, false]]],
-  ['optional call continues chain', nav, ['optional', 'invoke', 'optional'],
-    [[false, false, true], [false, true, false], [false, true, false]]],
+  [
+    'optional call continues chain',
+    nav,
+    ['optional', 'invoke', 'optional'],
+    [[false, false, true], [false, true, false], [false, true, false]],
+  ],
   ['fold preserves defined leaf', nav, ['realm', 'optional'], [[true, false, true], [false, false, false]]],
   ['retained realm ends proof', nav, ['probe', 'optional'], [[false, false, true], null]],
   ['retained realm is not an absorbed callee', nav, ['probe', 'call'], [[false, false, true], null]],
@@ -54,10 +71,8 @@ for (const [name, options, input, expected] of [
   ['dispatch retains called member', {}, ['read', 'invoke'], [[false, false, false], [false, true, false]]],
   ['navigation keeps absent value guard', value, ['optional', 'optional'], [[false, true, false], [false, true, false]]],
   ['navigation stops after unbacked read', value, ['probe', 'optional'], [[false, true, false], null]],
-  ['defined navigation spends optional erase', { alwaysDefined: true }, ['optional', 'optional'],
-    [[false, false, true], null]],
-  ['fold returns optional erase', { alwaysDefined: true }, ['realm', 'optional'],
-    [[true, false, true], [false, false, false]]],
+  ['defined navigation spends optional erase', { alwaysDefined: true }, ['optional', 'optional'], [[false, false, true], null]],
+  ['fold returns optional erase', { alwaysDefined: true }, ['realm', 'optional'], [[true, false, true], [false, false, false]]],
 ]) {
   const records = input.map(key => ({ ...steps[key] }));
   const before = structuredClone(records);
@@ -86,8 +101,15 @@ for (const [name, source, options, expected] of [
   const hop = node.type === 'ChainExpression' ? node.expression : node;
   const before = JSON.stringify(program.node);
   check(label, pristineRealmHopKey(hop, { adapter, scope: path.scope, path }, options), expected);
-  check(`${ label }/mutation`, pristineRealmHopKey(hop,
-    { adapter: { isMutatedStatic: () => true }, scope: path.scope, path }, options), null);
+  check(
+    `${ label }/mutation`,
+    pristineRealmHopKey(
+      hop,
+      { adapter: { isMutatedStatic: () => true }, scope: path.scope, path },
+      options,
+    ),
+    null,
+  );
   check(`${ label }/no mutation`, JSON.stringify(program.node), before);
 });
 
@@ -104,8 +126,13 @@ for (const [name, expression, guarded, prelude = '', tail = []] of [
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
   const before = JSON.stringify(program.node);
   const plan = planProvenNavGuardCollapse({
-    rootNode: unwrapRuntimeExpr(path.node.init), scope: path.scope, adapter, path,
-    allowUndefinableRoot: true, allowSequenceRoot: true, descendSequenceTail: true,
+    rootNode: unwrapRuntimeExpr(path.node.init),
+    scope: path.scope,
+    adapter,
+    path,
+    allowUndefinableRoot: true,
+    allowSequenceRoot: true,
+    descendSequenceTail: true,
     resolvePure: ({ name: globalName }) => ['globalThis', 'self'].includes(globalName)
       ? { entry: globalName, hintName: globalName } : null,
   });
@@ -130,7 +157,8 @@ for (const [name, expression, expected, mutated = false, backed = true] of [
   const node = unwrapRuntimeExpr(path.node.init);
   const before = JSON.stringify(program.node);
   const base = realmHopRunBase(node, {
-    adapter: { isMutatedStatic: () => mutated }, path,
+    adapter: { isMutatedStatic: () => mutated },
+    path,
     resolvePure: () => backed ? { entry: 'self' } : null,
   });
   check(`${ label }/narrow base`, base?.name ?? null, expected);
@@ -202,18 +230,22 @@ for (const [expression, seal, deleted, called] of [
   }
 });
 
-for (const alwaysDefined of [false, true]) runBoth(`defined sealed realm tail/${ alwaysDefined }`,
-  '(globalThis?.self.window)();', (parser, program, label) => {
+for (const alwaysDefined of [false, true]) runBoth(
+  `defined sealed realm tail/${ alwaysDefined }`,
+  '(globalThis?.self.window)();',
+  (parser, program, label) => {
     const type = parser.name === 'babel' ? 'OptionalMemberExpression' : 'MemberExpression';
     const path = parser.pickPath(program, type, item => item.node.property.name === 'self');
     const before = JSON.stringify(program.node);
     const plan = planGuardedClaimTail(path, {
-      alwaysDefined, resolvePure: ({ name }) => name === 'window' ? null : { entry: name },
+      alwaysDefined,
+      resolvePure: ({ name }) => name === 'window' ? null : { entry: name },
     });
     check(`${ label }/sealed tail`, plan.sealedTail?.property.name ?? null, alwaysDefined ? null : 'window');
     check(`${ label }/absorption`, plan.absorb, alwaysDefined);
     check(`${ label }/source unchanged`, JSON.stringify(program.node), before);
-  });
+  },
+);
 
 for (const expression of ['delete (held = globalThis).window', 'delete (effect(), globalThis).window']) {
   runBoth(`carried root delete/${ expression }`, `let held; ${ expression };`, (parser, program, label) => {

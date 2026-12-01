@@ -18,26 +18,42 @@ const { check, finish } = createChecker('transform-idempotence-pure');
 
 // one representative per probe/seal render family
 const CASES = [
-  ['constant imported prototype key', 'import Map from "@core-js/pure/actual/map"; const key = "prototype"; export const r = Map[key].has;',
-    null, ['@core-js/pure/actual/map']],
-  ['same-name imported prototype', 'import Map from "@core-js/pure/actual/map"; export const r = Map.prototype.has;',
-    null, ['@core-js/pure/actual/map']],
-  ['whole imported receiver with a filtered static', 'import I from "@core-js/pure/actual/iterator"; export const r = I.range(0, 2);',
-    null, ['@core-js/pure/actual/iterator']],
+  [
+    'constant imported prototype key',
+    'import Map from "@core-js/pure/actual/map"; const key = "prototype"; export const r = Map[key].has;',
+    null,
+    ['@core-js/pure/actual/map'],
+  ],
+  [
+    'same-name imported prototype',
+    'import Map from "@core-js/pure/actual/map"; export const r = Map.prototype.has;',
+    null,
+    ['@core-js/pure/actual/map'],
+  ],
+  [
+    'whole imported receiver with a filtered static',
+    'import I from "@core-js/pure/actual/iterator"; export const r = I.range(0, 2);',
+    null,
+    ['@core-js/pure/actual/iterator'],
+  ],
   ['unknown constructed receiver', 'export const value = new External().at(-1);'],
   ['own constructor with nested default', 'const receiver = new Map(); export const { keys: { at } = [] } = receiver;'],
   ['own constructor in a captured parameter', 'function f({ keys: { at } = [] } = new Map()) { return at; } f();'],
   ['class constructor returning a foreign object', 'class C { constructor() { return []; } } export const value = new C().at(-1);'],
-  ['live residual after a guarded prefix',
-    'export const { Map: { missing = "ab".at(-1) } } = (before(), globalThis.window?.self);'],
-  ['live residual after a stored prefix',
-    'let held; export const { Map: { missing } } = (held = (before(), globalThis)); use(held);'],
-  ['later assignment before a guarded instance read',
-    'let realm; realm = globalThis.window; export const value = realm?.window?.self.items.at(-1);'],
-  ['guarded assignment before a receiver capture',
-    'let realm; export const value = (realm = globalThis) ? realm.window?.items.at(0) : null;'],
-  ['later assignment before an optional method receiver',
-    'let realm; realm = globalThis; export const value = realm.window.read?.().at(0);'],
+  ['live residual after a guarded prefix', 'export const { Map: { missing = "ab".at(-1) } } = (before(), globalThis.window?.self);'],
+  ['live residual after a stored prefix', 'let held; export const { Map: { missing } } = (held = (before(), globalThis)); use(held);'],
+  [
+    'later assignment before a guarded instance read',
+    'let realm; realm = globalThis.window; export const value = realm?.window?.self.items.at(-1);',
+  ],
+  [
+    'guarded assignment before a receiver capture',
+    'let realm; export const value = (realm = globalThis) ? realm.window?.items.at(0) : null;',
+  ],
+  [
+    'later assignment before an optional method receiver',
+    'let realm; realm = globalThis; export const value = realm.window.read?.().at(0);',
+  ],
   ['several extracted keys share an unread sentinel', 'let from, of, rest; const held = ({ from, of, ...rest } = Array); use(held, from, of, rest);'],
   // Guarded scalar defaults retain the foreign read and its live fallback across passes.
   ['guarded static scalar default', 'export function read(source) { let M = source; if (!M) M = Array; const { of: value = [9].at(0) } = M; return value; }'],
@@ -57,15 +73,24 @@ const CASES = [
   ['sealed claim with throw probe', 'export const r = (globalThis.window?.self).Array.of(6).at(0);'],
   ['sealed destructure probe', 'export const { of: r } = (globalThis.window?.self).Array;'],
   ['sealed synth default probe', 'export function f({ keys: r } = (globalThis.window?.self).Object) { return r; }'],
-  ['owned parameter default beside an escaped instance',
+  [
+    'owned parameter default beside an escaped instance',
     "import Keys from '@core-js/pure/actual/object/keys'; export function f({keys,at}={keys:Keys}){return[keys,at];}",
-    null, ['@core-js/pure/actual/instance/at', '@core-js/pure/actual/object/keys']],
-  ['owned parameter default before a body shadow',
+    null,
+    ['@core-js/pure/actual/instance/at', '@core-js/pure/actual/object/keys'],
+  ],
+  [
+    'owned parameter default before a body shadow',
     "import Keys from '@core-js/pure/actual/object/keys'; export function f({keys,at}={keys:Keys}){var Keys=99;return[keys,at,Keys];}",
-    null, ['@core-js/pure/actual/instance/at', '@core-js/pure/actual/object/keys']],
-  ['unowned parameter shadow remains an instance claim',
+    null,
+    ['@core-js/pure/actual/instance/at', '@core-js/pure/actual/object/keys'],
+  ],
+  [
+    'unowned parameter shadow remains an instance claim',
     "import Keys from '@core-js/pure/actual/object/keys'; export function f(Keys,{keys,at}={keys:Keys}){return[keys,at];}",
-    null, ['@core-js/pure/actual/instance/at', '@core-js/pure/actual/instance/keys', '@core-js/pure/actual/object/keys']],
+    null,
+    ['@core-js/pure/actual/instance/at', '@core-js/pure/actual/instance/keys', '@core-js/pure/actual/object/keys'],
+  ],
   ['sealed proto swap probe', 'export const r = (globalThis.window?.self).Map.prototype.has.call(new Map(), 1);'],
   ['delete through probe', 'export const r = delete globalThis.window?.self.customProp;'],
   // the LOGICAL-assignment patch: its detect is the operator's own read, which no node spells, so the
@@ -77,30 +102,31 @@ const CASES = [
   ['kept assign with seal', 'let d;\nexport const r = (d = globalThis.window?.self).Array;'],
   // A collapsed kept store must still throw before RHS when its plain receiver is absent.
   ['kept store before a plain write', 'let held; (held = globalThis.window).self.slot = rhs(); use(held);'],
-  ['kept store with a leading effect before a plain write',
-    'let held; (before(), held = globalThis.window).self.slot = rhs(); use(held);'],
+  ['kept store with a leading effect before a plain write', 'let held; (before(), held = globalThis.window).self.slot = rhs(); use(held);'],
   // the BRANCH MIRROR's own literal: the render replaces one arm of the receiver and leaves the
   // pattern where it stood, so a second pass meets a leaf whose paired slot already holds our
   // import - and claiming it again turns the static into an INSTANCE dispatch on that slot and
   // appends an entry per pass. a single-pass fixture cannot see it: pass one is correct
-  ['nullable parameter mirror stays lazy',
-    'const events = []; const receiver = JSON.parse("null");\n'
-      + 'try { (({ [(events.push("key"), "at")]: at }, other) => [at, other])(receiver, events.push("argument")); }'
-      + '\ncatch (error) {} export { events };'],
-  ['branch mirror literal',
-    "const src = { O: Object };\nlet gate = 1, se = 0, keys;\n({ [(se += 1, 'O')]: { keys } } = gate && src);\nexport const r = [typeof keys, se];"],
+  ['nullable parameter mirror stays lazy', 'const events = []; const receiver = JSON.parse("null");\n'
+    + 'try { (({ [(events.push("key"), "at")]: at }, other) => [at, other])(receiver, events.push("argument")); }'
+    + '\ncatch (error) {} export { events };'],
+  [
+    'branch mirror literal',
+    "const src = { O: Object };\nlet gate = 1, se = 0, keys;\n({ [(se += 1, 'O')]: { keys } } = gate && src);\nexport const r = [typeof keys, se];",
+  ],
   // the RECEIVER a prior pass narrowed onto its own ponyfill (`realm === _globalThis ? _Promise :
   // realm.Promise`): the matching arm already IS the constructor's whole pure namespace, and
   // mirroring it again lays a literal over our own import, one entry per pass
-  ['receiver narrowed onto its own ponyfill',
-    'export function read(enabled) {\n  if (enabled) { var realm = globalThis; }\n'
-      + '  const { allSettled } = realm.Promise;\n  return typeof allSettled;\n}'],
+  ['receiver narrowed onto its own ponyfill', 'export function read(enabled) {\n  if (enabled) { var realm = globalThis; }\n'
+    + '  const { allSettled } = realm.Promise;\n  return typeof allSettled;\n}'],
   // ... and the same render's other spelling: the SELECTING receiver whose diverging arm a prior pass
   // swapped for our own ponyfill (`nul || _Iterator.prototype`). the pattern here pairs a parameter
   // DEFAULT, so the receiver is the default's own value and the climb stops there
-  ['selecting receiver arm swapped for its ponyfill',
+  [
+    'selecting receiver arm swapped for its ponyfill',
     'const nul = null;\nexport const r = (function ({ map } = nul || Iterator.prototype) {\n'
-      + '  return typeof map;\n})();'],
+      + '  return typeof map;\n})();',
+  ],
   // a receiver CONSTRUCTED by a ponyfill this pass substituted: pass one rewrites `new Map()` to
   // `new _Map()` while the name is still unbound, pass two reads that same `_Map` as the ordinary
   // import it became - and a callee taken for an unknown value costs the receiver its whole type, so
@@ -110,21 +136,24 @@ const CASES = [
   // sentinel in that key's slot is ours, but the key names the REALM and the extraction reads a
   // member two levels down, so matching the two by entry leaves the sentinel unrecognised and the
   // next pass re-extracts it as a live binding
-  ['realm-hop se key beside its extraction',
-    "const eff = k => k;\nconst { [(eff('k'), 'self')]: { Array: { from: f } } } = globalThis;\nexport const r = typeof f;"],
+  [
+    'realm-hop se key beside its extraction',
+    "const eff = k => k;\nconst { [(eff('k'), 'self')]: { Array: { from: f } } } = globalThis;\nexport const r = typeof f;",
+  ],
   // the SUPER rewritten in place: pass one turns `extends Set` into `extends _Set` while the import
   // is not yet a binding, pass two reads that same `_Set` as the ordinary import it now is - and a
   // super that stops naming its global makes `this` untyped, so every instance method the polyfilled
   // super already carries is dispatched again. the class is deliberately UNREFERENCED: any escape
   // makes pass one dispatch too, and the row would measure nothing
-  ['super rewritten to its polyfill import',
-    'const C = class extends Set {\n  first() { return this.values().next().value; }\n};'],
+  ['super rewritten to its polyfill import', 'const C = class extends Set {\n  first() { return this.values().next().value; }\n};'],
   // a constructor the prior pass wrote as our own import (`picked.C = _Map`) is the global its entry names:
   // a selection of a pattern binding written with it ties the arms as the global did, or the next pass folds
   // the static read back through the container's path onto the literal's constructor
-  ['constructor written as its own pure import through a selection of a pattern binding',
+  [
+    'constructor written as its own pure import through a selection of a pattern binding',
     'const holder = { inner: { C: Object } };\nconst spare = { C: Object };\nconst { inner: held } = holder;\n'
-      + 'const picked = flag ? held : spare;\npicked.C = Map;\nexport const grouped = holder.inner.C.groupBy([1], x => x);'],
+      + 'const picked = flag ? held : spare;\npicked.C = Map;\nexport const grouped = holder.inner.C.groupBy([1], x => x);',
+  ],
   // the ALIAS-held claim probe: the render leaves the source read as the non-final element of a
   // sequence whose tail is the ponyfill (`(held.of, _Array$of)`). the span check that recognises a
   // render inside one pass cannot see it after a RE-PARSE, so the claim owes a shape-level check -
@@ -142,10 +171,14 @@ const CASES = [
   // pass's own collapse, so the claim it deliberately left native comes back as a generic dispatch
   // unless the census walks the store - and the family has to be asked on BOTH member spellings,
   // since the other leg's parser calls an optional member a plain one
-  ['stored rendered guard behind an optional claim',
-    'let probeStored;\nexport const r = (probeStored = globalThis.window?.self.Object)?.keys({});\nuse(r);'],
-  ['alias-held probe through a second alias',
-    'const held = globalThis.window?.Array;\nconst chained = held;\nexport const r = chained.of(4);'],
+  [
+    'stored rendered guard behind an optional claim',
+    'let probeStored;\nexport const r = (probeStored = globalThis.window?.self.Object)?.keys({});\nuse(r);',
+  ],
+  [
+    'alias-held probe through a second alias',
+    'const held = globalThis.window?.Array;\nconst chained = held;\nexport const r = chained.of(4);',
+  ],
   // a decided `??` whose left is read through a local alias: its presence answer claims the static in
   // the first pass, so the second meets our own import - left a member read, it was claimed there and
   // guarded on identity
@@ -200,22 +233,22 @@ const CASES = [
   // `_x(_ref = recv)?.call(_ref, ...)`, whose hops one dialect spells with `Optional*` nodes while
   // the other flags plain ones - the census that reads a single spelling answers per LEG, and the
   // trailing member read pass one deliberately left native comes back a generic dispatch
-  ['trailing read over an optional minted dispatch',
-    'const arr = [1, 2];\nexport const r = arr?.at?.(1).includes?.(2);\nuse(r);'],
+  ['trailing read over an optional minted dispatch', 'const arr = [1, 2];\nexport const r = arr?.at?.(1).includes?.(2);\nuse(r);'],
   // a sentinel standing in a PARAM pattern: our extraction for it went to the top of the
   // function BODY, so a census that only reads the list the FUNCTION sits in finds nothing and
   // the next pass re-extracts it as a live binding, minting a fresh sentinel every time. the
   // call site is what routes the pattern through the body-extract in the first place
-  ['param sentinel extracted into the body',
-    'function f({ from, ...rest } = globalThis.self.Array) { return from([1]); }\nuse(f());'],
+  ['param sentinel extracted into the body', 'function f({ from, ...rest } = globalThis.self.Array) { return from([1]); }\nuse(f());'],
   ['proxy hops in the rendered guard alternate', 'globalThis.probeHost = { tag: "h", read() { return this.tag; } };\n'
     + 'export const r = String(globalThis.window?.self.window.probeHost.read());\nuse(r);'],
   // the opt-outs the first pass honoured reach the second through its own reprint: every covered
   // node that the reprint separates from the author's directive is led by one of its own
   ['directive over two statements', '// core-js-disable-next-line\nuse(a.at(0)); use(b.flat());\nexport const r = c.includes(0);'],
   ['trailing -line over two statements', 'use(a.at(0)); use(b.flat()); // core-js-disable-line\nexport const r = c.includes(0);'],
-  ['opt-out beside an enabled nested parameter static',
-    'function f({ Array: {\n  from,\n  // core-js-disable-next-line\n  of,\n} } = globalThis) { return [from, of]; } export const r = f();'],
+  [
+    'opt-out beside an enabled nested parameter static',
+    'function f({ Array: {\n  from,\n  // core-js-disable-next-line\n  of,\n} } = globalThis) { return [from, of]; } export const r = f();',
+  ],
   ['directive over two pattern properties', 'const {\n  // core-js-disable-next-line\n  at, flat,\n  includes,\n} = arr;\nexport const r = [at, flat, includes];'],
   ['directive over two object properties', 'const o = {\n  // core-js-disable-next-line\n  k: a.at(0), j: b.flat(),\n  m: c.includes(0),\n};\nexport const r = o;'],
   // the first pass leaves a sole constructor hop raw over its own proxy binding when the opt-out
@@ -225,10 +258,11 @@ const CASES = [
   // a proxy-key sentinel a PRIOR pass printed under a wrapper a spread keeps alive: the pattern
   // binds nothing but the sentinel, and the unconditional hop trigger that consumes the residual
   // without asking the census extracts it as a live binding and mints one more on every pass
-  ['nested iterator sentinel under a spread wrapper',
-    'const { w: { [Symbol.iterator]: it } } = { ...extra, w: globalThis };\nuse(it);'],
-  ['nested iterator sentinel beside a native sibling under a spread wrapper',
-    'const { w: { [Symbol.iterator]: it, plain } } = { ...extra, w: globalThis };\nuse(it, plain);'],
+  ['nested iterator sentinel under a spread wrapper', 'const { w: { [Symbol.iterator]: it } } = { ...extra, w: globalThis };\nuse(it);'],
+  [
+    'nested iterator sentinel beside a native sibling under a spread wrapper',
+    'const { w: { [Symbol.iterator]: it, plain } } = { ...extra, w: globalThis };\nuse(it, plain);',
+  ],
   ['nested proxy-key sentinel under a spread wrapper', 'const { w: { Map: m } } = { ...extra, w: globalThis };\nuse(m);'],
   ['two-level proxy-key sentinel under a spread wrapper', 'const { w: { Array: { from: f } } } = { ...extra, w: globalThis };\nuse(f);'],
   // an identity guard compared through the realm entry - the build carries no safe raw name for an
@@ -258,8 +292,11 @@ for (const importStyle of ['import', 'require']) {
     if (expectedImports) {
       const imports = new Set();
       for (const { groups } of first.matchAll(/["'](?<entry>@core-js\/pure\/[^"']+)["']/gu)) imports.add(groups.entry);
-      check(`pure re-transform retains the exact entries: ${ label } (${ importStyle })`,
-        JSON.stringify([...imports].sort()), JSON.stringify(expectedImports));
+      check(
+        `pure re-transform retains the exact entries: ${ label } (${ importStyle })`,
+        JSON.stringify([...imports].sort()),
+        JSON.stringify(expectedImports),
+      );
     }
   }
 }
@@ -270,7 +307,10 @@ for (const importStyle of ['import', 'require']) for (const source of [
   'Array.prototype.flatMap! ??= shim;',
 ]) {
   const config = {
-    configFile: false, babelrc: false, filename: 'input.ts', parserOpts: { plugins: ['typescript'] },
+    configFile: false,
+    babelrc: false,
+    filename: 'input.ts',
+    parserOpts: { plugins: ['typescript'] },
     plugins: [[babelPlugin, { method: 'usage-pure', version: '4.0', targets: { ie: 11 }, importStyle }]],
   };
   const first = (await transformAsync(source, config)).code;
@@ -289,13 +329,20 @@ for (const [label, source] of [
     + 'const readIterator=require("@core-js/pure/actual/get-iterator-method");\n'
     + 'function read(extra){const{w:{[iteratorKey]:_unused}}={...extra,w:globalThis};return readIterator(globalThis);}module.exports=read;'],
 ]) {
-  const config = { configFile: false, babelrc: false, filename: label === 'require alias' ? 'input.cjs' : 'input.mjs',
-    plugins: [[babelPlugin, { method: 'usage-pure', version: '4.0', targets: { ie: 11 } }]] };
+  const config = {
+    configFile: false,
+    babelrc: false,
+    filename: label === 'require alias' ? 'input.cjs' : 'input.mjs',
+    plugins: [[babelPlugin, { method: 'usage-pure', version: '4.0', targets: { ie: 11 } }]],
+  };
   let output = source;
   for (let pass = 1; pass <= 3; pass++) {
     output = (await transformAsync(output, config)).code;
-    check(`terminal sentinel/${ label }/pass ${ pass }/only the source helper call`,
-      output.matchAll(/\breadIterator\(/gu).toArray().length, 1);
+    check(
+      `terminal sentinel/${ label }/pass ${ pass }/only the source helper call`,
+      output.matchAll(/\breadIterator\(/gu).toArray().length,
+      1,
+    );
     check(`terminal sentinel/${ label }/pass ${ pass }/no fresh sentinel name`, /_unused\d/u.test(output), false);
   }
 }
@@ -307,36 +354,57 @@ for (const [label, kind, expression] of [
   ['yield', 'function*', 'yield readIterator(globalThis);'],
   ['await', 'async function', 'await readIterator(globalThis);'],
 ]) {
-  const config = { configFile: false, babelrc: false, filename: 'input.mjs',
-    plugins: [[babelPlugin, { method: 'usage-pure', version: '4.0', targets: { ie: 11 } }]] };
+  const config = {
+    configFile: false,
+    babelrc: false,
+    filename: 'input.mjs',
+    plugins: [[babelPlugin, { method: 'usage-pure', version: '4.0', targets: { ie: 11 } }]],
+  };
   let output = 'import readIterator from "@core-js/pure/actual/get-iterator-method";\n'
     + `export ${ kind } read(extra){const{w:{[Symbol.iterator]:_unused}}={...extra,w:globalThis};${ expression }}`;
   for (let pass = 1; pass <= 3; pass++) {
     output = (await transformAsync(output, config)).code;
-    check(`expression sentinel/${ label }/pass ${ pass }/only the source helper call`,
-      output.matchAll(/\breadIterator\(/gu).toArray().length, 1);
+    check(
+      `expression sentinel/${ label }/pass ${ pass }/only the source helper call`,
+      output.matchAll(/\breadIterator\(/gu).toArray().length,
+      1,
+    );
     check(`expression sentinel/${ label }/pass ${ pass }/no fresh sentinel name`, /_unused\d/u.test(output), false);
   }
 }
 
 // Exporting a source binding keeps it live beside a factory value or call.
 for (const held of ['dispatch', 'dispatch([])']) for (const entry of ['instance/at', 'array/instance/at']) {
-  const config = { configFile: false, babelrc: false, filename: 'input.mjs',
-    plugins: [[babelPlugin, { method: 'usage-pure', version: '4.0', targets: { ie: 11 } }]] };
+  const config = {
+    configFile: false,
+    babelrc: false,
+    filename: 'input.mjs',
+    plugins: [[babelPlugin, { method: 'usage-pure', version: '4.0', targets: { ie: 11 } }]],
+  };
   let output = `import dispatch from "@core-js/pure/actual/${ entry }";export const{at:_unused}=[];export const held=${ held };`;
   for (let pass = 1; pass <= 3; pass++) {
     output = (await transformAsync(output, config)).code;
-    check(`factory sentinel/${ entry }/${ held }/pass ${ pass }/exported value reads its receiver`,
-      /^export const _unused = [\w$]+\(\[\]\);$/mu.test(output), true);
-    check(`factory sentinel/${ entry }/${ held }/pass ${ pass }/factory binding remains a value`,
-      output.includes(`export const held = ${ held };`), true);
+    check(
+      `factory sentinel/${ entry }/${ held }/pass ${ pass }/exported value reads its receiver`,
+      /^export const _unused = [\w$]+\(\[\]\);$/mu.test(output),
+      true,
+    );
+    check(
+      `factory sentinel/${ entry }/${ held }/pass ${ pass }/factory binding remains a value`,
+      output.includes(`export const held = ${ held };`),
+      true,
+    );
   }
 }
 
 // A ready static import beside the source pattern does not make its exported binding unread.
 {
-  const config = { configFile: false, babelrc: false, filename: 'input.mjs',
-    plugins: [[babelPlugin, { method: 'usage-pure', version: '4.0', targets: { ie: 11 } }]] };
+  const config = {
+    configFile: false,
+    babelrc: false,
+    filename: 'input.mjs',
+    plugins: [[babelPlugin, { method: 'usage-pure', version: '4.0', targets: { ie: 11 } }]],
+  };
   let output = 'import method from "@core-js/pure/actual/array/from";export const{from:_unused}=Array;export const held=method;';
   for (let pass = 1; pass <= 3; pass++) {
     output = (await transformAsync(output, config)).code;
@@ -360,7 +428,10 @@ for (const held of ['dispatch', 'dispatch([])']) for (const entry of ['instance/
   ];
   const flavors = [['actual', 'actual'], ['actual', 'full'], ['full', 'actual'], ['full', 'full']];
   const configurations = flavors.flatMap(([sourceMode, mode]) => [false, true].flatMap(lowered => ['default', 'named'].map(binder => ({
-    sourceMode, mode, lowered, binder,
+    sourceMode,
+    mode,
+    lowered,
+    binder,
   }))));
   for (const { sourceMode, mode, lowered, binder } of configurations) {
     const bodies = hosts.map(([name, kind, expression], i) => `export ${ kind } ${ name }(extra){
@@ -368,7 +439,8 @@ for (const held of ['dispatch', 'dispatch([])']) for (const entry of ['instance/
     const source = `import ${ binder === 'named' ? '{default as iteratorKey}' : 'iteratorKey' } from '@core-js/pure/${ sourceMode }/symbol/iterator';
       import ${ binder === 'named' ? '{default as readIterator}' : 'readIterator' } from '@core-js/pure/${ sourceMode }/get-iterator-method';${ bodies }`;
     const loweringPlugins = lowered ? e2e.plugins.slice(1).map(([name, ...options]) => [
-      requireBabel.resolve(name.replace(/^@babel\/(?!plugin-)/u, '@babel/plugin-')), ...options,
+      requireBabel.resolve(name.replace(/^@babel\/(?!plugin-)/u, '@babel/plugin-')),
+      ...options,
     ]) : [requireBabel.resolve('@babel/plugin-transform-modules-commonjs')];
     const { code } = await transformAsync(source, {
       ...lowered ? e2e : {},

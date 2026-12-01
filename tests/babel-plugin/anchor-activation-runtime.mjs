@@ -24,13 +24,18 @@ let count = 0;
 
 async function transformOutputs(source, options = OPTIONS, parserOpts = {}) {
   const { code: babel } = await transformAsync(source, {
-    configFile: false, babelrc: false, filename: 'input.mjs', parserOpts, plugins: [[babelPlugin, options]],
+    configFile: false,
+    babelrc: false,
+    filename: 'input.mjs',
+    parserOpts,
+    plugins: [[babelPlugin, options]],
   });
   const unplugin = createUnplugin(options).transform(source, 'input.mjs')?.code ?? source;
   const outputs = [['native', source], ['babel', babel], ['unplugin', unplugin]];
   for (const [host, output] of outputs.slice(1)) {
     const { code } = await transformAsync(output, {
-      configFile: false, babelrc: false,
+      configFile: false,
+      babelrc: false,
       plugins: [
         requireBabel.resolve('@babel/plugin-transform-optional-chaining'),
         requireBabel.resolve('@babel/plugin-transform-object-rest-spread'),
@@ -63,9 +68,20 @@ export const effects = [];`);
   await fs.outputFile(promiseProbe, 'export const r = Promise.resolve(17); export const effects = [];');
   check('loader/missed import', await runInWorker(promiseProbe, stripped), 'ERR|ReferenceError');
   for (const shape of [
-    'declaration', 'assignment', 'captured', 'for-init', 'prefix', 'stored', 'guarded', 'rest',
-    'constructor', 'guarded-constructor', 'computed-constructor', 'nested-computed-constructor',
-    'used-constructor', 'used-computed-constructor',
+    'declaration',
+    'assignment',
+    'captured',
+    'for-init',
+    'prefix',
+    'stored',
+    'guarded',
+    'rest',
+    'constructor',
+    'guarded-constructor',
+    'computed-constructor',
+    'nested-computed-constructor',
+    'used-constructor',
+    'used-computed-constructor',
   ]) {
     const constructor = shape.endsWith('constructor');
     const computed = shape.endsWith('computed-constructor');
@@ -110,11 +126,15 @@ ${ constructor ? '' : `Object.defineProperty(realm, 'Array', { configurable: tru
 } });` }
 Object.defineProperty(realm, 'window', { configurable: true, get() { effects.push('window'); return ${ state === 'null' ? 'null' : 'realm' }; } });
 Object.defineProperty(realm, 'self', { configurable: true, get() { ${ used ? '' : "effects.push('self'); " }return realm; } });`;
-      const expectedEffects = [...shape === 'prefix' ? ['prefix'] : [],
+      const expectedEffects = [
+        ...shape === 'prefix' ? ['prefix'] : [],
         ...guarded ? state === 'null' || constructor ? ['window'] : ['window', 'self'] : [],
         ...constructor || state === 'null' ? [] : ['Array', ...state === 'throw' ? [] : [
-          ...state === 'default' ? ['default'] : [], 'unknown', ...shape === 'rest' ? ['extra'] : [],
-        ]]];
+          ...state === 'default' ? ['default'] : [],
+          'unknown',
+          ...shape === 'rest' ? ['extra'] : [],
+        ]],
+      ];
       const expectedValue = state === 'null' ? 'TypeError' : used ? [true, 'function'] : constructor ? 'function' : state === 'throw' ? 'RangeError'
         : [...shape === 'captured' ? [true] : [], state === 'default' ? 31 : 23, ...shape === 'rest' ? [41] : []];
       const expected = `OK|${ JSON.stringify(expectedValue) }|${ JSON.stringify(expectedEffects) }`;
@@ -124,16 +144,33 @@ Object.defineProperty(realm, 'self', { configurable: true, get() { ${ used ? '' 
         const file = path.join(DIR, `case-${ count++ }.mjs`);
         await fs.outputFile(file, prepared);
         check(`${ shape }/${ state }/${ host }/full`, await runInWorker(file, { strip: false }), expected);
-        if (host !== 'native') check(`${ shape }/${ state }/${ host }/stripped`, await runInWorker(file,
-          constructor ? { stripGlobals: ['Promise', 'globalThis', 'Iterator'] } : {}), expected);
+        if (host !== 'native') check(
+          `${ shape }/${ state }/${ host }/stripped`,
+          await runInWorker(
+            file,
+            constructor ? { stripGlobals: ['Promise', 'globalThis', 'Iterator'] } : {},
+          ),
+          expected,
+        );
       }
     }
   }
   // A guarded anchor keeps its stored value through the surviving claim and its siblings.
   // Foreign getters distinguish a receiver replacement from an import-only mismatch.
   for (const shape of [
-    'declaration', 'assignment', 'prefix', 'deep-prefix', 'for-init', 'sibling',
-    'default', 'computed', 'used', 'outer-default', 'used-default', 'chained-store', 'excluded-assignment',
+    'declaration',
+    'assignment',
+    'prefix',
+    'deep-prefix',
+    'for-init',
+    'sibling',
+    'default',
+    'computed',
+    'used',
+    'outer-default',
+    'used-default',
+    'chained-store',
+    'excluded-assignment',
   ]) {
     const pattern = `{ Map: { ${ shape === 'computed' ? '[key]: name' : 'name' }${ shape === 'default'
       ? ' = (effects.push("default"), "fallback")' : shape === 'sibling' ? ', prototype' : '' } }${ shape.endsWith('-default') ? ' = ([1].at(0), fallback())' : '' } }`;
@@ -153,8 +190,11 @@ let saved, other;
 const key = 'name';
 try { ${ body } } catch (error) { r = error.name; } finally { restore(); }`;
     scenarioSource(source);
-    const outputs = await transformOutputs(source, shape === 'excluded-assignment' ? { ...OPTIONS, exclude: ['self', 'map/constructor'] } : OPTIONS,
-      { createParenthesizedExpressions: true });
+    const outputs = await transformOutputs(
+      source,
+      shape === 'excluded-assignment' ? { ...OPTIONS, exclude: ['self', 'map/constructor'] } : OPTIONS,
+      { createParenthesizedExpressions: true },
+    );
     check(`surviving/${ shape }/imports`, [...importSet(outputs[1][1])].sort().join(','), [...importSet(outputs[2][1])].sort().join(','));
     for (const state of ['declaration', 'prefix', 'deep-prefix', 'assignment', 'used', 'outer-default', 'used-default', 'chained-store', 'excluded-assignment'].includes(shape)
       ? ['value', 'null', 'throw'] : ['value']) {
@@ -170,8 +210,12 @@ Object.defineProperty(realm, 'window', { configurable: true, get() {
       const expectedValue = state === 'null' ? 'TypeError' : state === 'throw' ? 'RangeError'
         : [shape === 'default' ? 'fallback' : 'own-name', true, ...shape === 'sibling' || shape === 'chained-store' || used ? [true] : []];
       const expectedEffects = [...shape === 'deep-prefix' ? ['prefix', 'inner'] : shape === 'prefix' ? ['prefix'] : [], 'window', ...state === 'null' ? [] : [
-        'self', 'Map', ...shape.endsWith('-default') ? ['default'] : [], 'name',
-        ...shape === 'default' ? ['default'] : [], ...shape === 'sibling' ? ['Map'] : [],
+        'self',
+        'Map',
+        ...shape.endsWith('-default') ? ['default'] : [],
+        'name',
+        ...shape === 'default' ? ['default'] : [],
+        ...shape === 'sibling' ? ['Map'] : [],
       ]];
       const expected = `OK|${ JSON.stringify(expectedValue) }|${ JSON.stringify(expectedEffects) }`;
       for (const [host, output] of outputs) {
@@ -201,15 +245,35 @@ const result = await import(${ JSON.stringify(pathToFileURL(file).href) }); proc
     ['direct', '{ Promise: { prototype } }', 'globalThis', '[held === globalThis, typeof prototype.then]', []],
     ['proxy', '{ self: { Promise: { prototype } } }', 'globalThis', '[held === globalThis, typeof prototype.then]', []],
     ['computed', '{ [proxyKey]: { [ctorKey]: { prototype } } }', 'globalThis', '[held === globalThis, typeof prototype.then]', []],
-    ['effects', '{ [(effects.push("proxy"), proxyKey)]: { [(effects.push("ctor"), ctorKey)]: { prototype } } }',
-      '(effects.push("init"), globalThis)', '[held === globalThis, typeof prototype.then]', ['init', 'proxy', 'ctor']],
-    ['imported', '{ [proxyKey]: { [(effects.push("ctor"), ctorKey)]: { prototype } } }', 'realm',
-      '[held === globalThis, typeof prototype.then]', ['ctor']],
+    [
+      'effects',
+      '{ [(effects.push("proxy"), proxyKey)]: { [(effects.push("ctor"), ctorKey)]: { prototype } } }',
+      '(effects.push("init"), globalThis)',
+      '[held === globalThis, typeof prototype.then]',
+      ['init', 'proxy', 'ctor'],
+    ],
+    [
+      'imported',
+      '{ [proxyKey]: { [(effects.push("ctor"), ctorKey)]: { prototype } } }',
+      'realm',
+      '[held === globalThis, typeof prototype.then]',
+      ['ctor'],
+    ],
     ['stored', '{ self: { Promise: { prototype } } }', '(saved = globalThis)', '[held === saved, typeof prototype.then]', []],
-    ['sibling', '{ self: { Promise: { prototype } }, Array: { unknown } }', 'globalThis',
-      '[held === globalThis && unknown === undefined, typeof prototype.then]', []],
-    ['default', '{ self: { Promise: { prototype } = (effects.push("default"), {}) } }', 'globalThis',
-      '[held === globalThis, typeof prototype.then]', []],
+    [
+      'sibling',
+      '{ self: { Promise: { prototype } }, Array: { unknown } }',
+      'globalThis',
+      '[held === globalThis && unknown === undefined, typeof prototype.then]',
+      [],
+    ],
+    [
+      'default',
+      '{ self: { Promise: { prototype } = (effects.push("default"), {}) } }',
+      'globalThis',
+      '[held === globalThis, typeof prototype.then]',
+      [],
+    ],
     ['unused-result', '{ globalThis: { Array: { unknown } } }', 'globalThis', 'typeof unknown', []],
   ]) {
     const source = `${ name === 'imported' ? 'import realm from "@core-js/pure/actual/global-this";\nimport proxy from "@core-js/pure/actual/self";\n' : '' }export const effects = [];
@@ -224,10 +288,12 @@ export const r = ${ value };`;
     for (const [host, output] of outputs) {
       const file = path.join(DIR, `case-${ count++ }.mjs`);
       await fs.outputFile(file, output);
-      check(`missing-global/${ name }/${ host }/full`,
-        await runInWorker(file, { strip: false, nativeAlias: host === 'native' }), expected);
-      if (host !== 'native') check(`missing-global/${ name }/${ host }/stripped`,
-        await runInWorker(file, { nativeAlias: false, stripGlobals: ['Promise', 'globalThis', 'Iterator'] }), expected);
+      check(`missing-global/${ name }/${ host }/full`, await runInWorker(file, { strip: false, nativeAlias: host === 'native' }), expected);
+      if (host !== 'native') check(
+        `missing-global/${ name }/${ host }/stripped`,
+        await runInWorker(file, { nativeAlias: false, stripGlobals: ['Promise', 'globalThis', 'Iterator'] }),
+        expected,
+      );
     }
   }
   // Keep this exact no-proxy case before lowering. A post-only transform sees effectful
@@ -259,10 +325,16 @@ QUnit.test('a consumed realm assignment serves nested constructors without nativ
   for (const [host, output] of await transformOutputs(capturedSource, { ...OPTIONS, exclude: [] })) {
     const file = path.join(DIR, `case-${ count++ }.mjs`);
     await fs.outputFile(file, `${ assertionSetup }\n${ output }`);
-    check(`captured-e2e-source/${ host }/full`,
-      await runInWorker(file, { strip: false, nativeAlias: host === 'native' }), 'OK|"passed"|[]');
-    if (host !== 'native') check(`captured-e2e-source/${ host }/stripped`,
-      await runInWorker(file, { nativeAlias: false, stripGlobals: ['Promise', 'globalThis', 'Iterator'] }), 'OK|"passed"|[]');
+    check(
+      `captured-e2e-source/${ host }/full`,
+      await runInWorker(file, { strip: false, nativeAlias: host === 'native' }),
+      'OK|"passed"|[]',
+    );
+    if (host !== 'native') check(
+      `captured-e2e-source/${ host }/stripped`,
+      await runInWorker(file, { nativeAlias: false, stripGlobals: ['Promise', 'globalThis', 'Iterator'] }),
+      'OK|"passed"|[]',
+    );
   }
   // A declined child still receives the realm ponyfill. Native siblings read at their
   // pattern slots, after preceding keys (including a TDZ), rather than during the mirror.
@@ -302,10 +374,12 @@ function unknownKey() { effects.push('key'); ${ shape === 'throwing-key' ? 'thro
     for (const [host, output] of outputs) {
       const file = path.join(DIR, `case-${ count++ }.mjs`);
       await fs.outputFile(file, `${ setup }\n${ output }`);
-      check(`declined/${ shape }/${ host }/full`,
-        await runInWorker(file, { strip: false, nativeAlias: false }), expected);
-      if (host !== 'native') check(`declined/${ shape }/${ host }/stripped`,
-        await runInWorker(file, { nativeAlias: false, stripGlobals: ['globalThis'] }), expected);
+      check(`declined/${ shape }/${ host }/full`, await runInWorker(file, { strip: false, nativeAlias: false }), expected);
+      if (host !== 'native') check(
+        `declined/${ shape }/${ host }/stripped`,
+        await runInWorker(file, { nativeAlias: false, stripGlobals: ['globalThis'] }),
+        expected,
+      );
     }
   }
   // Pure serves the constructor itself, even while a native sibling requires a receiver memo.
@@ -326,8 +400,11 @@ export const r = read();`, 'OK|[7,true,"__undefined__","__undefined__"]|[]'],
       check(`declined/constructor/${ name }/${ host }/import`, importSet(output).has('@core-js/pure/actual/map/constructor'), true);
       const file = path.join(DIR, `case-${ count++ }.mjs`);
       await fs.outputFile(file, `import expectedMap from '@core-js/pure/actual/map/constructor';\n${ output }`);
-      for (const strip of [false, true]) check(`declined/constructor/${ name }/${ host }/${ strip ? 'stripped' : 'full' }`,
-        await runInWorker(file, { strip, nativeAlias: false, stripGlobals: ['globalThis'] }), expected);
+      for (const strip of [false, true]) check(
+        `declined/constructor/${ name }/${ host }/${ strip ? 'stripped' : 'full' }`,
+        await runInWorker(file, { strip, nativeAlias: false, stripGlobals: ['globalThis'] }),
+        expected,
+      );
     }
   }
   // A late residual anchor must not replace this native static with a narrow constructor.
@@ -347,9 +424,11 @@ export const r = withRiggedAliases(() => {
     for (const [host, output] of await transformOutputs(source, { ...OPTIONS, exclude: [] })) {
       const file = path.join(DIR, `case-${ count++ }.mjs`);
       await fs.outputFile(file, output);
-      check(`stored/guarded native static/${ present }/${ host }`,
+      check(
+        `stored/guarded native static/${ present }/${ host }`,
         await runInWorker(file, { strip: false, nativeAlias: false }),
-        present ? 'OK|["function",true]|[]' : 'OK|"TypeError"|[]');
+        present ? 'OK|["function",true]|[]' : 'OK|"TypeError"|[]',
+      );
     }
   }
 } finally {

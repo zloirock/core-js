@@ -33,13 +33,17 @@ try {
       const plan = planNestedKeyedPatternCapture({ pattern: host.left, init: host.right, force: !rest });
       const refs = [];
       const rendered = renderNestedKeyedPatternCapture(plan, {
-        assignment: true, preserveResult, coerceLeaf, embed: hostSlot,
+        assignment: true,
+        preserveResult,
+        coerceLeaf,
+        embed: hostSlot,
         mintRef: () => {
           const name = `memo${ refs.length }`;
           refs.push(name);
           return name;
         },
-        anchorPure: { entry: 'symbol', hintName: 'Symbol' }, injectImport: () => 'SymbolImport',
+        anchorPure: { entry: 'symbol', hintName: 'Symbol' },
+        injectImport: () => 'SymbolImport',
         renderLeaf: coerceLeaf ? () => assignmentExpression('=', identifier('iterator'), identifier('iteratorImport')) : null,
       });
       let code;
@@ -61,14 +65,18 @@ ${ refs.length ? `var ${ refs.join(', ') };` : '' }
 ${ code }
 export const r = [${ preserveResult ? 'result === receiver' : 'true' }, iterator === iteratorImport, ${ rest ? '!("iterator" in rest)' : 'true' }];`;
       const { code: lowered } = await transformAsync(prepared, {
-        configFile: false, babelrc: false,
+        configFile: false,
+        babelrc: false,
         plugins: [requireBabel.resolve('@babel/plugin-transform-object-rest-spread'), requireBabel.resolve('@babel/plugin-transform-destructuring')],
       });
       for (const [mode, output] of [['printed', prepared], ['lowered', lowered]]) {
         const file = path.join(DIR, `case-${ count++ }.mjs`);
         await fs.outputFile(file, output);
-        for (const strip of [false, true]) check(`${ label }/${ mode }/${ strip }`,
-          await runInWorker(file, { strip }), 'OK|[true,true,true]|[]');
+        for (const strip of [false, true]) check(
+          `${ label }/${ mode }/${ strip }`,
+          await runInWorker(file, { strip }),
+          'OK|[true,true,true]|[]',
+        );
       }
     }
   }
@@ -89,14 +97,18 @@ ${ shape === 'export' ? `export ${ declaration }; ${ result }` : `try { ${ body 
 restore();`;
     scenarioSource(source);
     const { code: babel } = await transformAsync(source, {
-      configFile: false, babelrc: false, filename: 'input.mjs', plugins: [[babelPlugin, OPTIONS]],
+      configFile: false,
+      babelrc: false,
+      filename: 'input.mjs',
+      plugins: [[babelPlugin, OPTIONS]],
     });
     const unplugin = createUnplugin(OPTIONS).transform(source, 'input.mjs').code;
     const outputs = [['native', source], ['babel', babel], ['unplugin', unplugin]];
     // Parsing the printed output and lowering its new declarators must keep the same reads.
     for (const [host, output] of outputs.slice(1)) {
       const { code } = await transformAsync(output, {
-        configFile: false, babelrc: false,
+        configFile: false,
+        babelrc: false,
         plugins: [requireBabel.resolve('@babel/plugin-transform-object-rest-spread'), requireBabel.resolve('@babel/plugin-transform-destructuring')],
       });
       outputs.push([`${ host }/lowered`, code]);
@@ -123,10 +135,17 @@ for (const [key, value] of [['from', ${ shape === 'default' ? 'undefined' : '23'
         const actual = await runInWorker(file, { strip: false });
         if (host === 'native') {
           check(`${ shape }/native ran`, actual.startsWith('OK|'), true);
-          const order = shape === 'swapped' ? ['name', 'from'] : ['from', ...shape === 'default' ? ['default'] : [], 'name',
-            ...shape === 'middle' ? ['of'] : shape === 'rest' ? ['extra'] : []];
-          const effects = [...shape === 'multi' ? ['before'] : [], ...throws ? [order[0]] : order,
-            ...shape === 'multi' && !throws ? ['after'] : []];
+          const order = shape === 'swapped' ? ['name', 'from'] : [
+            'from',
+            ...shape === 'default' ? ['default'] : [],
+            'name',
+            ...shape === 'middle' ? ['of'] : shape === 'rest' ? ['extra'] : [],
+          ];
+          const effects = [
+            ...shape === 'multi' ? ['before'] : [],
+            ...throws ? [order[0]] : order,
+            ...shape === 'multi' && !throws ? ['after'] : [],
+          ];
           check(`${ shape }/native effects/${ throws }`, actual.split('|').at(-1), JSON.stringify(effects));
           expected = actual;
         } else {
@@ -159,7 +178,10 @@ catch (error) { r = error.name; }`;
       scenarioSource(source);
       const options = { ...OPTIONS, exclude: [] };
       const { code: babel } = await transformAsync(source, {
-        configFile: false, babelrc: false, filename: 'input.mjs', plugins: [[babelPlugin, options]],
+        configFile: false,
+        babelrc: false,
+        filename: 'input.mjs',
+        plugins: [[babelPlugin, options]],
       });
       const plugin = createUnplugin(options);
       const unplugin = plugin.transform(source, 'input.mjs', 'pre')?.code ?? source;
@@ -205,9 +227,12 @@ try {
     const post = plugin.transform(pre, 'input.mjs', 'post')?.code ?? pre;
     for (const [state, result, trace] of [
       ['foreign', ['function', 4], ['self', 'key', 'Promise', 'other']],
-      ['null', 'TypeError', ['self']], ['undefined', 'TypeError', ['self']],
-      ['throw-self', 'URIError', ['self']], ['throw-key', 'EvalError', ['self', 'key']],
-      ['throw-ctor', 'RangeError', ['self', 'key', 'Promise']], ['absent', ['function', 4], ['key', 'other']],
+      ['null', 'TypeError', ['self']],
+      ['undefined', 'TypeError', ['self']],
+      ['throw-self', 'URIError', ['self']],
+      ['throw-key', 'EvalError', ['self', 'key']],
+      ['throw-ctor', 'RangeError', ['self', 'key', 'Promise']],
+      ['absent', ['function', 4], ['key', 'other']],
     ]) {
       const setup = `const realm = Function("return this")();
 function mark() { effects.push("key"); ${ state === 'throw-key' ? 'throw new EvalError();' : '' } }
@@ -250,7 +275,10 @@ restore();`;
     scenarioSource(source);
     const options = { ...OPTIONS, exclude: [] };
     const { code: babel } = await transformAsync(source, {
-      configFile: false, babelrc: false, filename: 'input.mjs', plugins: [[babelPlugin, options]],
+      configFile: false,
+      babelrc: false,
+      filename: 'input.mjs',
+      plugins: [[babelPlugin, options]],
     });
     const plugin = createUnplugin(options);
     const unplugin = plugin.transform(source, 'input.mjs', 'pre')?.code ?? source;
@@ -260,7 +288,8 @@ restore();`;
       check(`live-pattern/${ shape }/${ host }/from import`, output.includes('/array/from'), true);
       if (shape === 'split-default') check(`live-pattern/${ shape }/${ host }/live default import`, output.includes('/array/of'), true);
       const { code } = await transformAsync(output, {
-        configFile: false, babelrc: false,
+        configFile: false,
+        babelrc: false,
         plugins: [requireBabel.resolve('@babel/plugin-transform-object-rest-spread'), requireBabel.resolve('@babel/plugin-transform-destructuring')],
       });
       outputs.push([`${ host }/lowered`, code]);
@@ -296,12 +325,10 @@ function restore() { for (const [key, descriptor] of saved) {
     ['this-prefix', `let from, x;
 try { ({ x, Array: { from } } = (effects.push("prefix"), this)); }
 catch (error) { effects.push(error.name); }
-export const r = [typeof from, typeof x];`,
-    'OK|["undefined","undefined"]|["prefix","TypeError"]'],
+export const r = [typeof from, typeof x];`, 'OK|["undefined","undefined"]|["prefix","TypeError"]'],
     ['call-prefix', `let from, x;
 ({ from, x } = (effects.push("prefix"), (() => Array)()));
-export const r = [typeof from, typeof x];`,
-    'OK|["function","undefined"]|["prefix"]'],
+export const r = [typeof from, typeof x];`, 'OK|["function","undefined"]|["prefix"]'],
     ['overwrite-inner-sibling', `const rows = [3, 7];
 const holder = { get rows() { effects.push("get"); return rows; } };
 let method, kept;
@@ -312,16 +339,21 @@ const holder = { get rows() { effects.push("get"); return rows; } };
 let method, kept;
 ({ y: { at: method }, kept } = { y: holder.rows, kept: 1 });
 export const r = [method.call(rows, -1), kept];`, 'OK|[7,1]|["get"]'],
-    ['overwrite-rest-sibling', `const rows = [3, 7];
+    [
+      'overwrite-rest-sibling',
+      `const rows = [3, 7];
 const holder = { get rows() { effects.push("get"); return rows; } };
 let method, rest;
 ({ y: { at: method, ...rest } } = { y: holder.rows });
 export let r;
 try { r = [method.call(rows, -1), rest[0]]; }
-catch (error) { r = [error.name, rest[0]]; }`, 'OK|[7,3]|["get"]', undefined,
-    // An instance beside rest stays native: absence of at is observable after the
-    // getter and rest copy, just as it is for a native read in the stripped realm.
-    'OK|["TypeError",3]|["get"]'],
+catch (error) { r = [error.name, rest[0]]; }`,
+      'OK|[7,3]|["get"]',
+      undefined,
+      // An instance beside rest stays native: absence of at is observable after the
+      // getter and rest copy, just as it is for a native read in the stripped realm.
+      'OK|["TypeError",3]|["get"]',
+    ],
     ['retained-array-head', `function key() { effects.push("key"); return "unknown"; }
 function f([{ from, [(key(), "unknown")]: x } = Array]) {
   effects.push("body");
@@ -345,13 +377,18 @@ catch (error) { r = error.name; }`, 'OK|"RangeError"|["get"]', 'throw new RangeE
     scenarioSource(source);
     const options = { method: 'usage-pure', version: '4.0', targets: { ie: 11 } };
     const { code: babel } = await transformAsync(source, {
-      configFile: false, babelrc: false, filename: 'input.mjs', plugins: [[babelPlugin, options]],
+      configFile: false,
+      babelrc: false,
+      filename: 'input.mjs',
+      plugins: [[babelPlugin, options]],
     });
     const unplugin = createUnplugin(options).transform(source, 'input.mjs').code;
     const outputs = [['native', source], ['babel', babel], ['unplugin', unplugin]];
     for (const [host, output] of outputs.slice(1)) {
       const { code } = await transformAsync(output, {
-        configFile: false, babelrc: false, plugins: [requireBabel.resolve('@babel/plugin-transform-destructuring')],
+        configFile: false,
+        babelrc: false,
+        plugins: [requireBabel.resolve('@babel/plugin-transform-destructuring')],
       });
       outputs.push([`${ host }/lowered`, code]);
     }

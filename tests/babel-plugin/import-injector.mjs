@@ -72,12 +72,12 @@ function ordering(lines) {
   const lines = code.split('\n');
   const { lastImport, firstVar } = ordering(lines);
   const varLine = lines.find(line => /^\s*var\b/.test(line)) ?? '';
-  checkTruthy('reorderRefsAfterImports/import precedes shared ref+helper var',
-    lastImport !== -1 && firstVar !== -1 && lastImport < firstVar);
-  checkTruthy('reorderRefsAfterImports/our _ref survives the migration',
-    varLine.includes('_ref'));
-  checkTruthy('reorderRefsAfterImports/sibling _helperVar survives the migration',
-    varLine.includes('_helperVar'));
+  checkTruthy(
+    'reorderRefsAfterImports/import precedes shared ref+helper var',
+    lastImport !== -1 && firstVar !== -1 && lastImport < firstVar,
+  );
+  checkTruthy('reorderRefsAfterImports/our _ref survives the migration', varLine.includes('_ref'));
+  checkTruthy('reorderRefsAfterImports/sibling _helperVar survives the migration', varLine.includes('_helperVar'));
 }
 
 // Membership in a growing list of memo declarators must not be scanned once per
@@ -91,9 +91,13 @@ for (const count of [32, 64]) for (const split of [false, true]) {
     return includes.call(this, value, ...rest);
   // eslint-disable-next-line node/no-sync -- restore Array.prototype before another test runs
   }, () => transformSync(source, {
-    configFile: false, babelrc: false, ast: true,
-    plugins: [...split ? [makeSiblingScopePush(['_helperVar'], { _helperVar: 42 })] : [],
-      ['@core-js', { method: 'usage-pure', version: '4.0', targets: { ie: 11 } }]],
+    configFile: false,
+    babelrc: false,
+    ast: true,
+    plugins: [
+      ...split ? [makeSiblingScopePush(['_helperVar'], { _helperVar: 42 })] : [],
+      ['@core-js', { method: 'usage-pure', version: '4.0', targets: { ie: 11 } }],
+    ],
   }));
   const declarations = ast.program.body.filter(node => node.type === 'VariableDeclaration').flatMap(node => node.declarations);
   check(`memo group/${ count }/split ${ split }/all memos`, declarations.filter(node => /^_ref\d*$/u.test(node.id.name)).length, count);
@@ -104,15 +108,18 @@ for (const count of [32, 64]) for (const split of [false, true]) {
 // at least one is our ref, so the whole node migrates - all foreign helpers ride along past
 // the import (the relaxed predicate is `every initless && some ref`, not exactly-one-foreign)
 {
-  const code = await transform("const x = getItems().includes('y');\nconst TRIGGER = 1;",
-    { siblingNames: ['_helperA', '_helperB'] });
+  const code = await transform("const x = getItems().includes('y');\nconst TRIGGER = 1;", { siblingNames: ['_helperA', '_helperB'] });
   const lines = code.split('\n');
   const { lastImport, firstVar } = ordering(lines);
   const varLine = lines.find(line => /^\s*var\b/.test(line)) ?? '';
-  checkTruthy('reorderRefsAfterImports/import precedes multi-helper shared var',
-    lastImport !== -1 && firstVar !== -1 && lastImport < firstVar);
-  checkTruthy('reorderRefsAfterImports/both foreign helpers survive the migration',
-    varLine.includes('_helperA') && varLine.includes('_helperB'));
+  checkTruthy(
+    'reorderRefsAfterImports/import precedes multi-helper shared var',
+    lastImport !== -1 && firstVar !== -1 && lastImport < firstVar,
+  );
+  checkTruthy(
+    'reorderRefsAfterImports/both foreign helpers survive the migration',
+    varLine.includes('_helperA') && varLine.includes('_helperB'),
+  );
 }
 
 // SPLIT case: a sibling scope.push WITH an init merges into our `_ref` node, so the shared
@@ -122,31 +129,28 @@ for (const count of [32, 64]) for (const split of [false, true]) {
 // below the import, the init-bearing `_helperVar = 42` stays in its node (its `_blockHoist` is the
 // sibling's concern). assert our ref ends up after the import header and the init is preserved
 {
-  const code = await transform("const x = getItems().includes('y');\nconst TRIGGER = 1;",
-    { siblingInit: { _helperVar: 42 } });
+  const code = await transform("const x = getItems().includes('y');\nconst TRIGGER = 1;", { siblingInit: { _helperVar: 42 } });
   const lines = code.split('\n');
   const lastImport = lines.reduce((acc, line, i) => /^\s*import\b/.test(line) ? i : acc, -1);
   const refIdx = lines.findIndex(line => /^\s*var _ref\b/.test(line));
-  checkTruthy('reorderRefsAfterImports/split: our _ref migrates below the import',
-    lastImport !== -1 && refIdx > lastImport);
-  checkTruthy('reorderRefsAfterImports/split: sibling init-bearing declarator preserved',
-    /_helperVar\s*=\s*42/.test(code));
+  checkTruthy('reorderRefsAfterImports/split: our _ref migrates below the import', lastImport !== -1 && refIdx > lastImport);
+  checkTruthy('reorderRefsAfterImports/split: sibling init-bearing declarator preserved', /_helperVar\s*=\s*42/.test(code));
 }
 
 // SPLIT with MULTIPLE refs: two memoize sites allocate `_ref` + `_ref2`, both merged into the
 // init-bearing shared node. the split must pull BOTH initless refs into the migrated node below the
 // import while leaving the init-bearing `_helperVar = 42` behind - exercises the multi-ref pull filter
 {
-  const code = await transform("const x = getItems().includes('y');\nconst z = getOther().at(0);",
-    { siblingInit: { _helperVar: 42 } });
+  const code = await transform("const x = getItems().includes('y');\nconst z = getOther().at(0);", { siblingInit: { _helperVar: 42 } });
   const lines = code.split('\n');
   const lastImport = lines.reduce((acc, line, i) => /^\s*import\b/.test(line) ? i : acc, -1);
   const refLineIdx = lines.findIndex(line => /^\s*var _ref\b/.test(line));
   const refLine = lines[refLineIdx] ?? '';
-  checkTruthy('reorderRefsAfterImports/split-multi: both refs migrate below the import',
-    lastImport !== -1 && refLineIdx > lastImport && refLine.includes('_ref') && refLine.includes('_ref2'));
-  checkTruthy('reorderRefsAfterImports/split-multi: init-bearing declarator preserved',
-    /_helperVar\s*=\s*42/.test(code));
+  checkTruthy(
+    'reorderRefsAfterImports/split-multi: both refs migrate below the import',
+    lastImport !== -1 && refLineIdx > lastImport && refLine.includes('_ref') && refLine.includes('_ref2'),
+  );
+  checkTruthy('reorderRefsAfterImports/split-multi: init-bearing declarator preserved', /_helperVar\s*=\s*42/.test(code));
 }
 
 // control without the sibling: the pure-ref `var _ref;` node still lands after the import
@@ -154,8 +158,10 @@ for (const count of [32, 64]) for (const split of [false, true]) {
 {
   const code = await transform("const x = getItems().includes('y');", { siblingNames: [] });
   const { lastImport, firstVar } = ordering(code.split('\n'));
-  checkTruthy('reorderRefsAfterImports/pure-ref node still lands after import',
-    lastImport !== -1 && (firstVar === -1 || lastImport < firstVar));
+  checkTruthy(
+    'reorderRefsAfterImports/pure-ref node still lands after import',
+    lastImport !== -1 && (firstVar === -1 || lastImport < firstVar),
+  );
 }
 
 // A scope-pushed trailing ref may become a var, while an argument-fed capture keeps
@@ -178,24 +184,34 @@ for (const clone of [false, true]) {
           pushedFunction.node.body.body.at(-1).argument = t.assignmentExpression('=', t.cloneNode(pushedRef), t.numericLiteral(7));
           const capturedRef = injector.generateLocalRef(programPath.scope);
           capturedName = capturedRef.name;
-          const capturedCall = estreeToBabel(renderMemoActivation(hostSlot(t.cloneNode(capturedRef)), [capturedName],
-            [hostSlot(t.numericLiteral(9))]));
+          const capturedCall = estreeToBabel(renderMemoActivation(
+            hostSlot(t.cloneNode(capturedRef)),
+            [capturedName],
+            [hostSlot(t.numericLiteral(9))],
+          ));
           if (clone) pushedCall.replaceWith(t.cloneNode(pushedCall.node, true));
-          programPath.pushContainer('body', t.expressionStatement(t.assignmentExpression('=',
+          programPath.pushContainer('body', t.expressionStatement(t.assignmentExpression(
+            '=',
             t.memberExpression(t.identifier('module'), t.identifier('exports')),
-            clone ? t.cloneNode(capturedCall, true) : capturedCall)));
+            clone ? t.cloneNode(capturedCall, true) : capturedCall,
+          )));
           injector.normalizeArrowRefParams();
         },
       },
     })],
   });
   const capturedFunction = findNode(ast, node => node.type === 'ArrowFunctionExpression');
-  check(`normalizeArrowRefParams/argument-fed capture keeps its parameter/clone=${ clone }`,
-    capturedFunction.params[0]?.name, capturedName);
+  check(
+    `normalizeArrowRefParams/argument-fed capture keeps its parameter/clone=${ clone }`,
+    capturedFunction.params[0]?.name,
+    capturedName,
+  );
   const pushedFunction = findNode(ast, node => node.type === 'FunctionExpression');
   check(`normalizeArrowRefParams/scope-pushed ref leaves the parameter list/clone=${ clone }`, pushedFunction.params.length, 0);
-  checkTruthy(`normalizeArrowRefParams/scope-pushed ref owns a body var/clone=${ clone }`,
-    !!findNode(pushedFunction.body, node => node.type === 'VariableDeclarator' && node.id.name === pushedName));
+  checkTruthy(
+    `normalizeArrowRefParams/scope-pushed ref owns a body var/clone=${ clone }`,
+    !!findNode(pushedFunction.body, node => node.type === 'VariableDeclarator' && node.id.name === pushedName),
+  );
   const module = { exports: null };
   runInNewContext(code, { module });
   check(`normalizeArrowRefParams/argument-fed capture retains its value/clone=${ clone }`, module.exports, 9);
@@ -215,17 +231,24 @@ for (const iife of [false, true]) {
   });
   const constructor = findNode(ast, node => node.type === 'ClassMethod' && node.kind === 'constructor');
   const activation = constructor.params[0].parameter.right;
-  checkTruthy(`generateDeclaredRef/param-property default owns a lexical activation/iife=${ iife }`,
-    activation.type === 'CallExpression' && activation.callee.type === 'ArrowFunctionExpression');
+  checkTruthy(
+    `generateDeclaredRef/param-property default owns a lexical activation/iife=${ iife }`,
+    activation.type === 'CallExpression' && activation.callee.type === 'ArrowFunctionExpression',
+  );
   const { body } = activation.callee;
-  check('generateDeclaredRef/param-property default ref declared inside its activation',
-    body.body[0].declarations[0].id.name, '_ref');
-  checkTruthy('generateDeclaredRef/param-property default uses its local ref',
-    findNode(body.body[1], node => node.type === 'Identifier' && node.name === '_ref'));
-  checkTruthy('generateDeclaredRef/param-property default has no outer live ref',
-    !findNode(ast.program, node => node.type === 'VariableDeclarator' && node.id.name === '_ref' && node !== body.body[0].declarations[0]));
-  checkTruthy('generateDeclaredRef/param-property default ref absent from constructor body',
-    !findNode(constructor.body, node => node.type === 'VariableDeclarator' && node.id.name === '_ref'));
+  check('generateDeclaredRef/param-property default ref declared inside its activation', body.body[0].declarations[0].id.name, '_ref');
+  checkTruthy(
+    'generateDeclaredRef/param-property default uses its local ref',
+    findNode(body.body[1], node => node.type === 'Identifier' && node.name === '_ref'),
+  );
+  checkTruthy(
+    'generateDeclaredRef/param-property default has no outer live ref',
+    !findNode(ast.program, node => node.type === 'VariableDeclarator' && node.id.name === '_ref' && node !== body.body[0].declarations[0]),
+  );
+  checkTruthy(
+    'generateDeclaredRef/param-property default ref absent from constructor body',
+    !findNode(constructor.body, node => node.type === 'VariableDeclarator' && node.id.name === '_ref'),
+  );
 }
 
 // Two defaults own independent frames: each returned expression reads only the ref it declares.
@@ -241,8 +264,10 @@ for (const iife of [false, true]) {
   const declarations = new Set();
   for (const [index, parameter] of constructor.params.entries()) {
     const activation = parameter.parameter.right;
-    checkTruthy(`generateDeclaredRef/parameter ${ index }: owns a lexical activation`,
-      activation.type === 'CallExpression' && activation.callee.type === 'ArrowFunctionExpression');
+    checkTruthy(
+      `generateDeclaredRef/parameter ${ index }: owns a lexical activation`,
+      activation.type === 'CallExpression' && activation.callee.type === 'ArrowFunctionExpression',
+    );
     const [declaration, returned] = activation.callee.body.body;
     const [ref] = declaration.declarations;
     declarations.add(ref);
@@ -251,10 +276,14 @@ for (const iife of [false, true]) {
     t.traverseFast(returned, node => { if (node.type === 'Identifier' && /^_ref\d*$/.test(node.name)) references.add(node.name); });
     check(`generateDeclaredRef/parameter ${ index }: returned expression reads only its own ref`, [...references].join(','), ref.id.name);
   }
-  checkTruthy('generateDeclaredRef/multiple param-property refs have no outer live declaration',
-    !findNode(ast.program, node => node.type === 'VariableDeclarator' && /^_ref\d*$/.test(node.id.name) && !declarations.has(node)));
-  checkTruthy('generateDeclaredRef/multiple param-property refs absent from constructor body',
-    !findNode(constructor.body, node => node.type === 'VariableDeclarator' && /^_ref\d*$/.test(node.id.name)));
+  checkTruthy(
+    'generateDeclaredRef/multiple param-property refs have no outer live declaration',
+    !findNode(ast.program, node => node.type === 'VariableDeclarator' && /^_ref\d*$/.test(node.id.name) && !declarations.has(node)),
+  );
+  checkTruthy(
+    'generateDeclaredRef/multiple param-property refs absent from constructor body',
+    !findNode(constructor.body, node => node.type === 'VariableDeclarator' && /^_ref\d*$/.test(node.id.name)),
+  );
 }
 
 // An immutable receiver needs no memo; localization must not wrap a default with no live refs.
@@ -267,10 +296,14 @@ for (const iife of [false, true]) {
     plugins: [['@core-js', { method: 'usage-pure', version: '4.0', targets: { ie: 11 } }]],
   });
   const constructor = findNode(ast, node => node.type === 'ClassMethod' && node.kind === 'constructor');
-  checkTruthy('generateDeclaredRef/immutable parameter receiver keeps its default expression',
-    !findNode(constructor.params[0], node => node.type === 'ArrowFunctionExpression'));
-  checkTruthy('generateDeclaredRef/immutable parameter receiver allocates no ref',
-    !findNode(ast.program, node => node.type === 'VariableDeclarator' && /^_ref\d*$/.test(node.id.name)));
+  checkTruthy(
+    'generateDeclaredRef/immutable parameter receiver keeps its default expression',
+    !findNode(constructor.params[0], node => node.type === 'ArrowFunctionExpression'),
+  );
+  checkTruthy(
+    'generateDeclaredRef/immutable parameter receiver allocates no ref',
+    !findNode(ast.program, node => node.type === 'VariableDeclarator' && /^_ref\d*$/.test(node.id.name)),
+  );
 }
 
 // --- pruneUnusedRefs: a receiver memo the emission ORPHANED (every reader re-spelled the receiver)
@@ -366,12 +399,18 @@ for (const siblingChange of [null, 'statement', 'directive', 'clone', 'parameter
     ],
   });
   const defaultValue = ast.program.body[0].params[0].right;
-  checkTruthy(`pruneUnusedRefs/dead activation ${ siblingChange ?? 'unwrapped' }`,
-    siblingChange ? defaultValue.callee.body.type === 'BlockStatement' : defaultValue.callee.body.type === 'StringLiteral');
-  checkTruthy(`pruneUnusedRefs/source arrow survives ${ siblingChange }`,
-    findNode(defaultValue, node => node.type === 'ArrowFunctionExpression' && node.body.type === 'StringLiteral'));
-  checkTruthy(`pruneUnusedRefs/dead activation ref removed ${ siblingChange }`,
-    !findNode(defaultValue, node => node.type === 'VariableDeclarator'));
+  checkTruthy(
+    `pruneUnusedRefs/dead activation ${ siblingChange ?? 'unwrapped' }`,
+    siblingChange ? defaultValue.callee.body.type === 'BlockStatement' : defaultValue.callee.body.type === 'StringLiteral',
+  );
+  checkTruthy(
+    `pruneUnusedRefs/source arrow survives ${ siblingChange }`,
+    findNode(defaultValue, node => node.type === 'ArrowFunctionExpression' && node.body.type === 'StringLiteral'),
+  );
+  checkTruthy(
+    `pruneUnusedRefs/dead activation ref removed ${ siblingChange }`,
+    !findNode(defaultValue, node => node.type === 'VariableDeclarator'),
+  );
   let effects = 0;
   check(`pruneUnusedRefs/returned value ${ siblingChange }`, runInNewContext(code, { effect() { effects++; } }), 'held');
   check(`pruneUnusedRefs/sibling effect count ${ siblingChange }`, effects, Number(siblingChange === 'statement'));
@@ -515,10 +554,18 @@ for (const [label, source, memberSnapshot = false] of [
 // A nested slot capture is already stable; later claims reuse it without copying the generated ref.
 for (const [label, host, pattern, value] of [
   ['if', 'if (true)', 'other: { q }, at, includes', '[q, at.call([n], 0), includes.call([n], n)]'],
-  ['while', 'while (count++ < 1)', 'more: { q }, flat, fill, find',
-    '[q, flat.call([n, [n + 1]])[1], fill.call([0], n)[0], find.call([n], () => true)]'],
-  ['for', 'for (let i = 0; i < 1; i++)', 'last: { q }, findLast = null, keys',
-    '[q, findLast.call([n], () => true), keys.call([n]).next().value]'],
+  [
+    'while',
+    'while (count++ < 1)',
+    'more: { q }, flat, fill, find',
+    '[q, flat.call([n, [n + 1]])[1], fill.call([0], n)[0], find.call([n], () => true)]',
+  ],
+  [
+    'for',
+    'for (let i = 0; i < 1; i++)',
+    'last: { q }, findLast = null, keys',
+    '[q, findLast.call([n], () => true), keys.call([n]).next().value]',
+  ],
 ]) {
   const source = `const trace = [];
 function run(n) {
@@ -565,10 +612,12 @@ module.exports = [run(4), run(9), trace];`;
     + "return { get flat() { trace.push('flat'); return selected; } }; } });";
   for (const [leg, program] of [['native', source], ['transformed', code]]) {
     const module = { exports: null };
-    runInNewContext(`${ setup }\n${ program }\nmodule.exports.push(trace);`,
-      { module, require: requireBabel });
-    check(`ordered assignment/${ leg }/both claims and one receiver read`, JSON.stringify(module.exports),
-      JSON.stringify([true, [3, 4], ['arr', 'flat']]));
+    runInNewContext(`${ setup }\n${ program }\nmodule.exports.push(trace);`, { module, require: requireBabel });
+    check(
+      `ordered assignment/${ leg }/both claims and one receiver read`,
+      JSON.stringify(module.exports),
+      JSON.stringify([true, [3, 4], ['arr', 'flat']]),
+    );
   }
   check('ordered assignment/no extra receiver capture', code.match(/_ref\d*\s*=/gu)?.length ?? 0, 0);
   check('ordered assignment/both dispatches survive', code.match(/_flatMaybeArray\(/gu)?.length, 2);
@@ -576,17 +625,39 @@ module.exports = [run(4), run(9), trace];`;
 
 // Delayed literal slots must preserve global reads, early throws and native defaults.
 for (const [label, source, expectedTrace, expectedValue, expectedError = null] of [
-  ['free sibling', 'let m, n; ({ y: { flat: m }, z: { flat: n } } = { y: arr, z: other }); module.exports = [m === selected, n === selectedOther];',
-    ['arr', 'other', 'arr.flat', 'other.flat'], [true, true]],
-  ['earlier claimed sibling', 'const a2 = other; let m, n; ({ z: { flat: n }, y: { flat: m } } = { y: arr, z: a2 }); module.exports = [m === selected, n === selectedOther];',
-    ['other', 'arr', 'other.flat', 'arr.flat'], [true, true]],
-  ['later lexical initializer', 'let m, n; ({ y: { flat: m }, z: { flat: n } } = { y: arr, z: a2 }); const a2 = [];',
-    ['arr'], null, 'ReferenceError'],
-  ['sibling default', 'let m, n; ({ y: { flat: m }, z: n = fallback() } = { y: arr, z: void 0 }); module.exports = [m === selected, n];',
-    ['arr', 'arr.flat', 'default'], [true, 'fallback']],
-  ['this before super', 'class Base {} class Derived extends Base { constructor() { const a2 = other; let m, n; '
+  [
+    'free sibling',
+    'let m, n; ({ y: { flat: m }, z: { flat: n } } = { y: arr, z: other }); module.exports = [m === selected, n === selectedOther];',
+    ['arr', 'other', 'arr.flat', 'other.flat'],
+    [true, true],
+  ],
+  [
+    'earlier claimed sibling',
+    'const a2 = other; let m, n; ({ z: { flat: n }, y: { flat: m } } = { y: arr, z: a2 }); module.exports = [m === selected, n === selectedOther];',
+    ['other', 'arr', 'other.flat', 'arr.flat'],
+    [true, true],
+  ],
+  [
+    'later lexical initializer',
+    'let m, n; ({ y: { flat: m }, z: { flat: n } } = { y: arr, z: a2 }); const a2 = [];',
+    ['arr'],
+    null,
+    'ReferenceError',
+  ],
+  [
+    'sibling default',
+    'let m, n; ({ y: { flat: m }, z: n = fallback() } = { y: arr, z: void 0 }); module.exports = [m === selected, n];',
+    ['arr', 'arr.flat', 'default'],
+    [true, 'fallback'],
+  ],
+  [
+    'this before super',
+    'class Base {} class Derived extends Base { constructor() { const a2 = other; let m, n; '
     + '({ y: { flat: m }, z: n } = { y: a2, z: this }); super(); } } new Derived();',
-  ['other'], null, 'ReferenceError'],
+    ['other'],
+    null,
+    'ReferenceError',
+  ],
 ]) {
   const { code } = await transformAsync(source, {
     configFile: false,
@@ -604,7 +675,11 @@ for (const [label, source, expectedTrace, expectedValue, expectedError = null] o
     let error = null;
     try {
       runInNewContext(`${ setup }\n${ program }`, {
-        module, trace, selected: () => 1, selectedOther: () => 2, require: requireBabel,
+        module,
+        trace,
+        selected: () => 1,
+        selectedOther: () => 2,
+        require: requireBabel,
       });
     } catch (error_) {
       error = error_.name;
@@ -703,8 +778,7 @@ for (const collision of [false, true]) for (const [kind, pattern] of [
     let from, rest; (${ pattern });`, { siblingNames: [] });
   const { lastImport, firstVar } = ordering(code.split('\n'));
   const label = `rest declaration/${ kind }/${ collision }`;
-  checkTruthy(`${ label }/after imports`,
-    lastImport !== -1 && firstVar !== -1 && lastImport < firstVar);
+  checkTruthy(`${ label }/after imports`, lastImport !== -1 && firstVar !== -1 && lastImport < firstVar);
   if (kind === 'nested') {
     const ref = /var (?<ref>_ref\d*);/.exec(code)?.groups.ref;
     checkTruthy(`${ label }/method assigned before copy`, ref && code.includes(`...(${ ref } = [from = _Array$from])[0]`));
@@ -713,8 +787,7 @@ for (const collision of [false, true]) for (const [kind, pattern] of [
     const unused = /var (?<unused>_unused\d*);/.exec(code)?.groups.unused;
     checkTruthy(`${ label }/declared exclusion survives`, unused && code.includes(`from: ${ unused },`));
   }
-  if (collision) checkTruthy(`${ label }/source initializers survive`,
-    code.includes('var _unused = 7;') && code.includes('var _ref = 8;'));
+  if (collision) checkTruthy(`${ label }/source initializers survive`, code.includes('var _unused = 7;') && code.includes('var _ref = 8;'));
 }
 
 // A mirrored receiver still owes its native assignments and nested computed-key effects.
@@ -831,7 +904,8 @@ await transformAsync('', {
 for (const importStyle of ['import', 'require']) for (const shape of ['dead', 'live', 'effect', 'neighbour', 'user']) {
   const label = `memo import liveness/${ importStyle }/${ shape }`;
   const { code } = await transformAsync(`var untouched = 7; var MEMO = 0; ${ shape === 'live' ? 'use(MEMO);' : '' }`, {
-    configFile: false, babelrc: false,
+    configFile: false,
+    babelrc: false,
     plugins: [() => ({ visitor: { Program(programPath) {
       const injector = new ImportInjector({ t, programPath, pkg: '@core-js/pure', mode: 'actual', importStyle });
       const pure = injector.addPureImport('map/constructor', 'Map');

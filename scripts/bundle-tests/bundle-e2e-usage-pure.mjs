@@ -23,8 +23,12 @@ await Promise.all([
 // parse each with an ES5 parser so the class fails right here instead of in a karma run
 // nobody has an IE11 for
 const { parse } = await import('acorn');
-for (const bundle of ['e2e-usage-pure-babel', 'e2e-usage-pure-unplugin-pre',
-  'e2e-usage-pure-unplugin-pre-post', 'e2e-usage-pure-unplugin-post']) {
+for (const bundle of [
+  'e2e-usage-pure-babel',
+  'e2e-usage-pure-unplugin-pre',
+  'e2e-usage-pure-unplugin-pre-post',
+  'e2e-usage-pure-unplugin-post',
+]) {
   const source = await fs.readFile(`../../tests/bundles/${ bundle }.js`, 'utf8');
   try {
     parse(source, { ecmaVersion: 5 });

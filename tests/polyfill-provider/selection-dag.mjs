@@ -2,7 +2,11 @@
 import { resolveKey, isSymbolSourcedKey } from '../../packages/core-js-polyfill-provider/detect-usage/resolve.js';
 import { walkStaticReceiverChain } from '../../packages/core-js-polyfill-provider/detect-usage/destructure.js';
 import {
-  canonAnswerTable, canonQuestionScope, collectFileCensus, withCanonQuestion, withReentrantQuestion,
+  canonAnswerTable,
+  canonQuestionScope,
+  collectFileCensus,
+  withCanonQuestion,
+  withReentrantQuestion,
 } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
 import { mutationShapesReducer } from '../../packages/core-js-polyfill-provider/detect-usage/mutations.js';
 import { createBabelAdapter } from '../../packages/core-js-babel-plugin/internals/detect-usage.js';
@@ -59,7 +63,8 @@ for (const parser of adapters) for (const writes of [1, 2]) for (const size of [
   const tree = parser.parseAndScope(lines.join('\n'));
   const census = collectFileCensus(tree.node, [mutationShapesReducer()]);
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
-    method: 'usage-global', resolvePure,
+    method: 'usage-global',
+    resolvePure,
     getWrittenContainerSlots: () => census.writtenContainerSlots,
     getContainerSlotIndex: () => census.containerSlotIndex,
   });
@@ -67,7 +72,12 @@ for (const parser of adapters) for (const writes of [1, 2]) for (const size of [
   const question = canonQuestionScope();
   const unionSink = [];
   const answer = withCanonQuestion(() => walkStaticReceiverChain({
-    receiverNode: path.node.init, walkPath: [], scope: path.scope, path, adapter, unionSink,
+    receiverNode: path.node.init,
+    walkPath: [],
+    scope: path.scope,
+    path,
+    adapter,
+    unionSink,
   }), question);
   const label = `${ parser.name }/written chain/${ writes }/${ size }`;
   const direct = writes === 1 && size < 32;
@@ -93,9 +103,17 @@ for (const parser of adapters) for (const shape of ['key', 'alias', 'slot']) for
   const adapter = makeAdapter(parser, shape === 'slot' ? 'usage-global' : 'usage-pure');
   const unionSink = [];
   const answer = withCanonQuestion(() => shape === 'key' ? resolveKey({
-    node: path.node.init.property, computed: true, scope: path.scope, path, adapter,
+    node: path.node.init.property,
+    computed: true,
+    scope: path.scope,
+    path,
+    adapter,
   }) : walkStaticReceiverChain({
-    receiverNode: path.node.init.object, walkPath: [], scope: path.scope, path, adapter,
+    receiverNode: path.node.init.object,
+    walkPath: [],
+    scope: path.scope,
+    path,
+    adapter,
     unionSink: shape === 'slot' ? unionSink : null,
   }));
   const label = `${ parser.name }/${ shape }/${ size }`;
@@ -122,8 +140,12 @@ for (const parser of adapters) for (const size of [4, 8, 12, 16]) {
   }
   const selectionSink = [];
   const answer = withCanonQuestion(() => walkStaticReceiverChain({
-    receiverNode: path.node.init.callee.object, walkPath: [], scope: path.scope, path,
-    adapter: makeAdapter(parser, 'usage-pure'), selectionSink,
+    receiverNode: path.node.init.callee.object,
+    walkPath: [],
+    scope: path.scope,
+    path,
+    adapter: makeAdapter(parser, 'usage-pure'),
+    selectionSink,
   }));
   const label = `${ parser.name }/cyclic returns/${ size }`;
   check(`${ label }/no proven receiver`, answer, null);
@@ -205,8 +227,16 @@ for (const [name, source, walkPath, expected] of [
       const rescueSink = [...prefix];
       const conditionalSink = [...prefix];
       check(`${ label }/answer`, walkStaticReceiverChain({
-        receiverNode: path.node.init, walkPath, scope: path.scope, path, adapter,
-        rescuesReceiverRead: true, navKeys: walkPath.length, preservesSelection: true, rescueSink, conditionalSink,
+        receiverNode: path.node.init,
+        walkPath,
+        scope: path.scope,
+        path,
+        adapter,
+        rescuesReceiverRead: true,
+        navKeys: walkPath.length,
+        preservesSelection: true,
+        rescueSink,
+        conditionalSink,
       }), expected);
       check(`${ label }/rescue count`, rescueSink.length, prefix.length + rescues.length);
       check(`${ label }/rescue identity and order`, rescueSink.every((value, index) => value === [...prefix, ...rescues][index]), true);

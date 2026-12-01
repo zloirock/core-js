@@ -32,8 +32,7 @@ const { check, checkDeep, checkTruthy, doesNotThrow, finish, runBoth, throwsWith
 }
 
 // global: unknown identifier → undefined
-check('resolve/global unknown returns undefined',
-  resolve({ kind: 'global', name: 'NotARealGlobal_xyz' }), undefined);
+check('resolve/global unknown returns undefined', resolve({ kind: 'global', name: 'NotARealGlobal_xyz' }), undefined);
 
 // a `kind: 'global'` meta answers `kind: 'global'` or nothing - never `'instance'`. the proxy-hop
 // planners resolve their leaf / root that way and act on the answer directly, so an instance verdict
@@ -52,8 +51,11 @@ for (const name of ['Promise', 'Math', 'Iterator', 'globalThis']) {
 }
 
 // property/static: unknown method on known object → undefined
-check('resolve/Array.notAMethod static returns undefined',
-  resolve({ kind: 'property', placement: 'static', object: 'Array', key: 'notAMethod_xyz' }), undefined);
+check(
+  'resolve/Array.notAMethod static returns undefined',
+  resolve({ kind: 'property', placement: 'static', object: 'Array', key: 'notAMethod_xyz' }),
+  undefined,
+);
 
 // property/prototype: `.includes` falls through to instance lookup (placement=prototype
 // skips the two static branches; instance[key] resolves)
@@ -69,13 +71,15 @@ check('resolve/Array.notAMethod static returns undefined',
 }
 
 // property: unknown instance method → undefined
-check('resolve/.unknownMethod prototype returns undefined',
-  resolve({ kind: 'property', placement: 'prototype', object: 'Array', key: 'definitelyNotAMethod_xyz' }), undefined);
+check(
+  'resolve/.unknownMethod prototype returns undefined',
+  resolve({ kind: 'property', placement: 'prototype', object: 'Array', key: 'definitelyNotAMethod_xyz' }),
+  undefined,
+);
 
 // `kind: 'instance'` is NOT recognised - falls through to undefined. Real instance-method
 // resolution goes through kind:'property' + placement:'prototype'
-check('resolve/kind=instance unsupported (falls through)',
-  resolve({ kind: 'instance', key: 'at' }), undefined);
+check('resolve/kind=instance unsupported (falls through)', resolve({ kind: 'instance', key: 'at' }), undefined);
 
 // A bare string key is not symbol provenance and must not manufacture an iterator helper.
 {
@@ -141,8 +145,12 @@ for (const [key, expected] of [['groupBy', true], ['ownKeys', true], ['getProtot
 }
 
 for (const [key, expected] of [
-  ['at', true], ['withResolvers', true], ['__proto__', true],
-  ['Map', false], ['valueOf', false], ['userKey', false],
+  ['at', true],
+  ['withResolvers', true],
+  ['__proto__', true],
+  ['Map', false],
+  ['valueOf', false],
+  ['userKey', false],
 ]) runBoth(`member definition/${ key }`, `receiver.${ key };`, (parser, program, label) => {
   const { property } = parser.pickPath(program, 'MemberExpression').node;
   check(label, hasMemberDefinitionKey(property.name), expected);
@@ -179,8 +187,7 @@ for (const mode of ['es', 'stable', 'actual', 'full']) {
 
 // version === null falls through ??= default ('node_modules'); conditional-spread shapes
 // like `{ version: cond ? '4.1' : null }` must not throw - mirrors d.ts `version?: string | null`
-doesNotThrow('createPolyfillContext/version null OK',
-  () => createPolyfillContext({ method: 'usage-global', version: null }));
+doesNotThrow('createPolyfillContext/version null OK', () => createPolyfillContext({ method: 'usage-global', version: null }));
 
 // package === null falls through ??= default; mirrors d.ts `package?: string | null`
 {
@@ -192,29 +199,38 @@ doesNotThrow('createPolyfillContext/version null OK',
 
 // --- createPolyfillContext: package shape guards ---
 
-throwsWith('createPolyfillContext/package empty string',
+throwsWith(
+  'createPolyfillContext/package empty string',
   () => createPolyfillContext({ method: 'usage-global', package: '' }),
-  '[core-js] `package` must be');
-throwsWith('createPolyfillContext/package pure slash',
+  '[core-js] `package` must be',
+);
+throwsWith(
+  'createPolyfillContext/package pure slash',
   () => createPolyfillContext({ method: 'usage-global', package: '/' }),
-  '[core-js] `package` must be');
-throwsWith('createPolyfillContext/package non-string',
+  '[core-js] `package` must be',
+);
+throwsWith(
+  'createPolyfillContext/package non-string',
   () => createPolyfillContext({ method: 'usage-global', package: 42 }),
-  '[core-js] `package` must be');
-throwsWith('createPolyfillContext/additionalPackages invalid entry',
+  '[core-js] `package` must be',
+);
+throwsWith(
+  'createPolyfillContext/additionalPackages invalid entry',
   () => createPolyfillContext({ method: 'usage-global', additionalPackages: ['/', 'ok'] }),
-  '[core-js] `additionalPackages[0]` must be');
+  '[core-js] `additionalPackages[0]` must be',
+);
 
 // --- createPolyfillContext: trailing slash stripping ---
 
 {
-  throwsWith('createPolyfillContext/missing configured package version',
+  throwsWith(
+    'createPolyfillContext/missing configured package version',
     () => createPolyfillContext({ method: 'usage-global', package: 'my-core-js///' }),
-    '[core-js] invalid `version` option:');
+    '[core-js] invalid `version` option:',
+  );
   const ctx = createPolyfillContext({ method: 'usage-global', package: 'my-core-js///', version: '4.0' });
   check('createPolyfillContext/strips trailing slashes from pkg', ctx.pkg, 'my-core-js');
-  checkTruthy('createPolyfillContext/strips slashes from packages list',
-    ctx.packages.every(p => !p.endsWith('/')));
+  checkTruthy('createPolyfillContext/strips slashes from packages list', ctx.packages.every(p => !p.endsWith('/')));
 }
 
 {
@@ -223,10 +239,8 @@ throwsWith('createPolyfillContext/additionalPackages invalid entry',
     additionalPackages: ['my-fork//', '@org/pure'],
   });
   // dedup preserves order, first match is main pkg
-  checkTruthy('createPolyfillContext/additionalPackages slashes stripped',
-    ctx.packages.every(p => !p.endsWith('/')));
-  checkTruthy('createPolyfillContext/additionalPackages lowercased',
-    ctx.packages.every(p => p === p.toLowerCase()));
+  checkTruthy('createPolyfillContext/additionalPackages slashes stripped', ctx.packages.every(p => !p.endsWith('/')));
+  checkTruthy('createPolyfillContext/additionalPackages lowercased', ctx.packages.every(p => p === p.toLowerCase()));
 }
 
 // --- createPolyfillContext.getCoreJSEntry ---
@@ -236,14 +250,11 @@ throwsWith('createPolyfillContext/additionalPackages invalid entry',
   // `core-js` bare → '' (root entry)
   check('getCoreJSEntry/bare core-js', ctx.getCoreJSEntry('core-js'), '');
   // `core-js/actual/promise` → 'actual/promise'
-  check('getCoreJSEntry/actual/promise',
-    ctx.getCoreJSEntry('core-js/actual/promise'), 'actual/promise');
+  check('getCoreJSEntry/actual/promise', ctx.getCoreJSEntry('core-js/actual/promise'), 'actual/promise');
   // unknown subpath under known pkg → null
-  check('getCoreJSEntry/unknown subpath',
-    ctx.getCoreJSEntry('core-js/this/does/not/exist'), null);
+  check('getCoreJSEntry/unknown subpath', ctx.getCoreJSEntry('core-js/this/does/not/exist'), null);
   // non-core-js path → null
-  check('getCoreJSEntry/foreign package',
-    ctx.getCoreJSEntry('lodash/chunk'), null);
+  check('getCoreJSEntry/foreign package', ctx.getCoreJSEntry('lodash/chunk'), null);
 }
 
 // additionalPackages: aliases also match
@@ -252,16 +263,14 @@ throwsWith('createPolyfillContext/additionalPackages invalid entry',
     method: 'usage-global',
     additionalPackages: ['@my/fork'],
   });
-  check('getCoreJSEntry/additionalPackages match',
-    ctx.getCoreJSEntry('@my/fork/actual/promise'), 'actual/promise');
+  check('getCoreJSEntry/additionalPackages match', ctx.getCoreJSEntry('@my/fork/actual/promise'), 'actual/promise');
 }
 
 // --- createPolyfillContext.isEntryNeeded ---
 
 {
   const ctx = createPolyfillContext({ method: 'usage-global', mode: 'actual' });
-  checkTruthy('isEntryNeeded/known entry resolves to bool',
-    typeof ctx.isEntryNeeded('promise/constructor') === 'boolean');
+  checkTruthy('isEntryNeeded/known entry resolves to bool', typeof ctx.isEntryNeeded('promise/constructor') === 'boolean');
   // the empty entry names no layer file, so it is needed nowhere
   check('isEntryNeeded/empty entry is not needed', ctx.isEntryNeeded(''), false);
 }
@@ -269,12 +278,16 @@ throwsWith('createPolyfillContext/additionalPackages invalid entry',
 // an included entry is imported from the configured layer, so it has to exist there: a proposal the
 // `full` layer alone carries, included at the default `actual`, made both emitters import a file the
 // package does not ship. the verdict is the validator's, at construction, and names the mode
-throwsWith('createPolyfillContext/include of an entry outside the mode is refused',
+throwsWith(
+  'createPolyfillContext/include of an entry outside the mode is refused',
   () => createPolyfillContext({ method: 'usage-pure', mode: 'actual', include: ['iterator/range'] }),
-  "\"include\" entry paths are not available at mode: 'actual':\n    iterator/range");
-throwsWith('createPolyfillContext/exclude of an entry outside the mode is refused too',
+  "\"include\" entry paths are not available at mode: 'actual':\n    iterator/range",
+);
+throwsWith(
+  'createPolyfillContext/exclude of an entry outside the mode is refused too',
   () => createPolyfillContext({ method: 'usage-pure', mode: 'actual', exclude: ['iterator/range'] }),
-  "\"exclude\" entry paths are not available at mode: 'actual'");
+  "\"exclude\" entry paths are not available at mode: 'actual'",
+);
 {
   const ctx = createPolyfillContext({ method: 'usage-pure', mode: 'full', include: ['iterator/range'] });
   check('createPolyfillContext/the same include at the layer that ships it is needed', ctx.isEntryNeeded('iterator/range'), true);
@@ -285,9 +298,11 @@ throwsWith('createPolyfillContext/exclude of an entry outside the mode is refuse
 
 // the published surface re-asks the `mode` enum: a caller that never ran `initPluginOptions` gets the
 // validator's verdict, not a context that answers "no polyfill" to every entry of a layer that ships nothing
-throwsWith('createPolyfillContext/mode outside the enum is refused',
+throwsWith(
+  'createPolyfillContext/mode outside the enum is refused',
   () => createPolyfillContext({ method: 'usage-global', mode: 'bogus' }),
-  "[core-js] `mode` must be one of 'es', 'stable', 'actual', 'full' (received \"bogus\")");
+  "[core-js] `mode` must be one of 'es', 'stable', 'actual', 'full' (received \"bogus\")",
+);
 
 // the helper entries (the emit canon of a `[Symbol.iterator]` read) are decided by the targets alone.
 // the entry-path form of `exclude` was already exempt; the module form reached the same helper through
@@ -300,8 +315,11 @@ throwsWith('createPolyfillContext/mode outside the enum is refused',
   }
   const helperModules = ['es.object.to-string', 'es.array.iterator', 'es.string.iterator', 'web.dom-collections.iterator'];
   const excluded = context({ method: 'usage-pure', mode: 'actual', exclude: helperModules });
-  check('isEntryNeeded/control - the module exclude empties the helper module list',
-    excluded.getModulesForEntry('actual/get-iterator').length, 0);
+  check(
+    'isEntryNeeded/control - the module exclude empties the helper module list',
+    excluded.getModulesForEntry('actual/get-iterator').length,
+    0,
+  );
   check('isEntryNeeded/the helper survives a module-form exclude', excluded.isEntryNeeded('get-iterator'), true);
   const callback = context({ method: 'usage-pure', mode: 'actual', shouldInjectPolyfill: () => false });
   check('isEntryNeeded/the helper survives a user callback dropping every module', callback.isEntryNeeded('get-iterator'), true);
@@ -309,17 +327,29 @@ throwsWith('createPolyfillContext/mode outside the enum is refused',
   check('isEntryNeeded/the helper survives an entry-path exclude', entryExcluded.isEntryNeeded('get-iterator'), true);
   // ... and only the targets may drop it: an engine that has every module natively
   const modern = context({ method: 'usage-pure', mode: 'actual', targets: { chrome: 200 } });
-  check('isEntryNeeded/control - the modern engine needs none of the helper modules',
-    modern.getModulesForEntry('actual/get-iterator').length, 0);
+  check(
+    'isEntryNeeded/control - the modern engine needs none of the helper modules',
+    modern.getModulesForEntry('actual/get-iterator').length,
+    0,
+  );
   check('isEntryNeeded/targets needing none of its modules drop the helper', modern.isEntryNeeded('get-iterator'), false);
   // a filter may still ADD it beyond the targets: the entry-path include and the module include alike
-  check('isEntryNeeded/an entry-path include forces the helper beyond the targets',
-    context({ method: 'usage-pure', mode: 'actual', targets: { chrome: 200 }, include: ['get-iterator'] }).isEntryNeeded('get-iterator'), true);
-  check('isEntryNeeded/a module include forces the helper beyond the targets',
-    context({ method: 'usage-pure', mode: 'actual', targets: { chrome: 200 }, include: ['es.array.iterator'] }).isEntryNeeded('get-iterator'), true);
+  check(
+    'isEntryNeeded/an entry-path include forces the helper beyond the targets',
+    context({ method: 'usage-pure', mode: 'actual', targets: { chrome: 200 }, include: ['get-iterator'] }).isEntryNeeded('get-iterator'),
+    true,
+  );
+  check(
+    'isEntryNeeded/a module include forces the helper beyond the targets',
+    context({ method: 'usage-pure', mode: 'actual', targets: { chrome: 200 }, include: ['es.array.iterator'] }).isEntryNeeded('get-iterator'),
+    true,
+  );
   // an ordinary entry keeps the user filters: the same exclude drops it
-  check('isEntryNeeded/control - an ordinary entry still follows the module exclude',
-    context({ method: 'usage-pure', mode: 'actual', exclude: ['es.array.at'] }).isEntryNeeded('array/at'), false);
+  check(
+    'isEntryNeeded/control - an ordinary entry still follows the module exclude',
+    context({ method: 'usage-pure', mode: 'actual', exclude: ['es.array.at'] }).isEntryNeeded('array/at'),
+    false,
+  );
 }
 
 // what an entry installs is present - the question a user's own fallback asks, which `isEntryNeeded` cannot
@@ -333,30 +363,53 @@ throwsWith('createPolyfillContext/mode outside the enum is refused',
   const modern = context({ method: 'usage-global', targets: { chrome: 200 } });
   check('isEntryAvailable/control - a modern engine needs no module of it', modern.isEntryNeeded('weak-set/constructor'), false);
   check('isEntryAvailable/carried natively by every target', modern.isEntryAvailable('weak-set/constructor'), true);
-  check('isEntryAvailable/injected where the targets need it',
-    context({ method: 'usage-global', targets: { ie: 11 } }).isEntryAvailable('weak-set/constructor'), true);
+  check(
+    'isEntryAvailable/injected where the targets need it',
+    context({ method: 'usage-global', targets: { ie: 11 } }).isEntryAvailable('weak-set/constructor'),
+    true,
+  );
   const excluded = context({ method: 'usage-global', targets: { ie: 11 }, exclude: ['es.weak-set.constructor'] });
   check('isEntryAvailable/control - the other modules of the entry still inject', excluded.isEntryNeeded('weak-set/constructor'), true);
-  check('isEntryAvailable/a module the targets need and the exclude drops still counts present',
-    excluded.isEntryAvailable('weak-set/constructor'), true);
-  check('isEntryAvailable/so does every module a user callback drops',
+  check(
+    'isEntryAvailable/a module the targets need and the exclude drops still counts present',
+    excluded.isEntryAvailable('weak-set/constructor'),
+    true,
+  );
+  check(
+    'isEntryAvailable/so does every module a user callback drops',
     context({ method: 'usage-global', targets: { ie: 11 }, shouldInjectPolyfill: () => false }).isEntryAvailable('weak-set/constructor'),
-    true);
-  check('isEntryAvailable/pure, an entry the targets need',
-    context({ method: 'usage-pure', targets: { ie: 11 } }).isEntryAvailable('weak-set/constructor'), true);
-  check('isEntryAvailable/pure, an entry-path exclude where the targets need it',
-    context({ method: 'usage-pure', targets: { ie: 11 }, exclude: ['weak-set/constructor'] }).isEntryAvailable('weak-set/constructor'), true);
+    true,
+  );
+  check(
+    'isEntryAvailable/pure, an entry the targets need',
+    context({ method: 'usage-pure', targets: { ie: 11 } }).isEntryAvailable('weak-set/constructor'),
+    true,
+  );
+  check(
+    'isEntryAvailable/pure, an entry-path exclude where the targets need it',
+    context({ method: 'usage-pure', targets: { ie: 11 }, exclude: ['weak-set/constructor'] }).isEntryAvailable('weak-set/constructor'),
+    true,
+  );
   check('isEntryAvailable/an entry the mode does not ship', modern.isEntryAvailable('iterator/range'), false);
-  check('isEntryAvailable/control - the mode that ships it',
-    context({ method: 'usage-global', mode: 'full', targets: { ie: 11 } }).isEntryAvailable('iterator/range'), true);
+  check(
+    'isEntryAvailable/control - the mode that ships it',
+    context({ method: 'usage-global', mode: 'full', targets: { ie: 11 } }).isEntryAvailable('iterator/range'),
+    true,
+  );
   // ... and whether the build can spell it: usage-global answers by the data subset as well, pure drops an
   // entry path the user excludes, since it substitutes nothing it excludes
   check('isEntryCarried/usage-global, the defining module excluded', excluded.isEntryCarried('weak-set/constructor'), true);
   check('isEntryCarried/usage-global, an entry the mode does not ship', modern.isEntryCarried('iterator/range'), false);
-  check('isEntryCarried/pure, an entry-path exclude',
-    context({ method: 'usage-pure', targets: { chrome: 200 }, exclude: ['weak-set/constructor'] }).isEntryCarried('weak-set/constructor'), false);
-  check('isEntryCarried/control - pure, the entry kept',
-    context({ method: 'usage-pure', targets: { ie: 11 } }).isEntryCarried('weak-set/constructor'), true);
+  check(
+    'isEntryCarried/pure, an entry-path exclude',
+    context({ method: 'usage-pure', targets: { chrome: 200 }, exclude: ['weak-set/constructor'] }).isEntryCarried('weak-set/constructor'),
+    false,
+  );
+  check(
+    'isEntryCarried/control - pure, the entry kept',
+    context({ method: 'usage-pure', targets: { ie: 11 } }).isEntryCarried('weak-set/constructor'),
+    true,
+  );
 }
 
 // the build's backing of a global or static, the one every canon deciding a user's selection asks
@@ -376,18 +429,29 @@ throwsWith('createPolyfillContext/mode outside the enum is refused',
   checkDeep('served/pure substitutes the global', served(pure, PROMISE), { substituted: true });
   checkDeep('served/pure substitutes the static', served(pure, RESOLVE), { substituted: true });
   checkDeep('served/pure, carried natively by every target', served({ ...pure, targets: { chrome: 200 } }, PROMISE), { substituted: false });
-  checkDeep('served/pure, the constructor excluded where the targets need it',
-    served({ ...pure, exclude: ['promise/constructor'] }, PROMISE), { substituted: false });
+  checkDeep(
+    'served/pure, the constructor excluded where the targets need it',
+    served({ ...pure, exclude: ['promise/constructor'] }, PROMISE),
+    { substituted: false },
+  );
   check('served/pure, a global the subset lacks at the mode', served(pure, { kind: 'global', name: 'AsyncIterator' }), null);
-  checkDeep('served/control - the same exclude leaves the static substituted',
-    served({ ...pure, exclude: ['promise/constructor'] }, RESOLVE), { substituted: true });
+  checkDeep(
+    'served/control - the same exclude leaves the static substituted',
+    served({ ...pure, exclude: ['promise/constructor'] }, RESOLVE),
+    { substituted: true },
+  );
   checkDeep('served/usage-global injects it', served(global, PROMISE), { substituted: false });
-  checkDeep('served/usage-global, the module excluded where the targets need it',
-    served({ ...global, exclude: ['es.promise.constructor'] }, PROMISE), { substituted: false });
-  checkDeep('served/usage-global, the static of an excluded constructor',
-    served({ ...global, exclude: ['es.promise.constructor'] }, RESOLVE), { substituted: false });
-  check('served/usage-global, a global the subset lacks at the mode',
-    served(global, { kind: 'global', name: 'AsyncIterator' }), null);
+  checkDeep(
+    'served/usage-global, the module excluded where the targets need it',
+    served({ ...global, exclude: ['es.promise.constructor'] }, PROMISE),
+    { substituted: false },
+  );
+  checkDeep(
+    'served/usage-global, the static of an excluded constructor',
+    served({ ...global, exclude: ['es.promise.constructor'] }, RESOLVE),
+    { substituted: false },
+  );
+  check('served/usage-global, a global the subset lacks at the mode', served(global, { kind: 'global', name: 'AsyncIterator' }), null);
   check('served/an unknown global', served(global, { kind: 'global', name: 'NotABuiltIn' }), null);
   for (const method of ['usage-pure', 'usage-global']) {
     check(`served/${ method }, no build wired`, createDetectionAdapter({ method }, () => ({})).served(PROMISE, null), null);
@@ -404,10 +468,16 @@ throwsWith('createPolyfillContext/mode outside the enum is refused',
 // a version the compat normaliser cannot use is a user-facing verdict on the `version` option and
 // leaves branded like every other option verdict, its cause kept: bare it read as a crash of ours
 for (const [version, reason] of [['4', 'minor component required'], ['3.0', 'works only with `core-js@4`']]) {
-  throwsWith(`createPolyfillContext/version ${ version } is refused with the brand`,
-    () => createPolyfillContext({ method: 'usage-global', version }), '[core-js] invalid `version` option: ');
-  throwsWith(`createPolyfillContext/version ${ version } keeps the normaliser's reason`,
-    () => createPolyfillContext({ method: 'usage-global', version }), reason);
+  throwsWith(
+    `createPolyfillContext/version ${ version } is refused with the brand`,
+    () => createPolyfillContext({ method: 'usage-global', version }),
+    '[core-js] invalid `version` option: ',
+  );
+  throwsWith(
+    `createPolyfillContext/version ${ version } keeps the normaliser's reason`,
+    () => createPolyfillContext({ method: 'usage-global', version }),
+    reason,
+  );
 }
 
 // exclude wins over default
@@ -437,8 +507,7 @@ for (const [version, reason] of [['4', 'minor component required'], ['3.0', 'wor
   const mods = ctx.getModulesForEntry('actual/promise/constructor');
   checkTruthy('getModulesForEntry/known entry returns array', Array.isArray(mods) && mods.length > 0);
   // cached: second call returns same array reference (cache hit)
-  check('getModulesForEntry/cache returns same reference',
-    ctx.getModulesForEntry('actual/promise/constructor'), mods);
+  check('getModulesForEntry/cache returns same reference', ctx.getModulesForEntry('actual/promise/constructor'), mods);
 }
 
 // unknown entry returns empty array
@@ -501,8 +570,11 @@ for (const [name, escaped, options, expected, label] of [
     ...makeFilterEnv(),
     handsOutCtor: () => escaped,
   });
-  check(`native subclass handout/${ name }/${ escaped }/${ label ?? JSON.stringify(options) }`,
-    resolver.resolvePure({ kind: 'global', name })?.entry ?? null, expected);
+  check(
+    `native subclass handout/${ name }/${ escaped }/${ label ?? JSON.stringify(options) }`,
+    resolver.resolvePure({ kind: 'global', name })?.entry ?? null,
+    expected,
+  );
 }
 
 // Resolving an unrelated native global does not need the file's escape census.
@@ -525,23 +597,45 @@ for (const [label, meta, options, expected] of [
   ['realm Array', { kind: 'property', object: 'globalThis', key: 'Array', placement: 'static' }, {}, ['array/from', 'array/from-async', 'array/of']],
   ['filtered static', { kind: 'global', name: 'Array' }, { exclude: ['es.array.of'] }, ['array/from', 'array/from-async']],
   ['native constructor entry', { kind: 'global', name: 'Number' }, {}, [
-    'number/constructor', 'number/epsilon', 'number/max-safe-integer', 'number/min-safe-integer',
-    'number/is-finite', 'number/is-integer', 'number/is-nan', 'number/is-safe-integer', 'number/parse-float', 'number/parse-int',
+    'number/constructor',
+    'number/epsilon',
+    'number/max-safe-integer',
+    'number/min-safe-integer',
+    'number/is-finite',
+    'number/is-integer',
+    'number/is-nan',
+    'number/is-safe-integer',
+    'number/parse-float',
+    'number/parse-int',
   ]],
   ['native constructor dependencies', { kind: 'global', name: 'RegExp' }, {}, ['regexp/constructor', 'regexp/escape']],
-  ['filtered constructor keeps statics', { kind: 'global', name: 'RegExp' }, { exclude: ['es.regexp.constructor'] },
-    ['regexp/constructor', 'regexp/escape']],
-  ['filtered static keeps dependencies', { kind: 'global', name: 'RegExp' }, { exclude: ['es.regexp.escape'] },
-    ['regexp/constructor', 'regexp/escape']],
-  ['filtered static keeps constructor', { kind: 'global', name: 'RegExp' },
-    { exclude: ['es.regexp.escape', 'es.string.repeat', 'es.string.pad-start'] }, ['regexp/constructor']],
+  [
+    'filtered constructor keeps statics',
+    { kind: 'global', name: 'RegExp' },
+    { exclude: ['es.regexp.constructor'] },
+    ['regexp/constructor', 'regexp/escape'],
+  ],
+  [
+    'filtered static keeps dependencies',
+    { kind: 'global', name: 'RegExp' },
+    { exclude: ['es.regexp.escape'] },
+    ['regexp/constructor', 'regexp/escape'],
+  ],
+  [
+    'filtered static keeps constructor',
+    { kind: 'global', name: 'RegExp' },
+    { exclude: ['es.regexp.escape', 'es.string.repeat', 'es.string.pad-start'] },
+    ['regexp/constructor'],
+  ],
   ['case-sensitive name', { kind: 'global', name: 'array' }, {}, null],
   ['unknown name', { kind: 'global', name: 'Missing' }, {}, null],
   ['Object prototype name', { kind: 'global', name: 'toString' }, {}, null],
   ['foreign member', { kind: 'property', object: 'other', key: 'Array', placement: 'static' }, {}, null],
 ]) {
   const { resolver } = createPolyfillResolver({ method: 'usage-global', version: '4.0', targets: { ie: 11 }, ...options }, {
-    ...makeFilterEnv(), readsUnnamedStatic: () => true, isEscapedCtor: () => true,
+    ...makeFilterEnv(),
+    readsUnnamedStatic: () => true,
+    isEscapedCtor: () => true,
   });
   checkDeep(`unnamed static entries/${ label }`, resolver.resolveUsage(meta), expected);
 }
@@ -549,26 +643,43 @@ for (const [label, meta, options, expected] of [
 // Prototype leaves keep a resolved alias, while direct constructors and realm hops
 // still need their own substitution. The metadata names the proven constructor.
 for (const parser of adapters) for (const [source, fallback] of [
-  ['Map.prototype.constructor', true], ['globalThis.Map.prototype.constructor', true],
-  ['const C = Map; C.prototype.constructor', false], ['const C = Map; (C.prototype).has', false],
+  ['Map.prototype.constructor', true],
+  ['globalThis.Map.prototype.constructor', true],
+  ['const C = Map; C.prototype.constructor', false],
+  ['const C = Map; (C.prototype).has', false],
 ]) {
   const program = parser.parseAndScope(source);
   const path = parser.pickPath(program, 'MemberExpression');
   const { resolver } = createPolyfillResolver({ method: 'usage-pure', version: '4.0', targets: { ie: 11 } }, makeFilterEnv());
-  const result = resolver.resolvePureOrGlobalFallback({ kind: 'property', object: 'Map',
-    key: path.node.property.name, placement: 'prototype' }, path);
+  const result = resolver.resolvePureOrGlobalFallback({
+    kind: 'property',
+    object: 'Map',
+    key: path.node.property.name,
+    placement: 'prototype',
+  }, path);
   check(`${ parser.name }/prototype alias fallback/${ source }`, !!result.fallback, fallback);
 }
 
 // A declined static keeps its imported receiver; an admitted later-stage static still injects.
 for (const mode of ['actual', 'full']) for (const importedConstructorReceiver of [false, true]) {
   const { resolver } = createPolyfillResolver({ method: 'usage-pure', version: '4.0', mode, targets: { ie: 11 } }, makeFilterEnv());
-  const resolved = resolver.resolvePureOrGlobalFallback({ kind: 'property', object: 'Iterator', key: 'range',
-    placement: 'static', importedConstructorReceiver });
-  check(`imported static/${ mode }/${ importedConstructorReceiver }/normal static`, resolved.result?.entry ?? null,
-    mode === 'full' ? 'iterator/range' : null);
-  check(`imported static/${ mode }/${ importedConstructorReceiver }/constructor fallback`, !!resolved.fallback,
-    mode === 'actual' && !importedConstructorReceiver);
+  const resolved = resolver.resolvePureOrGlobalFallback({
+    kind: 'property',
+    object: 'Iterator',
+    key: 'range',
+    placement: 'static',
+    importedConstructorReceiver,
+  });
+  check(
+    `imported static/${ mode }/${ importedConstructorReceiver }/normal static`,
+    resolved.result?.entry ?? null,
+    mode === 'full' ? 'iterator/range' : null,
+  );
+  check(
+    `imported static/${ mode }/${ importedConstructorReceiver }/constructor fallback`,
+    !!resolved.fallback,
+    mode === 'actual' && !importedConstructorReceiver,
+  );
 }
 
 // Exercise enrichment with the real resolver. Prototype entries live in the instance
@@ -614,7 +725,9 @@ function makeCallExprPath({ arguments: args }) {
 {
   const env = makeFilterEnv();
   const { resolver } = createPolyfillResolver({
-    method: 'usage-global', version: '4.0', targets: { ie: 11 },
+    method: 'usage-global',
+    version: '4.0',
+    targets: { ie: 11 },
   }, env);
 
   // `new Error('msg')` (1 arg) -> filter `[['min-args', 2]]` rejects -> resolveUsage returns null
@@ -630,9 +743,11 @@ function makeCallExprPath({ arguments: args }) {
     ],
   });
   const twoArgResult = resolver.resolveUsage({ kind: 'global', name: 'Error' }, twoArgPath);
-  checkTruthy('filter/min-args 2 args accepted',
+  checkTruthy(
+    'filter/min-args 2 args accepted',
     Array.isArray(twoArgResult) && twoArgResult.length > 0,
-    `expected deps, got ${ JSON.stringify(twoArgResult) }`);
+    `expected deps, got ${ JSON.stringify(twoArgResult) }`,
+  );
 }
 
 // spread argument blocks min-args bypass (`new Error(...args)` could be 0+ args, can't
@@ -640,16 +755,20 @@ function makeCallExprPath({ arguments: args }) {
 {
   const env = makeFilterEnv();
   const { resolver } = createPolyfillResolver({
-    method: 'usage-global', version: '4.0', targets: { ie: 11 },
+    method: 'usage-global',
+    version: '4.0',
+    targets: { ie: 11 },
   }, env);
 
   const spreadPath = makeCallExprPath({
     arguments: [{ node: { type: 'SpreadElement', argument: { type: 'Identifier', name: 'args' } } }],
   });
   const result = resolver.resolveUsage({ kind: 'global', name: 'Error' }, spreadPath);
-  checkTruthy('filter/min-args spread arg blocks bypass (conservative)',
+  checkTruthy(
+    'filter/min-args spread arg blocks bypass (conservative)',
     Array.isArray(result) && result.length > 0,
-    `expected deps from spread bypass, got ${ JSON.stringify(result) }`);
+    `expected deps from spread bypass, got ${ JSON.stringify(result) }`,
+  );
 }
 
 // --- filter: not-a-callee (member access without call) ---
@@ -657,7 +776,9 @@ function makeCallExprPath({ arguments: args }) {
 {
   const env = makeFilterEnv();
   const { resolver } = createPolyfillResolver({
-    method: 'usage-global', version: '4.0', targets: { ie: 11 },
+    method: 'usage-global',
+    version: '4.0',
+    targets: { ie: 11 },
   }, env);
 
   // bare reference to `Error` (no call) - isCalleeReference is false, filter doesn't reject -
@@ -675,9 +796,11 @@ function makeCallExprPath({ arguments: args }) {
   // not-a-callee => filter returns false (didn't reject) => deps still emitted.
   // unrejected filters lets bare ref `Error` register the polyfill - the const may be
   // re-assigned or thrown later
-  checkTruthy('filter/bare reference (not callee) leaves deps unfiltered',
+  checkTruthy(
+    'filter/bare reference (not callee) leaves deps unfiltered',
     Array.isArray(result) && result.length > 0,
-    `expected deps for bare reference, got ${ JSON.stringify(result) }`);
+    `expected deps for bare reference, got ${ JSON.stringify(result) }`,
+  );
 }
 
 // `filter/unknown name throws` is not directly testable from the public API: descs come
@@ -703,39 +826,59 @@ const typedOptions = { method: 'usage-global', version: '4.0', targets: { ie: 11
 for (const [hint, expected] of [['set', false], ['array', false], ['number', false], ['function', true], ['object', true], [null, true]]) {
   const { resolver } = createPolyfillResolver(typedOptions, makeTypedEnv(null, hint));
   check(`parameter static candidate/${ hint }`, !!resolver.resolveUsage({
-    kind: 'property', placement: 'static', object: 'Object', key: 'values', parameterStaticCandidate: true,
+    kind: 'property',
+    placement: 'static',
+    object: 'Object',
+    key: 'values',
+    parameterStaticCandidate: true,
   }, typedMemberPath), expected);
 }
 {
   const { resolver } = createPolyfillResolver(typedOptions, makeTypedEnv({ primitive: false, constructor: 'Element' }, 'element'));
-  check('enhanceMeta/a known type outside the hint domain takes the desc rest',
+  check(
+    'enhanceMeta/a known type outside the hint domain takes the desc rest',
     JSON.stringify(resolver.resolveUsage({ kind: 'property', placement: 'prototype', key: 'toString' }, typedMemberPath)),
-    JSON.stringify(['object/to-string']));
-  check('enhanceMeta/a known type outside the hint domain owes nothing to a typed desc without rest',
-    resolver.resolveUsage({ kind: 'property', placement: 'prototype', key: 'at' }, typedMemberPath), null);
+    JSON.stringify(['object/to-string']),
+  );
+  check(
+    'enhanceMeta/a known type outside the hint domain owes nothing to a typed desc without rest',
+    resolver.resolveUsage({ kind: 'property', placement: 'prototype', key: 'at' }, typedMemberPath),
+    null,
+  );
 }
 {
   const { resolver } = createPolyfillResolver(typedOptions, makeTypedEnv({ primitive: true, type: 'undefined' }, 'undefined'));
-  check('enhanceMeta/a nullish receiver owes nothing, whatever the desc carries',
-    resolver.resolveUsage({ kind: 'property', placement: 'prototype', key: 'toString' }, typedMemberPath), null);
+  check(
+    'enhanceMeta/a nullish receiver owes nothing, whatever the desc carries',
+    resolver.resolveUsage({ kind: 'property', placement: 'prototype', key: 'toString' }, typedMemberPath),
+    null,
+  );
 }
 {
   const { resolver } = createPolyfillResolver(typedOptions, makeTypedEnv({ primitive: false, constructor: 'Map' }, 'map'));
-  check('enhanceMeta/a known type without the member takes the same rest',
+  check(
+    'enhanceMeta/a known type without the member takes the same rest',
     JSON.stringify(resolver.resolveUsage({ kind: 'property', placement: 'prototype', key: 'toString' }, typedMemberPath)),
-    JSON.stringify(['object/to-string']));
+    JSON.stringify(['object/to-string']),
+  );
 }
 // a type whose own member needs no polyfill says so in the DATA - an empty variant the lookup finds
 // before the ladder's tail (`number` on `toString`); a known type without any variant walks to `rest`
 {
   const { resolver } = createPolyfillResolver(typedOptions, makeTypedEnv({ primitive: true, type: 'number' }, 'number'));
-  check('enhanceMeta/a hinted type with an empty variant takes nothing, not rest',
-    resolver.resolveUsage({ kind: 'property', placement: 'prototype', key: 'toString' }, typedMemberPath), null);
+  check(
+    'enhanceMeta/a hinted type with an empty variant takes nothing, not rest',
+    resolver.resolveUsage({ kind: 'property', placement: 'prototype', key: 'toString' }, typedMemberPath),
+    null,
+  );
 }
 {
   const { resolver } = createPolyfillResolver(typedOptions, makeTypedEnv({ primitive: false, constructor: 'Error' }, 'error'));
-  check('enhanceMeta/an owner brought into the hint domain takes its empty variant, not rest',
-    resolver.resolveUsage({ kind: 'property', placement: 'prototype', key: 'toString' }, typedMemberPath), null);
+  check(
+    'enhanceMeta/an owner brought into the hint domain takes its empty variant, not rest',
+    resolver.resolveUsage({ kind: 'property', placement: 'prototype', key: 'toString' }, typedMemberPath),
+    null,
+  );
 }
 
 // Finite value unions select only relevant families. Broad guard sets still need the

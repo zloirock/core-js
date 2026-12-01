@@ -20,8 +20,9 @@ QUnit.test('disabled caller and receiver slots keep their native method', assert
     const { resolve } =
       Promise; // core-js-disable-line
     assert.same(resolve, Native.resolve, 'disabled initializer');
-    function defaulted({ resolve: method } =
-      Promise, // core-js-disable-line
+    function defaulted(
+      { resolve: method } =
+        Promise, // core-js-disable-line
     ) { return method; }
     assert.same(defaulted(), lowered ? PurePromise.resolve : Native.resolve, 'disabled default');
     for (const { resolve: method } of [

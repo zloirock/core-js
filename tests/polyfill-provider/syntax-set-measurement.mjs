@@ -127,7 +127,12 @@ function helperSource(roots) {
 function lower(source, plugins, assumptions) {
   // eslint-disable-next-line node/no-sync -- the measurement is synchronous, and so is the compare
   return transformSync(source, {
-    filename: '/p.js', babelrc: false, configFile: false, sourceType: 'module', plugins, assumptions,
+    filename: '/p.js',
+    babelrc: false,
+    configFile: false,
+    sourceType: 'module',
+    plugins,
+    assumptions,
   })?.code ?? '';
 }
 
@@ -295,22 +300,28 @@ const BY_HELPER = {
 
 // every declared set is either measured here or named as unmeasured - a new set with neither is the
 // silent gap this check exists to refuse
-checkDeep('measurement/every declared set is accounted for',
+checkDeep(
+  'measurement/every declared set is accounted for',
   Object.keys(SYNTAX_DOWNGRADE_ENTRIES).sort(),
-  [...Object.keys(FORMS), ...Object.keys(BY_HELPER)].sort());
+  [...Object.keys(FORMS), ...Object.keys(BY_HELPER)].sort(),
+);
 
 // the two tables answer the same three questions; only where the reads come from differs
 function auditSet(name, form, measured) {
   const declared = new Set(SYNTAX_DOWNGRADE_ENTRIES[name]);
   checkTruthy(`measurement/${ name } reads at least one built-in`, measured.size > 0);
-  checkDeep(`measurement/${ name } reads nothing undeclared`,
-    [...measured].filter(entry => !declared.has(entry) && !(entry in form.accepted)).sort(), []);
-  checkDeep(`measurement/${ name } declares nothing unread`,
-    [...declared].filter(entry => !measured.has(entry) && !(entry in form.unseeable)).sort(), []);
-  checkDeep(`measurement/${ name } has no stale unseeable`,
-    Object.keys(form.unseeable).filter(entry => !declared.has(entry)).sort(), []);
-  checkDeep(`measurement/${ name } has no stale accepted`,
-    Object.keys(form.accepted).filter(entry => declared.has(entry)).sort(), []);
+  checkDeep(
+    `measurement/${ name } reads nothing undeclared`,
+    [...measured].filter(entry => !declared.has(entry) && !(entry in form.accepted)).sort(),
+    [],
+  );
+  checkDeep(
+    `measurement/${ name } declares nothing unread`,
+    [...declared].filter(entry => !measured.has(entry) && !(entry in form.unseeable)).sort(),
+    [],
+  );
+  checkDeep(`measurement/${ name } has no stale unseeable`, Object.keys(form.unseeable).filter(entry => !declared.has(entry)).sort(), []);
+  checkDeep(`measurement/${ name } has no stale accepted`, Object.keys(form.accepted).filter(entry => declared.has(entry)).sort(), []);
 }
 
 for (const [name, form] of Object.entries(BY_HELPER)) {
@@ -355,8 +366,11 @@ for (const [name, form] of Object.entries(FORMS)) {
   });
   rules.onClass({ decorators: [{}], body: { body: [] } });
   const direct = captured.plain.map(name => name.replace(/^modules\//u, ''));
-  checkDeep('measurement/the decorator arm injects the metadata modules itself',
-    direct.sort(), [...compatEntries['full/symbol/metadata']].sort());
+  checkDeep(
+    'measurement/the decorator arm injects the metadata modules itself',
+    direct.sort(),
+    [...compatEntries['full/symbol/metadata']].sort(),
+  );
 }
 
 finish();

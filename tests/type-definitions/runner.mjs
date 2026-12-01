@@ -141,9 +141,12 @@ function * buildTasks() {
             // eslint-disable-next-line max-depth -- ok
             if (env) types.push(env.replace(/^(?<envWithoutVersion>@?[^@]+)@.+$/, '$<envWithoutVersion>'));
             const args = [
-              '--target', target,
-              '--lib', libWithTarget,
-              '--types', types.join(','),
+              '--target',
+              target,
+              '--lib',
+              libWithTarget,
+              '--types',
+              types.join(','),
             ];
             yield { cwd: getTmpEnvDir(env), ts, config, args };
           }
@@ -168,8 +171,16 @@ async function testRuntimeImports() {
   const requireEntry = createRequire(consumer);
   const dedent = Object.getOwnPropertyDescriptor(String, 'dedent');
   for (const suffix of [
-    '', '/actual', '/configurator', '/es', '/full', '/pure', '/stable',
-    '/annex-b/object-proto', '/proposals/joint-iteration', '/web/structured-clone',
+    '',
+    '/actual',
+    '/configurator',
+    '/es',
+    '/full',
+    '/pure',
+    '/stable',
+    '/annex-b/object-proto',
+    '/proposals/joint-iteration',
+    '/web/structured-clone',
   ]) {
     const specifier = `@core-js/types${ suffix }`;
     match(await fs.readFile(requireEntry.resolve(specifier), 'utf8'), /^\/\/ \S.*\n$/, specifier);

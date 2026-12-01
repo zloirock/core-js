@@ -1,5 +1,9 @@
 import {
-  optionalConstructorLanding, planOptionalMemberSplit, optionalSplitReusesSurface, planSplitMemberLanding, splitConstructorClaim,
+  optionalConstructorLanding,
+  planOptionalMemberSplit,
+  optionalSplitReusesSurface,
+  planSplitMemberLanding,
+  splitConstructorClaim,
 } from '@core-js/polyfill-provider/detect-usage/optional-split';
 // the optional-dispatch channel of the usage-pure emitter: the `?.` split forms (a doubly
 // optional call, an optional member hop, the receiver splits) and the instance/inherited
@@ -114,17 +118,18 @@ export default function createOptionalDispatchChannel(ctx) {
 
   // Bind the shared guard preparation to ESTree cloning and native memo/type state.
   function guardObject(objectNode, metaPath, options = {}) {
-    const aliasCtx = { scope: metaPath.scope, path: metaPath, adapter, injectorState,
-      resolvePure: meta => resolvePure(meta, metaPath) };
+    const aliasCtx = { scope: metaPath.scope, path: metaPath, adapter, injectorState, resolvePure: meta => resolvePure(meta, metaPath) };
     const decision = prepareGuardReceiver(objectNode, aliasCtx, {
       pure: pure => identifier(injectPureImport(pure.entry, pure.hintName)),
-      renderNav: plan => renderNavCollapseValue(plan,
-        identifier(injectPureImport(plan.leafPure.entry, plan.leafPure.hintName)), {
-          prefix: plan.kind === 'sequence' ? navRootPrefixNodes(plan, cloneNode) : [], cloneHost: cloneNode,
-        }),
+      renderNav: plan => renderNavCollapseValue(plan, identifier(injectPureImport(plan.leafPure.entry, plan.leafPure.hintName)), {
+        prefix: plan.kind === 'sequence' ? navRootPrefixNodes(plan, cloneNode) : [],
+        cloneHost: cloneNode,
+      }),
       folded: (pure, effects) => withSideEffects(identifier(injectPureImport(pure.entry, pure.hintName)), effects),
-      guarded: (probe, pure) => renderShortCircuitGuard(nullGuardTest(cloneNode(probe)),
-        identifier(injectPureImport(pure.entry, pure.hintName))),
+      guarded: (probe, pure) => renderShortCircuitGuard(
+        nullGuardTest(cloneNode(probe)),
+        identifier(injectPureImport(pure.entry, pure.hintName)),
+      ),
       cloneMemo: (node, bare) => bare ? cloneNode(unwrapRuntimeExpr(node)) : cloneSpinePeeled(node),
       renderKeptTail: plan => renderKeptSequenceTail(plan, { injectImport: injectPureImport }),
       deoptionalize(hop) { hop.optional = false; },
@@ -158,7 +163,11 @@ export default function createOptionalDispatchChannel(ctx) {
     const recvType = !callee.optional && decision.capture
       && nodeTypeRefinement(unwrapRuntimeExpr(callee.object), metaPath.scope, resolveNodeType);
     const product = renderOptionalMethodCall(decision, {
-      callee, args: node.arguments, helper, guard, checks,
+      callee,
+      args: node.arguments,
+      helper,
+      guard,
+      checks,
       mintRef: () => injector.generateDeclaredRef(metaPath),
       embed(source, role) {
         const clone = guard && role === 'receiver' ? cloneStamped(source, typeStampCtx) : cloneNode(source);
@@ -206,7 +215,10 @@ export default function createOptionalDispatchChannel(ctx) {
     // a mutable receiver can resolve through hints without one recoverable memo Type.
     const rootGuard = guardObject(callee.object, metaPath, { interveningEffects: decision.interveningEffects });
     return renderOptionalCallSplit({
-      node, callee, decision, metaPath,
+      node,
+      callee,
+      decision,
+      metaPath,
       helper,
       guard: { checks: rootGuard.disjuncts, receiver: rootGuard.makeBase() },
     });
@@ -246,7 +258,8 @@ export default function createOptionalDispatchChannel(ctx) {
       // here would freeze a half-threaded chain
       if (capture && typeof callee?.start !== 'number') return STAGED_SPLIT;
       const { firstRead, makeBase } = renderReceiverMemo({ firstReceiver: callee, receiver: calleeValue, capture }, {
-        mintRef: () => injector.generateDeclaredRef(metaPath), embed: cloneNode,
+        mintRef: () => injector.generateDeclaredRef(metaPath),
+        embed: cloneNode,
       });
       return {
         hopKind: 'call',
@@ -277,7 +290,10 @@ export default function createOptionalDispatchChannel(ctx) {
     // `super` cannot memoize (`_ref = super` does not parse) - the method memoizes whole
     // and the call runs on `this`, babel's dedicated super-call spelling
     const decision = planOptionalMethodCall({
-      callee, call: node, continuation: metaPath.node, ctx: receiverCtx,
+      callee,
+      call: node,
+      continuation: metaPath.node,
+      ctx: receiverCtx,
     });
     // The next optional member guards the whole private call. Keeping that call
     // intact also preserves its receiver and brand check.
@@ -288,7 +304,9 @@ export default function createOptionalDispatchChannel(ctx) {
     // receiver still owns the outer instance dispatch, so thread that split through.
     // Undefined means no static claim; null is a static claim needing no receiver split.
     const claimContext = {
-      scope: metaPath.scope, path: metaPath, adapter,
+      scope: metaPath.scope,
+      path: metaPath,
+      adapter,
       resolve: meta => resolvePure(meta, metaPath),
       resolveSuperStatic: (path, key) => remapInheritedStaticMeta(injectorState, null, resolveStaticInheritedMember(path, key)),
       isShadowedByClassOwnMember,
@@ -298,9 +316,15 @@ export default function createOptionalDispatchChannel(ctx) {
     if (staticSplit && staticSplit !== STAGED_SPLIT) return {
       ...staticSplit,
       hopKind: 'call',
-      receiver: stampSourceCallType(callExpression(
-        { ...cloneNode(callee), object: staticSplit.receiver, optional: false },
-        node.arguments.map(argument => cloneNode(argument))), node, metaPath, typeStampCtx),
+      receiver: stampSourceCallType(
+        callExpression(
+          { ...cloneNode(callee), object: staticSplit.receiver, optional: false },
+          node.arguments.map(argument => cloneNode(argument)),
+        ),
+        node,
+        metaPath,
+        typeStampCtx,
+      ),
     };
     // The method's claim removes its call guard. The shared member proof separately
     // decides whether its receiver guard survives; kept stores retain that first read.
@@ -311,8 +335,15 @@ export default function createOptionalDispatchChannel(ctx) {
       return {
         ...memberSplit,
         hopKind: 'call',
-        receiver: stampSourceCallType(callExpression(memberSplit.receiver,
-          node.arguments.map(argument => cloneNode(argument))), node, metaPath, typeStampCtx),
+        receiver: stampSourceCallType(
+          callExpression(
+            memberSplit.receiver,
+            node.arguments.map(argument => cloneNode(argument)),
+          ),
+          node,
+          metaPath,
+          typeStampCtx,
+        ),
       };
     }
     if (callee.optional) {
@@ -329,7 +360,10 @@ export default function createOptionalDispatchChannel(ctx) {
       helper = optionalCalleeLookup(callee, metaPath);
     }
     return renderOptionalCallSplit({
-      node, callee, metaPath, helper,
+      node,
+      callee,
+      metaPath,
+      helper,
       decision: receiverSplit ? { ...decision, firstReceiver: receiverSplit.receiver } : decision,
       checks: receiverSplit?.disjuncts,
     });
@@ -337,8 +371,14 @@ export default function createOptionalDispatchChannel(ctx) {
 
   // Bind the native scope and entry services; source decisions remain in the provider.
   function splitLandingContext(metaPath) {
-    return { scope: metaPath.scope, adapter, path: metaPath, injectorState,
-      resolvePure: meta => resolvePure(meta, metaPath), resolveGlobal: resolveGlobalPolyfill };
+    return {
+      scope: metaPath.scope,
+      adapter,
+      path: metaPath,
+      injectorState,
+      resolvePure: meta => resolvePure(meta, metaPath),
+      resolveGlobal: resolveGlobalPolyfill,
+    };
   }
 
   // Allocate only the guard and landing chosen for this optional member.
@@ -349,7 +389,8 @@ export default function createOptionalDispatchChannel(ctx) {
     }
     function pure(entry) { return identifier(injectPureImport(entry.entry, entry.hintName)); }
     if (landing.kind === 'unguarded') return {
-      hopKind: 'member', disjuncts: [],
+      hopKind: 'member',
+      disjuncts: [],
       receiver: member(withSideEffects(landing.source ? cloneNode(landing.source) : pure(landing.pure), landing.effects)),
     };
     const { decided, ...options } = landing.guard;
@@ -357,11 +398,17 @@ export default function createOptionalDispatchChannel(ctx) {
       ? { disjuncts: [cloneNode(node.object)], makeBase: () => cloneNode(decided) }
       : guardObject(node.object, metaPath, options);
     if (landing.kind === 'surface') return {
-      hopKind: 'member', disjuncts, proxySurface: true,
+      hopKind: 'member',
+      disjuncts,
+      proxySurface: true,
       receiver: landing.pure ? pure(landing.pure) : landing.member ? member(makeBase()) : makeBase(),
     };
     if (landing.kind === 'proven') return {
-      hopKind: 'member', disjuncts, receiver: makeBase(), provenKey: landing.key, provenBase: makeBase,
+      hopKind: 'member',
+      disjuncts,
+      receiver: makeBase(),
+      provenKey: landing.key,
+      provenBase: makeBase,
     };
     return { hopKind: 'member', disjuncts, receiver: landing.kind === 'pure' ? pure(landing.pure) : member(makeBase()) };
   }
@@ -426,8 +473,7 @@ export default function createOptionalDispatchChannel(ctx) {
           : base ? inner.provenBase() : inner.receiver;
       const receiver = landing.kind === 'pure'
         ? withSideEffects(identifier(injectPureImport(landing.pure.entry, landing.pure.hintName)), landing.effects)
-        : stampReplacementSpan(memberExpression(object,
-          cloneNode(node.property), { computed: node.computed }), node);
+        : stampReplacementSpan(memberExpression(object, cloneNode(node.property), { computed: node.computed }), node);
       return { hopKind: inner.hopKind, disjuncts: inner.disjuncts, receiver };
     }
     return null;
@@ -454,20 +500,40 @@ export default function createOptionalDispatchChannel(ctx) {
   // `this` slot re-read or memoize the receiver, and where the member-optional null test
   // lands (its memo joins split disjuncts when the split ran)
   function resolveDispatchSpelling({
-    metaPath, effObject, memberOptional, isCall, guardDisjuncts,
-    sourceReceiver = effObject, sideEffects = [], receiverEffectCount = 0, args = [], optional = false, callPath = null,
+    metaPath,
+    effObject,
+    memberOptional,
+    isCall,
+    guardDisjuncts,
+    sourceReceiver = effObject,
+    sideEffects = [],
+    receiverEffectCount = 0,
+    args = [],
+    optional = false,
+    callPath = null,
   }) {
     // source parens are printer trivia - the reusability question and the re-spelled
     // receiver both read through them (`(arr).at(0)` -> `_at(arr).call(arr, 0)`); TS
     // casts stay (the `satisfies` memo canon)
     while (effObject?.type === 'ParenthesizedExpression') effObject = effObject.expression;
     const receiverCtx = {
-      scope: metaPath.scope, path: metaPath, adapter, injectorState, resolvePure: meta => resolvePure(meta, metaPath),
+      scope: metaPath.scope,
+      path: metaPath,
+      adapter,
+      injectorState,
+      resolvePure: meta => resolvePure(meta, metaPath),
     };
     effObject = prepareStaticReceiver(effObject, receiverCtx, { injectImport: injectPureImport, embed: cloneNode });
     if (!memberOptional && isCall) return {
       callDecision: planMethodCall({
-        receiver: effObject, sourceReceiver, sideEffects, receiverEffectCount, args, optional, callPath, ctx: receiverCtx,
+        receiver: effObject,
+        sourceReceiver,
+        sideEffects,
+        receiverEffectCount,
+        args,
+        optional,
+        callPath,
+        ctx: receiverCtx,
       }),
       check: null,
       guardDisjuncts,
@@ -551,7 +617,10 @@ export default function createOptionalDispatchChannel(ctx) {
     // A constructor landing can erase this optional only if the source guard is dead.
     // The landing owns the prefix even when the optional no longer needs a test.
     const landing = sourceOptional && optionalConstructorLanding(object, {
-      scope: metaPath.scope, adapter, path: metaPath, resolvePure: m => resolvePure(m, metaPath),
+      scope: metaPath.scope,
+      adapter,
+      path: metaPath,
+      resolvePure: m => resolvePure(m, metaPath),
     });
     const deadCtorOptional = !!landing;
     // A plainly called, sealed iterator lookup throws in the whole-call helper.
@@ -593,8 +662,7 @@ export default function createOptionalDispatchChannel(ctx) {
       // ... and only where THIS hop is a claim of its own: a raw member read has no
       // dispatch to hold the disjunct, so its whole segment memoizes as one value
       const splitHopClaim = typeof splitHopKey === 'string'
-              && resolvePure({ kind: 'property', key: splitHopKey, placement: 'prototype' },
-                metaPath)?.kind === 'instance';
+              && resolvePure({ kind: 'property', key: splitHopKey, placement: 'prototype' }, metaPath)?.kind === 'instance';
       const deeperSegment = splitHopClaim && optionalCallSegmentBelow(splitHop.object);
       // a `?.()` whose callee is no claim of its own memoizes as WRITTEN, any `?.` below it
       // riding inside the memo (babel: `null == (_ref = box?.get?.())`); a rewritten dispatch
@@ -612,8 +680,17 @@ export default function createOptionalDispatchChannel(ctx) {
       }
     }
     const spelling = resolveDispatchSpelling({
-      metaPath, effObject, memberOptional, isCall: methodCall, guardDisjuncts, sourceReceiver: object,
-      sideEffects, receiverEffectCount, args: isCall ? parent.arguments : [], optional: callOptional, callPath: callerPath,
+      metaPath,
+      effObject,
+      memberOptional,
+      isCall: methodCall,
+      guardDisjuncts,
+      sourceReceiver: object,
+      sideEffects,
+      receiverEffectCount,
+      args: isCall ? parent.arguments : [],
+      optional: callOptional,
+      callPath: callerPath,
     });
     const { check, lookupArg, callReceiver, callDecision } = spelling;
     ({ guardDisjuncts } = spelling);
@@ -635,8 +712,13 @@ export default function createOptionalDispatchChannel(ctx) {
         && ((upNode.type === 'MemberExpression' && upNode.object === parent)
           || (upNode.type === 'CallExpression' && upNode.callee === parent));
       built = renderMethodCall(callDecision ?? planMethodCall({
-        receiver: callReceiver, prepared: true, optional: callOptional, args: parent.arguments, callPath: callerPath,
-        sideEffects: sideEffects.slice(receiverEffectCount), ctx: receiverCtx,
+        receiver: callReceiver,
+        prepared: true,
+        optional: callOptional,
+        args: parent.arguments,
+        callPath: callerPath,
+        sideEffects: sideEffects.slice(receiverEffectCount),
+        ctx: receiverCtx,
       }), {
         helper: id,
         lookup: callDecision ? null : callExpression(id, [lookupArg]),
@@ -650,8 +732,13 @@ export default function createOptionalDispatchChannel(ctx) {
       // The source receiver or its guard already carries its own effects. The key
       // follows the live receiver and never runs on the short-circuited branch.
       const plan = sideEffects.length && planReceiverEffects({
-        receiver: lookupArg, sourceReceiver: object, sideEffects, receiverEffectCount,
-        guarded: memberOptional, receiverReads: 1, ctx: receiverCtx,
+        receiver: lookupArg,
+        sourceReceiver: object,
+        sideEffects,
+        receiverEffectCount,
+        guarded: memberOptional,
+        receiverReads: 1,
+        ctx: receiverCtx,
       });
       const product = plan ? renderReceiverEffects(plan, {
         mintRef: () => injector.generateDeclaredRef(metaPath),
@@ -668,7 +755,12 @@ export default function createOptionalDispatchChannel(ctx) {
     if (returnType) resolvedType.set(built, returnType);
     markRewrite();
     replaceGuardedHop({
-      hopPath: isCall ? callerPath : metaPath, test: sealedLookup ? null : test, built, skippedNodes, returnType, resolvedType,
+      hopPath: isCall ? callerPath : metaPath,
+      test: sealedLookup ? null : test,
+      built,
+      skippedNodes,
+      returnType,
+      resolvedType,
     });
     return true;
   }
@@ -684,14 +776,18 @@ export default function createOptionalDispatchChannel(ctx) {
       const id = identifier(injectPureImport(result.entry, result.hintName));
       const keyEffect = meta.inheritedKeyEffect && metaPath.node.property;
       if (keyEffect) metaPath.node.property = literal(meta.key);
-      const selection = renderInheritedFallbackReceiver(meta, metaPath.node.object, id,
+      const selection = renderInheritedFallbackReceiver(
+        meta,
+        metaPath.node.object,
+        id,
         parent?.type === 'CallExpression' && unwrapRuntimeExpr(parent.callee) === metaPath.node,
         {
           keyEffect,
           optional: metaPath.node.optional,
           mintRef: () => injector.generateDeclaredRef(metaPath),
           injectImport: injectPureImport,
-        });
+        },
+      );
       if (selection.value) metaPath.replaceWith(selection.value);
       else {
         metaPath.node.object = selection.object;
@@ -709,8 +805,10 @@ export default function createOptionalDispatchChannel(ctx) {
       if (!valueResult) return;
       markRewrite();
       if (metaPath.node.computed) markSubtreeSkipped(skippedNodes, metaPath.node.property);
-      metaPath.replaceWith(withSideEffects(identifier(injectPureImport(valueResult.entry, valueResult.hintName)),
-        meta.inheritedReadEffects ?? meta.sideEffects));
+      metaPath.replaceWith(withSideEffects(
+        identifier(injectPureImport(valueResult.entry, valueResult.hintName)),
+        meta.inheritedReadEffects ?? meta.sideEffects,
+      ));
       return;
     }
     // a harvested KEY effect rides as a sequence prefix around the whole dispatch - the swap

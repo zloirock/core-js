@@ -21,7 +21,10 @@ async function transform(source, host, options = {}, filename = path.join(DIR, '
   scenarioSource(source);
   const config = { ...OPTIONS, ...options };
   if (host === 'babel') return (await transformAsync(source, {
-    configFile: false, babelrc: false, filename, plugins: [[babelPlugin, config]],
+    configFile: false,
+    babelrc: false,
+    filename,
+    plugins: [[babelPlugin, config]],
   })).code;
   return createUnplugin(config).transform(source, filename)?.code ?? source;
 }
@@ -32,17 +35,25 @@ try {
   await fs.outputFile(path.join(DIR, 'vendor/@core-js/pure/actual/map/constructor.js'), 'export default [3, 9];');
   await fs.outputFile(path.join(DIR, 'consume.mjs'), 'export default function consume(value) { return value; }');
   for (const pkg of ['my-pure', '@vendor/pure']) {
-    await fs.outputFile(path.join(DIR, `node_modules/${ pkg }/actual/iterator.js`),
-      'function Iterator() {} Iterator.range = function (start, end) { return [this === Iterator, start, end]; }; module.exports = Iterator;');
-    await fs.outputFile(path.join(DIR, `node_modules/${ pkg }/actual/promise.js`),
-      'module.exports = { resolve: function resolve(value) { return ["custom", value]; }, token: 17 };');
+    await fs.outputFile(
+      path.join(DIR, `node_modules/${ pkg }/actual/iterator.js`),
+      'function Iterator() {} Iterator.range = function (start, end) { return [this === Iterator, start, end]; }; module.exports = Iterator;',
+    );
+    await fs.outputFile(
+      path.join(DIR, `node_modules/${ pkg }/actual/promise.js`),
+      'module.exports = { resolve: function resolve(value) { return ["custom", value]; }, token: 17 };',
+    );
     await fs.outputFile(path.join(DIR, `node_modules/${ pkg }/actual/reflect/apply.js`), 'module.exports = Reflect.apply;');
-    await fs.outputFile(path.join(DIR, `node_modules/${ pkg }/actual/self.js`),
+    await fs.outputFile(
+      path.join(DIR, `node_modules/${ pkg }/actual/self.js`),
       'var events = []; module.exports = { events: events, get Promise() { events.push("Promise"); '
-      + 'return { get any() { events.push("any"); return 7; }, prototype: { catch: 13 }, extra: 17 }; } };');
+      + 'return { get any() { events.push("any"); return 7; }, prototype: { catch: 13 }, extra: 17 }; } };',
+    );
     await fs.outputFile(path.join(DIR, `node_modules/${ pkg }/actual/set.js`), 'module.exports = {};');
-    await fs.outputFile(path.join(DIR, `node_modules/${ pkg }/actual/map.js`),
-      'function Map() {} Map.prototype.has = function () { return this.constructor === Map; }; module.exports = Map;');
+    await fs.outputFile(
+      path.join(DIR, `node_modules/${ pkg }/actual/map.js`),
+      'function Map() {} Map.prototype.has = function () { return this.constructor === Map; }; module.exports = Map;',
+    );
   }
   const absoluteCases = [
     ['absolute-write', 'globalThis.Array.from = () => \'patched\'; export const r = globalThis.Array.from([1]);', 'patched'],
@@ -53,32 +64,59 @@ try {
   const cases = [
     ['same-name-prototype-key', `import Map from 'my-pure/actual/map.js'; const key = 'prototype';
 export const r = [Map[key].has.call(new Map()), Map[key].has === new Map().has];`, [true, true], { package: 'my-pure' }],
-    ['alias-prototype-key', `import C from '@vendor/pure/actual/map.js'; const Map = C; const key = 'prototype';
-export const r = [Map[key].has.call(new C()), Map[key].has === C.prototype.has];`, [true, true],
-    { additionalPackages: ['@vendor/pure'] }],
+    [
+      'alias-prototype-key',
+      `import C from '@vendor/pure/actual/map.js'; const Map = C; const key = 'prototype';
+export const r = [Map[key].has.call(new C()), Map[key].has === C.prototype.has];`,
+      [true, true],
+      { additionalPackages: ['@vendor/pure'] },
+    ],
     ['same-name-prototype', `import Map from 'my-pure/actual/map.js';
 export const r = [Map.prototype.has.call(new Map()), Map.prototype.has === new Map().has];`, [true, true], { package: 'my-pure' }],
-    ['alias-prototype', `import C from '@vendor/pure/actual/map.js'; const Map = C;
-export const r = [Map.prototype.has.call(new C()), Map.prototype.has === C.prototype.has];`, [true, true],
-    { additionalPackages: ['@vendor/pure'] }],
-    ['custom-static-fallback', 'import I from \'my-pure/actual/iterator.js\'; export const r = I.range(3, 7);',
-      [true, 3, 7], { package: 'my-pure' }],
-    ['additional-static-fallback', 'import I from \'@vendor/pure/actual/iterator.js\'; const C = I; export const r = C.range(5, 9);',
-      [true, 5, 9], { additionalPackages: ['@vendor/pure'] }],
-    ['owned-pattern-default', `import R from '@vendor/pure/actual/self.js'; import C from '@vendor/pure/actual/set.js';
+    [
+      'alias-prototype',
+      `import C from '@vendor/pure/actual/map.js'; const Map = C;
+export const r = [Map.prototype.has.call(new C()), Map.prototype.has === C.prototype.has];`,
+      [true, true],
+      { additionalPackages: ['@vendor/pure'] },
+    ],
+    [
+      'custom-static-fallback',
+      'import I from \'my-pure/actual/iterator.js\'; export const r = I.range(3, 7);',
+      [true, 3, 7],
+      { package: 'my-pure' },
+    ],
+    [
+      'additional-static-fallback',
+      'import I from \'@vendor/pure/actual/iterator.js\'; const C = I; export const r = C.range(5, 9);',
+      [true, 5, 9],
+      { additionalPackages: ['@vendor/pure'] },
+    ],
+    [
+      'owned-pattern-default',
+      `import R from '@vendor/pure/actual/self.js'; import C from '@vendor/pure/actual/set.js';
 const { Promise: { any: _unused2, prototype: { catch: rescue }, ...pooled } = C } = R;
-export const r = [rescue, pooled.extra, R.events];`, [13, 17, ['Promise', 'any']],
-    { additionalPackages: ['@vendor/pure'], exclude: ['es.promise.constructor'] }],
+export const r = [rescue, pooled.extra, R.events];`,
+      [13, 17, ['Promise', 'any']],
+      { additionalPackages: ['@vendor/pure'], exclude: ['es.promise.constructor'] },
+    ],
     ['foreign-static', 'import array from "./features/array.mjs"; export const r = array.from([7]);', ['foreign', 7]],
     ['foreign-call', 'import getList from "./features/list/get-list.mjs"; export const r = getList().at(-1);', 9],
     ['foreign-package-segment', `import C from './vendor/@core-js/pure/actual/map/constructor.js';
 const { at } = C; export const r = at.call(C, -1);`, 9],
     ...absoluteCases.map(row => [...row, { absoluteImports: true }]),
     ...absoluteCases.map(([name, source, expected]) => [
-      `${ name }-require`, source, expected, { absoluteImports: true, importStyle: 'require' },
+      `${ name }-require`,
+      source,
+      expected,
+      { absoluteImports: true, importStyle: 'require' },
     ]),
-    ['absolute-file-url', `import consume from ${ JSON.stringify(consumeURL) }; export const r = consume(Array.from([7]))[0];`,
-      7, { absoluteImports: true }],
+    [
+      'absolute-file-url',
+      `import consume from ${ JSON.stringify(consumeURL) }; export const r = consume(Array.from([7]))[0];`,
+      7,
+      { absoluteImports: true },
+    ],
     ['custom-index', `import P from 'my-pure/actual/promise.js'; const { resolve, ...rest } = P;
 export const r = [resolve === P.resolve, resolve(8), rest.token];`, [true, ['custom', 8], 17], { package: 'my-pure' }],
     ['additional-index', `import P from '@vendor/pure/actual/promise.js'; const { resolve, ...rest } = P;
@@ -122,7 +160,8 @@ export const r = [7][key]().next().value;`, 7],
         // Lower the named exports only for the CommonJS cases. ESM imports can be file URLs.
         const script = options?.importStyle === 'require';
         const executable = script ? (await transformAsync(output, {
-          configFile: false, babelrc: false,
+          configFile: false,
+          babelrc: false,
           plugins: [requireBabel('@babel/plugin-transform-modules-commonjs')],
         })).code : output;
         const file = path.join(DIR, `${ count++ }.${ script ? 'cjs' : 'mjs' }`);
@@ -168,8 +207,7 @@ const Q = base ?? Iterator; const C = Q ?? AggregateError;
 export const r = await C.try(() => 23);`, 23],
     ['promise-chain-effects', `const order = [];
 const base = Promise; const Q = (order.push('base'), base) ?? Iterator; const C = Q ?? AggregateError;
-export const r = [await C[(order.push('key'), 'try')]?.((order.push('arg'), () => 29)), order];`,
-    [29, ['base', 'key', 'arg']]],
+export const r = [await C[(order.push('key'), 'try')]?.((order.push('arg'), () => 29)), order];`, [29, ['base', 'key', 'arg']]],
     ['promise-reassigned', `const base = Promise; let Q = base ?? Iterator;
 Q = { try(fn) { return [this === Q, fn()]; } }; const C = Q ?? AggregateError;
 export const r = C.try(() => 31);`, [true, 31]],
@@ -245,8 +283,12 @@ export const r = [before, missing, typeof held.concat];`, ['undefined', 'TypeErr
     for (const pkg of ['my-pure', '@vendor/pure']) {
       for (const method of ['usage-pure', 'usage-global', 'entry-global']) {
         const input = method === 'entry-global' ? 'import "core-js/actual";' : 'module.exports = Object.hasOwn;';
-        const output = await transform(input, host, { method, package: 'my-pure', additionalPackages: ['@vendor/pure'] },
-          path.join(DIR, `node_modules/${ pkg }/internals/check.js`));
+        const output = await transform(
+          input,
+          host,
+          { method, package: 'my-pure', additionalPackages: ['@vendor/pure'] },
+          path.join(DIR, `node_modules/${ pkg }/internals/check.js`),
+        );
         check(`${ host }/${ method }/${ pkg }/self exclusion`, /(?:my-pure|@vendor\/pure|core-js)\/modules\//.test(output), false);
         check(`${ host }/${ method }/${ pkg }/no helper`, output.includes('object/has-own'), false);
         check(`${ host }/${ method }/${ pkg }/retains input read`, output.includes(method === 'entry-global' ? 'core-js/actual' : 'Object.hasOwn'), true);

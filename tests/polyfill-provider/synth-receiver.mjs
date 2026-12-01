@@ -67,7 +67,8 @@ for (const [name, source, spelling, owner] of cases) {
     const pattern = parser.pickPath(program, 'ObjectPattern');
     const wrapper = pattern.parentPath;
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
-      method: 'usage-pure', resolvePure,
+      method: 'usage-pure',
+      resolvePure,
       resolveConstantSelection: (...args) => resolver.resolveConstantSelection(...args),
     });
     const resolver = parser.makeResolver({ getDecisionAdapter: () => adapter });

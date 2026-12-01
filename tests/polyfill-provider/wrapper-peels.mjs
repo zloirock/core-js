@@ -184,9 +184,11 @@ const CHAIN = { type: 'ChainExpression', expression: { type: 'Identifier', name:
 check('sets/the transparent peel keeps the chain marker', peelTransparentExpr(CHAIN).type, 'ChainExpression');
 check('sets/the runtime peel takes it', unwrapRuntimeExpr(CHAIN).type, 'Identifier');
 check('sets/the transparent peel is null-safe', peelTransparentExpr(null), null);
-check('sets/the transparent peel walks a stack',
+check(
+  'sets/the transparent peel walks a stack',
   peelTransparentExpr({ type: 'ParenthesizedExpression', expression: { type: 'TSAsExpression', expression: CHAIN } }).type,
-  'ChainExpression');
+  'ChainExpression',
+);
 
 // --- the destructure-pattern predicate over its closed domain ---
 
@@ -202,10 +204,16 @@ check('pattern/a typeless node is not', isDestructurePattern({}), false);
 
 // the priority IS the rule (the declaration's own path sees the shadows the declaration saw), and
 // each arm is asked separately - spelled per site, sites used to drop one arm or the other
-check('alias-scope/the declaration path wins',
-  aliasDeclScope({ path: { scope: 'path-scope' }, scope: 'binding-scope' }, 'use-scope'), 'path-scope');
-check('alias-scope/the binding scope answers when the path carries none',
-  aliasDeclScope({ scope: 'binding-scope' }, 'use-scope'), 'binding-scope');
+check(
+  'alias-scope/the declaration path wins',
+  aliasDeclScope({ path: { scope: 'path-scope' }, scope: 'binding-scope' }, 'use-scope'),
+  'path-scope',
+);
+check(
+  'alias-scope/the binding scope answers when the path carries none',
+  aliasDeclScope({ scope: 'binding-scope' }, 'use-scope'),
+  'binding-scope',
+);
 check('alias-scope/the use scope is the floor', aliasDeclScope({}, 'use-scope'), 'use-scope');
 check('alias-scope/a missing binding falls to the use scope', aliasDeclScope(null, 'use-scope'), 'use-scope');
 
@@ -213,15 +221,11 @@ check('alias-scope/a missing binding falls to the use scope', aliasDeclScope(nul
 
 const A = { start: 0, end: 5 };
 const B = { start: 10, end: 20 };
-check('order/ordered pair reads the same both ways',
-  `${ precedesOrUnordered(A, B) }${ provablyPrecedes(A, B) }`, 'truetrue');
-check('order/reversed pair reads false both ways',
-  `${ precedesOrUnordered(B, A) }${ provablyPrecedes(B, A) }`, 'falsefalse');
+check('order/ordered pair reads the same both ways', `${ precedesOrUnordered(A, B) }${ provablyPrecedes(A, B) }`, 'truetrue');
+check('order/reversed pair reads false both ways', `${ precedesOrUnordered(B, A) }${ provablyPrecedes(B, A) }`, 'falsefalse');
 // the whole point of two names: a parser without positions gets the answer SAFE for the question
-check('order/unordered counts as preceding for the dominance walk',
-  precedesOrUnordered({ end: undefined }, B), true);
-check('order/... and is not proof for the gate that needs one',
-  provablyPrecedes({ end: undefined }, B), false);
+check('order/unordered counts as preceding for the dominance walk', precedesOrUnordered({ end: undefined }, B), true);
+check('order/... and is not proof for the gate that needs one', provablyPrecedes({ end: undefined }, B), false);
 check('order/touching spans count as preceding', precedesOrUnordered({ start: 0, end: 10 }, B), true);
 
 // --- the peels over their whole wrapper domain ---
@@ -399,8 +403,7 @@ const FOLD_READER_FORMS = [
 
 for (const [name, code, folds, deleted] of FOLD_READER_FORMS) {
   runBoth(`fold-refusal/${ name }`, code, (adapter, prog, lbl) => {
-    const base = adapter.pickPath(prog, 'MemberExpression',
-      p => p.node.property?.name === 'self' || p.node.property?.value === 'self');
+    const base = adapter.pickPath(prog, 'MemberExpression', p => p.node.property?.name === 'self' || p.node.property?.value === 'self');
     const ctx = { adapter: guardAdapter(adapter), resolvePure: foldResolvePure };
     check(lbl, !!unbackedRealmHopFoldAbove(base, base.node, ctx, { deleted }), folds);
   }, ['typescript']);

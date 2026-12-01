@@ -21,11 +21,21 @@ const cases = [
   ['store', 'let held; return typeof (held = globalThis.self).window.Promise.resolve;', 'function'],
   ['store-declaration', 'let held; const { resolve } = (held = globalThis.self).window.Promise; return typeof resolve;', 'function'],
   ['user-argument', 'function id(value) { return value; } return typeof id((effects.push("prefix"), globalThis).window.Promise.resolve);', 'function', ['prefix']],
-  ['new-argument',
-    'class Box { constructor(value) { this.value = value; } } return typeof new Box((effects.push("prefix"), globalThis).window.Promise.resolve).value;', 'function', ['prefix']],
+  [
+    'new-argument',
+    'class Box { constructor(value) { this.value = value; } } return typeof new Box((effects.push("prefix"), globalThis).window.Promise.resolve).value;',
+    'function',
+    ['prefix'],
+  ],
   ['user-prototype-call', 'return (x => globalThis)(Number.parseFloat("1.5")).window.Set.prototype.has.call(new Set([1]), 1);', true],
-  ['user-imported-helper', 'return typeof name((effects.push("prefix"), globalThis).window.Promise);', 'string', ['prefix'], 'TypeError',
-    'import name from "@core-js/pure/actual/function/instance/name";'],
+  [
+    'user-imported-helper',
+    'return typeof name((effects.push("prefix"), globalThis).window.Promise);',
+    'string',
+    ['prefix'],
+    'TypeError',
+    'import name from "@core-js/pure/actual/function/instance/name";',
+  ],
   ['inline-backed-member', 'return typeof (() => { effects.push("prefix"); return globalThis.self; })().window.Map.name;', 'string', ['prefix']],
   ['user-member', 'return typeof ((effects.push("prefix"), globalThis).window.Promise.resolve).name;', 'string', ['prefix']],
   ['instance-call', 'return (effects.push("prefix"), globalThis).window.Array.from([3]).at(-1);', 3, ['prefix']],
@@ -40,9 +50,14 @@ const cases = [
   ['effectful-key', 'function key() { effects.push("key"); return "self"; } return globalThis[key()].Math.abs(-3);', 3, ['key'], 3],
   ['throwing-key', 'function key() { effects.push("key"); throw new RangeError(); } return globalThis[key()].Math.abs(-3);', 'RangeError', ['key'], 'RangeError'],
   ['changed-key', 'let key = () => "self"; key = () => "Math"; return globalThis[key()].abs(-3);', 3, [], 3],
-  ['observed-store',
+  [
+    'observed-store',
     'let held; try { const { resolve } = (held = globalThis.self).window.Promise; '
-    + 'return [typeof resolve, held === globalThis.self]; } catch (error) { return [error.name, held === globalThis.self]; }', ['function', true], [], ['TypeError', true]],
+    + 'return [typeof resolve, held === globalThis.self]; } catch (error) { return [error.name, held === globalThis.self]; }',
+    ['function', true],
+    [],
+    ['TypeError', true],
+  ],
   ['two-prefix-levels', 'const held = globalThis.window; return typeof ((effects.push("a"), (effects.push("b"), held).self).Promise).resolve;', 'function', ['a', 'b']],
 ];
 const tmp = path.join(import.meta.dirname, '../transpiler-differential/tmp');
@@ -58,7 +73,10 @@ try {
       for (const host of ['babel', 'unplugin', 'pre+post']) {
         let code = source;
         if (host === 'babel') code = (await transformAsync(source, {
-          configFile: false, babelrc: false, filename: 'input.mjs', plugins: [[babelPlugin, options]],
+          configFile: false,
+          babelrc: false,
+          filename: 'input.mjs',
+          plugins: [[babelPlugin, options]],
           parserOpts: { createParenthesizedExpressions: true },
         })).code;
         else {
@@ -83,8 +101,11 @@ try {
             try { r = mod.read(); } catch (error) { r = error.name; }`);
           for (const strip of host === 'native' ? [false] : [false, true]) {
             const wanted = `OK|${ serialize(hasWindow ? present : absent) }|${ serialize(events) }`;
-            check(`${ name }/${ method }/${ host }/${ hasWindow }/${ strip }`,
-              await runInWorker(file, { strip, stripGlobals: ['Promise', 'globalThis'] }), wanted);
+            check(
+              `${ name }/${ method }/${ host }/${ hasWindow }/${ strip }`,
+              await runInWorker(file, { strip, stripGlobals: ['Promise', 'globalThis'] }),
+              wanted,
+            );
           }
         }
       }

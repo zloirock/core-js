@@ -35,14 +35,19 @@ function collect(parser, source, indexed, sourceType = 'module', plugins = [], p
     return getBinding.apply(this, args);
   };
   const { mutated, handleSite, finalize } = beginMutationPrePass({
-    rootNode: program.node, adapter, census,
+    rootNode: program.node,
+    adapter,
+    census,
     resolveStaticKey(node) {
       if (node.type === 'MemberExpression' && node.property.name === 'unknownKey') keyQueries++;
       return null;
     },
   });
-  if (handleSite) withOverlappingWriteScans(() => program.traverse(mutationSiteVisitors(handleSite,
-    census.needsMemberMutationVisitor !== false, parser.name === 'babel')));
+  if (handleSite) withOverlappingWriteScans(() => program.traverse(mutationSiteVisitors(
+    handleSite,
+    census.needsMemberMutationVisitor !== false,
+    parser.name === 'babel',
+  )));
   finalize?.();
   return { keys: [...mutated], lookups, keyQueries, bufferLookups };
 }
@@ -545,8 +550,11 @@ for (const parser of adapters) {
   const local = collect(parser, 'function patch(Array, Map) { const items = [Array, Map]; const c = items[index]; c.from = replacement; }', true);
   checkDeep(`${ parser.name }/indexed local Array`, local.keys.includes('Array.from'), false);
   checkDeep(`${ parser.name }/indexed local Map`, local.keys.includes('Map.from'), false);
-  const assigned = collect(parser,
-    'let items; function fill(Array, Map) { items = [Array, Map]; } const c = items[index]; c.from = replacement;', true);
+  const assigned = collect(
+    parser,
+    'let items; function fill(Array, Map) { items = [Array, Map]; } const c = items[index]; c.from = replacement;',
+    true,
+  );
   checkDeep(`${ parser.name }/indexed assigned local Array`, assigned.keys.includes('Array.from'), false);
   checkDeep(`${ parser.name }/indexed assigned local Map`, assigned.keys.includes('Map.from'), false);
 }
@@ -558,8 +566,11 @@ for (const parser of adapters) for (const size of [16, 64]) {
   const label = `${ parser.name }/${ size }`;
   checkDeep(`${ label }/complete mutation set`, indexed.keys, ['Array.from', 'Array.+']);
   checkTruthy(`${ label }/observer sees local resolution`, original.lookups >= size);
-  checkTruthy(`${ label }/local writes need no scoped resolution`, indexed.lookups < original.lookups / 4,
-    `${ original.lookups } -> ${ indexed.lookups } lookups`);
+  checkTruthy(
+    `${ label }/local writes need no scoped resolution`,
+    indexed.lookups < original.lookups / 4,
+    `${ original.lookups } -> ${ indexed.lookups } lookups`,
+  );
 }
 
 // An unknown computed key must still be resolved on a live global target, but not on
@@ -581,12 +592,22 @@ for (const parser of adapters) for (const size of [16, 64]) {
 // but do not repeat it when visiting that same leaf's binding and reachable writes.
 for (const parser of adapters) for (const [label, source, keys, lookups = 3] of [
   ['constant', 'const buffer = Array; const alias = buffer; alias.from = replacement;', ['Array.from', 'Array.+']],
-  ['later write', 'let buffer = Array; const alias = buffer; buffer = Map; alias.from = replacement;',
-    ['Array.from', 'Array.+', 'Map.from', 'Map.+']],
-  ['live shadow', 'const buffer = Array; { const buffer = Map; const alias = buffer; alias.groupBy = replacement; }',
-    ['Map.groupBy', 'Map.+']],
-  ['import', 'Array.of = other; import buffer from "@core-js/pure/actual/map"; buffer.groupBy = replacement;',
-    ['Array.of', 'Array.+', 'Map.groupBy', 'Map.+'], 1],
+  [
+    'later write',
+    'let buffer = Array; const alias = buffer; buffer = Map; alias.from = replacement;',
+    ['Array.from', 'Array.+', 'Map.from', 'Map.+'],
+  ],
+  [
+    'live shadow',
+    'const buffer = Array; { const buffer = Map; const alias = buffer; alias.groupBy = replacement; }',
+    ['Map.groupBy', 'Map.+'],
+  ],
+  [
+    'import',
+    'Array.of = other; import buffer from "@core-js/pure/actual/map"; buffer.groupBy = replacement;',
+    ['Array.of', 'Array.+', 'Map.groupBy', 'Map.+'],
+    1,
+  ],
 ]) {
   const result = collect(parser, source, true);
   checkDeep(`${ parser.name }/alias ${ label }/mutation set`, result.keys, keys);

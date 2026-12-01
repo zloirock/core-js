@@ -418,8 +418,11 @@ for (const [emitter, imports] of [
 // nothing over its constructor entry owes nothing extra when it escapes. Without it, a suite that
 // widened every constructor unconditionally would read exactly the same on every row above
 check('a namespace adding no statics owes nothing (actual/set)', wideEntryExtras('@core-js/pure/actual/set'), null);
-check('... and the one that does is named by compat, not here (actual/map)',
-  wideEntryExtras('@core-js/pure/actual/map')?.join(','), 'es.map.group-by');
+check(
+  '... and the one that does is named by compat, not here (actual/map)',
+  wideEntryExtras('@core-js/pure/actual/map')?.join(','),
+  'es.map.group-by',
+);
 
 // Import sets distinguish the argument's obligation from the source spelling. A named parameter
 // reads only ownKeys from a proven Reflect source; its other statics must stay absent. Unused
@@ -487,7 +490,8 @@ for (const [label, source, expected] of [
   ['known static', 'function read(value) { return value.values({}); } read(Object);', true],
 ]) {
   for (const [emitter, imports] of [
-    ['babel', await babelImports(source, GLOBAL, 'input.ts')], ['unplugin', unpluginImports(source, GLOBAL, 'input.ts')],
+    ['babel', await babelImports(source, GLOBAL, 'input.ts')],
+    ['unplugin', unpluginImports(source, GLOBAL, 'input.ts')],
   ]) check(`parameter candidate/${ label } [${ emitter }]`, imports.has('core-js/modules/es.object.values'), expected);
 }
 for (const [label, source, wide = true, globalWide = wide] of OPAQUE_PARAMETER_READS) {
@@ -555,10 +559,16 @@ for (const [label, source, wide, read = false] of DEFAULT_COVERAGE) {
     check(`default coverage/${ label } [${ emitter }]: own static`, imports.has('core-js/modules/es.array.of'), named);
     check(`default coverage/${ label } [${ emitter }]: unnamed own statics`, imports.has('core-js/modules/es.array.from-async'), read);
     check(`default coverage/${ label } [${ emitter }]: no prototype usage`, imports.has('core-js/modules/es.array.find'), false);
-    check(`default coverage/${ label } over Promise [${ emitter }]: own static`,
-      polyfilledImports.has('core-js/modules/es.promise.all-settled'), named || wide);
-    check(`default coverage/${ label } over Promise [${ emitter }]: unrelated family`,
-      polyfilledImports.has('core-js/modules/es.promise.any'), wide);
+    check(
+      `default coverage/${ label } over Promise [${ emitter }]: own static`,
+      polyfilledImports.has('core-js/modules/es.promise.all-settled'),
+      named || wide,
+    );
+    check(
+      `default coverage/${ label } over Promise [${ emitter }]: unrelated family`,
+      polyfilledImports.has('core-js/modules/es.promise.any'),
+      wide,
+    );
   }
 }
 for (const [shape, pattern, wrap] of [

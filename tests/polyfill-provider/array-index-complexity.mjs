@@ -5,7 +5,9 @@ import { adapters, createChecker } from './harness.mjs';
 const { check, checkTruthy, finish } = createChecker('array-index-complexity');
 
 for (const parser of adapters) for (const [kind, setup] of [
-  ['pristine', ''], ['iterated', 'for (const el of rows) void el; void [...rows];'], ['extracted', 'use(rows.includes);'],
+  ['pristine', ''],
+  ['iterated', 'for (const el of rows) void el; void [...rows];'],
+  ['extracted', 'use(rows.includes);'],
 ]) {
   const label = `${ parser.name }/${ kind }`;
   const counts = { members: [], references: [] };
@@ -19,11 +21,13 @@ for (const parser of adapters) for (const [kind, setup] of [
       const { object } = path.node;
       const { name } = object;
       Object.defineProperty(path.node, 'object', {
-        configurable: true, enumerable: true,
+        configurable: true,
+        enumerable: true,
         get() { reads++; return object; },
       });
       Object.defineProperty(object, 'name', {
-        configurable: true, enumerable: true,
+        configurable: true,
+        enumerable: true,
         get() { names++; return name; },
       });
     }

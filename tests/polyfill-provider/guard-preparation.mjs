@@ -1,12 +1,24 @@
 // Guard preparation distinguishes a held probe from navigation through it. Queries
 // preserve source identity; applying a preparation only changes explicitly owned slots.
 import {
-  guardProbeUndefinable, holdsProxySurface, memoReceiverGlobalName, memoReceiverOriginName, mintedProxyGlobalName,
-  optionalMemberStaysGuarded, planGuardComposition, planOptionalProbe,
-  planGuardRootMemo, prepareGuardReceiver, prepareKeptMemoTail, prepareMemoReceiver,
+  guardProbeUndefinable,
+  holdsProxySurface,
+  memoReceiverGlobalName,
+  memoReceiverOriginName,
+  mintedProxyGlobalName,
+  optionalMemberStaysGuarded,
+  planGuardComposition,
+  planOptionalProbe,
+  planGuardRootMemo,
+  prepareGuardReceiver,
+  prepareKeptMemoTail,
+  prepareMemoReceiver,
 } from '../../packages/core-js-polyfill-provider/detect-usage/guard-preparation.js';
 import {
-  markRenderedStoredValue, receiverContainsOptional, trustedIdentifierAliasWrite, unwrapRuntimeExpr,
+  markRenderedStoredValue,
+  receiverContainsOptional,
+  trustedIdentifierAliasWrite,
+  unwrapRuntimeExpr,
 } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
 import { cloneNode, planReceiverMemo, renderKeptSequenceTail } from '../../packages/core-js-polyfill-provider/render.js';
 import { createBabelAdapter } from '../../packages/core-js-babel-plugin/internals/detect-usage.js';
@@ -44,8 +56,7 @@ for (const [expression, source, prefix = [], memo = null, keepSequence = false, 
   ['(effect(), realm)?.self', 'realm', ['effect()'], null, false, 'const realm = globalThis.window;', 'self'],
   ['(globalThis.window?.self)?.Array.from', 'globalThis.window'],
   ['read()?.self', 'read()', [], 'read()', false, 'const read = () => globalThis.window;'],
-  ['(effect(), read())?.self', 'read()', ['effect()'], 'effect(), read()', false,
-    'const read = () => globalThis.window;'],
+  ['(effect(), read())?.self', 'read()', ['effect()'], 'effect(), read()', false, 'const read = () => globalThis.window;'],
   ['read()?.["self"]', 'read()', [], null, false, 'const read = () => globalThis.window;'],
   ['read()?.self', null, [], null, false, 'const read = () => globalThis;'],
   ['read().self?.self', null, [], 'read()', false, 'const read = () => globalThis.window;'],
@@ -83,7 +94,9 @@ for (const [expression, source, prefix = [], memo = null, keepSequence = false, 
   });
 }
 
-runBoth('optional probe/memo rejects before resolution', 'const read = () => globalThis.window; const result = read()?.Array;',
+runBoth(
+  'optional probe/memo rejects before resolution',
+  'const read = () => globalThis.window; const result = read()?.Array;',
   (parser, program, label) => {
     const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'result');
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
@@ -94,10 +107,13 @@ runBoth('optional probe/memo rejects before resolution', 'const read = () => glo
     } };
     check(`${ label }/decline`, planOptionalProbe(unwrapRuntimeExpr(path.node.init), ctx, { memoize: true }), null);
     check(`${ label }/no value queries`, queries, 0);
-  });
+  },
+);
 
-for (const located of [false, true]) runBoth(`optional probe/effect slots/${ located }`,
-  'const result = (head(), globalThis.window)?.Array[(tail(), "from")];', (parser, program, label) => {
+for (const located of [false, true]) runBoth(
+  `optional probe/effect slots/${ located }`,
+  'const result = (head(), globalThis.window)?.Array[(tail(), "from")];',
+  (parser, program, label) => {
     const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'result');
     const node = unwrapRuntimeExpr(path.node.init);
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
@@ -117,11 +133,15 @@ for (const located of [false, true]) runBoth(`optional probe/effect slots/${ loc
     check(`${ label }/one guarded key`, plan?.keySe?.length, 1);
     if (!located) {
       const foreign = { ...tail };
-      check(`${ label }/unknown position and no source slot decline`,
-        planOptionalProbe(node, ctx, { effects: [head, foreign], receiverEffectCount: 1 }), null);
+      check(
+        `${ label }/unknown position and no source slot decline`,
+        planOptionalProbe(node, ctx, { effects: [head, foreign], receiverEffectCount: 1 }),
+        null,
+      );
     }
     check(`${ label }/read only`, JSON.stringify(program.node), before);
-  });
+  },
+);
 
 for (const [name, expression, undefinable, surface, globalName, prelude = '', options = {}] of [
   ['backed root', 'globalThis', false, true, 'globalThis'],
@@ -206,7 +226,8 @@ for (const [name, expression, expected, setup = '', mutated = false] of [
 ]) runBoth(`constructor memo/${ name }`, `${ setup } let held, other; const result = ${ expression };`, (parser, program, label) => {
   const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'result');
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
-    method: 'usage-pure', getMutatedStatics: () => new Set(mutated ? ['globalThis.Array'] : []),
+    method: 'usage-pure',
+    getMutatedStatics: () => new Set(mutated ? ['globalThis.Array'] : []),
   });
   const ctx = { scope: path.scope, path, adapter, resolvePure };
   const source = path.node.init;
@@ -216,8 +237,10 @@ for (const [name, expression, expected, setup = '', mutated = false] of [
   check(`${ label }/read only`, JSON.stringify(program.node), before);
 });
 
-for (const method of ['usage-pure', 'usage-global']) runBoth(`later write/${ method }`,
-  'let realm; realm = globalThis.window; const result = realm;', (parser, program, label) => {
+for (const method of ['usage-pure', 'usage-global']) runBoth(
+  `later write/${ method }`,
+  'let realm; realm = globalThis.window; const result = realm;',
+  (parser, program, label) => {
     const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'result');
     const write = parser.pickPath(program, 'AssignmentExpression').node;
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method });
@@ -227,27 +250,38 @@ for (const method of ['usage-pure', 'usage-global']) runBoth(`later write/${ met
     check(`${ label }/pathless surface`, holdsProxySurface(path.node.init, ctx), !pure);
     check(`${ label }/pathless memo alias`, memoReceiverGlobalName(path.node.init, ctx), pure ? null : 'window');
     for (const readNode of [undefined, null, { type: 'Identifier', name: 'realm' }]) {
-      check(`${ label }/no source span/${ readNode?.type ?? readNode }`,
-        trustedIdentifierAliasWrite({ ...ctx, name: 'realm', readNode }), pure ? null : write);
+      check(
+        `${ label }/no source span/${ readNode?.type ?? readNode }`,
+        trustedIdentifierAliasWrite({ ...ctx, name: 'realm', readNode }),
+        pure ? null : write,
+      );
     }
-    check(`${ label }/source span`,
-      trustedIdentifierAliasWrite({ ...ctx, name: 'realm', readNode: path.node.init }), write);
-    check(`${ label }/path without a guard or read span`,
-      trustedIdentifierAliasWrite({ ...ctx, name: 'realm', path }), pure ? null : write);
+    check(`${ label }/source span`, trustedIdentifierAliasWrite({ ...ctx, name: 'realm', readNode: path.node.init }), write);
+    check(
+      `${ label }/path without a guard or read span`,
+      trustedIdentifierAliasWrite({ ...ctx, name: 'realm', path }),
+      pure ? null : write,
+    );
     check(`${ label }/read only`, JSON.stringify(program.node), before);
-  });
+  },
+);
 
-runBoth('guarded later write without a read span',
-  'let realm; const result = (realm = globalThis.window) ? realm : undefined;', (parser, program, label) => {
+runBoth(
+  'guarded later write without a read span',
+  'let realm; const result = (realm = globalThis.window) ? realm : undefined;',
+  (parser, program, label) => {
     const path = parser.pickPath(program, 'Identifier', item => item.node.name === 'realm'
       && item.parentPath.node.type === 'ConditionalExpression');
     const write = parser.pickPath(program, 'AssignmentExpression').node;
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     check(label, trustedIdentifierAliasWrite({ scope: path.scope, name: 'realm', adapter, path }), write);
-  });
+  },
+);
 
-for (const expression of ['read()', 'read?.()']) runBoth(`call provenance/${ expression }`,
-  `const read = () => globalThis.window; const result = ${ expression };`, (parser, program, label) => {
+for (const expression of ['read()', 'read?.()']) runBoth(
+  `call provenance/${ expression }`,
+  `const read = () => globalThis.window; const result = ${ expression };`,
+  (parser, program, label) => {
     const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'result');
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     const ctx = { scope: path.scope, path: null, adapter, resolvePure };
@@ -256,7 +290,8 @@ for (const expression of ['read()', 'read?.()']) runBoth(`call provenance/${ exp
     check(`${ label }/held surface`, memoReceiverGlobalName(path.node.init, ctx), expression === 'read()' ? 'window' : null);
     check(`${ label }/nullish yield`, guardProbeUndefinable(path.node.init, { ...ctx, path }), true);
     check(`${ label }/read only`, JSON.stringify(path.node.init), before);
-  });
+  },
+);
 
 for (const [expression, root] of [
   ['(held = globalThis).self', 'held = globalThis'],
@@ -300,7 +335,9 @@ runBoth('owned guard versus user conditional', 'const result = null == probe ? v
 });
 
 for (const [expression, optional] of [
-  ['(value?.item).next', true], ['read(value?.item)', true], ['value.item', false],
+  ['(value?.item).next', true],
+  ['read(value?.item)', true],
+  ['value.item', false],
 ]) runBoth(`sealed value/${ expression }`, `const result = ${ expression };`, (parser, program, label) => {
   const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'result');
   check(label, receiverContainsOptional(path.node.init), optional);
@@ -318,8 +355,13 @@ runBoth('mutated leaf keeps the source realm read', 'const result = globalThis.s
     throw new Error('A mutated leaf must retain its source realm instead of injecting one');
   }
   const memo = prepareGuardReceiver(path.node.init, { scope: path.scope, path, adapter, resolvePure }, {
-    cloneMemo: cloneNode, pure: unexpected, renderNav: unexpected, folded: unexpected,
-    guarded: unexpected, renderKeptTail: unexpected, deoptionalize: unexpected,
+    cloneMemo: cloneNode,
+    pure: unexpected,
+    renderNav: unexpected,
+    folded: unexpected,
+    guarded: unexpected,
+    renderKeptTail: unexpected,
+    deoptionalize: unexpected,
   }, { mutatedLeaf: true });
   check(`${ label }/no capture for the stable realm`, memo.capture, false);
   check(`${ label }/source realm read`, memo.firstReceiver.name, 'globalThis');
@@ -379,19 +421,18 @@ for (const [source, expected] of [
   checkDeep(`${ label }/navigation render calls`, calls, expected);
 });
 
-runBoth('supplied probe keeps the realm sequence slot', 'const result = (effect(), globalThis.window)?.self;',
-  (parser, program, label) => {
-    const path = parser.pickPath(program, 'VariableDeclarator');
-    const node = unwrapRuntimeExpr(path.node.init);
-    const source = unwrapRuntimeExpr(node.object);
-    const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
-    const ctx = { path, scope: path.scope, adapter, resolvePure };
-    const before = JSON.stringify(program.node);
-    const plan = planOptionalProbe(node, ctx, { hintName: 'self', guard: { object: source.expressions.at(-1) } });
-    check(`${ label }/source`, plan.source, source);
-    check(`${ label }/prefix stays in test`, plan.prefix.length, 0);
-    check(`${ label }/read only`, JSON.stringify(program.node), before);
-  });
+runBoth('supplied probe keeps the realm sequence slot', 'const result = (effect(), globalThis.window)?.self;', (parser, program, label) => {
+  const path = parser.pickPath(program, 'VariableDeclarator');
+  const node = unwrapRuntimeExpr(path.node.init);
+  const source = unwrapRuntimeExpr(node.object);
+  const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
+  const ctx = { path, scope: path.scope, adapter, resolvePure };
+  const before = JSON.stringify(program.node);
+  const plan = planOptionalProbe(node, ctx, { hintName: 'self', guard: { object: source.expressions.at(-1) } });
+  check(`${ label }/source`, plan.source, source);
+  check(`${ label }/prefix stays in test`, plan.prefix.length, 0);
+  check(`${ label }/read only`, JSON.stringify(program.node), before);
+});
 
 // The receiver's value decides the guard, across both optional-call dialects and realm aliases.
 for (const [setup, expression, expected] of [
@@ -421,13 +462,16 @@ for (const [setup, expression, expected] of [
 });
 
 // Provenance is minted explicitly; an ordinary source alias must not acquire it.
-for (const own of [false, true]) runBoth(`memo origin ownership/${ own }`,
-  'const realm = globalThis; const result = realm;', (parser, program, label) => {
+for (const own of [false, true]) runBoth(
+  `memo origin ownership/${ own }`,
+  'const realm = globalThis; const result = realm;',
+  (parser, program, label) => {
     const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'result');
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     const ctx = { path, scope: path.scope, adapter, injectorState: { isOwnPassPureBinding: () => own } };
     check(label, memoReceiverOriginName(path.node.init, ctx), own ? 'globalThis' : null);
-  });
+  },
+);
 
 for (const expression of ['probe ? void 0 : value', 'probe == null ? void 0 : value']) {
   runBoth(`unrecognized rendered conditional/${ expression }`, `const result = ${ expression };`, (parser, program, label) => {
@@ -508,8 +552,10 @@ for (const [expression, setup, expected] of [
   if (expected.length) check(`${ label }/tail replacement`, unwrapRuntimeExpr(node).expressions.at(-1).name, '_kept');
 });
 
-runBoth('supplied constructor guard descends to a local call',
-  'const read = () => ({ C: Array }); const result = read()?.C?.from;', (parser, program, label) => {
+runBoth(
+  'supplied constructor guard descends to a local call',
+  'const read = () => ({ C: Array }); const result = read()?.C?.from;',
+  (parser, program, label) => {
     const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'result');
     const node = unwrapRuntimeExpr(path.node.init);
     const object = unwrapRuntimeExpr(node.object);
@@ -518,10 +564,13 @@ runBoth('supplied constructor guard descends to a local call',
     const plan = planOptionalProbe(node, ctx, { hintName: 'Array$from', guard: { object } });
     check(`${ label }/call owns the probe`, plan.source, object.object);
     check(`${ label }/no detached effects`, plan.prefix.length, 0);
-  });
+  },
+);
 
-runBoth('an instance reader observes a nested sequence value',
-  'const result = (effect(), (again(), globalThis))?.Array.name;', (parser, program, label) => {
+runBoth(
+  'an instance reader observes a nested sequence value',
+  'const result = (effect(), (again(), globalThis))?.Array.name;',
+  (parser, program, label) => {
     const path = parser.pickPath(program, 'VariableDeclarator');
     const reader = unwrapRuntimeExpr(path.node.init);
     const node = unwrapRuntimeExpr(reader.object);
@@ -532,38 +581,49 @@ runBoth('an instance reader observes a nested sequence value',
     check(`${ label }/nested sequence owns the test`, plan.source, unwrapRuntimeExpr(node.object));
     check(`${ label }/prefix kept once`, plan.keepSequence, true);
     check(`${ label }/no duplicated prefix`, plan.prefix.length, 0);
-  });
+  },
+);
 
-for (const root of ['globalThis', 'globalThis.window']) runBoth(`mutated reader over a backed call/${ root }`,
-  `const read = () => ${ root }; const result = (effect(), read())?.self;`, (parser, program, label) => {
+for (const root of ['globalThis', 'globalThis.window']) runBoth(
+  `mutated reader over a backed call/${ root }`,
+  `const read = () => ${ root }; const result = (effect(), read())?.self;`,
+  (parser, program, label) => {
     const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'result');
     const node = unwrapRuntimeExpr(path.node.init);
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     const seen = [];
     const before = JSON.stringify(node);
-    const plan = prepareGuardReceiver(node, { path, scope: path.scope, adapter, resolvePure }, {
-      cloneMemo: cloneNode,
-      folded(pure, effects) {
-        seen.push('folded');
-        check(`${ label }/backed surface`, pure.hintName, 'self');
-        checkDeep(`${ label }/prefix ownership`, effects, [unwrapRuntimeExpr(node.object).expressions[0]]);
-        return { type: 'Identifier', name: '_folded' };
+    const plan = prepareGuardReceiver(
+      node,
+      { path, scope: path.scope, adapter, resolvePure },
+      {
+        cloneMemo: cloneNode,
+        folded(pure, effects) {
+          seen.push('folded');
+          check(`${ label }/backed surface`, pure.hintName, 'self');
+          checkDeep(`${ label }/prefix ownership`, effects, [unwrapRuntimeExpr(node.object).expressions[0]]);
+          return { type: 'Identifier', name: '_folded' };
+        },
+        guarded(probe, pure) {
+          seen.push('guarded');
+          check(`${ label }/nullish source identity`, probe, node.object);
+          check(`${ label }/guarded surface`, pure.hintName, 'self');
+          return { type: 'Identifier', name: '_guarded' };
+        },
       },
-      guarded(probe, pure) {
-        seen.push('guarded');
-        check(`${ label }/nullish source identity`, probe, node.object);
-        check(`${ label }/guarded surface`, pure.hintName, 'self');
-        return { type: 'Identifier', name: '_guarded' };
-      },
-    }, { mutatedLeaf: true });
+      { mutatedLeaf: true },
+    );
     const kind = root === 'globalThis' ? 'folded' : 'guarded';
     checkDeep(`${ label }/one application`, seen, [kind]);
     check(`${ label }/prepared reader`, plan.firstReceiver.name, `_${ kind }`);
     check(`${ label }/source unchanged`, JSON.stringify(node), before);
-  });
+  },
+);
 
-for (const positioned of [false, true]) runBoth(`effects already owned by probe/${ positioned }`,
-  'const result = (effect(), globalThis.window)?.Array;', (parser, program, label) => {
+for (const positioned of [false, true]) runBoth(
+  `effects already owned by probe/${ positioned }`,
+  'const result = (effect(), globalThis.window)?.Array;',
+  (parser, program, label) => {
     const path = parser.pickPath(program, 'VariableDeclarator');
     const node = unwrapRuntimeExpr(cloneNode(path.node.init));
     if (!positioned) delete node.end;
@@ -576,6 +636,7 @@ for (const positioned of [false, true]) runBoth(`effects already owned by probe/
     const plan = planOptionalProbe(node, ctx, { hintName: 'Array', effects: [object], receiverEffectCount: 1 });
     check(`${ label }/test owns its read`, plan.source, object.expressions.at(-1));
     checkDeep(`${ label }/prefix exactly once`, plan.prefix, [object.expressions[0]]);
-  });
+  },
+);
 
 finish();

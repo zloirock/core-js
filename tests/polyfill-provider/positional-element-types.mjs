@@ -60,8 +60,11 @@ for (const [name, code, expected] of rows) runBoth(name, code, (adapter, program
     getContainerSlotIndex: () => census.containerSlotIndex,
   });
   const resolver = adapter.makeResolver({ isWrittenContainerSlot: (...args) => reader.isWrittenContainerSlot(...args) });
-  const properties = adapter.collectPaths(program, adapter.name === 'babel' ? 'ObjectProperty' : 'Property',
-    p => p.parentPath.node.type === 'ObjectPattern' && ['at', 'includes'].includes(p.node.key?.name));
+  const properties = adapter.collectPaths(
+    program,
+    adapter.name === 'babel' ? 'ObjectProperty' : 'Property',
+    p => p.parentPath.node.type === 'ObjectPattern' && ['at', 'includes'].includes(p.node.key?.name),
+  );
   const members = adapter.collectPaths(program, 'MemberExpression', p => ['at', 'includes'].includes(p.node.property?.name));
   const actual = [...properties, ...members].map(p => {
     const type = resolver.resolvePropertyObjectType(p);
@@ -104,25 +107,34 @@ for (const [name, source, changed] of [
 
 // A changed runtime iterator can yield an unrelated element, so a nested loop slot cannot inherit
 // the source array literal's family.
-runBoth('changed iterator keeps a nested loop slot open',
-  'for (const { value: { at } } of [{ value: [1] }]) {}', (parser, program, label) => {
-    const property = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property',
-      path => path.node.key?.name === 'at');
+runBoth(
+  'changed iterator keeps a nested loop slot open',
+  'for (const { value: { at } } of [{ value: [1] }]) {}',
+  (parser, program, label) => {
+    const property = parser.pickPath(
+      program,
+      parser.name === 'babel' ? 'ObjectProperty' : 'Property',
+      path => path.node.key?.name === 'at',
+    );
     const resolver = parser.makeResolver({
       isMutatedStatic: (owner, key) => owner === 'Array.prototype' && key === 'Symbol.iterator',
     });
     checkDeep(label, resolver.resolvePropertyObjectType(property), null);
-  });
+  },
+);
 
-runBoth('an unrelated Array iterator write preserves a generic String rest argument',
-  "function first<T>(...values: T[]): T { return values[0]; } first(...'ab').at;", (parser, program, label) => {
+runBoth(
+  'an unrelated Array iterator write preserves a generic String rest argument',
+  "function first<T>(...values: T[]): T { return values[0]; } first(...'ab').at;",
+  (parser, program, label) => {
     const property = parser.pickPath(program, 'MemberExpression', p => p.node.property?.name === 'at');
     for (const mutated of [false, true]) {
       const resolver = parser.makeResolver({ isMutatedStatic: (owner, key) => mutated && owner === 'Array.prototype' && key === 'Symbol.iterator' });
       const type = resolver.resolveNodeType(property.get('object'));
       checkDeep(`${ label }/${ mutated }`, type ? type.primitive ? type.type : type.constructor : null, 'string');
     }
-  });
+  },
+);
 
 // a module, where the local `Reflect` shadows the built-in rather than colliding with it
 for (const [name, source] of [

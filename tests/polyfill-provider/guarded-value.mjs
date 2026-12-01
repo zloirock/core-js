@@ -56,8 +56,7 @@ for (const [expression, kind, leaf, boundary = false] of [
   } else if (leaf) {
     checkTruthy(`${ label }/short circuit`, conditional);
     check(`${ label }/absent value`, conditional.consequent.operator, 'void');
-    checkTruthy(`${ label }/present leaf`, findNode(conditional.alternate,
-      node => node.type === 'Identifier' && node.name === leaf));
+    checkTruthy(`${ label }/present leaf`, findNode(conditional.alternate, node => node.type === 'Identifier' && node.name === leaf));
   } else {
     const read = hostSlotNode(built);
     check(`${ label }/plain source has no optional test`, conditional, null);
@@ -111,8 +110,11 @@ for (const [left, throws] of [
 ]) runBoth(`fallback seal/${ left }`, `const value = ${ left } ?? {};`, (parser, program, label) => {
   const path = parser.pickPath(program, 'LogicalExpression');
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
-  check(`${ label }/throws before the fallback`,
-    chainSealsAShortCircuit(path.node.left, resolvePure, { scope: path.scope, path, adapter }), throws);
+  check(
+    `${ label }/throws before the fallback`,
+    chainSealsAShortCircuit(path.node.left, resolvePure, { scope: path.scope, path, adapter }),
+    throws,
+  );
 });
 
 finish();

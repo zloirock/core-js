@@ -146,9 +146,13 @@ export function createClosureAnalysis({
   // A non-pattern LHS shape cannot be enumerated and keeps the conservative escape verdict.
   function destructureVarTargetLeaks({ pattern, scope, anchorPath, fieldPath, receiverClosure, valueRead }) {
     if (!isDestructurePattern(pattern)) return true;
-    return destructureReachesAnon(pattern, fieldPath,
-      valueRead ? null : objectOwnThisMethodInfo(anchorPath?.node), 0,
-      (id, remaining) => carrierBindingClosure(scope, id.name, anchorPath, remaining, receiverClosure, valueRead) === null);
+    return destructureReachesAnon(
+      pattern,
+      fieldPath,
+      valueRead ? null : objectOwnThisMethodInfo(anchorPath?.node),
+      0,
+      (id, remaining) => carrierBindingClosure(scope, id.name, anchorPath, remaining, receiverClosure, valueRead) === null,
+    );
   }
   // `obj.f = [{...}]` stores the object into a member slot - it escapes iff the chain ROOT binding is
   // externally reachable. a LOCAL var (const / let / var) is reachable only when it leaks (export /
@@ -255,7 +259,7 @@ export function createClosureAnalysis({
       // puts params and body on the member, estree nests a FunctionExpression under it). scanning the
       // function rather than its body is what brings PARAM DEFAULTS in - `m(a = sink(this))` runs with
       // the same receiver. a StaticBlock and a field initializer carry no params and are scanned as is
-      const root = fnPath.node?.params ? fnPath : fnPath.get?.('value')?.node ? fnPath.get('value') : fnPath;
+      const root = fnPath.node?.params || !fnPath.get?.('value')?.node ? fnPath : fnPath.get('value');
       const verdict = scanThisNodes(root.node);
       if (verdict === true) return true;
       if (!verdict) continue;
@@ -412,8 +416,15 @@ export function createClosureAnalysis({
         case 'ThrowStatement': {
           const handler = throwCatchHandler(parentPath);
           const target = handler?.node.param
-            ? bindingTargetClosure(handler.node.param, handler.get('param'), handler.scope,
-              objectPath, fieldPath, receiverClosure, valueRead)
+            ? bindingTargetClosure(
+              handler.node.param,
+              handler.get('param'),
+              handler.scope,
+              objectPath,
+              fieldPath,
+              receiverClosure,
+              valueRead,
+            )
             : { leaks: !handler };
           pendingCarrier ??= target.closure ?? null;
           return target.leaks ? null : local();
@@ -493,8 +504,15 @@ export function createClosureAnalysis({
           if (!fieldPath.length && !mayIterateItself(objectPath.node)) return local();
           const left = parentPath.get('left');
           const targetPath = parent.left?.type === 'VariableDeclaration' ? left.get('declarations')[0].get('id') : left;
-          const target = bindingTargetClosure(targetPath.node, targetPath, parentPath.scope,
-            objectPath, fieldPath.slice(1), receiverClosure, valueRead);
+          const target = bindingTargetClosure(
+            targetPath.node,
+            targetPath,
+            parentPath.scope,
+            objectPath,
+            fieldPath.slice(1),
+            receiverClosure,
+            valueRead,
+          );
           pendingCarrier ??= target.closure ?? null;
           return target.leaks ? null : local();
         }
@@ -1155,7 +1173,10 @@ export function createClosureAnalysis({
     while (true) {
       const binding = getScopeBinding({ scope, name });
       if (binding?.constantViolations?.length && reassignmentReachesUsage({
-        binding, adapter: babelBindingAdapter, path: pathOfNode(binding.path, read), usageNode: read,
+        binding,
+        adapter: babelBindingAdapter,
+        path: pathOfNode(binding.path, read),
+        usageNode: read,
       })) return null;
       if (seen.has(binding)) return null;
       seen.add(binding);

@@ -13,7 +13,12 @@ import {
 } from '../../packages/core-js-polyfill-provider/detect-usage/resolve.js';
 import { escapedCtorReferencesReducer } from '../../packages/core-js-polyfill-provider/detect-usage/mutations.js';
 import {
-  classMayReplaceInstance, collectFileCensus, markRenderedProbeRead, memberKeepsReceiverThrow, unwrapRuntimeExpr, walkAstNodes,
+  classMayReplaceInstance,
+  collectFileCensus,
+  markRenderedProbeRead,
+  memberKeepsReceiverThrow,
+  unwrapRuntimeExpr,
+  walkAstNodes,
 } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
 import { createBabelAdapter } from '../../packages/core-js-babel-plugin/internals/detect-usage.js';
 import { createEstreeAdapter } from '../../packages/core-js-unplugin/internals/detect-usage.js';
@@ -21,8 +26,7 @@ import { createChecker } from './harness.mjs';
 
 const { check, checkDeep, runBoth, finish } = createChecker('realm-probe-effects');
 function context(parser, path, method = 'usage-pure') {
-  return { path, scope: path.scope,
-    adapter: (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method }) };
+  return { path, scope: path.scope, adapter: (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method }) };
 }
 function resolvePure({ name }) {
   return ['globalThis', 'self', 'Promise'].includes(name) ? { entry: name, hintName: name } : null;
@@ -43,9 +47,12 @@ for (const [expression, keepsThrow, effectfulHop] of [
   check(`${ label }/effectful realm key`, effectfulRealmHop(node, context(parser, path)), effectfulHop);
 });
 for (const [value, expected] of [
-  ['held = globalThis.self', true], ['held = globalThis["self"]', true],
-  ['held = globalThis', false], ['held = globalThis.user', false],
-  ['held = globalThis.user.self', false], ['held = local', false],
+  ['held = globalThis.self', true],
+  ['held = globalThis["self"]', true],
+  ['held = globalThis', false],
+  ['held = globalThis.user', false],
+  ['held = globalThis.user.self', false],
+  ['held = local', false],
   ['(effect(), globalThis.self)', false],
   ['(effect(), held = globalThis.self)', true],
 ]) runBoth(`carried realm/${ value }`, `let held; const value = ${ value };`, (parser, program, label) => {
@@ -78,43 +85,46 @@ for (const body of [
   check(`${ label }/same source owner`, pattern?.retained[0], read?.retained[0]);
   check(`${ label }/speculation`, JSON.stringify(path.node), before);
 });
-runBoth('nested prefix ownership', 'const value = (first(), (second(), globalThis.window))?.Promise;',
-  (parser, program, label) => {
-    const path = parser.pickPath(program, 'VariableDeclarator');
-    const ctx = context(parser, path);
-    check(`${ label }/no plain reader above the optional`, directClaimProbePlan(path.node.init, resolvePure, ctx), null);
-    const plan = destructureProbePlan(path.node.init, resolvePure, ctx);
-    checkDeep(`${ label }/prefix`, plan.prefix.map(node => node.callee.name), ['first', 'second']);
-    check(`${ label }/no prefix in live-only arm`, plan.alternateEffects.length, 0);
-  });
-runBoth('alias prefix boundary', 'const held = globalThis.window; const value = ((before(), held).Promise).resolve;',
+runBoth('nested prefix ownership', 'const value = (first(), (second(), globalThis.window))?.Promise;', (parser, program, label) => {
+  const path = parser.pickPath(program, 'VariableDeclarator');
+  const ctx = context(parser, path);
+  check(`${ label }/no plain reader above the optional`, directClaimProbePlan(path.node.init, resolvePure, ctx), null);
+  const plan = destructureProbePlan(path.node.init, resolvePure, ctx);
+  checkDeep(`${ label }/prefix`, plan.prefix.map(node => node.callee.name), ['first', 'second']);
+  check(`${ label }/no prefix in live-only arm`, plan.alternateEffects.length, 0);
+});
+runBoth(
+  'alias prefix boundary',
+  'const held = globalThis.window; const value = ((before(), held).Promise).resolve;',
   (parser, program, label) => {
     const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'value');
     const probe = directClaimProbePlan(path.node.init, resolvePure, context(parser, path));
     const held = parser.collectPaths(program, 'Identifier').find(item => item.node.name === 'held' && item.node.start > path.node.start).node;
     check(`${ label }/holder starts after prefix`, probe.navStart, held.start);
-  });
+  },
+);
 for (const method of ['usage-global', 'usage-pure']) for (const [setup, call, quiet] of [
   ['function key() { return "self"; }', 'key()', true],
   ['const key = value => value;', 'key("self")', true],
   ['function key() { effect(); return "self"; }', 'key()', false],
   ['const key = value => value;', 'key((effect(), "self"))', false],
   ['let key = () => "self"; key = user;', 'key()', false],
-]) runBoth(`key/${ method }/${ setup }/${ call }`, `${ setup } const value = globalThis[${ call }];`,
-  (parser, program, label) => {
-    const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'value');
-    const ctx = context(parser, path, method);
-    for (const keepsKeyNode of [false, true]) check(`${ label }/kept=${ keepsKeyNode }`,
-      resolveKey({ node: path.node.init.property, computed: true, ...ctx, bailOnSideEffectKey: true, keepsKeyNode }), quiet ? 'self' : null);
-  });
+]) runBoth(`key/${ method }/${ setup }/${ call }`, `${ setup } const value = globalThis[${ call }];`, (parser, program, label) => {
+  const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'value');
+  const ctx = context(parser, path, method);
+  for (const keepsKeyNode of [false, true]) check(
+    `${ label }/kept=${ keepsKeyNode }`,
+    resolveKey({ node: path.node.init.property, computed: true, ...ctx, bailOnSideEffectKey: true, keepsKeyNode }),
+    quiet ? 'self' : null,
+  );
+});
 for (const key of ['window', '["window"]', '[(effect(), "window")]']) {
-  runBoth(`terminal fold/${ key }`, `const value = globalThis${ key.startsWith('[') ? '' : '.' }${ key };`,
-    (parser, program, label) => {
-      const path = parser.pickPath(program, 'VariableDeclarator');
-      const node = unwrapRuntimeExpr(path.node.init);
-      const plan = { collapseIdx: -1, hops: [{ node }], resolvePure };
-      check(label, terminalNavCollapsePlan(plan, { node, consumer: null }).collapseIdx, key.includes('effect') ? -1 : 0);
-    });
+  runBoth(`terminal fold/${ key }`, `const value = globalThis${ key.startsWith('[') ? '' : '.' }${ key };`, (parser, program, label) => {
+    const path = parser.pickPath(program, 'VariableDeclarator');
+    const node = unwrapRuntimeExpr(path.node.init);
+    const plan = { collapseIdx: -1, hops: [{ node }], resolvePure };
+    check(label, terminalNavCollapsePlan(plan, { node, consumer: null }).collapseIdx, key.includes('effect') ? -1 : 0);
+  });
 }
 runBoth('accepted probe owns its spine', 'const value = globalThis.window;', (parser, program, label) => {
   const path = parser.pickPath(program, 'VariableDeclarator');
@@ -127,24 +137,35 @@ runBoth('accepted probe owns its spine', 'const value = globalThis.window;', (pa
   check(`${ label }/store below owned read`, createOuterCollapsePlanner({ resolvePure }).canCrossWrite({ reader: node, readerHop: true }), false);
 });
 for (const [entry, argIndex] of [
-  ['function/instance/name', 0], ['function/instance/name', 1], ['promise/resolve', 0],
-]) runBoth(`argument read/${ entry }/${ argIndex }`,
+  ['function/instance/name', 0],
+  ['function/instance/name', 1],
+  ['promise/resolve', 0],
+]) runBoth(
+  `argument read/${ entry }/${ argIndex }`,
   `import dispatch from "@core-js/pure/actual/${ entry }";
-   const value = dispatch(${ argIndex ? 'null, ' : '' }(effect(), globalThis).window.Promise);`, (parser, program, label) => {
+   const value = dispatch(${ argIndex ? 'null, ' : '' }(effect(), globalThis).window.Promise);`,
+  (parser, program, label) => {
     const path = parser.pickPath(program, 'MemberExpression', item => item.node.property.name === 'Promise');
     check(label, effectfulClaimReadProbe(path.node, null, resolvePure, context(parser, path))?.kind, 'read');
-  });
+  },
+);
 for (const [source, expected] of [
-  ['(effect(), globalThis.self)', undefined], ['(held = (effect(), globalThis.self))', 'read'],
-]) runBoth(`backed navigation versus store/${ source }`,
+  ['(effect(), globalThis.self)', undefined],
+  ['(held = (effect(), globalThis.self))', 'read'],
+]) runBoth(
+  `backed navigation versus store/${ source }`,
   `import dispatch from "@core-js/pure/actual/function/instance/name"; let held; const value = dispatch(${ source }.window.Promise);`,
   (parser, program, label) => {
     const path = parser.pickPath(program, 'MemberExpression', item => item.node.property.name === 'Promise');
     check(label, effectfulClaimReadProbe(path.node, null, resolvePure, context(parser, path))?.kind, expected);
-  });
+  },
+);
 for (const [key, retains] of [
-  ['(effect(), "self")', true], ['(effect(), key)', true], ['"self"', false],
-  ['(effect(), "other")', false], ['effect()', false],
+  ['(effect(), "self")', true],
+  ['(effect(), key)', true],
+  ['"self"', false],
+  ['(effect(), "other")', false],
+  ['effect()', false],
 ]) runBoth(`native receiver/${ key }`, `const key = "self";
   const tracked = globalThis.self, other = globalThis.self; tracked?.[${ key }];`, (parser, program, label) => {
   function init(name) {
@@ -157,9 +178,15 @@ for (const [key, retains] of [
   }
 });
 for (const [test, retains] of [
-  ['(void s, flag)', false], ['inspect(s)', false], ['typeof s', false],
-  ['s && false', false], ['(inspect(), true) || s', false], ['flag && s', true],
-  ['(inspect(), !s)', true], ['null === s', true], ['typeof s === "undefined"', true],
+  ['(void s, flag)', false],
+  ['inspect(s)', false],
+  ['typeof s', false],
+  ['s && false', false],
+  ['(inspect(), true) || s', false],
+  ['flag && s', true],
+  ['(inspect(), !s)', true],
+  ['null === s', true],
+  ['typeof s === "undefined"', true],
 ]) runBoth(`tested receiver/${ test }`, `function f(flag) {
   const s = globalThis.self; if (${ test }) return; return s[(effect(), "self")]; }`, (parser, program, label) => {
   const path = parser.pickPath(program, 'VariableDeclarator');
@@ -174,7 +201,9 @@ for (const [base, retains] of [['globalThis', true], ['globalThis.window', false
   });
 }
 for (const [body, replaces] of [
-  ['', false], ['constructor() { super(); return this; }', false], ['constructor() { return {}; }', true],
+  ['', false],
+  ['constructor() { super(); return this; }', false],
+  ['constructor() { return {}; }', true],
 ]) runBoth(`construction/${ body }`, `class Bag extends Map { ${ body } }`, (parser, program, label) => {
   check(label, classMayReplaceInstance(program.node.body[0]), replaces);
 });
@@ -196,9 +225,11 @@ runBoth('borrowed prototype receiver', `const C = Map;
     const isOptedOut = disabled ? node => node === seed : null;
     const { nativeRealmReads } = collectFileCensus(program.node, [escapedCtorReferencesReducer({ preserveRealmReads, isOptedOut })]);
     const kept = preserveRealmReads && disabled;
-    checkDeep(`${ label }/pure=${ preserveRealmReads }/disabled=${ disabled }`,
+    checkDeep(
+      `${ label }/pure=${ preserveRealmReads }/disabled=${ disabled }`,
       [seed, ...constructions, lookup, ...tests, independent].map(node => !!nativeRealmReads?.(node)),
-      [kept, false, kept, kept, false, kept, false]);
+      [kept, false, kept, kept, false, kept, false],
+    );
   }
 });
 for (const [name, observer, kept, family = 'Map'] of [
@@ -220,7 +251,8 @@ for (const [name, observer, kept, family = 'Map'] of [
 }`, (parser, program, label) => {
   const [alias, active] = program.node.body[0].body.body;
   const { nativeRealmReads } = collectFileCensus(program.node, [escapedCtorReferencesReducer({
-    preserveRealmReads: true, isOptedOut: node => node === alias.declarations[0].init,
+    preserveRealmReads: true,
+    isOptedOut: node => node === alias.declarations[0].init,
   })]);
   check(label, !!nativeRealmReads?.(active.declarations[0].init), kept);
 });
@@ -277,7 +309,8 @@ for (const [name, body, expected] of [
   const root = program.node;
   const disabled = root.body[0].body.body[0].declarations[0].init;
   const { nativeRealmReads } = collectFileCensus(root, [escapedCtorReferencesReducer({
-    preserveRealmReads: true, isOptedOut: node => node === disabled,
+    preserveRealmReads: true,
+    isOptedOut: node => node === disabled,
   })]);
   const actual = [];
   walkAstNodes({ root, visit(node) {
@@ -292,12 +325,15 @@ for (const [name, last, kept] of [['closed', 'm2500 instanceof Map', true], ['op
     ${ copies } C.prototype.has.call(m0, 1); return ${ last }; }`, (parser, program, label) => {
     const [alias, instance] = program.node.body[0].body.body;
     const { nativeRealmReads } = collectFileCensus(program.node, [escapedCtorReferencesReducer({
-      preserveRealmReads: true, isOptedOut: node => node === alias.declarations[0].init,
+      preserveRealmReads: true,
+      isOptedOut: node => node === alias.declarations[0].init,
     })]);
     check(label, !!nativeRealmReads?.(instance.declarations[0].init.callee), kept);
   });
 }
-runBoth('guard on a reused program', 'function read() { const s = globalThis.self; if (s) { s[(effect(), "self")]; } }',
+runBoth(
+  'guard on a reused program',
+  'function read() { const s = globalThis.self; if (s) { s[(effect(), "self")]; } }',
   (parser, program, label) => {
     const { body } = program.node.body[0].body;
     const arm = body[1].consequent.body;
@@ -307,5 +343,6 @@ runBoth('guard on a reused program', 'function read() { const s = globalThis.sel
       const { nativeRealmReads } = collectFileCensus(program.node, [escapedCtorReferencesReducer({ preserveRealmReads: true })]);
       check(`${ label }/${ stage }`, !!nativeRealmReads?.(body[0].declarations[0].init), stage !== 'moved');
     }
-  });
+  },
+);
 finish();

@@ -457,7 +457,9 @@ function collectGateRoots(node, out, programNode, keys = [], depth = 0) {
       // the invoker property here would incorrectly rule that function's return out.
       const callee = peelToBareExpr(callPairing(root, programNode)?.callee);
       out.push({
-        name: '', keys, callRooted: true,
+        name: '',
+        keys,
+        callRooted: true,
         calleeName: callee?.type === 'Identifier' ? callee.name : null,
         calleeIsFunction: callee?.type === 'FunctionExpression' || callee?.type === 'ArrowFunctionExpression',
         calleeIsDefault: isMemberAccessNode(callee) && memberKeyName(callee) === 'default',
@@ -491,7 +493,11 @@ function peeledNamespaceName(node, ctx) {
 // disable `Object.assign` (a rejected workaround)
 function mutationKeyName(keyNode, computed, ctx) {
   return resolveKey({
-    node: keyNode, computed, scope: ctx.scope, adapter: ctx.adapter, path: ctx.path,
+    node: keyNode,
+    computed,
+    scope: ctx.scope,
+    adapter: ctx.adapter,
+    path: ctx.path,
     resolveStaticKey: ctx.resolveStaticKey ?? null,
   });
 }
@@ -1866,7 +1872,14 @@ function collectHeldReceivers({
   // pairing marked the read RAW (`rawReads`)
   // eslint-disable-next-line max-statements -- keep the serving verdict with its cache dimensions
   function holdUnresolvedReadFamilies({
-    receiver, root, readKey, guardable, guardsIdentity, keyNamed = true, keepsCallRead = false, rawRead = false,
+    receiver,
+    root,
+    readKey,
+    guardable,
+    guardsIdentity,
+    keyNamed = true,
+    keepsCallRead = false,
+    rawRead = false,
     patternRead = false,
   }) {
     // the receiver's VALUE: an effect prefix ahead of it runs where the read stands and names nothing
@@ -2127,7 +2140,18 @@ function collectHeldReceivers({
     return keyNames(member.property) ?? [null];
   }
   for (const [
-    receiver, slot, spelledKey, opaqueOnly, guardable, guardsIdentity, member, keepsCallRead, rawRead, read, positional, defaultKey,
+    receiver,
+    slot,
+    spelledKey,
+    opaqueOnly,
+    guardable,
+    guardsIdentity,
+    member,
+    keepsCallRead,
+    rawRead,
+    read,
+    positional,
+    defaultKey,
   ] of memberReceivers) {
     // A disabled receiver still reading the native realm does not consume our constructor.
     // A retained pattern property can read a receiver substituted outside that property instead.
@@ -2144,8 +2168,14 @@ function collectHeldReceivers({
     // Positional static reads stay on the substituted receiver after wrapper synthesis is removed.
     for (const key of readKeys) {
       holdUnresolvedReadFamilies({
-        receiver, root, readKey: key, guardable, guardsIdentity: guardsIdentity && !optedOut,
-        keyNamed: readKeys.length === 1, keepsCallRead, rawRead: rawRead || optedOut || positional || rawDefault,
+        receiver,
+        root,
+        readKey: key,
+        guardable,
+        guardsIdentity: guardsIdentity && !optedOut,
+        keyNamed: readKeys.length === 1,
+        keepsCallRead,
+        rawRead: rawRead || optedOut || positional || rawDefault,
         patternRead: !member,
       });
     }
@@ -2154,9 +2184,11 @@ function collectHeldReceivers({
     if (selectingRealm) {
       // Selection belongs to the binding's completed source graph, not each of its reads.
       const key = root?.type === 'Identifier' ? aliasBindingKey(aliasInit, root.name, aliasReferenceScopes(aliasInit, root)) : root;
-      if (!selectingRealmRoots.has(key)) selectingRealmRoots.set(key,
+      if (!selectingRealmRoots.has(key)) selectingRealmRoots.set(
+        key,
         aliasedValues(aliasInit, root, new Set()).some(value => getFallbackBranchSlots(peelFallbackReceiver(value))
-          && !allProxySelectingInit(value, { adapter: null, injectorState: null, allowEffectfulTest: true })));
+          && !allProxySelectingInit(value, { adapter: null, injectorState: null, allowEffectfulTest: true })),
+      );
       selectingRealm = selectingRealmRoots.get(key);
     }
     if (!selectingRealm) {
@@ -2327,8 +2359,14 @@ function stampEscapesFrom(programNode, node, sideChannel = null) {
       // a chain is followed by what it NAMES, not by node identity: two reads of the same slot are one
       // question, and the synthesized read a destructure slot pairs with is a new node each pass
       const chain = leaf,
-            answer = chainSlotValues(aliases, chain, state,
-              sideChannel?.strictMembers ? ALIAS_SCOPE_FACTS.get(aliases)?.receiverWrites : written, null, !!sideChannel?.strictMembers);
+            answer = chainSlotValues(
+              aliases,
+              chain,
+              state,
+              sideChannel?.strictMembers ? ALIAS_SCOPE_FACTS.get(aliases)?.receiverWrites : written,
+              null,
+              !!sideChannel?.strictMembers,
+            );
       if (visit.expanded ? visit.expanded.has(answer) : answer.expanded) continue;
       visit.expanded?.add(answer);
       if (!visit.expanded || escapes) answer.expanded = true;
@@ -2530,8 +2568,16 @@ function storedValues(aliases, name, seen, slots = null, scopes = null, stop = n
   return values;
 }
 
-function computeStoredValues(aliases, name, seen, slots, scopes,
-  entries = aliasEntriesInScope(aliases, name, scopes), readSites = null, stop = null) {
+function computeStoredValues(
+  aliases,
+  name,
+  seen,
+  slots,
+  scopes,
+  entries = aliasEntriesInScope(aliases, name, scopes),
+  readSites = null,
+  stop = null,
+) {
   const out = [];
   // what a source the pairer cannot index expands to (`pairedSources`), once for the value and the
   // slot walk alike: `seen` answers each name once, so a second expansion would read another graph
@@ -2896,14 +2942,18 @@ function recordedSlotWrite(programNode, aliases, chain) {
   const scopes = aliasReferenceScopes(aliases, root);
   const declared = scopes ? [qualify(root.name, scopes)].filter(Boolean) : index.byName.get(root.name) ?? [];
   return declared.some(declaredKey => canonicalSlotPaths(plainAliases, declaredKey, keys, slotPathMemo)
-    .some(([container, path]) => !path || containerSlotRecordWritten({ slots, unrootedKeys: index.unrootedKeys }, [container], path,
+    .some(([container, path]) => !path || containerSlotRecordWritten(
+      { slots, unrootedKeys: index.unrootedKeys },
+      [container],
+      path,
       typeof path[0] === 'string' && path[0].startsWith('#') ? {
         wildcard(key, prefix) {
           const literals = containers.get(container)?.literals;
           return prefix === key && literals?.length && literals.every(({ literal }) => isPrivateClassSlot(literal, path[0]));
         },
         write() { return false; },
-      } : null)));
+      } : null,
+    )));
 }
 // ... and whether a name stands for one some write reassigns (`guarded`) through plain aliases alone - itself, or a
 // name its every value spells (`const held = X`): what the identity guard of that name's writes names
@@ -3010,8 +3060,15 @@ function chainSlotValues(aliases, node, state, written, selectedKeys = null, rec
     // ... and a key read off a value with no slot (`isSlotlessValue`) reads none: where it does not throw it
     // yields a value of the same kind, which the level below holds beside the slots its containers fill
     const slotless = level.some(isSlotlessValue) ? [SLOTLESS_VALUE] : [];
-    const slots = containers.map(value => containerSlotValues(value, key, false, null, node, aliases,
-      privateSlots?.get(depth - index - 1) ?? null));
+    const slots = containers.map(value => containerSlotValues(
+      value,
+      key,
+      false,
+      null,
+      node,
+      aliases,
+      privateSlots?.get(depth - index - 1) ?? null,
+    ));
     absent ||= key !== null && slots.some(held => !held.length);
     const filed = containers.flatMap((value, at) => [
       ...slots[at],
@@ -3021,8 +3078,10 @@ function chainSlotValues(aliases, node, state, written, selectedKeys = null, rec
     // ... and a write filed for every container lands in this level's too, read once for all of them - in a
     // file whose index filed one so (`MAX_LAID_OUT_CONTAINERS`)
     if (receiverOnly && containers.length && written?.has(ANY_CENSUS_CONTAINER)) {
-      filed.push(...writtenSlotValues(written, ANY_CENSUS_CONTAINER, JSON.stringify([key])),
-        ...writtenSlotValues(written, ANY_CENSUS_CONTAINER, '["*"]'));
+      filed.push(
+        ...writtenSlotValues(written, ANY_CENSUS_CONTAINER, JSON.stringify([key])),
+        ...writtenSlotValues(written, ANY_CENSUS_CONTAINER, '["*"]'),
+      );
     }
     level = [
       ...level.filter(value => value.opaqueSource || value.openSource),
@@ -3060,7 +3119,11 @@ function returnedContainerWriteCandidates(programNode, call, keys) {
     : chainSlotValues(aliases, value, state, facts.receiverWrites, keys.slice(1), true).values;
   const names = new Set();
   for (const selected of values) stampEscapesFrom(programNode, selected, {
-    names, state, containers: new Set(), receiverOnly: true, strictMembers: true,
+    names,
+    state,
+    containers: new Set(),
+    receiverOnly: true,
+    strictMembers: true,
   });
   return names;
 }
@@ -3355,7 +3418,10 @@ const WELL_KNOWN_SYMBOL_KEY = '@@symbol';
 // Per-file constructor escapes, resolved after every declaration and alias source is recorded.
 // eslint-disable-next-line max-statements -- the escape census factory: one closure per fact table it publishes
 export function escapedCtorReferencesReducer({
-  isOptedOut = null, selectedInits = null, packages = null, preserveRealmReads = false,
+  isOptedOut = null,
+  selectedInits = null,
+  packages = null,
+  preserveRealmReads = false,
 } = {}) {
   const optedOutNodes = isOptedOut ? new WeakSet() : null;
   let census = null;
@@ -3959,9 +4025,13 @@ export function escapedCtorReferencesReducer({
     // The empty target still inherits Object.prototype's legacy __proto__ setter.
     return entries.length && entries.every(entry => entry.key !== null && entry.value
       && !(namespace === 'Reflect' && method === 'set' && args.length >= 4 && entry.key === '__proto__'))
-      ? entries.map(entry => ({ ...entry, namespace, setsValue: method === 'set' || method === 'assign',
+      ? entries.map(entry => ({
+        ...entry,
+        namespace,
+        setsValue: method === 'set' || method === 'assign',
         invoked: invocationOf(node).callee !== peelToBareExpr(node.callee),
-        prototypeTarget: namespace === 'Reflect' && method === 'set' && args.length >= 4 })) : null;
+        prototypeTarget: namespace === 'Reflect' && method === 'set' && args.length >= 4,
+      })) : null;
   }
 
   // The same ordered parameter-write summary serves replacement and ignored-setter proofs.
@@ -3983,10 +4053,8 @@ export function escapedCtorReferencesReducer({
             });
           },
         });
-        if (uses?.writes.length) summary = { index, writes: uses.writes,
-          mutators: new Set(uses.writes.flatMap(write => write.namespace
-            ? [write.namespace, ...write.prototypeTarget ? ['Object'] : [],
-              ...write.invoked ? ['Reflect', 'Function'] : []] : [])) };
+        if (uses?.writes.length) summary = { index, writes: uses.writes, mutators: new Set(uses.writes.flatMap(write => write.namespace
+          ? [write.namespace, ...write.prototypeTarget ? ['Object'] : [], ...write.invoked ? ['Reflect', 'Function'] : []] : [])) };
       }
       returnedWriteSummaries.set(callee, summary);
     }
@@ -4712,8 +4780,10 @@ export function escapedCtorReferencesReducer({
     if (!changes) {
       writerOwnerReferences ??= new WeakMap();
       let byBinding = writerOwnerReferences.get(owners);
-      if (!byBinding) writerOwnerReferences.set(owners, byBinding = Map.groupBy(owners,
-        ref => declarations.resolve(receiver.name, referenceScopes.get(ref) ?? [])));
+      if (!byBinding) writerOwnerReferences.set(owners, byBinding = Map.groupBy(
+        owners,
+        ref => declarations.resolve(receiver.name, referenceScopes.get(ref) ?? []),
+      ));
       changes = (byBinding.get(binding) ?? []).filter(ref => {
         if (comparesIdentity(ref)) return false;
         const use = peelTransparentExprAncestorPath(scope.sourcePath(ref));
@@ -4764,8 +4834,12 @@ export function escapedCtorReferencesReducer({
         return privateCall && thisReads.every(access => assignsData(access)
           || noReassignmentReachesUsage({ reassignmentNodes: [ref], usagePath: access, bindingScopeNode: fn }));
       }
-      if (!noReassignmentReachesUsage({ reassignmentNodes: changes, usagePath: scope.sourcePath(call),
-        bindingScopeNode: binding, deferredWriteFollows: afterGuard })) return false;
+      if (!noReassignmentReachesUsage({
+        reassignmentNodes: changes,
+        usagePath: scope.sourcePath(call),
+        bindingScopeNode: binding,
+        deferredWriteFollows: afterGuard,
+      })) return false;
     }
     return true;
   }
@@ -5087,8 +5161,13 @@ export function escapedCtorReferencesReducer({
       retainedPatterns.push([pattern, source]);
     }
     if (source) walkPatternIdentifiers(pattern, id => {
-      recordAliasInit(id.name, pattern.type === 'Identifier' ? source : { pattern, source }, at, assignment ? id : null,
-        keyAlias && (pattern.type === 'Identifier' || pattern.type === 'ArrayPattern'));
+      recordAliasInit(
+        id.name,
+        pattern.type === 'Identifier' ? source : { pattern, source },
+        at,
+        assignment ? id : null,
+        keyAlias && (pattern.type === 'Identifier' || pattern.type === 'ArrayPattern'),
+      );
     });
   }
   // what a node's own SHAPE settles about the names under it, before the subtree is walked. the
@@ -5144,8 +5223,12 @@ export function escapedCtorReferencesReducer({
             const key = memberChainKeys(target).keys[0] ?? MUTATED_MEMBERS_UNKNOWN;
             (writtenMutatorSlots ??= new Set()).add(mutatedStaticKey(root.name, key));
           }
-          writes.push({ target, value: type === 'AssignmentExpression' && node.operator === '=' ? node.right : null,
-            scopes: frame?.scopes ?? [], statement: frame?.parentNode });
+          writes.push({
+            target,
+            value: type === 'AssignmentExpression' && node.operator === '=' ? node.right : null,
+            scopes: frame?.scopes ?? [],
+            statement: frame?.parentNode,
+          });
         }
       }
     }
@@ -5225,13 +5308,16 @@ export function escapedCtorReferencesReducer({
       }
       case 'VariableDeclarator':
       case 'AssignmentExpression':
-        recordPatternReceivers(type === 'VariableDeclarator' ? node.id : node.left,
-          unwrapRuntimeExpr(type === 'VariableDeclarator' ? node.init : node.right), {
+        recordPatternReceivers(
+          type === 'VariableDeclarator' ? node.id : node.left,
+          unwrapRuntimeExpr(type === 'VariableDeclarator' ? node.init : node.right),
+          {
             guardsIdentity: true,
             keepsSelectedReceiver: type === 'AssignmentExpression' && frame?.parentType !== 'ExpressionStatement',
             assignment: type === 'AssignmentExpression',
             frame,
-          });
+          },
+        );
         break;
       // ... and a for-of head destructures each element of the literal it iterates
       case 'ForOfStatement': {
@@ -5256,9 +5342,8 @@ export function escapedCtorReferencesReducer({
     // parameters of, the class a `new` runs the constructor of. recorded with the scope that binds
     // it, so a reference resolves the one its own chain reaches; a write records the chain it was
     // spelled in and resolves to its binding once the declarations are whole
-    const bound = type === 'FunctionDeclaration' || type === 'ClassDeclaration' ? node.id
-      : type === 'AssignmentExpression' ? unwrapRuntimeExpr(node.left)
-      : type === 'VariableDeclarator' ? node.id : null;
+    const bound = type === 'FunctionDeclaration' || type === 'ClassDeclaration' || type === 'VariableDeclarator' ? node.id
+      : type === 'AssignmentExpression' ? unwrapRuntimeExpr(node.left) : null;
     if (bound?.type !== 'Identifier') return;
     // ... and a FUNCTION declaration binds its name to the function the same way a class does: what
     // it returns leaves wherever the name does, and without the hop the escape walk stopped at the
@@ -5331,8 +5416,13 @@ export function escapedCtorReferencesReducer({
   // holds their source to the entry carrying the static. `belowSource`: the source is a
   // DEFAULT or a for-of element, which stands below the host's own source (`rawReads`)
   function recordPatternReceivers(pattern, source, {
-    guardsIdentity = false, keepsCallRead = false, keepsSelectedReceiver = false, belowSource = false,
-    rawRead = false, assignment = false, frame = null,
+    guardsIdentity = false,
+    keepsCallRead = false,
+    keepsSelectedReceiver = false,
+    belowSource = false,
+    rawRead = false,
+    assignment = false,
+    frame = null,
   } = {}) {
     if (source?.type === 'Identifier' && pattern?.type === 'ObjectPattern'
       && pattern.properties.every(prop => !prop.computed && prop.value?.type === 'ObjectPattern'
@@ -5764,8 +5854,14 @@ export function escapedCtorReferencesReducer({
       // slots still owe native statics; collect every default here once, independently of its host.
       case 'AssignmentPattern':
         if (node.left?.type === 'Identifier') {
-          slotWrites.push({ name: node.left.name, value: node.right, scopes: frame?.scopes ?? [], defaultValue: true,
-            host: frame?.scopes?.findLast(scope => FUNCTION_LIKE_NODE_TYPES.has(scope.type)), parameter: node });
+          slotWrites.push({
+            name: node.left.name,
+            value: node.right,
+            scopes: frame?.scopes ?? [],
+            defaultValue: true,
+            host: frame?.scopes?.findLast(scope => FUNCTION_LIKE_NODE_TYPES.has(scope.type)),
+            parameter: node,
+          });
         } else if (isDestructurePattern(node.left)) retainedPatterns.push([node.left, node.right]);
         break;
     }
@@ -7875,7 +7971,9 @@ function parameterStaticsCoverArgument(callee, index, argument, scopeFacts) {
     for (const value of argumentsValues) {
       const before = supplied.length + restSources.length;
       supplied.push(...patternSlotValues(pattern, value, name, {
-        ...pairingOptions, restSources, pairedSources: source => pairedSources(scopeFacts.aliases, source, new Set()),
+        ...pairingOptions,
+        restSources,
+        pairedSources: source => pairedSources(scopeFacts.aliases, source, new Set()),
       }));
       if (supplied.length + restSources.length === before || patternSlotSpreadShifted(pattern, value, name, pairingOptions)) {
         covered = false;
@@ -8061,7 +8159,11 @@ function buildContainerIndex(declared, containerDeclarations, unrootedKeys) {
   }
   const containers = new Map();
   const containerSlotIndex = {
-    owners: new Map(), byName: new Map(), writes: new Map(), aliasedWrites: new WeakSet(), escapes: new Map(),
+    owners: new Map(),
+    byName: new Map(),
+    writes: new Map(),
+    aliasedWrites: new WeakSet(),
+    escapes: new Map(),
     nonIterationEscapes: new Set(),
     unrootedKeys,
   };
@@ -8356,7 +8458,9 @@ function canonicalSlotPaths(plainAliases, name, keys, memo) {
   }
   const cached = memo.get(name);
   if (cached) return keys.length ? cached.map(([root, path, terminal]) => [
-    root, path && extendSlotPath(path, keys), terminal,
+    root,
+    path && extendSlotPath(path, keys),
+    terminal,
   ]) : cached;
   // Alias edges only prepend their own keys. Resolve that prefix once per root name; every
   // concrete write suffix can then be appended without walking the same graph again.
@@ -8410,7 +8514,9 @@ function canonicalSlotPaths(plainAliases, name, keys, memo) {
   const result = [...resolved.filter(([root]) => !unresolved.has(root)), ...unresolved.values().map(root => [root, null])];
   memo.set(name, result);
   return keys.length ? result.map(([root, path, terminal]) => [
-    root, path && extendSlotPath(path, keys), terminal,
+    root,
+    path && extendSlotPath(path, keys),
+    terminal,
   ]) : result;
 }
 
@@ -8555,7 +8661,12 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
   // literal - inert as data until a mutator installs a built-in, a container otherwise
   function declareContainer(name, node, literal, { arrayLiteral = false, kind = null, scopes = currentScopes } = {}) {
     containerDeclarations.push({
-      name, scope: declarationScopeIn(kind, scopes), scopes, node, literal, arrayLiteral,
+      name,
+      scope: declarationScopeIn(kind, scopes),
+      scopes,
+      node,
+      literal,
+      arrayLiteral,
     });
   }
   // ... and the LITERAL a name is bound to, filed by the one rule every spelling of the binding
@@ -8672,8 +8783,14 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
           // what the leak unsettles is UNDER that slot: which value the slot holds stays. a root no
           // binding names descends instead
           const { root, keys } = memberSlotPath(node);
-          if (keys) recordSlotWrite(root.name, keys.at(-1) === null ? keys : [...keys, null], null, scopes, null,
-            call ? { call, argument: node } : iteration ? { iteration } : null);
+          if (keys) recordSlotWrite(
+            root.name,
+            keys.at(-1) === null ? keys : [...keys, null],
+            null,
+            scopes,
+            null,
+            call ? { call, argument: node } : iteration ? { iteration } : null,
+          );
           else if (root?.type === 'ThisExpression' && currentThisOwner?.static) {
             // A static private brand pins this read to its declaring class. Keep the
             // class's scope, not a same-named parameter of the method returning it.
@@ -9283,7 +9400,8 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
     const left = unwrapRuntimeExpr(node.left);
     if (left !== node.left && isMemberAccessNode(left)) needsMemberMutationVisitor = true;
     recordWriteTarget(left, node.right, {
-      rightIsTheValue: true, installed: VALUE_FLOW_ASSIGN_OPS.has(node.operator) ? node.right : null,
+      rightIsTheValue: true,
+      installed: VALUE_FLOW_ASSIGN_OPS.has(node.operator) ? node.right : null,
       write: node.operator === '=' ? node : null,
     });
   }
@@ -9402,7 +9520,11 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
         if (!handler) recordEscapedContainers([node.argument]);
         else walkPatternIdentifiers(handler.param, id => {
           const aliased = recordPatternPathAlias({
-            pattern: handler.param, name: id.name, source: node.argument, scopes: currentScopes, bindingScopes: [...currentScopes, handler],
+            pattern: handler.param,
+            name: id.name,
+            source: node.argument,
+            scopes: currentScopes,
+            bindingScopes: [...currentScopes, handler],
           });
           if (!aliased) recordEscapedContainers([node.argument]);
         });
@@ -10181,8 +10303,11 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
         // Keep an aliased invocation for scoped builtin proofs, but not for proofs
         // that assume its argument is the queried container's direct spelling.
         if (write && (!path || path.includes(null))) (containerSlotIndex.computedWrites ??= new Set()).add(root);
-        const values = writtenSlot(containerSlotKey(root, path ?? [null]), path && !path.includes(null) ? write : null,
-          root === key || escape?.iteration ? escape : escape?.call ? { ...escape, aliased: true } : null);
+        const values = writtenSlot(
+          containerSlotKey(root, path ?? [null]),
+          path && !path.includes(null) ? write : null,
+          root === key || escape?.iteration ? escape : escape?.call ? { ...escape, aliased: true } : null,
+        );
         if (write && (root !== key || selectedWrites.has(write))) containerSlotIndex.aliasedWrites.add(write);
         if (value) recordWrittenValue(values, installedWriteValue(value), { unknownSlot: !path || path.includes(null), scopes, qualify });
         // ... and a container a write installs makes the slot a wrapper of it (`propagateWrapperWrites`)
@@ -10373,7 +10498,10 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
         return prefixes.some((prefix, at) => {
           const writes = otherWrites.get(at === path.length ? prefix : `${ prefix }.*`);
           return writes && (writesPastCeiling(writes) || !noReassignmentReachesUsage({
-            reassignmentNodes: writes, usagePath, usageNode: read, bindingScopeNode: scope,
+            reassignmentNodes: writes,
+            usagePath,
+            usageNode: read,
+            bindingScopeNode: scope,
           }));
         });
       });
@@ -10915,7 +11043,10 @@ function readsOnlyArrayLength(call, argument, ctx) {
   if (call?.node.type !== 'CallExpression' || !call.node.arguments.includes(argument)) return false;
   const invoked = unwrapRuntimeExpr(call.node.callee);
   const binding = invoked?.type === 'Identifier' && ctx.adapter.getBinding({
-    scope: call.scope, name: invoked.name, path: call, read: invoked,
+    scope: call.scope,
+    name: invoked.name,
+    path: call,
+    read: invoked,
   });
   const fn = binding && !binding.constantViolations?.length && (binding.node?.init ?? binding.node);
   const read = calleeParameterMemberRead(fn);
@@ -10952,7 +11083,10 @@ function expandMutatorArguments(args, operandContext, uncertain, method) {
         if (!written && (key === 'length' || indexed)) continue;
         if (use?.type === 'AssignmentExpression' && use.left === member.node) {
           if (member.node.computed && computedKeyWellKnownSymbolName({
-            keyNode: member.node.property, path: member, scope: member.scope, adapter: ctx.adapter,
+            keyNode: member.node.property,
+            path: member,
+            scope: member.scope,
+            adapter: ctx.adapter,
           }) === 'iterator') {
             if (arrayLike) continue;
             keyChanged = true;
@@ -12279,7 +12413,11 @@ export function createDetectionAdapter({
       return isMutatedStaticPair(object, key, mutatedSet)
         && !(read?.path && (read.path.node === read.node || nodeRangeContains(read.path.node, read.node))
           && readFeedsOwnSlotWrite(read.path, {
-            objectName: object, keyName: key, scope: read.path.scope, adapter, path: read.path,
+            objectName: object,
+            keyName: key,
+            scope: read.path.scope,
+            adapter,
+            path: read.path,
           }))
         && !slotReadPrecedesItsWrites({ object, key, read, mutatedSet, adapter });
     },
@@ -12389,7 +12527,13 @@ export function createDetectionAdapter({
     // `escapeOnly` keeps later handouts but ignores named writes for global family coverage.
     // `privateKey` identifies the first slot from a source private read, not its # spelling.
     isWrittenContainerSlot(
-      object, keyPath, ownerNode = null, usagePath = null, usageNode = null, escapePreserves = null, escapeOnly = false,
+      object,
+      keyPath,
+      ownerNode = null,
+      usagePath = null,
+      usageNode = null,
+      escapePreserves = null,
+      escapeOnly = false,
       privateKey = false,
     ) {
       const slots = getWrittenContainerSlots?.();
@@ -12409,7 +12553,12 @@ export function createDetectionAdapter({
           // escapes of the slot's VALUE still invalidate it through their own records.
           if (prefix === key && isPrivateClassSlot(classNode, keyPath[0], privateKey)) return true;
           if (!escapeOnly && containerEscapesFollowRead(
-            index, `${ prefix }.*`, binding, usagePath, usageNode, escapePreserves,
+            index,
+            `${ prefix }.*`,
+            binding,
+            usagePath,
+            usageNode,
+            escapePreserves,
             CLASS_NODE_TYPES.has(classNode?.type) ? () => classExposureFollowsRead(declaration, usagePath, usageNode, binding) : null,
           )) return true;
           // The scoped consumer can identify a captured builtin after the census.
@@ -12499,7 +12648,13 @@ export function createDetectionAdapter({
     // The mutation census asks only which object the left-hand side selected, before its computed key runs.
     // eslint-disable-next-line max-statements -- direct, call and alias writes share one dominance proof
     containerSlotWriteDominatesUsage(
-      keyPath, ownerNode, usagePath, usageNode, nameValue = null, collectPossibleWrites = null, mutationCensus = null,
+      keyPath,
+      ownerNode,
+      usagePath,
+      usageNode,
+      nameValue = null,
+      collectPossibleWrites = null,
+      mutationCensus = null,
     ) {
       // A source-only census query has no read scope or position to prove dominance in.
       if (!usagePath) return false;
@@ -12558,7 +12713,9 @@ export function createDetectionAdapter({
           if (bound ? !sites : census.maySkipInvokedBody(call, pairing)) replacement = null;
           const invocations = sites ?? [call];
           const reachesRead = possible && !noReassignmentReachesUsage({
-            reassignmentNodes: invocations, usagePath, usageNode,
+            reassignmentNodes: invocations,
+            usagePath,
+            usageNode,
             bindingScopeNode: binding.scope?.block ?? binding.scope?.path?.node,
             bindingAnchor: bindingLoopAnchor(binding),
             deferredWriteFollows: sites ? site => nodeRangeContains(site, usageNode ?? usagePath.node) : null,
@@ -12573,7 +12730,11 @@ export function createDetectionAdapter({
           calls.push(...invocations);
         }
         if (replacement && reassignmentDominatesUsage({
-          reassignmentNodes: calls, usagePath, usageNode, adapter, climb: true,
+          reassignmentNodes: calls,
+          usagePath,
+          usageNode,
+          adapter,
+          climb: true,
         })) return replacement;
         // Even an unused bound writer leaves the initial value available to the reading closure.
         if (possible) collectPossibleWrites([...possible]);
@@ -12714,7 +12875,8 @@ export function createDetectionAdapter({
           if (!varInitDominatesUsage({ declaratorNode: declaration, kind: binding.kind, usagePath: path })
             || !noReassignmentReachesUsage({
               reassignmentNodes: binding.constantViolations?.map(site => site.node ?? site),
-              usagePath: path, bindingScopeNode: binding.scope?.path?.node,
+              usagePath: path,
+              bindingScopeNode: binding.scope?.path?.node,
               bindingAnchor: declaration,
             })) return false;
           // ... and an alias holding an open selection may hold either container: the write is definite for none
@@ -13015,8 +13177,15 @@ function resolveLeafName(leaf, ctx) {
       const declaration = binding?.path?.node ?? binding?.node;
       const owner = unwrapRuntimeExpr(declaration?.init)?.type === 'Identifier'
         ? namedContainerOwner(parts.rootNode, ctx)?.ownerNode : declaration;
-      const replacement = owner && adapter.containerSlotWriteDominatesUsage(parts.keys, owner, path, leaf, writtenMutationOwner,
-        values => { for (const value of values) if (value) ctx.names.add(value); }, ctx.census);
+      const replacement = owner && adapter.containerSlotWriteDominatesUsage(
+        parts.keys,
+        owner,
+        path,
+        leaf,
+        writtenMutationOwner,
+        values => { for (const value of values) if (value) ctx.names.add(value); },
+        ctx.census,
+      );
       if (replacement) return replacement;
     }
     // static-container chains (`NS.M` over `const NS = { M: Map }` / class statics): the
@@ -13135,8 +13304,12 @@ function resolveMutationSite({
     if (everyWrite && pastCeilingFans.has(key)) return pastCeilingFans.get(key);
     const anchor = everyWrite && binding.declarationPath || ctx.path;
     const values = reassignmentValueNodes({
-      binding, usagePath: anchor, name, ctx: { ...ctx, path: anchor, scope: anchor?.scope ?? ctx.scope, resolveKey },
-      countDeadWrites: true, everyWrite,
+      binding,
+      usagePath: anchor,
+      name,
+      ctx: { ...ctx, path: anchor, scope: anchor?.scope ?? ctx.scope, resolveKey },
+      countDeadWrites: true,
+      everyWrite,
     });
     const answer = [];
     const spellings = everyWrite && new Map();
@@ -13178,8 +13351,10 @@ function resolveMutationSite({
   // analysis only: the emitted call retains its original arguments and effects
   function callResultValues(callNode, ctx = siteCtx) {
     const { scope, adapter, path } = ctx;
-    const inlined = inlineCallReturnExpression({ node: callNode, readNode: callNode, seen: new Set(), ctx: { scope, adapter, path } },
-      { rejectConditional: true, allowMutatingForwarder: true, allowUninitializedCallee: true });
+    const inlined = inlineCallReturnExpression(
+      { node: callNode, readNode: callNode, seen: new Set(), ctx: { scope, adapter, path } },
+      { rejectConditional: true, allowMutatingForwarder: true, allowUninitializedCallee: true },
+    );
     return inlined ? [inlined] : [];
   }
   // ... and the argument a callee returns INSIDE a container it builds (`box(x) { return [x] }`, then
@@ -13187,8 +13362,10 @@ function resolveMutationSite({
   // the value there is the call's argument at that parameter's position
   function callYieldedSlotValues(callNode, keys, ctx = siteCtx) {
     const { scope, adapter, path } = ctx;
-    const yielded = callYieldedContainer({ node: callNode, readNode: callNode, seen: new Set(), ctx: { scope, adapter, path } },
-      { rejectConditional: true, allowUninitializedCallee: true });
+    const yielded = callYieldedContainer(
+      { node: callNode, readNode: callNode, seen: new Set(), ctx: { scope, adapter, path } },
+      { rejectConditional: true, allowUninitializedCallee: true },
+    );
     const values = [];
     if (yielded?.argsUnknown) return values;
     for (const [keyPath, index] of yielded?.slots ?? []) {
@@ -13314,7 +13491,13 @@ function resolveMutationSite({
     if (parts.keys && (parts.rootNode.type === 'CallExpression' || parts.rootNode.type === 'OptionalCallExpression'
       || parts.rootNode.type === 'TaggedTemplateExpression')) {
       const name = walkStaticReceiverChain({
-        receiverNode: parts.rootNode, walkPath: parts.keys, scope, adapter, path, ignoreWrittenSlots: true, allowUninitializedCallee: true,
+        receiverNode: parts.rootNode,
+        walkPath: parts.keys,
+        scope,
+        adapter,
+        path,
+        ignoreWrittenSlots: true,
+        allowUninitializedCallee: true,
       });
       if (name) names.add(name);
       else for (const value of callYieldedSlotValues(parts.rootNode, parts.keys, ctx)) visitAliasValues(value, 1, null, ctx);
@@ -13334,7 +13517,10 @@ function resolveMutationSite({
       // stopping at the first left the other one trusted under a patch that may have hit it
       for (const { node: valueLeaf, thisPath: leafAnchor } of chainRootValueLeaves(parts.rootNode, thisPath, ctx)) {
         const rootName = resolveLeafName(valueLeaf, {
-          ...ctx, scope: leafAnchor?.scope ?? scope, path: leafAnchor ?? path, thisPath: leafAnchor,
+          ...ctx,
+          scope: leafAnchor?.scope ?? scope,
+          path: leafAnchor ?? path,
+          thisPath: leafAnchor,
         });
         if (rootName && rootName !== NO_OTHER_MUTATION_OWNER) receiverDeopts.add(rootName);
         // A direct dynamic array read may select any element, as in a lowered for-of.
@@ -13395,7 +13581,10 @@ function resolveMutationSite({
       if (valueLeaf.type === 'Identifier' && valueLeaf.name === 'arguments' && parts.keys.length === 1
         && !adapter.hasBinding({ scope, name: 'arguments', path })) continue;
       const rootName = resolveLeafName(valueLeaf, {
-        ...ctx, scope: leafAnchor?.scope ?? scope, path: leafAnchor ?? path, thisPath: leafAnchor,
+        ...ctx,
+        scope: leafAnchor?.scope ?? scope,
+        path: leafAnchor ?? path,
+        thisPath: leafAnchor,
       });
       if (rootName && POSSIBLE_GLOBAL_OBJECTS.has(rootName)) {
         names.add(name);

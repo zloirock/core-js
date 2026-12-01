@@ -13,7 +13,9 @@ function resolveGlobalPolyfill(name) {
 }
 function makeAdapter(parser, mutations = []) {
   return (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
-    method: 'usage-pure', getMutatedStatics: () => new Set(mutations), isEntryAvailable: () => true,
+    method: 'usage-pure',
+    getMutatedStatics: () => new Set(mutations),
+    isEntryAvailable: () => true,
   });
 }
 
@@ -40,8 +42,7 @@ for (const [name, pattern, extra, expected] of [
   const path = parser.pickPath(program, 'VariableDeclarator');
   const adapter = makeAdapter(parser);
   const before = JSON.stringify(path.node);
-  const product = planResidualAnchorHop({ pattern: path.node.id, receiver: 'globalThis', adapter, path,
-    resolveGlobalPolyfill, ...extra });
+  const product = planResidualAnchorHop({ pattern: path.node.id, receiver: 'globalThis', adapter, path, resolveGlobalPolyfill, ...extra });
   check(label, product ? `${ product.kind }:${ product.key }:${ product.pure ? 'pure' : 'member' }` : null, expected);
   check(`${ label }/query preserves source`, JSON.stringify(path.node), before);
   if (product) check(`${ label }/live pattern identity`, product.pattern, path.node.id.properties[0].value);
@@ -82,7 +83,9 @@ for (const [name, source, expected] of [
 });
 
 for (const [name, init, shape] of [
-  ['plain', 'realm', 'ident'], ['prefix', '(effect(), realm)', 'seq'], ['stored', '(held = realm)', 'assign'],
+  ['plain', 'realm', 'ident'],
+  ['prefix', '(effect(), realm)', 'seq'],
+  ['stored', '(held = realm)', 'assign'],
 ]) runBoth(`source alias ${ name }`, `const realm = globalThis; let held; const { self: { value } } = ${ init };`, (parser, program, label) => {
   const path = parser.pickPath(program, 'VariableDeclarator', p => p.node.id.type === 'ObjectPattern');
   const adapter = makeAdapter(parser);
@@ -97,7 +100,8 @@ for (const [name, init, shape] of [
   check(`${ label }/query does not rewrite`, JSON.stringify(path.node.init), before);
   check(`${ label }/replacement invalidates the proof`, residualAnchorSurface(cloneNode(path.node.init), { ...options, source }), null);
   check(`${ label }/ordinary receiver is not a realm`, residualAnchorSurface(path.node.init, {
-    ...options, source: { ...source, receiver: 'Map' },
+    ...options,
+    source: { ...source, receiver: 'Map' },
   }), null);
 });
 
@@ -141,8 +145,15 @@ for (const [name, setup, init, expected] of [
   if (!expected) return;
   check(`${ label }/whole receiver stays guarded`, surface.tail, peelTransparentExpr(path.node.init));
   const product = planResidualAnchorHop({
-    pattern: path.node.id, receiver: 'globalThis', adapter, path, resolveGlobalPolyfill,
-    guarded: true, guardedValue: surface.tail, probe: surface.probe, phase: 'source',
+    pattern: path.node.id,
+    receiver: 'globalThis',
+    adapter,
+    path,
+    resolveGlobalPolyfill,
+    guarded: true,
+    guardedValue: surface.tail,
+    probe: surface.probe,
+    phase: 'source',
     resolvePure: meta => {
       const key = meta.kind === 'global' ? meta.name : meta.placement === 'static' ? meta.key : null;
       const pure = key === 'self' ? { entry: 'actual/self', hintName: 'self' } : resolveGlobalPolyfill(key);
@@ -182,8 +193,14 @@ for (const [name, init, prefix] of [
   check(`${ label }/whole receiver remains live`, surface?.tail, peelTransparentExpr(path.node.init));
   const before = JSON.stringify(path.node);
   const options = {
-    pattern: path.node.id, receiver: 'globalThis', adapter, path,
-    resolveGlobalPolyfill, guarded: true, guardedValue: surface.tail, sourceAnchor: 'Map',
+    pattern: path.node.id,
+    receiver: 'globalThis',
+    adapter,
+    path,
+    resolveGlobalPolyfill,
+    guarded: true,
+    guardedValue: surface.tail,
+    sourceAnchor: 'Map',
     resolvePure: meta => {
       const pure = meta.kind === 'global' ? resolveGlobalPolyfill(meta.name)
         : meta.object === 'globalThis' && meta.key === 'Map' ? resolveGlobalPolyfill('Map') : null;
@@ -197,7 +214,8 @@ for (const [name, init, prefix] of [
   check(`${ label }/query preserves source`, JSON.stringify(path.node), before);
   let captures = 0;
   const rendered = renderResidualAnchor({ anchor: product.key, narrow: product.narrow, prefix: product.prefix }, {
-    injectImport: (_entry, hint) => `_${ hint }`, mintRef: () => { captures++; return 'captured'; },
+    injectImport: (_entry, hint) => `_${ hint }`,
+    mintRef: () => { captures++; return 'captured'; },
     cloneHost: (node, role) => role === 'prefix' ? node : cloneNode(node),
   });
   check(`${ label }/one receiver capture`, captures, 1);
@@ -205,7 +223,8 @@ for (const [name, init, prefix] of [
   check(`${ label }/nullish value falls through to its throwing read`, rendered.expressions.at(-1).alternate.object.name, 'captured');
   if (prefix) check(`${ label }/prefix keeps its native queued children`, rendered.expressions[0], product.prefix[0]);
   const written = planResidualAnchorHop({ ...options, adapter: {
-    ...adapter, isMutatedStatic: (_receiver, key, read) => key === 'Map' && !read,
+    ...adapter,
+    isMutatedStatic: (_receiver, key, read) => key === 'Map' && !read,
   } });
   check(`${ label }/rendered guard has no positional constructor proof`, written.narrow, null);
   check(`${ label }/written slot keeps the raw read`, written.pure, null);
@@ -216,7 +235,8 @@ runBoth('live rescued prefix', 'const { Map: { missing } } = (effect(), globalTh
   const surface = residualAnchorSurface(path.node.init, { adapter: makeAdapter(parser), path, resolveGlobalPolyfill });
   const [prefix] = surface.init.expressions;
   const rendered = renderResidualAnchor({ anchor: 'Map', anchorPure: resolveGlobalPolyfill('Map'), prefix: [prefix] }, {
-    injectImport: () => 'Map', cloneHost: (node, role) => role === 'prefix' ? node : cloneNode(node),
+    injectImport: () => 'Map',
+    cloneHost: (node, role) => role === 'prefix' ? node : cloneNode(node),
   });
   check(`${ label }/late native edit reaches the emitted prefix`, rendered.expressions[0], prefix);
 });
@@ -253,7 +273,8 @@ for (const [init, coerced] of [
   const path = parser.pickPath(program, 'ObjectPattern', p => p.node.properties.some(prop => prop.value?.name === 'groupBy'));
   const before = JSON.stringify(program.node);
   const plan = buildNestedParamSynthPlan({
-    leafPatternPath: path, adapter: makeAdapter(parser),
+    leafPatternPath: path,
+    adapter: makeAdapter(parser),
     meta: { kind: 'property', object: 'Map', key: 'groupBy', placement: 'static' },
     resolvePure: meta => meta.key === 'groupBy' ? { kind: 'static', entry: 'actual/map/group-by', hintName: 'groupBy' }
       : meta.kind === 'global' ? resolveGlobalPolyfill(meta.name) : null,
@@ -275,7 +296,11 @@ const { [${ key }]: { name } } = globalThis;`, (parser, program, label) => {
   const path = parser.pickPath(program, 'VariableDeclarator', p => p.node.id.type === 'ObjectPattern');
   const before = JSON.stringify(path.node);
   const product = planResidualAnchorHop({
-    pattern: path.node.id, receiver: 'globalThis', path, adapter: makeAdapter(parser), resolveGlobalPolyfill,
+    pattern: path.node.id,
+    receiver: 'globalThis',
+    path,
+    adapter: makeAdapter(parser),
+    resolveGlobalPolyfill,
   });
   check(`${ label }/current key`, product?.key ?? null, expected);
   check(`${ label }/query retains the source`, JSON.stringify(path.node), before);
@@ -291,7 +316,8 @@ for (const source of [
   const path = parser.pickPath(program, 'ObjectPattern', p => p.node.properties.some(prop => prop.value.type === 'ObjectPattern'));
   const before = JSON.stringify(program.node);
   const options = {
-    leafPatternPath: path, adapter: makeAdapter(parser),
+    leafPatternPath: path,
+    adapter: makeAdapter(parser),
     meta: { kind: 'property', object: 'Map', key: 'groupBy', placement: 'static' },
     resolvePure: meta => meta.key === 'groupBy' ? { kind: 'static', entry: 'actual/map/group-by', hintName: 'groupBy' }
       : meta.kind === 'global' ? resolveGlobalPolyfill(meta.name) : null,

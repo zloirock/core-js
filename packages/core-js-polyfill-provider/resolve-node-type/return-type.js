@@ -30,8 +30,13 @@
 // `wrapAsyncPromise`, `applyCallSiteSubst`, `findBindingParam`, `paramHasOverridingArg`,
 // `hasAnyParamTypeRef`, `isStructuralAnnotation`.
 import {
-  MAX_DEPTH, firstTypeParamIsInner, $Object, $Primitive,
-  argIndexForParam, callArgumentPaths, canonicalArrayIndex,
+  MAX_DEPTH,
+  firstTypeParamIsInner,
+  $Object,
+  $Primitive,
+  argIndexForParam,
+  callArgumentPaths,
+  canonicalArrayIndex,
 } from './base.js';
 import { isTypeQueryOverImportType, isUnionType, typeRefName } from './ast-shapes.js';
 import {
@@ -216,9 +221,12 @@ export function createReturnType({
     }
     return keyPath
       ? unionHints
-        ? mergeArmHints([fnPath], depth,
+        ? mergeArmHints(
+          [fnPath],
+          depth,
           () => resolvePatternParam(param, keyPath, index, args, fnPath, name),
-          () => resolvePatternParam(param, keyPath, index, args, fnPath, name, true))
+          () => resolvePatternParam(param, keyPath, index, args, fnPath, name, true),
+        )
         : resolvePatternParam(param, keyPath, index, args, fnPath, name)
       : resolveDirectParam(param, index, args, fnPath, unionHints, depth);
   }
@@ -232,8 +240,12 @@ export function createReturnType({
     // align the call arg past a leading `this` pseudo-param (raw `found.index` indexes the AST params);
     // the slot itself is the shared rule's (a spread no position survives, an `undefined` / `void`
     // argument that runs the default - narrowing to it would drop the polyfill)
-    return argumentOverridesSlot(args, argIndexForParam(fnPath.node.params, found.index),
-      () => !!getScopeBinding({ scope: callPath.scope, name: 'undefined' }), isMutatedStatic);
+    return argumentOverridesSlot(
+      args,
+      argIndexForParam(fnPath.node.params, found.index),
+      () => !!getScopeBinding({ scope: callPath.scope, name: 'undefined' }),
+      isMutatedStatic,
+    );
   }
 
   // resolve expression type within a function body, with fallback to call-site parameter inference
@@ -267,8 +279,7 @@ export function createReturnType({
     if (!body.node || fnPath.node.declare || fnPath.node.async || fnPath.node.generator) return null;
     if (!t.isBlockStatement(body.node)) return resolveBodyExpr(body, fnPath, callPath, true, depth);
     const returns = collectReturnPaths(body).map(path => path.get('argument')).filter(path => path.node);
-    return mergeArmHints(returns, depth, () => null,
-      (path, nextDepth) => resolveBodyExpr(path, fnPath, callPath, true, nextDepth));
+    return mergeArmHints(returns, depth, () => null, (path, nextDepth) => resolveBodyExpr(path, fnPath, callPath, true, nextDepth));
   }
 
   // does the statement at `path` always leave the list it stands in, so no statement after it runs: a

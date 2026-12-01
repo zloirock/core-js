@@ -89,8 +89,13 @@ const rows = [
   ['nested opaque iterations escape', 'async function expose() { for await (const a of [[Map]]) for (const b of a) hand(b); }'],
   ['awaited static is held only in pure', 'async function expose() { for await (const a of [Map]) a.groupBy([], x => x); }', true, false, false],
   ['awaited nested static is held only in pure', 'async function expose() { for await (const a of [{ value: Map }]) a.value.groupBy([], x => x); }', true, false, false],
-  ['awaited destructured static is held only in pure',
-    'async function expose() { for await (const a of [Map]) { const { groupBy } = a; groupBy([], x => x); } }', true, false, false],
+  [
+    'awaited destructured static is held only in pure',
+    'async function expose() { for await (const a of [Map]) { const { groupBy } = a; groupBy([], x => x); } }',
+    true,
+    false,
+    false,
+  ],
   ['awaited dynamic read keeps the whole family', 'async function expose() { for await (const a of [Map]) hand(a[key]); }'],
   ['unused member head stays local', 'function expose() { const box = {}; for (box.value of [Map]) {} }', false],
   ['unused pattern member head stays local', 'function expose() { const box = {}; for ({ value: box.value } of [{ value: Map }]) {} }', false],
@@ -227,13 +232,23 @@ for (const parser of adapters) for (const [name, source, capture, mutated = fals
   const adapter = parser.name === 'babel' ? createBabelAdapter({ method: 'usage-pure' }) : createEstreeAdapter({ method: 'usage-pure' });
   adapter.isMutatedStatic = (object, key) => mutated && object === 'Array' && key === 'of';
   const meta = handleMemberExpressionNode({
-    node: usage.node, path: usage, scope: usage.scope, adapter, resolvePure: resolve,
-    handledObjects: new WeakSet(), suppressProxyGlobals: new WeakSet(),
+    node: usage.node,
+    path: usage,
+    scope: usage.scope,
+    adapter,
+    resolvePure: resolve,
+    handledObjects: new WeakSet(),
+    suppressProxyGlobals: new WeakSet(),
   });
   check(`${ parser.name }: ${ name }: guarded candidate`, meta?.guardedAliasHint === 'Array', candidate);
   if (!candidate) continue;
   const plan = planGuardedStaticNarrow({
-    memberNode: usage.node, parent: usage.parentPath.node, meta, path: usage, adapter, resolvePure: resolve,
+    memberNode: usage.node,
+    parent: usage.parentPath.node,
+    meta,
+    path: usage,
+    adapter,
+    resolvePure: resolve,
   });
   check(`${ parser.name }: ${ name }: captured receiver`, Boolean(plan.captureReceiver), capture);
   check(`${ parser.name }: ${ name }: one identity test`, plan.branches.length, 1);
@@ -305,13 +320,23 @@ for (const parser of adapters) for (const method of ['usage-global', 'usage-pure
     const adapter = parser.name === 'babel' ? createBabelAdapter({ method }) : createEstreeAdapter({ method });
     if (method === 'usage-global') {
       collectMemberUnionCandidates({
-        objectNode: usage.node.object, computedKeyNode: usage.node.computed ? usage.node.property : null,
-        primaryObject: null, primaryKey: key, scope: usage.scope, adapter, path: usage,
+        objectNode: usage.node.object,
+        computedKeyNode: usage.node.computed ? usage.node.property : null,
+        primaryObject: null,
+        primaryKey: key,
+        scope: usage.scope,
+        adapter,
+        path: usage,
       });
     } else {
       handleMemberExpressionNode({
-        node: usage.node, path: usage, scope: usage.scope, adapter, resolvePure: resolve,
-        handledObjects: new WeakSet(), suppressProxyGlobals: new WeakSet(),
+        node: usage.node,
+        path: usage,
+        scope: usage.scope,
+        adapter,
+        resolvePure: resolve,
+        handledObjects: new WeakSet(),
+        suppressProxyGlobals: new WeakSet(),
       });
     }
     check(`${ parser.name }: ${ method }: ${ member }: needs family query`, queries > 0, method === 'usage-global' ? globalQuery : pureQuery);
@@ -381,19 +406,32 @@ function boxSlots(parser, source, reducers) {
 }
 for (const parser of adapters) for (const reducers of orders.slice(1)) {
   for (const store of storeSpellings) {
-    checkDeep(`${ parser.name }/${ store } writes the slot it stores`,
-      boxSlots(parser, `const box = { M: Math }; ${ store };`, reducers), { 'box.M': ['Map'] });
+    checkDeep(
+      `${ parser.name }/${ store } writes the slot it stores`,
+      boxSlots(parser, `const box = { M: Math }; ${ store };`, reducers),
+      { 'box.M': ['Map'] },
+    );
   }
-  checkDeep(`${ parser.name }/a local Object.assign namesake is no store`,
+  checkDeep(
+    `${ parser.name }/a local Object.assign namesake is no store`,
     boxSlots(parser, 'const Object = { assign() {} }; const box = { M: Math }; Object.assign(box, { M: Map });', reducers),
-    { 'box.*': [] });
-  checkDeep(`${ parser.name }/a Reflect.set receiver is the target the store owns`,
+    { 'box.*': [] },
+  );
+  checkDeep(
+    `${ parser.name }/a Reflect.set receiver is the target the store owns`,
     boxSlots(parser, 'const src = { M: Math }; const box = { M: Math }; Reflect.set(src, "M", Map, box);', reducers),
-    { 'box.M': ['Map'], 'src.*': [] });
-  checkDeep(`${ parser.name }/calls through the same builtin keep their own arguments`,
-    boxSlots(parser, 'const box = {}, src = {}; const put = Object.assign;'
-      + ' put(box, { M: Map }); put(...unknown); put.apply(null, unknown); put(...[src, { M: Set }]);', reducers),
-    { 'box.M': ['Map'], 'src.M': ['Set'] });
+    { 'box.M': ['Map'], 'src.*': [] },
+  );
+  checkDeep(
+    `${ parser.name }/calls through the same builtin keep their own arguments`,
+    boxSlots(
+      parser,
+      'const box = {}, src = {}; const put = Object.assign;'
+      + ' put(box, { M: Map }); put(...unknown); put.apply(null, unknown); put(...[src, { M: Set }]);',
+      reducers,
+    ),
+    { 'box.M': ['Map'], 'src.M': ['Set'] },
+  );
 }
 
 // A pattern read of a written slot holds each value a write that may run ahead of it put there, and
@@ -406,12 +444,19 @@ for (const parser of adapters) for (const [name, source, expected] of [
 ]) {
   const program = parser.parseAndScope(source);
   const census = collectFileCensus(program.node, [mutationShapesReducer()]);
-  const options = { method: 'usage-global', getWrittenContainerSlots: () => census.writtenContainerSlots,
-    getContainerSlotIndex: () => census.containerSlotIndex };
+  const options = {
+    method: 'usage-global',
+    getWrittenContainerSlots: () => census.writtenContainerSlots,
+    getContainerSlotIndex: () => census.containerSlotIndex,
+  };
   const adapter = parser.name === 'babel' ? createBabelAdapter(options) : createEstreeAdapter(options);
   const declaration = parser.pickPath(program, 'VariableDeclarator', path => path.node.id.type === 'ObjectPattern');
-  const written = writtenPatternSlotValues({ pattern: declaration.node.id, init: declaration.node.init, name: 'v',
-    ctx: { scope: declaration.scope, adapter, path: declaration } });
+  const written = writtenPatternSlotValues({
+    pattern: declaration.node.id,
+    init: declaration.node.init,
+    name: 'v',
+    ctx: { scope: declaration.scope, adapter, path: declaration },
+  });
   checkDeep(`${ parser.name }/pattern read of a written slot: ${ name }`, written.map(value => value.name), expected);
 }
 
@@ -437,7 +482,9 @@ for (const parser of adapters) for (const [target, definite] of [
 }
 
 for (const parser of adapters) for (const call of [
-  'Object.keys(Map)', 'Object.is(Map, Map)', 'Object.assign({}, { M: Map })',
+  'Object.keys(Map)',
+  'Object.is(Map, Map)',
+  'Object.assign({}, { M: Map })',
   'Object.defineProperty({}, "M", { value: Map })',
   'const box = {}; Object.assign(box, { M: Map })',
   'const box = {}; Object.defineProperty(box, "M", { value: Map })',
@@ -460,8 +507,11 @@ for (const parser of adapters) for (const [name, init] of [
   const declaration = parser.pickPath(program, 'VariableDeclarator', path => path.node.id.name === 'either');
   const key = census.containerSlotIndex.owners.get(nodePositionKey(declaration.node) ?? declaration.node);
   check(`${ parser.name }/${ name } owns its literal`, !!key, true);
-  checkDeep(`${ parser.name }/${ name } retains its slot write`,
-    census.writtenContainerSlots.get(`${ key }.C`)?.map(value => value?.name), ['Map']);
+  checkDeep(
+    `${ parser.name }/${ name } retains its slot write`,
+    census.writtenContainerSlots.get(`${ key }.C`)?.map(value => value?.name),
+    ['Map'],
+  );
 }
 for (const parser of adapters) {
   const program = parser.parseAndScope(`const listed = { C: Object }; const either = flag ? listed : { C: Set };
@@ -526,7 +576,12 @@ for (const [name, source, trusted] of [
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
   const recorded = [];
   const result = registerDeclAliasIfSound({
-    kind: 'var', localName: 'M', hint: 'Map', stmtPath: path, bindingNode: path.node, adapter,
+    kind: 'var',
+    localName: 'M',
+    hint: 'Map',
+    stmtPath: path,
+    bindingNode: path.node,
+    adapter,
     injector: { registerGlobalAlias(...args) { recorded.push(args); } },
   });
   check(`${ label }/placement decision`, result, trusted);

@@ -44,7 +44,10 @@ for (const [index, source] of sources.entries()) for (const createParenthesizedE
 for (const createParenthesizedExpressions of [false, true]) {
   const source = 'function read({ of, from } = ((() => { [7].at(0); return globalThis.window; })()?.self).Array) { return [of(3), from([4])]; } read();';
   const result = await transformAsync(source, {
-    configFile: false, babelrc: false, ast: true, parserOpts: { createParenthesizedExpressions },
+    configFile: false,
+    babelrc: false,
+    ast: true,
+    parserOpts: { createParenthesizedExpressions },
     plugins: [['@core-js', { method: 'usage-pure', version: '4.0', targets: { ie: 11 }, exclude: ['es.array.of'] }]],
   });
   const imports = result.ast.program.body.filter(node => node.type === 'ImportDeclaration').map(node => node.source.value);
@@ -68,14 +71,19 @@ for (const createParenthesizedExpressions of [false, true]) {
     CallExpression(p) { if (p.node.callee.name === 'effect') effect = p; },
   });
   const emitter = createSynthSwapEmitter({
-    adapter, t, skippedNodes: new WeakSet(), injector: {},
+    adapter,
+    t,
+    skippedNodes: new WeakSet(),
+    injector: {},
     resolvePure: ({ name }) => ['globalThis', 'self'].includes(name) ? { entry: name, hintName: name } : null,
     injectPureImport: (entry, name) => t.identifier(`_${ name }`),
   });
   emitter.registerPolyfill({
-    targetPath: param.get('right'), objectPatternPath: param.get('left'),
+    targetPath: param.get('right'),
+    objectPatternPath: param.get('left'),
     key: synthPropDedupKey(param.node.left.properties[0], { scope: param.scope, path: param, adapter }),
-    entry: 'array/of', hintName: 'of',
+    entry: 'array/of',
+    hintName: 'of',
   });
   // A failed native replacement must not consume the pending source decision.
   const target = param.get('right');
@@ -96,7 +104,10 @@ for (const createParenthesizedExpressions of [false, true]) {
     let effects = 0;
     const realm = present ? { window: {} } : {};
     const value = runInNewContext(`${ code }; try { JSON.stringify(read()); } catch (error) { error.name; }`, {
-      _globalThis: realm, _self: realm, _of: item => [item], liveEffect: () => { effects++; },
+      _globalThis: realm,
+      _self: realm,
+      _of: item => [item],
+      liveEffect: () => { effects++; },
     });
     check(`queued read preserves the sealed throw/window=${ present }`, value, present ? '[3]' : 'TypeError');
     check(`queued read runs the live prefix once/window=${ present }`, effects, 1);

@@ -149,10 +149,16 @@ const nestedSlotRows = [
   ['wrapper unknown key', 'const local = slot.part; const alias = { box: local, [key]: other };', 'alias.box.x = {};', true],
 ];
 const sourceRows = [
-  ...slotRows.map(([name, before, after, expected]) => [name,
-    `let slot = [globalThis.Array]; ${ before } slot[0].from([1]); ${ after }`, expected]),
-  ...nestedSlotRows.map(([name, capture, write, expected]) => [name,
-    `let slot = { part: { x: Array } }; ${ capture } ${ write } slot.part.x.from([1]);`, expected]),
+  ...slotRows.map(([name, before, after, expected]) => [
+    name,
+    `let slot = [globalThis.Array]; ${ before } slot[0].from([1]); ${ after }`,
+    expected,
+  ]),
+  ...nestedSlotRows.map(([name, capture, write, expected]) => [
+    name,
+    `let slot = { part: { x: Array } }; ${ capture } ${ write } slot.part.x.from([1]);`,
+    expected,
+  ]),
   ['source getter returns a fresh object', 'const slot = { get part() { return { x: Array }; } };'
     + 'const alias = slot.part; alias.x = {}; slot.part.x.from([1]);', true],
   ['direct write through a source getter', 'const slot = { get part() { return { x: Array }; } };'
@@ -178,7 +184,11 @@ for (const parser of adapters) for (const [name, source, keepsInitial] of source
   const adapter = parser.name === 'babel' ? createBabelAdapter(options) : createEstreeAdapter(options);
   const candidates = [];
   const primary = staticContainerReceiverName({
-    node: read.node.object, scope: read.scope, adapter, path: read, unionSink: candidates,
+    node: read.node.object,
+    scope: read.scope,
+    adapter,
+    path: read,
+    unionSink: candidates,
   });
   check(`${ parser.name }: written slot: ${ name }`, primary === 'Array' || candidates.includes('Array'), keepsInitial);
 }

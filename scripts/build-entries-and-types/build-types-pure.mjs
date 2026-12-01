@@ -58,8 +58,10 @@ function processLines(lines) {
             prefixed.push(m.groups.name);
           }
         }
-        return line.replace(/^(?<indent>\s*)(?:declare\s+)?interface\s+(?<name>[\s\w,<=>]+)/,
-          `$<indent>export interface ${ !options.noPrefix ? NAMESPACE : '' }$<name>`);
+        return line.replace(
+          /^(?<indent>\s*)(?:declare\s+)?interface\s+(?<name>[\s\w,<=>]+)/,
+          `$<indent>export interface ${ !options.noPrefix ? NAMESPACE : '' }$<name>`,
+        );
       }
 
       // Process interfaces: prefix name, emit backing var (constructor) and make it extend original
@@ -88,13 +90,17 @@ function processLines(lines) {
 
       // Process function
       if (/^\s*(?:declare\s+)?function/.test(line)) {
-        return line.replace(/^(?<indent>\s*)(?:declare\s+)?function\s+(?<name>\w+)/,
-          `$<indent>export function ${ !options.noPrefix ? NAMESPACE : '' }$<name>`);
+        return line.replace(
+          /^(?<indent>\s*)(?:declare\s+)?function\s+(?<name>\w+)/,
+          `$<indent>export function ${ !options.noPrefix ? NAMESPACE : '' }$<name>`,
+        );
       }
 
       if (options.prefixReturnType) {
-        return line.replace(/^(?<smth>.*):\s(?<rootType>[a-z_]\w*)(?<subType><[^;]+);/i,
-          `$<smth>: ${ NAMESPACE }.${ NAMESPACE }$<rootType>$<subType>;`);
+        return line.replace(
+          /^(?<smth>.*):\s(?<rootType>[a-z_]\w*)(?<subType><[^;]+);/i,
+          `$<smth>: ${ NAMESPACE }.${ NAMESPACE }$<rootType>$<subType>;`,
+        );
       }
 
       // Replace prefixed types in the entire file

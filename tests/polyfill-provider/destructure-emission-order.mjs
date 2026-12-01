@@ -10,7 +10,10 @@ import {
   symbolIteratorMemberTarget,
 } from '../../packages/core-js-polyfill-provider/detect-usage/destructure-plan.js';
 import {
-  destructureDefaultAfterResidual, destructureResidualFirst, orderedClaimCapture, planNestedKeyedPatternCapture,
+  destructureDefaultAfterResidual,
+  destructureResidualFirst,
+  orderedClaimCapture,
+  planNestedKeyedPatternCapture,
 } from '../../packages/core-js-polyfill-provider/detect-usage/destructure.js';
 import { renderNestedKeyedPatternCapture } from '../../packages/core-js-polyfill-provider/destructure-host-shape.js';
 import { peelTransparentExpr } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
@@ -23,7 +26,8 @@ function context(parser, path) {
   return { scope: path.scope, path, adapter };
 }
 
-runBoth('flat, nested, kept keys and guarded reads retain their obligations',
+runBoth(
+  'flat, nested, kept keys and guarded reads retain their obligations',
   'const { from: flat, other, Array: { of: nested }, [(key(), "Map")]: keyed, after } = globalThis;',
   (parser, program, label) => {
     const host = parser.pickPath(program, 'VariableDeclarator');
@@ -49,25 +53,42 @@ runBoth('flat, nested, kept keys and guarded reads retain their obligations',
     const quiet = partitionDestructureReads(reads.filter(read => read.name !== 'keyed'), () => ctx);
     checkDeep(`${ label } quiet residual`, names(quiet, [residual]), ['flat', 'residual', 'nested', 'guarded']);
     checkDeep(`${ label } running initializer`, names(quiet, [residual], { initRuns: true }), ['residual', 'flat', 'nested', 'guarded']);
-    checkDeep(`${ label } initializer already captured`, names(quiet, [residual], { initRuns: true, captured: true }),
-      ['flat', 'residual', 'nested', 'guarded']);
+    checkDeep(
+      `${ label } initializer already captured`,
+      names(quiet, [residual], { initRuns: true, captured: true }),
+      ['flat', 'residual', 'nested', 'guarded'],
+    );
     const anchors = [{ ...residual, anchored: true }, { source: hop, anchored: true, name: 'hop residual' }];
     checkDeep(`${ label } split anchored slots`, names(quiet, anchors), ['flat', 'residual', 'nested', 'hop residual', 'guarded']);
-    checkDeep(`${ label } an anchored key still precedes its read`, names(partition, anchors),
-      ['residual', 'hop residual', 'flat', 'nested', 'keyed', 'guarded']);
-    checkDeep(`${ label } full consume ignores registration order`, names({ before: [reads[3], reads[0]], after: [reads[1]] }, []),
-      ['flat', 'nested', 'guarded']);
-    checkDeep(`${ label } earliest retained source slot`, names(quiet, [{ sourceProps: [other, guarded], anchored: true, name: 'residual' }]),
-      ['flat', 'residual', 'nested', 'guarded']);
-    checkDeep(`${ label } a synthetic slot follows known source slots`,
-      names({ before: [{ name: 'synthetic' }, reads[0]], after: [] }, []), ['flat', 'synthetic']);
+    checkDeep(
+      `${ label } an anchored key still precedes its read`,
+      names(partition, anchors),
+      ['residual', 'hop residual', 'flat', 'nested', 'keyed', 'guarded'],
+    );
+    checkDeep(
+      `${ label } full consume ignores registration order`,
+      names({ before: [reads[3], reads[0]], after: [reads[1]] }, []),
+      ['flat', 'nested', 'guarded'],
+    );
+    checkDeep(
+      `${ label } earliest retained source slot`,
+      names(quiet, [{ sourceProps: [other, guarded], anchored: true, name: 'residual' }]),
+      ['flat', 'residual', 'nested', 'guarded'],
+    );
+    checkDeep(
+      `${ label } a synthetic slot follows known source slots`,
+      names({ before: [{ name: 'synthetic' }, reads[0]], after: [] }, []),
+      ['flat', 'synthetic'],
+    );
     checkDeep(`${ label } speculative query does not reorder records`, reads.map(read => read.name), ['flat', 'nested', 'keyed', 'guarded']);
     check(`${ label } source unchanged`, JSON.stringify(host.node), before);
     keyed.key = flat.key;
     check(`${ label } a later key rewrite is read live`, partitionDestructureReads(reads, () => ctx).keyFirst, false);
-  });
+  },
+);
 
-runBoth('declaration groups retain initializer, capture and source-slot prerequisites',
+runBoth(
+  'declaration groups retain initializer, capture and source-slot prerequisites',
   'const { keep, Array: { of: nested }, from: flat, [(key(), "Map")]: keyed, last } = getRealm();',
   (parser, program, label) => {
     const host = parser.pickPath(program, 'VariableDeclarator');
@@ -82,45 +103,70 @@ runBoth('declaration groups retain initializer, capture and source-slot prerequi
     const before = JSON.stringify(host.node);
     const partition = partitionDestructureReads(reads, () => ctx, { grouped: true });
     const residual = { name: 'residual' };
-    checkDeep(`${ label } nested receiver orders its whole group`,
-      orderDestructureParts(partition, [residual]).map(part => part.name), ['residual', 'flat', 'nested', 'guard']);
+    checkDeep(
+      `${ label } nested receiver orders its whole group`,
+      orderDestructureParts(partition, [residual]).map(part => part.name),
+      ['residual', 'flat', 'nested', 'guard'],
+    );
     reads[1].readsReceiver = false;
     const quiet = partitionDestructureReads(reads, () => ctx, { grouped: true });
-    checkDeep(`${ label } receiverless nested read does not move the group`,
-      orderDestructureParts(quiet, [residual]).map(part => part.name), ['flat', 'nested', 'residual', 'guard']);
+    checkDeep(
+      `${ label } receiverless nested read does not move the group`,
+      orderDestructureParts(quiet, [residual]).map(part => part.name),
+      ['flat', 'nested', 'residual', 'guard'],
+    );
     const keyedReads = [{ prop: keyed, sentinel: true, name: 'keyed' }, ...reads];
-    checkDeep(`${ label } effectful key keeps registration order within its group`,
+    checkDeep(
+      `${ label } effectful key keeps registration order within its group`,
       orderDestructureParts(partitionDestructureReads(keyedReads, () => ctx, { grouped: true }), [residual])
-        .map(part => part.name), ['residual', 'keyed', 'flat', 'nested', 'guard']);
+        .map(part => part.name),
+      ['residual', 'keyed', 'flat', 'nested', 'guard'],
+    );
     check(`${ label } running live initializer`, destructureResidualFirst(reads, { ...ctx, init: host.node.init }), true);
-    check(`${ label } whole initializer already captured`,
-      destructureResidualFirst(reads, { ...ctx, init: host.node.init, captured: true }), false);
+    check(
+      `${ label } whole initializer already captured`,
+      destructureResidualFirst(reads, { ...ctx, init: host.node.init, captured: true }),
+      false,
+    );
     check(`${ label } quiet initializer`, destructureResidualFirst(reads, { ...ctx, init: flat.key }), false);
     reads[0].captureInResidual = true;
-    check(`${ label } a slot capture still runs in its residual`,
-      destructureResidualFirst(reads, { ...ctx, init: host.node.init, captured: true }), true);
+    check(
+      `${ label } a slot capture still runs in its residual`,
+      destructureResidualFirst(reads, { ...ctx, init: host.node.init, captured: true }),
+      true,
+    );
     delete reads[0].captureInResidual;
     reads[0].defaultAfterResidual = true;
-    check(`${ label } a live default follows its preceding residual`,
-      destructureResidualFirst(reads, { ...ctx, init: host.node.init, captured: true }), true);
+    check(
+      `${ label } a live default follows its preceding residual`,
+      destructureResidualFirst(reads, { ...ctx, init: host.node.init, captured: true }),
+      true,
+    );
     delete reads[0].defaultAfterResidual;
     const anchor = { anchored: true, pattern: { type: 'ObjectPattern', properties: [keep] }, sourceProps, initRuns: false };
     check(`${ label } earlier anchored source slot`, destructureResidualFirst(reads, anchor), true);
     anchor.pattern.properties = [last];
     check(`${ label } later anchored source slot`, destructureResidualFirst(reads, anchor), false);
     anchor.pattern.properties = [keep];
-    check(`${ label } unanchored residual keeps its native position`,
-      destructureResidualFirst(reads, { ...anchor, anchored: false }), false);
+    check(
+      `${ label } unanchored residual keeps its native position`,
+      destructureResidualFirst(reads, { ...anchor, anchored: false }),
+      false,
+    );
     check(`${ label } source untouched by all order questions`, JSON.stringify(host.node), before);
     keyedReads[0].seKey = true;
     keyed.key = flat.key;
-    check(`${ label } a deferred group retains its source key proof`,
-      partitionDestructureReads(keyedReads, () => ctx, { grouped: true }).keyFirst, true);
-    check(`${ label } a live assignment asks its current key`,
-      partitionDestructureReads(keyedReads, () => ctx).keyFirst, false);
-  });
+    check(
+      `${ label } a deferred group retains its source key proof`,
+      partitionDestructureReads(keyedReads, () => ctx, { grouped: true }).keyFirst,
+      true,
+    );
+    check(`${ label } a live assignment asks its current key`, partitionDestructureReads(keyedReads, () => ctx).keyFirst, false);
+  },
+);
 
-for (const size of [64, 128]) runBoth(`source-order lookup cost/${ size }`,
+for (const size of [64, 128]) runBoth(
+  `source-order lookup cost/${ size }`,
   `const { ${ Array.from({ length: size }, (_, index) => `p${ index }`).join(', ') } } = source;`,
   (parser, program, label) => {
     const { properties } = parser.pickPath(program, 'VariableDeclarator').node.id;
@@ -132,10 +178,15 @@ for (const size of [64, 128]) runBoth(`source-order lookup cost/${ size }`,
       },
     });
     const parts = properties.map(source => ({ source })).reverse();
-    checkDeep(`${ label } original order`, orderDestructureParts({ before: parts, after: [] }, [], { sourceProps })
-      .map(part => part.source), properties);
+    checkDeep(
+      `${ label } original order`,
+      orderDestructureParts({ before: parts, after: [] }, [], { sourceProps })
+        .map(part => part.source),
+      properties,
+    );
     check(`${ label } no repeated scans of source slots`, reads <= size, true);
-  });
+  },
+);
 
 for (const [receiver, setup, reusable] of [
   ['rows', 'const rows = [];', true],
@@ -145,7 +196,8 @@ for (const [receiver, setup, reusable] of [
   ['getRows()', '', false],
   ['[1, 2]', '', false],
   ['flag ? globalThis : globalThis', '', true],
-]) runBoth(`assignment capture/${ receiver }/${ setup }`,
+]) runBoth(
+  `assignment capture/${ receiver }/${ setup }`,
   `function read(flag) { ${ setup } let first, second, other; ({ at: first, includes: second, other } = ${ receiver }); }`,
   (parser, program, label) => {
     const host = parser.pickPath(program, 'AssignmentExpression', path => path.node.left.type === 'ObjectPattern');
@@ -162,10 +214,14 @@ for (const [receiver, setup, reusable] of [
     check(`${ label } sole remaining reader`, assignmentNeedsReceiverMemo(host.node, reads.slice(0, 1), ctx), false);
     check(`${ label } two remaining readers`, assignmentNeedsReceiverMemo(host.node, reads, ctx), !reusable);
     if (receiver === '[1, 2]') {
-      check(`${ label } native literal overwrites keep their receiver`,
-        assignmentNeedsReceiverMemo(host.node, reads.map(read => ({ ...read, keepSentinelBinding: true })), ctx), false);
+      check(
+        `${ label } native literal overwrites keep their receiver`,
+        assignmentNeedsReceiverMemo(host.node, reads.map(read => ({ ...read, keepSentinelBinding: true })), ctx),
+        false,
+      );
     }
-  });
+  },
+);
 
 for (const [receiver, released] of [['rows', true], ['holder.rows', false], ['getRows()', false], ['Array.prototype', true], ['[1, 2]', false]]) {
   runBoth(`completed capture/${ receiver }`, `const rows = []; const held = (effect(), ${ receiver });`, (parser, program, label) => {
@@ -182,11 +238,16 @@ for (const [receiver, released] of [['rows', true], ['holder.rows', false], ['ge
 }
 
 for (const [target, sibling, accepted, key = 'Symbol.iterator'] of [
-  ['sink.method', ', other', true], ['sink[key()]', ', other', false], ['sink[key()]', '', true],
-  ['sink.method = fallback', ', other', false], ['getSink().method', '', false],
+  ['sink.method', ', other', true],
+  ['sink[key()]', ', other', false],
+  ['sink[key()]', '', true],
+  ['sink.method = fallback', ', other', false],
+  ['getSink().method', '', false],
   ['sink.method', ', other', false, '(effect(), Symbol.iterator)'],
-]) runBoth(`iterator write target/${ target }/${ sibling }`,
-  `let other; ({ [${ key }]: ${ target }${ sibling } } = globalThis);`, (parser, program, label) => {
+]) runBoth(
+  `iterator write target/${ target }/${ sibling }`,
+  `let other; ({ [${ key }]: ${ target }${ sibling } } = globalThis);`,
+  (parser, program, label) => {
     const host = parser.pickPath(program, 'AssignmentExpression');
     const [prop] = host.node.left.properties;
     const before = JSON.stringify(host.node);
@@ -195,23 +256,28 @@ for (const [target, sibling, accepted, key = 'Symbol.iterator'] of [
     if (accepted) check(`${ label } original target identity`, targetNode, prop.value);
     check(`${ label } unrelated instance leaf`, symbolIteratorMemberTarget(prop, 'instance/at', { hostPattern: host.node.left }), null);
     check(`${ label } read-only query`, JSON.stringify(host.node), before);
-  });
+  },
+);
 
-runBoth('an iterator member write shares the ordered constructor plan',
+runBoth(
+  'an iterator member write shares the ordered constructor plan',
   '({ Set: { customSet: sink.left }, [Symbol.iterator]: sink.middle, Map: { customMap: sink.right } } = globalThis);',
   (parser, program, label) => {
     const host = parser.pickPath(program, 'AssignmentExpression');
     const ctx = context(parser, host);
     const before = JSON.stringify(host.node);
     const plan = buildNestedDestructurePlan({
-      declarator: { id: host.node.left, init: host.node.right }, ...ctx, resolvePure: () => null,
+      declarator: { id: host.node.left, init: host.node.right },
+      ...ctx,
+      resolvePure: () => null,
       resolveGlobalPolyfill: name => ['Set', 'Map'].includes(name) ? { entry: `${ name.toLowerCase() }/constructor` } : null,
     });
     checkDeep(`${ label } all three source slots`, plan.outerProps.map(part => part.kind), ['anchored', 'consumed', 'anchored']);
     check(`${ label } live member target`, plan.outerProps[1].extractions[0].targetNode, host.node.left.properties[1].value);
     check(`${ label } receiver helper remains selected`, plan.outerProps[1].extractions[0].synth, 'symbol-iterator');
     check(`${ label } source stays intact`, JSON.stringify(host.node), before);
-  });
+  },
+);
 
 runBoth('fully consumed source groups', 'const { from, of } = Array, after = later();', (parser, program, label) => {
   const host = parser.pickPath(program, 'VariableDeclarator');
@@ -234,13 +300,16 @@ for (const [keys, servesName, servesFrom, ctor, anchored] of [
   ['from, name', true, true, false, true],
   ['from, name', true, false, true, true],
   ['unknown', false, false, false, false],
-]) runBoth(`raw anchor/ordered capture/${ keys }/${ servesName }/${ servesFrom }/${ ctor }`,
-  `const { Array: { ${ keys } } } = globalThis;`, (parser, program, label) => {
+]) runBoth(
+  `raw anchor/ordered capture/${ keys }/${ servesName }/${ servesFrom }/${ ctor }`,
+  `const { Array: { ${ keys } } } = globalThis;`,
+  (parser, program, label) => {
     const host = parser.pickPath(program, 'VariableDeclarator');
     const ctx = context(parser, host);
     const original = JSON.stringify(host.node);
     const options = {
-      declarator: host.node, ...ctx,
+      declarator: host.node,
+      ...ctx,
       resolvePure: meta => meta.key === 'name' && servesName
         ? { kind: 'instance', entry: 'function/instance/name', hintName: 'name' }
         : meta.key === 'from' && servesFrom ? { kind: 'static', entry: 'array/from', hintName: 'from' } : null,
@@ -252,7 +321,8 @@ for (const [keys, servesName, servesFrom, ctor, anchored] of [
     check(`${ label }/anchor admission`, !!plan?.anchor, anchored);
     if (plan) check(`${ label }/original leaf pattern`, plan.pattern, host.node.id.properties[0].value);
     check(`${ label }/source and order unchanged`, JSON.stringify(host.node), original);
-  });
+  },
+);
 
 for (const [pattern, expected] of [
   ['{ at = fallback() }', true],
@@ -265,28 +335,42 @@ for (const [pattern, expected] of [
   check(`${ label }/key read first`, destructureDefaultAfterResidual(prop, true), true);
 });
 
-for (const sibling of ['u: { x } = fallback()', 'other']) for (const defaulted of [false, true]) runBoth(`ordered leaf/${ sibling }/${ defaulted }`,
-  `const { y: { ${ sibling }, at${ defaulted ? ' = fallback()' : '' }, after = at } } = { y: source };`, (parser, program, label) => {
+for (const sibling of ['u: { x } = fallback()', 'other']) for (const defaulted of [false, true]) runBoth(
+  `ordered leaf/${ sibling }/${ defaulted }`,
+  `const { y: { ${ sibling }, at${ defaulted ? ' = fallback()' : '' }, after = at } } = { y: source };`,
+  (parser, program, label) => {
     const host = parser.pickPath(program, 'VariableDeclarator');
     const prop = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property', item => item.node.key.name === 'at');
     const before = JSON.stringify(host.node);
-    const args = { pattern: host.node.id, init: host.node.init, prop: prop.node, kind: 'instance', entry: 'instance/at',
-      hostPath: host, adapter: context(parser, host).adapter };
+    const args = {
+      pattern: host.node.id,
+      init: host.node.init,
+      prop: prop.node,
+      kind: 'instance',
+      entry: 'instance/at',
+      hostPath: host,
+      adapter: context(parser, host).adapter,
+    };
     orderedClaimCapture(args);
     const capture = orderedClaimCapture(args);
     check(`${ label }/own level`, capture?.leafPattern, prop.parentPath.node);
     check(`${ label }/single outer hop`, capture?.ancestors.length, 1);
     check(`${ label }/no speculative source edits`, JSON.stringify(host.node), before);
-  });
+  },
+);
 
 for (const assignment of [false, true]) for (const symbol of [false, true]) {
   const pattern = `{ y: { before = note(), ${ symbol ? '[Symbol.iterator]' : 'at' }: read = fallback(), after = read } }`;
-  runBoth(`ordered default/${ assignment }/${ symbol }`,
+  runBoth(
+    `ordered default/${ assignment }/${ symbol }`,
     assignment ? `let before, read, after; (${ pattern } = { y: source });` : `const ${ pattern } = { y: source };`,
     (parser, program, label) => {
       const host = parser.pickPath(program, assignment ? 'AssignmentExpression' : 'VariableDeclarator');
-      const prop = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property',
-        item => item.node.value?.left?.name === 'read');
+      const prop = parser.pickPath(
+        program,
+        parser.name === 'babel' ? 'ObjectProperty' : 'Property',
+        item => item.node.value?.left?.name === 'read',
+      );
       const before = JSON.stringify(host.node);
       const capture = orderedClaimCapture({
         pattern: assignment ? host.node.left : host.node.id,
@@ -301,7 +385,8 @@ for (const assignment of [false, true]) for (const symbol of [false, true]) {
       check(`${ label }/own level`, capture?.leafPattern, prop.parentPath.node);
       check(`${ label }/single outer hop`, capture?.ancestors.length, 1);
       check(`${ label }/no speculative source edits`, JSON.stringify(host.node), before);
-    });
+    },
+  );
 }
 
 for (const [source, direct] of [
@@ -319,7 +404,11 @@ for (const [source, direct] of [
   const [{ value }] = pattern.properties;
   const leaf = value.type === 'AssignmentPattern' ? value.left : value;
   const plan = planNestedKeyedPatternCapture({
-    pattern, init, prop: leaf.properties.find(prop => prop.key.name === 'at'), plansLeaf: true, holdsReceiver: true,
+    pattern,
+    init,
+    prop: leaf.properties.find(prop => prop.key.name === 'at'),
+    plansLeaf: true,
+    holdsReceiver: true,
   });
   const rendered = renderNestedKeyedPatternCapture(plan, { mintRef: () => 'memo', embed: node => ({ type: 'Wrapped', node }) });
   check(`${ label }/direct read`, rendered.capture.init.type === 'MemberExpression', direct);
@@ -331,8 +420,10 @@ for (const [source, direct] of [
   check(`${ label }/source is unchanged`, JSON.stringify(host.node), before);
 });
 
-for (const leading of [false, true]) runBoth(`a native leaf captures after an earlier root claim/${ leading }`,
-  `let q, at, inc; ({ ${ leading ? 'includes: inc, ' : '' }y: { other: { q }, at } } = box);`, (parser, program, label) => {
+for (const leading of [false, true]) runBoth(
+  `a native leaf captures after an earlier root claim/${ leading }`,
+  `let q, at, inc; ({ ${ leading ? 'includes: inc, ' : '' }y: { other: { q }, at } } = box);`,
+  (parser, program, label) => {
     const host = parser.pickPath(program, 'AssignmentExpression');
     const before = JSON.stringify(host.node);
     const { left: pattern, right: init } = host.node;
@@ -341,50 +432,68 @@ for (const leading of [false, true]) runBoth(`a native leaf captures after an ea
     check(`${ label }/native leaf owns the capture`, plan?.leafPattern, leaf);
     check(`${ label }/single outer hop`, plan?.ancestors.length, 1);
     check(`${ label }/no speculative source edits`, JSON.stringify(host.node), before);
-  });
+  },
+);
 
-for (const claimed of [false, true]) runBoth(`a split capture keeps its native sibling in source order/${ claimed }`,
-  'const { before, y: { other: { q }, at }, after } = box;', (parser, program, label) => {
+for (const claimed of [false, true]) runBoth(
+  `a split capture keeps its native sibling in source order/${ claimed }`,
+  'const { before, y: { other: { q }, at }, after } = box;',
+  (parser, program, label) => {
     const host = parser.pickPath(program, 'VariableDeclarator');
     const before = JSON.stringify(host.node);
     const { id: pattern, init } = host.node;
     const leaf = pattern.properties[1].value;
     const plan = planNestedKeyedPatternCapture({
-      pattern, init, prop: leaf.properties[1], plansLeaf: true, holdsReceiver: true,
+      pattern,
+      init,
+      prop: leaf.properties[1],
+      plansLeaf: true,
+      holdsReceiver: true,
     });
     if (claimed) plan.claimedProps = new Set([pattern.properties[0]]);
     let refs = 0;
     const rendered = renderNestedKeyedPatternCapture(plan, {
-      mintRef: () => `memo${ ++refs }`, embed: node => ({ type: 'Wrapped', node }),
+      mintRef: () => `memo${ ++refs }`,
+      embed: node => ({ type: 'Wrapped', node }),
     });
     check(`${ label }/split selected`, plan.splitCapture, true);
     check(`${ label }/initializer evaluated once`, rendered.capture.init.node, init);
-    checkDeep(`${ label }/source reads stay ordered`, rendered.elements.map(({ declarator }) => declarator.init.type === 'MemberExpression'
-      ? declarator.init.property.name : 'leaf'),
-    claimed ? ['y', 'leaf', 'after'] : ['before', 'y', 'leaf', 'after']);
+    checkDeep(
+      `${ label }/source reads stay ordered`,
+      rendered.elements.map(({ declarator }) => declarator.init.type === 'MemberExpression'
+        ? declarator.init.property.name : 'leaf'),
+      claimed ? ['y', 'leaf', 'after'] : ['before', 'y', 'leaf', 'after'],
+    );
     const capture = rendered.elements[claimed ? 0 : 1].declarator;
     check(`${ label }/hop reads shared root`, capture.init.object.name, 'memo2');
     check(`${ label }/hop binds leaf memo`, capture.id.node.name, 'memo1');
     check(`${ label }/native sibling stays in the leaf`, rendered.elements[claimed ? 1 : 2].declarator.id.node, leaf);
     check(`${ label }/source is unchanged`, JSON.stringify(host.node), before);
-  });
+  },
+);
 
-for (const preserveResult of [false, true]) runBoth(`a quiet assignment capture keeps its observed RHS/${ preserveResult }`,
-  'let q, at; ({ y: { other: { q }, at } } = box);', (parser, program, label) => {
+for (const preserveResult of [false, true]) runBoth(
+  `a quiet assignment capture keeps its observed RHS/${ preserveResult }`,
+  'let q, at; ({ y: { other: { q }, at } } = box);',
+  (parser, program, label) => {
     const host = parser.pickPath(program, 'AssignmentExpression');
     const { left: pattern, right: init } = host.node;
     const leaf = pattern.properties[0].value;
     const plan = planNestedKeyedPatternCapture({ pattern, init, prop: leaf.properties[1], plansLeaf: true });
     let refs = 0;
     const rendered = renderNestedKeyedPatternCapture(plan, {
-      mintRef: () => `memo${ ++refs }`, embed: node => ({ type: 'Wrapped', node }), assignment: true, preserveResult,
+      mintRef: () => `memo${ ++refs }`,
+      embed: node => ({ type: 'Wrapped', node }),
+      assignment: true,
+      preserveResult,
     });
     const [first] = rendered.expression.expressions;
     const capture = preserveResult ? first.right : first;
     check(`${ label }/capture target`, capture.left.node.type, preserveResult ? 'ObjectPattern' : 'Identifier');
     check(`${ label }/capture source`, capture.right.type, preserveResult ? 'Wrapped' : 'MemberExpression');
     if (preserveResult) check(`${ label }/yield the whole receiver`, rendered.expression.expressions.at(-1).name, first.left.name);
-  });
+  },
+);
 
 runBoth('an array leaf keeps its native capture', 'const { y: [first] } = box;', (parser, program, label) => {
   const host = parser.pickPath(program, 'VariableDeclarator');

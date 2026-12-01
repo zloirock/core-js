@@ -344,8 +344,7 @@ export function createNarrowByGuards({
       // at the case's OWN level only the guards from OUTSIDE its body are stale: the switch's guard
       // comes from the discriminant, which every test follows, while an exit guard inside the body
       // runs after all of them. every level above the case holds outside guards alone
-      if (levelRanBeforeUse({ parent, siblings, exitIdx, caseEvalHere,
-        outsideLanes: conditional.length > 0 || switchGuards.length > 0 })) {
+      if (levelRanBeforeUse({ parent, siblings, exitIdx, caseEvalHere, outsideLanes: conditional.length > 0 || switchGuards.length > 0 })) {
         if (!innerFreshConditional) return MUTATED;
         staleOuterGuard = true;
         continue;

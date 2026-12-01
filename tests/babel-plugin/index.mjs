@@ -134,7 +134,8 @@ async function resolveExpectedSlots(directory) {
   const variantHas = await Promise.all(variantPaths.map(pathExists));
   const locked = variantHas.some(Boolean);
   return Object.fromEntries(entries.map(([key, name], i) => [
-    key, variantHas[i] || locked ? variantPaths[i] : join(directory, name),
+    key,
+    variantHas[i] || locked ? variantPaths[i] : join(directory, name),
   ]));
 }
 

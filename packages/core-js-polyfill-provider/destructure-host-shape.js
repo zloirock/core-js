@@ -324,9 +324,13 @@ export function planArrayWrapperCapture({
         nativeBinding = !!frame && !!refs && refs.every(ref => isTSTypeOnlyIdentifierPath(ref)
           || !readRunsDeferredWithin(ref, frame) && provablyPrecedes(ctx.path.node, ref.node));
       }
-      elements.push({ pattern: element, index: position[0], path: position,
+      elements.push({
+        pattern: element,
+        index: position[0],
+        path: position,
         ...slot.type === 'AssignmentPattern' && !deadDefault ? { defaultValue: slot } : {},
-        ...nativeBinding && { nativeBinding } });
+        ...nativeBinding && { nativeBinding },
+      });
       return true;
     });
   }
@@ -379,7 +383,8 @@ function wrapperCarriesOpaqueNestedClaim(pattern, array, ctx) {
 export function reusableArrayCaptureReceiver(capture, element, ctx) {
   if (element.defaultValue) return null;
   const receiver = element.path.reduce((node, index) => pairedArrayWrapInitElement(
-    unwrapRuntimeExpr(node)?.elements ?? [], index,
+    unwrapRuntimeExpr(node)?.elements ?? [],
+    index,
   ), capture.init);
   const tail = unwrapRuntimeExpr(ctx?.adapter ? decidedRunningValue(receiver, ctx) : peelNestedSequenceExpressions(receiver).tail);
   return tail?.type === 'Identifier' && isReReferenceableAcrossReads(tail, ctx) ? tail : null;
@@ -419,10 +424,15 @@ export function renderArrayWrapperCapture(plan, { mintRef, embed = node => node,
     return {
       ...element,
       ref,
-      declarator: element.receiverUnused || element.nativeBinding ? null : variableDeclarator(retain(binding),
+      declarator: element.receiverUnused || element.nativeBinding ? null : variableDeclarator(
+        retain(binding),
         defaultedPattern ? renderInstanceDefaultGuard({
-          call: identifier(ref), defaultValue: retain(pattern.right), reread: identifier(ref), defaultName: binding.name,
-        }) : identifier(ref)),
+          call: identifier(ref),
+          defaultValue: retain(pattern.right),
+          reread: identifier(ref),
+          defaultName: binding.name,
+        }) : identifier(ref),
+      ),
     };
   });
   function capturePattern(pattern) {
@@ -470,7 +480,8 @@ export function renderArrayDestructurePlan(plan, {
   }
   function extract(extraction, receiver) {
     let value = extraction.narrow ? renderCtorIdentityNarrow(extraction.narrow, memberFromKeyName(cloneNode(receiver), extraction.key), {
-      injectImport, spellRecv: () => cloneNode(receiver),
+      injectImport,
+      spellRecv: () => cloneNode(receiver),
     }) : read(extraction, receiver);
     if (extraction.defaultNode) {
       const memo = mintDeclaredRef();
@@ -510,8 +521,11 @@ export function renderArrayDestructurePlan(plan, {
     const iterator = callExpression(identifier(injectImport('get-iterator', 'getIterator')), [embed(receiver)]);
     const mapped = callExpression(identifier(injectImport('iterator/map', 'map')), [iterator, mapper]);
     const result = callExpression(memberFromKeyName(identifier(iteratorRef), 'next'), []);
-    const yielded = conditionalExpression(memberFromKeyName(identifier(resultRef), 'done'),
-      voidZero(), memberFromKeyName(identifier(resultRef), 'value'));
+    const yielded = conditionalExpression(
+      memberFromKeyName(identifier(resultRef), 'done'),
+      voidZero(),
+      memberFromKeyName(identifier(resultRef), 'value'),
+    );
     return [
       variableDeclaration(kind, [variableDeclarator(identifier(iteratorRef), mapped)]),
       variableDeclaration(kind, [variableDeclarator(identifier(resultRef), result)]),
@@ -531,8 +545,11 @@ export function renderArrayDestructurePlan(plan, {
     const plannedElements = new Map(plan.array.elements.map(element => [element.sourceNode ?? element.node, element]));
     const result = plan.array.expression ? identifier(mintDeclaredRef()) : null;
     const capture = plan.array.assignment
-      ? expressionStatement(assignmentExpression('=', captured.capture.id,
-        result ? assignmentExpression('=', result, captured.capture.init) : captured.capture.init))
+      ? expressionStatement(assignmentExpression(
+        '=',
+        captured.capture.id,
+        result ? assignmentExpression('=', result, captured.capture.init) : captured.capture.init,
+      ))
       : variableDeclaration(kind, [captured.capture]);
     return [
       capture,
@@ -565,7 +582,9 @@ export function renderArrayDestructurePlan(plan, {
               // An identifier here is this render's element capture or immutable import.
               // A nested navigation still needs one GetValue before the computed key.
               const keyed = renderNestedKeyedPatternCapture({ ...child.keyedCapture, init: receiver }, {
-                mintRef, embed, receiverRef: receiver?.name,
+                mintRef,
+                embed,
+                receiverRef: receiver?.name,
               });
               const fragments = [{ declarator: keyed.capture }, ...keyed.elements];
               return fragments.flatMap(fragment => {
@@ -742,8 +761,10 @@ export function renderOrderedRealmKeys(plan, { init, mintRef, mintUnused, inject
       emit(objectPattern([property]), identifier(receiver), next, item.kind === 'verbatim' ? prop : null);
       if (item.kind === 'rebuilt') render(item.children, next);
       else if (item.kind === 'consumed') for (const extraction of item.extractions) {
-        emit(extraction.targetNode ? embed(extraction.targetNode) : identifier(extraction.localName),
-          identifier(injectImport(extraction.entry, extraction.hint)));
+        emit(
+          extraction.targetNode ? embed(extraction.targetNode) : identifier(extraction.localName),
+          identifier(injectImport(extraction.entry, extraction.hint)),
+        );
       }
     }
   }
@@ -803,12 +824,21 @@ export function planCaptureSiblings(capture, { hostPath, adapter, resolvePure, p
         const prop = path.node;
         if (!isPropertyNode(prop) || prop.computed || prop.value.type !== 'Identifier' || adapter.isOptedOut?.(prop)) return { prop };
         const { meta } = destructurePropLeafMeta({
-          prop, objectPattern: innerPath, path: path.get('key'), scope: path.scope, adapter, resolvePure,
+          prop,
+          objectPattern: innerPath,
+          path: path.get('key'),
+          scope: path.scope,
+          adapter,
+          resolvePure,
         });
         if (!meta || meta.fromFallback) return { prop };
         if (meta.guardedAliasHint) {
           const narrow = planGuardedNarrow?.({
-            meta, path, adapter, resolvePure, parent: null,
+            meta,
+            path,
+            adapter,
+            resolvePure,
+            parent: null,
             memberNode: memberExpression(identifier(''), identifier(meta.key)),
           });
           return narrow && !narrow.bail ? { prop, narrow } : { prop };
@@ -868,11 +898,14 @@ export function renderNestedKeyedPatternCapture(plan, {
       ? level.pattern.properties.map(item => item === level.prop ? hop : item) : [hop] };
   }
   const elements = (inlineLeaf ? [] : narrow ? plan.leafPattern.properties : [plan.leaf]).map((leaf, index) => {
-    const value = narrow ? renderCtorIdentityNarrow(split?.[index].plan ?? narrow,
-      memberExpression(identifier(ref), identifier(leaf.key.name ?? leaf.key.value)), {
+    const value = narrow ? renderCtorIdentityNarrow(
+      split?.[index].plan ?? narrow,
+      memberExpression(identifier(ref), identifier(leaf.key.name ?? leaf.key.value)),
+      {
         injectImport,
         spellRecv: () => identifier(ref),
-      }) : ref ? identifier(ref) : voidZero();
+      },
+    ) : ref ? identifier(ref) : voidZero();
     return {
       pattern: plan.leafPattern,
       ref,
@@ -892,7 +925,10 @@ export function renderNestedKeyedPatternCapture(plan, {
       if (mergeInner && index === inlineAt) {
         const innerRead = renderLeaf;
         renderLeaf = base => innerRead(markRenderedProbeRead(renderSynthSlotRead({
-          base, key: embed(level.prop.key), computed: level.prop.computed, lookupKey: foldedPropertyKeyName(level.prop),
+          base,
+          key: embed(level.prop.key),
+          computed: level.prop.computed,
+          lookupKey: foldedPropertyKeyName(level.prop),
         })));
         inlineAt--;
         continue;
@@ -922,7 +958,8 @@ export function renderNestedKeyedPatternCapture(plan, {
       function renderSibling({ prop: leaf, narrow: guard, pure }, pattern, refName) {
         if (!guard && !pure) return { declarator: variableDeclarator(embed({ ...pattern, properties: [leaf] }), identifier(refName)) };
         const read = guard ? renderCtorIdentityNarrow(guard, memberExpression(identifier(refName), embed(cloneNode(leaf.key))), {
-          injectImport, spellRecv: () => identifier(refName),
+          injectImport,
+          spellRecv: () => identifier(refName),
         }) : identifier(injectImport(pure.entry, pure.hintName));
         return { guarded: !!guard, declarator: variableDeclarator(embed(leaf.value), read) };
       }
@@ -934,7 +971,8 @@ export function renderNestedKeyedPatternCapture(plan, {
         const sibling = plan.siblings?.get(prop);
         const siblingRef = sibling?.some(read => !read.pure) ? mintRef() : null;
         const source = sibling ? {
-          ...prop, value: siblingRef ? capturedPatternRef(siblingRef, prop.value) : objectPattern([]),
+          ...prop,
+          value: siblingRef ? capturedPatternRef(siblingRef, prop.value) : objectPattern([]),
         } : prop === level.prop ? {
           ...prop,
           value: level.defaultValue
@@ -945,17 +983,24 @@ export function renderNestedKeyedPatternCapture(plan, {
         // pattern already rejected it, so subsequent keys need no initializer guard.
         const outerValue = pairedRoot ? null : typeof outer === 'string' ? identifier(outer) : embed(cloneNode(outer));
         const init = pairedRoot ? embed(pairedRoot.get(prop)) : !receiverCoerced && computedKeyHasSideEffects(prop, plan.ctx)
-          ? conditionalExpression(nullFirstGuardTest(outerValue),
+          ? conditionalExpression(
+            nullFirstGuardTest(outerValue),
             memberExpression(typeof outer === 'string' ? identifier(outer) : embed(cloneNode(outer)), valueLiteral(''), { computed: true }),
-            typeof outer === 'string' ? identifier(outer) : embed(cloneNode(outer))) : outerValue;
+            typeof outer === 'string' ? identifier(outer) : embed(cloneNode(outer)),
+          ) : outerValue;
         if (prop === level.prop && anchorPure && plan.ancestors.length === 1 && injectImport) {
-          if (ref) ordered.push({ declarator: variableDeclarator(identifier(ref),
-            identifier(injectImport(anchorPure.entry, anchorPure.hintName))) });
+          if (ref) ordered.push({ declarator: variableDeclarator(
+            identifier(ref),
+            identifier(injectImport(anchorPure.entry, anchorPure.hintName)),
+          ) });
         } else if (inlineLeaf && index === inlineAt && prop === level.prop) {
           // This read only navigates the captured source; the leaf dispatch owns the claim.
           // Keep source children visitable without claiming the generated slot again.
           const leafReceiver = pairedRoot ? init : markRenderedProbeRead(renderSynthSlotRead({
-            base: init, key: embed(prop.key), computed: prop.computed, lookupKey: foldedPropertyKeyName(prop),
+            base: init,
+            key: embed(prop.key),
+            computed: prop.computed,
+            lookupKey: foldedPropertyKeyName(prop),
           }));
           ordered.push({ expression: renderLeaf(leafReceiver) });
         } else if (!pairedRoot || prop !== level.prop || receiver !== null) {
@@ -1129,8 +1174,12 @@ function planRetainedDefaultCapture({ propPath, meta, adapter, resolvePure, para
           adapter.isMutatedStaticSlot ?? adapter.isMutatedStatic,
         );
         const argument = resolveCallArgument(pairing.args ?? [], argIndex, adapter.isMutatedStaticSlot ?? adapter.isMutatedStatic);
-        return !argument || !supplied && !patternSlotCertainDefault(root, argument, wrapper.node,
-          { scope: callPath.scope, adapter, path: callPath });
+        return !argument || !supplied && !patternSlotCertainDefault(
+          root,
+          argument,
+          wrapper.node,
+          { scope: callPath.scope, adapter, path: callPath },
+        );
       })) return null;
       if (callers.some(({ callPath }) => !bodyRunsAtInvocation(host.node, callPath.node, host.parentPath?.node))) return null;
       receiverCallers = callers;
@@ -1364,8 +1413,10 @@ function planRetainedDefaultCapture({ propPath, meta, adapter, resolvePure, para
     }
   }
   if (supplied && !parameterStaticSource(receiverCallers, null, (value, { callPath }) => {
-    const name = receiverCtorName(peelNestedSequenceExpressions(pairedSources.get(value)).tail,
-      { scope: callPath.scope, adapter, path: callPath });
+    const name = receiverCtorName(
+      peelNestedSequenceExpressions(pairedSources.get(value)).tail,
+      { scope: callPath.scope, adapter, path: callPath },
+    );
     return name === meta.object || isPristineProxyGlobal(adapter, name) ? name : null;
   }, adapter.isOptedOut)) return null;
   return {
@@ -1520,9 +1571,11 @@ function renderRetainedDefaultCapture(plan, {
   }
   if (plan.assignment) {
     const resultName = mintDeclaredRef();
-    assignments.push(assignmentExpression('=', identifier(resultName), embed(plan.host.node.right)),
+    assignments.push(
+      assignmentExpression('=', identifier(resultName), embed(plan.host.node.right)),
       assignmentExpression('=', flag(), valueLiteral(false)),
-      assignmentExpression('=', embed(capturePattern(plan.root)), identifier(resultName)));
+      assignmentExpression('=', embed(capturePattern(plan.root)), identifier(resultName)),
+    );
     if (!consume(plan.pattern, receiver, plan.entries)) return null;
     return { expression: sequenceExpression([...assignments, identifier(resultName)]) };
   }
@@ -1533,7 +1586,10 @@ function renderRetainedDefaultCapture(plan, {
   ]) : null;
   declarations.push(plan.root.type === 'AssignmentPattern'
     ? variableDeclarator(embed(capturePattern(plan.root.left)), conditionalExpression(
-      binaryExpression('===', identifier(headName), voidZero()), defaultValue, identifier(headName)))
+      binaryExpression('===', identifier(headName), voidZero()),
+      defaultValue,
+      identifier(headName),
+    ))
     : variableDeclarator(embed(capturePattern(plan.root)), plan.body ? identifier(headName) : embed(plan.host.node.init)));
   if (!consume(plan.pattern, receiver, plan.entries)) return null;
   return {
@@ -1561,8 +1617,10 @@ export function planRetainedObjectCapture(options) {
   // Stable source bindings can also supply the reads, after the original coercion slot.
   // A value the build decides is the operand of it that runs, as written (`decidedRunningOperand`): the
   // capture renders it, effect prefix included, and the plan classifies the value of it (`decidedRunningValue`).
-  const init = options.hostPath ? decidedRunningOperand(options.init,
-    { scope: options.hostPath.scope, adapter: options.adapter, path: options.hostPath }) : options.init;
+  const init = options.hostPath ? decidedRunningOperand(
+    options.init,
+    { scope: options.hostPath.scope, adapter: options.adapter, path: options.hostPath },
+  ) : options.init;
   const receiver = unwrapRuntimeExpr(init);
   const sourceReceiver = receiver?.type === 'SequenceExpression'
     ? unwrapRuntimeExpr(peelNestedSequenceExpressions(receiver).tail) : receiver;
@@ -1663,7 +1721,9 @@ function planRetainedObjectCaptureShape({
   const guardedRealm = capturedResult && kind === 'global' && POSSIBLE_GLOBAL_OBJECTS.has(resolvedMeta?.object)
     && proxyReceiverValueCanBeUndefined(installedWriteValue(init), resolvePure, ctx);
   const guardMeta = guardedRealm ? {
-    ...resolvedMeta, guardedAliasHint: resolvedMeta.object, guardOnly: true,
+    ...resolvedMeta,
+    guardedAliasHint: resolvedMeta.object,
+    guardOnly: true,
   } : fallbackObjects.length ? {
     ...resolvedMeta,
     object: null,
@@ -1813,7 +1873,8 @@ function planRetainedObjectCaptureShape({
       for (const level of capture.ancestors) {
         const key = resolveStringKey({ node: level.prop.key, computed: level.prop.computed, ...ctx, bailOnSideEffectKey: true });
         const paired = key === null ? null : objectLevelPairedProperty(
-          unwrapRuntimeExpr(installedWriteValue(source)), key,
+          unwrapRuntimeExpr(installedWriteValue(source)),
+          key,
         )?.read;
         source = paired ?? (kind === 'instance' && source && key !== null ? memberFromKeyName(source, key) : null);
         if (!source) break;
@@ -1997,16 +2058,35 @@ function planRetainedObjectCaptureShape({
           && adapter.collectBindingReferences?.(hostPath, binding.name, { closed: true });
         const afterRest = !!reads && reads.every(read => provablyPrecedes(hostPath.node, read.node)
           && findNearestVarScopeOwner(read)?.node === findNearestVarScopeOwner(hostPath)?.node);
-        return { pattern, init, assignment, prop: nested, rest, primaryKey: key,
-          nestedRest: { prop: nested, plan: inner, key, singleStatic, afterRest } };
+        return {
+          pattern,
+          init,
+          assignment,
+          prop: nested,
+          rest,
+          primaryKey: key,
+          nestedRest: { prop: nested, plan: inner, key, singleStatic, afterRest },
+        };
       }
       // ... and a hop the receiver proof refuses (an effectful getter) keeps its one read: the host pattern
       // captures it in place, the rest beside it, and the claim extracts off the captured value
       if (!ctor && resolvedMeta?.object && !resolvedMeta.fromFallback) {
         const capture = planNestedKeyedPatternCapture({ pattern, init, prop, hostRest: true, ctx });
         const leafPlan = capture?.leafPattern.properties.includes(prop) && planRetainedObjectCapture({
-          pattern: capture.leafPattern, init, assignment, prop, hostPath, adapter, resolveNodeType, injectorState,
-          kind, entry, resolvePure, resolveStaticProp, isClaimedProp, provenCtorName: resolvedMeta.object,
+          pattern: capture.leafPattern,
+          init,
+          assignment,
+          prop,
+          hostPath,
+          adapter,
+          resolveNodeType,
+          injectorState,
+          kind,
+          entry,
+          resolvePure,
+          resolveStaticProp,
+          isClaimedProp,
+          provenCtorName: resolvedMeta.object,
         });
         if (leafPlan) return { capture, assignment, innerPlan: { ...leafPlan, coerceReceiver: true } };
       }
@@ -2041,11 +2121,17 @@ function planRetainedObjectCaptureShape({
     let receiver = adapter ? unwrapRuntimeExpr(installedWriteValue(init)) : null;
     for (const level of ordered.ancestors) {
       const name = receiver && receiverCtorName(receiver, {
-        scope: hostPath?.scope, adapter, path: hostPath, rescuesReceiverRead: true,
+        scope: hostPath?.scope,
+        adapter,
+        path: hostPath,
+        rescuesReceiverRead: true,
       });
       levelNames.push(name && !POSSIBLE_GLOBAL_OBJECTS.has(name) ? name : null);
       const key = level.defaultValue ? null : resolveStringKey({
-        node: level.prop.key, computed: level.prop.computed, ...ctx, bailOnSideEffectKey: true,
+        node: level.prop.key,
+        computed: level.prop.computed,
+        ...ctx,
+        bailOnSideEffectKey: true,
       });
       receiver = receiver && key !== null ? memberFromKeyName(receiver, key) : null;
     }
@@ -2080,9 +2166,16 @@ function planRetainedObjectCaptureShape({
       const receiver = adapter && (consumed || rest)
         ? agreeingTernaryArm(value, hostPath, adapter, { preservesEffects: true }) ?? value : value;
       initCtorMemo = adapter ? resolveObjectName({
-        objectNode: receiver, scope: hostPath?.scope, adapter, path: hostPath,
+        objectNode: receiver,
+        scope: hostPath?.scope,
+        adapter,
+        path: hostPath,
       }) ?? staticContainerReceiverName({
-        node: receiver, scope: hostPath?.scope, adapter, path: hostPath, rescuesReceiverRead: true,
+        node: receiver,
+        scope: hostPath?.scope,
+        adapter,
+        path: hostPath,
+        rescuesReceiverRead: true,
       }) ?? null : null;
     }
     return initCtorMemo;
@@ -2091,13 +2184,21 @@ function planRetainedObjectCaptureShape({
   // A constructor with a pure entry supplies the entire rest source from its index.
   // The original receiver's effects still run once; captured ancestors already own theirs.
   const restPure = rest && pattern.properties.includes(prop) && constructorRestIndex({
-    name: initCtorName(), patternNode: pattern, resolveGlobalPolyfill: name => resolvePure?.({ kind: 'global', name }),
+    name: initCtorName(),
+    patternNode: pattern,
+    resolveGlobalPolyfill: name => resolvePure?.({ kind: 'global', name }),
   });
-  if (restPure) return { pattern, init, assignment, rest, restPure,
+  if (restPure) return {
+    pattern,
+    init,
+    assignment,
+    rest,
+    restPure,
     // A local alias already receives this file's chosen constructor index at its source.
     restSource: !provenCtorName && init?.type === 'Identifier'
       && adapter?.hasBinding({ scope: hostPath?.scope, name: init.name, path: hostPath }) ? init : null,
-    restEffects: provenCtorName ? [] : discardRescueNodesWithReads({ node: init, scope: hostPath?.scope, adapter, path: hostPath }) };
+    restEffects: provenCtorName ? [] : discardRescueNodesWithReads({ node: init, scope: hostPath?.scope, adapter, path: hostPath }),
+  };
 
   // Resolve sibling statics that this capture must emit itself: assignment hosts and rest
   // captures cannot rely on later visitors to recover every claim from the minted receiver.
@@ -2119,7 +2220,12 @@ function planRetainedObjectCaptureShape({
       // replayed by the render below, which is why nothing bails on them here; an effectful identity
       // CALL still declines, since only a consumer keeping the key node where it stands may fold one
       const keyName = resolveKey({
-        node: item.key, computed: item.computed, scope: hostPath?.scope, adapter, path: hostPath, keepsKeyNode: true,
+        node: item.key,
+        computed: item.computed,
+        scope: hostPath?.scope,
+        adapter,
+        path: hostPath,
+        keepsKeyNode: true,
       });
       if (guarded && keyName !== null) {
         const siblingNarrow = planGuardedNarrow?.({
@@ -2157,8 +2263,11 @@ function planRetainedObjectCaptureShape({
   const initReReadsFree = !peelNestedSequenceExpressions(init).prefix.length
     && isStaticPlacement(initCtorName() ?? '')
     // ... and where the init SPELLS it for free: a user getter typed to that name (`KE.A`) fires again
-    && (isReReferenceableReceiver(init) || isReReadableSurfaceNav(unwrapRuntimeExpr(init),
-      name => !!injectorState?.getBindingInfo?.(name), { ctx: { scope: hostPath?.scope, adapter, path: hostPath } }));
+    && (isReReferenceableReceiver(init) || isReReadableSurfaceNav(
+      unwrapRuntimeExpr(init),
+      name => !!injectorState?.getBindingInfo?.(name),
+      { ctx: { scope: hostPath?.scope, adapter, path: hostPath } },
+    ));
 
   // An extraction beside a SURVIVING residual crosses the keys that residual still performs: ahead
   // of it (an instance dispatch, a static over a quiet init) it overtakes every earlier key, behind
@@ -2174,8 +2283,10 @@ function planRetainedObjectCaptureShape({
     && pattern.properties.some(item => computedKeyHasSideEffects(item, ctx));
   const keyOrderSplit = keyedStaticGroup || ordered?.flat || !!hostPath && !!adapter && !rest && pattern.properties.includes(prop)
     && pattern === (assignment ? hostPath.node?.left : hostPath.node?.id)
-    && (extractionCrossesResidualKeys() || assignment && pattern.properties.some(item => computedKeyHasSideEffects(item,
-      { scope: hostPath.scope, adapter, path: hostPath })));
+    && (extractionCrossesResidualKeys() || assignment && pattern.properties.some(item => computedKeyHasSideEffects(
+      item,
+      { scope: hostPath.scope, adapter, path: hostPath },
+    )));
   function extractionCrossesResidualKeys() {
     const index = pattern.properties.indexOf(prop);
     const ahead = !destructureResidualFirst([], { init, ...ctx, captured: kind === 'instance' });
@@ -2397,7 +2508,10 @@ export function keyedReadDiscardedReceiver({ receiver, proven, readsReceiver, ct
 // under a non-null proof, or captured once. Deferred apply supplies the live receiver
 // and the saved proof/effect slots, without proving a rewritten initializer again.
 export function keyedReadEvaluation(plan, {
-  init, hostPath, readsReceiver, ctx,
+  init,
+  hostPath,
+  readsReceiver,
+  ctx,
   receiver = plan.receiver,
   proven = keyedReadReceiverProven({ init, hostPath, adapter: ctx?.adapter }),
   discarded = keyedReadDiscardedReceiver({ receiver, proven, readsReceiver, ctx }),
@@ -2405,11 +2519,15 @@ export function keyedReadEvaluation(plan, {
   const discardedSlots = ctx && discarded?.map(node => node === receiver ? plan.receiverSlot : findNodeSlot(receiver, node));
   const inlineReceiver = proven && plan.inlineReceiver;
   const reuseReceiver = inlineReceiver || plan.reuseReceiver && unwrapRuntimeExpr(receiver)?.type === 'Identifier';
-  return { proven, inlineReceiver, reuseReceiver,
+  return {
+    proven,
+    inlineReceiver,
+    reuseReceiver,
     get discarded() {
       return discardedSlots ? discardedSlots.map((slot, index) => slot ? slot.owner[slot.key] : discarded[index]) : discarded;
     },
-    storeReceiver: plan.exported && !reuseReceiver && !discarded };
+    storeReceiver: plan.exported && !reuseReceiver && !discarded,
+  };
 }
 
 // the target of a leaf the render serves a value that is never undefined: its default leaves the tree, and
@@ -2451,8 +2569,18 @@ export function renderRetainedObjectCapture(plan, {
   }
   function renderNested(child, receiver) {
     return renderRetainedObjectCapture(child, {
-      mintRef, mintDeclaredRef, injectImport, entry, hintName, anchorPure, noteStaticAlias,
-      mintUnused, claimProperties, sourceNode, renderDefaultGuard, bind,
+      mintRef,
+      mintDeclaredRef,
+      injectImport,
+      entry,
+      hintName,
+      anchorPure,
+      noteStaticAlias,
+      mintUnused,
+      claimProperties,
+      sourceNode,
+      renderDefaultGuard,
+      bind,
       embed: receiver ? node => node === receiver ? node : embed(node) : embed,
     });
   }
@@ -2469,8 +2597,10 @@ export function renderRetainedObjectCapture(plan, {
   if (plan.restPure) {
     claimProperties?.(plan.pattern.properties.filter(item => hostSlotNode(item).type !== 'RestElement'));
     const pattern = embed(plan.pattern);
-    const init = plan.restSource ? embed(plan.restSource) : sequenceExpression([...plan.restEffects.map(embed),
-      identifier(injectImport(plan.restPure.entry, plan.restPure.hintName))]);
+    const init = plan.restSource ? embed(plan.restSource) : sequenceExpression([
+      ...plan.restEffects.map(embed),
+      identifier(injectImport(plan.restPure.entry, plan.restPure.hintName)),
+    ]);
     return plan.assignment ? { expression: assignmentExpression('=', pattern, init) }
       : { declarations: [variableDeclarator(pattern, init)] };
   }
@@ -2501,7 +2631,8 @@ export function renderRetainedObjectCapture(plan, {
     const elementPattern = plan.elementPattern ?? capturePlan.leafPattern;
     const renderCapture = plan.arrayCapture ? renderArrayWrapperCapture : renderNestedKeyedPatternCapture;
     const captured = renderCapture({ ...capturePlan, init: plan.init ?? capturePlan.init }, {
-      mintRef: plan.assignment ? mintDeclaredRef : mintRef, embed,
+      mintRef: plan.assignment ? mintDeclaredRef : mintRef,
+      embed,
       receiverRef: !plan.assignment ? plan.receiverRef : null,
       receiverNode: !plan.assignment ? plan.receiverNode : null,
       anchorPure,
@@ -2529,8 +2660,11 @@ export function renderRetainedObjectCapture(plan, {
     const result = plan.preserveResult !== false ? identifier(mintDeclaredRef()) : null;
     return {
       expression: sequenceExpression([
-        assignmentExpression('=', captured.capture.id,
-        result ? assignmentExpression('=', result, captured.capture.init) : captured.capture.init),
+        assignmentExpression(
+          '=',
+          captured.capture.id,
+          result ? assignmentExpression('=', result, captured.capture.init) : captured.capture.init,
+        ),
         ...captured.elements.flatMap(element => element.pattern === elementPattern ? [inner.expression]
         : element.declarator ? [assignmentExpression('=', element.declarator.id, element.declarator.init)] : []),
         ...result ? [result] : [],
@@ -2557,8 +2691,11 @@ export function renderRetainedObjectCapture(plan, {
       preserveResult: false,
       coerceReceiver: !!init && plan.innerPlan.coerceReceiver,
       receiverAlreadyEvaluated: !init,
-    }, init).expression : plan.capture.inlineLeaf ? receiver => assignmentExpression('=',
-      binding(plan.capture.leaf, plan.capture.leaf.value), instanceRead(receiver)) : null,
+    }, init).expression : plan.capture.inlineLeaf ? receiver => assignmentExpression(
+      '=',
+      binding(plan.capture.leaf, plan.capture.leaf.value),
+      instanceRead(receiver),
+    ) : null,
   });
   entry = plan.primaryPure?.entry ?? entry;
   hintName = plan.primaryPure?.hintName ?? hintName;
@@ -2717,8 +2854,14 @@ export function renderRetainedObjectCapture(plan, {
         : plan.retainedStatic ? identifier(injectImport(entry, hintName)) : instanceRead(ref());
       if (defaulted && (!plan.retainedStatic || plan.narrow)) {
         const memo = mintDeclaredRef();
-        read = renderDefaultGuard({ assignedRef: identifier(memo), call: read, reread: identifier(memo),
-          defaultValue: embed(prop.value.right), defaultPattern: prop.value, defaultName: target.name });
+        read = renderDefaultGuard({
+          assignedRef: identifier(memo),
+          call: read,
+          reread: identifier(memo),
+          defaultValue: embed(prop.value.right),
+          defaultPattern: prop.value,
+          defaultName: target.name,
+        });
       }
       const { prefix, tail } = peelNestedSequenceExpressions(prop.key);
       const keyEffects = prop.computed
@@ -2775,8 +2918,11 @@ export function renderRetainedObjectCapture(plan, {
     // A computed key rejects null before its effects. A plain member target is evaluated
     // first, so keep its native assignment ahead of the property read's null rejection.
     if (plan.assignment && prop.computed && !plan.provenReceiver && !receiverCoerced) {
-      assignments.push(conditionalExpression(nullFirstGuardTest(ref()),
-        memberExpression(ref(), valueLiteral(''), { computed: true }), sequenceExpression(assignments.splice(assignmentStart))));
+      assignments.push(conditionalExpression(
+        nullFirstGuardTest(ref()),
+        memberExpression(ref(), valueLiteral(''), { computed: true }),
+        sequenceExpression(assignments.splice(assignmentStart)),
+      ));
     }
   }
   // the memo leads the rebuilt expression, so an effect the source ran AHEAD of the pattern runs
@@ -2908,6 +3054,7 @@ export function planMinifierSequenceSplit(root, { embed = node => node, census =
     return [product];
   }
   return minifierSequences.map(({ expressions, ...position }) => ({
-    ...position, products: operandProducts(position.statement.expression, root.sourceType === 'script', expressions),
+    ...position,
+    products: operandProducts(position.statement.expression, root.sourceType === 'script', expressions),
   }));
 }

@@ -144,8 +144,11 @@ QUnit.test('a mirror reads a fresh data slot eagerly without advancing its neste
     return 'mirrorDataSlot';
   }
   try {
-    Object.defineProperty(globalThis, 'mirrorDataSlot', { configurable: true, writable: true,
-      value: { get x() { log.push('inner'); return typeof C; } } });
+    Object.defineProperty(globalThis, 'mirrorDataSlot', {
+      configurable: true,
+      writable: true,
+      value: { get x() { log.push('inner'); return typeof C; } },
+    });
     ({ Set: C, mirrorDataSlot: { x: value } } = globalThis);
     assert.deepEqual([typeof C, value], ['function', 'function']);
     assert.deepEqual(log, ['inner']);

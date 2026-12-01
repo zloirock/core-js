@@ -27,8 +27,7 @@ function makeSiblingHelperCatch() {
     visitor: {
       Program: {
         enter(programPath) {
-          programPath.unshiftContainer('body',
-            template.statement('function _sib() { try {} catch ({ at, ...rest }) { return at; } }')());
+          programPath.unshiftContainer('body', template.statement('function _sib() { try {} catch ({ at, ...rest }) { return at; } }')());
         },
       },
     },
@@ -51,17 +50,14 @@ async function transform(method) {
 // emitting it here is needless churn the unplugin twin never produces
 {
   const code = await transform('usage-global');
-  checkTruthy('usage-global/sibling catch param left intact',
-    /catch\s*\(\s*\{/.test(code) && !/catch\s*\(\s*_ref/.test(code));
-  checkTruthy('usage-global/side-effect import still injected',
-    code.includes('core-js/modules/es.array.at'));
+  checkTruthy('usage-global/sibling catch param left intact', /catch\s*\(\s*\{/.test(code) && !/catch\s*\(\s*_ref/.test(code));
+  checkTruthy('usage-global/side-effect import still injected', code.includes('core-js/modules/es.array.at'));
 }
 
 // Rest-bearing catches stay native in usage-pure, including late sibling helper bodies.
 {
   const code = await transform('usage-pure');
-  checkTruthy('usage-pure/sibling rest catch param left intact',
-    /catch\s*\(\s*\{/.test(code) && !/catch\s*\(\s*_ref/.test(code));
+  checkTruthy('usage-pure/sibling rest catch param left intact', /catch\s*\(\s*\{/.test(code) && !/catch\s*\(\s*_ref/.test(code));
 }
 
 // A relocated catch binding and its later reads occupy distinct AST positions. A
@@ -72,7 +68,9 @@ for (const [pattern, body] of [
   ['{ at: read, message = "fallback" }', 'read; message;'],
 ]) {
   const { ast } = await transformAsync(`try { read(); } catch (${ pattern }) { ${ body } }`, {
-    configFile: false, babelrc: false, ast: true,
+    configFile: false,
+    babelrc: false,
+    ast: true,
     plugins: [['@core-js', { method: 'usage-pure', version: '4.0', targets: { ie: 11 } }]],
   });
   const clause = ast.program.body.find(node => node.type === 'TryStatement').handler;

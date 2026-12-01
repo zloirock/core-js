@@ -27,7 +27,10 @@ function transformBabel(code, options) {
 const babel = { babelrc: false, configFile: false };
 const hosts = [
   ['babel', (source, filename, options) => transformBabel(source, {
-    ...babel, filename, parserOpts: { plugins: ['typescript'] }, plugins: [[plugin, options]],
+    ...babel,
+    filename,
+    parserOpts: { plugins: ['typescript'] },
+    plugins: [[plugin, options]],
   }).code],
   ['unplugin', (source, filename, options) => createUnplugin(options).transform(source, filename)?.code ?? source],
 ];
@@ -78,9 +81,12 @@ for (const [host, transform] of hosts) {
         mark: noop,
         get require() { reads.push('get'); return null; },
       };
-      checkDeep(`${ host }/direct optional module calls/${ file }/${ specifier }`,
+      checkDeep(
+        `${ host }/direct optional module calls/${ file }/${ specifier }`,
         parse(out).program.body.filter(stmt => stmt.expression?.type === 'OptionalCallExpression')
-          .map(({ expression }) => [expression.callee.name, expression.arguments[0].value]), modules.map(id => ['require', id]));
+          .map(({ expression }) => [expression.callee.name, expression.arguments[0].value]),
+        modules.map(id => ['require', id]),
+      );
       for (const value of [null, undefined]) {
         checkDeep(`${ host }/nullable entry/${ file }/${ specifier }/${ value }`, execute(out, { require: value }).calls, steps);
       }
@@ -98,15 +104,21 @@ for (const [host, transform] of hosts) {
   const disabledSource = `(0,\n'${ entry }' // core-js-disable-line\n)`;
   for (const load of [`(\n// core-js-disable-next-line\nrequire\n)('${ entry }')`, `require(\n'${ entry }' // core-js-disable-line\n)`, `require(${ disabledSource })`]) {
     const code = emit(`${ load }; require('core-js/actual/array/from');`);
-    checkDeep(`${ host }/disabled load precedes its active neighbor`, execute(code).calls,
-      [entry, 'core-js/modules/es.object.to-string', 'core-js/modules/es.array.from', 'core-js/modules/es.string.iterator']);
+    checkDeep(
+      `${ host }/disabled load precedes its active neighbor`,
+      execute(code).calls,
+      [entry, 'core-js/modules/es.object.to-string', 'core-js/modules/es.array.from', 'core-js/modules/es.string.iterator'],
+    );
   }
   const dynamic = emit(`await import(${ disabledSource });`, 'entry-global', 'disabled.mjs');
   check(`${ host }/disabled dynamic specifier`, parse(dynamic, { sourceType: 'module' }).program.body[0].expression?.type, 'AwaitExpression');
   const fileURL = new URL('../../packages/core-js/modules/es.array.at.js', import.meta.url).href;
   const fileLoad = emit(`require(${ JSON.stringify(fileURL) });`, 'usage-global');
-  assert.throws(() => execute(fileLoad, { require: createRequire(import.meta.url) }),
-    { code: 'MODULE_NOT_FOUND' }, `${ host }/CommonJS file URL`);
+  assert.throws(
+    () => execute(fileLoad, { require: createRequire(import.meta.url) }),
+    { code: 'MODULE_NOT_FOUND' },
+    `${ host }/CommonJS file URL`,
+  );
   const realmURL = new URL('../../packages/core-js-pure/actual/global-this.js', import.meta.url).href;
   for (const decl of ['const root =', 'import root =']) {
     const source = emit(`${ decl } require(${ JSON.stringify(realmURL) }); module.exports = root.Array.from([3]);`, 'usage-pure', 'url.cts');
@@ -136,11 +148,17 @@ for (const [host, transform] of hosts) {
   }
   for (const method of ['usage-global', 'usage-pure']) {
     const source = `mark(1); require('${ mod }.js'); mark(2);`;
-    checkDeep(`${ host }/${ method }/late user load`, execute(emit(source, method, 'input.cjs', { additionalPackages: ['core-js'] })).calls,
-      [1, `${ mod }.js`, 2]);
+    checkDeep(
+      `${ host }/${ method }/late user load`,
+      execute(emit(source, method, 'input.cjs', { additionalPackages: ['core-js'] })).calls,
+      [1, `${ mod }.js`, 2],
+    );
   }
-  const combined = emit('const guard = module?.exports; module.exports.bar = [1, 2].flat(); module.exports.baz = ["a", "b"].at(0);',
-    'usage-pure', 'combined.js');
+  const combined = emit(
+    'const guard = module?.exports; module.exports.bar = [1, 2].flat(); module.exports.baz = ["a", "b"].at(0);',
+    'usage-pure',
+    'combined.js',
+  );
   check(`${ host }/optional and ordinary CommonJS markers`, combined.includes('require("@core-js/pure/actual/array/instance/at")'), true);
   const sloppy = emit(`require('${ mod }'); "use strict"; module.exports = (function () { return this === undefined; })();`, 'usage-global');
   check(`${ host }/strictness`, execute(sloppy).value, false);
@@ -150,15 +168,20 @@ for (const [host, transform] of hosts) {
   for (const text of ['keep license', 'keep trailing']) check(`${ host }/sole statement/${ text }`, comment.split(text).length, 2);
   for (const callee of ['require', '(bump(), require)?.']) {
     const local = emit(`start(); /*! first */ ${ callee }("core-js/actual/array/from"); // last\nend();`);
-    checkDeep(`${ host }/local comments bracket every load/${ callee }`,
+    checkDeep(
+      `${ host }/local comments bracket every load/${ callee }`,
       local.match(/first|bump\(\)|es\.object\.to-string|es\.array\.from|es\.string\.iterator|last|end\(\)/g),
-      ['first', ...callee === 'require' ? [] : ['bump()'], 'es.object.to-string', 'es.array.from', 'es.string.iterator', 'last', 'end()']);
+      ['first', ...callee === 'require' ? [] : ['bump()'], 'es.object.to-string', 'es.array.from', 'es.string.iterator', 'last', 'end()'],
+    );
   }
   for (const [name, source, expected] of [
     ['attributes', `import '${ entry }' with { type: 'json' };`, node => node.attributes?.[0]?.value.value === 'json'],
     ['options', `await import('${ entry }', { get with() { mark(1); } });`, node => node.expression.argument.options.properties[0].kind === 'get'],
-    ['import prefix', `const box = { get x() { mark(1); } }; await (box.x, import('${ entry }'));`,
-      node => node.expression.argument.expressions[0].property.name === 'x'],
+    [
+      'import prefix',
+      `const box = { get x() { mark(1); } }; await (box.x, import('${ entry }'));`,
+      node => node.expression.argument.expressions[0].property.name === 'x',
+    ],
   ]) {
     const { program } = parse(emit(source, 'entry-global', 'input.mjs'), { sourceType: 'module', createImportExpressions: true });
     check(`${ host }/${ name }`, expected(program.body.at(-1)), true);
@@ -202,21 +225,34 @@ for (const [host, transform] of hosts) {
   const tsAlias = emit(`import first = ns.member; const from = require('${ pony }');
     function read() { return Array.from([3]); } module.exports = [first, from([4])];`, 'usage-pure', 'alias.cts');
   const loweredAlias = transformBabel(tsAlias, { ...babel, filename: 'alias.cts', plugins: [transformTypeScript, transformModules] });
-  checkDeep(`${ host }/qualified import alias can call back before a later initializer`,
-    execute(`const ns = { get member() { return read(); } };\n${ loweredAlias.code }`).value, ['pony:3', 'pony:4']);
-  const disabledImport = emit(`import picked from\n'${ pony }'; // core-js-disable-line\nexport default [picked, Array.from([3])];`,
-    'usage-pure', 'disabled.mjs');
-  checkDeep(`${ host }/disabled default import remains independent`,
+  checkDeep(
+    `${ host }/qualified import alias can call back before a later initializer`,
+    execute(`const ns = { get member() { return read(); } };\n${ loweredAlias.code }`).value,
+    ['pony:3', 'pony:4'],
+  );
+  const disabledImport = emit(
+    `import picked from\n'${ pony }'; // core-js-disable-line\nexport default [picked, Array.from([3])];`,
+    'usage-pure',
+    'disabled.mjs',
+  );
+  checkDeep(
+    `${ host }/disabled default import remains independent`,
     parse(disabledImport, { sourceType: 'module' }).program.body.filter(node => node.type === 'ImportDeclaration').map(node => node.source.value),
-    [pony, pony]);
-  const disabledEquals = emit(`import picked = require(\n'${ pony }' // core-js-disable-line\n); module.exports = [picked([9]), Array.from([3])];`,
-    'usage-pure', 'disabled.cts');
+    [pony, pony],
+  );
+  const disabledEquals = emit(
+    `import picked = require(\n'${ pony }' // core-js-disable-line\n); module.exports = [picked([9]), Array.from([3])];`,
+    'usage-pure',
+    'disabled.cts',
+  );
   const loweredEquals = transformBabel(disabledEquals, { ...babel, filename: 'disabled.cts', plugins: [transformTypeScript, transformModules] });
   checkDeep(`${ host }/disabled import equals remains independent`, execute(loweredEquals.code).calls, [pony, pony]);
   for (const before of ['', 'require = replacement;', 'function require(id) { return replacement(id); }']) {
     const source = `${ before } import held = require('${ pony }'); module.exports = [held([9]), Array.from([3])];`;
     const compiled = transformBabel(emit(source, 'usage-pure', 'loader.cts'), {
-      ...babel, filename: 'loader.cts', plugins: [transformTypeScript, transformModules],
+      ...babel,
+      filename: 'loader.cts',
+      plugins: [transformTypeScript, transformModules],
     });
     const { value } = execute(compiled.code, { replacement: () => xs => `custom:${ xs[0] }` });
     checkDeep(`${ host }/TS require binding/${ before }`, Array.from(value), [before ? 'custom:9' : 'pony:9', 'pony:3']);
@@ -224,7 +260,9 @@ for (const [host, transform] of hosts) {
   for (const form of ['const realm = require', 'import realm = require']) {
     const source = `require = replacement; ${ form }('@core-js/pure/actual/global-this'); module.exports = realm.Array.from([3]);`;
     const compiled = transformBabel(emit(source, 'usage-pure', 'realm.cts'), {
-      ...babel, filename: 'realm.cts', plugins: [transformTypeScript, transformModules],
+      ...babel,
+      filename: 'realm.cts',
+      plugins: [transformTypeScript, transformModules],
     });
     const { value } = execute(compiled.code, { replacement: () => ({ Array: { from: () => 'vendor' } }) });
     check(`${ host }/user loader owns its realm/${ form }`, value, 'vendor');
@@ -270,8 +308,11 @@ for (const [host, transform] of hosts) {
   for (const query of ['', '?raw', '?url', '?v=1']) {
     const independent = emit(`import pony from '${ pony + query }'; export default Array.from([3]);`, 'usage-pure', 'no-shadow.mjs');
     const loads = parse(independent, { sourceType: 'module' }).program.body.filter(node => node.type === 'ImportDeclaration');
-    checkDeep(`${ host }/unshadowed specifiers/${ query }`, loads.map(node => node.source.value).sort(),
-      query === '?raw' || query === '?url' ? [pony, pony + query] : [pony + query]);
+    checkDeep(
+      `${ host }/unshadowed specifiers/${ query }`,
+      loads.map(node => node.source.value).sort(),
+      query === '?raw' || query === '?url' ? [pony, pony + query] : [pony + query],
+    );
     const source = `import pony from '${ pony + query }'; export default [pony, ((pony) => Array.from([3]))(() => 0)];`;
     const { code } = transformBabel(emit(source, 'usage-pure', 'binding.mjs'), { ...babel, plugins: [transformModules] });
     const module = { exports: {} };
@@ -290,8 +331,11 @@ const root = await realpath(await mkdtemp(join(tmpdir(), 'core-js-entry-')));
 const project = join(root, 'project #%');
 try {
   await mkdir(join(project, 'node_modules', '@core-js'), { recursive: true });
-  await symlink(fileURLToPath(new URL('../../packages/core-js-pure', import.meta.url)),
-    join(project, 'node_modules', '@core-js', 'pure'), 'junction');
+  await symlink(
+    fileURLToPath(new URL('../../packages/core-js-pure', import.meta.url)),
+    join(project, 'node_modules', '@core-js', 'pure'),
+    'junction',
+  );
   const localEntry = './core-js/actual/array/at.js';
   await mkdir(join(project, 'core-js/actual/array'), { recursive: true });
   await writeFile(join(project, localEntry), "console.log('author');");
@@ -330,8 +374,11 @@ try {
       export default [typeof picked, Array.from([3])[0], root?.Array.from([4])[0]];`;
     const file = join(project, `${ host }-optional.mjs`);
     const code = transform(source, file, { method: 'usage-pure', version: '4.0', targets: { ie: 11 } });
-    for (const [loader, expected] of [['null', ['undefined', 3, null]], ['void 0', ['undefined', 3, null]],
-      ['createRequire(import.meta.url)', ['function', 3, 4]]]) {
+    for (const [loader, expected] of [
+      ['null', ['undefined', 3, null]],
+      ['void 0', ['undefined', 3, null]],
+      ['createRequire(import.meta.url)', ['function', 3, 4]],
+    ]) {
       await writeFile(file, `import { createRequire } from 'node:module'; const require = ${ loader };\n${ code }`);
       const run = `delete Array.from; console.log(JSON.stringify((await import('./${ host }-optional.mjs')).default));`;
       const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', run], { cwd: project });
@@ -384,8 +431,11 @@ try {
     ]) {
       const patternSource = `import './${ dep }'; import prior from '${ instance }'; ${ pattern } export { prior };`;
       const output = transform(patternSource, join(project, main), { method: 'usage-pure', version: '4.0', targets: { ie: 11 } });
-      if (site === 'top level') check(`${ host }/reuse imported method in exported pattern`,
-        parse(output, { sourceType: 'module' }).program.body.filter(node => node.source?.value === instance).length, 1);
+      if (site === 'top level') check(
+        `${ host }/reuse imported method in exported pattern`,
+        parse(output, { sourceType: 'module' }).program.body.filter(node => node.source?.value === instance).length,
+        1,
+      );
       await writeFile(join(project, main), output);
       const executePattern = `delete Array.prototype.includes; const m = await import('./${ main }');
         const result = [globalThis.early]; if (m.top) result.push(m.top.call([1], 1)); console.log(JSON.stringify(result));`;
@@ -413,8 +463,10 @@ try {
   await symlink(store, join(root, 'renamed-test'), 'junction');
   await mkdir(join(store, 'actual', 'array'), { recursive: true });
   await writeFile(join(store, 'package.json'), JSON.stringify({ name: 'renamed-test', type: 'module', exports: {
-    './package.json': './package.json', './actual/array/from': './actual/array/from.js',
-    './actual/array/of': './actual/array/of.js?built', './actual/global-this': './actual/global-this.js',
+    './package.json': './package.json',
+    './actual/array/from': './actual/array/from.js',
+    './actual/array/of': './actual/array/of.js?built',
+    './actual/global-this': './actual/global-this.js',
     './modules/es.array.at': './modules/es.array.at.js',
   } }));
   const identify = 'const url = new URL(import.meta.url); export default xs => url.search || url.hash || xs[0];';
@@ -423,7 +475,9 @@ try {
   await mkdir(join(store, 'modules'));
   await writeFile(join(store, 'modules', 'es.array.at.js'), 'globalThis.loads.push(new URL(import.meta.url).hash);');
   await writeFile(join(pkg, 'package.json'), JSON.stringify({
-    name: 'entry-test', version: '4.0.0', exports: {
+    name: 'entry-test',
+    version: '4.0.0',
+    exports: {
       './package.json': './package.json',
       './actual/array/from': { import: './import.mjs', require: './require.cjs' },
       './actual/array/of': { import: './import.mjs' },
@@ -466,16 +520,21 @@ try {
   ]) {
     for (const flag of resolverFlags) {
       const { stdout } = await promisify(execFile)(process.execPath, [flag, ...args, '--input-type=module', '-e', compareConditions], {
-        cwd: project, env: { ...process.env, NODE_OPTIONS: nodeOptions, NODE_PRESERVE_SYMLINKS: preserveSymlinks },
+        cwd: project,
+        env: { ...process.env, NODE_OPTIONS: nodeOptions, NODE_PRESERVE_SYMLINKS: preserveSymlinks },
       });
-      check(`native and absolute exports ${ JSON.stringify([flag, args, nodeOptions, preserveSymlinks]) }`,
-        stdout.trim(), `${ expected } ${ expected } true true true`);
+      check(
+        `native and absolute exports ${ JSON.stringify([flag, args, nodeOptions, preserveSymlinks]) }`,
+        stdout.trim(),
+        `${ expected } ${ expected } true true true`,
+      );
     }
   }
   const worker = fileURLToPath(new URL('./fixtures/absolute-imports.mjs', import.meta.url));
   for (const flag of resolverFlags) {
     const { stdout } = await promisify(execFile)(process.execPath, [flag, worker], {
-      cwd: project, env: { ...process.env, NODE_OPTIONS: '' },
+      cwd: project,
+      env: { ...process.env, NODE_OPTIONS: '' },
     });
     check(`execute absolute imports ${ flag }`, stdout.trim(), 'ok');
   }

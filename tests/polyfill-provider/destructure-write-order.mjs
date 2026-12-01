@@ -71,8 +71,11 @@ for (const [source, expected, facts = {}] of [
   ['({ w: { nope: a = 1, from: a } } = { w: Array });', [], { assignmentTarget: true, captured: ['from', 'nope'] }],
   ['({ w: { from: a }, v: a } = { w: Array, v: 1 });', ['from', 'v'], { assignmentTarget: true, captured: ['from'] }],
 ]) runBoth(`order-bound claims: ${ source }`, `let a, o, o1, o2; ${ source }`, (parser, program, label) => {
-  const host = parser.pickPath(program, source.startsWith('const') ? 'VariableDeclarator' : 'AssignmentExpression',
-    item => !!topOf(item) && topOf(item).type !== 'Identifier');
+  const host = parser.pickPath(
+    program,
+    source.startsWith('const') ? 'VariableDeclarator' : 'AssignmentExpression',
+    item => !!topOf(item) && topOf(item).type !== 'Identifier',
+  );
   const bound = orderBoundPatternProps({
     top: topOf(host),
     assignmentTarget: !!facts.assignmentTarget,
@@ -85,7 +88,9 @@ for (const [source, expected, facts = {}] of [
 
 // the verdict is taken once off the source tree: bracing the statement afterwards, as a binding does
 // when an extraction lands beside a bodyless host, does not flip it, and the plan reads it back
-runBoth('order verdict survives a braced bodyless host', 'let a, c; if (c) ({ w: { length: a, from: a } } = { w: Array });',
+runBoth(
+  'order verdict survives a braced bodyless host',
+  'let a, c; if (c) ({ w: { length: a, from: a } } = { w: Array });',
   (parser, program, label) => {
     const adapter = adapterFor(parser);
     function pick() {
@@ -103,12 +108,21 @@ runBoth('order verdict survives a braced bodyless host', 'let a, c; if (c) ({ w:
     branch.consequent = { type: 'BlockStatement', body: [branch.consequent], directives: [] };
     check(`${ label } after bracing`, ask(adapter), false);
     const assignment = parser.pickPath(program, 'AssignmentExpression', item => item.node.left?.type === 'ObjectPattern');
-    check(`${ label } plan asks the same`, claimWriteOrderBound({
-      prop: pick().node, top: assignment.node.left, path: assignment, adapter, resolvePure: claimFrom,
-    }), false);
+    check(
+      `${ label } plan asks the same`,
+      claimWriteOrderBound({
+        prop: pick().node,
+        top: assignment.node.left,
+        path: assignment,
+        adapter,
+        resolvePure: claimFrom,
+      }),
+      false,
+    );
     // a fresh instance reading the braced tree gets the other answer: the cache is what holds it
     check(`${ label } braced tree alone`, ask(adapterFor(parser)), true);
-  });
+  },
+);
 
 // only a host the extraction splits can reorder: a parameter and a level under an inner default keep
 // their pattern whole, so a read ahead of the claim stays where the source wrote it
@@ -126,9 +140,11 @@ for (const [field, sibling, expected] of [
   ['[(effect(), "from")]: method', 'keys: box[method]', false],
   ['[(effect(method), "from")]: first', 'keys: method', true],
   ['[(effect(), "from")]: first = method', 'keys: method', true],
-]) runBoth(`split capture keeps outer writes/${ field }/${ sibling }`,
+]) runBoth(
+  `split capture keeps outer writes/${ field }/${ sibling }`,
   `let method, first; const box = {};
-   ({ Array: { ${ field } }, Object: { ${ sibling } } } = globalThis);`, (parser, program, label) => {
+   ({ Array: { ${ field } }, Object: { ${ sibling } } } = globalThis);`,
+  (parser, program, label) => {
     const prop = parser.pickPath(program, propType(parser), item => item.node.computed);
     const adapter = adapterFor(parser);
     adapter.method = 'usage-pure';
@@ -148,7 +164,8 @@ for (const [field, sibling, expected] of [
       return meta?.key === 'from' && meta?.object === 'Array' ? { kind: 'static', entry: 'array/from' } : null;
     }
     check(label, claimWriteOrderBound({ prop: prop.node, objectPattern: prop.parentPath, adapter, resolvePure: claim }), expected);
-  });
+  },
+);
 
 // The slot spellings a static's ponyfill may be written into: a binding or an admitted member target.
 for (const [source, key, expected] of [
@@ -177,7 +194,11 @@ for (const [field, expected] of [
 ]) runBoth(`mirror key/${ field }`, `const { ${ field } } = source;`, (parser, program, label) => {
   const pattern = parser.pickPath(program, 'ObjectPattern');
   check(label, mirrorAcceptedKey({
-    prop: pattern.node.properties[0], scope: pattern.scope, adapter: adapterFor(parser), path: pattern, seenKeys: new Map(),
+    prop: pattern.node.properties[0],
+    scope: pattern.scope,
+    adapter: adapterFor(parser),
+    path: pattern,
+    seenKeys: new Map(),
   }), expected);
 });
 
@@ -191,7 +212,12 @@ runBoth('rewritten host retires its plan', 'const { w: { from, of } } = { w: Arr
   }
   function plan() {
     return buildNestedDestructurePlan({
-      declarator: host.node, scope: host.scope, adapter, path: host, resolvePure, resolveGlobalPolyfill: () => null,
+      declarator: host.node,
+      scope: host.scope,
+      adapter,
+      path: host,
+      resolvePure,
+      resolveGlobalPolyfill: () => null,
     });
   }
   const nested = plan();
@@ -206,8 +232,10 @@ runBoth('rewritten host retires its plan', 'const { w: { from, of } } = { w: Arr
 
 // A retired default can leave an old child path holding a replaced properties array. Refreshing
 // its writes reads the current array, including an empty one, rather than a retired sibling slot.
-for (const retain of [false, true]) runBoth(`replaced pattern list/${ retain }`,
-  'let M; let value, tail; ({ of: value = (M = {}, 9), from: tail } = M); use(M);', (parser, program, label) => {
+for (const retain of [false, true]) runBoth(
+  `replaced pattern list/${ retain }`,
+  'let M; let value, tail; ({ of: value = (M = {}, 9), from: tail } = M); use(M);',
+  (parser, program, label) => {
     const [use] = parser.pickPath(program, 'CallExpression').get('arguments');
     const adapter = adapterFor(parser);
     const before = adapter.getBinding({ scope: use.scope, name: 'M', path: use });
@@ -219,14 +247,20 @@ for (const retain of [false, true]) runBoth(`replaced pattern list/${ retain }`,
     pattern.node.properties = retain ? pattern.node.properties.slice(1) : [];
     const after = adapter.getBinding({ scope: use.scope, name: 'M', path: use });
     check(`${ label } retired write leaves`, after.constantViolations.some(write => (write.node ?? write) === old), false);
-    check(`${ label } repeat is stable`, adapter.getBinding({ scope: use.scope, name: 'M', path: use }).constantViolations.length,
-      after.constantViolations.length);
-  });
+    check(
+      `${ label } repeat is stable`,
+      adapter.getBinding({ scope: use.scope, name: 'M', path: use }).constantViolations.length,
+      after.constantViolations.length,
+    );
+  },
+);
 
 // Rehosting a parameter pattern moves its default writes to the start of the body. The old
 // parameter path must discover the leading writes while retaining the function's live owner.
-runBoth('a rehosted parameter default keeps its writes',
-  'let M; function read({ of: value = (M = {}, 9) } = {}) { use(M); }', (parser, program, label) => {
+runBoth(
+  'a rehosted parameter default keeps its writes',
+  'let M; function read({ of: value = (M = {}, 9) } = {}) { use(M); }',
+  (parser, program, label) => {
     const [use] = parser.pickPath(program, 'CallExpression').get('arguments');
     const adapter = adapterFor(parser);
     const before = adapter.getBinding({ scope: use.scope, name: 'M', path: use }).constantViolations.map(write => write.node ?? write);
@@ -240,6 +274,7 @@ runBoth('a rehosted parameter default keeps its writes',
     const after = adapter.getBinding({ scope: use.scope, name: 'M', path: use }).constantViolations.map(write => write.node ?? write);
     check(`${ label } one live write`, after.length, 1);
     check(`${ label } write moved with its default`, after.some(write => before.includes(write)), false);
-  });
+  },
+);
 
 finish();

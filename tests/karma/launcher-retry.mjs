@@ -44,9 +44,13 @@ for (const order of ['old first', 'new first', 'late rejection', 'pending page',
       clearTimeout() { timeout = null; },
     };
     const errors = [];
-    // eslint-disable-next-line unicorn/prefer-event-target -- Karma expects Node's EventEmitter.
-    const launcher = new Launcher(Base.decoratorFactory(1, new EventEmitter()), CaptureTimeout.decoratorFactory(timer, 60_000),
-      Retry.decoratorFactory(3), { create: () => ({ error(error) { errors.push(error.message); } }) });
+    const launcher = new Launcher(
+      // eslint-disable-next-line unicorn/prefer-event-target -- Karma expects Node's EventEmitter.
+      Base.decoratorFactory(1, new EventEmitter()),
+      CaptureTimeout.decoratorFactory(timer, 60_000),
+      Retry.decoratorFactory(3),
+      { create: () => ({ error(error) { errors.push(error.message); } }) },
+    );
     launcher.start('http://localhost/');
     if (order.startsWith('pending')) {
       launches[0].resolve(browser(1));

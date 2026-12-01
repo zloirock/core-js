@@ -292,8 +292,10 @@ QUnit.test('chain: ordinary callable properties keep getters, arguments and rece
     return Array.from([7]);
   }
   const reads = [
-    ['call', source => source.call(argument())], ['bind', source => source.bind(argument())],
-    ['constructor', source => source.constructor(argument())], ['prototype', source => source.prototype(argument())],
+    ['call', source => source.call(argument())],
+    ['bind', source => source.bind(argument())],
+    ['constructor', source => source.constructor(argument())],
+    ['prototype', source => source.prototype(argument())],
   ];
   for (const [key, read] of reads) {
     log.length = 0;

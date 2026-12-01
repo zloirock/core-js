@@ -91,7 +91,9 @@ for (const [source, capture] of [
 ]) runBoth(`snapshot/${ source }`, source, (parser, program, label) => {
   const path = parser.pickPath(program, 'MemberExpression');
   const plan = planLogicalSlotPatch(metadata, path, {
-    tests, skippedNodes: new WeakSet(), resolvePure: () => pure,
+    tests,
+    skippedNodes: new WeakSet(),
+    resolvePure: () => pure,
     ctx: { path, scope: path.scope, adapter: (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' }) },
   });
   check(`${ label } capture required`, plan.receiverMemo.capture, capture);
@@ -102,7 +104,9 @@ for (const source of ['rows.at &&= patch;', 'rows.at = patch;', 'rows.at++;', 'o
     const path = parser.pickPath(program, 'MemberExpression');
     check(`${ label } finder`, logicalSlotPatchHost(path), null);
     check(`${ label } no resolution`, planLogicalSlotPatch(metadata, path, {
-      tests, skippedNodes: new WeakSet(), resolvePure() { throw new Error('Refused source reached resolution'); },
+      tests,
+      skippedNodes: new WeakSet(),
+      resolvePure() { throw new Error('Refused source reached resolution'); },
     }), null);
   });
 }
@@ -110,7 +114,9 @@ for (const source of ['rows.at &&= patch;', 'rows.at = patch;', 'rows.at++;', 'o
 for (const kind of [null, 'static', 'global']) runBoth(`pure refusal/${ kind }`, 'rows.at ||= patch;', (parser, program, label) => {
   const path = parser.pickPath(program, 'MemberExpression');
   check(label, planLogicalSlotPatch(metadata, path, {
-    tests, skippedNodes: new WeakSet(), resolvePure: () => kind && { ...pure, kind },
+    tests,
+    skippedNodes: new WeakSet(),
+    resolvePure: () => kind && { ...pure, kind },
   }), null);
 });
 
@@ -134,7 +140,8 @@ for (const [name, source, owned] of [
   check(`${ label } refused`, planLogicalSlotPatch(metadata, path, options) === null, owned);
   check(`${ label } refusal before resolution`, resolutions, owned ? 0 : 1);
   check(`${ label } current pass is not prior output`, planLogicalSlotPatch(metadata, path, {
-    ...options, tests: { ...tests, isOwnPassBinding: () => true },
+    ...options,
+    tests: { ...tests, isOwnPassBinding: () => true },
   }) !== null, true);
 });
 

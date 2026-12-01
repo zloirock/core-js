@@ -36,8 +36,11 @@ for (const [label, entry, expected] of [
     const input = method === 'entry-global' ? source : source.replace('actual/array/from', 'modules/es.array.from');
     // eslint-disable-next-line node/no-sync -- synchronous native/output comparison
     const babel = transformSync(input, {
-      plugins: [[babelPlugin, options]], filename: '/entry.cjs', sourceType: 'script',
-      configFile: false, babelrc: false,
+      plugins: [[babelPlugin, options]],
+      filename: '/entry.cjs',
+      sourceType: 'script',
+      configFile: false,
+      babelrc: false,
     }).code;
     const unplugin = createPlugin(options).transform(input, '/entry.cjs')?.code ?? input;
     for (const [host, code] of [['babel', babel], ['unplugin', unplugin]]) {

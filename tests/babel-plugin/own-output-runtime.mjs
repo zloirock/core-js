@@ -84,17 +84,23 @@ try {
         variants.push(['pre+post', post]);
       }
       const lowered = (await transformAsync(second, {
-        configFile: false, babelrc: false,
-        plugins: [requireBabel.resolve('@babel/plugin-transform-parameters'),
+        configFile: false,
+        babelrc: false,
+        plugins: [
+          requireBabel.resolve('@babel/plugin-transform-parameters'),
           requireBabel.resolve('@babel/plugin-transform-object-rest-spread'),
-          requireBabel.resolve('@babel/plugin-transform-destructuring')],
+          requireBabel.resolve('@babel/plugin-transform-destructuring'),
+        ],
       })).code;
       variants.push(['lowered', lowered]);
       for (const [variant, output] of variants) {
         const file = path.join(directory, `case-${ serial++ }.mjs`);
         await fs.writeFile(file, output);
-        for (const strip of [false, true]) check(`${ name }/${ host }/${ variant }/strip ${ strip }`,
-          await runInWorker(file, { strip }), expected);
+        for (const strip of [false, true]) check(
+          `${ name }/${ host }/${ variant }/strip ${ strip }`,
+          await runInWorker(file, { strip }),
+          expected,
+        );
       }
     }
   }

@@ -421,8 +421,11 @@ export function createTypeQuery({
       // recovered path's scope chain doesn't reach it on estree, so `Local` would bail to generic
       if (subst) {
         const substituted = applyAliasSubstDeep(unwrapTypeAnnotation(ret), subst);
-        return withLookupPath(resolved, () => withTypeReferenceScope(substituted, resolved.scope,
-          at => resolveTypeAnnotation(substituted, at, depth + 1)));
+        return withLookupPath(resolved, () => withTypeReferenceScope(
+          substituted,
+          resolved.scope,
+          at => resolveTypeAnnotation(substituted, at, depth + 1),
+        ));
       }
       // an unannotated function is typed by the values it returns: a concrete one asserted to a wider
       // union keeps its own family (an accepted boundary - such a return type is annotated instead)

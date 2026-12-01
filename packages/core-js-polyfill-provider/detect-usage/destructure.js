@@ -348,9 +348,13 @@ export function aliasWriteCtorNames({ name, scope, adapter, path, binding = unde
   // Registered candidates survive uncertain flow, but not a proven overwrite after their
   // source write. The registry can describe an assignment later than the declarator itself.
   const hints = binding.guardedAliasWrite && (reassignmentBlocksGlobalResolve({
-    binding, adapter: { method: 'usage-global' }, path, afterNode: binding.guardedAliasWrite,
+    binding,
+    adapter: { method: 'usage-global' },
+    path,
+    afterNode: binding.guardedAliasWrite,
   }) || (writeIsInOppositeBranch(binding.guardedAliasWrite, path) && noReassignmentReachesUsage({
-    reassignmentNodes: [binding.guardedAliasWrite], usagePath: path,
+    reassignmentNodes: [binding.guardedAliasWrite],
+    usagePath: path,
     bindingScopeNode: binding.scope?.block ?? binding.scope?.path?.node,
     bindingAnchor: bindingLoopAnchor(binding),
   }))) ? [] : [binding.guardedAliasHint, ...binding.guardedAliasHints ?? []].filter(Boolean);
@@ -447,7 +451,8 @@ export function importedStaticReadMeta({ node, meta, scope, adapter, path, objec
     const entry = pureImportSourceEntry(pureImportSubpath(directSource, adapter.packages));
     object = entry && entryToGlobalHint(entry);
     if (object && !POSSIBLE_GLOBAL_OBJECTS.has(object)) meta = {
-      ...meta, receiverHint: staticReceiverHint('static', object),
+      ...meta,
+      receiverHint: staticReceiverHint('static', object),
     };
   }
   // Proven imported aliases share the namespace test, without promoting a narrow import's guarded claim.
@@ -465,7 +470,10 @@ export function importedStaticReadMeta({ node, meta, scope, adapter, path, objec
   const chain = memberChainKeys(node, staticMemberKeyName);
   const source = directSource || (!chain.keys.includes(null) && walkStaticReceiverChain({
     receiverNode: peelSequenceTail(unwrapTransparentSeq(chain.root), { step: unwrapTransparentSeq }),
-    walkPath: [...chain.keys, ...walkPath], scope, path, adapter: proofAdapter,
+    walkPath: [...chain.keys, ...walkPath],
+    scope,
+    path,
+    adapter: proofAdapter,
     preservesSelection: true,
     resolveLeaf: hop => explicitSource(hop.node, hop.ctx),
   }));
@@ -497,12 +505,24 @@ export function importedStaticReadMeta({ node, meta, scope, adapter, path, objec
 // that doesn't exist on the constructor) while accepting `Array.from` and inherited
 // Function/Object prototype methods like `name`/`toString`.
 export function buildDestructuringInitMeta({
-  initNode, key, scope, adapter, path = null, unionSink = null, resolveStaticKey = null, paramDefault = null,
+  initNode,
+  key,
+  scope,
+  adapter,
+  path = null,
+  unionSink = null,
+  resolveStaticKey = null,
+  paramDefault = null,
 }) {
   // Only rewriting consumes this slot; global detection still follows live uses of disabled aliases.
   if (adapter.method === 'usage-pure' && initNode && adapter.isOptedOut?.(initNode, true)) return null;
-  const meta = importedStaticReadMeta({ node: initNode, scope, adapter, path,
-    meta: buildDestructuringInitMetaCore({ initNode, key, scope, adapter, path, unionSink, resolveStaticKey, paramDefault }) });
+  const meta = importedStaticReadMeta({
+    node: initNode,
+    scope,
+    adapter,
+    path,
+    meta: buildDestructuringInitMetaCore({ initNode, key, scope, adapter, path, unionSink, resolveStaticKey, paramDefault }),
+  });
   // a static the user monkey-patches is NOT a polyfillable destructure source: the prop
   // stays raw and the receiver substitutes through the identifier machinery, so the patch
   // and the extraction read the same object
@@ -537,7 +557,14 @@ export function buildDestructuringInitMeta({
 }
 
 function buildDestructuringInitMetaCore({
-  initNode, key, scope, adapter, path = null, unionSink = null, resolveStaticKey = null, paramDefault = null,
+  initNode,
+  key,
+  scope,
+  adapter,
+  path = null,
+  unionSink = null,
+  resolveStaticKey = null,
+  paramDefault = null,
 }) {
   if (!initNode) return { kind: 'property', object: null, key, placement: null };
   // oxc-parser preserves ParenthesizedExpression (Babel strips them)
@@ -565,7 +592,13 @@ function buildDestructuringInitMetaCore({
     case 'LogicalExpression':
     case 'ConditionalExpression':
       return resolveSelectionDestructureMeta({
-        node: unwrapped, key, scope, adapter, path, resolveStaticKey, paramDefault,
+        node: unwrapped,
+        key,
+        scope,
+        adapter,
+        path,
+        resolveStaticKey,
+        paramDefault,
         // An uncertain container slot can still name a global import in one live arm.
         unionSink: adapter.method === 'usage-global' ? unionSink : null,
       });
@@ -602,7 +635,10 @@ function buildDestructuringInitMetaCore({
       if (callObjectName) {
         const callPlacement = isStaticPlacement(callObjectName);
         return {
-          kind: 'property', object: callObjectName, key, placement: callPlacement,
+          kind: 'property',
+          object: callObjectName,
+          key,
+          placement: callPlacement,
           receiverHint: staticReceiverHint(callPlacement, callObjectName),
         };
       }
@@ -666,7 +702,11 @@ function buildDestructuringInitMetaCore({
       const hint = writeCtors[0] ?? null;
       if (hint) {
         return {
-          kind: 'property', object: null, key, placement: 'static', receiverHint: null,
+          kind: 'property',
+          object: null,
+          key,
+          placement: 'static',
+          receiverHint: null,
           guardedAliasHint: hint,
           // every ctor the slot was written with - the key may live on an EARLIER write's one, and a
           // write whose RHS resolves on its own (`M = globalThis.Map`) registers no alias at all, so
@@ -838,10 +878,12 @@ export function planSynthReceiverGuard({ receiver, scope, adapter, path, resolve
     const slot = slots.get(source);
     return slot?.owner[slot.key] ?? source;
   }
-  return { fallback: core.type === 'LogicalExpression' ? core : null,
+  return {
+    fallback: core.type === 'LogicalExpression' ? core : null,
     get probe() { return live(probe); },
     get ahead() { return ahead.map(live); },
-    get after() { return after.map(live); } };
+    get after() { return after.map(live); },
+  };
 }
 
 // can this fallback OPERAND evaluate to nullish - the value question exactly as `||` / `??`
@@ -884,8 +926,7 @@ export function seKeyStaticOwesTheMirror({ propPath, meta, kind, adapter, resolv
   if (typeof hopKey !== 'string' || (hostType !== 'VariableDeclarator' && hostType !== 'AssignmentExpression')) return false;
   if (!resolvePure({ kind: 'global', name: hopKey }, null)) return false;
   const receiver = destructureReceiverNode(walked.host, null, adapter?.isMutatedStaticSlot ?? adapter?.isMutatedStatic);
-  return !!receiver && !destructureReceiverOwesAThrow(receiver,
-    { scope: propPath.scope, adapter, path: propPath });
+  return !!receiver && !destructureReceiverOwesAThrow(receiver, { scope: propPath.scope, adapter, path: propPath });
 }
 
 // A static/global claim asks for the receiver mirror before a competing extraction.
@@ -922,7 +963,13 @@ export function patternClaimIsRealmHop(propPath, meta, { adapter, resolvePure })
 // arguments before the parameter default changes. Source receiver types are primed
 // before an array fallback moves its reads; only a declined array route reaches the mirror.
 export function applyPatternClaimMirror(propPath, meta, {
-  resolvePure, parameterCallSites, renderMirror, primeReceiverTypes, renderArrayFlatten, isProcessedPattern, isClaimedProperty,
+  resolvePure,
+  parameterCallSites,
+  renderMirror,
+  primeReceiverTypes,
+  renderArrayFlatten,
+  isProcessedPattern,
+  isClaimedProperty,
 }) {
   if (patternSlotTarget(propPath.node.value)?.type === 'ObjectPattern') {
     const value = propPath.get('value');
@@ -1032,8 +1079,11 @@ function fallbackDestructureMeta(resolved, other, adapter) {
     const pure = resolveBuiltIn(resolved);
     if (pure?.kind === 'instance') return instance;
     if (adapter.method === 'usage-pure' && pure?.kind === 'static' && resolveBuiltIn(instance)?.kind === 'instance') return {
-      ...instance, placement: 'static', guardedAliasHint: resolved.object,
-      guardedWriteObjects: [resolved.object], guardOnly: true,
+      ...instance,
+      placement: 'static',
+      guardedAliasHint: resolved.object,
+      guardedWriteObjects: [resolved.object],
+      guardOnly: true,
     };
   }
   return { ...resolved, fromFallback: true };
@@ -1173,7 +1223,9 @@ export function visitFallbackSynthBranches({
         if (!getFallbackBranchSlots(peelFallbackBranchInner(inner[slot]))
           && !undefinedArmEffectiveReceiver({ branch: inner[slot], paramDefaultNode: childDefault, ...ctx })
           && !fallbackBranchSwapKeepsSelection({
-            branchNode: inner[slot], ...ctx, resolvePure: meta => resolvePure(meta, ctx.path),
+            branchNode: inner[slot],
+            ...ctx,
+            resolvePure: meta => resolvePure(meta, ctx.path),
           })) continue;
         if (visit(childBranch(source, slot), childDefault)) any = true;
       }
@@ -1212,7 +1264,9 @@ function peelUnionReceiver(node, staticIsMutated) {
 // user receiver beside a constructor keeps its instance-method coverage.
 export function flattenFallbackBranches(options) {
   const metas = withCanonQuestion(() => flattenFallbackLevel({
-    ...options, followed: new Set(), defaultMetas: options.paramDefault ? new Set() : null,
+    ...options,
+    followed: new Set(),
+    defaultMetas: options.paramDefault ? new Set() : null,
   }));
   // the usage-global union reads its branches as a set: an arm and a write reaching an alias in another arm
   // name one static once (`a ??= Array` reads `a`, which that very write reaches; `let M = c ? Map : Set`
@@ -1275,7 +1329,13 @@ function flattenFallbackLevel({
   if (!inner) return [];
   if (paramDefault && undefinedArmEffectiveReceiver({ branch: inner, paramDefaultNode: paramDefault.node, scope, adapter, path })) {
     const metas = flattenFallbackLevel({
-      ...paramDefault, key, adapter, followAliasLeaves, includeUnresolved, seen, followed,
+      ...paramDefault,
+      key,
+      adapter,
+      followAliasLeaves,
+      includeUnresolved,
+      seen,
+      followed,
     });
     for (const meta of metas) defaultMetas.add(meta);
     return metas;
@@ -1302,8 +1362,17 @@ function flattenFallbackLevel({
       followed.add(indirect.node);
       // ... an alias chain past the alias-chain ceiling flattening no further (`withinAliasWalkBudget`)
       return [...written, ...withinAliasWalkBudget(flattenFallbackLevel, {
-        node: indirect.node, key, scope: indirect.ctx.scope, adapter, path, followAliasLeaves, includeUnresolved, seen, followed,
-        paramDefault, defaultMetas,
+        node: indirect.node,
+        key,
+        scope: indirect.ctx.scope,
+        adapter,
+        path,
+        followAliasLeaves,
+        includeUnresolved,
+        seen,
+        followed,
+        paramDefault,
+        defaultMetas,
       }) ?? []];
     }
   }
@@ -1328,7 +1397,11 @@ function aliasLeafWrittenMetas({ inner, binding, branchMeta, key, scope, adapter
   const written = branchMeta?.guardOnly ? branchMeta.guardedWriteObjects ?? []
     : isReassignedBeyondDeclarator(binding) ? aliasWriteCtorNames({ name: inner.name, scope, adapter, path, binding, read: inner }) : [];
   return written.filter(object => object !== branchMeta?.object && isStaticPlacement(object)).map(object => ({
-    kind: 'property', object, key, placement: 'static', receiverHint: staticReceiverHint('static', object),
+    kind: 'property',
+    object,
+    key,
+    placement: 'static',
+    receiverHint: staticReceiverHint('static', object),
   }));
 }
 
@@ -1419,7 +1492,12 @@ function forOfHeadBranchMetas({ path, key, scope, adapter }) {
     for (const element of elements) {
       if (!hopKeys.length) {
         metas.push(...flattenFallbackBranches({
-          node: element, key, scope, adapter, path, followAliasLeaves: true,
+          node: element,
+          key,
+          scope,
+          adapter,
+          path,
+          followAliasLeaves: true,
           includeUnresolved: adapter.method === 'usage-global',
         }));
         continue;
@@ -1427,7 +1505,11 @@ function forOfHeadBranchMetas({ path, key, scope, adapter }) {
       const object = walkStaticReceiverChain({ receiverNode: element, walkPath: hopKeys, scope, adapter, path });
       if (object) {
         metas.push({
-          kind: 'property', object, key, placement: 'static', receiverHint: staticReceiverHint('static', object),
+          kind: 'property',
+          object,
+          key,
+          placement: 'static',
+          receiverHint: staticReceiverHint('static', object),
         });
       }
     }
@@ -1479,8 +1561,15 @@ export function enumerateFallbackDestructureBranches(meta, path, adapter, { reso
     // keeps the default. shared `isUsableFallbackReceiverArg` matches each plugin's usage-pure detect
     const desc = resolveFallbackReceiver(wrapperPath.parentPath, wrapperNode, adapter?.isMutatedStaticSlot ?? adapter?.isMutatedStatic);
     receiverNode = chooseFallbackReceiverNode({
-      argNode: desc?.rhsNode, defaultNode: wrapperNode.right, objectPattern, scope: path.scope, adapter, path, resolvePure,
-      argScope: desc?.callPath?.scope ?? path.scope, argPath: desc?.callPath ?? path,
+      argNode: desc?.rhsNode,
+      defaultNode: wrapperNode.right,
+      objectPattern,
+      scope: path.scope,
+      adapter,
+      path,
+      resolvePure,
+      argScope: desc?.callPath?.scope ?? path.scope,
+      argPath: desc?.callPath ?? path,
     });
     if (desc?.callPath && receiverNode === desc.rhsNode) {
       receiverScope = desc.callPath.scope;
@@ -1505,7 +1594,8 @@ export function enumerateFallbackDestructureBranches(meta, path, adapter, { reso
     // resolve it in the invoked function's inner scope. the resolved branching value then
     // re-anchors the flatten at the scope the alias walk advanced to
     const indirect = resolveIndirectBranchingReceiver({
-      node: receiverNode, ctx: { scope: branchingScope, adapter, path: receiverPath ?? path },
+      node: receiverNode,
+      ctx: { scope: branchingScope, adapter, path: receiverPath ?? path },
     });
     if (!indirect) return null;
     branching = indirect.node;
@@ -1545,7 +1635,9 @@ function receiverProvablyInstanceFree({ objectNode, scope, adapter, path }) {
   if (!binding || declarator?.type !== 'VariableDeclarator' || declarator.id?.type !== 'Identifier'
     || declarator.id.name !== alias.name) return false;
   const { nodes, complete } = reassignmentValueEnumeration({
-    binding, usagePath: path, name: alias.name,
+    binding,
+    usagePath: path,
+    name: alias.name,
     // the same ctx the sibling enumerations pass: without `resolveKey` an ALIASED computed-key
     // write (`const KK = "x"; ({ [KK]: O } = { x: Object })`) does not decompose, the enumeration
     // reports incomplete, and the receiver stops being provably instance-free - over-inject
@@ -1676,7 +1768,11 @@ export function collectMemberUnionCandidates(options) {
     // re-anchors a write RHS / hop init at the scope it was spelled in (a use-site shadow must not
     // capture it)
     resolve: ({ node, readNode, ctx }) => resolveObjectName({
-      objectNode: node, scope: ctx.scope, adapter: ctx.adapter, path: ctx.path ?? path, usageNode: readNode,
+      objectNode: node,
+      scope: ctx.scope,
+      adapter: ctx.adapter,
+      path: ctx.path ?? path,
+      usageNode: readNode,
     }) ?? (node?.type === 'MemberExpression' || node?.type === 'OptionalMemberExpression'
       ? staticContainerReceiverName({ ...ctx, node, path: ctx.path ?? path, unionSink: slotCandidates }) : null),
   });
@@ -1725,7 +1821,12 @@ export function collectMemberUnionCandidates(options) {
       const guardedBinding = adapter.getBinding({ scope, name: aliasIdent.name, path, read: aliasIdent });
       if (guardedBinding?.guardedAliasHint || guardedBinding?.guardedAliasHints?.length) {
         for (const hint of aliasWriteCtorNames({
-          name: aliasIdent.name, scope, adapter, path, binding: guardedBinding, read: aliasIdent,
+          name: aliasIdent.name,
+          scope,
+          adapter,
+          path,
+          binding: guardedBinding,
+          read: aliasIdent,
         })) {
           if (!objects.includes(hint)) objects.push(hint);
         }
@@ -1733,7 +1834,10 @@ export function collectMemberUnionCandidates(options) {
     }
   }
   for (const candidate of containerRepositionCandidates({
-    objectNode, scope, adapter, path,
+    objectNode,
+    scope,
+    adapter,
+    path,
     resolve: rhs => resolveObjectName({ objectNode: rhs, scope, adapter, path }),
   })) if (!objects.includes(candidate)) objects.push(candidate);
   // pre-resolved receiver names the container-slot walk collected beside its primary descent
@@ -1760,7 +1864,12 @@ export function collectMemberUnionCandidates(options) {
       : resolveIndirectBranchingReceiver({ node: objectNode, ctx: { scope, adapter, path } });
     if (branching) {
       for (const branch of flattenFallbackBranches({
-        node: branching.node, key: primaryKey, scope: branching.ctx.scope, adapter, path, followAliasLeaves: true,
+        node: branching.node,
+        key: primaryKey,
+        scope: branching.ctx.scope,
+        adapter,
+        path,
+        followAliasLeaves: true,
       })) {
         if (branch.placement === 'static' && !objects.includes(branch.object)) {
           objects.push(branch.object);
@@ -1779,13 +1888,22 @@ export function collectMemberUnionCandidates(options) {
     }
   }
   const keys = reachableAliasValues({
-    aliasNode: computedKeyNode, primary: primaryKey, scope, adapter, path,
+    aliasNode: computedKeyNode,
+    primary: primaryKey,
+    scope,
+    adapter,
+    path,
     // `usageNode` anchors the reassignment-dominance check on THIS axis too: without it a key
     // alias resolves its source binding from the binding's own site, so a write that lands AFTER
     // the key was captured (`if (c) k = base; base = "includes"`) both hides the reachable key
     // and offers one that never reaches - the object axis has threaded it all along
     resolve: ({ node, readNode, ctx }) => sharedResolveKey({
-      node, computed: true, scope: ctx.scope, adapter: ctx.adapter, path: ctx.path ?? path, usageNode: readNode,
+      node,
+      computed: true,
+      scope: ctx.scope,
+      adapter: ctx.adapter,
+      path: ctx.path ?? path,
+      usageNode: readNode,
     }),
   });
   // a BRANCHING computed key feeds the key axis the way a branching receiver feeds the object
@@ -1995,7 +2113,14 @@ function branchKeyArms({ computedKeyNode, scope, adapter, path }) {
 // stamps the verdict, `collect` enumerates. the member twin gets the same order for free - its
 // producer dispatches after `attachMemberUnionExtras` has already stamped
 export function prepareDestructureUnion({
-  meta, keyNode, computed, scope, adapter, path, resolvePure = null, containerWalkObjects = null,
+  meta,
+  keyNode,
+  computed,
+  scope,
+  adapter,
+  path,
+  resolvePure = null,
+  containerWalkObjects = null,
 }) {
   // a computed key with no single dominating name - a BRANCHING literal (`const { [cond ? "flat" :
   // "at"]: m } = arr`), or a REASSIGNED alias whose only value sits in a pattern slot default - builds
@@ -2029,8 +2154,11 @@ export function prepareDestructureUnion({
     : nestedHost ? resolveNestedReceiverNode(path, { adapter, allowInitCarriedEffects: true }) : null;
   if (nestedHost && !hostInitNode && !meta.object && (!meta.key || hasStaticDefinitionKey(meta.key))) {
     const walked = destructureHostThroughWrappers(path.parentPath, adapter, true);
-    const root = walked?.host && destructureReceiverNode(walked.host, walked.hostPatternPath?.node,
-      adapter.isMutatedStaticSlot ?? adapter.isMutatedStatic);
+    const root = walked?.host && destructureReceiverNode(
+      walked.host,
+      walked.hostPatternPath?.node,
+      adapter.isMutatedStaticSlot ?? adapter.isMutatedStatic,
+    );
     if (root && walked.hops?.length) {
       const slot = walked.hops.reduce((base, hop) => memberFromKeyName(base, hop.key ?? String(hop.index)), root);
       const candidates = CENSUS_STATIC_RECEIVERS.get(rootProgramOf(path))?.(slot, true);
@@ -2046,9 +2174,15 @@ export function prepareDestructureUnion({
   if (host?.type === 'AssignmentPattern') {
     const desc = resolveFallbackReceiver(hostPath.parentPath, host, adapter?.isMutatedStaticSlot ?? adapter?.isMutatedStatic);
     hostInitNode = chooseFallbackReceiverNode({
-      argNode: desc?.rhsNode, defaultNode: host.right, objectPattern: path.parentPath?.node,
-      scope, adapter, path, resolvePure,
-      argScope: desc?.callPath?.scope ?? scope, argPath: desc?.callPath ?? path,
+      argNode: desc?.rhsNode,
+      defaultNode: host.right,
+      objectPattern: path.parentPath?.node,
+      scope,
+      adapter,
+      path,
+      resolvePure,
+      argScope: desc?.callPath?.scope ?? scope,
+      argPath: desc?.callPath ?? path,
     });
     // a winning call-arg's reachables resolve at the call site (same shadow hazard as the
     // primary meta's resolution)
@@ -2101,7 +2235,9 @@ export function prepareDestructureUnion({
     computedKeyNode,
     primaryObject,
     primaryKey: meta.key,
-    scope: unionScope, adapter, path: unionPath,
+    scope: unionScope,
+    adapter,
+    path: unionPath,
     containerWalkObjects,
   };
   // mirror the member funnel's instance-free verdict (this funnel bypasses the attach choke)
@@ -2240,7 +2376,10 @@ export function findSynthSwapReceiverPath(wrapperPath, objectPattern, adapter, r
     && unwrapSafeSequenceTailPath(decidedRunningOperandPath(unwrapSafeSequenceTailPath(rawArgument), adapter));
   if (!defaultPath) {
     return argument && isExpandedClassifiableReceiver({
-      node: argument.node, scope: argument.scope, path: argument, adapter,
+      node: argument.node,
+      scope: argument.scope,
+      path: argument,
+      adapter,
     }) && findIifeCallSite(fnPath, param, { replacesArgument: true }) ? argument : null;
   }
   if (argument && chooseFallbackReceiverNode({
@@ -2493,8 +2632,11 @@ export function parameterDefaultStaticFallback(propPath, meta, inject) {
       && !paramListReadsName(pattern.node.properties.slice(1), propPath.node.value.name)
     || fn.node.params.some(slot => patternBindsName(slot, 'arguments'))) return null;
   const args = identifier('arguments');
-  const supplied = logicalExpression('&&', memberFromKeyName(args, 'length'),
-    binaryExpression('!==', memberFromKeyName(identifier('arguments'), '0'), voidZero()));
+  const supplied = logicalExpression(
+    '&&',
+    memberFromKeyName(args, 'length'),
+    binaryExpression('!==', memberFromKeyName(identifier('arguments'), '0'), voidZero()),
+  );
   return conditionalExpression(supplied, voidZero(), identifier(inject()));
 }
 
@@ -2518,8 +2660,12 @@ export function qualifiesForParamBodyExtract({ propPath, localId, receiverCaptur
   if (!receiverCapture && patternParentType === 'AssignmentPattern'
     && top.node !== propPath.parentPath.parentPath.node) return null;
   const site = !receiverCapture && top.node.type === 'AssignmentPattern' ? findIifeCallSite(fnPath, top.node) : null;
-  if (site && argumentOverridesSlot(site.callPath.node.arguments ?? [], site.paramIndex,
-    () => !!site.callPath.scope?.getBinding?.('undefined'), adapter?.isMutatedStaticSlot ?? adapter?.isMutatedStatic)) {
+  if (site && argumentOverridesSlot(
+    site.callPath.node.arguments ?? [],
+    site.paramIndex,
+    () => !!site.callPath.scope?.getBinding?.('undefined'),
+    adapter?.isMutatedStaticSlot ?? adapter?.isMutatedStatic,
+  )) {
     const argument = findIifeArgPath(fnPath, top.node, adapter?.isMutatedStaticSlot ?? adapter?.isMutatedStatic, false);
     if (!argument || !adapter || !resolvePure || chooseFallbackReceiverNode({
       argNode: argument.node,
@@ -2548,7 +2694,12 @@ const parameterExtractionBarriers = createInstanceNodeCache();
 // defaults and a simple rest binding may initialize first, unless a parameter observes them.
 // eslint-disable-next-line max-statements -- nested pattern admission shares the parameter timing and binding proof
 export function planParameterInstanceExtraction({
-  propPath, adapter, resolvePure, isDisabledProp, parameterCallSites = null, isClaimedProp = null,
+  propPath,
+  adapter,
+  resolvePure,
+  isDisabledProp,
+  parameterCallSites = null,
+  isClaimedProp = null,
 }) {
   const patternPath = destructureHostThroughWrappers(propPath.parentPath, adapter, true)?.hostPatternPath;
   if (!isDestructurePattern(patternPath?.node)) return null;
@@ -2595,7 +2746,12 @@ export function planParameterInstanceExtraction({
     for (const prop of pattern.get('properties')) {
       if (!isPropertyNode(prop.node)) return null;
       const key = resolveStringKey({
-        node: prop.node.key, computed: prop.node.computed, scope: prop.scope, adapter, path: prop.get('key'), bailOnSideEffectKey: true,
+        node: prop.node.key,
+        computed: prop.node.computed,
+        scope: prop.scope,
+        adapter,
+        path: prop.get('key'),
+        bailOnSideEffectKey: true,
       });
       if (key === null) return null;
       keys.set(prop, key);
@@ -2617,14 +2773,21 @@ export function planParameterInstanceExtraction({
         // whole parameter to the body and leave that hop reading a native method.
         const sourceMeta = buildDestructureLeafMeta({
           descriptor: classifyDestructureLeafHost({ objectPattern: prop.parentPath }),
-          key: keys.get(prop), adapter, resolvePure, parameterCallSites,
+          key: keys.get(prop),
+          adapter,
+          resolvePure,
+          parameterCallSites,
         });
         if (sourceMeta && resolvePure(sourceMeta, prop)?.kind === 'static') return null;
         patterns.push(target);
       } else return null;
     }
     if (!patternComputedKeysSynthSafe({
-      objectPatternNode: pattern.node, scope: pattern.scope, adapter, path: pattern, distinctReads: true,
+      objectPatternNode: pattern.node,
+      scope: pattern.scope,
+      adapter,
+      path: pattern,
+      distinctReads: true,
     })) return null;
   }
   // A delayed property read crosses later parameter bindings too. A parameter closure
@@ -2661,9 +2824,19 @@ export function planParameterInstanceExtraction({
           const sourceIndex = fn.params.findIndex(param => pathContainedBy(witness, param));
           if (sourceIndex === -1) return null;
           parameterExtractionBarriers.set(adapter, patternPath.node, {
-            fn, fnScope: fnPath.scope, root: rootPath.node, paramIndex, path: witness, node: target,
-            declaration: read.node, declarationPath: read, name, index, moved,
-            sourceIndex, sourceRoot: fn.params[sourceIndex],
+            fn,
+            fnScope: fnPath.scope,
+            root: rootPath.node,
+            paramIndex,
+            path: witness,
+            node: target,
+            declaration: read.node,
+            declarationPath: read,
+            name,
+            index,
+            moved,
+            sourceIndex,
+            sourceRoot: fn.params[sourceIndex],
           });
           return null;
         }
@@ -2689,7 +2862,10 @@ export function planParameterInstanceExtraction({
       }
       const sourceMeta = buildDestructureLeafMeta({
         descriptor: classifyDestructureLeafHost({ objectPattern: prop.parentPath }),
-        key: keys.get(prop), adapter, resolvePure, parameterCallSites,
+        key: keys.get(prop),
+        adapter,
+        resolvePure,
+        parameterCallSites,
       });
       const sourceKind = sourceMeta && resolveBuiltIn(sourceMeta)?.kind;
       // A static/global arm needs its existing mirror or identity guard, not a generic instance read.
@@ -2711,8 +2887,14 @@ export function planParameterInstanceExtraction({
       && isSloppyAtPath(fnPath) && referencesArgumentsObject(fn);
     if (paddingRequired && (fn.kind === 'set' || fnPath.parentPath?.node.kind === 'set')) return null;
     return {
-      fnPath, rootPath, pattern: patternPath.node, root: rootPath.node, keys,
-      claimedProperties, bindingProperties: properties, paddingRequired,
+      fnPath,
+      rootPath,
+      pattern: patternPath.node,
+      root: rootPath.node,
+      keys,
+      claimedProperties,
+      bindingProperties: properties,
+      paddingRequired,
     };
   });
 }
@@ -2724,8 +2906,11 @@ export function planParameterInstanceExtraction({
 // exactly the receivers this resolves, and each render spells what it returns. The same
 // handoff serves an instance dispatch whose receiver is a proven static value. A dispatch
 // may pass a quiet view for resolution while its source still owns the optional/throw proof.
-export function instanceSynthReceiverPure(receiverNode, { adapter, scope, path, resolvePure, injectorState = null },
-  guardSource = receiverNode) {
+export function instanceSynthReceiverPure(
+  receiverNode,
+  { adapter, scope, path, resolvePure, injectorState = null },
+  guardSource = receiverNode,
+) {
   if (receiverNode?.type !== 'Identifier') {
     const aliasCtx = { adapter, scope, path };
     // a whole swap cannot replay a read's effects or its live short-circuit / sealed throw here.
@@ -2852,7 +3037,14 @@ export function instanceSynthSpellsReceiver(node) {
 // selection) spelling a pattern key as its own property hands that property to the read
 // (`{ at } = { at: [1] }`), never a method its prototype carries: there is nothing to dispatch
 export function paramDefaultInstanceSynthAllowed({
-  objectPatternNode, receiverNode, scope, adapter, path, resolvePure, whole = true, memoized = false,
+  objectPatternNode,
+  receiverNode,
+  scope,
+  adapter,
+  path,
+  resolvePure,
+  whole = true,
+  memoized = false,
 }) {
   if (!receiverNode || !objectPatternNode?.properties?.length) return false;
   function running(node) {
@@ -2919,7 +3111,14 @@ export function paramDefaultInstanceSynthAllowed({
     // the parts are peeled the way every other receiver question peels: one parser keeps the source
     // parens as nodes and the other strips them, and an unpeeled arm answered no on that alone
     return parts.every(part => paramDefaultInstanceSynthAllowed({
-      objectPatternNode, receiverNode: unwrapRuntimeExpr(part), scope, adapter, path, resolvePure, whole: false, memoized,
+      objectPatternNode,
+      receiverNode: unwrapRuntimeExpr(part),
+      scope,
+      adapter,
+      path,
+      resolvePure,
+      whole: false,
+      memoized,
     }));
   }
   // An invocation or effectful literal runs once: either one slot spells it, or the
@@ -3200,7 +3399,10 @@ function slotHopsDropNav(propPath, isOwnAlias, ctx) {
 // prototype or not, and its dispatch performs the read its key names however the key spells the
 // symbol: there the hops dropping with the slot are the whole first answer
 export function dispatchMayReadNav(leafPath, nav, {
-  isOwnAlias = null, adapter = null, allowOptionalHops = false, symbolLeaf = false,
+  isOwnAlias = null,
+  adapter = null,
+  allowOptionalHops = false,
+  symbolLeaf = false,
 } = {}) {
   const ctx = { scope: leafPath.scope, adapter, path: leafPath };
   return (symbolLeaf ? leafPath?.parentPath?.node?.type === 'ObjectPattern' && slotHopsDropNav(leafPath, isOwnAlias, ctx)
@@ -3290,7 +3492,11 @@ export function staticHopPure({ ctorName, key, resolvePure }) {
 export function instanceHopDispatch({ ctorName, key, resolvePure }) {
   if (typeof key != 'string' || !isStaticPlacement(ctorName)) return null;
   const pure = resolvePure({
-    kind: 'property', object: ctorName, key, placement: 'static', receiverHint: staticReceiverHint('static', ctorName),
+    kind: 'property',
+    object: ctorName,
+    key,
+    placement: 'static',
+    receiverHint: staticReceiverHint('static', ctorName),
   });
   return pure?.kind === 'instance' ? pure : null;
 }
@@ -3370,8 +3576,11 @@ function provenRealmCall(node, ctx, options = {}) {
 // return (the member-chain fold's own strictness); `definedBy` is a pure resolver the call's VALUE
 // must be defined under (`callValueCanBeUndefined`, the same fold's question). null for every
 // other call - a spelled root the callers keep as the opaque root it always was
-export function provenRealmCallName(node, { scope, adapter, path },
-  { allowEffects = false, rejectConditional = false, definedBy = null } = {}) {
+export function provenRealmCallName(
+  node,
+  { scope, adapter, path },
+  { allowEffects = false, rejectConditional = false, definedBy = null } = {},
+) {
   const ctx = { scope, adapter, path };
   // an `await` costs a TICK, and a tick is observable: the awaited spelling answers only where the
   // caller accepts effects, so it rides AHEAD of the value instead of being dropped with it
@@ -3464,7 +3673,11 @@ export function resolveNestedReceiverChain(leafPath, {
       const key = consumableHopSlotName(owner.node, adapter ? { scope: owner.scope ?? leafPattern.scope, adapter, path: owner } : null);
       // Without scope, only a spelled string can have resolved; symbol labels need a scoped fold.
       if (typeof key !== 'string' || adapter && owner.node.computed && symbolSourcedFoldedKey({
-        key, keyNode: owner.node.key, scope: owner.scope ?? leafPattern.scope, adapter, path: owner,
+        key,
+        keyNode: owner.node.key,
+        scope: owner.scope ?? leafPattern.scope,
+        adapter,
+        path: owner,
       })) return null;
       keys.unshift(key);
       climbed.push({ pattern: pattern.node, prop: owner.node });
@@ -3540,7 +3753,13 @@ export function resolveNestedReceiverChain(leafPath, {
         };
       }
       return {
-        root, keys, slotDefault, leafPattern, declarator: owner, rootSpelling: rootMemoized || root === rawRoot ? init : root, climbed,
+        root,
+        keys,
+        slotDefault,
+        leafPattern,
+        declarator: owner,
+        rootSpelling: rootMemoized || root === rawRoot ? init : root,
+        climbed,
       };
     }
     // an ARRAY WRAPPER over a literal init is a PAIRING, not a hop: the element the pattern matches
@@ -3571,8 +3790,10 @@ export function resolveNestedReceiverChain(leafPath, {
           continue;
         }
         if ((levelType === 'ObjectProperty' || levelType === 'Property') && level.node.value === child.node) {
-          const stepKey = consumableHopSlotName(level.node,
-            adapter ? { scope: level.scope ?? leafPattern.scope, adapter, path: level } : null);
+          const stepKey = consumableHopSlotName(
+            level.node,
+            adapter ? { scope: level.scope ?? leafPattern.scope, adapter, path: level } : null,
+          );
           if (typeof stepKey !== 'string') return null;
           slots.unshift({ key: stepKey });
           child = level.parentPath;
@@ -3747,8 +3968,10 @@ export function typedNavClaimShape(leafPath, {
   // anchor re-homes the residual and leaves the leaf raw unless the dispatch takes it
   // (`({ Promise: { name } } = globalThis)` -> `name = _nameMaybeFunction(_Promise)`). the root is
   // asked with the hops: off the user's own object the chain is a user nav whatever its keys spell
-  if (!allowSurfaceBase && isBuiltInSurfaceNav(keys.reduce((base, key) => memberFromKeyName(base, key), root),
-    adapter ? { ctx: { scope: leafPath.scope, adapter, path: leafPath } } : undefined)) return null;
+  if (!allowSurfaceBase && isBuiltInSurfaceNav(
+    keys.reduce((base, key) => memberFromKeyName(base, key), root),
+    adapter ? { ctx: { scope: leafPath.scope, adapter, path: leafPath } } : undefined,
+  )) return null;
   return walk;
 }
 
@@ -3906,8 +4129,13 @@ export function resolvePositionalElementSlot(leafPath, adapter = null, captureSt
     const ownerType = owner?.node?.type;
     if (ownerType === 'ObjectProperty' || ownerType === 'Property') {
       const key = adapter && owner.node.computed ? sharedResolveKey({
-        node: owner.node.key, computed: true, scope: owner.scope ?? leafPath.scope, adapter, path: owner,
-        keepsKeyNode: true, requireInitialized: true,
+        node: owner.node.key,
+        computed: true,
+        scope: owner.scope ?? leafPath.scope,
+        adapter,
+        path: owner,
+        keepsKeyNode: true,
+        requireInitialized: true,
       }) : consumableHopSlotName(owner.node);
       if (typeof key !== 'string') return null;
       // the HOST above may carry a REST, and then nothing prunes: rest gathers what the pattern did
@@ -4013,10 +4241,20 @@ export function resolvePositionalElementSlot(leafPath, adapter = null, captureSt
 // members. Analysis keeps the node projection; a binding must render the recorded plan
 // instead of cloning that projection as though it were a source subtree.
 // eslint-disable-next-line max-statements -- the walk: one arm per slot shape and per caller promise
-export function resolveNestedReceiverNode(leafPath,
-  { allowSeFreeSingleRead = false, allowInitCarriedEffects = false,
-    allowSePeeledFragment = false, allowNavSegments = false, adapter = null, injectorState = null, slot = null,
-    throughNamedDefaults = false, navigation = null } = {}) {
+export function resolveNestedReceiverNode(
+  leafPath,
+  {
+    allowSeFreeSingleRead = false,
+    allowInitCarriedEffects = false,
+    allowSePeeledFragment = false,
+    allowNavSegments = false,
+    adapter = null,
+    injectorState = null,
+    slot = null,
+    throughNamedDefaults = false,
+    navigation = null,
+  } = {},
+) {
   const elidedPrefixes = [];
   // how many of them stand ABOVE the deepest paired slot (the rest are that slot's own)
   let outerPrefixes = 0;
@@ -4058,8 +4296,7 @@ export function resolveNestedReceiverNode(leafPath,
       // number `0` against the string `'0'`, so a pattern and a literal that spell one slot differently
       // failed to pair and the polyfill was lost on a receiver that was fully known. an `adapter`
       // additionally folds a BOUND key here, which is the answer the second leg's climb already gives
-      const segKey = consumableHopSlotName(owner.node,
-        adapter ? { scope: owner.scope ?? leafPath.scope, adapter, path: owner } : null);
+      const segKey = consumableHopSlotName(owner.node, adapter ? { scope: owner.scope ?? leafPath.scope, adapter, path: owner } : null);
       if (segKey === null) return null;
       segs.unshift({ key: segKey, liveDefault });
       pattern = owner.parentPath;
@@ -4255,7 +4492,11 @@ function hostKeepsSiblingBinding(leafPath) {
 // lookup of the names it minted for the namespace, a rewritten tree's root. the nav itself comes back
 // whatever the verdict: a caller that finds no dispatch here still asks what it navigated
 export function resolveNestedNavDispatch(leafPath, {
-  adapter, resolvePure, allowTrailingStatic = false, isOwnAlias = null, carriedInit = false,
+  adapter,
+  resolvePure,
+  allowTrailingStatic = false,
+  isOwnAlias = null,
+  carriedInit = false,
 }) {
   // the dispatch READS the nav instead of the host's own init, so what that init spells stops being
   // read at all. an ARRAY wrapper survives that: its own machinery lifts the elements the pattern
@@ -4278,10 +4519,13 @@ export function resolveNestedNavDispatch(leafPath, {
   // replace the carried self receiver with globalThis and choose a different pure entry.
   const literalSlotPrefix = keepsSibling && hostInit?.type === 'ObjectExpression';
   const carriedSurface = carriedInit && !POSSIBLE_GLOBAL_OBJECTS.has(resolveObjectName({
-    objectNode: peelChainRootValue(hostInit), ...ctx,
+    objectNode: peelChainRootValue(hostInit),
+    ...ctx,
   }));
   const nav = resolveNestedReceiverNode(leafPath, {
-    allowNavSegments: true, allowSePeeledFragment: literalSlotPrefix || carriedSurface, adapter,
+    allowNavSegments: true,
+    allowSePeeledFragment: literalSlotPrefix || carriedSurface,
+    adapter,
   });
   // the surface answer travels as its ROOT and keys as well: a caller that renders through
   // `resolveNestedReceiverBase` needs them to fold the realm root onto its ponyfill, and spelling
@@ -4339,15 +4583,21 @@ export function nestedSlotMemoPlan(leafPath, { adapter = null, injectorState = n
   // globalThis) }`): the walk spells those segments off the slot's value, and the memo carries them as
   // `navKeys` - the dispatch reads `_ref.Array.prototype`, never the slot itself. the sink fills as
   // the walk descends, so a walk that DIED below the slot leaves one that is not the receiver
-  const carried = resolveNestedReceiverNode(leafPath,
-    { adapter, injectorState, allowInitCarriedEffects: true, allowNavSegments: true, allowSePeeledFragment: true, slot });
+  const carried = resolveNestedReceiverNode(
+    leafPath,
+    { adapter, injectorState, allowInitCarriedEffects: true, allowNavSegments: true, allowSePeeledFragment: true, slot },
+  );
   if (!carried || !slot.node || !slot.prop) return null;
   // ... a slot an earlier leaf's memo already WROTE (`w: _ref = (hit(), globalThis)`) names its value
   // through that write: the walk peels the assignment, and the same write serves this leaf too
   const slotTail = unwrapRuntimeExpr(slot.node);
   const writtenTail = slotTail?.type === 'AssignmentExpression' ? unwrapRuntimeExpr(slotTail.right) : null;
-  const slotValues = new Set([slot.node, slotTail, peelNestedSequenceExpressions(slotTail).tail,
-    ...writtenTail ? [writtenTail, peelNestedSequenceExpressions(writtenTail).tail] : []]);
+  const slotValues = new Set([
+    slot.node,
+    slotTail,
+    peelNestedSequenceExpressions(slotTail).tail,
+    ...writtenTail ? [writtenTail, peelNestedSequenceExpressions(writtenTail).tail] : [],
+  ]);
   const navKeys = [];
   let cur = carried;
   while (!slotValues.has(cur) && cur?.type === 'MemberExpression' && !cur.computed && cur.property?.type === 'Identifier') {
@@ -4408,7 +4658,11 @@ function literalHoldsClass(node) {
 // whole-init memo. `staticMemo` prevents that value from carrying a constructor alias.
 export function resolveDestructureReceiverPlan(leafPath, {
   allowSeFreeSingleRead = false,
-  adapter = null, injectorState = null, resolvePureGlobal = null, patternSize = null, memoizedName = null,
+  adapter = null,
+  injectorState = null,
+  resolvePureGlobal = null,
+  patternSize = null,
+  memoizedName = null,
 } = {}) {
   const patternPath = leafPath.parentPath;
   const host = patternPath?.parentPath;
@@ -4428,9 +4682,15 @@ export function resolveDestructureReceiverPlan(leafPath, {
     const navigation = {};
     const soleNav = allowSeFreeSingleRead && !hostKeepsSiblingBinding(leafPath)
       && hostInit?.type === 'ObjectExpression' && !objectLiteralHoldsObservable(hostInit, null, {
-        scope: leafPath.scope, adapter, path: leafPath,
+        scope: leafPath.scope,
+        adapter,
+        path: leafPath,
       }) ? resolveNestedReceiverNode(leafPath, {
-        allowSeFreeSingleRead: true, allowNavSegments: true, adapter, injectorState, navigation,
+        allowSeFreeSingleRead: true,
+        allowNavSegments: true,
+        adapter,
+        injectorState,
+        navigation,
       }) : null;
     if (soleNav) return { channel: 'resolved', node: soleNav, navigation: navigation.node ? navigation : null };
     // ... and an object slot the plain walk cannot spell twice - an effectful value, or a RELAXED
@@ -4459,7 +4719,10 @@ export function resolveDestructureReceiverPlan(leafPath, {
     node: peelProxyGlobalObject(
       objectNode,
       adapter.isMutatedStaticSlot ?? adapter.isMutatedStatic,
-    ), scope: leafPath.scope, adapter, path: leafPath,
+    ),
+    scope: leafPath.scope,
+    adapter,
+    path: leafPath,
   });
   // a SLOT-mutated ctor member (`globalThis.Map = Shim`) keeps the RAW member as the synth
   // receiver: `globalProxyMemberName` already returns null for a mutated leaf or hop, so a
@@ -4847,9 +5110,15 @@ function walkAlternativesIntoSink({ hop, walk, values, walkPath = walk.walkPath,
     }
     const { literal } = levelLiteralThroughIife(installedWriteValue(slotHop.node));
     const resolved = walkStaticReceiverAlternative({
-      ...slotHop, node: literal, seen: walkPath === walk.walkPath ? slotHop.seen : null,
+      ...slotHop,
+      node: literal,
+      seen: walkPath === walk.walkPath ? slotHop.seen : null,
     }, {
-      ...walk, walkPath, depth: walk.depth + 1, containerPath, privateKey: walkPath === walk.walkPath && walk.privateKey,
+      ...walk,
+      walkPath,
+      depth: walk.depth + 1,
+      containerPath,
+      privateKey: walkPath === walk.walkPath && walk.privateKey,
     });
     if (resolved && !walk.unionSink.includes(resolved)) walk.unionSink.push(resolved);
   }
@@ -4915,8 +5184,7 @@ function agreedBranchArmName({ hop, walk }, arms, candidatesOnly = false) {
   let partial = candidatesOnly;
   for (const arm of arms) {
     const { literal } = levelLiteralThroughIife(arm, hop.ctx);
-    const resolved = walkStaticReceiverAlternative({ ...hop, node: literal },
-      { ...walk, depth: walk.depth + 1, unionSink: null });
+    const resolved = walkStaticReceiverAlternative({ ...hop, node: literal }, { ...walk, depth: walk.depth + 1, unionSink: null });
     if (!resolved && walk.selectionSink && !isUndefinedNode(literal) && !isNullLiteralNode(literal)) {
       partial = true;
       continue;
@@ -5034,7 +5302,11 @@ function walksToArrayLevel({ receiverNode, walkPath, scope, adapter, path, usage
 export function discardRescueNodesWithReads({ node, scope, adapter, path }) {
   if (readRunsAccessor({ node, scope, adapter, path })) return [node];
   const decided = decidedFallbackRescueNodes({
-    node, scope, adapter, path, rescue: element => discardRescueNodesWithReads({ node: element, scope, adapter, path }),
+    node,
+    scope,
+    adapter,
+    path,
+    rescue: element => discardRescueNodesWithReads({ node: element, scope, adapter, path }),
   });
   if (decided) return decided;
   const { prefix, tail } = peelNestedSequenceExpressions(node);
@@ -5075,7 +5347,11 @@ function decidedFallbackRescueNodes({ node, scope, adapter, path, rescue }) {
 // meta's own harvest does
 export function erasedReceiverRescueNodes({ node, scope, adapter, path }) {
   return decidedFallbackRescueNodes({
-    node, scope, adapter, path, rescue: element => discardRescueNodes({ node: element, scope, adapter, path }),
+    node,
+    scope,
+    adapter,
+    path,
+    rescue: element => discardRescueNodes({ node: element, scope, adapter, path }),
   }) ?? discardRescueNodes({ node, scope, adapter, path });
 }
 
@@ -5156,8 +5432,11 @@ export function destructureResidualFirst(reads, {
 } = {}) {
   return keyFirst || reads.some(read => read.captureInResidual || read.defaultAfterResidual || read.sentinel && read.seKey)
     || (!captured && (initRuns ?? residualInitRunsEffects({ init, scope, adapter, path })))
-    || (anchored && residualPrecedesExtractions(pattern,
-      reads.map(read => read.source ?? read.chain?.at(-1)?.hopProp ?? read.prop), sourceProps));
+    || (anchored && residualPrecedesExtractions(
+      pattern,
+      reads.map(read => read.source ?? read.chain?.at(-1)?.hopProp ?? read.prop),
+      sourceProps,
+    ));
 }
 
 // Does every surviving residual property precede the extraction group in source order?
@@ -5274,7 +5553,8 @@ export function staticContainerReceiverName({
   // (`(eff(), { h: { g: globalThis } }).h.g.Symbol` resolved to nothing at all) - at the node itself
   // too, so a receiver read the tail performs answers for the whole node (`(eff(), K.g)`)
   const { root: chainRoot, keys, privateKey, brandCheck } = containerReadChain(
-    peelSequenceTail(unwrapTransparentSeq(node), { step: unwrapTransparentSeq }), { scope, adapter, path },
+    peelSequenceTail(unwrapTransparentSeq(node), { step: unwrapTransparentSeq }),
+    { scope, adapter, path },
   );
   if (keys.includes(null) || brandCheck && !unionSink && !adapter.keepsReads) return null;
   const spelled = peelSequenceTail(unwrapTransparentSeq(chainRoot), { step: unwrapTransparentSeq });
@@ -5323,8 +5603,15 @@ export function staticContainerReceiverName({
     const sites = adapter.parameterCallSites?.(parameter, { staticIsMutated: adapter.isMutatedStatic });
     const nonStatic = { nonStatic: true };
     const source = sites?.length ? parameterStaticSource(sites, null, (value, { callPath }) => {
-      const object = walkStaticReceiverChain({ receiverNode: value, walkPath: [], usageNode: value,
-        scope: callPath.scope, adapter, path: callPath, reportNonStatic: true });
+      const object = walkStaticReceiverChain({
+        receiverNode: value,
+        walkPath: [],
+        usageNode: value,
+        scope: callPath.scope,
+        adapter,
+        path: callPath,
+        reportNonStatic: true,
+      });
       return object === false ? nonStatic : object && isKnownGlobalName(object) ? object : null;
     }, adapter.method === 'usage-pure' ? adapter.isOptedOut : null) : null;
     cache.set(parameter.node, source);
@@ -5345,7 +5632,10 @@ export function staticContainerReceiverName({
     && !getFallbackBranchSlots(peelFallbackReceiver(aliasInit, adapter.isMutatedStaticSlot ?? adapter.isMutatedStatic))) {
     if (!isReassignedBeyondDeclarator(binding)) return null;
     const reaching = reachingReassignmentValueNode({
-      binding, usagePath: path, usageNode: node, ctx: { scope, adapter, path, resolveKey: sharedResolveKey },
+      binding,
+      usagePath: path,
+      usageNode: node,
+      ctx: { scope, adapter, path, resolveKey: sharedResolveKey },
       requireSingleObservation: adapter.method === 'usage-pure',
     });
     const trusted = reaching ? null : trustedIdentifierAliasWrite({ scope, name: root.name, adapter, path, readNode: node });
@@ -5501,8 +5791,14 @@ function foldNavIntoWalk({ hop, walk }, node) {
   };
   if (containerName && adapter.method === 'usage-pure'
     && adapter.isWrittenContainerSlot?.(
-      containerName, [...containerPath, ...walkPath], containerNode, hop.ctx.path, walk.slotReadNode,
-      null, false, !containerPath.length && walk.privateKey,
+      containerName,
+      [...containerPath, ...walkPath],
+      containerNode,
+      hop.ctx.path,
+      walk.slotReadNode,
+      null,
+      false,
+      !containerPath.length && walk.privateKey,
     )) return null;
   return walkStaticReceiverStep({ ...hop, node: fold.root, seen: new Set() }, {
     ...rerooted,
@@ -5522,7 +5818,8 @@ function foldNavIntoWalk({ hop, walk }, node) {
 // yields no container
 function yieldedContainerStep(hop, allowUninitializedCallee = false) {
   const yielded = pairedYieldedContainer(hop, {
-    rejectConditional: hop.ctx.adapter.method !== 'usage-global', allowUninitializedCallee,
+    rejectConditional: hop.ctx.adapter.method !== 'usage-global',
+    allowUninitializedCallee,
   });
   return yielded ? {
     node: yielded.literal,
@@ -5739,13 +6036,17 @@ function walkStaticReceiverStep(hop, {
     // down the pattern slot the name takes off it, as the hop below reads the element itself
     const elementPath = unionSink && destructureLeafWalkPath({ binding, name: current.name, scope: currentScope, adapter, walkPath });
     if (elementPath) walkAlternativesIntoSink({
-      ...standing(), values: forOfHeadIterableElements(bindingDeclarationPath(binding)) ?? [], walkPath: elementPath,
+      ...standing(),
+      values: forOfHeadIterableElements(bindingDeclarationPath(binding)) ?? [],
+      walkPath: elementPath,
     });
     // ... and so is a default the pattern spells on the name's way down: it holds the value wherever
     // the slot comes up undefined
     const declaredId = binding.path?.node?.id ?? binding.node?.id;
     if (unionSink && adapter.method === 'usage-global' && isDestructurePattern(declaredId)) walkAlternativesIntoSink({
-      ...standing(), values: patternSlotValues(declaredId, null, current.name), walkPath,
+      ...standing(),
+      values: patternSlotValues(declaredId, null, current.name),
+      walkPath,
     });
     const blocked = blockedContainerHop({ ...standing(), binding, name: current.name });
     if (blocked !== CLEAR_HOP) {
@@ -5764,7 +6065,11 @@ function walkStaticReceiverStep(hop, {
     // and judging the dead declarator's branch up there bailed a read the plan lane resolves - the
     // order `followConstIdentifierInit` already keeps for the same pair of questions
     if (adapter.method === 'usage-pure' && !initializerReachesRead({
-      adapter, binding, declaratorNode: binding.path?.node ?? binding.node, usagePath: path, usageNode: readNode,
+      adapter,
+      binding,
+      declaratorNode: binding.path?.node ?? binding.node,
+      usagePath: path,
+      usageNode: readNode,
     })) return null;
     collectReassignedHopUnion({ ...standing(), binding, name: current.name });
     // A dominating write to an own data slot names the receiver. Pure can substitute a native
@@ -5772,11 +6077,17 @@ function walkStaticReceiverStep(hop, {
     if (!ignoreWrittenSlots && walkPath.length
       && adapter.isWrittenContainerSlot?.(current.name, walkPath, binding.path?.node ?? binding.node, path, slotReadNode)) {
       const pure = adapter.method === 'usage-pure';
-      const replacementName = adapter.containerSlotWriteDominatesUsage?.(walkPath, binding.path?.node ?? binding.node, path,
-        slotReadNode, writtenStaticOwnerName, unionSink && (names => {
+      const replacementName = adapter.containerSlotWriteDominatesUsage?.(
+        walkPath,
+        binding.path?.node ?? binding.node,
+        path,
+        slotReadNode,
+        writtenStaticOwnerName,
+        unionSink && (names => {
           guardWrittenSlot ||= pure;
           for (const name of pure ? guardableSelectionArms(names, adapter) : names) if (!unionSink.includes(name)) unionSink.push(name);
-        }));
+        }),
+      );
       if (replacementName) {
         if (pure && (resolveLeaf || !guardableSelectionArms([replacementName], adapter).length)) return null;
         if (written) written.name = replacementName;
@@ -5786,13 +6097,20 @@ function walkStaticReceiverStep(hop, {
     // A fresh replacement can kill the literal's candidate without naming a new constructor.
     // The slot is read at its use even when its container identity was captured earlier.
     const replacedAt = !ignoreWrittenSlots
-      ? walkPath.findIndex((key, at) => adapter.containerSlotWriteDominatesUsage?.(walkPath.slice(0, at + 1),
-        binding.path?.node ?? binding.node, path, slotReadNode)) : -1;
+      ? walkPath.findIndex((key, at) => adapter.containerSlotWriteDominatesUsage?.(
+        walkPath.slice(0, at + 1),
+        binding.path?.node ?? binding.node,
+        path,
+        slotReadNode,
+      )) : -1;
     if (replacedAt !== -1) {
       if (unionSink) walkAlternativesIntoSink({
         ...standing(),
-        values: adapter.writtenContainerSlotValues?.(current.name, walkPath.slice(0, replacedAt + 1),
-          binding.path?.node ?? binding.node) ?? [],
+        values: adapter.writtenContainerSlotValues?.(
+          current.name,
+          walkPath.slice(0, replacedAt + 1),
+          binding.path?.node ?? binding.node,
+        ) ?? [],
         walkPath: walkPath.slice(replacedAt + 1),
         written: true,
       });
@@ -5841,7 +6159,12 @@ function collectBranchArmStatics({ hop, walk, branchArms }) {
   }
   const { scope, adapter, path } = hop.ctx;
   for (const branch of flattenFallbackBranches({
-    node: hop.node, key: null, scope, adapter, path, followAliasLeaves: true,
+    node: hop.node,
+    key: null,
+    scope,
+    adapter,
+    path,
+    followAliasLeaves: true,
   })) {
     if (branch.placement === 'static' && !walk.unionSink.includes(branch.object)) {
       walk.unionSink.push(branch.object);
@@ -5895,7 +6218,8 @@ function walkStaticReceiverCallArm(callView, { hop, walk }) {
   // the returned expression is read for its VALUE: an effect prefix in a sequence return runs
   // inside the callee, which every route through this arm keeps calling in place
   return returned ? walkStaticReceiverStep(
-    { ...hop, node: unwrapExpressionChain(returned.node), seen: returned.seen, ctx: returned.ctx }, { ...walk, depth: depth + 1 },
+    { ...hop, node: unwrapExpressionChain(returned.node), seen: returned.seen, ctx: returned.ctx },
+    { ...walk, depth: depth + 1 },
   ) : null;
 }
 
@@ -6047,8 +6371,16 @@ function walkStaticContainerSlot({ hop, walk }) {
   // its own writes feed would lose the patch (`const m = NS.M; m.groupBy = shim` must still route
   // reads through the injected constructor), so it opts out of the slot consult
   const slotWritten = !ignoreWrittenSlots && containerName
-    && adapter.isWrittenContainerSlot?.(containerName, [...containerPath, walkPath[0]], containerNode, path, walk.slotReadNode,
-      null, false, !containerPath.length && walk.privateKey);
+    && adapter.isWrittenContainerSlot?.(
+      containerName,
+      [...containerPath, walkPath[0]],
+      containerNode,
+      path,
+      walk.slotReadNode,
+      null,
+      false,
+      !containerPath.length && walk.privateKey,
+    );
   // usage-global union of the slot's OTHER reaching values, collected beside the primary descent:
   // the values recorded as written to this slot (including unknown-slot writes, which may land
   // anywhere), and - once an in-place mutator repositioned the container - every literal element
@@ -6064,8 +6396,12 @@ function walkStaticContainerSlot({ hop, walk }) {
       for (const element of current.elements) if (canHoldBuiltIn(element)) alternatives.push(element);
     }
     walkAlternativesIntoSink({
-      hop, walk: { ...walk, unionSink: writeSink }, values: alternatives,
-      walkPath: walkPath.slice(1), containerPath: slotPath, written: true,
+      hop,
+      walk: { ...walk, unionSink: writeSink },
+      values: alternatives,
+      walkPath: walkPath.slice(1),
+      containerPath: slotPath,
+      written: true,
     });
   }
   const arraySlot = arrayLiteralSlotValue(current, walkPath[0]);
@@ -6101,14 +6437,20 @@ function walkStaticContainerSlot({ hop, walk }) {
   // setter can ignore the same store, so its paired getter remains a candidate.
   if (subclass?.containerNode && value && !getters.length && CLASS_NODE_TYPES.has(current.type)
     && classStaticCallSlot(current, walkPath[0]) && adapter.containerSlotWriteDominatesUsage?.(
-    [...subclass.containerPath, walkPath[0]], subclass.containerNode, path, subclass.slotReadNode,
+    [...subclass.containerPath, walkPath[0]],
+    subclass.containerNode,
+    path,
+    subclass.slotReadNode,
   )) return null;
   if (getters.length && isMemberAccessNode(value) && adapter.method === 'usage-global') {
     const { root, keys } = memberChainKeys(value, staticMemberKeyName);
     if (root?.type === 'ThisExpression' && !keys.includes(null)) {
       const receiver = walk.getterReceiver ?? { hop, walk };
       return walkStaticReceiverStep({ ...receiver.hop, seen: null }, {
-        ...receiver.walk, depth: depth + 1, walkPath: [...keys, ...walkPath.slice(1)], getterReceiver: null,
+        ...receiver.walk,
+        depth: depth + 1,
+        walkPath: [...keys, ...walkPath.slice(1)],
+        getterReceiver: null,
       });
     }
   }
@@ -6132,14 +6474,20 @@ function walkStaticContainerSlot({ hop, walk }) {
     // A conditional own write leaves the inherited value as a candidate. Its getter
     // still runs on the original receiver, including a subclass override.
     const name = walkStaticReceiverStep({ ...hop, node: prototype, readNode: prototype, seen: null }, {
-      ...walk, depth: depth + 1, getterReceiver: walk.getterReceiver ?? { hop, walk },
+      ...walk,
+      depth: depth + 1,
+      getterReceiver: walk.getterReceiver ?? { hop, walk },
     });
     if (!slotWritten) return name;
     if (name && !unionSink.includes(name)) unionSink.push(name);
   }
   if (unionSink && candidates.length) {
     walkAlternativesIntoSink({
-      hop, walk, values: candidates, walkPath: walkPath.slice(1), containerPath: [...containerPath, walkPath[0]],
+      hop,
+      walk,
+      values: candidates,
+      walkPath: walkPath.slice(1),
+      containerPath: [...containerPath, walkPath[0]],
     });
   }
   const slotHop = value
@@ -6224,7 +6572,9 @@ function rescueSlotAccessor({ hop, walk }) {
 // isn't reachable or any key on the path is unresolvable
 function findShorthandKey(objectPattern, bindingName, scope, adapter) {
   return patternLiteralKeyPath(objectPattern, bindingName, {
-    resolveKey: sharedResolveKey, scope, adapter,
+    resolveKey: sharedResolveKey,
+    scope,
+    adapter,
   });
 }
 
@@ -6423,8 +6773,12 @@ export function destructureRetainsLiteralWrapper({ propPath, kind, adapter, meta
   const ctx = { scope: propPath.scope, adapter, path: propPath };
   if (!destructureSourceIsLiteralWrapper(init, ctx, liveDefault ? null : walked.hostPatternPath.node)) return false;
   if (liveDefault || !meta?.object) return true;
-  return walkStaticReceiverChain({ receiverNode: init, walkPath: hops.map(hop => hop.key ?? String(hop.index)),
-    ...ctx, writtenOnly: true }) !== meta.object;
+  return walkStaticReceiverChain({
+    receiverNode: init,
+    walkPath: hops.map(hop => hop.key ?? String(hop.index)),
+    ...ctx,
+    writtenOnly: true,
+  }) !== meta.object;
 }
 
 // the value an OUTER destructure reads from, for the SE-key gate's "diverging conditional?" check.
@@ -6489,14 +6843,19 @@ function descendArrayWrapperInit(hop, indices, { maybe = false, unionSink = null
       const followed = followConstIdentifierInit({ ...hop, node: cur, readNode, ctx: { ...hop.ctx, scope } }, {
         maybe,
         onReassignedHop: unionSink ? (binding, name, hopAt) => collectReassignedHopUnion({
-          hop: hopAt, binding, name, walk: { walkPath: indices.slice(level), depth: 0, unionSink },
+          hop: hopAt,
+          binding,
+          name,
+          walk: { walkPath: indices.slice(level), depth: 0, unionSink },
         }) : null,
       });
       // Capturing an element preserves its identity, not its contents. A nested pure reader
       // checks its remaining property path before the literal descent forgets the alias.
       if (adapter.method === 'usage-pure' && followed.node !== cur
         && aliasSlotWritten(cur, [...indices.slice(level), ...remainingKeys], adapter, {
-          scope, path: hop.ctx.path, ownerNode: followed.readNode?.type === 'VariableDeclarator' ? followed.readNode : null,
+          scope,
+          path: hop.ctx.path,
+          ownerNode: followed.readNode?.type === 'VariableDeclarator' ? followed.readNode : null,
         })) return null;
       // ... while the usage-global union walks every value the file wrote into this level's slot of
       // the container, beside the literal's own element
@@ -6617,7 +6976,8 @@ function resolveArrayInnerDefaultReceiver(innerDefaultHost, adapter, unionSink =
   const receiverNode = destructureReceiverNode(host, null, adapter?.isMutatedStaticSlot ?? adapter?.isMutatedStatic);
   if (!receiverNode) return null;
   const slotNode = descendArrayWrapperInit(
-    { node: receiverNode, ctx: { scope: host.scope, adapter, path: host, resolveKey: sharedResolveKey } }, indices,
+    { node: receiverNode, ctx: { scope: host.scope, adapter, path: host, resolveKey: sharedResolveKey } },
+    indices,
   )?.node;
   const ctx = { scope: host.scope, adapter, path: host };
   if (unionSink && adapter.method === 'usage-global' && slotNode) {
@@ -6719,7 +7079,15 @@ export function noteRelocation(hostPath, { slotOwner, field, pattern, statement,
   const head = slotOwner[field];
   const reference = head.type === 'VariableDeclaration' ? head.declarations[0].id : head;
   relocationRecords.get(program.node).push({
-    host: hostPath.node, slotOwner, field, head, reference, pattern, shape: patternShape(pattern), statement, body,
+    host: hostPath.node,
+    slotOwner,
+    field,
+    head,
+    reference,
+    pattern,
+    shape: patternShape(pattern),
+    statement,
+    body,
   });
 }
 
@@ -6818,7 +7186,8 @@ function arrayWrapReceiverFromHost({ parent: host, indices }, adapter, unionSink
   // may lean on a spread-shifted MAYBE pair (pure substituting a value the runtime may not hold
   // is the unsafe direction), so the maybe walk is flavor-gated
   const descended = descendArrayWrapperInit(
-    { node: slotNode, ctx: { scope: host.scope, adapter, path: host, resolveKey: sharedResolveKey } }, indices,
+    { node: slotNode, ctx: { scope: host.scope, adapter, path: host, resolveKey: sharedResolveKey } },
+    indices,
     { maybe: adapter?.method === 'usage-global', unionSink },
   );
   if (!descended) return null;
@@ -6842,7 +7211,11 @@ function arrayWrapReceiverFromHost({ parent: host, indices }, adapter, unionSink
     // `resolveObjectName`'s own chain-assignment peel and is rescued WHOLE at emit - bailing it
     // instead would silently lose the polyfill
     const resolved = resolveObjectName({
-      objectNode: leaf, scope: descended.ctx.scope, adapter, path: host, usageNode: descended.readNode ?? host.node,
+      objectNode: leaf,
+      scope: descended.ctx.scope,
+      adapter,
+      path: host,
+      usageNode: descended.readNode ?? host.node,
     });
     return resolved && isKnownStaticGlobal(resolved, adapter) ? resolved : null;
   }
@@ -7080,7 +7453,14 @@ function containerSelectionArms(node, ctx) {
 // `verdictOnly`: the walk answers the arms alone, so it may read a named callee's returned literal and keep a slot
 // foreign to the host - nothing it reaches is rewritten
 function mirrorReceiverNodes({
-  receiverSources, hops, host, adapter, wholeArrayLevels = false, hostPattern = null, hostless = false, verdictOnly = false,
+  receiverSources,
+  hops,
+  host,
+  adapter,
+  wholeArrayLevels = false,
+  hostPattern = null,
+  hostless = false,
+  verdictOnly = false,
   pairContainers = true,
 }) {
   const receiverNodes = [];
@@ -7242,8 +7622,12 @@ function mirrorReceiverNodes({
             // A defined container does not prove that its property is defined.
             // The default of a known realm constructor is dead; a user slot may be missing.
             const slot = walkStaticReceiverChain({
-              receiverNode: node, walkPath: hops.slice(at, armHop + 1).map(level => level.key ?? String(level.index)),
-              scope: localCtx.scope, adapter, path: host, usageNode: node,
+              receiverNode: node,
+              walkPath: hops.slice(at, armHop + 1).map(level => level.key ?? String(level.index)),
+              scope: localCtx.scope,
+              adapter,
+              path: host,
+              usageNode: node,
             });
             if (!slot) {
               arms.add('open');
@@ -7263,7 +7647,11 @@ function mirrorReceiverNodes({
           .some(prop => spelledSlotName(prop) === null)) return false;
         // the claim funnel keeps such a leaf native (`claimUnderSharedHopSlot`); a plan asked anyway declines
         if (match && hopSlotReadElsewhere({
-          levelNode: hop.level, key: hop.key, scope: localCtx.scope, adapter, path: localCtx.path,
+          levelNode: hop.level,
+          key: hop.key,
+          scope: localCtx.scope,
+          adapter,
+          path: localCtx.path,
         })) return false;
         // absent from a literal whose every key is spelled - no spread or computed key could be it
         const absent = !match && literal.properties.every(prop => spelledSlotName(prop) !== null)
@@ -7387,7 +7775,11 @@ function mirrorPlanHost(leafPatternPath, constructorRest = false, flatInstanceDe
       && selfHostAllowed(cur, leafPatternPath)) {
       const paired = ownRelocatedHeadElement(parent) && resolveFallbackReceiver(parent, cur.node, staticIsMutated);
       if (paired?.hostPath) return {
-        host: paired.hostPath, slot: 'right', node: paired.hostPath.node.right, headElements: [paired.rhsNode], relocated: true,
+        host: paired.hostPath,
+        slot: 'right',
+        node: paired.hostPath.node.right,
+        headElements: [paired.rhsNode],
+        relocated: true,
       };
     }
     if (parentType === 'VariableDeclarator' && parent.node.id === cur.node && selfHostAllowed(cur, leafPatternPath)) {
@@ -7442,7 +7834,11 @@ function nearestInnerDefaultArms(leafPatternPath, adapter) {
 // Enumerate callers through the existing closed caller census, and mirror each source independently:
 // the pattern's keys keep their parameter scope, while each receiver resolves at its own call site.
 function parameterArgumentSources(
-  leafPatternPath, adapter, parameterCallSites, includeGuardedSources = false, includeFlatInstance = false,
+  leafPatternPath,
+  adapter,
+  parameterCallSites,
+  includeGuardedSources = false,
+  includeFlatInstance = false,
 ) {
   if (!parameterCallSites) return null;
   const walked = destructureHostThroughWrappers(leafPatternPath, adapter, true);
@@ -7535,7 +7931,13 @@ export function buildParameterArgumentSynthPlan({
   let patternHost = null;
   for (const callSite of argumentSources.sources) {
     const plan = buildNestedParamSynthPlan({
-      leafPatternPath, meta, resolvePure, adapter, callSite, isDisabledProp, retainNativeReads,
+      leafPatternPath,
+      meta,
+      resolvePure,
+      adapter,
+      callSite,
+      isDisabledProp,
+      retainNativeReads,
       multipleSources: argumentSources.sources.length > 1,
     });
     for (const node of plan?.deadDefaults ?? []) if (!deadDefaults.includes(node)) deadDefaults.push(node);
@@ -7575,15 +7977,27 @@ function parameterArgumentStaticMeta(source, { key, adapter, unionSink = null })
   const walked = walkStaticReceiverChain({
     receiverNode: installedWriteValue(source.node),
     walkPath: source.hops.map(hop => hop.key ?? String(hop.index)),
-    scope: source.host.scope, adapter, path: source.host,
-    usageNode: source.node, preservesSelection: true, unionSink,
+    scope: source.host.scope,
+    adapter,
+    path: source.host,
+    usageNode: source.node,
+    preservesSelection: true,
+    unionSink,
   });
   const init = walked || source.hops.length ? null : buildDestructuringInitMeta({
-    initNode: source.node, key, scope: source.host.scope, adapter, path: source.host,
+    initNode: source.node,
+    key,
+    scope: source.host.scope,
+    adapter,
+    path: source.host,
   });
   const object = walked ?? (init?.placement === 'static' ? init.object : null);
   if (object) return adapter.isMutatedStatic?.(object, key) ? null : {
-    kind: 'property', object, key, placement: 'static', receiverHint: staticReceiverHint('static', object),
+    kind: 'property',
+    object,
+    key,
+    placement: 'static',
+    receiverHint: staticReceiverHint('static', object),
   };
   return init?.guardedAliasHint ? init : null;
 }
@@ -7601,7 +8015,11 @@ function parameterArgumentDestructureMeta(objectPattern, { key, adapter, paramet
     if (!selected && unionSink && adapter.method === 'usage-global' && !candidates.length) {
       const ctx = { scope: source.host.scope, adapter, path: source.host };
       const paired = mirrorReceiverNodes({
-        receiverSources: [source.node], hops: source.hops, host: source.host, adapter, verdictOnly: true,
+        receiverSources: [source.node],
+        hops: source.hops,
+        host: source.host,
+        adapter,
+        verdictOnly: true,
       });
       if (paired?.receiverNodes.some(node => {
         const value = unwrapExpressionChain(followConstIdentifierInit({ node, ctx }).node);
@@ -7611,7 +8029,11 @@ function parameterArgumentDestructureMeta(objectPattern, { key, adapter, paramet
     if (candidates?.length) {
       unionSink?.push(...candidates);
       primary ??= {
-        kind: 'property', object: candidates[0], key, placement: 'static', receiverHint: staticReceiverHint('static', candidates[0]),
+        kind: 'property',
+        object: candidates[0],
+        key,
+        placement: 'static',
+        receiverHint: staticReceiverHint('static', candidates[0]),
         parameterArgumentsOnly: true,
       };
     }
@@ -7752,7 +8174,10 @@ function mirrorRootContext({ node: leaf, scope, adapter, path, callSite = null, 
   // the keys descend the receiver walk's call arm to the callee's literal, and the leaf the mirror
   // replaces is the call, kept as the prefix of the literal that stands in for its value
   const yielded = invocationNode(n) && callYieldedLiteral({
-    node: n, readNode: n, seen: new Set(), ctx: { scope, adapter, path },
+    node: n,
+    readNode: n,
+    seen: new Set(),
+    ctx: { scope, adapter, path },
   });
   if (yielded?.literal.type === 'ObjectExpression' || yielded?.literal.type === 'ArrayExpression') {
     // A fresh plain object's own data slots cannot call a getter at binding time.
@@ -7770,8 +8195,12 @@ function mirrorRootContext({ node: leaf, scope, adapter, path, callSite = null, 
   // a bare-constructor root is only trusted because the visited leaf's identification
   // already resolved through this very default (meta gate above)
   // `builtin`: the name resolved to a global constructor - a value that is an object, so truthy
-  if (callSite && resolved) return { kind: 'ctor', name: resolved, builtin: true,
-    nullableArgument: destructureReceiverOwesAThrow(node, { scope, adapter, path }) };
+  if (callSite && resolved) return {
+    kind: 'ctor',
+    name: resolved,
+    builtin: true,
+    nullableArgument: destructureReceiverOwesAThrow(node, { scope, adapter, path }),
+  };
   // `builtin` states that the name is a GLOBAL CONSTRUCTOR - an object, hence truthy - so the
   // resolved name has to BE one. a bare resolution is not that claim: an alias holding an unbacked
   // key off the realm (`const shim = globalThis.shim`) resolves to its own name and is undefined
@@ -7830,7 +8259,10 @@ export function buildNestedParamSynthPlan(options) {
     return resolvePure({ kind: 'global', name });
   }
   const planHost = callSite ?? mirrorPlanHost(leafPatternPath, !!constructorRestIndex({
-    name: meta.object, patternNode: leafPatternPath.node, resolveGlobalPolyfill, isDisabledProp,
+    name: meta.object,
+    patternNode: leafPatternPath.node,
+    resolveGlobalPolyfill,
+    isDisabledProp,
   }), allowFlatInstanceDefault && instanceClaim, adapter.isMutatedStaticSlot ?? adapter.isMutatedStatic);
   // Relocated instances and realm hops still need the complete element mirror.
   // Other ordinary claims belong to the body extraction; fallback claims keep their branches.
@@ -7840,7 +8272,9 @@ export function buildNestedParamSynthPlan(options) {
   // A literal wrapper already keeps its native receiver for ordinary body extraction.
   const retainedHead = instanceClaim && headElements && !planHost.relocated && loopRhsObservesHead(planHost.host.node);
   if (!retainedHead && instanceClaim && headElements?.every(node => destructureSourceIsLiteralWrapper(node, {
-    scope: receiverPath.scope, adapter, path: receiverPath,
+    scope: receiverPath.scope,
+    adapter,
+    path: receiverPath,
   }))) return null;
   // no host spells the slot the leaf's inner default pairs with - a catch parameter binds the
   // thrown value, a function no caller census closes, a head over an iterable the source holds -
@@ -7872,7 +8306,10 @@ export function buildNestedParamSynthPlan(options) {
   const paramPath = walked.host?.node.type === 'AssignmentPattern' ? walked.host : walked.hostPatternPath;
   const instanceIife = instanceClaim && paramPath && findIifeCallSite(paramPath.parentPath, paramPath.node);
   const claimPath = instanceIife && leafPatternPath.get('properties').find(prop => resolveSynthKeys({
-    node: prop.node, scope: prop.scope, adapter, path: prop,
+    node: prop.node,
+    scope: prop.scope,
+    adapter,
+    path: prop,
   }).lookupKey === meta.key);
   // a for-x head hands the mirror one receiver PER ELEMENT of the iterated literal: the same pattern
   // destructures each of them on its own pass, so each is mirrored where it is written and no pass
@@ -7883,7 +8320,13 @@ export function buildNestedParamSynthPlan(options) {
   const wholeArrayLevels = !!headElements || !!callSite
     || (host?.node.type === 'AssignmentPattern' && FUNCTION_LIKE_NODE_TYPES.has(host.parentPath?.node?.type));
   const mirrored = mirrorReceiverNodes({
-    receiverSources, hops: walked.hops, host: host ?? leafPatternPath, adapter, wholeArrayLevels, hostPattern: walked.pattern, hostless,
+    receiverSources,
+    hops: walked.hops,
+    host: host ?? leafPatternPath,
+    adapter,
+    wholeArrayLevels,
+    hostPattern: walked.pattern,
+    hostless,
     pairContainers: instanceClaim || !!callSite && walked.hops?.some(hop => {
       if (!hop.defaultNode) return false;
       const fallback = resolveObjectName({ objectNode: hop.defaultNode, scope: leafPatternPath.scope, adapter, path: leafPatternPath });
@@ -8047,7 +8490,9 @@ export function buildNestedParamSynthPlan(options) {
         : node.operator === '||' ? !!value : value !== null);
       if (leftContext?.kind === 'instance' && takesLeft) ctx = { ...leftContext, selectedReceiver: true };
       else if (!ctx && leftContext?.kind === 'instance' && rightContext?.kind === 'instance') ctx = {
-        kind: 'instance', name: leftContext.name === rightContext.name ? leftContext.name : null, selectedReceiver: true,
+        kind: 'instance',
+        name: leftContext.name === rightContext.name ? leftContext.name : null,
+        selectedReceiver: true,
       };
     }
     if (!ctx && parameterInstance) {
@@ -8067,7 +8512,10 @@ export function buildNestedParamSynthPlan(options) {
         && PRIMITIVE_WRAPPERS[knownBuiltInReturnTypes.globalProperties[value.name]?.type];
       const constructorPath = value?.type === 'NewExpression' ? pathOfNode(receiverPath, value.callee) : null;
       const constructorName = constructorPath && resolveObjectName({
-        objectNode: value.callee, ...source.ctx, path: constructorPath, usageNode: value.callee,
+        objectNode: value.callee,
+        ...source.ctx,
+        path: constructorPath,
+        usageNode: value.callee,
       });
       const constructedFamily = constructorName
         && !isMutatedGlobalSlot(adapter, constructorName, { node: value.callee, path: constructorPath })
@@ -8127,7 +8575,11 @@ export function buildNestedParamSynthPlan(options) {
     // an object level answers too, and a mirror rendered off that level would iterate where the
     // source throws
     if (!walksToArrayLevel({
-      receiverNode: ctx.receiverNode, walkPath: ctx.walkPath, scope: receiverPath.scope, adapter, path: receiverPath,
+      receiverNode: ctx.receiverNode,
+      walkPath: ctx.walkPath,
+      scope: receiverPath.scope,
+      adapter,
+      path: receiverPath,
     })) return null;
     const elements = [];
     for (const [index, element] of patternNode.elements.entries()) {
@@ -8142,7 +8594,11 @@ export function buildNestedParamSynthPlan(options) {
         continue;
       }
       const resolved = walkStaticReceiverChain({
-        receiverNode: ctx.receiverNode, walkPath, scope: receiverPath.scope, adapter, path: receiverPath,
+        receiverNode: ctx.receiverNode,
+        walkPath,
+        scope: receiverPath.scope,
+        adapter,
+        path: receiverPath,
       });
       const childCtx = resolved
         ? isPristineProxyGlobal(adapter, resolved) ? { kind: 'proxy' }
@@ -8230,7 +8686,9 @@ export function buildNestedParamSynthPlan(options) {
         && memberTargetTakesExtraction(prop.value, {
           // A flat mirror keeps the original receiver evaluation. Nested mirrors can
           // erase a constructor hop, so those retain the existing sole-chain proof.
-          inPlace: patternNode === host.node.left, hostPattern: host.node.left, prop,
+          inPlace: patternNode === host.node.left,
+          hostPattern: host.node.left,
+          prop,
         });
       targetWriteSeen ||= !!memberTarget && !memberTargetTakesExtraction(prop.value);
       const earlierDefault = defaultSeen;
@@ -8254,10 +8712,14 @@ export function buildNestedParamSynthPlan(options) {
         if (!symbolName || (symbolPure ? symbolPure.kind !== 'static' : !ctx.nativeHop)) return isPropertyNode(prop)
           ? { kind: 'passthrough', bailed: true, unknownKey: true } : null;
         if (entries.every(entry => entry.symbolName !== symbolName)) {
-          entries.push({ symbolName, symbolKey: symbolPure ?? { native: prop.key }, prop,
+          entries.push({
+            symbolName,
+            symbolKey: symbolPure ?? { native: prop.key },
+            prop,
             ...ctx.kind === 'instance' ? { deferred: !eagerInstance } : {},
             readPure: symbolName === 'iterator' ? SYMBOL_ITERATOR_PURE_RESULT : null,
-            child: { kind: 'passthrough' } });
+            child: { kind: 'passthrough' },
+          });
         }
         continue;
       }
@@ -8310,7 +8772,9 @@ export function buildNestedParamSynthPlan(options) {
             const nativeChild = mirrorPattern(inner, { kind: 'instance', name: null, eagerInstance: false });
             if (nativeChild && treeInjectionMetrics(nativeChild).hasInstance) {
               entries.push({ key, deferred: true, child: {
-                kind: 'receiver', child: nativeChild, liveDefault: prop.value.type === 'AssignmentPattern',
+                kind: 'receiver',
+                child: nativeChild,
+                liveDefault: prop.value.type === 'AssignmentPattern',
               } });
               continue;
             }
@@ -8327,8 +8791,11 @@ export function buildNestedParamSynthPlan(options) {
           const spelled = metrics && (metrics.hasPolyfill || metrics.hasDescendedClaim);
           // The pattern must reach this receiver before any of its bindings can be initialized.
           if (spelled && (nativeHop || metrics.hasDeferred && metrics.passthroughCount > 1)) {
-            entries.push({ key, deferred: patternNode.properties.length > 1,
-              child: { kind: 'receiver', child, liveDefault: prop.value.type === 'AssignmentPattern' } });
+            entries.push({
+              key,
+              deferred: patternNode.properties.length > 1,
+              child: { kind: 'receiver', child, liveDefault: prop.value.type === 'AssignmentPattern' },
+            });
             continue;
           }
           const bailed = !child || metrics.hasBailedSubtree;
@@ -8339,9 +8806,12 @@ export function buildNestedParamSynthPlan(options) {
           // a default on a level the literal fills stands over a defined slot (`levelDefault`): one it spells, or one
           // it hands through as the constructor's ponyfill
           const filled = spelled || !!realm || !bailed && !!resolvePure({ kind: 'global', name: key });
-          entries.push({ key, child: spelled ? child : realm ? { ...realm, kind: 'polyfill' }
-            : { kind: 'passthrough', bailed, readProperties: metrics?.nativeReadProperties },
-          ...filled && prop.value.type === 'AssignmentPattern' ? { levelDefault: prop.value } : {} });
+          entries.push({
+            key,
+            child: spelled ? child : realm ? { ...realm, kind: 'polyfill' }
+              : { kind: 'passthrough', bailed, readProperties: metrics?.nativeReadProperties },
+            ...filled && prop.value.type === 'AssignmentPattern' ? { levelDefault: prop.value } : {},
+          });
         } else {
           // a shorthand / renamed ctor key (`{ Set }`, `{ Set: S }`) renders as a passthrough, but a
           // MISSING-ABLE ctor passthrough INJECTS the pure constructor (`Set` -> `_Set`) - mark it so the
@@ -8365,14 +8835,22 @@ export function buildNestedParamSynthPlan(options) {
         // receiver walk: a proxy-global hop descends as proxy, a leaf constructor descends its statics,
         // a deeper object hop keeps walking, anything unresolvable passes through to the native read
         const resolved = walkStaticReceiverChain({
-          receiverNode: ctx.receiverNode, walkPath: [...ctx.walkPath, key], scope: receiverPath.scope, adapter, path: receiverPath,
+          receiverNode: ctx.receiverNode,
+          walkPath: [...ctx.walkPath, key],
+          scope: receiverPath.scope,
+          adapter,
+          path: receiverPath,
         });
         const childCtx = resolved
           ? isPristineProxyGlobal(adapter, resolved) ? { kind: 'proxy', eagerInstance: eagerNestedInstance }
-            : { kind: 'ctor', name: resolved, receiverNode: ctx.receiverNode,
-              walkPath: [...ctx.walkPath, key], eagerInstance: eagerNestedInstance }
-          : { kind: 'static', receiverNode: ctx.receiverNode,
-            walkPath: [...ctx.walkPath, key], eagerInstance: eagerNestedInstance };
+            : {
+              kind: 'ctor',
+              name: resolved,
+              receiverNode: ctx.receiverNode,
+              walkPath: [...ctx.walkPath, key],
+              eagerInstance: eagerNestedInstance,
+            }
+          : { kind: 'static', receiverNode: ctx.receiverNode, walkPath: [...ctx.walkPath, key], eagerInstance: eagerNestedInstance };
         // ... and an array pattern under the key descends the same way (`{ k: [{ from }] }` off
         // `const w = { k: [Array] }`, off a call yielding it): the static arm of `mirrorPattern`
         // spells its slots, the constructor arm has no array to spell and passes through
@@ -8382,18 +8860,29 @@ export function buildNestedParamSynthPlan(options) {
         if (parameterInstance && key === 'prototype' && inner?.type === 'ObjectPattern'
           && isKnownGlobalName(ctx.name) && !isMutatedGlobalSlot(adapter, ctx.name)) {
           entries.push({ key, child: mirrorPattern(inner, {
-            kind: 'instance', name: ctx.name, eagerInstance: eagerNestedInstance, pristinePrototype: true,
+            kind: 'instance',
+            name: ctx.name,
+            eagerInstance: eagerNestedInstance,
+            pristinePrototype: true,
           }) ?? { kind: 'passthrough' } });
           continue;
         }
         let readMeta = {
-          kind: 'property', object: ctx.name, key, placement: 'static', receiverHint: meta.receiverHint,
+          kind: 'property',
+          object: ctx.name,
+          key,
+          placement: 'static',
+          receiverHint: meta.receiverHint,
         };
         // Mirror planning revisits leaves independently of their original visit. Carry the
         // selected receiver so an imported index keeps the same method in this route too.
         if (ctx.receiverNode) readMeta = importedStaticReadMeta({
-          node: ctx.receiverNode, walkPath: ctx.walkPath, meta: readMeta,
-          scope: receiverPath.scope, adapter, path: receiverPath,
+          node: ctx.receiverNode,
+          walkPath: ctx.walkPath,
+          meta: readMeta,
+          scope: receiverPath.scope,
+          adapter,
+          path: receiverPath,
         });
         const pure = readMeta && resolvePure(readMeta);
         // a non-polyfillable static (`Math.floor`, an always-present ES method) or an instance-method
@@ -8418,8 +8907,11 @@ export function buildNestedParamSynthPlan(options) {
         const slotPattern = pure?.kind === 'static' ? inner : prop.value;
         const slotLeaves = (!pure || pure.kind !== 'instance') && planStaticPatternInstances(
           slotPattern,
-          { resolvePure, assignment: host?.node.type === 'AssignmentExpression',
-            receiverObject: !pure && key === 'prototype' ? ctx.name : undefined },
+          {
+            resolvePure,
+            assignment: host?.node.type === 'AssignmentExpression',
+            receiverObject: !pure && key === 'prototype' ? ctx.name : undefined,
+          },
         );
         // The plain-key descent cannot spell a symbol slot. Reuse the instance mirror
         // for a pristine prototype so its iterator read stays at the source key.
@@ -8432,7 +8924,8 @@ export function buildNestedParamSynthPlan(options) {
             prop,
             hop: !pure,
             entries: slotLeaves.map(({ key: name, pure: dispatch }, index) => ({
-              key: name, child: dispatch ? { ...dispatch, kind: 'instance', prop: slotPattern.properties[index] }
+              key: name,
+              child: dispatch ? { ...dispatch, kind: 'instance', prop: slotPattern.properties[index] }
                 : { kind: 'passthrough', prop: slotPattern.properties[index] },
             })),
           } }
@@ -8454,8 +8947,7 @@ export function buildNestedParamSynthPlan(options) {
               hintName: pure.hintName,
               static: pure.kind === 'static',
               prop: consumable ? prop : null,
-            } },
-        );
+            } });
       }
     }
     // A fresh data slot cannot call user code. Crossing lexical writes of imported values
@@ -8737,7 +9229,9 @@ export function buildNestedParamSynthPlan(options) {
       const selectedReceiverNode = leafContext?.decidedReceiver ? decidedRunningOperand(leaf, receiverCtx) : leaf;
       const liveReceiver = leafContext?.decidedReceiver
         ? followConstIdentifierInit({
-          node: selectedReceiverNode, readNode: selectedReceiverNode, ctx: receiverContext(selectedReceiverNode),
+          node: selectedReceiverNode,
+          readNode: selectedReceiverNode,
+          ctx: receiverContext(selectedReceiverNode),
         })
         : { node: leaf, ctx: receiverCtx };
       // An admitted IIFE receiver can still be nullish. Return that value unchanged so
@@ -8751,8 +9245,7 @@ export function buildNestedParamSynthPlan(options) {
       // replacement literal would erase the pattern's own nullish-receiver rejection.
       // ... which the fallback slot does not reproduce (its doctrine below): the literal is always defined
       const coerceReceiver = canKeepPrefix && !fallbackCall && !preserveNullishReceiver && !preserveFalsyReceiver
-        && destructureReceiverOwesAThrow(leaf,
-          { scope: receiverPath.scope, adapter, path: receiverPath });
+        && destructureReceiverOwesAThrow(leaf, { scope: receiverPath.scope, adapter, path: receiverPath });
       // A getter or throwing alias read stays at the receiver's turn. The read itself
       // supplies the exception; only a possibly nullish value needs pattern coercion.
       const keepPrefix = coerceReceiver || canKeepPrefix && (mayHaveSideEffects(leaf, receiverCtx)
@@ -8801,12 +9294,14 @@ export function buildNestedParamSynthPlan(options) {
       const context = rootContext(ctxNode);
       // Dispatch itself rejects a plain parameter's nullish receiver. A selection or
       // parameter default must first receive that original value to choose its own arm.
-      const tree = mirrorPattern(targetPattern, context && { ...context,
+      const tree = mirrorPattern(targetPattern, context && {
+        ...context,
         receiverRead: { node: leaf, path: receiverContext(leaf).path },
         eagerInstance: !context?.memoized && !preserveFalsyReceiver
           && !(preserveNullishReceiver && (valueSelectingLeaves.has(leaf)
             || !defaultLeaves.has(leaf) && walked.hops.some(hop => hop.pattern === targetPattern && hop.defaultNode)))
-          && instanceReadsCanBeEager(leaf, targetPattern) });
+          && instanceReadsCanBeEager(leaf, targetPattern),
+      });
       // an ALL-passthrough tree (no polyfillable leaf) has nothing to inject - leave it native
       const metrics = tree && treeInjectionMetrics(tree);
       if (!metrics?.hasPolyfill && !(headElements && metrics?.hasInstance)) continue;
@@ -8985,11 +9480,21 @@ export function buildNestedParamSynthPlan(options) {
     if (descriptor.host === 'nested') resolveNestedDestructureReceiver(descriptor.outerProp, adapter, null, { leafPattern: pattern });
   } });
   if (!retainNativeReads) nestedParamSynthPlan.set(planOwner, planKey, {
-    done: true, defaultArm, readProperties,
+    done: true,
+    defaultArm,
+    readProperties,
     ...headElements ? { headLiteralWrapper: headElements.every(node => destructureSourceIsLiteralWrapper(node, receiverCtx)) } : {},
   });
   return {
-    host, slot, targets, claimedProperties, readProperties, staticBindings, defaultArm, deadDefaults, patternHost: walked.hostPatternPath,
+    host,
+    slot,
+    targets,
+    claimedProperties,
+    readProperties,
+    staticBindings,
+    defaultArm,
+    deadDefaults,
+    patternHost: walked.hostPatternPath,
     ...parameterInstance && !callSite ? { claimsAlwaysDefined: false } : {},
   };
 }
@@ -9110,8 +9615,15 @@ export function renderSynthTree(tree, ctx, keyPath = [], receiverState = null) {
     const receiver = renderSynthTree({ kind: 'passthrough' }, ctx, keyPath, receiverState);
     const name = ctx.mintLocalRef();
     const value = renderSynthTree(tree.child, {
-      ...ctx, receiverName: name, receiverIsProxy: false, receiverKeys: null, receiverRead: null,
-      receiverNode: null, receiverPrefix: null, memoActivation: null, passthroughCapture: null,
+      ...ctx,
+      receiverName: name,
+      receiverIsProxy: false,
+      receiverKeys: null,
+      receiverRead: null,
+      receiverNode: null,
+      receiverPrefix: null,
+      memoActivation: null,
+      passthroughCapture: null,
     });
     return renderMemoActivation(conditionalExpression(nullGuardTest(identifier(name)), identifier(name), value), [name], [receiver]);
   }
@@ -9160,8 +9672,11 @@ export function renderSynthTree(tree, ctx, keyPath = [], receiverState = null) {
   return objectExpression(tree.entries.map(({ key, child, symbolKey, readPure, deferred, disabledProp }) => {
     if (!symbolKey) {
       const spelled = synthEntryKey({ lookupKey: key }, { resolvedSpelling: true });
-      const property = (deferred ? objectGetter : objectProperty)(spelled.key,
-        renderSynthTree(child, ctx, [...keyPath, key], receiverState), { computed: spelled.computed });
+      const property = (deferred ? objectGetter : objectProperty)(
+        spelled.key,
+        renderSynthTree(child, ctx, [...keyPath, key], receiverState),
+        { computed: spelled.computed },
+      );
       // The emitter reanchors disabled source lines on the printed property.
       if (disabledProp) {
         property.start = disabledProp.start;
@@ -9261,23 +9776,22 @@ function mirrorReadsDuringConstruction(tree) {
 }
 
 function treeInjectionMetrics(tree) {
-  const m = collectTreeInjectionFlags(tree,
-    {
-      real: false,
-      injecting: false,
-      bailed: false,
-      passthrough: false,
-      passthroughCount: 0,
-      descended: false,
-      instance: false,
-      nonInstance: false,
-      deferred: false,
-      claimedProperties: [],
-      readProperties: [],
-      nativeReadProperties: [],
-      staticBindings: new Map(),
-      levelDefaults: [],
-    });
+  const m = collectTreeInjectionFlags(tree, {
+    real: false,
+    injecting: false,
+    bailed: false,
+    passthrough: false,
+    passthroughCount: 0,
+    descended: false,
+    instance: false,
+    nonInstance: false,
+    deferred: false,
+    claimedProperties: [],
+    readProperties: [],
+    nativeReadProperties: [],
+    staticBindings: new Map(),
+    levelDefaults: [],
+  });
   // A bailed subtree still needs its ordinary host handling, so a constructor passthrough
   // alone cannot own that pattern. Without a bail, the constructor itself earns the mirror.
   return {
@@ -9322,7 +9836,12 @@ function boundStaticContainer({ node: name, scope: nameScope, adapter, path, cla
     if (!isReassignedBeyondDeclarator(binding) || !readsReachedAlias(node, { scope, adapter, path })) break;
     const writeScopes = [];
     const reaching = reachingReassignmentValueNode({
-      binding, usagePath: path, ctx: { scope, adapter, path }, usageNode: node, requireSingleObservation: true, writeScopes,
+      binding,
+      usagePath: path,
+      ctx: { scope, adapter, path },
+      usageNode: node,
+      requireSingleObservation: true,
+      writeScopes,
     });
     const value = reaching && unwrapExpressionChain(peelChainRootValue(reaching));
     if (value?.type !== 'Identifier') {
@@ -9347,7 +9866,10 @@ function boundStaticContainer({ node: name, scope: nameScope, adapter, path, cla
     : calls && invocationNode(init)
       ? callYieldedLiteral({ node: init, readNode: init, seen: new Set(), ctx: declCtx })?.literal.type : null;
   return (held === 'ObjectExpression' || held === 'ArrayExpression') && varInitDominatesUsage({
-    declaratorNode, usagePath: path, usageNode: node, kind: binding.kind,
+    declaratorNode,
+    usagePath: path,
+    usageNode: node,
+    kind: binding.kind,
   }) ? held : null;
 }
 
@@ -9374,8 +9896,7 @@ export function receiverValueNeverNullish(node, { scope, adapter, path }) {
       stored = container.elements[index] ?? null;
     }
   } else if (container?.type === 'ObjectExpression' && key !== null) {
-    const paired = objectLevelPairedProperty(container, key,
-      prop => consumableHopSlotName(prop, { scope, adapter, path }));
+    const paired = objectLevelPairedProperty(container, key, prop => consumableHopSlotName(prop, { scope, adapter, path }));
     const kind = paired?.match.type === 'ObjectMethod' ? paired.match.kind
       : paired?.match.method ? 'method' : paired?.match.kind;
     if (kind !== 'get' && kind !== 'set' && kind !== 'method') stored = paired?.read ?? null;
@@ -9426,8 +9947,18 @@ function selectionValueCanBeFalsy(node, {
   const kept = onLeaf || onDeadRight ? null : answers;
   function walk(branch, selecting, truthySelecting = truthySelects) {
     return selectionValueCanBeFalsy(branch, {
-      rootContext, nullable, headYields, staticIsMutated, onLeaf, wholeValue, onDeadRight, peelIife,
-      selects: selecting, truthySelects: truthySelecting, answers: kept, optedOut,
+      rootContext,
+      nullable,
+      headYields,
+      staticIsMutated,
+      onLeaf,
+      wholeValue,
+      onDeadRight,
+      peelIife,
+      selects: selecting,
+      truthySelects: truthySelecting,
+      answers: kept,
+      optedOut,
     });
   }
   function verdict() {
@@ -9479,7 +10010,13 @@ function selectionValueCanBeFalsy(node, {
 // of a stored nav (`fallbackValueCanBeNullish`). every input of the classification keys the walk's
 // per-node answers (`canonAnswerTable`)
 export function selectionLeftAlwaysTruthy({
-  node, scope, adapter, path, resolvePure = noPureResolution, rescuesReceiverRead = false, throughChainAssign = false,
+  node,
+  scope,
+  adapter,
+  path,
+  resolvePure = noPureResolution,
+  rescuesReceiverRead = false,
+  throughChainAssign = false,
 }) {
   if (adapter?.isOptedOut?.(node)) return false;
   const literal = literalNodeValue(unwrapRuntimeExpr(peelReceiverSequenceTail(node)));
@@ -9493,8 +10030,10 @@ export function selectionLeftAlwaysTruthy({
     nullable: leaf => fallbackValueCanBeNullish(leaf, { scope, adapter, path }, { throughChainAssign })
       || unservedConstructorLeaf(leaf, { scope, adapter, path }, rootContext),
     headYields: leaf => forOfHeadLeftAlwaysYields(leaf, { scope, adapter, path }),
-    answers: canonAnswerTable(selectionLeftAlwaysTruthy,
-      [scope, adapter, canonContextPath(path), resolvePure, rescuesReceiverRead, throughChainAssign]),
+    answers: canonAnswerTable(
+      selectionLeftAlwaysTruthy,
+      [scope, adapter, canonContextPath(path), resolvePure, rescuesReceiverRead, throughChainAssign],
+    ),
   });
 }
 
@@ -9524,7 +10063,10 @@ function selectionLeafOrigin(leaf, ctx) {
       read = { node: value.node, ctx: value.ctx };
     }
     origin = followConstIdentifierInit({
-      node: unwrapRuntimeExpr(peelReceiverSequenceTail(value.node)), readNode: null, seen: value.seen, ctx: value.ctx,
+      node: unwrapRuntimeExpr(peelReceiverSequenceTail(value.node)),
+      readNode: null,
+      seen: value.seen,
+      ctx: value.ctx,
     });
   }
   return null;
@@ -9537,7 +10079,11 @@ function selectionLeafOrigin(leaf, ctx) {
 function containerSlotOrigin(node, ctx) {
   if (!isMemberAccessNode(node)) return null;
   const reached = staticContainerReceiverName({
-    node, scope: ctx.scope, adapter: valueProofAdapter(ctx.adapter), path: ctx.path, resolveLeaf: hop => ({ hop }),
+    node,
+    scope: ctx.scope,
+    adapter: valueProofAdapter(ctx.adapter),
+    path: ctx.path,
+    resolveLeaf: hop => ({ hop }),
   });
   return reached?.hop ? { ...reached.hop, ctx: { ...reached.hop.ctx, adapter: ctx.adapter } } : null;
 }
@@ -9656,7 +10202,11 @@ function decidedFallbackLeftOf(node, ctx) {
   const core = peelTransparentExpr(node);
   if (core?.type !== 'LogicalExpression' || core.operator === '&&') return null;
   const answers = canonAnswerTable(decidedFallbackLeftOf, [
-    ctx.scope, ctx.adapter, canonContextPath(ctx.path), ctx.resolvePure, !!ctx.rescuesReceiverRead,
+    ctx.scope,
+    ctx.adapter,
+    canonContextPath(ctx.path),
+    ctx.resolvePure,
+    !!ctx.rescuesReceiverRead,
   ]);
   if (answers?.has(core)) return answers.get(core);
   if (cycleGuardHas(decidingLevels, core)) return null;
@@ -9851,7 +10401,12 @@ export function defaultDroppedAsDead(defaultPath, { adapter, resolvePure }) {
   const keyPath = prop.get('key');
   if (defaultPath.node.left?.type !== 'Identifier' && !memberTargetTakesExtraction(defaultPath.node)) return false;
   const { descriptor, meta } = destructurePropLeafMeta({
-    prop: prop.node, objectPattern: prop.parentPath, scope: keyPath.scope, path: keyPath, adapter, resolvePure,
+    prop: prop.node,
+    objectPattern: prop.parentPath,
+    scope: keyPath.scope,
+    path: keyPath,
+    adapter,
+    resolvePure,
   });
   const host = descriptor.path?.node;
   if (descriptor.host !== 'init' || (host?.type !== 'AssignmentExpression' && !host?.init)
@@ -10074,7 +10629,10 @@ export function pristineProxyHopTail(keys, adapter, read = null, keepLast = fals
 // are redundant; the final hop remains available to the passthrough's entry selection.
 // Flat and nested declaration reads use the same scoped root and source/guard shape proof.
 export function proxyNavHead(receiver, {
-  adapter, guardCtx = null, scope = guardCtx?.aliasCtx?.scope, path = guardCtx?.aliasCtx?.path,
+  adapter,
+  guardCtx = null,
+  scope = guardCtx?.aliasCtx?.scope,
+  path = guardCtx?.aliasCtx?.path,
 }) {
   const { root, keys } = navHopChain(receiver, guardCtx);
   if (!keys.length || keys.some(key => !key) || root?.type !== 'Identifier' || !POSSIBLE_GLOBAL_OBJECTS.has(root.name)
@@ -10204,7 +10762,10 @@ export function applyNestedParamSynthPlan({
       receiverKeys: memoRef ? null : target.receiverKeys,
       receiverRead: memoRef && !target.passthroughReceiver ? null : target.receiverRead,
       passthroughCapture: target.passthroughReceiver && {
-        ...target.passthroughReceiver, name: memoRef, needsPrefix: !memoRef, mint: () => mintMemoRef(target),
+        ...target.passthroughReceiver,
+        name: memoRef,
+        needsPrefix: !memoRef,
+        mint: () => mintMemoRef(target),
       },
       receiverNode: target.receiverNode ? embed(target.receiverNode) : null,
       receiverPrefix: probe || (target.keepPrefix
@@ -10215,8 +10776,11 @@ export function applyNestedParamSynthPlan({
       preserveNullishReceiver: target.preserveNullishReceiver,
       preserveFalsyReceiver: target.preserveFalsyReceiver,
       ...target.localMemo ? { memoActivation: [memoRef], memoArguments: [embed(node)] } : {},
-    }), probeRef ? { ...target, nullTestOn: assignmentExpression('=', identifier(probeRef), target.nullTestOn),
-      keepArm: identifier(probeRef) } : target)) continue;
+    }), probeRef ? {
+      ...target,
+      nullTestOn: assignmentExpression('=', identifier(probeRef), target.nullTestOn),
+      keepArm: identifier(probeRef),
+    } : target)) continue;
     // a null-test re-spelling KEEPS two of the source's own nodes - the probe it tests and the arm it
     // falls back to - so the skip would silence the visitor over reads that are still in the tree and
     // still owe their substitution (`globalThis.window` raw, where every other read is `_globalThis`)
@@ -10319,7 +10883,10 @@ function innerDefaultReceiverName(outerProp, adapter, leafPattern = null, unionS
 // `slotStatics` (with `innerDefault: false`): the constructor a realm-key level names for the statics read off it,
 // a default on the level aside (`liveSlotStaticMeta`) - or null
 export function resolveNestedDestructureReceiver(outerProp, adapter, unionSink = null, {
-  innerDefault = true, leafPattern = null, element = null, slotStatics = false,
+  innerDefault = true,
+  leafPattern = null,
+  element = null,
+  slotStatics = false,
 } = {}) {
   if (!innerDefault || element) {
     return computeNestedDestructureReceiver(outerProp, adapter, { unionSink, leafPattern, element, slotStatics });
@@ -10474,8 +11041,11 @@ function isProxyGlobalLeaf(tail, ctx) {
 // do ALL reachable value branches resolve to a global proxy? a non-proxy branch means a `= _polyfill`
 // default could fire on its legitimate `undefined`, so an un-mirrorable pattern must bail there
 function destructureValueBranchesAllProxy(node, ctx) {
-  return allDestructureValueBranches(node, leaf => isProxyGlobalLeaf(leaf, ctx),
-    ctx.adapter.isMutatedStaticSlot ?? ctx.adapter.isMutatedStatic);
+  return allDestructureValueBranches(
+    node,
+    leaf => isProxyGlobalLeaf(leaf, ctx),
+    ctx.adapter.isMutatedStaticSlot ?? ctx.adapter.isMutatedStatic,
+  );
 }
 
 // is a destructure init a selection of the realm that no single realm operand stands for
@@ -10515,7 +11085,11 @@ export function namedDefaultReceiver(node) {
 // the walk would take one arm of, a slot a spread may shift and a container name nothing
 // eslint-disable-next-line max-statements -- the climb, the wrapper descent and the key walk share one key list
 function computeNestedDestructureReceiver(outerProp, adapter, {
-  unionSink = null, leafPattern = null, element = null, slotStatics = false, certain = false,
+  unionSink = null,
+  leafPattern = null,
+  element = null,
+  slotStatics = false,
+  certain = false,
 } = {}) {
   // the levels between the host's receiver and the leaf, receiver-to-leaf and in the order the
   // runtime reads them: an object level's key, an ArrayPattern wrapper's index. the wrappers above a
@@ -10529,11 +11103,17 @@ function computeNestedDestructureReceiver(outerProp, adapter, {
     const pattern = cur.parentPath;
     if (pattern?.node?.type !== 'ObjectPattern') return null;
     const key = sharedResolveKey({
-      node: cur.node.key, computed: cur.node.computed, scope: pattern.scope, adapter, path: cur, usageNode: cur.node.key,
+      node: cur.node.key,
+      computed: cur.node.computed,
+      scope: pattern.scope,
+      adapter,
+      path: cur,
+      usageNode: cur.node.key,
       // a key that only folds PAST AN EFFECT still names the hop: the level keeps the hop the way a
       // rest sibling does (the hop retires to a sentinel, the key runs once where it stands), so the
       // fold keeps the key node and every flavor rewrites on the same name
-      bailOnSideEffectKey: false, keepsKeyNode: true,
+      bailOnSideEffectKey: false,
+      keepsKeyNode: true,
     });
     if (!key) return null;
     hops.unshift({ key });
@@ -10576,7 +11156,8 @@ function computeNestedDestructureReceiver(outerProp, adapter, {
       // (arrayWrapReceiverFromHost): a spread-shifted slot with one static candidate keeps the walk
       // going (over-inject, the safe direction) so this ObjectProperty-rooted nested path matches it
       ? descendArrayWrapperInit(
-        { node: slotNode, ctx: { scope: hostScope, adapter, path: hostPath, resolveKey: sharedResolveKey } }, allIndices,
+        { node: slotNode, ctx: { scope: hostScope, adapter, path: hostPath, resolveKey: sharedResolveKey } },
+        allIndices,
         { maybe: adapter?.method === 'usage-global' && !certain, unionSink, remainingKeys: keys },
       )
       : null;
@@ -10671,7 +11252,10 @@ function computeNestedDestructureReceiver(outerProp, adapter, {
         if (!consequentProxy || !alternateProxy) divergingSelection = true;
       } else {
         receiver = resolveObjectName({
-          objectNode: init, scope: descended?.ctx.scope ?? hostScope, adapter, path: hostPath,
+          objectNode: init,
+          scope: descended?.ctx.scope ?? hostScope,
+          adapter,
+          path: hostPath,
           usageNode: descended?.readNode ?? hostPath.node,
         });
       }
@@ -10721,7 +11305,12 @@ function computeNestedDestructureReceiver(outerProp, adapter, {
       const walkHops = hops.slice(leadingIndices + (descended?.consumedKeys ?? 0));
       for (const [at, hop] of walkHops.entries()) {
         if (hop.index !== undefined && !walksToArrayLevel({
-          receiverNode: init, walkPath: walkKeys.slice(0, at), scope: walkScope, adapter, path: readPath, usageNode,
+          receiverNode: init,
+          walkPath: walkKeys.slice(0, at),
+          scope: walkScope,
+          adapter,
+          path: readPath,
+          usageNode,
         })) return null;
       }
       return walkStaticReceiverChain({
@@ -10890,8 +11479,12 @@ export function classifyDestructureLeafHost({ objectPattern }) {
         path: parent,
       };
     case 'AssignmentExpression':
-      return { host: 'init', initNode: ownRelocatedHeadElement(parent) ?? parentNode.right,
-        scope: parent.scope ?? objectPattern.scope, path: parent };
+      return {
+        host: 'init',
+        initNode: ownRelocatedHeadElement(parent) ?? parentNode.right,
+        scope: parent.scope ?? objectPattern.scope,
+        path: parent,
+      };
     case 'AssignmentPattern': {
       // the DIRECT param default routes the fallback-receiver policy; a default nested in the
       // parameter's pattern is the level's, read as a declaration's is: the slot the walk reaches
@@ -10977,7 +11570,13 @@ function pairedBindingLeafMeta(objectPattern, { key, adapter, unionSink, resolve
       ?? { kind: 'property', object: null, key, placement: null };
   }
   const meta = buildDestructuringInitMeta({
-    initNode: paired, key, scope: objectPattern.scope, adapter, path: objectPattern, unionSink, resolveStaticKey,
+    initNode: paired,
+    key,
+    scope: objectPattern.scope,
+    adapter,
+    path: objectPattern,
+    unionSink,
+    resolveStaticKey,
   });
   // A selected arm names its value, not the winning container slot. Only the full slot proof
   // can replace that read; a later spread/key or a nullish arm retains its existing branch mirror.
@@ -11064,8 +11663,12 @@ function selectedContainerSlotMeta(objectPattern, { key, adapter, resolveStaticK
 // joins the default's own there instead of replacing it
 function liveSlotStaticMeta({ outerProp, objectPattern }, { key, read, adapter, resolvePure, own, unionSink }) {
   if (outerProp?.node?.value?.type !== 'AssignmentPattern') return null;
-  const slot = resolveNestedDestructureReceiver(outerProp, adapter, null,
-    { innerDefault: false, leafPattern: objectPattern, slotStatics: true });
+  const slot = resolveNestedDestructureReceiver(
+    outerProp,
+    adapter,
+    null,
+    { innerDefault: false, leafPattern: objectPattern, slotStatics: true },
+  );
   if (!slot || !resolveBuiltIn({ kind: 'global', name: slot })?.desc?.pure || adapter.isMutatedStatic?.(slot, key, read)) return null;
   // `slotStatic`: the slot answers for it, whatever the default - a route reading the default's receiver leaves it
   const meta = {
@@ -11119,8 +11722,13 @@ function writtenSlotGuard(names, key, adapter) {
   const guarded = guardableSelectionArms(names, adapter).filter(name => hasOwnStaticDefinition(name, key)
     && !adapter.isMutatedStatic?.(name, key));
   return guarded.length ? {
-    kind: 'property', object: null, key, placement: 'static', guardOnly: true,
-    guardedAliasHint: guarded[0], guardedWriteObjects: guarded,
+    kind: 'property',
+    object: null,
+    key,
+    placement: 'static',
+    guardOnly: true,
+    guardedAliasHint: guarded[0],
+    guardedWriteObjects: guarded,
   } : null;
 }
 
@@ -11141,7 +11749,10 @@ export function loopElementDestructureMeta({ initNode, key, scope, path, adapter
   for (const value of writtenContainerSlotValuesAt(root, [keys], ctx)) {
     const site = pathOfNode(read, value);
     if (!site || writeNeverRuns({ write: value, usagePath: read, adapter }) || noReassignmentReachesUsage({
-      reassignmentNodes: [value], usagePath: read, usageNode: read.node, bindingAnchor: bindingLoopAnchor(binding),
+      reassignmentNodes: [value],
+      usagePath: read,
+      usageNode: read.node,
+      bindingAnchor: bindingLoopAnchor(binding),
       bindingScopeNode: binding?.scope?.block ?? binding?.scope?.path?.node,
     })) continue;
     for (const arm of flattenFallbackBranches({ node: value, key, path: site, scope: site.scope, adapter })) {
@@ -11158,7 +11769,12 @@ function destructuringHostInitMeta({ descriptor, key, adapter, resolvePure, unio
   if (!descriptor.initNode && adapter.method === 'usage-pure' && resolvePure) {
     for (const element of forOfHeadIterableElements(descriptor.path) ?? []) {
       const meta = buildDestructuringInitMeta({
-        initNode: element, key, scope: descriptor.scope, adapter, path: descriptor.path, resolveStaticKey,
+        initNode: element,
+        key,
+        scope: descriptor.scope,
+        adapter,
+        path: descriptor.path,
+        resolveStaticKey,
       });
       const pure = meta?.placement === 'static' && resolvePure(meta);
       if (pure && pure.kind !== 'instance') return meta;
@@ -11168,7 +11784,13 @@ function destructuringHostInitMeta({ descriptor, key, adapter, resolvePure, unio
     && (forXHeadLoopPath(descriptor.path) || ownRelocatedHeadElement(descriptor.path));
   const resolve = loop ? loopElementDestructureMeta : buildDestructuringInitMeta;
   return resolve({
-    initNode: descriptor.initNode, key, scope: descriptor.scope, adapter, path: descriptor.path, unionSink, resolveStaticKey,
+    initNode: descriptor.initNode,
+    key,
+    scope: descriptor.scope,
+    adapter,
+    path: descriptor.path,
+    unionSink,
+    resolveStaticKey,
   });
 }
 
@@ -11178,7 +11800,13 @@ function destructuringHostInitMeta({ descriptor, key, adapter, resolvePure, unio
 // on one leg), and a mutated static yields NO meta on every host shape (the receiver then
 // routes through the identifier machinery, so the patch and the read share one object)
 export function buildDestructureLeafMeta({
-  descriptor, key, adapter, resolvePure = null, unionSink = null, resolveStaticKey = null, parameterCallSites = null,
+  descriptor,
+  key,
+  adapter,
+  resolvePure = null,
+  unionSink = null,
+  resolveStaticKey = null,
+  parameterCallSites = null,
 }) {
   const objectPattern = descriptor.objectPattern ?? (descriptor.host === 'param-default' ? descriptor.pattern.get('left') : null);
   if (adapter.method === 'usage-pure' && objectPattern
@@ -11257,7 +11885,10 @@ export function buildDestructureLeafMeta({
       // the static. This claim authorizes only that caller's argument mirror.
       if (!meta || meta.object === null && !meta.fromFallback && !meta.guardOnly && !resolveBuiltIn(meta)) {
         return argumentMeta ?? parameterArgumentDestructureMeta(pattern.get('left'), {
-          key, adapter, parameterCallSites, resolvePure,
+          key,
+          adapter,
+          parameterCallSites,
+          resolvePure,
         }) ?? meta;
       }
       return meta;
@@ -11266,8 +11897,12 @@ export function buildDestructureLeafMeta({
       const candidates = unionSink ?? [];
       const perElement = headElementsStaticMeta({
         elements: forOfHeadIterableElements(destructureHostThroughWrappers(descriptor.objectPattern, adapter, true)?.host),
-        resolveElement: element => resolveNestedDestructureReceiver(descriptor.outerProp, adapter, null,
-          { leafPattern: descriptor.objectPattern, element }),
+        resolveElement: element => resolveNestedDestructureReceiver(
+          descriptor.outerProp,
+          adapter,
+          null,
+          { leafPattern: descriptor.objectPattern, element },
+        ),
         key,
         adapter,
         resolvePure,
@@ -11275,13 +11910,20 @@ export function buildDestructureLeafMeta({
         unionSink,
       });
       if (perElement) return perElement;
-      const constructor = resolveNestedDestructureReceiver(descriptor.outerProp, adapter, candidates,
-        { leafPattern: descriptor.objectPattern });
+      const constructor = resolveNestedDestructureReceiver(
+        descriptor.outerProp,
+        adapter,
+        candidates,
+        { leafPattern: descriptor.objectPattern },
+      );
       // a BRANCHING inner key rides a null-key carrier keeping the resolved receiver - the
       // union pairs the arm keys with it as statics
       if (!key) {
         return constructor !== null ? {
-          kind: 'property', object: constructor, key: null, placement: 'static',
+          kind: 'property',
+          object: constructor,
+          key: null,
+          placement: 'static',
           receiverHint: staticReceiverHint('static', constructor),
         } : null;
       }
@@ -11306,12 +11948,25 @@ export function buildDestructureLeafMeta({
       // answered `instance/at` where `{ at } = globalThis` answers nothing - and in usage-pure that
       // turns a binding the source leaves undefined into a function)
       const own = constructor !== null
-        ? importedStaticReadMeta({ objectPattern: descriptor.objectPattern, adapter,
-          meta: { kind: 'property', object: constructor, key, placement: 'static',
-            receiverHint: staticReceiverHint('static', constructor) } })
+        ? importedStaticReadMeta({
+          objectPattern: descriptor.objectPattern,
+          adapter,
+          meta: {
+            kind: 'property',
+            object: constructor,
+            key,
+            placement: 'static',
+            receiverHint: staticReceiverHint('static', constructor),
+          },
+        })
         : selectedContainerSlotMeta(descriptor.objectPattern, { key, adapter, resolveStaticKey })
           ?? pairedBindingLeafMeta(descriptor.objectPattern, {
-            key, adapter, unionSink, resolveStaticKey, parameterCallSites, resolvePure,
+            key,
+            adapter,
+            unionSink,
+            resolveStaticKey,
+            parameterCallSites,
+            resolvePure,
           });
       return liveSlotStaticMeta(descriptor, { key, read, adapter, resolvePure, own, unionSink })
         ?? openDefaultInstanceMeta(descriptor, own, adapter) ?? own;
@@ -11336,8 +11991,13 @@ export function buildDestructureLeafMeta({
         ? importedStaticReadMeta({
           objectPattern: descriptor.objectPattern,
           adapter,
-          meta: { kind: 'property', object: constructor, key, placement: 'static',
-            receiverHint: staticReceiverHint('static', constructor) },
+          meta: {
+            kind: 'property',
+            object: constructor,
+            key,
+            placement: 'static',
+            receiverHint: staticReceiverHint('static', constructor),
+          },
         })
         : pairedBindingLeafMeta(descriptor.objectPattern, { key, adapter, unionSink, resolveStaticKey, parameterCallSites, resolvePure });
     }
@@ -11485,7 +12145,8 @@ export function planNestedKeyedPatternCapture({
     || !(rest || propBindingIdentifier(leaf.value) || fragmentMember(leaf) || nativeLeaf
       // A residual keeps the native slots its original host left in place.
       || (holdsReceiver && !force && memberTargetTakesExtraction(leaf.value, {
-        hostPattern: capturedPatternSource(pattern) ? null : pattern, prop: leaf,
+        hostPattern: capturedPatternSource(pattern) ? null : pattern,
+        prop: leaf,
       })))
     || (force && inner.properties.some(prop => (prop.type !== 'Property' && prop.type !== 'ObjectProperty')
       || (plansLeaf ? patternSlotTarget(prop.value)?.type !== 'Identifier' && !fragmentMember(prop)
@@ -11516,8 +12177,7 @@ export function planNestedKeyedPatternCapture({
       || level.pattern.properties.some(item => !isPropertyNode(item) || item.computed)
       || new Set(root.properties.map(foldedPropertyKeyName)).size !== root.properties.length
       || new Set(level.pattern.properties.map(foldedPropertyKeyName)).size !== level.pattern.properties.length) break;
-    const pairs = new Map(level.pattern.properties.map(item => [item,
-      objectLevelPairedProperty(root, foldedPropertyKeyName(item))?.read]));
+    const pairs = new Map(level.pattern.properties.map(item => [item, objectLevelPairedProperty(root, foldedPropertyKeyName(item))?.read]));
     const selected = pairs.get(level.prop);
     if (!selected || !receiverPerformsEveryInitEffect(pairedInit, selected, ctx)
       || [...pairs].some(([item, value]) => !value || (item !== level.prop
@@ -11580,8 +12240,11 @@ export function orderedClaimCapture({
   if (pattern.properties.includes(prop)) return kind === 'instance' && entry && entry !== 'get-iterator-method'
     && (assignment || hostPath?.node?.type === 'VariableDeclarator')
     && pattern.properties.every(item => propBindingIdentifier(item.value))
-    && patternPropReadsBindings({ prop, assignmentTarget: assignment,
-      names: pattern.properties.slice(pattern.properties.indexOf(prop) + 1).map(item => propBindingIdentifier(item.value).name) })
+    && patternPropReadsBindings({
+      prop,
+      assignmentTarget: assignment,
+      names: pattern.properties.slice(pattern.properties.indexOf(prop) + 1).map(item => propBindingIdentifier(item.value).name),
+    })
     ? { flat: true } : null;
   const guardedRealm = kind === 'static' && guardedRealmSelection(init, { scope: hostPath?.scope, adapter, path: hostPath });
   const orderedSiblings = kind === 'static' && pattern.properties.length > 1
@@ -11635,8 +12298,10 @@ export function orderedClaimCapture({
     || prefix.length && !isSeFreeMemberReceiver(effectInit)
       && (assignment || isForInitDeclaration(hostPath.parentPath?.parentPath?.node, hostPath.parentPath?.node)))
     ? pathOfNode(hostPath, prop) : null;
-  const effectReceiver = effectLeaf && resolveNestedReceiverNode(effectLeaf,
-    { allowSeFreeSingleRead: true, allowInitCarriedEffects: true, adapter });
+  const effectReceiver = effectLeaf && resolveNestedReceiverNode(
+    effectLeaf,
+    { allowSeFreeSingleRead: true, allowInitCarriedEffects: true, adapter },
+  );
   // Ordinary declarations can share a literal memo or repeat a source name. A prefix must
   // run before the capture, and a for initializer keeps the receiver in its own declarator.
   const retainsInit = !!effectLeaf && (prefix.length > 0 || !isReReferenceableReceiver(effectReceiver)
@@ -11685,8 +12350,10 @@ export function orderedClaimCapture({
         || patternHasAnyDefault(pattern) || patternKeepsEffectfulKey(pattern, ctx)),
     sharedLeaf,
     storedValue: !!store && !!hostPath && !resolveObjectName({ objectNode: installedWriteValue(store), ...ctx })
-      && !(storeLeafPath && isReReferenceableAcrossReads(resolveNestedReceiverNode(storeLeafPath,
-        { allowSePeeledFragment: true, adapter }), ctx)),
+      && !(storeLeafPath && isReReferenceableAcrossReads(resolveNestedReceiverNode(
+        storeLeafPath,
+        { allowSePeeledFragment: true, adapter },
+      ), ctx)),
     ctx,
   });
   // Static reads and a selected default's own methods must survive instance extraction.
@@ -11736,7 +12403,9 @@ export function orderedClaimCapture({
         entry,
         ctx,
         ancestors: hops.map(({ level, prop: owner }) => ({
-          pattern: level, prop: owner, defaultValue: owner.value.type === 'AssignmentPattern' ? owner.value : null,
+          pattern: level,
+          prop: owner,
+          defaultValue: owner.value.type === 'AssignmentPattern' ? owner.value : null,
         })),
       });
     }
@@ -11816,7 +12485,13 @@ export function claimWriteOrderBound({
       const descriptor = item && isPropertyNode(node) && resolvePure
         ? classifyDestructureLeafHost({ objectPattern: item.parentPath }) : null;
       const name = descriptor && descriptor.host !== 'none' ? sharedResolveKey({
-        node: node.key, computed: node.computed, scope: item.scope, adapter, path: item, resolveStaticKey, keepsKeyNode: true,
+        node: node.key,
+        computed: node.computed,
+        scope: item.scope,
+        adapter,
+        path: item,
+        resolveStaticKey,
+        keepsKeyNode: true,
       }) : null;
       const meta = name === null ? null : buildDestructureLeafMeta({ descriptor, key: name, adapter, resolvePure, resolveStaticKey });
       const pure = meta ? resolvePure(meta, item) : null;
@@ -11918,9 +12593,21 @@ export function destructurePropLeafMeta({
     return { descriptor: host, meta: null };
   }
   const key = sharedResolveKey({
-    node: prop.key, computed: prop.computed, scope, adapter, path, resolveStaticKey, keepsKeyNode: true,
+    node: prop.key,
+    computed: prop.computed,
+    scope,
+    adapter,
+    path,
+    resolveStaticKey,
+    keepsKeyNode: true,
   });
   return { descriptor: host, meta: buildDestructureLeafMeta({
-    descriptor: host, key, adapter, resolvePure, unionSink, resolveStaticKey, parameterCallSites,
+    descriptor: host,
+    key,
+    adapter,
+    resolvePure,
+    unionSink,
+    resolveStaticKey,
+    parameterCallSites,
   }) };
 }

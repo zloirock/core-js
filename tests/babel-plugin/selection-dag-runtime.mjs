@@ -38,8 +38,11 @@ try {
       const file = path.join(dir, `case-${ serial++ }.mjs`);
       await fs.writeFile(file, output);
       const effects = JSON.stringify(flag ? ['argument'] : []);
-      check(`${ flag }/${ rebuilt }/${ host }/full`, await runInWorker(file, { strip: false }),
-        `OK|${ JSON.stringify(flag ? 3 : 'TypeError') }|${ effects }`);
+      check(
+        `${ flag }/${ rebuilt }/${ host }/full`,
+        await runInWorker(file, { strip: false }),
+        `OK|${ JSON.stringify(flag ? 3 : 'TypeError') }|${ effects }`,
+      );
       check(`${ flag }/${ rebuilt }/${ host }/stripped`, await runInWorker(file), `OK|"TypeError"|${ effects }`);
     }
   }

@@ -30,8 +30,7 @@ for (const adapter of adapters) {
       check(`${ adapter.name }: ${ name }: retained body`, returned?.name ?? returned?.type ?? null, expected);
       check(`${ adapter.name }: ${ name }: replaced body`, singleReturnBodyExpression(body), null);
       for (const [spreadVetoes, wanted] of [[false, expected], [true, null]]) {
-        const value = findNamespaceMemberValue(container, 'w', null, {}, ({ node }) => node.name,
-          { spreadVetoes });
+        const value = findNamespaceMemberValue(container, 'w', null, {}, ({ node }) => node.name, { spreadVetoes });
         check(`${ adapter.name }: ${ name }: retained ${ !spreadVetoes }`, value?.name ?? value?.type ?? null, wanted);
       }
       checked += 4;

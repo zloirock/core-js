@@ -26,7 +26,9 @@ for (const parser of adapters) for (const method of ['usage-global', 'usage-pure
     const objectPattern = parser.pickPath(program, 'ObjectPattern');
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method });
     const meta = buildDestructureLeafMeta({
-      descriptor: classifyDestructureLeafHost({ objectPattern }), key: 'at', adapter,
+      descriptor: classifyDestructureLeafHost({ objectPattern }),
+      key: 'at',
+      adapter,
       parameterCallSites: parser.makeResolver().parameterCallSites,
     });
     const label = `${ parser.name }/${ method }/instance ${ name }`;
@@ -57,25 +59,61 @@ for (const parser of adapters) for (const method of ['usage-global', 'usage-pure
     ['written fresh data', 'const box = { value: Array }; box.value = { from: () => 1 };', 'box.value', null],
     ['conditional assign', 'const box = { value: Array }; if (flag) Object.assign(box, { get value() { return {}; } });', 'box.value', method === 'usage-global' ? ['Array'] : []],
     ['optional assign', 'const box = { value: Array }; Object.assign?.(box, { get value() { return {}; } });', 'box.value', method === 'usage-global' ? ['Array'] : []],
-    ['shadowed assign', 'const Object = custom; const box = { value: Array }; Object.assign(box, { get value() { return {}; } });',
-      'box.value', method === 'usage-global' ? ['Array'] : []],
-    ['patched assign', 'Object.assign = custom; const box = { value: Array }; Object.assign(box, { get value() { return {}; } });',
-      'box.value', method === 'usage-global' ? ['Array'] : []],
-    ['assign setter target', 'const box = { get value() { return Array; }, set value(value) {} }; Object.assign(box, { get value() { return {}; } });',
-      'box.value', method === 'usage-global' ? ['Array'] : []],
-    ['assign getter target', 'const box = { set value(value) {}, get value() { return Array; } }; Object.assign(box, { get value() { return {}; } });',
-      'box.value', method === 'usage-global' ? ['Array'] : []],
-    ['assign duplicate unknown', 'const box = { value: Array }; Object.assign(box, { get value() { return {}; } }, { value: custom });',
-      'box.value', method === 'usage-global' ? ['Array'] : []],
-    ['assign getter this', 'const box = { value: Array }; Object.assign(box, { get value() { return this.other; }, other: custom });',
-      'box.value', method === 'usage-global' ? ['Array'] : []],
-    ['assign later restored', 'const box = { value: Array }; Object.assign(box, { get value() { return {}; } }); box.value = Array;',
-      'box.value', method === 'usage-global' ? ['Array'] : []],
-    ['assign later opaque', 'const box = { value: Array }; Object.assign(box, { get value() { return {}; } }); Object.assign(box, unknown);',
-      'box.value', method === 'usage-global' ? ['Array'] : []],
+    [
+      'shadowed assign',
+      'const Object = custom; const box = { value: Array }; Object.assign(box, { get value() { return {}; } });',
+      'box.value',
+      method === 'usage-global' ? ['Array'] : [],
+    ],
+    [
+      'patched assign',
+      'Object.assign = custom; const box = { value: Array }; Object.assign(box, { get value() { return {}; } });',
+      'box.value',
+      method === 'usage-global' ? ['Array'] : [],
+    ],
+    [
+      'assign setter target',
+      'const box = { get value() { return Array; }, set value(value) {} }; Object.assign(box, { get value() { return {}; } });',
+      'box.value',
+      method === 'usage-global' ? ['Array'] : [],
+    ],
+    [
+      'assign getter target',
+      'const box = { set value(value) {}, get value() { return Array; } }; Object.assign(box, { get value() { return {}; } });',
+      'box.value',
+      method === 'usage-global' ? ['Array'] : [],
+    ],
+    [
+      'assign duplicate unknown',
+      'const box = { value: Array }; Object.assign(box, { get value() { return {}; } }, { value: custom });',
+      'box.value',
+      method === 'usage-global' ? ['Array'] : [],
+    ],
+    [
+      'assign getter this',
+      'const box = { value: Array }; Object.assign(box, { get value() { return this.other; }, other: custom });',
+      'box.value',
+      method === 'usage-global' ? ['Array'] : [],
+    ],
+    [
+      'assign later restored',
+      'const box = { value: Array }; Object.assign(box, { get value() { return {}; } }); box.value = Array;',
+      'box.value',
+      method === 'usage-global' ? ['Array'] : [],
+    ],
+    [
+      'assign later opaque',
+      'const box = { value: Array }; Object.assign(box, { get value() { return {}; } }); Object.assign(box, unknown);',
+      'box.value',
+      method === 'usage-global' ? ['Array'] : [],
+    ],
     ['assign after read', 'const box = { value: Array };', 'box.value', method === 'usage-global' ? ['Array'] : [], 'Object.assign(box, { get value() { return {}; } });'],
-    ['assign escaped holder', 'const box = { value: Array }; Object.assign(box, { get value() { return {}; } }); mutate(box);',
-      'box.value', method === 'usage-global' ? ['Array'] : []],
+    [
+      'assign escaped holder',
+      'const box = { value: Array }; Object.assign(box, { get value() { return {}; } }); mutate(box);',
+      'box.value',
+      method === 'usage-global' ? ['Array'] : [],
+    ],
     ['assign mixed callers', 'const box = { value: Array }; Object.assign(box, { get value() { return {}; } });', 'box.value); read(Array', null],
     ['scoped callable namesake', 'other(() => { function read(held) { return held.from([2]); } read(custom); }); const box = { value: Array };', 'box.value', 'Array'],
     // a namesake of the callee bound elsewhere (a foreign parameter) is no read of the callee, so
@@ -126,8 +164,12 @@ for (const parser of adapters) for (const method of ['usage-global', 'usage-pure
       && path.parentPath.node.arguments?.[0]?.elements?.[0]?.value === 1);
     const resolver = parser.makeResolver();
     let scans = 0;
-    const options = { method, getWrittenContainerSlots: () => census.writtenContainerSlots,
-      getContainerSlotIndex: () => census.containerSlotIndex, getMutationRoots: () => census.mutationRoots };
+    const options = {
+      method,
+      getWrittenContainerSlots: () => census.writtenContainerSlots,
+      getContainerSlotIndex: () => census.containerSlotIndex,
+      getMutationRoots: () => census.mutationRoots,
+    };
     const adapter = parser.name === 'babel' ? createBabelAdapter(options) : createEstreeAdapter(options);
     adapter.parameterStaticSources = new WeakMap();
     adapter.parameterCallSites = (...args) => {
@@ -143,16 +185,33 @@ for (const parser of adapters) for (const method of ['usage-global', 'usage-pure
     check(`${ parser.name }/${ method }/${ name } repeat`, query(), primary);
     check(`${ parser.name }/${ method }/${ name } cached census`, scans, firstScans);
     if (Array.isArray(expected)) {
-      const candidates = collectMemberUnionCandidates({ objectNode: read.node.object, computedKeyNode: null,
-        primaryObject: null, primaryKey: 'from', scope: read.scope, adapter, path: read });
+      const candidates = collectMemberUnionCandidates({
+        objectNode: read.node.object,
+        computedKeyNode: null,
+        primaryObject: null,
+        primaryKey: 'from',
+        scope: read.scope,
+        adapter,
+        path: read,
+      });
       const names = [...new Set(candidates.filter(candidate => candidate.placement === 'static').map(candidate => candidate.object))].sort();
       check(`${ parser.name }/${ method }/${ name } possible static`, JSON.stringify(names), JSON.stringify(expected));
     }
     if (['assigned fresh getter', 'assigned effectful getter', 'assigned fresh data', 'written fresh data'].includes(name)) {
-      const candidates = collectMemberUnionCandidates({ objectNode: read.node.object, computedKeyNode: null,
-        primaryObject: null, primaryKey: 'from', scope: read.scope, adapter, path: read });
-      check(`${ parser.name }/${ method }/${ name } has no static fallback`,
-        candidates.filter(candidate => candidate.placement === 'static').length, 0);
+      const candidates = collectMemberUnionCandidates({
+        objectNode: read.node.object,
+        computedKeyNode: null,
+        primaryObject: null,
+        primaryKey: 'from',
+        scope: read.scope,
+        adapter,
+        path: read,
+      });
+      check(
+        `${ parser.name }/${ method }/${ name } has no static fallback`,
+        candidates.filter(candidate => candidate.placement === 'static').length,
+        0,
+      );
     }
   }
 }
@@ -175,14 +234,25 @@ for (const parser of adapters) for (const key of ['from', 'of', 'resolve', 'allS
     `);
     const census = collectFileCensus(program.node, [escapedCtorReferencesReducer(), mutationShapesReducer()]);
     const read = parser.pickPath(program, 'MemberExpression', path => path.node.object.name === 'customHeld');
-    const options = { method: 'usage-global', getWrittenContainerSlots: () => census.writtenContainerSlots,
-      getContainerSlotIndex: () => census.containerSlotIndex, getMutationRoots: () => census.mutationRoots };
+    const options = {
+      method: 'usage-global',
+      getWrittenContainerSlots: () => census.writtenContainerSlots,
+      getContainerSlotIndex: () => census.containerSlotIndex,
+      getMutationRoots: () => census.mutationRoots,
+    };
     const adapter = parser.name === 'babel' ? createBabelAdapter(options) : createEstreeAdapter(options);
     adapter.parameterStaticSources = new WeakMap();
     adapter.parameterCallSites = parser.makeResolver().parameterCallSites;
     const primary = staticContainerReceiverName({ node: read.node.object, scope: read.scope, adapter, path: read });
-    const candidates = collectMemberUnionCandidates({ objectNode: read.node.object, computedKeyNode: null,
-      primaryObject: primary, primaryKey: key, scope: read.scope, adapter, path: read });
+    const candidates = collectMemberUnionCandidates({
+      objectNode: read.node.object,
+      computedKeyNode: null,
+      primaryObject: primary,
+      primaryKey: key,
+      scope: read.scope,
+      adapter,
+      path: read,
+    });
     const names = [...new Set([primary, ...candidates.filter(candidate => candidate.placement === 'static')
       .map(candidate => candidate.object)].filter(Boolean))].sort();
     check(`${ parser.name }/${ name }/${ key } keeps only supplied constructors`, JSON.stringify(names), JSON.stringify(expected));
@@ -206,12 +276,23 @@ for (const parser of adapters) for (const [name, setup, body, argument, key, exp
   const program = parser.parseAndScope(`${ setup } function swap(box) { ${ body } return box; } swap(${ argument }).M.${ key }([1]);`);
   const census = collectFileCensus(program.node, [escapedCtorReferencesReducer(), mutationShapesReducer()]);
   const read = parser.pickPath(program, 'MemberExpression', path => path.node.property.name === key);
-  const options = { method: 'usage-global', getWrittenContainerSlots: () => census.writtenContainerSlots,
-    getContainerSlotIndex: () => census.containerSlotIndex, getMutationRoots: () => census.mutationRoots };
+  const options = {
+    method: 'usage-global',
+    getWrittenContainerSlots: () => census.writtenContainerSlots,
+    getContainerSlotIndex: () => census.containerSlotIndex,
+    getMutationRoots: () => census.mutationRoots,
+  };
   const adapter = parser.name === 'babel' ? createBabelAdapter(options) : createEstreeAdapter(options);
   const primary = staticContainerReceiverName({ node: read.node.object, scope: read.scope, adapter, path: read });
-  const candidates = collectMemberUnionCandidates({ objectNode: read.node.object, computedKeyNode: null,
-    primaryObject: primary, primaryKey: key, scope: read.scope, adapter, path: read });
+  const candidates = collectMemberUnionCandidates({
+    objectNode: read.node.object,
+    computedKeyNode: null,
+    primaryObject: primary,
+    primaryKey: key,
+    scope: read.scope,
+    adapter,
+    path: read,
+  });
   const names = [...new Set([primary, ...candidates.filter(candidate => candidate.placement === 'static')
     .map(candidate => candidate.object)].filter(Boolean))].sort();
   check(`${ parser.name }/${ name } return keeps reachable constructors`, JSON.stringify(names), JSON.stringify(expected));
@@ -223,8 +304,15 @@ for (const parser of adapters) {
   collectFileCensus(program.node, [escapedCtorReferencesReducer(), mutationShapesReducer()]);
   const read = parser.pickPath(program, 'MemberExpression', path => path.node.property.name === 'of');
   const adapter = parser.name === 'babel' ? createBabelAdapter({ method: 'usage-global' }) : createEstreeAdapter({ method: 'usage-global' });
-  const candidates = collectMemberUnionCandidates({ objectNode: read.node.object, computedKeyNode: null,
-    primaryObject: null, primaryKey: 'of', scope: read.scope, adapter, path: read });
+  const candidates = collectMemberUnionCandidates({
+    objectNode: read.node.object,
+    computedKeyNode: null,
+    primaryObject: null,
+    primaryKey: 'of',
+    scope: read.scope,
+    adapter,
+    path: read,
+  });
   check(`${ parser.name }/recursive return invents no source`, candidates.length, 0);
 }
 
@@ -240,7 +328,9 @@ for (const parser of adapters) for (const [name, setup, pattern, argument, count
   const leafPatternPath = parser.pickPath(program, 'ObjectPattern', path => path.node.properties.some(prop => prop.key.name === 'of'));
   const adapter = parser.name === 'babel' ? createBabelAdapter({ method: 'usage-pure' }) : createEstreeAdapter({ method: 'usage-pure' });
   const plan = buildParameterArgumentSynthPlan({
-    leafPatternPath, adapter, meta: { object: 'Array', key: 'of', placement: 'static' },
+    leafPatternPath,
+    adapter,
+    meta: { object: 'Array', key: 'of', placement: 'static' },
     parameterCallSites: parser.makeResolver().parameterCallSites,
     resolvePure: meta => meta.object === 'Array' && meta.key === 'of'
       ? { kind: 'static', entry: 'array/of', hintName: 'Array$of' } : null,

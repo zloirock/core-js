@@ -471,8 +471,14 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
 
   let injector, importStyle, format, debugOutput;
   function instanceLookup(entry, hint, path, key) {
-    return estreeToBabel(renderInstanceLookup(entry, hint, path, adapter,
-      (subpath, name) => injector.addPureImport(subpath, name).name, key));
+    return estreeToBabel(renderInstanceLookup(
+      entry,
+      hint,
+      path,
+      adapter,
+      (subpath, name) => injector.addPureImport(subpath, name).name,
+      key,
+    ));
   }
   // one debug note per DEOPTED global name per file (fired lazily at the first suppressed read)
   let deoptNotedNames = new Set();
@@ -931,14 +937,18 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         if (meta.inheritedFallbackOwner) {
           const keyEffect = meta.inheritedKeyEffect && hostSlot(path.node.property);
           if (keyEffect) path.get('property').replaceWith(t.stringLiteral(meta.key));
-          const selection = renderInheritedFallbackReceiver(meta, hostSlot(path.node.object), id,
+          const selection = renderInheritedFallbackReceiver(
+            meta,
+            hostSlot(path.node.object),
+            id,
             (callParent?.isCallExpression() || callParent?.isOptionalCallExpression()) && callParent.node.callee === callerPath.node,
             {
               keyEffect,
               optional: path.node.optional,
               mintRef: () => generateRef(path.scope, path.node).name,
               injectImport: (entry, hint) => injectPureImport(entry, hint).name,
-            });
+            },
+          );
           if (selection.value) {
             path.replaceWith(estreeToBabel(selection.value));
             return;
@@ -950,8 +960,12 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         }
         if ((callParent?.isCallExpression() || callParent?.isOptionalCallExpression())
           && callParent.node.callee === callerPath.node) {
-          const { call, effects } = renderInheritedStaticCall(meta, hostSlot(id), callParent.node.arguments,
-            node => hostSlot(t.cloneNode(node)));
+          const { call, effects } = renderInheritedStaticCall(
+            meta,
+            hostSlot(id),
+            callParent.node.arguments,
+            node => hostSlot(t.cloneNode(node)),
+          );
           callParent.replaceWith(withSideEffects(estreeToBabel(call), effects));
         } else {
           peelParenAndTSSlotPath(path).replaceWith(withSideEffects(id, meta.inheritedReadEffects ?? meta.sideEffects));
@@ -986,7 +1000,9 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
           path.get('left').replaceWith(estreeToBabel(rendered.swapLeft));
           if (rendered.leadingSe.length) {
             path.replaceWith(t.sequenceExpression([
-              ...rendered.leadingSe.map(effect => estreeToBabel(effect)), path.node]));
+              ...rendered.leadingSe.map(effect => estreeToBabel(effect)),
+              path.node,
+            ]));
           }
           return;
         }
@@ -1043,7 +1059,12 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         const memberNode = path.node;
         if (guardedNarrowRendered.has(memberNode)) return true;
         const plan = planGuardedStaticNarrow({
-          memberNode, parent: peelParenAndTSSlotPath(path).parentPath?.node, meta, path, resolvePure, adapter,
+          memberNode,
+          parent: peelParenAndTSSlotPath(path).parentPath?.node,
+          meta,
+          path,
+          resolvePure,
+          adapter,
         });
         if (!plan) return false;
         if (plan.bail) return true;
@@ -1052,9 +1073,7 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         // the receiver hop the guard absorbed is captured PLAIN - its `?.` is answered once, above the
         // whole render, by the short-circuit the plan hoists over that hop's own base
         const captureSource = plan.receiverHop
-          ? t.memberExpression(t.cloneNode(hopBase),
-            t.cloneNode(plan.receiverHop.property),
-            plan.receiverHop.computed)
+          ? t.memberExpression(t.cloneNode(hopBase), t.cloneNode(plan.receiverHop.property), plan.receiverHop.computed)
           : plan.captureReceiver && t.cloneNode(plan.captureReceiver, true);
         // an effectful sequence prefix on the receiver runs ONCE, ahead of the test, exactly where
         // the source runs it - so the raw branch reads off the bare identifier instead of re-running
@@ -1069,9 +1088,11 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         // a hoisted chain guard has already proved the receiver, so the raw branch drops the `?.`
         // the source wrote on the hop - the tail above it rides inside the guard's live branch
         const plainRead = plan.hoisted && readNode === memberNode
-          ? t.memberExpression(t.cloneNode(memberNode.object),
+          ? t.memberExpression(
+            t.cloneNode(memberNode.object),
             memberNode.computed ? t.cloneNode(memberNode.property) : t.identifier(memberNode.property.name),
-            memberNode.computed)
+            memberNode.computed,
+          )
           : readNode;
         guardedNarrowRendered.add(memberNode);
         // the whole chain is the canon's fold - one branch per candidate ctor, innermost-last.
@@ -1084,7 +1105,11 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
           ctx: { scope: path.scope, path, adapter, injectorState: injector },
           embed: node => hostSlot(t.cloneNode(node)),
           cloneCall: (source, callee, args, optional) => ({
-            ...t.cloneNode(source), type: 'CallExpression', callee, arguments: args, optional,
+            ...t.cloneNode(source),
+            type: 'CallExpression',
+            callee,
+            arguments: args,
+            optional,
           }),
           injectImport: (entry, hintName) => injectPureImport(entry, hintName).name,
           captureReceiver: plan.captureReceiver && !plan.hoistInsideCapture ? hostSlot(captureSource) : null,
@@ -1121,13 +1146,17 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
             ? t.assignmentExpression('=', t.cloneNode(hopBase), t.cloneNode(plan.receiverHop.object))
             : t.cloneNode(hopBase ?? plan.recvIdent);
           const absent = renderSealedCallFallback(plan.sealedCall, {
-            embed: argument => hostSlot(t.cloneNode(argument)), deleted: !!plan.deleteHost,
+            embed: argument => hostSlot(t.cloneNode(argument)),
+            deleted: !!plan.deleteHost,
           });
           hoisted = estreeToBabel(renderGuard(nullFirstGuardTest(hostSlot(probe)), hostSlot(hoisted), absent));
         }
         if (plan.hoistInsideCapture) {
           hoisted = estreeToBabel(renderCapturedReceiver(
-            hostSlot(t.cloneNode(plan.recvIdent)), hostSlot(captureSource), hostSlot(hoisted)));
+            hostSlot(t.cloneNode(plan.recvIdent)),
+            hostSlot(captureSource),
+            hostSlot(hoisted),
+          ));
         }
         const guard = plan.seqPrefix.length
           ? t.sequenceExpression([...plan.seqPrefix.map(expr => t.cloneNode(expr)), hoisted]) : hoisted;
@@ -1232,14 +1261,19 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
           if (hostKind !== 'assignment-value' && !Array.isArray(anchor.container)) return false;
           if (captureSource) {
             host.node[hostKind === 'declarator' ? 'init' : 'right'] = detach === 'before' ? t.cloneNode(plan.recvIdent)
-              : estreeToBabel(renderCapturedReceiver(hostSlot(t.cloneNode(plan.recvIdent)),
-                hostSlot(captureSource), hostSlot(t.cloneNode(plan.recvIdent))));
+              : estreeToBabel(renderCapturedReceiver(
+                hostSlot(t.cloneNode(plan.recvIdent)),
+                hostSlot(captureSource),
+                hostSlot(t.cloneNode(plan.recvIdent)),
+              ));
           }
           const bindings = hostKind === 'declarator' ? releaseMovedBindings(host, [bindingName]) : null;
           removePatternSlot(prop);
           if (hostKind === 'assignment-value') {
             host.replaceWith(estreeToBabel(renderDestructureAssignments([{ name: bindingName, value: hostSlot(value) }], {
-              residual: hostSlot(t.cloneNode(host.node, true)), detach, receiver: hostSlot(t.cloneNode(plan.recvIdent)),
+              residual: hostSlot(t.cloneNode(host.node, true)),
+              detach,
+              receiver: hostSlot(t.cloneNode(plan.recvIdent)),
             })));
             return true;
           }
@@ -1255,29 +1289,36 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         if (split) {
           const reads = split.map((item, index) => estreeToBabel(renderCtorIdentityNarrow(
             captureSource ? { ...item.plan, recvIdent: plan.recvIdent } : item.plan,
-            hostSlot(markedRawBranch(captureSource ? plan : item.plan, item.key)), {
+            hostSlot(markedRawBranch(captureSource ? plan : item.plan, item.key)),
+            {
               injectImport: (entry, hintName) => injectPureImport(entry, hintName).name,
               spellRecv: () => hostSlot(t.cloneNode(captureSource ? plan.recvIdent : item.plan.recvIdent)),
               captureReceiver: captureSource && index === 0 ? hostSlot(captureSource) : null,
               mintRef: () => generateRef(prop.scope).name,
               embed: node => hostSlot(t.cloneNode(node, true)),
-            })));
+            },
+          )));
           if (hostKind === 'declarator') {
             const declaration = host.parentPath;
             const at = declaration.node.declarations.indexOf(host.node);
             const bindings = releaseMovedBindings(host, Object.keys(host.getBindingIdentifiers()));
-            declaration.node.declarations.splice(at, 1,
+            declaration.node.declarations.splice(
+              at,
+              1,
               ...split.map((item, index) => t.variableDeclarator(t.identifier(item.name), reads[index])),
               // the REST reads the same receiver BEHIND the reads, with every consumed key renamed
               // to a sentinel so it still gathers exactly what the source left it
-              ...restResidual ? [restResidualDeclarator(pattern.node, plan)] : []);
+              ...restResidual ? [restResidualDeclarator(pattern.node, plan)] : [],
+            );
             rebindMovedBindings(declaration, declaration.node.kind, bindings);
             if (split.some(item => item.defaultValue)) declaration.requeue();
           } else {
             host.replaceWith(estreeToBabel(renderDestructureAssignments(
-              split.map((item, index) => ({ name: item.name, value: hostSlot(reads[index]) })), {
+              split.map((item, index) => ({ name: item.name, value: hostSlot(reads[index]) })),
+              {
                 receiver: hostKind === 'assignment-value' ? hostSlot(t.cloneNode(plan.recvIdent)) : null,
-              })));
+              },
+            )));
           }
           return true;
         }
@@ -1291,7 +1332,8 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
           host.node.right = value;
         } else {
           host.replaceWith(t.sequenceExpression([
-            t.assignmentExpression('=', keepPatternLive ? prop.node.value : t.identifier(bindingName), value), t.cloneNode(plan.recvIdent),
+            t.assignmentExpression('=', keepPatternLive ? prop.node.value : t.identifier(bindingName), value),
+            t.cloneNode(plan.recvIdent),
           ]));
         }
         if (keepPatternLive) {
@@ -1342,8 +1384,7 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
             if (!propBindingIdentifier(path.node.value) && !t.isAssignmentPattern(path.node.value)
               && !spelledWriteSlot(path.node.value) && !meta.fromFallback
               && !patternStaticNeedsExtraction(path, meta, { resolvePure, mode })
-              && !isSymbolIteratorPatternClaim(path.node,
-                isSourcedSymbolIteratorMeta(meta) ? SYMBOL_ITERATOR_PURE_RESULT.entry : null)) {
+              && !isSymbolIteratorPatternClaim(path.node, isSourcedSymbolIteratorMeta(meta) ? SYMBOL_ITERATOR_PURE_RESULT.entry : null)) {
               return;
             }
             // ConditionalExpression / LogicalExpression init - resolver may pick a branch
@@ -1356,10 +1397,16 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
             // on the per-branch route such a selection spells ONE arm as a literal and leaves the
             // other reading the realm natively, which is the arm a browser takes
             const realmInit = meta.fromFallback && destructureHostInitNode(path);
-            if (meta.fromFallback && !(realmInit && realmSelectionCollapseOperand(realmInit,
-              { adapter, injectorState: injector, scope: path.scope, path }))) {
+            if (meta.fromFallback && !(realmInit && realmSelectionCollapseOperand(
+              realmInit,
+              { adapter, injectorState: injector, scope: path.scope, path },
+            ))) {
               return destructureEmit.handleObjectPropertyResult({
-                prop: path, meta, kind: null, entry: null, hintName: null,
+                prop: path,
+                meta,
+                kind: null,
+                entry: null,
+                hintName: null,
               });
             }
           } else {
@@ -1375,7 +1422,9 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
             if (isForXWriteTarget(path, adapter) || isMemberWriteHost(path)) {
               // The shared patch serves one read before the conditional fallback write.
               const patch = planLogicalSlotPatch(meta, path, {
-                tests: ownOutputTests(injector), skippedNodes, resolvePure,
+                tests: ownOutputTests(injector),
+                skippedNodes,
+                resolvePure,
                 ctx: { path, scope: path.scope, adapter, injectorState: injector },
               });
               if (patch) {
@@ -1440,12 +1489,11 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         // user's side rather than being silently miswired into a dead polyfill call
         inheritedStatic ||= !!meta.inheritedFallbackOwner;
         if (inheritedStatic && !result) return;
-        const fallbackPlan = fallback && planStaticFallbackReceiver(path.node, meta, fallback,
-          { scope: path.scope, adapter, path }, {
-            resolvePure: m => resolvePure(m, path),
-            resolveGlobal: ({ name }) => resolvePure({ kind: 'global', name }, path),
-            mintedAliasRef: name => injector?.getBindingInfo?.(name)?.minted === true,
-          });
+        const fallbackPlan = fallback && planStaticFallbackReceiver(path.node, meta, fallback, { scope: path.scope, adapter, path }, {
+          resolvePure: m => resolvePure(m, path),
+          resolveGlobal: ({ name }) => resolvePure({ kind: 'global', name }, path),
+          mintedAliasRef: name => injector?.getBindingInfo?.(name)?.minted === true,
+        });
         if (fallbackPlan) {
           if (fallbackPlan.kind === 'retain') {
             // The declined member no longer owns this receiver's independent claim.
@@ -1481,7 +1529,8 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
           if (fallbackPlan.hadChainAssign) collapseKeptNavValueNode(receiverPath.node, path, { immediate: true });
           receiverPath.replaceWith(estreeToBabel(renderStaticFallbackReceiver(fallbackPlan, {
             injectImport: (entry, hintName) => injectPureImport(entry, hintName).name,
-            cloneHost: node => t.cloneWithoutRetiring(node), embed: hostSlot,
+            cloneHost: node => t.cloneWithoutRetiring(node),
+            embed: hostSlot,
           })));
           normalizeOptionalChain(path, false);
           if (fallbackPlan.hadChainAssign) retypeDeadOptionalLinks(path);
@@ -1566,8 +1615,11 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
           const drivePath = chainRootPath.isIdentifier() && injector?.getMemoWrite?.(chainRootPath.node.name)
             && mutatedStaticLandingVerdict({ path, scope: path.scope, adapter, mutatedSet: mutatedStatics }) === 'yes'
             ? chainRootPath : path;
-          if (synthSwap?.collapseProxyHopRoot(drivePath, path.scope ? { scope: path.scope, adapter, path } : null,
-            { keptSeqHopFold: true })) return;
+          if (synthSwap?.collapseProxyHopRoot(
+            drivePath,
+            path.scope ? { scope: path.scope, adapter, path } : null,
+            { keptSeqHopFold: true },
+          )) return;
           const chainRootCore = unwrapRuntimeExpr(chainRootPath.node);
           // the call-rooted twin of the hop-collapse drive: a claim on a proxy HOP whose chain
           // roots in an inline-resolvable call has no root-identifier visit to fold from, so the
@@ -1668,8 +1720,13 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
               // `(arr?.at?.(0))[(fn(), 'map')](x => x)`) was captured by detect-usage but
               // dropped when the inner-chain rewrite replaced the parent expression with a
               // conditional. SequenceExpression wrap preserves the SE in source order
-              replaceInstanceChainCombined(path, id, { ...innerChain, innerId, sideEffects: meta.sideEffects,
-                outerReturnType: captureInstanceCallType(path)?.type, skipOptional: skipPolyfillableOptional });
+              replaceInstanceChainCombined(path, id, {
+                ...innerChain,
+                innerId,
+                sideEffects: meta.sideEffects,
+                outerReturnType: captureInstanceCallType(path)?.type,
+                skipOptional: skipPolyfillableOptional,
+              });
               return;
             }
             // capture pre-mutation Type object for the parent CallExpression and re-attach
@@ -1682,8 +1739,11 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
             // (`_concatMaybeArray(arr).call(arr, x)`) isn't recognized by `resolveNodeType`.
             const captured = captureInstanceCallType(path);
             replaceInstanceLike({
-              path, id, skipOptional: skipPolyfillableOptional,
-              sideEffects: meta.sideEffects, receiverEffectCount: meta.receiverEffectCount,
+              path,
+              id,
+              skipOptional: skipPolyfillableOptional,
+              sideEffects: meta.sideEffects,
+              receiverEffectCount: meta.receiverEffectCount,
             });
             reattachInstanceCallType(captured);
           } else if (inheritedStatic) {
@@ -1695,12 +1755,18 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
               && isMemberAccessNode(path.node);
             const replacePath = proxyHopClaim ? proxyHopSwapSlotPath(path) : peelParenAndTSSlotPath(path);
             for (const product of resolvedStaticClaimRoutes({
-              kind, hintName, entry, meta, aliasCtx: { scope: path.scope, adapter, path },
+              kind,
+              hintName,
+              entry,
+              meta,
+              aliasCtx: { scope: path.scope, adapter, path },
               resolvePure: m => resolvePure(m, path),
               deletion: () => canCollapseDeletedNavigation({
-                hosted: deleteHostAboveChain(path, path.node, unwrapRuntimeExpr), mutationPath: path,
+                hosted: deleteHostAboveChain(path, path.node, unwrapRuntimeExpr),
+                mutationPath: path,
                 guardNode: path.scope ? memberChainEndPath({ path, unwrap: unwrapRuntimeExpr }).node : null,
-                aliasCtx: { scope: path.scope, adapter, path }, resolvePure: m => resolvePure(m, path),
+                aliasCtx: { scope: path.scope, adapter, path },
+                resolvePure: m => resolvePure(m, path),
               }),
             })) {
               if (product.kind === 'written-store') {
@@ -1714,9 +1780,14 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
                 const guardedId = injectPureImport(entry, hintName);
                 if (kind === 'static') inheritConsumedMemberComments(guardedId, path.node);
                 if (emitGuardedClaim({
-                  path, replacePath, id: guardedId, guardObject: product.object,
-                  sideEffects: meta.sideEffects, receiverEffectCount: meta.receiverEffectCount,
-                  proxyRootClaim: product.proxyRoot, probe: product.probe,
+                  path,
+                  replacePath,
+                  id: guardedId,
+                  guardObject: product.object,
+                  sideEffects: meta.sideEffects,
+                  receiverEffectCount: meta.receiverEffectCount,
+                  proxyRootClaim: product.proxyRoot,
+                  probe: product.probe,
                   substituteGlobal(name) {
                     const resolved = resolvePure({ kind: 'global', name }, path);
                     return resolved ? injectPureImport(resolved.entry, resolved.hintName) : null;
@@ -1735,13 +1806,21 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
               }
               annotateCallReturnType(path);
               const replacement = renderResolvedStaticClaimNode(product);
-              if (kind === 'static') inheritConsumedMemberComments(replacement.expressions?.at(-1) ?? replacement,
-                path.node, false, replacement.expressions ? replacement : null);
+              if (kind === 'static') inheritConsumedMemberComments(
+                replacement.expressions?.at(-1) ?? replacement,
+                path.node,
+                false,
+                replacement.expressions ? replacement : null,
+              );
               replacePath.replaceWith(replacement);
               if (product.live) return;
               if (product.foldAbove) {
-                const fold = unbackedRealmHopFoldAbove(replacePath, replacePath.node,
-                  { adapter, resolvePure: m => resolvePure(m, path) }, { deleted: product.deletedRun });
+                const fold = unbackedRealmHopFoldAbove(
+                  replacePath,
+                  replacePath.node,
+                  { adapter, resolvePure: m => resolvePure(m, path) },
+                  { deleted: product.deletedRun },
+                );
                 if (fold) fold.path.replaceWith(fold.effects.length
                   ? t.sequenceExpression([...fold.effects.map(effect => t.cloneNode(effect)), t.cloneNode(fold.node)])
                   : t.cloneNode(fold.node));
@@ -1806,7 +1885,9 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         }
         candidateIndices.sort((a, b) => a - b);
         const { toRemove, toReplaceWithNoop } = resolveBatchDirectivePromotionPolicy({
-          body, candidateIndices, injectedImportsBreakPrologue: entryModulesInjected > 0,
+          body,
+          candidateIndices,
+          injectedImportsBreakPrologue: entryModulesInjected > 0,
         });
         const replaceSet = new Set(toReplaceWithNoop);
         for (const node of [...toRemove, ...toReplaceWithNoop]) {
@@ -1991,7 +2072,10 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         // anchored at user code
         const firstStmtStart = path.node.body.find(n => n?.start !== undefined)?.start;
         const directives = isInternalCoreJS ? null : parseDisableDirectives({
-          comments, offsetToLine: undefined, firstStmtStart, ast: path.node,
+          comments,
+          offsetToLine: undefined,
+          firstStmtStart,
+          ast: path.node,
         });
         const fileDisabled = directives === true;
         skipFile = isInternalCoreJS || fileDisabled || isDeclarationFile(path.hub.file.opts.filename);
@@ -2065,11 +2149,16 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         writtenContainerSlots = null;
         escapedCtorNames = null;
         const prePass = !skipFile && method !== 'entry-global'
-          ? collectPrePassSites(path, adapter, fileCensus,
-            (node, scope, keyPath) => resolveClaimableComputedKeyName(node, scope, keyPath), {
+          ? collectPrePassSites(
+            path,
+            adapter,
+            fileCensus,
+            (node, scope, keyPath) => resolveClaimableComputedKeyName(node, scope, keyPath),
+            {
               collectMutations: isPure,
               collectDestructures: isPure ? fileCensus.hasDestructureSource : fileCensus.hasCtorAliasShapes,
-            }) : null;
+            },
+          ) : null;
         prePassSites = prePass?.sites ?? [];
         mutatedStatics = prePass?.mutated ?? null;
         escapedCtorNames = fileCensus.escapedCtorNames ?? null;
@@ -2110,7 +2199,12 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         // re-instantiate per-file so the emitter's closure-captured `skippedNodes` ref
         // points to the freshly-allocated WeakSet (skippedNodes is reassigned, not mutated)
         synthSwap = createSynthSwapEmitter({
-          adapter, injectPureImport, injector, resolvePure, skippedNodes, t,
+          adapter,
+          injectPureImport,
+          injector,
+          resolvePure,
+          skippedNodes,
+          t,
         });
         destructureEmit = createDestructureEmitter({
           adapter,
@@ -2183,7 +2277,9 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
             // a user binding the file WRITES through is poisoned as a dedup target - the
             // canonical binding view also sees TS-wrapped writes missed by Babel's tracker
             onPureImport: (entry, name, sourceMode, initialized, shadowedHome) => injector.registerUserPureImport(entry, name, {
-              mode: sourceMode, initialized, shadowedHome,
+              mode: sourceMode,
+              initialized,
+              shadowedHome,
               reassigned: !!adapter.getBinding({ scope: path.scope, name, path })?.constantViolations?.length,
             }),
           });
@@ -2218,7 +2314,8 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
           // mutation classification stays the source verdict collected before import registration.
           if ((removed.size || local.size) && prePassSites.length) {
             prePassSites = collectPrePassSites(path, adapter, fileCensus, null, {
-              collectMutations: false, collectDestructures: true,
+              collectMutations: false,
+              collectDestructures: true,
             }).sites;
           }
           // mutated-key enrichment runs AFTER the scan registers the user's existing pure imports, so
@@ -2475,8 +2572,7 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
           },
           SequenceExpression: { exit(sequence) {
             const { expressions } = sequence.node;
-            const kept = sequenceElementsKept(expressions, element => isAnswer(element, sequence),
-              () => pathValueSlot(sequence));
+            const kept = sequenceElementsKept(expressions, element => isAnswer(element, sequence), () => pathValueSlot(sequence));
             if (kept === expressions) return;
             if (kept.length > 1) sequence.node.expressions = kept;
             else sequence.replaceWith(kept[0]);
@@ -2504,11 +2600,12 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         const next = body[at + 1];
         const prev = body[at - 1];
         if (comments.length && next) {
-          next.leadingComments = [...comments.filter(comment => !next.leadingComments?.includes(comment)),
-            ...next.leadingComments ?? []];
+          next.leadingComments = [...comments.filter(comment => !next.leadingComments?.includes(comment)), ...next.leadingComments ?? []];
         } else if (comments.length && prev) {
-          prev.trailingComments = [...prev.trailingComments ?? [],
-            ...comments.filter(comment => !prev.trailingComments?.includes(comment))];
+          prev.trailingComments = [
+            ...prev.trailingComments ?? [],
+            ...comments.filter(comment => !prev.trailingComments?.includes(comment)),
+          ];
         } else if (comments.length) statement.parent.innerComments = [...statement.parent.innerComments ?? [], ...comments];
         statement.remove();
       }
@@ -2655,7 +2752,9 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
                 const receiver = peelSkippableWrapperPath(peelSkippableWrapperPath(member.get('object')).resolve());
                 origin = receiver.isCallExpression() || receiver.isOptionalCallExpression()
                   ? resolveInlineCalleeFunction({
-                    node: receiver.node, seen: new Set(), ctx: { scope: receiver.scope, path: receiver, adapter },
+                    node: receiver.node,
+                    seen: new Set(),
+                    ctx: { scope: receiver.scope, path: receiver, adapter },
                   }, { allowIdentityParam: true })?.node
                   : receiver.node;
               }
@@ -2735,8 +2834,12 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         // LAST reachable point: `post()` runs after every sibling's `Program:exit`, so a shape a
         // later-ordered sibling inserted is compensated here or nowhere. ahead of the injector bail -
         // a skipped file is reprinted just the same
-        restoreParenCompensations(this.file?.path, parensPending ? null : originalBodyNodes,
-          legacyParens, adapter.parameterPropertyVisitors);
+        restoreParenCompensations(
+          this.file?.path,
+          parensPending ? null : originalBodyNodes,
+          legacyParens,
+          adapter.parameterPropertyVisitors,
+        );
         anchorDisableDirectives(this.file?.path?.node);
         if (!injector) return;
         if (debugOutput && importStyleOption === undefined && !format.markers.hasCJS) {
@@ -2851,8 +2954,11 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
             if (!beginFile(this.file.path)) return;
             if (!skipFile) {
               const paths = this.file.path.get('body');
-              scanEntryLoads(this.file.path.node, { adapter, getCoreJSEntry, isDisabled },
-                entry => entryGlobalCallback(entry, paths[entry.index]));
+              scanEntryLoads(
+                this.file.path.node,
+                { adapter, getCoreJSEntry, isDisabled },
+                entry => entryGlobalCallback(entry, paths[entry.index]),
+              );
               applyEntryDirectivePromotions(this.file.path);
             }
             // entry-global reprints the file like every babel mode but runs no usage traversal, so
@@ -2870,8 +2976,12 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
           post: withBrand(function entryGlobalPost() {
             // the twin of `postHook`'s first line, for the same reasons spelled out there: last
             // reachable point, and ahead of every bail because a skipped file is reprinted too
-            restoreParenCompensations(this.file?.path, parensPending ? null : originalBodyNodes,
-              legacyParens, adapter.parameterPropertyVisitors);
+            restoreParenCompensations(
+              this.file?.path,
+              parensPending ? null : originalBodyNodes,
+              legacyParens,
+              adapter.parameterPropertyVisitors,
+            );
             anchorDisableDirectives(this.file?.path?.node);
             injector?.flush();
             // shared with the main `programExit` tail (`finalizeInjector`): canonical-sort
@@ -2886,7 +2996,10 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
       }
 
       const syntaxVisitors = method === 'usage-global' ? createSyntaxVisitors({
-        injectModulesForModeEntry, injectModulesForEntry, isDisabled, isWebpack,
+        injectModulesForModeEntry,
+        injectModulesForEntry,
+        isDisabled,
+        isWebpack,
       }) : null;
       const mainUsageVisitors = isPure ? usageWalkVisitors : mergeVisitors(usageVisitors, syntaxVisitors);
       // Compose before Babel expands the shared visitors during the first file.

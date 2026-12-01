@@ -92,8 +92,10 @@ for (const [invoker, call] of [
     ['value', 'value', ''],
     ['array', '[value]', '[0]'],
     ['object', '{ value }', '.value'],
-  ]) CHANNELS.push([`${ invoker } returns ${ shape }`,
-    `function pick(ignored, value) { return ${ returned }; } ${ call }${ tail }.create = x;`]);
+  ]) CHANNELS.push([
+    `${ invoker } returns ${ shape }`,
+    `function pick(ignored, value) { return ${ returned }; } ${ call }${ tail }.create = x;`,
+  ]);
 }
 
 async function programOf(code) {

@@ -251,8 +251,10 @@ QUnit.test('method call: receiver, key, lookup and argument retain their order',
   assert.deepEqual(events, ['receiver', 'key', 'lookup', 'argument', 'body']);
   events.length = 0;
   const failure = {};
-  assert.throws(() => invokeKeyedMethod(() => { throw failure; }, () => events.push('key'), () => events.push('argument')),
-    error => error === failure);
+  assert.throws(
+    () => invokeKeyedMethod(() => { throw failure; }, () => events.push('key'), () => events.push('argument')),
+    error => error === failure,
+  );
   assert.deepEqual(events, [], 'a receiver failure precedes key and argument effects');
   assert.same(invokeMutableKeyedMethod(receiver, { at: null }, () => 7), 7, 'the key cannot replace the captured this value');
   events.length = 0;
@@ -318,7 +320,13 @@ QUnit.test('method call: re-entry keeps parameter and field captures in their ow
       events.push('outer argument'); return [7].at(0);
     }), 7);
     assert.deepEqual(events, [
-      'outer receiver', 'outer key', 'outer lookup', 'inner key', 'inner body', 'outer argument', 'outer body',
+      'outer receiver',
+      'outer key',
+      'outer lookup',
+      'inner key',
+      'inner body',
+      'outer argument',
+      'outer body',
     ]);
   }
 });

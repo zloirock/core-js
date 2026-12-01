@@ -56,28 +56,42 @@ for (const [expression, writes, deleted, kinds] of [
 });
 
 for (const key of ['self', '[key]']) for (const receiver of [
-  '(held = globalThis.window)', '(effect(), held = globalThis.window)', '(holder.value = globalThis.window)',
-]) runBoth(`excluded root landing/${ receiver }/${ key }`,
+  '(held = globalThis.window)',
+  '(effect(), held = globalThis.window)',
+  '(holder.value = globalThis.window)',
+]) runBoth(
+  `excluded root landing/${ receiver }/${ key }`,
   `let held; const key = 'self'; ${ receiver }${ key === 'self' ? '.self' : key }.custom = value;`,
   (parser, program, label) => {
     const path = member(parser, program, 'custom');
     const aliasCtx = context(parser, path);
     const before = JSON.stringify(program.node);
     function excluded(meta) { return meta.name === 'self' ? null : resolvePure(meta); }
-    checkDeep(`${ label }/declines before refresh`, [...proxyRootCollapseRoutes({
-      path, aliasCtx, resolvePure: excluded, writeTarget: true, deleteHosted: false,
-    })], []);
+    checkDeep(
+      `${ label }/declines before refresh`,
+      [...proxyRootCollapseRoutes({
+        path,
+        aliasCtx,
+        resolvePure: excluded,
+        writeTarget: true,
+        deleteHosted: false,
+      })],
+      [],
+    );
     check(`${ label }/query leaves source intact`, JSON.stringify(program.node), before);
     const routes = [...proxyRootCollapseRoutes({ path, aliasCtx, resolvePure, writeTarget: true, deleteHosted: false })];
     checkDeep(`${ label }/backed hop still folds`, routes.map(route => route.kind), ['refresh', 'receiver']);
     const write = parser.pickPath(program, 'AssignmentExpression', item => item.node.right.property?.name === 'window').node;
     check(`${ label }/refresh retains assignment`, routes[0]?.store, write);
     check(`${ label }/landing retains assignment`, routes[1]?.plan.rootBinding.keep, write);
-  });
+  },
+);
 
 for (const [expression, terminal] of [
-  ['globalThis.self?.window.custom', false], ['globalThis.self?.self.custom', false],
-  ['globalThis.window?.self.custom', true], ['globalThis.self?.window', true],
+  ['globalThis.self?.window.custom', false],
+  ['globalThis.self?.self.custom', false],
+  ['globalThis.window?.self.custom', true],
+  ['globalThis.self?.window', true],
 ]) runBoth(`dead optional tail/${ expression }`, `const result = ${ expression };`, (parser, program, label) => {
   const path = parser.pickPath(program, 'Identifier', item => item.node.name === 'globalThis');
   const ctx = context(parser, path);
@@ -86,8 +100,11 @@ for (const [expression, terminal] of [
     return meta.name === 'globalThis' ? resolvePure(meta) : null;
   }
   check(`${ label }/unproved optional keeps the source tail`, unbackedTailRidesAbove(path, rootOnly), true);
-  check(`${ label }/proven optional does not create a live probe`,
-    unbackedTailRidesAbove(path, rootOnly, node => isVestigialOptionalHop(node, rootOnly, ctx)), terminal);
+  check(
+    `${ label }/proven optional does not create a live probe`,
+    unbackedTailRidesAbove(path, rootOnly, node => isVestigialOptionalHop(node, rootOnly, ctx)),
+    terminal,
+  );
   check(`${ label }/query does not erase markers`, JSON.stringify(program.node), before);
 });
 
@@ -143,46 +160,76 @@ for (const [source, name, expected] of [
   }
   check(`${ label }/non-delete`, planDeletedProxyClaim(path.node, { ...facts, deleteFold: false }), null);
   check(`${ label }/non-realm claim`, planDeletedProxyClaim(path.node, { ...facts, claimName: 'Array' }), null);
-  if (expected !== 'keep') check(`${ label }/unavailable entries`, planDeletedProxyClaim(path.node,
-    { ...facts, resolvePure: () => null }), null);
+  if (expected !== 'keep') check(
+    `${ label }/unavailable entries`,
+    planDeletedProxyClaim(
+      path.node,
+      { ...facts, resolvePure: () => null },
+    ),
+    null,
+  );
   check(`${ label }/source unchanged`, JSON.stringify(program.node), before);
 });
 
 runBoth('delete through an alias uses its live receiver', 'const alias = globalThis; delete alias.self.field;', (parser, program, label) => {
   const path = member(parser, program, 'self');
-  const plan = planInnerProxyCollapse(path.node, { aliasCtx: context(parser, path), resolvePure, deleteFold: true,
-    reader: path.parentPath.node });
+  const plan = planInnerProxyCollapse(path.node, {
+    aliasCtx: context(parser, path),
+    resolvePure,
+    deleteFold: true,
+    reader: path.parentPath.node,
+  });
   check(`${ label }/alias identity`, plan?.aliasRoot, unwrapRuntimeExpr(path.node.object));
   checkDeep(`${ label }/effects`, plan?.effects, []);
 });
 
-for (const prefix of ['', 'effect(), ']) runBoth(`store boundary/${ prefix }`,
-  `let held; (${ prefix }held = globalThis).self.custom;`, (parser, program, label) => {
+for (const prefix of ['', 'effect(), ']) runBoth(
+  `store boundary/${ prefix }`,
+  `let held; (${ prefix }held = globalThis).self.custom;`,
+  (parser, program, label) => {
     const path = member(parser, program, 'custom');
     const write = parser.pickPath(program, 'AssignmentExpression').node;
     checkDeep(`${ label }/harvestable sequence`, collectChainAssignsThroughMemberChain(path.node), [write]);
-    checkDeep(`${ label }/effect boundary`, collectChainAssignsThroughMemberChain(path.node, { throughEffects: false }),
-      prefix ? [] : [write]);
-  });
+    checkDeep(
+      `${ label }/effect boundary`,
+      collectChainAssignsThroughMemberChain(path.node, { throughEffects: false }),
+      prefix ? [] : [write],
+    );
+  },
+);
 
 for (const value of ['held', '(first = held)', '(first = second = held)']) {
-  runBoth(`stored optional delete/${ value }`,
-    `const held = globalThis.window; let first, second; delete ${ value }?.self.Array.custom;`, (parser, program, label) => {
+  runBoth(
+    `stored optional delete/${ value }`,
+    `const held = globalThis.window; let first, second; delete ${ value }?.self.Array.custom;`,
+    (parser, program, label) => {
       const path = member(parser, program, 'self');
-      checkDeep(`${ label }/guard survives the root drive`, [...proxyRootCollapseRoutes({
-        path, aliasCtx: context(parser, path), resolvePure, writeTarget: true, deleteHosted: true,
-      })], []);
-    });
+      checkDeep(
+        `${ label }/guard survives the root drive`,
+        [...proxyRootCollapseRoutes({
+          path,
+          aliasCtx: context(parser, path),
+          resolvePure,
+          writeTarget: true,
+          deleteHosted: true,
+        })],
+        [],
+      );
+    },
+  );
 }
 
-runBoth('inline probe store carries the delete guard',
-  'let held; delete (held = globalThis.window)?.self.custom;', (parser, program, label) => {
+runBoth(
+  'inline probe store carries the delete guard',
+  'let held; delete (held = globalThis.window)?.self.custom;',
+  (parser, program, label) => {
     const path = member(parser, program, 'self');
     const aliasCtx = context(parser, path);
     check(`${ label }/has an existing carrier`, keptProbeStore(path.node.object, resolvePure, aliasCtx)?.left.name, 'held');
     check(`${ label }/does not erase the delete guard`, !!deleteGuardKeepingHop(path.node, resolvePure, aliasCtx), true);
     const routes = [...proxyRootCollapseRoutes({ path, aliasCtx, resolvePure, writeTarget: true, deleteHosted: true })];
     checkDeep(`${ label }/raw source still defers to its claim`, routes, []);
-  });
+  },
+);
 
 finish();

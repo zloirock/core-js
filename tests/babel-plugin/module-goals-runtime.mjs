@@ -19,7 +19,9 @@ let count = 0;
 
 async function eraseTypes(code, filename) {
   return (await transformAsync(code, {
-    configFile: false, babelrc: false, filename,
+    configFile: false,
+    babelrc: false,
+    filename,
     plugins: [[requireBabel.resolve('@babel/plugin-transform-typescript'), { allowDeclareFields: true }]],
   })).code;
 }
@@ -59,7 +61,10 @@ async function checkFormats() {
           let output;
           if (host === 'babel') {
             output = (await transformAsync(input, {
-              configFile: false, babelrc: false, filename: id, sourceType: goal,
+              configFile: false,
+              babelrc: false,
+              filename: id,
+              sourceType: goal,
               plugins: [[babelPlugin, options]],
             })).code;
           } else if (host === 'unplugin') output = plugin.transform(input, id)?.code ?? input;
@@ -75,8 +80,7 @@ async function checkFormats() {
       for (const [host, output] of outputs) {
         checkTruthy(`${ name }/${ method }/${ host }/CommonJS injection`, output.includes('require('));
         for (const strip of [false, true]) {
-          check(`${ name }/${ method }/${ host }/${ strip ? 'stripped' : 'full' }`,
-            await execute(output, false, strip), expected);
+          check(`${ name }/${ method }/${ host }/${ strip ? 'stripped' : 'full' }`, await execute(output, false, strip), expected);
         }
       }
     }
@@ -90,9 +94,11 @@ async function checkFormats() {
     for (const method of ['usage-global', 'usage-pure']) {
       const options = { method, version: '4.0', targets: { ie: 11 } };
       const babel = (await transformAsync(source, {
-        configFile: false, babelrc: false, filename: id,
-        parserOpts: { sourceType: goal }, plugins: [[babelPlugin, options],
-          ...extension === 'mts' ? [requireBabel.resolve('@babel/plugin-transform-typescript')] : []],
+        configFile: false,
+        babelrc: false,
+        filename: id,
+        parserOpts: { sourceType: goal },
+        plugins: [[babelPlugin, options], ...extension === 'mts' ? [requireBabel.resolve('@babel/plugin-transform-typescript')] : []],
       })).code;
       const plugin = createUnplugin(options);
       const single = plugin.transform(source, id)?.code ?? source;
@@ -102,8 +108,11 @@ async function checkFormats() {
         checkTruthy(`${ extension }/${ goal }/${ method }/${ host }/ESM injection`, output.includes('import '));
         const runnable = extension === 'mts' ? await eraseTypes(output, id) : output;
         for (const strip of [false, true]) {
-          check(`${ extension }/${ goal }/${ method }/${ host }/${ strip ? 'stripped' : 'full' }`,
-            await execute(runnable, true, strip), 'OK|3|[]');
+          check(
+            `${ extension }/${ goal }/${ method }/${ host }/${ strip ? 'stripped' : 'full' }`,
+            await execute(runnable, true, strip),
+            'OK|3|[]',
+          );
         }
       }
     }
@@ -116,26 +125,30 @@ async function checkHostOverrides() {
     const options = { method, version: '4.0', targets: { ie: 11 } };
     const source = 'export var result = [3].at(0);';
     scenarioSource(source, { label: `${ extension }/${ method }/preceding lowering` });
-    const modules = [requireBabel.resolve('@babel/plugin-transform-modules-commonjs'),
-      ...extension === 'mts' ? [requireBabel.resolve('@babel/plugin-transform-typescript')] : []];
+    const modules = [
+      requireBabel.resolve('@babel/plugin-transform-modules-commonjs'),
+      ...extension === 'mts' ? [requireBabel.resolve('@babel/plugin-transform-typescript')] : [],
+    ];
     for (const reverse of [false, true]) {
       const presets = [() => ({ plugins: modules }), () => ({ plugins: [[babelPlugin, options]] })];
       if (reverse) presets.reverse();
       const { code } = await transformAsync(source, {
-        filename, configFile: false, babelrc: false, passPerPreset: true, presets,
+        filename,
+        configFile: false,
+        babelrc: false,
+        passPerPreset: true,
+        presets,
       });
       check(`${ extension }/${ method }/${ reverse }/no remaining imports`, /\bimport\s/.test(code), false);
       for (const strip of [false, true]) {
-        check(`${ extension }/${ method }/${ reverse }/${ strip }/lowered loader`,
-          await execute(code, false, strip), 'OK|3|[]');
+        check(`${ extension }/${ method }/${ reverse }/${ strip }/lowered loader`, await execute(code, false, strip), 'OK|3|[]');
       }
     }
     const input = 'if (false) return; var result = [3].at(0);';
     for (const moduleType of ['javascript/auto', 'javascript/dynamic']) {
       const output = createUnplugin(options).transform(input, filename, 'single', '', { moduleType }).code;
       for (const strip of [false, true]) {
-        check(`${ extension }/${ method }/${ moduleType }/${ strip }/wrapper loader`,
-          await execute(output, false, strip), 'OK|3|[]');
+        check(`${ extension }/${ method }/${ moduleType }/${ strip }/wrapper loader`, await execute(output, false, strip), 'OK|3|[]');
       }
     }
   }
@@ -151,10 +164,15 @@ async function checkHostOverrides() {
     const options = { method, version: '4.0', targets: { ie: 11 } };
     function preset() { return { plugins: [[babelPlugin, options]] }; }
     const { code } = await transformAsync('export var result = [3];', {
-      filename, configFile: false, babelrc: false, passPerPreset: true,
-      presets: [[preset, {}, 'before-lowering'],
+      filename,
+      configFile: false,
+      babelrc: false,
+      passPerPreset: true,
+      presets: [
+        [preset, {}, 'before-lowering'],
         () => ({ plugins: [requireBabel.resolve('@babel/plugin-transform-modules-commonjs'), introduceUse] }),
-        [preset, {}, 'after-lowering']],
+        [preset, {}, 'after-lowering'],
+      ],
     });
     check(`${ filename }/${ method }/refreshed imports`, /\bimport\s/.test(code), false);
     for (const strip of [false, true]) {
@@ -179,13 +197,16 @@ try {
   check('bare-script/native receiver', await execute(bare(source), false, false), 'OK|4|[]');
   const options = { method: 'usage-pure', version: '4.0', targets: { ie: 11 } };
   const babel = (await transformAsync(source, {
-    configFile: false, babelrc: false, filename: '/bare.js', sourceType: 'script', plugins: [[babelPlugin, options]],
+    configFile: false,
+    babelrc: false,
+    filename: '/bare.js',
+    sourceType: 'script',
+    plugins: [[babelPlugin, options]],
   })).code;
   const unplugin = createUnplugin(options).transform(source, '/bare.js').code;
   for (const [host, output] of [['babel', babel], ['unplugin', unplugin]]) {
     for (const strip of [false, true]) {
-      check(`bare-script/${ host }/${ strip ? 'stripped' : 'full' } receiver`,
-        await execute(bare(output), false, strip), 'OK|4|[]');
+      check(`bare-script/${ host }/${ strip ? 'stripped' : 'full' } receiver`, await execute(bare(output), false, strip), 'OK|4|[]');
     }
   }
   // The second script shares the realm, but its argument cannot occur in the first script's caller census.
@@ -201,7 +222,11 @@ try {
     const outputs = {
       native: input,
       babel: (await transformAsync(input, {
-        configFile: false, babelrc: false, filename: '/first.js', sourceType: 'script', plugins: [[babelPlugin, scriptOptions]],
+        configFile: false,
+        babelrc: false,
+        filename: '/first.js',
+        sourceType: 'script',
+        plugins: [[babelPlugin, scriptOptions]],
       })).code,
       unplugin: createUnplugin(scriptOptions).transform(input, '/first.js').code,
     };
@@ -223,15 +248,22 @@ try {
     const outputs = {
       native: input,
       babel: (await transformAsync(input, {
-        configFile: false, babelrc: false, filename: '/pattern.js', sourceType: 'script', plugins: [[babelPlugin, opts]],
+        configFile: false,
+        babelrc: false,
+        filename: '/pattern.js',
+        sourceType: 'script',
+        plugins: [[babelPlugin, opts]],
       })).code,
       unplugin: pre,
       post: plugin.transform(pre, '/pattern.js', 'post')?.code ?? pre,
     };
     const readings = block ? ['undefined', 'undefined', 'undefined'] : ['ReferenceError', 'ReferenceError', 'function'];
     for (const [host, output] of Object.entries(outputs)) {
-      check(`script binding during rest/${ block }/${ host }`, await execute(bare(observer, output), false, host !== 'native'),
-        `OK|${ JSON.stringify([readings, 7, 5]) }|[]`);
+      check(
+        `script binding during rest/${ block }/${ host }`,
+        await execute(bare(observer, output), false, host !== 'native'),
+        `OK|${ JSON.stringify([readings, 7, 5]) }|[]`,
+      );
     }
   }
 } finally {

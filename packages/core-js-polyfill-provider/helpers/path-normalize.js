@@ -106,7 +106,11 @@ function projectImportURL(source, parent) {
 
 const absoluteImportCache = new Map();
 const PATH_IMPORT_HOSTS = new Map([
-  ['esbuild', 'path'], ['rollup', 'path'], ['@rollup/plugin-babel', 'path'], ['webpack', 'webpack'], ['babel-loader', 'webpack'],
+  ['esbuild', 'path'],
+  ['rollup', 'path'],
+  ['@rollup/plugin-babel', 'path'],
+  ['webpack', 'webpack'],
+  ['babel-loader', 'webpack'],
 ]);
 
 // These resolvers consume filesystem requests. Standalone Node ESM consumes URL specifiers.

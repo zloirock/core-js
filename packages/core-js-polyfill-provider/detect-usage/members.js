@@ -96,7 +96,8 @@ import {
   provenRealmCallName,
 } from './destructure.js';
 import {
-  hasStaticDefinitionKey, resolve as resolveBuiltIn,
+  hasStaticDefinitionKey,
+  resolve as resolveBuiltIn,
 } from '../index.js';
 import { binaryOperatorResultKind, unaryOperatorResultKind } from '../resolve-node-type/value-ops.js';
 import { planCaptureSiblings, planNestedKeyedPatternCapture } from '../destructure-host-shape.js';
@@ -287,8 +288,7 @@ function resolveCallRootedProxyCollapse({ receiver, scope, adapter, path }) {
   // be a proxy-global name. `resolveObjectName(hop)` is too weak - it returns truthy for a real ctor
   // leaf (`<root>.self.Map` resolves `'Map'`), wrongly accepting `globalThis.self.Map.prototype` as
   // proxy navigation and dropping `Map` to `_globalThis.prototype` (undefined off-engine)
-  const hopKey = resolveKey({ node: hopMember.property, computed: hopMember.computed,
-    bailOnSideEffectKey: true, scope, adapter, path });
+  const hopKey = resolveKey({ node: hopMember.property, computed: hopMember.computed, bailOnSideEffectKey: true, scope, adapter, path });
   // ... and a pristine one: a MUTATED hop slot holds the user's own object, so the run stops below it and
   // the hop stays spelled, as every other collapse keeps it (`maximalProxyGlobalPrefix`)
   if (!hopKey || !isPristineProxyGlobal(adapter, hopKey, path && { node: hopMember, path })) return null;
@@ -374,7 +374,9 @@ export function planInnerProxyCollapse(node, {
   const sourceRoot = descendToChainRoot(node).root;
   const keptWrite = peelChainAssignment(sourceRoot).outer;
   const effects = collectFoldedReceiverSideEffects(node, {
-    rescue: rescue && new Set(rescue), ctx: aliasCtx, observePrefix: observablePrefixOperand,
+    rescue: rescue && new Set(rescue),
+    ctx: aliasCtx,
+    observePrefix: observablePrefixOperand,
     preserveSourceReads: root?.type === 'CallExpression',
   });
   if (root?.type === 'CallExpression' && aliasCtx && !keptWrite && provenCallRoot) {
@@ -401,8 +403,12 @@ export function planInnerProxyCollapse(node, {
     // Replaying the setup and substituting the alias would lose that read on an absent host.
     const carriesAlias = !!effects.length && peelChainRootValue(sourceRoot) === root;
     if (carriesAlias && !deleteFold && navHasUnresolvableProxyHop(node, resolvePure, aliasCtx)) return null;
-    if (!deleteFold && nodeCarriesSourceSpan(root) && !proxyRunLandingPure({ navNode: node, ctx: aliasCtx, resolvePure,
-      rootName: proxyGlobalRootName({ node: root, ...aliasCtx }) })) return null;
+    if (!deleteFold && nodeCarriesSourceSpan(root) && !proxyRunLandingPure({
+      navNode: node,
+      ctx: aliasCtx,
+      resolvePure,
+      rootName: proxyGlobalRootName({ node: root, ...aliasCtx }),
+    })) return null;
     if (!admittedRoot) {
       const { scope, adapter, path } = aliasCtx;
       if (adapter.getBinding({ scope, name: root.name })?.polyfillHint
@@ -410,8 +416,13 @@ export function planInnerProxyCollapse(node, {
       const name = resolveObjectName({ objectNode: root, scope, adapter, path });
       if (!name || !isPristineProxyGlobal(adapter, name)) return null;
     }
-    return { aliasRoot: root, effects, keptWrite, carriesAlias,
-      writeStoreSpellable: writeStoreSpellable || unwrapRuntimeExpr(keptWrite?.right) === root };
+    return {
+      aliasRoot: root,
+      effects,
+      keptWrite,
+      carriesAlias,
+      writeStoreSpellable: writeStoreSpellable || unwrapRuntimeExpr(keptWrite?.right) === root,
+    };
   }
   if (!resolvedValue) {
     if ((!valueConsumer && !POSSIBLE_GLOBAL_OBJECTS.has(root.name))
@@ -424,9 +435,15 @@ export function planInnerProxyCollapse(node, {
   if (resolvedValue) return { entry: pure.entry, hintName: pure.hintName, effects, writeStoreSpellable: true };
   const valuePure = aliasCtx && deleteFold
     ? proxyRunLandingPure({ navNode: node, ctx: aliasCtx, resolvePure, rootName }) : pure;
-  return { entry: pure.entry, hintName: pure.hintName,
-    valueEntry: valuePure?.entry ?? pure.entry, valueHintName: valuePure?.hintName ?? pure.hintName,
-    effects, keptWrite, writeStoreSpellable };
+  return {
+    entry: pure.entry,
+    hintName: pure.hintName,
+    valueEntry: valuePure?.entry ?? pure.entry,
+    valueHintName: valuePure?.hintName ?? pure.hintName,
+    effects,
+    keptWrite,
+    writeStoreSpellable,
+  };
 }
 
 // A terminal delete claim lands on the run's root, while a claim inside a store
@@ -444,11 +461,14 @@ export function planDeletedProxyClaim(node, { aliasCtx, resolvePure, deleteFold,
     const slot = climbTransparentWrapperPath(aliasCtx.path);
     const host = slot.parentPath;
     if (proxyCollapseConsumer({
-      node: slot.node, host: host?.node, keptWrite: keptStore, deleteAbove: true,
-      writeTarget: isMemberWriteHost(host), deleted: claimDeleteOperand(host),
+      node: slot.node,
+      host: host?.node,
+      keptWrite: keptStore,
+      deleteAbove: true,
+      writeTarget: isMemberWriteHost(host),
+      deleted: claimDeleteOperand(host),
     }, { adapter: aliasCtx.adapter, resolvePure }).navigated) {
-      return { keep: keptStore,
-        effects: collectFoldedReceiverSideEffects(node, { ctx: aliasCtx }).filter(effect => effect !== keptStore) };
+      return { keep: keptStore, effects: collectFoldedReceiverSideEffects(node, { ctx: aliasCtx }).filter(effect => effect !== keptStore) };
     }
   }
   const { root } = descendToChainRoot(node);
@@ -483,7 +503,9 @@ export function planDeletedProxyClaim(node, { aliasCtx, resolvePure, deleteFold,
 // self-reference, so the hop drops while its guard has to stay. a SWAPPED root is always defined, so its
 // guard is dead and never travels
 export function planProxyReceiver(receiver, {
-  aliasCtx = null, isWriteTarget = false, throughChainAssign = false,
+  aliasCtx = null,
+  isWriteTarget = false,
+  throughChainAssign = false,
   guardedProbe = null,
   resolvePure,
 }) {
@@ -523,7 +545,9 @@ export function planProxyReceiver(receiver, {
     && canCollapseDeletedNavigation({
       hosted: deleteHostAboveChain(aliasCtx.path, receiver, unwrapRuntimeExpr)
         && !dispatchConsumesRun({ path: aliasCtx.path, resolvePure, aliasCtx }),
-      guardNode: receiver, resolvePure, aliasCtx,
+      guardNode: receiver,
+      resolvePure,
+      aliasCtx,
     });
   // ... and the hop a MUTATING consumer keeps stands this collapse down whatever the value canon
   // says about the probe: the guard channel owns that shape, and folding here lands the write or
@@ -587,8 +611,10 @@ export function planProxyReceiver(receiver, {
   // optional must first pass the guard-building rewrite - its guarded REBUILD comes back here optional-free
   const leafKey = realmHopKeyName(receiver, aliasCtx, { allowSideEffectKeys: true });
   if (!isWriteTarget && leafKey && resolvePure({ kind: 'global', name: leafKey })
-    && !(proxyCollapseConsumer({ node: receiver.object, host: receiver, keyName: leafKey },
-      { adapter: aliasCtx?.adapter, resolvePure }).mutatedSlot
+    && !(proxyCollapseConsumer(
+      { node: receiver.object, host: receiver, keyName: leafKey },
+      { adapter: aliasCtx?.adapter, resolvePure },
+    ).mutatedSlot
       // ... and the `?.` a `delete` folds is not live either: the guard-building rewrite this
       // waits for never runs there, so the bail would strand the prefix the mutation just took
       // the leaf swap away from
@@ -599,7 +625,12 @@ export function planProxyReceiver(receiver, {
   // harvest reads the chain OBJECT not the key, so collapsing would re-root a proxy chain and loop; bail
   if (leafKey && POSSIBLE_GLOBAL_OBJECTS.has(leafKey)) return null;
   const source = planInnerProxyCollapse(receiver.object, {
-    aliasCtx, resolvePure, root: throughRoot, keptStore: keptAssignRoot, allowOptional: true, deleteFold: deleteConsumer,
+    aliasCtx,
+    resolvePure,
+    root: throughRoot,
+    keptStore: keptAssignRoot,
+    allowOptional: true,
+    deleteFold: deleteConsumer,
     reader: receiver,
   });
   if (!source || source.unbackedRoot) return null;
@@ -646,8 +677,12 @@ export function planKeptSequenceReceiver(path, { aliasCtx, resolvePure }) {
     || computed || wrapped
     || maximalProxyGlobalPrefix(node, aliasCtx) !== node || !findProxyGlobal(node, aliasCtx, true)) return null;
   const direct = POSSIBLE_GLOBAL_OBJECTS.has(root.name);
-  const pure = proxyRunLandingPure({ navNode: node, ctx: aliasCtx, resolvePure,
-    rootName: direct ? root.name : proxyGlobalRootName({ node: root, ...aliasCtx }) });
+  const pure = proxyRunLandingPure({
+    navNode: node,
+    ctx: aliasCtx,
+    resolvePure,
+    rootName: direct ? root.name : proxyGlobalRootName({ node: root, ...aliasCtx }),
+  });
   if (!pure && nodeCarriesSourceSpan(root)) return null;
   return { keys: ['object', ...receiverSequenceTailKeys(receiver.object)], root, pure: direct ? pure : null };
 }
@@ -686,11 +721,10 @@ export function planMemoReadTarget(memoReceiver, { aliasCtx, resolvePure }) {
     const path = aliasCtx?.path && pathOfNode(aliasCtx.path, node);
     return [node, path ? { owner: path.container, key: path.key } : findNodeSlot(memoReceiver, node)];
   }));
-  return { prefix, se, pure: ctorSwap?.pure ?? null, plan, probe, tail,
-    readSource(node) {
-      const slot = slots.get(node);
-      return slot?.owner[slot.key] ?? node;
-    } };
+  return { prefix, se, pure: ctorSwap?.pure ?? null, plan, probe, tail, readSource(node) {
+    const slot = slots.get(node);
+    return slot?.owner[slot.key] ?? node;
+  } };
 }
 
 // The destructured guarded-alias narrow (`const { groupBy: g } = M`): admit a named binding
@@ -717,7 +751,10 @@ export function planGuardedDestructureNarrow({
   if (binding?.type !== 'Identifier' && binding?.type !== 'ObjectPattern') return null;
   const ctx = { scope: path?.scope, adapter, path };
   if (propNode.computed && (!adapter || resolveKey({
-    node: propNode.key, computed: true, bailOnSideEffectKey: true, ...ctx,
+    node: propNode.key,
+    computed: true,
+    bailOnSideEffectKey: true,
+    ...ctx,
   }) !== meta.key)) return null;
   // Nested captures retain their own pattern/default renderer. The scalar extension owns direct
   // hosts only; rest over an uncertain constructor keeps its native reads and exclusions.
@@ -794,12 +831,20 @@ export function planGuardedDestructureNarrow({
     const target = fallback ? item.value.left : item.value;
     if (target?.type !== 'Identifier' || (nested || restResidual) && (fallback || item.computed)) return null;
     const key = item.computed ? adapter && resolveKey({
-      node: item.key, computed: true, bailOnSideEffectKey: true, ...ctx,
+      node: item.key,
+      computed: true,
+      bailOnSideEffectKey: true,
+      ...ctx,
     }) : item.key?.name ?? item.key?.value ?? null;
     if (key === null) return null;
     if (item === propNode) return { key, name: target.name, prop: item, plan: null, self: true, defaultValue: fallback };
     const sibling = planGuardedStaticNarrow({
-      memberNode: memberOf(key), parent: null, meta: { ...meta, key }, path, resolvePure, adapter,
+      memberNode: memberOf(key),
+      parent: null,
+      meta: { ...meta, key },
+      path,
+      resolvePure,
+      adapter,
     });
     return sibling && !sibling.bail ? { key, name: target.name, prop: item, plan: sibling, self: false, defaultValue: fallback } : null;
   });
@@ -837,7 +882,8 @@ export function planGuardedDestructureNarrow({
   // Each property read, default or write can rebind the source before the next read or the result.
   if (!nested && (split || detach || !isDeclarator && !hostInStatement)
     && !(adapter && path && isReusableReceiver(receiverNode, {
-      interveningEffects: true, ctx: { ...ctx, path: path.parentPath.parentPath },
+      interveningEffects: true,
+      ctx: { ...ctx, path: path.parentPath.parentPath },
     }))) {
     plan.captureReceiver = receiverNode;
     plan.seqPrefix = []; // The capture evaluates the entire source, including its prefix.
@@ -848,7 +894,11 @@ export function planGuardedDestructureNarrow({
     hasConsumedProps: remainingProps.length !== patternNode.properties.length,
     nested,
     capture: captureCandidate?.leaf === propNode ? planCaptureSiblings(captureCandidate, {
-      hostPath: nested.host, adapter, resolvePure, planGuardedNarrow: planGuardedStaticNarrow, isClaimedProp: isConsumedProp,
+      hostPath: nested.host,
+      adapter,
+      resolvePure,
+      planGuardedNarrow: planGuardedStaticNarrow,
+      isClaimedProp: isConsumedProp,
     }) : null,
     captureFirst: captureCandidate?.leaf === propNode && plan.instanceFallback?.kind === 'instance',
     keepPatternLive: binding.type === 'ObjectPattern',
@@ -885,7 +935,11 @@ function planCallRootedProxyReceiver({ receiver, aliasCtx, resolvePure, deleteFo
   // receiver rooted in a ref THIS PASS minted is our own render read back, and folding it a second
   // time rewrites a guard that already spelled the value (`_ref[(c++, 'self')].Array`)
   const source = mintedRefRoot(receiver, aliasCtx) ? null : planInnerProxyCollapse(receiver.object, {
-    aliasCtx, resolvePure, rootName: plan.rootName, rescue: plan.rescue, deleteFold,
+    aliasCtx,
+    resolvePure,
+    rootName: plan.rootName,
+    rescue: plan.rescue,
+    deleteFold,
   });
   if (!source) return null;
   return {
@@ -941,7 +995,12 @@ function claimlessRunEndPath(path, ctx) {
 // verdict is. `loweredGuardTest` is the binding's own fact - this node is a clone the
 // guard render already made its test out of, so the `?.` it answers for is gone from the tree
 export function planClaimlessCallRootedNav({
-  deleteFold = false, loweredGuardTest = false, scope, adapter, path, resolvePure,
+  deleteFold = false,
+  loweredGuardTest = false,
+  scope,
+  adapter,
+  path,
+  resolvePure,
 }) {
   const ctx = { scope, adapter, path };
   const endPath = claimlessRunEndPath(path, ctx);
@@ -979,8 +1038,12 @@ export function planClaimlessCallRootedNav({
   if (guardedRun && !deleteFold) return { verdict: 'guard', endPath };
   const deleteRunEnd = deleteFold
     ? unwrapRuntimeExpr(memberChainEndPath({ path: endPath, unwrap: unwrapRuntimeExpr })?.node) ?? endNode : endNode;
-  if (deleteFold && !canCollapseDeletedNavigation({ hosted: deleteFold, guardNode: deleteRunEnd,
-    resolvePure, aliasCtx: ctx })) return { verdict: 'stand-down', endPath };
+  if (deleteFold && !canCollapseDeletedNavigation({
+    hosted: deleteFold,
+    guardNode: deleteRunEnd,
+    resolvePure,
+    aliasCtx: ctx,
+  })) return { verdict: 'stand-down', endPath };
   if ((root?.type !== 'CallExpression' && root?.type !== 'OptionalCallExpression') || root.optional) return declined;
   const rootId = inlineCallProxyGlobalRoot({ callNode: root, ...ctx, rejectConditional: true });
   if (!rootId) return declined;
@@ -1058,7 +1121,10 @@ export function planDeclinedNavigation({ receiver = null, meta = null, ...option
     : seFree && !inner.effects.length;
   if (!covered) return { ...plan, verdict: null };
   return { ...plan, fold: {
-    path: target, source, base: proxyCollapseBase({ aliasRoot: inner?.aliasRoot, rootPure: pure }), effects,
+    path: target,
+    source,
+    base: proxyCollapseBase({ aliasRoot: inner?.aliasRoot, rootPure: pure }),
+    effects,
   } };
 }
 
@@ -1351,7 +1417,11 @@ export function harvestDiscardedReceiverSE(node, { scope, adapter, path }) {
   const rescue = seedChainRootCallRescue({ node, scope, adapter, path });
   const chainAssignAt = { at: null };
   collectFoldedReceiverSideEffects(node, {
-    out: effects, rescue, chainAssignAt, ctx: { scope, adapter, path }, observePrefix: observablePrefixOperand,
+    out: effects,
+    rescue,
+    chainAssignAt,
+    ctx: { scope, adapter, path },
+    observePrefix: observablePrefixOperand,
   });
   return prependChainAssignmentEffect(node, effects, chainAssignAt.at ?? effects.length);
 }
@@ -1379,13 +1449,18 @@ function buildMemberMeta({ node, scope, adapter, path, resolveStaticKey = null, 
   // sequence prefix. peel + collect are split so the side channel still collects exactly once
   const computedKeyNode = node.computed ? peelReceiverSequenceTail(node.property) : null;
   if (node.computed) collectFoldedReceiverSideEffects(node.property, {
-    out: keyEffects, ctx: { scope, adapter, path }, preserveSourceReads: adapter.method !== 'usage-global',
+    out: keyEffects,
+    ctx: { scope, adapter, path },
+    preserveSourceReads: adapter.method !== 'usage-global',
   });
   // A source key keeps its initialization obligation after lowering. A host-minted key
   // temporary has no source read to erase and retains the existing generated-binding proof.
   let key = node.computed
     ? resolveKey({
-      scope, adapter, path, resolveStaticKey,
+      scope,
+      adapter,
+      path,
+      resolveStaticKey,
       node: computedKeyNode,
       computed: true,
       requireInitialized: nodeCarriesSourceSpan(computedKeyNode),
@@ -1395,7 +1470,10 @@ function buildMemberMeta({ node, scope, adapter, path, resolveStaticKey = null, 
   // the call itself - the key-effect channel keeps the key node's evaluation in its slot
   if (!key && node.computed && isCallShape(unwrapRuntimeExpr(computedKeyNode)) && mayHaveSideEffects(computedKeyNode)) {
     key = resolveKey({
-      scope, adapter, path, resolveStaticKey,
+      scope,
+      adapter,
+      path,
+      resolveStaticKey,
       node: computedKeyNode,
       computed: true,
       keepsKeyNode: true,
@@ -1479,8 +1557,14 @@ function buildMemberMeta({ node, scope, adapter, path, resolveStaticKey = null, 
   // keeps its typeless key extras and only genuine reassignment values add typed rows
   if (meta) {
     attachMemberUnionExtras(meta, {
-      objectNode: obj.object, computedKeyNode, primaryObject: null, primaryKey: key,
-      placement: 'prototype', scope, adapter, path,
+      objectNode: obj.object,
+      computedKeyNode,
+      primaryObject: null,
+      primaryKey: key,
+      placement: 'prototype',
+      scope,
+      adapter,
+      path,
     });
   }
   if (!meta) {
@@ -1504,7 +1588,13 @@ function buildMemberMeta({ node, scope, adapter, path, resolveStaticKey = null, 
     // anchor rides its OWN parameter - `usageNode` is a dominance ANCHOR PATH for the walks below,
     // and handing them a node silently passed the gate a conditional write must fail
     const primary = resolveObjectName({
-      objectNode: classifyTarget, scope, adapter, path, readNode: classifyTarget, resolveStaticKey, proxySegments,
+      objectNode: classifyTarget,
+      scope,
+      adapter,
+      path,
+      readNode: classifyTarget,
+      resolveStaticKey,
+      proxySegments,
     });
     let objectName = containerReceiverWithPrimary(primary, {
       node: classifyTarget,
@@ -1587,7 +1677,9 @@ function buildMemberMeta({ node, scope, adapter, path, resolveStaticKey = null, 
     const host = path && peelTransparentExprAncestorPath(path);
     const written = !!host && isMemberMutationContext(host.node, host.parentPath?.node, host.parentPath?.parentPath?.node);
     if (guardedConstructors.length && !keyEffects.length && !written) Object.assign(meta, {
-      guardedAliasHint: guardedConstructors[0], guardedWriteObjects: guardedConstructors, captureGuardReceiver: true,
+      guardedAliasHint: guardedConstructors[0],
+      guardedWriteObjects: guardedConstructors,
+      captureGuardReceiver: true,
       definedGuardReceiver: Boolean(conditionalReceiver),
     });
     // The container walk already collects getter returns as guarded candidates. Keep the
@@ -1609,7 +1701,8 @@ function buildMemberMeta({ node, scope, adapter, path, resolveStaticKey = null, 
     }
     if (!objectName && guardedRealms.length && !keyEffects.length && !isMutatedGlobalSlot(adapter, key, slotRead)) {
       Object.assign(meta, {
-        guardedAliasHint: guardedRealms[0], guardedAliasHints: guardedRealms,
+        guardedAliasHint: guardedRealms[0],
+        guardedAliasHints: guardedRealms,
         captureGuardReceiver: true,
       });
     }
@@ -1649,7 +1742,13 @@ function buildMemberMeta({ node, scope, adapter, path, resolveStaticKey = null, 
     // usage-global: a conditionally reassigned receiver / computed-key reaches more than the
     // declarator-init primary - emit a side-effect import for each reachable target too
     attachMemberUnionExtras(meta, {
-      objectNode: classifyTarget, computedKeyNode, primaryObject: objectName, primaryKey: key, scope, adapter, path,
+      objectNode: classifyTarget,
+      computedKeyNode,
+      primaryObject: objectName,
+      primaryKey: key,
+      scope,
+      adapter,
+      path,
       containerWalkObjects: containerUnion,
     });
     // the branch-keyed carrier exists only for its arm-key extras - with none resolvable
@@ -1672,7 +1771,10 @@ function buildMemberMeta({ node, scope, adapter, path, resolveStaticKey = null, 
       // than at the receiver/key boundary. a READ needs that slot exactly as much as a terminal call
       const chainAssignAt = { at: null };
       collectFoldedReceiverSideEffects(classifyTarget, {
-        out: sideEffects, rescue, chainAssignAt, ctx: { scope, adapter, path, readIdentifier: discardedIdentifierMayThrow },
+        out: sideEffects,
+        rescue,
+        chainAssignAt,
+        ctx: { scope, adapter, path, readIdentifier: discardedIdentifierMayThrow },
       });
       if (chainAssignAt.at !== null) meta.chainAssignInsertAt = chainAssignAt.at;
     }
@@ -1881,7 +1983,8 @@ export function planGuardedStaticNarrow({ memberNode, parent, meta, path, resolv
     && (parent.type === 'CallExpression' || parent.type === 'OptionalCallExpression')
     && (captureReceiver || parent.optional || memberNode.optional || (!optionalHops.length
       && parent.arguments.some(argument => callArgumentMayBeObserved(
-        argument, adapter && path ? { scope: path.scope, adapter, path } : null,
+        argument,
+        adapter && path ? { scope: path.scope, adapter, path } : null,
       )))));
   const sealedCall = absorbableCall && optionalHops.length && sealedLayerBetween(parent.callee, memberNode) ? parent : null;
   // a live `?.` has exactly one render each: at the member or in its receiver it rides the hoisted
@@ -1953,11 +2056,13 @@ export function planGuardedStaticNarrow({ memberNode, parent, meta, path, resolv
     hoistInsideCapture: Boolean(hoisted && captureReceiver && !receiverHop),
     receiverHop,
     captureHopBase: !!receiverHop && !isReusableReceiver(receiverHop.object, {
-      interveningEffects: true, ctx: { scope: path?.scope, adapter, path },
+      interveningEffects: true,
+      ctx: { scope: path?.scope, adapter, path },
     }),
     recvIdent,
     captureReceiver: !hoisted && adapter && path && isReusableReceiver(rawReceiver, {
-      interveningEffects: !!captureReceiver, ctx: { scope: path.scope, adapter, path },
+      interveningEffects: !!captureReceiver,
+      ctx: { scope: path.scope, adapter, path },
     }) ? null : rawReceiver,
     // the decided selection the left stands in for, where the receiver was re-spelled
     decidedSelection: receiver === memberNode.object ? null : peelReceiverSequenceTail(memberNode.object),
@@ -2041,8 +2146,18 @@ function resolveSymbolReceiverProxyRoot({ node, receiverChain, receiverValueName
 // Unknown receivers may carry guarded candidates without becoming proven static owners.
 // eslint-disable-next-line max-statements -- per-form member dispatch sequence
 export function handleMemberExpressionNode({
-  node, scope, adapter, handledObjects, suppressProxyGlobals, path, resolveMeta, isEntryAvailable,
-  resolvePure = null, keptProxyHops = null, resolveStaticKey = null, proxySegments = null,
+  node,
+  scope,
+  adapter,
+  handledObjects,
+  suppressProxyGlobals,
+  path,
+  resolveMeta,
+  isEntryAvailable,
+  resolvePure = null,
+  keptProxyHops = null,
+  resolveStaticKey = null,
+  proxySegments = null,
 }) {
   // Coercing numeric operators name no polyfillable key; neither key resolver folds them.
   // Their original member and children stay visitable, including effects and nested claims.
@@ -2089,7 +2204,10 @@ export function handleMemberExpressionNode({
     const iteratorStrandLive = symbolKey.key === 'Symbol.iterator'
       && (!isEntryAvailable || isEntryAvailable(iteratorEntry));
     if (suppressProxyGlobals && resolveMeta?.({
-      kind: 'property', object: 'Symbol', key: symbolKey.key.slice(7), placement: 'static',
+      kind: 'property',
+      object: 'Symbol',
+      key: symbolKey.key.slice(7),
+      placement: 'static',
     }, path)) {
       // A helper retires its key only when it renders; super and tags can still decline it.
       // Only the key's own Symbol entry may consume its realm root here. A native symbol
@@ -2131,7 +2249,13 @@ export function handleMemberExpressionNode({
         // subsume the chain so the identifier visitor does not queue a parallel rewrite (unplugin crash)
         if (suppressProxyGlobals) markSubsumedProxyChain({ node: receiverChain, handledObjects, scope, adapter, path });
         symbolReceiverProxyRoot = resolveSymbolReceiverProxyRoot({
-          node, receiverChain, receiverValueName: receiverName, scope, adapter, path, resolvePure,
+          node,
+          receiverChain,
+          receiverValueName: receiverName,
+          scope,
+          adapter,
+          path,
+          resolvePure,
         });
       } else if (suppressProxyGlobals && receiverName && POSSIBLE_GLOBAL_OBJECTS.has(receiverName)
         && (!resolvePure || realmRootIsSpellable(receiverChain, resolvePure))
@@ -2194,11 +2318,18 @@ export function handleMemberExpressionNode({
     // ... and never over a KEPT WRITE: a `?.` over a store is locked live with the guard
     // channels, and their render spells the whole navigation
     if (collectChainAssignsThroughMemberChain(node.object).length) return;
-    if (!resolvePure || !navValueCanShortCircuit(node.object, spec => resolvePure(spec, path),
-      { scope, adapter, path })) return;
+    if (!resolvePure || !navValueCanShortCircuit(node.object, spec => resolvePure(spec, path), { scope, adapter, path })) return;
     markHandledObjects({
-      node, handledObjects, suppressProxyGlobals, scope, adapter, path, resolvePure,
-      subsumesReceiver: false, collapsesReceiver: false, keptProxyHops,
+      node,
+      handledObjects,
+      suppressProxyGlobals,
+      scope,
+      adapter,
+      path,
+      resolvePure,
+      subsumesReceiver: false,
+      collapsesReceiver: false,
+      keptProxyHops,
     });
   }
   // ... and the reads the mutation does NOT speak for are the detect the write itself computes from and a read
@@ -2318,7 +2449,13 @@ export function handleMemberExpressionNode({
         // guard-only one so the pure callbacks still see the read (they render and return).
         // `bailOnSideEffectKey` keeps the same raw canon for the synthesized shape
         const key = meta?.key ?? resolveKey({
-          node: node.property, computed: node.computed, scope, adapter, path, bailOnSideEffectKey: true, requireInitialized: true,
+          node: node.property,
+          computed: node.computed,
+          scope,
+          adapter,
+          path,
+          bailOnSideEffectKey: true,
+          requireInitialized: true,
         });
         if (key && meta) {
           Object.assign(meta, {
@@ -2329,7 +2466,11 @@ export function handleMemberExpressionNode({
           });
         } else if (key) {
           return {
-            kind: 'property', object: null, key, placement: 'static', guardedAliasHint: guardedHint,
+            kind: 'property',
+            object: null,
+            key,
+            placement: 'static',
+            guardedAliasHint: guardedHint,
             guardedWriteObjects: writeObjects,
             captureGuardReceiver: keptWrite || guardIdent?.type !== 'Identifier',
             ...hopBase ? { guardsRealmHopRun: true } : {},
@@ -2405,10 +2546,19 @@ export function handleMemberExpressionNode({
       || realmRootIsSpellable(node, resolvePure);
     if (!declinedProbeRead && rootRendersTheSpan
       && !(path && (node.type === 'MemberExpression' || node.type === 'OptionalMemberExpression') && isMemberWriteHost(path))) {
-      markHandledObjects({ node, handledObjects, suppressProxyGlobals, scope, adapter, path, resolvePure, subsumesReceiver,
+      markHandledObjects({
+        node,
+        handledObjects,
+        suppressProxyGlobals,
+        scope,
+        adapter,
+        path,
+        resolvePure,
+        subsumesReceiver,
         collapsesReceiver,
         keptProxyHops: !subsumesReceiver && !POSSIBLE_GLOBAL_OBJECTS.has(meta.object)
-          ? keptProxyHops : null });
+          ? keptProxyHops : null,
+      });
     }
     // a static-placement member collapses the WHOLE `X.prop` to one import (`Symbol.iterator` ->
     // `_Symbol$iterator`, `Promise.resolve` -> `_Promise$resolve`), so the receiver chain is SUBSUMED -
@@ -2592,7 +2742,13 @@ function guardedRealmSymbolIn({ left, scope, adapter, path, resolvePure, resolve
   if (receiver?.type !== 'Identifier' || insideEmittedCtorGuardBranch(path, adapter, receiver)
     || isMutatedGlobalSlot(adapter, 'Symbol', path && { node: symbolNode, path })) return null;
   const name = resolveKey({
-    node: left.property, computed: left.computed, scope, adapter, path, resolveStaticKey, bailOnSideEffectKey: true,
+    node: left.property,
+    computed: left.computed,
+    scope,
+    adapter,
+    path,
+    resolveStaticKey,
+    bailOnSideEffectKey: true,
   });
   if (name !== 'iterator') return null;
   // every pristine realm proxy the binding was written with names the ONE realm object, so the
@@ -2606,8 +2762,13 @@ function guardedRealmSymbolIn({ left, scope, adapter, path, resolvePure, resolve
   return {
     symbolNode,
     meta: {
-      kind: 'in', key: 'Symbol.iterator', object: null, placement: null, symbolSourced: true,
-      sideEffects: [], realmGuard: { receiver, realms },
+      kind: 'in',
+      key: 'Symbol.iterator',
+      object: null,
+      placement: null,
+      symbolSourced: true,
+      sideEffects: [],
+      realmGuard: { receiver, realms },
     },
   };
 }
@@ -2645,7 +2806,14 @@ function inOperandReceiver({ node, scope, adapter, path }) {
 // behaviour-compatible. `resolvePure` (usage-pure only) lets the realm-guarded form above spell
 // its comparators; without it that form keeps the member route
 export function handleBinaryIn({
-  node, scope, adapter, handledObjects, isEntryAvailable, suppressProxyGlobals, path, resolveStaticKey = null,
+  node,
+  scope,
+  adapter,
+  handledObjects,
+  isEntryAvailable,
+  suppressProxyGlobals,
+  path,
+  resolveStaticKey = null,
   resolvePure = null,
 }) {
   if (node.operator !== 'in') return null;
@@ -2694,7 +2862,12 @@ export function handleBinaryIn({
         if (suppressProxyGlobals) markSubsumedProxyChain({ node: ref.unwrapped, handledObjects, scope, adapter, path });
       }
       return {
-        kind: 'in', key, object: null, placement: null, symbolSourced: true, sideEffects,
+        kind: 'in',
+        key,
+        object: null,
+        placement: null,
+        symbolSourced: true,
+        sideEffects,
         ...!quietRef ? { symbolRead: node.left } : {},
       };
     }
@@ -2768,7 +2941,10 @@ export function handleBinaryIn({
   // branch. reachable reassignment alternatives ride the carrier's extras as before
   const instanceProbeKey = resolvedLeft && !resolvedLeft.startsWith('Symbol.') ? resolvedLeft : null;
   const carrier = attachMemberUnionExtras({
-    kind: 'in', key: resolvedLeft ?? null, object: null, placement: instanceProbeKey ? 'prototype' : null,
+    kind: 'in',
+    key: resolvedLeft ?? null,
+    object: null,
+    placement: instanceProbeKey ? 'prototype' : null,
   }, {
     objectNode: rightObject,
     computedKeyNode: node.left,
@@ -2799,8 +2975,11 @@ export function handleBinaryIn({
 function resolveComputedSymbolKey({ node, scope, adapter, path }) {
   if (!node.computed) return null;
   const sideEffects = [];
-  const prop = unwrapParensCollectingEffects(node.property, sideEffects,
-    element => discardRescueNodesWithReads({ node: element, scope, adapter, path }).length > 0);
+  const prop = unwrapParensCollectingEffects(
+    node.property,
+    sideEffects,
+    element => discardRescueNodesWithReads({ node: element, scope, adapter, path }).length > 0,
+  );
   if (prop?.type !== 'MemberExpression' && prop?.type !== 'OptionalMemberExpression') return null;
   const ref = asSymbolRef({ node: peelReceiverSequenceTail(prop.object), scope, adapter, path });
   if (!ref) return null;
@@ -2808,7 +2987,10 @@ function resolveComputedSymbolKey({ node, scope, adapter, path }) {
   // tail and an observable root call, once and in source order before the computed key.
   const rescue = seedChainRootCallRescue({ node: prop, scope, adapter, path });
   collectFoldedReceiverSideEffects(prop.object, {
-    out: sideEffects, rescue, ctx: { scope, adapter, path }, preserveSourceReads: true,
+    out: sideEffects,
+    rescue,
+    ctx: { scope, adapter, path },
+    preserveSourceReads: true,
   });
   const keyNode = prop.computed
     ? unwrapParensCollectingEffects(prop.property, sideEffects) : prop.property;
@@ -2957,8 +3139,18 @@ function chainRootResolvesToProxyGlobal({ node, scope, adapter, path }) {
 // `collapsesReceiver` narrows `subsumesReceiver` for the LEAF alone: realm hops may be
 // reserved for a kept-navigation render, while ordinary member values remain live if no
 // replacement owns them. The proxy leaf disappears only when the chain really collapses.
-function markHandledObjects({ node, handledObjects, suppressProxyGlobals, scope, adapter, path, resolvePure = null, subsumesReceiver = true,
-  collapsesReceiver = subsumesReceiver, keptProxyHops = null }) {
+function markHandledObjects({
+  node,
+  handledObjects,
+  suppressProxyGlobals,
+  scope,
+  adapter,
+  path,
+  resolvePure = null,
+  subsumesReceiver = true,
+  collapsesReceiver = subsumesReceiver,
+  keptProxyHops = null,
+}) {
   let obj = unwrapTransparentSeq(node.object);
   // a sequence receiver `(eff(), globalThis.Array).from` resolves through its LAST element; the
   // prefix expressions survive in the output (their own polyfills must still fire), so descend to
