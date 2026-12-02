@@ -7,9 +7,11 @@ import { basename, isAbsolute, join, parse, relative } from 'node:path';
 import { mock } from 'node:test';
 import util, { promisify, stripVTControlCharacters } from 'node:util';
 import { runInNewContext } from 'node:vm';
+import { parse as parseJS } from 'acorn';
 import { assertES5 } from '../../scripts/assert-es5.mjs';
 import { closeRollupBundle, makeStrictWarn } from '../transpiler-integration/warning-policy.mjs';
 import { allCells, RUN_TIMEOUT_MS } from './cells.mjs';
+import { CHILD_STOP_TIMEOUT_MS } from './deadline.mjs';
 import { checkFailureLine, checkResultProblem, errorReason, renderValue } from './diagnostics.mjs';
 import { checker, deepEqual as exerciseEqual } from './exercises/checks.mjs';
 import { describeInput } from './input.mjs';
@@ -656,7 +658,15 @@ E2E.run = () => {
 };
 strictEqual((await browserRun())[0].pass, false);
 const diagnosticValue = { fields: [2] };
-const editedDifference = { path: '[length]', pair: [1, diagnosticValue] };
+const editedDifference = { path: '[length]' };
+const diagnosticProxy = new Proxy(diagnosticValue, {
+  ownKeys(target) {
+    editedDifference.path = '[mutated]';
+    editedDifference.missing = 'actual';
+    return Reflect.ownKeys(target);
+  },
+});
+editedDifference.pair = [1, diagnosticProxy];
 E2E.run = () => ({
   // eslint-disable-next-line unicorn/no-thenable -- mutate the diagnostic after resolving
   then(resolve) {
@@ -735,27 +745,105 @@ E2E.run = () => ({ checks: [{ label: 'shorter', pass: false, difference: { pair:
 const shorterDiagnostic = window.e2eCheckResult((await browserRun())[0]).actual;
 strictEqual(shorterDiagnostic.length, 1);
 strictEqual(shorterDiagnostic[1], 18);
+let ownKeysCalls = 0;
+const uninspectable = new Proxy({ field: 17 }, {
+  ownKeys() {
+    ownKeysCalls++;
+    throw new Error('keys unavailable');
+  },
+});
+E2E.run = () => ({ checks: [{ label: 'aliased', pass: false, difference: { pair: [uninspectable, uninspectable] } }] });
+const uninspectableDiagnostic = window.e2eCheckResult((await browserRun())[0]);
+strictEqual(uninspectableDiagnostic.actual, uninspectable);
+strictEqual(uninspectableDiagnostic.expected, uninspectable);
+strictEqual(ownKeysCalls, 1);
 let reflected = 0;
-const opaque = new Proxy({ field: 17, second: 18 }, {
+const opaqueTarget = { field: 17, second: 18 };
+const opaque = new Proxy(opaqueTarget, {
   getOwnPropertyDescriptor(target, key) {
     if (++reflected === 2) throw new Error('descriptor unavailable');
     return Reflect.getOwnPropertyDescriptor(target, key);
   },
 });
-E2E.run = () => ({ checks: [{ label: 'aliased', pass: false, difference: { pair: [opaque, opaque] } }] });
+E2E.run = () => ({
+  // eslint-disable-next-line unicorn/no-thenable -- mutate the target after partial reflection
+  then(resolve) {
+    resolve({ checks: [{ label: 'partial', pass: false, difference: { pair: [opaque, opaque] } }] });
+    opaqueTarget.field = 99;
+  },
+});
 const opaqueDiagnostic = window.e2eCheckResult((await browserRun())[0]);
-strictEqual(opaqueDiagnostic.actual, opaque);
-strictEqual(opaqueDiagnostic.expected, opaque);
+strictEqual(opaqueDiagnostic.actual, opaqueDiagnostic.expected);
+strictEqual(opaqueDiagnostic.actual.field, 17);
+strictEqual(opaqueDiagnostic.actual.second, '<uninspectable>');
 strictEqual(reflected, 2);
-const protectedWindow = { addEventListener() { /* model a bundle that changes builtin methods */ } };
+const opaqueLengthTarget = [10, 20];
+const opaqueLengthProxy = new Proxy(opaqueLengthTarget, {
+  get(_target, key) { throw new Error(`unavailable ${ String(key) } read`); },
+  getOwnPropertyDescriptor(target, key) {
+    if (key === 'length') throw new Error('length descriptor unavailable');
+    return Reflect.getOwnPropertyDescriptor(target, key);
+  },
+});
+E2E.run = () => ({
+  // eslint-disable-next-line unicorn/no-thenable -- mutate array indices after partial reflection
+  then(resolve) {
+    resolve({ checks: [{ label: 'opaque length', pass: false, difference: { pair: [opaqueLengthProxy, null] } }] });
+    opaqueLengthTarget[0] = 99;
+  },
+});
+const opaqueLengthDiagnostic = window.e2eCheckResult((await browserRun())[0]).actual;
+strictEqual(opaqueLengthDiagnostic.length, '<uninspectable>');
+strictEqual(opaqueLengthDiagnostic[0], 10);
+strictEqual(opaqueLengthDiagnostic[1], 20);
+const descriptorLengthTarget = [10, 20];
+const descriptorLengthProxy = new Proxy(descriptorLengthTarget, {
+  get(_target, key) { throw new Error(`unavailable ${ String(key) } read`); },
+});
+E2E.run = () => ({
+  // eslint-disable-next-line unicorn/no-thenable -- mutate array indices after descriptor fallback
+  then(resolve) {
+    resolve({ checks: [{ label: 'descriptor length', pass: false, difference: { pair: [descriptorLengthProxy, null] } }] });
+    descriptorLengthTarget[0] = 99;
+  },
+});
+const descriptorLengthDiagnostic = window.e2eCheckResult((await browserRun())[0]).actual;
+strictEqual(Array.isArray(descriptorLengthDiagnostic), true);
+strictEqual(descriptorLengthDiagnostic.length, 2);
+strictEqual(descriptorLengthDiagnostic[0], 10);
+strictEqual(descriptorLengthDiagnostic[1], 20);
+const shrinkingTarget = [17];
+const shrinkingProxy = new Proxy(shrinkingTarget, {
+  get(target, key, receiver) {
+    if (key === 'length') target.length = 0;
+    return Reflect.get(target, key, receiver);
+  },
+});
+E2E.run = () => ({ checks: [{ label: 'length before descriptors', pass: false, difference: { pair: [shrinkingProxy, null] } }] });
+const shrinkingDiagnostic = window.e2eCheckResult((await browserRun())[0]).actual;
+strictEqual(Array.isArray(shrinkingDiagnostic), true);
+strictEqual(shrinkingDiagnostic.length, 0);
+strictEqual(Object.hasOwn(shrinkingDiagnostic, 0), false);
+const protectedEvents = new Map();
+const protectedWindow = {
+  addEventListener: (type, handler) => protectedEvents.set(type, handler),
+};
 remaining = 1;
 const protectedExercise = { run: () => stateful };
-runInNewContext(`${ browserPrograms }\nArray.prototype.push = Array.isArray = Object.keys = function () {
-  throw new Error('bundle replaced a method');
+runInNewContext(`${ browserPrograms }
+var OriginalError = Error;
+Array.prototype.push = Array.isArray = Object.keys = function () {
+  throw new OriginalError('bundle replaced a method');
+};
+Error = TypeError = String = function () {
+  throw new OriginalError('bundle replaced constructor');
 };`, { window: protectedWindow, E2E: protectedExercise, setTimeout });
 const protectedRows = await new Promise((resolve, reject) => protectedWindow.e2eRun(resolve, reject));
 strictEqual(protectedRows[0].label, valid[0].label);
-const protectedValue = { field: 17 };
+strictEqual(protectedWindow.e2eReason({ message: 'boom' }), 'boom');
+strictEqual(protectedWindow.e2eReason('direct'), 'direct');
+const protectedSymbol = Symbol('slot');
+const protectedValue = { field: 17, [protectedSymbol]: 19 };
 protectedExercise.run = () => ({
   // eslint-disable-next-line unicorn/no-thenable -- the diagnostic must be independent of the original
   then(resolve) {
@@ -764,7 +852,19 @@ protectedExercise.run = () => ({
   },
 });
 const [protectedDiagnostic] = await new Promise((resolve, reject) => protectedWindow.e2eRun(resolve, reject));
-strictEqual(protectedWindow.e2eCheckResult(protectedDiagnostic).actual.field, 17);
+const protectedActual = protectedWindow.e2eCheckResult(protectedDiagnostic).actual;
+strictEqual(protectedActual.field, 17);
+strictEqual(protectedActual['[Symbol(slot)]'], 19);
+protectedExercise.run = () => ({ checks: { length: 1 } });
+await rejects(new Promise((resolve, reject) => protectedWindow.e2eRun(resolve, reject)), /did not return a checks array/u);
+protectedExercise.run = () => ({ checks: sparse });
+await rejects(new Promise((resolve, reject) => protectedWindow.e2eRun(resolve, reject)), /malformed check at index 0/u);
+protectedExercise.run = null;
+await rejects(new Promise((resolve, reject) => protectedWindow.e2eRun(resolve, reject)), /did not expose E2E\.run/u);
+protectedExercise.run = () => new Promise(() => { /* never settles */ });
+const pendingRejection = new Promise((resolve, reject) => protectedWindow.e2eRun(resolve, reject));
+protectedEvents.get('unhandledrejection')({ reason: { message: 'async boom' } });
+await rejects(pendingRejection, /unhandled rejection - async boom/u);
 let thenReads = 0;
 const oneRead = {
   // eslint-disable-next-line unicorn/no-thenable -- exercise a thenable with an accessor
@@ -880,20 +980,72 @@ for (const mode of [7, 8, 10, 11, undefined]) {
 }
 
 const banner = { innerText: '' };
-const legacyDocument = { documentMode: 8, getElementById: id => id === 'banner' ? banner : null };
+const legacyRows = [{ tag: 'tr', preflight: true }, { tag: 'tr', preflight: true }];
+const legacyTbody = {
+  get firstChild() { return legacyRows[0] || null; },
+  removeChild(child) {
+    const index = legacyRows.indexOf(child);
+    if (index !== -1) legacyRows.splice(index, 1);
+  },
+  appendChild(child) { legacyRows.push(child); },
+  set innerHTML(_value) { throw new Error('Unknown runtime error'); },
+};
+const legacyTable = { getElementsByTagName: tag => tag === 'tbody' ? [legacyTbody] : [] };
+const legacyDocument = {
+  documentMode: 8,
+  getElementById: id => id === 'banner' ? banner : id === 'tbl' ? legacyTable : null,
+  createElement: tag => ({ tag, children: [], innerText: '', appendChild(child) { this.children.push(child); } }),
+};
 let frameResult;
 const compatibilityWindow = {
   document: legacyDocument,
   parent: { e2eFrameDone: (...args) => { frameResult = args; } },
 };
+// IE5/IE7 modes parse the inlined harness scripts as ES3 before documentMode checks run.
+parseJS(browserPrograms + script, { ecmaVersion: 3 });
 for (const name of ['frame.js', 'banner.js']) {
   const entry = await readFile(join(HERE, 'harness', name), 'utf8');
+  parseJS(entry, { ecmaVersion: 3 });
   const oldNatives = 'delete Function.prototype.bind; Object.getOwnPropertyDescriptor = function () { throw Error("not a DOM node"); };';
   runInNewContext(oldNatives + browserPrograms + script + entry, { window: compatibilityWindow, document: legacyDocument });
 }
 deepEqual(frameResult.slice(2), [8, null, 'IE compatibility mode']);
 strictEqual(banner.className, 'red');
 strictEqual(banner.innerText, 'IE compatibility mode - documentMode=8');
+strictEqual(legacyRows.length, 1);
+strictEqual(legacyRows[0].preflight, undefined);
+strictEqual(legacyRows[0].children[0].colSpan, 2);
+strictEqual(legacyRows[0].children[0].innerText, 'Browser results unavailable in IE compatibility mode.');
+const bannerSource = await readFile(join(HERE, 'harness', 'banner.js'), 'utf8');
+const standardsBanner = { textContent: '' };
+const standardsRows = [{ tag: 'tr', preflight: true }, { tag: 'tr', preflight: true }];
+const standardsTbody = {
+  get firstChild() { return standardsRows[0] || null; },
+  removeChild(child) {
+    const index = standardsRows.indexOf(child);
+    if (index !== -1) standardsRows.splice(index, 1);
+  },
+  appendChild(child) { standardsRows.push(child); },
+  set innerHTML(_value) { throw new Error('Unknown runtime error'); },
+};
+const standardsDocument = {
+  getElementById: id => id === 'banner' ? standardsBanner : id === 'tbl' ? { getElementsByTagName: () => [standardsTbody] } : null,
+  createElement: tag => ({ tag, children: [], textContent: '', appendChild(child) { this.children.push(child); } }),
+};
+const standardsWindow = { document: standardsDocument, addEventListener() { /* unused */ } };
+const standardsScript = cellScript('banner-render', ['working']);
+const renderTimers = [];
+runInNewContext(browserPrograms + standardsScript + bannerSource, {
+  window: standardsWindow,
+  document: standardsDocument,
+  E2E: { run: () => ({ checks: valid }) },
+  setTimeout: (job, delay) => { if (!delay) renderTimers.push(job); },
+});
+for (let index = 0; index < renderTimers.length; index++) renderTimers[index]();
+strictEqual(standardsBanner.className, 'green');
+strictEqual(standardsRows.length, 1);
+strictEqual(standardsRows[0].preflight, undefined);
+strictEqual(standardsRows[0].children[0].textContent, 'working');
 
 // The exercise's rejection and the native marker share a tracker. Timers can run before
 // either event. Only the marker itself may release a pending verdict.
@@ -998,13 +1150,12 @@ const probe = `
   import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
   import { createServer } from 'node:net';
   import { createRequire } from 'node:module';
-  import { tmpdir } from 'node:os';
   import { join } from 'node:path';
   import { pathToFileURL } from 'node:url';
   import { preflight } from ${ JSON.stringify(new URL('./preflight.mjs', import.meta.url).href) };
-  import { runWithDeadline, waitWithin } from ${ JSON.stringify(new URL('./deadline.mjs', import.meta.url).href) };
+  import { CHILD_STOP_TIMEOUT_MS, runWithDeadline, waitWithin } from ${ JSON.stringify(new URL('./deadline.mjs', import.meta.url).href) };
   import { errorReason } from ${ JSON.stringify(new URL('./diagnostics.mjs', import.meta.url).href) };
-  import { rawChecks } from ${ JSON.stringify(rawModule) };
+  import { rawChecks, runRaw } from ${ JSON.stringify(rawModule) };
   import { strippedFails, strippedLeg } from ${ JSON.stringify(strippedModule) };
   const { run: highlight } = await import(${ JSON.stringify(highlightModule) });
   const hljs = createRequire(${ JSON.stringify(highlightModule) })('highlight.js');
@@ -1030,7 +1181,7 @@ const probe = `
   await rejects(preflight('this.E2E = { run() { Promise.reject(new Error("late")); return { checks: [] }; } };', 'reject'),
     /unhandled rejection - late/);
 
-  const scratch = await mkdtemp(join(tmpdir(), 'core-js-e2e-deadline-'));
+  const scratch = await mkdtemp(join(process.argv[2], 'deadline-'));
   try {
     const stalled = join(scratch, 'stalled.mjs');
     await writeFile(stalled, 'export function run() { process.exit(23); }');
@@ -1057,7 +1208,7 @@ const probe = `
       exercisePid = await waitWithin(waiting, 5000);
       if (!exercisePid) throw new Error('exercise never entered the blocking call');
       supervised.disconnect();
-      deepEqual(await waitWithin(exited, 10000), [0, null]);
+      deepEqual(await waitWithin(exited, CHILD_STOP_TIMEOUT_MS), [0, null]);
       throws(() => process.kill(exercisePid, 0), { code: 'ESRCH' });
       exercisePid = undefined;
     } finally {
@@ -1069,14 +1220,21 @@ const probe = `
       await exited;
     }
     const observed = join(scratch, 'observed.mjs');
-    await writeFile(observed, 'export function run() { let reads = 0; const actual = new Proxy([1], {'
+    let caseId = 0;
+    // Pure snapshot/determinism cases run in-process on unique files so ESM caching never shares state across calls.
+    async function runRawSource(source, { repeat = false, name = 'observed.mjs' } = {}) {
+      const file = join(scratch, 'case-' + (++caseId) + '.mjs');
+      await writeFile(file, source);
+      return runRaw(file, name, repeat, () => {});
+    }
+    deepEqual(await runRawSource('export function run() { let reads = 0; const actual = new Proxy([1], {'
       + ' get(target, key) { if (key === "length" && ++reads > 1) throw Error("read length twice"); return target[key]; }'
-      + ' }); return { checks: [{ label: "array", pass: true, actual }] }; }');
-    deepEqual(await rawChecks(observed, { repeat: true }), [{ label: 'array', pass: true, failure: null }]);
-    await writeFile(observed, 'let length = 0; export function run() { const observedLength = length++;'
+      + ' }); return { checks: [{ label: "array", pass: true, actual }] }; }', { repeat: true }),
+      [{ label: 'array', pass: true, failure: null }]);
+    await rejects(runRawSource('let length = 0; export function run() { const observedLength = length++;'
       + 'const actual = new Proxy([42], { get(target, key) { return key === "length" ? observedLength : target[key]; } });'
-      + 'return { checks: [{ label: "array", pass: true, actual }] }; }');
-    await rejects(rawChecks(observed, { repeat: true }), /at .*length.*0 on the first run and at .*length.*1 on the second/);
+      + 'return { checks: [{ label: "array", pass: true, actual }] }; }', { repeat: true }),
+      /at .*length.*0 on the first run and at .*length.*1 on the second/);
     await writeFile(observed, 'export function run() { const actual = new Array(0xffffffff);'
       + 'Object.defineProperty(actual, 42, { value: 1 });'
       + 'return { checks: [{ label: "sparse", pass: true, actual }] }; }');
@@ -1106,126 +1264,140 @@ const probe = `
         + '; return { checks: [{ label: "index", pass: true, actual }] }; }');
       await rejects(rawChecks(observed, { repeat: true, timeout: 2000 }), /index.*at \\[1\\] 2 on the first run and at \\[1\\] 3 on the second/);
     }
-    await writeFile(observed, 'let count = 0; export function run() { const actual = new Array(1000000);'
+    await rejects(runRawSource('let count = 0; export function run() { const actual = new Array(1000000);'
       + 'if (++count === 2) Object.defineProperty(actual, 42, { value: undefined });'
-      + 'return { checks: [{ label: "sparse", pass: true, actual }] }; }');
-    await rejects(rawChecks(observed, { repeat: true }), /'sparse' gave.*42.*<missing>.*undefined/);
-    await writeFile(observed, 'export function run() {'
+      + 'return { checks: [{ label: "sparse", pass: true, actual }] }; }', { repeat: true }),
+      /'sparse' gave.*42.*<missing>.*undefined/);
+    const tagUnavailable = 'export function run() {'
       + 'const actual = { get [Symbol.toStringTag]() { throw Error("tag unavailable"); } };'
-      + 'return { checks: [{ label: "mismatch", pass: false, actual, expected: {} }] }; }');
-    deepEqual(await rawChecks(observed, { repeat: true }), await rawChecks(observed));
+      + 'return { checks: [{ label: "mismatch", pass: false, actual, expected: {} }] }; }';
+    deepEqual(await runRawSource(tagUnavailable, { repeat: true }), await runRawSource(tagUnavailable));
+    const checkerImport = 'import { checker } from '
+      + JSON.stringify(${ JSON.stringify(new URL('./exercises/checks.mjs', import.meta.url).href) }) + ';';
     for (const label of ['cost', 'Symbol.for("cost")']) {
       const key = label === 'cost' ? 'cost' : '[' + label + ']';
-      await writeFile(observed, 'import { checker } from '
-        + JSON.stringify(${ JSON.stringify(new URL('./exercises/checks.mjs', import.meta.url).href) })
-        + '; export function run() { const result = checker();'
-        + ' result.check("price", { get ' + key + '() { throw Error("unreadable cost"); } }, {}); return result; }');
-      const [row] = await rawChecks(observed, { repeat: true });
+      const [row] = await runRawSource(checkerImport + 'export function run() { const result = checker();'
+        + ' result.check("price", { get ' + key + '() { throw Error("unreadable cost"); } }, {}); return result; }',
+        { repeat: true });
       deepEqual(row.pass, false);
       match(row.failure, /price.*cost.*<accessor>.*<missing>/);
     }
-    await writeFile(observed, 'import { checker } from '
-      + JSON.stringify(${ JSON.stringify(new URL('./exercises/checks.mjs', import.meta.url).href) })
-      + '; let price = 0; export function run() { const result = checker();'
+    await rejects(runRawSource(checkerImport + 'let price = 0; export function run() { const result = checker();'
       + ' result.check("price", { price: ++price, get cost() { throw Error("unreadable"); } }, { price: 0, cost: null });'
-      + ' return result; }');
-    await rejects(rawChecks(observed, { repeat: true }), /price.*1 on the first run.*2 on the second/);
-    await writeFile(observed, 'export function run() { let reads = 0; const difference = {'
+      + ' return result; }', { repeat: true }), /price.*1 on the first run.*2 on the second/);
+    deepEqual(await runRawSource('export function run() { let reads = 0; const difference = {'
       + ' get pair() { if (++reads > 1) throw Error("read the recorded pair twice"); return [1, 2]; } };'
-      + ' return { checks: [{ label: "captured", pass: false, difference }] }; }');
-    deepEqual(await rawChecks(observed, { repeat: true }), [{ label: 'captured', pass: false, failure: 'captured actual=1 expected=2' }]);
+      + ' return { checks: [{ label: "captured", pass: false, difference }] }; }', { repeat: true }),
+      [{ label: 'captured', pass: false, failure: 'captured actual=1 expected=2' }]);
     // The checker observes a different price each run. Both later snapshots read the same value.
-    await writeFile(observed, 'import { checker } from '
-      + JSON.stringify(${ JSON.stringify(new URL('./exercises/checks.mjs', import.meta.url).href) })
-      + '; let version = 0; export function run() { const result = checker(); let reads = 0; version++;'
+    await rejects(runRawSource(checkerImport + 'let version = 0; export function run() { const result = checker(); let reads = 0; version++;'
       + ' result.check("quote", { get price() { return ++reads === 1 ? version : 7; } }, { price: 0 });'
-      + ' return result; }');
-    await rejects(rawChecks(observed, { repeat: true }), /quote.*reported at \\[price\\].*1 on the first run.*2 on the second/);
-    await writeFile(observed, 'import { checker } from '
-      + JSON.stringify(${ JSON.stringify(new URL('./exercises/checks.mjs', import.meta.url).href) })
-      + '; let version = 0; export function run() { const result = checker(); let reads = 0; version++;'
+      + ' return result; }', { repeat: true }), /quote.*reported at \\[price\\].*1 on the first run.*2 on the second/);
+    await rejects(runRawSource(checkerImport + 'let version = 0; export function run() { const result = checker(); let reads = 0; version++;'
       + ' result.check("quote", { get price() { return ++reads === 1 ? "x".repeat(4096) + version : "stable"; } }, { price: 0 });'
-      + ' return result; }');
-    await rejects(rawChecks(observed, { repeat: true }), /quote.*reported.*offset 4096.*1.*first run.*offset 4096.*2.*second/);
-    const checkerImport = 'import { checker } from '
-      + JSON.stringify(${ JSON.stringify(new URL('./exercises/checks.mjs', import.meta.url).href) }) + ';';
-    await writeFile(observed, checkerImport + 'let version = 0; export function run() { const result = checker();'
+      + ' return result; }', { repeat: true }), /quote.*reported.*offset 4096.*1.*first run.*offset 4096.*2.*second/);
+    const stable = await runRawSource(checkerImport + 'let version = 0; export function run() { const result = checker();'
       + ' const extra = ++version === 1 ? { a: 1, b: 2 } : { b: 2, a: 1 };'
-      + ' result.check("order", { extra }, {}); result.check("error", { extra: new Error("bad input") }, {}); return result; }');
-    const stable = await rawChecks(observed, { repeat: true });
+      + ' result.check("order", { extra }, {}); result.check("error", { extra: new Error("bad input") }, {}); return result; }',
+      { repeat: true });
     deepEqual(stable.map(check => check.pass), [false, false]);
     match(stable[1].failure, /bad input/);
     // Replaying the root getter changes the object the checker already observed.
-    await writeFile(observed, checkerImport + 'export function run() { const result = checker(); const item = { price: 1 }; let reads = 0;'
-      + ' result.check("price", { get item() { if (++reads > 1) item.price = 2; return item; } }, { item: null }); return result; }');
-    const originalPrice = await rawChecks(observed);
+    const replayGetter = checkerImport + 'export function run() { const result = checker(); const item = { price: 1 }; let reads = 0;'
+      + ' result.check("price", { get item() { if (++reads > 1) item.price = 2; return item; } }, { item: null }); return result; }';
+    const originalPrice = await runRawSource(replayGetter);
     match(originalPrice[0].failure, /price: 1/);
-    deepEqual(await rawChecks(observed, { repeat: true }), originalPrice);
-    await writeFile(observed, checkerImport + 'let version = 0; export function run() { const result = checker(); let reads = 0;'
+    deepEqual(await runRawSource(replayGetter, { repeat: true }), originalPrice);
+    const partialSource = checkerImport + 'let version = 0; export function run() { const result = checker(); let reads = 0;'
       + ' const item = new Proxy({ before: 1, opaque: 0, price: ++version }, { getOwnPropertyDescriptor(target, key) {'
       + ' if (key === "opaque") throw Error("unavailable descriptor"); return Reflect.getOwnPropertyDescriptor(target, key); } });'
-      + ' result.check("partial", { get item() { return ++reads === 1 ? item : 7; } }, { item: null }); return result; }');
-    const [partial] = await rawChecks(observed);
+      + ' result.check("partial", { get item() { return ++reads === 1 ? item : 7; } }, { item: null }); return result; }';
+    const [partial] = await runRawSource(partialSource);
     match(partial.failure, /before: 1/);
     match(partial.failure, /price: 1/);
-    await rejects(rawChecks(observed, { repeat: true }), /partial.*price.*1 on the first run.*2 on the second/);
+    await rejects(runRawSource(partialSource, { repeat: true }), /partial.*price.*1 on the first run.*2 on the second/);
     // Reuse the same backing store so a live view cannot preserve the first run's bytes.
-    await writeFile(observed, checkerImport + 'const bytes = new Uint8Array(1); export function run() { const result = checker();'
-      + ' bytes[0]++; result.check("binary", { extra: bytes.buffer }, {}); return result; }');
-    await rejects(rawChecks(observed, { repeat: true }), /binary.*1 on the first run.*2 on the second/);
+    await rejects(runRawSource(checkerImport + 'const bytes = new Uint8Array(1); export function run() { const result = checker();'
+      + ' bytes[0]++; result.check("binary", { extra: bytes.buffer }, {}); return result; }', { repeat: true }),
+      /binary.*1 on the first run.*2 on the second/);
     for (const failingRun of [1, 2]) {
-      await writeFile(observed, 'let version = 0; export function run() { const actual = ++version === ' + failingRun
+      await rejects(runRawSource('let version = 0; export function run() { const actual = ++version === ' + failingRun
         + ' ? { toJSON() { throw Error("projection unavailable"); } } : { price: 7 };'
-        + ' return { checks: [{ label: "projection", pass: false, actual, difference: { pair: [1, 2] } }] }; }');
-      await rejects(rawChecks(observed, { repeat: true }), error => {
+        + ' return { checks: [{ label: "projection", pass: false, actual, difference: { pair: [1, 2] } }] }; }',
+        { repeat: true }), error => {
         const first = failingRun === 1 ? '<uninspectable>' : 'price: 7';
         const second = failingRun === 2 ? '<uninspectable>' : 'price: 7';
         match(error.message, new RegExp('projection.*' + first + '.*first run.*' + second + '.*on the second'));
         return true;
       });
     }
-    await writeFile(observed, 'let version = 0; export function run() {'
+    await rejects(runRawSource('let version = 0; export function run() {'
       + ' const array = new Proxy([++version], { ownKeys: () => ["length"] });'
-      + ' return { checks: [{ label: "hidden index", pass: false, difference: { pair: [array, null] } }] }; }');
-    await rejects(rawChecks(observed, { repeat: true }), /hidden index.*\\[0\\] 1 on the first run.*2 on the second/);
-    await writeFile(observed, 'let version = 0; export function run() {'
+      + ' return { checks: [{ label: "hidden index", pass: false, difference: { pair: [array, null] } }] }; }',
+      { repeat: true }), /hidden index.*\\[0\\] 1 on the first run.*2 on the second/);
+    await rejects(runRawSource('let version = 0; export function run() {'
       + ' const array = new Proxy([++version], { ownKeys: () => ["length"],'
       + ' getOwnPropertyDescriptor(target, key) { const desc = Reflect.getOwnPropertyDescriptor(target, key);'
       + ' return key === "length" ? { ...desc, value: 0 } : desc; } });'
-      + ' return { checks: [{ label: "observed length", pass: false, difference: { pair: [array, null] } }] }; }');
-    await rejects(rawChecks(observed, { repeat: true }), /observed length.*\\[0\\] 1 on the first run.*2 on the second/);
-    await writeFile(observed, checkerImport + 'let version = 0; export function run() { const result = checker();'
+      + ' return { checks: [{ label: "observed length", pass: false, difference: { pair: [array, null] } }] }; }',
+      { repeat: true }), /observed length.*\\[0\\] 1 on the first run.*2 on the second/);
+    // A sparse Proxy array whose observed length drifts must surface in snapshotOperand too.
+    for (const lengthSource of [
+      'let version = 0; export function run() {'
+        + ' const array = new Proxy([], { get(target, key, receiver) { return key === "length" ? ++version : Reflect.get(target, key, receiver); } });'
+        + ' return { checks: [{ label: "length drift", pass: false, difference: { pair: [array, null] } }] }; }',
+      checkerImport + 'let version = 0; export function run() { const result = checker(); let reads = 0;'
+        + ' const array = new Proxy([], { get(target, key, receiver) { return key === "length" ? version : Reflect.get(target, key, receiver); } });'
+        + ' version++; result.check("length drift", { get item() { return ++reads === 1 ? array : 7; } }, { item: null }); return result; }',
+    ]) {
+      const [lengthRow] = await runRawSource(lengthSource);
+      match(lengthRow.failure, /<1 empty item>/);
+      await rejects(runRawSource(lengthSource, { repeat: true }), /length drift.*\\[length\\] 1 on the first run.*2 on the second/);
+    }
+    // Throwing ownKeys on a Proxy array must not discard already-captured indices in snapshotOperand.
+    for (const opaqueKeysSource of [
+      'let version = 0; export function run() {'
+        + ' const array = new Proxy([++version], { ownKeys() { throw Error("opaque keys"); } });'
+        + ' return { checks: [{ label: "opaque keys array", pass: false, difference: { pair: [array, null] } }] }; }',
+      checkerImport + 'let version = 0; export function run() { const result = checker(); let reads = 0;'
+        + ' const array = new Proxy([++version], { ownKeys() { throw Error("opaque keys"); } });'
+        + ' result.check("opaque keys array", { get item() { return ++reads === 1 ? array : 7; } }, { item: null }); return result; }',
+    ]) {
+      const [opaqueKeysRow] = await runRawSource(opaqueKeysSource);
+      match(opaqueKeysRow.failure, /1.*'\\[\\[OwnKeys\\]\\]': '<uninspectable>'/);
+      await rejects(runRawSource(opaqueKeysSource, { repeat: true }), /opaque keys array.*\\[0\\] 1 on the first run.*2 on the second/);
+    }
+    await rejects(runRawSource(checkerImport + 'let version = 0; export function run() { const result = checker();'
       + ' const opaque = { toJSON() { throw Error("nested projection"); } };'
       + ' result.check("nested projection", { first: 0, price: ++version, opaque }, { first: 1, price: 0, opaque: {} });'
-      + ' return result; }');
-    await rejects(rawChecks(observed, { repeat: true }), /nested projection.*\\[price\\] 1 on the first run.*2 on the second/);
+      + ' return result; }', { repeat: true }), /nested projection.*\\[price\\] 1 on the first run.*2 on the second/);
     for (const ownKeys of ['["0", "length"]', '["0", "1", "length"]', 'null']) {
-      await writeFile(observed, 'let n = 0; export function run() { const actual = new Proxy([++n, 0], {'
+      await rejects(runRawSource('let n = 0; export function run() { const actual = new Proxy([++n, 0], {'
         + ' ownKeys() { const keys = ' + ownKeys + '; if (keys) return keys; throw Error("opaque keys"); },'
         + ' getOwnPropertyDescriptor(target, key) { if (key === "1") throw Error("opaque slot");'
         + ' return Reflect.getOwnPropertyDescriptor(target, key); } });'
-        + ' return { checks: [{ label: "proxy slot", pass: false, actual, difference: { pair: [1, 2] } }] }; }');
-      await rejects(rawChecks(observed, { repeat: true }), /proxy slot.*\\[0\\] 1 on the first run.*2 on the second/);
+        + ' return { checks: [{ label: "proxy slot", pass: false, actual, difference: { pair: [1, 2] } }] }; }',
+        { repeat: true }), /proxy slot.*\\[0\\] 1 on the first run.*2 on the second/);
     }
-    await writeFile(observed, 'let n = 0; export function run() { const expected = new Proxy({ price: ++n, opaque: 0 }, {'
+    await rejects(runRawSource('let n = 0; export function run() { const expected = new Proxy({ price: ++n, opaque: 0 }, {'
       + ' getOwnPropertyDescriptor(target, key) { if (key === "opaque") throw Error("opaque field");'
       + ' return Reflect.getOwnPropertyDescriptor(target, key); } });'
-      + ' return { checks: [{ label: "proxy field", pass: false, expected, difference: { pair: [1, 2] } }] }; }');
-    await rejects(rawChecks(observed, { repeat: true }), /proxy field.*expected at \\[price\\] 1 on the first run.*2 on the second/);
-    await writeFile(observed, 'export function run() { const actual = new Proxy([1, 0], {'
+      + ' return { checks: [{ label: "proxy field", pass: false, expected, difference: { pair: [1, 2] } }] }; }',
+      { repeat: true }), /proxy field.*expected at \\[price\\] 1 on the first run.*2 on the second/);
+    await rejects(runRawSource('export function run() { const actual = new Proxy([1, 0], {'
       + ' getOwnPropertyDescriptor(target, key) { if (key === "1") throw Error("opaque passing slot");'
       + ' return Reflect.getOwnPropertyDescriptor(target, key); } });'
-      + ' return { checks: [{ label: "passing slot", pass: true, actual }] }; }');
-    await rejects(rawChecks(observed, { repeat: true }), /opaque passing slot/);
+      + ' return { checks: [{ label: "passing slot", pass: true, actual }] }; }',
+      { repeat: true }), /opaque passing slot/);
     for (const [operand, diagnostic, before, after] of [
       ['version === 1 ? new Uint8Array([1]) : new Int8Array([1])', /Uint8Array/, /Uint8Array/, /Int8Array/],
       ['new Number(version)', /Number.*1/, /1$/, /2 on the second$/],
     ]) {
-      await writeFile(observed, 'let version = 0; export function run() { version++;'
-        + ' return { checks: [{ label: "operand type", pass: false, difference: { pair: [' + operand + ', null] } }] }; }');
-      const [row] = await rawChecks(observed);
+      const operandSource = 'let version = 0; export function run() { version++;'
+        + ' return { checks: [{ label: "operand type", pass: false, difference: { pair: [' + operand + ', null] } }] }; }';
+      const [row] = await runRawSource(operandSource);
       match(row.failure, diagnostic);
-      await rejects(rawChecks(observed, { repeat: true }), error => {
+      await rejects(runRawSource(operandSource, { repeat: true }), error => {
         const [first, second] = error.message.split(' on the first run and ');
         match(first, before);
         match(second, after);
@@ -1236,89 +1408,84 @@ const probe = `
       ['view bounds', 'new Uint8Array(buffer, 1, 1)', 'new Uint8Array(0)'],
       ['data view bounds', 'new DataView(buffer, 1, 1)', 'new DataView(new ArrayBuffer(0))'],
     ]) {
-      await writeFile(observed, 'let version = 0; export function run() { const buffer = new ArrayBuffer(2, { maxByteLength: 2 });'
+      await rejects(runRawSource('let version = 0; export function run() { const buffer = new ArrayBuffer(2, { maxByteLength: 2 });'
         + ' const view = ' + oobView + '; buffer.resize(0);'
         + ' const operand = ++version === 1 ? view : ' + emptyView + ';'
-        + ' return { checks: [{ label: ' + JSON.stringify(label) + ', pass: false, difference: { pair: [operand, null] } }] }; }');
-      await rejects(rawChecks(observed, { repeat: true }), new RegExp(label + '.*<uninspectable>.*first run.*byteLength: 0.*second', 'u'));
+        + ' return { checks: [{ label: ' + JSON.stringify(label) + ', pass: false, difference: { pair: [operand, null] } }] }; }',
+        { repeat: true }), new RegExp(label + '.*<uninspectable>.*first run.*byteLength: 0.*second', 'u'));
     }
-    await writeFile(observed, 'let version = 0; export function run() {'
+    await rejects(runRawSource('let version = 0; export function run() {'
       + ' const array = [, { get opaque() { throw Error("hidden"); } }]; array[1].self = array;'
       + ' Object.defineProperty(array[1], Symbol.toStringTag, { enumerable: true, get() { throw Error("hidden tag"); } });'
       + ' const actual = ++version === 1 ? { projection: new Map([["cycle", array]]) } : {};'
-      + ' return { checks: [{ label: "display projection", pass: false, actual, difference: { pair: [1, 2] } }] }; }');
-    await rejects(rawChecks(observed, { repeat: true }), error => {
-      match(error.message, /display projection.*\\[\\[Map\\]\\].*<uninspectable>.*<unreadable toStringTag>.*<missing>/);
+      + ' return { checks: [{ label: "display projection", pass: false, actual, difference: { pair: [1, 2] } }] }; }',
+      { repeat: true }), error => {
+      match(error.message, /display projection.*\\[\\[Map\\]\\].*<uninspectable>.*<unreadable toStringTag>.*<missing>/s);
       doesNotMatch(error.message, /Symbol\\((?:array|collection kind|unavailable snapshot|unreadable toStringTag)\\)/);
       return true;
     });
     for (const key of ['Symbol("array")', '"Symbol(collection kind)"']) {
-      await writeFile(observed, 'const key = ' + key + '; let version = 0; export function run() {'
+      await rejects(runRawSource('const key = ' + key + '; let version = 0; export function run() {'
         + ' const actual = { [key]: ++version };'
-        + ' return { checks: [{ label: "user path key", pass: false, actual, difference: { pair: [1, 2] } }] }; }');
-      await rejects(rawChecks(observed, { repeat: true }),
-        /user path key.*at \\[Symbol\\((?:array|collection kind)\\)\\] 1 on the first run/);
+        + ' return { checks: [{ label: "user path key", pass: false, actual, difference: { pair: [1, 2] } }] }; }',
+        { repeat: true }), /user path key.*at \\[Symbol\\((?:array|collection kind)\\)\\] 1 on the first run/);
     }
-    await writeFile(observed, 'const bytes = new Uint8Array(3); const view = new DataView(bytes.buffer, 1, 1);'
+    const viewSource = 'const bytes = new Uint8Array(3); const view = new DataView(bytes.buffer, 1, 1);'
       + ' export function run() { view.setUint8(0, view.getUint8(0) + 1);'
-      + ' return { checks: [{ label: "view", pass: false, difference: { pair: [view, null] } }] }; }');
-    const [view] = await rawChecks(observed);
+      + ' return { checks: [{ label: "view", pass: false, difference: { pair: [view, null] } }] }; }';
+    const [view] = await runRawSource(viewSource);
     match(view.failure, /DataView.*byteOffset: 1.*byteLength: 1.*Uint8Array/);
-    await rejects(rawChecks(observed, { repeat: true }), /view.*1 on the first run.*2 on the second/);
-    await writeFile(observed, 'export function run() { return { checks: [{ label: "report", pass: false,'
+    await rejects(runRawSource(viewSource, { repeat: true }), /view.*1 on the first run.*2 on the second/);
+    const [report] = await runRawSource('export function run() { return { checks: [{ label: "report", pass: false,'
       + ' difference: { pair: [[1, 2], { get cost() { throw Error("unreadable cost"); } }] } }] }; }');
-    const [report] = await rawChecks(observed);
     deepEqual(report.failure, "report actual=[ 1, 2 ] expected={ cost: '<accessor>' }");
-    await writeFile(observed, 'export function run() { const pair = [/first/i, /second/i];'
+    const [pattern] = await runRawSource('export function run() { const pair = [/first/i, /second/i];'
       + ' for (const regexp of pair) Object.defineProperty(regexp, "source", { value: "metadata", enumerable: true });'
       + ' return { checks: [{ label: "pattern", pass: false, difference: { pair } }] }; }');
-    const [pattern] = await rawChecks(observed);
     match(pattern.failure, /actual=.*first.*source: 'metadata'.*expected=.*second.*source: 'metadata'/);
-    await writeFile(observed, 'let version = 0; export function run() { const path = ++version === 1 ? "[field][a]" : "[field][b]";'
-      + ' return { checks: [{ label: "path drift", pass: false, difference: { path, pair: [1, 2] } }] }; }');
-    await rejects(rawChecks(observed, { repeat: true }), {
+    await rejects(runRawSource('let version = 0; export function run() { const path = ++version === 1 ? "[field][a]" : "[field][b]";'
+      + ' return { checks: [{ label: "path drift", pass: false, difference: { path, pair: [1, 2] } }] }; }',
+      { repeat: true }), {
       message: "observed.mjs is not deterministic: 'path drift' reported at [field][a] on the first run and at [field][b] on the second",
     });
-    await writeFile(observed, 'let version = 0; export function run() { const path = ++version === 1 ? "" : undefined;'
-      + ' return { checks: [{ label: "empty path", pass: false, difference: { path, pair: [1, 2] } }] }; }');
-    await rejects(rawChecks(observed, { repeat: true }), /empty path.*with path "" on the first run and without a path on the second/);
+    await rejects(runRawSource('let version = 0; export function run() { const path = ++version === 1 ? "" : undefined;'
+      + ' return { checks: [{ label: "empty path", pass: false, difference: { path, pair: [1, 2] } }] }; }',
+      { repeat: true }), /empty path.*with path "" on the first run and without a path on the second/);
     // Formatting the first failure would read the tag and change the second exercise.
-    await writeFile(observed, checkerImport + 'let formatted = 0; export function run() { const result = checker();'
+    deepEqual((await runRawSource(checkerImport + 'let formatted = 0; export function run() { const result = checker();'
       + ' const extra = Object.defineProperty({}, Symbol.toStringTag, { get() { formatted++; return "Tag"; } }); result.check("tag read", { extra }, {});'
-      + ' result.check("before formatting", formatted, 0); return result; }');
-    deepEqual((await rawChecks(observed, { repeat: true })).map(check => check.pass), [false, true]);
-    await writeFile(observed, checkerImport + 'let version = 0; let touched = false; export function run() { const result = checker();'
+      + ' result.check("before formatting", formatted, 0); return result; }', { repeat: true })).map(check => check.pass), [false, true]);
+    await rejects(runRawSource(checkerImport + 'let version = 0; let touched = false; export function run() { const result = checker();'
       + ' if (touched) throw Error("observer invoked an accessor");'
       + ' const record = { get hidden() { touched = true; }, text: "x".repeat(4096) + ++version };'
       + ' record.self = record; let reads = 0;'
-      + ' result.check("record", { get field() { return ++reads === 1 ? record : 7; } }, { field: null }); return result; }');
-    await rejects(rawChecks(observed, { repeat: true }), /record.*reported.*text.*offset 4096.*1.*first run.*2.*second/);
+      + ' result.check("record", { get field() { return ++reads === 1 ? record : 7; } }, { field: null }); return result; }',
+      { repeat: true }), /record.*reported.*text.*offset 4096.*1.*first run.*2.*second/);
     for (const operand of ['new Map([[1, new Set([version])]])', 'new Date(version)', 'new RegExp(String(version))',
       'version === 1 ? new TypeError("invalid") : new RangeError("invalid")']) {
-      await writeFile(observed, checkerImport + 'let version = 0; export function run() { const result = checker(); let reads = 0;'
+      await rejects(runRawSource(checkerImport + 'let version = 0; export function run() { const result = checker(); let reads = 0;'
         + ' version++; result.check("builtin", { get field() { return ++reads === 1 ? (' + operand + ') : 7; } }, { field: null });'
-        + ' return result; }');
-      await rejects(rawChecks(observed, { repeat: true }), /builtin.*reported.*first run.*second/);
+        + ' return result; }', { repeat: true }), /builtin.*reported.*first run.*second/);
     }
-    await writeFile(observed, 'export function run() { return { checks: [{ label: "price", pass: true,'
-      + ' actual: { get cost() { throw Error("unreadable passing value"); } } }] }; }');
-    await rejects(rawChecks(observed, { repeat: true }), /unreadable passing value/);
-    await writeFile(observed, 'let runCount = 0; export function run() { const tag = String(++runCount);'
+    await rejects(runRawSource('export function run() { return { checks: [{ label: "price", pass: true,'
+      + ' actual: { get cost() { throw Error("unreadable passing value"); } } }] }; }',
+      { repeat: true }), /unreadable passing value/);
+    await rejects(runRawSource('let runCount = 0; export function run() { const tag = String(++runCount);'
       + 'const actual = { get [Symbol.toStringTag]() { return tag; } };'
-      + 'return { checks: [{ label: "tag", pass: true, actual }] }; }');
-    await rejects(rawChecks(observed, { repeat: true }), /'tag' gave.*"1".*first run.*"2".*second/);
-    await writeFile(observed, 'let reversed = false; export function run() { let reads = 0;'
+      + 'return { checks: [{ label: "tag", pass: true, actual }] }; }',
+      { repeat: true }), /'tag' gave.*"1".*first run.*"2".*second/);
+    deepEqual(await runRawSource('let reversed = false; export function run() { let reads = 0;'
       + 'const actual = new Proxy([0, 0], { ownKeys() { return reversed ? ["1", "0", "length"] : ["0", "1", "length"]; },'
       + 'get(target, key) { return key === "0" || key === "1" ? ++reads : Reflect.get(target, key); } });'
-      + 'reversed = !reversed; return { checks: [{ label: "proxy order", pass: true, actual }] }; }');
-    deepEqual(await rawChecks(observed, { repeat: true }), [{ label: 'proxy order', pass: true, failure: null }]);
+      + 'reversed = !reversed; return { checks: [{ label: "proxy order", pass: true, actual }] }; }',
+      { repeat: true }), [{ label: 'proxy order', pass: true, failure: null }]);
     const mutating = join(scratch, 'mutating.mjs');
-    await writeFile(mutating, 'const check = { label: "ok", pass: true, actual: { n: 0 } };'
-      + 'export function run() { check.actual.n++; return { checks: [check] }; }');
-    await rejects(rawChecks(mutating, { repeat: true }), /not deterministic: 'ok' gave .*1.*first run.*2.*second/);
-    await writeFile(mutating, 'let n = 0; export function run() { return { checks: [{ label: "svg".repeat(100), pass: true,'
-      + ' actual: "x".repeat(4096) + (++n === 1 ? "red" : "green") }] }; }');
-    await rejects(rawChecks(mutating, { repeat: true }), error => {
+    await rejects(runRawSource('const check = { label: "ok", pass: true, actual: { n: 0 } };'
+      + 'export function run() { check.actual.n++; return { checks: [check] }; }',
+      { repeat: true, name: 'mutating.mjs' }), /not deterministic: 'ok' gave .*1.*first run.*2.*second/);
+    await rejects(runRawSource('let n = 0; export function run() { return { checks: [{ label: "svg".repeat(100), pass: true,'
+      + ' actual: "x".repeat(4096) + (++n === 1 ? "red" : "green") }] }; }',
+      { repeat: true, name: 'mutating.mjs' }), error => {
       match(errorReason(error), /offset 4096 .*red.*first run.*offset 4096 .*green.*second/);
       return true;
     });
@@ -1338,16 +1505,15 @@ const probe = `
       'Object.assign([], { [Symbol.for("note")]: n })',
       '({ [Symbol.for("note")]: n })',
     ]) {
-      await writeFile(mutating, 'let n = 0; export function run() { n++; return { checks: [{ label: "collection", pass: true, actual: '
-        + collection + ' }] }; }');
-      await rejects(rawChecks(mutating, { repeat: true }), /collection.*1.*first run.*2.*second/);
+      await rejects(runRawSource('let n = 0; export function run() { n++; return { checks: [{ label: "collection", pass: true, actual: '
+        + collection + ' }] }; }', { repeat: true, name: 'mutating.mjs' }), /collection.*1.*first run.*2.*second/);
     }
-    await writeFile(mutating, 'let n = 0; export function run() { const actual = ++n === 1 ? new Set([1])'
-      + ' : { entries: [1], properties: {} }; return { checks: [{ label: "brand", pass: true, actual }] }; }');
-    await rejects(rawChecks(mutating, { repeat: true }), /not deterministic: 'brand' gave/);
-    await writeFile(mutating, 'const actual = { toJSON() { if (this !== actual) throw Error("projected twice"); return this; } };'
-      + ' export function run() { return { checks: [{ label: "projection", pass: true, actual }] }; }');
-    deepEqual(await rawChecks(mutating, { repeat: true }), [{ label: 'projection', pass: true, failure: null }]);
+    await rejects(runRawSource('let n = 0; export function run() { const actual = ++n === 1 ? new Set([1])'
+      + ' : { entries: [1], properties: {} }; return { checks: [{ label: "brand", pass: true, actual }] }; }',
+      { repeat: true, name: 'mutating.mjs' }), /not deterministic: 'brand' gave/);
+    deepEqual(await runRawSource('const actual = { toJSON() { if (this !== actual) throw Error("projected twice"); return this; } };'
+      + ' export function run() { return { checks: [{ label: "projection", pass: true, actual }] }; }',
+      { repeat: true, name: 'mutating.mjs' }), [{ label: 'projection', pass: true, failure: null }]);
     const graphFixture = 'let n = 0; export function run() { let node = { value: LEAF };'
       + ' for (let i = 0; i < 28; i++) node = { left: node, right: node };'
       + ' return { checks: [{ label: "graph", pass: true, expected: node }] }; }';
@@ -1364,10 +1530,10 @@ const probe = `
     const changedKey = graphFixture.replace('LEAF', '1').replace('expected: node', 'expected: { node, [++n === 1 ? "before" : "after"]: 0 }');
     await writeFile(mutating, changedKey);
     await rejects(rawChecks(mutating, { repeat: true, timeout: 5000 }), /expected at \\[before\\] 0 on the first run and at \\[before\\] <missing>/);
-    await writeFile(mutating, 'let pass = false; export function run() { pass = !pass; return { checks: [{ label: "ok", pass, actual: 1 }] }; }');
-    await rejects(rawChecks(mutating, { repeat: true }), /pass changed from true to false/);
-    await writeFile(mutating, 'let n = 0; export function run() { return { checks: [{ label: "row", actual: 0, expected: ++n, pass: false }] }; }');
-    await rejects(rawChecks(mutating, { repeat: true }), /'row' expected 1 on the first run and 2 on the second/);
+    await rejects(runRawSource('let pass = false; export function run() { pass = !pass; return { checks: [{ label: "ok", pass, actual: 1 }] }; }',
+      { repeat: true, name: 'mutating.mjs' }), /pass changed from true to false/);
+    await rejects(runRawSource('let n = 0; export function run() { return { checks: [{ label: "row", actual: 0, expected: ++n, pass: false }] }; }',
+      { repeat: true, name: 'mutating.mjs' }), /'row' expected 1 on the first run and 2 on the second/);
     await writeFile(stalled, 'export function run() { for (;;) {} }');
     await rejects(rawChecks(stalled, { timeout: 500 }), /stalled\\.mjs run\\(\\) did not finish within 500ms/);
     const twice = join(scratch, 'twice.mjs');
@@ -1424,7 +1590,7 @@ const probe = `
       const [message] = await once(earlyDisconnect, 'message', { signal: AbortSignal.timeout(5000) });
       deepEqual(message, 'starting');
       earlyDisconnect.disconnect();
-      deepEqual(await waitWithin(earlyExit, 5000), [0, null]);
+      deepEqual(await waitWithin(earlyExit, CHILD_STOP_TIMEOUT_MS + 500), [0, null]);
     } finally {
       if (earlyDisconnect.exitCode === null && earlyDisconnect.signalCode === null) earlyDisconnect.kill('SIGKILL');
       await earlyExit;
@@ -1575,7 +1741,7 @@ const probeDir = await mkdtemp(join(tmpdir(), 'core-js-e2e-probe-'));
 try {
   const probeFile = join(probeDir, 'probe.mjs');
   await writeFile(probeFile, probe);
-  await promisify(execFile)(process.execPath, [probeFile], { timeout: 120_000 });
+  await promisify(execFile)(process.execPath, [probeFile, probeDir], { timeout: 90_000 + 2 * CHILD_STOP_TIMEOUT_MS });
   const windowsCleanupFile = join(probeDir, 'windows-cleanup.mjs');
   await writeFile(windowsCleanupFile, windowsCleanupProbe);
   await promisify(execFile)(process.execPath, [windowsCleanupFile], { timeout: 45_000 });
