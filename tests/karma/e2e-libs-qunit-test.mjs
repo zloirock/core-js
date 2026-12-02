@@ -81,7 +81,35 @@ for (const mode of ['current', 'legacy', 'without-error-brand']) {
         return Reflect.getOwnPropertyDescriptor(target, key);
       },
     });
-    checks.push({ label: 'partial function', pass: false, actual: partial, expected: null });
+    const partialObject = new Proxy({ before: 1, opaque: 0, price: 17 }, {
+      getOwnPropertyDescriptor(target, key) {
+        if (key === 'opaque') throw new Error('unavailable property');
+        return Reflect.getOwnPropertyDescriptor(target, key);
+      },
+    });
+    const partialArray = new Proxy([10, 20], {
+      getOwnPropertyDescriptor(target, key) {
+        if (key === 'length' || key === '1') throw new Error('unavailable slot');
+        return Reflect.getOwnPropertyDescriptor(target, key);
+      },
+    });
+    const opaqueLengthArray = new Proxy([10, 20], {
+      get(_target, key) { throw new Error(`unavailable ${ String(key) } read`); },
+      getOwnPropertyDescriptor(target, key) {
+        if (key === 'length') throw new Error('unavailable length descriptor');
+        return Reflect.getOwnPropertyDescriptor(target, key);
+      },
+    });
+    const descriptorLengthArray = new Proxy([10, 20], {
+      get(_target, key) { throw new Error(`unavailable ${ String(key) } read`); },
+    });
+    checks.push(
+      { label: 'partial function', pass: false, actual: partial, expected: null },
+      { label: 'partial object', pass: false, actual: partialObject, expected: null },
+      { label: 'partial array', pass: false, actual: partialArray, expected: null },
+      { label: 'opaque length array', pass: false, actual: opaqueLengthArray, expected: null },
+      { label: 'descriptor length array', pass: false, actual: descriptorLengthArray, expected: null },
+    );
   }
   const { promise, resolve } = Promise.withResolvers();
   const window = {
@@ -95,9 +123,11 @@ for (const mode of ['current', 'legacy', 'without-error-brand']) {
     Object.defineProperty(RegExp.prototype, 'source', { value: '(?:)' });
   ` : mode === 'without-error-brand' ? 'Error.isError = undefined;' : '';
   const replaceMethods = `
+    var OriginalError = Error;
     String.prototype.charAt = function () { return 'X'; };
-    RegExp.prototype.exec = function () { throw new Error('bundle replaced exec'); };
-    Function.prototype.call = function () { throw new Error('bundle replaced call'); };
+    RegExp.prototype.exec = function () { throw new OriginalError('bundle replaced exec'); };
+    Function.prototype.call = function () { throw new OriginalError('bundle replaced call'); };
+    Error = TypeError = String = function () { throw new OriginalError('bundle replaced constructor'); };
     Object.prototype.value = 17;
   `;
   runInNewContext([setup, shared, replaceMethods, frame].join('\n'), { E2E, window, setTimeout, clearTimeout });
@@ -152,7 +182,28 @@ for (const mode of ['current', 'legacy', 'without-error-brand']) {
   const hidden = window.e2eCheckResult(rows[5]).actual;
   match(dump.parse(hidden), /\[\[Function\]\]/u);
   strictEqual(Object.hasOwn(hidden, '.length'), false);
-  if (!legacy) match(dump.parse(window.e2eCheckResult(rows[6]).actual), /convert/u);
+  if (!legacy) {
+    match(dump.parse(window.e2eCheckResult(rows[6]).actual), /convert/u);
+    const partialOutput = dump.parse(window.e2eCheckResult(rows[7]).actual);
+    match(partialOutput, /before": 1/u);
+    match(partialOutput, /price": 17/u);
+    match(partialOutput, /opaque": "<uninspectable>"/u);
+    const partialArrayOutput = dump.parse(window.e2eCheckResult(rows[8]).actual);
+    match(partialArrayOutput, /\[\[Array\]\]/u);
+    match(partialArrayOutput, /length": 2/u);
+    match(partialArrayOutput, /0": 10/u);
+    match(partialArrayOutput, /1": "<uninspectable>"/u);
+    const opaqueLengthOutput = dump.parse(window.e2eCheckResult(rows[9]).actual);
+    match(opaqueLengthOutput, /\[\[Array\]\]/u);
+    match(opaqueLengthOutput, /length": "<uninspectable>"/u);
+    match(opaqueLengthOutput, /0": 10/u);
+    match(opaqueLengthOutput, /1": 20/u);
+    const descriptorLengthOutput = dump.parse(window.e2eCheckResult(rows[10]).actual);
+    match(descriptorLengthOutput, /\[\[Array\]\]/u);
+    match(descriptorLengthOutput, /length": 2/u);
+    match(descriptorLengthOutput, /0": 10/u);
+    match(descriptorLengthOutput, /1": 20/u);
+  }
   strictEqual(reads, 0);
   strictEqual(enumerations, legacy ? 0 : 1);
 }
@@ -160,7 +211,6 @@ for (const mode of ['current', 'legacy', 'without-error-brand']) {
 for (const scheduler of ['promise', 'microtask', 'timer']) {
   const { promise, resolve } = Promise.withResolvers();
   const window = {
-    Promise: scheduler === 'promise' ? Promise : undefined,
     E2E_CELL: { expected: ['date', 'invalid date'], label: 'nested', timeout: 1000 },
     addEventListener() { /* No unhandled events in this frame. */ },
     parent: { e2eFrameDone: (...args) => resolve(args) },
@@ -174,10 +224,31 @@ for (const scheduler of ['promise', 'microtask', 'timer']) {
   // eslint-disable-next-line unicorn/no-thenable -- supply the inner thenable during resolution
   const outer = { then: ready => ready(nested) };
   const E2E = { run: () => outer };
-  const setup = scheduler === 'microtask' ? 'window.queueMicrotask = function (job) { schedule(job); };' : '';
+  const setup = scheduler === 'promise'
+    ? 'window.Promise = Promise;'
+    : scheduler === 'microtask' ? 'window.queueMicrotask = function (job) { schedule(job); };' : '';
+  const replacePromise = scheduler === 'promise' ? `
+    function BundlePromise() { throw new OriginalError('bundle replaced Promise'); }
+    BundlePromise.prototype = { constructor: BundlePromise };
+    Object.defineProperty(BundlePromise, Symbol.species, {
+      get: function () { throw new OriginalError('bundle Promise species'); },
+    });
+    Object.defineProperty(window.Promise, Symbol.species, {
+      get: function () { throw new OriginalError('native species replaced'); },
+    });
+    delete window.Promise.prototype.constructor;
+    Object.setPrototypeOf(window.Promise.prototype, BundlePromise.prototype);
+    window.Promise = BundlePromise;
+    Object.defineProperty(Object.prototype, Symbol.species, {
+      configurable: true,
+      get: function () { throw new OriginalError('polluted Object.prototype[Symbol.species]'); },
+    });
+  ` : '';
   const replaceMethods = `
-    Function.prototype.call = function () { throw new Error('bundle replaced call'); };
-    setTimeout = function () { throw new Error('bundle replaced setTimeout'); };
+    var OriginalError = Error;
+    ${ replacePromise }
+    Function.prototype.call = function () { throw new OriginalError('bundle replaced call'); };
+    setTimeout = function () { throw new OriginalError('bundle replaced setTimeout'); };
   `;
   runInNewContext([setup, trap, shared, replaceMethods, frame].join('\n'), { E2E, window, setTimeout, schedule: queueMicrotask });
   const [, rows, reason] = (await promise).slice(2);
@@ -185,4 +256,44 @@ for (const scheduler of ['promise', 'microtask', 'timer']) {
   const date = window.e2eCheckResult(rows[0]);
   notStrictEqual(dump.parse(date.actual), dump.parse(date.expected));
   match(dump.parse(window.e2eCheckResult(rows[1]).actual), /Invalid Date/u);
+}
+
+// Pre-@@species engines call this.constructor directly inside Promise.prototype.then.
+{
+  let nativeConstructed = 0;
+  let ran = false;
+  const window = { addEventListener() { /* unused */ } };
+  const setup = `
+    Symbol = undefined;
+    function PreSpeciesPromise(executor) {
+      onConstruct();
+      executor(function () {});
+    }
+    PreSpeciesPromise.prototype.then = function (onFulfilled) {
+      var C = this.constructor;
+      return new C(function (resolve) {
+        schedule(function () { onFulfilled(); resolve(); });
+      });
+    };
+    window.Promise = PreSpeciesPromise;
+  `;
+  const replaceAndRun = `
+    function BundlePromise() { throw new Error('bundle replaced pre-species Promise'); }
+    BundlePromise.prototype = { constructor: BundlePromise };
+    delete window.Promise.prototype.constructor;
+    Object.setPrototypeOf(window.Promise.prototype, BundlePromise.prototype);
+    window.Promise = BundlePromise;
+    window.e2eQueueJob(function () { onJob(); });
+  `;
+  const { promise, resolve } = Promise.withResolvers();
+  runInNewContext([setup, trap, replaceAndRun].join('\n'), {
+    window,
+    setTimeout,
+    schedule: queueMicrotask,
+    onConstruct: () => { nativeConstructed++; },
+    onJob: () => { ran = true; resolve(); },
+  });
+  await promise;
+  strictEqual(ran, true);
+  strictEqual(nativeConstructed, 2);
 }
