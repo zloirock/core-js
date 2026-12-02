@@ -450,7 +450,10 @@ for (const name of ['rollup', 'rolldown', 'vite', 'webpack', 'rspack', 'rsbuild'
         await writeFile(file, code);
         // The bundler bootstrap precedes module imports and owns its host globals. Strip
         // feature methods here; the differential separately checks global-root injection.
-        deepEqual(await runInWorker(file, { stripGlobals: [] }), 'OK|[3,4]|[]', globalLabel);
+        // Load .cjs bundles via CommonJS require so Node 22 reads module.exports even when
+        // a bundler guards Object.defineProperty exports inside conditionals (Farm 2).
+        const sourceType = ext === '.cjs' ? 'script' : undefined;
+        deepEqual(await runInWorker(file, { stripGlobals: [], sourceType }), 'OK|[3,4]|[]', globalLabel);
       });
     });
     echo(`${ cyan(globalLabel) } ${ green('passed') }`);

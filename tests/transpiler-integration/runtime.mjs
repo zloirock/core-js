@@ -61,7 +61,9 @@ export function verifyInNode(code, label, ext = '.mjs') {
 
 // The sibling adds Array#at between the two passes. Execute its result without the native method.
 export async function verifyPhases(code, label, ext = '.mjs') {
-  const expression = '[results.patched, results.control, mod.injected ?? results.injected]';
+  // Farm 2 guards CJS Object.defineProperty exports inside conditionals, so Node 22's
+  // static cjs-module-lexer only exposes them on mod.default rather than as named exports.
+  const expression = '[results.patched, results.control, mod.injected ?? mod.default?.injected ?? results.injected]';
   const expected = ['patched', 4, 'sib'];
   await verifyResult(code, label, expression, expected, ext);
   return verifyResult(code, label, expression, expected, ext, true);

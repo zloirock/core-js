@@ -83,5 +83,11 @@ await withTmpDir(async dir => {
   await writeFile(join(dir, 'entry.js'), missingLazyPolyfill);
   await rejects(verifySplitDynamic(dir, 'entry.js', 'commonjs', { keepStatics: ['Object.fromEntries'] }), { actual: 'ERR|TypeError' });
 });
-checks += 3;
+const dynamicCjsPhases = `${ install }
+  if (typeof module.exports === 'object') {
+    Object.defineProperty(module.exports, 'results', { enumerable: true, value: { patched: 'patched', control: (2).clamp(4, 6) } });
+    Object.defineProperty(module.exports, 'injected', { enumerable: true, value: 'sib' });
+  }`;
+await verifyPhases(dynamicCjsPhases, 'dynamic cjs exports', '.cjs');
+checks += 4;
 console.log(`integration-runtime: ${ checks } passed, 0 failed`);
