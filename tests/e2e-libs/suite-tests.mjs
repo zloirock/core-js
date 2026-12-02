@@ -7,6 +7,7 @@ import { basename, isAbsolute, join, parse, relative } from 'node:path';
 import { mock } from 'node:test';
 import util, { promisify, stripVTControlCharacters } from 'node:util';
 import { runInNewContext } from 'node:vm';
+import definitions from '@core-js/compat/built-in-definitions' with { type: 'json' };
 import { parse as parseJS } from 'acorn';
 import { assertES5 } from '../../scripts/assert-es5.mjs';
 import { closeRollupBundle, makeStrictWarn } from '../transpiler-integration/warning-policy.mjs';
@@ -23,6 +24,7 @@ import { HERE, NODE_MODULES, ROOT, isCoreJsModule, isExerciseChecker, resolveExe
 import { isSnapshotName } from './snapshots.mjs';
 import { tsSources } from './ts-sources.mjs';
 import { assertRawCheckFloor } from './raw-exercise.mjs';
+import { assertCleanSandbox } from './stripped-realm.mjs';
 import { assertWorkspacePayload } from './payload.mjs';
 import { selectRunnableCells } from '../karma/e2e-libs-results.mjs';
 
@@ -1139,6 +1141,27 @@ strictEqual(checkResultProblem([colorjsChecks[1]], ['gamut', 'delta_e']), 'check
 strictEqual(checkResultProblem(colorjsChecks.slice(1), ['gamut']), 'unexpected check "delta_e" at #2');
 strictEqual(checkResultProblem([{ label: 'gamut', pass: 'false' }], ['gamut']), 'run() returned a malformed check at index 0');
 
+const cleanSandbox = { console, setTimeout };
+strictEqual(assertCleanSandbox(cleanSandbox), cleanSandbox);
+throws(
+  () => assertCleanSandbox({ console, queueMicrotask }),
+  /the stripped sandbox must not copy ponyfilled host globals/,
+);
+throws(
+  () => assertCleanSandbox(Object.defineProperty({}, 'queueMicrotask', { value: queueMicrotask })),
+  /the stripped sandbox must not copy ponyfilled host globals/,
+);
+strictEqual(Object.hasOwn(definitions.globals, 'setTimeout'), false);
+try {
+  definitions.globals.setTimeout = true;
+  await rejects(
+    import(`${ new URL('./stripped-realm.mjs', import.meta.url).href }?load-guard`),
+    /the stripped sandbox must not copy ponyfilled host globals/,
+  );
+} finally {
+  delete definitions.globals.setTimeout;
+}
+
 // A child makes lingering handles observable without leaving them in the raw tier.
 const strippedModule = new URL('./stripped-realm.mjs', import.meta.url).href;
 const rawModule = new URL('./raw-exercise.mjs', import.meta.url).href;
@@ -1156,7 +1179,7 @@ const probe = `
   import { CHILD_STOP_TIMEOUT_MS, runWithDeadline, waitWithin } from ${ JSON.stringify(new URL('./deadline.mjs', import.meta.url).href) };
   import { errorReason } from ${ JSON.stringify(new URL('./diagnostics.mjs', import.meta.url).href) };
   import { rawChecks, runRaw } from ${ JSON.stringify(rawModule) };
-  import { strippedFails, strippedLeg } from ${ JSON.stringify(strippedModule) };
+  import { runStripped, strippedFails, strippedLeg } from ${ JSON.stringify(strippedModule) };
   const { run: highlight } = await import(${ JSON.stringify(highlightModule) });
   const hljs = createRequire(${ JSON.stringify(highlightModule) })('highlight.js');
   hljs.unregisterLanguage('ada');
@@ -1667,13 +1690,22 @@ const probe = `
     + 'setInterval(function () {}, 60000); setTimeout(function () { resolve({checks:[{label:"ok",pass:true}]}); }, 0);'
     + '}}; }}';
   deepEqual(await run(valid), { ok: true, count: 1 });
+  const missingQueueMicrotask = 'this.E2E={run:function(){queueMicrotask(function(){});'
+    + 'return {checks:[{label:"ok",pass:true}]};}}';
+  await rejects(runStripped(missingQueueMicrotask, 'probe', expected), { name: 'ReferenceError', message: /queueMicrotask is not defined/ });
+  match((await run(missingQueueMicrotask)).reason, /queueMicrotask is not defined/);
   const late = 'this.E2E={run:function(){function later(n){'
-    + 'if(n)queueMicrotask(function(){later(n-1);});else setInterval(function(){},60000);'
-    + '}later(25);return {checks:[{label:"ok",pass:true}]};}}';
+    + 'if(n)setTimeout(function(){later(n-1);},0);else setInterval(function(){},60000);'
+    + '}later(3);return {checks:[{label:"ok",pass:true}]};}}';
   deepEqual(await run(late), { ok: true, count: 1 });
-  const callbackError = 'this.E2E={run:function(){queueMicrotask(function(){queueMicrotask(function(){Promise.resolve();});});'
+  const callbackError = 'this.E2E={run:function(){setTimeout(function(){setTimeout(function(){setTimeout(function(){'
+    + 'setTimeout(function(){setTimeout(function(){Promise.resolve();},0);},0);},0);},0);},0);'
     + 'return {checks:[{label:"ok",pass:true}]};}}';
   match((await run(callbackError)).reason, /Promise is not defined/);
+  const fifthTurnRejection = 'this.E2E={run:function(){setTimeout(function(){setTimeout(function(){setTimeout(function(){'
+    + 'setTimeout(function(){setTimeout(function(){onunhandledrejection({reason:new Error("queued pure rejection")});'
+    + '},0);},0);},0);},0);},0);return {checks:[{label:"ok",pass:true}]};}}';
+  match((await run(fifthTurnRejection)).reason, /unhandled rejection - queued pure rejection/);
   const timerError = 'this.E2E={run:function(){setTimeout(function(){throw Error("queued timer")},0);'
     + 'return {checks:[{label:"ok",pass:true}]};}}';
   match((await run(timerError)).reason, /queued timer/);
@@ -1682,8 +1714,10 @@ const probe = `
     + '(async function () { for (var i = 0; i < 25; i++) await 0; setInterval(function () {}, 60000); })();'
     + 'return {checks:[{label:"ok",pass:true}]};}}';
   deepEqual(await run(latePromise), { ok: true, count: 1 });
+  const stalledMicrotask = 'this.E2E={run:function(){return {then:function(){for (;;) {}}};}}';
+  match((await run(stalledMicrotask, 500)).reason, expired);
   // A raw Promise read would succeed in the pre-flight, but the stripped realm removes it.
-  for (const schedule of ['setTimeout', 'setInterval', 'queueMicrotask']) {
+  for (const schedule of ['setTimeout', 'setInterval']) {
     const broken = 'this.E2E={run:function(){return {then:function(){'
       + schedule + '(function(){Promise.resolve();},0);'
       + '}};}}';
