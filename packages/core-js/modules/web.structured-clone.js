@@ -196,6 +196,17 @@ var getBufferOption = function (prototype, key, buffer) {
   return get ? get(buffer) : prototype && prototype[key];
 };
 
+// `DataView#byteLength` returns 0 on out-of-bounds views in LibJS, while `getUint8` throws `TypeError`
+// (and `RangeError` for an in-bounds empty view)
+var isOutOfBoundsDataView = function (prototype, view) {
+  try {
+    call(prototype.getUint8, view, 0);
+    return false;
+  } catch (error) {
+    return !(error && error.name === 'RangeError');
+  }
+};
+
 var cloneBuffer = function (value, map, $type) {
   if (mapHas(map, value)) return mapGet(map, value);
 
@@ -307,17 +318,19 @@ var cloneView = function (value, type, map) {
       call(getBuiltInPrototypeMethod('ArrayBuffer', 'resize'), clonedBuffer, byteLength);
       if (!fails(function () {
         // polyfilled typed array methods may accept out-of-bounds views
-        if (!isDataView) nativeRestrictedStructuredClone(cloned);
+        if (isDataView) {
+          if (isOutOfBoundsDataView(prototype, cloned)) return true;
+        } else nativeRestrictedStructuredClone(cloned);
         return cloned.byteLength === 0 && length === 0;
       })) length = undefined;
     }
   } else {
     // like native cloning, reject out-of-bounds views: the probe above relies on it when pure core-js uses this polyfill
-    // out-of-bounds data views throw on native accessors, out-of-bounds typed arrays - on copying
+    // out-of-bounds data views throw `TypeError` on `getUint8`, out-of-bounds typed arrays - on copying
     if (!isShared && resizable && fails(function () {
-      if (isDataView) getViewProperty('byteLength');
+      if (isDataView) return isOutOfBoundsDataView(prototype, value);
       // eslint-disable-next-line no-new -- thrower
-      else new C(value);
+      new C(value);
     })) throw new DOMException(type + ' is out of bounds', DATA_CLONE_ERROR);
     // without native cloning, length-tracking views are cloned as fixed-length views
     offset = getViewProperty('byteOffset');
