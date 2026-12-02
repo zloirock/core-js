@@ -83,7 +83,9 @@ if (DESCRIPTORS) QUnit.test('%TypedArrayPrototype%.set', assert => {
       assert.true(moved, `${ message }, 16-bit views, shift by ${ shift }`);
     }
   }
-  checkLargeOverlap(new ArrayBuffer(135536), 'large overlapping signed and unsigned views of an ArrayBuffer');
+  // polyfilled typed arrays have an accessor per element, creating such large views can hang old engines
+  // eslint-disable-next-line es/no-nonstandard-typed-array-properties -- the flag of a polyfill
+  if (!Int8Array.sham) checkLargeOverlap(new ArrayBuffer(135536), 'large overlapping signed and unsigned views of an ArrayBuffer');
 
   function checkSharedWrappers(buffer, other) {
     const source = new Uint8Array(other, 0, 4);
