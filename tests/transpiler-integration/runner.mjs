@@ -308,7 +308,9 @@ const builders = {
         },
         server: { hmr: false },
       });
-      if (extra.splitDynamic) await verifySplitDynamic(dir, 'index.js', 'commonjs');
+      // Farm 2's bootstrap runtime calls Object.fromEntries in setDynamicModuleResourcesMap
+      // before running the entry module or any injected core-js polyfills.
+      if (extra.splitDynamic) await verifySplitDynamic(dir, 'index.js', 'commonjs', { keepStatics: ['Object.fromEntries'] });
       // farm emits .js but test dir has `"type": "module"` - force CJS via .cjs extension
       return { code: await readFile(join(dir, 'index.js'), 'utf8'), ext: '.cjs' };
     });

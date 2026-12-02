@@ -1,6 +1,7 @@
-import { access } from 'node:fs/promises';
+import { access, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { deepEqual, rejects } from 'node:assert/strict';
-import { withTmpDir, verifyInNode, verifyPhases, verifyDynamic } from './runtime.mjs';
+import { withTmpDir, verifyInNode, verifyPhases, verifyDynamic, verifySplitDynamic } from './runtime.mjs';
 
 // An earlier global bundle must never supply natives to a later cell, even when
 // the latter returns an awaited result or a CommonJS default export.
@@ -69,4 +70,18 @@ await rejects(withTmpDir(async dir => {
 }, "transpiler runtime's control-"), /cleanup control/u);
 await rejects(access(temporary), { code: 'ENOENT' });
 checks += 2;
+await withTmpDir(async dir => {
+  const chunk = 'module.exports = { value: ["core-js lazy chunk witness", [2]].flat().at(-1) };';
+  await writeFile(join(dir, 'chunk.js'), chunk);
+  const bootstrap = 'Object.fromEntries([["k", 1]]); Promise.all = function () {}; Array.prototype.flat = function () { return [2]; };'
+    + ' Array.prototype.at = function () { return 2; }; module.exports = { results: { lazy: Promise.resolve(require("./chunk.js").value), control: 4 } };';
+  await writeFile(join(dir, 'entry.js'), bootstrap);
+  await verifySplitDynamic(dir, 'entry.js', 'commonjs', { keepStatics: ['Object.fromEntries'] });
+  await rejects(verifySplitDynamic(dir, 'entry.js', 'commonjs'), { actual: 'ERR|TypeError' });
+  const missingLazyPolyfill = 'Object.fromEntries([["k", 1]]); Promise.all = function () {};'
+    + ' module.exports = { results: { lazy: Promise.resolve().then(() => require("./chunk.js").value), control: 4 } };';
+  await writeFile(join(dir, 'entry.js'), missingLazyPolyfill);
+  await rejects(verifySplitDynamic(dir, 'entry.js', 'commonjs', { keepStatics: ['Object.fromEntries'] }), { actual: 'ERR|TypeError' });
+});
+checks += 3;
 console.log(`integration-runtime: ${ checks } passed, 0 failed`);

@@ -108,6 +108,7 @@ import {
   unwrapRuntimeExpr,
   isTypeAnnotationNodeType,
   callPairing,
+  isApplyForwarderFunction,
   destructureReceiverNode,
   resolveFallbackReceiver,
   resolveCallArgument,
@@ -3799,8 +3800,125 @@ runBoth('callPairing/pending Reflect.apply binding', '_apply(f, null, [Array]);'
   );
 });
 
+// Hoisted apply-forwarder declarations (Babel 8.1.3 `_callSpread`) pair through `callPairing`.
+for (const [label, nodeType, source, expected] of [
+  ['declaration', 'FunctionDeclaration', 'function _callSpread(a, e, l) { return a.apply(e, l); }', true],
+  ['strict directive prologue', 'FunctionDeclaration', 'function _callSpread(a, e, l) { "use strict"; return a.apply(e, l); }', true],
+  ['arrow rejected', 'ArrowFunctionExpression', 'const f = (a, e, l) => a.apply(e, l);', false],
+  ['async rejected', 'FunctionDeclaration', 'async function f(a, e, l) { return a.apply(e, l); }', false],
+  ['extra statement rejected', 'FunctionDeclaration', 'function f(a, e, l) { side(); return a.apply(e, l); }', false],
+  ['optional call rejected', 'FunctionDeclaration', 'function f(a, e, l) { return a.apply?.(e, l); }', false],
+  ['wrong param order rejected', 'FunctionDeclaration', 'function f(a, e, l) { return a.apply(l, e); }', false],
+]) {
+  runBoth(`isApplyForwarderFunction/${ label }`, source, (adapter, prog, lbl) => {
+    check(lbl, isApplyForwarderFunction(adapter.pickPath(prog, nodeType).node), expected);
+  });
+}
+
+runBoth('callPairing/hoisted apply forwarder', '_callSpread(f, receiver, [Array]); new _callSpread(f, receiver, [Array]);', (adapter, prog, lbl) => {
+  const call = adapter.pickPath(prog, 'CallExpression').node;
+  const constructed = adapter.pickPath(prog, 'NewExpression').node;
+  function isApplyForwarder(callee) {
+    return callee?.type === 'Identifier' && callee.name === '_callSpread';
+  }
+  const paired = callPairing(call, null, { isApplyForwarder });
+  check(`${ lbl }: target`, paired.callee.name, 'f');
+  check(`${ lbl }: thisArg`, paired.thisArg.name, 'receiver');
+  check(`${ lbl }: argument`, paired.args[0].name, 'Array');
+  check(`${ lbl }: viaForwarder`, paired.viaForwarder, true);
+  check(`${ lbl }: new does not unwrap`, callPairing(constructed, null, { isApplyForwarder }).callee.name, '_callSpread');
+  check(
+    `${ lbl }: mutated Function.prototype.apply declines`,
+    callPairing(call, null, { isApplyForwarder, staticIsMutated: (o, k) => o === 'Function.prototype' && k === 'apply' }).callee.name,
+    '_callSpread',
+  );
+  check(
+    `${ lbl }: own apply on target declines`,
+    callPairing(call, null, { isApplyForwarder, ownInvoker: (_m, _r, synthetic) => synthetic }).callee.name,
+    '_callSpread',
+  );
+});
+
 const forwardedMutator = 'function put(R) { R.apply.call(null, R.set, null, [Object, "groupBy", replacement]); }';
 for (const indexed of [false, true]) for (const [label, source, objectPatched, mapPatched] of [
+  [
+    'hoisted _callSpread Reflect.set',
+    'function _callSpread(a, e, l) { return a.apply(e, l); } _callSpread(Reflect.set, Reflect, [Object, "groupBy", f]);',
+    true,
+    false,
+  ],
+  [
+    'hoisted _callSpread Object.defineProperty',
+    'function _callSpread(a, e, l) { return a.apply(e, l); } _callSpread(Object.defineProperty, Object, [Object, "groupBy", { value: f }]);',
+    true,
+    false,
+  ],
+  [
+    'hoisted _callSpread Object.assign',
+    'function _callSpread(a, e, l) { return a.apply(e, l); } _callSpread(Object.assign, Object, [Object, { groupBy: f }]);',
+    true,
+    false,
+  ],
+  [
+    'direct Reflect.set.apply with array-like binding',
+    'const args = [Object, "groupBy", f]; Reflect.set.apply(Reflect, args);',
+    true,
+    false,
+  ],
+  [
+    'hoisted _callSpread Reflect.set with array-like binding',
+    'function _callSpread(a, e, l) { return a.apply(e, l); } const args = [Object, "groupBy", f]; _callSpread(Reflect.set, Reflect, args);',
+    true,
+    false,
+  ],
+  [
+    'hoisted _callSpread shadowed in inner block',
+    'function _callSpread(a, e, l) { return a.apply(e, l); } { const _callSpread = () => {};'
+      + ' _callSpread(Reflect.set, Reflect, [Map, "groupBy", f]); } _callSpread(Reflect.set, Reflect, [Object, "groupBy", f]);',
+    true,
+    false,
+  ],
+  [
+    'hoisted _callSpread declines literal own apply',
+    'function _callSpread(a, e, l) { return a.apply(e, l); } const fake = { apply() {} }; _callSpread(fake, null, [Object, "groupBy", f]);',
+    false,
+    false,
+  ],
+  [
+    'hoisted _callSpread declines class static apply',
+    'function _callSpread(a, e, l) { return a.apply(e, l); } class Fake { constructor(T) { T.groupBy = f; } static apply() {} }'
+      + ' _callSpread(Fake, null, [Object]);',
+    false,
+    false,
+  ],
+  [
+    'hoisted _callSpread declines on Function.prototype.apply write',
+    'function _callSpread(a, e, l) { return a.apply(e, l); } function put(T) { T.groupBy = f; }'
+      + ' Function.prototype.apply = custom; _callSpread(put, null, [Object]);',
+    false,
+    false,
+  ],
+  [
+    'hoisted _callSpread mutator declines on Function.prototype.apply write',
+    'function _callSpread(a, e, l) { return a.apply(e, l); } Function.prototype.apply = custom;'
+      + ' _callSpread(Object.defineProperty, Object, [Object, "groupBy", { value: f }]);',
+    false,
+    false,
+  ],
+  [
+    'hoisted _callSpread keeps pairing on Function.prototype.apply.sham write',
+    'function _callSpread(a, e, l) { return a.apply(e, l); } function put(T) { T.groupBy = f; }'
+      + ' Function.prototype.apply.sham = true; _callSpread(put, null, [Object]);',
+    true,
+    false,
+  ],
+  [
+    'hoisted _callSpread keeps pairing when local Function param mutates prototype.apply',
+    'function _callSpread(a, e, l) { return a.apply(e, l); } function put(T) { T.groupBy = f; }'
+      + ' function decorate(Function) { Function.prototype.apply = custom; } _callSpread(put, null, [Object]);',
+    true,
+    false,
+  ],
   ['replaced with a local', 'const box = { C: Object }; const local = {}; box.C = local; box.C.groupBy = f;', false, false],
   ['key replaces the selected slot', 'const b = { C: Object }; b.C = {}; b.C[(b.C = Map, "groupBy")] = f;', false, false],
   ['two successive owners', 'const b = { C: Map }; b.C = Map; b.C = Object; b.C.groupBy = f;', true, false],

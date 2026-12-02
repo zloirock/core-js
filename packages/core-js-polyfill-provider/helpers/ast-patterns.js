@@ -30,6 +30,19 @@ export const ESCAPED_CONTAINER_NAMES = new WeakMap();
 // keep this proof; a new parse or census gets its own map.
 export const LOCAL_MEMBER_CALLEES = new WeakMap();
 
+// Program -> whether the completed file census saw any hoisted apply-forwarder declaration.
+const programApplyForwarders = new WeakMap();
+
+// Clear per-program apply-forwarder presence state at the start of a fresh file census.
+export function resetProgramApplyForwarders(programNode) {
+  if (programNode) programApplyForwarders.delete(programNode);
+}
+
+// Record whether the completed file census saw any hoisted apply-forwarder declaration.
+export function setProgramApplyForwarders(programNode, present) {
+  if (programNode) programApplyForwarders.set(programNode, Boolean(present));
+}
+
 // Program -> source-position map of read-only parameters supplied by one built-in at every
 // closed call site, or candidate identities supplied by visible calls of an open method. Only
 // the former can establish a unique receiver. Cloned parameters keep their source position.
@@ -9686,6 +9699,49 @@ function spreadArrayPairing(callee, arrayNode, thisArg, staticIsMutated) {
   return pairing;
 }
 
+// Plain synchronous apply-forwarder declaration `function _callSpread(a, e, l) { return a.apply(e, l); }`
+// with no extra statements, defaults or optional hops (Babel's spread-call helper).
+export function isApplyForwarderFunction(node) {
+  if (node?.type !== 'FunctionDeclaration' || node.async || node.generator || node.params?.length !== 3) return false;
+  const [fnParam, thisParam, listParam] = node.params;
+  if (fnParam?.type !== 'Identifier' || thisParam?.type !== 'Identifier' || listParam?.type !== 'Identifier') return false;
+  const statements = node.body?.type === 'BlockStatement' ? node.body.body : null;
+  const index = statements ? prologueEndIndex(statements) : -1;
+  if (index === -1 || statements.length - index !== 1 || statements[index]?.type !== 'ReturnStatement') return false;
+  const call = unwrapRuntimeExpr(statements[index].argument);
+  if (call?.type !== 'CallExpression' || call.optional || call.arguments?.length !== 2) return false;
+  const callee = unwrapRuntimeExpr(call.callee);
+  if (callee?.type !== 'MemberExpression' || callee.optional || memberKeyName(callee) !== 'apply') return false;
+  const target = unwrapRuntimeExpr(callee.object);
+  const receiver = unwrapRuntimeExpr(call.arguments[0]);
+  const list = unwrapRuntimeExpr(call.arguments[1]);
+  return target?.type === 'Identifier' && target.name === fnParam.name
+    && receiver?.type === 'Identifier' && receiver.name === thisParam.name
+    && list?.type === 'Identifier' && list.name === listParam.name;
+}
+
+// Build a `callPairing` predicate matching a write-free hoisted apply-forwarder declaration.
+// Skip binding lookups on source-positioned callees once the file census saw no forwarder in the program.
+export function scopedApplyForwarderCheck({ scope, path = null, getBinding = null, adapter = null }) {
+  const lookup = getBinding ?? (adapter && (ask => adapter.getBinding(ask)));
+  if (!lookup) return null;
+  let hasForwarders;
+  return callee => {
+    if (callee?.type !== 'Identifier') return false;
+    if (hasForwarders === undefined) hasForwarders = path ? programApplyForwarders.get(rootProgramOf(path)) : null;
+    if (hasForwarders === false && typeof callee.start === 'number') return false;
+    const binding = lookup({ scope, name: callee.name, path, read: callee });
+    if (!binding || isReassignedBeyondDeclarator(binding)) return false;
+    const declNode = binding.path?.node ?? binding.node;
+    if (!isApplyForwarderFunction(declNode)) return false;
+    const declPath = bindingDeclarationPath(binding);
+    const declParent = declPath?.parentPath?.node;
+    return !declParent || declParent.type === 'Program' || declParent.type === 'ExportNamedDeclaration'
+      || declParent.type === 'ExportDefaultDeclaration' || declParent.type === 'StaticBlock'
+      || declParent.type === 'BlockStatement' && FUNCTION_LIKE_NODE_TYPES.has(declPath.parentPath.parentPath?.node?.type);
+  };
+}
+
 // A caller's scoped entry proof takes precedence over the program's import table.
 function invocationEntryOf(bound, programNode, getCalleeEntry) {
   if (getCalleeEntry) return getCalleeEntry(bound);
@@ -9719,13 +9775,17 @@ function invocationEntryOf(bound, programNode, getCalleeEntry) {
 export function callPairing(node, programNode = null, options = {}) {
   const tag = node.type === 'TaggedTemplateExpression';
   if (!tag && !isIifeCallNode(node)) return null;
+  const isNew = node.type === 'NewExpression';
   let pairing = tag ? { callee: peelToBareExpr(node.tag), args: [node.quasi, ...node.quasi.expressions] }
     : { callee: peelToBareExpr(node.callee), args: node.arguments ?? [] };
   let direct = !tag;
-  for (let next; next = composedInvocation(pairing, programNode, options, direct);) {
+  let viaForwarder = false;
+  for (let steps = 0, next; steps < MAX_DEPTH && (next = composedInvocation(pairing, programNode, options, direct, isNew)); steps++) {
+    viaForwarder ||= Boolean(next.viaForwarder);
     pairing = next;
     direct = false;
   }
+  if (viaForwarder) pairing.viaForwarder = true;
   return pairing;
 }
 
@@ -9739,7 +9799,7 @@ function invokerSlots(args, staticIsMutated) {
 // the bound function is later called with - null for any other node
 export function boundInvocation(node, staticIsMutated = null, ownInvoker = null) {
   if (!isCallShape(node)) return null;
-  const inner = peelToBareExpr(node.callee);
+  const inner = unwrapRuntimeExpr(node.callee);
   if (!isMemberAccessNode(inner) || memberKeyName(inner) !== 'bind'
     || staticIsMutated?.('Function.prototype', 'bind') || ownInvoker?.(inner)) return null;
   const captured = invokerSlots(node.arguments ?? [], staticIsMutated);
@@ -9754,9 +9814,9 @@ export function boundInvocation(node, staticIsMutated = null, ownInvoker = null)
 // ... and where the invoked value is itself an invoker: a bound function runs its target with the
 // receiver the bind fixed, whatever receiver the outer invoker passes, and `call` / `apply` handed a
 // receiver run THAT receiver - `Function.prototype.call.call(f, t)` is `f.call(t)`
-function composedInvocation({ callee, args, argsUnknown, thisArg }, programNode, options, direct) {
+function composedInvocation({ callee, args, argsUnknown, thisArg }, programNode, options, direct, isNew) {
   if (!callee) return null;
-  const { nameIsShadowed, staticIsMutated, getCalleeEntry, ownInvoker } = options;
+  const { nameIsShadowed, staticIsMutated, getCalleeEntry, ownInvoker, isApplyForwarder } = options;
   const bound = boundInvocation(callee, staticIsMutated, ownInvoker);
   if (bound) return { ...bound, args: [...bound.args, ...args], argsUnknown: bound.argsUnknown || !!argsUnknown };
   if (argsUnknown) return null;
@@ -9770,6 +9830,21 @@ function composedInvocation({ callee, args, argsUnknown, thisArg }, programNode,
         && options.isReflectApply?.(callee))) {
     const [fn, receiver, list] = invokerSlots(args, staticIsMutated);
     return spreadArrayPairing(fn, list, receiver, staticIsMutated);
+  }
+  if (!isNew && !target && args.length && isApplyForwarder?.(callee)
+    && !staticIsMutated?.('Function.prototype', 'apply')) {
+    const [fn, receiver, list] = invokerSlots(args, staticIsMutated);
+    if (!fn || fn.type === 'SpreadElement' || fn.type === 'TemplateLiteral'
+      || ownInvoker?.({
+        type: 'MemberExpression',
+        object: fn,
+        property: { type: 'Identifier', name: 'apply' },
+        computed: false,
+      }, null, true)) {
+      return null;
+    }
+    const listArg = receiver?.type === 'SpreadElement' ? null : list;
+    return { ...spreadArrayPairing(fn, listArg, receiver, staticIsMutated), viaForwarder: true };
   }
   const receiver = direct ? target : thisArg;
   if (!target || !receiver || receiver.type === 'SpreadElement'

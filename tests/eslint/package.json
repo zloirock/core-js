@@ -5,8 +5,8 @@
     "@eslint/markdown": "^9.0.0",
     "@eslint-community/eslint-plugin-eslint-comments": "^4.8.1",
     "@stylistic/eslint-plugin": "^6.0.1",
-    "@typescript-eslint/eslint-plugin": "^8.72.1",
-    "@typescript-eslint/parser": "^8.72.1",
+    "@typescript-eslint/eslint-plugin": "^8.74.0",
+    "@typescript-eslint/parser": "^8.74.0",
     "confusing-browser-globals": "^1.0.11",
     "eslint": "^10.16.0",
     "eslint-plugin-array-func": "^5.1.1",
@@ -29,7 +29,7 @@
     "eslint-plugin-tsdoc": "^0.5.4",
     "eslint-plugin-unicorn": "^80.0.0",
     "eslint-yaml": "^0.1.0",
-    "globals": "^17.14.0",
+    "globals": "^17.15.0",
     "jsonc-eslint-parser": "^3.3.2",
     "typescript": "^6.0.3"
   }

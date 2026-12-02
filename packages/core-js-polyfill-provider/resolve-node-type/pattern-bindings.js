@@ -43,6 +43,7 @@ import {
   objectLiteralPrototypeValue,
   prototypeChainMayLend,
   programExposesDeclaration,
+  scopedApplyForwarderCheck,
   spreadAtOrBefore,
   argumentOverridesSlot,
   effectiveArgsLength,
@@ -1418,18 +1419,23 @@ export function createPatternBindings({
   // invoked on the spot), so this climb owns only how far above a reference a receiver-invoker hop
   // can sit: two, the member and the bind's own call. a transparent wrapper is not a hop - the
   // canon peels those on both sides of the identity compare
-  function invocationPairingAt(refPath, scope, anchor, staticIsMutated = null, getBindingEntry = null) {
-    const shadowCheck = {
-      nameIsShadowed: (name, read) => Boolean(getScopeBinding({ scope, name, path: anchor, read })),
-      staticIsMutated,
-      getCalleeEntry: getBindingEntry
-        && (callee => callee?.type === 'Identifier' ? getBindingEntry(scope, callee.name, anchor, callee) : null),
-    };
+  function invocationPairingAt(refPath, scope, anchor, staticIsMutated = null, getBindingEntry = null, constructorOnly = false) {
     for (let cur = refPath, hops = 0; hops <= 2; hops++) {
       // the same peel answers nothing at the top of the tree, and no host there ends the hop climb
       const host = peelTransparentExprAncestorPath(cur)?.parentPath;
       if (!host?.node) return null;
-      const pairing = callPairing(host.node, null, shadowCheck);
+      if (constructorOnly && host.node.type !== 'NewExpression') {
+        cur = host;
+        continue;
+      }
+      const callScope = host.scope ?? scope;
+      const pairing = callPairing(host.node, null, {
+        nameIsShadowed: (name, read) => Boolean(getScopeBinding({ scope: callScope, name, path: host, read })),
+        staticIsMutated,
+        getCalleeEntry: getBindingEntry
+          && (callee => callee?.type === 'Identifier' ? getBindingEntry(callScope, callee.name, host, callee) : null),
+        isApplyForwarder: scopedApplyForwarderCheck({ scope: callScope, path: host, getBinding: getScopeBinding }),
+      });
       // a `new` hands the function's own identity to every object it builds: `inst.constructor` IS
       // the constructor, and reaching it that way spells no name for a census keyed on names to
       // count - measured as a live in-file re-entry (`new this.constructor([1, 2])` inside a
@@ -1576,7 +1582,7 @@ export function createPatternBindings({
           if (!sameSlot) continue;
           ref = member;
         }
-        const site = invocationPairingAt(ref, ref.scope, ref, staticIsMutated, getBindingEntry);
+        const site = invocationPairingAt(ref, ref.scope, ref, staticIsMutated, getBindingEntry, Boolean(viaClass));
         if (!site) {
           const alias = aliasDeclaratorOf(ref);
           if (alias) {
