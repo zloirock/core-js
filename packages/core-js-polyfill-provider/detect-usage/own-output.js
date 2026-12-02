@@ -7,7 +7,7 @@
 // same family; the emitters only bind their injector state
 import { pureImportSubpath } from '../helpers/path-normalize.js';
 import { entryToGlobalHint, hasOwnStaticDefinition, resolve as resolveBuiltIn } from '../index.js';
-import { ORPHAN_REF_PATTERN, UNUSED_NAME_PATTERN } from '../injector-base.js';
+import { ORPHAN_REF_PATTERN, staticWriteFlagPrefix, UNUSED_NAME_PATTERN } from '../injector-base.js';
 import { isKnownGlobalName, isSourcedSymbolIteratorMeta } from './globals.js';
 import { PATTERN_CHAIN_TYPES } from './destructure.js';
 import {
@@ -223,7 +223,7 @@ function mintedNameTarget(name) {
 
 // the read a guard's alternate keeps, peeled to `<bare receiver>.<member>` through the
 // composition our render leaves above it (a call, a TS wrapper or a memoized scalar default)
-function guardedReadLeaf(node) {
+function guardedReadLeaf(node, path, key = null) {
   for (let cur = unwrapRuntimeExpr(node); cur;) {
     if (cur.type === 'CallExpression' || cur.type === 'OptionalCallExpression') {
       cur = unwrapRuntimeExpr(cur.callee);
@@ -244,7 +244,7 @@ function guardedReadLeaf(node) {
     if (cur.type !== 'MemberExpression' && cur.type !== 'OptionalMemberExpression') return null;
     const object = unwrapRuntimeExpr(cur.object);
     if (object?.type === 'Identifier') {
-      const member = memberKeyName(cur);
+      const member = memberKeyName(cur) ?? (cur === path?.node ? key : null);
       return member === null ? null : { receiver: object.name, member };
     }
     cur = object;
@@ -259,16 +259,22 @@ function guardedReadLeaf(node) {
 // under the same test alike. a test against ANOTHER global settles nothing: `h` may still be this
 // one, and the alternate keeps its claim. a call the guard absorbed is spelled in every branch
 // (`h === Ctor ? _X(a) : h.of(a)`), so the consequent names the static through its callee
-function ownGuardRenderShape(conditional, path, packages) {
+function ownGuardRenderShape(conditional, path, packages, key = null) {
   let consequent = unwrapRuntimeExpr(conditional.consequent);
   if (consequent?.type === 'CallExpression') consequent = unwrapRuntimeExpr(consequent.callee);
   if (consequent?.type !== 'Identifier') return false;
-  const target = pureEntryTarget(pureImportEntryOf(path, consequent.name, packages))
-    ?? mintedNameTarget(consequent.name);
+  const target = pureEntryTarget(pureImportEntryOf(path, consequent.name, packages)) ?? mintedNameTarget(consequent.name);
   if (target === null) return false;
-  const read = guardedReadLeaf(conditional.alternate);
+  const read = guardedReadLeaf(conditional.alternate, path, key);
   if (read === null) return false;
-  const test = unwrapRuntimeExpr(conditional.test);
+  let test = unwrapRuntimeExpr(conditional.test);
+  if (test?.operator === '&&') {
+    const check = unwrapRuntimeExpr(test.right);
+    const presence = check?.operator === '!' && unwrapRuntimeExpr(check.argument);
+    if (testsStaticWriteFlag(check, target.global, target.member) || presence?.operator === 'in'
+      && presence.left?.value === read.member && presence.right?.type === 'Identifier'
+      && presence.right.name === read.receiver) test = unwrapRuntimeExpr(test.left);
+  }
   if (test?.type !== 'BinaryExpression' || test.operator !== '===') return false;
   const left = unwrapRuntimeExpr(test.left);
   const right = unwrapRuntimeExpr(test.right);
@@ -282,6 +288,29 @@ function ownGuardRenderShape(conditional, path, packages) {
   return target.member === null
     ? POSSIBLE_GLOBAL_OBJECTS.has(compared) && read.member === target.global
     : compared === target.global && read.member === target.member;
+}
+
+function testsStaticWriteFlag(test, owner, key) {
+  const flag = test?.operator === '!' && test.argument;
+  return flag?.type === 'Identifier' && flag.name.replace(/\d+$/u, '') === staticWriteFlagPrefix(owner, key);
+}
+
+// The literal supplies this exact imported method when the source store did not run.
+// On a later pass the other arm must still read the user's property on the real owner.
+function ownStaticWriteReceiver(node, path, packages) {
+  const choice = unwrapRuntimeExpr(node.object);
+  if (choice?.type !== 'ConditionalExpression' || choice.consequent.type !== 'ObjectExpression'
+    || choice.consequent.properties.length !== 1 || choice.alternate.type !== 'Identifier') return false;
+  const owner = choice.alternate.name;
+  const key = memberKeyName(node);
+  if (!key || !testsStaticWriteFlag(choice.test, owner, key)) return false;
+  const [property] = choice.consequent.properties;
+  if (foldedPropertyKeyName(property) !== key) return false;
+  let method = property.value;
+  if (method?.type === 'CallExpression' && memberKeyName(method.callee) === 'bind'
+    && method.arguments.length === 1 && method.arguments[0].name === owner) method = method.callee.object;
+  const target = method?.type === 'Identifier' && pureEntryTarget(pureImportEntryOf(path, method.name, packages));
+  return target?.global === owner && target.member === key;
 }
 
 // the global an identity test compares against: a global core-js never replaces is tested against its
@@ -303,7 +332,7 @@ function comparedGlobal(against, path, packages) {
 // the raw read OUR shadow-alias guard deliberately keeps (`h === Ctor ? _X : h.of` - the
 // alternate reads the shadowed value): a pass over our own output must not claim it again,
 // or the guard nests one level per pass
-function guardedAliasAlternateRead(path, packages) {
+function guardedAliasAlternateRead(path, packages, key) {
   // the read may sit DEEPER in the alternate (`h === Ctor ? _X : h.from.bind(h)` claims
   // `h.from`): climb the expression composition to the guard, then ask whose arm we rode
   let cur = path;
@@ -313,7 +342,7 @@ function guardedAliasAlternateRead(path, packages) {
       // A default's test reads the raw slot beneath the outer identity guard. Its user
       // fallback stays live; only the memoized read climbs through to that outer guard.
       if (parent.test === cur.node && guardedReadLeaf(parent)) continue;
-      return parent.alternate === cur.node && ownGuardRenderShape(parent, path, packages);
+      return parent.alternate === cur.node && ownGuardRenderShape(parent, path, packages, key);
     }
     if (parent.type === 'AssignmentExpression' && parent.operator === '=' && parent.right === cur.node
       || parent.type === 'BinaryExpression' && parent.operator === '===' && parent.left === cur.node) continue;
@@ -1046,10 +1075,11 @@ export function ownEmittedNavClaim(node, metaPath, tests, adapter = null, meta =
     const root = rootProgramOf(metaPath);
     if (!tests.programMayHoldOwnOutput(root)) {
       return tests.scopeMayHoldOwnMemo?.(metaPath.scope) && adoptedRefReceiverClaim(node.object, metaPath, tests)
-        || tests.programMayHoldOwnOutput(root, true) && guardedAliasAlternateRead(metaPath, tests?.packages);
+        || tests.programMayHoldOwnOutput(root, true) && guardedAliasAlternateRead(metaPath, tests?.packages, meta?.key);
     }
   }
-  return guardedAliasAlternateRead(metaPath, tests?.packages)
+  return guardedAliasAlternateRead(metaPath, tests?.packages, meta?.key)
+    || ownStaticWriteReceiver(node, metaPath, tests?.packages)
     || computedKeyIsMintedImport(node, metaPath, tests, { readOfIteratorIsNotOurs: true, packages: adapter?.packages })
     || adoptedRefReceiverClaim(node.object, metaPath, tests)
     || ownDefaultedGuardFallbackClaim(metaPath, tests, adapter)

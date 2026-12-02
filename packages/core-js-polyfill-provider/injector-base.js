@@ -78,6 +78,10 @@ import {
   primitiveLookupShapes,
 } from './render.js';
 
+export function staticWriteFlagPrefix(owner, key) {
+  return `_${ owner }$${ key }Written`;
+}
+
 // Localize allocator-owned refs used only in parameter/field expressions. The final tree
 // owns the slots: earlier renders may have replaced their receiver nodes. References in an
 // ordinary body keep their declared host. Return localized names for the binding's var sink.
@@ -287,6 +291,7 @@ export default class ImportInjectorState {
   // `resolveSuperImportName` can map `class C extends MyPromise` back to `Promise`
   #importInfoByName = new Map();
   #nativeStaticCaptures;
+  #staticWriteFlags;
   #staticClassCaptures;
   #latePureImports;
   latePureNamespaces;
@@ -343,7 +348,84 @@ export default class ImportInjectorState {
     return { name, beforeRead: beforeRead && cloneNode(beforeRead), writers };
   }
 
+  // The program-scoped flag starts unset even when a cyclic importer calls a
+  // hoisted export. Set it after a successful source store, without reading the static.
+  staticWriteFlag(owner, key, sites) {
+    const flags = this.#staticWriteFlags ??= new Map();
+    const pair = `${ owner }.${ key }`;
+    if (!flags.has(pair)) flags.set(pair, { name: this.uniqueName(staticWriteFlagPrefix(owner, key)), owner, sites });
+    return flags.get(pair).name;
+  }
+
+  #flushStaticWriteFlags(program, convert) {
+    const statements = new Map();
+    const names = [];
+    for (const flag of this.#staticWriteFlags.values()) {
+      const { name, owner, sites } = flag;
+      if (!sites) continue;
+      flag.sites = null;
+      names.push(variableDeclarator(identifier(name)));
+      for (const site of sites) {
+        if (!statements.has(site.statement)) statements.set(site.statement, { ...site, marks: [] });
+        statements.get(site.statement).marks.push({ name, owner, receiver: site.receiver });
+      }
+    }
+    if (names.length) program.body.splice(importHeaderEnd(program.body), 0, convert(variableDeclaration('var', names)));
+    for (const { statement, mutator, marks, completion } of statements.values()) {
+      const outer = unwrapRuntimeExpr(statement.expression);
+      const guarded = outer.type === 'LogicalExpression';
+      let host = guarded ? outer : statement;
+      let slot = guarded ? 'right' : 'expression';
+      const source = unwrapRuntimeExpr(host[slot]);
+      while (host[slot] !== source) {
+        host = host[slot];
+        slot = 'expression';
+      }
+      const logical = !mutator && source.operator !== '=';
+      // Each store gets its own temporaries in the executing function.
+      const capture = logical || marks.some(mark => mark.receiver === true);
+      const body = [];
+      let target;
+      if (capture) {
+        target = this.uniqueName('_staticReceiver');
+        const declaration = convert(variableDeclaration('var', [variableDeclarator(identifier(target))]));
+        const operand = mutator ? source.arguments : source.left;
+        const receiverSlot = mutator ? 0 : 'object';
+        if (guarded || mutator) operand[receiverSlot] = assignmentExpression('=', identifier(target), operand[receiverSlot]);
+        else {
+          declaration.declarations[0].init = operand[receiverSlot];
+          operand[receiverSlot] = identifier(target);
+        }
+        body.push(declaration);
+      }
+      const effects = marks.map(({ name, owner, receiver }) => {
+        const set = assignmentExpression('=', identifier(name), literalNode(true));
+        const matches = receiver && binaryExpression('===', identifier(target || receiver), identifier(owner));
+        return convert(matches ? logicalExpression('&&', matches, set) : set);
+      });
+      const store = logical ? assignmentExpression('=', { ...source.left, object: identifier(target) }, source.right) : source;
+      let value;
+      if (mutator === 'Reflect') value = logicalExpression('&&', store, sequenceExpression([...effects, convert(literalNode(true))]));
+      else {
+        // A classic script or do-expression can return the value of its last statement.
+        const result = completion && identifier(this.uniqueName('_staticValue'));
+        if (result) body.push(convert(variableDeclaration('var', [variableDeclarator(cloneNode(result))])));
+        value = sequenceExpression(result
+          ? [assignmentExpression('=', cloneNode(result), store), ...effects, result] : [store, ...effects]);
+        if (logical) value = logicalExpression(source.operator.slice(0, -1), source.left, value);
+      }
+      host[slot] = value;
+      if (body.length) {
+        const { expression } = statement;
+        Object.assign(statement, convert({ type: 'BlockStatement', body: [] }));
+        delete statement.expression;
+        statement.body = [...body, expressionStatement(expression)];
+      }
+    }
+  }
+
   flushNativeStatics(program, convert = node => node) {
+    if (this.#staticWriteFlags) this.#flushStaticWriteFlags(program, convert);
     if (!this.#nativeStaticCaptures) return;
     for (const [element, slot] of this.#staticClassCaptures ?? []) {
       if (!slot.host) continue;

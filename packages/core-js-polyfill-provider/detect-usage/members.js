@@ -1987,12 +1987,13 @@ export function planGuardedStaticNarrow({ memberNode, parent, meta, path, resolv
       && resolvePure({ kind: 'property', object: meta.key, key, placement: 'static' }, null)?.kind === 'static') : undefined;
     const lookup = { kind: 'property', object: name, key: meta.key, placement: 'static', ...readsStatic ? { readsStatic } : {} };
     let pure = resolvePure(lookup, path);
+    const fallback = {};
     const missing = !pure && path && definition.kind === 'static'
       && isMutatedStaticPair(name, meta.key, adapter?.mutatedStatics)
-      && adapter.staticInstallMayBeMissing?.(name, meta.key, path, receiver, true);
+      && adapter.staticInstallMayBeMissing?.(name, meta.key, path, receiver, true, fallback);
     if (missing) pure = resolvePure({ ...lookup, inheritedFallbackOwner: receiver }, path);
     if (pure?.kind === 'static' || (pure?.kind === 'global' && POSSIBLE_GLOBAL_OBJECTS.has(name))) {
-      candidates.push({ ctorName, staticPure: pure, missing });
+      candidates.push({ ctorName, staticPure: pure, missing: missing && (fallback.selectedWriter || true) });
     }
   }
   if (!candidates.length) return meta.guardOnly ? { bail: true } : null;
@@ -2372,7 +2373,8 @@ export function handleMemberExpressionNode({
   if (meta?.object && meta.placement === 'static' && isDeoptedStaticRead({ meta, adapter, path })) {
     markMutatedNavHops();
     const receiver = unwrapRuntimeExpr(node.object);
-    if (!meta.fromFallback && adapter.staticInstallMayBeMissing?.(meta.object, meta.key, path, receiver)
+    const fallback = {};
+    if (!meta.fromFallback && adapter.staticInstallMayBeMissing?.(meta.object, meta.key, path, receiver, false, fallback)
       && (!spineHasOptionalHop(receiver) || resolvePure
         && !navValueCanShortCircuit(receiver, spec => resolvePure(spec, path), { scope, adapter, path }))) {
       // Splitting a continued ?. at its guard replaces the source receiver with a
@@ -2384,6 +2386,7 @@ export function handleMemberExpressionNode({
       return {
         ...meta,
         inheritedFallbackOwner: receiver,
+        ...fallback,
         realmHop,
         inheritedKeyEffect: node.computed && callArgumentMayBeObserved(node.property),
       };

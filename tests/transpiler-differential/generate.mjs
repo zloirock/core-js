@@ -3041,6 +3041,139 @@ function * generateStaticWriterCalls() {
   const cases = [
     ['factory', `${ writer } function get() { return put; } const f = get(); f(Object);`, read],
     ['inline-factory', `${ writer } function get() { return put; } get()(Object);`, read],
+    [
+      'indexed-redirect-installs-writer',
+      `${ writer } const h = {}; const args = [{}, 'go', put]; args[0] = h; const unrelated = 1; Reflect.set(...args); h.go(Object);`,
+      read,
+    ],
+    [
+      'indexed-store-through-list-alias',
+      `${ writer } const h = {}; const args = [{}, 'go', put]; const alias = args;
+      args[0] = h; Reflect.set(...alias); h.go(Object);`,
+      read,
+    ],
+    [
+      'sibling-binding-with-list-reads',
+      `${ writer } function identity(args) { return args; } const h = {}; const args = [h, 'go', put];
+      const length = args.length; Reflect.set(...args); h.go(Object);`,
+      read,
+    ],
+    [
+      'indexed-prototype-setter',
+      `function f() { return Object; } const args = [f, { call() { return { groupBy() { return 86; } }; } }];
+      args[Symbol.iterator] = function * () {}; Reflect.apply(Reflect.setPrototypeOf, null, args);`,
+      "f.call(null).groupBy('a', String)",
+    ],
+    [
+      'indexed-key-installs-writer',
+      `${ writer } const h = {}; const args = [h, 'other', put]; args[1] = 'go'; Reflect.set(...args); h.go(Object);`,
+      read,
+    ],
+    [
+      'apply-installs-stored-writer',
+      `${ writer } const h = {}; const args = [h, 'go', put]; args[Symbol.iterator] = function * () {};
+      Reflect.set.apply(null, args); h.go(Object);`,
+      read,
+    ],
+    [
+      'reflect-apply-installs-owner',
+      "const h = {}; const args = [h, 'C', Object]; args[Symbol.iterator] = function * () {}; Reflect.apply(Reflect.set, null, args); h.C.groupBy = () => 81;",
+      read,
+    ],
+    [
+      'inherited-call-receives-constructor',
+      `function f() {} const args = [f, { call(_, C) { return C.groupBy([7], String); } }];
+      Reflect.setPrototypeOf(...args);`,
+      "f.call(null, Map, args).get('7')[0]",
+    ],
+    [
+      'bound-set-inherited-apply',
+      "const set = Reflect.set.bind(null); const args = [Object, 'groupBy', () => 81]; set.apply(null, args);",
+      read,
+    ],
+    [
+      'own-apply/foreign-bind',
+      `const owner = { bind() { return { get apply() { return () => ({ groupBy() { return 86; } }); }, set apply(value) {} }; } };
+      const target = owner.bind(); target.apply = () => Object;`,
+      "target.apply(null).groupBy('a', String)",
+    ],
+    [
+      'own-apply/local-return-scope',
+      `const set = Reflect.set.bind(null); function run() { const Object = { groupBy() { return 86; } };
+        set.apply = () => Object; return set.apply(null).groupBy('a', String); }`,
+      'run()',
+    ],
+    [
+      'unused-argument-list-alias',
+      `${ writer } const h = {}; const args = [h, 'go', put]; const alias = args;
+      { Reflect.set(...args); } h.go(Object);`,
+      read,
+    ],
+    [
+      'nested-destructured-prototype-setter',
+      'function f() { return Object; } const { Reflect: { setPrototypeOf: set } } = globalThis; set(f, { call() { return { groupBy() { return 86; } }; } });',
+      "f.call(null).groupBy('a', String)",
+    ],
+    [
+      'unrelated-statement-before-stored-writer',
+      `${ writer } const h = {}; const args = [h, 'go', put]; const unrelated = 1; Reflect.set(...args); h.go(Object);`,
+      read,
+    ],
+    [
+      'destructured-prototype-setter',
+      'function f() { return Object; } const { setPrototypeOf: set } = Reflect; set(f, { call() { return { groupBy() { return 86; } }; } });',
+      "f.call(null).groupBy('a', String)",
+    ],
+    [
+      'spread-prototype-setter',
+      'function f() { return Object; } Reflect.setPrototypeOf(...[f, { apply() { return { groupBy() { return 86; } }; } }]);',
+      "f.apply(null, []).groupBy('a', String)",
+    ],
+    ['stored-owner', "const h = {}; Reflect.set(h, 'C', Object); h.C.groupBy = () => 81;", read],
+    [
+      'yielded-owner',
+      "const h = {}; const a = [{}]; a[Symbol.iterator] = function * () { yield h; yield 'C'; yield Object; }; Reflect.set(...a); h.C.groupBy = () => 81;",
+      read,
+    ],
+    [
+      'yielded-writer',
+      `${ writer } const box = { go() {} }; const p = Array.prototype; const old = p[Symbol.iterator];
+        try { p[Symbol.iterator] = function * () { yield box; yield 'go'; yield put; }; Reflect.set(...[]); }
+        finally { p[Symbol.iterator] = old; } box.go(Object);`,
+      read,
+    ],
+    [
+      'holder-replaced-by-callee',
+      "const h = {}; Reflect.set(h, 'C', Object); (o => { o.C = {}; })(h); h.C.groupBy = () => 81;",
+      read,
+    ],
+    [
+      'argument-through-inherited-apply',
+      'function f(x) { return x; } Object.setPrototypeOf(f, { get apply() { return Function.prototype.apply; } });',
+      "f.apply(null, [Object]).groupBy('a', String).a[0]",
+    ],
+    ['mutator-on-stored-owner', "const h = {}; Reflect.set(h, 'C', Object); Reflect.set(h.C, 'groupBy', () => 81);", read],
+    [
+      'replaced-stored-writer',
+      `${ writer } const h = {}; Reflect.set(h, 'go', put); Reflect.set(h, 'go', () => {}); h.go(Object);`,
+      read,
+    ],
+    [
+      'inherited-apply',
+      'function f() { return Object; } const set = Reflect.setPrototypeOf; set(f, { apply() { return { groupBy() { return 86; } }; } });',
+      "f.apply(null, []).groupBy('a', String)",
+    ],
+    ['stored-writer', `${ writer } const box = { go() {} }; const a = [box, 'go', put]; Reflect.set(...a); box.go(Object);`, read],
+    [
+      'forwarded-inherited-call',
+      'function f() { return Object; } Object.setPrototypeOf(f, { get call() { return Function.prototype.call; } });',
+      "f.call(null).groupBy('a', String).a[0]",
+    ],
+    [
+      'inherited-call',
+      'function f() { return Object; } Object.setPrototypeOf(f, { call() { return { groupBy() { return 86; } }; } });',
+      "f.call(null).groupBy('a', String)",
+    ],
     ['indexed-mutator', "const a = [Object, 'groupBy', () => 81]; a[Symbol.iterator] = function * () {}; Reflect.apply(Reflect.set, null, a);", read],
     ['bound-indexed-mutator', "const a = [Object, 'groupBy', () => 81]; const set = Reflect.set.bind(null); Reflect.apply(set, null, a);", read],
     ['empty-control-spread', "const ctl = []; Reflect.apply(...ctl, Reflect.set, null, [Object, 'groupBy', () => 81]);", read],
@@ -3176,6 +3309,51 @@ function * generateStaticWriterCalls() {
   ];
   for (const flag of [false, true]) {
     cases.push(
+      [
+        `reused-bound-argument-list/${ flag }`,
+        `${ writer } const h = {}; const args = [h, 'go', put]; const set = Reflect.set.bind(null);
+        if (${ flag }) Reflect.apply(set, null, args); else set.apply(null, args); h.go(Object);`,
+        read,
+      ],
+      [
+        `reused-list-across-branches/${ flag }`,
+        `${ writer } const h = {}; const args = [h, 'go', put];
+        if (${ flag }) Reflect.set(...args); else Reflect.apply(Reflect.set, null, args); h.go(Object);`,
+        read,
+      ],
+      [
+        `retained-writer-with-alternate-iterator/${ flag }`,
+        `${ writer } const h = { go() {} }; const args = [h, 'go', put]; const length = args.length;
+        if (${ flag }) args[Symbol.iterator] = function * () { yield {}; yield 'go'; yield () => {}; };
+        Reflect.set(...args); h.go(Object);`,
+        read,
+      ],
+      [
+        `replaced-owner-through-reflect/${ flag }`,
+        `const h = {}; Reflect.set(h, 'C', Object); if (${ flag }) Reflect.set(h, 'C', Object.create(null)); h.C.groupBy = () => 81;`,
+        read,
+      ],
+      [
+        `selected-installed-constructor/${ flag }`,
+        `const h = {}; Reflect.set(h, 'C', ${ flag } ? Object : {}); h.C.groupBy = () => 81;`,
+        read,
+      ],
+      [
+        `selected-installed-writer/${ flag }`,
+        `${ writer } const h = {}; Reflect.set(h, 'go', ${ flag } ? put : () => {}); h.go(Object);`,
+        read,
+      ],
+      [
+        `selected-iterator/${ flag }`,
+        `${ writer } const box = {go() {}}; const args = [box, 'go', () => {}];
+        if (${ flag }) args[Symbol.iterator] = function * () { yield box; yield 'go'; yield put; };
+        Reflect.set(...args); box.go(Object);`,
+        read,
+      ],
+      [`selected-writer/${ flag }`, `${ writer } const w = ${ flag } ? () => {} : put; w(Object);`, read],
+      [`selected-inline-writer/${ flag }`, `${ writer } ((${ flag } && put) || (() => {}))(Object);`, read],
+      [`replaced-writer/${ flag }`, `${ writer } let w = put; if (${ flag }) w = () => {}; w(Object);`, read],
+      [`replaced-factory-writer/${ flag }`, `${ writer } function get() { return put; } let w = get(); if (${ flag }) w = () => {}; w(Object);`, read],
       [`factory/${ flag }`, `${ writer } function get(on) { if (on) return put; return () => {}; } get(${ flag })(Object);`, read],
       [`slot/${ flag }`, `${ writer } const box = { C: {} }; if (${ flag }) box.C = Object; put(box.C);`, read],
       [`computed/${ flag }`, `const k = 'O'; const box = {}; box[k] = Object; if (${ flag }) box[k].groupBy = () => 81;`, read],

@@ -1,6 +1,7 @@
 // Class statics preserve subclass receivers, own slots, captured bases and native opt-out controls.
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
+import { runInNewContext } from 'node:vm';
 import { transform as lower } from '@swc/core';
 import babelPlugin from '../../packages/core-js-babel-plugin/index.js';
 import createUnplugin from '../../packages/core-js-unplugin/internals/plugin.js';
@@ -2206,6 +2207,333 @@ const cases = [
     13,
     [],
   ],
+  ...[
+    ['member', 'C.groupBy = function () { return this === Object ? 81 : 0; };'],
+    ['reflect', "Reflect.set(C, 'groupBy', function () { return this === Object ? 81 : 0; });"],
+  ].map(([kind, write]) => [
+    `observed-static-write/replaced-method/${ kind }`,
+    `function read(skip) {
+      const holder = { put(C) { ${ write } }, replace() { this.put = () => {}; } };
+      if (skip) holder.replace();
+      holder.put(Object);
+      const value = Object.groupBy('a', String);
+      return typeof value === 'number' ? value : value.a[0];
+    }
+    return [read(true), read(false), read(true)];`,
+    ['broken', 81, 81],
+    [],
+    false,
+    ['a', 81, 81],
+    brokenGroupBy,
+  ]),
+  [
+    'observed-static-write/computed-slot',
+    `function read(flag) {
+      const key = 'O';
+      const box = {};
+      box[key] = Object;
+      if (flag) box[key].groupBy = () => 81;
+      const value = Object.groupBy('a', String);
+      return typeof value === 'number' ? value : value.a[0];
+    }
+    return [read(false), read(true), read(false)];`,
+    ['broken', 81, 81],
+    [],
+    false,
+    ['a', 81, 81],
+    brokenGroupBy,
+  ],
+  ...[false, true].map(missing => [
+    `observed-static-write/logical/${ missing ? 'missing' : 'broken' }`,
+    `const box = flag ? { C: Map } : { C: Object };
+    box.C.groupBy ||= (effects.push('rhs'), function () { return this === Object ? 81 : 0; });
+    const value = box.C.groupBy('a', String);
+    return typeof value === 'number' ? value : value.a[0];`,
+    missing ? 81 : 'broken',
+    missing ? ['rhs'] : [],
+    false,
+    missing ? 81 : 'a',
+    `globalThis.flag = false; ${ missing ? 'delete Object.groupBy;' : brokenGroupBy }`,
+  ]),
+  ...[false, true].map(foreign => [
+    `observed-static-write/receiver-reassigned-on-rhs/${ foreign }`,
+    `let C = Object;
+    if (flag) C = {};
+    C.groupBy = (C = {}, () => 81);
+    const value = Object.groupBy('a', String);
+    return typeof value === 'number' ? value : value.a[0];`,
+    foreign ? 'broken' : 81,
+    [],
+    false,
+    foreign ? 'a' : 81,
+    `globalThis.flag = ${ foreign }; ${ brokenGroupBy }`,
+  ]),
+  [
+    'observed-static-write/mixed-owner',
+    `let C;
+    if (flag) C = Map; else C = Object;
+    if (install) Object.groupBy = () => 81;
+    return C.groupBy('a', String).a[0];`,
+    'broken',
+    [],
+    false,
+    'a',
+    `globalThis.flag = globalThis.install = false; ${ brokenGroupBy }`,
+  ],
+  ...[
+    ['short-circuit', 'install && (Object.groupBy = custom);'],
+    ['define-property', "if (install) Object.defineProperty(Object, 'groupBy', { value: custom });"],
+    ['reflect-descriptor', "install && Reflect.defineProperty(Object, 'groupBy', { value: custom });"],
+    ['assign', 'if (install) Object.assign(Object, { groupBy: custom });'],
+    ['define-properties', 'if (install) Object.defineProperties(Object, { groupBy: { value: custom } });'],
+  ].map(([kind, write]) => [
+    `observed-static-write/conditional/${ kind }`,
+    `function read(map, install) {
+      let C; if (map) C = Map; else C = Object;
+      function custom() { return this === Object ? 81 : 0; }
+      ${ write }
+      const key = 'groupBy';
+      const value = C[key]('a', String);
+      return typeof value === 'number' ? value : value.a[0];
+    }
+    return [read(false, false), read(false, true)];`,
+    ['broken', 81],
+    [],
+    false,
+    ['a', 81],
+    brokenGroupBy,
+  ]),
+  [
+    'observed-static-write/short-circuit-target',
+    `const box = { get C() { effects.push('target'); return Object; } };
+    function install(skip) { skip || (box.C.groupBy ??= () => 81); }
+    install(true); install(false);
+    return Object.groupBy('a', String).a[0];`,
+    'broken',
+    ['target'],
+    false,
+    'a',
+    brokenGroupBy,
+  ],
+  [
+    'observed-static-write/partial-assign',
+    `let C; if (flag) C = Map; else C = Object;
+    try { Object.assign(Object, { groupBy: () => 81, get later() { throw 1; } }); } catch (error) { effects.push(error); }
+    return C.groupBy();`,
+    81,
+    [1],
+    false,
+    81,
+    `globalThis.flag = false; ${ brokenGroupBy }`,
+  ],
+  [
+    'observed-static-write/unsuccessful-reflect-set',
+    `function read(skip) {
+      const holder = { put(C) { Reflect.set(C, 'groupBy', () => 81); }, replace() { this.put = () => {}; } };
+      if (skip) holder.replace();
+      holder.put(Object);
+      return Object.groupBy('a', String).a[0];
+    }
+    return [read(true), read(false)];`,
+    ['broken', 'broken'],
+    [],
+    false,
+    ['a', 'a'],
+    `${ brokenGroupBy } Object.defineProperty(Object, 'groupBy', { writable: false });`,
+  ],
+  ...[false, true].flatMap(skip => ['install', 'choose()'].flatMap(writer => [
+    ['initial', `let write = ${ writer }; if (${ skip }) write = () => {};`],
+    ['assigned', `let write = () => {}; if (globalThis.installSelected) write = ${ writer };`],
+  ].map(([position, select]) => [
+    `selected-static-writer-defective-native/${ position }/${ writer }/${ skip }`,
+    `export const effects = [];
+    function install(C) { C.groupBy = function () { return this === Object ? 81 : 0; }; }
+    ${ writer === 'choose()' ? 'function choose() { return install; }' : '' }
+    ${ select }
+    write(Object);
+    const value = Object.groupBy('a', String);
+    export const r = typeof value === 'number' ? value : value.a[0];`,
+    skip ? 'broken' : 81,
+    [],
+    false,
+    skip ? 'a' : 81,
+    `${ brokenGroupBy } globalThis.installSelected = ${ !skip };`,
+  ]))),
+  ...[false, true].map(skip => [
+    `selected-static-writer-defective-native/extracted/${ skip }`,
+    `export const effects = [];
+    function install(C) { C.groupBy = function () { return this === undefined ? 81 : 0; }; }
+    let write = install; if (${ skip }) write = () => {}; write(Object);
+    const { groupBy, groupBy: again } = Object;
+    export const r = [groupBy('a', String), again('a', String)].map(v => typeof v === 'number' ? v : v.a[0]);`,
+    skip ? ['broken', 'broken'] : [81, 81],
+    [],
+    false,
+    skip ? ['a', 'a'] : [81, 81],
+    brokenGroupBy,
+  ]),
+  ...[
+    ['late-var', 'write = () => {}; write(Object); var write = install;'],
+    ['late-var-factory', 'function choose() { return install; } write = () => {}; write(Object); var write = choose();'],
+    ['dead-call', 'const keep = [install]; if (false) install(Object);'],
+    ['dead-exported-call', 'export { install }; if (false) install(Object);'],
+  ].flatMap(([name, calls]) => [false, true].map(missing => [
+    `selected-static-writer-defective-native/${ name }/${ missing ? 'missing' : 'broken' }`,
+    `export const effects = [];
+    function install(C) { C.groupBy = () => 81; } ${ calls }
+    export let r;
+    try { r = Object.groupBy('a', String).a[0]; } catch (error) { r = error.name; }`,
+    missing ? 'TypeError' : 'broken',
+    [],
+    false,
+    'a',
+    missing ? 'delete Object.groupBy;' : brokenGroupBy,
+  ])),
+  [
+    'selected-static-writer-defective-native/read-before-invocation',
+    `export const effects = [];
+    function install(C) { C.groupBy = () => 81; }
+    let write = install; if (globalThis.skip) write = () => {};
+    const first = Object.groupBy('a', String).a[0]; write(Object);
+    export const r = [first, Object.groupBy('a', String)];`,
+    ['broken', 81],
+    [],
+    false,
+    ['a', 81],
+    brokenGroupBy,
+  ],
+  [
+    'selected-static-writer-defective-native/assignment-result',
+    `export const effects = [];
+    function install(C) { C.groupBy = () => 81; }
+    let write = () => {}; const selected = (write = install); selected(Object);
+    write = () => {}; write(Object);
+    export const r = Object.groupBy('a', String);`,
+    81,
+    [],
+    false,
+    81,
+    brokenGroupBy,
+  ],
+  ...[
+    ['reassigned-after-call', 'write(Object); write = () => {};'],
+    ['second-installer-call', 'install(Object); write = () => {}; write(Object);'],
+    ['installer-called-through-eval', "eval('install(Object)'); write = () => {}; write(Object);"],
+    ['reentered', 'function run(skip) { if (skip) write = () => {}; write(Object); } run(false); run(true);'],
+  ].map(([route, calls]) => [
+    `selected-static-writer-defective-native/${ route }`,
+    `export const effects = [];
+    function install(C) { C.groupBy = () => 81; }
+    let write = install; ${ calls }
+    export const r = Object.groupBy('a', String);`,
+    81,
+    [],
+    false,
+    81,
+    brokenGroupBy,
+  ]),
+  [
+    'selected-static-writer-defective-native/installed-undefined',
+    `export const effects = [];
+    function install(C) { C.groupBy = undefined; } let write = install;
+    if (false) write = () => {}; write(Object);
+    export const r = Object.groupBy?.((effects.push('argument'), 'a'), String) ?? 'skipped';`,
+    'skipped',
+    [],
+    false,
+    'skipped',
+    brokenGroupBy,
+  ],
+  [
+    'replaced-holder-keeps-broken-native-polyfilled',
+    `const holder = {}; Reflect.set(holder, 'C', Object);
+    (target => { target.C = {}; })(holder); holder.C.groupBy = () => 81;
+    return Object.groupBy('a', String).a[0];`,
+    'broken',
+    [],
+    false,
+    'a',
+    brokenGroupBy,
+  ],
+  ...['args', 'alias'].map(source => [
+    `aliased-argument-list-redirected-through-${ source }`,
+    `const box = { go() {} }; function install(C) { C.groupBy = () => 81; }
+    const args = [box, 'go', install]; const alias = args; ${ source }[0] = {};
+    Reflect.set(...${ source === 'args' ? 'alias' : 'args' }); box.go(Object);
+    return Object.groupBy('a', String).a[0];`,
+    'broken',
+    [],
+    false,
+    'a',
+    brokenGroupBy,
+  ]),
+  [
+    'bound-set-uses-inherited-apply',
+    `const set = Reflect.set.bind(null);
+    const args = [Object, 'groupBy', () => 81];
+    return [set.apply(null, args), Object.groupBy('a', String)];`,
+    [true, 81],
+    [],
+    false,
+    [true, 81],
+    brokenGroupBy,
+  ],
+  [
+    'bound-set-applies-to-another-object',
+    `const other = {};
+    const set = Reflect.set.bind(null);
+    set.apply(null, [other, 'groupBy', () => 5]);
+    return [other.groupBy(), Object.groupBy('a', String).a[0]];`,
+    [5, 'broken'],
+    [],
+    false,
+    [5, 'a'],
+    brokenGroupBy,
+  ],
+  [
+    'bound-set-calls-its-own-apply',
+    `const target = { value: 5 };
+    const set = Reflect.set.bind(null);
+    set.apply = function () { effects.push(this === set); return 37; };
+    return [set.apply(null, [target, 'value', 81]), target.value];`,
+    [37, 5],
+    [true],
+  ],
+  [
+    'redirected-argument-list-keeps-broken-native-polyfilled',
+    `const box = { go() {} }; function install(C) { C.groupBy = () => 81; }
+    const args = [box, 'go', install]; const separate = {}; args[0] = separate;
+    const unrelated = 1; Reflect.set(...args); box.go(Object);
+    return Object.groupBy('a', String).a[0];`,
+    'broken',
+    [],
+    false,
+    'a',
+    brokenGroupBy,
+  ],
+  [
+    'unused-installed-constructor',
+    `const holder = {}; const args = [{}];
+    args[Symbol.iterator] = function * () { yield holder; yield 'C'; yield Object; };
+    Reflect.set(...args); return Object.groupBy('a', String).a[0];`,
+    'broken',
+    [],
+    false,
+    'a',
+    brokenGroupBy,
+  ],
+  [
+    'replaced-inherited-invoker-getter',
+    `function f() { return Object; }
+    Reflect.setPrototypeOf(f, {
+      get call() { effects.push(this === f); return function () {
+        effects.push(this === f); return { groupBy() { return 86; } };
+      }; },
+    });
+    return f.call(null).groupBy('a', String);`,
+    86,
+    [true, true],
+  ],
   [
     'assigned-slot-before-method-install',
     `const box = { C: Object }; Object.assign(box, { C: {} });
@@ -2791,6 +3119,14 @@ try {
   for (const [host, output] of [['babel', producerBabel.code], ['unplugin', producerUnplugin]]) {
     check(`${ host }/exported alias carries inherited statics`, /["']@core-js\/pure\/actual\/range-error["']/u.test(output), true);
   }
+  const script = "function read() { return Object.groupBy('a', String); } if (flag) Object.groupBy = 81;";
+  const scriptOptions = { ...OPTIONS, importStyle: 'require' };
+  const scriptBabel = await transformAsync(script, { configFile: false, babelrc: false, sourceType: 'script', plugins: [[babelPlugin, scriptOptions]] });
+  const scriptUnplugin = createUnplugin(scriptOptions).transform(script, 'input.cjs', 'pre');
+  for (const [host, output] of [['babel', scriptBabel.code], ['unplugin', scriptUnplugin.code]]) {
+    check(`${ host }/static store in ES5 script`, /\b(?:const|let)\s/u.test(output), false);
+    check(`${ host }/script returns stored value`, runInNewContext(output, { flag: true, require: requireBabel }), 81);
+  }
   const cycleSource = `import './borrower.mjs';
     export function make() { class C extends Array { static read() { return this.of(2); } } return [C, C.read]; }
     export function borrowTry() { class P extends Promise { static run(fn) { return this.try(fn); } } return P.run; }
@@ -2877,7 +3213,7 @@ try {
         check(`${ name }/${ host } guaranteed install`, output.includes('@core-js/pure/actual/array/from'), false);
       }
     }
-    if (modernSuper || name.startsWith('inherited-conditional-')) {
+    if (modernSuper || name.startsWith('inherited-conditional-') || name.startsWith('observed-static-write/')) {
       check(`${ name }/Babel second pass`, (await transformAsync(babel, babelOptions)).code, babel);
       check(`${ name }/unplugin second pass`, createUnplugin(options).transform(pre, filename, 'pre')?.code ?? pre, pre);
       for (const [host, output] of [['babel', babel], ['unplugin', pre]]) {
