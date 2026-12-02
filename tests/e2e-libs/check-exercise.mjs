@@ -7,10 +7,10 @@ import './suite-tests.mjs';
 import { errorReason } from './diagnostics.mjs';
 import { librariesMatching } from './libraries.mjs';
 import { announceExercise, announceExerciseRun, announceScopedRun, reportExercise, reportExerciseFailure, reportExerciseTally } from './output.mjs';
-import { HERE } from './paths.mjs';
+import { HERE, resolveExercisePath } from './paths.mjs';
 import { assertRawCheckFloor, rawChecks } from './raw-exercise.mjs';
 
-const { basename, resolve } = path;
+const { basename, relative, resolve } = path;
 
 process.on('unhandledRejection', reason => {
   throw new Error(`unhandled rejection - ${ errorReason(reason) }`, { cause: reason });
@@ -19,7 +19,7 @@ process.on('unhandledRejection', reason => {
 const [arg] = argv._.map(String);
 // a separator decides: an absolute path cannot be without one, and a library name cannot carry one
 const looksLikePath = arg !== undefined && /[/\\]/.test(arg);
-const targets = looksLikePath ? [resolve(HERE, arg)] : librariesMatching(arg).map(lib => lib.exercise);
+const targets = looksLikePath ? [await resolveExercisePath(arg)] : librariesMatching(arg).map(lib => lib.exercise);
 
 announceScopedRun(arg);
 announceExerciseRun(targets);
@@ -33,7 +33,7 @@ for (const target of targets) {
   let checks;
   try {
     checks = await rawChecks(target, { repeat: true });
-    if (target === resolve(HERE, 'exercises/echarts.mjs') && checks.every(check => check.pass)) {
+    if (relative(resolve(HERE, 'exercises/echarts.mjs'), target) === '' && checks.every(check => check.pass)) {
       const shifted = await rawChecks(resolve(HERE, 'echarts-grid-test.mjs'));
       deepEqual(shifted.filter(check => !check.pass).map(check => check.label), ['bars: each intersects the grid']);
     }

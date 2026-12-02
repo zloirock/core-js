@@ -7,7 +7,7 @@ import { createServer } from 'node:net';
 import { PassThrough } from 'node:stream';
 import { runShards } from './fixture-shards.mjs';
 import { createChecker } from '../polyfill-provider/harness.mjs';
-import { removeTestDirectory } from '../transpiler-differential/temporary-directory.mjs';
+import { createTestDirectory, removeTestDirectory } from '../transpiler-differential/temporary-directory.mjs';
 import { fileURLToPath } from 'node:url';
 
 const { check, checkTruthy, finish } = createChecker('fixture-shard-protocol');
@@ -15,7 +15,7 @@ const CHILD = fileURLToPath(new URL('./fixture-shard-protocol-child.mjs', import
 const earlyExitCause = /produced no result \((?:code 2, signal null|IPC disconnected before exit)\)/u;
 const earlyExitFailure = new RegExp(`shard 0/2 ${ earlyExitCause.source }`, 'u');
 
-const dir = await fs.mkdtemp(path.join(import.meta.dirname, 'fixture-shard-protocol-'));
+const dir = await createTestDirectory('fixture-shard-protocol-');
 const output = [];
 let totals;
 try {
@@ -122,6 +122,70 @@ try {
   childProcess.fork = originalFork;
   syncBuiltinESMExports();
 }
+// Pin IPC/close ordering when exit arrives while the channel is still connected.
+const syntheticPid = 2_000_000_000;
+const killedGroups = [];
+const originalKill = process.kill;
+try {
+  if (process.platform !== 'win32') {
+    process.kill = (pid, signal) => {
+      if (pid === -syntheticPid) {
+        killedGroups.push([pid, signal]);
+        return true;
+      }
+      return originalKill.call(process, pid, signal);
+    };
+  }
+  childProcess.fork = (file, args, options) => {
+    const mode = options?.env?.SHARD_PROTOCOL_IPC_ORDER;
+    if (!mode) return originalFork(file, args, options);
+    // eslint-disable-next-line unicorn/prefer-event-target -- ChildProcess uses EventEmitter
+    const shard = Object.assign(new EventEmitter(), {
+      pid: mode === 'silent-close-before-disconnect' && process.platform !== 'win32' ? syntheticPid : undefined,
+      stdout: new PassThrough(),
+      connected: true,
+      exitCode: null,
+      signalCode: null,
+    });
+    setImmediate(() => {
+      shard.exitCode = mode === 'silent-close-before-disconnect' ? 0 : 2;
+      shard.emit('exit', shard.exitCode, null);
+      if (mode === 'report-after-nonzero-exit') shard.emit('message', { passed: 1 });
+      else if (mode === 'bad-report-after-nonzero-exit') shard.emit('message', { passed: 'bad' });
+      shard.connected = false;
+      shard.stdout.end();
+      shard.emit('close');
+      queueMicrotask(() => shard.emit('disconnect'));
+    });
+    return shard;
+  };
+  syncBuiltinESMExports();
+  await rejects(runShards({
+    script: CHILD,
+    shards: 1,
+    extraEnv: { SHARD_PROTOCOL_IPC_ORDER: 'silent-close-before-disconnect' },
+    print: () => { /* The rejection is the verdict. */ },
+  }), { message: 'fixture shard 0/1 produced no result (code 0, signal null)' });
+  if (process.platform !== 'win32') {
+    check('close invokes stopShard before removing a silently exited shard from active', killedGroups.map(entry => entry.join(':')).join(','), `${ -syntheticPid }:SIGKILL`);
+  }
+  await rejects(runShards({
+    script: CHILD,
+    shards: 1,
+    extraEnv: { SHARD_PROTOCOL_IPC_ORDER: 'report-after-nonzero-exit' },
+    print: () => { /* The rejection is the verdict. */ },
+  }), { message: 'fixture shard 0/1 failed after reporting (code 2, signal null)' });
+  await rejects(runShards({
+    script: CHILD,
+    shards: 1,
+    extraEnv: { SHARD_PROTOCOL_IPC_ORDER: 'bad-report-after-nonzero-exit' },
+    print: () => { /* The rejection is the verdict. */ },
+  }), /fixture shard 0\/1: invalid value for shard key `passed`/u);
+} finally {
+  process.kill = originalKill;
+  childProcess.fork = originalFork;
+  syncBuiltinESMExports();
+}
 // Force one real spawn to fail while its peer finishes and writes diagnostics.
 const spawnArguments = [];
 let spawnError;
@@ -164,7 +228,7 @@ await rejects(runShards({
   timeout: 10_000,
   print: () => { /* The rejection is the verdict. */ },
 }), { message: 'fixture shard 0/1 produced no result (IPC disconnected before exit)' });
-const pipeDir = await fs.mkdtemp(path.join(import.meta.dirname, 'fixture-shard-pipe-'));
+const pipeDir = await createTestDirectory('fixture-shard-pipe-');
 const peerExited = path.join(pipeDir, 'peer-exited');
 const pipeOutput = [];
 let peer;
@@ -203,7 +267,7 @@ try {
   peer?.removeListener('exit', releaseAfterExit);
   await removeTestDirectory(pipeDir);
 }
-const fastDir = await fs.mkdtemp(path.join(import.meta.dirname, 'fixture-shard-fail-fast-'));
+const fastDir = await createTestDirectory('fixture-shard-fail-fast-');
 const blockedMarker = path.join(fastDir, 'blocked-exercise');
 let descendantSocket;
 const server = createServer(socket => {

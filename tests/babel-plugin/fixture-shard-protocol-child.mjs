@@ -32,18 +32,32 @@ if (process.env.SHARD_PROTOCOL_ORDER) {
 
 if (process.env.SHARD_PROTOCOL_HELD_PIPE) {
   if (index === '0') {
-    // Windows closes the shard's job on exit. The writer must outlive it to exercise the inherited pipe.
+    // Launch the pipe holder through a short-lived helper so the holder keeps stdout open
+    // without remaining a direct child of shard 0 when Windows cleanup walks shard 0's tree.
     const marker = process.env.SHARD_PROTOCOL_HELD_PIPE;
-    spawn(process.execPath, ['--input-type=module', '-e', [
+    const writerScript = [
       'import { existsSync } from "node:fs";',
+      'import { dirname } from "node:path";',
       'import { setTimeout } from "node:timers/promises";',
+      'const dir = dirname(process.argv[1]);',
       'const deadline = Date.now() + 120000;',
-      'while (!existsSync(process.argv[1]) && Date.now() < deadline) await setTimeout(20);',
+      'while (!existsSync(process.argv[1]) && existsSync(dir) && Date.now() < deadline) await setTimeout(20);',
       'if (existsSync(process.argv[1])) process.stdout.write("pipe drained");',
-    ].join('\n'), marker], {
-      detached: true,
+    ].join('\n');
+    const launcherScript = [
+      'import { spawn } from "node:child_process";',
+      `spawn(process.execPath, ["--input-type=module", "-e", ${ JSON.stringify(writerScript) }, process.argv[1]], {`,
+      '  detached: true,',
+      '  stdio: ["ignore", "inherit", "ignore"],',
+      '  windowsHide: true,',
+      '}).unref();',
+    ].join('\n');
+    const launcher = spawn(process.execPath, ['--input-type=module', '-e', launcherScript, marker], {
       stdio: ['ignore', 'inherit', 'ignore'],
-    }).unref();
+      windowsHide: true,
+    });
+    const [code, signal] = await once(launcher, 'exit');
+    if (code !== 0) throw new Error(`pipe holder launcher exited unexpectedly (code ${ code }, signal ${ signal })`);
   } else {
     // Keep the peer alive past the runner deadline so only cancellation can release the writer.
     await setTimeout(120_000);
@@ -57,7 +71,18 @@ if (process.env.SHARD_PROTOCOL_DISCONNECT) {
 if (process.env.SHARD_PROTOCOL_FAIL_FAST) {
   const marker = process.env.SHARD_PROTOCOL_FAIL_FAST;
   const descendantShard = process.env.SHARD_PROTOCOL_DESCENDANT_SHARD || '1';
+  const peerMarker = `${ marker }.peer`;
   const exercise = process.env.SHARD_PROTOCOL_BLOCKED_EXERCISE;
+  async function writeMarker(file) {
+    await fs.writeFile(`${ file }.tmp`, '');
+    await fs.rename(`${ file }.tmp`, file);
+  }
+  function flushStdout() {
+    return new Promise(resolve => {
+      process.stdout.write('', resolve);
+    });
+  }
+  if (index !== '0') await flushStdout();
   if (exercise && index === '0') {
     // The shard exits while the supervised exercise is still running.
     runWithDeadline(pathToFileURL(exercise).href, 'hold', [marker, process.env.SHARD_PROTOCOL_DESCENDANT], {
@@ -67,8 +92,10 @@ if (process.env.SHARD_PROTOCOL_FAIL_FAST) {
   } else if (process.env.SHARD_PROTOCOL_DESCENDANT && index === descendantShard) {
     // The socket also tells the descendant to exit if the probe is interrupted.
     spawn(process.execPath, ['-e', [
+      'const fs = require("node:fs");',
       'const socket = require("node:net").connect(+process.argv[2], "127.0.0.1", () => {',
-      '  require("node:fs").writeFileSync(process.argv[1], "started");',
+      '  fs.writeFileSync(process.argv[1] + ".tmp", "started");',
+      '  fs.renameSync(process.argv[1] + ".tmp", process.argv[1]);',
       '});',
       'const timer = setTimeout(() => { process.stdout.write("descendant finished"); socket.destroy(); }, 120000);',
       'socket.on("close", () => clearTimeout(timer));',
@@ -80,6 +107,9 @@ if (process.env.SHARD_PROTOCOL_FAIL_FAST) {
   }
   if (index === '0') {
     while (!await fs.pathExists(marker)) await setTimeout(20);
+    if (process.env.SHARD_PROTOCOL_DESCENDANT && descendantShard === '0') {
+      while (!await fs.pathExists(peerMarker)) await setTimeout(20);
+    }
     if (process.env.SHARD_PROTOCOL_BAD_MESSAGE) {
       emitShardSummary({ passed: 1 });
       emitShardSummary({ passed: 1 });
@@ -97,7 +127,8 @@ if (process.env.SHARD_PROTOCOL_FAIL_FAST) {
       process.exitCode = 2;
     }
   } else {
-    if (!process.env.SHARD_PROTOCOL_DESCENDANT) await fs.writeFile(marker, '');
+    if (!process.env.SHARD_PROTOCOL_DESCENDANT) await writeMarker(marker);
+    else if (descendantShard === '0') await writeMarker(peerMarker);
     await setTimeout(30_000);
     process.stdout.write('slow shard finished');
   }

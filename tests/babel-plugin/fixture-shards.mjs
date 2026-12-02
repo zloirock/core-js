@@ -259,15 +259,15 @@ export async function runShards({ script, shards, fixtures, extraEnv = {}, print
       }
 
       // A descendant can keep stdout open after the shard has already failed.
-      function checkExit(code, signal) {
+      function checkExit(code, signal, final = false) {
         if (code === null && signal === null) return;
         clearTimeout(disconnectDeadline);
-        // A clean exit needs the final IPC message before it can be called silent.
-        if (code === 0 && child.connected) return;
+        // Wait for IPC teardown so a final report written just before exit is not misread as missing.
+        if (!final && payload === undefined && child.connected) return;
         if (payload === undefined) failMissingResult(`code ${ code }, signal ${ signal }`);
         else if (code !== 0) fail(new Error(`${ shard } failed after reporting (code ${ code }, signal ${ signal })`));
       }
-      child.once('exit', checkExit);
+      child.once('exit', (code, signal) => checkExit(code, signal));
       child.once('disconnect', () => {
         if (!running(child)) checkExit(child.exitCode, child.signalCode);
         else if (payload === undefined && !failure) {
@@ -278,6 +278,7 @@ export async function runShards({ script, shards, fixtures, extraEnv = {}, print
       });
       child.once('close', () => {
         clearTimeout(disconnectDeadline);
+        if (!running(child)) checkExit(child.exitCode, child.signalCode, true);
         active.delete(child);
         resolve(payload);
       });

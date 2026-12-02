@@ -41,7 +41,7 @@
 //
 // This exercise is also what surfaced the bundler problem `bundle.mjs` works around:
 // `ColorSpace.get('srgb')` walks `isInstance` in `src/util.js`, which hands a STRING to
-// `Object.getPrototypeOf` 41 times per run, and IE11's own one throws on a primitive. core-js
+// `Object.getPrototypeOf` 48 times per run, and IE11's own one throws on a primitive. core-js
 // polyfills exactly that, but rollup was emptying the detection that forces the polyfill, so every
 // cell here died on the real engine while every local tier stayed green. The `keep-core-js-detections`
 // plugin holds those bodies now (the rule beside it in AGENTS.md says why); if it is ever dropped
@@ -69,7 +69,7 @@ export function run() {
   const red = new Color('srgb', [1, 0, 0]);
 
   // --- the parser, and the named groups under it: a percentage carries the range its type declares,
-  // and serialising an LCH lightness prints one back ---
+  // and serialising an oklab lightness prints one back ---
   const percent = new Color('lab(50% 40% -40% / 0.5)');
   check('percent_parse', [percent.coords, percent.alpha], [[50, 50, -50], 0.5]);
   check('rgb_numeric_range', coords(new Color('rgb(0 51 255)')), [0, 0.2, 1]);

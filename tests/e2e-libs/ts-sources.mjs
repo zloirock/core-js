@@ -3,7 +3,7 @@
 // answers `htmlparser2` with its published `dist/**.js`, and the first hook wins.
 /* eslint-disable node/no-sync -- rollup's `resolveId` answers synchronously, and the scans run once, on load */
 import { existsSync, readdirSync, statSync } from 'node:fs';
-import { dirname, join, resolve as resolvePath } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve as resolvePath } from 'node:path';
 import { NODE_MODULES, toPosix } from './paths.mjs';
 
 // DECLARED in this suite's package.json even where one arrives through another package's graph: that
@@ -23,7 +23,13 @@ export const TS_SOURCE_PACKAGES = new Set([
 // hand rollup a silently empty dependency; leaving it alone makes rollup's own parser reject it.
 export const TS_EXTENSION = /(?<!\.d)\.[cm]?ts$/;
 
-const TS_SOURCE_ROOTS = [...TS_SOURCE_PACKAGES].map(name => toPosix(join(NODE_MODULES, name, 'src')));
+function isTsSourceImporter(importer) {
+  if (typeof importer !== 'string' || importer.startsWith('\0') || !isAbsolute(importer)) return false;
+  const local = toPosix(relative(NODE_MODULES, importer));
+  if (local.startsWith('../') || isAbsolute(local)) return false;
+  const [name, directory, ...rest] = (process.platform === 'win32' ? local.toLowerCase() : local).split('/');
+  return TS_SOURCE_PACKAGES.has(name) && directory === 'src' && rest.length > 0;
+}
 
 // both of these leave the matrix GREEN while the package quietly builds from its published JS
 function assertUsableSet() {
@@ -67,7 +73,7 @@ export function tsSources() {
     // never maps it back - so without this every intra-package import resolves to nothing.
     resolveId(source, importer) {
       if (source.startsWith('.')) {
-        if (!importer || TS_SOURCE_ROOTS.every(root => !toPosix(importer).startsWith(root))) return null;
+        if (!isTsSourceImporter(importer)) return null;
         const abs = resolvePath(dirname(importer), source);
         return firstExistingFile([abs.replace(/\.[cm]?js$/, '.ts'), `${ abs }.ts`, join(abs, 'index.ts')]);
       }

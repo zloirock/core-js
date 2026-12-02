@@ -133,7 +133,8 @@ export function run() {
     THREE.MathUtils.pingpong(3.5, 2),
     THREE.MathUtils.inverseLerp(2, 6, 4),
   ], [5, 2, 0.5, 0.5]);
-  check('math_half_float', THREE.DataUtils.fromHalfFloat(THREE.DataUtils.toHalfFloat(1.5)), 1.5);
+  const half = THREE.DataUtils.toHalfFloat(1.5);
+  check('math_half_float', [half, THREE.DataUtils.fromHalfFloat(half)], [0x3E00, 1.5]);
 
   // --- scene graph + world transforms ---
   const scene = new THREE.Scene();
@@ -231,11 +232,22 @@ export function run() {
   const shapes = shapePath.toShapes(true); // the one `new Map()` in three's core
   check('shape_path_to_shapes', [shapes.length, shapes[0].holes.length], [1, 1]);
 
-  // --- geometry derived from a Set inside three ---
-  check('geom_wireframe_segments', new THREE.WireframeGeometry(new THREE.BoxGeometry(1, 1, 1)).getAttribute('position').count, 36); // 18 unique edges x 2 endpoints
-  check('geom_hard_edges', new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1), 1).getAttribute('position').count, 24); // a cube has 12 hard edges
+  // --- geometry and texture paths backed by Set inside three (EdgesGeometry uses a plain object) ---
+  const unitCube = new THREE.BoxGeometry(1, 1, 1);
+  check('geom_wireframe_segments', new THREE.WireframeGeometry(unitCube).getAttribute('position').count, 36); // 18 unique edges x 2 endpoints
+  const hardEdges = new THREE.EdgesGeometry(unitCube, 1);
+  check('geom_hard_edges', [
+    hardEdges.getIndex() === null,
+    hardEdges.getAttribute('position').count,
+    new THREE.EdgesGeometry(unitCube, 91).getAttribute('position').count,
+  ], [true, 24, 0]); // a cube has 12 hard 90deg edges
   const layered = new THREE.DataArrayTexture(new Uint8Array(32), 2, 2, 2);
-  check('geom_data_array_texture', [layered.image.width, layered.image.height, layered.image.depth], [2, 2, 2]);
+  layered.addLayerUpdate(0);
+  layered.addLayerUpdate(1);
+  layered.addLayerUpdate(0);
+  const pendingLayers = layered.layerUpdates.size;
+  layered.clearLayerUpdates();
+  check('geom_data_array_texture', [layered.image.width, layered.image.height, layered.image.depth, pendingLayers, layered.layerUpdates.size], [2, 2, 2, 2, 0]);
 
   // --- serialization: Array.from over typed arrays, `constructor.name`, JSON deep clone ---
   const attrJson = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 1, 1], 3)).toJSON().data.attributes.position;
@@ -292,14 +304,23 @@ export function run() {
   const mixer = new THREE.AnimationMixer(cube);
   mixer.clipAction(clip).play();
   mixer.update(0.5);
-  check('anim_mixer_half_step', arr(cube.position), [2.5, 0, 0]);
+  check('anim_mixer_half_step', [arr(cube.position), arr(cube.quaternion)], [[2.5, 0, 0], [0, 0.383, 0, 0.924]]);
   mixer.update(1);
-  check('anim_mixer_full_step', arr(cube.position), [7.5, 0, 0]);
+  check('anim_mixer_full_step', [arr(cube.position), arr(cube.quaternion)], [[7.5, 0, 0], [0, 0.707, 0, 0.707]]);
 
   const fade = new THREE.AnimationClip('fade', 1, [new THREE.NumberKeyframeTrack('.material.opacity', [0, 1], [0, 1])]);
   fade.userData = { note: 'hi' };
-  const fadeBack = THREE.AnimationClip.parse(THREE.AnimationClip.toJSON(fade));
-  check('anim_clip_roundtrip', [fadeBack.name, fadeBack.tracks.length, fadeBack.userData.note], ['fade', 1, 'hi']);
+  const fadeJson = THREE.AnimationClip.toJSON(fade);
+  const fadeBack = THREE.AnimationClip.parse(fadeJson);
+  check('anim_clip_roundtrip', [
+    fadeJson instanceof THREE.AnimationClip,
+    fadeJson.userData,
+    fadeBack instanceof THREE.AnimationClip,
+    fadeBack !== fade,
+    fadeBack.name,
+    fadeBack.tracks.length,
+    fadeBack.userData.note,
+  ], [false, '{"note":"hi"}', true, true, 'fade', 1, 'hi']);
   const binding = THREE.PropertyBinding.parseTrackName('Cube.material[color].r');
   check('anim_parse_track_name', [binding.nodeName, binding.objectName, binding.objectIndex, binding.propertyName], ['Cube', 'material', 'color', 'r']);
 

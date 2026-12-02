@@ -1,27 +1,29 @@
 import { rejects, strictEqual, throws } from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
+import { createTestDirectory, removeTestDirectory } from '../transpiler-differential/temporary-directory.mjs';
 import { buildCell } from './bundle.mjs';
 import { allCells } from './cells.mjs';
 import { checker, deepEqual as exerciseEqual, observeRealm } from './exercises/checks.mjs';
 import { checkFailureLine } from './diagnostics.mjs';
-import { HERE } from './paths.mjs';
+import { HERE, toPosix } from './paths.mjs';
 import { runRaw } from './raw-exercise.mjs';
 
 const require = createRequire(import.meta.url);
 // Load independent copies of pure. Their private collection state belongs to their realms.
 const releaseRealms = [];
-const collectionDir = await mkdtemp(join(HERE, 'collection-test-'));
+const collectionDir = await createTestDirectory('e2e-libs-collection-test-');
 try {
   const target = join(collectionDir, 'exercise.mjs');
   await writeFile(target, 'export const row = { label: "contents", pass: true }; export function run() { return { checks: [row] }; }');
   const { row } = await import(pathToFileURL(target).href);
   const exercise = join(collectionDir, 'constructors.mjs');
+  const checksModule = JSON.stringify(toPosix(relative(collectionDir, join(HERE, 'exercises', 'checks.mjs'))));
   await writeFile(exercise, `
-    import { checker } from '../exercises/checks.mjs';
+    import { checker } from ${ checksModule };
     export function run() {
       const { check, checks } = checker();
       const field = Symbol('field');
@@ -110,9 +112,5 @@ try {
   }
 } finally {
   for (const release of releaseRealms) release();
-  try {
-    await rm(collectionDir, { recursive: true, force: true });
-  } catch (error) {
-    console.warn(`could not remove ${ collectionDir }: ${ error.message }`);
-  }
+  await removeTestDirectory(collectionDir);
 }

@@ -7,6 +7,7 @@
   },
   "devDependencies": {
     "@babel/core": "^8.0.1",
+    "@babel/plugin-transform-typescript": "^8.0.1",
     "@babel/preset-env": "^8.0.1",
     "@codemirror/state": "^6.7.1",
     "@lezer/common": "^1.5.2",
