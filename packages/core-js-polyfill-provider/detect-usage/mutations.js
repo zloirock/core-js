@@ -79,6 +79,7 @@ import {
   followConstLiteralAlias,
   literalIsFreshAtRead,
   forOfIterableElements,
+  forXHeadLoopPath,
   FN_NODE_TYPES,
   FUNCTION_LIKE_NODE_TYPES,
   flattenBranchingValueNodes,
@@ -1654,10 +1655,18 @@ function censusSlotWritten(programNode, aliasInit, member, preserveOwn = false) 
 }
 
 // An indexed spread and a positional pattern both inherit the iterator of the actual array prototype.
-function mayBeArrayPrototype(program, aliases, receiver) {
-  return readValues(aliases, receiver, new Set()).some(owner => isMemberAccessNode(owner)
-    && staticMemberKeyName(owner) === 'prototype'
-    && readValues(aliases, owner.object, new Set()).some(ctor => realmGlobalName(program, ctor) === 'Array'));
+function mayBeArrayPrototype(program, aliases, receiver, definite = false) {
+  function matches(node, test) {
+    const values = readValues(aliases, node, new Set());
+    return definite ? values.length > 0 && values.every(test) : values.some(test);
+  }
+  return matches(receiver, owner => {
+    if (isMemberAccessNode(owner)) return staticMemberKeyName(owner) === 'prototype'
+      && matches(owner.object, ctor => realmGlobalName(program, ctor) === 'Array');
+    const call = isCallShape(owner) && CALL_BUILTINS.get(program)?.get(owner);
+    return call?.method === 'getPrototypeOf' && (call.namespace === 'Object' || call.namespace === 'Reflect')
+      && unwrapRuntimeExpr(call.args[0])?.type === 'ArrayExpression';
+  });
 }
 
 // the global a read off the REALM names: a proven realm reference to a known global (`Map`), or a
@@ -3711,6 +3720,7 @@ export function escapedCtorReferencesReducer({
   const slotWrites = [];
   let arrayIteratorMayBeWritten;
   let iterationWrites;
+  let iteratorStores;
   let nestedPatternSources;
   // The declarations and reference scopes distinguish the realm's value from a local binding.
   // Alias and callee resolution also read these scopes, so ordinary local names must be recorded.
@@ -3998,10 +4008,10 @@ export function escapedCtorReferencesReducer({
     return binding;
   }
   function storedMutatorInvocation(pairing, options) {
-    if (pairing.argsUnknown) return null;
+    if (pairing.argsUnknown && pairing.arrayLike?.type !== 'Identifier') return null;
     const binding = storedBuiltinBind(pairing.callee);
     if (!binding) return null;
-    let { args } = pairing;
+    let args = pairing.argsUnknown ? [{ type: 'SpreadElement', argument: pairing.arrayLike, arrayLike: true }] : pairing.args;
     if (binding.inner) {
       const lists = [args];
       for (let part = binding; part.inner; part = part.inner) lists.push(part.args);
@@ -4037,7 +4047,18 @@ export function escapedCtorReferencesReducer({
         isPossibleMutator: isReflectApply ? possibleMutator : afterCallers,
         isReflectApply: isReflectApply ?? afterCallers,
       };
-      pairing = callPairing(forwarder ? { ...node, callee: forwarder } : node, programNode, options);
+      let invocation = forwarder ? { ...node, callee: forwarder } : node;
+      if (node.arguments?.[0]?.type === 'SpreadElement'
+        && (isMemberAccessNode(callee) && memberKeyName(callee) === 'apply' || pureEntryOf(callee) === 'reflect/apply')) {
+        const ref = unwrapRuntimeExpr(node.arguments[0].argument);
+        const held = ref?.type === 'Identifier' && heldOwner(ref, sharedCallableScope());
+        if (held?.owner?.type === 'ArrayExpression' && held.links.length === 1 && !held.owner.elements.length
+          && bareReadRefs.get(ref.name)?.every(read => read === ref) && !readsThrough.has(ref.name)
+          && !callablePropertyWrites.has(ref.name) && ordinaryArrayIteration(programNode, false)) {
+          invocation = { ...invocation, arguments: node.arguments.slice(1) };
+        }
+      }
+      pairing = callPairing(invocation, programNode, options);
       if (hasBind && node.type !== 'NewExpression') pairing = storedMutatorInvocation(pairing, options) ?? pairing;
       // Census consumers pair a complete value list, not raw argument paths. Expand known
       // literal spreads once here; an opaque spread keeps the existing positional bail.
@@ -4169,7 +4190,7 @@ export function escapedCtorReferencesReducer({
     for (const fn of memberSlotValues(method)) {
       const body = heldOwner(fn, scope).owner;
       if (body?.generator || body?.type === 'ArrowFunctionExpression') continue;
-      const store = literalMethodStore(body);
+      const store = literalMethodStores(body)?.[0];
       if (!store || !FN_NODE_TYPES.has(store.value.type)) continue;
       const path = scope.sourcePath(call);
       if (literalGuardSkips(path) || ownBorrowSkipsMethod(call, path, donor, target, fn)) continue;
@@ -4326,6 +4347,68 @@ export function escapedCtorReferencesReducer({
         reachable.set(node, runs);
         return runs;
       }
+      let resumeWrites;
+      function generatorMethodWritten(method) {
+        if (!resumeWrites) {
+          resumeWrites = new Set(unrootedKeys);
+          for (const { keys } of slotWrites) if (keys) resumeWrites.add(keys.at(-1));
+          // Callee resolution asks this question before explicit stores are filed in slotWrites.
+          for (const call of callNodes) {
+            const pairing = invocationOf(call);
+            const store = builtinCallee(pairing.callee);
+            if (!isBuiltinMutator(store)) continue;
+            for (const entry of mutatorInstalledValues(store.namespace, store.method, pairing.args)) resumeWrites.add(entry.key);
+          }
+        }
+        return resumeWrites.has(method) || resumeWrites.has('*') || resumeWrites.has(null);
+      }
+      // A fresh generator can run only the segment its caller requests. An async
+      // getter past an unconditional await cannot run before the next synchronous statement.
+      scope.getterWaitsForResume = (site, readPath) => {
+        const path = scope.sourcePath(site);
+        const host = findEnclosingFunctionLikePath(path);
+        const fn = host?.node;
+        if ((!fn?.async && !fn?.generator) || !nodeRangeContains(fn.body, site) || !fn.id || fn.type !== 'FunctionDeclaration'
+          || programExposesDeclaration(programNode, host) || exportedCallableNames.has(fn.id.name)
+          || readsThrough.has(fn.id.name) || bareReadRefs.has('eval')) return false;
+        const refs = bareReadRefs.get(fn.id.name);
+        if (!refs?.length || writesPastCeiling(refs)) return false;
+        const pause = fn.generator ? 'YieldExpression' : 'AwaitExpression';
+        function suspends(statement) {
+          return statement?.expression?.type === pause && !statement.expression.delegate
+            || statement?.type === 'BlockStatement' && statement.body.some(suspends);
+        }
+        let delayed = false;
+        for (let step = path; step?.parentPath && step.node !== fn; step = step.parentPath) {
+          const block = step.parentPath.node;
+          if (block.type !== 'BlockStatement') continue;
+          for (const statement of block.body) {
+            if (statement === step.node) break;
+            if (suspends(statement)) delayed = true;
+          }
+        }
+        const read = readPath.parentPath?.parentPath;
+        for (const ref of refs) {
+          const call = scope.sourcePath(ref)?.parentPath;
+          if (!isCallShape(call?.node) || call.node.callee !== ref) return false;
+          if (fn.generator) {
+            const member = call.parentPath;
+            const method = isMemberAccessNode(member?.node) && memberKeyName(member.node);
+            const invoke = member?.parentPath;
+            if ((!delayed || method !== 'next') && method !== 'throw' && method !== 'return'
+              || !isCallShape(invoke?.node) || invoke.node.callee !== member.node
+              || invoke.node.arguments.some(arg => arg.type === 'SpreadElement')
+              || generatorMethodWritten(method)) return false;
+          } else {
+            const start = call.parentPath;
+            const list = statementListOf(start?.parentPath?.node);
+            if (!delayed || start?.node.expression !== call.node || !list || start.parentPath.node !== programNode
+              || start.parentPath.node !== read?.parentPath?.node
+              || list[childSpanOwnerIndex(list, start.node) + 1] !== read.node) return false;
+          }
+        }
+        return true;
+      };
       function patternCanRun(pair) {
         const [pattern, source] = pair;
         if (!canRun(pattern)) return false;
@@ -4361,6 +4444,22 @@ export function escapedCtorReferencesReducer({
         if (!uses) literalReads.set(owner, uses = { reads: new Map(), calls: new Map() });
         return uses;
       }
+      function inputOf(fn, param, index) {
+        const binding = param.name ?? param;
+        let inputs = supplied.get(binding);
+        if (!inputs) supplied.set(binding, inputs = new Map());
+        if (!inputs.has(fn)) {
+          const writes = param.type === 'Identifier' && aliasInit.get(param.name);
+          const dropped = writes && entryOwnerIndex(writes).byOwner.has(fn)
+            && paramDropsTheValue(fn, argIndexForParam(fn.params, index), referencesArguments(fn));
+          inputs.set(fn, dropped ? null : {
+            pattern: param.properties && new Set(param.properties.map(foldedPropertyKeyName)),
+            reads: new Map(),
+            calls: new Map(),
+          });
+        }
+        return inputs.get(fn);
+      }
       function supply(fn, index, arg, site) {
         let param = fn.params[index];
         let value = peelCalleeValue(arg);
@@ -4371,23 +4470,14 @@ export function escapedCtorReferencesReducer({
           param = param.left;
         }
         if (param.type !== 'Identifier' && param.type !== 'ObjectPattern') return;
-        const uses = usesOf(value);
-        if (!uses) return;
-        // Each formal's top-level Gets are shared by all literal owners supplied to it.
-        const binding = param.name ?? param;
-        let inputs = supplied.get(binding);
-        if (!inputs) supplied.set(binding, inputs = new Map());
-        let input = inputs.get(fn);
-        if (input === undefined) {
-          const writes = param.type === 'Identifier' && aliasInit.get(param.name);
-          const dropped = writes && entryOwnerIndex(writes).byOwner.has(fn)
-            && paramDropsTheValue(fn, argIndexForParam(fn.params, index), referencesArguments(fn));
-          inputs.set(fn, input = dropped ? null : {
-            pattern: param.properties && new Set(param.properties.map(foldedPropertyKeyName)),
-            reads: new Map(),
-            calls: new Map(),
-          });
+        let uses = usesOf(value);
+        if (!uses && value?.type === 'Identifier') {
+          const owner = declarations.resolve(value.name, referenceScopes.get(value) ?? []);
+          const at = owner?.params?.findIndex(node => (node.left ?? node).name === value.name) ?? -1;
+          if (at !== -1) uses = inputOf(owner, owner.params[at].left ?? owner.params[at], at);
         }
+        if (!uses) return;
+        const input = inputOf(fn, param, index);
         if (input) pushMultimap(uses.inputs ??= new Map(), input, site);
       }
       function indexCalls() {
@@ -4480,10 +4570,15 @@ export function escapedCtorReferencesReducer({
       }
       return !!liveLiteralSites(index.get(null)) || liveLiteralSites(index.get(key));
     }
-    for (const [input, sites] of uses.inputs ?? []) {
-      const pattern = accessor && input.pattern;
-      const readsKey = pattern && (key === null ? pattern.size : pattern.has(key) || pattern.has(null));
-      if ((readsKey || observed(accessor ? input.reads : input.calls)) && liveLiteralSites(sites)) return true;
+    if (uses.inputs) {
+      const reachable = new Set([uses]);
+      for (const source of reachable) for (const [input, sites] of source.inputs ?? []) {
+        if (reachable.has(input) || !liveLiteralSites(sites)) continue;
+        const pattern = accessor && input.pattern;
+        if ((pattern && (key === null ? pattern.size : pattern.has(key) || pattern.has(null)))
+          || observed(accessor ? input.reads : input.calls)) return true;
+        reachable.add(input);
+      }
     }
     return observed(accessor ? uses.reads : uses.calls);
   }
@@ -5692,6 +5787,27 @@ export function escapedCtorReferencesReducer({
     }
   }
 
+  function recordIteratorStore(site, key, receiver, value) {
+    if (key?.type === 'Identifier' || isMemberAccessNode(key) && memberKeyName(key) === 'iterator') {
+      (iteratorStores ??= []).push({ site, key, receiver, value });
+    }
+  }
+
+  function iteratorReference(value) {
+    return wksComputedKeyName(value) === 'iterator' || pureIteratorKey(value, pureEntryOf);
+  }
+
+  function recordMutatorIteratorStore(node, store) {
+    const method = store?.method ?? (isMemberAccessNode(node.callee) && memberKeyName(node.callee));
+    if (!OBJECT_MUTATORS.has(method) && !REFLECT_MUTATORS.has(method)) return;
+    const args = store?.args ?? node.arguments;
+    if (method === 'assign' || method === 'defineProperties') {
+      for (const arg of args.slice(1)) for (const prop of arg?.properties ?? []) {
+        if (prop.computed) recordIteratorStore(node, prop.key, args[0], null);
+      }
+    } else recordIteratorStore(node, args[1], mutatorTarget(method, args), null);
+  }
+
   // eslint-disable-next-line max-statements -- one dispatch records pristine nodes and their scope facts
   function visit(node, frame) {
     if (!census) registerProgramTables(node);
@@ -5741,6 +5857,9 @@ export function escapedCtorReferencesReducer({
           nameWriteTargets.push({ target: id, scopes: frame?.scopes ?? [] });
         });
         if (target?.type === 'MemberExpression' || target?.type === 'OptionalMemberExpression') {
+          if (target.computed) {
+            recordIteratorStore(node, target.property, target.object, node.operator === '=' ? node.right : null);
+          }
           fileSlotWrite(target, node.right, frame);
         } else recordPatternAlias(target, node.right, null, true, node.operator === '=');
         break;
@@ -5854,12 +5973,20 @@ export function escapedCtorReferencesReducer({
         break;
       }
       case 'UnaryExpression':
-        if (node.operator === 'delete') fileSlotWrite(node.argument, null, frame);
+        if (node.operator === 'delete') {
+          const member = unwrapRuntimeExpr(node.argument);
+          if (isMemberAccessNode(member) && member.computed) {
+            recordIteratorStore(node, member.property, member.object, null);
+          }
+          fileSlotWrite(node.argument, null, frame);
+        }
         break;
+      case 'SpreadElement': census.arrayIteration = true; break;
       // a for-of HEAD binds against the ELEMENT the iterated literal spells: its
       // declarator carries no init, so the declarator case above records nothing for it, and an
       // escape reaching the binding would stop at a name this graph never heard of
       case 'ForOfStatement': {
+        census.arrayIteration = true;
         const declaration = node.left.type === 'VariableDeclaration' ? node.left.declarations[0] : null;
         const head = unwrapRuntimeExpr(declaration?.id ?? node.left);
         const scopes = [...frame?.scopes ?? [], node];
@@ -6135,8 +6262,9 @@ export function escapedCtorReferencesReducer({
         if (builtin) {
           // Presence still identifies a builtin when a spread hides its arguments.
           builtinCallees.set(node, pairing.argsUnknown ? null : { ...builtin, args: pairing.args });
-          if (isBuiltinMutator(builtin) && pairing.callee !== peelToBareExpr(node.callee)) {
-            pairing.resolvedMutator = pairing.argsUnknown ? indexedApplyMutator(builtin, node, pairing) : builtin;
+          if (isBuiltinMutator(builtin) && (pairing.callee !== peelToBareExpr(node.callee)
+            || pairing.args.some(arg => arg?.type === 'SpreadElement') && pureEntryOf(spelled))) {
+            pairing.resolvedMutator = pairing.argsUnknown ? indexedApplyMutator(builtin, pairing) : builtin;
           }
           if (builtin.namespace === 'Reflect' && builtin.method === 'set'
             || builtin.namespace === 'Object' && builtin.method === 'assign') {
@@ -6271,6 +6399,51 @@ export function escapedCtorReferencesReducer({
     }
   }
 
+  // For a closed forwarder the presence of Reflect.set's receiver is known at
+  // each actual call. An explicit undefined is a fourth argument; an empty rest is not.
+  function recordRestSetCall(node, store) {
+    const [target, key, value, spread] = store.args;
+    if (store.args.length !== 4 || target?.type !== 'Identifier' || !performsNothing(key)
+      || !performsNothing(value) && !FN_NODE_TYPES.has(value?.type)) return;
+    let rest = unwrapRuntimeExpr(spread.argument);
+    if (rest?.type === 'ArrayExpression' && rest.elements.length === 1 && rest.elements[0]?.type === 'SpreadElement') {
+      rest = unwrapRuntimeExpr(rest.elements[0].argument);
+    }
+    const fn = referenceScopes.get(node)?.findLast(scope => FUNCTION_LIKE_NODE_TYPES.has(scope.type));
+    const body = fn?.body;
+    if (!body || fn.generator || rest?.type !== 'Identifier' || body !== node
+      && (body.body?.length !== 1 || (body.body[0].expression ?? body.body[0].argument) !== node)) return;
+    const params = dropLeadingThisParam(fn.params);
+    const tail = params.at(-1);
+    const index = params.findIndex(param => param.type === 'Identifier' && param.name === target.name);
+    if (index === -1 || params.slice(0, -1).some(param => param.type !== 'Identifier')
+      || tail?.type !== 'RestElement' || tail.argument.name !== rest.name
+      || !ordinaryArrayIteration(programNode, false)) return;
+    const scope = sharedCallableScope();
+    const sites = scope.parameterCallSites.get(fn) ?? [];
+    let complete = closedParameterHosts.has(fn);
+    if (!sites.length && fn.id) {
+      complete = !exportedCallableNames.has(fn.id.name) && !programExposesDeclaration(programNode, scope.sourcePath(fn))
+        && !readsThrough.has(fn.id.name) && !bareReadRefs.has('eval');
+      for (const reference of bareReadRefs.get(fn.id.name) ?? []) {
+        const call = scope.sourcePath(reference)?.parentPath?.node;
+        if (callCallees.get(call) === fn) sites.push({ call, pairing: censusCallPairing(call) });
+        else complete = false;
+      }
+    }
+    for (const { pairing, call } of sites) {
+      const actual = !pairing.argsUnknown && positionalElements(pairing.args, invokerIsMutated);
+      if (!actual?.[index]) {
+        complete = false;
+        continue;
+      }
+      const args = [actual[index], key, value, ...actual.slice(params.length - 1, params.length)];
+      pairing.resolvedMutator = { namespace: store.namespace, method: store.method, args, possible: true };
+      rememberPairing(call, pairing);
+    }
+    if (complete && sites.length) censusCallPairing(node).resolvedMutator = { ...store, args: [] };
+  }
+
   // Explicit property stores feed the same graph as assignment, filed with the record's other writes
   // before anyone reads it (`finalize`). Merely passing a constructor to a builtin still creates no
   // namespace obligation.
@@ -6278,6 +6451,7 @@ export function escapedCtorReferencesReducer({
     for (const node of callNodes) {
       const disposition = callDisposition(node, resolvedCallees);
       const store = disposition.decided && disposition.builtin && builtinCallees.get(node);
+      if (census.arrayIteration) recordMutatorIteratorStore(node, store);
       if (!store?.namespace) {
         if (disposition.callee) continue;
         recordHopInvocation(node, (receiver, args, method) => {
@@ -6291,6 +6465,9 @@ export function escapedCtorReferencesReducer({
           for (const value of values) fileSlotWrite(receiver, value, { scopes: referenceScopes.get(node) }, null);
         });
         continue;
+      }
+      if (store.namespace === 'Reflect' && store.method === 'set' && store.args[3]?.type === 'SpreadElement') {
+        recordRestSetCall(node, store);
       }
       const entries = mutatorInstalledValues(store.namespace, store.method, store.args, { accessors: true });
       if (borrowedCalls && store.namespace === 'Object' && store.method === 'defineProperty') disposition.definedProperties = entries;
@@ -6394,7 +6571,9 @@ export function escapedCtorReferencesReducer({
           }
           const replacements = callableScope.replaceableMethods.get(member);
           const array = held.owner.type === 'ArrayExpression';
-          const fixed = array && arrayWriterAtCall(held.owner, member, node, callableScope, programNode);
+          const statement = array && callableScope.sourcePath(node)?.parentPath;
+          const fixed = statement?.node?.expression === node
+            && storedArraySlotAt(held.owner, member.object, canonicalArrayIndex(memberKeyName(member)), statement, programNode);
           const methods = fixed || [...array ? held.owner.elements : containerSlotValues(held.owner, key), ...replacements ?? []];
           const borrowed = borrowedWriterSlots?.get(held.owner)?.get(key);
           if (borrowed && (writesPastCeiling(borrowed.calls) || !noReassignmentReachesUsage({
@@ -7194,6 +7373,12 @@ export function escapedCtorReferencesReducer({
       const resolvedCallees = ensureCallees();
       discardIgnoredSetterWrites(callableScope);
       fileExplicitStoreWrites(resolvedCallees);
+      // Resolve computed names once imports and lexical bindings are known and iteration actually occurs.
+      if (census.arrayIteration && iteratorStores) {
+        const stores = iteratorStores.filter(({ key }) => iteratorReference(key) || key.type === 'Identifier' && aliasInit.has(key.name)
+          && readValues(aliasInit, key, new Set(), ALIAS_CHAIN_DEPTH).some(iteratorReference));
+        if (stores.length) census.arrayIteratorStores = stores.sort((a, b) => a.site.start - b.site.start);
+      }
       keptArguments = disposeArguments({ callableScope, resolvedCallees });
       drawAliasClasses(written, aliasInit);
       // the graph is whole from here - the parameter pairings joined it above - so a realm question keeps
@@ -7749,34 +7934,72 @@ function heldOwner(value, scopeFacts) {
 
 // Read a closed literal's slot backwards through straight-line indexed stores and reverse().
 // Any intervening operation that could have exposed or resized the array ends the exact proof.
-function arrayWriterAtCall(array, member, call, scope, program) {
-  if (member.object.type !== 'Identifier') return null;
-  let index = canonicalArrayIndex(memberKeyName(member));
-  if (index === null || index >= array.elements.length || array.elements.some(value => value?.type === 'SpreadElement')) return null;
-  const statement = scope.sourcePath(call)?.parentPath;
-  const body = statementListOf(statement?.parentPath?.node);
-  if (statement?.node.expression !== call || !body) return null;
-  let selected;
+function storedArraySlotAt(array, receiver, index, statement, program) {
+  if (receiver.type !== 'Identifier' || index === null || index >= array.elements.length) return null;
+  const { elements } = array;
+  const body = statementListOf(statement.parentPath?.node);
+  if (!body || elements.some(value => value?.type === 'SpreadElement')) return null;
+  const selected = new Map();
+  let reversed = false;
   const start = childSpanOwnerIndex(body, statement.node);
   for (let at = start - 1; at >= 0 && start - at <= ALIAS_CHAIN_DEPTH; at--) {
     const item = body[at];
     if (item.type === 'EmptyStatement' || item.type === 'FunctionDeclaration') continue;
-    if (item.type === 'VariableDeclaration' && item.declarations.at(-1)?.init === array) return [selected ?? array.elements[index]];
-    const { expression } = item;
-    const access = expression?.operator === '=' ? expression.left : expression?.callee;
-    if (!isMemberAccessNode(access) || access.object.name !== member.object.name) return null;
+    if (item.type === 'VariableDeclaration' && unwrapRuntimeExpr(item.declarations.at(-1)?.init) === array) {
+      if (index !== undefined) return [selected.get(index) ?? elements[reversed ? elements.length - 1 - index : index]];
+      const result = reversed ? elements.toReversed() : elements.slice();
+      for (const [slot, value] of selected) result[slot] = value;
+      return result;
+    }
+    const expression = unwrapRuntimeExpr(item.expression);
+    const access = unwrapRuntimeExpr(expression?.operator === '=' ? expression.left : expression?.callee);
+    if (!isMemberAccessNode(access) || unwrapRuntimeExpr(access.object)?.name !== receiver.name) return null;
     const key = memberKeyName(access);
     if (expression.type === 'AssignmentExpression') {
       const slot = canonicalArrayIndex(key);
-      if (slot === null || !array.elements[slot] || !FUNCTION_LIKE_NODE_TYPES.has(expression.right.type)
-        && expression.right.type !== 'Identifier') return null;
-      if (slot === index) selected ??= expression.right;
+      const value = unwrapRuntimeExpr(expression.right);
+      if (slot === null || !elements[slot] || !(FN_NODE_TYPES.has(value.type) || value.type === 'Identifier'
+        || value.type === 'ObjectExpression' && !value.properties.length)) return null;
+      const atRead = reversed ? elements.length - 1 - slot : slot;
+      if (!selected.has(atRead)) selected.set(atRead, expression.right);
     } else if (isCallShape(expression) && key === 'reverse' && !expression.arguments.length
       && !RECORDED_MUTATION_ROOTS.get(program)?.names.has('Array.prototype')) {
-      index = array.elements.length - 1 - index;
+      reversed = !reversed;
     } else return null;
   }
   return null;
+}
+
+// A straight-line break bounds the observed prefix. A saved array can have an
+// indexed store or reverse between its declaration and its first iteration.
+function mutationLoopElements(loop, ctx) {
+  const { node } = loop;
+  const source = peelToBareExpr(node.right);
+  const local = { ...ctx, path: loop, scope: loop.scope };
+  const array = followConstLiteralAlias(source, local);
+  const elements = arrayLiteralIterableElements(array);
+  if (!elements) return null;
+  const body = statementListOf(node.body) ?? [node.body];
+  const stop = body.findIndex(statement => statement.type !== 'ExpressionStatement' && statement.type !== 'EmptyStatement');
+  const firstOnly = body[stop]?.type === 'BreakStatement' && !body[stop].label;
+  const iterator = visibleIteratorOperands(source, array, local);
+  if (iterator && !iterator.complete) return { unknownElements: true };
+  if (iterator?.alternatives.length) {
+    const choices = iterator.definite ? [] : elements.slice();
+    for (const yielded of iterator.alternatives) choices.push(...firstOnly ? yielded.slice(0, 1) : yielded);
+    return choices;
+  }
+  if (source.type === 'Identifier') {
+    const known = storedArraySlotAt(array, source, firstOnly ? 0 : undefined, loop, ctx.programNode);
+    if (known && firstOnly) return known;
+    const options = { loop: firstOnly ? null : node };
+    function operandContext(value) { return movedOperandContext(local, value); }
+    const { operands, changed, open, loopWrite } = storedArrayOperands(source, array, elements, local, operandContext, options);
+    if (known && !loopWrite) return known;
+    if (open) return { unknownElements: true };
+    if (changed) return operands;
+  }
+  return firstOnly && (array === source || literalIsFreshAtRead(source, array, local)) ? elements.slice(0, 1) : elements;
 }
 
 function inertStatement(item) {
@@ -7836,16 +8059,22 @@ function literalGuardSkips(path, valueOf = guardLiteralValue, stop = null) {
 }
 
 // One straight-line method that stores a data value on its dynamic receiver.
-function literalMethodStore(fn) {
+function literalMethodStores(fn, getter = false) {
   if (!FUNCTION_LIKE_NODE_TYPES.has(fn?.type) || fn.params.length) return null;
   const body = fn.body?.body;
   const tail = body?.[1];
-  const store = (body?.length === 1 || body?.length === 2 && tail.type === 'ReturnStatement'
-    && (!tail.argument || isQuietLiteralOperand(tail.argument))) && body[0].expression;
-  const target = store?.type === 'AssignmentExpression' && store.operator === '=' && unwrapRuntimeExpr(store.left);
-  const key = isMemberAccessNode(target) && target.object.type === 'ThisExpression' ? memberKeyName(target) : null;
-  return key !== null && key !== '__proto__' && (PRIMITIVE_LITERAL_TYPES.has(store.right.type) || FN_NODE_TYPES.has(store.right.type))
-    ? { key, value: store.right } : null;
+  const exact = body?.length === 1 || body?.length === 2 && tail.type === 'ReturnStatement'
+    && (!tail.argument || isQuietLiteralOperand(tail.argument));
+  let stores;
+  if (exact || getter) for (const statement of body ?? []) {
+    const store = statement.expression;
+    const target = store?.type === 'AssignmentExpression' && store.operator === '=' && unwrapRuntimeExpr(store.left);
+    const key = isMemberAccessNode(target) && target.object.type === 'ThisExpression' ? memberKeyName(target) : null;
+    if (key !== null && key !== '__proto__' && (PRIMITIVE_LITERAL_TYPES.has(store.right.type) || FN_NODE_TYPES.has(store.right.type))) {
+      (stores ??= []).push({ key, value: store.right, exact });
+    }
+  }
+  return stores;
 }
 
 // Collect the slots a literal's invoked methods can change through this. An opaque method can
@@ -7884,33 +8113,38 @@ function literalMethodWrites(container, scopeFacts) {
           values.push(...returned);
         }
       } else if (FUNCTION_LIKE_NODE_TYPES.has(value.type)) {
-        const store = literalMethodStore(value);
-        if (!store) return true;
-        const { key } = store;
-        if (!(plain ??= !literalHasUnnameableSlot(container))) {
-          const slot = objectLiteralSlotMember(container, key, null, scopeFacts.literalSlotMembers);
-          if (!slot || slot.kind === 'get' || slot.kind === 'set') return true;
-        }
-        // A single straight-line installer selected before this call supplies its actual replacement.
-        // Several installers, an accessor, or an unreadable call key leave the original method possible.
-        const change = writes.get(key);
-        if (change) {
-          change.calls = null;
-          change.values.push(store.value);
-        } else {
-          const fixed = unique && !value.generator && !getter;
-          let calls = Array.isArray(uses) && key !== sourceKey && (fixed || getter)
-            && objectLiteralSlotMember(container, sourceKey, null, scopeFacts.literalSlotMembers) === prop && uses;
-          // If the first Get dominates every other Get, checking its order also covers those later sites.
-          if (getter && calls?.length > 1) {
-            const first = [calls[0]];
-            calls = calls.every(site => site === first[0] || reassignmentDominatesUsage({
-              reassignmentNodes: first,
-              usagePath: scopeFacts.sourcePath(site),
-              beforeNode: site,
-            })) ? first : calls;
+        const stores = literalMethodStores(value, getter);
+        if (!stores) return true;
+        for (const { key, value: installed, exact } of stores) {
+          if (!exact) writes.set(null, true);
+          if (!(plain ??= !literalHasUnnameableSlot(container))) {
+            const slot = objectLiteralSlotMember(container, key, null, scopeFacts.literalSlotMembers);
+            if (!slot || slot.kind === 'get' || slot.kind === 'set') {
+              writes.set(null, true);
+              continue;
+            }
           }
-          writes.set(key, { calls, fixed, values: [store.value], sourceKey });
+          // A single straight-line installer selected before this call supplies its actual replacement.
+          // Several installers, an accessor, or an unreadable call key leave the original method possible.
+          const change = writes.get(key);
+          if (change) {
+            if (!getter || sourceKey !== change.sourceKey) change.calls = null;
+            change.values.push(installed);
+          } else {
+            const fixed = unique && !value.generator && !getter;
+            let calls = Array.isArray(uses) && key !== sourceKey && (fixed || getter)
+            && objectLiteralSlotMember(container, sourceKey, null, scopeFacts.literalSlotMembers) === prop && uses;
+            // If the first Get dominates every other Get, checking its order also covers those later sites.
+            if (getter && calls?.length > 1) {
+              const first = [calls[0]];
+              calls = calls.every(site => site === first[0] || reassignmentDominatesUsage({
+                reassignmentNodes: first,
+                usagePath: scopeFacts.sourcePath(site),
+                beforeNode: site,
+              })) ? first : calls;
+            }
+            writes.set(key, { calls, fixed, values: [installed], sourceKey });
+          }
         }
       } else if (value.type !== 'ObjectExpression' && value.type !== 'ArrayExpression') return true;
       return false;
@@ -7955,7 +8189,8 @@ function ownerCallSlot(container, member, scopeFacts, chain, depth = 0) {
       // A getter Get can rule out a replacement before the method is selected, including inside a single call.
       const owner = !change.fixed && findNearestVarScopeOwner(scopeFacts.sourcePath(container));
       const bindingScopeNode = owner?.node ?? rootProgramOf(path);
-      original = noReassignmentReachesUsage({ reassignmentNodes: change.calls, usagePath: path, bindingScopeNode });
+      original = noReassignmentReachesUsage({ reassignmentNodes: change.calls, usagePath: path, bindingScopeNode })
+        || !change.fixed && change.calls.every(site => scopeFacts.getterWaitsForResume(site, path));
     }
     if (!original || opaque) {
       scopeFacts.replaceableMethods.set(member, !original && change?.values || []);
@@ -8772,6 +9007,7 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
   const rawUnrootedKeys = new Set();
   const fieldMemberWrites = new Map();
   let nextReceivers;
+  let hasForOf = false;
   // receivers of an in-place array mutator: these REPOSITION existing indices, so the literal's
   // element list stops describing what a slot holds. `push` only appends and the `to*` / `with`
   // family returns copies, so neither disturbs an existing index
@@ -9647,6 +9883,7 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
         }
         break;
       case 'ForOfStatement':
+        hasForOf = true;
         recordForOfIterable(node);
         recordForXHead(node);
         break;
@@ -10253,12 +10490,12 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
         const key = store?.namespace === 'Reflect' && store.method === 'set' && unwrapRuntimeExpr(store.args[1])?.value;
         (openKeys ??= new Set()).add(typeof key === 'string' && key !== '__proto__' ? key : null);
       }
-      if (spreadReceivers && store?.namespace === 'Reflect' && store.method === 'deleteProperty'
+      if ((spreadReceivers || hasForOf) && store?.namespace === 'Reflect' && store.method === 'deleteProperty'
         && CENSUS_KEY_NAMES.get(programNode)?.(store.args[1])?.includes('next') !== false) (nextReceivers ??= new Set()).add(store.args[0]);
       const writes = store && explicitStoreWrites(store);
       if (writes?.entries.length) recordParameterStore(writes.target, scopes, node);
       if (writes) for (const { key } of writes.entries) {
-        if (spreadReceivers && key === 'next') (nextReceivers ??= new Set()).add(writes.target);
+        if ((spreadReceivers || hasForOf) && key === 'next') (nextReceivers ??= new Set()).add(writes.target);
         // A closed caller can pass the realm itself to a setter. The parameter's
         // property write has the same candidate and slot as its assignment spelling.
         if (writes.target.type === 'Identifier'
@@ -10648,15 +10885,17 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
       }
       return false;
     }
-    function finishSpreadReceivers() {
+    function finishIteratorWrites() {
       const nextWritten = nextReceivers && writesIteratorPrototype();
+      if (nextWritten) mutationRoots.arrayIteratorNextWritten = true;
+      if (!spreadReceivers) return;
       if (nextWritten || otherWriteKeys.has(Symbol.iterator)) mutationRoots.arrayIterationWritten = true;
       if (mutationRoots.arrayIterationWritten || otherWriteKeys.has(null) || rawUnrootedKeys.has('*')) {
         mutationRoots.openKeys = (openKeys ??= new Set()).add('Symbol.iterator');
       }
       delete mutationRoots.spreadCallers;
     }
-    if (spreadReceivers) finishSpreadReceivers();
+    if (spreadReceivers || hasForOf && nextReceivers) finishIteratorWrites();
     if (otherWrites.size) containerSlotIndex.otherSlotWritten = (read, keys, usagePath, adapter) => {
       if (!otherWriteKeys.has(keys.at(-1)) && !otherWriteKeys.has(null)) return false;
       const binding = adapter.getBinding({ scope: usagePath.scope, name: read.name, path: usagePath, read });
@@ -11195,21 +11434,17 @@ function mutationCallArguments(node, ctx = null) {
   } : {});
 }
 
-// A lowered Reflect.set(...args) is set.apply(Reflect, args). Only the ordinary
-// function invoker takes its array-like from the second slot.
-function indexedApplyMutator(builtin, node, pairing) {
-  const member = peelToBareExpr(node.callee);
-  const [, list] = node.arguments;
-  if (builtin.namespace !== 'Reflect' || builtin.method !== 'set' || list?.type !== 'Identifier'
-    || node.arguments[0]?.type === 'SpreadElement' || !isMemberAccessNode(member) || memberKeyName(member) !== 'apply'
-    || pairing.callee !== peelToBareExpr(member.object)) return null;
-  return { ...builtin, args: [{ type: 'SpreadElement', argument: list, arrayLike: true }] };
+// Both apply invokers read their argument list by index, regardless of its iterator.
+function indexedApplyMutator(builtin, pairing) {
+  const list = pairing.arrayLike;
+  return list?.type === 'Identifier' && (builtin.method === 'set' || builtin.method === 'assign')
+    ? { ...builtin, args: [{ type: 'SpreadElement', argument: list, arrayLike: true }] } : null;
 }
 
 // The iterator protocol calls the generator without arguments. Keep the yield operands
 // at their own paths, including a delegate's literal elements and reads of generator defaults.
-function iteratorOperands(write, program) {
-  const fn = unwrapRuntimeExpr(write.right);
+function iteratorOperands(value, program) {
+  const fn = unwrapRuntimeExpr(value);
   if (!FN_NODE_TYPES.has(fn?.type) || fn.async) return null;
   if (!fn.generator) {
     const call = unwrapRuntimeExpr(singleReturnBodyExpression(fn.body));
@@ -11230,6 +11465,88 @@ function iteratorOperands(write, program) {
     }
   }
   return values;
+}
+
+// A second pass may see either the individual symbol or the entire Symbol namespace.
+function pureIteratorKey(key, entryOf) {
+  if (key?.type === 'Identifier') return entryOf(key) === 'symbol/iterator';
+  return isMemberAccessNode(key) && memberKeyName(key) === 'iterator' && key.object.type === 'Identifier'
+    && entryToGlobalHint(entryOf(key.object)) === 'Symbol';
+}
+
+// Select the iterator installed before this use. A conditional store keeps the
+// ordinary array as another possible source. Indexed apply never asks this question.
+function visibleIteratorOperands(source, array, ctx) {
+  const { programNode, path, adapter } = ctx;
+  const census = ESCAPE_CENSUS.get(programNode);
+  const stores = census?.arrayIteratorStores;
+  if (RECORDED_MUTATION_ROOTS.get(programNode)?.arrayIteratorNextWritten) return { alternatives: [], complete: false };
+  if (!stores) return null;
+  const aliases = CTOR_ALIAS_INITS.get(programNode);
+  const { pureEntryOf } = ALIAS_SCOPE_FACTS.get(aliases);
+  const alternatives = [];
+  let definite = false;
+  let matched = false;
+  let unknown = false;
+  let unordered = false;
+  let ownCandidate = false;
+  let ownInstalled = false;
+  const reader = findNearestVarScopeOwner(path)?.node;
+  function restoresOriginal(value, local) {
+    const saved = value.type === 'Identifier' && bindingDeclarator(value.name, local);
+    const read = unwrapRuntimeExpr(saved?.init);
+    const original = isMemberAccessNode(read) && read.computed
+      && computedKeyWellKnownSymbolName({ keyNode: read.property, path: local.path, scope: local.scope, adapter }) === 'iterator'
+      ? read.object : isCallShape(read) && read.callee.type === 'Identifier'
+        && pureEntryOf(read.callee) === 'get-iterator-method' && read.arguments[0];
+    return original && mayBeArrayPrototype(programNode, aliases, original, true)
+      && stores.every(({ site }) => provablyPrecedes(read, site));
+  }
+  for (const { site: write, key: symbol, receiver: target, value } of stores) {
+    if (!target) continue;
+    const receiver = unwrapRuntimeExpr(target);
+    const owner = mutatorOperandPath(path, receiver);
+    if (computedKeyWellKnownSymbolName({ keyNode: symbol, path: owner, scope: owner.scope, adapter }) !== 'iterator'
+      && !pureIteratorKey(symbol, pureEntryOf) && !(symbol.type === 'Identifier' && aliases.has(symbol.name)
+        && readValues(aliases, symbol, new Set(), ALIAS_CHAIN_DEPTH).some(alias => pureIteratorKey(alias, pureEntryOf)))) continue;
+    const local = { ...ctx, scope: owner.scope, path: owner };
+    const literal = followConstLiteralAlias(receiver, local);
+    const own = literal === array;
+    const relevant = own || mayBeArrayPrototype(programNode, aliases, receiver);
+    matched ||= relevant;
+    if (noReassignmentReachesUsage({ reassignmentNodes: [write], usagePath: path, bindingScopeNode: programNode, usageNode: source })) {
+      continue;
+    }
+    if (!own && ownInstalled && relevant) continue;
+    if (!relevant && (literal.type === 'ArrayExpression' || literal.type === 'ObjectExpression')) continue;
+    if (!relevant || findNearestVarScopeOwner(owner)?.node !== reader) unordered = true;
+    if (!value) {
+      unknown = true;
+      matched = true;
+      definite = false;
+      if (own) ownInstalled = false;
+      continue;
+    }
+    const dominates = !unordered && (own || mayBeArrayPrototype(programNode, aliases, receiver, true))
+      && reassignmentDominatesUsage({ reassignmentNodes: [write], usagePath: path, beforeNode: source, adapter });
+    if (dominates) {
+      // A prototype store cannot replace an array's own iterator.
+      if (own || !ownCandidate) {
+        alternatives.length = 0;
+        unknown = false;
+      }
+      if (own) ownInstalled = true;
+      definite = true;
+    }
+    ownCandidate ||= own;
+    const yielded = iteratorOperands(value, programNode);
+    if (yielded) alternatives.push(yielded);
+    else {
+      definite = false;
+      if (!restoresOriginal(value, local)) unknown = true;
+    }
+  }
+  return matched ? { alternatives, definite: definite && !unordered && !unknown, complete: !unknown } : null;
 }
 
 function usesNativeArrayMethod(program, key) {
@@ -11279,9 +11596,114 @@ function readsOnlyArrayLength(call, argument, ctx) {
   return read && call.node.arguments[read.paramIndex] === argument && memberReadKeyName(read.member) === 'length';
 }
 
-function expandMutatorArguments(args, operandContext, uncertain, method) {
+// A second pass sees the same mutator called through its imported instance selector.
+function arraySelectorArguments(call, receiver, ctx) {
+  if (!isCallShape(call?.node)) return null;
+  const pairing = censusCallPairing(call.node);
+  if (pairing.thisArg !== receiver) return null;
+  const callee = unwrapRuntimeExpr(pairing.callee);
+  const selector = callee?.operator === '||' && callee.right.value === 0 ? unwrapRuntimeExpr(callee.left) : callee;
+  const entry = isCallShape(selector) && selector.callee.type === 'Identifier'
+    && ALIAS_SCOPE_FACTS.get(CTOR_ALIAS_INITS.get(ctx.programNode))?.pureEntryOf(selector.callee);
+  return entry && entry.includes('instance/') && ARRAY_REPOSITIONING_METHODS.has(kebabToCamel(entry.split('/').at(-1)))
+    ? pairing.args : null;
+}
+
+function appendArrayParameterUses(call, ref, ctx, positions, followed) {
+  if (!isCallShape(call?.node) || literalGuardSkips(call)) return;
+  const fn = CALL_CALLEES.get(ctx.programNode)?.get(call.node);
+  const index = call.node.arguments.indexOf(ref);
+  const param = fn && dropLeadingThisParam(fn.params)[index];
+  if (param?.type !== 'Identifier' || fn.generator || followed.has(param) || writesPastCeiling(positions)) return;
+  followed.add(param);
+  const body = mutatorOperandPath(ctx.path, fn.body);
+  const uses = ctx.adapter.collectBindingReferences?.(body, param.name, { closed: true });
+  if (uses && !writesPastCeiling(uses)) positions.push(...uses);
+}
+
+// A changed list can supply values from indexed writes, mutating methods or a closed local caller.
+function storedArrayOperands(source, array, elements, ctx, operandContext, { method, start = 0, arrayLike, loop } = {}) {
+  const { positions } = storedOperandReferences(source, array, ctx, true);
+  const operands = new Set(elements);
+  const followed = new Set();
+  let changed = !positions;
+  let open = !positions;
+  let keyChanged = false;
+  let loopWrite = false;
+  function addOperands(items) {
+    let spread = false;
+    for (const item of items) {
+      if (item.type !== 'SpreadElement') operands.add(item);
+      else {
+        spread = true;
+        const spreadArray = followConstLiteralAlias(item.argument, operandContext(item.argument));
+        arrayLiteralIterableElements(spreadArray)?.forEach(value => operands.add(value));
+      }
+    }
+    return spread;
+  }
+  for (const ref of positions ?? []) {
+    const inBody = loop && nodeRangeContains(loop.body, ref.node);
+    if (ref.node === source || valueIsDroppedAt(ref) || literalGuardSkips(ref)
+      || !inBody && provablyPrecedes(source, ref.node) && noReassignmentReachesUsage({
+        reassignmentNodes: [ref.node],
+        usagePath: ctx.path,
+        usageNode: source,
+        bindingScopeNode: ctx.programNode,
+      })) continue;
+    const member = peelTransparentExprAncestorPath(ref)?.parentPath;
+    if (member?.node.type === 'SpreadElement' || readsOnlyArrayLength(member, ref.node, ctx)) continue;
+    const selected = arraySelectorArguments(member, ref.node, ctx);
+    if (selected) {
+      open = addOperands(selected) || open;
+      changed = keyChanged = true;
+      loopWrite ||= !!inBody;
+      continue;
+    }
+    const use = member?.parentPath?.node;
+    if (isMemberAccessNode(member?.node) && unwrapRuntimeExpr(member.node.object) === ref.node) {
+      const key = staticMemberKeyName(member.node) ?? member.node.property?.value ?? null;
+      const index = canonicalArrayIndex(key);
+      const indexed = index !== null && index < 0xFFFFFFFF;
+      const written = isMemberMutationContext(member.node, use, member.parentPath?.parentPath?.node);
+      if (!written && (key === 'length' || indexed)) continue;
+      if (use?.type === 'AssignmentExpression' && use.left === member.node) {
+        if (member.node.computed && computedKeyWellKnownSymbolName({
+          keyNode: member.node.property,
+          path: member,
+          scope: member.scope,
+          adapter: ctx.adapter,
+        }) === 'iterator') {
+          if (arrayLike) continue;
+          keyChanged = true;
+          const yielded = iteratorOperands(use.right, ctx.programNode);
+          if (!yielded) open = true;
+          else yielded.forEach(value => operands.add(value));
+        } else {
+          if (key !== null && key !== 'length' && !indexed) continue;
+          // An isolated value replacement keeps the slots in place. Another edit can still move this value.
+          operands.add(use.right);
+          if (method === 'set' && indexed && start + index === 2 && index < elements.length) continue;
+          if (key === null || key === 'length' || start + index === 1) keyChanged = true;
+        }
+      } else if (isCallShape(use) && use.callee === member.node) {
+        keyChanged = true;
+        open = addOperands(use.arguments) || open;
+      } else open = true;
+    } else {
+      appendArrayParameterUses(member, ref.node, ctx, positions, followed);
+      open = true;
+    }
+    changed = true;
+    loopWrite ||= !!inBody;
+  }
+  return { operands, changed, open, keyChanged, loopWrite };
+}
+
+function expandMutatorArguments(args, operandContext, uncertain, method, iterators) {
   const values = [];
   let optional;
+  const choices = [];
   const uncertainSpreads = [];
   const observedWidth = method === 'set' ? 4 : method === 'assign' ? 1 : 3;
   let openTargets;
@@ -11291,75 +11713,19 @@ function expandMutatorArguments(args, operandContext, uncertain, method) {
   // copy sources without reconstructing positions, mutation order or array lengths.
   function appendStoredArray(source, array, elements, ctx, arrayLike, separateReceiver) {
     const start = values.length;
-    const { positions } = storedOperandReferences(source, array, ctx, true);
-    const operands = new Set(elements);
-    let changed = !positions;
-    let open = !positions;
-    let keyChanged = false;
-    for (const ref of positions ?? []) {
-      if (ref.node === source || valueIsDroppedAt(ref)) continue;
-      const member = peelTransparentExprAncestorPath(ref)?.parentPath;
-      if (member?.node.type === 'SpreadElement' || readsOnlyArrayLength(member, ref.node, ctx)) continue;
-      const use = member?.parentPath?.node;
-      if (isMemberAccessNode(member?.node) && unwrapRuntimeExpr(member.node.object) === ref.node) {
-        const key = staticMemberKeyName(member.node) ?? member.node.property?.value ?? null;
-        const index = canonicalArrayIndex(key);
-        const indexed = index !== null && index < 0xFFFFFFFF;
-        const written = isMemberMutationContext(member.node, use, member.parentPath?.parentPath?.node);
-        if (!written && (key === 'length' || indexed)) continue;
-        if (use?.type === 'AssignmentExpression' && use.left === member.node) {
-          if (member.node.computed && computedKeyWellKnownSymbolName({
-            keyNode: member.node.property,
-            path: member,
-            scope: member.scope,
-            adapter: ctx.adapter,
-          }) === 'iterator') {
-            if (arrayLike) continue;
-            keyChanged = true;
-            const yielded = iteratorOperands(use, ctx.programNode);
-            if (!yielded) open = true;
-            else yielded.forEach(value => operands.add(value));
-          } else {
-            if (key !== null && key !== 'length' && !indexed) continue;
-            // An isolated value replacement keeps the slots in place. Another edit can still move this value.
-            operands.add(use.right);
-            if (method === 'set' && indexed && start + index === 2 && index < elements.length) continue;
-            if (key === null || key === 'length' || start + index === 1) keyChanged = true;
-          }
-        } else if (isCallShape(use) && use.callee === member.node) {
-          keyChanged = true;
-          for (const value of use.arguments) {
-            if (value.type !== 'SpreadElement') operands.add(value);
-            else {
-              arrayLiteralIterableElements(followConstLiteralAlias(value.argument, operandContext(value.argument)))
-                ?.forEach(item => operands.add(item));
-              open = true;
-            }
-          }
-        } else open = true;
-      } else open = true;
-      changed = true;
-    }
-    if (!changed) {
-      values.push(...elements);
-      return;
-    }
+    const options = { method, start, arrayLike };
+    const { operands, changed, open, keyChanged } = storedArrayOperands(source, array, elements, ctx, operandContext, options);
+    values.push(...elements);
+    if (!changed) return;
     if (open) for (let i = 0; i < Math.max(0, 4 - start); i++) operands.add(receiverSlotRead(source, String(i)));
     if (start <= 1 && (keyChanged || open)) openKey = true;
     openTargets ??= new Set();
-    if (method === 'assign') {
-      copySources ??= new Set();
-      if (start) openTargets.add(values[0]);
-      for (const value of operands) {
-        if (!start) openTargets.add(value);
-        copySources.add(value);
-      }
-    } else {
-      if (start < 4) for (const value of operands) openTargets.add(value);
-      if (start) openTargets.add(values[0]);
+    if (start) openTargets.add(values[0]);
+    for (const value of operands) {
+      if (method === 'assign') (copySources ??= new Set()).add(value);
+      if (start < (method === 'assign' ? 1 : 4)) openTargets.add(value);
     }
     if (separateReceiver) uncertain.add(values[0]);
-    values.push(...elements);
     uncertainSpreads.push([start, elements.length]);
   }
   for (const arg of args) {
@@ -11370,6 +11736,17 @@ function expandMutatorArguments(args, operandContext, uncertain, method) {
       const array = followConstLiteralAlias(source, ctx);
       const elements = array?.type === 'ArrayExpression' && positionalElements(array.elements);
       const separateReceiver = method === 'set' && values.length === 3 && !arg.arrayLike;
+      const iterator = elements && !arg.arrayLike ? visibleIteratorOperands(source, array, ctx) : null;
+      if (iterator) iterators.set(arg, iterator.complete);
+      if (iterator?.definite && iterator.alternatives.length === 1) {
+        values.push(...iterator.alternatives[0]);
+        continue;
+      }
+      if (iterator?.alternatives.length) choices.push({
+        start: values.length,
+        end: values.length + elements.length,
+        variants: iterator.alternatives,
+      });
       if (!elements) {
         const receivers = spreadReceiverVariants(method, source, values, uncertain, optional, ctx.programNode);
         if (!receivers) break;
@@ -11386,8 +11763,9 @@ function expandMutatorArguments(args, operandContext, uncertain, method) {
     }
   }
   const lists = [values];
-  if (optional) for (const list of optional.variants) {
-    lists.push([...values.slice(0, optional.start), ...list, ...values.slice(optional.end)]);
+  if (optional) choices.push(optional);
+  for (const { start, end, variants } of choices) for (const list of variants) {
+    lists.push([...values.slice(0, start), ...list, ...values.slice(end)]);
   }
   // A spread can end before a following explicit operand. Keep the suffix in its original order.
   for (const [start, length] of uncertainSpreads.toReversed()) {
@@ -11422,23 +11800,32 @@ function mutatorOperandPath(path, value) {
   return read === path ? path : pathOfNode(read, value) ?? read;
 }
 
+function movedOperandContext(ctx, value, bound = false) {
+  const path = (bound || value && (value.start < ctx.path.node.start || value.end > ctx.path.node.end))
+    && mutatorOperandPath(ctx.path, value);
+  return path && path !== ctx.path ? { ...ctx, scope: path.scope, path } : ctx;
+}
+
 function mutatorEntries(namespace, method, args, ctx, bound = false) {
   // Bound sources can come from different scopes, even within a single Object.assign call.
   function operandContext(value) {
-    const path = bound && mutatorOperandPath(ctx.path, value);
-    return path && path !== ctx.path ? { ...ctx, scope: path.scope, path } : ctx;
+    return movedOperandContext(ctx, value, bound);
   }
   if (args.some(arg => arg?.type === 'SpreadElement')) {
     const uncertain = new Set();
-    const lists = expandMutatorArguments(args, operandContext, uncertain, namespace && method);
+    const iterators = new Map();
+    const lists = expandMutatorArguments(args, operandContext, uncertain, namespace && method, iterators);
     const entries = lists.flatMap(list => mutatorEntries(namespace, method, list, ctx, true));
     // An in-file replacement of the array iteration protocol can supply a receiver
     // that never occurs in the spread literal. Indexed apply does not use that protocol.
-    const spread = args.findIndex(arg => arg?.type === 'SpreadElement' && !arg.arrayLike);
-    if (method && spread !== -1 && spread < (method === 'set' ? 4 : 1)) {
-      const roots = RECORDED_MUTATION_ROOTS.get(ctx.programNode);
-      if (roots?.arrayIterationWritten || roots?.names.has('Array.prototype')
-        && (!roots.prototypeKeys || roots.prototypeKeys.has('Symbol.iterator'))) {
+    const roots = RECORDED_MUTATION_ROOTS.get(ctx.programNode);
+    const changed = roots?.arrayIterationWritten || roots?.names.has('Array.prototype')
+      && (!roots.prototypeKeys || roots.prototypeKeys.has('Symbol.iterator'));
+    const spread = args.findIndex(arg => arg?.type === 'SpreadElement' && !arg.arrayLike && (iterators.get(arg) === false
+      || changed && !iterators.has(arg)));
+    if (method && spread !== -1 && (method === 'assign' || spread < (method === 'set' ? 4 : 1))) {
+      if (method === 'assign' && spread > 0) entries.push({ targetNode: args[0], keys: null, possible: true });
+      else {
         const key = spread > 1 ? mutationKeyName(args[1], true, operandContext(args[1])) : null;
         entries.push({ iteratedReceiver: true, keys: key === null ? null : [key], possible: true });
       }
@@ -13687,6 +14074,18 @@ function resolveMutationSite({
       if (seenBindings.has(bindingKey)) return;
       seenBindings.add(bindingKey);
     }
+    const decl = binding?.node;
+    if (decl?.type === 'VariableDeclarator' && !decl.init && decl.id?.type === 'Identifier') {
+      const loop = forXHeadLoopPath(bindingDeclarationPath(binding));
+      const elements = loop?.node.type === 'ForOfStatement' && !loop.node.await && mutationLoopElements(loop, { ...ctx, programNode });
+      if (elements) {
+        if (elements.unknownElements) {
+          for (const owner of STATIC_OWNERS) names.add(owner);
+          names.add(NO_OTHER_MUTATION_OWNER);
+        } else for (const element of elements) visitAliasValues(element, depth + 1, loop, ctx);
+        if (!binding.constantViolations?.some(site => (site.node ?? site) !== loop.node)) return;
+      }
+    }
     // delegate the bound-identifier receiver to the read-side canon: it resolves a destructure-leaf alias
     // (`const {Map:M}=globalThis` -> M=Map), a peeled namespace, a multi-hop prototype root - shapes the raw
     // declarator-init value-fan below misses, since the init is the WHOLE rhs (`globalThis`), dropping the
@@ -13729,7 +14128,6 @@ function resolveMutationSite({
     // yields the slot's value union (nested patterns, holes, last-wins keys, spread bails), and
     // a receiver-shaped source synthesizes the member (`const { prototype: P } = Array` ->
     // `Array.prototype`), which the leaf resolver keys as the prototype pair
-    const decl = binding.node;
     // the DECLARATION's own path anchors an aliased `this` (`const g = this; g.Promise = shim`)
     // where the `this` textually sits - the write may run from any function below it, and asking
     // the write's own path answered for the wrong frame, silently skipping every UMD-shaped

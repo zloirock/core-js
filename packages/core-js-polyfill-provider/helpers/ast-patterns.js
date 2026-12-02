@@ -9681,7 +9681,9 @@ function spreadArrayPairing(callee, arrayNode, thisArg, staticIsMutated) {
   // still prove an earlier slot; an opaque array-like has no source list at all.
   const elements = array?.type === 'ArrayExpression' && staticIsMutated?.('Array.prototype', 'Symbol.iterator')
     ? array.elements : inlineArrayElements(arrayNode);
-  return { callee: peelToBareExpr(callee), args: elements ?? [], argsUnknown: elements === null, thisArg };
+  const pairing = { callee: peelToBareExpr(callee), args: elements ?? [], argsUnknown: elements === null, thisArg };
+  if (pairing.argsUnknown && array) pairing.arrayLike = array;
+  return pairing;
 }
 
 // A caller's scoped entry proof takes precedence over the program's import table.

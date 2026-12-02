@@ -811,6 +811,8 @@ for (const parser of adapters) {
   for (const [name, source, expected] of [
     ['read', 'const holder = {}; holder[key];', 1],
     ['write', 'const holder = {}; holder[key] = Map;', 1],
+    ['write before iteration', 'const holder = {}; holder[key] = Map; for (const x of []) { void x; }', 1],
+    ['delete before iteration', 'const holder = {}; delete holder[key]; for (const x of []) { void x; }', 1],
     ['parameter', 'function expose(arg = holder[key]) { return arg; }', 3],
   ]) {
     const program = parser.parseAndScope(source);
