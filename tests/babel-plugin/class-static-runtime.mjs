@@ -1944,6 +1944,8 @@ const cases = [
     ['assign', 'Object.assign({}, writer);', 29, []],
     ['nested', 'const [{ swap }] = [writer];', 29, []],
     ['called-reader', 'function read(w) { return w.swap; } read(writer);', 29, []],
+    ['forwarded-reader', 'function read(w) { return w.swap; } function relay(x) { return read(x); } relay(writer);', 29, []],
+    ['forwarded-pattern', 'function read({ swap }) {} function relay(x) { read(x); } relay(writer);', 29, []],
     ['unused-argument', 'function ignore(w) {} ignore(writer);', 'b', []],
     ['unread', 'const { put } = writer;', 'b', []],
     ['other-receiver', "Reflect.get(writer, 'swap', { set put(fn) { effects.push(typeof fn); } });", 'b', ['function']],
@@ -1956,6 +1958,42 @@ const cases = [
     result,
     events,
   ]),
+  ...[
+    ['unreached-relay', 'function read({ arm }) {} function relay(x) { if (false) read(x); } relay(w);', 'a'],
+    ['before-await-resumes', 'async function run() { await 0; void w.arm; } run();', 'a', ['call', 'get']],
+    ['after-await-resumes', 'async function run() { await 0; void w.arm; } run(); await 0;', 83],
+    ['empty-yield-delegate', 'function * run() { yield* []; void w.arm; } run().next();', 83],
+    ['unrelated-default', 'function f(x = 1) { return x; } function * run() { yield; void w.arm; } run().next();', 'a'],
+    [
+      'custom-next',
+      `function * run() { yield; void w.arm; }
+      const gp = Object.getPrototypeOf(Object.getPrototypeOf((function * () {})())); const next = gp.next;
+      try { Object.assign(gp, { next() { next.call(this); return next.call(this); } }); run().next(); }
+      finally { Object.assign(gp, { next }); }`,
+      83,
+    ],
+    ['before-second-next', 'function * run() { yield; void w.arm; } run().next();', 'a'],
+    ['after-second-next', 'function * run() { yield; void w.arm; } const it = run(); it.next(); it.next();', 83],
+    ['throw-before-start', 'function * run() { void w.arm; } try { run().throw(1); } catch {}', 'a'],
+  ].map(([name, drive, result, events = result === 83 ? ['get', 'call'] : ['call']]) => [
+    `suspended-static-writer-${ name }`,
+    `export const effects = [];
+    const w = { go() {}, get arm() { effects.push('get'); this.go = C => { C.groupBy = () => 83; }; } };
+    ${ drive } w.go(Object); effects.push('call');
+    const groups = Object.groupBy('a', String); export const r = typeof groups === 'number' ? groups : groups.a[0];`,
+    result === 83 ? 83 : 'broken',
+    events,
+    false,
+    result,
+    brokenGroupBy,
+  ]),
+  [
+    'getter-replaces-writer-two-stores',
+    `const w = { go() {}, get arm() { this.ready = true; this.go = C => { C.groupBy = () => 83; }; } };
+    function read({ arm }) {} function relay(x) { read(x); } relay(w); w.go(Object); return Object.groupBy();`,
+    83,
+    [],
+  ],
   [
     'getter-replaces-writer-write-only',
     `const writer = { put() {}, get swap() { this.put = C => { C.groupBy = () => 29; }; }, set swap(x) { effects.push(x); } };
@@ -2764,6 +2802,11 @@ try {
     const output = await transform(cycleSource);
     check(`${ host }/borrowed static during module initialization second pass`, await transform(output), output);
     const requires = { ...OPTIONS, importStyle: 'require' };
+    const iterated = `const args = [{}]; const key = Symbol.iterator; args[key] = function * () {};
+      Object.defineProperty(args, key, { value: function * () { yield { groupBy: () => 81 }; } });
+      Object.assign(Object, ...args); module.exports = Object.groupBy('a', String);`;
+    const iteratedCjs = await transform(iterated, requires);
+    check(`${ host }/iterator installed with a require keeps the copied static on pass two`, await transform(iteratedCjs, requires), iteratedCjs);
     const cjs = await transform(cycleSource, requires);
     check(`${ host }/borrowed static with hoisted require second pass`, await transform(cjs, requires), cjs);
     await fs.outputFile(path.join(DIR, 'producer.mjs'), output);

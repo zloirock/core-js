@@ -3041,6 +3041,92 @@ function * generateStaticWriterCalls() {
   const cases = [
     ['factory', `${ writer } function get() { return put; } const f = get(); f(Object);`, read],
     ['inline-factory', `${ writer } function get() { return put; } get()(Object);`, read],
+    ['indexed-mutator', "const a = [Object, 'groupBy', () => 81]; a[Symbol.iterator] = function * () {}; Reflect.apply(Reflect.set, null, a);", read],
+    ['bound-indexed-mutator', "const a = [Object, 'groupBy', () => 81]; const set = Reflect.set.bind(null); Reflect.apply(set, null, a);", read],
+    ['empty-control-spread', "const ctl = []; Reflect.apply(...ctl, Reflect.set, null, [Object, 'groupBy', () => 81]);", read],
+    ['filled-spread', "const a = []; function fill(p) { p.push(Object, 'groupBy', () => 81); } fill(a); Reflect.set(...a);", read],
+    ['filled-indexes', "const a = []; function fill(p) { p.push(Object, 'groupBy', () => 81); } fill(a); Reflect.set.apply(null, a);", read],
+    ['nested-splice', "const a = [{}, 'groupBy', () => 81]; { const patch = [0, 1, Object]; a.splice(...patch); } Reflect.set(...a);", read],
+    ['loop-owners', 'const cs = [Map, Object]; for (const C of cs) C.groupBy = () => 81; effects.push(Map.groupBy());', read],
+    ['loop-break', 'const cs = [Map, Object]; for (const C of cs) { C.groupBy = () => 81; break; } effects.push(Map.groupBy());', read],
+    ['loop-reverse-break', 'const cs = [Map, Object]; cs.reverse(); for (const C of cs) { C.groupBy = () => 81; break; }', read],
+    ['loop-new-owner', 'const cs = [{}]; cs[0] = Object; for (const C of cs) C.groupBy = () => 81;', read],
+    ['loop-replaced-owner', 'const cs = [Object]; cs[0] = {}; for (const C of cs) C.groupBy = () => 81;', read],
+    ['loop-pushed-owner', 'const cs = [Map]; cs.push(Object); for (const C of cs) C.groupBy = () => 81;', read],
+    ['loop-index-through-alias', 'const cs = ([{}]); const b = cs; (b)[1] = Object; for (const C of cs) C.groupBy = () => 81;', read],
+    ['loop-slot-break', 'const cs = [Map, Object]; cs[0] = Object; for (const C of cs) { C.groupBy = () => 81; break; }', read],
+    [
+      'rest-receiver',
+      `function set(C, ...xs) { Reflect.set(C, 'groupBy', () => 81, ...xs); }
+        set(Object, undefined); effects.push(Object.groupBy('a', String).a[0]); set(Object);`,
+      read,
+    ],
+    [
+      'iterator-assign',
+      `const p = Array.prototype; const old = p[Symbol.iterator]; const args = [{}];
+        try { p[Symbol.iterator] = function * () { yield { groupBy: () => 81 }; }; Object.assign(Object, ...args); }
+        finally { p[Symbol.iterator] = old; }`,
+      read,
+    ],
+    [
+      'indirect-iterator-store',
+      `const a = [{}]; a[Symbol.iterator] = function * () {};
+        Object.defineProperty(a, Symbol.iterator, { value: function * () { yield Object; yield 'groupBy'; yield () => 81; } });
+        Reflect.set(...a);`,
+      read,
+    ],
+    [
+      'forwarded-iterator-store',
+      `const a = [{}]; a[Symbol.iterator] = function * () {};
+        function setIterator(x) { x[Symbol.iterator] = function * () { yield Object; yield 'groupBy'; yield () => 81; }; }
+        setIterator(a); Reflect.set(...a);`,
+      read,
+    ],
+    [
+      'own-before-prototype-iterator',
+      `const a = [{}]; a[Symbol.iterator] = function * () { yield Object; yield 'groupBy'; yield () => 81; };
+        const p = Array.prototype; const old = p[Symbol.iterator];
+        try { p[Symbol.iterator] = function * () {}; Reflect.set(...a); } finally { p[Symbol.iterator] = old; }`,
+      read,
+    ],
+    [
+      'opaque-iterator-assign',
+      `const a = [{}]; a[Symbol.iterator] = function * () { const source = { groupBy: () => 81 }; yield source; };
+        Object.assign(Object, ...a);`,
+      read,
+    ],
+    [
+      'loop-grow-before-next',
+      `const cs = [Map]; let count = 0;
+        for (const C of cs) { C.groupBy = () => 81; if (count++ === 0) cs.push(Object); }`,
+      read,
+    ],
+    [
+      'loop-own-descriptor',
+      `const cs = [Map]; Object.defineProperty(cs, Symbol.iterator, { value: function * () { yield Object; } });
+        for (const C of cs) { C.groupBy = () => 81; break; }`,
+      read,
+    ],
+    [
+      'iterator-delete-exposes-prototype',
+      `const a = [{}]; const p = Array.prototype; const key = Symbol.iterator; const saved = p[key];
+        try { a[key] = function * () {}; p[key] = function * () { yield Object; yield 'groupBy'; yield () => 81; };
+          delete a[key]; Reflect.set(...a); } finally { p[key] = saved; }`,
+      read,
+    ],
+    [
+      'loop-opaque-iterator',
+      `const cs = [Map, Object]; cs[Symbol.iterator] = function * () { const C = Object; yield C; };
+        for (const C of cs) { C.groupBy = () => 81; break; }`,
+      read,
+    ],
+    [
+      'iterator-set',
+      `const p = Object.getPrototypeOf([]); const old = p[Symbol.iterator]; const args = [{}];
+        try { p[Symbol.iterator] = function * () { yield Object; yield 'groupBy'; yield () => 81; }; Reflect.set(...args); }
+        finally { p[Symbol.iterator] = old; }`,
+      read,
+    ],
     ['array', `${ writer } const list = [put]; list[0](Object);`, read],
     ['reverse', `${ writer } const list = [() => {}, put]; list.reverse(); list[0](Object);`, read],
     ['replaced-element', `${ writer } const list = [put]; list[0] = () => {}; list[0](Object);`, read],
