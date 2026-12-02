@@ -915,18 +915,34 @@ QUnit.module('structuredClone', () => {
   // FileList
   if (fromSource('new File(["test"], "foo.txt")') && fromSource('new DataTransfer() && "items" in DataTransfer.prototype')) QUnit.test('FileList', assert => {
     const transfer = new DataTransfer();
-    transfer.items.add(new File(['test'], 'foo.txt'));
-    cloneObjectTest(
-      assert,
-      transfer.files,
-      (orig, clone) => {
-        assert.same(clone.length, 1);
-        assert.same(orig[0].size, clone[0].size);
-        assert.same(orig[0].type, clone[0].type);
-        assert.same(orig[0].name, clone[0].name);
-        assert.same(orig[0].lastModified, clone[0].lastModified);
-      },
-    );
+    transfer.items.add(new File(['test'], 'foo.txt', { type: 'text/plain', lastModified: 123 }));
+    const { files } = transfer;
+    // Wait past a millisecond boundary: in Ladybird `DataTransfer#files` resets `File#lastModified` to the current time,
+    // so cloning within the same millisecond would mask the bug.
+    // https://github.com/LadybirdBrowser/ladybird/issues/16837
+    return new Promise(resolve => setTimeout(resolve, 10)).then(() => {
+      cloneObjectTest(
+        assert,
+        files,
+        (orig, clone) => {
+          assert.same(clone.length, 1);
+          assert.same(orig[0].size, clone[0].size);
+          assert.same(orig[0].type, clone[0].type);
+          assert.same(orig[0].name, clone[0].name);
+          assert.same(orig[0].lastModified, clone[0].lastModified);
+        },
+      );
+      cloneObjectTest(
+        assert,
+        new DataTransfer().files,
+        (orig, clone) => {
+          assert.same(clone.length, 0);
+        },
+      );
+      const pair = structuredClone({ a: files, b: files });
+      assert.notSame(pair.a, files);
+      assert.same(pair.a, pair.b);
+    });
   });
 
   // Circular references

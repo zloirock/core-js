@@ -467,13 +467,21 @@ var structuredCloneInternal = function (value, map) {
       if (!cloned) throwUnpolyfillable(type);
       break;
     case 'FileList':
+      // Ladybird `DataTransfer#files` resets `File#lastModified` to the current time
+      // https://github.com/LadybirdBrowser/ladybird/issues/16837
+      if (nativeRestrictedStructuredClone) try {
+        cloned = nativeRestrictedStructuredClone(value);
+        if (classof(cloned) === type) break;
+      } catch (error) {
+        cloned = undefined;
+      }
       dataTransfer = createDataTransfer();
       if (dataTransfer) {
         for (i = 0, length = lengthOfArrayLike(value); i < length; i++) {
           dataTransfer.items.add(structuredCloneInternal(value[i], map));
         }
         cloned = dataTransfer.files;
-      } else cloned = tryNativeRestrictedStructuredClone(value, type);
+      } else if (!cloned) throwUnpolyfillable(type);
       break;
     case 'ImageData':
       // detached pixel data must throw before the native fallback
