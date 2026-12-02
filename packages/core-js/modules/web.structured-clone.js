@@ -196,8 +196,8 @@ var getBufferOption = function (prototype, key, buffer) {
   return get ? get(buffer) : prototype && prototype[key];
 };
 
-// `DataView#byteLength` returns 0 on out-of-bounds views in LibJS, while `getUint8` throws `TypeError`
-// (and `RangeError` for an in-bounds empty view)
+// ES2027 `DataView#byteLength` returns 0 on out-of-bounds views, while `getUint8` throws `TypeError`
+// (and `RangeError`, possibly from another realm, for an in-bounds empty view)
 var isOutOfBoundsDataView = function (prototype, view) {
   try {
     call(prototype.getUint8, view, 0);
