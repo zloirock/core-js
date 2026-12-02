@@ -27,7 +27,7 @@ if (v8) {
 
 // BrowserFS NodeJS `process` polyfill incorrectly set `.v8` to `0.0`
 // so check `userAgent` even if `.v8` exists, but 0
-if (!V8_VERSION && USERAGENT) {
+if (!V8_VERSION && USERAGENT && !/Ladybird\//.test(USERAGENT)) {
   match = USERAGENT.match(/Edge\/(\d+)/);
   if (!match || match[1] >= 74) {
     match = USERAGENT.match(/Chrome\/(\d+)/);
@@ -36,7 +36,7 @@ if (!V8_VERSION && USERAGENT) {
 }
 
 // not `var webkit`: top-level names are globals of the page, and WebKit pages with message handlers have `window.webkit`
-match = USERAGENT.match(/AppleWebKit\/(\d+)\./);
+match = !/Ladybird\//.test(USERAGENT) && USERAGENT.match(/AppleWebKit\/(\d+)\./);
 var WEBKIT_VERSION = !!match && +match[1];
 
 var IS_BROWSER = typeof window == 'object' && typeof Deno != 'object';

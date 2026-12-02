@@ -208,6 +208,7 @@
   - Fixed detections of native `URL`, `URLSearchParams` and `String.prototype.at` replacing correct natives in scripts decoded in a legacy encoding, like a classic script without `charset`: their non-ASCII characters are now escape sequences
   - Improve `IsConstructor` checks on proxies, including revoked proxies, without reading their properties
   - Improve some more [`document.all` (falsy callable)](https://tc39.es/ecma262/#sec-IsHTMLDDA-internal-slot) cases handling
+  - Stopped detecting Ladybird as V8 or WebKit from its user agent string, keeping native `Array.fromAsync` and real feature detections there
 - Entries fixes:
   - Included `%TypedArray%.prototype.join` in the `typed-array/to-string` entry so that it returns the elements on engines without native typed array `join`
   - Fixed cases where bundlers using `sideEffects` metadata dropped required polyfills or retained unused entries
