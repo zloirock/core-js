@@ -139,12 +139,13 @@ export function run() {
   bouncy.createFixture(new Circle(0.3), { density: 1, restitution: 0.8 });
   const dead = bounceWorld.createDynamicBody(new Vec2(2, 3));
   dead.createFixture(new Circle(0.3), { density: 1, restitution: 0 });
-  advance(bounceWorld, 60);
-  // sampled twice, because the two balls fall together: they part only after the bounce, so a single
-  // late sample would also pass for a run where the bouncy one simply fell more slowly
-  const partedAfterBounce = bouncy.getPosition().y > dead.getPosition().y;
   advance(bounceWorld, 30);
-  check('restitution_rebound', [partedAfterBounce, bouncy.getPosition().y > dead.getPosition().y], [true, true]);
+  // sampled before and after impact: the two balls fall together first, then only the bouncy one rebounds upward
+  const fellTogether = round(bouncy.getPosition().y, 4) === round(dead.getPosition().y, 4);
+  advance(bounceWorld, 30);
+  const risingAfterBounce = bouncy.getPosition().y > dead.getPosition().y && bouncy.getLinearVelocity().y > 0;
+  advance(bounceWorld, 30);
+  check('restitution_rebound', [fellTogether, risingAfterBounce, bouncy.getPosition().y > dead.getPosition().y], [true, true, true]);
   check('restitution_rest', round(dead.getPosition().y, 1), 0.3); // r = 0.3, and it stays where it landed
 
   // --- joints: a motor that holds its speed, and a rope that keeps its length ---
