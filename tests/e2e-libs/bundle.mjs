@@ -121,7 +121,7 @@ export async function assertDetectionsStillNeedHelp() {
     if (body.trim()) {
       throw new Error(`rollup now keeps \`${ body.trim() }\` inside the detection of es.object.get-prototype-of. `
         + 'The `keep-core-js-detections` plugin in bundle.mjs was the workaround for it emptying that call - '
-        + 'drop the plugin and this check, and re-author the baselines.');
+        + 'drop the plugin and this check.');
     }
   } finally {
     await closeRollupBundle(bundle);
