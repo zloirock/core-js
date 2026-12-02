@@ -108,7 +108,7 @@ You can run parts of the test case separately:
   ```sh
   npm run codespell -- path/to/changed-file.js
   ```
-- Unit test case in Karma (modern Chromium, Firefox, WebKit (Playwright), ancient WebKit (PhantomJS), IE11 (if available)):
+- Unit test case in Karma (modern Chromium, Firefox, WebKit (Playwright), ancient WebKit (PhantomJS), IE11 and Ladybird (if available)):
   ```sh
   npx run-s prepare bundle test-unit-karma
   ```

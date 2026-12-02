@@ -31,6 +31,30 @@ if (IE_BIN) {
   browsers.push('IE_NFM');
 }
 
+const LADYBIRD_BIN = process.env.LADYBIRD_BIN
+  || which('ladybird', { nothrow: true })
+  || (process.platform === 'darwin' && which('Ladybird', { path: '/Applications/Ladybird.app/Contents/MacOS', nothrow: true }));
+
+if (LADYBIRD_BIN) browsers.push('Ladybird');
+
+function LadybirdBrowser(baseBrowserDecorator) {
+  baseBrowserDecorator(this);
+  // prevents ua-parser-js from reporting Ladybird as Chrome via its spoofed UA
+  this.name = 'Ladybird';
+  this.displayName = 'Ladybird';
+  this.DEFAULT_CMD = { [process.platform]: LADYBIRD_BIN };
+  this.ENV_CMD = 'LADYBIRD_BIN';
+  // eslint-disable-next-line no-underscore-dangle -- Karma ProcessLauncher hook
+  this._getOptions = url => [
+    '--headless=manual',
+    // eslint-disable-next-line no-underscore-dangle -- Karma ProcessLauncher temp dir
+    `--profile-path=${ this._tempDir }`,
+    ...process.platform === 'linux' ? ['--force-cpu-painting'] : [],
+    ...process.platform === 'linux' && process.env.CI ? ['--disable-sandbox'] : [],
+    url,
+  ];
+}
+
 function SummaryReporter(baseReporterDecorator) {
   baseReporterDecorator(this);
   this.onBrowserComplete = browser => this.write('%s\n', this.renderBrowser(browser));
@@ -40,6 +64,7 @@ module.exports = config => config.set({
   plugins: [
     'karma-*',
     '@onslip/karma-playwright-launcher',
+    { 'launcher:Ladybird': ['type', LadybirdBrowser] },
     { 'middleware:echo': ['factory', createEchoMiddleware] },
     { 'reporter:summary': ['type', SummaryReporter] },
   ],
