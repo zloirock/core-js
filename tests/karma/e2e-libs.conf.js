@@ -32,7 +32,11 @@ function resultsReporter(save) {
     };
     this.onSpecComplete = (browser, result) => {
       results.get(browser.id).push({
-        browser: browser.name, label: result.description, success: result.success, skipped: result.skipped, log: result.log,
+        browser: browser.name,
+        label: result.description,
+        success: result.success,
+        skipped: result.skipped,
+        log: result.log,
       });
       if (!result.success || result.skipped) checkpoint();
     };

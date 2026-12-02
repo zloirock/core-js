@@ -9,8 +9,7 @@ import { TS_SOURCE_PACKAGES } from './ts-sources.mjs';
 
 // Depended on without being pinned, so they resolve from the root tree: the polyfill stack, unplugin's
 // parser, and the minification pair behind the wire size. Appended to what this suite does declare.
-const UNPINNED = ['@core-js/pure', '@core-js/unplugin', '@core-js/babel-plugin', 'oxc-parser',
-  '@core-js/builder', '@swc/core'];
+const UNPINNED = ['@core-js/pure', '@core-js/unplugin', '@core-js/babel-plugin', 'oxc-parser', '@core-js/builder', '@swc/core'];
 
 // in resolution order - this suite's own install first, then the root tree node walks up into
 const LOCK_FILES = [join(HERE, 'package-lock.json'), join(ROOT, 'package-lock.json')];

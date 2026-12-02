@@ -128,8 +128,10 @@ export function run() {
   const unitBox = new THREE.Box3(new THREE.Vector3(-1, -1, -1), new THREE.Vector3(1, 1, 1));
   check('math_box_clamp_point', arr(unitBox.clampPoint(new THREE.Vector3(4, 0, 0), new THREE.Vector3())), [1, 0, 0]);
   check('math_utils_scalars', [
-    THREE.MathUtils.clamp(9, 0, 5), THREE.MathUtils.euclideanModulo(-7, 3),
-    THREE.MathUtils.pingpong(3.5, 2), THREE.MathUtils.inverseLerp(2, 6, 4),
+    THREE.MathUtils.clamp(9, 0, 5),
+    THREE.MathUtils.euclideanModulo(-7, 3),
+    THREE.MathUtils.pingpong(3.5, 2),
+    THREE.MathUtils.inverseLerp(2, 6, 4),
   ], [5, 2, 0.5, 0.5]);
   check('math_half_float', THREE.DataUtils.fromHalfFloat(THREE.DataUtils.toHalfFloat(1.5)), 1.5);
 
@@ -184,8 +186,11 @@ export function run() {
   check('curve_midpoint', arr(curve.getPoint(0.5)), [0, 0, 5]);
   const frames = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0, 0), new THREE.Vector3(1, 2, 0), new THREE.Vector3(3, 0, 1)]).computeFrenetFrames(4, false);
   check('curve_frenet_frames', [
-    frames.tangents.length, frames.normals.length, frames.binormals.length,
-    round(frames.tangents[2].dot(frames.normals[2])), round(frames.normals[2].length()),
+    frames.tangents.length,
+    frames.normals.length,
+    frames.binormals.length,
+    round(frames.tangents[2].dot(frames.normals[2])),
+    round(frames.normals[2].length()),
   ], [5, 5, 5, 0, 1]);
   const tube = new THREE.TubeGeometry(new THREE.LineCurve3(new THREE.Vector3(), new THREE.Vector3(0, 0, 4)), 4, 0.5, 6, false);
   check('curve_tube_vertices', tube.getAttribute('position').count, 35); // (4+1) rings x (6+1) ring verts
@@ -264,7 +269,7 @@ export function run() {
   check('tex_repeat_matrix', [texture.matrix.elements[0], texture.matrix.elements[4]], [2, 3]);
   THREE.TextureUtils.contain(texture, 2);
   check('tex_contain', [texture.repeat.x, texture.repeat.y], [2, 1]);
-  // eslint-disable-next-line unicorn/no-array-fill-with-reference-type -- three's TextureUtils.fill, not Array#fill (one of the name collisions this fixture exists to exercise)
+  // three's TextureUtils.fill, not Array#fill (one of the name collisions this fixture exists to exercise)
   THREE.TextureUtils.fill(texture);
   check('tex_fill', [texture.repeat.x, texture.repeat.y], [1, 1]);
 
@@ -401,8 +406,7 @@ export function run() {
     resultVertex.fromBufferAttribute(resultPositions, splitIndex.getX(i));
     if (!sourceVertex.equals(resultVertex)) copiedPositions = false;
   }
-  check('addon_edge_split', [splitIndex.count, splitIndex.getX(0) !== splitIndex.getX(3),
-    splitIndex.getX(1) !== splitIndex.getX(5), copiedPositions], [6, true, true, true]);
+  check('addon_edge_split', [splitIndex.count, splitIndex.getX(0) !== splitIndex.getX(3), splitIndex.getX(1) !== splitIndex.getX(5), copiedPositions], [6, true, true, true]);
   const rounded = new RoundedBoxGeometry(1, 1, 1, 2, 0.2); // Math.sign, seven sites
   rounded.computeBoundingBox();
   // the bounds alone cannot tell a rounded box from a plain one - both span -0.5..0.5 - so the
@@ -414,9 +418,7 @@ export function run() {
     const vertex = new THREE.Vector3().fromBufferAttribute(roundedPosition, i);
     if (Math.abs(vertex.x) === 0.5 && Math.abs(vertex.y) === 0.5 && Math.abs(vertex.z) === 0.5) exactCorners++;
   }
-  check('addon_rounded_box_bounds',
-    [arr(rounded.boundingBox.min), arr(rounded.boundingBox.max), exactCorners],
-    [[-0.5, -0.5, -0.5], [0.5, 0.5, 0.5], 0]);
+  check('addon_rounded_box_bounds', [arr(rounded.boundingBox.min), arr(rounded.boundingBox.max), exactCorners], [[-0.5, -0.5, -0.5], [0.5, 0.5, 0.5], 0]);
 
   // --- async tail: three's `async parseAsync`, driven by a plain `.then` so the regenerator +
   // Promise machinery that actually runs belongs to three, not to this module ---

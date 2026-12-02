@@ -67,7 +67,9 @@ const error = `${ label }: run() threw - Unable to get property 'type' of undefi
 const ie = 'IE 11.0 (Windows 10)';
 function mock(browser, log, cell = label) {
   return browserOutcome({
-    browsers: [browser], errors: [], results: [{ browser, label: cell, log, success: false }],
+    browsers: [browser],
+    errors: [],
+    results: [{ browser, label: cell, log, success: false }],
   }, [{ label: cell }]).get(cell).get(browser);
 }
 deepEqual(mock(ie, [error]), 'diagnostic-failed');
@@ -100,10 +102,12 @@ const partial = { results: [diagnostic], errors: [{ browser: 'Firefox', error: '
 deepEqual(await shouldRetryKarma(disconnected, () => hasUnexpectedBrowserFailure(partial)), true);
 deepEqual(await shouldRetryKarma(disconnected, () => hasUnexpectedBrowserFailure({ ...partial, results: [diagnostic, regression] })), false);
 deepEqual(await shouldRetryKarma(disconnected, () => hasUnexpectedBrowserFailure({
-  ...partial, results: [{ ...diagnostic, skipped: true }],
+  ...partial,
+  results: [{ ...diagnostic, skipped: true }],
 })), false);
 deepEqual(await shouldRetryKarma(disconnected, () => hasUnexpectedBrowserFailure({
-  ...partial, errors: [...partial.errors, { browser: 'Chromium', error: 'Uncaught ReferenceError: fixtureMissing is not defined' }],
+  ...partial,
+  errors: [...partial.errors, { browser: 'Chromium', error: 'Uncaught ReferenceError: fixtureMissing is not defined' }],
 })), false);
 deepEqual(await shouldRetryKarma(disconnected), false);
 deepEqual(await shouldRetryKarma(testsRed, () => false), false);
@@ -138,7 +142,8 @@ const exit = once(child, 'exit');
 try {
   const command = Object.assign(exit, { child, kill: () => Promise.resolve() });
   await rejects(waitForKarma(command, 10, 20), {
-    message: /Karma timed out after 10ms/u, cause: new Error('no exit within 20ms'),
+    message: /Karma timed out after 10ms/u,
+    cause: new Error('no exit within 20ms'),
   });
   deepEqual(child.killed, true);
   deepEqual(child.stdio.every(stream => stream.destroyed), true);

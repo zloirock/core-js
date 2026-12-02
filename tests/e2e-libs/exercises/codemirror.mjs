@@ -15,9 +15,28 @@
 // is the CONSTRUCTOR that throws there, the catch swallows it, and the categorizer, finding no
 // regexp, runs its manual path.
 import {
-  Annotation, ChangeSet, CharCategory, Compartment, EditorSelection, EditorState, Facet, MapMode,
-  Prec, RangeSet, RangeSetBuilder, RangeValue, StateEffect, StateField, Text,
-  codePointAt, codePointSize, combineConfig, countColumn, findClusterBreak, findColumn, fromCodePoint,
+  Annotation,
+  ChangeSet,
+  CharCategory,
+  Compartment,
+  EditorSelection,
+  EditorState,
+  Facet,
+  MapMode,
+  Prec,
+  RangeSet,
+  RangeSetBuilder,
+  RangeValue,
+  StateEffect,
+  StateField,
+  Text,
+  codePointAt,
+  codePointSize,
+  combineConfig,
+  countColumn,
+  findClusterBreak,
+  findColumn,
+  fromCodePoint,
 } from '@codemirror/state';
 import { IterMode, NodeProp, NodeWeakMap, TreeFragment, parseMixed } from '@lezer/common';
 import { classHighlighter, getStyleTags, highlightTree, tagHighlighter, tags } from '@lezer/highlight';
@@ -165,8 +184,7 @@ export function run() {
   // inside a try/catch; IE11 rejects the pattern at construction and uses the manual fallback ---
   const catState = EditorState.create({ doc: 'hello world_x 42' });
   const categorize = catState.charCategorizer(0);
-  check('char_categories', ['a', 'é', '界', ' ', '+'].map(categorize),
-    [CharCategory.Word, CharCategory.Word, CharCategory.Word, CharCategory.Space, CharCategory.Other]);
+  check('char_categories', ['a', 'é', '界', ' ', '+'].map(categorize), [CharCategory.Word, CharCategory.Word, CharCategory.Word, CharCategory.Space, CharCategory.Other]);
   const word = EditorState.create({ doc: 'hello world' }).wordAt(3);
   check('char_word_at', [word.from, word.to], [0, 5]);
 
@@ -232,12 +250,18 @@ export function run() {
   jsonState = jsonState.update({ changes: { from: 5, to: 5, insert: '!' } }).state;
   const stateJSON = jsonState.toJSON(fieldSpec);
   const backState = EditorState.fromJSON(stateJSON, { extensions: [editCount] }, fieldSpec);
-  check('json_state_roundtrip', [stateJSON.doc, backState.doc.toString(), backState.selection.main.from, backState.selection.main.to, backState.field(editCount)],
-    ['hello!', 'hello!', 1, 3, 1]);
+  check(
+    'json_state_roundtrip',
+    [stateJSON.doc, backState.doc.toString(), backState.selection.main.from, backState.selection.main.to, backState.field(editCount)],
+    ['hello!', 'hello!', 1, 3, 1],
+  );
   const encodedChange = ChangeSet.of([{ from: 1, to: 2, insert: 'X' }], 5).toJSON();
   const changeJson = ChangeSet.fromJSON(encodedChange);
-  check('json_changeset_roundtrip', [Array.isArray(encodedChange), changeJson.length, changeJson.newLength, changeJson.apply(Text.of(['abcde'])).toString()],
-    [true, 5, 5, 'aXcde']);
+  check(
+    'json_changeset_roundtrip',
+    [Array.isArray(encodedChange), changeJson.length, changeJson.newLength, changeJson.apply(Text.of(['abcde'])).toString()],
+    [true, 5, 5, 'aXcde'],
+  );
   const encodedSelection = EditorSelection.create([EditorSelection.range(0, 2), EditorSelection.cursor(4)], 1).toJSON();
   const selBack = EditorSelection.fromJSON(encodedSelection);
   check('json_selection_roundtrip', [encodedSelection.main, selBack.ranges.length, selBack.mainIndex, selBack.main.from], [1, 2, 1, 4]);

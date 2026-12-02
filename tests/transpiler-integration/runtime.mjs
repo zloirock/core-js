@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { deepEqual } from 'node:assert/strict';
 import { parseAsync, traverse } from '@babel/core';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
+import { STRIP_PROTO, STRIP_STATIC } from '../transpiler-differential/strip-manifest.mjs';
 
 const LAZY_VALUE = 'core-js dynamic fixture';
 
@@ -76,10 +77,43 @@ async function withBundle(code, label, ext, chunks, run) {
   });
 }
 
-async function verifyResult(code, label, expression, expected, ext, { strip = false, chunks = [], beforeLoad = '' } = {}) {
+function stripFeaturesExcept(keepStatics) {
+  const keep = new Set(keepStatics);
+  const statics = Object.fromEntries(Object.entries(STRIP_STATIC)
+    .map(([owner, keys]) => [owner, keys.filter(key => !keep.has(`${ owner }.${ key }`))]));
+  return `
+    const CTORS = { Array, String, Set, Object, Map, Number, Error, RegExp, Math };
+    const PROTO = ${ JSON.stringify(STRIP_PROTO) };
+    const STATIC = ${ JSON.stringify(statics) };
+    for (const [owner, keys] of Object.entries(PROTO)) {
+      for (const key of keys) delete CTORS[owner].prototype[key];
+    }
+    for (const [owner, keys] of Object.entries(STATIC)) {
+      for (const key of keys) delete CTORS[owner][key];
+    }
+    const leftovers = [];
+    for (const [owner, keys] of Object.entries(PROTO)) {
+      for (const key of keys) if (key in CTORS[owner].prototype) leftovers.push(owner + '.prototype.' + key);
+    }
+    for (const [owner, keys] of Object.entries(STATIC)) {
+      for (const key of keys) if (key in CTORS[owner]) leftovers.push(owner + '.' + key);
+    }
+    if (leftovers.length) throw new Error('verifySplitDynamic: strip did not apply: ' + leftovers.join(', '));
+  `;
+}
+
+async function verifyResult(code, label, expression, expected, ext, {
+  strip = false,
+  keepStatics = [],
+  chunks = [],
+  beforeLoad = '',
+} = {}) {
+  const customStrip = strip && keepStatics.length > 0;
+  const prelude = customStrip ? stripFeaturesExcept(keepStatics) : '';
   await withBundle(code, label, ext, chunks, async (file, probe) => {
     await writeFile(probe, `import { AssertionError } from 'node:assert/strict';
       import { isDeepStrictEqual } from 'node:util';
+      ${ prelude }
       ${ beforeLoad }
       const mod = await import(${ JSON.stringify(pathToFileURL(file).href) });
       const results = mod.results ?? mod.default?.results ?? mod.default ?? mod;
@@ -89,7 +123,7 @@ async function verifyResult(code, label, expression, expected, ext, { strip = fa
       }
       export const effects = [];`);
     deepEqual(
-      await runInWorker(probe, { strip, stripGlobals: [], nativeAlias: false }),
+      await runInWorker(probe, { strip: strip && !customStrip, stripGlobals: [], nativeAlias: false }),
       `OK|${ JSON.stringify(expected) }|[]`,
       `${ label }: fresh realm`,
     );
@@ -141,7 +175,7 @@ async function findLazyChunk(code, label, ext, chunks) {
   return chunk;
 }
 
-export async function verifySplitDynamic({ code, ext = '.mjs', chunks, dynamicImports }, label, { lazyError } = {}) {
+export async function verifySplitDynamic({ code, ext = '.mjs', chunks, dynamicImports }, label, { lazyError, keepStatics = [] } = {}) {
   // Rollup can re-export the entry from a shared chunk which owns the import() itself.
   const targets = dynamicImports && new Set([...dynamicImports, ...chunks.flatMap(chunk => chunk.dynamicImports)]);
   const lazyChunk = await findLazyChunk(code, label, ext, chunks);
@@ -154,13 +188,16 @@ export async function verifySplitDynamic({ code, ext = '.mjs', chunks, dynamicIm
   await verifyResult(code, `${ label }/native`, expression, expected, ext, { chunks });
   if (lazyError) {
     const rejection = '[await results.lazy.then(() => null, error => error?.name), results.control]';
-    await verifyResult(code, `${ label }/lazy rejection`, rejection, [lazyError, 4], ext, { strip: true, chunks, beforeLoad });
+    await verifyResult(code, `${ label }/lazy rejection`, rejection, [lazyError, 4], ext, { strip: true, keepStatics, chunks, beforeLoad });
   } else {
-    await verifyResult(code, `${ label }/stripped`, expression, expected, ext, { strip: true, chunks, beforeLoad });
+    await verifyResult(code, `${ label }/stripped`, expression, expected, ext, { strip: true, keepStatics, chunks, beforeLoad });
   }
   // The entry must still load. Only awaiting its lazy export should see the missing module.
   const missing = `[await results.lazy.then(() => null, error => ${ targets ? 'error.code' : 'true' }), results.control]`;
   await verifyResult(code, `${ label }/missing lazy chunk`, missing, [targets ? 'ERR_MODULE_NOT_FOUND' : true, 4], ext, {
-    strip: true, beforeLoad, chunks: chunks.filter(chunk => chunk !== lazyChunk),
+    strip: true,
+    keepStatics,
+    beforeLoad,
+    chunks: chunks.filter(chunk => chunk !== lazyChunk),
   });
 }

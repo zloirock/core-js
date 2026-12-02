@@ -29,7 +29,10 @@ for (const mode of ['current', 'legacy', 'without-error-brand']) {
   const otherPattern = /cd/;
   if (legacy) for (const [regexp, source, flag] of [[pattern, 'ab', true], [otherPattern, 'cd', false]]) {
     Object.defineProperties(regexp, {
-      source: { value: source }, global: { value: flag }, ignoreCase: { value: flag }, multiline: { value: false },
+      source: { value: source },
+      global: { value: flag },
+      ignoreCase: { value: flag },
+      multiline: { value: false },
     });
   }
   const error = new AggregateError([new TypeError('inner')], 'detail', { cause: new RangeError('reason') });

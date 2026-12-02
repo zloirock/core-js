@@ -362,7 +362,9 @@ for (const name of DYNAMIC_LEG) {
     await runLeg(name, async () => {
       const splitDynamic = SPLIT_DYNAMIC_LEG.has(name);
       const bundle = await builders[name](dynamicInput, 'usage-global', undefined, { inlineDynamic: !splitDynamic, splitDynamic });
-      if (splitDynamic) await verifySplitDynamic(bundle, label);
+      // Farm 2's own runtime calls `Object.fromEntries` in `__farm_ms__.sd(...)` before the entry
+      // or core-js executes, so the stripped worker keeps only that static host dependency for Farm.
+      if (splitDynamic) await verifySplitDynamic(bundle, label, name === 'farm' ? { keepStatics: ['Object.fromEntries'] } : undefined);
       else await verifyDynamic(bundle.code, label, bundle.ext);
     });
     echo(`${ cyan(label) } ${ green('passed') }`);

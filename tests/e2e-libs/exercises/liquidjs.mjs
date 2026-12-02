@@ -32,8 +32,11 @@ export function run() {
   check('case', sync('{% case k %}{% when "a" %}A{% when "b", "c" %}BC{% else %}?{% endcase %}', { k: 'c' }), 'BC');
   check('raw', sync('{% raw %}{{ not rendered }}{% endraw %}'), '{{ not rendered }}');
   check('whitespace_control', sync('a  {%- if true -%}  b  {%- endif -%}  c'), 'abc');
-  check('render_partials', sync('{% render "greeting", who: "Ada" %}<ul>{% for item in items %}{% render "row", item: item %}{% endfor %}</ul>',
-    { items: [{ name: 'x' }, { name: 'y' }] }), 'Hi Ada<ul><li>x</li><li>y</li></ul>');
+  check(
+    'render_partials',
+    sync('{% render "greeting", who: "Ada" %}<ul>{% for item in items %}{% render "row", item: item %}{% endfor %}</ul>', { items: [{ name: 'x' }, { name: 'y' }] }),
+    'Hi Ada<ul><li>x</li><li>y</li></ul>',
+  );
   check('nested_loops', sync('{% for row in rows %}{% for v in row %}{{ v | times: 2 }}{% endfor %};{% endfor %}', { rows: [[1, 2], [3]] }), '24;6;');
   // `.then` rather than `async`: the async machinery under test is the engine's
   // eslint-disable-next-line promise/prefer-await-to-then -- see above

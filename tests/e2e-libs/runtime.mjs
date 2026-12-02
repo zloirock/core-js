@@ -6,8 +6,7 @@ import { checkResultProblem, errorReason } from './diagnostics.mjs';
 import { describeInput } from './input.mjs';
 import { librariesMatching, libraries } from './libraries.mjs';
 import * as manifest from './manifest.mjs';
-import { announceArtifacts, announceCell, announceInput, announceRun, reportCell, reportCellFailure,
-  reportRuntimeTally, warnWireSize } from './output.mjs';
+import { announceArtifacts, announceCell, announceInput, announceRun, reportCell, reportCellFailure, reportRuntimeTally, warnWireSize } from './output.mjs';
 import { ARTIFACTS } from './paths.mjs';
 import { writeCell } from './page.mjs';
 import { preflight } from './preflight.mjs';
@@ -89,11 +88,14 @@ async function runCell(cell) {
     return {
       ...cellIdentity(cell),
       ...verdict,
-      rawKb, minKb: wire.minKb, gzKb: wire.gzKb,
+      rawKb,
+      minKb: wire.minKb,
+      gzKb: wire.gzKb,
       buildMs: +buildMs.toFixed(0),
       injections: injected.length,
       deltaFromReference: delta ? delta.length : null,
-      checks: checks.length, preflightFailing: failingChecks.length,
+      checks: checks.length,
+      preflightFailing: failingChecks.length,
       strippedRealm: stripped === null ? 'not run' : stripped.ok ? 'passed' : strippedFailed ? 'failed' : 'diagnostic-failed',
     };
   } catch (error) { // A cell that throws is a row too: the run does not stop, and the reason travels into the file.

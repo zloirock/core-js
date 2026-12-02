@@ -61,7 +61,8 @@ if (process.env.SHARD_PROTOCOL_FAIL_FAST) {
   if (exercise && index === '0') {
     // The shard exits while the supervised exercise is still running.
     runWithDeadline(pathToFileURL(exercise).href, 'hold', [marker, process.env.SHARD_PROTOCOL_DESCENDANT], {
-      ms: 45_000, what: 'fixture exercise',
+      ms: 45_000,
+      what: 'fixture exercise',
     });
   } else if (process.env.SHARD_PROTOCOL_DESCENDANT && index === descendantShard) {
     // The socket also tells the descendant to exit if the probe is interrupted.
@@ -115,7 +116,9 @@ if (!process.env.SHARD_PROTOCOL_SILENT && !process.env.SHARD_PROTOCOL_EARLY_EXIT
   else emitShardSummary({
     passed: Number(index) + 1,
     rows: [{
-      shard: Number(index), execArgv: process.execArgv, forceColor: process.env.FORCE_COLOR,
+      shard: Number(index),
+      execArgv: process.execArgv,
+      forceColor: process.env.FORCE_COLOR,
       error: 'Cannot find module @rollup/plugin-babel @@ inside, separators \u2028\u2029, ends with @',
     }],
   });

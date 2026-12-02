@@ -30,7 +30,6 @@ export function run() {
   class DerivedMarkdown extends markdownit { /* inherits the renderer */ }
   const derived = new DerivedMarkdown('commonmark');
   check('derived_constructor', [derived instanceof DerivedMarkdown, derived.render('# foo')], [true, '<h1>foo</h1>\n']);
-  check('tokens', called.parse('# h\n\np', {}).map(token => token.type),
-    ['heading_open', 'inline', 'heading_close', 'paragraph_open', 'inline', 'paragraph_close']);
+  check('tokens', called.parse('# h\n\np', {}).map(token => token.type), ['heading_open', 'inline', 'heading_close', 'paragraph_open', 'inline', 'paragraph_close']);
   return { checks };
 }

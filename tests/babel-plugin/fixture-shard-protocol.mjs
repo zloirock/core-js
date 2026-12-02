@@ -50,16 +50,14 @@ try {
 } finally {
   await removeTestDirectory(dir);
 }
-check('replays both shard logs in order with complete UTF-8 characters', output.join('\n'),
-  [0, 1].map(index => `[fixture-shard-protocol] shard ${ index }: @@FIXTURE-SHARD@@{ordinary output}@@🌍`).join('\n'));
+check('replays both shard logs in order with complete UTF-8 characters', output.join('\n'), [0, 1].map(index => `[fixture-shard-protocol] shard ${ index }: @@FIXTURE-SHARD@@{ordinary output}@@🌍`).join('\n'));
 
 check('numbers add up across shards', totals.passed, 3);
 check('arrays concatenate rather than summing', totals.rows.length, 2);
 check('and arrive in shard order', totals.rows.map(row => row.shard).join(','), '0,1');
 checkTruthy('the child receives no Node arguments', totals.rows.every(row => row.execArgv.length === 0));
 checkTruthy('the parent overrides the conflicting color setting', totals.rows.every(row => row.forceColor === '1'));
-checkTruthy('a payload naming a package survives transport',
-  totals.rows.every(row => row.error.includes('@rollup/plugin-babel')));
+checkTruthy('a payload naming a package survives transport', totals.rows.every(row => row.error.includes('@rollup/plugin-babel')));
 checkTruthy('so does one carrying `@@`', totals.rows.every(row => row.error.includes('@@ inside')));
 checkTruthy('Unicode line separators survive transport', totals.rows.every(row => row.error.includes('\u2028\u2029')));
 
@@ -96,7 +94,10 @@ try {
     if (options?.env?.SHARD_PROTOCOL_SYNTHETIC_EXIT !== '1') return originalFork(file, args, options);
     // eslint-disable-next-line unicorn/prefer-event-target -- ChildProcess uses EventEmitter
     const shard = Object.assign(new EventEmitter(), {
-      stdout: new PassThrough(), connected: false, exitCode: 2, signalCode: null,
+      stdout: new PassThrough(),
+      connected: false,
+      exitCode: 2,
+      signalCode: null,
     });
     setImmediate(() => {
       shard.emit('exit', 2, null);
@@ -109,7 +110,9 @@ try {
   // Other fixture tests run in the same process and can start a shard while the mock is active.
   const [, concurrent] = await Promise.all([
     rejects(runShards({
-      script: CHILD, shards: 1, extraEnv: { SHARD_PROTOCOL_SYNTHETIC_EXIT: '1' },
+      script: CHILD,
+      shards: 1,
+      extraEnv: { SHARD_PROTOCOL_SYNTHETIC_EXIT: '1' },
       print: () => { /* The rejection is the verdict. */ },
     }), { message: 'fixture shard 0/1 produced no result (code 2, signal null)' }),
     runShards({ script: CHILD, shards: 1, print: () => { /* Ignore the control child's output. */ } }),
@@ -131,7 +134,9 @@ try {
   };
   syncBuiltinESMExports();
   await runShards({
-    script: CHILD, shards: 2, extraEnv: { SHARD_PROTOCOL_SPAWN_FAILURE: '1' },
+    script: CHILD,
+    shards: 2,
+    extraEnv: { SHARD_PROTOCOL_SPAWN_FAILURE: '1' },
     print: () => { /* No diagnostics are expected from the failed spawn. */ },
   });
 } catch (error) {
@@ -140,18 +145,23 @@ try {
   childProcess.fork = originalFork;
   syncBuiltinESMExports();
 }
-checkTruthy('the fork explicitly clears inherited Node arguments',
-  spawnArguments.length === 2 && spawnArguments.every(args => Array.isArray(args) && args.length === 0));
+checkTruthy('the fork explicitly clears inherited Node arguments', spawnArguments.length === 2 && spawnArguments.every(args => Array.isArray(args) && args.length === 0));
 check('preserves spawn error code', spawnError?.cause?.code, 'ENOENT');
 checkTruthy('names the failed shard', spawnError?.message.includes('shard 1/2 process error'));
 const hungOutput = [];
 await rejects(runShards({
-  script: CHILD, shards: 1, extraEnv: { SHARD_PROTOCOL_HANG: '1' }, timeout: 5000,
+  script: CHILD,
+  shards: 1,
+  extraEnv: { SHARD_PROTOCOL_HANG: '1' },
+  timeout: 5000,
   print: line => hungOutput.push(line),
 }), /fixture shards did not finish within 5000ms/u);
 checkTruthy('prints diagnostics from a timed-out shard', hungOutput.some(line => line.includes('shard 0:')));
 await rejects(runShards({
-  script: CHILD, shards: 1, extraEnv: { SHARD_PROTOCOL_DISCONNECT: '1' }, timeout: 10_000,
+  script: CHILD,
+  shards: 1,
+  extraEnv: { SHARD_PROTOCOL_DISCONNECT: '1' },
+  timeout: 10_000,
   print: () => { /* The rejection is the verdict. */ },
 }), { message: 'fixture shard 0/1 produced no result (IPC disconnected before exit)' });
 const pipeDir = await fs.mkdtemp(path.join(import.meta.dirname, 'fixture-shard-pipe-'));
@@ -179,12 +189,14 @@ try {
   };
   syncBuiltinESMExports();
   await rejects(runShards({
-    script: CHILD, shards: 2, extraEnv: { SHARD_PROTOCOL_EARLY_EXIT: '1', SHARD_PROTOCOL_HELD_PIPE: peerExited },
-    timeout: 60_000, print: line => pipeOutput.push(line),
+    script: CHILD,
+    shards: 2,
+    extraEnv: { SHARD_PROTOCOL_EARLY_EXIT: '1', SHARD_PROTOCOL_HELD_PIPE: peerExited },
+    timeout: 60_000,
+    print: line => pipeOutput.push(line),
   }), earlyExitFailure);
   if (releaseError) throw releaseError;
-  checkTruthy('stops the peer before the failing shard closes stdout and drains its output',
-    pipeOutput.some(line => line.endsWith('pipe drained')));
+  checkTruthy('stops the peer before the failing shard closes stdout and drains its output', pipeOutput.some(line => line.endsWith('pipe drained')));
 } finally {
   childProcess.fork = originalFork;
   syncBuiltinESMExports();
@@ -229,27 +241,34 @@ try {
     ['descendant', { SHARD_PROTOCOL_DESCENDANT: port }, earlyExitFailure],
     ['exited-root', { SHARD_PROTOCOL_DESCENDANT: port, SHARD_PROTOCOL_DESCENDANT_SHARD: '0' }, earlyExitFailure],
     ['reported-before-exit', {
-      SHARD_PROTOCOL_DESCENDANT: port, SHARD_PROTOCOL_DESCENDANT_SHARD: '0', SHARD_PROTOCOL_REPORT_BEFORE_EXIT: '1',
+      SHARD_PROTOCOL_DESCENDANT: port,
+      SHARD_PROTOCOL_DESCENDANT_SHARD: '0',
+      SHARD_PROTOCOL_REPORT_BEFORE_EXIT: '1',
     }, /shard 0\/2 failed after reporting \(code 2, signal null\)/u],
     ...process.platform === 'win32' ? [] : [[
-      'blocked-exercise', {
-        SHARD_PROTOCOL_DESCENDANT: port, SHARD_PROTOCOL_DESCENDANT_SHARD: '0', SHARD_PROTOCOL_BLOCKED_EXERCISE: blocked,
-      }, earlyExitFailure,
+      'blocked-exercise',
+      {
+        SHARD_PROTOCOL_DESCENDANT: port,
+        SHARD_PROTOCOL_DESCENDANT_SHARD: '0',
+        SHARD_PROTOCOL_BLOCKED_EXERCISE: blocked,
+      },
+      earlyExitFailure,
     ]],
     ['counter', { SHARD_PROTOCOL_BAD: '1' }, /shard 0\/2: invalid value for shard key `passed`/u],
     ['duplicate', { SHARD_PROTOCOL_BAD_MESSAGE: '1' }, /shard 0\/2 must report exactly one result object/u],
   ]) {
     const logs = [];
     await rejects(runShards({
-      script: CHILD, shards: 2,
-      extraEnv: { ...extraEnv, SHARD_PROTOCOL_FAIL_FAST: path.join(fastDir, suffix) }, timeout: 10_000,
+      script: CHILD,
+      shards: 2,
+      extraEnv: { ...extraEnv, SHARD_PROTOCOL_FAIL_FAST: path.join(fastDir, suffix) },
+      timeout: 10_000,
       print: line => logs.push(line),
     }), expected);
     check(`both logs survive ${ suffix }`, logs.length, 2);
     if (extraEnv.SHARD_PROTOCOL_DESCENDANT) {
       const marker = await fs.readFile(path.join(fastDir, suffix), 'utf8');
-      checkTruthy(`the descendant started before ${ suffix } cancellation`,
-        suffix === 'blocked-exercise' ? /^\d+$/u.test(marker) : marker === 'started');
+      checkTruthy(`the descendant started before ${ suffix } cancellation`, suffix === 'blocked-exercise' ? /^\d+$/u.test(marker) : marker === 'started');
       if (descendantSocket && !descendantSocket.closed) {
         try {
           await once(descendantSocket, 'close', { signal: AbortSignal.timeout(5000) });

@@ -9,7 +9,13 @@ import { NODE_MODULES, toPosix } from './paths.mjs';
 // DECLARED in this suite's package.json even where one arrives through another package's graph: that
 // declaration is what makes npm hoist it to this directory's node_modules root, the only place looked at
 export const TS_SOURCE_PACKAGES = new Set([
-  'htmlparser2', 'domutils', 'dom-serializer', 'entities', 'css-select', 'css-what', 'nth-check',
+  'htmlparser2',
+  'domutils',
+  'dom-serializer',
+  'entities',
+  'css-select',
+  'css-what',
+  'nth-check',
   'planck',
 ]);
 

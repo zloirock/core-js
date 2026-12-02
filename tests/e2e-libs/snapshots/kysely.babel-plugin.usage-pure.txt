@@ -18,6 +18,7 @@
 @core-js/pure/full/array/instance/to-reversed
 @core-js/pure/full/array/instance/to-sorted
 @core-js/pure/full/array/instance/with
+@core-js/pure/full/error
 @core-js/pure/full/function/instance/name
 @core-js/pure/full/get-iterator
 @core-js/pure/full/get-iterator-method

@@ -31,7 +31,8 @@ function delayRejections() {
 
 export async function checkWebKitRejections() {
   const scripts = new Map(await Promise.all(['trap', 'shared', 'frame'].map(async name => [
-    `${ name }.js`, await readFile(new URL(`../e2e-libs/harness/${ name }.js`, import.meta.url), 'utf8'),
+    `${ name }.js`,
+    await readFile(new URL(`../e2e-libs/harness/${ name }.js`, import.meta.url), 'utf8'),
   ])));
   scripts.set('cell.js', "window.E2E_CELL = { label: 'cell', expected: ['one'], timeout: 5000 };");
   const tags = ['trap', 'shared', 'bundle', 'cell', 'frame'].map(name => `<script src="${ name }.js"></script>`);
@@ -60,8 +61,7 @@ export async function checkWebKitRejections() {
       [`${ rejection }.catch(function () {});`, null, 1],
       [`${ rejection };`, 'run() threw - unhandled rejection - independent', 20],
       [`${ rejection };`, 'run() threw - unhandled rejection - independent', 1, true],
-      [`${ rejection };`, 'run() threw - unhandled rejection - independent', 1, true,
-        'window.PromiseRejectionEvent = undefined;'],
+      [`${ rejection };`, 'run() threw - unhandled rejection - independent', 1, true, 'window.PromiseRejectionEvent = undefined;'],
     ]) {
       scripts.set('trap.js', delayed ? `(${ delayRejections })();\n${ trap }` : trap);
       scripts.set('bundle.js', `${ startup }

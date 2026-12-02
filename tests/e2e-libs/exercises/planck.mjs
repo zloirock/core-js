@@ -153,7 +153,11 @@ export function run() {
   const wheel = jointWorld.createDynamicBody(new Vec2(0, 5));
   wheel.createFixture(new Circle(0.5), 1);
   const motor = jointWorld.createJoint(new RevoluteJoint(
-    { motorSpeed: 2, maxMotorTorque: 20, enableMotor: true }, anchor, wheel, new Vec2(0, 5)));
+    { motorSpeed: 2, maxMotorTorque: 20, enableMotor: true },
+    anchor,
+    wheel,
+    new Vec2(0, 5),
+  ));
   const hanging = jointWorld.createDynamicBody(new Vec2(3, 5));
   hanging.createFixture(new Box(0.2, 0.2), 1);
   jointWorld.createJoint(new DistanceJoint({ length: 2 }, anchor, new Vec2(3, 7), hanging, new Vec2(3, 5)));

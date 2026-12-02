@@ -41,7 +41,10 @@ function reportEnd(message) {
 }
 child.once('error', error => reportEnd({
   type: 'e2e-libs:spawn-error',
-  message: error.message, code: error.code, path: error.path, syscall: error.syscall,
+  message: error.message,
+  code: error.code,
+  path: error.path,
+  syscall: error.syscall,
 }));
 child.on('exit', (code, signal) => {
   return reportEnd({ type: 'e2e-libs:exit', code, signal });

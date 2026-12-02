@@ -6,9 +6,28 @@ import { join } from 'node:path';
 import { HERE } from './paths.mjs';
 
 const NAMES = [
-  'rxjs', 'codemirror', 'three', 'htmlparser2', 'echarts', 'planck', 'tanstack-table', 'es-toolkit', 'ml-matrix',
-  'colorjs', 'd3-scale', 'graphql', 'kysely', 'markdown-it', 'zod3', 'liquidjs', 'ical', 'minimatch', 'immutable',
-  'xregexp', 'highlight', 'lodash',
+  'rxjs',
+  'codemirror',
+  'three',
+  'htmlparser2',
+  'echarts',
+  'planck',
+  'tanstack-table',
+  'es-toolkit',
+  'ml-matrix',
+  'colorjs',
+  'd3-scale',
+  'graphql',
+  'kysely',
+  'markdown-it',
+  'zod3',
+  'liquidjs',
+  'ical',
+  'minimatch',
+  'immutable',
+  'xregexp',
+  'highlight',
+  'lodash',
 ];
 
 const EXERCISE_HELPERS = new Set(['checks.mjs', 'process-env.mjs']);

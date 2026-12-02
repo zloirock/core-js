@@ -24,8 +24,11 @@ export function run() {
   const { checks, check } = checker();
   check('globstar', [match('src/**/*.js'), match('**/*.js', { dot: true }).length], [['src/a.js', 'src/deep/c.js', 'src/a.min.js'], 5]);
   check('braces', [match('src/*.{js,ts}'), match('{src,test}/a*')], [['src/a.js', 'src/b.ts', 'src/a.min.js'], ['src/a.js', 'test/a.spec.js', 'src/a.min.js']]);
-  check('extglob', [match('src/!(*.min).js'), match('**/+(a|c).js'), match('*.@(md|txt)'), minimatch('aaab', '*(a)b'), minimatch('ab', '?(a)b')],
-    [['src/a.js'], ['src/a.js', 'src/deep/c.js'], ['README.md'], true, true]);
+  check(
+    'extglob',
+    [match('src/!(*.min).js'), match('**/+(a|c).js'), match('*.@(md|txt)'), minimatch('aaab', '*(a)b'), minimatch('ab', '?(a)b')],
+    [['src/a.js'], ['src/a.js', 'src/deep/c.js'], ['README.md'], true, true],
+  );
   check('nested_extglob', [minimatch('foo.bar.js', '+(foo|bar).!(baz).js'), minimatch('foo.baz.js', '+(foo|bar).!(baz).js')], [true, false]);
   check('negate', [match('!src/**'), minimatch('README.MD', '*.md', { nocase: true })], [['test/a.spec.js', 'README.md', '.hidden/x.js'], true]);
 
@@ -33,7 +36,10 @@ export function run() {
   check('set', [mm.set.length, mm.globParts.map(parts => parts.join('/')), mm.hasMagic()], [2, ['src/a/**/*.@(js|ts)', 'src/b/**/*.@(js|ts)'], true]);
   const re = makeRe('*.+(js|ts)');
   check('make_re', [re.test('x.js'), re.test('x.css'), re.flags], [true, false, '']);
-  check('escape', [escape('a*[b]?.js'), unescape('a\\*\\[b\\]\\?.js'), minimatch('a*.js', escape('a*.js')), minimatch('ab.js', escape('a*.js'))],
-    ['a\\*\\[b\\]\\?.js', 'a*[b]?.js', true, false]);
+  check(
+    'escape',
+    [escape('a*[b]?.js'), unescape('a\\*\\[b\\]\\?.js'), minimatch('a*.js', escape('a*.js')), minimatch('ab.js', escape('a*.js'))],
+    ['a\\*\\[b\\]\\?.js', 'a*[b]?.js', true, false],
+  );
   return { checks };
 }

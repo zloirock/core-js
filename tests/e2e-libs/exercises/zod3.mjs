@@ -31,14 +31,20 @@ export function run() {
   check('parse_ok', [ok.success, ok.data], [true, { name: 'Ada', role: 'admin', tags: [] }]);
   const bad = User.safeParse({ name: 'A', age: -1.5, role: 'root' });
   check('error_prototype', bad.error instanceof z.ZodError, true);
-  check('parse_issues', bad.error?.issues?.map(issue => [issue.path.join('.'), issue.code]).sort(),
-    [['age', 'invalid_type'], ['age', 'too_small'], ['name', 'too_small'], ['role', 'invalid_enum_value']].sort());
+  check(
+    'parse_issues',
+    bad.error?.issues?.map(issue => [issue.path.join('.'), issue.code]).sort(),
+    [['age', 'invalid_type'], ['age', 'too_small'], ['name', 'too_small'], ['role', 'invalid_enum_value']].sort(),
+  );
   const Shape = z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('circle'), r: z.number() }),
     z.object({ kind: z.literal('square'), side: z.number() }),
   ]);
-  check('discriminated', [parsed(Shape, { kind: 'square', side: 2 }), Shape.safeParse({ kind: 'oval' }).error?.issues?.[0]?.code],
-    [{ kind: 'square', side: 2 }, 'invalid_union_discriminator']);
+  check(
+    'discriminated',
+    [parsed(Shape, { kind: 'square', side: 2 }), Shape.safeParse({ kind: 'oval' }).error?.issues?.[0]?.code],
+    [{ kind: 'square', side: 2 }, 'invalid_union_discriminator'],
+  );
   const Trimmed = z.string().transform(value => value.trim()).pipe(z.string().min(1));
   check('transform_pipe', [parsed(Trimmed, '  x '), Trimmed.safeParse('   ').success], ['x', false]);
   const Even = z.number().refine(value => value % 2 === 0, { message: 'odd' });
@@ -47,7 +53,10 @@ export function run() {
   const Tree = z.lazy(() => z.object({ value: z.number(), children: z.array(Tree) }));
   check('recursive', [2, 'two'].map(value => Tree.safeParse({ value: 1, children: [{ value, children: [] }] }).success), [true, false]);
   const Record = z.record(z.number());
-  check('record_tuple', [parsed(Record, { a: 1 }), Record.safeParse({ a: 'one' }).success, z.tuple([z.string(), z.number()]).safeParse(['a', 'b']).success],
-    [{ a: 1 }, false, false]);
+  check(
+    'record_tuple',
+    [parsed(Record, { a: 1 }), Record.safeParse({ a: 'one' }).success, z.tuple([z.string(), z.number()]).safeParse(['a', 'b']).success],
+    [{ a: 1 }, false, false],
+  );
   return { checks };
 }

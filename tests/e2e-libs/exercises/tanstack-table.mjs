@@ -27,10 +27,23 @@
 // the file answers the same on every engine and every run.
 import './process-env.mjs';
 import {
-  aggregationFn_sum as aggregationFnSum, columnFilteringFeature, columnGroupingFeature, columnSizingFeature,
-  constructTable, createColumnHelper, createFilteredRowModel, createGroupedRowModel, createPaginatedRowModel,
-  createSortedRowModel, filterFn_includesString as filterFnIncludesString, rowAggregationFeature,
-  rowPaginationFeature, rowSortingFeature, sortFn_basic as sortFnBasic, sortFn_text as sortFnText, tableFeatures,
+  aggregationFn_sum as aggregationFnSum,
+  columnFilteringFeature,
+  columnGroupingFeature,
+  columnSizingFeature,
+  constructTable,
+  createColumnHelper,
+  createFilteredRowModel,
+  createGroupedRowModel,
+  createPaginatedRowModel,
+  createSortedRowModel,
+  filterFn_includesString as filterFnIncludesString,
+  rowAggregationFeature,
+  rowPaginationFeature,
+  rowSortingFeature,
+  sortFn_basic as sortFnBasic,
+  sortFn_text as sortFnText,
+  tableFeatures,
 } from '@tanstack/table-core';
 import { storeReactivityBindings } from '@tanstack/table-core/store-reactivity-bindings';
 import { checker } from './checks.mjs';
@@ -120,8 +133,7 @@ export function run() {
   const paged = table({ pagination: { pageIndex: 0, pageSize: 3 } });
   const firstPage = names(paged);
   paged.nextPage();
-  check('pagination', [paged.getPageCount(), firstPage, names(paged), paged.getCanNextPage()],
-    [3, 'Ada,Grace,Alan', 'Barbara,Dennis,Frances', true]);
+  check('pagination', [paged.getPageCount(), firstPage, names(paged), paged.getCanNextPage()], [3, 'Ada,Grace,Alan', 'Barbara,Dennis,Frances', true]);
 
   // --- grouping with aggregation: one row per team, carrying the sum of its members ---
   const grouped = table({ grouping: ['team'], pagination: ALL });

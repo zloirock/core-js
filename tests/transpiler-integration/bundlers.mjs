@@ -82,8 +82,7 @@ export function makeBundlers({
         mode: 'production',
         devtool: false,
         entry: input,
-        output: { path: dir, filename, module: true, library: { type: 'module' },
-          ...splitDynamic && { chunkFilename: 'chunk-[id].mjs', chunkLoading: 'import' } },
+        output: { path: dir, filename, module: true, library: { type: 'module' }, ...splitDynamic && { chunkFilename: 'chunk-[id].mjs', chunkLoading: 'import' } },
         experiments: { outputModule: true },
         optimization: { minimize: false },
         plugins: all,
@@ -144,7 +143,9 @@ export function makeBundlers({
       });
       try {
         const { output } = await bundle.generate({
-          format: 'es', sourcemap: true, inlineDynamicImports: !!inlineDynamic,
+          format: 'es',
+          sourcemap: true,
+          inlineDynamicImports: !!inlineDynamic,
           ...splitDynamic && { entryFileNames: 'bundle.mjs', chunkFileNames: 'chunk-[hash].mjs' },
         });
         const [entry] = output;
@@ -242,7 +243,10 @@ export function makeBundlers({
           plugins,
           onwarn: strictWarn,
           output: {
-            format: 'esm', file, externalLiveBindings: false, keepNames: true,
+            format: 'esm',
+            file,
+            externalLiveBindings: false,
+            keepNames: true,
             // rolldown spells single-chunk output as `codeSplitting: false` and deprecated
             // `inlineDynamicImports`, which warns whenever the key is PRESENT - even set to `false`
             ...inlineDynamic && { codeSplitting: false },

@@ -42,32 +42,44 @@ export function run() {
   const vevent = component.getFirstSubcomponent('vevent');
   const event = new ICAL.Event(vevent);
 
-  check('event', [event.uid, event.summary, event.duration.toString(), event.attendees[0].getParameter('cn')],
-    ['standup@example.com', 'Standup, daily', 'PT15M', 'Ada']);
+  check('event', [event.uid, event.summary, event.duration.toString(), event.attendees[0].getParameter('cn')], ['standup@example.com', 'Standup, daily', 'PT15M', 'Ada']);
   // COUNT=5 occurrences, the EXDATE one dropped
   check('rrule', collect(event.iterator()), ['2024-01-02T09:00:00Z', '2024-01-04T09:00:00Z', '2024-01-11T09:00:00Z', '2024-01-16T09:00:00Z']);
 
   const start = event.startDate;
-  check('unix_time', [start.toUnixTime(), start.zone === ICAL.Timezone.utcTimezone, ICAL.Time.epochTime.toString()],
-    [1704186000, true, '1970-01-01T00:00:00Z']);
+  check('unix_time', [start.toUnixTime(), start.zone === ICAL.Timezone.utcTimezone, ICAL.Time.epochTime.toString()], [1704186000, true, '1970-01-01T00:00:00Z']);
   check('local_zone', ICAL.Timezone.localTimezone.tzid, 'floating');
 
   const later = start.clone();
   later.addDuration(ICAL.Duration.fromString('P1DT2H30M'));
-  check('arithmetic', [later.toString(), later.subtractDate(start).toString(), later.dayOfWeek(), later.weekNumber(ICAL.Time.MONDAY)],
-    ['2024-01-03T11:30:00Z', 'P1DT2H30M', ICAL.Time.WEDNESDAY, 1]);
+  check(
+    'arithmetic',
+    [later.toString(), later.subtractDate(start).toString(), later.dayOfWeek(), later.weekNumber(ICAL.Time.MONDAY)],
+    ['2024-01-03T11:30:00Z', 'P1DT2H30M', ICAL.Time.WEDNESDAY, 1],
+  );
 
   // `Recur#toString` puts COUNT before BYDAY whatever order the rule was written in; the component's own
   // serializer keeps the written order, as `stringify` below reads it
   const rule = ICAL.Recur.fromString('FREQ=MONTHLY;BYDAY=-1FR;COUNT=3');
-  check('last_friday', [rule.toString(), collect(rule.iterator(ICAL.Time.fromDateString('2024-01-01')))],
-    ['FREQ=MONTHLY;COUNT=3;BYDAY=-1FR', ['2024-01-26', '2024-02-23', '2024-03-29']]);
+  check(
+    'last_friday',
+    [rule.toString(), collect(rule.iterator(ICAL.Time.fromDateString('2024-01-01')))],
+    ['FREQ=MONTHLY;COUNT=3;BYDAY=-1FR', ['2024-01-26', '2024-02-23', '2024-03-29']],
+  );
 
   vevent.updatePropertyWithValue('summary', 'Retro');
   const text = component.toString();
   const calendar = new ICAL.Component(ICAL.parse(text));
   const restored = calendar.getFirstSubcomponent('vevent');
-  check('stringify', [calendar.name, restored.getFirstPropertyValue('summary'), restored.getFirstPropertyValue('rrule').count,
-    text.split('\r\n').indexOf('RRULE:FREQ=WEEKLY;BYDAY=TU,TH;COUNT=5') !== -1], ['vcalendar', 'Retro', 5, true]);
+  check(
+    'stringify',
+    [
+      calendar.name,
+      restored.getFirstPropertyValue('summary'),
+      restored.getFirstPropertyValue('rrule').count,
+      text.split('\r\n').indexOf('RRULE:FREQ=WEEKLY;BYDAY=TU,TH;COUNT=5') !== -1,
+    ],
+    ['vcalendar', 'Retro', 5, true],
+  );
   return { checks };
 }

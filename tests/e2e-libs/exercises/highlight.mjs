@@ -68,8 +68,7 @@ export function run() {
     js.indexOf('<span class="hljs-variable language_">this</span>') !== -1,
   ], [true, true, true]);
   const css = html('const s = css`a { color: red; }`;', 'javascript');
-  check('sublanguage', [css.indexOf('<span class="language-css">') !== -1, css.indexOf('<span class="hljs-attribute">color</span>') !== -1],
-    [true, true]);
+  check('sublanguage', [css.indexOf('<span class="language-css">') !== -1, css.indexOf('<span class="hljs-attribute">color</span>') !== -1], [true, true]);
   check('interpolation', html('"s#{a}"', 'ruby'), '<span class="hljs-string">&quot;s<span class="hljs-subst">#{a}</span>&quot;</span>');
   // two mechanisms: CSS property names are a pattern compiled with the `i` flag, SQL keywords a
   // lower-cased table each word is folded into
@@ -82,7 +81,10 @@ export function run() {
   check('auto', ['<?php echo $x; ?>', 'fn main() { let mut v: Vec<i32> = Vec::new(); println!("{}", v.len()); }']
     .map(code => hljs.highlightAuto(code, ['go', 'ruby', 'php', 'rust']).language), ['php', 'rust']);
   hljs.registerAliases(['rusty'], { languageName: 'rust' });
-  check('aliases', [hljs.getLanguage('rs') === hljs.getLanguage('rust'), hljs.getLanguage('rusty') === hljs.getLanguage('rust'), hljs.getLanguage('nope')],
-    [true, true, undefined]);
+  check(
+    'aliases',
+    [hljs.getLanguage('rs') === hljs.getLanguage('rust'), hljs.getLanguage('rusty') === hljs.getLanguage('rust'), hljs.getLanguage('nope')],
+    [true, true, undefined],
+  );
   return { checks };
 }

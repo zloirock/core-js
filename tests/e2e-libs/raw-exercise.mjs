@@ -14,6 +14,19 @@ const operandKind = Symbol('operand kind');
 const operandValue = Symbol('operand value');
 const viewSlots = Object.getOwnPropertyDescriptors(DataView.prototype);
 const typedArraySlots = Object.getOwnPropertyDescriptors(Object.getPrototypeOf(Uint8Array.prototype));
+
+// Out-of-bounds views report zero for both offset and length under ES2027 (ecma262#3972).
+function assertInspectableView(value, dataView, slots) {
+  if (!dataView) {
+    slots.values.value.call(value);
+    return;
+  }
+  try {
+    slots.getUint8.value.call(value, 0);
+  } catch (error) {
+    if (!error || error.name !== 'RangeError') throw error;
+  }
+}
 const boxedPrimitives = [
   [types.isNumberObject, 'Number', Number.prototype.valueOf],
   [types.isStringObject, 'String', String.prototype.valueOf],
@@ -40,7 +53,9 @@ export async function runRaw(target, name, repeat, beforeRepeat) {
   const checks = await oneRun(target, name, functions);
   if (repeat) {
     const first = checks.map(check => ({
-      label: check.label, pass: check.pass, report: check.report,
+      label: check.label,
+      pass: check.pass,
+      report: check.report,
       actual: snapshotCheckValue(check, 'actual'),
       expected: snapshotCheckValue(check, 'expected'),
     }));
@@ -284,8 +299,7 @@ function snapshotOperand(value, copies, functions) {
       const slots = dataView ? viewSlots : typedArraySlots;
       copy[operandKind] = dataView ? 'DataView' : typedArraySlots[Symbol.toStringTag].get.call(value);
       try {
-        // Out-of-bounds typed arrays report zero for both offset and length.
-        if (!dataView) slots.values.value.call(value);
+        assertInspectableView(value, dataView, slots);
         const byteOffset = slots.byteOffset.get.call(value);
         const byteLength = slots.byteLength.get.call(value);
         const bytes = new Uint8Array(slots.buffer.get.call(value), byteOffset, byteLength).slice();
