@@ -87,7 +87,7 @@ Each is a limit of the model, not a license to weaken the proofs above; its owne
 - Generated calls through `call` and `bind` assume their standard behavior; custom overrides are outside that guarantee.
 - Usage-pure may use `value == null` in generated guards and treat `document.all` as nullish.
 - An unbound receiver name can be reread unless the file shows a write or accessor that can change the value. This also covers erased TypeScript declarations.
-- Known builtin arguments alone do not require constructor namespaces (`builtin-*-static-read` fixtures); `call`, `apply`, `Reflect.apply`, an immediately invoked `bind` and tags invoke through `callPairing`.
+- Known builtin arguments alone do not require constructor namespaces (`builtin-*-static-read` fixtures); `call`, `apply`, `Reflect.apply`, an immediately invoked `bind`, hoisted apply-forwarder declarations (`_callSpread`) and tags invoke through `callPairing`.
 - `Symbol.iterator in x` is an is-iterable test (`helpers/in-expression.js`).
 - core-js wins a self-guarded patch (`readFeedsOwnSlotWrite`, `slotReadPrecedesItsWrites`, `readDecidesWrite`): a patch the build never runs is no write (`settleCensusWrites`), and a read after a patch that may run is the user's.
 - Value flow past library callbacks or the composite-depth budget can keep pure substitution or a field narrow over a user write - a `JSON.stringify` replacer runs with the holder as `this`, unseen (the registry header lists those callbacks); a parameter holds only its own default in both censuses.

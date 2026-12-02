@@ -407,8 +407,8 @@ function parseDisableState(code, ast, comments) {
   return { offsetToLine, disabledLines };
 }
 
-// oxc frames whole lines and whole multi-line spans, so past this size a frame dumps the
-// source (a minified line, a span to the end of the file) instead of pointing into it
+// oxc frames whole lines and the visible lines of multi-line spans, so past this size a frame
+// dumps too much source (a minified line, a wide multi-line span) instead of pointing into it
 const MAX_CODEFRAME_LENGTH = 4096;
 
 // codeframe is preferred (ASCII pointer with line:col baked in) while it fits

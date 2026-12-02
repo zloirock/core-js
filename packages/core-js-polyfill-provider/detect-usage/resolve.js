@@ -67,6 +67,7 @@ import {
   isAliasProxyRoot,
   isAmbientBinding,
   isAmbientBindingShape,
+  scopedApplyForwarderCheck,
   isChainAssignment,
   isDestructurePattern,
   isDirectiveStatement,
@@ -3698,10 +3699,18 @@ function pairedCallView(node, { scope, adapter, path }, getBinding = null) {
       moduleDefaultSource({ node: callee, scope, adapter, path, getBinding }),
       adapter.packages,
     )),
+    isApplyForwarder: scopedApplyForwarderCheck({ scope, path, getBinding, adapter }),
   });
   if (!pairing?.callee) return null;
   if (!pairing.argsUnknown && node.type !== 'TaggedTemplateExpression' && pairing.args === node.arguments) return null;
-  return { ...node, type: 'CallExpression', callee: pairing.callee, arguments: pairing.args, argsUnknown: pairing.argsUnknown };
+  return {
+    ...node,
+    type: 'CallExpression',
+    callee: pairing.callee,
+    arguments: pairing.args,
+    argsUnknown: pairing.argsUnknown,
+    viaForwarder: pairing.viaForwarder,
+  };
 }
 
 // Resolve a call's returned literal and its parameter-filled slots through the shared callee proof.
@@ -5305,6 +5314,32 @@ export function observablePrefixElements(expressions, ctx) {
   return expressions.filter(expression => observablePrefixOperand(expression, ctx));
 }
 
+// Observable side effects inside a call's callee expression that `callPairing` peels out of
+// `arguments`: sequence prefixes (`(++ticks, fn)(...)`) and `.bind(...)` receiver or
+// captured arguments (`fn.bind(++ticks)(...)`).
+function calleeRunsEffects(expr, ctx) {
+  for (let cur = expr, steps = 0; cur; steps++) {
+    if (steps >= MAX_KEY_DEPTH) return true;
+    cur = unwrapRuntimeExpr(cur);
+    if (!cur) return false;
+    if (cur.type === 'SequenceExpression') {
+      if (cur.expressions.slice(0, -1).some(element => observablePrefixOperand(element, ctx))) return true;
+      cur = cur.expressions.at(-1);
+      continue;
+    }
+    if (isCallShape(cur)) {
+      const inner = unwrapRuntimeExpr(cur.callee);
+      if (isMemberAccessNode(inner) && memberKeyName(inner) === 'bind') {
+        if (cur.arguments?.some(arg => observablePrefixOperand(arg, ctx))) return true;
+        cur = inner.object;
+        continue;
+      }
+    }
+    return false;
+  }
+  return false;
+}
+
 // the walk behind `inlineCallHasObservableEffects`, over the hop standing on the call: it descends
 // nested single-return callees with the advanced hop until a returned value or an effect answers
 function hasObservableEffectsRec(hop) {
@@ -5315,8 +5350,11 @@ function hasObservableEffectsRec(hop) {
     // the call's own ARGUMENTS run when the call runs; folding the call down to its inlined receiver
     // drops them, so a side-effecting argument (`(() => Array)(c++)`) must force SE preservation -
     // in both spellings of the list: the raw one carries a receiver slot (`f.call(eff(), x)`), the
-    // paired one a tag's interpolations and a bind's captured arguments
-    if (hop.node.arguments?.some(argumentRuns) || pairedCallView(hop.node, hop.ctx)?.arguments.some(argumentRuns)) return true;
+    // paired one a tag's interpolations and a bind's captured arguments. An apply forwarder invokes
+    // `.apply` inside its body, matching direct `fn.apply(...)` member calls below.
+    const paired = pairedCallView(hop.node, hop.ctx);
+    if (calleeRunsEffects(hop.node.callee, hop.ctx) || hop.node.arguments?.some(argumentRuns)
+      || paired?.viaForwarder || paired?.argsUnknown || paired?.arguments.some(argumentRuns)) return true;
     // `allowIdentityParam` MUST mirror the fold (`inlineCallReturnExpression`): the fold inlines an
     // identity-param IIFE (`((x) => { g(); return x; })(Array)`), so the effect gate has to inspect its
     // block body too - a stricter gate here misses the `g()` prefix and drops it at the source

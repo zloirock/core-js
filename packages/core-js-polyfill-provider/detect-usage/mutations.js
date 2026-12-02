@@ -93,8 +93,11 @@ import {
   inlineCallYieldedContainer,
   invocationCalleeOf,
   invocationNode,
+  isApplyForwarderFunction,
   isCallShape,
   isCalleeReference,
+  resetProgramApplyForwarders,
+  setProgramApplyForwarders,
   calleeParameterMemberRead,
   calleeYieldedContainer,
   callPairing,
@@ -3546,6 +3549,8 @@ export function escapedCtorReferencesReducer({
   const callCallees = new WeakMap();
   const callNodes = [];
   let hasBind = false;
+  let applyForwarders;
+  let invokerMutationCache;
   let hasPureImports = null;
   let hasRequireName = false;
   const unreadCallResults = new WeakSet();
@@ -3925,17 +3930,43 @@ export function escapedCtorReferencesReducer({
   }
 
   // An own method named call, apply or bind receives the source arguments directly.
-  function ownInvoker(member, receiver) {
-    if (memberKeyName(member) === 'call' && memberCallees.has(nodePositionKey(member) ?? member)) return true;
+  function ownInvoker(member, receiver, synthetic = false) {
+    if (!synthetic && memberKeyName(member) === 'call' && memberCallees.has(nodePositionKey(member) ?? member)) return true;
     const scope = sharedCallableScope();
     const { owner } = heldOwner(peelCalleeValue(member.object), scope);
+    if (synthetic) return owner?.type === 'ObjectExpression' || CLASS_NODE_TYPES.has(owner?.type);
     // Reflect.apply can pass the literal itself as this. Function.prototype.call/apply cannot invoke it.
     if (receiver && owner?.type === 'ObjectExpression' && heldOwner(peelCalleeValue(receiver), scope).owner === owner) return true;
     return (owner?.type === 'ObjectExpression' || CLASS_NODE_TYPES.has(owner?.type)) && !!calleeFunctionOf(member, localCallables, scope);
   }
 
-  function invokerIsMutated(owner) {
-    return callablePropertyWrites.has(owner.split('.', 1)[0]);
+  function invokerIsMutated(owner, key = null) {
+    const [root, slot = null] = owner.split('.', 2);
+    const writes = callablePropertyWrites.get(root);
+    if (!writes) return false;
+    const cacheKey = walked ? `${ owner }:${ key ?? '*' }` : null;
+    if (cacheKey && invokerMutationCache?.has(cacheKey)) return invokerMutationCache.get(cacheKey);
+    const mutatedInvoker = writes.some(({ target, scopes }) => {
+      if (declarations.declares(root, scopes)) return false;
+      const { keys } = memberChainKeys(target, member => member.computed
+        ? computedKeyStaticName(member.property) : memberKeyName(member));
+      if (slot) {
+        if (keys[0] !== null && keys[0] !== slot) return false;
+        return keys.length === 1 || keys.length === 2 && (key === null || keys[1] === null || keys[1] === key);
+      }
+      return keys.length === 1 && (key === null || keys[0] === null || keys[0] === key);
+    });
+    if (cacheKey) (invokerMutationCache ??= new Map()).set(cacheKey, mutatedInvoker);
+    return mutatedInvoker;
+  }
+
+  // Resolve a plain identifier to a write-free hoisted apply-forwarder declaration without
+  // touching `calleeFunctionOf` / `openedBy`, so speculative pairing never primes owner openness.
+  function censusApplyForwarder(target) {
+    if (target?.type !== 'Identifier' || !localCallables.has(target.name)) return false;
+    const scopes = referenceScopes.get(target) ?? [];
+    const owner = declarations.resolve(target.name, scopes);
+    return owner !== undefined && applyForwarders.has(localCallableOf(target.name, scopes, localCallables, { declarations }, owner));
   }
   function boundMutatorPrefix(args, remaining, assignTarget) {
     if (assignTarget !== undefined) {
@@ -4044,6 +4075,7 @@ export function escapedCtorReferencesReducer({
         staticIsMutated: invokerIsMutated,
         getCalleeEntry: pureEntryOf,
         ownInvoker,
+        isApplyForwarder: applyForwarders ? censusApplyForwarder : null,
         isPossibleMutator: isReflectApply ? possibleMutator : afterCallers,
         isReflectApply: isReflectApply ?? afterCallers,
       };
@@ -5489,6 +5521,13 @@ export function escapedCtorReferencesReducer({
         recordPatternReceivers(node.left, unwrapRuntimeExpr(node.right), { keepsCallRead: true, belowSource: true, frame });
         break;
     }
+    if (type === 'FunctionDeclaration' && isApplyForwarderFunction(node)
+      && (frame?.parentType === 'Program' || frame?.parentType === 'ExportNamedDeclaration'
+        || frame?.parentType === 'ExportDefaultDeclaration' || frame?.parentType === 'StaticBlock'
+        || frame?.parentType === 'BlockStatement'
+          && frame.scopes.some(scope => FUNCTION_LIKE_NODE_TYPES.has(scope.type) && scope.body === frame.parentNode))) {
+      (applyForwarders ??= new Set()).add(node);
+    }
     // ... and the construct a name of this file's own stands for - the function a call arm reads the
     // parameters of, the class a `new` runs the constructor of. recorded with the scope that binds
     // it, so a reference resolves the one its own chain reaches; a write records the chain it was
@@ -5696,6 +5735,7 @@ export function escapedCtorReferencesReducer({
   // registration is one step of the visit rather than a dozen
   function registerProgramTables(node) {
     programNode = node;
+    resetProgramApplyForwarders(node);
     LOCAL_MEMBER_CALLEES.set(node, memberCallees);
     PARAMETER_STATIC_SOURCES.set(node, parameterSources);
     ESCAPE_CENSUS.set(node, census = {
@@ -7369,6 +7409,7 @@ export function escapedCtorReferencesReducer({
       ALIAS_SCOPE_FACTS.get(aliasInit).bindingKeys = new WeakMap();
       finalized = true;
       walked = true;
+      setProgramApplyForwarders(programNode, !!applyForwarders?.size);
       const callableScope = sharedCallableScope();
       const resolvedCallees = ensureCallees();
       discardIgnoredSetterWrites(callableScope);
@@ -11201,7 +11242,8 @@ function storedOperandReferences(source, literal, ctx, closed) {
     }
     positions.push(ref);
   }
-  return { positions, anchor };
+  const bindingScopeNode = findNearestVarScopeOwner(holder)?.node ?? null;
+  return { positions, anchor, bindingScopeNode };
 }
 
 function updateStoredKeys(source, literal, ctx, possible, common) {
@@ -11623,7 +11665,7 @@ function appendArrayParameterUses(call, ref, ctx, positions, followed) {
 
 // A changed list can supply values from indexed writes, mutating methods or a closed local caller.
 function storedArrayOperands(source, array, elements, ctx, operandContext, { method, start = 0, arrayLike, loop } = {}) {
-  const { positions } = storedOperandReferences(source, array, ctx, true);
+  const { positions, anchor, bindingScopeNode } = storedOperandReferences(source, array, ctx, true);
   const operands = new Set(elements);
   const followed = new Set();
   let changed = !positions;
@@ -11649,7 +11691,8 @@ function storedArrayOperands(source, array, elements, ctx, operandContext, { met
         reassignmentNodes: [ref.node],
         usagePath: ctx.path,
         usageNode: source,
-        bindingScopeNode: ctx.programNode,
+        bindingScopeNode: bindingScopeNode ?? ctx.programNode,
+        bindingAnchor: anchor,
       })) continue;
     const member = peelTransparentExprAncestorPath(ref)?.parentPath;
     if (member?.node.type === 'SpreadElement' || readsOnlyArrayLength(member, ref.node, ctx)) continue;
@@ -11700,7 +11743,7 @@ function storedArrayOperands(source, array, elements, ctx, operandContext, { met
   return { operands, changed, open, keyChanged, loopWrite };
 }
 
-function expandMutatorArguments(args, operandContext, uncertain, method, iterators) {
+function expandMutatorArguments(args, operandContext, uncertain, method, iterators, assignOpen = null) {
   const values = [];
   let optional;
   const choices = [];
@@ -11722,8 +11765,8 @@ function expandMutatorArguments(args, operandContext, uncertain, method, iterato
     openTargets ??= new Set();
     if (start) openTargets.add(values[0]);
     for (const value of operands) {
-      if (method === 'assign') (copySources ??= new Set()).add(value);
-      if (start < (method === 'assign' ? 1 : 4)) openTargets.add(value);
+      if (assignOpen) (copySources ??= new Set()).add(value);
+      if (start < (assignOpen ? 1 : 4)) openTargets.add(value);
     }
     if (separateReceiver) uncertain.add(values[0]);
     uncertainSpreads.push([start, elements.length]);
@@ -11782,12 +11825,12 @@ function expandMutatorArguments(args, operandContext, uncertain, method, iterato
         for (const source of list.slice(1)) copySources.add(source);
       } else for (const node of list) openTargets.add(node);
     }
-    for (const target of openTargets) if (target) {
-      if (copySources) lists.push([target, ...copySources]);
-      else {
-        if (values[1]) lists.push([target, values[1]]);
-        if (openKey || !values[1]) lists.push([target]);
-      }
+    if (copySources) {
+      for (const target of openTargets) if (target) assignOpen.targets.add(target);
+      for (const source of copySources) assignOpen.sources.add(source);
+    } else for (const target of openTargets) if (target) {
+      if (values[1]) lists.push([target, values[1]]);
+      if (openKey || !values[1]) lists.push([target]);
     }
   }
   return lists;
@@ -11806,16 +11849,33 @@ function movedOperandContext(ctx, value, bound = false) {
   return path && path !== ctx.path ? { ...ctx, scope: path.scope, path } : ctx;
 }
 
+// Collect shared Object.assign source keys once across all possible open targets to keep expansion linear.
+function appendAssignOpenEntries(entries, assignOpen, operandContext) {
+  const keys = new Set();
+  const definite = new Set();
+  let open = false;
+  for (const source of assignOpen.sources) {
+    if (collectObjectLiteralKeys(source, operandContext(source, true), keys, definite)) open = true;
+  }
+  const allKeys = keys.size ? [...keys] : null;
+  for (const targetNode of assignOpen.targets) {
+    if (allKeys) entries.push({ targetNode, keys: allKeys, possible: true });
+    if (open) entries.push({ targetNode, keys: null, possible: true });
+  }
+}
+
 function mutatorEntries(namespace, method, args, ctx, bound = false) {
   // Bound sources can come from different scopes, even within a single Object.assign call.
-  function operandContext(value) {
-    return movedOperandContext(ctx, value, bound);
+  function operandContext(value, isBound = bound) {
+    return movedOperandContext(ctx, value, isBound);
   }
   if (args.some(arg => arg?.type === 'SpreadElement')) {
     const uncertain = new Set();
     const iterators = new Map();
-    const lists = expandMutatorArguments(args, operandContext, uncertain, namespace && method, iterators);
+    const assignOpen = namespace === 'Object' && method === 'assign' ? { targets: new Set(), sources: new Set() } : null;
+    const lists = expandMutatorArguments(args, operandContext, uncertain, namespace && method, iterators, assignOpen);
     const entries = lists.flatMap(list => mutatorEntries(namespace, method, list, ctx, true));
+    if (assignOpen?.targets.size) appendAssignOpenEntries(entries, assignOpen, operandContext);
     // An in-file replacement of the array iteration protocol can supply a receiver
     // that never occurs in the spread literal. Indexed apply does not use that protocol.
     const roots = RECORDED_MUTATION_ROOTS.get(ctx.programNode);
@@ -11830,7 +11890,9 @@ function mutatorEntries(namespace, method, args, ctx, bound = false) {
         entries.push({ iteratedReceiver: true, keys: key === null ? null : [key], possible: true });
       }
     }
-    for (const entry of entries) if (lists.length > 1 || uncertain.has(entry.targetNode)) entry.possible = true;
+    for (const entry of entries) {
+      if (lists.length > 1 || assignOpen?.targets.size || uncertain.has(entry.targetNode)) entry.possible = true;
+    }
     return entries;
   }
   if (!args[0]) return [];

@@ -69,6 +69,26 @@ checkCalls('inline array spread coordinates', 'function f(value = []) {} f(...[[
 checkCalls('direct call invoker', 'function f(value = []) {} f.call(null, [1]);', ['[1]']);
 checkCalls('direct apply invoker', 'function f(value = []) {} f.apply(null, [[1]]);', ['[1]']);
 checkCalls('reflect apply invoker', 'function f(value = []) {} Reflect.apply(f, null, [[1]]);', ['[1]']);
+checkCalls(
+  'hoisted apply forwarder invoker',
+  'function _callSpread(a, e, l) { return a.apply(e, l); } function f(value = []) {} _callSpread(f, null, [[1]]);',
+  ['[1]'],
+);
+checkCalls(
+  'shadowed apply forwarder is an unknown invoker',
+  'function _callSpread(a, e, l) { return a.apply(e, l); } function f(value = []) {} function run(_callSpread) { _callSpread(f, null, [[1]]); }',
+  null,
+);
+checkCalls(
+  'reassigned apply forwarder is an unknown invoker',
+  'function _callSpread(a, e, l) { return a.apply(e, l); } _callSpread = other; function f(value = []) {} _callSpread(f, null, [[1]]);',
+  null,
+);
+checkCalls(
+  'inner scope shadowing apply forwarder keeps outer caller set open',
+  'function f(value = []) {} function run() { function _callSpread(a, e, l) { return a.apply(e, l); } _callSpread(f, null, [[1]]); }',
+  ['[1]'],
+);
 checkCalls('bound immediate invocation', 'function f(value = []) {} f.bind(null, [1])();', ['[1]']);
 checkCalls('unknown apply arguments', 'function f(value = []) {} f.apply(null, args);', ['<unknown>']);
 checkCalls(
@@ -155,6 +175,7 @@ for (const [label, source, object, key] of [
   ['Function.bind', 'function f(value = []) {} f.bind(null)();', 'Function.prototype', 'bind'],
   ['inline call', '(function(value = []) {}).call(null);', 'Function.prototype', 'call'],
   ['named inline apply', '(function inner(value = []) {}).apply(null, []);', 'Function.prototype', 'apply'],
+  ['hoisted apply forwarder', 'function _callSpread(a, e, l) { return a.apply(e, l); } function f(value = []) {} _callSpread(f, null, []);', 'Function.prototype', 'apply'],
 ]) {
   runBoth(`mutation hook: ${ label }`, source, (adapter, program, caseLabel) => {
     const parameter = adapter.pickPath(program, 'AssignmentPattern', path => path.node.left?.name === 'value');
@@ -182,5 +203,15 @@ for (const [name, source, overridden] of [
   check(`${ label }/retains its source list`, !!sites[0].pairing.argsUnknown, false);
   check(`${ label }/default authority`, resolver.paramDefaultNeverOverridden(parameter), !overridden);
 });
+
+runBoth(
+  'class constructor does not pair with non-new apply forwarder',
+  'function _callSpread(a, e, l) { return a.apply(e, l); } class C { constructor(value = []) {} static apply() {} }'
+    + ' _callSpread(C, null, [[1]]);',
+  (adapter, program, label) => {
+    const parameter = adapter.pickPath(program, 'AssignmentPattern', path => path.node.left?.name === 'value');
+    check(label, adapter.makeResolver().parameterCallSites(parameter), null);
+  },
+);
 
 finish();

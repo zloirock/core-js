@@ -1,5 +1,8 @@
 // A write through a returned value keeps the return's scope and invoker pairing on every pass.
-import { transformAsync } from '@babel/core';
+import { transformAsync, transformFromAstAsync } from '@babel/core';
+import { parse as babelParse } from '@babel/parser';
+import * as babelTypes from '@babel/types';
+import spreadPlugin from '@babel/plugin-transform-spread';
 import { createChecker } from './harness.mjs';
 import plugin from '../../packages/core-js-babel-plugin/index.js';
 import createUnplugin from '../../packages/core-js-unplugin/internals/plugin.js';
@@ -303,6 +306,185 @@ for (const [emitter, transform] of transforms) {
     check(`${ emitter }: local invoker shadow: ${ shadow }`, first.includes('/array/from'), true);
     check(`${ emitter }: invoker shadow survives pass 2: ${ shadow }`, (await transform(first)).includes('/array/from'), true);
   }
+  // Real Babel 8.1.3 `@babel/plugin-transform-spread` output (`_callSpread` helper) across both emitters and passes.
+  for (const [label, source, expectPure, keepCall] of [
+    [
+      'Babel spread lowering: call-returned spread parameter mutation',
+      'let n = 0; function pick(a, b) { return b; } pick(...[++n, Array]).from = patched; Array.from([1]);',
+      false,
+      true,
+    ],
+    [
+      'Babel spread lowering: method-returned spread parameter mutation',
+      'let n = 0; const box = { pick(a, b) { return b; } }; box.pick(...[++n, Array]).from = patched; Array.from([1]);',
+      false,
+      true,
+    ],
+    [
+      'Babel spread lowering: call-returned spread parameter read keeps _callSpread call and polyfills',
+      'let n = 0; function pick(a, b) { return b; } pick(...[++n, Array]).from([1]);',
+      true,
+      true,
+    ],
+    [
+      'Babel spread lowering: Object.defineProperty spread mutation',
+      'let n = 0; Object.defineProperty(...[Array, (++n, "from"), { value: patched }]); Array.from([1]);',
+      false,
+      true,
+    ],
+    [
+      'Babel spread lowering: Reflect.set spread mutation',
+      'let n = 0; Reflect.set(...[Array, (++n, "from"), patched]); Array.from([1]);',
+      false,
+      true,
+    ],
+  ]) {
+    const lowered = (await transformAsync(source, {
+      filename: 'input.mjs',
+      configFile: false,
+      babelrc: false,
+      plugins: [spreadPlugin],
+    })).code;
+    check(`${ emitter }: ${ label } lowered with _callSpread`, lowered.includes('function _callSpread('), true);
+    const first = await transform(lowered);
+    const second = await transform(first);
+    check(`${ emitter }: ${ label }`, first.includes('/array/from'), expectPure);
+    check(`${ emitter }: ${ label } survives pass 2`, second.includes('/array/from'), expectPure);
+    if (keepCall) check(`${ emitter }: ${ label } preserves _callSpread`, /(?<!function\s)_callSpread\(/.test(first) && first.includes('++n'), true);
+  }
+  // Hoisted `_callSpread` channels, side-effect preservation, detached comma bind, and stored-array fixes.
+  for (const [label, source, expectPure] of [
+    [
+      'hoisted _callSpread inside function body',
+      'function run() { pick_call(pick, void 0, [1, Array]).from = patched; Array.from([1]);'
+        + ' function pick_call(a, e, l) { return a.apply(e, l); } } function pick(a, b) { return b; }',
+      false,
+    ],
+    [
+      'hoisted _callSpread in StaticBlock',
+      'function pick(a, b) { return b; } class C { static {'
+        + ' _callSpread(pick, void 0, [1, Array]).from = patched; Array.from([1]);'
+        + ' function _callSpread(a, e, l) { return a.apply(e, l); } } }',
+      false,
+    ],
+    [
+      'hoisted _callSpread shadowed by inner binding',
+      'function _callSpread(a, e, l) { return a.apply(e, l); } function pick(a, b) { return b; }'
+        + ' { const _callSpread = () => ({}); _callSpread(pick, void 0, [1, Array]).from = patched; } Array.from([1]);',
+      true,
+    ],
+    [
+      'hoisted _callSpread with opaque apply list keeps call and polyfills',
+      'function _callSpread(a, e, l) { return a.apply(e, l); } function f() { return Array; }'
+        + ' _callSpread(f, null, args).from([1]);',
+      true,
+    ],
+    [
+      'later write to stored Reflect.set spread array does not suppress earlier Array.from ponyfill',
+      'const args = [{}, "from", patched]; Reflect.set(...args); Array.from([1]); args[0] = Array;',
+      true,
+    ],
+    [
+      'Reflect.assign(...args) with mutated stored array does not crash',
+      'Reflect.assign = Object.assign; const args = [{}, {}]; args.push({ x: 1 }); Reflect.assign(...args); Array.from([1]);',
+      true,
+    ],
+    [
+      'mutated Function.prototype.apply declines _callSpread mutator and keeps polyfill',
+      'function _callSpread(a, e, l) { return a.apply(e, l); } Function.prototype.apply = function () {};'
+        + ' _callSpread(Object.defineProperty, Object, [Array, "from", { value: patched }]); Array.from([1]);',
+      true,
+    ],
+    [
+      'delegating Function.prototype.apply still preserves direct Reflect.set.apply patch',
+      'Function.prototype.apply = function (t, a) { return Reflect.apply(this, t, a); };'
+        + ' Reflect.set.apply(Reflect, [Array, "from", patched]); Array.from([1]);',
+      false,
+    ],
+    [
+      'delegating Function.prototype.call still preserves direct Object.defineProperty.call patch',
+      'Function.prototype.call = function (t, ...a) { return Reflect.apply(this, t, a); };'
+        + ' Object.defineProperty.call(null, Array, "from", { value: patched }); Array.from([1]);',
+      false,
+    ],
+  ]) {
+    const first = await transform(source);
+    const second = await transform(first);
+    check(`${ emitter }: ${ label }`, first.includes('/array/from'), expectPure);
+    check(`${ emitter }: ${ label } survives pass 2`, second.includes('/array/from'), expectPure);
+  }
+  // Mutated stored spread arrays preserve guarded Array.from (prior write to Reflect.set and open Object.assign).
+  for (const [label, source] of [
+    [
+      'prior write to stored Reflect.set spread array guards Array.from',
+      'const args = [{}, "from", patched]; args[0] = Array; Reflect.set(...args); Array.from([1]);',
+    ],
+    [
+      'mutated Object.assign(...args) guards Array.from',
+      'const args = [Array, { from: () => "patched" }]; args.push({ extra: 1 }, unknownObj);'
+        + ' Object.assign(...args); Array.from([1]);',
+    ],
+  ]) {
+    const first = await transform(source);
+    const second = await transform(first);
+    check(`${ emitter }: ${ label }`, !first.includes('/array/from') || /["']from["']\s+in\s+Array/.test(first), true);
+    check(`${ emitter }: ${ label } survives pass 2`, !second.includes('/array/from') || /["']from["']\s+in\s+Array/.test(second), true);
+  }
+  // Callee side effects in sequence prefixes and `.bind(...)` receivers survive call folding.
+  for (const [label, source] of [
+    [
+      'effectful bind receiver on direct callee',
+      'function pick(a, b) { return b; } let ticks = 0; pick.bind(++ticks)(1, Array).from([1]);',
+    ],
+    [
+      'effectful sequence before bind on direct callee',
+      'function pick(a, b) { return b; } let ticks = 0; ((++ticks, pick).bind(null))(1, Array).from([1]);',
+    ],
+    [
+      'effectful chained bind receiver on direct callee',
+      'function pick(a, b) { return b; } let ticks = 0; pick.bind(++ticks).bind(null)(1, Array).from([1]);',
+    ],
+    [
+      'pure sequence around effectful bind callee',
+      'function pick(a, b) { return b; } let ticks = 0; (0, pick.bind(++ticks))(1, Array).from([1]);',
+    ],
+  ]) {
+    const output = await transform(source);
+    check(`${ emitter }: ${ label } keeps side effect`, output.includes('++ticks'), true);
+    check(`${ emitter }: ${ label } still polyfills`, output.includes('/array/from'), true);
+  }
+  // Detached comma `.bind` throws natively and must keep its side effect and not unwrap.
+  {
+    const output = await transform(
+      'function _callSpread(a, e, l) { return a.apply(e, l); } function pick(a, b) { return b; }'
+        + ' let ticks = 0; ((++ticks, _callSpread.bind)(null))(pick, null, [1, Array]).from([1]);',
+    );
+    check(`${ emitter }: detached comma bind keeps side effect`, output.includes('++ticks'), true);
+    check(`${ emitter }: detached comma bind does not polyfill`, output.includes('/array/from'), false);
+  }
+}
+// Single-pass Babel (`@babel/plugin-transform-spread` + `core-js-babel-plugin`) and cloned Babel AST without `start`/`end`.
+{
+  const singlePass = (await transformAsync(
+    'let n = 0; function pick(a, b) { return b; } pick(...[++n, Array]).from = patched; Array.from([1]);',
+    {
+      filename: 'input.mjs',
+      configFile: false,
+      babelrc: false,
+      plugins: [spreadPlugin, [plugin, options]],
+    },
+  )).code;
+  check('babel single-pass with transform-spread preserves patch', singlePass.includes('/array/from'), false);
+
+  const clonedSource = 'function _callSpread(a, e, l) { return a.apply(e, l); } function pick(a, b) { return b; }'
+    + ' _callSpread(pick, void 0, [1, Array]).from([1]);';
+  const cloned = (await transformFromAstAsync(babelTypes.cloneNode(babelParse(clonedSource, { sourceType: 'module' }), true), null, {
+    filename: 'input.mjs',
+    configFile: false,
+    babelrc: false,
+    plugins: [[plugin, options]],
+  })).code;
+  check('babel cloned AST without start/end keeps hoisted _callSpread active', cloned.includes('/array/from') && /(?<!function\s)_callSpread\(pick\b/.test(cloned), true);
 }
 // A namespace wrapper and its default value are distinct: a second default hop stays opaque.
 for (const [prefix, expression, expected] of [

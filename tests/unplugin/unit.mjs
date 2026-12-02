@@ -813,16 +813,18 @@ for (const separator of ['\n', '\r\n', '\r', '\u2028', '\u2029']) {
   }
 }
 
-// oxc frames whole lines and whole multi-line spans: a minified line or a span to the end of
-// the file would ship the source itself as the warning. past the size cap the labels'
-// `line:col` stands in for the frame, on the throw path too; a moderately long line keeps it
+// oxc frames whole lines and the visible lines of multi-line spans (eliding the middle of tall
+// ones): a minified line or a wide multi-line span would ship too much source as the warning.
+// past the size cap the labels' `line:col` stands in for the frame, on the throw path too; a
+// moderately long line and a compact elided tall span keep the frame
 function checkTransformParseErrorOversizedCodeframe() {
   const plugin = createPlugin({ method: 'usage-pure', version: '4.0', targets: { ie: 11 } });
   const longLine = `${ 'var x=1;'.repeat(1024) }export const a = +;`;
   for (const [shape, code, location, framed] of [
     ['moderate line', `${ 'var x=1;'.repeat(128) }export const a = +;`, '1:1043', true],
+    ['elided tall span', `const t = \`${ 'line\n'.repeat(1000) }`, '1:11', true],
     ['long line', longLine, '1:8211', false],
-    ['long span', `const t = \`${ 'line\n'.repeat(1000) }`, '1:11', false],
+    ['long span', `const t = \`${ `${ 'line '.repeat(240) }\n`.repeat(10) }`, '1:11', false],
   ]) {
     let warned = '';
     const result = plugin.transform.call({ warn(message) { warned = message; } }, code, '/oversized.mjs');
@@ -1748,9 +1750,14 @@ async function checkPhaseSnapshotFlow() {
     );
     check(`phase/pre keeps the block -line opt-out off the claim (${ engine })`, /groupBy: og/.test(directiveBlock?.code ?? ''), true);
     const afterBlock = await afterDestructuring(blockPlugin, '/sm-directive-block.mjs', directiveBlock?.code ?? '');
+    // Babel >= 8.1.4 marks ES module import bindings as non-constant, so destructuring lowers
+    // `const { Object: { groupBy: og } } = _globalThis` through a memoized binding on the same
+    // declaration statement; the leading block directive still spans and disables the read.
     check(
       `phase/post keeps the block reason with the disabled Object read (${ engine })`,
-      /\/\* note\n\s*core-js-disable-next-line \*\/\nconst og = _globalThis\.Object\.groupBy;/.test(afterBlock),
+      /\/\* note\n\s*core-js-disable-next-line \*\/\nconst (?:(?<ref>\w+) = _globalThis,\n\s*og = \k<ref>|og = _globalThis)\.Object\.groupBy;/.test(afterBlock)
+      && !afterBlock.includes('/object/group-by')
+      && directiveCount(afterBlock) === 1,
       true,
     );
     // a POSITIONED host - a statement no emission rebuilt - is adopted too: the in-pattern
