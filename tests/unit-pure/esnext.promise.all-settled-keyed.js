@@ -221,6 +221,9 @@ QUnit.test('Promise.allSettledKeyed, symbol keys', assert => {
 });
 
 QUnit.test('Promise.allSettledKeyed, keys order', assert => {
+  const keyOrder = 'qwertyuiopasdfghjklz';
+  const ordered = {};
+  for (let i = 0; i < keyOrder.length; i++) ordered[keyOrder.charAt(i)] = Promise.resolve(i);
   return Promise.allSettledKeyed({
     a: Promise.resolve(1),
     b: new Promise(resolve => setTimeout(() => resolve(2), 10)),
@@ -228,5 +231,8 @@ QUnit.test('Promise.allSettledKeyed, keys order', assert => {
   }).then(it => {
     const actualKeys = keys(it);
     assert.deepEqual(actualKeys, ['a', 'b', 'c'], 'correct order in the case when promises resolves in different order');
+    return Promise.allSettledKeyed(ordered);
+  }).then(it => {
+    assert.same(keys(it).join(''), keyOrder, 'preserves key order');
   });
 });

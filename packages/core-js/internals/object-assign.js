@@ -1,6 +1,6 @@
 'use strict';
 var DESCRIPTORS = require('../internals/descriptors');
-var NAMES_ORDER = require('../internals/object-get-own-property-names-order');
+var V8_NAMES_ORDER_BUG = require('../internals/v8-names-order-bug');
 var IE_NULL_PROTOTYPE_BUG = require('../internals/ie-null-prototype-bug');
 var uncurryThis = require('../internals/function-uncurry-this');
 var fails = require('../internals/fails');
@@ -39,8 +39,8 @@ module.exports = objectEnumerationBug('assign') || fails(function () {
   while (argumentsLength > index) {
     var S = IndexedObject(arguments[index++]);
     var IE_WORKAROUND = IE_NULL_PROTOTYPE_BUG && objectGetPrototypeOf(S) === null;
-    var keys = DESCRIPTORS && NAMES_ORDER ? ownKeys(S) : objectKeys(S);
-    if ((!DESCRIPTORS || !NAMES_ORDER) && getOwnPropertySymbols) keys = concat(keys, getOwnPropertySymbols(S));
+    var keys = DESCRIPTORS && !V8_NAMES_ORDER_BUG ? ownKeys(S) : objectKeys(S);
+    if ((!DESCRIPTORS || V8_NAMES_ORDER_BUG) && getOwnPropertySymbols) keys = concat(keys, getOwnPropertySymbols(S));
     var length = keys.length;
     var j = 0;
     var key, descriptor;

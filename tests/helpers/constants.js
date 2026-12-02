@@ -10,14 +10,15 @@ export const DESCRIPTORS = !!(() => {
   } catch { /* empty */ }
 })();
 
-// Old V8 cannot preserve property order when collecting non-enumerable keys.
+// V8 < 4.9 (Chrome < 49, Node < 6) cannot preserve property order when collecting non-enumerable keys.
 export const OBJECT_NAMES_ORDER = (() => {
   try {
-    const object = {};
-    const alphabet = 'abcdefghijklmnopqrst';
-    for (let i = 0; i < alphabet.length; i++) object[alphabet.charAt(i)] = i;
+    const object = { _: 0 };
+    const keys = 'qwertyuiopasdfghjklz';
+    for (let i = 0; i < keys.length; i++) object[keys.charAt(i)] = i;
+    delete object._;
     // eslint-disable-next-line es/no-object-getownpropertynames -- required for testing
-    return Object.getOwnPropertyNames(object).join('') === alphabet;
+    return Object.getOwnPropertyNames(object).join('') === keys;
   } catch {
     return false;
   }
@@ -32,6 +33,9 @@ export const FIREFOX_LEGACY_PROXY = FIREFOX_VERSION >= 25 && FIREFOX_VERSION < 3
 // Firefox 33-41 has no Reflect.ownKeys; names and symbols are collected separately.
 // https://bugzilla.mozilla.org/show_bug.cgi?id=987514
 export const FIREFOX_SPLIT_OWN_KEYS = FIREFOX_VERSION >= 33 && FIREFOX_VERSION < 42;
+// Firefox < 44 does not sort sparse array indices before string keys in `Object.getOwnPropertyNames`.
+// https://bugzilla.mozilla.org/show_bug.cgi?id=1175111
+export const FIREFOX_UNORDERED_INDICES = FIREFOX_VERSION > 0 && FIREFOX_VERSION < 44;
 
 // Safari 10-14.0 / iOS 10-14.4 move proxy symbol keys after string keys.
 // https://bugs.webkit.org/show_bug.cgi?id=216227

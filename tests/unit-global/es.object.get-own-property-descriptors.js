@@ -1,7 +1,7 @@
 import { DESCRIPTORS } from '../helpers/constants.js';
 
 QUnit.test('Object.getOwnPropertyDescriptors', assert => {
-  const { create, getOwnPropertyDescriptors } = Object;
+  const { create, getOwnPropertyDescriptors, keys } = Object;
   assert.isFunction(getOwnPropertyDescriptors);
   assert.arity(getOwnPropertyDescriptors, 1);
   assert.name(getOwnPropertyDescriptors, 'getOwnPropertyDescriptors');
@@ -35,6 +35,15 @@ QUnit.test('Object.getOwnPropertyDescriptors', assert => {
     });
   }
   assert.same(descriptors[symbol].value, 4);
+
+  const orderTarget = create({ q: 1 }, { e: { value: 3 } });
+  orderTarget.w = 2;
+  assert.deepEqual(keys(getOwnPropertyDescriptors(orderTarget)), ['e', 'w'], 'preserves non-enumerable before enumerable key order');
+
+  const keyOrder = 'qwertyuiopasdfghjklz';
+  const ordered = {};
+  for (let i = 0; i < keyOrder.length; i++) ordered[keyOrder.charAt(i)] = i;
+  assert.same(keys(getOwnPropertyDescriptors(ordered)).join(''), keyOrder, 'preserves key order');
 });
 
 QUnit.test('Object.getOwnPropertyDescriptors.sham flag', assert => {

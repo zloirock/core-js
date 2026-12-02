@@ -75,6 +75,7 @@
   - Added missed detection of native `Reflect.construct` ignoring `newTarget.prototype` for built-in constructors in [FF44](https://bugzilla.mozilla.org/show_bug.cgi?id=1055472), fixing transpiled subclassing of constructors like `Array`
   - Fixed the `Reflect.construct` polyfill reading arguments after `newTarget.prototype` and reading the argument list length twice, which could lose arguments
   - Added detection of native `Reflect.has` missing indexed properties in [Rhino 1.8.0-1.9.2](https://github.com/mozilla/rhino/issues/2599)
+  - Fixed property order of dictionary-mode objects in the `Reflect.ownKeys` polyfill and its consumers (`Object.getOwnPropertyDescriptors`, `URLSearchParams`, `Iterator.zipKeyed`, `Promise.{ allKeyed, allSettledKeyed }`) in V8 < 4.9 (Chrome < 49, NodeJS < 6)
 - `Symbol`
   - Added a workaround for Babel and SWC rewriting `typeof` checks when transpiling `core-js`, which could break the `Symbol` polyfill and trigger getters on ordinary objects
   - Fixed recognition of well-known symbol keys loaded before the `Symbol` polyfill and of polyfilled symbols across copies of `core-js` and `core-js-pure` that share internal state

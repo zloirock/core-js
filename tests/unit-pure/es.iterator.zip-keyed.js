@@ -4,6 +4,7 @@ import { DESCRIPTORS } from '../helpers/constants.js';
 import defineProperty from 'core-js-pure/es/object/define-property';
 import from from 'core-js-pure/es/array/from';
 import getPrototypeOf from 'core-js-pure/es/object/get-prototype-of';
+import keys from 'core-js-pure/es/object/keys';
 import Symbol from 'core-js-pure/es/symbol';
 import Iterator from 'core-js-pure/es/iterator';
 import zipKeyed from 'core-js-pure/es/iterator/zip-keyed';
@@ -96,6 +97,14 @@ QUnit.test('Iterator.zipKeyed', assert => {
       nullProto({ a: 'A', b: 6, c: 'C' }),
       nullProto({ a: 'A', b: 7, c: 'C' }),
     ]);
+  }
+
+  {
+    const keyOrder = 'qwertyuiopasdfghjklz';
+    const iterables = {};
+    for (let i = 0; i < keyOrder.length; i++) iterables[keyOrder.charAt(i)] = [i];
+    const [row] = from(zipKeyed(iterables));
+    assert.same(keys(row).join(''), keyOrder, 'preserves key order');
   }
 
   assert.throws(() => zipKeyed({ a: [1, 2], b: 'hello' }), TypeError, 'rejects string iterables');

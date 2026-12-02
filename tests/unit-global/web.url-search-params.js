@@ -581,6 +581,15 @@ QUnit.test('URLSearchParams record keys', assert => {
   nullPrototype.a = 1;
   assert.same(String(new URLSearchParams(nullPrototype)), 'a=1', 'null prototype');
 
+  const keyOrder = 'qwertyuiopasdfghjklz';
+  const ordered = {};
+  for (let i = 0; i < keyOrder.length; i++) ordered[keyOrder.charAt(i)] = i;
+  let order = '';
+  new URLSearchParams(ordered).forEach((value, key) => {
+    order += key;
+  });
+  assert.same(order, keyOrder, 'record key order');
+
   const symbol = Symbol('key');
   if (!DENO_RECORD_SYMBOLS) assert.throws(() => new URLSearchParams({ [symbol]: 'value' }), TypeError, 'enumerable symbol key');
   assert.throws(() => new URLSearchParams({ [Symbol.iterator]: null, a: 1 }), TypeError, 'enumerable null iterator key');
@@ -627,6 +636,18 @@ if (DESCRIPTORS && !DENO_RECORD_SYMBOLS) QUnit.test('URLSearchParams record prop
   defineProperty(record, 'c', { configurable: true, enumerable: true, value: 3 });
   record.d = 4;
   assert.same(String(new URLSearchParams(record)), 'a=1&b=2', 'keys are snapshotted, enumerability and values are read in order');
+
+  const mirror = { _: 0 };
+  defineProperty(mirror, 'firstKey', { configurable: true, value: 1 });
+  defineProperty(mirror, 'secondKey', {
+    enumerable: true,
+    get() {
+      defineProperty(mirror, 'firstKey', { enumerable: true });
+      return 2;
+    },
+  });
+  delete mirror._;
+  assert.same(String(new URLSearchParams(mirror)), 'secondKey=2', 'earlier non-enumerable key made enumerable later is not visited again');
 });
 
 if (typeof Proxy == 'function') QUnit.test('URLSearchParams record proxy traps', assert => {

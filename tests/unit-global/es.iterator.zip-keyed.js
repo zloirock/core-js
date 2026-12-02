@@ -4,7 +4,7 @@ import { DESCRIPTORS } from '../helpers/constants.js';
 QUnit.test('Iterator.zipKeyed', assert => {
   const { zipKeyed } = Iterator;
   const { from } = Array;
-  const { defineProperty, getPrototypeOf } = Object;
+  const { defineProperty, getPrototypeOf, keys } = Object;
 
   assert.isFunction(zipKeyed);
   assert.arity(zipKeyed, 1);
@@ -95,6 +95,14 @@ QUnit.test('Iterator.zipKeyed', assert => {
       nullProto({ a: 'A', b: 6, c: 'C' }),
       nullProto({ a: 'A', b: 7, c: 'C' }),
     ]);
+  }
+
+  {
+    const keyOrder = 'qwertyuiopasdfghjklz';
+    const iterables = {};
+    for (let i = 0; i < keyOrder.length; i++) iterables[keyOrder.charAt(i)] = [i];
+    const [row] = from(zipKeyed(iterables));
+    assert.same(keys(row).join(''), keyOrder, 'preserves key order');
   }
 
   assert.throws(() => zipKeyed({ a: [1, 2], b: 'hello' }), TypeError, 'rejects string iterables');

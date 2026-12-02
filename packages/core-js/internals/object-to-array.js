@@ -1,6 +1,6 @@
 'use strict';
 var DESCRIPTORS = require('../internals/descriptors');
-var NAMES_ORDER = require('../internals/object-get-own-property-names-order');
+var V8_NAMES_ORDER_BUG = require('../internals/v8-names-order-bug');
 var IE_NULL_PROTOTYPE_BUG = require('../internals/ie-null-prototype-bug');
 var uncurryThis = require('../internals/function-uncurry-this');
 var getOwnPropertyDescriptorModule = require('../internals/object-get-own-property-descriptor');
@@ -16,7 +16,7 @@ var createMethod = function (TO_ENTRIES) {
   return function (it) {
     var O = toIndexedObject(it);
     var IE_WORKAROUND = IE_NULL_PROTOTYPE_BUG && objectGetPrototypeOf(O) === null;
-    var keys = DESCRIPTORS && NAMES_ORDER ? getOwnPropertyNamesModule.f(O) : objectKeys(O);
+    var keys = DESCRIPTORS && !V8_NAMES_ORDER_BUG ? getOwnPropertyNamesModule.f(O) : objectKeys(O);
     var length = keys.length;
     var i = 0;
     var result = [];
