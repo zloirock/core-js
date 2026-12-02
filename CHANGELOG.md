@@ -242,6 +242,7 @@
   - Fixed the source map of the minified `core-js-bundle` pointing to a nonexistent source instead of `index.js` of the package, a regression since 3.9.0
   - Fixed the reported size of bundles containing non-ASCII characters in `core-js-builder` and `bundle-package`; the `core-js-builder` summary comment no longer labels the bundle size `w/o comments`, since it counts the comments of the bundled code
 - Compat data improvements:
+  - **Added [Ladybird](https://ladybird.org/) 2026.47.7+ compat data**, allowed `ladybird` target in `core-js-compat` / `core-js-builder` (including `esmodules`)
   - **Added Safari 27.3 compat data**:
     - Shipped [Explicit Resource Management](https://github.com/tc39/proposal-explicit-resource-management) features
     - Shipped [`Iterator.{ zip, zipKeyed }`](https://github.com/tc39/proposal-joint-iteration)

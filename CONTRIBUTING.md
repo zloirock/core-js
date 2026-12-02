@@ -54,6 +54,7 @@ engine            | how to run tests | base data inherits from    | mandatory ch
 `hermes`          | hermes runner    |                            | required         |
 `ie`              | browser runner   |                            | required         |
 `ios`             | browser runner   | `safari`                   |                  | if inconsistent (!= `safari`)
+`ladybird`        | browser runner   |                            | required         |
 `node`            | node runner      | `chrome` (only ES)         | non-ES features  | required
 `opera`           | browser runner   | `chrome`                   |                  | if inconsistent (!= `chrome` - 17)
 `opera-android`   | browser runner   | `opera`, `chrome-android`  |                  | required

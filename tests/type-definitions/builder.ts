@@ -54,6 +54,7 @@ await builder({
     hermes: '1',
     ie: 1,
     ios: '1',
+    ladybird: '2026.47.7',
     opera: 1,
     'opera-android': '1',
     phantom: 1,

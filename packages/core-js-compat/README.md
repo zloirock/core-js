@@ -69,6 +69,7 @@ console.log(targets);
   hermes: '0.11',           // Hermes version
   ie: '8',                  // Internet Explorer version
   ios: '13.0',              // iOS Safari version
+  ladybird: '2026.47.7',    // Ladybird version
   node: 'current',          // NodeJS version, you can use 'current' to set it to the currently used one
   opera: '12',              // Opera version
   'opera-android': '7',     // Opera for Android version

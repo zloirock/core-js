@@ -23,6 +23,7 @@ var environments = [
   'hermes',
   'ie',
   'ios',
+  'ladybird',
   'node',
   'opera',
   'opera-android',

@@ -13,6 +13,7 @@ export type Target =
   | 'hermes'
   | 'ie'
   | 'ios'
+  | 'ladybird'
   | 'node'
   | 'opera'
   | 'opera-android'

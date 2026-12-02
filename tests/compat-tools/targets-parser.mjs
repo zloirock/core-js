@@ -75,6 +75,7 @@ deepEqual(targetsParser({ esmodules: true }), new Map([
   ['firefox', '60'],
   ['firefox-android', '60'],
   ['ios', '10.3'],
+  ['ladybird', '2026.47.7'],
   ['node', '13.2'],
   ['opera', '48'],
   ['opera-android', '45'],
@@ -143,6 +144,7 @@ deepEqual(targetsParser({
   ['firefox-android', '60'],
   ['ie', '8'],
   ['ios', '10.3'],
+  ['ladybird', '2026.47.7'],
   ['node', '12.0'],
   ['opera', '48'],
   ['opera-android', '40'],
@@ -233,5 +235,17 @@ deepEqual(targetsParser({ 'yandex-android': '26.8' }), new Map([
 deepEqual(targetsParser({ ya_android: '26.11' }), new Map([
   ['yandex-android', '26.11'],
 ]), 'ya_android alias');
+
+deepEqual(targetsParser({ ladybird: '2026.47.7' }), new Map([
+  ['ladybird', '2026.47.7'],
+]), 'ladybird target');
+
+deepEqual(targetsParser({ esmodules: 'intersect', ladybird: '2026.48.2' }), new Map([
+  ['ladybird', '2026.48.2'],
+]), 'ladybird target with esmodules intersect');
+
+deepEqual(targetsParser({ esmodules: 'intersect', ladybird: '2026.47.0' }), new Map([
+  ['ladybird', '2026.47.7'],
+]), 'ladybird target raised to esmodules minimum');
 
 echo(chalk.green('targets parser tested'));

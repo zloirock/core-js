@@ -290,4 +290,27 @@ const { list: inverted2 } = compat({ modules: 'core-js/es/math', targets: { esmo
 ok(inverted2.includes('es.math.acosh'), 'inverse #4');
 ok(!inverted2.includes('es.map'), 'inverse #5');
 
+deepEqual(compat({
+  modules: [
+    'es.array.from-async',
+    'es.array.sort',
+    'es.array.to-spliced',
+    'es.uint8-array.set-from-base64',
+    'web.structured-clone',
+    'web.url',
+  ],
+  targets: { ladybird: '2026.48.2' },
+}), {
+  list: [
+    'es.array.to-spliced',
+    'es.uint8-array.set-from-base64',
+    'web.structured-clone',
+  ],
+  targets: {
+    'es.array.to-spliced': { ladybird: '2026.48.2' },
+    'es.uint8-array.set-from-base64': { ladybird: '2026.48.2' },
+    'web.structured-clone': { ladybird: '2026.48.2' },
+  },
+}, 'ladybird target');
+
 echo(chalk.green('compat tool tested'));
