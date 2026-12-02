@@ -127,7 +127,8 @@ try {
     [`process.stdout.write(Buffer.from([0xCE])); await new Promise(resolve => setTimeout(resolve, 20));
       process.stdout.write(Buffer.from([0xBB, 0x0A])); process.exitCode = 1;`, /produced no result/u, /\u{3BB}/u],
     ...process.platform === 'win32' ? [] : [[
-      'await new Promise(resolve => process.send({ passed: 1 }, resolve)); process.kill(process.pid, "SIGTERM");', /signal SIGTERM/u,
+      'await new Promise(resolve => process.send({ passed: 1 }, resolve)); process.kill(process.pid, "SIGTERM");',
+      /signal SIGTERM/u,
     ]],
   ]) {
     await fs.writeFile(script, body);

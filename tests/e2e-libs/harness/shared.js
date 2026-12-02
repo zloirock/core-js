@@ -309,7 +309,8 @@
             var copies = [];
             if (isArray(pair)) {
               rows[i].difference = {
-                path: difference.path, missing: difference.missing,
+                path: difference.path,
+                missing: difference.missing,
                 pair: [snapshotDiagnostic(pair[0], copies, forQUnit), snapshotDiagnostic(pair[1], copies, forQUnit)],
               };
             } else if (forQUnit) {

@@ -38,16 +38,20 @@ import { checker } from './checks.mjs';
 
 export function run() {
   const { checks, check } = checker();
-  check('natives', [isMap(new Map()), isSet(new Set()), isWeakMap(new WeakMap()), isTypedArray(new Uint8Array(1)), isSymbol(Symbol('s'))],
-    [true, true, true, true, true]);
+  check('natives', [isMap(new Map()), isSet(new Set()), isWeakMap(new WeakMap()), isTypedArray(new Uint8Array(1)), isSymbol(Symbol('s'))], [true, true, true, true, true]);
 
   const key = Symbol('key');
   const source = { m: new Map([['k', { n: [1] }]]), s: new Set([2]), d: new Date(0), t: new Uint8Array([3, 4]) };
   source[key] = 5;
   const copy = cloneDeep(source);
   check('clone_deep', [
-    copy.m.get('k'), copy.m.get('k') !== source.m.get('k'), copy.s.has(2), copy.d.getTime(),
-    copy.t instanceof Uint8Array && copy.t.buffer !== source.t.buffer ? Array.from(copy.t) : null, copy[key], isEqual(copy, source),
+    copy.m.get('k'),
+    copy.m.get('k') !== source.m.get('k'),
+    copy.s.has(2),
+    copy.d.getTime(),
+    copy.t instanceof Uint8Array && copy.t.buffer !== source.t.buffer ? Array.from(copy.t) : null,
+    copy[key],
+    isEqual(copy, source),
   ], [{ n: [1] }, true, true, 0, [3, 4], 5, true]);
 
   check('equal', [

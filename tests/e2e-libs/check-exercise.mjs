@@ -6,8 +6,7 @@ import { deepEqual } from 'node:assert/strict';
 import './suite-tests.mjs';
 import { errorReason } from './diagnostics.mjs';
 import { librariesMatching } from './libraries.mjs';
-import { announceExercise, announceExerciseRun, announceScopedRun, reportExercise,
-  reportExerciseFailure, reportExerciseTally } from './output.mjs';
+import { announceExercise, announceExerciseRun, announceScopedRun, reportExercise, reportExerciseFailure, reportExerciseTally } from './output.mjs';
 import { HERE } from './paths.mjs';
 import { assertRawCheckFloor, rawChecks } from './raw-exercise.mjs';
 
