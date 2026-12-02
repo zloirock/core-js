@@ -170,10 +170,18 @@ if (!IS_SHARD) {
   await import('./collection-tests.mjs');
   const exercise = fileURLToPath(new URL('./fixtures/promise-rejection.mjs', import.meta.url));
   const cell = allCells([{ name: 'promise-rejection', exercise }]).find(entry => entry.isReference && entry.method === 'usage-pure');
-  const { code } = await buildCell(cell);
-  for (const scheduler of ['queueMicrotask', 'setTimeout']) {
-    const result = await strippedLeg(`this.scheduleRejection = ${ scheduler };\n${ code }`, cell.label, ['completed']);
-    if (result.reason !== 'unhandled rejection - queued pure rejection') {
+  const { code, injected } = await buildCell(cell);
+  if (!injected.includes('@core-js/pure/full/queue-microtask')) {
+    throw new Error(`promise-rejection control did not inject queue-microtask: ${ injected.join(', ') }`);
+  }
+  for (const [scheduler, expectedReason] of [
+    ['queueMicrotask', 'unhandled rejection - queued pure rejection'],
+    ['setTimeout', 'unhandled rejection - queued pure rejection'],
+    ['queueMicrotask->setTimeout', 'unhandled rejection - queued pure rejection'],
+    ['two-timers-three-microtasks', 'queued microtask error'],
+  ]) {
+    const result = await strippedLeg(`this.rejectionScheduler = ${ JSON.stringify(scheduler) };\n${ code }`, cell.label, ['completed']);
+    if (result.reason !== expectedReason) {
       throw new Error(`${ scheduler } rejection control: ${ result.reason ?? 'unexpected success' }`);
     }
   }
