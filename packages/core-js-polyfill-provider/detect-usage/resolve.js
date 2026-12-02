@@ -4019,7 +4019,7 @@ export function resolveInlineCalleeFunction(hop, {
     seen.add(member);
     callee = local;
     hopScope = aliasDeclScope(binding, hopScope);
-    if (memberKeyName(member) === 'call') hopScope = writeScopeAt(path, local, hopScope);
+    if (['call', 'apply'].includes(memberKeyName(member))) hopScope = writeScopeAt(path, local, hopScope);
     lookupPath = bindingDeclarationPath(binding) ?? lookupPath;
     return true;
   }
@@ -4248,12 +4248,12 @@ export function inlineCallReturnExpression(hop, {
   const choices = isMemberAccessNode(member) && sourceCensusFact(LOCAL_MEMBER_CALLEES, member, hop.ctx.path);
   if (Array.isArray(choices)) {
     conditionalSink?.push(hop.node);
-    for (const { method, offset } of choices) {
+    for (const { method, offset, apply } of choices) {
       const alternative = finishInlineCallee({
         hop,
         callee: method,
-        args: hop.node.arguments.slice(offset),
-        argsUnknown: false,
+        args: apply?.args ?? hop.node.arguments.slice(offset),
+        argsUnknown: !!apply?.argsUnknown,
         scope: writeScopeAt(hop.ctx.path, method, hop.ctx.scope),
         seen: new Set(hop.seen),
         allowIdentityParam: true,

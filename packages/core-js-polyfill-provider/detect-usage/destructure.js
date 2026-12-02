@@ -567,8 +567,11 @@ export function buildDestructuringInitMeta({
     && isDeoptedStaticRead({ meta, adapter, path })) {
     const { id, init, left, right } = path?.node ?? {};
     const pattern = init === initNode ? id : right === initNode ? left : null;
+    const fallback = {};
     if (!meta.fromFallback && pattern?.type === 'ObjectPattern' && !pattern.properties.some(isRestProperty)
-      && adapter.staticInstallMayBeMissing?.(meta.object, key, path, initNode)) return { ...meta, inheritedFallbackOwner: initNode };
+      && adapter.staticInstallMayBeMissing?.(meta.object, key, path, initNode, false, fallback)) {
+      return { ...meta, ...fallback, inheritedFallbackOwner: initNode };
+    }
     return null;
   }
   // the PROTOTYPE twin of that gate. a `<Ctor>.prototype` receiver resolves to no NAME at all - its

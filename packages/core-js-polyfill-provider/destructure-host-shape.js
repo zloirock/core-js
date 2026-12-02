@@ -1922,7 +1922,7 @@ function planRetainedObjectCaptureShape({
     adapter,
   }) : null;
   const presence = resolvedMeta?.inheritedFallbackOwner && pattern.properties.includes(prop) && resolvePure?.(resolvedMeta, hostPath);
-  const narrow = presence ? { missingKey: resolvedMeta.key, staticPure: presence }
+  const narrow = presence ? { missingKey: resolvedMeta.key, selectedWriter: resolvedMeta.selectedWriter, staticPure: presence }
     : guardedPlan && !guardedPlan.bail
     && (guardedRealm || guardedFallback || guardedPlan.instanceFallback?.kind === 'instance') ? guardedPlan : null;
   const rest = pattern.properties.find(isRestProperty);

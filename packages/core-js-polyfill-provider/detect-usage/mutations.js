@@ -98,6 +98,7 @@ import {
   isCalleeReference,
   resetProgramApplyForwarders,
   setProgramApplyForwarders,
+  callArgumentMayBeObserved,
   calleeParameterMemberRead,
   calleeYieldedContainer,
   callPairing,
@@ -3568,6 +3569,8 @@ export function escapedCtorReferencesReducer({
   let referencesByName;
   const memberUses = [];
   const callablePropertyWrites = new Map();
+  let hasPrototypeSetter = false;
+  let prototypeAssignments;
   let writtenMutatorSlots;
   const callablePropertyScopes = new WeakMap();
   let assignedMemberReads;
@@ -3829,7 +3832,11 @@ export function escapedCtorReferencesReducer({
     }
     return entry;
   }
-  function onlyAssignedMemberRead(callee, owner, scopes) {
+  function readsAreLocal(name, declaration) {
+    return !bareReadRefs.has('eval') && !readsThrough.has(name) && !exportedCallableNames.has(name)
+      && !programExposesDeclaration(programNode, declaration);
+  }
+  function assignedReads(owner, scopes) {
     if (!assignedMemberReads) {
       assignedMemberReads = new Map();
       for (const member of memberUses) {
@@ -3841,7 +3848,10 @@ export function escapedCtorReferencesReducer({
         reads.push(member);
       }
     }
-    const reads = assignedMemberReads.get(aliasBindingKey(aliasInit, owner.name, scopes));
+    return assignedMemberReads.get(aliasBindingKey(aliasInit, owner.name, scopes));
+  }
+  function onlyAssignedMemberRead(callee, owner, scopes) {
+    const reads = assignedReads(owner, scopes);
     return reads?.length === 1 && reads[0] === callee;
   }
   // Select an own call method at the source call. The inherited invoker consumes the first argument as this.
@@ -3887,9 +3897,8 @@ export function escapedCtorReferencesReducer({
     callableScope.calleeValues.set(callee, null);
     return null;
   }
-  // An own call method selects its actual implementation. Other private forwarders, including apply/bind,
-  // require one unconditional program-level install and one direct invocation;
-  // other reads, writes or handouts keep the ordinary conservative invocation view.
+  // Select an installed call or apply at the invocation. Other private return forwarders
+  // require a single unconditional installation and a single direct read.
   function assignedPropertyForwarder(node, callee) {
     if (!isMemberAccessNode(callee)) return null;
     const owner = unwrapRuntimeExpr(callee.object);
@@ -3914,11 +3923,22 @@ export function escapedCtorReferencesReducer({
     if (bareReadRefs.has(owner.name) || exportedCallableNames.has(owner.name)) return null;
     const [write] = own;
     const fn = unwrapRuntimeExpr(write.value);
-    const returned = FUNCTION_LIKE_NODE_TYPES.has(fn?.type) && singleReturnBodyExpression(fn.body);
+    if (own.length !== 1 || key === null || memberKeyName(write.target) !== key
+      || unwrapRuntimeExpr(write.target.object)?.type !== 'Identifier' || !FUNCTION_LIKE_NODE_TYPES.has(fn?.type)
+      || fn.params.some(param => param.type !== 'Identifier')) return null;
+    if (key === 'apply' && write.site.operator === '=') {
+      const scope = sharedCallableScope();
+      const bound = boundInvocation(heldOwner(owner, scope).owner, invokerIsMutated, ownInvoker);
+      if (bound && !callablePropertyWrites.has(bound.callee?.name) && builtinCallee(bound.callee)
+        && staticInstallDominates([write.site], scope.sourcePath(node))) {
+        // This call enters the installed function. Only a genuine call in its body consumes the list.
+        memberCallees.set(nodePositionKey(callee) ?? callee, fn);
+        return fn;
+      }
+    }
+    if (referenceScopes.get(node)?.some(scope => FUNCTION_LIKE_NODE_TYPES.has(scope.type))) return null;
+    const returned = singleReturnBodyExpression(fn.body);
     const index = returned?.type === 'Identifier' ? fn.params.findIndex(param => param.name === returned.name) : -1;
-    if (own.length !== 1 || referenceScopes.get(node)?.some(scope => FUNCTION_LIKE_NODE_TYPES.has(scope.type))) return null;
-    if (key === null || memberKeyName(write.target) !== key || unwrapRuntimeExpr(write.target.object)?.type !== 'Identifier'
-      || !FUNCTION_LIKE_NODE_TYPES.has(fn?.type) || fn.params.some(param => param.type !== 'Identifier')) return null;
     if (index < 0 || !paramReturnsTheValue(fn, index, referencesArguments(fn))) return null;
     const original = localCallableOf(owner.name, scopes, localCallables, { declarations }, binding);
     if (!FUNCTION_LIKE_NODE_TYPES.has(original?.type)) return null;
@@ -3931,7 +3951,8 @@ export function escapedCtorReferencesReducer({
 
   // An own method named call, apply or bind receives the source arguments directly.
   function ownInvoker(member, receiver, synthetic = false) {
-    if (!synthetic && memberKeyName(member) === 'call' && memberCallees.has(nodePositionKey(member) ?? member)) return true;
+    if (!synthetic && memberCallees.has(nodePositionKey(member) ?? member)
+      && ['call', 'apply'].includes(memberKeyName(member))) return true;
     const scope = sharedCallableScope();
     const { owner } = heldOwner(peelCalleeValue(member.object), scope);
     if (synthetic) return owner?.type === 'ObjectExpression' || CLASS_NODE_TYPES.has(owner?.type);
@@ -4042,7 +4063,7 @@ export function escapedCtorReferencesReducer({
     if (pairing.argsUnknown && pairing.arrayLike?.type !== 'Identifier') return null;
     const binding = storedBuiltinBind(pairing.callee);
     if (!binding) return null;
-    let args = pairing.argsUnknown ? [{ type: 'SpreadElement', argument: pairing.arrayLike, arrayLike: true }] : pairing.args;
+    let args = mutatorArgumentList(pairing);
     if (binding.inner) {
       const lists = [args];
       for (let part = binding; part.inner; part = part.inner) lists.push(part.args);
@@ -4060,6 +4081,12 @@ export function escapedCtorReferencesReducer({
     CENSUS_PAIRINGS.set(node, pairing);
     return pairing;
   }
+  const invokerOptions = {
+    nameIsShadowed: (name, reference) => declarations.declares(name, referenceScopes.get(reference) ?? []),
+    staticIsMutated: invokerIsMutated,
+    getCalleeEntry: pureEntryOf,
+    ownInvoker,
+  };
   let unresolvedInvocations;
   function invocationOf(node, isReflectApply) {
     let pairing = pairings.get(node);
@@ -4071,10 +4098,7 @@ export function escapedCtorReferencesReducer({
         return false;
       }
       const options = {
-        nameIsShadowed: (name, reference) => declarations.declares(name, referenceScopes.get(reference) ?? []),
-        staticIsMutated: invokerIsMutated,
-        getCalleeEntry: pureEntryOf,
-        ownInvoker,
+        ...invokerOptions,
         isApplyForwarder: applyForwarders ? censusApplyForwarder : null,
         isPossibleMutator: isReflectApply ? possibleMutator : afterCallers,
         isReflectApply: isReflectApply ?? afterCallers,
@@ -4274,9 +4298,7 @@ export function escapedCtorReferencesReducer({
           return !arg || !PRIMITIVE_LITERAL_TYPES.has(arg.type) && !CENSUS_CONTAINER_TYPES.has(arg.type) && !FN_NODE_TYPES.has(arg.type);
         }
         let possible = true;
-        if (name && !programExposesDeclaration(programNode, fn.type === 'FunctionDeclaration' ? path : holder)
-          && !exportedCallableNames.has(name)
-          && !readsThrough.has(name) && !bareReadRefs.has('eval')) {
+        if (name && readsAreLocal(name, fn.type === 'FunctionDeclaration' ? path : holder)) {
           possible = !!bareReadRefs.get(name)?.some(ref => {
             if (!canRun(ref, depth + 1)) return false;
             if (!parameter && !iteratorBody) return true;
@@ -4296,9 +4318,7 @@ export function escapedCtorReferencesReducer({
               // A function declaration can be called before its textual position.
               if (step.type !== 'FunctionDeclaration') skipped.add(step);
             } else {
-              const test = step.type === 'IfStatement' ? guardLiteralValue(unwrapRuntimeExpr(step.test)) : undefined;
-              const selected = test === undefined ? step : test ? step.consequent : step.alternate;
-              exits = selected && nodeAlwaysHardExits(selected);
+              exits = statementExits(step);
             }
           }
         }
@@ -4401,8 +4421,7 @@ export function escapedCtorReferencesReducer({
         const host = findEnclosingFunctionLikePath(path);
         const fn = host?.node;
         if ((!fn?.async && !fn?.generator) || !nodeRangeContains(fn.body, site) || !fn.id || fn.type !== 'FunctionDeclaration'
-          || programExposesDeclaration(programNode, host) || exportedCallableNames.has(fn.id.name)
-          || readsThrough.has(fn.id.name) || bareReadRefs.has('eval')) return false;
+          || !readsAreLocal(fn.id.name, host)) return false;
         const refs = bareReadRefs.get(fn.id.name);
         if (!refs?.length || writesPastCeiling(refs)) return false;
         const pause = fn.generator ? 'YieldExpression' : 'AwaitExpression';
@@ -5054,12 +5073,42 @@ export function escapedCtorReferencesReducer({
     if (parametersDecided) return;
     parametersDecided = true;
     const callableScope = sharedCallableScope();
+    let prototypeWrites;
+    function notePrototype(target, site) {
+      const fn = calleeFunctionOf(target, localCallables, callableScope);
+      if (fn) pushMultimap(prototypeWrites ??= new Map(), fn, site);
+    }
+    for (const site of prototypeAssignments ?? []) notePrototype(unwrapRuntimeExpr(site.left).object, site);
+    if (hasPrototypeSetter) for (const call of callNodes) {
+      const head = peelToBareExpr(call.callee);
+      if (!call.arguments?.length || call.arguments.length === 1 && call.arguments[0].type !== 'SpreadElement' || isMemberAccessNode(head)
+        && !['call', 'apply', 'setPrototypeOf'].includes(memberKeyName(head))) continue;
+      const pairing = callPairing(call, programNode, invokerOptions);
+      const proto = builtinCallee(pairing.callee);
+      if (proto?.method === 'setPrototypeOf' && (proto.namespace === 'Object' || proto.namespace === 'Reflect')) {
+        const first = resolveCallArgument(pairing.args, 0, invokerIsMutated);
+        if (first) notePrototype(first, call);
+        else for (const list of storedArgumentLists(call, mutatorArgumentList(pairing))?.lists ?? []) notePrototype(list[0], call);
+      }
+    }
     // Normalize direct, invoker and tagged calls before deciding which other references
     // merely forward a local callable and which open its caller set.
     const invoked = new Set();
     let immediateCalls;
     const callsTo = new Map();
     for (const node of callNodes) {
+      const member = prototypeWrites && peelToBareExpr(node.callee);
+      if (isMemberAccessNode(member) && ['call', 'apply'].includes(memberKeyName(member))) {
+        const method = calleeFunctionOf(member.object, localCallables, callableScope);
+        const sites = prototypeWrites.get(method);
+        const path = sites && callableScope.sourcePath(node);
+        if (path && !noReassignmentReachesUsage({ reassignmentNodes: sites, usagePath: path, bindingScopeNode: programNode })) {
+          // A getter can return the ordinary invoker. Select from the result of the actual call.
+          const apply = memberKeyName(member) === 'apply' ? callPairing(node) : null;
+          memberCallees.set(nodePositionKey(member) ?? member, [{ method, offset: 1, apply }]);
+          callableScope.calleeValues.set(member, null);
+        }
+      }
       const { callee } = invocationOf(node);
       invoked.add(peelCalleeValue(callee));
       // The normalized callee identifies inline calls in both parser representations.
@@ -5193,9 +5242,7 @@ export function escapedCtorReferencesReducer({
         continue;
       }
       const paramScope = declarationScopesOf(node, frame).own;
-      for (const [bound, value] of pairs) {
-        recordPatternAlias(bound, value, paramScope);
-      }
+      for (const [bound, value] of pairs) recordPatternAlias(bound, value, paramScope);
     }
   }
   // WHOSE value a reference stands for, in the three answers the two flavors read differently.
@@ -5421,6 +5468,10 @@ export function escapedCtorReferencesReducer({
     // released every write into that container. the walk is top-down, so a chain's own node is seen
     // before the root it navigates
     switch (type) {
+      case 'ObjectProperty':
+      case 'Property':
+        hasPrototypeSetter ||= frame?.parentType === 'ObjectPattern' && foldedPropertyKeyName(node) === 'setPrototypeOf';
+        break;
       case 'MemberExpression':
       case 'OptionalMemberExpression': {
         memberUses.push(node);
@@ -5431,6 +5482,7 @@ export function escapedCtorReferencesReducer({
         // ... the key read off it travels too: a selecting root is held only for a read of one of the
         // constructor's OWN statics (below)
         const readKey = staticMemberKeyName(node) ?? (node.computed ? computedKeyStaticName(node.property) : null);
+        hasPrototypeSetter ||= readKey === 'setPrototypeOf';
         if (preserveRealmReads && node.computed && readKey !== null
           && POSSIBLE_GLOBAL_OBJECTS.has(readKey) && mayHaveSideEffects(node.property)) {
           (effectfulRealmReaders ??= []).push(node);
@@ -5727,6 +5779,9 @@ export function escapedCtorReferencesReducer({
     if (node.type === 'NewExpression' && callee?.type === 'Identifier') constructedRefs.set(callee, frame?.parentNode);
     if (callee?.type === 'Super') referenceScopes.set(callee, frame?.scopes ?? []);
     if (node.type !== 'NewExpression' && isMemberAccessNode(callee)) invokingCalls.set(callee, node);
+    if (!hasPrototypeSetter && callee?.type === 'Identifier' && callee.name === 'require') {
+      hasPrototypeSetter = !!requireCallSource(node)?.includes('/set-prototype-of');
+    }
     if (!hasBind && isMemberAccessNode(callee)) hasBind = memberKeyName(callee) === 'bind';
     callNodes.push(node);
   }
@@ -5741,10 +5796,13 @@ export function escapedCtorReferencesReducer({
     ESCAPE_CENSUS.set(node, census = {
       boundCalls,
       maySkipInvokedBody,
+      hasEval: () => bareReadRefs.has('eval'),
       computedConstructorRead,
       thisReaders,
       localCallee: value => calleeFunctionOf(value, localCallables, sharedCallableScope()),
       parameterCalls: fn => callableScopeFacts?.parameterCallSites.get(fn),
+      unreferencedFunction: fn => fn.type === 'FunctionDeclaration' && fn.id && !bareReadRefs.has(fn.id.name)
+        && readsAreLocal(fn.id.name, sharedCallableScope().sourcePath(fn)),
     });
     ESCAPED_CTOR_NAMES.set(node, ctorNames);
     CTOR_ALIAS_INITS.set(node, aliasInit);
@@ -5875,7 +5933,10 @@ export function escapedCtorReferencesReducer({
       case 'ImportDeclaration':
       case 'TSImportEqualsDeclaration':
         // Availability is conservative; pureEntryOf still checks the actual binding.
-        if (pureImportSubpath(node.source?.value ?? tsImportEqualsRequireSource(node), packages)) hasPureImports = true;
+        if (pureImportSubpath(node.source?.value ?? tsImportEqualsRequireSource(node), packages)) {
+          hasPureImports = true;
+          hasPrototypeSetter ||= (node.source?.value ?? tsImportEqualsRequireSource(node)).includes('/set-prototype-of');
+        }
         break;
       case 'CallExpression':
       case 'OptionalCallExpression':
@@ -5897,6 +5958,7 @@ export function escapedCtorReferencesReducer({
           nameWriteTargets.push({ target: id, scopes: frame?.scopes ?? [] });
         });
         if (target?.type === 'MemberExpression' || target?.type === 'OptionalMemberExpression') {
+          if (node.operator === '=' && memberKeyName(target) === '__proto__') (prototypeAssignments ??= []).push(node);
           if (target.computed) {
             recordIteratorStore(node, target.property, target.object, node.operator === '=' ? node.right : null);
           }
@@ -6131,12 +6193,13 @@ export function escapedCtorReferencesReducer({
     return value?.type === 'Identifier' && POSSIBLE_GLOBAL_OBJECTS.has(value.name)
       && !optedOutNodes?.has(argument) && !optedOutNodes?.has(value) && classifyRealmReference(value) === 'proven' ? value.name : null;
   }
-  function noteStaticArgument(param, name, replaceable = false) {
+  function noteStaticArgument(param, name, replaceable = false, call = null) {
     if (param?.type === 'AssignmentPattern') param = param.left;
     if (param?.type !== 'Identifier' || !name) return;
     const slot = nodePositionKey(param) ?? param;
     if (!parameterSources.has(slot)) parameterSources.set(slot, { guarded: new Set() });
     const source = parameterSources.get(slot);
+    if (call) pushMultimap(source.writerCalls ??= new Map(), name, call);
     if (POSSIBLE_GLOBAL_OBJECTS.has(name)) source.realmArgument = true;
     else source.guarded?.add(name);
     if (replaceable) {
@@ -6215,12 +6278,14 @@ export function escapedCtorReferencesReducer({
 
   function noteInvokerWrites(node) {
     const invoked = peelCalleeValue(node.callee);
-    if (isMemberAccessNode(invoked) && memberKeyName(invoked) === 'call') {
+    if (isMemberAccessNode(invoked) && ['call', 'apply'].includes(memberKeyName(invoked))) {
       const selected = memberCallees.get(nodePositionKey(invoked) ?? invoked);
-      if (selected) for (const { method, offset } of Array.isArray(selected) ? selected : [{ method: selected, offset: 0 }]) {
+      if (selected) for (const { method, offset, apply } of Array.isArray(selected) ? selected : [{ method: selected, offset: 0 }]) {
         if (!RECORDED_MUTATION_ROOTS.get(programNode)?.scopesWithStores.has(method)) continue;
         for (const [index, param] of dropLeadingThisParam(method.params).entries()) {
-          noteStaticArgument(param, staticArgumentOwner(resolveCallArgument(node.arguments, index + offset), true), true);
+          const actual = apply ? !apply.argsUnknown && resolveCallArgument(apply.args, index)
+            : resolveCallArgument(node.arguments, index + offset);
+          noteStaticArgument(param, staticArgumentOwner(actual, true), true);
         }
       }
     }
@@ -6231,14 +6296,16 @@ export function escapedCtorReferencesReducer({
   function resolveCallees(callableScope) {
     const resolvedCallees = new WeakMap();
     let labelBreaks;
-    function noteStaticArguments(fn, args, call) {
+    function noteStaticArguments(fn, args, call, closed) {
       const writer = RECORDED_MUTATION_ROOTS.get(programNode)?.scopesWithStores.has(fn);
-      let guarded;
+      if (!closed && (!writer || fn.type !== 'FunctionDeclaration' && call.callee?.type !== 'Super'
+        || literalGuardSkips(callableScope.sourcePath(call)))) return;
+      let guarded = closed ? undefined : true;
       for (const [index, param] of dropLeadingThisParam(fn.params).entries()) {
         const argument = resolveCallArgument(args, index);
-        const realm = parameterRealmName(argument);
+        const realm = closed && parameterRealmName(argument);
         if (realm) noteStaticArgument(param, realm);
-        const direct = staticArgumentOwner(argument);
+        const direct = closed && staticArgumentOwner(argument);
         const possible = writer && staticArgumentOwner(argument, true);
         // Only a call passing a static owner can use its enclosing guards.
         if (!direct && !possible) continue;
@@ -6317,11 +6384,10 @@ export function escapedCtorReferencesReducer({
         if (!sites) callableScope.parameterCallSites.set(stands, sites = []);
         sites.push({ pairing, call: node });
       }
-      if (stands && (closedParameterHosts.has(stands) || callableScope.classStaticChains.has(stands))
-        && !optedOutNodes?.has(node) && !pairing.argsUnknown) {
+      if (stands && !optedOutNodes?.has(node) && !pairing.argsUnknown) {
         // A visible call supplies candidates. Even a closed method may forward the
         // argument as well as reading a named static. Only a complete read proof binds it.
-        noteStaticArguments(stands, pairing.args, node);
+        noteStaticArguments(stands, pairing.args, node, closedParameterHosts.has(stands) || callableScope.classStaticChains.has(stands));
       }
       // calleeFunctionOf also proves fixed object methods with no this-dependent behavior.
       // Their return values pass through the same call graph as identifier-bound functions.
@@ -6463,8 +6529,7 @@ export function escapedCtorReferencesReducer({
     const sites = scope.parameterCallSites.get(fn) ?? [];
     let complete = closedParameterHosts.has(fn);
     if (!sites.length && fn.id) {
-      complete = !exportedCallableNames.has(fn.id.name) && !programExposesDeclaration(programNode, scope.sourcePath(fn))
-        && !readsThrough.has(fn.id.name) && !bareReadRefs.has('eval');
+      complete = readsAreLocal(fn.id.name, scope.sourcePath(fn));
       for (const reference of bareReadRefs.get(fn.id.name) ?? []) {
         const call = scope.sourcePath(reference)?.parentPath?.node;
         if (callCallees.get(call) === fn) sites.push({ call, pairing: censusCallPairing(call) });
@@ -6484,14 +6549,156 @@ export function escapedCtorReferencesReducer({
     if (complete && sites.length) censusCallPairing(node).resolvedMutator = { ...store, args: [] };
   }
 
+  // Keep the store site with its value. A call before the install, or after a replacement
+  // on the same plain object, cannot invoke that value.
+  let setSlots;
+  function setSlotKey(target, key) {
+    return containerSlotKey(aliasBindingKey(aliasInit, target.name, aliasReferenceScopes(aliasInit, target)), [key]);
+  }
+  function reachingSetValue(member, key, record, installs) {
+    const scope = sharedCallableScope();
+    const path = scope.sourcePath(member);
+    if (!path) return false;
+    const store = record.site;
+    let { possible } = record;
+    if (noReassignmentReachesUsage({
+      reassignmentNodes: [store],
+      usagePath: path,
+      bindingScopeNode: programNode,
+    })) return false;
+    const target = unwrapRuntimeExpr(member.object);
+    const literal = heldOwner(target, scope).owner;
+    if (literal?.type !== 'ObjectExpression' || literalHasUnnameableSlot(literal)) return 'possible';
+    const slot = objectLiteralSlotMember(literal, key);
+    if (slot?.kind === 'get' || slot?.kind === 'set') return 'possible';
+    const other = bareReadRefs.get(target.name)?.filter(ref => ref !== record.target && installs.every(entry => entry.target !== ref));
+    if (other?.length) {
+      // A closed local call can unconditionally replace the data slot on this same object.
+      const [ref] = other;
+      const call = scope.sourcePath(ref)?.parentPath?.node;
+      const fn = other.length === 1 && isCallShape(call) && calleeFunctionOf(call.callee, localCallables, scope);
+      if (fn && provablyPrecedes(store, call) && reassignmentDominatesUsage({ reassignmentNodes: [call], usagePath: path })) {
+        const writes = parameterMemberUses(fn, call.arguments.indexOf(ref), referencesArguments(fn), false, true)?.writes;
+        if (writes?.findLast(write => write.key === key)?.value.type === 'ObjectExpression') return false;
+      }
+      return 'possible';
+    }
+    const owner = findNearestVarScopeOwner(scope.sourcePath(store))?.node;
+    function overwrites(site, conditional = false) {
+      if (site === store || !provablyPrecedes(store, site)) return false;
+      const siteOwner = findNearestVarScopeOwner(scope.sourcePath(site))?.node;
+      if (!conditional && siteOwner === owner && reassignmentDominatesUsage({ reassignmentNodes: [site], usagePath: path })) return true;
+      if (!noReassignmentReachesUsage({ reassignmentNodes: [site], usagePath: path, bindingScopeNode: programNode })) possible = true;
+      return false;
+    }
+    if (installs.some(entry => overwrites(entry.site, entry.possible))
+      || callablePropertyWrites.get(target.name)?.some(write => write.site.operator === '='
+        && unwrapRuntimeExpr(write.target.object)?.name === target.name && memberKeyName(write.target) === key
+        && overwrites(write.site))) return false;
+    const completed = !possible && completedInstallTry(scope.sourcePath(store));
+    return !possible && reassignmentDominatesUsage({
+      reassignmentNodes: completed ? [store, completed] : [store],
+      usagePath: path,
+      climb: true,
+    }) || 'possible';
+  }
+
+  function storedConstructors(member, possible) {
+    const source = unwrapRuntimeExpr(member.object);
+    const key = memberKeyName(member);
+    if (source?.type !== 'Identifier' || key === null) return [];
+    const names = [];
+    const installs = setSlots.get(setSlotKey(source, key));
+    for (const entry of installs ?? []) {
+      const reaches = entry.ctor && reachingSetValue(member, key, entry, installs);
+      if (reaches) names.push(entry.ctor);
+      if (reaches === 'possible') possible.push(entry.ctor);
+    }
+    return names;
+  }
+
+  function storedValueArms(value) {
+    return getFallbackBranchSlots(unwrapRuntimeExpr(value))
+      ? flattenBranchingValueNodes([value]).filter(arm => !literalGuardSkips(sharedCallableScope().sourcePath(arm))) : [value];
+  }
+
+  // A constructor or writer can be installed into a local holder. Preserve the actual arguments
+  // for both consumers of the slot-write graph, including arguments supplied by a visible iterator.
+  let unchangedArgumentLists;
+  function storedArgumentLists(call, args) {
+    if (args.length !== 1 || args[0].type !== 'SpreadElement') return null;
+    const source = peelToBareExpr(args[0].argument);
+    const scope = sharedCallableScope();
+    const held = source.type === 'Identifier' ? heldOwner(source, scope) : null;
+    const literal = held ? held.owner : source;
+    if (literal?.type !== 'ArrayExpression') return null;
+    const path = scope.sourcePath(call);
+    const iterator = args[0].arrayLike ? null : visibleIteratorOperands(source, literal, { programNode, path }, scope);
+    const lists = iterator?.alternatives.slice() ?? [];
+    if (!iterator?.definite && (iterator || args[0].arrayLike || ordinaryArrayIteration(programNode, false))) {
+      const statement = path?.parentPath;
+      const ordinary = !held || unchangedIndices(literal, held.links.at(-1), scope) ? arrayLiteralIterableElements(literal)
+        : statement && storedArraySlotAt(literal, source, undefined, statement, programNode, scope);
+      if (ordinary) lists.push(ordinary);
+    }
+    const possible = lists.length > 1
+      || !!iterator && !iterator.definite && (!iterator.complete || !!iterator.alternatives.length);
+    return lists.length ? { lists, possible } : null;
+  }
+
+  // A list can be consumed more than once or through a local alias. Check uses of the actual
+  // binding once per array. Spread and native apply pass its elements without handing out the array.
+  function unchangedIndices(array, [name, owner], scope) {
+    if (bareReadRefs.has('eval')) return false;
+    unchangedArgumentLists ??= new WeakMap();
+    if (unchangedArgumentLists.has(array)) return unchangedArgumentLists.get(array);
+    referencesByName ??= Map.groupBy(nameUses, ref => ref.name);
+    const pending = new Set([{ name, owner }]);
+    let stable = true;
+    for (const binding of pending) {
+      if ((!binding.owner || binding.owner === programNode) && exportedCallableNames.has(binding.name)
+        || !(referencesByName.get(binding.name) ?? []).every(ref => {
+          if (declarations.resolve(binding.name, referenceScopes.get(ref) ?? []) !== binding.owner) return true;
+          const alias = ownerAliasReads.get(ref);
+          if (alias) {
+            pending.add(alias);
+            return true;
+          }
+          const path = peelTransparentExprAncestorPath(scope.sourcePath(ref))?.parentPath;
+          const use = path?.node;
+          if (use?.type === 'SpreadElement') return true;
+          if (isCallShape(use)) {
+            // Invoker overrides are still being collected. Looking at this use must not publish a call pairing.
+            const pairing = callPairing(use, programNode, invokerOptions);
+            return pairing.arrayLike === ref && (builtinCallee(pairing.callee)
+              || storedMutatorInvocation(pairing, invokerOptions)?.resolvedMutator);
+          }
+          if (!isMemberAccessNode(use) || unwrapRuntimeExpr(use.object) !== ref) return false;
+          const parent = path.parentPath?.node;
+          const key = memberKeyName(use);
+          if (key === 'length' || canonicalArrayIndex(key) !== null) {
+            return !isMemberMutationContext(use, parent, path.parentPath?.parentPath?.node);
+          }
+          if (parent?.type !== 'AssignmentExpression' || parent.left !== use) return false;
+          return use.computed && (rawWellKnownKey(use.property, scope) === 'iterator' || pureIteratorKey(use.property, pureEntryOf));
+        })) {
+        stable = false;
+        break;
+      }
+    }
+    unchangedArgumentLists.set(array, stable);
+    return stable;
+  }
+
   // Explicit property stores feed the same graph as assignment, filed with the record's other writes
   // before anyone reads it (`finalize`). Merely passing a constructor to a builtin still creates no
   // namespace obligation.
   function fileExplicitStoreWrites(resolvedCallees) {
     for (const node of callNodes) {
       const disposition = callDisposition(node, resolvedCallees);
-      const store = disposition.decided && disposition.builtin && builtinCallees.get(node);
-      if (census.arrayIteration) recordMutatorIteratorStore(node, store);
+      const indexed = disposition.pairing.argsUnknown && disposition.pairing.resolvedMutator;
+      const store = disposition.builtin && (disposition.decided ? builtinCallees.get(node)
+        : indexed?.namespace === 'Reflect' && indexed.method === 'set' && indexed);
       if (!store?.namespace) {
         if (disposition.callee) continue;
         recordHopInvocation(node, (receiver, args, method) => {
@@ -6509,7 +6716,16 @@ export function escapedCtorReferencesReducer({
       if (store.namespace === 'Reflect' && store.method === 'set' && store.args[3]?.type === 'SpreadElement') {
         recordRestSetCall(node, store);
       }
-      const entries = mutatorInstalledValues(store.namespace, store.method, store.args, { accessors: true });
+      const operands = store.namespace === 'Reflect' && store.method === 'set'
+        && storedArgumentLists(node, disposition.pairing.callee === peelToBareExpr(node.callee) ? node.arguments : store.args);
+      const spread = operands && operands.lists.some(list => mutatorTarget('set', list)?.type === 'Identifier'
+        && storedValueArms(list[2]).some(arm => staticArgumentOwner(arm, true) || census.localCallee(arm))) ? operands : null;
+      if (spread && !spread.possible) {
+        const [args] = spread.lists;
+        store.args = args;
+      }
+      const entries = spread?.possible ? spread.lists.flatMap(list => mutatorInstalledValues('Reflect', 'set', list))
+        : mutatorInstalledValues(store.namespace, store.method, store.args, { accessors: true });
       if (borrowedCalls && store.namespace === 'Object' && store.method === 'defineProperty') disposition.definedProperties = entries;
       for (const { targetNode, key, value } of entries) {
         if (!value) {
@@ -6523,7 +6739,18 @@ export function escapedCtorReferencesReducer({
         if (target?.type === 'Identifier' && (store.namespace !== 'Object' || unreadCallResults.has(node))) {
           installedTargetRefs.add(target);
         }
-        fileSlotWrite(targetNode, value, { scopes: referenceScopes.get(node) }, key);
+        const slot = target?.type === 'Identifier' && key !== null && store.namespace === 'Reflect' && store.method === 'set'
+          && setSlotKey(target, key);
+        const values = slot ? storedValueArms(value) : [value];
+        for (const arm of values) {
+          fileSlotWrite(targetNode, arm, { scopes: referenceScopes.get(node) }, key);
+          if (!slot) continue;
+          const ctor = staticArgumentOwner(arm, true);
+          if (!ctor && !setSlots?.has(slot) && !census.localCallee(arm)) continue;
+          const possible = spread?.possible || values.length > 1;
+          pushMultimap(setSlots ??= new Map(), slot, { site: node, target, value: arm, ctor, possible });
+          if (ctor) census.storedConstructors = storedConstructors;
+        }
       }
     }
   }
@@ -6539,20 +6766,35 @@ export function escapedCtorReferencesReducer({
       escaped.add(value);
       if (toLocalCallee) unnamedReadSources.push(value);
     }
-    // A factory can hand out a writer without handing out the constructor passed to that writer later.
-    // Only the returned functions, paired with the outer call's arguments, can write on that constructor.
-    function noteReturnedWriter(invoked, argument, index) {
-      if (!isCallShape(invoked) && (invoked?.type !== 'Identifier' || !aliasInit.has(invoked.name))) return;
+    // A replaceable callee may still invoke its initial writer or a writer returned by its factory.
+    function notePossibleWriter(invoked, argument, index) {
+      if (!isCallShape(invoked) && !getFallbackBranchSlots(invoked)
+        && (invoked?.type !== 'Identifier' || !aliasInit.has(invoked.name))) return;
       const owner = staticArgumentOwner(argument, true);
       if (!owner) return;
-      const value = invoked?.type === 'Identifier' ? heldOwner(invoked, callableScope).owner : invoked;
-      if (!isCallShape(value)) return;
-      const factory = calleeFunctionOf(value.callee, localCallables, callableScope);
-      if (!factory || factory.async || factory.generator) return;
-      for (const returned of flattenBranchingValueNodes(calleeReturnValues(factory))) {
-        const writer = calleeFunctionOf(returned, localCallables, callableScope);
+      function note(value) {
+        const writer = calleeFunctionOf(value, localCallables, callableScope);
         if (writer && !writer.async && !writer.generator && RECORDED_MUTATION_ROOTS.get(programNode)?.scopesWithStores.has(writer)) {
           noteStaticArgument(dropLeadingThisParam(writer.params)[index], owner, true);
+        }
+      }
+      let values = [invoked];
+      if (invoked.type === 'Identifier') {
+        const scopes = aliasReferenceScopes(aliasInit, invoked);
+        const entries = bareReadRefs.has('eval') ? aliasEntriesInScope(aliasInit, invoked.name, scopes)
+          : receiverEntries(invoked, scopes, censusPaths ??= new Map(), programNode);
+        values = entries.map(entry => entry.value);
+      }
+      const selection = values.some(value => getFallbackBranchSlots(unwrapRuntimeExpr(value)));
+      for (const value of flattenBranchingValueNodes(values, { andRightOnly: true })) {
+        if (selection && literalGuardSkips(callableScope.sourcePath(value))) continue;
+        const source = heldOwner(unwrapRuntimeExpr(value), callableScope).owner ?? value;
+        if (!isCallShape(source)) note(value);
+        else {
+          const factory = calleeFunctionOf(invocationOf(source).callee, localCallables, callableScope);
+          if (factory && !factory.async && !factory.generator) {
+            for (const returned of flattenBranchingValueNodes(calleeReturnValues(factory))) note(returned);
+          }
         }
       }
     }
@@ -6571,7 +6813,7 @@ export function escapedCtorReferencesReducer({
       // Primitive literals carry no constructor reference.
       args.forEach((argument, index) => {
         if (argument === pairing.ignoredBoundReceiver || PRIMITIVE_LITERAL_TYPES.has(unwrapRuntimeExpr(argument)?.type)) return;
-        if (!callee && !builtin && !pairing.argsUnknown) noteReturnedWriter(peelCalleeValue(pairing.callee), argument, index);
+        if (!callee && !builtin && !pairing.argsUnknown) notePossibleWriter(peelCalleeValue(pairing.callee), argument, index);
         if (!decided) {
           handOut(argument, !!callee);
           return;
@@ -6622,14 +6864,19 @@ export function escapedCtorReferencesReducer({
             bindingScopeNode: programNode,
           }))) methods.push(...borrowed.values);
           if (!fixed) for (const [name] of held.links) methods.push(...writtenSlotValues(written, name, JSON.stringify([key])));
+          const installs = setSlots?.get(setSlotKey(owner, key));
           for (const value of methods) {
+            const reaches = installs?.filter(entry => entry.value === value).map(entry => reachingSetValue(member, key, entry, installs));
+            if (reaches?.length && !reaches.some(Boolean)) continue;
             const fn = value?.type === 'Identifier' ? calleeFunctionOf(value, localCallables, callableScope) : value;
             if (!FUNCTION_LIKE_NODE_TYPES.has(fn?.type)) continue;
             // A literal method or a class static reached through this can still run its original writer.
             const param = dropLeadingThisParam(fn.params)[index];
             if (held.owner.type === 'ObjectExpression' && thisReaders.has(fn)
               && receiverSkipsArgument(fn, param, pairing, member, callableScope)) continue;
-            noteStaticArgument(param, staticOwner, replaceable);
+            const definite = node.callee === member && !node.optional && (fixed?.length === 1 && fixed[0] === value
+              || !borrowed && !replacements?.length && reaches?.includes(true) && objectLiteralSlotMember(held.owner, key));
+            noteStaticArgument(param, staticOwner, replaceable, definite && staticArgumentOwner(actual) === staticOwner ? node : null);
           }
           return;
         }
@@ -6939,17 +7186,20 @@ export function escapedCtorReferencesReducer({
   // still belongs to the other uses of that binding. Never assume source order across calls.
   function receiverEntries(node, scopes, paths, topLevel = null) {
     const entries = aliasEntriesInScope(aliasInit, node.name, scopes);
-    if (entries.length < 2 || entries.every(entry => !entry.target)) return entries;
+    if (entries.length < 2 || !topLevel && entries.every(entry => !entry.target)) return entries;
     const owner = scopes?.findLast(scope => isVarScopeBoundary(scope.type)) ?? programNode;
     const bindingScope = scopes && (declarations.resolve(node.name, scopes) ?? topLevel);
     if (!bindingScope || !nodeRangeContains(owner, bindingScope)) return entries;
     const usagePath = syntheticNodeAncestry(programNode, node, paths);
     if (!usagePath || readRunsDeferredWithin(usagePath, bindingScope)) return entries;
     let lastWrite = null;
-    const reaching = entries.filter(({ target }) => {
-      if (!target) return true;
-      const write = syntheticNodeAncestry(programNode, target, paths)?.parentPath?.node;
-      if (write?.type !== 'AssignmentExpression' || write.operator !== '=' || write.left !== target) return true;
+    const reaching = entries.filter(({ target, value }) => {
+      if (!target && !topLevel) return true;
+      // Unlike a hoisted function, a var initializer writes the binding where its declaration runs.
+      const source = target ?? value.source ?? value;
+      const write = syntheticNodeAncestry(programNode, source, paths)?.parentPath?.node;
+      if (target ? write?.type !== 'AssignmentExpression' || write.operator !== '=' || write.left !== target
+        : write?.type !== 'VariableDeclarator' || write.init !== source) return true;
       const reassignmentNodes = [write];
       if (noReassignmentReachesUsage({ reassignmentNodes, usagePath, bindingScopeNode: bindingScope })) return false;
       if ((!lastWrite || provablyPrecedes(lastWrite, write))
@@ -7413,13 +7663,14 @@ export function escapedCtorReferencesReducer({
       const callableScope = sharedCallableScope();
       const resolvedCallees = ensureCallees();
       discardIgnoredSetterWrites(callableScope);
-      fileExplicitStoreWrites(resolvedCallees);
       // Resolve computed names once imports and lexical bindings are known and iteration actually occurs.
+      if (census.arrayIteration) for (const call of callNodes) recordMutatorIteratorStore(call, builtinCallees.get(call));
       if (census.arrayIteration && iteratorStores) {
         const stores = iteratorStores.filter(({ key }) => iteratorReference(key) || key.type === 'Identifier' && aliasInit.has(key.name)
           && readValues(aliasInit, key, new Set(), ALIAS_CHAIN_DEPTH).some(iteratorReference));
         if (stores.length) census.arrayIteratorStores = stores.sort((a, b) => a.site.start - b.site.start);
       }
+      fileExplicitStoreWrites(resolvedCallees);
       keptArguments = disposeArguments({ callableScope, resolvedCallees });
       drawAliasClasses(written, aliasInit);
       // the graph is whole from here - the parameter pairings joined it above - so a realm question keeps
@@ -7856,7 +8107,8 @@ function parameterMemberUses(callee, paramIndex, referencesArguments, collectRea
         if (collectWrites) {
           const value = unwrapRuntimeExpr(node.right);
           if ((value?.type === 'Identifier' ? params.some(param => param.name === value.name)
-            : writeContext || !PRIMITIVE_LITERAL_TYPES.has(value?.type))
+            : writeContext || !PRIMITIVE_LITERAL_TYPES.has(value?.type)
+              && !(value?.type === 'ObjectExpression' && !value.properties.length))
             || target.computed && !isQuietLiteralOperand(target.property)) return null;
           writes.push({ key, node, value });
         }
@@ -7975,32 +8227,40 @@ function heldOwner(value, scopeFacts) {
 
 // Read a closed literal's slot backwards through straight-line indexed stores and reverse().
 // Any intervening operation that could have exposed or resized the array ends the exact proof.
-function storedArraySlotAt(array, receiver, index, statement, program) {
+function storedArraySlotAt(array, receiver, index, statement, program, scope) {
   if (receiver.type !== 'Identifier' || index === null || index >= array.elements.length) return null;
   const { elements } = array;
   const body = statementListOf(statement.parentPath?.node);
   if (!body || elements.some(value => value?.type === 'SpreadElement')) return null;
+  function isReceiver(node) {
+    const ref = unwrapRuntimeExpr(node);
+    return ref?.type === 'Identifier' && (scope ? heldOwner(ref, scope).owner === array : ref.name === receiver.name);
+  }
   const selected = new Map();
   let reversed = false;
   const start = childSpanOwnerIndex(body, statement.node);
+  if (start < 0) return null;
   for (let at = start - 1; at >= 0 && start - at <= ALIAS_CHAIN_DEPTH; at--) {
     const item = body[at];
-    if (item.type === 'EmptyStatement' || item.type === 'FunctionDeclaration') continue;
+    if (item.type === 'EmptyStatement' || item?.type === 'FunctionDeclaration') continue;
     if (item.type === 'VariableDeclaration' && unwrapRuntimeExpr(item.declarations.at(-1)?.init) === array) {
       if (index !== undefined) return [selected.get(index) ?? elements[reversed ? elements.length - 1 - index : index]];
       const result = reversed ? elements.toReversed() : elements.slice();
       for (const [slot, value] of selected) result[slot] = value;
       return result;
     }
+    if (item.type === 'VariableDeclaration' && item.kind !== 'var'
+      && item.declarations.every(({ id, init }) => id.type === 'Identifier'
+        && (!callArgumentMayBeObserved(init) || scope && isReceiver(init)))) continue;
     const expression = unwrapRuntimeExpr(item.expression);
     const access = unwrapRuntimeExpr(expression?.operator === '=' ? expression.left : expression?.callee);
-    if (!isMemberAccessNode(access) || unwrapRuntimeExpr(access.object)?.name !== receiver.name) return null;
+    if (!isMemberAccessNode(access) || !isReceiver(access.object)) return null;
     const key = memberKeyName(access);
     if (expression.type === 'AssignmentExpression') {
       const slot = canonicalArrayIndex(key);
       const value = unwrapRuntimeExpr(expression.right);
       if (slot === null || !elements[slot] || !(FN_NODE_TYPES.has(value.type) || value.type === 'Identifier'
-        || value.type === 'ObjectExpression' && !value.properties.length)) return null;
+        || isQuietLiteralOperand(value) || value.type === 'ObjectExpression' && !value.properties.length)) return null;
       const atRead = reversed ? elements.length - 1 - slot : slot;
       if (!selected.has(atRead)) selected.set(atRead, expression.right);
     } else if (isCallShape(expression) && key === 'reverse' && !expression.arguments.length
@@ -8041,6 +8301,12 @@ function mutationLoopElements(loop, ctx) {
     if (changed) return operands;
   }
   return firstOnly && (array === source || literalIsFreshAtRead(source, array, local)) ? elements.slice(0, 1) : elements;
+}
+
+function statementExits(statement) {
+  const test = statement.type === 'IfStatement' ? guardLiteralValue(unwrapRuntimeExpr(statement.test)) : undefined;
+  const taken = test === undefined ? statement : test ? statement.consequent : statement.alternate;
+  return !!taken && nodeAlwaysHardExits(taken);
 }
 
 function inertStatement(item) {
@@ -11007,9 +11273,9 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
   function result() {
     const { writtenContainerSlots, containers, containerSlotIndex, qualify } = fileContainerRecords();
     const escapeCensus = ESCAPE_CENSUS.get(programNode);
+    let possibleStaticTargets;
     // Only a closed caller can supply a known receiver for a store its spelling did not identify.
     // Use the completed parameter pairs once per written binding, across all its sites.
-    let possibleStaticTargets;
     for (const [owner, stores] of parameterStores ?? []) {
       const calls = escapeCensus?.parameterCalls(owner);
       if (!calls?.length) continue;
@@ -11050,15 +11316,19 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
     }
     // Actual arguments of a replaceable method are known only after the callees settle.
     const writerSources = escapeCensus?.possibleWriterSources;
-    if (writerSources) for (const { node, site, mutatorCall } of targets) {
+    if (writerSources || escapeCensus?.storedConstructors) for (const { node, site, scopes, mutatorCall } of targets) {
       const receiver = unwrapRuntimeExpr(mutatorCall ? node : unwrapRuntimeExpr(node)?.object);
       const prototype = isMemberAccessNode(receiver) && memberKeyName(receiver) === 'prototype';
       const target = prototype ? unwrapRuntimeExpr(receiver.object) : receiver;
-      let sources = target?.type === 'Identifier' && writerSources(target);
-      if (!sources) continue;
-      if (prototype) sources = Array.from(sources, source => `${ source }.prototype`);
-      (possibleStaticTargets ??= new WeakMap()).set(receiver, sources);
-      for (const source of sources) mutationRoots.names.add(source);
+      const possible = target?.type === 'Identifier' ? writerSources?.(target) : [];
+      const sources = target?.type === 'Identifier' ? possible
+        : isMemberAccessNode(target) && escapeCensus.storedConstructors && !scopes.some(escapeCensus.unreferencedFunction)
+          && escapeCensus.storedConstructors(target, possible);
+      if (!sources || !sources.length && !sources.size) continue;
+      if (possible?.length || possible?.size) {
+        (possibleStaticTargets ??= new WeakMap()).set(receiver, prototype ? Array.from(possible, value => `${ value }.prototype`) : possible);
+      }
+      for (const source of sources) mutationRoots.names.add(prototype ? `${ source }.prototype` : source);
       hasMutationShapes = true;
       mutationCandidateNodes?.add(site);
       mutationCandidateNodes?.add(node);
@@ -11477,10 +11747,14 @@ function mutationCallArguments(node, ctx = null) {
 }
 
 // Both apply invokers read their argument list by index, regardless of its iterator.
+function mutatorArgumentList(pairing) {
+  return pairing.arrayLike ? [{ type: 'SpreadElement', argument: pairing.arrayLike, arrayLike: true }] : pairing.args;
+}
+
 function indexedApplyMutator(builtin, pairing) {
   const list = pairing.arrayLike;
   return list?.type === 'Identifier' && (builtin.method === 'set' || builtin.method === 'assign')
-    ? { ...builtin, args: [{ type: 'SpreadElement', argument: list, arrayLike: true }] } : null;
+    ? { ...builtin, args: mutatorArgumentList(pairing) } : null;
 }
 
 // The iterator protocol calls the generator without arguments. Keep the yield operands
@@ -11516,12 +11790,16 @@ function pureIteratorKey(key, entryOf) {
     && entryToGlobalHint(entryOf(key.object)) === 'Symbol';
 }
 
+function rawWellKnownKey(key, scope) {
+  const name = wksComputedKeyName(key);
+  return name && !scope.declarations.declares('Symbol', scope.referenceScopes.get(key.object) ?? []) ? name : null;
+}
+
 // Select the iterator installed before this use. A conditional store keeps the
 // ordinary array as another possible source. Indexed apply never asks this question.
-function visibleIteratorOperands(source, array, ctx) {
+function visibleIteratorOperands(source, array, ctx, raw = null) {
   const { programNode, path, adapter } = ctx;
-  const census = ESCAPE_CENSUS.get(programNode);
-  const stores = census?.arrayIteratorStores;
+  const stores = ESCAPE_CENSUS.get(programNode)?.arrayIteratorStores;
   if (RECORDED_MUTATION_ROOTS.get(programNode)?.arrayIteratorNextWritten) return { alternatives: [], complete: false };
   if (!stores) return null;
   const aliases = CTOR_ALIAS_INITS.get(programNode);
@@ -11534,11 +11812,14 @@ function visibleIteratorOperands(source, array, ctx) {
   let ownCandidate = false;
   let ownInstalled = false;
   const reader = findNearestVarScopeOwner(path)?.node;
+  function iteratorKey(key, at) {
+    return raw ? rawWellKnownKey(key, raw) : computedKeyWellKnownSymbolName({ keyNode: key, path: at, scope: at.scope, adapter });
+  }
   function restoresOriginal(value, local) {
-    const saved = value.type === 'Identifier' && bindingDeclarator(value.name, local);
-    const read = unwrapRuntimeExpr(saved?.init);
+    const read = value.type === 'Identifier' && (raw ? heldOwner(value, raw).owner
+      : unwrapRuntimeExpr(bindingDeclarator(value.name, local)?.init));
     const original = isMemberAccessNode(read) && read.computed
-      && computedKeyWellKnownSymbolName({ keyNode: read.property, path: local.path, scope: local.scope, adapter }) === 'iterator'
+      && iteratorKey(read.property, local.path) === 'iterator'
       ? read.object : isCallShape(read) && read.callee.type === 'Identifier'
         && pureEntryOf(read.callee) === 'get-iterator-method' && read.arguments[0];
     return original && mayBeArrayPrototype(programNode, aliases, original, true)
@@ -11547,12 +11828,12 @@ function visibleIteratorOperands(source, array, ctx) {
   for (const { site: write, key: symbol, receiver: target, value } of stores) {
     if (!target) continue;
     const receiver = unwrapRuntimeExpr(target);
-    const owner = mutatorOperandPath(path, receiver);
-    if (computedKeyWellKnownSymbolName({ keyNode: symbol, path: owner, scope: owner.scope, adapter }) !== 'iterator'
+    const owner = raw ? raw.sourcePath(receiver) : mutatorOperandPath(path, receiver);
+    if (iteratorKey(symbol, owner) !== 'iterator'
       && !pureIteratorKey(symbol, pureEntryOf) && !(symbol.type === 'Identifier' && aliases.has(symbol.name)
         && readValues(aliases, symbol, new Set(), ALIAS_CHAIN_DEPTH).some(alias => pureIteratorKey(alias, pureEntryOf)))) continue;
     const local = { ...ctx, scope: owner.scope, path: owner };
-    const literal = followConstLiteralAlias(receiver, local);
+    const literal = raw ? heldOwner(receiver, raw).owner ?? receiver : followConstLiteralAlias(receiver, local);
     const own = literal === array;
     const relevant = own || mayBeArrayPrototype(programNode, aliases, receiver);
     matched ||= relevant;
@@ -12425,6 +12706,127 @@ function conditionalInstallSites(writes, frame, object, key, adapter, uncertainK
   return { local, required };
 }
 
+// Follow the writer's only reference through an optional factory to the alias's only call.
+function storedWriterCall(ref, adapter) {
+  let source = peelTransparentExprAncestorPath(ref);
+  if (source.parentPath?.node.type === 'ReturnStatement') {
+    const factory = findNearestVarScopeOwner(source);
+    if (factory.node.async || factory.node.generator || singleReturnBodyExpression(factory.node.body) !== source.node) return null;
+    const refs = closedCallableReferences(factory, adapter);
+    source = refs?.length === 1 && immediateInvocationOf(peelTransparentExprAncestorPath(refs[0]));
+    if (!source) return null;
+    source = peelTransparentExprAncestorPath(source);
+  }
+  const store = source.parentPath?.node;
+  const target = store?.type === 'VariableDeclarator' && store.init === source.node ? store.id
+    : store?.operator === '=' && store.right === source.node && valueIsDroppedAt(source.parentPath) ? store.left : null;
+  if (target?.type !== 'Identifier') return null;
+  const { name } = target;
+  const binding = adapter.getBinding({ name, scope: source.scope, path: source });
+  const declaration = bindingDeclarationPath(binding);
+  if (declaration?.node.type !== 'VariableDeclarator' || declaration.node.id.name !== name) return null;
+  const uses = adapter.collectBindingReferences(declaration, name, { closed: true });
+  const reads = uses?.filter(use => use.parentPath?.node.operator !== '=' || use.parentPath.node.left !== use.node);
+  const call = reads?.length === 1 && immediateInvocationOf(reads[0]);
+  return call && call.node.callee === reads[0].node ? { source: source.node, binding, declaration, call } : null;
+}
+
+// A required call establishes this straight-line store. A replaceable alias instead
+// identifies the function it invoked, as long as it remains unchanged until the read.
+function selectedStaticWriter(write, object, key, path, adapter) {
+  const site = MUTATION_WRITE_PATHS.get(write);
+  const writer = site && findNearestVarScopeOwner(site);
+  const fn = writer?.node;
+  if (fn?.type !== 'FunctionDeclaration' || !fn.id || fn.async || fn.generator || write.operator !== '='
+    || fn.body.body.length !== 1 || fn.body.body[0].expression !== write || memberKeyName(write.left) !== key) return null;
+  const [param] = fn.params;
+  if (fn.params.length !== 1 || param.type !== 'Identifier' || unwrapRuntimeExpr(write.left.object)?.name !== param.name) return null;
+  const program = rootProgramOf(path);
+  if (ESCAPE_CENSUS.get(program)?.hasEval()) return null;
+
+  // A required call through a known element or data property has already run the assignment.
+  const calls = PARAMETER_STATIC_SOURCES.get(program)?.get(nodePositionKey(param) ?? param)?.writerCalls?.get(object);
+  if (calls && !writesPastCeiling(calls) && staticInstallDominates(calls, path, adapter)) return true;
+  const refs = closedCallableReferences(writer, adapter);
+  const alias = refs?.length === 1 && storedWriterCall(refs[0], adapter);
+  if (!alias) return null;
+  const { source, binding, declaration, call } = alias;
+  const { name } = declaration.node.id;
+  function isChoice(value) { return value === source || inertFunction(unwrapRuntimeExpr(value)); }
+  if (!isChoice(declaration.node.init)
+    || bindingDeclarationPath(adapter.getBinding({ name, scope: path.scope, path }))?.node !== declaration.node
+    || bindingDeclarationPath(adapter.getBinding({ name: fn.id.name, scope: path.scope, path }))?.node !== fn) return null;
+  // When extraction splits a pattern, its remaining bindings retain the original read position.
+  const read = path.node.id ?? path.node.left ?? path.node;
+  if (call.parentPath?.node.expression !== call.node
+    || call.parentPath.parentPath?.node !== program || readRunsDeferredWithin(path, program) || !provablyPrecedes(call.node, read)
+    || !provablyPrecedes(declaration.node, call.node)
+    || call.node.arguments.length !== 1 || unwrapRuntimeExpr(call.node.arguments[0])?.name !== object
+    || adapter.hasBinding({ name: object, scope: call.scope, path: call })) return null;
+  const changes = binding.constantViolations ?? [];
+  if (!changes.length) return declaration.node.init === source || null;
+  if (writesPastCeiling(changes) || !changes.every(violation => {
+    const change = violation.node ?? violation;
+    if (change.operator !== '=' || change.left?.name !== name || !isChoice(change.right)
+      || !provablyPrecedes(change, call.node)) return false;
+    const at = pathOfNode(path, change);
+    return at && !readRunsDeferredWithin(at, program);
+  })) return null;
+  return { callee: name, writer: fn.id.name };
+}
+
+// For a closed list of explicit stores, the store itself can witness that the
+// native owner was patched. A failed Reflect.set must leave that witness clear.
+function observedStaticStores(record, object, key, path, adapter, getInjector) {
+  const program = rootProgramOf(path);
+  if (!getInjector || writesPastCeiling(record.live) || ESCAPE_CENSUS.get(program)?.hasEval()) return null;
+  const sites = [];
+  for (const write of record.live) {
+    const site = MUTATION_WRITE_PATHS.get(write);
+    const wrapped = climbTransparentWrapperPath(site);
+    const parent = wrapped?.parentPath;
+    const expression = parent?.node.type === 'LogicalExpression' && parent.node.right === wrapped.node
+      ? climbTransparentWrapperPath(parent) : wrapped;
+    const statement = expression?.parentPath?.node;
+    if (statement?.type !== 'ExpressionStatement' || statement.expression !== expression.node) return null;
+    const target = unwrapRuntimeExpr(staticInstallTarget(write, program));
+    if (!target) return null;
+    let mutator;
+    if (write.type === 'CallExpression' && !write.optional) {
+      const pair = CENSUS_PAIRINGS.get(write)?.resolvedMutator ?? CALL_BUILTINS.get(program)?.get(write);
+      if (!pair || pair.possible || write.arguments[0] !== target) return null;
+      const property = unwrapRuntimeExpr(write.arguments[1]);
+      if (pair.method === 'set' || pair.method === 'defineProperty') {
+        if (write.arguments.length !== 3 || write.arguments[2].type === 'SpreadElement' || property?.value !== key) return null;
+      } else if (pair.namespace !== 'Object' || pair.method !== 'assign' && pair.method !== 'defineProperties'
+        || write.arguments.length !== 2 || property?.type !== 'ObjectExpression' || property.properties.length !== 1
+        || foldedPropertyKeyName(property.properties[0]) !== key) return null;
+      mutator = pair.namespace;
+    } else if (!VALUE_FLOW_ASSIGN_OPS.has(write.operator) || memberKeyName(write.left) !== key
+      || write.left.computed && write.left.property.value !== key) return null;
+
+    let receiver;
+    if (!writeTargetsReadSlot(target, {
+      objectName: 'globalThis',
+      keyName: object,
+      scope: site.scope,
+      path: site,
+      adapter,
+    })) {
+      if (adapter.hasBinding({ name: object, scope: site.scope, path: site })) return null;
+      const binding = target.type === 'Identifier'
+        && adapter.getBinding({ name: target.name, scope: site.scope, path: site, read: target });
+      receiver = binding && !binding.constantViolations?.length && (binding.kind !== 'param'
+        || !referencesArgumentsObject(findNearestVarScopeOwner(site).node)) ? target.name : true;
+    }
+    let frame = site;
+    while (frame.parentPath && !isVarScopeBoundary(frame.node.type) && frame.node.type !== 'DoExpression') frame = frame.parentPath;
+    const completion = frame.node.type === 'DoExpression' || frame.node === program && program.sourceType === 'script';
+    sites.push({ statement, receiver, mutator, completion });
+  }
+  return { flag: () => getInjector().staticWriteFlag(object, key, sites) };
+}
+
 // A selection's native slot can itself decide whether the selected installer runs.
 function selectedInstallProbe(record, path, adapter) {
   if (usedAsStaticCall(path)) return false;
@@ -12596,6 +12998,10 @@ function firstWriterReferences(write, adapter) {
   if (fn?.node.type !== 'FunctionDeclaration') return null;
   const refs = closedCallableReferences(fn, adapter);
   if (!refs?.length || writesPastCeiling(refs)) return null;
+  if (refs.length === 1 && !ESCAPE_CENSUS.get(rootProgramOf(path))?.hasEval()) {
+    const call = storedWriterCall(refs[0], adapter)?.call;
+    if (call) return [call.node];
+  }
   const uses = [];
   for (const ref of refs) {
     const array = ref.parentPath;
@@ -13120,9 +13526,9 @@ export function createDetectionAdapter({
           }))
         && !slotReadPrecedesItsWrites({ object, key, read, mutatedSet, adapter });
     },
-    // A replaced writer or a conditional store on the defining constructor may leave a static
-    // missing. Presence distinguishes that from a patch explicitly set to undefined.
-    staticInstallMayBeMissing(object, key, path, receiver = null, guardedReceiver = false) {
+    // Prefer a proven installer choice. With an unknown choice, an own or inherited
+    // slot (even one set to undefined) can carry the user-installed value.
+    staticInstallMayBeMissing(object, key, path, receiver = null, guardedReceiver = false, fallback = null) {
       const mutated = getMutatedStatics();
       if (!mutated?.size) return false;
       const read = { node: path.node, path };
@@ -13153,6 +13559,14 @@ export function createDetectionAdapter({
       if (direct) {
         if (possible && (record.allPossible ??= record.live.every(write => possible.has(write)))) {
           if (guardedReceiver && selectedInstallProbe(record, path, adapter)) return false;
+          if (fallback && record.live.length === 1 && receiver?.type === 'Identifier' && receiver.name === object) {
+            const writer = selectedStaticWriter(record.live[0], object, key, path, adapter);
+            if (writer === true) return false;
+            fallback.selectedWriter = writer;
+          }
+          if (fallback && native && !fallback.selectedWriter) {
+            fallback.selectedWriter = observedStaticStores(record, object, key, path, adapter, getInjector);
+          }
           // A substituted global can already carry the patched static in its selected namespace.
           if (!native && receiver && !isOptedOut(receiver, true)
             && writeTargetsReadSlot(receiver, { objectName: 'globalThis', keyName: object, scope: path.scope, adapter, path })) {
@@ -13162,7 +13576,9 @@ export function createDetectionAdapter({
           return true;
         }
         if (!native) return false;
-        return possibleStaticInstall(record, possible, object, key, path, adapter, false);
+        const missing = possibleStaticInstall(record, possible, object, key, path, adapter, false);
+        if (missing && fallback) fallback.selectedWriter = observedStaticStores(record, object, key, path, adapter, getInjector);
+        return missing;
       }
       // Only a store that certainly lands on this constructor can prove the slot present.
       const order = inheritedWriteOrder(record);
@@ -14132,10 +14548,8 @@ function resolveMutationSite({
     // identity on the view never matched and the guard never fired. the declaration node is
     // stable across calls - the same key `proxyGlobalRootName`'s own cycle guard uses
     const bindingKey = binding?.node ?? binding;
-    if (binding) {
-      if (seenBindings.has(bindingKey)) return;
-      seenBindings.add(bindingKey);
-    }
+    if (seenBindings.has(bindingKey)) return;
+    if (binding) seenBindings.add(bindingKey);
     const decl = binding?.node;
     if (decl?.type === 'VariableDeclarator' && !decl.init && decl.id?.type === 'Identifier') {
       const loop = forXHeadLoopPath(bindingDeclarationPath(binding));
@@ -14206,8 +14620,12 @@ function resolveMutationSite({
     // fanning it would smuggle the CONTAINER name and record a spurious static beside the
     // slot fan's correct pair - the selected slot values above are the only sound fan there
     const init = binding.node?.init;
+    if (binding.constantViolations?.length && (init?.type === 'ObjectExpression' || init?.type === 'ArrayExpression')) {
+      names.add(NO_OTHER_MUTATION_OWNER);
+    }
     if (!patternDeclarator) visitAliasValues(init, depth, bindingPath, ctx);
     for (const { node, thisPath } of writtenValueLeaves(binding, identNode.name, ctx)) {
+      if (node.type === 'ObjectExpression' || node.type === 'ArrayExpression') names.add(NO_OTHER_MUTATION_OWNER);
       visitAliasLeaves([node], depth, thisPath, { ...ctx, path: thisPath, scope: thisPath?.scope ?? scope });
     }
   }

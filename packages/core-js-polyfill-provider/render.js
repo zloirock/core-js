@@ -201,6 +201,12 @@ function renderBorrowedStatic(meta, receiver, imported, call, { mintRef, keyEffe
   return { object, optional };
 }
 
+function missingStaticTest(key, owner, writer) {
+  if (writer?.flag) return unaryExpression('!', identifier(writer.flag()));
+  if (writer?.callee) return binaryExpression('!==', identifier(writer.callee), identifier(writer.writer));
+  return unaryExpression('!', binaryExpression('in', literal(key), owner));
+}
+
 // A possible write keeps the source slot and its optional call. A borrowed method selects
 // its implementation from the actual receiver; extracting a method leaves it unbound.
 export function renderInheritedFallbackReceiver(meta, receiver, imported, invoked, options = {}) {
@@ -246,7 +252,7 @@ export function renderInheritedFallbackReceiver(meta, receiver, imported, invoke
   const base = capture ? identifier(mintRef()) : receiver;
   const borrowed = isThisReceiver(hostSlotNode(receiver)) && !isThisReceiver(meta.inheritedFallbackOwner);
   const owner = borrowed ? identifier(meta.inheritedFallbackOwner.name) : base;
-  const missing = unaryExpression('!', binaryExpression('in', literal(meta.key), cloneNode(owner)));
+  const missing = missingStaticTest(meta.key, cloneNode(owner), meta.selectedWriter);
   const test = borrowed ? logicalExpression('&&', binaryExpression('===', cloneNode(base), cloneNode(owner)), missing) : missing;
   const method = invoked && staticMethodUsesReceiver(meta.object, meta.key) ? renderBoundRawBranch(imported, cloneNode(base)) : imported;
   const selected = conditionalExpression(test, objectExpression([objectProperty(identifier(meta.key), method)]), cloneNode(base));
@@ -1796,7 +1802,7 @@ export function renderCtorIdentityNarrow(plan, rawBranch, {
     const { entry, hintName } = plan.staticPure;
     const receiver = spellRecv();
     const { object } = renderInheritedFallbackReceiver(
-      { key: plan.missingKey, inheritedFallbackOwner: receiver },
+      { key: plan.missingKey, inheritedFallbackOwner: receiver, selectedWriter: plan.selectedWriter },
       receiver,
       identifier(injectImport(entry, hintName)),
       false,
@@ -1884,7 +1890,7 @@ export function renderCtorIdentityNarrow(plan, rawBranch, {
       ? memberExpression(identifier(injectImport(branch.ctorRealmPure.entry, branch.ctorRealmPure.hintName)), identifier(branch.ctorName))
       : identifier(branch.ctorPure ? injectImport(branch.ctorPure.entry, branch.ctorPure.hintName) : branch.ctorName));
     const test = branch.missing
-      ? logicalExpression('&&', matches, unaryExpression('!', binaryExpression('in', literal(plan.key), spellRecv())))
+      ? logicalExpression('&&', matches, missingStaticTest(plan.key, spellRecv(), branch.missing))
       : matches;
     const method = identifier(injectImport(branch.staticPure.entry, branch.staticPure.hintName));
     return conditionalExpression(test, invoke(method, false), alternate);
