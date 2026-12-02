@@ -735,4 +735,81 @@ for (const parser of adapters) {
   checkDeep(`${ parser.name }/field constructors/additional fields reuse the call`, counts[1], counts[0]);
 }
 
+function collectWithCensus(parser, source, sourceType = 'module') {
+  const program = parser.parseAndScope(source, sourceType, []);
+  const census = collectFileCensus(program.node, [
+    escapedCtorReferencesReducer({ method: 'usage-pure' }),
+    mutationShapesReducer(null, true),
+  ]);
+  const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
+    method: 'usage-pure',
+    resolvePure,
+    collectBindingReferences: parser.makeResolver().collectBindingReferences,
+  });
+  const { mutated, handleSite, finalize } = beginMutationPrePass({ rootNode: program.node, adapter, census });
+  if (handleSite) withOverlappingWriteScans(() => program.traverse(mutationSiteVisitors(
+    handleSite,
+    census.needsMemberMutationVisitor !== false,
+    parser.name === 'babel',
+  )));
+  finalize?.();
+  return [...mutated];
+}
+
+// Borrowed receiver checks in unrelated functions sharing local names must not recurse.
+for (const parser of adapters) {
+  const source = `
+    function a(e) { var t = e[Symbol.iterator]; if (t) return t.call(e); }
+    function b(t) { var e = t[Symbol.toPrimitive]; if (e) return e.call(t, 'default'); }
+    function c() { var e = {}; e.next = function () {}; e.throw = function () {}; return e; }
+    export { a, b, c };
+  `;
+  checkDeep(`${ parser.name }/cross-scope borrow namesakes`, collectWithCensus(parser, source), []);
+}
+
+// Plain dynamic array reads do not open a local array, while __proto__ writes still do.
+for (const parser of adapters) {
+  const readOnly = `
+    const entries = [Map];
+    for (let i = 0; i < entries.length; i++) { const entry = entries[i]; void entry; }
+    for (const entry of entries) { entry.from = 1; }
+  `;
+  checkDeep(`${ parser.name }/dynamic array read stays closed`, collectWithCensus(parser, readOnly), ['Map.from', 'Map.+']);
+  const protoWrite = `
+    const entries = [Map];
+    entries.__proto__ = proto;
+    for (let i = 0; i < entries.length; i++) { const entry = entries[i]; void entry; }
+    for (const entry of entries) { entry.from = 1; }
+  `;
+  checkTruthy(`${ parser.name }/array __proto__ write opens loop`, collectWithCensus(parser, protoWrite).includes('Array.from'));
+}
+
+// Closed .next helpers keep for-of closed; open unknown loop elements only touch matching statics.
+for (const parser of adapters) {
+  const closedNext = `
+    function createNode() { return { next: null }; }
+    function link(a, b) { a.next = b; }
+    link(createNode(), createNode());
+    const entries = [{ role: 0 }];
+    for (let i = 0; i < entries.length; i++) { const entry = entries[i]; entry.x = 1; }
+    for (const entry of entries) { entry.from = 1; }
+  `;
+  checkDeep(`${ parser.name }/closed .next helper does not open for-of`, collectWithCensus(parser, closedNext), []);
+  const openNextPrefix = `
+    export function link(p) { p.prev.next = p.next; }
+    const entries = [];
+    for (let i = 0; i < entries.length; i++) { const entry = entries[i]; entry.container = entry; }
+  `;
+  checkDeep(
+    `${ parser.name }/unknown loop element skips non-static keys`,
+    collectWithCensus(parser, `${ openNextPrefix } for (const entry of entries) { entry.role = 1; }`),
+    [],
+  );
+  const matchingStatic = collectWithCensus(parser, `${ openNextPrefix } for (const entry of entries) { entry.from = 1; }`);
+  checkTruthy(`${ parser.name }/unknown loop element keeps matching static`, matchingStatic.includes('Array.from'));
+  checkTruthy(`${ parser.name }/unknown loop element leaves unrelated constructor unpinned`, !matchingStatic.includes('URL.+'));
+  const dynamicKey = collectWithCensus(parser, `${ openNextPrefix } for (const entry of entries) { entry[k] = 1; }`);
+  checkTruthy(`${ parser.name }/unknown loop element with dynamic key still deopts`, dynamicKey.includes('URL.*'));
+}
+
 finish();

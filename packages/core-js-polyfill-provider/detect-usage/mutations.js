@@ -4731,6 +4731,7 @@ export function escapedCtorReferencesReducer({
   // opens every binding of the name - the widening side. a read binding an ALIAS (`const A = K`) hands
   // the binding to that alias alone, so whatever opens the alias opens it
   const openingsByName = new Map();
+  const activeBorrows = new WeakSet();
   // ... answered once per kind, name and owner: the openings are complete when first asked, and a binding many
   // aliases hold is asked at every call through one of them, each ask walking all of its aliases again
   const openedAnswers = { read: new Map(), write: new Map(), statics: new Map(), invoker: new Map() };
@@ -4743,6 +4744,7 @@ export function escapedCtorReferencesReducer({
   }
   // Passing the owner back to its own method does not expose it if that method ignores this.
   function unusedBorrowReceiver(ref) {
+    if (activeBorrows.has(ref)) return false;
     const call = receiverBorrows.get(ref);
     if (!call) return false;
     const scope = sharedCallableScope();
@@ -4751,18 +4753,24 @@ export function escapedCtorReferencesReducer({
     const { owner } = heldOwner(ref, scope);
     const target = heldOwner(pairing.callee, scope).owner;
     if (!isMemberAccessNode(target) || heldOwner(peelCalleeValue(target.object), scope).owner !== owner) return false;
-    const direct = peelCalleeValue(call.callee);
-    if (isMemberAccessNode(direct) && pairing.callee === direct.object && maySkipInvokedBody(call, pairing)) return false;
     const key = staticMemberKeyName(target);
     const methods = key === null ? [] : containerSlotValues(owner, key, true);
-    return methods.length === 1 && FUNCTION_LIKE_NODE_TYPES.has(methods[0].type) && !thisReaders.has(methods[0]);
+    if (methods.length !== 1 || !FUNCTION_LIKE_NODE_TYPES.has(methods[0].type) || thisReaders.has(methods[0])) return false;
+    const direct = peelCalleeValue(call.callee);
+    if (!(isMemberAccessNode(direct) && pairing.callee === direct.object)) return true;
+    activeBorrows.add(ref);
+    try {
+      return !maySkipInvokedBody(call, pairing);
+    } finally {
+      activeBorrows.delete(ref);
+    }
   }
   function openedThrough(kind, name, owner, seen) {
     // An importer can replace an invoker through any exported alias of the function.
     if (kind === 'invoker' && owner === programNode && (exportedCallableNames.has(name) || programTopLevelIsRealm(owner))) return true;
     let openings = openingsByName.get(name);
     if (!openings) {
-      openings = { read: new Set(), write: new Set(), aliases: [] };
+      openings = { read: new Set(), borrows: [], write: new Set(), aliases: [] };
       function resolved(scopes) {
         return scopes ? declarations.resolve(name, scopes) ?? null : null;
       }
@@ -4770,7 +4778,8 @@ export function escapedCtorReferencesReducer({
         const binding = resolved(referenceScopes.get(node));
         const alias = ownerAliasReads.get(node);
         if (alias) openings.aliases.push({ owner: binding, alias });
-        else if (!unusedBorrowReceiver(node)) openings.read.add(binding);
+        else if (receiverBorrows.has(node)) openings.borrows.push({ owner: binding, node });
+        else openings.read.add(binding);
       }
       for (const node of unreadableRefsForName(name) ?? []) openings.read.add(resolved(referenceScopes.get(node)));
       for (const { scopes } of callablePropertyWrites.get(name) ?? []) openings.write.add(resolved(scopes));
@@ -4778,6 +4787,11 @@ export function escapedCtorReferencesReducer({
     }
     const owners = openings[kind === 'invoker' ? 'read' : kind];
     if (owners.has(owner) || owners.has(null)) return true;
+    if (kind !== 'write') {
+      for (const entry of openings.borrows) {
+        if ((entry.owner === owner || entry.owner === null) && !unusedBorrowReceiver(entry.node)) return true;
+      }
+    }
     for (const entry of openings.aliases) {
       if (entry.owner !== owner && entry.owner !== null || seen.has(entry.alias)) continue;
       seen.add(entry.alias);
@@ -10788,7 +10802,7 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
       restCopies,
       scopesWithStores,
     };
-    if (spreadReceivers) mutationRoots.spreadCallers = null;
+    if (spreadReceivers || hasForOf && nextReceivers) mutationRoots.spreadCallers = null;
     RECORDED_MUTATION_ROOTS.set(programNode, mutationRoots);
   }
 
@@ -11262,13 +11276,13 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
     }
     function finishIteratorWrites() {
       const nextWritten = nextReceivers && writesIteratorPrototype();
+      delete mutationRoots.spreadCallers;
       if (nextWritten) mutationRoots.arrayIteratorNextWritten = true;
       if (!spreadReceivers) return;
       if (nextWritten || otherWriteKeys.has(Symbol.iterator)) mutationRoots.arrayIterationWritten = true;
       if (mutationRoots.arrayIterationWritten || otherWriteKeys.has(null) || rawUnrootedKeys.has('*')) {
         mutationRoots.openKeys = (openKeys ??= new Set()).add('Symbol.iterator');
       }
-      delete mutationRoots.spreadCallers;
     }
     if (spreadReceivers || hasForOf && nextReceivers) finishIteratorWrites();
     if (otherWrites.size) containerSlotIndex.otherSlotWritten = (read, keys, usagePath, adapter) => {
@@ -12012,6 +12026,13 @@ function appendArrayParameterUses(call, ref, ctx, positions, followed) {
   if (uses && !writesPastCeiling(uses)) positions.push(...uses);
 }
 
+function ordinaryArrayRead(program) {
+  const roots = RECORDED_MUTATION_ROOTS.get(program);
+  return !!roots
+    && !roots.names.has('Array.prototype') && !roots.names.has('Object.prototype')
+    && !roots.exposedPrototypes?.has('Array.prototype') && !roots.exposedPrototypes?.has('Object.prototype');
+}
+
 // A changed list can supply values from indexed writes, mutating methods or a closed local caller.
 function storedArrayOperands(source, array, elements, ctx, operandContext, { method, start = 0, arrayLike, loop } = {}) {
   const { positions, anchor, bindingScopeNode } = storedOperandReferences(source, array, ctx, true);
@@ -12052,14 +12073,16 @@ function storedArrayOperands(source, array, elements, ctx, operandContext, { met
       loopWrite ||= !!inBody;
       continue;
     }
-    const use = member?.parentPath?.node;
+    const memberOuter = member && climbTransparentWrapperPath(member);
+    const use = memberOuter?.parentPath?.node;
     if (isMemberAccessNode(member?.node) && unwrapRuntimeExpr(member.node.object) === ref.node) {
       const key = staticMemberKeyName(member.node) ?? member.node.property?.value ?? null;
       const index = canonicalArrayIndex(key);
       const indexed = index !== null && index < 0xFFFFFFFF;
-      const written = isMemberMutationContext(member.node, use, member.parentPath?.parentPath?.node);
-      if (!written && (key === 'length' || indexed)) continue;
-      if (use?.type === 'AssignmentExpression' && use.left === member.node) {
+      const written = isMemberMutationContext(memberOuter.node, use, memberOuter.parentPath?.parentPath?.node);
+      const called = isCallShape(use) && unwrapRuntimeExpr(use.callee) === member.node;
+      if (!written && !called && key !== '__proto__' && (key === 'length' || indexed || ordinaryArrayRead(ctx.programNode))) continue;
+      if (use?.type === 'AssignmentExpression' && use.left === memberOuter.node) {
         if (member.node.computed && computedKeyWellKnownSymbolName({
           keyNode: member.node.property,
           path: member,
@@ -12071,6 +12094,8 @@ function storedArrayOperands(source, array, elements, ctx, operandContext, { met
           const yielded = iteratorOperands(use.right, ctx.programNode);
           if (!yielded) open = true;
           else yielded.forEach(value => operands.add(value));
+        } else if (key === '__proto__') {
+          open = true;
         } else {
           if (key !== null && key !== 'length' && !indexed) continue;
           // An isolated value replacement keeps the slots in place. Another edit can still move this value.
@@ -12078,7 +12103,7 @@ function storedArrayOperands(source, array, elements, ctx, operandContext, { met
           if (method === 'set' && indexed && start + index === 2 && index < elements.length) continue;
           if (key === null || key === 'length' || start + index === 1) keyChanged = true;
         }
-      } else if (isCallShape(use) && use.callee === member.node) {
+      } else if (called) {
         keyChanged = true;
         open = addOperands(use.arguments) || open;
       } else open = true;
@@ -12449,13 +12474,14 @@ function createMutationSiteHandler({ rootNode, adapter, mutated, resolveStaticKe
         continue;
       }
       const { targetNode, predicatesOnly } = entry;
-      const { names, receiverDeopts, possible } = entry.iteratedReceiver
-        ? { names: STATIC_OWNERS, receiverDeopts: [] }
+      const { names, receiverDeopts, possible, unknownOwners } = entry.iteratedReceiver
+        ? { names: STATIC_OWNERS, receiverDeopts: [], unknownOwners: new Set(STATIC_OWNERS) }
         : resolveTargetOnce(targetNode, path);
       const nativeWrite = targetNode && adapter.isOptedOut?.(targetNode, true);
       for (const name of names) {
-        const keys = predicatesOnly ? Object.keys(knownBuiltInReturnTypes.staticTypeGuards[name] ?? {}) : entry.keys;
-        if (predicatesOnly && !keys.length) continue;
+        let keys = predicatesOnly ? Object.keys(knownBuiltInReturnTypes.staticTypeGuards[name] ?? {}) : entry.keys;
+        if (unknownOwners?.has(name) && keys) keys = keys.filter(key => memberKeyPinsNamespace(name, key));
+        if ((predicatesOnly || unknownOwners?.has(name)) && keys && !keys.length) continue;
         // A disabled write lands on the native constructor. Retain that identity throughout
         // the file, including reads before the write and aliases captured ahead of it.
         if (nativeWrite) {
@@ -12483,6 +12509,10 @@ function createMutationSiteHandler({ rootNode, adapter, mutated, resolveStaticKe
       }
       if (!predicatesOnly) for (const name of receiverDeopts) addReceiverDeopt(recordHere, name, recordUnplaced);
     }
+  }
+  function memberKeyPinsNamespace(name, key) {
+    return name.endsWith('.prototype') || key === '__proto__' || key === 'prototype'
+      || key.startsWith('Symbol.') || hasOwnStaticDefinition(name, key) || Boolean(inheritedStaticOwner(name, key));
   }
   // Pin the namespace beside its named members. An import of just the member can be tree-shaken.
   function recordMemberKeys(name, keys, recordHere, recordUnplaced) {
@@ -14488,6 +14518,7 @@ function resolveMutationSite({
   const names = new Set();
   const receiverDeopts = new Set();
   let selectedAlias = false;
+  let hasUnknownOwners = false;
   let possible;
   const seenBindings = new Set();
   const chainParts = new WeakMap();
@@ -14624,7 +14655,7 @@ function resolveMutationSite({
       const elements = loop?.node.type === 'ForOfStatement' && !loop.node.await && mutationLoopElements(loop, { ...ctx, programNode });
       if (elements) {
         if (elements.unknownElements) {
-          for (const owner of STATIC_OWNERS) names.add(owner);
+          hasUnknownOwners = true;
           names.add(NO_OTHER_MUTATION_OWNER);
         } else for (const element of elements) visitAliasValues(element, depth + 1, loop, ctx);
         if (!binding.constantViolations?.some(site => (site.node ?? site) !== loop.node)) return;
@@ -14857,6 +14888,14 @@ function resolveMutationSite({
       }
     }
   }
+  let unknownOwners;
+  if (hasUnknownOwners) {
+    unknownOwners = new Set();
+    for (const owner of STATIC_OWNERS) if (!names.has(owner)) {
+      unknownOwners.add(owner);
+      names.add(owner);
+    }
+  }
   // A selected slot or expression receives one write, even when several constructors can reach it.
   const selectedOwner = selectedAlias || target.length > 1 || isMemberAccessNode(targetNode);
   if (names.delete(NO_OTHER_MUTATION_OWNER) || names.size > 1 && selectedOwner) possible = names;
@@ -14867,5 +14906,5 @@ function resolveMutationSite({
       possible = names;
     }
   }
-  return { names: [...names], receiverDeopts: [...receiverDeopts], possible };
+  return { names: [...names], receiverDeopts: [...receiverDeopts], possible, unknownOwners };
 }
