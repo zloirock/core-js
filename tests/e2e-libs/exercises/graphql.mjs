@@ -24,8 +24,19 @@
 // fields of a conflict found in subfields, which `validate_conflict` provokes; `allSettled` and the
 // array `entries` are exercised by the async union query below.
 import {
-  GraphQLSchema, buildClientSchema, buildSchema, getIntrospectionQuery, graphql, graphqlSync, isObjectType, isScalarType,
-  parse, print, printSchema, validate, visit,
+  GraphQLSchema,
+  buildClientSchema,
+  buildSchema,
+  getIntrospectionQuery,
+  graphql,
+  graphqlSync,
+  isObjectType,
+  isScalarType,
+  parse,
+  print,
+  printSchema,
+  validate,
+  visit,
 } from 'graphql';
 import { checker, deepEqual } from './checks.mjs';
 
@@ -104,8 +115,10 @@ export function run() {
   // --- execution: arguments with defaults, aliases, fragments on an interface and a union ---
   const books = exec('{ author(id: "a1") { name all: books { title } long: books(min: 200) { title } } }');
   check('execute_args', books.data, { author: { name: 'Ann', all: [{ title: 'Alpha' }, { title: 'Beta' }], long: [{ title: 'Beta' }] } });
-  const union = exec('query($f: Filter) { items(filter: $f) { __typename ... on Book { pages } ... on Author { authorId: id } ... on Node { id } } }',
-    { f: { prefix: 'B', order: 'DESC' } });
+  const union = exec(
+    'query($f: Filter) { items(filter: $f) { __typename ... on Book { pages } ... on Author { authorId: id } ... on Node { id } } }',
+    { f: { prefix: 'B', order: 'DESC' } },
+  );
   check('execute_union', union.data, { items: [{ __typename: 'Book', pages: 300, id: 'b2' }] });
   check('execute_null', exec('{ author(id: "zz") { name } }').data, { author: null });
   check('execute_sum', exec('{ sum(a: 20, b: 22) }').data, { sum: 42 });

@@ -47,7 +47,12 @@ function fakeDialect(respond, log) {
   return {
     createAdapter: () => new MysqlAdapter(),
     createDriver: () => ({
-      init: done, destroy: done, beginTransaction: done, commitTransaction: done, rollbackTransaction: done, releaseConnection: done,
+      init: done,
+      destroy: done,
+      beginTransaction: done,
+      commitTransaction: done,
+      rollbackTransaction: done,
+      releaseConnection: done,
       acquireConnection: () => Promise.resolve(connection),
     }),
     createIntrospector: db => new MysqlIntrospector(db),
@@ -123,8 +128,11 @@ export function run() {
       return migrator.migrateToLatest();
     })
     .then(outcome => {
-      check('migrate_results', [outcome.error?.message ?? outcome.error, outcome.results?.map(result => [result.migrationName, result.direction, result.status])],
-        [undefined, [['001_person', 'Up', 'Success'], ['002_pet', 'Up', 'Success']]]);
+      check(
+        'migrate_results',
+        [outcome.error?.message ?? outcome.error, outcome.results?.map(result => [result.migrationName, result.direction, result.status])],
+        [undefined, [['001_person', 'Up', 'Success'], ['002_pet', 'Up', 'Success']]],
+      );
       // the MySQL adapter takes and releases its named lock through its own `sql` tagged templates,
       // around the DDL the migrations built. The templates' interpolations are what is checked: one
       // quoted lock id in both queries and a number of seconds in the first - a lowering that lost
@@ -138,12 +146,7 @@ export function run() {
       }
       const lock = sent('select get_lock(');
       const release = sent('select release_lock(');
-      check('migrate_lock', [/^select get_lock\('[^']+', \d+\)$/.test(lock), /^select release_lock\('[^']+'\)$/.test(release),
-        release.split("'", 2)[1] === lock.split("'", 2)[1],
-        log.indexOf(lock) < log.indexOf(sent('create table `person`')),
-        log.indexOf(sent('create table `person`')) < log.indexOf(sent('create table `pet`')),
-        log.indexOf(sent('create table `pet`')) < log.indexOf(release),
-        has('`meta`.`kysely_migration`')], [true, true, true, true, true, true, true]);
+      check('migrate_lock', [/^select get_lock\('[^']+', \d+\)$/.test(lock), /^select release_lock\('[^']+'\)$/.test(release), release.split("'", 2)[1] === lock.split("'", 2)[1], log.indexOf(lock) < log.indexOf(sent('create table `person`')), log.indexOf(sent('create table `person`')) < log.indexOf(sent('create table `pet`')), log.indexOf(sent('create table `pet`')) < log.indexOf(release), has('`meta`.`kysely_migration`')], [true, true, true, true, true, true, true]);
       return db.introspection.getTables();
     })
     .then(tables => {

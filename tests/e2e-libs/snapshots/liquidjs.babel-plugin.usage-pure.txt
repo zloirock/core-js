@@ -16,6 +16,7 @@
 @core-js/pure/full/array/instance/with
 @core-js/pure/full/atob
 @core-js/pure/full/btoa
+@core-js/pure/full/error
 @core-js/pure/full/function/instance/name
 @core-js/pure/full/get-iterator
 @core-js/pure/full/get-iterator-method

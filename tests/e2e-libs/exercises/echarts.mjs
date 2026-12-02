@@ -45,10 +45,8 @@ echarts.use([BarChart, LineChart, MapChart, GeoComponent, GridComponent, SVGRend
 const FEATURES = {
   type: 'FeatureCollection',
   features: [
-    { type: 'Feature', properties: { name: 'west' },
-      geometry: { type: 'Polygon', coordinates: [[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]] } },
-    { type: 'Feature', properties: { name: 'east' },
-      geometry: { type: 'Polygon', coordinates: [[[10, 0], [20, 0], [20, 10], [10, 10], [10, 0]]] } },
+    { type: 'Feature', properties: { name: 'west' }, geometry: { type: 'Polygon', coordinates: [[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]] } },
+    { type: 'Feature', properties: { name: 'east' }, geometry: { type: 'Polygon', coordinates: [[[10, 0], [20, 0], [20, 10], [10, 10], [10, 0]]] } },
   ],
 };
 
@@ -69,8 +67,7 @@ function option(values) {
       { type: 'line', data: values },
       // placed on BOTH axes, and in percentages, so the check below has an absolute to compare
       // against: everything else the map draws is a relation between its own two features
-      { type: 'map', map: 'demo', left: '55%', width: '40%', top: '10%', height: '70%',
-        data: [{ name: 'west', value: 3 }, { name: 'east', value: 7 }] },
+      { type: 'map', map: 'demo', left: '55%', width: '40%', top: '10%', height: '70%', data: [{ name: 'west', value: 3 }, { name: 'east', value: 7 }] },
     ],
   };
 }
@@ -105,7 +102,9 @@ function elementsOf(svg) {
       const children = node[tag];
       const attrs = node[':@'] ?? {};
       found.push({
-        tag, parent, attrs,
+        tag,
+        parent,
+        attrs,
         text: children.filter(child => '#text' in child).map(child => child['#text']).join(''),
       });
       // Only transformed ancestors affect the coordinates of their descendants.
@@ -246,9 +245,11 @@ export function run() {
   // --- the document itself
   // The renderer requests this viewport. A shifted viewBox can put the entire map off-screen
   // while every coordinate measured inside it still agrees.
-  check('svg: rendered at the requested size and viewBox',
+  check(
+    'svg: rendered at the requested size and viewBox',
     root ? [root.attrs.width, root.attrs.height, numbersOf(root.attrs.viewBox, 4)] : null,
-    [String(WIDTH), String(HEIGHT), [0, 0, WIDTH, HEIGHT]]);
+    [String(WIDTH), String(HEIGHT), [0, 0, WIDTH, HEIGHT]],
+  );
   check('svg: no NaN reached the output', /NaN/.test(svg), false);
   check('svg: the same option renders the same picture', normalize(second.svg), normalize(svg));
   check('svg: a changed datum renders a different one', normalize(variant.svg) === normalize(svg), false);
@@ -260,15 +261,14 @@ export function run() {
   check('bars: each intersects the grid', boxes.every(box => box.right > GRID.left && box.left < WIDTH - GRID.right
     && box.bottom > GRID.top && box.top < HEIGHT - GRID.bottom), true);
   const ratios = boxes.map((box, index) => (box.bottom - box.top) / VALUES[index]);
-  check('bars: height is proportional to value',
-    ratios.every(ratio => near(ratio, ratios[0], 0.01)), true);
-  check('bars: the tallest is the largest datum',
+  check('bars: height is proportional to value', ratios.every(ratio => near(ratio, ratios[0], 0.01)), true);
+  check(
+    'bars: the tallest is the largest datum',
     boxes.indexOf(boxes.slice().sort((a, b) => (b.bottom - b.top) - (a.bottom - a.top))[0]),
-    VALUES.indexOf(Math.max.apply(null, VALUES)));
-  check('bars: drawn in category order',
-    boxes[0].left < boxes[1].left && boxes[1].left < boxes[2].left, true);
-  check('bars: they share a baseline',
-    near(boxes[0].bottom, boxes[1].bottom) && near(boxes[1].bottom, boxes[2].bottom), true);
+    VALUES.indexOf(Math.max.apply(null, VALUES)),
+  );
+  check('bars: drawn in category order', boxes[0].left < boxes[1].left && boxes[1].left < boxes[2].left, true);
+  check('bars: they share a baseline', near(boxes[0].bottom, boxes[1].bottom) && near(boxes[1].bottom, boxes[2].bottom), true);
 
   // --- the line: the same data through a linear scale, read off the symbol placed on each datum
   // Read the center of the rendered marker; an empty path or zero scale has no marker.
@@ -278,8 +278,7 @@ export function run() {
   });
   const vertices = VALUES.map((value, index) => pointAt(symbols, index));
   check('line: a symbol per datum', symbols.length === VALUES.length && symbols.indexOf(null) === -1, true);
-  check('line: a larger value sits higher',
-    vertices[0][1] > vertices[1][1] && vertices[1][1] > vertices[2][1], true);
+  check('line: a larger value sits higher', vertices[0][1] > vertices[1][1] && vertices[1][1] > vertices[2][1], true);
   const firstStep = (vertices[0][1] - vertices[1][1]) / (VALUES[1] - VALUES[0]);
   const secondStep = (vertices[1][1] - vertices[2][1]) / (VALUES[2] - VALUES[1]);
   check('line: the value axis is linear', near(firstStep, secondStep, 0.05), true);
@@ -301,17 +300,13 @@ export function run() {
   // --- the axes
   const texts = textsOf(elements);
   const labels = texts.map(entry => entry.text);
-  check('axis: every category is labelled',
-    CATEGORIES.every(category => labels.indexOf(category) !== -1), true);
+  check('axis: every category is labelled', CATEGORIES.every(category => labels.indexOf(category) !== -1), true);
   const ticks = labels.map(label => +label).filter(value => !isNaN(value));
-  check('axis: the ticks cover the largest datum',
-    Math.max.apply(null, ticks) >= Math.max.apply(null, VALUES), true);
+  check('axis: the ticks cover the largest datum', Math.max.apply(null, ticks) >= Math.max.apply(null, VALUES), true);
   const axis = valueAxis(texts);
   check('axis: its labels are placed, so the scale can be read back', typeof axis, 'function');
-  check('bars: each top lands on the axis coordinate of its value',
-    axis ? VALUES.every((value, index) => near(boxes[index].top, axis(value), 1)) : false, true);
-  check('line: each symbol sits on the axis coordinate of its value',
-    axis ? VALUES.every((value, index) => near(vertices[index][1], axis(value), 1)) : false, true);
+  check('bars: each top lands on the axis coordinate of its value', axis ? VALUES.every((value, index) => near(boxes[index].top, axis(value), 1)) : false, true);
+  check('line: each symbol sits on the axis coordinate of its value', axis ? VALUES.every((value, index) => near(vertices[index][1], axis(value), 1)) : false, true);
 
   // --- the map: two squares projected into the same picture
   const regions = seriesOf(elements, 2);
@@ -322,22 +317,17 @@ export function run() {
   // NOT "a square projects to a square": the default geo projection fits the features to the box it
   // is given and stretches the axes independently, so what is invariant is that both features get the
   // SAME treatment and that the pair lands where the option placed it
-  check('geo: both are drawn at the same scale',
-    near(west.right - west.left, east.right - east.left, 1)
+  check('geo: both are drawn at the same scale', near(west.right - west.left, east.right - east.left, 1)
       && near(west.bottom - west.top, east.bottom - east.top, 1), true);
-  check('geo: the pair honours the placement it was given',
-    near(Math.min(west.left, east.left), WIDTH * 0.55, 2)
+  check('geo: the pair honours the placement it was given', near(Math.min(west.left, east.left), WIDTH * 0.55, 2)
       && near(Math.max(west.right, east.right) - Math.min(west.left, east.left), WIDTH * 0.4, 2), true);
   // the vertical band is the other half of the same statement: without it the whole map could be
   // drawn off the canvas and every relation between its two features would still hold
-  check('geo: it sits in the vertical band it was given',
-    near(Math.min(west.top, east.top), HEIGHT * 0.1, 2)
+  check('geo: it sits in the vertical band it was given', near(Math.min(west.top, east.top), HEIGHT * 0.1, 2)
       && near(Math.max(west.bottom, east.bottom), HEIGHT * 0.8, 2), true);
-  check('geo: the two features share that band',
-    near(west.top, east.top, 1) && near(west.bottom, east.bottom, 1), true);
+  check('geo: the two features share that band', near(west.top, east.top, 1) && near(west.bottom, east.bottom, 1), true);
   check('geo: the map sits beside the grid', west.left > boxes[2].right, true);
-  check('geo: the registered map round-trips',
-    echarts.getMap('demo').geoJSON.features.length, FEATURES.features.length);
+  check('geo: the registered map round-trips', echarts.getMap('demo').geoJSON.features.length, FEATURES.features.length);
 
   // --- the instance
   check('option: the data round-trips', [first.roundTrip.series?.[0]?.data, first.roundTrip.xAxis?.[0]?.data], [VALUES, CATEGORIES]);

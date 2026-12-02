@@ -368,10 +368,8 @@ const shortString = `${ 'x'.repeat(2039) }A`;
 const longTail = `${ 'x'.repeat(2039) }${ 'B'.repeat(4096) }`;
 const shortWindow = `at offset 2039 "${ 'x'.repeat(24) }A"`;
 const longWindow = `at offset 2039 "${ 'x'.repeat(24) }${ 'B'.repeat(24) }"`;
-strictEqual(checkFailureLine({ label: 'asymmetric', actual: shortString, expected: longTail }),
-  `asymmetric actual=${ shortWindow } expected=${ longWindow }`);
-strictEqual(checkFailureLine({ label: 'asymmetric', actual: longTail, expected: shortString }),
-  `asymmetric actual=${ longWindow } expected=${ shortWindow }`);
+strictEqual(checkFailureLine({ label: 'asymmetric', actual: shortString, expected: longTail }), `asymmetric actual=${ shortWindow } expected=${ longWindow }`);
+strictEqual(checkFailureLine({ label: 'asymmetric', actual: longTail, expected: shortString }), `asymmetric actual=${ longWindow } expected=${ shortWindow }`);
 const earlyDifference = checkFailureLine({ label: 'svg', actual: `a${ longString }`, expected: `b${ longString }` });
 strictEqual(earlyDifference.includes('actual=at offset 0 "a') && earlyDifference.includes('expected=at offset 0 "b'), true);
 const inspectFailure = mock.method(util, 'inspect', () => { throw new Error('inspection unavailable'); });
@@ -385,8 +383,7 @@ try {
 throws(() => assertES5('() => 1', 'fixture'), /fixture: not ES5/u);
 throws(() => librariesMatching('absent-library'), /no library matches filter/u);
 assertExerciseRegistry(['one.mjs', 'checks.mjs', 'README.md'], ['one']);
-throws(() => assertExerciseRegistry(['ready.mjs', 'unregistered.mjs'], ['ready', 'missing']),
-  /missing: missing.mjs; unregistered: unregistered.mjs/u);
+throws(() => assertExerciseRegistry(['ready.mjs', 'unregistered.mjs'], ['ready', 'missing']), /missing: missing.mjs; unregistered: unregistered.mjs/u);
 const resolveSource = tsSources().resolveId;
 const resolvePublic = createRequire(import.meta.url).resolve;
 for (const specifier of ['css-what/package.json', 'planck/dist/planck.mjs', 'planck/with-testbed']) {
@@ -604,7 +601,9 @@ deepEqual(structuredClone(pushed), [
   { message: 'cell - length at [length]', result: false, actual: 128, expected: 129 },
   { message: 'cell - removed at [x] (missing on expected)', result: false, actual: '<removed during enumeration>', expected: '<missing>' },
   { message: 'cell - nested accessor at [extra] (missing on expected)', result: false, actual: {
-    slot: '<accessor>', '[Symbol(slot)]': 'existing key', '[Symbol(slot)]#': '<accessor>',
+    slot: '<accessor>',
+    '[Symbol(slot)]': 'existing key',
+    '[Symbol(slot)]#': '<accessor>',
     symbolArray: { length: 0, '[Symbol(slot)]': '<accessor>' },
   }, expected: '<missing>' },
 ]);
@@ -637,7 +636,10 @@ E2E.run = () => ({
   },
 });
 deepEqual(structuredClone(window.e2eCheckResult((await browserRun())[0])), {
-  result: false, actual: 1, expected: { fields: [2] }, message: 'original at [length]',
+  result: false,
+  actual: 1,
+  expected: { fields: [2] },
+  message: 'original at [length]',
 });
 for (const replace of [false, true]) {
   const self = {
@@ -874,7 +876,8 @@ let prevented = 0;
 let stopped = 0;
 function dispatch(promise, reason) {
   rejectionEvents.get('unhandledrejection')({
-    promise, reason,
+    promise,
+    reason,
     preventDefault() { prevented++; },
     stopImmediatePropagation() { stopped++; },
   });
@@ -941,19 +944,15 @@ for (const nativeImmediate of [true, false]) {
   runTasks(immediates);
   await rejects(legacyThrow, /unhandled rejection - legacy independent failure/u);
 }
-strictEqual(modern.e2eLabelProblem(valid, ['working', 'lost']),
-  'check #2 expected "lost" from the raw exercise, got no check');
+strictEqual(modern.e2eLabelProblem(valid, ['working', 'lost']), 'check #2 expected "lost" from the raw exercise, got no check');
 strictEqual(modern.e2eLabelProblem(valid, ['working']), null);
 
 const colorjsLabels = ['percent_parse', 'gamut', 'delta_e'];
 const colorjsChecks = colorjsLabels.map(name => ({ label: name, pass: true }));
 strictEqual(checkResultProblem(colorjsChecks, colorjsLabels), null);
-strictEqual(checkResultProblem([colorjsChecks[0], colorjsChecks[2]], colorjsLabels),
-  'check #2 expected "gamut" from the raw exercise, got "delta_e"');
-strictEqual(checkResultProblem([colorjsChecks[1]], ['gamut', 'delta_e']),
-  'check #2 expected "delta_e" from the raw exercise, got no check');
-strictEqual(checkResultProblem(colorjsChecks.slice(1), ['gamut']),
-  'unexpected check "delta_e" at #2');
+strictEqual(checkResultProblem([colorjsChecks[0], colorjsChecks[2]], colorjsLabels), 'check #2 expected "gamut" from the raw exercise, got "delta_e"');
+strictEqual(checkResultProblem([colorjsChecks[1]], ['gamut', 'delta_e']), 'check #2 expected "delta_e" from the raw exercise, got no check');
+strictEqual(checkResultProblem(colorjsChecks.slice(1), ['gamut']), 'unexpected check "delta_e" at #2');
 strictEqual(checkResultProblem([{ label: 'gamut', pass: 'false' }], ['gamut']), 'run() returned a malformed check at index 0');
 
 // A child makes lingering handles observable without leaving them in the raw tier.
@@ -1202,11 +1201,16 @@ const probe = `
         return true;
       });
     }
-    await writeFile(observed, 'let version = 0; export function run() { const buffer = new ArrayBuffer(2, { maxByteLength: 2 });'
-      + ' const view = new Uint8Array(buffer, 1, 1); buffer.resize(0);'
-      + ' const operand = ++version === 1 ? view : new Uint8Array(0);'
-      + ' return { checks: [{ label: "view bounds", pass: false, difference: { pair: [operand, null] } }] }; }');
-    await rejects(rawChecks(observed, { repeat: true }), /view bounds.*<uninspectable>.*first run.*byteLength: 0.*second/);
+    for (const [label, oobView, emptyView] of [
+      ['view bounds', 'new Uint8Array(buffer, 1, 1)', 'new Uint8Array(0)'],
+      ['data view bounds', 'new DataView(buffer, 1, 1)', 'new DataView(new ArrayBuffer(0))'],
+    ]) {
+      await writeFile(observed, 'let version = 0; export function run() { const buffer = new ArrayBuffer(2, { maxByteLength: 2 });'
+        + ' const view = ' + oobView + '; buffer.resize(0);'
+        + ' const operand = ++version === 1 ? view : ' + emptyView + ';'
+        + ' return { checks: [{ label: ' + JSON.stringify(label) + ', pass: false, difference: { pair: [operand, null] } }] }; }');
+      await rejects(rawChecks(observed, { repeat: true }), new RegExp(label + '.*<uninspectable>.*first run.*byteLength: 0.*second', 'u'));
+    }
     await writeFile(observed, 'let version = 0; export function run() {'
       + ' const array = [, { get opaque() { throw Error("hidden"); } }]; array[1].self = array;'
       + ' Object.defineProperty(array[1], Symbol.toStringTag, { enumerable: true, get() { throw Error("hidden tag"); } });'

@@ -29,8 +29,14 @@ export function cachedProjection(project = unwrap) {
 
 export function deepEqual(rawA, rawB, difference, project = unwrap) {
   const state = {
-    projectLeft: cachedProjection(project), projectRight: cachedProjection(project),
-    left: new Map(), right: new Map(), activeLeft: new Map(), activeRight: new Map(), ambiguous: false, cycle: false,
+    projectLeft: cachedProjection(project),
+    projectRight: cachedProjection(project),
+    left: new Map(),
+    right: new Map(),
+    activeLeft: new Map(),
+    activeRight: new Map(),
+    ambiguous: false,
+    cycle: false,
   };
   if (!compare(rawA, rawB, difference, state)) return false;
   // A cycle can close on just one side only if an object has more than one partner.
