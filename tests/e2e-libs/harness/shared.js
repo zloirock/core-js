@@ -32,10 +32,13 @@
   var functionText = Function.prototype.toString;
   var regexpExec = RegExp.prototype.exec;
   var functionNamePattern = /^\s*function\s+([^\s(]+)/;
-  var errorPrototype = Error.prototype;
+  var NativeError = Error;
+  var NativeTypeError = TypeError;
+  var NativeString = String;
+  var errorPrototype = NativeError.prototype;
   // eslint-disable-next-line es/no-error-iserror -- optional native brand check
-  var errorBrand = Error.isError;
-  var nativeErrorSource = call(functionText, Error);
+  var errorBrand = NativeError.isError;
+  var nativeErrorSource = call(functionText, NativeError);
   var regexpSource = ownDescriptor(RegExp.prototype, 'source');
   var hasRegexpGetters = !!(regexpSource && regexpSource.get);
   var regexpFlags = [];
@@ -44,13 +47,14 @@
   for (var f = 0; f < flagNames.length; f++) regexpFlags[f] = ownDescriptor(RegExp.prototype, flagNames[f]);
   var create = Object.create;
   var define = Object.defineProperty;
+  var unreadable = {};
   window.e2eSetTimeout = function (job, delay) {
     return call(nextTurn, window, job, delay);
   };
   function errorField(err, key) {
     try {
       var value = err && err[key];
-      if (value) return String(value);
+      if (value) return NativeString(value);
     } catch (error) { /* try the next source of diagnostic text */ }
     return '';
   }
@@ -60,7 +64,7 @@
     var message = errorField(err, 'message');
     if (message) return message;
     try {
-      var text = String(err);
+      var text = NativeString(err);
       if (text && text !== '[object Object]') return text;
     } catch (error) { /* try the name */ }
     return errorField(err, 'name') || 'failed without a message';
@@ -108,7 +112,7 @@
   // in a separate namespace, including array slots, so a field cannot select a formatter.
   function reportKey(copy, key) {
     if (typeof key !== 'symbol') return '.' + key;
-    var label = '[' + String(key) + ']';
+    var label = '[' + NativeString(key) + ']';
     while (ownDescriptor(copy, label)) label += '#';
     return label;
   }
@@ -193,19 +197,39 @@
       if (instance && !forQUnit) return value;
       var keys = diagnosticKeys(value);
       // Complete reflection before making the copy visible to another reference.
+      var length = 0;
+      var lengthReadable = !array;
+      if (array) {
+        try {
+          length = value.length;
+          lengthReadable = true;
+        } catch (error) { /* fall back to the own descriptor captured below */ }
+      }
       var descriptors = [];
       var ownName;
-      var length = array ? value.length : 0;
-      var asArray = !forQUnit && array && (length >>> 0) === length;
+      var ownLength;
+      var hasSymbol = false;
+      var maxIndex = -1;
       for (var k = 0; k < keys.length; k++) {
         var name = keys[k];
-        var descriptor = ownDescriptor(value, name);
+        var descriptor;
+        try {
+          descriptor = ownDescriptor(value, name);
+        } catch (error) {
+          descriptor = unreadable;
+        }
         descriptors[k] = descriptor;
         if (name === 'name') ownName = descriptor;
+        else if (name === 'length') ownLength = descriptor;
         if (typeof name === 'symbol') {
-          if (descriptor && descriptor.enumerable) asArray = false;
-        } else if (asArray && arrayIndex(name) && +name >= length) asArray = false;
+          if (descriptor === unreadable || descriptor && descriptor.enumerable) hasSymbol = true;
+        } else if (descriptor && array && arrayIndex(name) && +name > maxIndex) maxIndex = +name;
       }
+      if (!lengthReadable && ownLength && ownLength !== unreadable && dataDescriptor(ownLength)) {
+        length = ownLength.value;
+        lengthReadable = true;
+      }
+      var asArray = !forQUnit && array && lengthReadable && (length >>> 0) === length && !hasSymbol && maxIndex < length;
       var copy = asArray ? [] : create(forQUnit || array ? null : prototype);
       copies[slot] = copy;
       var errorType;
@@ -219,14 +243,20 @@
       if (array) {
         if (forQUnit) {
           copy['[[Array]]'] = true;
-          copy['.length'] = snapshotDiagnostic(length, copies, true);
-        } else copy.length = length;
+          copy['.length'] = lengthReadable ? snapshotDiagnostic(length, copies, true) : '<uninspectable>';
+        } else copy.length = lengthReadable ? length : '<uninspectable>';
       }
       var isError = !!(errorType || instance);
       var checkBrand = forQUnit && !array && !isError;
       for (var n = 0; n < keys.length; n++) {
         var key = keys[n];
         var field = descriptors[n];
+        if (field === unreadable) {
+          if (!(array && key === 'length')) {
+            define(copy, forQUnit ? reportKey(copy, key) : key, { enumerable: true, value: '<uninspectable>' });
+          }
+          continue;
+        }
         var index = array && typeof key === 'string' && arrayIndex(key);
         var errorFieldName = key === 'message' || key === 'name' || key === 'cause' || key === 'errors';
         if (checkBrand && errorFieldName && field && !field.enumerable) {
@@ -244,7 +274,7 @@
       }
       if (!forQUnit) for (var j = 0; j < keys.length; j++) {
         var symbol = keys[j];
-        if (typeof symbol === 'symbol' && descriptors[j] && descriptors[j].enumerable) {
+        if (typeof symbol === 'symbol' && (descriptors[j] === unreadable || descriptors[j] && descriptors[j].enumerable)) {
           define(copy, reportKey(copy, symbol), { enumerable: true, value: copy[symbol] });
         }
       }
@@ -284,7 +314,7 @@
     function uncaughtError() {
       var failure = window.e2eUncaughtError;
       if (failure === undefined) return false;
-      fail(new Error(failure.message || 'unhandled rejection - ' + window.e2eReason(failure.rejection)));
+      fail(new NativeError(failure.message || 'unhandled rejection - ' + window.e2eReason(failure.rejection)));
       return true;
     }
 
@@ -293,14 +323,14 @@
       reported = true;
       try {
         var checks = res && res.checks;
-        if (!isArray(checks)) throw new TypeError('run() did not return a checks array');
+        if (!isArray(checks)) throw new NativeTypeError('run() did not return a checks array');
         var rows = [];
         for (var i = 0; i < checks.length; i++) {
           var check = checks[i];
           var label = check && check.label;
           var pass = check && check.pass;
           if (typeof label !== 'string' || typeof pass !== 'boolean') {
-            throw new TypeError('run() returned a malformed check at index ' + i);
+            throw new NativeTypeError('run() returned a malformed check at index ' + i);
           }
           rows[i] = { label: label, pass: pass, actual: check.actual, expected: check.expected };
           if (!pass) {
@@ -308,11 +338,9 @@
             var pair = difference && difference.pair;
             var copies = [];
             if (isArray(pair)) {
-              rows[i].difference = {
-                path: difference.path,
-                missing: difference.missing,
-                pair: [snapshotDiagnostic(pair[0], copies, forQUnit), snapshotDiagnostic(pair[1], copies, forQUnit)],
-              };
+              var differenceRecord = { path: difference.path, missing: difference.missing, pair: null };
+              differenceRecord.pair = [snapshotDiagnostic(pair[0], copies, forQUnit), snapshotDiagnostic(pair[1], copies, forQUnit)];
+              rows[i].difference = differenceRecord;
             } else if (forQUnit) {
               rows[i].actual = snapshotDiagnostic(rows[i].actual, copies, true);
               rows[i].expected = snapshotDiagnostic(rows[i].expected, copies, true);
@@ -372,7 +400,7 @@
     window.e2eOnUncaughtError = uncaughtError;
     try {
       if (!uncaughtError()) {
-        if (typeof E2E === 'undefined' || !E2E || typeof E2E.run !== 'function') throw new Error('the bundle did not expose E2E.run');
+        if (typeof E2E === 'undefined' || !E2E || typeof E2E.run !== 'function') throw new NativeError('the bundle did not expose E2E.run');
         resolve(E2E.run());
       }
     } catch (err) { reject(err); }

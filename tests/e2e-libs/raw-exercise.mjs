@@ -326,7 +326,7 @@ function snapshotOperand(value, copies, functions) {
       try {
         field = Object.getOwnPropertyDescriptor(value, key);
       } catch {
-        Object.defineProperty(copy, key, { enumerable: true, value: unavailableSnapshot });
+        Object.defineProperty(copy, key, { enumerable: true, configurable: true, value: unavailableSnapshot });
         return;
       }
       const arrayField = array && (key === 'length' || isArrayIndex(key));
@@ -334,7 +334,7 @@ function snapshotOperand(value, copies, functions) {
       const functionField = callable && (key === 'name' || key === 'length');
       if (field && (field.enumerable || arrayField || errorField || functionField)) {
         const observed = Object.hasOwn(field, 'value') ? snapshotOperand(field.value, copies, functions) : accessor;
-        Object.defineProperty(copy, key, { enumerable: true, value: observed });
+        Object.defineProperty(copy, key, { enumerable: true, configurable: true, value: observed });
       }
     }
     const proxyArray = array && types.isProxy(value);
@@ -345,11 +345,23 @@ function snapshotOperand(value, copies, functions) {
       try {
         const observedLength = value.length;
         if (isArrayLength(observedLength)) scannedLength = Math.max(scannedLength, observedLength);
+        Object.defineProperty(copy, 'length', {
+          enumerable: true,
+          configurable: true,
+          value: snapshotOperand(observedLength, copies, functions),
+        });
       } catch { /* The descriptor can still bound the index scan. */ }
     }
     // A proxy's ownKeys result can omit configurable indices still visible to the checker.
     for (let index = 0; index < scannedLength; index++) captureField(String(index));
-    for (const key of Reflect.ownKeys(value)) {
+    let keys;
+    try {
+      keys = Reflect.ownKeys(value);
+    } catch {
+      copy[unavailableSnapshot] = unavailableSnapshot;
+      keys = [];
+    }
+    for (const key of keys) {
       if (!proxyArray || key !== 'length' && !(isArrayIndex(key) && +key < scannedLength)) captureField(key);
     }
     return copy;

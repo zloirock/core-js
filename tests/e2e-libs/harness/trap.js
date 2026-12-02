@@ -15,6 +15,12 @@
   var queue = window.queueMicrotask || immediate || delay;
   var nativeThen = NativePromise && NativePromise.prototype.then;
   var ready = !window.queueMicrotask && nativeThen && new NativePromise(function (resolve) { resolve(); });
+  // eslint-disable-next-line es/no-symbol -- isolate SpeciesConstructor from a bundle-replaced Promise
+  var species = typeof Symbol === 'function' && Symbol.species;
+  if (ready) {
+    var readyConstructor = species && species in NativePromise ? Object.create(null) : NativePromise;
+    Object.defineProperty(ready, 'constructor', { value: readyConstructor });
+  }
   window.e2eQueueJob = function (job) {
     if (ready) call(nativeThen, ready, job);
     else call(queue, window, job);

@@ -26,12 +26,17 @@
     return table && table.getElementsByTagName('tbody')[0];
   }
 
+  // IE5-IE9 treat tbody.innerHTML as read-only and throw on assignment.
+  function clearChildren(element) {
+    while (element.firstChild) element.removeChild(element.firstChild);
+  }
+
   // the table is node's results until this browser produces its own, so left standing on an early
   // exit it says FAIL above a table of green rows - which reads as though the checks passed here
   function tableSays(text) {
     var tbody = tbodyOf();
     if (!tbody) return;
-    tbody.innerHTML = '';
+    clearChildren(tbody);
     var row = document.createElement('tr');
     var cell = document.createElement('td');
     cell.colSpan = 2;
@@ -62,7 +67,7 @@
       return;
     }
     paint(bad ? FAIL : PASS, text);
-    tbody.innerHTML = '';
+    clearChildren(tbody);
     for (i = 0; i < checks.length; i++) {
       var row = document.createElement('tr');
       row.className = checks[i].pass ? 'ok' : 'bad';
