@@ -228,7 +228,7 @@ export function run() {
   // --- configuration: facets, precedence, fields, compartments ---
   check('config_facet_combine', EditorState.create({ doc: 'x', extensions: [total.of(1), total.of(2), total.of(4)] }).facet(total), 7);
   const orderFacet = Facet.define();
-  const precState = EditorState.create({ extensions: [orderFacet.of('normal'), Prec.high(orderFacet.of('high')), Prec.low(orderFacet.of('low'))] });
+  const precState = EditorState.create({ extensions: [Prec.low(orderFacet.of('low')), orderFacet.of('normal'), Prec.high(orderFacet.of('high'))] });
   check('config_precedence', precState.facet(orderFacet), ['high', 'normal', 'low']);
   let fieldState = EditorState.create({ doc: 'abc', extensions: [editCount] });
   fieldState = fieldState.update({ changes: { from: 0, to: 0, insert: 'zz' } }).state;

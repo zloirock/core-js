@@ -1,12 +1,14 @@
-import { join } from 'node:path';
+import { isAbsolute, relative } from 'node:path';
 import { ROOT, toPosix } from './paths.mjs';
 
-const PACKAGES = toPosix(join(ROOT, 'packages'));
 const MIN_CORE_JS_BYTES = 10_000;
 
 function isWorkspaceCoreJsModule(id) {
-  const file = toPosix(id);
-  return file.startsWith(`${ PACKAGES }/core-js/`) || file.startsWith(`${ PACKAGES }/core-js-pure/`);
+  if (typeof id !== 'string' || id.startsWith('\0') || !isAbsolute(id)) return false;
+  const local = toPosix(relative(ROOT, id));
+  const normalized = process.platform === 'win32' ? local.toLowerCase() : local;
+  return !normalized.includes('/node_modules/')
+    && (normalized.startsWith('packages/core-js/') || normalized.startsWith('packages/core-js-pure/'));
 }
 
 // Specifier text survives tree-shaking and legacy copies can carry their own payload.

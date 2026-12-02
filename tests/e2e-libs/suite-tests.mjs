@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process';
 import { createRequire, syncBuiltinESMExports } from 'node:module';
 import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, join, parse } from 'node:path';
+import { basename, isAbsolute, join, parse, relative } from 'node:path';
 import { mock } from 'node:test';
 import util, { promisify, stripVTControlCharacters } from 'node:util';
 import { runInNewContext } from 'node:vm';
@@ -12,11 +12,12 @@ import { closeRollupBundle, makeStrictWarn } from '../transpiler-integration/war
 import { allCells, RUN_TIMEOUT_MS } from './cells.mjs';
 import { checkFailureLine, checkResultProblem, errorReason, renderValue } from './diagnostics.mjs';
 import { checker, deepEqual as exerciseEqual } from './exercises/checks.mjs';
+import { describeInput } from './input.mjs';
 import { assertExerciseRegistry, librariesMatching } from './libraries.mjs';
 import { prepare, reconcileRows, runtimeVerdict } from './manifest.mjs';
 import { announceCell, reportBrowserCell } from './output.mjs';
 import { cellScript } from './page.mjs';
-import { HERE, ROOT, isCoreJsModule } from './paths.mjs';
+import { HERE, NODE_MODULES, ROOT, isCoreJsModule, isExerciseChecker, resolveExercisePath } from './paths.mjs';
 import { isSnapshotName } from './snapshots.mjs';
 import { tsSources } from './ts-sources.mjs';
 import { assertRawCheckFloor } from './raw-exercise.mjs';
@@ -392,6 +393,23 @@ for (const specifier of ['css-what/package.json', 'planck/dist/planck.mjs', 'pla
 }
 strictEqual(resolveSource('entities/decode').endsWith(join('src', 'decode.ts')), true);
 strictEqual(resolveSource('planck').endsWith(join('src', 'main.ts')), true);
+const htmlparserEntry = join(NODE_MODULES, 'htmlparser2', 'src', 'index.ts');
+strictEqual(resolveSource('./Parser.js', htmlparserEntry).endsWith(join('src', 'Parser.ts')), true);
+strictEqual(resolveSource('../src/Parser.js', join(NODE_MODULES, 'htmlparser2', 'src-extra', 'index.ts')), null);
+if (process.platform === 'win32') {
+  strictEqual(resolveSource('./Parser.js', join(NODE_MODULES.toUpperCase(), 'HTMLPARSER2', 'SRC', 'index.ts')).endsWith(join('SRC', 'Parser.ts')), true);
+}
+const inputSummary = await describeInput();
+const babelTsVersion = JSON.parse(await readFile(join(NODE_MODULES, '@babel', 'plugin-transform-typescript', 'package.json'))).version;
+strictEqual(inputSummary.packages['@babel/plugin-transform-typescript'], babelTsVersion);
+const babelTsPath = relative(NODE_MODULES, resolvePublic('@babel/plugin-transform-typescript'));
+strictEqual(!babelTsPath.startsWith('..') && !isAbsolute(babelTsPath), true);
+const colorjsExercise = join(HERE, 'exercises', 'colorjs.mjs');
+strictEqual(await resolveExercisePath(colorjsExercise), colorjsExercise);
+strictEqual(await resolveExercisePath(`${ HERE }/./exercises/colorjs.mjs`), colorjsExercise);
+strictEqual(await resolveExercisePath('tests/e2e-libs/exercises/colorjs.mjs'), colorjsExercise);
+strictEqual(await resolveExercisePath('exercises/colorjs.mjs'), colorjsExercise);
+strictEqual(await resolveExercisePath('tests/e2e-libs/exercises/missing.mjs'), join(ROOT, 'tests', 'e2e-libs', 'exercises', 'missing.mjs'));
 
 const progressLog = [];
 const verdictLog = [];
@@ -479,16 +497,27 @@ deepEqual(runtimeVerdict('updated', false), { runtime: 'failed', snapshotState: 
 deepEqual(runtimeVerdict('ok', true), { runtime: 'failed', snapshotState: 'ok' });
 deepEqual(runtimeVerdict('providers agree', false), { runtime: 'passed', snapshotState: 'providers agree' });
 
+const checkerPath = join(HERE, 'exercises', 'checks.mjs');
+strictEqual(isExerciseChecker(checkerPath), true);
+strictEqual(isExerciseChecker('exercises/checks.mjs'), false);
+strictEqual(isExerciseChecker(`\0${ checkerPath }`), false);
+strictEqual(isExerciseChecker(`${ checkerPath }?commonjs-proxy`), false);
+strictEqual(isExerciseChecker(`${ checkerPath }/`), false);
+if (process.platform === 'win32') strictEqual(isExerciseChecker(checkerPath.toUpperCase()), true);
 const legacy = join(HERE, 'node_modules', 'core-js-pure', 'modules', 'es.array.map.js');
 const pure = join(ROOT, 'packages', 'core-js-pure', 'modules', 'es.array.map.js');
 const global = join(ROOT, 'packages', 'core-js', 'modules', 'es.array.map.js');
+const nestedInWorkspace = join(ROOT, 'packages', 'core-js', 'node_modules', 'three', 'index.js');
 strictEqual(isCoreJsModule(pure), true);
-if (process.platform === 'win32') strictEqual(isCoreJsModule(join(ROOT.toUpperCase(), 'packages', 'core-js', 'index.js')), true);
+if (process.platform === 'win32') {
+  strictEqual(isCoreJsModule(join(ROOT.toUpperCase(), 'packages', 'core-js', 'index.js')), true);
+  strictEqual(isCoreJsModule(join(ROOT.toUpperCase(), 'PACKAGES', 'CORE-JS', 'index.js')), true);
+}
 strictEqual(isCoreJsModule(legacy), true);
 const otherCheckout = join(parse(ROOT).root, `${ basename(ROOT) }-sibling`);
 strictEqual(isCoreJsModule(join(otherCheckout, 'packages', 'core-js', 'index.js')), false);
 strictEqual(isCoreJsModule(join(otherCheckout, 'node_modules', 'fixture', 'packages', 'core-js', 'tests', 'exercise.mjs')), false);
-strictEqual(isCoreJsModule(join(ROOT, 'packages', 'core-js', 'node_modules', 'three', 'index.js')), false);
+strictEqual(isCoreJsModule(nestedInWorkspace), false);
 for (const { snapshot } of allCells([{ name: 'example' }])) {
   if (snapshot) strictEqual(isSnapshotName(snapshot), true);
 }
@@ -499,10 +528,13 @@ strictEqual(isSnapshotName('retired.lib.unplugin.usage-pure.pre+post.txt'), true
 strictEqual(isSnapshotName('review-notes.md'), false);
 strictEqual(isSnapshotName('notes about.babel-plugin.usage-global.txt'), false);
 strictEqual(isSnapshotName('.babel-plugin.usage-global.txt'), false);
-const chunk = { modules: { [legacy]: { renderedLength: 199_000 }, [pure]: { renderedLength: 2_000 } } };
+const chunk = { modules: { [legacy]: { renderedLength: 199_000 }, [nestedInWorkspace]: { renderedLength: 50_000 }, [pure]: { renderedLength: 2_000 } } };
 throws(() => assertWorkspacePayload({ chunk }, 'XRegExp'), /only 2000b of workspace core-js/u);
 chunk.modules[global] = { renderedLength: 8_000 };
 assertWorkspacePayload({ chunk }, 'XRegExp');
+if (process.platform === 'win32') {
+  assertWorkspacePayload({ chunk: { modules: { [join(ROOT.toUpperCase(), 'PACKAGES', 'CORE-JS', 'index.js')]: { renderedLength: 10_000 } } } }, 'XRegExp');
+}
 
 const warn = makeStrictWarn('core-js-unplugin');
 const sibling = { code: 'PLUGIN_WARNING', plugin: 'core-js-unplugin-helper', message: 'sibling warning' };
@@ -1027,13 +1059,12 @@ const probe = `
       supervised.disconnect();
       deepEqual(await waitWithin(exited, 10000), [0, null]);
       throws(() => process.kill(exercisePid, 0), { code: 'ESRCH' });
+      exercisePid = undefined;
     } finally {
-      if (supervised.exitCode === null && supervised.signalCode === null) {
-        supervised.kill('SIGKILL');
-        if (exercisePid) {
-          try { process.kill(exercisePid, 'SIGKILL'); }
-          catch (error) { if (error.code !== 'ESRCH') throw error; }
-        }
+      if (supervised.exitCode === null && supervised.signalCode === null) supervised.kill('SIGKILL');
+      if (exercisePid) {
+        try { process.kill(exercisePid, 'SIGKILL'); }
+        catch (error) { if (error.code !== 'ESRCH') console.warn('could not stop supervised exercise:', error.message); }
       }
       await exited;
     }
@@ -1414,7 +1445,6 @@ const probe = `
       const stoppedBranch = join(scratch, 'stopped-branch');
       await writeFile(preload, 'import cp from "node:child_process"; import { EventEmitter } from "node:events";'
         + 'import { writeFileSync } from "node:fs"; import { syncBuiltinESMExports } from "node:module";'
-        + 'await import(' + JSON.stringify(${ JSON.stringify(import.meta.resolve('zx')) }) + ');'
         + 'Object.defineProperty(process, "platform", { value: "win32" });'
         + 'const child = Object.assign(new EventEmitter(), { pid: 100, connected: false, exitCode: 23, signalCode: null });'
         + 'cp.fork = () => { setImmediate(() => child.emit("exit", 23, null)); return child; };'

@@ -133,8 +133,8 @@ export function run() {
   check('inner_text', innerText(selectOne('#list', doc)).indexOf('one <x>'), 0);
   // both of domutils' `Array#includes` sites: `uniqueSort` de-duplicates with
   // `array.includes(node, index + 1)`, `removeSubsets` with `nodes.includes(ancestor)`
-  check('unique_sort', uniqueSort([items[2], items[0], items[0], items[1]]).length, 3);
-  check('remove_subsets', removeSubsets([selectOne('#list', doc), items[0]]).length, 1);
+  check('unique_sort', uniqueSort([items[2], items[0], items[0], items[1]]).map(element => getAttributeValue(element, 'data-n')), ['1', '2nd', '3']);
+  check('remove_subsets', removeSubsets([selectOne('#list', doc), items[0]]).map(getName), ['ul']);
   check('legacy_get_elements', getElements({ tag_name: 'td' }, doc, true).length, 4);
 
   // --- name collisions ---
@@ -145,7 +145,7 @@ export function run() {
      recurse, limit)` / `filter(test, node, recurse, limit)`, not `Array#find` / `Array#filter`; the
      lint reading the second argument as a `thisArg` IS the collision under test */
   check('collision_find', getName(DomUtils.find(node => node.name === 'table', doc.children, true, 1)[0]), 'table');
-  check('collision_filter', DomUtils.filter(node => node.name === 'li', doc.children, true).length, 3);
+  check('collision_filter', DomUtils.filter(node => node.name === 'li', doc.children, true).map(element => getAttributeValue(element, 'data-n')), ['1', '2nd', '3']);
   /* eslint-enable array-func/no-unnecessary-this-arg -- end of the domutils namespace block */
 
   // --- dom-serializer ---
@@ -153,9 +153,9 @@ export function run() {
   check('inner_html', getInnerHTML(selectOne('#list', doc)).indexOf('<li'), 0);
   // `decodeEntities: false` swaps the attribute encoder for `replaceQuotes`, the graph's only
   // `String#replaceAll`; `xmlMode: 'foreign'` is what consults dom-serializer's two name Maps
-  check('outer_html_raw', getOuterHTML(selectOne('div[title]', doc), { decodeEntities: false }).indexOf('title="he said &quot;hi&quot;"') > 0, true);
-  const xml = parseDocument('<svg viewbox="0 0 1 1"><clippath/></svg>', { xmlMode: true });
-  check('foreign_render', getOuterHTML(firstChild(xml), { xmlMode: 'foreign' }), '<svg viewBox="0 0 1 1"><clipPath/></svg>');
+  check('outer_html_raw', getOuterHTML(firstChild(parseDocument('<div title=\'a &amp; "b"\'></div>')), { decodeEntities: false }), '<div title="a & &quot;b&quot;"></div>');
+  const xml = parseDocument('<clippath clippathunits="userSpaceOnUse"/>', { xmlMode: true });
+  check('foreign_render', getOuterHTML(firstChild(xml), { xmlMode: 'foreign' }), '<clipPath clipPathUnits="userSpaceOnUse"/>');
   check('xml_cdata', textContent(firstChild(parseDocument('<r><![CDATA[<x> & y]]></r>', { xmlMode: true }))), '<x> & y');
 
   // --- css-select / css-what / nth-check ---
