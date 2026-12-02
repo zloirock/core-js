@@ -24,12 +24,35 @@
 import { DomUtils, Parser, parseDocument, parseFeed } from 'htmlparser2';
 import { compile, is, selectAll, selectOne } from 'css-select';
 import {
-  existsOne, filter, findOne, getAttributeValue, getChildren, getElements, getElementsByTagName,
-  getInnerHTML, getName, getOuterHTML, getSiblings, getText, hasAttrib, innerText, prepend,
-  removeElement, removeSubsets, replaceElement, textContent, uniqueSort,
+  existsOne,
+  filter,
+  findOne,
+  getAttributeValue,
+  getChildren,
+  getElements,
+  getElementsByTagName,
+  getInnerHTML,
+  getName,
+  getOuterHTML,
+  getSiblings,
+  getText,
+  hasAttrib,
+  innerText,
+  prepend,
+  removeElement,
+  removeSubsets,
+  replaceElement,
+  textContent,
+  uniqueSort,
 } from 'domutils';
 import {
-  decodeHTML, decodeHTMLStrict, decodeXML, encodeHTML, encodeXML, escapeAttribute, escapeUTF8,
+  decodeHTML,
+  decodeHTMLStrict,
+  decodeXML,
+  encodeHTML,
+  encodeXML,
+  escapeAttribute,
+  escapeUTF8,
 } from 'entities';
 import { parse as parseSelector, stringify as stringifySelector } from 'css-what';
 import { checker } from './checks.mjs';
@@ -154,8 +177,7 @@ export function run() {
   check('compiled_query', selectAll(isSelected, doc).length, 1);
   // called behind a `typeof` guard, so that the same degraded `compile` reddens this check instead of
   // throwing "isSelected is not a function" out of the exercise and costing every check after it
-  check('compiled_query_predicate',
-    typeof isSelected === 'function' ? [isSelected(items[1]), isSelected(items[0])] : ['not a predicate'], [true, false]);
+  check('compiled_query_predicate', typeof isSelected === 'function' ? [isSelected(items[1]), isSelected(items[0])] : ['not a predicate'], [true, false]);
   check('descendant', selectAll('section ul li', lists).map(node => textContent(node)), ['a', 'b', 'c', 'd']);
   // `:scope` has three implementations picked by context length; only the >= 2 one reaches
   // `context.includes(element)`, which is one of the two `Node[]`-annotated receivers the header is about

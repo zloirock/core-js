@@ -23,7 +23,15 @@
 // at all. No local tier answers that read the way IE11 does - node hands out a constructible
 // `DOMException` and the vm realms have none, so the library extends the one or falls back to `Error`.
 import {
-  clone, cloneDeep, deepFreeze, isEqual, isLength, isWeakSet, pad, trimEnd, trimStart,
+  clone,
+  cloneDeep,
+  deepFreeze,
+  isEqual,
+  isLength,
+  isWeakSet,
+  pad,
+  trimEnd,
+  trimStart,
 } from 'es-toolkit';
 import { checker } from './checks.mjs';
 
@@ -52,8 +60,7 @@ export function run() {
 
   // --- predicates: each asked both ways, so a constant answer reddens ---
   // eslint-disable-next-line math/prefer-number-max-safe-integer -- keep the boundary literal in the fixture
-  check('is_length', [isLength(9007199254740991), isLength(9007199254740992), isLength(-1), isLength(1.5)],
-    [true, false, false, false]);
+  check('is_length', [isLength(9007199254740991), isLength(9007199254740992), isLength(-1), isLength(1.5)], [true, false, false, false]);
   check('is_weak_set', [isWeakSet(new WeakSet()), isWeakSet(new Set()), isWeakSet({})], [true, false, false]);
   // `isEqual` over two maps is deliberately NOT asserted: it reads the tag, and a pure `Map` carries
   // none on the floor (see AGENTS.md). Driving it still injects the `entries` the walk would use
@@ -94,12 +101,18 @@ export function run() {
   const aggregate = new AggregateError([error], 'many');
   const aggregateCopy = clone(aggregate);
   const errors = at(aggregateCopy, 'errors');
-  check('clone_aggregate_error', [aggregateCopy !== aggregate, aggregateCopy instanceof AggregateError,
-    at(aggregateCopy, 'message'), at(errors, 'length'), at(errors, 0) === error], [true, true, 'many', 1, true]);
+  check(
+    'clone_aggregate_error',
+    [aggregateCopy !== aggregate, aggregateCopy instanceof AggregateError, at(aggregateCopy, 'message'), at(errors, 'length'), at(errors, 0) === error],
+    [true, true, 'many', 1, true],
+  );
   // deep: the cause is a copy as well
   const failure = at(cloneDeep({ failure: error }), 'failure');
-  check('clone_deep_error', [failure !== error, failure instanceof Error, at(failure, 'message'),
-    at(failure, 'cause') !== cause, at(at(failure, 'cause'), 'message')], [true, true, 'boom', true, 'root']);
+  check(
+    'clone_deep_error',
+    [failure !== error, failure instanceof Error, at(failure, 'message'), at(failure, 'cause') !== cause, at(at(failure, 'cause'), 'message')],
+    [true, true, 'boom', true, 'root'],
+  );
 
   return { checks };
 }

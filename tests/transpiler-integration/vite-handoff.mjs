@@ -30,8 +30,7 @@ async function serve(method, filename, sibling, verify) {
       while (Date.now() <= node.lastInvalidationTimestamp) await setTimeout(1);
     }
     await withCleanup(async () => {
-      await verify(() => server.transformRequest(`/${ filename }`), invalidate,
-        () => client.pluginContainer.getModuleInfo(id)?.meta.coreJSRequires ?? [], root);
+      await verify(() => server.transformRequest(`/${ filename }`), invalidate, () => client.pluginContainer.getModuleInfo(id)?.meta.coreJSRequires ?? [], root);
     }, () => server.close());
   });
 }

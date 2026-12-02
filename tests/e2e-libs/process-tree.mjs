@@ -54,7 +54,9 @@ async function stopWindowsProcesses(root, launchedAt, running) {
   // Windows retains creator PIDs after exit. Keep the links in case a
   // branch root disappears between this snapshot and taskkill.
   const { stdout } = await execFileAsync('powershell.exe', [
-    '-NoProfile', '-NonInteractive', '-Command',
+    '-NoProfile',
+    '-NonInteractive',
+    '-Command',
     "$ErrorActionPreference = 'Stop'; Get-CimInstance Win32_Process | Where-Object { $_.CreationDate }"
       + " | ForEach-Object { '{0} {1} {2}' -f $_.ParentProcessId, $_.ProcessId, ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds() }",
   ], options);
