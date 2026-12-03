@@ -25,6 +25,15 @@ $sizes: (
         @media only screen and (#{$minmax}-width: $resolution + 1) {
           @content;
         }
+      } @else if ($minmax == "not-min") {
+        // the exact opposites of `min` and `max`, at a fractional width too; they match in print as well
+        @media not all and (min-width: $resolution + 1) {
+          @content;
+        }
+      } @else if ($minmax == "not-max") {
+        @media not all and (max-width: $resolution) {
+          @content;
+        }
       } @else {
         @if (index(map-keys($sizes), $media) > 1) {
           @media only screen and (min-width: getPreviousSize($media) + 1) and (max-width: $resolution + 1) {

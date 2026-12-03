@@ -7,12 +7,10 @@ header {
   display: flex;
   justify-content: center;
 
+  padding: 0 1rem;
+
   @include themify($themes) {
     background-color: themed('background-color');
-  }
-
-  @include media("min", "xl") {
-    padding: 0 1rem;
   }
 }
 
@@ -21,7 +19,7 @@ nav {
   justify-content: space-between;
   align-items: center;
 
-  padding: 1rem;
+  padding: 1rem 0;
 
   max-height: 86px;
 
@@ -54,8 +52,18 @@ nav {
     display: flex;
     align-items: center;
 
+    // hidden when closed or printed, not by default: Firefox < 22 has no flexbox and drops the `display: flex`
+    // of the open and the wide menu
+    &:not(.active) .menu-items {
+      @include media("not-min", "lg") {
+        display: none;
+      }
+    }
+
     .menu-items {
-      display: none;
+      @media print {
+        display: none;
+      }
 
       @include media("min", "lg") {
         display: flex;
@@ -118,7 +126,7 @@ nav {
       align-items: center;
       overflow-y: auto;
 
-      @include media("max", "lg") {
+      @include media("not-min", "lg") {
         // only where the menu lies over the page: the menu stays active when the window gets wider
         & > .backdrop {
           display: block;
@@ -172,7 +180,10 @@ nav {
             top: 0.75rem;
           }
         }
+      }
 
+      // without a width, as the burger is hidden in the wide layout
+      @media screen {
         .burger {
           position: absolute;
           top: 25px;
@@ -180,7 +191,6 @@ nav {
           z-index: 9;
 
           a {
-            display: block;
             -webkit-tap-highlight-color: transparent;
             -webkit-touch-callout: none;
 
@@ -207,6 +217,14 @@ nav {
           }
         }
       }
+
+      // `not-min` matches in print as well, where the menu stays closed
+      @media print {
+        .menu-items,
+        & > .backdrop {
+          display: none;
+        }
+      }
     }
 
     .burger {
@@ -215,12 +233,10 @@ nav {
       }
 
       a {
-        display: flex;
+        display: block;
         width: 26px;
         height: 22px;
         padding: 5px;
-        flex-direction: column;
-        justify-content: space-between;
 
         span {
           display: block;
@@ -229,6 +245,10 @@ nav {
           border-radius: 2px;
           @include themify($themes) {
             background-color: themed('link-color');
+          }
+
+          & + span {
+            margin-top: 8px;
           }
         }
       }
@@ -255,7 +275,7 @@ nav {
       align-items: center;
       margin-right: 1rem;
 
-      @include media("max", "lg") {
+      @include media("not-min", "lg") {
         width: 100%;
         justify-content: center;
         margin: auto 0 0;
@@ -269,6 +289,30 @@ nav {
           border-left: 1px solid themed('link-color');
           border-right: 1px solid themed('link-color');
         }
+      }
+    }
+  }
+
+  // Firefox < 22 has no flexbox: there the menu floats beside an inline-block logo, its wide items float in a row;
+  // other engines keep the flex layout, as a flex item ignores float and turns inline-block into block
+  .logo {
+    display: inline-block;
+  }
+
+  #menu {
+    float: right;
+
+    @include media("min", "lg") {
+      .menu-item,
+      .socials {
+        float: left;
+      }
+
+      // the icons in the middle of the text; with flexbox they are there anyway, and the row doesn't get higher
+      .menu-items > .socials,
+      .menu-items > :last-child {
+        margin-top: 0.5rem;
+        margin-bottom: 0.5rem;
       }
     }
   }

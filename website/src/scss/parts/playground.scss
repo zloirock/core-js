@@ -178,12 +178,17 @@
       padding-left: 0.25rem;
 
       a {
+        display: flex;
         align-items: center;
-        display: none;
 
         .icon {
           margin-right: 0.5rem;
         }
+      }
+
+      // not by default: Firefox < 22 has no flexbox and drops the `display: flex` of the shown link
+      &:not(.active) a {
+        display: none;
       }
 
       .dummy {
@@ -198,14 +203,8 @@
         }
       }
 
-      &.active {
-        a {
-          display: flex;
-        }
-
-        .dummy {
-          display: none;
-        }
+      &.active .dummy {
+        display: none;
       }
     }
 
