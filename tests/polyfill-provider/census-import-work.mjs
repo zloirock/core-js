@@ -1,7 +1,7 @@
 // A file without a pure source must not expand every alias to rediscover that absence.
 // Count input reads, not time: four times as many written aliases stays linear.
 import { adapters, createChecker } from './harness.mjs';
-import { collectFileCensus, walkAstChildren } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
+import { collectFileCensus, resolveModuleFormat, walkAstChildren } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
 import { escapedCtorReferencesReducer, mutationShapesReducer } from '../../packages/core-js-polyfill-provider/detect-usage/mutations.js';
 
 const { check, checkTruthy, finish } = createChecker('census-import-work');
@@ -85,6 +85,29 @@ for (const parser of adapters) {
   const empty = parser.parseAndScope('').node;
   const { escapedCtorNames } = collectFileCensus(empty, [mutationShapesReducer(null), escapedCtorReferencesReducer()]);
   check(`${ parser.name }: next empty file`, escapedCtorNames.has('Map'), false);
+}
+
+// A scoped recheck only pays off when the selected constructor owes a namespace to a retained read.
+for (const parser of adapters) for (const [source, expected] of [
+  ["const S = typeof Symbol === 'function' ? Symbol : {}; export const it = S.iterator;", 1],
+  ["const S = (((typeof Symbol) === 'function') ? (Symbol) : {}); export const it = S.iterator;", 1],
+  ["const S = typeof Symbol === 'function' ? Symbol : {}; export const value = 1;", 0],
+  ["const root = typeof window === 'undefined' ? globalThis : window; export const x = root.location;", 0],
+  ['const C = flag ? Map : Object; export const method = C.groupBy;', 0],
+]) {
+  const program = parser.parseAndScope(source).node;
+  const { heldCtorSelections } = collectFileCensus(program, [mutationShapesReducer(null, true), escapedCtorReferencesReducer({ preserveRealmReads: true })]);
+  check(`${ parser.name }/selections needing scoped resolution: ${ source }`, heldCtorSelections?.size ?? 0, expected);
+}
+
+// A second script can read PublicMap.groupBy after the first script has published the constructor.
+for (const parser of adapters) for (const id of ['legacy.js', 'wrapped.cjs']) {
+  const program = parser.parseAndScope('var PublicMap = Map;', 'script').node;
+  resolveModuleFormat({ id, program, declaredSourceType: 'script' });
+  for (const isolated of [false, true]) {
+    const { escapedCtorNames } = collectFileCensus(program, [escapedCtorReferencesReducer()], { isolated });
+    check(`${ parser.name }/${ id }/${ isolated }: published constructor`, escapedCtorNames.has('Map', true), id === 'legacy.js');
+  }
 }
 
 finish();

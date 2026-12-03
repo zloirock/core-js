@@ -177,6 +177,7 @@ import {
   peelSequenceTail,
   peelToBareExpr,
   peelTransparentExprAncestorPath,
+  peelTransparentWrapperPath,
   performsNothing,
   plainSynthKeyName,
   positionalElements,
@@ -3430,6 +3431,61 @@ const COLLECTION_FAMILIES = new Set(['Map', 'Set', 'WeakMap', 'WeakSet']);
 const MAX_KEY_VALUES = 16;
 const WELL_KNOWN_SYMBOL_KEY = '@@symbol';
 
+function constructorArm(node) {
+  const value = unwrapRuntimeExpr(node);
+  return value?.type === 'Identifier' && isKnownGlobalName(value.name) ? value : null;
+}
+
+function constructorSelection(init) {
+  return init?.type === 'ConditionalExpression' && (constructorArm(init.consequent) || constructorArm(init.alternate));
+}
+
+function presenceCtorSelection(value) {
+  const init = unwrapRuntimeExpr(value);
+  if (!constructorSelection(init)) return false;
+  const test = unwrapRuntimeExpr(init.test);
+  return EQUALITY_OPERATORS.has(test.operator)
+    && (unwrapRuntimeExpr(test.left)?.operator === 'typeof' || unwrapRuntimeExpr(test.right)?.operator === 'typeof');
+}
+
+// Only a branch the scoped usage pass will substitute can discard an alternative in the escape census.
+function recordSelectedCtor(at, adapter, selected) {
+  const { node, scope } = at;
+  const decision = adapter.decidedSelection(node, { scope, path: at, adapter });
+  const value = decision?.substituted && constructorArm(node[decision.fold]);
+  if (value) selected.set(node, value);
+}
+
+export function selectedCtorInitializers(roots, adapter) {
+  const selected = new WeakMap();
+  for (const root of roots) root.traverse({
+    VariableDeclarator(path) {
+      const { id, init } = path.node;
+      if (id.type === 'Identifier' && constructorSelection(unwrapRuntimeExpr(init))) {
+        recordSelectedCtor(peelTransparentWrapperPath(path.get('init')), adapter, selected);
+      }
+    },
+  });
+  return selected;
+}
+
+// Mutation and scope facts are ready when the emitter knows which alternatives it will keep.
+// A shallow Program leaves the original tree's flow tables in place.
+export function selectedCtorEscapes(path, adapter, census, options) {
+  if (!census.heldCtorSelections?.size) return census.escapedCtorNames;
+  const selectedInits = new Map();
+  for (const decl of census.heldCtorSelections) {
+    // Parsed inputs have spans. A caller-supplied Babel AST may only have node identity.
+    const at = pathOfNode(path, decl) ?? ownerWritePathIndex(path).get(decl);
+    if (at) recordSelectedCtor(peelTransparentWrapperPath(at.get('init')), adapter, selectedInits);
+  }
+  if (!selectedInits.size) return census.escapedCtorNames;
+  return collectFileCensus(path.node, [
+    mutationShapesReducer(options.packages, true),
+    escapedCtorReferencesReducer({ ...options, selectedInits, preserveRealmReads: true }),
+  ], { isolated: true }).escapedCtorNames;
+}
+
 // Per-file constructor escapes, resolved after every declaration and alias source is recorded.
 // eslint-disable-next-line max-statements -- the escape census factory: one closure per fact table it publishes
 export function escapedCtorReferencesReducer({
@@ -3438,6 +3494,7 @@ export function escapedCtorReferencesReducer({
   packages = null,
   preserveRealmReads = false,
 } = {}) {
+  let presenceSelections;
   const optedOutNodes = isOptedOut ? new WeakSet() : null;
   let census = null;
   let programNode = null;
@@ -6059,8 +6116,10 @@ export function escapedCtorReferencesReducer({
             ownerNode: frame?.scopes?.findLast(scope => isVarScopeBoundary(scope.type)),
           });
           if (guarded) walkPatternIdentifiers(node.id, id => guardedAliases.add(id.name));
-          // Babel may already know which arm of a generated helper initializer it will emit.
-          recordPatternAlias(node.id, selectedInits?.get(node.init) ?? node.init, bindsIn, false, !guarded);
+          if (preserveRealmReads && !selectedInits && node.id.type === 'Identifier' && presenceCtorSelection(node.init)) {
+            (presenceSelections ??= new Set()).add(node);
+          }
+          recordPatternAlias(node.id, selectedInits?.get(unwrapRuntimeExpr(node.init)) ?? node.init, bindsIn, false, !guarded);
           noteTopLevelNames(node, frame);
         }
         break;
@@ -7923,9 +7982,18 @@ export function escapedCtorReferencesReducer({
     for (const value of kept) {
       stampEscapesFrom(programNode, value, { names: heldInSlot, state: heldState, syntheticNames: true });
     }
+    // A scoped decision is only needed when the raw union widened one of these constructors.
+    for (const decl of presenceSelections ?? []) {
+      const { consequent, alternate } = unwrapRuntimeExpr(decl.init);
+      if (!heldInSlot.has(constructorArm(consequent)?.name) && !heldInSlot.has(constructorArm(alternate)?.name)) {
+        presenceSelections.delete(decl);
+      }
+    }
     // read at QUERY time, when every reducer of this census has stamped: ONE answer object rather
     // than two census fields, since the flavor doing the asking is what picks the half
     return {
+      declaresName: declarations.declares,
+      heldCtorSelections: presenceSelections,
       nativeRealmReads: retainedRealmReads(),
       escapedCtorNames: escapedNameAnswer({
         names: ctorNames,

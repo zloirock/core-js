@@ -11740,7 +11740,13 @@ export function methodReadsUsageCensus(method) {
 // shape gates) into a single pass. Frames carry the structural parent type (transparent
 // wrappers forwarded) for receiver/call-result observations, and the module-top-level
 // flag for format detection.
-export function collectFileCensus(programNode, reducers, { entry = false } = {}) {
+export function collectFileCensus(programNode, reducers, { entry = false, isolated = false } = {}) {
+  // A fresh table owner still evaluates as the same script or module as its source.
+  if (isolated) {
+    const source = programNode;
+    programNode = { ...source };
+    PROGRAM_FORMAT.set(programNode, PROGRAM_FORMAT.get(source));
+  }
   programMethodReads.delete(programNode);
   const previousKeys = objectPropertyKeys;
   // Reducers build their facts in stages, but the source property lists stay unchanged throughout.

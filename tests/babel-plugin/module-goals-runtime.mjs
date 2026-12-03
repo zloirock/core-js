@@ -211,11 +211,16 @@ try {
   }
   // The second script shares the realm, but its argument cannot occur in the first script's caller census.
   const caller = 'var result = first([123]);';
-  for (const [kind, definition] of [
+  for (const [kind, definition, next = caller] of [
     ['declaration', "function first(x = 'ab') { return x.at(0); }"],
     ['arrow', "const first = (x = 'ab') => x.at(0);"],
     ['expression', "const first = function inner(x = 'ab') { return x.at(0); };"],
     ['block', "if (true) { function first(x = 'ab') { return x.at(0); } }"],
+    [
+      'published constructor beside a feature test',
+      "var PublicMap = Map; function first() { const S = typeof Symbol === 'function' ? Symbol : {}; return S.iterator; }",
+      "var result = PublicMap.groupBy([123], String).get('123')[0];",
+    ],
   ]) {
     const input = `${ definition }\nfirst();`;
     const scriptOptions = { ...options, importStyle: 'require' };
@@ -231,7 +236,7 @@ try {
       unplugin: createUnplugin(scriptOptions).transform(input, '/first.js').code,
     };
     for (const [host, output] of Object.entries(outputs)) {
-      check(`second script/${ kind }/${ host }`, await execute(bare(output, caller), false, host !== 'native'), 'OK|123|[]');
+      check(`second script/${ kind }/${ host }`, await execute(bare(output, next), false, host !== 'native'), 'OK|123|[]');
     }
   }
   // A getter defined by another script can observe a global lexical binding during the rest copy.

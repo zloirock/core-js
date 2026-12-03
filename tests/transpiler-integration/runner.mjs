@@ -8,6 +8,7 @@ import { withTmpDir, verifyInNode, verifyPhases, verifyDynamic, verifySplitDynam
 import { viteHandoff } from './vite-handoff.mjs';
 import { hostBoundaries } from './host-boundaries.mjs';
 import { assetExternals } from './asset-externals.mjs';
+import { compiledHelpers } from './compiled-helpers.mjs';
 import { leadingCommentsAndMaps } from './leading-comments-maps.mjs';
 
 const { readFile, writeFile } = fs;
@@ -33,7 +34,7 @@ function pluginOpts(method, phase) {
 // stops yielding prints the same final line and exits 0 (measured: 19 cells instead of 93).
 // Missing or outdated Bun skips its seven cells; every other cell remains required.
 let cells = 0;
-const CELL_FLOOR = 238;
+const CELL_FLOOR = 243;
 
 // `entry-global` rejects `phase`; everything else runs across all three.
 function phasesFor(method) {
@@ -669,7 +670,7 @@ for (const form of idFlowForms) {
   }
 }
 
-for (const suite of [hostBoundaries, assetExternals, leadingCommentsAndMaps, viteHandoff]) {
+for (const suite of [hostBoundaries, assetExternals, compiledHelpers, leadingCommentsAndMaps, viteHandoff]) {
   await suite(async (label, action) => {
     try {
       await runLeg(label, action);

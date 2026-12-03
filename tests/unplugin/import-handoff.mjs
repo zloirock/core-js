@@ -19,10 +19,10 @@ const moduleSources = new Map();
 const { transformAsync } = createRequire(import.meta.url)('@babel/core');
 const typescript = createRequire(import.meta.url).resolve('@babel/plugin-transform-typescript');
 
-async function evaluate(code, stripped = false, ts = false) {
+async function evaluate(code, stripped = false, ts = false, sourceType = 'script') {
   if (ts) ({ code } = await transformAsync(code, {
     filename: 'source.cts',
-    sourceType: 'script',
+    sourceType,
     configFile: false,
     babelrc: false,
     plugins: [typescript],
@@ -116,6 +116,62 @@ for (const method of ['usage-pure', 'usage-global']) for (const source of [
     const again = createPlugin({ ...options, method }).transform(post, '/handoff.cjs', 'post')?.code ?? post;
     check(`${ method }/${ inherit }/repeated post`, await evaluate(again), expected);
   }
+}
+
+// A wrapper may take the old import name locally while free uses survive in a sibling.
+{
+  const plugin = createPlugin(options);
+  const id = '/wrapped.cjs';
+  const pre = plugin.transform('module.exports = Array.from([1]);', id, 'pre').code;
+  const { name } = /var (?<name>[\w$]+) = require/u.exec(pre).groups;
+  const wrapped = [
+    `function wrapped(${ name }) { return [${ name }(), Array.from([2])]; }`,
+    `const saved = { ${ name } };`,
+    `module.exports = [wrapped(() => 7), saved.${ name }([1])];`,
+  ].join('\n');
+  const post = plugin.transform(wrapped, id, 'post').code;
+  check('partly wrapped import preserves local and free references', await evaluate(post), '[[7,[2]],[1]]');
+}
+
+// A block var and a runtime TypeScript declaration own reads the host scope may report as free.
+for (const [label, input, ts] of [
+  ['hoisted var', 'function wrapped(arg) { if (arg) { var NAME = () => 7; } return NAME(); } module.exports = wrapped(true);', false],
+  ['enum', 'enum NAME { value = 7 } module.exports = NAME.value;', true],
+  ['namespace', 'namespace NAME { export const value = 7; } module.exports = NAME.value;', true],
+]) {
+  const plugin = createPlugin({ ...options, importStyle: 'require' });
+  const id = ts ? '/wrapped.cts' : '/wrapped.cjs';
+  const pre = plugin.transform('module.exports = Array.from([1]);', id, 'pre').code;
+  const { name } = /var (?<name>[\w$]+) = require/u.exec(pre).groups;
+  const source = input.replaceAll('NAME', name);
+  const post = plugin.transform(source, id, 'post')?.code ?? source;
+  check(`wrapped import/${ label } stays local`, await evaluate(post, true, ts, 'module'), '7');
+  check(`wrapped import/${ label } needs no import`, post.includes('@core-js/pure/'), false);
+}
+
+// A re-export names the dependency's binding even when a sibling wrapper uses the same local name.
+{
+  const plugin = createPlugin(options);
+  const id = '/reexport.mjs';
+  const pre = plugin.transform('export const xs = Array.from([1]);', id, 'pre').code;
+  const { name } = /import (?<name>[\w$]+) from/u.exec(pre).groups;
+  const dependency = `data:text/javascript,${ encodeURIComponent(`export const ${ name } = 7;`) }`;
+  const source = `function wrapped(${ name }) { return ${ name }; } export { ${ name } } from ${ JSON.stringify(dependency) };`;
+  const post = plugin.transform(source, id, 'post')?.code ?? source;
+  const url = `data:text/javascript,${ encodeURIComponent(post) }`;
+  const linked = await import(url);
+  check('a re-export links to the original name', linked[name], 7);
+}
+
+{
+  const plugin = createPlugin(options);
+  const id = '/type-export.ts';
+  const pre = plugin.transform('export const xs = Array.from([1]);', id, 'pre').code;
+  const { name } = /import (?<name>[\w$]+) from/u.exec(pre).groups;
+  const source = `type ${ name } = number; function f(${ name }) { return ${ name }; } export type { ${ name } };`;
+  const post = plugin.transform(source, id, 'post')?.code ?? source;
+  check('a type export keeps its type binding', post.includes(`export type { ${ name } }`), true);
+  check('a type export needs no runtime import', post.includes('@core-js/pure/'), false);
 }
 
 // No AST-declaration ledger is needed to reserve slots from the preceding source.
