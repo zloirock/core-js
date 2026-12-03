@@ -52,7 +52,7 @@ import 'core-js/proposals/async-iterator-helpers';
 import 'core-js/stage/2';
 ```
 
-Proposals are also available by stages, in `core-js(-pure)/stage/3`, `core-js(-pure)/stage/2.7`, `core-js(-pure)/stage/2`, `core-js(-pure)/stage/1`, `core-js(-pure)/stage/0` and `core-js(-pure)/stage/pre` entry points. `core-js/stage/3` entry point contains stage 3 and all higher-stage proposals (including finished ones and obsolete versions kept for compatibility), `core-js/stage/2.7` - stage 2.7 and higher, etc.
+Proposals are also available by stages, in `core-js(-pure)/stage/3`, `core-js(-pure)/stage/2.7`, `core-js(-pure)/stage/2`, `core-js(-pure)/stage/1`, `core-js(-pure)/stage/0` and `core-js(-pure)/stage/pre` entry points. `core-js/stage/3` entry point contains stage 3 proposals, `core-js/stage/2.7` - stage 2.7 and stage 3 proposals, etc. For compatibility, they also contain obsolete versions of their proposals and the proposals that reached stage 4 since `core-js` 3.0, if they had been available in stage entry points before.
 
 > [!TIP]
 > The usage of the `/actual/` namespace is recommended since it includes all actual JavaScript features and does not include unstable early-stage proposals that are available mainly for experiments.

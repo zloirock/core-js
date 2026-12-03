@@ -2390,7 +2390,7 @@ globalThis.Array === Array; // => true
 ### ECMAScript proposals[⬆](#index)
 [The TC39 process.](https://tc39.es/process-document/)
 
-`core-js/stage/3` entry point contains stage 3 and all higher-stage proposals (including finished ones and obsolete versions kept for compatibility), `core-js/stage/2.7` - stage 2.7 and higher, etc.
+`core-js/stage/3` entry point contains stage 3 proposals, `core-js/stage/2.7` - stage 2.7 and stage 3 proposals, etc. For compatibility, they also contain obsolete versions of their proposals and the proposals that reached stage 4 since `core-js` 3.0, if they had been available in stage entry points before.
 
 #### Finished proposals[⬆](#index)
 
