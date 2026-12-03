@@ -132,6 +132,18 @@ function entry(browser, version, os, device, backend = 'webdriver') {
 }
 
 {
+  // the manual matrix runs the tablet on Android 5.0; by device name alone, the other emulator would win
+  const tablet = { ...entry('android', '5.0', 'Linux', 'Nexus 10', 'appium'), long_name: 'Google Nexus 10 Tablet Emulator' };
+  const generic = { ...entry('android', '5.0', 'Linux', 'Android GoogleAPI Emulator', 'appium'), long_name: 'Android GoogleAPI Emulator' };
+  // the manual matrix has no other Android device, so the rival on 5.0 borrows the iOS one and only the device of the version decides
+  const manualRival = { ...generic, long_name: 'iPhone Simulator' };
+  for (const [version, rival, message] of [['5.0', manualRival, '#3'], ['6.0', generic, '#4']]) for (const catalog of [[tablet, rival], [rival, tablet]]) {
+    const [platform] = fromCatalog(catalog.map(item => ({ ...item, short_version: version })));
+    equal(platform.capabilities['appium:deviceName'], tablet.long_name, `prefers the manual matrix OS and emulator ${ message }`);
+  }
+}
+
+{
   const previous = globalThis.fetch;
   try {
     globalThis.fetch = async (url, options) => {

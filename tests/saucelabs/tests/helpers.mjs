@@ -68,6 +68,7 @@ async function runFake({
   const annotations = [];
   const pollDelays = [];
   let navigated;
+  let awaitingPoll = false;
   let hungPage;
   let nextResult = firstResult;
   const started = [];
@@ -141,15 +142,18 @@ async function runFake({
         const retry = page === `http://example.test/branch/${ retryPage }`;
         if (retry && sessions <= hangs) hungPage = page;
         navigated = performance.now();
+        awaitingPoll = true;
         if (!unwritableSessions) listedWhileOpen = await readFile(sessionsFile, 'utf8');
         payload = retry && sessions <= navigationErrors ? { status: 6, value: { message: 'session has ended' } } : {};
       } else {
         const { script } = JSON.parse(options.body);
-        const firstPoll = navigated !== undefined && script.startsWith('var results = ');
-        if (firstPoll) {
+        // not only the poll, any command waits for the interval after a navigation
+        if (navigated !== undefined) {
           pollDelays.push(performance.now() - navigated);
           navigated = undefined;
         }
+        const firstPoll = awaitingPoll && script.startsWith('var results = ');
+        if (firstPoll) awaitingPoll = false;
         if (script.startsWith('sauce:job-result=')) {
           annotationRequests++;
           annotations.push(script);

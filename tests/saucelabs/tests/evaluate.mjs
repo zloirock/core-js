@@ -21,4 +21,31 @@ deepEqual(evaluate({ done: true, failed: 0, total: 0, failures: [] }), {
 }, 'reports regular failures and rejects a page that ran no assertions #2');
 equal(evaluate({ done: true, failed: 0, total: 10, failures: [] }).passed, true, 'reports regular failures and rejects a page that ran no assertions #3');
 
+deepEqual(evaluate({
+  done: true,
+  failed: 3,
+  total: 10,
+  failures: [{ module: 'Promise', test: 'then', message: 'first line\nsecond line', expected: '[\n  1\n]', actual: 'undefined' }],
+}), {
+  passed: false,
+  summary: '3 of 10 assertions failed',
+  details: [
+    '    Promise > then: first line\n    second line',
+    '      expected: [\n        1\n      ]\n      actual: undefined',
+    '    and 2 more',
+  ],
+}, 'formats failures with the module, expected and actual values and the number of unlisted ones');
+// the failure count of an earlier QUnit done stays on the page while a late test runs
+deepEqual(evaluate({
+  done: false,
+  failed: 3,
+  total: 10,
+  failures: [{ test: 'then', message: 'failure' }],
+}).details, ['    then: failure'], 'does not count unlisted failures of a run that has not ended');
+deepEqual(evaluate({ done: true, failed: 0, total: 10, failures: [] }, value => `<${ value }>`), {
+  passed: true,
+  summary: '<10> assertions passed',
+  details: [],
+}, 'highlights the number of passed assertions and lists no failures');
+
 echo(chalk.green('Sauce Labs results evaluation tested'));

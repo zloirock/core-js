@@ -1,5 +1,5 @@
 import { setMaxListeners } from 'node:events';
-import { writeFile } from 'node:fs/promises';
+import { rename, writeFile } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { basicAuthorization, COMMAND_TIMEOUT, createSession, WebDriverError } from './webdriver.mjs';
@@ -164,7 +164,9 @@ let sessionsWritten;
 async function writeSessions(previous) {
   await previous;
   try {
-    await writeFile(sessionsFile, [...openSessions].map(sessionId => `${ sessionId }\n`).join(''));
+    // replaced at once, so a killed runner leaves the previous list, not an empty one
+    await writeFile(`${ sessionsFile }.tmp`, [...openSessions].map(sessionId => `${ sessionId }\n`).join(''));
+    await rename(`${ sessionsFile }.tmp`, sessionsFile);
   } catch (error) {
     echo(yellow(`could not list the open sessions: ${ error.message }`));
   }

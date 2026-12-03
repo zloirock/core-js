@@ -141,8 +141,9 @@ if (fileURLToPath(import.meta.url) !== process.argv[1]) {
   deepEqual(opened, ['changing', 'other'], `${ scenario }: no queued platform or retry starts`);
   deepEqual(closed.sort(), ['changing', 'other'], `${ scenario }: every created session closes`);
   const otherResults = scenario === 'closing' ? ['passed'] : ['failed'];
-  if (annotating && otherPassed) otherResults.push('passed');
-  deepEqual(annotations.sort(), [
+  if (annotating && otherPassed) otherResults.unshift('passed');
+  // the sort is stable, so the results of a session keep their order
+  deepEqual(annotations.sort(([a], [b]) => a.localeCompare(b)), [
     ['changing', 'sauce:job-result=failed'],
     ...otherResults.map(result => ['other', `sauce:job-result=${ result }`]),
   ], `${ scenario }: session results reflect when the abort happened`);

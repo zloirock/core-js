@@ -157,8 +157,12 @@ try {
       'a run 100 numbers back can receive a cancellation, a run 101 numbers back cannot',
     );
     equal(requests.length, 0, 'selecting cancellation targets uses only the supplied active runs');
+    // with HTTP 200, this registration would cancel the current push
+    jobSteps = [registration];
     unavailable = true;
-    equal((await check()).stdout, selected, 'an unavailable lookup still tests the current SHA');
+    const unavailableLookup = await check();
+    equal(unavailableLookup.stdout, selected, 'an unavailable lookup still tests the current SHA #1');
+    match(unavailableLookup.stderr, /Could not check newer Sauce Labs pushes: GitHub Actions returned HTTP 503/, 'an unavailable lookup still tests the current SHA #2');
   } finally {
     await new Promise(resolve => api.close(resolve));
   }
