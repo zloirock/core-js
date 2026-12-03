@@ -45,11 +45,30 @@
 
     .input {
       z-index: 1;
-      color: transparent;
-      background-color: transparent;
       resize: none;
+      // the code itself, over the highlighted copy: the caret takes the color of the text, and it's the only focus
+      // indicator of the editor
       @include themify($themes) {
-        caret-color: themed('font-color');
+        color: themed('font-color');
+        background-color: themed('box-color');
+      }
+
+      // the text turns transparent only where the caret stays visible over it, so other engines without `caret-color`
+      // or without `@supports` keep the code visible
+      @supports (caret-color: auto) {
+        @include themify($themes) {
+          color: transparent;
+          background-color: transparent;
+          caret-color: themed('font-color');
+        }
+      }
+
+      // IE paints its caret over transparent text as well
+      @media (-ms-high-contrast: none), (-ms-high-contrast: active) {
+        @include themify($themes) {
+          color: transparent;
+          background-color: transparent;
+        }
       }
     }
 
@@ -206,10 +225,6 @@
 
     .dropdown .dropdown-wrapper > a:after {
       top: 8px;
-    }
-
-    .backdrop {
-      z-index: 3;
     }
   }
 

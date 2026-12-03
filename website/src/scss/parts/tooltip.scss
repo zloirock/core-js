@@ -5,6 +5,9 @@
 
 #tooltip {
   position: absolute;
+  // above the playground editor (1) and, later in the page, its floating controls (3); below the backdrop of an open
+  // versions menu (4), so a click on the tooltip closes that menu, and below the open header menu (7 - 9)
+  z-index: 3;
   font-weight: bold;
   padding: 4px 8px;
   border-radius: 4px;

@@ -98,6 +98,13 @@ main {
         position: sticky;
         top: 1rem;
         align-self: flex-start;
+        // the sticky menu is a stacking context: above the content and the TOC (2), so the backdrop of the open
+        // versions menu covers them, and below the open header menu (7 - 9). Only where sticky works:
+        // IE 11 makes a static element with z-index a layer for the absolute descendants placed inside it, the open
+        // list, but not for the fixed backdrop, which then covers the list
+        @supports (position: sticky) or (position: -webkit-sticky) {
+          z-index: 3;
+        }
 
         padding: 0 0.5rem 150px 0;
 
@@ -140,12 +147,12 @@ main {
           bottom: 1rem;
           min-width: 1.75rem;
           z-index: 3;
-          overflow-y: unset;
+          overflow-y: visible;
           padding: 0;
           height: 100%;
-          min-height: unset;
-          max-height: unset;
-          overflow-x: unset;
+          min-height: 0;
+          max-height: none;
+          overflow-x: visible;
           @include themify($themes) {
             background-color: themed('background-light');
             box-shadow: 5px 5px 7px -6px themed('background-highlight');
@@ -155,12 +162,14 @@ main {
             position: sticky;
             display: flex;
             top: 1rem;
+            max-height: 100vh;
             max-height: 100dvh;
             height: 100%;
             padding-bottom: 1rem;
           }
 
           .docs-links {
+            max-height: 100vh;
             max-height: 100dvh;
             height: 100%;
             overflow-y: auto;
@@ -293,8 +302,8 @@ main {
           top: 1rem;
           bottom: 1rem;
           min-width: 1.75rem;
-          z-index: 3;
-          overflow-y: unset;
+          z-index: 2;
+          overflow-y: visible;
           height: 100%;
           @include themify($themes) {
             background-color: themed('background-light');
@@ -305,12 +314,14 @@ main {
             position: sticky;
             display: flex;
             top: 1rem;
+            max-height: 100vh;
             max-height: 100dvh;
             height: 100%;
             padding-bottom: 1rem;
           }
 
           .toc-links {
+            max-height: 100vh;
             max-height: 100dvh;
             height: 100%;
             overflow-y: auto;
@@ -415,12 +426,15 @@ main {
       align-content: stretch;
       align-items: stretch;
       justify-content: center;
-      margin: 1rem 0;
+      // the space between the cards is their margin, not `gap`, which old engines lack in flex layout:
+      // each card has half of it on every side, the container takes the outer halves back
+      margin: -1rem;
       text-align: start;
-      gap: 2rem;
 
       .feature {
-        flex-basis: 100%;
+        // shares of the width the cards had before the negative margin of the container
+        flex-basis: calc(100% - 2rem);
+        margin: 1rem;
         padding: 1rem;
         border-radius: 1rem;
         max-width: 400px;
@@ -431,22 +445,25 @@ main {
         }
 
         @include media("min", "md") {
-          flex-basis: 48%;
+          flex-basis: calc((100% - 2rem) * 0.48);
         }
 
         @include media("min", "lg") {
-          flex-basis: 31%;
+          flex-basis: calc((100% - 2rem) * 0.31);
         }
 
         @include media("min", "xxl") {
-          flex-basis: 23%;
+          flex-basis: calc((100% - 2rem) * 0.23);
         }
 
         .title {
           font-size: 1.5rem;
           display: flex;
           align-items: center;
-          gap: 0.5rem;
+
+          .icon {
+            margin-right: 0.5rem;
+          }
 
           svg {
             @include themify($themes) {
@@ -524,6 +541,9 @@ main {
     .backdrop {
       display: block;
       position: fixed;
+      // above the rest of its stacking context, the floating controls of the playground and the tooltip (3),
+      // below its own list (6) and the open header menu (7 - 9)
+      z-index: 4;
       top: 0;
       right: 0;
       bottom: 0;

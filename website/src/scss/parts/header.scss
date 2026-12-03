@@ -32,13 +32,12 @@ nav {
 
     @include media('min', 'sm') {
       width: 335px;
-      max-width: unset;
+      max-width: none;
       padding-right: 1rem;
     }
 
     @include media('min', 'xl') {
       width: 360px;
-      max-width: unset;
     }
 
     a {
@@ -119,13 +118,14 @@ nav {
       align-items: center;
       overflow-y: auto;
 
-      & > .backdrop {
-        display: block;
-      }
-
       @include media("max", "lg") {
+        // only where the menu lies over the page: the menu stays active when the window gets wider
+        & > .backdrop {
+          display: block;
+        }
+
         .menu-items {
-          z-index: 5;
+          z-index: 8;
           display: flex;
           flex-direction: column;
           position: absolute;
@@ -177,7 +177,7 @@ nav {
           position: absolute;
           top: 25px;
           right: 15px;
-          z-index: 6;
+          z-index: 9;
 
           a {
             display: block;
@@ -245,7 +245,9 @@ nav {
       left: 0;
       right: 0;
       bottom: 0;
-      z-index: 4;
+      // over every layer of the page, an open versions menu (4 - 6) included, under the items (8) and the burger (9)
+      // of the menu: all three are placed against the page, and IE 11 doesn't lift them with z-index on the static menu
+      z-index: 7;
     }
 
     .socials {

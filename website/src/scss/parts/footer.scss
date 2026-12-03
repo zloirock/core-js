@@ -41,7 +41,7 @@ footer {
       margin-top: 1rem;
 
       @include media('min', 'sm') {
-        order: unset;
+        order: 0;
         margin-top: 0;
       }
     }
