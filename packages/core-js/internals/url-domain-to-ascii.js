@@ -306,8 +306,8 @@ var checkBidi = function (codePoints) {
 // Not covered:
 // - in engines without `String.prototype.normalize`, domains are not normalized and compatibility
 //   characters outside the mapping above are rejected;
-// - mapped code points and normalization-sensitive code points newer than the Unicode version
-//   of the engine are rejected.
+// - code points newer than the Unicode version of the engine are rejected if they are
+//   normalization-sensitive or need a mapping outside the mapping above.
 module.exports = function (domain) {
   var labels, validated, index, label, codePoints, bidi, cursor, code, encoded;
   // an ASCII domain only needs lowercasing, whatever its Punycode labels hold
