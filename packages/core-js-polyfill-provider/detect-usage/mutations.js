@@ -120,6 +120,7 @@ import {
   isNullLiteralNode,
   isQuietLiteralOperand,
   isReassignedBeyondDeclarator,
+  isTaggedTemplateTagPosition,
   isBareUndefinedIdentifier,
   isUndefinedNode,
   isVoidExpression,
@@ -325,7 +326,12 @@ const STATIC_GUARD_SLOTS = new Set([
 
 const GUARD_WRITE_CENSUS = new WeakMap();
 
-const STATIC_OWNERS = Object.keys(builtInDefinitions.statics);
+const STATIC_OWNERS = [...new Set([
+  ...Object.keys(builtInDefinitions.statics),
+  ...Object.keys(knownBuiltInReturnTypes.staticTypeGuards),
+  ...Object.keys(knownBuiltInReturnTypes.staticMethods),
+  ...Object.keys(knownBuiltInReturnTypes.staticProperties),
+])];
 
 // Typing also reads native statics for which core-js needs no polyfill entry.
 const STATIC_VALUE_SLOTS = new Set([
@@ -4747,7 +4753,7 @@ export function escapedCtorReferencesReducer({
   // opens every binding of the name - the widening side. a read binding an ALIAS (`const A = K`) hands
   // the binding to that alias alone, so whatever opens the alias opens it
   const openingsByName = new Map();
-  const activeBorrows = new WeakSet();
+  const activeBorrows = new Set();
   // ... answered once per kind, name and owner: the openings are complete when first asked, and a binding many
   // aliases hold is asked at every call through one of them, each ask walking all of its aliases again
   const openedAnswers = Object.create(null);
@@ -4796,6 +4802,21 @@ export function escapedCtorReferencesReducer({
       activeBorrows.delete(ref);
     }
   }
+  function borrowsOpenedForOwner(openings, key) {
+    if (openings.borrowOpened?.has(key)) return openings.borrowOpened.get(key);
+    const nodes = openings.borrows?.get(key);
+    if (!nodes) return false;
+    let opened = false;
+    for (const node of nodes) {
+      if (!unusedBorrowReceiver(node)) {
+        opened = true;
+        break;
+      }
+    }
+    // Skip caching a bucket verdict while a recursive borrow check is active.
+    if (!activeBorrows.size) (openings.borrowOpened ??= new Map()).set(key, opened);
+    return opened;
+  }
   function openedThrough(kind, name, owner, seen) {
     // An importer can replace an invoker through any exported alias of the function.
     if (kind !== 'read' && kind !== 'write' && (owner === null || owner === programNode)
@@ -4828,7 +4849,7 @@ export function escapedCtorReferencesReducer({
       })) return true;
     } else if (owners.has(owner) || owners.has(undefined)) return true;
     // The method can itself require an openness check. Ask only about this binding's receivers.
-    if ((kind === 'read' || kind === 'invoker') && openings.borrows?.get(owner)?.every(unusedBorrowReceiver) === false) return true;
+    if ((kind === 'read' || kind === 'invoker') && borrowsOpenedForOwner(openings, owner)) return true;
     for (const entry of openings.aliases) {
       if (entry.owner !== owner && entry.owner !== undefined || seen.has(entry.alias)) continue;
       seen.add(entry.alias);
@@ -5998,8 +6019,9 @@ export function escapedCtorReferencesReducer({
   }
 
   function recordIteratorStore(site, key, receiver, value) {
-    if (key?.type === 'Identifier' || isMemberAccessNode(key) && memberKeyName(key) === 'iterator') {
-      (iteratorStores ??= []).push({ site, key, receiver, value });
+    const bare = unwrapRuntimeExpr(key);
+    if (bare?.type === 'Identifier' || isMemberAccessNode(bare) && memberKeyName(bare) === 'iterator') {
+      (iteratorStores ??= []).push({ site, key: bare, receiver, value });
     }
   }
 
@@ -6008,6 +6030,7 @@ export function escapedCtorReferencesReducer({
   }
 
   function recordMutatorIteratorStore(node, store) {
+    if (store && !isBuiltinMutator(store)) return;
     const method = store?.method ?? (isMemberAccessNode(node.callee) && memberKeyName(node.callee));
     if (!OBJECT_MUTATORS.has(method) && !REFLECT_MUTATORS.has(method)) return;
     const args = store?.args ?? node.arguments;
@@ -8427,8 +8450,17 @@ function mutationLoopElements(loop, ctx) {
   const body = statementListOf(node.body) ?? [node.body];
   const stop = body.findIndex(statement => statement.type !== 'ExpressionStatement' && statement.type !== 'EmptyStatement');
   const firstOnly = body[stop]?.type === 'BreakStatement' && !body[stop].label;
+  function operandContext(value) { return movedOperandContext(local, value); }
   const iterator = visibleIteratorOperands(source, array, local);
-  if (iterator && !iterator.complete) return { unknownElements: true };
+  if (iterator && !iterator.complete) {
+    if (!iterator.nextOnly) return { unknownElements: true };
+    if (source.type === 'Identifier') {
+      const options = { loop: firstOnly ? null : node };
+      const { operands } = storedArrayOperands(source, array, elements, local, operandContext, options);
+      return { unknownElements: true, elements: operands };
+    }
+    return { unknownElements: true, elements };
+  }
   if (iterator?.alternatives.length) {
     const choices = iterator.definite ? [] : elements.slice();
     for (const yielded of iterator.alternatives) choices.push(...firstOnly ? yielded.slice(0, 1) : yielded);
@@ -8437,11 +8469,10 @@ function mutationLoopElements(loop, ctx) {
   if (source.type === 'Identifier') {
     const known = storedArraySlotAt(array, source, firstOnly ? 0 : undefined, loop, ctx.programNode);
     if (known && firstOnly) return known;
-    const options = { loop: firstOnly ? null : node };
-    function operandContext(value) { return movedOperandContext(local, value); }
+    const options = { loop: firstOnly ? null : node, skipIteratorSites: iterator?.ownSites };
     const { operands, changed, open, loopWrite } = storedArrayOperands(source, array, elements, local, operandContext, options);
     if (known && !loopWrite) return known;
-    if (open) return { unknownElements: true };
+    if (open) return { unknownElements: true, elements: operands };
     if (changed) return operands;
   }
   return firstOnly && (array === source || literalIsFreshAtRead(source, array, local)) ? elements.slice(0, 1) : elements;
@@ -10868,7 +10899,7 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
       restCopies,
       scopesWithStores,
     };
-    if (spreadReceivers || hasForOf && nextReceivers) mutationRoots.spreadCallers = null;
+    if (spreadReceivers || hasForOf && (nextReceivers || storeCalls.length)) mutationRoots.spreadCallers = null;
     RECORDED_MUTATION_ROOTS.set(programNode, mutationRoots);
   }
 
@@ -11351,6 +11382,7 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
       }
     }
     if (spreadReceivers || hasForOf && nextReceivers) finishIteratorWrites();
+    else delete mutationRoots.spreadCallers;
     if (otherWrites.size) containerSlotIndex.otherSlotWritten = (read, keys, usagePath, adapter) => {
       if (!otherWriteKeys.has(keys.at(-1)) && !otherWriteKeys.has(null)) return false;
       const binding = adapter.getBinding({ scope: usagePath.scope, name: read.name, path: usagePath, read });
@@ -11954,11 +11986,14 @@ function rawWellKnownKey(key, scope) {
 function visibleIteratorOperands(source, array, ctx, raw = null) {
   const { programNode, path, adapter } = ctx;
   const stores = ESCAPE_CENSUS.get(programNode)?.arrayIteratorStores;
-  if (RECORDED_MUTATION_ROOTS.get(programNode)?.arrayIteratorNextWritten) return { alternatives: [], complete: false };
+  if (RECORDED_MUTATION_ROOTS.get(programNode)?.arrayIteratorNextWritten) {
+    return { alternatives: [], complete: false, nextOnly: !stores };
+  }
   if (!stores) return null;
   const aliases = CTOR_ALIAS_INITS.get(programNode);
   const { pureEntryOf } = ALIAS_SCOPE_FACTS.get(aliases);
   const alternatives = [];
+  const ownSites = new Set();
   let definite = false;
   let matched = false;
   let unknown = false;
@@ -11990,12 +12025,11 @@ function visibleIteratorOperands(source, array, ctx, raw = null) {
     const literal = raw ? heldOwner(receiver, raw).owner ?? receiver : followConstLiteralAlias(receiver, local);
     const own = literal === array;
     const relevant = own || mayBeArrayPrototype(programNode, aliases, receiver);
+    if (own) ownSites.add(write);
     matched ||= relevant;
-    if (noReassignmentReachesUsage({ reassignmentNodes: [write], usagePath: path, bindingScopeNode: programNode, usageNode: source })) {
-      continue;
-    }
-    if (!own && ownInstalled && relevant) continue;
-    if (!relevant && (literal.type === 'ArrayExpression' || literal.type === 'ObjectExpression')) continue;
+    if (noReassignmentReachesUsage({ reassignmentNodes: [write], usagePath: path, bindingScopeNode: programNode, usageNode: source })
+      || !own && ownInstalled && relevant
+      || !relevant && (literal.type === 'ArrayExpression' || literal.type === 'ObjectExpression')) continue;
     if (!relevant || findNearestVarScopeOwner(owner)?.node !== reader) unordered = true;
     if (!value) {
       unknown = true;
@@ -12023,7 +12057,7 @@ function visibleIteratorOperands(source, array, ctx, raw = null) {
       if (!restoresOriginal(value, local)) unknown = true;
     }
   }
-  return matched ? { alternatives, definite: definite && !unordered && !unknown, complete: !unknown } : null;
+  return matched ? { alternatives, ownSites, definite: definite && !unordered && !unknown, complete: !unknown } : null;
 }
 
 function usesNativeArrayMethod(program, key) {
@@ -12106,7 +12140,7 @@ function ordinaryArrayRead(program) {
 }
 
 // A changed list can supply values from indexed writes, mutating methods or a closed local caller.
-function storedArrayOperands(source, array, elements, ctx, operandContext, { method, start = 0, arrayLike, loop } = {}) {
+function storedArrayOperands(source, array, elements, ctx, operandContext, { method, start = 0, arrayLike, loop, skipIteratorSites } = {}) {
   const { positions, anchor, bindingScopeNode } = storedOperandReferences(source, array, ctx, true);
   const operands = new Set(elements);
   const followed = new Set();
@@ -12154,7 +12188,9 @@ function storedArrayOperands(source, array, elements, ctx, operandContext, { met
       const indexed = index !== null && index < 0xFFFFFFFF;
       const written = isMemberMutationContext(memberOuter.node, use, memberOuter.parentPath?.parentPath?.node);
       const called = isCallShape(use) && unwrapRuntimeExpr(use.callee) === member.node;
-      if (!written && !called && key !== '__proto__' && (key === 'length' || indexed || ordinaryArrayRead(ctx.programNode))) continue;
+      const tagged = isTaggedTemplateTagPosition(use, member.node);
+      if (!written && !called && !tagged && key !== '__proto__'
+        && (key === 'length' || indexed || ordinaryArrayRead(ctx.programNode))) continue;
       if (use?.type === 'AssignmentExpression' && use.left === memberOuter.node) {
         if (member.node.computed && computedKeyWellKnownSymbolName({
           keyNode: member.node.property,
@@ -12162,7 +12198,7 @@ function storedArrayOperands(source, array, elements, ctx, operandContext, { met
           scope: member.scope,
           adapter: ctx.adapter,
         }) === 'iterator') {
-          if (arrayLike) continue;
+          if (arrayLike || skipIteratorSites?.has(use)) continue;
           keyChanged = true;
           const yielded = iteratorOperands(use.right, ctx.programNode);
           if (!yielded) open = true;
@@ -12176,9 +12212,10 @@ function storedArrayOperands(source, array, elements, ctx, operandContext, { met
           if (method === 'set' && indexed && start + index === 2 && index < elements.length) continue;
           if (key === null || key === 'length' || start + index === 1) keyChanged = true;
         }
-      } else if (called) {
+      } else if (called || tagged) {
         keyChanged = true;
-        open = addOperands(use.arguments) || open;
+        open = addOperands(called ? use.arguments : use.quasi.expressions) || open;
+        if (tagged && !ordinaryArrayRead(ctx.programNode)) open = true;
       } else open = true;
     } else {
       appendArrayParameterUses(member, argument.node, ctx, positions, followed);
@@ -12563,7 +12600,7 @@ function createMutationSiteHandler({ rootNode, adapter, mutated, resolveStaticKe
       const nativeWrite = targetNode && adapter.isOptedOut?.(targetNode, true);
       for (const name of names) {
         let keys = predicatesOnly ? Object.keys(knownBuiltInReturnTypes.staticTypeGuards[name] ?? {}) : entry.keys;
-        if (unknownOwners?.has(name) && keys) keys = keys.filter(key => memberKeyPinsNamespace(name, key));
+        if (!predicatesOnly && unknownOwners?.has(name) && keys) keys = keys.filter(key => memberKeyPinsNamespace(name, key));
         if ((predicatesOnly || unknownOwners?.has(name)) && keys && !keys.length) continue;
         // A disabled write lands on the native constructor. Retain that identity throughout
         // the file, including reads before the write and aliases captured ahead of it.
@@ -12594,8 +12631,10 @@ function createMutationSiteHandler({ rootNode, adapter, mutated, resolveStaticKe
     }
   }
   function memberKeyPinsNamespace(name, key) {
-    return name.endsWith('.prototype') || key === '__proto__' || key === 'prototype'
-      || key.startsWith('Symbol.') || hasOwnStaticDefinition(name, key) || Boolean(inheritedStaticOwner(name, key));
+    return key === '__proto__' || key === 'prototype' || key.startsWith('Symbol.')
+      || hasOwnStaticDefinition(name, key) || Boolean(inheritedStaticOwner(name, key))
+      || Object.hasOwn(knownBuiltInReturnTypes.staticMethods[name] ?? {}, key)
+      || Object.hasOwn(knownBuiltInReturnTypes.staticProperties[name] ?? {}, key);
   }
   // Pin the namespace beside its named members. An import of just the member can be tree-shaken.
   function recordMemberKeys(name, keys, recordHere, recordUnplaced) {
@@ -14806,6 +14845,21 @@ function resolveMutationSite({
       }
     }
   }
+  function visitForOfLoop(decl, binding, depth, ctx) {
+    if (decl?.type !== 'VariableDeclarator' || decl.init || decl.id?.type !== 'Identifier') return false;
+    const loop = forXHeadLoopPath(bindingDeclarationPath(binding));
+    const elements = loop?.node.type === 'ForOfStatement' && !loop.node.await && mutationLoopElements(loop, { ...ctx, programNode });
+    if (!elements) return false;
+    if (elements.unknownElements) {
+      hasUnknownOwners = true;
+      names.add(NO_OTHER_MUTATION_OWNER);
+    }
+    for (const element of elements.unknownElements ? elements.elements ?? [] : elements) {
+      const elementCtx = movedOperandContext(ctx, element);
+      visitAliasValues(element, depth + 1, elementCtx.path, elementCtx);
+    }
+    return !binding.constantViolations?.some(site => (site.node ?? site) !== loop.node);
+  }
   function visitBinding(identNode, depth, ctx = siteCtx) {
     const { scope, adapter, path } = ctx;
     if (!adapter.hasBinding({ scope, name: identNode.name, path })) {
@@ -14821,17 +14875,7 @@ function resolveMutationSite({
     if (seenBindings.has(bindingKey)) return;
     if (binding) seenBindings.add(bindingKey);
     const decl = binding?.node;
-    if (decl?.type === 'VariableDeclarator' && !decl.init && decl.id?.type === 'Identifier') {
-      const loop = forXHeadLoopPath(bindingDeclarationPath(binding));
-      const elements = loop?.node.type === 'ForOfStatement' && !loop.node.await && mutationLoopElements(loop, { ...ctx, programNode });
-      if (elements) {
-        if (elements.unknownElements) {
-          hasUnknownOwners = true;
-          names.add(NO_OTHER_MUTATION_OWNER);
-        } else for (const element of elements) visitAliasValues(element, depth + 1, loop, ctx);
-        if (!binding.constantViolations?.some(site => (site.node ?? site) !== loop.node)) return;
-      }
-    }
+    if (visitForOfLoop(decl, binding, depth, ctx)) return;
     // delegate the bound-identifier receiver to the read-side canon: it resolves a destructure-leaf alias
     // (`const {Map:M}=globalThis` -> M=Map), a peeled namespace, a multi-hop prototype root - shapes the raw
     // declarator-init value-fan below misses, since the init is the WHOLE rhs (`globalThis`), dropping the
