@@ -39,6 +39,7 @@
   - Made duplicate removal in the `URLSearchParams` polyfill's `delete` and `set` methods linear
   - Fixed `URLSearchParams` polyfill iterators ignoring new entries after returning `done: true`
   - Fixed the size of URL-bound `URLSearchParams` in engines without property descriptor support
+  - Fixed `URL#href` and `URL#search` ignoring changes of `URL#searchParams` in engines without property descriptor support
 - `structuredClone`
   - Fixed `structuredClone` with getters that modify the source: `Map` / `Set` entries are snapshotted before recursive cloning, and deleted own properties of objects and arrays are skipped
   - Fixed `structuredClone` cloning `URL` and `URLSearchParams` as empty objects instead of throwing a `DataCloneError`: polyfilled instances and native ones in NodeJS <= 20 and Deno <= 2.8

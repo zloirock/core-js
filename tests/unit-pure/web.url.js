@@ -1630,11 +1630,13 @@ QUnit.test('URL#searchParams', assert => {
   assert.same(url.searchParams.get('foo'), 'bar');
   assert.same(url.searchParams.get('bar'), 'baz');
 
-  if (DESCRIPTORS) {
-    url = new URL('http://zloirock.ru/');
-    url.searchParams.append('foo', 'bar');
-    assert.same(String(url), 'http://zloirock.ru/?foo=bar');
+  url = new URL('http://zloirock.ru/');
+  url.searchParams.append('foo', 'bar');
+  assert.same(String(url), 'http://zloirock.ru/?foo=bar');
+  assert.same(url.href, 'http://zloirock.ru/?foo=bar');
+  assert.same(url.search, '?foo=bar');
 
+  if (DESCRIPTORS) {
     url = new URL('http://zloirock.ru/');
     url.search = 'foo=bar';
     assert.same(url.searchParams.get('foo'), 'bar');

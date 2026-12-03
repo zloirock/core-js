@@ -1006,6 +1006,10 @@ URLState.prototype = {
   update: function () {
     this.query = this.searchParams.serialize() || null;
     this.sync();
+    if (!DESCRIPTORS) {
+      this.facade.href = this.serialize();
+      this.facade.search = this.getSearch();
+    }
   },
   // writes the state to the native object of the instance
   sync: function () {
