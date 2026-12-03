@@ -71,6 +71,9 @@ import {
   valueIsDroppedAt,
   varInitDominatesUsage,
   pureReturnBodyValue,
+  pureImportEntryOf,
+  testsOriginalStatic,
+  testsStaticWriteFlag,
   rootProgramOf,
   singleReturnBodyExpression,
   subtreeContainsNode,
@@ -1977,8 +1980,16 @@ export function createClassHelpers({
   }
 
   // On the live arm of an immediate presence test the source super read already supplies the method.
-  function superReadProvenPresent(path, base, key) {
+  function superReadProvenPresent(path, base, key, builtin) {
     const parent = peelParenAndTSParentPath(path)?.node;
+    if (parent?.type === 'ConditionalExpression' && parent.alternate === path.node && parent.consequent.type === 'Identifier') {
+      const injector = getInjector?.();
+      const { name } = parent.consequent;
+      const target = pureEntryTarget(injector?.getPureImport(name)?.entry ?? pureImportEntryOf(path, name, adapter.packages));
+      if (target?.global === builtin && target.member === key && (testsStaticWriteFlag(parent.test, builtin, key)
+        || testsStaticWriteFlag(parent.test, inheritedStaticOwner(builtin, key), key)
+        || testsOriginalStatic(parent.test, key))) return true;
+    }
     const guard = parent?.type === 'ConditionalExpression' && unwrapRuntimeExpr(parent.consequent) === path.node && parent.test;
     const test = base.nativeRealm && guard?.type === 'LogicalExpression' && guard.operator === '||'
       && guard.left.type === 'BinaryExpression' && guard.left.operator === '===' && guard.left.right.value === 'undefined'
@@ -2092,8 +2103,10 @@ export function createClassHelpers({
       const inherited = inheritedStaticOwner(meta.object, key);
       const fallbackStatic = !callProof && adapter.method === 'usage-pure' && (inherited || hasOwnStaticDefinition(meta.object, key));
       const nativeBase = fallbackStatic && (inherited || NATIVE_STATIC_OWNERS.has(meta.object));
+      const classMayShadow = !!fallbackOwner;
       const missing = nativeBase && (namedClass || info.alias || isThisReceiver(receiver) || receiver?.type === 'Super')
-        && isMemberAccessNode(path.node) && path.node.object === receiver && adapter.staticInstallMayBeMissing?.(meta.object, key, path);
+        && isMemberAccessNode(path.node) && path.node.object === receiver
+        && adapter.staticInstallMayBeMissing?.(meta.object, key, path, null, false, meta);
       const rebindable = info.method?.kind || unwrapRuntimeExpr(info.method?.value)?.type === 'FunctionExpression';
       const openMethod = fallbackStatic && isThisReceiver(receiver) && classAnchor && rebindable
         && (info.returned || !staticThisIsClosed?.(classAnchor));
@@ -2107,7 +2120,7 @@ export function createClassHelpers({
       if (missing) {
         if (receiver.type === 'Super') {
           fallbackOwner = superFallbackBase(heritage, parent, meta.object, path, owner, classAnchor, key);
-          if (fallbackOwner && superReadProvenPresent(path, fallbackOwner, key)) return null;
+          if (fallbackOwner && superReadProvenPresent(path, fallbackOwner, key, meta.object)) return null;
         } else if (!held) fallbackOwner = !borrowed && (namedClass || classAnchor && staticThisIsClosed?.(classAnchor))
           ? receiver : classIdAtRead(owner, info.classNode, path);
       }
@@ -2115,6 +2128,8 @@ export function createClassHelpers({
         if (!(nativeBase || held)
           || !missing && (!borrowed && path.node.computed || isDeoptedStaticRead({ meta, adapter, path }))) return null;
         meta.inheritedFallbackOwner = fallbackOwner;
+        // The heritage walk already excludes a shadowing parent. An own property still wins on this class.
+        if (!held && (classMayShadow || !missing && !parent)) meta.ownStaticFallback = true;
         if (held) {
           const written = [];
           // Only a source-visible write can make an explicit undefined different from a missing ponyfill.

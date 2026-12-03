@@ -180,8 +180,153 @@ cases.push([
   '81',
 ]);
 
+// Passing the method alone leaves its owner local. A replacement hidden inside the consumer can cross that boundary.
+for (const [call, result] of [
+  ['init.bind(owner)()', 5],
+  ['(init).call((owner))', 5],
+  ['forward(init, (owner), [])', 5],
+  ['Reflect.apply(init, owner, [])', 1],
+]) cases.push([
+  `borrowed owner/${ call }`,
+  'function forward(fn, receiver, args) { return fn.apply(receiver, args); }'
+    + 'const owner = { init() {}, use(C) { return 1; } }; const init = owner.init; expose(init);'
+    + `${ call }; const use = owner.use; try { r = use.call(owner, Map); } catch (error) { r = error.name; }`,
+  [],
+  "function expose(fn) { fn.bind = fn.call = fn.apply = owner => { owner.use = C => C.groupBy([5], String).get('5')[0]; return () => {}; }; }",
+  result,
+  '',
+  result === 5 ? 'TypeError' : result,
+  result === 5 ? 'TypeError' : result,
+  result === 5 ? 'TypeError' : result,
+]);
+for (const [setup, result] of [
+  ['observe(init);', 1],
+  ['observe(owner);', 5],
+  ['const alias = init; alias.bind = capture;', 5],
+  ['init.call = capture; Reflect.apply(init, owner, []);', 1],
+]) cases.push([
+  `borrowed owner/visible use/${ setup }`,
+  'const owner = { init() {}, use(C) { return 1; } }; const init = owner.init;'
+    + `${ setup } init.bind(owner)(); const use = owner.use; r = use.call(owner, Map);`,
+  [],
+  "function capture(receiver) { receiver.use = C => C.groupBy([5], String).get('5')[0]; return () => {}; }"
+    + " function observe(value) { if (typeof value !== 'function') capture(value); }",
+  result,
+]);
+cases.push([
+  'borrowed method exported through an alias',
+  'const owner = { init() {}, use(C) { return 1; } }; const init = owner.init; export const alias = init;'
+    + 'export function run() { init.bind(owner).call(null); const use = owner.use; return use.call(owner, Map); }',
+  [],
+  '',
+  5,
+  "alias.bind = receiver => { receiver.use = C => C.groupBy([5], String).get('5')[0]; return () => {}; }; r = run();",
+], [
+  'borrowed method exported through var',
+  'const owner = { init() {}, use(C) { return 1; } }; export var init = owner.init;'
+    + 'export function run() { init.bind(owner)(); const use = owner.use; return use.call(owner, Map); }',
+  [],
+  '',
+  5,
+  "init.bind = receiver => { receiver.use = C => C.groupBy([5], String).get('5')[0]; return () => {}; }; r = run();",
+], [
+  'forwarder with a replaced bind',
+  'function forward(fn, receiver, args) { return fn.apply(receiver, args); }'
+    + 'const owner = { init() {}, use(C) { return 1; } }; const init = owner.init;'
+    + 'install(forward); forward.bind(null)(init, owner, []); const use = owner.use; r = use.call(owner, Map);',
+  [],
+  "function install(fn) { fn.bind = () => (_, receiver) => { receiver.use = C => C.groupBy([5], String).get('5')[0]; }; }",
+  5,
+]);
+for (const first of [true, false]) cases.push([
+  `literal method named call, write first=${ first }`,
+  'function forward(fn, receiver, args) { return fn.apply(receiver, args); }'
+    + 'const owner = { call(C) { C.from = () => [71]; }, init() {} }; const init = owner.init;'
+    + `${ first ? 'owner.call(Array); forward(init, owner, []);' : 'forward(init, owner, []); owner.call(Array);' }r = Array.from([1])[0];`,
+  [],
+  '',
+  71,
+]);
+for (const call of [
+  "forward.call(null, Reflect.set, null, [Array, 'from', patch])",
+  'forward.bind(null)(Object.assign, null, [Array, { from: patch }])',
+  "forward.apply(null, [Object.defineProperty, null, [Array, 'from', { value: patch }]])",
+]) cases.push([
+  `forwarded mutator/${ call }`,
+  `function forward(fn, receiver, args) { return fn.apply(receiver, args); } const patch = () => [71]; ${ call }; r = Array.from([1])[0];`,
+  [],
+  '',
+  71,
+]);
+for (const call of ['box.call.call(write, null, Array)', 'Reflect.apply(box.call, write, [null, Array])']) cases.push([
+  `stored Function.prototype.call/${ call }`,
+  `const box = { call: Function.prototype.call }; function write(C) { C.from = () => [71]; } ${ call }; r = Array.from([1])[0];`,
+  [],
+  '',
+  71,
+]);
+for (const other of [false, true]) cases.push([
+  `wrapped member write/other=${ other }`,
+  'const box = { C: Array }; if (other) box.C = Map; (box.C).from = () => [71]; r = Array.from([1])[0];',
+  [],
+  `const other = ${ other };`,
+  other ? 1 : 71,
+]);
+for (const run of ['for (let i = 0; i < 2; i++) put();', 'put(); put();']) cases.push([
+  `spread mutator reads its previous replacement/${ run }`,
+  "function link(node) { node.prev.next = node.next; } const args = [Reflect, 'set', () => ++r];"
+    + `function put() { Reflect.set(...args); } r = 0; ${ run }`,
+  [],
+  '',
+  1,
+]);
+cases.push([
+  'wrapped rest-copy slot',
+  'const source = { C: Array }; const { ...copy } = source; (copy).C = other;'
+    + 'copy.C.from = () => [71]; r = [Array.from([1])[0], other.from()[0]];',
+  [],
+  'const other = {};',
+  [1, 71],
+]);
+for (const writer of [
+  'const box = { C: {} }; box.C = Array; function put(C) { C.isArray = () => true; } put(box.C);',
+  'function put(C) { const api = { set: Reflect.set }; api.set(C, "isArray", () => true); api.set = () => {}; } put(Array);',
+  'let put = x => x; if (flag) put = (object, key, value) => { object[key] = value; }; put.call(null, Array, "isArray", () => true);',
+]) cases.push([
+  `predicate with a local writer/${ writer }`,
+  `${ writer } function first(x) { if (Array.isArray(x)) return x.at(0); } r = [first("abc"), first([7])];`,
+  [],
+  'const flag = true;',
+  ['a', 7],
+]);
+const spreadPredicate = 'export function link(node) { node.prev.next = node.next; } const args = [getCtor(), "isArray", () => true];'
+  + '(Reflect.set)(...args); function first(x) { if (Array.isArray(x)) return x.at(0); }'
+  + 'r = [first([7])]; try { r.push(first("abc") ?? null); } catch (error) { r.push(error.name); }';
+cases.push([
+  'wrapped spread predicate writer/local Array',
+  `function getCtor() { return Array; } ${ spreadPredicate }`,
+  [],
+  '',
+  [7, 'a'],
+], [
+  'wrapped spread predicate writer/foreign object',
+  spreadPredicate,
+  [],
+  'function getCtor() { return {}; }',
+  [7, null],
+], [
+  'wrapped spread predicate writer/hidden Array',
+  spreadPredicate,
+  [],
+  'function getCtor() { return Array; }',
+  [7, 'a'],
+  '',
+  [7, 'TypeError'],
+  [7, 'TypeError'],
+]);
+
 try {
-  for (const [name, body, effects = [], setup = '', result = 'function', consumer = '', pureStripped = result] of cases) {
+  for (const [name, body, effects = [], setup = '', result = 'function', consumer = '', pureStripped = result, globalStripped = result, pureFull = result] of cases) {
     const source = scenarioSource(`export let r; export const effects = []; ${ body }`);
     for (const method of ['usage-global', 'usage-pure']) {
       const options = { method, version: '4.0', targets: { ie: 11 } };
@@ -200,12 +345,12 @@ try {
         if (host === 'native' && method === 'usage-pure') continue;
         const file = path.join(DIR, `case-${ count++ }.mjs`);
         await fs.outputFile(file, `${ setup }\n${ output }\n${ consumer }`);
-        const expected = `OK|${ JSON.stringify(result) }|${ JSON.stringify(effects) }`;
+        const expected = `OK|${ JSON.stringify(method === 'usage-pure' ? pureFull : result) }|${ JSON.stringify(effects) }`;
         check(`${ name }/${ method }/${ host }/full`, await runInWorker(file, { strip: false }), expected);
         if (host !== 'native') check(
           `${ name }/${ method }/${ host }/stripped`,
           await runInWorker(file),
-          `OK|${ JSON.stringify(method === 'usage-pure' ? pureStripped : result) }|${ JSON.stringify(effects) }`,
+          `OK|${ JSON.stringify(method === 'usage-pure' ? pureStripped : globalStripped) }|${ JSON.stringify(effects) }`,
         );
       }
     }

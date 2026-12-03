@@ -21,6 +21,172 @@ await fs.ensureDir(TMP);
 const DIR = await fs.mkdtemp(path.join(TMP, 'class-static-'));
 const brokenGroupBy = "Object.groupBy = () => ({ a: ['broken', 'wrong'] });";
 const cases = [
+  ...[false, true].map(missing => [
+    `observed-static-write/spread-receiver/${ missing ? 'missing' : 'broken' }`,
+    `function appendReceiver(items) { items.push(Array); }
+    function read(install) {
+      const items = [Map, 'from', function () { return this === Array ? 71 : 0; }];
+      if (install) appendReceiver((items));
+      Reflect.set(...items);
+      try { return Array.from([1]); } catch (error) { return error.name; }
+    }
+    return [read(false), read(true)];`,
+    [missing ? 'TypeError' : 99, 71],
+    [],
+    false,
+    [[1], 71],
+    missing ? 'delete Array.from;' : 'Array.from = () => 99;',
+  ]),
+  [
+    'observed-static-write/dynamic-method-identity',
+    `function read(key, value) {
+      Object.defineProperty(Array, key, { configurable: true, value });
+      try { return Array.from((effects.push('arg'), [4])); } catch (error) { return error.name; }
+    }
+    const custom = function () { return this === Array ? 71 : 0; };
+    return [read('other', custom), read('from', custom), read('from', null)];`,
+    [99, 71, 'TypeError'],
+    ['arg', 'arg', 'arg'],
+    false,
+    [[4], 71, 'TypeError'],
+    'Array.from = () => 99;',
+  ],
+  [
+    'observed-static-write/external-key-and-missing-method',
+    `function read(key) {
+      Object.defineProperty(Array, globalThis.externalKey(key), { configurable: true, value: undefined });
+      return Array.from?.([4]) ?? null;
+    } return [read('other'), read('from')];`,
+    [null, null],
+    [],
+    false,
+    [[4], [4]],
+    'delete Array.from; globalThis.externalKey = key => key;',
+  ],
+  [
+    'observed-static-write/authored-method-comparison',
+    `export const effects = [];
+    import from from '@core-js/pure/actual/array/from';
+    function same(_nativeArray$from) { return Array.from === _nativeArray$from; }
+    export const r = same(from);`,
+    false,
+    [],
+    false,
+    true,
+    'Array.from = () => 99;',
+  ],
+  [
+    'observed-static-write/computed-undefined',
+    `function read(install) {
+      const key = install ? 'from' : 'other';
+      Array[key] = undefined;
+      return Array.from?.([1]) ?? null;
+    } return [read(false), read(true)];`,
+    [null, null],
+    [],
+    false,
+    [[1], null],
+    'Array.from = undefined;',
+  ],
+  [
+    'observed-static-write/computed-getter',
+    `function read(key) {
+      Object.defineProperty(Array, key, { configurable: true, get() {
+        effects.push('get'); return function () { return this === Array ? 71 : 0; };
+      } });
+      const { from } = Array;
+      return [from([1]), Array.from([2])];
+    } return [read('other'), read('from')];`,
+    [[99, 99], [0, 71]],
+    ['get', 'get'],
+    false,
+    [[[1], [2]], [0, 71]],
+    'Array.from = () => 99;',
+  ],
+  [
+    'inherited-static-after-delete-on-broken-native',
+    `class Bag extends Array { static from() { return [9]; } }
+    const own = Bag.from([1])[0]; delete Bag.from;
+    return [own, Bag.from([1]) instanceof Bag, Bag.from([1])[0]];`,
+    [9, false, 99],
+    [],
+    false,
+    [9, true, 1],
+    'Array.from = () => [99];',
+  ],
+  [
+    'observed-static-write/super-broken-native',
+    `class E extends RangeError { static read() { return super.isError(0); } }
+    function read(install) { if (install) Error.isError = () => 71; return E.read(); }
+    return [read(false), read(true)];`,
+    [99, 71],
+    [],
+    false,
+    [false, 71],
+    'Error.isError = () => 99;',
+  ],
+  [
+    'observed-static-write/subclass-reads',
+    `class Mid extends Array {}
+    class Sub extends Mid {
+      static named() { return Sub.from([1]); }
+      static own() { return this.from([1]); }
+      static inherited() { return super.from([1]); }
+    }
+    function read(install) {
+      if (install) Array.from = () => [71];
+      return [Sub.named(), Sub.own(), Sub.inherited()].map(r => [r[0], r instanceof Sub]);
+    } return [read(false), read(true)];`,
+    [Array(3).fill([99, false]), Array(3).fill([71, false])],
+    [],
+    false,
+    [Array(3).fill([1, true]), Array(3).fill([71, false])],
+    'Array.from = () => [99];',
+  ],
+  [
+    'observed-static-write/inherited-method-identity',
+    `class E extends RangeError { static read() { return super.isError(0); } }
+    function read(install) {
+      const changed = install && (Error.isError = () => 17);
+      return [RangeError.isError(0), E.read()];
+    } return [read(false), read(true)];`,
+    [[99, 99], [17, 17]],
+    [],
+    false,
+    [[false, false], [17, 17]],
+    'Error.isError = () => 99;',
+  ],
+  [
+    'observed-static-write/rebound-base-constructor',
+    `const original = Error;
+    function replace(g, C) { g.Error = C; }
+    function read(C) {
+      replace(globalThis, C);
+      Error.isError = () => 31;
+      return [RangeError.isError(0), Error.isError(0)];
+    } return [read(class {}), read(original)];`,
+    [[99, 31], [31, 31]],
+    [],
+    false,
+    [[false, 31], [31, 31]],
+    'Error.isError = () => 99;',
+  ],
+  [
+    'observed-static-write/authored-super-choice',
+    `export const effects = []; import check from '@core-js/pure/actual/range-error/is-error';
+    class E extends RangeError {
+      static read(userFlag, install) {
+        if (install) Error.isError = () => 71;
+        return (!userFlag ? check : super.isError)(0);
+      }
+    }
+    export const r = [E.read(true, false), E.read(true, true)];`,
+    [99, 71],
+    [],
+    false,
+    [false, 71],
+    'Error.isError = () => 99;',
+  ],
   [
     'one-call-deletes-the-same-imported-static-repeatedly',
     `export const effects = [];
@@ -819,7 +985,7 @@ const cases = [
     [],
   ],
   ...[
-    // A possibly redirected stored list preserves an existing method on the skipped write.
+    // The existing method returns -5. A redirected write leaves the ponyfill in charge of the read.
     [
       'class-replaces-target',
       "const items = [Object, 'groupBy', () => 81];",
@@ -867,7 +1033,7 @@ const cases = [
     -5,
     [],
     false,
-    -5,
+    'z',
     'Object.groupBy = () => -5;',
   ]),
   [
@@ -881,7 +1047,7 @@ const cases = [
     -5,
     [],
     false,
-    -5,
+    'z',
     'Object.groupBy = () => -5;',
   ],
   [
@@ -896,7 +1062,7 @@ const cases = [
     -5,
     [],
     false,
-    -5,
+    'z',
     'Object.groupBy = () => -5;',
   ],
   [
@@ -910,7 +1076,7 @@ const cases = [
     -5,
     [],
     false,
-    -5,
+    'z',
     'Object.groupBy = () => -5;',
   ],
   ...[
@@ -2055,8 +2221,8 @@ const cases = [
     ['a', 'a', 81],
     [],
   ],
-  [
-    'computed-descriptor-preserves-the-called-slot',
+  ...[false, true].map(missing => [
+    `computed-descriptor-preserves-the-called-slot/${ missing ? 'missing' : 'present' }`,
     `function read(key, descriptor) {
       Object.defineProperty(Array, key, descriptor);
       try { return Array.from((effects.push('arg'), 'x')); } catch (error) { return error.name; }
@@ -2069,9 +2235,12 @@ const cases = [
       return function () { return this === Array ? 73 : -1; };
     } });
     return [first, cleared, getter];`,
-    [['x'], 'TypeError', 73],
+    [missing ? 'TypeError' : ['x'], 'TypeError', 73],
     ['arg', 'arg', 'get', 'arg'],
-  ],
+    missing,
+    [['x'], missing ? ['x'] : 'TypeError', 73],
+    missing ? 'delete Array.from;' : '',
+  ]),
   [
     'computed-install-on-selected-owner',
     `function read(flag, key) {
@@ -2225,6 +2394,35 @@ const cases = [
     false,
     ['a', 81, 81],
     brokenGroupBy,
+  ]),
+  ...[
+    ['broken', 'Array.from = () => [99];', [99, 109]],
+    ['undefined', 'Array.from = undefined;', ['TypeError', 'TypeError']],
+  ].map(([kind, setup, native]) => [
+    `wrapped-static-store/decorated/${ kind }`,
+    `let before, after;
+    try { before = Array.from([1])[0]; } catch (error) { before = error.name; }
+    function decorate(fn) { return xs => [fn(xs)[0] + 10]; }
+    (Array.from as any) = decorate(Array.from);
+    try { after = Array.from([2])[0]; } catch (error) { after = error.name; }
+    return [before, after];`,
+    native,
+    [],
+    false,
+    [1, 12],
+    setup,
+  ]),
+  ...[false, true].map(missing => [
+    `wrapped-static-store/logical/${ missing }`,
+    `const box = flag ? { C: Map } : { C: Object };
+    (box.C.groupBy as any) ||= (effects.push('rhs'), () => 81);
+    const value = box.C.groupBy('a', String);
+    return typeof value === 'number' ? value : value.a[0];`,
+    missing ? 81 : 'broken',
+    missing ? ['rhs'] : [],
+    false,
+    missing ? 81 : 'a',
+    `globalThis.flag = false; ${ missing ? 'delete Object.groupBy;' : brokenGroupBy }`,
   ]),
   [
     'observed-static-write/computed-slot',
@@ -3160,6 +3358,18 @@ try {
       export const r = [...globalThis.early, late, await globalThis.earlyTry, await borrowTry().call(Promise, () => 43)];
       export const effects = [];`);
     check(`${ host }/borrowed statics during module initialization`, await runInWorker(main, { strip: false }), 'OK|[true,true,101,42,43]|[]');
+    const earlyWriter = `import './caller.mjs'; export function read(install) {
+      function append(items) { items.push(Array); }
+      const args = [Map, 'from', () => [71]];
+      if (install) append((args)); Reflect.set(...args); return Array.from([1])[0];
+    }`;
+    await fs.outputFile(path.join(DIR, 'producer.mjs'), await transform(earlyWriter));
+    await fs.outputFile(path.join(DIR, 'caller.mjs'), 'import { read } from "./producer.mjs"; globalThis.early = read(globalThis.install);');
+    for (const install of [true, false]) {
+      await fs.outputFile(main, `Array.from = () => [99]; globalThis.install = ${ install };
+        await import('./producer.mjs'); export const r = globalThis.early; export const effects = [];`);
+      check(`${ host }/early spread writer/${ install }`, await runInWorker(main, { strip: false }), `OK|${ install ? 71 : 1 }|[]`);
+    }
   }
   for (const name of [
     'inherited-static-key-before-lookup',
@@ -3191,7 +3401,7 @@ try {
     const chrome100 = name === 'promise' || name === 'borrowed-static-native-promise' || modernSuper;
     const options = chrome100 ? { ...OPTIONS, targets: { chrome: 100 } } : OPTIONS;
     const typed = name === 'wrapped-class' || name === 'borrowed-static-wrapped-this' || name === 'inherited-captured-check-as'
-      || name === 'spread-installer-wrapped-operand' || name === 'wrapped-static-function-typed';
+      || name === 'spread-installer-wrapped-operand' || name === 'wrapped-static-function-typed' || name.startsWith('wrapped-static-store/');
     const filename = typed ? 'input.ts' : 'input.mjs';
     const babelOptions = {
       filename,
@@ -3219,6 +3429,13 @@ try {
       for (const [host, output] of [['babel', babel], ['unplugin', pre]]) {
         if (modernSuper) check(`${ name }/${ host } uses its native base`, output.includes('@core-js/pure/actual/global-this'), false);
         switch (name) {
+          case 'observed-static-write/dynamic-method-identity':
+            check(
+              `${ name }/${ host } compares method values directly`,
+              /get-own-property-descriptor|["']from["']\s+in\s+Array/u.test(output),
+              false,
+            );
+            break;
           case 'inherited-conditional-overridden-static-other-write':
           case 'inherited-conditional-local-receiver-alias':
           case 'inherited-conditional-local-receiver-alias-computed':

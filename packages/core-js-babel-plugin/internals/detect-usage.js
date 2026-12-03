@@ -924,11 +924,7 @@ export function createUsageVisitors({
     if (suppressKeptNavHop?.(path)) return;
     const anchor = climbTransparentWrapperPath(path);
     if (isMemberWriteOnlyContext(anchor.node, anchor.parentPath?.node, anchor.parentPath?.parent)) {
-      // a guarded SHIM write stays fully native (its statement is ignored as polyfill
-      // intent); a deliberate override's receiver follows the SAME identifier routing the
-      // reads use, so the patch and the reads land on one object - no marking there
-      // its receiver follows the SAME identifier routing the (always-mutated-by-definition)
-      // reads use, so the patch and the reads land on one object - no marking
+      core.emitMemberWrite(path);
       return;
     }
     core.emitMemberUsage(path);

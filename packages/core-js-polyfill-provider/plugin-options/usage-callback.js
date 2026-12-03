@@ -80,8 +80,8 @@ export function createUsageGlobalCallback({
   //     (`self.Promise.name` -> es.function.name) or a `.prototype` chain (folded into ONE
   //     prototype-placement meta) carries NO receiver guarantee - this hop meta is its only
   //     carrier, exactly like the bare root's `{global}` meta
-  //   - the outer member is a WRITE host (write positions bail before the callback - this is
-  //     the mutated-static constructor injection)
+  //   - the outer member is a write target: its receiver must exist even when the
+  //     target or filter skips the static's feature module
   //   - the outer key is dynamic (any member may be read off the value)
   //   - the key is itself a proxy-global hop (`globalThis.self`): its entry (`web.self`) backs
   //     the hop READ, which no outer member resolution carries

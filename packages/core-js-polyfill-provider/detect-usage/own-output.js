@@ -7,7 +7,7 @@
 // same family; the emitters only bind their injector state
 import { pureImportSubpath } from '../helpers/path-normalize.js';
 import { entryToGlobalHint, hasOwnStaticDefinition, resolve as resolveBuiltIn } from '../index.js';
-import { ORPHAN_REF_PATTERN, staticWriteFlagPrefix, UNUSED_NAME_PATTERN } from '../injector-base.js';
+import { ORPHAN_REF_PATTERN, UNUSED_NAME_PATTERN } from '../injector-base.js';
 import { isKnownGlobalName, isSourcedSymbolIteratorMeta } from './globals.js';
 import { PATTERN_CHAIN_TYPES } from './destructure.js';
 import {
@@ -53,6 +53,9 @@ import {
   peelParenAndTSSlotPath,
   pathOfNode,
   pureImportEntryOf,
+  staticCaptureName,
+  testsOriginalStatic,
+  testsStaticWriteFlag,
   pureImportSourceEntry,
   provablyPrecedes,
   walkAstNodes,
@@ -271,7 +274,8 @@ function ownGuardRenderShape(conditional, path, packages, key = null) {
   if (test?.operator === '&&') {
     const check = unwrapRuntimeExpr(test.right);
     const presence = check?.operator === '!' && unwrapRuntimeExpr(check.argument);
-    if (testsStaticWriteFlag(check, target.global, target.member) || presence?.operator === 'in'
+    if (testsStaticWriteFlag(check, target.global, target.member) || testsOriginalStatic(check, read.member, read.receiver)
+      || presence?.operator === 'in'
       && presence.left?.value === read.member && presence.right?.type === 'Identifier'
       && presence.right.name === read.receiver) test = unwrapRuntimeExpr(test.left);
   }
@@ -290,11 +294,6 @@ function ownGuardRenderShape(conditional, path, packages, key = null) {
     : compared === target.global && read.member === target.member;
 }
 
-function testsStaticWriteFlag(test, owner, key) {
-  const flag = test?.operator === '!' && test.argument;
-  return flag?.type === 'Identifier' && flag.name.replace(/\d+$/u, '') === staticWriteFlagPrefix(owner, key);
-}
-
 // The literal supplies this exact imported method when the source store did not run.
 // On a later pass the other arm must still read the user's property on the real owner.
 function ownStaticWriteReceiver(node, path, packages) {
@@ -303,7 +302,7 @@ function ownStaticWriteReceiver(node, path, packages) {
     || choice.consequent.properties.length !== 1 || choice.alternate.type !== 'Identifier') return false;
   const owner = choice.alternate.name;
   const key = memberKeyName(node);
-  if (!key || !testsStaticWriteFlag(choice.test, owner, key)) return false;
+  if (!key || !testsStaticWriteFlag(choice.test, owner, key) && !testsOriginalStatic(choice.test, key, owner)) return false;
   const [property] = choice.consequent.properties;
   if (foldedPropertyKeyName(property) !== key) return false;
   let method = property.value;
@@ -1043,21 +1042,58 @@ function ownResidualReceiverClaim(path, tests, adapter) {
     && (navHoldsRenderedGuard(path.node, path, tests, adapter) || extractionSibling(path, { receiver }));
 }
 
-// The raw Get in ((_ref = this.key) === void 0 ? ... : ...) ? _Owner$key : _ref is already served.
-function borrowedStaticNativeRead(node, path, tests) {
+function nativeStaticSource(read, path, tests) {
+  const base = unwrapRuntimeExpr(read?.object);
+  if (base?.operator !== '||' || base.right?.type !== 'ObjectExpression' || base.right.properties.length) return false;
+  const owner = unwrapRuntimeExpr(base.left);
+  const raw = owner.type === 'MemberExpression' ? owner.object : owner.callee;
+  const name = raw?.name;
+  const load = name ? identifierDeclaratorInit(path.scope?.getBinding(name)) : raw;
+  const entry = name && (tests.mintedEntry?.(name) || pureImportEntryOf(path, name, tests.packages))
+    || pureImportSourceEntry(pureImportSubpath(hoistedRequireSource(load, { scope: path.scope, path }), tests.packages));
+  return entry === 'global-this' || entry === 'reflect/get';
+}
+
+// Match the bound capture as well as its lookup. An author's similarly named parameter stays live.
+function originalStaticRead(node, path, tests) {
+  let at = path.parentPath;
+  if (at?.node.left === node) {
+    const name = testsOriginalStatic(at.node, memberKeyName(node));
+    if (!name) return false;
+    if (tests.isOwnPassName?.(name)) return true;
+    const init = identifierDeclaratorInit(path.scope?.getBinding(name));
+    const read = init?.operator === '||' && init.left.name === name ? init.right.elements?.[0] : init;
+    return !!read && memberKeyName(read) === memberKeyName(node) && nativeStaticSource(read, path, tests);
+  }
+  if (unwrapRuntimeExpr(node.object)?.operator !== '||') return false;
+  at = peelParenAndTSSlotPath(path).parentPath;
+  if (at?.node.type === 'ArrayExpression' && at.node.elements.length === 1) {
+    const next = peelParenAndTSSlotPath(at).parentPath;
+    if (next?.node.operator !== '||') return false;
+    at = peelParenAndTSSlotPath(next).parentPath;
+  }
+  const store = at?.node;
+  return !!staticCaptureName(store?.type === 'VariableDeclarator' ? store.id : store?.operator === '=' && store.left, memberKeyName(node))
+    && nativeStaticSource(node, path, tests);
+}
+
+// The actual method in a rendered selection is already served by the matching pure import.
+function comparedStaticRead(node, path, tests) {
   const parent = path.parentPath;
   const host = parent?.node;
-  if (host?.operator !== '=' || host.left.type !== 'Identifier' || unwrapRuntimeExpr(node.object)?.type !== 'ThisExpression') return false;
+  if (host?.operator !== '=' || host.left.type !== 'Identifier') return false;
   const compare = peelParenAndTSSlotPath(parent).parentPath;
   const test = compare?.node;
-  if (test?.operator !== '===' || unwrapRuntimeExpr(test.left) !== host || test.right.operator !== 'void') return false;
-  const branch = peelParenAndTSSlotPath(compare).parentPath;
-  if (branch?.node?.type !== 'ConditionalExpression' || unwrapRuntimeExpr(branch.node.test) !== compare.node) return false;
-  const match = unwrapRuntimeExpr(branch.node.alternate)?.right;
-  if (match?.operator !== '===' || match.left.name !== host.left.name || memberKeyName(match.right) !== 'value') return false;
-  const choice = peelParenAndTSSlotPath(branch).parentPath?.node;
-  if (choice?.type !== 'ConditionalExpression' || unwrapRuntimeExpr(choice.test) !== branch.node
-    || choice.alternate.name !== host.left.name) return false;
+  if (test?.operator !== '===' || unwrapRuntimeExpr(test.left) !== host) return false;
+  let branch = peelParenAndTSSlotPath(compare).parentPath;
+  if (test.right.operator === 'void') {
+    const match = unwrapRuntimeExpr(branch?.node.alternate);
+    if (match?.operator !== '===' || match.left.name !== host.left.name
+      || unwrapRuntimeExpr(node.object)?.type !== 'ThisExpression') return false;
+    branch = peelParenAndTSSlotPath(branch).parentPath;
+  } else if (!testsOriginalStatic(test, memberKeyName(node))) return false;
+  const choice = branch?.node;
+  if (choice?.type !== 'ConditionalExpression' || choice.alternate.name !== host.left.name) return false;
   const { consequent } = choice;
   const { name } = consequent;
   const entry = consequent.type === 'Identifier'
@@ -1070,7 +1106,9 @@ function borrowedStaticNativeRead(node, path, tests) {
 // claim routes. `node` is the MemberExpression, `metaPath` its path. The producer's
 // placement keeps arbitrary instance payloads live beneath a prior realm guard.
 export function ownEmittedNavClaim(node, metaPath, tests, adapter = null, meta = null) {
-  if (metaPath.parentPath?.node?.right === node && borrowedStaticNativeRead(node, metaPath, tests)) return true;
+  const parent = metaPath.parentPath?.node;
+  if (parent?.right === node && comparedStaticRead(node, metaPath, tests)
+    || originalStaticRead(node, metaPath, tests)) return true;
   if (tests.programMayHoldOwnOutput) {
     const root = rootProgramOf(metaPath);
     if (!tests.programMayHoldOwnOutput(root)) {
