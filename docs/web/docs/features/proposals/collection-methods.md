@@ -30,14 +30,14 @@ class Map {
   keyOf(searchElement: any): any;
   mapKeys(mapFn: (value: any, key: any, target: any) => any, thisArg?: any): Map;
   mapValues(mapFn: (value: any, key: any, target: any) => any, thisArg?: any): Map;
-  merge(...iterables: Array<Iterable>): this;
+  merge(...iterables: Array<Iterable<[key, value]>>): this;
   reduce(callbackfn: (memo: any, value: any, key: any, target: any) => any, initialValue?: any): any;
   some(callbackfn: (value: any, key: any, target: any) => boolean, thisArg?: any): boolean;
   update(key: any, callbackfn: (value: any, key: any, target: any) => any, thunk?: (key: any, target: any) => any): this;
 }
 
 class WeakSet {
-  addAll(...args: Array<mixed>): this;
+  addAll(...args: Array<object | nonRegisteredSymbol>): this;
   deleteAll(...args: Array<mixed>): boolean;
 }
 

@@ -1850,11 +1850,11 @@ Modules [`es.weak-map`](./packages/core-js/modules/es.weak-map.js), [`es.weak-ma
 ```ts
 class WeakMap {
   constructor(iterable?: Iterable<[object | nonRegisteredSymbol, value]>): WeakMap;
-  delete(key: object | symbol): boolean;
-  get(key: object | symbol): value | undefined;
+  delete(key: any): boolean;
+  get(key: any): value | undefined;
   getOrInsert(key: object | nonRegisteredSymbol, value: any): any;
   getOrInsertComputed(key: object | nonRegisteredSymbol, callbackfn: (key: any) => any): any;
-  has(key: object | symbol): boolean;
+  has(key: any): boolean;
   set(key: object | nonRegisteredSymbol, val: any): this;
 }
 ```
@@ -1900,8 +1900,8 @@ Modules [`es.weak-set`](./packages/core-js/modules/es.weak-set.js).
 class WeakSet {
   constructor(iterable?: Iterable<object | nonRegisteredSymbol>): WeakSet;
   add(key: object | nonRegisteredSymbol): this;
-  delete(key: object | symbol): boolean;
-  has(key: object | symbol): boolean;
+  delete(key: any): boolean;
+  has(key: any): boolean;
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
@@ -1924,7 +1924,7 @@ weakset.has(b);   // => false
 
 > [!WARNING]
 > - Weak-collections polyfill stores values as hidden properties of keys. It works correctly and does not leak in most cases. However, it is desirable to store a collection longer than its keys.
-> - Native symbols as `WeakMap` keys can't be properly polyfilled without memory leaks.
+> - Native symbols as `WeakMap` and `WeakSet` keys can't be properly polyfilled without memory leaks.
 
 #### ECMAScript: Explicit resource management[⬆](#index)
 > [!NOTE]
@@ -3423,14 +3423,14 @@ class Map {
   keyOf(searchElement: any): any;
   mapKeys(mapFn: (value: any, key: any, target: any) => any, thisArg?: any): Map;
   mapValues(mapFn: (value: any, key: any, target: any) => any, thisArg?: any): Map;
-  merge(...iterables: Array<Iterable>): this;
+  merge(...iterables: Array<Iterable<[key, value]>>): this;
   reduce(callbackfn: (memo: any, value: any, key: any, target: any) => any, initialValue?: any): any;
   some(callbackfn: (value: any, key: any, target: any) => boolean, thisArg?: any): boolean;
   update(key: any, callbackfn: (value: any, key: any, target: any) => any, thunk?: (key: any, target: any) => any): this;
 }
 
 class WeakSet {
-  addAll(...args: Array<mixed>): this;
+  addAll(...args: Array<object | nonRegisteredSymbol>): this;
   deleteAll(...args: Array<mixed>): boolean;
 }
 
@@ -3478,17 +3478,20 @@ class Set {
 
 class Map {
   static of(...args: Array<[key, value]>): Map;
-  static from(iterable: Iterable<mixed>, mapFn?: (value: any, index: number) => [key: any, value: any], thisArg?: any): Map;
+  static from(iterable: Iterable<[key, value]>): Map;
+  static from(iterable: Iterable<mixed>, mapFn: (value: any, index: number) => [key: any, value: any], thisArg?: any): Map;
 }
 
 class WeakSet {
-  static of(...args: Array<mixed>): WeakSet;
-  static from(iterable: Iterable<mixed>, mapFn?: (value: any, index: number) => Object, thisArg?: any): WeakSet;
+  static of(...args: Array<object | nonRegisteredSymbol>): WeakSet;
+  static from(iterable: Iterable<object | nonRegisteredSymbol>): WeakSet;
+  static from(iterable: Iterable<mixed>, mapFn: (value: any, index: number) => object | nonRegisteredSymbol, thisArg?: any): WeakSet;
 }
 
 class WeakMap {
-  static of(...args: Array<[key, value]>): WeakMap;
-  static from(iterable: Iterable<mixed>, mapFn?: (value: any, index: number) => [key: Object, value: any], thisArg?: any): WeakMap;
+  static of(...args: Array<[object | nonRegisteredSymbol, value]>): WeakMap;
+  static from(iterable: Iterable<[object | nonRegisteredSymbol, value]>): WeakMap;
+  static from(iterable: Iterable<mixed>, mapFn: (value: any, index: number) => [key: object | nonRegisteredSymbol, value: any], thisArg?: any): WeakMap;
 }
 ```
 [*CommonJS entry points:*](#commonjs-api)
@@ -3512,7 +3515,7 @@ Map.from([[1, 2], [3, 4]], ([key, value]) => [key ** 2, value ** 2]); // => Map 
 ##### [`compositeKey` and `compositeSymbol`](https://github.com/tc39/proposal-richer-keys/tree/master/compositeKey)[⬆](#index)
 Modules [`esnext.composite-key`](./packages/core-js/modules/esnext.composite-key.js) and [`esnext.composite-symbol`](./packages/core-js/modules/esnext.composite-symbol.js).
 ```ts
-function compositeKey(...args: Array<mixed>): object;
+function compositeKey(...args: Array<mixed>): object; // throws if no argument is an object
 function compositeSymbol(...args: Array<mixed>): symbol;
 ```
 [*CommonJS entry points:*](#commonjs-api)

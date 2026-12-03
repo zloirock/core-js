@@ -167,11 +167,11 @@ new Set([5, 4, 3, 2, 1]).isSupersetOf(new Set([1, 2, 3]));  // => true
 ```ts
 class WeakMap {
   constructor(iterable?: Iterable<[object | nonRegisteredSymbol, value]>): WeakMap;
-  delete(key: object | symbol): boolean;
-  get(key: object | symbol): value | undefined;
+  delete(key: any): boolean;
+  get(key: any): value | undefined;
   getOrInsert(key: object | nonRegisteredSymbol, value: any): any;
   getOrInsertComputed(key: object | nonRegisteredSymbol, callbackfn: (key: any) => any): any;
-  has(key: object | symbol): boolean;
+  has(key: any): boolean;
   set(key: object | nonRegisteredSymbol, val: any): this;
 }
 ```
@@ -222,8 +222,8 @@ person.getName(); // => 'Vasya'
 class WeakSet {
   constructor(iterable?: Iterable<object | nonRegisteredSymbol>): WeakSet;
   add(key: object | nonRegisteredSymbol): this;
-  delete(key: object | symbol): boolean;
-  has(key: object | symbol): boolean;
+  delete(key: any): boolean;
+  has(key: any): boolean;
 }
 ```
 
@@ -247,4 +247,4 @@ weakset.has(b);   // => false
 
 > [!WARNING]
 > - Weak-collections polyfill stores values as hidden properties of keys. It works correctly and does not leak in most cases. However, it is desirable to store a collection longer than its keys.
-> - Native symbols as `WeakMap` keys can't be properly polyfilled without memory leaks.
+> - Native symbols as `WeakMap` and `WeakSet` keys can't be properly polyfilled without memory leaks.

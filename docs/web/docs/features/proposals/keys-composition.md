@@ -6,7 +6,7 @@
 
 ## Built-ins signatures
 ```ts
-function compositeKey(...args: Array<mixed>): object;
+function compositeKey(...args: Array<mixed>): object; // throws if no argument is an object
 function compositeSymbol(...args: Array<mixed>): symbol;
 ```
 

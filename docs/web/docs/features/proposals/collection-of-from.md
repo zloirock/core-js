@@ -14,17 +14,20 @@ class Set {
 
 class Map {
   static of(...args: Array<[key, value]>): Map;
-  static from(iterable: Iterable<mixed>, mapFn?: (value: any, index: number) => [key: any, value: any], thisArg?: any): Map;
+  static from(iterable: Iterable<[key, value]>): Map;
+  static from(iterable: Iterable<mixed>, mapFn: (value: any, index: number) => [key: any, value: any], thisArg?: any): Map;
 }
 
 class WeakSet {
-  static of(...args: Array<mixed>): WeakSet;
-  static from(iterable: Iterable<mixed>, mapFn?: (value: any, index: number) => Object, thisArg?: any): WeakSet;
+  static of(...args: Array<object | nonRegisteredSymbol>): WeakSet;
+  static from(iterable: Iterable<object | nonRegisteredSymbol>): WeakSet;
+  static from(iterable: Iterable<mixed>, mapFn: (value: any, index: number) => object | nonRegisteredSymbol, thisArg?: any): WeakSet;
 }
 
 class WeakMap {
-  static of(...args: Array<[key, value]>): WeakMap;
-  static from(iterable: Iterable<mixed>, mapFn?: (value: any, index: number) => [key: Object, value: any], thisArg?: any): WeakMap;
+  static of(...args: Array<[object | nonRegisteredSymbol, value]>): WeakMap;
+  static from(iterable: Iterable<[object | nonRegisteredSymbol, value]>): WeakMap;
+  static from(iterable: Iterable<mixed>, mapFn: (value: any, index: number) => [key: object | nonRegisteredSymbol, value: any], thisArg?: any): WeakMap;
 }
 ```
 
