@@ -150,6 +150,11 @@ marker. For example, terminals pinned to release 41 can keep receiving HTML with
 `/polyfills/release-41.js` while other terminals use `/polyfills/release-42.js` or a later release.
 Keep the manifests for all active releases on every replica.
 
+The container starts each warm-up batch with the baselines already waiting. Each release can
+serve requests as soon as its own baseline is ready. Between batches the container warms the
+remaining bundles for one prepared release. Releases discovered during a batch or during bundle
+warm-up join the next batch.
+
 ### Retire a release
 
 Once the origin stops serving a release's HTML to all users, add an empty file named

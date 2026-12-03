@@ -9,6 +9,7 @@ async function observe(promise) {
 }
 
 export default function createLifecycle({ load, createService, log, retryManifestRead = false }) {
+  let prepared;
   let started;
   let state = 'started';
   let serveScript;
@@ -49,8 +50,9 @@ export default function createLifecycle({ load, createService, log, retryManifes
 
     let ready;
     let warmed;
+    const buckets = Promise.withResolvers();
     try {
-      ({ ready, warmed } = service.start());
+      ({ ready, warmed } = service.start({ beforeBuckets: () => buckets.promise }));
     } catch (error) {
       fail('baseline_build_failed', error);
       return;
@@ -68,7 +70,27 @@ export default function createLifecycle({ load, createService, log, retryManifes
 
     serveScript = (...args) => service.serveScript(...args);
     state = 'ready';
-    const outcome = await warmOutcome;
+    return { startBuckets: buckets.resolve, warmOutcome };
+  }
+
+  function prepareBaseline() {
+    prepared ??= (async () => {
+      const result = await prepare();
+      if (result === false) prepared = undefined;
+      return result;
+    })();
+    return prepared;
+  }
+
+  async function finish() {
+    const baseline = await prepareBaseline();
+    if (!baseline) {
+      if (baseline === false) started = undefined;
+      return baseline;
+    }
+
+    baseline.startBuckets();
+    const outcome = await baseline.warmOutcome;
     if ('error' in outcome) {
       fail('bundle_build_failed', outcome.error);
     } else if (outcome.result.failed.length) {
@@ -87,14 +109,8 @@ export default function createLifecycle({ load, createService, log, retryManifes
         ...errorCode === undefined ? {} : { errorCode },
       };
     },
-    start() {
-      started ??= (async () => {
-        const result = await prepare();
-        if (result === false) started = undefined;
-        return result;
-      })();
-      return started;
-    },
+    prepareBaseline,
+    start() { return started ??= finish(); },
     get serveScript() {
       return serveScript;
     },
