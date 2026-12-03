@@ -1,7 +1,7 @@
 // Some tests adopted from Test262 project and governed by the BSD license.
 // Copyright (c) 2012 Ecma International. All rights reserved.
 /* eslint-disable es/no-bigint -- testing */
-import { DESCRIPTORS, GLOBAL } from '../helpers/constants.js';
+import { DESCRIPTORS, FIREFOX_EMPTY_PROXY_ARRAYS, GLOBAL, RHINO } from '../helpers/constants.js';
 import stringify from 'core-js-pure/es/json/stringify';
 import Symbol from 'core-js-pure/es/symbol';
 import defineProperty from 'core-js-pure/es/object/define-property';
@@ -54,6 +54,25 @@ if (GLOBAL.JSON?.stringify) {
       valueOf: 3,
     }, [str1]), '{"toString":2}', 'replacer-array-string-object');
 
+    // only strings, numbers and their wrappers are taken as keys
+    assert.same(stringify({
+      null: 1,
+      true: 2,
+      false: 3,
+      '[object Object]': 4,
+      a: 5,
+    }, [null, true, false, new Boolean(true), {}, ['a']]), '{}', 'replacer-array-wrong-type-1');
+    assert.same(stringify({ a: 1, 'Symbol(a)': 2 }, [
+      Symbol('a'),
+      {
+        toString() { throw new EvalError('should not be called'); },
+        valueOf() { throw new EvalError('should not be called'); },
+      },
+    ]), '{}', 'replacer-array-wrong-type-2');
+    if (typeof BigInt == 'function') {
+      assert.same(stringify({ 1: 1 }, [BigInt(1)]), '{}', 'replacer-array-wrong-type-3');
+    }
+
     assert.same(stringify({ undefined: 1 }, [undefined]), '{}', 'replacer-array-undefined-1');
     // eslint-disable-next-line no-sparse-arrays -- testing
     assert.same(stringify({ key: 1, undefined: 2 }, [,,,]), '{}', 'replacer-array-undefined-2');
@@ -103,6 +122,23 @@ if (GLOBAL.JSON?.stringify) {
       // eslint-disable-next-line es/no-proxy -- testing
       const lyingLength = new Proxy(['a', 'b', 'c'], { get: (target, key) => key === 'length' ? 2.5 : target[key] });
       assert.same(stringify({ a: 1, b: 2, c: 3 }, lyingLength), '{"a":1,"b":2}', 'replacer-array-length');
+      // an array proxy could be revoked by `toJSON` of its element, the elements after it are not readable
+      // Rhino serializes array proxies as objects
+      if (!FIREFOX_EMPTY_PROXY_ARRAYS && !RHINO) {
+        const revokedByElement = (...rest) => {
+          // eslint-disable-next-line es/no-proxy -- testing
+          const { proxy, revoke } = Proxy.revocable([{
+            toJSON() {
+              revoke();
+              return 1;
+            },
+          }, ...rest], {});
+          return proxy;
+        };
+        assert.same(stringify(revokedByElement(), ['a']), '[1]', 'replacer-array-revoked-proxy-1');
+        assert.same(stringify({ a: revokedByElement() }, ['a']), '{"a":[1]}', 'replacer-array-revoked-proxy-2');
+        assert.throws(() => stringify(revokedByElement(2), ['a']), TypeError, 'replacer-array-revoked-proxy-3');
+      }
     }
 
     // `JSON.parse` is used since a computed key could be compiled to an assignment triggering the setter

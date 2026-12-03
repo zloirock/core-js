@@ -188,8 +188,6 @@ if ($stringify) $({ target: 'JSON', stat: true, arity: 3, forced: WRONG_SYMBOLS_
     var keyPrefix = propertyList && getKeyPrefix(propertyList);
     var rawStrings = [];
     var openObjects = [];
-    var parentOrdered = [];
-    var currentOrdered;
     var marked = false;
     var root = true;
     var rootValue;
@@ -208,21 +206,21 @@ if ($stringify) $({ target: 'JSON', stat: true, arity: 3, forced: WRONG_SYMBOLS_
     var json = stringifyWithProperSymbolsConversion(text, function (key, value) {
       // some old implementations (like WebKit) could pass numbers as keys
       key = $String(key);
-      var isRoot = root;
-      root = false;
 
       if (propertyList) {
         if (key === END_MARK) {
           pop(openObjects);
-          currentOrdered = pop(parentOrdered);
           return;
         }
-        // the innermost reordered object already contains only keys of the property list and arrays are not
-        // affected by it, the rest of objects (like ones mistaken for boxed primitives) are filtered here
-        if (!isRoot && this !== currentOrdered && !isArray(this) && !includes(propertyList, key)) return;
+        // only host objects with an unusual `typeof` could be serialized as objects without reordering,
+        // like `document.all` in IE11
+        if (typeof this != 'object' && !includes(propertyList, key)) return;
       } else if (replacerFunction) value = call(replacerFunction, this, key, value);
 
-      if (isRoot) rootValue = value;
+      if (root) {
+        root = false;
+        rootValue = value;
+      }
 
       if (isRawJSON(value)) {
         if (NATIVE_RAW_JSON) return value;
@@ -235,8 +233,6 @@ if ($stringify) $({ target: 'JSON', stat: true, arity: 3, forced: WRONG_SYMBOLS_
         if (includes(openObjects, value)) throw new $TypeError('Converting circular structure to JSON');
         var ordered = createOrderedObject(value, propertyList, keyPrefix);
         push(openObjects, value);
-        push(parentOrdered, currentOrdered);
-        currentOrdered = ordered;
         if (keyPrefix) marked = true;
         return ordered;
       }

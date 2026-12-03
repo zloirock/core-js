@@ -36,6 +36,9 @@ export const FIREFOX_SPLIT_OWN_KEYS = FIREFOX_VERSION >= 33 && FIREFOX_VERSION <
 // Firefox < 44 does not sort sparse array indices before string keys in `Object.getOwnPropertyNames`.
 // https://bugzilla.mozilla.org/show_bug.cgi?id=1175111
 export const FIREFOX_UNORDERED_INDICES = FIREFOX_VERSION > 0 && FIREFOX_VERSION < 44;
+// Firefox < 40 serializes proxies of arrays as empty arrays.
+// https://bugzilla.mozilla.org/show_bug.cgi?id=895223
+export const FIREFOX_EMPTY_PROXY_ARRAYS = FIREFOX_VERSION > 0 && FIREFOX_VERSION < 40;
 
 // Safari 10-14.0 / iOS 10-14.4 move proxy symbol keys after string keys.
 // https://bugs.webkit.org/show_bug.cgi?id=216227
