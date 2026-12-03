@@ -35,7 +35,7 @@ const versions: string = service.config.versions.coreJS;
 const builderVersion: string = service.config.versions.builder;
 
 async function run(): Promise<void> {
-  const { ready, warmed } = service.start();
+  const { ready, warmed } = service.start({ beforeBuckets: () => Promise.resolve() });
   await ready;
   const { built, failed } = await warmed;
   const bytes = await service.bundles.get(id, 'identity');

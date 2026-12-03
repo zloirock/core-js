@@ -138,8 +138,10 @@ interface Service {
   serveScript(request: { headers: Record<string, string | string[] | undefined> },
     response: unknown): Promise<void>;
   /** starts the warm-up, idempotently. `ready` is the baseline, which requests wait for; `warmed`
-   *  is the rest of the plan, which they do not - a miss goes to the baseline */
-  start(): { ready: Promise<boolean>, warmed: Promise<{ built: string[], failed: string[] }> };
+   *  is the rest of the plan, which they do not - a miss goes to the baseline.
+   *  The first call may defer the remaining bundles with a hook invoked after baseline readiness. */
+  start(options?: { beforeBuckets?: () => void | PromiseLike<void> }):
+    { ready: Promise<boolean>, warmed: Promise<{ built: string[], failed: string[] }> };
 }
 
 declare function createService(options: Options): Service;

@@ -7,6 +7,8 @@ const POLL_INTERVAL = 1000;
 
 export default function createReleases({ directory, retentionSeconds, createLifecycle, log, now = Date.now }) {
   const entries = new Map();
+  const pending = { baseline: new Map(), buckets: new Map() };
+  const deferredReads = new Set();
   let knownFiles = new Set();
   let unconfirmedRetirements = new Map();
   let unreadable = null;
@@ -23,18 +25,55 @@ export default function createReleases({ directory, retentionSeconds, createLife
     return !expired(Math.min(retiredAt, unconfirmedRetirements.get(release) ?? Infinity));
   }
 
+  function canWarm(release, entry) {
+    return !unreadable.has(release) && withinRetention(release, entry.retiredAt);
+  }
+
+  function takePreparedRelease(buckets) {
+    // An exhausted Map iterator would miss entries appended by the next batch.
+    while (pending.buckets.size) {
+      const [release, entry] = buckets.next().value;
+      pending.buckets.delete(release);
+      if (canWarm(release, entry)) return entry;
+    }
+  }
+
   async function warm() {
     if (warming) return;
     warming = true;
+    const buckets = pending.buckets.entries();
     try {
-      // A service already uses its share of the CPU to warm its buckets.
-      for (const [release, entry] of entries) {
+      // Finish the baselines waiting at the start of each batch before starting another
+      // release's buckets. New arrivals cannot keep an existing batch open indefinitely.
+      while (pending.baseline.size || pending.buckets.size) {
+        const baselineBatch = [...pending.baseline];
+        for (const [release, entry] of baselineBatch) {
+          if (stopped || unreadable === null) return;
+          if (pending.baseline.get(release) !== entry) continue;
+          pending.baseline.delete(release);
+          if (!canWarm(release, entry)) continue;
+          entry.phase = 'running';
+          const prepared = await entry.lifecycle.prepareBaseline();
+          if (entries.get(release) !== entry) continue;
+          if (prepared === false) {
+            entry.phase = 'retry';
+            deferredReads.add(entry);
+          } else if (prepared) {
+            entry.phase = 'buckets';
+            pending.buckets.set(release, entry);
+          } else entry.phase = 'done';
+        }
         if (stopped || unreadable === null) break;
-        if (entry.started || unreadable.has(release) || !withinRetention(release, entry.retiredAt)) continue;
-        // A failed manifest read can be retried after the next scan.
-        entry.started = await entry.lifecycle.start() !== false;
+        const entry = takePreparedRelease(buckets);
+        deferredReads.clear();
+        if (entry) {
+          entry.phase = 'running';
+          await entry.lifecycle.start();
+          entry.phase = 'done';
+        }
       }
     } finally {
+      deferredReads.clear();
       warming = false;
     }
   }
@@ -43,6 +82,28 @@ export default function createReleases({ directory, retentionSeconds, createLife
     if (stopped || state === 'error') return;
     state = 'error';
     report(() => log('releases_unavailable', error), 'service container releases_unavailable', error);
+  }
+
+  function updateEntries(manifests, retired) {
+    for (const [release, entry] of entries) {
+      entry.retiredAt = Math.min(entry.retiredAt, retired.get(release) ?? Infinity);
+      // The next scan can append a retry behind the baselines already waiting.
+      const phase = entry.phase === 'retry' && !deferredReads.has(entry) ? 'baseline' : entry.phase;
+      const queue = pending[phase];
+      if (!manifests.has(release) || expired(entry.retiredAt)) {
+        entries.delete(release);
+        deferredReads.delete(entry);
+        queue?.delete(release);
+      } else if (queue && !unreadable.has(release)) queue.set(release, entry);
+    }
+    for (const [release, path] of manifests) {
+      const retiredAt = retired.get(release) ?? Infinity;
+      if (!unreadable.has(release) && !entries.has(release) && withinRetention(release, retiredAt)) {
+        const entry = { retiredAt, phase: 'baseline', lifecycle: createLifecycle(path, release) };
+        entries.set(release, entry);
+        pending.baseline.set(release, entry);
+      }
+    }
   }
 
   async function refresh() {
@@ -96,16 +157,7 @@ export default function createReleases({ directory, retentionSeconds, createLife
     unconfirmedRetirements = nextUnconfirmedRetirements;
     unreadable = nextUnreadable;
 
-    for (const [release, entry] of entries) {
-      entry.retiredAt = Math.min(entry.retiredAt, retired.get(release) ?? Infinity);
-      if (!manifests.has(release) || expired(entry.retiredAt)) entries.delete(release);
-    }
-    for (const [release, path] of manifests) {
-      const retiredAt = retired.get(release) ?? Infinity;
-      if (!unreadable.has(release) && !entries.has(release) && withinRetention(release, retiredAt)) {
-        entries.set(release, { retiredAt, started: false, lifecycle: createLifecycle(path, release) });
-      }
-    }
+    updateEntries(manifests, retired);
     if (failure) failScan(failure);
     else state = 'ready';
     warm();

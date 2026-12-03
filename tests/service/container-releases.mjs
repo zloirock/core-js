@@ -5,8 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mock } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
+import createService from '@core-js/service';
+import fastify from 'fastify';
 import createLifecycle from '../../packages/core-js-service-container/lifecycle.js';
+import { loadManifest } from '../../packages/core-js-service-container/manifest.js';
 import createReleases from '../../packages/core-js-service-container/releases.js';
+import createServer from '../../packages/core-js-service-container/server.js';
 
 const EMPTY_MANIFEST = JSON.stringify({ modules: [] });
 
@@ -20,7 +24,7 @@ const registry = createReleases({
   retentionSeconds: 60,
   now: () => now,
   createLifecycle(path, release) {
-    return { start() { started.push(release); } };
+    return { prepareBaseline: () => true, start() { started.push(release); } };
   },
   log(code, error) { incidents.push([code, error]); },
 });
@@ -30,7 +34,306 @@ async function until(check) {
   while (!check()) await setTimeout(20, undefined, { signal });
 }
 
+async function checkBaselinePriority(path) {
+  const manifests = JSON.stringify({ modules: ['es.array.at', 'es.object.group-by'] });
+  const pauses = [Promise.withResolvers(), Promise.withResolvers()];
+  const warmingBuckets = [];
+  const failures = [];
+  const catalog = createReleases({
+    directory: path,
+    retentionSeconds: 60,
+    createLifecycle(manifest, release) {
+      return createLifecycle({
+        load: () => loadManifest(manifest),
+        createService(scope) {
+          const service = createService({ scope, route: '/', delivery: 'fixed', targets: ['chrome 92', 'ie 11'] });
+          const { has } = service.bundles;
+          service.bundles.has = async id => {
+            if (id !== service.plan.baseline.bundleId && !warmingBuckets.includes(release)) {
+              warmingBuckets.push(release);
+              await pauses[warmingBuckets.length - 1]?.promise;
+            }
+            return has(id);
+          };
+          return service;
+        },
+        log: (...args) => failures.push(args),
+      });
+    },
+    log: (...args) => failures.push(args),
+  });
+  const app = createServer({ fastify: fastify({ logger: false }), releases: catalog });
+  try {
+    await mkdir(path);
+    await writeFile(join(path, 'first.json'), manifests);
+    await writeFile(join(path, 'second.json'), manifests);
+    await catalog.start();
+    await until(() => warmingBuckets.length > 0);
+    for (const release of ['first', 'second']) {
+      deepStrictEqual(catalog.get(release).status(), { state: 'ready', baselineReady: true, fullyWarmed: false },
+        `container-releases-5 #1: ${ release } has a baseline before the first full warm-up completes`);
+      strictEqual((await app.inject({ url: `/polyfills/${ release }.js` })).statusCode, 200,
+        `container-releases-5 #2: ${ release } serves its baseline`);
+    }
+
+    await writeFile(join(path, 'third.json'), manifests);
+    await until(() => catalog.get('third'));
+    strictEqual(warmingBuckets.length, 1, 'container-releases-5 #3: only one release warms buckets at a time');
+    pauses[0].resolve();
+    await until(() => warmingBuckets.length > 1);
+    deepStrictEqual(warmingBuckets.slice(0, 2).toSorted(), ['first', 'second'],
+      'container-releases-5 #13: both earlier releases warm their buckets before the new arrival');
+    strictEqual(catalog.get('third').status().baselineReady, true,
+      'container-releases-5 #4: a new baseline takes priority over the next full warm-up');
+    pauses[1].resolve();
+    await until(() => ['first', 'second', 'third'].every(release => catalog.get(release).status().fullyWarmed));
+    strictEqual(warmingBuckets.length, 3, 'container-releases-5 #5: every release completes full warm-up');
+    deepStrictEqual(failures, [], 'container-releases-5 #6: prioritizing baselines does not fail warm-up');
+  } finally {
+    catalog.stop();
+    for (const pause of pauses) pause.resolve();
+    await app.close();
+  }
+}
+
+async function checkBaselineRetries(path) {
+  const reads = [];
+  const failures = [Promise.withResolvers(), Promise.withResolvers()];
+  const retry = Promise.withResolvers();
+  const catalog = createReleases({
+    directory: path,
+    retentionSeconds: 60,
+    createLifecycle(manifest, release) {
+      return createLifecycle({
+        retryManifestRead: true,
+        async load() {
+          const attempt = reads.length;
+          reads.push(release);
+          if (release === 'healthy' || release === 'scan') return loadManifest(manifest);
+          await (failures[attempt] ?? retry).promise;
+          throw Object.assign(new Error('manifest read timed out'), { code: 'EIO', syscall: 'read' });
+        },
+        createService: () => ({
+          start: () => ({ ready: Promise.resolve(), warmed: Promise.resolve({ failed: [] }) }),
+        }),
+        log() { /* expected manifest read errors */ },
+      });
+    },
+    log() { /* no directory failures expected */ },
+  });
+  try {
+    await mkdir(path);
+    await writeFile(join(path, 'first.json'), EMPTY_MANIFEST);
+    await writeFile(join(path, 'second.json'), EMPTY_MANIFEST);
+    await catalog.start();
+    await until(() => reads.length === 1);
+    await writeFile(join(path, 'healthy.json'), EMPTY_MANIFEST);
+    await until(() => catalog.get('healthy'));
+    failures[0].resolve();
+    await until(() => reads.length === 2);
+    await writeFile(join(path, 'scan.json'), EMPTY_MANIFEST);
+    await until(() => catalog.get('scan'));
+    failures[1].resolve();
+    await until(() => reads.length >= 3);
+    strictEqual(reads[2], 'healthy', 'container-releases-5 #7: a new scan cannot move failed reads ahead of pending baselines');
+    await until(() => catalog.get('healthy').status().fullyWarmed);
+  } finally {
+    catalog.stop();
+    for (const failure of failures) failure.resolve();
+    retry.resolve();
+  }
+}
+
+async function checkBaselineRecovery(path) {
+  const active = Promise.withResolvers();
+  const later = Promise.withResolvers();
+  const buckets = [];
+  let reads = 0;
+  const catalog = createReleases({
+    directory: path,
+    retentionSeconds: 60,
+    createLifecycle(manifest, release) {
+      return createLifecycle({
+        retryManifestRead: true,
+        load() {
+          if (release === 'recovering' && ++reads === 1) {
+            throw Object.assign(new Error('manifest temporarily unreadable'), { code: 'EIO', syscall: 'read' });
+          }
+          return loadManifest(manifest);
+        },
+        createService: () => ({
+          start({ beforeBuckets }) {
+            const warmed = (async () => {
+              await beforeBuckets();
+              buckets.push(release);
+              if (release === 'active') await active.promise;
+              else if (release === 'later') await later.promise;
+              return { failed: [] };
+            })();
+            return { ready: Promise.resolve(), warmed };
+          },
+        }),
+        log() { /* expected manifest read error */ },
+      });
+    },
+    log() { /* no directory failures expected */ },
+  });
+  try {
+    await mkdir(path);
+    await writeFile(join(path, 'recovering.json'), EMPTY_MANIFEST);
+    await writeFile(join(path, 'active.json'), EMPTY_MANIFEST);
+    await catalog.start();
+    await until(() => buckets.includes('active'));
+    await writeFile(join(path, 'later.json'), EMPTY_MANIFEST);
+    await until(() => catalog.get('later'));
+    active.resolve();
+    await until(() => buckets.includes('later'));
+    strictEqual(catalog.get('recovering').status().baselineReady, true,
+      'container-releases-5 #8: a recovered manifest can serve while more releases warm up');
+    strictEqual(reads, 2, 'container-releases-5 #9: the recovered manifest was read once more');
+  } finally {
+    catalog.stop();
+    active.resolve();
+    later.resolve();
+  }
+}
+
+async function checkBaselineBatch(path) {
+  const first = Promise.withResolvers();
+  const second = Promise.withResolvers();
+  const order = [];
+  const catalog = createReleases({
+    directory: path,
+    retentionSeconds: 60,
+    createLifecycle(manifest, release) {
+      return {
+        async prepareBaseline() {
+          order.push(`baseline:${ release }`);
+          await (release === 'first' ? first : second).promise;
+          return true;
+        },
+        start() { order.push(`buckets:${ release }`); },
+      };
+    },
+    log() { /* no directory failures expected */ },
+  });
+  try {
+    await mkdir(path);
+    await writeFile(join(path, 'first.json'), EMPTY_MANIFEST);
+    await catalog.start();
+    await until(() => order.length === 1);
+    await writeFile(join(path, 'second.json'), EMPTY_MANIFEST);
+    await until(() => catalog.get('second'));
+    first.resolve();
+    await until(() => order.length >= 2);
+    strictEqual(order[1], 'buckets:first', 'container-releases-5 #10: a new arrival cannot extend the current batch');
+    second.resolve();
+    await until(() => order.length >= 4);
+    deepStrictEqual(order.slice(2), ['baseline:second', 'buckets:second'],
+      'container-releases-5 #11: an arrival during baseline preparation goes in the next batch');
+  } finally {
+    catalog.stop();
+    first.resolve();
+    second.resolve();
+  }
+}
+
+async function checkRecoveryWithoutBuckets(path) {
+  const firstRead = Promise.withResolvers();
+  const blockedRead = Promise.withResolvers();
+  const reads = [];
+  let attempts = 0;
+  const catalog = createReleases({
+    directory: path,
+    retentionSeconds: 60,
+    createLifecycle(manifest, release) {
+      return {
+        async prepareBaseline() {
+          reads.push(release);
+          if (release === 'recovering' && ++attempts === 1) {
+            await firstRead.promise;
+            return false;
+          }
+          if (release === 'blocked') {
+            await blockedRead.promise;
+            return false;
+          }
+          return true;
+        },
+        start() { /* successful baselines can finish */ },
+      };
+    },
+    log() { /* no directory failures expected */ },
+  });
+  try {
+    await mkdir(path);
+    await writeFile(join(path, 'recovering.json'), EMPTY_MANIFEST);
+    await catalog.start();
+    await until(() => reads.length === 1);
+    await writeFile(join(path, 'blocked.json'), EMPTY_MANIFEST);
+    await until(() => catalog.get('blocked'));
+    firstRead.resolve();
+    await until(() => reads.length === 2);
+    await writeFile(join(path, 'later.json'), EMPTY_MANIFEST);
+    await until(() => catalog.get('later'));
+    blockedRead.resolve();
+    await until(() => reads.length >= 3);
+    strictEqual(reads[2], 'recovering', 'container-releases-5 #12: retry even when no release has buckets ready');
+  } finally {
+    catalog.stop();
+    firstRead.resolve();
+    blockedRead.resolve();
+  }
+}
+
+async function checkExpiredBucketTurn(path) {
+  const batch = Promise.withResolvers();
+  const order = [];
+  let clock = 100000;
+  const catalog = createReleases({
+    directory: path,
+    retentionSeconds: 60,
+    now: () => clock,
+    createLifecycle(manifest, release) {
+      return {
+        async prepareBaseline() {
+          order.push(['baseline', release]);
+          if (order.length === 2) await batch.promise;
+          return true;
+        },
+        start() { order.push(['buckets', release]); },
+      };
+    },
+    log() { /* no directory failures expected */ },
+  });
+  try {
+    await mkdir(path);
+    await writeFile(join(path, 'first.json'), EMPTY_MANIFEST);
+    await writeFile(join(path, 'second.json'), EMPTY_MANIFEST);
+    await catalog.start();
+    await until(() => order.length === 2);
+    const [[, retiring], [, available]] = order;
+    await writeFile(join(path, `${ retiring }.retired.100`), '');
+    await writeFile(join(path, 'later.json'), EMPTY_MANIFEST);
+    await until(() => catalog.get('later'));
+    clock = 160000;
+    batch.resolve();
+    await until(() => order.length >= 5);
+    deepStrictEqual(order.slice(2), [['buckets', available], ['baseline', 'later'], ['buckets', 'later']],
+      'container-releases-5 #14: an expired release leaves the turn to the next prepared release');
+  } finally {
+    catalog.stop();
+    batch.resolve();
+  }
+}
+
 try {
+  await checkBaselinePriority(join(directory, 'priority'));
+  await checkBaselineRetries(join(directory, 'priority-retries'));
+  await checkBaselineRecovery(join(directory, 'priority-recovery'));
+  await checkBaselineBatch(join(directory, 'priority-batch'));
+  await checkRecoveryWithoutBuckets(join(directory, 'priority-no-buckets'));
+  await checkExpiredBucketTurn(join(directory, 'priority-expired'));
   await mkdir(releases);
   await mkdir(join(releases, 'current.retired.0'));
   await mkdir(join(releases, 'directory.json'));
@@ -111,14 +414,18 @@ try {
     const target = join(queue, 'queued.target');
     const hidden = join(queue, 'queued.hidden');
     const warmed = Promise.withResolvers();
-    const starts = [];
+    const stages = [];
     const queued = createReleases({
       directory: queue,
       retentionSeconds: 60,
       createLifecycle(path, release) {
         return {
+          prepareBaseline() {
+            stages.push(`baseline:${ release }`);
+            return true;
+          },
           start() {
-            starts.push(release);
+            stages.push(`buckets:${ release }`);
             if (release === 'warming') return warmed.promise;
           },
         };
@@ -133,13 +440,16 @@ try {
       await symlink('queued.target', join(queue, 'queued.json'));
       await until(() => queued.get('queued'));
       await rename(target, hidden);
-      await until(() => queued.status().state === 'error');
+      await writeFile(join(queue, 'healthy.json'), EMPTY_MANIFEST);
+      await until(() => queued.status().state === 'error' && queued.get('healthy'));
       warmed.resolve();
-      await warmed.promise;
-      deepStrictEqual(starts, ['warming'], 'container-releases-2 #22: defer warm-up while a target is missing');
+      await until(() => stages.includes('buckets:healthy'));
+      const accessible = ['baseline:warming', 'buckets:warming', 'baseline:healthy', 'buckets:healthy'];
+      deepStrictEqual(stages, accessible, 'container-releases-2 #22: defer both stages while a target is missing');
       await rename(hidden, target);
-      await until(() => starts.includes('queued'));
-      deepStrictEqual(starts, ['warming', 'queued'], 'container-releases-2 #23: resume warm-up when the target returns');
+      await until(() => stages.includes('buckets:queued'));
+      deepStrictEqual(stages, [...accessible, 'baseline:queued', 'buckets:queued'],
+        'container-releases-2 #23: run both stages once when the target returns');
     } finally {
       queued.stop();
       warmed.resolve();
@@ -158,7 +468,7 @@ try {
       directory: restart,
       retentionSeconds: 60,
       now: () => clock,
-      createLifecycle() { return { start() { /* no warm-up needed */ } }; },
+      createLifecycle() { return { prepareBaseline() { /* no warm-up needed */ } }; },
       log() { /* expected target errors */ },
     };
     const previous = createReleases(options);

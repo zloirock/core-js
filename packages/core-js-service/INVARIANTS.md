@@ -99,6 +99,13 @@ does: a summary of the code is already in the code.
 - **container-releases-4** - each release uses the same browser selection, representation and
   revalidation contract as the fixed URL. A validator for different bytes must get a fresh body,
   even when a release replaces one module with another
+- **container-releases-5** - prepare the waiting baselines as a batch before starting another
+  release's remaining bundles. Each baseline can serve its own release immediately. Serial warm-up
+  keeps the CPU budget of one release at a time. New arrivals wait for the next batch. Between
+  batches the first eligible release in the prepared queue gets a turn, even if an earlier one
+  has expired or become unreadable. A later scan queues a retryable manifest read behind the
+  baselines already waiting once a batch has given a prepared release its turn or finishes
+  with no prepared release
 
 ## Across the layers
 

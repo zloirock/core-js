@@ -16,8 +16,9 @@ import createScriptTag from './internals/ui/script-tag.js';
 import createServe, { createServeScript } from './internals/ui/serve.js';
 import { SCRIPT_NAME } from './config.js';
 
-async function warmAndPrune(ready, warm, bundles) {
+async function warmAndPrune(ready, warm, bundles, beforeBuckets) {
   await ready;
+  if (beforeBuckets) await beforeBuckets();
 
   const warmed = await warm.buckets();
 
@@ -106,10 +107,10 @@ export default function createService({ warn: warnSink, ...options } = {}) {
 
     // started by whoever installs the service, and idempotently: `ready` is the baseline, which
     // requests wait for, and `warmed` is the rest of the plan, which nothing waits for
-    start() {
+    start({ beforeBuckets } = {}) {
       if (started === null) {
         const ready = startBaseline();
-        const warmed = warmAndPrune(ready, warm, bundles);
+        const warmed = warmAndPrune(ready, warm, bundles, beforeBuckets);
 
         markHandled(ready);
         markHandled(warmed);
