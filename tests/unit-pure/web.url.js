@@ -1757,7 +1757,7 @@ if (BUN || DENO_VERSION >= 101 || nodeFS) QUnit.test('URL in the APIs of the run
   // eslint-disable-next-line node/no-sync -- a synchronous API keeps the test synchronous
   const size = file => DENO ? GLOBAL.Deno.statSync(file).size : BUN ? GLOBAL.Bun.file(file).size : nodeFS.statSync(file).size;
   const expected = size(path);
-  const pathname = `${ path[0] === '/' ? '' : '/' }${ encodeURI(path.split('\\').join('/')) }`;
+  const pathname = encodeURI(path[0] === '/' ? path : `/${ path.split('\\').join('/') }`).replace(/[#?]/g, encodeURIComponent);
 
   let url = new URL(`file://${ pathname }`);
   assert.same(size(url), expected, 'a new instance');
