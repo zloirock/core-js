@@ -181,7 +181,39 @@ async function checkHostOverrides() {
   }
 }
 
+// A feature test first loaded by the reader can replace a method installed by the writer.
+async function checkGlobalStaticWriteOrder() {
+  const options = { method: 'usage-global', version: '4.0', targets: { ie: 11 } };
+  const writer = `import { useIterator } from './flag.mjs';
+    const box = { ctor: Array };
+    if (useIterator) box.ctor = Iterator;
+    (box.ctor as any).from = () => [71];
+    Object.groupBy = () => ({ custom: 83 });`;
+  const reader = 'export const result = [Array.from([2])[0], [...Iterator.from([3])][0], Object.groupBy([1], String).custom];';
+  for (const host of ['babel', 'unplugin']) {
+    for (const [name, source] of [['writer', writer], ['reader', reader]]) {
+      const filename = path.join(DIR, name === 'writer' ? 'writer.ts' : 'reader.mjs');
+      const code = host === 'babel' ? (await transformAsync(source, {
+        configFile: false,
+        babelrc: false,
+        filename,
+        parserOpts: { plugins: ['typescript'] },
+        plugins: [[babelPlugin, options]],
+      })).code : createUnplugin(options).transform(source, filename)?.code ?? source;
+      await fs.writeFile(path.join(DIR, `${ name }.mjs`), name === 'writer' ? await eraseTypes(code, filename) : code);
+    }
+    for (const useIterator of [false, true]) {
+      await fs.writeFile(path.join(DIR, 'flag.mjs'), `export const useIterator = ${ useIterator };`);
+      for (const strip of [false, true]) {
+        const key = await execute('import "./writer.mjs"; import { result } from "./reader.mjs";', true, strip);
+        check(`global static patch before reader/${ host }/${ useIterator }/${ strip }`, key, useIterator ? 'OK|[2,71,83]|[]' : 'OK|[71,3,83]|[]');
+      }
+    }
+  }
+}
+
 try {
+  await checkGlobalStaticWriteOrder();
   await checkFormats();
   await checkHostOverrides();
   // A bare Script's var is also a global slot. Changing it while evaluating the key

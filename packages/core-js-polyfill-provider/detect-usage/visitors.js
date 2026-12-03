@@ -4,6 +4,7 @@
 // handlers here, so the emission decisions stay single-sourced. spans several sibling modules'
 // domains (members, destructure, globals, annotations) on purpose: homing it in any one of them
 // would add a cross-import between siblings, and the emitters are its only consumers
+import knownBuiltInReturnTypes from '@core-js/compat/known-built-in-return-types' with { type: 'json' };
 import {
   annotationNameIsGlobal,
   checkTypeAnnotations,
@@ -11,7 +12,7 @@ import {
   walkTypeAnnotationGlobals,
 } from './annotations.js';
 import { isKnownGlobalName, isSourcedSymbolIteratorMeta } from './globals.js';
-import { hasMemberDefinitionKey } from '../index.js';
+import { hasMemberDefinitionKey, hasOwnStaticDefinition, hasStaticDefinitionKey } from '../index.js';
 import {
   aliasWriteCtorNames,
   classifyDestructureLeafHost,
@@ -19,21 +20,24 @@ import {
   decidedSelection,
   defaultDroppedAsDead,
   destructurePatternHostPath,
+  importedStaticReadMeta,
   prepareDestructureUnion,
   resolveNestedReceiverNode,
   staticContainerReceiverName,
 } from './destructure.js';
 import { agreeingTernaryArm, resolveObjectName } from './resolve.js';
-import { handleBinaryIn, handleMemberExpressionNode, readsOwnIterator, tagSymbolSourcedMeta } from './members.js';
+import { buildMemberMeta, handleBinaryIn, handleMemberExpressionNode, readsOwnIterator, tagSymbolSourcedMeta } from './members.js';
 import {
   assignmentValueDiscarded,
   bindingPolyfillHint,
   canonQuestionScope,
+  CENSUS_KEY_NAMES,
   destructureReceiverNode,
   hasObjectRestAncestor,
   ownRelocatedHeadElement,
   hasRestSiblingExcept,
   isExportSpecifierLocal,
+  isMemberWriteHost,
   isRenderedMethodCallMember,
   isTypeAnnotationNodeType,
   isUndefinedNode,
@@ -42,7 +46,9 @@ import {
   patternSlotTarget,
   PRIMITIVE_LITERAL_TYPES,
   SKIPPABLE_WRAPPER_TYPES,
+  rootProgramOf,
   sourceCensusFact,
+  staticMemberKeyName,
   thisBindingOwner,
   typeDeclarationUnreferencedInFile,
   unwrapParens,
@@ -127,6 +133,32 @@ export function createUsageHandlerCore({
     if (!handledObjects.has(path.node)) return false;
     if (keptProxyHops?.has(path.node)) onSuppressedProxyHop?.(path);
     return true;
+  }
+
+  // Run a global static's feature test before the source installs its replacement.
+  // A later module may be the first reader. An instance or an unknown owner owes no import here.
+  function emitMemberWrite(path) {
+    if (method !== 'usage-global') return;
+    const { node } = path;
+    const key = staticMemberKeyName(node);
+    // Skip indexed stores unless their computed key can name a polyfilled static.
+    const knownKey = key !== null ? hasStaticDefinitionKey(key) : node.computed
+      && CENSUS_KEY_NAMES.get(rootProgramOf(path))?.(node.property, false, { knownArms: true })?.some(hasStaticDefinitionKey);
+    if (!knownKey || !isMemberWriteHost(path) || adapter.isOptedOut?.(node.object, true)) return;
+    const { scope } = path;
+    const meta = withCanonQuestion(() => importedStaticReadMeta({
+      node: node.object,
+      scope,
+      adapter,
+      path,
+      meta: buildMemberMeta({ node, scope, adapter, path, resolveStaticKey, proxySegments }),
+    }));
+    if (!meta) return;
+    // Installing a read-only constant here would make the source assignment throw.
+    for (const candidate of [meta, ...meta.extraCandidates ?? []]) {
+      if (candidate.placement === 'static' && hasOwnStaticDefinition(candidate.object, candidate.key)
+        && !Object.hasOwn(knownBuiltInReturnTypes.staticProperties[candidate.object] ?? {}, candidate.key)) onUsage(candidate, path);
+    }
   }
 
   function emitMemberUsage(path) {
@@ -396,6 +428,7 @@ export function createUsageHandlerCore({
     mayEmitGlobalUsage,
     emitGlobalUsage: dropsHeldLevel(emitGlobalUsage),
     memberAlreadyHandled: dropsHeldLevel(memberAlreadyHandled),
+    emitMemberWrite,
     emitMemberUsage: dropsHeldLevel(emitMemberUsage),
     emitBinaryInUsage: dropsHeldLevel(emitBinaryInUsage),
     emitDestructurePropUsage: dropsHeldLevel(emitDestructurePropUsage),

@@ -674,6 +674,13 @@ for (const [label, source, expected] of [
   const keys = CENSUS_KEY_NAMES.get(program.node)(member.node);
   check(name, keys?.join(',') ?? null, expected);
 });
+runBoth('literal slot as a computed key', "['from'][0];", (adapter, program, name) => {
+  collectFileCensus(program.node, [escapedCtorReferencesReducer()]);
+  const { node } = adapter.pickPath(program, 'MemberExpression');
+  const keyNames = CENSUS_KEY_NAMES.get(program.node);
+  check(`${ name }/candidate`, keyNames(node)?.join(','), 'from');
+  check(`${ name }/served key`, keyNames(node, true), null);
+});
 for (const [label, setup, later, expected] of [
   ['plain write', "(E as any).K = 'filter';", '', 'filter'],
   ['bracket write', "(E as any)['K'] = 'filter';", '', 'filter'],

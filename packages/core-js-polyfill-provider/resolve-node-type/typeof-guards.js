@@ -110,14 +110,18 @@ export function createTypeofGuards({
   // a member spelling (`globalThis.Array`) is the shared proxy-nav walk's, shadow gate included. asked
   // from the `hostPath` the test stands in, a selection this build decides names what the part of it
   // that runs names (`decidedLiveNode`): `x instanceof (typeof Symbol != 'undefined' ? Array : String)`
-  function builtInNamedBy(node, scope, hostPath = null) {
+  function builtInNamedBy(node, scope, hostPath = null, adapter = babelBindingAdapter) {
     for (let live = hostPath && decidedLiveNode(node, hostPath); live; live = decidedLiveNode(node, hostPath)) {
       node = unwrapRuntimeExpr(live);
     }
-    if (node.type !== 'Identifier') return globalProxyMemberName({ node, scope, adapter: babelBindingAdapter, path: hostPath });
+    if (node.type !== 'Identifier') return globalProxyMemberName({ node, scope, adapter, path: hostPath });
     if (!scope || !babelBindingAdapter.hasBinding({ scope, name: node.name, path: hostPath, read: node })) return node.name;
     return babelBindingAdapter.getBindingPolyfillHint(scope, node.name, hostPath);
   }
+
+  // Resolving globalThis.Array for a predicate needs the same evidence of a write as Array.isArray.
+  const predicateAdapter = Object.create(babelBindingAdapter);
+  predicateAdapter.isMutatedStatic = (owner, key, read) => babelBindingAdapter.isMutatedStatic(owner, key, { ...read, typeGuard: true });
 
   // the `{ constructor, method }` a static-guard CALLEE names, or null: the source's member spelling
   // on a built-in namespace, or the bare pure-import binding a rewrite left in its place, mapped
@@ -126,7 +130,7 @@ export function createTypeofGuards({
     const peeled = unwrapRuntimeExpr(callee);
     const method = getMemberProperty(peeled);
     if (method !== null) {
-      const constructor = builtInNamedBy(unwrapRuntimeExpr(peeled.object), scope, hostPath);
+      const constructor = builtInNamedBy(unwrapRuntimeExpr(peeled.object), scope, hostPath, predicateAdapter);
       if (!lookupNested(KNOWN_STATIC_TYPE_GUARDS, constructor, method)) return null;
       const read = { node: peeled, path: hostPath, typeGuard: true };
       if (babelBindingAdapter.isMutatedStatic(constructor, method, read)) return null;
@@ -263,17 +267,17 @@ export function createTypeofGuards({
   // ones, and a group is only ever recognised in the direction that proves membership, so a
   // disjunct whose call may not have run (a `?.()` predicate) is sound there and merely marks
   // the group for the boolean-comparison unwrap above
-  function parseTypeofOrGuardEntry(node, conditionTrue, scope) {
+  function parseTypeofOrGuardEntry(node, conditionTrue, scope, hostPath) {
     const operator = conditionTrue ? '||' : '&&';
     const expectNegated = !conditionTrue;
     node = unwrapParens(node);
     if (node.type !== 'LogicalExpression' || node.operator !== operator) return null;
-    const parts = flattenCondition(node, operator);
+    const parts = flattenCondition(node, operator, hostPath);
     const values = new Set();
     let orName = null;
     let optionalCall = false;
     for (const part of parts) {
-      const [entry, extra] = parseTypeGuardEntries(part, scope);
+      const [entry, extra] = parseTypeGuardEntries(part, scope, hostPath);
       if (!entry || extra || entry.guard.kind !== 'typeof' || entry.guard.negated !== expectNegated) return null;
       if (orName === null) orName = entry.varName;
       else if (orName !== entry.varName) return null;
@@ -302,7 +306,7 @@ export function createTypeofGuards({
     for (const part of parts) {
       let partEntries = parseTypeGuardEntries(part, scope, hostPath);
       if (!partEntries.length) {
-        const orEntry = parseTypeofOrGuardEntry(part, conditionTrue, scope);
+        const orEntry = parseTypeofOrGuardEntry(part, conditionTrue, scope, hostPath);
         if (orEntry) partEntries = [orEntry];
       }
       for (const { varName, operand, guard } of partEntries) {

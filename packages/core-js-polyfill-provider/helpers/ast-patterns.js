@@ -13306,6 +13306,34 @@ export function pureImportEntryOfProgram(root, name, packages = null) {
   return pureImportSourceEntry(pureImportSubpath(defaultImportSourcesOf(root).get(name), packages));
 }
 
+export function staticWriteFlagPrefix(owner, key) {
+  return `_${ owner }$${ key }Written`;
+}
+
+export function testsStaticWriteFlag(test, owner, key) {
+  const flag = test?.operator === '!' && test.argument;
+  return flag?.type === 'Identifier' && flag.name.replace(/\d+$/u, '') === staticWriteFlagPrefix(owner, key);
+}
+
+export function staticCaptureName(id, key) {
+  const name = id?.name;
+  if (!name?.startsWith('_native') || !key) return null;
+  const suffix = name.slice(name.indexOf('$') + 1);
+  return suffix.startsWith(key) && /^\d*$/u.test(suffix.slice(key.length)) ? name : null;
+}
+
+// A saved method is boxed only for early ESM calls, where undefined is a valid original.
+export function testsOriginalStatic(test, key, receiver = null) {
+  test = unwrapRuntimeExpr(test);
+  if (test?.type === 'SequenceExpression') test = unwrapRuntimeExpr(test.expressions.at(-1));
+  if (test?.operator !== '===') return null;
+  const value = unwrapRuntimeExpr(test.left);
+  const read = value?.type === 'AssignmentExpression' ? value.right : value;
+  if (memberKeyName(read) !== key || receiver && read.object.name !== receiver) return null;
+  const original = test.right;
+  return staticCaptureName(original.computed && original.property?.value === 0 ? original.object : original, key);
+}
+
 export const isDeleteTarget = parent => parent?.type === 'UnaryExpression' && parent.operator === 'delete';
 
 // is this member path the OPERAND of a `delete`? transparent wrappers (parens as a NODE, TS

@@ -47,6 +47,7 @@ import {
   reEvaluationObservable,
   sequenceElementsKept,
   staticMemberFromEntrySegment,
+  staticWriteFlagPrefix,
   statementListOf,
   unwrapExportedDeclaration,
   unwrapRuntimeExpr,
@@ -56,31 +57,28 @@ import {
   writesPastCeiling,
 } from './helpers/ast-patterns.js';
 import {
+  arrayExpression,
   assignmentExpression,
   binaryExpression,
   callExpression,
   cloneNode,
-  conditionalExpression,
   expressionStatement,
   identifier,
   literal as literalNode,
   logicalExpression,
   memberExpression,
   renderMemoActivation,
-  renderNativeStaticDescriptor,
+  renderNativeStaticMethod,
   renderHoistedLoad,
   settleMethodCallGuard,
   sequenceExpression,
   variableDeclaration,
   variableDeclarator,
-  voidZero,
   primitiveLookupShape,
   primitiveLookupShapes,
 } from './render.js';
 
-export function staticWriteFlagPrefix(owner, key) {
-  return `_${ owner }$${ key }Written`;
-}
+export { staticWriteFlagPrefix };
 
 // Localize allocator-owned refs used only in parameter/field expressions. The final tree
 // owns the slots: earlier renders may have replaced their receiver nodes. References in an
@@ -320,7 +318,7 @@ export default class ImportInjectorState {
     if (pkg && pkg !== this.pkg && !this.emitsGlobalModules) this.globalImportPackages.set(moduleName, pkg);
   }
 
-  nativeStaticCapture({ owner, program, written = [] }, key, injectImport) {
+  nativeStaticCapture({ owner, program, written = [], earlyWriters }, key, injectImport, needsRef = false) {
     const writers = written.map(writer => {
       if (!writer.capture) return writer;
       const { element, host } = writer.capture;
@@ -332,20 +330,24 @@ export default class ImportInjectorState {
     const captures = this.#nativeStaticCaptures ??= new Map();
     const slot = `${ owner }.${ key }`;
     if (!captures.has(slot)) {
-      const id = identifier(this.uniqueName(`_native${ owner }$${ key }`));
-      const load = renderNativeStaticDescriptor(owner, key, injectImport);
-      // A cyclic importer can call a hoisted export first. Both sites share the first descriptor.
+      const id = identifier(this.#recordOwnPassName(this.uniqueName(`_native${ owner }$${ key }`)));
+      const load = renderNativeStaticMethod(owner, key, injectImport);
+      // An ESM cycle can read or write before the module body. An initialized box can hold undefined.
       const early = mayCallBeforeModuleBody(program);
-      const init = early ? conditionalExpression(
-        binaryExpression('===', cloneNode(id), voidZero()),
-        logicalExpression('||', load, literalNode(null)),
-        cloneNode(id),
-      ) : load;
+      const init = early ? logicalExpression('||', cloneNode(id), arrayExpression([load])) : load;
       const beforeRead = early && assignmentExpression('=', cloneNode(id), cloneNode(init));
-      captures.set(slot, { name: id.name, beforeRead, declaration: variableDeclaration('var', [variableDeclarator(id, init)]) });
+      const original = early ? memberExpression(cloneNode(id), literalNode(0), { computed: true }) : id;
+      captures.set(slot, { original, beforeRead, declaration: variableDeclaration('var', [variableDeclarator(id, init)]) });
     }
-    const { name, beforeRead } = captures.get(slot);
-    return { name, beforeRead: beforeRead && cloneNode(beforeRead), writers };
+    const capture = captures.get(slot);
+    if (earlyWriters && capture.beforeRead) capture.earlyWriters ??= earlyWriters();
+    // A pattern extraction without a local allocator shares a temporary for this method.
+    if (needsRef && !capture.current) {
+      capture.current = this.uniqueName('_method');
+      (capture.declaration ??= variableDeclaration('var', [])).declarations.push(variableDeclarator(identifier(capture.current)));
+    }
+    const beforeRead = capture.beforeRead && cloneNode(capture.beforeRead);
+    return { original: cloneNode(capture.original), beforeRead, current: needsRef ? capture.current : null, writers };
   }
 
   // The program-scoped flag starts unset even when a cyclic importer calls a
@@ -353,7 +355,7 @@ export default class ImportInjectorState {
   staticWriteFlag(owner, key, sites) {
     const flags = this.#staticWriteFlags ??= new Map();
     const pair = `${ owner }.${ key }`;
-    if (!flags.has(pair)) flags.set(pair, { name: this.uniqueName(staticWriteFlagPrefix(owner, key)), owner, sites });
+    if (!flags.has(pair)) flags.set(pair, { name: this.uniqueName(staticWriteFlagPrefix(owner, key)), owner, key, sites });
     return flags.get(pair).name;
   }
 
@@ -367,7 +369,7 @@ export default class ImportInjectorState {
       names.push(variableDeclarator(identifier(name)));
       for (const site of sites) {
         if (!statements.has(site.statement)) statements.set(site.statement, { ...site, marks: [] });
-        statements.get(site.statement).marks.push({ name, owner, receiver: site.receiver });
+        statements.get(site.statement).marks.push({ name, owner, receiver: site.receiver, key: flag.key, keyBinding: site.keyBinding });
       }
     }
     if (names.length) program.body.splice(importHeaderEnd(program.body), 0, convert(variableDeclaration('var', names)));
@@ -382,6 +384,7 @@ export default class ImportInjectorState {
         slot = 'expression';
       }
       const logical = !mutator && source.operator !== '=';
+      const member = mutator ? null : unwrapRuntimeExpr(source.left);
       // Each store gets its own temporaries in the executing function.
       const capture = logical || marks.some(mark => mark.receiver === true);
       const body = [];
@@ -389,7 +392,7 @@ export default class ImportInjectorState {
       if (capture) {
         target = this.uniqueName('_staticReceiver');
         const declaration = convert(variableDeclaration('var', [variableDeclarator(identifier(target))]));
-        const operand = mutator ? source.arguments : source.left;
+        const operand = mutator ? source.arguments : member;
         const receiverSlot = mutator ? 0 : 'object';
         if (guarded || mutator) operand[receiverSlot] = assignmentExpression('=', identifier(target), operand[receiverSlot]);
         else {
@@ -398,12 +401,13 @@ export default class ImportInjectorState {
         }
         body.push(declaration);
       }
-      const effects = marks.map(({ name, owner, receiver }) => {
-        const set = assignmentExpression('=', identifier(name), literalNode(true));
+      const effects = marks.map(({ name, owner, receiver, key, keyBinding }) => {
+        let set = assignmentExpression('=', identifier(name), literalNode(true));
+        if (keyBinding) set = logicalExpression('&&', binaryExpression('===', identifier(keyBinding), literalNode(key)), set);
         const matches = receiver && binaryExpression('===', identifier(target || receiver), identifier(owner));
         return convert(matches ? logicalExpression('&&', matches, set) : set);
       });
-      const store = logical ? assignmentExpression('=', { ...source.left, object: identifier(target) }, source.right) : source;
+      const store = logical ? assignmentExpression('=', { ...member, object: identifier(target) }, source.right) : source;
       let value;
       if (mutator === 'Reflect') value = logicalExpression('&&', store, sequenceExpression([...effects, convert(literalNode(true))]));
       else {
@@ -440,6 +444,16 @@ export default class ImportInjectorState {
     let index = importHeaderEnd(program.body);
     for (const capture of this.#nativeStaticCaptures.values()) {
       if (!capture.declaration) continue;
+      // An ESM dependency can call a writer before this module captures the original method.
+      for (const writer of capture.earlyWriters ?? []) {
+        const init = convert(cloneNode(capture.beforeRead));
+        if (writer.type === 'AssignmentPattern') writer.right = sequenceExpression([init, writer.right]);
+        else if (writer.body.type === 'BlockStatement') {
+          const { body } = writer.body;
+          body.splice(importHeaderEnd(body), 0, expressionStatement(init));
+        } else writer.body = sequenceExpression([init, writer.body]);
+      }
+      capture.earlyWriters = null;
       program.body.splice(index++, 0, convert(capture.declaration));
       capture.declaration = null;
     }

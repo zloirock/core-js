@@ -128,30 +128,17 @@ export function renderInheritedStaticCall(meta, imported, args, embed) {
   return { call, effects: meta.inheritedReadEffects ?? meta.sideEffects };
 }
 
-// Snapshot a data descriptor without invoking a getter installed on the builtin.
-export function renderNativeStaticDescriptor(owner, key, injectImport) {
+// Capture the original method before a source write can replace it.
+export function renderNativeStaticMethod(owner, key, injectImport) {
   const realm = identifier(injectImport('global-this', 'globalThis'));
-  const descriptor = identifier(injectImport('object/get-own-property-descriptor', 'Object$getOwnPropertyDescriptor'));
   // Keep the native constructor even when another pass replaces named globals such as Promise.
   const ctor = resolveBuiltIn({ kind: 'global', name: owner })?.desc.pure
     ? callExpression(identifier(injectImport('reflect/get', 'Reflect$get')), [realm, literal(owner)])
     : memberExpression(realm, identifier(owner));
-  return callExpression(descriptor, [logicalExpression('||', ctor, objectExpression([])), literal(key)]);
+  return memberFromKeyName(logicalExpression('||', ctor, objectExpression([])), key);
 }
 
-// A borrowed static reads the actual receiver once. Compare the value before the source
-// arguments run, keeping an extraction unbound and a call on its original receiver.
-function renderBorrowedStatic(meta, receiver, imported, call, { mintRef, keyEffect, optional, nativeStatic }) {
-  const { name, beforeRead, writers } = nativeStatic(meta.borrowedStatic, meta.key);
-  const original = identifier(name);
-  const method = identifier(mintRef());
-  const read = assignmentExpression('=', cloneNode(method), memberExpression(cloneNode(receiver), identifier(meta.key)));
-  const callable = binaryExpression('===', unaryExpression('typeof', cloneNode(method)), literal('function'));
-  const matches = logicalExpression(
-    '&&',
-    logicalExpression('&&', callable, original),
-    binaryExpression('===', cloneNode(method), memberExpression(cloneNode(original), identifier('value'))),
-  );
+function borrowedStaticMissing(receiver, key, writers) {
   let missing = binaryExpression('===', unaryExpression('typeof', cloneNode(receiver)), literal('function'));
   if (writers.length) {
     let masked;
@@ -168,17 +155,39 @@ function renderBorrowedStatic(meta, receiver, imported, call, { mintRef, keyEffe
     missing = logicalExpression(
       '&&',
       missing,
-      unaryExpression('!', logicalExpression('&&', masked, binaryExpression('in', literal(meta.key), cloneNode(receiver)))),
+      unaryExpression('!', logicalExpression('&&', masked, binaryExpression('in', literal(key), cloneNode(receiver)))),
     );
   }
-  const usePure = conditionalExpression(binaryExpression('===', read, voidZero()), missing, matches);
+  return missing;
+}
+
+// Compare the value from the source lookup once, before evaluating call arguments.
+function renderComparedStatic(meta, receiver, imported, call, { mintRef, keyEffect, optional, nativeStatic, injectImport }) {
+  const { type } = hostSlotNode(receiver);
+  let capture;
+  if (meta.borrowedStatic) capture = nativeStatic(meta.borrowedStatic, meta.key);
+  else if (meta.selectedWriter?.initial && !meta.ownStaticFallback && !optional
+    && (type === 'Super' || type === 'Identifier' && !keyEffect && !hasInheritedConstructorFamily(meta.object)
+      || type === 'ThisExpression' && isThisReceiver(meta.inheritedFallbackOwner))) {
+    capture = meta.selectedWriter.initial(injectImport, !mintRef);
+  } else return null;
+  const { original, beforeRead, current, writers } = capture;
+  const method = identifier(current ?? mintRef());
+  const read = assignmentExpression('=', cloneNode(method), memberFromKeyName(cloneNode(receiver), meta.key));
+  const usePure = meta.borrowedStatic ? conditionalExpression(
+    binaryExpression('===', read, voidZero()),
+    borrowedStaticMissing(receiver, meta.key, writers),
+    binaryExpression('===', cloneNode(method), original),
+  ) : binaryExpression('===', read, original);
+  const target = type === 'Super' ? { type: 'ThisExpression' } : receiver;
   const selected = conditionalExpression(usePure, cloneNode(imported), cloneNode(method));
   const prefix = keyEffect ? [keyEffect] : [];
   if (beforeRead) prefix.push(beforeRead);
   if (call && !optional && !call.optional) {
-    // Invoke even a user callable Proxy without reading call or bind from it.
-    const invoke = memberExpression(memberExpression(imported, identifier('call')), identifier('call'));
-    return { value: invoke, leadingArgs: [sequenceExpression([...prefix, selected]), receiver] };
+    const value = sequenceExpression([...prefix, selected]);
+    // A borrowed receiver can return a callable Proxy. Invoking it performs no Get on the function.
+    if (meta.borrowedStatic) return { value: memberFromKeyName(memberFromKeyName(imported, 'call'), 'call'), leadingArgs: [value, target] };
+    return { value: renderMethodCallMember(value, { args: call.arguments }), leadingArgs: [target] };
   }
   if (call) {
     prefix.push(
@@ -186,7 +195,7 @@ function renderBorrowedStatic(meta, receiver, imported, call, { mintRef, keyEffe
       conditionalExpression(
         binaryExpression('==', cloneNode(method), literal(null)),
         cloneNode(method),
-        bindMethodCall(imported, method, cloneNode(receiver)),
+        bindMethodCall(imported, method, cloneNode(target)),
       ),
     );
   } else prefix.push(selected);
@@ -201,40 +210,37 @@ function renderBorrowedStatic(meta, receiver, imported, call, { mintRef, keyEffe
   return { object, optional };
 }
 
-function missingStaticTest(key, owner, writer) {
+function missingStaticTest(key, owner, writer, injectImport) {
   if (writer?.flag) return unaryExpression('!', identifier(writer.flag()));
   if (writer?.callee) return binaryExpression('!==', identifier(writer.callee), identifier(writer.writer));
-  return unaryExpression('!', binaryExpression('in', literal(key), owner));
+  if (!writer?.initial) return binaryExpression('===', memberFromKeyName(owner, key), voidZero());
+  const { original, beforeRead } = writer.initial(injectImport);
+  const test = binaryExpression('===', memberFromKeyName(owner, key), original);
+  return beforeRead ? sequenceExpression([beforeRead, test]) : test;
+}
+
+function inheritedStaticTest(meta, owner, injectImport) {
+  function test() { return missingStaticTest(meta.key, cloneNode(owner), meta.selectedWriter, injectImport); }
+  if (!meta.ownStaticFallback) return test();
+  const hasOwn = identifier(injectImport('object/has-own', 'Object$hasOwn'));
+  const inherited = unaryExpression('!', callExpression(hasOwn, [cloneNode(owner), literal(meta.key)]));
+  return meta.selectedWriter ? logicalExpression('&&', inherited, test()) : inherited;
 }
 
 // A possible write keeps the source slot and its optional call. A borrowed method selects
 // its implementation from the actual receiver; extracting a method leaves it unbound.
 export function renderInheritedFallbackReceiver(meta, receiver, imported, invoked, options = {}) {
-  if (meta.borrowedStatic) return renderBorrowedStatic(meta, receiver, imported, invoked, options);
+  const compared = renderComparedStatic(meta, receiver, imported, invoked, options);
+  if (compared) return compared;
   const { mintRef, keyEffect, optional, injectImport } = options;
   if (hostSlotNode(receiver).type === 'Super') {
     // Super itself performs the Get with the live this. Capture its result before arguments, and
     // leave nulls and non-callables in the native call position for optionality and error timing.
-    const name = identifier(meta.key);
-    const { name: owner, realm, nativeRealm, intrinsic, superPrototype, objectAccessor, subclass } = meta.inheritedFallbackOwner;
-    const alternate = intrinsic ? intrinsicObjectConstructor()
-      : superPrototype && memberExpression(memberExpression(cloneNode(receiver), identifier('prototype')), identifier('constructor'));
-    let base = identifier(owner);
-    const absent = nativeRealm && binaryExpression('===', unaryExpression('typeof', identifier('globalThis')), literal('undefined'));
-    if (realm || nativeRealm) {
-      base = memberExpression(identifier(realm ? injectImport(realm.entry, realm.hintName) : 'globalThis'), base);
-      if (alternate) base = conditionalExpression(absent, alternate, base);
-    } else if (alternate) base = alternate;
-    else if (objectAccessor) base = callExpression(identifier(objectAccessor.declare()), []);
-    else if (subclass) {
-      base = callExpression(memberExpression(cloneNode(receiver), identifier('getPrototypeOf')), [identifier(subclass.name)]);
-    }
-    let present = binaryExpression('in', literal(meta.key), base);
-    if (absent && !alternate) present = logicalExpression('||', absent, present);
-    function selectSuper(native) { return conditionalExpression(present, native, imported); }
-    const bindFallback = invoked && staticMethodUsesReceiver(meta.object, meta.key);
-    let value = memberExpression(receiver, name);
-    if (bindFallback) value = selectSuper(value);
+    const native = memberFromKeyName(receiver, meta.key);
+    // An observed store selects the source's super Get on the written branch.
+    let value = meta.selectedWriter
+      ? conditionalExpression(missingStaticTest(meta.key, receiver, meta.selectedWriter, injectImport), imported, native)
+      : imported;
     if (invoked) {
       const method = identifier(mintRef());
       const callable = binaryExpression('===', unaryExpression('typeof', cloneNode(method)), literal('function'));
@@ -243,7 +249,6 @@ export function renderInheritedFallbackReceiver(meta, receiver, imported, invoke
         conditionalExpression(callable, bindMethodCall(cloneNode(imported), cloneNode(method), { type: 'ThisExpression' }), method),
       ]);
     }
-    if (!bindFallback) value = selectSuper(value);
     return { value: keyEffect ? sequenceExpression([keyEffect, value]) : value };
   }
   // A qualified receiver can run a getter. Even a name can change while the source key runs.
@@ -252,7 +257,7 @@ export function renderInheritedFallbackReceiver(meta, receiver, imported, invoke
   const base = capture ? identifier(mintRef()) : receiver;
   const borrowed = isThisReceiver(hostSlotNode(receiver)) && !isThisReceiver(meta.inheritedFallbackOwner);
   const owner = borrowed ? identifier(meta.inheritedFallbackOwner.name) : base;
-  const missing = missingStaticTest(meta.key, cloneNode(owner), meta.selectedWriter);
+  const missing = inheritedStaticTest(meta, owner, injectImport);
   const test = borrowed ? logicalExpression('&&', binaryExpression('===', cloneNode(base), cloneNode(owner)), missing) : missing;
   const method = invoked && staticMethodUsesReceiver(meta.object, meta.key) ? renderBoundRawBranch(imported, cloneNode(base)) : imported;
   const selected = conditionalExpression(test, objectExpression([objectProperty(identifier(meta.key), method)]), cloneNode(base));
@@ -1801,14 +1806,14 @@ export function renderCtorIdentityNarrow(plan, rawBranch, {
   if (plan.missingKey) {
     const { entry, hintName } = plan.staticPure;
     const receiver = spellRecv();
-    const { object } = renderInheritedFallbackReceiver(
+    const selection = renderInheritedFallbackReceiver(
       { key: plan.missingKey, inheritedFallbackOwner: receiver, selectedWriter: plan.selectedWriter },
       receiver,
       identifier(injectImport(entry, hintName)),
       false,
-      { mintRef },
+      { mintRef, injectImport },
     );
-    return memberExpression(object, identifier(plan.missingKey));
+    return selection.value ?? memberExpression(selection.object, identifier(plan.missingKey));
   }
   const sharedCall = call && !plan.importedReceiverRead && !call.optional && !plan.hoisted && !captureReceiver && !plan.sealedCall
     && isReusableReceiver(plan.recvIdent, { interveningEffects: true, ctx })
@@ -1890,7 +1895,7 @@ export function renderCtorIdentityNarrow(plan, rawBranch, {
       ? memberExpression(identifier(injectImport(branch.ctorRealmPure.entry, branch.ctorRealmPure.hintName)), identifier(branch.ctorName))
       : identifier(branch.ctorPure ? injectImport(branch.ctorPure.entry, branch.ctorPure.hintName) : branch.ctorName));
     const test = branch.missing
-      ? logicalExpression('&&', matches, missingStaticTest(plan.key, spellRecv(), branch.missing))
+      ? logicalExpression('&&', matches, missingStaticTest(plan.key, spellRecv(), branch.missing, injectImport))
       : matches;
     const method = identifier(injectImport(branch.staticPure.entry, branch.staticPure.hintName));
     return conditionalExpression(test, invoke(method, false), alternate);

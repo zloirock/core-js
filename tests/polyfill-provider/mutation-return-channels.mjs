@@ -1,4 +1,6 @@
 // A write through a returned value keeps the return's scope and invoker pairing on every pass.
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { transformAsync, transformFromAstAsync } from '@babel/core';
 import { parse as babelParse } from '@babel/parser';
 import * as babelTypes from '@babel/types';
@@ -10,18 +12,33 @@ import { collectPrePassSites as collectBabelPrePassSites, createBabelAdapter } f
 import { collectPrePassSites, createEstreeAdapter } from '../../packages/core-js-unplugin/internals/detect-usage.js';
 import { collectFileCensus, moduleFormatReducer, resolveModuleFormat, unwrapRuntimeExpr } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
 import { moduleDefaultSource, resolveInlineCalleeFunction } from '../../packages/core-js-polyfill-provider/detect-usage/resolve.js';
-import { beginMutationPrePass, mutationShapesReducer, mutationSiteVisitors } from '../../packages/core-js-polyfill-provider/detect-usage/mutations.js';
+import {
+  beginMutationPrePass,
+  escapedCtorReferencesReducer,
+  mutationShapesReducer,
+  mutationSiteVisitors,
+} from '../../packages/core-js-polyfill-provider/detect-usage/mutations.js';
 
 const { check, runBoth, finish } = createChecker('mutation-return-channels');
 const options = { method: 'usage-pure', version: '4.0', targets: { ie: 11 }, mode: 'full' };
 const transforms = [
-  ['babel', async source => (await transformAsync(source, {
-    filename: 'input.mjs',
-    configFile: false,
-    babelrc: false,
-    plugins: [[plugin, options]],
-  })).code],
-  ['unplugin', source => createUnplugin(options).transform(source, 'input.mjs')?.code ?? source],
+  [
+    'babel',
+    async (source, filename = 'input.mjs') => (await transformAsync(source, {
+      filename,
+      sourceType: filename === 'input.js' ? 'script' : 'module',
+      configFile: false,
+      babelrc: false,
+      plugins: [[plugin, options]],
+    })).code,
+  ],
+  [
+    'unplugin',
+    (source, filename = 'input.mjs') => {
+      const pluginOptions = filename === 'input.js' ? { ...options, importStyle: 'require' } : options;
+      return createUnplugin(pluginOptions).transform(source, filename)?.code ?? source;
+    },
+  ],
 ];
 const rows = [];
 for (const params of ['', 'ignored']) for (const [value, tail] of [
@@ -113,10 +130,28 @@ for (const [label, source] of rows) runBoth(label, source, (parser, program, nam
   check(`${ name }: gate covers slot`, coarse.isMutatedStaticSlot('Array', 'from'), true);
 });
 
+function checkGuardReceiver(label, source, expected) {
+  runBoth(label, source, (parser, program, name) => {
+    const { mutationRoots } = collectFileCensus(program.node, [mutationShapesReducer(), escapedCtorReferencesReducer()]);
+    const makeAdapter = parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter;
+    const adapter = makeAdapter({ method: 'usage-global', getMutationRoots: () => mutationRoots });
+    const resolver = parser.makeResolver({ isMutatedStatic: adapter.isMutatedStaticSlot });
+    const member = parser.pickPath(program, 'MemberExpression', path => path.node.property.name === 'includes');
+    check(name, resolver.toHint(resolver.resolvePropertyObjectType(member)), expected);
+  });
+}
+
 // A returned namespace may be unknown to the global census while the property a write
 // changes is still known. The resolver must distinguish a patched predicate from a sibling.
 for (const [store, expected, constructor = 'Array', predicate = 'isArray'] of [
   ['owner().other = patched;', 'array'],
+  ['external.isArray = patched;', 'array'],
+  ['externalFactory().isArray = patched;', 'array'],
+  ['Reflect.set(externalFactory(), "isArray", patched);', 'array'],
+  ['const box = {}; Reflect.set(box, "isArray", patched);', 'array'],
+  ['function fresh() { return {}; } Reflect.set(fresh(), "isArray", patched);', 'array'],
+  ['const key = "set"; Reflect[key](owner(), "other", patched);', 'array'],
+  ['const key = "set"; Reflect[key](owner(), "isArray", patched);', null],
   ['Array.hasParent = patched;', 'array'],
   ['Array.prototype.hasParent = patched;', 'array'],
   ['const C = Array; C.hasParent = patched;', 'array'],
@@ -125,28 +160,41 @@ for (const [store, expected, constructor = 'Array', predicate = 'isArray'] of [
   ['Number.isFinite = patched;', 'number', 'Number', 'isInteger'],
   ['Number.isFinite = patched;', null, 'Number', 'isFinite'],
   ['Number.isArray = patched;', 'array'],
+  ['const C = Array; (C.isArray as any) &&= patched;', null],
+  ['const C: { isArray?: unknown } = {}; (C.isArray as any) &&= patched;', 'array'],
+  ['function put(o, k) { o[k] = patched; } put(Array, "other");', 'array'],
+  ['function put(o, k) { o[k] = patched; } put(Array, "isArray");', null],
+  ['const box = { C: {} }; box.C = Array; function put(o) { o.isArray = patched; } put(box.C);', null],
+  ['const box = { put(o) { o.isArray = patched; } }; if (flag) box.put = noop; box.put(Array);', null],
+  ['let put = x => x; if (flag) put = (o, k, v) => { o[k] = v; }; put.call(null, Array, "isArray", patched);', null],
+  ['let put = x => x; if (flag) put = (o, k, v) => { o[k] = v; }; put.call(null, foreign, "isArray", patched);', 'array'],
   ['const C = flag ? Array : globalThis; C.isArray = patched;', null],
   ['const { C } = { C: Array }; C.isArray = patched;', null],
   ['const { C } = { C: Array }; Reflect.set(C, "isArray", patched);', null],
+  ['function put(C) { const api = { set: Reflect.set }; api.set(C, "isArray", patched); } put(Array);', null],
+  ['function put(C) { const api = { save: Reflect.set as any }; api.save(C, "isArray", patched); } put(Array);', null],
+  ['function put(C) { const api = { set: Reflect.set }; if (flag) api.set = () => false; api.set(C, "isArray", patched); } put(Array);', null],
+  ['function put(C) { const api = { set: Reflect.set }; api.set = () => false; api.set(C, "isArray", patched); } put(Array);', 'array'],
+  ['function put(C) { const api = { set: Reflect.set }; api.set(C, "isArray", patched); } put({});', 'array'],
+  ['function put(C) { const api = { set: Reflect.set }; api.set(C, "other", patched); } put(Array);', 'array'],
   ['function patch(Number) { Number.isArray = patched; } patch(Array);', null],
   ['globalThis.Number = Array; Number.isArray = patched;', null],
   ['owner().isArray = patched;', null],
   ['owner()[key] = patched;', null],
   ['realm().Array = replacement;', null],
+  ['realm().self = replacement;', null, 'self.Array'],
   ['Reflect.set(owner(), key, patched);', null],
   ['owner().other = patched;', 'error', 'RangeError', 'isError'],
   ['owner().other = patched; Error.isError = patched;', null, 'RangeError', 'isError'],
 ]) for (const receiver of [constructor, `globalThis.${ constructor }`]) {
   const source = `function owner() { return Array; } function realm() { return globalThis; } ${ store }
     function read(refs) { return ${ receiver }.${ predicate }(refs) && refs.includes(3); }`;
-  runBoth(`guard after ${ store } / ${ receiver }.${ predicate }`, source, (parser, program, name) => {
-    const { mutationRoots } = collectFileCensus(program.node, [mutationShapesReducer()]);
-    const makeAdapter = parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter;
-    const adapter = makeAdapter({ method: 'usage-global', getMutationRoots: () => mutationRoots });
-    const resolver = parser.makeResolver({ isMutatedStatic: adapter.isMutatedStaticSlot });
-    const member = parser.pickPath(program, 'MemberExpression', path => path.node.property.name === 'includes');
-    check(name, resolver.toHint(resolver.resolvePropertyObjectType(member)), expected);
-  });
+  checkGuardReceiver(`guard after ${ store } / ${ receiver }.${ predicate }`, source, expected);
+}
+for (const [slot, expected] of [['isFinite', null], ['other', 'string']]) {
+  const source = `const N: NumberConstructor & { other?: () => boolean } = Number; N.${ slot } = () => true;
+    function read(refs: string | string[]) { if (Number.isFinite(refs) || typeof refs === 'string') return refs.includes('a'); }`;
+  checkGuardReceiver(`predicate in disjunction after N.${ slot }`, source, expected);
 }
 // The stored constructor reaches a mutation through the same function object only.
 for (const [label, store, entry] of [
@@ -186,7 +234,7 @@ for (const [label, init, prelude, open, filename = 'input.cjs'] of [
   ]);
   const create = parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter;
   const adapter = create({ method: 'usage-global', getMutationRoots: () => mutationRoots });
-  check(`${ name }: possible predicate write`, adapter.isMutatedStaticSlot('Array', 'isArray', { typeGuard: true }), open);
+  check(`${ name }: no Array supplied`, adapter.isMutatedStaticSlot('Array', 'isArray', { typeGuard: true, path }), false);
   check(`${ name }: known static return`, adapter.isMutatedStaticSlot('Object', 'keys'), open);
 });
 // A second source can supply a writer even when the other assignment selects only readers.
@@ -199,10 +247,10 @@ for (const [label, uses] of [
   ['declared loop head', 'for (var read of readers) {} read(target, "isArray", patch);'],
 ]) runBoth(`incoming helper / ${ label }`, `var read = flag ? x => x : function () {}; function keep(x) { return x; }
   const target = keep(Array); ${ uses }`, (parser, path, name) => {
-  const { mutationRoots } = collectFileCensus(path.node, [mutationShapesReducer()]);
+  const { mutationRoots } = collectFileCensus(path.node, [escapedCtorReferencesReducer(), mutationShapesReducer()]);
   const create = parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter;
   const adapter = create({ method: 'usage-global', getMutationRoots: () => mutationRoots });
-  check(`${ name }: predicate may be replaced`, adapter.isMutatedStaticSlot('Array', 'isArray', { typeGuard: true }), true);
+  check(`${ name }: predicate may be replaced`, adapter.isMutatedStaticSlot('Array', 'isArray', { typeGuard: true, path }), true);
 });
 // Direct assignments already record their parent. Delete and update also record their
 // member path; a target in a pattern or for-head still needs its own member visitor.
@@ -320,6 +368,12 @@ for (const [emitter, transform] of transforms) {
       false,
       true,
     ],
+    ...['function unrelated(box) { return box; }', 'void box.pick;'].map(extra => [
+      `Babel spread lowering: independent reference ${ extra }`,
+      `let n = 0; const box = { pick(a, b) { return b; } }; box.pick(...[++n, Array]).from = patched; Array.from([1]); ${ extra }`,
+      false,
+      true,
+    ]),
     [
       'Babel spread lowering: call-returned spread parameter read keeps _callSpread call and polyfills',
       'let n = 0; function pick(a, b) { return b; } pick(...[++n, Array]).from([1]);',
@@ -351,6 +405,59 @@ for (const [emitter, transform] of transforms) {
     check(`${ emitter }: ${ label }`, first.includes('/array/from'), expectPure);
     check(`${ emitter }: ${ label } survives pass 2`, second.includes('/array/from'), expectPure);
     if (keepCall) check(`${ emitter }: ${ label } preserves _callSpread`, /(?<!function\s)_callSpread\(/.test(first) && first.includes('++n'), true);
+  }
+  // The receiver and the extracted method have opposite names in two independent scopes.
+  for (const [use, full] of [
+    ['', false],
+    ['expose(fn);', false],
+    ['expose(owner);', true],
+    ['fn.label = 1;', false],
+    ['fn.bind = capture;', true],
+    ['const alias = fn; alias.bind = capture;', true],
+  ]) {
+    const source = `function forward(fn, receiver, args) { return fn.apply(receiver, args); }
+      function first() {
+        const owner = { init() {}, use(C) {} }; const fn = owner.init;
+        ${ use } fn.bind(owner)(); const use = owner.use; use.call(owner, Map);
+      }
+      function second() {
+        const fn = { init() {}, use(C) {} }; const owner = fn.init;
+        forward(owner, fn, []); const use = fn.use; use.call(fn, Map);
+      }
+      first(); second(); export const map = new Map();`;
+    const output = await transform(source);
+    const entry = /@core-js\/pure\/full\/map(?:\/constructor)?/.exec(output)?.[0];
+    check(`${ emitter }: borrowed namesakes, ${ use }`, entry, full ? '@core-js/pure/full/map' : '@core-js/pure/full/map/constructor');
+  }
+  const forward = 'function forward(fn, receiver, args) { return fn.apply(receiver, args); }';
+  const decorated = 'export const before = Array.from([1]); (Array.from) = decorate(Array.from); export const after = Array.from([2]);';
+  const store = await transform(decorated);
+  check(`${ emitter }: one completed assignment is recorded once`, store.match(/_Array\$fromWritten\s*=\s*true/gu)?.length, 1);
+  const borrow = 'const owner = { init() {}, use(C) {} }; const init = owner.init;'
+    + ' forward(init, owner, []); const use = owner.use; use.call(owner, Map); return new Map();';
+  for (const call of [
+    'forward(init, owner, [])',
+    'forward.call(null, init, owner, [])',
+    'forward.apply(null, [init, owner, []])',
+    'forward.bind(null)(init, owner, [])',
+    'Reflect.apply(forward, null, [init, owner, []])',
+  ]) {
+    const body = borrow.replace('forward(init, owner, [])', call);
+    check(`${ emitter }: closed ${ call }`, (await transform(`${ forward } export function run() { ${ body } }`)).includes('/full/map/constructor'), true);
+  }
+  for (const [label, filename, source, full] of [
+    ['public script forwarder', 'input.js', `${ forward } function run() { ${ borrow } } run();`, true],
+    ['private script forwarder', 'input.js', `function run() { ${ forward } ${ borrow } } run();`, false],
+    [
+      'file var and local namesake',
+      'input.mjs',
+      `var owner = { init() {} }; const top = owner.init; top.call(owner); ${ forward } export function run() { ${ borrow } }`,
+      false,
+    ],
+  ]) {
+    const output = await transform(source, filename);
+    check(`${ emitter }: ${ label }`, /\/full\/map["']/.test(output), full);
+    check(`${ emitter }: ${ label } constructor`, output.includes('/full/map/constructor'), !full);
   }
   // Hoisted `_callSpread` channels, side-effect preservation, detached comma bind, and stored-array fixes.
   for (const [label, source, expectPure] of [
@@ -413,22 +520,31 @@ for (const [emitter, transform] of transforms) {
     check(`${ emitter }: ${ label }`, first.includes('/array/from'), expectPure);
     check(`${ emitter }: ${ label } survives pass 2`, second.includes('/array/from'), expectPure);
   }
-  // Mutated stored spread arrays preserve guarded Array.from (prior write to Reflect.set and open Object.assign).
-  for (const [label, source] of [
+  // Execute each pass in a fresh process so writes and pure imports share the same realm.
+  for (const [label, source, copies] of [
     [
-      'prior write to stored Reflect.set spread array guards Array.from',
-      'const args = [{}, "from", patched]; args[0] = Array; Reflect.set(...args); Array.from([1]);',
+      'Reflect.set uses the updated target in its argument list',
+      'const args = [{}, "from", patched]; args[0] = Array; Reflect.set(...args);',
+      [['{}', '71']],
     ],
     [
-      'mutated Object.assign(...args) guards Array.from',
-      'const args = [Array, { from: () => "patched" }]; args.push({ extra: 1 }, unknownObj);'
-        + ' Object.assign(...args); Array.from([1]);',
+      'Object.assign uses the last source that supplies from',
+      'const args = [Array, { from: () => "patched" }]; args.push({ extra: 1 }, unknownObj); Object.assign(...args);',
+      [['{}', 'patched'], ['{ from: patched }', '71']],
     ],
   ]) {
-    const first = await transform(source);
+    const first = await transform(`${ source } console.log(Array.from([1]));`);
     const second = await transform(first);
-    check(`${ emitter }: ${ label }`, !first.includes('/array/from') || /["']from["']\s+in\s+Array/.test(first), true);
-    check(`${ emitter }: ${ label } survives pass 2`, !second.includes('/array/from') || /["']from["']\s+in\s+Array/.test(second), true);
+    for (const [stage, output] of [['first', first], ['second', second]]) {
+      for (const [state, native] of [['absent', 'delete Array.from;'], ['broken', 'Array.from = () => 99;']]) {
+        for (const [copy, expected] of copies) {
+          const setup = `${ native } globalThis.patched = function () { return this === Array ? 71 : 0; }; globalThis.unknownObj = ${ copy };`;
+          const args = ['--import', `data:text/javascript,${ encodeURIComponent(setup) }`, '--input-type=module', '--eval', output];
+          const { stdout } = await promisify(execFile)(process.execPath, args, { cwd: import.meta.dirname });
+          check(`${ emitter }: ${ label } (${ stage }, ${ state }, ${ copy })`, stdout.trim(), expected);
+        }
+      }
+    }
   }
   // Callee side effects in sequence prefixes and `.bind(...)` receivers survive call folding.
   for (const [label, source] of [

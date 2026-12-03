@@ -1,4 +1,5 @@
 import _Array$from from "@core-js/pure/actual/array/from";
+import _globalThis from "@core-js/pure/actual/global-this";
 import _Iterator from "@core-js/pure/actual/iterator";
 import _JSON$rawJSON from "@core-js/pure/actual/json/raw-json";
 import _Map from "@core-js/pure/actual/map";
@@ -7,12 +8,14 @@ import _Promise$try from "@core-js/pure/actual/promise/try";
 // A dynamic assignment can install Array.from or leave it absent. The required call
 // observes the installed slot and uses its ponyfill when the slot is missing.
 import { key, obj, flag } from './keys.mjs';
+var _ref, _ref2, _ref3;
+var _nativeArray$from = _nativeArray$from || [(_globalThis.Array || {}).from];
+var _nativeNumber$isFinite = _nativeNumber$isFinite || [(_globalThis.Number || {}).isFinite];
+var _nativeJSON$rawJSON = _nativeJSON$rawJSON || [(_globalThis.JSON || {}).rawJSON];
 Array[key] = function patched() {
   return [];
 };
-export const assigned = (!("from" in Array) ? {
-  from: _Array$from.bind(Array)
-} : Array).from('ab');
+export const assigned = (_nativeArray$from = _nativeArray$from || [(_globalThis.Array || {}).from], (_ref = Array.from) === _nativeArray$from[0] ? _Array$from : _ref).call(Array, 'ab');
 // The separate presence test still reports the live slot.
 export const probedIn = 'from' in Array;
 delete _Map[key];
@@ -29,12 +32,8 @@ export const {
 } = String;
 // Either receiver can be written. Each required call tests its own slot.
 (flag ? Number : JSON)[key] = () => 1;
-export const branchedFirst = (!("isFinite" in Number) ? {
-  isFinite: _Number$isFinite
-} : Number).isFinite(1);
-export const branchedSecond = (!("rawJSON" in JSON) ? {
-  rawJSON: _JSON$rawJSON
-} : JSON).rawJSON('1');
+export const branchedFirst = (_nativeNumber$isFinite = _nativeNumber$isFinite || [(_globalThis.Number || {}).isFinite], (_ref2 = Number.isFinite) === _nativeNumber$isFinite[0] ? _Number$isFinite : _ref2).call(Number, 1);
+export const branchedSecond = (_nativeJSON$rawJSON = _nativeJSON$rawJSON || [(_globalThis.JSON || {}).rawJSON], (_ref3 = JSON.rawJSON) === _nativeJSON$rawJSON[0] ? _JSON$rawJSON : _ref3).call(JSON, '1');
 // the optional-member delete spelling classifies like its plain twin
 delete RegExp?.[key];
 export const optionalDeleted = RegExp.escape('a');

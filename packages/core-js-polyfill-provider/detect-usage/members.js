@@ -1446,7 +1446,7 @@ function parameterStaticSources(binding, path) {
 // prototype navigation) crossed with the resolved key, its harvested side effects, and - for
 // usage-global - the reachable union of every other receiver x key pair the aliases can hold
 // eslint-disable-next-line max-statements -- member classification and guarded candidate selection
-function buildMemberMeta({ node, scope, adapter, path, resolveStaticKey = null, resolvePure = null, proxySegments = null }) {
+export function buildMemberMeta({ node, scope, adapter, path, resolveStaticKey = null, resolvePure = null, proxySegments = null }) {
   // `this.#foo` / `obj.#field` - private field access; not a candidate for any polyfill
   // table (keys never carry `#` prefix). skip explicitly so downstream resolver scans
   // don't chase a doomed key lookup. the canon recognises the private-name node under either
