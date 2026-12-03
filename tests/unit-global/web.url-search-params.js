@@ -35,7 +35,7 @@ const NODE_DELETE_VALUE = !DENO_VERSION && (NODE_VERSION >= 2416 && NODE_VERSION
 // Regression introduced by https://github.com/nodejs/node/pull/51520
 // Not observable from 24.0, where opaque paths cannot end in unescaped spaces: https://github.com/whatwg/url/pull/844
 const NODE_OPAQUE_PATH_SPACES = NODE_NATIVE && NODE_VERSION >= 2012 && NODE_VERSION < 2400;
-const CHROMIUM_VERSION = +(/(?:Chrome|Chromium)\/(\d+)/.exec(GLOBAL.navigator?.userAgent)?.[1] || 0);
+const CHROMIUM_VERSION = +(/(?:Chrome|Chromium)\/(\d+)(?!.*Edge\/)/.exec(GLOBAL.navigator?.userAgent)?.[1] || 0);
 // Deno 1.15.0-2.7.14: https://github.com/denoland/deno/pull/12336
 // Fixed in 2.8.0: https://github.com/denoland/deno/pull/34119
 // The polyfill is used below Deno 1.25.2.
@@ -1927,10 +1927,11 @@ const DENO_FETCH_LEGACY = DENO_VERSION >= 102 && (DENO_VERSION < 109 || DENO_VER
 // Deno 1.15.0-2.9.7 regressed ResponseInit getter order and single reads.
 // https://github.com/denoland/deno/pull/12285
 // https://github.com/denoland/deno/issues/37158
-const RESPONSE_INIT_ORDER = NODE_FETCH_ORDER || DENO_FETCH_LEGACY || DENO_VERSION >= 115;
-// Chrome 67-68 converts method before headers; fixed in Chrome 69.
+// Chrome 42-57 reads headers last and twice; fixed in Chrome 58.
+const RESPONSE_INIT_ORDER = NODE_FETCH_ORDER || DENO_FETCH_LEGACY || DENO_VERSION >= 115 || CHROMIUM_VERSION > 0 && CHROMIUM_VERSION < 58;
+// Chrome 54-68 converts method before headers; fixed in Chrome 69.
 // https://chromium-review.googlesource.com/c/chromium/src/+/1116418
-const REQUEST_INIT_ORDER = NODE_FETCH_ORDER || DENO_FETCH_LEGACY || CHROMIUM_VERSION >= 67 && CHROMIUM_VERSION < 69;
+const REQUEST_INIT_ORDER = NODE_FETCH_ORDER || DENO_FETCH_LEGACY || CHROMIUM_VERSION >= 54 && CHROMIUM_VERSION < 69;
 // Node 18-27 alpha and Deno 1.2-2.9.7 call overridden URLSearchParams#toString.
 // Bun 0.1.1-0.5.6 has the same bug; fixed in 0.5.7.
 // Node: https://github.com/nodejs/undici/issues/6195
@@ -1965,11 +1966,12 @@ const BUN_BODY_LEGACY = BUN_VERSION > 0 && BUN_VERSION < 5007;
 // Deno 1.0-1.1 has no usable native URLSearchParams: the Request wrapper serializes the body first
 // and passes the other options through an object that inherits from the dictionary.
 // The native Request of Deno 1.2-1.9.0 does not set the form type, so the wrapper is used there too.
-const REQUEST_INIT_WRAPPED = DENO_VERSION > 0 && DENO_VERSION < 102 || DENO_FETCH_LEGACY;
-// Chrome 67-68 ignores newTarget for native Request / Response; fixed in Chrome 69.
+// Chrome 42-48 has no native URLSearchParams, the native Response of Chrome 49-53 does not set the form type.
+const REQUEST_INIT_WRAPPED = DENO_VERSION > 0 && DENO_VERSION < 102 || DENO_FETCH_LEGACY || CHROMIUM_VERSION > 0 && CHROMIUM_VERSION < 54;
+// Chrome 54-68 ignores newTarget for native Request / Response; fixed in Chrome 69.
 // https://webidl.spec.whatwg.org/#internally-create-a-new-object-implementing-the-interface
 // Firefox 39-44 has no class syntax, and native Request / Response are not constructed for a subclass without it.
-const BODY_SUBCLASS_BUG = CHROMIUM_VERSION >= 67 && CHROMIUM_VERSION < 69 || FIREFOX_VERSION > 0 && FIREFOX_VERSION < 45;
+const BODY_SUBCLASS_BUG = CHROMIUM_VERSION >= 54 && CHROMIUM_VERSION < 69 || FIREFOX_VERSION > 0 && FIREFOX_VERSION < 45;
 // Safari 14.0-27.0.1 keeps a reference to URLSearchParams instead of snapshotting its list.
 // https://bugs.webkit.org/show_bug.cgi?id=330906
 // https://fetch.spec.whatwg.org/#concept-bodyinit-extract
@@ -2180,7 +2182,8 @@ if (typeof Request == 'function') {
 }
 
 // native APIs of another realm are not wrapped and take only native `URLSearchParams` objects
-if (GLOBAL.document && typeof Request == 'function') QUnit.test('URLSearchParams with Request of another realm', assert => {
+// Chrome 42-48 has no native `URLSearchParams`.
+if (GLOBAL.document && typeof Request == 'function' && (!CHROMIUM_VERSION || CHROMIUM_VERSION >= 49)) QUnit.test('URLSearchParams with Request of another realm', assert => {
   const iframe = GLOBAL.document.createElement('iframe');
   GLOBAL.document.documentElement.appendChild(iframe);
   const remove = () => GLOBAL.document.documentElement.removeChild(iframe);
@@ -2296,15 +2299,17 @@ if (typeof Response == 'function') {
 
   // Firefox 39-58 treats null as a string body; fixed in Firefox 59.
   // https://bugzilla.mozilla.org/show_bug.cgi?id=1303025
-  QUnit[FIREFOX_VERSION > 0 && FIREFOX_VERSION < 59 ? 'skip' : 'test']('URLSearchParams with Response, null body', assert => {
+  // Chrome 42-48 has the same bug; fixed in Chrome 49.
+  QUnit[FIREFOX_VERSION > 0 && FIREFOX_VERSION < 59 || CHROMIUM_VERSION > 0 && CHROMIUM_VERSION < 49 ? 'skip' : 'test']('URLSearchParams with Response, null body', assert => {
     assert.same(new Response(null).headers.get('content-type'), null, 'null body');
   });
 
   // Firefox 39-43 and Bun 0.1.1-1.4.4 accept a body with status 204; fixed in Firefox 44.
   // https://bugzilla.mozilla.org/show_bug.cgi?id=1187011
   // https://github.com/oven-sh/bun/issues/42499
-  // Deno 1.2-1.9.0 also accepts it; fixed in 1.9.1: https://github.com/denoland/deno/pull/10203
-  QUnit[BUN_VERSION || DENO_FETCH_LEGACY || FIREFOX_VERSION > 0 && FIREFOX_VERSION < 44 ? 'skip' : 'test']('URLSearchParams with Response, null body status', assert => {
+  // Chrome 42-45 also accepts it; fixed in Chrome 46.
+  QUnit[BUN_VERSION || FIREFOX_VERSION > 0 && FIREFOX_VERSION < 44
+    || CHROMIUM_VERSION > 0 && CHROMIUM_VERSION < 46 ? 'skip' : 'test']('URLSearchParams with Response, null body status', assert => {
     assert.throws(() => new Response(new URLSearchParams(), { status: 204 }), TypeError, 'null body status');
   });
 
@@ -2325,9 +2330,11 @@ if (typeof Response == 'function') {
 
   // Deno 1.2-1.7.0 lacks error() and requires redirect status; fixed in 1.7.1:
   // https://github.com/denoland/deno/pull/9305 (error() followed in 1.9.1, #10203).
-  QUnit[DENO_VERSION >= 102 && (DENO_VERSION < 107 || DENO_VERSION === 107 && DENO_PATCH === 0) ? 'skip' : 'test']('URLSearchParams with Response, statics', assert => {
+  // Chrome 42 lacks error() and redirect(), Chrome 43 lacks redirect(); fixed in Chrome 44.
+  QUnit[DENO_VERSION >= 102 && (DENO_VERSION < 107 || DENO_VERSION === 107 && DENO_PATCH === 0)
+    || CHROMIUM_VERSION > 0 && CHROMIUM_VERSION < 43 ? 'skip' : 'test']('URLSearchParams with Response, statics', assert => {
     if (!DENO_FETCH_LEGACY) assert.same(Response.error().type, 'error');
-    assert.same(Response.redirect('https://example.com/').headers.get('location'), 'https://example.com/');
+    if (CHROMIUM_VERSION !== 43) assert.same(Response.redirect('https://example.com/').headers.get('location'), 'https://example.com/');
   });
 }
 
@@ -2340,7 +2347,10 @@ if (typeof fetch == 'function') QUnit[BUN_VERSION > 0 && BUN_VERSION < 5007 ? 's
   });
 });
 
-if (typeof fetch == 'function' && DESCRIPTORS) QUnit[BUN_FETCH_ERRORS ? 'skip' : 'test']('URLSearchParams with fetch, dictionary errors', assert => {
+// Chrome 54-63 does not reject with an error of a dictionary getter; fixed in Chrome 64.
+// https://crbug.com/666661
+if (typeof fetch == 'function' && DESCRIPTORS) QUnit[BUN_FETCH_ERRORS
+  || CHROMIUM_VERSION >= 54 && CHROMIUM_VERSION < 64 ? 'skip' : 'test']('URLSearchParams with fetch, dictionary errors', assert => {
   const error = new Error('body getter');
   const init = defineProperty({}, 'body', { get() { throw error; } });
   return fetch('http://example.com/', init).then(() => {
@@ -2351,7 +2361,10 @@ if (typeof fetch == 'function' && DESCRIPTORS) QUnit[BUN_FETCH_ERRORS ? 'skip' :
 });
 
 if (GLOBAL.navigator?.sendBeacon) QUnit.test('URLSearchParams with sendBeacon, receiver', assert => {
-  const input = { toString() { assert.avoid('must validate the receiver first'); } };
+  const input = { toString() {
+    // Chrome before 43 has no accessors on DOM prototypes to check the receiver with.
+    if (!CHROMIUM_VERSION || CHROMIUM_VERSION >= 43) assert.avoid('must validate the receiver first');
+  } };
   const params = new URLSearchParams('a=1');
   for (const receiver of [{}, create(getPrototypeOf(GLOBAL.navigator)), null]) {
     assert.throws(() => GLOBAL.navigator.sendBeacon.call(receiver, input, params));
@@ -2418,7 +2431,7 @@ if (TEST_SERVER) {
     const params = new URLSearchParams('a=1');
     let calls = 0;
     const init = defineProperty({ body: params }, 'method', { get() {
-      assert.same(this, init, 'method getter receiver');
+      if (!REQUEST_INIT_WRAPPED) assert.same(this, init, 'method getter receiver');
       calls++;
       params.append('method', '1');
       return 'POST';
@@ -2426,7 +2439,8 @@ if (TEST_SERVER) {
     return timeLimitedPromise(10000, fetch(TEST_SERVER, init).then(response => response.json()).then(result => {
       // Deno 1.5.0-1.9.0 reads method twice; fixed by #10203.
       if (!(DENO_FETCH_LEGACY && DENO_VERSION >= 105)) assert.same(calls, 1, 'reads the getter once');
-      if (!(DENO_FETCH_LEGACY && DENO_VERSION >= 105)) assert.same(result.body, 'a=1&method=1', 'extracts the body after dictionary conversion');
+      if (!REQUEST_INIT_WRAPPED) assert.same(result.body, 'a=1&method=1', 'extracts the body after dictionary conversion');
+      assert.same(result.method, 'POST', 'method');
     }));
   });
 
@@ -2513,9 +2527,10 @@ if (TEST_SERVER) {
       }));
     });
 
-    // IE11 and Firefox 39-43 discard the previous request after an invalid open().
-    // Firefox 44 preserves it; https://xhr.spec.whatwg.org/#the-open()-method
-    QUnit[IE_XHR || FIREFOX_VERSION > 0 && FIREFOX_VERSION < 44 ? 'skip' : 'test']('URLSearchParams with XMLHttpRequest, failed open', assert => {
+    // IE11, Firefox 39-43 and Chrome before 55 discard the previous request after an invalid open().
+    // Firefox 44 and Chrome 55 preserve it; https://xhr.spec.whatwg.org/#the-open()-method
+    QUnit[IE_XHR || FIREFOX_VERSION > 0 && FIREFOX_VERSION < 44
+      || CHROMIUM_VERSION > 0 && CHROMIUM_VERSION < 55 ? 'skip' : 'test']('URLSearchParams with XMLHttpRequest, failed open', assert => {
       assert.timeout?.(10000);
       const xhr = new XMLHttpRequest();
       xhr.open('POST', TEST_SERVER);
@@ -2572,7 +2587,8 @@ if (TEST_SERVER) {
         poll();
       })).then(result => {
         assert.same(result.body, `${ expectedBody }&converted=1`, 'converts the URL before extracting the body');
-        assert.same(result.contentType.toLowerCase().replaceAll(/;\s+/g, ';'), FORM_CONTENT_TYPE, 'content type');
+        // Chrome before 43 does not send the type of a Blob.
+        if (!CHROMIUM_VERSION || CHROMIUM_VERSION >= 43) assert.same(result.contentType.toLowerCase().replaceAll(/;\s+/g, ';'), FORM_CONTENT_TYPE, 'content type');
         assert.same(result.method, 'POST', 'method');
       });
     });

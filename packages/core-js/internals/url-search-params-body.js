@@ -58,6 +58,7 @@ var patchFetch = function (NATIVE_INSTANCES) {
     return !hasFormType(new NativeRequest('http://a', { method: 'POST', body: params })) || !hasFormType(new NativeResponse(params));
   })) return;
   if (isCallable(Headers)) {
+    var ArrayBuffer = getBuiltIn('ArrayBuffer');
     var nativeFetch = getBuiltIn('fetch');
     var RequestPrototype = NativeRequest && NativeRequest.prototype;
     var HeadersPrototype = Headers.prototype;
@@ -66,7 +67,8 @@ var patchFetch = function (NATIVE_INSTANCES) {
     var ResponsePrototype = NativeResponse && NativeResponse.prototype;
 
     var wrapHeaders = function (init) {
-      var headers = new Headers(init);
+      // old Chromium rejects an explicit `undefined`
+      var headers = init === undefined ? new Headers() : new Headers(init);
       if (!headersHas(headers, 'content-type')) headersSet(headers, 'content-type', FORM_CONTENT_TYPE);
       return headers;
     };
@@ -74,14 +76,16 @@ var patchFetch = function (NATIVE_INSTANCES) {
     var requestHeaders = uncurryThisAccessor(RequestPrototype, 'headers', 'get');
 
     var isRequest = function (it) {
-      return !!RequestPrototype && isPrototypeOf(RequestPrototype, it);
+      return !!RequestPrototype && isPrototypeOf(RequestPrototype, it)
+        // an object that only inherits from the prototype is not a Request
+        && !fails(function () { if (requestHeaders) requestHeaders(it); });
     };
 
     var requestWithOptions = function (input, init, fetch) {
       var options = init;
-      var owner = DESCRIPTORS && init;
+      var owner = DESCRIPTORS ? init : null;
       var descriptor;
-      while (owner && !(descriptor = getOwnPropertyDescriptor(owner, 'body'))) owner = getPrototypeOf(owner);
+      while (owner !== null && !(descriptor = getOwnPropertyDescriptor(owner, 'body'))) owner = getPrototypeOf(owner);
       var body = init.body;
       if (classof(body) === URL_SEARCH_PARAMS) {
         var headers = init.headers;
@@ -111,7 +115,7 @@ var patchFetch = function (NATIVE_INSTANCES) {
             set: property.writable || property.set ? function (value) { init[key] = value; } : undefined
           });
         };
-        for (var source = init; source && source !== Object.prototype; source = getPrototypeOf(source)) {
+        for (var source = init; source !== null && source !== Object.prototype; source = getPrototypeOf(source)) {
           var keys = ownKeys(source);
           for (var i = 0; i < keys.length; i++) forward(source, keys[i]);
         }
@@ -166,7 +170,8 @@ var patchFetch = function (NATIVE_INSTANCES) {
         // Let the native constructor reject invalid dictionaries.
         if (classof(body) === URL_SEARCH_PARAMS && (init === undefined || init === null || isObject(init))) {
           // Let the native constructor convert and validate the dictionary before extracting the body.
-          var response = new NativeResponse(undefined, init);
+          // Old Chromium sets the string type for an `undefined` body.
+          var response = new NativeResponse(new ArrayBuffer(0), init);
           init = {
             headers: wrapHeaders(responseHeaders ? responseHeaders(response) : response.headers),
             status: responseStatus ? responseStatus(response) : response.status,
@@ -174,7 +179,7 @@ var patchFetch = function (NATIVE_INSTANCES) {
           };
           body = serializeBody(body);
         }
-        return inheritIfRequired(new NativeResponse(body, init), this, ResponseConstructor);
+        return inheritIfRequired(arguments.length ? new NativeResponse(body, init) : new NativeResponse(), this, ResponseConstructor);
       };
 
       ResponsePrototype.constructor = ResponseConstructor;

@@ -29,6 +29,7 @@ const DENO_RECORD_BUG = DENO_VERSION >= 135 && DENO_VERSION < 208;
 // Native Deno 1.35-2.7.14 takes a primitive result of the iterator of an inner pair as an object,
 // except `undefined` and `null`; fixed in 2.8.0.
 const DENO_ITERATOR_RESULT = DENO_RECORD_BUG;
+const CHROMIUM_VERSION = +(/(?:Chrome|Chromium)\/(\d+)(?!.*Edge\/)/.exec(GLOBAL.navigator?.userAgent)?.[1] || 0);
 const FIREFOX_VERSION = +(/Firefox\/(\d+)/.exec(GLOBAL.navigator?.userAgent)?.[1] || 0);
 // Firefox 33-34 `propertyIsEnumerable` skips the `getOwnPropertyDescriptor` trap of proxies for missing keys; fixed in Firefox 35.
 // https://bugzilla.mozilla.org/show_bug.cgi?id=1066834
@@ -1788,8 +1789,8 @@ QUnit.test('URLSearchParams#size of URL#searchParams', assert => {
 // https://github.com/oven-sh/bun/pull/2051
 const DENO_PATCH = DENO_VERSION ? +GLOBAL.Deno.version.deno.split('.')[2] : 0;
 const BODY_TYPE_LEGACY = DENO_VERSION > 0 && (DENO_VERSION < 109 || DENO_VERSION === 109 && DENO_PATCH === 0) || BUN_VERSION > 0 && BUN_VERSION < 5007;
-// Deno before 1.3 rejects `URLSearchParams` as a `Request` body.
-const BODY_UNSUPPORTED = DENO_VERSION > 0 && DENO_VERSION < 103;
+// Deno before 1.3 rejects `URLSearchParams` as a `Request` body, Chrome 42-48 has no native `URLSearchParams`.
+const BODY_UNSUPPORTED = DENO_VERSION > 0 && DENO_VERSION < 103 || CHROMIUM_VERSION > 0 && CHROMIUM_VERSION < 49;
 
 const NATIVE_BODIES = typeof GLOBAL.Request == 'function' && typeof GLOBAL.Response == 'function';
 
@@ -1832,7 +1833,8 @@ if (NATIVE_BODIES) QUnit[BODY_UNSUPPORTED ? 'skip' : 'test']('URLSearchParams wi
   const response = new GLOBAL.Response(bound);
   if (!BODY_TYPE_LEGACY) {
     assert.same(request.headers.get('content-type'), FORM, 'Request content type');
-    assert.same(response.headers.get('content-type'), FORM, 'Response content type');
+    // Chrome 49-53 sets the string type; fixed in Chrome 54.
+    if (!CHROMIUM_VERSION || CHROMIUM_VERSION >= 54) assert.same(response.headers.get('content-type'), FORM, 'Response content type');
   }
   return request.text().then(text => {
     assert.same(text, 'a=1&b=2&c=3', 'after append, set and delete by name');
