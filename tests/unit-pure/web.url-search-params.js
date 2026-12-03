@@ -223,6 +223,7 @@ QUnit.test('URLSearchParams', assert => {
       assert.same(key, reqKey, `construct with ${ name }`);
       assert.same(value, reqValue, `construct with ${ name }`);
     });
+    assert.same(i, output.length, `construct with ${ name }`);
   }
 
   // https://github.com/oven-sh/bun/issues/9253
@@ -1334,6 +1335,7 @@ QUnit.test('URLSearchParams#sort', assert => {
       assert.same(key, reqKey);
       assert.same(value, reqValue);
     });
+    assert.same(i, output.length);
 
     i = 0;
     const url = new URL(`?${ input }`, 'https://example/');
@@ -1344,6 +1346,7 @@ QUnit.test('URLSearchParams#sort', assert => {
       assert.same(key, reqKey);
       assert.same(value, reqValue);
     });
+    assert.same(i, output.length);
   }
 
   if (DESCRIPTORS) {
