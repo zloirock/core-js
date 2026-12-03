@@ -2,13 +2,16 @@ $bg:           #eceff4;
 $current_line: #e5e9f0;
 $foreground:   #1f232c;
 $comment:      #4c566a;
-$cyan:         #0184bc;
-$green:        #50a14f;
-$orange:       #c18401;
+// text colors keep 4.5:1 contrast on $bg, the darkest background they are painted on
+$cyan:         #0072a4;
+$green:        #287b2a;
+$orange:       #916200;
 $pink:         #a626a4;
-$purple:       #986801;
-$red:          #e45649;
-$link:         #286ff3;
+$purple:       #6a4800;
+$red:          #c4382e;
+// links in text have no underline, so $link also keeps 3:1 contrast against $foreground
+$link:         #3569ca;
+$link_hover:   #1346a3;
 $font:         #1f232c;
 
 $selection:    #fafafa;
@@ -16,3 +19,7 @@ $secondary:    #ffffff;
 $dark:         #eceff4;
 $highlight:    #d8dee9;
 $disabled:     #a3be8c40;
+
+// behind selected code, #a5c6f0 over $bg: every code color keeps at least 2.5:1 contrast on it;
+// translucent, since WebKit repaints an opaque selection color as if the page were white
+$code_selection: #76abed99;

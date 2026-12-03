@@ -102,7 +102,7 @@
 
 .hljs::selection, .hljs span::selection {
   @include themify($themes) {
-    background: themed('button-color-hover');
+    background: themed('code-selection');
   }
 }
 

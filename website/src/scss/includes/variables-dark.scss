@@ -1,7 +1,7 @@
 $bg:           #282a36;
 $current_line: #44475a;
 $foreground:   #fafaf4;
-$comment:      #6272a4;
+$comment:      #8899ce;
 $cyan:         #8be9fd;
 $green:        #50fa7b;
 $orange:       #ffb86c;
@@ -16,3 +16,7 @@ $secondary:    #2e313f;
 $dark:         #191a21;
 $highlight:    #44475a;
 $disabled:     #6D6D6D;
+
+// behind selected code, #324e73 over $bg: every code color keeps at least 2.5:1 contrast on it;
+// translucent, since WebKit repaints an opaque selection color as if the page were white
+$code_selection: #39669c99;
