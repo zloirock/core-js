@@ -49,4 +49,42 @@ runBoth('repeated writes to one imported static', `
   check(`${ label }/call sites`, sites.length, calls);
   check(`${ label }/distinct calls`, new Set(sites).size, calls);
 });
+
+// Borrow-receiver bucket memoization along alias chains must scale linearly rather than re-checking every borrow per alias.
+const borrowProbes = new Map();
+for (const size of [8, 16, 32]) {
+  const aliases = Array.from({ length: size }, (unused, k) => `const s${ k + 1 } = s${ k };`).join('\n');
+  const borrows = Array.from({ length: size }, () => `fn.call(s${ size }, Array);`).join('\n');
+  const methodCalls = Array.from({ length: size + 1 }, (unused, k) => `s${ k }.m(Array);`).join('\n');
+  const source = `export function f() { const s0 = { m(x) { x.from = 1; } }; ${ aliases } const fn = s${ size }.m; ${ borrows } ${ methodCalls } }`;
+  runBoth(`borrow alias chain/${ size }`, source, (parser, program, label) => {
+    const borrowArgs = new Set();
+    for (const stmt of program.node.body[0].declaration.body.body) {
+      if (stmt.type !== 'ExpressionStatement' || stmt.expression.type !== 'CallExpression') continue;
+      const [arg] = stmt.expression.arguments;
+      if (arg?.type === 'Identifier' && arg.name === `s${ size }`) borrowArgs.add(arg);
+    }
+    const original = WeakMap.prototype.get;
+    let probes = 0;
+    try {
+      // eslint-disable-next-line no-extend-native -- Count synchronous borrow lookups on receiver nodes; restore in finally.
+      WeakMap.prototype.get = function (key) {
+        if (borrowArgs.has(key)) probes++;
+        return original.call(this, key);
+      };
+      collectFileCensus(program.node, [escapedCtorReferencesReducer({ preserveRealmReads: true }), mutationShapesReducer(null, true)]);
+    } finally {
+      // eslint-disable-next-line no-extend-native -- Restore the exact original lookup.
+      WeakMap.prototype.get = original;
+    }
+    checkTruthy(`${ label }: ${ probes } probes evaluated borrows`, probes >= size);
+    borrowProbes.set(`${ parser.name }/${ size }`, probes);
+  });
+}
+for (const parserName of ['babel', 'oxc']) {
+  for (const [small, large] of [[8, 16], [16, 32]]) {
+    const ratio = borrowProbes.get(`${ parserName }/${ large }`) / borrowProbes.get(`${ parserName }/${ small }`);
+    checkTruthy(`${ parserName }/borrow alias chain ${ small } -> ${ large } scales ${ ratio.toFixed(1) }x, at most 2.5x`, ratio <= 2.5);
+  }
+}
 finish();

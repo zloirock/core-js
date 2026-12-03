@@ -738,7 +738,7 @@ for (const parser of adapters) {
 function collectWithCensus(parser, source, sourceType = 'module') {
   const program = parser.parseAndScope(source, sourceType, []);
   const census = collectFileCensus(program.node, [
-    escapedCtorReferencesReducer({ method: 'usage-pure' }),
+    escapedCtorReferencesReducer({ preserveRealmReads: true }),
     mutationShapesReducer(null, true),
   ]);
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
@@ -810,6 +810,367 @@ for (const parser of adapters) {
   checkTruthy(`${ parser.name }/unknown loop element leaves unrelated constructor unpinned`, !matchingStatic.includes('URL.+'));
   const dynamicKey = collectWithCensus(parser, `${ openNextPrefix } for (const entry of entries) { entry[k] = 1; }`);
   checkTruthy(`${ parser.name }/unknown loop element with dynamic key still deopts`, dynamicKey.includes('URL.*'));
+
+  // Native static type guards, methods and properties from knownBuiltInReturnTypes stay pinned per owner.
+  const isArrayMutated = collectWithCensus(parser, `${ openNextPrefix } for (const entry of entries) { entry.isArray = fn; }`);
+  checkTruthy(`${ parser.name }/unknown loop element keeps Array.isArray`, isArrayMutated.includes('Array.isArray'));
+  checkTruthy(`${ parser.name }/unknown loop element does not pin unrelated owner on isArray`, !isArrayMutated.includes('URL.+'));
+  const mathMaxMutated = collectWithCensus(parser, `${ openNextPrefix } for (const entry of entries) { entry.max = fn; }`);
+  checkTruthy(`${ parser.name }/unknown loop element keeps Math.max`, mathMaxMutated.includes('Math.max'));
+  const mathPiMutated = collectWithCensus(parser, `${ openNextPrefix } for (const entry of entries) { entry.PI = fn; }`);
+  checkTruthy(`${ parser.name }/unknown loop element keeps Math.PI`, mathPiMutated.includes('Math.PI'));
+  const fromCharCodeMutated = collectWithCensus(parser, `${ openNextPrefix } for (const entry of entries) { entry.fromCharCode = fn; }`);
+  checkTruthy(`${ parser.name }/unknown loop element keeps String.fromCharCode`, fromCharCodeMutated.includes('String.fromCharCode'));
+  const dateNowMutated = collectWithCensus(parser, `${ openNextPrefix } for (const entry of entries) { entry.now = fn; }`);
+  checkTruthy(`${ parser.name }/unknown loop element keeps Date.now`, dateNowMutated.includes('Date.now'));
+
+  // Known literal elements survive when a loop array becomes open via __proto__ or iterator .next writes.
+  const openGlobalProto = `
+    const roots = [globalThis];
+    roots.__proto__ = [];
+    for (let i = 0; i < roots.length; i++) { const root = roots[i]; void root; }
+    for (const root of roots) { root.Map = Replacement; }
+  `;
+  checkTruthy(`${ parser.name }/open __proto__ loop preserves globalThis element`, collectWithCensus(parser, openGlobalProto).includes('globalThis.Map'));
+  const openProtoElem = `
+    const protos = [Array.prototype];
+    protos.__proto__ = [];
+    for (let i = 0; i < protos.length; i++) { const proto = protos[i]; void proto; }
+    for (const proto of protos) { proto.map = fn; }
+  `;
+  checkTruthy(`${ parser.name }/open __proto__ loop preserves Array.prototype element`, collectWithCensus(parser, openProtoElem).includes('Array.prototype.map'));
+  const openNextGlobal = `
+    export function link(p) { p.prev.next = p.next; }
+    const roots = [globalThis];
+    for (let i = 0; i < roots.length; i++) { const root = roots[i]; void root; }
+    for (const root of roots) { root.Map = Replacement; }
+  `;
+  checkTruthy(`${ parser.name }/open .next loop preserves globalThis element`, collectWithCensus(parser, openNextGlobal).includes('globalThis.Map'));
+  const openNextUnrelatedIter = `
+    export function link(p) { p.prev.next = p.next; }
+    externalObj[Symbol.iterator] = function* () { yield globalThis; };
+    const roots = [{}];
+    for (let i = 0; i < roots.length; i++) { const root = roots[i]; void root; }
+    for (const root of roots) { root.Map = 1; }
+  `;
+  checkTruthy(`${ parser.name }/open .next loop with iterator stores does not leak external yield`, !collectWithCensus(parser, openNextUnrelatedIter).includes('globalThis.Map'));
+  const unrelatedSetDeleteIter = `
+    const realms = new Set();
+    realms[Symbol.iterator] = function* () { yield globalThis; };
+    delete realms[Symbol.iterator];
+    const roots = [{}];
+    for (let i = 0; i < roots.length; i++) { const root = roots[i]; void root; }
+    for (const root of roots) { root.Map = 1; }
+  `;
+  checkTruthy(`${ parser.name }/deleted unrelated Set iterator does not leak globalThis.Map`, !collectWithCensus(parser, unrelatedSetDeleteIter).includes('globalThis.Map'));
+  const deletedOwnIter = `
+    const roots = [{}];
+    roots[Symbol.iterator] = function* () { yield globalThis; };
+    delete roots[Symbol.iterator];
+    for (let i = 0; i < roots.length; i++) { const root = roots[i]; void root; }
+    for (const root of roots) { root.Map = 1; }
+  `;
+  checkTruthy(`${ parser.name }/deleted own iterator drops previous globalThis yield`, !collectWithCensus(parser, deletedOwnIter).includes('globalThis.Map'));
+  const restoredOwnIter = `
+    const saved = Array.prototype[Symbol.iterator];
+    const roots = [{}];
+    roots[Symbol.iterator] = function* () { yield globalThis; };
+    roots[Symbol.iterator] = saved;
+    for (let i = 0; i < roots.length; i++) { const root = roots[i]; void root; }
+    for (const root of roots) { root.Map = 1; }
+  `;
+  checkTruthy(`${ parser.name }/restored own iterator drops previous globalThis yield`, !collectWithCensus(parser, restoredOwnIter).includes('globalThis.Map'));
+  const parenRestoredOwnIter = `
+    const saved = Array.prototype[Symbol.iterator];
+    const roots = [{}];
+    roots[(Symbol.iterator)] = function* () { yield globalThis; };
+    roots[Symbol.iterator] = saved;
+    for (let i = 0; i < roots.length; i++) { const root = roots[i]; void root; }
+    for (const root of roots) { root.Map = 1; }
+  `;
+  checkTruthy(`${ parser.name }/restored parenthesized Symbol.iterator drops previous globalThis yield`, !collectWithCensus(parser, parenRestoredOwnIter).includes('globalThis.Map'));
+  const openNextWeakMapSetSymbolIter = `
+    export function setNext(it, next) { it.next = next; }
+    const registry = new WeakMap();
+    registry.set({}, Symbol.iterator);
+    const roots = [globalThis];
+    for (let i = 0; i < roots.length; i++) { const root = roots[i]; void root; }
+    for (const root of roots) { root.Map = Replacement; }
+  `;
+  checkTruthy(`${ parser.name }/open .next loop ignores WeakMap.set storing Symbol.iterator value`, collectWithCensus(parser, openNextWeakMapSetSymbolIter).includes('globalThis.Map'));
+  const openNextWeakMapProtoSetSymbolIter = `
+    export function setNext(it, next) { it.next = next; }
+    const registry = new WeakMap();
+    WeakMap.prototype.set.call(registry, {}, Symbol.iterator);
+    const roots = [globalThis];
+    for (let i = 0; i < roots.length; i++) { const root = roots[i]; void root; }
+    for (const root of roots) { root.Map = Replacement; }
+  `;
+  checkTruthy(`${ parser.name }/open .next loop ignores WeakMap.prototype.set.call storing Symbol.iterator value`, collectWithCensus(parser, openNextWeakMapProtoSetSymbolIter).includes('globalThis.Map'));
+  const openNextOrdinaryIteratorProp = `
+    export function setNext(it, next) { it.next = next; }
+    const fields = { iterator: 'cursor' };
+    const metadata = {};
+    metadata[fields.iterator] = 1;
+    const roots = [globalThis];
+    for (let i = 0; i < roots.length; i++) { const root = roots[i]; void root; }
+    for (const root of roots) { root.Map = Replacement; }
+  `;
+  checkTruthy(`${ parser.name }/open .next loop ignores ordinary non-Symbol .iterator key write`, collectWithCensus(parser, openNextOrdinaryIteratorProp).includes('globalThis.Map'));
+  const openNextRefillGlobal = `
+    export function setNext(it, next) { it.next = next; }
+    const roots = [{}];
+    function refill() { roots[1] = globalThis; }
+    for (let i = 0; i < roots.length; i++) { const root = roots[i]; void root; }
+    for (const root of roots) { refill(); root.Map = Replacement; }
+  `;
+  checkTruthy(`${ parser.name }/open .next loop preserves helper-refilled globalThis`, collectWithCensus(parser, openNextRefillGlobal).includes('globalThis.Map'));
+  const openNextBreakKeepsSecondSlot = `
+    export function setNext(it, next) { it.next = next; }
+    const other = [];
+    for (let i = 0; i < other.length; i++) { const root = other[i]; void root; }
+    for (const root of [{}, globalThis]) { root.Map = Replacement; break; }
+  `;
+  checkTruthy(`${ parser.name }/open .next loop with break keeps second slot globalThis`, collectWithCensus(parser, openNextBreakKeepsSecondSlot).includes('globalThis.Map'));
+  const openNextInlineUnknownDeopt = `
+    export function setNext(it, next) { it.next = next; }
+    const other = [];
+    for (let i = 0; i < other.length; i++) { const root = other[i]; void root; }
+    for (const root of [{}]) { root.from = 1; }
+  `;
+  checkTruthy(`${ parser.name }/open .next inline literal keeps unknownElements Array.from`, collectWithCensus(parser, openNextInlineUnknownDeopt).includes('Array.from'));
+  const openNextPushUnknownDeopt = `
+    export function setNext(it, next) { it.next = next; }
+    const roots = [{}];
+    roots.push({});
+    for (let i = 0; i < roots.length; i++) { const root = roots[i]; void root; }
+    for (const root of roots) { root.from = 1; }
+  `;
+  checkTruthy(`${ parser.name }/open .next pushed identifier array keeps unknownElements Array.from`, collectWithCensus(parser, openNextPushUnknownDeopt).includes('Array.from'));
+  const openNextEmptyOwnGen = `
+    export function setNext(it, next) { it.next = next; }
+    const roots = [globalThis];
+    roots[Symbol.iterator] = function* () {};
+    for (let i = 0; i < roots.length; i++) { const root = roots[i]; void root; }
+    for (const root of roots) { root.Map = 1; }
+  `;
+  checkTruthy(`${ parser.name }/open .next loop with own iterator store keeps baseline unknownElements`, !collectWithCensus(parser, openNextEmptyOwnGen).includes('globalThis.Map'));
+  const openNextSpreadUnrelatedSetDelete = `
+    export function unlink(p) { p.prev.next = p.next; }
+    const realms = new Set();
+    realms[Symbol.iterator] = function* () { yield globalThis; };
+    delete realms[Symbol.iterator];
+    Object.assign(...[{}], { Map: 1 });
+  `;
+  checkTruthy(`${ parser.name }/open .next spread ignores deleted unrelated Set iterator yield`, !collectWithCensus(parser, openNextSpreadUnrelatedSetDelete).includes('globalThis.Map'));
+  const openNextInline = `
+    export function link(p) { p.prev.next = p.next; }
+    const other = [];
+    for (let i = 0; i < other.length; i++) { const root = other[i]; void root; }
+    for (const root of [globalThis]) { root.Map = Replacement; }
+  `;
+  checkTruthy(`${ parser.name }/open .next loop preserves inline literal globalThis`, collectWithCensus(parser, openNextInline).includes('globalThis.Map'));
+  const openNextPushed = `
+    export function link(p) { p.prev.next = p.next; }
+    const extra = [globalThis];
+    const roots = [{}];
+    roots.push(...extra);
+    for (let i = 0; i < roots.length; i++) { const root = roots[i]; void root; }
+    for (const root of roots) { root.Map = Replacement; }
+  `;
+  checkTruthy(`${ parser.name }/open .next loop preserves pushed globalThis`, collectWithCensus(parser, openNextPushed).includes('globalThis.Map'));
+  const definiteCustomIter = `
+    const roots = [{}];
+    roots[Symbol.iterator] = function* () { yield Math; yield Array; };
+    for (let i = 0; i < roots.length; i++) { const root = roots[i]; void root; }
+    for (const root of roots) { root.max = 1; break; }
+  `;
+  checkDeep(`${ parser.name }/definite custom iterator with break keeps first yield`, collectWithCensus(parser, definiteCustomIter), ['Math.max', 'Math.+']);
+  const conditionalBreakIter = `
+    const roots = [Math];
+    if (flag) roots[Symbol.iterator] = function* () { yield {}; yield globalThis; };
+    for (let i = 0; i < roots.length; i++) { const root = roots[i]; void root; }
+    for (const root of roots) { root.Map = 1; break; }
+  `;
+  checkDeep(
+    `${ parser.name }/conditional custom iterator with break skips second yield`,
+    collectWithCensus(parser, conditionalBreakIter),
+    ['Math.Map', 'Math.+'],
+  );
+  const bracketIterWithTrailing = `
+    const roots = [{}];
+    roots[Symbol['iterator']] = function* () { yield globalThis; };
+    for (let i = 0; i < roots.length; i++) { const root = roots[i]; void root; }
+    for (const root of roots) { root.Map = Replacement; }
+    roots[Symbol.iterator] = function* () {};
+  `;
+  checkTruthy(`${ parser.name }/unhandled computed Symbol["iterator"] survives trailing iterator write`, collectWithCensus(parser, bracketIterWithTrailing).includes('globalThis.Map'));
+  const parenIterWithTrailing = `
+    const roots = [{}];
+    roots[(Symbol.iterator)] = function* () { yield globalThis; };
+    for (let i = 0; i < roots.length; i++) { const root = roots[i]; void root; }
+    for (const root of roots) { root.Map = Replacement; }
+    roots[Symbol.iterator] = function* () {};
+  `;
+  checkTruthy(`${ parser.name }/parenthesized Symbol.iterator survives trailing iterator write`, collectWithCensus(parser, parenIterWithTrailing).includes('globalThis.Map'));
+  const secondSlotWriteBreakIter = `
+    if (flag) Array.prototype[Symbol.iterator] = function* () { yield {}; };
+    const roots = [Math, {}];
+    roots[1] = globalThis;
+    for (const root of roots) { root.Map = 1; break; }
+    for (let i = 0; i < roots.length; i++) { const root = roots[i]; void root; }
+  `;
+  checkDeep(
+    `${ parser.name }/conditional iterator with break ignores second-slot write`,
+    collectWithCensus(parser, secondSlotWriteBreakIter),
+    ['Array.prototype.Symbol.iterator', 'Array.prototype.+', 'Math.Map', 'Math.+'],
+  );
+  const helperRefillIter = `
+    if (flag) Array.prototype[Symbol.iterator] = function* () { yield {}; };
+    const roots = [{}, globalThis];
+    roots[1] = {};
+    for (const root of roots) { refill(); root.Map = Replacement; }
+    function refill() { roots[1] = globalThis; }
+    for (let i = 0; i < roots.length; i++) { const root = roots[i]; void root; }
+  `;
+  checkTruthy(`${ parser.name }/conditional iterator preserves refilled globalThis element`, collectWithCensus(parser, helperRefillIter).includes('globalThis.Map'));
+  const inLoopIterWrite = `
+    const roots = [Math];
+    if (flag) roots[Symbol.iterator] = function* () { yield {}; };
+    for (let i = 0; i < roots.length; i++) { const root = roots[i]; void root; }
+    for (const root of roots) {
+      roots[Symbol.iterator] = function* () { yield globalThis; };
+      root.Map = 1;
+    }
+  `;
+  checkDeep(
+    `${ parser.name }/iterator write inside loop body does not poison current loop`,
+    collectWithCensus(parser, inLoopIterWrite),
+    ['Math.Map', 'Math.+'],
+  );
+  const bracketBreakIter = `
+    const roots = [Math];
+    if (flag) roots[Symbol.iterator] = function* () { yield {}; };
+    roots[Symbol['iterator']] = function* () { yield {}; yield globalThis; };
+    for (let i = 0; i < roots.length; i++) { const root = roots[i]; void root; }
+    for (const root of roots) { root.Map = 1; break; }
+  `;
+  checkDeep(
+    `${ parser.name }/computed Symbol["iterator"] alongside conditional iterator with break skips second yield`,
+    collectWithCensus(parser, bracketBreakIter),
+    ['Math.Map', 'Math.+'],
+  );
+  const interveningIfSlotBreak = `
+    const roots = [Math, {}];
+    if (flag) roots[Symbol.iterator] = function* () { yield {}; };
+    roots[1] = globalThis;
+    for (const root of roots) { root.Map = 1; break; }
+    for (let i = 0; i < roots.length; i++) { const root = roots[i]; void root; }
+  `;
+  checkDeep(
+    `${ parser.name }/intervening conditional iterator with break ignores second-slot write`,
+    collectWithCensus(parser, interveningIfSlotBreak),
+    ['Math.Map', 'Math.+'],
+  );
+  const shadowedLoopVar = `
+    const roots = [globalThis];
+    roots.__proto__ = [];
+    for (const globalThis of roots) { globalThis.Map = Replacement; }
+  `;
+  checkTruthy(`${ parser.name }/open __proto__ loop resolves element outside shadowed loop binding`, collectWithCensus(parser, shadowedLoopVar).includes('globalThis.Map'));
+  const genDefaultParamIter = `
+    Array.prototype[Symbol.iterator] = function* (root = globalThis) { yield root; };
+    const roots = [{}];
+    for (const root of roots) { root.Map = Replacement; }
+  `;
+  checkTruthy(`${ parser.name }/custom iterator resolves generator parameter yield in generator scope`, collectWithCensus(parser, genDefaultParamIter).includes('globalThis.Map'));
+  const predicatesOnlyOpen = collectWithCensus(
+    parser,
+    `${ openNextPrefix } function f() { const fn = this.defineProperty; for (const entry of entries) { fn(entry, k, d); } }`,
+  );
+  checkTruthy(`${ parser.name }/open loop predicatesOnly preserves Array.isArray`, predicatesOnlyOpen.includes('Array.isArray'));
+
+  // Borrow receiver checks isolate namesake owners and distinguish this-reading, Reflect.apply, indirect, and borrowed-invoker calls.
+  {
+    const borrowEscapes = `
+      function a() { const o = { C: Map, m() { return this; } }; o.m.call(o); }
+      function b() { const o = { C: Set, m() { return 1; } }; Reflect.apply(o.m, o, []); }
+      function c() { const o = { C: WeakMap, m() { return 1; } }; const fn = o.m; fn.call(o); }
+      function d(capture) { const o = { C: WeakSet, m() { return 1; } }; const fn = o.m; fn.bind = capture; fn.bind(o)(); }
+      export { a, b, c, d };
+    `;
+    const program = parser.parseAndScope(borrowEscapes, 'module', []);
+    const { escapedCtorNames } = collectFileCensus(program.node, [
+      escapedCtorReferencesReducer({ preserveRealmReads: true }),
+      mutationShapesReducer(null, true),
+    ]);
+    checkTruthy(`${ parser.name }/this-reading borrow escapes Map`, escapedCtorNames.has('Map'));
+    checkTruthy(`${ parser.name }/Reflect.apply borrow keeps Set closed`, !escapedCtorNames.has('Set'));
+    checkTruthy(`${ parser.name }/indirect borrow keeps WeakMap closed`, !escapedCtorNames.has('WeakMap'));
+    checkTruthy(`${ parser.name }/borrowed invoker escapes WeakSet`, escapedCtorNames.has('WeakSet'));
+  }
+
+  // Tagged template invocations on arrays stay closed under ordinary prototype reads and open when Array.prototype is mutated.
+  const taggedPush = `
+    const entries = [Map];
+    entries.push\`x\${ Array }\`;
+    for (let i = 0; i < entries.length; i++) { const entry = entries[i]; void entry; }
+    for (const entry of entries) { entry.from = 1; }
+  `;
+  checkDeep(`${ parser.name }/tagged template push stays closed on interpolated Array`, collectWithCensus(parser, taggedPush, 'script'), ['Map.from', 'Map.+', 'Array.from', 'Array.+']);
+  const parenTaggedPush = `
+    const entries = [Map];
+    (entries.push)\`x\${ Array }\`;
+    for (let i = 0; i < entries.length; i++) { const entry = entries[i]; void entry; }
+    for (const entry of entries) { entry.from = 1; }
+  `;
+  checkDeep(`${ parser.name }/parenthesized tagged push stays closed on interpolated Array`, collectWithCensus(parser, parenTaggedPush, 'script'), ['Map.from', 'Map.+', 'Array.from', 'Array.+']);
+  const customTagOpen = `
+    Array.prototype.tag = function () { this.push(Array); };
+    const other = [];
+    for (let i = 0; i < other.length; i++) { const entry = other[i]; void entry; }
+    const entries = [{}];
+    entries.tag\`\`;
+    for (const entry of entries) { entry.from = 1; }
+  `;
+  checkTruthy(`${ parser.name }/custom array prototype tag keeps loop open for Array.from`, collectWithCensus(parser, customTagOpen).includes('Array.from'));
+
+  // Explicit closed .next stores under for-of must not trigger arrayIteratorNextWritten or leak spreadCallers.
+  for (const [label, storeExpr] of [
+    ['Object.assign', 'Object.assign(a, { next: b });'],
+    ['Reflect.set', 'Reflect.set(a, "next", b);'],
+    ['Object.defineProperty', 'Object.defineProperty(a, "next", { value: b });'],
+    ['Reflect.deleteProperty', 'Reflect.deleteProperty(a, "next");'],
+  ]) {
+    const closedStore = `
+      function createNode() { return { next: null }; }
+      function link(a, b) { ${ storeExpr } }
+      link(createNode(), createNode());
+      const entries = [{ role: 0 }];
+      for (const entry of entries) { void entry; }
+    `;
+    const program = parser.parseAndScope(closedStore, 'module', []);
+    const census = collectFileCensus(program.node, [
+      escapedCtorReferencesReducer({ preserveRealmReads: true }),
+      mutationShapesReducer(null, true),
+    ]);
+    checkTruthy(`${ parser.name }/closed ${ label } .next keeps arrayIteratorNextWritten false`, !census.mutationRoots.arrayIteratorNextWritten);
+    checkTruthy(`${ parser.name }/closed ${ label } .next cleans spreadCallers`, !Object.hasOwn(census.mutationRoots, 'spreadCallers'));
+  }
+  // Non-.next explicit stores under for-of must still clear mutationRoots.spreadCallers.
+  {
+    const nonNextStore = `
+      const box = {};
+      Object.assign(box, { foo: 1 });
+      for (const entry of [{}]) { void entry; }
+    `;
+    const program = parser.parseAndScope(nonNextStore, 'module', []);
+    const census = collectFileCensus(program.node, [
+      escapedCtorReferencesReducer({ preserveRealmReads: true }),
+      mutationShapesReducer(null, true),
+    ]);
+    checkTruthy(`${ parser.name }/non-.next explicit store under for-of cleans spreadCallers`, !Object.hasOwn(census.mutationRoots, 'spreadCallers'));
+  }
 }
 
 finish();
