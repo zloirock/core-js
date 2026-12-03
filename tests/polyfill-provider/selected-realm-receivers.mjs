@@ -185,9 +185,13 @@ for (const parser of adapters) {
 
 // A pending import does not make unrelated receivers into prior output. Count subtree
 // reads, with an actual prior import as the positive control for the full census.
-for (const parser of adapters) for (const prior of [false, true]) {
+for (const parser of adapters) for (const prior of [false, true]) for (const statement of [
+  'const result = value.at;',
+  'let result; result = value.at;',
+  'let result; result = result || [value.at];',
+]) {
   const prefix = prior ? "import old from '@core-js/pure/actual/map';" : '';
-  const program = parser.parseAndScope(`${ prefix } const result = value.at;`);
+  const program = parser.parseAndScope(`${ prefix } ${ statement }`);
   const path = parser.pickPath(program, 'MemberExpression');
   const receiver = path.node.object;
   let reads = 0;
@@ -203,8 +207,20 @@ for (const parser of adapters) for (const prior of [false, true]) {
     pureImports: new Map([['actual/array/at', '_at']]),
     isOwnPassPureBinding: name => name === '_at',
   });
-  check(`${ parser.name }: pending import/prior ${ prior }: live claim`, ownEmittedNavClaim(path.node, path, tests), false);
-  check(`${ parser.name }: pending import/prior ${ prior }: receiver census`, reads > 0, prior);
+  const label = `${ parser.name }: pending import/prior ${ prior }: ${ statement }`;
+  check(`${ label } live claim`, ownEmittedNavClaim(path.node, path, tests), false);
+  check(`${ label } receiver census`, reads > 0, prior);
+}
+
+// A pass can capture the method directly or box it for an early call in an ESM cycle.
+for (const parser of adapters) for (const init of [
+  '(realm.Array || {}).from',
+  '_nativeArray$from || [(realm.Array || {}).from]',
+]) {
+  const tree = parser.parseAndScope(`import realm from '@core-js/pure/actual/global-this'; var _nativeArray$from = ${ init };`);
+  const path = parser.pickPath(tree, 'MemberExpression', at => at.node.property.name === 'from');
+  const tests = ownOutputTests({ pkg: '@core-js/pure', isOwnPassPureBinding: () => false });
+  check(`${ parser.name }: saved native method: ${ init }`, ownEmittedNavClaim(path.node, path, tests), true);
 }
 
 // A member read keyed by a prior pass's `symbol/iterator` import is a lowered pattern key, so the

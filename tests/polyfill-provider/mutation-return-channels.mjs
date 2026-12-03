@@ -525,23 +525,24 @@ for (const [emitter, transform] of transforms) {
     [
       'Reflect.set uses the updated target in its argument list',
       'const args = [{}, "from", patched]; args[0] = Array; Reflect.set(...args);',
-      [['{}', '71']],
+      [['{}', 71]],
     ],
     [
       'Object.assign uses the last source that supplies from',
       'const args = [Array, { from: () => "patched" }]; args.push({ extra: 1 }, unknownObj); Object.assign(...args);',
-      [['{}', 'patched'], ['{ from: patched }', '71']],
+      [['{}', 'patched'], ['{ from: patched }', 71]],
     ],
   ]) {
-    const first = await transform(`${ source } console.log(Array.from([1]));`);
+    const first = await transform(`${ source } const result = Array.from([1]);`);
     const second = await transform(first);
     for (const [stage, output] of [['first', first], ['second', second]]) {
+      const run = `${ output }\nprocess.stdout.write(JSON.stringify(result));`;
       for (const [state, native] of [['absent', 'delete Array.from;'], ['broken', 'Array.from = () => 99;']]) {
         for (const [copy, expected] of copies) {
           const setup = `${ native } globalThis.patched = function () { return this === Array ? 71 : 0; }; globalThis.unknownObj = ${ copy };`;
-          const args = ['--import', `data:text/javascript,${ encodeURIComponent(setup) }`, '--input-type=module', '--eval', output];
+          const args = ['--import', `data:text/javascript,${ encodeURIComponent(setup) }`, '--input-type=module', '--eval', run];
           const { stdout } = await promisify(execFile)(process.execPath, args, { cwd: import.meta.dirname });
-          check(`${ emitter }: ${ label } (${ stage }, ${ state }, ${ copy })`, stdout.trim(), expected);
+          check(`${ emitter }: ${ label } (${ stage }, ${ state }, ${ copy })`, JSON.parse(stdout), expected);
         }
       }
     }

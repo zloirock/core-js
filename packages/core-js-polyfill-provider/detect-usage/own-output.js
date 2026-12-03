@@ -1065,7 +1065,6 @@ function originalStaticRead(node, path, tests) {
     const read = init?.operator === '||' && init.left.name === name ? init.right.elements?.[0] : init;
     return !!read && memberKeyName(read) === memberKeyName(node) && nativeStaticSource(read, path, tests);
   }
-  if (unwrapRuntimeExpr(node.object)?.operator !== '||') return false;
   at = peelParenAndTSSlotPath(path).parentPath;
   if (at?.node.type === 'ArrayExpression' && at.node.elements.length === 1) {
     const next = peelParenAndTSSlotPath(at).parentPath;
@@ -1073,7 +1072,8 @@ function originalStaticRead(node, path, tests) {
     at = peelParenAndTSSlotPath(next).parentPath;
   }
   const store = at?.node;
-  return !!staticCaptureName(store?.type === 'VariableDeclarator' ? store.id : store?.operator === '=' && store.left, memberKeyName(node))
+  const target = store?.type === 'VariableDeclarator' ? store.id : store?.operator === '=' && store.left;
+  return target?.type === 'Identifier' && !!staticCaptureName(target, memberKeyName(node))
     && nativeStaticSource(node, path, tests);
 }
 
