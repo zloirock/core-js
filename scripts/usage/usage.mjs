@@ -31,7 +31,7 @@ const sites = lines.map(line => line.match(/^\d+,(?<site>.+)$/).groups.site).toR
 echo(green(`downloading and parsing the rank took ${ cyan((Date.now() - start) / 1e3) } seconds\n${ gray('-'.repeat(120)) }`));
 
 function timeout(promise, time) {
-  return Promise.race([promise, new Promise((resolve, reject) => setTimeout(() => reject(new Error('timeout')), time))]);
+  return Promise.race([promise, new Promise((resolve, reject) => setTimeout(() => reject(new Error('timeout')), time).unref())]);
 }
 
 chromium.use(StealthPlugin());
@@ -45,7 +45,7 @@ await Promise.all(Array(Math.ceil(os.cpus().length / 2)).fill().map(async () => 
     for (const protocol of protocols) for (const userAgent of agents) try {
       const page = await browser.newPage({ userAgent });
       page.setDefaultNavigationTimeout(6e4);
-      await page.goto(`${ protocol }://${ site }`);
+      const navigation = await page.goto(`${ protocol }://${ site }`);
 
       // seems js hangs on some sites, so added a time limit
       const { core, modern, legacy } = await timeout(page.evaluate(`({
@@ -58,6 +58,8 @@ await Promise.all(Array(Math.ceil(os.cpus().length / 2)).fill().map(async () => 
       await page.close();
 
       if (core) return { core, versions };
+      // an error page is not the site itself, so count it as an access problem
+      if (!navigation.ok()) throw new Error(`HTTP ${ navigation.status() }`);
     } catch (error) {
       if (++errors === 4) throw error;
     } return {};
