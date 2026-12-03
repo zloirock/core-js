@@ -95,10 +95,16 @@ try {
   equal(selected.exitCode, 0, selected.toString());
   match(selected.stdout, /Ran 6 tests\s+6 passed\s+0 failed/);
 
-  const missing = await runFixture(`${ map }/Probe.js`, `${ map }/nested_FIXTURE/probe.js`);
+  // test262-harness reads a directory segment without `*` as a literal name
+  const magic = await runFixture(`${ builtIns }/{Array,Map}/prototype/map/probe.js`, `${ builtIns }/Arra[y]/prototype/ma?/probe.js`);
+  equal(magic.exitCode, 0, magic.toString());
+  match(magic.stdout, /Ran 2 tests\s+2 passed\s+0 failed/);
+
+  const missing = await runFixture(`${ map }/Probe.js`, `${ map }/nested_FIXTURE/probe.js`, `${ builtIns }/[XY]rray/prototype/map/probe.js`);
   equal(missing.exitCode, 1, missing.toString());
   match(missing.stderr, /No Test262 files match .*Probe\.js/);
   match(missing.stderr, /No Test262 files match .*nested_FIXTURE/);
+  match(missing.stderr, /No Test262 files match .*\[XY\]rray/);
   const mixed = await runFixture(`${ map }/probe.js`, `${ builtIns }/**/missing-*.js`);
   equal(mixed.exitCode, 1, mixed.toString());
   match(mixed.stderr, /No Test262 files match .*missing-\*\.js/);
