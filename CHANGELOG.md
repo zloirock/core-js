@@ -283,6 +283,7 @@
     - `Array.prototype.concat` marked as properly supported from Chrome 62 instead of Chrome 51 because of the bug above
     - `Array.prototype.fill` marked as properly supported from Chrome 48 instead of Chrome 45 because of the bug above
     - Because of the bugs above, `Array.prototype.flat` marked as properly supported from Rhino 1.9.0, `Array.prototype.flatMap` no longer marked as supported in Rhino, both no longer marked as supported in Hermes / React Native
+    - `Array.prototype.reverse` marked as properly supported from Safari 12.0.1 and iOS 12.1 instead of Safari 12.0.2 and iOS 12.2
     - `Array.prototype.slice` marked as properly supported from Chrome and Edge 83 instead of Chrome 51 and Edge 13, and no longer marked as supported in Rhino, because of the bugs above
     - Marked native `Array.prototype.splice` as unsupported in V8-based engines and EdgeHTML, and as supported from [Firefox 55](https://bugzilla.mozilla.org/show_bug.cgi?id=924058) and [Safari / iOS 14.0](https://bugs.webkit.org/show_bug.cgi?id=211205)
     - Marked native `Array.prototype.toSpliced` as unsupported in V8-based engines, and as supported from Safari / iOS 27.3 and Bun 1.4.3
@@ -311,6 +312,7 @@
     - `Math.sumPrecise` marked as properly supported from [V8 ~ Chrome 158](https://github.com/v8/v8/commit/b8851805ce36c5db7c2be14d94bef42b8baf5dbf) where the bug with modified prototypes of array iterators was fixed
     - `Math.sumPrecise` marked as [properly supported](https://github.com/WebKit/WebKit/pull/65558) from Bun 1.4.5
   - Other ECMAScript built-ins
+    - `Error.prototype.toString` marked as supported from Safari 7.1 and iOS 8.0 instead of Safari 8.0 and iOS 9.0
     - `Function.prototype.bind` marked as supported from Safari 5.1.4 and iOS 6.0
     - `JSON.parse` marked as properly supported from [V8 ~ Chrome 156](https://github.com/v8/v8/commit/93cd21e8254b65c15ff131b2dcadf19beadb559d) and NodeJS 26.12.1 because of the escaped keys bug above. NodeJS 24.22.1 has the fix too, but builds targeting it still include the module and keep the native parser
     - `Iterator.concat` no longer marked as supported in V8-based engines because of the iterator-closing bug above

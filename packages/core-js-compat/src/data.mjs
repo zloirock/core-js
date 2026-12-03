@@ -206,7 +206,7 @@ export const data = {
     ie: '9',
     ladybird: '2026.47.7',
     rhino: '1.7.13',
-    safari: '8.0',
+    safari: '7.1',
   },
   // TODO: Remove this module from `core-js@4` since it's replaced to module below
   'es.aggregate-error': null,
@@ -475,11 +475,13 @@ export const data = {
     firefox: '1',
     hermes: '0.1',
     ie: '5.5',
+    // Safari 12.0 / iOS 12.0 has a serious bug, fixed in Safari 12.0.1 / iOS 12.1
+    // https://bugs.webkit.org/show_bug.cgi?id=188794
+    ios: '12.1',
     ladybird: '2026.47.7',
     opera: '10.50',
     rhino: '1.7.13',
-    // safari 12.0 has a serious bug
-    safari: '12.0.2',
+    safari: '12.0.1',
   },
   'es.array.slice': {
     // V8 < 8.2 keeps -0 from an end that truncates to -0, EdgeHTML skips the `length` of an empty species result, Rhino
