@@ -73,6 +73,8 @@ import {
   enrichMutatedStatics,
   escapedCtorReferencesReducer,
   mutationShapesReducer,
+  selectedCtorEscapes,
+  selectedCtorInitializers,
   settleCensusWrites,
 } from '@core-js/polyfill-provider/detect-usage/mutations';
 import { isSymbolIteratorPatternClaim } from '@core-js/polyfill-provider/detect-usage/destructure-plan';
@@ -440,9 +442,9 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
       const { program, selectedInits } = lateEscapeProgram;
       lateEscapeProgram = null;
       const source = escapedCtorNames;
-      const late = collectFileCensus({ ...program }, [
+      const late = collectFileCensus(program, [
         escapedCtorReferencesReducer({ packages, isOptedOut: currentIsDisabled, selectedInits }),
-      ]).escapedCtorNames;
+      ], { isolated: true }).escapedCtorNames;
       escapedCtorNames = {
         has: (name, held, own) => source?.has(name, held, own) === true || late.has(name, held, own),
         handsOut: (name, cls) => source?.handsOut(name, cls) === true || late.handsOut(name, cls),
@@ -2185,6 +2187,9 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         // every install's never-run answer is settled on the tree as the source wrote it, before a render
         // rebuilds the node an install stands in
         settleCensusWrites({ mutatedSet: mutatedStatics, adapter });
+        if (isPure && !skipFile) {
+          escapedCtorNames = selectedCtorEscapes(path, adapter, fileCensus, { packages, isOptedOut: currentIsDisabled });
+        }
         // user-owned global-object property names: in a script-scope output a top-level
         // `var <name>` temp ALIASES `globalThis.<name>`, so a temp write would clobber the
         // user's slot. `program.globals` only sees unbound identifier REFERENCES - property
@@ -2515,6 +2520,31 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         const known = exitedBodyNodes ?? originalBodyNodes;
         if (path.node.body.every(node => known.has(node))) return;
         const helpers = path.get('body').filter(child => !known.has(child.node));
+        // Babel visits queued class helpers after Program.exit, even after CommonJS has consumed
+        // our imports. Materialize its typeof helper before that boundary when a queued use needs it.
+        const { file } = path.hub;
+        if (!file.declarations.typeof && file.opts.plugins.some(sibling => sibling.key === 'transform-typeof-symbol')) {
+          let needed = false;
+          for (const helper of helpers) {
+            helper.traverse({
+              UnaryExpression(at) {
+                if (at.node.operator !== 'typeof') return;
+                if (at.parentPath.isBinaryExpression() && t.EQUALITY_BINARY_OPERATORS.includes(at.parent.operator)) {
+                  const other = at.getOpposite();
+                  if (other.isStringLiteral() && other.node.value !== 'object' && other.node.value !== 'symbol') return;
+                }
+                needed = true;
+                at.stop();
+              },
+            });
+            if (needed) break;
+          }
+          if (needed) {
+            const [head] = path.node.body;
+            file.addHelper('typeof');
+            if (path.node.body[0] !== head) helpers.unshift(path.get('body.0'));
+          }
+        }
         // A sibling lowering can replace a user loop as well as add helpers. Its removed
         // binding paths cannot answer the late walk; no crawl is needed without new nodes.
         WRAPPED_UPDATE_NAMES.delete(path.node);
@@ -2522,16 +2552,7 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         // The late escape census runs on the first introduced global. A preceding helper can
         // trigger it before we visit a later helper's `typeof Symbol === "function" ? Symbol : {}`.
         // Record the live initializer for the census. Keep the original tree for static detection.
-        if (isPure) for (const helper of helpers) helper.traverse({
-          VariableDeclarator(declarator) {
-            const { id, init } = declarator.node;
-            if (id.type !== 'Identifier' || init?.type !== 'ConditionalExpression' || nodePositionKey(init) !== null) return;
-            const initPath = declarator.get('init');
-            const decision = adapter.decidedSelection(init, { scope: initPath.scope, path: initPath, adapter });
-            const selected = decision?.substituted && init[decision.fold];
-            if (selected?.type === 'Identifier' && isKnownGlobalName(selected.name)) lateEscapeProgram.selectedInits.set(init, selected);
-          },
-        });
+        if (isPure) lateEscapeProgram.selectedInits = selectedCtorInitializers(helpers, adapter);
         const helperWithCatch = withProxyHopTrigger(withCatchExtractor(helperVisitors));
         for (const helper of helpers) helper.traverse(helperWithCatch);
       }
@@ -2635,6 +2656,7 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         // there is nothing to sweep - skip the whole-program walk
         if (!lateMemberHandler) return;
         const isHandled = usageVisitors?.[USAGE_VISITORS_IS_HANDLED];
+        const helperHandled = helperVisitors?.[USAGE_VISITORS_IS_HANDLED];
         function isGlobalIdentifier(node) {
           return node.type === 'Identifier' && isKnownGlobalName(node.name);
         }
@@ -2698,7 +2720,7 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
             if (!isKnownGlobalName(idPath.node.name)) return;
             if (!idPath.isReferencedIdentifier()) return;
             // A read already served by its parent owns no independent global here.
-            if (isHandled?.(idPath.node)) return;
+            if (isHandled?.(idPath.node) || helperHandled?.(idPath.node)) return;
             const { name } = idPath.node;
             const original = sourceGlobalUses.get(idPath.node);
             const introduced = hasSiblingPlugins && original !== name;
@@ -2790,7 +2812,7 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         // synth-swap entries against an unflushed receiver map, and flush imports the
         // user explicitly suppressed. exit clean so no polyfill leaks into a disabled file
         if (skipFile) return;
-        lateEscapeProgram = { program: path.node, selectedInits: new WeakMap() };
+        lateEscapeProgram = { program: path.node };
         reTraverseHelperBodies(path);
         // helper-body re-traversal may have touched fresh multi-decl declarations
         destructureEmit.pruneEmptiedHostDeclarators();

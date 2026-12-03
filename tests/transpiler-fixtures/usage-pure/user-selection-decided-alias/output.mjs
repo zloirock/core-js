@@ -4,7 +4,7 @@ import _globalThis from "@core-js/pure/actual/global-this";
 import _Iterator from "@core-js/pure/actual/iterator";
 import _Map$groupBy from "@core-js/pure/actual/map/group-by";
 import _Reflect from "@core-js/pure/actual/reflect";
-import _Symbol from "@core-js/pure/actual/symbol";
+import _Symbol from "@core-js/pure/actual/symbol/constructor";
 import _Symbol$for from "@core-js/pure/actual/symbol/for";
 import _URL from "@core-js/pure/actual/url";
 import _WeakMap from "@core-js/pure/actual/weak-map/constructor";

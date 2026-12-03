@@ -139,6 +139,7 @@
     "@babel/plugin-transform-shorthand-properties": "^8.0.1",
     "@babel/plugin-transform-spread": "^8.1.3",
     "@babel/plugin-transform-template-literals": "^8.0.1",
+    "@babel/plugin-transform-typeof-symbol": "^8.0.1",
     "@babel/plugin-transform-typescript": "^8.1.4",
     "@babel/plugin-transform-unicode-regex": "^8.0.1",
     "@babel/types": "^8.1.3",

@@ -34,6 +34,7 @@ import {
   prologueEndIndex,
   renderPerformsNothing,
   isConsumedEntryImport,
+  isTSTypeOnlyIdentifierPath,
   resolveModuleFormat,
   moduleFormatReducer,
   usableAliasInfo,
@@ -46,6 +47,7 @@ import {
   enrichMutatedStatics,
   escapedCtorReferencesReducer,
   mutationShapesReducer,
+  selectedCtorEscapes,
   settleCensusWrites,
 } from '@core-js/polyfill-provider/detect-usage/mutations';
 import {
@@ -1612,11 +1614,29 @@ export default function createPlugin(options) {
           Program(path) {
             injector.rootScope = path.scope;
             typeResolvers.primeStaticReceiverClosures(path);
+            if (fileCensus.heldCtorSelections?.size) {
+              currentEscapedCtorNames = selectedCtorEscapes(path, estreeAdapter, fileCensus, {
+                packages,
+                isOptedOut: disabledLines?.size ? isDisabled : null,
+              });
+            }
             // A sibling can replace a pre-emitted import while keeping its name.
             // Only restore a missing declaration. An occupied name belongs to post's source.
             if (inherit?.pure) for (const [source, name] of inherit.pure) {
-              if (injector.pureImports.get(source) === name && !injector.existingPureImports.has(source) && path.scope.hasBinding(name)) {
-                injector.forgetPureImport(source, name);
+              if (injector.pureImports.get(source) !== name || injector.existingPureImports.has(source)
+                || !(path.scope.hasBinding(name) || fileCensus.declaresName(name))) continue;
+              const info = injector.getPureImport(name);
+              injector.forgetPureImport(source, name);
+              // A wrapper owns its local copies. Free uses left outside it still need the old import.
+              const free = path.scope.getGlobalBinding(name)?.references
+                .filter(ref => !(ref.parent.type === 'ExportSpecifier' && ref.parentPath.parent.source)
+                  && !isTSTypeOnlyIdentifierPath(ref) && !estreeAdapter.hasBinding({ scope: ref.scope, name, path: ref }));
+              if (free?.length) {
+                const replacement = injector.addPureImport(source.slice(mode.length + 1), info?.hint ?? name.slice(1));
+                for (const ref of free) {
+                  if (ref.parent.type === 'Property' && ref.parent.shorthand) ref.parent.shorthand = false;
+                  ref.node.name = replacement;
+                }
               }
             }
             memoProgramPath = path;

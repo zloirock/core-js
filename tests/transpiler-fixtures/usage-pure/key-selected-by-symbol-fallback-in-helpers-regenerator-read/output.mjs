@@ -1,5 +1,5 @@
 import _getIteratorMethod from "@core-js/pure/actual/get-iterator-method";
-import _Symbol from "@core-js/pure/actual/symbol";
+import _Symbol from "@core-js/pure/actual/symbol/constructor";
 import _Symbol$iterator from "@core-js/pure/actual/symbol/iterator";
 // The iterator key the regenerator helpers, `regenerator-runtime` and immutable spell - a `||` / `??` whose left is the well-known
 // symbol through a decided `&&`, an alias of one, a static read off a decided realm selection or the symbol itself - always takes

@@ -10420,9 +10420,9 @@ function leftYieldsFreshObject(left, ctx) {
 // drops it with the pattern it rewrites. runtime-equal leftovers stay: a source `?.` over a subject folded to a
 // never-nullish left keeps its dead guard; usage-pure keeps a realm key's leaf default where the leaf reads the realm
 // raw, importing what it names (`{ JSON: J = DOMException } = globalThis`); usage-global loads what a receiver default
-// under a selection of containers names (`slotValueProvablyDefined`); a read, alias or escape of a decided selection
-// imports its live constructor's namespace entry, and usage-global may load the dead arm's family for an escape - the
-// census keeps every arm, and the escape census runs before the decisions it feeds
+// under a selection of containers names (`slotValueProvablyDefined`). For a constructor alias selected by a
+// presence test, pure can keep just the constructor and the statics it reads. An escape needs the full namespace;
+// usage-global may also load the dead arm's family because its census keeps both arms.
 export function decidedSelection(node, ctx) {
   if (!SELECTION_TEST_FIELDS[node?.type] || ctx.adapter?.isOptedOut?.(node)) return null;
   const fallback = node.type === 'LogicalExpression' ? deadFallbackRight(node, ctx) : null;
