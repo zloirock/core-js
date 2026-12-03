@@ -323,6 +323,19 @@ if (GLOBAL.JSON?.stringify) {
       assert.throws(() => stringify(BigInt(0)), TypeError, 'value-bigint-1');
       assert.throws(() => stringify(Object(BigInt(0))), TypeError, 'value-bigint-2');
       assert.throws(() => stringify({ x: BigInt(0) }), TypeError, 'value-bigint-3');
+
+      // a boxed `BigInt` should be unwrapped instead of being reordered as an object
+      assert.throws(() => stringify(Object(BigInt(0)), ['x']), TypeError, 'replacer-array-bigint-1');
+      assert.throws(() => stringify({ x: Object(BigInt(0)) }, ['x']), TypeError, 'replacer-array-bigint-2');
+
+      // eslint-disable-next-line es/no-nonstandard-bigint-prototype-properties, no-extend-native -- testing
+      BigInt.prototype.toJSON = function () { return this.toString(); };
+      try {
+        assert.same(stringify({ x: BigInt(1) }, ['x']), '{"x":"1"}', 'replacer-array-bigint-tojson');
+      } finally {
+        // eslint-disable-next-line es/no-nonstandard-bigint-prototype-properties -- testing
+        delete BigInt.prototype.toJSON;
+      }
     }
 
     assert.same(stringify(new Boolean(true)), 'true', 'value-boolean-object-1');
