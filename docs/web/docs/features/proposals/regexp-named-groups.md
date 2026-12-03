@@ -9,7 +9,7 @@
 ```ts
 // patched to support `RegExp` named capture groups:
 class RegExp {
-  constructor(pattern: RegExp | string, flags?: string): RegExp;
+  constructor(pattern?: RegExp | string, flags?: string): RegExp;
   exec(string: string): Array<string | undefined> | null;
   @@replace(string: string, replaceValue: Function | string): string;
 }

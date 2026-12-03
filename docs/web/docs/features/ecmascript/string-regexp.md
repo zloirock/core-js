@@ -60,7 +60,7 @@ class String {
 
 class RegExp {
   // support for sticky (`y`) flag, dotAll (`s`) flag, named capture groups, can alter flags
-  constructor(pattern: RegExp | string, flags?: string): RegExp;
+  constructor(pattern?: RegExp | string, flags?: string): RegExp;
   static escape(value: string): string;
   exec(string: string): Array<string | undefined> | null; // IE8 fixes
   test(string: string): boolean; // delegation to `.exec`

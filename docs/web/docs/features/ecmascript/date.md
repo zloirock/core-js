@@ -7,7 +7,7 @@ Annex B methods. Modules [`es.date.get-year`](https://github.com/zloirock/core-j
 ## Built-ins signatures
 ```ts
 class Date {
-  getYear(): int;
+  getYear(): number;
   setYear(year: int): number;
   toGMTString(): string;
   toISOString(): string;

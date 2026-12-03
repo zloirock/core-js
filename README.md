@@ -1074,7 +1074,7 @@ class String {
 
 class RegExp {
   // support for sticky (`y`) flag, dotAll (`s`) flag, named capture groups, can alter flags
-  constructor(pattern: RegExp | string, flags?: string): RegExp;
+  constructor(pattern?: RegExp | string, flags?: string): RegExp;
   static escape(value: string): string;
   exec(string: string): Array<string | undefined> | null; // IE8 fixes
   test(string: string): boolean; // delegation to `.exec`
@@ -1355,7 +1355,7 @@ Modules [`es.date.to-string`](./packages/core-js/modules/es.date.to-string.js) a
 Annex B methods. Modules [`es.date.get-year`](./packages/core-js/modules/es.date.get-year.js), [`es.date.set-year`](./packages/core-js/modules/es.date.set-year.js) and [`es.date.to-gmt-string`](./packages/core-js/modules/es.date.to-gmt-string.js).
 ```ts
 class Date {
-  getYear(): int;
+  getYear(): number;
   setYear(year: int): number;
   toGMTString(): string;
   toISOString(): string;
@@ -2906,7 +2906,7 @@ core-js/proposals/string-left-right-trim
 ```ts
 // patched to support the `RegExp` dotAll (`s`) flag:
 class RegExp {
-  constructor(pattern: RegExp | string, flags?: string): RegExp;
+  constructor(pattern?: RegExp | string, flags?: string): RegExp;
   exec(string: string): Array<string | undefined> | null;
   readonly attribute dotAll: boolean;
   readonly attribute flags: string;
@@ -2920,7 +2920,7 @@ core-js/proposals/regexp-dotall-flag
 ```ts
 // patched to support `RegExp` named capture groups:
 class RegExp {
-  constructor(pattern: RegExp | string, flags?: string): RegExp;
+  constructor(pattern?: RegExp | string, flags?: string): RegExp;
   exec(string: string): Array<string | undefined> | null;
   @@replace(string: string, replaceValue: Function | string): string;
 }
