@@ -224,6 +224,7 @@
   - Added missed `String.prototype.{ isWellFormed, toWellFormed }` to `/string/virtual/` and `Number.prototype.clamp` to `/full/number/virtual/` namespace entries
   - Fixed `/full/instance/clamp` entry, it checked `String.prototype` instead of `Number.prototype`
   - Fixed `/error/to-string`, `/function/has-instance` and `/dom-collections/for-each` entry exports to accept the receiver as the first argument
+  - Fixed an error on loading `/object/set-prototype-of` and `/reflect/set-prototype-of` entries in IE10-
   - Removed unneeded dependencies and workarounds from some entries
 - `core-js-compat` and `core-js-builder`
   - Fixed Electron targets being dropped by `esmodules: 'intersect'` and included Electron 2.0 in the `esmodules: true` targets
