@@ -359,6 +359,7 @@
     - [Updated Electron 46 and added 47](https://releases.electronjs.org/) compat data mapping
     - Fixed Electron [0.21](https://github.com/electron/electron/blob/v0.21.0/atom/common/chrome_version.h), [0.30](https://github.com/electron/electron/blob/v0.30.0/atom/common/chrome_version.h), [0.31](https://github.com/electron/electron/blob/v0.31.0/atom/common/chrome_version.h) and [1.4](https://github.com/electron/electron/blob/v1.4.0/atom/common/chrome_version.h) compat data mapping
     - Fixed [Deno 1.1.1](https://github.com/denoland/deno/releases/tag/v1.1.1) compat data mapping: `AggregateError`, `Promise.any` and `String.prototype.replaceAll` are available from this version
+    - Fixed [Opera for Android 14](https://web.archive.org/web/20150130172538/https://dev.opera.com/blog/opera-14-for-android-is-out/) compat data mapping: `Array.prototype.{ every, forEach, join, some }`, `Date.prototype.{ toISOString, toJSON }`, `Number.{ isFinite, isNaN }`, `Object.is`, `String.prototype.{ anchor, fontcolor, fontsize, link }` and `%TypedArray%.prototype.subarray` are available from this version
 
 ### [3.51.0 - 2026.10.19](https://github.com/zloirock/core-js/releases/tag/v3.51.0)
 - Changes [v3.50.0...v3.51.0](https://github.com/zloirock/core-js/compare/v3.50.0...v3.51.0) (62 commits)

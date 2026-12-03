@@ -52,7 +52,9 @@ for (const scope of [data, external]) {
       module.android = String(Math.max(module['chrome-android'], 37));
     }
     if (!has(module, 'opera-android') && module.opera <= 42) {
-      module['opera-android'] = module.opera;
+      // Opera for Android 15 - 42 match desktop Opera versions, but Opera for Android 14
+      // has no desktop counterpart: it's Chromium 26, older than the first Chromium-based Opera 15
+      module['opera-android'] = module.opera === '15' && module['chrome-android'] <= 26 ? '14' : module.opera;
     } else {
       map('ChromeAndroidToOperaAndroid');
     }
