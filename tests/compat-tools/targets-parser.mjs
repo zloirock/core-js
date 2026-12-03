@@ -93,6 +93,10 @@ deepEqual(targetsParser({ node: '14.0' }), new Map([
   ['node', '14.0'],
 ]), 'targets.node: version');
 
+deepEqual(targetsParser({ node: 0 }), new Map([
+  ['node', '0'],
+]), 'targets.node: numeric zero');
+
 deepEqual(targetsParser({ node: process.version, electron: 30, browsers: { electron: 'V28.0.0' } }), new Map([
   ['electron', 'V28.0.0'],
   ['node', process.version],

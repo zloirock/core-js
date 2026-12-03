@@ -235,6 +235,7 @@
   - Fixed `core-js-compat` and `core-js-builder` types requiring `esModuleInterop` in TypeScript < 6: without it, they failed with TS1259 or silently became `any`, even with `import compat = require('core-js-compat')`
   - Fixed handling of Safari Technology Preview and `latest` targets in `core-js-compat` and `core-js-builder`; invalid non-numeric target versions now throw a `RangeError` naming the engine and value
   - Fixed empty target sets selecting no polyfills in `core-js-compat` and `core-js-builder`; they now behave like omitted targets
+  - Fixed numeric `0` as the `node` target being ignored in `core-js-compat` and `core-js-builder`
   - Fixed `exclude` in `core-js-compat` and `core-js-builder` treating stable `es.*` modules and their legacy `esnext.*` aliases inconsistently; excluding either name now excludes both
   - Fixed `exclude: null` throwing in `core-js-compat` and `core-js-builder`, and `format: null`, `summary: null`, `summary.comment: null` and `summary.console: null` throwing in `core-js-builder`; they now behave like omitted options
   - Fixed an empty string in `exclude` excluding all modules in `core-js-compat` and `core-js-builder`; an empty string is now rejected as an invalid module name or pattern, also in `modules` arrays

@@ -79,7 +79,7 @@ module.exports = function (targets) {
     list.push(...entries(external.modules));
   }
 
-  if (node) {
+  if (node || node === 0) {
     list.push(['node', node === 'current' ? process.versions.node : node]);
   }
 
