@@ -126,11 +126,13 @@ Symbol().description;      // => undefined
 You can disable defining setters in `Object.prototype`. *Examples*:
 ```ts
 Symbol.useSimple();
-let object1 = { [Symbol('symbol1')]: true };
+let object1 = {};
+object1[Symbol('symbol1')] = true;
 for (let key in object1) console.log(key); // -> 'Symbol(symbol1)_t.qamkg9f3q', without native `Symbol`
 
 Symbol.useSetter();
-let object2 = { [Symbol('symbol2')]: true };
+let object2 = {};
+object2[Symbol('symbol2')] = true;
 for (let key in object2) console.log(key); // -> nothing
 ```
 - Currently, `core-js` does not add setters to `Object.prototype` for well-known symbols, so that something like `Symbol.iterator in foo` works correctly. It can cause problems with their enumerability.

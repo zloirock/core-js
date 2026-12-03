@@ -1685,14 +1685,17 @@ Symbol().description;      // => undefined
 - `Symbol.for` and `Symbol.keyFor` can't be polyfilled cross-realm.
 - By default, to hide the keys, `Symbol` polyfill defines a setter in `Object.prototype`. For this reason, an uncontrolled creation of symbols can cause a memory leak and the `in` operator does not work correctly with the `Symbol` polyfill: `Symbol() in {} // => true`.
 
-You can disable defining setters in `Object.prototype`. [*Examples*](https://core-js.io/playground#code=Symbol.useSimple%28%29%3B%0Alet+object1+%3D+%7B+%5BSymbol%28%27symbol1%27%29%5D%3A+true+%7D%3B%0Afor+%28let+key+in+object1%29+console.log%28key%29%3B+%2F%2F+-%3E+%27Symbol%28symbol1%29_t.qamkg9f3q%27%2C+without+native+%60Symbol%60%0A%0ASymbol.useSetter%28%29%3B%0Alet+object2+%3D+%7B+%5BSymbol%28%27symbol2%27%29%5D%3A+true+%7D%3B%0Afor+%28let+key+in+object2%29+console.log%28key%29%3B+%2F%2F+-%3E+nothing):
+You can disable defining setters in `Object.prototype`. *Examples*:
+<!-- eslint-disable unicorn/no-immediate-mutation -- demonstrate assignments through the Object.prototype setter -->
 ```js
 Symbol.useSimple();
-let object1 = { [Symbol('symbol1')]: true };
+let object1 = {};
+object1[Symbol('symbol1')] = true;
 for (let key in object1) console.log(key); // -> 'Symbol(symbol1)_t.qamkg9f3q', without native `Symbol`
 
 Symbol.useSetter();
-let object2 = { [Symbol('symbol2')]: true };
+let object2 = {};
+object2[Symbol('symbol2')] = true;
 for (let key in object2) console.log(key); // -> nothing
 ```
 - Currently, `core-js` does not add setters to `Object.prototype` for well-known symbols, so that something like `Symbol.iterator in foo` works correctly. It can cause problems with their enumerability.
@@ -1928,7 +1931,7 @@ weakset.has(b);   // => false
 
 #### ECMAScript: Explicit resource management[⬆](#index)
 > [!NOTE]
-> These are only built-ins for Explicit Resource Management; the `using` syntax requires [transpiler support](https://babeljs.io/docs/babel-plugin-transform-explicit-resource-management).
+> These are only built-ins for Explicit Resource Management; the `using` syntax requires [transpiler support](https://babeljs.io/docs/babel-plugin-transform-explicit-resource-management) in engines that do not support it natively.
 
 > [!WARNING]
 > To add `@@asyncDispose` to async generators, the global polyfill needs access to `%AsyncIteratorPrototype%`. If the engine does not expose `AsyncIterator`, set `USE_FUNCTION_CONSTRUCTOR` to `true` or pass the prototype as `AsyncIteratorPrototype` to `core-js/configurator` before loading the polyfill. See [`AsyncIterator` helpers caveats](#caveats).
@@ -2591,7 +2594,7 @@ core-js/proposals/is-error
 
 ##### [Explicit resource management](https://github.com/tc39/proposal-explicit-resource-management)[⬆](#index)
 > [!NOTE]
-> These are only built-ins for Explicit Resource Management; the `using` syntax requires [transpiler support](https://babeljs.io/docs/babel-plugin-transform-explicit-resource-management).
+> These are only built-ins for Explicit Resource Management; the `using` syntax requires [transpiler support](https://babeljs.io/docs/babel-plugin-transform-explicit-resource-management) in engines that do not support it natively.
 
 > [!WARNING]
 > To add `@@asyncDispose` to async generators, the global polyfill needs access to `%AsyncIteratorPrototype%`. If the engine does not expose `AsyncIterator`, set `USE_FUNCTION_CONSTRUCTOR` to `true` or pass the prototype as `AsyncIteratorPrototype` to `core-js/configurator` before loading the polyfill. See [`AsyncIterator` helpers caveats](#caveats).
@@ -3728,9 +3731,10 @@ core-js/proposals/function-is-callable-is-constructor
 core-js(-pure)/full/function/is-callable
 core-js(-pure)/full/function/is-constructor
 ```
-[*Examples*](https://core-js.io/playground#code=Function.isCallable%28null%29%3B++++++++++++++++++++++++%2F%2F+%3D%3E+false%0AFunction.isCallable%28%7B%7D%29%3B++++++++++++++++++++++++++%2F%2F+%3D%3E+false%0AFunction.isCallable%28function+%28%29+%7B+%2F%2A+empty+%2A%2F+%7D%29%3B+%2F%2F+%3D%3E+true%0AFunction.isCallable%28%28%29+%3D%3E+%7B+%2F%2A+empty+%2A%2F+%7D%29%3B+++++++%2F%2F+%3D%3E+true%0AFunction.isCallable%28class+%7B+%2F%2A+empty+%2A%2F+%7D%29%3B+++++++%2F%2F+%3D%3E+false%0A%0AFunction.isConstructor%28null%29%3B++++++++++++++++++++++++%2F%2F+%3D%3E+false%0AFunction.isConstructor%28%7B%7D%29%3B++++++++++++++++++++++++++%2F%2F+%3D%3E+false%0AFunction.isConstructor%28function+%28%29+%7B+%2F%2A+empty+%2A%2F+%7D%29%3B+%2F%2F+%3D%3E+true%0AFunction.isConstructor%28%28%29+%3D%3E+%7B+%2F%2A+empty+%2A%2F+%7D%29%3B+++++++%2F%2F+%3D%3E+false%0AFunction.isConstructor%28class+%7B+%2F%2A+empty+%2A%2F+%7D%29%3B+++++++%2F%2F+%3D%3E+true):
+[*Examples*](https://core-js.io/playground#code=%2F%2F+the+playground+transpiles+classes+and+arrow+functions+into+regular+functions%2C+so+there+both+methods+return+%60true%60+for+them%0AFunction.isCallable%28null%29%3B++++++++++++++++++++++++%2F%2F+%3D%3E+false%0AFunction.isCallable%28%7B%7D%29%3B++++++++++++++++++++++++++%2F%2F+%3D%3E+false%0AFunction.isCallable%28function+%28%29+%7B+%2F%2A+empty+%2A%2F+%7D%29%3B+%2F%2F+%3D%3E+true%0AFunction.isCallable%28%28%29+%3D%3E+%7B+%2F%2A+empty+%2A%2F+%7D%29%3B+++++++%2F%2F+%3D%3E+true%0AFunction.isCallable%28class+%7B+%2F%2A+empty+%2A%2F+%7D%29%3B+++++++%2F%2F+%3D%3E+false%0A%0AFunction.isConstructor%28null%29%3B++++++++++++++++++++++++%2F%2F+%3D%3E+false%0AFunction.isConstructor%28%7B%7D%29%3B++++++++++++++++++++++++++%2F%2F+%3D%3E+false%0AFunction.isConstructor%28function+%28%29+%7B+%2F%2A+empty+%2A%2F+%7D%29%3B+%2F%2F+%3D%3E+true%0AFunction.isConstructor%28%28%29+%3D%3E+%7B+%2F%2A+empty+%2A%2F+%7D%29%3B+++++++%2F%2F+%3D%3E+false%0AFunction.isConstructor%28class+%7B+%2F%2A+empty+%2A%2F+%7D%29%3B+++++++%2F%2F+%3D%3E+true):
 <!-- eslint-disable prefer-arrow-callback -- compare ordinary functions and arrow functions -->
 ```js
+// the playground transpiles classes and arrow functions into regular functions, so there both methods return `true` for them
 Function.isCallable(null);                        // => false
 Function.isCallable({});                          // => false
 Function.isCallable(function () { /* empty */ }); // => true

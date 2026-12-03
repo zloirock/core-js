@@ -21,6 +21,7 @@ core-js(-pure)/full/function/is-constructor
 
 ## Examples
 ```js
+// the playground transpiles classes and arrow functions into regular functions, so there both methods return `true` for them
 Function.isCallable(null);                        // => false
 Function.isCallable({});                          // => false
 Function.isCallable(function () { /* empty */ }); // => true
