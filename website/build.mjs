@@ -162,7 +162,7 @@ function resolveRepositoryPath(href) {
 }
 
 const linkRenderer = {
-  link({ href, tokens }) {
+  link({ href, title, tokens }) {
     // the lexed content, not its text parsed again: an autolink's text would turn into a link nested in the link
     const htmlContent = this.parser.parseInline(tokens);
     const inPage = href.startsWith('#');
@@ -173,7 +173,8 @@ const linkRenderer = {
     const isExternal = /^https?:\/\//.test(href);
     let html = `<a href="${ href }"`;
     if (withDocsVersion) html += ` class="with-docs-version" data-default-version="${ LINKS_DEFAULT_VERSION }"`;
-    if (isExternal) html += ' target="_blank"';
+    if (isExternal) html += ' target="_blank" rel="noopener"';
+    if (title) html += ` title="${ title.replaceAll(/["<>]/g, char => `&#${ char.codePointAt() };`) }"`;
     html += `>${ htmlContent }</a>`;
     return html;
   },
@@ -275,7 +276,12 @@ async function buildBlogMenu() {
     // the H1 is inline markdown, its own links can't stay inside the link of the menu
     menu += `<li><a href="./blog/${ fileName }">${ date }: ${
       markedInline.parseInline(firstH1.text).replaceAll(/<\/?a\b[^<>]*>/g, '') }</a></li>`;
-    index += `## [${ firstH1.text }](./blog/${ fileName })\n\n`;
+    // nor inside the link of the index, where the text is markdown
+    let title = firstH1.text;
+    marked.walkTokens(firstH1.tokens, ({ type, raw, text }) => {
+      if (type === 'link') title = title.replace(raw, () => text);
+    });
+    index += `## [${ title }](./blog/${ fileName })\n\n`;
     if (date) index += `*${ date }*\n\n`;
     index += `<!-- blog-preview-${ blogPreviews.push(preview) - 1 } -->\n\n`;
   }
