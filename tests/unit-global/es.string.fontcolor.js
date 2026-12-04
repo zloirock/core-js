@@ -6,7 +6,7 @@ QUnit.test('String#fontcolor', assert => {
   assert.looksNative(fontcolor);
   assert.nonEnumerable(String.prototype, 'fontcolor');
   assert.same('a'.fontcolor('b'), '<font color="b">a</font>', 'lower case');
-  assert.same('a'.fontcolor('"'), '<font color="&quot;">a</font>', 'escape quotes');
+  assert.same('a'.fontcolor('""'), '<font color="&quot;&quot;">a</font>', 'escape quotes');
 
   if (typeof Symbol == 'function' && !Symbol.sham) {
     const symbol = Symbol('fontcolor test');

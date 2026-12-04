@@ -46,6 +46,7 @@ QUnit.test('String#codePointAt', assert => {
   assert.same('\uD834abc'.codePointAt(NaN), 0xD834);
   assert.same('\uD834abc'.codePointAt(null), 0xD834);
   assert.same('\uD834abc'.codePointAt(undefined), 0xD834);
+  assert.same('abc\uD834'.codePointAt(3), 0xD834);
   assert.same('\uDF06abc'.codePointAt(''), 0xDF06);
   assert.same('\uDF06abc'.codePointAt('_'), 0xDF06);
   assert.same('\uDF06abc'.codePointAt(), 0xDF06);

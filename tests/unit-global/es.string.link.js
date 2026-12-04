@@ -6,7 +6,7 @@ QUnit.test('String#link', assert => {
   assert.looksNative(link);
   assert.nonEnumerable(String.prototype, 'link');
   assert.same('a'.link('b'), '<a href="b">a</a>', 'lower case');
-  assert.same('a'.link('"'), '<a href="&quot;">a</a>', 'escape quotes');
+  assert.same('a'.link('""'), '<a href="&quot;&quot;">a</a>', 'escape quotes');
 
   if (typeof Symbol == 'function' && !Symbol.sham) {
     const symbol = Symbol('link test');

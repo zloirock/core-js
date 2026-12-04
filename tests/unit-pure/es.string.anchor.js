@@ -3,7 +3,7 @@ import anchor from 'core-js-pure/es/string/anchor';
 QUnit.test('String#anchor', assert => {
   assert.isFunction(anchor);
   assert.same(anchor('a', 'b'), '<a name="b">a</a>', 'lower case');
-  assert.same(anchor('a', '"'), '<a name="&quot;">a</a>', 'escape quotes');
+  assert.same(anchor('a', '""'), '<a name="&quot;&quot;">a</a>', 'escape quotes');
 
   /* eslint-disable es/no-symbol -- safe */
   if (typeof Symbol == 'function') {

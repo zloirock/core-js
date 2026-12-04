@@ -6,7 +6,7 @@ QUnit.test('String#anchor', assert => {
   assert.looksNative(anchor);
   assert.nonEnumerable(String.prototype, 'anchor');
   assert.same('a'.anchor('b'), '<a name="b">a</a>', 'lower case');
-  assert.same('a'.anchor('"'), '<a name="&quot;">a</a>', 'escape quotes');
+  assert.same('a'.anchor('""'), '<a name="&quot;&quot;">a</a>', 'escape quotes');
 
   if (typeof Symbol == 'function' && !Symbol.sham) {
     const symbol = Symbol('anchor test');

@@ -6,7 +6,7 @@ QUnit.test('String#fontsize', assert => {
   assert.looksNative(fontsize);
   assert.nonEnumerable(String.prototype, 'fontsize');
   assert.same('a'.fontsize('b'), '<font size="b">a</font>', 'lower case');
-  assert.same('a'.fontsize('"'), '<font size="&quot;">a</font>', 'escape quotes');
+  assert.same('a'.fontsize('""'), '<font size="&quot;&quot;">a</font>', 'escape quotes');
 
   if (typeof Symbol == 'function' && !Symbol.sham) {
     const symbol = Symbol('fontsize test');

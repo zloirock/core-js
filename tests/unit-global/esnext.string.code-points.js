@@ -47,6 +47,15 @@ QUnit.test('String#codePoints', assert => {
     value: undefined,
     done: true,
   });
+  iterator = '\uD834'.codePoints();
+  assert.deepEqual(iterator.next(), {
+    value: { codePoint: 0xD834, position: 0 },
+    done: false,
+  });
+  assert.deepEqual(iterator.next(), {
+    value: undefined,
+    done: true,
+  });
 
   assert.throws(() => codePoints.call(Symbol()), 'throws on symbol context');
 });

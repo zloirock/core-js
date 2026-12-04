@@ -3,7 +3,7 @@ import link from 'core-js-pure/es/string/link';
 QUnit.test('String#link', assert => {
   assert.isFunction(link);
   assert.same(link('a', 'b'), '<a href="b">a</a>', 'lower case');
-  assert.same(link('a', '"'), '<a href="&quot;">a</a>', 'escape quotes');
+  assert.same(link('a', '""'), '<a href="&quot;&quot;">a</a>', 'escape quotes');
 
   /* eslint-disable es/no-symbol -- safe */
   if (typeof Symbol == 'function') {
