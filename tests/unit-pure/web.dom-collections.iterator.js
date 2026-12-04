@@ -46,6 +46,7 @@ QUnit.test('Iterable DOM collections', assert => {
     if (Collection) {
       absent = false;
       assert.same(Collection.prototype[Symbol.toStringTag], name, `${ name }::@@toStringTag is '${ name }'`);
+      assert.nonWritable(Collection.prototype, Symbol.toStringTag, `${ name }::@@toStringTag is non-writable`);
       if (Object.prototype.toString.call(Collection.prototype).slice(8, -1) === name) {
         assert.isFunction(getIteratorMethod(Collection.prototype), `${ name }::@@iterator is function`);
       }
