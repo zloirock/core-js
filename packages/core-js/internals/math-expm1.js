@@ -7,6 +7,9 @@ var pow = Math.pow;
 var round = Math.round;
 var LN2 = Math.LN2;
 
+// V8 ~ Chrome < 53 bug, `exp` is imprecise on big arguments, it affects `Math.{ cosh, sinh }`
+var IMPRECISE_EXP = exp(709.7827) === Infinity;
+
 // `Math.expm1` method implementation
 // https://tc39.es/ecma262/#sec-math.expm1
 module.exports = (!$expm1
@@ -19,13 +22,12 @@ module.exports = (!$expm1
   || $expm1(-2e-17) !== -2e-17
 ) ? function expm1(x) {
   var n = +x;
-  var u = exp(n);
-  // `exp` is imprecise on big arguments in V8 ~ Chrome < 39, it affects `Math.{ cosh, sinh }`,
-  // so calculate it as `exp(r) * 2 ** k`, where `n = k * ln(2) + r`
-  if (n > 1 && n < 710) {
+  if (IMPRECISE_EXP && n > 1 && n < 710) {
+    // `exp(r) * 2 ** k - 1`, where `n = k * ln(2) + r`
     var k = round(n / LN2);
-    u = exp(n - k * 0.6931471803691238 - k * 1.9082149292705877e-10) * pow(2, k - 1) * 2;
+    return exp(n - k * 0.6931471803691238 - k * 1.9082149292705877e-10) * pow(2, k - 1) * 2 - 1;
   }
+  var u = exp(n);
   // `u - 1` loses the low bits of small results, Kahan's `log(u)` correction restores them
   return u === 1 ? n : n > -1 && n < 1 ? (u - 1) * n / log(u) : u - 1;
 } : $expm1;
