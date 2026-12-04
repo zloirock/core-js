@@ -18,6 +18,12 @@ QUnit.test('Map.groupBy', assert => {
   assert.deepEqual(from(groupBy(createIterable([1, 2]), it => it ** 2)), [[1, [1]], [4, [2]]]);
   assert.deepEqual(from(groupBy('qwe', it => it)), [['q', ['q']], ['w', ['w']], ['e', ['e']]], 'iterable string');
 
+  const array = [1, 2];
+  assert.deepEqual(from(groupBy(array, it => {
+    if (it < 3) array.push(it + 2);
+    return it % 2;
+  })), [[1, [1, 3]], [0, [2, 4]]], 'takes elements added by the callback');
+
   const element = {};
   groupBy([element], function (it, i) {
     assert.same(arguments.length, 2, 'correct number of callback arguments');

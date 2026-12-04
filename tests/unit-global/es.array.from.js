@@ -102,6 +102,16 @@ QUnit.test('Array.from', assert => {
   array = [1, 2, 3];
   delete array[1];
   assert.arrayEqual(from(array, String), ['1', 'undefined', '3'], 'Ignores holes');
+  array = [1, 2];
+  assert.arrayEqual(from.call(Array, array, it => {
+    if (it < 4) array.push(it + 2);
+    return it;
+  }), [1, 2, 3, 4, 5], 'Takes elements added by the callback');
+  array = [1, 2, 3, 4];
+  assert.arrayEqual(from.call(Array, array, it => {
+    array.pop();
+    return it;
+  }), [1, 2], 'Ignores elements removed by the callback');
   assert.returns(() => from({
     length: -1,
     0: 1,

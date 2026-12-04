@@ -25,6 +25,11 @@ if (DESCRIPTORS) QUnit.test('%TypedArray%.from', assert => {
     assert.deepEqual(TypedArray.from([1, 2, 3], it => String(it ** 2)), new TypedArray([$(1), $(4), $(9)]), 'accept callback');
     assert.deepEqual(TypedArray.from([{ valueOf() { return $(2); } }]), new TypedArray([$(2)]), 'passed array with object convertible to primitive');
     assert.deepEqual(TypedArray.from(createIterable([{ valueOf() { return $(2); } }])), new TypedArray([$(2)]), 'passed iterable with object convertible to primitive');
+    const array = [$(1), $(2), $(3)];
+    assert.deepEqual(TypedArray.from(array, it => {
+      array.pop();
+      return it;
+    }), new TypedArray([$(1), $(2), $(3)]), 'keeps elements removed by the callback');
     const context = {};
     TypedArray.from([$(1)], function (value, key) {
       assert.same(arguments.length, 2, 'correct number of callback arguments');

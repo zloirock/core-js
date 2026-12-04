@@ -10,10 +10,12 @@ var lengthOfArrayLike = require('../internals/length-of-array-like');
 var getIterator = require('../internals/get-iterator-internal');
 var getIteratorMethod = require('../internals/get-iterator-method-internal');
 var isArrayIteratorMethod = require('../internals/is-array-iterator-method');
+var arrayFromConstructorAndList = require('../internals/array-from-constructor-and-list');
 var isBigIntArray = require('../internals/is-big-int-array');
 var aTypedArrayConstructor = require('../internals/array-buffer-view-core').aTypedArrayConstructor;
 var toBigInt = require('../internals/to-big-int');
 
+var $Array = Array;
 var push = uncurryThis([].push);
 
 module.exports = function from(source /* , mapfn, thisArg */) {
@@ -25,12 +27,17 @@ module.exports = function from(source /* , mapfn, thisArg */) {
   var O = toObject(source);
   var iteratorMethod = getIteratorMethod(O);
   var i, length, result, thisIsBigIntArray, value, step, iterator, next;
-  if (iteratorMethod !== undefined && !isArrayIteratorMethod(iteratorMethod)) {
-    iterator = getIterator(O, iteratorMethod);
-    next = iterator.next;
-    O = [];
-    while (!(step = anObject(call(next, iterator))).done) {
-      push(O, step.value);
+  if (iteratorMethod !== undefined) {
+    if (isArrayIteratorMethod(iteratorMethod)) {
+      // the callback can change the source array
+      if (mapping) O = arrayFromConstructorAndList($Array, O);
+    } else {
+      iterator = getIterator(O, iteratorMethod);
+      next = iterator.next;
+      O = [];
+      while (!(step = anObject(call(next, iterator))).done) {
+        push(O, step.value);
+      }
     }
   }
   if (mapping && argumentsLength > 2) {

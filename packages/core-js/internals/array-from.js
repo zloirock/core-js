@@ -49,6 +49,8 @@ module.exports = function from(arrayLike /* , mapfn = undefined, thisArg = undef
     for (;length > index; index++) {
       value = mapping ? mapfn(O[index], index) : O[index];
       createProperty(result, index, value);
+      // array iterators check the length on each step
+      if (iteratorMethod !== undefined) length = lengthOfArrayLike(O);
     }
   }
   setArrayLength(result, index);
