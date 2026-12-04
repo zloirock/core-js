@@ -5,7 +5,7 @@ import getBuiltInNodeModule from 'core-js-pure/internals/get-built-in-node-modul
 import { enforce } from 'core-js-pure/internals/internal-state';
 import URLSearchParamsState from 'core-js-pure/modules/web.url-search-params.constructor';
 import { DESCRIPTORS, GLOBAL, NODE, NODE_MESSAGE_PORT_TYPE_ERROR, BUN, DENO, DENO_VERSION } from '../helpers/constants.js';
-import { bufferToArray, createIterator, fromSource, observableReturn } from '../helpers/helpers.js';
+import { bufferToArray, createIterator, fromSource, observableReturn, readBlob } from '../helpers/helpers.js';
 
 import structuredClone from 'core-js-pure/stable/structured-clone';
 import from from 'core-js-pure/es/array/from';
@@ -46,7 +46,7 @@ QUnit.module('structuredClone', () => {
   });
 
   function cloneTest(value, verifyFunc) {
-    verifyFunc(value, structuredClone(value));
+    return verifyFunc(value, structuredClone(value));
   }
 
   function isTransferError(error) {
@@ -56,12 +56,12 @@ QUnit.module('structuredClone', () => {
 
   // Specialization of cloneTest() for objects, with common asserts.
   function cloneObjectTest(assert, value, verifyFunc) {
-    cloneTest(value, (orig, clone) => {
+    return cloneTest(value, (orig, clone) => {
       assert.notSame(orig, clone, 'clone should have different reference');
       assert.same(typeof clone, 'object', 'clone should be an object');
       // https://github.com/qunitjs/node-qunit/issues/146
       assert.true(getPrototypeOf(orig) === getPrototypeOf(clone), 'clone should have same prototype');
-      verifyFunc(orig, clone);
+      return verifyFunc(orig, clone);
     });
   }
 
@@ -743,10 +743,12 @@ QUnit.module('structuredClone', () => {
   // [Serializable] Platform objects
 
   // Geometry types
+  const matrix = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+
   // Deno 2.8-2.9 clones DOMMatrix as a plain object.
   if (!DENO && typeof DOMMatrix == 'function') {
     QUnit.test('Geometry types, DOMMatrix', assert => {
-      cloneObjectTest(assert, new DOMMatrix(), (orig, clone) => {
+      cloneObjectTest(assert, new DOMMatrix(matrix), (orig, clone) => {
         for (const key of keys(getPrototypeOf(orig))) {
           assert.same(orig[key], clone[key], `Property ${ key }`);
         }
@@ -757,7 +759,7 @@ QUnit.module('structuredClone', () => {
   // Deno 2.8-2.9 clones DOMMatrixReadOnly as a plain object.
   if (!DENO && typeof DOMMatrixReadOnly == 'function' && typeof DOMMatrixReadOnly.fromMatrix == 'function') {
     QUnit.test('Geometry types, DOMMatrixReadOnly', assert => {
-      cloneObjectTest(assert, new DOMMatrixReadOnly(), (orig, clone) => {
+      cloneObjectTest(assert, new DOMMatrixReadOnly(matrix), (orig, clone) => {
         for (const key of keys(getPrototypeOf(orig))) {
           assert.same(orig[key], clone[key], `Property ${ key }`);
         }
@@ -868,14 +870,14 @@ QUnit.module('structuredClone', () => {
 
   // Deno 1.x (except 1.10) and 2.0-2.7 lose Blob data or its prototype when cloning.
   if ((!DENO || DENO_VERSION === 110 || DENO_VERSION >= 208) && fromSource('new Blob(["test"])')) QUnit.test('Blob', assert => {
-    cloneObjectTest(
+    return cloneObjectTest(
       assert,
       new Blob(['This is a test.'], { type: 'a/b' }),
       (orig, clone) => {
         assert.same(orig.size, clone.size);
-        assert.same(orig.type, clone.type);
-        // TODO: async
-        // assert.same(await orig.text(), await clone.text());
+        // Bun 0.5.7 loses the type in `Blob#slice`.
+        if (GLOBAL.Bun?.version !== '0.5.7') assert.same(orig.type, clone.type);
+        return readBlob(clone).then(text => assert.same(text, 'This is a test.', 'content'));
       },
     );
   });
@@ -897,7 +899,7 @@ QUnit.module('structuredClone', () => {
   // https://github.com/oven-sh/bun/issues/11696
   // Deno 1.0 loses the File prototype; 1.10 ignores inherited type / lastModified options.
   if (!BUN && (!DENO || DENO_VERSION >= 111) && fromSource('new File(["test"], "foo.txt")')) QUnit.test('File', assert => {
-    cloneObjectTest(
+    return cloneObjectTest(
       assert,
       new File(['This is a test.'], 'foo.txt', { type: 'c/d', lastModified: 123 }),
       (orig, clone) => {
@@ -906,8 +908,7 @@ QUnit.module('structuredClone', () => {
         assert.same(orig.name, clone.name);
         // Old Firefox versions ignore the lastModified option.
         if (orig.lastModified === 123) assert.same(orig.lastModified, clone.lastModified);
-        // TODO: async
-        // assert.same(await orig.text(), await clone.text());
+        return readBlob(clone).then(text => assert.same(text, 'This is a test.', 'content'));
       },
     );
   });
@@ -942,7 +943,8 @@ QUnit.module('structuredClone', () => {
       const pair = structuredClone({ a: files, b: files });
       assert.notSame(pair.a, files);
       assert.same(pair.a, pair.b);
-    });
+      return readBlob(pair.a[0]);
+    }).then(text => assert.same(text, 'test', 'content'));
   });
 
   // Circular references

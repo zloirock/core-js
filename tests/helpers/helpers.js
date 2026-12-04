@@ -215,6 +215,16 @@ export function timeLimitedPromise(time, functionOrPromise) {
   });
 }
 
+export function readBlob(blob) {
+  return blob.text ? blob.text() : new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error);
+    // eslint-disable-next-line unicorn/prefer-blob-reading-methods -- missing in old browsers
+    reader.readAsText(blob);
+  });
+}
+
 export function fromSource(source) {
   try {
     return Function(`return ${ source }`)();

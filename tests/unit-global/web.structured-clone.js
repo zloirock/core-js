@@ -7,7 +7,7 @@ import PureMap from 'core-js-pure/es/map';
 import PureSet from 'core-js-pure/es/set';
 import pureStructuredClone from 'core-js-pure/stable/structured-clone';
 import { DESCRIPTORS, GLOBAL, NODE, NODE_MESSAGE_PORT_TYPE_ERROR, BUN, DENO, DENO_VERSION } from '../helpers/constants.js';
-import { bufferToArray, createIterator, fromSource, observableReturn } from '../helpers/helpers.js';
+import { bufferToArray, createIterator, fromSource, observableReturn, readBlob } from '../helpers/helpers.js';
 
 const { from } = Array;
 const { assign, create: objectCreate, defineProperty, getPrototypeOf, keys } = Object;
@@ -29,7 +29,7 @@ QUnit.module('structuredClone', () => {
   });
 
   function cloneTest(value, verifyFunc) {
-    verifyFunc(value, structuredClone(value));
+    return verifyFunc(value, structuredClone(value));
   }
 
   function isTransferError(error) {
@@ -39,12 +39,12 @@ QUnit.module('structuredClone', () => {
 
   // Specialization of cloneTest() for objects, with common asserts.
   function cloneObjectTest(assert, value, verifyFunc) {
-    cloneTest(value, (orig, clone) => {
+    return cloneTest(value, (orig, clone) => {
       assert.notSame(orig, clone, 'clone should have different reference');
       assert.same(typeof clone, 'object', 'clone should be an object');
       // https://github.com/qunitjs/node-qunit/issues/146
       assert.true(getPrototypeOf(orig) === getPrototypeOf(clone), 'clone should have same prototype');
-      verifyFunc(orig, clone);
+      return verifyFunc(orig, clone);
     });
   }
 
@@ -184,6 +184,8 @@ QUnit.module('structuredClone', () => {
     });
 
     const SharedArrayBuffer = fromSource('SharedArrayBuffer');
+    // without native structured cloning, length-tracking views are cloned as fixed-length views
+    const NATIVE_STRUCTURED_CLONE = !structuredClone.sham;
     // Deno 1.11 PerformanceMark rejects SharedArrayBuffer.
     if (SharedArrayBuffer && DENO_VERSION !== 111) QUnit.test('SharedArrayBuffer', assert => {
       const buffer = new SharedArrayBuffer(8);
@@ -239,9 +241,9 @@ QUnit.module('structuredClone', () => {
             assert.same(copy.map.get(copy.buffer), copy.fixed, 'Map buffer key');
             assert.arrayEqual(from(copy.set), ['first', copy.tracking, copy.buffer, copy.fixed, copy.set], 'Set order and cycle');
             copy.buffer.grow(16);
-            assert.same(copy.tracking.byteLength, 14, 'tracking view grows');
+            if (NATIVE_STRUCTURED_CLONE) assert.same(copy.tracking.byteLength, 14, 'tracking view grows');
             assert.same(copy.fixed.byteLength, 6, 'fixed view keeps its length');
-            assert.same(copy.emptyTracking.byteLength, 8, 'empty tracking view grows');
+            if (NATIVE_STRUCTURED_CLONE) assert.same(copy.emptyTracking.byteLength, 8, 'empty tracking view grows');
             assert.same(copy.emptyFixed.byteLength, 0, 'empty fixed view stays empty');
             assert.same(buffer.byteLength, 16, 'growth stays shared');
             new Uint8Array(copy.buffer)[0] = 73;
@@ -260,7 +262,7 @@ QUnit.module('structuredClone', () => {
             assert.same(copy.tracking.buffer, copy.buffer, 'tracking buffer reference');
             assert.same(copy.fixed.buffer, copy.buffer, 'fixed buffer reference');
             copy.buffer.grow(maxByteLength);
-            assert.same(copy.tracking.byteLength, maxByteLength, 'tracking view follows the buffer');
+            if (NATIVE_STRUCTURED_CLONE) assert.same(copy.tracking.byteLength, maxByteLength, 'tracking view follows the buffer');
             assert.same(copy.fixed.byteLength, 0, 'fixed view stays empty');
           }
         }
@@ -347,12 +349,12 @@ QUnit.module('structuredClone', () => {
             }
             assert.arrayEqual(bufferToArray(copy.buffer), data, 'cloned bytes');
             copy.buffer.resize(32);
-            assert.same(copy.tracking.byteLength, 24, 'tracking view grows');
+            if (NATIVE_STRUCTURED_CLONE) assert.same(copy.tracking.byteLength, 24, 'tracking view grows');
             assert.same(copy.fixed.byteLength, 8, 'fixed view keeps its length');
-            assert.same(copy.emptyTracking.byteLength, 16, 'empty tracking view grows');
+            if (NATIVE_STRUCTURED_CLONE) assert.same(copy.emptyTracking.byteLength, 16, 'empty tracking view grows');
             assert.same(copy.emptyFixed.byteLength, 0, 'empty fixed view stays empty');
             copy.buffer.resize(8);
-            assert.same(copy.tracking.byteLength, 0, 'tracking view shrinks to an empty view');
+            if (NATIVE_STRUCTURED_CLONE) assert.same(copy.tracking.byteLength, 0, 'tracking view shrinks to an empty view');
             copy.buffer.resize(16);
             assert.same(copy.fixed.byteLength, 8, 'fixed view returns in bounds');
             assert.same(buffer.byteLength, 16, 'source length is unchanged');
@@ -360,7 +362,7 @@ QUnit.module('structuredClone', () => {
 
             const standalone = structuredClone(tracking);
             standalone.buffer.resize(32);
-            assert.same(standalone.byteLength, 24, 'standalone tracking view grows');
+            if (NATIVE_STRUCTURED_CLONE) assert.same(standalone.byteLength, 24, 'standalone tracking view grows');
           }
         }
       });
@@ -375,7 +377,7 @@ QUnit.module('structuredClone', () => {
             assert.same(copy.tracking.buffer, copy.buffer, 'tracking view shares the cloned buffer');
             assert.same(copy.fixed.buffer, copy.buffer, 'fixed view shares the cloned buffer');
             copy.buffer.resize(maxByteLength);
-            assert.same(copy.tracking.byteLength, maxByteLength, 'tracking view follows the buffer');
+            if (NATIVE_STRUCTURED_CLONE) assert.same(copy.tracking.byteLength, maxByteLength, 'tracking view follows the buffer');
             assert.same(copy.fixed.byteLength, 0, 'fixed view stays empty');
           }
         }
@@ -411,7 +413,7 @@ QUnit.module('structuredClone', () => {
           assert.same(copy.tracking.buffer, copy.buffer, 'tracking view shares the transferred buffer');
           assert.same(copy.fixed.buffer, copy.buffer, 'fixed view shares the transferred buffer');
           copy.buffer.resize(16);
-          assert.same(copy.tracking.byteLength, 16, 'tracking view grows');
+          if (NATIVE_STRUCTURED_CLONE) assert.same(copy.tracking.byteLength, 16, 'tracking view grows');
           assert.same(copy.fixed.byteLength, 8, 'fixed view keeps its length');
           assert.throws(() => structuredClone(tracking), error => error.name === 'DataCloneError', 'detached tracking view');
           assert.throws(() => structuredClone(fixed), error => error.name === 'DataCloneError', 'detached fixed view');
@@ -719,10 +721,12 @@ QUnit.module('structuredClone', () => {
   // [Serializable] Platform objects
 
   // Geometry types
+  const matrix = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+
   // Deno 2.8-2.9 clones DOMMatrix as a plain object.
   if (!DENO && typeof DOMMatrix == 'function') {
     QUnit.test('Geometry types, DOMMatrix', assert => {
-      cloneObjectTest(assert, new DOMMatrix(), (orig, clone) => {
+      cloneObjectTest(assert, new DOMMatrix(matrix), (orig, clone) => {
         for (const key of keys(getPrototypeOf(orig))) {
           assert.same(orig[key], clone[key], `Property ${ key }`);
         }
@@ -733,7 +737,7 @@ QUnit.module('structuredClone', () => {
   // Deno 2.8-2.9 clones DOMMatrixReadOnly as a plain object.
   if (!DENO && typeof DOMMatrixReadOnly == 'function' && typeof DOMMatrixReadOnly.fromMatrix == 'function') {
     QUnit.test('Geometry types, DOMMatrixReadOnly', assert => {
-      cloneObjectTest(assert, new DOMMatrixReadOnly(), (orig, clone) => {
+      cloneObjectTest(assert, new DOMMatrixReadOnly(matrix), (orig, clone) => {
         for (const key of keys(getPrototypeOf(orig))) {
           assert.same(orig[key], clone[key], `Property ${ key }`);
         }
@@ -844,14 +848,14 @@ QUnit.module('structuredClone', () => {
 
   // Deno 1.x (except 1.10) and 2.0-2.7 lose Blob data or its prototype when cloning.
   if ((!DENO || DENO_VERSION === 110 || DENO_VERSION >= 208) && fromSource('new Blob(["test"])')) QUnit.test('Blob', assert => {
-    cloneObjectTest(
+    return cloneObjectTest(
       assert,
       new Blob(['This is a test.'], { type: 'a/b' }),
       (orig, clone) => {
         assert.same(orig.size, clone.size);
-        assert.same(orig.type, clone.type);
-        // TODO: async
-        // assert.same(await orig.text(), await clone.text());
+        // Bun 0.5.7 loses the type in `Blob#slice`.
+        if (GLOBAL.Bun?.version !== '0.5.7') assert.same(orig.type, clone.type);
+        return readBlob(clone).then(text => assert.same(text, 'This is a test.', 'content'));
       },
     );
   });
@@ -873,7 +877,7 @@ QUnit.module('structuredClone', () => {
   // https://github.com/oven-sh/bun/issues/11696
   // Deno 1.0 loses the File prototype; 1.10 ignores inherited type / lastModified options.
   if (!BUN && (!DENO || DENO_VERSION >= 111) && fromSource('new File(["test"], "foo.txt")')) QUnit.test('File', assert => {
-    cloneObjectTest(
+    return cloneObjectTest(
       assert,
       new File(['This is a test.'], 'foo.txt', { type: 'c/d', lastModified: 123 }),
       (orig, clone) => {
@@ -882,8 +886,7 @@ QUnit.module('structuredClone', () => {
         assert.same(orig.name, clone.name);
         // Old Firefox versions ignore the lastModified option.
         if (orig.lastModified === 123) assert.same(orig.lastModified, clone.lastModified);
-        // TODO: async
-        // assert.same(await orig.text(), await clone.text());
+        return readBlob(clone).then(text => assert.same(text, 'This is a test.', 'content'));
       },
     );
   });
@@ -918,7 +921,8 @@ QUnit.module('structuredClone', () => {
       const pair = structuredClone({ a: files, b: files });
       assert.notSame(pair.a, files);
       assert.same(pair.a, pair.b);
-    });
+      return readBlob(pair.a[0]);
+    }).then(text => assert.same(text, 'test', 'content'));
   });
 
   // Circular references
