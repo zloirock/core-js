@@ -6,10 +6,10 @@
 
 </div>
 
-**I highly recommend reading this: [So, what's next?](https://github.com/zloirock/core-js/blob/master/docs/2023-02-14-so-whats-next.md)**
+**I highly recommend reading this: [So, what's next?](https://core-js.io/blog/2023-02-14-so-whats-next)**
 ---
 
-> [`core-js`](https://core-js.io) is a modular standard library for JavaScript. Includes polyfills for ECMAScript up to 2026: [promises](https://core-js.io/docs/features/ecmascript/promise), [symbols](https://core-js.io/docs/features/ecmascript/symbol), [collections](https://core-js.io/docs/features/ecmascript/collections), [iterators](https://core-js.io/docs/features/ecmascript/iterator), [typed arrays](https://core-js.io/docs/features/ecmascript/typed-arrays), many other features, ECMAScript proposals, some cross-platform WHATWG / W3C features and proposals like [`URL`](https://core-js.io/docs/features/web-standards/url). You can load only required features or use it without global namespace pollution.
+> [`core-js`](https://core-js.io) is a modular standard library for JavaScript. Includes polyfills for ECMAScript up to 2026: [promises](https://core-js.io/docs/features/ecmascript/promise), [collections](https://core-js.io/docs/features/ecmascript/collections), [iterators](https://core-js.io/docs/features/ecmascript/iterator), [explicit resource management](https://core-js.io/docs/features/ecmascript/explicit-resource-management), [typed arrays](https://core-js.io/docs/features/ecmascript/typed-arrays), many other features, ECMAScript proposals, some cross-platform WHATWG / W3C features like [`URL`](https://core-js.io/docs/features/web-standards/url) and [`structuredClone`](https://core-js.io/docs/features/web-standards/structured-clone). You can load only required features or use it without global namespace pollution.
 
 ## Raising funds
 
@@ -25,15 +25,17 @@
 
 ---
 
-[*Example of usage*](https://core-js.io/playground#code=import+%27core-js%2Factual%27%3B%0A%0APromise.try%28%28%29+%3D%3E+42%29.then%28it+%3D%3E+console.log%28it%29%29%3B+%2F%2F+-%3E+42%0A%0AArray.from%28new+Set%28%5B1%2C+2%2C+3%5D%29.union%28new+Set%28%5B3%2C+4%2C+5%5D%29%29%29%3B+%2F%2F+%3D%3E+%5B1%2C+2%2C+3%2C+4%2C+5%5D%0A%0A%5B1%2C+2%5D.flatMap%28it+%3D%3E+%5Bit%2C+it%5D%29%3B+%2F%2F+%3D%3E+%5B1%2C+1%2C+2%2C+2%5D%0A%0AIterator.concat%28%5B1%2C+2%5D%2C+function+%2A+%28i%29+%7B+while+%28true%29+yield+i%2B%2B%3B+%7D%283%29%29%0A++.drop%281%29.take%285%29%0A++.filter%28it+%3D%3E+it+%25+2%29%0A++.map%28it+%3D%3E+it+%2A%2A+2%29%0A++.toArray%28%29%3B+%2F%2F+%3D%3E+%5B9%2C+25%5D%0A%0AstructuredClone%28new+Set%28%5B1%2C+2%2C+3%5D%29%29%3B+%2F%2F+%3D%3E+Set+%7B+1%2C+2%2C+3+%7D):
+[*Example of usage*](https://core-js.io/playground#code=import+%27core-js%2Factual%27%3B%0A%0Aawait+Promise.try%28%28%29+%3D%3E+42%29%3B+%2F%2F+%3D%3E+42%0A%0Anew+Set%28%5B1%2C+2%2C+3%5D%29.union%28new+Set%28%5B3%2C+4%2C+5%5D%29%29%3B+%2F%2F+%3D%3E+Set+%7B+1%2C+2%2C+3%2C+4%2C+5+%7D%0A%0A%5B3%2C+1%2C+2%5D.toSorted%28%29%3B+%2F%2F+%3D%3E+%5B1%2C+2%2C+3%5D%0A%0AMath.sumPrecise%28%5B1e20%2C+0.1%2C+-1e20%5D%29%3B+%2F%2F+%3D%3E+0.1%0A%0AIterator.concat%28%5B1%2C+2%5D%2C+function+%2A+%28i%29+%7B+while+%28true%29+yield+i%2B%2B%3B+%7D%283%29%29%0A++.drop%281%29.take%285%29%0A++.filter%28it+%3D%3E+it+%25+2%29%0A++.map%28it+%3D%3E+it+%2A%2A+2%29%0A++.toArray%28%29%3B+%2F%2F+%3D%3E+%5B9%2C+25%5D%0A%0AstructuredClone%28new+Set%28%5B1%2C+2%2C+3%5D%29%29%3B+%2F%2F+%3D%3E+Set+%7B+1%2C+2%2C+3+%7D):
 ```js
 import 'core-js/actual';
 
-Promise.try(() => 42).then(it => console.log(it)); // -> 42
+await Promise.try(() => 42); // => 42
 
-Array.from(new Set([1, 2, 3]).union(new Set([3, 4, 5]))); // => [1, 2, 3, 4, 5]
+new Set([1, 2, 3]).union(new Set([3, 4, 5])); // => Set { 1, 2, 3, 4, 5 }
 
-[1, 2].flatMap(it => [it, it]); // => [1, 1, 2, 2]
+[3, 1, 2].toSorted(); // => [1, 2, 3]
+
+Math.sumPrecise([1e20, 0.1, -1e20]); // => 0.1
 
 Iterator.concat([1, 2], function * (i) { while (true) yield i++; }(3))
   .drop(1).take(5)
@@ -49,15 +51,17 @@ structuredClone(new Set([1, 2, 3])); // => Set { 1, 2, 3 }
 import 'core-js/actual/promise';
 import 'core-js/actual/set';
 import 'core-js/actual/iterator';
-import 'core-js/actual/array/from';
-import 'core-js/actual/array/flat-map';
+import 'core-js/actual/array/to-sorted';
+import 'core-js/actual/math/sum-precise';
 import 'core-js/actual/structured-clone';
 
-Promise.try(() => 42).then(it => console.log(it)); // -> 42
+await Promise.try(() => 42); // => 42
 
-Array.from(new Set([1, 2, 3]).union(new Set([3, 4, 5]))); // => [1, 2, 3, 4, 5]
+new Set([1, 2, 3]).union(new Set([3, 4, 5])); // => Set { 1, 2, 3, 4, 5 }
 
-[1, 2].flatMap(it => [it, it]); // => [1, 1, 2, 2]
+[3, 1, 2].toSorted(); // => [1, 2, 3]
+
+Math.sumPrecise([1e20, 0.1, -1e20]); // => 0.1
 
 Iterator.concat([1, 2], function * (i) { while (true) yield i++; }(3))
   .drop(1).take(5)
@@ -73,15 +77,17 @@ structuredClone(new Set([1, 2, 3])); // => Set { 1, 2, 3 }
 import Promise from 'core-js-pure/actual/promise';
 import Set from 'core-js-pure/actual/set';
 import Iterator from 'core-js-pure/actual/iterator';
-import from from 'core-js-pure/actual/array/from';
-import flatMap from 'core-js-pure/actual/array/flat-map';
+import toSorted from 'core-js-pure/actual/array/to-sorted';
+import sumPrecise from 'core-js-pure/actual/math/sum-precise';
 import structuredClone from 'core-js-pure/actual/structured-clone';
 
-Promise.try(() => 42).then(it => console.log(it)); // -> 42
+await Promise.try(() => 42); // => 42
 
-from(new Set([1, 2, 3]).union(new Set([3, 4, 5]))); // => [1, 2, 3, 4, 5]
+new Set([1, 2, 3]).union(new Set([3, 4, 5])); // => Set { 1, 2, 3, 4, 5 }
 
-flatMap([1, 2], it => [it, it]); // => [1, 1, 2, 2]
+toSorted([3, 1, 2]); // => [1, 2, 3]
+
+sumPrecise([1e20, 0.1, -1e20]); // => 0.1
 
 Iterator.concat([1, 2], function * (i) { while (true) yield i++; }(3))
   .drop(1).take(5)
