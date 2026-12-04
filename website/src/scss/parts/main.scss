@@ -280,10 +280,13 @@ main {
         width: 100%;
         padding: 1rem 1rem 0;
         min-width: 0;
-        text-align: justify;
 
         @include media("min", "md") {
           padding: 0 1rem;
+        }
+
+        li, p {
+          word-wrap: break-word;
         }
 
         .modules {

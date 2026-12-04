@@ -119,6 +119,18 @@ code {
   }
 }
 
+:not(pre) > code {
+  overflow-x: visible;
+  vertical-align: baseline;
+  font-size: 0.875em;
+  line-height: normal;
+  word-wrap: break-word;
+}
+
+li .long, p .long {
+  display: inline;
+}
+
 pre code {
   scrollbar-width: thin;
   font-size: 0.85rem;

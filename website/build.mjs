@@ -1,6 +1,6 @@
 import { expandVersionsConfig, getBranchPreviewName, getDefaultVersion } from './scripts/helpers.mjs';
 import fm from 'front-matter';
-import { Marked } from 'marked';
+import { Marked, Renderer } from 'marked';
 import { gfmHeadingId, getHeadingList } from 'marked-gfm-heading-id';
 import markedAlert from 'marked-alert';
 import config from './config/config.mjs';
@@ -170,6 +170,14 @@ const renderer = {
     // a character of monospace fonts takes 0.6em, `ch` is narrower in IE 11
     const width = (Math.max(25, ...modules.map(it => it.tokens[0].text.length)) * 0.61).toFixed(1);
     return `<ul class="modules" style="column-width: ${ width }em">${ modules.map(it => `<li>${ this.parser.parseInline([it]) }</li>`).join('') }</ul>\n`;
+  },
+  // short code stays whole, long code can break at the end of a line: names also after a dot or a slash and between
+  // words, but `core-js` itself stays whole
+  codespan(token) {
+    const html = Renderer.prototype.codespan.call(this, token);
+    return token.text.length < 14 ? html : html.replace('<code', '<code class="long"')
+      .replaceAll(/(?<=[^\s<>]{5}[./])(?=[(@A-Z[a-z{])|(?<=[^\s./<>]{7})(?=[A-Z][a-z]{3})/g, '<wbr>')
+      .replaceAll(/core-js(?:\(-pure\))?/g, '<nobr>$&</nobr>');
   },
   link({ href, title, tokens }) {
     // the lexed content, not its text parsed again: an autolink's text would turn into a link nested in the link
