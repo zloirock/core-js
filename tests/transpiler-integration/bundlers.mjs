@@ -13,27 +13,11 @@
 //        ext      the entry extension (.mjs by default, .cjs for esbuild and Farm)
 //        map      the output sourcemap (Rollup, Vite)
 //        chunks   additional script outputs from split builds
-//        dynamicImports  the entry's dynamic import targets (Rollup)
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import { withTmpDir } from './runtime.mjs';
 import { closeRollupBundle, makeStrictWarn } from './warning-policy.mjs';
-
-async function withTmpDir(fn) {
-  const dir = await mkdtemp(join(tmpdir(), 'core-js-bundlers-'));
-  try {
-    return await fn(dir);
-  } finally {
-    // its own `try`, per `tests/AGENTS.md`: a bundler still holding a file open is what raises here,
-    // and the directory is under the system temp, which something other than this suite sweeps
-    try {
-      await rm(dir, { recursive: true, force: true });
-    } catch (error) {
-      console.warn(`could not remove ${ dir } - ${ error.message } (left behind on purpose)`);
-    }
-  }
-}
 
 async function readBundle(directory, entry, ext, splitDynamic) {
   const code = await readFile(join(directory, entry), 'utf8');
@@ -150,7 +134,7 @@ export function makeBundlers({
         });
         const [entry] = output;
         const chunks = output.filter(item => item.type === 'chunk' && item !== entry);
-        return { code: entry.code, map: entry.map, chunks, dynamicImports: entry.dynamicImports };
+        return { code: entry.code, map: entry.map, chunks };
       } finally {
         await closeRollupBundle(bundle);
       }
