@@ -29,6 +29,8 @@ jobs:
       - name: Checkout repo
         if: &upload steps.extract_branch.outputs.upload == 'true'
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Use Node.js
         if: *upload
