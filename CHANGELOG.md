@@ -1359,7 +1359,7 @@
 - Fixed early WebKit ~ Safari 17.0 beta `Set` methods implementation by the actual spec
 - Fixed incorrect `Symbol.{ dispose, asyncDispose }` descriptors from [NodeJS 20.4](https://github.com/nodejs/node/issues/48699) / transpilers helpers / userland code
 - Fixed forced polyfilling of some iterator helpers that should return wrapped iterator in the pure version
-- Fixed and exposed [`AsyncIteratorPrototype` `core-js/configurator` option](https://github.com/zloirock/core-js#asynciterator-helpers), [#1268](https://github.com/zloirock/core-js/issues/1268)
+- Fixed and exposed [`AsyncIteratorPrototype` `core-js/configurator` option](https://core-js.io/docs/features/proposals/async-iterator-helpers#h-caveats), [#1268](https://github.com/zloirock/core-js/issues/1268)
 - Compat data improvements:
   - Sync [`Iterator` helpers proposal](https://github.com/tc39/proposal-iterator-helpers) features marked as [supported](https://chromestatus.com/feature/5102502917177344) from V8 ~ Chrome 117
   - [`Array` grouping proposal](https://github.com/tc39/proposal-array-grouping) features marked as [supported](https://chromestatus.com/feature/5714791975878656) from V8 ~ Chrome 117
@@ -2954,7 +2954,7 @@
 - `RegExp.escape` moved from the `es7` to the non-standard `core` namespace, [July TC39 meeting](https://github.com/tc39/notes/blob/main/meetings/2015-07/july-28.md#62-regexpescape) - too slow, but it's condition of stability, [#116](https://github.com/zloirock/core-js/issues/116)
 - [`Promise`](https://github.com/zloirock/core-js/blob/v2.0.0/README.md#ecmascript-6-promise)
   - Some performance optimizations
-  - Added basic support [`rejectionHandled` event / `onrejectionhandled` handler](https://github.com/zloirock/core-js#unhandled-rejection-tracking) to the polyfill
+  - Added basic support [`rejectionHandled` event / `onrejectionhandled` handler](https://core-js.io/docs/features/ecmascript/promise#h-unhandled-rejection-tracking) to the polyfill
   - Removed usage `@@species` from `Promise.{all, race}`, [November TC39 meeting](https://github.com/tc39/notes/blob/main/meetings/2015-11/nov-18.md#conclusionresolution-2)
 - Some improvements [collections polyfills](https://github.com/zloirock/core-js/blob/v2.0.0/README.md#ecmascript-6-collections)
   - `O(1)` and preventing possible leaks with frozen keys, [#134](https://github.com/zloirock/core-js/issues/134)
@@ -2963,11 +2963,11 @@
 - Added [`String#{trimStart, trimEnd}` as aliases for `String#{trimLeft, trimRight}`](https://github.com/zloirock/core-js/blob/v2.0.0/README.md#ecmascript-7-proposals), [proposal](https://github.com/tc39/proposal-string-left-right-trim), [November TC39 meeting](https://github.com/tc39/notes/blob/main/meetings/2015-11/nov-17.md#conclusionresolution-2)
 - Added [annex B HTML methods](https://github.com/zloirock/core-js/blob/v2.0.0/README.md#ecmascript-6-string) - ugly, but also [the part of the spec](https://262.ecma-international.org/6.0/#sec-string.prototype.anchor)
 - Added little fix for [`Date#toString`](https://github.com/zloirock/core-js/blob/v2.0.0/README.md#ecmascript-6-date) - `new Date(NaN).toString()` [should be `'Invalid Date'`](https://262.ecma-international.org/6.0/#sec-todatestring)
-- Added [`{keys, values, entries, @@iterator}` methods to DOM collections](https://github.com/zloirock/core-js#iterable-dom-collections) which should have [iterable interface](https://webidl.spec.whatwg.org/#idl-iterable) or should be [inherited from `Array`](https://heycam.github.io/webidl/#LegacyArrayClass) - `NodeList`, `DOMTokenList`, `MediaList`, `StyleSheetList`, `CSSRuleList`.
+- Added [`{keys, values, entries, @@iterator}` methods to DOM collections](https://core-js.io/docs/features/web-standards/iterable-dom-collections) which should have [iterable interface](https://webidl.spec.whatwg.org/#idl-iterable) or should be [inherited from `Array`](https://heycam.github.io/webidl/#LegacyArrayClass) - `NodeList`, `DOMTokenList`, `MediaList`, `StyleSheetList`, `CSSRuleList`.
 - Removed Mozilla `Array` generics - [deprecated and will be removed from FF](https://web.archive.org/web/20151211162424/https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array#Array_generic_methods), [looks like strawman is dead](https://web.archive.org/web/20160805230354/http://wiki.ecmascript.org/doku.php?id=strawman:array_statics), available [alternative shim](https://github.com/plusdude/array-generics)
 - Removed `core.log` module
 - CommonJS API
-  - Added entry points for [virtual methods](https://github.com/zloirock/core-js#commonjs-and-prototype-methods-without-global-namespace-pollution)
+  - Added entry points for [virtual methods](https://core-js.io/docs/usage#h-commonjs-and-prototype-methods-without-global-namespace-pollution)
   - Added entry points for [stages proposals](https://github.com/zloirock/core-js/blob/v2.0.0/README.md#ecmascript-7-proposals)
   - Some other minor changes
 - [Custom build from external scripts](https://github.com/zloirock/core-js/blob/v2.0.0/README.md#custom-build-from-external-scripts) moved to the separate package for preventing problems with dependencies
@@ -3128,7 +3128,7 @@
 - Some fixes
 
 ### [0.9.11 - 2015.05.18](https://github.com/zloirock/core-js/releases/tag/v0.9.11)
-- Simplified [custom build](https://github.com/zloirock/core-js/#custom-build)
+- Simplified [custom build](https://core-js.io/docs/usage#h-custom-build)
   - Added custom build js api
   - Added `grunt-cli` to `devDependencies` for `npm run grunt`
 - Some fixes
@@ -3217,7 +3217,7 @@
 - Added basic support [`Promise`](https://github.com/zloirock/core-js/blob/v1.1.2/README.md#ecmascript-6-promise) unhandled rejection tracking in shim
 - Added [`Object.getOwnPropertyDescriptors`](https://github.com/zloirock/core-js/blob/v2.0.0/README.md#ecmascript-7-proposals)
 - Removed `console` cap - creates too many problems
-- Restructuring [namespaces](https://github.com/zloirock/core-js/#custom-build)
+- Restructuring [namespaces](https://core-js.io/docs/usage#h-custom-build)
 - Some fixes
 
 ### [0.5.4 - 2015.02.15](https://github.com/zloirock/core-js/releases/tag/0.5.4)
