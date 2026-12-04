@@ -786,7 +786,7 @@ var detachBuffer = function (buffer) {
     if (!isCallable(transfer)) throwUnpolyfillable('ArrayBuffer', TRANSFERRING);
     call(transfer, buffer);
   }
-  if (!isDetached(buffer)) throw new DOMException('ArrayBuffer is not detachable', DATA_CLONE_ERROR);
+  if (!isDetached(buffer)) throw new TypeError('ArrayBuffer is not detachable');
 };
 
 // `structuredClone` method
