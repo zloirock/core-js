@@ -1,6 +1,4 @@
 'use strict';
-var isObject = require('../internals/is-object');
-
 var $isFinite = isFinite;
 var floor = Math.floor;
 
@@ -8,5 +6,5 @@ var floor = Math.floor;
 // https://tc39.es/ecma262/#integral-number
 // eslint-disable-next-line es/no-number-isinteger -- safe
 module.exports = Number.isInteger || function isInteger(it) {
-  return !isObject(it) && $isFinite(it) && floor(it) === it;
+  return typeof it == 'number' && $isFinite(it) && floor(it) === it;
 };
