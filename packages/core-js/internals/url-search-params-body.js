@@ -74,6 +74,11 @@ var patchFetch = function (NATIVE_INSTANCES) {
     };
 
     var requestHeaders = uncurryThisAccessor(RequestPrototype, 'headers', 'get');
+    var requestMode = uncurryThisAccessor(RequestPrototype, 'mode', 'get');
+
+    var getHeaders = function (request) {
+      return requestHeaders ? requestHeaders(request) : request.headers;
+    };
 
     var isRequest = function (it) {
       return !!RequestPrototype && isPrototypeOf(RequestPrototype, it)
@@ -89,8 +94,16 @@ var patchFetch = function (NATIVE_INSTANCES) {
       var body = init.body;
       if (classof(body) === URL_SEARCH_PARAMS) {
         var headers = init.headers;
-        // Options without headers keep the headers of the input Request.
-        if (headers === undefined && isRequest(input)) headers = requestHeaders ? requestHeaders(input) : input.headers;
+        var mode = init.mode;
+        // Options without headers or mode keep those of the input Request.
+        if (headers === undefined && isRequest(input)) headers = getHeaders(input);
+        if (mode === undefined && (requestMode || isRequest(input))) {
+          try { mode = requestMode ? requestMode(input) : input.mode; } catch (error) { /* empty */ }
+        }
+        // Drop an author type that is not allowed in this mode before adding the form type.
+        if (mode === 'no-cors' && isCallable(NativeRequest) && isObject(headers)) {
+          headers = getHeaders(new NativeRequest('http://a', { mode: mode, headers: headers }));
+        }
         options = create(init, {
           body: createPropertyDescriptor(0, serializeBody(body)),
           headers: createPropertyDescriptor(0, wrapHeaders(headers))
@@ -98,7 +111,7 @@ var patchFetch = function (NATIVE_INSTANCES) {
         // Early Deno ignores options when fetching a Request and drops its replacement headers.
         if (!fetch || isRequest(input)) {
           input = new NativeRequest(input, options);
-          headers = requestHeaders ? requestHeaders(input) : input.headers;
+          headers = getHeaders(input);
           if (!headersHas(headers, 'content-type')) headersSet(headers, 'content-type', FORM_CONTENT_TYPE);
           if (!fetch) return input;
         }
