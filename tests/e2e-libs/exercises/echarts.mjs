@@ -96,7 +96,8 @@ const XML = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '', pr
 function elementsOf(svg) {
   const found = [];
   (function walk(nodes, parent) {
-    for (const node of nodes) {
+    for (let i = 0; i < nodes.length; i++) {
+      const node = nodes[i];
       const tag = Object.keys(node).find(key => key !== ':@');
       if (!tag || tag === '#text') continue;
       const children = node[tag];
@@ -120,7 +121,8 @@ function numbersOf(body, count) {
   const args = body.trim().split(/\s*,\s*|\s+/);
   if (args.length !== count) return null;
   const numbers = [];
-  for (const arg of args) {
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
     if (!/^[+-]?(?:\d+|\d*\.\d+)(?:e[+-]?\d+)?$/i.test(arg)) return null;
     if (!isFinite(arg)) return null;
     numbers.push(+arg);
@@ -221,13 +223,17 @@ function valueAxis(texts) {
     .map(entry => ({ value: Number(entry.text), y: entry.point?.[1] }))
     .sort((a, b) => a.value - b.value);
   if (ticks.length < 2) return null;
-  const [low] = ticks;
+  // eslint-disable-next-line prefer-destructuring -- avoid Babel's _slicedToArray iterator helper in the exercise
+  const low = ticks[0];
   const high = ticks[ticks.length - 1];
   if (high.value === low.value || high.y === low.y) return null;
   function yAt(value) {
     return low.y + (value - low.value) * ((high.y - low.y) / (high.value - low.value));
   }
-  for (const tick of ticks) if (!near(tick.y, yAt(tick.value), 1)) return null;
+  for (let i = 0; i < ticks.length; i++) {
+    const tick = ticks[i];
+    if (!near(tick.y, yAt(tick.value), 1)) return null;
+  }
   return yAt;
 }
 

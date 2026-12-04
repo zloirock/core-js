@@ -321,7 +321,8 @@ export function run() {
   for (let i = 0; i < 24; i++) padding += SRC;
   const bigDoc = doc + padding;
   const bigTree = jsParser.parse(bigDoc);
-  const editAt = bigDoc.lastIndexOf('const double');
+  // `indexOf` from the final repeated block rather than `lastIndexOf`, which would inject `array/instance/last-index-of`.
+  const editAt = bigDoc.indexOf('const double', bigDoc.length - SRC.length);
   const tr3 = EditorState.create({ doc: bigDoc }).update({ changes: { from: editAt, to: editAt, insert: INSERT } });
   const newDoc = tr3.state.doc.toString();
   const ranges = [];
