@@ -42,7 +42,7 @@ export default function createLifecycle({ load, createService, log, retryManifes
 
     let service;
     try {
-      service = createService(modules);
+      service = await createService(modules);
     } catch (error) {
       fail('plan_failed', error);
       return;

@@ -28,8 +28,8 @@ async function publishRelease(releases, release, modules, mtime) {
   await rename(staged, join(releases, `${ release }.json`));
 }
 
-function launch(manifestPath, port, extra = {}, { script = entry, ipc = false } = {}) {
-  const child = spawn(process.execPath, [fileURLToPath(script)], {
+function launch(manifestPath, port, extra = {}, { script = entry, ipc = false, preload } = {}) {
+  const child = spawn(process.execPath, [...preload ? ['--import', preload.href] : [], fileURLToPath(script)], {
     env: {
       ...process.env,
       HOST: '127.0.0.1', PORT: String(port), CORE_JS_MANIFEST_PATH: manifestPath,
@@ -166,7 +166,9 @@ try {
     CORE_JS_CACHE_DIR: cacheDir, CORE_JS_IMAGE_DIGEST: `sha256:${ digest }`,
   };
   const versionedPort = await freePort();
-  const versioned = launch(undefined, versionedPort, versions);
+  const versioned = launch(undefined, versionedPort, versions, {
+    ipc: true, preload: new URL('./container-plan-gate.mjs', import.meta.url),
+  });
   const initialized = await until(versionedPort, response => JSON.parse(response.body).state === 'error',
     'missing releases directory', versioned.exit);
   deepStrictEqual(JSON.parse(initialized.body),
@@ -179,7 +181,8 @@ try {
   function isReady(response) {
     return response.status === 200 && JSON.parse(response.body).baselineReady;
   }
-  await until(versionedPort, isReady, 'first release', versioned.exit, '/status/release-41');
+  await until(versionedPort, response => response.status === 200 && JSON.parse(response.body).fullyWarmed,
+    'first release warm-up', versioned.exit, '/status/release-41');
   const broken = await until(versionedPort, response => response.status === 200 &&
     JSON.parse(response.body).state === 'error', 'invalid release', versioned.exit, '/status/broken');
   strictEqual(JSON.parse(broken.body).errorCode, 'manifest_invalid', 'container-releases-2 #2');
@@ -191,13 +194,24 @@ try {
   strictEqual(unknown.headers['cache-control'], 'no-store', 'container-releases-2 #6');
   strictEqual((await get(versionedPort, '/polyfills.js')).status, 404, 'container-releases-1 #7');
 
-  await publishRelease(releases, 'release-42', ['es.array.to-reversed']);
-  await until(versionedPort, isReady, 'second release', versioned.exit, '/status/release-42');
   const identity = { 'accept-encoding': 'identity' };
   await until(versionedPort, isReady, 'pinned release', versioned.exit, '/status/release-40');
   const pinned = await get(versionedPort, '/polyfills/release-40.js', { headers: identity });
   strictEqual(pinned.status, 200, 'container-releases-3 #9');
   const oldScript = await get(versionedPort, '/polyfills/release-41.js', { headers: identity });
+  const planning = new Promise(resolve => versioned.child.once('message', resolve));
+  await publishRelease(releases, 'release-42', ['es.array.to-reversed']);
+  strictEqual(await within(Promise.race([planning, failOnExit(versioned.exit, 'release-42 planning')]),
+    'release-42 worker plan', 10000), 'planning', 'container-plan-worker-1 #5');
+  const serving = await get(versionedPort, '/polyfills/release-41.js', { headers: identity });
+  strictEqual(serving.status, 200, 'container-plan-worker-1 #6: previous release serves during planning');
+  deepStrictEqual(serving.body, oldScript.body, 'container-plan-worker-1 #7');
+  const revalidated = await get(versionedPort, '/polyfills/release-41.js', {
+    headers: { ...identity, 'if-none-match': oldScript.headers.etag },
+  });
+  strictEqual(revalidated.status, 304, 'container-plan-worker-1 #8: previous validator works during planning');
+  versioned.child.send('resume');
+  await until(versionedPort, isReady, 'second release', versioned.exit, '/status/release-42');
   const newScript = await get(versionedPort, '/polyfills/release-42.js', {
     headers: { ...identity, 'if-none-match': oldScript.headers.etag },
   });

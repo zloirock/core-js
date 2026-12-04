@@ -1,3 +1,4 @@
+import * as service from '@core-js/service';
 import { strictEqual } from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -20,3 +21,7 @@ try {
 }
 
 strictEqual(reported, '', `types #1: ${ reported }`);
+
+for (const helper of ['createBuildPlan', 'createServiceWithPlanner']) {
+  strictEqual(Object.hasOwn(service, helper), false, `types #2: ${ helper } belongs to the container entry points`);
+}

@@ -1,4 +1,6 @@
 import createService from '@core-js/service';
+import { createServiceWithPlanner } from '@core-js/service/container';
+import createBuildPlan from '@core-js/service/container/build-plan';
 import polyfillService from '@core-js/service/express';
 
 const service = createService({
@@ -35,7 +37,9 @@ const versions: string = service.config.versions.coreJS;
 const builderVersion: string = service.config.versions.builder;
 
 async function run(): Promise<void> {
-  const { ready, warmed } = service.start({ beforeBuckets: () => Promise.resolve() });
+  const versioned: typeof service = await createServiceWithPlanner({ scope: ['es.array.at'] },
+    async (config, warn) => createBuildPlan(config, warn));
+  const { ready, warmed } = versioned.start({ beforeBuckets: () => Promise.resolve() });
   await ready;
   const { built, failed } = await warmed;
   const bytes = await service.bundles.get(id, 'identity');

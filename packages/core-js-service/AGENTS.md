@@ -13,8 +13,8 @@ The polyfill floor is held by what it serves, not by what it is: the bundles com
 
 ## Layout
 
-The package root holds the entry points only - `index.js` for the service itself, `express.js` for
-the middleware, `config.js` for the constants; `internals/` holds the layers, one directory each -
+The package root holds the entry points and shared constants. `index.js` exports the synchronous
+service factory and `express.js` exports the middleware. `internals/` holds the layers, one directory each -
 `domain/`, `application/`, `infrastructure/`, `ui/`.
 
 Dependencies point inward: UI to Application to Domain. Infrastructure implements what the layers
@@ -22,8 +22,8 @@ above declare and imports nothing but those declarations. Nothing enforces this 
 goes the other way costs no test and no lint error, and the layer boundary is gone.
 
 **A port is declared by the layer that uses it, not by the one that implements it**, and comes in
-as an argument. There is no container: the graph is assembled in `index.js`, which is the only file
-that knows every module.
+as an argument. `service.js` assembles the service. `build-plan.js` wires the planning dependencies
+so the release worker can calculate a plan without loading the builder or HTTP handlers.
 
 `config.js` sits below all of them - the domain imports it too - so it holds constants and nothing
 that reads the environment (`layers-1`, checked by `tests/service/invariants.mjs`).
