@@ -14,11 +14,10 @@ var IS_PURE = require('../internals/is-pure');
 var $RangeError = RangeError;
 var $Infinity = Infinity;
 
-var DROP_WITHOUT_THROWING_ON_INVALID_ITERATOR = !IS_PURE && !iteratorHelperThrowsOnInvalidIterator('drop', 0);
-var dropWithoutClosingOnEarlyError = !IS_PURE && !DROP_WITHOUT_THROWING_ON_INVALID_ITERATOR
-  && iteratorHelperWithoutClosingOnEarlyError('drop', RangeError);
+// eslint-disable-next-line es/no-iterator, es/no-iterator-prototype-drop -- safe
+var nativeDrop = !IS_PURE && iteratorHelperThrowsOnInvalidIterator('drop', 0) && Iterator.prototype.drop;
 
-var FORCED = IS_PURE || DROP_WITHOUT_THROWING_ON_INVALID_ITERATOR || dropWithoutClosingOnEarlyError || !function () {
+var FORCED = !nativeDrop || iteratorHelperWithoutClosingOnEarlyError('drop', RangeError) || !function () {
   try {
     // eslint-disable-next-line es/no-iterator, es/no-iterator-prototype-drop -- detection
     Iterator.prototype.drop.call({
@@ -59,7 +58,8 @@ $({ target: 'Iterator', proto: true, real: true, forced: FORCED }, {
       iteratorClose(this, 'throw', error);
     }
 
-    if (dropWithoutClosingOnEarlyError) return call(dropWithoutClosingOnEarlyError, this, remaining);
+    // native method has only bugs of the argument validation
+    if (nativeDrop) return call(nativeDrop, this, remaining);
 
     return new IteratorProxy(getIteratorDirect(this), {
       remaining: remaining

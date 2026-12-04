@@ -46,7 +46,7 @@
   - Fixed the `structuredClone` polyfill cloning `RawJSON` objects as ordinary objects instead of throwing a `DataCloneError`
   - Fixed the native fallback in `structuredClone` returning empty objects for some polyfilled types instead of throwing a `DataCloneError`
   - Fixed `structuredClone` handling of `ImageData` pixel buffers, including float16, and cloning of DOM points and quads in Deno
-  - Sped up cloning large resizable `ArrayBuffer`s in the `structuredClone` polyfill by copying their bytes in bulk
+  - Improved performance of cloning large resizable `ArrayBuffer`s in the `structuredClone` polyfill
   - Fixed `structuredClone` reading shadowed properties of buffers and views, such as `byteLength` and `byteOffset`
   - Fixed `structuredClone` with `ArrayBuffer`, `DataView` and `Uint8Array` polyfills loaded after it. The `ArrayBuffer.prototype.{ transfer, transferToFixedLength }` polyfills now also use `Uint8Array.prototype.set` when it is installed later
   - The `structuredClone` polyfill now preserves length tracking for views of resizable `ArrayBuffer`s and growable `SharedArrayBuffer`s when the engine can clone them with that mode intact. The fallback creates fixed-length views
@@ -133,6 +133,7 @@
   - Improved error messages for invalid iterator window sizes and different iterator lengths in strict `Iterator.{ zip, zipKeyed }` mode
   - Fixed `Iterator.prototype.chunks` polyfill calling `next` and `return` on an exhausted source after yielding the final partial chunk
   - Fixed `Iterator.prototype.flatMap` polyfill closing the source iterator when reading its result's `value` throws
+  - Improved performance of `Iterator.prototype.{ drop, take }` in engines where native methods lack only [the safe integer check of `limit`](https://github.com/tc39/ecma262/pull/3776)
 - Buffers, `DataView` and typed arrays
   - **Fixed a memory leak in `ArrayBuffer.prototype.{ transfer, transferToFixedLength }` and `structuredClone` with `transfer` polyfills in engines without a proper native `structuredClone` transfer**
   - Fixed detection of detached `ArrayBuffer` in `ArrayBuffer.prototype.detached`, `structuredClone` and `Uint8Array.prototype.{ toBase64, toHex, setFromBase64, setFromHex }` polyfills

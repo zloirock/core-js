@@ -14,11 +14,10 @@ var IS_PURE = require('../internals/is-pure');
 var $RangeError = RangeError;
 var $Infinity = Infinity;
 
-var TAKE_WITHOUT_THROWING_ON_INVALID_ITERATOR = !IS_PURE && !iteratorHelperThrowsOnInvalidIterator('take', 1);
-var takeWithoutClosingOnEarlyError = !IS_PURE && !TAKE_WITHOUT_THROWING_ON_INVALID_ITERATOR
-  && iteratorHelperWithoutClosingOnEarlyError('take', RangeError);
+// eslint-disable-next-line es/no-iterator, es/no-iterator-prototype-take -- safe
+var nativeTake = !IS_PURE && iteratorHelperThrowsOnInvalidIterator('take', 1) && Iterator.prototype.take;
 
-var FORCED = IS_PURE || TAKE_WITHOUT_THROWING_ON_INVALID_ITERATOR || takeWithoutClosingOnEarlyError || !function () {
+var FORCED = !nativeTake || iteratorHelperWithoutClosingOnEarlyError('take', RangeError) || !function () {
   try {
     // eslint-disable-next-line es/no-iterator, es/no-iterator-prototype-take -- detection
     Iterator.prototype.take.call({
@@ -55,7 +54,8 @@ $({ target: 'Iterator', proto: true, real: true, forced: FORCED }, {
       iteratorClose(this, 'throw', error);
     }
 
-    if (takeWithoutClosingOnEarlyError) return call(takeWithoutClosingOnEarlyError, this, remaining);
+    // native method has only bugs of the argument validation
+    if (nativeTake) return call(nativeTake, this, remaining);
 
     return new IteratorProxy(getIteratorDirect(this), {
       remaining: remaining
