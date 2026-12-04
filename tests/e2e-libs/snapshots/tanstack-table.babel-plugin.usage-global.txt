@@ -133,6 +133,7 @@ core-js/modules/es.uint8-array.to-hex
 core-js/modules/es.weak-map.constructor
 core-js/modules/es.weak-map.get-or-insert
 core-js/modules/es.weak-map.get-or-insert-computed
+core-js/modules/es.weak-set.constructor
 core-js/modules/esnext.async-iterator.constructor
 core-js/modules/esnext.async-iterator.every
 core-js/modules/esnext.async-iterator.filter

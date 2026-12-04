@@ -10,8 +10,16 @@ export default {
     'ical.js': 'exclude',
     // planck 1.5+ requires Node >=24
     planck: 'exclude',
+    // entities 8.1 fills an Int32Array on import: IE11 has no TypedArray#fill and usage-pure cannot serve it
+    entities: 'patch',
+    // newer releases require entities 8.1+, and a nested copy breaks the TS sources resolution
+    'dom-serializer': 'exclude',
+    'markdown-it': 'exclude',
+    // three 0.187 serializes InterleavedBuffer through TypedArray#slice, the same limit
+    three: 'patch',
+    // minimatch 11 has no private static methods, the syntax the fixture is here for
+    minimatch: 'minor',
     // stay on the current major: newer majors either drop TS sources or Node 22 or break the fixture API
-    entities: 'minor',
     'fast-xml-parser': 'minor',
     graphql: 'minor',
     'svg-pathdata': 'minor',

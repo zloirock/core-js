@@ -15,9 +15,11 @@ core-js/modules/es.array.find
 core-js/modules/es.array.find-index
 core-js/modules/es.array.from
 core-js/modules/es.array.includes
+core-js/modules/es.array.index-of
 core-js/modules/es.array.iterator
 core-js/modules/es.array.join
 core-js/modules/es.array.keys
+core-js/modules/es.array.last-index-of
 core-js/modules/es.array.map
 core-js/modules/es.array.push
 core-js/modules/es.array.reverse
@@ -33,6 +35,7 @@ core-js/modules/es.data-view.set-float16
 core-js/modules/es.data-view.set-int8
 core-js/modules/es.data-view.set-uint8
 core-js/modules/es.data-view.to-string-tag
+core-js/modules/es.date.to-json
 core-js/modules/es.date.to-primitive
 core-js/modules/es.error.cause
 core-js/modules/es.error.is-error
@@ -83,6 +86,7 @@ core-js/modules/es.regexp.constructor
 core-js/modules/es.regexp.dot-all
 core-js/modules/es.regexp.exec
 core-js/modules/es.regexp.flags
+core-js/modules/es.regexp.species
 core-js/modules/es.regexp.sticky
 core-js/modules/es.regexp.test
 core-js/modules/es.regexp.to-string
@@ -102,6 +106,7 @@ core-js/modules/es.string.pad-end
 core-js/modules/es.string.pad-start
 core-js/modules/es.string.repeat
 core-js/modules/es.string.replace
+core-js/modules/es.string.split
 core-js/modules/es.string.trim
 core-js/modules/es.string.trim-end
 core-js/modules/es.string.trim-start

@@ -11,6 +11,7 @@ core-js/modules/es.array.last-index-of
 core-js/modules/es.array.map
 core-js/modules/es.array.push
 core-js/modules/es.array.reduce
+core-js/modules/es.array.reverse
 core-js/modules/es.array.slice
 core-js/modules/es.array.sort
 core-js/modules/es.array.species
@@ -35,8 +36,10 @@ core-js/modules/es.map.get-or-insert-computed
 core-js/modules/es.map.species
 core-js/modules/es.number.constructor
 core-js/modules/es.number.is-nan
+core-js/modules/es.number.parse-float
 core-js/modules/es.number.parse-int
 core-js/modules/es.object.assign
+core-js/modules/es.object.entries
 core-js/modules/es.object.get-own-property-descriptor
 core-js/modules/es.object.get-own-property-descriptors
 core-js/modules/es.object.get-own-property-symbols
@@ -51,6 +54,7 @@ core-js/modules/es.promise.constructor
 core-js/modules/es.promise.finally
 core-js/modules/es.promise.reject
 core-js/modules/es.promise.resolve
+core-js/modules/es.reflect.apply
 core-js/modules/es.reflect.construct
 core-js/modules/es.regexp.constructor
 core-js/modules/es.regexp.dot-all

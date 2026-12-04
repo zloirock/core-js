@@ -15,6 +15,7 @@
 @core-js/pure/full/instance/for-each
 @core-js/pure/full/instance/includes
 @core-js/pure/full/map/constructor
+@core-js/pure/full/number/instance/to-fixed
 @core-js/pure/full/object/assign
 @core-js/pure/full/object/create
 @core-js/pure/full/object/define-property
