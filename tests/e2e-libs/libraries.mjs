@@ -30,6 +30,14 @@ const NAMES = [
   'lodash',
 ];
 
+// Methods a library is not built or run under. On IE11 these two throw in `usage-pure` with every
+// provider and phase, for what the pure version may not patch - the header of each exercise says
+// what - so their cells would only report what is already known.
+const SKIPPED_METHODS = {
+  colorjs: ['usage-pure'],
+  lodash: ['usage-pure'],
+};
+
 const EXERCISE_HELPERS = new Set(['checks.mjs', 'process-env.mjs']);
 
 export const PLAIN_SEGMENT = /^[\w\-.]+$/;
@@ -56,6 +64,7 @@ assertExerciseRegistry(await readdir(exerciseDir));
 export const libraries = NAMES.map(name => ({
   name,
   exercise: join(exerciseDir, `${ name }.mjs`),
+  skippedMethods: SKIPPED_METHODS[name] ?? [],
 }));
 
 export function librariesMatching(filter) {
