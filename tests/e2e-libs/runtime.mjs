@@ -23,7 +23,7 @@ const gzipAsync = promisify(gzip);
 
 const IS_SHARD = Boolean(FIXTURE_SHARD);
 // The snapshots cover usage builds only. Keep a floor independent of the scheduling matrix.
-const CELL_FLOOR = 220;
+const CELL_FLOOR = 212;
 
 process.on('unhandledRejection', reason => {
   throw new Error(`unhandled rejection - ${ errorReason(reason) }`, { cause: reason });

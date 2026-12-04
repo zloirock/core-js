@@ -15,9 +15,9 @@
 // it no library here reaches: a regexp literal that names its capture groups. `src/Type.js` parses
 // every coordinate definition SPELLED AS A STRING with one, so Babel lowers it to `_wrapRegExp`,
 // which re-dispatches `Symbol.replace`, keeps the group map in a `WeakMap` and calls the original
-// through `RegExp.exec`. The library names none of those three itself, so `es.symbol.replace` and
-// its pure twin enter the baselines from the FORM alone - unlike `object/from-entries` and the
-// `reflect/has`/`set` pair beside them, which come from library usage. The global reference also gains
+// through `RegExp.exec`. The library names none of those three itself, so `es.symbol.replace`
+// enters the baseline from the FORM alone - unlike `object/from-entries` and the
+// `reflect/has`/`set` pair beside it, which come from library usage. The global reference also gains
 // `es.regexp.escape` relative to the preceding fixtures. The percentage checks drive the form: a
 // parser needs `params.groups` to read the coordinate type and any explicit range. Lab uses the
 // coordinate's default range, while sRGB declares its numeric range explicitly.
@@ -26,8 +26,8 @@
 // which Babel cannot lower, and only the global version installs core-js's RegExp - the pure one
 // dies on such a pattern on IE11. The same rules out the sticky twin of this literal, remeda's.
 //
-// The named groups failure in `usage-pure` is a known IE11 diagnostic in
-// `tests/karma/e2e-libs-diagnostics.mjs`. `_wrapRegExp` builds its `groups` object inside the
+// The named groups failure in `usage-pure` on IE11 is why `libraries.mjs` keeps this library out
+// of that method. `_wrapRegExp` builds its `groups` object inside the
 // `exec` it installs, and the only route to that `exec` is the dispatch `String.prototype.match` ->
 // `Symbol.match` -> `exec`, which ES5 does not have: IE11's `match` works off the internal pattern
 // and never calls an object's own `exec`. The global flavor patches the prototype and comes out

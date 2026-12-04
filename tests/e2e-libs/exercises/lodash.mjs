@@ -26,13 +26,13 @@
 // `Symbol`. Not `isNative`: by lodash's design it throws once any core-js copy has put its shared store on
 // the global object.
 //
-// The Map error in `usage-pure` is a known IE11 diagnostic in
-// `tests/karma/e2e-libs-diagnostics.mjs`. There the application's `new Map()` is core-js's pure Map,
+// The Map error in `usage-pure` on IE11 is why `libraries.mjs` keeps this library out of that
+// method. There the application's `new Map()` is core-js's pure Map,
 // and lodash knows a Map by its tag or - where the engine's own Map has none, as on IE11 - by the native
 // constructor, and the pure version may touch neither: `isMap` answers false, and `cloneDeep` copies it
 // into an object with Map's prototype and no state, whose `get` throws. That is the pure version's
 // limit, not a provider's - any library checking tags or native constructors meets it. Locally the
-// stripped realm keeps `Symbol`, so the pure Map carries its tag and those cells pass.
+// stripped realm keeps `Symbol`, so the pure Map carries its tag and those cells would pass.
 import { cloneDeep, get, isEqual, isMap, isSet, isSymbol, isTypedArray, isWeakMap, memoize, set, template, toArray } from 'lodash-es';
 import { checker } from './checks.mjs';
 

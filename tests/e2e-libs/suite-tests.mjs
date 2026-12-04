@@ -211,6 +211,9 @@ strictEqual(isCoreJsModule(nestedInWorkspace), false);
 for (const { snapshot } of allCells([{ name: 'example' }])) {
   if (snapshot) strictEqual(isSnapshotName(snapshot), true);
 }
+const withoutPure = allCells([{ name: 'example', skippedMethods: ['usage-pure'] }]);
+strictEqual(withoutPure.some(cell => cell.method === 'usage-pure'), false);
+strictEqual(withoutPure.some(cell => cell.method === 'usage-global'), true);
 // A previously emitted suffix stays recognizable after its phase is removed.
 strictEqual(isSnapshotName('minimatch.unplugin.usage-global.pre+post.txt'), true);
 strictEqual(isSnapshotName('minimatch.unplugin.usage-global.notes.txt'), false);

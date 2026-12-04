@@ -3,28 +3,16 @@ const iterableHelp = '\nIn order to be iterable, non-array objects must have a [
 const spread = `Invalid attempt to spread non-iterable instance.${ iterableHelp }`;
 const iterate = `Invalid attempt to iterate non-iterable instance.${ iterableHelp }`;
 const weakSet = /^'WeakSet' is undefined(?: \(.+:\d+\))?$/u;
-// ES5 match() does not call the exec() where Babel implements named groups.
-const colorjs = /^Unable to get property 'type' of undefined or null reference$/u;
-// Without Symbol, lodash-es recognizes neither the tag nor the constructor of a pure Map.
-const lodash = /^Incompatible receiver, Map required$/u;
 
 const IE11_ERRORS = new Map([
   ['three/unplugin/usage-pure/pre', spread],
   ['htmlparser2/unplugin/usage-pure/pre', iterate],
   ['ml-matrix/unplugin/usage-pure/pre', weakSet],
-  ['colorjs/babel-plugin/usage-pure', colorjs],
-  ['colorjs/unplugin/usage-pure/pre', spread],
-  ['colorjs/unplugin/usage-pure/post', colorjs],
-  ['colorjs/unplugin/usage-pure/pre+post', colorjs],
   ['d3-scale/unplugin/usage-pure/pre', iterate],
   ['graphql/unplugin/usage-pure/pre', iterate],
   ['kysely/unplugin/usage-pure/pre', weakSet],
   ['ical/unplugin/usage-pure/pre', spread],
   ['minimatch/unplugin/usage-pure/pre', weakSet],
-  ['lodash/babel-plugin/usage-pure', lodash],
-  ['lodash/unplugin/usage-pure/pre', lodash],
-  ['lodash/unplugin/usage-pure/post', lodash],
-  ['lodash/unplugin/usage-pure/pre+post', lodash],
 ]);
 
 export function isExpectedFailure({ browser, label, log }) {
