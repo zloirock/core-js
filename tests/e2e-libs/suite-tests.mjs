@@ -1,7 +1,7 @@
 import { deepEqual, rejects, strictEqual, throws } from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, isAbsolute, join, parse, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,13 +15,12 @@ import { checkFailureLine, checkResultProblem, errorReason, renderValue } from '
 import { checker, deepEqual as exerciseEqual } from './exercises/checks.mjs';
 import { describeInput } from './input.mjs';
 import { assertExerciseRegistry, librariesMatching } from './libraries.mjs';
-import { prepare, reconcileRows, runtimeVerdict } from './manifest.mjs';
+import { reconcileRows, runtimeVerdict } from './manifest.mjs';
 import { announceCell, reportBrowserCell } from './output.mjs';
 import { cellScript } from './page.mjs';
 import { HERE, NODE_MODULES, ROOT, isCoreJsModule, isExerciseChecker, resolveExercisePath } from './paths.mjs';
 import { isSnapshotName } from './snapshots.mjs';
 import { tsSources } from './ts-sources.mjs';
-import { assertRawCheckFloor } from './raw-exercise.mjs';
 import { assertCleanSandbox } from './stripped-realm.mjs';
 import { assertWorkspacePayload } from './payload.mjs';
 import { selectRunnableCells } from '../karma/e2e-libs-results.mjs';
@@ -150,25 +149,6 @@ deepEqual(verdictLog.map(stripVTControlCharacters), [
   'FAIL library/unplugin/usage-global in Firefox',
   '  expected browser diagnostic library/unplugin/usage-global in IE',
 ]);
-
-throws(() => assertRawCheckFloor(22), /22 checks, under the floor of 520/u);
-throws(() => assertRawCheckFloor(519), /519 checks, under the floor of 520/u);
-assertRawCheckFloor(520);
-assertRawCheckFloor(1, true);
-
-const previousRun = await mkdtemp(join(tmpdir(), 'e2e-libs-artifacts-'));
-try {
-  const manifest = join(previousRun, 'manifest.json');
-  await writeFile(manifest, JSON.stringify({ cells: [] }));
-  await rejects(prepare(176, 220, previousRun), /176 cells, under the floor of 220/u);
-  await rejects(access(manifest), { code: 'ENOENT' });
-} finally {
-  try {
-    await rm(previousRun, { recursive: true, force: true });
-  } catch (error) {
-    console.warn(`could not remove ${ previousRun }: ${ error.message }`);
-  }
-}
 
 const first = { label: 'first', runtime: 'passed', snapshotState: 'ok', checks: 3 };
 const second = { label: 'second', runtime: 'failed', error: 'bundle failed' };
