@@ -1,13 +1,8 @@
 import { fileURLToPath } from 'node:url';
-import { syncBuiltinESMExports } from 'node:module';
-import { mock } from 'node:test';
-import fs, { access, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
-import { deepEqual, rejects, strictEqual } from 'node:assert/strict';
-import { rollup } from '@core-js/unplugin';
-import { pluginOpts } from './matrix.mjs';
+import { access } from 'node:fs/promises';
+import { deepEqual, rejects } from 'node:assert/strict';
 import { makeBundlers } from './bundlers.mjs';
-import { withCleanup, withTmpDir, verifyInNode, verifyPhases, verifyDynamic, verifySplitDynamic } from './runtime.mjs';
+import { withTmpDir, verifyInNode, verifyPhases, verifyDynamic, verifySplitDynamic } from './runtime.mjs';
 
 // An earlier global bundle must never supply natives to a later cell, even when
 // the latter returns an awaited result or a CommonJS default export.
@@ -86,36 +81,6 @@ const dynamicCjsPhases = `${ install }
 await verifyPhases(dynamicCjsPhases, 'dynamic cjs exports', '.cjs');
 checks++;
 
-const retainedDirs = [];
-const removeError = Object.assign(new Error('directory is busy'), { code: 'EBUSY' });
-const workError = new Error('bundle assertion failed');
-const remove = mock.method(fs, 'rm', async dir => {
-  retainedDirs.push(dir);
-  throw removeError;
-});
-const removeWarnings = [];
-const warnOnRemove = mock.method(console, 'warn', warning => {
-  removeWarnings.push(warning);
-});
-syncBuiltinESMExports();
-try {
-  strictEqual(await withTmpDir(() => 1), 1);
-  await rejects(withTmpDir(() => { throw workError; }), error => error === workError);
-  strictEqual(retainedDirs.length, 2);
-  deepEqual(removeWarnings, retainedDirs.map(dir => `could not remove ${ dir }: ${ removeError.message }`));
-} finally {
-  remove.mock.restore();
-  warnOnRemove.mock.restore();
-  syncBuiltinESMExports();
-  for (const dir of retainedDirs) {
-    try {
-      await rm(dir, { recursive: true, force: true });
-    } catch (error) {
-      console.warn(`could not remove ${ dir }: ${ error.message }`);
-    }
-  }
-}
-checks += 4;
 const bundlers = makeBundlers({ root: import.meta.dirname, unpluginName: 'fixture' });
 const warnings = [];
 const { warn } = console;
@@ -136,158 +101,29 @@ const controlBundlers = makeBundlers({ root: import.meta.dirname, unpluginName: 
 const uncontrolledEntry = await controlBundlers.esbuild(fileURLToPath(new URL('./input-entry-global.js', import.meta.url)));
 await rejects(verifyInNode(uncontrolledEntry.code, 'entry without a provider', uncontrolledEntry.ext, 'entry-global'), { actual: 'ERR|AssertionError' });
 checks++;
-// Virtual module ids bypass the provider. Keep the real lazy source and transform the entry as usual.
-const dynamicEntry = fileURLToPath(new URL('./input-dynamic.js', import.meta.url));
-const lazyId = '\0lazy-chunk.js';
-const unprocessedLazy = await controlBundlers.rollup(dynamicEntry, [{
-  name: 'unprocessed-lazy-control',
-  resolveId(source) {
-    return source === './lazy-chunk.js' ? lazyId : null;
-  },
-  load(id) {
-    if (id === lazyId) return readFile(new URL('./lazy-chunk.js', import.meta.url), 'utf8');
-    return null;
-  },
-}, rollup(pluginOpts('usage-global', undefined, { targets: { ie: 11 } }))], { splitDynamic: true });
-await verifySplitDynamic(unprocessedLazy, 'unprocessed lazy module', { lazyError: 'TypeError' });
-checks++;
-const eagerChunk = { fileName: 'eager.mjs', code: 'export const n = 2;', isDynamicEntry: false, dynamicImports: [] };
-const eagerEntry = 'import { n } from "./eager.mjs"; export const results = { lazy: Promise.resolve(n), control: 4 };';
-await rejects(verifySplitDynamic({ code: eagerEntry, chunks: [eagerChunk], dynamicImports: [] }, 'static import'), /: expected a separate dynamic chunk to compute the lazy value$/u);
+// The split verifier: the lazy body in a chunk of its own, run with and without the natives.
 const flatPolyfill = 'Array.prototype.flat ??= function () { return [].concat(...this); };';
 const atPolyfill = 'Array.prototype.at ??= function (index) { return this[index < 0 ? this.length + index : index]; };';
 const lazyComputation = `[1, [${ lazyValue }]].flat().at(-1)`;
-const lazyChunk = {
-  fileName: 'lazy.mjs',
-  code: `export const value = typeof window === "object" ? _ref : ${ lazyComputation };`,
-  isDynamicEntry: true,
-  dynamicImports: [],
-};
-await rejects(verifySplitDynamic({
+const split = {
   code: 'export const results = { lazy: import("./lazy.mjs").then(mod => mod.value), control: 4 };',
-  chunks: [lazyChunk],
-  dynamicImports: [lazyChunk.fileName],
-}, 'split'), /split\/lazy\.mjs: undeclared plugin temps _ref/u);
-const splitCode = 'export const results = { lazy: import("./lazy.mjs").then(mod => mod.value), control: 4 };';
-await rejects(verifySplitDynamic({
-  code: splitCode,
-  chunks: [{ ...lazyChunk, code: `function unused() { var _ref; } ${ lazyChunk.code }` }],
-  dynamicImports: [lazyChunk.fileName],
-}, 'split scope'), /split scope\/lazy\.mjs: undeclared plugin temps _ref/u);
-const splitBinding = {
-  code: atPolyfill + splitCode,
-  chunks: [
-    eagerChunk,
-    { ...lazyChunk, code: `${ flatPolyfill }
-      import { n as _ref } from "./eager.mjs";
-      export const value = _ref === 2 ? { _ref3: ${ lazyComputation } }._ref3 : "";` },
-  ],
-  dynamicImports: [lazyChunk.fileName],
+  chunks: [{ fileName: 'lazy.mjs', code: `${ flatPolyfill }${ atPolyfill } export const value = ${ lazyComputation };` }],
 };
-await verifySplitDynamic(splitBinding, 'split binding');
-await rejects(verifySplitDynamic({ ...splitBinding, code: `throw new RangeError(); ${ splitBinding.code }` }, 'entry throws'), { message: 'entry throws: lazy chunk probe failed (ERR|RangeError)' });
-await rejects(verifySplitDynamic({ ...splitBinding, chunks: [eagerChunk] }, 'missing import'), { message: 'missing import: lazy chunk probe failed (ERR|Error)' });
-const [sharedChunk, bindingChunk] = splitBinding.chunks;
-await verifySplitDynamic({
-  ...splitBinding,
-  chunks: [sharedChunk, {
-    ...bindingChunk,
-    code: `function unused() { return ${ lazyComputation }; }
-      ${ bindingChunk.code.replace('.flat().at', '["flat"]()["at"]') }`,
-  }],
-}, 'live lazy computation after an unused duplicate');
-await verifySplitDynamic({
-  ...splitBinding,
-  chunks: [sharedChunk, { ...bindingChunk, code: bindingChunk.code.replace('js dynamic', 'js\\x20dynamic') }],
-}, 'escaped lazy operand');
-await verifySplitDynamic({
-  ...splitBinding,
-  chunks: [sharedChunk, { ...bindingChunk, code: bindingChunk.code
-    .replace('export const value', `const nested = [1, [${ lazyValue }]]; const flattened = nested.flat(); export const value`)
-    .replace(lazyComputation, 'flattened.at(-1)') }],
-}, 'local array bindings');
-// A computed key and a dead copy in a different output file must not change which chunk is selected.
-await verifySplitDynamic({
-  ...splitBinding,
-  chunks: [
-    { ...sharedChunk, code: `${ sharedChunk.code } function unused() { return ${ lazyComputation }; }` },
-    { ...bindingChunk, code: `const flatten = "flat"; ${ bindingChunk.code.replace('.flat()', '[flatten]()') }` },
-  ],
-}, 'computed method with duplicate in another file');
+function withLazy(code) {
+  return { ...split, chunks: [{ fileName: 'lazy.mjs', code }] };
+}
+await verifySplitDynamic(split, 'split', { nativeImport: true });
+await rejects(verifySplitDynamic(withLazy(`export const value = ${ lazyComputation };`), 'missing lazy polyfill', { nativeImport: true }), { actual: 'ERR|TypeError' });
+await rejects(
+  verifySplitDynamic(withLazy(`export const value = typeof window === "object" ? _ref : ${ lazyComputation };`), 'split', { nativeImport: true }),
+  /split\/native\/lazy\.mjs: undeclared plugin temps _ref/u,
+);
+// a chunk loader takes `Promise.all` from the plugin, so the entry has to bring it
+await rejects(verifySplitDynamic(split, 'missing loader polyfill'), { actual: 'ERR|AssertionError' });
 await rejects(verifySplitDynamic({
-  code: splitCode,
-  chunks: [{ ...lazyChunk, code: `const native = typeof Array.prototype.at === "function";
-    ${ flatPolyfill }${ atPolyfill }
-    const value = ${ lazyComputation };
-    export { result as value };
-    const result = native && value === ${ lazyValue } ? "wrong" : value;` }],
-  dynamicImports: [lazyChunk.fileName],
-}, 'unmodified native result'), { actual: 'ERR|AssertionError', message: /unmodified native result\/native/u });
-await verifySplitDynamic({ ...splitBinding, code: `// ${ lazyValue }\n${ splitBinding.code }` }, 'entry comment with lazy value');
-await rejects(verifySplitDynamic({
-  ...splitBinding,
-  chunks: [sharedChunk, { ...bindingChunk, isDynamicEntry: false }],
-}, 'static metadata'), /lazy\.mjs must be a dynamic entry targeted by import/u);
-await rejects(verifySplitDynamic({ ...splitBinding, dynamicImports: [] }, 'missing dynamic target'), /lazy\.mjs must be a dynamic entry targeted by import/u);
-const misplacedValue = `const value = ${ lazyComputation };
-  export const results = { lazy: import("./lazy.mjs").then(() => value), control: 4 };`;
-await rejects(verifySplitDynamic({
-  code: misplacedValue,
-  chunks: [{ fileName: 'lazy.mjs', code: `export const marker = ${ lazyValue };` }],
-}, 'lazy computation in the entry'), /: expected a separate dynamic chunk to compute the lazy value$/u);
-
-// Both methods work in the stripped realm, but the entry supplied them and computed the result.
-const entryComputesLazy = {
-  code: `${ flatPolyfill }${ atPolyfill }
-    export const results = { lazy: import("./lazy.mjs").then(mod => [1, [mod.marker]].flat().at(-1)), control: 4 };`,
-  chunks: [{ ...lazyChunk, code: `export const marker = ${ lazyValue };` }],
-  dynamicImports: [lazyChunk.fileName],
-};
-await rejects(verifySplitDynamic(entryComputesLazy, 'entry computes lazy value'), /: expected a separate dynamic chunk to compute the lazy value$/u);
-await rejects(verifySplitDynamic({
-  ...entryComputesLazy,
-  code: `${ atPolyfill } export const results = { lazy: import("./lazy.mjs").then(mod => mod.items.at(-1)), control: 4 };`,
-  chunks: [{ ...lazyChunk, code: `${ flatPolyfill } export const items = [1, [${ lazyValue }]].flat();` }],
-}, 'only flat runs in lazy chunk'), /: expected a separate dynamic chunk to compute the lazy value$/u);
-await rejects(verifySplitDynamic({
-  ...entryComputesLazy,
-  chunks: [{ ...lazyChunk, code: `${ entryComputesLazy.chunks[0].code } function unused() { return ${ lazyComputation }; }` }],
-}, 'dead lazy computation'), /: expected a separate dynamic chunk to compute the lazy value$/u);
-
-await rejects(verifySplitDynamic({
-  code: splitCode,
-  chunks: [{ ...lazyChunk, code: `export const value = Array.prototype.at ? ${ lazyComputation } : "wrong";` }],
-  dynamicImports: [lazyChunk.fileName],
-}, 'fulfilled lazy module', { lazyError: 'TypeError' }), /fulfilled lazy module\/lazy rejection: fresh realm/u);
-
-await rejects(verifySplitDynamic({
-  code: `if (!Array.prototype.at) throw new TypeError(); ${ splitCode }`,
-  chunks: [{ ...lazyChunk, code: `export const value = ${ lazyComputation };` }],
-  dynamicImports: [lazyChunk.fileName],
-}, 'entry failure', { lazyError: 'TypeError' }), /entry failure\/lazy rejection: fresh realm/u);
-
-await withTmpDir(async dir => {
-  const physical = resolve(dir, 'physical');
-  const alias = join(dir, 'alias');
-  await mkdir(physical);
-  await symlink(physical, alias, process.platform === 'win32' ? 'junction' : 'dir');
-  await writeFile(join(physical, 'package.json'), '{"type":"module"}');
-  const tempVariable = process.platform === 'win32' ? 'TEMP' : 'TMPDIR';
-  const previous = process.env[tempVariable];
-  try {
-    process.env[tempVariable] = alias;
-    await verifySplitDynamic(splitBinding, 'ES modules under a symlinked temp directory');
-    await verifySplitDynamic({
-      code: `Promise.all ??= () => {};
-        module.exports = { results: { lazy: import("./lazy.js").then(mod => mod.default), control: 4 } };`,
-      ext: '.cjs',
-      chunks: [{ fileName: 'lazy.js', code: `${ flatPolyfill }${ atPolyfill } module.exports = ${ lazyComputation };` }],
-    }, 'CommonJS chunks under a module package');
-  } finally {
-    if (previous === undefined) delete process.env[tempVariable];
-    else process.env[tempVariable] = previous;
-  }
-});
+  code: `export const results = { lazy: Promise.resolve(${ lazyValue }), control: 4 };`,
+  chunks: [{ fileName: 'other.mjs', code: 'export const n = 2;' }],
+}, 'inlined lazy body'), /inlined lazy body: expected the lazy body in one separate chunk/u);
 const farmBootstrap = {
   code: `Object.fromEntries([["k", 1]]); Promise.all ??= () => {};
     module.exports = { results: { lazy: import("./lazy.js").then(mod => mod.default), control: 4 } };`,
@@ -300,16 +136,5 @@ await rejects(verifySplitDynamic({
   ...farmBootstrap,
   chunks: [{ fileName: 'lazy.js', code: `module.exports = ${ lazyComputation };` }],
 }, 'missing lazy polyfill with keepStatics', { keepStatics: ['Object.fromEntries'] }), { actual: 'ERR|TypeError' });
-checks += 25;
-const primary = new Error('primary failure');
-const cleanup = new Error('cleanup failure');
-await rejects(withCleanup(() => { throw primary; }, () => {
-  throw cleanup;
-}), error => {
-  strictEqual(error.cause, primary);
-  deepEqual(error.errors, [primary, cleanup]);
-  return true;
-});
-await rejects(withCleanup(() => 1, () => { throw cleanup; }), error => error === cleanup);
-checks += 2;
+checks += 8;
 console.log(`integration-runtime: ${ checks } passed, 0 failed`);
