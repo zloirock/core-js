@@ -243,6 +243,7 @@
   - Added missed `Date.prototype.toISOString` to `Date.prototype.toJSON` and `JSON.stringify` entries dependencies, for `JSON.stringify` entries it's a regression since 3.36.0
   - Added missed `String.prototype.{ isWellFormed, toWellFormed }` to `/string/virtual/` and `Number.prototype.clamp` to `/full/number/virtual/` namespace entries
   - Fixed `/full/instance/clamp` entry, it checked `String.prototype` instead of `Number.prototype`
+  - Fixed `trimStart` and `trimEnd` entries exporting the legacy `trimLeft` and `trimRight` methods
   - Fixed `/error/to-string`, `/function/has-instance` and `/dom-collections/for-each` entry exports to accept the receiver as the first argument
   - Fixed an error on loading `/object/set-prototype-of` and `/reflect/set-prototype-of` entries in IE10-
   - Removed unneeded dependencies and workarounds from some entries
