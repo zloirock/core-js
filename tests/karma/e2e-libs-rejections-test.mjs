@@ -11,7 +11,7 @@ import { webkit } from 'playwright';
 // frame gives WebKit a different schedule for delivering independent rejections.
 const PARENT = `<!doctype html><body><script>
   var frame = document.createElement('iframe');
-  window.e2eFrameDone = function (label, expected, mode, checks, reason) {
+  window.e2eFrameDone = function (label, expected, checks, reason) {
     window.result = { passed: checks ? checks[0].pass : undefined, reason: reason };
     frame.remove();
   };

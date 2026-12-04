@@ -26,16 +26,16 @@ function firstDifference(rawA, rawB, path) {
   if (array !== Array.isArray(b)) return here;
   if (array && a.length !== b.length) return { path: `${ path }[length]`, actual: a.length, expected: b.length };
   // The shape before the values: a key one side lacks is the place, whatever sits under the keys
-  // they share, and `missing` names the side without it, which `undefined` alone would not.
+  // they share.
   const keys = Object.keys(a);
   const others = Object.keys(b);
   for (let i = 0; i < keys.length; i++) {
     const key = keys[i];
-    if (!propertyIsEnumerable.call(b, key)) return { path: `${ path }[${ key }]`, actual: a[key], expected: undefined, missing: 'expected' };
+    if (!propertyIsEnumerable.call(b, key)) return { path: `${ path }[${ key }]`, actual: a[key], expected: undefined };
   }
   for (let i = 0; i < others.length; i++) {
     const key = others[i];
-    if (!propertyIsEnumerable.call(a, key)) return { path: `${ path }[${ key }]`, actual: undefined, expected: b[key], missing: 'actual' };
+    if (!propertyIsEnumerable.call(a, key)) return { path: `${ path }[${ key }]`, actual: undefined, expected: b[key] };
   }
   for (let i = 0; i < keys.length; i++) {
     const inner = firstDifference(a[keys[i]], b[keys[i]], `${ path }[${ keys[i] }]`);

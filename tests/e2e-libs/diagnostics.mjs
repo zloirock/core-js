@@ -42,11 +42,10 @@ export function renderPair(actual, expected) {
 
 export function checkFailureLine(check) {
   // the checker records where its comparison stopped; a row made by hand has only the two sides
-  const { path = '', actual, expected, missing } = check.difference ?? check;
+  const { path = '', actual, expected } = check.difference ?? check;
   const where = path && `at ${ path } `;
-  const sides = renderPair(actual, expected);
-  if (missing) sides[missing === 'actual' ? 0 : 1] = '<missing>';
-  return `${ check.label } actual=${ where }${ sides[0] } expected=${ where }${ sides[1] }`;
+  const [was, wanted] = renderPair(actual, expected);
+  return `${ check.label } actual=${ where }${ was } expected=${ where }${ wanted }`;
 }
 
 // Only these rows cross IPC: a compared value may be anything, a function or a symbol included.
