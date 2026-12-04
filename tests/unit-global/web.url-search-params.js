@@ -2347,6 +2347,18 @@ if (typeof fetch == 'function') QUnit[BUN_VERSION > 0 && BUN_VERSION < 5007 ? 's
   });
 });
 
+if (GLOBAL.document && typeof fetch == 'function') QUnit.test('URLSearchParams with fetch, receiver', assert => {
+  const input = { toString() { assert.avoid('must validate the receiver first'); } };
+  const init = { method: 'POST', body: new URLSearchParams('a=1') };
+  return Promise.all([[input], [input, init]].map(args => {
+    return new Promise(resolve => resolve(fetch.call({}, ...args))).then(() => {
+      assert.true(false, 'must reject');
+    }, error => {
+      assert.same(error.name, 'TypeError', 'rejects an invalid receiver');
+    });
+  }));
+});
+
 // Chrome 54-63 does not reject with an error of a dictionary getter; fixed in Chrome 64.
 // https://crbug.com/666661
 if (typeof fetch == 'function' && DESCRIPTORS) QUnit[BUN_FETCH_ERRORS
