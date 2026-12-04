@@ -38,5 +38,10 @@ if (DESCRIPTORS) {
     multi-line comment
     */() { /* empty */ }
     assert.same(quux.name, 'quux');
+
+    // transpilers and minifiers could remove such separators, so use the `Function` constructor
+    for (const separator of ['\u2028', '\u2029']) {
+      assert.same(Function(`return function // simple-line comment${ separator }example() { /* empty */ }`)().name, 'example');
+    }
   });
 }
