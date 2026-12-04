@@ -1,3 +1,4 @@
+-core-js/modules/es.function.name
 -core-js/modules/es.reflect.apply
 -core-js/modules/es.reflect.construct
 -core-js/modules/es.reflect.define-property

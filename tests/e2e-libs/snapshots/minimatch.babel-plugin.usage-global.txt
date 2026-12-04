@@ -29,6 +29,7 @@ core-js/modules/es.map.get-or-insert
 core-js/modules/es.map.get-or-insert-computed
 core-js/modules/es.map.species
 core-js/modules/es.number.constructor
+core-js/modules/es.number.to-fixed
 core-js/modules/es.object.assign
 core-js/modules/es.object.entries
 core-js/modules/es.object.get-prototype-of
@@ -63,6 +64,7 @@ core-js/modules/es.string.ends-with
 core-js/modules/es.string.includes
 core-js/modules/es.string.iterator
 core-js/modules/es.string.match
+core-js/modules/es.string.repeat
 core-js/modules/es.string.replace
 core-js/modules/es.string.split
 core-js/modules/es.string.starts-with
