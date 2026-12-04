@@ -1,4 +1,3 @@
-@core-js/pure/full/array/from
 @core-js/pure/full/array/instance/concat
 @core-js/pure/full/array/instance/fill
 @core-js/pure/full/array/instance/filter

@@ -9,7 +9,6 @@ core-js/modules/es.array.index-of
 core-js/modules/es.array.iterator
 core-js/modules/es.array.join
 core-js/modules/es.array.keys
-core-js/modules/es.array.last-index-of
 core-js/modules/es.array.map
 core-js/modules/es.array.push
 core-js/modules/es.array.reduce

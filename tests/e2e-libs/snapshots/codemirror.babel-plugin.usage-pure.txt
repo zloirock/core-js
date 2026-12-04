@@ -6,7 +6,6 @@
 @core-js/pure/full/array/instance/includes
 @core-js/pure/full/array/instance/index-of
 @core-js/pure/full/array/instance/join
-@core-js/pure/full/array/instance/last-index-of
 @core-js/pure/full/array/instance/map
 @core-js/pure/full/array/instance/push
 @core-js/pure/full/array/instance/reduce
