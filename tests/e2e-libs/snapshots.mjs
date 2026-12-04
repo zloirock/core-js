@@ -40,18 +40,19 @@ export function deltaLines(reference, injected) {
 // bare list of lines cannot answer.
 export async function compare(cell, lines, origins) {
   const file = pathOf(cell);
-  const base = await baseline(file);
+  const stored = await baseline(file);
+  // A phase that agrees with the reference keeps no file, so a delta without one is an empty delta.
+  // Nothing hides behind that: a lost baseline of a phase that does differ drifts by its every line.
+  const base = stored ?? (cell.isReference ? null : []);
   if (OVERWRITE) {
-    // a delta can legitimately be EMPTY, and the file is still written: otherwise a vanished baseline
-    // and a phase agreeing with the reference exactly would look identical on the next run
-    const content = lines.length ? `${ lines.join('\n') }\n` : '';
     // only what actually moved is reported, or an OVERWRITE sweep says "updated" for the whole matrix
-    if (base && `${ base.join('\n') }\n`.trim() === content.trim()) return 'ok';
-    await writeFile(file, content);
-    echo(chalk.yellow(`    snapshot ${ base ? 'updated' : 'created' } (${ chalk.cyan(lines.length) })`));
+    if (base && base.join('\n') === lines.join('\n')) return 'ok';
+    if (lines.length) await writeFile(file, `${ lines.join('\n') }\n`);
+    else await rm(file, { force: true });
+    echo(chalk.yellow(`    snapshot ${ lines.length ? stored ? 'updated' : 'created' : 'removed' } (${ chalk.cyan(lines.length) })`));
     return 'updated';
   }
-  // only an explicit OVERWRITE may author a baseline. Auto-creating one here would make a new library
+  // only an explicit OVERWRITE may author a reference. Auto-creating one here would make a new library
   // (or a baseline lost in a merge) report success while having verified nothing.
   if (!base) {
     echo(chalk.red(`    FAIL no baseline at ${ chalk.cyan(file) } - rerun with OVERWRITE=1 to author it`));
