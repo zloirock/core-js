@@ -7,7 +7,10 @@ LOCK_FILE=./runner.lock
 PID_FILE=./runner-site.pid
 if [ -n "$1" ]; then
     # Quote the replacement so Bash keeps the literal `~`, which git forbids in branch names.
-    PID_FILE=./runner-branch.${1//\//'~'}.pid
+    TARGET=${1//\//'~'}
+    PID_FILE=./runner-branch.$TARGET.pid
+    # a file name has up to 255 bytes; with the short prefix, any branch that can be published has its PID file
+    [ "$(printf '%s' "$TARGET" | wc -c)" -le 237 ] || PID_FILE=./pid.$TARGET
 fi
 # a build takes minutes, so a longer wait means a hung one
 LOCK_TIMEOUT=1800

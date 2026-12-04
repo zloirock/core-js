@@ -3,7 +3,6 @@ import {
   copyBlogPosts,
   copyBabelStandalone,
   copyCommonFiles,
-  buildWeb,
   getCurrentBranch,
   buildAndCopyCoreJS,
 } from './scripts/helpers.mjs';
@@ -30,7 +29,7 @@ try {
   await copyBabelStandalone(BUILD_SRC_DIR);
   await copyBlogPosts(BUILD_SRC_DIR);
   await copyCommonFiles(BUILD_SRC_DIR, targetBranch);
-  await buildWeb(targetBranch, BUILD_SRC_DIR, true);
+  await $`npm run build-website ${ `branch=${ targetBranch }` } local`;
   console.timeEnd('Finished in');
 } catch (error) {
   console.error(error);

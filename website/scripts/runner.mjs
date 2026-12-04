@@ -162,7 +162,7 @@ async function clearOldBuilds() {
     if (excluded.includes(build)) continue;
     const dir = join('./', BUILDS_ROOT_DIR, '/', build);
     try {
-      await exec(`rm -rf ${ dir }`);
+      await rm(dir, { recursive: true, force: true });
       console.log(`Build removed: "${ dir }"`);
     } catch (error) {
       errors.push(error);
@@ -228,8 +228,12 @@ try {
   }
 
   await switchToLatestBuild(BRANCH ? `./branches/${ getBranchPreviewName(BRANCH) }` : './latest');
-  await clearDeletedBranches();
-  await clearBuildDir();
+  try {
+    await clearDeletedBranches();
+  } finally {
+    // the build is served by now, so `clearOldBuilds` keeps it whole, with its sources
+    await clearBuildDir();
+  }
   await clearOldBuilds();
   console.timeEnd('Finished in');
 } catch (error) {

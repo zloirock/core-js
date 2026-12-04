@@ -145,7 +145,8 @@ export async function buildAndCopyCoreJS(version, srcDir, cacheDir = null, check
   // a branch not rebased yet or an upload with the bundles in place, so the cache is taken; after the timeout too, as
   // the server has no room to build the bundles itself
   async function isCached() {
-    if (!version.branch) return hasCachedBundles(targetBundlePath);
+    // `Build bundles` uploads only branches with such names, for others there is nothing to wait for
+    if (!version.branch || !/^[\w\-./]+$/.test(version.branch)) return hasCachedBundles(targetBundlePath);
     const { stdout } = await execFile('git', ['rev-parse', `origin/${ version.branch }`], { cwd: srcDir });
     const commit = stdout.trim();
     const hadCache = await hasCachedBundles(targetBundlePath);
@@ -200,12 +201,11 @@ export async function checkoutVersion(version, execDir) {
   await execFile('git', ['checkout', version.branch ? `origin/${ version.branch }` : version.tag], { cwd: execDir });
 }
 
-export async function buildWeb(branch, execDir, local = false) {
+export async function buildWeb(branch, execDir) {
   console.log('Building web...');
   console.time('Built web');
   const args = ['run', 'build-website'];
   if (branch) args.push(`branch=${ branch }`);
-  if (local) args.push('local');
   const stdout = await execFile('npm', args, { cwd: execDir });
   console.timeEnd('Built web');
   return stdout;

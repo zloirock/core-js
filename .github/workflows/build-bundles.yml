@@ -17,7 +17,8 @@ jobs:
       - name: Extract branch name
         shell: bash
         # scp-action passes `target` to the remote shell as is, so a branch name with other characters is not uploaded:
-        # the website runner builds the bundles of such a branch itself
+        # the website runner builds the bundles of such a branch itself, `isCached` in website/scripts/helpers.mjs has the
+        # same check
         run: |
           BRANCH="${GITHUB_REF#refs/heads/}"
           echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
