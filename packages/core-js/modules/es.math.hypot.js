@@ -6,9 +6,12 @@ var $hypot = Math.hypot;
 var abs = Math.abs;
 var sqrt = Math.sqrt;
 
-// Chrome 77 bug
-// https://issues.chromium.org/issues/42212727
-var FORCED = !!$hypot && $hypot(Infinity, NaN) !== Infinity;
+var FORCED = !!$hypot && (
+  // Chrome 77 bug: https://issues.chromium.org/issues/42212727
+  $hypot(Infinity, NaN) !== Infinity
+  // Rhino < 1.9.2 bug, Infinity on big arguments and 0 on tiny ones: https://github.com/mozilla/rhino/pull/2522
+  || $hypot(1e300) === Infinity
+);
 
 // `Math.hypot` method
 // https://tc39.es/ecma262/#sec-math.hypot

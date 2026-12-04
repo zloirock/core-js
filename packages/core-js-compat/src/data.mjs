@@ -1220,7 +1220,7 @@ export const data = {
     firefox: '27',
     hermes: '0.1',
     ladybird: '2026.47.7',
-    rhino: '1.7.13',
+    rhino: '1.9.2', // '1.7.13',
     safari: '7.1',
   },
   'es.math.imul': {

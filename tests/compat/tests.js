@@ -1227,7 +1227,9 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
   },
   'es.math.hypot': function () {
     // eslint-disable-next-line math/no-static-infinity-calculations -- testing
-    return Math.hypot && Math.hypot(Infinity, NaN) === Infinity;
+    return Math.hypot && Math.hypot(Infinity, NaN) === Infinity
+      // Rhino < 1.9.2 bug: https://github.com/mozilla/rhino/pull/2522
+      && Math.hypot(1e300) !== Infinity;
   },
   'es.math.imul': function () {
     return Math.imul(0xFFFFFFFF, 5) === -5 && Math.imul.length === 2;
