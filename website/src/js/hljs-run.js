@@ -25,6 +25,7 @@ export default class RunButtonPlugin {
     const wrapper = document.createElement('div');
     wrapper.classList.add('hljs-run');
     wrapper.appendChild(runButton);
-    el.appendChild(wrapper);
+    // next to the code, not in it: the code scrolls
+    el.parentElement.appendChild(wrapper);
   }
 }

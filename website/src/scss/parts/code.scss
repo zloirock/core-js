@@ -31,13 +31,13 @@
   }
 }
 
-.hljs-number, .hljs-meta, .hljs-built_in, .hljs-builtin-name, .hljs-params {
+.hljs-number, .hljs-meta, .hljs-built_in, .hljs-params {
   @include themify($themes) {
     color: themed('meta');
   }
 }
 
-.hljs-class .hljs-title, .hljs-strong {
+.hljs-strong {
   font-weight: bold;
   @include themify($themes) {
     color: themed('link-color2-hover');
@@ -107,7 +107,6 @@
 }
 
 code {
-  position: relative;
   overflow-x: auto;
   max-width: 100%;
   display: inline-block;
@@ -129,12 +128,26 @@ pre code {
   }
 }
 
+pre {
+  position: relative;
+}
+
+// the run button stays in the corner of the block, the end of a long first line is scrolled out from under it
+pre code.language-js {
+  padding-right: 2rem;
+}
+
 .hljs-run {
   position: absolute;
-  top: 0.25rem;
-  right: 0.25rem;
+  top: 1.25rem;
+  right: 0;
   width: 24px;
   height: 24px;
+  padding-right: 0.25rem;
+  box-sizing: content-box;
+  @include themify($themes) {
+    background-color: themed('box-color');
+  }
 
   .hljs-run-button {
     display: block;
