@@ -9,13 +9,9 @@
   function send(checks, reason) {
     if (sent) return;
     sent = true;
-    window.parent.e2eFrameDone(CELL.label, CELL.expected, window.e2eCompatibilityMode(), checks, reason);
+    window.parent.e2eFrameDone(CELL.label, CELL.expected, checks, reason);
   }
 
-  if (window.e2eCompatibilityMode() !== undefined) {
-    send(null, 'IE compatibility mode');
-    return;
-  }
   window.e2eSetTimeout(function () {
     if (sent) return;
     cancel();

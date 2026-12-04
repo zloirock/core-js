@@ -3,14 +3,6 @@
 // the artifact page, in the driver's page and in every cell's frame, and read through `window`, so a
 // missing file is a name error at the call rather than a silent `undefined`.
 (function () {
-  // IE compatibility modes serve a different set of natives from IE11, some without ES5
-  // reflection. Publish the diagnostic before using any of those natives.
-  window.e2eCompatibilityMode = function () {
-    var mode = window.document && document.documentMode;
-    return mode === undefined || mode === 11 ? undefined : mode;
-  };
-  if (window.e2eCompatibilityMode() !== undefined) return;
-
   // Captured before the bundle loads: a verdict may not be computed with what the bundle can replace.
   var later = Function.prototype.bind.call(setTimeout, window);
   var isArray = Array.isArray;
@@ -71,8 +63,8 @@
         // a row made by hand has only the two sides
         var difference = check.difference || check;
         rows[i].path = difference.path || '';
-        rows[i].actual = difference.missing === 'actual' ? '<missing>' : render(difference.actual);
-        rows[i].expected = difference.missing === 'expected' ? '<missing>' : render(difference.expected);
+        rows[i].actual = render(difference.actual);
+        rows[i].expected = render(difference.expected);
       }
     }
     return rows;

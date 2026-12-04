@@ -19,7 +19,7 @@ The browser leg runs out of `tests/karma`: Chromium, Firefox and WebKit anywhere
 - A package in `TS_SOURCE_PACKAGES` must be declared in this `package.json` and hoisted as a single copy: `ts-sources.mjs` refuses to start when another package carries a nested one
 - Rollup rather than rolldown: rolldown's generated wrapper bypasses the plugin chain and stays ES2015, and its built-in oxc rejects `target: 'es5'` and ignores `'ie11'`
 - `tests/transpiler-integration/matrix.mjs` and `warning-policy.mjs` are imported across the directory boundary and must stay free of dependencies. The ES5 parse gate is `scripts/assert-es5.mjs`
-- `deadline.mjs` and `diagnostics.mjs` are imported by `tests/karma/helpers.mjs` and by the shard protocol tests in `tests/babel-plugin`, in CI jobs where this directory is not installed. They and `deadline-exercise.mjs` use Node built-ins only: no `zx` globals, nothing from this `node_modules`
+- `deadline.mjs` is imported by `tests/karma/helpers.mjs`, in CI jobs where this directory is not installed. It, `deadline-exercise.mjs` and `diagnostics.mjs` use Node built-ins only: no `zx` globals, nothing from this `node_modules`
 
 ## Layout
 
@@ -87,6 +87,6 @@ Node, the stripped realm and the local browsers answer all of these with a nativ
 
 - Isolation is a requirement: `mode: 'full'` patches globals permanently, so the pre-flight forks a child per bundle and the browser leg loads each bundle into an iframe of its own. Co-loading lets one cell's injection mask another cell's miss. Two controls open every karma session - the first poisons `Array.prototype` in its frame, the second must not see it - and red there voids the run. A cell some browser never reported on is red
 - Never regenerate a snapshot blindly: read the drift, rerun with `OVERWRITE=1`, then repeat the same command without it. Deltas are measured from the reference, so a movement both providers share changes the reference file alone, and a delta file that changes is the providers disagreeing
-- The runtime tier shards over processes through `runShards` in `tests/babel-plugin/fixture-shards.mjs`; `E2E_LIBS_SHARDS` sets the count, half of the cores by default. A shard takes whole (library x method) groups, because every unplugin cell is diffed against the babel-plugin cell of its group. Only the parent clears `artifacts/` and writes the manifest
+- The runtime tier shards over processes through `runShards` in `tests/babel-plugin/fixture-shards.mjs`; `E2E_LIBS_SHARDS` sets the count, half of the cores by default. A shard takes whole (library x method) groups, because every unplugin cell is diffed against the babel-plugin cell of its group. Only the parent clears `artifacts/` and writes the manifest. A shard reports through the marker line that ends its stdout, so nothing may print after it
 - A run clears `artifacts/`, and its manifest describes that run alone, filtered or not; the browser leg runs what the manifest lists. Two runs at once in one checkout race, so do not start two
 - Timings and sizes are reported, never asserted, and never quoted in prose or in a comment. A count taken off a build may be quoted only together with the build it came from

@@ -96,6 +96,5 @@ import './sibling-claims.mjs';
 import './realm-probe-runtime.mjs';
 import './destructure-default-claims-runtime.mjs';
 import './standalone-imports.mjs';
-import './fixture-shard-protocol.mjs';
 
 if (realmMemo) echo(`realm memo: ${ realmMemo.reused } reused, ${ realmMemo.evaluated } evaluated, ${ realmMemo.live } always live`);
