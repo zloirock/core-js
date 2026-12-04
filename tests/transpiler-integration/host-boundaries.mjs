@@ -2,7 +2,7 @@
 import { strict as assert } from 'node:assert';
 import { readFile, realpath, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { withCleanup, withTmpDir } from './runtime.mjs';
+import { withTmpDir } from './runtime.mjs';
 import { runInNewContext } from 'node:vm';
 import unplugin from '../../packages/core-js-unplugin/index.js';
 import { closeRollupBundle } from './warning-policy.mjs';
@@ -46,7 +46,7 @@ export async function hostBoundaries(run) {
         }],
         logLevel: 'silent',
       });
-      await withCleanup(async () => {
+      try {
         const first = await context.rebuild();
         verify(first.outputFiles[0].text);
         assert.ok(first.warnings.some(warning => warning.text.includes('core-js')));
@@ -54,7 +54,9 @@ export async function hostBoundaries(run) {
         const second = await context.rebuild();
         verify(second.outputFiles[0].text);
         assert.equal(second.warnings.length, 0);
-      }, () => context.dispose());
+      } finally {
+        await context.dispose();
+      }
     });
     await run('esbuild non-code loader preserves text', async () => {
       const file = join(dir, 'text.js');
@@ -160,7 +162,7 @@ export async function hostBoundaries(run) {
         server: { watch: null, middlewareMode: true },
         optimizeDeps: { noDiscovery: true, include: ['@core-js/pure/actual/instance/at'] },
       });
-      await withCleanup(async () => {
+      try {
         const environment = server.environments.client;
         await environment.depsOptimizer.init();
         const pending = Object.values(environment.depsOptimizer.metadata.discovered);
@@ -176,7 +178,9 @@ export async function hostBoundaries(run) {
         await writeFile(join(dir, 'custom-cache-user.js'), code);
         const user = await server.transformRequest('/custom-cache-user.js');
         assert.ok(user.code.includes('core-js'));
-      }, () => server.close());
+      } finally {
+        await server.close();
+      }
     });
     for (const host of ['webpack', 'rspack']) {
       const mod = await import(host === 'webpack' ? 'webpack' : '@rspack/core');
@@ -195,11 +199,13 @@ export async function hostBoundaries(run) {
           module: { rules: [{ test: /lib\.js$/, ...rule }], ...noParse ? { noParse } : {} },
           plugins: [unplugin[host](opts(method))],
         });
-        return withCleanup(async () => {
+        try {
           const stats = await new Promise((resolveResult, reject) => compiler.run((error, value) => error ? reject(error) : resolveResult(value)));
           assert.equal(stats.hasErrors(), false, stats.toString({ all: false, errors: true }));
           return await readFile(join(dir, 'out/bundle.js'), 'utf8');
-        }, () => new Promise((resolveResult, reject) => compiler.close(error => error ? reject(error) : resolveResult())));
+        } finally {
+          await new Promise((resolveResult, reject) => compiler.close(error => error ? reject(error) : resolveResult()));
+        }
       }
       for (const method of ['usage-global', 'usage-pure']) {
         for (const strict of [false, true]) await run(`${ host } auto strictness/${ method }/${ strict }`, async () => {
@@ -259,10 +265,12 @@ export async function hostBoundaries(run) {
               transform(code, id) { return id === file ? compiled : null; },
             }, nodeResolve(), commonjs()],
           });
-          return withCleanup(async () => {
+          try {
             const result = await build.generate({ format: 'iife' });
             return result.output[0].code;
-          }, () => closeRollupBundle(build));
+          } finally {
+            await closeRollupBundle(build);
+          }
         }
         const code = await compile(true);
         verify(`delete JSON.isRawJSON;\n${ code }`);

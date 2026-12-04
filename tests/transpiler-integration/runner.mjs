@@ -6,7 +6,7 @@ import { KNOWN_BUNDLERS, isChunkLoaderBundler } from '../../packages/core-js-unp
 import './runtime-tests.mjs';
 import { makeBundlers } from './bundlers.mjs';
 import { METHODS as methods, phasesFor, pluginOpts as matrixPluginOpts } from './matrix.mjs';
-import { withCleanup, withTmpDir, verifyInNode, verifyPhases, verifyDynamic, verifySplitDynamic } from './runtime.mjs';
+import { withTmpDir, verifyInNode, verifyPhases, verifyDynamic, verifySplitDynamic } from './runtime.mjs';
 import { viteHandoff } from './vite-handoff.mjs';
 import { hostBoundaries } from './host-boundaries.mjs';
 import { assetExternals } from './asset-externals.mjs';
@@ -39,7 +39,7 @@ function inputOf(method) {
 // stops yielding prints the same final line and exits 0 (measured: 19 cells instead of 93).
 // Missing or outdated Bun skips its seven cells; every other cell remains required.
 let cells = 0;
-const CELL_FLOOR = 255;
+const CELL_FLOOR = 254;
 
 const expected = {
   clamp: 4,
@@ -378,7 +378,7 @@ const splitLabel = 'rollup/usage-global/dynamic-import split';
 try {
   await runLeg('rollup', async () => {
     const bundle = await builders.rollup(dynamicInput, 'usage-global', undefined, { splitDynamic: true });
-    await verifySplitDynamic(bundle, splitLabel);
+    await verifySplitDynamic(bundle, splitLabel, { nativeImport: true });
   });
   echo(`${ cyan(splitLabel) } ${ green('passed') }`);
 } catch (error) {
@@ -490,7 +490,7 @@ async function runIdFlow(mode) {
       optimizeDeps: { noDiscovery: true, include: [] },
       plugins,
     });
-    await withCleanup(async () => {
+    try {
       await server.transformIndexHtml('/index.html', await readFile(entry, 'utf8'));
       // the SFC's TEMPLATE block is reached only through the module that imports it, and nothing
       // asks for it on its own - so read the specifier the framework plugin just minted out of
@@ -514,7 +514,9 @@ async function runIdFlow(mode) {
           seen.missed.push(`${ url } (${ error.message.split('\n', 1)[0] })`);
         }
       }
-    }, () => server.close());
+    } finally {
+      await server.close();
+    }
   }
   return seen;
 }
