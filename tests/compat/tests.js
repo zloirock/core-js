@@ -1813,7 +1813,9 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
   },
   'es.string.ends-with': createIsRegExpLogicTest('endsWith'),
   'es.string.from-code-point': function () {
-    return String.fromCodePoint && String.fromCodePoint.length === 1;
+    var counter = 0;
+    String.fromCodePoint({ valueOf: function () { return counter++; } });
+    return counter === 1 && String.fromCodePoint.length === 1;
   },
   'es.string.includes': createIsRegExpLogicTest('includes'),
   'es.string.is-well-formed': function () {

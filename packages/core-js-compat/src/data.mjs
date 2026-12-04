@@ -2223,7 +2223,7 @@ export const data = {
     firefox: '35',
     hermes: '0.1',
     ladybird: '2026.47.7',
-    rhino: '1.7.13',
+    // rhino: '1.7.13',
     safari: '9.0',
   },
   'es.string.includes': {

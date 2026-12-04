@@ -175,6 +175,7 @@
   - Fixed `matchAll` losing named groups and ignoring `RegExp[@@species]` in Hermes, and `RegExp#toString` emitting literal line terminators in Rhino and IE8-
   - The `String.prototype.{ match, search }` polyfills now check that native methods throw a `TypeError` for a symbol argument. [Firefox 49-52](https://bugzilla.mozilla.org/show_bug.cgi?id=1317309) accepted the argument
   - Fixed `String.prototype.{ trimStart, trimLeft }` removing the Mongolian vowel separator (`U+180E`) in Safari 12.0, it's not a whitespace since ES2016
+  - Added missed detection of native `String.fromCodePoint` in Rhino that converts each argument to a number twice
   - Fixed an error in `String.prototype.repeat` of an empty string with a huge count in V8 ~ Chrome 41-48
   - Fixed `String.prototype.{ padStart, padEnd }` with huge lengths in V8 ~ Chrome 57-69: a wrong short string instead of an error in Chrome 57-63, an error with an empty filler in Chrome 64-69
   - The workaround for the [Safari 10.0 `String.prototype.{ padStart, padEnd }` bug](https://github.com/zloirock/core-js/issues/280) now also works in other browsers and WebView on iOS 10.0-10.2, and no longer replaces correct methods in Safari 10.1
@@ -378,7 +379,7 @@
       - 1.7.15 and later for `String.prototype.at`
       - [1.8.0](https://github.com/mozilla/rhino/commit/db117290720838a54126f6a27da117097f539353) and later for `%TypedArray%.prototype.{ copyWithin, every, filter, find, findIndex, forEach, includes, indexOf, join, lastIndexOf, map, reduce, reduceRight, reverse, some, sort, toLocaleString }`
       - [1.9.0](https://github.com/mozilla/rhino/pull/1980) and later for `Promise.withResolvers`
-      - Marked `Array.fromAsync` and `%TypedArray%.prototype.with` as unsupported
+      - Marked `Array.fromAsync`, `String.fromCodePoint` and `%TypedArray%.prototype.with` as unsupported
       - Include the array, string, `Map` and `Set` iterator polyfills so their native iterators inherit the iterator helpers
   - Version mappings and data inheritance
     - Mapped Safari 14.1.1 to iOS 14.6 and Safari 14.1.2 to iOS 14.7
