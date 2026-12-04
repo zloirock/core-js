@@ -45,6 +45,7 @@ export function groupByLibraryAndMethod(libraries) {
   const all = [];
   for (const lib of libraries) {
     for (const method of METHODS) {
+      if (lib.skippedMethods?.includes(method)) continue;
       const group = [];
       for (const provider of PROVIDERS) {
         for (const phase of phasesFor(method, provider)) group.push(cell({ lib, method, provider, phase }));
