@@ -76,6 +76,14 @@ The `URL` polyfill validates domains against tables generated from the [Unicode 
 - Compare the manual mapping rules in [`packages/core-js/internals/url-domain-to-ascii.js`](./packages/core-js/internals/url-domain-to-ascii.js) with the new [IDNA mapping table](https://www.unicode.org/reports/tr46/#IDNA_Mapping_Table).
 - Update the [Web Platform Tests resources](./tests/wpt-url-resources) to a revision with the tests of this Unicode version.
 
+## How to change the GitHub Actions workflows
+
+The actions the workflows use are recorded in [`.github/workflows/actions.lock`](./.github/workflows/actions.lock), GitHub's [workflow dependency lockfile](https://docs.github.com/en/actions/concepts/security/workflow-dependency-lockfiles): a workflow listed there runs only the actions the file records. After changing a `uses:` line, [regenerate the file](https://docs.github.com/en/actions/how-tos/secure-your-work/lock-workflow-dependencies) with the `gh` extension and commit it with the change:
+```sh
+gh extension install github/gh-actions-lock
+gh actions-lock
+```
+
 ## Style and standards
 
 The coding style should follow our [`eslint.config.js`](./tests/eslint/eslint.config.js). You can test it by calling [`npm run lint`](#testing). Different places have different syntax and standard library limitations:
