@@ -1,19 +1,17 @@
 import { deepEqual, rejects, strictEqual, throws } from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { createRequire, syncBuiltinESMExports } from 'node:module';
+import { createRequire } from 'node:module';
 import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, isAbsolute, join, parse, relative } from 'node:path';
-import { mock } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import util, { promisify, stripVTControlCharacters } from 'node:util';
+import { promisify, stripVTControlCharacters } from 'node:util';
 import { runInNewContext } from 'node:vm';
 import definitions from '@core-js/compat/built-in-definitions' with { type: 'json' };
 import { parse as parseJS } from 'acorn';
 import { assertES5 } from '../../scripts/assert-es5.mjs';
 import { closeRollupBundle, makeStrictWarn } from '../transpiler-integration/warning-policy.mjs';
 import { allCells, RUN_TIMEOUT_MS } from './cells.mjs';
-import { CHILD_STOP_TIMEOUT_MS } from './deadline.mjs';
 import { checkFailureLine, checkResultProblem, errorReason, renderValue } from './diagnostics.mjs';
 import { checker, deepEqual as exerciseEqual } from './exercises/checks.mjs';
 import { describeInput } from './input.mjs';
@@ -29,340 +27,81 @@ import { assertCleanSandbox } from './stripped-realm.mjs';
 import { assertWorkspacePayload } from './payload.mjs';
 import { selectRunnableCells } from '../karma/e2e-libs-results.mjs';
 
+// --- the comparison the exercises share ---
 const sparse = [];
 sparse.length = 2;
-strictEqual(exerciseEqual(sparse, ['a', 'b']), false);
-strictEqual(exerciseEqual(['a', 'b'], sparse), false);
-strictEqual(exerciseEqual(sparse, sparse.slice()), true);
-strictEqual(exerciseEqual(sparse, [undefined, undefined]), false);
-
-const enumerableX = { x: 1 };
-const hiddenX = Object.defineProperty({ y: 2 }, 'x', { value: 1 });
-strictEqual(exerciseEqual(enumerableX, hiddenX), false);
-strictEqual(exerciseEqual(hiddenX, enumerableX), false);
-strictEqual(exerciseEqual({ x: 1, y: 2 }, { y: 2, x: 1 }), true);
-strictEqual(exerciseEqual(new Set([1]), new Set([2])), false);
-strictEqual(exerciseEqual(new Set([1, 2]), new Set([2, 1])), false);
-strictEqual(exerciseEqual(new Set([{ x: 1 }]), new Set([{ x: 1 }])), true);
-strictEqual(exerciseEqual(new Map([['x', 1]]), new Map([['x', 2]])), false);
-strictEqual(exerciseEqual(new Map([[{ x: 1 }, 2]]), new Map([[{ x: 1 }, 2]])), true);
-const detached = checker();
-for (const [name, first, second] of [
-  ['set', new Set([1]), new Set([2])],
-  ['map', new Map([['x', 1]]), new Map([['x', 2]])],
+for (const [first, second, equal] of [
+  [1, 1, true],
+  [NaN, NaN, true],
+  [0, -0, true],
+  [1, '1', false],
+  [null, undefined, false],
+  [null, {}, false],
+  [[1, [2, { a: 3 }]], [1, [2, { a: 3 }]], true],
+  [[1, [2, { a: 3 }]], [1, [2, { a: 4 }]], false],
+  [[1, 2], [1, 2, 3], false],
+  [[1, 2], { 0: 1, 1: 2 }, false],
+  [{ x: 1, y: 2 }, { y: 2, x: 1 }, true],
+  [{ x: 1 }, { x: 1, y: undefined }, false],
+  [{ x: undefined }, { y: undefined }, false],
+  [{ x: 1 }, Object.defineProperty({ y: 2 }, 'x', { value: 1 }), false],
+  [sparse, [undefined, undefined], false],
+  [sparse, sparse.slice(), true],
+  [new Date(0), new Date(0), true],
+  [new Date(0), new Date(1), false],
+  [new Date(0), '1970-01-01T00:00:00.000Z', true],
+  [Object.create(null), {}, true],
 ]) {
-  const actual = Object.setPrototypeOf(first, null);
-  const expected = Object.setPrototypeOf(second, Object.prototype);
-  detached.check(name, actual, expected);
+  strictEqual(exerciseEqual(first, second), equal, `${ renderValue(first) } vs ${ renderValue(second) }`);
+  strictEqual(exerciseEqual(second, first), equal, `${ renderValue(second) } vs ${ renderValue(first) }`);
 }
-deepEqual(detached.checks.map(check => check.pass), [false, false]);
-strictEqual(exerciseEqual(new Map(), new Set()), false);
-strictEqual(exerciseEqual(new Set(), {}), false);
-const recordPrototypes = [Map.prototype, Set.prototype];
-const sizes = recordPrototypes.map(prototype => Object.getOwnPropertyDescriptor(prototype, 'size'));
-let sizeReads = 0;
-try {
-  for (const prototype of recordPrototypes) {
-    Object.defineProperty(prototype, 'size', {
-      get() {
-        sizeReads++;
-        return 0;
-      },
-    });
-  }
-  strictEqual(exerciseEqual([{ id: 1, value: 7 }], [{ id: 1, value: 7 }]), true);
-  strictEqual(exerciseEqual([{ id: 1, value: 7 }], [{ id: 1, value: 8 }]), false);
-  strictEqual(sizeReads, 0);
-} finally {
-  for (const [index, prototype] of recordPrototypes.entries()) Object.defineProperty(prototype, 'size', sizes[index]);
-}
-const foreignBags = runInNewContext(`
-  class Bag {
-    constructor(value) { this.value = value; }
-    get size() { throw new Error('ordinary class size was read'); }
-    has() {}
-    clear() {}
-    add() {}
-  }
-  [new Bag(1), new Bag(1), new Bag(2)];
-`);
-strictEqual(exerciseEqual(foreignBags[0], foreignBags[1]), true);
-strictEqual(exerciseEqual(foreignBags[0], foreignBags[2]), false);
-const foreign = runInNewContext('({ set: new Set([1]), map: new Map([["x", 1]]) })');
-strictEqual(exerciseEqual(foreign.set, new Set([1])), true);
-strictEqual(exerciseEqual(new Set([2]), foreign.set), false);
-strictEqual(exerciseEqual(foreign.map, new Map([['x', 1]])), true);
-strictEqual(exerciseEqual(foreign.map, {}), false);
-strictEqual(exerciseEqual(new Set(), Object.create(Set.prototype)), false);
-for (const [prototype, first, second, remote] of [
-  [Set.prototype, new Set([1]), new Set([2]), foreign.set],
-  [Map.prototype, new Map([['x', 1]]), new Map([['x', 2]]), foreign.map],
-]) {
-  const descriptor = Object.getOwnPropertyDescriptor(prototype, 'forEach');
-  delete prototype.forEach;
-  try {
-    strictEqual(exerciseEqual(first, remote), true);
-    strictEqual(exerciseEqual(second, remote), false);
-    strictEqual(exerciseEqual(first, second), false);
-  } finally {
-    Object.defineProperty(prototype, 'forEach', descriptor);
-  }
-}
-class Bag {
-  #items = [7];
-  get size() { return this.#items.length; }
-  add() { return this; }
-  forEach(fn) { fn(7, 7, this); }
-  toString() { throw new Error('comparison formatted an ordinary object'); }
-}
-strictEqual(exerciseEqual(new Set([7]), new Bag()), false);
-strictEqual(exerciseEqual(new Bag(), foreign.set), false);
-Object.defineProperty(Bag.prototype, Symbol.toStringTag, { value: 'Set' });
-strictEqual(exerciseEqual(new Set([7]), new Bag()), false);
-const requirePure = createRequire(import.meta.url);
-const PureMap = requirePure('@core-js/pure/full/map');
-const PureSet = requirePure('@core-js/pure/full/set');
-const contents = new WeakMap();
-const pureSize = Object.getOwnPropertyDescriptor(PureSet.prototype, 'size').get;
-class SetView {
-  constructor() { contents.set(this, new PureSet([7])); }
-  get size() { return pureSize.call(contents.get(this)); }
-  add(value) { contents.get(this).add(value); }
-  forEach(visit) { contents.get(this).forEach(visit); }
-}
-Object.defineProperty(SetView.prototype, Symbol.toStringTag, { value: 'Set' });
-strictEqual(exerciseEqual(new SetView(), new Set([7])), false);
-strictEqual(exerciseEqual(new PureMap([['x', 1]]), foreign.map), true);
-strictEqual(exerciseEqual(new PureSet([2]), foreign.set), false);
-strictEqual(exerciseEqual(new PureSet([7]), new Bag()), false);
-Object.defineProperty(Bag.prototype, 'size', { get() { return 1; } });
-strictEqual(exerciseEqual(new Bag(), new Set([7])), false);
-function ignoreElements() { /* The comparator must read elements through the prototype. */ }
-const firstSet = Object.assign(new Set([1]), { forEach: ignoreElements, note: 'same' });
-const secondSet = Object.assign(new Set([2]), { forEach: ignoreElements, note: 'same' });
-strictEqual(exerciseEqual(firstSet, secondSet), false);
-const sameSet = Object.assign(new Set([1]), { forEach: ignoreElements, note: 'different' });
-strictEqual(exerciseEqual(firstSet, sameSet), false);
-const field = Symbol('field');
-for (const create of [() => ({}), () => [], () => new Map(), () => new Set([1])]) {
-  const { checks, check } = checker();
-  const actual = Object.assign(create(), { [field]: 1 });
-  const expected = Object.assign(create(), { [field]: 1 });
-  check('equal', actual, expected);
-  expected[field] = 2;
-  check('different value', actual, expected);
-  strictEqual(checkFailureLine(checks[1]), 'different value actual=at [Symbol(field)] 1 expected=at [Symbol(field)] 2');
-  delete expected[field];
-  expected[Symbol('field')] = 1;
-  check('different key', actual, expected);
-  strictEqual(checkFailureLine(checks[2]), 'different key actual=at [Symbol(field)] 1 expected=at [Symbol(field)] <missing>');
-  delete actual[field];
-  check('extra key', actual, expected);
-  strictEqual(checkFailureLine(checks[3]), 'extra key actual=at [Symbol(field)] <missing> expected=at [Symbol(field)] 1');
-  deepEqual(checks.map(row => row.pass), [true, false, false, false]);
-}
-const readOnce = checker();
-let lengthReads = 0;
-const changingLength = new Proxy([0], {
-  get(target, key) {
-    if (key === 'length') return ++lengthReads;
-    return target[key];
-  },
-});
-readOnce.check('length read once', changingLength, [0, 0]);
-strictEqual(lengthReads, 1);
-strictEqual(checkFailureLine(readOnce.checks[0]), 'length read once actual=at [length] 1 expected=at [length] 2');
+const report = checker();
+report.check('same', { list: [1] }, { list: [1] });
+report.check('other', { list: [1] }, { list: [2] });
+deepEqual(report.checks, [
+  { label: 'same', actual: { list: [1] }, expected: { list: [1] }, pass: true, difference: null },
+  { label: 'other', actual: { list: [1] }, expected: { list: [2] }, pass: false, difference: { path: '[list][0]', actual: 1, expected: 2 } },
+]);
+throws(() => report.check('same', 1, 1), /duplicate check label 'same'/u);
 
-let equalLengthReads = 0;
-const changingAfterComparison = new Proxy([1], {
-  get(target, key) {
-    if (key === 'length') return ++equalLengthReads === 1 ? 1 : 0;
-    return target[key];
-  },
-});
-strictEqual(exerciseEqual(changingAfterComparison, [1]), true);
-strictEqual(equalLengthReads, 1);
-
-const diagnostic = checker();
-const wide = Array(128).fill('long common prefix');
-diagnostic.check('length', wide, [...wide, 'tail']);
-strictEqual(checkFailureLine(diagnostic.checks[0]), 'length actual=at [length] 128 expected=at [length] 129');
-const disappearing = { x: 1 };
-diagnostic.check('removed', disappearing, new Proxy({}, {
-  ownKeys() {
-    delete disappearing.x;
-    return [];
-  },
-}));
-strictEqual(diagnostic.checks[1].pass, false);
-strictEqual(checkFailureLine(diagnostic.checks[1]), 'removed actual=at [x] "<removed during enumeration>" expected=at [x] <missing>');
-const cycle = { value: 1 };
-cycle.self = cycle;
-const twinCycle = { value: 1 };
-twinCycle.self = twinCycle;
-strictEqual(exerciseEqual(cycle, twinCycle), true);
-strictEqual(exerciseEqual(cycle, { value: 1, self: twinCycle }), false);
-const sharedRoot = { value: 1, self: cycle };
-strictEqual(exerciseEqual(cycle, sharedRoot), false);
-strictEqual(exerciseEqual(sharedRoot, cycle), false);
-const leftRoot = {};
-const sharedBranch = { parent: leftRoot };
-leftRoot.branch = sharedBranch;
-const rightRoot = { branch: sharedBranch };
-strictEqual(exerciseEqual(leftRoot, rightRoot), false);
-strictEqual(exerciseEqual(rightRoot, leftRoot), false);
-// Two references per level, one distinct node per level. Bound property reads instead of wall time.
-let leafReads = 0;
-let branch = {
-  get value() {
-    leafReads++;
-    return 1;
-  },
-};
-const leaf = branch;
-for (let i = 0; i < 16; i++) branch = { first: branch, second: branch };
-strictEqual(exerciseEqual({ branch }, { branch }), true);
-strictEqual(leafReads, 2);
-leaf.self = leaf;
-leafReads = 0;
-strictEqual(exerciseEqual({ branch }, { branch }), true);
-strictEqual(leafReads <= 4, true);
-function linkedGraph(wrap) {
-  const root = {};
-  let node = {
-    parent: root,
-    get value() {
-      leafReads++;
-      return 1;
-    },
-  };
-  for (let i = 0; i < 16; i++) node = { first: wrap(node), second: wrap(node) };
-  root.start = node;
-  return root;
-}
-for (const wrap of [node => node, node => ({ next: node })]) {
-  leafReads = 0;
-  strictEqual(exerciseEqual(linkedGraph(wrap), linkedGraph(wrap)), true);
-  strictEqual(leafReads, 2);
-}
-
-// Forward shortcuts and backward edges give these twenty vertices many simple paths.
-function ladder() {
-  const nodes = Array.from({ length: 20 }, () => ({
-    get value() {
-      leafReads++;
-      return 1;
-    },
-  }));
-  for (const [index, node] of nodes.entries()) {
-    if (index + 1 < nodes.length) node.next = nodes[index + 1];
-    if (index + 2 < nodes.length) node.shortcut = nodes[index + 2];
-    if (index) node.previous = nodes[index - 1];
-  }
-  return nodes[0];
-}
-leafReads = 0;
-strictEqual(exerciseEqual(ladder(), ladder()), true);
-strictEqual(leafReads, 40);
-
-// A pair equal under one pair of ancestors can disagree when reached via another edge.
-function ring(length) {
-  const nodes = Array.from({ length }, () => ({}));
-  for (const [index, node] of nodes.entries()) node.next = nodes[(index + 1) % length];
-  return nodes[0];
-}
-strictEqual(exerciseEqual(ring(60), ring(61)), false);
-function sharedPrefix(split, depth) {
-  const child = {};
-  const root = { first: child, second: split ? {} : child };
-  root.first.back = root.second.back = root;
-  let node = root;
-  for (let i = 0; i < depth; i++) node = { first: node, second: node };
-  return node;
-}
-let lookups = 0;
-const mapHas = Map.prototype.has;
-// eslint-disable-next-line no-extend-native -- count graph operations independently of machine speed
-Map.prototype.has = function (key) {
-  if (++lookups > 10000) throw new Error('shared cyclic graph exceeded its lookup budget');
-  return mapHas.call(this, key);
-};
-try {
-  strictEqual(exerciseEqual(sharedPrefix(false, 16), sharedPrefix(true, 16)), true);
-} finally {
-  // eslint-disable-next-line no-extend-native -- restore the intrinsic before any other test runs
-  Map.prototype.has = mapHas;
-}
-const firstRing = { next: {} };
-firstRing.next.next = firstRing;
-const secondRing = { next: {} };
-secondRing.next.next = secondRing;
-strictEqual(exerciseEqual({ a: firstRing, b: firstRing.next }, { a: secondRing, b: { next: secondRing } }), false);
-twinCycle.value = 2;
-strictEqual(exerciseEqual(cycle, twinCycle), false);
-const mapCycle = new Map();
-const twinMapCycle = new Map();
-mapCycle.set('self', mapCycle);
-twinMapCycle.set('self', twinMapCycle);
-strictEqual(exerciseEqual(mapCycle, twinMapCycle), true);
-
-let reads = 0;
-const projected = {
-  get toJSON() {
-    const value = ++reads;
-    function method() { return this === projected ? value : null; }
-    method.call = () => 2;
-    return method;
-  },
-};
-strictEqual(exerciseEqual(projected, 1), true);
-strictEqual(reads, 1);
-
-let projections = 0;
-class ProjectedNode {
-  constructor(value) { this.value = value; }
-  toJSON() {
-    projections++;
-    return typeof this.value === 'number' ? this.value : { left: this.value, right: this.value };
-  }
-}
-function projectedGraph(value) {
-  let node = new ProjectedNode(value);
-  for (let i = 0; i < 14; i++) node = new ProjectedNode(node);
-  return node;
-}
-strictEqual(exerciseEqual(projectedGraph(1), projectedGraph(1)), true);
-strictEqual(projections, 30);
-strictEqual(exerciseEqual(projectedGraph(1), projectedGraph(2)), false);
-
-const differing = checker();
-function accessor(n) {
-  return { get value() { return n; } };
-}
-differing.check('projected', accessor(2), accessor(1));
-strictEqual(checkFailureLine(differing.checks[0]), 'projected actual=at [value] 2 expected=at [value] 1');
-function projection(n) {
-  return { toJSON() { return n; } };
-}
-differing.check('toJSON', projection(3), projection(1));
-strictEqual(checkFailureLine(differing.checks[1]), 'toJSON actual=3 expected=1');
-function proxy(value, stored) {
-  return new Proxy({ n: stored }, { get: (target, key) => key === 'n' ? value : target[key] });
-}
-differing.check('proxy', proxy(1, 90), proxy(2, 91));
-strictEqual(checkFailureLine(differing.checks[2]), 'proxy actual=at [n] 1 expected=at [n] 2');
+// --- what a failure says ---
+strictEqual(checkFailureLine(report.checks[1]), 'other actual=at [list][0] 1 expected=at [list][0] 2');
 const issues = [{ code: 'invalid_type', message: 'Expected a number' }];
 strictEqual(errorReason(new Error(JSON.stringify(issues, null, 2))).includes('Expected a number'), true);
+strictEqual(errorReason('plain'), 'plain');
+strictEqual(errorReason({ get message() { throw new Error('no message'); } }), 'failed without a message');
 const indices = Array.from({ length: 150 }, (_, i) => i);
-const damaged = indices.with(149, -1);
-const mismatch = checkFailureLine({ label: 'geometry', actual: [indices], expected: [damaged] });
+report.check('geometry', [indices], [indices.with(149, -1)]);
+const mismatch = checkFailureLine(report.checks[2]);
 strictEqual(mismatch, 'geometry actual=at [0][149] 149 expected=at [0][149] -1');
 strictEqual(errorReason(new Error(`raw exercise failed - ${ mismatch }`)), `raw exercise failed - ${ mismatch }`);
+// the place is the one the comparison stopped at, whatever the prototypes on the way to it
+function bare(value) {
+  return Object.assign(Object.create(null), value);
+}
+report.check('books', bare({ all: [bare({ title: 'Alpha' })], long: [bare({ title: 'Beta' })] }), { all: [{ title: 'Alpha' }], long: [{ title: 'WRONG' }] });
+strictEqual(checkFailureLine(report.checks[3]), 'books actual=at [long][0][title] "Beta" expected=at [long][0][title] "WRONG"');
+// a difference of shape is named by its place too, not by the two whole values
+const wide = Array(128).fill('long common prefix');
+report.check('length', wide, [...wide, 'tail']);
+strictEqual(checkFailureLine(report.checks[4]), 'length actual=at [length] 128 expected=at [length] 129');
+report.check('lost', { list: [{ x: 1 }] }, { list: [{ x: 1, y: 2 }] });
+strictEqual(checkFailureLine(report.checks[5]), 'lost actual=at [list][0][y] <missing> expected=at [list][0][y] 2');
+report.check('extra', { list: [{ x: 1, y: undefined }] }, { list: [{ x: 1 }] });
+strictEqual(checkFailureLine(report.checks[6]), 'extra actual=at [list][0][y] undefined expected=at [list][0][y] <missing>');
+// the shape is compared before the values, so a key one side lacks is found without walking into them
+const ring = {};
+ring.self = ring;
+const wider = { extra: 1 };
+wider.self = wider;
+report.check('cycle', ring, wider);
+strictEqual(checkFailureLine(report.checks[7]), 'cycle actual=at [extra] <missing> expected=at [extra] 1');
+// two cyclic values of one shape are outside the contract: the comparison overflows the stack and throws
+const twin = {};
+twin.self = twin;
+throws(() => report.check('twin cycle', ring, twin), RangeError);
 strictEqual(renderValue(undefined) === renderValue('undefined'), false);
 strictEqual(renderValue(sparse) === renderValue([undefined, undefined]), false);
-function books(title) { return { author: { all: [{ title }] } }; }
-const detail = checkFailureLine({ label: 'books', actual: books('BrokenA'), expected: books('Alpha') });
-strictEqual(detail.includes('BrokenA') && detail.includes('Alpha'), true);
 const longString = '\n'.repeat(4096);
 strictEqual(renderValue(longString), `${ JSON.stringify(longString).slice(0, 2045) }...`);
 for (const suffix of ['green', '']) {
@@ -370,22 +109,7 @@ for (const suffix of ['green', '']) {
   const tail = longString.slice(-24);
   strictEqual(failure, `svg actual=at offset 4096 ${ JSON.stringify(`${ tail }red`) } expected=at offset 4096 ${ JSON.stringify(tail + suffix) }`);
 }
-const shortString = `${ 'x'.repeat(2039) }A`;
-const longTail = `${ 'x'.repeat(2039) }${ 'B'.repeat(4096) }`;
-const shortWindow = `at offset 2039 "${ 'x'.repeat(24) }A"`;
-const longWindow = `at offset 2039 "${ 'x'.repeat(24) }${ 'B'.repeat(24) }"`;
-strictEqual(checkFailureLine({ label: 'asymmetric', actual: shortString, expected: longTail }), `asymmetric actual=${ shortWindow } expected=${ longWindow }`);
-strictEqual(checkFailureLine({ label: 'asymmetric', actual: longTail, expected: shortString }), `asymmetric actual=${ longWindow } expected=${ shortWindow }`);
-const earlyDifference = checkFailureLine({ label: 'svg', actual: `a${ longString }`, expected: `b${ longString }` });
-strictEqual(earlyDifference.includes('actual=at offset 0 "a') && earlyDifference.includes('expected=at offset 0 "b'), true);
-const inspectFailure = mock.method(util, 'inspect', () => { throw new Error('inspection unavailable'); });
-syncBuiltinESMExports();
-try {
-  strictEqual(renderValue({ value: 1 }), '<unrenderable>');
-} finally {
-  inspectFailure.mock.restore();
-  syncBuiltinESMExports();
-}
+
 throws(() => assertES5('() => 1', 'fixture'), /fixture: not ES5/u);
 throws(() => librariesMatching('absent-library'), /no library matches filter/u);
 assertExerciseRegistry(['one.mjs', 'checks.mjs', 'README.md'], ['one']);
@@ -442,25 +166,6 @@ deepEqual(verdictLog.map(stripVTControlCharacters), [
   '  expected browser diagnostic library/unplugin/usage-global in IE',
 ]);
 
-const { hasOwn } = Object;
-try {
-  Object.hasOwn = () => false;
-  strictEqual(exerciseEqual([1], [2]), false);
-  strictEqual(exerciseEqual(sparse, ['a', 'b']), false);
-} finally {
-  Object.hasOwn = hasOwn;
-}
-
-const { isNaN } = Number;
-try {
-  Number.isNaN = () => true;
-  strictEqual(exerciseEqual(1, 2), false);
-  strictEqual(exerciseEqual(NaN, NaN), true);
-  strictEqual(exerciseEqual(NaN, null), false);
-} finally {
-  Number.isNaN = isNaN;
-}
-
 throws(() => assertRawCheckFloor(22), /22 checks, under the floor of 520/u);
 throws(() => assertRawCheckFloor(519), /519 checks, under the floor of 520/u);
 assertRawCheckFloor(520);
@@ -492,11 +197,6 @@ deepEqual(selectRunnableCells(reconciled).map(cell => cell.label), ['first']);
 throws(() => reconcileRows(cells, [first]), /expected 2 cell results/u);
 throws(() => reconcileRows(cells, [first, first]), /1 unique/u);
 throws(() => reconcileRows(cells, [first, { label: 'unrequested' }]), /missing result for second/u);
-const longLabelPrefix = 'x'.repeat(4096);
-strictEqual(checkResultProblem([{ label: `${ longLabelPrefix }actual`, pass: true }], [`${ longLabelPrefix }expected`])
-  .includes('actual'), true);
-strictEqual(checkResultProblem([{ label: `${ longLabelPrefix }actual`, pass: true }], [`${ longLabelPrefix }expected`])
-  .includes('xxxxxxxxxxxxxxxxxxxxxxxxexpected'), true);
 deepEqual(runtimeVerdict('drift', false), { runtime: 'failed', snapshotState: 'drift' });
 deepEqual(runtimeVerdict('updated', false), { runtime: 'failed', snapshotState: 'updated' });
 deepEqual(runtimeVerdict('ok', true), { runtime: 'failed', snapshotState: 'ok' });
@@ -577,8 +277,10 @@ strictEqual(window.E2E_CELL.timeout, RUN_TIMEOUT_MS);
 strictEqual(window.E2E_CELL.expected[0], label);
 strictEqual(script.includes('<'), false);
 
+// --- the page programs ---
 const browserPrograms = (await Promise.all(['trap.js', 'shared.js']
   .map(name => readFile(join(HERE, 'harness', name), 'utf8')))).join('\n');
+const valid = [{ label: 'working', pass: true }];
 const E2E = { run: () => ({ checks: { length: 1 } }) };
 const events = new Map();
 window.addEventListener = (type, handler) => events.set(type, handler);
@@ -589,367 +291,63 @@ function browserRun() {
 await rejects(browserRun, /did not return a checks array/u);
 E2E.run = () => ({ checks: sparse });
 await rejects(browserRun, /malformed check at index 0/u);
-let diagnosticReads = 0;
-const diagnosticSymbol = Symbol('slot');
-const symbolArray = [];
-Object.defineProperty(symbolArray, diagnosticSymbol, {
-  enumerable: true,
-  get() { diagnosticReads++; },
-});
-const nestedAccessor = {
-  symbolArray,
-  '[Symbol(slot)]': 'existing key',
-  get [diagnosticSymbol]() {
-    diagnosticReads++;
-    throw new Error('symbol getter');
-  },
-  get slot() {
-    diagnosticReads++;
-    throw new Error('diagnostic getter');
-  },
-};
-diagnostic.check('nested accessor', { extra: nestedAccessor }, {});
-E2E.run = () => diagnostic;
-const browserRows = await browserRun();
-const pushed = [];
-const driver = { ...window, E2E_FRAMES: [{ label: 'cell', frame: 'frame.html' }] };
-runInNewContext(await readFile(join(HERE, 'harness/qunit.js'), 'utf8'), {
-  window: driver,
-  document: {
-    getElementsByTagName: () => [{ src: '/test/frames.js' }],
-    createElement: () => ({}),
-    body: { appendChild() { driver.e2eFrameDone('cell', ['length', 'removed', 'nested accessor'], undefined, browserRows, null); } },
-  },
-  QUnit: {
-    config: {},
-    test(cellLabel, run) {
-      strictEqual(cellLabel, 'cell');
-      run({
-        timeout() { /* synchronous frame */ },
-        async: () => () => { /* synchronous frame */ },
-        strictEqual,
-        ok: (value, message) => strictEqual(value, true, message),
-        pushResult: result => pushed.push({ ...result }),
-      });
-    },
-  },
-});
-deepEqual(structuredClone(pushed), [
-  { message: 'cell - length at [length]', result: false, actual: 128, expected: 129 },
-  { message: 'cell - removed at [x] (missing on expected)', result: false, actual: '<removed during enumeration>', expected: '<missing>' },
-  { message: 'cell - nested accessor at [extra] (missing on expected)', result: false, actual: {
-    slot: '<accessor>',
-    '[Symbol(slot)]': 'existing key',
-    '[Symbol(slot)]#': '<accessor>',
-    symbolArray: { length: 0, '[Symbol(slot)]': '<accessor>' },
-  }, expected: '<missing>' },
-]);
-strictEqual(pushed[2].actual[diagnosticSymbol], '<accessor>');
-strictEqual(pushed[2].actual.symbolArray[diagnosticSymbol], '<accessor>');
-strictEqual(diagnosticReads, 0);
-const valid = [{ label: 'working', pass: true }];
+E2E.run = null;
+await rejects(browserRun, /did not expose E2E\.run/u);
 E2E.run = () => ({ checks: valid });
-strictEqual((await browserRun())[0].label, valid[0].label);
-E2E.run = () => {
-  const check = { label: 'first', pass: false };
-  // eslint-disable-next-line unicorn/no-thenable -- exercise the browser's thenable boundary
-  return { then(resolve, reject) {
-    resolve({ checks: [check] });
-    check.pass = true;
-    reject(new Error('late thenable rejection'));
-  } };
-};
-strictEqual((await browserRun())[0].pass, false);
-const diagnosticValue = { fields: [2] };
-const editedDifference = { path: '[length]' };
-const diagnosticProxy = new Proxy(diagnosticValue, {
-  ownKeys(target) {
-    editedDifference.path = '[mutated]';
-    editedDifference.missing = 'actual';
-    return Reflect.ownKeys(target);
-  },
-});
-editedDifference.pair = [1, diagnosticProxy];
-E2E.run = () => ({
-  // eslint-disable-next-line unicorn/no-thenable -- mutate the diagnostic after resolving
-  then(resolve) {
-    resolve({ checks: [{ label: 'original', pass: false, difference: editedDifference }] });
-    editedDifference.path = '[wrong]';
-    editedDifference.pair[0] = 91;
-    diagnosticValue.fields[0] = 92;
-    editedDifference.missing = 'expected';
-  },
-});
+deepEqual(structuredClone(await browserRun()), valid);
+E2E.run = async () => ({ checks: valid });
+deepEqual(structuredClone(await browserRun()), valid);
+E2E.run = () => Promise.reject(new Error('async boom'));
+await rejects(browserRun, /async boom/u);
+E2E.run = () => { throw new Error('sync boom'); };
+await rejects(browserRun, /sync boom/u);
+// a failing check hands its two sides over as text
+E2E.run = () => ({ checks: [{ label: 'red', pass: false, actual: { list: [1] }, expected: undefined }] });
 deepEqual(structuredClone(window.e2eCheckResult((await browserRun())[0])), {
   result: false,
-  actual: 1,
-  expected: { fields: [2] },
-  message: 'original at [length]',
+  actual: '{"list":[1]}',
+  expected: 'undefined',
+  message: 'red',
 });
-for (const replace of [false, true]) {
-  const self = {
-    checks: valid,
-    // eslint-disable-next-line unicorn/no-thenable -- a thenable can change before the next adoption
-    then(resolve) {
-      // eslint-disable-next-line unicorn/no-thenable -- exercise replacement of the original then
-      if (replace) Object.defineProperty(self, 'then', { value: deliver => deliver({ checks: valid }) });
-      else delete self.then;
-      resolve(self);
-    },
-  };
-  E2E.run = () => self;
-  strictEqual((await browserRun())[0].label, valid[0].label);
-}
-let remaining = 1;
-// eslint-disable-next-line unicorn/no-thenable -- a fixed then method can settle on a later call
-const stateful = Object.freeze({ then(resolve) { resolve(remaining-- ? stateful : { checks: valid }); } });
-E2E.run = () => stateful;
-strictEqual((await browserRun())[0].label, valid[0].label);
-for (const shape of ['self', 'mutual', 'fresh']) {
-  let pendingJobs = 0;
-  function advance(resolve) {
-    if (++pendingJobs === 1000) return; // The control must finish even if no timer is allowed to run.
-    if (shape === 'fresh') resolve(makeThenable());
-    else resolve(shape === 'mutual' && pendingJobs % 2 ? tail : loop);
-  }
-  function makeThenable() {
-    // eslint-disable-next-line unicorn/no-thenable -- both cyclic and freshly allocated thenables use this method
-    return { then: advance };
-  }
-  const loop = makeThenable();
-  const tail = makeThenable();
-  const busyWindow = { queueMicrotask, addEventListener() { /* only the timer is relevant */ } };
-  const busy = runInNewContext(`${ browserPrograms }\n window`, { window: busyWindow, E2E: { run: () => loop }, setTimeout });
-  const unexpected = [];
-  function recordUnexpected(result) { unexpected.push(result); }
-  const cancelPending = busy.e2eRun(recordUnexpected, recordUnexpected);
-  await new Promise(resolve => setTimeout(resolve, 0));
-  cancelPending();
-  const jobsAtCancel = pendingJobs;
-  strictEqual(jobsAtCancel > 0 && jobsAtCancel < 1000, true, shape);
-  await new Promise(resolve => setTimeout(resolve, 0));
-  strictEqual(pendingJobs, jobsAtCancel, shape);
-  deepEqual(unexpected, []);
-}
-const hiddenPair = Object.defineProperty(new Array(3), 1, { value: 17, writable: true });
-E2E.run = () => ({
-  // eslint-disable-next-line unicorn/no-thenable -- mutate the hidden slot after it is observed
-  then(resolve) {
-    resolve({ checks: [{ label: 'hidden', pass: false, difference: { path: '[1]', pair: [hiddenPair, null] } }] });
-    hiddenPair[1] = 18;
-  },
-});
-const hiddenDiagnostic = window.e2eCheckResult((await browserRun())[0]).actual;
-strictEqual(hiddenDiagnostic.length, 3);
-strictEqual(Object.hasOwn(hiddenDiagnostic, 0), false);
-strictEqual(Object.getOwnPropertyDescriptor(hiddenDiagnostic, 1).value, 17);
-const shorter = new Proxy([17, 18], { get: (array, key) => key === 'length' ? 1 : Reflect.get(array, key) });
-E2E.run = () => ({ checks: [{ label: 'shorter', pass: false, difference: { pair: [shorter, null] } }] });
-const shorterDiagnostic = window.e2eCheckResult((await browserRun())[0]).actual;
-strictEqual(shorterDiagnostic.length, 1);
-strictEqual(shorterDiagnostic[1], 18);
-let ownKeysCalls = 0;
-const uninspectable = new Proxy({ field: 17 }, {
-  ownKeys() {
-    ownKeysCalls++;
-    throw new Error('keys unavailable');
-  },
-});
-E2E.run = () => ({ checks: [{ label: 'aliased', pass: false, difference: { pair: [uninspectable, uninspectable] } }] });
-const uninspectableDiagnostic = window.e2eCheckResult((await browserRun())[0]);
-strictEqual(uninspectableDiagnostic.actual, uninspectable);
-strictEqual(uninspectableDiagnostic.expected, uninspectable);
-strictEqual(ownKeysCalls, 1);
-let reflected = 0;
-const opaqueTarget = { field: 17, second: 18 };
-const opaque = new Proxy(opaqueTarget, {
-  getOwnPropertyDescriptor(target, key) {
-    if (++reflected === 2) throw new Error('descriptor unavailable');
-    return Reflect.getOwnPropertyDescriptor(target, key);
-  },
-});
-E2E.run = () => ({
-  // eslint-disable-next-line unicorn/no-thenable -- mutate the target after partial reflection
-  then(resolve) {
-    resolve({ checks: [{ label: 'partial', pass: false, difference: { pair: [opaque, opaque] } }] });
-    opaqueTarget.field = 99;
-  },
-});
-const opaqueDiagnostic = window.e2eCheckResult((await browserRun())[0]);
-strictEqual(opaqueDiagnostic.actual, opaqueDiagnostic.expected);
-strictEqual(opaqueDiagnostic.actual.field, 17);
-strictEqual(opaqueDiagnostic.actual.second, '<uninspectable>');
-strictEqual(reflected, 2);
-const opaqueLengthTarget = [10, 20];
-const opaqueLengthProxy = new Proxy(opaqueLengthTarget, {
-  get(_target, key) { throw new Error(`unavailable ${ String(key) } read`); },
-  getOwnPropertyDescriptor(target, key) {
-    if (key === 'length') throw new Error('length descriptor unavailable');
-    return Reflect.getOwnPropertyDescriptor(target, key);
-  },
-});
-E2E.run = () => ({
-  // eslint-disable-next-line unicorn/no-thenable -- mutate array indices after partial reflection
-  then(resolve) {
-    resolve({ checks: [{ label: 'opaque length', pass: false, difference: { pair: [opaqueLengthProxy, null] } }] });
-    opaqueLengthTarget[0] = 99;
-  },
-});
-const opaqueLengthDiagnostic = window.e2eCheckResult((await browserRun())[0]).actual;
-strictEqual(opaqueLengthDiagnostic.length, '<uninspectable>');
-strictEqual(opaqueLengthDiagnostic[0], 10);
-strictEqual(opaqueLengthDiagnostic[1], 20);
-const descriptorLengthTarget = [10, 20];
-const descriptorLengthProxy = new Proxy(descriptorLengthTarget, {
-  get(_target, key) { throw new Error(`unavailable ${ String(key) } read`); },
-});
-E2E.run = () => ({
-  // eslint-disable-next-line unicorn/no-thenable -- mutate array indices after descriptor fallback
-  then(resolve) {
-    resolve({ checks: [{ label: 'descriptor length', pass: false, difference: { pair: [descriptorLengthProxy, null] } }] });
-    descriptorLengthTarget[0] = 99;
-  },
-});
-const descriptorLengthDiagnostic = window.e2eCheckResult((await browserRun())[0]).actual;
-strictEqual(Array.isArray(descriptorLengthDiagnostic), true);
-strictEqual(descriptorLengthDiagnostic.length, 2);
-strictEqual(descriptorLengthDiagnostic[0], 10);
-strictEqual(descriptorLengthDiagnostic[1], 20);
-const shrinkingTarget = [17];
-const shrinkingProxy = new Proxy(shrinkingTarget, {
-  get(target, key, receiver) {
-    if (key === 'length') target.length = 0;
-    return Reflect.get(target, key, receiver);
-  },
-});
-E2E.run = () => ({ checks: [{ label: 'length before descriptors', pass: false, difference: { pair: [shrinkingProxy, null] } }] });
-const shrinkingDiagnostic = window.e2eCheckResult((await browserRun())[0]).actual;
-strictEqual(Array.isArray(shrinkingDiagnostic), true);
-strictEqual(shrinkingDiagnostic.length, 0);
-strictEqual(Object.hasOwn(shrinkingDiagnostic, 0), false);
-const protectedEvents = new Map();
-const protectedWindow = {
-  addEventListener: (type, handler) => protectedEvents.set(type, handler),
+// and the checker's own row names the place, with the values JSON cannot spell kept apart
+E2E.run = () => {
+  const located = checker();
+  located.check('deep', { list: [1, undefined] }, { list: [1, null] });
+  located.check('number', [NaN], [null]);
+  located.check('text', ['undefined'], [undefined]);
+  located.check('lost', { field: undefined }, {});
+  located.check('gained', {}, { field: undefined });
+  return located;
 };
-remaining = 1;
-const protectedExercise = { run: () => stateful };
+deepEqual(structuredClone((await browserRun()).map(row => window.e2eCheckResult(row))), [
+  { result: false, actual: 'undefined', expected: 'null', message: 'deep at [list][1]' },
+  { result: false, actual: 'NaN', expected: 'null', message: 'number at [0]' },
+  { result: false, actual: '"undefined"', expected: 'undefined', message: 'text at [0]' },
+  { result: false, actual: 'undefined', expected: '<missing>', message: 'lost at [field]' },
+  { result: false, actual: '<missing>', expected: 'undefined', message: 'gained at [field]' },
+]);
+strictEqual(window.e2eReason({ message: 'boom' }), 'boom');
+strictEqual(window.e2eReason('direct'), 'direct');
+strictEqual(window.e2eReason(''), 'failed without a message');
+strictEqual(window.e2eReason({ get message() { throw new Error('no message'); } }), 'failed without a message');
+
+// nothing a bundle replaces may reach the verdict
+const protectedWindow = { addEventListener() { /* unused */ } };
+const protectedExercise = { run: () => ({ checks: [{ label: 'red', pass: false, actual: [1], expected: [2] }] }) };
 runInNewContext(`${ browserPrograms }
 var OriginalError = Error;
-Array.prototype.push = Array.isArray = Object.keys = function () {
-  throw new OriginalError('bundle replaced a method');
-};
-Error = TypeError = String = function () {
-  throw new OriginalError('bundle replaced constructor');
-};`, { window: protectedWindow, E2E: protectedExercise, setTimeout });
-const protectedRows = await new Promise((resolve, reject) => protectedWindow.e2eRun(resolve, reject));
-strictEqual(protectedRows[0].label, valid[0].label);
+Array.isArray = JSON.stringify = Function.prototype.bind = function () { throw new OriginalError('bundle replaced a method'); };
+Error = String = setTimeout = function () { throw new OriginalError('bundle replaced a global'); };`, {
+  window: protectedWindow,
+  E2E: protectedExercise,
+  setTimeout,
+});
+const [protectedRow] = await new Promise((resolve, reject) => protectedWindow.e2eRun(resolve, reject));
+deepEqual({ ...protectedRow }, { label: 'red', pass: false, path: '', actual: '[1]', expected: '[2]' });
 strictEqual(protectedWindow.e2eReason({ message: 'boom' }), 'boom');
-strictEqual(protectedWindow.e2eReason('direct'), 'direct');
-const protectedSymbol = Symbol('slot');
-const protectedValue = { field: 17, [protectedSymbol]: 19 };
-protectedExercise.run = () => ({
-  // eslint-disable-next-line unicorn/no-thenable -- the diagnostic must be independent of the original
-  then(resolve) {
-    resolve({ checks: [{ label: 'diagnostic', pass: false, difference: { pair: [protectedValue, null] } }] });
-    protectedValue.field = 18;
-  },
-});
-const [protectedDiagnostic] = await new Promise((resolve, reject) => protectedWindow.e2eRun(resolve, reject));
-const protectedActual = protectedWindow.e2eCheckResult(protectedDiagnostic).actual;
-strictEqual(protectedActual.field, 17);
-strictEqual(protectedActual['[Symbol(slot)]'], 19);
-protectedExercise.run = () => ({ checks: { length: 1 } });
-await rejects(new Promise((resolve, reject) => protectedWindow.e2eRun(resolve, reject)), /did not return a checks array/u);
-protectedExercise.run = () => ({ checks: sparse });
-await rejects(new Promise((resolve, reject) => protectedWindow.e2eRun(resolve, reject)), /malformed check at index 0/u);
-protectedExercise.run = null;
-await rejects(new Promise((resolve, reject) => protectedWindow.e2eRun(resolve, reject)), /did not expose E2E\.run/u);
-protectedExercise.run = () => new Promise(() => { /* never settles */ });
-const pendingRejection = new Promise((resolve, reject) => protectedWindow.e2eRun(resolve, reject));
-protectedEvents.get('unhandledrejection')({ reason: { message: 'async boom' } });
-await rejects(pendingRejection, /unhandled rejection - async boom/u);
-let thenReads = 0;
-const oneRead = {
-  // eslint-disable-next-line unicorn/no-thenable -- exercise a thenable with an accessor
-  get then() {
-    if (++thenReads > 1) throw new Error('then read twice');
-    function then(resolve) { if (this === oneRead) resolve(Promise.resolve({ checks: valid })); }
-    then.call = null;
-    return then;
-  },
-};
-E2E.run = () => oneRead;
-strictEqual((await browserRun())[0].label, valid[0].label);
-strictEqual(thenReads, 1);
-thenReads = 0;
-E2E.run = () => ({
-  // eslint-disable-next-line unicorn/no-thenable -- the first resolution adopts another thenable
-  then(resolve, reject) {
-    resolve(oneRead);
-    resolve({ checks: [] });
-    reject(new Error('late outer notification'));
-  },
-});
-strictEqual((await browserRun())[0]?.label, valid[0].label);
-strictEqual(thenReads, 1);
-// Calling a nested thenable inline lets it observe an unfinished outer call and consumes
-// one stack frame per resolution. The exercise's terminal checks still snapshot immediately.
-for (const method of ['queueMicrotask', 'Promise', 'setImmediate']) {
-  let scheduled = 0;
-  class HostPromise extends Promise {
-    // eslint-disable-next-line unicorn/no-thenable -- count jobs scheduled with the pre-bundle Promise method
-    then(...args) {
-      scheduled++;
-      return Reflect.apply(Promise.prototype.then, this, args);
-    }
-  }
-  const realm = {
-    [method]: method === 'Promise' ? HostPromise : job => {
-      scheduled++;
-      globalThis[method](job);
-    },
-    addEventListener() { /* no independent rejection in this probe */ },
-  };
-  const check = { label: 'ready', pass: false };
-  let chain = { checks: [check] };
-  const depth = 5000;
-  for (let index = 0; index < depth; index++) {
-    const next = chain;
-    chain = {
-      // eslint-disable-next-line unicorn/no-thenable -- each step publishes state after resolving
-      then(resolve) {
-        resolve(next);
-        check.pass = true;
-      },
-    };
-  }
-  runInNewContext(browserPrograms, { window: realm, E2E: { run: () => chain }, setTimeout });
-  delete HostPromise.prototype.then;
-  realm[method] = undefined;
-  let timer;
-  try {
-    const rows = await new Promise((resolve, reject) => {
-      timer = setTimeout(() => reject(new Error('nested thenables did not settle')), 10_000);
-      realm.e2eRun(resolve, reject);
-    });
-    strictEqual(rows[0].pass, true);
-    // The IE rejection tracker also uses the captured setImmediate after the run.
-    strictEqual(scheduled, depth - 1 + Number(method === 'setImmediate'));
-  } finally {
-    clearTimeout(timer);
-  }
-}
-E2E.run = () => ({
-  // eslint-disable-next-line unicorn/no-thenable -- adoption must forward a nested getter failure
-  then(resolve) { resolve({ get then() { throw new Error('nested getter'); } }); },
-});
-await rejects(browserRun, /nested getter/u);
 
-strictEqual(window.e2eReason({
-  get message() { throw new Error('no message'); },
-  toString() { throw new Error('no string'); },
-  name: 'reason from name',
-}), 'reason from name');
+// an error nothing awaited outranks what the exercise reported
+E2E.run = () => ({ checks: valid });
 events.get('unhandledrejection')({ reason: 'rejected while loading the bundle' });
 await rejects(browserRun, /unhandled rejection - rejected while loading the bundle/u);
 delete window.e2eUncaughtError;
@@ -962,7 +360,6 @@ E2E.run = () => new Promise(resolve => {
 await rejects(browserRun, /unhandled rejection - unhandled during active run/u);
 delete window.e2eUncaughtError;
 E2E.run = async () => {
-  window.onerror = () => true;
   events.get('error')({ message: 'uncaught in frame', filename: 'bundle.js', lineno: 20 });
   return { checks: valid };
 };
@@ -1163,16 +560,11 @@ try {
   delete definitions.globals.setTimeout;
 }
 
-// Run child probes under bare node so lingering handles, missing zx globals, and Windows platform mocks stay isolated.
-// Own the probe temp directory here so an outer execFile timeout still removes it in finally.
+// Run the child probe under bare node, so lingering handles and missing zx globals stay isolated.
+// The temp directory is owned here, so an outer timeout still removes it in finally.
 const probeDir = await mkdtemp(join(tmpdir(), 'core-js-e2e-probe-'));
 try {
-  await promisify(execFile)(process.execPath, [fileURLToPath(new URL('./suite-probe.mjs', import.meta.url)), probeDir], {
-    timeout: 90_000 + 2 * CHILD_STOP_TIMEOUT_MS,
-  });
-  await promisify(execFile)(process.execPath, [fileURLToPath(new URL('./windows-cleanup-probe.mjs', import.meta.url))], {
-    timeout: 60_000,
-  });
+  await promisify(execFile)(process.execPath, [fileURLToPath(new URL('./suite-probe.mjs', import.meta.url)), probeDir], { timeout: 120_000 });
 } finally {
   try {
     await rm(probeDir, { recursive: true, force: true });

@@ -303,21 +303,28 @@ try {
   for (const [suffix, extraEnv, expected] of [
     ['exit', {}, earlyExitFailure],
     ['descendant', { SHARD_PROTOCOL_DESCENDANT: port }, earlyExitFailure],
-    ['exited-root', { SHARD_PROTOCOL_DESCENDANT: port, SHARD_PROTOCOL_DESCENDANT_SHARD: '0' }, earlyExitFailure],
-    ['reported-before-exit', {
-      SHARD_PROTOCOL_DESCENDANT: port,
-      SHARD_PROTOCOL_DESCENDANT_SHARD: '0',
-      SHARD_PROTOCOL_REPORT_BEFORE_EXIT: '1',
-    }, /shard 0\/2 failed after reporting \(code 2, signal null\)/u],
-    ...process.platform === 'win32' ? [] : [[
-      'blocked-exercise',
-      {
-        SHARD_PROTOCOL_DESCENDANT: port,
-        SHARD_PROTOCOL_DESCENDANT_SHARD: '0',
-        SHARD_PROTOCOL_BLOCKED_EXERCISE: blocked,
-      },
-      earlyExitFailure,
-    ]],
+    // What an exited shard left behind is reached through its process group, which only POSIX has.
+    ...process.platform === 'win32' ? [] : [
+      ['exited-root', { SHARD_PROTOCOL_DESCENDANT: port, SHARD_PROTOCOL_DESCENDANT_SHARD: '0' }, earlyExitFailure],
+      [
+        'reported-before-exit',
+        {
+          SHARD_PROTOCOL_DESCENDANT: port,
+          SHARD_PROTOCOL_DESCENDANT_SHARD: '0',
+          SHARD_PROTOCOL_REPORT_BEFORE_EXIT: '1',
+        },
+        /shard 0\/2 failed after reporting \(code 2, signal null\)/u,
+      ],
+      [
+        'blocked-exercise',
+        {
+          SHARD_PROTOCOL_DESCENDANT: port,
+          SHARD_PROTOCOL_DESCENDANT_SHARD: '0',
+          SHARD_PROTOCOL_BLOCKED_EXERCISE: blocked,
+        },
+        earlyExitFailure,
+      ],
+    ],
     ['counter', { SHARD_PROTOCOL_BAD: '1' }, /shard 0\/2: invalid value for shard key `passed`/u],
     ['duplicate', { SHARD_PROTOCOL_BAD_MESSAGE: '1' }, /shard 0\/2 must report exactly one result object/u],
   ]) {
@@ -355,31 +362,14 @@ try {
       spawn(process.execPath, ["-e", ${ JSON.stringify(socketProgram) }], { stdio: "ignore" });`);
     const coordinatorFile = path.join(fastDir, 'coordinator.mjs');
     const shardModule = JSON.stringify(new URL('./fixture-shards.mjs', import.meta.url).href);
-    // Install the mock before process-tree.mjs captures execFile.
-    await fs.writeFile(coordinatorFile, `import "zx/globals"; import childProcess from "node:child_process";
-      import { appendFileSync } from "node:fs"; import { syncBuiltinESMExports } from "node:module";
-      const marker = process.env.SHARD_PROTOCOL_STALLED_LOOKUP;
-      if (marker) {
-        const exec = childProcess.execFile;
-        childProcess.execFile = (file, args, options, callback) => {
-          if (file !== "ps") return exec(file, args, options, callback);
-          appendFileSync(marker, "started ");
-          options.signal.addEventListener("abort", () => {
-            appendFileSync(marker, "aborted");
-            callback(options.signal.reason);
-          }, { once: true });
-        };
-        syncBuiltinESMExports();
-      }
+    await fs.writeFile(coordinatorFile, `import "zx/globals";
       const { runShards } = await import(${ shardModule });
       await runShards({ script: ${ JSON.stringify(holding) }, shards: 1 });`);
-    const lookupMarker = path.join(fastDir, 'stalled-lookup');
-    for (const [signal, stuckLookup] of [['SIGHUP'], ['SIGINT'], ['SIGTERM'], ['SIGINT', '1']]) {
-      const label = stuckLookup ? `${ signal } with a stalled process lookup` : signal;
+    for (const signal of ['SIGHUP', 'SIGINT', 'SIGTERM']) {
       const connection = once(server, 'connection', { signal: AbortSignal.timeout(15_000) });
       const coordinator = childProcess.spawn(process.execPath, [coordinatorFile], {
         detached: true,
-        env: { ...process.env, SHARD_PROTOCOL_PORT: port, SHARD_PROTOCOL_STALLED_LOOKUP: stuckLookup ? lookupMarker : '' },
+        env: { ...process.env, SHARD_PROTOCOL_PORT: port },
         stdio: ['ignore', 'ignore', 'inherit'],
       });
       try {
@@ -391,13 +381,9 @@ try {
         ]);
         process.kill(-coordinator.pid, signal);
         const [[code, exitSignal]] = await cancelled;
-        check(`the coordinator exits in response to ${ label }`, code === null ? exitSignal : code, signal);
-        if (stuckLookup) {
-          const lookup = await fs.pathExists(lookupMarker) ? await fs.readFile(lookupMarker, 'utf8') : '';
-          check('the stalled process lookup starts and receives abort', lookup, 'started aborted');
-        }
+        check(`the coordinator exits in response to ${ signal }`, code === null ? exitSignal : code, signal);
       } catch (error) {
-        throw new Error(`shard cancellation did not finish after ${ label }`, { cause: error });
+        throw new Error(`shard cancellation did not finish after ${ signal }`, { cause: error });
       } finally {
         if (coordinator.exitCode === null && coordinator.signalCode === null) coordinator.kill('SIGKILL');
         descendantSocket?.destroy();

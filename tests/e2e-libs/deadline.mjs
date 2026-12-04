@@ -1,7 +1,11 @@
+// Runs a function of a module in a child process, under a deadline the child cannot block.
+// Node built-ins only: `tests/karma/helpers.mjs` imports this where this directory is not installed.
 import { fork } from 'node:child_process';
 
-// Windows cleanup can start PowerShell cold and query WMI for surviving children.
+// stopping a process tree on Windows goes through `taskkill`, which can take far longer than a signal
 export const CHILD_STOP_TIMEOUT_MS = process.platform === 'win32' ? 30_000 : 10_000;
+// loading the driver is bounded apart from the exercise, whose own deadline starts on readiness
+const STARTUP_TIMEOUT_MS = 120_000;
 
 export async function waitWithin(promise, timeout) {
   const { promise: deadline, resolve: expire } = Promise.withResolvers();
@@ -21,76 +25,41 @@ export function releaseChild(child) {
   child.unref();
 }
 
+// what the code under test threw, as opposed to a child that died or never answered
 export class ChildExerciseError extends Error {
   name = 'ChildExerciseError';
 }
 
-// The watchdog runs in the caller, so an exercise cannot block it. Terminate the child even
-// after a success: it can leave timers or native handles behind.
+// The child is killed after a success too: it can leave timers or handles behind.
 export async function runWithDeadline(module, method, args, { ms, what }) {
-  const child = fork(new URL('./deadline-child.mjs', import.meta.url), {
+  const child = fork(new URL('./deadline-exercise.mjs', import.meta.url), {
     execArgv: [],
-    // When the caller is a shard, its group can be killed before this supervisor
-    // has handled IPC disconnect and reaped the exercise's separate group.
-    detached: process.platform !== 'win32',
     stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
   });
-  const exited = new Promise(resolve => {
-    child.once('exit', (code, signal) => resolve({ code, signal }));
-    child.once('error', error => resolve({ error }));
-  });
+  const exited = new Promise(resolve => { child.once('exit', () => resolve(true)); });
   let timer;
-  let result;
-  let failure;
   try {
-    result = await new Promise((resolve, reject) => {
-      function exitError(code, signal) {
-        return new Error(`${ what } exited with ${ signal ?? `code ${ code }` } without a result`);
-      }
+    return await new Promise((resolve, reject) => {
       function arm(budget) {
         clearTimeout(timer);
-        timer = setTimeout(() => {
-          reject(new Error(`${ what } did not finish within ${ budget }ms`));
-        }, budget);
+        timer = setTimeout(() => reject(new Error(`${ what } did not finish within ${ budget }ms`)), budget);
       }
-
-      // Reserve time for Node to load the driver before timing the exercise.
-      arm(120_000);
+      arm(STARTUP_TIMEOUT_MS);
       child.on('message', message => {
-        // An exercise can also use process.send(). Only the driver's messages settle the run.
+        // an exercise can use process.send() too, so only the driver's messages settle the run
         switch (message?.type) {
-          case 'e2e-libs:ready':
-          case 'e2e-libs:repeat': arm(ms); break;
-          case 'e2e-libs:spawn-error': {
-            const { message: reason, code, path, syscall } = message;
-            reject(Object.assign(new Error(reason), { code, path, syscall }));
-            break;
-          }
-          case 'e2e-libs:exit': reject(exitError(message.code, message.signal)); break;
+          case 'e2e-libs:ready': arm(ms); break;
           case 'e2e-libs:failure': reject(new ChildExerciseError(message.error)); break;
           case 'e2e-libs:result': resolve(message.result); break;
         }
       });
       child.once('error', reject);
-      child.once('close', (code, signal) => reject(exitError(code, signal)));
+      child.once('exit', (code, signal) => reject(new Error(`${ what } exited with ${ signal ?? `code ${ code }` } without a result`)));
       child.send({ module, method, args }, error => { if (error) reject(error); });
     });
-  } catch (error) {
-    failure = error;
   } finally {
     clearTimeout(timer);
-    if (child.connected) child.disconnect();
+    if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+    if (child.pid && await waitWithin(exited, CHILD_STOP_TIMEOUT_MS) === null) releaseChild(child);
   }
-  // The exercise verdict arrives over IPC. The supervisor's exit reports cleanup.
-  const stopped = await waitWithin(exited, CHILD_STOP_TIMEOUT_MS);
-  if (!stopped) {
-    releaseChild(child);
-    throw new Error(`could not reap the child for ${ what }`, { cause: failure });
-  }
-  if (stopped.error) throw stopped.error;
-  if (stopped.code !== 0) {
-    throw new Error(`could not stop the exercise process tree for ${ what } (supervisor ${ stopped.signal ?? stopped.code })`, { cause: failure });
-  }
-  if (failure) throw failure;
-  return result;
 }

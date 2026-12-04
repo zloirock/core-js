@@ -1,9 +1,10 @@
+// The child half of `deadline.mjs`, started under a bare `node`.
 import { once } from 'node:events';
 import { setImmediate, setTimeout } from 'node:timers/promises';
 import { errorReason } from './diagnostics.mjs';
 
-// A fork waiting on user code can otherwise keep its handles after its caller exits.
-// eslint-disable-next-line node/no-process-exit -- the caller is gone and the exercise can still hold handles
+// the caller is gone: nothing is left to report to, and the exercise can still hold handles
+// eslint-disable-next-line node/no-process-exit -- see above
 process.once('disconnect', () => process.exit(1));
 const [{ module, method, args }] = await once(process, 'message');
 // Keep a never-settling exercise alive until the caller's deadline.
@@ -20,7 +21,7 @@ process.on('uncaughtException', error => {
 
 try {
   process.send({ type: 'e2e-libs:ready' });
-  const result = await run(...args, () => process.send({ type: 'e2e-libs:repeat' }));
+  const result = await run(...args);
   // Let already queued timers run, then let Node deliver their unhandled rejections.
   await setTimeout(0);
   await setImmediate();

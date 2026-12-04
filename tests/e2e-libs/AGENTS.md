@@ -19,7 +19,7 @@ The browser leg runs out of `tests/karma`: Chromium, Firefox and WebKit anywhere
 - A package in `TS_SOURCE_PACKAGES` must be declared in this `package.json` and hoisted as a single copy: `ts-sources.mjs` refuses to start when another package carries a nested one
 - Rollup rather than rolldown: rolldown's generated wrapper bypasses the plugin chain and stays ES2015, and its built-in oxc rejects `target: 'es5'` and ignores `'ie11'`
 - `tests/transpiler-integration/matrix.mjs` and `warning-policy.mjs` are imported across the directory boundary and must stay free of dependencies. The ES5 parse gate is `scripts/assert-es5.mjs`
-- `deadline.mjs`, `deadline-child.mjs`, `deadline-exercise.mjs`, `process-tree.mjs` and `diagnostics.mjs` are imported by `tests/karma/helpers.mjs` and by the fixture shard runner in `tests/babel-plugin`, in CI jobs where this directory is not installed. They use Node built-ins only: no `zx` globals, nothing from this `node_modules`
+- `deadline.mjs` and `diagnostics.mjs` are imported by `tests/karma/helpers.mjs` and by the shard protocol tests in `tests/babel-plugin`, in CI jobs where this directory is not installed. They and `deadline-exercise.mjs` use Node built-ins only: no `zx` globals, nothing from this `node_modules`
 
 ## Layout
 
@@ -31,7 +31,7 @@ The browser leg runs out of `tests/karma`: Chromium, Firefox and WebKit anywhere
 - `snapshots.mjs`, `manifest.mjs`, `input.mjs` and `page.mjs` - what a run records: the baselines, `artifacts/manifest.json`, the versions it was fed and the pages of a cell
 - `output.mjs` prints every line a run says about itself; `diagnostics.mjs` formats a failure
 - `harness/` - the page programs. `tests/karma/e2e-libs-diagnostics.mjs` - the known IE11 errors
-- `suite-tests.mjs`, `suite-probe.mjs`, `windows-cleanup-probe.mjs` and `collection-tests.mjs` - the tests of the suite itself, started by the runners
+- `suite-tests.mjs` and `suite-probe.mjs` - the tests of the suite itself, started by `check-exercise.mjs`
 - `snapshots/` is committed; `artifacts/` is generated and gitignored
 
 ## The matrix
@@ -65,7 +65,8 @@ A module that is injected but never executed adds nothing, so the exercise has t
 - A check must redden under an identity implementation of the mechanism it names. Replace the operator, addon or serializer with one that hands its input back - a module with `export * from '<lib>'` plus one overridden name, imported in the exercise's place - and rerun: a check that stays green describes its input
 - Checks assert version-robust invariants defined by the input or by the library's documented API, never totals observed from a run
 - A collision between a library member and a core-js instance method is deliberate coverage: `usage-pure` rewrites those call sites, and the helper has to hand back the library's member
-- `exercises/checks.mjs` is the comparison all exercises share. It must work without polyfills, both providers skip it, and the build fails on any injection attributed to it
+- `exercises/checks.mjs` is the comparison all exercises share. It must work without polyfills, both providers skip it, and the build fails on any injection attributed to it. It compares JSON-like values only, so an exercise turns a collection, a typed array or a class instance into arrays and plain records before it checks them
+- An exercise spawns no processes: a child that hangs is killed alone, and nothing looks for what it started
 
 ### What only IE11 sees
 

@@ -166,7 +166,6 @@ if (!IS_SHARD) await manifest.prepare(cells.length, libraryFilter === undefined 
 const input = await describeInput();
 
 if (!IS_SHARD) {
-  await import('./collection-tests.mjs');
   const exercise = fileURLToPath(new URL('./fixtures/promise-rejection.mjs', import.meta.url));
   const cell = allCells([{ name: 'promise-rejection', exercise }]).find(entry => entry.isReference && entry.method === 'usage-pure');
   const { code, injected } = await buildCell(cell);

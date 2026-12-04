@@ -5,7 +5,7 @@ import { deepStrictEqual } from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createContext, runInContext } from 'node:vm';
 import definitions from '@core-js/compat/built-in-definitions' with { type: 'json' };
-import { captureChecks, checkFailureLine, checkResultProblem, errorReason } from './diagnostics.mjs';
+import { checkFailureLine, checkResultProblem, errorReason } from './diagnostics.mjs';
 import { E2E_STRIP_REALM_GLOBALS, ITERATOR_PROTO_HELPERS, buildStripScript } from '../transpiler-differential/strip-manifest.mjs';
 import { ChildExerciseError, runWithDeadline } from './deadline.mjs';
 
@@ -55,8 +55,7 @@ export function strippedFails(result, phase) {
 
 // Drain callbacks already queued by a synchronous run before committing its result.
 async function runExercise(context, label) {
-  const result = await runInContext('E2E.run()', context, { filename: `${ label } [run]` });
-  const checks = captureChecks(result);
+  const checks = (await runInContext('E2E.run()', context, { filename: `${ label } [run]` }))?.checks;
   // Without host `queueMicrotask`, each pure-microtask batch uses one `setTimeout(0)` turn.
   // Two timer turns plus up to three surrounding microtask batches (before, between and after
   // the two timers) take five timer turns in total.
@@ -88,6 +87,7 @@ export async function runStripped(code, label, expected) {
     const checks = await Promise.race([runExercise(context, label), callbackFailure]);
     const problem = checkResultProblem(checks, expected);
     if (problem) return { ok: false, reason: problem, checksFailed: true };
+    // by index: the array belongs to the realm of the bundle, and so do its methods
     const bad = [];
     for (let index = 0; index < checks.length; index++) {
       if (!checks[index].pass) bad.push(checkFailureLine(checks[index]));

@@ -4,12 +4,14 @@
 // reports its result over the fork IPC channel; failure / rewrite lines stream
 // through the buffered child output. children run through the zx CLI so the runner scripts
 // keep their zx globals without a zxi round-trip (deps are already installed by the parent's zxi)
-import { fork } from 'node:child_process';
+import { execFile, fork } from 'node:child_process';
 import { json } from 'node:stream/consumers';
 import { createRequire } from 'node:module';
+import { promisify } from 'node:util';
 import { loadBabelOptions } from './fixture-options.mjs';
-import { CHILD_STOP_TIMEOUT_MS } from '../e2e-libs/deadline.mjs';
-import { stopProcessTree } from '../e2e-libs/process-tree.mjs';
+
+// how long a cancelled shard and whatever holds its pipes get to go away; `taskkill` is slow to start
+const SHARD_STOP_TIMEOUT_MS = process.platform === 'win32' ? 30_000 : 10_000;
 
 export const { FIXTURE_SHARD } = process.env;
 
@@ -162,7 +164,7 @@ export async function runShards({ script, shards, fixtures, extraEnv = {}, print
 
   const cli = zxCliPath();
   const output = Array(shards).fill('');
-  const active = new Map();
+  const active = new Set();
   const fields = new Map();
   const { promise: stopped, resolve: finishStop } = Promise.withResolvers();
   let failure;
@@ -172,11 +174,18 @@ export async function runShards({ script, shards, fixtures, extraEnv = {}, print
     return child.pid && child.exitCode === null && child.signalCode === null;
   }
 
-  async function stopShard(child, launchedAt) {
+  // A shard leads a process group of its own, which outlives it, so on POSIX the group is what
+  // gets the signal; on Windows the tree is whatever `taskkill` still finds under a live shard.
+  async function stopShard(child) {
     if (!child.pid) return;
     try {
-      await stopProcessTree(child.pid, launchedAt, running(child));
+      if (process.platform !== 'win32') process.kill(-child.pid, 'SIGKILL');
+      else if (running(child)) {
+        await promisify(execFile)('taskkill.exe', ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true, timeout: SHARD_STOP_TIMEOUT_MS - 5000 });
+      }
     } catch (error) {
+      // nothing is left to stop; macOS answers EPERM for a group that holds only exited processes
+      if (!running(child) || process.platform !== 'win32' && (error.code === 'ESRCH' || error.code === 'EPERM')) return;
       console.warn(`could not stop fixture shard process tree: ${ error.message }`);
       if (running(child)) child.kill('SIGKILL');
     }
@@ -187,16 +196,16 @@ export async function runShards({ script, shards, fixtures, extraEnv = {}, print
     failure = error;
     // Join cancellation before returning, or release the pipes on the cleanup deadline.
     // eslint-disable-next-line promise/no-promise-in-callback -- collected alongside the shard results
-    stopping = Promise.all([...active].map(([child, launchedAt]) => stopShard(child, launchedAt)));
+    stopping = Promise.all([...active].map(stopShard));
     stopTimer = setTimeout(() => {
-      for (const child of active.keys()) {
+      for (const child of active) {
         if (running(child)) child.kill('SIGKILL');
         child.stdout?.destroy();
         if (child.connected) child.disconnect();
         child.unref();
       }
       finishStop();
-    }, CHILD_STOP_TIMEOUT_MS);
+    }, SHARD_STOP_TIMEOUT_MS);
   }
 
   // Detached POSIX shards no longer receive signals sent to the caller's group.
@@ -210,7 +219,6 @@ export async function runShards({ script, shards, fixtures, extraEnv = {}, print
         return;
       }
       const shard = `fixture shard ${ index }/${ shards }`;
-      const launchedAt = Date.now();
       let child;
       try {
         child = fork(cli, [script], {
@@ -224,7 +232,7 @@ export async function runShards({ script, shards, fixtures, extraEnv = {}, print
         resolve();
         return;
       }
-      active.set(child, launchedAt);
+      active.add(child);
       if (fixtures) {
         child.stdin.on('error', error => fail(new Error(`${ shard } input error: ${ error.message }`, { cause: error })));
         child.stdin.end(JSON.stringify(shardSlice(fixtures, `${ index }/${ shards }`)));
