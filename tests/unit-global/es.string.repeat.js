@@ -9,6 +9,7 @@ QUnit.test('String#repeat', assert => {
   assert.nonEnumerable(String.prototype, 'repeat');
   assert.same('qwe'.repeat(3), 'qweqweqwe');
   assert.same('qwe'.repeat(2.5), 'qweqwe');
+  assert.same(''.repeat(2 ** 31), '', 'huge count with an empty string');
   assert.throws(() => 'qwe'.repeat(-1), RangeError);
   assert.throws(() => 'qwe'.repeat(Infinity), RangeError);
 

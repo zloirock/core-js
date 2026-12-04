@@ -2300,7 +2300,7 @@ export const data = {
     safari: '9.0',
   },
   'es.string.repeat': {
-    chrome: '41',
+    chrome: '49', // '41',
     edge: '13',
     firefox: '24',
     hermes: '0.1',

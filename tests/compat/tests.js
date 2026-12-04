@@ -1863,7 +1863,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     return String.raw;
   },
   'es.string.repeat': function () {
-    return String.prototype.repeat;
+    return String.prototype.repeat && !(V8_VERSION && V8_VERSION < 49);
   },
   'es.string.replace': function () {
     var O = {};
