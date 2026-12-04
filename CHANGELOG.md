@@ -168,6 +168,8 @@
   - Fixed the `RegExp#@@split` polyfill bypassing the species constructor and reading `exec` on the original regexp in legacy engines, and returning an incorrect trailing substring in Rhino 1.8
   - Fixed `matchAll` losing named groups and ignoring `RegExp[@@species]` in Hermes, and `RegExp#toString` emitting literal line terminators in Rhino and IE8-
   - The `String.prototype.{ match, search }` polyfills now check that native methods throw a `TypeError` for a symbol argument. [Firefox 49-52](https://bugzilla.mozilla.org/show_bug.cgi?id=1317309) accepted the argument
+  - Fixed `String.prototype.{ trimStart, trimLeft }` removing the Mongolian vowel separator (`U+180E`) in Safari 12.0, it's not a whitespace since ES2016
+  - `String.prototype.{ trim, trimStart, trimEnd, trimLeft, trimRight }`, `Number`, `parseInt`, `parseFloat` and `Number.{ parseInt, parseFloat }` polyfills no longer change legacy static properties of `RegExp`, like `RegExp.$1`
   - The `String.prototype.toWellFormed` polyfill now returns already well-formed strings directly, avoiding a temporary array
 - `Number.prototype.{ toExponential, toFixed, toPrecision }` improvements and fixes:
   - **`Number.prototype.{ toExponential, toFixed, toPrecision }` polyfills accept up to 100 digits, [as required since ES2018](https://github.com/tc39/ecma262/pull/857)**, added detection of native methods limited to 20 / 21 digits. The `Number.prototype.toExponential` polyfill no longer throws on 21-100 fraction digits in FF86-, a regression since 3.20.0
@@ -175,6 +177,9 @@
   - Added missed detection of native `Number.prototype.toExponential` incorrectly rounding some decimals in Chakra-based Edge
   - Fixed `Number.prototype.toPrecision` polyfill - it had no own implementation and could not fix bugs of native methods, now it generates exact digits. Added missed detection of native `Number.prototype.toPrecision` rounding exact integer ties to even in [FF86-](https://bugzilla.mozilla.org/show_bug.cgi?id=944846), incorrectly rounding some decimals in IE and Chakra-based Edge, losing digits of numbers with leading zeros in [Rhino 1.8.1+](https://github.com/mozilla/rhino/issues/2586) and checking the precision range before non-finite values in FF49- and [Safari 10-](https://bugs.webkit.org/show_bug.cgi?id=171197)
   - Added missed detection of native `Number.prototype.{ toExponential, toFixed, toPrecision }` returning garbage, throwing Java exceptions or hanging on subnormal numbers in Rhino 1.8.0-, the polyfills no longer rely on native methods there
+- Fixed `Number`, `parseInt`, `parseFloat` and `Number.{ parseInt, parseFloat }` accepting the Mongolian vowel separator (`U+180E`) as a whitespace in old engines, it's not a whitespace since ES2016
+- Fixed `Number`, `parseInt`, `parseFloat` and `Number.{ parseInt, parseFloat }` polyfills accepting `U+0085` as a whitespace in old engines
+- Fixed the `Number` polyfill returning `NaN` for strings of one or two characters with `U+FEFF` in V8 ~ Chrome < 35
 - `Math`
   - Added detection of imprecise native `Math.log2` on powers of two and `Math.log10` on powers of ten in [V8 ~ Chrome < 41](https://issues.chromium.org/issues/42206893), and of the `Math.log2` bug in [FF < 48](https://bugzilla.mozilla.org/show_bug.cgi?id=933257) and [Rhino < 1.9.2](https://github.com/mozilla/rhino/pull/2522). Both polyfills now return exact results on powers of their respective bases
   - Added missed detection of imprecise native `Math.atanh` in [V8 ~ Chrome < 53](https://issues.chromium.org/issues/42206569) and [Rhino < 1.9.2](https://github.com/mozilla/rhino/pull/2522) and `Math.log1p` in [V8 ~ Chrome < 39](https://issues.chromium.org/issues/42206797)
@@ -308,6 +313,7 @@
       - `toExponential` and `toFixed` are marked as properly supported from Rhino 1.8.1 because earlier versions mishandle subnormal numbers
       - `toExponential` is no longer marked as supported in Edge 18
       - `toPrecision` is no longer marked as supported in IE, EdgeHTML-based Edge and Rhino
+    - `Number`, `parseInt`, `parseFloat` and `Number.{ parseInt, parseFloat }` marked as properly supported from Chrome 59, FF52, Safari 12.1 and Rhino 1.8.0, `Number` - from Edge 15, `parseInt` and `parseFloat` no longer marked as supported in IE because of the `U+180E` fix above
     - Because of imprecision on powers of their respective bases (see above), `Math.log2` and `Math.log10` are marked as properly supported from Chrome 41, and `Math.log2` from FF48 and Rhino 1.9.2
     - `Math.{ acosh, asinh }` marked as supported from [Rhino 1.9.2](https://github.com/mozilla/rhino/releases/tag/Rhino1_9_2_Release)
     - `Math.cbrt` marked as properly supported from Bun 1.2.6 because earlier glibc builds return `3.0000000000000004` for `Math.cbrt(27)`
@@ -326,12 +332,12 @@
     - `Map` and `Set` no longer marked as supported in Hermes / React Native because of missing `@@species`
     - `Set.prototype.union` marked as properly supported from [V8 ~ Chrome 133](https://issues.chromium.org/issues/352690887) where it gets the iterator record of a set-like object before cloning `this`
     - `String.prototype[@@iterator]` marked as properly supported from Chrome 49, Edge 15, FF51 and Safari 10.0 instead of Chrome 41, Edge 13, FF36 and Safari 9.0 because of missing `%StringIteratorPrototype%[@@toStringTag]`
+    - `String.prototype.{ trimStart, trimLeft }` marked as properly supported from Safari 12.1 instead of 12.0 because of the `U+180E` fix above
     - Aligned the `String.fromCodePoint` probe with the module arity check; marked as properly supported from [FF35](https://bugzilla.mozilla.org/show_bug.cgi?id=1062484) instead of FF29
   - Engine-specific data corrections
     - Corrected minimum Firefox versions
       - [FF6](https://bugzilla.mozilla.org/show_bug.cgi?id=649575) for `Date.prototype.toISOString`
       - FF33 for `Object.getOwnPropertyNames`
-      - [FF36](https://bugzilla.mozilla.org/show_bug.cgi?id=1079120) for the `Number` constructor
       - [FF48](https://bugzilla.mozilla.org/show_bug.cgi?id=1165052) for `Array.prototype.map`
       - [FF50](https://bugzilla.mozilla.org/show_bug.cgi?id=1054906) for `Symbol.hasInstance`
       - [FF53](https://bugzilla.mozilla.org/show_bug.cgi?id=1317309) instead of FF49 for `String.prototype.{ match, search }`

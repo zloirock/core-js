@@ -28,6 +28,13 @@ var TypeError = globalThis.TypeError;
 var stringSlice = uncurryThis(''.slice);
 var charCodeAt = uncurryThis(''.charCodeAt);
 
+// a number can't start or end with anything except visible ASCII characters
+var isPadded = function (string) {
+  var first = charCodeAt(string, 0);
+  var last = charCodeAt(string, string.length - 1);
+  return first < 33 || first > 126 || last < 33 || last > 126;
+};
+
 // `ToNumeric` abstract operation
 // https://tc39.es/ecma262/#sec-tonumeric
 var toNumeric = function (value) {
@@ -41,8 +48,12 @@ var toNumber = function (argument) {
   var it = toPrimitive(argument, 'number');
   var first, third, radix, maxCode, digits, length, index, code;
   if (isSymbol(it)) throw new TypeError('Cannot convert a Symbol value to a number');
-  if (typeof it == 'string' && it.length > 2) {
+  if (typeof it == 'string' && isPadded(it)) {
     it = trim(it);
+    // native conversion can skip U+0085 and U+180E as whitespaces
+    if (isPadded(it)) return NaN;
+  }
+  if (typeof it == 'string' && it.length > 2) {
     first = charCodeAt(it, 0);
     if (first === 43 || first === 45) {
       third = charCodeAt(it, 2);
@@ -76,7 +87,9 @@ var toNumber = function (argument) {
   } return +it;
 };
 
-var FORCED = isForced(NUMBER, !NativeNumber(' 0o1') || !NativeNumber('0b1') || NativeNumber('+0x1'));
+var FORCED = isForced(NUMBER, !NativeNumber(' 0o1') || !NativeNumber('0b1') || NativeNumber('+0x1')
+  // Chrome 58-, Edge 14-, FF51-, IE, Safari 7.1-12.0 and Rhino 1.7 on Java 8 skip U+180E as a whitespace
+  || NativeNumber('\u180E1'));
 
 var calledWithNew = function (dummy) {
   // includes check on 1..constructor(foo) case

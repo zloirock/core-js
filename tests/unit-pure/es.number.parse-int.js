@@ -19,6 +19,21 @@ QUnit.test('Number.parseInt', assert => {
   assert.same(parseInt('  08'), parseInt('08', 10), 'ignores leading whitespace #3');
   assert.same(parseInt(`${ WHITESPACES }08`), parseInt('08', 10), 'ignores leading whitespace #4');
   assert.same(parseInt(`${ WHITESPACES }0x16`), parseInt('0x16', 16), 'ignores leading whitespace #5');
+  for (const symbol of ['\u0085', '\u180E', '\u200B']) {
+    const code = symbol.charCodeAt(0).toString(16);
+    assert.same(parseInt(`${ symbol }42`), NaN, `U+${ code } is not a whitespace #1`);
+    assert.same(parseInt(` ${ symbol }42`, 10), NaN, `U+${ code } is not a whitespace #2`);
+    assert.same(parseInt(`${ symbol }0x16`, 16), NaN, `U+${ code } is not a whitespace #3`);
+    assert.same(parseInt(`42${ symbol }`), 42, `ignores U+${ code } after a number`);
+  }
+  let radixConverted = false;
+  parseInt('\u180E42', {
+    valueOf() {
+      radixConverted = true;
+      return 10;
+    },
+  });
+  assert.true(radixConverted, 'converts radix of an invalid string');
   const fakeZero = {
     valueOf() {
       return 0;

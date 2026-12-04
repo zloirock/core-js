@@ -11,6 +11,8 @@ module.exports = function (METHOD_NAME) {
   return fails(function () {
     return !!whitespaces[METHOD_NAME]()
       || non[METHOD_NAME]() !== non
+      // Safari 12.0 `trimStart` removes U+180E, but `non` does not start with it
+      || !'\u180E'[METHOD_NAME]()
       || (PROPER_FUNCTION_NAME && whitespaces[METHOD_NAME].name !== METHOD_NAME);
   });
 };

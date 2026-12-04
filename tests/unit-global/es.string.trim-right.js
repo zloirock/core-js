@@ -10,7 +10,9 @@ QUnit.test('String#trimRight', assert => {
   assert.nonEnumerable(String.prototype, 'trimRight');
   assert.same(' \n  q w e \n  '.trimRight(), ' \n  q w e', 'removes whitespaces at right side of string');
   assert.same(WHITESPACES.trimRight(), '', 'removes all whitespaces');
-  assert.same('\u200B\u0085'.trimRight(), '\u200B\u0085', "shouldn't remove this symbols");
+  for (const symbol of ['\u0085', '\u180E', '\u200B']) {
+    assert.same(symbol.trimRight(), symbol, `shouldn't remove U+${ symbol.charCodeAt(0).toString(16) }`);
+  }
 
   assert.throws(() => trimRight.call(Symbol('trimRight test')), 'throws on symbol context');
 

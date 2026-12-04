@@ -10,7 +10,9 @@ QUnit.test('String#trimStart', assert => {
   assert.same(trimStart, trimLeft, 'same #trimLeft');
   assert.same(' \n  q w e \n  '.trimStart(), 'q w e \n  ', 'removes whitespaces at left side of string');
   assert.same(WHITESPACES.trimStart(), '', 'removes all whitespaces');
-  assert.same('\u200B\u0085'.trimStart(), '\u200B\u0085', "shouldn't remove this symbols");
+  for (const symbol of ['\u0085', '\u180E', '\u200B']) {
+    assert.same(symbol.trimStart(), symbol, `shouldn't remove U+${ symbol.charCodeAt(0).toString(16) }`);
+  }
 
   assert.throws(() => trimStart.call(Symbol('trimStart test')), 'throws on symbol context');
 

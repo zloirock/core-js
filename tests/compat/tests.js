@@ -328,6 +328,7 @@ function createStringTrimMethodTest(METHOD_NAME) {
   return function () {
     return !WHITESPACES[METHOD_NAME]()
       && NOT_WHITESPACES[METHOD_NAME]() === NOT_WHITESPACES
+      && !!'\u180E'[METHOD_NAME]()
       && WHITESPACES[METHOD_NAME].name === METHOD_NAME;
   };
 }
@@ -1288,7 +1289,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
   },
   'es.number.constructor': function () {
     // eslint-disable-next-line math/no-static-nan-calculations -- feature detection
-    return Number(' 0o1') && Number('0b1') && !Number('+0x1');
+    return Number(' 0o1') && Number('0b1') && !Number('+0x1') && !Number('\u180E1');
   },
   'es.number.epsilon': function () {
     return Number.EPSILON;
@@ -1316,7 +1317,9 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       parseFloat(Object(Symbol.iterator));
     } catch (error) {
       return Number.parseFloat === parseFloat
-        && 1 / parseFloat(WHITESPACES + '-0') === -Infinity;
+        && 1 / parseFloat(WHITESPACES + '-0') === -Infinity
+        // eslint-disable-next-line math/no-static-nan-calculations -- feature detection
+        && !parseFloat('\u180E1');
     }
   },
   'es.number.parse-int': function () {
@@ -1325,7 +1328,9 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     } catch (error) {
       return Number.parseInt === parseInt
         && parseInt(WHITESPACES + '08') === 8
-        && parseInt(WHITESPACES + '0x16') === 22;
+        && parseInt(WHITESPACES + '0x16') === 22
+        // eslint-disable-next-line math/no-static-nan-calculations -- feature detection
+        && !parseInt('\u180E1');
     }
   },
   'es.number.to-exponential': function () {
@@ -1480,7 +1485,9 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     try {
       parseFloat(Object(Symbol.iterator));
     } catch (error) {
-      return 1 / parseFloat(WHITESPACES + '-0') === -Infinity;
+      return 1 / parseFloat(WHITESPACES + '-0') === -Infinity
+        // eslint-disable-next-line math/no-static-nan-calculations -- feature detection
+        && !parseFloat('\u180E1');
     }
   },
   'es.parse-int': function () {
@@ -1488,7 +1495,9 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       parseInt(Object(Symbol.iterator));
     } catch (error) {
       return parseInt(WHITESPACES + '08') === 8
-        && parseInt(WHITESPACES + '0x16') === 22;
+        && parseInt(WHITESPACES + '0x16') === 22
+        // eslint-disable-next-line math/no-static-nan-calculations -- feature detection
+        && !parseInt('\u180E1');
     }
   },
   // TODO: Remove this module from `core-js@4` since it's split to modules listed below

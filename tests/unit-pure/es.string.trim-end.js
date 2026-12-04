@@ -7,7 +7,9 @@ QUnit.test('String#trimEnd', assert => {
   assert.isFunction(trimEnd);
   assert.same(trimEnd(' \n  q w e \n  '), ' \n  q w e', 'removes whitespaces at right side of string');
   assert.same(trimEnd(WHITESPACES), '', 'removes all whitespaces');
-  assert.same(trimEnd('\u200B\u0085'), '\u200B\u0085', "shouldn't remove this symbols");
+  for (const symbol of ['\u0085', '\u180E', '\u200B']) {
+    assert.same(trimEnd(symbol), symbol, `shouldn't remove U+${ symbol.charCodeAt(0).toString(16) }`);
+  }
 
   assert.throws(() => trimEnd(Symbol('trimEnd test')), 'throws on symbol context');
 

@@ -201,6 +201,25 @@ QUnit.test('Number constructor: regression', assert => {
   check(`${ whitespaces }0X42`, 66);
   check(`0X42${ whitespaces }`, 66);
   check(`${ whitespaces }0X42${ whitespaces }`, 66);
+  check('\uFEFF', 0);
+  check('\uFEFF1', 1);
+  check('1\uFEFF', 1);
+  for (const symbol of ['\u0085', '\u180E', '\u200B']) {
+    check(symbol, NaN);
+    check(`${ symbol }1`, NaN);
+    check(`1${ symbol }`, NaN);
+    check(` ${ symbol }42`, NaN);
+    check(`42${ symbol } `, NaN);
+    check(`${ symbol }0x42`, NaN);
+    check(`${ symbol }0b1`, NaN);
+    check(`0o1${ symbol }`, NaN);
+  }
+  if ('$1' in RegExp) {
+    /(marker)/.exec('marker');
+    Number(' 42\uFEFF');
+    // eslint-disable-next-line regexp/no-legacy-features -- observe the native last capture
+    assert.same(RegExp.$1, 'marker', 'preserves the last capture');
+  }
 });
 
 QUnit.test('Number constructor: binary', assert => {
