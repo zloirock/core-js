@@ -7,7 +7,7 @@ var requireObjectCoercible = require('../internals/require-object-coercible');
 
 var repeat = uncurryThis($repeat);
 var stringSlice = uncurryThis(''.slice);
-var ceil = Math.ceil;
+var floor = Math.floor;
 
 // `String.prototype.{ padStart, padEnd }` methods implementation
 var createMethod = function (IS_END) {
@@ -20,8 +20,8 @@ var createMethod = function (IS_END) {
     var fillLen, stringFiller;
     if (fillStr === '') return S;
     fillLen = intMaxLength - stringLength;
-    stringFiller = repeat(fillStr, ceil(fillLen / fillStr.length));
-    if (stringFiller.length > fillLen) stringFiller = stringSlice(stringFiller, 0, fillLen);
+    // without an extra copy of the filler since it could exceed the maximum string length
+    stringFiller = repeat(fillStr, floor(fillLen / fillStr.length)) + stringSlice(fillStr, 0, fillLen % fillStr.length);
     return IS_END ? S + stringFiller : stringFiller + S;
   };
 };

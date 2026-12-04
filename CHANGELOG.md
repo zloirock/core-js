@@ -178,6 +178,7 @@
   - Added missed detection of native `String.fromCodePoint` in Rhino that converts each argument to a number twice
   - Fixed an error in `String.prototype.repeat` of an empty string with a huge count in V8 ~ Chrome 41-48
   - Fixed `String.prototype.{ padStart, padEnd }` with huge lengths in V8 ~ Chrome 57-69: a wrong short string instead of an error in Chrome 57-63, an error with an empty filler in Chrome 64-69
+  - Fixed an error in `String.prototype.{ padStart, padEnd }` polyfills on some huge lengths that do not exceed the maximum string length
   - The workaround for the [Safari 10.0 `String.prototype.{ padStart, padEnd }` bug](https://github.com/zloirock/core-js/issues/280) now also works in other browsers and WebView on iOS 10.0-10.2, and no longer replaces correct methods in Safari 10.1
   - `String.prototype.{ trim, trimStart, trimEnd, trimLeft, trimRight }`, `Number`, `parseInt`, `parseFloat` and `Number.{ parseInt, parseFloat }` polyfills no longer change legacy static properties of `RegExp`, like `RegExp.$1`
   - The `String.prototype.toWellFormed` polyfill now returns already well-formed strings directly, avoiding a temporary array

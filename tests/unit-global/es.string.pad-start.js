@@ -9,6 +9,7 @@ QUnit.test('String#padStart', assert => {
   assert.nonEnumerable(String.prototype, 'padStart');
   assert.same('abc'.padStart(5), '  abc');
   assert.same('abc'.padStart(4, 'de'), 'dabc');
+  assert.same('abc'.padStart(8, 'de'), 'dededabc');
   assert.same('abc'.padStart(), 'abc');
   assert.same('abc'.padStart(5, '_'), '__abc');
   assert.same(''.padStart(0), '');

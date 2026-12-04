@@ -7,6 +7,7 @@ QUnit.test('String#padEnd', assert => {
   assert.isFunction(padEnd);
   assert.same(padEnd('abc', 5), 'abc  ');
   assert.same(padEnd('abc', 4, 'de'), 'abcd');
+  assert.same(padEnd('abc', 8, 'de'), 'abcdeded');
   assert.same(padEnd('abc'), 'abc');
   assert.same(padEnd('abc', 5, '_'), 'abc__');
   assert.same(padEnd('', 0), '');
