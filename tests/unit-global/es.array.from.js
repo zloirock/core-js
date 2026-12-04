@@ -1,6 +1,6 @@
 /* eslint-disable prefer-rest-params -- required for testing */
-import { DESCRIPTORS, GLOBAL } from '../helpers/constants.js';
-import { createIterable } from '../helpers/helpers.js';
+import { DESCRIPTORS, GLOBAL, STRICT } from '../helpers/constants.js';
+import { createIterable, createIterator } from '../helpers/helpers.js';
 
 QUnit.test('Array.from', assert => {
   const Symbol = GLOBAL.Symbol || {};
@@ -148,6 +148,20 @@ QUnit.test('Array.from', assert => {
     const Frozen = function () { return Object.freeze([]); };
     assert.throws(() => from.call(Frozen, iterable), TypeError, 'throws when createProperty fails');
     assert.true(returnCalled, 'iterator is closed when createProperty throws');
+  }
+  if (STRICT) {
+    let receiver;
+    // eslint-disable-next-line no-extend-native -- required for testing
+    Number.prototype[Symbol.iterator] = function () {
+      receiver = typeof this;
+      return createIterator([1, 2]);
+    };
+    try {
+      assert.arrayEqual(from(42), [1, 2], 'Works with iterable primitives');
+    } finally {
+      delete Number.prototype[Symbol.iterator];
+    }
+    assert.same(receiver, 'number', 'Does not wrap primitives for @@iterator');
   }
   // mapfn callable check should happen before ToObject(items)
   assert.throws(() => from(null, 42), TypeError, 'non-callable mapfn with null items throws for mapfn');

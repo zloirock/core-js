@@ -90,6 +90,7 @@
   - `Array.from`, `Array.fromAsync` and `{ Map, Object }.groupBy` polyfills check the maximum allowed index before requesting the next value and no longer allow the index `2 ** 53 - 1`
   - Fixed missing iterator result validation in `Array.from`, typed arrays, collection and iterator consumers, and `URLSearchParams` polyfills
   - Fixed `Array.from`, `%TypedArray%.from` and `{ Map, Object }.groupBy` polyfills losing elements when the callback changes the source array
+  - Fixed `Array.from` and `%TypedArray%.from` polyfills calling `@@iterator` of primitives on wrapper objects
   - Added missed detection of native `Array.from` and `%TypedArray%.from` accepting primitive iterator results after warmup in Safari 14
   - Fixed `Array.fromAsync` polyfill constructing the result before opening the iterator, handling array-like inputs through an iterator instead of using their initial length, and skipping `await` for primitive mapper results
   - Added a workaround for [native `Array.fromAsync` in V8 incorrectly closing iterators](https://issues.chromium.org/issues/511947515) on step errors, masking the original error and retrying failed cleanup; also avoided duplicate reads of a sync iterator's `next`

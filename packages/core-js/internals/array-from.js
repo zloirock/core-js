@@ -25,13 +25,13 @@ module.exports = function from(arrayLike /* , mapfn = undefined, thisArg = undef
   var mapping = mapfn !== undefined;
   if (mapping) mapfn = bind(mapfn, argumentsLength > 2 ? arguments[2] : undefined);
   var O = toObject(arrayLike);
-  var iteratorMethod = getIteratorMethod(O);
+  var iteratorMethod = getIteratorMethod(arrayLike);
   var index = 0;
   var length, result, step, iterator, next, value;
   // if the target is not iterable or it's an array with the default iterator - use a simple case
   if (iteratorMethod !== undefined && !(this === $Array && isArrayIteratorMethod(iteratorMethod))) {
     result = IS_CONSTRUCTOR ? new this() : [];
-    iterator = getIterator(O, iteratorMethod);
+    iterator = getIterator(arrayLike, iteratorMethod);
     next = iterator.next;
     while (!(step = anObject(call(next, iterator))).done) {
       value = mapping ? callWithSafeIterationClosing(iterator, mapfn, [step.value, index], true) : step.value;

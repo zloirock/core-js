@@ -25,14 +25,14 @@ module.exports = function from(source /* , mapfn, thisArg */) {
   var mapping = mapfn !== undefined;
   if (mapping) aCallable(mapfn);
   var O = toObject(source);
-  var iteratorMethod = getIteratorMethod(O);
+  var iteratorMethod = getIteratorMethod(source);
   var i, length, result, thisIsBigIntArray, value, step, iterator, next;
   if (iteratorMethod !== undefined) {
     if (isArrayIteratorMethod(iteratorMethod)) {
       // the callback can change the source array
       if (mapping) O = arrayFromConstructorAndList($Array, O);
     } else {
-      iterator = getIterator(O, iteratorMethod);
+      iterator = getIterator(source, iteratorMethod);
       next = iterator.next;
       O = [];
       while (!(step = anObject(call(next, iterator))).done) {

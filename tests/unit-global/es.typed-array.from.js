@@ -1,5 +1,5 @@
-import { DESCRIPTORS, NATIVE, TYPED_ARRAYS_WITH_BIG_INT } from '../helpers/constants.js';
-import { createIterable } from '../helpers/helpers.js';
+import { DESCRIPTORS, NATIVE, STRICT, TYPED_ARRAYS_WITH_BIG_INT } from '../helpers/constants.js';
+import { createIterable, createIterator } from '../helpers/helpers.js';
 
 if (DESCRIPTORS) QUnit.test('%TypedArray%.from', assert => {
   // we can't implement %TypedArray% in all engines, so run all tests for each typed array constructor
@@ -38,6 +38,20 @@ if (DESCRIPTORS) QUnit.test('%TypedArray%.from', assert => {
       assert.same(this, context, 'correct callback context');
       return $(1);
     }, context);
+    if (STRICT) {
+      let receiver;
+      // eslint-disable-next-line no-extend-native -- required for testing
+      Number.prototype[Symbol.iterator] = function () {
+        receiver = typeof this;
+        return createIterator([$(1), $(2)]);
+      };
+      try {
+        assert.deepEqual(TypedArray.from(42), new TypedArray([$(1), $(2)]), 'works with iterable primitives');
+      } finally {
+        delete Number.prototype[Symbol.iterator];
+      }
+      assert.same(receiver, 'number', 'does not wrap primitives for @@iterator');
+    }
     assert.throws(() => TypedArray.from.call(undefined, []), "isn't generic #1");
     if (NATIVE) {
       assert.throws(() => TypedArray.from.call(Array, []), "isn't generic #2");
