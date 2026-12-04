@@ -4733,12 +4733,12 @@ export function navHopChain(node, guardCtx = null, opts = null) {
   const keys = [];
   let computed = false;
   let wrapped = false;
-  function hopIsNav(hop) {
-    return isMemberAccessNode(hop) && (deadOptionals || !hop.optional) && realmHopKeyName(hop, guardCtx?.aliasCtx) !== null;
-  }
   let cur = core;
-  while (hopIsNav(cur)) {
-    keys.push(realmHopKeyName(cur, guardCtx?.aliasCtx));
+  while (isMemberAccessNode(cur)) {
+    if (cur.optional && !deadOptionals) break;
+    const key = realmHopKeyName(cur, guardCtx?.aliasCtx);
+    if (key === null) break;
+    keys.push(key);
     computed ||= !!cur.computed;
     const object = throughSequenceTails ? peelReceiverSequenceTail(cur.object) : cur.object;
     cur = peelTransparentExpr(object);
@@ -6893,24 +6893,6 @@ function navProxyRooted(node, aliasCtx) {
   return isCallShape(root) && !!aliasCtx && !!inlineCallProxyGlobalRoot({ callNode: root, ...aliasCtx });
 }
 
-// SEALED objects of a nav chain: each member OBJECT wrapped in a parenthesized layer (source
-// parens, a paren'd cast - `(nav).X`, `(nav as any).X`). the seal hides the inner nav from
-// own-chain walks (the outer chain parses PLAIN above it), but the sealed VALUE still
-// short-circuits internally - callers ask the value canon about each inner nav
-function chainSealedObjects(node) {
-  const sealed = [];
-  let cur = peelReceiverSequenceTail(node);
-  while (cur?.type === 'MemberExpression' || cur?.type === 'OptionalMemberExpression') {
-    const object = unwrapRuntimeExpr(peelReceiverSequenceTail(cur.object));
-    if (!cur.optional && sealedLayerBetween(cur.object, object)) {
-      sealed.push(object);
-      break;
-    }
-    cur = object;
-  }
-  return sealed;
-}
-
 // does a SEAL in this chain hide a SHORT-CIRCUIT? that is the one thing a seal can hide that the
 // collapse may not erase: the `?.` under it is the user's own runtime test, and the seal makes its
 // result observable to a plain read above (`(globalThis.window?.self).X` throws off-window).
@@ -6920,8 +6902,8 @@ function chainSealedObjects(node) {
 // undefined" instead kept the environment probe in the output, which is undefined in exactly the
 // realms the polyfill exists for
 export function chainSealsAShortCircuit(node, resolvePure, aliasCtx = null, { throughChainAssign = false } = {}) {
-  return chainSealedObjects(node)
-    .some(inner => navValueCanShortCircuit(inner, resolvePure, aliasCtx, { throughChainAssign }));
+  const seal = sealedChainBoundary(node);
+  return !!seal && navValueCanShortCircuit(seal.inner, resolvePure, aliasCtx, { throughChainAssign });
 }
 
 // the runtime VALUE of an inline proxy-nav can short-circuit to undefined: a LIVE `?.` in its
@@ -7336,14 +7318,7 @@ export function unbackedTailRidesAbove(path, resolvePure, deadOptionalHop = null
       cur = up;
       continue;
     }
-    if (!isMemberAccessNode(up.node) || up.node.object !== cur.node) {
-      // a NULL-PROBE test reading the run (`null == <run>`, a rendered guard or the
-      // source's own lowered spelling) reads the terminal environment probe. A backed
-      // span below it may substitute, but the test must still read the unbacked tail.
-      if (up.node.type === 'BinaryExpression' && (up.node.operator === '==' || up.node.operator === '!=')
-        && [up.node.left, up.node.right].some(isNullLiteralNode)) return sawUnbacked;
-      break;
-    }
+    if (!isMemberAccessNode(up.node) || up.node.object !== cur.node) break;
     if (up.node.optional && sawUnbacked && !deadOptionalHop?.(up.node)) return true;
     const key = memberProxyHopName(up.node);
     // a real member READ above NAVIGATES the run - the deep-nav collapse owns it

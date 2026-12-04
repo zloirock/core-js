@@ -855,21 +855,6 @@ export function anchorLeadingStatement({ statements, hostNode, statementNode = h
   return statements;
 }
 
-// where a passthrough READ off a collapsed proxy run is based: the hops the collapse drops fall
-// away, and the deepest one pure can back carries the read - the root answering only where none of
-// them is (`globalThis.self.Array.other` reads `_self.Array.other`, `globalThis.window.Array.other`
-// reads off the root). an ALIAS root keeps its own identifier by the collapse's alias rule, which
-// its caller says with `landsDeep: false`
-function proxyPassthroughBase({ rootName, keys, adapter, resolveGlobalPolyfill, landsDeep = true }) {
-  let baseName = rootName;
-  let rest = keys;
-  while (rest.length && isPristineProxyGlobal(adapter, rest[0])) {
-    if (landsDeep && resolveGlobalPolyfill?.(rest[0])) [baseName] = rest;
-    rest = rest.slice(1);
-  }
-  return { baseName, keys: rest };
-}
-
 // the identifier a receiver IS, resolved to the pure binding that stands for it: a raw
 // `globalThis` / `Map` spelled into a dispatch reads a name the engine may not have, and the
 // resolution has already proved the identifier names that global
@@ -1279,62 +1264,29 @@ export function carriedInitPrefix(declarator, declJobs, ctx) {
   return observablePrefixElements(initializerEffectParts(decidedRunningOperand(declarator.init, ctx))?.prefix ?? [], ctx);
 }
 
-// the PROXY-NAV base a synth receiver reduces to: pristine hops fold away, the root identifier
-// carries the literal, and the keys that survive become the passthrough prefix. an ALIAS of a
-// proxy global roots the nav too (`const g = globalThis; g.self.Map`) - the passthrough resolves
-// through the canonical surface either way. a SEQUENCE holding the nav is transparent: the swap
-// replaces the receiver WHOLE, so an effect-free prefix dies with it and an effect-bearing one
-// re-runs ahead of the literal; only the OUTERMOST one may carry effects, a deeper prefix has no
-// slot in the render order. `?.` hops qualify like plain ones - the collapse anchors on
-// always-defined pure bindings, so the short-circuit is moot
-export function proxyNavSynthBase(receiver, { scope, adapter, path, resolveGlobalPolyfill }) {
-  if (receiver?.type !== 'MemberExpression' && receiver?.type !== 'SequenceExpression') return null;
-  let keys = [];
+// Can the synth replace the whole navigation? A direct swap can carry the first
+// sequence prefix. A logical left and deeper sequences have no slot for extra effects.
+export function isSynthProxyNav(receiver, { scope, adapter, path, allowLeadingEffects }) {
   let cur = receiver;
-  let seqPrefix = null;
-  for (;;) {
-    if (cur?.type === 'MemberExpression' && !cur.computed) {
-      keys.unshift(cur.property?.name);
+  let hasMember = false;
+  while (cur?.type === 'MemberExpression' || cur?.type === 'SequenceExpression') {
+    if (cur.type === 'MemberExpression') {
+      if (cur.computed || !cur.property?.name) return false;
+      hasMember = true;
       cur = unwrapRuntimeExpr(cur.object);
-      continue;
-    }
-    if (cur?.type === 'SequenceExpression'
-      && !(seqPrefix && cur.expressions.slice(0, -1).some(expr => mayHaveSideEffects(expr)))) {
-      seqPrefix ??= cur;
+    } else {
+      if (!allowLeadingEffects && cur.expressions.slice(0, -1).some(expr => mayHaveSideEffects(expr))) return false;
+      allowLeadingEffects = false;
       cur = unwrapRuntimeExpr(cur.expressions.at(-1));
-      continue;
     }
-    break;
   }
-  // an INLINE-resolvable CALL root names its proxy global through the shared resolver, and the
-  // literal replaces the whole receiver anyway - so the nav reads off that global's own pure
-  // (`(() => globalThis)().self.Array` -> `_globalThis.Array`, the call dropping with the rest)
+  if (!hasMember) return false;
   if (cur?.type === 'CallExpression' && !cur.optional) {
-    const called = resolveObjectName({ objectNode: cur, scope, adapter, path });
-    if (called && POSSIBLE_GLOBAL_OBJECTS.has(called) && isPristineProxyGlobal(adapter, called)) {
-      cur = { type: 'Identifier', name: called };
-    }
+    const name = resolveObjectName({ objectNode: cur, scope, adapter, path });
+    return POSSIBLE_GLOBAL_OBJECTS.has(name) && isPristineProxyGlobal(adapter, name);
   }
-  const proxyRoot = cur?.type === 'Identifier'
+  return cur?.type === 'Identifier'
     && (POSSIBLE_GLOBAL_OBJECTS.has(cur.name) || findProxyGlobal(receiver, { scope, adapter, path }) === cur);
-  if (!keys.length || !keys.every(Boolean) || !proxyRoot) return null;
-  // the dropped hops land where every other collapse lands - on the deepest one pure can back,
-  // the root answering only where none of them is (`globalThis.self.Array` reads off `_self`)
-  // ... except off an ALIAS root, which keeps its own identifier by the collapse's alias rule -
-  // the hops drop onto the binding the source named (`const g = globalThis; g.self.Object`)
-  const base = proxyPassthroughBase({
-    rootName: cur.name,
-    keys,
-    adapter,
-    resolveGlobalPolyfill,
-    landsDeep: POSSIBLE_GLOBAL_OBJECTS.has(cur.name),
-  });
-  keys = base.keys;
-  return {
-    baseIdent: base.baseName === cur.name ? cur : { type: 'Identifier', name: base.baseName },
-    passthroughPrefix: keys,
-    leadingEffects: seqPrefix?.expressions.slice(0, -1).some(expr => mayHaveSideEffects(expr)) ? seqPrefix : null,
-  };
 }
 
 // Allocate the loop-header refs selected by the shared evaluation decision.

@@ -1,7 +1,5 @@
-// a member WRITTEN through a stored environment probe (`(w = globalThis.window).self.k = v`) acts on
-// the stored value, exactly as its read twin reads it: the realm hops above the store drop onto it
-// and the write keeps the throw the source has where the value is absent. a store of the realm
-// itself keeps the hop's own ponyfill as the write base, and a `delete` lands the run's root
+// Writes through a stored window keep their self hops and assignment targets. Usage-global loads the
+// dependencies of the original expressions.
 let w, k = 'keyed';
 (w = globalThis.window).self.Set = function () {};
 (w = globalThis.window).self[k] = 1;

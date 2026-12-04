@@ -3,11 +3,28 @@
 // receiver unless explicitly overridden. A render never borrows the previous result.
 import { adapters, createChecker } from '../polyfill-provider/harness.mjs';
 import { createEstreeAdapter } from '../../packages/core-js-unplugin/internals/detect-usage.js';
+import { isSynthProxyNav } from '../../packages/core-js-unplugin/internals/destructure-helpers.js';
 import createDestructureDrains from '../../packages/core-js-unplugin/internals/destructure-drain.js';
 import { identifier, renderDestructurePrefix } from '../../packages/core-js-polyfill-provider/render.js';
 
 const { check, checkDeep, finish } = createChecker('unplugin-destructure-products');
 const parser = adapters.find(item => item.name === 'oxc');
+
+// A direct receiver can carry its first sequence effect. Inside a logical left or a
+// second sequence the same effect must stay on the original evaluation path.
+for (const [source, direct, logical] of [
+  ['globalThis.self.Array', true, true],
+  ['(effect(), globalThis).Array', true, false],
+  ['(0, (effect(), globalThis).self).Array', false, false],
+  ['globalThis[key]', false, false],
+  ['other.self', false, false],
+]) {
+  const program = parser.parseAndScope(`const r = ${ source };`);
+  const path = parser.pickPath(program, 'VariableDeclarator').get('init');
+  const ctx = { scope: path.scope, path, adapter: createEstreeAdapter({ method: 'usage-pure' }) };
+  check(`synth navigation/direct/${ source }`, isSynthProxyNav(path.node, { ...ctx, allowLeadingEffects: true }), direct);
+  check(`synth navigation/logical/${ source }`, isSynthProxyNav(path.node, { ...ctx, allowLeadingEffects: false }), logical);
+}
 
 for (const guarded of [false, true]) for (const literalRoute of [false, true]) {
   const label = `${ guarded ? 'default' : 'bare' }/${ literalRoute ? 'literal' : 'navigation' }`;

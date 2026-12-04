@@ -1,9 +1,5 @@
-// `await gen()` resolves to the Generator instance, NOT the body's `return [1,2,3]`
-// (that is the iterator-completion TReturn surfaced via `next()`'s `{done,value}`).
-// body-return resolution must bail on generators, else `await gen()` types as
-// `Array<number>` and dispatches the array `.at` polyfill on a Generator (no `.at`
-// at runtime). in usage-pure the unresolved Generator receiver bails to NO injection
-// (pure injects only when the receiver type is certain).
+// Awaiting a generator object yields that object. The array returned on iterator completion cannot type the
+// generator's own at read.
 function* gen() {
   yield 1;
   return [1, 2, 3];

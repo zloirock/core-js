@@ -1,4 +1,5 @@
 import _atMaybeArray from "@core-js/pure/actual/array/instance/at";
+// The outer class extends the global Array despite the namespace's local Array.
 namespace N {
   export const Array: any = null;
 }

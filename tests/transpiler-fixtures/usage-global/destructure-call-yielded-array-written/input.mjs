@@ -1,7 +1,6 @@
-// An array literal a call returns is a container of the binding that holds it: a slot write, a length
-// truncation or a handout through that binding replaces what the literal spelled, so the read off the
-// written slot stays native, while the untouched twin still extracts the static off the literal. the
-// handed-out container carries its constructor out whole, so it holds one no other row reads
+// Destructuring arrays returned by calls can read String or Math statics after a slot write, truncation or
+// handoff.
+// Usage-global loads their dependencies while retaining the patterns.
 const make = () => [String, 0];
 const written = make();
 written[0] = {};

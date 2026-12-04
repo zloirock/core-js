@@ -1,9 +1,7 @@
 import _globalThis from "@core-js/pure/actual/global-this";
 import _at from "@core-js/pure/actual/instance/at";
 var _ref, _ref2;
-// A CALL receiver under a computed key that RESOLVES to a method name while carrying an effect: the dispatch spells the whole span
-// itself - receiver memoized behind the guard, key effect migrated out - so the global channel's claim over the nav inside it has
-// nothing left to compose into.
+// The optional chain guards the list receiver. The computed key increments k before selecting at.
 _globalThis.claimBox = {
   list: ['ab', 'cd'],
   get: function () {

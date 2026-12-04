@@ -110,6 +110,20 @@ runBoth('wrapped navigation root', 'const result = realm.self;', (parser, progra
   check(`${ label }/navigation still admitted`, isPureNavReceiver(wrapped), true);
 });
 
+runBoth('navigation checks each member once', 'const result = realm.self.Array;', (parser, program, label) => {
+  const node = parser.pickPath(program, 'VariableDeclarator').node.init;
+  const reads = [];
+  const adapter = {
+    nativeRealmRead(member) {
+      reads.push(member);
+      return false;
+    },
+  };
+  checkDeep(`${ label }/keys`, navHopChain(node, { aliasCtx: { adapter } }).keys, ['self', 'Array']);
+  check(`${ label }/one query per member`, reads.length, 2);
+  check(`${ label }/outer to inner`, reads[0] === node && reads[1] === node.object, true);
+});
+
 for (const [expression, nav, keys, computed] of [
   ['realm.self', true, ['self'], false],
   ['realm["self"]', true, ['self'], true],

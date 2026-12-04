@@ -1,8 +1,5 @@
-// spreads compose, and only the container each spread lands in decides. an ARRAY spread iterates and
-// copies no property, so the object stays local however many array spreads wrap it; an OBJECT spread
-// copies its own properties out, and that verdict wins wherever it appears in the chain. the four
-// rows are the composition matrix. `at` and `includes` are the two methods carrying both an array and
-// a string variant, so the type-agnostic entry is visible as a different helper
+// Spreading held into an object exposes its receiver and keeps the instance lookup generic. An intervening
+// array spread only iterates held, preserving the narrow array lookup even inside an outer object spread.
 export function arrayInArray() {
   const held = { items: [1], read() { return this.items.at(0); } };
   return [held.read(), [...[...held]]];

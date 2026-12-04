@@ -1,6 +1,5 @@
 import _Map from "@core-js/pure/actual/map";
-// A constructor a value position STORES rather than hands out: a write puts it inside the receiver, and an argument landing in a
-// destructuring parameter of a callee spelled inline binds the slots the pattern names.
+// A member assignment stores Map for a later new expression. This slot uses the whole Map entry.
 const held = {
   k: Object
 };

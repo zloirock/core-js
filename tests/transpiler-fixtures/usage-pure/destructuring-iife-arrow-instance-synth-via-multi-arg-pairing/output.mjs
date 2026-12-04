@@ -1,5 +1,5 @@
 import _entriesMaybeArray from "@core-js/pure/actual/array/instance/entries";
-// the argument pairs by the PARAMETER's position; a rest sibling keeps the whole pattern native
+// The second formal pattern receives the second argument, an array. Its entries lookup must use that receiver.
 export const viaMultiArgPairing = ((first, _ref) => {
   let entries = _entriesMaybeArray(_ref);
   return entries;

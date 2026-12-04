@@ -387,11 +387,9 @@ export default function createDestructureDrains(ctx) {
           product,
         );
       }
-      // a literal-route receiver is single-read (the residual died): the dispatch may hold
-      // any expression; other receivers must be re-readable tokens - or a RESOLVED proxy nav,
-      // whose passthrough spelling is one the guard reads once
+      // The guard can reread a stable receiver or capture a resolved proxy navigation once.
       if (receiver?.type !== 'Identifier' && receiver?.type !== 'ThisExpression'
-        && !literalRoute && !proxyNav && !isSeFreeMemberReceiver(receiver)) return null;
+        && !proxyNav && !isSeFreeMemberReceiver(receiver)) return null;
       const ref = memoJoin ? mintRefName() : injector.generateDeclaredRef(metaPath);
       // the VALUE node is captured (a sentinel rename detaches it from the prop before the
       // drain), but `.right` reads LAZILY: the walker's later in-place rewrites replace the

@@ -1486,15 +1486,16 @@ function resolveIndirectBranchingReceiver({ node, seen = new Set(), ctx, binding
       // later hop reading a name declared in an OUTER scope must resolve it there, not against
       // the receiver-use scope (an inner shadow of that name would swallow the branching value)
       scope = aliasDeclScope(binding, scope);
-    } else if (realmYieldingCallView(cur, { scope, adapter, path })) {
+    } else {
       const call = realmYieldingCallView(cur, { scope, adapter, path });
+      if (!call) return null;
       const ret = inlineCallReturnExpression({ node: call, seen, ctx: { scope, adapter, path } });
       if (!ret) return null;
       cur = unwrapTransparentSeq(ret.node);
       // the inlined body lives at the callee's declaration site - later hops resolve there
       scope = ret.ctx.scope;
       seen = ret.seen;
-    } else return null;
+    }
     if (getFallbackBranchSlots(peelUnionReceiver(
       cur,
       adapter.isMutatedStaticSlot ?? adapter.isMutatedStatic,
@@ -6629,35 +6630,11 @@ function findShorthandKey(objectPattern, bindingName, scope, adapter) {
   });
 }
 
-// walks the outer-prop chain (Property / ObjectProperty -> ObjectPattern -> ...) up to
-// the destructure host (VariableDeclarator / AssignmentExpression-in-ExpressionStatement).
-// returns the constructor name for the inner prop's receiver across two complementary
-// shapes:
-//   - proxy-global descent: receiver is a known global (`globalThis`, `self`, ...) and
-//     every intermediate key is itself a proxy-global hop. constructor = deepest key
-//     (`{Array: {from}} = globalThis` -> 'Array')
-//   - static-object descent: receiver is a const-bound Identifier whose initializer is an
-//     ObjectExpression, and the keys path resolves to a leaf Identifier of a known
-//     constructor (`{a: {from}} = wrapper` where `wrapper = {a: Array}` -> 'Array')
-// path-API agnostic: works with both babel's NodePath (`.parentPath`, `.scope`, `.node`)
-// and estree-toolkit's. accepts both 'Property' (estree) and 'ObjectProperty' (babel)
-// outer-prop type names. AssignmentPattern host (function param default) is intentionally
-// excluded - inline-default would pick native first when present, contradicting
-// usage-pure's "polyfill always wins" contract
-// peel transparent destructure wrappers. the two transparent shapes - single-element ArrayPattern
-// and an inner AssignmentPattern default - each get their own arm above, so nothing else is
-// crossable and the tail is a plain break. tracks `arrayDepth` so multi-level ArrayPattern wrappers
-// (`[[{a}]] = [[receiver]]`) can step through nested ArrayExpression init
-// element-by-element. each ArrayPattern wrapper has exactly one inner element
-// (otherwise destructuring would re-bind to a different slot per pattern position),
-// so a depth counter is sufficient - no per-level index needed
+// Peel inner defaults and array patterns to their receiver-bearing host. Each array
+// index is recorded outermost first so the receiver walk follows the matching slots.
 function peelDestructureWrappers(pattern, throughReceiverBearingDefaults = false) {
   let prev = pattern.node;
   let parent = pattern.parentPath;
-  // element index at each ArrayPattern wrapper (outermost-first via unshift) so the init
-  // descent picks the matching slot. multi-element ArrayPatterns are see-through HERE (this is
-  // read-only receiver resolution, not the flatten emit that must preserve sibling bindings),
-  // so `[{Array:{from}}, other] = [globalThis, ...]` resolves `from` to globalThis.Array.from
   const indices = [];
   for (;;) {
     // a pattern a rewrite DETACHED has no parent node above it: the peel ends there
@@ -10924,6 +10901,9 @@ function innerDefaultReceiverName(outerProp, adapter, leafPattern = null, unionS
   return walkStaticReceiverChain({ receiverNode: init, walkPath, ...ctx, usageNode: outerProp.node, unionSink });
 }
 
+// Resolve the constructor read by a nested pattern. A realm pattern such as
+// { Array: { from } } reads Array off the global, while { a: { from } } can
+// reach the same constructor through a local object initialized with { a: Array }.
 // `innerDefault: false` asks the chain ALONE - does the outer receiver name the constructor without
 // the default's help, which is what makes the default dead. uncached: the cache holds the composed answer
 // `leafPattern`: the pattern the leaf reads off, where array wrappers stand between it and

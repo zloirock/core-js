@@ -1,12 +1,8 @@
 import _Array$of from "@core-js/pure/actual/array/of";
-// Nested claims settle before an enclosing extraction or synth copies their receiver.
+// A sequence in the parameter default runs its effect before selecting Array.of.
 const R = [];
 function sink(value) {
   R[R.length] = value;
-}
-function getA(fn) {
-  fn();
-  return Array;
 }
 function f({
   of

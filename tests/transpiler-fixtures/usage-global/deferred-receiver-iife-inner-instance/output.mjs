@@ -7,13 +7,6 @@ const R = [];
 function sink(value) {
   R[R.length] = value;
 }
-function useMemo(fn) {
-  return fn();
-}
-function call(fn) {
-  fn();
-  return [1, 2];
-}
 const {
   at
 } = (() => {

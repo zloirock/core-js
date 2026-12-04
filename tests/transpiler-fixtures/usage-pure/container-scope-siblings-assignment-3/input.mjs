@@ -1,6 +1,5 @@
-// A container declared in one LEXICAL scope and a same-named container written in a sibling scope are two bindings, and the census
-// keys its records by the declaring scope: the write taints its own binding only, so the other's slot still binds the static - for
-// a loop head (for-of, for-in, a for-init declarator), a block, a switch case and a catch parameter shadowing the name alike.
+// Both blocks share the var binding. Its first read sees Object before the later reassignment and member
+// write.
 const out = [];
 {
   var shared = { w: Object };

@@ -63,9 +63,6 @@ export default class ImportInjector extends ImportInjectorState {
   #t;
   #programPath;
   #resolveStyle;
-  // binding name -> babel Identifier node (flushed imports clone it to preserve range/loc).
-  // hint / source live on the base class via `#importInfoByName` + `existingPureImports`
-  #idByName = new Map();
   // flush runs multiple times (pre, programExit) - skip already-emitted.
   // `#emittedGlobals`: modules WE wrote out (subtract from `globalImports` in `#buildNodes`
   // to compute newGlobals)
@@ -696,19 +693,9 @@ export default class ImportInjector extends ImportInjectorState {
     }
   }
 
-  // base returns a string; babel consumers need an Identifier - cache one per name so
-  // repeated `addPureImport` calls return clones of the same source-shape Identifier.
-  // `t.identifier(name)` has `loc=null` so clones inherit null - the cache provides
-  // node-IDENTITY stability across clones (downstream node-equality and skippedNodes
-  // identity checks), NOT loc/range preservation
+  // Each use gets its own AST node for the binding name chosen by the shared injector.
   addPureImport(entry, hint) {
-    const name = super.addPureImport(entry, hint);
-    let id = this.#idByName.get(name);
-    if (!id) {
-      id = this.#t.identifier(name);
-      this.#idByName.set(name, id);
-    }
-    return this.#t.cloneNode(id);
+    return this.#t.identifier(super.addPureImport(entry, hint));
   }
 
   // Retarget an already-flushed own import without replacing its local name. Match surviving
@@ -734,17 +721,6 @@ export default class ImportInjector extends ImportInjectorState {
     this.#flushedPure.delete(source);
     if (present) this.#flushedPure.add(nextSource);
     return name;
-  }
-
-  // `options` carries the reassignment poison - swallowing it here silently registered a WRITTEN
-  // binding as the dedup target, and every later read of the entry resolved to the user's
-  // reassigned value instead of the polyfill
-  registerUserPureImport(entry, name, options) {
-    super.registerUserPureImport(entry, name, options);
-    // guard against dead writes: a repeat registration for the same name would otherwise
-    // overwrite `#idByName` with a fresh Identifier, breaking the node-IDENTITY contract
-    // that `addPureImport` relies on (clones share identity with the cached source node)
-    if (!this.#idByName.has(name)) this.#idByName.set(name, this.#t.identifier(name));
   }
 
   #resolvePath(subpath, pkg = null) {

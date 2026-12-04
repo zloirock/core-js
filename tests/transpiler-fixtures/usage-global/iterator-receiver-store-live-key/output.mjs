@@ -3,7 +3,7 @@ import "core-js/modules/es.array.join";
 import "core-js/modules/es.global-this";
 import "core-js/modules/es.string.at";
 import "core-js/modules/web.self";
-// Iterator keys preserve source guards, effects and receiver identity.
+// Optional window and self hops guard the computed box key before the at call.
 export function read(choice) {
   const effects = [];
   globalThis.box = [3, 4];

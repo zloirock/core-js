@@ -1,4 +1,3 @@
-// `var x = require('core-js/...')` is a runtime alias, not a static side-effect entry,
-// and must not be substituted by the entry-global rewrite.
+// A package name held in a variable keeps the require call intact.
 const pkg = 'core-js/actual/array/from';
 require(pkg);

@@ -1,8 +1,8 @@
 import _Array$from from "@core-js/pure/actual/array/from";
 import _JSON$stringify from "@core-js/pure/actual/json/stringify";
-// An unnamed static read may select any own static of its native global.
-// Global usage loads those statics and their dependencies; prototype methods need separate usage.
-// Member, destructured, inherited and parameter reads retain the same static obligation.
+// Object[name] reads an unknown static, and List.from calls the inherited Array.from with the subclass
+// receiver.
+// The static reads in format and serialize use their parameters, and Math is handed to another function.
 export const picked = Object[name](source);
 class List extends Array {}
 export const made = _Array$from.call(List, items);

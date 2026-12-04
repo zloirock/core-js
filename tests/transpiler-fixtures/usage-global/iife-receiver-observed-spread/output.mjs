@@ -12,7 +12,8 @@ import "core-js/modules/es.array.from";
 import "core-js/modules/es.array.of";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/web.dom-collections.iterator";
-// An observed supplied receiver keeps its identity; its static is extracted in the body.
+// A spread supplies Array to the destructured parameter. The callee reads from and observes the supplied
+// constructor through arguments[0]. Usage-global keeps the call intact.
 export const effects = [];
 export const r = (() => {
   return function ({

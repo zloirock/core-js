@@ -1,8 +1,5 @@
-// deep-namespace optional segment mid callee chain: `obj.api.deep?.assert(x)`. the optional
-// sits BEFORE the leaf method, so the whole call may be skipped when `obj.api.deep` is
-// nullish. the inner OptionalMemberExpression (babel) / ChainExpression (oxc) must be detected
-// even under N-1 non-optional MemberExpression links, so `.at(0)` / `.padStart(2)` fall back
-// to generic instance polyfills
+// An optional assertion call cannot prove that input became a string. The at read stays generic, while
+// padStart has only a string implementation.
 declare const obj: {
   api: {
     deep?: {

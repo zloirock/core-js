@@ -1,6 +1,5 @@
-// a diverging SELECTION element consumed by the sole binding reads once inside the
-// dispatch - instance and symbol claims are receiver-based, so the selected VALUE is
-// what they read, exactly the native semantics
+// An array element selects a call result or another receiver before the instance lookup. Each selected
+// expression is evaluated once.
 const [{ at }] = [c ? arr : other];
 const [{ [Symbol.iterator]: it }] = [c ? arr : other];
 export { at, it };

@@ -3,9 +3,8 @@ import _Object$defineProperty from "@core-js/pure/actual/object/define-property"
 import _Reflect$defineProperty from "@core-js/pure/actual/reflect/define-property";
 import _Reflect$deleteProperty from "@core-js/pure/actual/reflect/delete-property";
 import _Reflect$set from "@core-js/pure/actual/reflect/set";
-// a mutator called with fewer arguments than it takes is legal source that throws at runtime, and
-// the mutation pre-pass has to survive it: the key slot is simply EMPTY, which reads the same as a
-// key it cannot resolve. one row per mutator whose key slot the pre-pass reaches
+// Analyze a missing key argument on all four mutators. On an ordinary target, the defineProperty calls
+// throw for the missing descriptor. The Reflect delete and set operations use the key 'undefined'.
 _Object$defineProperty(target);
 _Reflect$defineProperty(target);
 _Reflect$deleteProperty(target);

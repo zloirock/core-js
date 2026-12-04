@@ -1,7 +1,5 @@
-// usage-pure counterpart of the conditional reassignment: pure would rewrite `P.allSettled(...)` to
-// a receiver-less `_Promise$allSettled(...)`, wrong on the branch where P was reassigned - so it
-// bails and only the bare `Promise` becomes `_Promise`. usage-global instead keeps the alias
-// resolvable (audit-var-alias-conditional-reassign-resolves-init): the inject-vs-bail bias differs.
+// The conditional write can replace Promise. At the call, an identity check selects the pure allSettled or the
+// replacement's own method.
 function f(c, other) {
   var P = Promise;
   if (c) {

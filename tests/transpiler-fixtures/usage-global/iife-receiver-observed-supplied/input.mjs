@@ -1,4 +1,5 @@
-// An observed supplied receiver keeps its identity; its static is extracted in the body.
+// The call supplies Array explicitly. The pattern reads from, and arguments[0] observes the same constructor.
+// Usage-global keeps the call intact.
 export const effects = [];
 export const r = (() => {
 return (function ({ from } = Object) {

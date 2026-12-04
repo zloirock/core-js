@@ -8,10 +8,7 @@ setup(() => {
     flat([1]);
   }
 });
-// a destructured static (`from`) whose receiver sits behind a side-effect prefix that holds a
-// catch clause binding an instance-method name: the catch-clause rewrite must be relocated into
-// the lifted prefix text, not left anchored where the static extraction overwrites the whole
-// declaration. both flavors emit the catch-bound instance polyfill; outputs differ only in
-// codegen - babel drops the now-dead `Array` tail, unplugin keeps it - see output-unplugin.mjs
+// The setup callback destructures flat in a catch clause. Preserve that nested lookup when extracting
+// Array.from after the sequence prefix.
 const from = _Array$from;
 from([1, 2, 3]);

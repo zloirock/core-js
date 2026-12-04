@@ -1,3 +1,4 @@
+// The outer makeArr returns an array. A same-named function inside the namespace returns a string.
 function makeArr() {
   return [1, 2, 3];
 }

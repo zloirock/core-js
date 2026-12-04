@@ -1,6 +1,5 @@
-// A guarded export keeps the source bindings public and capture temporaries private.
-// Earlier claims survive export separation; user getters retain their read order.
-// The Array getter proves the prototype family, so the instance claim needs no String polyfill.
+// The single exported pattern reads at, keys and other through getters after assigning its source to held.
+// Usage-global keeps their order.
 const log = [];
 const source = {
   get Array() { log.push('Array'); return Array; },

@@ -1,6 +1,5 @@
-// `var Array = require(...)` shadows global at top scope yet `Array.from` and `.prototype.at` calls
-// reference the local require value; static analysis bails on the rebinding, but instance/at
-// pollution still applies because the prototype call uses the global Array.prototype receiver
+// Local Array and Promise bindings shadow the globals. The at read on the local prototype still needs generic
+// instance-method coverage.
 var Array = require('./array');
 var Promise = require('./promise');
 

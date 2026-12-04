@@ -1,8 +1,8 @@
 import _fillMaybeArray from "@core-js/pure/actual/array/instance/fill";
 import _includes from "@core-js/pure/actual/instance/includes";
 var _ref;
-// an alias hands the same array to another binding - a mutator through the alias is
-// invisible to this walk, so the aliasing itself bails
+// Filling an alias writes strings into the original array. Its elements can no longer select the array-only
+// includes helper.
 const origin = [[1], [2]];
 const alias = origin;
 _fillMaybeArray(alias).call(alias, "x");

@@ -5,9 +5,8 @@ import _flatMaybeArray from "@core-js/pure/actual/array/instance/flat";
 import _includesMaybeArray from "@core-js/pure/actual/array/instance/includes";
 import _toSortedMaybeArray from "@core-js/pure/actual/array/instance/to-sorted";
 import _globalThis from "@core-js/pure/actual/global-this";
-// A literal slot memoized because its leaves navigate on into a built-in surface holds the namespace
-// itself: every leaf off that memo reads the surface through it, a later leaf as the first one. A
-// memo of the user's own object names no surface, and its leaves keep the source's own reads.
+// The nested namespace patterns share their captured receivers. The user's Model.prototype is an array,
+// so findLast and toSorted also select array helpers.
 const {
     slot: {
       prototype: _ref

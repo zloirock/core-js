@@ -1,6 +1,4 @@
-// nested typeof guards: outer `!== 'undefined'` narrows away nullish, inner
-// `=== 'string'` narrows further. dispatch at `input.at(0)` must use string-aware
-// polyfill, the outer guard alone wouldn't be specific enough
+// The outer guard excludes undefined. The nested typeof check narrows the receiver to a string before at.
 function take(input: unknown) {
   if (typeof input !== 'undefined') {
     if (typeof input === 'string') {

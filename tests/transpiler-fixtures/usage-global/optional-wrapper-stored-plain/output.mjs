@@ -1,6 +1,7 @@
 import "core-js/modules/es.global-this";
 import "core-js/modules/web.self";
-// A bare non-null assertion erases without ending the optional chain or moving its effects.
+// The assignment stores window and supplies the receiver of the optional self read without a TypeScript
+// wrapper.
 export function read(choice) {
   const effects = [];
   let held;

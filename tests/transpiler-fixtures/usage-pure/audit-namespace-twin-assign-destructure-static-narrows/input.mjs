@@ -1,3 +1,5 @@
+// The Array declared in the namespace leaves the outer destructuring assignment bound to the global
+// Array.from.
 namespace N {
   export const Array: any = null;
 }

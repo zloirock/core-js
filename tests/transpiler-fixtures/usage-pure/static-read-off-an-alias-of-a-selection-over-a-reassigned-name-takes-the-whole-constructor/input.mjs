@@ -1,7 +1,5 @@
-// a name some write reassigns is read through the identity guard its writes register, and so is a plain
-// alias of it; an alias of a selection of it with another value holds what no such guard names, so the read
-// stays as written and the constructor takes its whole entry - a written for-of head and a written binding,
-// selected by `??`, `||` or a ternary, one constructor per row. a plain alias keeps the guard
+// A constructor selected through a reassigned alias keeps its whole entry. The Object arm of maps.groupBy
+// gets an identity check, while from and withResolvers remain reads of the selected receiver.
 const iterated = [];
 for (let X of [Iterator, Array]) {
   if (iterated.length) X = null;

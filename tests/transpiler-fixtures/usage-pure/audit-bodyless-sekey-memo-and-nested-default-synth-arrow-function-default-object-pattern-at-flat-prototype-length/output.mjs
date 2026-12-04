@@ -1,7 +1,7 @@
 import _atMaybeArray from "@core-js/pure/actual/array/instance/at";
 import _flatMaybeArray from "@core-js/pure/actual/array/instance/flat";
-// A re-readable built-in surface serves several default slots; a sole slot over a call receiver
-// evaluates the call once inside the mirror. Supplied arguments keep their own properties.
+// The function defaults its receiver to Array.prototype and binds at and flat in its body. The caller observes
+// the returned pair's length.
 export const b2 = (() => {
   function f(_ref = Array.prototype) {
     let at = _atMaybeArray(_ref);

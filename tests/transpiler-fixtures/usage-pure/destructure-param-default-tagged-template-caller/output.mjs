@@ -1,6 +1,6 @@
 import _Array$of from "@core-js/pure/actual/array/of";
-// Claimed statics retain their polyfills beside object rest.
-// Rest keeps its source and exclusions; instance slots remain native.
+// A tag receives a template strings array, so its parameter default never runs. The ordinary call without an
+// argument takes its Array.of default.
 const tagged = function tag({
   from,
   ...rest

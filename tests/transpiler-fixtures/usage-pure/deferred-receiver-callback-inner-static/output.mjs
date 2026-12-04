@@ -8,10 +8,6 @@ function sink(value) {
 function useMemo(fn) {
   return fn();
 }
-function call(fn) {
-  fn();
-  return [1, 2];
-}
 const values = _values(useMemo(() => {
   const fromEntries = _Object$fromEntries;
   return fromEntries([['a', 1]]);

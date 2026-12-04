@@ -2114,14 +2114,9 @@ export default function createDestructureEmitter({
     return { parent, leftmost: prev };
   }
 
-  // `const { Array: { from } } = globalThis` -> `const from = _Array$from`.
-  // supports N-deep nesting (`const { NS: { Sub: { x } } } = globalThis`): walks up
-  // pattern/property pairs until we hit the declarator, then unwinds the cascade from
-  // innermost-empty-property-removed outward. AssignmentExpression form is NOT flattened
-  // (changing statement shape would lose the expression's return value); only VariableDeclaration.
-  // accepts `{ x }`, `{ x: alias }`, `{ x = default }`, `{ x: alias = default }` - user's
-  // default is dropped: the polyfill binding is always defined, so `= default` would be
-  // dead code; flatten guarantees polyfill wins even on buggy-but-present native
+  // Walk nested properties up to the declaration or assignment that supplies their receiver.
+  // A declaration such as const { Array: { from } } = globalThis binds the pure static directly.
+  // For an assignment, cascade only when its result is discarded, including an unused sequence element.
   function tryFlattenNestedProxyDestructure(prop) {
     const valueNode = propBindingIdentifier(prop.node.value);
     // a pattern-valued symbol prop has no binding identifier but the shared plan consumes it

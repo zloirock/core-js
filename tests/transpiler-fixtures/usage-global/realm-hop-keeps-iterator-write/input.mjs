@@ -1,3 +1,4 @@
-// A computed iterator claim keeps its member target and does not read native Symbol.
+// The nested pattern assigns the iterator member to box.iterator and retains its default. Usage-global loads
+// Symbol.iterator and its dependencies.
 export const box = {};
 ({ globalThis: { Array: { prototype: { [Symbol.iterator]: box.iterator = null } } } } = globalThis);

@@ -1,9 +1,8 @@
 import _Array$from from "@core-js/pure/actual/array/from";
 import _getIteratorMethod from "@core-js/pure/actual/get-iterator-method";
 import _at from "@core-js/pure/actual/instance/at";
-// a diverging SELECTION element consumed by the sole binding reads once inside the
-// dispatch - instance and symbol claims are receiver-based, so the selected VALUE is
-// what they read, exactly the native semantics
+// An array element selects a call result or another receiver before the instance lookup. Each selected
+// expression is evaluated once.
 const at = _at(c ? arr : other);
 const it = _getIteratorMethod(c ? arr : other);
 export { at, it };

@@ -877,7 +877,12 @@ await transformAsync('', {
         injector.registerUserPureImport('promise/constructor', 'Kept');
         check('promotePureImport/source import is not owned', injector.promotePureImport?.('promise/constructor', 'promise'), null);
         check('promotePureImport/source import remains narrow', injector.getBindingInfo('Kept').entry, 'promise/constructor');
-        check('promotePureImport/source dedup remains', injector.addPureImport('promise/constructor', 'Promise').name, 'Kept');
+        const firstUse = injector.addPureImport('promise/constructor', 'Promise');
+        firstUse.name = 'RenamedAtUse';
+        injector.registerUserPureImport('promise/constructor', 'Kept');
+        const nextUse = injector.addPureImport('promise/constructor', 'Promise');
+        check('promotePureImport/source dedup remains', nextUse.name, 'Kept');
+        check('addPureImport/each reference owns its AST node', firstUse !== nextUse, true);
         check('promotePureImport/source import not minted', injector.pureImports.size, 0);
       },
     },

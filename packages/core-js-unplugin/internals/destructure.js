@@ -198,7 +198,7 @@ import {
   captureSealedNavProbe,
   carryBindingKeyComments,
   propLocalName,
-  proxyNavSynthBase,
+  isSynthProxyNav,
   registerAssignmentExtractAlias,
   registerHopInstanceSynthSlot,
   registerInstanceSynthSlot,
@@ -518,47 +518,27 @@ export default function createAstDestructureEmitter({
     if (!isSynthSimpleObjectPattern(pattern)
       || !patternComputedKeysSynthSafe({ objectPatternNode: pattern, scope: metaPath.scope, adapter, path: metaPath })) return false;
     const receiver = findSynthSwapReceiver(hostParent, pattern, adapter, resolvePure);
-    let baseIdent = receiver;
     // the SE policy decides the channel BEFORE any direct route: an SE-bearing receiver
     // (a call, a rescue-carrying member / logical left) memoizes through the IIFE param -
     // the direct swap would re-run its setup on every unresolved re-read
     const sePolicy = receiver
       ? classifyCallBranchForSynth({ inner: receiver, ...nodeSite(receiver, metaPath), adapter })
       : { callBranch: false };
-    // a pure proxy-nav MEMBER receiver (`globalThis.self.Array`): the literal's passthrough
-    // reads through the kept root and the surviving nav keys - an ALIAS root resolves the
-    // same surface (`const g = globalThis; g.self.Map` reads `_Map` / `g.Object` per key)
-    let baseIsProxy = false;
-    const navBase = sePolicy.callBranch ? null
-      : proxyNavSynthBase(
-        receiver?.type === 'LogicalExpression' ? peelTransparentExpr(receiver.left) : receiver,
-        { ...nodeSite(receiver, metaPath), adapter, resolveGlobalPolyfill },
-      );
-    // a fallback LEFT takes the nav base only when it spells NO effect of its own: an
-    // SE-bearing one routes through the callBranch memo, which owns the re-emission order
-    if (navBase && !(receiver?.type === 'LogicalExpression' && navBase.leadingEffects)) {
-      ({ baseIdent } = navBase);
-      baseIsProxy = true;
-    } else if (!sePolicy.callBranch && receiver?.type === 'LogicalExpression') {
-      // a fallback-shaped receiver (`(SE, Array) || Set`) collapses LEFT: the literal replaces
-      // the whole logical, the left's sequence prefix re-runs ahead of it (its own claims stay
-      // live), the dropped branch dies whole - a left the build decides by the part of it that runs
-      let left = peelTransparentExpr(decidedRunningPart(receiver.left, { ...nodeSite(receiver, metaPath), adapter }));
-      if (left?.type === 'SequenceExpression') {
-        // The common activation harvests the live receiver's prefix after its claims land.
-        left = peelTransparentExpr(left.expressions.at(-1));
-      }
-      baseIdent = left;
-    }
-    // an SE-bearing / call-rooted receiver the direct swap cannot hold: the shared policy
-    // routes it through the function-IIFE memo channel - the receiver runs ONCE as the
-    // argument, unresolved keys read the memo param, resolved ones their polyfill
     const { callBranch } = sePolicy;
-    if (!callBranch && baseIdent?.type !== 'Identifier' && baseIdent?.type !== 'ThisExpression'
-      && !(baseIdent === receiver && receiver?.type === 'MemberExpression')
-      // ... save a collapsed fallback's LEFT the receiver canon admitted (`findSynthSwapReceiver`: a member or
-      // a quiet call), which the passthrough re-spells as the other leg's swap does (`passthroughBase`)
-      && receiver?.type !== 'LogicalExpression') return false;
+    const logical = receiver?.type === 'LogicalExpression';
+    const proxyNav = !callBranch && isSynthProxyNav(logical ? peelTransparentExpr(receiver.left) : receiver, {
+      ...nodeSite(receiver, metaPath),
+      adapter,
+      allowLeadingEffects: !logical,
+    });
+    if (!callBranch && !proxyNav && !logical && receiver?.type !== 'Identifier'
+      && receiver?.type !== 'ThisExpression' && receiver?.type !== 'MemberExpression') return false;
+    let fallbackBase;
+    if (!callBranch && !proxyNav && logical) {
+      // The activation preserves prefix effects. Its passthrough reads the live operand.
+      const left = peelTransparentExpr(decidedRunningPart(receiver.left, { ...nodeSite(receiver, metaPath), adapter }));
+      fallbackBase = left?.type === 'SequenceExpression' ? peelTransparentExpr(left.expressions.at(-1)) : left;
+    }
     const dedupKey = synthPropDedupKey(metaPath.node, { scope: metaPath.scope, path: metaPath, adapter });
     if (!dedupKey) return false;
     let pending = synthLedger.get(pattern);
@@ -576,8 +556,7 @@ export default function createAstDestructureEmitter({
       pending = {
         plan,
         receiver,
-        passthroughBase: !callBranch && !baseIsProxy && receiver.type === 'LogicalExpression'
-          && baseIdent.type !== 'Identifier' && baseIdent.type !== 'ThisExpression' ? baseIdent : null,
+        passthroughBase: fallbackBase && fallbackBase.type !== 'Identifier' && fallbackBase.type !== 'ThisExpression' ? fallbackBase : null,
         // the provider's own verdict on whether the receiver's READ has to run: the same
         // `classifyCallBranchForSynth` answer babel's swap consumes
         rescueSe: sePolicy.rescueSe ?? null,
@@ -618,17 +597,17 @@ export default function createAstDestructureEmitter({
       // live so the memo argument carries their in-place claims
       skippedNodes.add(receiver);
       if (memoArgPlan) markSkippedKeepingRescues(memoArgPlan.tail);
-    } else if (receiver.type === 'LogicalExpression') {
-      if (!synthGuard) markSubtreeSkipped(skippedNodes, receiver.right);
+    } else if (logical) {
+      markSubtreeSkipped(skippedNodes, receiver.right);
       // a NAV left dies whole with the swap - a tail-only skip would leave a dropped
       // sequence prefix's globals visible and leak a dead import
-      if (baseIsProxy) markSkippedKeepingRescues(receiver.left);
-      else skippedNodes.add(baseIdent);
+      if (proxyNav) markSkippedKeepingRescues(receiver.left);
+      else skippedNodes.add(fallbackBase);
     } else if (receiver.type === 'MemberExpression') {
       // a member the mirror passes through WHOLE keeps its inner claims live: the drain clones it
       // once they have landed (`[Iterator][0]` -> `[_Iterator][0].name`), only its top node survives
-      if (baseIdent === receiver) skippedNodes.add(receiver);
-      else markSkippedKeepingRescues(receiver);
+      if (proxyNav) markSkippedKeepingRescues(receiver);
+      else skippedNodes.add(receiver);
     } else skippedNodes.add(receiver);
     pending.slots.set(dedupKey, injectPureImport(entry, hintName));
     return true;
@@ -3247,8 +3226,6 @@ export default function createAstDestructureEmitter({
     // into its slot as sequence elements - standing down in either left the leg native where the
     // other one extracts
     // ... a DEFAULTED leaf rides along: its guard is the value render's (the flat twin's spelling)
-    const plainOrDefaultedLeaf = prop.value.type === 'Identifier' || memberStaticSlot
-      || (prop.value.type === 'AssignmentPattern' && prop.value.left?.type === 'Identifier');
     // ... but NEVER where the claim reads an INNER DEFAULT's arm rather than this host's own right
     // side: that pattern runs only when its slot is absent, and the arm it then reads may be the
     // USER's object - so consuming the destructure answers the ponyfill unconditionally, drops the
@@ -3259,7 +3236,7 @@ export default function createAstDestructureEmitter({
     const innerDefaultArm = levelRhs !== rhs && !chainThroughNamedDefaults(chain)
       && !nearestInnerDefaultDead(metaPath.parentPath, adapter);
     const staticInMultiConsume = !pureNavRhs && !bodylessSeqPrefix && (!sentinel || restSentinelOnly) && !innerDefaultArm
-      && residualSurvives && plainOrDefaultedLeaf && kind !== 'instance';
+      && residualSurvives && flatAssignLeaf && kind !== 'instance';
     // a nested receiver-less claim over a GUARDED nav receiver consumes the destructure whole, whatever
     // its depth: the read the consume discards re-emits as the extraction's own probe prefix, and the
     // live branch is a pure binding the value reads directly (`v = ((null == _g.window ? void 0 :
@@ -3273,11 +3250,6 @@ export default function createAstDestructureEmitter({
     // twin - without it an effectful receiver had no sentinel route at all
     const sentinelKeptRhs = !pureNavRhs && !bodylessSeqPrefix && sentinel && kind !== 'instance'
       && prop.value.type === 'Identifier' && chain.length === 0;
-    // ... so a live `?.` in that receiver is no obstacle either: the walk renders the nav as its
-    // guard in place
-    const sentinelGuardedRhs = !pureNavRhs && sentinel && chain.length === 0 && kind !== 'instance'
-      && prop.value.type === 'Identifier'
-      && !!initProbePlan;
     // a BARE proxy-global receiver names the polyfilled surface as surely as a nav off one does.
     // the SYMBOL leaf keeps its own route: its KEY is a claim of its own, and consuming the
     // destructure would drop that key's polyfill with the pattern
@@ -3306,8 +3278,7 @@ export default function createAstDestructureEmitter({
     if ((!pureNavRhs && !soleConsume && !multiInstanceConsume
       && !typedHopConsume
       && !staticInMultiConsume
-      && !bodylessSeqPrefix && !guardedPureRhs && !sentinelGuardedRhs
-      && !sentinelKeptRhs)
+      && !bodylessSeqPrefix && !guardedPureRhs && !sentinelKeptRhs)
       || (chain.length > 0 && prop.value.type === 'AssignmentPattern'
         // ... the arm is about the INSTANCE dispatch, which may answer undefined: the VALUE renders
         // the guard that keeps the source's default, so what is left to refuse is a receiver whose

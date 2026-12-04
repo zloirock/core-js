@@ -19,7 +19,7 @@ const getArr = () => Array;
 'from' in getArr();
 const arr2 = Array.from(src2);
 
-// (3) call-expression init: const m2 = (() => Map)(); then 'fromAsync' in m2 walks m2's binding
+// (3) call-expression init: const m2 = (() => Array)(); then 'fromAsync' in m2 walks m2's binding
 const m2 = (() => Array)();
 'fromAsync' in m2;
 const xs2 = Array.fromAsync(src3);
