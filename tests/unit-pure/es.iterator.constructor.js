@@ -2,6 +2,7 @@ import { createIterator, nativeSubclass } from '../helpers/helpers.js';
 
 import Symbol from 'core-js-pure/es/symbol';
 import Iterator from 'core-js-pure/es/iterator';
+import getPrototypeOf from 'core-js-pure/es/object/get-prototype-of';
 
 QUnit.test('Iterator', assert => {
   assert.isFunction(Iterator);
@@ -27,4 +28,7 @@ QUnit.test('Iterator#constructor', assert => {
 
 QUnit.test('Iterator#@@toStringTag', assert => {
   assert.same(Iterator.prototype[Symbol.toStringTag], 'Iterator', 'Iterator::@@toStringTag is `Iterator`');
+  const helper = Iterator.from(createIterator([])).drop(1);
+  assert.same(helper[Symbol.toStringTag], 'Iterator Helper', 'tag of helpers');
+  assert.nonWritable(getPrototypeOf(helper), Symbol.toStringTag);
 });

@@ -47,4 +47,7 @@ QUnit.test('Iterator#@@toStringTag', assert => {
   assert.same(String(Iterator.from({
     next: () => ({ done: Math.random() > 0.9, value: Math.random() * 10 | 0 }),
   })), '[object Iterator]', 'correct stringification');
+  const helper = [].values().drop(1);
+  assert.same(helper[Symbol.toStringTag], 'Iterator Helper', 'tag of helpers');
+  assert.nonWritable(getPrototypeOf(helper), Symbol.toStringTag);
 });

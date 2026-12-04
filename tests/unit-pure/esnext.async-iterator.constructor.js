@@ -1,6 +1,7 @@
 import { nativeSubclass } from '../helpers/helpers.js';
 
 import Symbol from 'core-js-pure/es/symbol';
+import getPrototypeOf from 'core-js-pure/es/object/get-prototype-of';
 
 import AsyncIterator from 'core-js-pure/actual/async-iterator';
 
@@ -28,4 +29,7 @@ QUnit.test('AsyncIterator#constructor', assert => {
 
 QUnit.test('AsyncIterator#@@toStringTag', assert => {
   assert.same(AsyncIterator.prototype[Symbol.toStringTag], 'Async Iterator', 'AsyncIterator::@@toStringTag is `Async Iterator`');
+  const helper = AsyncIterator.from([]).drop(1);
+  assert.same(helper[Symbol.toStringTag], 'Async Iterator Helper', 'tag of helpers');
+  assert.nonWritable(getPrototypeOf(helper), Symbol.toStringTag);
 });
