@@ -21,6 +21,8 @@ const BABEL_EXTENSIONS = ['.js', '.mjs', '.cjs', '.ts', '.mts', '.cts'];
 export function makeBabelPlugin(coreJs = null) {
   const provider = coreJs ? [[COREJS, coreJs]] : [];
   return babel({
+    // `bundled` moves the helpers into a module the bundler creates, which no provider transforms,
+    // so the polyfills they need leave the bundle while every gate stays green
     babelHelpers: 'inline',
     extensions: BABEL_EXTENSIONS,
     filter: id => !isCoreJsModule(id) && shouldTransform(id),

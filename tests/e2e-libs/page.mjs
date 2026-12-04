@@ -1,6 +1,6 @@
 // The artifact page of a cell, its frame for the browser leg, and the per-cell data both read. The
-// programs are hand-written ES5 under `harness/` - real files, so eslint reads them - and the two
-// rules that bind them are in `AGENTS.md`, next to what puts them under eslint at all.
+// programs are hand-written ES5 under `harness/` - real files, so eslint reads them - and the
+// rules that bind them are in `AGENTS.md`.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { RUN_TIMEOUT_MS } from './cells.mjs';
