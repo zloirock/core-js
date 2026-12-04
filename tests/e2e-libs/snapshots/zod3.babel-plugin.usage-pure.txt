@@ -8,7 +8,6 @@
 @core-js/pure/full/array/instance/push
 @core-js/pure/full/array/instance/reverse
 @core-js/pure/full/array/instance/slice
-@core-js/pure/full/array/instance/sort
 @core-js/pure/full/atob
 @core-js/pure/full/error
 @core-js/pure/full/function/instance/name

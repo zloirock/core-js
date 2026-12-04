@@ -15,7 +15,6 @@ core-js/modules/es.array.find-index
 core-js/modules/es.array.find-last
 core-js/modules/es.array.find-last-index
 core-js/modules/es.array.flat-map
-core-js/modules/es.array.from
 core-js/modules/es.array.includes
 core-js/modules/es.array.index-of
 core-js/modules/es.array.iterator

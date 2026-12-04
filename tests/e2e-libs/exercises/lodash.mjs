@@ -49,7 +49,7 @@ export function run() {
     copy.m.get('k') !== source.m.get('k'),
     copy.s.has(2),
     copy.d.getTime(),
-    copy.t instanceof Uint8Array && copy.t.buffer !== source.t.buffer ? Array.from(copy.t) : null,
+    copy.t instanceof Uint8Array && copy.t.buffer !== source.t.buffer && copy.t.length === 2 ? [copy.t[0], copy.t[1]] : null,
     copy[key],
     isEqual(copy, source),
   ], [{ n: [1] }, true, true, 0, [3, 4], 5, true]);

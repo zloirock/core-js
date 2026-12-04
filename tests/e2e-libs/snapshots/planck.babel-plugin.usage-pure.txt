@@ -8,7 +8,6 @@
 @core-js/pure/full/get-iterator-method
 @core-js/pure/full/json/stringify
 @core-js/pure/full/number/instance/clamp
-@core-js/pure/full/number/instance/to-fixed
 @core-js/pure/full/number/is-finite
 @core-js/pure/full/object/create
 @core-js/pure/full/object/define-properties
