@@ -78,7 +78,7 @@ cleanup() {
         [ "$(readlink "$LOCK_FILE")" = "$$" ] && rm -f "$LOCK_FILE"
         # the last: a cancelled job closes the output without a signal (ssh runs this without a terminal), and an `echo`
         # into it kills the runner
-        echo "Cleaning up from $$"
+        echo "Cleaning up from $$$REPLACED"
     fi
 }
 
@@ -93,5 +93,10 @@ echo "$NODE_PID" > "$PID_FILE"
 
 wait $NODE_PID
 EXIT_CODE=$?
+# a newer build of the same target ends this one by SIGTERM, it is not a failure
+if [ "$EXIT_CODE" -eq 143 ]; then
+    EXIT_CODE=0
+    REPLACED=", replaced by a newer build"
+fi
 
 exit $EXIT_CODE
