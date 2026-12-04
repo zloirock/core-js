@@ -16,8 +16,7 @@
     var element = document.getElementById(BANNER);
     if (!element) return;
     element.className = state;
-    if ('textContent' in element) element.textContent = text;
-    else element.innerText = text;
+    element.textContent = text;
   }
 
   // guarded like the banner above, and for the same reason
@@ -26,7 +25,6 @@
     return table && table.getElementsByTagName('tbody')[0];
   }
 
-  // IE5-IE9 treat tbody.innerHTML as read-only and throw on assignment.
   function clearChildren(element) {
     while (element.firstChild) element.removeChild(element.firstChild);
   }
@@ -40,8 +38,7 @@
     var row = document.createElement('tr');
     var cell = document.createElement('td');
     cell.colSpan = 2;
-    if ('textContent' in cell) cell.textContent = text;
-    else cell.innerText = text;
+    cell.textContent = text;
     row.appendChild(cell);
     tbody.appendChild(row);
   }
@@ -86,13 +83,6 @@
     settled = true;
     paint(FAIL, 'ERROR - ' + window.e2eReason(err));
     tableSays('The browser exercise ended with an error.');
-  }
-
-  var mode = window.e2eCompatibilityMode();
-  if (mode !== undefined) {
-    paint(FAIL, 'IE compatibility mode - documentMode=' + mode);
-    tableSays('Browser results unavailable in IE compatibility mode.');
-    return;
   }
 
   window.e2eSetTimeout(function () {
