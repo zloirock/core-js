@@ -21,6 +21,7 @@
 @core-js/pure/full/get-iterator-method
 @core-js/pure/full/global-this
 @core-js/pure/full/instance/entries
+@core-js/pure/full/instance/for-each
 @core-js/pure/full/instance/includes
 @core-js/pure/full/instance/keys
 @core-js/pure/full/instance/values
@@ -50,7 +51,6 @@
 @core-js/pure/full/string/from-code-point
 @core-js/pure/full/string/instance/code-point-at
 @core-js/pure/full/string/instance/ends-with
-@core-js/pure/full/string/instance/match-all
 @core-js/pure/full/string/instance/pad-start
 @core-js/pure/full/string/instance/starts-with
 @core-js/pure/full/symbol/async-iterator

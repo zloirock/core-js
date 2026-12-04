@@ -34,7 +34,6 @@
 @core-js/pure/full/reflect/construct
 @core-js/pure/full/reflect/get
 @core-js/pure/full/set
-@core-js/pure/full/set/constructor
 @core-js/pure/full/string/instance/trim
 @core-js/pure/full/symbol/constructor
 @core-js/pure/full/symbol/iterator

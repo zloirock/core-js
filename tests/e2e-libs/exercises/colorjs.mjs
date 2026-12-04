@@ -39,13 +39,11 @@
 // that does is one whose `String.prototype.match` calls the ORIGINAL `exec` rather than the
 // object's own, as ES5 does.
 //
-// This exercise is also what surfaced the bundler problem `bundle.mjs` works around:
-// `ColorSpace.get('srgb')` walks `isInstance` in `src/util.js`, which hands a STRING to
+// `ColorSpace.get('srgb')` walks `isInstance` in `src/util.js`, which hands a string to
 // `Object.getPrototypeOf` 48 times per run, and IE11's own one throws on a primitive. core-js
-// polyfills exactly that, but rollup was emptying the detection that forces the polyfill, so every
-// cell here died on the real engine while every local tier stayed green. The `keep-core-js-detections`
-// plugin holds those bodies now (the rule beside it in AGENTS.md says why); if it is ever dropped
-// before the bundler is fixed, this is the library that notices first.
+// polyfills exactly that, so these cells are the first to die on the real engine when a bundler
+// empties the detection that forces the polyfill - rollup before 4.64 did (rollup/rollup#6538),
+// while every local tier stayed green.
 //
 // Nothing here reads a coordinate through a space ACCESSOR (`color.oklch.l`). Those are served by a
 // `Proxy` behind a `typeof Proxy === 'undefined'` guard, so IE11 takes the library's fallback and
