@@ -21,7 +21,8 @@ var $SeededRandomGenerator = createIteratorConstructor(function SeededRandomGene
 }, SEEDED_RANDOM, function next() {
   var state = getInternalState(this);
   var seed = state.seed = (state.seed * 1103515245 + 12345) % 2147483647;
-  return createIterResultObject((seed & 1073741823) / 1073741823, false);
+  // the remainder turns a result of 1 into 0, results should be less than 1
+  return createIterResultObject((seed & 1073741823) % 1073741823 / 1073741823, false);
 });
 
 // `Math.seededPRNG` method

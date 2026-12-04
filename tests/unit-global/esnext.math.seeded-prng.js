@@ -22,6 +22,8 @@ QUnit.test('Math.seededPRNG', assert => {
     assert.deepEqual(gen.next(), { value: 0.7379838030207752, done: false });
   }
 
+  assert.same(seededPRNG({ seed: 0.9730082868044111 }).next().value, 0, 'results are less than 1');
+
   assert.throws(() => seededPRNG(), TypeError);
   assert.throws(() => seededPRNG(5), TypeError);
   assert.throws(() => seededPRNG({ seed: null }), TypeError);
