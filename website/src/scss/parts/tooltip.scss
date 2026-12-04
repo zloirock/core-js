@@ -12,8 +12,10 @@
   padding: 4px 8px;
   border-radius: 4px;
   opacity: 0;
+  // transparency alone would leave the old text to screen readers
+  visibility: hidden;
   pointer-events: none;
-  transition: opacity 0.3s ease;
+  transition: opacity 0.3s ease, visibility 0.3s;
   @include themify($themes) {
     background: themed('font-color');
     color: themed('background-highlight');
@@ -21,6 +23,7 @@
 
   &[data-show] {
     opacity: 1;
+    visibility: visible;
     pointer-events: auto;
   }
 

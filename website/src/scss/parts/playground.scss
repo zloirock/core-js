@@ -114,7 +114,7 @@
     font-family: monospace;
     font-size: 0.85rem;
     line-height: 1.375rem;
-    white-space: pre;
+    white-space: pre-wrap;
     word-wrap: break-word;
 
     scrollbar-width: thin;
@@ -129,6 +129,7 @@
       margin-top: 0;
       overflow: auto;
       height: 30rem;
+      white-space: pre;
     }
 
     .console {

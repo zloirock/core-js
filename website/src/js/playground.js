@@ -80,7 +80,8 @@ function init() {
       if (!output.parentNode) return;
       const line = document.createElement('div');
       line.className = `console ${ type }`;
-      line.textContent = serializeLog(text);
+      // the color alone does not tell the level of a message
+      line.textContent = `${ type === 'log' ? '' : `${ type }: ` }${ serializeLog(text) }`;
       output.appendChild(line);
     }
 
@@ -110,7 +111,7 @@ function init() {
       const executeCode = new Function('console', code);
       executeCode(console);
     } catch (error) {
-      writeResult(`Error: ${ error.message }`, 'error');
+      writeResult(error, 'error');
     }
   }
 
