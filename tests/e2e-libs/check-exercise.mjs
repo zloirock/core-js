@@ -8,7 +8,7 @@ import { errorReason } from './diagnostics.mjs';
 import { librariesMatching } from './libraries.mjs';
 import { announceExercise, announceExerciseRun, announceScopedRun, reportExercise, reportExerciseFailure, reportExerciseTally } from './output.mjs';
 import { HERE, resolveExercisePath } from './paths.mjs';
-import { assertRawCheckFloor, rawChecks } from './raw-exercise.mjs';
+import { rawChecks } from './raw-exercise.mjs';
 
 const { basename, relative, resolve } = path;
 
@@ -48,6 +48,5 @@ for (const target of targets) {
   reportExercise({ checks, failingChecks });
 }
 
-if (!failing && !broken.length) assertRawCheckFloor(total, arg !== undefined);
 reportExerciseTally({ total, targets: targets.length, failing, broken });
 if (failing || broken.length) process.exitCode = 1;

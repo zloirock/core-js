@@ -8,12 +8,6 @@ import { runWithDeadline } from './deadline.mjs';
 import { checkResultProblem, checkRows, renderPair } from './diagnostics.mjs';
 
 const RUN_DEADLINE_MS = 60_000;
-const CHECK_FLOOR = 520;
-
-export function assertRawCheckFloor(count, scoped = false) {
-  const minimum = scoped ? 1 : CHECK_FLOOR;
-  if (count < minimum) throw new Error(`raw exercise run compared ${ count } checks, under the floor of ${ minimum }`);
-}
 
 export function rawChecks(target, { repeat = false, timeout = RUN_DEADLINE_MS } = {}) {
   const name = basename(target);

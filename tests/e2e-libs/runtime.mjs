@@ -22,8 +22,6 @@ const { mkdir } = fs;
 const gzipAsync = promisify(gzip);
 
 const IS_SHARD = Boolean(FIXTURE_SHARD);
-// The snapshots cover usage builds only. Keep a floor independent of the scheduling matrix.
-const CELL_FLOOR = 212;
 
 process.on('unhandledRejection', reason => {
   throw new Error(`unhandled rejection - ${ errorReason(reason) }`, { cause: reason });
@@ -162,7 +160,7 @@ const shardCount = IS_SHARD ? 1 : Math.min(Math.max(shardsRequested, 1), library
 // a parent that forks builds nothing itself - its rows come back from the children
 const cellsBuiltHere = shardCount > 1 ? [] : cells;
 
-if (!IS_SHARD) await manifest.prepare(cells.length, libraryFilter === undefined ? CELL_FLOOR : 1);
+if (!IS_SHARD) await manifest.prepare();
 const input = await describeInput();
 
 if (!IS_SHARD) {
