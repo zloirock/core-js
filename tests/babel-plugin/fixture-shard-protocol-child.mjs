@@ -32,8 +32,8 @@ if (process.env.SHARD_PROTOCOL_ORDER) {
 
 if (process.env.SHARD_PROTOCOL_HELD_PIPE) {
   if (index === '0') {
-    // Launch the pipe holder through a short-lived helper so the holder keeps stdout open
-    // without remaining a direct child of shard 0 when Windows cleanup walks shard 0's tree.
+    // Launch the pipe holder through a short-lived helper, so the holder keeps stdout open
+    // without remaining a direct child of shard 0.
     const marker = process.env.SHARD_PROTOCOL_HELD_PIPE;
     const writerScript = [
       'import { existsSync } from "node:fs";',
@@ -84,7 +84,7 @@ if (process.env.SHARD_PROTOCOL_FAIL_FAST) {
   }
   if (index !== '0') await flushStdout();
   if (exercise && index === '0') {
-    // The shard exits while the supervised exercise is still running.
+    // The shard exits while its exercise is still running.
     runWithDeadline(pathToFileURL(exercise).href, 'hold', [marker, process.env.SHARD_PROTOCOL_DESCENDANT], {
       ms: 45_000,
       what: 'fixture exercise',
@@ -100,7 +100,6 @@ if (process.env.SHARD_PROTOCOL_FAIL_FAST) {
       'const timer = setTimeout(() => { process.stdout.write("descendant finished"); socket.destroy(); }, 120000);',
       'socket.on("close", () => clearTimeout(timer));',
     ].join('\n'), marker, process.env.SHARD_PROTOCOL_DESCENDANT], {
-      detached: index === '0' && process.platform === 'win32',
       stdio: index === '0' ? 'ignore' : ['ignore', 'inherit', 'inherit'],
       windowsHide: true,
     }).unref();
@@ -121,7 +120,7 @@ if (process.env.SHARD_PROTOCOL_FAIL_FAST) {
         emitShardSummary({ passed: 1 });
         await received;
       }
-      // An abrupt shard exit must still let the supervisor reap its blocked exercise.
+      // An abrupt shard exit leaves its blocked exercise to the cancellation of its group.
       // eslint-disable-next-line node/no-process-exit -- simulate the shard exiting mid-exercise
       if (exercise) process.exit(2);
       process.exitCode = 2;
