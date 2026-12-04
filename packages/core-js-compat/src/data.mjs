@@ -2197,8 +2197,7 @@ export const data = {
     hermes: '0.13',
     ladybird: '2026.47.7',
     'react-native': '0.71',
-    // rhino 1.8.0 tests shows as not supported
-    // rhino: '1.7.15',
+    rhino: '1.7.15',
     safari: '15.4',
   },
   'es.string.code-point-at': {

@@ -373,6 +373,7 @@
       - 10.9 for array iterators (`es.array.iterator`)
     - Corrected Rhino compat data
       - 1.7.13 and later for `Error.prototype.toString`, `ArrayBuffer.isView` and `%TypedArray%.prototype.subarray`
+      - 1.7.15 and later for `String.prototype.at`
       - [1.8.0](https://github.com/mozilla/rhino/commit/db117290720838a54126f6a27da117097f539353) and later for `%TypedArray%.prototype.{ copyWithin, every, filter, find, findIndex, forEach, includes, indexOf, join, lastIndexOf, map, reduce, reduceRight, reverse, some, sort, toLocaleString }`
       - [1.9.0](https://github.com/mozilla/rhino/pull/1980) and later for `Promise.withResolvers`
       - Marked `Array.fromAsync` and `%TypedArray%.prototype.with` as unsupported

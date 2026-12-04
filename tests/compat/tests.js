@@ -184,8 +184,8 @@ var URL_AND_URL_SEARCH_PARAMS_SUPPORT_LEGACY = function () {
     && searchParams[Symbol.iterator]
     && new URL('https://a@b').username === 'a'
     && new URLSearchParams(new URLSearchParams('a=b')).get('a') === 'b'
-    && new URL('https://тест').host === 'xn--e1aybc'
-    && new URL('https://a#б').hash === '#%D0%B1'
+    && new URL('https://\u0442\u0435\u0441\u0442').host === 'xn--e1aybc'
+    && new URL('https://a#\u0431').hash === '#%D0%B1'
     && result === 'a1c3'
     // throws in Safari 14.0-: https://bugs.webkit.org/show_bug.cgi?id=215734
     && new URL('https://x', undefined).host === 'x';
@@ -1806,7 +1806,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     createSetMethodTestShouldGetKeysBeforeCloning('union')
   ],
   'es.string.at-alternative': function () {
-    return '𠮷'.at(-2) === '\uD842';
+    return '\uD842\uDFB7'.at(-2) === '\uD842';
   },
   'es.string.code-point-at': function () {
     return String.prototype.codePointAt;
