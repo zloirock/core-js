@@ -36,4 +36,12 @@ QUnit.test('Iterator#every', assert => {
   const closable = createIterator([1], { return() { this.closed = true; } });
   assert.throws(() => every.call(closable, () => { throw 42; }), error => error === 42, 'callback error propagates');
   assert.true(closable.closed, 'every closes iterator on callback error');
+  const stopped = createIterator([1, 2], {
+    return() {
+      this.closed = true;
+      return {};
+    },
+  });
+  assert.false(every.call(stopped, value => value !== 1), 'early exit');
+  assert.true(stopped.closed, 'every closes iterator on early exit');
 });

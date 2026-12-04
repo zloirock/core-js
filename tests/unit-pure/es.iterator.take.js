@@ -25,11 +25,19 @@ QUnit.test('Iterator#take', assert => {
   assert.throws(() => take.call({}, 1).next(), TypeError);
   assert.throws(() => take.call([], 1).next(), TypeError);
   assert.throws(() => take.call(createIterator([1, 2, 3]), -1), RangeError, 'negative');
-  const it = createIterator([1], { return() { this.closed = true; } });
-  assert.throws(() => take.call(it, NaN), RangeError, 'NaN');
-  assert.throws(() => take.call(it, -Infinity), RangeError, '-Infinity');
-  assert.throws(() => take.call(it, 0x20000000000000), RangeError, 'unsafe integer');
-  assert.true(it.closed, 'take closes iterator on validation error');
+  for (const limit of [NaN, -1, -Infinity, 0x20000000000000]) {
+    const it = createIterator([1], { return() { this.closed = true; } });
+    assert.throws(() => take.call(it, limit), RangeError, `${ limit }`);
+    assert.true(it.closed, `take closes iterator on ${ limit }`);
+  }
+  const limited = createIterator([1, 2, 3], {
+    return() {
+      this.closed = true;
+      return {};
+    },
+  });
+  assert.arrayEqual(take.call(limited, 2).toArray(), [1, 2], 'limited');
+  assert.true(limited.closed, 'take closes iterator when the limit is reached');
   // https://issues.chromium.org/issues/336839115
   const invalid = take.call({ next: null }, 1);
   assert.throws(() => invalid.next(), TypeError, '`next` is validated lazily');

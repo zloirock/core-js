@@ -54,13 +54,11 @@ QUnit.test('Iterator#includes', assert => {
   assert.true(it1.closed, 'iterator closes on match');
 
   // iterator closing on skippedElements validation error
-  const it2 = createIterator([1, 2, 3], { return() { this.closed = true; } });
-  assert.throws(() => includes.call(it2, 1, -1), RangeError, 'negative skippedElements');
-  assert.true(it2.closed, 'iterator closes on negative skippedElements');
-
-  const it3 = createIterator([1, 2, 3], { return() { this.closed = true; } });
-  assert.throws(() => includes.call(it3, 1, 1.5), TypeError, 'non-integer skippedElements');
-  assert.true(it3.closed, 'iterator closes on non-integer skippedElements');
+  for (const [skippedElements, ExpectedError] of [[-1, RangeError], [-Infinity, RangeError], [0x20000000000000, RangeError], [1.5, TypeError]]) {
+    const it = createIterator([1, 2, 3], { return() { this.closed = true; } });
+    assert.throws(() => includes.call(it, 1, skippedElements), ExpectedError, `skippedElements ${ skippedElements }`);
+    assert.true(it.closed, `iterator closes on skippedElements ${ skippedElements }`);
+  }
 
   if (STRICT) {
     assert.throws(() => includes.call(undefined, 1), TypeError, 'non-object this #1');

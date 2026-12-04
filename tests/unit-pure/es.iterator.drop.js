@@ -25,11 +25,11 @@ QUnit.test('Iterator#drop', assert => {
   assert.throws(() => drop.call({}, 1).next(), TypeError);
   assert.throws(() => drop.call([], 1).next(), TypeError);
   assert.throws(() => drop.call(createIterator([1, 2, 3]), -1), RangeError, 'negative');
-  const it = createIterator([1], { return() { this.closed = true; } });
-  assert.throws(() => drop.call(it, NaN), RangeError, 'NaN');
-  assert.throws(() => drop.call(it, -Infinity), RangeError, '-Infinity');
-  assert.throws(() => drop.call(it, 0x20000000000000), RangeError, 'unsafe integer');
-  assert.true(it.closed, 'drop closes iterator on validation error');
+  for (const limit of [NaN, -1, -Infinity, 0x20000000000000]) {
+    const it = createIterator([1], { return() { this.closed = true; } });
+    assert.throws(() => drop.call(it, limit), RangeError, `${ limit }`);
+    assert.true(it.closed, `drop closes iterator on ${ limit }`);
+  }
   // https://issues.chromium.org/issues/336839115
   const invalid = drop.call({ next: null }, 0);
   assert.throws(() => invalid.next(), TypeError, '`next` is validated lazily');
