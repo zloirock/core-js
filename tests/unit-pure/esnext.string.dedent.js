@@ -45,6 +45,11 @@ QUnit.test('String.dedent', assert => {
   const wrapped = dedent(template => template);
   assert.same(wrapped(tag), wrapped(tag), '#7');
 
+  const receiver = {};
+  assert.same(dedent(function () {
+    return this;
+  }).call(receiver, { raw: freeze(['\n  a\n']) }), receiver, 'passes `this` to the wrapped tag');
+
   if (typeof Symbol == 'function' && !Symbol.sham) {
     assert.throws(() => dedent({ raw: freeze(['\n', Symbol('dedent test'), '\n']) }), TypeError, 'throws on symbol');
   }
@@ -155,6 +160,10 @@ QUnit.test('String.dedent, raw validation', assert => {
     assert.throws(() => tag({ raw }), TypeError, 'wrapped tag validates raw');
   }
   assert.same(dedent({ raw: freeze({ 0: '\n  a\n', length: 1 }) }), 'a', 'frozen array-like object');
+  if (FREEZING) {
+    assert.throws(() => dedent({ raw: ['\n  a\n'] }), TypeError, 'raw must be frozen');
+    assert.throws(() => tag({ raw: ['\n  a\n'] }), TypeError, 'wrapped tag requires frozen raw');
+  }
 });
 
 QUnit.test('String.dedent, large raw length', assert => {
