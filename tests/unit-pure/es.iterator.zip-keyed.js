@@ -45,6 +45,11 @@ QUnit.test('Iterator.zipKeyed', assert => {
     assert.throws(() => from(zipKeyed(obj)), Error);
     assert.same(it.returnCalls, 1, 'iterator return called');
 
+    const padded = createIterator([1, 2], observableReturn);
+    const padding = defineProperty({}, 'a', { get: () => { throw new Error(); } });
+    assert.throws(() => zipKeyed({ a: padded }, { mode: 'longest', padding }), Error);
+    assert.same(padded.returnCalls, 1, 'iterator return called on padding error');
+
     const foo = Symbol('foo');
     const bar = Symbol('bar');
     const zipped = zipKeyed({ [foo]: [1, 2, 3], [bar]: [4, 5, 6], baz: [7, 8, 9] });
@@ -109,4 +114,10 @@ QUnit.test('Iterator.zipKeyed', assert => {
 
   assert.throws(() => zipKeyed({ a: [1, 2], b: 'hello' }), TypeError, 'rejects string iterables');
   assert.throws(() => zipKeyed({ a: [1, 2], b: 42 }), TypeError, 'rejects number iterables');
+  assert.throws(() => zipKeyed({ a: [1, 2], b: null }), TypeError, 'rejects null');
+  assert.deepEqual(from(zipKeyed({ a: [1], b: undefined })), [nullProto({ a: 1 })], 'skips undefined');
+  assert.throws(() => zipKeyed({ a: [1] }, null), TypeError, 'rejects non-object options');
+  assert.throws(() => zipKeyed({ a: [1] }, { mode: 'Shortest' }), TypeError, 'rejects incorrect mode');
+  assert.throws(() => zipKeyed({ a: [1] }, { mode: 'longest', padding: 'a' }), TypeError, 'rejects non-object padding');
+  assert.deepEqual(from(zipKeyed({ a: [1] }, { padding: 'a' })), [nullProto({ a: 1 })], 'ignores padding in other modes');
 });

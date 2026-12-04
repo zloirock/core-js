@@ -1,4 +1,4 @@
-import { createIterator, observableReturn } from '../helpers/helpers.js';
+import { createIterable, createIterator, observableReturn } from '../helpers/helpers.js';
 import { DESCRIPTORS } from '../helpers/constants.js';
 
 import from from 'core-js-pure/es/array/from';
@@ -192,6 +192,10 @@ QUnit.test('Iterator.zip', assert => {
 
   assert.throws(() => zip(['hello', [1, 2, 3]]), TypeError, 'rejects string iterables');
   assert.throws(() => zip([42, [1, 2, 3]]), TypeError, 'rejects number iterables');
+  assert.throws(() => zip([[1]], null), TypeError, 'rejects non-object options');
+  assert.throws(() => zip([[1]], { mode: 'Shortest' }), TypeError, 'rejects incorrect mode');
+  assert.throws(() => zip([[1]], { mode: 'longest', padding: 'a' }), TypeError, 'rejects non-object padding');
+  assert.deepEqual(from(zip([[1]], { padding: 'a' })), [[1]], 'ignores padding in other modes');
   if (DESCRIPTORS) {
     let valueRead = false;
     const exhausted = () => ({
@@ -229,4 +233,65 @@ QUnit.test('Iterator.zip', assert => {
     zipped.next();
     assert.throws(() => zipped.return(), TypeError, 'throws on re-entering a helper while it closes the iterators');
   }
+  {
+    let nested;
+    const zipped = zip([createIterator([1], {
+      return() {
+        nested = zipped.next();
+        return {};
+      },
+    })]);
+    zipped.return();
+    assert.deepEqual(nested, { value: undefined, done: true }, 'not started helper is completed before closing the iterators');
+  }
+});
+
+QUnit.test('Iterator.zip, closing of iterators', assert => {
+  const error = new Error('zip');
+  let closed;
+
+  const logReturn = name => ({
+    return() {
+      closed.push(name);
+      return {};
+    },
+  });
+
+  const throwingNext = name => ({
+    ...logReturn(name),
+    next() { throw error; },
+  });
+
+  closed = [];
+  from(zip([createIterator([1], logReturn('a')), createIterator([], logReturn('b')), createIterator([1], logReturn('c'))]));
+  assert.deepEqual(closed, ['c', 'a'], 'shortest: open iterators are closed in reverse order');
+
+  closed = [];
+  const strict = zip([createIterator([], logReturn('a')), createIterator([], throwingNext('b')), createIterator([], logReturn('c'))], { mode: 'strict' });
+  assert.throws(() => strict.next(), thrown => thrown === error, 'strict: `next` error propagates');
+  assert.deepEqual(closed, ['c'], 'strict: open iterators are closed on `next` error');
+
+  closed = [];
+  assert.throws(() => zip(createIterable([createIterator([], logReturn('a')), 42], logReturn('input'))), TypeError, 'incorrect input value');
+  assert.deepEqual(closed, ['a', 'input'], 'collected iterators and input are closed on incorrect input value');
+
+  function zipWithPadding(padding) {
+    closed = [];
+    return zip([createIterator([], logReturn('a')), createIterator([], logReturn('b'))], { mode: 'longest', padding });
+  }
+
+  zipWithPadding(createIterable([1, 2, 3], logReturn('padding')));
+  assert.deepEqual(closed, ['padding'], 'longer padding is closed');
+
+  zipWithPadding(createIterable([1], logReturn('padding')));
+  assert.deepEqual(closed, [], 'exhausted padding is not closed');
+
+  assert.throws(() => zipWithPadding({}), TypeError, 'padding is not iterable');
+  assert.deepEqual(closed, ['b', 'a'], 'iterators are closed if padding is not iterable');
+
+  assert.throws(() => zipWithPadding(createIterable([], throwingNext('padding'))), thrown => thrown === error, 'padding `next` error propagates');
+  assert.deepEqual(closed, ['b', 'a'], 'iterators are closed on padding `next` error');
+
+  assert.throws(() => zipWithPadding(createIterable([1, 2, 3], { return() { throw error; } })), thrown => thrown === error, 'padding `return` error propagates');
+  assert.deepEqual(closed, ['b', 'a'], 'iterators are closed on padding `return` error');
 });

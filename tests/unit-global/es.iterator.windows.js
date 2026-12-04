@@ -36,20 +36,26 @@ QUnit.test('Iterator#windows', assert => {
     assert.throws(() => windows.call(5, 1), TypeError, 'non-iterable-object this #3');
   }
 
-  assert.throws(() => windows.call(it), TypeError, 'throws on empty argument');
-  assert.throws(() => windows.call(it, '2'), TypeError, 'throws on empty argument');
-  assert.throws(() => windows.call(it, 2.1), TypeError, 'throws on empty argument');
-  assert.throws(() => windows.call(it, Infinity), TypeError, 'throws a TypeError on non-integral Infinity argument');
-  assert.throws(() => windows.call(it, -Infinity), TypeError, 'throws a TypeError on non-integral -Infinity argument');
-  assert.throws(() => windows.call(it, -1), RangeError, 'throws on negative argument');
-  assert.throws(() => windows.call(it, 2 ** 32), RangeError, 'throws on negative argument');
+  for (const [size, error] of [
+    [undefined, TypeError],
+    ['2', TypeError],
+    [2.1, TypeError],
+    [Infinity, TypeError],
+    [-Infinity, TypeError],
+    [0, RangeError],
+    [-1, RangeError],
+    [2 ** 32, RangeError],
+  ]) {
+    const source = createIterator([1, 2, 3], observableReturn);
+    assert.throws(() => windows.call(source, size), error, `throws on ${ size }`);
+    assert.same(source.returnCalls, 1, `iterator closed on ${ size }`);
+  }
 
-  const itObservable = createIterator([1, 2, 3], observableReturn);
-  assert.throws(() => windows.call(itObservable, 0x100000000), RangeError, 'throws on argument more then 2^32 - 1');
-  assert.same(itObservable.returnCalls, 1, 'iterator closed on argument validation error');
-
-  assert.throws(() => windows.call(createIterator([1]), 2, null), TypeError, 'incorrect `undersized` argument #1');
-  assert.throws(() => windows.call(createIterator([1]), 2, 'allowpartial'), TypeError, 'incorrect `undersized` argument #2');
+  for (const undersized of [null, 'allowpartial']) {
+    const source = createIterator([1], observableReturn);
+    assert.throws(() => windows.call(source, 2, undersized), TypeError, `throws on \`undersized\` ${ undersized }`);
+    assert.same(source.returnCalls, 1, `iterator closed on \`undersized\` ${ undersized }`);
+  }
 
   // windows should return independent copies (not the same buffer)
   {
@@ -59,5 +65,26 @@ QUnit.test('Iterator#windows', assert => {
     w1[1] = 99;
     const w2 = iter.next().value;
     assert.deepEqual(w2, [2, 3, 4], 'window 2 not affected by mutation of window 1');
+  }
+});
+
+QUnit.test('Iterator#windows with an exhausted source', assert => {
+  for (const undersized of ['only-full', 'allow-partial']) for (const method of ['next', 'return']) {
+    let nextCalls = 0;
+    let returnCalls = 0;
+    const iterator = {
+      next() {
+        return { value: ++nextCalls, done: nextCalls > 2 };
+      },
+      return() {
+        returnCalls++;
+        return { done: true, value: undefined };
+      },
+    };
+    const windowed = Iterator.prototype.windows.call(iterator, 3, undersized);
+    assert.deepEqual(windowed.next(), undersized === 'only-full' ? { done: true, value: undefined } : { done: false, value: [1, 2] }, undersized);
+    assert.deepEqual(windowed[method](), { done: true, value: undefined }, `${ undersized }, ${ method } after exhausting the source`);
+    assert.same(nextCalls, 3, `${ undersized }, does not call next on the exhausted source`);
+    assert.same(returnCalls, 0, `${ undersized }, does not call return on the exhausted source`);
   }
 });

@@ -66,6 +66,11 @@ QUnit.test('Iterator#map', assert => {
     assert.throws(() => mapped.next(), TypeError, 'throws on re-entering a running helper');
   }
 
+  {
+    const mapped = map.call({ next: () => mapped.return() }, x => x);
+    assert.throws(() => mapped.next(), TypeError, '.return() throws on a running helper');
+  }
+
   // https://issues.chromium.org/issues/336839115
   const invalid = map.call({ next: null }, () => { /* empty */ });
   assert.throws(() => invalid.next(), TypeError, '`next` is validated lazily');
