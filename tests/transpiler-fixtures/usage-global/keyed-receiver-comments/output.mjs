@@ -1,5 +1,5 @@
 import "core-js/modules/es.array.at";
 import "core-js/modules/es.string.at";
-// The first receiver read owns its comment before the key effect.
-// Lookup and invocation reread the same value without copying the comment.
+// The receiver carries an inline comment before the computed at key. Usage-global preserves that comment and
+// loads the method dependencies.
 arr /* receiver */[effect(), "at"](0);

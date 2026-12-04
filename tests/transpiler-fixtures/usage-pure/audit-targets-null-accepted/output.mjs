@@ -1,5 +1,4 @@
-// `targets: null` passes validation - an empty/null `targets` clears the
-// option rather than being rejected or crashing. matches conditional-spread
-// (`{ targets: ci ? cfg : null }`); target resolution then falls back to the
-// browserslist project config.
+// With targets set to null and project Browserslist lookup disabled, Babel 8's host targets keep Array.from
+// native.
+// A host without targets imports the pure static.
 Array.from(x);

@@ -3,7 +3,7 @@ import "core-js/modules/es.array.push";
 import "core-js/modules/es.global-this";
 import "core-js/modules/es.string.at";
 import "core-js/modules/web.self";
-// Iterator keys preserve source guards, effects and receiver identity.
+// Writing window to a member supplies the receiver. The computed key runs only on the live path.
 export function read(choice) {
   const effects = [];
   globalThis.box = [3];

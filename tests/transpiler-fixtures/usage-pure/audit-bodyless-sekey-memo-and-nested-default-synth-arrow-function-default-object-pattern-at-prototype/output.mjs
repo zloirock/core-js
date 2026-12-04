@@ -1,5 +1,5 @@
 import _atMaybeArray from "@core-js/pure/actual/array/instance/at";
-// an instance synth slot may spell an OBSERVABLE receiver once - a sole-prop pattern does
+// The function defaults its receiver to Array.prototype and binds at in its body before returning it.
 export const b1 = (() => {
   function f(_ref = Array.prototype) {
     let at = _atMaybeArray(_ref);

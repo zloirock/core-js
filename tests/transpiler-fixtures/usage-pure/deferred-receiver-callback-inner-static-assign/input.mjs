@@ -6,10 +6,6 @@ function sink(value) {
 function useMemo(fn) {
   return fn();
 }
-function call(fn) {
-  fn();
-  return [1, 2];
-}
 let values;
 ({
   values

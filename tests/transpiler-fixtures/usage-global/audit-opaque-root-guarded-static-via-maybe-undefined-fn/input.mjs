@@ -1,5 +1,5 @@
-// NEGATIVE: a MAYBE-undefined callee (conditional assignment) is not provable - the chain
-// keeps the raw guarded read off the ref
+// The callee can be absent. When it runs, it returns globalThis, so Array.of and the resulting array's at are
+// both needed.
 let mf;
 if (globalThis.setTimeout) mf = () => globalThis;
 export const viaMaybeUndefinedFn = mf?.()?.window?.self?.Array.of(17).at(0);

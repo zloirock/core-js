@@ -22,7 +22,7 @@ const o = _Object$fromEntries(entries);
 const getArr = () => Array;
 const arr2 = _Array$from(src2);
 
-// (3) call-expression init: const m2 = (() => Map)(); then 'fromAsync' in m2 walks m2's binding
+// (3) call-expression init: const m2 = (() => Array)(); then 'fromAsync' in m2 walks m2's binding
 const m2 = (() => Array)();
 const xs2 = _Array$fromAsync(src3);
 export { xs, m, o, arr2, m2, xs2 };

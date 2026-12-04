@@ -3,8 +3,8 @@ import _keys from "@core-js/pure/actual/instance/keys";
 import _values from "@core-js/pure/actual/instance/values";
 import _Object$keys from "@core-js/pure/actual/object/keys";
 import _Object$values from "@core-js/pure/actual/object/values";
-// Shared-name instance keys keep runtime dispatch through selecting receivers.
-// Static branches are served without replacing a user object's own entries, keys or values.
+// The parameter default keeps its instance entries lookup. The nested property and array-element selections
+// guard the Object.keys and Object.values statics by receiver identity.
 function viaParamDefault(_ref = [c ? Object : userObj]) {
   let [_ref2] = _ref;
   let e = _entries(_ref2);

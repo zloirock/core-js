@@ -2,7 +2,7 @@ import "core-js/modules/es.array.at";
 import "core-js/modules/es.global-this";
 import "core-js/modules/es.string.at";
 import "core-js/modules/web.self";
-// Iterator keys preserve source guards, effects and receiver identity.
+// The self slot may hold a replacement object or null before the optional at path.
 export function read(choice) {
   const effects = [];
   globalThis.self = choice ? {

@@ -1,4 +1,5 @@
-// An observed supplied receiver keeps its identity; its static is extracted in the body.
+// The sequenced argument runs its effect and supplies Array. The parameter reads from, and arguments[0]
+// observes the constructor. Usage-global keeps the call intact.
 export const effects = [];
 export const r = (() => {
 return (function ({ from } = Object) {

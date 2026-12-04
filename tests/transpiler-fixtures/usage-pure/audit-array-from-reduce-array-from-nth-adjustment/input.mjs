@@ -1,5 +1,4 @@
-// `Array.from(x).reduce(Array.from)` - same callee twice; outer transform consumes
-// leftmost during compose. consumedOccurrencesBefore must subtract that slot from
-// rightmost inner's nth or both polyfill insertions land at the same offset
+// Both array operations use the pure Array.from as a receiver factory and callback. For this target reduce
+// stays native and map uses the array instance helper.
 const r = Array.from(x).reduce(Array.from, init);
 const s = Array.from(x).map(Array.from);

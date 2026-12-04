@@ -1,5 +1,4 @@
-// A user object the receiver walk resolves through its own keys is a mirror root exactly as a pristine proxy global is, under keys
-// naming no constructor too: the effect-keyed pattern renders ONCE, off the ponyfills.
+// Reassigning the root supplies user-defined Object.keys and Array.from. The pattern reads those replacements.
 let hits = 0;
 let moved = {
   Object,

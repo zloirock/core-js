@@ -2,9 +2,7 @@ import _globalThis from "@core-js/pure/actual/global-this";
 import _at from "@core-js/pure/actual/instance/at";
 import _self from "@core-js/pure/actual/self";
 var _ref;
-// a TS cast layer sits BETWEEN the probe nav and its tail. the cast is type-only: the guard
-// renders exactly as in the bare spelling, the collapse still fires, and the cast layer rides
-// the rendered value (it erases downstream)
+// Double parentheses enclose the optional realm navigation before the arr read and optional at call.
 _globalThis.tsBox = {
   n: 4,
   inner: {

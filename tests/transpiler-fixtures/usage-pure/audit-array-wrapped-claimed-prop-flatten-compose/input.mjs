@@ -1,5 +1,5 @@
-// Claimed statics retain their polyfills beside object rest.
-// Rest keeps its source and exclusions; instance slots remain native.
+// A computed Symbol.iterator key beside rest keeps the quoted from property in the native array-element
+// pattern. The iterator key still needs its ponyfill.
 const [{ 'from': f, [Symbol.iterator]: it, ...r }] = [Array];
 f([1]);
 it;

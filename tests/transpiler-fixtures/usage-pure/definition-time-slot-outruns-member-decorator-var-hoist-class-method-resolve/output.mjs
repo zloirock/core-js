@@ -1,8 +1,6 @@
 import _Promise$resolve from "@core-js/pure/actual/promise/resolve";
-// the other slot babel hangs off the function node: a member DECORATOR. it runs where the class is
-// defined, so the decorated method's own hoisted `var` is not its shadow either - the same rule the
-// computed key gets, asked of the other slot. the last member keeps the negative: a `var` around
-// the class does cover the decorator, because the decorator really does sit in that scope.
+// Both method decorators read the outer Promise.resolve. The var bindings named Promise live inside their
+// respective method bodies.
 const dec = () => c => c;
 class C {
   @dec(_Promise$resolve(1))

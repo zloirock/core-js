@@ -1,9 +1,7 @@
 import "core-js/modules/es.global-this";
 import "core-js/modules/web.self";
-// a SEQUENCE evaluates to its last element, so a probe nav sitting there is the receiver's value
-// and owes the guard render. by the time the nav's own rewrite runs, the chain ROOT is already
-// substituted - the rewrite must still claim the nav under the renamed head rather than skip
-// it as a phantom, which is what keeps the ponyfillable hop off a native read here
+// The optional navigation runs in the discarded first position of a sequence. Its global dependencies remain,
+// and the value is 'x'.
 globalThis.seqBox = {
   list: ['ab', 'cd'],
   n: 7

@@ -1,5 +1,4 @@
-// an alias hands the same array to another binding - a mutator through the alias is
-// invisible to this walk, so the aliasing itself bails
+// Filling through the alias changes the element type of the original array.
 const origin = [[1], [2]];
 const alias = origin;
 alias.fill("x");

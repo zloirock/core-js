@@ -8,10 +8,8 @@ import "core-js/modules/es.array.of";
 import "core-js/modules/es.array.push";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/web.dom-collections.iterator";
-// A consumed level records how the level below hangs off it. An OBJECT hop holds its child at the
-// property its key names, while an ARRAY level holds it at an element, and a render that re-linked
-// every level by position wrote an element index onto an object literal and THREW on ordinary
-// source. Spelled with a receiver the level cannot fold away, so the levels really are consumed.
+// Native destructuring crosses object and array levels returned by a call, a tag or a literal.
+// Usage-global retains those patterns and loads the dependencies of the static reads.
 const log = [];
 const mk = () => {
   log.push('mk');

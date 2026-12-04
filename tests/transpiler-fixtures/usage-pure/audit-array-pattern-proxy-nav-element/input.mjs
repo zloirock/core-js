@@ -1,5 +1,5 @@
-// Array-contained navigation keeps its native slot boundaries, including optional and stored receivers.
-// Receiver defaults and other independently supported static routes retain their own claims.
+// Array elements supply direct, stored and optional realm navigations to the patterns. The optional Object
+// receiver keeps its window guard before serving keys.
 let n = 0;
 let w;
 let getPrototypeOf;

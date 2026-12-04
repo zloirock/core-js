@@ -1,7 +1,4 @@
-// a nav nested in an ARGUMENT keeps its OWN test, and the rows below walk what sits between the two
-// reads of the root: nothing, a call, an assignment. no spelling may lift the inner test over the
-// call the source wrote - that turns the argument's short-circuit into the whole call's, and where
-// the probe is absent the source still evaluates the call with an undefined argument
+// Calling bump in the first argument separates the outer Array.of receiver and the inner Math.trunc receiver.
 let hops = 0;
 function bump() {
   hops += 1;

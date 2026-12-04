@@ -6,7 +6,7 @@ function* delegate(): Iterator<number, string[], void> {
   return ["a", "b", "c"];
 }
 function* outer() {
-  // @ts-expect-error an await over a value tsc refuses is the shape under test
+  // @ts-expect-error yield* requires an iterable, but the declared Iterator has no Symbol.iterator
   const r = yield* delegate();
   _atMaybeArray(r).call(r, 0);
 }

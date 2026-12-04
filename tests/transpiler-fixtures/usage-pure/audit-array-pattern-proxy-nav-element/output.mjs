@@ -3,8 +3,8 @@ import _Object$getOwnPropertyNames from "@core-js/pure/actual/object/get-own-pro
 import _Object$keys from "@core-js/pure/actual/object/keys";
 import _Object$seal from "@core-js/pure/actual/object/seal";
 import _self from "@core-js/pure/actual/self";
-// Array-contained navigation keeps its native slot boundaries, including optional and stored receivers.
-// Receiver defaults and other independently supported static routes retain their own claims.
+// Array elements supply direct, stored and optional realm navigations to the patterns. The optional Object
+// receiver keeps its window guard before serving keys.
 let n = 0;
 let w;
 let getPrototypeOf;

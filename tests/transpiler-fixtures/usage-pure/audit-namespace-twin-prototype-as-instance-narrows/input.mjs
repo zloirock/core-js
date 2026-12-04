@@ -1,3 +1,4 @@
+// The outer destructuring reads the global Array.prototype despite the namespace's local Array.
 namespace N {
   export const Array: any = null;
 }

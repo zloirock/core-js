@@ -1,4 +1,3 @@
-// awaited dynamic import resolves to a promise of the module namespace - the destructured `from`
-// binds to whatever the runtime module exports, not the static `Array.from`. Promise + iterator
-// polyfills required by the await are still emitted
+// Awaiting a dynamic import keeps the module namespace as the destructuring receiver. The load and await need
+// Promise support.
 const { from } = await import("./array-like.js");

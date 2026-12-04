@@ -10,11 +10,9 @@ import "core-js/modules/es.number.to-fixed";
 import "core-js/modules/es.string.at";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/web.dom-collections.iterator";
-// Nested ArrayPattern over an ArrayExpression init with a leading spread: position 1 in
-// `[...spread, 'x']` resolves to spread[1] OR 'x' depending on runtime spread.length, so
-// resolution must bail rather than narrow to the literal 'x'. distinct .at on `b` and
-// .toFixed on `c` make both ends of the bail observable: regression would emit only
-// es.string.at (narrow to 'x'), dropping the array and number variants the runtime can hit.
+// The leading spread makes the selected array slot uncertain, so the at call needs both array and string
+// support.
+// The separate number literal independently requires Number.prototype.toFixed.
 declare const spread: number[];
 const [[, b]] = [[...spread, 'x']];
 const c = 42;

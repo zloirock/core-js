@@ -1,6 +1,6 @@
 import _globalThis from "@core-js/pure/actual/global-this";
-// Nested literal wrappers retain every outer and inner prefix in source order.
-// Their static leaves remain native across declaration, assignment and for-init hosts.
+// Sequence prefixes around the array and inside its elements run in source order in declarations and a
+// discarded assignment.
 function outerEffect() {
   return 1;
 }

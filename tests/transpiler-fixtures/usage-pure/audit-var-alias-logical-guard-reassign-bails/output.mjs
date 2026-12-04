@@ -1,9 +1,7 @@
 import _Promise$allSettled from "@core-js/pure/actual/promise/all-settled";
 import _Promise from "@core-js/pure/actual/promise/constructor";
-// usage-pure counterpart of the logical-guard reassignment: `c && (P = other)` can reach the use, so
-// P is Promise OR other at `P.allSettled(...)` - the receiver-dropping rewrite would be wrong on the
-// reassigned branch, so pure bails and only the bare `Promise` becomes `_Promise`. usage-global
-// instead resolves it (audit-var-alias-logical-guard-reassign-resolves-init).
+// The conditional write can replace Promise. At the call, an identity check selects the pure allSettled or the
+// replacement's own method.
 function f(c, other) {
   var P = _Promise;
   c && (P = other);

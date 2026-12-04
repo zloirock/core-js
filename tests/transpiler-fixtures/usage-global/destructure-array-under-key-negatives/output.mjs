@@ -10,9 +10,8 @@ import "core-js/modules/es.math.fround";
 import "core-js/modules/es.math.log1p";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/web.dom-collections.iterator";
-// the level under the key has to BE the array literal the pattern pairs with: an object with a
-// numeric key (the pattern iterates it), a level repositioned or truncated after the literal, and a
-// written slot keep the source native, which throws or reads the replacement there. one static per row
+// The non-iterable object under k cannot supply an array element. Shifted, truncated and overwritten arrays
+// keep the Math static dependencies of the destructured slots in usage-global.
 const keyedObject = {
   k: {
     0: Math

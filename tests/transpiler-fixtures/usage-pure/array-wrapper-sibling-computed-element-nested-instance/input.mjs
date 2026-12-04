@@ -1,7 +1,5 @@
-// Nested instance leaves under computed array elements keep sibling evaluations in source order.
-// Each selected element is captured once before its nested pattern, including rest siblings and
-// claims in later positions. Both legs narrow proven realm receivers and dispatch opaque ones
-// generically, reading each selected receiver through its capture.
+// Nested array elements select array or generic at according to the receiver. The pattern beside the rest
+// binding retains its native at read.
 const seen = [];
 const eff = t => (seen.push(t), t);
 const realm = () => globalThis;

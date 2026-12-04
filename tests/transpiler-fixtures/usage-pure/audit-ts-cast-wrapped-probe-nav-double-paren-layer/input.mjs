@@ -1,5 +1,3 @@
-// a TS cast layer sits BETWEEN the probe nav and its tail. the cast is type-only: the guard
-// renders exactly as in the bare spelling, the collapse still fires, and the cast layer rides
-// the rendered value (it erases downstream)
+// Double parentheses enclose the optional realm navigation before the arr read and optional at call.
 globalThis.tsBox = { n: 4, inner: { n: 5 }, list: ['ab', 'cd'] };
 export const doubleParenLayer = ((globalThis.window?.self.tsBox)).arr?.at(0);

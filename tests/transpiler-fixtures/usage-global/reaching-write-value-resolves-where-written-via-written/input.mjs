@@ -1,7 +1,5 @@
-// In usage-global a key alias's write resolves where the write stands, so each read injects the method
-// the write saw - every row names its own pair, and one resolved where the read stands would show the
-// other: `at`, not `copyWithin`; `flat`, not `findLast`; `toReversed`, not `fill`; and a block `Symbol`
-// brings in no iterator module
+// Each computed method name resolves where it was assigned. The block supplies at for written, and the outer
+// binding supplies flat for outer.
 const writeSide = 'copyWithin';
 let written;
 {

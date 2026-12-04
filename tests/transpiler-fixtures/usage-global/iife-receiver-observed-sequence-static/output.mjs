@@ -9,7 +9,8 @@ import "core-js/modules/es.array.from";
 import "core-js/modules/es.array.of";
 import "core-js/modules/es.array.push";
 import "core-js/modules/es.string.iterator";
-// An observed supplied receiver keeps its identity; its static is extracted in the body.
+// The sequence supplies Array after the argument effect. The callee reads from and observes arguments.length.
+// Usage-global keeps the call intact.
 export const effects = [];
 export const r = function ({
   from

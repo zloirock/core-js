@@ -1,6 +1,5 @@
-// A literal slot memoized because its leaves navigate on into a built-in surface holds the namespace
-// itself: every leaf off that memo reads the surface through it, a later leaf as the first one. A
-// memo of the user's own object names no surface, and its leaves keep the source's own reads.
+// The nested namespace patterns share their captured receivers. The user's Model.prototype is an array,
+// so findLast and toSorted also select array helpers.
 export const { slot: { prototype: { at, flat } } } = { slot: (0, Array) };
 export const { realm: { Array: { prototype: { fill, includes } } } } = { realm: (0, globalThis) };
 const registry = { Model: { prototype: [1, 2] } };

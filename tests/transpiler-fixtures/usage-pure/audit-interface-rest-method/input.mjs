@@ -1,7 +1,5 @@
-// `interface I { m(...args) }` parses as an interface declaration with a method signature
-// holding a rest-param. type-only shape has no body slot to retype, so rest gets rewritten
-// to a bare identifier preserving its type annotation. Unrelated chain confirms the
-// transform reaches usage detection
+// The TypeScript interface retains its rest parameter. An independent array-typed includes call uses the array
+// helper.
 interface I {
   m(...args: number[]): void;
 }

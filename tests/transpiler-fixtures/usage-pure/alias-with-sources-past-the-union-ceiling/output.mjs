@@ -5,7 +5,7 @@ import _Map$groupBy from "@core-js/pure/actual/map/group-by";
 // writes and its init are 64 hop sources and fill the ceiling. `other`, written with Object, is the 65th source: it is
 // not followed, so the static read is served for Map alone - with a raw fallback in pure, and loading Map's module
 // alone in global. with one write of `first` fewer, `other` is the 64th source and the read is served for both:
-//   pure:   (held === _Map ? _Map$groupBy : held === Object ? _Object$groupBy : held.groupBy.bind(held))(list, key)
+//   pure:   dispatch to Map.groupBy or Object.groupBy by identity and call the selected method with held as its receiver
 //   global: es.object.group-by beside es.map.group-by
 let first = _Map;
 if (c0) first = _Map;

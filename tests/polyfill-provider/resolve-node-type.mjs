@@ -2074,8 +2074,7 @@ for (const [what, decls, checkSide, extendSide, trueBranch] of [
     (adapter, prog, lbl) => {
       const decl = adapter.pickPath(prog, 'VariableDeclarator', p => (p.node.id.name ?? p.node.id.value) === 'x');
       const type = adapter.makeResolver().resolveNodeType(decl.get('init'));
-      if (trueBranch === 'string') checkType(lbl, type, { primitive: true, kind: 'string' });
-      else if (trueBranch) checkType(lbl, type, { primitive: false, ctor: 'Array' });
+      if (trueBranch) checkType(lbl, type, { primitive: false, ctor: 'Array' });
       else check(`${ lbl } no branch types the read`, type === null, true);
     },
     ['typescript'],
@@ -2352,8 +2351,7 @@ for (const [what, decls, checkSide, extendSide, trueBranch, rejected] of [
     (adapter, prog, lbl) => {
       const decl = adapter.pickPath(prog, 'VariableDeclarator', p => (p.node.id.name ?? p.node.id.value) === 'x');
       const type = adapter.makeResolver().resolveNodeType(decl.get('init'));
-      if (trueBranch === 'string') checkType(lbl, type, { primitive: true, kind: 'string' });
-      else if (trueBranch) checkType(lbl, type, { primitive: false, ctor: 'Array' });
+      if (trueBranch) checkType(lbl, type, { primitive: false, ctor: 'Array' });
       else checkType(lbl, type, { primitive: true, kind: 'string' });
     },
     ['typescript'],
@@ -2441,8 +2439,7 @@ for (const [what, decls, checkSide, extendSide, trueBranch, rejected] of [
     (adapter, prog, lbl) => {
       const decl = adapter.pickPath(prog, 'VariableDeclarator', p => (p.node.id.name ?? p.node.id.value) === 'x');
       const type = adapter.makeResolver().resolveNodeType(decl.get('init'));
-      if (trueBranch === 'string') checkType(lbl, type, { primitive: true, kind: 'string' });
-      else if (trueBranch) checkType(lbl, type, { primitive: false, ctor: 'Array' });
+      if (trueBranch) checkType(lbl, type, { primitive: false, ctor: 'Array' });
       else checkType(lbl, type, { primitive: true, kind: 'string' });
     },
     ['typescript'],
@@ -2482,8 +2479,7 @@ for (const [what, checkSide, extendSide, trueBranch] of [
     (adapter, prog, lbl) => {
       const decl = adapter.pickPath(prog, 'VariableDeclarator', p => (p.node.id.name ?? p.node.id.value) === 'x');
       const type = adapter.makeResolver().resolveNodeType(decl.get('init'));
-      if (trueBranch === 'string') checkType(lbl, type, { primitive: true, kind: 'string' });
-      else if (trueBranch) checkType(lbl, type, { primitive: false, ctor: 'Array' });
+      if (trueBranch) checkType(lbl, type, { primitive: false, ctor: 'Array' });
       else checkType(lbl, type, { primitive: true, kind: 'string' });
     },
     ['typescript'],
@@ -2510,8 +2506,7 @@ for (const [what, checkSide, extendSide, trueBranch] of [
     (adapter, prog, lbl) => {
       const decl = adapter.pickPath(prog, 'VariableDeclarator', p => (p.node.id.name ?? p.node.id.value) === 'x');
       const type = adapter.makeResolver().resolveNodeType(decl.get('init'));
-      if (trueBranch === 'string') checkType(lbl, type, { primitive: true, kind: 'string' });
-      else if (trueBranch) checkType(lbl, type, { primitive: false, ctor: 'Array' });
+      if (trueBranch) checkType(lbl, type, { primitive: false, ctor: 'Array' });
       else checkType(lbl, type, { primitive: true, kind: 'string' });
     },
     ['typescript'],
@@ -2651,8 +2646,7 @@ for (const [what, checkSide, extendSide, trueBranch] of [
     (adapter, prog, lbl) => {
       const decl = adapter.pickPath(prog, 'VariableDeclarator', p => (p.node.id.name ?? p.node.id.value) === 'x');
       const type = adapter.makeResolver().resolveNodeType(decl.get('init'));
-      if (trueBranch === 'string') checkType(lbl, type, { primitive: true, kind: 'string' });
-      else if (trueBranch) checkType(lbl, type, { primitive: false, ctor: 'Array' });
+      if (trueBranch) checkType(lbl, type, { primitive: false, ctor: 'Array' });
       else checkType(lbl, type, { primitive: true, kind: 'string' });
     },
     ['typescript'],
@@ -11611,8 +11605,7 @@ for (const [what, check1, check2, trueBranch] of [
     (adapter, prog, lbl) => {
       const decl = adapter.pickPath(prog, 'VariableDeclarator', p => (p.node.id.name ?? p.node.id.value) === 'x');
       const type = adapter.makeResolver().resolveNodeType(decl.get('init'));
-      if (trueBranch === 'string') checkType(lbl, type, { primitive: true, kind: 'string' });
-      else if (trueBranch) checkType(lbl, type, { primitive: false, ctor: 'Array' });
+      if (trueBranch) checkType(lbl, type, { primitive: false, ctor: 'Array' });
       else check(`${ lbl } no branch types the read`, type === null, true);
     },
     ['typescript'],

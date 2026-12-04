@@ -3,10 +3,8 @@ import _pushMaybeArray from "@core-js/pure/actual/array/instance/push";
 import _globalThis from "@core-js/pure/actual/global-this";
 import _at from "@core-js/pure/actual/instance/at";
 import _self from "@core-js/pure/actual/self";
-// Nested instance leaves under computed array elements keep sibling evaluations in source order.
-// Each selected element is captured once before its nested pattern, including rest siblings and
-// claims in later positions. Both legs narrow proven realm receivers and dispatch opaque ones
-// generically, reading each selected receiver through its capture.
+// Nested array elements select array or generic at according to the receiver. The pattern beside the rest
+// binding retains its native at read.
 const seen = [];
 const eff = t => (_pushMaybeArray(seen).call(seen, t), t);
 const realm = () => _globalThis;
