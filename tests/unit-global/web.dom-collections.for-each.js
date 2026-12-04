@@ -16,6 +16,10 @@ QUnit.test('forEach method on iterable DOM collections', assert => {
     }
   }
 
+  // in old WebKit versions, `element.classList` is not an instance of global `DOMTokenList`
+  const classList = GLOBAL.document && document.createElement('span').classList;
+  if (classList) assert.same(classList.forEach, Array.prototype.forEach, 'element.classList.forEach is equal of Array::forEach');
+
   if (absent) {
     assert.required('DOM collections are absent');
   }

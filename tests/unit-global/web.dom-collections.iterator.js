@@ -70,6 +70,15 @@ QUnit.test('Iterable DOM collections', assert => {
     }
   }
 
+  // in old WebKit versions, `element.classList` is not an instance of global `DOMTokenList`
+  const classList = GLOBAL.document && document.createElement('span').classList;
+  if (classList) {
+    for (const key of ['values', 'keys', 'entries']) {
+      assert.same(classList[key], Array.prototype[key], `element.classList.${ key } is equal of Array::${ key }`);
+    }
+    assert.same(classList[Symbol.iterator], Array.prototype.values, 'element.classList[@@iterator] is equal of Array::values');
+  }
+
   if (absent) {
     assert.required('DOM collections are absent');
   }
