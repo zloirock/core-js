@@ -19,7 +19,8 @@ COPY --from=dependencies /app/packages/core-js/modules ./packages/core-js/module
 COPY --from=dependencies /app/packages/core-js/internals ./packages/core-js/internals
 COPY --from=dependencies /app/packages/core-js-compat/*.js /app/packages/core-js-compat/*.json /app/packages/core-js-compat/LICENSE ./packages/core-js-compat/
 COPY --from=dependencies /app/packages/core-js-builder/*.js /app/packages/core-js-builder/package.json /app/packages/core-js-builder/LICENSE ./packages/core-js-builder/
-COPY --from=dependencies /app/packages/core-js-service/index.js /app/packages/core-js-service/config.js /app/packages/core-js-service/package.json /app/packages/core-js-service/LICENSE ./packages/core-js-service/
+COPY --from=dependencies /app/packages/core-js-service/index.js /app/packages/core-js-service/service.js /app/packages/core-js-service/build-plan.js \
+    /app/packages/core-js-service/config.js /app/packages/core-js-service/package.json /app/packages/core-js-service/LICENSE ./packages/core-js-service/
 COPY --from=dependencies /app/packages/core-js-service/internals/application ./packages/core-js-service/internals/application
 COPY --from=dependencies /app/packages/core-js-service/internals/domain ./packages/core-js-service/internals/domain
 COPY --from=dependencies /app/packages/core-js-service/internals/infrastructure ./packages/core-js-service/internals/infrastructure

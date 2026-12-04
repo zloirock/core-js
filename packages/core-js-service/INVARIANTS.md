@@ -106,6 +106,13 @@ does: a summary of the code is already in the code.
   has expired or become unreadable. A later scan queues a retryable manifest read behind the
   baselines already waiting once a batch has given a prepared release its turn or finishes
   with no prepared release
+- **container-plan-worker-1** - reuse one worker to calculate release plans off the HTTP thread.
+  The worker's result and warnings must match synchronous planning. A changed generation,
+  bundle ID or engine index would invalidate caches or serve a different bundle after a rollout.
+  While a new plan is pending, the previous release still serves its bytes and revalidates its ETag
+- **container-plan-worker-2** - a plan rejection or worker exit must settle the active preparation
+  without stranding the queue. A later release can use a replacement worker. Shutdown terminates
+  the worker and settles pending work, while already accepted HTTP requests can finish
 
 ## Across the layers
 

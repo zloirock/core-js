@@ -37,6 +37,21 @@ pending.ready.resolve();
 pending.warmed.resolve({ built: [], failed: [] });
 await settled();
 
+const planning = deferred();
+const asynchronous = fixture({ createService: () => planning.promise });
+asynchronous.lifecycle.start();
+await settled();
+deepStrictEqual(asynchronous.lifecycle.status(), { state: 'started', baselineReady: false, fullyWarmed: false },
+  'container-lifecycle-1 #8: a pending plan has not started the baseline');
+deepStrictEqual(asynchronous.calls, ['load', ['create', ['es.array.at']]], 'container-lifecycle-1 #9');
+planning.resolve(asynchronous.service);
+await settled();
+strictEqual(asynchronous.calls.at(-1), 'start', 'container-lifecycle-1 #10: a resolved plan starts the baseline');
+asynchronous.ready.resolve();
+asynchronous.warmed.resolve({ failed: [] });
+await settled();
+strictEqual(asynchronous.lifecycle.status().fullyWarmed, true, 'container-lifecycle-1 #11');
+
 const normal = fixture();
 deepStrictEqual(normal.lifecycle.status(), { state: 'started', baselineReady: false, fullyWarmed: false }, 'container-lifecycle-1 #1');
 strictEqual(normal.lifecycle.serveScript, undefined, 'container-lifecycle-2 #1');
@@ -58,6 +73,7 @@ for (const [label, options, code] of [
   ['container-lifecycle-3 #2', { load: () => Promise.reject(new Error('invalid JSON')) }, 'manifest_invalid'],
   ['container-lifecycle-3 #3', { createService() { throw new Error('plan'); } }, 'plan_failed'],
   ['container-lifecycle-3 #4', { createService() { return { start() { throw new Error('baseline'); } }; } }, 'baseline_build_failed'],
+  ['container-lifecycle-3 #10', { createService: () => Promise.reject(new Error('worker plan')) }, 'plan_failed'],
 ]) {
   const failure = fixture(options);
   failure.lifecycle.start();

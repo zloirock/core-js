@@ -44,6 +44,14 @@
       "types": "./express.d.ts",
       "default": "./express.js"
     },
+    "./container": {
+      "types": "./service.d.ts",
+      "default": "./service.js"
+    },
+    "./container/build-plan": {
+      "types": "./build-plan.d.ts",
+      "default": "./build-plan.js"
+    },
     "./config.js": "./config.js"
   },
   "types": "index.d.ts",

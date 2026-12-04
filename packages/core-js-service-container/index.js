@@ -4,9 +4,11 @@ import { fileURLToPath } from 'node:url';
 import { readFile, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import createService from '@core-js/service';
+import { createServiceWithPlanner } from '@core-js/service/container';
 import { loadManifest } from './manifest.js';
 import { settingsFrom } from './settings.js';
 import createLifecycle from './lifecycle.js';
+import createReleasePlanner, { PLANNER_CLOSED } from './release-planner.js';
 import createReleases from './releases.js';
 import createServer from './server.js';
 
@@ -30,15 +32,21 @@ export async function startContainer({ createService: serviceFactory = createSer
   const cacheKey = env.CORE_JS_CACHE_DIR && env.CORE_JS_IMAGE_DIGEST === undefined ? await loadCacheKey() : undefined;
   const { manifestPath, releases, cacheDirectory, host, port } = settingsFrom(env, cacheKey);
   const app = fastify({ logger: false });
+  const planner = releases && serviceFactory === createService ? createReleasePlanner() : undefined;
   function lifecycleFor(path, release) {
     const versioned = release !== undefined;
     const directory = cacheDirectory && versioned ? join(cacheDirectory, 'releases', release) : cacheDirectory;
-    const log = versioned ? (code, detail) => logIncident(code, `[${ release }] ${ detail }`) : logIncident;
+    const log = versioned ? (code, detail) => {
+      if (detail !== PLANNER_CLOSED) logIncident(code, `[${ release }] ${ detail }`);
+    } : logIncident;
     return createLifecycle({
       load: () => loadManifest(path),
       retryManifestRead: versioned,
-      createService: scope => serviceFactory({ scope, directory, delivery: 'fixed', route: '/',
-        ignoreBrowserslistConfig: true, warn: warning => log('warning', warning) }),
+      createService(scope) {
+        const options = { scope, directory, delivery: 'fixed', route: '/',
+          ignoreBrowserslistConfig: true, warn: warning => log('warning', warning) };
+        return planner ? createServiceWithPlanner(options, planner.plan) : serviceFactory(options);
+      },
       log,
     });
   }
@@ -52,7 +60,7 @@ export async function startContainer({ createService: serviceFactory = createSer
     closing = true;
     registry?.stop();
     try {
-      await app.close();
+      await Promise.all([planner?.close(), app.close()]);
     } catch (error) {
       logIncident('shutdown_failed', error);
       process.exitCode = 1;
