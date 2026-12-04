@@ -1,5 +1,4 @@
 export default class RunButtonPlugin {
-  ORIGIN = location.origin;
   PATH = location.pathname;
   BASE_URL = document.querySelector('base')?.getAttribute('href');
   RELATIVE_PATH = this.PATH.replace(this.BASE_URL, '');
@@ -13,20 +12,16 @@ export default class RunButtonPlugin {
   'after:highlightElement'({ el, result, text }) {
     if (result.language !== 'js') return;
     if (el.parentElement.querySelector('.hljs-run-button')) return;
+    const urlParams = new URLSearchParams();
+    urlParams.set('code', text);
+    // only the pages of versioned docs, `<version>/docs/...`, have the playground of their version
+    const version = /^([^/]+)\/docs\//.exec(this.RELATIVE_PATH)?.[1];
     const runButton = document.createElement('a');
-    runButton.href = '#';
+    // relative to `<base>`, like the other links of the site
+    runButton.href = `${ version ? `${ version }/` : '' }${ this.PLAYGROUND_URL }#${ urlParams }`;
     runButton.innerHTML = this.text;
     runButton.setAttribute('aria-label', 'Run in the playground');
     runButton.classList.add('hljs-run-button');
-    runButton.addEventListener('click', event => {
-      event.preventDefault();
-      const urlParams = new URLSearchParams();
-      urlParams.set('code', text);
-      const hash = urlParams.toString();
-      // only the pages of versioned docs, `<version>/docs/...`, have the playground of their version
-      const version = /^([^/]+)\/docs\//.exec(this.RELATIVE_PATH)?.[1];
-      location.href = `${ this.ORIGIN }${ this.BASE_URL }${ version ? `${ version }/` : '' }${ this.PLAYGROUND_URL }#${ hash }`;
-    });
     const wrapper = document.createElement('div');
     wrapper.classList.add('hljs-run');
     wrapper.appendChild(runButton);

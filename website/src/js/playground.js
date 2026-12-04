@@ -283,7 +283,9 @@ function init() {
     linkButton.addEventListener('click', e => {
       e.preventDefault();
       pageParams.set('code', codeInput.value);
-      location.hash = String(pageParams);
+      // the entry of the history is replaced, so that the back link leaves the playground at once; with the whole
+      // address, as a bare `#` would be resolved against `<base>`
+      history.replaceState(history.state, '', `${ location.href.split('#', 1)[0] }#${ pageParams }`);
       const copy = copyToClipboard(String(location));
       latestCopy = copy;
       copy.then(() => {
@@ -301,9 +303,13 @@ function init() {
 
   if (document.referrer !== '') {
     backLinkBlock.classList.add('active');
+    // a tab opened by a link starts with this entry, nothing is before it, also after a return to it; without the
+    // address, old Safari would keep the one of `<base>` in it
+    if (history.length === 1) history.replaceState('first', '', location.href);
     backLink.addEventListener('click', e => {
       e.preventDefault();
-      history.back();
+      if (history.state === 'first') location.href = document.referrer;
+      else history.back();
     });
   }
 }

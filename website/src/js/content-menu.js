@@ -25,8 +25,9 @@ function init() {
 
   triggers.forEach(trigger => {
     trigger.addEventListener('click', function (e) {
-      // the scripted scroll is only for smoothness, without it the native jump to the fragment serves
-      if (smoothScroll) {
+      // the scripted scroll is only for smoothness, without it the native jump to the fragment serves; a click with
+      // a modifier key or another button opens the section in another tab or window
+      if (smoothScroll && !(e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) {
         e.preventDefault();
         const { hash } = this.dataset;
         const href = this.getAttribute('href');
