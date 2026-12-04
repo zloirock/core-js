@@ -1203,7 +1203,8 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     return Math.cbrt(27) === 3 && Math.cbrt(64) === 4;
   },
   'es.math.clz32': function () {
-    return Math.clz32;
+    // Rhino < 1.7.15 bug: https://github.com/mozilla/rhino/pull/1430
+    return Math.clz32 && Math.clz32(8) === 28;
   },
   'es.math.cosh': function () {
     // V8 ~ Chrome < 53 bug

@@ -1174,7 +1174,7 @@ export const data = {
     firefox: '31',
     hermes: '0.1',
     ladybird: '2026.47.7',
-    rhino: '1.7.13',
+    rhino: '1.7.15', // '1.7.13',
     safari: '9.0',
   },
   'es.math.cosh': {

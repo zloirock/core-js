@@ -8,6 +8,8 @@ QUnit.test('Math.clz32', assert => {
   assert.arity(clz32, 1);
   assert.same(clz32(0), 32);
   assert.same(clz32(1), 31);
+  assert.same(clz32(8), 28);
+  assert.same(clz32(2 ** 28), 3);
   assert.same(clz32(-1), 0);
   assert.same(clz32(0.6), 32);
   assert.same(clz32(2 ** 32 - 1), 0);

@@ -192,6 +192,7 @@
   - Added missed detection of imprecise native `Math.{ cosh, sinh }` in V8 ~ Chrome < 53 and `Math.log10` in V8 ~ Chrome 41-43
   - Added missed detection of native `Math.tanh` returning `NaN` on big arguments and `0` on tiny ones in [V8 ~ Chrome < 48](https://issues.chromium.org/issues/41480547)
   - Improved accuracy of `Math.{ expm1, sinh, tanh }` polyfills with small arguments and of `Math.atanh` polyfill near `-1`
+  - Added missed detection of native `Math.clz32` returning wrong results on some powers of two in [Rhino < 1.7.15](https://github.com/mozilla/rhino/pull/1430)
   - Added missed detection of native `Math.hypot` returning `Infinity` on big arguments and `0` on tiny ones in [Rhino < 1.9.2](https://github.com/mozilla/rhino/pull/2522)
   - Added missed detection of native `Math.f16round` returning wrong results on some subnormal numbers in [Rhino < 1.9.2](https://github.com/mozilla/rhino/pull/2522)
   - Improved accuracy of `Math.{ cosh, sinh }` polyfills with big arguments in V8 ~ Chrome < 39
@@ -326,7 +327,7 @@
     - `Number`, `parseInt`, `parseFloat` and `Number.{ parseInt, parseFloat }` marked as properly supported from Chrome 59, FF52, Safari 12.1 and Rhino 1.8.0, `Number` - from Edge 15, `parseInt` and `parseFloat` no longer marked as supported in IE because of the `U+180E` fix above
     - Because of the imprecision above, `Math.log2` is marked as properly supported from Chrome 41, FF48 and Rhino 1.9.2, and `Math.log10` from Chrome 44
     - `Math.{ acosh, asinh }` marked as supported from [Rhino 1.9.2](https://github.com/mozilla/rhino/releases/tag/Rhino1_9_2_Release)
-    - `Math.f16round` and `Math.hypot` marked as properly supported from Rhino 1.9.2 instead of 1.9.0 and 1.7.13 because of the bugs above
+    - `Math.f16round` and `Math.hypot` marked as properly supported from Rhino 1.9.2 instead of 1.9.0 and 1.7.13, and `Math.clz32` from Rhino 1.7.15 instead of 1.7.13 because of the bugs above
     - `Math.cbrt` marked as properly supported from Bun 1.2.6 because earlier glibc builds return `3.0000000000000004` for `Math.cbrt(27)`
     - `Math.tanh` marked as properly supported from Chrome 48, `Math.{ cosh, sinh }` - from Chrome 53, `Math.atanh` - from Chrome 53 and Rhino 1.9.2, `Math.log1p` - from Chrome 39, `Math.{ acosh, asinh, atanh, expm1, log1p }` - from FF48 because of the bugs above
     - `Math.sumPrecise` marked as properly supported from [V8 ~ Chrome 158](https://github.com/v8/v8/commit/b8851805ce36c5db7c2be14d94bef42b8baf5dbf) where the bug with modified prototypes of array iterators was fixed
