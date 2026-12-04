@@ -51,18 +51,6 @@ QUnit.test('Iterator#flatMap', assert => {
   const invalid = flatMap.call({ next: null }, () => { /* empty */ });
   assert.throws(() => invalid.next(), TypeError, '`next` is validated lazily');
 
-  // closing inner iterator when outer return() is called
-  let innerClosed = false;
-  const outerIter = flatMap.call(createIterator([1, 2, 3]), () => createIterator([10, 20], {
-    return() {
-      innerClosed = true;
-      return { value: undefined, done: true };
-    },
-  }));
-  outerIter.next();
-  outerIter.return();
-  assert.true(innerClosed, 'inner iterator closed when outer return() is called');
-
   // source iterator closed on mapper error during execution
   const closableSource = createIterator([1, 2, 3], {
     return() {
@@ -73,6 +61,50 @@ QUnit.test('Iterator#flatMap', assert => {
   const errorIter = flatMap.call(closableSource, () => { throw 42; });
   assert.throws(() => errorIter.next(), 'mapper error propagates');
   assert.true(closableSource.closed, 'source iterator closed on mapper error during execution');
+});
+
+QUnit.test('Iterator#flatMap, closing of iterators', assert => {
+  const { flatMap } = Iterator.prototype;
+  const error = new Error('inner');
+  let closed;
+
+  function createHelper(mapper) {
+    closed = [];
+    return flatMap.call(createIterator([1], {
+      return() {
+        closed.push('source');
+        return {};
+      },
+    }), mapper);
+  }
+
+  function closeInner() {
+    closed.push('inner');
+    return {};
+  }
+
+  const string = createHelper(() => 'ab');
+  assert.throws(() => string.next(), TypeError, 'mapper result is a string');
+  assert.deepEqual(closed, ['source'], 'source is closed if mapper result is a string');
+
+  const throwingNext = createHelper(() => createIterator([], { next() { throw error; }, return: closeInner }));
+  assert.throws(() => throwingNext.next(), thrown => thrown === error, 'error of inner `next` propagates');
+  assert.deepEqual(closed, ['source'], 'only source is closed on error of inner `next`');
+
+  const active = createHelper(() => createIterator([1], { return: closeInner }));
+  active.next();
+  assert.deepEqual(active.return(), { value: undefined, done: true }, '.return with active inner iterator result');
+  assert.deepEqual(closed, ['inner', 'source'], '.return closes inner iterator, then source');
+
+  const throwingReturn = createHelper(() => createIterator([1], {
+    return() {
+      closed.push('inner');
+      throw error;
+    },
+  }));
+  throwingReturn.next();
+  assert.throws(() => throwingReturn.return(), thrown => thrown === error, 'error of inner `return` propagates');
+  assert.deepEqual(closed, ['inner', 'source'], 'source is closed on error of inner `return`');
 });
 
 if (DESCRIPTORS) QUnit.test('Iterator#flatMap, throwing source value getter', assert => {

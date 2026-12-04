@@ -1,4 +1,4 @@
-import { createIterator } from '../helpers/helpers.js';
+import { createIterator, observableReturn } from '../helpers/helpers.js';
 import { STRICT, STRICT_THIS } from '../helpers/constants.js';
 
 QUnit.test('Iterator#map', assert => {
@@ -48,6 +48,16 @@ QUnit.test('Iterator#map', assert => {
     mapped.next(); // exhaust
     mapped.return();
     assert.same(returnCount, 0, '.return() on exhausted iterator does not call underlying return');
+  }
+
+  {
+    const source = createIterator([1], observableReturn);
+    assert.deepEqual(map.call(source, x => x).return(), { value: undefined, done: true }, '.return() on not started helper');
+    assert.same(source.returnCalls, 1, '.return() on not started helper closes source');
+    const invalidReturn = map.call(createIterator([1], { return: () => 1 }), x => x);
+    assert.throws(() => invalidReturn.return(), TypeError, '.return() validates result of underlying return');
+    const throwingReturn = map.call(createIterator([1], { return() { throw 42; } }), x => x);
+    assert.throws(() => throwingReturn.return(), error => error === 42, '.return() propagates error of underlying return');
   }
 
   {
