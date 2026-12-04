@@ -2274,7 +2274,7 @@ export const data = {
     safari: '13.1', // '13',
   },
   'es.string.pad-end': {
-    chrome: '57',
+    chrome: '70', // '57',
     edge: '15',
     firefox: '48',
     hermes: '0.1',
@@ -2283,7 +2283,7 @@ export const data = {
     safari: '11.0',
   },
   'es.string.pad-start': {
-    chrome: '57',
+    chrome: '70', // '57',
     edge: '15',
     firefox: '48',
     hermes: '0.1',

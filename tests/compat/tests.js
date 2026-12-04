@@ -50,6 +50,9 @@ var ARRAY_BUFFER_TRANSFER_BUG = IS_NODE && /^(?:21\.|22\.[0-3]\.)/.test(versions
 
 var WEBKIT_STRING_PAD_BUG = /Version\/10(?:\.\d+){1,2}(?: [\w./]+)?(?: Mobile\/\w+)? Safari\//.test(USERAGENT);
 
+// do not probe it: such a call crashes Rhino with an out of memory error
+var V8_STRING_PAD_BUG = V8_VERSION && V8_VERSION < 70;
+
 var ITERATOR_RESULT_CHECK_SUPPORT = function () {
   // Same WebKit and pre-Safari 15 JSC detection as iterator-result-webkit-bug.
   if (!WEBKIT_VERSION || WEBKIT_VERSION <= 537) return true;
@@ -1851,10 +1854,10 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     }
   },
   'es.string.pad-end': function () {
-    return String.prototype.padEnd && !WEBKIT_STRING_PAD_BUG;
+    return String.prototype.padEnd && !WEBKIT_STRING_PAD_BUG && !V8_STRING_PAD_BUG;
   },
   'es.string.pad-start': function () {
-    return String.prototype.padStart && !WEBKIT_STRING_PAD_BUG;
+    return String.prototype.padStart && !WEBKIT_STRING_PAD_BUG && !V8_STRING_PAD_BUG;
   },
   'es.string.raw': function () {
     return String.raw;

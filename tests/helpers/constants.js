@@ -72,6 +72,9 @@ const v8Version = NODE ? GLOBAL.process.versions.v8 : DENO ? GLOBAL.Deno.version
 export const V8_LENGTH_TRACKING_VIEW_ALIGNMENT_BUG = /^11\.[0-3]\./.test(v8Version) || CHROME_VERSION > 110 && CHROME_VERSION < 114;
 // V8 ~ Chrome 41-50 native `String.prototype[@@iterator]` accepts `null` and `undefined` as `this`
 export const V8_STRING_ITERATOR_RECEIVER_BUG = /^(?:3\.3|4\.|5\.0)/.test(v8Version) || CHROME_VERSION > 40 && CHROME_VERSION < 51;
+// V8 ~ Chrome 57-69 native `String.prototype.{ padStart, padEnd }` are buggy with huge lengths.
+// Test it only there: Edge 15-18 have one of these bugs too, legacy engines and Rhino can run out of memory.
+export const V8_STRING_PAD_BUG = /^(?:5\.[7-9]|6\.)/.test(v8Version) || /Chrome\/(?:5[7-9]|6\d)\.(?!.*Edge\/)/.test(GLOBAL.navigator?.userAgent);
 // NodeJS 0.11.4-0.11.8 (V8 3.20-3.21): native `ArrayBuffer.prototype.slice` takes the length from an own `byteLength`.
 export const NODE_ARRAY_BUFFER_SLICE_OWN_LENGTH_BUG = NODE && /^3\.2[01]\./.test(GLOBAL.process.versions.v8);
 // Node.js 17-20 throws a TypeError for a MessagePort omitted from the transfer list.

@@ -1,4 +1,4 @@
-import { STRICT } from '../helpers/constants.js';
+import { STRICT, V8_STRING_PAD_BUG } from '../helpers/constants.js';
 
 import Symbol from 'core-js-pure/es/symbol';
 import padStart from 'core-js-pure/es/string/pad-start';
@@ -21,6 +21,11 @@ QUnit.test('String#padStart', assert => {
   assert.throws(() => padStart(symbol, 10, 'a'), 'throws on symbol context');
   assert.throws(() => padStart('a', 10, symbol), 'throws on symbol argument');
   assert.same(padStart('abc', 2, symbol), 'abc', 'does not throw on symbol fillString when no padding needed');
+
+  if (V8_STRING_PAD_BUG) {
+    assert.same(padStart('foo', 2 ** 31, ''), 'foo', 'huge length with an empty filler');
+    assert.throws(() => padStart('foo', 2 ** 32 + 5, 'b'), RangeError, 'too big length');
+  }
 
   if (STRICT) {
     assert.throws(() => padStart(null, 0), TypeError);
