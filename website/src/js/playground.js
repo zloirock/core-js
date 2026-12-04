@@ -174,8 +174,11 @@ function init() {
       }
 
       if (Array.isArray(value)) {
-        const arr = Array.prototype.map.call(value, v => serializeLog(v, visited));
-        return `[${ Array.prototype.join.call(arr, ', ') }]`;
+        const arr = [];
+        for (let i = 0, { length } = value; i < length; i++) {
+          arr.push(i in value ? serializeLog(value[i], visited) : '<empty>');
+        }
+        return `[${ arr.join(', ') }]`;
       }
 
       const isPlain = Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null;
