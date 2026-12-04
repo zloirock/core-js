@@ -274,18 +274,6 @@ main {
             top: 0.125rem;
           }
         }
-
-        .menu-header {
-          padding: 0 0 0.75rem 0;
-          font-weight: 600;
-        }
-
-        .menu-item {
-          padding: 0 0.5rem 0.5rem 0.5rem;
-          @include themify($themes) {
-            border-right: 1px solid themed('border-color-lighter');
-          }
-        }
       }
 
       .content {

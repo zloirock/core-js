@@ -116,10 +116,6 @@ nav {
           height: 26px;
         }
       }
-
-      .mobile-docs-menu {
-        display: none;
-      }
     }
 
     &.active {
@@ -159,26 +155,10 @@ nav {
             background-color: themed('box-color');
             box-shadow: -1px 1px 5px themed('background-light');
           }
-
-          .mobile-docs-menu {
-            display: block;
-
-            ul {
-              list-style: circle;
-            }
-
-            .menu-header {
-              font-size: 1.25rem;
-            }
-          }
         }
 
         .menu-item {
           line-height: 2rem;
-
-          a::after {
-            top: 0.75rem;
-          }
         }
       }
 

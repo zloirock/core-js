@@ -19,7 +19,8 @@
       if (theme !== 'theme-light' && theme !== 'theme-dark') {
         theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'theme-dark' : 'theme-light';
       }
-      setTheme(theme);
+      // only a choice by the switcher is saved, the site follows the system without it
+      document.documentElement.className = theme;
       function setTheme(theme) {
         document.documentElement.className = theme;
         setStoredItem('theme', theme);
