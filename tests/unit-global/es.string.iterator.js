@@ -1,4 +1,4 @@
-import { GLOBAL } from '../helpers/constants.js';
+import { GLOBAL, STRICT, V8_STRING_ITERATOR_RECEIVER_BUG } from '../helpers/constants.js';
 
 const Symbol = GLOBAL.Symbol || {};
 
@@ -43,6 +43,11 @@ QUnit.test('String#@@iterator', assert => {
     value: undefined,
     done: true,
   });
+
+  if (STRICT && !V8_STRING_ITERATOR_RECEIVER_BUG) {
+    assert.throws(() => ''[Symbol.iterator].call(null), TypeError);
+    assert.throws(() => ''[Symbol.iterator].call(undefined), TypeError);
+  }
 
   // early FF case with native method, but polyfilled `Symbol`
   // assert.throws(() => ''[Symbol.iterator].call(Symbol()), 'throws on symbol context');
