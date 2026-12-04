@@ -31,6 +31,9 @@ QUnit.test('Iterator#map', assert => {
   const it = createIterator([1], { return() { this.closed = true; } });
   assert.throws(() => map.call(it, {}), TypeError);
   assert.true(it.closed, 'map closes iterator on validation error');
+  const closable = createIterator([1], { return() { this.closed = true; } });
+  assert.throws(() => map.call(closable, () => { throw 42; }).next(), error => error === 42, 'callback error propagates');
+  assert.true(closable.closed, 'map closes iterator on callback error');
 
   {
     let returnCount = 0;

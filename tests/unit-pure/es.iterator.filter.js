@@ -34,6 +34,9 @@ QUnit.test('Iterator#filter', assert => {
   const it = createIterator([1], { return() { this.closed = true; } });
   assert.throws(() => filter.call(it, {}), TypeError);
   assert.true(it.closed, 'filter closes iterator on validation error');
+  const closable = createIterator([1], { return() { this.closed = true; } });
+  assert.throws(() => filter.call(closable, () => { throw 42; }).next(), error => error === 42, 'callback error propagates');
+  assert.true(closable.closed, 'filter closes iterator on callback error');
   // https://issues.chromium.org/issues/336839115
   const invalid = filter.call({ next: null }, () => { /* empty */ });
   assert.throws(() => invalid.next(), TypeError, '`next` is validated lazily');

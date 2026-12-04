@@ -35,5 +35,8 @@ QUnit.test('Iterator#reduce', assert => {
   const it = createIterator([1], { return() { this.closed = true; } });
   assert.throws(() => reduce.call(it, {}, 1), TypeError);
   assert.true(it.closed, 'reduce closes iterator on validation error');
+  const closable = createIterator([1], { return() { this.closed = true; } });
+  assert.throws(() => reduce.call(closable, () => { throw 42; }, 1), error => error === 42, 'callback error propagates');
+  assert.true(closable.closed, 'reduce closes iterator on callback error');
   assert.returns(() => reduce.call(createIterator([]), () => false, undefined), undefined, 'correct result on undefined initial parameter');
 });

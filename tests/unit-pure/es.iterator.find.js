@@ -32,6 +32,9 @@ QUnit.test('Iterator#find', assert => {
   const it = createIterator([1], { return() { this.closed = true; } });
   assert.throws(() => find.call(it, {}), TypeError);
   assert.true(it.closed, 'find closes iterator on validation error');
+  const closable = createIterator([1], { return() { this.closed = true; } });
+  assert.throws(() => find.call(closable, () => { throw 42; }), error => error === 42, 'callback error propagates');
+  assert.true(closable.closed, 'find closes iterator on callback error');
 
   let returnCount = 0;
   const it2 = createIterator([1, 2, 3], {
