@@ -6,6 +6,7 @@ import getIteratorMethod from 'core-js-pure/stable/get-iterator-method';
 QUnit.test('Iterable DOM collections', assert => {
   let absent = true;
   const collections = [
+    'AudioTrackList',
     'CSSRuleList',
     'CSSStyleDeclaration',
     'CSSValueList',
@@ -37,6 +38,7 @@ QUnit.test('Iterable DOM collections', assert => {
     'TextTrackCueList',
     'TextTrackList',
     'TouchList',
+    'VideoTrackList',
   ];
 
   for (const name of collections) {

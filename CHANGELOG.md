@@ -67,6 +67,7 @@
   - Fixed receiver validation in the `self` polyfill and added detection of native getters accepting invalid receivers in [Bun](https://github.com/oven-sh/bun/issues/47793) and [Deno](https://github.com/denoland/deno/issues/37119); the polyfilled setter now accepts `null` and `undefined` as the global object
   - Fixed an ordinary assignment to `self` with the polyfilled setter in FF < 12, where it left `undefined` instead of the assigned value
   - Replaced an unused export option in the `self` fallback for IE8-
+  - Added missed `AudioTrackList` and `VideoTrackList` to the list of iterable DOM collections
 - `Object` and `Reflect`
   - Added detection of native `Object.{ assign, entries, values }` skipping properties that become enumerable during iteration in [Rhino](https://github.com/mozilla/rhino/issues/2596) and Hermes / React Native
   - Fixed `Object.{ assign, entries, values }` polyfills ignoring properties that become enumerable during iteration, except in old V8 where collecting all keys breaks property order

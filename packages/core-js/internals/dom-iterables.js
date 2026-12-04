@@ -2,6 +2,7 @@
 // iterable DOM collections
 // flag - `iterable` interface - 'entries', 'keys', 'values', 'forEach' methods
 module.exports = {
+  AudioTrackList: 0,
   CSSRuleList: 0,
   CSSStyleDeclaration: 0,
   CSSValueList: 0,
@@ -32,5 +33,6 @@ module.exports = {
   StyleSheetList: 0,
   TextTrackCueList: 0,
   TextTrackList: 0,
-  TouchList: 0
+  TouchList: 0,
+  VideoTrackList: 0
 };

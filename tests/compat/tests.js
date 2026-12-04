@@ -2624,6 +2624,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
   },
   'web.dom-collections.iterator': function () {
     var DOMIterables = {
+      AudioTrackList: 0,
       CSSRuleList: 0,
       CSSStyleDeclaration: 0,
       CSSValueList: 0,
@@ -2654,7 +2655,8 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       StyleSheetList: 0,
       TextTrackCueList: 0,
       TextTrackList: 0,
-      TouchList: 0
+      TouchList: 0,
+      VideoTrackList: 0
     };
     for (var collection in DOMIterables) {
       if (GLOBAL[collection]) {

@@ -7,6 +7,7 @@ Some DOM collections should have [iterable interface](https://webidl.spec.whatwg
 ## Built-ins signatures
 ```ts
 class [
+  AudioTrackList,
   CSSRuleList,
   CSSStyleDeclaration,
   CSSValueList,
@@ -36,6 +37,7 @@ class [
   TextTrackCueList,
   TextTrackList,
   TouchList,
+  VideoTrackList,
 ] {
   @@iterator(): Iterator<value>;
 }

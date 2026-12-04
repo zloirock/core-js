@@ -4070,6 +4070,7 @@ Object.prototype.toString.call(exception); // => '[object DOMException]'
 Some DOM collections should have [iterable interface](https://webidl.spec.whatwg.org/#idl-iterable). `core-js` adds `@@iterator` to all of them and `forEach`, `keys`, `values` and `entries` methods to `DOMTokenList` and `NodeList`. Modules [`web.dom-collections.iterator`](./packages/core-js/modules/web.dom-collections.iterator.js) and [`web.dom-collections.for-each`](./packages/core-js/modules/web.dom-collections.for-each.js).
 ```ts
 class [
+  AudioTrackList,
   CSSRuleList,
   CSSStyleDeclaration,
   CSSValueList,
@@ -4099,6 +4100,7 @@ class [
   TextTrackCueList,
   TextTrackList,
   TouchList,
+  VideoTrackList,
 ] {
   @@iterator(): Iterator<value>;
 }
