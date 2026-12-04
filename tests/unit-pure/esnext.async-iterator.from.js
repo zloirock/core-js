@@ -51,7 +51,6 @@ QUnit.test('AsyncIterator.from', assert => {
   });
 });
 
-// Known Node 0.12 failure: sync-generator values are not forwarded in the bundled test.
 QUnit.test('AsyncIterator.from, sync iterator value forwarding', assert => {
   assert.expect(5);
   const async = assert.async();
@@ -61,7 +60,7 @@ QUnit.test('AsyncIterator.from, sync iterator value forwarding', assert => {
     yield x;
   }
 
-  const asyncIter = AsyncIterator.from(gen());
+  const asyncIter = AsyncIterator.from({ [Symbol.iterator]: gen });
 
   asyncIter.next().then(r1 => {
     assert.same(r1.value, 1, 'first yield value');
@@ -80,7 +79,6 @@ QUnit.test('AsyncIterator.from, sync iterator value forwarding', assert => {
   });
 });
 
-// Known Node 0.12 failure: sync-generator throw forwarding rejects in the bundled test.
 QUnit.test('AsyncIterator.from, sync iterator throw forwarding', assert => {
   assert.expect(2);
   const async = assert.async();
@@ -93,7 +91,7 @@ QUnit.test('AsyncIterator.from, sync iterator throw forwarding', assert => {
     }
   }
 
-  const asyncIter = AsyncIterator.from(gen());
+  const asyncIter = AsyncIterator.from({ [Symbol.iterator]: gen });
 
   asyncIter.next().then(() => {
     return asyncIter.throw('boom');
