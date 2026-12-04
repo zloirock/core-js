@@ -289,10 +289,10 @@ async function runFixture(directory) {
 const subtree = FIXTURE_SHARD ? process.env.FIXTURE_SUBTREE : args[0];
 const fixtures = await runnerFixtures(subtree ? `${ fixturesDir }/${ subtree }` : fixturesDir);
 
-// a child reports through IPC; the parent aggregates and decides the exit
+// a child reports through the marker only; the parent aggregates and decides the exit
 if (FIXTURE_SHARD) {
   for (const directory of fixtures) await runFixture(directory);
-  emitShardSummary({ passed, failed, skipped, created, rewritten, regenerated }, failed || created);
+  emitShardSummary({ passed, failed, skipped, created, rewritten, regenerated });
 } else {
   const shards = defaultShardCount(fixtures.length);
   echo(green(`babel-plugin fixtures: ${ cyan(fixtures.length) } in ${ cyan(shards) } shard(s); only failures and rewrites are printed below`));

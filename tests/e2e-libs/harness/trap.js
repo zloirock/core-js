@@ -2,7 +2,6 @@
 // Installed before the bundle in the frame and the standalone page. An uncaught error or an
 // unhandled rejection, from the bundle loading or from the exercise, must reach the cell's verdict.
 (function () {
-  if (window.document && document.documentMode && document.documentMode < 11) return;
   // Captured before the bundle can replace them.
   var later = Function.prototype.bind.call(setTimeout, window);
   var immediate = typeof window.setImmediate === 'function' && Function.prototype.bind.call(window.setImmediate, window);

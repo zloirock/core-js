@@ -196,7 +196,7 @@ const tally = { failed: new Set(), redSnapshots: [], fromShards: 0 };
 for (const cell of cellsBuiltHere) rows.push(await runCell(cell));
 
 if (IS_SHARD) {
-  emitShardSummary({ failed: tally.failed.size, redSnapshots: tally.redSnapshots, rows }, tally.failed.size || tally.redSnapshots.length);
+  emitShardSummary({ passed: rows.length - tally.failed.size, failed: tally.failed.size, redSnapshots: tally.redSnapshots, rows });
 } else {
   if (shardCount > 1) await collectShards();
   if (!rows.length) throw new Error('no cells ran - the registry or METHODS is empty');

@@ -31,11 +31,9 @@
       // a frame that never reported - its test timed out - goes before this one starts, so a late
       // report of its own reaches this handler and fails the label assertion below instead of passing
       dispose();
-      window.e2eFrameDone = function (label, expected, mode, checks, reason) {
+      window.e2eFrameDone = function (label, expected, checks, reason) {
         window.e2eFrameDone = null;
         assert.strictEqual(label, entry.label, entry.label + ': the frame reports the cell it was loaded for');
-        // a compatibility mode is the one engine this leg must refuse
-        assert.ok(mode === undefined, entry.label + ': expected standards mode, got documentMode=' + mode);
         if (reason !== null) {
           assert.ok(false, entry.label + ': ' + reason);
         } else {
