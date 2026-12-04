@@ -61,8 +61,8 @@ reporter.onBrowserError(chromium, 'terminal disconnect');
 reporter.onRunComplete([chromium, firefox]);
 throws(() => browserOutcome(report, frames), /terminal disconnect/u);
 
-const label = 'colorjs/babel-plugin/usage-pure';
-const error = `${ label }: run() threw - Unable to get property 'type' of undefined or null reference\nExpected: true\nActual: false\n`;
+const label = 'ml-matrix/unplugin/usage-pure/pre';
+const error = `${ label }: run() threw - 'WeakSet' is undefined\nExpected: true\nActual: false\n`;
 const ie = 'IE 11.0 (Windows 10)';
 function mock(browser, log, cell = label) {
   return browserOutcome({
@@ -79,9 +79,9 @@ const spreadError = `${ spreadCell }: run() threw - Invalid attempt to spread no
 deepEqual(mock(ie, [spreadError], spreadCell), 'diagnostic-failed');
 deepEqual(mock(ie, [spreadError.replace('non-array', 'other')], spreadCell), 'failed');
 deepEqual(mock('Chromium', [error]), 'failed');
-deepEqual(mock(ie, [`${ label } - percent_parse`]), 'failed');
-deepEqual(mock(ie, [error, `${ label } - percent_parse`]), 'failed');
-deepEqual(mock(ie, [error.replace(label, 'colorjs/babel-plugin/usage-global')], 'colorjs/babel-plugin/usage-global'), 'failed');
+deepEqual(mock(ie, [`${ label } - acosh`]), 'failed');
+deepEqual(mock(ie, [error, `${ label } - acosh`]), 'failed');
+deepEqual(mock(ie, [error.replace(label, 'ml-matrix/unplugin/usage-global/pre')], 'ml-matrix/unplugin/usage-global/pre'), 'failed');
 deepEqual(mock(ie, [`${ label }: run() threw - unhandled rejection - regress`]), 'failed');
 
 const testsRed = `${ ie }: Executed 222 of 222 (17 FAILED)`;
