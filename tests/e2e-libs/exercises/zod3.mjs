@@ -33,8 +33,8 @@ export function run() {
   check('error_prototype', bad.error instanceof z.ZodError, true);
   check(
     'parse_issues',
-    bad.error?.issues?.map(issue => [issue.path.join('.'), issue.code]).sort(),
-    [['age', 'invalid_type'], ['age', 'too_small'], ['name', 'too_small'], ['role', 'invalid_enum_value']].sort(),
+    bad.error?.issues?.map(issue => [issue.path.join('.'), issue.code]),
+    [['name', 'too_small'], ['age', 'invalid_type'], ['age', 'too_small'], ['role', 'invalid_enum_value']],
   );
   const Shape = z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('circle'), r: z.number() }),

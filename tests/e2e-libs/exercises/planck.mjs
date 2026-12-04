@@ -41,7 +41,9 @@ const GRAVITY = -10;
 
 // local on purpose, like three's twin of it - see the note in checks.mjs
 function round(n, d = 3) {
-  return +num(n).toFixed(d);
+  const scale = 10 ** d;
+  const rounded = Math.round(num(n) * scale) / scale;
+  return rounded === 0 ? 0 : rounded;
 }
 function xy(vector, digits = 3) {
   return [round(vector.x, digits), round(vector.y, digits)];
