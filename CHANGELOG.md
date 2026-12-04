@@ -124,6 +124,7 @@
   - Added detection of [native `Iterator.concat` closing the inner iterator on errors from `next` or getters of the iterator result in V8](https://issues.chromium.org/issues/580293064)
   - Fixed `String` wrapper creation in `Iterator.from`, [#1589](https://github.com/zloirock/core-js/pull/1589)
   - Fixed non-boolean `done` values in results of `AsyncIterator.from` and `Iterator.prototype.toAsync` when adapting sync iterators
+  - Fixed the value of `AsyncIterator.prototype[@@toStringTag]`: `Async Iterator` instead of `AsyncIterator`
   - Fixed and updated `Iterator.range` (and obsolete `Number.range` and `BigInt.range`): the iterator tag, read-only accessors, validation of `NaN` steps, yielding infinite endpoints and error messages for legacy methods
   - Fixed [`Iterator.range` with equal inclusive endpoints depending on the step direction](https://github.com/tc39/proposal-iterator.range/issues/83), and preserved the sign of an initial zero
   - Avoided reading the value of a done result in `Iterator.{ zip, zipKeyed }` polyfills, including the `Iterator.zip` padding iterator

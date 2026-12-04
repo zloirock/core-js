@@ -38,6 +38,6 @@ QUnit.test('AsyncIterator#constructor', assert => {
 });
 
 QUnit.test('AsyncIterator#@@toStringTag', assert => {
-  assert.same(AsyncIterator.prototype[Symbol.toStringTag], 'AsyncIterator', 'AsyncIterator::@@toStringTag is `AsyncIterator`');
-  assert.same(String(AsyncIterator.from([1, 2, 3])), '[object AsyncIterator]', 'correct stringification');
+  assert.same(AsyncIterator.prototype[Symbol.toStringTag], 'Async Iterator', 'AsyncIterator::@@toStringTag is `Async Iterator`');
+  assert.same(String(AsyncIterator.from([1, 2, 3])), '[object Async Iterator]', 'correct stringification');
 });

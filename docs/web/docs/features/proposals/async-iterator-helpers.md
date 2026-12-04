@@ -24,7 +24,7 @@ class AsyncIterator {
   some(async callbackfn: (value: any, counter: uint) => boolean): Promise<boolean>;
   take(limit: uint): AsyncIterator<any>;
   toArray(): Promise<Array>;
-  @@toStringTag: 'AsyncIterator';
+  @@toStringTag: 'Async Iterator';
 }
 ```
 

@@ -20,7 +20,7 @@ var AsyncIteratorConstructor = function AsyncIterator() {
 AsyncIteratorConstructor.prototype = AsyncIteratorPrototype;
 
 if (!hasOwn(AsyncIteratorPrototype, TO_STRING_TAG)) {
-  createNonEnumerableProperty(AsyncIteratorPrototype, TO_STRING_TAG, 'AsyncIterator');
+  createNonEnumerableProperty(AsyncIteratorPrototype, TO_STRING_TAG, 'Async Iterator');
 }
 
 if (IS_PURE || !hasOwn(AsyncIteratorPrototype, 'constructor') || AsyncIteratorPrototype.constructor === Object) {
