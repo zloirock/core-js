@@ -20,6 +20,7 @@ QUnit.test('Math.log10', assert => {
   assert.closeTo(log10(5), 0.6989700043360189, 1e-11);
   assert.closeTo(log10(50), 1.6989700043360187, 1e-11);
   assert.same(log10(1000), 3);
+  assert.closeTo(log10(0.9999999999999999), -4.821637332766436e-17, 1e-31);
   // exact on powers of ten, unlike `log(x) * LOG10E`
   assert.same(log10(1e15), 15);
   assert.same(log10(1e-61), -61);

@@ -4,12 +4,14 @@ var fails = require('../internals/fails');
 var expm1 = require('../internals/math-expm1');
 
 var abs = Math.abs;
-var exp = Math.exp;
 var E = Math.E;
 
 var FORCED = fails(function () {
   // eslint-disable-next-line es/no-math-sinh -- required for testing
-  return Math.sinh(-2e-17) !== -2e-17;
+  var sinh = Math.sinh;
+  return sinh(-2e-17) !== -2e-17
+    // V8 ~ Chrome < 53 bug, imprecise on big arguments and Infinity on the largest ones
+    || sinh(710.4758600739439) === Infinity;
 });
 
 // `Math.sinh` method
@@ -18,6 +20,6 @@ var FORCED = fails(function () {
 $({ target: 'Math', stat: true, forced: FORCED }, {
   sinh: function sinh(x) {
     var n = +x;
-    return abs(n) < 1 ? (expm1(n) - expm1(-n)) / 2 : (exp(n - 1) - exp(-n - 1)) * (E / 2);
+    return abs(n) < 1 ? (expm1(n) - expm1(-n)) / 2 : (expm1(n - 1) - expm1(-n - 1)) * (E / 2);
   }
 });

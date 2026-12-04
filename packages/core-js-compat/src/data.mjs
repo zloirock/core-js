@@ -1178,7 +1178,7 @@ export const data = {
     safari: '9.0',
   },
   'es.math.cosh': {
-    chrome: '39',
+    chrome: '53', // '39',
     edge: '13',
     firefox: '25',
     hermes: '0.1',
@@ -1235,7 +1235,7 @@ export const data = {
     safari: '9.0',
   },
   'es.math.log10': {
-    chrome: '41',
+    chrome: '44', // '41',
     edge: '12',
     firefox: '25',
     hermes: '0.1',
@@ -1271,7 +1271,7 @@ export const data = {
     safari: '9.0',
   },
   'es.math.sinh': {
-    chrome: '39',
+    chrome: '53', // '39',
     edge: '13',
     firefox: '25',
     hermes: '0.1',

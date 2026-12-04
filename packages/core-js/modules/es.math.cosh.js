@@ -7,7 +7,9 @@ var $cosh = Math.cosh;
 var abs = Math.abs;
 var E = Math.E;
 
-var FORCED = !$cosh || $cosh(710) === Infinity;
+var FORCED = !$cosh
+  // V8 ~ Chrome < 53 bug, imprecise on big arguments and Infinity on the largest ones
+  || $cosh(710.4758600739439) === Infinity;
 
 // `Math.cosh` method
 // https://tc39.es/ecma262/#sec-math.cosh

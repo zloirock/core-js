@@ -17,6 +17,7 @@ QUnit.test('Math.cosh', assert => {
   assert.closeTo(cosh(-10), 11013.232920103323, 1e-11);
   assert.closeTo(cosh(-23), 4872401723.124452, 1e-5);
   assert.closeTo(cosh(710), 1.1169973830808557e+308, 1e+295);
+  assert.closeTo(cosh(710.4758600739439), 1.7976931348621744e+308, 1e+295);
 
   const checker = createConversionChecker(12);
   assert.closeTo(cosh(checker), 81377.395712574, 1e-9, 'object wrapper');

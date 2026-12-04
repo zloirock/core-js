@@ -13,6 +13,8 @@ var MIN_NORMAL = 2.2250738585072014e-308; // 2 ** -1022
 module.exports = (!$log10
   // V8 ~ Chrome < 41 bug, inexact on powers of ten: https://issues.chromium.org/issues/42206893
   || $log10(1e15) !== 15
+  // V8 ~ Chrome 41-43 bug, imprecise on arguments slightly less than 1
+  || $log10(0.9999999999999999) === 0
 ) ? function log10(x) {
   var n = +x;
   var result = log(n) * LOG10E;

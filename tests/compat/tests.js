@@ -1206,7 +1206,8 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     return Math.clz32;
   },
   'es.math.cosh': function () {
-    return Math.cosh(710) !== Infinity;
+    // V8 ~ Chrome < 53 bug
+    return Math.cosh(710.4758600739439) !== Infinity;
   },
   'es.math.expm1': function () {
     // Old FF bug
@@ -1232,7 +1233,9 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
   },
   'es.math.log10': function () {
     // V8 ~ Chrome < 41 bug: https://issues.chromium.org/issues/42206893
-    return Math.log10(1e15) === 15;
+    return Math.log10(1e15) === 15
+      // V8 ~ Chrome 41-43 bug
+      && Math.log10(0.9999999999999999) !== 0;
   },
   'es.math.log1p': function () {
     // V8 ~ Chrome < 39 bug: https://issues.chromium.org/issues/42206797
@@ -1250,7 +1253,9 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     return Math.sign;
   },
   'es.math.sinh': function () {
-    return Math.sinh(-2e-17) === -2e-17;
+    return Math.sinh(-2e-17) === -2e-17
+      // V8 ~ Chrome < 53 bug
+      && Math.sinh(710.4758600739439) !== Infinity;
   },
   'es.math.sum-precise': function () {
     // https://github.com/WebKit/WebKit/pull/65558#issuecomment-6148380781

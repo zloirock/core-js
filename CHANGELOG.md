@@ -187,6 +187,7 @@
   - Added detection of imprecise native `Math.log2` on powers of two and `Math.log10` on powers of ten in [V8 ~ Chrome < 41](https://issues.chromium.org/issues/42206893), and of the `Math.log2` bug in [FF < 48](https://bugzilla.mozilla.org/show_bug.cgi?id=933257) and [Rhino < 1.9.2](https://github.com/mozilla/rhino/pull/2522). Both polyfills now return exact results on powers of their respective bases
   - Added missed detection of imprecise native `Math.atanh` in [V8 ~ Chrome < 53](https://issues.chromium.org/issues/42206569) and [Rhino < 1.9.2](https://github.com/mozilla/rhino/pull/2522) and `Math.log1p` in [V8 ~ Chrome < 39](https://issues.chromium.org/issues/42206797)
   - Added missed detection of imprecise native `Math.{ acosh, asinh, atanh, expm1, log1p }` in [FF < 48](https://bugzilla.mozilla.org/show_bug.cgi?id=933257)
+  - Added missed detection of imprecise native `Math.{ cosh, sinh }` in V8 ~ Chrome < 53 and `Math.log10` in V8 ~ Chrome 41-43
   - Added missed detection of native `Math.tanh` returning `NaN` on big arguments and `0` on tiny ones in [V8 ~ Chrome < 48](https://issues.chromium.org/issues/41480547)
   - Improved accuracy of `Math.{ expm1, sinh, tanh }` polyfills with small arguments and of `Math.atanh` polyfill near `-1`
   - `Math.sumPrecise` polyfill adds values on the fly instead of buffering the whole input, so it uses constant memory
@@ -317,10 +318,10 @@
       - `toExponential` is no longer marked as supported in Edge 18
       - `toPrecision` is no longer marked as supported in IE, EdgeHTML-based Edge and Rhino
     - `Number`, `parseInt`, `parseFloat` and `Number.{ parseInt, parseFloat }` marked as properly supported from Chrome 59, FF52, Safari 12.1 and Rhino 1.8.0, `Number` - from Edge 15, `parseInt` and `parseFloat` no longer marked as supported in IE because of the `U+180E` fix above
-    - Because of imprecision on powers of their respective bases (see above), `Math.log2` and `Math.log10` are marked as properly supported from Chrome 41, and `Math.log2` from FF48 and Rhino 1.9.2
+    - Because of the imprecision above, `Math.log2` is marked as properly supported from Chrome 41, FF48 and Rhino 1.9.2, and `Math.log10` from Chrome 44
     - `Math.{ acosh, asinh }` marked as supported from [Rhino 1.9.2](https://github.com/mozilla/rhino/releases/tag/Rhino1_9_2_Release)
     - `Math.cbrt` marked as properly supported from Bun 1.2.6 because earlier glibc builds return `3.0000000000000004` for `Math.cbrt(27)`
-    - `Math.tanh` marked as properly supported from Chrome 48, `Math.atanh` - from Chrome 53 and Rhino 1.9.2, `Math.log1p` - from Chrome 39, `Math.{ acosh, asinh, atanh, expm1, log1p }` - from FF48 because of the bugs above
+    - `Math.tanh` marked as properly supported from Chrome 48, `Math.{ cosh, sinh }` - from Chrome 53, `Math.atanh` - from Chrome 53 and Rhino 1.9.2, `Math.log1p` - from Chrome 39, `Math.{ acosh, asinh, atanh, expm1, log1p }` - from FF48 because of the bugs above
     - `Math.sumPrecise` marked as properly supported from [V8 ~ Chrome 158](https://github.com/v8/v8/commit/b8851805ce36c5db7c2be14d94bef42b8baf5dbf) where the bug with modified prototypes of array iterators was fixed
     - `Math.sumPrecise` marked as [properly supported](https://github.com/WebKit/WebKit/pull/65558) from Bun 1.4.5
   - Other ECMAScript built-ins

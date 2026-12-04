@@ -12,6 +12,7 @@ QUnit.test('Math.tanh', assert => {
   assert.same(tanh(Infinity), 1);
   assert.same(tanh(90), 1);
   assert.closeTo(tanh(10), 0.9999999958776927, 1e-11);
+  assert.same(tanh(709.7827), 1);
   assert.same(tanh(710), 1);
   assert.same(tanh(-710), -1);
   assert.same(tanh(-2e-17), -2e-17);
