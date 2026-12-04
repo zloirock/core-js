@@ -48,7 +48,7 @@ var IS_NODE = !IS_BUN && !IS_DENO && Object.prototype.toString.call(process) ===
 // do not probe the allocation failure: these NodeJS versions crash instead of throwing
 var ARRAY_BUFFER_TRANSFER_BUG = IS_NODE && /^(?:21\.|22\.[0-3]\.)/.test(versions.node);
 
-var WEBKIT_STRING_PAD_BUG = /Version\/10(?:\.\d+){1,2}(?: [\w./]+)?(?: Mobile\/\w+)? Safari\//.test(USERAGENT);
+var WEBKIT_STRING_PAD_BUG = WEBKIT_VERSION === 602;
 
 // do not probe it: such a call crashes Rhino with an out of memory error
 var V8_STRING_PAD_BUG = V8_VERSION && V8_VERSION < 70;

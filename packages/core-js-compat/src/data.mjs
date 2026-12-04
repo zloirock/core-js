@@ -2280,7 +2280,7 @@ export const data = {
     hermes: '0.1',
     ladybird: '2026.47.7',
     rhino: '1.7.13',
-    safari: '11.0',
+    safari: '10.1', // '10.0',
   },
   'es.string.pad-start': {
     chrome: '70', // '57',
@@ -2289,7 +2289,7 @@ export const data = {
     hermes: '0.1',
     ladybird: '2026.47.7',
     rhino: '1.7.13',
-    safari: '11.0',
+    safari: '10.1', // '10.0',
   },
   'es.string.raw': {
     chrome: '41',

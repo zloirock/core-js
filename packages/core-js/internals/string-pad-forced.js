@@ -1,9 +1,11 @@
 'use strict';
-var userAgent = require('../internals/environment-user-agent');
 var V8_VERSION = require('../internals/environment-v8-version');
+var WEBKIT = require('../internals/environment-webkit-version');
 
-// Safari 10.0 bug, https://github.com/zloirock/core-js/issues/280
-var WEBKIT_BUG = /Version\/10(?:\.\d+){1,2}(?: [\w./]+)?(?: Mobile\/\w+)? Safari\//.test(userAgent);
+// Safari 10.0 and all browsers on iOS 10.0-10.2 can return a wrong result
+// https://github.com/zloirock/core-js/issues/280
+// https://bugs.webkit.org/show_bug.cgi?id=161944
+var WEBKIT_BUG = WEBKIT === 602;
 
 // V8 ~ Chrome 57-63 returns a short string instead of throwing an error if the length is too big
 // V8 ~ Chrome 64-69 throws this error even with an empty filler

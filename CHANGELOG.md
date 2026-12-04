@@ -176,6 +176,7 @@
   - The `String.prototype.{ match, search }` polyfills now check that native methods throw a `TypeError` for a symbol argument. [Firefox 49-52](https://bugzilla.mozilla.org/show_bug.cgi?id=1317309) accepted the argument
   - Fixed `String.prototype.{ trimStart, trimLeft }` removing the Mongolian vowel separator (`U+180E`) in Safari 12.0, it's not a whitespace since ES2016
   - Fixed `String.prototype.{ padStart, padEnd }` with huge lengths in V8 ~ Chrome 57-69: a wrong short string instead of an error in Chrome 57-63, an error with an empty filler in Chrome 64-69
+  - The workaround for the [Safari 10.0 `String.prototype.{ padStart, padEnd }` bug](https://github.com/zloirock/core-js/issues/280) now also works in other browsers and WebView on iOS 10.0-10.2, and no longer replaces correct methods in Safari 10.1
   - `String.prototype.{ trim, trimStart, trimEnd, trimLeft, trimRight }`, `Number`, `parseInt`, `parseFloat` and `Number.{ parseInt, parseFloat }` polyfills no longer change legacy static properties of `RegExp`, like `RegExp.$1`
   - The `String.prototype.toWellFormed` polyfill now returns already well-formed strings directly, avoiding a temporary array
 - `Number.prototype.{ toExponential, toFixed, toPrecision }` improvements and fixes:
@@ -349,7 +350,7 @@
     - `Set.prototype.union` marked as properly supported from [V8 ~ Chrome 133](https://issues.chromium.org/issues/352690887) where it gets the iterator record of a set-like object before cloning `this`
     - `String.prototype[@@iterator]` marked as properly supported from Chrome 49, Edge 15, FF51 and Safari 10.0 instead of Chrome 41, Edge 13, FF36 and Safari 9.0 because of missing `%StringIteratorPrototype%[@@toStringTag]`
     - `String.prototype.{ trimStart, trimLeft }` marked as properly supported from Safari 12.1 instead of 12.0 because of the `U+180E` fix above
-    - `String.prototype.{ padStart, padEnd }` marked as properly supported from Chrome 70 instead of 57 because of the bug above
+    - `String.prototype.{ padStart, padEnd }` marked as properly supported from Chrome 70 instead of 57 and Safari 10.1 instead of 11.0 because of the changes above
     - Aligned the `String.fromCodePoint` probe with the module arity check; marked as properly supported from [FF35](https://bugzilla.mozilla.org/show_bug.cgi?id=1062484) instead of FF29
   - Engine-specific data corrections
     - Corrected minimum Firefox versions
