@@ -12,6 +12,7 @@ QUnit.test('Iterator#map', assert => {
   assert.nonEnumerable(Iterator.prototype, 'map');
 
   assert.arrayEqual(map.call(createIterator([1, 2, 3]), it => it ** 2).toArray(), [1, 4, 9], 'basic functionality');
+  assert.arrayEqual(map.call(createIterator([1, 2, 3]), (it, counter) => counter).toArray(), [0, 1, 2], 'counter incremented');
   map.call(createIterator([1]), function (arg, counter) {
     assert.same(this, STRICT_THIS, 'this');
     assert.same(arguments.length, 2, 'arguments length');
@@ -53,5 +54,6 @@ QUnit.test('Iterator#map', assert => {
   }
 
   // https://issues.chromium.org/issues/336839115
-  assert.throws(() => map.call({ next: null }, () => { /* empty */ }).next(), TypeError);
+  const invalid = map.call({ next: null }, () => { /* empty */ });
+  assert.throws(() => invalid.next(), TypeError, '`next` is validated lazily');
 });

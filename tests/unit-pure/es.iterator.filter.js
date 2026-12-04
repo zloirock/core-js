@@ -13,6 +13,7 @@ QUnit.test('Iterator#filter', assert => {
   assert.nonEnumerable(Iterator.prototype, 'filter');
 
   assert.arrayEqual(filter.call(createIterator([1, 2, 3]), it => it % 2).toArray(), [1, 3], 'basic functionality');
+  assert.arrayEqual(filter.call(createIterator([1, 2, 3]), (it, counter) => counter !== 1).toArray(), [1, 3], 'counter incremented');
 
   from(filter.call(createIterator([1]), function (arg, counter) {
     assert.same(this, STRICT_THIS, 'this');
@@ -34,5 +35,6 @@ QUnit.test('Iterator#filter', assert => {
   assert.throws(() => filter.call(it, {}), TypeError);
   assert.true(it.closed, 'filter closes iterator on validation error');
   // https://issues.chromium.org/issues/336839115
-  assert.throws(() => filter.call({ next: null }, () => { /* empty */ }).next(), TypeError);
+  const invalid = filter.call({ next: null }, () => { /* empty */ });
+  assert.throws(() => invalid.next(), TypeError, '`next` is validated lazily');
 });

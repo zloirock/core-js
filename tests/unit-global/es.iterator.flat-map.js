@@ -15,6 +15,7 @@ QUnit.test('Iterator#flatMap', assert => {
     [-1, -2, 3, 4, 5, 6],
     'basic functionality',
   );
+  assert.arrayEqual(flatMap.call(createIterator([1, 2, 3]), (it, counter) => [counter]).toArray(), [0, 1, 2], 'counter incremented');
   flatMap.call(createIterator([1]), function (arg, counter) {
     assert.same(this, STRICT_THIS, 'this');
     assert.same(arguments.length, 2, 'arguments length');
@@ -47,7 +48,8 @@ QUnit.test('Iterator#flatMap', assert => {
   assert.throws(() => flatMap.call(it, {}), TypeError);
   assert.true(it.closed, 'flatMap closes iterator on validation error');
   // https://issues.chromium.org/issues/336839115
-  assert.throws(() => flatMap.call({ next: null }, () => { /* empty */ }).next(), TypeError);
+  const invalid = flatMap.call({ next: null }, () => { /* empty */ });
+  assert.throws(() => invalid.next(), TypeError, '`next` is validated lazily');
 
   // closing inner iterator when outer return() is called
   let innerClosed = false;

@@ -13,6 +13,7 @@ QUnit.test('Iterator#every', assert => {
 
   assert.true(every.call(createIterator([1, 2, 3]), it => typeof it == 'number'), 'basic functionality #1');
   assert.false(every.call(createIterator([1, 2, 3]), it => it % 2), 'basic functionality #2');
+  assert.true(every.call(createIterator([1, 2, 3]), (it, counter) => counter === it - 1), 'counter incremented');
   every.call(createIterator([1]), function (arg, counter) {
     assert.same(this, STRICT_THIS, 'this');
     assert.same(arguments.length, 2, 'arguments length');

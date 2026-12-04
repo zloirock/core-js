@@ -11,6 +11,7 @@ QUnit.test('Iterator#find', assert => {
   assert.nonEnumerable(Iterator.prototype, 'find');
 
   assert.same(find.call(createIterator([1, 2, 3]), it => !(it % 2)), 2, 'basic functionality');
+  assert.same(find.call(createIterator([1, 2, 3]), (it, counter) => counter === 2), 3, 'counter incremented');
   find.call(createIterator([1]), function (arg, counter) {
     assert.same(this, STRICT_THIS, 'this');
     assert.same(arguments.length, 2, 'arguments length');

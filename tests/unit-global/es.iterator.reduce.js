@@ -12,6 +12,8 @@ QUnit.test('Iterator#reduce', assert => {
 
   assert.same(reduce.call(createIterator([1, 2, 3]), (a, b) => a + b, 1), 7, 'basic functionality');
   assert.same(reduce.call(createIterator([1, 2, 3]), (a, b) => a + b), 6, 'basic functionality, no init');
+  assert.same(reduce.call(createIterator([1, 2, 3]), (a, b, counter) => `${ a }${ counter }`, ''), '012', 'counter incremented');
+  assert.same(reduce.call(createIterator([1, 2, 3]), (a, b, counter) => `${ a }${ counter }`), '112', 'counter incremented, no init');
   reduce.call(createIterator([2]), function (a, b, counter) {
     assert.same(this, STRICT_THIS, 'this');
     assert.same(arguments.length, 3, 'arguments length');

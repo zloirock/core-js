@@ -16,6 +16,12 @@ QUnit.test('Iterator#forEach', assert => {
 
   assert.arrayEqual(array, [1, 2, 3], 'basic functionality');
 
+  const counters = [];
+
+  forEach.call(createIterator([1, 2, 3]), (it, counter) => counters.push(counter));
+
+  assert.arrayEqual(counters, [0, 1, 2], 'counter incremented');
+
   forEach.call(createIterator([1]), function (arg, counter) {
     assert.same(this, STRICT_THIS, 'this');
     assert.same(arguments.length, 2, 'arguments length');

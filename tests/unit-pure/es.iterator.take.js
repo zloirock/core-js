@@ -31,5 +31,6 @@ QUnit.test('Iterator#take', assert => {
   assert.throws(() => take.call(it, 0x20000000000000), RangeError, 'unsafe integer');
   assert.true(it.closed, 'take closes iterator on validation error');
   // https://issues.chromium.org/issues/336839115
-  assert.throws(() => take.call({ next: null }, 1).next(), TypeError);
+  const invalid = take.call({ next: null }, 1);
+  assert.throws(() => invalid.next(), TypeError, '`next` is validated lazily');
 });
