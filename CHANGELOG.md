@@ -191,6 +191,7 @@
   - Added missed detection of imprecise native `Math.{ cosh, sinh }` in V8 ~ Chrome < 53 and `Math.log10` in V8 ~ Chrome 41-43
   - Added missed detection of native `Math.tanh` returning `NaN` on big arguments and `0` on tiny ones in [V8 ~ Chrome < 48](https://issues.chromium.org/issues/41480547)
   - Improved accuracy of `Math.{ expm1, sinh, tanh }` polyfills with small arguments and of `Math.atanh` polyfill near `-1`
+  - Improved accuracy of `Math.{ cosh, sinh }` polyfills with big arguments in V8 ~ Chrome < 39
   - `Math.sumPrecise` polyfill adds values on the fly instead of buffering the whole input, so it uses constant memory
 - `JSON`
   - Added a workaround for [V8 returning incorrect property names from `JSON.parse` when keys contain escapes](https://issues.chromium.org/issues/521080746), also reported in [NodeJS #66916](https://github.com/nodejs/node/issues/66916). The workaround keeps native parsing when all property names can be written literally, preserving escapes in string values
