@@ -11,7 +11,7 @@ var $RangeError = RangeError;
 var $TypeError = TypeError;
 var $Infinity = Infinity;
 
-var INVALID_SKIPPED_ELEMENTS = 'skippedElements should be a positive safe integer';
+var INVALID_SKIPPED_ELEMENTS = 'skippedElements should be a non-negative safe integer or Infinity';
 
 // `Iterator.prototype.includes` method
 // https://tc39.es/ecma262/#sec-iterator.prototype.includes

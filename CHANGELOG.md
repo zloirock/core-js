@@ -132,7 +132,7 @@
   - Fixed [`Iterator.range` with equal inclusive endpoints depending on the step direction](https://github.com/tc39/proposal-iterator.range/issues/83), and preserved the sign of an initial zero
   - Avoided reading the value of a done result in `Iterator.{ zip, zipKeyed }` polyfills, including the `Iterator.zip` padding iterator
   - Fixed `Iterator.zip` closing the input iterator when reading an input result's `value` throws
-  - Improved error messages for invalid iterator window sizes and different iterator lengths in strict `Iterator.{ zip, zipKeyed }` mode
+  - Improved error messages for invalid iterator window sizes, invalid `skippedElements` in `Iterator.prototype.includes` and different iterator lengths in strict `Iterator.{ zip, zipKeyed }` mode
   - Fixed `Iterator.prototype.chunks` polyfill calling `next` and `return` on an exhausted source after yielding the final partial chunk
   - Fixed `Iterator.prototype.flatMap` polyfill closing the source iterator when reading its result's `value` throws
   - Improved performance of `Iterator.prototype.{ drop, take }` in engines where native methods lack only [the safe integer check of `limit`](https://github.com/tc39/ecma262/pull/3776)
