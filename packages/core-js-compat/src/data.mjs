@@ -1210,7 +1210,7 @@ export const data = {
     deno: '1.43',
     firefox: '129',
     ladybird: '2026.47.7',
-    rhino: '1.9.0',
+    rhino: '1.9.2', // '1.9.0',
     safari: '18.2',
   },
   'es.math.hypot': {

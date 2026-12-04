@@ -1222,7 +1222,8 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     return Math.fround;
   },
   'es.math.f16round': function () {
-    return Math.f16round;
+    // Rhino < 1.9.2 bug: https://github.com/mozilla/rhino/pull/2522
+    return Math.f16round && Math.f16round(3.0517578125e-5) === 3.0517578125e-5;
   },
   'es.math.hypot': function () {
     // eslint-disable-next-line math/no-static-infinity-calculations -- testing
