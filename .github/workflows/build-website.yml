@@ -11,6 +11,7 @@ permissions:
 
 jobs:
   run-on-server:
+    if: github.repository == 'zloirock/core-js'
     runs-on: ubuntu-latest
     env:
       # a build may wait for the lock while other pushes upload their runners, so each run has its own copy

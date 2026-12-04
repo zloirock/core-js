@@ -11,6 +11,7 @@ permissions:
 
 jobs:
   build-and-upload:
+    if: github.repository == 'zloirock/core-js'
     runs-on: ubuntu-latest
 
     steps:
@@ -26,31 +27,36 @@ jobs:
         id: extract_branch
 
       - name: Checkout repo
+        if: &upload steps.extract_branch.outputs.upload == 'true'
         uses: actions/checkout@v7
 
       - name: Use Node.js
+        if: *upload
         uses: actions/setup-node@v7
         with:
           node-version: 26
           cache: npm
 
       - name: Install dependencies
+        if: *upload
         run: npm run prepare-monorepo
 
       - name: Build bundle
+        if: *upload
         run: npm run bundle-package minified-name core-js-bundle
 
       - name: Build esmodules bundle
+        if: *upload
         run: npm run bundle-package esmodules minified-name core-js-bundle-esmodules
 
       # the website runner waits for the bundles of the commit it builds and takes them once the commit is there, so the
       # commit goes last
       - name: Write commit of bundles
-        if: steps.extract_branch.outputs.upload == 'true'
+        if: *upload
         run: echo "$GITHUB_SHA" > packages/core-js-bundle/commit
 
       - name: Copy files to server over SSH
-        if: steps.extract_branch.outputs.upload == 'true'
+        if: *upload
         uses: appleboy/scp-action@v1
         with:
           host: ${{ secrets.REMOTE_HOST }}

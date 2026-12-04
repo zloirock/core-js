@@ -6,7 +6,8 @@ permissions:
 
 jobs:
   list-branches:
-    if: github.ref_type == 'branch'
+    # a fork builds the pages only if it can publish them
+    if: github.ref_type == 'branch' && (github.repository == 'zloirock/core-js' || github.event.repository.has_pages)
     runs-on: ubuntu-latest
     permissions:
       actions: read
