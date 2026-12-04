@@ -63,6 +63,8 @@ async function cloneRepo() {
   console.log('Cloning core-js repository...');
   console.time('Cloned core-js repository');
   await exec(`git clone ${ REPO } ${ SRC_DIR }`, { cwd: BUILD_DIR });
+  // the clone takes half a minute, and the bundles of a push that came meanwhile may be in the cache already
+  await exec('git fetch || true', { cwd: BUILD_SRC_DIR });
   console.timeEnd('Cloned core-js repository');
 }
 
