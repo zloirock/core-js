@@ -135,6 +135,7 @@
   - Fixed `Iterator.prototype.chunks` polyfill calling `next` and `return` on an exhausted source after yielding the final partial chunk
   - Fixed `Iterator.prototype.flatMap` polyfill closing the source iterator when reading its result's `value` throws
   - Improved performance of `Iterator.prototype.{ drop, take }` in engines where native methods lack only [the safe integer check of `limit`](https://github.com/tc39/ecma262/pull/3776)
+  - Fixed an extra read of the iterator method in `Observable.from`
 - Buffers, `DataView` and typed arrays
   - **Fixed a memory leak in `ArrayBuffer.prototype.{ transfer, transferToFixedLength }` and `structuredClone` with `transfer` polyfills in engines without a proper native `structuredClone` transfer**
   - Fixed detection of detached `ArrayBuffer` in `ArrayBuffer.prototype.detached`, `structuredClone` and `Uint8Array.prototype.{ toBase64, toHex, setFromBase64, setFromHex }` polyfills

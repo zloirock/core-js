@@ -26,7 +26,7 @@ $({ target: 'Observable', stat: true, forced: true }, {
     }
     var iteratorMethod = getIteratorMethod(x);
     // validate that x is iterable synchronously during `from()` call
-    if (iteratorMethod === undefined) getIterator(x);
+    if (iteratorMethod === undefined) getIterator(x, iteratorMethod);
     return new C(function (observer) {
       iterate(getIterator(x, iteratorMethod), function (it, stop) {
         observer.next(it);
