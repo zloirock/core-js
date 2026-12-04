@@ -285,6 +285,25 @@ main {
         @include media("min", "md") {
           padding: 0 1rem;
         }
+
+        .modules {
+          column-gap: 1.5rem;
+          padding: 0 0 0.5rem;
+          font-family: monospace;
+          font-size: 0.875rem;
+          list-style: none;
+
+          li {
+            line-height: 1.625rem;
+            break-inside: avoid;
+          }
+
+          code {
+            padding: 0;
+            background: none;
+            font-size: inherit;
+          }
+        }
       }
 
       .table-of-contents {

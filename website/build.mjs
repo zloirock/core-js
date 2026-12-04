@@ -161,7 +161,16 @@ function resolveRepositoryPath(href) {
   return `${ config.repositoryURL }/${ kind }/${ encodePath(fileMetadata.repoBranch) }/${ target }${ hash === undefined ? '' : `#${ hash }` }`;
 }
 
-const linkRenderer = {
+const renderer = {
+  // a paragraph with nothing but links to modules is a list in columns, each as wide as the longest name; the minimum
+  // keeps the columns of the lists of one page in line
+  paragraph({ tokens }) {
+    const modules = tokens.filter(({ type, href }) => type === 'link' && href.includes('/packages/core-js/modules/'));
+    if (!modules.length || tokens.some(it => !modules.includes(it) && !/^(?:, | and |\.)$/.test(it.raw))) return false;
+    // a character of monospace fonts takes 0.6em, `ch` is narrower in IE 11
+    const width = (Math.max(25, ...modules.map(it => it.tokens[0].text.length)) * 0.61).toFixed(1);
+    return `<ul class="modules" style="column-width: ${ width }em">${ modules.map(it => `<li>${ this.parser.parseInline([it]) }</li>`).join('') }</ul>\n`;
+  },
   link({ href, title, tokens }) {
     // the lexed content, not its text parsed again: an autolink's text would turn into a link nested in the link
     const htmlContent = this.parser.parseInline(tokens);
@@ -183,7 +192,7 @@ const linkRenderer = {
 const marked = new Marked();
 marked.use(markedAlert(), gfmHeadingId({ prefix: HEADING_ID_PREFIX }));
 marked.use({ hooks: { preprocess: metadata } });
-marked.use({ renderer: linkRenderer });
+marked.use({ renderer });
 
 const markedWithContents = new Marked();
 markedWithContents.use(markedAlert(), gfmHeadingId({ prefix: HEADING_ID_PREFIX }));
@@ -192,7 +201,7 @@ markedWithContents.use({
     preprocess: metadata,
     postprocess: buildMenus,
   },
-  renderer: linkRenderer,
+  renderer,
 });
 
 // the toggle of a menu folded into a strip on narrow screens, a button for the keyboard; main.js keeps `aria-expanded`
