@@ -53,3 +53,4 @@
 @core-js/pure/full/symbol/iterator
 @core-js/pure/full/symbol/to-primitive
 @core-js/pure/full/weak-map/constructor
+@core-js/pure/full/weak-set/constructor

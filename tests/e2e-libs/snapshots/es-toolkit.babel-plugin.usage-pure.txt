@@ -4,7 +4,9 @@
 @core-js/pure/full/array/instance/filter
 @core-js/pure/full/array/instance/find
 @core-js/pure/full/array/instance/find-index
+@core-js/pure/full/array/instance/index-of
 @core-js/pure/full/array/instance/join
+@core-js/pure/full/array/instance/last-index-of
 @core-js/pure/full/array/instance/map
 @core-js/pure/full/array/instance/push
 @core-js/pure/full/array/instance/reverse
@@ -45,6 +47,7 @@
 @core-js/pure/full/reflect/own-keys
 @core-js/pure/full/regexp/instance/flags
 @core-js/pure/full/set/constructor
+@core-js/pure/full/string/instance/includes
 @core-js/pure/full/string/instance/pad-end
 @core-js/pure/full/string/instance/pad-start
 @core-js/pure/full/string/instance/trim
@@ -54,6 +57,7 @@
 @core-js/pure/full/symbol/async-dispose
 @core-js/pure/full/symbol/constructor
 @core-js/pure/full/symbol/dispose
+@core-js/pure/full/symbol/instance/description
 @core-js/pure/full/symbol/iterator
 @core-js/pure/full/symbol/to-primitive
 @core-js/pure/full/symbol/to-string-tag

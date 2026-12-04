@@ -85,7 +85,6 @@ core-js/modules/es.string.ends-with
 core-js/modules/es.string.from-code-point
 core-js/modules/es.string.includes
 core-js/modules/es.string.iterator
-core-js/modules/es.string.match-all
 core-js/modules/es.string.pad-start
 core-js/modules/es.string.repeat
 core-js/modules/es.string.replace
