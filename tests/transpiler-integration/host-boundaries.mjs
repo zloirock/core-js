@@ -2,9 +2,9 @@
 import { strict as assert } from 'node:assert';
 import { readFile, realpath, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { withTmpDir } from './runtime.mjs';
 import { runInNewContext } from 'node:vm';
 import unplugin from '../../packages/core-js-unplugin/index.js';
+import { withTmpDir } from './runtime.mjs';
 import { closeRollupBundle } from './warning-policy.mjs';
 
 const root = resolve(import.meta.dirname, '../..');

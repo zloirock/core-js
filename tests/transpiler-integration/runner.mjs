@@ -20,18 +20,16 @@ const { cyan, green, red, yellow } = chalk;
 const testDir = import.meta.dirname;
 const unpluginPath = resolve(testDir, '../../packages/core-js-unplugin/index.js');
 
-// The targets are this suite's: every builder is handed the same explicit IE11 list, so a cell that
-// differs differs by the bundler rather than by whatever browserslist the working directory answers
-// with. `matrix.mjs` leaves `targets` to its caller for exactly this reason.
-function pluginOpts(method, phase) {
-  const options = matrixPluginOpts(method, phase, { targets: { ie: 11 } });
-  // The fixture installs isRawJSON unless a provider expands the entry and applies this exclusion.
-  if (method === 'entry-global') options.exclude = ['es.json.is-raw-json'];
-  return options;
-}
-
 function inputOf(method) {
   return resolve(testDir, `input-${ method }.js`);
+}
+
+// explicit targets, so a cell never depends on the browserslist of the working directory
+function pluginOpts(method, phase) {
+  const options = matrixPluginOpts(method, phase, { targets: { ie: 11 } });
+  // the control: the input installs isRawJSON unless a provider expands the entry and excludes it
+  if (method === 'entry-global') options.exclude = ['es.json.is-raw-json'];
+  return options;
 }
 
 // every cell of every leg goes through `runLeg`, so this is the run's denominator. `failures`
@@ -79,9 +77,8 @@ async function verifyInBun(code, label, method) {
 }
 
 // --- builders ---
-// each returns { code, ext?, map?, verifier? }. `verifier` defaults to verifyInNode; `map` is the key
-// rollup and vite add, and `assertMapShape` below consumes it. `bundlers.mjs` carries the full table -
-// a builder here is that plus the two that are not plain bundler runs.
+// each returns { code, ext?, map?, chunks?, verifier? }, as `bundlers.mjs` describes. verifier
+// defaults to verifyInNode.
 
 const unplugin = await import('@core-js/unplugin');
 
@@ -127,32 +124,15 @@ const globalSibling = createUnplugin(() => ({
   },
 }));
 
-// The plugin's own name, read off an instance rather than spelled anywhere: `bundlers.mjs` escalates
-// the warning unplugin reports its own parse failures through, and a literal copy of the name would
-// stop matching on a rename in the plugin with every leg still green. The phase suffix - `:post` here
-// - comes off with the split. `tests/e2e-libs/bundle.mjs` derives it the same way, for the same gate.
+// The plugin's name off a live instance, without the `:post` suffix: a literal copy would stop
+// matching the plugin's warnings after a rename, with every leg still green.
 const [UNPLUGIN_NAME] = [unplugin.rollup(pluginOpts('usage-global', 'post'))].flat()[0].name.split(':', 1);
 
-// `root` is a parameter rather than a constant inside `bundlers.mjs` because only the caller knows
-// it: vite, rsbuild and farm resolve from it, and each silently falls back to the working directory
-// otherwise. This suite roots them where its inputs live, which is this directory
 const bundlers = makeBundlers({ root: testDir, unpluginName: UNPLUGIN_NAME });
 
-// The bundler axis is kept by hand in six places at once - the adapters in `bundlers.mjs`, the two
-// leg lists below, and three sets inside `@core-js/unplugin` that name bundlers as strings - so
-// something has to compare what it can: an adapter added without a leg entry produces a full green
-// method x phase grid with no cells on either leg, exit 0, and no line saying so. Two of those sets
-// are compared here; the third, `PRE_POST_UNSAFE_BUNDLERS`, is private to the plugin - which is why
-// the `pre+post` list below is the one nothing answers for, as AGENTS.md says.
-//
-// Cross-checks rather than derivation, deliberately - `matrix.mjs` states why an axis derived from the
-// code under test stops covering whatever that code drops.
-//
-// Against the NAMED exports, which are what this package advertises: one entry pair per binding. The
-// default export is wider - it publishes whatever upstream's `createUnplugin` returned - so switching
-// this to it would demand a cell for every bundler unplugin can name, which is a decision for
-// `packages/core-js-unplugin` and not for a suite. bun is the exception with a reason: it builds
-// inside a spawned process, so it has a builder here rather than an adapter in `bundlers.mjs`.
+// The bundler axis is kept by hand here and in the plugin, so the lists are compared: an adapter
+// without a leg entry is a green grid with no cells on that leg. Against the named exports, which
+// are what the package advertises; bun builds in a spawned process and has a builder below instead.
 const targeted = Object.keys(unplugin).filter(name => KNOWN_BUNDLERS.has(name) && name !== 'bun');
 const adapters = Object.keys(bundlers);
 const missingAdapter = targeted.filter(name => !adapters.includes(name));
@@ -164,7 +144,7 @@ if (missingAdapter.length || unknownAdapter.length) {
     + ' every bundler core-js ships an entry pair for gets a cell here');
 }
 
-// Every chunk loader in the adapter matrix needs a dynamic-import cell and separate lazy chunk.
+// every adapter has a dynamic-import cell, and every chunk loader a split one
 const DYNAMIC_LEG = new Set(['esbuild', 'rollup', 'rolldown', 'vite', 'webpack', 'rspack', 'rsbuild', 'farm']);
 const missingDynamic = adapters.filter(name => !DYNAMIC_LEG.has(name));
 if (missingDynamic.length) throw new Error(`missing dynamic-import cells: ${ missingDynamic.join(', ') }`);
@@ -288,8 +268,6 @@ for (const name of Object.keys(builders)) {
     continue;
   }
   for (const method of methods) {
-    // through the shared matrix rather than a local special-case: that babel-plugin has no phase of
-    // its own is one fact, and `matrix.mjs` is where both bundler suites read it from
     const phases = phasesFor(method, name === 'babel' ? 'babel-plugin' : 'unplugin');
     async function runCell(phase) {
       const label = [name, method, phase].filter(Boolean).join('/');

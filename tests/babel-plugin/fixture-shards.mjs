@@ -15,7 +15,7 @@ const MARKER = /(?:^|\n)@@FIXTURE-SHARD@@(?<json>[^\n\r]*)@@\r?\n?$/u;
 export const { FIXTURE_SHARD } = process.env;
 
 // The coordinator partitions one sorted, validated list. A standalone shard can reconstruct its slice.
-function shardSlice(list, spec = FIXTURE_SHARD) {
+export function shardSlice(list, spec = FIXTURE_SHARD) {
   const found = /^(?<index>\d+)\/(?<total>\d+)$/u.exec(spec);
   if (!found) throw new Error(`invalid fixture shard ${ spec }`);
   const index = Number(found.groups.index);
