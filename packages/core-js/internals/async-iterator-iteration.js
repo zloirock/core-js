@@ -17,17 +17,18 @@ var createMethod = function (TYPE) {
   var IS_FOR_EACH = TYPE === 1;
   var IS_EVERY = TYPE === 2;
   var IS_SOME = TYPE === 3;
-  return function (object, fn, target, IS_RECORD) {
+  // `Array.fromAsync` passes an iterator record and settles its own promise
+  return function (object, fn, target, $resolve, $reject) {
     anObject(object);
     var MAPPING = fn !== undefined;
     if (MAPPING || !IS_TO_ARRAY) aCallable(fn);
-    var record = IS_RECORD ? object : getIteratorDirect(object);
+    var record = $resolve ? object : getIteratorDirect(object);
     var Promise = getBuiltIn('Promise');
     var iterator = record.iterator;
     var next = record.next;
     var counter = 0;
 
-    return new Promise(function (resolve, reject) {
+    var executor = function (resolve, reject) {
       var ifAbruptCloseAsyncIterator = function (error) {
         closeAsyncIteration(iterator, reject, error, reject);
       };
@@ -40,7 +41,8 @@ var createMethod = function (TYPE) {
           } catch (error5) {
             return ifAbruptCloseAsyncIterator(error5);
           }
-          Promise.resolve(anObject(call(next, iterator))).then(function (step) {
+          // `Array.fromAsync` awaits the result of `next` before checking it
+          Promise.resolve($resolve ? call(next, iterator) : anObject(call(next, iterator))).then(function (step) {
             try {
               if (anObject(step).done) {
                 if (IS_TO_ARRAY) {
@@ -84,7 +86,9 @@ var createMethod = function (TYPE) {
       };
 
       loop();
-    });
+    };
+
+    return $resolve ? executor($resolve, $reject) : new Promise(executor);
   };
 };
 

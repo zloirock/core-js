@@ -35,8 +35,7 @@ module.exports = function fromAsync(items /* , mapfn = undefined, thisArg = unde
         ? getAsyncIterator(items, usingAsyncIterator)
         : new AsyncFromSyncIterator(getIteratorDirect(getIterator(items, usingSyncIterator)));
       var record = getIteratorDirect(iterator);
-      resolve(toArray(record, mapfn, isConstructor(C) ? new C() : [], true));
-      return;
+      return toArray(record, mapfn, isConstructor(C) ? new C() : [], resolve, reject);
     }
     var O = toObject(items);
     var length = lengthOfArrayLike(O);

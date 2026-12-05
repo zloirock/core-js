@@ -163,6 +163,13 @@ if (DESCRIPTORS) QUnit.test('Array.fromAsync, array-like length is read once', a
   });
 });
 
+QUnit.test('Array.fromAsync, a primitive step of an async iterator is awaited', assert => {
+  const result = fromAsync(createAsyncIterable([], { next: () => 1 }));
+  return Promise.race([result, Promise.resolve('fallback')]).then(value => {
+    assert.same(value, 'fallback');
+  });
+});
+
 for (const [name, symbol, create] of [
   ['sync', ITERATOR, createIterable],
   ['async', ASYNC_ITERATOR, createAsyncIterable],
@@ -202,6 +209,17 @@ for (const [name, symbol, create] of [
     return fromAsync.call(C, iterable).then(result => {
       assert.arrayEqual(log, ['iterator', 'next', 'construct']);
       assert.same(result.length, 0);
+    });
+  });
+
+  if (DESCRIPTORS) QUnit.test(`Array.fromAsync, ${ name } iterator, \`then\` of the result is read once`, assert => {
+    let reads = 0;
+    function C() {
+      defineProperty(this, 'then', { get() { reads++; } });
+    }
+    return fromAsync.call(C, create([1])).then(result => {
+      assert.same(result[0], 1);
+      assert.same(reads, 1);
     });
   });
 

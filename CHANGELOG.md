@@ -93,6 +93,7 @@
   - Fixed `Array.from` and `%TypedArray%.from` polyfills calling `@@iterator` of primitives on wrapper objects
   - Added missed detection of native `Array.from` and `%TypedArray%.from` accepting primitive iterator results after warmup in Safari 14
   - Fixed `Array.fromAsync` polyfill constructing the result before opening the iterator, handling array-like inputs through an iterator instead of using their initial length, and skipping `await` for primitive mapper results
+  - Fixed `Array.fromAsync` polyfill reading `then` of the result twice
   - Added a workaround for [native `Array.fromAsync` in V8 incorrectly closing iterators](https://issues.chromium.org/issues/511947515) on step errors, masking the original error and retrying failed cleanup; also avoided duplicate reads of a sync iterator's `next`
   - Added missed detection of native `Array.fromAsync` reading the iterator's `next` after calling the result constructor in [Firefox](https://bugzilla.mozilla.org/show_bug.cgi?id=2088041), [Safari](https://bugs.webkit.org/show_bug.cgi?id=326074) and Bun versions before 1.4.4. This also avoids [Firefox masking the original error when iterator cleanup rejects](https://bugzilla.mozilla.org/show_bug.cgi?id=2078778)
   - Added a workaround in array method and `Reflect.has` polyfills for numeric `in` checks missing inherited indices beyond the length of packed arrays in V8 3.31-4.6 ([original optimization](https://issues.chromium.org/42207024#comment5), [removed in V8 4.7](https://github.com/v8/v8/commit/3dc9b122fa9f7d551e05f5b9d7415bcfdcac92db))
