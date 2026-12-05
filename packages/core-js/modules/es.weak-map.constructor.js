@@ -7,13 +7,11 @@ var InternalMetadataModule = require('../internals/internal-metadata');
 var collection = require('../internals/collection');
 var collectionWeak = require('../internals/collection-weak');
 var isObject = require('../internals/is-object');
-var enforceInternalState = require('../internals/internal-state').enforce;
+var InternalStateModule = require('../internals/internal-state');
 var fails = require('../internals/fails');
 var NATIVE_WEAK_MAP = require('../internals/weak-map-basic-detection');
 
 var $Object = Object;
-// eslint-disable-next-line es/no-array-isarray -- safe
-var isArray = Array.isArray;
 // eslint-disable-next-line es/no-object-isextensible -- safe
 var isExtensible = $Object.isExtensible;
 // eslint-disable-next-line es/no-object-isfrozen -- safe
@@ -58,33 +56,46 @@ if (NATIVE_WEAK_MAP) if (IS_IE11) {
   var nativeDelete = uncurryThis(WeakMapPrototype['delete']);
   var nativeHas = uncurryThis(WeakMapPrototype.has);
   var nativeGet = uncurryThis(WeakMapPrototype.get);
+  var hasInternalState = InternalStateModule.has;
+  var enforceInternalState = InternalStateModule.enforce;
+  // IE11 also loses the internal state of a non-extensible instance,
+  // so such an instance without the state keeps the store in itself under an extensible key
+  var FROZEN_KEYS = {};
+  var getFrozenStore = function (that, create) {
+    var state, store;
+    if (hasInternalState(that) || isExtensible(that)) {
+      state = enforceInternalState(that);
+      if (!state.frozen && create) state.frozen = new InternalWeakMap();
+      return state.frozen;
+    }
+    store = nativeGet(that, FROZEN_KEYS);
+    if (!store && create) nativeSet(that, FROZEN_KEYS, store = new InternalWeakMap());
+    return store;
+  };
   defineBuiltIns(WeakMapPrototype, {
     'delete': function (key) {
+      var store;
       if (isObject(key) && !isExtensible(key)) {
-        var state = enforceInternalState(this);
-        if (!state.frozen) state.frozen = new InternalWeakMap();
-        return nativeDelete(this, key) || state.frozen['delete'](key);
+        return nativeDelete(this, key) || !!(store = getFrozenStore(this)) && store['delete'](key);
       } return nativeDelete(this, key);
     },
     has: function has(key) {
+      var store;
       if (isObject(key) && !isExtensible(key)) {
-        var state = enforceInternalState(this);
-        if (!state.frozen) state.frozen = new InternalWeakMap();
-        return nativeHas(this, key) || state.frozen.has(key);
+        return nativeHas(this, key) || !!(store = getFrozenStore(this)) && store.has(key);
       } return nativeHas(this, key);
     },
     get: function get(key) {
+      var store;
       if (isObject(key) && !isExtensible(key)) {
-        var state = enforceInternalState(this);
-        if (!state.frozen) state.frozen = new InternalWeakMap();
-        return nativeHas(this, key) ? nativeGet(this, key) : state.frozen.get(key);
+        if (nativeHas(this, key)) return nativeGet(this, key);
+        store = getFrozenStore(this);
+        return store ? store.get(key) : undefined;
       } return nativeGet(this, key);
     },
     set: function set(key, value) {
       if (isObject(key) && !isExtensible(key)) {
-        var state = enforceInternalState(this);
-        if (!state.frozen) state.frozen = new InternalWeakMap();
-        nativeHas(this, key) ? nativeSet(this, key, value) : state.frozen.set(key, value);
+        nativeHas(this, key) ? nativeSet(this, key, value) : getFrozenStore(this, true).set(key, value);
       } else nativeSet(this, key, value);
       return this;
     }
@@ -93,13 +104,20 @@ if (NATIVE_WEAK_MAP) if (IS_IE11) {
 } else if (hasMSEdgeFreezingBug()) {
   defineBuiltIns(WeakMapPrototype, {
     set: function set(key, value) {
-      var arrayIntegrityLevel;
-      if (isArray(key)) {
-        if (isFrozen(key)) arrayIntegrityLevel = freeze;
-        else if (isSealed(key)) arrayIntegrityLevel = seal;
+      var check, restore;
+      // not only arrays: functions, `arguments`, wrappers, errors and objects with indices or deleted keys
+      if (isObject(key) && !isExtensible(key)) {
+        if (isFrozen(key)) {
+          check = isFrozen;
+          restore = freeze;
+        } else if (isSealed(key)) {
+          check = isSealed;
+          restore = seal;
+        }
       }
       nativeSet(this, key, value);
-      if (arrayIntegrityLevel) arrayIntegrityLevel(key);
+      // only if the native `set` has reset it: a proxy key can refuse it
+      if (restore && !check(key)) restore(key);
       return this;
     }
   });

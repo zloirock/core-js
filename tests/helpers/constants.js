@@ -75,6 +75,11 @@ export const V8_STRING_ITERATOR_RECEIVER_BUG = /^(?:3\.3|4\.|5\.0)/.test(v8Versi
 // V8 ~ Chrome 57-69 native `String.prototype.{ padStart, padEnd }` are buggy with huge lengths.
 // Test it only there: Edge 15-18 have one of these bugs too, legacy engines and Rhino can run out of memory.
 export const V8_STRING_PAD_BUG = /^(?:5\.[7-9]|6\.)/.test(v8Version) || /Chrome\/(?:5[7-9]|6\d)\.(?!.*Edge\/)/.test(GLOBAL.navigator?.userAgent);
+// V8 6.1-15.3 (Chrome 61-153, NodeJS 8.7-26) native `Object.isFrozen` skips the `writable` check of V8-internal
+// properties, like `prototype` of functions and `length` of arrays, and reports sealed functions and arrays as frozen,
+// https://github.com/v8/v8/commit/8041a3b51243
+export const V8_IS_FROZEN_SEALED_BUG = /^(?:6\.[1-9]|[7-9]\.|1[0-4]\.|15\.[0-3]\.)/.test(v8Version)
+  || /Chrome\/(?:6[1-9]|[7-9]\d|1[0-4]\d|15[0-3])\.(?!.*Edge\/)/.test(GLOBAL.navigator?.userAgent);
 // NodeJS 0.11.4-0.11.8 (V8 3.20-3.21): native `ArrayBuffer.prototype.slice` takes the length from an own `byteLength`.
 export const NODE_ARRAY_BUFFER_SLICE_OWN_LENGTH_BUG = NODE && /^3\.2[01]\./.test(GLOBAL.process.versions.v8);
 // Node.js 17-20 throws a TypeError for a MessagePort omitted from the transfer list.

@@ -1,8 +1,8 @@
-import { DESCRIPTORS, FREEZING, GLOBAL, NATIVE, RHINO } from '../helpers/constants.js';
+import { DESCRIPTORS, FREEZING, GLOBAL, NATIVE, RHINO, V8_IS_FROZEN_SEALED_BUG } from '../helpers/constants.js';
 import { checkIteratorNextReadOnce, checkIteratorStepErrors, checkPrimitiveIterable, createIterable, nativeSubclass } from '../helpers/helpers.js';
 
 const Symbol = GLOBAL.Symbol || {};
-const { freeze, isFrozen, keys, getOwnPropertyNames, getOwnPropertySymbols } = Object;
+const { freeze, isFrozen, isSealed, keys, getOwnPropertyNames, getOwnPropertySymbols, seal } = Object;
 const { ownKeys } = GLOBAL.Reflect || {};
 
 QUnit.test('WeakMap', assert => {
@@ -168,6 +168,44 @@ QUnit.test('WeakMap#set', assert => {
   weakmap.set(array, 42);
   assert.same(weakmap.get(array), 42, 'works with frozen arrays #1');
   if (FREEZING) assert.true(isFrozen(array), 'works with frozen arrays #2');
+  // ChakraCore loses the integrity level of such keys in `set`
+  const afterDelete = { a: 1, b: 2 };
+  delete afterDelete.a;
+  const frozenKeys = [function () { /* empty */ }, { 0: 1 }, afterDelete, new Error('e')];
+  for (const key of frozenKeys) weakmap.set(freeze(key), 42);
+  const sealed = { a: 1, b: 2 };
+  delete sealed.a;
+  seal(sealed);
+  weakmap.set(sealed, 42);
+  // an arrow function has no `prototype` and is frozen by `seal`
+  const sealedFunction = function () { /* empty */ };
+  seal(sealedFunction);
+  weakmap.set(sealedFunction, 42);
+  for (const key of frozenKeys) assert.same(weakmap.get(key), 42, 'works with frozen non-array keys #1');
+  assert.same(weakmap.get(sealed), 42, 'works with sealed keys #1');
+  assert.same(weakmap.get(sealedFunction), 42, 'works with sealed functions #1');
+  if (FREEZING) {
+    for (const key of frozenKeys) assert.true(isFrozen(key), 'works with frozen non-array keys #2');
+    assert.true(isSealed(sealed), 'works with sealed keys #2');
+    assert.false(isFrozen(sealed), 'works with sealed keys #3');
+    assert.true(isSealed(sealedFunction), 'works with sealed functions #2');
+    if (!V8_IS_FROZEN_SEALED_BUG) assert.false(isFrozen(sealedFunction), 'works with sealed functions #3');
+  }
+});
+
+QUnit.test('WeakMap with frozen keys on a frozen instance', assert => {
+  const key = freeze({});
+  const weakmap = freeze(new WeakMap());
+  const other = freeze(new WeakMap());
+  assert.false(weakmap.has(key), 'has before set');
+  assert.same(weakmap.set(key, 42), weakmap, 'set');
+  assert.same(weakmap.get(key), 42, 'get');
+  assert.true(weakmap.has(key), 'has');
+  assert.false(other.has(key), 'another instance does not see the key');
+  weakmap.set(key, 43);
+  assert.same(weakmap.get(key), 43, 'set again');
+  assert.true(weakmap.delete(key), 'delete');
+  assert.false(weakmap.has(key), 'has after delete');
 });
 
 QUnit.test('WeakMap#@@toStringTag', assert => {

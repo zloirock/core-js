@@ -233,6 +233,9 @@
 - Added detection of [native `Set.prototype.difference` iterating the receiver instead of its copy in the `has` branch in V8 ~ Chrome < 131](https://issues.chromium.org/issues/364871808)
 - Added detection of [native `Set.prototype.{ difference, intersection, isDisjointFrom, isSubsetOf, isSupersetOf }` mishandling set-like objects with a finite size of `2 ** 31` or more in V8 ~ Chrome < 130](https://issues.chromium.org/issues/365705851)
 - Added detection of native `Set.prototype.{ difference, isDisjointFrom, isSupersetOf, symmetricDifference }` accepting a primitive result of `next` of the iterator from `keys` of a set-like object in [WebKit ~ Safari 26.2 - 26.6 and Bun 1.2.23 - 1.3.11](https://bugs.webkit.org/show_bug.cgi?id=309961), and of native `Set` methods passing an argument to `keys` of a set-like object in [WebKit ~ Safari < 18.4 and Bun < 1.1.31](https://bugs.webkit.org/show_bug.cgi?id=280952)
+- Fixed the integrity level of frozen and sealed `WeakMap` keys in Chakra-based Edge: the workaround for the native `WeakMap.prototype.set` bug restored it only for arrays
+- Fixed losing non-extensible keys of a non-extensible `WeakMap` in IE11
+- Improved performance of `Map` and `Set` polyfills with non-extensible keys that `core-js` has not marked, for example, frozen by the native `Object.freeze` in the pure version or before loading `core-js`: operations with such keys no longer iterate over all entries
 - `core-js-pure`
   - Fixed subclassing some wrapped native constructors in the pure version, [#1585](https://github.com/zloirock/core-js/issues/1585)
   - Fixed writable `.prototype` properties of polyfilled constructors and constructor wrappers in the pure version without modifying native constructors
