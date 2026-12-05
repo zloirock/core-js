@@ -2277,7 +2277,9 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
 
     for (index = 0; index < 516; index++) {
       if (array[index] !== expected[index]) return;
-    } return true;
+    }
+    // V8 12.4 - 13.4 with `Float16Array` enabled sorts its values by bits without a comparator
+    return typeof Float16Array != 'function' || new Float16Array([1, -1]).sort()[0] === -1;
   }],
   'es.typed-array.subarray': [ARRAY_BUFFER_VIEWS_SUPPORT, function () {
     return Int8Array.prototype.subarray;
@@ -2296,7 +2298,9 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     return Int8Array.prototype.toReversed;
   },
   'es.typed-array.to-sorted': function () {
-    return Int8Array.prototype.toSorted;
+    return Int8Array.prototype.toSorted
+      // V8 12.4 - 13.4 with `Float16Array` enabled sorts its values by bits without a comparator
+      && (typeof Float16Array != 'function' || new Float16Array([1, -1]).toSorted()[0] === -1);
   },
   'es.typed-array.with': [function () {
     try {

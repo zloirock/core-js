@@ -13,6 +13,7 @@ var WEBKIT = require('../internals/environment-webkit-version');
 var aTypedArray = ArrayBufferViewCore.aTypedArray;
 var exportTypedArrayMethod = ArrayBufferViewCore.exportTypedArrayMethod;
 var Uint16Array = globalThis.Uint16Array;
+var Float16Array = globalThis.Float16Array;
 var nativeSort = Uint16Array && uncurryThis(Uint16Array.prototype.sort);
 
 // WebKit
@@ -48,6 +49,11 @@ var STABLE_SORT = !!nativeSort && !fails(function () {
   }
 });
 
+// V8 12.4 - 13.4 with `Float16Array` enabled (Deno 1.43 - 2.2.4) sorts its values by bits without a comparator
+var FLOAT16_SORT_BY_BITS = !!nativeSort && !!Float16Array && fails(function () {
+  return nativeSort(new Float16Array([1, -1]))[0] !== -1;
+});
+
 var getSortCompare = function (comparefn) {
   return function (x, y) {
     if (comparefn !== undefined) return +comparefn(x, y) || 0;
@@ -64,7 +70,7 @@ var getSortCompare = function (comparefn) {
 // https://tc39.es/ecma262/#sec-%typedarray%.prototype.sort
 exportTypedArrayMethod('sort', function sort(comparefn) {
   if (comparefn !== undefined) aCallable(comparefn);
-  if (STABLE_SORT) return nativeSort(this, comparefn);
+  if (STABLE_SORT && !FLOAT16_SORT_BY_BITS) return nativeSort(this, comparefn);
 
   return internalSort(aTypedArray(this), getSortCompare(comparefn));
-}, !STABLE_SORT || ACCEPT_INCORRECT_ARGUMENTS);
+}, !STABLE_SORT || ACCEPT_INCORRECT_ARGUMENTS || FLOAT16_SORT_BY_BITS);

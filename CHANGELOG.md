@@ -163,6 +163,7 @@
   - Added workarounds for `%TypedArray%.prototype.set` corrupting data when copying between overlapping views in [WebKit before Safari 15.4](https://bugs.webkit.org/show_bug.cgi?id=233905), between views of different wrappers of the same shared memory in [JavaScriptCore](https://bugs.webkit.org/show_bug.cgi?id=333763), and on shared memory in [V8](https://issues.chromium.org/issues/592152487), including growable `SharedArrayBuffer`s
   - Added missed detection of native `%TypedArray%.prototype.with` converting the value with `ToNumber` instead of `ToBigInt` on `BigInt` arrays in [Rhino 1.9](https://github.com/mozilla/rhino/pull/2467)
   - Fixed polyfilled typed array methods theoretically rejecting native `Float16Array` instances, including `%TypedArray%.prototype.with`
+  - Added missed detection of native `%TypedArray%.prototype.{ sort, toSorted }` sorting `Float16Array` values by their bits without a comparator in V8 12.4 - 13.4 with enabled `Float16Array` (Deno 1.43 - 2.2.4)
   - Added missed detection of [`Uint8Array.prototype.{ setFromBase64, toBase64, toHex }` throwing on resizable buffers in V8 ~ Chrome < 144](https://issues.chromium.org/issues/454630441)
   - Added missed detection of [`Uint8Array.prototype.setFromBase64` excluding trailing whitespace from the `read` count in V8](https://github.com/simdutf/simdutf/pull/825) when the target still has room
   - Added missed detection of [`Uint8Array.prototype.setFromBase64` reading past the last chunk that fits](https://github.com/tc39/test262/pull/4605) in [V8](https://groups.google.com/g/v8-dev/c/sMEwyJ9GtY0) and [JavaScriptCore](https://github.com/WebKit/WebKit/blob/52cfc989e4a5cf1cc63da6d72b65d16946f821f5/JSTests/test262/expectations.yaml#L55-L57)
@@ -337,6 +338,7 @@
     - `%TypedArray%.prototype.{ indexOf, lastIndexOf }` marked as properly supported from [Chrome 51](https://github.com/v8/v8/commit/8798ef2d1c254c2d1898a6dd56bf98ddfd60cce5), [Firefox 47](https://bugzilla.mozilla.org/show_bug.cgi?id=1242043) and NodeJS 6.5
     - `%TypedArray%.prototype.set` no longer marked as supported in V8-based engines, Safari / iOS and Bun because of the overlapping view bugs above
     - `%TypedArray%.{ from, of }` no longer marked as supported in Hermes / React Native because of the iterator-closing bug above
+    - `%TypedArray%.prototype.{ sort, toSorted }` marked as properly supported from Deno 2.2.5 because of the `Float16Array` sorting bug above
     - `Uint8Array.prototype.{ toBase64, toHex }` marked as properly supported from Chrome 144 instead of 140 because of failures on views of resizable buffers
     - `Uint8Array.prototype.setFromBase64` no longer marked as supported in V8-based engines, Safari / iOS and Bun because of the decoding bugs above
   - `Number` and `Math`

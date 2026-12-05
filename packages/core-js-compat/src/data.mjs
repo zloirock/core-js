@@ -2867,6 +2867,8 @@ export const data = {
   },
   'es.typed-array.sort': {
     chrome: '74',
+    // V8 12.4 - 13.4 with `Float16Array` enabled sorts its values by bits without a comparator
+    deno: '2.2.5',
     firefox: '67',
     hermes: '0.10',
     ladybird: '2026.47.7',
@@ -2904,7 +2906,8 @@ export const data = {
   },
   'es.typed-array.to-sorted': {
     chrome: '110',
-    deno: '1.27',
+    // V8 12.4 - 13.4 with `Float16Array` enabled sorts its values by bits without a comparator
+    deno: '2.2.5', // '1.27',
     firefox: '115',
     ladybird: '2026.47.7',
     rhino: '1.8.0',
