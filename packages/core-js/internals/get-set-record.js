@@ -8,11 +8,10 @@ var getIteratorDirect = require('../internals/get-iterator-direct');
 var INVALID_SIZE = 'Invalid size';
 var $RangeError = RangeError;
 var $TypeError = TypeError;
-var max = Math.max;
 
 var SetRecord = function (set, intSize) {
   this.set = set;
-  this.size = max(intSize, 0);
+  this.size = intSize;
   this.has = aCallable(set.has);
   this.keys = aCallable(set.keys);
 };
