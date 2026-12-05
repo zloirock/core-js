@@ -6,7 +6,7 @@ import { transformSync as lowerJsx } from '@swc/core';
 import babelPlugin from '../../packages/core-js-babel-plugin/index.js';
 import createUnplugin from '../../packages/core-js-unplugin/internals/plugin.js';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
-import { createChecker } from '../polyfill-provider/harness.mjs';
+import { createChecker, repeatsDefaultPass } from '../polyfill-provider/harness.mjs';
 
 const requireBabel = process.env.BABEL_REQUIRE_FROM
   ? createRequire(pathToFileURL(`${ path.resolve(process.env.BABEL_REQUIRE_FROM) }/`).href)
@@ -117,6 +117,7 @@ try {
     const first = plugin.transform(input, filename, 'pre')?.code ?? input;
     const second = plugin.transform(first, filename, 'post')?.code ?? first;
     for (const [host, output] of [['native', input], ['babel', babel], ['unplugin', first], ['pre+post', second]]) {
+      if (repeatsDefaultPass(host)) continue;
       const file = path.join(dir, 'case.mjs');
       await fs.writeFile(file, jsx ? lowerJsx(output, {
         jsc: { target: 'es2022', parser: { syntax: 'ecmascript', jsx: true }, transform: { react: { runtime: 'classic', pragma: 'element' } } },
@@ -163,6 +164,7 @@ try {
     const pre = plugin.transform(input, filename, 'pre')?.code ?? input;
     const post = plugin.transform(pre, filename, 'post')?.code ?? pre;
     for (const [host, output] of [['babel', babel], ['unplugin', standalone], ['pre+post', post]]) {
+      if (repeatsDefaultPass(host)) continue;
       check(`global/${ selection }/${ host }/Object.groupBy`, output.includes('/es.object.group-by'), needsObject);
       const file = path.join(dir, 'case.mjs');
       await fs.writeFile(file, output);

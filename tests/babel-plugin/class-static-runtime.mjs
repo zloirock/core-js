@@ -7,7 +7,7 @@ import babelPlugin from '../../packages/core-js-babel-plugin/index.js';
 import createUnplugin from '../../packages/core-js-unplugin/internals/plugin.js';
 import { nativeErrorBrandImport } from '../transpiler-differential/native-error-brand.mjs';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
-import { createChecker, scenarioSource } from '../polyfill-provider/harness.mjs';
+import { createChecker, repeatsDefaultPass, scenarioSource } from '../polyfill-provider/harness.mjs';
 import { loadBabelOptions } from './fixture-options.mjs';
 
 const requireBabel = process.env.BABEL_REQUIRE_FROM
@@ -3281,6 +3281,7 @@ try {
     const { code } = await transformAsync(source, { configFile: false, babelrc: false, plugins: [[babelPlugin, OPTIONS]] });
     const pre = createUnplugin(OPTIONS).transform(source, 'input.mjs')?.code ?? source;
     for (const [host, output] of [['babel', code], ['unplugin', pre]]) {
+      if (repeatsDefaultPass(host)) continue;
       const file = path.join(DIR, `module-iterator-${ index++ }.mjs`);
       await fs.outputFile(file, output);
       check(`${ host }/iterator changed by later ${ dependency }`, await runInWorker(file, { strip: true }), 'OK|"a"|[]');
@@ -3295,6 +3296,7 @@ try {
     ['replace a stored key', "export const src = ['a', () => 81]; src[0] = 'b';", "src[0] = 'groupBy';", 'Reflect.set(Object, ...src)'],
   ]) {
     for (const host of ['babel', 'unplugin']) {
+      if (repeatsDefaultPass(host)) continue;
       const entry = `export-source-${ index++ }.mjs`;
       const helper = `restore-source-${ index++ }.mjs`;
       const source = `import { restore } from './${ helper }';
@@ -3333,6 +3335,7 @@ try {
     ['babel', async (code, options = OPTIONS) => (await transformAsync(code, { configFile: false, babelrc: false, plugins: [[babelPlugin, options]] })).code],
     ['unplugin', (code, options = OPTIONS) => createUnplugin(options).transform(code, 'input.mjs', 'pre')?.code ?? code],
   ]) {
+    if (repeatsDefaultPass(host)) continue;
     const output = await transform(cycleSource);
     check(`${ host }/borrowed static during module initialization second pass`, await transform(output), output);
     const requires = { ...OPTIONS, importStyle: 'require' };
@@ -3497,6 +3500,7 @@ try {
       }
     }
     for (const [host, output] of [['native', source], ['babel', babel], ['unplugin', pre], ['pre+post', post]]) {
+      if (repeatsDefaultPass(host)) continue;
       // SWC's ES2015 lowering reads this before a derived constructor that never calls super.
       // The adjacent early-return case covers lowering when the constructor contains a super call.
       const stages = name === 'spread-installer-derived-return-skips-field' ? [false] : host === 'native' ? [true] : [false, true];

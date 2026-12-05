@@ -8,7 +8,7 @@ import babelPlugin from '../../packages/core-js-babel-plugin/index.js';
 import createUnplugin from '../../packages/core-js-unplugin/internals/plugin.js';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
 import { importSet } from '../transpiler-differential/harness.mjs';
-import { createChecker, scenarioSource } from '../polyfill-provider/harness.mjs';
+import { createChecker, repeatsDefaultPass, scenarioSource } from '../polyfill-provider/harness.mjs';
 
 const requireBabel = process.env.BABEL_REQUIRE_FROM
   ? createRequire(pathToFileURL(`${ path.resolve(process.env.BABEL_REQUIRE_FROM) }/`).href)
@@ -139,6 +139,7 @@ Object.defineProperty(realm, 'self', { configurable: true, get() { ${ used ? '' 
         : [...shape === 'captured' ? [true] : [], state === 'default' ? 31 : 23, ...shape === 'rest' ? [41] : []];
       const expected = `OK|${ JSON.stringify(expectedValue) }|${ JSON.stringify(expectedEffects) }`;
       for (const [host, output] of outputs) {
+        if (!host.endsWith('/lowered') && repeatsDefaultPass(host)) continue;
         const prepared = output.replace('export const effects = [];', `export const effects = [];\n${ setup }`);
         check(`${ shape }/${ host }/foreign setup`, prepared.includes(setup), true);
         const file = path.join(DIR, `case-${ count++ }.mjs`);
@@ -219,6 +220,7 @@ Object.defineProperty(realm, 'window', { configurable: true, get() {
       ]];
       const expected = `OK|${ JSON.stringify(expectedValue) }|${ JSON.stringify(expectedEffects) }`;
       for (const [host, output] of outputs) {
+        if (!host.endsWith('/lowered') && repeatsDefaultPass(host)) continue;
         const file = path.join(DIR, `case-${ count++ }.mjs`);
         await fs.outputFile(file, output.replace('export const effects = [];', `export const effects = [];\n${ setup }`));
         check(`surviving/${ shape }/${ state }/${ host }/full`, await runInWorker(file, { strip: false }), expected);
@@ -230,6 +232,7 @@ Object.defineProperty(realm, 'window', { configurable: true, get() {
   // undefined here; the instance helper recovers the source function's actual name.
   const namedSource = 'let saved; const { Map: { name } } = (saved = globalThis.window?.self); export const r = [name, saved === foreign];';
   for (const [host, output] of await transformOutputs(namedSource)) {
+    if (!host.endsWith('/lowered') && repeatsDefaultPass(host)) continue;
     const file = path.join(DIR, `name-${ count++ }.mjs`);
     await fs.outputFile(file, `const ctor = function OldMap() {}; ${ host === 'native' ? '' : 'delete ctor.name;' }
 const foreign = { Map: ctor }; globalThis.window = { self: foreign };
@@ -286,6 +289,7 @@ export const r = ${ value };`;
     check(`missing-global/${ name }/imports`, [...importSet(outputs[1][1])].sort().join(','), [...importSet(outputs[2][1])].sort().join(','));
     const expected = `OK|${ JSON.stringify(name === 'unused-result' ? 'undefined' : [true, 'function']) }|${ JSON.stringify(expectedEffects) }`;
     for (const [host, output] of outputs) {
+      if (!host.endsWith('/lowered') && repeatsDefaultPass(host)) continue;
       const file = path.join(DIR, `case-${ count++ }.mjs`);
       await fs.outputFile(file, output);
       check(`missing-global/${ name }/${ host }/full`, await runInWorker(file, { strip: false, nativeAlias: host === 'native' }), expected);
@@ -323,6 +327,7 @@ QUnit.test('a consumed realm assignment serves nested constructors without nativ
   }
 }); } };`;
   for (const [host, output] of await transformOutputs(capturedSource, { ...OPTIONS, exclude: [] })) {
+    if (!host.endsWith('/lowered') && repeatsDefaultPass(host)) continue;
     const file = path.join(DIR, `case-${ count++ }.mjs`);
     await fs.outputFile(file, `${ assertionSetup }\n${ output }`);
     check(
@@ -372,6 +377,7 @@ function unknownKey() { effects.push('key'); ${ shape === 'throwing-key' ? 'thro
     const outputs = await transformOutputs(source, { ...OPTIONS, exclude: [] }, { createParenthesizedExpressions: true });
     check(`declined/${ shape }/imports`, [...importSet(outputs[1][1])].sort().join(','), [...importSet(outputs[2][1])].sort().join(','));
     for (const [host, output] of outputs) {
+      if (!host.endsWith('/lowered') && repeatsDefaultPass(host)) continue;
       const file = path.join(DIR, `case-${ count++ }.mjs`);
       await fs.outputFile(file, `${ setup }\n${ output }`);
       check(`declined/${ shape }/${ host }/full`, await runInWorker(file, { strip: false, nativeAlias: false }), expected);
@@ -397,6 +403,7 @@ export const r = read();`, 'OK|[7,true,"__undefined__","__undefined__"]|[]'],
   ]) {
     scenarioSource(constructorSibling);
     for (const [host, output] of (await transformOutputs(constructorSibling, { ...OPTIONS, exclude: [] })).slice(1)) {
+      if (!host.endsWith('/lowered') && repeatsDefaultPass(host)) continue;
       check(`declined/constructor/${ name }/${ host }/import`, importSet(output).has('@core-js/pure/actual/map/constructor'), true);
       const file = path.join(DIR, `case-${ count++ }.mjs`);
       await fs.outputFile(file, `import expectedMap from '@core-js/pure/actual/map/constructor';\n${ output }`);
@@ -422,6 +429,7 @@ export const r = withRiggedAliases(() => {
 });`;
     scenarioSource(source);
     for (const [host, output] of await transformOutputs(source, { ...OPTIONS, exclude: [] })) {
+      if (!host.endsWith('/lowered') && repeatsDefaultPass(host)) continue;
       const file = path.join(DIR, `case-${ count++ }.mjs`);
       await fs.outputFile(file, output);
       check(

@@ -6,7 +6,7 @@ import babelPlugin from '../../packages/core-js-babel-plugin/index.js';
 import createUnplugin from '../../packages/core-js-unplugin/internals/plugin.js';
 import { transformPrePost } from '../unplugin/phase-imports.mjs';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
-import { createChecker, scenarioSource } from '../polyfill-provider/harness.mjs';
+import { createChecker, repeatsDefaultPass, scenarioSource } from '../polyfill-provider/harness.mjs';
 
 const requireBabel = process.env.BABEL_REQUIRE_FROM
   ? createRequire(pathToFileURL(`${ path.resolve(process.env.BABEL_REQUIRE_FROM) }/`).href)
@@ -126,6 +126,7 @@ try {
       outputs.push([`${ host }/lowered`, lowered]);
     }
     for (const [host, output] of outputs) {
+      if (!host.endsWith('/lowered') && repeatsDefaultPass(host)) continue;
       const file = path.join(directory, `source-${ serial++ }.mjs`);
       await fs.writeFile(file, output);
       for (const present of windowSensitive ? [false, true] : [true]) {

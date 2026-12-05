@@ -7,7 +7,7 @@ import babelPlugin from '../../packages/core-js-babel-plugin/index.js';
 import createUnplugin from '../../packages/core-js-unplugin/internals/plugin.js';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
 import { STRIP_GLOBALS } from '../transpiler-differential/strip-manifest.mjs';
-import { createChecker, scenarioSource } from '../polyfill-provider/harness.mjs';
+import { createChecker, repeatsDefaultPass, scenarioSource } from '../polyfill-provider/harness.mjs';
 import { importSet } from '../transpiler-differential/harness.mjs';
 
 const requireBabel = process.env.BABEL_REQUIRE_FROM
@@ -334,6 +334,7 @@ try {
         for (const present of window ? [false, true] : [false]) {
           let expected;
           for (const [host, output] of outputs) {
+            if (host !== 'native' && repeatsDefaultPass(host)) continue;
             const module = path.join(directory, `module-${ serial++ }.mjs`);
             await fs.writeFile(module, output);
             // Removing only the Symbol binding is a narrow helper oracle: array iteration

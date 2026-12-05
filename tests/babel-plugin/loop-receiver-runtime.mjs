@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import babelPlugin from '../../packages/core-js-babel-plugin/index.js';
 import createUnplugin from '../../packages/core-js-unplugin/internals/plugin.js';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
-import { createChecker, scenarioSource } from '../polyfill-provider/harness.mjs';
+import { createChecker, repeatsDefaultPass, scenarioSource } from '../polyfill-provider/harness.mjs';
 
 const requireBabel = process.env.BABEL_REQUIRE_FROM
   ? createRequire(pathToFileURL(`${ path.resolve(process.env.BABEL_REQUIRE_FROM) }/`).href)
@@ -82,13 +82,14 @@ catch (error) { r.push(error.name); }`;
       : own ? ['Array', 'prototype', 'at', 'this'] : prefix ? ['prefix'] : [];
     const resultValues = shape === 'throw' ? ['RangeError'] : shape === 'same' ? [9, 9] : shape === 'mixed' ? [9, 23]
       : shape === 'rest' ? [23, 31] : own ? [23] : shape === 'constructor' ? ['undefined'] : symbol ? [4] : [9];
-    let expected;
+    let expected = `OK|${ JSON.stringify(resultValues) }|${ JSON.stringify(effects) }`;
     for (const [host, output] of outputs) {
+      if (!host.endsWith('/lowered') && repeatsDefaultPass(host)) continue;
       const file = path.join(DIR, `case-${ count++ }.mjs`);
       await fs.outputFile(file, output);
       const actual = await runInWorker(file, { strip: false });
       if (host === 'native') {
-        check(`${ shape }/native value`, actual, `OK|${ JSON.stringify(resultValues) }|${ JSON.stringify(effects) }`);
+        check(`${ shape }/native value`, actual, expected);
         expected = actual;
       } else {
         check(`${ shape }/${ host }/full`, actual, expected);
@@ -200,6 +201,7 @@ Object.defineProperty(__realm, "Array", { configurable: true, get() {
         outputs.push([`${ host }/lowered`, code]);
       }
       for (const [host, output] of outputs) {
+        if (!host.endsWith('/lowered') && repeatsDefaultPass(host)) continue;
         const file = path.join(DIR, `case-${ count++ }.mjs`);
         await fs.outputFile(file, output);
         check(`literal/${ shape }/${ method }/${ host }/full`, await runInWorker(file, { strip: false }), expected);
@@ -240,6 +242,7 @@ Object.defineProperty(__realm, "Array", { configurable: true, get() {
       const { code: lowered } = await transformAsync(pre, { ...config, plugins: lowerings });
       const post = plugin.transform(lowered, 'input.mjs', 'post')?.code ?? lowered;
       for (const [host, output] of [['native', source], ['same-ast', together], ['reparsed', reparsed], ['pre+post', post]]) {
+        if (host === 'native' && repeatsDefaultPass(host)) continue;
         const file = path.join(DIR, `case-${ count++ }.mjs`);
         await fs.outputFile(file, output);
         check(`binding/${ shape }/${ method }/${ host }/full`, await runInWorker(file, { strip: false }), expected);
@@ -277,6 +280,7 @@ Object.defineProperty(__realm, "Array", { configurable: true, get() {
     const pre = plugin.transform(source, 'input.mjs', 'pre')?.code ?? source;
     const post = plugin.transform(pre, 'input.mjs', 'post')?.code ?? pre;
     for (const [host, output] of [['native', source], ['babel', babel], ['unplugin', single], ['pre+post', post]]) {
+      if (repeatsDefaultPass(host)) continue;
       const file = path.join(DIR, `case-${ count++ }.mjs`);
       await fs.outputFile(file, `${ setup }\n${ output }\ndelete __realm.APP_STATE;`);
       check(`residual/${ shape }/${ host }/full`, await runInWorker(file, { strip: false }), expected);
@@ -334,6 +338,7 @@ ${ body }`;
       outputs.push([`${ host }/lowered`, code]);
     }
     for (const [host, output] of outputs) {
+      if (!host.endsWith('/lowered') && repeatsDefaultPass(host)) continue;
       const file = path.join(DIR, `case-${ count++ }.mjs`);
       await fs.outputFile(file, output);
       check(`deferred/${ shape }/${ host }/full`, await runInWorker(file, { strip: false }), expected);
@@ -388,6 +393,7 @@ Object.defineProperty(realm, "window", { configurable: true, get() { effects.pus
         : state === 'throw' ? `OK|["RangeError"]|${ trace }`
           : `OK|["function",${ state === 'foreign' ? 73 : 0 }]|${ trace }`;
       for (const [host, output] of outputs) {
+        if (!host.endsWith('/lowered') && repeatsDefaultPass(host)) continue;
         const file = path.join(DIR, `case-${ count++ }.mjs`);
         await fs.outputFile(file, `${ setup }\n${ output }`);
         check(`alias residual/${ shape }/${ state }/${ host }/full`, await runInWorker(file, { strip: false }), expected);
@@ -464,6 +470,7 @@ Object.defineProperty(realm, "window", { configurable: true, get() { effects.pus
     const events = assigned ? ['init', 'at', ...shape === 'assignment-default' ? ['default'] : [], 'M'] : repeated ? [] : ['key'];
     const expected = `OK|${ JSON.stringify(values) }|${ JSON.stringify(events) }`;
     for (const [host, output] of outputs) {
+      if (!host.endsWith('/lowered') && repeatsDefaultPass(host)) continue;
       const file = path.join(DIR, `case-${ count++ }.mjs`);
       // Install the proxy outside the compiled unit so it does not deoptimize the source read.
       await fs.outputFile(file, `Function("return this")().self = Function("return this")();\n${ output }`);
@@ -506,6 +513,7 @@ Object.defineProperty(realm, "window", { configurable: true, get() { effects.pus
     }
     const expected = shape === 'throw' ? 'OK|["RangeError"]|["a","b"]' : 'OK|[true,1,true,2]|["a","b","body","body"]';
     for (const [host, output] of outputs) {
+      if (!host.endsWith('/lowered') && repeatsDefaultPass(host)) continue;
       const file = path.join(DIR, `case-${ count++ }.mjs`);
       await fs.outputFile(file, output);
       check(`idle head/${ shape }/${ host }/full`, await runInWorker(file, { strip: false }), expected);
@@ -545,6 +553,7 @@ Object.defineProperty(realm, "window", { configurable: true, get() { effects.pus
       ['unplugin', pre],
       ['unplugin pre+post', plugin.transform(pre, 'input.mjs', 'post')?.code ?? pre],
     ]) {
+      if (repeatsDefaultPass(name)) continue;
       const file = path.join(DIR, 'mixed-source.mjs');
       await fs.writeFile(file, output);
       check(`mixed source/${ name }/full`, await runInWorker(file, { strip: false }), 'OK|["function","function"]|[]');

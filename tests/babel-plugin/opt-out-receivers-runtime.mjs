@@ -6,7 +6,7 @@ import createUnplugin from '../../packages/core-js-unplugin/internals/plugin.js'
 import { transformPrePost } from '../unplugin/phase-imports.mjs';
 import { importSet } from '../transpiler-differential/harness.mjs';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
-import { createChecker, scenarioSource } from '../polyfill-provider/harness.mjs';
+import { createChecker, repeatsDefaultPass, scenarioSource } from '../polyfill-provider/harness.mjs';
 
 const requireBabel = process.env.BABEL_REQUIRE_FROM
   ? createRequire(pathToFileURL(`${ path.resolve(process.env.BABEL_REQUIRE_FROM) }/`).href)
@@ -201,7 +201,7 @@ try {
       const post = transformPrePost(createUnplugin(options), source, 'input.mjs')?.code ?? source;
       checkDeep(`${ name }/${ method }/phase imports`, [...importSet(post)].sort(), [...importSet(single)].sort());
       for (const [host, output] of [['native', source], ['babel', babel], ['babel-twice', await transform(babel)], ['unplugin', single], ['pre+post', post]]) {
-        if (host === 'native' && method === 'usage-pure') continue;
+        if (host === 'native' && method === 'usage-pure' || repeatsDefaultPass(host)) continue;
         const file = path.join(dir, `case-${ serial++ }.mjs`);
         await fs.outputFile(file, output);
         check(`${ name }/${ method }/${ host }/full`, await runInWorker(file, { strip: false }), expected);
