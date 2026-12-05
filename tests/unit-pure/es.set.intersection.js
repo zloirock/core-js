@@ -32,15 +32,18 @@ QUnit.test('Set#intersection', assert => {
   assert.deepEqual(from(new Set([1, 2, 3]).intersection([2, 3, 4])), [2, 3]);
   assert.deepEqual(from(new Set([1, 2, 3]).intersection(createIterable([2, 3, 4]))), [2, 3]);
 
-  assert.deepEqual(from(new Set([42, 43]).intersection({
-    size: Infinity,
-    has() {
-      return true;
-    },
-    keys() {
-      throw new Error('Unexpected call to |keys| method');
-    },
-  })), [42, 43]);
+  // https://issues.chromium.org/issues/365705851
+  for (const size of [Infinity, 2 ** 32]) {
+    assert.deepEqual(from(new Set([42, 43]).intersection({
+      size,
+      has() {
+        return true;
+      },
+      keys() {
+        throw new Error('Unexpected call to |keys| method');
+      },
+    })), [42, 43]);
+  }
 
   assert.throws(() => new Set().intersection({
     size: -Infinity,

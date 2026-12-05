@@ -28,15 +28,18 @@ QUnit.test('Set#isDisjointFrom', assert => {
   assert.true(new Set([1]).isDisjointFrom(createIterable([2])));
   assert.false(new Set([1]).isDisjointFrom(createIterable([1])));
 
-  assert.false(new Set([42, 43]).isDisjointFrom({
-    size: Infinity,
-    has() {
-      return true;
-    },
-    keys() {
-      throw new Error('Unexpected call to |keys| method');
-    },
-  }));
+  // https://issues.chromium.org/issues/365705851
+  for (const size of [Infinity, 2 ** 32]) {
+    assert.false(new Set([42, 43]).isDisjointFrom({
+      size,
+      has() {
+        return true;
+      },
+      keys() {
+        throw new Error('Unexpected call to |keys| method');
+      },
+    }));
+  }
 
   assert.throws(() => new Set().isDisjointFrom({
     size: -Infinity,

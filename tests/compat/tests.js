@@ -423,7 +423,7 @@ function createSetLike(size) {
   };
 }
 
-function createSetLikeWithInfinitySize(size) {
+function createSetLikeWithHugeSize(size) {
   return {
     size: size,
     has: function () {
@@ -477,14 +477,17 @@ function createSetMethodTest(METHOD_NAME, callback) {
         // `isSubsetOf` does not use `keys`
         if (METHOD_NAME !== 'isSubsetOf' && !setLikeKeysProtocolIsCorrect(METHOD_NAME)) return false;
         if (!callback) return true;
-        // early V8 implementation bug
+        // V8 ~ Chrome < 128 and NodeJS < 22.10 convert an infinite size of a set-like object to int32
         // https://issues.chromium.org/issues/351332634
+        // V8 ~ Chrome < 130 and NodeJS < 24.0 convert a finite size of a set-like object to int32
+        // https://issues.chromium.org/issues/365705851
         try {
-          new Set()[METHOD_NAME](createSetLikeWithInfinitySize(-Infinity));
+          new Set()[METHOD_NAME](createSetLikeWithHugeSize(-Infinity));
           return false;
         } catch (error) {
           var set = new Set([1, 2]);
-          return callback(set[METHOD_NAME](createSetLikeWithInfinitySize(Infinity)));
+          // 2 ** 32, converted to 0 like `Infinity` in V8 ~ Chrome < 128
+          return callback(set[METHOD_NAME](createSetLikeWithHugeSize(4294967296)));
         }
       }
     } catch (error) {

@@ -26,15 +26,18 @@ QUnit.test('Set#isSubsetOf', assert => {
   assert.true(new Set([1]).isSubsetOf(createIterable([1, 2, 3])));
   assert.false(new Set([1]).isSubsetOf(createIterable([2, 3, 4])));
 
-  assert.true(new Set([42, 43]).isSubsetOf({
-    size: Infinity,
-    has() {
-      return true;
-    },
-    keys() {
-      throw new Error('Unexpected call to |keys| method');
-    },
-  }));
+  // https://issues.chromium.org/issues/365705851
+  for (const size of [Infinity, 2 ** 32]) {
+    assert.true(new Set([42, 43]).isSubsetOf({
+      size,
+      has() {
+        return true;
+      },
+      keys() {
+        throw new Error('Unexpected call to |keys| method');
+      },
+    }));
+  }
 
   assert.throws(() => new Set().isSubsetOf({
     size: -Infinity,
