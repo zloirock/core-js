@@ -1,18 +1,13 @@
-// The bundler adapters, one entry per supported tool. The caller supplies the plugins it wants
-// registered - unplugin's adapter for a bundler, or a sibling beside it - and gets the bundle back as
-// text. The adapters configure Node-loadable output, including separate chunks for split cases,
-// so `runner.mjs` can focus on the matrix.
+// The bundler adapters, one per tool: the caller supplies the plugins, the adapter returns
+// Node-loadable output as text.
 //
-// The shape as a table, because the eight do not share it exactly and a dropped option changes no
-// result - it changes what a leg covers:
-//
-//   in   input    string entry path, or - esbuild only - the esbuild input option itself
+//   in   input    entry path, or - esbuild only - the esbuild input option itself
 //        plugins  registered as given, in order
-//        extra    inlineDynamic for single-file cells, or splitDynamic for real chunk loaders
-//   out  code     the entry, as text (every adapter)
-//        ext      the entry extension (.mjs by default, .cjs for esbuild and Farm)
-//        map      the output sourcemap (Rollup, Vite)
-//        chunks   additional script outputs from split builds
+//        extra    inlineDynamic for one file (Rollup, Rolldown, Vite), splitDynamic for separate chunks
+//   out  code     the entry
+//        ext      its extension: .mjs by default, .cjs for esbuild and Farm
+//        map      the sourcemap (Rollup, Vite)
+//        chunks   the other scripts of a split build
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -30,38 +25,15 @@ async function readBundle(directory, entry, ext, splitDynamic) {
   return { code, ext, chunks };
 }
 
-// esbuild and the webpack family reject unresolved imports themselves. Print other warnings
-// on both successful and failed compilations. esbuild's own logger is silent to avoid duplicates.
-// The Rollup family delegates warning escalation to makeStrictWarn in warning-policy.mjs.
-// Rsbuild and Farm use their own logging and error paths.
-function reportWarnings(label, messages) {
-  for (const message of messages) console.warn(`[${ label }] ${ message }`);
-}
-
-function esbuildWarning({ pluginName, text }) {
-  return pluginName ? `[${ pluginName }] ${ text }` : text;
-}
-
-export function makeBundlers({
-  // the directory vite, rsbuild and farm root their configuration at
-  root,
-  // the plugin name makeStrictWarn matches on, derived by the caller from an instance
-  unpluginName,
-} = {}) {
-  // vite, rsbuild and farm all resolve from `root`, and each of them silently falls back to the
-  // process working directory - which under `zxi cd` is whichever suite happens to be running
-  if (!root) throw new Error('makeBundlers: `root` is required');
-  // required rather than defaulted, because the plugin name comes from the caller: a default IS a
-  // literal, and its drift is the silent kind
-  if (!unpluginName) throw new Error('makeBundlers: `unpluginName` is required');
+// Neither option has a default, and a missing one fails in silence: vite, rsbuild and farm fall back
+// from `root` to the working directory, and `strictWarn` matches the plugin's warnings by `unpluginName`.
+export function makeBundlers({ root, unpluginName }) {
+  if (!root || !unpluginName) throw new Error('makeBundlers: `root` and `unpluginName` are required');
   const strictWarn = makeStrictWarn(unpluginName);
 
-  async function webpackLike(name, compiler, input, plugins, { inlineDynamic, splitDynamic } = {}) {
+  async function webpackLike(name, compiler, input, plugins, { splitDynamic } = {}) {
     return withTmpDir(async dir => {
       const filename = 'out.mjs';
-      const all = [...plugins];
-      // Fold async chunks into the entry for inlineDynamic.
-      if (inlineDynamic) all.push(new compiler.optimize.LimitChunkCountPlugin({ maxChunks: 1 }));
       const instance = compiler({
         mode: 'production',
         devtool: false,
@@ -69,11 +41,11 @@ export function makeBundlers({
         output: { path: dir, filename, module: true, library: { type: 'module' }, ...splitDynamic && { chunkFilename: 'chunk-[id].mjs', chunkLoading: 'import' } },
         experiments: { outputModule: true },
         optimization: { minimize: false },
-        plugins: all,
+        plugins,
       });
       try {
         const stats = await promisify(instance.run.bind(instance))();
-        if (stats.hasWarnings()) reportWarnings(name, stats.compilation.warnings.map(warning => warning.message));
+        for (const warning of stats.compilation.warnings) console.warn(`[${ name }] ${ warning.message }`);
         if (stats.hasErrors()) throw new Error(stats.compilation.errors[0].message);
       } finally {
         try {
@@ -87,32 +59,17 @@ export function makeBundlers({
   }
 
   return {
-    // `input` is an entry path, or the esbuild input option itself - `{ stdin: ... }` for a caller
-    // that has the source in hand rather than on disk
-    // No `extra`: without `splitting` esbuild emits ONE file for any input, so `inlineDynamic` is
-    // already true of the output and there is nothing to wire. Declared in the table above rather than
-    // taken and ignored - a parameter that is accepted and dropped reads as one that is honoured
+    // no `extra`: without `splitting` esbuild emits one file for any input
     async esbuild(input, plugins = []) {
       const { build } = await import('esbuild');
-      let result;
-      try {
-        result = await build({
-          ...typeof input === 'string' ? { entryPoints: [input] } : input,
-          plugins,
-          bundle: true,
-          write: false,
-          // see `reportWarnings`: the line it prints is the one this suite controls
-          logLevel: 'silent',
-          // the runner loads what it built, and this suite takes the output of two of its tools as
-          // CommonJS - this one and farm below - hence the extension that goes with it
-          format: 'cjs',
-          platform: 'node',
-        });
-      } catch (error) {
-        reportWarnings('esbuild', (error.warnings ?? []).map(esbuildWarning));
-        throw error;
-      }
-      reportWarnings('esbuild', result.warnings.map(esbuildWarning));
+      const result = await build({
+        ...typeof input === 'string' ? { entryPoints: [input] } : input,
+        plugins,
+        bundle: true,
+        write: false,
+        format: 'cjs',
+        platform: 'node',
+      });
       return { code: result.outputFiles[0].text, ext: '.cjs' };
     },
 
@@ -144,19 +101,15 @@ export function makeBundlers({
       const { build } = await import('vite');
       const result = await build({
         root,
-        // `warn`, not `silent`: what a log level decides here is only whether what the handler below
-        // hands back is printed or destroyed
+        // not `silent`, which would drop the warnings `strictWarn` passes on
         logLevel: 'warn',
         build: {
           write: false,
           sourcemap: true,
           minify: false,
           lib: { entry: input, formats: ['es'] },
-          // the ids vite hands to its CommonJS interop: the inputs here need core-js alone
           commonjsOptions: { include: [/core-js/] },
-          // vite bundles with rolldown, so the output option follows rolldown's spelling - and the
-          // handler reaches it the same way. Reuse `strictWarn` so unresolved injections and
-          // the plugin's own warnings fail the build under the same policy as Rollup and Rolldown.
+          // vite bundles with rolldown, so the output option follows rolldown's spelling
           rollupOptions: { onwarn: strictWarn, ...inlineDynamic ? { output: { codeSplitting: false } } : {} },
         },
         resolve: { dedupe: ['core-js'] },
@@ -176,9 +129,9 @@ export function makeBundlers({
       return webpackLike('rspack', rspack, input, plugins, extra);
     },
 
-    // Rsbuild drives Rspack and receives the plugin through unplugin's Rsbuild adapter.
-    // The output targets Node, including any chunks emitted for dynamic imports.
-    async rsbuild(input, plugins = [], { inlineDynamic, splitDynamic } = {}) {
+    // rsbuild drives rspack: same chunk-loader semantics, plugin passed through unplugin's
+    // rsbuild adapter
+    async rsbuild(input, plugins = [], { splitDynamic } = {}) {
       const { createRsbuild } = await import('@rsbuild/core');
       return withTmpDir(async dir => {
         const rsbuild = await createRsbuild({
@@ -201,11 +154,6 @@ export function makeBundlers({
                 config.output = { ...config.output, module: true, library: { type: 'module' } };
                 if (splitDynamic) Object.assign(config.output, { chunkFilename: 'chunk-[id].mjs', chunkLoading: 'import' });
                 config.experiments = { ...config.experiments, outputModule: true };
-                // Fold async chunks into the entry for inlineDynamic.
-                if (inlineDynamic) {
-                  const { rspack } = await import('@rspack/core');
-                  config.plugins.push(new rspack.optimize.LimitChunkCountPlugin({ maxChunks: 1 }));
-                }
                 return config;
               },
             },

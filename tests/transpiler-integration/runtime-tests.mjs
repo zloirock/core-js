@@ -81,22 +81,6 @@ const dynamicCjsPhases = `${ install }
 await verifyPhases(dynamicCjsPhases, 'dynamic cjs exports', '.cjs');
 checks++;
 
-const bundlers = makeBundlers({ root: import.meta.dirname, unpluginName: 'fixture' });
-const warnings = [];
-const { warn } = console;
-try {
-  console.warn = warning => warnings.push(warning);
-  await rejects(bundlers.esbuild({ stdin: { contents: '' } }, [{
-    name: 'fixture',
-    setup(build) {
-      build.onStart(() => ({ warnings: [{ text: 'build warning' }], errors: [{ text: 'build failure' }] }));
-    },
-  }]), /build failure/u);
-} finally {
-  console.warn = warn;
-}
-deepEqual(warnings, ['[esbuild] [fixture] build warning']);
-checks += 2;
 const controlBundlers = makeBundlers({ root: import.meta.dirname, unpluginName: 'entry-global-control' });
 const uncontrolledEntry = await controlBundlers.esbuild(fileURLToPath(new URL('./input-entry-global.js', import.meta.url)));
 await rejects(verifyInNode(uncontrolledEntry.code, 'entry without a provider', uncontrolledEntry.ext, 'entry-global'), { actual: 'ERR|AssertionError' });
