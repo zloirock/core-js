@@ -44,7 +44,7 @@ QUnit.test('Set#difference', assert => {
     keys() {
       throw new Error('Unexpected call to |keys| method');
     },
-  }));
+  }), RangeError);
 
   assert.throws(() => new Set([1, 2, 3]).difference(), TypeError);
 

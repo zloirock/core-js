@@ -29,6 +29,16 @@ QUnit.test('Set#union', assert => {
 
   assert.throws(() => new Set([1, 2, 3]).union(), TypeError);
 
+  assert.throws(() => new Set().union({
+    size: -Infinity,
+    has() {
+      return true;
+    },
+    keys() {
+      throw new Error('Unexpected call to |keys| method');
+    },
+  }), RangeError);
+
   assert.throws(() => union.call({}, [1, 2, 3]), TypeError);
   assert.throws(() => union.call(undefined, [1, 2, 3]), TypeError);
   assert.throws(() => union.call(null, [1, 2, 3]), TypeError);

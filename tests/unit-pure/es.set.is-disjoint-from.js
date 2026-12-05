@@ -49,7 +49,7 @@ QUnit.test('Set#isDisjointFrom', assert => {
     keys() {
       throw new Error('Unexpected call to |keys| method');
     },
-  }));
+  }), RangeError);
 
   let closed = false;
   assert.false(new Set([1, 2, 3, 4]).isDisjointFrom({

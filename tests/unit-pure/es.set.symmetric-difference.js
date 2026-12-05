@@ -30,6 +30,16 @@ QUnit.test('Set#symmetricDifference', assert => {
 
   assert.throws(() => new Set([1, 2, 3]).symmetricDifference(), TypeError);
 
+  assert.throws(() => new Set().symmetricDifference({
+    size: -Infinity,
+    has() {
+      return true;
+    },
+    keys() {
+      throw new Error('Unexpected call to |keys| method');
+    },
+  }), RangeError);
+
   assert.throws(() => symmetricDifference.call({}, [1, 2, 3]), TypeError);
   assert.throws(() => symmetricDifference.call(undefined, [1, 2, 3]), TypeError);
   assert.throws(() => symmetricDifference.call(null, [1, 2, 3]), TypeError);

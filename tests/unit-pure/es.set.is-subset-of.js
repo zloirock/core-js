@@ -49,7 +49,7 @@ QUnit.test('Set#isSubsetOf', assert => {
     keys() {
       throw new Error('Unexpected call to |keys| method');
     },
-  }));
+  }), RangeError);
 
   assert.throws(() => new Set([1, 2, 3]).isSubsetOf(), TypeError);
   assert.throws(() => isSubsetOf.call({}, [1, 2, 3]), TypeError);
