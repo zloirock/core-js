@@ -9,7 +9,7 @@ import { renderRetainedObjectCapture } from '../../packages/core-js-polyfill-pro
 import { hostSlot } from '../../packages/core-js-polyfill-provider/render.js';
 import estreeToBabel from '../../packages/core-js-babel-plugin/internals/estree-to-babel.js';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
-import { createChecker, scenarioSource } from '../polyfill-provider/harness.mjs';
+import { createChecker, repeatsDefaultPass, scenarioSource } from '../polyfill-provider/harness.mjs';
 
 const requireBabel = process.env.BABEL_REQUIRE_FROM
   ? createRequire(pathToFileURL(`${ path.resolve(process.env.BABEL_REQUIRE_FROM) }/`).href)
@@ -183,6 +183,7 @@ try {
       continue;
     }
     for (const [host, output] of outputs) {
+      if (repeatsDefaultPass(host)) continue;
       // Lower the printed TS, not the plugin's in-memory AST: namespace exports
       // are observable properties only after a downstream compiler has run.
       const { code } = await lower(output, {

@@ -5,7 +5,7 @@ import babelPlugin from '../../packages/core-js-babel-plugin/index.js';
 import createUnplugin from '../../packages/core-js-unplugin/internals/plugin.js';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
 import { runtimeKey } from '../transpiler-differential/serialize.mjs';
-import { createChecker, scenarioSource } from '../polyfill-provider/harness.mjs';
+import { createChecker, repeatsDefaultPass, scenarioSource } from '../polyfill-provider/harness.mjs';
 
 const requireBabel = process.env.BABEL_REQUIRE_FROM
   ? createRequire(pathToFileURL(`${ path.resolve(process.env.BABEL_REQUIRE_FROM) }/`).href)
@@ -138,9 +138,10 @@ export const r = [early[1], later[1], early[0] === later[0], observe()[0] === la
     function expected(later) { return `OK|${ JSON.stringify([early, later, early === later, true]) }|`; }
     const calls = label === 'authored require' ? ['@core-js/pure/actual/array/from'] : [];
     await fs.outputFile(cycleFile, source);
-    check(`cycle/${ label }/native`, await runInWorker(launcher, { strip: false }), expected(nativeLater) + JSON.stringify(calls));
+    if (!repeatsDefaultPass('native')) check(`cycle/${ label }/native`, await runInWorker(launcher, { strip: false }), expected(nativeLater) + JSON.stringify(calls));
     if (generatedRequire) calls.push('@core-js/pure/actual/array/from');
     for (const host of ['babel', 'unplugin']) {
+      if (repeatsDefaultPass(host)) continue;
       for (const [stage, output] of await cycleStages(source, host, options, cycleFile)) {
         await fs.outputFile(cycleFile, output);
         const stripGlobals = label === 'realm property' ? ['structuredClone'] : [];
@@ -219,8 +220,9 @@ const { read } = await import('./cycle.mjs');
 const { early } = await import('./back.mjs');
 export const r = [early, globalThis.probe(read)];`);
     await fs.outputFile(cycleFile, source);
-    check(`cycle fixture/${ name }/native`, await runInWorker(launcher, { strip: false }), runtimeKey({ ok: true, ...native }));
+    if (!repeatsDefaultPass('native')) check(`cycle fixture/${ name }/native`, await runInWorker(launcher, { strip: false }), runtimeKey({ ok: true, ...native }));
     for (const host of ['babel', 'unplugin']) {
+      if (repeatsDefaultPass(host)) continue;
       for (const [stage, output] of await cycleStages(source, host, options, cycleFile)) {
         await fs.outputFile(cycleFile, output);
         check(`cycle fixture/${ name }/${ host }/${ stage }`, await runInWorker(launcher, { stripGlobals: [] }), runtimeKey({ ok: true, ...pure }));
@@ -267,6 +269,7 @@ _loadRealm = () => ({ Array: { from: () => [97] } });
 var held = _loadRealm();
 module.exports = { r: held.Array.from([1])[0], effects: [] };`;
   for (const host of ['babel', 'unplugin']) {
+    if (repeatsDefaultPass(host)) continue;
     await fs.outputFile(commonJSFile, await transform(replacedLoader, host, forced, commonJSFile));
     check(`reassigned loader/${ host }`, await runInWorker(commonJSFile, { sourceType: 'script', stripGlobals: [] }), 'OK|97|[]');
   }
@@ -384,9 +387,13 @@ export const r = [7][key]().next().value;`, 7],
   for (const [name, source, expected, options] of cases) {
     const nativeFile = path.join(DIR, `native-${ count++ }.mjs`);
     const input = `${ source }\nexport const effects = [];`;
-    await fs.outputFile(nativeFile, input);
-    const native = await runInWorker(nativeFile, { strip: false });
-    check(`${ name }/native`, native, `OK|${ JSON.stringify(expected) }|[]`);
+    let native = `OK|${ JSON.stringify(expected) }|[]`;
+    if (!repeatsDefaultPass('native')) {
+      await fs.outputFile(nativeFile, input);
+      const actual = await runInWorker(nativeFile, { strip: false });
+      check(`${ name }/native`, actual, native);
+      native = actual;
+    }
     for (const host of ['babel', 'unplugin']) {
       const first = await transform(input, host, options);
       const second = await transform(first, host, options);
@@ -400,6 +407,7 @@ export const r = [7][key]().next().value;`, 7],
       for (const [phase, output] of stages) {
         // Lower the named exports only for the CommonJS cases. ESM imports can be file URLs.
         const script = options?.importStyle === 'require';
+        if (!script && repeatsDefaultPass(host)) continue;
         const executable = script ? (await transformAsync(output, {
           configFile: false,
           babelrc: false,
@@ -486,6 +494,7 @@ export const r = [before, missing, typeof held.concat];`, ['undefined', 'TypeErr
   ];
   for (const [name, source, expected] of controls) {
     for (const host of ['babel', 'unplugin']) {
+      if (repeatsDefaultPass(host)) continue;
       const output = await transform(`${ source }\nexport const effects = [];`, host);
       if (name.startsWith('promise-chain-')) {
         check(`${ name }/${ host }/full index owns try`, /promise\/try/.test(output), false);

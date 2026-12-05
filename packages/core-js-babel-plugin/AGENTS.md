@@ -29,7 +29,7 @@ Build-time only, ESM. Node `^22.18.0 || >=24.11.0`; Babel 7 and 8. Keep `@core-j
 ## Validation
 
 - `npm run test-babel-plugin` and `npm run test-babel-plugin-unit`: Babel 8 fixtures and internals.
-- `npm run test-babel-plugin-v7` and `npm run test-babel-plugin-unit-v7`: Babel 7 coverage. Legitimate differences use fixture siblings; `tests/babel-plugin-v7/skip.mjs` is the last resort. See [fixture rules](../../tests/transpiler-fixtures/AGENTS.md).
+- `npm run test-babel-plugin-v7` and `npm run test-babel-plugin-unit-v7`: Babel 7 coverage. Legitimate differences use fixture siblings; `tests/babel-plugin-v7/skip.mjs` is the last resort. See [fixture rules](../../tests/transpiler-fixtures/AGENTS.md). The unit pass does not repeat executions the default pass covers: a runtime suite guards code no Babel transform has touched with `repeatsDefaultPass` from `tests/polyfill-provider/harness.mjs`.
 
 For behavior changes, run bare `npm run test-transpiler-differential` and `npm run test-e2e-usage-pure`; the `babel` filter is diagnostic and omits import parity. Babel has a runtime bundle and a stripped-realm leg. Use `npm run test-transpiler-integration` for pipeline changes.
 

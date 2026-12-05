@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import babelPlugin from '../../packages/core-js-babel-plugin/index.js';
 import createUnplugin from '../../packages/core-js-unplugin/internals/plugin.js';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
-import { createChecker, scenarioSource } from '../polyfill-provider/harness.mjs';
+import { createChecker, repeatsDefaultPass, scenarioSource } from '../polyfill-provider/harness.mjs';
 
 const requireBabel = process.env.BABEL_REQUIRE_FROM
   ? createRequire(pathToFileURL(`${ path.resolve(process.env.BABEL_REQUIRE_FROM) }/`).href) : createRequire(import.meta.url);
@@ -249,10 +249,11 @@ try {
     const nativeFile = path.join(directory, `case-${ serial++ }.mjs`);
     await fs.writeFile(nativeFile, source);
     const want = `OK|${ JSON.stringify(expected) }|${ JSON.stringify(effects) }`;
-    check(`${ name }/native`, await runInWorker(nativeFile, { strip: false }), want);
+    if (!repeatsDefaultPass('native')) check(`${ name }/native`, await runInWorker(nativeFile, { strip: false }), want);
     // On opaque receivers the public helper also looks up a legacy iterator.
     const transformed = helperResult ? `OK|${ JSON.stringify(helperResult[0]) }|${ JSON.stringify(helperResult[1]) }` : want;
     for (const method of methods) for (const host of ['babel', 'unplugin', 'pre+post']) {
+      if (repeatsDefaultPass(host)) continue;
       const output = await transform(source, host, method);
       if (name.startsWith('capture/') && method === 'usage-pure') {
         check(`${ name }/${ host }/no generated navigation helper`, /actual\/instance\/(?:entries|values)["']/u.test(output), false);

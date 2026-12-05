@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import babelPlugin from '../../packages/core-js-babel-plugin/index.js';
 import createUnplugin from '../../packages/core-js-unplugin/internals/plugin.js';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
-import { createChecker } from '../polyfill-provider/harness.mjs';
+import { createChecker, repeatsDefaultPass } from '../polyfill-provider/harness.mjs';
 
 const requireBabel = process.env.BABEL_REQUIRE_FROM
   ? createRequire(pathToFileURL(`${ path.resolve(process.env.BABEL_REQUIRE_FROM) }/`).href)
@@ -119,6 +119,7 @@ try {
       outputs.push([`unplugin/${ method }`, pre], [`pre+post/${ method }`, post]);
     }
     for (const [host, output] of outputs) {
+      if (dialect !== 'flow' && repeatsDefaultPass(host)) continue;
       const code = dialect === 'flow'
         ? (await transformAsync(output, { ...options, plugins: [eraseFlow] })).code
         : stripTypeScriptTypes(output);

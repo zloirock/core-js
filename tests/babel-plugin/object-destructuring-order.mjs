@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import babelPlugin from '../../packages/core-js-babel-plugin/index.js';
 import createUnplugin from '../../packages/core-js-unplugin/internals/plugin.js';
-import { createChecker, scenarioSource } from '../polyfill-provider/harness.mjs';
+import { createChecker, repeatsDefaultPass, scenarioSource } from '../polyfill-provider/harness.mjs';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
 
 const requireBabel = process.env.BABEL_REQUIRE_FROM
@@ -490,6 +490,7 @@ try {
   for (const [name, body, call, expected, setup = '', effects = [], strip = '', method = 'usage-pure'] of cases) {
     const source = scenarioSource(`export function read(flag, user, after) { ${ body } }`);
     for (const [host, code] of await outputs(source, method)) {
+      if (repeatsDefaultPass(host)) continue;
       const file = path.join(directory, `subject-${ index++ }.mjs`);
       await fs.writeFile(file, code);
       for (const removed of host === 'native' || !strip ? [false] : [false, true]) {

@@ -179,6 +179,15 @@ export function expectError(why) {
   return why ? `// @ts-expect-error ${ why }\n` : '';
 }
 
+// The Babel 7 pass runs the suite list of the default pass again in the same job. Code no Babel
+// transform has touched is the same in both, so executing it there only repeats the default pass.
+// A suite that lowers or erases types with Babel afterwards keeps those executions, and so does one
+// that takes its expectation from a native run. `host` is the suite's label of an output; the
+// labels of Babel's own outputs start with `babel`
+export function repeatsDefaultPass(host) {
+  return !!process.env.BABEL_REQUIRE_FROM && !host.startsWith('babel');
+}
+
 // suite factory. `name` is used by `finish()` for the summary line + Error message;
 // counts are per-suite so each file reports independently. `echo` / `chalk` are zx
 // globals - imported modules see them on `globalThis` via the bare identifier.

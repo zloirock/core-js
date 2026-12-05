@@ -5,7 +5,7 @@ import babelPlugin from '../../packages/core-js-babel-plugin/index.js';
 import createUnplugin from '../../packages/core-js-unplugin/internals/plugin.js';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
 import { importSet } from '../transpiler-differential/harness.mjs';
-import { createChecker, scenarioSource } from '../polyfill-provider/harness.mjs';
+import { createChecker, repeatsDefaultPass, scenarioSource } from '../polyfill-provider/harness.mjs';
 
 const requireBabel = process.env.BABEL_REQUIRE_FROM
   ? createRequire(pathToFileURL(`${ path.resolve(process.env.BABEL_REQUIRE_FROM) }/`).href)
@@ -194,7 +194,7 @@ try {
       }
       check(`${ name }/${ method }/phase imports`, JSON.stringify([...importSet(post)].sort()), JSON.stringify([...importSet(single)].sort()));
       for (const [host, output] of [['native', source], ['babel', babel], ['unplugin', single], ['pre+post', post]]) {
-        if (host === 'native' && method === 'usage-pure') continue;
+        if (host === 'native' && method === 'usage-pure' || repeatsDefaultPass(host)) continue;
         const file = path.join(DIR, `case-${ count++ }.mjs`);
         await fs.outputFile(file, `${ setup }\n${ output }\n${ consumer }`);
         const expected = `OK|${ JSON.stringify(result) }|${ JSON.stringify(effects) }`;

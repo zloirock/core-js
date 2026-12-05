@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import babelPlugin from '../../packages/core-js-babel-plugin/index.js';
 import createUnplugin from '../../packages/core-js-unplugin/internals/plugin.js';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
-import { createChecker, scenarioSource } from '../polyfill-provider/harness.mjs';
+import { createChecker, repeatsDefaultPass, scenarioSource } from '../polyfill-provider/harness.mjs';
 
 const requireBabel = process.env.BABEL_REQUIRE_FROM
   ? createRequire(pathToFileURL(`${ path.resolve(process.env.BABEL_REQUIRE_FROM) }/`).href)
@@ -35,6 +35,7 @@ try {
       outputs.push([`${ method }/babel`, code], [`${ method }/unplugin`, single], [`${ method }/pre+post`, post]);
     }
     for (const [host, output] of outputs) {
+      if (repeatsDefaultPass(host.split('/').at(-1))) continue;
       const file = path.join(dir, `case-${ serial++ }.mjs`);
       await fs.writeFile(file, output);
       const effects = JSON.stringify(flag ? ['argument'] : []);

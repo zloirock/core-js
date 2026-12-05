@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import babelPlugin from '../../packages/core-js-babel-plugin/index.js';
 import createUnplugin from '../../packages/core-js-unplugin/internals/plugin.js';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
-import { createChecker, scenarioSource } from '../polyfill-provider/harness.mjs';
+import { createChecker, repeatsDefaultPass, scenarioSource } from '../polyfill-provider/harness.mjs';
 
 const requireBabel = process.env.BABEL_REQUIRE_FROM
   ? createRequire(pathToFileURL(`${ path.resolve(process.env.BABEL_REQUIRE_FROM) }/`).href)
@@ -50,7 +50,7 @@ async function checkFormats() {
   for (const [name, source, id, goal, value] of CASES) {
     scenarioSource(source, { label: name });
     const expected = `OK|${ JSON.stringify(value) }|[]`;
-    check(`${ name }/native`, await execute(source, false, false), expected);
+    if (!repeatsDefaultPass('native')) check(`${ name }/native`, await execute(source, false, false), expected);
     for (const method of ['usage-global', 'usage-pure', 'entry-global']) {
       const options = { method, version: '4.0', targets: { ie: 11 } };
       const input = method === 'entry-global' ? `require('core-js/actual/array/at');\n${ source }` : source;
@@ -78,6 +78,7 @@ async function checkFormats() {
         }
       }
       for (const [host, output] of outputs) {
+        if (repeatsDefaultPass(host)) continue;
         checkTruthy(`${ name }/${ method }/${ host }/CommonJS injection`, output.includes('require('));
         for (const strip of [false, true]) {
           check(`${ name }/${ method }/${ host }/${ strip ? 'stripped' : 'full' }`, await execute(output, false, strip), expected);
@@ -90,7 +91,9 @@ async function checkFormats() {
     const id = `/worker.${ extension }`;
     const source = extension === 'mts' ? 'var result: number = [3].at(0);' : 'var result = [3].at(0);';
     scenarioSource(source, { label: `${ extension }/${ goal }` });
-    check(`${ extension }/${ goal }/native`, await execute(extension === 'mts' ? await eraseTypes(source, id) : source, true, false), 'OK|3|[]');
+    if (extension === 'mts' || !repeatsDefaultPass('native')) {
+      check(`${ extension }/${ goal }/native`, await execute(extension === 'mts' ? await eraseTypes(source, id) : source, true, false), 'OK|3|[]');
+    }
     for (const method of ['usage-global', 'usage-pure']) {
       const options = { method, version: '4.0', targets: { ie: 11 } };
       const babel = (await transformAsync(source, {
@@ -105,6 +108,7 @@ async function checkFormats() {
       const pre = plugin.transform(source, id, 'pre')?.code ?? source;
       const post = plugin.transform(pre, id, 'post')?.code ?? pre;
       for (const [host, output] of [['babel', babel], ['unplugin', single], ['pre+post', post]]) {
+        if (extension !== 'mts' && repeatsDefaultPass(host)) continue;
         checkTruthy(`${ extension }/${ goal }/${ method }/${ host }/ESM injection`, output.includes('import '));
         const runnable = extension === 'mts' ? await eraseTypes(output, id) : output;
         for (const strip of [false, true]) {
@@ -146,6 +150,7 @@ async function checkHostOverrides() {
     }
     const input = 'if (false) return; var result = [3].at(0);';
     for (const moduleType of ['javascript/auto', 'javascript/dynamic']) {
+      if (repeatsDefaultPass('unplugin')) continue;
       const output = createUnplugin(options).transform(input, filename, 'single', '', { moduleType }).code;
       for (const strip of [false, true]) {
         check(`${ extension }/${ method }/${ moduleType }/${ strip }/wrapper loader`, await execute(output, false, strip), 'OK|3|[]');
@@ -226,7 +231,7 @@ try {
     const run = scripts.map(code => `require('node:vm').runInThisContext(${ JSON.stringify(code) });`).join('\n');
     return `global.require = require; ${ run } var result = global.result;`;
   }
-  check('bare-script/native receiver', await execute(bare(source), false, false), 'OK|4|[]');
+  if (!repeatsDefaultPass('native')) check('bare-script/native receiver', await execute(bare(source), false, false), 'OK|4|[]');
   const options = { method: 'usage-pure', version: '4.0', targets: { ie: 11 } };
   const babel = (await transformAsync(source, {
     configFile: false,
@@ -237,6 +242,7 @@ try {
   })).code;
   const unplugin = createUnplugin(options).transform(source, '/bare.js').code;
   for (const [host, output] of [['babel', babel], ['unplugin', unplugin]]) {
+    if (repeatsDefaultPass(host)) continue;
     for (const strip of [false, true]) {
       check(`bare-script/${ host }/${ strip ? 'stripped' : 'full' } receiver`, await execute(bare(output), false, strip), 'OK|4|[]');
     }
@@ -268,6 +274,7 @@ try {
       unplugin: createUnplugin(scriptOptions).transform(input, '/first.js').code,
     };
     for (const [host, output] of Object.entries(outputs)) {
+      if (repeatsDefaultPass(host)) continue;
       check(`second script/${ kind }/${ host }`, await execute(bare(output, next), false, host !== 'native'), 'OK|123|[]');
     }
   }
@@ -296,6 +303,7 @@ try {
     };
     const readings = block ? ['undefined', 'undefined', 'undefined'] : ['ReferenceError', 'ReferenceError', 'function'];
     for (const [host, output] of Object.entries(outputs)) {
+      if (repeatsDefaultPass(host)) continue;
       check(
         `script binding during rest/${ block }/${ host }`,
         await execute(bare(observer, output), false, host !== 'native'),

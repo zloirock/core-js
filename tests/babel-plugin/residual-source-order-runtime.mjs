@@ -8,7 +8,7 @@ import { planNestedKeyedPatternCapture, renderNestedKeyedPatternCapture } from '
 import { assignmentExpression, hostSlot, identifier } from '../../packages/core-js-polyfill-provider/render.js';
 import estreeToBabel from '../../packages/core-js-babel-plugin/internals/estree-to-babel.js';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
-import { createChecker, scenarioSource } from '../polyfill-provider/harness.mjs';
+import { createChecker, repeatsDefaultPass, scenarioSource } from '../polyfill-provider/harness.mjs';
 
 const requireBabel = process.env.BABEL_REQUIRE_FROM
   ? createRequire(pathToFileURL(`${ path.resolve(process.env.BABEL_REQUIRE_FROM) }/`).href)
@@ -128,6 +128,7 @@ for (const [key, value] of [['from', ${ shape === 'default' ? 'undefined' : '23'
 }`;
       let expected;
       for (const [host, output] of outputs) {
+        if (host !== 'native' && !host.endsWith('/lowered') && repeatsDefaultPass(host)) continue;
         const prepared = output.replace('export const effects = [];', `export const effects = [];\n${ setup }`);
         check(`${ shape }/${ host }/setup inserted`, prepared.includes(setup), true);
         const file = path.join(DIR, `case-${ count++ }.mjs`);
@@ -203,6 +204,7 @@ catch (error) { r = error.name; }`;
       const effects = [...shape === 'multi' ? ['lead'] : [], ...positional ? [] : ['hop']];
       const expected = `OK|${ JSON.stringify(resultValue) }|${ JSON.stringify(effects) }`;
       for (const [host, output] of outputs) {
+        if (!host.endsWith('/lowered') && repeatsDefaultPass(host)) continue;
         const file = path.join(DIR, `case-${ count++ }.mjs`);
         await fs.outputFile(file, output);
         check(`canonical/${ shape }/${ throws }/${ host }/full`, await runInWorker(file, { strip: false }), expected);
@@ -242,6 +244,7 @@ ${ state === 'absent' ? 'delete realm.self;' : `Object.defineProperty(realm, "se
 } });` }
 Object.defineProperty(realm, "other", { configurable: true, get() { effects.push("other"); return 4; } });`;
       for (const [host, output] of [['native', source], ['babel', babel], ['unplugin', pre], ['pre+post', post]]) {
+        if (repeatsDefaultPass(host)) continue;
         const prepared = output.replace('export const effects = [];', `export const effects = [];\n${ setup }`);
         check(`realm-key/${ state }/${ host }/setup`, prepared.includes(setup), true);
         const file = path.join(DIR, `case-${ count++ }.mjs`);
@@ -310,6 +313,7 @@ function restore() { for (const [key, descriptor] of saved) {
         : join ? ['key'] : [];
       const expected = `OK|${ JSON.stringify(result) }|${ JSON.stringify(events) }`;
       for (const [host, output] of outputs) {
+        if (!host.endsWith('/lowered') && repeatsDefaultPass(host)) continue;
         const prepared = output.replace('export const effects = [];', `export const effects = [];\n${ setup }`);
         check(`live-pattern/${ shape }/${ host }/setup`, prepared.includes(setup), true);
         const file = path.join(DIR, `case-${ count++ }.mjs`);
@@ -393,6 +397,7 @@ catch (error) { r = error.name; }`, 'OK|"RangeError"|["get"]', 'throw new RangeE
       outputs.push([`${ host }/lowered`, code]);
     }
     for (const [host, output] of outputs) {
+      if (!host.endsWith('/lowered') && repeatsDefaultPass(host)) continue;
       const setup = iteratorRead === undefined ? null : `import realm from '@core-js/pure/actual/global-this';
 import iteratorKey from '@core-js/pure/actual/symbol/iterator';
 Object.defineProperty(realm, iteratorKey, {

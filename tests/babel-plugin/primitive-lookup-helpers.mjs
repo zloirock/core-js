@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { createContext, runInContext } from 'node:vm';
 import babelPlugin from '../../packages/core-js-babel-plugin/index.js';
 import createUnplugin from '../../packages/core-js-unplugin/internals/plugin.js';
-import { createChecker, scenarioSource } from '../polyfill-provider/harness.mjs';
+import { createChecker, repeatsDefaultPass, scenarioSource } from '../polyfill-provider/harness.mjs';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
 import { runtimeKey } from '../transpiler-differential/serialize.mjs';
 
@@ -228,6 +228,7 @@ ${ replaceObject ? `${ reassigned } = saved;` : '' }`);
       ],
       ['unplugin', input => unplugin.transform(input, 'input.js')?.code ?? input],
     ]) {
+      if (repeatsDefaultPass(host)) continue;
       const label = `${ name }/${ host }`;
       const code = await transform(source);
       const entries = Array.from(code.matchAll(/from ["']@core-js\/pure\/actual\/(?<entry>[^"']+)["']/gu), match => match.groups.entry);

@@ -6,7 +6,7 @@ import babelPlugin from '../../packages/core-js-babel-plugin/index.js';
 import createUnplugin from '../../packages/core-js-unplugin/internals/plugin.js';
 import { transformPrePost } from '../unplugin/phase-imports.mjs';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
-import { createChecker, scenarioSource } from '../polyfill-provider/harness.mjs';
+import { createChecker, repeatsDefaultPass, scenarioSource } from '../polyfill-provider/harness.mjs';
 
 const requireBabel = process.env.BABEL_REQUIRE_FROM
   ? createRequire(pathToFileURL(`${ path.resolve(process.env.BABEL_REQUIRE_FROM) }/`).href)
@@ -27,6 +27,7 @@ async function checkOutput(name, directive, hostName, output) {
     plugins: [requireBabel.resolve('@babel/plugin-transform-nullish-coalescing-operator')],
   });
   for (const [form, code] of [['printed', output], ['lowered', lowered]]) for (const present of [false, true]) {
+    if (form === 'printed' && repeatsDefaultPass(hostName)) continue;
     const setup = `${ directive === 'file' ? 'const realm = Function("return this")();' : '' }
 Object.defineProperty(Function('return this')(), 'self', { configurable: true,
   value: ${ present ? "Function('return this')()" : 'undefined' } });\n`;

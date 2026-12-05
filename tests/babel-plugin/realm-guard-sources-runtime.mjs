@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import babelPlugin from '../../packages/core-js-babel-plugin/index.js';
 import createUnplugin from '../../packages/core-js-unplugin/internals/plugin.js';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
-import { createChecker, scenarioSource } from '../polyfill-provider/harness.mjs';
+import { createChecker, repeatsDefaultPass, scenarioSource } from '../polyfill-provider/harness.mjs';
 import { importSet } from '../transpiler-differential/harness.mjs';
 import { serialize } from '../transpiler-differential/serialize.mjs';
 
@@ -245,6 +245,7 @@ try {
       check(`${ name }/${ method }/imports`, JSON.stringify([...importSet(outputs[1][1])].sort()), JSON.stringify([...importSet(outputs[2][1])].sort()));
       check(`${ name }/${ method }/phase imports`, JSON.stringify([...importSet(outputs[2][1])].sort()), JSON.stringify([...importSet(outputs[3][1])].sort()));
       for (const [host, output] of outputs) {
+        if (repeatsDefaultPass(host)) continue;
         const module = path.join(directory, `case-${ serial++ }.mjs`);
         await fs.writeFile(module, output);
         for (const hasWindow of [false, true]) {

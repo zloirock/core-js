@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import babelPlugin from '../../packages/core-js-babel-plugin/index.js';
 import createUnplugin from '../../packages/core-js-unplugin/internals/plugin.js';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
-import { createChecker, scenarioSource } from '../polyfill-provider/harness.mjs';
+import { createChecker, repeatsDefaultPass, scenarioSource } from '../polyfill-provider/harness.mjs';
 
 const requireBabel = process.env.BABEL_REQUIRE_FROM
   ? createRequire(pathToFileURL(`${ path.resolve(process.env.BABEL_REQUIRE_FROM) }/`).href)
@@ -93,6 +93,7 @@ try {
       outputs.push([host, code]);
     }
     for (const [host, output] of outputs) for (const lowered of host === 'native' || name.startsWith('array/') ? [false] : [false, true]) {
+      if (!lowered && repeatsDefaultPass(host)) continue;
       const code = lowered ? (await transformAsync(output, {
         configFile: false,
         babelrc: false,
