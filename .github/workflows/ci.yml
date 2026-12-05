@@ -148,7 +148,6 @@ jobs:
         node:
           - ^22.22.2
           - ^24.15
-          - 25
           - 26
     runs-on: ubuntu-latest
     steps:
@@ -183,7 +182,6 @@ jobs:
         node:
           - ^22.22.2
           - ^24.15
-          - 25
           - 26
     runs-on: ${{ matrix.os }}
     steps:
