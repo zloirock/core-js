@@ -113,7 +113,9 @@ var handleNCG = function (string) {
   var names = create(null);
   var brackets = false;
   var groupid = 0;
-  var chr, next, end, ncg, name, backreferences, backreference, id;
+  var references = 0;
+  var classReference = false;
+  var chr, next, end, ncg, name, backreferences, backreference;
   for (; index < length; index++) {
     chr = charAt(string, index);
     if (chr === '\\') {
@@ -122,6 +124,11 @@ var handleNCG = function (string) {
       if (charAt(chr, 1) === '\\') {
         result += '\\x5c';
         continue;
+      }
+      // with named groups, `\k` is a backreference: not allowed in a class, checked by names after the scan
+      if (charAt(chr, 1) === 'k') {
+        if (brackets) classReference = true;
+        else references++;
       }
     } else if (chr === ']') {
       brackets = false;
@@ -150,16 +157,21 @@ var handleNCG = function (string) {
     result += chr;
   }
   if (!named.length) return [string, named];
-  if (stringIndexOf(result, '\\k<') === -1) return [result, named];
+  if (classReference) throw new SyntaxError('Invalid named reference');
+  if (!references) return [result, named];
   // convert `\k<name>` backreferences to numbered ones; `replace` with a regex would call `@@replace` and be slow
   backreferences = new NativeRegExp(BACKREFERENCE, 'g');
   while (backreference = exec(backreferences, result)) {
-    id = names[decodeGroupName(backreference[1])];
-    if (!id) continue;
+    name = decodeGroupName(backreference[1]);
+    // not only `names[name]`: in Rhino 1.7.x - 1.8.x, `Object` in `hasOwn` gives the dictionary `Object.prototype`
+    if (!hasOwn(names, name)) throw new SyntaxError('Invalid named capture referenced');
+    references--;
     // the group separates the number from a following digit
-    converted += stringSlice(result, start, backreference.index) + '(?:\\' + id + ')';
+    converted += stringSlice(result, start, backreference.index) + '(?:\\' + names[name] + ')';
     start = backreferences.lastIndex;
   }
+  // `\k` without `<name>`
+  if (references) throw new SyntaxError('Invalid named reference');
   return [converted + stringSlice(result, start), named];
 };
 

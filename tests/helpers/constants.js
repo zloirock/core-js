@@ -44,6 +44,10 @@ export const FIREFOX_EMPTY_PROXY_ARRAYS = FIREFOX_VERSION > 0 && FIREFOX_VERSION
 // https://bugs.webkit.org/show_bug.cgi?id=216227
 export const SAFARI_PROXY_SYMBOL_ORDER = /Version\/(?:1[0-3]|14\.0)\D.*Safari\/|(?:iPad|iPhone|iPod).*OS (?:1[0-3]|14_[0-4])\D/.test(GLOBAL.navigator?.userAgent);
 
+// Safari 11.1-13.1 / iOS 11.3-13.7 native named groups read `\k` without a valid reference, like `\k<unknown>`, as `k`.
+// https://bugs.webkit.org/show_bug.cgi?id=178175
+export const SAFARI_NAMED_REFERENCE_BUG = /Version\/(?:11\.1|1[23])\D.*Safari\/|(?:iPad|iPhone|iPod).*OS (?:11_[34]|1[23])\D/.test(GLOBAL.navigator?.userAgent);
+
 // Rhino's Reflect.ownKeys moves proxy symbol keys after string keys.
 export const RHINO = Object.prototype.toString.call(GLOBAL.Continuation?.prototype) === '[object Continuation]';
 
@@ -80,6 +84,15 @@ export const V8_STRING_PAD_BUG = /^(?:5\.[7-9]|6\.)/.test(v8Version) || /Chrome\
 // https://github.com/v8/v8/commit/8041a3b51243
 export const V8_IS_FROZEN_SEALED_BUG = /^(?:6\.[1-9]|[7-9]\.|1[0-4]\.|15\.[0-3]\.)/.test(v8Version)
   || /Chrome\/(?:6[1-9]|[7-9]\d|1[0-4]\d|15[0-3])\.(?!.*Edge\/)/.test(GLOBAL.navigator?.userAgent);
+// Hermes got native named groups together with bytecode 90 (React Native 0.71).
+const HERMES_BYTECODE_VERSION = +(GLOBAL.HermesInternal?.getRuntimeProperties?.()['Bytecode Version'] || 0);
+// V8 6.4-9.5 (Chrome 64-95, NodeJS 10.0-17.1), Firefox 78-104, Safari 11.1-13.1 / iOS 11.3-13.7, Hermes (all with them,
+// up to 260318099.0.8) and Ladybird 2026.48 native named groups read `\k` in a character class as `k`.
+// EdgeHTML and Ladybird report a Chrome version in their user agents.
+export const CLASS_NAMED_REFERENCE_BUG = /^(?:6\.[4-9]\.|[78]\.|9\.[0-5]\.)/.test(v8Version)
+  || CHROME_VERSION > 63 && CHROME_VERSION < 96 && !/Edge\//.test(GLOBAL.navigator?.userAgent)
+  || FIREFOX_VERSION > 77 && FIREFOX_VERSION < 105 || SAFARI_NAMED_REFERENCE_BUG || HERMES_BYTECODE_VERSION > 89
+  || /Ladybird\//.test(GLOBAL.navigator?.userAgent);
 // NodeJS 0.11.4-0.11.8 (V8 3.20-3.21): native `ArrayBuffer.prototype.slice` takes the length from an own `byteLength`.
 export const NODE_ARRAY_BUFFER_SLICE_OWN_LENGTH_BUG = NODE && /^3\.2[01]\./.test(GLOBAL.process.versions.v8);
 // Node.js 17-20 throws a TypeError for a MessagePort omitted from the transfer list.

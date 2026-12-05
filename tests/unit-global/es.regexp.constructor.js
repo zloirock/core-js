@@ -1,6 +1,6 @@
 /* eslint-disable regexp/no-invalid-regexp, regexp/sort-flags -- required for testing */
 /* eslint-disable regexp/no-useless-assertions, regexp/no-useless-character-class, regexp/no-useless-flag -- required for testing */
-import { DESCRIPTORS, GLOBAL } from '../helpers/constants.js';
+import { CLASS_NAMED_REFERENCE_BUG, DESCRIPTORS, GLOBAL, SAFARI_NAMED_REFERENCE_BUG } from '../helpers/constants.js';
 import { nativeSubclass } from '../helpers/helpers.js';
 
 const { defineProperty, getPrototypeOf, hasOwn } = Object;
@@ -221,6 +221,30 @@ if (DESCRIPTORS) {
     // eslint-disable-next-line regexp/no-unused-capturing-group -- required for testing
     assert.same(RegExp('(?<a>x)\\\\k<a>').exec('x\\k<a>')?.[0], 'x\\k<a>', 'NCG \\\\k not confused with \\k backreference');
     assert.same(RegExp('(?<a>x)\\\\\\k<a>').exec('x\\x')?.[0], 'x\\x', 'NCG escaped backslash before backreference');
+
+    // with named groups, `\k` is only a backreference to an existing group
+    if (!SAFARI_NAMED_REFERENCE_BUG) {
+      assert.throws(() => RegExp('(?<a>x)\\k<b>'), SyntaxError, 'NCG \\k backreference to an unknown name #1');
+      assert.throws(() => RegExp('\\k<b>(?<a>x)'), SyntaxError, 'NCG \\k backreference to an unknown name #2');
+      assert.throws(() => RegExp('(?<a>x)\\k<a'), SyntaxError, 'NCG unterminated \\k backreference');
+      assert.throws(() => RegExp('(?<a>x)\\k'), SyntaxError, 'NCG \\k without a name #1');
+      assert.throws(() => RegExp('(?<a>x)\\k<a>\\k'), SyntaxError, 'NCG \\k without a name #2');
+      assert.throws(() => RegExp('(?<a>x)\\k<toString>'), SyntaxError, 'NCG \\k backreference to an Object.prototype name');
+    }
+    // with named groups, `\k` is not allowed in a character class
+    if (!CLASS_NAMED_REFERENCE_BUG) {
+      assert.throws(() => RegExp('(?<a>x)[\\k<a>]'), SyntaxError, 'NCG \\k in a character class #1');
+      assert.throws(() => RegExp('(?<a>x)[\\k]'), SyntaxError, 'NCG \\k in a character class #2');
+      assert.throws(() => RegExp('[\\k<a>](?<a>x)'), SyntaxError, 'NCG \\k in a character class #3');
+    }
+    // eslint-disable-next-line regexp/no-unused-capturing-group, regexp/sort-character-class-elements -- required for testing
+    assert.same(RegExp('(?<a>x)[\\\\k<a>]').exec('xk')?.[0], 'xk', 'NCG escaped backslash before k in a character class');
+    // eslint-disable-next-line regexp/no-useless-escape, regexp/strict -- required for testing
+    assert.same(RegExp('\\k<a>').exec('k<a>')?.[0], 'k<a>', '\\k without named groups');
+    // eslint-disable-next-line regexp/no-useless-escape, regexp/strict, regexp/sort-character-class-elements -- required for testing
+    assert.same(RegExp('[\\k<a>]').exec('k')?.[0], 'k', '\\k in a character class without named groups');
+    // eslint-disable-next-line regexp/no-useless-escape, regexp/strict, regexp/sort-character-class-elements -- required for testing
+    assert.same(RegExp('[(?<a>x)]\\k<a>').exec('ak<a>')?.[0], 'ak<a>', '\\k with (?< in a character class and without named groups');
   });
 
   QUnit.test('RegExp copies named groups', assert => {
