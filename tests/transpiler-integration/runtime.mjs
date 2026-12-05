@@ -22,7 +22,9 @@ export async function withTmpDir(fn, prefix = 'transpiler-test-') {
   }
 }
 
-// Catch unbound temporaries even in branches the runtime probe cannot reach.
+// every plugin-minted temp the output USES must also be declared: a pass that emits a memo
+// without contributing its `var` produces a bundle that dies with `X is not defined` at
+// runtime - and only on the code paths that reach it, which a value assertion can miss
 async function assertRefsDeclared(code, label, sourceType) {
   if (!/\b_ref\d*\b/u.test(code)) return;
   const ast = await parseAsync(code, { babelrc: false, configFile: false, sourceType });
@@ -33,31 +35,6 @@ async function assertRefsDeclared(code, label, sourceType) {
       path.stop();
     },
   });
-}
-
-function stripFeaturesExcept(keepStatics) {
-  const keep = new Set(keepStatics);
-  const statics = Object.fromEntries(Object.entries(STRIP_STATIC)
-    .map(([owner, keys]) => [owner, keys.filter(key => !keep.has(`${ owner }.${ key }`))]));
-  return `
-    const CTORS = { Array, String, Set, Object, Map, Number, Error, RegExp, Math };
-    const PROTO = ${ JSON.stringify(STRIP_PROTO) };
-    const STATIC = ${ JSON.stringify(statics) };
-    for (const [owner, keys] of Object.entries(PROTO)) {
-      for (const key of keys) delete CTORS[owner].prototype[key];
-    }
-    for (const [owner, keys] of Object.entries(STATIC)) {
-      for (const key of keys) delete CTORS[owner][key];
-    }
-    const leftovers = [];
-    for (const [owner, keys] of Object.entries(PROTO)) {
-      for (const key of keys) if (key in CTORS[owner].prototype) leftovers.push(owner + '.prototype.' + key);
-    }
-    for (const [owner, keys] of Object.entries(STATIC)) {
-      for (const key of keys) if (key in CTORS[owner]) leftovers.push(owner + '.' + key);
-    }
-    if (leftovers.length) throw new Error('verifySplitDynamic: strip did not apply: ' + leftovers.join(', '));
-  `;
 }
 
 // Every bundle owns its globals and module cache. Even a previous global cell must not
@@ -122,6 +99,31 @@ export async function verifyPhases(code, label, ext = '.mjs') {
   const expected = ['patched', 4, 'sib'];
   await verifyResult(code, label, expression, expected, ext);
   return verifyResult(code, label, expression, expected, ext, { strip: true });
+}
+
+function stripFeaturesExcept(keepStatics) {
+  const keep = new Set(keepStatics);
+  const statics = Object.fromEntries(Object.entries(STRIP_STATIC)
+    .map(([owner, keys]) => [owner, keys.filter(key => !keep.has(`${ owner }.${ key }`))]));
+  return `
+    const CTORS = { Array, String, Set, Object, Map, Number, Error, RegExp, Math };
+    const PROTO = ${ JSON.stringify(STRIP_PROTO) };
+    const STATIC = ${ JSON.stringify(statics) };
+    for (const [owner, keys] of Object.entries(PROTO)) {
+      for (const key of keys) delete CTORS[owner].prototype[key];
+    }
+    for (const [owner, keys] of Object.entries(STATIC)) {
+      for (const key of keys) delete CTORS[owner][key];
+    }
+    const leftovers = [];
+    for (const [owner, keys] of Object.entries(PROTO)) {
+      for (const key of keys) if (key in CTORS[owner].prototype) leftovers.push(owner + '.prototype.' + key);
+    }
+    for (const [owner, keys] of Object.entries(STATIC)) {
+      for (const key of keys) if (key in CTORS[owner]) leftovers.push(owner + '.' + key);
+    }
+    if (leftovers.length) throw new Error('verifySplitDynamic: strip did not apply: ' + leftovers.join(', '));
+  `;
 }
 
 // The lazy body must run through the bundler's loader and own its polyfills without natives.
