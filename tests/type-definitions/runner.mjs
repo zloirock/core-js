@@ -89,7 +89,7 @@ function getTscBin(ts) {
 }
 
 async function runTasksInParallel(tasks) {
-  const limit = Math.max(NUM_CPUS - 1, 1);
+  const limit = Math.max(NUM_CPUS, 1);
   let i = 0;
 
   await Promise.all(Array(limit).fill().map(async () => {
