@@ -1,5 +1,5 @@
-import { DESCRIPTORS, NATIVE, STRICT, TYPED_ARRAYS_WITH_BIG_INT } from '../helpers/constants.js';
-import { checkIteratorStepErrors, createIterable, createIterator } from '../helpers/helpers.js';
+import { DESCRIPTORS, NATIVE, STRICT, TYPED_ARRAYS, TYPED_ARRAYS_WITH_BIG_INT } from '../helpers/constants.js';
+import { checkIteratorNextReadOnce, checkIteratorStepErrors, createIterable, createIterator } from '../helpers/helpers.js';
 
 if (DESCRIPTORS) QUnit.test('%TypedArray%.from', assert => {
   // we can't implement %TypedArray% in all engines, so run all tests for each typed array constructor
@@ -96,5 +96,11 @@ if (DESCRIPTORS) QUnit.test('%TypedArray%.from rejects non-object iterator resul
 if (DESCRIPTORS) QUnit.test('%TypedArray%.from, abrupt iterator steps', assert => {
   for (const { TypedArray } of TYPED_ARRAYS_WITH_BIG_INT) {
     checkIteratorStepErrors(assert, iterable => TypedArray.from(iterable));
+  }
+});
+
+if (DESCRIPTORS) QUnit.test('%TypedArray%.from, iterator protocol', assert => {
+  for (const { TypedArray } of TYPED_ARRAYS) {
+    checkIteratorNextReadOnce(assert, iterable => TypedArray.from(iterable));
   }
 });

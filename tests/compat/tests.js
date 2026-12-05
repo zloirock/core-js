@@ -135,6 +135,8 @@ var PROMISE_STATICS_ITERATION = function () {
   } catch (error) { /* empty */ }
   return ITERATION_SUPPORT && createIteratorStepErrorsTest(function (iterable) {
     Promise.all(iterable).then(undefined, function () { /* empty */ });
+  })() && createNextReadOnceTest(function (iterable) {
+    Promise.all(iterable).then(undefined, function () { /* empty */ });
   })();
 };
 
@@ -270,6 +272,31 @@ function createIteratorStepErrorsTest(exec) {
   };
 }
 
+// the consumer should read `next` once, V8 ~ Chrome < 65, Firefox < 60, Safari < 11 and ChakraCore read it on each step
+function createNextReadOnceTest(exec) {
+  return function () {
+    var reread = false;
+    var called = false;
+    var iterable = {};
+    iterable[Symbol.iterator] = function () {
+      var iterator = {
+        next: function () {
+          var done = called;
+          called = true;
+          iterator.next = function () {
+            reread = true;
+            return { done: true };
+          };
+          return { done: done, value: [{}, {}] };
+        }
+      };
+      return iterator;
+    };
+    exec(iterable);
+    return called && !reread;
+  };
+}
+
 var ARRAY_BUFFER_SUPPORT = function () {
   return ArrayBuffer && DataView;
 };
@@ -316,6 +343,9 @@ var TYPED_ARRAY_CONSTRUCTORS_NOT_REQUIRES_WRAPPERS = function () {
     && new Int8Array(new ArrayBuffer(2), 1, undefined).length === 1
     // Hermes closes the iterator on errors from the `value` getter of the iterator result
     && createIteratorStepErrorsTest(function (it) {
+      new Int8Array(it);
+    })()
+    && createNextReadOnceTest(function (it) {
       new Int8Array(it);
     })();
 };
@@ -754,7 +784,21 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
   },
   'es.array.from': [SAFE_ITERATION_CLOSING_SUPPORT, ITERATOR_RESULT_CHECK_SUPPORT, createIteratorStepErrorsTest(function (iterable) {
     Array.from(iterable);
-  })],
+  }), createNextReadOnceTest(function (iterable) {
+    Array.from(iterable);
+  }), function () {
+    // V8 ~ Chrome < 66 and Firefox < 77 lose an error of the callback when the iterator `return` is not callable
+    var marker = {};
+    var iterable = {};
+    iterable[Symbol.iterator] = function () {
+      return { next: function () { return { done: false, value: 1 }; }, 'return': 1 };
+    };
+    try {
+      Array.from(iterable, function () { throw marker; });
+    } catch (error) {
+      return error === marker;
+    }
+  }],
   'es.array.includes': function () {
     return Array(1).includes()
       && Array.prototype[Symbol.unscopables].includes
@@ -1198,6 +1242,8 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
   }],
   'es.map.constructor': [SAFE_ITERATION_CLOSING_SUPPORT, createIteratorStepErrorsTest(function (iterable) {
     new Map(iterable);
+  }), createNextReadOnceTest(function (iterable) {
+    new Map(iterable);
   }), function () {
     var called = 0;
     var iterable = {
@@ -1482,9 +1528,11 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
   },
   // https://issues.chromium.org/issues/585348296
   // https://github.com/mozilla/rhino/issues/2627
-  'es.object.from-entries': createIteratorStepErrorsTest(function (iterable) {
+  'es.object.from-entries': [createIteratorStepErrorsTest(function (iterable) {
     Object.fromEntries(iterable);
-  }),
+  }), createNextReadOnceTest(function (iterable) {
+    Object.fromEntries(iterable);
+  })],
   'es.object.get-own-property-descriptor': [DESCRIPTORS_SUPPORT, function () {
     return Object.getOwnPropertyDescriptor('qwe', '0');
   }],
@@ -1794,6 +1842,8 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       && (!source || source.configurable || NCG_SUPPORT() && REGEXP_SOURCE_SUPPORT());
   },
   'es.set.constructor': [SAFE_ITERATION_CLOSING_SUPPORT, createIteratorStepErrorsTest(function (iterable) {
+    new Set(iterable);
+  }), createNextReadOnceTest(function (iterable) {
     new Set(iterable);
   }), function () {
     var called = 0;
@@ -2123,7 +2173,10 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     ITERATOR_RESULT_CHECK_SUPPORT,
     function () {
       return Int8Array.from;
-    }
+    },
+    createNextReadOnceTest(function (iterable) {
+      Int8Array.from(iterable);
+    })
   ],
   'es.typed-array.includes': [ARRAY_BUFFER_VIEWS_SUPPORT, function () {
     return Int8Array.prototype.includes;
@@ -2364,6 +2417,8 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
   },
   'es.weak-map.constructor': [SAFE_ITERATION_CLOSING_SUPPORT, createIteratorStepErrorsTest(function (iterable) {
     new WeakMap(iterable);
+  }), createNextReadOnceTest(function (iterable) {
+    new WeakMap(iterable);
   }), function () {
     var key = Object.freeze([]);
     var called = 0;
@@ -2399,6 +2454,8 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     }
   },
   'es.weak-set.constructor': [SAFE_ITERATION_CLOSING_SUPPORT, createIteratorStepErrorsTest(function (iterable) {
+    new WeakSet(iterable);
+  }), createNextReadOnceTest(function (iterable) {
     new WeakSet(iterable);
   }), function () {
     var key = {};

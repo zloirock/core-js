@@ -1,6 +1,6 @@
 /* eslint-disable prefer-rest-params -- required for testing */
 import { DESCRIPTORS, GLOBAL, STRICT } from '../helpers/constants.js';
-import { checkIteratorStepErrors, createIterable, createIterator } from '../helpers/helpers.js';
+import { checkIteratorNextReadOnce, checkIteratorStepErrors, createIterable, createIterator } from '../helpers/helpers.js';
 
 import Symbol from 'core-js-pure/es/symbol';
 import defineProperty from 'core-js-pure/es/object/define-property';
@@ -199,4 +199,12 @@ QUnit.test('Array.from rejects non-object iterator results', assert => {
 
 QUnit.test('Array.from, abrupt iterator steps', assert => {
   checkIteratorStepErrors(assert, iterable => from(iterable));
+});
+
+QUnit.test('Array.from, iterator protocol', assert => {
+  checkIteratorNextReadOnce(assert, iterable => from(iterable));
+  const error = {};
+  assert.throws(() => from(createIterable([1], { return: 1 }), () => {
+    throw error;
+  }), it => it === error, 'keeps an error of the callback when `return` is not callable');
 });

@@ -1,6 +1,6 @@
 /* eslint-disable prefer-rest-params -- required for testing */
 import { DESCRIPTORS, GLOBAL, STRICT } from '../helpers/constants.js';
-import { checkIteratorStepErrors, createIterable, createIterator } from '../helpers/helpers.js';
+import { checkIteratorNextReadOnce, checkIteratorStepErrors, createIterable, createIterator } from '../helpers/helpers.js';
 
 QUnit.test('Array.from', assert => {
   const Symbol = GLOBAL.Symbol || {};
@@ -200,4 +200,12 @@ QUnit.test('Array.from rejects non-object iterator results', assert => {
 
 QUnit.test('Array.from, abrupt iterator steps', assert => {
   checkIteratorStepErrors(assert, iterable => Array.from(iterable));
+});
+
+QUnit.test('Array.from, iterator protocol', assert => {
+  checkIteratorNextReadOnce(assert, iterable => Array.from(iterable));
+  const error = {};
+  assert.throws(() => Array.from(createIterable([1], { return: 1 }), () => {
+    throw error;
+  }), it => it === error, 'keeps an error of the callback when `return` is not callable');
 });

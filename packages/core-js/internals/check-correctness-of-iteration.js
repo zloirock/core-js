@@ -28,15 +28,26 @@ module.exports = function (exec, SKIP_CLOSING) {
     if (!SKIP_CLOSING && !SAFE_CLOSING) return false;
   } catch (error) { return false; } // workaround of old WebKit + `eval` bug
   var ITERATION_SUPPORT = false;
+  var NEXT_REREAD = false;
   var STEP_ERRORS_CLOSING = false;
   var object = {};
+  // V8 ~ Chrome < 65, Firefox < 60, Safari < 11 and ChakraCore read `next` on each step instead of once.
+  // It also covers ChakraCore and Firefox < 45 calling `@@iterator` of a primitive with its wrapper object:
+  // a direct check of that needs a temporary method on a built-in prototype, which deoptimizes the prototype
   try {
     object[ITERATOR] = function () {
-      return {
+      var iterator = {
         next: function () {
-          return { done: ITERATION_SUPPORT = true };
+          var done = ITERATION_SUPPORT;
+          ITERATION_SUPPORT = true;
+          iterator.next = function () {
+            NEXT_REREAD = true;
+            return { done: true };
+          };
+          return { done: done, value: [{}, {}] };
         }
       };
+      return iterator;
     };
     exec(object);
   } catch (error) { /* empty */ }
@@ -57,5 +68,5 @@ module.exports = function (exec, SKIP_CLOSING) {
     };
     exec(object);
   } catch (error) { /* empty */ }
-  return ITERATION_SUPPORT && !STEP_ERRORS_CLOSING;
+  return ITERATION_SUPPORT && !NEXT_REREAD && !STEP_ERRORS_CLOSING;
 };

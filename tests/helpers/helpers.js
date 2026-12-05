@@ -4,7 +4,7 @@ import defineProperty from 'core-js-pure/es/object/define-property';
 import setPrototypeOf from 'core-js-pure/es/object/set-prototype-of';
 import ITERATOR from 'core-js-pure/es/symbol/iterator';
 import ASYNC_ITERATOR from 'core-js-pure/es/symbol/async-iterator';
-import { DESCRIPTORS } from './constants.js';
+import { DESCRIPTORS, STRICT } from './constants.js';
 
 export function is(a, b) {
   // eslint-disable-next-line no-self-compare -- NaN check
@@ -171,6 +171,41 @@ export function checkIteratorStepErrorsAsync(assert, consume) {
     assert.same(returnCalls, 0, `${ message }, does not close the iterator`);
   }
   return Promise.all(promises);
+}
+
+// a consumer of an iterable should call `@@iterator` of a primitive with the primitive itself
+export function checkPrimitiveIterable(assert, consume) {
+  let receiver;
+  // eslint-disable-next-line no-extend-native -- required for testing
+  Number.prototype[ITERATOR] = function () {
+    receiver = typeof this;
+    return createIterator([]);
+  };
+  try {
+    consume(42);
+  } finally {
+    delete Number.prototype[ITERATOR];
+  }
+  // without strict mode, `this` of a method is always an object
+  assert.same(receiver, STRICT ? 'number' : 'object', 'does not wrap a primitive for @@iterator');
+}
+
+// a consumer of an iterable should read `next` once, not on each step
+export function checkIteratorNextReadOnce(assert, consume) {
+  let reread = false;
+  let steps = 0;
+  const iterator = {
+    next() {
+      iterator.next = () => {
+        reread = true;
+        return { done: true };
+      };
+      return steps++ ? { done: true } : { done: false, value: [{}, {}] };
+    },
+  };
+  consume({ [ITERATOR]: () => iterator });
+  assert.false(reread, 'reads `next` once');
+  assert.same(steps, 2, 'takes both steps with the first `next`');
 }
 
 export function createAsyncIterable(elements, methods) {

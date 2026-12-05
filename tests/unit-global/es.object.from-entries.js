@@ -1,4 +1,4 @@
-import { checkIteratorStepErrors, createIterable } from '../helpers/helpers.js';
+import { checkIteratorNextReadOnce, checkIteratorStepErrors, checkPrimitiveIterable, createIterable } from '../helpers/helpers.js';
 
 QUnit.test('Object.fromEntries', assert => {
   const { fromEntries } = Object;
@@ -30,4 +30,9 @@ QUnit.test('Object.fromEntries', assert => {
 // https://issues.chromium.org/issues/585348296
 QUnit.test('Object.fromEntries, abrupt iterator steps', assert => {
   checkIteratorStepErrors(assert, iterable => Object.fromEntries(iterable));
+});
+
+QUnit.test('Object.fromEntries, iterator protocol', assert => {
+  checkPrimitiveIterable(assert, iterable => Object.fromEntries(iterable));
+  checkIteratorNextReadOnce(assert, iterable => Object.fromEntries(iterable));
 });

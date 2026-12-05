@@ -1,4 +1,4 @@
-import { checkIteratorStepErrorsAsync, createIterable } from '../helpers/helpers.js';
+import { checkIteratorNextReadOnce, checkIteratorStepErrorsAsync, checkPrimitiveIterable, createIterable } from '../helpers/helpers.js';
 
 QUnit.test('Promise.all', assert => {
   const { all } = Promise;
@@ -120,4 +120,9 @@ QUnit.test('Promise.all, without constructor context', assert => {
 
 QUnit.test('Promise.all, abrupt iterator steps', assert => {
   return checkIteratorStepErrorsAsync(assert, iterable => Promise.all(iterable));
+});
+
+QUnit.test('Promise.all, iterator protocol', assert => {
+  checkPrimitiveIterable(assert, iterable => Promise.all(iterable));
+  checkIteratorNextReadOnce(assert, iterable => Promise.all(iterable));
 });

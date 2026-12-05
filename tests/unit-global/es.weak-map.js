@@ -1,5 +1,5 @@
 import { DESCRIPTORS, FREEZING, GLOBAL, NATIVE } from '../helpers/constants.js';
-import { checkIteratorStepErrors, createIterable, nativeSubclass } from '../helpers/helpers.js';
+import { checkIteratorNextReadOnce, checkIteratorStepErrors, checkPrimitiveIterable, createIterable, nativeSubclass } from '../helpers/helpers.js';
 
 const Symbol = GLOBAL.Symbol || {};
 const { freeze, isFrozen, keys, getOwnPropertyNames, getOwnPropertySymbols } = Object;
@@ -177,4 +177,9 @@ QUnit.test('WeakMap#@@toStringTag', assert => {
 
 QUnit.test('WeakMap constructor, abrupt iterator steps', assert => {
   checkIteratorStepErrors(assert, iterable => new WeakMap(iterable));
+});
+
+QUnit.test('WeakMap constructor, iterator protocol', assert => {
+  checkPrimitiveIterable(assert, iterable => new WeakMap(iterable));
+  checkIteratorNextReadOnce(assert, iterable => new WeakMap(iterable));
 });

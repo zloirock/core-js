@@ -1,4 +1,4 @@
-import { checkIteratorStepErrorsAsync, createIterable } from '../helpers/helpers.js';
+import { checkIteratorNextReadOnce, checkIteratorStepErrorsAsync, checkPrimitiveIterable, createIterable } from '../helpers/helpers.js';
 
 import bind from 'core-js-pure/es/function/bind';
 import getIteratorMethod from 'core-js-pure/es/get-iterator-method';
@@ -123,4 +123,9 @@ QUnit.test('Promise.all, without constructor context', assert => {
 
 QUnit.test('Promise.all, abrupt iterator steps', assert => {
   return checkIteratorStepErrorsAsync(assert, iterable => Promise.all(iterable));
+});
+
+QUnit.test('Promise.all, iterator protocol', assert => {
+  checkPrimitiveIterable(assert, iterable => Promise.all(iterable));
+  checkIteratorNextReadOnce(assert, iterable => Promise.all(iterable));
 });

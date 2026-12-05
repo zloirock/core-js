@@ -352,9 +352,11 @@ export const data = {
   },
   'es.array.from': {
     // V8 ~ Chrome 51-53 and Rhino close the iterator on errors from IteratorStepValue.
-    chrome: '54', // '51',
-    edge: '15',
-    firefox: '53',
+    // V8 ~ Chrome < 66 and Firefox < 77 lose an error of the callback when the iterator `return` is not callable.
+    // V8 ~ Chrome < 65, Firefox < 60, Safari < 11 and ChakraCore read `next` on each step.
+    chrome: '66', // '51',
+    // edge: '15',
+    firefox: '77', // '53',
     hermes: '0.13',
     ladybird: '2026.47.7',
     'react-native': '0.73',
@@ -1093,16 +1095,17 @@ export const data = {
   'es.map': null,
   'es.map.constructor': {
     // V8 ~ Chrome 51-53 and Rhino close the iterator on errors from IteratorStepValue.
-    chrome: '54', // '51',
-    edge: '15',
-    firefox: '53',
+    // V8 ~ Chrome < 65, Firefox < 60, Safari < 11 and ChakraCore read `next` on each step.
+    chrome: '65', // '51',
+    // edge: '15',
+    firefox: '60', // '53',
     ladybird: '2026.47.7',
     // no `Symbol.species`
     // hermes: '0.13',
     // 'react-native': '0.73',
     // no `Map[@@species]` before 1.7.15
     // rhino: '1.7.15', // no shared iterator prototype
-    safari: '10.0',
+    safari: '11.0', // '10.0',
   },
   'es.map.group-by': {
     // https://bugs.webkit.org/show_bug.cgi?id=271524
@@ -2061,16 +2064,17 @@ export const data = {
   'es.set': null,
   'es.set.constructor': {
     // V8 ~ Chrome 51-53 and Rhino close the iterator on errors from IteratorStepValue.
-    chrome: '54', // '51',
-    edge: '15',
-    firefox: '53',
+    // V8 ~ Chrome < 65, Firefox < 60, Safari < 11 and ChakraCore read `next` on each step.
+    chrome: '65', // '51',
+    // edge: '15',
+    firefox: '60', // '53',
     ladybird: '2026.47.7',
     // no `Symbol.species`
     // hermes: '0.13',
     // 'react-native': '0.73',
     // no `Set[@@species]` before 1.7.15
     // rhino: '1.7.15', // no shared iterator prototype
-    safari: '10.0',
+    safari: '11.0', // '10.0',
   },
   'es.set.difference.v2': {
     // Bun 1.2.4 has a bug when `this` is updated while Set.prototype.difference is being executed
@@ -2572,65 +2576,74 @@ export const data = {
     safari: '3.1',
   },
   'es.typed-array.float32-array': {
-    chrome: '54',
-    edge: '15',
-    firefox: '55',
+    // V8 ~ Chrome < 65, Firefox < 60, Safari < 11 and ChakraCore read `next` on each step.
+    chrome: '65', // '54',
+    // edge: '15',
+    firefox: '60', // '55',
     ladybird: '2026.47.7',
     safari: '14.0',
   },
   'es.typed-array.float64-array': {
-    chrome: '54',
-    edge: '15',
-    firefox: '55',
+    // V8 ~ Chrome < 65, Firefox < 60, Safari < 11 and ChakraCore read `next` on each step.
+    chrome: '65', // '54',
+    // edge: '15',
+    firefox: '60', // '55',
     ladybird: '2026.47.7',
     safari: '14.0',
   },
   'es.typed-array.int8-array': {
-    chrome: '54',
-    edge: '15',
-    firefox: '55',
+    // V8 ~ Chrome < 65, Firefox < 60, Safari < 11 and ChakraCore read `next` on each step.
+    chrome: '65', // '54',
+    // edge: '15',
+    firefox: '60', // '55',
     ladybird: '2026.47.7',
     safari: '14.0',
   },
   'es.typed-array.int16-array': {
-    chrome: '54',
-    edge: '15',
-    firefox: '55',
+    // V8 ~ Chrome < 65, Firefox < 60, Safari < 11 and ChakraCore read `next` on each step.
+    chrome: '65', // '54',
+    // edge: '15',
+    firefox: '60', // '55',
     ladybird: '2026.47.7',
     safari: '14.0',
   },
   'es.typed-array.int32-array': {
-    chrome: '54',
-    edge: '15',
-    firefox: '55',
+    // V8 ~ Chrome < 65, Firefox < 60, Safari < 11 and ChakraCore read `next` on each step.
+    chrome: '65', // '54',
+    // edge: '15',
+    firefox: '60', // '55',
     ladybird: '2026.47.7',
     safari: '14.0',
   },
   'es.typed-array.uint8-array': {
-    chrome: '54',
-    edge: '15',
-    firefox: '55',
+    // V8 ~ Chrome < 65, Firefox < 60, Safari < 11 and ChakraCore read `next` on each step.
+    chrome: '65', // '54',
+    // edge: '15',
+    firefox: '60', // '55',
     ladybird: '2026.47.7',
     safari: '14.0',
   },
   'es.typed-array.uint8-clamped-array': {
-    chrome: '54',
-    edge: '15',
-    firefox: '55',
+    // V8 ~ Chrome < 65, Firefox < 60, Safari < 11 and ChakraCore read `next` on each step.
+    chrome: '65', // '54',
+    // edge: '15',
+    firefox: '60', // '55',
     ladybird: '2026.47.7',
     safari: '14.0',
   },
   'es.typed-array.uint16-array': {
-    chrome: '54',
-    edge: '15',
-    firefox: '55',
+    // V8 ~ Chrome < 65, Firefox < 60, Safari < 11 and ChakraCore read `next` on each step.
+    chrome: '65', // '54',
+    // edge: '15',
+    firefox: '60', // '55',
     ladybird: '2026.47.7',
     safari: '14.0',
   },
   'es.typed-array.uint32-array': {
-    chrome: '54',
-    edge: '15',
-    firefox: '55',
+    // V8 ~ Chrome < 65, Firefox < 60, Safari < 11 and ChakraCore read `next` on each step.
+    chrome: '65', // '54',
+    // edge: '15',
+    firefox: '60', // '55',
     ladybird: '2026.47.7',
     safari: '14.0',
   },
@@ -2722,9 +2735,10 @@ export const data = {
     safari: '10.0',
   },
   'es.typed-array.from': {
-    chrome: '54',
-    edge: '15',
-    firefox: '55',
+    // V8 ~ Chrome < 65, Firefox < 60, Safari < 11 and ChakraCore read `next` on each step.
+    chrome: '65', // '54',
+    // edge: '15',
+    firefox: '60', // '55',
     // Hermes closes the iterator on errors from the `value` getter of the iterator result.
     // hermes: '260318099.0.0',
     ladybird: '2026.47.7',
@@ -2785,9 +2799,10 @@ export const data = {
     safari: '10.0',
   },
   'es.typed-array.of': {
-    chrome: '54',
-    edge: '15',
-    firefox: '55',
+    // V8 ~ Chrome < 65, Firefox < 60, Safari < 11 and ChakraCore read `next` on each step.
+    chrome: '65', // '54',
+    // edge: '15',
+    firefox: '60', // '55',
     // Hermes closes the iterator on errors from the `value` getter of the iterator result.
     // hermes: '260318099.0.0',
     ladybird: '2026.47.7',
@@ -2980,15 +2995,16 @@ export const data = {
   'es.weak-map': null,
   'es.weak-map.constructor': {
     // V8 ~ Chrome 51-53 and Rhino close the iterator on errors from IteratorStepValue.
-    chrome: '54', // '51',
+    // V8 ~ Chrome < 65, Firefox < 60, Safari < 11 and ChakraCore read `next` on each step.
+    chrome: '65', // '51',
     // adding frozen arrays to WeakMap unfreeze them
     // edge: '15',
-    firefox: '53',
+    firefox: '60', // '53',
     hermes: '0.13',
     ladybird: '2026.47.7',
     'react-native': '0.73',
     // rhino: '1.7.13',
-    safari: '10.0',
+    safari: '11.0', // '10.0',
   },
   'es.weak-map.get-or-insert': {
     bun: '1.2.20',
@@ -3008,14 +3024,15 @@ export const data = {
   'es.weak-set': null,
   'es.weak-set.constructor': {
     // V8 ~ Chrome 51-53 and Rhino close the iterator on errors from IteratorStepValue.
-    chrome: '54', // '51',
-    edge: '15',
-    firefox: '53',
+    // V8 ~ Chrome < 65, Firefox < 60, Safari < 11 and ChakraCore read `next` on each step.
+    chrome: '65', // '51',
+    // edge: '15',
+    firefox: '60', // '53',
     hermes: '0.13',
     ladybird: '2026.47.7',
     'react-native': '0.73',
     // rhino: '1.7.13',
-    safari: '10.0',
+    safari: '11.0', // '10.0',
   },
   // TODO: Remove from `core-js@4`
   'esnext.aggregate-error': null,

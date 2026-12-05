@@ -128,6 +128,9 @@
   - Throw a `TypeError` when a running polyfilled iterator helper is re-entered
   - Added detection of [native `Iterator.concat` closing the inner iterator on errors from `next` or getters of the iterator result in V8](https://issues.chromium.org/issues/580293064)
   - Added detection of other native built-ins closing the iterator on errors from iterator steps: `Object.fromEntries` in [V8](https://issues.chromium.org/issues/585348296), `Array.from`, collection constructors and `Promise` statics in V8 ~ Chrome 51-53, all of them except `Promise` in [Rhino](https://github.com/mozilla/rhino/issues/2627), typed array constructors and `%TypedArray%.from` in Hermes / React Native
+  - Added detection of native iterable consumers reading `next` on each step instead of once: `Array.from`, `%TypedArray%.from`, typed array and collection constructors and `Promise` statics in V8 ~ Chrome < 65, Firefox < 60, Safari < 11 and EdgeHTML
+  - Added detection of native `Array.from` losing an error of the callback when the iterator `return` is not callable in V8 ~ Chrome < 66 and Firefox < 77
+  - The two detections above also replace native `Array.from` of V8 ~ Chrome < 66 and native iterable consumers of EdgeHTML calling `@@iterator` of primitives on wrapper objects
   - Fixed `String` wrapper creation in `Iterator.from`, [#1589](https://github.com/zloirock/core-js/pull/1589)
   - Fixed non-boolean `done` values in results of `AsyncIterator.from` and `Iterator.prototype.toAsync` when adapting sync iterators
   - Fixed the value of `AsyncIterator.prototype[@@toStringTag]`: `Async Iterator` instead of `AsyncIterator`
@@ -357,7 +360,8 @@
     - `JSON.parse` marked as properly supported from [V8 ~ Chrome 156](https://github.com/v8/v8/commit/93cd21e8254b65c15ff131b2dcadf19beadb559d) and NodeJS 26.12.1 because of the escaped keys bug above. NodeJS 24.22.1 has the fix too, but builds targeting it still include the module and keep the native parser
     - `Iterator.concat` no longer marked as supported in V8-based engines because of the iterator-closing bug above
     - `Object.fromEntries` no longer marked as supported in V8-based engines and Rhino because of the iterator-closing bug above
-    - `Array.from`, `Map`, `Set`, `WeakMap` and `WeakSet` marked as properly supported from Chrome 54 instead of 51, and `Array.from`, `WeakMap` and `WeakSet` no longer marked as supported in Rhino, because of the iterator-closing bug above
+    - `Array.from`, `WeakMap` and `WeakSet` no longer marked as supported in Rhino because of the iterator-closing bug above
+    - `Map`, `Set`, `WeakMap` and `WeakSet` marked as properly supported from Chrome 65 instead of 51, Firefox 60 instead of 53 and Safari 11 instead of 10, typed array constructors and `%TypedArray%.{ from, of }` from Chrome 65 instead of 54 and Firefox 60 instead of 55, `Array.from` from Chrome 66 instead of 51 and Firefox 77 instead of 53, and all of them no longer marked as supported in EdgeHTML, because of the iterator `next` and `Array.from` callback error bugs above
     - `Reflect.construct` marked as properly supported from [FF45](https://bugzilla.mozilla.org/show_bug.cgi?id=1055472) instead of FF44 because of the built-in constructor bug above
     - `Symbol.dispose`, `Symbol.asyncDispose` and `Iterator.prototype[@@dispose]` marked as [shipped in FF141](https://bugzilla.mozilla.org/show_bug.cgi?id=1967744) instead of FF135 - before that, they were available only in Nightly
     - `Function.prototype[@@hasInstance]` marked as supported from Chrome 50 instead of 51
