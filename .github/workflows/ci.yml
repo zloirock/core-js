@@ -6,7 +6,32 @@ on: [push, pull_request]
 permissions:
   contents: read # to fetch code (actions/checkout)
 
+# a newer push to a working branch cancels the run of the previous one;
+# `master`, `v4`, tags, pull requests and re-runs get a group of their own and are never cancelled
+concurrency:
+  group: ci-${{ startsWith(github.ref, 'refs/heads/') && github.ref_name != 'master' && github.ref_name != 'v4' && github.run_attempt == 1 && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
+  # a cancelled run marks its commit as failed, a deleted one does not
+  drop-cancelled-runs:
+    if: startsWith(github.ref, 'refs/heads/') && github.ref_name != 'master' && github.ref_name != 'v4'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write # to delete workflow runs
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: |
+          # only a completed run can be deleted, and cancellation takes a while; a failed lookup is repeated
+          until runs=$(gh run list -w ci.yml -e push -b "$GITHUB_REF_NAME" --json databaseId,status,conclusion,createdAt,updatedAt) &&
+            jq -e --argjson id $GITHUB_RUN_ID 'all(.[]; .databaseId >= $id or .status == "completed")' <<< "$runs" || (( SECONDS > 300 )); do sleep 10; done
+          # superseded is a run cancelled after a newer one had appeared: one that timed out or was cancelled by hand stays;
+          # the oldest goes first and a failure stops the rest, since that newer run is the only evidence
+          superseded='reverse | .[] as $run | select($run.databaseId < $id and $run.conclusion == "cancelled" and any(.[]; .databaseId > $run.databaseId and .createdAt <= $run.updatedAt)) | $run.databaseId'
+          for id in $(jq --argjson id $GITHUB_RUN_ID "$superseded" <<< "$runs"); do gh run delete $id || break; done
+
   lint:
     if: &not-duplicate github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
