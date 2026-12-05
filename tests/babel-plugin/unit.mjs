@@ -2,6 +2,7 @@
 // each suite file is a self-running module: imports its dependencies, drives the tests
 // on import, calls `finish()` to print the per-suite summary and throws on failure.
 // failures surface as load-time errors here, then `test-babel-plugin-unit` exits non-zero
+import { realmMemo } from './realm-memo-session.mjs';
 import './babel-compat.mjs';
 import './type-declaration-imports.mjs';
 import './destructure-groups.mjs';
@@ -26,6 +27,7 @@ import './kept-store-seals.mjs';
 import './iife-synth-receivers.mjs';
 import './binding-read-runtime.mjs';
 import './class-static-runtime.mjs';
+import './realm-memo-test.mjs';
 import './fixture-size.mjs';
 import './fixture-options-test.mjs';
 import './fixture-output-normalization.mjs';
@@ -95,3 +97,5 @@ import './sibling-claims.mjs';
 import './realm-probe-runtime.mjs';
 import './destructure-default-claims-runtime.mjs';
 import './standalone-imports.mjs';
+
+if (realmMemo) echo(`realm memo: ${ realmMemo.reused } reused, ${ realmMemo.evaluated } evaluated, ${ realmMemo.live } always live`);
