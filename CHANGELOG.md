@@ -126,6 +126,7 @@
   - Fixed names and built-in metadata of polyfilled iterator `next` methods
   - Throw a `TypeError` when a running polyfilled iterator helper is re-entered
   - Added detection of [native `Iterator.concat` closing the inner iterator on errors from `next` or getters of the iterator result in V8](https://issues.chromium.org/issues/580293064)
+  - Added detection of other native built-ins closing the iterator on errors from iterator steps: `Object.fromEntries` in [V8](https://issues.chromium.org/issues/585348296), `Array.from`, collection constructors and `Promise` statics in V8 ~ Chrome 51-53, all of them except `Promise` in [Rhino](https://github.com/mozilla/rhino/issues/2627), typed array constructors and `%TypedArray%.from` in Hermes / React Native
   - Fixed `String` wrapper creation in `Iterator.from`, [#1589](https://github.com/zloirock/core-js/pull/1589)
   - Fixed non-boolean `done` values in results of `AsyncIterator.from` and `Iterator.prototype.toAsync` when adapting sync iterators
   - Fixed the value of `AsyncIterator.prototype[@@toStringTag]`: `Async Iterator` instead of `AsyncIterator`
@@ -328,6 +329,7 @@
     - `%TypedArray%.prototype.fill` marked as properly supported from Chrome 59 because Chrome 58 converts the value once per element ([V8 fix](https://github.com/v8/v8/commit/2b1b32253bd4f0d6d97ae6c804d8e66eb1bfd07b))
     - `%TypedArray%.prototype.{ indexOf, lastIndexOf }` marked as properly supported from [Chrome 51](https://github.com/v8/v8/commit/8798ef2d1c254c2d1898a6dd56bf98ddfd60cce5), [Firefox 47](https://bugzilla.mozilla.org/show_bug.cgi?id=1242043) and NodeJS 6.5
     - `%TypedArray%.prototype.set` no longer marked as supported in V8-based engines, Safari / iOS and Bun because of the overlapping view bugs above
+    - `%TypedArray%.{ from, of }` no longer marked as supported in Hermes / React Native because of the iterator-closing bug above
     - `Uint8Array.prototype.{ toBase64, toHex }` marked as properly supported from Chrome 144 instead of 140 because of failures on views of resizable buffers
     - `Uint8Array.prototype.setFromBase64` no longer marked as supported in V8-based engines, Safari / iOS and Bun because of the decoding bugs above
   - `Number` and `Math`
@@ -350,6 +352,8 @@
     - `Function.prototype.bind` marked as supported from Safari 5.1.4 and iOS 6.0
     - `JSON.parse` marked as properly supported from [V8 ~ Chrome 156](https://github.com/v8/v8/commit/93cd21e8254b65c15ff131b2dcadf19beadb559d) and NodeJS 26.12.1 because of the escaped keys bug above. NodeJS 24.22.1 has the fix too, but builds targeting it still include the module and keep the native parser
     - `Iterator.concat` no longer marked as supported in V8-based engines because of the iterator-closing bug above
+    - `Object.fromEntries` no longer marked as supported in V8-based engines and Rhino because of the iterator-closing bug above
+    - `Array.from`, `Map`, `Set`, `WeakMap` and `WeakSet` marked as properly supported from Chrome 54 instead of 51, and `Array.from`, `WeakMap` and `WeakSet` no longer marked as supported in Rhino, because of the iterator-closing bug above
     - `Reflect.construct` marked as properly supported from [FF45](https://bugzilla.mozilla.org/show_bug.cgi?id=1055472) instead of FF44 because of the built-in constructor bug above
     - `Symbol.dispose`, `Symbol.asyncDispose` and `Iterator.prototype[@@dispose]` marked as [shipped in FF141](https://bugzilla.mozilla.org/show_bug.cgi?id=1967744) instead of FF135 - before that, they were available only in Nightly
     - `Function.prototype[@@hasInstance]` marked as supported from Chrome 50 instead of 51

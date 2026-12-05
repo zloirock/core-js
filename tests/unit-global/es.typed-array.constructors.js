@@ -1,5 +1,5 @@
 import { DESCRIPTORS, NATIVE, TYPED_ARRAYS } from '../helpers/constants.js';
-import { createIterable } from '../helpers/helpers.js';
+import { checkIteratorStepErrors, createIterable } from '../helpers/helpers.js';
 
 const { keys, getOwnPropertyDescriptor, getPrototypeOf, defineProperty, assign } = Object;
 
@@ -164,6 +164,10 @@ if (DESCRIPTORS) {
       // eslint-disable-next-line sonarjs/inconsistent-function-call -- required for testing
       assert.throws(() => TypedArray(1), TypeError, 'throws without `new`');
       assert.same(TypedArray[Symbol.species], TypedArray, '@@species');
+    });
+
+    QUnit.test(`${ name } constructor, abrupt iterator steps`, assert => {
+      checkIteratorStepErrors(assert, iterable => new TypedArray(iterable));
     });
 
     QUnit.test(`${ name } descriptors`, assert => {

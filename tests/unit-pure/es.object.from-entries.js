@@ -1,4 +1,4 @@
-import { createIterable } from '../helpers/helpers.js';
+import { checkIteratorStepErrors, createIterable } from '../helpers/helpers.js';
 
 import Set from 'core-js-pure/es/set';
 import fromEntries from 'core-js-pure/es/object/from-entries';
@@ -25,4 +25,9 @@ QUnit.test('Object.fromEntries', assert => {
   assert.same(object.unit101.id, 101);
   assert.same(object.unit102.id, 102);
   assert.same(object.unit103.id, 103);
+});
+
+// https://issues.chromium.org/issues/585348296
+QUnit.test('Object.fromEntries, abrupt iterator steps', assert => {
+  checkIteratorStepErrors(assert, iterable => fromEntries(iterable));
 });

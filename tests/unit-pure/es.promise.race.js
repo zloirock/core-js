@@ -1,4 +1,4 @@
-import { createIterable } from '../helpers/helpers.js';
+import { checkIteratorStepErrorsAsync, createIterable } from '../helpers/helpers.js';
 
 import bind from 'core-js-pure/es/function/bind';
 import getIteratorMethod from 'core-js-pure/es/get-iterator-method';
@@ -115,4 +115,8 @@ QUnit.test('Promise.race, without constructor context', assert => {
   const { race } = Promise;
   assert.throws(() => race([]), TypeError, 'Throws if called without a constructor context');
   assert.throws(() => race.call(null, []), TypeError, 'Throws if called with null as this');
+});
+
+QUnit.test('Promise.race, abrupt iterator steps', assert => {
+  return checkIteratorStepErrorsAsync(assert, iterable => Promise.race(iterable));
 });

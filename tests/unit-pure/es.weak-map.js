@@ -1,4 +1,4 @@
-import { createIterable, nativeSubclass } from '../helpers/helpers.js';
+import { checkIteratorStepErrors, createIterable, nativeSubclass } from '../helpers/helpers.js';
 import { DESCRIPTORS, FREEZING } from '../helpers/constants.js';
 
 import getIteratorMethod from 'core-js-pure/es/get-iterator-method';
@@ -163,4 +163,8 @@ QUnit.test('WeakMap#set', assert => {
 QUnit.test('WeakMap#@@toStringTag', assert => {
   assert.same(WeakMap.prototype[Symbol.toStringTag], 'WeakMap', 'WeakMap::@@toStringTag is `WeakMap`');
   assert.same(String(new WeakMap()), '[object WeakMap]', 'correct stringification');
+});
+
+QUnit.test('WeakMap constructor, abrupt iterator steps', assert => {
+  checkIteratorStepErrors(assert, iterable => new WeakMap(iterable));
 });

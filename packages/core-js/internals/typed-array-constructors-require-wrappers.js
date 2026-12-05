@@ -16,6 +16,7 @@ module.exports = !NATIVE_ARRAY_BUFFER_VIEWS || !fails(function () {
   new Int8Array();
   new Int8Array(null);
   new Int8Array(1.5);
+  // Hermes incorrectly closes the iterator on errors from the `value` getter of the iterator result
   new Int8Array(iterable);
 }, true) || fails(function () {
   // Safari (11+) bug - a reason why even Safari 13 should load a typed array polyfill

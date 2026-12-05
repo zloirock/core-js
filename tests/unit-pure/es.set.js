@@ -1,6 +1,6 @@
 /* eslint-disable sonarjs/no-element-overwrite -- required for testing */
 
-import { createIterable, is, nativeSubclass } from '../helpers/helpers.js';
+import { checkIteratorStepErrors, createIterable, is, nativeSubclass } from '../helpers/helpers.js';
 import { DESCRIPTORS } from '../helpers/constants.js';
 
 import getIterator from 'core-js-pure/es/get-iterator';
@@ -434,4 +434,8 @@ QUnit.test('Set#@@iterator', assert => {
     value: undefined,
     done: true,
   });
+});
+
+QUnit.test('Set constructor, abrupt iterator steps', assert => {
+  checkIteratorStepErrors(assert, iterable => new Set(iterable));
 });

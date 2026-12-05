@@ -1,5 +1,5 @@
 import { DESCRIPTORS, GLOBAL, NATIVE } from '../helpers/constants.js';
-import { createIterable, nativeSubclass } from '../helpers/helpers.js';
+import { checkIteratorStepErrors, createIterable, nativeSubclass } from '../helpers/helpers.js';
 
 const Symbol = GLOBAL.Symbol || {};
 const { freeze, keys, getOwnPropertyNames, getOwnPropertySymbols } = Object;
@@ -113,4 +113,8 @@ QUnit.test('WeakSet#has', assert => {
 QUnit.test('WeakSet#@@toStringTag', assert => {
   assert.same(WeakSet.prototype[Symbol.toStringTag], 'WeakSet', 'WeakSet#@@toStringTag is `WeakSet`');
   assert.same(String(new WeakSet()), '[object WeakSet]', 'correct stringification');
+});
+
+QUnit.test('WeakSet constructor, abrupt iterator steps', assert => {
+  checkIteratorStepErrors(assert, iterable => new WeakSet(iterable));
 });

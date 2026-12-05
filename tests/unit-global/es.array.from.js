@@ -1,6 +1,6 @@
 /* eslint-disable prefer-rest-params -- required for testing */
 import { DESCRIPTORS, GLOBAL, STRICT } from '../helpers/constants.js';
-import { createIterable, createIterator } from '../helpers/helpers.js';
+import { checkIteratorStepErrors, createIterable, createIterator } from '../helpers/helpers.js';
 
 QUnit.test('Array.from', assert => {
   const Symbol = GLOBAL.Symbol || {};
@@ -196,4 +196,8 @@ QUnit.test('Array.from rejects non-object iterator results', assert => {
       assert.same(mapCalls, 0, 'does not call the mapper');
     }
   }
+});
+
+QUnit.test('Array.from, abrupt iterator steps', assert => {
+  checkIteratorStepErrors(assert, iterable => Array.from(iterable));
 });

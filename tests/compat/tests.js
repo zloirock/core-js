@@ -133,7 +133,9 @@ var PROMISE_STATICS_ITERATION = function () {
     };
     Promise.all(object).then(undefined, function () { /* empty */ });
   } catch (error) { /* empty */ }
-  return ITERATION_SUPPORT;
+  return ITERATION_SUPPORT && createIteratorStepErrorsTest(function (iterable) {
+    Promise.all(iterable).then(undefined, function () { /* empty */ });
+  })();
 };
 
 var SYMBOLS_SUPPORT = function () {
@@ -244,6 +246,30 @@ var SAFE_ITERATION_CLOSING_SUPPORT = function () {
   }
 };
 
+// the consumer should not close the iterator on errors from IteratorStepValue
+// V8 ~ Chrome 51-53 and Rhino, and for some consumers modern V8 and Hermes, close it
+function createIteratorStepErrorsTest(exec) {
+  return function () {
+    var closed = false;
+    var iterable = {};
+    iterable[Symbol.iterator] = function () {
+      return {
+        next: function () {
+          return Object.defineProperty({}, 'value', { get: function () { throw 1; } });
+        },
+        'return': function () { closed = true; }
+      };
+    };
+    try {
+      exec(iterable);
+    } catch (error) {
+      // only the step error, not a missing method
+      if (error !== 1) return false;
+    }
+    return !closed;
+  };
+}
+
 var ARRAY_BUFFER_SUPPORT = function () {
   return ArrayBuffer && DataView;
 };
@@ -287,7 +313,11 @@ var TYPED_ARRAY_CONSTRUCTORS_NOT_REQUIRES_WRAPPERS = function () {
   };
 
   return new Int8Array(iterable)[0] === 1
-    && new Int8Array(new ArrayBuffer(2), 1, undefined).length === 1;
+    && new Int8Array(new ArrayBuffer(2), 1, undefined).length === 1
+    // Hermes closes the iterator on errors from the `value` getter of the iterator result
+    && createIteratorStepErrorsTest(function (it) {
+      new Int8Array(it);
+    })();
 };
 
 var TYPED_ARRAY_SPECIES_AND_TAG_SUPPORT = function () {
@@ -688,7 +718,9 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     } catch (error) { /* empty */ }
     return Array.prototype.forEach;
   },
-  'es.array.from': [SAFE_ITERATION_CLOSING_SUPPORT, ITERATOR_RESULT_CHECK_SUPPORT],
+  'es.array.from': [SAFE_ITERATION_CLOSING_SUPPORT, ITERATOR_RESULT_CHECK_SUPPORT, createIteratorStepErrorsTest(function (iterable) {
+    Array.from(iterable);
+  })],
   'es.array.includes': function () {
     return Array(1).includes()
       && Array.prototype[Symbol.unscopables].includes
@@ -1014,24 +1046,10 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
   'es.iterator.chunks': function () {
     return Iterator.prototype.chunks;
   },
-  'es.iterator.concat': function () {
-    // https://issues.chromium.org/issues/580293064
-    if (!Iterator.concat) return false;
-    var closed = false;
-    var iterable = {};
-    iterable[Symbol.iterator] = function () {
-      return {
-        next: function () { throw 1; },
-        'return': function () { closed = true; return {}; }
-      };
-    };
-    try {
-      Iterator.concat(iterable).next();
-    } catch (error) {
-      return error === 1 && !closed;
-    }
-    return false;
-  },
+  // https://issues.chromium.org/issues/580293064
+  'es.iterator.concat': createIteratorStepErrorsTest(function (iterable) {
+    Iterator.concat(iterable).next();
+  }),
   'es.iterator.dispose': function () {
     return [].keys()[Symbol.dispose];
   },
@@ -1144,7 +1162,9 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
   'es.json.to-string-tag': [SYMBOLS_SUPPORT, function () {
     return JSON[Symbol.toStringTag];
   }],
-  'es.map.constructor': [SAFE_ITERATION_CLOSING_SUPPORT, function () {
+  'es.map.constructor': [SAFE_ITERATION_CLOSING_SUPPORT, createIteratorStepErrorsTest(function (iterable) {
+    new Map(iterable);
+  }), function () {
     var called = 0;
     var iterable = {
       next: function () {
@@ -1426,9 +1446,11 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
   'es.object.freeze': function () {
     return Object.freeze(true);
   },
-  'es.object.from-entries': function () {
-    return Object.fromEntries;
-  },
+  // https://issues.chromium.org/issues/585348296
+  // https://github.com/mozilla/rhino/issues/2627
+  'es.object.from-entries': createIteratorStepErrorsTest(function (iterable) {
+    Object.fromEntries(iterable);
+  }),
   'es.object.get-own-property-descriptor': [DESCRIPTORS_SUPPORT, function () {
     return Object.getOwnPropertyDescriptor('qwe', '0');
   }],
@@ -1737,7 +1759,9 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       && RegExp.prototype.toString.name === 'toString'
       && (!source || source.configurable || NCG_SUPPORT() && REGEXP_SOURCE_SUPPORT());
   },
-  'es.set.constructor': [SAFE_ITERATION_CLOSING_SUPPORT, function () {
+  'es.set.constructor': [SAFE_ITERATION_CLOSING_SUPPORT, createIteratorStepErrorsTest(function (iterable) {
+    new Set(iterable);
+  }), function () {
     var called = 0;
     var iterable = {
       next: function () {
@@ -2290,7 +2314,9 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
   'es.unescape': function () {
     return unescape;
   },
-  'es.weak-map.constructor': [SAFE_ITERATION_CLOSING_SUPPORT, function () {
+  'es.weak-map.constructor': [SAFE_ITERATION_CLOSING_SUPPORT, createIteratorStepErrorsTest(function (iterable) {
+    new WeakMap(iterable);
+  }), function () {
     var key = Object.freeze([]);
     var called = 0;
     var iterable = {
@@ -2324,7 +2350,9 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       return error instanceof TypeError;
     }
   },
-  'es.weak-set.constructor': [SAFE_ITERATION_CLOSING_SUPPORT, function () {
+  'es.weak-set.constructor': [SAFE_ITERATION_CLOSING_SUPPORT, createIteratorStepErrorsTest(function (iterable) {
+    new WeakSet(iterable);
+  }), function () {
     var key = {};
     var called = 0;
     var iterable = {

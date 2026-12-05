@@ -351,13 +351,14 @@ export const data = {
     safari: '7.1',
   },
   'es.array.from': {
-    chrome: '51',
+    // V8 ~ Chrome 51-53 and Rhino close the iterator on errors from IteratorStepValue.
+    chrome: '54', // '51',
     edge: '15',
     firefox: '53',
     hermes: '0.13',
     ladybird: '2026.47.7',
     'react-native': '0.73',
-    rhino: '1.7.13',
+    // rhino: '1.7.13',
     safari: '15.0',
   },
   'es.array.includes': {
@@ -1091,7 +1092,8 @@ export const data = {
   // TODO: Remove this module from `core-js@4` since it's replaced to module below
   'es.map': null,
   'es.map.constructor': {
-    chrome: '51',
+    // V8 ~ Chrome 51-53 and Rhino close the iterator on errors from IteratorStepValue.
+    chrome: '54', // '51',
     edge: '15',
     firefox: '53',
     ladybird: '2026.47.7',
@@ -1522,11 +1524,14 @@ export const data = {
     safari: '9.0',
   },
   'es.object.from-entries': {
-    chrome: '73',
+    // V8 and Rhino close the iterator on errors from IteratorStepValue.
+    // https://issues.chromium.org/issues/585348296
+    // https://github.com/mozilla/rhino/issues/2627
+    // chrome: '73',
     firefox: '63',
     hermes: '0.4',
     ladybird: '2026.47.7',
-    rhino: '1.7.14',
+    // rhino: '1.7.14',
     safari: '12.1',
   },
   'es.object.get-own-property-descriptor': {
@@ -2055,7 +2060,8 @@ export const data = {
   // TODO: Remove this module from `core-js@4` since it's replaced to module below
   'es.set': null,
   'es.set.constructor': {
-    chrome: '51',
+    // V8 ~ Chrome 51-53 and Rhino close the iterator on errors from IteratorStepValue.
+    chrome: '54', // '51',
     edge: '15',
     firefox: '53',
     ladybird: '2026.47.7',
@@ -2674,9 +2680,10 @@ export const data = {
     chrome: '54',
     edge: '15',
     firefox: '55',
-    hermes: '260318099.0.0',
+    // Hermes closes the iterator on errors from the `value` getter of the iterator result.
+    // hermes: '260318099.0.0',
     ladybird: '2026.47.7',
-    'react-native': '0.88',
+    // 'react-native': '0.88',
     safari: '15.0',
   },
   'es.typed-array.includes': {
@@ -2736,9 +2743,10 @@ export const data = {
     chrome: '54',
     edge: '15',
     firefox: '55',
-    hermes: '260318099.0.0',
+    // Hermes closes the iterator on errors from the `value` getter of the iterator result.
+    // hermes: '260318099.0.0',
     ladybird: '2026.47.7',
-    'react-native': '0.88',
+    // 'react-native': '0.88',
     safari: '14.0',
   },
   'es.typed-array.reduce': {
@@ -2926,14 +2934,15 @@ export const data = {
   // TODO: Remove this module from `core-js@4` since it's replaced to module below
   'es.weak-map': null,
   'es.weak-map.constructor': {
-    chrome: '51',
+    // V8 ~ Chrome 51-53 and Rhino close the iterator on errors from IteratorStepValue.
+    chrome: '54', // '51',
     // adding frozen arrays to WeakMap unfreeze them
     // edge: '15',
     firefox: '53',
     hermes: '0.13',
     ladybird: '2026.47.7',
     'react-native': '0.73',
-    rhino: '1.7.13',
+    // rhino: '1.7.13',
     safari: '10.0',
   },
   'es.weak-map.get-or-insert': {
@@ -2953,13 +2962,14 @@ export const data = {
   // TODO: Remove this module from `core-js@4` since it's replaced to module below
   'es.weak-set': null,
   'es.weak-set.constructor': {
-    chrome: '51',
+    // V8 ~ Chrome 51-53 and Rhino close the iterator on errors from IteratorStepValue.
+    chrome: '54', // '51',
     edge: '15',
     firefox: '53',
     hermes: '0.13',
     ladybird: '2026.47.7',
     'react-native': '0.73',
-    rhino: '1.7.13',
+    // rhino: '1.7.13',
     safari: '10.0',
   },
   // TODO: Remove from `core-js@4`

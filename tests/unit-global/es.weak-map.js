@@ -1,5 +1,5 @@
 import { DESCRIPTORS, FREEZING, GLOBAL, NATIVE } from '../helpers/constants.js';
-import { createIterable, nativeSubclass } from '../helpers/helpers.js';
+import { checkIteratorStepErrors, createIterable, nativeSubclass } from '../helpers/helpers.js';
 
 const Symbol = GLOBAL.Symbol || {};
 const { freeze, isFrozen, keys, getOwnPropertyNames, getOwnPropertySymbols } = Object;
@@ -173,4 +173,8 @@ QUnit.test('WeakMap#set', assert => {
 QUnit.test('WeakMap#@@toStringTag', assert => {
   assert.same(WeakMap.prototype[Symbol.toStringTag], 'WeakMap', 'WeakMap::@@toStringTag is `WeakMap`');
   assert.same(String(new WeakMap()), '[object WeakMap]', 'correct stringification');
+});
+
+QUnit.test('WeakMap constructor, abrupt iterator steps', assert => {
+  checkIteratorStepErrors(assert, iterable => new WeakMap(iterable));
 });

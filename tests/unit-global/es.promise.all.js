@@ -1,4 +1,4 @@
-import { createIterable } from '../helpers/helpers.js';
+import { checkIteratorStepErrorsAsync, createIterable } from '../helpers/helpers.js';
 
 QUnit.test('Promise.all', assert => {
   const { all } = Promise;
@@ -116,4 +116,8 @@ QUnit.test('Promise.all, without constructor context', assert => {
   const { all } = Promise;
   assert.throws(() => all([]), TypeError, 'Throws if called without a constructor context');
   assert.throws(() => all.call(null, []), TypeError, 'Throws if called with null as this');
+});
+
+QUnit.test('Promise.all, abrupt iterator steps', assert => {
+  return checkIteratorStepErrorsAsync(assert, iterable => Promise.all(iterable));
 });

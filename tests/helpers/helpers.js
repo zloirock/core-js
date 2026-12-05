@@ -4,6 +4,7 @@ import defineProperty from 'core-js-pure/es/object/define-property';
 import setPrototypeOf from 'core-js-pure/es/object/set-prototype-of';
 import ITERATOR from 'core-js-pure/es/symbol/iterator';
 import ASYNC_ITERATOR from 'core-js-pure/es/symbol/async-iterator';
+import { DESCRIPTORS } from './constants.js';
 
 export function is(a, b) {
   // eslint-disable-next-line no-self-compare -- NaN check
@@ -96,6 +97,57 @@ export function createIterable(elements, methods) {
     },
   };
   return iterable;
+}
+
+// a consumer of an iterable should not close the iterator on errors from IteratorStepValue
+function createIteratorStepErrorCases() {
+  const expectedError = new Error('iterator step');
+  const isExpectedError = error => error === expectedError;
+  const cases = [
+    { next: () => { throw expectedError; }, expected: isExpectedError, message: 'next throws' },
+    { next: () => 42, expected: error => error instanceof TypeError, message: 'next returns a primitive' },
+  ];
+  if (DESCRIPTORS) for (const key of ['done', 'value']) cases.push({
+    next: () => defineProperty({ done: false }, key, {
+      get() { throw expectedError; },
+    }),
+    expected: isExpectedError,
+    message: `${ key } getter throws`,
+  });
+  return cases;
+}
+
+function createObservableIterable(next, onReturn) {
+  return createIterable([], {
+    next,
+    return() {
+      onReturn();
+      return {};
+    },
+  });
+}
+
+export function checkIteratorStepErrors(assert, consume) {
+  for (const { next, expected, message } of createIteratorStepErrorCases()) {
+    let returnCalls = 0;
+    assert.throws(() => consume(createObservableIterable(next, () => returnCalls++)), expected, message);
+    assert.same(returnCalls, 0, `${ message }, does not close the iterator`);
+  }
+}
+
+// the same for a consumer returning a promise
+export function checkIteratorStepErrorsAsync(assert, consume) {
+  const promises = [];
+  for (const { next, expected, message } of createIteratorStepErrorCases()) {
+    let returnCalls = 0;
+    promises.push(consume(createObservableIterable(next, () => returnCalls++)).then(() => {
+      assert.avoid();
+    }, error => {
+      assert.true(expected(error), `${ message }, rejected with the error`);
+    }));
+    assert.same(returnCalls, 0, `${ message }, does not close the iterator`);
+  }
+  return Promise.all(promises);
 }
 
 export function createAsyncIterable(elements, methods) {
