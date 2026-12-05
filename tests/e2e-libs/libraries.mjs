@@ -61,10 +61,13 @@ export function assertExerciseRegistry(files, names = NAMES) {
 const exerciseDir = join(HERE, 'exercises');
 assertExerciseRegistry(await readdir(exerciseDir));
 
-export const libraries = NAMES.map(name => ({
+// The expansion of `import 'core-js'` never reads the library, so one library, the first, has its
+// entry built by both providers, which must agree on it, and the reference alone builds the rest.
+export const libraries = NAMES.map((name, index) => ({
   name,
   exercise: join(exerciseDir, `${ name }.mjs`),
   skippedMethods: SKIPPED_METHODS[name] ?? [],
+  bothProvidersExpandEntry: index === 0,
 }));
 
 export function librariesMatching(filter) {

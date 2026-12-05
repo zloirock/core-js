@@ -38,7 +38,7 @@ The browser leg runs out of `tests/karma`: Chromium, Firefox and WebKit anywhere
 
 `runtime.mjs` builds every (library x method x provider x phase) cell once and hands that build to every consumer: the gates, the snapshot, the Node realms and the page the browsers run. Keep it that way - the set that is snapshotted and the bundle that is executed are then the same build.
 
-- `@core-js/babel-plugin` has no phase, so its injected set is the reference, stored whole. Each `@core-js/unplugin` phase is stored as a delta from it, and a phase that agrees with it keeps no file: a missing delta file reads as an empty delta. `entry-global` has no snapshot: its cells assert that the providers expand the entry alike
+- `@core-js/babel-plugin` has no phase, so its injected set is the reference, stored whole. Each `@core-js/unplugin` phase is stored as a delta from it, and a phase that agrees with it keeps no file: a missing delta file reads as an empty delta. `entry-global` has no snapshot. Its expansion never reads the library, so the reference alone builds it, except for the first library of the registry: there unplugin builds it too and must expand the entry alike
 - `SKIPPED_METHODS` in `libraries.mjs` takes a library out of a method: those cells are not built and keep no baseline
 - Build gates: no external imports, an ES5 parse, a minimum of workspace core-js in the bundle, and a non-empty injection set with nothing injected into `exercises/checks.mjs`
 - Runtime gates: the snapshot, the pre-flight and, for `usage-pure`, the stripped realm. Every realm must return the labels of the raw exercise, in order
