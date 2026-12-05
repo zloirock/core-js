@@ -1,5 +1,5 @@
 import { DESCRIPTORS } from '../helpers/constants.js';
-import { createIterable, createIterator, createSetLike } from '../helpers/helpers.js';
+import { checkSetLikeKeysProtocol, createIterable, createIterator, createSetLike } from '../helpers/helpers.js';
 
 QUnit.test('Set#union', assert => {
   const { union } = Set.prototype;
@@ -70,4 +70,10 @@ QUnit.test('Set#union rejects non-object iterator results', assert => {
     assert.same(nextCalls, 1, 'does not advance after an invalid result');
     assert.same(returnCalls, 0, 'does not close the iterator');
   }
+});
+
+// https://bugs.webkit.org/show_bug.cgi?id=280952
+// https://bugs.webkit.org/show_bug.cgi?id=309961
+QUnit.test('Set#union, the keys protocol of a set-like object', assert => {
+  checkSetLikeKeysProtocol(assert, setLike => new Set([1]).union(setLike));
 });

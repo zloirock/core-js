@@ -1,4 +1,4 @@
-import { createIterable, createIterator, createSetLike } from '../helpers/helpers.js';
+import { checkSetLikeKeysProtocol, createIterable, createIterator, createSetLike } from '../helpers/helpers.js';
 
 QUnit.test('Set#intersection', assert => {
   const { intersection } = Set.prototype;
@@ -74,4 +74,10 @@ QUnit.test('Set#intersection', assert => {
   assert.throws(() => intersection.call({}, [1, 2, 3]), TypeError);
   assert.throws(() => intersection.call(undefined, [1, 2, 3]), TypeError);
   assert.throws(() => intersection.call(null, [1, 2, 3]), TypeError);
+});
+
+// https://bugs.webkit.org/show_bug.cgi?id=280952
+// https://bugs.webkit.org/show_bug.cgi?id=309961
+QUnit.test('Set#intersection, the keys protocol of a set-like object', assert => {
+  checkSetLikeKeysProtocol(assert, setLike => new Set([1]).intersection(setLike));
 });

@@ -76,6 +76,29 @@ export function createSetLike(elements) {
   };
 }
 
+// a Set method using `keys` of a set-like object calls it without arguments
+// and rejects a primitive result of its `next`, without advancing further
+export function checkSetLikeKeysProtocol(assert, call) {
+  let keysArguments;
+  let nextCalls = 0;
+  assert.throws(() => call({
+    size: 0,
+    has() {
+      return false;
+    },
+    keys(...args) {
+      keysArguments = args.length;
+      return {
+        next() {
+          return ++nextCalls === 1 ? 1 : { done: true };
+        },
+      };
+    },
+  }), TypeError, 'rejects a primitive result of `keys().next()`');
+  assert.same(nextCalls, 1, 'does not advance after an invalid result');
+  assert.same(keysArguments, 0, 'calls `keys` without arguments');
+}
+
 export function createIterable(elements, methods) {
   const iterable = {
     called: false,

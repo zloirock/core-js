@@ -2075,7 +2075,9 @@ export const data = {
   'es.set.difference.v2': {
     // Bun 1.2.4 has a bug when `this` is updated while Set.prototype.difference is being executed
     // https://bugs.webkit.org/show_bug.cgi?id=288595
-    bun: '1.2.5', // '1.1.1',
+    // Bun 1.2.23 - 1.3.11 accepts a primitive result of `keys().next()` of a set-like object
+    // https://bugs.webkit.org/show_bug.cgi?id=309961
+    bun: '1.3.12', // '1.2.5', // '1.1.1',
     // v8 ~ Chrome 122 does not properly work with set-like objects
     // https://issues.chromium.org/issues/42204504
     // v8 < Chrome 128 does not properly convert set-like objects Infinity size
@@ -2094,10 +2096,14 @@ export const data = {
     // https://bugs.webkit.org/show_bug.cgi?id=267494
     // A WebKit bug occurs when `this` is updated while Set.prototype.difference is being executed
     // https://bugs.webkit.org/show_bug.cgi?id=288595
-    safari: '26.0', // '18.0', // '17.0',
+    // Safari 26.2 - 26.6 accepts a primitive result of `keys().next()` of a set-like object
+    // https://bugs.webkit.org/show_bug.cgi?id=309961
+    safari: '27.0', // '26.0', // '18.0', // '17.0',
   },
   'es.set.intersection.v2': {
-    bun: '1.1.1',
+    // Bun < 1.1.31 passes an argument to `keys` of a set-like object
+    // https://bugs.webkit.org/show_bug.cgi?id=280952
+    bun: '1.1.31', // '1.1.1',
     // v8 ~ Chrome 122 does not properly work with set-like objects
     // https://issues.chromium.org/issues/42204504
     // v8 < Chrome 128 does not properly convert set-like objects Infinity size
@@ -2111,10 +2117,16 @@ export const data = {
     'react-native': '0.84',
     // safari 17 does not properly work with set-like objects
     // https://bugs.webkit.org/show_bug.cgi?id=267494
-    safari: '18.0', // '17.0',
+    // Safari < 18.4 passes an argument to `keys` of a set-like object
+    // https://bugs.webkit.org/show_bug.cgi?id=280952
+    safari: '18.4', // '18.0', // '17.0',
   },
   'es.set.is-disjoint-from.v2': {
-    bun: '1.1.1',
+    // Bun < 1.1.31 passes an argument to `keys` of a set-like object
+    // https://bugs.webkit.org/show_bug.cgi?id=280952
+    // Bun 1.2.23 - 1.3.11 accepts a primitive result of `keys().next()` of a set-like object
+    // https://bugs.webkit.org/show_bug.cgi?id=309961
+    bun: '1.3.12', // '1.1.1',
     // v8 ~ Chrome 122 does not properly work with set-like objects
     // https://issues.chromium.org/issues/42204504
     // v8 < Chrome 128 does not properly convert set-like objects Infinity size
@@ -2128,7 +2140,11 @@ export const data = {
     'react-native': '0.84',
     // safari 17 does not properly work with set-like objects
     // https://bugs.webkit.org/show_bug.cgi?id=267494
-    safari: '18.0', // '17.0',
+    // Safari < 18.4 passes an argument to `keys` of a set-like object
+    // https://bugs.webkit.org/show_bug.cgi?id=280952
+    // Safari 26.2 - 26.6 accepts a primitive result of `keys().next()` of a set-like object
+    // https://bugs.webkit.org/show_bug.cgi?id=309961
+    safari: '27.0', // '18.0', // '17.0',
   },
   'es.set.is-subset-of.v2': {
     bun: '1.1.1',
@@ -2148,7 +2164,11 @@ export const data = {
     safari: '18.0', // '17.0',
   },
   'es.set.is-superset-of.v2': {
-    bun: '1.1.1',
+    // Bun < 1.1.31 passes an argument to `keys` of a set-like object
+    // https://bugs.webkit.org/show_bug.cgi?id=280952
+    // Bun 1.2.23 - 1.3.11 accepts a primitive result of `keys().next()` of a set-like object
+    // https://bugs.webkit.org/show_bug.cgi?id=309961
+    bun: '1.3.12', // '1.1.1',
     // v8 ~ Chrome 122 does not properly work with set-like objects
     // https://issues.chromium.org/issues/42204504
     // v8 < Chrome 128 does not properly convert set-like objects Infinity size
@@ -2162,12 +2182,18 @@ export const data = {
     'react-native': '0.84',
     // safari 17 does not properly work with set-like objects
     // https://bugs.webkit.org/show_bug.cgi?id=267494
-    safari: '18.0', // '17.0',
+    // Safari < 18.4 passes an argument to `keys` of a set-like object
+    // https://bugs.webkit.org/show_bug.cgi?id=280952
+    // Safari 26.2 - 26.6 accepts a primitive result of `keys().next()` of a set-like object
+    // https://bugs.webkit.org/show_bug.cgi?id=309961
+    safari: '27.0', // '18.0', // '17.0',
   },
   'es.set.symmetric-difference.v2': {
     // Should get iterator record of a set-like object before cloning this
     // https://bugs.webkit.org/show_bug.cgi?id=289430
-    bun: '1.2.5', // '1.1.1',
+    // Bun 1.2.23 - 1.3.11 accepts a primitive result of `keys().next()` of a set-like object
+    // https://bugs.webkit.org/show_bug.cgi?id=309961
+    bun: '1.3.12', // '1.2.5', // '1.1.1',
     // v8 ~ Chrome 122 does not properly work with set-like objects
     // https://issues.chromium.org/issues/42204504
     chrome: '123',
@@ -2179,7 +2205,9 @@ export const data = {
     // https://bugs.webkit.org/show_bug.cgi?id=267494
     // Should get iterator record of a set-like object before cloning this
     // https://bugs.webkit.org/show_bug.cgi?id=289430
-    safari: '26.0', // '18.0', // '17.0',
+    // Safari 26.2 - 26.6 accepts a primitive result of `keys().next()` of a set-like object
+    // https://bugs.webkit.org/show_bug.cgi?id=309961
+    safari: '27.0', // '26.0', // '18.0', // '17.0',
   },
   'es.set.union.v2': {
     // Should get iterator record of a set-like object before cloning this

@@ -1,4 +1,4 @@
-import { createIterable, createSetLike } from '../helpers/helpers.js';
+import { checkSetLikeKeysProtocol, createIterable, createSetLike } from '../helpers/helpers.js';
 
 QUnit.test('Set#isDisjointFrom', assert => {
   const { isDisjointFrom } = Set.prototype;
@@ -69,4 +69,10 @@ QUnit.test('Set#isDisjointFrom', assert => {
   assert.throws(() => isDisjointFrom.call({}, [1, 2, 3]), TypeError);
   assert.throws(() => isDisjointFrom.call(undefined, [1, 2, 3]), TypeError);
   assert.throws(() => isDisjointFrom.call(null, [1, 2, 3]), TypeError);
+});
+
+// https://bugs.webkit.org/show_bug.cgi?id=280952
+// https://bugs.webkit.org/show_bug.cgi?id=309961
+QUnit.test('Set#isDisjointFrom, the keys protocol of a set-like object', assert => {
+  checkSetLikeKeysProtocol(assert, setLike => new Set([1]).isDisjointFrom(setLike));
 });

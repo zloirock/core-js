@@ -435,6 +435,35 @@ function createSetLikeWithInfinitySize(size) {
   };
 }
 
+// a method using `keys` of a set-like object calls it without arguments and throws on a primitive result of its `next`
+// WebKit ~ Safari 26.2 - 26.6 and Bun 1.2.23 - 1.3.11 accept a primitive result of `keys().next()`
+// https://bugs.webkit.org/show_bug.cgi?id=309961
+// WebKit ~ Safari < 18.4 and Bun < 1.1.31 pass an argument to `keys`
+// https://bugs.webkit.org/show_bug.cgi?id=280952
+function setLikeKeysProtocolIsCorrect(METHOD_NAME) {
+  var keysArguments = -1;
+  var nextCalls = 0;
+  try {
+    new Set([1])[METHOD_NAME]({
+      size: 0,
+      has: function () {
+        return false;
+      },
+      keys: function () {
+        keysArguments = arguments.length;
+        return {
+          next: function () {
+            return nextCalls++ ? { done: true } : 1;
+          }
+        };
+      }
+    });
+  } catch (error) {
+    return !keysArguments && nextCalls === 1;
+  }
+  return false;
+}
+
 function createSetMethodTest(METHOD_NAME, callback) {
   return function () {
     try {
@@ -445,6 +474,8 @@ function createSetMethodTest(METHOD_NAME, callback) {
         new Set()[METHOD_NAME](createSetLike(-1));
         return false;
       } catch (error2) {
+        // `isSubsetOf` does not use `keys`
+        if (METHOD_NAME !== 'isSubsetOf' && !setLikeKeysProtocolIsCorrect(METHOD_NAME)) return false;
         if (!callback) return true;
         // early V8 implementation bug
         // https://issues.chromium.org/issues/351332634

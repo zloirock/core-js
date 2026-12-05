@@ -1,5 +1,5 @@
 import { DESCRIPTORS } from '../helpers/constants.js';
-import { createIterable, createSetLike } from '../helpers/helpers.js';
+import { checkSetLikeKeysProtocol, createIterable, createSetLike } from '../helpers/helpers.js';
 
 QUnit.test('Set#symmetricDifference', assert => {
   const { symmetricDifference } = Set.prototype;
@@ -88,4 +88,10 @@ QUnit.test('Set#symmetricDifference', assert => {
     };
     assert.deepEqual(from(baseSet.symmetricDifference(setLike)), [4]);
   }
+});
+
+// https://bugs.webkit.org/show_bug.cgi?id=280952
+// https://bugs.webkit.org/show_bug.cgi?id=309961
+QUnit.test('Set#symmetricDifference, the keys protocol of a set-like object', assert => {
+  checkSetLikeKeysProtocol(assert, setLike => new Set([1]).symmetricDifference(setLike));
 });

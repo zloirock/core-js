@@ -1,4 +1,4 @@
-import { createIterable, createSetLike } from '../helpers/helpers.js';
+import { checkSetLikeKeysProtocol, createIterable, createSetLike } from '../helpers/helpers.js';
 
 import from from 'core-js-pure/es/array/from';
 // TODO: use /es/ in core-js@4
@@ -91,4 +91,10 @@ QUnit.test('Set#difference', assert => {
   assert.deepEqual(from(mutatingResult), [2, 3], 'iterates copy, not live set in has() branch');
   // https://issues.chromium.org/issues/364871808
   assert.deepEqual(hasCalls, [1, 2, 3], 'calls has() for each element of the copy');
+});
+
+// https://bugs.webkit.org/show_bug.cgi?id=280952
+// https://bugs.webkit.org/show_bug.cgi?id=309961
+QUnit.test('Set#difference, the keys protocol of a set-like object', assert => {
+  checkSetLikeKeysProtocol(assert, setLike => new Set([1]).difference(setLike));
 });
