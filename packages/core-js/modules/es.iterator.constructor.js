@@ -6,6 +6,7 @@ var anObject = require('../internals/an-object');
 var isCallable = require('../internals/is-callable');
 var getPrototypeOf = require('../internals/object-get-prototype-of');
 var defineBuiltInAccessor = require('../internals/define-built-in-accessor');
+var getOwnPropertyDescriptor = require('../internals/object-get-own-property-descriptor').f;
 var createProperty = require('../internals/create-property');
 var fails = require('../internals/fails');
 var hasOwn = require('../internals/has-own-property');
@@ -50,9 +51,12 @@ var defineIteratorPrototypeAccessor = function (key, value) {
   } else IteratorPrototype[key] = value;
 };
 
-if (!hasOwn(IteratorPrototype, TO_STRING_TAG)) defineIteratorPrototypeAccessor(TO_STRING_TAG, ITERATOR);
+// the first V8 iterator helpers (Chrome 117-118) have data properties instead of the accessors
+var HAS_ACCESSORS = (getOwnPropertyDescriptor(IteratorPrototype, TO_STRING_TAG) || {}).get;
 
-if (FORCED || !hasOwn(IteratorPrototype, CONSTRUCTOR) || IteratorPrototype[CONSTRUCTOR] === Object) {
+if (!HAS_ACCESSORS) defineIteratorPrototypeAccessor(TO_STRING_TAG, ITERATOR);
+
+if (FORCED || !HAS_ACCESSORS || !hasOwn(IteratorPrototype, CONSTRUCTOR) || IteratorPrototype[CONSTRUCTOR] === Object) {
   defineIteratorPrototypeAccessor(CONSTRUCTOR, FORCED ? IteratorConstructor : NativeIterator);
 }
 

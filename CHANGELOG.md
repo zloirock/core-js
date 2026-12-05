@@ -122,6 +122,7 @@
   - The `Array.prototype.unshift` polyfill passes arrays with arguments to the native method where it handles them properly, which makes it faster by orders of magnitude on large arrays
 - Iterators and iterator helpers
   - Fixed restoring `Iterator.prototype.constructor` when keeping the native `Iterator`
+  - Fixed `Iterator.prototype.{ constructor, @@toStringTag }` being writable data properties instead of accessors in the early native `Iterator`, V8 ~ Chrome 117-118
   - Fixed the iterator name correction adding a `name` property to collection prototypes in old engines, a regression since 3.18.0
   - Fixed names and built-in metadata of polyfilled iterator `next` methods
   - Throw a `TypeError` when a running polyfilled iterator helper is re-entered
