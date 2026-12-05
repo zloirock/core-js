@@ -1,4 +1,4 @@
-import { DESCRIPTORS, FREEZING, GLOBAL, NATIVE } from '../helpers/constants.js';
+import { DESCRIPTORS, FREEZING, GLOBAL, NATIVE, RHINO } from '../helpers/constants.js';
 import { checkIteratorNextReadOnce, checkIteratorStepErrors, checkPrimitiveIterable, createIterable, nativeSubclass } from '../helpers/helpers.js';
 
 const Symbol = GLOBAL.Symbol || {};
@@ -182,4 +182,11 @@ QUnit.test('WeakMap constructor, abrupt iterator steps', assert => {
 QUnit.test('WeakMap constructor, iterator protocol', assert => {
   checkPrimitiveIterable(assert, iterable => new WeakMap(iterable));
   checkIteratorNextReadOnce(assert, iterable => new WeakMap(iterable));
+});
+
+// Rhino compares typed array keys by contents, https://github.com/mozilla/rhino/issues/2625
+QUnit[RHINO ? 'skip' : 'test']('WeakMap with a typed array key', assert => {
+  const map = new WeakMap([[new Int8Array(2), 1]]);
+  assert.false(map.has(new Int8Array(2)), 'an array with equal contents is another key');
+  assert.same(map.get(new Int8Array(2)), undefined, 'no value for an array with equal contents');
 });

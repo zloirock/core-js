@@ -1,5 +1,7 @@
+/* eslint-disable es/no-typed-arrays -- required for testing */
+
 import { checkIteratorNextReadOnce, checkIteratorStepErrors, checkPrimitiveIterable, createIterable, nativeSubclass } from '../helpers/helpers.js';
-import { DESCRIPTORS, FREEZING } from '../helpers/constants.js';
+import { DESCRIPTORS, FREEZING, RHINO } from '../helpers/constants.js';
 
 import getIteratorMethod from 'core-js-pure/es/get-iterator-method';
 import freeze from 'core-js-pure/es/object/freeze';
@@ -172,4 +174,11 @@ QUnit.test('WeakMap constructor, abrupt iterator steps', assert => {
 QUnit.test('WeakMap constructor, iterator protocol', assert => {
   checkPrimitiveIterable(assert, iterable => new WeakMap(iterable));
   checkIteratorNextReadOnce(assert, iterable => new WeakMap(iterable));
+});
+
+// Rhino compares typed array keys by contents, https://github.com/mozilla/rhino/issues/2625
+if (typeof Int8Array == 'function') QUnit[RHINO ? 'skip' : 'test']('WeakMap with a typed array key', assert => {
+  const map = new WeakMap([[new Int8Array(2), 1]]);
+  assert.false(map.has(new Int8Array(2)), 'an array with equal contents is another key');
+  assert.same(map.get(new Int8Array(2)), undefined, 'no value for an array with equal contents');
 });

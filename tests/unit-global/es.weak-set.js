@@ -1,4 +1,4 @@
-import { DESCRIPTORS, GLOBAL, NATIVE } from '../helpers/constants.js';
+import { DESCRIPTORS, GLOBAL, NATIVE, RHINO } from '../helpers/constants.js';
 import { checkIteratorNextReadOnce, checkIteratorStepErrors, checkPrimitiveIterable, createIterable, nativeSubclass } from '../helpers/helpers.js';
 
 const Symbol = GLOBAL.Symbol || {};
@@ -122,4 +122,10 @@ QUnit.test('WeakSet constructor, abrupt iterator steps', assert => {
 QUnit.test('WeakSet constructor, iterator protocol', assert => {
   checkPrimitiveIterable(assert, iterable => new WeakSet(iterable));
   checkIteratorNextReadOnce(assert, iterable => new WeakSet(iterable));
+});
+
+// Rhino compares typed array keys by contents, https://github.com/mozilla/rhino/issues/2625
+QUnit[RHINO ? 'skip' : 'test']('WeakSet with a typed array value', assert => {
+  const set = new WeakSet([new Int8Array(2)]);
+  assert.false(set.has(new Int8Array(2)), 'an array with equal contents is another value');
 });

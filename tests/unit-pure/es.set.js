@@ -1,7 +1,7 @@
-/* eslint-disable sonarjs/no-element-overwrite -- required for testing */
+/* eslint-disable sonarjs/no-element-overwrite, es/no-typed-arrays -- required for testing */
 
 import { checkIteratorNextReadOnce, checkIteratorStepErrors, checkPrimitiveIterable, createIterable, is, nativeSubclass } from '../helpers/helpers.js';
-import { DESCRIPTORS } from '../helpers/constants.js';
+import { DESCRIPTORS, RHINO } from '../helpers/constants.js';
 
 import getIterator from 'core-js-pure/es/get-iterator';
 import getIteratorMethod from 'core-js-pure/es/get-iterator-method';
@@ -443,4 +443,14 @@ QUnit.test('Set constructor, abrupt iterator steps', assert => {
 QUnit.test('Set constructor, iterator protocol', assert => {
   checkPrimitiveIterable(assert, iterable => new Set(iterable));
   checkIteratorNextReadOnce(assert, iterable => new Set(iterable));
+});
+
+// Rhino hashes typed array keys by contents, https://github.com/mozilla/rhino/issues/2625
+if (typeof Int8Array == 'function') QUnit[RHINO ? 'skip' : 'test']('Set with a typed array value', assert => {
+  const value = new Int8Array(2);
+  const set = new Set([value]);
+  value[0] = 9;
+  assert.true(set.has(value), 'the value is found after a write to it');
+  set.add(value);
+  assert.same(set.size, 1, 'adding the same value does not add an entry');
 });
