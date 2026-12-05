@@ -18,6 +18,9 @@ QUnit.test('WeakMap#getOrInsertComputed', assert => {
   assert.same(map.getOrInsertComputed(b, () => 3), 3, 'result#2');
   assert.same(map.get(a), 2, 'map#2-1');
   assert.same(map.get(b), 3, 'map#2-2');
+  map = new WeakMap([[a, undefined]]);
+  assert.same(map.getOrInsertComputed(a, () => assert.avoid()), undefined, 'result#3');
+  assert.same(map.get(a), undefined, 'map#3');
 
   map = new WeakMap([[a, 2]]);
   map.getOrInsertComputed(a, () => assert.avoid());

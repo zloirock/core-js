@@ -15,6 +15,9 @@ QUnit.test('Map#getOrInsertComputed', assert => {
   map = new Map([['a', 2]]);
   assert.same(map.getOrInsertComputed('b', () => 3), 3, 'result#2');
   assert.deepEqual(from(map), [['a', 2], ['b', 3]], 'map#2');
+  map = new Map([['a', undefined]]);
+  assert.same(map.getOrInsertComputed('a', () => assert.avoid()), undefined, 'result#3');
+  assert.deepEqual(from(map), [['a', undefined]], 'map#3');
 
   map = new Map([['a', 2]]);
   map.getOrInsertComputed('a', () => assert.avoid());

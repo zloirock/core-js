@@ -16,6 +16,9 @@ QUnit.test('WeakMap#getOrInsert', assert => {
   assert.same(map.getOrInsert(b, 3), 3, 'result#2');
   assert.same(map.get(a), 2, 'map#2-1');
   assert.same(map.get(b), 3, 'map#2-2');
+  map = new WeakMap([[a, undefined]]);
+  assert.same(map.getOrInsert(a, 3), undefined, 'result#3');
+  assert.same(map.get(a), undefined, 'map#3');
 
   assert.throws(() => new WeakMap().getOrInsert(1, 1), TypeError, 'invalid key#1');
   assert.throws(() => new WeakMap().getOrInsert(null, 1), TypeError, 'invalid key#2');
