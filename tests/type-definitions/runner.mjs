@@ -97,8 +97,8 @@ async function runTasksInParallel(tasks) {
   }));
 }
 
-async function runTask({ cwd, ts, config, args = [] }) {
-  const label = [`tsc@${ ts }`, '--project', config, ...args].join(' ');
+async function runTask({ cwd, ts, env, config, args = [] }) {
+  const label = [`tsc@${ ts }`, ...env ? [`+ ${ env }`] : [], '--project', config, ...args].join(' ');
   echo`run ${ cyan(label) }`;
   tested++;
   try {
@@ -148,7 +148,7 @@ function * buildTasks() {
               '--types',
               types.join(','),
             ];
-            yield { cwd: getTmpEnvDir(env), ts, config, args };
+            yield { cwd: getTmpEnvDir(env), ts, env, config, args };
           }
         }
       }
