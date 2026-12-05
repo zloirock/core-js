@@ -23,6 +23,7 @@ QUnit.test('Object.groupBy', assert => {
     assert.same(it, element, 'correct value in callback');
     assert.same(i, 0, 'correct index in callback');
   });
+  assert.deepEqual(entries(groupBy([1, 1], (it, i) => i)), [['0', [1]], ['1', [1]]], 'callback index increments');
 
   const even = Symbol('even');
   const odd = Symbol('odd');
