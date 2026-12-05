@@ -71,6 +71,8 @@ const SEQUENCE_ITERATOR_CLOSE = NODE_SEQUENCE_EARLY || BUN_VERSION >= 1001 || SA
 // Related WebKit behavior: https://bugs.webkit.org/show_bug.cgi?id=157453
 // Native Deno 1.2-1.11.1 did the same; fixed in 1.11.2: https://github.com/denoland/deno/pull/11005
 const ITERATORS_STAY_DONE = BUN_VERSION > 0 || SAFARI_NATIVE;
+// Native Bun 1.1.43-1.3.14 does not convert names to USVString in `get`, `getAll` and `has`
+const BUN_LOOKUP_NAMES_NOT_USV = BUN_VERSION >= 1001043 && BUN_VERSION < 1004000;
 
 // --- Defects of the natives that the polyfill replaces ---
 // Safari 14.0 and iOS 14.0.x throw on `new URL(url, undefined)`: https://bugs.webkit.org/show_bug.cgi?id=215734
@@ -511,11 +513,13 @@ QUnit.test('URLSearchParams USVString methods', assert => {
     let params = new URLSearchParams();
     params.append(input, input);
     assert.same(params.get(expected), expected, 'append converts both arguments');
-    assert.same(params.get(input), expected, 'get converts its name');
-    assert.arrayEqual(params.getAll(input), [expected], 'getAll converts its name');
-    assert.true(params.has(input), 'has converts its name');
+    if (!BUN_LOOKUP_NAMES_NOT_USV) {
+      assert.same(params.get(input), expected, 'get converts its name');
+      assert.arrayEqual(params.getAll(input), [expected], 'getAll converts its name');
+      assert.true(params.has(input), 'has converts its name');
+    }
     assert.true(params.has(expected, input), 'has converts its value');
-    assert.true(params.has(input, undefined), 'has ignores an undefined value');
+    if (!BUN_LOOKUP_NAMES_NOT_USV) assert.true(params.has(input, undefined), 'has ignores an undefined value');
     assert.same(params.keys().next().value, expected, 'keys yields converted names');
     assert.same(params.values().next().value, expected, 'values yields converted values');
     assert.arrayEqual(params.entries().next().value, [expected, expected], 'entries yields converted strings');

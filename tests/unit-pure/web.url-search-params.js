@@ -73,6 +73,8 @@ const SEQUENCE_ITERATOR_CLOSE = NODE_SEQUENCE_EARLY || BUN_VERSION >= 1000031 ||
 // Bun: https://github.com/oven-sh/bun/issues/48347
 // Related WebKit behavior: https://bugs.webkit.org/show_bug.cgi?id=157453
 const ITERATORS_STAY_DONE = BUN_VERSION >= 1000031 || SAFARI_VERSION >= 17;
+// Native Bun 1.1.43-1.3.14 does not convert names to USVString in `get`, `getAll` and `has`
+const BUN_LOOKUP_NAMES_NOT_USV = BUN_VERSION >= 1001043 && BUN_VERSION < 1004000;
 
 QUnit.test('URLSearchParams', assert => {
   assert.isFunction(URLSearchParams);
@@ -466,11 +468,13 @@ QUnit.test('URLSearchParams USVString methods', assert => {
     let params = new URLSearchParams();
     params.append(input, input);
     assert.same(params.get(expected), expected, 'append converts both arguments');
-    assert.same(params.get(input), expected, 'get converts its name');
-    assert.arrayEqual(params.getAll(input), [expected], 'getAll converts its name');
-    assert.true(params.has(input), 'has converts its name');
+    if (!BUN_LOOKUP_NAMES_NOT_USV) {
+      assert.same(params.get(input), expected, 'get converts its name');
+      assert.arrayEqual(params.getAll(input), [expected], 'getAll converts its name');
+      assert.true(params.has(input), 'has converts its name');
+    }
     assert.true(params.has(expected, input), 'has converts its value');
-    assert.true(params.has(input, undefined), 'has ignores an undefined value');
+    if (!BUN_LOOKUP_NAMES_NOT_USV) assert.true(params.has(input, undefined), 'has ignores an undefined value');
     assert.same(params.keys().next().value, expected, 'keys yields converted names');
     assert.same(params.values().next().value, expected, 'values yields converted values');
     assert.arrayEqual(params.entries().next().value, [expected, expected], 'entries yields converted strings');
