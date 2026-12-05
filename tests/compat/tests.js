@@ -453,18 +453,6 @@ function createSetLike(size) {
   };
 }
 
-function createSetLikeWithHugeSize(size) {
-  return {
-    size: size,
-    has: function () {
-      return true;
-    },
-    keys: function () {
-      throw new Error('e');
-    }
-  };
-}
-
 // a method using `keys` of a set-like object calls it without arguments and throws on a primitive result of its `next`
 // WebKit ~ Safari 26.2 - 26.6 and Bun 1.2.23 - 1.3.11 accept a primitive result of `keys().next()`
 // https://bugs.webkit.org/show_bug.cgi?id=309961
@@ -511,14 +499,16 @@ function createSetMethodTest(METHOD_NAME, callback) {
         // https://issues.chromium.org/issues/351332634
         // V8 ~ Chrome < 130 and NodeJS < 24.0 convert a finite size of a set-like object to int32
         // https://issues.chromium.org/issues/365705851
-        try {
-          new Set()[METHOD_NAME](createSetLikeWithHugeSize(-Infinity));
-          return false;
-        } catch (error) {
-          var set = new Set([1, 2]);
+        return callback(new Set([1, 2])[METHOD_NAME]({
           // 2 ** 32, converted to 0 like `Infinity` in V8 ~ Chrome < 128
-          return callback(set[METHOD_NAME](createSetLikeWithHugeSize(4294967296)));
-        }
+          size: 4294967296,
+          has: function () {
+            return true;
+          },
+          keys: function () {
+            throw new Error('e');
+          }
+        }));
       }
     } catch (error) {
       return false;
