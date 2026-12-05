@@ -19,6 +19,7 @@ Run it with `npm run test-transpiler-differential`. The corpus is large and ever
 - `arming-coverage.mjs` - executable checks of empirical arming, coverage accounting and worker failure reporting for both stripped legs
 - `harness.mjs` - runs one snippet through the pure legs (native, both emitters, the print-through) and compares them
 - `realm-runner.mjs` - starts an isolated evaluation worker; Script snippets use a CommonJS wrapper, matching the transpiler's script host, and have a distinct cache identity from Modules
+- `realm-memo.mjs` - an in-process memo of realm evaluations for a consumer that repeats them; only `tests/babel-plugin/unit.mjs` switches it on, the differential's evaluations stay live and belong to the cache below
 - `strip-manifest.mjs` - what may be removed from a realm, and the pairing rules that make a strip meaningful
 - `strip-builtins.mjs`, `stripped-worker.mjs`, `global-leg.mjs`, `global-leg-worker.mjs` - the leg implementations
 - `index.mjs`, `shard.mjs` - the coordinator and one chunk of work (`DIFF_SHARD="k/N"` selects a chunk by hand)
