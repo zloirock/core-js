@@ -1,0 +1,28 @@
+// Expected IE11 errors, matched by cell and message. A different assertion or browser fails the cell.
+const iterableHelp = '\nIn order to be iterable, non-array objects must have a [Symbol.iterator]() method.';
+const spread = `Invalid attempt to spread non-iterable instance.${ iterableHelp }`;
+const iterate = `Invalid attempt to iterate non-iterable instance.${ iterableHelp }`;
+const weakSet = /^'WeakSet' is undefined(?: \(.+:\d+\))?$/u;
+
+const IE11_ERRORS = new Map([
+  ['three/unplugin/usage-pure/pre', spread],
+  ['htmlparser2/unplugin/usage-pure/pre', iterate],
+  ['ml-matrix/unplugin/usage-pure/pre', weakSet],
+  ['d3-scale/unplugin/usage-pure/pre', iterate],
+  ['graphql/unplugin/usage-pure/pre', iterate],
+  ['kysely/unplugin/usage-pure/pre', weakSet],
+  ['ical/unplugin/usage-pure/pre', spread],
+  ['minimatch/unplugin/usage-pure/pre', weakSet],
+]);
+
+export function isExpectedFailure({ browser, label, log }) {
+  if (!/^IE 11\.0 \(/u.test(browser) || log?.length !== 1) return false;
+  const prefix = `${ label }: run() threw - `;
+  // The adapter appends the failed assert.ok() details after the entire message, including newlines.
+  const [assertion] = log;
+  const end = assertion.lastIndexOf('\nExpected: true\nActual: false\n');
+  if (end === -1 || !assertion.startsWith(prefix)) return false;
+  const reason = assertion.slice(prefix.length, end);
+  const known = IE11_ERRORS.get(label);
+  return typeof known === 'string' ? reason === known : known?.test(reason) === true;
+}

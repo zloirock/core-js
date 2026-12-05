@@ -1,7 +1,7 @@
 // process-level sharding for the transpiler-fixture runners (babel-plugin / unplugin),
 // mirroring the transpiler-differential parent/shard protocol: the parent re-forks its own
 // zx script N times with `FIXTURE_SHARD=k/N`, each child runs a deterministic slice and
-// reports its counters through a stdout marker; failure / rewrite lines stream through the
+// reports its counters and lists through a stdout marker; failure / rewrite lines stream through the
 // buffered child output. children run through the zx CLI so the runner scripts keep their
 // zx globals without a zxi round-trip (deps are already installed by the parent's zxi)
 import { fork } from 'node:child_process';
@@ -11,8 +11,9 @@ import { loadBabelOptions } from './fixture-options.mjs';
 // `.*` (greedy to the line's last `@@`), never `[^@]*`: the counters carry per-reason keys, and one
 // of them - `skip:no @core-js plugin in options` - holds the delimiter's own character. The marker
 // then matched nothing at all and the shard's entire verdict set was reported as "produced no
-// result", naming neither the fixture nor the reason. The payload is one line, so `.` cannot leave it
-const MARKER = /(?:^|\n)@@FIXTURE-SHARD@@(?<json>.*)@@\r?\n?$/u;
+// result", naming neither the fixture nor the reason. The payload is one line; `[^\n]` rather than
+// `.`, which also stops at the Unicode line separators that JSON leaves raw in a string
+const MARKER = /(?:^|\n)@@FIXTURE-SHARD@@(?<json>[^\n]*)@@\r?\n?$/u;
 
 export const { FIXTURE_SHARD } = process.env;
 
@@ -139,8 +140,9 @@ export async function runShards({ script, shards, extraEnv = {} }) {
       }
       try {
         const counts = JSON.parse(found.groups.json);
-        if (!counts || !Object.hasOwn(counts, 'passed') || Object.values(counts).some(value => !Number.isSafeInteger(value) || value < 0)) {
-          throw new Error('expected non-negative integer counters including passed');
+        if (!counts || !Object.hasOwn(counts, 'passed')
+          || Object.values(counts).some(value => !Array.isArray(value) && (!Number.isSafeInteger(value) || value < 0))) {
+          throw new Error('expected non-negative integer counters including passed, and lists');
         }
         resolve({ counts, output });
       } catch (error) {
@@ -151,7 +153,10 @@ export async function runShards({ script, shards, extraEnv = {} }) {
   const results = await Promise.all(runs);
   const totals = Object.create(null);
   for (const { counts, output } of results) {
-    for (const [key, value] of Object.entries(counts)) totals[key] = (totals[key] ?? 0) + value;
+    // counters add up, lists concatenate in shard order
+    for (const [key, value] of Object.entries(counts)) {
+      totals[key] = Array.isArray(value) ? (totals[key] ?? []).concat(value) : (totals[key] ?? 0) + value;
+    }
     const trimmed = output.trim();
     if (trimmed) echo(trimmed);
   }

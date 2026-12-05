@@ -1,10 +1,11 @@
 // Exercise the host's loader and module rules, not only transformInclude in isolation.
 import { strict as assert } from 'node:assert';
-import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, realpath, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import unplugin from '../../packages/core-js-unplugin/index.js';
+import { withTmpDir } from './runtime.mjs';
+import { closeRollupBundle } from './warning-policy.mjs';
 
 const root = resolve(import.meta.dirname, '../..');
 const aliases = {
@@ -26,8 +27,8 @@ function verify(code, value = 3, stripped = true) {
 }
 
 export async function hostBoundaries(run) {
-  const dir = await realpath(await mkdtemp(join(tmpdir(), 'core-js-host-')));
-  try {
+  await withTmpDir(async temp => {
+    const dir = await realpath(temp);
     const esbuild = await import('esbuild');
     await run('esbuild declining parse leaves the next loader', async () => {
       const file = join(dir, 'unparsed.js');
@@ -246,27 +247,39 @@ export async function hostBoundaries(run) {
       await run(`compiled default/${ method }/${ ext }`, async () => {
         const file = join(dir, `view.${ ext }`);
         await writeFile(file, '<raw component>');
-        const build = await rollup({
-          input: file,
-          plugins: [unplugin.rollup(opts(method)), {
-            name: 'component-compiler',
-            resolveId(id) {
-              for (const [pkg, path] of Object.entries(aliases)) if (id.startsWith(`${ pkg }/`)) return `${ path }/${ id.slice(pkg.length + 1) }.js`;
-              return null;
-            },
-            transform(code, id) { return id === file ? source(method) : null; },
-          }, nodeResolve(), commonjs()],
-        });
-        try {
-          const result = await build.generate({ format: 'iife' });
-          verify(result.output[0].code);
-        } finally {
-          await build.close();
+        const entry = method === 'entry-global';
+        const options = { ...opts(method), ...entry && { exclude: ['es.json.is-raw-json'] } };
+        const compiled = source(method) + (entry
+          ? '\nimport "core-js/full/json/is-raw-json";'
+            + '\nif (typeof JSON.isRawJSON !== "undefined") throw new Error("provider did not exclude isRawJSON");'
+          : '');
+        async function compile(withProvider) {
+          const build = await rollup({
+            input: file,
+            plugins: [withProvider && unplugin.rollup(options), {
+              name: 'component-compiler',
+              resolveId(id) {
+                for (const [pkg, path] of Object.entries(aliases)) if (id.startsWith(`${ pkg }/`)) return `${ path }/${ id.slice(pkg.length + 1) }.js`;
+                return null;
+              },
+              transform(code, id) { return id === file ? compiled : null; },
+            }, nodeResolve(), commonjs()],
+          });
+          try {
+            const result = await build.generate({ format: 'iife' });
+            return result.output[0].code;
+          } finally {
+            await closeRollupBundle(build);
+          }
+        }
+        const code = await compile(true);
+        verify(`delete JSON.isRawJSON;\n${ code }`);
+        if (entry && ext === 'vue') {
+          const uncontrolled = await compile(false);
+          assert.throws(() => verify(`delete JSON.isRawJSON;\n${ uncontrolled }`), /provider did not exclude isRawJSON/u);
         }
       });
     }
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
+  }, 'core-js-host-');
 }
 
