@@ -14,6 +14,9 @@ export function pluginOpts({ method, phase }) {
   return matrixOpts(method, phase ?? undefined, { targets: SUPPORTED_ENGINES });
 }
 
+// no phase axis, so its set is the REFERENCE the unplugin phases are deltas from
+const REFERENCE_PROVIDER = 'babel-plugin';
+
 // `entry-global` never reads the library, so it has nothing to drift from and gets no baseline name
 function isSnapshotted(method) {
   return method !== 'entry-global';
@@ -33,8 +36,7 @@ function cell({ lib, method, provider, phase }) {
     snapshot: isSnapshotted(method) ? `${ lib.name }.${ provider }.${ method }${ phase ? `.${ phase }` : '' }.txt` : null,
     // the unit a shard may take: a split group would leave a phase with no reference
     group: `${ lib.name }/${ method }`,
-    // no phase axis, so its set is the REFERENCE the unplugin phases are deltas from
-    isReference: provider === 'babel-plugin',
+    isReference: provider === REFERENCE_PROVIDER,
   };
 }
 
@@ -48,6 +50,8 @@ export function groupByLibraryAndMethod(libraries) {
       if (lib.skippedMethods?.includes(method)) continue;
       const group = [];
       for (const provider of PROVIDERS) {
+        // `libraries.mjs` marks the one library whose entry both providers expand
+        if (method === 'entry-global' && provider !== REFERENCE_PROVIDER && !lib.bothProvidersExpandEntry) continue;
         for (const phase of phasesFor(method, provider)) group.push(cell({ lib, method, provider, phase }));
       }
       all.push(group);
