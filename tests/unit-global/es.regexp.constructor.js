@@ -135,6 +135,11 @@ if (DESCRIPTORS) {
     assert.same(RegExp('(?<year>\\d{4})-\\k<year>').exec('2024-2024')?.[0], '2024-2024', 'NCG \\k backreference #1');
     assert.same(RegExp('(?<year>\\d{4})-\\k<year>').exec('2024-2025'), null, 'NCG \\k backreference #2');
     assert.same(RegExp('(?<a>.)(?<b>.)\\k<b>\\k<a>').exec('abba')?.[0], 'abba', 'NCG \\k multiple backreferences');
+    assert.same(RegExp('(?<a>x)\\k<a>+').exec('xxx')?.[0], 'xxx', 'NCG \\k backreference with a quantifier');
+    assert.same(RegExp('(?<a>x)\\k<a>1').exec('xx1')?.[0], 'xx1', 'NCG \\k backreference followed by a digit #1');
+    assert.same(RegExp('(?<a>x)\\k<a>1').exec('x\t'), null, 'NCG \\k backreference followed by a digit #2');
+    // eslint-disable-next-line regexp/no-unused-capturing-group -- required for testing
+    assert.same(RegExp('(?<a>a)(b)(c)(d)(e)(f)(g)(h)(i)(j)\\k<a>0').exec('abcdefghija0')?.[0], 'abcdefghija0', 'NCG \\k backreference followed by a digit #3');
 
     // escaped backslash before `k<name>` should not be treated as backreference
     // eslint-disable-next-line regexp/no-unused-capturing-group -- required for testing
