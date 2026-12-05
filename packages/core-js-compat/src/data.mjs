@@ -3771,7 +3771,8 @@ export const data = {
     // https://github.com/oven-sh/bun/issues/9250
     bun: '1.1.0', // '1.0.2',
     chrome: '130', // '120', shared URL constructor detection
-    deno: '1.33.2',
+    // Deno 1.33 - 1.37.1 defines it as non-enumerable
+    deno: '1.37.2', // '1.33.2',
     firefox: '133', // '115', shared URL constructor detection
     ladybird: '2026.47.7',
     node: '21.7', // '20.1', shared URL constructor detection
@@ -3785,7 +3786,8 @@ export const data = {
     // deno: '1.43',
     firefox: '133', // '126', shared URL constructor detection
     ladybird: '2026.47.7',
-    node: '22.1',
+    // NodeJS 22.1 - 22.4 defines it as non-enumerable
+    node: '22.5', // '22.1',
     safari: '18.0',
   },
   // TODO: Remove this module from `core-js@4`: every engine that passes the `URL` constructor detection

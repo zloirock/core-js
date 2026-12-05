@@ -20,9 +20,13 @@ var WRONG_ARITY = fails(function () {
   return URL.canParse.length !== 1;
 });
 
+// Deno 1.33 - 1.37.1 defines it as non-enumerable
+// eslint-disable-next-line no-prototype-builtins -- safe
+var NON_ENUMERABLE = USE_NATIVE_URL && !URL.propertyIsEnumerable('canParse');
+
 // `URL.canParse` method
 // https://url.spec.whatwg.org/#dom-url-canparse
-$({ target: 'URL', stat: true, enumerable: true, forced: !THROWS_WITHOUT_ARGUMENTS || WRONG_ARITY }, {
+$({ target: 'URL', stat: true, enumerable: true, forced: !THROWS_WITHOUT_ARGUMENTS || WRONG_ARITY || NON_ENUMERABLE }, {
   canParse: function canParse(url) {
     var length = validateArgumentsLength(arguments.length, 1);
     var urlString = toString(url);

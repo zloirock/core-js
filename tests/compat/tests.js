@@ -2875,14 +2875,17 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     try {
       URL.canParse();
     } catch (error) {
-      return URL.canParse.length === 1;
+      // Deno 1.33 - 1.37.1 defines it as non-enumerable
+      return URL.canParse.length === 1 && Object.prototype.propertyIsEnumerable.call(URL, 'canParse');
     }
   }],
   'web.url.parse': [URL_AND_URL_SEARCH_PARAMS_SUPPORT, function () {
     // Deno 2.9.8 still requires a URL receiver for a valid input.
     // https://github.com/denoland/deno/issues/37104
     var parse = URL.parse;
-    return parse('https://example.com/').href === 'https://example.com/';
+    return parse('https://example.com/').href === 'https://example.com/'
+      // NodeJS 22.1 - 22.4 defines it as non-enumerable
+      && Object.prototype.propertyIsEnumerable.call(URL, 'parse');
   }],
   // TODO: Remove this module from `core-js@4`: every engine that passes the `URL` constructor detection
   // has the native method, and the polyfill of the constructor defines its own

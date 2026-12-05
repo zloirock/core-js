@@ -11,7 +11,9 @@ var nativeParse = getBuiltIn('URL', 'parse');
 
 // Deno 2.9.8 still uses `new this(...)` and throws when `parse` is detached.
 // https://github.com/denoland/deno/issues/37104
-var FORCED = !USE_NATIVE_URL || fails(function () {
+// NodeJS 22.1 - 22.4 defines it as non-enumerable
+// eslint-disable-next-line no-prototype-builtins -- safe
+var FORCED = !USE_NATIVE_URL || !URL.propertyIsEnumerable('parse') || fails(function () {
   return nativeParse('https://example.com/').href !== 'https://example.com/';
 });
 

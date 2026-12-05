@@ -30,7 +30,7 @@
   - Fixed failed `URL#href` assignments corrupting the URL and its `searchParams`, and URL parsing depending on replaced string iterator methods
   - Added a workaround for [`URL.parse` depending on its receiver in Deno](https://github.com/denoland/deno/issues/37104)
   - Fixed pure `URL` static polyfills mutating the global `URL` constructor; pure constructor wrappers now preserve native static properties and arity, with a fix of the incorrect native `Symbol` arity in FF37-42
-  - Fixed enumerability of `URL.{ canParse, parse, createObjectURL, revokeObjectURL }` polyfills
+  - Fixed enumerability of `URL.{ canParse, parse, createObjectURL, revokeObjectURL }` polyfills and replaced non-enumerable native `URL.parse` in NodeJS 22.1-22.4 and `URL.canParse` in Deno 1.33-1.37.1
   - Fixed the element conversion order and pair length validation in the `URLSearchParams` sequence initializer
   - Fixed record key enumeration in the `URLSearchParams` polyfill, including symbol keys and properties changed during conversion
   - Fixed argument conversion order in the `URLSearchParams.prototype.delete` and `URLSearchParams.prototype.has` patches
@@ -309,6 +309,7 @@
     - NodeJS 21.7 (also applies to `URL.canParse`). Builds targeting NodeJS 20.12 and later in the 20.x line include the modules and keep the native implementations
     - Deno 1.25.2
   - Other web APIs
+    - `URL.parse` marked as properly supported from NodeJS 22.5 and `URL.canParse` - from Deno 1.37.2 because of the enumerability bugs above
     - `atob` marked as properly supported from Deno 1.17.3, `btoa` - from Deno 1.11; `atob` no longer marked as supported in Hermes / React Native because of the error handling bugs above
     - Aligned `atob` / `btoa` probes with module checks for arity, basic encoding / decoding, `btoa(null)` conversion and the error from `atob()` without arguments
     - `atob` marked as properly supported from NodeJS 18.11 and Safari 14.0 instead of NodeJS 18.0 and Safari 10.1 because of the padding and vertical tab bugs above
