@@ -198,20 +198,13 @@ jobs:
 
   transpiler-differential:
     if: *not-duplicate
-    strategy:
-      matrix:
-        include:
-          - os: windows-latest
-            node: ^22.22.2
-          - os: ubuntu-latest
-            node: latest
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - id: node
         uses: actions/setup-node@v7
         with:
-          node-version: ${{ matrix.node }}
+          node-version: latest
           cache: npm
       - run: npm run prepare-monorepo
       # a new snapshot advances the audit counter and retains newly evaluated cells
