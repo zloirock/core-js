@@ -6,7 +6,7 @@ Real third-party libraries taken to the polyfill floor and executed there: each 
 
 Node `^22.18.0 || >=24.11.0` under `zx` through `npm run zxi`; the CI job pins Node 26. The page programs under `harness/` are hand-written ES5, bound in ESLint to ES5 syntax and to the forbidden built-ins.
 
-`npm run test-e2e-libs` chains `test-e2e-libs-check-exercise`, `test-e2e-libs-runtime` and `test-e2e-libs-karma-run`, and is part of `npm test`. Each takes a library name as a positional filter, as in `npm run test-e2e-libs-runtime three`.
+`npm run test-e2e-libs` chains `test-e2e-libs-check-exercise`, `test-e2e-libs-runtime` and `test-e2e-libs-karma-run`. It is not part of `npm test`: the `e2e-libs` CI job runs it, and locally it is run by hand. Each takes a library name as a positional filter, as in `npm run test-e2e-libs-runtime three`.
 
 Both providers and preset-env compile for `SUPPORTED_ENGINES` in `cells.mjs` - IE 11, Chrome 38, Safari 7.1 and Firefox 15, the targets of the e2e-usage-pure bundles. IE11 alone would hide what the other three lack.
 
