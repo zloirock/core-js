@@ -47,8 +47,15 @@ var charAt = uncurryThis(''.charAt);
 var replace = uncurryThis(''.replace);
 var stringIndexOf = uncurryThis(''.indexOf);
 var stringSlice = uncurryThis(''.slice);
-// TODO: Use only proper RegExpIdentifierName
-var IS_NCG = /^\?<[^\s\d!#%&*+<=>@^][^\s!#%&*+<=>@^]*>/;
+var fromCharCode = String.fromCharCode;
+var $parseInt = parseInt;
+// group name characters and escapes: `$`, `\w`, `\`, `{`, `}` and non-ASCII except whitespace
+var IS_NCG = /^\?<(?!\d)([^\s\0-\u0023\u0025-\u002F\u003A-\u0040[\]^`|~\u007F]+)>/;
+// TODO: check non-ASCII code points by ID_Start / ID_Continue
+var GROUP_NAME = /^(?!\d)(?:[\w$]|[^\s\0-\u007F\uD800-\uDFFF]|[\uD800-\uDBFF][\uDC00-\uDFFF])+$/;
+// sources of global regexes created for each use: `exec` may run user code that constructs another regex
+var UNICODE_ESCAPE = '\\\\u(?:([Dd][89ABab][\\dA-Fa-f]{2})\\\\u([Dd][C-Fc-f][\\dA-Fa-f]{2})|([\\dA-Fa-f]{4})|\\{([\\dA-Fa-f]+)\\})';
+var BACKREFERENCE = '\\\\k<([^<>]*)>';
 var re1 = /a/g;
 var re2 = /a/g;
 
@@ -75,23 +82,44 @@ var BASE_FORCED = DESCRIPTORS && (!CORRECT_NEW || MISSED_STICKY || UNSUPPORTED_D
   return NativeRegExp(re1) !== re1 || NativeRegExp(re2) === re2 || String(NativeRegExp(re1, 'i')) !== '/a/i';
 }));
 
+// https://tc39.es/ecma262/#prod-RegExpIdentifierName
+var decodeGroupName = function (name) {
+  if (stringIndexOf(name, '\\') === -1) return name;
+  var escapes = new NativeRegExp(UNICODE_ESCAPE, 'g');
+  var decoded = '';
+  var start = 0;
+  var escape, code, chars;
+  while (escape = exec(escapes, name)) {
+    if (escape[1]) chars = fromCharCode($parseInt(escape[1], 16), $parseInt(escape[2], 16));
+    else {
+      code = $parseInt(escape[3] || escape[4], 16);
+      // an escaped surrogate is valid only as a part of an escaped pair
+      if (code > 0x10FFFF || code >= 0xD800 && code < 0xE000) throw new SyntaxError('Invalid capture group name');
+      chars = code < 0x10000 ? fromCharCode(code) : fromCharCode(((code -= 0x10000) >> 10) + 0xD800, code % 0x400 + 0xDC00);
+    }
+    decoded += stringSlice(name, start, escape.index) + chars;
+    start = escapes.lastIndex;
+  }
+  return decoded + stringSlice(name, start);
+};
+
 var handleNCG = function (string) {
   var length = string.length;
   var index = 0;
   var result = '';
+  var converted = '';
+  var start = 0;
   var named = [];
   var names = create(null);
   var brackets = false;
-  var ncg = false;
   var groupid = 0;
-  var groupname = '';
-  var chr;
+  var chr, next, end, ncg, name, backreferences, backreference, id;
   for (; index < length; index++) {
     chr = charAt(string, index);
     if (chr === '\\') {
       chr += charAt(string, ++index);
       // use `\x5c` for escaped backslash to avoid corruption by `\k<name>` to `\N` replacement below
-      if (!ncg && charAt(chr, 1) === '\\') {
+      if (charAt(chr, 1) === '\\') {
         result += '\\x5c';
         continue;
       }
@@ -103,36 +131,36 @@ var handleNCG = function (string) {
         break;
       case chr === '(':
         result += chr;
-        if (exec(IS_NCG, stringSlice(string, index + 1))) {
-          index += 2;
-          ncg = true;
+        if (charAt(string, index + 1) !== '?') {
           groupid++;
-        } else if (charAt(string, index + 1) !== '?') {
-          groupid++;
+        } else if (charAt(string, index + 2) === '<' && (next = charAt(string, index + 3)) !== '=' && next !== '!') {
+          // slice up to the next `>`, empty without it: a slice of the whole tail is copied in Rhino 1.7.x
+          end = stringIndexOf(string, '>', index + 3);
+          ncg = exec(IS_NCG, stringSlice(string, index + 1, end + 1));
+          // `(?<` without a valid name is a syntax error: leave it to the engine
+          if (!ncg) return [string, []];
+          name = decodeGroupName(ncg[1]);
+          if (!exec(GROUP_NAME, name) || hasOwn(names, name)) throw new SyntaxError('Invalid capture group name');
+          index = end;
+          names[name] = ++groupid;
+          named[named.length] = [name, groupid];
         }
-        continue;
-      case chr === '>' && ncg:
-        if (groupname === '' || hasOwn(names, groupname)) {
-          throw new SyntaxError('Invalid capture group name');
-        }
-        names[groupname] = true;
-        named[named.length] = [groupname, groupid];
-        ncg = false;
-        groupname = '';
         continue;
     }
-    if (ncg) groupname += chr;
-    else result += chr;
+    result += chr;
   }
-  // convert `\k<name>` backreferences to numbered backreferences
-  for (var ni = 0; ni < named.length; ni++) {
-    var backref = '\\k<' + named[ni][0] + '>';
+  if (!named.length) return [string, named];
+  if (stringIndexOf(result, '\\k<') === -1) return [result, named];
+  // convert `\k<name>` backreferences to numbered ones; `replace` with a regex would call `@@replace` and be slow
+  backreferences = new NativeRegExp(BACKREFERENCE, 'g');
+  while (backreference = exec(backreferences, result)) {
+    id = names[decodeGroupName(backreference[1])];
+    if (!id) continue;
     // the group separates the number from a following digit
-    var numRef = '(?:\\' + named[ni][1] + ')';
-    while (stringIndexOf(result, backref) > -1) {
-      result = replace(result, backref, numRef);
-    }
-  } return [named.length ? result : string, named];
+    converted += stringSlice(result, start, backreference.index) + '(?:\\' + id + ')';
+    start = backreferences.lastIndex;
+  }
+  return [converted + stringSlice(result, start), named];
 };
 
 // https://tc39.es/ecma262/#sec-get-regexp.prototype.source

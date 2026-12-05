@@ -119,15 +119,89 @@ if (DESCRIPTORS) {
     assert.throws(() => RegExp('(?<1a>b)'), SyntaxError, 'incorrect group name #1');
     assert.throws(() => RegExp('(?<a#>b)'), SyntaxError, 'incorrect group name #2');
     assert.throws(() => RegExp('(?< a >b)'), SyntaxError, 'incorrect group name #3');
+    assert.throws(() => RegExp('(?<a-b>b)'), SyntaxError, 'incorrect group name #4');
+    assert.throws(() => RegExp('(?<a.b>b)'), SyntaxError, 'incorrect group name #5');
+    assert.throws(() => RegExp('(?<a)b>b)'), SyntaxError, 'incorrect group name #6');
+    assert.throws(() => RegExp('(?<a[b>b)'), SyntaxError, 'incorrect group name #7');
+    assert.throws(() => RegExp('(?<\\u0031>b)'), SyntaxError, 'incorrect group name #8');
+    assert.throws(() => RegExp('(?<\\u{110000}>b)'), SyntaxError, 'incorrect group name #9');
+    assert.throws(() => RegExp('(?<\\U0061>b)'), SyntaxError, 'incorrect group name #10');
+    assert.throws(() => RegExp('(?<\\x61>b)'), SyntaxError, 'incorrect group name #11');
+    assert.throws(() => RegExp('(?<\\uD835>b)'), SyntaxError, 'incorrect group name #12');
+    assert.throws(() => RegExp('(?<a\uDC9C>b)'), SyntaxError, 'incorrect group name #13');
+    assert.throws(() => RegExp('(?<\uD835\\uDC9C>b)'), SyntaxError, 'incorrect group name #14');
+    assert.throws(() => RegExp('(?<a>b)(?<\\u0061>c)'), SyntaxError, 'duplicate escaped group name');
+    if ('$1' in RegExp) {
+      /(marker)/.exec('marker');
+      let rejected = false;
+      try {
+        RegExp('(?<a\u00A0b>b)');
+      } catch (error) {
+        rejected = error instanceof SyntaxError;
+      }
+      // eslint-disable-next-line regexp/no-legacy-features -- observe the native last capture
+      const capture = RegExp.$1;
+      assert.true(rejected, 'incorrect group name #16');
+      assert.same(capture, 'marker', 'a rejected group name preserves the last capture');
+    }
+    assert.same(RegExp('(?<$_a1>b)').exec('b').groups?.$_a1, 'b', 'group name with `$`, `_` and a digit');
+    assert.same(RegExp('(?<\u03C0>b)').exec('b').groups?.['\u03C0'], 'b', 'non-ASCII group name');
+    assert.same(RegExp('(?<\\u0061>b)').exec('b').groups?.a, 'b', 'escaped group name #1');
+    // before ES2020, `\u{...}` and surrogate pairs in group names were allowed only with the `u` flag
+    let unicode = true;
+    try {
+      RegExp('', 'u');
+    } catch {
+      unicode = false;
+    }
+    if (unicode) {
+      assert.throws(() => RegExp('(?<\\u{D835}\\u{DC9C}>b)', 'u'), SyntaxError, 'incorrect group name #15');
+      assert.same(RegExp('(?<\\u{61}>b)', 'u').exec('b').groups?.a, 'b', 'escaped group name #2');
+      assert.same(RegExp('(?<\\u{1D49C}>b)', 'u').exec('b').groups?.['\uD835\uDC9C'], 'b', 'escaped group name #3');
+      assert.same(RegExp('(?<\\uD835\\uDC9C>b)', 'u').exec('b').groups?.['\uD835\uDC9C'], 'b', 'escaped group name #4');
+      assert.same(RegExp('(?<\\u{0001d49c}>b)', 'u').exec('b').groups?.['\uD835\uDC9C'], 'b', 'escaped group name #5');
+      assert.same(RegExp('(?<a>x)\\k<\\u{61}>', 'u').exec('xx')?.[0], 'xx', 'NCG escaped \\k backreference #1');
+    }
+
+    // the constructor does not call `RegExp.prototype[@@replace]` or read `RegExp.prototype[@@match]` on internal regexes
+    const replaceMethod = RegExp.prototype[Symbol.replace];
+    const matchDescriptor = Object.getOwnPropertyDescriptor(RegExp.prototype, Symbol.match);
+    let escaped;
+    // eslint-disable-next-line no-extend-native -- required for testing
+    RegExp.prototype[Symbol.replace] = () => {
+      throw new Error('unexpected @@replace');
+    };
+    // eslint-disable-next-line no-extend-native -- required for testing
+    Object.defineProperty(RegExp.prototype, Symbol.match, {
+      configurable: true,
+      get() {
+        throw new Error('unexpected @@match');
+      },
+    });
+    try {
+      escaped = RegExp('(?<\\u0061>x)\\k<\\u0061>').exec('xx');
+    } finally {
+      // eslint-disable-next-line no-extend-native -- required for testing
+      RegExp.prototype[Symbol.replace] = replaceMethod;
+      // eslint-disable-next-line no-extend-native -- required for testing
+      Object.defineProperty(RegExp.prototype, Symbol.match, matchDescriptor);
+    }
+    assert.same(escaped?.[0], 'xx', 'escaped group name without @@replace and @@match');
 
     // regression — lookahead / lookbehind assertions should not increment group counter
     assert.same(RegExp('(?=b)(?<a>b)').exec('b').groups?.a, 'b', 'NCG with positive lookahead');
     assert.same(RegExp('(?!c)(?<a>b)').exec('b').groups?.a, 'b', 'NCG with negative lookahead');
-    // prevent crash in ancient engines without lookbehind support
+    // ancient engines without lookbehind support throw on it
+    let lookbehind = true;
     try {
+      RegExp('(?<=a)b');
+    } catch {
+      lookbehind = false;
+    }
+    if (lookbehind) {
       assert.same(RegExp('(?<=a)(?<b>b)').exec('ab').groups?.b, 'b', 'NCG with positive lookbehind');
       assert.same(RegExp('(?<!c)(?<a>b)').exec('ab').groups?.a, 'b', 'NCG with negative lookbehind');
-    } catch { /* empty */ }
+    }
     // eslint-disable-next-line regexp/no-unused-capturing-group -- required for testing
     assert.same(RegExp('(?=b)(b)(?<a>c)').exec('bc').groups?.a, 'c', 'NCG with lookahead and capturing group');
 
@@ -135,6 +209,8 @@ if (DESCRIPTORS) {
     assert.same(RegExp('(?<year>\\d{4})-\\k<year>').exec('2024-2024')?.[0], '2024-2024', 'NCG \\k backreference #1');
     assert.same(RegExp('(?<year>\\d{4})-\\k<year>').exec('2024-2025'), null, 'NCG \\k backreference #2');
     assert.same(RegExp('(?<a>.)(?<b>.)\\k<b>\\k<a>').exec('abba')?.[0], 'abba', 'NCG \\k multiple backreferences');
+    assert.same(RegExp('(?<\\u0061>x)\\k<a>').exec('xx')?.[0], 'xx', 'NCG \\k backreference to an escaped group name');
+    assert.same(RegExp('(?<a>x)\\k<\\u0061>').exec('xx')?.[0], 'xx', 'NCG escaped \\k backreference #2');
     assert.same(RegExp('(?<a>x)\\k<a>+').exec('xxx')?.[0], 'xxx', 'NCG \\k backreference with a quantifier');
     assert.same(RegExp('(?<a>x)\\k<a>1').exec('xx1')?.[0], 'xx1', 'NCG \\k backreference followed by a digit #1');
     assert.same(RegExp('(?<a>x)\\k<a>1').exec('x\t'), null, 'NCG \\k backreference followed by a digit #2');
