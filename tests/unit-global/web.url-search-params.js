@@ -1925,14 +1925,24 @@ const NODE_REQUEST_INIT_LEGACY = NODE && !DENO && NODE_VERSION >= 1800 && NODE_V
 // Node 18.1 (undici 5.1.1) drops the headers of a Headers instance and of an input Request.
 // Fixed in 18.2 (undici 5.2.0): https://github.com/nodejs/undici/pull/1401
 const NODE_REQUEST_HEADERS_LOSS = NODE && !DENO && NODE_VERSION === 1801;
-// Deno 1.2-1.9.0 repeats getters, misses implicit types / Response.error / Request.signal and retains live bodies.
+// Deno 1.2-1.9.0 repeats getters, misses implicit types / Response.error and retains live bodies.
 // Fixed in 1.9.1: https://github.com/denoland/deno/pull/10203
 const DENO_FETCH_LEGACY = DENO_VERSION >= 102 && (DENO_VERSION < 109 || DENO_VERSION === 109 && DENO_PATCH === 0);
+// Deno 1.0-1.1 native Response repeats ResponseInit getters, also through the wrapper, and misses the implicit string type.
+const DENO_FETCH_EARLY = DENO_VERSION > 0 && DENO_VERSION < 102;
+// Deno 1.9.1-1.10.2 throws on access to unimplemented Request properties, like referrer, mode and signal.
+const DENO_REQUEST_STUBS = DENO_VERSION === 109 && DENO_PATCH > 0 || DENO_VERSION === 110 && DENO_PATCH < 3;
+// Deno 1.9.1-1.9.2 hangs on a Request from an input Request with headers when the options have no headers.
+const DENO_REQUEST_INPUT_HANG = DENO_VERSION === 109 && DENO_PATCH > 0;
+// Deno before 1.11 has no Request#signal.
+const DENO_REQUEST_SIGNAL = DENO_VERSION > 0 && DENO_VERSION < 111;
+// Deno 1.9.1-1.11.0 treats RequestInit / ResponseInit without enumerable properties as empty; fixed in 1.11.1.
+const DENO_NON_ENUMERABLE_INIT = DENO_VERSION === 109 && DENO_PATCH > 0 || DENO_VERSION === 110 || DENO_VERSION === 111 && DENO_PATCH === 0;
 // Deno 1.15.0-2.9.7 regressed ResponseInit getter order and single reads.
 // https://github.com/denoland/deno/pull/12285
 // https://github.com/denoland/deno/issues/37158
 // Chrome 42-57 reads headers last and twice; fixed in Chrome 58.
-const RESPONSE_INIT_ORDER = NODE_FETCH_ORDER || DENO_FETCH_LEGACY || DENO_VERSION >= 115 || CHROMIUM_VERSION > 0 && CHROMIUM_VERSION < 58;
+const RESPONSE_INIT_ORDER = NODE_FETCH_ORDER || DENO_FETCH_EARLY || DENO_FETCH_LEGACY || DENO_VERSION >= 115 || CHROMIUM_VERSION > 0 && CHROMIUM_VERSION < 58;
 // Chrome 54-68 converts method before headers; fixed in Chrome 69.
 // https://chromium-review.googlesource.com/c/chromium/src/+/1116418
 const REQUEST_INIT_ORDER = NODE_FETCH_ORDER || DENO_FETCH_LEGACY || CHROMIUM_VERSION >= 54 && CHROMIUM_VERSION < 69;
@@ -2044,7 +2054,7 @@ if (typeof Request == 'function') {
     return request.text().then(text => assert.same(text, `${ query }&end=%F4%8F%BF%BF`));
   });
 
-  if (DESCRIPTORS) QUnit[NODE_REQUEST_INIT_LEGACY ? 'skip' : 'test']('Request reads an ordinary body once', assert => {
+  if (DESCRIPTORS) QUnit[NODE_REQUEST_INIT_LEGACY || DENO_NON_ENUMERABLE_INIT ? 'skip' : 'test']('Request reads an ordinary body once', assert => {
     return new Request('http://example.com/', changingRequestBody(assert)).text().then(text => {
       assert.same(text, 'first');
     });
@@ -2082,12 +2092,15 @@ if (typeof Request == 'function') {
     const stringRequest = new Request('http://example.com/', init);
     init.body = new URLSearchParams('a=1');
     const paramsRequest = new Request('http://example.com/', init);
-    for (const key of ['url', 'method', 'referrer', 'referrerPolicy', 'cache', 'credentials', 'mode', 'redirect']) {
+    const keys = ['url', 'method', 'redirect'];
+    if (!DENO_REQUEST_STUBS) keys.push('referrer', 'referrerPolicy', 'cache', 'credentials', 'mode');
+    for (const key of keys) {
       assert.same(paramsRequest[key], stringRequest[key], key);
     }
     const copiedRequest = new Request(paramsRequest);
     assert.same(copiedRequest.url, paramsRequest.url, 'copied URL');
     assert.same(copiedRequest.method, paramsRequest.method, 'copied method');
+    if (DENO_REQUEST_INPUT_HANG) return;
     const input = new Request('http://example.com/', { method: 'POST', headers: { 'X-Test': 'preserved' } });
     const derived = new Request(input, { method: 'POST', body: new URLSearchParams('b=2') });
     if (!BUN_REQUEST_INPUT && !UNDICI_REQUEST_INPUT && !NODE_REQUEST_HEADERS_LOSS) assert.same(derived.headers.get('x-test'), 'preserved', 'headers of the input Request');
@@ -2102,7 +2115,7 @@ if (typeof Request == 'function') {
       const { signal } = controller;
       const request = new Request('http://example.com/', { body: value, method: 'POST', signal });
       controller.abort();
-      if (!DENO_FETCH_LEGACY && !BUN_BODY_LEGACY) assert.true(request.signal.aborted, 'propagates abort');
+      if (!DENO_REQUEST_SIGNAL && !BUN_BODY_LEGACY) assert.true(request.signal.aborted, 'propagates abort');
       return calls.length;
     };
     assert.same(subscriptions(new URLSearchParams('a=1')), subscriptions('a=1'), 'preserves signal subscription count');
@@ -2239,7 +2252,7 @@ if (typeof Response == 'function') {
     });
   });
 
-  if (DESCRIPTORS) QUnit[BUN_INIT_GETTERS ? 'skip' : 'test']('URLSearchParams with Response, dictionary conversion', assert => {
+  if (DESCRIPTORS) QUnit[BUN_INIT_GETTERS || DENO_NON_ENUMERABLE_INIT ? 'skip' : 'test']('URLSearchParams with Response, dictionary conversion', assert => {
     const body = new URLSearchParams('a=1');
     const calls = [];
     const init = defineProperty({}, 'headers', { get() {
@@ -2294,7 +2307,7 @@ if (typeof Response == 'function') {
     assert.same(response.headers.get('content-type'), 'application/custom');
     // Bun 0.1.1-1.4.4 does not expose the implicit string Content-Type.
     // https://github.com/oven-sh/bun/issues/8530
-    if (!BUN_VERSION && !DENO_FETCH_LEGACY) assert.same(new Response('plain').headers.get('content-type'), 'text/plain;charset=UTF-8', 'other bodies');
+    if (!BUN_VERSION && !DENO_FETCH_EARLY && !DENO_FETCH_LEGACY) assert.same(new Response('plain').headers.get('content-type'), 'text/plain;charset=UTF-8', 'other bodies');
     assert.same(new Response().headers.get('content-type'), null, 'absent body');
     // Bun before 1.3.4 allows Response without new; https://webidl.spec.whatwg.org/#es-interface-call
     if (!BUN_VERSION || BUN_VERSION >= 1003004) assert.throws(() => Response(new URLSearchParams()), TypeError, 'requires new');
@@ -2332,10 +2345,10 @@ if (typeof Response == 'function') {
     return response.text().then(text => { assert.same(text, 'a=1'); });
   });
 
-  // Deno 1.2-1.7.0 lacks error() and requires redirect status; fixed in 1.7.1:
+  // Deno 1.0-1.7.0 lacks error() and requires redirect status; fixed in 1.7.1:
   // https://github.com/denoland/deno/pull/9305 (error() followed in 1.9.1, #10203).
   // Chrome 42 lacks error() and redirect(), Chrome 43 lacks redirect(); fixed in Chrome 44.
-  QUnit[DENO_VERSION >= 102 && (DENO_VERSION < 107 || DENO_VERSION === 107 && DENO_PATCH === 0)
+  QUnit[DENO_VERSION > 0 && (DENO_VERSION < 107 || DENO_VERSION === 107 && DENO_PATCH === 0)
     || CHROMIUM_VERSION > 0 && CHROMIUM_VERSION < 43 ? 'skip' : 'test']('URLSearchParams with Response, statics', assert => {
     if (!DENO_FETCH_LEGACY) assert.same(Response.error().type, 'error');
     if (CHROMIUM_VERSION !== 43) assert.same(Response.redirect('https://example.com/').headers.get('location'), 'https://example.com/');
@@ -2365,7 +2378,7 @@ if (GLOBAL.document && typeof fetch == 'function') QUnit.test('URLSearchParams w
 
 // Chrome 54-63 does not reject with an error of a dictionary getter; fixed in Chrome 64.
 // https://crbug.com/666661
-if (typeof fetch == 'function' && DESCRIPTORS) QUnit[BUN_FETCH_ERRORS
+if (typeof fetch == 'function' && DESCRIPTORS) QUnit[BUN_FETCH_ERRORS || DENO_NON_ENUMERABLE_INIT
   || CHROMIUM_VERSION >= 54 && CHROMIUM_VERSION < 64 ? 'skip' : 'test']('URLSearchParams with fetch, dictionary errors', assert => {
   const error = new Error('body getter');
   const init = defineProperty({}, 'body', { get() { throw error; } });
@@ -2412,7 +2425,7 @@ if (TEST_SERVER) {
     })));
   });
 
-  if (typeof fetch == 'function' && DESCRIPTORS) QUnit.test('fetch reads an ordinary body once', assert => {
+  if (typeof fetch == 'function' && DESCRIPTORS) QUnit[DENO_NON_ENUMERABLE_INIT ? 'skip' : 'test']('fetch reads an ordinary body once', assert => {
     assert.timeout?.(10000);
     return timeLimitedPromise(10000, fetch(TEST_SERVER, changingRequestBody(assert)).then(response => response.json()).then(result => {
       assert.same(result.body, 'first');
