@@ -28,6 +28,22 @@ var FORCED = SET_LIKE_INCORRECT_BEHAVIOR || fails(function () {
   var baseSet = new Set([1, 2, 3, 4]);
   // eslint-disable-next-line es/no-set-prototype-difference -- testing
   return baseSet.difference(setLike).size !== 3;
+}) || fails(function () {
+  // V8 < 13.1 and some polyfills iterate the receiver instead of its copy in the `has` branch
+  // https://issues.chromium.org/issues/364871808
+  // eslint-disable-next-line es/no-set -- testing
+  var baseSet = new Set([1, 2, 3]);
+  var calls = 0;
+  // eslint-disable-next-line es/no-set-prototype-difference -- testing
+  return baseSet.difference({
+    size: 10,
+    has: function () {
+      calls++;
+      baseSet.clear();
+      return false;
+    },
+    keys: function () { /* empty */ }
+  }).size !== 3 || calls !== 3;
 });
 
 // `Set.prototype.difference` method

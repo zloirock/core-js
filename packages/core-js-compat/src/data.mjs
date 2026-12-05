@@ -2080,12 +2080,15 @@ export const data = {
     // https://issues.chromium.org/issues/42204504
     // v8 < Chrome 128 does not properly convert set-like objects Infinity size
     // https://issues.chromium.org/issues/351332634
-    chrome: '128', // '122',
+    // v8 < Chrome 131 iterates the receiver instead of its copy in the `has` branch
+    // https://issues.chromium.org/issues/364871808
+    chrome: '131', // '128', // '122',
     firefox: '127',
     hermes: '250829098.0.0',
     ladybird: '2026.47.7',
+    // NodeJS 22.10 backported only the Infinity size fix
     // https://github.com/nodejs/node/pull/54883
-    node: '22.10',
+    // node: '22.10',
     'react-native': '0.84',
     // safari 17 does not properly work with set-like objects
     // https://bugs.webkit.org/show_bug.cgi?id=267494

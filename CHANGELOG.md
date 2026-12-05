@@ -225,6 +225,7 @@
 - Fixed the `Function#name` polyfill returning an empty string when a comment before the name ends with `U+2028` or `U+2029`
 - Fixed the name of `Date.prototype.toUTCString` when polyfilling `Date.prototype.toGMTString`
 - Stopped replacing the native `Promise` in [Deno < 1.24](https://github.com/denoland/deno/pull/15211) solely for `unhandledrejection` support, fixing broken Web Streams and timers; this emulation remains available in the pure version
+- Added detection of [native `Set.prototype.difference` iterating the receiver instead of its copy in the `has` branch in V8 ~ Chrome < 131](https://issues.chromium.org/issues/364871808)
 - `core-js-pure`
   - Fixed subclassing some wrapped native constructors in the pure version, [#1585](https://github.com/zloirock/core-js/issues/1585)
   - Fixed writable `.prototype` properties of polyfilled constructors and constructor wrappers in the pure version without modifying native constructors
@@ -361,6 +362,7 @@
     - `Promise`, its original methods, `finally` and `allSettled` marked as supported from Deno 1.0 instead of 1.24
     - `Map` and `Set` no longer marked as supported in Hermes / React Native because of missing `@@species`
     - `Set.prototype.union` marked as properly supported from [V8 ~ Chrome 133](https://issues.chromium.org/issues/352690887) where it gets the iterator record of a set-like object before cloning `this`
+    - `Set.prototype.difference` marked as properly supported from Chrome 131 and NodeJS 24.0 instead of Chrome 128 and NodeJS 22.10 because of the receiver iteration bug above
     - `String.prototype[@@iterator]` marked as properly supported from Chrome 49, Edge 15, FF51 and Safari 10.0 instead of Chrome 41, Edge 13, FF36 and Safari 9.0 because of missing `%StringIteratorPrototype%[@@toStringTag]`
     - `String.prototype.{ trimStart, trimLeft }` marked as properly supported from Safari 12.1 instead of 12.0 because of the `U+180E` fix above
     - `String.prototype.{ padStart, padEnd }` marked as properly supported from Chrome 70 instead of 57 and Safari 10.1 instead of 11.0 because of the changes above

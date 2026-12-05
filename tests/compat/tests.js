@@ -1806,6 +1806,20 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     var baseSet = new Set([1, 2, 3, 4]);
 
     return baseSet.difference(setLike).size === 3;
+  }, function () {
+    // V8 < 13.1 and some polyfills iterate the receiver instead of its copy in the `has` branch
+    // https://issues.chromium.org/issues/364871808
+    var baseSet = new Set([1, 2, 3]);
+    var calls = 0;
+    return baseSet.difference({
+      size: 10,
+      has: function () {
+        calls++;
+        baseSet.clear();
+        return false;
+      },
+      keys: function () { /* empty */ }
+    }).size === 3 && calls === 3;
   }],
   'es.set.intersection.v2': [createSetMethodTest('intersection', function (result) {
     return result.size === 2 && result.has(1) && result.has(2);

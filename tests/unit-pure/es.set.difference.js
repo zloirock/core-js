@@ -75,9 +75,11 @@ QUnit.test('Set#difference', assert => {
 
   // Mutation via has() in the size(O) <= otherRec.size branch should not skip elements
   const mutatingSet = new Set([1, 2, 3]);
+  const hasCalls = [];
   const mutatingResult = mutatingSet.difference({
     size: 10,
     has(v) {
+      hasCalls.push(v);
       if (v === 1) {
         mutatingSet.delete(2);
         return true;
@@ -87,4 +89,6 @@ QUnit.test('Set#difference', assert => {
     keys() { return { next() { return { done: true }; } }; },
   });
   assert.deepEqual(from(mutatingResult), [2, 3], 'iterates copy, not live set in has() branch');
+  // https://issues.chromium.org/issues/364871808
+  assert.deepEqual(hasCalls, [1, 2, 3], 'calls has() for each element of the copy');
 });
