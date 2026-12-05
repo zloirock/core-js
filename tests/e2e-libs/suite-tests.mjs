@@ -14,7 +14,7 @@ import { allCells, RUN_TIMEOUT_MS } from './cells.mjs';
 import { checkFailureLine, checkResultProblem, errorReason, renderValue } from './diagnostics.mjs';
 import { checker, deepEqual as exerciseEqual } from './exercises/checks.mjs';
 import { describeInput } from './input.mjs';
-import { assertExerciseRegistry, librariesMatching } from './libraries.mjs';
+import { assertExerciseRegistry, libraries, librariesMatching } from './libraries.mjs';
 import { reconcileRows, runtimeVerdict } from './manifest.mjs';
 import { announceCell, reportBrowserCell } from './output.mjs';
 import { cellScript } from './page.mjs';
@@ -194,6 +194,12 @@ for (const { snapshot } of allCells([{ name: 'example' }])) {
 const withoutPure = allCells([{ name: 'example', skippedMethods: ['usage-pure'] }]);
 strictEqual(withoutPure.some(cell => cell.method === 'usage-pure'), false);
 strictEqual(withoutPure.some(cell => cell.method === 'usage-global'), true);
+function entryProviders(lib) {
+  return allCells([lib]).filter(cell => cell.method === 'entry-global').map(cell => cell.provider);
+}
+deepEqual(entryProviders({ name: 'example' }), ['babel-plugin']);
+deepEqual(entryProviders({ name: 'example', bothProvidersExpandEntry: true }), ['babel-plugin', 'unplugin']);
+strictEqual(libraries.filter(lib => lib.bothProvidersExpandEntry).length, 1);
 // A previously emitted suffix stays recognizable after its phase is removed.
 strictEqual(isSnapshotName('minimatch.unplugin.usage-global.pre+post.txt'), true);
 strictEqual(isSnapshotName('minimatch.unplugin.usage-global.notes.txt'), false);
