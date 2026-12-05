@@ -454,3 +454,26 @@ if (typeof Int8Array == 'function') QUnit[RHINO ? 'skip' : 'test']('Set with a t
   set.add(value);
   assert.same(set.size, 1, 'adding the same value does not add an entry');
 });
+
+// the native `freeze` leaves no metadata on a value, so polyfilled collections keep such values apart
+if (typeof Object.freeze == 'function') QUnit.test('Set with values frozen by the native Object.freeze', assert => {
+  const frozen = [Object.freeze({ id: 0 }), Object.freeze({ id: 1 }), Object.freeze({ id: 2 })];
+  const set = new Set([frozen[0], frozen[1], 1, frozen[2]]);
+  assert.true(set.delete(frozen[0]), 'delete the first value');
+  assert.false(set.has(frozen[0]), 'the deleted value is absent');
+  assert.true(set.has(frozen[1]), 'the middle value stays');
+  assert.true(set.has(frozen[2]), 'the last value stays');
+  assert.true(set.delete(frozen[2]), 'delete the value moved in place of the deleted one');
+  assert.false(set.has(frozen[2]), 'the moved value is absent after its deletion');
+  assert.true(set.has(frozen[1]), 'the remaining value stays');
+  assert.true(set.delete(frozen[1]), 'delete the only remaining frozen value');
+  assert.false(set.has(frozen[1]), 'no frozen values left');
+  set.add(frozen[1]).add(frozen[0]).add(frozen[0]);
+  assert.same(set.size, 3, 'adding a frozen value again does not add an entry');
+  assert.deepEqual(from(set), [1, frozen[1], frozen[0]], 'values added again go last');
+  set.clear();
+  assert.false(set.has(frozen[0]), 'clear');
+  set.add(frozen[2]);
+  assert.true(set.has(frozen[2]), 'a value added after clear');
+  assert.same(set.size, 1);
+});

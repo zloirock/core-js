@@ -440,3 +440,30 @@ if (typeof Int8Array == 'function') QUnit[RHINO ? 'skip' : 'test']('Map with a t
   map.set(key, 2);
   assert.same(map.size, 1, 'setting the same key does not add an entry');
 });
+
+// the native `freeze` leaves no metadata on a key, so polyfilled collections keep such keys apart
+if (typeof Object.freeze == 'function') QUnit.test('Map with keys frozen by the native Object.freeze', assert => {
+  const frozen = [Object.freeze({ id: 0 }), Object.freeze({ id: 1 }), Object.freeze({ id: 2 })];
+  const map = new Map([[frozen[1], 1], [frozen[0], 0], [1, 'one'], [frozen[2], 2]]);
+  assert.true(map.delete(frozen[0]), 'delete a key in the middle');
+  assert.false(map.has(frozen[0]), 'the deleted key is absent');
+  assert.same(map.get(frozen[1]), 1, 'the first key stays');
+  assert.same(map.get(frozen[2]), 2, 'the last key stays');
+  assert.true(map.delete(frozen[2]), 'delete the key moved in place of the deleted one');
+  assert.false(map.has(frozen[2]), 'the moved key is absent after its deletion');
+  assert.same(map.get(frozen[1]), 1, 'the remaining key stays');
+  assert.true(map.delete(frozen[1]), 'delete the only remaining frozen key');
+  assert.false(map.has(frozen[1]), 'no frozen keys left');
+  assert.same(map.get(1), 'one', 'a primitive key stays');
+  map.set(frozen[1], 'again').set(frozen[0], 0).set(frozen[0], 'zero');
+  assert.same(map.get(frozen[0]), 'zero', 'setting a frozen key again replaces its value');
+  assert.same(map.size, 3, 'setting a frozen key again does not add an entry');
+  const order = [];
+  map.forEach((value, key) => order.push(key));
+  assert.deepEqual(order, [1, frozen[1], frozen[0]], 'keys added again go last');
+  map.clear();
+  assert.false(map.has(frozen[0]), 'clear');
+  map.set(frozen[2], 2);
+  assert.same(map.get(frozen[2]), 2, 'a key added after clear');
+  assert.same(map.size, 1);
+});

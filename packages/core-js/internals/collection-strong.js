@@ -38,7 +38,7 @@ module.exports = {
     var define = function (that, key, value) {
       var state = getInternalState(that);
       var entry = getEntry(that, key);
-      var previous, index;
+      var previous, index, frozen;
       // change existing entry
       if (entry) {
         entry.value = value;
@@ -58,6 +58,10 @@ module.exports = {
         else that.size++;
         // add to index
         if (index !== 'F') state.index[index] = entry;
+        else {
+          frozen = state.index.F || (state.index.F = []);
+          frozen[entry.frozenIndex = frozen.length] = entry;
+        }
       } return that;
     };
 
@@ -65,11 +69,12 @@ module.exports = {
       var state = getInternalState(that);
       // fast case
       var index = fastKey(key);
-      var entry;
+      var frozen, i;
       if (index !== 'F') return state.index[index];
-      // frozen object case
-      for (entry = state.first; entry; entry = entry.next) {
-        if (entry.key === key) return entry;
+      // a non-extensible key without metadata was added as such, so only these entries can hold it
+      frozen = state.index.F;
+      if (frozen) for (i = 0; i < frozen.length; i++) {
+        if (frozen[i].key === key) return frozen[i];
       }
     };
 
@@ -98,10 +103,18 @@ module.exports = {
         var that = this;
         var state = getInternalState(that);
         var entry = getEntry(that, key);
+        var frozen, last;
         if (entry) {
           var next = entry.next;
           var prev = entry.previous;
-          delete state.index[entry.index];
+          if (entry.index !== 'F') delete state.index[entry.index];
+          else {
+            // move the last frozen entry to the place of the removed one
+            frozen = state.index.F;
+            last = frozen[frozen.length - 1];
+            frozen[last.frozenIndex = entry.frozenIndex] = last;
+            frozen.length--;
+          }
           entry.removed = true;
           if (prev) prev.next = next;
           if (next) next.previous = prev;
