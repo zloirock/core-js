@@ -8,7 +8,9 @@ var inheritIfRequired = require('../internals/inherit-if-required');
 var create = require('../internals/object-create');
 var getOwnPropertyNames = require('../internals/object-get-own-property-names').f;
 var getOwnPropertyDescriptor = require('../internals/object-get-own-property-descriptor').f;
+var defineProperty = require('../internals/object-define-property').f;
 var isPrototypeOf = require('../internals/object-is-prototype-of');
+var isCallable = require('../internals/is-callable');
 var isObject = require('../internals/is-object');
 var classof = require('../internals/classof-raw');
 var hasRegExpMatcher = require('../internals/regexp-has-matcher');
@@ -221,7 +223,11 @@ if (isForced('RegExp', BASE_FORCED)) {
   };
 
   for (var keys = getOwnPropertyNames(NativeRegExp), index = 0; keys.length > index;) {
-    proxyAccessor(RegExpWrapper, NativeRegExp, keys[index++]);
+    var key = keys[index++];
+    var descriptor = getOwnPropertyDescriptor(NativeRegExp, key);
+    // live legacy statics like `RegExp.$1` can be data properties, but never methods like `RegExp.escape`
+    if (!isCallable(descriptor.value)) proxyAccessor(RegExpWrapper, NativeRegExp, key);
+    else if (!(key in RegExpWrapper)) defineProperty(RegExpWrapper, key, descriptor);
   }
 
   RegExpPrototype.constructor = RegExpWrapper;

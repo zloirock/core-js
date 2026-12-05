@@ -174,6 +174,7 @@
   - Added a workaround for [`RegExp#source` emitting a literal line terminator after a backslash in V8 before Chrome 83](https://github.com/v8/v8/commit/eea168f8afd94955dc306143e0e1d680a96b050d)
   - Added a workaround for Rhino 1.7.x copying `lastIndex` from the pattern passed to `RegExp#compile`
   - Fixed named backreferences followed by a digit, like `\k<name>1`, in the `RegExp` named capturing groups polyfill
+  - Fixed `RegExp.escape` turning into an accessor property when it is loaded before the `RegExp` constructor polyfill
   - Fixed `RegExp#compile` handling of named capturing groups and the `s` and `y` flags when these features are emulated. The `RegExp` constructor and `compile` now reject repeated emulated flags
   - Fixed the `RegExp#@@split` polyfill bypassing the species constructor and reading `exec` on the original regexp in legacy engines, and returning an incorrect trailing substring in Rhino 1.8
   - Fixed `matchAll` losing named groups and ignoring `RegExp[@@species]` in Hermes, and `RegExp#toString` emitting literal line terminators in Rhino and IE8-
