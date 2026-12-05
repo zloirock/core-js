@@ -101,6 +101,7 @@ QUnit.test('String#matchAll', assert => {
     value: undefined,
     done: true,
   });
+  assert.deepEqual(iterator.next(), { value: undefined, done: true }, 'remains done');
   /* IE8- issue
   iterator = matchAll('abc', /\B/g);
   assert.isIterator(iterator);

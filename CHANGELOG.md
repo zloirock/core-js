@@ -166,6 +166,7 @@
   - Improved hex decoding in the `Uint8Array` polyfills. `fromHex` decodes directly into the result, and `setFromHex` reads only the pairs that fit in the target
 - `String` and `RegExp` methods
   - Fixed the `String.prototype[@@iterator]` polyfill accepting `null` and `undefined` as `this`
+  - Finished iterators of the `String.prototype.{ @@iterator, matchAll, codePoints }` polyfills no longer keep the source string in memory
   - Fixed `String.dedent` line splitting, CR / CRLF normalization, validation of raw templates with large lengths, and vertical tab escapes in old IE; documented its frozen `raw` requirement
   - Fixed `String.prototype.{ match, matchAll, search }` polyfills with a non-regex argument: like `RegExpCreate`, they convert it to a string, so a regex-like object is no longer read by its `source`, and the pure version of `matchAll` throws on a symbol
   - Fixed loss of emulated named capturing groups when copying a `RegExp`, including in `matchAll`, `split` and `structuredClone`. `RegExp#toString` preserves the group names and escapes slashes and line terminators. In engines where an own `source` cannot be replaced, direct reads still expose the native pattern

@@ -45,6 +45,7 @@ QUnit.test('String#@@iterator', assert => {
     value: undefined,
     done: true,
   });
+  assert.deepEqual(iterator.next(), { value: undefined, done: true }, 'remains done');
 
   if (STRICT && !V8_STRING_ITERATOR_RECEIVER_BUG) {
     assert.throws(() => stringIterator(null), TypeError);

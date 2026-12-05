@@ -50,6 +50,7 @@ QUnit.test('String#codePoints', assert => {
     value: undefined,
     done: true,
   });
+  assert.deepEqual(iterator.next(), { value: undefined, done: true }, 'remains done');
 
   assert.throws(() => codePoints(Symbol()), 'throws on symbol context');
 });

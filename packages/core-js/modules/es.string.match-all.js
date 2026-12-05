@@ -66,24 +66,23 @@ var $RegExpStringIterator = createIteratorConstructor(function RegExpStringItera
     regexp: regexp,
     string: string,
     global: $global,
-    unicode: fullUnicode,
-    done: false
+    unicode: fullUnicode
   });
 }, REGEXP_STRING, function next() {
   var state = getInternalState(this);
-  if (state.done) return createIterResultObject(undefined, true);
   var R = state.regexp;
   var S = state.string;
+  if (R === null) return createIterResultObject(undefined, true);
   var match = regExpExec(R, S);
   if (match === null) {
-    state.done = true;
+    state.regexp = state.string = null;
     return createIterResultObject(undefined, true);
   }
   if (state.global) {
     if (toString(match[0]) === '') R.lastIndex = advanceStringIndex(S, toLength(R.lastIndex), state.unicode);
     return createIterResultObject(match, false);
   }
-  state.done = true;
+  state.regexp = state.string = null;
   return createIterResultObject(match, false);
 });
 

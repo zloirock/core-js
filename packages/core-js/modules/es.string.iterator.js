@@ -25,7 +25,11 @@ defineIterator(String, 'String', function (iterated) {
   var string = state.string;
   var index = state.index;
   var point;
-  if (index >= string.length) return createIterResultObject(undefined, true);
+  if (index >= string.length) {
+    // don't keep the source string in memory
+    state.string = '';
+    return createIterResultObject(undefined, true);
+  }
   point = charAt(string, index);
   state.index += point.length;
   return createIterResultObject(point, false);
