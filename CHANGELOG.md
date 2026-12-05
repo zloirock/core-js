@@ -91,6 +91,7 @@
   - Fixed missing iterator result validation in `Array.from`, typed arrays, collection and iterator consumers, and `URLSearchParams` polyfills
   - Fixed `Array.from`, `%TypedArray%.from` and `{ Map, Object }.groupBy` polyfills losing elements when the callback changes the source array
   - Fixed `Array.from` and `%TypedArray%.from` polyfills calling `@@iterator` of primitives on wrapper objects
+  - Fixed polyfills reading the string key `'@@iterator'` of iterables in engines with native `Symbol`
   - Added missed detection of native `Array.from` and `%TypedArray%.from` accepting primitive iterator results after warmup in Safari 14
   - Fixed `Array.fromAsync` polyfill constructing the result before opening the iterator, handling array-like inputs through an iterator instead of using their initial length, and skipping `await` for primitive mapper results
   - Fixed `Array.fromAsync` polyfill reading `then` of the result twice

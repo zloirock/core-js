@@ -26,6 +26,10 @@ QUnit.test('Iterator.from', assert => {
   const heir = create(Iterator.prototype);
   assert.same(from(heir), heir, 'returns heirs of `Iterator.prototype` as is');
 
+  if (!Symbol.sham) {
+    assert.arrayEqual(from(createIterator([1], { '@@iterator': 42 })).toArray(), [1], 'ignores the string `@@iterator` key');
+  }
+
   assert.throws(() => from(undefined), TypeError);
   assert.throws(() => from(null), TypeError);
   assert.throws(() => from(1), TypeError, 'non-string primitive');
