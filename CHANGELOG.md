@@ -153,7 +153,7 @@
   - `ArrayBuffer.prototype.slice` polyfill passes calls with an explicit end to the native method too where it exists, instead of copying byte by byte, which makes it faster by orders of magnitude on large buffers
   - Fixed falsely detected `ArrayBuffer` transfer support in [Deno 1.13](https://github.com/denoland/deno/pull/11840), preventing installation of unusable transfer methods and loss of `MessagePort`s in failed mixed transfers
   - Fixed `ArrayBuffer.prototype.{ transfer, transferToFixedLength }` polyfills losing the source on allocation failure, using species, ignoring changes during length coercion, and accepting non-detachable buffers. `transfer` preserves `maxByteLength` for resizable buffers
-  - Fixed native `ArrayBuffer.prototype.{ transfer, transferToFixedLength }` crashing on allocation failure in [NodeJS 21 and 22.0-22.3](https://github.com/nodejs/node/pull/52910)
+  - Fixed native `ArrayBuffer.prototype.{ transfer, transferToFixedLength }` crashing on allocation failure in [NodeJS 21 and 22.0-22.3](https://github.com/nodejs/node/pull/52910) and Deno 1.33-1.43
   - Corrected the arity of the `DataView` constructor polyfill from 3 to 1
   - Fixed argument conversion order in the `DataView.prototype.{ setInt8, setUint8 }` workaround for iOS Safari 7.x and NodeJS 0.11.4
   - Added missed detection of native `DataView` constructor accepting a negative `byteLength` and rejecting a non-integer `byteOffset` in V8 ~ Chrome 50-53
@@ -332,7 +332,7 @@
   - Buffers, `DataView` and typed arrays
     - `ArrayBuffer` marked as properly supported from Chrome 51, Edge 15, FF51 and NodeJS 6.5 instead of Chrome 28, Edge 14, FF44 and NodeJS 0.11.1 because of missing `ArrayBuffer[@@species]` or `ArrayBuffer.prototype[@@toStringTag]`, and no longer marked as supported in Hermes / React Native and Rhino because of missing `ArrayBuffer[@@species]`
     - `ArrayBuffer.prototype.slice` marked as properly supported from Chrome 52 and Safari 14.1 instead of Chrome 31 and Safari 12.1 because of the detached buffers bug above
-    - `ArrayBuffer.prototype.{ transfer, transferToFixedLength }` marked as properly supported from NodeJS 22.4 because of the allocation failure crash (see above)
+    - `ArrayBuffer.prototype.{ transfer, transferToFixedLength }` marked as properly supported from NodeJS 22.4 and Deno 1.44 because of the allocation failure crash (see above)
     - `DataView` marked as properly supported from Chrome 54 and NodeJS 7.0 instead of Chrome 26 and NodeJS 0.11.0 because of the arguments conversion bug above, and from Edge 15, FF51, Rhino 1.9.0 and Safari 10.0 instead of Edge 12, FF15, Rhino 1.7.13 and Safari 7.1 and no longer marked as supported in IE because of missing `DataView.prototype[@@toStringTag]`
     - `%TypedArray%.prototype.fill` marked as properly supported from Chrome 59 because Chrome 58 converts the value once per element ([V8 fix](https://github.com/v8/v8/commit/2b1b32253bd4f0d6d97ae6c804d8e66eb1bfd07b))
     - `%TypedArray%.prototype.{ indexOf, lastIndexOf }` marked as properly supported from [Chrome 51](https://github.com/v8/v8/commit/8798ef2d1c254c2d1898a6dd56bf98ddfd60cce5), [Firefox 47](https://bugzilla.mozilla.org/show_bug.cgi?id=1242043) and NodeJS 6.5

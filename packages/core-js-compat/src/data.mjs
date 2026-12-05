@@ -675,6 +675,7 @@ export const data = {
   'es.array-buffer.transfer': {
     bun: '1.0.19',
     chrome: '114',
+    deno: '1.44',
     firefox: '122',
     ladybird: '2026.47.7',
     node: '22.4', // https://github.com/nodejs/node/pull/52910
@@ -684,6 +685,7 @@ export const data = {
   'es.array-buffer.transfer-to-fixed-length': {
     bun: '1.0.19',
     chrome: '114',
+    deno: '1.44',
     firefox: '122',
     ladybird: '2026.47.7',
     node: '22.4', // https://github.com/nodejs/node/pull/52910
