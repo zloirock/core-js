@@ -18,4 +18,8 @@ QUnit.test('Iterator#@@dispose', assert => {
   };
   assert.same(iterator2[Symbol.dispose](), undefined);
   assert.true(called);
+
+  const iterator3 = create(Iterator.prototype);
+  iterator3.return = 1;
+  assert.throws(() => iterator3[Symbol.dispose](), TypeError, 'non-callable `return`');
 });

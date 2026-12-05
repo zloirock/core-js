@@ -4,6 +4,7 @@ import { createIterable, createIterator } from '../helpers/helpers.js';
 import Iterator from 'core-js-pure/es/iterator';
 import Symbol from 'core-js-pure/es/symbol';
 import assign from 'core-js-pure/es/object/assign';
+import create from 'core-js-pure/es/object/create';
 import defineProperty from 'core-js-pure/es/object/define-property';
 import getOwnPropertyDescriptor from 'core-js-pure/es/object/get-own-property-descriptor';
 
@@ -25,10 +26,15 @@ QUnit.test('Iterator.from', assert => {
 
   assert.arrayEqual(Iterator.from(createIterable([1, 2, 3])).toArray(), [1, 2, 3], 'just a proxy');
 
+  const heir = create(Iterator.prototype);
+  assert.same(from(heir), heir, 'returns heirs of `Iterator.prototype` as is');
+
   assert.throws(() => from(undefined), TypeError);
   assert.throws(() => from(null), TypeError);
+  assert.throws(() => from(1), TypeError, 'non-string primitive');
+  assert.throws(() => from({ [Symbol.iterator]: () => 1 }), TypeError, 'non-object iterator');
   assert.throws(() => from({}).next(), TypeError);
-  assert.throws(() => from(assign(new Iterator(), { next: 42 })).next(), TypeError);
+  assert.throws(() => from(assign(create(Iterator.prototype), { next: 42 })).next(), TypeError);
 
   // Should not throw when an underlying iterator's `return` method is null
   // https://bugs.webkit.org/show_bug.cgi?id=288714

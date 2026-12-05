@@ -1,7 +1,7 @@
 import { DESCRIPTORS, GLOBAL } from '../helpers/constants.js';
 import { createIterable, createIterator } from '../helpers/helpers.js';
 
-const { assign } = Object;
+const { assign, create } = Object;
 
 const FIREFOX_VERSION = +(/Firefox\/(\d+)/.exec(GLOBAL.navigator?.userAgent)?.[1] || 0);
 // Firefox 45- passes a wrapper as `this` to accessors of the prototypes of primitives; fixed in Firefox 46.
@@ -23,10 +23,15 @@ QUnit.test('Iterator.from', assert => {
 
   assert.arrayEqual(Iterator.from(createIterable([1, 2, 3])).toArray(), [1, 2, 3], 'just a proxy');
 
+  const heir = create(Iterator.prototype);
+  assert.same(from(heir), heir, 'returns heirs of `Iterator.prototype` as is');
+
   assert.throws(() => from(undefined), TypeError);
   assert.throws(() => from(null), TypeError);
+  assert.throws(() => from(1), TypeError, 'non-string primitive');
+  assert.throws(() => from({ [Symbol.iterator]: () => 1 }), TypeError, 'non-object iterator');
   assert.throws(() => from({}).next(), TypeError);
-  assert.throws(() => from(assign(new Iterator(), { next: 42 })).next(), TypeError);
+  assert.throws(() => from(assign(create(Iterator.prototype), { next: 42 })).next(), TypeError);
 
   // Should not throw when an underlying iterator's `return` method is null
   // https://bugs.webkit.org/show_bug.cgi?id=288714

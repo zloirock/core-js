@@ -1,7 +1,9 @@
+import { DESCRIPTORS } from '../helpers/constants.js';
 import { createIterator, nativeSubclass } from '../helpers/helpers.js';
 
 import Symbol from 'core-js-pure/es/symbol';
 import Iterator from 'core-js-pure/es/iterator';
+import create from 'core-js-pure/es/object/create';
 import getPrototypeOf from 'core-js-pure/es/object/get-prototype-of';
 
 QUnit.test('Iterator', assert => {
@@ -31,4 +33,16 @@ QUnit.test('Iterator#@@toStringTag', assert => {
   const helper = Iterator.from(createIterator([])).drop(1);
   assert.same(helper[Symbol.toStringTag], 'Iterator Helper', 'tag of helpers');
   assert.nonWritable(getPrototypeOf(helper), Symbol.toStringTag);
+});
+
+if (DESCRIPTORS) QUnit.test('Iterator.prototype setters', assert => {
+  const { prototype } = Iterator;
+  for (const key of ['constructor', Symbol.toStringTag]) {
+    const value = prototype[key];
+    const heir = create(prototype);
+    heir[key] = 1;
+    assert.same(heir[key], 1, 'creates an own property of an heir');
+    assert.throws(() => { prototype[key] = 1; }, TypeError, 'throws on `Iterator.prototype`');
+    assert.same(prototype[key], value, 'does not change `Iterator.prototype`');
+  }
 });
