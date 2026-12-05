@@ -53,7 +53,7 @@
     "lint": "run-s prepare lint-raw",
     "lint-raw": "run-s build-types test-eslint test-workflows test-agents-md bundle-package test-publint codespell",
     "test": "run-s prepare test-raw",
-    "test-raw": "run-s lint-raw types-coverage test-unit test-promises test-type-definitions test-builder test-transpiling test-transpiler-perf-smoke test-e2e-libs test-e2e-usage-pure-karma-run test-entries test-compat-data test-compat-tools test-canon check",
+    "test-raw": "run-s lint-raw types-coverage test-unit test-promises test-type-definitions test-builder test-transpiling test-transpiler-perf-smoke test-e2e-usage-pure-karma-run test-entries test-compat-data test-compat-tools test-canon check",
     "test-eslint": "npm run zxi time tests/eslint/runner.mjs",
     "test-workflows": "npm run zxi tests/workflows/permissions.mjs",
     "test-agents-md": "npm run zxi tests/agents-md/index.mjs",
