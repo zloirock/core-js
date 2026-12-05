@@ -69,6 +69,7 @@
     "test-entries": "npm run zxi tests/entries/index.mjs",
     "test-babel-plugin": "npm run zxi time cd tests/babel-plugin/index.mjs",
     "test-babel-plugin-unit": "npm run zxi time cd tests/babel-plugin/unit.mjs",
+    "test-babel-plugin-unit-os": "npm run zxi time cd tests/babel-plugin/unit-os.mjs",
     "test-babel-plugin-unit-v7": "npm run zxi time cd tests/babel-plugin-v7/unit.mjs",
     "test-babel-plugin-v7": "npm run zxi time cd tests/babel-plugin-v7/runner.mjs",
     "test-polyfill-provider": "npm run zxi time cd tests/polyfill-provider/index.mjs",
