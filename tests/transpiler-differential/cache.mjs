@@ -834,6 +834,13 @@ runInContext(buildStripScript([]), lazyRealm);
 check('every strip consumer warms lazy host accessors before removing their primitives', runInContext('lazyFeature', lazyRealm), 7);
 check('stripping does not open localStorage', lazyRealm.storageReads, 0);
 check('stripping leaves localStorage available on demand', runInContext('typeof Object.getOwnPropertyDescriptor(this, "localStorage").get', lazyRealm), 'function');
+const coldRealm = createContext({ featureReads: 0 });
+runInContext(`Object.defineProperty(this, 'lazyFeature', { configurable: true, get() {
+  return ++featureReads;
+} });`, coldRealm);
+runInContext(buildStripScript([], [], {}, false, false), coldRealm);
+check('a strip asked to leave the host globals alone reads none of them', coldRealm.featureReads, 0);
+check('such a strip still removes and audits', runInContext('"at" in Array.prototype', coldRealm), false);
 
 const iteratorRealm = createContext({});
 runInContext(`if (!Symbol.dispose) Object.defineProperty(Symbol, 'dispose', { value: Symbol('dispose') });

@@ -2,7 +2,7 @@
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createChecker } from '../polyfill-provider/harness.mjs';
-import { createSharedRealm, runInWorker } from './realm-runner.mjs';
+import { createSharedRealm, lazyHostModules, runInWorker } from './realm-runner.mjs';
 import { serialize } from './serialize.mjs';
 import { restoreProperty } from '../helpers/restore-property.cjs';
 import { accountSnippet, emptyCoverage } from './coverage.mjs';
@@ -169,6 +169,19 @@ try {
   check('export observation survives replaced array methods', await runInWorker(late, { strip: false, observeExports: true }), 'OK|7|[]|exports=["a","z"]');
   await writeFile(late, 'await new Promise(() => { setInterval(() => {}, 1000); });');
   check('worker times out before a result', await runInWorker(late, { strip: false, timeout: 250 }), 'WORKER-CRASH|timed out before result');
+  // a host that does not list its modules has no lazy attempt to check
+  const lazyHost = await lazyHostModules();
+  if (lazyHost) {
+    await writeFile(late, `import process from 'node:process';
+      let unloaded = 0;
+      for (const name of ${ JSON.stringify(lazyHost) }) if (process.moduleLoadList.indexOf(name) === -1) unloaded++;
+      export const r = unloaded > 0, effects = [];`);
+    check('a stripped worker leaves the lazy host globals unloaded', await runInWorker(late), 'OK|true|[]');
+    await writeFile(late, 'export const r = typeof FormData, effects = [];');
+    check('a module that reaches a lazy host global is evaluated with them loaded', await runInWorker(late), 'OK|"function"|[]');
+    await writeFile(late, 'let r; try { r = typeof FormData; } catch { r = "broken"; } export { r }; export const effects = [];');
+    check('a caught failure of a lazy host global is not an observation', await runInWorker(late), 'OK|"function"|[]');
+  }
   for (const strip of [false, true]) {
     const realm = createSharedRealm(strip);
     try {

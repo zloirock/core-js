@@ -135,8 +135,10 @@ export const ITERATOR_PROTO_HELPERS = [
 // realm, the e2e/unit stripped-realm runner evaluates it inside a vm context. self-contained
 // ES5 source (lists embedded as JSON) so a realm boundary never has to import anything; ends
 // with a CANARY - a consumer realm where the strip silently failed to apply must die loudly,
-// not run a vacuous full-env pass under a stripped-realm label
-export function buildStripScript(globalNames, iteratorProtoHelpers = [], extraStatics = {}, assertOnly = false) {
+// not run a vacuous full-env pass under a stripped-realm label.
+// `warmHost: false` leaves the lazy host globals unloaded: a consumer that passes it has to
+// notice a module that reaches one afterwards, their loaders need the natives removed here
+export function buildStripScript(globalNames, iteratorProtoHelpers = [], extraStatics = {}, assertOnly = false, warmHost = true) {
   const statics = { ...STRIP_STATIC };
   for (const [name, keys] of Object.entries(extraStatics)) statics[name] = [...statics[name] ?? [], ...keys];
   return `
@@ -146,7 +148,7 @@ export function buildStripScript(globalNames, iteratorProtoHelpers = [], extraSt
   var ITER_HELPERS = ${ JSON.stringify(iteratorProtoHelpers) };
   var ITER_PROTO = Object.getPrototypeOf(Object.getPrototypeOf([].values()));
   var GLOBAL = Function('return this')();
-  ${ assertOnly ? '' : `
+  ${ assertOnly || !warmHost ? '' : `
   // Materialize lazy host globals while their loaders still have the native primitives.
   Object.getOwnPropertyNames(GLOBAL).forEach(function (name) {
     // Storage is not used by the oracle; reading it without a backing file warns in Node.
@@ -155,7 +157,8 @@ export function buildStripScript(globalNames, iteratorProtoHelpers = [], extraSt
     if (descriptor && descriptor.get) {
       try { descriptor.get.call(GLOBAL); } catch (e) { /* host getter may throw */ }
     }
-  });
+  });` }
+  ${ assertOnly ? '' : `
   ITER_HELPERS.forEach(function (name) {
     var key = name === 'Symbol.dispose' ? Symbol.dispose : name;
     if (key !== undefined) { try { delete ITER_PROTO[key]; } catch (e) { /* skip */ } }
