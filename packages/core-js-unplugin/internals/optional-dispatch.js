@@ -65,6 +65,7 @@ import {
   memberFromKeyName,
 } from '@core-js/polyfill-provider/render';
 import {
+  carryTrailingComments,
   receiverCarriesOptional,
   stampReplacementSpan,
   withSideEffects,
@@ -87,10 +88,17 @@ import {
 // Keep both optional-call sites when a continuing claim clones the inner dispatch.
 function mapOptionalCall(result, source) {
   const call = unwrapRuntimeExpr(result);
-  const member = call?.callee;
-  if (member?.optional && member.property?.name === 'call' && Number.isInteger(source.callee?.end)) {
-    member.optionalSuffixAfter = source.callee.end;
+  if (call?.type !== 'CallExpression' || call === source) return;
+  if (!call.arguments.length && !source.typeArguments) {
+    const gap = source.sourceCallComments;
+    const empty = source.emptyArgumentComments;
+    if (gap || empty) call.emptyArgumentComments = [gap?.[0] ?? empty[0], empty?.[1] ?? gap[1]];
+    return;
   }
+  const member = call.callee.property?.name === 'call' && call.callee;
+  carryTrailingComments(call, source.emptyArgumentComments);
+  if (member?.optional && Number.isInteger(source.callee?.end)) member.optionalSuffixAfter = source.callee.end;
+  carryTrailingComments(source.typeArguments && member ? member.object : call, source.sourceCallComments);
 }
 
 export default function createOptionalDispatchChannel(ctx) {
@@ -160,6 +168,7 @@ export default function createOptionalDispatchChannel(ctx) {
   // Bind the shared optional call product to source spans, receiver types and live claims.
   // Generated calls keep the source return type for a continuing claim above them.
   function renderOptionalCallSplit({ node, callee, decision, metaPath, helper = null, guard = null, checks = [] }) {
+    if (helper) carryTrailingComments(guard?.checks?.[0] ?? decision.firstReceiver ?? callee.object, callee.sourceMemberComments);
     const recvType = !callee.optional && decision.capture
       && nodeTypeRefinement(unwrapRuntimeExpr(callee.object), metaPath.scope, resolveNodeType);
     const product = renderOptionalMethodCall(decision, {
@@ -176,7 +185,6 @@ export default function createOptionalDispatchChannel(ctx) {
       },
       recordLookup: lookup => stampReplacementSpan(lookup, callee),
     });
-    mapOptionalCall(product.receiver, node);
     return {
       hopKind: 'call',
       disjuncts: product.disjuncts,
@@ -442,18 +450,20 @@ export default function createOptionalDispatchChannel(ctx) {
       return { ...wrapped, receiver: { ...cloneNode(node), expression: wrapped.receiver } };
     }
     if (node.type === 'CallExpression') {
-      if (node.optional) return splitOptionalCallReceiver(node, metaPath);
+      if (node.optional) {
+        const split = splitOptionalCallReceiver(node, metaPath);
+        if (split && split !== STAGED_SPLIT) mapOptionalCall(split.receiver, node);
+        return split;
+      }
       const inner = splitOptionalReceiverInner(node.callee, metaPath);
       if (!inner || inner === STAGED_SPLIT) return inner;
       let callee = inner.receiver;
       if (inner.provenKey) {
         callee = memberFromKeyName(inner.provenBase(), inner.provenKey);
       }
-      return {
-        hopKind: inner.hopKind,
-        disjuncts: inner.disjuncts,
-        receiver: callExpression(callee, node.arguments.map(argument => cloneNode(argument))),
-      };
+      const receiver = callExpression(callee, node.arguments.map(argument => cloneNode(argument)));
+      carryTrailingComments(receiver, node.emptyArgumentComments);
+      return { hopKind: inner.hopKind, disjuncts: inner.disjuncts, receiver };
     }
     if (node.type === 'MemberExpression') {
       if (node.optional) {
@@ -506,16 +516,18 @@ export default function createOptionalDispatchChannel(ctx) {
     isCall,
     guardDisjuncts,
     sourceReceiver = effObject,
+    memberComments = null,
     sideEffects = [],
     receiverEffectCount = 0,
     args = [],
     optional = false,
     callPath = null,
   }) {
-    // source parens are printer trivia - the reusability question and the re-spelled
-    // receiver both read through them (`(arr).at(0)` -> `_at(arr).call(arr, 0)`); TS
-    // casts stay (the `satisfies` memo canon)
-    while (effObject?.type === 'ParenthesizedExpression') effObject = effObject.expression;
+    // A sequence's parentheses own any annotation on its first call. The printer can
+    // discard them after resolving comments; other receivers can be peeled here.
+    while (effObject?.type === 'ParenthesizedExpression' && effObject.expression.type !== 'SequenceExpression') {
+      effObject = effObject.expression;
+    }
     const receiverCtx = {
       scope: metaPath.scope,
       path: metaPath,
@@ -524,6 +536,7 @@ export default function createOptionalDispatchChannel(ctx) {
       resolvePure: meta => resolvePure(meta, metaPath),
     };
     effObject = prepareStaticReceiver(effObject, receiverCtx, { injectImport: injectPureImport, embed: cloneNode });
+    if (isCall) carryTrailingComments(effObject, memberComments);
     if (!memberOptional && isCall) return {
       callDecision: planMethodCall({
         receiver: effObject,
@@ -595,6 +608,7 @@ export default function createOptionalDispatchChannel(ctx) {
     entry,
     hintName,
     key = null,
+    prototypeWriter,
     sideEffects = [],
     receiverEffectCount = 0,
     object = metaPath.node.object,
@@ -605,7 +619,7 @@ export default function createOptionalDispatchChannel(ctx) {
     const memberNode = metaPath.node;
     if (isDeleteOperand(metaPath)) return false;
     function methodLookup() {
-      return renderInstanceLookup(entry, hintName, metaPath, adapter, injectPureImport, key);
+      return renderInstanceLookup(entry, hintName, metaPath, adapter, injectPureImport, key, null, prototypeWriter);
     }
     // the caller past transparent wrappers; `calleeIsMember` holds when the call's callee
     // unwraps to exactly this member (the paren-lookup class included)
@@ -679,6 +693,9 @@ export default function createOptionalDispatchChannel(ctx) {
         effObject = rewrapNonNull(split.receiver);
       }
     }
+    // A surviving key effect keeps its own comments. A fully consumed key travels with
+    // the first receiver read, or with the helper when it consumes the entire call.
+    const memberComments = isCall && sideEffects.length === receiverEffectCount && memberNode.sourceMemberComments;
     const spelling = resolveDispatchSpelling({
       metaPath,
       effObject,
@@ -686,6 +703,7 @@ export default function createOptionalDispatchChannel(ctx) {
       isCall: methodCall,
       guardDisjuncts,
       sourceReceiver: object,
+      memberComments,
       sideEffects,
       receiverEffectCount,
       args: isCall ? parent.arguments : [],
@@ -744,7 +762,9 @@ export default function createOptionalDispatchChannel(ctx) {
         mintRef: () => injector.generateDeclaredRef(metaPath),
         embed: (node, role) => role === 'effect' ? node : cloneStamped(node, typeStampCtx),
       }) : { receiver: cloneStamped(lookupArg, typeStampCtx) };
-      built = renderMethodLookup(methodLookup(), product.receiver, product.effects?.map(cloneNode), sealedLookup ? test : null);
+      const helper = methodLookup();
+      carryTrailingComments(helper, memberComments);
+      built = renderMethodLookup(helper, product.receiver, product.effects?.map(cloneNode), sealedLookup ? test : null);
     }
     // the ORIGINAL node's resolved type travels to the replacement: a member ABOVE reads off
     // it, and untyped there the next claim resolves generic (`.name` off an array value
@@ -773,7 +793,8 @@ export default function createOptionalDispatchChannel(ctx) {
     if (meta.inheritedFallbackOwner) {
       const { result } = resolvePureOrGlobalFallback(meta, metaPath);
       if (!result) return;
-      const id = identifier(injectPureImport(result.entry, result.hintName));
+      const { entry, hintName } = meta.selectedWriter?.constructorPure ?? result;
+      const id = identifier(injectPureImport(entry, hintName));
       const keyEffect = meta.inheritedKeyEffect && metaPath.node.property;
       if (keyEffect) metaPath.node.property = literal(meta.key);
       const selection = renderInheritedFallbackReceiver(

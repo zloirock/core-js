@@ -5,24 +5,29 @@
 // buffered child output. children run through the zx CLI so the runner scripts keep their
 // zx globals without a zxi round-trip (deps are already installed by the parent's zxi)
 import { fork } from 'node:child_process';
+import { json } from 'node:stream/consumers';
 import { createRequire } from 'node:module';
 import { loadBabelOptions } from './fixture-options.mjs';
 
-// `.*` (greedy to the line's last `@@`), never `[^@]*`: the counters carry per-reason keys, and one
-// of them - `skip:no @core-js plugin in options` - holds the delimiter's own character. The marker
-// then matched nothing at all and the shard's entire verdict set was reported as "produced no
-// result", naming neither the fixture nor the reason. The payload is one line, so `.` cannot leave it
-const MARKER = /(?:^|\n)@@FIXTURE-SHARD@@(?<json>.*)@@\r?\n?$/u;
+// The last line can contain @ in counter names and Unicode line separators in JSON strings.
+const MARKER = /(?:^|\n)@@FIXTURE-SHARD@@(?<json>[^\n\r]*)@@\r?\n?$/u;
 
 export const { FIXTURE_SHARD } = process.env;
 
-// deterministic slice of this shard's fixtures; the list must arrive identically sorted in
-// every process (the runners sort their directory walks)
-export function shardSlice(list) {
-  const found = /^(?<index>\d+)\/(?<total>\d+)$/u.exec(FIXTURE_SHARD);
+// The coordinator partitions one sorted, validated list. A standalone shard can reconstruct its slice.
+function shardSlice(list, spec = FIXTURE_SHARD) {
+  const found = /^(?<index>\d+)\/(?<total>\d+)$/u.exec(spec);
+  if (!found) throw new Error(`invalid fixture shard ${ spec }`);
   const index = Number(found.groups.index);
   const total = Number(found.groups.total);
+  if (!Number.isSafeInteger(total) || !Number.isSafeInteger(index) || index >= total) throw new Error(`invalid fixture shard ${ spec }`);
   return list.filter((_, i) => i % total === index);
+}
+
+export async function runnerFixtures(directory) {
+  if (FIXTURE_SHARD && process.env.FIXTURE_SHARD_INPUT === 'stdin') return json(process.stdin);
+  const fixtures = await collectFixtures(directory);
+  return FIXTURE_SHARD ? shardSlice(fixtures) : fixtures;
 }
 
 // the child's final line: counters for the parent, machine-parseable and colorless
@@ -51,7 +56,7 @@ async function linkedDirectory(directory, ancestors) {
 }
 
 // Collect sorted fixture directories for both plugin runners and shared invariants;
-// shard slices must be identical across processes. Validate source size and plugin
+// deterministic order fixes the shard slices. Validate source size and plugin
 // configuration before either skipping or regeneration can hide an invalid fixture.
 export async function visitFixtures(directory, visit, insideFixture = false, ancestors = []) {
   const entries = await fs.readdir(directory, { withFileTypes: true });
@@ -117,14 +122,20 @@ export function defaultShardCount(fixtureCount) {
 // that dies without reporting fails the run loudly instead of vanishing from the totals.
 // runner parameters travel via `extraEnv`, not CLI args - the zx CLI keeps the script name
 // in `argv._`, so positional args would land off-by-one against the zxi-invoked parent
-export async function runShards({ script, shards, extraEnv = {} }) {
+export async function runShards({ script, shards, fixtures, extraEnv = {} }) {
   const cli = zxCliPath();
   const runs = Array.from({ length: shards }, (_, index) => new Promise((resolve, reject) => {
+    const spec = `${ index }/${ shards }`;
     const child = fork(cli, [script], {
       execArgv: [],
-      env: { ...process.env, ...extraEnv, FIXTURE_SHARD: `${ index }/${ shards }`, FORCE_COLOR: '1' },
-      stdio: ['ignore', 'pipe', 'inherit', 'ipc'],
+      env: { ...process.env, ...extraEnv, FIXTURE_SHARD: spec, FIXTURE_SHARD_INPUT: fixtures ? 'stdin' : '', FORCE_COLOR: '1' },
+      stdio: [fixtures ? 'pipe' : 'ignore', 'pipe', 'inherit', 'ipc'],
     });
+    let inputError;
+    if (fixtures) {
+      child.stdin.on('error', error => { inputError = error; });
+      child.stdin.end(JSON.stringify(shardSlice(fixtures, spec)));
+    }
     let buf = '';
     child.stdout.setEncoding('utf8').on('data', data => { buf += data; });
     child.on('error', reject);
@@ -137,6 +148,7 @@ export async function runShards({ script, shards, extraEnv = {} }) {
         return reject(new Error(`fixture shard ${ index }/${ shards } ${ found ? 'exited abnormally' : 'produced no result' } `
           + `(code ${ code }, signal ${ signal })\n${ output }`));
       }
+      if (inputError) return reject(inputError);
       try {
         const counts = JSON.parse(found.groups.json);
         if (!counts || !Object.hasOwn(counts, 'passed') || Object.values(counts).some(value => !Number.isSafeInteger(value) || value < 0)) {

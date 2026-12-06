@@ -12,6 +12,7 @@ import {
   reassignmentDominatesUsage,
   reassignmentValueEnumeration,
   receiverSlotRead,
+  readRunsBeforeWrites,
   runsWithoutOwnVarSlot,
   synthHoistedBinding,
   walkAstChildren,
@@ -966,6 +967,15 @@ x.at(0);`);
       [false, false, false],
     );
     check(`${ parser.name }/synthesized reads/no walk of the program`, walks, 0);
+    // A rewritten receiver belongs to this frame through its live path. Finding it must
+    // not walk every unrelated statement again when a transform attaches the next one.
+    readRunsBeforeWrites({ readNode: top.node, anchorPath: top, writes: [write] });
+    walks = 0;
+    const member = top.parentPath;
+    member.node.object = { ...member.node.object };
+    const read = member.get('object');
+    check(`${ parser.name }/rewritten receiver/earlier write still precedes read`, readRunsBeforeWrites({ readNode: read.node, anchorPath: read, writes: [write] }), false);
+    check(`${ parser.name }/rewritten receiver/no walk of the program`, walks, 0);
     delete program.node.indexWalkProbe;
   }
 }

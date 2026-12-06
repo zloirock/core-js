@@ -76,6 +76,40 @@ QUnit.test('binding reads: a returned key uses its own scope', assert => {
   assert.deepEqual(read(), ['a', 'b']);
 });
 
+QUnit.test('an unwritten local selects the numeric or string property in an addition', assert => {
+  // eslint-disable-next-line no-unassigned-vars -- Addition observes the uninitialized local's undefined value.
+  let key;
+  const owners = { NaN: Map, undefined2: Object };
+  assert.deepEqual(owners[key + 2].groupBy([7], Boolean).get(true), [7]);
+  // eslint-disable-next-line prefer-template -- Exercise the string operand of the same addition.
+  assert.deepEqual(owners[key + '2'].groupBy([8], Boolean).true, [8]);
+});
+
+QUnit.test('a key supplied by iteration selects either stored constructor', assert => {
+  const owners = { 3: Map, 12: Object };
+  const seen = [];
+  for (const key of [1, '1']) {
+    const groups = owners[key + 2].groupBy([5], Boolean);
+    seen.push(typeof groups.get === 'function' ? ['map', groups.get(true)[0]] : ['object', groups.true[0]]);
+  }
+  assert.deepEqual(seen, [['map', 5], ['object', 5]]);
+});
+
+QUnit.test('a slot after a spread reads the static of its actual constructor', assert => {
+  function group(short) {
+    const tail = [Object, Object];
+    if (short) tail.pop();
+    const [, Owner] = [...tail, Map];
+    const { groupBy } = Owner;
+    const slot = {};
+    // eslint-disable-next-line unicorn/no-unreadable-array-destructuring -- exercise a member assignment after a spread
+    [, slot.C] = [...tail, Map];
+    return [Owner.groupBy([7], Boolean), groupBy([7], Boolean), slot.C.groupBy([7], Boolean)];
+  }
+  for (const groups of group(false)) assert.deepEqual(groups.true, [7]);
+  for (const groups of group(true)) assert.deepEqual(groups.get(true), [7]);
+});
+
 QUnit.test('binding reads: an own apply can skip the container write', assert => {
   function read(override) {
     function fill(target) { target.C = Map; }

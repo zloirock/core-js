@@ -169,7 +169,7 @@ for (const [label, expression, before = '', needsGuard = null, optionalIterator 
             const receiver = value === 'null receiver' ? null : { get at() {
               events.push('lookup');
               return value === 'callable' ? function (received) {
-                events.push(['body', this === receiver, received]);
+                events.push(['body', this === receiver, arguments.length, typeof received === 'function' ? ['function', received === argument] : received]);
                 return 42;
               } : value;
             } };

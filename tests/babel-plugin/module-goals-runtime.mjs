@@ -287,6 +287,7 @@ try {
   for (const block of [false, true]) {
     const input = block ? `{ ${ pattern } }` : pattern;
     const opts = { ...options, importStyle: 'require' };
+    const single = createUnplugin(opts).transform(input, '/pattern.js').code;
     const plugin = createUnplugin(opts);
     const pre = plugin.transform(input, '/pattern.js', 'pre').code;
     const outputs = {
@@ -298,7 +299,7 @@ try {
         sourceType: 'script',
         plugins: [[babelPlugin, opts]],
       })).code,
-      unplugin: pre,
+      unplugin: single,
       post: plugin.transform(pre, '/pattern.js', 'post')?.code ?? pre,
     };
     const readings = block ? ['undefined', 'undefined', 'undefined'] : ['ReferenceError', 'ReferenceError', 'function'];

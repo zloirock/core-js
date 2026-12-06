@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { TraceMap, encodedMappings, originalPositionFor } from '@jridgewell/trace-mapping';
 import { parseSync } from 'oxc-parser';
+import { transform as lowerJsx } from '@swc/core';
 import createPlugin from '../../packages/core-js-unplugin/internals/plugin.js';
 import babelPlugin from '../../packages/core-js-babel-plugin/index.js';
 import { createChecker } from '../polyfill-provider/harness.mjs';
@@ -73,6 +74,20 @@ try {
     });
     const lowered = await transform('view.tsx', result.code, { jsx: { runtime: 'classic' } });
     check(`${ version }/AST without source retains both pragmas`, lowered.code.includes('React'), false);
+  }
+  const licensed = '/*! my-lib | MIT */\nexport function read(Shim) { const result = Promise.withResolvers(); globalThis.Promise = Shim; return result; }';
+  const captured = "import { h } from 'preact';\n/** @jsx h */\nexport function Card(Shim) { const { withResolvers } = Promise; "
+    + 'globalThis.Promise = Shim; return <b onClick={withResolvers} />; }';
+  for (const [host, compile] of hosts) {
+    const licenseOutput = compile(licensed, 'usage-pure').code;
+    check(`${ host }/captured slot retains license`, licenseOutput.match(/my-lib \| MIT/gu)?.length, 1);
+    const { code } = compile(captured, 'usage-pure');
+    const lowered = await lowerJsx(code, { jsc: {
+      parser: { syntax: 'ecmascript', jsx: true },
+      target: 'es2022',
+      transform: { react: { runtime: 'classic' } },
+    } });
+    checkTruthy(`${ host }/captured slot retains JSX factory`, /\bh\("b",/u.test(lowered.code));
   }
   for (const [host, compile] of hosts) for (const method of methods) {
     for (const hashbang of ['', '#!/usr/bin/env node\n']) {

@@ -1,5 +1,5 @@
 // A parser leg that makes no assertion must not count as a passing scenario.
-import { createChecker, registeredSuiteImports } from './harness.mjs';
+import { createChecker, parseProgram, registeredSuiteImports } from './harness.mjs';
 
 const { check, checkDeep, throwsWith, finish } = createChecker('harness-contracts');
 const imports = registeredSuiteImports(`
@@ -9,6 +9,10 @@ const imports = registeredSuiteImports(`
   await import('./gate.mjs');
 `);
 checkDeep('only the static suite and the awaited gate run', [...imports], ['./first.mjs', './gate.mjs']);
+throwsWith('malformed output cannot look like an empty prologue', () => parseProgram('broken.js', 'const = ;'), 'broken.js:');
+const typedScript = parseProgram('test.tsx', 'var n: number = 1; var view = <section />;', { sourceType: 'script' });
+check('typed JSX script retains both statements', typedScript.body.length, 2);
+check('typed JSX keeps its script goal', typedScript.sourceType, 'script');
 const originalEcho = globalThis.echo;
 const lines = [];
 globalThis.echo = (...parts) => lines.push(parts);

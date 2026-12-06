@@ -94,10 +94,11 @@ export const r = (() => { try { ${ body } } catch (error) { return error.name; }
       parserOpts: { plugins: typed ? ['typescript'] : [] },
       plugins: [[babelPlugin, OPTIONS]],
     });
+    const single = createUnplugin(OPTIONS).transform(source, filename)?.code ?? source;
     const plugin = createUnplugin(OPTIONS);
     const pre = plugin.transform(source, filename, 'pre')?.code ?? source;
     const post = plugin.transform(pre, filename, 'post')?.code ?? pre;
-    const outputs = [['native', source], ['babel', babel.code], ['unplugin', pre], ['pre+post', post]];
+    const outputs = [['native', source], ['babel', babel.code], ['unplugin', single], ['pre+post', post]];
     for (const [host, output] of outputs) {
       if (repeatsDefaultPass(host)) continue;
       for (const lowered of host === 'native' ? [true] : [false, true]) {

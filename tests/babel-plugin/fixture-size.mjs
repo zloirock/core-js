@@ -87,6 +87,12 @@ try {
   match(failureRun.stdout, /"failed":1/u);
 
   const script = path.join(directory, 'shard.mjs');
+  await fs.writeFile(script, `import { runnerFixtures, emitShardSummary } from '${ new URL('./fixture-shards.mjs', import.meta.url).href }';
+    const rows = await runnerFixtures('/missing-fixture-directory');
+    emitShardSummary({ passed: rows.length, [process.env.FIXTURE_SHARD + '=' + rows.join(',')]: 1 });`);
+  deepEqual(await runShards({ script, shards: 2, fixtures: ['a', 'b', 'c'] }), { passed: 3, '0/2=a,c': 1, '1/2=b': 1 });
+  await fs.writeFile(script, 'process.exitCode = 7; console.log("early child failure");');
+  await rejects(runShards({ script, shards: 1, fixtures: ['x'.repeat(2 ** 22)] }), /code 7.*early child failure/su);
   const marker = '@@FIXTURE-SHARD@@{"passed":1}@@';
   for (const [body, failure] of [
     [`console.log('${ marker }');`],

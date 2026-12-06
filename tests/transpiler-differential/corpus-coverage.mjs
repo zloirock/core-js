@@ -1,10 +1,9 @@
 // Missing rows and disabled oracles cannot fail their own runtime checks. Lock their registration
 // separately, using source-form expectations rather than the imports either emitter happens to add.
-import { generate } from './generate.mjs';
 import { createChecker } from '../polyfill-provider/harness.mjs';
 import { importSet } from './import-sources.mjs';
 
-function checkCorpusCoverage() {
+export function checkCorpusCoverage(corpus) {
   const { check, checkDeep, finish } = createChecker('differential-corpus-coverage');
   const first = '@core-js/pure/actual/global-this';
   const second = '@core-js/pure/actual/set';
@@ -26,7 +25,22 @@ function checkCorpusCoverage() {
   ]) checkDeep(`import collection/${ name }`, [...importSet(source)], expected);
   // Fixed source matrices: runtime parity alone cannot notice an omitted row or strip flag.
   const matrices = {
+    'mirror-host-forms': [112, 112],
+    'spread-shifted-slot': [8, 8],
+    'constructor-argument-write': [10, 10],
+    'optional-name-chain-root-call': [3, 0],
+    'symbol-iter-proxy-receiver': [7, 0],
+    'retained-receiver-reentry': [48, 48],
+    'decided-fallback-reads': [130, 120],
+    'write-position': [85, 67],
+    'optional-mixed': [4, 4],
+    'ts-wrapper': [9, 9],
     'destructure-grammar': [2122, 1093],
+    'sole-hop-instance-leaf': [6, 0],
+    'namespace-argument': [36, 32],
+    'missing-ctor-residual': [24, 24],
+    'se-split-native-ctor': [4, 3],
+    'segmented-pattern-defaults': [20, 20],
     'static-rest-host': [96, 74],
     'getter-realm-escape': [4, 4],
     'scoped-container-escape': [12, 12],
@@ -56,19 +70,91 @@ function checkCorpusCoverage() {
     ['sealed-key-claims', new Map()],
     ['array-property-order', new Map()],
     ['sole-chain-computed-targets', new Map()],
+    ['inner-default-host-fallback', new Map()],
+    ['realm-receiver', new Map()],
+    ['call-paired-slot', new Map()],
     ...Object.keys(matrices).map(name => [name, new Map()]),
   ]);
-  for (const { name, strip, isolated } of generate()) {
-    const slash = name.indexOf('/');
-    const prefix = name.slice(0, slash);
-    if (prefix === 'getter-realm-escape' || prefix === 'scoped-container-escape') {
+  const freshFamilies = new Set([
+    'constructor-alias-writes',
+    'ctor-held-in-container-slot',
+    'definition-time-receiver',
+    'getter-realm-escape',
+    'inline-return-escaped-carrier',
+    'inline-return-opaque-forwarder',
+    'inline-return-opaque-static',
+    'loop-alias-owner',
+    'patched-global-read-order',
+    'raw-static-reads-over-held-constructors',
+    'returned-container-write',
+    'scoped-container-escape',
+  ]);
+  const destructureEdges = corpus.filter(row => row.name.startsWith('destructure-edge: '));
+  check('destructure edge row count', destructureEdges.length, 251);
+  for (const { name, isolated } of destructureEdges) check(`${ name } starts with a fresh namespace`, isolated, true);
+  const repeatedReads = corpus.filter(({ name }) => name === 'patched-global-read-order/function-read-ahead'
+    || /^read-write-order\/(?:loop-|reentry-)/u.test(name));
+  check('registered repeated global reads', repeatedReads.length, 11);
+  for (const { name, strip, isolated, missing } of repeatedReads) {
+    const required = name.endsWith('/reentry-realm-member') ? ['Array.from', 'Map.groupBy'] : ['Promise'];
+    checkDeep(`${ name } executes in a fresh realm with the observed globals missing`, [strip, isolated, missing], [true, true, required]);
+  }
+  const iteratorInstalls = destructureEdges.filter(row => row.name.includes('Iterator.from ||='));
+  checkDeep('destructure edge strips the Iterator.from installation', iteratorInstalls.map(row => row.strip), [true]);
+  for (const { name, code, strip, isolated, missing } of corpus) {
+    const separator = name.search(/[/:]/u);
+    const prefix = name.slice(0, separator);
+    if (freshFamilies.has(prefix) || name.startsWith('call-paired-slot/handout-')
+      || name.startsWith('write-position/static-slot/') || name === 'write-position/enum/rest-excludes-selected-method'
+      || name.startsWith('settled-receivers/head-source/')
+      || prefix === 'loop-opaque-read' && /\/(?:alias|dynamic|pattern|static)$/u.test(name)) {
       check(`${ name } starts with a fresh namespace`, isolated, true);
     }
+    if (prefix === 'optional-name-chain-root-call' || prefix === 'symbol-iter-proxy-receiver') {
+      check(`${ name } observes the rigged realm aliases`, code.includes('export const r = withRiggedAliases('), true);
+    }
+    if (prefix === 'namespace-argument' && strip) checkDeep(`${ name } removes the observed static`, missing, ['Reflect.ownKeys']);
+    if (prefix === 'missing-ctor-residual') checkDeep(`${ name } removes the constructors`, missing, ['Set', 'Promise']);
     const family = families.get(prefix);
     if (!family) continue;
-    const cell = name.slice(slash + 1);
+    const cell = name.slice(separator + 1);
     check(`${ name } is unique`, family.has(cell), false);
     family.set(cell, strip);
+  }
+
+  for (const [family, host, cells] of [
+    ['inner-default-host-fallback', 'iife', ['flat-stmt-undefined', 'nested-only-stmt-undefined', 'class-field-absent']],
+    ['realm-receiver', 'typescript', ['bare', 'non-null', 'grouped']],
+    ['write-position', 'if', ['shadow-false', 'shadow-true']],
+    ['write-position', 'switch', ['shadow-false', 'shadow-true']],
+    ['write-position', 'conditional-helper', ['fill(box)', 'fill(...[box])', 'fill.apply(null, [box])', 'next-iteration']],
+    ['write-position', 'closure', ['class-initialization']],
+    ['write-position', 'enum', ['rest-excludes-selected-method']],
+    [
+      'write-position',
+      'static-slot',
+      [
+        'class-reassignment',
+        'alias-shadow',
+        'class-scope',
+        'written-slot',
+        'helper-slot',
+        'numeric-key',
+        'string-key',
+        'plus-enum',
+        'plus-enum-string',
+        'plus-enum-member',
+        'plus-undefined',
+        'numeric-and-string',
+        'hoisted-var',
+      ],
+    ],
+  ]) for (const cell of cells) {
+    check(`${ family }/${ host }/${ cell } runs stripped`, families.get(family).get(`${ host }/${ cell }`), true);
+  }
+
+  for (const slot of ['written-call-bound-slot', 'written-literal-slot']) {
+    check(`call-paired-slot/${ slot } runs stripped`, families.get('call-paired-slot').get(slot), true);
   }
 
   const hosts = [
@@ -159,5 +245,3 @@ function checkCorpusCoverage() {
   }
   finish();
 }
-
-checkCorpusCoverage();

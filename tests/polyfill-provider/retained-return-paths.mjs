@@ -367,6 +367,62 @@ for (const adapter of adapters) for (const [name, code, expected] of [
     check(`${ adapter.name }: opaque ${ name }: pure namespace`, escapedCtorNames.has(ctor, true), true);
   }
 }
+// A fixed element before the spread cannot supply a later slot. The spread operand still can.
+for (const adapter of adapters) for (const [pattern, source] of [
+  ['[, Owner]', '[Map, ...tail]'],
+  ['{ 1: Owner }', '[Map, ...tail]'],
+  ['[[, Owner]]', '[[Map, ...tail]]'],
+]) {
+  const program = adapter.parseAndScope(`const tail = [Object]; const ${ pattern } = ${ source }; Owner.groupBy([]);`);
+  const { escapedCtorNames } = collectFileCensus(program.node, [escapedCtorReferencesReducer(), mutationShapesReducer()]);
+  const [read] = adapter.collectPaths(program, 'MemberExpression', path => path.node.property?.name === 'groupBy');
+  const candidates = CENSUS_STATIC_RECEIVERS.get(program.node)(read.node.object);
+  check(`${ adapter.name }: spread slot candidates for ${ pattern }`, [...candidates].join(','), 'Object');
+  check(`${ adapter.name }: fixed Map before ${ pattern } stays narrow`, escapedCtorNames.has('Map', true), false);
+}
+// A constructor passed outside the file must carry its statics. A fixed sibling
+// beyond the chosen slot cannot reach the consumer, even when the spread is empty.
+for (const adapter of adapters) for (const [label, source] of [
+  ['array spread', 'const tail = [Map, Map]; const [, Owner] = [...tail, Object, Object, Promise];'],
+  ['object spread', 'const bag = { a: Map }; const { a: Owner } = { ...bag, b: Promise };'],
+  ['overridden property', 'const bag = { a: Map }; const { a: Owner } = { a: Object, ...bag, b: Promise };'],
+  ['returned elements', 'function list(item) { return [{ a: item }]; } const [{ a: Owner }] = [...list(Map), { b: Promise }];'],
+  ['projected object', 'const [{ a: Owner }] = [...items, { a: Map, b: Promise }];'],
+  ['projected spread element', 'const items = [{ a: Map }]; const [{ a: Owner }] = [...items, { a: Object, b: Promise }];'],
+  ['two preceding spreads', 'const items = [{ a: Map }, { a: Object }]; const [, { a: Owner }] = [...unknown, ...items, { a: Object, b: Promise }];'],
+  ['selected property', 'const { a: { x: Owner } } = { a: { x: Map, y: Promise }, ...bag };'],
+]) {
+  const program = adapter.parseAndScope(`${ source } consume(Owner);`);
+  const { escapedCtorNames } = collectFileCensus(program.node, [escapedCtorReferencesReducer(), mutationShapesReducer()]);
+  for (const pure of [false, true]) {
+    check(`${ adapter.name }: ${ label } passes Map statics (${ pure })`, escapedCtorNames.has('Map', pure), true);
+    check(`${ adapter.name }: ${ label } excludes the fixed sibling (${ pure })`, escapedCtorNames.has('Promise', pure), false);
+  }
+}
+// Projecting a binding through a spread cannot expose another property or an
+// unreachable index. Compare both programs so the spread's own obligations stay visible.
+for (const adapter of adapters) for (const [label, source] of [
+  ['sibling property', 'const items = [{ a: Map, b: Promise }]; const [{ a: Owner }] = [...items, { a: Object }];'],
+  ['later item', 'const items = [{ a: Map }, { a: Object }, { a: Promise }]; const [, { a: Owner }] = [...unknown, ...items];'],
+]) {
+  const names = [false, true].map(handedOut => {
+    const program = adapter.parseAndScope(`${ source } ${ handedOut ? 'consume(Owner);' : '' }`);
+    return collectFileCensus(program.node, [escapedCtorReferencesReducer(), mutationShapesReducer()]).escapedCtorNames;
+  });
+  for (const pure of [false, true]) {
+    check(`${ adapter.name }: ${ label } stays within the spread's own obligations (${ pure })`, names[1].has('Promise', pure), names[0].has('Promise', pure));
+    check(`${ adapter.name }: ${ label } preserves the selected Map (${ pure })`, names[1].has('Map', pure), true);
+  }
+}
+// This read can be served by its named static. A numeric sibling and the
+// declaration in another activation do not require the entire Map namespace.
+for (const adapter of adapters) {
+  const program = adapter.parseAndScope(`export function read() {
+    const owners = { NaN: Map, 2: Object }; return owners[key + 1].groupBy([7], Boolean).get(true)[0];
+  } let key; read();`);
+  const { escapedCtorNames } = collectFileCensus(program.node, [escapedCtorReferencesReducer(), mutationShapesReducer()]);
+  check(`${ adapter.name }: a named static after initialization stays narrow`, escapedCtorNames.has('Map', true), false);
+}
 // Repeated selections share the source proof; a wide container is not rescanned per read.
 for (const adapter of adapters) for (const writes of [false, true]) {
   const size = 128;

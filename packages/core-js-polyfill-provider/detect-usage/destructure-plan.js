@@ -82,6 +82,7 @@ import {
   PRIMITIVE_LITERAL_TYPES,
   propBindingIdentifier,
   propertyKeyName,
+  staticMemberKeyName,
   pureImportSourceEntry,
   proxySurfaceIdentifier,
   receiverCarriesLiveOptional,
@@ -92,6 +93,7 @@ import {
   spelledSlotName,
   statementListOf,
   walkPatternIdentifiers,
+  patternBindsName,
   canSplitDestructureExport,
   hasRestSiblingExcept,
   seKeyKeepsReceiverRead,
@@ -113,8 +115,10 @@ import {
   objectPattern,
   renderAliasHeldProbeRead,
   renderClaimProbe,
+  renderCtorIdentityNarrow,
   renderInstanceLookup,
   renderProxyReceiverPlan,
+  renderRepeatedGlobalValue,
   renderSynthEntryKey,
   renderSynthProperty,
   renderSynthSlotRead,
@@ -228,6 +232,7 @@ import {
   passthroughOutrunsEffect,
   buildDestructuringInitMeta,
   loopElementDestructureMeta,
+  guardableSelectionArms,
   claimWriteOrderBound,
   destructureHostInitNode,
   nativePatternRealmHop,
@@ -3013,8 +3018,10 @@ export function planResidualAnchorHop({
   }
   if (!realmLevelNamesCtor(key, prop.value, adapter)) return null;
   const mutated = !!adapter.isMutatedStatic?.(receiver, key, read);
-  if (mutated && phase !== 'source' && sourceAnchor !== key) return null;
-  const pure = mutated || guarded ? null : resolveGlobalPolyfill(key);
+  const writer = mutated && phase === 'residual' && !guarded && path && adapter.repeatedGlobalWriter?.(key, path, prop);
+  if (mutated && phase !== 'source' && sourceAnchor !== key && !writer) return null;
+  const imported = guarded || mutated && !writer ? null : resolveGlobalPolyfill(key);
+  const pure = writer && imported ? { ...imported, key, writer } : imported;
   if (phase !== 'source' && !pure && sourceAnchor !== key
     && !patternHasPolyfillableDefault(inner) && inner.properties.every(item => !isConsumedProp?.(item))) return null;
   // A guarded surface's constructor is the same runtime-identity narrow as its flat
@@ -3420,6 +3427,31 @@ export function buildNestedDestructurePlan({
     // flat-path meta gate. `planReceiverName` is the function-scope mirror of the block-scoped
     // receiver (canonical at every fold depth - the hops alias the one global object)
     if (adapter.isMutatedStatic?.(planReceiverName, name, path && { node: outerProp, path })) {
+      const inner = outerProp.value;
+      if (declarator.type === 'VariableDeclarator' && inner.type === 'ObjectPattern' && !leafDisabled(outerProp)
+        && !POSSIBLE_GLOBAL_OBJECTS.has(name) && patternKeepsEffectfulHop(pattern, { scope, adapter, path })
+        && !pattern.properties.some(isRestProperty)) {
+        const children = [];
+        for (const prop of inner.properties) {
+          const key = propKeyNameScoped(prop);
+          const narrow = key !== null && prop.value?.type === 'Identifier' && !leafDisabled(prop)
+            && adapter.repeatedStaticFallback?.({ kind: 'property', object: name, key, placement: 'static' }, path);
+          if (!narrow) return { kind: 'verbatim', prop: outerProp };
+          const { entry, hintName } = narrow.staticPure;
+          children.push(consumedLeaf({ prop, entry, hint: hintName, localName: prop.value.name, narrow }, key));
+        }
+        if (children.length) {
+          orderedRealmKeys = true;
+          return {
+            kind: 'rebuilt',
+            prop: outerProp,
+            pattern: inner,
+            children,
+            repeatedConstructor: true,
+            extractions: children.flatMap(child => child.extractions),
+          };
+        }
+      }
       return { kind: 'verbatim', prop: outerProp };
     }
     const value = patternSlotTarget(outerProp.value);
@@ -3473,11 +3505,12 @@ export function buildNestedDestructurePlan({
     if (outerPattern.properties.some(isRestProperty)) return planned;
     const name = propKeyNameScoped(planned.prop);
     if (name === null || POSSIBLE_GLOBAL_OBJECTS.has(name)) return planned;
-    // a MUTATED ctor (`globalThis.Map = Shim` in-file) must read off the PATCHED native binding, not the
-    // pure import - the user's replacement wins. mirror the single-ctor anchor's `anchorSlotMutated` bail
-    if (adapter.isMutatedStatic?.(receiver, name, path && { node: planned.prop, path })) return planned;
-    const anchorPure = resolveGlobalPolyfill(name);
-    if (!anchorPure) return planned;
+    const mutated = adapter.isMutatedStatic?.(receiver, name, path && { node: planned.prop, path });
+    const writer = mutated && adapter.repeatedGlobalWriter?.(name, path, planned.prop);
+    if (mutated && !writer) return planned;
+    const pure = resolveGlobalPolyfill(name);
+    if (!pure) return planned;
+    const anchorPure = writer ? { ...pure, key: name, writer } : pure;
     const inner = patternSlotTarget(planned.prop.value);
     if (inner?.type !== 'ObjectPattern' || inner.properties.some(isRestProperty)) return planned;
     // Assignment extraction reads the iterator helper from its own constructor anchor.
@@ -3691,6 +3724,7 @@ export function buildNestedDestructurePlan({
         });
         if (anchor?.kind !== 'ctor') return null;
         const { prop, key, pattern: inner, restPure, mutated: anchorSlotMutated, pure: anchorPure } = anchor;
+        if (anchorSlotMutated && adapter.repeatedGlobalWriter?.(key, path, prop)) return null;
         // a SLOT-mutated anchor holds the user's replacement: its STATICS are the shim's own,
         // so static leaves stay verbatim on the raw residual instead of extracting pure
         // statics. a `[Symbol.iterator]` leaf still extracts - the synth is receiver-based
@@ -4183,6 +4217,7 @@ export function planLoopHeadExtraction(path, {
   if (typeProbe) primeDestructureReceiverTypes?.(typeProbe);
   const elementType = path.node.type === 'ForOfStatement' ? resolveForOfResolvedElement?.(path) ?? null
     : typeProbe ? resolvePropertyObjectType?.(typeProbe) ?? null : null;
+  const elements = forOfHeadIterableElements(host, adapter.isMutatedStatic);
   const plan = planCatchClauseExtraction({
     paramNode: declarator.id,
     bodyNode: path.node.body,
@@ -4193,11 +4228,32 @@ export function planLoopHeadExtraction(path, {
     walkNode,
     objectHint: toHint?.(elementType) ?? null,
     iterableNode: path.node.right,
-    mirrorHosts: !!forOfHeadIterableElements(host, adapter.isMutatedStatic),
+    mirrorHosts: !!elements,
     assignment,
     bindingsEscape: assignment || left.node.kind === 'var',
   });
-  return plan && !loopRhsObservesHead(path.node) ? { ...plan, left, declarator, assignment, elementType } : null;
+  if (!plan || loopRhsObservesHead(path.node)) return null;
+  let nativeReceiver;
+  const call = elements?.length === 1 && unwrapRuntimeExpr(elements[0]);
+  if (!elementType && adapter.method === 'usage-pure' && isCallShape(call) && call.callee?.object?.name === 'Reflect'
+    && staticMemberKeyName(call.callee) === 'apply' && adapter.isMutatedStatic?.('globalThis', 'Reflect')) {
+    // The native invoker can return a known constructor. Its replacement can return any object.
+    const native = Object.create(adapter);
+    const isMutated = adapter.isMutatedStaticSlot ?? adapter.isMutatedStatic;
+    native.isMutatedStaticSlot = (owner, key, read) => (owner !== 'Reflect' || key !== 'apply') && isMutated(owner, key, read);
+    const ctx = { scope: path.scope, path, adapter };
+    const name = resolveObjectName({ objectNode: call, ...ctx, adapter: native });
+    // Only the head and outer scope surround a relocated read placed before the original body.
+    if (name && guardableSelectionArms([name], adapter).length && !patternBindsName(declarator.id, name)
+      && !adapter.hasBinding({ name, path: path.parentPath, scope: path.parentPath.scope })
+      && declarator.id.properties?.some(prop => resolvePure({
+        kind: 'property',
+        object: name,
+        key: consumableHopSlotName(prop, ctx),
+        placement: 'static',
+      })?.kind === 'static')) nativeReceiver = name;
+  }
+  return { ...plan, separateBody: plan.separateBody || !!nativeReceiver, left, declarator, assignment, elementType, nativeReceiver };
 }
 
 // The head runs outside the original body. Keep that block as a child if moving its
@@ -4759,7 +4815,23 @@ export function renderSynthReplacement(entries, {
   }
   const source = synthReadReceiver(receiver, aliasCtx ?? {});
   dropRescueReceiver ??= shouldDropRescueReceiver(source);
-  const partial = entries.some(entry => !slotFor(entry));
+  const owner = aliasCtx?.adapter.mutatedStatics?.size && resolveObjectName({ objectNode: source, ...aliasCtx });
+  // A replaced constructor supplies its own properties. Capture the selected value once for all keys.
+  let repeatedStatics;
+  if (owner && !POSSIBLE_GLOBAL_OBJECTS.has(owner)) {
+    for (const entry of entries) {
+      const slot = slotFor(entry);
+      if (!slot || slot.instance || entry.optedOut) continue;
+      const fallback = aliasCtx.adapter.repeatedStaticFallback?.({
+        kind: 'property',
+        object: owner,
+        key: entry.lookupKey,
+        placement: 'static',
+      }, aliasCtx.path);
+      if (fallback) (repeatedStatics ??= new Map()).set(entry.lookupKey, fallback);
+    }
+  }
+  const partial = !!repeatedStatics || entries.some(entry => !slotFor(entry));
   let probe;
   function readProbe() { return probe ??= renderProbe?.() ?? false; }
   const argument = partial ? renderMemoArgument?.()
@@ -4768,11 +4840,11 @@ export function renderSynthReplacement(entries, {
   const reference = unwrapRuntimeExpr(tail);
   // A getter opens its own this/arguments frame. Even otherwise stable references
   // to that frame must stay in the activation's parameter.
-  const reusable = !!reference && reference.type !== 'ThisExpression'
+  const reusable = !repeatedStatics && !!reference && reference.type !== 'ThisExpression'
     && !(reference.type === 'Identifier' && reference.name === 'arguments')
     && isReusableReceiver(tail, { interveningEffects: true, ctx: aliasCtx });
   const memo = partial && !reusable ? createMemo() : null;
-  const value = renderLiteral({ receiver: reusable ? tail : receiver, memo });
+  const value = renderLiteral({ receiver: reusable ? tail : receiver, memo, repeatedStatics });
   if (!value) return null;
   if (guard || partial) return renderSynthActivation(embed(value), {
     guard,
@@ -4819,6 +4891,7 @@ export function renderSynthLiteral(entries, {
   memo = null,
   aliasCtx = null,
   guardedReceiverPlan = null,
+  repeatedStatics = null,
   sealedReceiverPlan = null,
   resolvePure,
   injectImport,
@@ -4879,6 +4952,7 @@ export function renderSynthLiteral(entries, {
     }
     const dispatch = !slot && !entry.optedOut && entry.wks !== 'iterator' && !computed && receiverCtorName
       ? instanceHopDispatch({ ctorName: receiverCtorName, key: entry.lookupKey, resolvePure }) : null;
+    const repeated = repeatedStatics?.get(entry.lookupKey);
     let value;
     if (slot?.instance) {
       const source = slot.receiver;
@@ -4897,14 +4971,19 @@ export function renderSynthLiteral(entries, {
         slot.name,
       );
       value = callExpression(lookup, [argument]);
-    } else if (slot) value = imported(slot);
-    else if (dispatch || entry.wks === 'iterator' && !entry.optedOut) {
+    } else if (repeated) {
+      value = renderCtorIdentityNarrow(repeated, null, { injectImport, spellRecv: receiverRef });
+    } else if (slot) {
+      const realm = aliasCtx && proxyGlobalRootName({ node: receiver, ...aliasCtx });
+      const writer = realm && aliasCtx.adapter.repeatedGlobalWriter?.(entry.lookupKey, aliasCtx.path, receiver);
+      value = writer ? renderRepeatedGlobalValue(entry.lookupKey, writer, imported(slot), injectImport) : imported(slot);
+    } else if (dispatch || entry.wks === 'iterator' && !entry.optedOut) {
       value = callExpression(imported(dispatch ?? SYMBOL_ITERATOR_PURE_RESULT), [receiverRef()]);
     } else value = renderSynthSlotRead({ base: receiverRef(), key, computed, lookupKey: entry.lookupKey });
     if (entry.optedOut) markSkipped?.(value);
     // A retained getter observes the pattern's preceding bindings and defaults. Read
     // it at that slot, using the receiver already kept stable by the activation plan.
-    properties.push(slot ? renderSynthProperty(key, value, { computed }) : objectGetter(key, value, { computed }));
+    properties.push(slot && !repeated ? renderSynthProperty(key, value, { computed }) : objectGetter(key, value, { computed }));
   }
   return objectExpression(properties);
 }

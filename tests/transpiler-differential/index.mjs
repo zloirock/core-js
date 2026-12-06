@@ -7,9 +7,8 @@
 // Parallelism is by PROCESS CHUNKING, not in-process concurrency: the corpus mutates globals
 // (`Array.of = patched`, `globalThis.Map = shim`), so a shared realm would let concurrent runs
 // interleave (a promise-pool produced false fails). The corpus splits into CHUNKS - each one a
-// fresh shard.mjs process running its subset sequentially in its own realm - and a bounded pool
-// runs at most CONCURRENCY of them at once (~cores/2: each chunk also forks ONE stripped worker,
-// so half the cores keeps the total process count near the core count). The chunk count is a whole
+// fresh shard.mjs process with its own evaluation workers. Each shard processes rows in order.
+// Limit the active shards to about half the cores. The chunk count is a whole
 // number of pool passes - one chunk per slot, doubled and tripled as the per-process snippet cap
 // below demands - so a growing corpus never leaves a half-empty tail pass with idle slots, whatever
 // its size. A chunk that dies without a result is retried once in a fresh process (see the pool) -
@@ -18,19 +17,26 @@
 import { fork } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { readShardResult } from './shard-result.mjs';
+import { removeDeadRuns } from './temporary-directory.mjs';
 import { CACHE_MACHINERY, STRIP_DEPS } from './cache-machinery.mjs';
 import { applyRuntimeStamps, mergeCases, nextRound } from './cache-store.mjs';
-import { LEGS, coverageShortfalls, mergeCoverage, runnerShare, skippedTotal } from './coverage.mjs';
+import { LEGS, coverageShortfalls, differentialModes, mergeCoverage, runnerShare, skippedTotal } from './coverage.mjs';
 import { generate } from './generate.mjs';
 import { RUNTIME_TREES } from './runtime-stamps.mjs';
 import { openWorktreeCache } from './worktree-cache.mjs';
-import './corpus-coverage.mjs';
-import './method-call-evaluation.mjs';
 
-await import('./arming-coverage.mjs');
+const { pureOnly: PURE_ONLY, emitter: EMITTER } = differentialModes(argv);
+const corpus = [...generate()];
+if (EMITTER === 'both') {
+  const { checkCorpusCoverage } = await import('./corpus-coverage.mjs');
+  checkCorpusCoverage(corpus);
+  await import('./method-call-evaluation.mjs');
+  await import('./arming-coverage.mjs');
+}
 
 const { cyan, green, red } = chalk;
-const { ensureDir, readdir, remove } = fs;
+const { ensureDir, remove } = fs;
 const { join } = path;
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..', '..');
@@ -40,32 +46,15 @@ const TMP_ROOT = join(HERE, 'tmp');
 // final rmdir hits ENOTEMPTY) and swept its modules mid-import
 const TMP = join(TMP_ROOT, `run-${ process.pid }`);
 const CONCURRENCY = Math.max(1, Math.floor(os.cpus().length / 2));
-// hard cap on snippets per chunk PROCESS, independent of the concurrency above: every full-env
-// evaluation dynamic-imports fresh temp modules into the shard (and its stripped worker), and an
-// ESM module cache only dies with its process - a low-core runner packing the whole corpus into
-// one long-lived shard grows past the CI memory limit and is OOM-killed mid-run ("produced no
-// result", no stack). a shard measures ~0.1MB per snippet over a ~500MB floor, so this size holds
-// one around 650MB - the whole corpus in a single process is around a gigabyte. this is the only
-// input to how many passes the pool makes, never a tuning knob for the chunk count itself
+// Bound the module caches independently of concurrency. Each row imports fresh URLs into
+// the shared workers. Ending the shard releases those caches, even on a single-core runner.
 const SHARD_CAP = 1500;
 
 // each eval writes a fresh temp module (dynamic-import never reuses a URL), so trees grow
 // unbounded across runs. reap ONLY dead runs' trees (a killed run never cleans after itself)
-// plus legacy shared-root files; a live pid keeps its tree untouched
+// Other tests own their own temporary directories under the same root.
 await ensureDir(TMP_ROOT);
-for (const entry of await readdir(TMP_ROOT)) {
-  const found = /^run-(?<pid>\d+)$/u.exec(entry);
-  let dead = true;
-  if (found) {
-    try {
-      process.kill(Number(found.groups.pid), 0);
-      dead = false;
-    } catch {
-      // signal 0 threw - no such process, the tree is stale
-    }
-  }
-  if (dead) await remove(join(TMP_ROOT, entry));
-}
+await removeDeadRuns(TMP_ROOT);
 await ensureDir(TMP);
 
 // generation is cheap string building (no transforms), so the corpus is materialized just to size
@@ -76,13 +65,12 @@ await ensureDir(TMP);
 // dropped with it, which is what holds the file at corpus size instead of letting it grow forever
 const corpusNames = new Set();
 const runtimeSources = new Set();
-let corpusTotal = 0;
-for (const snippet of generate()) {
+const corpusTotal = corpus.length;
+for (const snippet of corpus) {
   corpusNames.add(snippet.name);
   // Corpus runtime imports use literal specifiers or paths. A non-import mention may
   // conservatively invalidate a group, but an imported runtime must cover its raw legs too.
   if (snippet.code.includes('core-js')) runtimeSources.add(snippet.name);
-  corpusTotal++;
 }
 const CHUNKS = CONCURRENCY * Math.max(1, Math.ceil(corpusTotal / SHARD_CAP / CONCURRENCY));
 // CI splits one run between runners: `DIFF_RUNNER="r/R"` leaves this process the share `runnerShare`
@@ -92,18 +80,9 @@ const [RUNNER, RUNNERS] = /^\d+\/\d+$/.test(DIFF_RUNNER) ? DIFF_RUNNER.split('/'
 if (!(RUNNER < RUNNERS)) throw new Error(`incorrect DIFF_RUNNER '${ DIFF_RUNNER }' - expected 'index/total'`);
 const { chunks: OWN_CHUNKS, snippets: ownTotal } = runnerShare({ chunks: CHUNKS, total: corpusTotal, runner: RUNNER, runners: RUNNERS });
 
-// edit-loop scoping, combinable positional tokens - gates always run the unscoped default:
-// `pure` skips the usage-global leg (the bulk of the run per the phase profile); `babel` /
-// `unplugin` runs a single emitter, which turns the import-parity oracle OFF
-const tokens = new Set(argv._);
-for (const token of tokens) {
-  if (!['pure', 'babel', 'unplugin'].includes(token)) {
-    throw new Error(`unknown differential mode '${ token }' - supported: pure, babel, unplugin (combinable)`);
-  }
-}
-if (tokens.has('babel') && tokens.has('unplugin')) throw new Error('babel + unplugin is the default - drop both tokens');
-const PURE_ONLY = tokens.has('pure');
-const EMITTER = tokens.has('babel') ? 'babel' : tokens.has('unplugin') ? 'unplugin' : 'both';
+const partitions = Array.from({ length: CHUNKS }, () => []);
+for (const [index, snippet] of corpus.entries()) partitions[index % CHUNKS].push(snippet);
+await Promise.all(partitions.map((rows, index) => fs.writeJson(join(TMP, `chunk-${ index }.json`), rows)));
 
 echo(green(`Transpiler differential: ${ cyan(corpusTotal) } snippets in ${ cyan(CHUNKS) } chunks (${ cyan(CONCURRENCY) } concurrent), four oracles per snippet (full-env three-way + pure stripped worker + the print-through + usage-global stripped realm); progress streams below every ${ cyan(100) } snippets`));
 if (RUNNERS > 1) echo(`Runner ${ cyan(`${ RUNNER + 1 }/${ RUNNERS }`) }: ${ cyan(ownTotal) } snippets in ${ cyan(OWN_CHUNKS.length) } of the chunks`);
@@ -143,41 +122,30 @@ if (INVALIDATE) echo(red('INVALIDATE_CACHE=1: the evaluation cache is ignored - 
 else if (stale.length && hadCache) echo(`core-js runtime changed: ${ cyan(stale.join(', ')) } cells and groups importing core-js dropped`);
 else if (borrowedFrom) echo(`Evaluation cache seeded from ${ cyan(borrowedFrom) }; writes stay in this worktree`);
 
-const MARKER = /@@SHARD@@(?<json>.*)@@/u;
 const children = [];
 function runChunk(chunk) {
-  return new Promise((resolve, reject) => {
-    // execArgv: [] so the shard (a file module) does not inherit a loader / --input-type flag
-    const child = fork(join(HERE, 'shard.mjs'), [], {
-      execArgv: [],
-      env: {
-        ...process.env,
-        DIFF_SHARD: `${ chunk }/${ CHUNKS }`,
-        DIFF_TMP: TMP,
-        DIFF_LEGS: PURE_ONLY ? 'pure' : 'full',
-        DIFF_EMITTER: EMITTER,
-        // empty path = no cache to read; the shard still reports its working set, so the run
-        // rewrites the file from live evaluations
-        DIFF_CACHE: INVALIDATE ? '' : CACHE_INPUT,
-      },
-      stdio: ['ignore', 'pipe', 'inherit', 'ipc'],
-    });
-    children.push(child);
-    let buf = '';
-    child.stdout.on('data', d => { buf += d; });
-    child.on('error', reject);
-    child.on('exit', (code, signal) => {
-      const found = MARKER.exec(buf);
-      // code/signal in the message: a silent SIGKILL death (the OOM killer) is otherwise
-      // indistinguishable from a marker-less clean exit in the CI log
-      if (!found) return reject(new Error(`chunk ${ chunk } produced no result (exit code ${ code }, signal ${ signal })`));
-      resolve(JSON.parse(found.groups.json));
-    });
+  // execArgv: [] so the shard (a file module) does not inherit a loader / --input-type flag
+  const child = fork(join(HERE, 'shard.mjs'), [], {
+    execArgv: [],
+    env: {
+      ...process.env,
+      DIFF_SHARD: `${ chunk }/${ CHUNKS }`,
+      DIFF_TMP: TMP,
+      DIFF_INPUT: join(TMP, `chunk-${ chunk }.json`),
+      DIFF_LEGS: PURE_ONLY ? 'pure' : 'full',
+      DIFF_EMITTER: EMITTER,
+      // empty path = no cache to read; the shard still reports its working set, so the run
+      // rewrites the file from live evaluations
+      DIFF_CACHE: INVALIDATE ? '' : CACHE_INPUT,
+    },
+    stdio: ['ignore', 'pipe', 'inherit', 'ipc'],
   });
+  children.push(child);
+  return readShardResult(child, chunk);
 }
 
 // bounded pool: at most CONCURRENCY chunk processes alive at once, the rest queue. each finished
-// chunk frees its whole process tree (ESM caches, stripped worker) before the next starts.
+// chunk releases its workers and their module caches before the next starts.
 // a marker-less chunk death gets ONE retry in a fresh process: the worker-thread churn the
 // usage-global leg lives on is exposed to a NATIVE teardown race on Windows (0xC0000005) that
 // no JS-side ordering fully closes - a probabilistic crash must not fail the whole run, while
@@ -213,10 +181,8 @@ async function runAllChunks() {
 }
 
 // on the FIRST terminal failure Promise.all rejects while sibling chunks keep running - each is a
-// live process that also forked its own stripped worker, so an un-torn-down sibling orphans both.
-// kill any chunk still alive (guarded so the success path, where all have already exited, is a
-// no-op); the IPC disconnect on kill lets each chunk's own exit handler tear its worker down
-// (see harness.mjs)
+// live process with its own evaluation threads.
+// Kill any surviving chunk; its evaluation threads end with it.
 function killSurvivingChunks() {
   for (const child of children) {
     if (child.exitCode === null && child.signalCode === null) child.kill();
@@ -252,7 +218,10 @@ const CORPUS_FLOOR = 8000;
 // regression can drop most of the corpus from a leg and the run still exits 0
 const coverageFailures = seen === ownTotal ? [] : [`the chunks reported ${ seen } snippets of ${ ownTotal } they hold`];
 if (corpusTotal < CORPUS_FLOOR) coverageFailures.push(`the generated corpus collapsed to ${ corpusTotal } snippets, under its floor of ${ CORPUS_FLOOR }`);
-coverageFailures.push(...coverageShortfalls(coverage, ownTotal, { off: PURE_ONLY ? ['global-stripped'] : [] }));
+const off = [];
+if (PURE_ONLY) off.push('global-stripped');
+if (EMITTER === 'babel') off.push('ast-print-through');
+coverageFailures.push(...coverageShortfalls(coverage, ownTotal, { off }));
 for (const f of failures) echo`${ red('FAIL') } ${ cyan(f) }`;
 for (const f of coverageFailures) echo`${ red('COVERAGE') } ${ cyan(f) }`;
 
@@ -312,7 +281,7 @@ try {
 } catch { /* cache trouble must not shadow the verdict above */ }
 // the self-teaching line goes LAST - consumers read run TAILS (a `| tail -N` pipe cuts a top
 // banner off), and an agent that paid for one full run learns the cheap edit-loop modes here
-if (!tokens.size) echo`edit-loop scoping: ${ cyan('pure') } skips the usage-global leg, ${ cyan('babel') } / ${ cyan('unplugin') } runs one emitter - combinable positional tokens; the bare run stays the gate`;
+if (!PURE_ONLY && EMITTER === 'both') echo`edit-loop scoping: ${ cyan('pure') } skips the usage-global leg, ${ cyan('babel') } / ${ cyan('unplugin') } runs one emitter - combinable positional tokens; the bare run stays the gate`;
 // a clean run leaves nothing behind; a failed one keeps its modules for reproduction (the tree
 // is reaped as dead by the next run's startup sweep)
 if (!failures.length && !coverageFailures.length) await remove(TMP);

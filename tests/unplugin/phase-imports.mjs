@@ -1,3 +1,5 @@
+import { resolve } from 'node:path';
+import { normalizeImportSource, packageRootPrefix } from '../../packages/core-js-polyfill-provider/helpers/path-normalize.js';
 import {
   buildScopeReassignmentIndex,
   collectFileCensus,
@@ -108,8 +110,22 @@ export function importSources(program, id) {
 }
 
 // Both import-only gates compare the same packages, including their bare entries.
-export function coreJSImports(program, id) {
-  return importSources(program, id).filter(source => /^(?:core-js|@core-js\/pure)(?:\/|$)/u.test(source));
+export function coreJSSourceFilter(options) {
+  const packages = ['core-js', '@core-js/pure', options?.package, ...options?.additionalPackages ?? []].filter(Boolean);
+  return source => {
+    if (packages.some(pkg => source === pkg || source.startsWith(`${ pkg }/`))) return true;
+    if (!options?.absoluteImports) return false;
+    const absolute = source.startsWith('<CWD>/') ? resolve(import.meta.dirname, '../..', source.slice(6)).replaceAll('\\', '/') : source;
+    const normalized = normalizeImportSource(absolute);
+    return packages.some(pkg => {
+      const root = packageRootPrefix(pkg, absolute.startsWith('file:'));
+      return root && normalized.startsWith(root);
+    });
+  };
+}
+
+export function coreJSImports(program, id, options) {
+  return importSources(program, id).filter(coreJSSourceFilter(options));
 }
 
 // An exact expected failure is visible debt, not a successful parity check. Removing its

@@ -8,13 +8,19 @@
 // The unit half drives cache-store directly against a planted file; the shard half forks a real
 // chunk twice and compares the two verdicts, which is the property the whole design rests on: a hot
 // run must produce exactly what the cold one did.
-import { fileURLToPath } from 'node:url';
+import { spawn } from 'node:child_process';
+import { EventEmitter, once } from 'node:events';
+import { PassThrough } from 'node:stream';
+import { rejects, throws } from 'node:assert/strict';
+import { readShardResult } from './shard-result.mjs';
+import { removeDeadRuns } from './temporary-directory.mjs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createContext, runInContext } from 'node:vm';
 import { createHash } from 'node:crypto';
 import { CACHE_MACHINERY, STRIP_DEPS } from './cache-machinery.mjs';
 import { generate } from './generate.mjs';
 import { createChecker } from '../polyfill-provider/harness.mjs';
-import { coverageShortfalls, emptyCoverage, runnerShare, skippedTotal } from './coverage.mjs';
+import { coverageShortfalls, differentialModes, emptyCoverage, runnerShare, skippedTotal } from './coverage.mjs';
 import { buildStripScript } from './strip-manifest.mjs';
 import { readRuntimeStamps, RUNTIME_TREES as TREES } from './runtime-stamps.mjs';
 import { openWorktreeCache } from './worktree-cache.mjs';
@@ -22,6 +28,10 @@ import { openWorktreeCache } from './worktree-cache.mjs';
 const { ensureDir, outputFile, readJson, removeSync, writeJson } = fs;
 const { dirname, join } = path;
 const { check, checkDeep, finish } = createChecker('differential-cache');
+for (const args of [{ _: ['unknown'] }, { _: ['pure'], unknown: true }, { _: [], b: true }, { _: ['babel', 'unplugin'] }]) {
+  throws(() => differentialModes(args), /drop both tokens|unknown (?:differential mode|option)/u);
+}
+checkDeep('positional modes compose', differentialModes({ _: ['pure', 'babel'] }), { pureOnly: true, emitter: 'babel' });
 
 // NOT the ambient `__dirname`: zxi IMPORTS this file rather than running it as the entry point, so
 // that global points at the bootstrap's directory
@@ -55,6 +65,27 @@ const { applyRuntimeStamps, beginCase, cached, caseSrc, collectCases, discardCas
 check('hashCode separates the TS flag', hashCode('x', true) === hashCode('x', false), false);
 check('isolation changes the group address', caseSrc({ code: 'x', isolated: true }) === caseSrc({ code: 'x' }), false);
 check('omitted isolation preserves shared-realm addresses', caseSrc({ code: 'x', isolated: false }), caseSrc({ code: 'x' }));
+// Run the same address calculation from a second checkout root. An identical string outside
+// an import remains authored data, and an unrelated file keeps its absolute identity.
+for (const name of ['cache-store.mjs', 'cache-machinery.mjs']) await fs.copyFile(join(HERE, name), join(TMP, name));
+const relocatedStore = await import(pathToFileURL(join(TMP, 'cache-store.mjs')).href);
+const localURL = new URL('./rig-aliases.mjs', import.meta.url).href;
+const remoteURL = pathToFileURL(join(TMP, 'rig-aliases.mjs')).href;
+function relocationCase(url) {
+  return { code: `/* before */import { withRiggedAliases } from '${ url }'; export const r = 1;` };
+}
+const prefix = caseSrc(relocationCase(localURL));
+const remotePrefix = relocatedStore.caseSrc(relocationCase(remoteURL));
+check('relocation preserves a helper import', prefix, remotePrefix);
+check('relocation preserves following groups', caseSrc({ code: 'x', prefix }), relocatedStore.caseSrc({ code: 'x', prefix: remotePrefix }));
+check(
+  'ordinary strings containing import text keep their URL',
+  hashCode(`const r = 'from "${ localURL }"';`) === relocatedStore.hashCode(`const r = 'from "${ remoteURL }"';`),
+  false,
+);
+check('unregistered imports keep their URL', hashCode(`import "${ localURL }.other";`) === relocatedStore.hashCode(`import "${ remoteURL }.other";`), false);
+check('an empty feature list keeps the shared group', caseSrc({ code: 'x', missing: [] }), caseSrc({ code: 'x' }));
+check('per-case stripped globals change the group', caseSrc({ code: 'x', missing: ['Set'] }) === caseSrc({ code: 'x', missing: ['Promise'] }), false);
 // Every foreign helper in generated source affects evaluation without changing emitter output.
 const helperPaths = new Set();
 for (const snippet of generate()) for (const match of snippet.code.matchAll(/["'](?<file>file:[^\s"']+)["']/gu)) {
@@ -536,12 +567,14 @@ check('the audit round advances', nextRound({ round: 3 }), 4);
 // a small slice of the real corpus, so the assertions run against real outputs and real realms
 const SHARD = '0/1500';
 const SHARD_TMP = join(TMP, 'shard');
-const MARKER = /@@SHARD@@(?<json>.*)@@/u;
-// the shard streams progress on stderr and its single result line on stdout; `quiet` keeps both out
-// of the test's own output (zxi turns $.verbose on globally) while still capturing them
-async function runShard({ cache = '', audit = '0', legs = 'full', emitter = 'both' } = {}) {
+// The same validated partition is replayed for every cache mode.
+const shardInput = join(SHARD_TMP, 'rows.json');
+await ensureDir(SHARD_TMP);
+await writeJson(shardInput, [...generate()].filter((row, i) => i % 1500 === 0));
+async function runShard({ cache = '', audit = '0', legs = 'full', emitter = 'both', input = shardInput } = {}) {
   const env = {
     ...process.env,
+    DIFF_INPUT: input,
     DIFF_SHARD: SHARD,
     DIFF_TMP: SHARD_TMP,
     DIFF_LEGS: legs,
@@ -549,11 +582,56 @@ async function runShard({ cache = '', audit = '0', legs = 'full', emitter = 'bot
     DIFF_CACHE: cache,
     DIFF_AUDIT_EVERY: audit,
   };
-  const { stdout } = await $({ cwd: HERE, env, quiet: true })`node shard.mjs`;
-  const found = MARKER.exec(stdout);
-  if (!found) throw new Error('chunk produced no result');
-  return JSON.parse(found.groups.json);
+  const child = spawn(process.execPath, ['shard.mjs'], { cwd: HERE, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  let diagnostics = '';
+  child.stderr.setEncoding('utf8').on('data', data => { diagnostics += data; });
+  try {
+    return await readShardResult(child, SHARD);
+  } catch (error) {
+    process.stderr.write(diagnostics);
+    throw error;
+  }
 }
+// JSON keeps Unicode line separators literal. Split a multibyte character between writes
+// and check the exit status even when a worker emitted a valid-looking record before dying.
+const markerValue = '\u03BB\u2028first\u2029last';
+const packet = Buffer.from(`@@SHARD@@${ JSON.stringify({ value: markerValue }) }@@\n`);
+const split = packet.indexOf(Buffer.from(markerValue)) + 1;
+const emitPacket = `const b = Buffer.from('${ packet.toString('base64') }','base64');
+  process.stdout.write(b.subarray(0,${ split })); setImmediate(() => process.stdout.write(b.subarray(${ split })))`;
+function protocolChild(action) {
+  return readShardResult(spawn(process.execPath, ['-e', action], { stdio: ['ignore', 'pipe', 'inherit'] }), 0);
+}
+checkDeep('split UTF-8 and Unicode line separators survive transport', await protocolChild(emitPacket), { value: markerValue });
+await rejects(protocolChild(`${ emitPacket }; process.exitCode = 4;`), /exit code 4/u);
+await rejects(protocolChild('console.log("@@SHARD@@bad@@")'), /invalid JSON/u);
+
+// A descendant may keep the pipe open after the shard exits.
+// eslint-disable-next-line unicorn/prefer-event-target -- ChildProcess emits the exit code and signal as separate arguments.
+const exitedShard = new EventEmitter();
+exitedShard.stdout = new PassThrough();
+const failedResult = readShardResult(exitedShard, 2);
+exitedShard.emit('exit', 4, null);
+try {
+  await rejects(Promise.race([failedResult, new Promise(resolve => setImmediate(resolve))]), /exit code 4/u);
+} finally {
+  exitedShard.stdout.end();
+  exitedShard.emit('close', 4, null);
+}
+
+await rejects(readShardResult(spawn(join(TMP, 'missing-shard-executable'), { stdio: 'pipe' }), 3), { code: 'ENOENT' });
+
+const departed = spawn(process.execPath, ['-e', ''], { stdio: 'ignore' });
+await once(departed, 'close');
+const sweep = join(TMP, 'sweep');
+for (const name of [`run-${ departed.pid }`, `run-${ process.pid }`, 'fixture-contracts-live', 'run-999999999999']) await ensureDir(join(sweep, name));
+await removeDeadRuns(sweep);
+checkDeep(
+  'cleanup removes only a dead coordinator directory',
+  (await fs.readdir(sweep)).sort(),
+  ['fixture-contracts-live', `run-${ process.pid }`, 'run-999999999999'].sort(),
+);
+
 // the coverage map is compared as a whole: a hot run that quietly deep-checked fewer snippets than
 // the cold one is exactly the silent-green failure the cache is dangerous for. skip keys are sorted
 // because JSON comparison is key-order sensitive and theirs is insertion order
@@ -654,7 +732,8 @@ const pureOnly = await runShard({ legs: 'pure' });
 checkDeep('a pure-only run writes no usage-global cells', typesOf(pureOnly).filter(type => type.startsWith('global-')), []);
 check('  and still writes the pure ones', typesOf(pureOnly).includes('pure-babel'), true);
 const babelOnly = await runShard({ emitter: 'babel' });
-checkDeep('a babel-only run writes no unplugin cells', typesOf(babelOnly).filter(type => type.endsWith('-unplugin')), []);
+checkDeep('a babel-only run writes no unplugin or print-through cells', typesOf(babelOnly).filter(type => type.endsWith('-unplugin') || type === 'ast-print'), []);
+check('the babel-only printer skip accounts for every snippet', babelOnly.coverage['ast-print-through'].skipped['babel-only'], babelOnly.seen);
 const unpluginOnly = await runShard({ emitter: 'unplugin' });
 checkDeep('an unplugin-only run writes no babel cells', typesOf(unpluginOnly).filter(type => type.endsWith('-babel')), []);
 
@@ -750,7 +829,22 @@ check('the final audit detects symbol-keyed iterator pollution', iteratorPolluti
 // A namespace import in one evaluation must not arm another row or the other emitter.
 // The ordinary shared route is the positive contamination control, not the oracle.
 process.env.DIFF_TMP = TMP;
-const { checkSnippet, closeStrippedWorker } = await import('./harness.mjs');
+const { checkSnippet, closeStrippedWorker, transformBabel } = await import('./harness.mjs');
+const unstable = {
+  name: 'replay-volatile',
+  code: 'const tick = Function("return this.replayTick = (this.replayTick || 0) + 1"); export const effects = []; export const r = [tick(), [7].at(0)];',
+  strip: true,
+};
+const volatileOptions = { method: 'usage-pure', version: '4.0', targets: { ie: 11 } };
+const transformed = await transformBabel(unstable.code, volatileOptions);
+const poison = { h: hashCode(transformed), r: 'OK|stale' };
+const unstableInput = join(SHARD_TMP, 'unstable.json');
+await writeJson(unstableInput, [unstable]);
+await writeJson(SHARD_CACHE, { cases: { [unstable.name]: { src: caseSrc(unstable), 'pure-babel': poison, 'strip-babel': poison } } });
+const replay = await runShard({ input: unstableInput, cache: SHARD_CACHE, audit: '1', legs: 'pure', emitter: 'babel' });
+check('both shared ESM realms execute the replay', replay.cacheStats.volatile, 2);
+check('unstable executions cannot be recorded as reproducible drift', replay.cacheStats.drifted, 0);
+checkDeep('volatile output is evicted', replay.evicted, [unstable.name]);
 for (const [name, key] of [['map', 'groupBy'], ['promise', 'allSettled']]) {
   const options = { method: 'usage-pure', version: '4.0', targets: { ie: 11 } };
   const seed = `import C from '@core-js/pure/actual/${ name }'; export const r = typeof C.${ key }; export const effects = [];`;
@@ -758,14 +852,14 @@ for (const [name, key] of [['map', 'groupBy'], ['promise', 'allSettled']]) {
   const seeded = await checkSnippet(seed, options, false, true);
   check(`${ name }/shared worker seeded`, seeded.babelStripped, 'OK|"function"|[]');
   const code = `import C from '@core-js/pure/actual/${ name }/constructor'; export const r = Function('C', 'return typeof C.${ key }')(C); export const effects = [];`;
-  for (const isolated of [false, true]) {
-    await beginCase({ name: `namespace-read/${ name }/${ isolated }`, code, live: true, isolated });
-    const result = await checkSnippet(code, options, false, true, 'module', isolated);
+  for (const [mode, isolated, missingFeatures] of [['shared', false], ['empty feature list', false, []], ['isolated', true]]) {
+    await beginCase({ name: `namespace-read/${ name }/${ mode }`, code, live: true, isolated, missing: missingFeatures });
+    const result = await checkSnippet(code, options, false, true, 'module', isolated, missingFeatures);
     const expected = `OK|"${ isolated ? 'undefined' : 'function' }"|[]`;
     for (const leg of ['native', 'babelRun', 'unpluginRun', 'astPrintRun', 'babelStripped', 'unpluginStripped']) {
-      check(`${ name }/isolation ${ isolated }/${ leg }`, result[leg], expected);
+      check(`${ name }/${ mode }/${ leg }`, result[leg], expected);
     }
-    check(`${ name }/isolated source still transforms`, result.importMismatch, false);
+    check(`${ name }/${ mode } source still transforms`, result.importMismatch, false);
   }
 }
 closeStrippedWorker();

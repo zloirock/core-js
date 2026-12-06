@@ -35,8 +35,13 @@
 //                           them, nor reads them through an accessor (`Object.keys`, `Array.isArray`) -
 //                           in the engine's implementation and in core-js's alike
 //
-// A missing `mutatesArgument` or `exposesArgument` is a claim, not a default: a static listed here
-// is taken to write nothing and hand nothing on, so a new row is written with both in mind. A
+// observesKeys: an argument index holding the observed key, or ownStrings / ownSymbols / ownKeys
+// for enumeration. Statics inspect argument 0; instance methods inspect their call receiver.
+// definesKey: the argument naming a property installed on the receiver.
+// A static observation without a return type leaves argument mutation analysis conservative.
+//
+// For a static with a known return hint, omitting `mutatesArgument` or `exposesArgument` claims
+// the call writes nothing or hands nothing on, so a new row is written with both in mind. A
 // missing `inert` is the safe answer. Two hand-outs are derived and never written: a writing call
 // puts the members of its other arguments on the one it writes (`Object.assign` copies a source's
 // methods onto its target), and a call running its argument-0 callback (`argument-return`) passes
@@ -556,6 +561,11 @@ export const instanceMethods = {
     toString: 'string',
     valueOf: 'number',
   },
+  Object: {
+    __defineGetter__: { definesKey: 0 },
+    __defineSetter__: { definesKey: 0 },
+    hasOwnProperty: { observesKeys: 0 },
+  },
   Promise: {
     // `catch` settles to the RECEIVER's value on the fulfilled path and to the handler's return
     // on the rejected one - two resolutions, and a hint carries one, so it stays undeclared
@@ -854,13 +864,13 @@ export const staticMethods = {
     entries: { type: 'Array', element: 'Array' },
     freeze: { type: 'argument', inert: true },
     fromEntries: { type: 'Object', exposesArgument: [0] },
-    getOwnPropertyDescriptor: { type: 'Object', nullable: true, exposesArgument: [0] },
-    getOwnPropertyDescriptors: { type: 'Object', exposesArgument: [0] },
-    getOwnPropertyNames: { type: 'Array', element: 'string', inert: true },
-    getOwnPropertySymbols: { type: 'Array', element: 'symbol', inert: true },
+    getOwnPropertyDescriptor: { type: 'Object', nullable: true, exposesArgument: [0], observesKeys: 1 },
+    getOwnPropertyDescriptors: { type: 'Object', exposesArgument: [0], observesKeys: 'ownKeys' },
+    getOwnPropertyNames: { type: 'Array', element: 'string', inert: true, observesKeys: 'ownStrings' },
+    getOwnPropertySymbols: { type: 'Array', element: 'symbol', inert: true, observesKeys: 'ownSymbols' },
     getPrototypeOf: { type: 'Object', nullable: true, inert: true },
     groupBy: { type: 'Object', exposesArgument: [0] },
-    hasOwn: 'boolean',
+    hasOwn: { type: 'boolean', observesKeys: 1 },
     is: { type: 'boolean', inert: true },
     isExtensible: { type: 'boolean', inert: true },
     isFrozen: { type: 'boolean', inert: true },
@@ -898,12 +908,14 @@ export const staticMethods = {
   Reflect: {
     defineProperty: { type: 'boolean', mutatesArgument: [0] },
     deleteProperty: { type: 'boolean', mutatesArgument: [0] },
+    // A data property can return a member of the target; a getter can return its receiver.
+    get: { observesKeys: 1, exposesArgument: [0, 2] },
     // only `Object` - acceptable assumption
-    getOwnPropertyDescriptor: { type: 'Object', nullable: true, exposesArgument: [0] },
+    getOwnPropertyDescriptor: { type: 'Object', nullable: true, exposesArgument: [0], observesKeys: 1 },
     getPrototypeOf: { type: 'Object', nullable: true, inert: true },
-    has: 'boolean',
+    has: { type: 'boolean', observesKeys: 1 },
     isExtensible: { type: 'boolean', inert: true },
-    ownKeys: { type: 'Array', element: ['string', 'symbol'], inert: true },
+    ownKeys: { type: 'Array', element: ['string', 'symbol'], inert: true, observesKeys: 'ownKeys' },
     preventExtensions: { type: 'boolean', inert: true },
     // 3-arg form mutates target (index 0); 4-arg `Reflect.set(t, k, v, receiver)` routes
     // the write through `target.[[Set]]` and lands on receiver (index 3). flag both - sound

@@ -142,6 +142,17 @@ const cases = [
     false,
   ],
   [
+    'enum-key-before-initialization',
+    `const M = Map;
+      function group() { return M[(Key.Name + "By") as "groupBy"]([7], Boolean).get(true)[0]; }
+      let first;
+      try { first = group(); } catch (error) { first = String(error).slice(0, 9); }
+      enum Key { Name = "group" }
+      return [first, group()];`,
+    false,
+    true,
+  ],
+  [
     'guarded-delete-nonnull',
     'const obj = { k: 1 }; const result = delete (choice ? Object : null)?.fromEntries([["k", obj]])!.k.k; return [result, "k" in obj];',
     false,

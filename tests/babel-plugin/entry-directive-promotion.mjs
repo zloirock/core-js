@@ -9,8 +9,7 @@
 // and babel@7 (with BABEL_REQUIRE_FROM=../babel-plugin-v7) alike.
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { parseSync } from 'oxc-parser';
-import { createChecker } from '../polyfill-provider/harness.mjs';
+import { createChecker, parseProgram } from '../polyfill-provider/harness.mjs';
 
 const { BABEL_REQUIRE_FROM } = process.env;
 const requireBabel = BABEL_REQUIRE_FROM
@@ -18,7 +17,7 @@ const requireBabel = BABEL_REQUIRE_FROM
   : createRequire(import.meta.url);
 const { transformSync } = requireBabel('@babel/core');
 
-const { check, checkDeep, finish } = createChecker('entry-directive-promotion');
+const { check, checkDeep, finish, throwsWith } = createChecker('entry-directive-promotion');
 
 const ENTRY = 'import "core-js/es/array/from";';
 const ENTRY2 = 'import "core-js/es/array/at";';
@@ -30,8 +29,7 @@ const OPTIONS = { method: 'entry-global', version: '4.0', targets: { chrome: 130
 // a leading run of string-literal expression statements IS the prologue, whatever the parser calls
 // it - asked of the PRINTED output, because that is what the next tool reads
 function prologue(code) {
-  // eslint-disable-next-line node/no-sync -- oxc-parser only provides sync API
-  const { program } = parseSync('/p.js', code, { lang: 'jsx', sourceType: 'module' });
+  const program = parseProgram('/p.js', code, { lang: 'jsx', sourceType: 'module' });
   const out = [];
   for (const node of program.body) {
     if (node.type !== 'ExpressionStatement' || node.expression?.type !== 'Literal'
@@ -73,4 +71,5 @@ for (const [label, source] of ROWS) {
   }
 }
 
+throwsWith('invalid output fails parsing', () => prologue('const = ;'), '/p.js:');
 finish();

@@ -160,7 +160,8 @@ export function buildStripScript(globalNames, iteratorProtoHelpers = [], extraSt
     var key = name === 'Symbol.dispose' ? Symbol.dispose : name;
     if (key !== undefined) { try { delete ITER_PROTO[key]; } catch (e) { /* skip */ } }
   });` }
-  var CTORS = { Array: Array, String: String, Set: Set, Object: Object, Map: Map, Number: Number, Error: Error, RegExp: RegExp, Math: Math };
+  var CTORS = Object.create(null);
+  Object.keys(STRIP_PROTO).concat(Object.keys(STRIP_STATIC)).forEach(function (name) { CTORS[name] = GLOBAL[name]; });
   ${ assertOnly ? '' : `Object.keys(STRIP_PROTO).forEach(function (name) {
     STRIP_PROTO[name].forEach(function (method) { try { delete CTORS[name].prototype[method]; } catch (e) { /* frozen - skip */ } });
   });

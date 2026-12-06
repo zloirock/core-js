@@ -1,7 +1,8 @@
 // Binding reads keep their lexical position through type and class-alias queries.
 import { createChecker } from './harness.mjs';
-import { closestVisibleNativeBinding, withoutPhantomDeclarationViolations } from '../../packages/core-js-unplugin/internals/detect-usage.js';
-import { varScopeBlockOfBinding } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
+import { createBabelAdapter } from '../../packages/core-js-babel-plugin/internals/detect-usage.js';
+import { closestVisibleNativeBinding, createEstreeAdapter, withoutPhantomDeclarationViolations } from '../../packages/core-js-unplugin/internals/detect-usage.js';
+import { initializerReachesRead, unwrittenLocalIsUndefined, varScopeBlockOfBinding } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
 
 const { runBoth, check, finish } = createChecker('binding-read-positions');
 function visibleBinding(scope, name, path) {
@@ -134,4 +135,64 @@ for (const [name, body] of [
     check(label, type?.primitive ? type.type : type?.constructor, 'string');
   });
 }
+// A sibling can add an eager dependency after an earlier pass examined this Program.
+runBoth('hoisted export observes the current dependencies', 'let key; export function read() { return key + 2; }', (parser, program, label) => {
+  const declaration = parser.pickPath(program, 'VariableDeclarator');
+  const read = parser.pickPath(program, 'BinaryExpression').get('left');
+  const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
+    method: 'usage-pure',
+    collectBindingReferences: parser.makeResolver().collectBindingReferences,
+  });
+  const binding = adapter.getBinding({ scope: read.scope, name: 'key', path: read, read: read.node });
+  function reaches() {
+    return initializerReachesRead({
+      adapter,
+      binding,
+      declaratorNode: declaration.node,
+      usagePath: read,
+      usageNode: read.node,
+      requireInitialized: true,
+    });
+  }
+  check(`${ label } before import`, reaches(), true);
+  program.node.body.push(parser.parseAndScope('import "./cycle.mjs";').node.body[0]);
+  check(`${ label } after import`, reaches(), false);
+  program.node.body.pop();
+  check(`${ label } after removal`, reaches(), true);
+  program.node.body.unshift(parser.parseAndScope('require("./cycle.cjs");').node.body[0]);
+  check(`${ label } after an early require`, reaches(), false);
+  program.node.body.shift();
+  check(`${ label } after removing the require`, reaches(), true);
+});
+
+// Unrelated dynamic lookup sites are indexed once instead of rescanned for every binding.
+for (const [kind, statement] of [['eval', 'eval("");'], ['with', 'with (obj) {}']]) {
+  const size = 64;
+  const sites = Array.from({ length: size }, (unused, i) => `function site${ i }(obj) { ${ statement } }`);
+  const source = `${ sites.join('\n') }\nfunction read() { let key; return key; }`;
+  runBoth(`indexed ${ kind } sites`, source, (parser, program, label) => {
+    const declaration = parser.pickPath(program, 'VariableDeclarator');
+    const read = parser.pickPath(program, 'ReturnStatement').node.argument;
+    const owner = program.node.body.at(-1);
+    let visits = 0;
+    for (const fn of program.node.body.slice(0, -1)) {
+      const [first] = fn.body.body;
+      const site = first.expression ?? first.body;
+      const { start } = site;
+      Object.defineProperty(site, 'start', {
+        configurable: true,
+        get() {
+          visits++;
+          return start;
+        },
+      });
+    }
+    function lookup() { return unwrittenLocalIsUndefined(declaration, owner, read); }
+    check(`${ label }/outside all sites`, lookup(), true);
+    visits = 0;
+    for (let i = 0; i < size; i++) lookup();
+    check(`${ label }/bounded site reads`, visits < size * 16, true);
+  }, [], 'script');
+}
+
 finish();

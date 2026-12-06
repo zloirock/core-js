@@ -30,6 +30,7 @@ import knownBuiltInReturnTypes from '@core-js/compat/known-built-in-return-types
 import {
   aliasDeclScope,
   allProxySelectingInit,
+  annexBHoistOutrunsBinding,
   arrayLiteralIterableElements,
   arrayLiteralSlotValue,
   assignmentValueDiscarded,
@@ -76,6 +77,7 @@ import {
   objectPropertyReadValue,
   flattenBranchKeys,
   foldedPropertyKeyName,
+  followConstIdentifierInit,
   followConstLiteralAlias,
   literalIsFreshAtRead,
   forOfIterableElements,
@@ -145,6 +147,7 @@ import {
   MUTATED_MEMBERS_UNKNOWN,
   MUTATED_STATIC_PINNED,
   mutatedStaticKey,
+  mutatedGlobalSlotNames,
   namedContainerOwner,
   nodePositionKey,
   noReassignmentReachesUsage,
@@ -155,6 +158,7 @@ import {
   readDecidesWrite,
   readRunsBeforeWrites,
   readRunsDeferredWithin,
+  usageCrossesLoopBackEdgeReassign,
   SELECTION_TEST_FIELDS,
   childSpanOwnerIndex,
   statementListOf,
@@ -171,6 +175,7 @@ import {
   patternSlotHasDefault,
   patternSlotSpreadShifted,
   patternRootKeyPathsFor,
+  possibleArrayElements,
   patternSlotTarget,
   patternSlotValues,
   peelFallbackReceiver,
@@ -189,6 +194,8 @@ import {
   programPrologueEndIndex,
   programExposesDeclaration,
   programTopLevelIsRealm,
+  initializerReachesRead,
+  unwrittenLocalIsUndefined,
   valueIsDroppedAt,
   propertyKeyName,
   provablyPrecedes,
@@ -233,6 +240,7 @@ import {
   wksComputedKeyName,
   wrapperLiteralEntries,
   writtenPatternSlotValues,
+  writesKeyBefore,
   writesPastCeiling,
   pureReturnBodyValue,
   isRestProperty,
@@ -241,16 +249,19 @@ import {
   withReentrantQuestion,
 } from '../helpers/ast-patterns.js';
 import { localEntryPrefix } from './entries.js';
+import { ownOutputTests, ownRepeatedGlobalRead } from './own-output.js';
 import {
   callYieldedContainer,
   decidedSelectionValue,
   computedKeyWellKnownSymbolName,
   pairedSlotValues,
   globalProxyMemberName,
+  capturedRealmConstructor,
   inlineCallReturnExpression,
   inlineInteropCallSource,
   interopDefaultProxyName,
   isStaticPlacement,
+  isKnownStaticGlobal,
   MAX_KEY_DEPTH,
   ownChainOptionalObjects,
   peelChainRootValue,
@@ -317,6 +328,12 @@ import { bareReceiverGuardRenders } from './members.js';
 const ARRAY_REPOSITIONING_METHODS = new Set(Object.entries(knownBuiltInReturnTypes.instanceMethods.Array)
   .filter(([, hint]) => (Array.isArray(hint) ? hint[0] : hint)?.mutatesElements)
   .map(([name]) => name));
+
+const objectMethods = knownBuiltInReturnTypes.instanceMethods.Object;
+const SLOT_CHANGING_METHODS = new Set([
+  ...ARRAY_REPOSITIONING_METHODS,
+  ...Object.keys(objectMethods).filter(name => objectMethods[name].definesKey !== undefined),
+]);
 
 // A replacement can be written through an alias whose name says nothing about its value.
 const STATIC_GUARD_SLOTS = new Set([
@@ -557,24 +574,27 @@ function exportedValues(declaration) {
 // additionalPackages prefixes) keeps the import-alias recognition in lockstep with the scoped
 // canon - without it a user-aliased global-proxy entry never fires the gate
 
-// does this member READ make its receiver's element list untrustworthy? a key that folds to a
-// repositioning method's name does; a key that folds to any OTHER name (or to a numeric SLOT - a
-// plain element read) does not; and a key that folds to nothing is a read of an UNKNOWN member -
-// `box[k]()` may invoke any mutator, so the cheap census can only admit the possibility, exactly
-// like the container gate does for an unreadable chain key. publish-time filtering still keeps all
-// of this to container bindings
-function memberReadDetachesRepositioner(node) {
-  if (!node.computed) return node.property?.type === 'Identifier' && ARRAY_REPOSITIONING_METHODS.has(node.property.name);
+// A method can be detached and called later on a tracked container. Known names
+// identify array mutators and accessor installers; an unresolved name can be either.
+function memberReadMayChangeSlots(node, invoked) {
+  if (!node.computed) return node.property?.type === 'Identifier' && SLOT_CHANGING_METHODS.has(node.property.name);
   // a computed IDENTIFIER key reads the slot named by its VALUE, which the scope-less census cannot
   // fold - that is an unreadable key, not the slot spelled by the variable's own name. a numeric
   // literal stays a plain slot read; a foldable spelling resolves like the plain form
   const prop = node.property;
   const name = computedKeyStaticName(prop) ?? (prop?.type === 'Identifier' ? null : plainSynthKeyName(prop));
-  if (name !== null) return ARRAY_REPOSITIONING_METHODS.has(name);
-  // Adding a numeric literal yields a number, a string containing its numeric spelling, or a throw.
-  // None can select an array repositioning method, even when the other operand is an unknown name.
-  return !(prop?.type === 'BinaryExpression' && prop.operator === '+'
-    && (typeof unwrapRuntimeExpr(prop.left)?.value === 'number' || typeof unwrapRuntimeExpr(prop.right)?.value === 'number'));
+  if (name !== null) return SLOT_CHANGING_METHODS.has(name);
+  // An invoked own method may write the container even when its name cannot be a built-in mutator.
+  if (invoked || prop?.type !== 'BinaryExpression' || prop.operator !== '+') return true;
+  const left = literalNodeValue(unwrapRuntimeExpr(prop.left));
+  const right = literalNodeValue(unwrapRuntimeExpr(prop.right));
+  // A numeric operand rules out these names. A string fixes their prefix or suffix.
+  if (typeof left === 'number' || typeof right === 'number' || typeof left === 'bigint' || typeof right === 'bigint') return false;
+  if (typeof left !== 'string' && typeof right !== 'string') return true;
+  for (const method of SLOT_CHANGING_METHODS) {
+    if ((typeof left !== 'string' || method.startsWith(left)) && (typeof right !== 'string' || method.endsWith(right))) return true;
+  }
+  return false;
 }
 
 // a spread argument installs its LITERAL's elements (`b.push(...[v])`); other arguments
@@ -664,18 +684,22 @@ function explicitStoreWrites({ namespace, method, args }) {
   return { target, chains: writeTargetChains(target), entries, owned };
 }
 
-// the `.call` / `.apply` hop spellings, recorded from the invocation itself (the member
+// the `.call` / `.apply` and immediately invoked `.bind` spellings, recorded from the invocation itself (the member
 // read's frame cannot see its grandparent): value args past the receiver for `.call`, the
 // args-array's elements for `.apply`. `recordReceiver` takes the mutator's receiver NODE - a
 // name or a member chain - with the values the invocation installs
-function recordHopInvocation(node, recordReceiver) {
+function recordHopInvocation(node, recordReceiver, aliases = null) {
   const outer = peelToBareExpr(node.callee);
-  if (!isMemberAccessNode(outer)) return;
-  const key = memberKeyName(outer);
-  if (key !== 'call' && key !== 'apply') return;
+  const bound = isCallShape(outer);
+  const hop = bound ? peelToBareExpr(outer.callee) : outer;
+  if (!isMemberAccessNode(hop)) return;
+  const key = memberKeyName(hop);
+  if (bound ? key !== 'bind' : key !== 'call' && key !== 'apply') return;
   const pairing = callPairing(node);
-  if (pairing?.thisArg && isMemberAccessNode(pairing.callee) && memberReadDetachesRepositioner(pairing.callee)) {
-    recordReceiver(unwrapRuntimeExpr(pairing.thisArg), spreadInstallValues(pairing.args), pairing.callee);
+  if (!pairing?.thisArg) return;
+  const methods = aliases && pairing.callee?.type === 'Identifier' ? readValues(aliases, pairing.callee, new Set()) : [pairing.callee];
+  for (const method of methods) if (isMemberAccessNode(method) && memberReadMayChangeSlots(method, true)) {
+    recordReceiver(unwrapRuntimeExpr(pairing.thisArg), spreadInstallValues(pairing.args), method);
   }
 }
 
@@ -720,7 +744,6 @@ const ALIAS_SCOPE_FACTS = new WeakMap();
 const GLOBAL_ONLY_CTOR_NAMES = new WeakMap();
 // Retained pure values share one name set across both census reducers, regardless of result order.
 const HELD_CTOR_NAMES = new WeakMap();
-
 // ... and the same file's `reference -> is this the REALM's value` verdict, for the leaves the
 // escape walk lands on. an escaping leaf spelling a name this file BOUND hands out the binding, not
 // the constructor: the widening it obliges is owed by the realm's value alone. keyed by program and
@@ -1795,6 +1818,8 @@ function collectHeldReceivers({
   opaqueReads,
   restSources,
   restValues,
+  propertyProbes,
+  importedProbeOwner,
   keyNames,
   censusKey,
   isOptedOut,
@@ -1856,9 +1881,64 @@ function collectHeldReceivers({
     }
     return facts;
   }
+  // Every property probe of a binding reads the same possible constructors, even when
+  // its key changes. Compute those families once for the binding's completed value set.
+  function reflectedFamilies(values) {
+    const answers = valueSetAnswers(values);
+    if (answers.reflectedFamilies) return answers.reflectedFamilies;
+    const names = new Set();
+    for (const source of values) {
+      if (isOptedOut?.(source)) continue;
+      const slot = isMemberAccessNode(source) && source.computed && keyNames(source.property, 0, false);
+      const selection = slot?.length === 1 ? receiverSlotRead(source.object, slot[0]) : source;
+      const owners = familiesFrom(selection, null, true, selection, true).names;
+      for (const name of owners.size ? owners : [importedProbeOwner(selection)]) {
+        if (name && hasNarrowEntry(name)) names.add(name);
+      }
+    }
+    answers.reflectedFamilies = names;
+    return names;
+  }
+  const probeState = { names: new Set(), roots: heldState.roots, slots: new Map() };
+  function probeFamilies(leaf, optedOut = isOptedOut?.(leaf)) {
+    if (isMemberAccessNode(leaf)) {
+      const keys = leaf.computed && keyNames(leaf.property, 0, false);
+      const selection = keys?.length === 1 ? receiverSlotRead(leaf.object, keys[0]) : leaf;
+      const { root, keys: members } = memberChainKeys(selection, member => member);
+      const arms = flattenBranchingValueNodes([root], { andRightOnly: true });
+      if (arms.length > 1 || arms[0] !== root) {
+        return arms.flatMap(arm => {
+          // Keep the original computed or private key and the position of its read.
+          const branch = members.reduce((object, member) => ({ ...member, object }), arm);
+          return [...probeFamilies(branch, optedOut || isOptedOut?.(arm))];
+        });
+      }
+      const slot = chainSlotValues(aliasInit, selection, probeState, ALIAS_SCOPE_FACTS.get(aliasInit)?.receiverWrites, null, true);
+      const local = reflectedFamilies(slot.values);
+      // A disabled read can still observe a constructor stored by an enabled write.
+      if (!slot.outside || optedOut) return local;
+      return slot.reflectedOutside ??= new Set([
+        ...local,
+        ...reflectedFamilies(chainRootValues(aliasInit, leaf, new Set(), heldState.roots)),
+      ]);
+    }
+    return reflectedFamilies(chainRootValues(aliasInit, leaf, new Set(), heldState.roots));
+  }
+  for (const [receiver, keyOrArgs, method] of propertyProbes) {
+    // Computed method names can depend on writes that are only indexed at this point.
+    const property = method ? keyOrArgs[objectMethods[censusKey({ node: method })]?.observesKeys] : keyOrArgs;
+    if (method && !property) continue;
+    const keys = property && keyNames(property, 0, false);
+    if (keys && !keys.some(hasStaticDefinitionKey)) continue;
+    for (const leaf of flattenBranchingValueNodes([receiver], { andRightOnly: true })) {
+      for (const name of probeFamilies(peelReceiverSequenceTail(leaf))) {
+        if (keys ? keys.some(key => hasOwnStaticDefinition(name, key)) : hasStaticDefinitions(name)) heldInSlot.add(name);
+      }
+    }
+  }
   // The same provenance answers pure's retained-static obligation and global's per-key union.
   // Its private walk must not turn a speculative candidate query into an actual container escape.
-  function iteratedFamilies(receiver) {
+  function iteratedFamilies(receiver, guardedRead = false) {
     // This callback also runs after pure rewrites; only the census loop below uses the index.
     const root = peelReceiverSequenceTail(runtimeChainRoot(receiver));
     // an effect prefix ahead of a member receiver runs where the read stands: the slot is its tail's
@@ -1878,8 +1958,28 @@ function collectHeldReceivers({
     const values = isMemberAccessNode(target)
       ? chainSlotValues(aliasInit, target, heldState, WRITTEN_SLOT_VALUES.get(programNode)).values
       : chainRootValues(aliasInit, root, new Set(), heldState.roots);
-    for (const value of values) if (value.opaqueSource) {
-      for (const name of familiesFrom(value).names) families.add(name);
+    for (const value of values) {
+      // A member can project a local spread literal or the indexed read synthesized
+      // for a destructuring assignment. A forwarded call result stays opaque here.
+      const spread = value.iterated && (target?.type === 'Identifier' || value.directSpread);
+      const source = value.opaqueSource ?? (spread ? value.openSource : null);
+      if (source) {
+        for (const name of familiesFrom(source).names) families.add(name);
+      } else if (isMemberAccessNode(value) && borrowsReceiverSpan(value)) {
+        const index = canonicalArrayIndex(memberKeyName(value));
+        if (index === null) continue;
+        for (const array of aliasedValues(aliasInit, value.object, new Set())) {
+          if (array.type !== 'ArrayExpression' || array.elements.every(element => !(element?.type === 'SpreadElement'))) continue;
+          const sources = new Set();
+          possibleArrayElements(array.elements, index, false, sources);
+          for (const item of sources) for (const name of familiesFrom(item).names) families.add(name);
+        }
+      }
+    }
+    // A named guard on this binding already handles its explicit constructors. Families
+    // contributed only by the spread can still be read through the raw receiver.
+    if (guardedRead && target?.type === 'Identifier') {
+      for (const value of values) families.delete(escapeStampedName(value, censusKey));
     }
     return families;
   }
@@ -2121,8 +2221,10 @@ function collectHeldReceivers({
         && chainSlotValues(aliasInit, target, heldState, WRITTEN_SLOT_VALUES.get(programNode)).values.some(localCall));
     // Identifier reads of one binding share its source array; member paths keep their own answer.
     const key = unwrapRuntimeExpr(receiver)?.type === 'Identifier' ? values : receiver;
-    const names = local ? familiesFrom(receiver, null, true, key).names : hasOpaqueIteration ? iteratedFamilies(receiver) : [];
-    return candidates || bounded ? new Set([...names, ...candidates ?? [], ...bounded ?? []]) : names;
+    const iteration = hasOpaqueIteration ? iteratedFamilies(receiver) : [];
+    const localNames = local ? familiesFrom(receiver, null, true, key).names : null;
+    return localNames || candidates || bounded
+      ? new Set([...iteration, ...localNames ?? [], ...candidates ?? [], ...bounded ?? []]) : iteration;
   });
   // Constructor rest needs the whole family in each supported flavor. Resolve that obligation
   // before any rewrite so all references to the same constructor use one family entry. a rest over
@@ -2221,7 +2323,10 @@ function collectHeldReceivers({
       const reached = new Set();
       // An opaque iteration can leave a static read on the substituted constructor. Only that
       // static's family is held; an intrinsic property or an unused head needs no namespace.
-      for (const name of hasOpaqueIteration && (readKey === null || hasStaticDefinitionKey(readKey)) ? iteratedFamilies(receiver) : []) {
+      const guardedRead = guardsIdentity && !optedOut && !rawRead && !rawDefault && !positional && readKey !== null;
+      const iterated = hasOpaqueIteration && (readKey === null || hasStaticDefinitionKey(readKey))
+        ? iteratedFamilies(receiver, guardedRead) : [];
+      for (const name of iterated) {
         if (readKey === null) {
           globalOnly.add(name);
           unnamedReadNames.add(name);
@@ -2325,7 +2430,8 @@ function stampEscapesFrom(programNode, node, sideChannel = null) {
     const pending = work.pop();
     if (visited.has(pending)) continue;
     visited.add(pending);
-    const popped = peelPassthroughCalls(pending?.opaqueSource ?? pending, passthrough);
+    const selection = pending?.iterated && !pending.projected ? pending.openSource : null;
+    const popped = peelPassthroughCalls(pending?.opaqueSource ?? selection ?? pending, passthrough);
     const stands = callCallees?.get(unwrapRuntimeExpr(popped));
     let leaf;
     if (stands) pushCalleeReturns(work, expanded, stands, sideChannel, unwrapRuntimeExpr(popped));
@@ -2635,14 +2741,16 @@ function computeStoredValues(
       // WHOLE instead read every constructor under it as escaped, where the member spelling of the
       // very same read (`R.Slot.groupBy`) resolved the slot and stayed narrow
       // The census follows values without consuming their getter bodies or effects.
+      const spreadSources = ctx.spreadSources ??= new Set();
+      spreadSources.clear();
       out.push(...patternSlotValues(entry.pattern, source, name, ctx));
-      // ... a position a spread ahead of it shifts may hold one of the spread's items, which no
-      // pairing enumerates, and a default on the name's way down stands beside a source that pairs
-      // the slot with nothing: either way the union stays OPEN - a marker names no value, and a read
-      // of a member off it has no identity guard to serve it. a source that DOES pair the slot holds
-      // that value or, where it comes up undefined, the default - both already listed
-      if (patternSlotSpreadShifted(entry.pattern, source, name, ctx) || (patternSlotHasDefault(entry.pattern, name)
-        && !patternSlotValues(entry.pattern, source, name, { ...ctx, includeDefaults: false }).length)) {
+      // The spread and following elements can supply a shifted slot. A fixed prefix
+      // cannot. Keep the whole source when the pairer cannot enumerate the slot.
+      if (spreadSources.size || patternSlotSpreadShifted(entry.pattern, source, name, ctx)) {
+        const directSpread = source.type === 'ArrayExpression' || source.type === 'ObjectExpression';
+        for (const openSource of spreadSources.size ? spreadSources : [source]) out.push({ openSource, iterated: true, directSpread });
+      } else if (patternSlotHasDefault(entry.pattern, name)
+        && !patternSlotValues(entry.pattern, source, name, { ...ctx, includeDefaults: false }).length) {
         out.push({ openSource: source });
       }
       // ... and the slots whose value is a receiver READ report themselves: that read is
@@ -3041,21 +3149,36 @@ function chainSlotValues(aliases, node, state, written, selectedKeys = null, rec
     if (!slotMemo.has(root)) slotMemo.set(root, new Map());
     slotMemo = slotMemo.get(root);
   }
-  const classScope = scopes?.findLast(scope => CLASS_NODE_TYPES.has(scope.type));
-  const position = classScope && staticEvaluationReaderIndex(classScope, node) >= 0 ? nodePositionKey(node) : '';
+  const position = scopes?.reduce((outer, scope) => {
+    const index = staticEvaluationReaderIndex(scope, node);
+    if (index < 0) return outer;
+    const element = scope.body.body[index];
+    let region = `${ outer }:${ element.start }:`;
+    if (element.type === 'StaticBlock') {
+      const writes = state.staticWrites ??= new WeakMap();
+      for (const key of keys) region += writesKeyBefore(element, key, node, writes) ? '1' : '0';
+    }
+    return region;
+  }, '') ?? '';
   const memoPath = JSON.stringify(keys) + (privateSlots ? JSON.stringify([...privateSlots]) : '');
-  const slotKey = rootKey === null ? memoPath : `${ rootKey }${ memoPath }${ position }`;
-  const memo = slotMemo.get(slotKey);
+  const sharedKey = rootKey === null ? memoPath : rootKey + memoPath;
+  const slotKey = position ? sharedKey + position : sharedKey;
+  const shared = slotMemo.get(sharedKey);
+  const memo = position && !shared?.positionIndependent ? slotMemo.get(slotKey) : shared;
   if (memo) return memo;
   const seen = new Set();
   // Publish before following local returns: recursive calls can revisit the same selection.
-  const answer = { expanded: false, outside: false, absent: false, values: [], reached: seen, depth: keys.length };
+  const answer = {
+    expanded: false,
+    outside: false,
+    absent: false,
+    values: [],
+    reached: seen,
+    depth: keys.length,
+    positionIndependent: !!position,
+  };
   slotMemo.set(slotKey, answer);
   let level = chainRootValues(aliases, root, seen, state.roots, state.stop);
-  // the ROOT level is filtered where its values are already cached - by BINDING. one binding is read
-  // through many key paths, and its expansion is the wide one; every level below it is narrow
-  // enough to filter as it is built
-  let containers = rootContainerValues(aliases, root, level, state.roots);
   // landing nowhere means two different things, and only one of them is an escape. A container of this
   // file that has no such slot was read for a hole or a key past the end, and hands nothing out; a
   // value this census cannot index (`globalThis`, the result of a call no arm follows) is read OUTSIDE
@@ -3076,6 +3199,8 @@ function chainSlotValues(aliases, node, state, written, selectedKeys = null, rec
   const path = owners.length ? [] : null;
   const returnedValues = [];
   for (const [index, key] of keys.entries()) {
+    // All paths through one binding share the container list for that root.
+    const containers = index === 0 ? rootContainerValues(aliases, root, level, state.roots) : censusContainersOf(level);
     const calls = levelCallReads({ aliases, level, keys, index, state, written, receiverOnly });
     if (calls) returnedValues.push(...calls.values);
     // ONE pass over the level answers both questions the key asks of it - which values it can
@@ -3086,6 +3211,7 @@ function chainSlotValues(aliases, node, state, written, selectedKeys = null, rec
     // ... and a key read off a value with no slot (`isSlotlessValue`) reads none: where it does not throw it
     // yields a value of the same kind, which the level below holds beside the slots its containers fill
     const slotless = level.some(isSlotlessValue) ? [SLOTLESS_VALUE] : [];
+    if (answer.positionIndependent && containers.some(value => CLASS_NODE_TYPES.has(value.type))) answer.positionIndependent = false;
     const slots = containers.map(value => containerSlotValues(
       value,
       key,
@@ -3110,7 +3236,10 @@ function chainSlotValues(aliases, node, state, written, selectedKeys = null, rec
       );
     }
     level = [
-      ...level.filter(value => value.opaqueSource || value.openSource),
+      // An unknown slot of a selected constructor is an open read of its own.
+      // Passing that property out does not pass its receiver's namespace out.
+      ...level.filter(value => value.opaqueSource || value.openSource)
+        .map(value => value.iterated && !value.projected ? { ...value, projected: true } : value),
       ...slotless,
       ...filed.flatMap(slot => readValues(aliases, slot, seen, Infinity, state.stop)),
     ];
@@ -3123,12 +3252,10 @@ function chainSlotValues(aliases, node, state, written, selectedKeys = null, rec
         ...receiverOnly ? readWrittenValues(aliases, writtenSlotValues(written, owner, '["*"]'), seen, state) : [],
       ])];
     }
-    containers = censusContainersOf(level);
   }
-  answer.outside = outside;
-  answer.absent = absent;
-  answer.values = [...level, ...returnedValues];
-  return answer;
+  // Reads within a static block depend on their position only when they descend into a class.
+  if (answer.positionIndependent) slotMemo.set(sharedKey, answer);
+  return Object.assign(answer, { outside, absent, values: [...level, ...returnedValues] });
 }
 
 // Candidate-only counterpart of the returned-slot transfer. The scoped census resolves the
@@ -3394,6 +3521,7 @@ function escapedNameAnswer({ names, heldInSlot, globalOnly, unnamedReadNames, ow
     // `own` separates an escape of the constructor itself from one through a subclass.
     has: (name, held = false, own = false) => own ? ownEscapes.has(name)
       : names.has(name) || (held ? heldInSlot.has(name) : globalOnly.has(name)),
+    hold: name => heldInSlot.add(name),
     handsOut: (name, cls) => names.has(name) && (!cls || handedClasses?.has(cls) === true),
     readsUnnamedStatic: name => unnamedReadNames.has(name),
   };
@@ -3477,6 +3605,132 @@ export function selectedCtorInitializers(roots, adapter) {
     },
   });
   return selected;
+}
+
+const originalRealmCaptures = new WeakMap();
+
+// Record a local receiver's source before either emitter lowers its initializer or class heritage.
+// Expose the initial realm arm before classifying a member or destructure through it.
+export function prepareRepeatedRealmReads(program, mutated, adapter, escaped, injector, replace, visitMember) {
+  if (!mutated?.size || !program) return;
+  const names = mutatedGlobalSlotNames(mutated);
+  const realms = names.filter(name => POSSIBLE_GLOBAL_OBJECTS.has(name));
+  if (!realms.length && names.every(name => !isKnownStaticGlobal(name))) return;
+  const captures = new WeakMap();
+  originalRealmCaptures.set(mutated, captures);
+  const roots = [];
+  const nested = [];
+  function remember(path, source, key) {
+    const value = unwrapRuntimeExpr(source);
+    if (!value || adapter.isOptedOut?.(path.node)) return;
+    const captured = capturedRealmConstructor(value, { path, scope: path.scope, adapter }, path.node !== source);
+    if (!captured) return;
+    captures.set(path.node, captured);
+    if (captured.realm && key && hasNarrowEntry(captured.name) && hasOwnStaticDefinition(captured.name, key)) escaped?.hold(captured.name);
+    return captured;
+  }
+  function rememberClass(path) {
+    remember(path, path.node.superClass);
+  }
+  const staticReads = new Set();
+  function rememberStaticRead(receiver, keys, path) {
+    if (!receiver || keys.every(key => key !== null && !hasNarrowEntryStaticKey(key))) return;
+    // A bare builtin's static has its own entry. Only values reached through a realm can widen its held constructor.
+    if (receiver.type === 'Identifier') {
+      const source = followConstIdentifierInit({ node: receiver, ctx: { scope: path.scope, path, adapter } }, { definite: true });
+      if (source.node.type === 'Identifier' && isKnownStaticGlobal(source.node.name)
+        && !adapter.hasBinding({ ...source.ctx, name: source.node.name, read: source.node })) return;
+    }
+    const candidates = new Set();
+    const visit = { names: new Set(), expanded: new WeakSet() };
+    stampEscapesFrom(program.node, receiver, { names: candidates, containers: new Set(), receiverOnly: true, strictMembers: true, visit });
+    for (const name of candidates) if (keys.some(key => key === null || hasOwnStaticDefinition(name, key))) staticReads.add(name);
+  }
+  function rememberStaticMember(path) {
+    const { node } = path;
+    const receiver = unwrapRuntimeExpr(node.object);
+    const key = staticMemberKeyName(node);
+    if (key && hasStaticDefinitionKey(key) && isMemberAccessNode(receiver)
+      && (realms.length || isMutatedStaticPair('globalThis', staticMemberKeyName(receiver), mutated))) {
+      const capture = remember(peelTransparentWrapperPath(path.get('object')), receiver, key);
+      const parent = climbTransparentWrapperPath(path).parentPath?.node;
+      if (capture && hasOwnStaticDefinition(capture.name, key)
+        && (isMemberAccessNode(parent) || isCallShape(parent) && parent.callee === path.node
+          || parent?.id?.type === 'ObjectPattern' || parent?.left?.type === 'ObjectPattern')) nested.push(path);
+    }
+    if (realms.length && (isMemberAccessNode(receiver) || isCallShape(receiver) || receiver.type === 'Identifier' && key !== null)) {
+      rememberStaticRead(receiver, [key], path);
+    }
+  }
+  program.traverse({
+    MemberExpression: rememberStaticMember,
+    OptionalMemberExpression: rememberStaticMember,
+    ...realms.length ? {
+      ObjectPattern(path) {
+        const host = path.parentPath.node;
+        const receiver = host.id === path.node ? host.init : host.left === path.node && host.right;
+        if (receiver) {
+          const keys = path.node.properties.filter(prop => !isRestProperty(prop)).map(foldedPropertyKeyName);
+          rememberStaticRead(unwrapRuntimeExpr(receiver), keys, path);
+        }
+      },
+    } : {},
+    ClassDeclaration: rememberClass,
+    ClassExpression: rememberClass,
+    Identifier(path) {
+      const { name } = path.node;
+      const read = climbTransparentWrapperPath(path);
+      const parent = read.parentPath?.node;
+      const member = isMemberAccessNode(parent) && parent.object === read.node && parent;
+      const owner = member && staticMemberKeyName(member);
+      if (member && (member.computed || hasStaticDefinitionKey(owner)) && !isTSTypeOnlyIdentifierPath(path)) {
+        remember(path, path.node, owner);
+      }
+      if (!realms.includes(name) || adapter.isOptedOut?.(path.node) || isTSTypeOnlyIdentifierPath(path)) return;
+      const enclosing = parent?.type === 'LogicalExpression' && (parent.operator !== '&&' || parent.right === read.node)
+        && climbTransparentWrapperPath(read.parentPath).parentPath?.node;
+      const selectionPattern = enclosing?.id ?? enclosing?.left;
+      if (!(member || selectionPattern?.type === 'ObjectPattern'
+        || parent?.type === 'VariableDeclarator' && parent.init === read.node
+        || parent?.type === 'ArrayExpression' && climbTransparentWrapperPath(read.parentPath).parentPath?.node.type === 'ForOfStatement'
+        || (parent?.type === 'AssignmentExpression' || parent?.type === 'AssignmentPattern') && parent.right === read.node)) return;
+      if (adapter.hasBinding({ name, scope: path.scope, path })) return;
+      if (parent.type === 'AssignmentExpression'
+        && ownRepeatedGlobalRead({ kind: 'global', name }, path, ownOutputTests(injector))) return;
+      const consumer = owner && climbTransparentWrapperPath(read.parentPath).parentPath?.node;
+      const key = isMemberAccessNode(consumer) && staticMemberKeyName(consumer);
+      if (key && hasOwnStaticDefinition(owner, key) && !adapter.served?.({ kind: 'global', name: owner }, path)?.substituted) {
+        remember(read.parentPath, parent, key);
+      }
+      const pattern = parent?.id ?? parent?.left;
+      const loop = parent.type === 'ArrayExpression' && climbTransparentWrapperPath(read.parentPath).parentPath?.node;
+      const binding = loop?.type === 'ForOfStatement' && loop.left.declarations?.[0]
+        || (parent.type === 'VariableDeclarator' || parent.type === 'AssignmentPattern') && pattern?.type === 'Identifier' && parent;
+      roots.push({ path, name, owner, consumer, pattern, binding });
+    },
+  });
+  // Every binding and class above was classified against the original program.
+  for (const { path, name, owner, consumer, pattern, binding } of roots) {
+    if (!replace(path, name)) continue;
+    if (!owner) {
+      if (binding) {
+        const origin = { realmBinding: name };
+        captures.set(binding, origin);
+        captures.set(binding.id ?? binding.left, origin);
+      }
+      if (pattern?.type === 'ObjectPattern' && pattern.properties.some(isRestProperty)) captures.set(pattern, { realm: name });
+      for (const ctor of staticReads) escaped?.hold(ctor);
+      continue;
+    }
+    if (!hasNarrowEntry(owner)) continue;
+    function needsIndex(key) { return key === null || hasOwnStaticDefinition(owner, key); }
+    const slotPattern = consumer?.id ?? consumer?.left;
+    // A static read through a returned or stored constructor still needs its index.
+    const direct = isMemberAccessNode(consumer) ? needsIndex(staticMemberKeyName(consumer))
+      : slotPattern?.type === 'ObjectPattern' && slotPattern.properties.some(prop => needsIndex(foldedPropertyKeyName(prop)));
+    if (direct || staticReads.has(owner)) escaped?.hold(owner);
+  }
+  for (const read of nested) visitMember(read);
 }
 
 // Mutation and scope facts are ready when the emitter knows which alternatives it will keep.
@@ -3646,6 +3900,7 @@ export function escapedCtorReferencesReducer({
   const opaqueReads = new Map();
   // the `in` tests by a key the walk cannot fold, each as the member read of that key
   const presenceTests = [];
+  const propertyProbes = [];
   const memberReaders = new WeakMap();
   let effectfulRealmReaders;
   let hasDisabledConstructor = false;
@@ -3802,7 +4057,7 @@ export function escapedCtorReferencesReducer({
   const declarations = createDeclaredNameIndex();
   // An empty ordinary declaration holds undefined only while no other declaration or write
   // supplies a value. Reuse the scope lattice; catch/parameter/iteration bindings stay opaque.
-  const uninitializedDeclarations = createDeclaredNameIndex();
+  const uninitializedDeclarations = new Map();
   // ... and the half of them whose VALUES this census cannot enumerate. a parameter holds whatever
   // the CALLER passed, a catch parameter whatever was thrown, an import local whatever the other
   // module exports, a for-x head binding whatever the iteration yielded: the alias graph cannot
@@ -4441,7 +4696,7 @@ export function escapedCtorReferencesReducer({
         }
         if (callee?.type !== 'Identifier' || owner || programTopLevelIsRealm(programNode)) return false;
         const scopes = aliasReferenceScopes(aliasInit, callee) ?? [];
-        return onlyUninitialized(callee.name, scopes) && !aliasEntriesInScope(aliasInit, callee.name, scopes).length;
+        return !!uninitializedDeclarator(callee.name, scopes) && !aliasEntriesInScope(aliasInit, callee.name, scopes).length;
       }
       function readsSetterOnly(prop) {
         const literal = prop.parentPath;
@@ -5666,6 +5921,9 @@ export function escapedCtorReferencesReducer({
         // reads them - and one naming none, every static (`presenceTests`)
         const member = readKey === null ? { type: 'MemberExpression', object: valueOwner, property: node.left, computed: true } : null;
         if (member) presenceTests.push(member);
+        else if (preserveRealmReads && (optedOutNodes?.has(node) || isOptedOut?.(valueOwner))) {
+          propertyProbes.push([valueOwner, node.left]);
+        }
         if (!opaqueOnly || readKey === null || hasStaticDefinitionKey(readKey)) {
           memberReceivers.push([valueOwner, null, readKey, opaqueOnly, false, false, member]);
         }
@@ -6187,7 +6445,11 @@ export function escapedCtorReferencesReducer({
             && node.id.type === 'Identifier' && unwrapRuntimeExpr(node.init)?.type === 'ThisExpression') {
             (census.thisCaptures ??= []).push([node, method.value ?? method, heritageStaticMembers.get(method)]);
           }
-          if (!node.init && node.id?.type === 'Identifier') uninitializedDeclarations.record(node, frame);
+          if (!node.init && node.id?.type === 'Identifier') {
+            let named = uninitializedDeclarations.get(bindsIn);
+            if (!named) uninitializedDeclarations.set(bindsIn, named = new Map());
+            named.set(node.id.name, node);
+          }
           const guarded = isGuardedAliasingWrite({
             node,
             kind: frame?.parentNode?.kind,
@@ -6295,6 +6557,15 @@ export function escapedCtorReferencesReducer({
     const key = keys.pop();
     return keys.every(hop => POSSIBLE_GLOBAL_OBJECTS.has(hop))
       && POSSIBLE_GLOBAL_OBJECTS.has(entryToGlobalHint(pureEntryOf(root))) ? key : null;
+  }
+  function importedProbeOwner(read) {
+    if (!isMemberAccessNode(read)) return null;
+    function keyOf(member) { return escapeStampedName(member, censusResolveKey); }
+    const key = keyOf(read);
+    if (!hasStaticDefinitions(key)) return null;
+    const receivers = readValues(aliasInit, read.object, new Set());
+    return receivers.some(receiver => POSSIBLE_GLOBAL_OBJECTS.has(entryToGlobalHint(pureEntryOf(receiver)))
+      || POSSIBLE_GLOBAL_OBJECTS.has(importedRealmMember(receiver, keyOf))) ? key : null;
   }
   function staticArgumentOwner(actual, replaceable = false) {
     let value = actual?.type === 'Identifier' ? actual : peelCalleeValue(actual);
@@ -6950,6 +7221,23 @@ export function escapedCtorReferencesReducer({
     for (const node of callNodes) {
       const { deferred, pairing, callee, builtin, decided } = callDisposition(node, resolvedCallees);
       const args = decided ? pairing.args : node.arguments ?? pairing.args;
+      if (preserveRealmReads) {
+        const fn = builtin && builtinCallees.get(node);
+        const member = unwrapRuntimeExpr(pairing.callee);
+        const observed = fn?.namespace && fn.returns?.observesKeys;
+        if (typeof observed === 'number') {
+          if (args[0] && args[observed]) propertyProbes.push([args[0], args[observed]]);
+        } else if (observed === 'ownStrings' || observed === 'ownKeys') {
+          // The static definitions name string properties; symbol-only enumeration cannot see them.
+          if (args[0]) propertyProbes.push([args[0], null]);
+        } else if (!fn?.namespace && isMemberAccessNode(member) && args.length) {
+          const method = memberKeyName(member);
+          const target = Object.hasOwn(pairing, 'thisArg') ? pairing.thisArg : member.object;
+          const index = objectMethods[method]?.observesKeys;
+          if (target && index !== undefined && args[index]) propertyProbes.push([target, args[index]]);
+          else if (target && method === null && member.computed) propertyProbes.push([target, args, member.property]);
+        }
+      }
       // ... and the RECEIVER an invoker hands its function (`f.call(t)`): `this` reaches whatever the
       // callee does with it, which no parameter pairing answers - an unresolved callee, or one that
       // reads `this`, hands it out; a builtin keeps the builtin-argument policy
@@ -7063,8 +7351,13 @@ export function escapedCtorReferencesReducer({
   // a realm constructor. Reuse the scoped alias, call-return and container-slot canons; nested
   // user containers, accessors, spreads and unaccountable sources keep the whole-family answer.
   // Container writes can reach the source through aliases, so they keep that fallback too.
-  function opaqueSelectionNames(source, state, memo) {
-    if (written.size) return null;
+  function opaqueSelectionNames(source, state, memo, selectedKey = null) {
+    if (written.size) {
+      if (selectedKey === null) return null;
+      const selection = receiverSlotRead(source, selectedKey);
+      if (!memberSlotPath(selection).keys || censusSlotWritten(programNode, aliasInit, selection, true)
+        || recordedSlotWrite(programNode, aliasInit, selection)) return null;
+    }
     const core = unwrapRuntimeExpr(source);
     const key = core?.type === 'Identifier' ? chainRootValues(aliasInit, core, new Set(), state.roots)
       : isMemberAccessNode(core) ? chainSlotValues(aliasInit, core, state, written).values
@@ -7079,6 +7372,12 @@ export function escapedCtorReferencesReducer({
       const value = unwrapRuntimeExpr(installedWriteValue(raw));
       if (!value || seen.has(value)) return null;
       seen.add(value);
+      // A repeated transform sees the constructor imported for this same slot.
+      const imported = slot && selectedKey !== null && entryToGlobalHint(pureEntryOf(value));
+      if (imported && staticReceiverHint('static', imported) === 'function') {
+        names.add(imported);
+        continue;
+      }
       if (value.type === 'Identifier' && classifyRealmReference(value) === 'maybe') return null;
       const alternatives = aliasedValues(aliasInit, value, new Set());
       if (alternatives.length !== 1 || alternatives[0] !== value) {
@@ -7102,8 +7401,9 @@ export function escapedCtorReferencesReducer({
         if (answer.outside || !answer.values.length) return null;
         for (const alternative of answer.values) pending.push([alternative, false]);
       } else if ((value.type === 'ArrayExpression' || value.type === 'ObjectExpression')
-        && !literalHasUnnameableSlot(value)) {
-        for (const alternative of containerSlotNodes(value)) pending.push([alternative, true]);
+        && !literalHasUnnameableSlot(value, selectedKey === null ? foldedPropertyKeyName : synthSlotName)) {
+        const values = selectedKey === null ? containerSlotNodes(value) : containerSlotValues(value, selectedKey);
+        for (const alternative of values) pending.push([alternative, true]);
       } else return null;
     }
     const answer = names.size ? names : null;
@@ -7151,30 +7451,67 @@ export function escapedCtorReferencesReducer({
     }
     return arrayIteratorMayBeWritten || recordedSlotWrite(programNode, aliasInit, receiverSlotRead(value.source, Symbol.iterator));
   }
-  function onlyUninitialized(name, scopes) {
-    const owner = uninitializedDeclarations.resolve(name, scopes);
-    return owner !== undefined && declarations.resolve(name, scopes) === owner
-      && bindingCounts.get(name)?.get(owner) === 1 && !guardedAliases.has(name) && !unaccountableDeclarations.declares(name, scopes);
+  function uninitializedDeclarator(name, scopes, owner = declarations.resolve(name, scopes)) {
+    const declaration = uninitializedDeclarations.get(owner)?.get(name);
+    return declaration && bindingCounts.get(name)?.get(owner) === 1 && !guardedAliases.has(name)
+      && !unaccountableDeclarations.declares(name, scopes) ? declaration : null;
+  }
+  // Use the same initialization-order proof as the claim when a lexical key is
+  // read in a closure. The census already owns the declaration and its references.
+  let keyReferencesByBinding;
+  function keyReferenceBinding(node, name) {
+    return aliasBindingKey(aliasInit, name, aliasReferenceScopes(aliasInit, node));
+  }
+  const keyReadAdapter = {
+    method: 'usage-pure',
+    getBinding({ name, path }) {
+      const entries = aliasEntriesInScope(aliasInit, name, aliasReferenceScopes(aliasInit, path.node));
+      const fn = entries.length === 1 && entries[0].value;
+      if (fn?.type !== 'FunctionDeclaration') return null;
+      const declaration = sharedCallableScope().sourcePath(fn);
+      // The lexical binding only accounts for part of a sloppy block function's uses.
+      return declaration && !annexBHoistOutrunsBinding(declaration) ? { path: declaration } : null;
+    },
+    collectBindingReferences(path, name) {
+      // A named export allows an importing module to call the function during initialization.
+      keyReferencesByBinding ??= Map.groupBy([...nameUses, ...exportedSpecifierLocals], ref => keyReferenceBinding(ref, ref.name));
+      return (keyReferencesByBinding.get(keyReferenceBinding(path.node, name)) ?? []).map(sharedCallableScope().sourcePath);
+    },
+  };
+  // The key walk leaves these operands in the source. Its numeric or string result can
+  // select one stored constructor without serving the static read on that constructor.
+  function retainedKeyOperand(value, proof) {
+    if (preserveRealmReads && proof.addition) proof.retainedAddition = true;
+    return [value];
   }
   function censusKeyValues(node, seen, depth, proof) {
     if (depth > MAX_KEY_DEPTH) return null;
     const value = peelReceiverSequenceTail(unwrapRuntimeExpr(node));
     switch (value?.type) {
-      case 'StringLiteral': case 'NumericLiteral': case 'BooleanLiteral': return [value.value];
-      case 'NullLiteral': return [null];
-      case 'Literal': return value.regex || value.bigint !== undefined ? null : [value.value];
-      case 'UnaryExpression': return value.operator === 'void' ? [undefined] : null;
+      case 'StringLiteral':
+      case 'NumericLiteral': return [value.value];
+      case 'BooleanLiteral': return retainedKeyOperand(value.value, proof);
+      case 'NullLiteral': return retainedKeyOperand(null, proof);
+      case 'Literal':
+        if (value.regex || value.bigint !== undefined) return null;
+        return value.value === null || typeof value.value === 'boolean' ? retainedKeyOperand(value.value, proof) : [value.value];
+      case 'UnaryExpression': return value.operator === 'void' ? retainedKeyOperand(undefined, proof) : null;
       case 'ConditionalExpression': return joinKeyValues([value.consequent, value.alternate], seen, depth, proof, null);
       case 'LogicalExpression': return joinKeyValues([value.left, value.right], seen, depth, proof, null);
-      case 'BinaryExpression':
-        return value.operator === '+' ? joinKeyValues([value.left, value.right], seen, depth, proof, (a, b) => a + b) : null;
+      case 'BinaryExpression': {
+        const operands = { ...proof, addition: true };
+        const sums = value.operator === '+' ? joinKeyValues([value.left, value.right], seen, depth, operands, (a, b) => a + b) : null;
+        proof.served = operands.served;
+        proof.retainedAddition ||= operands.retainedAddition;
+        return sums;
+      }
       case 'TemplateLiteral': {
         if (value.quasis.some(quasi => typeof quasi.value.cooked != 'string')) return null;
         const parts = value.quasis.flatMap((quasi, at) => at ? [value.expressions[at - 1], quasi] : [quasi]);
         return joinKeyValues(parts, seen, depth, proof, (a, b) => `${ a }${ b }`, part => part.type === 'TemplateElement' ? [part.value.cooked] : null);
       }
       case 'Identifier': {
-        if (value.name === 'undefined' && classifyRealmReference(value) === 'proven') return [undefined];
+        if (value.name === 'undefined' && classifyRealmReference(value) === 'proven') return retainedKeyOperand(undefined, proof);
         const scopes = aliasReferenceScopes(aliasInit, value) ?? [];
         const entries = aliasEntriesInScope(aliasInit, value.name, scopes);
         if (entries.length) {
@@ -7202,11 +7539,29 @@ export function escapedCtorReferencesReducer({
           if (cached) cached[depth] = values;
           return values;
         }
-        return onlyUninitialized(value.name, scopes) ? [undefined] : null;
+        const owner = declarations.resolve(value.name, scopes);
+        const declaration = uninitializedDeclarator(value.name, scopes, owner);
+        if (!declaration) return null;
+        const path = syntheticNodeAncestry(programNode, declaration, censusPaths ??= new Map());
+        if (!unwrittenLocalIsUndefined(path, owner ?? programNode, value)) return null;
+        // A lexical read in another activation can throw before initialization. If the
+        // claim keeps the key, its selected constructor still needs its static method.
+        const { kind } = path.parentPath.node;
+        if (proof.served && kind !== 'var'
+          && findNearestVarScopeOwner(path)?.node !== (declarationScopeIn('var', scopes) ?? programNode)
+          && !initializerReachesRead({
+            adapter: keyReadAdapter,
+            binding: { kind },
+            declaratorNode: declaration,
+            usagePath: sharedCallableScope().sourcePath(value),
+            usageNode: value,
+            requireInitialized: true,
+          })) proof.served = false;
+        return [undefined];
       }
     }
     if (isRealmWellKnownSymbol(value)) return [WELL_KNOWN_SYMBOL_KEY];
-    const enumKey = enumMemberKey(value);
+    const enumKey = enumMemberKey(value, false, false, preserveRealmReads && proof.addition ? proof : null);
     if (enumKey !== null) return [enumKey];
     // a literal read IN PLACE names its own slot: an index of an array, a data property of an object
     const container = isMemberAccessNode(value) ? unwrapRuntimeExpr(value.object) : null;
@@ -7257,7 +7612,7 @@ export function escapedCtorReferencesReducer({
   // One enum declaration proof serves key values and own receivers. Value reads reject every
   // slot write; a receiver proof permits ordinary value replacements but rejects removal.
   // Qualified receivers retain the same raw mutation gates and delegate declaration lookup.
-  function enumMemberKey(member, receiverOnly = false, reverse = false) {
+  function enumMemberKey(member, receiverOnly = false, reverse = false, proof = null) {
     const object = isMemberAccessNode(member) ? unwrapRuntimeExpr(member.object) : null;
     if (receiverOnly && !enumBlocks.size) return false;
     const name = object && (receiverOnly || object.type === 'Identifier') ? staticMemberKeyName(member) : null;
@@ -7282,7 +7637,19 @@ export function escapedCtorReferencesReducer({
       if (receiverOnly && declared) return true;
       const initializer = unwrapRuntimeExpr(declared?.initializer);
       if (!['StringLiteral', 'NumericLiteral', 'Literal'].includes(initializer?.type)) continue;
-      if (typeof initializer.value == 'string' || typeof initializer.value == 'number') return initializer.value;
+      if (typeof initializer.value != 'string' && typeof initializer.value != 'number') continue;
+      if (proof) {
+        proof.retainedAddition = true;
+        // Folding a method name must preserve a call made before the enum is initialized.
+        if (proof.served && !initializerReachesRead({
+          adapter: keyReadAdapter,
+          declaratorNode: node,
+          usagePath: sharedCallableScope().sourcePath(member),
+          usageNode: member,
+          requireInitialized: true,
+        })) proof.served = false;
+      }
+      return initializer.value;
     }
     return receiverOnly ? false : null;
   }
@@ -7303,6 +7670,8 @@ export function escapedCtorReferencesReducer({
   // Keep named static selections separate from actual handouts and unknown calls. Pure still
   // retains the source namespace; global consumes the proven constructor candidates per key.
   function keepOpaqueReadSources(kept) {
+    let patternSources;
+    const slots = new Map();
     const memo = new WeakMap();
     const state = { names: new Set(), roots: new Map(), slots: new Map() };
     for (const [member] of opaqueReads) {
@@ -7311,21 +7680,55 @@ export function escapedCtorReferencesReducer({
       const surfaceName = escapeStampedName(object, censusResolveKey);
       const realmSurface = POSSIBLE_GLOBAL_OBJECTS.has(surfaceName) && (root?.type === 'Identifier'
         ? classifyRealmReference(root) === 'proven' : isMemberAccessNode(object) && isKnownGlobalName(surfaceName));
+      const reader = memberReaders.get(member);
+      const key = reader ? staticMemberKeyName(reader) : null;
       const proof = { served: true };
       const namesForKey = censusKeyNames(member.property, 0, false, proof);
       const foldable = namesForKey !== null;
+      const staticKey = hasStaticDefinitionKey(key);
+      // The census can name a slot selected by addition while the consuming expression still
+      // reads the static from its stored constructor. Keep the selected value available.
+      const property = unwrapRuntimeExpr(member.property);
+      if (preserveRealmReads && !realmSurface && namesForKey?.length === 1
+        && property?.type === 'BinaryExpression' && property.operator === '+') {
+        const selected = receiverSlotRead(member.object, namesForKey[0]);
+        const use = staticKey ? null : climbTransparentWrapperPath(sharedCallableScope().sourcePath(member));
+        const parent = use?.parentPath?.node;
+        if (parent?.type === 'BinaryExpression' && parent.operator === 'in' && parent.right === use.node) {
+          const tested = computedKeyStaticName(parent.left);
+          if (tested === null || hasStaticDefinitionKey(tested)
+            && (proof.retainedAddition || written.size && recordedSlotWrite(programNode, aliasInit, selected))) {
+            kept.add(selected);
+          }
+        } else if (staticKey) {
+          if (written.size && recordedSlotWrite(programNode, aliasInit, selected)) kept.add(selected);
+        } else if (!(parent?.type === 'NewExpression' && parent.callee === use.node) && !valueIsDroppedAt(use)) {
+          kept.add(key === null ? selected : receiverSlotRead(selected, key));
+        }
+      }
       if (preserveRealmReads && namesForKey?.length === 1 && POSSIBLE_GLOBAL_OBJECTS.has(namesForKey[0])
         && mayHaveSideEffects(member.property)) (effectfulRealmReaders ??= []).push(member);
       // A finite key union suffices for global injection. Pure still needs its retained
       // namespace when the claim cannot name that key through the same binding shape.
-      if (!realmSurface && foldable && !proof.served) kept.add(member.object);
-      const reader = memberReaders.get(member);
-      const key = reader && staticMemberKeyName(reader);
-      const namedRead = !realmSurface && !foldable && key !== null && hasStaticDefinitionKey(key);
-      const names = namedRead ? opaqueSelectionNames(member.object, state, memo) : null;
+      // Preserve the selected owner when a later read needs its statics. A computed
+      // method name on the constructor itself can still use the narrow entry.
+      let selectedNames;
+      const selectedKey = proof.retainedAddition && namesForKey?.length === 1 ? namesForKey[0] : null;
+      if (selectedKey !== null && (staticKey
+        || (patternSources ??= new Set(retainedPatterns.map(([, source]) => unwrapRuntimeExpr(source)))).has(member))) {
+        proof.served = false;
+        if (!slots.has(selectedKey)) slots.set(selectedKey, new WeakMap());
+        selectedNames = opaqueSelectionNames(member.object, state, slots.get(selectedKey), selectedKey);
+      }
+      const source = selectedNames ? receiverSlotRead(member.object, selectedKey) : member.object;
+      if (!realmSurface && foldable && !proof.served) kept.add(source);
+      // A retained key can still select a native owner whose static needs a pure import.
+      const needsCandidates = !foldable || preserveRealmReads && (namesForKey.length > 1 || !proof.served);
+      const namedRead = !realmSurface && needsCandidates && staticKey;
+      const names = selectedNames ?? (namedRead ? opaqueSelectionNames(member.object, state, memo) : null);
       if (names) {
         opaqueReads.set(member, names);
-        kept.add(member.object);
+        kept.add(source);
       } else {
         if (!namedRead) opaqueReads.delete(member);
         if (!realmSurface && !foldable) {
@@ -7888,6 +8291,7 @@ export function escapedCtorReferencesReducer({
     for (const member of presenceTests) {
       const proof = { served: true };
       const keys = censusKeyNames(member.property, 0, false, proof);
+      if (preserveRealmReads && (keys === null || optedOutNodes?.has(member.object))) propertyProbes.push([member.object, member.property]);
       if (keys !== null && (keys.length !== 1 || proof.served)) continue;
       const object = unwrapRuntimeExpr(member.object);
       const binding = object?.type === 'Identifier'
@@ -7939,7 +8343,7 @@ export function escapedCtorReferencesReducer({
         // ... level by level: a member chain reads a nested container's slots the same way
         const levels = CENSUS_CONTAINER_TYPES.has(literal?.type) ? [literal] : [];
         for (const level of levels) {
-          if (literalHasUnnameableSlot(level)) kept.add(level);
+          if (literalHasUnnameableSlot(level, synthSlotName)) kept.add(level);
           for (const slot of containerSlotNodes(level)) {
             const value = unwrapRuntimeExpr(slot);
             if (CENSUS_CONTAINER_TYPES.has(value?.type)) levels.push(value);
@@ -8068,12 +8472,14 @@ export function escapedCtorReferencesReducer({
       globalOnly,
       unnamedReadNames,
       kept,
-      hasOpaqueIteration,
+      hasOpaqueIteration: hasOpaqueIteration || (census.arrayIteration && retainedPatterns.length > 0),
       closedParameterHosts,
       referencesArguments,
       opaqueReads,
       restSources,
       restValues,
+      propertyProbes,
+      importedProbeOwner,
       keyNames: censusKeyNames,
       censusKey: censusResolveKey,
       isOptedOut: optedOutNodes ? node => optedOutNodes.has(node) : null,
@@ -9150,12 +9556,12 @@ function wrapperLiteralEscapes(literal) {
 // that may redefine one, an accessor whose value is a call, or a `__proto__:` prototype whose keys it
 // inherits? a pattern pairing against it folds nothing, so a read through it lands on a slot only
 // the runtime knows
-function literalHasUnnameableSlot(literal) {
+function literalHasUnnameableSlot(literal, slotName = foldedPropertyKeyName) {
   if (literal?.type === 'ArrayExpression') return literal.elements.some(element => element?.type === 'SpreadElement');
   if (literal?.type !== 'ObjectExpression') return false;
   return literal.properties.some(prop => prop.type === 'SpreadElement'
     || prop.kind === 'get' || prop.kind === 'set'
-    || foldedPropertyKeyName(prop) === null) || !!objectLiteralPrototypeValue(literal, true);
+    || slotName(prop) === null) || !!objectLiteralPrototypeValue(literal, true);
 }
 
 // writes and escapes recorded against a WRAPPER reach the containers its slots hold - a slot its literal spells
@@ -9612,6 +10018,7 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
   // every call, with the position its explicit-store writes take among the raw slot writes: which
   // builtin it invokes is known only once the escape census resolved the callees (`result`)
   const storeCalls = [];
+  const wrappedMemberCalls = new WeakMap();
   // a container ESCAPES wherever this file hands its reference to a reader whose own writes never
   // spell the container's name at a member-write site. that is the RULE, and the visit arms below
   // are its enumeration, not a list of shapes met one by one: an argument of any call / new /
@@ -9776,7 +10183,7 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
       recordMemberRead(source.name, key);
       // an unfoldable computed key detaches an UNKNOWN member - admit the possibility, like the
       // member-read guard does; a numeric key is a plain slot read and detaches nothing
-      const detaches = key !== null ? ARRAY_REPOSITIONING_METHODS.has(key)
+      const detaches = key !== null ? SLOT_CHANGING_METHODS.has(key)
         : prop.computed && plainSynthKeyName(prop.key) === null;
       if (detaches) recordRepositioned(source.name, []);
     }
@@ -10295,6 +10702,32 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
     });
   }
 
+  function recordMemberInvocation(node, frame) {
+    if (isCallShape(node) || node.type === 'TaggedTemplateExpression') {
+      const member = unwrapRuntimeExpr(node.callee ?? node.tag);
+      if (member !== node.callee && isMemberAccessNode(member)) wrappedMemberCalls.set(member, node);
+    }
+    if (isMemberAccessNode(node) && !frame?.underTypeAnnotation) {
+      const owner = unwrapRuntimeExpr(node.object);
+      const parent = frame?.parentNode;
+      if (owner?.type === 'Identifier' && !isMemberWriteOnlyContext(node, parent)) {
+        recordMemberRead(owner.name, memberKeyName(node));
+      }
+      // Reading a mutator may detach it. A direct invocation also installs its arguments
+      // in wildcard slots. A borrowed call records its actual receiver at the invocation.
+      const invocation = isCallShape(parent) && parent.callee === node ? parent : wrappedMemberCalls.get(node);
+      if (memberReadMayChangeSlots(node, invocation)) {
+        recordMutatorReceiver(
+          owner,
+          invocation ? spreadInstallValues(invocation.arguments ?? callPairing(invocation).args) : [],
+          currentScopes,
+          currentThisOwner,
+          node.computed && node.property,
+        );
+      }
+    }
+  }
+
   function visit(node, frame) {
     if (!programNode) {
       programNode = node;
@@ -10307,30 +10740,7 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
     // Keep the frame above current even for a leaf, but skip its empty shape analysis.
     if (node.type === 'Identifier' || node.type === 'ThisExpression' || PRIMITIVE_LITERAL_TYPES.has(node.type)) return;
     declareOwnBindings(node);
-    if ((node.type === 'MemberExpression' || node.type === 'OptionalMemberExpression')
-      && !frame?.underTypeAnnotation && !isMemberWriteOnlyContext(node, frame?.parentNode)) {
-      const owner = unwrapRuntimeExpr(node.object);
-      if (owner?.type === 'Identifier') {
-        recordMemberRead(owner.name, memberKeyName(node));
-      }
-    }
-    // ANY read of an in-place array mutator off an identifier makes that receiver's element list
-    // untrustworthy: the inline call, the detached `.call` / `.apply` / `Reflect.apply` spellings and
-    // a method stored for later (`const m = box.reverse; m.call(box)`) all pass through this ONE
-    // member read - once the method escapes, its invocation is not statically visible at all.
-    // publish-time filtering keeps this to container bindings, so data arrays cost nothing
-    if ((node.type === 'MemberExpression' || node.type === 'OptionalMemberExpression')
-      && !frame?.underTypeAnnotation && memberReadDetachesRepositioner(node)) {
-      // an invocation's value arguments land in the container's slots - record them as
-      // reaching candidates on the wildcard entry (`b.push(Map)` makes `Map` readable
-      // through any slot). the direct call and the `Reflect.apply(b.push, b, [v])`
-      // spelling are visible from this frame; the `.call` / `.apply` hop spellings are
-      // recorded at their invocation's own visit below. a read detached into a variable
-      // records the reposition alone - its invocation is not statically attributable
-      const call = frame?.parentNode;
-      recordMutatorReceiver(unwrapRuntimeExpr(node.object), isCallShape(call) && unwrapRuntimeExpr(call.callee) === node
-        ? spreadInstallValues(call.arguments) : [], currentScopes, currentThisOwner, node.computed && node.property);
-    }
+    recordMemberInvocation(node, frame);
     // The invocation identifies a borrowed method's actual receiver and the raw store order.
     if (node.type === 'CallExpression' || node.type === 'OptionalCallExpression') {
       storeCalls.push({ node, scopes: currentScopes, thisOwner: currentThisOwner, at: rawSlotWrites.length });
@@ -10966,7 +11376,7 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
           // A local method returning a literal cannot change its receiver's slots.
           ownedStoreTargets.set(node, receiver);
         }
-      });
+      }, CTOR_ALIAS_INITS.get(programNode));
       const pairing = CENSUS_PAIRINGS.get(node);
       const mutator = pairing?.resolvedMutator;
       if (mutator) publishMutatorRoots(node, mutator, mutator.args ?? pairing.args);
@@ -11216,7 +11626,7 @@ export function mutationShapesReducer(packages = null, collectMutationSites = fa
         const key = qualify(name, scopes);
         if (!key) continue;
         const member = computedKey && foldedStores?.has(key) ? constantStoreKey(computedKey) : null;
-        if (member !== null && !ARRAY_REPOSITIONING_METHODS.has(member)) continue;
+        if (member !== null && !SLOT_CHANGING_METHODS.has(member)) continue;
         // a mutator invocation whose arguments can hold a built-in PROMOTES an inert array-literal
         // binding to a container - the install is what makes its slots worth walking
         const installsBuiltIn = values.some(value => canHoldBuiltIn(value));
@@ -12642,6 +13052,9 @@ function createMutationSiteHandler({ rootNode, adapter, mutated, resolveStaticKe
       recordHere(mutatedStaticKey(name, key));
       recordHere(mutatedStaticKey(name, MUTATED_STATIC_PINNED));
     }
+    // An unknown realm key can change a tracked global without setting its named write flag.
+    // Keep that fact local to the write census so unrelated globals still receive their polyfills.
+    else if (POSSIBLE_GLOBAL_OBJECTS.has(name)) sites.set(mutatedStaticKey(name, MUTATED_MEMBERS_UNKNOWN), []);
     else addReceiverDeopt(recordHere, name, recordUnplaced);
   }
   function finalizeMutationSet() {
@@ -12651,14 +13064,7 @@ function createMutationSiteHandler({ rootNode, adapter, mutated, resolveStaticKe
       const writes = sites.get(mutatedStaticKey('globalThis', name));
       const { openKeys } = census.mutationRoots;
       const replaced = writes?.length && !pendingIdentitySkips.length && !openKeys?.has(null) && !openKeys?.has(name)
-        && writes.every(write => {
-          if (write?.operator !== '=') return false;
-          const value = installedWriteValue(write.right);
-          const path = MUTATION_WRITE_PATHS.get(write);
-          return path && (value?.type === 'ObjectExpression' || value?.type === 'ArrayExpression'
-            || FUNCTION_LIKE_NODE_TYPES.has(value?.type) || value?.type === 'ClassExpression' && !value.decorators?.length)
-            && writeTargetsReadSlot(write.left, { objectName: 'globalThis', keyName: name, scope: path.scope, adapter, path });
-        });
+        && writes.every(write => writesFreshGlobal(write, name, adapter));
       // A single dominating replacement is enough. Keep the usual read budget on large write sets.
       let witnesses = replaced && writes;
       if (writesPastCeiling(witnesses)) {
@@ -13001,16 +13407,28 @@ function observedStaticStores(record, object, key, path, adapter, getInjector) {
   const program = rootProgramOf(path);
   if (!getInjector || writesPastCeiling(record.live) || ESCAPE_CENSUS.get(program)?.hasEval()) return null;
   const sites = [];
-  for (const write of new Set(record.live)) {
+  const writes = new Set(record.live);
+  for (const write of writes) {
     const site = MUTATION_WRITE_PATHS.get(write);
     const wrapped = climbTransparentWrapperPath(site);
     const parent = wrapped?.parentPath;
+    // Both the operand and its update or delete can appear in the census for the same store.
+    if (object === 'globalThis' && wrapped && parent?.node.argument === wrapped.node && writes.has(parent.node)) continue;
     const expression = parent?.node.type === 'LogicalExpression' && parent.node.right === wrapped.node
       ? climbTransparentWrapperPath(parent) : wrapped;
     const statement = expression?.parentPath?.node;
+    const operand = write.type === 'AssignmentExpression' && write.operator === '=' ? write.left
+      : write.type === 'UpdateExpression' || write.operator === 'delete' ? write.argument : null;
+    const directGlobal = object === 'globalThis' && operand && site
+      && writeTargetsReadSlot(operand, { objectName: object, keyName: key, scope: site.scope, adapter, path: site });
+    if (directGlobal && (statement?.type !== 'ExpressionStatement' || statement.expression !== expression.node
+      || write.operator !== '=')) {
+      sites.push({ expression: write });
+      continue;
+    }
     if (statement?.type !== 'ExpressionStatement' || statement.expression !== expression.node) return null;
     const target = unwrapRuntimeExpr(staticInstallTarget(write, program));
-    if (!target) return null;
+    if (!target && !directGlobal) return null;
     let mutator;
     let computedKey;
     if (write.type === 'CallExpression' && !write.optional) {
@@ -13024,7 +13442,7 @@ function observedStaticStores(record, object, key, path, adapter, getInjector) {
         || write.arguments.length !== 2 || property?.type !== 'ObjectExpression' || property.properties.length !== 1
         || foldedPropertyKeyName(property.properties[0]) !== key) return null;
       mutator = pair.namespace;
-    } else {
+    } else if (!directGlobal) {
       const member = unwrapRuntimeExpr(write.left);
       if (!VALUE_FLOW_ASSIGN_OPS.has(write.operator)) return null;
       if (member.computed) {
@@ -13039,14 +13457,17 @@ function observedStaticStores(record, object, key, path, adapter, getInjector) {
     }
 
     let receiver;
-    if (!writeTargetsReadSlot(target, {
-      objectName: 'globalThis',
-      keyName: object,
-      scope: site.scope,
-      path: site,
-      adapter,
-    })) {
-      if (adapter.hasBinding({ name: object, scope: site.scope, path: site })) return null;
+    const knownOwner = object === 'globalThis'
+      ? directGlobal || POSSIBLE_GLOBAL_OBJECTS.has(resolveObjectName({ objectNode: target, scope: site.scope, path: site, adapter }))
+      : writeTargetsReadSlot(target, {
+        objectName: 'globalThis',
+        keyName: object,
+        scope: site.scope,
+        path: site,
+        adapter,
+      });
+    if (!knownOwner) {
+      if (object !== 'globalThis' && adapter.hasBinding({ name: object, scope: site.scope, path: site })) return null;
       const binding = target.type === 'Identifier'
         && adapter.getBinding({ name: target.name, scope: site.scope, path: site, read: target });
       receiver = binding && !binding.constantViolations?.length && (binding.kind !== 'param'
@@ -13057,7 +13478,94 @@ function observedStaticStores(record, object, key, path, adapter, getInjector) {
     const completion = frame.node.type === 'DoExpression' || frame.node === program && program.sourceType === 'script';
     sites.push({ statement, receiver, mutator, completion, keyBinding: computedKey?.name });
   }
-  return { flag: () => getInjector().staticWriteFlag(object, key, sites) };
+  return { flag: injectImport => getInjector().staticWriteFlag(object, key, sites, injectImport) };
+}
+
+function liveStaticWrites(owners, key, mutated, adapter) {
+  const live = [];
+  for (const owner of owners) {
+    for (const slot of [key, MUTATED_MEMBERS_UNKNOWN]) {
+      const pair = mutatedStaticKey(owner, slot);
+      if (!mutated.has(pair)) continue;
+      const settled = settleCensusWrites({ mutatedSet: mutated, adapter });
+      const record = recordedWriteSites(MUTATION_WRITE_SITES.get(mutated)?.get(pair), settled);
+      if (!record?.live) return null;
+      live.push(...record.live);
+    }
+  }
+  return live;
+}
+
+// These literal values are distinct from the original constructor every time the store runs.
+function writesFreshGlobal(write, name, adapter) {
+  if (write?.operator !== '=') return false;
+  const value = installedWriteValue(write.right);
+  const path = MUTATION_WRITE_PATHS.get(write);
+  return path && (value?.type === 'ObjectExpression' || value?.type === 'ArrayExpression'
+    || FUNCTION_LIKE_NODE_TYPES.has(value?.type) || value?.type === 'ClassExpression' && !value.decorators?.length)
+    && writeTargetsReadSlot(write.left, { objectName: 'globalThis', keyName: name, scope: path.scope, adapter, path });
+}
+
+// A write to a method can win before the constructor itself is replaced.
+function repeatedStaticWriter({ object, key, path, mutated, adapter, getInjector, resolvePure, capturedAlias }) {
+  const realm = POSSIBLE_GLOBAL_OBJECTS.has(object);
+  const inherited = inheritedStaticOwner(object, key);
+  if (!realm && !hasOwnStaticDefinition(object, key) && !inherited) return null;
+  if (!getInjector || !capturedAlias?.realm && !isMutatedStaticPair('globalThis', realm ? key : object, mutated)) return null;
+  // A restored native constructor can still need its missing static. A bare read observes every successful store.
+  let writer;
+  if (capturedAlias && !realm) {
+    const capturedWriter = !capturedAlias.realm && adapter.repeatedGlobalWriter(object, capturedAlias.path);
+    if (!capturedAlias.realm && !capturedWriter) return null;
+    const stores = liveStaticWrites(['globalThis'], object, mutated, adapter);
+    if (!stores || !stores.length && !capturedAlias.realm) return null;
+    if (!writesPastCeiling(stores) && stores.every(write => writesFreshGlobal(write, object, adapter))
+      && staticInstallDominates(stores, capturedAlias.path, adapter)) return null;
+    writer = originalSlotWriter('globalThis', object, path, stores, getInjector);
+    if (!capturedAlias.conditional && !capturedAlias.realm) {
+      writer.flag = capturedWriter.flag;
+    }
+  } else writer = adapter.repeatedGlobalWriter(realm ? key : object, path, path.node, !realm);
+  if (!writer || realm) return writer;
+  const receiverWriter = writer.initial ? { receiverInitial: writer.initial, flag: writer.flag } : writer;
+  const live = liveStaticWrites(inherited ? [object, inherited] : [object], key, mutated, adapter);
+  if (!live) return null;
+  if (!live.length) {
+    // The bare global read already imports its constructor on targets missing both it and its static.
+    const receiver = unwrapRuntimeExpr(path.node.object);
+    if (receiver?.type === 'Identifier' && receiver.name === object && !adapter.hasBinding({ name: object, scope: path.scope, path })) {
+      const pure = resolvePure?.({ kind: 'global', name: object }, path);
+      if (pure && namespaceEntryCarriesStatic(`${ getInjector().mode }/${ pure.entry }`, object, key)) receiverWriter.constructorPure = pure;
+    }
+    return receiverWriter;
+  }
+  // The source wrote its method on the constructor served at that point. Read it from that constructor.
+  if (resolvePure?.({ kind: 'global', name: object }, path)) return null;
+  const method = observedStaticStores({ live }, object, key, path, adapter, getInjector)
+    ?? originalSlotWriter(object, key, path, live, getInjector);
+  return { receiverWriter, method };
+}
+
+// An ESM dependency may invoke one of these writers before the module captures the original slot.
+function originalSlotWriter(owner, key, path, live, getInjector) {
+  return { initial: (injectImport, needsRef) => getInjector().nativeStaticCapture({
+    owner,
+    program: rootProgramOf(path),
+    earlyWriters() {
+      const writers = new Set();
+      for (const write of live) {
+        for (let at = MUTATION_WRITE_PATHS.get(write); at?.parentPath; at = at.parentPath) {
+          const host = at.parentPath.node;
+          if (host.type === 'AssignmentPattern' && host.right === at.node
+            || FUNCTION_LIKE_NODE_TYPES.has(host.type) && host.body === at.node) {
+            writers.add(host);
+            break;
+          }
+        }
+      }
+      return writers;
+    },
+  }, key, injectImport, needsRef) };
 }
 
 // A selection's native slot can itself decide whether the selected installer runs.
@@ -13154,6 +13662,36 @@ function usedAsStaticCall(ref) {
   return !!call?.node && installCallNeedsSlot(call.node, ref.node, false);
 }
 
+// A rendered call can clone its callback. Its stores still belong to the census's source
+// frame. Match the read in that same frame before asking which of those stores preceded it.
+const sourceFrameReads = new WeakMap();
+function readInWriterFrame(read, writerPath) {
+  const source = writerPath && findNearestVarScopeOwner(writerPath);
+  const current = findNearestVarScopeOwner(read.path);
+  if (!source || !current || source.node === current.node || source.node.type !== current.node.type) return read;
+  const frame = nodePositionKey(current.node);
+  const position = nodePositionKey(read.node);
+  if (!position || !frame || nodePositionKey(source.node) !== frame) return read;
+  let nodes = sourceFrameReads.get(source.node);
+  if (!nodes) {
+    sourceFrameReads.set(source.node, nodes = new Map());
+    walkAstNodes({
+      root: source.node,
+      visit(node, parent, field) {
+        if (field === 'body' && parent !== source.node && FUNCTION_LIKE_NODE_TYPES.has(parent.type)) return false;
+        const span = nodePositionKey(node);
+        if (span !== null) {
+          const key = `${ node.type }:${ span }`;
+          nodes.set(key, nodes.has(key) ? null : node);
+        }
+      },
+    });
+  }
+  const node = nodes.get(`${ read.node.type }:${ position }`);
+  const path = node && pathOfNode(source, node);
+  return path ? { node, path } : read;
+}
+
 // does a read of the `object.key` pair see the slot this build serves, because no write the census recorded
 // against it - under the keys `isMutatedStaticPair` asks - has landed by then? a write in an arm the
 // `adapter` build never takes is none, wherever the read is or whether there is one (`writeNeverRuns`, asked
@@ -13165,9 +13703,11 @@ function usedAsStaticCall(ref) {
 // that decides whether the write runs (`readDecidesWrite`: a read in the test of a guard the build leaves open,
 // `if (!window.Promise || Promise.length !== 1) window.Promise = shim`), the test answering at runtime by what
 // it holds. every write's decision is the one the census settled for all of them together (`settleCensusWrites`).
+// A read before every store on first entry can reach one on re-entry. Give the
+// caller the live writers so it can select the user's value after a completed store.
 // Direct static reads keep their receiver. A conditional installation may leave its method absent
 // (`staticInstallMayBeMissing`); a derived constructor inherits an installation once the defining constructor is written.
-function slotReadPrecedesItsWrites({ object, key, read = null, mutatedSet, adapter = null }) {
+function slotReadPrecedesItsWrites({ object, key, read = null, mutatedSet, adapter = null, onRepeat, firstRead = false }) {
   const sites = MUTATION_WRITE_SITES.get(mutatedSet);
   if (!sites) return false;
   const realmPair = POSSIBLE_GLOBAL_OBJECTS.has(object);
@@ -13232,15 +13772,49 @@ function slotReadPrecedesItsWrites({ object, key, read = null, mutatedSet, adapt
   if (!splits.length) return true;
   if (!read?.node || !read.path) return false;
   const live = [...new Set(splits.flat())];
-  return readRunsBeforeWrites({ readNode: read.node, anchorPath: read.path, writes: live })
-    && live.every(write => !readDecidesWrite({ readNode: read.node, write, usagePath: MUTATION_WRITE_PATHS.get(write), adapter }));
+  if (onRepeat) read = readInWriterFrame(read, MUTATION_WRITE_PATHS.get(live[0]));
+  function decides(write, includeSettledGuards = false) {
+    return readDecidesWrite({ readNode: read.node, write, usagePath: MUTATION_WRITE_PATHS.get(write), adapter, includeSettledGuards });
+  }
+  // A program-level capture can precede the first reference to every local writer.
+  const programRead = !writesPastCeiling(live) && findNearestVarScopeOwner(read.path)?.node.type === 'Program';
+  const order = programRead ? live.flatMap(write => firstWriterReferences(write, adapter) ?? write) : live;
+  if (live.some(write => decides(write))) return false;
+  const ordered = readRunsBeforeWrites({ readNode: read.node, anchorPath: read.path, writes: order });
+  if (!ordered && !onRepeat) return false;
+  const at = read.path.node === read.node ? read.path : pathOfNode(read.path, read.node);
+  if (!at) return false;
+  const program = rootProgramOf(at);
+  if (!ordered) {
+    // Independent callable frames can run in either order. Observe the actual store in that case.
+    if ((readRunsDeferredWithin(at, program) || programRead && live.every(write => provablyPrecedes(read.node, write)))
+      && !staticInstallDominates(live, at, adapter)) {
+      const deferredStore = live.some(write => readRunsDeferredWithin(MUTATION_WRITE_PATHS.get(write), program));
+      // A file can call its own reader on either side of a top-level realm replacement.
+      const calls = !deferredStore && realmPair && POSSIBLE_GLOBAL_OBJECTS.has(key)
+        && closedCallableReferences(findNearestVarScopeOwner(at), adapter);
+      if (deferredStore || calls?.length && !writesPastCeiling(calls) && calls.some(ref => {
+        const call = immediateInvocationOf(ref);
+        return call && !staticInstallDominates(live, call, adapter);
+      })) onRepeat(live, true);
+    }
+    return false;
+  }
+  if (readRunsDeferredWithin(at, program) || usageCrossesLoopBackEdgeReassign(at, order)) {
+    // Test the census hypothesis on the initial value if every remaining store depends on
+    // this guard. An unconditional or independently guarded store can reach a later read.
+    if (settled && !SETTLED_ANSWERS.has(settled) && live.every(write => decides(write, true))) return true;
+    onRepeat?.(live);
+    return firstRead;
+  }
+  return true;
 }
 
 // A local function stored in an array cannot run through it until that array is first used.
 function firstWriterReferences(write, adapter) {
   const path = MUTATION_WRITE_PATHS.get(write);
   const fn = path && findNearestVarScopeOwner(path);
-  if (fn?.node.type !== 'FunctionDeclaration') return null;
+  if (!FUNCTION_LIKE_NODE_TYPES.has(fn?.node.type)) return null;
   const refs = closedCallableReferences(fn, adapter);
   if (!refs?.length || writesPastCeiling(refs)) return null;
   if (refs.length === 1 && !ESCAPE_CENSUS.get(rootProgramOf(path))?.hasEval()) {
@@ -13788,7 +14362,7 @@ export function createDetectionAdapter({
     // (`slotReadPrecedesItsWrites`). ONE gate for every binding pipeline that holds a read, and the
     // name's answer for every one that holds none. the path may anchor the read from elsewhere (an
     // alias's use for its capture), and only one standing over the read climbs to the write it computes
-    isMutatedStatic(object, key, read = null) {
+    isMutatedStatic(object, key, read = null, firstRead = false) {
       if (method !== 'usage-pure') return false;
       const mutatedSet = getMutatedStatics();
       return isMutatedStaticPair(object, key, mutatedSet)
@@ -13800,40 +14374,70 @@ export function createDetectionAdapter({
             adapter,
             path: read.path,
           }))
-        && !slotReadPrecedesItsWrites({ object, key, read, mutatedSet, adapter });
+        && !slotReadPrecedesItsWrites({ object, key, read, mutatedSet, adapter, firstRead });
+    },
+    originalRealmCapture(node) { return originalRealmCaptures.get(getMutatedStatics())?.get(node); },
+    originalRealmBinding(binding) { return adapter.originalRealmCapture(bindingDeclarationPath(binding)?.node)?.realmBinding; },
+    // A read before every store on first entry can see a completed store on re-entry.
+    repeatedGlobalWriter(key, path, node = path.node, compare = false) {
+      const object = 'globalThis';
+      const mutatedSet = getMutatedStatics();
+      if (!getInjector || !isMutatedStaticPair(object, key, mutatedSet)) return null;
+      let writer = null;
+      slotReadPrecedesItsWrites({
+        object,
+        key,
+        read: { node, path },
+        mutatedSet,
+        adapter,
+        onRepeat(live, needsFlag) {
+          const observed = !MUTATION_WRITE_SITES.get(mutatedSet)?.has(mutatedStaticKey(object, MUTATED_MEMBERS_UNKNOWN))
+            && observedStaticStores({ live }, object, key, path, adapter, getInjector);
+          if (needsFlag && !observed) return;
+          writer = compare || !observed ? originalSlotWriter(object, key, path, live, getInjector) : observed;
+          if (compare && observed) writer.flag = observed.flag;
+        },
+      });
+      return writer;
+    },
+    // A mirror or a sibling extraction needs both the original-receiver test and its static entry.
+    repeatedStaticFallback(meta, path) {
+      const mutated = getMutatedStatics();
+      if (!mutated?.size) return null;
+      const writer = repeatedStaticWriter({
+        object: meta.object,
+        key: meta.key,
+        path,
+        mutated,
+        adapter,
+        getInjector,
+        resolvePure,
+        capturedAlias: meta.capturedStaticAlias,
+      });
+      if (!writer) return null;
+      const pure = resolvePure?.({ ...meta, inheritedFallbackOwner: path.node }, path);
+      return pure?.kind === 'static' ? { missingKey: meta.key, selectedWriter: writer, staticPure: pure } : null;
     },
     // Prefer a proven installer choice. With an unknown choice, an own or inherited
     // slot (even one set to undefined) can carry the user-installed value.
-    staticInstallMayBeMissing(object, key, path, receiver = null, guardedReceiver = false, fallback = null) {
+    staticInstallMayBeMissing(object, key, path, receiver = null, guardedReceiver = false, fallback = null, capturedAlias = false) {
       const mutated = getMutatedStatics();
       if (!mutated?.size) return false;
+      const repeated = fallback && repeatedStaticWriter({ object, key, path, mutated, adapter, getInjector, resolvePure, capturedAlias });
+      if (repeated) {
+        fallback.selectedWriter = repeated;
+        return true;
+      }
       const read = { node: path.node, path };
-      if (isMutatedGlobalSlot(adapter, object, read)) return false;
+      // A realm member is itself a global. Wrapping it as a static would claim its own guard.
+      if (POSSIBLE_GLOBAL_OBJECTS.has(object) || isMutatedGlobalSlot(adapter, object, read)) return false;
       function observe(record, other = null, definingOwner = null) {
         if (fallback && getInjector && !fallback.selectedWriter) {
           const owner = definingOwner ?? object;
           // Rebinding the base's global name leaves the derived constructor's prototype intact.
           const rebound = definingOwner && isMutatedGlobalSlot(adapter, definingOwner, read);
-          fallback.selectedWriter = !other && !rebound && observedStaticStores(record, owner, key, path, adapter, getInjector) || {
-            initial: (injectImport, needsRef) => getInjector().nativeStaticCapture({
-              owner: rebound ? object : owner,
-              program: rootProgramOf(path),
-              earlyWriters() {
-                const writers = new Set();
-                for (const write of other ? [...record.live, ...other.live] : record.live) {
-                  for (let at = MUTATION_WRITE_PATHS.get(write); at?.parentPath; at = at.parentPath) {
-                    const host = at.parentPath.node;
-                    if (host.type === 'AssignmentPattern' && host.right === at.node
-                      || FUNCTION_LIKE_NODE_TYPES.has(host.type) && host.body === at.node) {
-                      writers.add(host);
-                      break;
-                    }
-                  }
-                }
-                return writers;
-              },
-            }, key, injectImport, needsRef),
-          };
+          fallback.selectedWriter = !other && !rebound && observedStaticStores(record, owner, key, path, adapter, getInjector)
+            || originalSlotWriter(rebound ? object : owner, key, path, other ? [...record.live, ...other.live] : record.live, getInjector);
         }
         return true;
       }

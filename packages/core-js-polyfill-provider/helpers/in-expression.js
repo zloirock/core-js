@@ -121,6 +121,8 @@ export function planInExpression({ meta, left, right, isEntryNeeded, resolveFall
   // stays visitable and its rewrite lands inside the replaced region (the replacement drops both by
   // replacing the node). rescued leadingSe subtrees are excluded from the skip - they are re-emitted
   if (meta.object) {
+    // The source test evaluates both operands, including getters and a throwing right-hand side.
+    if (meta.presenceFlag) return { kind: 'written-presence', leadingSe: [], flag: meta.presenceFlag };
     if (!resolveFallback(meta).result) return { kind: 'noop' };
     return foldPlan({ meta, left, right, ctx });
   }

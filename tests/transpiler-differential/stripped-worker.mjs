@@ -1,21 +1,42 @@
-// IPC eval worker run with `--import ./strip-builtins.mjs`, so the leaf builtins are already gone
-// before this (and any @core-js) code loads. The parent forks ONE of these for the whole run and
-// sends module file paths; the worker imports each and replies with its runtimeKey. @core-js
-// modules cache here exactly once - loaded into a builtin-absent realm, so they resolve to the
-// polyfill path. Importing only serialize.mjs keeps the worker free of @babel/core (which would
-// itself break under the strip).
+// Shared module realm for a differential shard. The stripped worker preloads
+// strip-builtins before loading core-js. A unique URL evaluates each snippet afresh.
+import { on } from 'node:events';
 import { pathToFileURL } from 'node:url';
-import { runtimeKey } from './serialize.mjs';
+import { parentPort } from 'node:worker_threads';
+import { observeModule } from './serialize.mjs';
 
-process.on('message', async ({ id, file }) => {
+// Both the globalThis binding and the descriptor methods can be changed by a snippet.
+// eslint-disable-next-line unicorn/prefer-global-this -- the stripped preload can remove globalThis
+const realm = global;
+const { defineProperty, getOwnPropertyDescriptor } = Object;
+
+async function evaluate({ file, id, nativeAlias }) {
+  const url = `${ pathToFileURL(file).href }?evaluation=${ id }`;
+  function load() { return import(url); }
+  if (!nativeAlias) return observeModule(load, true);
+  // Only the native reference and its print-through emulate a browser's non-enumerable self.
+  const previous = getOwnPropertyDescriptor(realm, 'self');
+  if (previous && !previous.configurable && realm.self === realm) return observeModule(load, true);
+  defineProperty(realm, 'self', { value: realm, configurable: true, enumerable: false, writable: true });
+  try {
+    return await observeModule(load, true);
+  } finally {
+    if (previous) defineProperty(realm, 'self', previous);
+    else delete realm.self;
+  }
+}
+
+// Finish restoring this evaluation's globals before accepting the next module.
+for await (const [request] of on(parentPort, 'message')) {
+  if (request === null) break;
   let key;
   try {
-    const mod = await import(pathToFileURL(file).href);
-    key = runtimeKey({ ok: true, r: mod.r, effects: mod.effects });
+    key = await evaluate(request);
   } catch (error) {
-    key = runtimeKey({ ok: false, errorName: error?.name ?? 'Error' });
+    // Failed realm restoration makes subsequent evaluations in this worker unreliable.
+    throw new Error(`observation: ${ error?.message ?? error }`, { cause: error });
   }
-  process.send({ id, key });
-});
-
-process.send({ ready: true });
+  // eslint-disable-next-line unicorn/require-post-message-target-origin -- worker_threads accepts a transfer list
+  parentPort.postMessage({ id: request.id, key });
+}
+parentPort.close();

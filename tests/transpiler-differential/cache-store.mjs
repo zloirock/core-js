@@ -28,6 +28,8 @@
 // both are one-shot startup work over `glob`, and keeping them there leaves this module to the cache
 // itself. `crypto` has no zx global, so it stays an explicit import.
 import { createHash } from 'node:crypto';
+import { parseSync } from 'oxc-parser';
+import { CACHE_MACHINERY } from './cache-machinery.mjs';
 
 const { readFile } = fs;
 
@@ -55,16 +57,32 @@ export function auditDrifted() {
   return currentAuditDrift;
 }
 
-export function hashCode(code, ts = false, sourceType = 'module') {
-  // the fixed-width flag goes FIRST, so the variable-length code needs no delimiter after it
-  return createHash('sha256').update(ts ? '1' : '0').update(sourceType === 'script' ? 'S' : 'M').update(code).digest('hex').slice(0, 16);
+const helperNames = new Map(CACHE_MACHINERY.map(name => [new URL(name, import.meta.url).href, name]));
+
+export function hashCode(code, ts = false, sourceType = 'module', context = '') {
+  const hash = createHash('sha256').update(ts ? '1' : '0').update(sourceType === 'script' ? 'S' : 'M').update(context).update('\u0000');
+  // Generated helpers use static imports. Their paths relocate with the checkout, while
+  // an authored string, comment or another file URL is part of the snippet's result.
+  let parts;
+  if (code.includes('file:')) {
+    // eslint-disable-next-line node/no-sync -- the group and cell addresses are synchronous
+    const parsed = parseSync(ts ? 'input.ts' : 'input.js', code, { sourceType: sourceType === 'script' ? 'commonjs' : 'module' });
+    let cursor = 0;
+    for (const { moduleRequest: { start, end, value } } of parsed.module.staticImports) {
+      if (!helperNames.has(value)) continue;
+      (parts ??= []).push(code.slice(cursor, start + 1), helperNames.get(value));
+      cursor = end - 1;
+    }
+    if (parts) parts.push(code.slice(cursor));
+  }
+  return (parts ? hash.update('P').update(JSON.stringify(parts)) : hash.update('R').update(code)).digest('hex').slice(0, 16);
 }
 
-// A group's address includes its own bytes, execution isolation and the chunk prefix
-// it runs behind (see `beginCase`). The default shared route retains its former address.
+// A group's address includes its own code, execution isolation, missing builtins and
+// the chunk prefix it runs behind (see `beginCase`).
 // exported so nothing has to re-derive the formula - a second spelling of it would drift silently
-export function caseSrc({ code, ts = false, prefix = '', sourceType = 'module', isolated = false }) {
-  return hashCode(`${ isolated ? 'isolated\u0000' : '' }${ prefix }\u0000${ code }`, ts, sourceType);
+export function caseSrc({ code, ts = false, prefix = '', sourceType = 'module', isolated = false, missing }) {
+  return hashCode(code, ts, sourceType, JSON.stringify([prefix, isolated, missing ?? []]));
 }
 
 // --- shard side ---
@@ -130,7 +148,7 @@ function cellValue(cell) {
 // depends on more than its own code (the corpus has shapes that read how many properties `globalThis`
 // carries, which grows as modules load) would otherwise be judged by mixing a value recorded in one
 // run with one produced in another, and diverge for a reason the product had nothing to do with.
-export async function beginCase({ name, code, ts = false, live = false, prefix = '', sourceType = 'module', isolated = false }) {
+export async function beginCase({ name, code, ts = false, live = false, prefix = '', sourceType = 'module', isolated = false, missing }) {
   const cases = await loadedCases();
   currentName = name;
   currentTs = ts;
@@ -141,7 +159,7 @@ export async function beginCase({ name, code, ts = false, live = false, prefix =
   // shifted prefix voids the whole group, which is exactly right - the recorded values described a
   // realm that no longer exists. A plugin edit leaves the prefix untouched and keeps the cache warm;
   // a corpus edit invalidates what follows it, which is the work that genuinely has to be redone
-  currentSrc = caseSrc({ code, ts, prefix, sourceType, isolated });
+  currentSrc = caseSrc({ code, ts, prefix, sourceType, isolated, missing });
   currentSourceHash = hashCode(code, ts, sourceType);
   const discarded = evicted.has(name);
   const stored = discarded ? null : cases[name];

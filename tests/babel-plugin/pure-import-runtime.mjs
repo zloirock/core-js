@@ -165,6 +165,33 @@ function _loadFrom() { var value = require('@core-js/pure/actual/array/from'); _
     check(`cached loader reused at module scope/${ host }`, output.match(/\brequire\(/g)?.length, 1);
   }
 
+  // A second pass must recognize both the hoisted loader and a local initialized by that loader.
+  for (const [slot, read, expected] of [
+    ['Object.values', 'const value = Object.values({ a: 17 })[0]; if (patch) globalThis.Object = []; return value;', [17, 'TypeError']],
+    [
+      'Promise.withResolvers',
+      'const { withResolvers } = Promise; const value = withResolvers.call(Promise); '
+        + 'if (patch) globalThis.Promise = { withResolvers() { return { resolve: "shim" }; } }; return typeof value.resolve;',
+      ['function', 'string'],
+    ],
+  ]) {
+    const source = `import 'node:path'; export const effects = [];
+      export function read(patch) { try { ${ read } } catch (error) { return error.name; } }
+      export const r = [read(true), read(false)];`;
+    const options = { ...forced, targets: slot === 'Object.values' ? { ie: 11 } : { chrome: 100 } };
+    const file = path.join(DIR, 'guarded-require.mjs');
+    for (const host of ['babel', 'unplugin']) {
+      const first = await transform(source, host, options, file);
+      const second = await transform(first, host, options, file);
+      check(`guarded require/${ slot }/${ host }/stable output`, second, first);
+      await fs.outputFile(file, `import { createRequire } from 'node:module'; globalThis.require = createRequire(import.meta.url);
+        const savedObject = Object, savedPromise = Promise; delete Array.prototype.values;
+        ${ second }
+        globalThis.Object = savedObject; globalThis.Promise = savedPromise;`);
+      check(`guarded require/${ slot }/${ host }`, await runInWorker(file, { stripGlobals: [], missing: [slot] }), `OK|${ JSON.stringify(expected) }|[]`);
+    }
+  }
+
   // Run the fixture inputs themselves on both sides of module initialization.
   await fs.outputFile(path.join(DIR, 'back.mjs'), `import { read } from './cycle.mjs';
 export const early = globalThis.probe(read);`);

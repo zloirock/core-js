@@ -143,10 +143,11 @@ try {
       parserOpts: { plugins: typed ? ['typescript'] : [] },
       plugins: [[babelPlugin, OPTIONS]],
     })).code;
+    const single = createUnplugin(OPTIONS).transform(source, filename)?.code ?? source;
     const plugin = createUnplugin(OPTIONS);
     const pre = plugin.transform(source, filename, 'pre')?.code ?? source;
     const post = plugin.transform(pre, filename, 'post')?.code ?? pre;
-    for (const [host, output] of [['native', source], ['babel', babel], ['unplugin', pre], ['pre+post', post]]) {
+    for (const [host, output] of [['native', source], ['babel', babel], ['unplugin', single], ['pre+post', post]]) {
       if (repeatsDefaultPass(host)) continue;
       for (const lowered of host === 'native' ? [true] : [false, true]) {
         const code = typed || lowered ? (await lower(output, {

@@ -47,6 +47,7 @@ import {
   enrichMutatedStatics,
   escapedCtorReferencesReducer,
   mutationShapesReducer,
+  prepareRepeatedRealmReads,
   selectedCtorEscapes,
   settleCensusWrites,
 } from '@core-js/polyfill-provider/detect-usage/mutations';
@@ -71,7 +72,7 @@ import {
   isLineBoundDisableDirective,
   isNextLineDisableDirective,
   lineDisableDirectiveText,
-  leadingJsxPragmas,
+  leadingFileComments,
   mergeVisitors,
   parseDisableDirectives,
   isDisabledByLines,
@@ -93,7 +94,7 @@ import { entryCall, entryRequireTail, scanExistingCoreJSImports } from '@core-js
 import { nodeType, types } from './estree-compat.js';
 import { planEntries } from './detect-entry.js';
 import applyEntryProgram, { extractEntrySideEffectPrefixes, injectImportStatements } from './entry.js';
-import { printProgram } from './print.js';
+import { markMemberCallComments, printProgram } from './print.js';
 import { composeInputSourceMap, readInputSourceMap } from './source-maps.js';
 import ImportInjector, { flushIntoProgram } from './import-injector.js';
 import createAstDestructureEmitter from './destructure.js';
@@ -106,6 +107,7 @@ import {
   literal,
   restoreNamespacePatternExports,
   sequenceExpression,
+  renderRepeatedGlobalRead,
 } from '@core-js/polyfill-provider/render';
 import {
   closestVisibleNativeBinding,
@@ -729,7 +731,7 @@ export default function createPlugin(options) {
       return null;
     }
     const { comments, program: ast } = parsed;
-    const leadingPragmas = leadingJsxPragmas(comments, code, ast.hashbang?.end);
+    const leadingPragmas = leadingFileComments(comments, code, ast.hashbang?.end);
 
     // the disable directives are read off the PRISTINE tree, ahead of the minifier split below:
     // a `-next-line` over a collapsed statement spans the whole statement the author wrote, so
@@ -803,10 +805,10 @@ export default function createPlugin(options) {
         },
         result() { return {}; },
       }] : [],
-      // Only defaults with comments need source-lifetime tracking. Include the gap after
-      // the binding, so an annotation before the value cannot migrate to a surviving effect.
+      // Capture the source ranges a pure rewrite may consume before any nodes are replaced.
       ...method === 'usage-pure' && comments.length ? [{
         visit(node) {
+          if (node.type === 'CallExpression') markMemberCallComments(node, comments, code);
           if (node.type !== 'AssignmentPattern') return;
           const first = sortedPrefixLength(comments, comment => comment.start < node.left.end);
           if (first < comments.length && comments[first].start < node.end) {
@@ -1620,6 +1622,20 @@ export default function createPlugin(options) {
                 isOptedOut: disabledLines?.size ? isDisabled : null,
               });
             }
+            prepareRepeatedRealmReads(path, mutatedStatics, estreeAdapter, currentEscapedCtorNames, injector, (target, name) => {
+              const read = renderRepeatedGlobalRead(
+                { kind: 'global', name },
+                target,
+                estreeAdapter,
+                resolvePure,
+                injectPureImport,
+                () => refFacade.generateDeclaredRef(target),
+              );
+              if (!read) return false;
+              target.replaceWith(read);
+              astRewrote = true;
+              return true;
+            }, walkVisitors.MemberExpression);
             // A sibling can replace a pre-emitted import while keeping its name.
             // Only restore a missing declaration. An occupied name belongs to post's source.
             if (inherit?.pure) for (const [source, name] of inherit.pure) {

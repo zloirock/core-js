@@ -34,7 +34,7 @@ import {
   subtreeContainsNode,
 } from '@core-js/polyfill-provider/helpers/ast-patterns';
 import { remapInheritedStaticMeta } from '@core-js/polyfill-provider/helpers/class-walk';
-import { ownEmittedNavClaim, ownOutputTests } from '@core-js/polyfill-provider/detect-usage/own-output';
+import { ownEmittedNavClaim, ownOutputTests, ownRepeatedGlobalRead } from '@core-js/polyfill-provider/detect-usage/own-output';
 import {
   chainExpression,
   cloneNode,
@@ -46,6 +46,7 @@ import {
   renderDeclinedNavigation,
   renderSubstitutedSequenceReceiver,
   renderLogicalSlotPatch,
+  renderRepeatedGlobalRead,
   renderStaticFallbackReceiver,
   renderProxyReceiverPlan,
 } from '@core-js/polyfill-provider/render';
@@ -426,6 +427,7 @@ export default function createAstUsagePureCallback({
     // the shadow-alias guard's kept raw read (`h === Ctor ? _X : h.of`) is already ours -
     // and so is a nav whose SE spells a minted pure call (a prior pass's spent claim)
     if (claimIsInert({ node, path: metaPath, isDisabled, skippedNodes, isInTypeAnnotation })
+      || ownRepeatedGlobalRead(meta, metaPath, ownOutputTests(injectorState))
       || (node.type === 'MemberExpression' && ownEmittedNavClaim(node, metaPath, ownOutputTests(injectorState), adapter, meta))
       || (node.type === 'Property' && (destructureEmit.sentinelAlreadyProcessed({ metaPath, meta })
         || destructureEmit.overwriteRebindEmitted({ metaPath })))) return;
@@ -522,7 +524,7 @@ export default function createAstUsagePureCallback({
     // keeps the ponyfill its receiver still needs
     // ... and the slot-deopt DIAGNOSTIC rides the gate that acts on it: the report names the
     // written slot once, the gate keeps its reads native
-    if (result?.kind !== 'instance' && mutatedSlotWinsOverClaim(meta, metaPath)) return noteDeoptedSlotRead(meta, deoptCtx);
+    if (result?.kind !== 'instance' && mutatedSlotWinsOverClaim(meta, metaPath)) return emitMutatedSlot(meta, metaPath);
     // the traversal is pre-order, so by the time a hop fires every ancestor has had its own
     // verdict: a consumer that resolved will own the render, one that did not renders
     // nothing and must not silence this claim
@@ -544,6 +546,7 @@ export default function createAstUsagePureCallback({
         entry,
         hintName,
         key: meta.key,
+        prototypeWriter: meta.prototypeWriter,
         sideEffects: meta.sideEffects,
         receiverEffectCount: meta.receiverEffectCount,
       });
@@ -742,5 +745,13 @@ export default function createAstUsagePureCallback({
   // asked of the shared predicate with the read's own position rather than of the pair alone
   function mutatedSlotWinsOverClaim(meta, metaPath = null) {
     return isMutatedStatics(meta, metaPath) || isDeoptedGlobalSlotRead(meta, adapter, metaPath);
+  }
+
+  function emitMutatedSlot(meta, path) {
+    const repeated = meta.kind === 'global'
+      && renderRepeatedGlobalRead(meta, path, adapter, resolvePure, injectPureImport, () => injector.generateDeclaredRef(path));
+    if (!repeated) return noteDeoptedSlotRead(meta, deoptCtx);
+    path.replaceWith(repeated);
+    markRewrite();
   }
 }

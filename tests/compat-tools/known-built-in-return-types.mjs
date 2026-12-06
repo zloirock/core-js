@@ -93,7 +93,7 @@ function isArgumentIndexList(list) {
   return Array.isArray(list) && list.length > 0 && list.every(i => Number.isInteger(i) && i >= 0);
 }
 
-function isValidHint(hint, instanceMethod = false) {
+function isValidHint(hint, kind) {
   if (isDirectiveName(hint)) return true;
   if (typeof hint !== 'object' || hint === null) return false;
   // a directive may be wrapped in object form to carry qualifiers (`{ type: 'inherit', nullable: true }` -
@@ -101,10 +101,14 @@ function isValidHint(hint, instanceMethod = false) {
   // a wrapped directive carries no inner hint of its own
   const isDirective = isDirectiveName(hint.type);
   if (isDirective && (hint.element !== undefined || hint.resolved !== undefined)) return false;
-  const hasEffects = 'callbackReceiverArgument' in hint || 'mutatesElements' in hint;
-  if (hasEffects && !instanceMethod) return false;
+  const instanceEffects = 'callbackReceiverArgument' in hint || 'mutatesElements' in hint || 'definesKey' in hint;
+  if (instanceEffects && kind !== 'instanceMethods') return false;
+  const observes = 'observesKeys' in hint;
+  if (observes && kind !== 'instanceMethods' && kind !== 'staticMethods') return false;
+  if (observes && !isArgumentIndexList([hint.observesKeys]) && !['ownStrings', 'ownSymbols', 'ownKeys'].includes(hint.observesKeys)) return false;
+  if ('definesKey' in hint && !isArgumentIndexList([hint.definesKey])) return false;
   if (hint.type === undefined) {
-    if (!hasEffects) return false;
+    if (!instanceEffects && !observes) return false;
     if (hint.element !== undefined || hint.resolved !== undefined || hint.nullable || hint.partial) return false;
   } else if (!isDirective && !VALID_TYPES.has(hint.type)) return false;
   const validKeys = new Set([
@@ -116,6 +120,8 @@ function isValidHint(hint, instanceMethod = false) {
     'inert',
     'usesReceiver',
     'mutatesElements',
+    'observesKeys',
+    'definesKey',
     'callbackReceiverArgument',
     'nullable',
     'partial',
@@ -215,7 +221,7 @@ throws(() => checkGuardQualifier('probe', 'staticMethods', { type: 'boolean', pa
 checkGuardQualifier('control', 'staticTypeGuards', { type: 'number', partial: true });
 
 function checkHint(label, kind, hint) {
-  ok(isValidHint(hint, kind === 'instanceMethods'), `${ label }: invalid ${ kind } hint '${ JSON.stringify(hint) }'`);
+  ok(isValidHint(hint, kind), `${ label }: invalid ${ kind } hint '${ JSON.stringify(hint) }'`);
   checkLane(label, kind, hint);
   checkArgumentQualifiers(label, kind, hint);
   checkGuardQualifier(label, kind, hint);
@@ -275,6 +281,7 @@ deepEqual(knownBuiltInReturnTypes.staticMethods.Reflect.ownKeys, {
   type: 'Array',
   element: [{ type: 'string' }, { type: 'symbol' }],
   inert: true,
+  observesKeys: 'ownKeys',
 });
 // Array.fromAsync maps its elements when called with a mapper. Promise.all always awaits its inputs.
 deepEqual(
@@ -327,6 +334,14 @@ deepEqual(
 
 // a name the vocabulary does not carry is a TYPE name, and an unknown one is rejected - this is
 // what a gate holding its own copy of the list cannot say
+deepEqual(knownBuiltInReturnTypes.staticMethods.Reflect.get, { observesKeys: 1, exposesArgument: [0, 2] });
+deepEqual(knownBuiltInReturnTypes.staticMethods.Object.getOwnPropertySymbols.observesKeys, 'ownSymbols');
+for (const name of ['__defineGetter__', '__defineSetter__']) deepEqual(knownBuiltInReturnTypes.instanceMethods.Object[name], { definesKey: 0 });
+ok(!isValidHint({ observesKeys: -1 }, 'staticMethods'), 'negative key index is invalid');
+ok(!isValidHint({ observesKeys: 'all' }, 'staticMethods'), 'unknown enumeration is invalid');
+ok(!isValidHint({ observesKeys: 1 }, 'staticProperties'), 'key observation belongs to methods');
+ok(!isValidHint({ definesKey: 0 }, 'staticMethods'), 'receiver property definitions belong to instance methods');
+ok(!isValidHint({ definesKey: '0' }, 'instanceMethods'), 'property definition requires an argument index');
 ok(!isValidHint('argument-key'), 'a directive absent from the shipped vocabulary is not a hint');
 ok(!isValidHint({ type: 'argument-key' }), 'nor is it accepted as a wrapped hint');
 ok(isValidHint('argument'), 'control - a directive the vocabulary carries is a hint');
@@ -334,7 +349,7 @@ ok(isValidHint('argument'), 'control - a directive the vocabulary carries is a h
 // normalizer refuses the key outright, so the schema must not keep accepting it either
 ok(!isValidHint({ type: 'Object', returnsArgument: 0 }), 'the retired returnsArgument key is refused');
 ok(isValidHint({ type: 'Object', mutatesArgument: [0] }), 'control - the live qualifier is accepted');
-ok(isValidHint({ callbackReceiverArgument: 0 }, true), 'a callback may receive the receiver first');
+ok(isValidHint({ callbackReceiverArgument: 0 }, 'instanceMethods'), 'a callback may receive the receiver first');
 throws(() => checkHint('probe', 'staticMethods', { type: 'number', callbackReceiverArgument: 0 }), /invalid staticMethods hint/);
 
 // every remaining rule of the shape check, each on the shape it exists to reject. a rule only ever
@@ -373,7 +388,7 @@ for (const [label, hint] of [
   // directive. this is the rule that says so
   ['a bare type name, which the normalizer never emits', 'Array'],
 ]) {
-  ok(!isValidHint(hint, true), `${ label } is rejected`);
+  ok(!isValidHint(hint, 'instanceMethods'), `${ label } is rejected`);
 }
 for (const [label, hint] of [
   ['nullable spelled true', { type: 'Object', nullable: true }],
@@ -385,7 +400,7 @@ for (const [label, hint] of [
   ['a two-member union', { type: 'Array', element: [{ type: 'string' }, { type: 'symbol' }] }],
   ['a directive with a qualifier but no inner', { type: 'inherit', nullable: true }],
 ]) {
-  ok(isValidHint(hint, true), `control - ${ label } is accepted`);
+  ok(isValidHint(hint, 'instanceMethods'), `control - ${ label } is accepted`);
 }
 
 // the constructor shape has a validator of its own, and its three rules were never shown to reject
@@ -414,7 +429,7 @@ deepEqual(knownBuiltInReturnTypes.staticMethods.Promise.allSettled, { type: 'Pro
 // 'inherit' does not occur - every element-returning method admits undefined per spec
 deepEqual(knownBuiltInReturnTypes.instanceMethods.Array.at, { type: 'inherit', nullable: true });
 // nullable typed hint (spec return admits undefined / null)
-deepEqual(knownBuiltInReturnTypes.staticMethods.Object.getOwnPropertyDescriptor, { type: 'Object', nullable: true, exposesArgument: [0] });
+deepEqual(knownBuiltInReturnTypes.staticMethods.Object.getOwnPropertyDescriptor, { type: 'Object', nullable: true, exposesArgument: [0], observesKeys: 1 });
 deepEqual(knownBuiltInReturnTypes.instanceProperties.Element.firstElementChild, { type: 'Element', nullable: true });
 // 'inherit' directive
 deepEqual(knownBuiltInReturnTypes.instanceMethods.Array.filter, { type: 'Array', element: 'inherit', callbackReceiverArgument: 2 });

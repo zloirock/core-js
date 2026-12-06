@@ -2,19 +2,18 @@ import { loadBabelOptions } from '../babel-plugin/fixture-options.mjs';
 import { normalizeDiagnosticPaths, normalizeMachinePaths } from '../babel-plugin/fixture-output.mjs';
 import { fixtureMappingsError } from './fixture-source-map.mjs';
 import createPlugin from '../../packages/core-js-unplugin/internals/plugin.js';
-import { commentSignature, strip } from './structural.mjs';
+import { fixtureOutputsAgree } from './structural.mjs';
 import { extractPluginOptions, inferTestId, parseFixture, parseFixtureOrNull, shouldSkip } from './fixture-lang.mjs';
 import { fileURLToPath } from 'node:url';
 import {
   FIXTURE_SHARD,
-  collectFixtures,
   defaultShardCount,
   emitShardSummary,
   runShards,
-  shardSlice,
+  runnerFixtures,
 } from '../babel-plugin/fixture-shards.mjs';
 import { liftSfcLangSuffix } from '../../packages/core-js-unplugin/internals/sfc-shapes.js';
-import { KNOWN_PHASE_IMPORT_DIFFERENCES, phaseImportVerdict, coreJSImports, importSources, transformPrePost } from './phase-imports.mjs';
+import { KNOWN_PHASE_IMPORT_DIFFERENCES, phaseImportVerdict, importSources, transformPrePost } from './phase-imports.mjs';
 
 const { pathExists, readFile, rm, writeFile } = fs;
 const { basename, join } = path;
@@ -67,13 +66,6 @@ function normalize(code, parserOpts) {
 // the same line or every targets-bearing debug fixture would spuriously diverge from the baseline
 function collapseDriftingTargets(text) {
   return text === null ? text : text.replace(/Using targets: \{[^}]*\}/, 'Using targets: <RESOLVED>');
-}
-
-// Compare the polyfill dependencies even when sibling plugins rewrite the fixture body.
-function importsOf(text, parseId) {
-  const parsed = parseFixtureOrNull(parseId, text);
-  if (!parsed) throw new Error('output does not parse for the import-set compare');
-  return JSON.stringify(coreJSImports(parsed.program, parseId));
 }
 
 function label(directory) {
@@ -194,7 +186,7 @@ function captureTransform(source, pluginOptions, testId, prePost = false) {
   try {
     const plugin = createPlugin(pluginOptions);
     const result = prePost ? transformPrePost(plugin, source, testId) : plugin.transform(source, testId);
-    return { code: result?.code ?? source, map: result?.map ?? null, abstained: result === null, logs, warns };
+    return { code: result?.code ?? source, map: result?.map ?? null, logs, warns };
   } finally {
     restore();
   }
@@ -363,32 +355,10 @@ async function compareStrict(directory, actual, directFile, parserOpts) {
   compareNormalized(directory, actual, normalize(await readFile(directFile, UTF8), parserOpts));
 }
 
-// the structural comparator: the unplugin leg is an AST renderer like babel, so the output
-// must be STRUCTURALLY identical to the babel baseline (`tests/unplugin/structural.mjs`
-// owns what counts as formatting) - a difference is a defect, never formatting. two lanes
-// degrade to an imports-only compare, each with a reason the body compare cannot own: an
-// ABSTAIN (`null`) keeps the user's bytes while babel may reprint normalization-only
-// changes; and a fixture whose babel chain carries OTHER real plugins bakes their work into
-// the baseline body. An `output-unplugin.mjs` sidecar records an accepted unplugin-vs-babel divergence
-// (environment-dependent targets resolution, the `require` dialect on SFC virtuals) and is
-// byte-held via `compareStrict`; OVERWRITE regenerates the sidecar set from scratch: one is
-// written exactly where the structural (or lane's import-set) compare against babel differs
-async function compareMainOutput({ directory, source, actual, babelOutput, babelOptions, parseId, abstained, hasUnpluginOutput, unpluginOutputFile, rewritten }) {
-  const looseLane = abstained || (babelOptions.plugins ?? []).some(plugin => !(Array.isArray(plugin) && plugin[0] === '@core-js'));
-  let agrees;
-  if (looseLane) {
-    agrees = importsOf(actual, parseId) === importsOf(babelOutput, parseId);
-  } else {
-    const baselineParsed = parseFixtureOrNull(parseId, babelOutput);
-    if (!baselineParsed) return fail(directory, 'babel baseline does not parse for the structural compare');
-    const actualParsed = parseFixtureOrNull(parseId, actual);
-    if (!actualParsed) return fail(directory, 'output does not parse for the structural compare');
-    agrees = JSON.stringify(strip(actualParsed.program, source)) === JSON.stringify(strip(baselineParsed.program, source));
-    // Comments live beside the AST in oxc. Structural equality alone would silently erase
-    // the entire claim of a comment fixture, including sidecar creation in overwrite mode.
-    agrees &&= JSON.stringify(commentSignature(actualParsed.comments))
-      === JSON.stringify(commentSignature(baselineParsed.comments));
-  }
+// Even a null transform must preserve the baseline body. Only a sibling Babel transform can
+// contribute body changes outside the unplugin's scope; syntax plugins select a grammar.
+async function compareMainOutput({ directory, source, actual, babelOutput, babelOptions, parseId, hasUnpluginOutput, unpluginOutputFile, rewritten }) {
+  const agrees = fixtureOutputsAgree(source, actual, babelOutput, babelOptions, parseId);
   if (OVERWRITE) {
     const changed = await writeIfChanged(directory, unpluginOutputFile, agrees ? null : actual);
     if (changed || rewritten) counts.rewritten++;
@@ -447,7 +417,7 @@ async function checkFixture(directory) {
   try {
     const testId = inferTestId(babelOptions);
     const source = await readFile(join(directory, 'input.mjs'), UTF8);
-    const { code, map, abstained, logs, warns } = captureTransform(source, pluginOptions, testId);
+    const { code, map, logs, warns } = captureTransform(source, pluginOptions, testId);
     const actual = normalize(code, babelOptions.parserOpts);
     const babelOutput = normalize(await readFile(outputFile, UTF8), babelOptions.parserOpts);
 
@@ -468,7 +438,6 @@ async function checkFixture(directory) {
       babelOutput,
       babelOptions,
       parseId: liftSfcLangSuffix(testId),
-      abstained,
       hasUnpluginOutput,
       unpluginOutputFile,
       rewritten: sideChannels.rewritten,
@@ -492,8 +461,8 @@ const subtree = FIXTURE_SHARD ? process.env.FIXTURE_SUBTREE : args[0];
 // the SAME collect the babel leg uses, so both legs agree on what a fixture is: a directory holding
 // `input.mjs`, at whatever depth. a walk of its own, fixed at mode/fixture, silently dropped anything
 // one level deeper - the babel leg compared it, this one skipped its parent, and no counter said so
-const fixtures = await collectFixtures(subtree ? join(fixturesDir, subtree) : fixturesDir);
-if (!subtree) {
+const fixtures = await runnerFixtures(subtree ? join(fixturesDir, subtree) : fixturesDir);
+if (!subtree && !FIXTURE_SHARD) {
   const names = new Set(fixtures.map(directory => label(directory).replaceAll('\\', '/')));
   for (const name of KNOWN_PHASE_IMPORT_DIFFERENCES.keys()) {
     if (!names.has(name)) throw new Error(`stale pre+post fixture record: ${ name }`);
@@ -502,7 +471,7 @@ if (!subtree) {
 
 // a child reports through the marker only; the parent aggregates and decides the exit
 if (FIXTURE_SHARD) {
-  for (const dir of shardSlice(fixtures)) await runFixture(dir);
+  for (const dir of fixtures) await runFixture(dir);
   emitShardSummary(counts);
 } else {
   const shards = defaultShardCount(fixtures.length);
@@ -511,6 +480,7 @@ if (FIXTURE_SHARD) {
     Object.assign(counts, await runShards({
       script: fileURLToPath(import.meta.url),
       shards,
+      fixtures,
       extraEnv: subtree ? { FIXTURE_SUBTREE: subtree } : {},
     }));
   } else {

@@ -12,6 +12,18 @@ import { createResolveNodeType } from '../../packages/core-js-polyfill-provider/
 import { nodeType as estreeNodeType, types as estreeTypes } from '../../packages/core-js-unplugin/internals/estree-compat.js';
 import { neutralizeUnwalkedParamPatterns } from '../../packages/core-js-unplugin/internals/plugin.js';
 
+export function parseChecked(id, source, options) {
+  // eslint-disable-next-line node/no-sync -- the callers traverse this program synchronously
+  const parsed = oxcParseSync(id, source, options);
+  const diagnostic = parsed.errors.find(error => error.severity === 'Error');
+  if (diagnostic) throw new SyntaxError(`${ id }: ${ diagnostic.message }`);
+  return parsed;
+}
+
+export function parseProgram(id, source, options) {
+  return parseChecked(id, source, options).program;
+}
+
 // The suite index registers static imports and a final top-level awaited import.
 export function registeredSuiteImports(source) {
   const { program } = babelParse(source, { sourceType: 'module', createImportExpressions: true });
@@ -67,17 +79,11 @@ export const babelAdapter = {
 // path - matches babel-traverse closely enough that `path.scope.getBinding(...)` works
 const oxcAdapter = {
   name: 'oxc',
-  // oxc auto-detects features by file extension (no extraPlugins arg - callers' plugin list is
-  // babel-only). a 'script' sourceType parses sloppy-mode (Annex-B block-function hoisting); use
-  // a `.js` name so oxc doesn't apply TS module rules
+  // Match the explicit goal and language independently, including typed and JSX Scripts.
   parseAndScope(code, sourceType = 'module', extraPlugins = []) {
     scenarioSource(code, { extraPlugins });
-    // oxc keys the language off the FILENAME: a `.ts` name parses `<X ... />` as a type
-    // assertion, so a JSX scenario must ask for the `.tsx` grammar the same way the babel
-    // adapter asks for its `jsx` plugin
-    const filename = sourceType === 'script' ? 'test.js' : extraPlugins.includes('jsx') ? 'test.tsx' : 'test.ts';
-    // eslint-disable-next-line node/no-sync -- oxc-parser only provides sync API
-    const { program } = oxcParseSync(filename, code, { sourceType });
+    const filename = extraPlugins.includes('jsx') ? 'test.tsx' : 'test.ts';
+    const program = parseProgram(filename, code, { sourceType });
     // the same pass the real unplugin pipeline runs before ANY scope traverse: estree-toolkit
     // aborts its crawl on a bodyless signature whose parameter is a pattern (`declare function
     // f(...a: T[])`, an overload head, an interface call or construct signature) - reported

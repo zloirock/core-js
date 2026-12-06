@@ -2,11 +2,10 @@
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { transform as lower } from '@swc/core';
-import { parse } from 'oxc-parser';
 import babelPlugin from '../../packages/core-js-babel-plugin/index.js';
 import createUnplugin from '../../packages/core-js-unplugin/internals/plugin.js';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
-import { createChecker, repeatsDefaultPass } from '../polyfill-provider/harness.mjs';
+import { createChecker, parseProgram, repeatsDefaultPass } from '../polyfill-provider/harness.mjs';
 import { strip as structural } from '../unplugin/structural.mjs';
 
 const requireBabel = process.env.BABEL_REQUIRE_FROM
@@ -261,17 +260,18 @@ try {
       babelrc: false,
       plugins: [[babelPlugin, OPTIONS]],
     })).code;
+    const single = createUnplugin(OPTIONS).transform(source, 'input.mjs')?.code ?? source;
     const plugin = createUnplugin(OPTIONS);
     const pre = plugin.transform(source, 'input.mjs', 'pre')?.code ?? source;
     const post = plugin.transform(pre, 'input.mjs', 'post')?.code ?? pre;
     if (name.startsWith('lazy/imported/')) {
       check(
         `${ name }/stable lazy claims`,
-        JSON.stringify(structural((await parse('input.mjs', post)).program)),
-        JSON.stringify(structural((await parse('input.mjs', pre)).program)),
+        JSON.stringify(structural(parseProgram('input.mjs', post))),
+        JSON.stringify(structural(parseProgram('input.mjs', pre))),
       );
     }
-    for (const [host, output] of [['native', source], ['babel', babel], ['unplugin', pre], ['pre+post', post]]) {
+    for (const [host, output] of [['native', source], ['babel', babel], ['unplugin', single], ['pre+post', post]]) {
       if (repeatsDefaultPass(host)) continue;
       for (const lowered of host === 'native' ? [false] : [false, true]) {
         const code = lowered ? (await lower(output, {

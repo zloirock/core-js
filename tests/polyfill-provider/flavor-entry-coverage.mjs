@@ -688,6 +688,84 @@ for (const [label, source, entry, statics, filename] of [
   }
 }
 
+// Reading an enum-named property through a constructor alias uses the same
+// narrow entry as its literal spelling, including a key naming no static.
+for (const [label, source, entry, method] of [
+  ['named static', 'enum E { K = "group" } const M = Map; use(M[E.K + "By"]([], Boolean));', 'map', 'group-by'],
+  ['destructured static', 'enum E { K = "all" } const P = Promise; const { [(E.K + "Settled") as "allSettled"]: f } = P; use(f([]));', 'promise', 'all-settled'],
+  ['numeric property', 'enum E { K = 1 } const P = Promise; use(P[E.K + 2]);', 'promise', null],
+]) {
+  for (const [emitter, imports] of [['babel', await babelImports(source, PURE, 'input.ts')], ['unplugin', unpluginImports(source, PURE, 'input.ts')]]) {
+    check(`enum addition/${ label } [${ emitter }]: narrow receiver`, imports.has(`@core-js/pure/actual/${ entry }`), false);
+    check(`enum addition/${ label } [${ emitter }]: selected entry`, imports.has(`@core-js/pure/actual/${ entry }/${ method ?? 'constructor' }`), true);
+  }
+}
+
+// The enum operand is read at runtime. A numeric sum and a string concatenation
+// select different owners; reprocessing the imported constructor must keep the same choice.
+for (const [operand, map] of [['1', true], ['"1"', false]]) {
+  const source = `enum E { K = ${ operand } } const box = { 3: Map, 12: Object }; use(box[E.K + 2].groupBy([1], Boolean));`;
+  const plugin = createUnplugin(PURE);
+  const once = plugin.transform(source, 'input.ts')?.code ?? source;
+  const twice = plugin.transform(once, 'input.ts')?.code ?? once;
+  for (const [emitter, imports] of [['babel', await babelImports(source, PURE, 'input.ts')], ['unplugin', polyfillImports(once)], ['reprint', polyfillImports(twice)]]) {
+    check(`enum owner/${ operand } [${ emitter }]: Map statics`, imports.has('@core-js/pure/actual/map'), map);
+    check(`enum owner/${ operand } [${ emitter }]: Object.groupBy`, imports.has('@core-js/pure/actual/object/group-by'), !map);
+  }
+}
+
+// Only a write that can reach the selected slot can add another static owner.
+for (const [label, body, fullMap, object] of [
+  ['unrelated write', 'const other = { a: 1 }; other.a = 2; use(box[E.K + 2].groupBy([1], Boolean));', true, false],
+  ['alias write', 'const alias = box; alias[3] = Object; use(box[E.K + 2].groupBy([1], Boolean));', true, true],
+  ['unrelated nested write', 'const wrap = { box }; const other = { a: 1 }; other.a = 2; use(wrap.box[E.K + 2].groupBy([1], Boolean));', true, false],
+  ['nested alias write', 'const wrap = { box }; const alias = wrap.box; alias[3] = Object; use(wrap.box[E.K + 2].groupBy([1], Boolean));', true, true],
+  ['constructor call', 'new (box[E.K + 2])();', false, false],
+  ['unused value', 'void box[E.K + 2];', false, false],
+]) {
+  const source = `enum E { K = 1 } const box: Record<number, any> = { 3: Map, 12: Object }; ${ body }`;
+  for (const [emitter, imports] of [['babel', await babelImports(source, PURE, 'input.ts')], ['unplugin', unpluginImports(source, PURE, 'input.ts')]]) {
+    check(`selected slot/${ label } [${ emitter }]: Map statics`, imports.has('@core-js/pure/actual/map'), fullMap);
+    check(`selected slot/${ label } [${ emitter }]: Object.groupBy`, imports.has('@core-js/pure/actual/object/group-by'), object);
+  }
+}
+
+// A retained presence test observes the selected constructor, including statics absent on the target.
+for (const [label, read, fullMap, file] of [
+  ['enum addition', 'enum E { K = 1 } use("groupBy" in owners[E.K + 2]);', true, 'input.ts'],
+  ['boolean addition', 'const flag = true; use("groupBy" in owners[flag + 2]);', true, 'input.mjs'],
+  ['enum and missing intrinsic', 'enum E { K = 1 } use("missing" in owners[E.K + 2]);', false, 'input.ts'],
+  ['own property', 'const key = 1; use(owners[key + 2].hasOwnProperty("groupBy"));', true, 'input.mjs'],
+  ['presence test with a disabled receiver', 'use("groupBy" in\n// core-js-disable-next-line\nowners[3]);', true, 'input.mjs'],
+  ['own property via Object', 'use(Object.hasOwn(owners[3], "groupBy"));', true, 'input.mjs'],
+  ['imported realm', 'import realm from "@core-js/pure/actual/global-this"; use(realm.window?.Set.hasOwnProperty?.(key));', false, 'input.mjs'],
+  ['local slot named Set', 'const local = { Set: owners[3] }; use(local.Set.hasOwnProperty("groupBy"));', true, 'input.mjs'],
+  ['local slot or realm', 'let box = { Map: 1 }; if (flag) box = globalThis; use(Object.hasOwn(box.Map, "groupBy"));', true, 'input.mjs'],
+  ['own string names', 'use(Object.getOwnPropertyNames(owners[3]));', true, 'input.mjs'],
+  ['own symbol keys', 'use(Object.getOwnPropertySymbols(owners[3]));', false, 'input.mjs'],
+  ['all own descriptors', 'use(Object.getOwnPropertyDescriptors(owners[3]));', true, 'input.mjs'],
+  ['reflection by key', 'use(Reflect.get(owners[3], "groupBy"));', true, 'input.mjs'],
+  ['applied static probe', 'use(Reflect.has.apply(null, [owners[3], "groupBy"]));', true, 'input.mjs'],
+  ['borrowed instance probe', 'use(Object.prototype.hasOwnProperty.call(owners[3], "groupBy"));', true, 'input.mjs'],
+  ['reflected alias', 'const C = owners[3]; use(Reflect.ownKeys(C));', true, 'input.mjs'],
+  ['descriptor', 'use(Object.getOwnPropertyDescriptor(owners[3], "groupBy"));', true, 'input.mjs'],
+  ['computed method', 'const method = "hasOwnProperty"; use(owners[3][method]("groupBy"));', true, 'input.mjs'],
+  ['unrelated static', 'use(owners[3].hasOwnProperty("allSettled"));', false, 'input.mjs'],
+  ['intrinsic property', 'const p = "length"; use(owners[3].hasOwnProperty(p));', false, 'input.mjs'],
+  ['missing key', 'use(owners[3].hasOwnProperty());', false, 'input.mjs'],
+  ['missing receiver', 'use(owners[3].hasOwnProperty.call());', false, 'input.mjs'],
+  ['computed realm', 'const name = "Map"; use(globalThis[name].hasOwnProperty("other"));', false, 'input.mjs'],
+  ['computed realm with own static', 'const name = "Map"; use(globalThis[name].hasOwnProperty("groupBy"));', true, 'input.mjs'],
+  ['literal presence', 'const key = 1; use("groupBy" in owners[key + 2]);', false, 'input.mjs'],
+  ['unknown property', 'const key = 1; use(name in owners[key + 2]);', true, 'input.mjs'],
+]) {
+  const source = `const owners = { 3: Map, 4: Set }; ${ read }`;
+  for (const [emitter, imports] of [['babel', await babelImports(source, PURE, file)], ['unplugin', unpluginImports(source, PURE, file)]]) {
+    check(`selected presence/${ label } [${ emitter }]: Map statics`, imports.has('@core-js/pure/actual/map'), fullMap);
+    check(`selected presence/${ label } [${ emitter }]: full Set import`, imports.has('@core-js/pure/actual/set'), false);
+  }
+}
+
 // A raw nested pattern read needs its static on every constructor the written source may hold.
 for (const [label, pattern, initial, written, globalClaim = true] of [
   ['array', '[{ groupBy }]', '[Array]', '[Map]'],
@@ -720,6 +798,7 @@ for (const [label, source] of [
   ['multiline nested property', 'const box = { C: Map };\nconst {\n// core-js-disable-next-line\nC: {\ngroupBy\n}\n} = box; use(groupBy);'],
   ['multiline member', 'const M = Map;\n// core-js-disable-next-line\nuse(\nM.groupBy\n);'],
   ['pattern property over global', 'const {\n// core-js-disable-next-line\ngroupBy\n} = Map; use(groupBy);'],
+  ['possible external container', 'let box = { C: Map }; if (flag) box = external;\n// core-js-disable-next-line\nuse(box.C.hasOwnProperty("groupBy"));'],
   ['native initializer with pure write', '// core-js-disable-next-line\nlet C = Map;\nif (flag) C = Map;\n// core-js-disable-next-line\nuse(C.groupBy);'],
 ]) for (const options of [GLOBAL, PURE]) for (const [emitter, imports] of [
   ['babel', await babelImports(source, options)],
@@ -734,6 +813,9 @@ for (const [label, source] of [
   ['global', 'new Map();\n// core-js-disable-next-line\nuse(Map.groupBy);'],
   ['realm member', 'new Map();\n// core-js-disable-next-line\nuse(globalThis.Map.groupBy);'],
   ['whole pattern', 'new Map();\n// core-js-disable-next-line\nconst { groupBy } = Map; use(groupBy);'],
+  ['native container and probe', 'new Map();\n// core-js-disable-next-line\nconst owners = { 3: Map };\n// core-js-disable-next-line\nuse("groupBy" in owners[3]);'],
+  ['realm probe', 'new Map();\n// core-js-disable-next-line\nuse(globalThis["Ma" + "p"].hasOwnProperty(key));'],
+  ['selected realm probe', 'new Map();\n// core-js-disable-next-line\nuse((flag ? globalThis : other).Map.hasOwnProperty(key));'],
   ['native alias', 'new Map();\n// core-js-disable-next-line\nconst C = Map;\n// core-js-disable-next-line\nuse(C.groupBy);'],
 ]) for (const [emitter, imports] of [
   ['babel', await babelImports(source, PURE)],

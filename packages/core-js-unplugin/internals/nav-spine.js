@@ -48,7 +48,7 @@ export { sequenceTailRunAbove } from '@core-js/polyfill-provider/helpers/ast-pat
 export function cloneSpinePeeled(node) {
   let cur = node;
   while (cur?.type === 'ParenthesizedExpression') {
-    if (spineHasOptionalHop(cur.expression)) break;
+    if (cur.expression.type === 'SequenceExpression' || spineHasOptionalHop(cur.expression)) break;
     cur = cur.expression;
   }
   if (cur?.type === 'MemberExpression') {

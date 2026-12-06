@@ -32,6 +32,8 @@ import {
   disableDirectiveAnchors,
   disableDirectiveKind,
   isNextLineDisableDirective,
+  leadingFileComments,
+  leadingJsxPragmas,
   lineDisableDirectiveText,
   mergeVisitors,
   parseDisableDirectives,
@@ -718,6 +720,14 @@ check('parseDisableDirectives/empty array', parseDisableDirectives({ comments: [
     true,
   );
   check('disableDirectiveKind/non-string value', disableDirectiveKind(undefined), null);
+  // With no source text, the caller provides only the first statement's attached comments.
+  const license = { value: '! MIT' };
+  const jsx = { value: '* @jsx h ' };
+  checkDeep('file header keeps license and JSX in order', leadingFileComments([license, jsx]), [license, jsx]);
+  checkDeep('JSX pragma selector only returns the pragma', leadingJsxPragmas([license, jsx]), [jsx]);
+  for (const value of ['#__NO_SIDE_EFFECTS__', '* @type {Function}', ' prettier-ignore']) {
+    checkDeep(`file header leaves the annotated statement in place: ${ value }`, leadingFileComments([{ value }, license]), []);
+  }
 }
 
 // `core-js-disable-file` above first statement: returns true
@@ -3399,6 +3409,7 @@ for (const adapter of adapters) {
   for (const [label, sourceType, code, outruns] of [
     ['sloppy block-nested function', 'script', '{ function F() {} }', true],
     ['sloppy block function inside a function body', 'script', 'function h() { { function F() {} } }', true],
+    ['block function matches its parameter', 'script', 'function h(F) { { function F() {} } }', false],
     ['strict block-nested function', 'module', '{ function F() {} }', false],
     ['sloppy program-level function', 'script', 'function F() {}', false],
     ['sloppy function-body-level function', 'script', 'function h() { function F() {} }', false],
@@ -4233,7 +4244,8 @@ for (const [label, source, receivers, shallow] of [
   ['slot default', 'const [{ groupBy: value } = Map] = list;', ['list.0', 'Map'], ['Map']],
   ['unknown key default', 'const { [key]: { groupBy: value } = Map } = list;', ['Map'], ['Map']],
   ['wrapped unknown key default', 'const [{ [key]: { groupBy: value } = Map }] = [globalThis];', ['Map'], ['Map']],
-  ['different candidate sources', 'const [{ groupBy: value }] = [...items, Map, Object];', ['Map', 'Object'], ['Map', 'Object']],
+  ['first slot after a spread', 'const [{ groupBy: value }] = [...items, Map, Object];', ['Map'], ['Map']],
+  ['different candidate sources', 'const [, { groupBy: value }] = [...items, Map, Object];', ['Map', 'Object'], ['Map', 'Object']],
   ['hole before slot', 'const [, { groupBy: value }] = list;', ['list.1'], []],
   ['rest after slot', 'const [{ groupBy: value }, ...rest] = list;', ['list.0'], []],
   ['rest is no indexed slot', 'const [...{ groupBy: value }] = list;', [], []],

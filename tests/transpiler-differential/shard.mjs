@@ -5,8 +5,7 @@
 // FIRST, so the ambient globals are installed before any module below runs: the coordinator forks
 // this file with a bare `node` (execArgv is deliberately empty so a loader flag is not inherited),
 // which leaves the whole shard-side branch - harness, global-leg, the cache store - outside the zx
-// context the rest of tests/ is written in. The workers are pointedly NOT in this branch: they are
-// spawned per evaluation and run under the builtin strip, where this import would cost both dearly.
+// context used by tests/. Evaluation workers load only the helpers their runtime needs.
 import 'zx/globals';
 import { auditDrifted, beginCase, cacheStats, collectCases, collectEvicted, discardCase, caseSrc, mixedCase } from './cache-store.mjs';
 import { accountSnippet, emptyCoverage } from './coverage.mjs';
@@ -27,7 +26,7 @@ const PURE_ONLY = process.env.DIFF_LEGS === 'pure';
 // materialized once: the exact subset size feeds the live progress stream (stderr, so the
 // coordinator's stdout JSON channel stays clean)
 const t0 = process.hrtime.bigint();
-const subset = [...generate()].filter((snippet, index) => index % total === shard);
+const subset = process.env.DIFF_INPUT ? await fs.readJson(process.env.DIFF_INPUT) : [...generate()].filter((snippet, index) => index % total === shard);
 phaseNs['generate corpus'] = process.hrtime.bigint() - t0;
 const PROGRESS_EVERY = 100;
 let processed = 0;
@@ -38,8 +37,8 @@ const failures = [];
 const coverage = emptyCoverage();
 // run both oracles over one snippet. `live` opens its cache group with every cell forced to run
 async function judge(snippet, live) {
-  await beginCase({ name: snippet.name, code: snippet.code, ts: snippet.ts, sourceType: snippet.sourceType, isolated: snippet.isolated, live, prefix });
-  const verdict = await checkSnippet(snippet.code, OPTIONS, snippet.ts, snippet.strip, snippet.sourceType, snippet.isolated);
+  await beginCase({ name: snippet.name, code: snippet.code, ts: snippet.ts, sourceType: snippet.sourceType, isolated: snippet.isolated, missing: snippet.missing, live, prefix });
+  const verdict = await checkSnippet(snippet.code, OPTIONS, snippet.ts, snippet.strip, snippet.sourceType, snippet.isolated, snippet.missing);
   const { failed, detail } = summarizeVerdict(verdict);
   const lines = failed ? [`${ snippet.name } :: ${ detail }`] : [];
   // the usage-global leg: skipped for by-design full-env shapes (their stripped divergence is
@@ -55,6 +54,7 @@ async function judge(snippet, live) {
       ts: snippet.ts,
       sourceType: snippet.sourceType,
       native: verdict.native,
+      missing: snippet.missing,
       options: GLOBAL_OPTIONS,
       strippedNative: verdict.strippedNative,
     });
@@ -104,7 +104,7 @@ for (const snippet of subset) {
   // outcome is a bug in the legs' own bookkeeping and must kill the shard rather than be recorded
   // as a snippet that crashed
   accountSnippet(coverage, outcomes);
-  prefix = caseSrc({ code: snippet.code, ts: snippet.ts, sourceType: snippet.sourceType, isolated: snippet.isolated, prefix });
+  prefix = caseSrc({ code: snippet.code, ts: snippet.ts, sourceType: snippet.sourceType, isolated: snippet.isolated, missing: snippet.missing, prefix });
   if (++processed % PROGRESS_EVERY === 0 || processed === subset.length) {
     process.stderr.write(`${ cyan(`[differential ${ shard + 1 }/${ total }]`) } ${ cyan(processed) }/${ cyan(subset.length) }`
       + ` | pure ${ green(passed) } ok | ast-leg ${ cyan(coverage['ast-print-through'].checked) }`
@@ -126,7 +126,7 @@ await new Promise(resolve => {
 // HARD exit. natural teardown after thousands of per-eval worker threads (the usage-global
 // leg spawns one per evaluation) ACCESS_VIOLATIONs on Windows (exit code 0xC0000005 fired
 // AFTER the last snippet completed, losing the marker with the process). at this point the
-// result is flushed and the stripped-worker child is killed above; the worker-thread
+// result is flushed and the shared realms are closed above; the worker-thread
 // remnants gain nothing from a graceful V8 teardown - skipping it removes the crash window
 // eslint-disable-next-line node/no-process-exit -- deliberate: the result is already flushed, graceful teardown is the crash
 process.exit(0);

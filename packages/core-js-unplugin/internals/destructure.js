@@ -108,6 +108,7 @@ import {
   computedKeyHasSideEffects,
   findNodeSlot,
   forOfHeadIterableElements,
+  hasObjectRestAncestor,
   hasRestSiblingExcept,
   hostsExportList,
   patternBindsOnlyGeneratedNames,
@@ -147,7 +148,7 @@ import {
 } from '@core-js/polyfill-provider/helpers/ast-patterns';
 import { detectIifeArgReceiverPath, findSynthSwapReceiver } from './destructure-emit-utils.js';
 import { nodeSite, stampNodeSite } from './nav-spine.js';
-import { replaceNodeInTree } from './emit-shared.js';
+import { replaceNodeInTree, stampReplacementSpan } from './emit-shared.js';
 import {
   assignmentPattern,
   blockStatement,
@@ -197,6 +198,8 @@ import {
   planLiftedRhsPrefix,
   captureSealedNavProbe,
   carryBindingKeyComments,
+  carryKeyEffectComments,
+  retainBindingComments,
   propLocalName,
   isSynthProxyNav,
   registerAssignmentExtractAlias,
@@ -894,6 +897,8 @@ export default function createAstDestructureEmitter({
         resolveGlobalPolyfill,
         isDisabledProp: isDisabled,
       });
+      // Leave both constructor hops in the pattern until the ordered extraction drains.
+      if (assignment && kind === 'global' && plan?.outerProps?.some(row => row.anchorPure?.writer)) return true;
       if ((plan?.guarded || plan?.discardSe?.length && POSSIBLE_GLOBAL_OBJECTS.has(plan.anchor))
         && plan.outerProps.every(row => row.kind === 'verbatim')) {
         // A deferred source store can hide all child claims. Peel only that inert
@@ -985,13 +990,9 @@ export default function createAstDestructureEmitter({
         injectImport: injectPureImport,
         entry,
         hintName,
+        embed: retainBindingComments,
         bind(prop, target, keepsKey, effects) {
-          // A lifted key effect keeps its annotations when its binding prints first.
-          for (const effect of effects) if (typeof effect.start === 'number') {
-            effect.ownedCommentsAt = effect.start;
-            effect.ownedCommentsEnd = effect.end;
-          }
-          return carryBindingKeyComments(target, prop, keepsKey);
+          return carryKeyEffectComments(carryBindingKeyComments(target, prop, keepsKey), effects);
         },
         renderDefaultGuard: buildInstanceDefaultGuard,
         mintUnused: declared => declared ? injector.declareUnusedRef(metaPath) : mintUnusedName(),
@@ -1152,11 +1153,17 @@ export default function createAstDestructureEmitter({
       injectImport: injectPureImport,
       init: declarator.node.init,
       embed: cloneNode,
-      retain: node => node,
+      retain: retainBindingComments,
       mintRef: plan.array.assignment ? () => injector.generateDeclaredRef(metaPath) : mintRefName,
       mintDeclaredRef: () => injector.generateDeclaredRef(metaPath),
       mintUnused: declared => declared ? injector.declareUnusedRef(metaPath) : mintUnusedName(),
-      decorate: (node, source, isExport) => exportDeclaration(node, isExport),
+      decorate(node, source, isExport) {
+        if (source) {
+          const target = node.declarations?.[0]?.id ?? node.id ?? node.expression.left;
+          carryBindingKeyComments(target, source);
+        }
+        return exportDeclaration(node, isExport);
+      },
       read: (extraction, receiver) => {
         const id = renderInstanceLookup(extraction.entry, extraction.hint, metaPath, adapter, injectPureImport, extraction.key);
         return callExpression(id, [cloneNode(receiver)]);
@@ -1250,12 +1257,19 @@ export default function createAstDestructureEmitter({
     for (const property of plan.claimedProperties) skippedNodes.add(property);
     for (const leaf of plan.bindingProperties) resolvePropertyObjectType(leaf);
     const rendered = renderParameterInstanceCapture(plan, {
+      injectImport: injectPureImport,
       receiverName: mintRefName(),
       unusedName: plan.paddingRequired ? mintUnusedName() : null,
     });
-    for (const { path, node } of rendered.keys) path.replaceWith(node);
+    for (const { path, node } of rendered.keys) {
+      // The folded name moves with its property into the function body.
+      node.ownedCommentsAt = path.node.start;
+      node.ownedCommentsEnd = path.node.end;
+      path.replaceWith(stampReplacementSpan(node, path.node));
+    }
     plan.rootPath.replaceWith(rendered.head);
     if (rendered.padding) plan.fnPath.pushContainer('params', [rendered.padding]);
+    for (const item of rendered.declaration.declarations) retainBindingComments(item.id);
     const { body } = plan.fnPath.node;
     if (body.type === 'BlockStatement') insertBodyExtractDecl(plan.fnPath, rendered.declaration);
     else {
@@ -1269,7 +1283,7 @@ export default function createAstDestructureEmitter({
 
   // eslint-disable-next-line max-statements -- per-form prop dispatch sequence
   function handleObjectPropertyResult({ metaPath, meta, kind, entry, hintName }) {
-    if (kind === 'instance' && captureParameterInstance(metaPath)) return;
+    if ((kind === 'instance' || meta?.selectedWriter) && captureParameterInstance(metaPath)) return;
     // Keep the default's comment position before its own claims replace the value node.
     const sourceDefault = metaPath.node.value;
     if (sourceDefault?.type === 'AssignmentPattern') sourceDefault.defaultCommentsAt ??= unwrapParens(sourceDefault.right).start;
@@ -1365,7 +1379,7 @@ export default function createAstDestructureEmitter({
     // is the guard channel's. an INSTANCE claim reads off the runtime value whatever the binding
     // turned out to hold, so it takes the ordinary dispatch here, exactly as the member spelling of
     // the same read does one dialect over
-    if ((meta?.guardedAliasHint && kind !== 'instance')
+    if (meta?.inheritedFallbackOwner && hasObjectRestAncestor(metaPath) || (meta?.guardedAliasHint && kind !== 'instance')
       || (meta?.chainAssignInsertAt !== null && meta?.chainAssignInsertAt !== undefined)
       || patternClaimIsRealmHop(metaPath, meta, { adapter, resolvePure })) return;
     // harvested effects: only pure RECEIVER effects pass (the memo path keeps the whole
