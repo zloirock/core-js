@@ -298,3 +298,16 @@ QUnit.test('one split serves the static and guarded siblings in source order', a
   assert.same(typeof promise, 'function');
   assert.deepEqual(events, ['O', 'A', 'set', 'function']);
 });
+
+QUnit.test('nested assignment reads a quoted static key from the selected receiver', assert => {
+  function read(input) {
+    let calls = 0;
+    const sources = { known: Array, selected: input || Array };
+    let first, second;
+    // eslint-disable-next-line prefer-const, @stylistic/quote-props -- the assignment and quoted key are under test
+    ({ known: { [(++calls, 'of')]: first }, selected: { 'from': second } } = sources);
+    return [first(1), second([2]), calls];
+  }
+  assert.deepEqual(read(null), [[1], [2], 1]);
+  assert.deepEqual(read({ from: () => 37 }), [[1], 37, 1]);
+});

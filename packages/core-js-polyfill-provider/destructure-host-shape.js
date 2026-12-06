@@ -990,7 +990,12 @@ export function renderNestedKeyedPatternCapture(plan, {
       const ordered = [];
       function renderSibling({ prop: leaf, narrow: guard, pure }, pattern, refName) {
         if (!guard && !pure) return { declarator: variableDeclarator(embed({ ...pattern, properties: [leaf] }), identifier(refName)) };
-        const read = guard ? renderCtorIdentityNarrow(guard, memberExpression(identifier(refName), embed(cloneNode(leaf.key))), {
+        const read = guard ? renderCtorIdentityNarrow(guard, renderSynthSlotRead({
+          base: identifier(refName),
+          key: embed(leaf.key),
+          computed: leaf.computed,
+          lookupKey: foldedPropertyKeyName(leaf),
+        }), {
           injectImport,
           spellRecv: () => identifier(refName),
         }) : identifier(injectImport(pure.entry, pure.hintName));
