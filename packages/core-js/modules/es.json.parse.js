@@ -18,7 +18,6 @@ var fails = require('../internals/fails');
 var parseJSONString = require('../internals/parse-json-string');
 var NATIVE_SYMBOL = require('../internals/symbol-constructor-detection');
 var V8_VERSION = require('../internals/environment-v8-version');
-var ENVIRONMENT = require('../internals/environment');
 
 var JSON = globalThis.JSON;
 var Reflect = globalThis.Reflect;
@@ -248,8 +247,8 @@ var NO_SOURCE_SUPPORT = fails(function () {
 });
 
 // V8 ~ Chrome 114-130 can keep the source of a number replaced by the reviver, depending on the state of the engine,
-// https://issues.chromium.org/issues/367752279; Bun reports the V8 version of NodeJS
-var STALE_NUMBER_SOURCE = V8_VERSION >= 114 && V8_VERSION < 131 && ENVIRONMENT !== 'BUN';
+// https://issues.chromium.org/issues/367752279
+var STALE_NUMBER_SOURCE = V8_VERSION >= 114 && V8_VERSION < 131;
 
 var dropStaleNumberSource = function (reviver) {
   return function (key, value, context) {

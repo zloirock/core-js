@@ -13,8 +13,10 @@ var USERAGENT = GLOBAL.navigator && GLOBAL.navigator.userAgent || '';
 var process = GLOBAL.process;
 var Bun = GLOBAL.Bun;
 var Deno = GLOBAL.Deno;
+var IS_BUN = !!Bun && typeof Bun.version == 'string';
 var versions = process && process.versions || Deno && Deno.version;
-var v8 = versions && versions.v8;
+// Bun is based on JavaScriptCore, but reports a V8 version for compatibility with NodeJS
+var v8 = versions && !IS_BUN && versions.v8;
 
 var match, V8_VERSION;
 
@@ -40,7 +42,6 @@ match = !/Ladybird\//.test(USERAGENT) && USERAGENT.match(/AppleWebKit\/(\d+)\./)
 var WEBKIT_VERSION = !!match && +match[1];
 
 var IS_BROWSER = typeof window == 'object' && typeof Deno != 'object';
-var IS_BUN = !!Bun && typeof Bun.version == 'string';
 var IS_DENO = typeof Deno == 'object' && Deno && typeof Deno.version == 'object';
 
 var IS_NODE = !IS_BUN && !IS_DENO && Object.prototype.toString.call(process) === '[object process]';
@@ -1210,7 +1211,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     if (!JSON.parse('{"`":0,"\\t":{"`":0,"\\\\":0}}')['\t']) return false;
     // V8 ~ Chrome 114-130 can keep the source of a replaced number, https://issues.chromium.org/issues/367752279
     // it depends on the state of the engine, so it can't be detected
-    if (V8_VERSION >= 114 && V8_VERSION < 131 && !IS_BUN) return false;
+    if (V8_VERSION >= 114 && V8_VERSION < 131) return false;
     // IE accepts `01`, Hermes - `1.`, ChakraCore - `- 1`
     var malformedNumbers = ['01', '1.', '- 1'];
     for (var i = 0; i < malformedNumbers.length; i++) {
@@ -1650,7 +1651,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     // V8 incorrectly closes iterators on step errors and retries failed cleanup.
     // https://issues.chromium.org/issues/511947515
     // This cannot be detected synchronously.
-    if (V8_VERSION && !IS_BUN) return;
+    if (V8_VERSION) return;
     // https://bugs.webkit.org/show_bug.cgi?id=271703
     var counter = 0;
     Array.fromAsync.call(function () {
