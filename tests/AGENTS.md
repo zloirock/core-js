@@ -16,7 +16,7 @@ The full development gate follows the engine requirements of the [root composite
 | `e2e-usage-pure/` | `npm run test-e2e-usage-pure`, `test-e2e-usage-pure-karma` | runtime behavior of polyfilled code after transformation |
 | `transpiler-fixtures/` | the two plugin runners below | shared input/output fixtures for both emitters |
 | `babel-plugin/`, `babel-plugin-v7/` | `npm run test-babel-plugin`, `-unit`, `-unit-os`, `-v7`, `-unit-v7` | `@core-js/babel-plugin` against `@babel/core` 8 and 7 |
-| `unplugin/` | `npm run test-unplugin`, `test-unplugin-unit`, `test-unplugin-roundtrip` | `@core-js/unplugin` - the fixture gate holds the output structurally to the babel baseline; roundtrip is the no-op print gate |
+| `unplugin/` | `npm run test-unplugin`, `test-unplugin-unit`, `test-unplugin-roundtrip` | `@core-js/unplugin` - the fixture gate holds the output structurally to the babel baseline; roundtrip is the no-op print gate; the `pre -> post` import check of usage fixtures is described in `unplugin/AGENTS.md` |
 | `polyfill-provider/` | `npm run test-polyfill-provider` | the provider itself: resolvers, detectors, helpers, options, cross-parser equivalence, escape-analysis domains - and the `tsc` gate over every TypeScript source its suites and the transpiler fixtures hold |
 | `transpiler-differential/` | `npm run test-transpiler-differential`, `test-transpiler-differential-cache` | a generated corpus checked four ways: native == babel == unplugin at runtime, matching import sets, the stripped-realm oracle, and the print-through leg (printed source must reproduce native). Evaluations are cached across runs, so a repeat costs what the edit changed - run it bare, the `pure` / `babel` / `unplugin` tokens narrow what is under test, not the runtime. Run the second command separately after changing the cache or its replay logic; the differential matrix alone does not exercise these cases |
 | `transpiler-integration/` | `npm run test-transpiler-integration` | real bundlers x methods x phases, runtime-verified |
@@ -43,16 +43,9 @@ The full development gate follows the engine requirements of the [root composite
 - The karma unit legs also load `packages/core-js-bundle/index.js` and `minified.js`, which come from `npm run bundle-package`, so run `npm run bundle` after changing runtime code
 - Nothing here regenerates the pipeline's output, which `entries/`, the transpiler suites and the type tests all read - so `npm run prepare`, plus `npm run build-types` for the types the type tests and that `tsc` gate read, comes first
 
-`npm run test-transpiling` is the composite that runs every plugin and provider suite - the fixture and unit runners, e2e, the differential and integration. Before choosing the final run of transpiler work - what the composite covers and leaves out, when its members are enough, where the perf gates go - read `agents/transpiler-gates.md`.
+`npm run test-transpiling` is the composite that runs every plugin and provider suite - the fixture and unit runners, e2e, the differential and integration. Before choosing the final run of transpiler work - what the composite covers and leaves out, when its members are enough, where the perf gates go - read `agents/transpiler-gates.md`. The edit loop takes the suite nearest the change instead; the differential is run bare there as well, as its row above says.
 
-CI is not the same run as yours:
-
-- The suites differ in both directions - for example, `test262` and the `check` group are in no workflow, while the wider type-definition matrix runs only there
-- Karma adds IE11 and the lint job installs `codespell`, and both join a local run only on a machine that already carries them, so the bottom of the baseline and the spelling gate are exercised there unconditionally
-- Most heavier jobs are matrixed over the three operating systems and the whole supported Node range, of which you run one point
-- The differential has its own job, on Ubuntu with the latest Node alone, and its cache suite is in no workflow
-
-So a green CI is not a green `npm test` nor the other way round, and a single red matrix cell is a real failure.
+CI is not the same run as yours, and a single red matrix cell is a real failure. Before reading a CI result against a local run, or a local one against CI, read `agents/ci-and-local-runs.md`.
 
 The denser suites carry their own `AGENTS.md` with the conventions of the area; the rows above are the map, not the whole story.
 
