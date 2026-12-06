@@ -263,7 +263,7 @@
   - Fixed loading of `core-js` with [`node --disable-proto=throw`](https://nodejs.org/api/cli.html#--disable-protomode)
   - Fixed loading of `core-js` when a polyfilled property already contains `null` or a value of an incompatible type
   - Fixed some polyfills depending on global `TypeError`, `isFinite`, `parseInt`, `String` or `Object` replaced after loading `core-js`
-  - Stopped the internal `ToString` operation from reading `Symbol.toStringTag` on primitive strings
+  - Stopped the internal `ToString` operation from reading `Symbol.toStringTag` and rejecting ordinary objects with `Symbol.toStringTag === 'Symbol'`
   - Fixed `Symbol`, typed array and weak collection polyfills depending on `Array.prototype.concat` or `Array.prototype.push` replaced after loading `core-js`
   - Fixed detections of native `URL`, `URLSearchParams` and `String.prototype.at` replacing correct natives in scripts decoded in a legacy encoding, like a classic script without `charset`: their non-ASCII characters are now escape sequences
   - Improve `IsConstructor` checks on proxies, including revoked proxies, without reading their properties

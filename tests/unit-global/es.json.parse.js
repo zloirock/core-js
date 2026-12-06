@@ -163,8 +163,12 @@ QUnit.test('JSON.parse', assert => {
     assert.throws(() => parse('[1,', reviver), SyntaxError, `unterminated-array-2 ${ note }`);
 
     assert.throws(() => parse(undefined, reviver), SyntaxError, `undefined ${ note }`);
-    assert.throws(() => parse(Symbol('JSON.parse test'), reviver), TypeError, `symbol ${ note }`);
-    assert.throws(() => parse(Object(Symbol('JSON.parse test')), reviver), TypeError, `boxed symbol ${ note }`);
+    const sym = Symbol('JSON.parse test');
+    assert.throws(() => parse(sym, reviver), TypeError, `symbol ${ note }`);
+    assert.throws(() => parse(Object(sym), reviver), TypeError, `boxed symbol ${ note }`);
+    if (typeof sym == 'symbol') {
+      assert.throws(() => parse({ toString: () => sym }, reviver), TypeError, `object returning symbol ${ note }`);
+    }
     assert.same(parse(null, reviver), null, `null ${ note }`);
     assert.same(parse(false, reviver), false, `false ${ note }`);
     assert.same(parse(true, reviver), true, `true ${ note }`);
@@ -198,9 +202,14 @@ QUnit.test('JSON.parse', assert => {
   }
 
   assert.deepEqual(parse('{"first\\u0020name":1}', (key, value) => key === 'first name' ? value + 1 : value), { 'first name': 2 }, 'reviver receives the decoded key');
-  if (DESCRIPTORS && typeof Symbol.toStringTag == 'symbol') {
+  if (DESCRIPTORS) {
     let reads = 0;
-    const text = defineProperty({ toString: () => '{"first\\u0020name":1}' }, Symbol.toStringTag, { get() { return ++reads; } });
+    const text = defineProperty({ toString: () => '{"first\\u0020name":1}' }, Symbol.toStringTag, {
+      get() {
+        reads++;
+        return 'Symbol';
+      },
+    });
     assert.deepEqual(parse(text), { 'first name': 1 }, 'escaped key after string conversion');
     assert.same(reads, 0, 'string conversion does not read @@toStringTag');
   }

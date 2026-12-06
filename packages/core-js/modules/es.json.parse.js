@@ -16,7 +16,6 @@ var createProperty = require('../internals/create-property');
 var createPropertyDescriptor = require('../internals/create-property-descriptor');
 var fails = require('../internals/fails');
 var parseJSONString = require('../internals/parse-json-string');
-var NATIVE_SYMBOL = require('../internals/symbol-constructor-detection');
 var V8_VERSION = require('../internals/environment-v8-version');
 
 var JSON = globalThis.JSON;
@@ -32,7 +31,6 @@ var getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
 // eslint-disable-next-line es/no-object-isextensible -- safe
 var isExtensible = Object.isExtensible;
 var at = uncurryThis(''.charAt);
-var concat = uncurryThis(''.concat);
 var indexOf = uncurryThis(''.indexOf);
 var slice = uncurryThis(''.slice);
 var exec = uncurryThis(/./.exec);
@@ -339,8 +337,7 @@ var FORCED = NO_SOURCE_SUPPORT || STALE_NUMBER_SOURCE || !PROPER_BASE_PARSE || !
 
 $({ target: 'JSON', stat: true, forced: FORCED }, {
   parse: function parse(text, reviver) {
-    // Native concatenation uses the string hint and rejects symbols. Shimmed symbols need our ToString.
-    if (typeof text != 'string') text = NATIVE_SYMBOL ? concat('', text) : toString(text);
+    text = toString(text);
     if (PROPER_BASE_PARSE && (!NO_SOURCE_SUPPORT || !isCallable(reviver))) {
       var source = SAFE_ESCAPED_KEYS ? text : normalizeKeys(text);
       if (source !== undefined && (STRICT_NUMBERS || !hasMalformedNumber(source))) {
