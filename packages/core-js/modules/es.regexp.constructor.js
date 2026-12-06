@@ -56,6 +56,10 @@ var GROUP_NAME = /^(?!\d)(?:[\w$]|[^\s\0-\u007F\uD800-\uDFFF]|[\uD800-\uDBFF][\u
 // sources of global regexes created for each use: `exec` may run user code that constructs another regex
 var UNICODE_ESCAPE = '\\\\u(?:([Dd][89ABab][\\dA-Fa-f]{2})\\\\u([Dd][C-Fc-f][\\dA-Fa-f]{2})|([\\dA-Fa-f]{4})|\\{([\\dA-Fa-f]+)\\})';
 var BACKREFERENCE = '\\\\k<([^<>]*)>';
+// a dot of the dotAll polyfill; under `u`, ChakraCore matches `[\s\S]` with one code unit of an astral symbol,
+// so astral code points are listed explicitly
+var DOT_ALL = '[\\s\\S]';
+var DOT_ALL_UNICODE = '[\\s\\S\\u{10000}-\\u{10FFFF}]';
 var re1 = /a/g;
 var re2 = /a/g;
 
@@ -211,7 +215,7 @@ if (isForced('RegExp', BASE_FORCED)) {
     var flagsAreUndefined = flags === undefined;
     var groups = [];
     var rawPattern = pattern;
-    var rawFlags, dotAll, sticky, handled, result, state, keepSource;
+    var rawFlags, dotAll, dot, sticky, handled, result, state, keepSource;
 
     if (!thisIsRegExp && patternIsRegExp && flagsAreUndefined && pattern.constructor === RegExpWrapper) {
       return pattern;
@@ -252,7 +256,8 @@ if (isForced('RegExp', BASE_FORCED)) {
       state = enforceInternalState(result);
       if (dotAll) {
         state.dotAll = true;
-        state.raw = new RegExpWrapper(escapeRegExpPattern(pattern, true), rawFlags);
+        dot = stringIndexOf(rawFlags, 'u') === -1 ? DOT_ALL : DOT_ALL_UNICODE;
+        state.raw = new RegExpWrapper(escapeRegExpPattern(pattern, dot), rawFlags);
       }
       if (sticky) state.sticky = true;
       if (groups.length) state.groups = groups;

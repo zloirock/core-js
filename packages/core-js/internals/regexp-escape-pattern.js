@@ -3,8 +3,8 @@ var uncurryThis = require('../internals/function-uncurry-this');
 
 var charAt = uncurryThis(''.charAt);
 
-// EscapeRegExpPattern, optionally expanding dots for the dotAll polyfill.
-module.exports = function (pattern, dotAll) {
+// EscapeRegExpPattern, optionally replacing dots outside character classes with `dot` for the dotAll polyfill.
+module.exports = function (pattern, dot) {
   var result = '';
   var brackets = false;
   for (var i = 0; i < pattern.length; i++) {
@@ -21,7 +21,7 @@ module.exports = function (pattern, dotAll) {
     else if (chr === '[') brackets = true;
     else if (chr === ']') brackets = false;
     else if (!brackets && chr === '/') chr = '\\/';
-    else if (!brackets && dotAll && chr === '.') chr = '[\\s\\S]';
+    else if (!brackets && dot && chr === '.') chr = dot;
     result += chr;
   } return result || '(?:)';
 };

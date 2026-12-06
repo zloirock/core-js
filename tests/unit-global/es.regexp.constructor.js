@@ -88,6 +88,19 @@ if (DESCRIPTORS) {
     const dotAllNCG = RegExp('(?<a>.).(?<b>.)', 's').exec('a\nb');
     assert.same(dotAllNCG?.groups?.a, 'a', 'dotAll + NCG groups #1');
     assert.same(dotAllNCG?.groups?.b, 'b', 'dotAll + NCG groups #2');
+
+    let unicode = true;
+    try {
+      RegExp('', 'u');
+    } catch {
+      unicode = false;
+    }
+    if (unicode) {
+      const astral = '\uD83D\uDE00';
+      assert.same(RegExp('.', 'su').exec(astral)?.[0], astral, 'dotAll with u, an astral symbol #1');
+      assert.true(RegExp('^.$', 'su').test(astral), 'dotAll with u, an astral symbol #2');
+      assert.true(RegExp('^.$', 'su').test('\u2028'), 'dotAll with u, a line terminator');
+    }
     const mixed = RegExp('(?<part>[./]\\.)/.\n', 's');
     assert.same(mixed.exec('/./\n\n')?.groups?.part, '/.', 'dotAll preserves character classes and escapes');
   });
