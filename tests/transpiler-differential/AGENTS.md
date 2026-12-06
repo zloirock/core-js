@@ -31,7 +31,7 @@ Run it with `npm run test-transpiler-differential`. The corpus is large and ever
 
 ## The evaluation cache
 
-Evaluations are remembered across runs, separately for each worktree, and the cache decides no verdict. Before acting on a group the summary counts as `drifted`, re-checking a result you doubt, reaching for `INVALIDATE_CACHE`, or changing the cache itself: `agents/evaluation-cache.md`.
+Evaluations are remembered across runs, separately for each worktree, and the cache decides no verdict. Before acting on a group the summary counts as `drifted`, re-checking a result you doubt, checking a core-js edit with a local run, reaching for `INVALIDATE_CACHE`, or changing the cache itself: `agents/evaluation-cache.md`.
 
 ## Rules
 

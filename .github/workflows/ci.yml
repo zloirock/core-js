@@ -253,6 +253,8 @@ jobs:
       - run: npm run test-transpiler-differential
         env:
           DIFF_RUNNER: ${{ strategy.job-index }}/${{ strategy.job-total }}
+          # a core-js edit re-runs the evaluations cached before it; a local run keeps them
+          DIFF_STRICT_RUNTIME: 1
 
   transpiler-perf:
     if: *not-duplicate
