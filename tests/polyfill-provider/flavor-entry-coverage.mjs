@@ -766,6 +766,54 @@ for (const [label, read, fullMap, file] of [
   }
 }
 
+// Folding a constructor choice can reveal a write or change how the call consumes another constructor.
+for (const [label, source, fullMap] of [
+  ['direct call', "const C = typeof Map !== 'undefined' ? Map : Legacy; export const r = C.groupBy(rows, key);", false],
+  [
+    'iterator write',
+    `const R = typeof Reflect !== 'undefined' ? Reflect : Legacy;
+      R.defineProperty(Array.prototype, Symbol.iterator, { value: custom });
+      const [k] = ['groupBy']; export const r = Map[k](rows, key);`,
+    true,
+  ],
+  [
+    'constructor argument',
+    `const P = typeof Promise !== 'undefined' ? Promise : Legacy;
+      export const r = P.resolve(Map); export const m = new Map();`,
+    false,
+  ],
+  [
+    'local constructor argument',
+    `const P = typeof Promise !== 'undefined' ? Promise : Legacy;
+      const M = Map; export const r = P.resolve(M); export const m = new Map();`,
+    false,
+  ],
+  [
+    'chained result',
+    `const P = typeof Promise !== 'undefined' ? Promise : Legacy;
+      export const r = P.resolve(rows).then(Map); export const m = new Map();`,
+    false,
+  ],
+  [
+    'saved result',
+    `const P = typeof Promise !== 'undefined' ? Promise : Legacy;
+      const r = P.resolve(1); r.then(() => Map); export const m = new Map();`,
+    false,
+  ],
+  [
+    'typed alias',
+    `const C = typeof Map !== 'undefined' ? Map : Legacy;
+      export const a = C.groupBy(rows, key); const b = C as any; export const d = b.groupBy(rows, key);`,
+    false,
+  ],
+]) {
+  for (const [emitter, collect] of [['babel', babelImports], ['unplugin', unpluginImports]]) {
+    const imports = await collect(source, PURE, 'input.ts');
+    check(`selected constructor/${ label } [${ emitter }]: full Map`, imports.has('@core-js/pure/actual/map'), fullMap);
+    check(`selected constructor/${ label } [${ emitter }]: Map constructor`, imports.has('@core-js/pure/actual/map/constructor'), !fullMap);
+  }
+}
+
 // A raw nested pattern read needs its static on every constructor the written source may hold.
 for (const [label, pattern, initial, written, globalClaim = true] of [
   ['array', '[{ groupBy }]', '[Array]', '[Map]'],

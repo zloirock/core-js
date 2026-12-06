@@ -1809,6 +1809,7 @@ function collectHeldReceivers({
   guardedAliases,
   heldState,
   heldInSlot,
+  selectionReads,
   globalOnly,
   unnamedReadNames,
   kept,
@@ -2117,6 +2118,19 @@ function collectHeldReceivers({
       boundedReadCandidates.set(target, previous ? new Set([...previous, ...names]) : names);
     }
     if (served || guarded) return;
+    // A receiver with one initializer can lose this obligation when its presence test folds.
+    // Keep other reads of the same constructor in the unconditional set.
+    if (selectionReads && !open && !rawRead && !reassigned && !bounded && keyNamed && receiver.type === 'Identifier') {
+      const sources = aliasInit.get(receiver.name);
+      const init = sources?.length === 1 && sources[0].value;
+      if (selectionReads.inits.has(init) && known.length === 2 && names.size === 1
+        && known.every(value => value.type === 'Identifier' && (value === init.consequent || value === init.alternate))
+        && known.some(value => names.has(value.name))) {
+        selectionReads.receivers.add(receiver);
+        for (const name of names) selectionReads.names.add(name);
+        return;
+      }
+    }
     for (const name of names) {
       heldInSlot.add(name);
       if (open) unnamedReadNames.add(name);
@@ -3516,8 +3530,8 @@ function stampEscapingLeaves(node, work, receiverOnly = false, ownStatics = fals
 // closes over is the name sets and nothing else. taken from inside the walk it would capture
 // that scope's context - the escape list, the deferred writes, the alias graph, all of them holding
 // the file's own nodes - and a plugin instance keeping the answer would keep the tree with it
-function escapedNameAnswer({ names, heldInSlot, globalOnly, unnamedReadNames, ownEscapes, handedClasses }) {
-  return {
+function escapedNameAnswer({ names, conditionalNames, heldInSlot, globalOnly, unnamedReadNames, ownEscapes, handedClasses }) {
+  const answer = {
     // `own` separates an escape of the constructor itself from one through a subclass.
     has: (name, held = false, own = false) => own ? ownEscapes.has(name)
       : names.has(name) || (held ? heldInSlot.has(name) : globalOnly.has(name)),
@@ -3525,6 +3539,18 @@ function escapedNameAnswer({ names, heldInSlot, globalOnly, unnamedReadNames, ow
     handsOut: (name, cls) => names.has(name) && (!cls || handedClasses?.has(cls) === true),
     readsUnnamedStatic: name => unnamedReadNames.has(name),
   };
+  return conditionalNames?.size ? {
+    ...answer,
+    withoutSelectionReads: () => escapedNameAnswer({
+      names,
+      heldInSlot: new Set(heldInSlot),
+      globalOnly,
+      unnamedReadNames,
+      ownEscapes,
+      handedClasses,
+    }),
+    has: (name, held, own) => answer.has(name, held, own) || !!held && !own && conditionalNames.has(name),
+  } : answer;
 }
 
 // A scoped class read can discharge a subclass handout (a captured builtin call),
@@ -3738,11 +3764,45 @@ export function prepareRepeatedRealmReads(program, mutated, adapter, escaped, in
 export function selectedCtorEscapes(path, adapter, census, options) {
   if (!census.heldCtorSelections?.size) return census.escapedCtorNames;
   const selectedInits = new Map();
+  let directReadsOnly = !!census.escapedCtorNames.withoutSelectionReads;
   for (const decl of census.heldCtorSelections) {
     // Parsed inputs have spans. A caller-supplied Babel AST may only have node identity.
     const at = pathOfNode(path, decl) ?? ownerWritePathIndex(path).get(decl);
-    if (at) recordSelectedCtor(peelTransparentWrapperPath(at.get('init')), adapter, selectedInits);
+    if (!at) {
+      directReadsOnly = false;
+      continue;
+    }
+    const init = peelTransparentWrapperPath(at.get('init'));
+    recordSelectedCtor(init, adapter, selectedInits);
+    if (directReadsOnly) {
+      const { receivers, references } = census.selectionReads;
+      const refs = references.get(decl.id.name);
+      const arm = selectedInits.get(init.node);
+      const other = arm === init.node.consequent ? init.node.alternate : init.node.consequent;
+      // Object and Reflect calls can describe writes elsewhere in the file.
+      directReadsOnly = arm && realmGlobalName(path.node, arm) === arm.name && arm.name !== 'Reflect' && arm.name !== 'Object'
+        && other.type === 'Identifier' && !isKnownGlobalName(other.name) && !at.scope.getBinding(other.name)
+        && at.parentPath.node.kind === 'const' && !programExposesDeclaration(path.node, at)
+        && at.parentPath.parentPath?.node.type !== 'ExportNamedDeclaration'
+        && refs?.length > 0 && refs.every(node => {
+        if (!receivers.has(node)) return false;
+        const ref = pathOfNode(path, node) ?? ownerWritePathIndex(path).get(node);
+        const member = ref?.parentPath;
+        const call = member?.parentPath;
+        if (!isMemberAccessNode(member?.node) || member.node.object !== node || member.node.computed
+            || !isCallShape(call?.node) || call.node.callee !== member.node) return false;
+        // Recognizing the callee changes the treatment of arguments and the return value.
+        // Only literals and external names have no local constructor to hand out here.
+        const use = call.parentPath.node;
+        return (use.type === 'ExpressionStatement'
+            || use.type === 'VariableDeclarator' && use.id.type === 'Identifier' && !references.has(use.id.name))
+            && call.node.arguments.every(arg => PRIMITIVE_LITERAL_TYPES.has(arg.type)
+              || arg.type === 'Identifier' && arg.name !== 'arguments' && !isKnownGlobalName(arg.name) && !call.scope.getBinding(arg.name)
+              && !census.selectionReads.written.has(arg.name));
+      });
+    }
   }
+  if (directReadsOnly) return census.escapedCtorNames.withoutSelectionReads();
   if (!selectedInits.size) return census.escapedCtorNames;
   return collectFileCensus(path.node, [
     mutationShapesReducer(options.packages, true),
@@ -8462,6 +8522,11 @@ export function escapedCtorReferencesReducer({
     // list their census reducers in different orders, and an answer that moved with that order would
     // leave one leg narrower than the other.
     const heldState = { names: new Set(), roots: new Map(), slots: new Map() };
+    const selectionReads = presenceSelections && {
+      inits: new Set([...presenceSelections].map(decl => unwrapRuntimeExpr(decl.init))),
+      receivers: new WeakSet(),
+      names: new Set(),
+    };
     collectHeldReceivers({
       programNode,
       memberReceivers,
@@ -8469,6 +8534,7 @@ export function escapedCtorReferencesReducer({
       guardedAliases,
       heldState,
       heldInSlot,
+      selectionReads,
       globalOnly,
       unnamedReadNames,
       kept,
@@ -8490,17 +8556,22 @@ export function escapedCtorReferencesReducer({
     // A scoped decision is only needed when the raw union widened one of these constructors.
     for (const decl of presenceSelections ?? []) {
       const { consequent, alternate } = unwrapRuntimeExpr(decl.init);
-      if (!heldInSlot.has(constructorArm(consequent)?.name) && !heldInSlot.has(constructorArm(alternate)?.name)) {
-        presenceSelections.delete(decl);
-      }
+      const names = [constructorArm(consequent)?.name, constructorArm(alternate)?.name];
+      if (names.every(name => !heldInSlot.has(name) && !selectionReads.names.has(name))) presenceSelections.delete(decl);
     }
     // read at QUERY time, when every reducer of this census has stamped: ONE answer object rather
     // than two census fields, since the flavor doing the asking is what picks the half
     return {
       declaresName: declarations.declares,
       heldCtorSelections: presenceSelections,
+      selectionReads: selectionReads?.names.size ? {
+        receivers: selectionReads.receivers,
+        references: Map.groupBy([...nameUses, ...exportedSpecifierLocals], node => node.name),
+        written: new Set([...written.keys(), ...aliasInit.keys()]),
+      } : null,
       nativeRealmReads: retainedRealmReads(),
       escapedCtorNames: escapedNameAnswer({
+        conditionalNames: selectionReads?.names,
         names: ctorNames,
         heldInSlot,
         globalOnly,
