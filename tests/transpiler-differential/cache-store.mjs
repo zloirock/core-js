@@ -10,10 +10,10 @@
 // keeps the file bounded. A cell is 1:1 with (snippet, type), so a changed output REWRITES it in
 // place instead of accumulating a second entry beside it; a snippet the generator dropped disappears
 // with its whole group; and the type set is finite, so even a stale cell inside a live group is
-// bounded rather than growing. Three invalidation levels fall out of the shape: the group is gone
-// when the name left the corpus, the group is void when `src` moved (the generator rewrote that case
-// under the same name, OR the chunk prefix ahead of it did - see `beginCase`), and a cell is void
-// when its own `h` moved.
+// bounded rather than growing. The invalidation levels fall out of the shape: the group is gone
+// when the name left the corpus, it is void when `own` moved (the generator rewrote that case under
+// the same name), only its chunk-free cells survive when `src` alone moved (the chunk prefix ahead
+// of it did - see `beginCase` and `reusable`), and a cell is void when its own `h` moved.
 //
 // The cache never decides a verdict on its own. `native` is the reference the other legs are
 // compared against, and the AUDIT re-runs a sampled share of the hits: a cached key that disagrees
@@ -79,10 +79,25 @@ export function hashCode(code, ts = false, sourceType = 'module', context = '') 
 }
 
 // A group's address includes its own code, execution isolation, missing builtins and
-// the chunk prefix it runs behind (see `beginCase`).
+// the chunk prefix it runs behind (see `beginCase`). Without a prefix it is the group's `own`
+// address: the snippet alone, wherever in a chunk it runs.
 // exported so nothing has to re-derive the formula - a second spelling of it would drift silently
 export function caseSrc({ code, ts = false, prefix = '', sourceType = 'module', isolated = false, missing }) {
   return hashCode(code, ts, sourceType, JSON.stringify([prefix, isolated, missing ?? []]));
+}
+
+// The cells a fresh worker computes. Nothing of the chunk reaches such a realm, so they answer for
+// the snippet behind any prefix; the others ran in a realm shared with what came before
+const CHUNK_FREE = ['arming', 'global-babel', 'global-unplugin'];
+
+// What of a stored group still answers at this address: all of it behind the same prefix, its
+// chunk-free cells behind another one, nothing once the snippet itself changed
+function reusable(stored, src, own) {
+  if (stored?.src === src) return stored;
+  if (!own || stored?.own !== own) return null;
+  const kept = {};
+  for (const type of CHUNK_FREE) if (Object.hasOwn(stored, type)) kept[type] = stored[type];
+  return kept;
 }
 
 // --- shard side ---
@@ -99,6 +114,7 @@ let currentName = null;
 let currentTs = false;
 let currentSourceType = 'module';
 let currentSrc = '';
+let currentOwn = '';
 // the snippet's own bytes, WITHOUT the prefix: the prefix gates the whole group through `src`, so a
 // cell inside a live group is addressed by its own code alone - and a compact cell is one whose code
 // IS this
@@ -156,21 +172,22 @@ export async function beginCase({ name, code, ts = false, live = false, prefix =
   // the PREFIX is part of the address, not decoration: snippets run sequentially in one realm and
   // the corpus mutates globals on purpose (`Array.of = patched`, `globalThis.Map = shim`), so what a
   // snippet observes depends on which ones ran before it in its chunk. Fold it into `src` and a
-  // shifted prefix voids the whole group, which is exactly right - the recorded values described a
-  // realm that no longer exists. A plugin edit leaves the prefix untouched and keeps the cache warm;
-  // a corpus edit invalidates what follows it, which is the work that genuinely has to be redone
+  // shifted prefix voids every cell that ran in that realm, which is exactly right - the recorded
+  // values described a realm that no longer exists. A plugin edit leaves the prefix untouched and
+  // keeps the cache warm; a corpus edit invalidates the shared-realm cells of what follows it, which
+  // is the work that genuinely has to be redone
   currentSrc = caseSrc({ code, ts, prefix, sourceType, isolated, missing });
+  currentOwn = caseSrc({ code, ts, sourceType, isolated, missing });
   currentSourceHash = hashCode(code, ts, sourceType);
   const discarded = evicted.has(name);
-  const stored = discarded ? null : cases[name];
-  currentStored = !live && stored?.src === currentSrc ? stored : null;
+  currentStored = live || discarded ? null : reusable(cases[name], currentSrc, currentOwn);
   // the audit keeps the stored group for COMPARISON while running every cell of it: sampling one
   // cell out of an otherwise cached group is exactly the mixing described above
   currentAuditing = Boolean(currentStored) && auditDue(currentSrc);
   currentAuditDrift = false;
   currentHits = 0;
   currentEvaluations = 0;
-  currentSet = { src: currentSrc };
+  currentSet = { src: currentSrc, own: currentOwn };
   if (!discarded) collected[name] = currentSet;
 }
 
@@ -313,7 +330,7 @@ export function mergeCases({ existing, sets, names, evicted: dropped = [], reset
   for (const set of sets) {
     for (const [name, group] of Object.entries(set)) {
       if (!names.has(name) || drop.has(name)) continue;
-      const previous = merged[name]?.src === group.src ? merged[name] : {};
+      const previous = reusable(merged[name], group.src, group.own) ?? {};
       merged[name] = { ...previous, ...group };
     }
   }
