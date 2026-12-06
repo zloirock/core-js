@@ -1,13 +1,12 @@
 // Rebuilt pattern hosts keep child claims, residual reads and initializer effects.
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { parse } from 'oxc-parser';
 import { importSources } from '../unplugin/phase-imports.mjs';
 import { transform as lower } from '@swc/core';
 import babelPlugin from '../../packages/core-js-babel-plugin/index.js';
 import createUnplugin from '../../packages/core-js-unplugin/internals/plugin.js';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
-import { createChecker, repeatsDefaultPass, scenarioSource } from '../polyfill-provider/harness.mjs';
+import { createChecker, parseProgram, repeatsDefaultPass, scenarioSource } from '../polyfill-provider/harness.mjs';
 
 const requireBabel = process.env.BABEL_REQUIRE_FROM
   ? createRequire(pathToFileURL(`${ path.resolve(process.env.BABEL_REQUIRE_FROM) }/`).href)
@@ -363,16 +362,17 @@ for (const method of ['entry-global', 'usage-global', 'usage-pure']) {
       babelrc: false,
       plugins: [[babelPlugin, options]],
     })).code;
+    const single = createUnplugin(options).transform(source, 'input.mjs')?.code ?? source;
     const plugin = createUnplugin(options);
     const pre = plugin.transform(source, 'input.mjs', 'pre')?.code ?? source;
     const post = plugin.transform(pre, 'input.mjs', 'post')?.code ?? pre;
-    for (const [host, output] of [['babel', babel], ['unplugin', pre], ['pre+post', post]]) {
+    for (const [host, output] of [['babel', babel], ['pre', pre], ['unplugin', single], ['pre+post', post]]) {
       const expected = directive !== 'active' ? method === 'entry-global' ? [entry] : []
         : method === 'entry-global' ? ['core-js/modules/es.array.at']
           : method === 'usage-pure' ? ['@core-js/pure/actual/array/instance/at', '@core-js/pure/actual/global-this']
-            : host === 'unplugin' ? [] : ['core-js/modules/es.array.at', 'core-js/modules/es.global-this'];
-      const parsed = await parse('input.mjs', output);
-      checkDeep(`opt-out/${ method }/${ directive }/${ host }`, importSources(parsed.program), expected);
+            : host === 'pre' ? [] : ['core-js/modules/es.array.at', 'core-js/modules/es.global-this'];
+      const program = parseProgram('input.mjs', output);
+      checkDeep(`opt-out/${ method }/${ directive }/${ host }`, importSources(program), expected);
     }
   }
 }
@@ -388,10 +388,11 @@ try {
       plugins: [[babelPlugin, options]],
       parserOpts: { createParenthesizedExpressions: name.startsWith('parenthesized/') },
     })).code;
+    const single = createUnplugin(options).transform(source, 'input.mjs')?.code ?? source;
     const plugin = createUnplugin(options);
     const pre = plugin.transform(source, 'input.mjs', 'pre')?.code ?? source;
     const post = plugin.transform(pre, 'input.mjs', 'post')?.code ?? pre;
-    for (const [host, output] of [['native', source], ['babel', babel], ['unplugin', pre], ['pre+post', post]]) {
+    for (const [host, output] of [['native', source], ['babel', babel], ['unplugin', single], ['pre+post', post]]) {
       if (repeatsDefaultPass(host)) continue;
       for (const lowered of host === 'native' ? [false] : [false, true]) {
         const code = lowered ? (await lower(output, {

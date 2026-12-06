@@ -10714,6 +10714,11 @@ for (const [variant, code] of [
     'class C {\n  static data = ["x"];\n  static read() { return this.data.at(0); }\n}\nclass D extends C {\n  static grab() { return super.read; }\n}\n'
     + 'D.grab().call({ data: 42 });\nC.read();',
   ],
+  [
+    'Reflect.get coerces a key with a user method',
+    'const key = { data: ["x"], read() { return this.data.at(0); }, toString: external }; Reflect.get({}, key); key.read();',
+  ],
+  ['Reflect.get returns a callable on another receiver', `const o = ${ ANON_ESC };\nReflect.get(o, "read").call({ data: 42 });`],
   ['held seal result data write through the alias', `const o = ${ ANON_ESC };\nconst p = Object.seal(o);\np.data = 5;\no.read();`],
   ['held setPrototypeOf result aliases the target', `const o = ${ ANON_ESC };\nconst p = Object.setPrototypeOf(o, null);\np.data = 5;\no.read();`],
 ]) {

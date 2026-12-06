@@ -2,8 +2,9 @@
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createChecker } from '../polyfill-provider/harness.mjs';
-import { runInWorker } from './realm-runner.mjs';
+import { createSharedRealm, runInWorker } from './realm-runner.mjs';
 import { serialize } from './serialize.mjs';
+import { restoreProperty } from '../helpers/restore-property.cjs';
 import { accountSnippet, emptyCoverage } from './coverage.mjs';
 
 const { check, throwsWith, finish } = createChecker('differential-arming-coverage');
@@ -18,6 +19,9 @@ const { checkGlobalOutputs, checkGlobalSnippet } = await import('./global-leg.mj
 const options = { method: 'usage-pure', version: '4.0', targets: { ie: 11 } };
 const globalOptions = { ...options, method: 'usage-global' };
 const rows = [
+  { name: 'cjs-wrapper', code: 'this.r = [7].at(0); return;', sourceType: 'script', outcome: 'checked' },
+  { name: 'sloppy-cjs-lookahead', code: 'var let = [0]; (let[0] = 7); this.r = let.at(0); return;', sourceType: 'script', outcome: 'checked' },
+  { name: 'cts-wrapper', code: 'const n: number = [7].at(0)!; this.r = n; return;', sourceType: 'script', ts: true, outcome: 'checked' },
   { name: 'constant', code: 'export const r = 7;', outcome: 'not-armed' },
   { name: 'stripped-sparse-observation', code: 'export const r = [[undefined, , -0], [1, 2].at(-1)];', outcome: 'checked' },
   { name: 'type-only', code: 'type T = typeof Array.from; export const r: number = 7;', ts: true, outcome: 'not-armed' },
@@ -30,6 +34,21 @@ const rows = [
   { name: 'global-only', code: 'export const r = [1, 2].at(-1);', strip: false, outcome: 'checked' },
 ];
 try {
+  const previousSelf = Object.getOwnPropertyDescriptor(globalThis, 'self');
+  try {
+    for (const isolated of [false, true]) {
+      const original = { configurable: true, enumerable: true, get: () => 'original' };
+      Object.defineProperty(globalThis, 'self', original);
+      const code = 'export const r = 7;';
+      await beginCase({ name: `original-self-${ isolated }`, code, isolated, live: true });
+      await checkSnippet(code, options, false, false, 'module', isolated);
+      const after = Object.getOwnPropertyDescriptor(globalThis, 'self');
+      check(`isolation ${ isolated } preserves the self accessor`, after?.get, original.get);
+      check(`isolation ${ isolated } preserves enumerability`, after?.enumerable, original.enumerable);
+    }
+  } finally {
+    restoreProperty(globalThis, 'self', previousSelf);
+  }
   const coverage = emptyCoverage();
   for (const { name, code, ts = false, sourceType = 'module', isolated = false, strip = true, outcome } of rows) {
     await beginCase({ name, code, ts, sourceType, isolated, live: true });
@@ -52,9 +71,9 @@ try {
       'global-stripped': global.skip ?? 'checked',
     });
   }
-  check('pure armed count', coverage['pure-stripped'].checked, 5);
+  check('pure armed count', coverage['pure-stripped'].checked, 8);
   check('pure unarmed count', coverage['pure-stripped'].skipped['not-armed'], 3);
-  check('global armed count', coverage['global-stripped'].checked, 6);
+  check('global armed count', coverage['global-stripped'].checked, 9);
   check('global unarmed count', coverage['global-stripped'].skipped['not-armed'], 3);
   // Use the emitted split assignment: both import sets are empty, and the raw source
   // already works without builtins. Removing the assignment changes only the result.
@@ -130,6 +149,7 @@ try {
     ['natural exit', '', 'OK|7|[]'],
     ['synchronous exception', 'throw new RangeError();', 'ERR|RangeError'],
     ['late exception', 'setImmediate(() => { throw Error("late"); });', 'WORKER-CRASH|late'],
+    ['late symbol', 'setImmediate(() => { throw Symbol("late"); });', 'WORKER-CRASH|Symbol(late)'],
     ['late exit', 'setImmediate(() => process.exit(3));', 'WORKER-CRASH|exit code 3'],
     ['live handle', 'setInterval(() => {}, 60000);', 'OK|7|[]'],
     ['observation with replaced builtins', `
@@ -141,6 +161,75 @@ try {
   ]) {
     await writeFile(late, `export const r = 7; export const effects = []; ${ action }`);
     check(`worker ${ name }`, await runInWorker(late, { strip: false }), want);
+  }
+  await writeFile(late, `export const z = 1, a = 2, r = 7, effects = [];
+    const fail = () => { throw Error('unexpected observation'); };
+    Array.prototype.sort = Array.prototype.filter = fail;
+    Object.defineProperty(Array, Symbol.species, { get: fail });`);
+  check('export observation survives replaced array methods', await runInWorker(late, { strip: false, observeExports: true }), 'OK|7|[]|exports=["a","z"]');
+  await writeFile(late, 'await new Promise(() => { setInterval(() => {}, 1000); });');
+  check('worker times out before a result', await runInWorker(late, { strip: false, timeout: 250 }), 'WORKER-CRASH|timed out before result');
+  for (const strip of [false, true]) {
+    const realm = createSharedRealm(strip);
+    try {
+      const probe = 'export const r = typeof Array.prototype.at; export const effects = [];';
+      const expected = `OK|"${ strip ? 'undefined' : 'function' }"|[]`;
+      await writeFile(late, probe);
+      check(`shared realm starts with strip=${ strip }`, await realm.run(late), expected);
+      await writeFile(late, 'export const r = self === global; export const effects = [];');
+      check(`shared realm supplies its own alias with strip=${ strip }`, await realm.run(late, { nativeAlias: true }), 'OK|true|[]');
+      await writeFile(late, "Object.defineProperty(global, 'self', { value: 7, configurable: false }); export const r = 7;");
+      const broken = await realm.run(late, { nativeAlias: true });
+      check(`shared realm reports a failed restore with strip=${ strip }`, broken.startsWith('WORKER-CRASH|observation:'), true);
+      await writeFile(late, 'export const r = self === global; export const effects = [];');
+      check(`failed restore starts a fresh realm with strip=${ strip }`, await realm.run(late, { nativeAlias: true }), 'OK|true|[]');
+      for (const [reason, message] of [['null', 'null'], ['"boom"', 'boom'], ['Symbol("late")', 'Symbol(late)']]) {
+        await writeFile(late, `setImmediate(() => { throw ${ reason }; }); await new Promise(() => {});`);
+        check(`shared realm reports ${ reason } with strip=${ strip }`, await realm.run(late), `WORKER-CRASH|${ message }`);
+      }
+      await writeFile(late, 'await new Promise(() => {});');
+      const [stalled, queued] = await Promise.all([realm.run(late, { timeout: 250 }), realm.run(late)]);
+      check(`shared realm times out with strip=${ strip }`, stalled, 'WORKER-CRASH|timed out before result');
+      check(`timeout releases queued work with strip=${ strip }`, queued, stalled);
+      await writeFile(late, probe);
+      check(`shared realm recovers after timeout with strip=${ strip }`, await realm.run(late), expected);
+      await writeFile(late, `export const r = 7, effects = [];
+        const fail = () => { throw Error('replaced descriptor intrinsic'); };
+        Object.getOwnPropertyDescriptor = Object.defineProperty = fail;`);
+      check(`row replaces descriptor methods with strip=${ strip }`, await realm.run(late), 'OK|7|[]');
+      await writeFile(late, 'export const r = self === global; export const effects = [];');
+      check(`alias setup survives replaced methods with strip=${ strip }`, await realm.run(late, { nativeAlias: true }), 'OK|true|[]');
+      await writeFile(late, 'export const r = typeof self; export const effects = [];');
+      check(`alias cleanup survives replaced methods with strip=${ strip }`, await realm.run(late), 'OK|"undefined"|[]');
+    } finally {
+      realm.close();
+    }
+  }
+  const fullRealm = createSharedRealm(false);
+  try {
+    await writeFile(late, `Object.defineProperty(globalThis, 'self', { configurable: true, enumerable: true, get: () => 7 });
+      export const r = self, effects = [];`);
+    check('shared module sets its own self accessor', await fullRealm.run(late), 'OK|7|[]');
+    await writeFile(late, "export const r = self === globalThis && !Object.getOwnPropertyDescriptor(globalThis, 'self').enumerable, effects = [];");
+    check('native evaluation uses the non-enumerable self alias', await fullRealm.run(late, { nativeAlias: true }), 'OK|true|[]');
+    await writeFile(late, "export const r = self === 7 && typeof Object.getOwnPropertyDescriptor(globalThis, 'self').get === 'function', effects = [];");
+    check('the next transformed module sees the original accessor', await fullRealm.run(late), 'OK|true|[]');
+  } finally {
+    fullRealm.close();
+  }
+  for (const [label, input, isolated] of [
+    ['premature exit', 'process.exit(0); export const r = 7;', true],
+    ['cyclic result', 'export const r = {}; r.self = r;', false],
+    ['throwing observation', 'export const r = { toJSON() { throw new RangeError("observe"); } };', true],
+  ]) {
+    await beginCase({ name: label, code: input, isolated, live: true });
+    let failure;
+    try {
+      await checkSnippet(input, options, false, false, 'module', isolated);
+    } catch (error) {
+      failure = error;
+    }
+    check(`harness failure: ${ label }`, failure instanceof Error, true);
   }
   const constant = 'export const r = 7;';
   await beginCase({ name: 'unarmed-transform-crash', code: constant, live: true });

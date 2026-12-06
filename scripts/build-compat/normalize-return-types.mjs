@@ -33,6 +33,8 @@ const VALID_HINT_KEYS = new Set([
   'inert',
   'usesReceiver',
   'mutatesElements',
+  'observesKeys',
+  'definesKey',
   'callbackReceiverArgument',
   'nullable',
   'partial',

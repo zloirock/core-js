@@ -121,4 +121,9 @@ function controlPlacement(code) {
 if (controlPlacement('f(a, /* c */);\ng();') === controlPlacement('f(a);\n/* c */ g();')) {
   throw new Error('roundtrip placement compare reads a moved comment as placed');
 }
+const optionalCallee = controlPlacement('((f || g)<T>) /* c */ ?.(x);');
+if (optionalCallee !== controlPlacement('((f || g)<T> /* c */)?.(x);')
+  || optionalCallee === controlPlacement('((f || g)<T>)?.(/* c */ x);')) {
+  throw new Error('roundtrip placement lost the boundary between the optional callee and its arguments');
+}
 if (counts.failed) throw new Error('Some roundtrips have failed');

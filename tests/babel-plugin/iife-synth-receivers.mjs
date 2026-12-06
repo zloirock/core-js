@@ -116,16 +116,17 @@ try {
       parserOpts: { plugins: typed ? ['typescript'] : [] },
       plugins: [[babelPlugin, OPTIONS]],
     })).code;
+    const single = createUnplugin(OPTIONS).transform(source, filename)?.code ?? source;
     const plugin = createUnplugin(OPTIONS);
     const pre = plugin.transform(source, filename, 'pre')?.code ?? source;
     const post = plugin.transform(pre, filename, 'post')?.code ?? pre;
     const instanceEntry = name === 'instance-string-argument' ? 'string/instance/at'
       : ['instance-argument', 'instance-length', 'instance-default', 'instance-arrow-observer'].includes(name) ? 'array/instance/at'
         : ['instance-escape', 'instance-write', 'instance-default-write', 'instance-default-escape'].includes(name) ? 'instance/at' : null;
-    if (instanceEntry) for (const [host, output] of [['babel', babel], ['unplugin', pre], ['pre+post', post]]) {
+    if (instanceEntry) for (const [host, output] of [['babel', babel], ['unplugin', single], ['pre+post', post]]) {
       check(`${ name }/${ host }/entry`, output.includes(`@core-js/pure/actual/${ instanceEntry }`), true);
     }
-    for (const [host, output] of [['native', source], ['babel', babel], ['unplugin', pre], ['pre+post', post]]) {
+    for (const [host, output] of [['native', source], ['babel', babel], ['unplugin', single], ['pre+post', post]]) {
       if (repeatsDefaultPass(host)) continue;
       for (const lowered of host === 'native' ? [true] : [false, true]) {
         const code = typed || lowered ? (await lower(output, {

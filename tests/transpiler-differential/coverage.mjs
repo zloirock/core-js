@@ -18,12 +18,13 @@
 // - `not-strip-family` - the generator does not assert that this shape must inject
 // - `native-throw` - the native reference is an error key, so the comparison would be ERR == ERR
 // - `unparsable` - oxc could not parse the source, so there is nothing to print through
+// - `babel-only` - the run excludes the unplugin printer
 // - `pure-only` / `full-env` - the run or the family switched the usage-global leg off
 // - `not-armed` - the untransformed source does not depend on a stripped builtin
 // - `harness-crash` - the snippet died outside the legs' own guards
 export const LEGS = {
   'pure-stripped': ['transform-crash', 'not-strip-family', 'native-throw', 'not-armed', 'harness-crash'],
-  'ast-print-through': ['transform-crash', 'native-throw', 'unparsable', 'harness-crash'],
+  'ast-print-through': ['babel-only', 'transform-crash', 'native-throw', 'unparsable', 'harness-crash'],
   'global-stripped': ['pure-only', 'full-env', 'transform-crash', 'native-throw', 'not-armed', 'harness-crash'],
 };
 
@@ -48,6 +49,19 @@ export function runnerShare({ chunks, total, runner = 0, runners = 1 }) {
     snippets += Math.max(0, Math.ceil((total - chunk) / chunks));
   }
   return { chunks: own, snippets };
+}
+
+// The CLI accepts positional modes. Check named options too, before any prechecks run.
+export function differentialModes(args) {
+  const tokens = new Set(args._);
+  for (const key of Object.keys(args)) {
+    if (key !== '_' && key !== '--') throw new Error(`unknown option '--${ key }' - supported modes: pure, babel, unplugin`);
+  }
+  for (const token of tokens) {
+    if (!['pure', 'babel', 'unplugin'].includes(token)) throw new Error(`unknown differential mode '${ token }' - supported: pure, babel, unplugin (combinable)`);
+  }
+  if (tokens.has('babel') && tokens.has('unplugin')) throw new Error('babel + unplugin is the default - drop both tokens');
+  return { pureOnly: tokens.has('pure'), emitter: tokens.has('babel') ? 'babel' : tokens.has('unplugin') ? 'unplugin' : 'both' };
 }
 
 export function emptyCoverage() {
@@ -101,9 +115,10 @@ export function coverageShortfalls(coverage, total, { off = [] } = {}) {
     const unnamed = Object.keys(stats.skipped).filter(reason => !LEGS[leg].includes(reason));
     if (unnamed.length) shortfalls.push(`${ leg } skipped snippets under reasons it does not declare: ${ unnamed.join(', ') }`);
     const switchedOff = off.includes(leg);
-    const runSwitch = stats.skipped['pure-only'] ?? 0;
+    const reason = leg === 'ast-print-through' ? 'babel-only' : 'pure-only';
+    const runSwitch = stats.skipped[reason] ?? 0;
     if (switchedOff && runSwitch !== total) shortfalls.push(`${ leg } is off for this run, yet ${ total - runSwitch } snippets left it otherwise`);
-    if (!switchedOff && runSwitch) shortfalls.push(`${ leg } skipped ${ runSwitch } snippets as pure-only in a run that keeps it on`);
+    if (!switchedOff && runSwitch) shortfalls.push(`${ leg } skipped ${ runSwitch } snippets as ${ reason } in a run that keeps it on`);
     const floor = switchedOff ? 0 : Math.ceil(total * LEG_FLOORS[leg]);
     if (stats.checked < floor) {
       shortfalls.push(`${ leg } deep-checked ${ stats.checked } of ${ total } snippets, under its floor of ${ floor }`

@@ -13,6 +13,11 @@ import {
   classifyReceiverSE,
   isReusableReceiver,
   isMemberAccessNode,
+  isMemberWriteHost,
+  isRestProperty,
+  foldedPropertyKeyName,
+  patternSlotTarget,
+  peelParenAndTSParentPath,
   isThisReceiver,
   mayHaveSideEffects,
   optionalCallReceiverGuard,
@@ -31,8 +36,14 @@ import {
   takeNamespacePatterns,
   walkPatternIdentifiers,
 } from './helpers/ast-patterns.js';
-import { observablePrefixElements, observablePrefixOperand, pureInstanceMethod } from './detect-usage/resolve.js';
-import { implementsPrototypeMethod, staticMethodType, staticMethodUsesReceiver, symbolStaticMeta } from './detect-usage/globals.js';
+import { observablePrefixElements, observablePrefixOperand, pureInstanceMethod, resolveKey } from './detect-usage/resolve.js';
+import {
+  implementsPrototypeMethod,
+  isKnownGlobalName,
+  staticMethodType,
+  staticMethodUsesReceiver,
+  symbolStaticMeta,
+} from './detect-usage/globals.js';
 import { hasInheritedConstructorFamily, resolve as resolveBuiltIn } from './index.js';
 import { PRIMITIVE_WRAPPERS } from './resolve-node-type/base.js';
 import { polyfillOrderComparator, sortByPolyfillOrder } from './plugin-options/inject.js';
@@ -131,6 +142,7 @@ export function renderInheritedStaticCall(meta, imported, args, embed) {
 // Capture the original method before a source write can replace it.
 export function renderNativeStaticMethod(owner, key, injectImport) {
   const realm = identifier(injectImport('global-this', 'globalThis'));
+  if (owner === 'globalThis') return callExpression(identifier(injectImport('reflect/get', 'Reflect$get')), [realm, literal(key)]);
   // Keep the native constructor even when another pass replaces named globals such as Promise.
   const ctor = resolveBuiltIn({ kind: 'global', name: owner })?.desc.pure
     ? callExpression(identifier(injectImport('reflect/get', 'Reflect$get')), [realm, literal(owner)])
@@ -166,7 +178,7 @@ function renderComparedStatic(meta, receiver, imported, call, { mintRef, keyEffe
   const { type } = hostSlotNode(receiver);
   let capture;
   if (meta.borrowedStatic) capture = nativeStatic(meta.borrowedStatic, meta.key);
-  else if (meta.selectedWriter?.initial && !meta.ownStaticFallback && !optional
+  else if (meta.selectedWriter?.initial && !meta.ownStaticFallback && !meta.guardRealmReceiver && !optional
     && (type === 'Super' || type === 'Identifier' && !keyEffect && !hasInheritedConstructorFamily(meta.object)
       || type === 'ThisExpression' && isThisReceiver(meta.inheritedFallbackOwner))) {
     capture = meta.selectedWriter.initial(injectImport, !mintRef);
@@ -210,13 +222,83 @@ function renderComparedStatic(meta, receiver, imported, call, { mintRef, keyEffe
   return { object, optional };
 }
 
-function missingStaticTest(key, owner, writer, injectImport) {
-  if (writer?.flag) return unaryExpression('!', identifier(writer.flag()));
+function missingStaticTest(key, owner, writer, injectImport, servesMissingOwner = false) {
+  if (writer?.receiverWriter) return logicalExpression(
+    '&&',
+    missingStaticTest(key, cloneNode(owner), writer.receiverWriter, injectImport, servesMissingOwner),
+    missingStaticTest(key, owner, writer.method, injectImport),
+  );
+  const unwritten = writer?.flag && unaryExpression('!', identifier(writer.flag(injectImport)));
+  if (unwritten && !writer.receiverInitial) return unwritten;
   if (writer?.callee) return binaryExpression('!==', identifier(writer.callee), identifier(writer.writer));
-  if (!writer?.initial) return binaryExpression('===', memberFromKeyName(owner, key), voidZero());
-  const { original, beforeRead } = writer.initial(injectImport);
-  const test = binaryExpression('===', memberFromKeyName(owner, key), original);
-  return beforeRead ? sequenceExpression([beforeRead, test]) : test;
+  const initial = writer?.receiverInitial ?? writer?.initial;
+  const current = writer?.receiverInitial ? owner : memberFromKeyName(owner, key);
+  if (!initial) return binaryExpression('===', current, voidZero());
+  const { original, beforeRead } = initial(injectImport);
+  const actual = writer?.classHeritage
+    ? callExpression(identifier(injectImport('object/get-prototype-of', 'Object$getPrototypeOf')), [current]) : current;
+  const matches = binaryExpression('===', actual, original);
+  const present = writer?.receiverInitial && binaryExpression('!=', cloneNode(owner), literal(null));
+  // An absent global can be served until its first store. Restoring undefined still reads undefined.
+  const restored = present && servesMissingOwner ? logicalExpression('&&', present, matches) : matches;
+  const matchesInitial = unwritten ? logicalExpression('||', unwritten, restored) : restored;
+  const selected = present && !servesMissingOwner ? logicalExpression('&&', present, matchesInitial) : matchesInitial;
+  return beforeRead ? sequenceExpression([beforeRead, selected]) : selected;
+}
+
+// A destructured slot and typeof read through the realm even when its bare binding is absent.
+export function renderRepeatedGlobalValue(name, writer, pure, injectImport, binding = null) {
+  const realm = (!writer.flag || !binding) && identifier(injectImport('global-this', 'globalThis'));
+  const test = missingStaticTest(name, realm, writer, injectImport);
+  return conditionalExpression(test, pure, binding ?? memberFromKeyName(cloneNode(realm), name));
+}
+
+// Keep the first use served on targets missing the global. After a store the native
+// arm reads the source binding, including a replacement whose value is undefined.
+export function renderRepeatedGlobalRead(meta, path, adapter, resolvePure, injectImport, mintRef) {
+  const { name } = meta;
+  if (path.node.type !== 'Identifier') return null;
+  const writer = adapter.repeatedGlobalWriter(name, path);
+  if (!writer) return null;
+  const parentPath = peelParenAndTSParentPath(path);
+  const parent = parentPath?.node;
+  const member = isMemberAccessNode(parent) && unwrapRuntimeExpr(parent.object) === path.node && parent;
+  // A store through a host object must resolve the actual host, including an unbound window.
+  if ((name === 'self' || name === 'window') && member && isMemberWriteHost(parentPath)) return null;
+  const suppliesPattern = parent?.type === 'LogicalExpression'
+    && (parent.operator !== '&&' || unwrapRuntimeExpr(parent.right) === path.node);
+  const host = suppliesPattern ? peelParenAndTSParentPath(parentPath)?.node : parent;
+  const pattern = host?.type === 'VariableDeclarator' ? host.id
+    : (host?.right === path.node || host?.right === parent) && host.left;
+  // A realm pattern can need a new static even on targets that already have its constructor.
+  const servedPattern = (name === 'self' || name === 'window') && pattern?.type === 'ObjectPattern'
+    && pattern.properties.some(prop => {
+      const object = foldedPropertyKeyName(prop);
+      if (!isKnownGlobalName(object)) return false;
+      if (resolvePure({ kind: 'global', name: object }, path)) return true;
+      const inner = patternSlotTarget(prop.value);
+      return inner?.type === 'ObjectPattern' && inner.properties.some(slot => {
+        const key = foldedPropertyKeyName(slot);
+        return key && resolvePure({ kind: 'property', object, key, placement: 'static' }, path);
+      });
+    });
+  const realm = name === 'self' || name === 'window' && (servedPattern || member && isKnownGlobalName(resolveKey({
+    node: member.property,
+    computed: member.computed,
+    scope: path.scope,
+    path,
+    adapter,
+    keepsKeyNode: true,
+  })));
+  const initial = realm && resolvePure({ kind: 'global', name: 'globalThis' }, path) || resolvePure(meta, path);
+  if (!initial && !servedPattern) return null;
+  const pure = identifier(initial ? injectImport(initial.entry, initial.hintName) : injectImport('global-this', 'globalThis'));
+  const value = renderRepeatedGlobalValue(name, writer, pure, injectImport, parent?.operator === 'typeof' ? null : identifier(name));
+  if (!servedPattern || pattern.properties.some(isRestProperty)) return value;
+  // A restored realm needs the same property polyfills. Capture a replacement's getter once.
+  const current = identifier(mintRef());
+  const restored = binaryExpression('===', assignmentExpression('=', cloneNode(current), value.alternate), cloneNode(pure));
+  return conditionalExpression(logicalExpression('||', value.test, restored), pure, current);
 }
 
 function inheritedStaticTest(meta, owner, injectImport) {
@@ -230,6 +312,7 @@ function inheritedStaticTest(meta, owner, injectImport) {
 // A possible write keeps the source slot and its optional call. A borrowed method selects
 // its implementation from the actual receiver; extracting a method leaves it unbound.
 export function renderInheritedFallbackReceiver(meta, receiver, imported, invoked, options = {}) {
+  if (meta.selectedWriter?.constructorPure) imported = memberFromKeyName(imported, meta.key);
   const compared = renderComparedStatic(meta, receiver, imported, invoked, options);
   if (compared) return compared;
   const { mintRef, keyEffect, optional, injectImport } = options;
@@ -253,12 +336,16 @@ export function renderInheritedFallbackReceiver(meta, receiver, imported, invoke
   }
   // A qualified receiver can run a getter. Even a name can change while the source key runs.
   const source = hostSlotNode(receiver);
-  const capture = keyEffect || !isReusableReceiver(source);
+  const capture = keyEffect || !isReusableReceiver(source)
+    || mintRef && source.type === 'Identifier' && source.name === meta.object
+    && (meta.selectedWriter?.receiverInitial || meta.selectedWriter?.receiverWriter);
   const base = capture ? identifier(mintRef()) : receiver;
   const borrowed = isThisReceiver(hostSlotNode(receiver)) && !isThisReceiver(meta.inheritedFallbackOwner);
   const owner = borrowed ? identifier(meta.inheritedFallbackOwner.name) : base;
   const missing = inheritedStaticTest(meta, owner, injectImport);
-  const test = borrowed ? logicalExpression('&&', binaryExpression('===', cloneNode(base), cloneNode(owner)), missing) : missing;
+  const expected = borrowed ? cloneNode(owner)
+    : meta.guardRealmReceiver ? identifier(injectImport('global-this', 'globalThis')) : null;
+  const test = expected ? logicalExpression('&&', binaryExpression('===', cloneNode(base), expected), missing) : missing;
   const method = invoked && staticMethodUsesReceiver(meta.object, meta.key) ? renderBoundRawBranch(imported, cloneNode(base)) : imported;
   const selected = conditionalExpression(test, objectExpression([objectProperty(identifier(meta.key), method)]), cloneNode(base));
   if (!capture) return { object: selected, optional };
@@ -282,9 +369,16 @@ export function renderInheritedFallbackReceiver(meta, receiver, imported, invoke
       const check = embed(prefix);
       const sealed = receiver.type !== HOST_SLOT && prefix.type !== 'ChainExpression' && receiverCarriesLiveOptional(prefix)
         ? chainExpression(check) : check;
-      const value = members.reduceRight((object, link) => link === member && meta.realmHop
-        ? identifier(injectImport(meta.realmHop.entry, meta.realmHop.hintName))
-        : memberExpression(object, embed(link.property), { computed: link.computed }), cloneNode(base));
+      const value = members.reduceRight((object, link) => {
+        const raw = memberExpression(object, embed(link.property), { computed: link.computed });
+        const hop = link === member && meta.realmHop;
+        if (!hop) return raw;
+        const pure = identifier(injectImport(hop.entry, hop.hintName));
+        const served = hop.writer
+          ? renderRepeatedGlobalValue(hop.name, hop.writer, pure, injectImport, memberFromKeyName(object, hop.name)) : pure;
+        const keyReads = link.computed && observableSequenceElements([link.property], null, { preserveSourceReads: true });
+        return keyReads?.length ? sequenceExpression([...keyReads.map(embed), served]) : served;
+      }, cloneNode(base));
       const absent = binaryExpression('==', assignmentExpression('=', cloneNode(base), sealed), literal(null));
       return { object: conditionalExpression(absent, voidZero(), select(value)), optional: true };
     }
@@ -327,7 +421,14 @@ export function markPrimitiveLookup(node) {
 
 // Select the dispatcher at the source read, including extraction and conditional writes.
 // Its boxed branch distinguishes the original primitive method (even a broken native) from a replacement.
-export function renderInstanceLookup(entry, hint, path, adapter, injectImport, key, localName) {
+export function renderInstanceLookup(entry, hint, path, adapter, injectImport, key, localName, prototypeWriter) {
+  if (prototypeWriter) {
+    const receiver = identifier('receiver');
+    const lookup = renderInstanceLookup(entry, hint, path, adapter, injectImport, key, localName);
+    const test = identifier(prototypeWriter.flag(injectImport));
+    const native = renderNativeGet(cloneNode(receiver), literal(key));
+    return returningFunction([receiver], conditionalExpression(test, native, callExpression(lookup, [cloneNode(receiver)])));
+  }
   const helper = identifier(localName ?? injectImport(entry, hint));
   const owners = primitiveMethodWrites(entry, key, adapter);
   if (!owners?.length) return helper;
@@ -912,7 +1013,7 @@ export function assignmentPattern(left, right) {
 // Capture a pattern parameter once and let the ordinary declaration renderer serve its reads.
 // An array keeps one native iterator; splitting it into per-position reads would repeat iteration.
 // A sloppy function can need a trailing default to preserve its observable unmapped arguments.
-export function renderParameterInstanceCapture(plan, { receiverName, unusedName, embed = node => node }) {
+export function renderParameterInstanceCapture(plan, { receiverName, unusedName, injectImport, embed = node => node }) {
   const { pattern } = plan;
   let head = identifier(receiverName);
   // The original pattern still types its moved leaves. Give the parameter its own
@@ -925,12 +1026,17 @@ export function renderParameterInstanceCapture(plan, { receiverName, unusedName,
     keys: [...plan.keys].filter(([prop]) => prop.node.computed).map(([prop, key]) => ({ path: prop.get('key'), node: literal(key) })),
     head: plan.root.type === 'AssignmentPattern' ? assignmentPattern(head, embed(plan.root.right)) : head,
     padding: plan.paddingRequired ? assignmentPattern(identifier(unusedName), voidZero()) : null,
-    declaration: variableDeclaration('let', renderDestructureDeclarators(
-      pattern.type === 'ArrayPattern'
-        ? [{ id: pattern, init: identifier(receiverName) }]
-        : pattern.properties.map(prop => ({ id: { ...pattern, properties: [prop] }, init: identifier(receiverName) })),
-      { embed },
-    )),
+    declaration: variableDeclaration('let', pattern.type === 'ArrayPattern'
+      ? renderDestructureDeclarators([{ id: pattern, init: identifier(receiverName) }], { embed })
+      : pattern.properties.flatMap(prop => {
+        const owner = identifier(receiverName);
+        const selected = plan.staticReads?.get(prop);
+        if (!selected) return renderDestructureDeclarators([{ id: { ...pattern, properties: [prop] }, init: owner }], { embed });
+        const { meta, pure } = selected;
+        const test = missingStaticTest(meta.key, cloneNode(owner), meta.selectedWriter, injectImport);
+        const value = identifier(injectImport(pure.entry, pure.hintName));
+        return variableDeclarator(embed(prop.value), conditionalExpression(test, value, memberFromKeyName(owner, meta.key)));
+      })),
   };
 }
 
@@ -940,13 +1046,17 @@ export function renderParameterInstanceCapture(plan, { receiverName, unusedName,
 export function renderDestructureHeadCapture(pattern, {
   binding,
   receiver,
+  nativeReceiver,
   kind = 'let',
   assignment = false,
   embed = node => node,
 }) {
+  const value = nativeReceiver
+    ? conditionalExpression(binaryExpression('===', cloneNode(receiver), identifier(nativeReceiver)), identifier(nativeReceiver), receiver)
+    : receiver;
   return {
     head: assignment ? variableDeclaration('const', [variableDeclarator(embed(binding))]) : embed(binding),
-    statement: renderDestructureStatements([{ id: pattern, init: receiver }], { kind: assignment ? null : kind, embed })[0],
+    statement: renderDestructureStatements([{ id: pattern, init: value }], { kind: assignment ? null : kind, embed })[0],
   };
 }
 
@@ -994,7 +1104,8 @@ export function renderObjectRestAfterRead(receiver, excluded, { injectImport, mi
   }
   const descriptorRead = logicalExpression(
     '&&',
-    binaryExpression('!==', identifier(key), literal(excluded)),
+    excluded.map(name => binaryExpression('!==', identifier(key), name))
+      .reduce((left, right) => logicalExpression('&&', left, right)),
     callExpression(getDescriptor, [identifier(source), identifier(key)]),
   );
   const copy = {
@@ -1427,9 +1538,15 @@ export function renderResidualAnchor({
   } else if (guarded) {
     const base = probe ? renderClaimProbe(probe, { injectImport, cloneHost, embed }) : source(guarded);
     value = anchorNode ? memberExpression(base, source(anchorNode), { computed }) : memberFromKeyName(base, anchor);
-  } else value = read ? source(read) : anchorPure ? identifier(injectImport(anchorPure.entry, anchorPure.hintName))
-    : memberFromKeyName(receiverNode ? source(receiverNode)
-    : receiverPure ? identifier(injectImport(receiverPure.entry, receiverPure.hintName)) : identifier(receiver), anchor);
+  } else if (read) value = source(read);
+  else if (anchorPure) {
+    value = identifier(injectImport(anchorPure.entry, anchorPure.hintName));
+    if (anchorPure.writer) value = renderRepeatedGlobalValue(anchorPure.key, anchorPure.writer, value, injectImport);
+  } else {
+    const base = receiverNode ? source(receiverNode)
+      : receiverPure ? identifier(injectImport(receiverPure.entry, receiverPure.hintName)) : identifier(receiver);
+    value = memberFromKeyName(base, anchor);
+  }
   if (defaultValue) {
     const ref = identifier(mintRef());
     value = renderInstanceDefaultGuard({ assignedRef: ref, call: value, reread: cloneNode(ref), defaultValue: source(defaultValue) });
@@ -1543,6 +1660,11 @@ export function renderInExpressionPlan(plan, { injectImport, embed = node => nod
   }
   // the membership test stays LIVE (it carries the throw) and the answer follows it
   if (plan.kind === 'fold-after-test') return { replace: sequenceExpression([embed(cloneSource()), literal(true)]) };
+  if (plan.kind === 'written-presence') return { replace: logicalExpression(
+    '||',
+    embed(cloneSource()),
+    unaryExpression('!', identifier(plan.flag(injectImport))),
+  ) };
   if (plan.kind === 'symbol') {
     const name = injectImport(plan.entry, plan.hint);
     if (!plan.call) return { swapLeft: identifier(name), leadingSe };
@@ -1804,8 +1926,22 @@ export function renderCtorIdentityNarrow(plan, rawBranch, {
   ctx = null,
 }) {
   if (plan.missingKey) {
-    const { entry, hintName } = plan.staticPure;
+    const { entry, hintName } = plan.selectedWriter?.constructorPure ?? plan.staticPure;
     const receiver = spellRecv();
+    if (plan.realm || plan.selectedWriter?.receiverInitial && hostSlotNode(receiver).type === 'Identifier') {
+      let test = plan.selectedWriter
+        && missingStaticTest(plan.missingKey, cloneNode(receiver), plan.selectedWriter, injectImport, plan.servesMissingOwner);
+      if (plan.realm) {
+        const original = binaryExpression('===', cloneNode(plan.realm), identifier(injectImport('global-this', 'globalThis')));
+        test = test ? logicalExpression('&&', original, test) : original;
+      }
+      const imported = identifier(injectImport(entry, hintName));
+      return conditionalExpression(
+        test,
+        plan.selectedWriter?.constructorPure ? memberFromKeyName(imported, plan.missingKey) : imported,
+        plan.realm ? rawBranch : memberFromKeyName(receiver, plan.missingKey),
+      );
+    }
     const selection = renderInheritedFallbackReceiver(
       { key: plan.missingKey, inheritedFallbackOwner: receiver, selectedWriter: plan.selectedWriter },
       receiver,
@@ -1894,9 +2030,18 @@ export function renderCtorIdentityNarrow(plan, rawBranch, {
     const matches = binaryExpression('===', spellRecv(), branch.ctorRealmPure
       ? memberExpression(identifier(injectImport(branch.ctorRealmPure.entry, branch.ctorRealmPure.hintName)), identifier(branch.ctorName))
       : identifier(branch.ctorPure ? injectImport(branch.ctorPure.entry, branch.ctorPure.hintName) : branch.ctorName));
-    const test = branch.missing
-      ? logicalExpression('&&', matches, missingStaticTest(plan.key, spellRecv(), branch.missing, injectImport))
-      : matches;
+    const writer = branch.missing?.receiverWriter ?? branch.missing;
+    const intrinsic = !branch.ctorPure && !writer?.classHeritage && writer?.receiverInitial;
+    let test;
+    if (intrinsic) {
+      // A saved native receiver keeps its original identity when the global changes again.
+      // A separate store to its method still owns the property read.
+      const receiverWriter = { receiverInitial: intrinsic };
+      const missing = branch.missing.method ? { receiverWriter, method: branch.missing.method } : receiverWriter;
+      test = missingStaticTest(plan.key, spellRecv(), missing, injectImport);
+    } else if (branch.missing) {
+      test = logicalExpression('&&', matches, missingStaticTest(plan.key, spellRecv(), branch.missing, injectImport));
+    } else test = matches;
     const method = identifier(injectImport(branch.staticPure.entry, branch.staticPure.hintName));
     return conditionalExpression(test, invoke(method, false), alternate);
   }, fallback);

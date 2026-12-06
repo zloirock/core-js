@@ -20,7 +20,7 @@ for (const [label, source, outruns, precedes] of [
   ['init before body', 'for (use(value); test;) { value = next; }', false, true],
   ['read before write inside update', 'for (; test; use(value), value = next) {}', false, true],
   ['write before read inside update', 'for (; test; value = next, use(value)) {}', false, false],
-  ['body before update write', 'for (; test; value = next) { use(value); }', false, false],
+  ['body before update write', 'for (; test; value = next) { use(value); }', false, true],
   ['outside before loop', 'use(value); for (; test;) { value = next; }', false, true],
 ]) runBoth(label, `let value; ${ source }`, (parser, program, row) => {
   const use = parser.pickPath(program, 'CallExpression');

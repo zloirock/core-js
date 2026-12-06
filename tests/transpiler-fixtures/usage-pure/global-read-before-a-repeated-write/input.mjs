@@ -1,7 +1,5 @@
-// a read ahead of every write of a global's slot in its own frame takes the pure import whatever the frame:
-// a function invoked where it stands, a function that may run again, one invoked inside such a function,
-// a loop. an engine lacking the global needs the import on the first run, and the runs after it take it
-// as well - core-js wins over the patch the first run installed
+// The immediate call reads the ponyfill once. The other reads can run again after their
+// frame installs the replacement, including an immediate call inside a repeated invocation.
 export const once = (() => {
   const NativeMap = Map;
   globalThis.Map = ShimMap;

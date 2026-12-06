@@ -88,6 +88,7 @@ import {
 import {
   MAX_KEY_DEPTH,
   globalProxyMemberName,
+  capturedRealmConstructor,
   resolveObjectName,
   isKnownStaticGlobal,
   isProxyGlobalIdentifierNode,
@@ -2067,6 +2068,11 @@ export function createClassHelpers({
       }
     }
     if (namedClass && !fallbackOwner && classStaticIsShadowed(namedClass, key, path, callProof)) return null;
+    const declaredBase = unwrapRuntimeExpr(info.classNode.superClass);
+    const captured = namedClass && classAnchor && declaredBase && !callProof
+      && adapter.method === 'usage-pure' && adapter.mutatedStatics?.size && (adapter.originalRealmCapture?.(info.classNode)
+        ?? capturedRealmConstructor(declaredBase, { scope: classScope, adapter, path: classAnchor }, true));
+    const repeatedBase = captured && hasOwnStaticDefinition(captured.name, key) ? captured.name : null;
     let carried = false;
     let open = false;
     let heritage;
@@ -2087,7 +2093,7 @@ export function createClassHelpers({
             || containerSlotWritten(node, [key], ctx, path.node, inheritedCallPreserves, true);
         },
         callProof,
-      ),
+      ) ?? repeatedBase,
       adapter.isMutatedStaticSlot ?? adapter.isMutatedStatic,
     );
     // The escape belongs to the class even when its base has only union candidates.
@@ -2102,11 +2108,11 @@ export function createClassHelpers({
     function applyInheritedReceiver() {
       const inherited = inheritedStaticOwner(meta.object, key);
       const fallbackStatic = !callProof && adapter.method === 'usage-pure' && (inherited || hasOwnStaticDefinition(meta.object, key));
-      const nativeBase = fallbackStatic && (inherited || NATIVE_STATIC_OWNERS.has(meta.object));
+      const nativeBase = fallbackStatic && (inherited || NATIVE_STATIC_OWNERS.has(meta.object) || meta.object === repeatedBase);
       const classMayShadow = !!fallbackOwner;
       const missing = nativeBase && (namedClass || info.alias || isThisReceiver(receiver) || receiver?.type === 'Super')
         && isMemberAccessNode(path.node) && path.node.object === receiver
-        && adapter.staticInstallMayBeMissing?.(meta.object, key, path, null, false, meta);
+        && adapter.staticInstallMayBeMissing?.(meta.object, key, path, null, false, meta, meta.object === repeatedBase && captured);
       const rebindable = info.method?.kind || unwrapRuntimeExpr(info.method?.value)?.type === 'FunctionExpression';
       const openMethod = fallbackStatic && isThisReceiver(receiver) && classAnchor && rebindable
         && (info.returned || !staticThisIsClosed?.(classAnchor));
@@ -2118,6 +2124,11 @@ export function createClassHelpers({
         if (!fallbackOwner) return null;
       }
       if (missing) {
+        if (meta.object === repeatedBase) {
+          const writer = meta.selectedWriter.receiverWriter ?? meta.selectedWriter;
+          // A class keeps the base it captured, even when the realm is replaced before the call.
+          writer.classHeritage = true;
+        }
         if (receiver.type === 'Super') {
           fallbackOwner = superFallbackBase(heritage, parent, meta.object, path, owner, classAnchor, key);
           if (fallbackOwner && superReadProvenPresent(path, fallbackOwner, key, meta.object)) return null;

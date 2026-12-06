@@ -105,6 +105,17 @@ r = [Object.keys(N), N.b([3]), N.ready];`,
   ['key', 'middle', 'key'],
   [['a', 'b', 'aa', 'ready'], [3], ['undefined', 'function']],
 ]);
+for (const [name, write] of [
+  ['qualified', 'N.key = "local";'],
+  ['merged', 'namespace N { key = "local"; }'],
+]) cases.push([
+  `exported-namespace-key/${ name }`,
+  `const owners = { NaN: Map, local2: { groupBy() { return 'own'; } } };
+namespace N { export let key: any; export function read() { return owners[key + 2].groupBy([7], Boolean); } }
+${ write } r = N.read();`,
+  'own',
+  [],
+]);
 for (const flag of [false, true]) cases.push([
   `guarded/${ flag }`,
   `const flag = JSON.parse('${ flag }'); const user = { entries: () => 31 };

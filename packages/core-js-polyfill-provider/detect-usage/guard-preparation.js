@@ -75,7 +75,7 @@ import {
   getFallbackBranchSlots,
 } from '../helpers/ast-patterns.js';
 import { instanceSynthReceiverPure, isConstantLiteralReceiver, flattenFallbackBranches, guardableSelectionArms } from './destructure.js';
-import { identifier, memberFromKeyName, planReceiverMemo, sequenceExpression } from '../render.js';
+import { identifier, memberFromKeyName, planReceiverMemo, renderRepeatedGlobalValue, sequenceExpression } from '../render.js';
 
 // A guard may absorb the source continuation only while it owns its reads. A
 // sealed callee keeps its reference outside: its first retained tail member must
@@ -668,7 +668,10 @@ export function prepareStaticReceiver(node, ctx, { injectImport, embed = source 
     ...objectKeySequence?.prefix ?? [],
     ...keySequence?.prefix ?? [],
   ], ctx, { preserveSourceReads: true });
-  const value = identifier(injectImport(pure.entry, pure.hintName));
+  const imported = identifier(injectImport(pure.entry, pure.hintName));
+  const writer = receiver.type === 'Identifier' && receiver.name === pure.hintName
+    && ctx.adapter.repeatedGlobalWriter?.(receiver.name, ctx.path, receiver);
+  const value = writer ? renderRepeatedGlobalValue(receiver.name, writer, imported, injectImport, embed(receiver)) : imported;
   return effects.length ? sequenceExpression([...effects.map(effect => embed(effect)), value]) : value;
 }
 

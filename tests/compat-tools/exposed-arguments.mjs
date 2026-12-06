@@ -57,6 +57,7 @@ const PROBE = `(function (owner, method, slot, first, second) {
     function () { return [1]; },
     function () { return 'k'; },
     function () { return 'm'; },
+    function () { return { get k() { seen.push(this); return this; } }; },
   ];
   var picks = [first, second];
   var args = [];
@@ -71,7 +72,7 @@ const PROBE = `(function (owner, method, slot, first, second) {
 // every pair of fillers beside it
 async function staticHandOuts({ probe, RealmPromise, owner, method, hint }) {
   const slots = new Set();
-  for (let slot = 0; slot < 3; slot++) for (let first = 0; first < 5; first++) for (let second = 0; second < 5; second++) {
+  for (let slot = 0; slot < 3; slot++) for (let first = 0; first < 6; first++) for (let second = 0; second < 6; second++) {
     const { args, holder, result, seen } = probe(owner, method, slot, first, second);
     if (result instanceof RealmPromise) {
       // an async static runs its callback later, and a rejection left unhandled would surface in the realm

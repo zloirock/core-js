@@ -113,10 +113,11 @@ try {
       configFile: false,
       plugins: [[babelPlugin, options]],
     })).code;
+    const single = createUnplugin(options).transform(input, filename)?.code ?? input;
     const plugin = createUnplugin(options);
     const first = plugin.transform(input, filename, 'pre')?.code ?? input;
     const second = plugin.transform(first, filename, 'post')?.code ?? first;
-    for (const [host, output] of [['native', input], ['babel', babel], ['unplugin', first], ['pre+post', second]]) {
+    for (const [host, output] of [['native', input], ['babel', babel], ['unplugin', single], ['pre+post', second]]) {
       if (repeatsDefaultPass(host)) continue;
       const file = path.join(dir, 'case.mjs');
       await fs.writeFile(file, jsx ? lowerJsx(output, {
@@ -160,7 +161,7 @@ try {
       plugins: [[babelPlugin, globalOptions]],
     })).code;
     const plugin = createUnplugin(globalOptions);
-    const standalone = plugin.transform(input, filename)?.code ?? input;
+    const standalone = createUnplugin(globalOptions).transform(input, filename)?.code ?? input;
     const pre = plugin.transform(input, filename, 'pre')?.code ?? input;
     const post = plugin.transform(pre, filename, 'post')?.code ?? pre;
     for (const [host, output] of [['babel', babel], ['unplugin', standalone], ['pre+post', post]]) {

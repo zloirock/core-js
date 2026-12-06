@@ -37,6 +37,55 @@ const SHAPES = {
     'let w = [0];',
     ...Array.from({ length: k }, (unused, i) => `w = [${ i }];\nexport const p${ i } = k${ i } in w && w.at(${ i });`),
   ],
+  'property descriptors of a written binding': k => [
+    'let w = [0];',
+    ...Array.from({ length: k }, (unused, i) => `w = [${ i }];\nexport const p${ i } = Object.getOwnPropertyDescriptor(w, k${ i }) && w.at(${ i });`),
+  ],
+  'property probes of a written container slot': k => [
+    'const box = { C: Map };',
+    ...Array.from({ length: k }, (unused, i) => `box.C = c ? Map : Set;\nexport const p${ i } = Object.hasOwn(box.C, k${ i });`),
+  ],
+  'property probes of an imported container slot': k => [
+    'import box from "./box.js";',
+    ...Array.from({ length: k }, (unused, i) => `box.C = c ? Map : Set;\nexport const p${ i } = Object.hasOwn(box.C, k${ i });`),
+  ],
+  'property probes of a slot after a receiver effect': k => [
+    'const box = { C: Map };',
+    ...Array.from({ length: k }, (unused, i) => `box.C = c ? Map : Set;\nexport const p${ i } = Object.hasOwn((effect(), box).C, k${ i });`),
+  ],
+  'property probes through an unknown slot of a selected container': k => [
+    'const box = { C: Map };',
+    ...Array.from({ length: k }, (unused, i) => `box.C = c ? Map : Set;\nexport const p${ i } = Object.hasOwn((c${ i } ? box : other)[key].C, k${ i });`),
+  ],
+  'property probes of a parameter container slot': k => [
+    'export function f(box, c) {',
+    ...Array.from({ length: k }, (unused, i) => `box.C = c ? Map : Set;\nsink(Object.hasOwn(box.C, k${ i }));`),
+    '}',
+  ],
+  'property probes of a slot after choosing its container': k => [
+    'const box = { C: Map };',
+    ...Array.from({ length: k }, (unused, i) => `box.C = c${ i } ? Map : Set;\nexport const p${ i } = Object.hasOwn((c${ i } ? box : other).C, k${ i });`),
+  ],
+  'property probes of the class being initialized': k => [
+    'export class Holder { static C = Map; static {',
+    ...Array.from({ length: k }, (unused, i) => `Holder.C = c ? Map : Set;\nuse(Object.hasOwn((effect(), Holder).C, k${ i }));`),
+    '} }',
+  ],
+  'property probes of a local container inside a static block': k => [
+    'export class Holder { static { let box = { C: Map };',
+    ...Array.from({ length: k }, (unused, i) => `box = { C: c ? Map : Set };\nuse(Object.hasOwn(box.C, k${ i }));`),
+    '} }',
+  ],
+  'property probes of a conditional receiver': k => [
+    'let w = [0];',
+    ...Array.from({ length: k }, (unused, i) => `w = [${ i }];\nexport const p${ i } = Object.getOwnPropertyDescriptor(c ? w : other, k${ i });`),
+  ],
+  'exported key reads before module loads': k => [
+    'const owners = { NaN: Map };',
+    ...Array.from({ length: k }, (unused, i) => `export function f${ i }() { return owners[k${ i } + 2].groupBy; }`),
+    ...Array.from({ length: k }, (unused, i) => `let k${ i };`),
+    ...Array.from({ length: k }, (unused, i) => `const d${ i } = require("./d${ i }.cjs");`),
+  ],
   // ... and a static read through a proxy hop asks whether the binding may hold the realm, of every value its writes
   // select, and whether the read may run ahead of one of them
   'static reads through a proxy hop of a realm alias': k => [

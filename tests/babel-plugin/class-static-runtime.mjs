@@ -3307,7 +3307,7 @@ try {
         export const effects = [];`;
       const output = host === 'babel'
         ? (await transformAsync(source, { configFile: false, babelrc: false, plugins: [[babelPlugin, OPTIONS]] })).code
-        : createUnplugin(OPTIONS).transform(source, entry, 'pre')?.code ?? source;
+        : createUnplugin(OPTIONS).transform(source, entry)?.code ?? source;
       await fs.outputFile(path.join(DIR, helper), `import { src } from './${ entry }'; export function restore() { ${ changed } }`);
       await fs.outputFile(path.join(DIR, entry), output);
       check(`${ host }/importer can ${ title }`, await runInWorker(path.join(DIR, entry), { strip: true }), 'OK|81|[]');
@@ -3322,7 +3322,7 @@ try {
   const script = "function read() { return Object.groupBy('a', String); } if (flag) Object.groupBy = 81;";
   const scriptOptions = { ...OPTIONS, importStyle: 'require' };
   const scriptBabel = await transformAsync(script, { configFile: false, babelrc: false, sourceType: 'script', plugins: [[babelPlugin, scriptOptions]] });
-  const scriptUnplugin = createUnplugin(scriptOptions).transform(script, 'input.cjs', 'pre');
+  const scriptUnplugin = createUnplugin(scriptOptions).transform(script, 'input.cjs');
   for (const [host, output] of [['babel', scriptBabel.code], ['unplugin', scriptUnplugin.code]]) {
     check(`${ host }/static store in ES5 script`, /\b(?:const|let)\s/u.test(output), false);
     check(`${ host }/script returns stored value`, runInNewContext(output, { flag: true, require: requireBabel }), 81);
@@ -3333,9 +3333,31 @@ try {
     export function borrowEntries() { class C extends Object { static read(x) { return this.entries(x); } } const read = C.read; return read; }`;
   for (const [host, transform] of [
     ['babel', async (code, options = OPTIONS) => (await transformAsync(code, { configFile: false, babelrc: false, plugins: [[babelPlugin, options]] })).code],
-    ['unplugin', (code, options = OPTIONS) => createUnplugin(options).transform(code, 'input.mjs', 'pre')?.code ?? code],
+    ['unplugin', (code, options = OPTIONS) => createUnplugin(options).transform(code, 'input.mjs')?.code ?? code],
   ]) {
     if (repeatsDefaultPass(host)) continue;
+    for (const specifier of [false, true]) {
+      const file = path.join(DIR, 'key-producer.mjs');
+      const name = specifier ? 'selected' : 'read';
+      await fs.outputFile(file, await transform(`import { early } from './key-reader.mjs'; let key;
+        ${ specifier ? '' : 'export ' }function read() {
+          const owners = { NaN: Map, 3: Object };
+          const groups = owners[key + 2].groupBy([7], Boolean);
+          return groups instanceof Map ? groups.get(true)[0] : groups.true[0];
+        }
+        ${ specifier ? 'export { read as selected };' : '' }
+        export const r = [early, read()]; export const effects = [];`));
+      await fs.outputFile(path.join(DIR, 'key-reader.mjs'), `import { ${ name } as read } from './key-producer.mjs';
+        export let early; try { early = read(); } catch (error) { early = error.name; }`);
+      check(`${ host }/cyclic key read via ${ name }`, await runInWorker(file, { missing: ['Map.groupBy'] }), 'OK|["ReferenceError",7]|[]');
+    }
+    const privateRead = await transform(`import './key-reader.mjs'; function read() {} export { read }; let key;
+      function run() {
+        function read() { const owners = { NaN: Map, 3: Object }; return owners[key + 2].groupBy([7], Boolean).get(true)[0]; }
+        return read();
+      }
+      export const r = run();`);
+    check(`${ host }/an unrelated export keeps the private read narrow`, privateRead.includes('@core-js/pure/actual/map/constructor'), true);
     const output = await transform(cycleSource);
     check(`${ host }/borrowed static during module initialization second pass`, await transform(output), output);
     const requires = { ...OPTIONS, importStyle: 'require' };
@@ -3389,7 +3411,7 @@ try {
     const babelOptions = { filename, configFile: false, babelrc: false, parserOpts, plugins: [[babelPlugin, options]] };
     for (const [host, transform] of [
       ['babel', async code => (await transformAsync(code, babelOptions)).code],
-      ['unplugin', code => createUnplugin(options).transform(code, filename, 'pre')?.code ?? code],
+      ['unplugin', code => createUnplugin(options).transform(code, filename)?.code ?? code],
     ]) {
       const first = await transform(source);
       const second = await transform(first);
@@ -3414,22 +3436,23 @@ try {
       plugins: [[babelPlugin, options]],
     };
     const babel = (await transformAsync(source, babelOptions)).code;
+    const single = createUnplugin(options).transform(source, filename)?.code ?? source;
     const plugin = createUnplugin(options);
     const pre = plugin.transform(source, filename, 'pre')?.code ?? source;
     const post = plugin.transform(pre, filename, 'post')?.code ?? pre;
     if (name === 'borrowed-static-visible-subclass-write') {
-      for (const [host, output] of [['babel', babel], ['unplugin', pre]]) {
+      for (const [host, output] of [['babel', babel], ['unplugin', single]]) {
         check(`${ name }/${ host } preserves catch bindings for ES2015`, /\bcatch\s*\{/u.test(output), false);
       }
     } else if (name === 'loop-install-wrapped-first-owner') {
-      for (const [host, output] of [['babel', babel], ['unplugin', pre]]) {
+      for (const [host, output] of [['babel', babel], ['unplugin', single]]) {
         check(`${ name }/${ host } guaranteed install`, output.includes('@core-js/pure/actual/array/from'), false);
       }
     }
     if (modernSuper || name.startsWith('inherited-conditional-') || name.startsWith('observed-static-write/')) {
       check(`${ name }/Babel second pass`, (await transformAsync(babel, babelOptions)).code, babel);
-      check(`${ name }/unplugin second pass`, createUnplugin(options).transform(pre, filename, 'pre')?.code ?? pre, pre);
-      for (const [host, output] of [['babel', babel], ['unplugin', pre]]) {
+      check(`${ name }/unplugin second pass`, createUnplugin(options).transform(single, filename)?.code ?? single, single);
+      for (const [host, output] of [['babel', babel], ['unplugin', single]]) {
         if (modernSuper) check(`${ name }/${ host } uses its native base`, output.includes('@core-js/pure/actual/global-this'), false);
         switch (name) {
           case 'observed-static-write/dynamic-method-identity':
@@ -3499,7 +3522,7 @@ try {
         }
       }
     }
-    for (const [host, output] of [['native', source], ['babel', babel], ['unplugin', pre], ['pre+post', post]]) {
+    for (const [host, output] of [['native', source], ['babel', babel], ['unplugin', single], ['pre+post', post]]) {
       if (repeatsDefaultPass(host)) continue;
       // SWC's ES2015 lowering reads this before a derived constructor that never calls super.
       // The adjacent early-return case covers lowering when the constructor contains a super call.

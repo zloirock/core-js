@@ -100,10 +100,11 @@ try {
       babelrc: false,
       plugins: [[babelPlugin, OPTIONS]],
     })).code;
+    const single = createUnplugin(OPTIONS).transform(source, 'input.mjs')?.code ?? source;
     const plugin = createUnplugin(OPTIONS);
     const pre = plugin.transform(source, 'input.mjs', 'pre')?.code ?? source;
     const post = plugin.transform(pre, 'input.mjs', 'post')?.code ?? pre;
-    for (const [host, output] of [['native', source], ['babel', babel], ['unplugin', pre], ['pre+post', post]]) {
+    for (const [host, output] of [['native', source], ['babel', babel], ['unplugin', single], ['pre+post', post]]) {
       if (repeatsDefaultPass(host)) continue;
       for (const lowered of host === 'native' ? [false] : [false, true]) {
         const code = lowered ? (await lower(output, {

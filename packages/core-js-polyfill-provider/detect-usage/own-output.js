@@ -255,6 +255,64 @@ function guardedReadLeaf(node, path, key = null) {
   return null;
 }
 
+// Identify the guarded static through its standalone entry or its full constructor import.
+function servedStaticTarget(method, path, tests) {
+  const key = method?.type === 'MemberExpression' && memberKeyName(method);
+  const source = key ? method.object : method;
+  if (source?.type !== 'Identifier' && source?.type !== 'CallExpression') return null;
+  const target = pureEntryTarget(servedArmEntry(source, path, tests));
+  if (!key) return target;
+  return target && !target.member && hasOwnStaticDefinition(target.global, key) ? { global: target.global, member: key } : null;
+}
+
+// A saved constructor can be restored. Keep the native method arm only for a matching realm capture.
+function testsCapturedConstructor(test, target, receiver, path, tests) {
+  if (!target?.member) return false;
+  test = peelReceiverSequenceTail(test);
+  if (test?.operator === '&&' && (testsStaticWriteFlag(test.right, target.global, target.member)
+    || testsOriginalStatic(test.right, target.member, receiver))) {
+    test = peelReceiverSequenceTail(test.left);
+  }
+  if (test?.operator === '||' && testsStaticWriteFlag(test.left, 'globalThis', target.global)) test = unwrapRuntimeExpr(test.right);
+  const compare = unwrapRuntimeExpr(test?.right);
+  const eq = compare?.operator === '||' && testsStaticWriteFlag(compare.left, 'globalThis', target.global) ? compare.right : compare;
+  const guard = test?.left;
+  if (test?.operator !== '&&' || guard?.operator !== '!=' || guard.left?.name !== receiver || !isNullLiteralNode(guard.right)
+    || eq?.operator !== '===') return false;
+  const current = eq.left;
+  if (current.name !== receiver && !(current.type === 'CallExpression' && !current.optional && current.arguments.length === 1
+    && current.arguments[0].name === receiver && servedArmEntry(current.callee, path, tests) === 'object/get-prototype-of')) return false;
+  const id = eq.right.computed && eq.right.property?.value === 0 ? eq.right.object : eq.right;
+  const name = staticCaptureName(id, target.global);
+  if (!name?.startsWith('_nativeglobalThis$')) return false;
+  if (tests?.isOwnPassName?.(name)) return true;
+  const binding = path.scope?.getBinding(name);
+  const init = identifierDeclaratorInit(binding);
+  const boxed = id !== eq.right;
+  if (!init || boxed !== (init.operator === '||')) return false;
+  function loadsOriginal(value, at) {
+    const read = boxed ? value?.operator === '||' && value.left.name === name
+      && value.right.type === 'ArrayExpression' && value.right.elements.length === 1 && value.right.elements[0] : value;
+    if (read?.type !== 'CallExpression' || read.arguments.length !== 2 || read.arguments[1].value !== target.global) return false;
+    return servedArmEntry(unwrapRuntimeExpr(read.callee), at, tests) === 'reflect/get'
+      && servedArmEntry(read.arguments[0], at, tests) === 'global-this';
+  }
+  if (!loadsOriginal(init, bindingDeclarationPath(binding) ?? path)) return false;
+  if (!isReassignedBeyondDeclarator(binding)) return true;
+  if (!boxed) return false;
+  // Early calls may initialize the same box. A source assignment can replace it altogether.
+  const answers = canonAnswerTable(testsCapturedConstructor, [tests]);
+  let valid = answers?.get(init);
+  if (valid === undefined) {
+    valid = binding.constantViolations.every(violation => {
+      const write = violation.node?.type === 'Identifier' ? violation.parentPath : violation;
+      return write?.node?.operator === '=' && write.node.left.name === name && loadsOriginal(write.node.right, write);
+    });
+    answers?.set(init, valid);
+  }
+  return valid;
+}
+
 // does this conditional's TEST already settle the alternate's claim? our shadow-alias render is
 // `h === Ctor ? _X : h.of`, and what makes the alternate off limits is the test, not the member: on
 // that arm `h` is provably NOT the global `_X` was minted for, so a claim there would polyfill a
@@ -262,22 +320,36 @@ function guardedReadLeaf(node, path, key = null) {
 // under the same test alike. a test against ANOTHER global settles nothing: `h` may still be this
 // one, and the alternate keeps its claim. a call the guard absorbed is spelled in every branch
 // (`h === Ctor ? _X(a) : h.of(a)`), so the consequent names the static through its callee
-function ownGuardRenderShape(conditional, path, packages, key = null) {
+function ownGuardRenderShape(conditional, path, tests, key = null) {
   let consequent = unwrapRuntimeExpr(conditional.consequent);
-  if (consequent?.type === 'CallExpression') consequent = unwrapRuntimeExpr(consequent.callee);
-  if (consequent?.type !== 'Identifier') return false;
-  const target = pureEntryTarget(pureImportEntryOf(path, consequent.name, packages)) ?? mintedNameTarget(consequent.name);
-  if (target === null) return false;
   const read = guardedReadLeaf(conditional.alternate, path, key);
-  if (read === null) return false;
+  if (!read) return false;
+  let target = servedStaticTarget(consequent, path, tests);
+  if (consequent?.type === 'CallExpression' && !target) {
+    consequent = unwrapRuntimeExpr(consequent.callee);
+    target = servedStaticTarget(consequent, path, tests);
+  }
+  if (target?.member === read.member && testsCapturedConstructor(conditional.test, target, read.receiver, path, tests)) return true;
+  if (consequent?.type !== 'Identifier') return false;
+  target ??= pureEntryTarget(pureImportEntryOf(path, consequent.name, tests?.packages)) ?? mintedNameTarget(consequent.name);
+  if (!target) return false;
   let test = unwrapRuntimeExpr(conditional.test);
+  if (target.member === null && read.member === target.global && testsStaticWriteFlag(test, 'globalThis', target.global)) return true;
   if (test?.operator === '&&') {
     const check = unwrapRuntimeExpr(test.right);
     const presence = check?.operator === '!' && unwrapRuntimeExpr(check.argument);
-    if (testsStaticWriteFlag(check, target.global, target.member) || testsOriginalStatic(check, read.member, read.receiver)
+    const flagged = target.member === null ? testsStaticWriteFlag(check, 'globalThis', target.global)
+      : testsStaticWriteFlag(check, target.global, target.member);
+    if (flagged || testsCapturedConstructor(check, target, read.receiver, path, tests)
+      || testsOriginalStatic(check, read.member, read.receiver)
       || presence?.operator === 'in'
       && presence.left?.value === read.member && presence.right?.type === 'Identifier'
       && presence.right.name === read.receiver) test = unwrapRuntimeExpr(test.left);
+    // Babel prints consecutive && operands without preserving their grouping.
+    else if (test.left?.operator === '&&'
+      && testsCapturedConstructor({ ...test, left: test.left.right }, target, read.receiver, path, tests)) {
+      test = unwrapRuntimeExpr(test.left.left);
+    }
   }
   if (test?.type !== 'BinaryExpression' || test.operator !== '===') return false;
   const left = unwrapRuntimeExpr(test.left);
@@ -285,7 +357,7 @@ function ownGuardRenderShape(conditional, path, packages, key = null) {
   // the render spells the receiver first, but the test is symmetric - take whichever side is it
   const against = left?.type === 'Identifier' && left.name === read.receiver ? right
     : right?.type === 'Identifier' && right.name === read.receiver ? left : null;
-  const compared = comparedGlobal(against, path, packages);
+  const compared = comparedGlobal(against, path, tests?.packages);
   if (compared === null) return false;
   // A realm guard substitutes the GLOBAL itself rather than one of its statics.
   // Its raw branch still owes the selected object's property or nullish TypeError.
@@ -296,20 +368,21 @@ function ownGuardRenderShape(conditional, path, packages, key = null) {
 
 // The literal supplies this exact imported method when the source store did not run.
 // On a later pass the other arm must still read the user's property on the real owner.
-function ownStaticWriteReceiver(node, path, packages) {
-  const choice = unwrapRuntimeExpr(node.object);
+function ownStaticWriteReceiver(node, path, tests) {
+  const choice = peelReceiverSequenceTail(node.object);
   if (choice?.type !== 'ConditionalExpression' || choice.consequent.type !== 'ObjectExpression'
     || choice.consequent.properties.length !== 1 || choice.alternate.type !== 'Identifier') return false;
   const owner = choice.alternate.name;
   const key = memberKeyName(node);
-  if (!key || !testsStaticWriteFlag(choice.test, owner, key) && !testsOriginalStatic(choice.test, key, owner)) return false;
+  if (!key) return false;
   const [property] = choice.consequent.properties;
   if (foldedPropertyKeyName(property) !== key) return false;
   let method = property.value;
   if (method?.type === 'CallExpression' && memberKeyName(method.callee) === 'bind'
     && method.arguments.length === 1 && method.arguments[0].name === owner) method = method.callee.object;
-  const target = method?.type === 'Identifier' && pureEntryTarget(pureImportEntryOf(path, method.name, packages));
-  return target?.global === owner && target.member === key;
+  const target = servedStaticTarget(method, path, tests);
+  return target?.member === key && (testsCapturedConstructor(choice.test, target, owner, path, tests) || target.global === owner
+    && (testsStaticWriteFlag(choice.test, owner, key) || testsOriginalStatic(choice.test, key, owner)));
 }
 
 // the global an identity test compares against: a global core-js never replaces is tested against its
@@ -331,7 +404,7 @@ function comparedGlobal(against, path, packages) {
 // the raw read OUR shadow-alias guard deliberately keeps (`h === Ctor ? _X : h.of` - the
 // alternate reads the shadowed value): a pass over our own output must not claim it again,
 // or the guard nests one level per pass
-function guardedAliasAlternateRead(path, packages, key) {
+function guardedAliasAlternateRead(path, tests, key) {
   // the read may sit DEEPER in the alternate (`h === Ctor ? _X : h.from.bind(h)` claims
   // `h.from`): climb the expression composition to the guard, then ask whose arm we rode
   let cur = path;
@@ -341,7 +414,7 @@ function guardedAliasAlternateRead(path, packages, key) {
       // A default's test reads the raw slot beneath the outer identity guard. Its user
       // fallback stays live; only the memoized read climbs through to that outer guard.
       if (parent.test === cur.node && guardedReadLeaf(parent)) continue;
-      return parent.alternate === cur.node && ownGuardRenderShape(parent, path, packages, key);
+      return parent.alternate === cur.node && ownGuardRenderShape(parent, path, tests, key);
     }
     if (parent.type === 'AssignmentExpression' && parent.operator === '=' && parent.right === cur.node
       || parent.type === 'BinaryExpression' && parent.operator === '===' && parent.left === cur.node) continue;
@@ -930,7 +1003,7 @@ function ownRenderedPatternReceiver(path, tests) {
     const name = pureImportRootName(receiver.right);
     return name !== null && pureDefaultImportBinding(path, name, tests);
   }
-  return receiver?.type === 'ConditionalExpression' && ownGuardRenderShape(receiver, path, tests.packages);
+  return receiver?.type === 'ConditionalExpression' && ownGuardRenderShape(receiver, path, tests);
 }
 
 // the name an arm bottoms out on, through the plain member hops our renders spell over an import
@@ -1077,6 +1150,59 @@ function originalStaticRead(node, path, tests) {
     && nativeStaticSource(node, path, tests);
 }
 
+// The served arm may call a hoisted require loader before the importing module's body.
+function servedArmEntry(consequent, path, tests) {
+  const { name } = consequent;
+  if (consequent.type === 'Identifier') {
+    const entry = tests.mintedEntry?.(name)
+      || (pureDefaultImportBinding(path, name, tests) && pureImportEntryOf(path, name, tests.packages));
+    if (entry) return entry;
+    const binding = path.scope?.getBinding(name);
+    if (!binding || isReassignedBeyondDeclarator(binding)) return null;
+    path = bindingDeclarationPath(binding) ?? path;
+    consequent = identifierDeclaratorInit(binding);
+  }
+  return pureImportSourceEntry(pureImportSubpath(hoistedRequireSource(consequent, { scope: path.scope, path }), tests.packages));
+}
+
+// Keep the comparison and the live arm of a prior pass's global read. The store
+// may now call a hoisted require loader, so its original census need not survive.
+export function ownRepeatedGlobalRead(meta, path, tests) {
+  const key = meta.kind === 'global' ? meta.name : POSSIBLE_GLOBAL_OBJECTS.has(meta.object) && meta.key;
+  if (!key) return false;
+  let current = peelParenAndTSSlotPath(path);
+  const store = current.parentPath;
+  const memo = store?.node.operator === '=' && store.node.right === current.node && store.node.left;
+  if (memo?.type === 'Identifier') current = peelParenAndTSSlotPath(store);
+  let choice = current.parentPath;
+  const parent = choice?.node;
+  let beforeRestore;
+  if (memo && parent?.operator === '===' && parent.left === current.node && servedArmEntry(parent.right, path, tests) === 'global-this') {
+    const test = peelParenAndTSSlotPath(choice).parentPath;
+    if (test?.node.operator !== '||' || test.node.right !== parent) return false;
+    choice = peelParenAndTSSlotPath(test).parentPath;
+    if (choice?.node.test !== test.node) return false;
+    beforeRestore = test.node.left;
+  } else if (parent?.left === current.node && testsOriginalStatic(parent, key)) {
+    choice = peelParenAndTSSlotPath(choice);
+    if (choice.parentPath?.node.type === 'SequenceExpression') choice = peelParenAndTSSlotPath(choice.parentPath);
+    choice = choice.parentPath;
+  } else if (parent?.alternate !== current.node) return false;
+  if (choice?.node.type !== 'ConditionalExpression') return false;
+  const test = beforeRestore ?? choice.node.test;
+  if (!(testsStaticWriteFlag(test, 'globalThis', key) || testsOriginalStatic(test, key))) return false;
+  if (memo && choice.node.alternate.name !== memo.name) return false;
+  const initial = choice.node.consequent;
+  // An optional receiver keeps its chain around an object containing the selected slot.
+  const prop = initial.type === 'ObjectExpression' && initial.properties.length === 1 && initial.properties[0];
+  const served = entryToGlobalHint(servedArmEntry(prop && foldedPropertyKeyName(prop) === key ? prop.value : initial, path, tests));
+  if (served === key) return true;
+  if (!POSSIBLE_GLOBAL_OBJECTS.has(key)) return false;
+  if (served === 'globalThis') return true;
+  // The initial realm may keep native siblings beside a nested served slot.
+  return !!nativeMirrorSlots(initial, path, tests);
+}
+
 // The actual method in a rendered selection is already served by the matching pure import.
 function comparedStaticRead(node, path, tests) {
   const parent = path.parentPath;
@@ -1094,12 +1220,7 @@ function comparedStaticRead(node, path, tests) {
   } else if (!testsOriginalStatic(test, memberKeyName(node))) return false;
   const choice = branch?.node;
   if (choice?.type !== 'ConditionalExpression' || choice.alternate.name !== host.left.name) return false;
-  const { consequent } = choice;
-  const { name } = consequent;
-  const entry = consequent.type === 'Identifier'
-    ? tests.mintedEntry?.(name) || (pureDefaultImportBinding(path, name, tests) && pureImportEntryOf(path, name, tests.packages))
-    : pureImportSourceEntry(pureImportSubpath(hoistedRequireSource(consequent, { scope: path.scope, path }), tests.packages));
-  return pureEntryTarget(entry || null)?.member === memberKeyName(node);
+  return pureEntryTarget(servedArmEntry(choice.consequent, path, tests) || null)?.member === memberKeyName(node);
 }
 
 // the member funnel: every nav-position census in one gate, ahead of both emitters' member
@@ -1113,11 +1234,11 @@ export function ownEmittedNavClaim(node, metaPath, tests, adapter = null, meta =
     const root = rootProgramOf(metaPath);
     if (!tests.programMayHoldOwnOutput(root)) {
       return tests.scopeMayHoldOwnMemo?.(metaPath.scope) && adoptedRefReceiverClaim(node.object, metaPath, tests)
-        || tests.programMayHoldOwnOutput(root, true) && guardedAliasAlternateRead(metaPath, tests?.packages, meta?.key);
+        || tests.programMayHoldOwnOutput(root, true) && guardedAliasAlternateRead(metaPath, tests, meta?.key);
     }
   }
-  return guardedAliasAlternateRead(metaPath, tests?.packages, meta?.key)
-    || ownStaticWriteReceiver(node, metaPath, tests?.packages)
+  return guardedAliasAlternateRead(metaPath, tests, meta?.key)
+    || ownStaticWriteReceiver(node, metaPath, tests)
     || computedKeyIsMintedImport(node, metaPath, tests, { readOfIteratorIsNotOurs: true, packages: adapter?.packages })
     || adoptedRefReceiverClaim(node.object, metaPath, tests)
     || ownDefaultedGuardFallbackClaim(metaPath, tests, adapter)
@@ -1132,14 +1253,14 @@ export function ownEmittedNavClaim(node, metaPath, tests, adapter = null, meta =
 // Its lazy spelling is a one-argument, one-return IIFE; a getter reads only that
 // captured receiver. Literal realm mirrors use the same key on an imported realm.
 // Pair all keys once per read-only question, scoped to the import proof and capture.
-function nativeMirrorSlot(literal, key, path, tests, capture = null) {
-  if (literal?.type !== 'ObjectExpression') return false;
-  const answers = canonAnswerTable(nativeMirrorSlot, [tests, capture, path.scope]);
+function nativeMirrorSlots(literal, path, tests, capture = null) {
+  if (literal?.type !== 'ObjectExpression') return null;
+  const answers = canonAnswerTable(nativeMirrorSlots, [tests, capture, path.scope]);
   const known = answers?.get(literal);
-  if (known !== undefined) return !!known?.has(key);
+  if (known !== undefined) return known;
   function answer(keys) {
     answers?.set(literal, keys);
-    return !!keys?.has(key);
+    return keys;
   }
   let served = false;
   const native = new Set();
@@ -1149,7 +1270,7 @@ function nativeMirrorSlot(literal, key, path, tests, capture = null) {
     const getter = prop.type === 'ObjectMethod' && prop.kind === 'get' ? prop : prop.kind === 'get' ? prop.value : null;
     const value = unwrapRuntimeExpr(getter ? singleReturnBodyExpression(getter.body) : prop.value);
     const at = value && (pathOfNode(path, value) ?? path);
-    if (!getter && value?.type === 'Identifier' && pureDefaultImportBinding(at, value.name, tests)) {
+    if (!getter && value && (servedArmEntry(value, at, tests) || nativeMirrorSlots(value, at, tests, capture))) {
       served = true;
       continue;
     }
@@ -1179,7 +1300,7 @@ function ownNativeMirrorRead(path, tests) {
     while (SKIPPABLE_WRAPPER_TYPES.has(call?.node?.type)) call = call.parentPath;
     if (call?.node?.type !== 'CallExpression' || unwrapRuntimeExpr(call.node.callee) !== fn
       || call.node.arguments.length !== 1 || call.node.arguments[0].type === 'SpreadElement') return false;
-    return nativeMirrorSlot(literal, memberKeyName(path.node), call, tests, fn.params[0].name);
+    return !!nativeMirrorSlots(literal, call, tests, fn.params[0].name)?.has(memberKeyName(path.node));
   }
   return false;
 }
@@ -1370,7 +1491,7 @@ function patternSlotHoldsPureImport(path, tests, adapter, { defined = false, out
       if (node?.type !== 'ObjectExpression') return false;
       // A deliberately native mirror owns its unchanged fallback too; that is not
       // a proof that the slot is defined for a separate default-expression claim.
-      if ((!defined || outerDefault) && nativeMirrorSlot(node, key, sourcePath, tests, capture)) return true;
+      if ((!defined || outerDefault) && nativeMirrorSlots(node, sourcePath, tests, capture)?.has(key)) return true;
       let slots = pairings?.get(node);
       if (slots === undefined) {
         const entries = wrapperLiteralEntries(node, { propertyNodes: true, keyOf });
@@ -1387,6 +1508,12 @@ function patternSlotHoldsPureImport(path, tests, adapter, { defined = false, out
         // prove that activation before reaching any imported dispatcher.
         if (index !== keys.length - 1 && node?.type !== 'CallExpression') return false;
       } else node = peelReceiverSequenceTail(prop?.value);
+    }
+    if (!defined && capture && node?.type === 'ConditionalExpression') {
+      const kept = unwrapRuntimeExpr(node.alternate);
+      const key = keys.at(-1);
+      if (kept?.object?.name === capture && memberKeyName(kept) === key
+        && ownGuardRenderShape(node, pathOfNode(sourcePath, node) ?? path, tests, key)) return true;
     }
     const dispatch = node?.type === 'CallExpression' && !node.optional && node.callee.type === 'Identifier'
       && node.arguments.length === 1 && node.arguments[0].type !== 'SpreadElement';

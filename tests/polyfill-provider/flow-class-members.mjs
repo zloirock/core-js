@@ -68,12 +68,8 @@ const cases = [
     + 'declare class C {} new C().m().at(0);',
     null,
   ],
-  [
-    'setter only',
-    '// @ts-expect-error Flow requires the setter return annotation tsc refuses, and the row runs in both dialects\n'
-    + 'declare class C { set items(x: string): void } new C().items.at(0);',
-    null,
-  ],
+  ['setter only', 'declare class C { set items(x: string): void } new C().items.at(0);', null, 'flow'],
+  ['setter only', 'declare class C { set items(x: string) } new C().items.at(0);', null, 'typescript'],
   // Deliberately invalid sources include the missing-member/setter reads and cycles below.
   // Cycles must terminate, and observed writes must not
   // retain a stale signature even when a typechecker would reject the replacement.

@@ -4,7 +4,7 @@
 //      leaned on the native would throw;
 //   2. the injection actually happened - a MISSED injection leaves a native call which now throws
 //      (in a full Node realm it would silently succeed and mask the bug).
-// The full-environment native run (in the parent) supplies the reference value; the stripped run
+// The full-environment native run supplies the reference value; the stripped run
 // must reproduce it. WHAT gets stripped (and the strip criterion) lives in strip-manifest.mjs -
 // the shared source this preload applies and generate.mjs derives the per-snippet arming from.
 

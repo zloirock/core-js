@@ -284,6 +284,7 @@ try {
       return transformAsync(code, { configFile: false, babelrc: false, filename, plugins });
     }
     const babel = (await transform(source, [[babelPlugin, options], ...erase])).code;
+    const single = createUnplugin(options).transform(source, filename)?.code ?? source;
     const plugin = createUnplugin(options);
     const pre = plugin.transform(source, filename, 'pre')?.code ?? source;
     const pair = plugin.transform(pre, filename, 'post')?.code ?? pre;
@@ -291,7 +292,7 @@ try {
       ['native', (await transform(source, erase)).code],
       ['babel', babel],
       ['babel twice', (await transform(babel, [[babelPlugin, options], ...erase])).code],
-      ['unplugin', pre],
+      ['unplugin', single],
       ['unplugin pre+post', pair],
       ['unplugin fresh', createUnplugin(options).transform(pre, filename)?.code ?? pre],
     ];

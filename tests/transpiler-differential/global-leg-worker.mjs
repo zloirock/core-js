@@ -7,8 +7,8 @@ import { createRequire } from 'node:module';
 import { runInThisContext } from 'node:vm';
 import { parentPort, workerData } from 'node:worker_threads';
 import { pathToFileURL } from 'node:url';
-import { buildStripScript } from './strip-manifest.mjs';
-import { runtimeKey } from './serialize.mjs';
+import { buildStripScript, STRIP_GLOBALS } from './strip-manifest.mjs';
+import { observeModule } from './serialize.mjs';
 // Node's lazy CJS lexer can need the native Promise. Initialize it with a foreign,
 // side-effect-free helper before stripping; core-js must still load only afterwards.
 import '../helpers/restore-property.cjs';
@@ -20,21 +20,22 @@ if (workerData.nativeAlias !== false) Object.defineProperty(globalThis, 'self', 
 // bare read on old targets, and the injected module restores the binding before any body or
 // rig-aliases read, since imports evaluate first. unlike the pure leg there is no rewrite to
 // shield the reference: a missed injection must throw here, which is the leg's whole point
-if (workerData.strip !== false) runInThisContext(buildStripScript(workerData.stripGlobals ?? ['Iterator', 'globalThis']));
-
-let result;
-try {
-  // The transpiler's Script host is CommonJS: program vars belong to the wrapper.
-  // A fresh worker keeps both its module cache and any slot writes out of other cases.
-  const mod = workerData.sourceType === 'script'
-    ? createRequire(workerData.file)(workerData.file)
-    : await import(pathToFileURL(workerData.file).href);
-  result = { ok: true, r: mod.r, effects: mod.effects };
-} catch (error) {
-  result = { ok: false, errorName: error?.name ?? 'Error' };
+if (workerData.strip !== false) {
+  const globals = [...workerData.stripGlobals ?? STRIP_GLOBALS];
+  const statics = {};
+  for (const feature of workerData.missing ?? []) {
+    const [name, key] = feature.split('.', 2);
+    if (key) (statics[name] ??= []).push(key);
+    else globals.push(name);
+  }
+  runInThisContext(buildStripScript(globals, [], statics));
 }
+
+const key = await observeModule(() => workerData.sourceType === 'script'
+  ? createRequire(workerData.file)(workerData.file)
+  : import(pathToFileURL(workerData.file).href), workerData.observeExports);
 // eslint-disable-next-line unicorn/require-post-message-target-origin -- worker_threads postMessage's 2nd arg is a transferList, not a targetOrigin
-parentPort.postMessage(runtimeKey(result));
+parentPort.postMessage(key);
 // close the port so the event loop drains and the thread ends NATURALLY: the main thread
 // awaits this exit instead of calling `terminate()` - forcible isolate disposal at this
 // spawn volume is the Windows ACCESS_VIOLATION class the leg kept dying of

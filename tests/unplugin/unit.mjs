@@ -1,8 +1,9 @@
 import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { promisify } from 'node:util';
+import { inspect, isDeepStrictEqual, promisify } from 'node:util';
 import { runInNewContext } from 'node:vm';
 import { parseSync } from 'oxc-parser';
+import { parseChecked } from '../polyfill-provider/harness.mjs';
 import './per-file-teardown.mjs';
 import './import-handoff.mjs';
 import './probe-planning.mjs';
@@ -63,7 +64,7 @@ import { renderSynthTree } from '../../packages/core-js-polyfill-provider/detect
 import createDestructureDrains from '../../packages/core-js-unplugin/internals/destructure-drain.js';
 import SnapshotCache from '../../packages/core-js-unplugin/internals/snapshot-cache.js';
 import { printProgram } from '../../packages/core-js-unplugin/internals/print.js';
-import { collapseWhitespace } from './collapse-whitespace.mjs';
+import { collapseWhitespace, separatorCount } from './collapse-whitespace.mjs';
 import { commentPlacements, commentSignature, strip } from './structural.mjs';
 import {
   KNOWN_BUNDLERS,
@@ -141,9 +142,13 @@ function check(label, actual, expected) {
   echo`${ red('FAIL') } ${ cyan(label) } :: got ${ JSON.stringify(actual) }, want ${ JSON.stringify(expected) }`;
 }
 
-// structural equality for lists and plain records, through their JSON spelling
 function checkDeep(label, actual, expected) {
-  check(label, JSON.stringify(actual), JSON.stringify(expected));
+  // VM results carry foreign prototypes. Clone both data values into this realm, preserving holes and undefined.
+  if (isDeepStrictEqual(structuredClone(actual), structuredClone(expected))) counts.passed++;
+  else {
+    counts.failed++;
+    echo`${ red('FAIL') } ${ cyan(label) } :: got ${ inspect(actual) }, want ${ inspect(expected) }`;
+  }
 }
 
 // Independent analyses must see nodes pruned by earlier or enclosing walks, while
@@ -1149,6 +1154,8 @@ checkPrePostPoisonedAliasHandoff();
 // nested templates - false PASS) while staying whitespace-insensitive outside literals
 function checkCollapseWhitespaceLexer() {
   const cw = collapseWhitespace;
+  check('collapse/adjacent operators stay distinct', cw('a + ++b;') === cw('a++ + b;'), false);
+  check('collapse/return line break changes the body', cw('function f(){ return\n1; }') === cw('function f(){ return 1; }'), false);
   check('collapse/regex quote discriminates suffix', cw('const r = /a"b/; f(1);') !== cw('const r = /a"b/; f(2);'), true);
   check('collapse/regex literal keeps its inner space', cw('const r = /a b/;').includes('/a b/'), true);
   /* eslint-disable no-template-curly-in-string -- template lexing is the case under test */
@@ -1157,7 +1164,7 @@ function checkCollapseWhitespaceLexer() {
     cw('tag`a${ inner`x` }b`; f(1);') !== cw('tag`a${ inner`x` }b`; f(2);'),
     true,
   );
-  check('collapse/substitution collapses, literal chunks kept', cw('`a  b${ x  +  1 }c  d`'), '`a  b${x+1}c  d`');
+  check('collapse/substitution collapses, literal chunks kept', cw('`a  b${ x  +  1 }c  d`'), '`a  b${x+1}c  d`;');
   /* eslint-enable no-template-curly-in-string -- end of the lexed-template block */
   check('collapse/whitespace-only difference equal', cw('const  a\n=\n1;'), cw('const a = 1;'));
   check('collapse/division is not a regex', cw('const q = a / b / c;'), 'const q=a/b/c;');
@@ -1946,6 +1953,18 @@ async function checkPhaseSnapshotFlow() {
     // discriminates one arm (resolve hint fallback / the bare-callee pair arms / the
     // require-binding view and its detect-usage gate)
     for (const [armLabel, styles, armSrc, extra = null] of [
+      [
+        'repeated global read with an original-value comparison',
+        ['import', 'require'],
+        'import "./caller.mjs"; export function read(install) { const before = Promise;'
+          + ' if (install) Object.assign(globalThis, { Promise: Shim, other: 1 }); return before; }',
+      ],
+      [
+        'nested realm pattern before a repeated global write',
+        ['import', 'require'],
+        'export function read(install) { const { Array: { from } } = self;'
+          + ' if (install) globalThis.self = replacement; return from([3]); }',
+      ],
       ['mutated-static alias readback', ['require'], 'export const r = (() => { const F = (() => Map)(); const orig = F.of;'
         + ' F.of = function () { return "fp"; }; const out = [Map.of === F.of]; F.of = orig; return out; })();\nuse(r);'],
       ['reflect template-key deopt', ['import', 'require'], 'export const r = (() => { const _o = Array.from;'
@@ -3504,7 +3523,8 @@ function checkPrePostSnapshotLostNoDangling() {
   const post = createPlugin({ method: 'usage-pure', version: '4.0', targets: { ie: 11 } })
     .transform(pre?.code ?? '', id, 'post');
   const finalCode = post?.code ?? pre?.code ?? '';
-  check('pre+post snapshot-lost/rewrite present', !!defaultImportNameFor(finalCode, 'instance/flat'), true);
+  const binding = defaultImportNameFor(finalCode, 'instance/flat');
+  check('pre+post snapshot-lost/rewrite calls the imported helper', !!binding && finalCode.includes(`${ binding }(`) && finalCode.includes('?.call('), true);
   check('pre+post snapshot-lost/referenced binding has a backing import', rewriteBindingsAreImported(finalCode), true);
 }
 checkPrePostSnapshotLostNoDangling();
@@ -3582,6 +3602,34 @@ function checkEntryGlobalTransformWithPhasePre() {
   check('entry-global phase: pre transform fires', !!result?.code, true);
 }
 checkEntryGlobalTransformWithPhasePre();
+
+// Pure imports are identical on these inputs. The snapshot operations distinguish all three
+// passes: post looks up the file, paired pre records it, and standalone pre runs single.
+function stageSnapshotCalls(run) {
+  const calls = [];
+  const { peek, store } = SnapshotCache.prototype;
+  try {
+    SnapshotCache.prototype.peek = function (...args) {
+      calls.push('peek');
+      return peek.apply(this, args);
+    };
+    SnapshotCache.prototype.store = function (...args) {
+      calls.push('store');
+      return store.apply(this, args);
+    };
+    run();
+  } finally {
+    Object.assign(SnapshotCache.prototype, { peek, store });
+  }
+  return [...new Set(calls)];
+}
+
+for (const [phase, expected] of [['pre', []], ['post', ['peek']], ['pre+post', ['store']]]) {
+  const stages = unplugin.raw({ method: 'usage-pure', phase, targets: { ie: 11 } }, { framework: 'vite' });
+  checkDeep(`standalone dispatch/${ phase }`, stageSnapshotCalls(() => {
+    stages[0].transform.call({}, 'export const x = [7].at(0);', '/phase-dispatch.mjs');
+  }), expected);
+}
 
 // --- usage-pure standalone phase: 'post' wrapper dispatches `pass='post'` ---
 // regression lock: the wrapper at unplugin/index.js builds sub-plugins via
@@ -4488,7 +4536,7 @@ function checkRefusedParseGoalIsEvidence() {
     const call = run('module.exports = await([4, 5].at(-1));', id);
     const module = { exports: null };
     // Execute the emitted CommonJS body with an ordinary await binding.
-    Function('await', 'require', 'module', call.out.code)(value => value + 1, require, module);
+    Function('await', 'require', 'module', call.out.code)(value => value + 1, createRequire(import.meta.url), module);
     check(`refused-goal/${ id } keeps await as a call`, module.exports, 6);
     const dynamicCall = run('module.exports = await(import("example"), [4, 5].at(-1));', id);
     check(`refused-goal/${ id } keeps a dynamic-import call as Script`, dynamicCall.warned, false);
@@ -5104,12 +5152,13 @@ function checkRetransformStability() {
     // the same over the PASS axis: the sentinel skip is about "did WE emit this", so a pre / post
     // cadence must be as idempotent as the default single one - the gate that broke this read the
     // pass, and only the single-pass shape would have caught it
-    for (const passes of [['pre'], ['post'], ['pre', 'post']]) {
+    for (const retained of [false, true]) for (const passes of [['pre'], ['post'], ['pre', 'post']]) {
+      const plugin = createPlugin(OPTIONS);
       let cadence = source;
       for (let round = 0; round < 3; round++) {
-        for (const pass of passes) cadence = createPlugin(OPTIONS).transform(cadence, '/p.mjs', pass)?.code ?? cadence;
+        for (const pass of passes) cadence = (retained ? plugin : createPlugin(OPTIONS)).transform(cadence, '/p.mjs', pass)?.code ?? cadence;
       }
-      check(`retransform/${ label } is stable over the [${ passes.join('->') }] cadence`, sentinels(cadence), sentinels(first));
+      check(`retransform/${ label } is stable over the [${ passes.join('->') }] cadence (retained: ${ retained })`, sentinels(cadence), sentinels(first));
     }
     function sentinels(text) {
       return [...new Set(text.matchAll(/_unused\d*/g).map(m => m[0]))].sort().join(',');
@@ -6262,7 +6311,8 @@ function checkUsageGlobalIndirectRequirePrefixBody() {
   ].join('\n');
   const code = plugin.transform(source, '/indirect-require-prefix.js')?.code ?? '';
   const load = /^(?:import "|require(?:\?\.)?\(")core-js\/modules\//;
-  const statements = code.slice(code.indexOf('let loads = 0;')).split('\n').filter(Boolean);
+  const start = code.indexOf('let loads = 0;');
+  const statements = code.slice(start).split('\n').filter(Boolean);
   checkDeep(
     'indirect-require body/each original load follows its own prefix',
     statements.flatMap((line, i) => load.test(line) ? [[statements[i - 1], line]] : []),
@@ -6280,7 +6330,7 @@ function checkUsageGlobalIndirectRequirePrefixBody() {
     true,
   );
   check('indirect-require body/no extra require call survives', /require\s*\(/.test(body), false);
-  check('indirect-require body/kept-prefix usage stays visited', /es\.array\.includes/.test(code), true);
+  check('indirect-require body/kept-prefix usage stays visited', start !== -1 && /^(?:import |require\()"core-js\/modules\/es\.array\.includes"/mu.test(code.slice(0, start)), true);
 }
 checkUsageGlobalIndirectRequirePrefixBody();
 
@@ -6359,7 +6409,7 @@ function checkCallArityFromAst() {
     // vacuity guard - a row the resolver declines to rewrite renders no separator and lands on 0
     check(
       `arity/${ label } renders one separator per argument`,
-      collapseWhitespace(emit(template.replaceAll('%s', '/* n */ 7'))).split(',7').length - 1,
+      separatorCount(emit(template.replaceAll('%s', '/* n */ 7')), '7'),
       slots,
     );
   }
@@ -6379,7 +6429,7 @@ function checkCallArityFromAst() {
   // pattern answers about the SHAPE of the receiver rather than about the separator. ask the two
   // questions directly instead: does a list end in a comma, and did a dispatch happen at all
   function hasDanglingSeparator(out) {
-    return collapseWhitespace(out).includes(',)');
+    return separatorCount(out, ')') > 0;
   }
   function dispatches(out, helper) {
     return out.includes(`${ helper }(`) && out.includes('.call(');
@@ -6401,10 +6451,11 @@ function checkCallArityFromAst() {
   // the cadence rows below compare against `single`, so they would agree vacuously on a source
   // nothing rewrote - pin that the reference emission is a real one first
   check('arity/the cadence reference is a real emission', dispatches(single, '_atMaybeArray'), true);
-  for (const passes of [['pre'], ['post'], ['pre', 'post'], ['pre', 'post', 'pre', 'post']]) {
+  for (const retained of [false, true]) for (const passes of [['pre'], ['post'], ['pre', 'post'], ['pre', 'post', 'pre', 'post']]) {
+    const plugin = createPlugin(OPTIONS);
     let code = CADENCE_SRC;
-    for (const pass of passes) code = createPlugin(OPTIONS).transform(code, '/p.mjs', pass)?.code ?? code;
-    check(`arity/[${ passes.join('->') }] matches the single-pass emission`, code, single);
+    for (const pass of passes) code = (retained ? plugin : createPlugin(OPTIONS)).transform(code, '/p.mjs', pass)?.code ?? code;
+    check(`arity/[${ passes.join('->') }] matches single (retained: ${ retained })`, code, single);
   }
 }
 checkCallArityFromAst();
@@ -9053,6 +9104,18 @@ for (const [label, nested] of [
       'MemberExpression',
     );
   }
+}
+
+// A flat extraction leaves the next property's comment on the residual binding.
+{
+  const source = 'export function read(list) { const { at,\n// number of items\nlength: size } = list; return [at, size]; }';
+  const { code } = createPlugin({ method: 'usage-pure', version: '4.0', targets: { ie: 11 } }).transform(source, '/residual.mjs');
+  const { program, comments } = parseChecked('/residual.mjs', code);
+  const residual = program.body.at(-1).declaration.body.body.find(statement => statement.declarations?.[0].id.type === 'ObjectPattern');
+  const pattern = residual?.declarations[0].id;
+  check('flat residual/one comment on length', comments.length === 1 && comments[0].type === 'Line'
+    && comments[0].value === ' number of items' && pattern?.start < comments[0].start
+    && comments[0].end < pattern.properties[0].key.start && pattern.properties[0].key.name === 'length', true);
 }
 
 // The existing synth caller retains its source pattern key beside the native read.

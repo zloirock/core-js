@@ -27,7 +27,7 @@ import ImportInjectorState, {
   unwrapWriteOnlyGuardMemos,
 } from '@core-js/polyfill-provider/injector-base';
 import { polyfillOrderComparator } from '@core-js/polyfill-provider/plugin-options/inject';
-import { ownedLeadingComments } from '@core-js/polyfill-provider/helpers/source-scan';
+import { licenseHeaderEnd, ownedLeadingComments } from '@core-js/polyfill-provider/helpers/source-scan';
 import { brand } from '@core-js/polyfill-provider/helpers/error-tag';
 
 function hasCommonJSTransform({ plugins }) {
@@ -854,7 +854,10 @@ export default class ImportInjector extends ImportInjectorState {
     // node below claims is trailing-only - releasing it would print it nowhere
     const owned = new Set(following.flatMap(attachedLeadingComments));
     const anchorLine = previous.loc?.end?.line;
-    const kept = previous.trailingComments.filter(comment => !owned.has(comment)
+    const comments = previous.trailingComments;
+    const first = comments.findIndex(comment => comment.loc?.start?.line !== anchorLine);
+    const header = first === -1 ? 0 : licenseHeaderEnd(comments, first);
+    const kept = comments.filter((comment, index) => index < header || !owned.has(comment)
       || comment.loc?.start?.line === anchorLine);
     if (kept.length !== previous.trailingComments.length) previous.trailingComments = kept;
   }

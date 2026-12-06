@@ -1100,6 +1100,7 @@ export default function createDestructureEmitter({
     for (const leaf of plan.bindingProperties) resolvePropertyObjectType(leaf);
     const receiver = generateLocalRef(prop.scope);
     const rendered = renderParameterInstanceCapture(plan, {
+      injectImport: (entry, hint) => injectPureImport(entry, hint).name,
       receiverName: receiver.name,
       unusedName: plan.paddingRequired ? generateUnusedId().name : null,
       embed: hostSlot,
@@ -2055,7 +2056,7 @@ export default function createDestructureEmitter({
       // an extraction the ANCHOR owns reads off that constructor's binding, never off the host init:
       // the leaf names a member of the ctor its residual re-anchored on, not one of the realm's
       const receiver = e.anchorPure
-        ? t.cloneNode(injectPureImport(e.anchorPure.entry, e.anchorPure.hintName))
+        ? anchorInitNode({ anchorPure: e.anchorPure })
         : flattenSynthReceiver(initNode, plan, path);
       return instanceLeafCall(e, t.callExpression(
         t.cloneNode(injectPureImport(SYMBOL_ITERATOR_PURE_RESULT.entry, SYMBOL_ITERATOR_PURE_RESULT.hintName)),
@@ -2846,7 +2847,7 @@ export default function createDestructureEmitter({
       }
       return cloned;
     });
-    return { pattern, binding: t.cloneNode(injectPureImport(outer.anchorPure.entry, outer.anchorPure.hintName)) };
+    return { pattern, binding: anchorInitNode({ anchorPure: outer.anchorPure }) };
   }
 
   // extraction declarators in plan order. a GLOBAL extraction registers a global alias
@@ -3463,6 +3464,8 @@ export default function createDestructureEmitter({
     const assignment = declarator?.isAssignmentExpression?.();
     if (!assignment && !declarator?.isVariableDeclarator?.()) return false;
     const declaration = declarator.parentPath;
+    // The source prefix precedes even a binding already extracted from this loop header.
+    if (meta?.selectedWriter && forInitCarries.has(declarator.node)) flushForInitCarries([declarator.node]);
     const input = {
       pattern: assignment ? declarator.node.left : declarator.node.id,
       init: assignment ? declarator.node.right : declarator.node.init,
@@ -3523,8 +3526,8 @@ export default function createDestructureEmitter({
       if (rendered.expression) {
         // A complete leaf is stable as statements. A split capture still owns native
         // siblings; keep that group together so both bindings leave those reads native.
-        const statement = restPlan.capture && (!restPlan.capture.splitCapture || restPlan.capture.inlineLeaf
-          || restPlan.capture.ancestors.every(level => level.pattern.properties.length === 1))
+        const statement = (restPlan.nestedRest && restPlan.exclusions || restPlan.capture && (!restPlan.capture.splitCapture
+          || restPlan.capture.inlineLeaf || restPlan.capture.ancestors.every(level => level.pattern.properties.length === 1)))
           && rendered.expression.type === 'SequenceExpression'
           && assignmentInStatementPosition(declarator)
           ? peelToExpressionStatement(declarator)?.exprStmt : null;
@@ -4805,7 +4808,7 @@ export default function createDestructureEmitter({
   // Previously owned claims stay retired; fallback receivers use the per-branch synth.
   // eslint-disable-next-line max-statements -- the per-prop route dispatch: one branch per route
   function handleObjectPropertyResult({ prop, meta, kind, entry, hintName }) {
-    if (kind === 'instance' && captureParameterInstance(prop)) return;
+    if ((kind === 'instance' || meta?.selectedWriter) && captureParameterInstance(prop)) return;
     // Babel attaches an in-parens prefix comment to the sequence. Keep it on the live
     // first invocation when the receiver is consumed and its prefix becomes a statement.
     const sourceHost = destructurePatternHostPath(prop);
@@ -5144,6 +5147,7 @@ export default function createDestructureEmitter({
     const rendered = renderDestructureHeadCapture(declarator.id, {
       binding: ref,
       receiver: slot,
+      nativeReceiver: plan.nativeReceiver,
       kind: left.node.kind,
       assignment,
       embed: hostSlot,
@@ -6245,8 +6249,10 @@ export default function createDestructureEmitter({
   // canon, which asks whether an element reads through a getter
   const forInitCarryPaths = new WeakMap();
 
-  function flushForInitCarries() {
-    for (const [residual, extracted] of forInitCarries) {
+  function flushForInitCarries(residuals = forInitCarries.keys()) {
+    for (const residual of residuals) {
+      const extracted = forInitCarries.get(residual);
+      forInitCarries.delete(residual);
       const props = residual.id?.properties;
       if (!props?.length || !extracted.init) continue;
       const carryPath = forInitCarryPaths.get(residual);
@@ -6257,7 +6263,6 @@ export default function createDestructureEmitter({
       residual.init = tail;
       carryPrefixIntoValue(lifted && estreeToBabel(lifted), extracted);
     }
-    forInitCarries.clear();
   }
 
   // the prefix a multi-declarator host lifted (`liftedPrefixSplit`), keyed by the EXTRACTION that opens its

@@ -6,9 +6,10 @@ import { isProxy } from 'node:util/types';
 
 // Snapshot before a snippet can replace a realm constructor with an observable getter.
 const { isArray } = Array;
+const sort = Function.call.bind(Array.prototype.sort);
 const { stringify } = JSON;
 const { isFinite } = Number;
-const { getOwnPropertyDescriptor, getPrototypeOf } = Object;
+const { getOwnPropertyDescriptor, getPrototypeOf, keys } = Object;
 const { keyFor } = Symbol;
 const symbolDescription = Function.call.bind(getOwnPropertyDescriptor(Symbol.prototype, 'description').get);
 
@@ -38,6 +39,26 @@ export function serialize(value) {
     return item;
   });
   return nullRecords ? `null-prototypes[${ nullRecords }]${ json }` : json;
+}
+
+export async function observeModule(load, observeExports = false) {
+  let mod;
+  try {
+    mod = await load();
+  } catch (error) {
+    return runtimeKey({ ok: false, errorName: error?.name ?? 'Error' });
+  }
+  // An unreadable observation is a harness failure, even when every emitter returns it.
+  const key = runtimeKey({ ok: true, r: mod.r, effects: mod.effects });
+  if (!observeExports) return key;
+  const names = keys(mod);
+  let length = 0;
+  for (let i = 0; i < names.length; i++) {
+    const name = names[i];
+    if (name !== 'r' && name !== 'effects') names[length++] = name;
+  }
+  names.length = length;
+  return length ? `${ key }|exports=${ serialize(sort(names)) }` : key;
 }
 
 // a module's observable outcome as a stable string: OK + serialized (r, effects), or ERR + name

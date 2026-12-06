@@ -66,7 +66,6 @@ import {
   invocationNode,
   isAliasProxyRoot,
   isAmbientBinding,
-  isAmbientBindingShape,
   scopedApplyForwarderCheck,
   isChainAssignment,
   isDestructurePattern,
@@ -79,6 +78,7 @@ import {
   receiverSpineChild,
   receiverCarriesLiveOptional,
   isPristineProxyGlobal,
+  isMutatedStaticPair,
   isRestProperty,
   isReassignedBeyondDeclarator,
   isRenderedStoredValue,
@@ -162,12 +162,12 @@ import {
   unwrapParens,
   forOfHeadDeclarationOf,
   forOfHeadIterableElements,
-  forXHeadLoopPath,
   unwrapExpressionChain,
   unwrapExportedDeclaration,
   unwrapRuntimeExpr,
   subtreeContainsNode,
   unwrapTransparentSeq,
+  unwrittenLocalIsUndefined,
   varInitDominatesUsage,
   violationNode,
   writeIsInOppositeBranch,
@@ -1688,7 +1688,16 @@ export function isProxyGlobalIdentifierNode(args) {
 // walks intermediate proxy-global links so deeper chains resolve to the leaf key; peels a
 // zero-arg IIFE-return at each hop so `(()=>globalThis)().Array` resolves like `globalThis.Array`.
 // empty-string key returns null - no real global has empty name; keeps callers' `!== null` sound
-export function globalProxyMemberName({ node, scope, adapter, path, seen, resolveStaticKey = null }) {
+export function globalProxyMemberName({
+  node,
+  scope,
+  adapter,
+  path,
+  seen,
+  resolveStaticKey = null,
+  repeatedReceiver = false,
+  compareCapture = false,
+}) {
   // a link / leaf whose key the STRUCTURAL fold cannot name (a TS enum member spells one) is named
   // by the same claim-safe resolver the key canon uses - without it the chain declined and the
   // claim above an enum-spelled hop was lost while every other spelling of that key kept it
@@ -1721,7 +1730,82 @@ export function globalProxyMemberName({ node, scope, adapter, path, seen, resolv
   // a SLOT-mutated leaf (`globalThis.Map = Shim`) holds the user's replacement - the chain
   // does not name the pristine global, so every READ consumer (pure-ctor swaps, deopts,
   // typing) must fall back to its raw / generic path - save a read the write does not reach
-  return isMutatedGlobalSlot(adapter, leaf, path && { node, path }) ? null : leaf;
+  // A captured alias names a candidate only: the caller compares its actual value with the original constructor.
+  if (!compareCapture && isMutatedGlobalSlot(adapter, leaf, path && { node, path })) {
+    return repeatedReceiver && path && adapter.repeatedGlobalWriter?.(leaf, path, node) ? leaf : null;
+  }
+  return leaf;
+}
+
+// A constructor captured by a local binding or class can outlive a store to the realm slot.
+// The original declaration supplies its name and evaluation site; a default or selection
+// only supplies a candidate and must compare the actual value at runtime.
+export function capturedRealmConstructor(node, { scope, path, adapter, resolveStaticKey }, bare = false) {
+  const source = followConstIdentifierInit({ node, ctx: { scope, path, adapter } }, { definite: true });
+  let conditional = source.node.type === 'LogicalExpression' && source.node.operator !== '&&';
+  const origin = conditional ? unwrapRuntimeExpr(source.node.left) : source.node;
+  let at = pathOfNode(path, source.readNode ?? origin) ?? path;
+  const member = isMemberAccessNode(origin);
+  const root = member ? peelChainRootValue(origin.object) : origin;
+  let name = member ? staticMemberKeyName(origin) : null;
+  let realm;
+  let rootName;
+  if (root.type === 'Identifier') {
+    const binding = adapter.getBinding({ ...source.ctx, name: root.name, read: root });
+    const decl = bindingDeclaratorNode(binding);
+    if (!binding) {
+      if (member || bare || conditional || source.readNode) rootName = root.name;
+    } else if ((!member || isKnownStaticGlobal(name)) && isDestructurePattern(decl?.id) && decl.init) {
+      const declaration = bindingDeclarationPath(binding) ?? at;
+      const resolveAlias = decl.id.type === 'ArrayPattern' ? resolveArrayWrappedProxyGlobalAlias : resolveProxyGlobalDestructureAlias;
+      rootName = resolveAlias({
+        pattern: decl.id,
+        init: decl.init,
+        name: root.name,
+        scope: aliasDeclScope(binding, source.ctx.scope),
+        adapter,
+        path: declaration,
+        compareCapture: true,
+      });
+      if (!member) {
+        at = declaration;
+        conditional = true;
+      }
+    }
+  }
+  if (origin.type === 'Identifier') name = rootName;
+  else if (member) {
+    const realmName = root.type === 'Identifier' ? rootName
+      : globalProxyMemberName({ ...source.ctx, node: root, path: at, resolveStaticKey, compareCapture: true });
+    if (POSSIBLE_GLOBAL_OBJECTS.has(realmName) && isKnownStaticGlobal(name)
+      && isMutatedStaticPair('globalThis', realmName, adapter.mutatedStatics) && adapter.repeatedGlobalWriter?.(realmName, at, root)) {
+      realm = realmName;
+    } else {
+      const known = globalProxyMemberName({ ...source.ctx, node: origin, path: at, resolveStaticKey, compareCapture: true })
+        ?? (isKnownStaticGlobal(name) && isMutatedStaticPair('globalThis', name, adapter.mutatedStatics)
+          ? resolveObjectName({
+            ...source.ctx,
+            objectNode: origin,
+            path: at,
+            usageNode: at,
+            readNode: origin,
+            resolveStaticKey,
+            repeatedReceiver: true,
+          }) : null);
+      if (!known && root.type === 'Identifier' && isKnownStaticGlobal(name)
+        && isMutatedStaticPair('globalThis', name, adapter.mutatedStatics)) {
+        const owner = followConstIdentifierInit({
+          node: root,
+          readNode: root,
+          ctx: { ...source.ctx, path: at, adapter: readKeepingAdapter(adapter) },
+        }, { maybe: true });
+        conditional = flattenBranchingValueNodes([owner.node], { ctx: owner.ctx })
+          .some(arm => isProxyGlobalIdentifierNode({ node: arm, ...owner.ctx }));
+        if (!conditional) name = null;
+      } else name = known;
+    }
+  }
+  return name && (realm || isMutatedStaticPair('globalThis', name, adapter.mutatedStatics)) ? { name, path: at, conditional, realm } : null;
 }
 
 // does a hinted alias still name the pristine realm `hint`? the alias CAPTURES the realm where its declaration
@@ -2249,7 +2333,7 @@ function walkAliasValueNode({ value, name, binding, scope, adapter, seen, path, 
 // `const { foo: { Array } } = globalThis` (foo is non-global) bails. only known-global-
 // shaped leaf keys (capitalised / `POSSIBLE_GLOBAL_OBJECTS`) returned - `const { foo } =
 // globalThis` should not push `'foo'` into downstream global lookups
-function resolveProxyGlobalDestructureAlias({ pattern, init, name, scope, adapter, seen, path }) {
+export function resolveProxyGlobalDestructureAlias({ pattern, init, name, scope, adapter, seen, path, compareCapture = false }) {
   // the pattern's computed keys EVALUATE at the destructure site: a use-site anchor would
   // resolve a key reassigned AFTER the capture to its post-capture value - a wrong-value
   // alias (`let k = "Array"; const { [k]: S } = globalThis; k = "Symbol";` must resolve S
@@ -2258,7 +2342,7 @@ function resolveProxyGlobalDestructureAlias({ pattern, init, name, scope, adapte
   // cannot order against), while the pattern keeps its source positions on both parsers.
   // asked ahead of the receiver, which it does not read: a key naming no global leaves the init
   // unresolved, and a binding a pattern takes off the one before it walks no chain below it here
-  const key = walkProxyDestructurePattern({ pattern, name, scope, adapter, seen, path, usageNode: pattern });
+  const key = walkProxyDestructurePattern({ pattern, name, scope, adapter, seen, path, usageNode: pattern, compareCapture });
   if (!key) return null;
   const receiver = resolveObjectName({ objectNode: init, scope, adapter, seen, path, usageNode: init });
   // a mutated proxy RECEIVER (`window = fake; const { Promise: P } = window`) destructures the
@@ -2272,7 +2356,7 @@ function resolveProxyGlobalDestructureAlias({ pattern, init, name, scope, adapte
 // `const [{ Array: A }] = [globalThis]` (and deeper `[[{ Array: A }]] = [[globalThis]]`) resolve `A`
 // to its property key just like the un-wrapped `{ Array: A } = globalThis`. the slot is the positional
 // read (an inline-array spread expanded); one no static position survives is skipped
-function resolveArrayWrappedProxyGlobalAlias({ pattern, init, name, scope, adapter, seen, path }) {
+function resolveArrayWrappedProxyGlobalAlias({ pattern, init, name, scope, adapter, seen, path, compareCapture = false }) {
   if (pattern?.type !== 'ArrayPattern' || init?.type !== 'ArrayExpression') return null;
   for (let i = 0; i < pattern.elements.length; i++) {
     const raw = pattern.elements[i];
@@ -2280,17 +2364,17 @@ function resolveArrayWrappedProxyGlobalAlias({ pattern, init, name, scope, adapt
     const paired = slot ? resolveCallArgument(init.elements, i, adapter?.isMutatedStaticSlot ?? adapter?.isMutatedStatic) : null;
     if (!paired) continue;
     if (slot.type === 'ObjectPattern') {
-      const alias = resolveProxyGlobalDestructureAlias({ pattern: slot, init: paired, name, scope, adapter, seen, path });
+      const alias = resolveProxyGlobalDestructureAlias({ pattern: slot, init: paired, name, scope, adapter, seen, path, compareCapture });
       if (alias) return alias;
     } else if (slot.type === 'ArrayPattern') {
-      const alias = resolveArrayWrappedProxyGlobalAlias({ pattern: slot, init: paired, name, scope, adapter, seen, path });
+      const alias = resolveArrayWrappedProxyGlobalAlias({ pattern: slot, init: paired, name, scope, adapter, seen, path, compareCapture });
       if (alias) return alias;
     }
   }
   return null;
 }
 
-function walkProxyDestructurePattern({ pattern, name, scope, adapter, seen, path, usageNode = null }) {
+function walkProxyDestructurePattern({ pattern, name, scope, adapter, seen, path, usageNode = null, compareCapture = false }) {
   for (const p of pattern.properties) {
     if (p.type !== 'Property' && p.type !== 'ObjectProperty') continue;
     // propagate `seen` so computed keys backed by chained aliases (`const k = A; const A = k;`
@@ -2300,14 +2384,16 @@ function walkProxyDestructurePattern({ pattern, name, scope, adapter, seen, path
     // a mutated slot (`globalThis.Array = Fake`) leaves the binding holding the replacement,
     // so neither the leaf alias nor a hop descent may resolve it as the pristine global - save a
     // realm key the pattern reads ahead of every write of its slot (`realmCaptureRead`'s rule)
-    if (isMutatedGlobalSlot(adapter, key, POSSIBLE_GLOBAL_OBJECTS.has(key) && path ? { node: p, path } : null)) continue;
-    if (patternBindingName(p.value) === name) return key;
+    const leaf = patternBindingName(p.value) === name;
+    if (!(compareCapture && leaf)
+      && isMutatedGlobalSlot(adapter, key, POSSIBLE_GLOBAL_OBJECTS.has(key) && path ? { node: p, path } : null)) continue;
+    if (leaf) return key;
     // nested ObjectPattern through a proxy-global intermediate key (`window`, `self`, ...)
     // re-enters the same global-object surface at runtime - recurse so `const {window:
     // {Array}} = globalThis` resolves Array as a global just like the flat form
     const nested = p.value?.type === 'AssignmentPattern' ? p.value.left : p.value;
     if (nested?.type === 'ObjectPattern' && POSSIBLE_GLOBAL_OBJECTS.has(key)) {
-      const inner = walkProxyDestructurePattern({ pattern: nested, name, scope, adapter, seen, path, usageNode });
+      const inner = walkProxyDestructurePattern({ pattern: nested, name, scope, adapter, seen, path, usageNode, compareCapture });
       if (inner) return inner;
     }
   }
@@ -3254,6 +3340,7 @@ export function resolveObjectName(ask) {
 // the caller passed one - matches resolveBindingToGlobal's convention
 function objectNameAt({
   objectNode,
+  repeatedReceiver = false,
   scope,
   adapter,
   seen,
@@ -3410,7 +3497,9 @@ function objectNameAt({
   // holds the user's replacement - the member chain no longer names the pristine built-in, so
   // property reads behind it must stay raw instead of resolving to pure statics - save a read before
   // every write of the slot, as its bare twin is (`isMutatedStatic`)
-  return isMutatedGlobalSlot(adapter, propertyName, path && { node: objectNode, path }) ? null : propertyName;
+  if (isMutatedGlobalSlot(adapter, propertyName, path && { node: objectNode, path })
+    && !(repeatedReceiver && adapter.repeatedGlobalWriter?.(propertyName, path, objectNode))) return null;
+  return propertyName;
 }
 
 // the values a reassigned alias's reachable writes install, each with the scope and path its
@@ -4054,7 +4143,9 @@ export function resolveInlineCalleeFunction(hop, {
     if (rhs?.type !== 'ArrowFunctionExpression' && rhs?.type !== 'FunctionExpression') return { done: null };
     // callers asking whether the call's VALUE is defined get no proof from a conditional
     // one: the unassigned path is exactly the value they must keep guarding
-    if (rejectConditional) return { done: null };
+    if (rejectConditional && !bindingWrittenBeforeUsage({ binding, usagePath: lookupPath, usageNode: anchor, adapter })) {
+      return { done: null };
+    }
     conditionallyProvenCallees.add(rhs);
     seen.add(name);
     // the write's RHS resolves in the binding's own declaration scope, like a declarator init
@@ -5491,9 +5582,9 @@ function isNumericLiteralKeyNode(node) {
   return node.type === 'NumericLiteral' || (node.type === 'Literal' && typeof node.value === 'number');
 }
 
-// Keys left after literal/alias following: global injection names an unwritten local undefined;
-// pure keeps its computed step because this key names no supported constructor static. A computed
-// MEMBER key - `E.A` off a TS enum - is named by the TYPE layer's own key-name resolver,
+// An unwritten local is an undefined operand of addition. Pure may fold it once its declaration
+// reaches the read. Global injection keeps the source read. A computed member key such as
+// `E.A` off a TS enum is named by the type layer's own key-name resolver,
 // which already owns that fold (its shadowing gate, its merged-enum-block walk). asked as a
 // callback rather than re-derived here: one name must not have two resolvers, and detection had
 // none of its own, so `[3, 4][E.A](0)` stayed raw while every other spelling of that key claimed.
@@ -5501,16 +5592,22 @@ function isNumericLiteralKeyNode(node) {
 // never answered
 function resolveUnfollowedKey(node, computed, scope, adapter, path, resolveStaticKey, plusOperand) {
   if (!computed) return null;
-  if (node?.type === 'Identifier' && adapter.method === 'usage-global') {
+  if (node?.type === 'Identifier' && (adapter.method === 'usage-global' || plusOperand)) {
     const binding = adapter.getBinding?.({ scope, name: node.name, path, read: node });
     const declaration = bindingDeclaratorNode(binding);
-    if (declaration?.type === 'VariableDeclarator' && declaration.id?.type === 'Identifier'
-      && !declaration.init && !declaration.declare && !binding.constantViolations?.length
-      && !forXHeadLoopPath(bindingDeclarationPath(binding))
-      && !isAmbientBindingShape(declaration, bindingDeclarationPath(binding)?.parentPath?.node)) {
-      return plusOperand ? undefined : 'undefined';
-    }
-    return null;
+    if (declaration?.type !== 'VariableDeclarator' || declaration.id?.type !== 'Identifier'
+      || declaration.init || declaration.declare || binding.constantViolations?.length) return null;
+    const declarationPath = bindingDeclarationPath(binding);
+    if (!unwrittenLocalIsUndefined(declarationPath, binding.scope?.block ?? binding.scope?.path?.node, node)) return null;
+    if (binding.kind !== 'var' && adapter.method === 'usage-pure' && !initializerReachesRead({
+      adapter,
+      binding,
+      declaratorNode: declaration,
+      usagePath: path,
+      usageNode: node,
+      requireInitialized: true,
+    })) return null;
+    return plusOperand ? undefined : 'undefined';
   }
   if (!resolveStaticKey) return null;
   if (node?.type !== 'MemberExpression' && node?.type !== 'OptionalMemberExpression') return null;
@@ -5735,11 +5832,6 @@ export function resolveKey({
         depth: depth + 1,
       });
       if (left !== null && right !== null) return plusOperand ? left + right : String(left + right);
-      // The census also knows scalar enum values. Only a single settled result names the entire key.
-      if (!plusOperand && !bailOnSideEffectKey && adapter.method === 'usage-global' && path) {
-        const names = CENSUS_KEY_NAMES.get(rootProgramOf(path))?.(node, true);
-        if (names?.length === 1) return names[0];
-      }
     }
     // Symbol.X computed access - Symbol.iterator, Symbol['iterator'], Symbol[key] where key = 'iterator'
     // fork `seen` per side so shared-binding probe (e.g. `obj[s[s]]` re-entering `s`) doesn't
@@ -5767,7 +5859,16 @@ export function resolveKey({
       });
       if (name && !name.startsWith('Symbol.')) return plusOperand ? null : `Symbol.${ name }`;
     }
-    return resolveUnfollowedKey(node, computed, scope, adapter, path, resolveStaticKey, plusOperand);
+    const key = resolveUnfollowedKey(node, computed, scope, adapter, path, resolveStaticKey, plusOperand);
+    // Global injection keeps this lookup. The census also knows scalar enum members
+    // and the property names produced by adding their values.
+    if (key === null && !plusOperand && !bailOnSideEffectKey && adapter.method === 'usage-global' && path
+      && (node.type === 'BinaryExpression' && node.operator === '+'
+        || isMemberAccessNode(node) && unwrapRuntimeExpr(node.object)?.type === 'Identifier')) {
+      const names = CENSUS_KEY_NAMES.get(rootProgramOf(path))?.(node, true);
+      if (names?.length === 1) return names[0];
+    }
+    return key;
   }
 }
 

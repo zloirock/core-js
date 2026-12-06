@@ -17,7 +17,7 @@ const { createRequire } = require('node:module');
 const { loadBabelOptions } = await import('./fixture-options.mjs');
 const { normalizeDiagnosticPaths, normalizeFixtureOutput, normalizeMachinePaths } = await import('./fixture-output.mjs');
 
-const { FIXTURE_SHARD, collectFixtures, defaultShardCount, emitShardSummary, runShards, shardSlice } =
+const { FIXTURE_SHARD, defaultShardCount, emitShardSummary, runnerFixtures, runShards } =
   await import('./fixture-shards.mjs');
 
 const { BABEL_REQUIRE_FROM, BABEL_SKIP, BABEL_VARIANT, OVERWRITE } = process.env;
@@ -287,11 +287,11 @@ async function runFixture(directory) {
 // a shard child receives the subtree filter via env (the zx CLI keeps the script name in
 // argv._, so a positional arg would land off-by-one against the zxi-invoked parent)
 const subtree = FIXTURE_SHARD ? process.env.FIXTURE_SUBTREE : args[0];
-const fixtures = await collectFixtures(subtree ? `${ fixturesDir }/${ subtree }` : fixturesDir);
+const fixtures = await runnerFixtures(subtree ? `${ fixturesDir }/${ subtree }` : fixturesDir);
 
 // a child reports through the marker only; the parent aggregates and decides the exit
 if (FIXTURE_SHARD) {
-  for (const directory of shardSlice(fixtures)) await runFixture(directory);
+  for (const directory of fixtures) await runFixture(directory);
   emitShardSummary({ passed, failed, skipped, created, rewritten, regenerated });
 } else {
   const shards = defaultShardCount(fixtures.length);
@@ -300,6 +300,7 @@ if (FIXTURE_SHARD) {
     ({ passed = 0, failed = 0, skipped = 0, created = 0, rewritten = 0, regenerated = 0 } = await runShards({
       script: fileURLToPath(import.meta.url),
       shards,
+      fixtures,
       extraEnv: subtree ? { FIXTURE_SUBTREE: subtree } : {},
     }));
   } else {

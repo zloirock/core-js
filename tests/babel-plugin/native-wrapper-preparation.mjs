@@ -226,7 +226,7 @@ for (const leg of ['babel', 'babel/reparsed', 'unplugin', 'pre+post']) {
     const plugin = createUnplugin(pluginOptions);
     const printed = plugin.transform(optedOutSource, '/input.mjs', leg === 'pre+post' ? 'pre' : 'single')?.code ?? optedOutSource;
     code = (await transformAsync(printed, { ...options, plugins })).code;
-    if (leg === 'pre+post') code = plugin.transform(code, '/input.cjs', 'post')?.code ?? code;
+    if (leg === 'pre+post') code = plugin.transform(code, '/input.mjs', 'post')?.code ?? code;
   }
   let result;
   const context = createContext({ require: requireBabel, publish(...values) { result = JSON.stringify(values); } });

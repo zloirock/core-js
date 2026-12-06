@@ -34,6 +34,7 @@ import {
   memberKeyName,
   mayExportHoistedFunction,
   memberKeyNamesReducer,
+  nodePositionKey,
   nodeSpan,
   observableSequenceElements,
   plainSynthKeyName,
@@ -352,15 +353,55 @@ export default class ImportInjectorState {
 
   // The program-scoped flag starts unset even when a cyclic importer calls a
   // hoisted export. Set it after a successful source store, without reading the static.
-  staticWriteFlag(owner, key, sites) {
+  staticWriteFlag(owner, key, sites, injectImport) {
     const flags = this.#staticWriteFlags ??= new Map();
     const pair = `${ owner }.${ key }`;
-    if (!flags.has(pair)) flags.set(pair, { name: this.uniqueName(staticWriteFlagPrefix(owner, key)), owner, key, sites });
+    if (!flags.has(pair)) {
+      const name = this.uniqueName(staticWriteFlagPrefix(owner, key));
+      const compared = owner === 'globalThis' && sites.some(site => site.receiver) ? injectImport('global-this', 'globalThis') : owner;
+      flags.set(pair, { name, owner: compared, key, sites });
+    }
     return flags.get(pair).name;
+  }
+
+  #markStoreExpressions(program, expressions, statements, names, convert) {
+    let result;
+    const liveStatements = [];
+    walkAstNodes({
+      root: program,
+      visit: (node, parent, key, listKey) => {
+        // A parent rewrite can keep several clones of the same source store.
+        if (node.type === 'ExpressionStatement') {
+          const site = statements.get(nodePositionKey(node) ?? node);
+          if (site) liveStatements.push({ ...site, statement: node });
+        }
+        if (!node.operator) return;
+        const site = expressions.get(nodePositionKey(node) ?? node);
+        if (!site || site.expression.type !== node.type || site.expression.operator !== node.operator) return;
+        const { name } = site;
+        const mark = convert(assignmentExpression('=', identifier(name), literalNode(true)));
+        const container = listKey ? parent[listKey] : parent;
+        // A failed delete returns false. Other stores return their original value, including
+        // a postfix update's old value. No user code runs between saving it and reading it back.
+        if (node.operator === 'delete') container[key] = logicalExpression('&&', node, mark);
+        else if (parent.type === 'SequenceExpression' && container.at(-1) !== node
+          || parent.type === 'ForStatement' && (key === 'update' || key === 'init')) {
+          container[key] = sequenceExpression([node, mark]);
+        } else {
+          if (!result) {
+            result = identifier(this.uniqueName('_staticValue'));
+            names.push(variableDeclarator(cloneNode(result)));
+          }
+          container[key] = sequenceExpression([assignmentExpression('=', cloneNode(result), node), mark, cloneNode(result)]);
+        }
+      },
+    });
+    this.#markStoreStatements(liveStatements, convert);
   }
 
   #flushStaticWriteFlags(program, convert) {
     const statements = new Map();
+    const expressions = new Map();
     const names = [];
     for (const flag of this.#staticWriteFlags.values()) {
       const { name, owner, sites } = flag;
@@ -368,11 +409,22 @@ export default class ImportInjectorState {
       flag.sites = null;
       names.push(variableDeclarator(identifier(name)));
       for (const site of sites) {
-        if (!statements.has(site.statement)) statements.set(site.statement, { ...site, marks: [] });
-        statements.get(site.statement).marks.push({ name, owner, receiver: site.receiver, key: flag.key, keyBinding: site.keyBinding });
+        if (site.expression) {
+          expressions.set(nodePositionKey(site.expression) ?? site.expression, { expression: site.expression, name });
+          continue;
+        }
+        const at = nodePositionKey(site.statement) ?? site.statement;
+        if (!statements.has(at)) statements.set(at, { ...site, marks: [] });
+        statements.get(at).marks.push({ name, owner, receiver: site.receiver, key: flag.key, keyBinding: site.keyBinding });
       }
     }
-    if (names.length) program.body.splice(importHeaderEnd(program.body), 0, convert(variableDeclaration('var', names)));
+    if (names.length) {
+      this.#markStoreExpressions(program, expressions, statements, names, convert);
+      program.body.splice(importHeaderEnd(program.body), 0, convert(variableDeclaration('var', names)));
+    }
+  }
+
+  #markStoreStatements(statements, convert) {
     for (const { statement, mutator, marks, completion } of statements.values()) {
       const outer = unwrapRuntimeExpr(statement.expression);
       const guarded = outer.type === 'LogicalExpression';

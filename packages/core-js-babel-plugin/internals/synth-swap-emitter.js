@@ -446,12 +446,13 @@ export default function createSynthSwapEmitter({
   }
 
   // Native source clones retain directive anchors; the provider selects all literal values.
-  function buildSynthLiteral({ receiver, entries, memoParam = null, aliasCtx = null, guardedReceiverPlan = null }) {
+  function buildSynthLiteral({ receiver, entries, memoParam = null, aliasCtx = null, guardedReceiverPlan = null, repeatedStatics = null }) {
     const literal = renderSynthLiteral(
       entries,
       {
         receiver,
         memo: memoParam,
+        repeatedStatics,
         aliasCtx,
         guardedReceiverPlan,
         resolvePure,
@@ -519,9 +520,10 @@ export default function createSynthSwapEmitter({
           guard: pending.synthGuard,
           aliasCtx,
           ...renderCtx,
-          renderLiteral: ({ receiver, memo }) => buildSynthLiteral({
+          renderLiteral: ({ receiver, memo, repeatedStatics }) => buildSynthLiteral({
             receiver,
             entries,
+            repeatedStatics,
             memoParam: memo,
             aliasCtx,
             guardedReceiverPlan: pending.guardedReceiverPlan,

@@ -113,10 +113,11 @@ try {
         }
         continue;
       }
+      const single = createUnplugin(pluginOptions).transform(source, filename)?.code ?? source;
       const plugin = createUnplugin(pluginOptions);
       const pre = plugin.transform(source, filename, 'pre')?.code ?? source;
       const post = plugin.transform(pre, filename, 'post')?.code ?? pre;
-      outputs.push([`unplugin/${ method }`, pre], [`pre+post/${ method }`, post]);
+      outputs.push([`unplugin/${ method }`, single], [`pre+post/${ method }`, post]);
     }
     for (const [host, output] of outputs) {
       if (dialect !== 'flow' && repeatsDefaultPass(host)) continue;

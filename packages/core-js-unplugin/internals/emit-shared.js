@@ -6,13 +6,24 @@ import { brand } from '@core-js/polyfill-provider/helpers/error-tag';
 
 export { receiverContainsOptional as receiverCarriesOptional } from '@core-js/polyfill-provider/helpers/ast-patterns';
 
+// A rewritten call can own both its empty argument list and the gap before the next member.
+export function carryTrailingComments(node, span) {
+  if (span) node.trailingCommentSpans = [...node.trailingCommentSpans ?? [], span];
+}
+
 // a rebuilt spelling STANDS where its source stood: hand the printer that span through a
 // side channel, so the sourcemap keeps the region a text splice would have kept. `start` /
 // `end` themselves stay absent on minted nodes - `spellsSameSource` tells a clone from a
 // mint by exactly that absence
 export function stampReplacementSpan(next, source) {
-  if (Number.isInteger(source?.start) && next && typeof next === 'object' && !Number.isInteger(next.start)) {
-    next.replacedSpan ??= { start: source.start, end: source.end };
+  if (next && typeof next === 'object' && !Number.isInteger(next.start)) {
+    if (Number.isInteger(source?.start)) next.replacedSpan ??= { start: source.start, end: source.end };
+    // The computed key still owns its comments until a later rewrite consumes the member.
+    if (next.type === 'MemberExpression' && source?.sourceMemberComments) next.sourceMemberComments = source.sourceMemberComments;
+    // A receiver rebuilt by an earlier optional hop can still own the next member's comments.
+    if (source?.trailingCommentSpans && next !== source) {
+      next.trailingCommentSpans = [...source.trailingCommentSpans, ...next.trailingCommentSpans ?? []];
+    }
   }
   return next;
 }

@@ -16,13 +16,13 @@ import { EMITTER, WANT_BABEL, WANT_UNPLUGIN, armingEval, importSet, setEqual, tr
 
 // one stripped-realm evaluation, memoized by (snippet, type) in the shared cache: the worker spawn
 // is what this leg costs, and it only has to happen when the code that would run in it changed
-function runOutput({ type, code, ts, sourceType }) {
-  return cached({ type, code, evaluate: async () => runInWorker(await writeModule(code, ts, sourceType), { sourceType }) });
+function runOutput({ type, code, ts, sourceType, missing }) {
+  return cached({ type, code, evaluate: async () => runInWorker(await writeModule(code, ts, sourceType), { sourceType, missing, observeExports: true }) });
 }
 
 // Even a source that needs no polyfill can have its body rewritten (for example, a split
 // assignment). Keep empirical arming as its own coverage count while checking that output.
-export async function checkGlobalOutputs({ code, ts, sourceType, native, rawStripped, babelOut, unpluginOut }) {
+export async function checkGlobalOutputs({ code, ts, sourceType, native, rawStripped, babelOut, unpluginOut, missing }) {
   const skip = native.startsWith('ERR|') ? 'native-throw' : rawStripped === native ? 'not-armed' : null;
   if (EMITTER === 'both' && babelOut !== unpluginOut) {
     const babelImports = importSet(babelOut);
@@ -35,7 +35,7 @@ export async function checkGlobalOutputs({ code, ts, sourceType, native, rawStri
   if (rawStripped.startsWith('WORKER-CRASH|')) return { skip: 'harness-crash', failed: true, detail: rawStripped };
   function key(type, output) {
     if (output === undefined) return null;
-    return output === code ? rawStripped : runOutput({ type, code: output, ts, sourceType });
+    return output === code ? rawStripped : runOutput({ type, code: output, ts, sourceType, missing });
   }
   const babel = key('global-babel', babelOut);
   const [babelKey, unpluginKey] = await Promise.all([
@@ -46,10 +46,10 @@ export async function checkGlobalOutputs({ code, ts, sourceType, native, rawStri
   return { skip, failed, detail: failed ? `stripped-realm native=${ native } babel=${ babelKey } unplugin=${ unpluginKey }` : '' };
 }
 
-export async function checkGlobalSnippet({ code, ts = false, native, options, strippedNative = null, sourceType = 'module' }) {
+export async function checkGlobalSnippet({ code, ts = false, native, options, strippedNative = null, sourceType = 'module', missing }) {
   const [{ babelOut, unpluginOut, babelError, unpluginError }, rawStripped] = await Promise.all([
     transformBoth({ src: code, options, ts, sourceType }),
-    native.startsWith('ERR|') ? null : strippedNative ?? armingEval(code, ts, sourceType),
+    native.startsWith('ERR|') ? null : strippedNative ?? armingEval(code, ts, sourceType, missing),
   ]);
   if (babelError || unpluginError) {
     const details = [];
@@ -57,5 +57,5 @@ export async function checkGlobalSnippet({ code, ts = false, native, options, st
     if (unpluginError) details.push(`unplugin threw: ${ unpluginError }`);
     return { skip: 'transform-crash', failed: true, detail: details.join('; ') };
   }
-  return checkGlobalOutputs({ code, ts, sourceType, native, rawStripped, babelOut, unpluginOut });
+  return checkGlobalOutputs({ code, ts, sourceType, native, rawStripped, babelOut, unpluginOut, missing });
 }

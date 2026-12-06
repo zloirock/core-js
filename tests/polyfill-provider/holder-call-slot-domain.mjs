@@ -51,16 +51,18 @@ const TYPED_ARRAYS = [
 // object built from entries or groups). a callback that sees values only through the call's own work
 // - a `JSON.stringify` replacer, a map function, a `groupBy` callback - is an accepted boundary, so
 // those slots stay put
+// Reflect.get can run a target trap, coerce a key with user code, and pass the receiver to a getter.
 const HANDS_ON = [
   new Set([
     'Object.fromEntries',
     'Object.getOwnPropertyDescriptor',
     'Object.getOwnPropertyDescriptors',
     'Object.groupBy',
+    'Reflect.get',
     'Reflect.getOwnPropertyDescriptor',
   ]),
-  new Set(['Object.setPrototypeOf', 'Promise.try', 'Reflect.setPrototypeOf']),
-  new Set(['Array.from', 'Array.fromAsync', 'Promise.try', 'Reflect.set', ...TYPED_ARRAYS.map(name => `${ name }.from`)]),
+  new Set(['Object.setPrototypeOf', 'Promise.try', 'Reflect.get', 'Reflect.setPrototypeOf']),
+  new Set(['Array.from', 'Array.fromAsync', 'Promise.try', 'Reflect.get', 'Reflect.set', ...TYPED_ARRAYS.map(name => `${ name }.from`)]),
 ];
 // the `setPrototypeOf` pair also INSTALLS a prototype on its first argument, and the holder then owns
 // inherited bodies nobody read. the shapes below hand them a dispatching second argument, so every

@@ -545,12 +545,13 @@ Object.defineProperty(realm, "window", { configurable: true, get() { effects.pus
       for (const { C: { of } } of [(() => ({ C: Array }))(), built()]) r.push(typeof of);`;
     const options = { configFile: false, babelrc: false, filename: 'input.mjs', plugins: [[babelPlugin, OPTIONS]] };
     const first = (await transformAsync(source, options)).code;
+    const single = createUnplugin(OPTIONS).transform(source, 'input.mjs')?.code ?? source;
     const plugin = createUnplugin(OPTIONS);
     const pre = plugin.transform(source, 'input.mjs', 'pre')?.code ?? source;
     for (const [name, output] of [
       ['babel', first],
       ['babel twice', (await transformAsync(first, options)).code],
-      ['unplugin', pre],
+      ['unplugin', single],
       ['unplugin pre+post', plugin.transform(pre, 'input.mjs', 'post')?.code ?? pre],
     ]) {
       if (repeatsDefaultPass(name)) continue;

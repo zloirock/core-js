@@ -87,6 +87,8 @@ import {
 import {
   receiverCarriesOptional,
   replaceNodeInTree,
+  carryTrailingComments,
+  stampReplacementSpan,
 } from './emit-shared.js';
 import {
   guardProbeUndefinable,
@@ -1433,6 +1435,10 @@ export default function createProxySpineChannel(ctx) {
         cloneHost: cloneNode,
       });
       markRewrite();
+      if (replacement.type === 'Identifier') {
+        carryTrailingComments(replacement, node.consumedCallComments);
+        stampReplacementSpan(replacement, consumed);
+      }
       target.replaceWith(replacement);
       markSubtreeSkipped(skippedNodes, consumed, product.live ? new Set(product.live) : undefined);
       skippedNodes.add(replacement);

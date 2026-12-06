@@ -184,10 +184,11 @@ catch (error) { r = error.name; }`;
         filename: 'input.mjs',
         plugins: [[babelPlugin, options]],
       });
+      const single = createUnplugin(options).transform(source, 'input.mjs')?.code ?? source;
       const plugin = createUnplugin(options);
       const unplugin = plugin.transform(source, 'input.mjs', 'pre')?.code ?? source;
       const post = plugin.transform(unplugin, 'input.mjs', 'post')?.code ?? unplugin;
-      const outputs = [['native', source], ['babel', babel], ['unplugin', unplugin], ['pre+post', post]];
+      const outputs = [['native', source], ['babel', babel], ['unplugin', single], ['pre+post', post]];
       for (const [host, output] of outputs.slice(1)) {
         const { code } = await transformAsync(output, {
           configFile: false,
@@ -224,6 +225,7 @@ try {
     scenarioSource(source);
     const config = { configFile: false, babelrc: false, filename: 'input.mjs', plugins: [[babelPlugin, OPTIONS]] };
     const { code: babel } = await transformAsync(source, config);
+    const single = createUnplugin(OPTIONS).transform(source, 'input.mjs')?.code ?? source;
     const plugin = createUnplugin(OPTIONS);
     const pre = plugin.transform(source, 'input.mjs', 'pre')?.code ?? source;
     const post = plugin.transform(pre, 'input.mjs', 'post')?.code ?? pre;
@@ -243,7 +245,7 @@ ${ state === 'absent' ? 'delete realm.self;' : `Object.defineProperty(realm, "se
   effects.push("self"); ${ state === 'throw-self' ? 'throw new URIError();' : `return ${ ['null', 'undefined'].includes(state) ? state : 'foreign' };` }
 } });` }
 Object.defineProperty(realm, "other", { configurable: true, get() { effects.push("other"); return 4; } });`;
-      for (const [host, output] of [['native', source], ['babel', babel], ['unplugin', pre], ['pre+post', post]]) {
+      for (const [host, output] of [['native', source], ['babel', babel], ['unplugin', single], ['pre+post', post]]) {
         if (repeatsDefaultPass(host)) continue;
         const prepared = output.replace('export const effects = [];', `export const effects = [];\n${ setup }`);
         check(`realm-key/${ state }/${ host }/setup`, prepared.includes(setup), true);
@@ -283,10 +285,11 @@ restore();`;
       filename: 'input.mjs',
       plugins: [[babelPlugin, options]],
     });
+    const single = createUnplugin(options).transform(source, 'input.mjs')?.code ?? source;
     const plugin = createUnplugin(options);
     const unplugin = plugin.transform(source, 'input.mjs', 'pre')?.code ?? source;
     const post = plugin.transform(unplugin, 'input.mjs', 'post')?.code ?? unplugin;
-    const outputs = [['native', source], ['babel', babel], ['unplugin', unplugin], ['pre+post', post]];
+    const outputs = [['native', source], ['babel', babel], ['unplugin', single], ['pre+post', post]];
     for (const [host, output] of outputs.slice(1)) {
       check(`live-pattern/${ shape }/${ host }/from import`, output.includes('/array/from'), true);
       if (shape === 'split-default') check(`live-pattern/${ shape }/${ host }/live default import`, output.includes('/array/of'), true);

@@ -3,6 +3,7 @@
 // downstream identifier visits don't double-process subsumed receiver chains
 import {
   asProxyGlobalName,
+  bindingDeclaratorNode,
   bindingPolyfillHint,
   trustedIdentifierAliasWrite,
   callArgumentMayBeObserved,
@@ -60,6 +61,8 @@ import {
   provablyPrecedes,
   staticMemberKeyName,
   stepOverChainWrappers,
+  testsOriginalStatic,
+  testsStaticWriteFlag,
   unwrapRuntimeExpr,
   isTransparentWrapper,
   patternEdgeSide,
@@ -86,6 +89,7 @@ import {
   flattenFallbackBranches,
   forOfHeadLeftAlwaysYields,
   guardableSelectionArms,
+  repeatedSelectionOwners,
   importedStaticReadMeta,
   navigatedChainKeys,
   navigatedSelectionArms,
@@ -148,6 +152,7 @@ import {
   requireBoundProxyGlobalName,
   resolveKey,
   globalProxyMemberName,
+  capturedRealmConstructor,
   guardedNavPassthroughPlan,
   resolveObjectName,
   storedUserAssignmentOf,
@@ -239,7 +244,7 @@ function insideEmittedCtorGuardBranch(path, adapter, receiver, candidate = 'glob
 function tryBuildPrototypeMeta({ obj, key, scope, adapter, path }) {
   if (obj.type !== 'MemberExpression' && obj.type !== 'OptionalMemberExpression') return null;
   if (resolveKey({ node: obj.property, computed: obj.computed, scope, adapter, path }) !== 'prototype') return null;
-  const protoName = resolveObjectName({ objectNode: obj.object, scope, adapter, path });
+  const protoName = resolveObjectName({ objectNode: obj.object, scope, adapter, path, repeatedReceiver: true });
   return protoName ? { kind: 'property', object: protoName, key, placement: 'prototype' } : null;
 }
 
@@ -1609,9 +1614,20 @@ export function buildMemberMeta({ node, scope, adapter, path, resolveStaticKey =
       adapter,
       path,
       readNode: classifyTarget,
+      repeatedReceiver: adapter.method === 'usage-pure' && hasStaticDefinitionKey(key),
       resolveStaticKey,
       proxySegments,
-    });
+    }) ?? (adapter.method === 'usage-pure' && isMemberAccessNode(classifyTarget)
+      ? globalProxyMemberName({ node: classifyTarget, scope, adapter, path, resolveStaticKey, repeatedReceiver: true }) : null);
+    // A constant alias can capture the original constructor or its replacement on a later call.
+    // The static fallback keeps the actual alias as its receiver and compares its identity.
+    let repeatedAlias = adapter.originalRealmCapture?.(classifyTarget);
+    if (!repeatedAlias && primary !== classifyTarget.name
+      && (classifyTarget.type === 'Identifier' || classifyTarget.type === 'LogicalExpression')
+      && adapter.method === 'usage-pure' && hasStaticDefinitionKey(key) && adapter.mutatedStatics?.size
+      && (!primary || isMutatedStaticPair('globalThis', primary, adapter.mutatedStatics))) {
+      repeatedAlias = capturedRealmConstructor(classifyTarget, { scope, path, adapter, resolveStaticKey });
+    }
     let objectName = containerReceiverWithPrimary(primary, {
       node: classifyTarget,
       scope,
@@ -1620,7 +1636,7 @@ export function buildMemberMeta({ node, scope, adapter, path, resolveStaticKey =
       unionSink: containerUnion,
       conditionalSink: conditionalCalls,
       selectionSink: selectionArms,
-    }, proxySegments);
+    }, proxySegments) ?? repeatedAlias?.name ?? null;
     // Lowering spells an optional value as a conditional. A plain realm read above
     // it still names the defined arm, but owes the nullable source's throw probe.
     if (!objectName && classifyTarget.type === 'ConditionalExpression' && isPristineProxyGlobal(adapter, key)
@@ -1659,6 +1675,7 @@ export function buildMemberMeta({ node, scope, adapter, path, resolveStaticKey =
     // `Array` constructor; `Array.name` resolves via the function variant). same gate the
     // destructure path already applies to `const { concat } = Array`
     meta = { kind: 'property', object: objectName, key, placement, receiverHint: staticReceiverHint(placement, objectName) };
+    if (repeatedAlias && repeatedAlias.name === objectName) meta.capturedStaticAlias = repeatedAlias;
     // ... and a container read the pure proof declines only because the var holding the container may
     // not be initialized by then (`if (c) { var box = { A: Array } } box.A.from`) - a plain chain, whose read throws on
     // that path, so what it names where it completes is the identity guard's candidate - the guard keeps
@@ -1682,12 +1699,18 @@ export function buildMemberMeta({ node, scope, adapter, path, resolveStaticKey =
           && !isMutatedGlobalSlot(adapter, name) && !adapter.isMutatedStatic?.(name, key))
       // ... and so do the arms of a selection of containers a member chain reads its slot through (`c ? { C:
       // Map } : { C: Object }`), on the terms of a selection read directly; a bare alias has its own guard
-      : selectionArms.length && isMemberAccessNode(unwrapRuntimeExpr(classifyTarget))
+      : selectionArms.length && (isMemberAccessNode(unwrapRuntimeExpr(classifyTarget))
+        || classifyTarget.type === 'Identifier' && adapter.mutatedStatics?.size)
         ? guardableSelectionArms(selectionArms, adapter)
       : getFallbackBranchSlots(peelFallbackReceiver(classifyTarget, adapter.isMutatedStaticSlot ?? adapter.isMutatedStatic))
-        ? guardableSelectionArms(flattenFallbackBranches({ node: classifyTarget, key, scope, adapter, path })
-          .map(branch => branch.object), adapter)
+        ? guardableSelectionArms([...new Set([
+          ...adapter.mutatedStatics?.size ? selectionArms.filter(name => !adapter.isMutatedStatic?.(name, key)) : [],
+          ...flattenFallbackBranches({ node: classifyTarget, key, scope, adapter, path }).map(branch => branch.object),
+        ])], adapter)
         : [];
+    if (!objectName && !guardedConstructors.length) {
+      guardedConstructors.push(...repeatedSelectionOwners([...containerUnion, ...selectionArms], key, path, adapter));
+    }
     // ... none for a member the source WRITES through (`box.C.groupBy ||= f`, `++`, `delete`): the write needs
     // the member as its target, and a guard would split it into a read
     const host = path && peelTransparentExprAncestorPath(path);
@@ -1701,6 +1724,19 @@ export function buildMemberMeta({ node, scope, adapter, path, resolveStaticKey =
     // The container walk already collects getter returns as guarded candidates. Keep the
     // actual read: a getter, spread or later write can supply a different realm at runtime.
     const guardedRealms = containerUnion.filter(name => POSSIBLE_GLOBAL_OBJECTS.has(name));
+    let heldRealm;
+    if (classifyTarget.type === 'Identifier'
+      && (!guardedRealms.length && selectionArms.length || adapter.mutatedStatics?.size && isKnownGlobalName(key))) {
+      const binding = adapter.getBinding({ name: classifyTarget.name, scope, path });
+      heldRealm = adapter.originalRealmBinding?.(binding);
+      if (heldRealm && !guardedRealms.length) guardedRealms.push('globalThis');
+      const init = unwrapRuntimeExpr(bindingDeclaratorNode(binding)?.init);
+      const name = init?.alternate?.name;
+      if (POSSIBLE_GLOBAL_OBJECTS.has(name)
+        && (testsStaticWriteFlag(init.test, 'globalThis', name) || testsOriginalStatic(init.test, name))) {
+        guardedRealms.push(...selectionArms.filter(arm => POSSIBLE_GLOBAL_OBJECTS.has(arm)));
+      }
+    }
     // A branch can name the realm without proving the whole selection is one. Capture the
     // selection unchanged and compare with ONE backed realm; an unbacked window comparator
     // would introduce a ReferenceError even when another arm supplied a valid receiver.
@@ -1715,7 +1751,8 @@ export function buildMemberMeta({ node, scope, adapter, path, resolveStaticKey =
           && resolvePure({ kind: 'global', name: branch.object }, null));
       if (realm) guardedRealms.push(realm.object);
     }
-    if (!objectName && guardedRealms.length && !keyEffects.length && !isMutatedGlobalSlot(adapter, key, slotRead)) {
+    if (!objectName && guardedRealms.length && !keyEffects.length
+      && (!isMutatedGlobalSlot(adapter, key, slotRead) || heldRealm && adapter.repeatedGlobalWriter?.(key, path))) {
       Object.assign(meta, {
         guardedAliasHint: guardedRealms[0],
         guardedAliasHints: guardedRealms,
@@ -1988,12 +2025,13 @@ export function planGuardedStaticNarrow({ memberNode, parent, meta, path, resolv
     const lookup = { kind: 'property', object: name, key: meta.key, placement: 'static', ...readsStatic ? { readsStatic } : {} };
     let pure = resolvePure(lookup, path);
     const fallback = {};
-    const missing = !pure && path && definition.kind === 'static'
+    const realmWriter = definition.kind === 'global' && path && adapter?.repeatedGlobalWriter?.(meta.key, path);
+    const missing = realmWriter || !pure && path && definition.kind === 'static'
       && isMutatedStaticPair(name, meta.key, adapter?.mutatedStatics)
       && adapter.staticInstallMayBeMissing?.(name, meta.key, path, receiver, true, fallback);
     if (missing) pure = resolvePure({ ...lookup, inheritedFallbackOwner: receiver }, path);
     if (pure?.kind === 'static' || (pure?.kind === 'global' && POSSIBLE_GLOBAL_OBJECTS.has(name))) {
-      candidates.push({ ctorName, staticPure: pure, missing: missing && (fallback.selectedWriter || true) });
+      candidates.push({ ctorName, staticPure: pure, missing: realmWriter || missing && (fallback.selectedWriter || true) });
     }
   }
   if (!candidates.length) return meta.guardOnly ? { bail: true } : null;
@@ -2370,26 +2408,35 @@ export function handleMemberExpressionNode({
   }
   // ... and the reads the mutation does NOT speak for are the detect the write itself computes from and a read
   // that runs before every write of the pair (`isDeoptedStaticRead`)
-  if (meta?.object && meta.placement === 'static' && isDeoptedStaticRead({ meta, adapter, path })) {
+  if (meta?.object && meta.placement === 'static' && (meta.capturedStaticAlias?.realm || isDeoptedStaticRead({ meta, adapter, path }))) {
     markMutatedNavHops();
     const receiver = unwrapRuntimeExpr(node.object);
     const fallback = {};
-    if (!meta.fromFallback && adapter.staticInstallMayBeMissing?.(meta.object, meta.key, path, receiver, false, fallback)
+    if (!meta.fromFallback
+      && adapter.staticInstallMayBeMissing?.(meta.object, meta.key, path, receiver, false, fallback, meta.capturedStaticAlias)
       && (!spineHasOptionalHop(receiver) || resolvePure
         && !navValueCanShortCircuit(receiver, spec => resolvePure(spec, path), { scope, adapter, path }))) {
       // Splitting a continued ?. at its guard replaces the source receiver with a
       // temporary. Resolve that hop here, while it still names a polyfillable realm.
       let hop = receiver;
       while (isMemberAccessNode(hop) && !hop.optional) hop = unwrapRuntimeExpr(hop.object);
-      const name = hop?.optional && globalProxyMemberName({ node: hop, scope, adapter, path, resolveStaticKey });
-      const realmHop = POSSIBLE_GLOBAL_OBJECTS.has(name) && resolvePure?.({ kind: 'global', name }, path);
+      const name = hop?.optional && globalProxyMemberName({ node: hop, scope, adapter, path, resolveStaticKey, repeatedReceiver: true });
+      const writer = name && adapter.repeatedGlobalWriter?.(name, path, hop);
+      const pure = (writer || POSSIBLE_GLOBAL_OBJECTS.has(name)) && resolvePure?.({ kind: 'global', name }, path);
+      const realmHop = pure && { ...pure, name, writer };
       return {
         ...meta,
         inheritedFallbackOwner: receiver,
         ...fallback,
+        guardRealmReceiver: Boolean(fallback.selectedWriter && POSSIBLE_GLOBAL_OBJECTS.has(meta.object)
+          && !resolveBuiltIn({ kind: 'global', name: meta.object })),
         realmHop,
         inheritedKeyEffect: node.computed && callArgumentMayBeObserved(node.property),
       };
+    }
+    if (resolveBuiltIn(meta)?.kind === 'instance' && adapter.repeatedGlobalWriter?.(meta.object, path)
+      && resolvePure?.({ ...meta, inheritedFallbackOwner: receiver }, path)?.kind === 'instance') {
+      return { kind: 'property', object: null, key: meta.key, placement: null };
     }
     return null;
   }
@@ -2402,8 +2449,12 @@ export function handleMemberExpressionNode({
   // reads the replacement does not speak for are the static gate's too, asked with the read
   const slotRead = path && { node: path.node, path };
   if (meta?.object && meta.placement === 'prototype' && isMutatedGlobalSlot(adapter, meta.object, slotRead)) {
-    markMutatedNavHops();
-    return null;
+    const writer = adapter.repeatedGlobalWriter?.(meta.object, path);
+    if (!writer?.flag || resolvePure?.(meta, path)?.kind !== 'instance') {
+      markMutatedNavHops();
+      return null;
+    }
+    meta.prototypeWriter = writer;
   }
   // a receiver binding whose ctor-alias hint could not drive a STATIC narrow (a REFUSED
   // registration, or a use textually before its trusted write): the member read of a known
@@ -2457,7 +2508,9 @@ export function handleMemberExpressionNode({
       let writeObjects = (guardIdent?.type === 'Identifier'
         ? aliasWriteCtorNames({ name: guardIdent.name, scope, adapter, path, binding: guardedBinding, read: guardIdent }) : [])
         .filter(name => !hopBase || POSSIBLE_GLOBAL_OBJECTS.has(name));
-      for (const name of iteratedObjects) if (!writeObjects.includes(name)) writeObjects.push(name);
+      for (const name of [...meta?.guardedWriteObjects ?? [], ...iteratedObjects]) {
+        if (!writeObjects.includes(name)) writeObjects.push(name);
+      }
       const parameterOwners = guardedBinding?.kind === 'param' && !hopBase && adapter.method === 'usage-pure'
         ? parameterStaticSources(guardedBinding, path)?.guarded : null;
       if (parameterOwners) for (const name of parameterOwners) {
@@ -2837,6 +2890,15 @@ function inOperandReceiver({ node, scope, adapter, path }) {
   return { rightObject, objectName: conditionalCalls.length && adapter.method === 'usage-pure' ? null : objectName, containerUnion };
 }
 
+// Before the first observed store a missing global is supplied by its pure entry.
+function repeatedGlobalPresence(object, key, placement, node, adapter, path, resolvePure) {
+  if (!path || !POSSIBLE_GLOBAL_OBJECTS.has(object) || !resolvePure?.({ kind: 'global', name: key }, path)) return null;
+  const parent = path.parentPath?.node;
+  if (parent?.operator === '||' && parent.left === node && testsStaticWriteFlag(parent.right, 'globalThis', key)) return null;
+  const writer = adapter.repeatedGlobalWriter?.(key, path);
+  return writer?.flag ? { kind: 'in', key, object, placement, presenceFlag: writer.flag } : null;
+}
+
 // seeds `handledObjects` only for polyfillable Symbol.X. `isEntryAvailable`, when
 // provided by the caller (plugin's `isEntryNeeded`), gates seeding on the actual entries
 // map - non-existent entries (`Symbol.foo` -> synthetic `symbol/foo`) leave the `Symbol`
@@ -2856,8 +2918,7 @@ export function handleBinaryIn({
   resolveStaticKey = null,
   resolvePure = null,
 }) {
-  if (node.operator !== 'in') return null;
-  if (adapter.isOptedOut?.(node.left, true) || adapter.isOptedOut?.(node.right, true)) return null;
+  if (node.operator !== 'in' || adapter.isOptedOut?.(node.left, true) || adapter.isOptedOut?.(node.right, true)) return null;
   const left = peelReceiverSequenceTail(node.left);
   // peel SequenceExpression-tail on the receiver: `(fn(), Symbol).iterator in obj`
   // should resolve to the symbol-in polyfill path same as bare `Symbol.iterator in obj`.
@@ -2938,7 +2999,9 @@ export function handleBinaryIn({
     // a monkey-patched static must not FOLD: the fold's `true` assumes the polyfill key,
     // but the user's patch (or delete) owns the slot. no meta + no marking - the RHS
     // receiver substitutes through the identifier machinery and `in` evaluates live
-    if (adapter.isMutatedStatic?.(objectName, resolvedLeft)) return null;
+    if (adapter.isMutatedStatic?.(objectName, resolvedLeft)) {
+      return repeatedGlobalPresence(objectName, resolvedLeft, placement, node, adapter, path, resolvePure);
+    }
     const meta = { kind: 'in', key: resolvedLeft, object: objectName, placement };
     if (adapter.method === 'usage-pure' && placement === 'static'
       && adapter.isWrittenImportedSlot?.(null, resolvedLeft, path, rightObject)) return null;

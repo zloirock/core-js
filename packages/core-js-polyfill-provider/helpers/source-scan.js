@@ -320,23 +320,39 @@ export function ownedLeadingComments({ comments, statementLine, codeLine = 0, of
   return comments.slice(at);
 }
 
-// JSX consumers may read only the comments before the first source token. Keep these file
-// pragmas ahead of injected imports; ordinary annotations still belong to their statement.
-// Read the source prefix, not the current AST: a preceding plugin may already have prepended
-// spanless helpers. The sticky whitespace scan stops at the first token without scanning a body.
-// Without source text, the binding supplies only its leading AST comments.
-export function leadingJsxPragmas(comments, source, hashbangEnd = 0) {
-  const pragmas = [];
+// A leading file license includes the attribution above it. A statement pragma
+// ends the movable header so its association survives import injection.
+export function licenseHeaderEnd(comments, first = 0, end = Infinity) {
+  let through = first;
+  for (let i = first; i < comments.length && (comments[i].end ?? 0) <= end; i++) {
+    const { value } = comments[i];
+    if (isLineBoundDisableDirective(value) || /@(?:satisfies|ts-(?:expect-error|ignore)|type)\b|eslint-disable-(?:next-)?line|prettier-ignore\b|[#@]__(?:NO_SIDE_EFFECTS|PURE)__/u.test(value)) break;
+    if (value.startsWith('!') || /@(?:license|preserve)\b/iu.test(value)) through = i + 1;
+  }
+  return through;
+}
+
+// JSX consumers read the file prefix. Stop at the first source token, even when
+// a preceding transform inserted a helper without a source range.
+export function leadingFileComments(comments, source, hashbangEnd = 0, includeLicenses = true) {
+  if (!comments?.length) return [];
+  const prefix = [];
   const whitespace = /\s*/y;
   let end = hashbangEnd;
-  for (const comment of comments ?? []) {
+  for (const comment of comments) {
     if (comment.end <= end) continue;
     if (source) {
       whitespace.lastIndex = end;
       whitespace.test(source);
       if (whitespace.lastIndex !== comment.start) break;
     }
+    prefix.push(comment);
     end = comment.end;
+  }
+  const header = includeLicenses ? licenseHeaderEnd(prefix) : 0;
+  const pragmas = prefix.slice(0, header);
+  for (let i = header; i < prefix.length; i++) {
+    const comment = prefix[i];
     if (!/@jsx(?:Frag|ImportSource|Runtime)?\s/.test(comment.value)) continue;
     // A mixed block still owns its opted-out statement. Copy only the JSX directives into
     // the file header, leaving the original line-bound directive at its source site.
@@ -345,6 +361,10 @@ export function leadingJsxPragmas(comments, source, hashbangEnd = 0) {
       : comment);
   }
   return pragmas;
+}
+
+export function leadingJsxPragmas(comments, source, hashbangEnd) {
+  return leadingFileComments(comments, source, hashbangEnd, false);
 }
 
 // the source offset the first node under `root`, itself included, that carries a span opens at, or

@@ -3221,6 +3221,68 @@ function bindingForHoistedDeclaration(found, name) {
   };
 }
 
+const dynamicLookupSites = new WeakMap();
+// A direct eval can assign a captured binding. A with body can supply a nearer
+// object binding for a read, including a read in a closure created there.
+function dynamicLookupMaySupplyBinding(program, scopeNode, read) {
+  let sites = dynamicLookupSites.get(program);
+  if (!sites) {
+    const evals = [];
+    const withBodies = [];
+    let unknown = false;
+    walkAstNodes({
+      root: program,
+      visit(node) {
+        if (node.type === 'WithStatement') {
+          if (hasRange(node.body)) withBodies.push({ span: node.body, partner: node.body });
+          else unknown = true;
+        } else if (node.type === 'CallExpression' && !node.optional && isNamedIdent(unwrapRuntimeExpr(node.callee), 'eval')) {
+          if (hasRange(node)) evals.push(node);
+          else unknown = true;
+        }
+      },
+    });
+    sites = { evals: evals.sort((a, b) => a.start - b.start), withBodies: buildNestingIndex(withBodies), unknown };
+    dynamicLookupSites.set(program, sites);
+  }
+  if (sites.unknown) return true;
+  if (!hasRange(read) || !hasRange(scopeNode)) return !!(sites.evals.length || sites.withBodies.entries.length);
+  const first = sortedPrefixLength(sites.evals, site => site.start < scopeNode.start);
+  return !!(sites.evals[first] && nodeRangeContains(scopeNode, sites.evals[first]))
+    || nestingPartnersHolding(sites.withBodies, read).some(body => !nodeRangeContains(body, scopeNode));
+}
+
+// Given a declaration with no initializer or recorded writes, can a successful read only yield undefined?
+// Callers check separately whether the read can precede lexical initialization.
+export function unwrittenLocalIsUndefined(declarationPath, lexicalScope, read) {
+  const kind = declarationPath?.parentPath?.node?.kind;
+  if (!kind || forXHeadLoopPath(declarationPath)
+    || isAmbientBindingShape(declarationPath.node, declarationPath.parentPath.node)) return false;
+  const owner = findNearestVarScopeOwner(declarationPath);
+  const program = rootProgramOf(declarationPath);
+  if (!owner || !program) return false;
+  const { node } = owner;
+  // An exported namespace variable is a writable property, including across merged blocks.
+  if (node.type === 'TSModuleBlock' && declarationPath.parentPath.parentPath?.node?.type === 'ExportNamedDeclaration') return false;
+  if (dynamicLookupMaySupplyBinding(program, kind === 'var' ? node : lexicalScope ?? node, read)) return false;
+  // A later classic script can assign a top-level lexical binding before this read.
+  if (kind !== 'var') return !programExposesDeclaration(program, declarationPath);
+  // A bare var preserves the value already supplied by declaration instantiation.
+  const { name } = read;
+  if (node.params && (name === 'arguments' && node.type !== 'ArrowFunctionExpression'
+    || node.params.some(param => patternBindsName(param, name)))) return false;
+  if (programTopLevelIsRealm(node) || node.type === 'Program' && programIsScript(node)
+    && (name === 'arguments' || CJS_WRAPPER_PARAM_NAMES.has(name))) return false;
+  if (!cachedScopeBlockFunctions(node).has(name)) return true;
+  if (isSloppyAtPath(owner, true)) return false;
+  // A block function in strict code only initializes its own lexical binding.
+  const body = Array.isArray(node.body) ? node.body : node.body?.body;
+  return !body?.some(statement => {
+    const declaration = unwrapExportedDeclaration(statement);
+    return declaration?.type === 'FunctionDeclaration' && declaration.id?.name === name;
+  });
+}
+
 // the function-declaration twin of the shape above: nothing to follow (a function is never a
 // global's alias) and no writes of its own to recover - the view exists so a name the function
 // shadows resolves to it, on the type layer as on the detect layer, instead of past it to the
@@ -3375,12 +3437,12 @@ function findSloppyBlockFunctionInPath(path, name) {
 // does a block `function <name>` hoist into this var-scope owner? sloppiness FIRST: it is a short
 // climb, while the block-function set is a full subtree walk on its first query per owner - and in
 // an ES module (every file of a modern bundle) the answer is always false, so that walk would be
-// built only to be thrown away. B.3.3.1 then blocks the hoist for a name the enclosing function
-// takes as a PARAMETER, and the sloppy host is a CommonJS wrapper, which takes exactly five - so
-// `{ function require(){} }` shadows nothing while `{ function Map(){} }` still does
-function annexBHoistsBlockFunction(owner, name) {
-  if (!isSloppyAtPath(owner)) return false;
-  return !CJS_WRAPPER_PARAM_NAMES.has(name);
+// built only to be thrown away. A block function does not replace a parameter of
+// its enclosing function. Only the outer CommonJS wrapper has implicit parameters.
+function annexBHoistsBlockFunction(owner, name, allowUnmarkedScript = false) {
+  if (!isSloppyAtPath(owner, allowUnmarkedScript)) return false;
+  return owner.node.type === 'Program' ? !programHasModuleThis(owner.node) || !CJS_WRAPPER_PARAM_NAMES.has(name)
+    : !owner.node.params?.some(param => patternBindsName(param, name));
 }
 
 // does the Annex-B hoist carry this declaration's name PAST the block its tracker-reported binding
@@ -3396,7 +3458,9 @@ export function annexBHoistOutrunsBinding(declarationPath) {
   const host = declarationPath.parentPath;
   const owner = findNearestVarScopeOwner(host);
   if (!owner || host.node === owner.node || host.node === owner.node.body) return false;
-  return !!findSloppyBlockFunctionInPath(host, node.id.name);
+  // A markerless file may run as a script. References outside the block then
+  // belong to this function even if the host parsed the file as a module.
+  return annexBHoistsBlockFunction(owner, node.id.name, true) && cachedScopeBlockFunctions(owner.node).has(node.id.name);
 }
 
 // does the function at `scopePath` (descend blocks, stop at nested functions) bind `name` via a
@@ -3436,21 +3500,21 @@ function nodeHasUseStrict(node) {
 // an ordinary module - so each walk marks the chain it decided and a later ask stops at the first
 // mark. a node the climb passed is not decisive by construction, which is why its own answer is the
 // one the walk returned; a new parse brings new nodes, the way every other index here works
-const sloppyAtNode = new WeakMap();
+const nonStrictProgramByNode = new WeakMap();
 
 // is the use site at `path` in non-strict (sloppy) code? Annex-B function hoisting applies only
 // there. a module is always strict; a class body is always strict; a `"use strict"` on any
 // enclosing function or the Program makes the whole subtree strict. walk up - the first strict
 // signal wins, else the Program's sourceType decides (script -> sloppy). a detached path with no
 // Program ancestor falls through to strict (safe: no Annex-B shadow surfaced)
-export function isSloppyAtPath(path) {
+export function isSloppyAtPath(path, allowUnmarkedScript = false) {
   const decided = [];
-  let answer = false;
+  let program = null;
   for (let cur = path; cur; cur = cur.parentPath) {
     const { node } = cur;
     if (!node) continue;
-    if (sloppyAtNode.has(node)) {
-      answer = sloppyAtNode.get(node);
+    if (nonStrictProgramByNode.has(node)) {
+      program = nonStrictProgramByNode.get(node);
       break;
     }
     decided.push(node);
@@ -3458,12 +3522,13 @@ export function isSloppyAtPath(path) {
     if (type === 'ClassDeclaration' || type === 'ClassExpression') break;
     if ((FUNCTION_LIKE_NODE_TYPES.has(type) || type === 'Program') && nodeHasUseStrict(node)) break;
     if (type === 'Program') {
-      answer = programIsScript(node);
+      program = node;
       break;
     }
   }
-  for (const node of decided) sloppyAtNode.set(node, answer);
-  return answer;
+  for (const node of decided) nonStrictProgramByNode.set(node, program);
+  // A markerless file may run as a classic script. A value proof must hold under either goal.
+  return programIsScript(program) || allowUnmarkedScript && programTopLevelIsRealm(program);
 }
 
 // the declaration a climb from `anchor` finds hoisting `name` into a var-scope owner, for a lookup in `scope` -
@@ -4820,8 +4885,8 @@ function isLogicalAssignReassignment(node, ownerNode) {
 // wrapper node) record the parent as the guard, object-valued ones the branch node itself; an
 // expression edge that runs on some evaluations only (`conditionalEvaluationEdge` - a slot under
 // an optional spine, a decorator) records the child standing in it
-export const collectVarGuardsToDeclarator = memoizeByNodePair((ownerNode, target, labelBreaks) => {
-  const parents = ownerParentIndexLocating(ownerNode, target);
+export const collectVarGuardsToDeclarator = memoizeByNodePair((ownerNode, target, labelBreaks, targetPath) => {
+  const parents = ownerParentIndexLocating(ownerNode, target, targetPath);
   if (target !== ownerNode && !parents.has(target)) return null;
   const guards = [];
   for (let child = target; child !== ownerNode;) {
@@ -5116,7 +5181,7 @@ function undecidedVarGuards(owner, target, adapter) {
 // observes from a closure stands in - or null
 function varScopeOwnerHolding(node, fromPath) {
   for (let owner = findNearestVarScopeOwner(fromPath); owner; owner = findNearestVarScopeOwner(owner.parentPath)) {
-    if (collectVarGuardsToDeclarator(owner.node, node) !== null) return owner;
+    if (collectVarGuardsToDeclarator(owner.node, node, null, fromPath) !== null) return owner;
   }
   return null;
 }
@@ -5151,11 +5216,11 @@ function ownWriteOwner(write, node, usagePath) {
 // (`var P = window.Promise; if (!P || P.length !== 1) window.Promise = shim`) - the test answers at runtime by
 // what the read holds there. asked outside the write's own settling, which takes the test's reads as the build
 // serves them to decide it. a read no guard test of the write holds or reads leaves the guards unsettled
-export function readDecidesWrite({ readNode, write, usagePath, adapter }) {
+export function readDecidesWrite({ readNode, write, usagePath, adapter, includeSettledGuards = false }) {
   if (!adapter?.decidedSelection) return false;
   if (settlingTargets.has(write)) {
     invalidateSettlingHypothesis();
-    return false;
+    if (!includeSettledGuards) return false;
   }
   const owner = guardedWriteOwner(write, usagePath);
   if (!owner) return false;
@@ -5166,7 +5231,7 @@ export function readDecidesWrite({ readNode, write, usagePath, adapter }) {
     return !!test && (nodeRangeContains(test, readNode) || (names.size > 0 && identifierReferencedInSubtree(test, names)));
   }
   return collectVarGuardsToDeclarator(owner.node, write).some(testDependsOnRead)
-    && decidedGuards(owner, write, adapter).open.some(testDependsOnRead);
+    && (includeSettledGuards || decidedGuards(owner, write, adapter).open.some(testDependsOnRead));
 }
 
 // the local names the value holding `readNode` is stored to in the frame of `ownerNode`: those the declarators
@@ -5201,16 +5266,15 @@ function writeHoldsRead(node, readNode, ownerNode) {
 // read (by text from where the read runs - `patternReadSite` - unless a class key outruns a static field:
 // `writeOutrunsUse`), or holds the read in the value it stores (`writeHoldsRead`). a write in a
 // closure or another function may run at any time, so it answers false, and so does a read in an instance
-// field's value, which runs at construction (`sitsInDeferredField`). a frame that runs again - a function
-// called twice, a loop - takes the same answer on every run, the patch its first run installed
-// notwithstanding: an engine lacking the global needs it on the first, and core-js wins over the patch on
-// the rest
+// field's value, which runs at construction (`sitsInDeferredField`). A later invocation or loop
+// iteration can observe an earlier execution's write even when this first read precedes it.
 export function readRunsBeforeWrites({ readNode, anchorPath, writes }) {
   const owner = varScopeOwnerHolding(readNode, anchorPath);
   if (!owner || !writes.length || sitsInDeferredField(owner.node, readNode)) return false;
   const site = patternReadSite(owner.node, readNode);
   return writes.every(write => collectVarGuardsToDeclarator(owner.node, write) !== null
     && ((provablyPrecedes(site, write) && !writeOutrunsUse(write, anchorPath))
+      || (anchorPath.node === readNode && useOutrunsWrite(write, anchorPath))
       || writeHoldsRead(write, readNode, owner.node)));
 }
 
@@ -5317,8 +5381,8 @@ function hoistedFunctionRunsBefore({ closure, holder, node, readNode, usagePath,
 
 // may the function declaration `fn` run before `node`, a node of the frame `holder`: created when its scope
 // is entered, it runs as early as its first use - a reference to it, a call or a handout, outside its own
-// body, that may run before `node` (`codeMayRunBefore`). An export alone is no call: neither a specifier
-// nor Babel's declaration-wrapper reference runs the function. Without a reference census it may run.
+// body, that may run before `node` (`codeMayRunBefore`). An empty lexical declaration can be reached
+// through its realm or an import cycle before it supplies undefined. An export alone is no call.
 function functionMayRunBefore({ fn, holder, node, usagePath, adapter, seen }) {
   if (seen.has(fn)) return false;
   seen.add(fn);
@@ -5327,6 +5391,15 @@ function functionMayRunBefore({ fn, holder, node, usagePath, adapter, seen }) {
   if (!binding || bindingDeclaratorNode(binding) !== fn && (binding.path?.node ?? binding.node) !== fn) return true;
   const references = adapter.collectBindingReferences?.(usagePath, name);
   if (!references) return true;
+  if (holder.type === 'Program' && node.type === 'VariableDeclarator' && !node.init) {
+    const parent = bindingDeclarationPath(binding)?.parentPath?.node;
+    // A public script function can be called through its realm. With no local use
+    // of a top-level declaration, there is likewise no call site proving its order.
+    if (parent === holder && (programTopLevelIsRealm(holder) || !references.length)) return true;
+    const exported = parent?.declaration === fn || references.some(({ parentPath }) => parentPath?.node?.type === 'ExportSpecifier'
+      && !isTypeOnlyImportKind(parentPath.node.exportKind) && isLiveESMDeclaration(parentPath.parentPath?.node));
+    if (exported && moduleMayCallExportBefore(holder, node)) return true;
+  }
   return references.some(reference => unwrapExportedDeclaration(reference.node) !== fn
     && reference.parentPath?.node?.type !== 'ExportSpecifier'
     && !nodeRangeContains(fn, reference.node ?? reference)
@@ -6876,7 +6949,7 @@ export function spreadAtOrBefore(list, index) {
 // positional pair while positions are static, every static element from the first spread on once
 // a spread has shifted them (a zero-length spread pairs i to the next static, a longer one to the
 // spread's own unenumerable items - `patternSlotSpreadShifted` reports that incompleteness)
-export function arrayWrapSlotValueCandidates(elements, i) {
+export function arrayWrapSlotValueCandidates(elements, i, spreadSources) {
   if (resolveCallArgumentCoords(elements, i) || !spreadAtOrBefore(elements, i)) {
     const paired = resolveCallArgument(elements, i);
     return paired ? [paired] : [];
@@ -6886,19 +6959,20 @@ export function arrayWrapSlotValueCandidates(elements, i) {
   // receiver resolver whole - the exact-pair path never flattens, and pure precision gates on
   // `patternSlotSpreadShifted` before reading
   return flattenBranchingValueNodes(
-    possibleArrayElements(elements, i, false),
+    possibleArrayElements(elements, i, false, spreadSources),
     { keepAndWhole: true },
   );
 }
 
 // A spread of unknown width may contribute zero or more elements. Track the earliest
 // runtime position of each following value, including values inside nested literal spreads.
-function possibleArrayElements(elements, index, rest) {
+export function possibleArrayElements(elements, index, rest, spreadSources) {
   const values = [];
   let position = 0;
   let shifted = false;
   const lists = [elements.values()];
   while (lists.length) {
+    if (!rest && position > index) break;
     const { value, done } = lists.at(-1).next();
     if (done) {
       lists.pop();
@@ -6906,13 +6980,16 @@ function possibleArrayElements(elements, index, rest) {
       const array = unwrapRuntimeExpr(value.argument);
       if (array?.type === 'ArrayExpression') lists.push(array.elements.values());
       else {
-        shifted = true;
         if (rest) values.push(value.argument);
+        if (spreadSources?.addSpread) spreadSources.addSpread(value.argument, index - position, shifted);
+        else spreadSources?.add(value.argument);
+        shifted = true;
       }
     } else {
-      // Once the slot is open, keep the whole suffix as candidates for conservative readers.
-      if (!rest && !shifted && position > index) break;
-      if (value && (rest ? shifted || position >= index : shifted || position === index)) values.push(value);
+      if (value && (rest ? shifted || position >= index : shifted || position === index)) {
+        values.push(value);
+        spreadSources?.add(value);
+      }
       position++;
     }
   }
@@ -7073,16 +7150,26 @@ export function objectPropertiesForKey(properties, key) {
 // key value, bail on an overriding spread" rule shared by patternSlotValues / resolveNestedReceiver
 // / walkStaticReceiverTerminal (the node-side mirror of findObjectLiteralKey's spread bail).
 // A known key narrows the candidates in a read-only walk; the matcher remains authoritative.
-export function findObjectKeyBeforeSpread(properties, matches, key = null) {
+export function findObjectKeyBeforeSpread(properties, matches, key = null, spreadSources = null) {
+  let covered = false;
   properties = objectPropertiesForKey(properties, key);
   for (let i = (properties?.length ?? 0) - 1; i >= 0; i--) {
     const prop = properties[i];
-    if (prop?.type === 'SpreadElement') return null;
+    if (prop?.type === 'SpreadElement') {
+      if (!spreadSources) return null;
+      spreadSources.add(receiverSlotRead(prop.argument, key));
+      covered = true;
+    }
     // babel spells an accessor / method shorthand as `ObjectMethod` where ESTree keeps a `Property`
     // carrying `kind` / `method`: skipping the babel spelling here answered a DIFFERENT key per
     // parser for the same source. both reach `matches`, which is where a caller states what it takes
     if ((prop?.type === 'Property' || prop?.type === 'ObjectProperty' || prop?.type === 'ObjectMethod')
-      && matches(prop)) return prop;
+      && matches(prop)) {
+      if (!covered) return prop;
+      const value = objectPropertyReadValue(prop, { preservesBody: true });
+      if (value) spreadSources.add(value);
+      return null;
+    }
   }
   return null;
 }
@@ -7849,17 +7936,27 @@ function slotParamIndex(callee, params) {
 
 // does `root` write the key `key` of some receiver - an assignment, an update or a `delete` spelling it -
 // anywhere ahead of `readNode`?
-function writesKeyBefore(root, key, readNode) {
+export function writesKeyBefore(root, key, readNode, cache = null) {
+  const prior = cache?.get(root);
+  if (prior) return prior.get(key) < readNode.start;
+  // The slot census repeats this question at many positions in one static block.
+  const first = cache && new Map();
   let writes = false;
   walkAstNodes({ root, visit: node => {
-    if (writes || !(node.start < readNode.start)) return false;
+    if (writes || !first && !(node.start < readNode.start)) return false;
     const target = node.type === 'AssignmentExpression' ? node.left
       : node.type === 'UpdateExpression' || (node.type === 'UnaryExpression' && node.operator === 'delete') ? node.argument : null;
     const member = target && unwrapRuntimeExpr(target);
-    if (member && isMemberAccessNode(member) && memberKeyName(member) === key) writes = true;
+    if (member && isMemberAccessNode(member)) {
+      const name = memberKeyName(member);
+      if (!first) writes = name === key;
+      else if (Number.isInteger(node.start) && (!first.has(name) || node.start < first.get(name))) first.set(name, node.start);
+    }
     return !writes;
   } });
-  return writes;
+  if (!first) return writes;
+  cache.set(root, first);
+  return first.get(key) < readNode.start;
 }
 
 // the class's own STATIC member one key reads. The class DEFINES its methods and accessors
@@ -7992,6 +8089,7 @@ function classStaticSlotValue(classNode, key) {
 // `followIifeReturns` exposes inline receivers for analysis, retaining each returned node's scope.
 // `preservesBody` permits getter effects only for callers retaining the original property read.
 // `restSources` collects object-rest receivers separately; those receivers are not binding values.
+// `spreadSources` collects the operands and values that can supply a shifted array slot.
 // `pairedSources` (asked with the level's own ctx) names the containers a source this pairer cannot
 // index may hold, each paired in turn, a leaf a parameter fills there taken as the argument the
 // filling call passed (`filled`) -
@@ -8029,6 +8127,36 @@ function pairPatternValues(pattern, rhs, name, ctx, pair) {
   function propKey(prop) {
     return patternPropKey(prop, ctx, pattern);
   }
+  function spreadSourcesFor(slot) {
+    if (!ctx?.spreadSources || !patternBindsName(slot, name)) return null;
+    if (!isDestructurePattern(slot)) return ctx.spreadSources;
+    // Only the nested binding can escape. Select it from each possible element
+    // before recording the open source, just as a subsequent member read would.
+    function project(value, filled) {
+      for (const leaf of pair(slot, filled?.(value) ?? value, ctx)) ctx.spreadSources.add(filled?.(leaf) ?? leaf);
+    }
+    return {
+      add: project,
+      addSpread(value, index, shifted) {
+        for (const { source, filled } of ctx.pairedSources?.(value, ctx) ?? [{ source: value }]) {
+          const elements = arrayLiteralIterableElements(source);
+          if (elements) {
+            for (let at = shifted ? 0 : index; at <= index && at < elements.length; at++) {
+              const element = elements[at];
+              if (element) project(element, filled);
+            }
+          } else {
+            // An opaque iterator can yield values unrelated to its indexed properties.
+            ctx.spreadSources.add(source);
+          }
+        }
+      },
+    };
+  }
+  function arrayCandidates(index, slot) {
+    const spreadSources = spreadSourcesFor(slot);
+    return arrayWrapSlotValueCandidates(rhs.elements, index, spreadSources);
+  }
   // a nested pattern slot (`[[M]]` / `{ x: [M] }`) pairs against every candidate of its slot
   // positionally / by key - recurse so a binding bound through arbitrary nesting still surfaces
   // its value union; the slot's own default is an alternative RHS the nested bindings may pair
@@ -8044,7 +8172,7 @@ function pairPatternValues(pattern, rhs, name, ctx, pair) {
       // (a zero-length spread pairs i to the next static, a longer one to the spread's own items),
       // so enumerate them all; the spread's items stay unenumerable, which
       // `patternSlotSpreadShifted` reports to consumers that need the union to be COMPLETE
-      const candidates = rhs?.type === 'ArrayExpression' ? arrayWrapSlotValueCandidates(rhs.elements, i)
+      const candidates = rhs?.type === 'ArrayExpression' ? arrayCandidates(i, slot)
         : [ctx?.readsThrough && element?.type !== 'RestElement'
           && patternSourceSlotRead(rhs, String(i), ctx, isDestructurePattern(slot))].filter(Boolean);
       if (isDestructurePattern(slot)) {
@@ -8076,8 +8204,8 @@ function pairPatternValues(pattern, rhs, name, ctx, pair) {
       // the first spread on once shifted - so the two spellings of one read enumerate alike
       const arrayIndex = key !== null && rhs?.type === 'ArrayExpression' ? canonicalArrayIndex(key) : null;
       const property = key !== null && rhs?.type === 'ObjectExpression'
-        ? findObjectKeyBeforeSpread(rhs.properties, rp => propKey(rp) === key, key) : null;
-      const candidates = arrayIndex !== null ? arrayWrapSlotValueCandidates(rhs.elements, arrayIndex)
+        ? findObjectKeyBeforeSpread(rhs.properties, rp => propKey(rp) === key, key, spreadSourcesFor(slot)) : null;
+      const candidates = arrayIndex !== null ? arrayCandidates(arrayIndex, slot)
         // The global write union keeps the getter and resolves each return at its own site.
         : ctx?.enumerateGetterReturns && property?.kind === 'get'
           ? collectOwnReturns(property.body ?? property.value.body).map(stmt => stmt.argument)
@@ -13865,6 +13993,23 @@ export function orderBoundPatternProps({ top, assignmentTarget, segmented = fals
   return bound;
 }
 
+// A switch clause can be entered past a lexical declaration, including through a
+// hoisted function. Even when the value on completion is known, keep this read.
+function readsSwitchBinding(node, ctx) {
+  if (ctx?.adapter?.method !== 'usage-pure' || !nodeCarriesSourceSpan(node)) return false;
+  for (let { scope } = ctx; scope; scope = scope.parent) {
+    if (scope.path?.node?.type !== 'SwitchStatement') continue;
+    const binding = ctx.adapter.getBinding?.({ scope: ctx.scope, path: ctx.path, name: node.name, read: node });
+    const declaration = bindingDeclarationPath(binding);
+    const isClass = declaration?.node?.type === 'ClassDeclaration';
+    if (!isClass && binding?.kind !== 'let' && binding?.kind !== 'const') return false;
+    const clause = isClass ? declaration.parentPath?.node : declaration?.parentPath?.parentPath?.node;
+    return clause?.type === 'SwitchCase' && !(nodeRangeContains(clause, node) && provablyPrecedes(declaration.node, node)
+      && findNearestVarScopeOwner(declaration)?.node === findNearestVarScopeOwner(ctx.path)?.node);
+  }
+  return false;
+}
+
 // side-effecting COMPUTED key of a destructure prop (`[(eff(), 'from')]`, `[(eff(), 'fr') + 'om']`).
 // the single gate both flatten emitters dispatch on, so the key-effect decision can't drift
 // between them; a non-computed key is a static name and never carries an effect
@@ -13960,6 +14105,9 @@ export function collectFoldedReceiverSideEffects(node, {
     rescue.delete(cur);
   }
   switch (cur?.type) {
+    case 'Identifier':
+      if (readsSwitchBinding(cur, ctx)) out.push(cur);
+      break;
     case 'SequenceExpression':
       for (const e of cur.expressions.slice(0, -1)) {
         if (observePrefix(e, ctx) || rescue?.has(e)) out.push(e);
@@ -15946,10 +16094,34 @@ export function moduleFormatMarkers(program, observed = null) {
       hasLiveESM: hasLiveESM || (nestedAwait && (program.body ?? []).some(containsTopLevelAwait)),
       hasCJS,
     };
-    facts = { markers, hasRequiredExport };
+    facts = { markers, hasRequiredExport, observed: !!observed };
     MODULE_FORMAT_CACHE.set(program, facts);
   }
   return facts.markers;
+}
+
+// Eager imports may call a hoisted export before this module starts. During its
+// body an ordinary call can do the same, including any spelling of a CommonJS loader.
+function moduleMayCallExportBefore(program, declaration) {
+  const { body } = program;
+  const facts = MODULE_FORMAT_CACHE.get(program);
+  let order = facts?.entryOrder;
+  if (!order || order.body !== body || order.length !== body.length) {
+    const eager = body.some(isEagerModuleDependency);
+    const first = !eager && body.find(statement => {
+      const node = unwrapExportedDeclaration(statement);
+      if (node?.type === 'VariableDeclaration') {
+        return node.declarations.some(item => item.init && (item.id.type !== 'Identifier' || reEvaluationObservable(item.init)));
+      }
+      return node && node.type !== 'FunctionDeclaration' && node.type !== 'EmptyStatement'
+        && node.type !== 'ImportDeclaration' && !isDirectiveStatement(node);
+    });
+    order = { body, length: body.length, eager, first };
+    // Each emitter publishes its current tree at pass entry. Standalone path
+    // queries can instead see arbitrary sibling edits between successive calls.
+    if (facts?.observed) facts.entryOrder = order;
+  }
+  return order.eager || !!order.first && !provablyPrecedes(declaration, order.first);
 }
 
 // does the body spell CommonJS and nothing that only a Module can spell? the emitters' shorthand
@@ -16538,7 +16710,7 @@ function computeSideEffects(node, depth, strict) {
     return node.computed && recurse(node.key, depth, strict);
   }
   if (type === 'AssignmentPattern') return recurse(node.right, depth, strict);
-  if (type === 'Identifier') return !!strict?.readIdentifier?.(node, strict);
+  if (type === 'Identifier') return strict?.readIdentifier ? strict.readIdentifier(node, strict) : readsSwitchBinding(node, strict);
   if (JSX_NODE_TYPES.has(type)) return jsxHasSideEffects(node, type, depth, strict);
   if (type === 'ClassExpression' || type === 'ClassDeclaration') return classHasSideEffects(node, depth, strict);
   return false;

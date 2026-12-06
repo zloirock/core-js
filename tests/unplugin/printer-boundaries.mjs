@@ -3,6 +3,7 @@
 import { createTestDirectory } from '../transpiler-differential/temporary-directory.mjs';
 import { parse } from 'oxc-parser';
 import { runInNewContext } from 'node:vm';
+import { mock } from 'node:test';
 import { createRequire } from 'node:module';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -10,7 +11,7 @@ import { pathToFileURL } from 'node:url';
 import { LEAST_UPPER_BOUND, TraceMap, originalPositionFor } from '@jridgewell/trace-mapping';
 import { printProgram } from '../../packages/core-js-unplugin/internals/print.js';
 import createPlugin from '../../packages/core-js-unplugin/internals/plugin.js';
-import { createChecker } from '../polyfill-provider/harness.mjs';
+import { createChecker, parseChecked } from '../polyfill-provider/harness.mjs';
 import { commentSignature, strip } from './structural.mjs';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
 
@@ -138,6 +139,16 @@ try {
       check(`${ method }/spread opt-out gap=${ gap.length }`, post.includes(entry), Boolean(gap));
       check(`${ method }/spread directive count=${ gap.length }`, post.match(/core-js-disable-/g)?.length, 1);
     }
+    if (method === 'usage-pure') {
+      for (const original of ['Promise', 'globalThis.Promise', 'Array.from']) {
+        const source = `for (const { resolve } of [${ original }, // core-js-disable-line\n${ original }]) use(resolve);`;
+        const code = plugin.transform(source, '/slot.mjs', 'single')?.code ?? source;
+        const { program, comments } = parseChecked('/slot.mjs', code);
+        const { elements } = program.body.find(node => node.type === 'ForOfStatement').right;
+        const directive = comments.find(comment => comment.value.trim() === 'core-js-disable-line');
+        checkTruthy(`line directive stays between both reads of ${ original }`, elements[0].end <= directive.start && directive.end <= elements[1].start);
+      }
+    }
     for (const [label, header] of [
       ['for-of', 'for (const PATTERN of [Object]) sink(groupBy, fromEntries);'],
       ['classic', 'for (let PATTERN = Object; condition; ) sink(groupBy, fromEntries);'],
@@ -186,7 +197,7 @@ try {
       const pre = plugin.transform(input, '/loop.mjs', 'pre')?.code ?? input;
       const lowered = (await babel.transformAsync(pre, { configFile: false, babelrc: false, plugins: [lowerPattern] })).code;
       const post = plugin.transform(lowered, '/loop.mjs', 'post')?.code ?? lowered;
-      const imports = (await parse('/loop.mjs', post)).program.body.filter(n => n.type === 'ImportDeclaration').map(n => n.source.value);
+      const imports = parseChecked('/loop.mjs', post).program.body.filter(n => n.type === 'ImportDeclaration').map(n => n.source.value);
       const name = `${ method }/loop key/${ label }`;
       check(`${ name }/disabled groupBy`, imports.some(id => id.includes('group-by')), false);
       check(`${ name }/enabled hasOwn`, imports.some(id => id.includes('has-own')), true);
@@ -202,10 +213,10 @@ try {
     ['native', 'for (const { custom /* key */: value } of [box]) use(value);'],
   ]) {
     let code = `${ loop } /* after */\nuse(0);`;
-    const expected = commentSignature((await parse('input.mjs', code)).comments);
+    const expected = commentSignature(parseChecked('input.mjs', code).comments);
     for (const stage of ['pre', 'post']) {
       code = createPlugin({ ...options, method: 'usage-pure' }).transform(code, '/input.mjs', stage)?.code ?? code;
-      checkDeep(`relocated head/${ label }/${ stage }`, commentSignature((await parse('input.mjs', code)).comments), expected);
+      checkDeep(`relocated head/${ label }/${ stage }`, commentSignature(parseChecked('input.mjs', code).comments), expected);
     }
   }
 
@@ -216,7 +227,7 @@ try {
     let code = `for (const { at /* key */: a, length /* residual */ } of /* source */ [[1]]) ${ body } /* after */`;
     for (const stage of ['pre', 'post']) {
       code = createPlugin({ ...options, method: 'usage-pure' }).transform(code, '/input.mjs', stage)?.code ?? code;
-      const { comments } = await parse('input.mjs', code);
+      const { comments } = parseChecked('input.mjs', code);
       checkDeep(`loop binding ownership/${ label }/${ stage }`, comments.map(comment => comment.value.trim()), order);
     }
   }
@@ -227,8 +238,306 @@ try {
     let code = source;
     for (const stage of ['pre', 'post']) {
       code = createPlugin({ ...options, method: 'usage-pure' }).transform(code, '/input.mjs', stage)?.code ?? code;
-      const { comments } = await parse('input.mjs', code);
+      const { comments } = parseChecked('input.mjs', code);
       checkDeep(`nested binding ownership/${ label }/${ stage }`, comments.map(comment => comment.value.trim()), order);
+    }
+  }
+  for (const [label, source, next = 'email'] of [
+    ['declaration', 'const { name, /* contact */ email } = getUser();'],
+    ['awaited declaration', 'async function load() { const { name, // contact\nemail } = await getUser(); }'],
+    ['parameter', 'function Card({ name, /* contact */ email }) {}'],
+    ['arrow parameter', 'const Card = ({ name, // contact\nemail }) => name;'],
+    ['nested property', 'const { name, user: { /* contact */ email } } = getUser();'],
+    ['nested directive', 'function Card({ name, user: {\n// @ts-expect-error\nemail } }) {}'],
+    ['nested array', 'function Card({ name, list: [/* contact */ email] }) {}'],
+    ['nested default', 'const { name, user: { /* contact */ email = 7 } = {} } = getUser();'],
+    ['nested rest', 'function Card({ name, user: { id, /* contact */ ...tail } }) {}', '...tail'],
+  ]) {
+    let code = source;
+    for (const stage of ['pre', 'post']) {
+      code = createPlugin({ ...options, method: 'usage-pure' }).transform(code, '/input.mjs', stage)?.code ?? code;
+      const { comments } = parseChecked('input.mjs', code);
+      checkDeep(`moved property comment/${ label }/${ stage }`, comments.map(({ end }) => code.slice(end).trimStart().match(/^(?:\.\.\.)?\w+/u)?.[0]), [next]);
+    }
+  }
+  for (const source of [
+    'const { name, email, // contact\n} = getUser();',
+    'function Card({ name, email, // contact\n}) {}',
+  ]) {
+    const { code } = createPlugin({ ...options, method: 'usage-pure' }).transform(source, '/input.mjs');
+    checkDeep('last property keeps a complete line comment', parseChecked('input.mjs', code).comments.map(comment => comment.value), [' contact']);
+    checkTruthy('last property keeps its trailing comment', /\bemail\s*,?\s*\/\/ contact\s*\}/u.test(code));
+  }
+  {
+    const pattern = '{ length, // eslint-disable-line no-unused-vars\n from,\n} = Array';
+    for (const host of ['const PATTERN;', 'export const PATTERN;', 'export let PATTERN;', 'if (cond) var PATTERN;', 'for (var PATTERN;;) break;']) {
+      const source = `${ host.replace('PATTERN', pattern) } use(from);`;
+      const plugin = createPlugin({ ...options, method: 'usage-pure' });
+      const pre = plugin.transform(source, '/input.mjs', 'pre')?.code ?? source;
+      const post = plugin.transform(pre, '/input.mjs', 'post')?.code ?? pre;
+      const single = createPlugin({ ...options, method: 'usage-pure' }).transform(source, '/input.mjs')?.code ?? source;
+      for (const [stage, code] of [['single', single], ['pre', pre], ['pre+post', post]]) {
+        checkTruthy(`retained property owns line directive/${ host }/${ stage }`, /\blength[^\S\n]*,?[^\S\n]*\/\/ eslint-disable-line no-unused-vars/u.test(code));
+      }
+    }
+  }
+  for (const [label, source, placement] of [
+    ['block before extracted property', 'export const { a,\n/* note */ from } = Array;', /\ba\s*\/\* note \*\/\s*\}/u],
+    ['multiline block before extracted property', 'export const { a, /* one\ntwo */ from } = Array;', /\ba\s*\/\* one\s+two \*\/\s*\}/u],
+    ['optional expression tail', 'arr?.flat?. // gap\n(// inside\n);', /\.call\(arr\)[^\S\n]*\/\/ gap\n\s*\/\/ inside\n\s*;/u],
+    ['optional return tail', 'function f(arr) { return arr?.flat?. // gap\n(// inside\n); }', /\.call\(arr\)[^\S\n]*\/\/ gap\n\s*\/\/ inside\n\s*;/u],
+  ]) {
+    const plugin = createPlugin({ ...options, method: 'usage-pure' });
+    const single = plugin.transform(source, '/input.mjs')?.code ?? source;
+    const pre = plugin.transform(source, '/input.mjs', 'pre')?.code ?? source;
+    const post = plugin.transform(pre, '/input.mjs', 'post')?.code ?? pre;
+    const expected = commentSignature(parseChecked('input.mjs', source).comments);
+    for (const [stage, code] of Object.entries({ single, pre, post })) {
+      checkDeep(`${ label }/${ stage }/comments`, commentSignature(parseChecked('input.mjs', code).comments), expected);
+      checkTruthy(`${ label }/${ stage }/placement`, placement.test(code));
+    }
+  }
+  for (const [label, pattern, marker] of [
+    ['retained neighbors', 'const { a, MARK\n b, from } = Array;', '// eslint-disable-line no-unused-vars'],
+    ['same-line block', 'const { a, MARK includes } = user;', '/* eslint-disable-line no-unused-vars */'],
+    ['assigned binding', '({ a, MARK\n from } = Array);', '// eslint-disable-line no-unused-vars'],
+    ['nested property', 'const { user: { a, MARK\n b }, includes } = state;', '/* core-js-disable-line */'],
+    ['comment run', 'const { a, /* kept */ MARK\n b, from } = Array;', '// core-js-disable-line'],
+  ]) {
+    const source = pattern.replace('MARK', marker);
+    const plugin = createPlugin({ ...options, method: 'usage-pure' });
+    const pre = plugin.transform(source, '/input.mjs', 'pre')?.code ?? source;
+    const post = plugin.transform(pre, '/input.mjs', 'post')?.code ?? pre;
+    const single = plugin.transform(source, '/input.mjs')?.code ?? source;
+    for (const [stage, code] of Object.entries({ single, pre, post })) {
+      const directive = code.indexOf(marker);
+      const line = code.slice(code.lastIndexOf('\n', directive) + 1, directive);
+      checkTruthy(`retained line directive/${ label }/${ stage }`, directive !== -1 && /\ba\b/u.test(line));
+    }
+  }
+  {
+    const source = 'const f = ({ at, /* label\n * for includes */ includes }) => at; f(globalThis);';
+    let code = source;
+    for (const stage of ['pre', 'post']) {
+      code = createPlugin({ ...options, method: 'usage-pure' }).transform(code, '/input.mjs', stage)?.code ?? code;
+      const { comments } = parseChecked('input.mjs', code);
+      checkDeep(`block ending beside an extracted binding/${ stage }`, comments.map(({ end }) => code.slice(end).trimStart().split(/\s/u, 1)[0]), ['includes']);
+    }
+  }
+  {
+    const source = "const f = ({ includes, /* first */ [/* len */ 'length']: a, /* second */ [/* sz */ 'size']: b }) => includes; f('str');";
+    let code = source;
+    for (const stage of ['single', 'pre', 'post']) {
+      if (stage === 'pre') code = source;
+      code = createPlugin({ ...options, method: 'usage-pure' }).transform(code, '/input.mjs', stage)?.code ?? code;
+      const { comments } = parseChecked('input.mjs', code);
+      checkDeep(`folded parameter key comments/${ stage }`, comments.map(({ end, value }) => [
+        value.trim(),
+        code.slice(end).trimStart().match(/^(?:\[|["']\w+["'])/u)?.[0],
+      ]), [['first', '['], ['len', '"length"'], ['second', '['], ['sz', '"size"']]);
+    }
+  }
+  {
+    const source = 'export const a = [1]\n// before dot\n.at(0);\nexport const b = (left || right)\n/* receiver */ ?. /* chain */ [ /* key */ name ];';
+    const id = '/input.mjs';
+    const plugin = createPlugin({ ...options, method: 'usage-global' });
+    const pre = plugin.transform(source, id, 'pre')?.code ?? source;
+    const post = plugin.transform(pre, id, 'post')?.code ?? pre;
+    const single = plugin.transform(source, id)?.code ?? source;
+    for (const [stage, code] of Object.entries({ single, pre, post })) {
+      const parsed = parseChecked(id, code);
+      checkDeep(`member operator comments/${ stage }`, parsed.comments.map(({ type, value, end }) => [
+        type,
+        value.trim(),
+        code.slice(end).trimStart().match(/^(?:\?\.|\.|\[|\w+)/u)?.[0],
+      ]), [['Line', 'before dot', '.'], ['Block', 'receiver', '?.'], ['Block', 'chain', '['], ['Block', 'key', 'name']]);
+      const printed = printProgram({ program: parsed.program, comments: parsed.comments, source: code, id }).code;
+      const again = parseChecked(id, printed);
+      check(`member operator comments/${ stage }/stable`, printProgram({ program: again.program, comments: again.comments, source: printed, id }).code, printed);
+    }
+  }
+  // A file header and many moved bindings must not rescan the prefix for each one.
+  for (const size of [32, 64]) {
+    const functions = Array.from({ length: size }, (_, i) => `export function f${ i }({ at, length }) { return at; }`);
+    const source = ['/* license */', ...functions].join('\n');
+    const { mock: slices } = mock.method(String.prototype, 'slice');
+    try {
+      const { code } = createPlugin({ ...options, method: 'usage-pure' }).transform(source, '/input.mjs');
+      const scanned = slices.calls.reduce((sum, call) => sum + (call.this === source ? call.result.length : 0), 0);
+      checkTruthy(`header and rewritten bindings/${ size }`, code.includes('/* license */') && code.includes('@core-js/pure/actual/instance/at'));
+      checkTruthy(`bounded source slices for moved bindings/${ size }`, scanned <= source.length * 4);
+    } finally {
+      slices.restore();
+    }
+  }
+  for (const [label, source, checkComments, id = '/input.mjs'] of [
+    ['nested method calls', 'const x = [1] /* inner */ .slice(/* arg */ 0) /* outer */ .at(0);', /\[1\]\s*\/\* inner \*\/\)\.call\(\w+,\s*\/\* arg \*\/\s*0\)\s*\/\* outer \*\/\)/u],
+    ['folded method key', 'const x = arr["a" /* folded */ + "t"](/* index */ 0);', /arr\s*\/\* folded \*\/\)\.call\(arr,\s*\/\* index \*\/\s*0\)/u],
+    ['live method key', 'const x = arr[(/*#__PURE__*/ trace(), "at")](/* index */ 0);', /\/\*#__PURE__\*\/\s*trace\(\).*\/\* index \*\/\s*0/su],
+    ['live optional method key', 'obj?.[/*#__PURE__*/ makeKey()](1).at(0);', /\[\s*\/\*#__PURE__\*\/\s*makeKey\(\)\s*\]/u],
+    ['directive inside optional key', 'obj?.[\n// @ts-expect-error\nmakeKey()\n](1).at(0);', /\[\s*\/\/ @ts-expect-error[^\S\n\r]*\r?\n\s*makeKey\(/u],
+    ['bare optional call before method', 'fn?. /* gap */ (/* inside */) /* after */ .at(0);', /\(\s*\/\* gap \*\/\s*\/\* inside \*\/\s*\)\s*\/\* after \*\//u],
+    ['optional method before index', 'obj?.flat?.(/* inside */) /* after */ [0];', /\/\* inside \*\/\s*\)?\s*\/\* after \*\/\s*\[0\]/u],
+    ['optional iterator', 'const x = obj?./* key */[Symbol.iterator]();', /_getIterator\s*\/\* key \*\/\s*\(obj\)/u],
+    ['asserted optional method', 'const x = (obj?./* key */at as Fn)?./* call */(/* arg */ 0);', /obj\s*\/\* key \*\/\s*== null.*\.call\(obj,\s*\/\* arg \*\/\s*0\)\s*\/\* call \*\//su, '/input.ts'],
+    [
+      'rebuilt optional receiver keeps its trailing comment',
+      'obj?.items.slice(0) /* receiver */ .flat(/* arg */ 1);',
+      /\.call\([^,]+,\s*0\)\s*\/\* receiver \*\/\)\.call\([^,]+,\s*\/\* arg \*\/\s*1\)/u,
+    ],
+    ['continuing optional method', 'const x = obj?.at?./* call */(0) /* receiver */ .at(/* arg */ 0);', /\.call\(obj,\s*0\)\s*\/\* call \*\/\s*\/\* receiver \*\/\).*\/\* arg \*\/\s*0/su],
+    ['sole static key', 'const { [ (touch(), /*#__PURE__*/ effect(), "from") ]: from } = Array;', /\/\*#__PURE__\*\/\s*effect\(/u],
+    ['sole instance key', 'const { [(/*#__PURE__*/ effect(), "at")]: at } = receiver;', /\/\*#__PURE__\*\/\s*effect\(/u],
+    ['replayed lexical key', 'function f(x) { switch (x) { case 0: const k = "from"; case 1: const { [/* key */ k /* end */]: /* binding */ fn } = Array; return fn; } }', /\/\* binding \*\/\s*fn\s*=\s*\(\/\* key \*\/\s*k\s*\/\* end \*\//u],
+    ['static callee and argument', 'Array /* recv */ .from /* method */ (/* arg */ xs);', /from\s*\/\* recv \*\/\s*\/\* method \*\/\s*\(\s*\/\* arg \*\/\s*xs/u],
+    [
+      'comments between optional calls',
+      'obj?.slice(/* first */) /* gap1 */ .flat(/* second */) /* gap2 */ .at(/* third */ 0);',
+      /\.call\(obj\)\s*\/\* first \*\/\s*\/\* gap1 \*\/\)\.call\(\w+\)\s*\/\* second \*\/\s*\/\* gap2 \*\/\)\.call\(\w+,\s*\/\* third \*\/\s*0\)/u,
+    ],
+    ['parenthesized function with a line directive', 'export const x = (fn) // eslint-disable-line\n(a.at(0));', /\bfn[^\S\n]*\/\/ eslint-disable-line\n\s*\(/u],
+    ['empty call before next member', 'obj?.slice(/* inner */) /* outer */ .flat(1);', /\.call\(obj\)\s*\/\* inner \*\/\s*\/\* outer \*\/\)\.call\(_ref,\s*1\)/u],
+    ['callees with line comments', 'globalThis // a\n.Array // b\n.from // c\n(xs);', /_Array\$from\s*\/\/ a\n\s*\/\/ b\n\s*\/\/ c\n\s*\(xs\)/u],
+    ['empty inner call', 'arr.flat?.(/* empty */).at(0);', /\.call\(arr\)\s*\/\* empty \*\/\s*\)\.call\(/u],
+    ['attribution before license', '/* project */\n/*! MIT */\nArray.from([]);', /\/\* project \*\/\s*\/\*! MIT \*\/\s*import/u],
+    ['function annotation before license', '/*#__NO_SIDE_EFFECTS__*/\n/*! MIT */\nexport function f() { return Array.from([]); }', /import\b[\S\s]*?\/\*#__NO_SIDE_EFFECTS__\*\/\s*\/\*! MIT \*\/\s*export function/u],
+    ['license following multiline trailing comment', '"use strict"; /* one\ntwo */ /*! MIT */\nArray.from([]);', /two \*\/\s*\/\*! MIT \*\/\s*import/u],
+    ['license after directive', '"use strict";\n/*! MIT */\nArray.from([]);', /use strict["'];\s*\/\*! MIT \*\/\s*import/u],
+    ['directive with trailing note before license', '"use strict"; // keep\n/*! MIT */\nArray.from([]);', /use strict["'];[^\S\n\r]*\/\/ keep\s+\/\*! MIT \*\/\s*import/u],
+    ['directive with line pragma before license', '"use strict"; // eslint-disable-line\n/*! MIT */\nArray.from([]);', /use strict["'];[^\S\n\r]*\/\/ eslint-disable-line\s+\/\*! MIT \*\/\s*import/u],
+    ['parenthesized receiver', '(arr) /* recv */ .at(/* arg */ 0);', /at\(arr\s*\/\* recv \*\/\)\.call\(arr,\s*\/\* arg \*\/\s*0\)/u],
+    ['parenthesized callee', '(arr.at) /* callee */ (/* arg */ 0);', /\/\* callee \*\/\)\.call\(arr,\s*\/\* arg \*\/\s*0\)/u],
+    ['asserted callee', '(arr.at as any) /* callee */ (/* arg */ 0);', /\/\* callee \*\/\)\.call\(arr,\s*\/\* arg \*\/\s*0\)/u, '/input.ts'],
+    ['optional type arguments', 'arr?.at?. /* type */ <number>(/* arg */ 0);', /\/\* type \*\/\s*\?\.call\(arr,\s*\/\* arg \*\/\s*0\)/u, '/input.ts'],
+    ['calls in replayed static key', 'const { [(first(/* one */), second /* callee */ (/* two */), "from")]: from } = Array;', /first\(\s*\/\* one \*\/\s*\),\s*second\s*\/\* callee \*\/\s*\(\s*\/\* two \*\/\s*\)/u],
+    ['call argument in replayed instance key', 'const { [(tap(/*#__PURE__*/ effect(/* inside */)), "at")]: at } = receiver;', /tap\(\s*\/\*#__PURE__\*\/\s*effect\(\s*\/\* inside \*\/\s*\)\)/u],
+    ['partially folded key', 'const { /* first */ [(/*#__PURE__*/ trace(), "from") /* tail */]: /* binding */ fn } = Array;', /\/\* first \*\/\s*\/\* tail \*\/\s*\/\* binding \*\/\s*fn\b.*\/\*#__PURE__\*\/\s*trace\(/su],
+    ['retained property beside an inline block', 'export const { a, /* note */ from } = Array;', /\ba\s*\/\* note \*\/\s*\}/u],
+    ['tail without comma', 'const { title, includes = fallback() // one\n// two\n} = user;', /\bincludes\s*\/\/ one\s*\/\/ two\s*=/u],
+    ['exported tail without comma', 'export const { from\n/* @license MIT */\n} = (side(), Array);', /\bfrom\s*\/\* @license MIT \*\/\s*=/u],
+    ['before computed key', 'const { /* before */ [(/*#__PURE__*/ effect(), "at")]: /* binding */ at } = receiver;', /\/\* before \*\/\s*\/\* binding \*\/\s*at\b.*\/\*#__PURE__\*\/\s*effect\(/su],
+    ['before replayed key', 'function f(x) { switch (x) { case 0: const k = "from"; case 1: const { /* before */ [/* key */ k /* end */]: /* binding */ f } = Array; } }', /\/\* before \*\/\s*\/\* binding \*\/\s*f\s*=\s*\(\/\* key \*\/\s*k\s*\/\* end \*\//u],
+    ['exported trailing annotation', 'export const { title, includes,\n/*#__PURE__*/\n} = user;', /\bincludes\s*\/\*#__PURE__\*\/\s*=/u],
+    ['block comments after retained property', 'export const { a, /* one\ntwo */ /* three */ from } = Array;', /\ba\s*\/\* one\s+two \*\/\s*\/\* three \*\/\s*\}/u],
+    ['block before extracted middle property', 'export const { a, /* one\ntwo */ /* note */ from, b } = Array;', /\/\* one\s+two \*\/\s*\/\* note \*\/\s*from\s*=.*\ba, b\b/su],
+    [
+      'inline next-line directive before extracted middle property',
+      'export const { a, /* one\ntwo */ /* core-js-disable-next-line */ from, b = xs.at(0) } = Array;',
+      /\/\* core-js-disable-next-line \*\/ from\s*=.*\bb\s*=\s*_at\(xs\)/su,
+    ],
+    ['tail inside a typed pattern', 'export const { a, /* one\ntwo */ /* note */ from }: any = Array;', /\ba\s*\/\* one\s+two \*\/\s*\/\* note \*\/\s*\}: any/u, '/input.ts'],
+    [
+      'multiline empty optional call before a binary operand',
+      'export const x = obj?.flat?.(// inside\n) /*#__PURE__*/ + foo();',
+      /\.call\(obj\s*\/\/ inside\s*\)\s*\/\*#__PURE__\*\/\)\s*\+ foo\(\)/u,
+    ],
+    ['empty optional call before a call', 'export const x = obj?.flat?.(/* inside */) /* after */ (1);', /\/\* inside \*\/\s*\/\* after \*\/\s*\(1\)/u],
+    ['assigned trailing annotation', 'let includes; ({ includes, /* one */\n/*#__PURE__*/\n} = [1]);', /\bincludes\s*\/\* one \*\/\s*\/\*#__PURE__\*\/\s*=/u],
+    ['asserted assignment tail', '({ includes: /* binding */ (slot.fn as Fn),\n/*@__PURE__*/\n} = user);', /\bFn\s*\/\*@__PURE__\*\/\s*\)\s*=/u, '/input.ts'],
+    ['parameter tail', 'function f({ title, includes,\n// last\n}) { return includes; }', /\bincludes\s*\/\/ last\s*=/u],
+    ['nested array tail', 'const [{ includes,\n// last\n}] = [user];', /\bincludes\s*\/\/ last\s*=/u],
+    ['default tail', 'const { includes = fallback(), // one\n// two\n} = user;', /\bincludes\s*\/\/ one\s*\/\/ two\s*=/u],
+    ['remaining property tail', 'const { includes, title, // one\n// two\n} = user;', /\btitle\s*\/\/ one\s*\/\/ two\s*\}/u],
+    ['trailing comment run', 'const { title, includes, // first\n // second\n} = user;', /\bincludes\s*\/\/ first\s*\/\/ second\s*=/u],
+    ['folded parameter key', 'function f({ at, [/* c1 */ "len" + /* c2 */ "gth" /* c3 */]: len }) { return [at, len]; }', /\/\* c1 \*\/\s*\/\* c2 \*\/\s*"length"\s*\/\* c3 \*\//u],
+  ]) {
+    const plugin = createPlugin({ ...options, method: 'usage-pure' });
+    const single = plugin.transform(source, id)?.code ?? source;
+    const pre = plugin.transform(source, id, 'pre')?.code ?? source;
+    const post = plugin.transform(pre, id, 'post')?.code ?? pre;
+    function lineComments(text) {
+      return parseChecked(id, text).comments.filter(comment => comment.type === 'Line').map(comment => comment.value);
+    }
+    checkDeep(`rewritten comments/${ label }/line contents`, lineComments(single), lineComments(source));
+    checkTruthy(`rewritten comments/${ label }`, checkComments.test(single));
+    checkDeep(`rewritten comments/${ label }/pre`, pre, single);
+    checkDeep(`rewritten comments/${ label }/post`, post, single);
+  }
+  for (const pattern of [
+    '{ a, /* core-js-disable-next-line */ from, b = ENABLED }',
+    '{ a, /* reason\ncore-js-disable-next-line */ from = xs.at(0), b = ENABLED }',
+  ]) {
+    const source = `export const ${ pattern } = Array;\nexport const next = DISABLED;`;
+    const plugin = createPlugin({ ...options, method: 'usage-pure' });
+    const pre = plugin.transform(source, '/split.mjs', 'pre')?.code ?? source;
+    const input = pre.replace('ENABLED', 'ys.at(0)').replace('DISABLED', 'zs.at(0)');
+    const post = plugin.transform(input, '/split.mjs', 'post')?.code ?? input;
+    parseChecked('/split.mjs', post);
+    checkTruthy(`split directive/retained property/${ pattern }`, post.includes('_at(ys).call(ys, 0)'));
+    checkTruthy(`split directive/next statement/${ pattern }`, post.includes('zs.at(0)'));
+  }
+  {
+    const source = 'let at; ({ /* before */ [(/*#__PURE__*/ effect(), "at")]: /* binding */ at } = receiver);';
+    const plugin = createPlugin({ ...options, method: 'usage-pure' });
+    const single = plugin.transform(source, '/key.mjs')?.code ?? source;
+    const pre = plugin.transform(source, '/key.mjs', 'pre')?.code ?? source;
+    const post = plugin.transform(pre, '/key.mjs', 'post')?.code ?? pre;
+    for (const [stage, code] of Object.entries({ single, pre, post })) {
+      checkTruthy(`assigned key/${ stage }`, /\/\*#__PURE__\*\/\s*effect\(\),\s*\/\* before \*\/\s*\/\* binding \*\/\s*at\s*=/u.test(code));
+    }
+  }
+  {
+    const source = 'export function read(user) { const { title, includes,\n/*#__PURE__*/\n} = user; }\n'
+      + 'export function keepCall(side) { const { from\n/*#__PURE__*/\n} = (side(), Array); return from; }\n'
+      + 'export function annotated(side, array) { (/*#__PURE__*/ side(), array()).at(0); }';
+    const plugin = createPlugin({ ...options, method: 'usage-pure' });
+    const pre = plugin.transform(source, '/getter.mjs', 'pre')?.code ?? source;
+    const post = plugin.transform(pre, '/getter.mjs', 'post')?.code ?? pre;
+    const input = path.join(directory, 'getter.mjs');
+    await fs.writeFile(input, post);
+    const { rolldown } = await import(pathToFileURL(requireIntegration.resolve('rolldown')).href);
+    const bundle = await rolldown({ input, external: [/^@core-js\//u], logLevel: 'silent' });
+    try {
+      const { output } = await bundle.generate({ format: 'cjs' });
+      const result = {};
+      runInNewContext(output[0].code, { exports: result, require });
+      let reads = 0;
+      result.read({ get includes() { return ++reads; } });
+      check('tree shaking keeps the extracted getter after pre+post', reads, 1);
+      let calls = 0;
+      result.keepCall(() => { calls++; });
+      check('tree shaking keeps the initializer effect without a trailing comma', calls, 1);
+      let arrays = 0;
+      result.annotated(() => { calls++; }, () => {
+        arrays++;
+        return [3];
+      });
+      check('tree shaking drops the annotated first call of a sequence', calls, 1);
+      check('tree shaking keeps the second call of a sequence', arrays, 1);
+    } finally { await bundle.close(); }
+  }
+  for (const source of [
+    'const { title, // display name\n includes, // membership test\n} = user;',
+    'function Card({ title, // display name\n includes, // membership test\n}) { return includes; }',
+  ]) {
+    let code = source;
+    for (const stage of ['pre', 'post']) {
+      code = createPlugin({ ...options, method: 'usage-pure' }).transform(code, '/input.mjs', stage)?.code ?? code;
+      const { comments } = parseChecked('input.mjs', code);
+      checkDeep(`last extracted property/${ stage }`, comments.map(({ value, start, end }) => [
+        value.trim(),
+        value.includes('membership') ? code.slice(0, start).trimEnd().match(/\w+$/u)?.[0] : code.slice(end).trimStart().match(/^\w+/u)?.[0],
+      ]), [['display name', 'includes'], ['membership test', 'includes']]);
+    }
+  }
+  {
+    let source = 'const { total, sort: { /* column */ field } } = getState();';
+    for (const stage of ['pre', 'post']) {
+      source = createPlugin({ ...options, method: 'usage-pure' }).transform(source, '/input.mjs', stage)?.code ?? source;
+      checkTruthy(`nested property comment/${ stage }`, /\/\* column \*\/\s*field/u.test(source));
+    }
+  }
+  for (const [key, target, expected] of [
+    ['"at"', 'method', [['selected', 'method'], ['native', 'other']]],
+    ['(/*#__PURE__*/ trace(), "at")', 'slot.method', [['#__PURE__', 'trace'], ['selected', 'slot.method'], ['native', 'other']]],
+  ]) {
+    let code = `let method, other; ([{ /* selected */ [${ key }]: ${ target } = fallback(), // native\nother }] = [receiver]);`;
+    const plugin = createPlugin({ ...options, method: 'usage-pure' });
+    for (const stage of ['pre', 'post']) {
+      code = plugin.transform(code, '/input.mjs', stage)?.code ?? code;
+      const { comments } = parseChecked('input.mjs', code);
+      const owners = comments.map(({ value, end }) => [value.trim(), code.slice(end).trimStart().match(/^[\w$.]+/u)?.[0]]);
+      checkDeep(`split array binding/${ target }/${ stage }`, owners, expected);
     }
   }
   for (const [source, marker, lang] of [

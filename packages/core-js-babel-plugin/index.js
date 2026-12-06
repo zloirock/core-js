@@ -66,6 +66,7 @@ import {
   ownEmittedNavClaim,
   ownEmittedPatternClaim,
   ownOutputTests,
+  ownRepeatedGlobalRead,
   restSentinelNamesReducer,
   sentinelAlreadyProcessed,
 } from '@core-js/polyfill-provider/detect-usage/own-output';
@@ -73,6 +74,7 @@ import {
   enrichMutatedStatics,
   escapedCtorReferencesReducer,
   mutationShapesReducer,
+  prepareRepeatedRealmReads,
   selectedCtorEscapes,
   selectedCtorInitializers,
   settleCensusWrites,
@@ -105,6 +107,7 @@ import {
   renderDeleteShortCircuitGuard,
   renderInExpressionPlan,
   renderLogicalSlotPatch,
+  renderRepeatedGlobalRead,
   renderInheritedFallbackReceiver,
   renderInheritedStaticCall,
   renderInstanceLookup,
@@ -120,7 +123,7 @@ import {
   disableDirectiveAnchors,
   directiveCoveredLine,
   isNextLineDisableDirective,
-  leadingJsxPragmas,
+  leadingFileComments,
   mergeVisitors,
   parseDisableDirectives,
   isDisabledByLines,
@@ -259,7 +262,7 @@ export default function plugin(api, options) {
     pre(...args) {
       const { program, comments } = this.file.ast;
       const leading = this.file.code ? comments : (program.directives?.[0] ?? program.body[0])?.leadingComments;
-      const pragmas = leadingJsxPragmas(leading, this.file.code, program.interpreter?.end);
+      const pragmas = leadingFileComments(leading, this.file.code, program.interpreter?.end);
       if (pragmas.length) program.leadingComments = [...program.leadingComments ?? [], ...pragmas];
       let state = idle;
       idle = null;
@@ -472,7 +475,7 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
   }
 
   let injector, importStyle, format, debugOutput;
-  function instanceLookup(entry, hint, path, key) {
+  function instanceLookup(entry, hint, path, key, prototypeWriter) {
     return estreeToBabel(renderInstanceLookup(
       entry,
       hint,
@@ -480,6 +483,8 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
       adapter,
       (subpath, name) => injector.addPureImport(subpath, name).name,
       key,
+      null,
+      prototypeWriter,
     ));
   }
   // one debug note per DEOPTED global name per file (fired lazily at the first suppressed read)
@@ -1351,6 +1356,20 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         return true;
       }
 
+      function replaceRepeatedGlobal(path, name) {
+        const node = renderRepeatedGlobalRead(
+          { kind: 'global', name },
+          path,
+          adapter,
+          resolvePure,
+          (entry, hint) => injectPureImport(entry, hint).name,
+          () => generateRef(path.scope, path.node).name,
+        );
+        if (!node) return false;
+        path.replaceWith(estreeToBabel(node));
+        return true;
+      }
+
       function usagePureCallback(meta, path) {
         if (shouldSkipPath(path)) return;
         // JSX tag reaches here via ReferencedIdentifier; a JSX slot cannot host a renamed
@@ -1368,6 +1387,7 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         // plain one, so asking a single census here answered a different question per LEG about one
         // source - and an optional claim's receiver carries our renders just the same (a stored
         // guard read through `?.`, whose `?.` the first pass deliberately kept)
+        if (ownRepeatedGlobalRead(meta, path, ownOutputTests(injector))) return;
         if ((path.isMemberExpression() || path.isOptionalMemberExpression())
           && ownEmittedNavClaim(path.node, path, ownOutputTests(injector), adapter, meta)) return;
         if (path.isObjectProperty() && (ownEmittedPatternClaim(path, ownOutputTests(injector), adapter)
@@ -1484,7 +1504,7 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         // mutation pre-pass): the file writes the name itself, so its reads stay verbatim on
         // the live binding - save a read running before every write (`isDeoptedGlobalSlotRead`)
         if (isDeoptedGlobalSlotRead(meta, adapter, path)) {
-          noteDeoptedGlobal(meta.name);
+          if (!replaceRepeatedGlobal(path, meta.name)) noteDeoptedGlobal(meta.name);
           return;
         }
         const { result, fallback } = resolvePureOrGlobalFallback(meta, path);
@@ -1665,8 +1685,9 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         if (path.isObjectProperty()) {
           destructureEmit.handleObjectPropertyResult({ prop: path, meta, kind, entry, hintName });
         } else {
-          const id = kind === 'instance' ? instanceLookup(entry, hintName, path, meta.key)
-            : inheritedStatic ? injectPureImport(entry, hintName) : null;
+          const ctor = meta.selectedWriter?.constructorPure;
+          const id = kind === 'instance' ? instanceLookup(entry, hintName, path, meta.key, meta.prototypeWriter)
+            : inheritedStatic ? injectPureImport(ctor?.entry ?? entry, ctor?.hintName ?? hintName) : null;
           if (kind === 'static' && id) inheritConsumedMemberComments(id, path.node);
           // a WRITE host is never a read: the member is being assigned, updated or DELETED, so swapping
           // it changes what the statement acts on - `delete X.flat.name` became `delete _nameMaybeFunction(...)`,
@@ -2453,7 +2474,18 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         // the HOST rewrite, ahead of detection: a realm-selecting destructure init names ONE object,
         // so every meta below resolves against that object instead of against a branch of it, and no
         // route has to unpick a selection the plan has already declared dead
-        if (isPure) for (const site of prePassSites) destructureEmit.collapseRealmSelectingHost(site.path);
+        if (isPure) {
+          prepareRepeatedRealmReads(
+            path,
+            mutatedStatics,
+            adapter,
+            escapedCtorNames,
+            injector,
+            replaceRepeatedGlobal,
+            usageVisitors['MemberExpression|OptionalMemberExpression'],
+          );
+          for (const site of prePassSites) destructureEmit.collapseRealmSelectingHost(site.path);
+        }
         prePassSites = null;
         hasSiblingPlugins = path.hub.file.opts.plugins.length > 1;
         const visitors = hasSiblingPlugins ? siblingUsageVisitors : mainUsageVisitors;

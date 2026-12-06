@@ -5,16 +5,20 @@ import { stripQueryHash } from '@core-js/polyfill-provider/helpers/path-normaliz
 import {
   buildOffsetToLine,
   buildOffsetToLoc,
+  disableDirectiveKind,
   firstSpelledOffset,
   isLineBoundDisableDirective,
   isNextLineDisableDirective,
+  licenseHeaderEnd,
   ownedLeadingComments,
 } from '@core-js/polyfill-provider/helpers/source-scan';
 import { stampReplacementSpan } from './emit-shared.js';
 import { restoreSourceMapColumns } from './source-maps.js';
 import {
+  isPrologueDirectiveStatement,
   sortedPrefixLength,
   STATEMENT_LIST_HOST_TYPES,
+  unwrapRuntimeExpr,
   TRANSPARENT_EXPR_WRAPPER_TYPES,
 } from '@core-js/polyfill-provider/helpers/ast-patterns';
 
@@ -171,11 +175,20 @@ function withCorpusGapOverrides(language, tails, script, { blankBefore, hasOptio
       },
     });
   }
-  if (hasOptionalSuffix) {
+  if (hasOptionalSuffix || tails.byHost.size || tails.byGap.size) {
     const baseMember = language.MemberExpression;
     language.MemberExpression = (node, context) => {
-      if (node.optionalSuffixAfter === undefined) return baseMember(node, context);
-      baseMember(node, withWrites(context, (text, at) => context.write(text, text === '?.' ? node.property : at)));
+      const beforeOperator = tails.byHost.get(node);
+      const beforeBracket = tails.byGap.get(node);
+      if (!beforeOperator && !beforeBracket && node.optionalSuffixAfter === undefined) return baseMember(node, context);
+      baseMember(node, withWrites(context, (text, at) => {
+        const gap = text === memberOperator(node) ? beforeOperator : text === '[' && beforeBracket;
+        if (gap) {
+          writeListTail(gap, context, 'code');
+          tails.written.add(gap);
+        }
+        context.write(text, text === '?.' && node.optionalSuffixAfter !== undefined ? node.property : at);
+      }));
     };
   }
   // TypeScript orders access/static before abstract/override. Preserve the base printer's
@@ -219,15 +232,16 @@ function withCorpusGapOverrides(language, tails, script, { blankBefore, hasOptio
       context.newline();
       visit(child);
     } : visit);
+    const member = tails.byMember.get(node);
     const trailing = tails.byEnd.get(tails.ownerEnds.get(node));
-    if (trailing && !tails.written.has(trailing)) {
-      writeListTail(trailing, context, 'code');
-      tails.written.add(trailing);
+    if (!member && !trailing) return;
+    // A rebuilt call can own both its last argument's comment and the comment after the call.
+    const ordered = member && trailing && member.indexes[0] < trailing.indexes[0]
+      ? [member, trailing] : [trailing, member];
+    for (const tail of ordered) if (tail && !tails.written.has(tail)) {
+      writeListTail(tail, context, 'code');
+      tails.written.add(tail);
     }
-    const tail = tails.byMember.get(node);
-    if (!tail) return;
-    writeListTail(tail, context, 'code');
-    tails.written.add(tail);
   };
   // an empty list has no member to follow: a carrier stands in for one. an empty switch body breaks
   // its line ahead of the carrier itself, an argument list does not
@@ -297,6 +311,8 @@ function synthesizeLocs(program, comments, source) {
   let hasChainExpression = false;
   // Nodes marked to keep their own leading comments after a rewrite moves them.
   const heirs = [];
+  // A moved declaration's first binding can also be the last property of its original pattern.
+  const firstBindings = new WeakMap();
   // the positioned hosts of a list tail (`collectListTails`)
   const listHosts = [];
   // Statement lists whose siblings share esrap's trailing-comment cursor.
@@ -310,6 +326,97 @@ function synthesizeLocs(program, comments, source) {
     if (owners) owners.push(node);
     else endOwners.set(end, [node]);
   }
+  const movedTails = [];
+  function ownSourceEnd(node, end) {
+    if (ownedEnds.has(end)) ownEnd(end, node);
+    if (node.ownedCommentsAt === undefined || !comments.length) return;
+    // A default can extend past its binding. The last property owns its tail up to the brace.
+    const from = node.ownedPropertyEnd ?? end;
+    const next = codeOffset(source, comments, from, 1);
+    const comma = source[next] === ',';
+    const close = comma ? codeOffset(source, comments, next + 1, 1) : next;
+    if (source[close] === '}') {
+      if (firstBindings.has(node)) firstBindings.set(node, true);
+      if (node.ownedPropertyEnd !== undefined) movedTails.push({ member: node, from, to: close });
+    } else if (comma && (ownedEnds.has(next + 1) || node.type === 'Property')) ownEnd(next + 1, node);
+  }
+  function recordMovedComments(node, blockStart) {
+    const siblings = node.declarations ?? node.expressions ?? node.body;
+    if (blankBefore && Array.isArray(siblings) && siblings.length > 1) bindingLists.push(siblings);
+    const objectEnd = node.type === 'MemberExpression' && sourceOffset(node.object, 'end');
+    if (Number.isInteger(objectEnd) && node.property.start > objectEnd + 1
+      && firstCommentFrom(objectEnd)?.end <= node.property.start) {
+      // Capture the gap before peeling the receiver's grouping parentheses.
+      const from = objectEnd;
+      const operator = codeOffset(source, comments, from, 1);
+      if (source.startsWith(memberOperator(node), operator)) {
+        movedTails.push({ host: node, from, to: operator });
+        if (node.optional && node.computed) {
+          const after = operator + 2;
+          const bracket = codeOffset(source, comments, after, 1);
+          if (source[bracket] === '[') movedTails.push({ host: node, gap: true, from: after, to: bracket });
+        }
+      }
+    }
+    if (node.type === 'CallExpression' && !node.typeArguments && !node.optional) {
+      const member = node.callee;
+      const from = member.end;
+      if (member.type !== 'ParenthesizedExpression' && Number.isInteger(from) && firstCommentFrom(from)?.end < node.end) {
+        const to = codeOffset(source, comments, from, 1);
+        if (source[to] === '(') movedTails.push({ member, from, to });
+      }
+    }
+    if (node.trailingCommentSpans) {
+      // A multiline comment and an outer annotation need the closing call parenthesis between them.
+      const empty = node.type === 'CallExpression' && node.arguments.length === 1
+        && node.trailingCommentSpans.find(([from, to]) => source[from - 1] === '(' && source[to] === ')'
+          && locate(from).line < locate(to).line);
+      let member = node;
+      if (empty) {
+        afterCall.lastIndex = empty[1] + 1;
+        if (afterCall.test(source)) [member] = node.arguments;
+      }
+      for (const [from, to] of node.trailingCommentSpans) movedTails.push({ member, from, to });
+    }
+    if (node.type === 'CallExpression' && node.start === undefined && !node.arguments.length && node.emptyArgumentComments) {
+      const [from, to] = node.emptyArgumentComments;
+      movedTails.push({ host: node, from, to });
+    }
+    if (source[node.end - 1] === ';') {
+      const value = node.declarations?.at(-1)?.init ?? node.expression ?? node.argument;
+      // Comments before a written semicolon still belong to the value on the next pass.
+      if (value && value.type !== 'ParenthesizedExpression' && Number.isInteger(value.end)
+        && firstCommentFrom(value.end)?.end < node.end && codeOffset(source, comments, value.end, 1) === node.end - 1) {
+        movedTails.push({ member: value, from: value.end, to: node.end - 1 });
+      }
+    }
+    if (node.type === 'VariableDeclaration') {
+      const first = node.declarations[0]?.id;
+      // Only a binding still in its source block can leave a trailing comment on its previous property.
+      if (first?.ownedCommentsAt >= blockStart) firstBindings.set(first, false);
+    } else if (node.type === 'ObjectPattern' && node.properties.length) {
+      // A retained last property keeps its tail on both the original and the reprinted pattern.
+      const member = node.properties.at(-1);
+      const from = sourceOffset(member, 'end');
+      const to = node.typeAnnotation ? codeOffset(source, comments, node.typeAnnotation.start - 1, -1) : node.end - 1;
+      if (Number.isInteger(from) && source[to] === '}' && firstCommentFrom(from)?.end <= to) {
+        const next = codeOffset(source, comments, from, 1);
+        if (next === to || source[next] === ',' && codeOffset(source, comments, next + 1, 1) === to) {
+          movedTails.push({ member, from, to });
+        }
+      }
+    } else if (node.type === 'VariableDeclarator' || node.type === 'AssignmentExpression' && node.operator === '=') {
+      // A second pass sees the extracted property's tail before the binding's equals sign.
+      const member = node.id ?? node.left;
+      const from = member.end;
+      const comment = Number.isInteger(from) && firstCommentFrom(from);
+      if (comment?.end <= (node.init ?? node.right)?.start) {
+        // The parser can omit the parentheses around an asserted assignment target.
+        const to = codeAfterClosingParens(source, comments, from);
+        if (comment.end <= to && source[to] === '=') movedTails.push({ member, from, to });
+      }
+    }
+  }
   // a paren layer the print sheds leaves its closing offset to what it wrapped: a comment after
   // `(a || b)` trails the operator expression, as it does in the babel leg
   function peelOwnedParens(value, parent) {
@@ -321,18 +428,27 @@ function synthesizeLocs(program, comments, source) {
   }
   // A next-line directive followed by an empty line must still cover an empty line after print.
   let gaps;
+  const bindingLists = [];
+  const afterCall = /\s*\/[*/]/y;
   let hasOptionalSuffix = false;
-  const whitespace = /\s*/y;
+  const restOfLine = /[^\n\r\u2028\u2029]*\s*/y;
   for (const comment of directives) if (isNextLineDisableDirective(comment.value)) {
-    whitespace.lastIndex = comment.end;
-    whitespace.test(source);
-    if (locate(whitespace.lastIndex).line > locate(comment.end).line + 1) (gaps ??= new Set()).add(whitespace.lastIndex);
+    if (restOfLine.lastIndex <= comment.end) {
+      restOfLine.lastIndex = comment.end;
+      restOfLine.test(source);
+      if (locate(restOfLine.lastIndex).line > locate(comment.end).line + 1) (gaps ??= new Set()).add(restOfLine.lastIndex);
+    }
+    const comma = codeOffset(source, comments, comment.end, 1);
+    if (source[comma] === ',' && source[codeOffset(source, comments, comment.start - 1, -1)] === ')') {
+      const next = codeOffset(source, comments, comma + 1, 1);
+      if (next >= 0 && locate(next).line === locate(comment.end).line) (gaps ??= new Set()).add(next);
+    }
   }
-  const blankBefore = gaps && new WeakSet();
+  const blankBefore = directives.some(comment => isNextLineDisableDirective(comment.value)) ? new WeakSet() : null;
   const sourceStarts = program.defaultCommentSpans?.length ? [] : null;
-  (function walk(node, anchor) {
+  (function walk(node, anchor, blockStart) {
     if (Array.isArray(node)) {
-      for (const item of node) walk(item, anchor);
+      for (const item of node) walk(item, anchor, blockStart);
       return;
     }
     if (!node || typeof node !== 'object') return;
@@ -345,8 +461,10 @@ function synthesizeLocs(program, comments, source) {
       }
     }
     if (typeof node.ownedCommentsAt === 'number') heirs.push(node);
+    if (STATEMENT_LIST_HOST_TYPES.has(node.type) && typeof node.start === 'number') blockStart = node.start;
+    if (comments.length) recordMovedComments(node, blockStart);
     if (typeof node.type === 'string') {
-      if (gaps?.size && gaps.delete(sourceOffset(node, 'start'))) blankBefore.add(node);
+      if (gaps?.size && gaps.delete(sourceOffset(node, 'start'))) blankBefore.add(node.type === 'VariableDeclarator' ? node.id : node);
       if (sourceStarts) {
         const sourceStart = sourceOffset(node, 'start');
         if (Number.isInteger(sourceStart)) sourceStarts.push(sourceStart);
@@ -359,13 +477,13 @@ function synthesizeLocs(program, comments, source) {
         };
         anchor = node;
         if (Object.hasOwn(LIST_TAIL_HOSTS, node.type) || node.type === 'TemplateLiteral') listHosts.push(node);
-        if (ownedEnds.has(node.end)) ownEnd(node.end, node);
+        ownSourceEnd(node, node.end);
       } else if (node.replacedSpan) {
         // a drain REPLACEMENT carries the replaced host's span in the side channel - it maps
         // (and anchors its minted innards) exactly where the host stood
         node.loc = { start: locate(node.replacedSpan.start), end: locate(node.replacedSpan.end) };
         anchor = node;
-        if (ownedEnds.has(node.replacedSpan.end)) ownEnd(node.replacedSpan.end, node);
+        ownSourceEnd(node, node.replacedSpan.end);
       } else if (node.type === 'BlockStatement' && anchor) {
         // esrap resets its comment cursor on entering a body. A relocated loop body
         // without a location resets it to EOF and loses comments after the loop.
@@ -399,7 +517,7 @@ function synthesizeLocs(program, comments, source) {
       if (Array.isArray(value)) {
         for (let i = 0; i < value.length; i++) {
           if (value[i]?.type === 'ParenthesizedExpression') value[i] = peelOwnedParens(value[i], node);
-          walk(value[i], anchor);
+          walk(value[i], anchor, blockStart);
         }
         continue;
       }
@@ -408,7 +526,7 @@ function synthesizeLocs(program, comments, source) {
         child = { type: 'ParenthesizedExpression', expression: child, commentInside: true };
       }
       if (child !== value) node[key] = child;
-      walk(child, anchor);
+      walk(child, anchor, blockStart);
     }
     // At a shared generated column TraceMap reads the first segment. The lookup's closing
     // position and the optional suffix's opening position describe the same boundary.
@@ -423,7 +541,8 @@ function synthesizeLocs(program, comments, source) {
   // makes the comment flush take its newline branch before opening the cast
   function printLoc(comment) {
     const loc = { start: locate(comment.start), end: locate(comment.end) };
-    if (comment.type === 'Block' && comment.value.includes('\n') && followsOnLine(source, comment.end)) loc.end.line -= 1;
+    if (comment.type === 'Block' && comment.value.includes('\n') && !isNextLineDisableDirective(comment.value)
+      && followsOnLine(source, comment.end)) loc.end.line -= 1;
     return loc;
   }
   // esrap indents every interior line of a block comment by the current indent and keeps the
@@ -446,17 +565,27 @@ function synthesizeLocs(program, comments, source) {
     hasOptionalSuffix,
     endOwners,
     heirs,
+    firstBindings,
+    bindingLists,
     listHosts,
+    movedTails,
     locate,
     sourceStarts: sourceStarts?.sort((a, b) => a - b),
     trailEnds,
   };
 }
 
+// A replayed key keeps the comment before its closing bracket. A folded suffix travels with the binding.
+function ownedSpanStart(heir, source, comments) {
+  if (heir.retainedKeyEnd === undefined) return heir.ownedCommentsAt;
+  const next = codeAfterClosingParens(source, comments, heir.retainedKeyEnd);
+  return source[next] === ']' ? next + 1 : heir.retainedKeyEnd;
+}
+
 // Comments each heir owns, by index: a statement's annotation (`ownedLeadingComments`),
 // or a moved default's leading run (across opening parentheses) and comments inside its source span.
 // Additional source spans use the same innermost-owner sweep without claiming a leading run.
-function ownedCommentIndexes({ heirs, comments, source, spans = [] }) {
+function ownedCommentIndexes({ heirs, firstBindings, endOwners, movedTails, comments, source, spans = [] }) {
   const owned = new Map();
   if (!(heirs.length || spans.length) || !comments.length) return owned;
   const lineOf = heirs.length ? buildOffsetToLine(source) : null;
@@ -466,21 +595,38 @@ function ownedCommentIndexes({ heirs, comments, source, spans = [] }) {
     const closed = sortedPrefixLength(comments, comment => comment.end <= end);
     let first = closed;
     while (first > 0) {
-      const gap = source.slice(comments[first - 1].end, end);
-      if ((expression ? gap.replaceAll('(', '') : gap).trim()) break;
+      const from = comments[first - 1].end;
+      let at = end - 1;
+      while (at >= from) {
+        const char = source[at];
+        if (char.trim() && !(expression && char === '(')) break;
+        at--;
+      }
+      if (at >= from) break;
       end = comments[--first].start;
     }
     let code = end - 1;
     while (code >= 0 && !source[code].trim()) code--;
-    const run = ownedLeadingComments({
-      comments: comments.slice(first, closed),
-      statementLine: lineOf(heir.ownedCommentsAt),
-      codeLine: !expression && code >= 0 ? lineOf(code) : 0,
+    const statementLine = lineOf(heir.ownedCommentsAt);
+    // A block starting beside the previous comma can end beside the next binding.
+    const leading = comments.slice(first, closed);
+    const afterComma = leading.length && source[code] === ',';
+    const firstAfterComma = afterComma && firstBindings?.has(heir);
+    const previousProperty = afterComma && firstBindings?.get(heir) && leading[0].type === 'Block'
+      && lineOf(leading[0].end) === statementLine && endOwners?.get(code + 1)?.find(node => node.type === 'Property');
+    if (previousProperty) movedTails.push({ member: previousProperty, from: code + 1, to: heir.ownedCommentsAt });
+    const lineDirective = afterComma && leading.some(comment => lineOf(comment.start) === lineOf(code)
+      && (disableDirectiveKind(comment.value) === 'line' || /^\s*eslint-disable-line\b/u.test(comment.value)));
+    const run = previousProperty ? [] : ownedLeadingComments({
+      comments: leading,
+      statementLine,
+      codeLine: code >= 0 && (!expression || lineDirective || firstAfterComma && lineOf(leading[0].end) < statementLine)
+        ? lineOf(code) : 0,
       offsetToLine: lineOf,
     });
     if (run.length) owned.set(heir, run.map(comment => comments.indexOf(comment, first)));
     if (typeof heir.ownedCommentsEnd === 'number') {
-      spans.push({ heir, start: heir.ownedCommentsAt, end: heir.ownedCommentsEnd });
+      spans.push({ heir, start: ownedSpanStart(heir, source, comments), end: heir.ownedCommentsEnd });
     }
   }
   // Source spans nest or stand apart. Sweep them once so deeply nested frames
@@ -524,11 +670,11 @@ function writeComment(comment, context) {
   }
 }
 
-// Leading directives need their own line. An inline binding comment keeps its spacing.
+// An inline next-line directive stays beside the binding: moving it above would disable that binding.
 function writeAnchoredComment(comment, context, node) {
   writeComment(comment, context);
-  if (node?.type === 'Identifier' && comment.type === 'Block' && comment.loc.end.line === node.loc?.start.line
-    && !isLineBoundDisableDirective(comment.value)) context.write(' ');
+  if ((node?.type === 'Identifier' || node?.type === 'Literal') && comment.type === 'Block' && comment.loc.end.line === node.loc?.start.line
+    && disableDirectiveKind(comment.value) !== 'line') context.write(' ');
   else context.newline();
 }
 
@@ -565,10 +711,49 @@ function codeOffset(source, comments, offset, step) {
   return -1;
 }
 
+// A lowered member call can consume two separate gaps. Comments inside its arguments stay there.
+export function markMemberCallComments(call, comments, source) {
+  const member = unwrapRuntimeExpr(call.callee);
+  const hasMember = member?.type === 'MemberExpression';
+  if (!hasMember && !call.optional) return;
+  // Replacing the complete callee by an imported identifier also consumes trivia
+  // inside the receiver and computed key. Keep it ahead of the actual arguments.
+  const afterCallee = codeOffset(source, comments, call.callee.end, 1);
+  if (hasMember) {
+    const inside = comments[sortedPrefixLength(comments, comment => comment.start < member.start)];
+    if (inside && inside.end <= afterCallee) member.consumedCallComments = [member.start, afterCallee];
+  }
+  const from = hasMember ? member.object.end : call.callee.end;
+  const first = comments[sortedPrefixLength(comments, comment => comment.start < from)];
+  if (!first || first.start >= call.end) return;
+  if (!call.arguments.length) {
+    const close = call.end - 1;
+    const open = codeOffset(source, comments, close - 1, -1);
+    if (source[open] === '(' && open + 1 < close) call.emptyArgumentComments = [open + 1, close];
+  }
+  if (hasMember && first.end <= afterCallee) member.sourceMemberComments = [from, afterCallee];
+  if (!call.optional || !source.startsWith('?.', afterCallee)) return;
+  const after = afterCallee + 2;
+  const open = codeOffset(source, comments, after, 1);
+  const gap = comments[sortedPrefixLength(comments, comment => comment.start < after)];
+  if ((source[open] === '(' || open === call.typeArguments?.start) && gap?.end <= open) call.sourceCallComments = [after, open];
+}
+
+function memberOperator(node) {
+  return node.optional ? '?.' : node.computed ? '[' : '.';
+}
+
+// Closing parentheses shed by the parser or printer can separate runs of comments.
+function codeAfterClosingParens(source, comments, from) {
+  let to = codeOffset(source, comments, from, 1);
+  while (source[to] === ')') to = codeOffset(source, comments, to + 1, 1);
+  return to;
+}
+
 // the tails of the positioned hosts the print walk met, keyed by the member they follow - or by the
 // host, for an empty list. a comment another channel owns (`taken`) stays there, and a comment two
 // hosts would claim (a copied span) goes to the first
-function collectListTails({ hosts, comments, taken, source, locate }) {
+function collectListTails({ hosts, movedTails, comments, taken, source, locate }) {
   const tails = {
     byMember: new Map(),
     byHost: new Map(),
@@ -578,7 +763,7 @@ function collectListTails({ hosts, comments, taken, source, locate }) {
     indexes: new Set(),
     written: new Set(),
   };
-  if (!hosts.length || !comments.length) return tails;
+  if (!comments.length) return tails;
   // the gap between an optional call's `?.` and its `(` prints after the `?.` as its type arguments
   // would (`f?. /* c */(x)`): with none to print, the cursor flushed it into the argument list
   function claimOptionalCallGap(host) {
@@ -587,8 +772,7 @@ function collectListTails({ hosts, comments, taken, source, locate }) {
     if (source[open] !== '(') return;
     const dot = codeOffset(source, comments, open - 1, -1);
     if (source[dot] !== '.' || source[dot - 1] !== '?') return;
-    const run = claimRun(dot + 1, open);
-    if (run.length) tails.byGap.set(host, tail(run, dot + 1, open));
+    claim({ host, gap: true, from: dot + 1, to: open });
   }
   function claimRun(from, to) {
     const run = [];
@@ -602,21 +786,29 @@ function collectListTails({ hosts, comments, taken, source, locate }) {
   function tail(run, from, to) {
     return { comments: run.map(index => comments[index]), indexes: run, fromLine: locate(from).line, toLine: locate(to).line };
   }
-  function claim({ host, member, from, to }) {
+  function claim({ host, member, gap, from, to }) {
     const run = claimRun(from, to);
     if (!run.length) return;
-    if (member) tails.byMember.set(member, tail(run, from, to));
-    else tails.byHost.set(host, tail(run, from, to));
+    const map = member ? tails.byMember : gap ? tails.byGap : tails.byHost;
+    const key = member ?? host;
+    const previous = map.get(key);
+    const next = tail(run, from, to);
+    if (previous) {
+      next.indexes = [...previous.indexes, ...run].sort((a, b) => a - b);
+      next.comments = next.indexes.map(index => comments[index]);
+      next.fromLine = Math.min(previous.fromLine, next.fromLine);
+      next.toLine = Math.max(previous.toLine, next.toLine);
+    }
+    map.set(key, next);
   }
+  for (const moved of movedTails) claim(moved);
   for (const host of hosts) {
     if (host.type === 'CallExpression' && host.optional && !host.typeArguments) claimOptionalCallGap(host);
     if (host.type === 'TemplateLiteral') {
       // each substitution is a list of one, closed by its own `}`
       for (const member of host.expressions) {
         const from = sourceOffset(member, 'end');
-        let to = Number.isInteger(from) ? codeOffset(source, comments, from, 1) : -1;
-        // Parentheses shed by the printer can separate two runs of trailing comments.
-        while (source[to] === ')') to = codeOffset(source, comments, to + 1, 1);
+        const to = Number.isInteger(from) ? codeAfterClosingParens(source, comments, from) : -1;
         if (source[to] === '}') claim({ host, member, from, to });
       }
       continue;
@@ -640,12 +832,12 @@ function writeListTail({ comments, fromLine, toLine }, context, lead) {
   let line = fromLine;
   let fresh = lead === 'break';
   let separated = lead !== 'code';
-  for (const comment of comments) {
+  for (const [index, comment] of comments.entries()) {
     if (comment.loc.start.line > line) {
       if (!fresh) context.newline();
     } else if (!fresh && !separated) context.write(' ');
     writeComment(comment, context);
-    fresh = comment.type === 'Line' || comment.loc.end.line < toLine;
+    fresh = comment.type === 'Line' || comment.loc.end.line < (comments[index + 1]?.loc.start.line ?? toLine);
     if (fresh) context.newline();
     separated = false;
     line = comment.loc.end.line;
@@ -730,6 +922,39 @@ function localizeBodyComments({ bodies, comments, taken, tails }) {
   return localized;
 }
 
+// An extracted binding owns its discarded source range. A retained expression can still
+// print a comment in its original list or after its original token inside that range.
+function collectOwnedTails(heirComments, layout, source) {
+  const { listHosts, movedTails, comments, locate, trailEnds, endOwners, bindingLists, blankBefore } = layout;
+  // Splitting the original line must not make its next-line directive cover a sibling.
+  for (const siblings of bindingLists) for (let i = 1; i < siblings.length; i++) {
+    const previous = siblings[i - 1].declaration ?? siblings[i - 1];
+    const last = previous.declarations?.at(-1) ?? previous;
+    const binding = last.id ?? last.left;
+    if (heirComments.get(binding)?.some(index => isNextLineDisableDirective(comments[index].value)
+      && comments[index].loc.end.line === locate(binding.ownedCommentsAt).line)) {
+      const next = siblings[i];
+      blankBefore.add(next.type === 'VariableDeclarator' ? next.id : next);
+    }
+  }
+  const taken = new Set();
+  for (const [heir, indexes] of heirComments) for (const index of indexes) {
+    const { start, end } = comments[index];
+    if (!(heir.start <= start && end <= heir.end)) taken.add(index);
+  }
+  // a list's tail prints where the list closes, and a comment trailing a node on its line right after
+  // that node - both off the cursor like an owned run
+  const tails = collectListTails({ hosts: listHosts, movedTails, comments, taken, source, locate });
+  collectTrailingComments({ tails, trailEnds, endOwners, comments, taken, locate });
+  for (const [heir, indexes] of heirComments) {
+    const remaining = indexes.filter(index => !tails.indexes.has(index));
+    if (remaining.length) heirComments.set(heir, remaining);
+    else heirComments.delete(heir);
+    for (const index of remaining) taken.add(index);
+  }
+  return { taken, tails };
+}
+
 // the tails no visit wrote go back to the cursor; true when there were any
 function dropUnwrittenTails(tails) {
   let dropped = false;
@@ -800,8 +1025,33 @@ export function printProgram({
   // for a `.mjs`/`.cjs` parse oxc reports the hashbang BOTH as `program.hashbang` and as a
   // comment; printing both would double it - the re-emission below owns it
   const hashbangStart = program.hashbang?.start;
-  const ownComments = hashbangStart === undefined && !leadingPragmas.length ? comments
+  let ownComments = hashbangStart === undefined && !leadingPragmas.length ? comments
     : comments.filter(comment => comment.start !== hashbangStart && !leadingPragmas.includes(comment));
+  const anchors = new Map(anchoredComments);
+  // A file license ahead of the first authored body statement stays ahead of
+  // injected imports and temporaries, after any original hashbang and directives.
+  if (ownComments.length) {
+    const prefix = program.body.findIndex(node => node.start === undefined && !node.replacedSpan);
+    if (prefix !== -1
+      && program.body.slice(0, prefix).every(node => node.type === 'ImportDeclaration' || isPrologueDirectiveStatement(node))) {
+      const start = program.body[prefix - 1]?.end ?? program.hashbang?.end ?? 0;
+      const end = codeOffset(source, comments, start, 1);
+      let first = sortedPrefixLength(ownComments, comment => comment.start < start);
+      // A comment trailing the last authored import or directive stays on that line.
+      if (prefix) {
+        const line = /[^\n\r\u2028\u2029]*/y;
+        line.lastIndex = start;
+        line.test(source);
+        while (first < ownComments.length && ownComments[first].end <= end && ownComments[first].start < line.lastIndex) first++;
+      }
+      const through = licenseHeaderEnd(ownComments, first, end);
+      if (through > first) {
+        const target = program.body[prefix];
+        anchors.set(target, [...ownComments.slice(first, through), ...anchors.get(target) ?? []]);
+        ownComments = ownComments.toSpliced(first, through - first);
+      }
+    }
+  }
   // a ChainExpression whose every `?.` an emission erased is a dead wrapper: esrap prints
   // it transparently, so an assignment left inside loses its required parens and the
   // output stops parsing - unwrap before printing (babel never emits the bare wrapper).
@@ -819,19 +1069,16 @@ export function printProgram({
     }
     return false;
   }
+  const layout = synthesizeLocs(program, ownComments, source);
   const {
     comments: locatedComments,
     bodies,
     blankBefore,
-    endOwners,
     hasChainExpression,
     hasOptionalSuffix,
     heirs,
-    listHosts,
-    locate,
     sourceStarts,
-    trailEnds,
-  } = synthesizeLocs(program, ownComments, source);
+  } = layout;
   // A surviving source node keeps its default's comments, including a rewritten default's span.
   // No source node in the span means the default was removed: do not annotate a lifted effect.
   for (const [start, end] of program.defaultCommentSpans ?? []) {
@@ -841,21 +1088,17 @@ export function printProgram({
     }
   }
   // Owned comments leave the offset flush: moved defaults keep theirs, removed defaults drop theirs.
-  const heirComments = ownedCommentIndexes({ heirs, comments: ownComments, source });
-  const taken = new Set(heirComments.values().toArray().flat());
-  // a list's tail prints where the list closes, and a comment trailing a node on its line right after
-  // that node - both off the cursor like an owned run
-  const tails = collectListTails({ hosts: listHosts, comments: locatedComments, taken, source, locate });
-  collectTrailingComments({ tails, trailEnds, endOwners, comments: locatedComments, taken, locate });
-  const anchors = new Map(anchoredComments);
+  const heirComments = ownedCommentIndexes({ ...layout, comments: ownComments, source });
+  const { taken, tails } = collectOwnedTails(heirComments, layout, source);
   const localized = localizeBodyComments({ bodies, comments: locatedComments, taken, tails });
   for (const [heir, indexes] of heirComments) {
     if (heir.discardedComments) continue;
     const owned = indexes.map(index => locatedComments[index]);
     // A range ending at the binding consists entirely of leading comments. The outer cursor
     // must flush its earlier comments before printing them; only an interior needs a local cursor.
-    if (typeof heir.ownedCommentsEnd === 'number' && heir.ownedCommentsEnd !== sourceOffset(heir, 'start')) localized.set(heir, owned);
-    else anchors.set(heir, [...owned, ...anchors.get(heir) ?? []]);
+    if (heir.type !== 'Literal' && typeof heir.ownedCommentsEnd === 'number' && heir.ownedCommentsEnd !== sourceOffset(heir, 'start')) {
+      localized.set(heir, owned);
+    } else anchors.set(heir, [...owned, ...anchors.get(heir) ?? []]);
   }
   // the dead-chain unwrap pays a full-tree walk - a file with no ChainExpression at all
   // (the loc walk already looked at every node) has nothing to unwrap

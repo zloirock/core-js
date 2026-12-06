@@ -8,11 +8,10 @@
 // and babel@7 (with BABEL_REQUIRE_FROM=../babel-plugin-v7) alike.
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { parseSync } from 'oxc-parser';
 import createUnplugin from '../../packages/core-js-unplugin/internals/plugin.js';
-import { createChecker } from '../polyfill-provider/harness.mjs';
+import { createChecker, parseProgram } from '../polyfill-provider/harness.mjs';
 
-const { check, finish } = createChecker('injection-spelling-domain');
+const { check, finish, throwsWith } = createChecker('injection-spelling-domain');
 
 function noop() { /* the bundler's warn hook, which this enumeration has no use for */ }
 
@@ -57,8 +56,7 @@ const OUR_SPECIFIER = /^(?:core-js\/modules\/|@core-js\/pure\/)/;
 // put in it, and `sourceIsMixed` reports that; the defect this enumeration is for is our injection
 // adding a SECOND system to a body that had one
 function verdictOf(code, id) {
-  // eslint-disable-next-line node/no-sync -- oxc-parser only provides sync API
-  const { program } = parseSync(id, code, { lang: 'jsx', sourceType: 'module' });
+  const program = parseProgram(id, code, { lang: 'jsx', sourceType: 'module' });
   function ours(node) {
     return ESM_STATEMENT_TYPES.has(node.type)
       && typeof node.source?.value === 'string' && OUR_SPECIFIER.test(node.source.value);
@@ -121,4 +119,5 @@ check('spelling/every usage-global cell injects', injected.get('usage-global'), 
 check('spelling/every usage-pure cell injects', injected.get('usage-pure'), 2 * ESM_SIDE.length * CJS_SIDE.length);
 check('spelling/entry-global injects exactly where the entry stands', injected.get('entry-global'), 2 * CJS_SIDE.length);
 
+throwsWith('invalid output fails parsing', () => verdictOf('const = ;', '/bad.js'), '/bad.js:');
 finish();

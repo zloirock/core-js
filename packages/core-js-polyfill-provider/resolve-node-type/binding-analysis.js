@@ -408,8 +408,10 @@ export function createBindingAnalysis({
   // drop a patched static by the same census
   function resolveKnownStaticEntry(callee, refPath, pair) {
     if (pair === undefined) pair = resolveStaticCalleePair({ node: callee, ctx: { scope: refPath?.scope, path: refPath } });
-    return pair && !bindingAdapter.isMutatedStatic(pair.constructor, pair.method, { node: callee, path: refPath })
-      ? lookupNested(KNOWN_STATIC_METHOD_RETURN_TYPES, pair.constructor, pair.method) : null;
+    if (!pair || bindingAdapter.isMutatedStatic(pair.constructor, pair.method, { node: callee, path: refPath })) return null;
+    const hint = lookupNested(KNOWN_STATIC_METHOD_RETURN_TYPES, pair.constructor, pair.method);
+    // An observation-only entry supplies no argument escape or mutation guarantees.
+    return hint?.observesKeys !== undefined && hint.type === undefined ? null : hint;
   }
 
   // is `callee` a (non-shadowed) reference to `Reflect.construct`? same shape coverage as

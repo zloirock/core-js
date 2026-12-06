@@ -129,6 +129,7 @@ import {
   groupMemoExtractions,
   jobOuterProp,
   memoJobBindingTarget,
+  carryKeyEffectComments,
   orderDeclaratorJobs,
   orderResidualDeclarators,
   probeEffectNodes,
@@ -137,6 +138,7 @@ import {
   renderDiscardedInitProbe,
   renderSealedNavProbe,
   residualKeepsSibling,
+  retainBindingComments,
   seKeySegmentedDeclarators,
   spellsSameSource,
   splitMultiDeclaratorHost,
@@ -480,6 +482,7 @@ export default function createDestructureDrains(ctx) {
     metaPath = null,
     guardedReceiverPlan = null,
     sealedProbePlan = null,
+    repeatedStatics = null,
     passthroughBase = null,
   }) {
     return renderSynthLiteral(plan, {
@@ -488,6 +491,7 @@ export default function createDestructureDrains(ctx) {
       aliasCtx: metaPath ? { ...nodeSite(receiver, metaPath), adapter } : null,
       guardedReceiverPlan,
       sealedReceiverPlan: sealedProbePlan,
+      repeatedStatics,
       resolvePure: meta => resolvePure(meta, metaPath),
       injectImport: injectPureImport,
       slotFor: entry => synthSlot(slots, entry),
@@ -594,11 +598,12 @@ export default function createDestructureDrains(ctx) {
         discarded,
       });
       const receiverRef = reuseReceiver ? receiver.name : discarded ? null : job.receiverName ?? mintRefName();
+      const keys = job.keyReadPlan.keys.map(key => cloneNode(key));
       const rendered = renderKeyedDestructureRead({
         receiverName: receiverRef,
         receiver: running,
-        binding: memoJobBindingTarget(job),
-        keys: job.keyReadPlan.keys.map(key => cloneNode(key)),
+        binding: carryKeyEffectComments(memoJobBindingTarget(job), keys),
+        keys,
         read: job.value(inlineReceiver ? null : receiverRef),
         storeReceiver,
         reuseReceiver,
@@ -1150,6 +1155,7 @@ export default function createDestructureDrains(ctx) {
         removeConsumedProps([{ prop: job.prop, pattern: job.pattern, chain: job.chain }]);
       }
       declarator.id.properties = declarator.id.properties.filter(item => !consumed.has(item));
+      retainBindingComments(declarator.id);
       declarator.init = identifier(refName);
       return emitOrdered(extracted, declarator.id, true);
     }
@@ -1350,6 +1356,7 @@ export default function createDestructureDrains(ctx) {
         consumedPatterns,
       });
     }
+    for (const pattern of consumedPatterns) retainBindingComments(pattern);
     noteRenderRetiredTargets(retired);
   }
 
@@ -2404,6 +2411,7 @@ export default function createDestructureDrains(ctx) {
     const { head, statement: relocated } = renderDestructureHeadCapture(declarator.id, {
       binding: identifier(refName),
       receiver: slot,
+      nativeReceiver: plan.nativeReceiver,
       kind: left.kind,
       assignment,
     });
@@ -2428,6 +2436,8 @@ export default function createDestructureDrains(ctx) {
     // can name is a receiver whose STATICS are lost: the type stash above answers for instance
     // members alone, and a constructor has no value-type to stash. the babel twin registers the
     // same fact through its own scope
+    // A block-local constructor name moves into the nested original body.
+    if (plan.nativeReceiver && path.scope.getBinding(plan.nativeReceiver)) path.scope.crawl();
     const [headDeclarator] = path.get('left').get('declarations');
     path.scope?.registerBinding?.(assignment ? 'const' : left.kind, headDeclarator.get('id'), headDeclarator);
     if (!assignment) registerDeclaratorBindings(path.get('body').get('body')[0].get('declarations')[0]);

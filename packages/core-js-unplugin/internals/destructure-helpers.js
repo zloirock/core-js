@@ -404,16 +404,47 @@ function spelledSlotClone(value) {
   return slot ? cloneNode(slot) : null;
 }
 
-// A named key that disappears hands its source gap to the original binding.
+// A residual pattern can print after its original array has already consumed its source range.
+export function retainBindingComments(node) {
+  const pattern = patternSlotTarget(node);
+  if (isDestructurePattern(pattern)) {
+    for (const item of pattern.properties ?? pattern.elements) {
+      if (!item) continue;
+      item.ownedCommentsAt ??= item.start;
+      retainBindingComments(item.type === 'Property' ? item.value : item.type === 'RestElement' ? item.argument : item);
+    }
+  } else if (pattern?.type === 'Property') {
+    pattern.ownedCommentsAt ??= pattern.start;
+    retainBindingComments(pattern.value);
+  }
+  return node;
+}
+
+// The extracted target owns the property's leading comments. A discarded key also hands
+// over its interior comments. An evaluated key keeps the annotations on its expressions.
 export function carryBindingKeyComments(target, prop, keepsKey = false) {
-  if (keepsKey || !prop || prop.computed || prop.shorthand || !Number.isInteger(prop.start)) return target;
+  if (isDestructurePattern(target)) retainBindingComments(target);
+  if (keepsKey || !Number.isInteger(prop?.start)) return target;
   const source = patternSlotTarget(prop.value);
-  if (source.type === 'Identifier' && target.type === 'Identifier' && source.name === target.name && Number.isInteger(source.start)) {
+  const sameName = source.type === 'Identifier' && target.type === 'Identifier' && source.name === target.name;
+  if (Number.isInteger(source.start) && (sameName || spellsSameSource(target, source))) {
     target.ownedCommentsAt = prop.start;
     target.ownedCommentsEnd = source.start;
+    if (computedKeyHasSideEffects(prop)) target.retainedKeyEnd = prop.key.end;
+    target.ownedPropertyEnd = prop.end;
     stampReplacementSpan(target, source);
   }
   return target;
+}
+
+// A replayed computed key visits its source after the binding has already printed.
+export function carryKeyEffectComments(binding, effects) {
+  for (const effect of effects) if (Number.isInteger(effect.start)) {
+    effect.ownedCommentsAt = effect.start;
+    effect.ownedCommentsEnd = effect.end;
+    binding.retainedKeyEnd = effect.end;
+  }
+  return binding;
 }
 
 // the slot a JOB writes into: a spelled slot (a member, an asserted binding) names it in the source
@@ -421,22 +452,22 @@ export function carryBindingKeyComments(target, prop, keepsKey = false) {
 // that fallback is what separates this from `memoJobBindingTarget`, which falls back to
 // `propBindingTarget` and so hands a pattern value its own pattern; the two are not interchangeable
 export function jobBindingTarget(record) {
-  return spelledSlotClone(record?.prop?.value) ?? carryBindingKeyComments(identifier(record.local), record.prop, record.sentinel);
+  return carryBindingKeyComments(spelledSlotClone(record.prop?.value) ?? identifier(record.local), record.prop, record.sentinel);
 }
 
 // the extracted declarator's binding slot: a pattern-valued symbol prop moves its whole
 // pattern; everything else binds the local name
 function propBindingTarget(prop, keepsKey) {
-  if (isDestructurePattern(prop.value)) return prop.value;
+  if (isDestructurePattern(prop.value)) return retainBindingComments(prop.value);
   // a SPELLED slot is the target the source itself named - the extraction writes there, and its own
   // DEFAULT goes with the rest of them: the import it takes is never undefined
   const spelled = spelledSlotClone(prop.value);
-  if (spelled) return spelled;
+  if (spelled) return carryBindingKeyComments(spelled, prop, keepsKey);
   // a DEFAULTED pattern value binds through its OWN pattern: the default rides the extraction's
   // guard ternary, so only the left survives as the target
   if (prop.value.type === 'AssignmentPattern'
     && isDestructurePattern(prop.value.left)) {
-    return prop.value.left;
+    return retainBindingComments(prop.value.left);
   }
   return carryBindingKeyComments(identifier(propLocalName(prop)), prop, keepsKey);
 }
