@@ -12,8 +12,9 @@ export default {
     planck: 'exclude',
     // entities 8.1 fills an Int32Array on import: IE11 has no TypedArray#fill and usage-pure cannot serve it
     entities: 'patch',
-    // newer releases require entities 8.1+, and a nested copy breaks the TS sources resolution
+    // newer releases require entities 8.1+ (directly or via dom-serializer), and a nested copy breaks the TS sources resolution
     'dom-serializer': 'exclude',
+    domutils: 'exclude',
     'markdown-it': 'exclude',
     // three 0.187 serializes InterleavedBuffer through TypedArray#slice, the same limit
     three: 'patch',
