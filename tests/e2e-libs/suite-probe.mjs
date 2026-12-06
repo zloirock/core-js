@@ -137,13 +137,13 @@ for (const schedule of ['setTimeout', 'setInterval']) {
 const hiding = 'Array.prototype.filter=function(){return [];};'
   + 'this.E2E={run:function(){return {checks:[{label:"ok",pass:false,actual:1,expected:2}]};}}';
 const hidden = await run(hiding);
-deepEqual([hidden.checksFailed, hidden.reason], [true, '1/1 failed']);
+deepEqual([strippedFails(hidden, 'pre'), hidden.reason], [true, '1/1 failed']);
 const truncated = 'this.E2E={run:function(){return {checks:[]};}}';
 const loss = await run(truncated);
 match(loss.reason, /expected "ok" from the raw exercise, got no check/);
-deepEqual(loss.checksFailed, true);
+deepEqual(strippedFails(loss, 'pre'), true);
 const malformed = 'this.E2E={run:function(){return {checks:[{label:"ok",pass:"false"}]};}}';
 const bad = await run(malformed);
 match(bad.reason, /malformed check at index 0/);
-deepEqual(bad.checksFailed, true);
+deepEqual(strippedFails(bad, 'pre'), true);
 deepEqual(await run(valid), { ok: true, count: 1 });

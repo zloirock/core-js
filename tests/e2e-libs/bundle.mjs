@@ -34,7 +34,7 @@ function entryPlugin({ exercise, entryGlobal }) {
   };
 }
 
-// NOT `importSet` next door: it folds `@core-js/pure` into `core-js`, the very thing a baseline records
+// Text scan rather than `importSet` in transpiler-differential: avoids reparsing every module of a library graph twice.
 const SPEC_RE = /(?:from|import|require\()\s*["'](?<spec>(?:core-js|@core-js\/pure)\/[^"']+)["']/g;
 
 // The recorder reads TEXT, so it answers for a specifier only while it is still spelled the way a

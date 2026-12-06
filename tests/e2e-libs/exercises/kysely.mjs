@@ -5,10 +5,10 @@
 // keyword case, spacing, clause order - it is its documented output.
 //
 // Its reason is the SYNTAX axis, by density: Kysely's own source spells forms no library here does.
-// Over the module graph the exercise imports - every module of which the provider reads, kept or
-// tree-shaken - measured with a parser: 12 async generators and 7 `for await` loops, 12 `sql`
-// tagged templates, 5 private accessors - none of which the corpus spells at all - beside 172
-// private fields and 57 private methods, where the corpus has one of each. The exercise drives them
+// Over the module graph the exercise imports (kysely 0.29.9) - every module of which the provider
+// reads, kept or tree-shaken - measured with a parser: 12 async generators and 7 `for await` loops,
+// 12 `sql` tagged templates, 5 private accessors - none of which the corpus spells at all - beside
+// 172 private fields and 61 private methods. The exercise drives them
 // rather than only bundling them; V8 coverage of a native run counts as executed 2 async generators
 // and 2 `for await` loops (`stream()` in the select builder and the query executor), 3 tagged
 // templates (the MySQL adapter's lock, taken and released, and the introspector's `database()`),

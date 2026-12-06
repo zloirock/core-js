@@ -23,6 +23,7 @@ import { isSnapshotName } from './snapshots.mjs';
 import { tsSources } from './ts-sources.mjs';
 import { assertCleanSandbox } from './stripped-realm.mjs';
 import { assertWorkspacePayload } from './payload.mjs';
+import { unknownExpectedFailures } from '../karma/e2e-libs-diagnostics.mjs';
 import { selectRunnableCells } from '../karma/e2e-libs-results.mjs';
 
 // --- the comparison the exercises share ---
@@ -136,7 +137,8 @@ try {
   const cell = { label: 'library/unplugin/usage-global' };
   announceCell(cell);
   reportBrowserCell(cell, ['Firefox']);
-  reportBrowserCell(cell, ['IE'], true);
+  reportBrowserCell(cell, ['IE'], 'stale-diagnostic');
+  reportBrowserCell(cell, ['IE'], 'diagnostic-failed');
 } finally {
   console.error = printError;
   globalThis.echo = printVerdict;
@@ -147,8 +149,10 @@ strictEqual(verdictLog[0].startsWith('FAIL '), true);
 strictEqual(verdictLog[0].includes('\x1B['), true);
 deepEqual(verdictLog.map(stripVTControlCharacters), [
   'FAIL library/unplugin/usage-global in Firefox',
+  'FAIL stale browser diagnostic library/unplugin/usage-global in IE',
   '  expected browser diagnostic library/unplugin/usage-global in IE',
 ]);
+deepEqual(unknownExpectedFailures(allCells(libraries).map(entry => entry.label)), []);
 
 const first = { label: 'first', runtime: 'passed', snapshotState: 'ok', checks: 3 };
 const second = { label: 'second', runtime: 'failed', error: 'bundle failed' };

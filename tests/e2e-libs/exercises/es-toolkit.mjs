@@ -3,16 +3,17 @@
 // that reaches for polyfills from its own frames at nearly every turn. Every expected value below is
 // DEFINED by the input, not observed from a run.
 //
-// Its reason is the SURFACE axis. Measured on the babel-plugin cells against the union of the seven
-// reference baselines before it, `usage-global` adds twelve entries and `usage-pure` eleven. The
-// checks assert nine of the pure ones, and each is driven by the one function that makes its call:
-// `pad` pads with `padStart` and then `padEnd`, `trimEnd` without a character set is the built-in
-// itself, `isLength` is `Number.isSafeInteger`, `isWeakSet` an `instanceof WeakSet`, `deepFreeze`
-// freezes with `Object.freeze` and skips with `Object.isFrozen`, `clone` asks every error whether
-// it is an `AggregateError`, and `cloneDeep` hands an error to `structuredClone`. A `Map`'s
-// `entries` is driven but not asserted - `isEqual` reaches it only after reading the tag, which a
-// pure `Map` does not carry on the floor. The remaining entry, `Promise.race`, comes
-// from `withTimeout`, which the main entry brings into the graph and nothing here calls.
+// Its reason is the SURFACE axis. Measured on the babel-plugin cells against the union of the
+// earlier reference baselines, the asserted pure additions are each driven by the function that
+// makes the call: `pad` pads with `padStart` and then `padEnd`, `trimEnd` without a character set
+// is the built-in itself, `isLength` is `Number.isSafeInteger`, `deepFreeze` freezes with
+// `Object.freeze` and skips with `Object.isFrozen`, `clone` asks every error whether it is an
+// `AggregateError`, and `cloneDeep` hands an error to `structuredClone` (`isWeakSet` also drives
+// `instanceof WeakSet`, already added by `tanstack-table`). A `Map`'s `entries` is driven but not
+// asserted - `isEqual` reaches it only after reading the tag, which a pure `Map` does not carry on
+// the floor. The remaining pure additions - `Promise.race` (`withTimeout`), `Symbol.dispose`
+// (`defer`), `Symbol.asyncDispose` (`deferAsync`) and `Symbol#description` (`serialize`) - are
+// brought into the graph by the main entry and nothing here calls them.
 //
 // Nothing here may import `withTimeout`, `timeout`, `delay` or anything else that pulls in the
 // library's `TimeoutError` or `AbortError`. Both extend `DOMException` while their module bodies run,
