@@ -20,9 +20,9 @@ Build-time only, ESM. Node `^22.18.0 || >=24.11.0`; Babel 7 and 8. Keep `@core-j
 - Detect and apply together in `pre()`, while source types and patterns remain intact. `Program:exit` backstops later sibling output; do not defer the main apply across phases onto a changed tree. When a sibling introduces a usage in its own `Program:exit` and the same pass lowers modules to CommonJS, order the sibling before core-js and the module transform after it.
 - Each overlapping file owns its binding context through a successful `post()`. Release its source paths and finalization-mode type answers before reuse. Keep one idle context warm; surplus contexts must be collectable after a burst.
 - Emitted nodes must survive subsequent Babel lowerings. Restructure unnecessary grouping during emission; restore necessary `ParenthesizedExpression` nodes in `post()`, after sibling `Program:exit` hooks. Earlier insertion can break regenerator on `await` / `yield`.
-- Clone through `rangePreservingTypes`. Babel cloning drops `start` / `end`; the wrapper restores them from `loc` for the provider's positional proofs.
+- Clone through `rangePreservingTypes`.
 - Use the injector's scope bags for Babel 7 object maps and Babel 8 `referencesSet` / `uidsSet`.
-- Remove a pattern slot through `removePatternSlot`. Babel's `remove()` would also drop the binding an assignment-pattern slot only writes.
+- Remove a pattern slot through `removePatternSlot`.
 - Clone a source slot a built write targets through `cloneWriteTarget` to unwrap explicit source parentheses before calling Babel's assignment builder.
 - Ask `resolveModuleFormat` with the filename and explicit parse goal. A declared script is evidence; Babel's default `module` goal is not.
 

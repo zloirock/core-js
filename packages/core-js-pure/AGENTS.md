@@ -8,7 +8,7 @@ Same baseline as `core-js`: engines about IE11, ES5 syntax plus the runtime addi
 
 ## What is hand-written here
 
-`override/`, and at the package root `README.md`, `package.tpl.json` and `.npmignore`. Everything else is copied from `packages/core-js` by `scripts/copy.mjs` and wiped by `scripts/clean.mjs` on every `npm run prepare` - which is to say on every `npm test`, `npm run lint` and `refresh`, so an edit anywhere else is silently lost almost immediately.
+`override/`, and at the package root `README.md`, `package.tpl.json`, `.npmignore` and this file. Everything else is copied from `packages/core-js` by `scripts/copy.mjs` and wiped by `scripts/clean.mjs` on every `npm run prepare` - which is to say on every `npm test`, `npm run lint` and `refresh`, so an edit anywhere else is silently lost almost immediately.
 
 `override/` mirrors the paths it replaces: `override/internals/x.js` overwrites the copied `internals/x.js` after the copy step, `override/modules/y.js` overwrites `modules/y.js`.
 
