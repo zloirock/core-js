@@ -115,7 +115,7 @@ const CACHE_NAME = `cache-${ machinery.digest('hex').slice(0, 12) }.json`;
 // is still read, because the audit's rotation counter is coverage bookkeeping rather than cached
 // data - resetting it would restart the sample from the same cells after every manual reset
 const INVALIDATE = process.env.INVALIDATE_CACHE === '1';
-const evaluationCache = await openWorktreeCache({ root: ROOT, directory: CACHE_DIR, name: CACHE_NAME, trees: RUNTIME_TREES, invalidate: INVALIDATE });
+const evaluationCache = await openWorktreeCache({ root: ROOT, directory: CACHE_DIR, name: CACHE_NAME, trees: RUNTIME_TREES, invalidate: INVALIDATE, strict: STRICT_RUNTIME });
 const { runtime, stored, borrowedFrom } = evaluationCache;
 const { cases: liveCases, stale } = applyRuntimeStamps(stored, runtime, runtimeSources, STRICT_RUNTIME);
 // a first run for this machinery has no stamps to match, which is not a runtime change
@@ -126,7 +126,7 @@ const CACHE_INPUT = join(TMP, 'cache.json');
 if (!INVALIDATE) await evaluationCache.snapshot(CACHE_INPUT, { round: stored.round ?? 0, cases: liveCases });
 if (INVALIDATE) echo(red('INVALIDATE_CACHE=1: the evaluation cache is ignored - every leg runs live and the file is rewritten'));
 else if (stale.length && hadCache && STRICT_RUNTIME) echo(`core-js runtime changed: ${ cyan(stale.join(', ')) } cells and groups importing core-js dropped`);
-else if (stale.length && hadCache) echo(`core-js runtime changed: groups importing core-js dropped, other evaluations kept - ${ cyan('DIFF_STRICT_RUNTIME=1') } re-runs them, as CI does`);
+else if (stale.length && hadCache) echo(`${ borrowedFrom ? `Evaluation cache seeded from ${ cyan(borrowedFrom) }, which ran on another core-js` : 'core-js runtime changed' }: groups importing core-js dropped, other evaluations kept - ${ cyan('DIFF_STRICT_RUNTIME=1') } re-runs them, as CI does`);
 else if (borrowedFrom) echo(`Evaluation cache seeded from ${ cyan(borrowedFrom) }; writes stay in this worktree`);
 
 const children = [];

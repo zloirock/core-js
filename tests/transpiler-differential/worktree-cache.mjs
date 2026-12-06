@@ -52,7 +52,10 @@ async function legacyDonor(root, trees, runtime, parsed) {
 
 // Each real worktree owns its mutable cache. Only a missing file may borrow compatible data;
 // the returned object is a private copy, and neither persistence nor pruning ever writes a donor.
-export async function openWorktreeCache({ root, directory, name, trees, invalidate = false }) {
+// A donor ran on this runtime. Without `strict`, when none did, the newest cache of another
+// worktree serves under its own stamps: the caller then sees a moved runtime, as it does on its
+// own cache after a core-js edit, and `applyRuntimeStamps` decides what survives
+export async function openWorktreeCache({ root, directory, name, trees, invalidate = false, strict = true }) {
   root = await fs.realpath(root);
   const id = createHash('sha256').update(root).digest('hex').slice(0, 16);
   const ownedDirectory = path.join(directory, 'worktrees', id);
@@ -71,6 +74,7 @@ export async function openWorktreeCache({ root, directory, name, trees, invalida
     }));
     dated.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
     const legacyFile = path.join(directory, name);
+    let other = null;
     for (const donor of [...dated.map(([candidate]) => candidate), legacyFile]) {
       const parsed = await readCache(donor);
       if (!parsed?.cases) continue;
@@ -82,7 +86,9 @@ export async function openWorktreeCache({ root, directory, name, trees, invalida
         borrowedFrom = donor;
         break;
       }
+      if (!strict && donor !== legacyFile) other ??= [{ ...parsed, runtime: compatible }, donor];
     }
+    if (!borrowedFrom && other) [stored, borrowedFrom] = other;
   } else if (stored !== null) {
     stored = { ...stored, runtime: stamps.compatible };
   }
