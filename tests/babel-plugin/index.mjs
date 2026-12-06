@@ -143,7 +143,7 @@ async function resolveExpectedSlots(directory) {
 // each slot to its `<stem>.<variant>.<ext>` sibling, but when this version's whole output state
 // matches the baseline drop every sibling so the fixture falls back to baseline. all-or-nothing -
 // mirrors resolveExpectedSlots' lock (one sibling => the variant owns every slot). so a plain
-// `OVERWRITE=1 npm run test-babel-plugin-v7` regenerates v7 variants with no manual placeholder
+// `OVERWRITE=1 npm run test-babel-plugin-fixtures-v7` regenerates v7 variants with no manual placeholder
 // and never clobbers output.mjs. `slots` is [[slotName, desiredContent | null, normalize?], ...]
 async function overwriteVariant(directory, slots) {
   const baseline = await Promise.all(slots.map(async ([name]) => {

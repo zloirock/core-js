@@ -39,7 +39,7 @@ Keep the emitter dependency graph acyclic. `proxy-spine`, `optional-dispatch` an
 
 ## Validation and sidecars
 
-- `npm run test-unplugin`: shared fixtures, structurally compared with Babel through `tests/unplugin/structural.mjs`.
+- `npm run test-unplugin-fixtures`: shared fixtures, structurally compared with Babel through `tests/unplugin/structural.mjs`.
 - `npm run test-unplugin-unit`: internals.
 - `npm run test-unplugin-roundtrip`: no-op reprint preserves structure, every comment between the same two nodes, directive associations, and reaches a print fixed point.
 
