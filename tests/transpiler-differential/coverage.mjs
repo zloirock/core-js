@@ -36,6 +36,20 @@ export const LEG_FLOORS = {
   'global-stripped': 0.45,
 };
 
+// CI splits one run between runners, and each accounts for its own share: every `runners`-th chunk
+// from the `runner`-th, with the snippets those chunks hold. The chunks themselves do not move, so a
+// snippet meets the same predecessors as in a whole run and the evaluation cache keeps its addresses
+export function runnerShare({ chunks, total, runner = 0, runners = 1 }) {
+  const own = [];
+  let snippets = 0;
+  for (let chunk = runner; chunk < chunks; chunk += runners) {
+    own.push(chunk);
+    // snippet `index` belongs to chunk `index % chunks`
+    snippets += Math.max(0, Math.ceil((total - chunk) / chunks));
+  }
+  return { chunks: own, snippets };
+}
+
 export function emptyCoverage() {
   return Object.fromEntries(Object.keys(LEGS).map(leg => [leg, { checked: 0, skipped: {} }]));
 }

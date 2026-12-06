@@ -22,7 +22,7 @@ Run it with `npm run test-transpiler-differential`. The corpus is large and ever
 - `realm-memo.mjs` - an in-process memo of realm evaluations for a consumer that repeats them; only `tests/babel-plugin/unit.mjs` switches it on, the differential's evaluations stay live and belong to the cache below
 - `strip-manifest.mjs` - what may be removed from a realm, and the pairing rules that make a strip meaningful
 - `strip-builtins.mjs`, `stripped-worker.mjs`, `global-leg.mjs`, `global-leg-worker.mjs` - the leg implementations
-- `index.mjs`, `shard.mjs` - the coordinator and one chunk of work (`DIFF_SHARD="k/N"` selects a chunk by hand)
+- `index.mjs`, `shard.mjs` - the coordinator and one chunk of work (`DIFF_SHARD="k/N"` selects a chunk by hand); `DIFF_RUNNER="r/R"` leaves the coordinator every `R`-th chunk from the `r`-th, which is how CI splits one run between runners - each judges, accounts for and caches its own share, and the chunks themselves do not move
 - `coverage.mjs` - which legs may abstain on a snippet, the reasons each may abstain for, and the accounting the coordinator enforces
 - `rig-aliases.mjs` - live `self` / `window` slots for the proxy-hop corpora, installed from OUTSIDE the snippet; its header says why
 - `serialize.mjs` - the runtime comparison's serializer, apart from `harness.mjs` on purpose (its header says why)
@@ -37,7 +37,7 @@ Results are remembered under `~/.cache/core-js-differential/worktrees/<realpath-
 - To re-check one result, re-run its chunk (`DIFF_SHARD="k/N"`) or the run itself - both re-compute what you doubt
 - `INVALIDATE_CACHE=1` discards only this worktree's cached results and re-executes the corpus, preserving its audit counter. **A last resort, not a habit**: it makes the audit's message disappear and leaves the hole for the next person. Use it only when a run is suspect in a way the address cannot express, and say which way
 - A cache of another worktree is only read, never written, and only while this worktree has none of its own
-- CI restores this directory before the differential and saves it after a successful job, under a new key per run and attempt: GitHub Actions caches are immutable, so a fixed key would stop saving newly evaluated cells and advancing the audit counter
+- CI restores this directory before the differential and saves it after a successful job, under a new key per run and attempt: GitHub Actions caches are immutable, so a fixed key would stop saving newly evaluated cells and advancing the audit counter. The job is split between runners, and each keeps and restores the snapshot of its own share alone, so a changed number of runners starts cold
 
 ## Rules
 
