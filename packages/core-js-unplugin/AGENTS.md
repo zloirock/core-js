@@ -8,7 +8,7 @@ Build-time only, ESM. Node `^22.18.0 || >=24.11.0`, plus Bun for its entry. Keep
 
 ## Entry points and layout
 
-Each public bundler has a `<bundler>.js` / `<bundler>.d.ts` pair re-exporting `index.js`. Adding one also requires checking `KNOWN_BUNDLERS`, `CHUNK_LOADER_BUNDLERS`, the Rollup/Rolldown hook branch and `PRE_POST_UNSAFE_BUNDLERS` (`pre+post` falls back to `post`). `KNOWN_BUNDLERS` is exactly the public entries: a bundler upstream unplugin names but this package does not ship (`unloader`) belongs in no set, so it is reported as unknown rather than handled as a neighbour.
+Each public bundler has a `<bundler>.js` / `<bundler>.d.ts` pair re-exporting `index.js`. Adding one also requires checking `KNOWN_BUNDLERS`, `CHUNK_LOADER_BUNDLERS`, the Rollup/Rolldown hook branch and `PRE_POST_UNSAFE_BUNDLERS` (`pre+post` falls back to `post`). `KNOWN_BUNDLERS` is exactly the public entries.
 
 `index.js` builds the adapters and filters module ids. SFC admission depends on `enforce`: source markup at `pre`, compiled JavaScript at `post`. Other language facts come from the provider's `moduleIdLanguage`; `sourceDialectOf` translates them for oxc. Parser and printer must use the same language.
 
@@ -32,7 +32,7 @@ Keep the emitter dependency graph acyclic. `proxy-spine`, `optional-dispatch` an
 - Undo detection-only mutations such as `neutralizeUnwalkedParamPatterns` before printing.
 - Undo records must also cover source-position-preserving clones; restore parameter-property wrappers around the clone's live default and decorators.
 - A CJS injection reports its finalized dependency to the host. Diagnose incompatible external loading from the resolved dependency and output format, preserving module-cache metadata across pre/post. Never change the user's external configuration or silently drop a needed polyfill.
-- Normalize instantiated callees before optional calls in every method, except ordinary identifiers that need no protection. Downstream Babel transforms before 7.29.13 / 8.1.0 lose the receiver of `(obj.method<T>)?.(a)`.
+- Normalize instantiated callees before optional calls in every method (`optionalCallInstantiationCallee` says which callees and why).
 - Nodes acquired from another evaluation frame need `stampNodeSite`; scope-aware queries use `nodeSite`, and copies use `cloneStamped`. Do not substitute an unrelated `metaPath`.
 - A proxy collapse climbs through realm hops only while each is a read: it stops below a member the source writes (`isMemberWriteHost` - an assignment, `delete`, a pattern or a for-x head), whose receiver is the slot the operator lands on whether the write runs or not.
 - Clone host source nodes before embedding them in another tree position, including keys marked `fromSource` by `synthEntryKey`. Reusing one node aliases subsequent mutations even when printed output looks correct.
@@ -43,7 +43,12 @@ Keep the emitter dependency graph acyclic. `proxy-spine`, `optional-dispatch` an
 - `npm run test-unplugin-unit`: internals.
 - `npm run test-unplugin-roundtrip`: no-op reprint preserves structure, every comment between the same two nodes, directive associations, and reaches a print fixed point.
 
-An `output-unplugin.mjs` sidecar records a reviewed divergence and is checked byte-for-byte. Accepted classes remain environmental differences (targets, require dialect), parser acceptance, and documented structural spellings: kept aliases, ref-hoist placement, TS type reprints, where a leading comment lands when an anchored hop splits, where a guard tests a chain over a window-valued alias and whether it keeps a `self.window` hop, dead code one leg folds and the other keeps, and how the destructure drains split, memoize, order and spell a rare host's residual and captures. These are debt, not permission to accept any runtime-equivalent output. Explain the exact difference; formatting is already normalized by the comparator. The structural comparison requires both outputs to parse, including during regeneration. Regenerate and remove obsolete sidecars through the runner, following [fixture rules](../../tests/transpiler-fixtures/AGENTS.md).
+An `output-unplugin.mjs` sidecar records a reviewed divergence and is checked byte-for-byte.
+
+- Accepted classes remain environmental differences (targets, require dialect), parser acceptance, and documented structural spellings: kept aliases, ref-hoist placement, TS type reprints, where a leading comment lands when an anchored hop splits, where a guard tests a chain over a window-valued alias and whether it keeps a `self.window` hop, dead code one leg folds and the other keeps, and how the destructure drains split, memoize, order and spell a rare host's residual and captures.
+- These are debt, not permission to accept any runtime-equivalent output. Explain the exact difference; formatting is already normalized by the comparator.
+- The structural comparison requires both outputs to parse, including during regeneration.
+- Regenerate and remove obsolete sidecars through the runner, following [fixture rules](../../tests/transpiler-fixtures/AGENTS.md).
 
 Accepted runtime debt: an exotic destructuring host over an object literal it writes goes through the sentinel drains (`destructure-drain.js`) rather than babel's arrangement, where a getter, an effectful key or a call slot can run another number of times or in another order; a nested claim beside a host claim can stay native where babel serves it. Babel's debt is the reverse - a read babel keeps native or raw that unplugin serves (a key off a probed `window`, a claim under a dead hop default, key effects babel batches ahead of the bindings) - and its sidecar records unplugin's served answer.
 
