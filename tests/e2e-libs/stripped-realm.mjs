@@ -86,13 +86,13 @@ export async function runStripped(code, label, expected) {
     runInContext(code, context, { filename: `${ label } [bundle]` });
     const checks = await Promise.race([runExercise(context, label), callbackFailure]);
     const problem = checkResultProblem(checks, expected);
-    if (problem) return { ok: false, reason: problem, checksFailed: true };
+    if (problem) return { ok: false, reason: problem };
     // by index: the array belongs to the realm of the bundle, and so do its methods
     const bad = [];
     for (let index = 0; index < checks.length; index++) {
       if (!checks[index].pass) bad.push(checkFailureLine(checks[index]));
     }
-    if (bad.length) return { ok: false, reason: `${ bad.length }/${ checks.length } failed`, checksFailed: true, bad };
+    if (bad.length) return { ok: false, reason: `${ bad.length }/${ checks.length } failed`, bad };
     return { ok: true, count: checks.length };
   } finally {
     // Skip late callbacks while the parent is receiving the verdict and stopping this process.

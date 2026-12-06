@@ -3,9 +3,9 @@
 // language's (Shopify's reference).
 //
 // Its reason is the SYNTAX axis: the engine renders through generators, which its own loop drives in
-// both APIs - 135 generator functions in its build against 15 in the whole corpus, of which V8
-// coverage of a native run counts 30 executed. Its 26 `yield*` are not: delegation goes through that
-// loop instead.
+// both APIs - 134 generator functions and 29 `yield*` in `liquidjs` 10.31.0's build, of which V8
+// coverage of a native run executes 24 generators and 2 `yield*` delegations (`for` and `render`
+// hashes; the rest of delegation goes through that loop).
 //
 // The browser build, imported by path: the package has no exports map, and the build its `module`
 // field names imports `fs` and `path`. `Intl` is read behind a `typeof` guard.

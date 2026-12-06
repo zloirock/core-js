@@ -10,6 +10,7 @@ const ignore = new Set([
   'scripts/canon',
   'scripts/check-actions',
   'scripts/usage',
+  'tests/e2e-libs',
   'tests/saucelabs',
   'tests/test262',
   'tests/unit-bun',

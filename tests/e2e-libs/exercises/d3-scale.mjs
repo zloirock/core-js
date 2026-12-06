@@ -9,9 +9,9 @@
 // `internmap` EXPORTS those classes, and an exported subclass hands its parent's statics to
 // importers the provider cannot see, so it imports the whole namespace - a subclass kept inside its
 // module costs only `.../constructor`. Measured on the babel-plugin cells against the union of the
-// ten reference baselines before it, `usage-pure` gains `@core-js/pure/full/map` and `.../set`,
-// where the corpus only ever held `.../constructor`, and both flavors gain number toPrecision. The
-// global reference also gains `es.map.group-by`, `es.number.min-safe-integer` and `es.number.parse-float`.
+// earlier reference baselines, `usage-pure` gains `@core-js/pure/full/map` and `.../set`,
+// where the corpus only ever held `.../constructor`, and both flavors gain number `toPrecision`. The
+// global reference also gains `es.map.group-by` and `es.number.min-safe-integer`.
 // Nothing here calls `Map.groupBy`. The two flavors lower the class differently. The global one keeps the
 // built-in's name, so Babel wraps it in `_wrapNativeSuper`, which asks whether the parent reads as
 // native; in the pure one the parent is core-js's own `Map`, a name Babel does not know, so

@@ -1,6 +1,6 @@
-// Both bundler suites escalate the same way, because it is the same failure of the same plugins: an
-// injected specifier a tool cannot resolve becomes an external import, and everything downstream then
-// asserts against a bundle the polyfill never reached. `PLUGIN_WARNING` is unplugin's own channel.
+// Shared rollup-family warning policy: fails the build on an unresolved specifier by name and
+// escalates unplugin's own `this.warn`. In `tests/e2e-libs`, `MISSING_EXPORT` and
+// `IMPORT_IS_UNDEFINED` also cover the library's own imports.
 const FATAL_WARNINGS = new Set(['UNRESOLVED_IMPORT', 'MISSING_EXPORT', 'IMPORT_IS_UNDEFINED']);
 
 export function makeStrictWarn(unpluginName) {

@@ -14,8 +14,9 @@
 // engine without `Symbol` the global version's has to be on the global object before `_Symbol.js` loads.
 // The lookup's own `typeof global` and `typeof self` lower to Babel's `_typeof`, which puts `es.symbol`
 // into `_freeGlobal.js` and `_root.js` ahead of that read - in every `usage-global` cell but unplugin's
-// `pre`, which runs before Babel emits the helper. The exercise also requests Symbol and can
-// supply it globally ahead of lodash. Without a root Symbol, `to_array` goes red;
+// `pre`, which runs before Babel emits the helper. The exercise supplies `Symbol`, `Uint8Array`,
+// `Map`, `Set` and `WeakMap` on the application side so those global polyfills land on `root` ahead
+// of lodash's lookups. Without a root `Symbol`, `to_array` goes red;
 // without `Uint8Array`, the clone throws. The one part of the lookup a provider does see is `self`,
 // injected into `_root.js` by both: in the global version `web.self` redefines a `self` that is not the
 // global object, and in `usage-pure` the read itself is replaced by core-js's own `self`.

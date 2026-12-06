@@ -7,7 +7,8 @@
 //
 // Usage:  npm run test-e2e-libs-karma-run [libFilter]
 import * as manifest from '../e2e-libs/manifest.mjs';
-import { browserOutcome, hasLoggedFailure, hasUnexpectedBrowserFailure, selectRunnableCells } from './e2e-libs-results.mjs';
+import { unknownExpectedFailures } from './e2e-libs-diagnostics.mjs';
+import { browserOutcome, hasUnexpectedBrowserFailure, selectRunnableCells } from './e2e-libs-results.mjs';
 import { announceBrowserRun, announceScopedRun, reportBrowserCell, reportBrowserTally } from '../e2e-libs/output.mjs';
 import { RUN_TIMEOUT_MS } from '../e2e-libs/cells.mjs';
 import { ARTIFACTS } from '../e2e-libs/paths.mjs';
@@ -38,6 +39,12 @@ const frames = [
 const FRAMES = join(ARTIFACTS, 'frames.js');
 const RESULTS = join(ARTIFACTS, 'browser-results.json');
 await rm(RESULTS, { force: true });
+
+if (libFilter === undefined && parsed.scope === 'all libraries') {
+  const stale = unknownExpectedFailures(parsed.cells.map(cell => cell.label));
+  if (stale.length) throw new Error(`stale IE11 diagnostic label(s) not in manifest: ${ stale.join(', ') }`);
+}
+
 await writeFile(FRAMES, `window.E2E_FRAMES = ${ JSON.stringify(frames, null, 1) };\n`);
 
 // Browser installation and the WebKit self-test can fail before Karma starts.
@@ -51,12 +58,13 @@ async function readReport() {
   return JSON.parse(await readFile(RESULTS));
 }
 
-async function hasTestFailure(output) {
+async function hasTestFailure() {
   try {
     if (hasUnexpectedBrowserFailure(await readReport())) return true;
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
-    return hasLoggedFailure(output);
+    // e2e-libs-results checkpoints synchronously before dots runs, so ENOENT means no failure was reported.
+    return false;
   }
   // The next attempt must write its own report.
   await rm(RESULTS, { force: true });
@@ -88,13 +96,13 @@ for (const label of CONTROLS) {
 const failed = [];
 for (const cell of runnable) {
   const red = browsersWith(cell.label, 'failed');
+  const stale = browsersWith(cell.label, 'stale-diagnostic');
   const diagnostic = browsersWith(cell.label, 'diagnostic-failed');
-  cell.karma = red.length ? 'failed' : diagnostic.length ? 'diagnostic-failed' : 'passed';
-  if (red.length) {
-    failed.push(cell.label);
-    reportBrowserCell(cell, red);
-  }
-  if (diagnostic.length) reportBrowserCell(cell, diagnostic, true);
+  cell.karma = red.length ? 'failed' : stale.length ? 'stale-diagnostic' : diagnostic.length ? 'diagnostic-failed' : 'passed';
+  if (red.length || stale.length) failed.push(cell.label);
+  if (red.length) reportBrowserCell(cell, red);
+  if (stale.length) reportBrowserCell(cell, stale, 'stale-diagnostic');
+  if (diagnostic.length) reportBrowserCell(cell, diagnostic, 'diagnostic-failed');
 }
 
 // the browsers are the only tier that answers the real floor of a cell, so their verdict belongs in

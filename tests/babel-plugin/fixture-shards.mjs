@@ -30,7 +30,7 @@ export async function runnerFixtures(directory) {
   return FIXTURE_SHARD ? shardSlice(fixtures) : fixtures;
 }
 
-// the child's final line: counters for the parent, machine-parseable and colorless
+// the child's final line: counters and lists for the parent, machine-parseable and colorless
 export function emitShardSummary(counts) {
   process.stdout.write(`@@FIXTURE-SHARD@@${ JSON.stringify(counts) }@@\n`);
 }
@@ -117,7 +117,7 @@ export function defaultShardCount(fixtureCount) {
   return Math.max(1, Math.min(wanted, Math.ceil(fixtureCount / 200)));
 }
 
-// fork one child per shard through the zx CLI, aggregate counters, replay each child's
+// fork one child per shard through the zx CLI, aggregate counters and lists, replay each child's
 // buffered output (only failures and real rewrites are printed by the runners). a child
 // that dies without reporting fails the run loudly instead of vanishing from the totals.
 // runner parameters travel via `extraEnv`, not CLI args - the zx CLI keeps the script name

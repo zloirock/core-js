@@ -128,7 +128,7 @@ const globalSibling = createUnplugin(() => ({
 // matching the plugin's warnings after a rename, with every leg still green.
 const [UNPLUGIN_NAME] = [unplugin.rollup(pluginOpts('usage-global', 'post'))].flat()[0].name.split(':', 1);
 
-const bundlers = makeBundlers({ root: testDir, unpluginName: UNPLUGIN_NAME });
+const bundlers = makeBundlers(UNPLUGIN_NAME);
 
 // The bundler axis is kept by hand here and in the plugin, so the lists are compared: an adapter
 // without a leg entry is a green grid with no cells on that leg. Against the named exports, which
@@ -144,11 +144,7 @@ if (missingAdapter.length || unknownAdapter.length) {
     + ' every bundler core-js ships an entry pair for gets a cell here');
 }
 
-// every adapter has a dynamic-import cell, and every chunk loader a split one
-const DYNAMIC_LEG = new Set(['esbuild', 'rollup', 'rolldown', 'vite', 'webpack', 'rspack', 'rsbuild', 'farm']);
-const missingDynamic = adapters.filter(name => !DYNAMIC_LEG.has(name));
-if (missingDynamic.length) throw new Error(`missing dynamic-import cells: ${ missingDynamic.join(', ') }`);
-
+// every chunk-loader adapter has a split dynamic-import cell
 const SPLIT_DYNAMIC_LEG = new Set(['webpack', 'rspack', 'rsbuild', 'farm']);
 const differentChunkLoaders = adapters.filter(name => isChunkLoaderBundler(name) !== SPLIT_DYNAMIC_LEG.has(name));
 if (differentChunkLoaders.length) {
@@ -334,7 +330,7 @@ for (const name of ['rollup', 'rolldown', 'vite', 'webpack', 'rspack', 'rsbuild'
 // bun stays out: its builder runs in a spawned Bun.build script that cannot thread the
 // single-file forcing, and bun is not a chunk-loader bundler (no Promise.all wrapper)
 const dynamicInput = resolve(testDir, 'input-dynamic.js');
-for (const name of DYNAMIC_LEG) {
+for (const name of adapters) {
   const label = `${ name }/usage-global/dynamic-import`;
   try {
     await runLeg(name, async () => {

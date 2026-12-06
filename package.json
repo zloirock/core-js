@@ -47,7 +47,6 @@
     "debug-get-dependencies": "npm run zxi time tests/debug-get-dependencies/debug-get-dependencies.mjs",
     "test-e2e-libs": "run-s test-e2e-libs-check-exercise test-e2e-libs-runtime test-e2e-libs-karma-run",
     "test-e2e-libs-check-exercise": "npm run zxi time cd tests/e2e-libs/check-exercise.mjs",
-    "test-e2e-libs-karma": "run-s test-e2e-libs-runtime test-e2e-libs-karma-run",
     "test-e2e-libs-karma-run": "npm run zxi time cd tests/karma/e2e-libs.mjs",
     "test-e2e-libs-runtime": "npm run zxi time cd tests/e2e-libs/runtime.mjs",
     "lint": "run-s prepare lint-raw",
