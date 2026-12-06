@@ -260,6 +260,7 @@
   - Fixed detections of native `URL`, `URLSearchParams` and `String.prototype.at` replacing correct natives in scripts decoded in a legacy encoding, like a classic script without `charset`: their non-ASCII characters are now escape sequences
   - Improve `IsConstructor` checks on proxies, including revoked proxies, without reading their properties
   - Improve some more [`document.all` (falsy callable)](https://tc39.es/ecma262/#sec-IsHTMLDDA-internal-slot) cases handling
+  - Fixed loading of `core-js` switching built-ins to the slow dictionary mode in V8: `Number.prototype`, `Boolean.prototype` and objects with replaced native methods, like `Object` and `Array` in modern versions
   - Stopped detecting Ladybird as V8 or WebKit from its user agent string, keeping native `Array.fromAsync` and real feature detections there
   - Stopped detecting Bun as V8 from the V8 version it reports for compatibility with NodeJS, running real feature detections there
 - Entries fixes:

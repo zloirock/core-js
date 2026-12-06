@@ -103,12 +103,18 @@ var NumberWrapper = function Number(value) {
   return calledWithNew(this) ? inheritIfRequired(Object(n), this, NumberWrapper) : n;
 };
 
-NumberWrapper.prototype = NumberPrototype;
+// in the global version, only for the used wrapper:
+// V8 switches an object assigned as a `.prototype` of one more function to the slow dictionary mode
+if (FORCED || IS_PURE) NumberWrapper.prototype = NumberPrototype;
 if (FORCED && !IS_PURE) NumberPrototype.constructor = NumberWrapper;
 
 $({ global: true, constructor: true, wrap: true, forced: FORCED }, {
   Number: NumberWrapper
 });
+
+// where a wrapper is used, an enumeration of keys of the prototype returns it to the fast mode in V8,
+// the call in the body protects the loop from removal by minifiers
+for (var enumerableKey in NumberPrototype) if (hasOwn(NumberPrototype, enumerableKey)) break;
 
 // Use `internal/copy-constructor-properties` helper in `core-js@4`
 var copyConstructorProperties = function (target, source) {

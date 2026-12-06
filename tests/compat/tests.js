@@ -1704,7 +1704,9 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     } catch (error) { /* empty */ }
     function F() { /* empty */ }
     return Reflect.construct(function () { /* empty */ }, [], F) instanceof F
-      && Reflect.construct(Boolean, [], F) instanceof F;
+      // `Boolean` is checked only where `Object` fails, like in Rhino 1.9:
+      // in V8, the check on `Boolean` switches its prototype to the slow dictionary mode
+      && (Reflect.construct(Object, [], F) instanceof F || Reflect.construct(Boolean, [], F) instanceof F);
   },
   'es.reflect.define-property': function () {
     return !Reflect.defineProperty(Object.defineProperty({}, 1, { value: 1 }), 1, { value: 2 });

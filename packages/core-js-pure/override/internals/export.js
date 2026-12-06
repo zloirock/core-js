@@ -48,7 +48,7 @@ var wrapConstructor = function (NativeConstructor, arity, namespace) {
   options.bind            - bind methods to the target, required for the `pure` version
   options.wrap            - wrap constructors to preventing global pollution, required for the `pure` version
   options.constructor     - the export is a constructor with a non-writable .prototype
-  options.unsafe          - use the simple assignment of property instead of delete + defineProperty
+  options.unsafe          - use the simple assignment of property instead of defineProperty
   options.sham            - add a flag to not completely full polyfills
   options.enumerable      - export as enumerable property
   options.nonConfigurable - export as non-configurable property
