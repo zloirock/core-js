@@ -2,6 +2,14 @@
 
 core-js - modular standard library and polyfill collection for JavaScript. Polyfills for ECMAScript up to ES2026, TC39 proposals at every stage, and web standards. Two flavors: global (mutating built-ins) and pure/ponyfill (no global pollution).
 
+## Working in an area
+
+Before planning, editing, reviewing or debugging anything in a directory - code, fixtures, docs and workflows alike - or relying on a file there for a conclusion, read every `AGENTS.md` from the repository root down to that directory: they nest, `git ls-files '*AGENTS.md'` lists them, and not every harness loads them for you. Where they disagree, the nearest one wins.
+
+- Looking up a path or a symbol can come first
+- An area you only lean on counts: checking a provider change against a fixture takes the fixtures' rules too
+- A brief for a subagent names the `AGENTS.md` paths of its scope and has them read first, instead of retelling them
+
 ## Target environment
 
 Two floors, and they are far apart - check which one you are in before writing a line of code:
@@ -11,17 +19,18 @@ Two floors, and they are far apart - check which one you are in before writing a
 
 That range is what the tooling packages support, not what you should develop on: for development prefer a recent Node (26+) and npm (11+), from `nvm` where possible.
 
-Each package and test area declares its own tier in its own `AGENTS.md`; the file next to the code you are editing wins.
+Each package and test area declares its own tier in its own `AGENTS.md`.
 
 ## Monorepo structure
 
-Five areas. Each carries an `AGENTS.md` next to the code, at the top of the area - except `packages/`, where every package has one of its own instead:
+The areas, each with an `AGENTS.md` next to the code, at the top of the area - except `packages/`, where every package has one of its own instead:
 
 - `packages/` - the published packages, below
 - `scripts/` - the build and maintenance scripts, and the generation pipeline behind `npm run prepare`
 - `tests/` - every suite, mapped one row per directory
 - `docs/` - the documentation content
 - `website/` - the generator that turns `docs/` into the site
+- `.github/workflows/` - the GitHub Actions workflows
 
 npm workspaces; the packages:
 
