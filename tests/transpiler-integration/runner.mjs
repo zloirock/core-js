@@ -1,9 +1,11 @@
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
 import { deepEqual } from 'node:assert/strict';
 import { censusWalkTruncations } from '@core-js/polyfill-provider/detect-usage/mutations';
-import { promisify } from 'node:util';
 import { pathToFileURL } from 'node:url';
+import { KNOWN_BUNDLERS, isChunkLoaderBundler } from '../../packages/core-js-unplugin/internals/plugin-helpers.js';
 import './runtime-tests.mjs';
+import { makeBundlers } from './bundlers.mjs';
+import { METHODS as methods, phasesFor, pluginOpts as matrixPluginOpts } from './matrix.mjs';
 import { withTmpDir, verifyInNode, verifyPhases, verifyDynamic, verifySplitDynamic } from './runtime.mjs';
 import { viteHandoff } from './vite-handoff.mjs';
 import { hostBoundaries } from './host-boundaries.mjs';
@@ -17,16 +19,17 @@ const { cyan, green, red, yellow } = chalk;
 
 const testDir = import.meta.dirname;
 const unpluginPath = resolve(testDir, '../../packages/core-js-unplugin/index.js');
-const methods = ['entry-global', 'usage-global', 'usage-pure'];
 
 function inputOf(method) {
   return resolve(testDir, `input-${ method }.js`);
 }
 
+// explicit targets, so a cell never depends on the browserslist of the working directory
 function pluginOpts(method, phase) {
-  const opts = { method, version: '4.0', mode: 'full', targets: { ie: 11 } };
-  if (phase) opts.phase = phase;
-  return opts;
+  const options = matrixPluginOpts(method, phase, { targets: { ie: 11 } });
+  // the control: the input installs isRawJSON unless a provider expands the entry and excludes it
+  if (method === 'entry-global') options.exclude = ['es.json.is-raw-json'];
+  return options;
 }
 
 // every cell of every leg goes through `runLeg`, so this is the run's denominator. `failures`
@@ -34,12 +37,7 @@ function pluginOpts(method, phase) {
 // stops yielding prints the same final line and exits 0 (measured: 19 cells instead of 93).
 // Missing or outdated Bun skips its seven cells; every other cell remains required.
 let cells = 0;
-const CELL_FLOOR = 243;
-
-// `entry-global` rejects `phase`; everything else runs across all three.
-function phasesFor(method) {
-  return method === 'entry-global' ? [undefined] : ['pre', 'post', 'pre+post'];
-}
+const CELL_FLOOR = 254;
 
 const expected = {
   clamp: 4,
@@ -60,7 +58,9 @@ async function verifyInBun(code, label, method) {
       deepEqual(mod.clamp, exp.clamp);
       equal(mod.cooked, exp.cooked);
     ` : `
+      ${ method === 'entry-global' ? 'delete JSON.isRawJSON;' : '' }
       await import(${ url });
+      ${ method === 'entry-global' ? "equal(typeof JSON.isRawJSON, 'undefined');" : '' }
       deepEqual(2.0.clamp(4, 6), exp.clamp);
       equal(String.cooked\`hello\`, exp.cooked);
     `;
@@ -76,47 +76,11 @@ async function verifyInBun(code, label, method) {
   }, "transpiler bun's test-");
 }
 
-async function esbuildBundle(stdinOrEntry) {
-  const { build } = await import('esbuild');
-  const result = await build({
-    ...stdinOrEntry,
-    bundle: true,
-    write: false,
-    format: 'cjs',
-    platform: 'node',
-  });
-  return { code: result.outputFiles[0].text, ext: '.cjs' };
-}
-
-async function webpackLikeBundle(compiler, input, plugin, extra = {}) {
-  return withTmpDir(async dir => {
-    const filename = 'out.mjs';
-    const plugins = [...extra.siblings ?? [], plugin];
-    const instance = compiler({
-      mode: 'production',
-      devtool: false,
-      entry: input,
-      output: { path: dir, filename, module: true, library: { type: 'module' }, ...extra.splitDynamic && { chunkLoading: 'import' } },
-      experiments: { outputModule: true },
-      optimization: { minimize: false },
-      plugins,
-    });
-    try {
-      const stats = await promisify(instance.run.bind(instance))();
-      if (stats.hasErrors()) throw new Error(stats.compilation.errors[0].message);
-    } finally {
-      await promisify(instance.close.bind(instance))();
-    }
-    if (extra.splitDynamic) await verifySplitDynamic(dir, filename, 'module');
-    return { code: await readFile(join(dir, filename), 'utf8') };
-  });
-}
-
 // --- builders ---
-// each returns { code, ext?, verifier? }. verifier defaults to verifyInNode.
+// each returns { code, ext?, map?, chunks?, verifier? }, as `bundlers.mjs` describes. verifier
+// defaults to verifyInNode.
 
 const unplugin = await import('@core-js/unplugin');
-function pluginFor(name) { return (...args) => unplugin[name](...args); }
 
 // sibling plugin for the pre+post contract legs: registered WITHOUT enforce (the "normal"
 // slot our pre/post stages must straddle), it mangles the phases-input's mutation spelling
@@ -160,6 +124,40 @@ const globalSibling = createUnplugin(() => ({
   },
 }));
 
+// The plugin's name off a live instance, without the `:post` suffix: a literal copy would stop
+// matching the plugin's warnings after a rename, with every leg still green.
+const [UNPLUGIN_NAME] = [unplugin.rollup(pluginOpts('usage-global', 'post'))].flat()[0].name.split(':', 1);
+
+const bundlers = makeBundlers(UNPLUGIN_NAME);
+
+// The bundler axis is kept by hand here and in the plugin, so the lists are compared: an adapter
+// without a leg entry is a green grid with no cells on that leg. Against the named exports, which
+// are what the package advertises; bun builds in a spawned process and has a builder below instead.
+const targeted = Object.keys(unplugin).filter(name => KNOWN_BUNDLERS.has(name) && name !== 'bun');
+const adapters = Object.keys(bundlers);
+const missingAdapter = targeted.filter(name => !adapters.includes(name));
+const unknownAdapter = adapters.filter(name => !KNOWN_BUNDLERS.has(name));
+if (missingAdapter.length || unknownAdapter.length) {
+  throw new Error('the bundler axis disagrees with @core-js/unplugin:'
+    + `${ missingAdapter.length ? ` the plugin exports an adapter for ${ missingAdapter.join(', ') } and this suite has none;` : '' }`
+    + `${ unknownAdapter.length ? ` the plugin does not know ${ unknownAdapter.join(', ') };` : '' }`
+    + ' every bundler core-js ships an entry pair for gets a cell here');
+}
+
+// every chunk-loader adapter has a split dynamic-import cell
+const SPLIT_DYNAMIC_LEG = new Set(['webpack', 'rspack', 'rsbuild', 'farm']);
+const differentChunkLoaders = adapters.filter(name => isChunkLoaderBundler(name) !== SPLIT_DYNAMIC_LEG.has(name));
+if (differentChunkLoaders.length) {
+  throw new Error(`chunk-loader classification disagrees with the split dynamic-import cells: ${ differentChunkLoaders.join(', ') }`);
+}
+
+// every bundler is driven the same way here - unplugin's binding for that tool, plus whatever
+// sibling the leg registers beside it - so the matrix is derived rather than spelled out
+const throughUnplugin = Object.fromEntries(Object.keys(bundlers).map(name => [name, (input, method, phase, extra = {}) => {
+  const plugins = [...extra.siblings ?? [], unplugin[name](pluginOpts(method, phase))];
+  return bundlers[name](input, plugins, extra);
+}]));
+
 const builders = {
   // babel-plugin has no `phase` option - receives base opts regardless
   async babel(input, method) {
@@ -171,151 +169,10 @@ const builders = {
       configFile: false,
       babelrc: false,
     });
-    return esbuildBundle({ stdin: { contents: code, resolveDir: dirname(input), loader: 'js' } });
+    return bundlers.esbuild({ stdin: { contents: code, resolveDir: dirname(input), loader: 'js' } });
   },
 
-  async esbuild(input, method, phase, extra = {}) {
-    return esbuildBundle({
-      entryPoints: [input],
-      plugins: [...extra.siblings ?? [], pluginFor('esbuild')(pluginOpts(method, phase))],
-    });
-  },
-
-  async rollup(input, method, phase, extra = {}) {
-    const { rollup } = await import('rollup');
-    const nodeResolve = (await import('@rollup/plugin-node-resolve')).default;
-    const commonjs = (await import('@rollup/plugin-commonjs')).default;
-    const bundle = await rollup({
-      input,
-      plugins: [...extra.siblings ?? [], pluginFor('rollup')(pluginOpts(method, phase)), nodeResolve(), commonjs()],
-    });
-    const { output } = await bundle.generate({
-      format: 'es',
-      sourcemap: true,
-      inlineDynamicImports: !!extra.inlineDynamic,
-    });
-    return { code: output[0].code, map: output[0].map };
-  },
-
-  async vite(input, method, phase, extra = {}) {
-    const { build } = await import('vite');
-    const result = await build({
-      root: testDir,
-      logLevel: 'silent',
-      build: {
-        write: false,
-        sourcemap: true,
-        lib: { entry: input, formats: ['es'] },
-        minify: false,
-        commonjsOptions: { include: [/core-js/] },
-        // vite bundles with rolldown, so the output option follows rolldown's spelling
-        rollupOptions: extra.inlineDynamic ? { output: { codeSplitting: false } } : {},
-      },
-      resolve: { dedupe: ['core-js'] },
-      plugins: [...extra.siblings ?? [], pluginFor('vite')(pluginOpts(method, phase))],
-    });
-    const [{ output }] = Array.isArray(result) ? result : [result];
-    return { code: output[0].code, map: output[0].map };
-  },
-
-  async webpack(input, method, phase, extra = {}) {
-    const wp = (await import('webpack')).default;
-    return webpackLikeBundle(wp, input, pluginFor('webpack')(pluginOpts(method, phase)), extra);
-  },
-
-  async rspack(input, method, phase, extra = {}) {
-    const { rspack } = await import('@rspack/core');
-    return webpackLikeBundle(rspack, input, pluginFor('rspack')(pluginOpts(method, phase)), extra);
-  },
-
-  // rsbuild drives rspack: same chunk-loader semantics, plugin passed through unplugin's
-  // rsbuild adapter. environments-based config keeps the output a single node-loadable file
-  async rsbuild(input, method, phase, extra = {}) {
-    const { createRsbuild } = await import('@rsbuild/core');
-    return withTmpDir(async dir => {
-      const rsbuild = await createRsbuild({
-        cwd: testDir,
-        rsbuildConfig: {
-          mode: 'production',
-          logLevel: 'error',
-          source: { entry: { index: input } },
-          plugins: [...extra.siblings ?? [], pluginFor('rsbuild')(pluginOpts(method, phase))],
-          output: {
-            target: 'node',
-            distPath: { root: dir },
-            filenameHash: false,
-            minify: false,
-            sourceMap: false,
-          },
-          ...!extra.splitDynamic && { performance: { chunkSplit: { strategy: 'all-in-one' } } },
-          tools: {
-            rspack: async config => {
-              config.output = { ...config.output, module: true, library: { type: 'module' } };
-              config.experiments = { ...config.experiments, outputModule: true };
-              if (extra.splitDynamic) config.output.chunkLoading = 'import';
-              return config;
-            },
-          },
-        },
-      });
-      await rsbuild.build();
-      if (extra.splitDynamic) await verifySplitDynamic(dir, 'index.js', 'module');
-      return { code: await readFile(join(dir, 'index.js'), 'utf8') };
-    });
-  },
-
-  async rolldown(input, method, phase, extra = {}) {
-    const { build } = await import('rolldown');
-    return withTmpDir(async dir => {
-      const file = join(dir, 'out.mjs');
-      await build({
-        input,
-        platform: 'node',
-        treeshake: false,
-        plugins: [...extra.siblings ?? [], pluginFor('rolldown')(pluginOpts(method, phase))],
-        output: {
-          format: 'esm',
-          file,
-          externalLiveBindings: false,
-          keepNames: true,
-          // rolldown spells single-chunk output as `codeSplitting: false` and deprecated
-          // `inlineDynamicImports`, which warns whenever the key is PRESENT - even set to `false`
-          ...extra.inlineDynamic ? { codeSplitting: false } : {},
-        },
-      });
-      return { code: await readFile(file, 'utf8') };
-    });
-  },
-
-  async farm(input, method, phase, extra = {}) {
-    const { build, NoopLogger } = await import('@farmfe/core');
-    // farm's own logger for tests: silences the progress chatter like a hand-nulled `Logger`,
-    // but THROWS a build error where the real one prints it and calls `process.exit`
-    const silent = new NoopLogger();
-    return withTmpDir(async dir => {
-      await build({
-        root: testDir,
-        logger: silent,
-        plugins: [...extra.siblings ?? [], pluginFor('farm')(pluginOpts(method, phase))],
-        compilation: {
-          input: { index: input },
-          output: { path: dir, targetEnv: 'node', format: 'cjs' },
-          minify: false,
-          sourcemap: false,
-          lazyCompilation: false,
-          persistentCache: false,
-          // force single-file output - otherwise farm splits into __farm_runtime.js + chunks
-          ...!extra.splitDynamic && { partialBundling: { enforceResources: [{ name: 'index', test: ['.+'] }] } },
-        },
-        server: { hmr: false },
-      });
-      // Farm 2's bootstrap runtime calls Object.fromEntries in setDynamicModuleResourcesMap
-      // before running the entry module or any injected core-js polyfills.
-      if (extra.splitDynamic) await verifySplitDynamic(dir, 'index.js', 'commonjs', { keepStatics: ['Object.fromEntries'] });
-      // farm emits .js but test dir has `"type": "module"` - force CJS via .cjs extension
-      return { code: await readFile(join(dir, 'index.js'), 'utf8'), ext: '.cjs' };
-    });
-  },
+  ...throughUnplugin,
 
   // build in bun (Bun.build API only available in bun runtime, so spawn bun),
   // then verify in bun (output mixes CJS/ESM and can't be loaded by node)
@@ -324,6 +181,8 @@ const builders = {
       const buildScript = join(dir, 'build.mjs');
       await writeFile(buildScript, `
         import { bun as plugin } from ${ JSON.stringify(pathToFileURL(unpluginPath).href) };
+        // Resolve the workspace core-js version from the project for the shared node_modules option.
+        process.chdir(${ JSON.stringify(testDir) });
         const result = await Bun.build({
           entrypoints: [${ JSON.stringify(input) }],
           outdir: ${ JSON.stringify(dir) },
@@ -331,10 +190,12 @@ const builders = {
           naming: 'bundle.js',
           plugins: [plugin(${ JSON.stringify(pluginOpts(method, phase)) })],
         });
-        if (!result.success) { for (const l of result.logs) console.error(l); process.exit(1); }
+        for (const log of result.logs) console.error(log);
+        if (!result.success) process.exitCode = 1;
       `);
       // Native paths go through cwd, not shell quoting; the directory exercises spaces and quotes.
-      await $({ quiet: true, cwd: dir })`bun ./build.mjs`;
+      const { stderr } = await $({ quiet: true, cwd: dir })`bun ./build.mjs`;
+      if (stderr.trim()) console.warn(stderr.trimEnd());
       return { code: await readFile(join(dir, 'bundle.js'), 'utf8'), verifier: 'bun' };
     }, "transpiler bun's test-");
   },
@@ -403,15 +264,14 @@ for (const name of Object.keys(builders)) {
     continue;
   }
   for (const method of methods) {
-    // babel-plugin ignores `phase`; other builders exercise the full range
-    const phases = name === 'babel' ? [undefined] : phasesFor(method);
+    const phases = phasesFor(method, name === 'babel' ? 'babel-plugin' : 'unplugin');
     async function runCell(phase) {
       const label = [name, method, phase].filter(Boolean).join('/');
       try {
         await runLeg(name, async () => {
           const { code, ext, map, verifier } = await builders[name](inputOf(method), method, phase);
           if (verifier === 'bun') await verifyInBun(code, label, method);
-          else await verifyInNode(code, label, ext);
+          else await verifyInNode(code, label, ext, method);
           if (name === 'rollup' || name === 'vite') assertMapShape(label, map);
         });
         echo(`${ cyan(label) } ${ green('passed') }`);
@@ -470,19 +330,34 @@ for (const name of ['rollup', 'rolldown', 'vite', 'webpack', 'rspack', 'rsbuild'
 // bun stays out: its builder runs in a spawned Bun.build script that cannot thread the
 // single-file forcing, and bun is not a chunk-loader bundler (no Promise.all wrapper)
 const dynamicInput = resolve(testDir, 'input-dynamic.js');
-for (const name of ['esbuild', 'rollup', 'rolldown', 'vite', 'webpack', 'rspack', 'rsbuild', 'farm']) {
+for (const name of adapters) {
   const label = `${ name }/usage-global/dynamic-import`;
   try {
     await runLeg(name, async () => {
-      const splitDynamic = ['webpack', 'rspack', 'rsbuild', 'farm'].includes(name);
-      const { code, ext } = await builders[name](dynamicInput, 'usage-global', undefined, { splitDynamic, inlineDynamic: !splitDynamic });
-      if (!splitDynamic) await verifyDynamic(code, label, ext);
+      const splitDynamic = SPLIT_DYNAMIC_LEG.has(name);
+      const bundle = await builders[name](dynamicInput, 'usage-global', undefined, { inlineDynamic: !splitDynamic, splitDynamic });
+      // Farm 2's own runtime calls `Object.fromEntries` in `__farm_ms__.sd(...)` before the entry
+      // or core-js executes, so the stripped worker keeps only that static host dependency for Farm.
+      if (splitDynamic) await verifySplitDynamic(bundle, label, name === 'farm' ? { keepStatics: ['Object.fromEntries'] } : undefined);
+      else await verifyDynamic(bundle.code, label, bundle.ext);
     });
     echo(`${ cyan(label) } ${ green('passed') }`);
   } catch (error) {
     echo(red(`${ cyan(label) } failed: ${ error.message }`));
     failures++;
   }
+}
+
+const splitLabel = 'rollup/usage-global/dynamic-import split';
+try {
+  await runLeg('rollup', async () => {
+    const bundle = await builders.rollup(dynamicInput, 'usage-global', undefined, { splitDynamic: true });
+    await verifySplitDynamic(bundle, splitLabel, { nativeImport: true });
+  });
+  echo(`${ cyan(splitLabel) } ${ green('passed') }`);
+} catch (error) {
+  echo(red(`${ cyan(splitLabel) } failed: ${ error.message }`));
+  failures++;
 }
 
 // --- id-flow legs ---
@@ -562,7 +437,7 @@ async function runIdFlow(mode) {
     missed: [],
   };
   const vue = (await import('@vitejs/plugin-vue')).default;
-  const plugins = [vue(), ...watchIdFlow(pluginFor('vite')(pluginOpts('usage-global', 'pre+post')), seen)];
+  const plugins = [vue(), ...watchIdFlow(unplugin.vite(pluginOpts('usage-global', 'pre+post')), seen)];
   const entry = join(idFlowDir, 'index.html');
   if (mode === 'build') {
     const { build } = await import('vite');
