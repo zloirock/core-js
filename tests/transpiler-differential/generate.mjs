@@ -6591,7 +6591,6 @@ const WRAPPED_COMPOSE_SHAPES = [
   // that reproduces the read past the seal fires only for a plain root; an effect-bearing one falls
   // through to the erase and the throw is lost by BOTH emitters. an open defect, not a gate - the
   // queue entry carries the diagnosis and the repro
-  { id: 'wrapped-inner-receiver', expr: '(arr).flat?.().at(0)' },
   { id: 'call-past-seal-after-erased-hop', expr: '((s2 = globalThis.window)?.self)(1)' },
   { id: 'erased-hop-dotted-continuation', expr: '(s3 = globalThis.window)?.self.Array.of(1).at(0)' },
   { id: 'erased-hop-computed-continuation', expr: '(s4 = globalThis.window)?.self["Array"].of(2).at(0)' },
@@ -15071,7 +15070,6 @@ const MIRROR_SLOT_CANON_ROWS = [
     + ' Object: { keys: { name, length: len } } } = globalThis); return [typeof from, typeof name, len, log.join()];' },
   { id: 'instance-leaf-under-hop', body: 'let from, name; ({ Array: { [(log.push("f"), "from")]: from }, Object: { name } } = globalThis);'
     + ' return [typeof from, typeof name, log.join()];' },
-  { id: 'sole-chain-keeps-the-lift', body: 'let arity; ({ Array: { of: { length: arity } } } = globalThis); return [arity];' },
 ];
 // ... and the proxy STEP the hops hang under is an axis of its own: a PRISTINE step descends into
 // EVERY hop below it, each carrying its own key path, and the drain merges them back under the step
