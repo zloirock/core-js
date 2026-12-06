@@ -4225,8 +4225,8 @@ testUnlessDetectLowered('destructuring: a bare environment-probe init throws on 
 
 // a synth-swap / nested-mirror host over a PLAIN undefinable receiver keeps the always-defined
 // literal: the caller-correct fallback slot fires only when nothing was passed, and the ponyfill
-// resolves where native would throw on the absent host - the accepted divergence the provider
-// AGENTS.md spells (a SEALED receiver read still probes there, by the seal rule; the fixture
+// resolves where native would throw on the absent host - the accepted divergence the provider's
+// `agents/global-proxies.md` spells (a SEALED receiver read still probes there, by the seal rule; the fixture
 // family locks that contrast). the standalone-post leg sees the LOWERED
 // text, where the default is already a guarded expression whose reads keep the source throw - the
 // accepted second-pass boundary answers differently there, so it skips

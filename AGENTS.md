@@ -9,6 +9,7 @@ Before planning, editing, reviewing or debugging anything in a directory - code,
 - Looking up a path or a symbol can come first
 - An area you only lean on counts: checking a provider change against a fixture takes the fixtures' rules too
 - A brief for a subagent names the `AGENTS.md` paths of its scope and has them read first, instead of retelling them
+- An `AGENTS.md` may send one kind of task to a file in the `agents/` directory next to it: read that file when the task is yours
 
 ## Target environment
 
@@ -69,4 +70,4 @@ npm workspaces; the packages:
 - Every code change requires a related test, and the whole suite must pass
 - A test that exposes a bug is never deleted or retargeted to make a run green - the fix belongs in the code; `tests/AGENTS.md` and the suites carry the rest
 - Code and test comments are in English, and in ASCII where possible
-- A new package or test / tool area brings its own `AGENTS.md`, a row in the map above or in `tests/AGENTS.md`, and, for a package, that file name in its `.npmignore`
+- Before creating or editing an `AGENTS.md` or a file in an `agents/` directory, read `agents/writing-agents-md.md`. A new package or test / tool area brings its own `AGENTS.md` and a row in the map above or in `tests/AGENTS.md`

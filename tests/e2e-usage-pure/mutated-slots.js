@@ -340,7 +340,7 @@ QUnit.test('mutated-slots: dynamic-key static patch wins over the ponyfill', ass
 // under it collapses onto the ponyfill, but the LIVE `?.` over the PROBE stays: it decides whether
 // the delete happens, and off-env the source reaches no slot at all. the emitted form must still be
 // a REFERENCE where it does run - a tail folded inside a guard ternary evaluates and deletes nothing.
-// LOWERED legs are excluded by the second-pass class the area's AGENTS.md records
+// LOWERED legs are excluded by the second-pass class the provider's `agents/global-proxies.md` records
 const testUnlessDetectLowered = typeof E2E_DETECT_LOWERED === 'undefined' ? QUnit.test : QUnit.skip;
 testUnlessDetectLowered('mutated-slots: delete through a probe chain keeps its guard', assert => {
   const hasWindow = typeof window != 'undefined';
