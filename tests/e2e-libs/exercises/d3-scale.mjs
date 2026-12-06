@@ -28,7 +28,7 @@
 //
 // Nothing here reaches a typed array: `quantile`, `median`, `rank`, `fsum`, `cumsum` and `sort` with an
 // accessor copy through `Float64Array.from` / `Uint32Array.from`, statics `usage-pure` cannot serve
-// and IE11 does not have (see AGENTS.md).
+// and IE11 does not have (see `agents/ie11-only-failures.md`).
 import { bisector, difference, extent, group, groupSort, index, intersection, rollup, sum, ticks, union } from 'd3-array';
 import { scaleBand, scaleLinear, scaleLog, scaleOrdinal, scaleQuantize, scaleThreshold, scaleUtc } from 'd3-scale';
 import { checker } from './checks.mjs';
