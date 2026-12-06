@@ -96,6 +96,8 @@ async function observedHandOuts(realm) {
   const observed = new Set();
   const present = new Set();
   for (const [owner, methods] of Object.entries(staticMethods)) for (const [method, hint] of Object.entries(methods)) {
+    // A callability-only entry makes no claim about which arguments may escape.
+    if (!Object.keys(hint).length) continue;
     if (runInContext(`typeof globalThis.${ owner }?.${ method }`, realm) !== 'function') continue;
     present.add(`${ owner }.${ method }`);
     for (const slot of await staticHandOuts({ probe, RealmPromise, owner, method, hint })) observed.add(`${ owner }.${ method }[${ slot }]`);

@@ -96,6 +96,7 @@ function isArgumentIndexList(list) {
 function isValidHint(hint, kind) {
   if (isDirectiveName(hint)) return true;
   if (typeof hint !== 'object' || hint === null) return false;
+  if ((kind === 'globalMethods' || kind === 'staticMethods') && !Array.isArray(hint) && !Object.keys(hint).length) return true;
   // a directive may be wrapped in object form to carry qualifiers (`{ type: 'inherit', nullable: true }` -
   // `find` / `at` / `pop` return element | undefined per spec);
   // a wrapped directive carries no inner hint of its own
@@ -513,8 +514,8 @@ for (const [owner, expected] of [
   deepEqual(Object.keys(methods).filter(name => methods[name].mutatesElements === 'existing').sort(), expected);
   for (const name of ['reduce', 'reduceRight']) deepEqual(methods[name], { callbackReceiverArgument: 3 });
 }
-// Object.create is intentionally absent - its result type is indeterminate (proto-from-arg)
-ok(!('create' in knownBuiltInReturnTypes.staticMethods.Object), 'Object.create has no return-type hint (indeterminate)');
+// Object.create is callable, but the prototype passed by the caller determines its result's methods.
+deepEqual(knownBuiltInReturnTypes.staticMethods.Object.create, {});
 
 // globalProxies
 ok(Array.isArray(knownBuiltInReturnTypes.globalProxies), 'globalProxies is array');

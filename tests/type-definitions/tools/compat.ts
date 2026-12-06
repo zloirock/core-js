@@ -14,6 +14,16 @@ if (typeof from !== 'string') {
 }
 // @ts-expect-error
 const invalidStaticNamespace: number = compat.builtInDefinitions.statics.RangeError.isError.namespace;
+const clone = knownBuiltInReturnTypes.globalMethods.structuredClone;
+const parse = knownBuiltInReturnTypes.staticMethods.JSON.parse;
+if (typeof clone !== 'string') {
+  // @ts-expect-error a callable global may have no known return type
+  const result: string = clone.type;
+}
+if (typeof parse !== 'string') {
+  // @ts-expect-error a callable static method may have no known return type
+  const result: string = parse.type;
+}
 const forEach = knownBuiltInReturnTypes.instanceMethods.Map.forEach;
 if (typeof forEach !== 'string') {
   const index: number | undefined = forEach.callbackReceiverArgument;

@@ -130,7 +130,7 @@ export const constructors = {
   ReadonlySet: 'Set',
 };
 
-// known return types for global functions
+// Global functions. An empty hint identifies a function without inferring the type of its result.
 export const globalMethods = {
   atob: 'string',
   btoa: 'string',
@@ -150,12 +150,11 @@ export const globalMethods = {
   parseInt: 'number',
   queueMicrotask: 'undefined',
   requestAnimationFrame: 'number',
+  setImmediate: {}, // The handle is platform-dependent.
+  structuredClone: {}, // The result depends on the value being cloned.
   unescape: 'string',
 };
-// NOTE: setTimeout / setInterval / setImmediate intentionally absent - return type is
-// platform-dependent (browser: long integer per HTML spec; Node.js: Timeout / Immediate
-// object instance). asymmetry with the clear* entries above is intentional - clear*
-// uniformly return undefined per spec on both platforms, set* don't
+// setTimeout and setInterval also have platform-dependent handles, but have no polyfill entry.
 
 // known types for global properties and well-known identifiers
 export const globalProperties = {
@@ -732,7 +731,7 @@ function typedArrayStatics(element) {
 const numericTypedArrayStatics = typedArrayStatics('number');
 const bigintTypedArrayStatics = typedArrayStatics('bigint');
 
-// known return types for built-in static methods
+// An empty static method hint records callability without a result type or an argument effect profile.
 export const staticMethods = {
   AggregateError: {
     isError: errorBrandCheck,
@@ -797,6 +796,7 @@ export const staticMethods = {
   },
   JSON: {
     isRawJSON: { type: 'boolean', inert: true },
+    parse: {},
     rawJSON: 'Object',
     // only `string` - acceptable assumption
     stringify: 'string',
@@ -853,12 +853,8 @@ export const staticMethods = {
   },
   Object: {
     assign: { type: 'argument', mutatesArgument: [0] },
-    // create: intentionally NOT listed. it returns a NEW object whose [[Prototype]] is arg 0, so the
-    // result's instance-method surface is indeterminate - an array-proto result inherits array methods
-    // (`Object.create([1]).includes` is live), a plain-object proto does not. a static `Object` hint
-    // would wrongly assert "no such methods" and bail those reads to native (ie:11 break); typing it
-    // as the arg would lie to `Array.isArray` guards. an absent hint yields an indeterminate return,
-    // routing the result to the receiver-dispatching generic helper - correct and guard-clean
+    // The result inherits from its argument: Object.create([]) has array methods but is not an array.
+    create: {},
     defineProperties: { type: 'argument', mutatesArgument: [0] },
     defineProperty: { type: 'argument', mutatesArgument: [0] },
     entries: { type: 'Array', element: 'Array' },
@@ -906,6 +902,8 @@ export const staticMethods = {
     isError: errorBrandCheck,
   },
   Reflect: {
+    apply: {},
+    construct: {},
     defineProperty: { type: 'boolean', mutatesArgument: [0] },
     deleteProperty: { type: 'boolean', mutatesArgument: [0] },
     // A data property can return a member of the target; a getter can return its receiver.

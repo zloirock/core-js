@@ -342,6 +342,13 @@ for (const [emitter, collect] of [['babel', babelImports], ['unplugin', unplugin
   check(`${ emitter }: an es namespace does not carry an actual-only static`, imports.has('@core-js/pure/actual/promise/all-keyed'), true);
 }
 
+// The global patch makes the function branch live, including polyfills used only there.
+for (const [emitter, collect] of [['babel', babelImports], ['unplugin', unpluginImports]]) {
+  const imports = await collect('if (typeof globalThis.structuredClone === "function") [1].at(0); else [1].flat();', GLOBAL);
+  check(`${ emitter }: guarded clone keeps the array.at patch`, imports.has('core-js/modules/es.array.at'), true);
+  check(`${ emitter }: guarded clone skips the fallback patch`, imports.has('core-js/modules/es.array.flat'), false);
+}
+
 // Explicit prototype usage remains an independent obligation, even after a static returns it.
 for (const [owner, own, unrelated, used, created] of [
   ['Number', 'es.number.is-integer', 'es.number.to-fixed', '(1).toFixed(0)', 'Number("1")'],

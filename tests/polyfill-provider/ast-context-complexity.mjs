@@ -279,11 +279,13 @@ for (const parser of adapters) {
         const names = Array.from({ length: size }, (unused, i) => `value${ i }`);
         const program = parser.parseAndScope(`function f(flag) {
           outer: { ${ breaks ? 'if (flag) break outer;' : '' }
-            ${ names.map(name => `var ${ name } = Map;`).join(' ') }
+            ${ names.map(name => `var ${ name } = Map; ${ name } = Set;`).join(' ') }
           } return [${ names.join(', ') }];
         }`);
         const label = parser.pickPath(program, 'LabeledStatement').node;
         const declarations = parser.collectPaths(program, 'VariableDeclarator');
+        const writes = parser.collectPaths(program, 'AssignmentExpression');
+        const adapter = { decidedSelection: () => null };
         const usagePath = parser.pickPath(program, 'ReturnStatement');
         let walks = 0;
         Object.defineProperty(label.body, 'labelWalkProbe', {
@@ -302,6 +304,7 @@ for (const parser of adapters) {
               varInitDominatesUsage({ declaratorNode: declaration.node, usagePath }),
               !breaks,
             );
+            check(`${ name }/writes remain reachable`, writes.some(write => writeNeverRuns({ write, usagePath, adapter })), false);
           }
           // eslint-disable-next-line max-depth -- Preserve the parser, size, break and scope axes.
           if (scope === 'traversal') withTraversalCaches(true, query);

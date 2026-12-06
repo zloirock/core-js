@@ -5181,7 +5181,7 @@ function undecidedVarGuards(owner, target, adapter) {
 // observes from a closure stands in - or null
 function varScopeOwnerHolding(node, fromPath) {
   for (let owner = findNearestVarScopeOwner(fromPath); owner; owner = findNearestVarScopeOwner(owner.parentPath)) {
-    if (collectVarGuardsToDeclarator(owner.node, node, null, fromPath) !== null) return owner;
+    if (collectVarGuardsToDeclarator(owner.node, node, undefined, fromPath) !== null) return owner;
   }
   return null;
 }

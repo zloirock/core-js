@@ -17,6 +17,9 @@ const knownReturnTypes = createRequire(import.meta.url)('@core-js/compat/known-b
 
 const { check, checkTruthy, finish } = createChecker('holder-call-slot-domain');
 
+// Knowing these are methods gives no guarantee that a holder stays local at any argument slot.
+const CALLABILITY_ONLY = new Set(['JSON.parse', 'Object.create', 'Reflect.apply', 'Reflect.construct']);
+
 // what each static does with the values it is handed, written from the callees' own behaviour rather
 // than read off the registry, so a registry row that claims too little or too much shows up here as a
 // mismatch. a static that writes an argument puts the members of its other arguments on the one it
@@ -181,7 +184,7 @@ for (const [label, shape, staysLocal] of SHAPES) {
     `matched ${ named.size } named and ${ inline.size } inline probes of ${ STATICS.length }`,
   );
   for (const [index, pair] of STATICS.entries()) {
-    const expected = staysLocal(pair) ? 'local' : 'escapes';
+    const expected = !CALLABILITY_ONLY.has(pair) && staysLocal(pair) ? 'local' : 'escapes';
     check(`${ pair } (${ label }, bound to a name)`, named.get(index), expected);
     check(`${ pair } (${ label }, written inline)`, inline.get(index), expected);
   }
@@ -223,7 +226,8 @@ for (const [label, shape, escapes] of PLAIN_SHAPES) {
     `matched ${ observed.size } probes of ${ STATICS.length }`,
   );
   for (const [index, pair] of STATICS.entries()) {
-    check(`${ pair } (no own-\`this\` holder, ${ label })`, observed.get(index), escapes(pair) ? 'escapes' : 'local');
+    const expected = CALLABILITY_ONLY.has(pair) || escapes(pair) ? 'escapes' : 'local';
+    check(`${ pair } (no own-\`this\` holder, ${ label })`, observed.get(index), expected);
   }
 }
 
