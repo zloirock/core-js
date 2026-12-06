@@ -41,3 +41,23 @@ QUnit.test('destructuring: extracted and residual bindings keep loop captures', 
   register([{ name: 'a', find: () => 1 }, { name: 'b', find: () => 2 }]);
   assert.deepEqual(handlers.map(handler => handler()), [['a', 1], ['b', 2]]);
 });
+
+QUnit.test('destructuring: a receiver named like the global object stays local', assert => {
+  function read(self) {
+    const { at } = self;
+    const { [Symbol.iterator]: iterator } = self;
+    return [at, iterator];
+  }
+  function assign() {
+    const globalThis = this;
+    let at;
+    // eslint-disable-next-line prefer-const -- the assignment host is under test
+    ({ at } = globalThis);
+    return at;
+  }
+  const receiver = { at: 17, [Symbol.iterator]: () => 23 };
+  const [at, iterator] = read(receiver);
+  assert.same(at, 17);
+  assert.same(iterator, receiver[Symbol.iterator]);
+  assert.same(assign.call(receiver), 17);
+});
