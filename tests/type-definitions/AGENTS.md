@@ -8,7 +8,7 @@ Node `^22.18.0 || >=24.11.0`, with its own `package.json` and `tsconfig.json`. E
 
 The matrix is a cross-product of five axes: the flavor, the ES target of the compilation, the TypeScript version, the ambient environment package, and the extra `lib`. The last two both include the case of having none at all, since a definition that only compiles because `@types/node` or the DOM lib supplied something is exactly the bug these runs look for. The base config starts with an empty `types` list so every compiler loads only the ambient packages a project requests. The mode selects the environment packages and TypeScript versions. Each selected compiler also checks every entry, template and tooling project.
 
-`npm run test-type-definitions` is the default and takes one point of each: the newest TypeScript and the newest `@types/node`. `-all` widens both to everything the definitions claim to support - the only run where the declared floors are exercised at all, and the one CI uses. A change that depends on a newer TypeScript, or on a newer `@types/node`, is therefore green by default and red in CI.
+`npm run test-type-definitions` is the default and takes one point of each: the newest TypeScript and the newest `@types/node`. `-all` widens both to everything the definitions claim to support - the only run where the declared floors are exercised at all, and the one CI uses. CI splits it between runners: `TYPE_DEFINITIONS_SHARD=index/total` leaves a run every `total`-th task, starting from the `index`-th, and the shards together are the whole matrix. A change that depends on a newer TypeScript, or on a newer `@types/node`, is therefore green by default and red in CI.
 
 ## Layout
 

@@ -6,10 +6,17 @@ const { mkdir, readJson, rm, writeJson } = fs;
 const { join, resolve } = path;
 const { cyan, green, grey, red } = chalk;
 
-const { TYPE_DEFINITIONS_TESTS = 'SMOKE' } = process.env;
+const { TYPE_DEFINITIONS_TESTS = 'SMOKE', TYPE_DEFINITIONS_SHARD = '0/1' } = process.env;
 
 if (!['ALL', 'SMOKE'].includes(TYPE_DEFINITIONS_TESTS)) {
   throw new Error('Incorrect or lack of TYPE_DEFINITIONS_TESTS');
+}
+
+// CI splits the matrix between runners: the shard `index/total` takes every `total`-th task from the `index`-th
+const [SHARD_INDEX, SHARD_TOTAL] = /^\d+\/\d+$/.test(TYPE_DEFINITIONS_SHARD) ? TYPE_DEFINITIONS_SHARD.split('/').map(Number) : [];
+
+if (!(SHARD_INDEX < SHARD_TOTAL)) {
+  throw new Error('Incorrect TYPE_DEFINITIONS_SHARD');
 }
 
 const ALL_TESTS = TYPE_DEFINITIONS_TESTS === 'ALL';
@@ -253,7 +260,7 @@ async function prepareEnvironments() {
 
 await prepareEnvironments();
 await testRuntimeImports();
-await runTasksInParallel([...buildTasks()]);
+await runTasksInParallel([...buildTasks()].filter((_, index) => index % SHARD_TOTAL === SHARD_INDEX));
 await clearTmpDir();
 
 echo(`Tested: ${ green(tested) }, Failed: ${ failed ? red(failed) : green(failed) }`);
