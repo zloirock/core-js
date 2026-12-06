@@ -202,12 +202,12 @@ jobs:
 
   transpiling:
     if: *not-duplicate
-    name: transpiling (${{ matrix.os }}, ${{ matrix.node }}, ${{ matrix.suite.name }})
+    name: transpiling (${{ matrix.suite.name }}, ${{ matrix.os }})
     strategy:
       # the suites are one run: a failure of one must not hide the failures of the others
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
+        os: [windows, macos, ubuntu]
         suite:
           - name: provider
             scripts: test-polyfill-provider test-e2e-usage-pure test-transpiler-integration
@@ -217,28 +217,28 @@ jobs:
             scripts: test-unplugin-fixtures test-unplugin-unit test-unplugin-roundtrip
         include:
           # each system on its own Node
-          - os: windows-latest
+          - os: windows
             node: ^22.22.2
-          - os: macos-latest
+          - os: macos
             node: ^24.15
-          - os: ubuntu-latest
+          - os: ubuntu
             node: 26
           # the unit passes of the plugin are as long as the rest together, so one system runs them;
           # the others run only `test-babel-plugin-unit-os`, the part that depends on the system
-          - os: ubuntu-latest
+          - os: ubuntu
             node: 26
             suite:
               name: babel-plugin-unit
               scripts: test-babel-plugin-unit
-          - os: ubuntu-latest
+          - os: ubuntu
             node: 26
             suite:
               name: babel-plugin-unit-v7
               scripts: test-babel-plugin-unit-v7
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}-latest
     env:
       # the fixture runners take half of the cores, which is one process on the three cores of a macOS runner
-      FIXTURE_SHARDS: ${{ matrix.os == 'macos-latest' && 3 || '' }}
+      FIXTURE_SHARDS: ${{ matrix.os == 'macos' && 3 || '' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
