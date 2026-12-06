@@ -25,10 +25,11 @@ async function readBundle(directory, entry, ext, splitDynamic) {
   return { code, ext, chunks };
 }
 
-// Neither option has a default, and a missing one fails in silence: vite, rsbuild and farm fall back
-// from `root` to the working directory, and `strictWarn` matches the plugin's warnings by `unpluginName`.
-export function makeBundlers({ root, unpluginName }) {
-  if (!root || !unpluginName) throw new Error('makeBundlers: `root` and `unpluginName` are required');
+const root = import.meta.dirname;
+
+// `strictWarn` matches the plugin's warnings by `unpluginName`, so a missing name fails in silence.
+export function makeBundlers(unpluginName) {
+  if (!unpluginName) throw new Error('makeBundlers: `unpluginName` is required');
   const strictWarn = makeStrictWarn(unpluginName);
 
   async function webpackLike(name, compiler, input, plugins, { splitDynamic } = {}) {

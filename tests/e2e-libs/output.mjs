@@ -145,11 +145,12 @@ export function announceBrowserRun(pages) {
   echo(green(`Per-cell counts print as ${ cyan('"[e2e-libs] <lib>/<provider>/<method>[/<phase>]: N/N checks passed"') }.`));
 }
 
-// karma has printed the failure itself; what this adds is a line the matrix-wide tally traces back to,
-// and which browsers it was red in - one session runs them all, so its exit code cannot say
-export function reportBrowserCell(cell, browsers, diagnostic = false) {
+// For real failures karma prints the assertion itself; for `stale-diagnostic` it prints a pass, so
+// this line is the first failure line naming the cell and browsers for the matrix-wide tally.
+export function reportBrowserCell(cell, browsers, status = 'failed') {
   const where = `in ${ browsers.join(', ') }`;
-  if (diagnostic) echo(yellow(`  expected browser diagnostic ${ cyan(cell.label) } ${ where }`));
+  if (status === 'diagnostic-failed') echo(yellow(`  expected browser diagnostic ${ cyan(cell.label) } ${ where }`));
+  else if (status === 'stale-diagnostic') echo(`FAIL ${ red(`stale browser diagnostic ${ cyan(cell.label) } ${ where }`) }`);
   else echo(`FAIL ${ red(`${ cyan(cell.label) } ${ where }`) }`);
 }
 

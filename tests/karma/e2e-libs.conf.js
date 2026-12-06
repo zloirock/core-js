@@ -5,10 +5,15 @@
 // names. One session runs every cell, so the session's exit code cannot say which cell failed, and
 // karma's text output reports a test failure and a load error in two different shapes.
 const { renameSync, writeFileSync } = require('node:fs');
+const { hasExpectedFailure } = require('./e2e-libs-diagnostics.mjs');
 const base = require('./karma.conf.js');
 
 // served after the included files: karma includes a file matched twice as its FIRST pattern says
 const SERVED = ['../../tests/e2e-libs/artifacts/**/*', '../../tests/e2e-libs/harness/*'];
+
+function isCheckpointResult(result) {
+  return !result.success || result.skipped || hasExpectedFailure(result);
+}
 
 function resultsReporter(save) {
   function E2ELibsResults(baseReporterDecorator) {
@@ -20,7 +25,7 @@ function resultsReporter(save) {
     function checkpoint() {
       save({
         browsers: [], // a partial report can gate retries, never declare a successful run
-        results: results.values().toArray().flat().filter(result => !result.success || result.skipped),
+        results: results.values().toArray().flat().filter(isCheckpointResult),
         errors: errors.values().toArray().flat(),
       });
     }
@@ -31,14 +36,15 @@ function resultsReporter(save) {
       if (retry) checkpoint();
     };
     this.onSpecComplete = (browser, result) => {
-      results.get(browser.id).push({
+      const entry = {
         browser: browser.name,
         label: result.description,
         success: result.success,
         skipped: result.skipped,
         log: result.log,
-      });
-      if (!result.success || result.skipped) checkpoint();
+      };
+      results.get(browser.id).push(entry);
+      if (isCheckpointResult(entry)) checkpoint();
     };
     this.onBrowserError = (browser, error) => {
       if (!errors.has(browser.id)) errors.set(browser.id, []);

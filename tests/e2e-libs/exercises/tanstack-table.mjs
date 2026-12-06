@@ -4,16 +4,19 @@
 // Every expected order and total below is DEFINED by the data set, not observed from a run.
 //
 // Its reason is the SURFACE axis: it reaches polyfills from its own frames that no library before
-// it in the corpus did. Measured on the babel-plugin cells against the union of the six reference
-// baselines before it: `usage-pure` adds six entries - `flatMap`, string `includes`,
-// `Reflect.ownKeys`, `Number.MAX_SAFE_INTEGER`, `Object.is` and `queueMicrotask` - and
-// `usage-global` adds `flatMap`, its unscopables entry, `MAX_SAFE_INTEGER`, `Object.is` and
-// `queueMicrotask`. The checks below execute them: `flatMap` flattens the column groups, `includes`
-// recognises a dotted accessor key, `MAX_SAFE_INTEGER` is the upper bound a column size is clamped to,
-// and `queueMicrotask` is how the store binding defers the page reset a filter change causes.
-// `Object.is` and `Reflect.ownKeys` need no check of their own: every `set*` call below goes
-// through the table's structural state comparison, which starts with the one and walks keys with
-// the other.
+// it in the corpus did. Measured on the babel-plugin cells against the union of the earlier
+// reference baselines: `usage-pure` adds `flatMap`, string `includes`, `Reflect.ownKeys`,
+// `Number.MAX_SAFE_INTEGER`, `Object.is`, `queueMicrotask` and `weak-set/constructor`, and
+// `usage-global` adds the `flatMap` family (array, unscopables, iterator, async-iterator),
+// `MAX_SAFE_INTEGER`, `Object.is`, `queueMicrotask` and `es.weak-set.constructor`. The checks below
+// execute the listed array `flatMap` and the other pure additions except `WeakSet` (the iterator and
+// async-iterator `flatMap` entries are snapshot-only, and `WeakSet` comes from `@tanstack/store`'s
+// unused `compareDeep`):
+// `flatMap` flattens the column groups, `includes` recognises a dotted accessor key,
+// `MAX_SAFE_INTEGER` is the upper bound a column size is clamped to, and `queueMicrotask` is how
+// the store binding defers the page reset a filter change causes. `Object.is` and `Reflect.ownKeys`
+// need no check of their own: every `set*` call below goes through the table's structural state
+// comparison, which starts with the one and walks keys with the other.
 //
 // `queueMicrotask` is why `run()` ends asynchronously. The reset is scheduled, not applied, so the
 // check reads the page index twice - synchronously, where it must still be the old page, and after a

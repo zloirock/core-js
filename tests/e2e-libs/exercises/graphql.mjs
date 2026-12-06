@@ -18,12 +18,12 @@
 // must be one key in both flavors - in the pure one that is core-js's own symbol on both sides.
 // With every getter answering `undefined` the exercise dies on its first type check, which is how
 // that path is known to be driven. The surface comes from elsewhere in the library: measured on the
-// babel-plugin cells against the union of the eleven reference baselines before it, `usage-global`
-// gains `String#matchAll`, `Promise.allSettled` and array `flat` (with `es.array.unscopables.flat`),
-// and `usage-pure` also adds array `entries` and `@core-js/pure/full/error`. `matchAll` is
-// `getLocation`, run for every error location here; `flat` joins the fields of a conflict found in
-// subfields, which `validate_conflict` provokes; `allSettled` and the array `entries` are exercised
-// by the async union query below.
+// babel-plugin cells against the union of the earlier reference baselines, `usage-global` gains
+// `Promise.allSettled` and array `flat` (with `es.array.unscopables.flat`), and `usage-pure` also
+// adds array `entries` and `@core-js/pure/full/error`. `flat` comes from
+// `SingleFieldSubscriptionsRule` (the rule runs inside `validate`, while its `.flat()` call runs
+// only on a subscription selecting multiple top-level fields);
+// `allSettled` and array `entries` are exercised by the async union query below.
 import {
   GraphQLSchema,
   buildClientSchema,

@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { checkWebKitRejections } from './e2e-libs-rejections-test.mjs';
 import config from './e2e-libs.conf.js';
-import { browserOutcome, hasLoggedFailure, hasUnexpectedBrowserFailure, selectRunnableCells } from './e2e-libs-results.mjs';
+import { unknownExpectedFailures } from './e2e-libs-diagnostics.mjs';
+import { browserOutcome, hasUnexpectedBrowserFailure, selectRunnableCells } from './e2e-libs-results.mjs';
 import { shouldRetryKarma, waitForKarma } from './helpers.mjs';
 
 const scratch = await mkdtemp(join(tmpdir(), 'karma-checkpoint-'));
@@ -83,6 +84,12 @@ deepEqual(mock(ie, [`${ label } - acosh`]), 'failed');
 deepEqual(mock(ie, [error, `${ label } - acosh`]), 'failed');
 deepEqual(mock(ie, [error.replace(label, 'ml-matrix/unplugin/usage-global/pre')], 'ml-matrix/unplugin/usage-global/pre'), 'failed');
 deepEqual(mock(ie, [`${ label }: run() threw - unhandled rejection - regress`]), 'failed');
+deepEqual(browserOutcome({ browsers: [ie], errors: [], results: [{ browser: ie, label, success: true }] }, [{ label }]).get(label).get(ie), 'stale-diagnostic');
+deepEqual(browserOutcome({ browsers: ['Chromium'], errors: [], results: [{ browser: 'Chromium', label, success: true }] }, [{ label }]).get(label).get('Chromium'), 'passed');
+deepEqual(browserOutcome({ browsers: [ie], errors: [], results: [{ browser: ie, label: 'unlisted', success: true }] }, [{ label: 'unlisted' }]).get('unlisted').get(ie), 'passed');
+deepEqual(unknownExpectedFailures([]).includes(label), true);
+deepEqual(unknownExpectedFailures(unknownExpectedFailures([]).filter(entry => entry !== label)), [label]);
+deepEqual(unknownExpectedFailures(unknownExpectedFailures([])), []);
 
 const testsRed = `${ ie }: Executed 222 of 222 (17 FAILED)`;
 const disconnected = `${ testsRed }\nFirefox DISCONNECTED`;
@@ -96,10 +103,24 @@ onlyIE.onSpecComplete(ieBrowser, { description: label, success: false, log: ['un
 deepEqual(hasUnexpectedBrowserFailure(report), true);
 onlyIE.onBrowserStart(ieBrowser);
 deepEqual(hasUnexpectedBrowserFailure(report), false);
+onlyIE.onSpecComplete(ieBrowser, { description: label, success: true, log: [] });
+deepEqual(hasUnexpectedBrowserFailure(report), true);
+onlyIE.onBrowserError(firefox, 'Disconnected reconnect timed out');
+deepEqual(await shouldRetryKarma(disconnected, () => hasUnexpectedBrowserFailure(report)), false);
+onlyIE.onBrowserStart(ieBrowser);
+deepEqual(hasUnexpectedBrowserFailure(report), false);
 const regression = { ...diagnostic, browser: 'Chromium' };
 const partial = { results: [diagnostic], errors: [{ browser: 'Firefox', error: 'Disconnected reconnect timed out' }] };
 deepEqual(await shouldRetryKarma(disconnected, () => hasUnexpectedBrowserFailure(partial)), true);
 deepEqual(await shouldRetryKarma(disconnected, () => hasUnexpectedBrowserFailure({ ...partial, results: [diagnostic, regression] })), false);
+deepEqual(await shouldRetryKarma(disconnected, () => hasUnexpectedBrowserFailure({
+  ...partial,
+  results: [{ browser: ie, label, success: true }],
+})), false);
+deepEqual(await shouldRetryKarma(disconnected, () => hasUnexpectedBrowserFailure({
+  ...partial,
+  results: [{ browser: ie, label, log: [error] }],
+})), false);
 deepEqual(await shouldRetryKarma(disconnected, () => hasUnexpectedBrowserFailure({
   ...partial,
   results: [{ ...diagnostic, skipped: true }],
@@ -113,19 +134,6 @@ deepEqual(await shouldRetryKarma(testsRed, () => false), false);
 deepEqual(await shouldRetryKarma('Firefox DISCONNECTED'), true);
 deepEqual(await shouldRetryKarma('', () => false, true), true);
 deepEqual(await shouldRetryKarma('', () => true, true), false);
-deepEqual(await shouldRetryKarma(disconnected, hasLoggedFailure), false);
-deepEqual(await shouldRetryKarma(`${ ie }  control/clean FAILED\nFirefox DISCONNECTED`, hasLoggedFailure), false);
-deepEqual(await shouldRetryKarma(`Chromium: Executed 222 of 222\u001B[31m (1 FAILED)\u001B[39m\n${ disconnected }`, hasLoggedFailure), false);
-
-function dots(cell, message) {
-  return `${ ie }  ${ cell } FAILED\n\t${ message.trimEnd().replaceAll('\n', '\n\t') }\n\t   at frame.js:1:1\n\t`;
-}
-const singleRed = `\n${ ie }: Executed 12 of 12 (1 FAILED)\nFirefox DISCONNECTED`;
-deepEqual(hasLoggedFailure(dots(label, error) + singleRed), false);
-deepEqual(hasLoggedFailure(dots(spreadCell, spreadError) + singleRed), false);
-deepEqual(hasLoggedFailure(dots(label, error).replace('Actual: false', 'Actual: false\n\tanother failure') + singleRed), true);
-deepEqual(hasLoggedFailure(dots(label, error).replace('Expected: true', 'Expected: false') + singleRed), true);
-deepEqual(hasLoggedFailure(dots(label, error) + singleRed.replace('1 FAILED', '2 FAILED')), true);
 
 const { promise: hanging, resolve: stop } = Promise.withResolvers();
 Object.assign(hanging, { kill: signal => stop({ exitCode: null, signal, stdout: '', stderr: '' }) });
