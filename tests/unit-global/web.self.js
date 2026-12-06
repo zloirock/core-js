@@ -1,5 +1,5 @@
 /* eslint-disable no-restricted-globals, unicorn/prefer-global-this -- safe */
-import { DESCRIPTORS, GLOBAL } from '../helpers/constants.js';
+import { DESCRIPTORS, GLOBAL, NODE_CHAKRACORE_GLOBAL_WRAPPER } from '../helpers/constants.js';
 
 QUnit.test('self', assert => {
   assert.same(self, Object(self), 'is object');
@@ -12,7 +12,8 @@ QUnit.test('self', assert => {
       assert.isFunction(descriptor.get, 'a getter');
       assert.isFunction(descriptor.set, 'a setter');
     }
-    const receivers = [GLOBAL, undefined, null];
+    // nullish receivers get the wrapper
+    const receivers = NODE_CHAKRACORE_GLOBAL_WRAPPER ? [GLOBAL] : [GLOBAL, undefined, null];
     const invalidReceivers = [{}, false, 0, ''];
     if (descriptor.get) {
       for (const receiver of receivers) {

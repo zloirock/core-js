@@ -63,6 +63,9 @@ export const NODE = typeof Bun == 'undefined' && Object.prototype.toString.call(
 
 export const BUN = typeof Bun != 'undefined' && Object.prototype.toString.call(GLOBAL.process).slice(8, -1) === 'process';
 
+// NodeJS on ChakraCore: `global`, which core-js takes as the global object, is a wrapper over the global object of the engine
+export const NODE_CHAKRACORE_GLOBAL_WRAPPER = NODE && GLOBAL.process.jsEngine === 'chakracore';
+
 const nodeVersion = NODE ? GLOBAL.process.versions.node.split('.') : [];
 // NodeJS 0.11.0-0.11.3 has its own implementation of buffers and views:
 // a native `DataView` can't be created on an empty buffer or at the end of a buffer.
