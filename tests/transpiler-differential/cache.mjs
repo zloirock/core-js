@@ -111,6 +111,15 @@ await writeJson(CACHE, {
     live: { src: srcHash, native: 'OK|planted-native', 'pure-babel': { h: outHash, r: 'OK|planted-out' } },
     moved: { src: srcHash, 'pure-babel': { h: 'stale00000000000', r: 'OK|stale' } },
     rewritten: { src: 'not-the-source00', native: 'OK|stale', 'pure-babel': { h: outHash, r: 'OK|stale' } },
+    shifted: {
+      src: caseSrc({ code: SRC, prefix: 'an-earlier-chunk-state' }),
+      own: srcHash,
+      native: 'OK|planted-native',
+      arming: 'OK|planted-arming',
+      'pure-babel': { h: outHash, r: 'OK|planted-out' },
+      'global-babel': { h: outHash, r: 'OK|planted-global' },
+    },
+    edited: { src: 'not-the-source00', own: 'not-the-source00', arming: 'OK|stale', 'global-babel': { h: outHash, r: 'OK|stale' } },
   },
 });
 
@@ -148,6 +157,20 @@ await beginCase({ name: 'live', code: SRC, prefix: 'some-earlier-chunk-state' })
 check('a group behind a shifted prefix is void', (await evaluated('live', 'pure-babel', OUT)).ran, true);
 await beginCase({ name: 'live', code: SRC });
 check('  and the unshifted one still answers', (await evaluated('live', 'pure-babel', OUT)).ran, false);
+
+// a fresh worker sees nothing of the chunk, so what it computed answers behind any prefix
+await beginCase({ name: 'shifted', code: SRC });
+checkDeep('a fresh-worker cell answers behind a shifted prefix', await evaluated('shifted', 'global-babel', OUT), { ran: false, key: 'OK|planted-global', name: 'shifted' });
+checkDeep('  and so does the arming of the raw source', await evaluated('shifted', 'arming', SRC), { ran: false, key: 'OK|planted-arming', name: 'shifted' });
+check('  while a shared-realm cell of that group evaluates', (await evaluated('shifted', 'pure-babel', OUT)).ran, true);
+check('  and its native reference too', (await evaluated('shifted', 'native', SRC)).ran, true);
+check('  so a failure of such a group is replayed live', mixedCase(), true);
+checkDeep('  and the group moves to the new address', [collectCases().shifted.src, collectCases().shifted.own], [srcHash, srcHash]);
+await beginCase({ name: 'shifted', code: SRC, prefix: 'yet-another-chunk-state', live: true });
+check('a live replay runs the fresh-worker cells as well', (await evaluated('shifted', 'global-babel', OUT)).ran, true);
+await beginCase({ name: 'edited', code: SRC });
+check('a fresh-worker cell of an edited snippet is void', (await evaluated('edited', 'global-babel', OUT)).ran, true);
+check('  and its arming too', (await evaluated('edited', 'arming', SRC)).ran, true);
 
 await beginCase({ name: 'rewritten', code: SRC });
 check('a group whose source moved is void', (await evaluated('rewritten', 'pure-babel', OUT)).ran, true);
@@ -233,7 +256,7 @@ process.env.DIFF_AUDIT_EVERY = '0';
 await beginCase({ name: 'sentinels', code: SRC });
 await cached({ type: 'global-babel', code: OUT, evaluate: () => 'WORKER-CRASH|boom' });
 await cached({ type: 'global-unplugin', code: OUT, evaluate: () => 'stripped-worker-died: gone' });
-checkDeep('crash sentinels are not stored', Object.keys(collectCases().sentinels), ['src']);
+checkDeep('crash sentinels are not stored', Object.keys(collectCases().sentinels), ['own', 'src']);
 
 // a failing snippet must leave NOTHING behind. a worker that dies mid-import lands as a plain
 // `ERR|Error`, indistinguishable from a snippet that legitimately throws, so a cached failure would
@@ -588,6 +611,18 @@ checkDeep('a reset drops every stored group the run did not recompute', Object.k
 checkDeep('  and keeps what it did', afterReset.kept, { src: 's', native: 'new' });
 const rewritten = mergeCases({ existing, sets: [{ kept: { src: 'MOVED', native: 'new' } }], names: new Set(['kept']) });
 checkDeep('a moved src replaces the group instead of merging over it', Object.keys(rewritten.kept).sort(), ['native', 'src']);
+// a scoped run behind a moved prefix writes no global cell: the stored one still answers
+const behind = { kept: { src: 'before', own: 'o', native: 'old', arming: 'a', 'pure-babel': { h: 'x', r: 'old' }, 'global-babel': { h: 'y', r: 'g' } } };
+checkDeep(
+  'a moved prefix keeps the fresh-worker cells the run did not touch',
+  mergeCases({ existing: behind, sets: [{ kept: { src: 'after', own: 'o', native: 'new' } }], names: new Set(['kept']) }).kept,
+  { arming: 'a', 'global-babel': { h: 'y', r: 'g' }, src: 'after', own: 'o', native: 'new' },
+);
+checkDeep(
+  'an edited snippet keeps none of them',
+  mergeCases({ existing: behind, sets: [{ kept: { src: 'after', own: 'edited', native: 'new' } }], names: new Set(['kept']) }).kept,
+  { src: 'after', own: 'edited', native: 'new' },
+);
 check('the audit round advances', nextRound({ round: 3 }), 4);
 
 // --- shard: a hot run reproduces the cold one ---
