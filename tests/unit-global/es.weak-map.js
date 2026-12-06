@@ -1,4 +1,4 @@
-import { DESCRIPTORS, FREEZING, GLOBAL, NATIVE, RHINO } from '../helpers/constants.js';
+import { DESCRIPTORS, FREEZES_FUNCTION_PROTOTYPE, FREEZING, GLOBAL, NATIVE, RHINO } from '../helpers/constants.js';
 import { checkIteratorNextReadOnce, checkIteratorStepErrors, checkPrimitiveIterable, createIterable, nativeSubclass } from '../helpers/helpers.js';
 
 const Symbol = GLOBAL.Symbol || {};
@@ -189,7 +189,7 @@ QUnit.test('WeakMap#set', assert => {
     assert.true(isSealed(sealed), 'works with sealed keys #2');
     assert.false(isFrozen(sealed), 'works with sealed keys #3');
     assert.true(isSealed(sealedFunction), 'works with sealed functions #2');
-    assert.false(isFrozen(sealedFunction), 'works with sealed functions #3');
+    if (FREEZES_FUNCTION_PROTOTYPE) assert.false(isFrozen(sealedFunction), 'works with sealed functions #3');
   }
 });
 

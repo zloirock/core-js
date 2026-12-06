@@ -1,4 +1,4 @@
-import { DESCRIPTORS, GLOBAL } from '../helpers/constants.js';
+import { DESCRIPTORS, GLOBAL, STRICT } from '../helpers/constants.js';
 import { createIterable, createIterator } from '../helpers/helpers.js';
 
 import Iterator from 'core-js-pure/es/iterator';
@@ -60,7 +60,7 @@ QUnit.test('Iterator.from', assert => {
       },
     });
     from('');
-    if (!BOXED_ACCESSOR_RECEIVER) assert.same(observedType, 'string', 'string primitive receiver');
+    if (STRICT && !BOXED_ACCESSOR_RECEIVER) assert.same(observedType, 'string', 'string primitive receiver');
     from(Object(''));
     assert.same(observedType, 'object', 'String object receiver');
     defineProperty(String.prototype, Symbol.iterator, descriptor);

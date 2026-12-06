@@ -58,6 +58,8 @@ export const DENO = !!GLOBAL.Deno?.version?.deno;
 const denoVersion = DENO ? GLOBAL.Deno.version.deno.split('.') : [];
 // Major and minor versions: Deno 1.10 -> 110, Deno 2.9 -> 209.
 export const DENO_VERSION = DENO ? denoVersion[0] * 100 + +denoVersion[1] : 0;
+// Deno < 1.34 `Error.prepareStackTrace` tries to define `__callSiteEvals` on a sealed `Error` when reading lazy `stack`.
+export const DENO_SEALED_ERROR_STACK_BUG = DENO && DENO_VERSION < 134;
 
 export const NODE = typeof Bun == 'undefined' && Object.prototype.toString.call(GLOBAL.process).slice(8, -1) === 'process';
 
@@ -160,6 +162,27 @@ export const FREEZING = !function () {
   try {
     // eslint-disable-next-line es/no-object-isextensible, es/no-object-preventextensions -- detection
     return Object.isExtensible(Object.preventExtensions({}));
+  } catch {
+    return true;
+  }
+}();
+
+// Safari 5.1 `Object.freeze([])` leaves `length` writable.
+export const FREEZES_ARRAY_LENGTH = FREEZING && !function () {
+  try {
+    // eslint-disable-next-line es/no-object-freeze, es/no-object-getownpropertydescriptor -- detection
+    return Object.getOwnPropertyDescriptor(Object.freeze([]), 'length').writable;
+  } catch {
+    return true;
+  }
+}();
+
+// Safari 5.1 and Hermes `Object.freeze(fn)` leave unmaterialized `prototype` writable.
+export const FREEZES_FUNCTION_PROTOTYPE = FREEZING && !function () {
+  try {
+    const fn = function () { /* empty */ };
+    // eslint-disable-next-line es/no-object-freeze, es/no-object-getownpropertydescriptor -- detection
+    return Object.getOwnPropertyDescriptor(Object.freeze(fn), 'prototype').writable;
   } catch {
     return true;
   }

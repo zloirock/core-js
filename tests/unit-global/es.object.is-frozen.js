@@ -1,4 +1,4 @@
-import { FREEZING, NATIVE } from '../helpers/constants.js';
+import { DENO_SEALED_ERROR_STACK_BUG, FREEZES_ARRAY_LENGTH, FREEZES_FUNCTION_PROTOTYPE, FREEZING, NATIVE } from '../helpers/constants.js';
 import { includes } from '../helpers/helpers.js';
 
 QUnit.test('Object.isFrozen', assert => {
@@ -16,12 +16,14 @@ QUnit.test('Object.isFrozen', assert => {
   if (NATIVE) assert.true(isFrozen(freeze({})));
   if (FREEZING) {
     // V8 6.1 - 15.3 skips `writable` of internal properties
-    assert.false(isFrozen(seal([])), 'sealed array');
-    assert.false(isFrozen(preventExtensions([])), 'non-extensible array');
+    if (FREEZES_ARRAY_LENGTH) {
+      assert.false(isFrozen(seal([])), 'sealed array');
+      assert.false(isFrozen(preventExtensions([])), 'non-extensible array');
+    }
     assert.true(isFrozen(freeze([])), 'frozen array');
     // an arrow function has no `prototype`
     const fn = function () { /* empty */ };
-    assert.false(isFrozen(seal(fn)), 'sealed function');
+    if (FREEZES_FUNCTION_PROTOTYPE) assert.false(isFrozen(seal(fn)), 'sealed function');
     assert.true(isFrozen(freeze(fn)), 'frozen function');
     const args = function () {
       // eslint-disable-next-line prefer-rest-params -- required for testing
@@ -34,8 +36,50 @@ QUnit.test('Object.isFrozen', assert => {
     const error = seal(new Error());
     const errorFrozen = isFrozen(error);
     // old Firefox can't read a lazy `stack` of a sealed error
-    if (includes(getOwnPropertyNames(error), 'stack') && getOwnPropertyDescriptor(error, 'stack').writable) {
+    if (!DENO_SEALED_ERROR_STACK_BUG
+      && includes(getOwnPropertyNames(error), 'stack')
+      && getOwnPropertyDescriptor(error, 'stack').writable) {
       assert.false(errorFrozen, 'sealed error');
     }
+    const materializedError = new Error();
+    if (includes(getOwnPropertyNames(materializedError), 'stack')) {
+      const readStack = materializedError.stack;
+      seal(materializedError);
+      if (readStack !== undefined && getOwnPropertyDescriptor(materializedError, 'stack').writable) {
+        assert.false(isFrozen(materializedError), 'sealed error with materialized stack');
+      }
+    }
+    // V8 < 4.7 and Rhino < 1.7.14 ignore own symbol properties
+    const sym = Symbol('isFrozen');
+    const sealedSymbol = {};
+    sealedSymbol[sym] = 1;
+    assert.false(isFrozen(seal(sealedSymbol)), 'sealed object with writable symbol property');
+    const nonExtensibleSymbol = {};
+    nonExtensibleSymbol[sym] = 1;
+    assert.false(isFrozen(preventExtensions(nonExtensibleSymbol)), 'non-extensible object with configurable symbol property');
+    const configurableAccessor = defineProperty({}, sym, {
+      get() {
+        return 1;
+      },
+      configurable: true,
+    });
+    assert.false(isFrozen(preventExtensions(configurableAccessor)), 'non-extensible object with configurable symbol accessor');
+    if (typeof sym == 'symbol') {
+      const fixedAccessor = defineProperty({}, sym, {
+        get() {
+          return 1;
+        },
+        configurable: false,
+      });
+      assert.true(isFrozen(preventExtensions(fixedAccessor)), 'non-extensible object with non-configurable symbol accessor');
+    }
+    const frozenSymbol = {};
+    frozenSymbol[sym] = 1;
+    assert.true(isFrozen(freeze(frozenSymbol)), 'frozen object with symbol property');
+    const hiddenFrozenSymbol = defineProperty({}, sym, { value: 1 });
+    assert.true(isFrozen(preventExtensions(hiddenFrozenSymbol)), 'non-extensible object with non-enumerable frozen symbol');
+    const mixed = defineProperty({}, 'a', { value: 1, writable: false, configurable: false });
+    mixed[sym] = 1;
+    assert.false(isFrozen(seal(mixed)), 'frozen string property with writable symbol property');
   }
 });

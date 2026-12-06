@@ -1627,20 +1627,24 @@ export const data = {
   'es.object.is-frozen': {
     // V8 6.1 - 15.3 tests integrity levels without `writable` of internal properties, like `length` of arrays
     // https://issues.chromium.org/issues/541491578
-    chrome: '154', // '44',
+    // V8 < 4.7 ignores own symbol properties
+    chrome: '154', // '47',
     firefox: '35',
     hermes: '0.1',
     ladybird: '2026.47.7',
-    rhino: '1.7.13',
+    // Rhino < 1.7.14 ignores own symbol properties
+    rhino: '1.7.14', // '1.7.13',
     safari: '9.0',
   },
   'es.object.is-sealed': {
-    chrome: '44',
+    // V8 < 4.7 ignores own symbol properties
+    chrome: '47', // '44',
     edge: '13',
     firefox: '35',
     hermes: '0.1',
     ladybird: '2026.47.7',
-    rhino: '1.7.13',
+    // Rhino < 1.7.14 ignores own symbol properties
+    rhino: '1.7.14', // '1.7.13',
     safari: '9.0',
   },
   'es.object.keys': {

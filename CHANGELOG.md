@@ -77,6 +77,7 @@
   - Added a workaround in `ToPropertyKey` for native `Object.defineProperty` duplicating dense array indices passed as concatenated strings in [Rhino 1.7.14-1.9.2](https://github.com/mozilla/rhino/issues/2600)
   - Fixed defining unpolyfillable `Object.setPrototypeOf` as `undefined` in IE10-
   - Added detection of native `Object.isFrozen` reporting sealed arrays, functions and some other objects as frozen and native `Object.freeze` leaving them writable in [V8 ~ Chrome 61-153](https://issues.chromium.org/issues/541491578)
+  - Added detection of native `Object.isFrozen` and `Object.isSealed` ignoring own symbol properties in V8 < 4.7 and Rhino < 1.7.14
   - Added missed detection of native `Reflect.construct` ignoring `newTarget.prototype` for built-in constructors in [FF44](https://bugzilla.mozilla.org/show_bug.cgi?id=1055472), fixing transpiled subclassing of constructors like `Array`
   - Fixed the `Reflect.construct` polyfill reading arguments after `newTarget.prototype` and reading the argument list length twice, which could lose arguments
   - Added detection of native `Reflect.has` missing indexed properties in [Rhino 1.8.0-1.9.2](https://github.com/mozilla/rhino/issues/2599)
@@ -88,6 +89,7 @@
   - Fixed partially incorrect `Symbol.{ dispose, asyncDispose }` descriptors from transpilers helpers / userland code
   - Fixed property descriptors of `Symbol.prototype[@@toPrimitive]` and `Date.prototype[@@toPrimitive]` polyfills
   - Fixed an extra own property check of non-symbol keys in `Object.prototype.propertyIsEnumerable` from the `Symbol` polyfill, observable with proxies in FF33-35
+  - Fixed `Object.{ isSealed, isFrozen }` returning `false` on non-extensible objects with non-enumerable polyfilled symbol properties
 - `Array` methods
   - `Array.from`, `Array.fromAsync` and `{ Map, Object }.groupBy` polyfills check the maximum allowed index before requesting the next value and no longer allow the index `2 ** 53 - 1`
   - Fixed missing iterator result validation in `Array.from`, typed arrays, collection and iterator consumers, and `URLSearchParams` polyfills

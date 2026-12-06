@@ -1558,10 +1558,22 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     return !Object.isExtensible('qwe');
   },
   'es.object.is-frozen': function () {
-    return Object.isFrozen('qwe') && !Object.isFrozen(Object.seal([]));
+    if (!Object.isFrozen('qwe') || Object.isFrozen(Object.seal([]))) return false;
+    if (typeof Symbol == 'function') {
+      var object = {};
+      object[Symbol('s')] = 1;
+      if (Object.isFrozen(Object.seal(object))) return false;
+    }
+    return true;
   },
   'es.object.is-sealed': function () {
-    return Object.isSealed('qwe');
+    if (!Object.isSealed('qwe')) return false;
+    if (typeof Symbol == 'function') {
+      var object = {};
+      object[Symbol('s')] = 1;
+      if (Object.isSealed(Object.preventExtensions(object))) return false;
+    }
+    return true;
   },
   'es.object.keys': function () {
     return Object.keys('qwe');
