@@ -7955,6 +7955,30 @@ for (const [source, typed] of [
   }
 }
 
+// An empty nested pattern still reads the quoted property and rejects a nullish value.
+{
+  const options = { method: 'usage-pure', importStyle: 'require', version: '4.0', targets: { ie: 11 } };
+  for (const [key, statement] of [
+    ['Promise', "const { 'Promise': {} } = (held = window);"],
+    ['Map', "for (const { 'Map': {} } = (held = window); false;) {}"],
+  ]) {
+    const source = `function read() { let held; ${ statement } return held; }`;
+    const code = createPlugin(options).transform(source, '/quoted-empty-pattern.cjs')?.code ?? source;
+    for (const [value, expected] of [[0, true], [null, 'TypeError'], [undefined, 'TypeError']]) {
+      let reads = 0;
+      const window = {
+        get [key]() {
+          reads++;
+          return value;
+        },
+      };
+      const result = runInNewContext(`${ code }\ntry { read() === window } catch (error) { error.name }`, { window });
+      check(`quoted empty pattern/${ key }/${ value }/result`, result, expected);
+      check(`quoted empty pattern/${ key }/${ value }/reads`, reads, 1);
+    }
+  }
+}
+
 // A reused pristine constructor does not need an extra native coercion. A source
 // empty pattern and the consumed assignment's result keep their original meaning.
 {

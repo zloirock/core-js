@@ -810,7 +810,7 @@ export default function createDestructureDrains(ctx) {
     return renderResidualAnchor({
       anchor: anchor?.key,
       anchorNode: soleJob.prop.key,
-      computed: soleJob.prop.computed,
+      computed: soleJob.prop.computed || soleJob.prop.key.type !== 'Identifier',
       anchorPure: soleJob,
       read: consumeProbe,
       narrow: anchor?.narrow,
