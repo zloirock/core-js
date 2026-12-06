@@ -43,15 +43,9 @@ The full development gate follows the engine requirements of the [root composite
 - The karma unit legs also load `packages/core-js-bundle/index.js` and `minified.js`, which come from `npm run bundle-package`, so run `npm run bundle` after changing runtime code
 - Nothing here regenerates the pipeline's output, which `entries/`, the transpiler suites and the type tests all read - so `npm run prepare`, plus `npm run build-types` for the types the type tests and that `tsc` gate read, comes first
 
-`npm run test-transpiling` is the composite that runs every plugin and provider suite - the fixture and unit runners, e2e, the differential and integration.
+`npm run test-transpiling` is the composite that runs every plugin and provider suite - the fixture and unit runners, e2e, the differential and integration. Before choosing the final run of transpiler work - what the composite covers and leaves out, when its members are enough, where the perf gates go - read `agents/transpiler-gates.md`.
 
-- Its e2e member is the NODE leg alone (`test-e2e-usage-pure` delegates to `test-e2e-usage-pure-node`): the browser leg is its own script, `test-e2e-usage-pure-karma`, which `npm test` runs as a separate member right after this composite
-- The stripped Babel and pre+post legs also run with a synthetic window, so they exercise window-present branches without native features. Full-environment window branches, single pre/post window branches and real browser host behavior still require the karma script
-- It is a VERY heavy run and the final gate of transpiler work that reaches what its members share: one pass, right before the work is handed off - a single plugin's fixtures cannot see a regression that shifts both emitters the same way - and a superset, so putting a member on the same invocation line runs that suite twice. Work confined to one emitter or one host's adapter ends with the members that execute it instead
-- The edit loop takes the suite nearest the change instead, and the differential is normally scoped there by its combinable tokens: `pure` skips the usage-global leg, `babel` / `unplugin` runs one emitter - `npm run test-transpiler-differential pure babel` is the typical loop shape for emitter work
-- The perf gates are not in it: they are measured by the clock, and CI resources swing enough that a matrixed cell goes red on noise alone, so there they get a job of their own. Locally they run right after the composite - in `npm test`, and at the end of transpiler work that can move the cost they measure
-
-CI is not the same run as yours, in three ways:
+CI is not the same run as yours:
 
 - The suites differ in both directions - for example, `test262` and the `check` group are in no workflow, while the wider type-definition matrix runs only there
 - Karma adds IE11 and the lint job installs `codespell`, and both join a local run only on a machine that already carries them, so the bottom of the baseline and the spelling gate are exercised there unconditionally
@@ -60,18 +54,7 @@ CI is not the same run as yours, in three ways:
 
 So a green CI is not a green `npm test` nor the other way round, and a single red matrix cell is a real failure.
 
-For routine agent perf checks, including the final check of work unrelated to performance, use `npm run test-transpiler-perf-smoke` (1 measured pass, no warmup), also used by the local composite. The bare `test-transpiler-perf` command defaults to warmup and 3 measured passes, as used in CI and for performance investigations and before/after timing conclusions; see `transpiler-perf/AGENTS.md`.
-
 The denser suites carry their own `AGENTS.md` with the conventions of the area; the rows above are the map, not the whole story.
-
-The unplugin fixture runner also checks usage fixtures through `pre -> post` on one instance and filename, including error baselines.
-
-- It compares exact import sets (including absolute paths and package aliases) with the single pass already held to the Babel baseline or its explicit sidecar
-- Entry-global has no pre+post mode
-- Phase comparisons have separate counters and a corpus floor; regeneration does not verify them
-- Existing exact import differences in `unplugin/phase-imports.mjs` are reported as open debt, never as passed parity: a changed or stale difference fails. `npm run test-unplugin -- --strict-pre-post` also fails on that remaining debt
-- Removing a fixture or skipping its phase check cannot silently retire its record
-- This import gate does not prove runtime equivalence or structural parity; those remain separate oracles
 
 ## Rules
 
