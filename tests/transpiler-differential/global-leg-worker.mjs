@@ -16,6 +16,14 @@ import '../helpers/restore-property.cjs';
 // old browsers ship `self` natively; Node does not. predefine the realm-global alias the
 // full-env native leg uses (non-enumerable, so rest/spread global probes count the same)
 if (workerData.nativeAlias !== false) Object.defineProperty(globalThis, 'self', { value: globalThis, configurable: true, enumerable: false, writable: true });
+// The host's own list of the internal modules it has loaded, in load order. With `lazyHost`, the
+// modules behind the lazy host globals (`launch` in realm-runner.mjs), the strip leaves those
+// globals unloaded, and a module that reaches one afterwards is reported instead of observed.
+// The list is read by index and the names by key: no method of the stripped realm takes part
+const loaded = process.moduleLoadList;
+const lazyHost = workerData.strip !== false && workerData.lazyHost ? Object.create(null) : null;
+let stripped = 0;
+let key = null;
 // `globalThis` is stripped WITH `Iterator`: usage-global must inject es.global-this for every
 // bare read on old targets, and the injected module restores the binding before any body or
 // rig-aliases read, since imports evaluate first. unlike the pure leg there is no rewrite to
@@ -24,16 +32,30 @@ if (workerData.strip !== false) {
   const globals = [...workerData.stripGlobals ?? STRIP_GLOBALS];
   const statics = {};
   for (const feature of workerData.missing ?? []) {
-    const [name, key] = feature.split('.', 2);
-    if (key) (statics[name] ??= []).push(key);
+    const [name, member] = feature.split('.', 2);
+    if (member) (statics[name] ??= []).push(member);
     else globals.push(name);
   }
-  runInThisContext(buildStripScript(globals, [], statics));
+  if (lazyHost) {
+    for (const name of workerData.lazyHost) lazyHost[name] = true;
+    // core-js reads `navigator` while it loads, and this one is cheap
+    Object.getOwnPropertyDescriptor(globalThis, 'navigator')?.get?.call(globalThis);
+  }
+  const before = loaded?.length;
+  runInThisContext(buildStripScript(globals, [], statics, false, !lazyHost));
+  stripped = loaded?.length;
+  // no file: the caller asks what a full strip loads
+  if (workerData.file === undefined) key = Array.isArray(loaded) ? loaded.slice(before).join('\n') : 'WORKER-CRASH|the host lists no modules';
 }
 
-const key = await observeModule(() => workerData.sourceType === 'script'
-  ? createRequire(workerData.file)(workerData.file)
-  : import(pathToFileURL(workerData.file).href), workerData.observeExports);
+if (workerData.file !== undefined) {
+  key = await observeModule(() => workerData.sourceType === 'script'
+    ? createRequire(workerData.file)(workerData.file)
+    : import(pathToFileURL(workerData.file).href), workerData.observeExports);
+  if (lazyHost) for (let index = stripped; index < loaded.length; index++) {
+    if (lazyHost[loaded[index]] === true) key = 'WORKER-CRASH|a lazy host global was loaded after the strip';
+  }
+}
 // eslint-disable-next-line unicorn/require-post-message-target-origin -- worker_threads postMessage's 2nd arg is a transferList, not a targetOrigin
 parentPort.postMessage(key);
 // close the port so the event loop drains and the thread ends NATURALLY: the main thread

@@ -22,7 +22,7 @@ export function wrapRealmRuns(next) {
 // a worker-level crash (strip canary, loader failure) or a silent exit yields a sentinel that
 // can never equal a native reference, so it surfaces as a loud failure instead of a skip.
 // `natural` is true only for a result the worker posted before ending on its own
-function launch(file, { timeout = EVALUATION_TIMEOUT, ...options }) {
+function spawn(file, { timeout = EVALUATION_TIMEOUT, ...options }) {
   return new Promise(resolve => {
     const worker = new Worker(WORKER, { workerData: { file, ...options }, execArgv: [] });
     let result = null;
@@ -64,6 +64,30 @@ function launch(file, { timeout = EVALUATION_TIMEOUT, ...options }) {
       } else resolve({ result: result ?? 'WORKER-CRASH|exited without result', natural: result !== null && !failed && !terminating && !code });
     });
   });
+}
+
+let hostModules;
+
+// The internal modules behind the lazy host globals of a worker realm - what a full strip loads -
+// or null on a host that does not list its modules. One worker per process finds them
+export function lazyHostModules() {
+  return hostModules ??= (async () => {
+    const { result } = await spawn(undefined, {});
+    return result && !result.startsWith('WORKER-CRASH|') ? result.split('\n') : null;
+  })();
+}
+
+// A strip first loads every lazy host global, while the natives their loaders need are still in
+// place, and that is half of a small evaluation. So the first attempt leaves them unloaded, and
+// its worker reports a module that reached one afterwards. That one, like any attempt that
+// crashed, runs again the full way, and only this second result counts
+async function launch(file, options) {
+  const lazy = options.strip === false ? null : await lazyHostModules();
+  if (lazy) {
+    const attempt = await spawn(file, { ...options, lazyHost: lazy });
+    if (!attempt.result.startsWith('WORKER-CRASH|')) return attempt;
+  }
+  return spawn(file, options);
 }
 
 export async function runInWorker(file, options = {}) {
