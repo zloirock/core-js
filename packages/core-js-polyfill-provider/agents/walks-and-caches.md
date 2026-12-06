@@ -7,4 +7,3 @@ Rules of `@core-js/polyfill-provider` for the cost of an analysis; the rest is i
 - An alias chain past the ceiling names nothing (`withinAliasWalkBudget`).
 - A binding written past the write ceiling is not followed through its writes: an analysis that walks them for a read asks `writesPastCeiling` first; a union of alias values follows at most its ceiling of hop sources (`MAX_UNION_SOURCES`) and keeps what they named - its readers add guard arms and imports per value, deciding nothing by their count.
 - The census keeps following every write, so a question it asks at every read of a binding is answered once - per value set (`valueSetAnswers`) or per binding - and never re-walks what the binding holds per read.
-- The nearest var-scope owner of a path is kept for a whole walk (`withVarScopeOwners`), so a render must not swap a function or a class in under a path that exists; a subtree it moves into a new activation goes into a call.

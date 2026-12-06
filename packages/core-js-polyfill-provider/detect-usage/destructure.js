@@ -11713,15 +11713,18 @@ function pairedBindingLeafMeta(objectPattern, { key, adapter, unionSink, resolve
 // the constructors a selection's arms name that the identity guard over it tests: those core-js leaves
 // native (`NATIVE_STATIC_OWNERS`) - an arm it swaps whole reads its own statics - whose slot the file
 // does not replace. ONE filter for the member channel and both destructure routes
+export function guardableSelectionArms(arms, adapter) {
+  return arms.filter(name => NATIVE_STATIC_OWNERS.has(name) && !isMutatedGlobalSlot(adapter, name));
+}
+
+// the arms to guard where `guardableSelectionArms` leaves none: in usage-pure, in a file that writes built-in
+// statics, the native owners for whose static `key` the adapter has a repeated-read fallback at `path`
+// (`repeatedStaticFallback`)
 export function repeatedSelectionOwners(arms, key, path, adapter) {
   if (!arms.length || !path || adapter.method !== 'usage-pure' || !adapter.mutatedStatics?.size
     || !hasStaticDefinitionKey(key)) return [];
   return [...new Set(arms)].filter(name => NATIVE_STATIC_OWNERS.has(name)
     && adapter.repeatedStaticFallback?.({ kind: 'property', object: name, key, placement: 'static' }, path));
-}
-
-export function guardableSelectionArms(arms, adapter) {
-  return arms.filter(name => NATIVE_STATIC_OWNERS.has(name) && !isMutatedGlobalSlot(adapter, name));
 }
 
 // the guard meta of a nested leaf whose slot no single value pairs (`pairedBindingLeafMeta`) because the
