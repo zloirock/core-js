@@ -38,6 +38,7 @@ var enforceInternalState = InternalStateModule.enforce;
 var getInternalState = InternalStateModule.get;
 var hasInternalState = InternalStateModule.has;
 var MATCH = wellKnownSymbol('match');
+var SPECIES = wellKnownSymbol('species');
 var NativeRegExp = globalThis.RegExp;
 var RegExpPrototype = NativeRegExp.prototype;
 var SyntaxError = globalThis.SyntaxError;
@@ -266,6 +267,10 @@ if (isForced('RegExp', BASE_FORCED)) {
 
     return result;
   };
+
+  // the `@@species` getter returns its receiver, so it is copied - proxied, it would return the replaced constructor
+  var speciesDescriptor = getOwnPropertyDescriptor(NativeRegExp, SPECIES);
+  if (speciesDescriptor) defineProperty(RegExpWrapper, SPECIES, speciesDescriptor);
 
   for (var keys = getOwnPropertyNames(NativeRegExp), index = 0; keys.length > index;) {
     var key = keys[index++];

@@ -184,6 +184,7 @@
   - Fixed the `RegExp` named capturing groups polyfill accepting invalid named backreferences, like `\k<unknown>` or `\k` in a character class, instead of throwing a `SyntaxError`
   - Fixed the `RegExp` `dotAll` flag polyfill with the `u` flag matching only one half of an astral symbol in EdgeHTML
   - Fixed `RegExp.escape` turning into an accessor property when it is loaded before the `RegExp` constructor polyfill
+  - Fixed `RegExp[@@species]` returning the previous `RegExp` constructor when two copies of `core-js` replace it in engines without native symbols
   - Fixed `RegExp#compile` handling of named capturing groups and the `s` and `y` flags when these features are emulated. The `RegExp` constructor and `compile` now reject repeated emulated flags
   - Fixed the `RegExp#@@split` polyfill bypassing the species constructor and reading `exec` on the original regexp in legacy engines, and returning an incorrect trailing substring in Rhino 1.8
   - Fixed `matchAll` losing named groups and ignoring `RegExp[@@species]` in Hermes, and `RegExp#toString` emitting literal line terminators in Rhino and IE8-
