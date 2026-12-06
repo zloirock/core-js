@@ -1520,8 +1520,9 @@ export const data = {
     safari: '10.1',
   },
   'es.object.freeze': {
-    chrome: '44',
-    edge: '13',
+    // V8 6.1 - 15.3 tests integrity levels without `writable` of internal properties, like `length` of arrays
+    // https://issues.chromium.org/issues/541491578
+    chrome: '154', // '44',
     firefox: '35',
     hermes: '0.1',
     ladybird: '2026.47.7',
@@ -1624,8 +1625,9 @@ export const data = {
     safari: '9.0',
   },
   'es.object.is-frozen': {
-    chrome: '44',
-    edge: '13',
+    // V8 6.1 - 15.3 tests integrity levels without `writable` of internal properties, like `length` of arrays
+    // https://issues.chromium.org/issues/541491578
+    chrome: '154', // '44',
     firefox: '35',
     hermes: '0.1',
     ladybird: '2026.47.7',

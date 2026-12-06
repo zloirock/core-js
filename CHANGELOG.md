@@ -76,6 +76,7 @@
   - Fixed `Object.assign` ignoring numeric keys of null-prototype objects in IE10
   - Added a workaround in `ToPropertyKey` for native `Object.defineProperty` duplicating dense array indices passed as concatenated strings in [Rhino 1.7.14-1.9.2](https://github.com/mozilla/rhino/issues/2600)
   - Fixed defining unpolyfillable `Object.setPrototypeOf` as `undefined` in IE10-
+  - Added detection of native `Object.isFrozen` reporting sealed arrays, functions and some other objects as frozen and native `Object.freeze` leaving them writable in [V8 ~ Chrome 61-153](https://issues.chromium.org/issues/541491578)
   - Added missed detection of native `Reflect.construct` ignoring `newTarget.prototype` for built-in constructors in [FF44](https://bugzilla.mozilla.org/show_bug.cgi?id=1055472), fixing transpiled subclassing of constructors like `Array`
   - Fixed the `Reflect.construct` polyfill reading arguments after `newTarget.prototype` and reading the argument list length twice, which could lose arguments
   - Added detection of native `Reflect.has` missing indexed properties in [Rhino 1.8.0-1.9.2](https://github.com/mozilla/rhino/issues/2599)

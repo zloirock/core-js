@@ -1517,7 +1517,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     return OBJECT_ENUMERATION_SUPPORT('entries');
   },
   'es.object.freeze': function () {
-    return Object.freeze(true);
+    return Object.freeze(true) && !Object.getOwnPropertyDescriptor(Object.freeze(Object.seal([])), 'length').writable;
   },
   // https://issues.chromium.org/issues/585348296
   // https://github.com/mozilla/rhino/issues/2627
@@ -1557,7 +1557,7 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     return !Object.isExtensible('qwe');
   },
   'es.object.is-frozen': function () {
-    return Object.isFrozen('qwe');
+    return Object.isFrozen('qwe') && !Object.isFrozen(Object.seal([]));
   },
   'es.object.is-sealed': function () {
     return Object.isSealed('qwe');
