@@ -29,7 +29,7 @@
     "bundle-tests": "run-s bundle-tests-unit bundle-e2e-usage-pure",
     "bundle-tests-unit": "npm run zxi time cd scripts/bundle-tests/bundle-tests.mjs",
     "bundle-e2e-usage-pure": "npm run zxi time cd scripts/bundle-tests/bundle-e2e-usage-pure.mjs",
-    "test-e2e-usage-pure-karma": "run-s bundle-e2e-usage-pure test-e2e-usage-pure-karma-run",
+    "test-e2e-usage-pure-karma": "run-s \"bundle-e2e-usage-pure babel unplugin-pre-post\" test-e2e-usage-pure-karma-run",
     "test-e2e-usage-pure-karma-run": "npm run zxi time cd tests/karma/e2e-usage-pure.mjs",
     "canon": "npm run zxi -- scripts/canon/index.mjs",
     "check": "run-s check-v8-protectors check-unused-modules check-mapping check-dependencies",
