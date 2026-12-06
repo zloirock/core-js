@@ -1844,10 +1844,14 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     return re.test('abc') === true && execCalled;
   },
   'es.regexp.to-string': function () {
-    var source = Object.getOwnPropertyDescriptor(/a/, 'source');
-    return RegExp.prototype.toString.call({ source: 'a', flags: 'b' }) === '/a/b'
-      && RegExp.prototype.toString.name === 'toString'
-      && (!source || source.configurable || NCG_SUPPORT() && REGEXP_SOURCE_SUPPORT());
+    var re = /a/;
+    var source = Object.getOwnPropertyDescriptor(re, 'source');
+    if (RegExp.prototype.toString.call({ source: 'a', flags: 'b' }) !== '/a/b'
+      || RegExp.prototype.toString.name !== 'toString') return false;
+    if (source && !source.configurable) return NCG_SUPPORT() && REGEXP_SOURCE_SUPPORT();
+    Object.defineProperty(re, 'source', { value: 'b' });
+    Object.defineProperty(re, 'flags', { value: 'i' });
+    return RegExp.prototype.toString.call(re) === '/b/i';
   },
   'es.set.constructor': [SAFE_ITERATION_CLOSING_SUPPORT, createIteratorStepErrorsTest(function (iterable) {
     new Set(iterable);

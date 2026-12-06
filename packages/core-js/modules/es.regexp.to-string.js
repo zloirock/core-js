@@ -9,6 +9,7 @@ var getRegExpFlags = require('../internals/regexp-get-flags');
 var hasRegExpMatcher = require('../internals/regexp-has-matcher');
 var escapeRegExpPattern = require('../internals/regexp-escape-pattern');
 var getInternalState = require('../internals/internal-state').get;
+var defineProperty = require('../internals/object-define-property').f;
 var getOwnPropertyDescriptor = require('../internals/object-get-own-property-descriptor').f;
 var UNSUPPORTED_NCG = require('../internals/regexp-unsupported-ncg');
 var UNSUPPORTED_SOURCE = require('../internals/regexp-unsupported-source');
@@ -32,10 +33,18 @@ var hasReadOnlySource = function (re) {
   return own && !own.configurable && own.writable === false;
 };
 var READ_ONLY_SOURCE = (UNSUPPORTED_NCG || UNSUPPORTED_SOURCE) && hasReadOnlySource(new RegExp());
+// V8 5.0 (Chrome 50, NodeJS 6.0 - 6.4) skips public `source` and `flags` on RegExp instances
+var IGNORES_REGEXP_PROPERTIES = DESCRIPTORS && !NOT_GENERIC && fails(function () {
+  var re = /a/;
+  if (hasReadOnlySource(re)) return false;
+  defineProperty(re, 'source', { value: 'b' });
+  defineProperty(re, 'flags', { value: 'i' });
+  return nativeToString.call(re) !== '/b/i';
+});
 
 // `RegExp.prototype.toString` method
 // https://tc39.es/ecma262/#sec-regexp.prototype.tostring
-if (NOT_GENERIC || INCORRECT_NAME || READ_ONLY_SOURCE) {
+if (NOT_GENERIC || INCORRECT_NAME || READ_ONLY_SOURCE || IGNORES_REGEXP_PROPERTIES) {
   defineBuiltIn(RegExpPrototype, TO_STRING, function toString() {
     var R = anObject(this);
     var raw = READ_ONLY_SOURCE && getInternalState(R).rawSource;

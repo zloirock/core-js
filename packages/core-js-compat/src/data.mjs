@@ -2060,7 +2060,8 @@ export const data = {
     safari: '10.0',
   },
   'es.regexp.to-string': {
-    chrome: '50',
+    // V8 5.0 skips public `source` and `flags` on RegExp instances
+    chrome: '51', // '50',
     firefox: '46',
     hermes: '0.1',
     ladybird: '2026.47.7',

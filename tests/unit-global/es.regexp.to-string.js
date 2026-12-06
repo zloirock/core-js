@@ -35,6 +35,18 @@ QUnit.test('RegExp#toString', assert => {
     source: Symbol('RegExp#toString test'),
     flags: 'g',
   }), 'throws on symbol');
+
+  if (DESCRIPTORS) {
+    const ownSource = Object.getOwnPropertyDescriptor(/a/, 'source');
+    if (!ownSource || ownSource.configurable) {
+      const customSource = /a/g;
+      Object.defineProperty(customSource, 'source', { value: 'b' });
+      assert.same(String(customSource), '/b/g', 'reads own source on RegExp instance');
+      const customFlags = /a/g;
+      Object.defineProperty(customFlags, 'flags', { value: 'i' });
+      assert.same(String(customFlags), '/a/i', 'reads own flags on RegExp instance');
+    }
+  }
 });
 
 if (DESCRIPTORS) QUnit.test('RegExp#toString with named groups', assert => {
