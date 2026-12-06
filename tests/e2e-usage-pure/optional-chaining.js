@@ -756,7 +756,7 @@ QUnit.test('optional chaining: an unplanned tail keeps its receiver through the 
 // environment PROBE stays: it decides whether the delete happens at all, so off-env the slot the
 // source never reaches survives. the operator answers true on both runs, which is why the slot is
 // the observable.
-// LOWERED legs are excluded by the second-pass class the area's AGENTS.md records
+// LOWERED legs are excluded by the second-pass class the provider's `agents/global-proxies.md` records
 QUnit[typeof E2E_DETECT_LOWERED === 'undefined' ? 'test' : 'skip']('optional chaining: delete over a probe nav keeps its guard', assert => {
   globalThis.e2eGuardProbe = 'present';
   assert.same(delete globalThis.window?.self?.e2eGuardProbe, true);

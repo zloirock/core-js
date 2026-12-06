@@ -33,6 +33,7 @@ The full development gate follows the engine requirements of the [root composite
 | `codespell/` | `npm run codespell [paths]` | spelling; edit loops scope it with paths, gates run it bare |
 | `publint/` | `npm run test-publint` | packaging metadata of every workspace package |
 | `workflows/` | `npm run test-workflows` | rules shared by GitHub Actions workflows |
+| `agents-md/` | `npm run test-agents-md` | the size limits of every `AGENTS.md`, the pointers to `agents/` files, and the `.npmignore` entries of both |
 | `helpers/` | - | the custom QUnit assertions, the fixture builders and the environment constants every suite imports; restricted like the pure tests, because they import it |
 | `wpt-url-resources/` | - | Web Platform Tests data used by `unit-global/web.url.constructor.js` and its pure twin |
 | `debug-get-dependencies/` | `npm run debug-get-dependencies` | prints the resolved dependency metadata of every module |

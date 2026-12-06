@@ -659,7 +659,7 @@ export function undefinableOptionalGuard(memberNode, resolvePure, aliasCtx = nul
   // whole thing erases. asked HERE because every channel that builds a guard asks this verdict - spelled
   // at the call sites instead, the two emitters answered the same source differently per claim kind. an
   // ALREADY-LOWERED input carries no `?.` for this to reach, and the pre / post legs then answer
-  // differently - the second-pass class the area's AGENTS.md records
+  // differently - the second-pass class `agents/global-proxies.md` records
   // ... except the delete-DECIDING guard itself (`deleteGuardKeepingHop`): that `?.` stays,
   // so the verdict falls through to the guard flavors below
   if (aliasCtx?.path && canCollapseDeletedNavigation({
@@ -4974,7 +4974,7 @@ function storedValueCore(value, descend) {
 }
 
 // does this navigation fold WHOLE because it stands in a caller-correct fallback slot? the slot rule
-// (provider AGENTS.md) keeps the always-defined literal there rather than reproducing the absent-host
+// (`agents/global-proxies.md`) keeps the always-defined literal there rather than reproducing the absent-host
 // throw - but only over a PLAIN nav, the doctrine's own wording: a live `?.` in the navigation is a
 // branch the SOURCE wrote, and no slot rule erases one
 function navFoldsInFallbackSlot(hops, path) {

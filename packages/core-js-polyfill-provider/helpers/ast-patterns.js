@@ -6310,7 +6310,7 @@ export function writtenPatternSlotValues({ pattern, init, name, ctx }) {
 
 // the caller-correct FALLBACK SLOT the probe rule stops at: a value that runs ONLY when nothing was
 // passed - a parameter default and an inner destructure default, both spelled as an AssignmentPattern
-// right. the slot's doctrine lives in the provider's AGENTS.md: a PLAIN undefinable receiver keeps the
+// right. the slot's doctrine lives in the provider's `agents/global-proxies.md`: a PLAIN undefinable receiver keeps the
 // always-defined literal there, because the slot fires only on the omitted argument and reproducing the
 // absent-host throw is not worth the output complexity. the climb ends at the function that OWNS the
 // slot - a nested function body or instance-field value runs later, not on that path

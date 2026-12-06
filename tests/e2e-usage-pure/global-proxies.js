@@ -2177,7 +2177,7 @@ testUnlessDetectLowered('global-proxy: a sealed nav feeding an instance dispatch
 // mutated-slots.js: deleting a claim slot WRITES that name, and a slot write deopts the name for the
 // whole file (area AGENTS.md). hosted here it left every `WeakSet` read in this module raw, which is
 // not what the fold rows above are about and throws outright on an engine with no native WeakSet
-// LOWERED legs are excluded by the second-pass class the area's AGENTS.md records: an already-lowered
+// LOWERED legs are excluded by the second-pass class the provider's `agents/global-proxies.md` records: an already-lowered
 // input carries no `?.` for the rule to reach and keeps its own `== null ||` short-circuit
 testUnlessDetectLowered('global-proxy: an invoked claim under a delete keeps its polyfill', assert => {
   let n = 0;

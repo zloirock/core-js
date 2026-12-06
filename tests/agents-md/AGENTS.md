@@ -1,3 +1,3 @@
-# Agent guide tests
+# agents-md
 
-Run `npm run test-agents-md` from the repository root. Follow the [writing guide](../../agents/writing-agents-md.md) for limits and packaging rules. Keep discovery independent of Git so copies and untracked guides are checked too.
+Node `^22.18.0 || >=24.11.0`. The test of the `AGENTS.md` files themselves and of the `agents/` directories next to them. Run `npm run test-agents-md` from the repository root. The rules it holds are in the [writing guide](../../agents/writing-agents-md.md).
