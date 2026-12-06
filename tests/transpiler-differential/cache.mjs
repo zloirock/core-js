@@ -14,7 +14,7 @@ import { createHash } from 'node:crypto';
 import { CACHE_MACHINERY, STRIP_DEPS } from './cache-machinery.mjs';
 import { generate } from './generate.mjs';
 import { createChecker } from '../polyfill-provider/harness.mjs';
-import { coverageShortfalls, emptyCoverage, skippedTotal } from './coverage.mjs';
+import { coverageShortfalls, emptyCoverage, runnerShare, skippedTotal } from './coverage.mjs';
 import { buildStripScript } from './strip-manifest.mjs';
 import { readRuntimeStamps, RUNTIME_TREES as TREES } from './runtime-stamps.mjs';
 import { openWorktreeCache } from './worktree-cache.mjs';
@@ -686,6 +686,17 @@ check(
   coverageShortfalls(coverageWith({ 'pure-only': 9, 'not-armed': 1 }), 10, { off: ['global-stripped'] }).length > 0,
   true,
 );
+// CI runners split the chunks of one run: together they hold every chunk and every snippet once,
+// and each counts exactly the snippets its chunks hold
+for (const [chunks, total, runners] of [[24, 34085, 6], [24, 34085, 5], [26, 36001, 4], [2, 7, 6], [4, 3, 2]]) {
+  const shares = Array.from({ length: runners }, (_, runner) => runnerShare({ chunks, total, runner, runners }));
+  const label = `${ runners } runners over ${ chunks } chunks of ${ total } snippets`;
+  checkDeep(`${ label }: every chunk once`, shares.flatMap(share => share.chunks).sort((a, b) => a - b), Array.from({ length: chunks }, (_, chunk) => chunk));
+  const held = Array(runners).fill(0);
+  for (let index = 0; index < total; index++) held[index % chunks % runners]++;
+  checkDeep(`${ label }: every snippet counted where it runs`, shares.map(share => share.snippets), held);
+}
+checkDeep('a whole run is the only share', runnerShare({ chunks: 24, total: 34085 }), { chunks: Array.from({ length: 24 }, (_, chunk) => chunk), snippets: 34085 });
 check(
   'source goal is part of the cache address',
   store.hashCode('var x;', false, 'script') !== store.hashCode('var x;', false, 'module'),

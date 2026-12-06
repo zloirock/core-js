@@ -20,7 +20,7 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { CACHE_MACHINERY, STRIP_DEPS } from './cache-machinery.mjs';
 import { applyRuntimeStamps, mergeCases, nextRound } from './cache-store.mjs';
-import { LEGS, coverageShortfalls, mergeCoverage, skippedTotal } from './coverage.mjs';
+import { LEGS, coverageShortfalls, mergeCoverage, runnerShare, skippedTotal } from './coverage.mjs';
 import { generate } from './generate.mjs';
 import { RUNTIME_TREES } from './runtime-stamps.mjs';
 import { openWorktreeCache } from './worktree-cache.mjs';
@@ -85,6 +85,12 @@ for (const snippet of generate()) {
   corpusTotal++;
 }
 const CHUNKS = CONCURRENCY * Math.max(1, Math.ceil(corpusTotal / SHARD_CAP / CONCURRENCY));
+// CI splits one run between runners: `DIFF_RUNNER="r/R"` leaves this process the share `runnerShare`
+// describes. Every runner judges, accounts for and caches its own share, so nothing joins them afterwards
+const { DIFF_RUNNER = '0/1' } = process.env;
+const [RUNNER, RUNNERS] = /^\d+\/\d+$/.test(DIFF_RUNNER) ? DIFF_RUNNER.split('/').map(Number) : [];
+if (!(RUNNER < RUNNERS)) throw new Error(`incorrect DIFF_RUNNER '${ DIFF_RUNNER }' - expected 'index/total'`);
+const { chunks: OWN_CHUNKS, snippets: ownTotal } = runnerShare({ chunks: CHUNKS, total: corpusTotal, runner: RUNNER, runners: RUNNERS });
 
 // edit-loop scoping, combinable positional tokens - gates always run the unscoped default:
 // `pure` skips the usage-global leg (the bulk of the run per the phase profile); `babel` /
@@ -100,6 +106,7 @@ const PURE_ONLY = tokens.has('pure');
 const EMITTER = tokens.has('babel') ? 'babel' : tokens.has('unplugin') ? 'unplugin' : 'both';
 
 echo(green(`Transpiler differential: ${ cyan(corpusTotal) } snippets in ${ cyan(CHUNKS) } chunks (${ cyan(CONCURRENCY) } concurrent), four oracles per snippet (full-env three-way + pure stripped worker + the print-through + usage-global stripped realm); progress streams below every ${ cyan(100) } snippets`));
+if (RUNNERS > 1) echo(`Runner ${ cyan(`${ RUNNER + 1 }/${ RUNNERS }`) }: ${ cyan(ownTotal) } snippets in ${ cyan(OWN_CHUNKS.length) } of the chunks`);
 if (PURE_ONLY) echo(red('PURE-ONLY RUN: the usage-global leg is SKIPPED - not a full verification, gates need the default run'));
 if (EMITTER !== 'both') echo(red(`SINGLE-EMITTER RUN (${ EMITTER }): the other emitter and the import-parity oracle are OFF - not a full verification`));
 
@@ -185,8 +192,8 @@ async function runAllChunks() {
   let next = 0;
   let aborted = false;
   async function pump() {
-    while (!aborted && next < CHUNKS) {
-      const chunk = next++;
+    while (!aborted && next < OWN_CHUNKS.length) {
+      const chunk = OWN_CHUNKS[next++];
       try {
         results[chunk] = await runChunk(chunk);
       } catch (error) {
@@ -201,8 +208,8 @@ async function runAllChunks() {
       }
     }
   }
-  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, CHUNKS) }, pump));
-  return results;
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, OWN_CHUNKS.length) }, pump));
+  return OWN_CHUNKS.map(chunk => results[chunk]);
 }
 
 // on the FIRST terminal failure Promise.all rejects while sibling chunks keep running - each is a
@@ -243,19 +250,19 @@ const CORPUS_FLOOR = 8000;
 // snippet by snippet, as CHECKED or under one of the reasons coverage.mjs names; a leg that stops
 // deep-checking leaves the difference unaccounted, which is the shortfall below. Without this a
 // regression can drop most of the corpus from a leg and the run still exits 0
-const coverageFailures = seen === corpusTotal ? [] : [`the chunks reported ${ seen } snippets of ${ corpusTotal } in the corpus`];
+const coverageFailures = seen === ownTotal ? [] : [`the chunks reported ${ seen } snippets of ${ ownTotal } they hold`];
 if (corpusTotal < CORPUS_FLOOR) coverageFailures.push(`the generated corpus collapsed to ${ corpusTotal } snippets, under its floor of ${ CORPUS_FLOOR }`);
-coverageFailures.push(...coverageShortfalls(coverage, corpusTotal, { off: PURE_ONLY ? ['global-stripped'] : [] }));
+coverageFailures.push(...coverageShortfalls(coverage, ownTotal, { off: PURE_ONLY ? ['global-stripped'] : [] }));
 for (const f of failures) echo`${ red('FAIL') } ${ cyan(f) }`;
 for (const f of coverageFailures) echo`${ red('COVERAGE') } ${ cyan(f) }`;
 
 const modeNotes = [];
 if (PURE_ONLY) modeNotes.push(red('usage-global leg SKIPPED (pure-only run - NOT a full verification)'));
 if (EMITTER !== 'both') modeNotes.push(red(`${ EMITTER }-only, parity oracle OFF`));
-echo`\nChunks: ${ cyan(CHUNKS) } | Passed: ${ green(passed) }, Failed: ${ failures.length ? red(failures.length) : green(0) }${ modeNotes.length ? ` | ${ modeNotes.join(' | ') }` : '' }`;
+echo`\nChunks: ${ cyan(OWN_CHUNKS.length) } | Passed: ${ green(passed) }, Failed: ${ failures.length ? red(failures.length) : green(0) }${ modeNotes.length ? ` | ${ modeNotes.join(' | ') }` : '' }`;
 // what was and was not DEEP-CHECKED, per leg. the `global-stripped` row's checked count IS the
 // leg's armed count, and a corpus edit that disarms it shows up as `not-armed` swallowing the row
-echo(green(`Coverage per deep leg (checked + named skips = ${ corpusTotal } snippets):`));
+echo(green(`Coverage per deep leg (checked + named skips = ${ ownTotal } snippets):`));
 const legWidth = Math.max(...Object.keys(LEGS).map(leg => leg.length));
 for (const [leg, stats] of Object.entries(coverage)) {
   const reasons = Object.entries(stats.skipped)

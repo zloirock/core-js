@@ -229,6 +229,11 @@ jobs:
 
   transpiler-differential:
     if: *not-duplicate
+    strategy:
+      # the parts are one run: a failure of one must not hide the failures of the others
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -238,13 +243,16 @@ jobs:
           node-version: latest
           cache: npm
       - run: npm run prepare-monorepo
-      # a new snapshot advances the audit counter and retains newly evaluated cells
+      # a new snapshot advances the audit counter and retains newly evaluated cells;
+      # each part keeps its own and restores no other: that one holds nothing of this part's share
       - uses: actions/cache@v6
         with:
           path: ~/.cache/core-js-differential
-          key: transpiler-differential-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.node-version }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: transpiler-differential-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.node-version }}-
+          key: transpiler-differential-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.node-version }}-${{ strategy.job-index }}of${{ strategy.job-total }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: transpiler-differential-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.node-version }}-${{ strategy.job-index }}of${{ strategy.job-total }}-
       - run: npm run test-transpiler-differential
+        env:
+          DIFF_RUNNER: ${{ strategy.job-index }}/${{ strategy.job-total }}
 
   transpiler-perf:
     if: *not-duplicate
