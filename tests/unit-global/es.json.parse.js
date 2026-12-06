@@ -466,20 +466,20 @@ QUnit.test('JSON.parse source access', assert => {
   const order = ['a', 'p/q'];
   assert.deepEqual(visits, [['a', 20, '2e1', order], ['p/q', 'x', '"\\u0078"', order]], 'duplicate names, key order and original value sources');
 
-  for (const [text, zero] of [['0', 0], ['-0', -0]]) {
+  for (const [text, number] of [['0', 0], ['-0', -0], ['1.5', 1.5]]) {
     for (const array of [false, true]) {
       for (const changed of [false, true]) {
         const first = array ? '0' : 'a';
         const second = array ? '1' : 'b';
         let context;
         const result = parse(array ? `[1,${ text }]` : `{"a":1,"b":${ text }}`, function (key, value, currentContext) {
-          if (key === first) this[second] = changed ? -zero : zero;
+          if (key === first) this[second] = changed ? -number : number;
           if (key === second) context = currentContext;
           return value;
         });
-        assert.same(result[second], changed ? -zero : zero, `reviver zero value ${ text } ${ array } ${ changed }`);
-        assert.same(hasOwn(context, 'source'), !changed, `reviver zero source presence ${ text } ${ array } ${ changed }`);
-        if (!changed) assert.same(context.source, text, `reviver unchanged zero source ${ text } ${ array }`);
+        assert.same(result[second], changed ? -number : number, `reviver number value ${ text } ${ array } ${ changed }`);
+        assert.same(hasOwn(context, 'source'), !changed, `reviver number source presence ${ text } ${ array } ${ changed }`);
+        if (!changed) assert.same(context.source, text, `reviver unchanged number source ${ text } ${ array }`);
       }
     }
   }

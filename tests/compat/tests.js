@@ -1208,6 +1208,9 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     if (source !== unsafeInt || 1 / JSON.parse('-0 \t') !== -Infinity) return false;
     // V8 ~ Chrome 128-155, https://issues.chromium.org/issues/521080746
     if (!JSON.parse('{"`":0,"\\t":{"`":0,"\\\\":0}}')['\t']) return false;
+    // V8 ~ Chrome 114-130 can keep the source of a replaced number, https://issues.chromium.org/issues/367752279
+    // it depends on the state of the engine, so it can't be detected
+    if (V8_VERSION >= 114 && V8_VERSION < 131 && !IS_BUN) return false;
     // IE accepts `01`, Hermes - `1.`, ChakraCore - `- 1`
     var malformedNumbers = ['01', '1.', '- 1'];
     for (var i = 0; i < malformedNumbers.length; i++) {

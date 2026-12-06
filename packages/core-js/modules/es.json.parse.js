@@ -17,6 +17,8 @@ var createPropertyDescriptor = require('../internals/create-property-descriptor'
 var fails = require('../internals/fails');
 var parseJSONString = require('../internals/parse-json-string');
 var NATIVE_SYMBOL = require('../internals/symbol-constructor-detection');
+var V8_VERSION = require('../internals/environment-v8-version');
+var ENVIRONMENT = require('../internals/environment');
 
 var JSON = globalThis.JSON;
 var Reflect = globalThis.Reflect;
@@ -245,6 +247,17 @@ var NO_SOURCE_SUPPORT = fails(function () {
   return source !== unsafeInt;
 });
 
+// V8 ~ Chrome 114-130 can keep the source of a number replaced by the reviver, depending on the state of the engine,
+// https://issues.chromium.org/issues/367752279; Bun reports the V8 version of NodeJS
+var STALE_NUMBER_SOURCE = V8_VERSION >= 114 && V8_VERSION < 131 && ENVIRONMENT !== 'BUN';
+
+var dropStaleNumberSource = function (reviver) {
+  return function (key, value, context) {
+    if (typeof value == 'number' && hasOwn(context, 'source') && !sameValue(Number(context.source), value)) context = {};
+    return call(reviver, this, key, value, context);
+  };
+};
+
 var PROPER_BASE_PARSE = !fails(function () {
   // Safari 9 and old Rhino lose the sign of -0
   return 1 / nativeParse('-0 \t') !== -Infinity;
@@ -323,13 +336,17 @@ var normalizeKeys = function (source) {
 // `JSON.parse` method
 // https://tc39.es/ecma262/#sec-json.parse
 // https://github.com/tc39/proposal-json-parse-with-source
-$({ target: 'JSON', stat: true, forced: NO_SOURCE_SUPPORT || !PROPER_BASE_PARSE || !STRICT_NUMBERS || !SAFE_ESCAPED_KEYS }, {
+var FORCED = NO_SOURCE_SUPPORT || STALE_NUMBER_SOURCE || !PROPER_BASE_PARSE || !STRICT_NUMBERS || !SAFE_ESCAPED_KEYS;
+
+$({ target: 'JSON', stat: true, forced: FORCED }, {
   parse: function parse(text, reviver) {
     // Native concatenation uses the string hint and rejects symbols. Shimmed symbols need our ToString.
     if (typeof text != 'string') text = NATIVE_SYMBOL ? concat('', text) : toString(text);
     if (PROPER_BASE_PARSE && (!NO_SOURCE_SUPPORT || !isCallable(reviver))) {
       var source = SAFE_ESCAPED_KEYS ? text : normalizeKeys(text);
-      if (source !== undefined && (STRICT_NUMBERS || !hasMalformedNumber(source))) return nativeParse(source, reviver);
+      if (source !== undefined && (STRICT_NUMBERS || !hasMalformedNumber(source))) {
+        return nativeParse(source, STALE_NUMBER_SOURCE && isCallable(reviver) ? dropStaleNumberSource(reviver) : reviver);
+      }
     }
     return $parse(text, reviver);
   }
