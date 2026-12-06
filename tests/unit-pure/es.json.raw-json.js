@@ -1,4 +1,4 @@
-import { DESCRIPTORS, FREEZING } from '../helpers/constants.js';
+import { DESCRIPTORS, FREEZING, BUN, GLOBAL } from '../helpers/constants.js';
 import rawJSON from 'core-js-pure/es/json/raw-json';
 import stringify from 'core-js-pure/es/json/stringify';
 import defineProperty from 'core-js-pure/es/object/define-property';
@@ -9,6 +9,13 @@ QUnit.test('JSON.rawJSON', assert => {
   assert.isFunction(rawJSON);
   assert.arity(rawJSON, 1);
   assert.name(rawJSON, 'rawJSON');
+
+  // JavaScriptCore in Bun 1.1.43 - 1.2.2 frees the structure of raw JSON objects on a GC that finds no such object alive,
+  // the next raw JSON object is broken or crashes the engine, https://bugs.webkit.org/show_bug.cgi?id=286154
+  if (BUN && typeof GLOBAL.Bun.gc == 'function') {
+    rawJSON('1');
+    GLOBAL.Bun.gc(true);
+  }
 
   // Raw values can first appear during serialization; callbacks must not be replayed.
   let calls = 0;

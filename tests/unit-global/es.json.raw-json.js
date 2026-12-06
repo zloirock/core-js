@@ -1,7 +1,6 @@
 import { DESCRIPTORS, FREEZING, BUN, GLOBAL } from '../helpers/constants.js';
 
-// Bun 1.1.45 corrupts native RawJSON objects after GC and can crash during stringify.
-QUnit[BUN && GLOBAL.Bun.version === '1.1.45' ? 'skip' : 'test']('JSON.rawJSON', assert => {
+QUnit.test('JSON.rawJSON', assert => {
   const { rawJSON, stringify } = JSON;
   const { defineProperty, isFrozen, hasOwn } = Object;
 
@@ -9,6 +8,13 @@ QUnit[BUN && GLOBAL.Bun.version === '1.1.45' ? 'skip' : 'test']('JSON.rawJSON', 
   assert.arity(rawJSON, 1);
   assert.name(rawJSON, 'rawJSON');
   assert.looksNative(rawJSON);
+
+  // JavaScriptCore in Bun 1.1.43 - 1.2.2 frees the structure of raw JSON objects on a GC that finds no such object alive,
+  // the next raw JSON object is broken or crashes the engine, https://bugs.webkit.org/show_bug.cgi?id=286154
+  if (BUN && typeof GLOBAL.Bun.gc == 'function') {
+    rawJSON('1');
+    GLOBAL.Bun.gc(true);
+  }
 
   // Raw values can first appear during serialization; callbacks must not be replayed.
   let calls = 0;
