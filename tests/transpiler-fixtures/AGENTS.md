@@ -14,7 +14,7 @@ Those files are the baseline of the default leg, babel-plugin on `@babel/core` 8
 
 One detail bites: the v7 variant is all-or-nothing per fixture - once one sibling exists it owns every slot, so a fixture erroring under v7 while succeeding under v8 must have `error.babel-v7.txt` and no `output.babel-v7.mjs`.
 
-Which sibling set the runner reads comes from `BABEL_VARIANT` - `npm run test-babel-plugin-v7` sets it to `babel-v7`, and without it every slot is the baseline.
+Which sibling set the runner reads comes from `BABEL_VARIANT` - `npm run test-babel-plugin-fixtures-v7` sets it to `babel-v7`, and without it every slot is the baseline.
 
 Variant output comparisons are normalized (`normalizeFixtureOutput` in `tests/babel-plugin/fixture-output.mjs` says how); the default Babel 8 snapshots stay exact.
 
@@ -22,16 +22,16 @@ Variant output comparisons are normalized (`normalizeFixtureOutput` in `tests/ba
 
 ## Regenerating
 
-The runners over these fixtures are `npm run test-babel-plugin`, `npm run test-babel-plugin-v7` and `npm run test-unplugin`. Each takes an optional path under this directory and runs only that subtree, which turns a full sweep of thousands of fixtures into a fraction of a second:
+The runners over these fixtures are `npm run test-babel-plugin-fixtures`, `npm run test-babel-plugin-fixtures-v7` and `npm run test-unplugin-fixtures`. Each takes an optional path under this directory and runs only that subtree, which turns a full sweep of thousands of fixtures into a fraction of a second:
 
 ```sh
-npm run test-babel-plugin usage-pure/additional-packages
+npm run test-babel-plugin-fixtures usage-pure/additional-packages
 ```
 
 Expected files are not written by hand: `OVERWRITE=1` in front of any of those runners makes it record what the plugin currently produces instead of failing on the difference:
 
 ```sh
-OVERWRITE=1 npm run test-babel-plugin
+OVERWRITE=1 npm run test-babel-plugin-fixtures
 ```
 
 It rewrites only the fixtures that actually changed and prints each one, so the report of a sweep is the diff itself. Each leg writes only what it owns - the default one the baseline, the others their siblings - so regenerate with babel first, or the siblings record a divergence from a stale baseline.

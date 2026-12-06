@@ -202,17 +202,43 @@ jobs:
 
   transpiling:
     if: *not-duplicate
+    name: transpiling (${{ matrix.os }}, ${{ matrix.node }}, ${{ matrix.suite.name }})
     strategy:
+      # the suites are one run: a failure of one must not hide the failures of the others
+      fail-fast: false
       matrix:
-        # one cell per system, each on its own Node
+        os: [windows-latest, macos-latest, ubuntu-latest]
+        suite:
+          - name: provider
+            scripts: test-polyfill-provider test-e2e-usage-pure test-transpiler-integration
+          - name: babel-plugin-fixtures
+            scripts: test-babel-plugin-fixtures test-babel-plugin-fixtures-v7 test-babel-plugin-unit-os
+          - name: unplugin
+            scripts: test-unplugin-fixtures test-unplugin-unit test-unplugin-roundtrip
         include:
+          # each system on its own Node
           - os: windows-latest
             node: ^22.22.2
           - os: macos-latest
             node: ^24.15
           - os: ubuntu-latest
             node: 26
+          # the unit passes of the plugin are as long as the rest together, so one system runs them;
+          # the others run only `test-babel-plugin-unit-os`, the part that depends on the system
+          - os: ubuntu-latest
+            node: 26
+            suite:
+              name: babel-plugin-unit
+              scripts: test-babel-plugin-unit
+          - os: ubuntu-latest
+            node: 26
+            suite:
+              name: babel-plugin-unit-v7
+              scripts: test-babel-plugin-unit-v7
     runs-on: ${{ matrix.os }}
+    env:
+      # the fixture runners take half of the cores, which is one process on the three cores of a macOS runner
+      FIXTURE_SHARDS: ${{ matrix.os == 'macos-latest' && 3 || '' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -223,9 +249,7 @@ jobs:
         with:
           bun-version: latest
       - run: npm run prepare-monorepo
-      - run: npx run-s build-types test-polyfill-provider test-babel-plugin test-babel-plugin-v7 test-unplugin test-unplugin-unit test-unplugin-roundtrip test-e2e-usage-pure test-transpiler-integration
-      # the unit passes of the plugin are half of a cell, so the other systems run only their suites that depend on the system
-      - run: npx run-s ${{ matrix.os == 'ubuntu-latest' && 'test-babel-plugin-unit test-babel-plugin-unit-v7' || 'test-babel-plugin-unit-os' }}
+      - run: npx run-s build-types ${{ matrix.suite.scripts }}
 
   transpiler-differential:
     if: *not-duplicate
