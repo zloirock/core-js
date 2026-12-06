@@ -43,6 +43,13 @@ for (const file of tasks) {
   ok(texts.get(owner).includes(`\`${ pointer }\``) || texts.get(owner).includes(`(${ pointer })`), `${ owner } must say when to read \`${ pointer }\``);
 }
 
+// And the other way round: a pointer at a file its `agents/` directory does not hold sends the reader nowhere
+for (const [file, text] of texts) {
+  for (const { groups: { pointer } } of String(text).matchAll(/[(`](?<pointer>agents\/[\w\-.]+\.md)[)`]/g)) {
+    ok(tasks.includes(join(dirname(file), pointer)), `${ file } points at \`${ pointer }\`, which does not exist`);
+  }
+}
+
 // Neither kind of file is published: the `.npmignore` of its package lists it by its path from the package root
 const listed = [...rules, ...tasks.map(file => `${ dirname(file) }/`)].filter(entry => /^packages\/[^/]+\/./.test(entry));
 

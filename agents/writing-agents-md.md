@@ -28,7 +28,7 @@ A procedure or a reference that one kind of task needs lives in a file in the `a
 - The pointer names a task or a subject a reader recognizes from the task in hand - "before adding a polyfill", "before changing, reviewing or judging a finding about destructuring" - never a topic to keep in mind
 - What every change in the area has to know stays in `AGENTS.md`: a file read on demand is sometimes not read
 - One subject per Markdown file; the limits above do not apply, the rest of this guide does
-- A file that the `AGENTS.md` next to its directory does not name by its path, `agents/<name>.md`, is a file nobody reads, and the test fails on it
+- A file that the `AGENTS.md` next to its directory does not name by its path, `agents/<name>.md`, is a file nobody reads, and the test fails on it, as it does on a path that names no file
 
 ## In a package
 
