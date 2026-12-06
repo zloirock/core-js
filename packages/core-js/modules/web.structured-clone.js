@@ -214,7 +214,12 @@ var cloneBuffer = function (value, map, $type) {
   var clone;
 
   if (type === 'SharedArrayBuffer') {
-    if (nativeRestrictedStructuredClone) clone = nativeRestrictedStructuredClone(value);
+    if (nativeRestrictedStructuredClone) try {
+      clone = nativeRestrictedStructuredClone(value);
+    } catch (error) {
+      // browsers reject it without cross-origin isolation, the `PerformanceMark` fallback of Deno 1.11 - always
+      if (ENVIRONMENT !== 'DENO') throw error;
+    }
     // SharedArrayBuffer should use shared memory, we can't polyfill it, so return the original
     if (!clone || classof(clone) !== 'SharedArrayBuffer') clone = value;
   } else {

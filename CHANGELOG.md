@@ -51,6 +51,7 @@
   - Fixed `structuredClone` with `ArrayBuffer`, `DataView` and `Uint8Array` polyfills loaded after it. The `ArrayBuffer.prototype.{ transfer, transferToFixedLength }` polyfills now also use `Uint8Array.prototype.set` when it is installed later
   - The `structuredClone` polyfill now preserves length tracking for views of resizable `ArrayBuffer`s and growable `SharedArrayBuffer`s when the engine can clone them with that mode intact. The fallback creates fixed-length views
   - The `structuredClone` polyfill now throws a `DataCloneError` when cloning an out-of-bounds view of a resizable `ArrayBuffer`
+  - Fixed the `structuredClone` polyfill throwing a `DataCloneError` on `SharedArrayBuffer` in Deno 1.11 instead of returning the original buffer
   - Fixed `structuredClone` replacing buffer and view cloning errors with unrelated `DataCloneError` exceptions, and accepting detached views when their buffers had already been cloned
   - Fixed lost error messages in the `structuredClone` polyfill in old Firefox
   - Fixed `structuredClone` transferring platform objects before validating the transfer list and cloning the value, and processing mixed transfer lists out of order
@@ -161,6 +162,7 @@
   - Added missed detection of native `%TypedArray%.prototype.slice` returning a view on the source buffer instead of a copy in [Rhino 1.8](https://github.com/mozilla/rhino/pull/1905)
   - Fixed the `%TypedArray%.prototype.set` polyfill overwriting source elements when copying between overlapping views of the same buffer
   - Added workarounds for `%TypedArray%.prototype.set` corrupting data when copying between overlapping views in [WebKit before Safari 15.4](https://bugs.webkit.org/show_bug.cgi?id=233905), between views of different wrappers of the same shared memory in [JavaScriptCore](https://bugs.webkit.org/show_bug.cgi?id=333763), and on shared memory in [V8](https://issues.chromium.org/issues/592152487), including growable `SharedArrayBuffer`s
+  - Added a workaround for native `%TypedArray%.prototype.set` reading redefined `BYTES_PER_ELEMENT`, `length` and `byteOffset` properties of views instead of their internal slots in V8 ~ Chrome 50 - 61 and NodeJS 6.0 - 8.9
   - Added missed detection of native `%TypedArray%.prototype.with` converting the value with `ToNumber` instead of `ToBigInt` on `BigInt` arrays in [Rhino 1.9](https://github.com/mozilla/rhino/pull/2467)
   - Fixed polyfilled typed array methods theoretically rejecting native `Float16Array` instances, including `%TypedArray%.prototype.with`
   - Added missed detection of native `%TypedArray%.prototype.{ sort, toSorted }` sorting `Float16Array` values by their bits without a comparator in V8 12.4 - 13.4 with enabled `Float16Array` (Deno 1.43 - 2.2.4)

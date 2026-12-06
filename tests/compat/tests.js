@@ -2217,6 +2217,13 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     }
     var buffer = new ArrayBuffer(4);
     if (corruptsOverlap(new Int8Array(buffer), new Uint8Array(buffer, 0, 3))) return false;
+    // V8 < 6.2 reads properties of views of different types instead of their internal slots
+    var reads = 0;
+    var view = Object.defineProperty(new Uint8Array(buffer, 0, 1), 'BYTES_PER_ELEMENT', { get: function () {
+      return ++reads;
+    } });
+    new Int8Array(buffer).set(view, 1);
+    if (reads) return false;
     var memory, other;
     if (GLOBAL.SharedArrayBuffer) {
       buffer = new GLOBAL.SharedArrayBuffer(8);

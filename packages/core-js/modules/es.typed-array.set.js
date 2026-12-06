@@ -9,6 +9,7 @@ var lengthOfArrayLike = require('../internals/length-of-array-like');
 var toPositiveInteger = require('../internals/to-positive-integer');
 var toObject = require('../internals/to-object');
 var arraySlice = require('../internals/array-slice');
+var defineProperty = require('../internals/object-define-property').f;
 var fails = require('../internals/fails');
 
 var RangeError = globalThis.RangeError;
@@ -86,6 +87,22 @@ var COPY_BUG = OVERLAP_BUG || WORKS_WITH_OBJECTS_AND_GENERIC_ON_TYPED_ARRAYS && 
   return !new Uint8Array(buffer)[7] || corruptsOverlap(new globalThis.Uint16Array(buffer), new Uint8Array(other, 0, 3));
 });
 
+// V8 < 6.2 reads properties of views of different types instead of their internal slots,
+// early versions - also the length of the target with any other source.
+// Views of the same memory can be created only with the native getters of `%TypedArray%.prototype`
+var VIEW_PROPERTIES_BUG = WORKS_WITH_OBJECTS_AND_GENERIC_ON_TYPED_ARRAYS && NATIVE_ARRAY_BUFFER_VIEWS
+  && !!uncurryThisAccessor(TypedArrayPrototype, 'buffer', 'get') && fails(function () {
+  var buffer = new ArrayBuffer(1);
+  call($set, new Int8Array(buffer), defineProperty(new Uint8Array(buffer), 'BYTES_PER_ELEMENT', { get: function () {
+    throw new TypeError('BYTES_PER_ELEMENT');
+  } }));
+});
+
+// a view of the same memory without redefined properties
+var freshView = function (view, Constructor) {
+  return new Constructor(getBuffer(view), getByteOffset(view), getLength(view));
+};
+
 var isShared = function (buffer) {
   // the cheap check first, almost all buffers are not shared
   return !(ArrayBuffer && buffer instanceof ArrayBuffer) && classof(buffer) === 'SharedArrayBuffer';
@@ -161,6 +178,15 @@ exportTypedArrayMethod('set', function set(arrayLike /* , offset */) {
       offset = toPositiveInteger(offset);
       src = toObject(src);
     }
+    // The native method gets views of the same memory without redefined properties.
+    if (VIEW_PROPERTIES_BUG && isView(target)) {
+      var TargetConstructor = getTypedArrayConstructor(target);
+      var SourceConstructor = isView(src) && getTypedArrayConstructor(src);
+      if (TargetConstructor !== SourceConstructor) {
+        target = freshView(target, TargetConstructor);
+        if (SourceConstructor) src = freshView(src, SourceConstructor);
+      }
+    }
     return COPY_BUG ? setWithoutCorruption(target, src, offset) : call($set, target, src, offset);
   }
   aTypedArray(target);
@@ -201,4 +227,4 @@ exportTypedArrayMethod('set', function set(arrayLike /* , offset */) {
     }
   }
   while (index < len) target[offset + index] = src[index++];
-}, !WORKS_WITH_OBJECTS_AND_GENERIC_ON_TYPED_ARRAYS || TO_OBJECT_BUG || COPY_BUG);
+}, !WORKS_WITH_OBJECTS_AND_GENERIC_ON_TYPED_ARRAYS || TO_OBJECT_BUG || COPY_BUG || VIEW_PROPERTIES_BUG);

@@ -179,6 +179,9 @@ if (DESCRIPTORS) QUnit.test('%TypedArrayPrototype%.set', assert => {
       assert.notThrows(() => target.set(source, 1), `set with redefined properties of views, ${ Constructor.name }`);
       assert.same(calls, 0, `redefined properties of views are not read, ${ Constructor.name }`);
       assert.arrayEqual(new Uint8Array(buffer, 0, 4), [1, 1, 2, 3], `views with redefined properties, ${ Constructor.name }`);
+      assert.notThrows(() => target.set([4, 5], 1), `set an array to a view with redefined properties, ${ Constructor.name }`);
+      assert.same(calls, 0, `redefined properties of the target are not read, ${ Constructor.name }`);
+      assert.arrayEqual(new Uint8Array(buffer, 0, 4), [1, 4, 5, 3], `a target with redefined properties, ${ Constructor.name }`);
     }
   }
 

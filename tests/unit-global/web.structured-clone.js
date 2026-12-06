@@ -186,8 +186,7 @@ QUnit.module('structuredClone', () => {
     const SharedArrayBuffer = fromSource('SharedArrayBuffer');
     // without native structured cloning, length-tracking views are cloned as fixed-length views
     const NATIVE_STRUCTURED_CLONE = !structuredClone.sham;
-    // Deno 1.11 PerformanceMark rejects SharedArrayBuffer.
-    if (SharedArrayBuffer && DENO_VERSION !== 111) QUnit.test('SharedArrayBuffer', assert => {
+    if (SharedArrayBuffer) QUnit.test('SharedArrayBuffer', assert => {
       const buffer = new SharedArrayBuffer(8);
       const view = new Uint8Array(buffer);
       const copy = structuredClone({ buffer, view });
