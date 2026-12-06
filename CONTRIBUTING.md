@@ -221,16 +221,15 @@ You can run parts of the test case separately:
   ```sh
   npm run test-transpiler-perf
   ```
-- Real-library end-to-end suite — both polyfill providers (`@core-js/babel-plugin` and `@core-js/unplugin`) + Babel down-compile to the ES5 floor across RxJS, three.js, CodeMirror, ECharts, TanStack Table, es-toolkit, ml-matrix, colorjs.io, d3-scale, GraphQL.js, Kysely, markdown-it, Zod 3, LiquidJS, ical.js, minimatch, Immutable.js, XRegExp, highlight.js, lodash-es, the htmlparser2 stack and Planck.js (the last two built from their TypeScript sources wherever a package ships them). babel-plugin has no phase axis, so its injected set is the reference and each unplugin phase is snapshotted as a delta against it. The browser leg runs Chromium, Firefox and WebKit anywhere, and adds real IE11 on CI or on a machine that has it. It is heavy, so it is not a part of `npm test` and gets a CI job of its own:
+- Real-library end-to-end suite — real third-party libraries (`tests/e2e-libs/libraries.mjs`, with selected packages built from TypeScript sources) bundled with Rollup, down-compiled to ES5 with Babel, polyfilled through `@core-js/babel-plugin` (reference snapshots) and `@core-js/unplugin` (phase delta snapshots), and run in Node and browsers (Chromium, Firefox, WebKit, plus real IE11 on CI or where installed). Heavy, so it is outside `npm test` and runs in its own CI job:
   ```sh
-  npm run test-e2e-libs                # the whole chain: check-exercise -> runtime -> karma
-  npm run test-e2e-libs-check-exercise # run every exercise raw (no bundler, no polyfills)
-  npm run test-e2e-libs-runtime        # one build per (lib x method x provider x phase) cell: gates, snapshot,
-                                       # node pre-flight, ES5 UMD + self-checking HTML written as a page
-                                       # (OVERWRITE=1 rewrites the injection snapshot baselines)
-  npm run test-e2e-libs-karma-run      # run those pages in the browsers; needs `runtime` to have written them
+  npm run test-e2e-libs                # full chain: check-exercise -> runtime -> karma
+  npm run test-e2e-libs-check-exercise # suite self-tests + every exercise raw (no bundler, no polyfills)
+  npm run test-e2e-libs-runtime        # build every matrix cell: gates, snapshot, Node realms, ES5 UMD + HTML page
+                                       # (OVERWRITE=1 rewrites baselines and exits nonzero; rerun without it to verify)
+  npm run test-e2e-libs-karma-run      # run the generated pages in browsers; needs `runtime` to have written them
   ```
-  The three runners each take a library name to narrow on, as in `npm run test-e2e-libs-runtime three`.
+  The three inner runners each take a library name to narrow on (and `test-e2e-libs-check-exercise` also accepts an exercise path), as in `npm run test-e2e-libs-runtime three`.
 - [`publint`](https://publint.dev/) checks of the packages:
   ```sh
   npx run-s prepare bundle-package test-publint

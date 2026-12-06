@@ -16,7 +16,7 @@
 // Nothing here hands an ARRAY to the `Matrix` constructor. `new Matrix([[...]])` copies each row with
 // `Float64Array.from`, a typed-array static `usage-pure` cannot serve and IE11 does not have, so the
 // pure cells would die at the first matrix on the real engine while every local tier stays green (see
-// AGENTS.md). `matrix()` fills an empty one entry by entry instead.
+// `agents/ie11-only-failures.md`). `matrix()` fills an empty one entry by entry instead.
 import { Matrix, SingularValueDecomposition, determinant, inverse } from 'ml-matrix';
 import { checker } from './checks.mjs';
 

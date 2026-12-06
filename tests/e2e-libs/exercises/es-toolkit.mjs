@@ -64,7 +64,7 @@ export function run() {
   check('is_length', [isLength(9007199254740991), isLength(9007199254740992), isLength(-1), isLength(1.5)], [true, false, false, false]);
   check('is_weak_set', [isWeakSet(new WeakSet()), isWeakSet(new Set()), isWeakSet({})], [true, false, false]);
   // `isEqual` over two maps is deliberately NOT asserted: it reads the tag, and a pure `Map` carries
-  // none on the floor (see AGENTS.md). Driving it still injects the `entries` the walk would use
+  // none on the floor (see `agents/ie11-only-failures.md`). Driving it still injects the `entries` the walk would use
   isEqual(new Map([['a', [1]]]), new Map([['a', [2]]]));
 
   // --- freezing: the nested object and the array inside it refuse writes too, which a shallow
@@ -96,7 +96,7 @@ export function run() {
   error.cause = cause;
   // `clone(error)` itself is driven but not asserted on its message: the copy comes from the
   // constructor on the error's own prototype, and IE11 reads `(message, options)` as JScript's
-  // `(number, description)` (see AGENTS.md). What it answers about IDENTITY holds everywhere
+  // `(number, description)` (see `agents/ie11-only-failures.md`). What it answers about IDENTITY holds everywhere
   const copy = clone(error);
   check('clone_error', [copy !== error, copy instanceof Error, at(copy, 'cause') === cause], [true, true, true]);
   const aggregate = new AggregateError([error], 'many');

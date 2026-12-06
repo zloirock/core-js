@@ -34,7 +34,7 @@
 // whole - `es.string.match` and `es.regexp.exec` are in its baseline for that reason - while the
 // pure one may not patch anything, so `params.groups` arrives empty and reading `.type` throws.
 // That is the same class as the `Object.prototype.toString` and `Error` shapes recorded in
-// AGENTS.md: behaviour the code takes from the ENGINE, not from a name the provider can rewrite. No
+// `agents/ie11-only-failures.md`: behaviour the code takes from the ENGINE, not from a name the provider can rewrite. No
 // local tier shows it either - node and every local browser dispatch through `exec` - and the realm
 // that does is one whose `String.prototype.match` calls the ORIGINAL `exec` rather than the
 // object's own, as ES5 does.
