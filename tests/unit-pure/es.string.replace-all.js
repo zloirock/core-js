@@ -45,4 +45,25 @@ QUnit.test('String#replaceAll', assert => {
   assert.same(replaceAll('b.b.b.b.b', /\./g, 'a'), 'babababab');
   const object = {};
   assert.same(replaceAll('[object Object]', object, 'a'), 'a');
+
+  const { exec } = RegExp.prototype;
+  let calls = 0;
+  let result, lastMatch;
+  exec.call(/marker/, 'marker');
+  // eslint-disable-next-line no-extend-native -- required for testing
+  RegExp.prototype.exec = function (string) {
+    calls++;
+    return exec.call(this, string);
+  };
+  try {
+    result = replaceAll('aba', 'b', '[$&]');
+    // eslint-disable-next-line regexp/no-legacy-features -- required for testing
+    lastMatch = RegExp.lastMatch;
+  } finally {
+    // eslint-disable-next-line no-extend-native -- required for testing
+    RegExp.prototype.exec = exec;
+  }
+  assert.same(result, 'a[b]a', 'a substitution with a patched RegExp#exec');
+  assert.same(calls, 0, 'does not call RegExp#exec with a string search value');
+  if ('lastMatch' in RegExp) assert.same(lastMatch, 'marker', 'keeps the legacy static RegExp properties');
 });

@@ -188,6 +188,12 @@
   - Fixed the `RegExp` named capturing groups polyfill accepting invalid group names, like `(?<a-b>x)`, and not decoding Unicode escapes in group names, like `(?<\u0061>x)`
   - Fixed the `RegExp` named capturing groups polyfill accepting invalid named backreferences, like `\k<unknown>` or `\k` in a character class, instead of throwing a `SyntaxError`
   - Fixed the `RegExp` `dotAll` flag polyfill with the `u` flag matching only one half of an astral symbol in EdgeHTML
+  - Fixed `String.prototype.{ match, replace, replaceAll, search }` ignoring the `sticky` flag, the polyfilled `dotAll` flag and named capturing groups, and a patched `RegExp.prototype.exec`, in IE9-11, Safari 9-, Firefox 48- and Chrome 50-
+  - Fixed the `RegExp` `sticky` flag polyfill matching an empty string when `lastIndex` is past the end of the string
+  - Fixed the `RegExp` `sticky` flag polyfill ignoring the character before `lastIndex` for `\b` and `\B` and matching at the start of a later line with the `multiline` flag
+  - Fixed `RegExp#exec` throwing on a frozen regexp with the polyfilled `dotAll` flag
+  - The `RegExp#exec` polyfill now reuses an already-installed compatible `core-js` implementation when multiple copies of `core-js` are loaded
+  - Fixed the `String.prototype.{ replace, replaceAll }` polyfills with a replacement template calling a patched `RegExp.prototype.exec` and overwriting the legacy static `RegExp` properties, like `RegExp.lastMatch`
   - Fixed `RegExp.escape` turning into an accessor property when it is loaded before the `RegExp` constructor polyfill
   - Fixed `RegExp[@@species]` returning the previous `RegExp` constructor when two copies of `core-js` replace it in engines without native symbols
   - Fixed `RegExp#compile` handling of named capturing groups and the `s` and `y` flags when these features are emulated. The `RegExp` constructor and `compile` now reject repeated emulated flags

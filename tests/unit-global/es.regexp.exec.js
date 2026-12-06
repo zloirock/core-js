@@ -101,4 +101,78 @@ if (DESCRIPTORS) {
     assert.deepEqual(result, ['b'], 'alternation matches non-first alternative at lastIndex');
     assert.same(re.lastIndex, 2, 'lastIndex updated correctly');
   });
+
+  QUnit.test('RegExp#exec dotAll, a frozen regexp', assert => {
+    const re = new RegExp('a.', 's');
+    re.lastIndex = NaN;
+    Object.freeze(re);
+    assert.deepEqual(re.exec('bab'), ['ab'], 'does not write lastIndex without the global and sticky flags');
+  });
+
+  QUnit.test('RegExp#exec sticky left context', assert => {
+    const boundary = new RegExp('\\bbar', 'y');
+    boundary.lastIndex = 3;
+    assert.same(boundary.exec('foobar'), null, '\\b inside a word');
+    boundary.lastIndex = 4;
+    assert.deepEqual(boundary.exec('foo bar'), ['bar'], '\\b after a space');
+    const nonBoundary = new RegExp('\\Bbar', 'y');
+    nonBoundary.lastIndex = 3;
+    assert.deepEqual(nonBoundary.exec('foobar'), ['bar'], '\\B inside a word');
+    nonBoundary.lastIndex = 4;
+    assert.same(nonBoundary.exec('foo bar'), null, '\\B after a space');
+
+    // eslint-disable-next-line regexp/no-useless-flag -- required for testing
+    const multiline = new RegExp('b', 'my');
+    assert.same(multiline.exec('a\nb'), null, 'multiline, a match at a later line');
+    assert.same(multiline.lastIndex, 0, 'multiline, lastIndex is reset');
+    multiline.lastIndex = 1;
+    assert.same(multiline.exec('ax\n b'), null, 'multiline, a match at a later line, lastIndex');
+    multiline.lastIndex = 2;
+    const result = multiline.exec('a\nb');
+    assert.deepEqual(result, ['b'], 'multiline, a match at lastIndex');
+    assert.same(result.index, 2, 'multiline, index');
+
+    let unicode = true;
+    try {
+      RegExp('', 'u');
+    } catch {
+      unicode = false;
+    }
+    if (unicode) {
+      const astral = '\uD83D\uDE00';
+      const middle = new RegExp('x', 'uy');
+      middle.lastIndex = 1;
+      assert.same(middle.exec(`${ astral }x`), null, 'unicode sticky, lastIndex inside a surrogate pair');
+      assert.same(middle.lastIndex, 0, 'unicode sticky, lastIndex reset after miss inside a surrogate pair');
+      // eslint-disable-next-line regexp/no-empty-group -- required for testing
+      const empty = new RegExp('(?:)', 'uy');
+      empty.lastIndex = 1;
+      assert.deepEqual(empty.exec(astral), [''], 'unicode sticky, empty match inside a surrogate pair');
+      const middleDotAll = new RegExp('x.', 'suy');
+      middleDotAll.lastIndex = 1;
+      assert.same(middleDotAll.exec(`${ astral }x\n`), null, 'unicode dotAll sticky, lastIndex inside a surrogate pair');
+      assert.same(middleDotAll.lastIndex, 0, 'unicode dotAll sticky, lastIndex reset');
+      middleDotAll.lastIndex = 2;
+      assert.deepEqual(middleDotAll.exec(`${ astral }x\n`), ['x\n'], 'unicode dotAll sticky, after a surrogate pair');
+      const afterPair = new RegExp('x', 'uy');
+      afterPair.lastIndex = 2;
+      const afterPairResult = afterPair.exec(`${ astral }x`);
+      assert.deepEqual(afterPairResult, ['x'], 'unicode sticky, after a surrogate pair');
+      assert.same(afterPairResult.index, 2, 'unicode sticky, after a surrogate pair index');
+      assert.same(afterPair.lastIndex, 3, 'unicode sticky, after a surrogate pair lastIndex');
+      const afterLead = new RegExp('\\ba', 'uy');
+      afterLead.lastIndex = 1;
+      assert.deepEqual(afterLead.exec('\uD83Da'), ['a'], 'unicode sticky, \\b after a lone leading surrogate');
+      const afterLeadNonBoundary = new RegExp('\\Ba', 'uy');
+      afterLeadNonBoundary.lastIndex = 1;
+      assert.same(afterLeadNonBoundary.exec('\uD83Da'), null, 'unicode sticky, \\B after a lone leading surrogate');
+    }
+
+    const nonUnicodeTrail = new RegExp('\\uDE00x', 'y');
+    nonUnicodeTrail.lastIndex = 1;
+    const trailResult = nonUnicodeTrail.exec('\uD83D\uDE00x');
+    assert.deepEqual(trailResult, ['\uDE00x'], 'non-unicode sticky, trailing surrogate at lastIndex');
+    assert.same(trailResult.index, 1, 'non-unicode sticky, trailing surrogate index');
+    assert.same(nonUnicodeTrail.lastIndex, 3, 'non-unicode sticky, trailing surrogate lastIndex');
+  });
 }

@@ -3,13 +3,18 @@
 require('../modules/es.regexp.exec');
 var call = require('../internals/function-call');
 var defineBuiltIn = require('../internals/define-built-in');
-var regexpExec = require('../internals/regexp-exec');
+var hasOwn = require('../internals/has-own-property');
+var hasInternalState = require('../internals/internal-state').has;
+var isSharedLegacyExec = require('../internals/regexp-exec-abstract').isSharedLegacyExec;
+var UNSUPPORTED_Y = require('../internals/regexp-sticky-helpers').UNSUPPORTED_Y;
 var fails = require('../internals/fails');
 var wellKnownSymbol = require('../internals/well-known-symbol');
 var createNonEnumerableProperty = require('../internals/create-non-enumerable-property');
 
 var SPECIES = wellKnownSymbol('species');
 var RegExpPrototype = RegExp.prototype;
+// read the installed wrapper after `es.regexp.exec` so a pre-cached `internals/regexp-exec` does not diverge
+var regexpExec = RegExpPrototype.exec;
 
 // Firefox 49-52 accepts a symbol in the RegExpCreate fallback of match and search.
 // Babel recognizes its `typeof` helper directive only at the start of a function declaration.
@@ -69,12 +74,22 @@ module.exports = function (KEY, exec, FORCED, SHAM) {
     var nativeRegExpMethod = /./[SYMBOL];
     var methods = exec(SYMBOL, ''[KEY], function (nativeMethod, regexp, str, arg2) {
       var $exec = regexp.exec;
-      if ($exec === regexpExec || $exec === RegExpPrototype.exec) {
-        if (DELEGATES_TO_SYMBOL) {
-          // The native String method would delegate back to this polyfill.
+      if (DELEGATES_TO_EXEC) {
+        // The native String method would delegate back to this polyfill.
+        if ($exec === regexpExec || $exec === RegExpPrototype.exec) {
           return { done: true, value: call(nativeRegExpMethod, regexp, str, arg2) };
         }
-        return { done: true, value: call(nativeMethod, str, regexp, arg2) };
+      } else if (
+        ($exec === regexpExec || (isSharedLegacyExec($exec) && !hasOwn(regexp, 'exec'))) &&
+        !hasInternalState(regexp) &&
+        (UNSUPPORTED_Y || !regexp.sticky)
+      ) {
+        // a native method that skips `exec` runs the engine matcher, so a regexp with the state of the emulated
+        // `dotAll`, `sticky` or named groups, a patched `RegExp.prototype.exec` and a native sticky regexp,
+        // whose `lastIndex` old engines ignore here, take the full path; an inherited older core-js wrapper
+        // with shared `internal-state` keeps the fast path for plain regexps
+        var value = DELEGATES_TO_SYMBOL ? call(nativeRegExpMethod, regexp, str, arg2) : call(nativeMethod, str, regexp, arg2);
+        return { done: true, value: value };
       }
       return { done: false };
     }, !DELEGATES_TO_SYMBOL);

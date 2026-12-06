@@ -13,11 +13,13 @@ var getMethod = require('../internals/get-method');
 var getRegExpFlags = require('../internals/regexp-get-flags');
 var getRegExpSource = require('../internals/regexp-get-source');
 var getOwnPropertyDescriptor = require('../internals/object-get-own-property-descriptor').f;
-var defaultExec = require('../internals/regexp-exec');
+// read the installed wrapper after `fix-regexp-well-known-symbol-logic` loads `es.regexp.exec`
+var defaultExec = RegExp.prototype.exec;
 var regExpExec = require('../internals/regexp-exec-abstract');
 var stickyHelpers = require('../internals/regexp-sticky-helpers');
 var fails = require('../internals/fails');
 
+var isSharedLegacyExec = regExpExec.isSharedLegacyExec;
 var UNSUPPORTED_Y = stickyHelpers.UNSUPPORTED_Y;
 var MAX_UINT32 = 0xFFFFFFFF;
 var min = Math.min;
@@ -80,8 +82,11 @@ fixRegExpWellKnownSymbolLogic('split', function (SPLIT, nativeSplit, _, nonDeleg
         pattern = getRegExpSource(rx);
         // ES5 split can execute an ordinary copy directly. A custom species or exec needs the anchored matcher.
         useNative = legacySplit && C === DefaultRegExp && typeof pattern == 'string'
-          && (limit === undefined || typeof limit == 'number') && !~stringIndexOf(flags, 's')
-          && (getOwnPropertyDescriptor(DefaultRegExp.prototype, 'exec') || {}).value === defaultExec;
+          && (limit === undefined || typeof limit == 'number') && !~stringIndexOf(flags, 's');
+        if (useNative) {
+          var currentExec = (getOwnPropertyDescriptor(DefaultRegExp.prototype, 'exec') || {}).value;
+          useNative = currentExec === defaultExec || isSharedLegacyExec(currentExec);
+        }
         if (!useNative) pattern = '^(?:' + pattern + ')';
         if (!~stringIndexOf(flags, 'g')) flags += 'g';
       } else if (!~stringIndexOf(flags, 'y')) flags += 'y';

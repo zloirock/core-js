@@ -1,4 +1,4 @@
-import { GLOBAL, STRICT } from '../helpers/constants.js';
+import { DESCRIPTORS, GLOBAL, STRICT } from '../helpers/constants.js';
 
 const Symbol = GLOBAL.Symbol || {};
 
@@ -145,4 +145,25 @@ QUnit.test('RegExp#@@search restores negative zero after custom exec', assert =>
   };
   assert.same('abc'.search(re), 42);
   assert.same(re.lastIndex, -0);
+});
+
+QUnit.test('String#search with emulated RegExp features', assert => {
+  if (DESCRIPTORS) {
+    assert.same('xa\nb'.search(RegExp('a.b', 's')), 1, 'dotAll');
+    assert.same('ba'.search(RegExp('a', 'y')), -1, 'sticky');
+  }
+  const { exec } = RegExp.prototype;
+  let calls = 0;
+  // eslint-disable-next-line no-extend-native -- required for testing
+  RegExp.prototype.exec = function (string) {
+    calls++;
+    return exec.call(this, string);
+  };
+  try {
+    'a'.search(/a/);
+  } finally {
+    // eslint-disable-next-line no-extend-native -- required for testing
+    RegExp.prototype.exec = exec;
+  }
+  assert.same(calls, 1, 'calls a patched RegExp#exec');
 });

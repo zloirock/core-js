@@ -21,7 +21,11 @@ var BROKEN_CARET = UNSUPPORTED_Y || fails(function () {
   // https://bugzilla.mozilla.org/show_bug.cgi?id=773687
   var re = $RegExp('^r', 'gy');
   re.lastIndex = 2;
-  return re.exec('str') !== null;
+  if (re.exec('str') !== null) return true;
+  // older core-js sticky emulation matched empty patterns past the end of the string
+  re = $RegExp('(?:)', 'gy');
+  re.lastIndex = 2;
+  return re.exec('a') !== null;
 });
 
 module.exports = {

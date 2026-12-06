@@ -6,6 +6,11 @@ if (DESCRIPTORS) {
     assert.true(re.sticky, '.sticky is true');
     assert.same(re.flags, 'y', '.flags contains y');
     assert.false(/a/.sticky);
+    // eslint-disable-next-line regexp/no-empty-group -- required for testing
+    const empty = new RegExp('(?:)', 'y');
+    empty.lastIndex = 5;
+    assert.same(empty.exec('a'), null, 'lastIndex past the end');
+    assert.same(empty.lastIndex, 0, 'lastIndex past the end is reset');
 
     const stickyGetter = Object.getOwnPropertyDescriptor(RegExp.prototype, 'sticky').get;
     if (typeof stickyGetter == 'function') {

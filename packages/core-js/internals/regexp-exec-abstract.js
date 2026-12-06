@@ -1,17 +1,37 @@
 'use strict';
 var call = require('../internals/function-call');
+var uncurryThis = require('../internals/function-uncurry-this');
 var anObject = require('../internals/an-object');
 var isCallable = require('../internals/is-callable');
+var hasOwn = require('../internals/has-own-property');
 var classof = require('../internals/classof-raw');
+var getOwnPropertyDescriptor = require('../internals/object-get-own-property-descriptor').f;
+var getInternalState = require('../internals/internal-state').get;
 var regexpExec = require('../internals/regexp-exec');
 
 var $TypeError = TypeError;
+var RegExpPrototype = RegExp.prototype;
+var IS_PATCHED = !!getInternalState(regexpExec).patchedRegExpExec;
+var indexOf = uncurryThis(''.indexOf);
+
+var isSharedLegacyExec = function (exec) {
+  if (!IS_PATCHED || !isCallable(exec)) return false;
+  var state = getInternalState(exec);
+  return !state.patchedRegExpExec &&
+    typeof state.source == 'string' &&
+    indexOf(state.source, 'function exec(') !== -1 &&
+    (getOwnPropertyDescriptor(RegExpPrototype, 'exec') || {}).value === exec;
+};
 
 // `RegExpExec` abstract operation
 // https://tc39.es/ecma262/#sec-regexpexec
-module.exports = function (R, S) {
+var regExpExec = module.exports = function (R, S) {
   var exec = R.exec;
   if (isCallable(exec)) {
+    // if an older core-js copy (>= 3.7.0, or without WeakMap) replaced `RegExp.prototype.exec`, run ours instead
+    if (exec !== regexpExec && isSharedLegacyExec(exec) && !hasOwn(R, 'exec')) {
+      exec = regexpExec;
+    }
     var result = call(exec, R, S);
     if (result !== null) anObject(result);
     return result;
@@ -19,3 +39,5 @@ module.exports = function (R, S) {
   if (classof(R) === 'RegExp') return call(regexpExec, R, S);
   throw new $TypeError('RegExp#exec called on incompatible receiver');
 };
+
+regExpExec.isSharedLegacyExec = isSharedLegacyExec;

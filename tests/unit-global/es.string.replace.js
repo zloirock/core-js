@@ -1,5 +1,5 @@
 /* eslint-disable regexp/no-unused-capturing-group, unicorn/prefer-string-replace-all -- required for testing */
-import { GLOBAL, NATIVE, STRICT } from '../helpers/constants.js';
+import { DESCRIPTORS, GLOBAL, NATIVE, STRICT } from '../helpers/constants.js';
 
 const Symbol = GLOBAL.Symbol || {};
 
@@ -217,6 +217,16 @@ QUnit.test('RegExp#@@replace correctly handles substitutions', assert => {
   assert.same('1234'.replace(re, '$&'), '1234');
   // eslint-disable-next-line regexp/prefer-escape-replacement-dollar-char -- required for testing
   assert.same('1234'.replace(re, '$x'), '1$x4');
+  // eslint-disable-next-line regexp/prefer-escape-replacement-dollar-char -- required for testing
+  assert.same('1234'.replace(re, '$'), '1$4', 'trailing $');
+  // eslint-disable-next-line regexp/no-useless-dollar-replacements -- false positive
+  assert.same('1234'.replace(re, '$01'), '174', 'two-digit reference with a leading zero');
+  // eslint-disable-next-line regexp/no-useless-dollar-replacements -- false positive
+  assert.same('1234'.replace(re, '$10'), '1704', 'two digits exceeding the number of captures');
+  // eslint-disable-next-line regexp/no-useless-dollar-replacements -- required for testing
+  assert.same('1234'.replace(re, '$2'), '1$24', 'a reference exceeding the number of captures');
+  // eslint-disable-next-line regexp/prefer-escape-replacement-dollar-char -- required for testing
+  assert.same('1234'.replace(re, '$<x$&'), '1$<x234', 'unclosed $<');
 
   let args;
   assert.same('1234'.replace(re, (...$args) => {
@@ -244,4 +254,31 @@ QUnit.test('RegExp#@@replace collects custom matches before calling the replacer
 QUnit.test('RegExp#@@replace global+unicode empty match at string end', assert => {
   // eslint-disable-next-line regexp/no-empty-group -- testing
   assert.same('abc'.replace(/(?:)/gu, '-'), '-a-b-c-', 'does not infinite loop on global+unicode empty match');
+});
+
+QUnit.test('String#replace with emulated RegExp features', assert => {
+  if (DESCRIPTORS) {
+    assert.same('a\nb'.replace(RegExp('a.b', 's'), 'X'), 'X', 'dotAll');
+    assert.same('a\nb a\nb'.replace(RegExp('a.b', 'gs'), 'X'), 'X X', 'dotAll, global');
+    assert.same('bab'.replace(Object.freeze(RegExp('a.', 's')), 'X'), 'bX', 'dotAll, frozen');
+    assert.same('ba'.replace(RegExp('a', 'y'), 'X'), 'ba', 'sticky');
+  }
+  const { exec } = RegExp.prototype;
+  let calls = 0;
+  let lastMatch;
+  // eslint-disable-next-line no-extend-native -- required for testing
+  RegExp.prototype.exec = function (string) {
+    calls++;
+    return exec.call(this, string);
+  };
+  try {
+    'a'.replace(/a/, '[$&]');
+    // eslint-disable-next-line regexp/no-legacy-features -- required for testing
+    lastMatch = RegExp.lastMatch;
+  } finally {
+    // eslint-disable-next-line no-extend-native -- required for testing
+    RegExp.prototype.exec = exec;
+  }
+  assert.same(calls, 1, 'calls a patched RegExp#exec');
+  if ('lastMatch' in RegExp) assert.same(lastMatch, 'a', 'keeps the legacy static RegExp properties');
 });
