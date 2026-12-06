@@ -81,8 +81,14 @@ export async function transformBabel(src, options, ts = false, sourceType = 'mod
   return out.code;
 }
 
+// one plugin instance per options object, the way a bundler holds one across its files: building
+// it is the larger part of a small transform. the shard's two option sets are module constants;
+// a caller that makes its options anew for every call gets a plugin of its own, as before
+const unplugins = new WeakMap();
 export function transformUnplugin(src, options, ts = false, sourceType = 'module') {
-  return createPlugin(options).transform(src, inputFile(ts, sourceType))?.code ?? src;
+  let plugin = unplugins.get(options);
+  if (!plugin) unplugins.set(options, plugin = createPlugin(options));
+  return plugin.transform(src, inputFile(ts, sourceType))?.code ?? src;
 }
 
 // the AST-engine print-through leg: the esrap printer alone over the SOURCE, no mutations.

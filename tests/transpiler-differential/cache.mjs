@@ -60,7 +60,7 @@ await writeJson(CACHE, PLANTED);
 process.env.DIFF_CACHE = CACHE;
 process.env.DIFF_AUDIT_EVERY = '0';
 const store = await import('./cache-store.mjs');
-const { applyRuntimeStamps, beginCase, cached, caseSrc, collectCases, discardCase, hashCode, mergeCases, mixedCase, nextRound } = store;
+const { applyRuntimeStamps, beginCase, cached, caseSrc, collectCases, discardCase, hashCode, importsRuntime, mergeCases, mixedCase, nextRound } = store;
 
 check('hashCode separates the TS flag', hashCode('x', true) === hashCode('x', false), false);
 check('isolation changes the group address', caseSrc({ code: 'x', isolated: true }) === caseSrc({ code: 'x' }), false);
@@ -288,6 +288,21 @@ for (const tree of ['pure', 'global']) {
   check(`${ tree } edit keeps unrelated arming`, result.cases.one.arming, 'a');
 }
 checkDeep('matching runtime retains imported source cells', applyRuntimeStamps(withImport, STAMPED.runtime, runtimeSources).cases, withImport.cases);
+// the lenient default of a local run: the move is still reported and raw imports still go, but the
+// evaluations of every other group stay
+for (const tree of ['pure', 'global']) {
+  const lenient = applyRuntimeStamps(withImport, { ...STAMPED.runtime, [tree]: 'MOVED' }, runtimeSources, false);
+  check(`a lenient ${ tree } edit reports the move`, lenient.stale.length > 0, true);
+  check(`a lenient ${ tree } edit drops raw imports`, Object.hasOwn(lenient.cases, 'imported'), false);
+  checkDeep(`a lenient ${ tree } edit keeps every other cell`, lenient.cases.one, STAMPED.cases.one);
+}
+for (const [label, code, expected] of [
+  ['a pure entry specifier', "import at from '@core-js/pure/actual/array/instance/at';", true],
+  ['a global module specifier', 'require("core-js/modules/es.object.to-string");', true],
+  ['a path under packages', "import path from '/work/tree/packages/core-js-pure/internals/path.js';", true],
+  ['a disable comment', 'Promise // core-js-disable-line', false],
+  ['a helper of a checkout named core-js', "import 'file:///home/core-js/tests/helpers/restore-property.cjs';", false],
+]) check(`a raw source loads the runtime: ${ label }`, importsRuntime(code), expected);
 
 // Identical runtime content permits reuse across worktree paths without hiding a runtime edit.
 const LEFT = join(TMP, 'left');

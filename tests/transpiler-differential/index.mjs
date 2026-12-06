@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { readShardResult } from './shard-result.mjs';
 import { removeDeadRuns } from './temporary-directory.mjs';
 import { CACHE_MACHINERY, STRIP_DEPS } from './cache-machinery.mjs';
-import { applyRuntimeStamps, mergeCases, nextRound } from './cache-store.mjs';
+import { applyRuntimeStamps, importsRuntime, mergeCases, nextRound } from './cache-store.mjs';
 import { LEGS, coverageShortfalls, differentialModes, mergeCoverage, runnerShare, skippedTotal } from './coverage.mjs';
 import { generate } from './generate.mjs';
 import { RUNTIME_TREES } from './runtime-stamps.mjs';
@@ -75,9 +75,8 @@ const runtimeSources = new Set();
 const corpusTotal = corpus.length;
 for (const snippet of corpus) {
   corpusNames.add(snippet.name);
-  // Corpus runtime imports use literal specifiers or paths. A non-import mention may
-  // conservatively invalidate a group, but an imported runtime must cover its raw legs too.
-  if (snippet.code.includes('core-js')) runtimeSources.add(snippet.name);
+  // an imported runtime moves the raw legs too, so such a group follows the runtime stamp whole
+  if (importsRuntime(snippet.code)) runtimeSources.add(snippet.name);
 }
 const CHUNKS = CONCURRENCY * Math.max(1, Math.ceil(corpusTotal / SHARD_CAP / CONCURRENCY));
 const { chunks: OWN_CHUNKS, snippets: ownTotal } = runnerShare({ chunks: CHUNKS, total: corpusTotal, runner: RUNNER, runners: RUNNERS });
@@ -105,6 +104,11 @@ const machinery = createHash('sha256');
 for (const name of CACHE_MACHINERY) machinery.update(await fs.readFile(join(HERE, name))).update('\0');
 for (const name of STRIP_DEPS) machinery.update((await fs.readJson(join(ROOT, 'node_modules', name, 'package.json'))).version).update('\0');
 machinery.update(process.version);
+// `DIFF_STRICT_RUNTIME=1`, which CI sets: a core-js edit voids the evaluations that ran on the old
+// runtime (`applyRuntimeStamps`). a file of its own, because the lenient default writes the new
+// stamp over cells it did not re-run - read strictly, they would pass for verified ones
+const STRICT_RUNTIME = process.env.DIFF_STRICT_RUNTIME === '1';
+if (STRICT_RUNTIME) machinery.update('\0strict-runtime');
 const CACHE_DIR = join(os.homedir(), '.cache', 'core-js-differential');
 const CACHE_NAME = `cache-${ machinery.digest('hex').slice(0, 12) }.json`;
 // manual reset, for a suspicion the cache hashes cannot express. It discards the CONTENTS; the file
@@ -113,7 +117,7 @@ const CACHE_NAME = `cache-${ machinery.digest('hex').slice(0, 12) }.json`;
 const INVALIDATE = process.env.INVALIDATE_CACHE === '1';
 const evaluationCache = await openWorktreeCache({ root: ROOT, directory: CACHE_DIR, name: CACHE_NAME, trees: RUNTIME_TREES, invalidate: INVALIDATE });
 const { runtime, stored, borrowedFrom } = evaluationCache;
-const { cases: liveCases, stale } = applyRuntimeStamps(stored, runtime, runtimeSources);
+const { cases: liveCases, stale } = applyRuntimeStamps(stored, runtime, runtimeSources, STRICT_RUNTIME);
 // a first run for this machinery has no stamps to match, which is not a runtime change
 const hadCache = Boolean(Object.keys(stored.cases ?? {}).length);
 // Every shard reads this run's immutable snapshot. Another run, even in this same tree, cannot
@@ -121,7 +125,8 @@ const hadCache = Boolean(Object.keys(stored.cases ?? {}).length);
 const CACHE_INPUT = join(TMP, 'cache.json');
 if (!INVALIDATE) await evaluationCache.snapshot(CACHE_INPUT, { round: stored.round ?? 0, cases: liveCases });
 if (INVALIDATE) echo(red('INVALIDATE_CACHE=1: the evaluation cache is ignored - every leg runs live and the file is rewritten'));
-else if (stale.length && hadCache) echo(`core-js runtime changed: ${ cyan(stale.join(', ')) } cells and groups importing core-js dropped`);
+else if (stale.length && hadCache && STRICT_RUNTIME) echo(`core-js runtime changed: ${ cyan(stale.join(', ')) } cells and groups importing core-js dropped`);
+else if (stale.length && hadCache) echo(`core-js runtime changed: groups importing core-js dropped, other evaluations kept - ${ cyan('DIFF_STRICT_RUNTIME=1') } re-runs them, as CI does`);
 else if (borrowedFrom) echo(`Evaluation cache seeded from ${ cyan(borrowedFrom) }; writes stay in this worktree`);
 
 const children = [];

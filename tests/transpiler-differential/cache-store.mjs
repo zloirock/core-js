@@ -265,9 +265,21 @@ export function collectEvicted() {
 
 // --- coordinator side ---
 
-// Drop cells whose runtime stamp moved. A raw source importing core-js makes every leg
-// runtime-dependent; other sources retain their native/arming and opposite-flavour cells.
-export function applyRuntimeStamps(parsed, runtime, runtimeSources) {
+// does a raw source load core-js itself? an import names the package or a file under `packages/`;
+// a `core-js-disable` comment, or a checkout that merely lives in a directory called `core-js`,
+// loads nothing
+export function importsRuntime(code) {
+  return /["'`](?:@core-js\/pure|core-js)\//.test(code) || code.includes('/packages/core-js');
+}
+
+// What a moved runtime stamp voids. A raw source importing core-js is runtime-dependent in every
+// leg, its reference included, so its group always goes. The other groups hold transformed cells
+// that reproduced the native reference on the runtime of their day, and re-running them asks one
+// thing: did the edit break a polyfill or an entry, or uncover an output that leaned on what the
+// old runtime did by accident. `strict` asks - it drops them, keeping native/arming and the
+// opposite flavour - and CI runs that way. Without it they stay: a green run after a runtime edit
+// then speaks for the outputs as they were last evaluated, not for the edited runtime
+export function applyRuntimeStamps(parsed, runtime, runtimeSources, strict = true) {
   const stale = [];
   for (const [tree, types] of Object.entries(RUNTIME_TYPES)) {
     if (parsed.runtime?.[tree] !== runtime[tree]) stale.push(...types);
@@ -276,6 +288,10 @@ export function applyRuntimeStamps(parsed, runtime, runtimeSources) {
   const cases = {};
   for (const [name, group] of Object.entries(parsed.cases ?? {})) {
     if (runtimeSources?.has(name)) continue;
+    if (!strict) {
+      cases[name] = group;
+      continue;
+    }
     const kept = {};
     for (const [type, cell] of Object.entries(group)) if (!stale.includes(type)) kept[type] = cell;
     cases[name] = kept;
