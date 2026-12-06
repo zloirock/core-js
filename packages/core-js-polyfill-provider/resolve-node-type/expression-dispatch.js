@@ -145,7 +145,8 @@ export function createExpressionDispatch({
       // generic. reading the slot directly handed a type-specific helper to a foreign value
       if (hasOwn(KNOWN_GLOBAL_METHOD_RETURN_TYPES, name)
         && !isMutatedStatic('globalThis', name, { node: callee.node, path: callee })) {
-        return typeFromHint(KNOWN_GLOBAL_METHOD_RETURN_TYPES[name]);
+        const type = typeFromHint(KNOWN_GLOBAL_METHOD_RETURN_TYPES[name]);
+        if (type) return type;
       }
     }
     // `Object.create` with a prototype that cannot dispatch (null gives a prototype-less object, any

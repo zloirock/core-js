@@ -10695,6 +10695,8 @@ for (const [variant, code] of [
   ['inline carrier valueOf aliases the carrier', `function f(sink) {\n  sink(({ w: ${ ANON_ESC } }).valueOf());\n}`],
   ['setPrototypeOf PROTO slot inherits methods', `const o = ${ ANON_ESC };\nconst x = {};\nObject.setPrototypeOf(x, o);\nx.read();`],
   ['Reflect.setPrototypeOf PROTO slot', `const o = ${ ANON_ESC };\nconst x = {};\nReflect.setPrototypeOf(x, o);\nx.read();`],
+  ['Object.create result inherits the method', `const o = ${ ANON_ESC };\nconst x = Object.create(o);\nx.data = 5;\nx.read();`],
+  ['Reflect.apply hands out the receiver', `const o = ${ ANON_ESC };\nReflect.apply(external, o, []);\no.read();`],
   ['held freeze result method extraction', `const o = ${ ANON_ESC };\nconst p = Object.freeze(o);\nconst m = p.read;\nm.call({ data: 42 });`],
   ['cast-wrapped arg at the unsafe PROTO slot', `const o = ${ ANON_ESC };\nconst x = {};\nObject.setPrototypeOf(x, o as any);\n${ expectError(DYNAMIC_MEMBER) }x.read();`],
   ['cast-wrapped held identity result', `const o = ${ ANON_ESC };\nconst p = Object.freeze(o as any);\np.data = 5;\no.read();`],
@@ -16195,6 +16197,19 @@ for (const [label, decl, want, rejected] of TOP_ARGUMENT_SITE_ROWS) {
     want === 'Array' ? arrayAtReceiver : dropAtReceiver,
   );
 }
+runBoth(
+  'a callable global with an unknown return preserves its declared generic signature',
+  'declare function structuredClone<T>(value: T): T;\nstructuredClone([1, 2]).at(0);',
+  arrayAtReceiver,
+);
+runBoth(
+  'a callable global with an unknown return preserves the asserted signature',
+  'const id = (setImmediate as (callback: () => void) => number)(() => {});',
+  (adapter, prog, lbl) => {
+    const call = adapter.pickPath(prog, 'CallExpression');
+    checkType(lbl, adapter.makeResolver().resolveNodeType(call), { primitive: true, kind: 'number' });
+  },
+);
 // a union CALLEE is one value with several signatures: convergent arms keep the narrow, divergent
 // ones degrade, and the two lanes that read a signature - the call itself and `ReturnType<typeof f>`
 // - have to answer alike

@@ -115,3 +115,12 @@ QUnit.test('realm guards: a returned user property keeps its own receiver', asse
     assert.deepEqual(effects, ['from']);
   });
 });
+
+QUnit.test('typeof a global function with an unknown return type', assert => {
+  const date = new Date(123);
+  const copy = typeof globalThis.structuredClone === 'function' ? globalThis.structuredClone(date) : date.toISOString();
+  assert.notSame(copy, date);
+  assert.same(copy.getTime(), 123);
+  const enqueue = typeof globalThis.setImmediate === 'function' ? globalThis.setImmediate : null;
+  assert.same(typeof enqueue, 'function');
+});

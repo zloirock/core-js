@@ -45,6 +45,9 @@ type ReturnTypeHint = {
 /** a method / property return hint, or a bare resolution directive (`Array#at` -> `element`) */
 type ReturnTypeHintValue = ReturnTypeHint | ReturnTypeDirective;
 
+// An empty method entry marks a callable whose result and qualifiers are unknown.
+type MethodReturnTypeHint = ReturnTypeHintValue | { [K in keyof ReturnTypeHint]?: never };
+
 type InstanceMethodHint = Omit<ReturnTypeHint, 'type'> & {
   /** Omitted when only the method's effects are known. */
   type?: string,
@@ -60,9 +63,9 @@ type ConstructorReturnHint = {
 };
 
 type KnownBuiltInReturnTypes = {
-  globalMethods: {[method: string]: ReturnTypeHintValue},
+  globalMethods: {[method: string]: MethodReturnTypeHint},
   globalProperties: {[property: string]: ReturnTypeHintValue},
-  staticMethods: {[className: string]: {[method: string]: ReturnTypeHintValue}},
+  staticMethods: {[className: string]: {[method: string]: MethodReturnTypeHint}},
   staticProperties: {[className: string]: {[property: string]: ReturnTypeHintValue}},
   instanceMethods: {[className: string]: {[method: string]: InstanceMethodHint | ReturnTypeDirective}},
   instanceProperties: {[className: string]: {[property: string]: ReturnTypeHintValue}},
