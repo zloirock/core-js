@@ -2,7 +2,7 @@
 // Count input reads, not time: four times as many written aliases stays linear.
 import { adapters, createChecker } from './harness.mjs';
 import { collectFileCensus, resolveModuleFormat, walkAstChildren } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
-import { escapedCtorReferencesReducer, mutationShapesReducer } from '../../packages/core-js-polyfill-provider/detect-usage/mutations.js';
+import { escapedCtorReferencesReducer, mutationShapesReducer, selectedCtorEscapes } from '../../packages/core-js-polyfill-provider/detect-usage/mutations.js';
 
 const { check, checkTruthy, finish } = createChecker('census-import-work');
 
@@ -98,6 +98,45 @@ for (const parser of adapters) for (const [source, expected] of [
   const program = parser.parseAndScope(source).node;
   const { heldCtorSelections } = collectFileCensus(program, [mutationShapesReducer(null, true), escapedCtorReferencesReducer({ preserveRealmReads: true })]);
   check(`${ parser.name }/selections needing scoped resolution: ${ source }`, heldCtorSelections?.size ?? 0, expected);
+}
+
+// Resolving a constructor used only for static calls must not walk unrelated expressions again.
+for (const parser of adapters) for (const [extra, held, secondWalk = false] of [
+  ['', false],
+  ['export const exposed = Map;', true],
+  ['const D = flag ? Map : Other; D.groupBy(rows, key);', true],
+  ['consume(C);', true, true],
+  ["('groupBy' in C)();", false, true],
+]) {
+  const path = parser.parseAndScope(`const unrelated = [0]; const C = typeof Map !== 'undefined' ? Map : Legacy;
+    export const result = C.groupBy(rows, key); ${ extra }`);
+  const census = collectFileCensus(path.node, [mutationShapesReducer(null, true), escapedCtorReferencesReducer({ preserveRealmReads: true })]);
+  const sentinel = path.node.body[0].declarations[0].init;
+  const { elements } = sentinel;
+  let visits = 0;
+  Object.defineProperty(sentinel, 'elements', { get() {
+    visits++;
+    return elements;
+  } });
+  const selected = selectedCtorEscapes(path, { decidedSelection: () => ({ substituted: true, fold: 'consequent' }) }, census, {});
+  check(`${ parser.name }/selected constructor namespace/${ extra }`, selected.has('Map', true), held);
+  if (!extra) {
+    selected.hold('Promise');
+    check(`${ parser.name }/selected answer holds the added constructor`, selected.has('Promise', true), true);
+    check(`${ parser.name }/raw answer is independent`, census.escapedCtorNames.has('Promise', true), false);
+    check(`${ parser.name }/raw selection still holds Map`, census.escapedCtorNames.has('Map', true), true);
+  }
+  check(`${ parser.name }/second walk for selected constructor/${ extra }`, visits > 0, secondWalk);
+}
+
+// The emitter may select the alternate branch or leave the presence test undecided.
+for (const parser of adapters) {
+  const path = parser.parseAndScope("const C = typeof Map === 'undefined' ? Legacy : Map; export const r = C.groupBy(rows, key);");
+  const census = collectFileCensus(path.node, [mutationShapesReducer(null, true), escapedCtorReferencesReducer({ preserveRealmReads: true })]);
+  for (const fold of [null, 'alternate']) {
+    const adapter = { decidedSelection: () => fold && { substituted: true, fold } };
+    check(`${ parser.name }/reversed selection/${ fold }`, selectedCtorEscapes(path, adapter, census, {}).has('Map', true), !fold);
+  }
 }
 
 // A second script can read PublicMap.groupBy after the first script has published the constructor.
