@@ -888,13 +888,12 @@ export function anchorLeadingStatement({ statements, hostNode, statementNode = h
 
 // the identifier a receiver IS, resolved to the pure binding that stands for it: a raw
 // `globalThis` / `Map` spelled into a dispatch reads a name the engine may not have, and the
-// resolution has already proved the identifier names that global
+// receiver can only name that global when it has no local binding
 // (`{ [Symbol.iterator]: it } = Map` -> `_getIteratorMethod(_Map)`). null for anything else
 export function bareProxyGlobalPure(node, metaPath, { adapter, resolveGlobalPolyfill }) {
   if (node?.type !== 'Identifier') return null;
   const site = nodeSite(node, metaPath);
-  return isPristineProxyGlobal(adapter, node.name)
-    || (!adapter.getBinding({ scope: site.scope, name: node.name, path: site.path }) && !isMutatedGlobalSlot(adapter, node.name))
+  return !adapter.getBinding({ scope: site.scope, name: node.name, path: site.path }) && !isMutatedGlobalSlot(adapter, node.name)
     ? resolveGlobalPolyfill(node.name) : null;
 }
 
