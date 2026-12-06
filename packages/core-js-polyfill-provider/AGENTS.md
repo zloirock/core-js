@@ -72,6 +72,7 @@ An undecided selection of constructors read by a known key takes the identity gu
 
 Each holds the rules and the accepted prices of one subject. Read it before changing, reviewing or judging a finding about that subject:
 
+- `agents/walks-and-caches.md` - the cost of an analysis: its walk, a cache of its answers, a question asked at every node or at every read of a binding
 - `agents/global-proxies.md` - `globalThis` / `self` / `window` navigation: how it is detected, collapsed and guarded
 - `agents/destructuring-and-callers.md` - how a destructuring pattern or a destructured parameter is rewritten; what a call returns and who owns a local method or a class's own static; what the caller and mutation censuses answer, and where a proof may read a value
 
@@ -116,15 +117,6 @@ Each is a limit of the model, not a license to weaken the proofs above; its owne
 - `resolve-node-type/`: receiver types for both usage methods. Alternative values fold through `foldUnionTypes`; guards come from `guard-shapes.js`, resolved in the test's scope. A guard whose false answer proves nothing - a call that may not have run, a predicate true for only part of its type (`partial` in the registry, `Number.isFinite`) - narrows only positively (`guardProves`). A type-level read takes the type its path spells - a declaration, an assertion at any step - over the value the path holds (`typeofSource`); a destructured name's declaration types its pattern, so a reader keyed by the name asks `findNameAnnotation`. The build's decisions arrive through the decision adapter. `structural-key.js`: key equality proves identity, inequality proves nothing.
 - `plugin-options/`: trusted configuration, usage-global dispatch and module injection.
 
-Answer caches and walk ceilings:
-
-- A question asked at every level of a selection or alias chain must not re-walk the chain at each level: per-node answers live in `canonAnswerTable`, keyed by every input the walk reads, within one read-only traversal or one synchronous question (`withCanonQuestion`), never across a pure rewrite or in a re-entrant ask.
-- A walk that cut a cycle keeps no context-free answer (`cycleGuardHas`); what a guarded variant may keep is the contract of `guardedCanonAnswer`, and what a settling guard keeps is that of `decidedGuards`.
-- An alias chain past the ceiling names nothing (`withinAliasWalkBudget`).
-- A binding written past the write ceiling is not followed through its writes: an analysis that walks them for a read asks `writesPastCeiling` first; a union of alias values follows at most its ceiling of hop sources (`MAX_UNION_SOURCES`) and keeps what they named - its readers add guard arms and imports per value, deciding nothing by their count.
-- The census keeps following every write, so a question it asks at every read of a binding is answered once - per value set (`valueSetAnswers`) or per binding - and never re-walks what the binding holds per read.
-- The nearest var-scope owner of a path is kept for a whole walk (`withVarScopeOwners`), so a render must not swap a function or a class in under a path that exists; a subtree it moves into a new activation goes into a call.
-
 Peel before node tests, parent climbs and identity comparisons (`unwrapRuntimeExpr`, `peelTransparentExprAncestorPath`, `stepOverChainWrappers`); `unwrapExpressionChain` drops sequence prefixes and is unfit for effect checks. Babel's `extra.parenthesized` and an explicit paren node take the same answer. Path climbs use `useRegionFrames`: keys, decorators, fields, parameters, catch parameters and bodies evaluate in different frames. Clones keep the facts these predicates read: source offsets in Babel, frame stamps in ESTree. A binding lookup answers for the scope it is asked in, climbed for from where the name is read: every adapter method takes the contract's `read` (`lookupReadPath`), and a var-hoist fallback goes through `hoistedDeclarationInScope` or `hoistedBindingVisibleInScope`, which drop a declaration below that scope.
 
 Module format is one Program-level verdict (`resolveModuleFormat`) for strictness, Annex B, caller boundaries, import emission and the escape census. A member write under opt-out retains its constructor natively throughout the file, so live reads and captures share that identity. Disable directives suppress injection, not the observation of mutations; `helpers/source-scan.js` keeps their coverage in reprinted output.
@@ -137,4 +129,4 @@ For provider behavior changes run `npm run test-polyfill-provider` scoped to the
 - Syntax entry sets in `detect-syntax.js` are measured from downstream lowering with `@babel/plugin-transform-runtime`, or its helper source; inlined helpers can hide a missing injection.
 - New residual shapes must survive downstream lowering: an empty trailing destructure husk can lose bindings or throws there (`arrayWrapperResidualTrailingShed`). Inspect the lowered output; our own parity does not cover it.
 
-At final handoff of transpiler code changes run, once, the members of `npm run test-transpiling` that execute the changed code - for a change to this package, which feeds both emitters, the whole composite. Then, when the change can move the cost the perf cells measure, the performance gate: `npm run test-transpiler-perf-smoke` routinely, `npm run test-transpiler-perf` for performance work. Do not combine the composite with its members. Sampling rules live in `tests/transpiler-perf/AGENTS.md`; suite and fixture rules in `tests/AGENTS.md` and `tests/transpiler-fixtures/AGENTS.md`.
+At final handoff of transpiler code changes follow `tests/agents/transpiler-gates.md`: a change to this package feeds both emitters, so it takes the whole composite. Suite and fixture rules are in `tests/AGENTS.md` and `tests/transpiler-fixtures/AGENTS.md`.
