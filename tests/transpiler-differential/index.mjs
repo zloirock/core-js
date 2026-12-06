@@ -28,7 +28,14 @@ import { openWorktreeCache } from './worktree-cache.mjs';
 
 const { pureOnly: PURE_ONLY, emitter: EMITTER } = differentialModes(argv);
 const corpus = [...generate()];
-if (EMITTER === 'both') {
+// CI splits one run between runners: `DIFF_RUNNER="r/R"` leaves this process the share `runnerShare`
+// describes. Every runner judges, accounts for and caches its own share, so nothing joins them afterwards
+const { DIFF_RUNNER = '0/1' } = process.env;
+const [RUNNER, RUNNERS] = /^\d+\/\d+$/.test(DIFF_RUNNER) ? DIFF_RUNNER.split('/').map(Number) : [];
+if (!(RUNNER < RUNNERS)) throw new Error(`incorrect DIFF_RUNNER '${ DIFF_RUNNER }' - expected 'index/total'`);
+// these suites judge the corpus and the emitters as a whole, not a share of the snippets:
+// the first runner speaks for all of them
+if (EMITTER === 'both' && RUNNER === 0) {
   const { checkCorpusCoverage } = await import('./corpus-coverage.mjs');
   checkCorpusCoverage(corpus);
   await import('./method-call-evaluation.mjs');
@@ -73,11 +80,6 @@ for (const snippet of corpus) {
   if (snippet.code.includes('core-js')) runtimeSources.add(snippet.name);
 }
 const CHUNKS = CONCURRENCY * Math.max(1, Math.ceil(corpusTotal / SHARD_CAP / CONCURRENCY));
-// CI splits one run between runners: `DIFF_RUNNER="r/R"` leaves this process the share `runnerShare`
-// describes. Every runner judges, accounts for and caches its own share, so nothing joins them afterwards
-const { DIFF_RUNNER = '0/1' } = process.env;
-const [RUNNER, RUNNERS] = /^\d+\/\d+$/.test(DIFF_RUNNER) ? DIFF_RUNNER.split('/').map(Number) : [];
-if (!(RUNNER < RUNNERS)) throw new Error(`incorrect DIFF_RUNNER '${ DIFF_RUNNER }' - expected 'index/total'`);
 const { chunks: OWN_CHUNKS, snippets: ownTotal } = runnerShare({ chunks: CHUNKS, total: corpusTotal, runner: RUNNER, runners: RUNNERS });
 
 const partitions = Array.from({ length: CHUNKS }, () => []);
