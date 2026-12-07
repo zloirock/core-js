@@ -6777,9 +6777,8 @@ export function escapedCtorReferencesReducer({
     let labelBreaks;
     function noteStaticArguments(fn, args, call, closed) {
       const writer = RECORDED_MUTATION_ROOTS.get(programNode)?.scopesWithStores.has(fn);
-      if (!closed && (!writer || fn.type !== 'FunctionDeclaration' && call.callee?.type !== 'Super'
-        || literalGuardSkips(callableScope.sourcePath(call)))) return;
-      let guarded = closed ? undefined : true;
+      if (!closed && (!writer || fn.type !== 'FunctionDeclaration' && call.callee?.type !== 'Super')) return;
+      let guarded;
       for (const [index, param] of dropLeadingThisParam(fn.params).entries()) {
         const argument = resolveCallArgument(args, index);
         const realm = closed && parameterRealmName(argument);
@@ -6788,7 +6787,10 @@ export function escapedCtorReferencesReducer({
         const possible = writer && staticArgumentOwner(argument, true);
         // Only a call passing a static owner can use its enclosing guards.
         if (!direct && !possible) continue;
-        if (writer && guarded === undefined) {
+        if (!closed && guarded === undefined) {
+          if (literalGuardSkips(callableScope.sourcePath(call))) return;
+          guarded = true;
+        } else if (writer && guarded === undefined) {
           const scope = referenceScopes.get(call)?.findLast(frame => isVarScopeBoundary(frame.type)) ?? programNode;
           guarded = !!collectVarGuardsToDeclarator(scope, call, labelBreaks ??= new WeakMap())?.length;
         }
