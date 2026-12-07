@@ -507,9 +507,8 @@ const shouldTransformCases = [
   ['/src/App.vue?vue&type=script&lang=cjsx', false, 'SFC pseudo-ext lang=cjsx rejected'],
   ['/src/App.vue?vue&type=script&lang=mtsx', false, 'SFC pseudo-ext lang=mtsx rejected'],
   ['/src/App.vue?vue&type=script&lang=ctsx', false, 'SFC pseudo-ext lang=ctsx rejected'],
-  // the real `[cm]`-prefixed extensions still match (the alternation's first arm `[cm]?[jt]s`)
+  // the real `[cm]`-prefixed extensions still match (the alternation's first arm `[cm]?[jt]s`; lang=cts is above)
   ['/src/App.vue?vue&type=script&lang=mjs', true, 'SFC real ext lang=mjs'],
-  ['/src/App.vue?vue&type=script&lang=cts', true, 'SFC real ext lang=cts'],
   // a `lang=` inside a PATH segment must NOT suppress a legitimate default-JS SFC - the gate scopes
   // the `lang=` check to the query/hash suffix, so this query-less-lang default-JS query still fires
   ['/src/lang=weird/App.vue?vue&type=script', true, 'SFC default-JS not suppressed by lang= in path'],
