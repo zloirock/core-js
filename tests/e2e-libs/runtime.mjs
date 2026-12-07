@@ -140,8 +140,16 @@ async function collectShards() {
 }
 
 const [libraryFilter] = IS_SHARD ? [process.env.E2E_LIBS_LIB || undefined] : argv._.map(String);
+const runnerSpec = process.env.E2E_LIBS_RUNNER || '';
 const libs = librariesMatching(libraryFilter);
-const libraryMethodGroups = groupByLibraryAndMethod(libs);
+const allGroups = groupByLibraryAndMethod(libs);
+const libraryMethodGroups = runnerSpec ? shardSlice(allGroups, runnerSpec) : allGroups;
+const [runnerIndex, runnerTotal] = runnerSpec ? runnerSpec.split('/').map(Number) : [0, 1];
+const runnerLabel = runnerTotal > 1 ? `runner ${ runnerIndex + 1 }/${ runnerTotal }` : undefined;
+const scope = [libraryFilter, runnerLabel].filter(Boolean).join(', ') || 'all libraries';
+if (allGroups.length && !libraryMethodGroups.length) {
+  throw new Error(`E2E_LIBS_RUNNER '${ runnerSpec }' matched 0 groups (${ allGroups.length } available)`);
+}
 const cells = (IS_SHARD ? shardSlice(libraryMethodGroups) : libraryMethodGroups).flat();
 
 const shardsRequested = Number(process.env.E2E_LIBS_SHARDS) || Math.floor(os.cpus().length / 2);
@@ -155,10 +163,12 @@ if (!IS_SHARD) await manifest.prepare();
 await snapshots.ensureDirectory();
 
 if (!IS_SHARD) {
-  echo(green(`runtime tier: ${ cyan(libs.length) } librar${ libs.length === 1 ? 'y' : 'ies' }, `
+  const libCount = new Set(cells.map(cell => cell.lib.name)).size;
+  echo(green(`runtime tier: ${ cyan(libCount) } librar${ libCount === 1 ? 'y' : 'ies' }, `
     + `${ cyan(cells.length) } cell(s)${ libraryFilter ? ` filtered by ${ cyan(libraryFilter) }` : '' }`
+    + `${ runnerLabel ? `, ${ cyan(runnerLabel) }` : '' }`
     + `${ shardCount > 1 ? ` (${ cyan(shardCount) } shards)` : '' }`));
-  if (libraryFilter !== undefined) echo(red(`SCOPED RUN: ${ cyan(libraryFilter) } only - not a full verification`));
+  if (scope !== 'all libraries') echo(red(`SCOPED RUN: ${ cyan(scope) } only - not a full verification`));
 }
 
 const rows = [];
@@ -174,7 +184,7 @@ if (IS_SHARD) {
   const orderedRows = manifest.reconcileRows(cells, rows);
 
   await mkdir(ARTIFACTS, { recursive: true });
-  await manifest.save({ scope: libraryFilter ?? 'all libraries', sharded: shardCount, cells: orderedRows });
+  await manifest.save({ scope, sharded: shardCount, cells: orderedRows });
   echo(green(`\nartifacts -> ${ cyan(ARTIFACTS) }`));
 
   // an orphan reddens the run, since no cell can report a baseline nothing produces; one removed under
