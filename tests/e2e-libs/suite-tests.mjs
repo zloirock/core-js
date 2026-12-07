@@ -2,7 +2,7 @@ import { deepEqual, strictEqual, throws } from 'node:assert/strict';
 import { basename, join, parse } from 'node:path';
 import { assertES5 } from '../../scripts/assert-es5.mjs';
 import { unknownExpectedFailures } from '../karma/e2e-libs-diagnostics.mjs';
-import { makeStrictWarn } from '../transpiler-integration/warning-policy.mjs';
+import { strictWarn } from '../transpiler-integration/warning-policy.mjs';
 import { allCells } from './cells.mjs';
 import { libraries } from './libraries.mjs';
 import { reconcileRows, runtimeVerdict } from './manifest.mjs';
@@ -52,12 +52,11 @@ throws(() => assertWorkspacePayload({ chunk }, 'XRegExp'), /only 2000b of worksp
 chunk.modules[global] = { renderedLength: 8_000 };
 assertWorkspacePayload({ chunk }, 'XRegExp');
 
-const warn = makeStrictWarn('core-js-unplugin');
 const sibling = { code: 'PLUGIN_WARNING', plugin: 'core-js-unplugin-helper', message: 'sibling warning' };
 let forwarded;
-warn(sibling, warning => { forwarded = warning; });
+strictWarn(sibling, warning => { forwarded = warning; });
 strictEqual(forwarded, sibling);
-throws(() => warn({ code: 'IMPORT_IS_UNDEFINED', message: 'absent export' }), /IMPORT_IS_UNDEFINED: absent export/u);
-throws(() => warn({ ...sibling, plugin: 'core-js-unplugin:post' }), /sibling warning/u);
+throws(() => strictWarn({ code: 'IMPORT_IS_UNDEFINED', message: 'absent export' }), /IMPORT_IS_UNDEFINED: absent export/u);
+throws(() => strictWarn({ ...sibling, plugin: 'core-js-unplugin:post' }), /sibling warning/u);
 
 throws(() => assertCleanSandbox({ console, queueMicrotask }), /the stripped sandbox must not copy ponyfilled host globals/u);

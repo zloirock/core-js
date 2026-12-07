@@ -2,16 +2,15 @@
 // escalates unplugin's own `this.warn`. In `tests/e2e-libs`, `MISSING_EXPORT` and
 // `IMPORT_IS_UNDEFINED` also cover the library's own imports.
 const FATAL_WARNINGS = new Set(['UNRESOLVED_IMPORT', 'MISSING_EXPORT', 'IMPORT_IS_UNDEFINED']);
+const UNPLUGIN_NAME = 'core-js-unplugin';
 
-export function makeStrictWarn(unpluginName) {
-  return function strictWarn(warning, warn) {
-    if (FATAL_WARNINGS.has(warning.code)) throw new Error(`${ warning.code }: ${ warning.message }`);
-    if (warning.code === 'PLUGIN_WARNING'
-      && (warning.plugin === unpluginName || warning.plugin?.startsWith(`${ unpluginName }:`))) {
-      throw new Error(`${ warning.plugin }: ${ warning.message }`);
-    }
-    warn(warning);
-  };
+export function strictWarn(warning, warn) {
+  if (FATAL_WARNINGS.has(warning.code)) throw new Error(`${ warning.code }: ${ warning.message }`);
+  if (warning.code === 'PLUGIN_WARNING'
+    && (warning.plugin === UNPLUGIN_NAME || warning.plugin?.startsWith(`${ UNPLUGIN_NAME }:`))) {
+    throw new Error(`${ warning.plugin }: ${ warning.message }`);
+  }
+  warn(warning);
 }
 
 export async function closeRollupBundle(bundle) {
