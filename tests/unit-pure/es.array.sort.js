@@ -1,4 +1,5 @@
 import { STRICT } from '../helpers/constants.js';
+import { checkArraySortSingleElement } from '../helpers/helpers.js';
 
 import Symbol from 'core-js-pure/es/symbol';
 import sort from 'core-js-pure/es/array/sort';
@@ -128,4 +129,6 @@ QUnit.test('Array#sort', assert => {
     assert.throws(() => sort(null), TypeError, 'ToObject(this)');
     assert.throws(() => sort(undefined), TypeError, 'ToObject(this)');
   }
+
+  checkArraySortSingleElement(assert, sort);
 });

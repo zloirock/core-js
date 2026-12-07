@@ -1,10 +1,14 @@
 import Promise from 'core-js-pure/es/promise';
+import Symbol from 'core-js-pure/es/symbol';
 import create from 'core-js-pure/es/object/create';
 import defineProperty from 'core-js-pure/es/object/define-property';
+import freeze from 'core-js-pure/es/object/freeze';
+import getOwnPropertyDescriptor from 'core-js-pure/es/object/get-own-property-descriptor';
+import hasOwn from 'core-js-pure/es/object/has-own';
 import setPrototypeOf from 'core-js-pure/es/object/set-prototype-of';
 import ITERATOR from 'core-js-pure/es/symbol/iterator';
 import ASYNC_ITERATOR from 'core-js-pure/es/symbol/async-iterator';
-import { DESCRIPTORS, STRICT } from './constants.js';
+import { DESCRIPTORS, FREEZES_ARRAY_LENGTH, FREEZING, GLOBAL, RHINO, STRICT } from './constants.js';
 
 export function is(a, b) {
   // eslint-disable-next-line no-self-compare -- NaN check
@@ -287,6 +291,302 @@ export function createTypedArraySortCases(bytesPerElement) {
     { input, compare: (a, b) => b % 3 - a % 3, expected: groups[2].concat(groups[1], groups[0]), label: 'stable #2' },
   );
   return cases;
+}
+
+function createTrapProxy(target, ops) {
+  return new GLOBAL.Proxy(target, {
+    get(t, k) {
+      ops.push(`get:${ String(k) }`);
+      return t[k];
+    },
+    has(t, k) {
+      ops.push(`has:${ String(k) }`);
+      return k in t;
+    },
+    set(t, k, v) {
+      ops.push(`set:${ String(k) }`);
+      t[k] = v;
+      return true;
+    },
+    deleteProperty(t, k) {
+      ops.push(`del:${ String(k) }`);
+      return delete t[k];
+    },
+  });
+}
+
+// TC39 ecma262#4103: `Array.prototype.sort` returns `ToObject(this)` without accessing indexed properties when `length <= 1`
+export function checkArraySortSingleElement(assert, callSort) {
+  const noop = () => 0;
+
+  assert.throws(() => callSort([10], null), TypeError, 'throws on null comparator for length 1');
+  assert.throws(() => callSort([], null), TypeError, 'throws on null comparator for length 0');
+
+  if (FREEZING) {
+    const frozen0 = freeze([]);
+    const frozen1 = freeze([10]);
+    const frozenObj1 = freeze({ 0: 10, length: 1 });
+    const frozenObjFloat = freeze({ 0: 10, length: 1.9 });
+    assert.same(callSort(frozen0), frozen0, 'frozen empty array');
+    assert.same(callSort(frozen1), frozen1, 'frozen single-element array');
+    assert.same(callSort(frozen1, noop), frozen1, 'frozen single-element array with comparator');
+    assert.same(callSort(frozenObj1), frozenObj1, 'frozen single-element array-like');
+    assert.same(callSort(frozenObj1, noop), frozenObj1, 'frozen single-element array-like with comparator');
+    assert.same(callSort(frozenObjFloat, noop), frozenObjFloat, 'frozen fractional length-1 array-like');
+    assert.throws(() => callSort(frozen1, null), TypeError, 'validates comparator on frozen length-1 array');
+    if (STRICT && FREEZES_ARRAY_LENGTH) {
+      assert.throws(() => callSort(freeze([2, 1])), TypeError, 'frozen length-2 array still throws');
+    }
+  }
+
+  if (DESCRIPTORS) {
+    assert.throws(() => callSort(defineProperty({}, 'length', {
+      get() {
+        throw new RangeError('should not read length');
+      },
+    }), null), TypeError, 'validates comparator before reading length');
+
+    assert.throws(() => callSort(defineProperty({}, 'length', {
+      get() {
+        throw new RangeError('length error');
+      },
+    })), RangeError, 'still reads length');
+
+    const readonly1 = defineProperty([10], 0, { writable: false });
+    assert.same(callSort(readonly1), readonly1, 'non-writable index 0 without comparator');
+    assert.same(callSort(readonly1, noop), readonly1, 'non-writable index 0 with comparator');
+
+    let reads = 0;
+    let writes = 0;
+    const accessor = {
+      get() {
+        reads++;
+        return 10;
+      },
+      set() {
+        writes++;
+      },
+    };
+    const getterArr = defineProperty([0], 0, accessor);
+    const getterObj = defineProperty({ length: 1 }, 0, accessor);
+    assert.same(callSort(getterArr), getterArr, 'accessor array without comparator');
+    assert.same(callSort(getterArr, noop), getterArr, 'accessor array with comparator');
+    assert.same(callSort(getterObj), getterObj, 'accessor array-like without comparator');
+    assert.same(callSort(getterObj, noop), getterObj, 'accessor array-like with comparator');
+    assert.same(reads, 0, 'does not read index 0 for length 1');
+    assert.same(writes, 0, 'does not write index 0 for length 1');
+
+    const getterOnlyArr = defineProperty([0], 0, { get() { return 10; } });
+    const getterOnlyObj = defineProperty({ length: 1 }, 0, { get() { return 10; } });
+    assert.same(callSort(getterOnlyArr, noop), getterOnlyArr, 'getter-only array with comparator');
+    assert.same(callSort(getterOnlyObj, noop), getterOnlyObj, 'getter-only array-like with comparator');
+
+    for (const len of [0, 1]) {
+      let lengthReads = 0;
+      const generic = defineProperty({ 0: 3, 1: 1 }, 'length', {
+        get() {
+          lengthReads++;
+          return len;
+        },
+      });
+      assert.same(callSort(generic), generic, `generic length ${ len } returns receiver`);
+      assert.same(lengthReads, 1, `generic length ${ len } reads length once`);
+    }
+
+    let flipped = false;
+    const flipping = defineProperty({ 0: 7, 1: 1 }, 'length', {
+      get() {
+        if (flipped) return 1;
+        flipped = true;
+        return 2;
+      },
+    });
+    assert.same(callSort(flipping), flipping, 'generic fluctuating length returns receiver');
+    assert.same(flipping[0], 1, 'generic fluctuating length sorted #0');
+    assert.same(flipping[1], 7, 'generic fluctuating length sorted #1');
+  }
+
+  if (typeof GLOBAL.Proxy == 'function') {
+    for (const [label, target] of [['array', [10]], ['object', { 0: 10, length: 1 }], ['hole', Array(1)]]) {
+      const ops = [];
+      const proxy = createTrapProxy(target, ops);
+      assert.same(callSort(proxy), proxy, `proxy ${ label } without comparator`);
+      assert.deepEqual(ops, ['get:length'], `proxy ${ label } ops without comparator`);
+      ops.length = 0;
+      assert.same(callSort(proxy, noop), proxy, `proxy ${ label } with comparator`);
+      assert.deepEqual(ops, ['get:length'], `proxy ${ label } ops with comparator`);
+    }
+  }
+}
+
+export function checkArrayToSortedSingleElement(assert, callToSorted, callSort) {
+  if (DESCRIPTORS) {
+    assert.throws(() => callToSorted(defineProperty({}, 'length', {
+      get() {
+        throw new RangeError('should not read length');
+      },
+    }), null), TypeError, 'validates comparator before reading length');
+
+    for (const [len, expected] of [[0, []], [1, [7]], [2, [1, 3]]]) {
+      let lengthReads = 0;
+      const generic = defineProperty({ 0: len === 1 ? 7 : 3, 1: 1 }, 'length', {
+        get() {
+          lengthReads++;
+          return len;
+        },
+      });
+      assert.deepEqual(callToSorted(generic), expected, `generic length ${ len } result`);
+      assert.same(lengthReads, 1, `generic length ${ len } reads length once`);
+    }
+
+    let flipped = false;
+    const flipping = defineProperty({ 0: 7, 1: 1 }, 'length', {
+      get() {
+        if (flipped) return 1;
+        flipped = true;
+        return 2;
+      },
+    });
+    assert.deepEqual(callToSorted(flipping), [1, 7], 'generic fluctuating length uses first read');
+  }
+
+  assert.notThrows(() => {
+    assert.deepEqual(callToSorted([], () => { throw new Error('should not call'); }), [], 'empty result');
+    assert.deepEqual(callToSorted([7], () => { throw new Error('should not call'); }), [7], 'single result');
+  }, 'does not call comparator for length 0 or 1');
+
+  const sparseSingle = callToSorted(Array(1));
+  assert.same(sparseSingle.length, 1, 'sparse length 1');
+  assert.true(hasOwn(sparseSingle, 0), 'sparse length 1 own 0');
+  assert.same(sparseSingle[0], undefined, 'sparse length 1 value');
+
+  const sym = !Symbol.sham ? Symbol('single') : null;
+  if (sym) {
+    const symResult = callToSorted([sym]);
+    assert.true(hasOwn(symResult, 0), 'single symbol own 0');
+    assert.same(symResult[0], sym, 'single symbol value');
+  }
+
+  if (typeof GLOBAL.Proxy == 'function') {
+    for (const [label, target, expected, expectedOps] of [
+      ['empty', { length: 0 }, [], ['get:length']],
+      ['length 1', { length: 1, 0: 7 }, [7], ['get:length', 'get:0']],
+      ['length 2', { length: 2, 0: 3, 1: 1 }, [1, 3], ['get:length', 'get:0', 'get:1']],
+    ]) {
+      const ops = [];
+      assert.deepEqual(callToSorted(createTrapProxy(target, ops)), expected, `proxy ${ label } result`);
+      assert.deepEqual(ops, expectedOps, `proxy ${ label } ops`);
+    }
+  }
+
+  // Safari 5.1 ignores inherited indexed getters and cannot delete configurable indexed accessors on arrays in strict mode;
+  // Rhino 1.8+ keeps its native `toSorted` (which writes via `[[Set]]`) and exposes static `Array.findLast` in every language mode.
+  // eslint-disable-next-line es/no-nonstandard-array-properties -- Rhino 1.8+ detection
+  if (DESCRIPTORS && !(RHINO && typeof Array.findLast == 'function')) {
+    const ArrayPrototype = Array.prototype;
+    let indexedAccessorsWork = false;
+    try {
+      const probe = [];
+      defineProperty(probe, 0, { configurable: true, get() { return 42; }, set() { /* empty */ } });
+      indexedAccessorsWork = probe[0] === 42 && delete probe[0];
+    } catch { /* empty */ }
+
+    const withIndex0 = (holder, descriptor, fn) => {
+      const prevLength = ArrayPrototype.length;
+      try {
+        if (descriptor) defineProperty(holder, 0, descriptor);
+        return fn();
+      } finally {
+        delete holder[0];
+        if (holder === ArrayPrototype) ArrayPrototype.length = prevLength;
+      }
+    };
+
+    const singleCases = [
+      ['[7]', () => [7], 7],
+      ['[undefined]', () => [undefined], undefined],
+      ['generic length 1', () => ({ length: 1, 0: 7 }), 7],
+      ['generic length 1.9', () => ({ length: 1.9, 0: 7 }), 7],
+      ['string length 1', () => 'a', 'a'],
+    ];
+    if (sym) singleCases.push(['[Symbol]', () => [sym], sym]);
+
+    if (indexedAccessorsWork) for (const [label, holder] of [['Array.prototype', ArrayPrototype], ['Object.prototype', Object.prototype]]) {
+      let reads = 0;
+      let writes = 0;
+      const accessor = {
+        configurable: true,
+        get() {
+          reads++;
+          return 42;
+        },
+        set() {
+          writes++;
+        },
+      };
+
+      for (const [caseLabel, makeInput, expected] of singleCases) {
+        writes = 0;
+        const result = withIndex0(holder, accessor, () => callToSorted(makeInput()));
+        assert.same(writes, 0, `${ label } setter not called for ${ caseLabel }`);
+        assert.true(hasOwn(result, 0), `${ label } own 0 for ${ caseLabel }`);
+        assert.same(result[0], expected, `${ label } value for ${ caseLabel }`);
+        if (caseLabel === '[7]') assert.deepEqual(getOwnPropertyDescriptor(result, 0), {
+          value: 7,
+          writable: true,
+          enumerable: true,
+          configurable: true,
+        }, `${ label } descriptor for [7]`);
+      }
+
+      reads = writes = 0;
+      const hole1 = withIndex0(holder, accessor, () => callToSorted(Array(1)));
+      assert.same(reads, 1, `${ label } getter read once for hole`);
+      assert.same(writes, 0, `${ label } setter not called for hole`);
+      assert.true(hasOwn(hole1, 0), `${ label } own 0 for hole`);
+      assert.same(hole1[0], 42, `${ label } inherited value for hole`);
+
+      for (const [descLabel, desc] of [
+        ['getter-only', { configurable: true, get() { return 42; } }],
+        ['non-writable', { configurable: true, value: 99, writable: false }],
+      ]) {
+        const result = withIndex0(holder, desc, () => callToSorted([7]));
+        assert.true(hasOwn(result, 0), `${ label } ${ descLabel } own 0`);
+        assert.same(result[0], 7, `${ label } ${ descLabel } value`);
+      }
+
+      writes = 0;
+      const midCall = withIndex0(holder, null, () => callToSorted(defineProperty({ length: 1 }, 0, {
+        get() {
+          defineProperty(holder, 0, accessor);
+          return 7;
+        },
+      })));
+      assert.same(writes, 0, `${ label } mid-call setter not called`);
+      assert.true(hasOwn(midCall, 0), `${ label } mid-call own 0`);
+      assert.same(midCall[0], 7, `${ label } mid-call value`);
+
+      // Skip when the underlying `sort` invokes or throws on prototype setters (JS fallback and Safari 10 - 13).
+      writes = 0;
+      const sortIsClean = withIndex0(holder, accessor, () => {
+        try {
+          callSort([3, 1]);
+          return writes === 0;
+        } catch {
+          return false;
+        }
+      });
+      if (sortIsClean) {
+        for (const [caseLabel, makeInput] of [['[7, 3]', () => [7, 3]], ['generic length 2', () => ({ length: 2, 0: 7, 1: 3 })]]) {
+          writes = 0;
+          const result = withIndex0(holder, accessor, () => callToSorted(makeInput()));
+          assert.same(writes, 0, `${ label } setter not called for ${ caseLabel }`);
+          assert.true(hasOwn(result, 0), `${ label } own 0 for ${ caseLabel }`);
+          assert.deepEqual(result, [3, 7], `${ label } value for ${ caseLabel }`);
+        }
+      }
+    }
+  }
 }
 
 export function includes(target, wanted) {

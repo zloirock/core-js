@@ -1,4 +1,5 @@
 import { STRICT } from '../helpers/constants.js';
+import { checkArrayToSortedSingleElement } from '../helpers/helpers.js';
 
 QUnit.test('Array#toSorted', assert => {
   const { toSorted } = Array.prototype;
@@ -137,4 +138,6 @@ QUnit.test('Array#toSorted', assert => {
   }
 
   assert.true(Array.prototype[Symbol.unscopables].toSorted, 'In Array#@@unscopables');
+
+  checkArrayToSortedSingleElement(assert, (target, ...args) => toSorted.apply(target, args), target => target.sort());
 });

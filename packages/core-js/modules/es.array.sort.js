@@ -1,6 +1,7 @@
 'use strict';
 var $ = require('../internals/export');
 var hasIndex = require('../internals/array-has-index');
+var isArray = require('../internals/is-array');
 var uncurryThis = require('../internals/function-uncurry-this');
 var aCallable = require('../internals/a-callable');
 var toObject = require('../internals/to-object');
@@ -8,6 +9,7 @@ var lengthOfArrayLike = require('../internals/length-of-array-like');
 var deletePropertyOrThrow = require('../internals/delete-property-or-throw');
 var toString = require('../internals/to-string');
 var fails = require('../internals/fails');
+var DESCRIPTORS = require('../internals/descriptors');
 var internalSort = require('../internals/array-sort');
 var arrayMethodIsStrict = require('../internals/array-method-is-strict');
 var FF = require('../internals/environment-ff-version');
@@ -15,6 +17,8 @@ var IE_OR_EDGE = require('../internals/environment-is-ie-or-edge');
 var V8 = require('../internals/environment-v8-version');
 var WEBKIT = require('../internals/environment-webkit-version');
 
+// eslint-disable-next-line es/no-object-defineproperty -- safe
+var defineProperty = Object.defineProperty;
 var test = [];
 var nativeSort = uncurryThis(test.sort);
 var push = uncurryThis(test.push);
@@ -65,7 +69,22 @@ var STABLE_SORT = !fails(function () {
   return result !== 'DGBEFHACIJK';
 });
 
-var FORCED = FAILS_ON_UNDEFINED || !FAILS_ON_NULL || !STRICT_METHOD || !STABLE_SORT;
+// https://github.com/tc39/ecma262/pull/4103
+// Firefox < 52 (in 46 - 51 with a non-numeric comparator; in 15 unconditionally),
+// Ladybird < 2026.48.0, Hermes and Rhino access index 0 for length 1
+var ACCESSES_SINGLE_ELEMENT = STABLE_SORT && DESCRIPTORS && fails(function () {
+  var noop = function () { return 0; };
+  // eslint-disable-next-line no-throw-literal -- needed for testing
+  var descriptor = { get: function () { throw 1; } };
+  var array = defineProperty([0], 0, descriptor);
+  var object = defineProperty({ length: 1 }, 0, descriptor);
+  nativeSort(array);
+  nativeSort(array, noop);
+  nativeSort(object);
+  nativeSort(object, noop);
+});
+
+var FORCED = FAILS_ON_UNDEFINED || !FAILS_ON_NULL || !STRICT_METHOD || !STABLE_SORT || ACCESSES_SINGLE_ELEMENT;
 
 var getSortCompare = function (comparefn) {
   return function (x, y) {
@@ -86,10 +105,18 @@ $({ target: 'Array', proto: true, forced: FORCED }, {
 
     var array = toObject(this);
 
-    if (STABLE_SORT) return comparefn === undefined ? nativeSort(array) : nativeSort(array, comparefn);
+    var arrayLength;
+    if (!STABLE_SORT || ACCESSES_SINGLE_ELEMENT) {
+      arrayLength = lengthOfArrayLike(array);
+      // https://github.com/tc39/ecma262/pull/4103
+      if (arrayLength < 2) return array;
+    }
+
+    if (STABLE_SORT && (!ACCESSES_SINGLE_ELEMENT || isArray(array))) {
+      return comparefn === undefined ? nativeSort(array) : nativeSort(array, comparefn);
+    }
 
     var items = [];
-    var arrayLength = lengthOfArrayLike(array);
     var itemsLength, index;
 
     for (index = 0; index < arrayLength; index++) {

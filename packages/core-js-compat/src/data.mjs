@@ -528,10 +528,16 @@ export const data = {
   },
   'es.array.sort': {
     chrome: '70',
-    firefox: '4',
-    hermes: '0.10',
-    ladybird: '2026.47.7',
-    rhino: '1.8.0',
+    // Firefox < 52 accesses index 0 for length 1 (in 46 - 51 with a non-numeric comparator; in 15 unconditionally)
+    // https://bugzilla.mozilla.org/show_bug.cgi?id=1304638
+    firefox: '52',
+    // Hermes accesses index 0 when sorting a length-1 non-array or an array with an indexed accessor
+    // hermes: '0.10',
+    // Ladybird < 2026.48.0 accesses index 0 for length 1
+    // https://github.com/LadybirdBrowser/ladybird/issues/15271
+    ladybird: '2026.48.0',
+    // Rhino accesses index 0 for length 1
+    // rhino: '1.8.0',
     safari: '12.0',
   },
   'es.array.species': {
@@ -565,8 +571,10 @@ export const data = {
     safari: '16.0',
   },
   'es.array.to-sorted': {
-    chrome: '110',
-    deno: '1.27',
+    // V8 uses `SetProperty` instead of `CreateDataPropertyOrThrow` for length 1 (and lengths above `kMaxFastArrayLength`).
+    // https://issues.chromium.org/issues/572892457
+    // chrome: '110',
+    // deno: '1.27',
     firefox: '115',
     ladybird: '2026.47.7',
     rhino: '1.8.0',

@@ -900,13 +900,27 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     }
   },
   'es.array.sort': function () {
+    var sort = Array.prototype.sort;
     try {
-      Array.prototype.sort.call(null);
+      sort.call(null);
     } catch (error1) {
       try {
         [1, 2, 3].sort(null);
       } catch (error2) {
         [1, 2, 3].sort(undefined);
+
+        // https://github.com/tc39/ecma262/pull/4103
+        if (DESCRIPTORS) {
+          var defineProperty = Object.defineProperty;
+          var noop = function () { return 0; };
+          var descriptor = { get: function () { throw new Error(); } };
+          var singleArray = defineProperty([0], 0, descriptor);
+          var singleObject = defineProperty({ length: 1 }, 0, descriptor);
+          sort.call(singleArray);
+          sort.call(singleArray, noop);
+          sort.call(singleObject);
+          sort.call(singleObject, noop);
+        }
 
         // stable sort
         var array = [];
@@ -956,6 +970,10 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     return [].toReversed && Array.prototype[Symbol.unscopables].toReversed;
   },
   'es.array.to-sorted': function () {
+    // V8 uses `SetProperty` instead of `CreateDataPropertyOrThrow` for length 1 (and lengths above `kMaxFastArrayLength`).
+    // Probing with an indexed accessor on `Array.prototype` or `Object.prototype` invalidates V8's `NoElements` protector.
+    // https://issues.chromium.org/issues/572892457
+    if (V8_VERSION >= 106) return;
     return [].toSorted && Array.prototype[Symbol.unscopables].toSorted;
   },
   'es.array.to-spliced': function () {
