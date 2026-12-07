@@ -14,15 +14,25 @@ const aliases = {
 };
 const methods = ['entry-global', 'usage-global', 'usage-pure'];
 function opts(method) {
-  return { method, version: '4.0', mode: 'full', targets: { ie: 11 } };
+  return {
+    method,
+    version: '4.0',
+    mode: 'full',
+    targets: { ie: 11 },
+    ...method === 'entry-global' && { exclude: ['es.json.is-raw-json'] },
+  };
 }
 function source(method) {
-  return `${ method === 'entry-global' ? 'import "core-js/actual/array/at";' : '' }globalThis.result = [3].at(0);`;
+  return method === 'entry-global'
+    ? 'import "core-js/actual/array/at";\nimport "core-js/full/json/is-raw-json";\n'
+      + 'if (typeof JSON.isRawJSON !== "undefined") throw new Error("provider did not exclude isRawJSON");\n'
+      + 'globalThis.result = [3].at(0);'
+    : 'globalThis.result = [3].at(0);';
 }
 
 function verify(code, value = 3, stripped = true) {
   const context = {};
-  runInNewContext(`${ stripped ? 'Array.prototype.at = undefined;' : '' }\n${ code }`, context);
+  runInNewContext(`${ stripped ? 'Array.prototype.at = undefined; delete JSON.isRawJSON;' : '' }\n${ code }`, context);
   assert.equal(context.result, value);
 }
 
@@ -131,7 +141,7 @@ export async function hostBoundaries(run) {
       for (const phase of method === 'entry-global' ? ['pre'] : ['pre', 'post', 'pre+post']) {
         await run(`esbuild raw component/${ method }/${ phase }`, async () => {
           const file = join(dir, 'view.vue');
-          await writeFile(file, '<template><div /></template>');
+          await writeFile(file, '<template><div :class="active" @click="run" /></template>');
           const result = await esbuild.build({
             entryPoints: [file],
             bundle: true,
@@ -145,6 +155,7 @@ export async function hostBoundaries(run) {
             }],
             logLevel: 'silent',
           });
+          assert.equal(result.warnings.length, 0);
           verify(result.outputFiles[0].text);
         });
       }
@@ -233,9 +244,15 @@ export async function hostBoundaries(run) {
           const code = await bundle(method, text, { type: 'asset/source' }, undefined, 'globalThis.result = require("./lib.js");');
           verify(code, text, false);
         });
-        for (const noParse of [/lib\.js$/, value => value.endsWith('lib.js'), [join(dir, 'lib.js')]]) {
-          await run(`${ host } noParse/${ method }/${ typeof noParse }`, async () => {
-            verify(await bundle(method, 'this.result = [3].at(0);', {}, noParse), 3, false);
+        for (const [kind, noParse] of [
+          ['regexp', /lib\.js$/],
+          ['function', value => value.endsWith('lib.js')],
+          ['array', [/lib\.js$/]],
+        ]) {
+          await run(`${ host } noParse/${ method }/${ kind }`, async () => {
+            const code = await bundle(method, 'this.result = [3].at(0);', {}, noParse);
+            verify(code, 3, false);
+            assert.throws(() => verify(code), { name: 'TypeError' });
           });
         }
       }
@@ -248,11 +265,8 @@ export async function hostBoundaries(run) {
         const file = join(dir, `view.${ ext }`);
         await writeFile(file, '<raw component>');
         const entry = method === 'entry-global';
-        const options = { ...opts(method), ...entry && { exclude: ['es.json.is-raw-json'] } };
-        const compiled = source(method) + (entry
-          ? '\nimport "core-js/full/json/is-raw-json";'
-            + '\nif (typeof JSON.isRawJSON !== "undefined") throw new Error("provider did not exclude isRawJSON");'
-          : '');
+        const options = opts(method);
+        const compiled = source(method);
         async function compile(withProvider) {
           const build = await rollup({
             input: file,
@@ -273,10 +287,10 @@ export async function hostBoundaries(run) {
           }
         }
         const code = await compile(true);
-        verify(`delete JSON.isRawJSON;\n${ code }`);
+        verify(code);
         if (entry && ext === 'vue') {
           const uncontrolled = await compile(false);
-          assert.throws(() => verify(`delete JSON.isRawJSON;\n${ uncontrolled }`), /provider did not exclude isRawJSON/u);
+          assert.throws(() => verify(uncontrolled), /provider did not exclude isRawJSON/u);
         }
       });
     }

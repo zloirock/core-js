@@ -1,5 +1,6 @@
-import { fileURLToPath } from 'node:url';
-import { access } from 'node:fs/promises';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { access, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { deepEqual, rejects } from 'node:assert/strict';
 import { bundlers } from './bundlers.mjs';
 import { withTmpDir, verifyInNode, verifyPhases, verifyDynamic, verifySplitDynamic } from './runtime.mjs';
@@ -73,13 +74,19 @@ await rejects(withTmpDir(async dir => {
 }, "transpiler runtime's control-"), /cleanup control/u);
 await rejects(access(temporary), { code: 'ENOENT' });
 checks += 2;
+const defineExport = 'function exportValue(name, value) { Object.defineProperty(module.exports, name, { enumerable: true, value }); }';
+await withTmpDir(async dir => {
+  const file = join(dir, 'dynamic.cjs');
+  await writeFile(file, `${ defineExport }\nexportValue('results', {}); exportValue('injected', 'sib');`);
+  const mod = await import(pathToFileURL(file).href);
+  deepEqual([Object.hasOwn(mod, 'results'), Object.hasOwn(mod, 'injected'), mod.default?.injected], [false, false, 'sib']);
+});
 const dynamicCjsPhases = `${ install }
-  if (typeof module.exports === 'object') {
-    Object.defineProperty(module.exports, 'results', { enumerable: true, value: { patched: 'patched', control: (2).clamp(4, 6) } });
-    Object.defineProperty(module.exports, 'injected', { enumerable: true, value: 'sib' });
-  }`;
+  ${ defineExport }
+  exportValue('results', { patched: 'patched', control: (2).clamp(4, 6) });
+  exportValue('injected', 'sib');`;
 await verifyPhases(dynamicCjsPhases, 'dynamic cjs exports', '.cjs');
-checks++;
+checks += 2;
 
 const uncontrolledEntry = await bundlers.esbuild(fileURLToPath(new URL('./input-entry-global.js', import.meta.url)));
 await rejects(verifyInNode(uncontrolledEntry.code, 'entry without a provider', uncontrolledEntry.ext, 'entry-global'), { actual: 'ERR|AssertionError' });
