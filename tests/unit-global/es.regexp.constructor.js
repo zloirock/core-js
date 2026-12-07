@@ -13,6 +13,7 @@ if (DESCRIPTORS) {
       return re[key] === value;
     } catch { return false; }
   };
+  const hasSourceGetter = !!getOwnPropertyDescriptor(RegExp.prototype, 'source')?.get;
   const canSetSourceGetter = canSetGetter('source', 'b');
   const canSetFlagsGetter = canSetGetter('flags', 'i');
   const canSetGlobalGetter = canSetGetter('global', false);
@@ -76,7 +77,7 @@ if (DESCRIPTORS) {
     assert.same(String(RegExp(inherited)), '/ok/', 'RegExp converts non-RegExp with falsy @@match');
 
     const inheritedMatch = create(RegExp.prototype);
-    if (getOwnPropertyDescriptor(RegExp.prototype, 'source')?.get) {
+    if (hasSourceGetter) {
       assert.throws(() => new RegExp(inheritedMatch), TypeError, 'non-RegExp inheriting @@match reads prototype source');
     }
     defineProperty(inheritedMatch, 'source', { value: 'custom' });
@@ -122,15 +123,20 @@ if (DESCRIPTORS) {
       });
       assert.same(String(new RegExp(proxyNonRegExp)), '/ok/', 'Proxy with falsy @@match does not trigger getPrototypeOf');
 
-      const proxyRegExp = new GLOBAL.Proxy(/a/g, {
-        get(target, key) {
-          if (key === Symbol.match) return true;
-          if (key === 'source') return 'px';
-          if (key === 'flags') return 'i';
-          return target[key];
-        },
-      });
-      assert.same(String(new RegExp(proxyRegExp)), '/px/i', 'Proxy wrapping RegExp uses public source and flags');
+      // ES5 RegExp instances with a non-configurable own `source` data property (Firefox 25-40, Rhino 1.8-1.9)
+      // reject overriding `source` in a Proxy `get` trap per the `[[Get]]` invariant;
+      // Firefox 25-35 also transparently unwrap scripted proxies in native `RegExp.prototype.exec`.
+      if (hasSourceGetter) {
+        const proxyRegExp = new GLOBAL.Proxy(/a/g, {
+          get(target, key) {
+            if (key === Symbol.match) return true;
+            if (key === 'source') return 'px';
+            if (key === 'flags') return 'i';
+            return target[key];
+          },
+        });
+        assert.same(String(new RegExp(proxyRegExp)), '/px/i', 'Proxy wrapping RegExp uses public source and flags');
+      }
     }
 
     if (canSetFlagsGetter) {
