@@ -62,6 +62,8 @@ export const DENO = !!GLOBAL.Deno?.version?.deno;
 const denoVersion = DENO ? GLOBAL.Deno.version.deno.split('.') : [];
 // Major and minor versions: Deno 1.10 -> 110, Deno 2.9 -> 209.
 export const DENO_VERSION = DENO ? denoVersion[0] * 100 + +denoVersion[1] : 0;
+// Deno < 1.8 ships V8 built without ICU, rejecting astral ID_Start characters in native identifiers and group names.
+export const DENO_ASTRAL_GROUP_NAME_BUG = DENO && DENO_VERSION < 108;
 // Deno < 1.34 `Error.prepareStackTrace` tries to define `__callSiteEvals` on a sealed `Error` when reading lazy `stack`.
 export const DENO_SEALED_ERROR_STACK_BUG = DENO && DENO_VERSION < 134;
 

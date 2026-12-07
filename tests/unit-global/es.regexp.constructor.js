@@ -2,6 +2,7 @@
 /* eslint-disable regexp/no-useless-assertions, regexp/no-useless-character-class, regexp/no-useless-flag -- required for testing */
 import {
   CLASS_NAMED_REFERENCE_BUG,
+  DENO_ASTRAL_GROUP_NAME_BUG,
   DESCRIPTORS,
   GLOBAL,
   PROTO,
@@ -326,9 +327,11 @@ if (DESCRIPTORS) {
     if (unicode) {
       assert.throws(() => RegExp('(?<\\u{D835}\\u{DC9C}>b)', 'u'), SyntaxError, 'incorrect group name #15');
       assert.same(RegExp('(?<\\u{61}>b)', 'u').exec('b').groups?.a, 'b', 'escaped group name #2');
-      assert.same(RegExp('(?<\\u{1D49C}>b)', 'u').exec('b').groups?.['\uD835\uDC9C'], 'b', 'escaped group name #3');
-      assert.same(RegExp('(?<\\uD835\\uDC9C>b)', 'u').exec('b').groups?.['\uD835\uDC9C'], 'b', 'escaped group name #4');
-      assert.same(RegExp('(?<\\u{0001d49c}>b)', 'u').exec('b').groups?.['\uD835\uDC9C'], 'b', 'escaped group name #5');
+      if (!DENO_ASTRAL_GROUP_NAME_BUG) {
+        assert.same(RegExp('(?<\\u{1D49C}>b)', 'u').exec('b').groups?.['\uD835\uDC9C'], 'b', 'escaped group name #3');
+        assert.same(RegExp('(?<\\uD835\\uDC9C>b)', 'u').exec('b').groups?.['\uD835\uDC9C'], 'b', 'escaped group name #4');
+        assert.same(RegExp('(?<\\u{0001d49c}>b)', 'u').exec('b').groups?.['\uD835\uDC9C'], 'b', 'escaped group name #5');
+      }
       assert.same(RegExp('(?<a>x)\\k<\\u{61}>', 'u').exec('xx')?.[0], 'xx', 'NCG escaped \\k backreference #1');
     }
 
