@@ -21,12 +21,14 @@ QUnit.test('numeric updates preserve both possible coercion results', assert => 
     return (typeof value === 'bigint' ? 'xy' : [7]) as T extends bigint ? string : number[];
   }
   function read(toBigInt: boolean) {
+    // eslint-disable-next-line es/no-bigint -- guarded by typeof BigInt check below
     let value = { valueOf: () => toBigInt ? BigInt(1) : 1 };
     // @ts-expect-error JavaScript coerces the object before writing the numeric result.
     value++;
     return choose(value).at(-1);
   }
   assert.same(read(false), 7);
+  // eslint-disable-next-line es/no-bigint -- runtime feature guard
   if (typeof BigInt === 'function') assert.same(read(true), 'y');
 });
 
@@ -99,12 +101,13 @@ QUnit.test('receiver precision: closed defaults and caller-supplied values', ass
 
 QUnit.test('receiver precision: local catch retains reads and tracks writes', assert => {
   const rows = [[1, 2]];
-  try { throw rows; } catch (e) { assert.same(e.length, 1); }
+  try { throw rows; } catch (error) { assert.same(error.length, 1); }
   const [{ at }] = rows;
   assert.same(at.call([3, 4], -1), 4);
   const box = { data: [1, 2] };
-  try { throw box; } catch (e) { e.data = 'ab'; }
+  try { throw box; } catch (error) { error.data = 'ab'; }
   assert.same(box.data.at(-1), 'b', 'the catch alias can replace the receiver family');
+  // eslint-disable-next-line no-unassigned-vars -- unwritten local key is the case under test
   let key;
   assert.same(Array[key], undefined, 'an unwritten local key holds undefined');
 });
@@ -126,7 +129,7 @@ QUnit.test('receiver precision: deleted field alias', assert => {
 
 QUnit.test('receiver precision: deleted field caught', assert => {
   const box = { __proto__: { data: 'pq' }, data: [8, 9] };
-  try { throw box; } catch (e) { delete e.data; }
+  try { throw box; } catch (error) { delete error.data; }
   const r = box.data.at(-1);
   assert.same(r, 'q', 'the inherited string replaces the removed array');
 });
@@ -276,11 +279,13 @@ QUnit.test('receiver precision: data resets an accessor before a setter', assert
   let defaults = 0;
   // Runtime JS allows duplicate members that TypeScript rejects; the data definition
   // removes the getter, so the final setter-only slot cannot invoke it.
+  /* eslint-disable no-dupe-keys, grouped-accessor-pairs -- runtime duplicate object members are under test */
   const box = {
     get toString() { reads++; return 'ab'; },
     toString: [1],
     set toString(value: any) {},
   };
+  /* eslint-enable no-dupe-keys, grouped-accessor-pairs -- end duplicate members test */
   const { toString: { includes } = (defaults++, [8, 9]) } = box;
   assert.true(includes.call([8, 9], 9));
   assert.same(defaults, 1);
@@ -288,6 +293,7 @@ QUnit.test('receiver precision: data resets an accessor before a setter', assert
   const paired = {
     get data() { reads++; return 'ab'; },
     set data(value: string) {},
+    // eslint-disable-next-line no-dupe-keys -- repeated setter is the case under test
     set data(value: string) {},
   };
   const { data: { at } = (defaults++, [1]) } = paired;
@@ -375,10 +381,12 @@ QUnit.test('receiver precision: an asserted String inner default need not cover 
 });
 
 QUnit.test('receiver precision: local type synonyms keep their alias bodies', assert => {
+  /* eslint-disable @typescript-eslint/no-unused-vars -- phantom type parameters match shadowed built-in arities */
   type PromiseLike<T> = string;
   type Thenable<T> = string;
   type IteratorObject<T> = string;
   type AsyncIteratorObject<T> = string;
+  /* eslint-enable @typescript-eslint/no-unused-vars -- end phantom synonym declarations */
   function promise(value: PromiseLike<number>) { return value.at(0); }
   function thenable(value: Thenable<number>) { return value.includes('b'); }
   function iterator(value: IteratorObject<number>) { return value.startsWith('a'); }
@@ -397,8 +405,10 @@ QUnit.test('receiver precision: constrained synonym parameters keep their constr
 });
 
 QUnit.test('receiver precision: local runtime type names keep their class heritage', assert => {
+  /* eslint-disable @typescript-eslint/no-unused-vars -- phantom type parameters match shadowed built-in arities */
   class PromiseLike<T> extends String {}
   class Thenable<T> extends String {}
+  /* eslint-enable @typescript-eslint/no-unused-vars -- end phantom class declarations */
   function promise(value: PromiseLike<string>) { return value.at(0); }
   function thenable(value: Thenable<string>) { return value.includes('b'); }
   assert.same(promise(new PromiseLike<string>('ab')), 'a');
@@ -406,6 +416,7 @@ QUnit.test('receiver precision: local runtime type names keep their class herita
 });
 
 QUnit.test('receiver precision: a local interface keeps its declared heritage', assert => {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- phantom type parameter matches built-in arity
   interface PromiseLike<T> extends String {}
   function read(value: PromiseLike<number>) { return value.at(0); }
   assert.same(read('ab'), 'a');
@@ -434,15 +445,18 @@ QUnit.test('async iteration reads an explicit field on the raw Promise', assert 
   const rows = { [Symbol.asyncIterator]() {
     return { next: () => Promise.resolve({ done: false as const, value }) };
   } };
+  /* eslint-disable es/no-async-functions, es/no-async-iteration, no-unreachable-loop -- transpiled async single-step probes */
   async function read(source: AsyncIterable<Promise<{ items: number[] }>>) {
     for await (const { items } of source) return items.at(-1);
   }
   async function readField(source: AsyncIterable<typeof value>) {
     for await (const row of source) return row.items.at(-1);
   }
+  /* eslint-enable es/no-async-functions, es/no-async-iteration, no-unreachable-loop -- end async iteration helpers */
   return Promise.all([read(rows), readField(rows)]).then(results => assert.deepEqual(results, ['c', 'c']));
 });
 
+// eslint-disable-next-line es/no-async-functions -- transpiled by babel
 QUnit.test('receiver precision: Promise.try settles an annotated array thenable to a string', async assert => {
   interface Job extends Array<number> { then(done: (value: string) => void): void }
   const calls: string[] = [];
@@ -533,6 +547,7 @@ QUnit.test('conditional and mapped types retain both live receiver families', as
 });
 
 QUnit.test('conditional receivers distinguish Map entries and PromiseLike', assert => {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- inferred constraint probes conditional narrowing
   type Entry<T> = T extends Iterable<infer E extends string> ? string : number[];
   type Awaitable<T> = T extends Promise<infer E> ? E : number[];
   function fromMap(value: Entry<Map<string, number>>) { return value.at(0); }

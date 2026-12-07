@@ -1,6 +1,7 @@
 // Local joins keep the reaching family, live alternatives, and evaluation order.
 QUnit.test('local flow: both arms replace the initializer', assert => {
   function read(flag: boolean) {
+    // eslint-disable-next-line no-useless-assignment -- initializer replaced by both arms is under test
     let value: string | string[] = 'old';
     if (flag) value = ['ab'];
     else value = ['cd'];
@@ -23,8 +24,10 @@ QUnit.test('local flow: a missing write retains the input', assert => {
 QUnit.test('local flow: a later complete join replaces the previous join', assert => {
   function read(first: boolean, second: boolean) {
     let value: string | string[];
+    /* eslint-disable no-useless-assignment -- first join replaced by the second join is under test */
     if (first) value = ['old'];
     else value = 'old';
+    /* eslint-enable no-useless-assignment -- end first join */
     if (second) value = 'ab';
     else value = 'cd';
     return value.at(0);

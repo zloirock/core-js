@@ -11,7 +11,6 @@ QUnit.test('mutated-slots-via-pure-import-ts: slot write through import= taints 
   pureGlobalThis.Map = ShimMap as never;
   try {
     const m = new Map([[1, 2]]);
-    // eslint-disable-next-line es/no-nonstandard-map-prototype-properties -- the shim marker IS the case under test
     assert.true((m as { shim?: boolean }).shim);
     assert.true(m instanceof (ShimMap as never));
   } finally {

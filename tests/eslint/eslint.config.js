@@ -2295,13 +2295,9 @@ const playwright = {
   'playwright/require-to-pass-timeout': ERROR,
 };
 
-const ts = {
-  ...reset(base, {}),
-  ...baseStyle,
+const tsRules = {
   // validating that TypeScript doc comments conform to the TSDoc specification
   'tsdoc/syntax': ERROR,
-  // specify the maximum length of a line in your program
-  '@stylistic/max-len': [OFF, { ...base['@stylistic/max-len'][1], code: 180 }],
   // require consistent spacing around type annotations
   '@stylistic/type-annotation-spacing': ERROR,
   // enforces consistent spacing inside TypeScript type generics
@@ -2310,24 +2306,71 @@ const ts = {
   '@stylistic/type-named-tuple-spacing': ERROR,
   // require that function overload signatures be consecutive
   '@typescript-eslint/adjacent-overload-signatures': ERROR,
-  // enforce type definitions to consistently use either `interface` or `type`
-  '@typescript-eslint/consistent-type-definitions': [ERROR, 'interface'],
-  // disallow extra non-null assertions
-  '@typescript-eslint/no-extra-non-null-assertion': ERROR,
   // enforce the use of top-level import type qualifier when an import only has specifiers with inline type qualifiers
   '@typescript-eslint/no-import-type-side-effects': ERROR,
-  // disallow explicit type declarations for variables or parameters initialized to a number, string, or boolean
-  '@typescript-eslint/no-inferrable-types': ERROR,
   // disallow unnecessary constraints on generic types
   '@typescript-eslint/no-unnecessary-type-constraint': ERROR,
   // disallow unsafe declaration merging
   '@typescript-eslint/no-unsafe-declaration-merging': ERROR,
-  // disallow empty exports that don't change anything in a module file
-  '@typescript-eslint/no-useless-empty-export': ERROR,
   // enforce using function types instead of interfaces with call signatures
   '@typescript-eslint/prefer-function-type': ERROR,
   // require using namespace keyword over module keyword to declare custom TypeScript modules
   '@typescript-eslint/prefer-namespace-keyword': ERROR,
+};
+
+const ts = {
+  ...reset(base, {}),
+  ...baseStyle,
+  // specify the maximum length of a line in your program
+  '@stylistic/max-len': OFF,
+  ...tsRules,
+  // enforce type definitions to consistently use either `interface` or `type`
+  '@typescript-eslint/consistent-type-definitions': [ERROR, 'interface'],
+  // disallow extra non-null assertions
+  '@typescript-eslint/no-extra-non-null-assertion': ERROR,
+  // disallow explicit type declarations for variables or parameters initialized to a number, string, or boolean
+  '@typescript-eslint/no-inferrable-types': ERROR,
+  // disallow empty exports that don't change anything in a module file
+  '@typescript-eslint/no-useless-empty-export': ERROR,
+};
+
+const e2eUsagePureTS = {
+  ...tsRules,
+  // swap core rules whose JS scope analysis misreads TypeScript overloads, types, and parameter properties
+  'default-param-last': OFF,
+  '@typescript-eslint/default-param-last': base['default-param-last'],
+  'no-dupe-class-members': OFF,
+  '@typescript-eslint/no-dupe-class-members': base['no-dupe-class-members'],
+  'no-redeclare': OFF,
+  '@typescript-eslint/no-redeclare': base['no-redeclare'],
+  'no-unused-private-class-members': OFF,
+  '@typescript-eslint/no-unused-private-class-members': base['no-unused-private-class-members'],
+  'no-unused-vars': OFF,
+  // probe signatures declare typed parameters solely to steer overload and type resolution
+  '@typescript-eslint/no-unused-vars': [ERROR, { ...base['no-unused-vars'][1], args: 'none' }],
+  'no-useless-constructor': OFF,
+  '@typescript-eslint/no-useless-constructor': base['no-useless-constructor'],
+  // relax rules that rewrite or reject the syntactic forms these e2e probes exercise:
+  // explicit parentheses around wrappers, instantiation expressions, and optional-chain boundaries are under test
+  '@stylistic/no-extra-parens': OFF,
+  'sonarjs/no-redundant-parentheses': OFF,
+  // compact single-line probe helpers and stub callbacks or setters
+  '@stylistic/max-statements-per-line': OFF,
+  'no-empty-function': OFF,
+  // explicit declaration kinds, shadowing, and void probes
+  'no-shadow': OFF,
+  'no-var': OFF,
+  'no-void': OFF,
+  'prefer-const': OFF,
+  'prefer-destructuring': OFF,
+  // stylistic rewrites that alter the tested function, class, switch, scope, thenable, or module form
+  'sonarjs/no-small-switch': OFF,
+  'sonarjs/prefer-immediate-return': OFF,
+  'unicorn/consistent-function-style': OFF,
+  'unicorn/no-static-only-class': OFF,
+  'unicorn/no-thenable': OFF,
+  'unicorn/prefer-smaller-scope': OFF,
+  'unicorn/require-module-specifiers': OFF,
 };
 
 const typeDefinitionsTests = {
@@ -2643,7 +2686,9 @@ const globalsZX = {
 
 // JSON and Markdown use ESLint's JavaScript language with a custom parser or processor.
 const jsFile = '*.{cjs,js,mjs,json,md}';
-// TypeScript is linted only here, with its own parser on top of the common rules
+// TypeScript is linted only here: declaration/type-definition trees reset JS base rules,
+// while `e2e-usage-pure` runtime `.ts` tests keep the common JS/e2e rules with TS-aware overrides.
+const e2eUsagePureTSFiles = 'tests/e2e-usage-pure/**/*.ts';
 const typeDefinitionsTestsFiles = 'tests/type-definitions/**/*.ts';
 const tsFiles = ['packages/core-js-types/src/**/*.d.ts', typeDefinitionsTestsFiles];
 
@@ -2668,7 +2713,7 @@ export default [
     ],
   },
   {
-    files: [`**/${ jsFile }`, ...tsFiles],
+    files: [`**/${ jsFile }`, ...tsFiles, e2eUsagePureTSFiles],
     languageOptions: {
       ecmaVersion: 'latest',
       sourceType: 'script',
@@ -2775,6 +2820,7 @@ export default [
   {
     files: [
       `tests/**/${ jsFile }`,
+      e2eUsagePureTSFiles,
       typeDefinitionsTestsFiles,
     ],
     rules: tests,
@@ -2782,6 +2828,7 @@ export default [
   {
     files: [
       `tests/@(helpers|unit-@(global|pure)|e2e-usage-pure|wpt-url-resources)/**/${ jsFile }`,
+      e2eUsagePureTSFiles,
       'tests/transpiler-integration/**/*.js',
     ],
     ignores: [
@@ -2805,6 +2852,7 @@ export default [
     files: [
       'tests/compat/tests.js',
       `tests/@(unit-global|e2e-usage-pure)/**/${ jsFile }`,
+      e2eUsagePureTSFiles,
       typeDefinitionsTestsFiles,
     ],
     // These tests exercise Annex B built-ins directly.
@@ -2823,6 +2871,7 @@ export default [
   {
     files: [
       `tests/@(helpers|unit-@(global|pure)|e2e-usage-pure)/**/${ jsFile }`,
+      e2eUsagePureTSFiles,
     ],
     languageOptions: {
       globals: globals.qunit,
@@ -2871,6 +2920,7 @@ export default [
   {
     files: [
       `tests/@(compat|unit-global|e2e-usage-pure)/**/${ jsFile }`,
+      e2eUsagePureTSFiles,
     ],
     languageOptions: {
       globals: globalsESNext,
@@ -2885,6 +2935,7 @@ export default [
   {
     files: [
       `@(scripts|tests)/*/**/${ jsFile }`,
+      e2eUsagePureTSFiles,
       typeDefinitionsTestsFiles,
     ],
     rules: {
@@ -2946,6 +2997,15 @@ export default [
       typeDefinitionsTestsFiles,
     ],
     rules: typeDefinitionsTests,
+  },
+  {
+    files: [
+      e2eUsagePureTSFiles,
+    ],
+    languageOptions: {
+      parser: parserTypeScript,
+    },
+    rules: e2eUsagePureTS,
   },
   {
     files: [

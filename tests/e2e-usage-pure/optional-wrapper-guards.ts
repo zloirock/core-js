@@ -1,4 +1,4 @@
-/* eslint-disable @stylistic/no-extra-parens -- Explicit source parentheses are part of the guard contract. */
+// Explicit source parentheses are part of the guard contract.
 import { withWindowPresence } from './unbacked-window-host.cjs';
 import { withTemporaryProperty } from '../helpers/restore-property.cjs';
 

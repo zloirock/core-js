@@ -11,6 +11,7 @@ QUnit.test('type calls: constrained literal arguments', assert => {
   }
   assert.same(numeric(-1).at(0), 31);
   assert.same(numeric(1).at(0), 'c');
+  /* eslint-disable es/no-bigint -- erased type-level literal and runtime-guarded BigInt call */
   function big<T extends bigint>(value: T): T extends -1n ? number[] : string {
     return (String(value) === '-1' ? [53] : 'ef') as any;
   }
@@ -18,6 +19,7 @@ QUnit.test('type calls: constrained literal arguments', assert => {
     assert.same(big(BigInt(-1) as -1n).at(0), 53);
     assert.same(big(BigInt(2) as 2n).at(0), 'e');
   }
+  /* eslint-enable es/no-bigint -- end BigInt probe */
 });
 
 QUnit.test('type calls: explicitly widened arguments', assert => {
@@ -93,6 +95,7 @@ QUnit.test('function results follow their actual slots and receiver', assert => 
   assert.same(first('abc').at(0), 'a');
   assert.deepEqual(receiver.call(owner).Array.from([1]), [9]);
   function shadow(value: number[]) {
+    // eslint-disable-next-line unicorn/catch-error-name -- intentionally shadows outer value parameter
     try { throw 'abc'; } catch (value: any) { return value; }
   }
   assert.same(shadow([7]).at(0), 'a');
@@ -136,8 +139,9 @@ QUnit.test('public overloads and explicit type arguments select instance helpers
   writable[1] = [31];
   assert.same(second(...writable, 'tail').at(0), 31);
 
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- outer class type param shadowed by method param
   class Box<T> {
-    *values<T>(value: T): Generator<T> { yield value; }
+    * values<T>(value: T): Generator<T> { yield value; }
   }
   for (const value of new Box<number[]>().values('abc')) assert.same(value.at(-1), 'c');
 });
@@ -149,7 +153,7 @@ QUnit.test('generic inference follows spread positions and writes before yield',
   assert.same(read([{ v: [29] }]), 29);
 
   class Box {
-    *values<T>(x: T, update = (x = JSON.parse('[37]'))) { yield x; }
+    * values<T>(x: T, update = (x = JSON.parse('[37]'))) { yield x; }
   }
   for (const value of new Box().values('ab')) assert.same(value.at(0), 37);
   for (const value of new Box().values('ab', 'keep')) assert.same(value.at(0), 'a');

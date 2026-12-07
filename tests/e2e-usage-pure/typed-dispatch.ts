@@ -158,7 +158,7 @@ QUnit.test('typed dispatch: a tagged template supplies its tag real arguments', 
   function bindFromInterpolation<T = number[]>(strings: TemplateStringsArray, value: T): T {
     return value;
   }
-  assert.same(bindFromInterpolation`x${'abc'}`.at(-1), 'c');
+  assert.same(bindFromInterpolation`x${ 'abc' }`.at(-1), 'c');
   function readStrings(strings: readonly string[]) {
     return strings.at(0);
   }
@@ -172,7 +172,7 @@ QUnit.test('typed dispatch: an overloaded tag is discriminated by the arguments 
   function pick(strings: TemplateStringsArray, a?: number, b?: number) {
     return a === undefined ? strings[0] : [a, b];
   }
-  assert.same(pick`x${1}${2}`.at(-1), 2);
+  assert.same(pick`x${ 1 }${ 2 }`.at(-1), 2);
   assert.same(pick`solo`.at(-1), 'o');
 });
 
@@ -232,6 +232,7 @@ QUnit.test('typed dispatch: an optional parameter admits undefined on every omit
   assert.same(firstOf([9]), 9);
 });
 
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- referenced via typeof in Parameters<> below
 declare function parametersTarget(items?: number[]): void;
 
 QUnit.test('typed dispatch: `Parameters<>` carries the parameter optionality into the tuple', assert => {
@@ -284,6 +285,7 @@ QUnit.test('typed dispatch: a readonly view is not its mutable form', assert => 
 });
 
 QUnit.test('typed dispatch: a user declaration outranks the utility of the same name', assert => {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- phantom type parameter matches Record<K, V> arity
   type Record<K, V> = V[];
   const shadowedAlias: Record<string, number> = [3, 4];
   assert.same(shadowedAlias.at(-1), 4);
@@ -293,6 +295,7 @@ QUnit.test('typed dispatch: a user declaration outranks the utility of the same 
   assert.same(pick([5, 6]).at(-1), 6);
 });
 
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- intentionally shadowed by parameter in test below
 declare function ambientMake(): number[];
 
 QUnit.test('typed dispatch: a value binding outranks the ambient declaration it shadows', assert => {
@@ -381,6 +384,7 @@ QUnit.test('typed dispatch: an unbraced switch case declares into the whole stat
       // the initializer has to be opaque to the type layer AND live at runtime: a literal - even
       // behind an `any` annotation - answers by itself and the case-local declaration is never
       // consulted, so the lock passes whether or not the walk reaches it
+      // eslint-disable-next-line no-case-declarations -- switch-wide block scope without extra braces is under test
       const row: Row = JSON.parse('{"items":[70,80,90]}');
       seen = row.items.at(-1);
   }

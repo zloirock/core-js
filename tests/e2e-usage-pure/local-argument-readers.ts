@@ -1,5 +1,5 @@
 QUnit.test('local argument readers: named and inline data retain their families', assert => {
-  function pick<T extends { rows: unknown }>(o: T): T["rows"] { return o.rows; }
+  function pick<T extends { rows: unknown }>(o: T): T['rows'] { return o.rows; }
   const box = { rows: [8, 9] } as const;
   assert.same(pick(box).at(-1), 9);
   assert.same(pick({ rows: 'ab' }).at(-1), 'b');
@@ -23,6 +23,7 @@ QUnit.test('local argument readers: an empty prototype exposes the constructor',
 });
 
 QUnit.test('local argument readers: a superclass exposes inherited statics', assert => {
+  // eslint-disable-next-line no-proto -- direct __proto__ read is the case under test
   function pick(o) { return o.__proto__; }
   class Base { static rows = [8, 9]; }
   class Box extends Base {}
