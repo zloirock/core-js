@@ -1,1 +1,0 @@
-arr.toSorted(fn);

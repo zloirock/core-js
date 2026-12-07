@@ -1,1 +1,0 @@
-Promise.allSettled = asPatch;

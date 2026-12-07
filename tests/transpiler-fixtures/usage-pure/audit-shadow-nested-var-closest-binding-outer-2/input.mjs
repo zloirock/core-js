@@ -1,3 +1,0 @@
-namespace Outer {
-  class WeakSet {}
-}

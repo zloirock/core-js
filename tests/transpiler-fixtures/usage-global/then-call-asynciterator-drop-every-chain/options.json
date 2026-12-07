@@ -4,6 +4,7 @@
       "@core-js",
       {
         "method": "usage-global",
+        "mode": "full",
         "version": "4.0",
         "targets": {
           "ie": 11

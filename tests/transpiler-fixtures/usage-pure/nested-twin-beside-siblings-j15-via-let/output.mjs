@@ -1,6 +1,6 @@
 import _Array$of from "@core-js/pure/actual/array/of";
 import _nameMaybeFunction from "@core-js/pure/actual/function/instance/name";
-const {
+let {
   junk: j15,
   of: {
     name: viaLet,

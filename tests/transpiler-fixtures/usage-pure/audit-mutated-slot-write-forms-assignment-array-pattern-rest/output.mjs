@@ -1,1 +1,0 @@
-[...WeakSet] = pool;

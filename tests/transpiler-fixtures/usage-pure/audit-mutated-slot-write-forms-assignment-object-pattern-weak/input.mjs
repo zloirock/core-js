@@ -1,1 +1,0 @@
-({ weak: WeakMap } = box);

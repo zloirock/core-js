@@ -1,2 +1,0 @@
-const other = {};
-export { other };

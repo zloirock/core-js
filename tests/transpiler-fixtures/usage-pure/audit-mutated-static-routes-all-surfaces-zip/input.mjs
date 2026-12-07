@@ -1,4 +1,3 @@
-// method-aware precision: a CLEAN key on the patched constructor keeps its receiver-less
-// import; a computed static-string key routes like the dot form; a parameter shadow is not
-// the global; `new` on a patched constructor uses the same injected object
+// Method-aware precision: deleting Iterator.from leaves clean sibling Iterator.zip receiver-less.
+delete Iterator.from;
 export const r5 = Iterator.zip(zs);

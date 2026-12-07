@@ -1,4 +1,0 @@
-let unshadowed;
-{
-  unshadowed = Math;
-}
