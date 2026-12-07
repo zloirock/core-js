@@ -148,14 +148,23 @@ const G_CONTEXTS = [
   { id: 'ts-param-prop', tpl: e => `(() => { class C { constructor(public p = ${ e }) {} } return new C().p; })()`, ts: true },
 ];
 
+// The wrapper dresses the receiver node and nothing else decides by it, so it does not ride the
+// product: every context x receiver x method takes ONE wrapper, in turn, and each wrapper still
+// meets every context and every receiver-method pair. A cell named here reaches code no cell of
+// the turn does - measured as the blocks of the provider and of both emitters a cell executes
+const G_OWN_WRAPPER_CELLS = new Set(['destructure-default/string-lit/replaceAll/cast']);
 function * generateGrammar() {
-  for (const ctx of G_CONTEXTS) {
+  for (const [contextIndex, ctx] of G_CONTEXTS.entries()) {
+    let pair = 0;
     for (const recv of G_RECEIVERS) {
       for (const method of G_METHODS) {
         if (!method.types.includes(recv.type)) continue;
-        for (const wrapper of G_WRAPPERS) {
+        const turn = (contextIndex + pair++) % G_WRAPPERS.length;
+        for (const [wrapperIndex, wrapper] of G_WRAPPERS.entries()) {
+          const id = `${ ctx.id }/${ recv.id }/${ method.id }/${ wrapper.id }`;
+          if (wrapperIndex !== turn && !G_OWN_WRAPPER_CELLS.has(id)) continue;
           const inner = wrapper.render(recv.src, method.call);
-          const name = `grammar/${ ctx.id }/${ recv.id }/${ method.id }/${ wrapper.id }`;
+          const name = `grammar/${ id }`;
           // grammar receivers are typed + provable -> the plugin MUST inject every polyfillable
           // call, so the builtin-stripped oracle applies (a leftover native call = a real missed
           // injection). hand-written EXPR_FAMILIES include deliberate bail cases (unprovable
@@ -17994,10 +18003,98 @@ function destructureMatrixCell({ hostId, host, receiverId, receiver, keys, nav, 
 const DM_SHAPES = Object.keys(DM_SPELLINGS).flatMap(spellingId => Object.keys(DM_NESTINGS).flatMap(nestingId => Object.keys(DM_WRAPPERS)
   .filter(wrapperId => wrapperId === 'none' || ['flat', 'obj1'].includes(nestingId) && ['plain', 'seFirst', 'seSecond'].includes(spellingId))
   .map(wrapperId => ({ spellingId, nestingId, wrapperId }))));
+// Nor does the matrix ride the full product of the four axes left. A plain cell rides
+// host x receiver x spelling with ONE nesting, in turn, and a TS wrapper rides every host x receiver
+// once with a spelling and a nesting in turn: any three axes still meet in every combination of
+// their values the full product has
+const DM_TURN_SPELLINGS = Object.keys(DM_SPELLINGS);
+const DM_TURN_NESTINGS = Object.keys(DM_NESTINGS);
+const DM_TS_WRAPPERS = Object.keys(DM_WRAPPERS).filter(wrapperId => wrapperId !== 'none');
+const DM_TS_SPELLINGS = [...new Set(DM_SHAPES.filter(({ wrapperId }) => wrapperId !== 'none').map(({ spellingId }) => spellingId))];
+const DM_TS_NESTINGS = [...new Set(DM_SHAPES.filter(({ wrapperId }) => wrapperId !== 'none').map(({ nestingId }) => nestingId))];
+function destructureMatrixTurn(hostIndex, receiverIndex, { spellingId, nestingId, wrapperId }) {
+  const turn = hostIndex + receiverIndex;
+  if (wrapperId === 'none') return nestingId === DM_TURN_NESTINGS[(turn + DM_TURN_SPELLINGS.indexOf(spellingId)) % DM_TURN_NESTINGS.length];
+  const wrapperIndex = DM_TS_WRAPPERS.indexOf(wrapperId);
+  return spellingId === DM_TS_SPELLINGS[(turn + receiverIndex + wrapperIndex) % DM_TS_SPELLINGS.length]
+    && nestingId === DM_TS_NESTINGS[(turn + wrapperIndex) % DM_TS_NESTINGS.length];
+}
+// ... and the four-way combinations that reach code no cell of the turn does - measured as the
+// blocks of the provider and of both emitters a cell executes. A cell found to be one belongs here
+const DM_FOUR_WAY_CELLS = new Set([
+  'paramDefault/ctor/seMiddle/flat/none',
+  'paramDefault/navRealmProto/seMiddle/obj2/none',
+  'paramDefault/navRealm/seMiddle/flat/none',
+  'paramDefault/literal/boundKey/flat/none',
+  'paramDefault/navProto/seMiddle/flat/none',
+  'paramDefault/seqCtor/boundKey/flat/none',
+  'paramDefault/literal/twoSe/flat/none',
+  'paramDefault/navProto/seMiddle/obj1/none',
+  'paramDefault/navProto/seMiddle/arr2/none',
+  'assign/navRealmProto/plain/flat/none',
+  'assign/seqCtor/plain/flat/none',
+  'assign/realmNav/seMiddle/flat/none',
+  'assign/navRealmProto/defaulted/flat/none',
+  'assign/literal/defaulted/flat/none',
+  'assign/navProto/twoSe/arrInObj/none',
+  'assign/realmNav/plain/flat/as',
+  'assign/proto/plain/obj2/none',
+  'assign/navProto/plain/flat/as',
+  'exportMulti/seqCtor/seSecond/flat/none',
+  'exportMulti/navRealm/seFirst/arrInObj/none',
+  'exportMulti/seqCtor/seMiddle/flat/none',
+  'exportMulti/literal/seSecond/arr2/none',
+  'var/navRealm/seFirst/obj1/none',
+  'var/proto/plain/obj2/none',
+  'var/literal/twoSe/arrInObj/none',
+  'forOfConst/ctor/defaulted/flat/none',
+  'forOfConst/realmNav/seMiddle/flat/none',
+  'forOfConst/proto/defaulted/flat/none',
+  'forOfConst/navProto/twoSe/arr2/none',
+  'forOfConst/ctor/plain/flat/none',
+  'forOfConst/ctor/seMiddle/objInArr/none',
+  'forOfConst/proto/seMiddle/arrInObj/none',
+  'forOfConst/proto/seMiddle/arr2/none',
+  'forOfConst/navProto/seFirst/flat/none',
+  'forOfConst/navProto/twoSe/objInArr/none',
+  'forOfAssign/navRealmProto/plain/obj2/none',
+  'forOfAssign/navRealm/seMiddle/flat/none',
+  'forOfAssign/navRealmProto/seSecond/arr2/none',
+  'forOfAssign/navRealmProto/defaulted/obj2/none',
+  'paramArg/proto/seMiddle/flat/none',
+  'paramArg/realmNav/defaulted/flat/none',
+  'paramArg/navRealm/seMiddle/flat/none',
+  'paramArg/navRealmProto/seFirst/obj2/none',
+  'paramArg/ctor/defaulted/flat/none',
+  'paramArg/seqCtor/defaulted/obj2/none',
+  'paramArg/navProto/plain/arrInObj/none',
+  'assignValue/navRealm/defaulted/flat/none',
+  'assignValue/navProto/boundKey/arrInObj/none',
+  'assignValue/navRealm/twoSe/flat/none',
+  'wrapSoleDecl/navProto/twoSe/objInArr/none',
+  'wrapSoleDecl/proto/plain/arrInObj/none',
+  'wrapSoleDecl/navRealmProto/twoSe/objInArr/none',
+  'const/realmNav/plain/flat/none',
+  'const/proto/twoSe/objInArr/none',
+  'const/navProto/plain/flat/as',
+  'const/navRealm/boundKey/arrInObj/none',
+  'let/literal/seSecond/flat/none',
+  'assignBodyless/seqCtor/seMiddle/flat/none',
+  'assignSeq/seqCtor/seMiddle/flat/none',
+  'wrapMulti/realmNav/plain/arrInObj/none',
+  'arrowDefault/proto/plain/obj1/none',
+  'exportConst/realmNav/seMiddle/flat/none',
+  'exportConst/literal/plain/arr2/none',
+  'exportConst/navProto/seFirst/obj1/nonNull',
+  'exportConst/navProto/twoSe/arr2/none',
+  'exportVar/literal/seSecond/flat/none',
+]);
 function * generateDestructureMatrix() {
-  for (const [hostId, host] of Object.entries({ ...DM_HOSTS, ...DM_EXPORT_HOSTS })) {
-    for (const [receiverId, { receiver, keys, nav = pattern => pattern }] of Object.entries(DM_RECEIVERS)) {
+  for (const [hostIndex, [hostId, host]] of Object.entries({ ...DM_HOSTS, ...DM_EXPORT_HOSTS }).entries()) {
+    for (const [receiverIndex, [receiverId, { receiver, keys, nav = pattern => pattern }]] of Object.entries(DM_RECEIVERS).entries()) {
       for (const shape of DM_SHAPES) {
+        const own = DM_FOUR_WAY_CELLS.has(`${ hostId }/${ receiverId }/${ shape.spellingId }/${ shape.nestingId }/${ shape.wrapperId }`);
+        if (!own && !destructureMatrixTurn(hostIndex, receiverIndex, shape)) continue;
         yield destructureMatrixCell({ hostId, host, receiverId, receiver, keys, nav, ...shape });
       }
     }

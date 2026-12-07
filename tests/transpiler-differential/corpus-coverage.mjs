@@ -51,7 +51,7 @@ export function checkCorpusCoverage(corpus) {
     'object-hop-pairing': [164, 84],
     'parameter-receiver': [126, 74],
     'captured-container-write': [80, 46],
-    'destructure-matrix': [10032, 7776],
+    'destructure-matrix': [1738, 1371],
     'selection-container-reads': [15, 13],
     'decided-for-of-head-reads': [330, 324],
     'keyed-captures-beside-siblings': [148, 145],
@@ -214,29 +214,29 @@ export function checkCorpusCoverage(corpus) {
     check(`${ name } requested strip count`, family.values().filter(Boolean).toArray().length, stripped);
   }
   // Host-local counts pin the larger matrix without copying its admission predicate.
-  for (const [host, stripped] of Object.entries({
-    const: 436,
-    let: 436,
-    var: 436,
-    assign: 448,
-    assignValue: 528,
-    assignBodyless: 448,
-    assignSeq: 452,
-    wrapMulti: 424,
-    wrapSoleDecl: 344,
-    wrapMultiDecl: 344,
-    forOfConst: 356,
-    forOfAssign: 360,
-    paramDefault: 340,
-    paramArg: 340,
-    arrowDefault: 340,
-    exportConst: 436,
-    exportLet: 436,
-    exportVar: 436,
-    exportMulti: 436,
+  for (const [host, [size, stripped]] of Object.entries({
+    const: [92, 78],
+    let: [89, 72],
+    var: [91, 72],
+    assign: [97, 81],
+    assignValue: [91, 91],
+    assignBodyless: [89, 78],
+    assignSeq: [89, 80],
+    wrapMulti: [89, 71],
+    wrapSoleDecl: [91, 64],
+    wrapMultiDecl: [88, 58],
+    forOfConst: [98, 70],
+    forOfAssign: [92, 65],
+    paramDefault: [97, 67],
+    paramArg: [95, 62],
+    arrowDefault: [89, 57],
+    exportConst: [92, 74],
+    exportLet: [88, 75],
+    exportVar: [89, 77],
+    exportMulti: [92, 79],
   })) {
     const cells = [...families.get('destructure-matrix')].filter(([cell]) => cell.startsWith(`${ host }/`));
-    check(`${ host } matrix size`, cells.length, 528);
+    check(`${ host } matrix size`, cells.length, size);
     check(`${ host } matrix strip count`, cells.filter(([, strip]) => strip).length, stripped);
   }
   for (const host of ['unbraced-var', 'loop-head']) {
