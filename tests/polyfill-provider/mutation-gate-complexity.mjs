@@ -50,6 +50,29 @@ runBoth('repeated writes to one imported static', `
   check(`${ label }/distinct calls`, new Set(sites).size, calls);
 });
 
+// A call to an exported writer only needs its enclosing guards when an argument can be a static owner.
+for (const [argument, guard, written] of [['state', '', false], ['Map', '', true], ['Map', 'if (false)', false]]) {
+  const source = `export function write(target) { target.from = custom; } const state = {}; ${ guard } write(${ argument });`;
+  runBoth(`exported writer/${ argument }/${ guard }`, source, (parser, program, label) => {
+    const statement = program.node.body.at(-1);
+    const { set } = Map.prototype;
+    let indexed = false;
+    try {
+      // eslint-disable-next-line no-extend-native -- Detect construction of a source path for the call statement.
+      Map.prototype.set = function (node, path) {
+        if (node === statement && path?.node === node && path.parentPath) indexed = true;
+        return set.call(this, node, path);
+      };
+      const { mutationRoots } = collectFileCensus(program.node, [mutationShapesReducer(null, true), escapedCtorReferencesReducer()]);
+      check(`${ label }/Map write`, mutationRoots.names.has('Map'), written);
+    } finally {
+      // eslint-disable-next-line no-extend-native -- Restore the original method.
+      Map.prototype.set = set;
+    }
+    if (argument === 'state') check(`${ label }/indexed call without a static owner`, indexed, false);
+  });
+}
+
 // Borrow-receiver bucket memoization along alias chains must scale linearly rather than re-checking every borrow per alias.
 const borrowProbes = new Map();
 for (const size of [8, 16, 32]) {
