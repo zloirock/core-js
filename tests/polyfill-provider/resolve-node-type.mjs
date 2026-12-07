@@ -13161,6 +13161,56 @@ runBoth(
   },
 );
 
+for (const [source, ctor, nullish] of [
+  ['function f(a: number[] | null) { const result = a?.slice(); }', 'Array', true],
+  ['function f(a: number[]) { const result = a?.slice(); }', 'Array', false],
+  ['function f(a: number[] | null) { const result = a?.slice()!; }', 'Array', true],
+  ['const result = globalThis.window?.Array(1);', 'Array', true],
+  ['const result = Object.create?.(null);', 'Object', true],
+  ['const result = Object.setPrototypeOf?.({}, null);', 'Object', true],
+  ['function f(u: URL | null) { const result = u?.searchParams; }', 'URLSearchParams', true],
+  [
+    "export {}; declare var fetch: ((u: string) => Promise<unknown>) | undefined; const result = fetch?.('/x');",
+    'Promise',
+    true,
+  ],
+  [
+    "export {}; declare const fetch: typeof globalThis.fetch | undefined; const result = (fetch)?.('/x');",
+    'Promise',
+    true,
+  ],
+  [
+    "export {}; declare var fetch: ((u: string) => Promise<unknown>) | undefined; const f = fetch; const result = f?.('/x');",
+    'Promise',
+    true,
+  ],
+  [
+    "const result = (fetch as ((u: string) => Promise<unknown>) | undefined)?.('/x');",
+    'Promise',
+    true,
+  ],
+  ['function f(load?: () => number[]) { const result = load?.(); }', 'Array', true],
+]) {
+  runBoth(`optional result: ${ source }`, source, (adapter, prog, lbl) => {
+    const decl = adapter.pickPath(prog, 'VariableDeclarator', p => p.node.id.name === 'result');
+    const init = decl.get('init');
+    const resolver = adapter.makeResolver();
+    checkType(lbl, resolver.resolveNodeType(init), { primitive: false, ctor, nullish });
+    check(`${ lbl } (definitely an object)`, resolver.isObject(init), !nullish);
+  });
+}
+
+for (const [receiver, nullish] of [
+  ['a?.slice()', false],
+  ['(a?.slice())!', true],
+]) {
+  runBoth(
+    `optional chain receiver at a following member: ${ receiver }`,
+    `function f(a: number[] | null) { return ${ receiver }.at(0); }`,
+    (adapter, prog, lbl) => checkType(lbl, atReceiver(adapter, prog), { primitive: false, ctor: 'Array', nullish }),
+  );
+}
+
 runBoth(
   'logical fold: plain member access on a non-nullable receiver still folds',
   'function f(o: { a: number[] }) { const x = o.a ?? "s"; }',

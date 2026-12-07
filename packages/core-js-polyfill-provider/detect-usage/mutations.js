@@ -14093,6 +14093,7 @@ export function createDetectionAdapter({
   getNativeRealmReads = () => null,
   getInjector = null,
   resolvePure = null,
+  globalEntryIsProvided = null,
   isEntryCarried = null,
   isEntryAvailable = null,
   getMutatedStatics = () => null,
@@ -14345,6 +14346,9 @@ export function createDetectionAdapter({
       };
     },
     isKnownGlobalName,
+    providesGlobal(name) {
+      return NATIVE_STATIC_OWNERS.has(name) || method === 'usage-global' && !!globalEntryIsProvided?.(name);
+    },
     // does a directive the user wrote (`core-js-disable-line` and kin) cover this node: nothing there is
     // rewritten, so a read there is served by nothing this build does
     isOptedOut,

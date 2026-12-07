@@ -400,6 +400,7 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
     isEntryNeeded,
     isEntryAvailable,
     isEntryCarried,
+    globalEntryIsProvided,
     mode,
     packages,
     pkg,
@@ -570,6 +571,7 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
     getNativeRealmReads: () => fileCensus?.nativeRealmReads,
     // the build's backing of a global or static (`served`), and the set it is configured for (`available`)
     resolvePure,
+    globalEntryIsProvided,
     isEntryCarried,
     isEntryAvailable,
     getMutatedStatics: () => mutatedStatics,

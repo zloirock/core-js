@@ -821,6 +821,41 @@ for (const [label, source, fullMap] of [
   }
 }
 
+// A substituted static always runs, including when a later consumer follows its result through a binding.
+for (const [emitter, collect] of [['babel', babelImports], ['unplugin', unpluginImports], ['pre+post', unpluginPhaseImports]]) {
+  for (const call of ['Array.from?.([])', 'Array?.from?.([])', 'window.Array?.from([])']) {
+    const calls = await collect(`const r = ${ call }; Object.freeze(r); export const x = (r ?? 'abc').at(0);`, PURE);
+    check(`${ call } [${ emitter }]: array at`, calls.has('@core-js/pure/actual/array/instance/at'), true);
+    check(`${ call } [${ emitter }]: generic at`, calls.has('@core-js/pure/actual/instance/at'), false);
+    check(`${ call } [${ emitter }]: freeze`, calls.has('@core-js/pure/actual/object/freeze'), false);
+  }
+  for (const [owner, fallback] of [['Promise', false], ['globalThis.window?.Promise', true]]) {
+    const source = `const r = ${ owner }?.try(() => 1); export const x = (r ?? 'abc').at(0);`;
+    const imports = await collect(source, { ...PURE, targets: { chrome: 90 } });
+    check(`optional static on ${ owner } [${ emitter }]: try`, imports.has('@core-js/pure/actual/promise/try'), true);
+    check(`optional static on ${ owner } [${ emitter }]: string at`, imports.has('@core-js/pure/actual/string/instance/at'), fallback);
+  }
+  for (const [label, exclude, fallback] of [
+    ['included', [], false],
+    ['excluded', [/^es\.promise\./u], true],
+    ['constructor excluded', ['es.promise.constructor'], true],
+    ['method excluded', ['es.promise.finally'], false],
+  ]) {
+    const imports = await collect("const r = globalThis.Promise?.resolve(1); Object.freeze(r); export const x = (r ?? 'abc').at(0);", {
+      ...GLOBAL,
+      exclude,
+    });
+    check(`optional Promise/${ label } [${ emitter }]: constructor`, imports.has('core-js/modules/es.promise.constructor'), !fallback);
+    check(`optional Promise/${ label } [${ emitter }]: freeze`, imports.has('core-js/modules/es.object.freeze'), fallback);
+    check(`optional Promise/${ label } [${ emitter }]: string at`, imports.has('core-js/modules/es.string.at'), fallback);
+  }
+  const qualified = await collect('const r = globalThis.Object?.create(null); export const x = Object.freeze(r);', PURE);
+  check(`optional static receiver [${ emitter }]: create`, qualified.has('@core-js/pure/actual/object/create'), true);
+  check(`optional static receiver [${ emitter }]: freeze`, qualified.has('@core-js/pure/actual/object/freeze'), false);
+  const guarded = await collect("const r = (typeof Symbol !== 'undefined' ? globalThis.window?.Array : null)?.(1); Object.freeze(r);", PURE);
+  check(`optional selected constructor [${ emitter }]: freeze`, guarded.has('@core-js/pure/actual/object/freeze'), true);
+}
+
 // A raw nested pattern read needs its static on every constructor the written source may hold.
 for (const [label, pattern, initial, written, globalClaim = true] of [
   ['array', '[{ groupBy }]', '[Array]', '[Map]'],

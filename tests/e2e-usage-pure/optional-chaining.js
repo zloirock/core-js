@@ -1794,3 +1794,12 @@ QUnit.test('optional aliases retain source reads and skip absent arguments', ass
   assert.same(read(null), undefined);
   assert.deepEqual(log, []);
 });
+
+QUnit.test('optional array method result can select a string fallback', assert => {
+  function first(present) {
+    const items = present ? [1, 2] : null;
+    return (items?.slice() ?? 'abc').at(0);
+  }
+  assert.strictEqual(first(false), 'a');
+  assert.strictEqual(first(true), 1);
+});

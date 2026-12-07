@@ -479,6 +479,7 @@ export default function createPlugin(options) {
     // the build's backing of a global or static (`served`), and the set it is configured for (`available`);
     // the resolver's half is destructured below, so it is read lazily like `getPackages`
     resolvePure,
+    globalEntryIsProvided: name => globalEntryIsProvided(name),
     isEntryCarried: entry => isEntryCarried(entry),
     isEntryAvailable: entry => isEntryAvailable(entry),
     getMutatedStatics: () => currentMutatedStatics,
@@ -571,6 +572,7 @@ export default function createPlugin(options) {
     getCoreJSEntry,
     isEntryAvailable,
     isEntryCarried,
+    globalEntryIsProvided,
     isEntryNeeded,
     resolveUsage,
     resolvePure: resolvePureUnfiltered,
