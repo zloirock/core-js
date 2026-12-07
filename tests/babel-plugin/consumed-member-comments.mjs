@@ -1,15 +1,19 @@
 // Consuming a member must preserve the complete lexical comment sequence, including nested calls.
+import { rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
+import { transform as transformRolldown } from 'rolldown/experimental';
 import { createChecker } from '../polyfill-provider/harness.mjs';
+import { createTestDirectory } from '../transpiler-differential/temporary-directory.mjs';
+import { checkLeadingComments } from '../unplugin/leading-comments.mjs';
 import plugin from '../../packages/core-js-babel-plugin/index.js';
 import createUnplugin from '../../packages/core-js-unplugin/internals/plugin.js';
 
 const requireBabel = process.env.BABEL_REQUIRE_FROM
   ? createRequire(pathToFileURL(`${ path.resolve(process.env.BABEL_REQUIRE_FROM) }/`).href)
   : createRequire(import.meta.url);
-const { parseAsync, transformAsync } = requireBabel('@babel/core');
-const { checkDeep, check, finish } = createChecker('consumed-member-comments');
+const { parseAsync, parseSync, transformAsync, transformFromAstSync, transformSync } = requireBabel('@babel/core');
+const { checkDeep, check, checkTruthy, finish } = createChecker('consumed-member-comments');
 const config = { filename: 'input.mjs', configFile: false, babelrc: false };
 async function signature(source) {
   return (await parseAsync(source, { ...config, parserOpts: { plugins: ['typescript'] } })).comments.map(({ type, value }) => [type, value]);
@@ -346,6 +350,51 @@ for (const [label, source, names] of [
       ast.program.body.filter(node => node.type === 'ImportDeclaration').map(node => node.source.value).sort(),
       expected.toSorted(),
     );
+  }
+}
+
+// File pragmas, license headers and real CRLF directives run against whichever Babel host this pass selects.
+{
+  const host = process.env.BABEL_REQUIRE_FROM ? 'babel-plugin-v7' : 'babel-plugin';
+  const baseOptions = { version: '4.0', targets: { ie: 11 } };
+  const pragmaSource = '/** @jsx h */\n/** @jsxFrag Fragment */\nexport const r = <>{[7].at(0)}</>;';
+  const pragmaConfig = { filename: '/view.tsx', babelrc: false, configFile: false, parserOpts: { plugins: ['jsx'] } };
+  // eslint-disable-next-line node/no-sync -- Exercise the synchronous transform and parser contracts.
+  const astResult = transformFromAstSync(parseSync(pragmaSource, pragmaConfig), undefined, {
+    ...pragmaConfig,
+    plugins: [[plugin, { ...baseOptions, method: 'usage-pure' }]],
+  });
+  const loweredAst = await transformRolldown('view.tsx', astResult.code, { jsx: { runtime: 'classic' } });
+  check(`${ host }/AST without source retains both pragmas`, loweredAst.code.includes('React'), false);
+
+  const directory = await createTestDirectory('leading-comments-babel-');
+  try {
+    await checkLeadingComments({
+      host,
+      // eslint-disable-next-line node/no-sync -- Exercise the synchronous transform contract.
+      compile: (source, method, sibling = false) => transformSync(source, {
+        filename: '/view.tsx',
+        babelrc: false,
+        configFile: false,
+        parserOpts: { plugins: ['jsx', 'typescript'] },
+        plugins: [
+          ...sibling ? [({ types }) => ({ pre(file) {
+            file.path.unshiftContainer('body', types.variableDeclaration('const', [types.variableDeclarator(types.identifier('sibling'), types.numericLiteral(1))]));
+          } })] : [],
+          [plugin, { ...baseOptions, method }],
+        ],
+      }),
+      directory,
+      check,
+      checkTruthy,
+      checkEarlierSibling: true,
+    });
+  } finally {
+    try {
+      await rm(directory, { recursive: true, force: true });
+    } catch (error) {
+      console.error(error);
+    }
   }
 }
 

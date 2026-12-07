@@ -25,6 +25,31 @@ const requireBabel = BABEL_REQUIRE_FROM
 const { transformAsync } = requireBabel('@babel/core');
 
 const { checkTruthy, finish } = createChecker('post-sweep-introduced-global');
+const localBabelModules = BABEL_REQUIRE_FROM
+  ? `${ await fs.realpath(path.resolve(BABEL_REQUIRE_FROM, 'node_modules')) }${ path.sep }`
+  : null;
+if (localBabelModules) {
+  const realCore = await fs.realpath(requireBabel.resolve('@babel/core/package.json'));
+  checkTruthy('babel host isolation/@babel/core', realCore.startsWith(localBabelModules), realCore);
+}
+
+async function resolveLoweringPlugins(entries, label) {
+  const resolved = [];
+  for (const [name, options] of entries) {
+    if (name === '@core-js') {
+      resolved.push([name, options]);
+      continue;
+    }
+    const target = name.replace(/^@babel\/(?!plugin-)/u, '@babel/plugin-');
+    const file = requireBabel.resolve(target);
+    if (localBabelModules && name.startsWith('@babel/')) {
+      const real = await fs.realpath(file);
+      checkTruthy(`babel host isolation/${ label }/${ target }`, real.startsWith(localBabelModules), real);
+    }
+    resolved.push([file, options]);
+  }
+  return resolved;
+}
 
 // sibling plugin, ordered BEFORE core-js so its Program.exit runs first: it renames a marker
 // identifier to the requested name (`Map` by default) in-place at exit - AFTER the main traversal
@@ -318,6 +343,7 @@ for (const importStyle of [undefined, 'require']) {
 // below still requires its namespace, independently of the helper's local names.
 {
   const lowering = requireBabel('../../babel.config.js');
+  const loweringPlugins = await resolveLoweringPlugins(lowering.plugins, 'babel.config');
   const expected = [
     '@core-js/pure/actual/get-iterator',
     '@core-js/pure/actual/get-iterator-method',
@@ -352,7 +378,7 @@ for (const importStyle of [undefined, 'require']) {
       babelrc: false,
       plugins: [
         ['@core-js', { method: 'usage-pure', version: '4.0', targets: { ie: 11 }, importStyle }],
-        ...lowering.plugins.map(([name, options]) => [requireBabel.resolve(name.replace('@babel/', '@babel/plugin-')), options]),
+        ...loweringPlugins,
       ],
     });
     const actual = code.matchAll(/require\(["'](?<source>@core-js\/pure\/[^"']+)["']\)/gu).map(match => match.groups.source).toArray().sort();
@@ -409,6 +435,7 @@ for (const [label, test, takesFallback] of [
 // Count reads of its spanless selections so a broken memo fails before exhausting the heap.
 {
   const lowering = requireBabel('../../scripts/bundle-tests/webpack.usage-pure-babel.config.js').module.rules[0].use.options;
+  const loweringPlugins = await resolveLoweringPlugins(lowering.plugins, 'webpack.usage-pure');
   const counter = { roots: 0, reads: 0 };
   function countGeneratedSelections() {
     return {
@@ -463,10 +490,7 @@ for (const [label, test, takesFallback] of [
       filename: fileURLToPath(new URL('../e2e-usage-pure/destructuring.js', import.meta.url)),
       plugins: [
         countGeneratedSelections,
-        ...lowering.plugins.map(([name, options]) => [
-          name === '@core-js' ? name : requireBabel.resolve(name.replace(/^@babel\/(?!plugin-)/u, '@babel/plugin-')),
-          options,
-        ]),
+        ...loweringPlugins,
       ],
     }));
   } catch (error) {
