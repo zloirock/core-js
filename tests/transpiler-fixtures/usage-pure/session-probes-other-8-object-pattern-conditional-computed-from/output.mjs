@@ -3,7 +3,9 @@ import _Array$from from "@core-js/pure/actual/array/from";
 // Object rest keeps instance slots native; proven static leaves receive their pure entries.
 let pick = 1;
 const userObj = {};
-const k = 'k';
+function k() {
+  return key;
+}
 {
   const {
     w: {

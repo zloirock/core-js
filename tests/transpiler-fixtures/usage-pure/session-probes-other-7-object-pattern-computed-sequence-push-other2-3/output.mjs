@@ -5,6 +5,9 @@ import _Object$is from "@core-js/pure/actual/object/is";
 function eff() {
   return Object;
 }
+const log = {
+  push() {}
+};
 {
   const is = _Object$is;
   r;
@@ -15,7 +18,7 @@ function eff() {
 }
 {
   const _ref = {
-      q: (eff.push('se'), 1),
+      q: (log.push('se'), 1),
       p: holder.p
     },
     {
@@ -24,7 +27,7 @@ function eff() {
     {
       p: _ref2
     } = _ref,
-    m2 = null == _ref2 ? _ref2[""] : (eff.push('key'), _flatMaybeArray(_ref2)),
+    m2 = null == _ref2 ? _ref2[""] : (log.push('key'), _flatMaybeArray(_ref2)),
     {
       other2
     } = _ref2;

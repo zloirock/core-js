@@ -1,3 +1,0 @@
-{
-const { is } = Object; is;
-}

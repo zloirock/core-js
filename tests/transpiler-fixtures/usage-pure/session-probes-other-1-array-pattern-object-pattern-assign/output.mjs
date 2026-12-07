@@ -1,5 +1,0 @@
-{
-  const [{
-    assign
-  }] = [, Object];
-}
