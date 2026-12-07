@@ -344,7 +344,7 @@ function synthesizeLocs(program, comments, source) {
     const siblings = node.declarations ?? node.expressions ?? node.body;
     if (blankBefore && Array.isArray(siblings) && siblings.length > 1) bindingLists.push(siblings);
     const objectEnd = node.type === 'MemberExpression' && sourceOffset(node.object, 'end');
-    if (Number.isInteger(objectEnd) && node.property.start > objectEnd + 1
+    if (Number.isInteger(objectEnd) && node.property.start > objectEnd + 2
       && firstCommentFrom(objectEnd)?.end <= node.property.start) {
       // Capture the gap before peeling the receiver's grouping parentheses.
       const from = objectEnd;
@@ -361,7 +361,8 @@ function synthesizeLocs(program, comments, source) {
     if (node.type === 'CallExpression' && !node.typeArguments && !node.optional) {
       const member = node.callee;
       const from = member.end;
-      if (member.type !== 'ParenthesizedExpression' && Number.isInteger(from) && firstCommentFrom(from)?.end < node.end) {
+      if (member.type !== 'ParenthesizedExpression' && Number.isInteger(from) && source[from] !== '('
+        && firstCommentFrom(from)?.end < node.end) {
         const to = codeOffset(source, comments, from, 1);
         if (source[to] === '(') movedTails.push({ member, from, to });
       }
@@ -385,7 +386,7 @@ function synthesizeLocs(program, comments, source) {
     if (source[node.end - 1] === ';') {
       const value = node.declarations?.at(-1)?.init ?? node.expression ?? node.argument;
       // Comments before a written semicolon still belong to the value on the next pass.
-      if (value && value.type !== 'ParenthesizedExpression' && Number.isInteger(value.end)
+      if (value && value.type !== 'ParenthesizedExpression' && Number.isInteger(value.end) && value.end < node.end - 1
         && firstCommentFrom(value.end)?.end < node.end && codeOffset(source, comments, value.end, 1) === node.end - 1) {
         movedTails.push({ member: value, from: value.end, to: node.end - 1 });
       }
@@ -409,7 +410,8 @@ function synthesizeLocs(program, comments, source) {
       // A second pass sees the extracted property's tail before the binding's equals sign.
       const member = node.id ?? node.left;
       const from = member.end;
-      const comment = Number.isInteger(from) && firstCommentFrom(from);
+      // An equals sign at either position leaves no room for a comment before it.
+      const comment = Number.isInteger(from) && source[from] !== '=' && source[from + 1] !== '=' && firstCommentFrom(from);
       if (comment?.end <= (node.init ?? node.right)?.start) {
         // The parser can omit the parentheses around an asserted assignment target.
         const to = codeAfterClosingParens(source, comments, from);

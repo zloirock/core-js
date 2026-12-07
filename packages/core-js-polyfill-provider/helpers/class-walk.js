@@ -383,6 +383,7 @@ const PROXY_WRITE_ORIGINS = new WeakMap();
 // census-reducer form, from the shared file-census walk both emitters run before any rewrite
 export function proxyWriteOriginsReducer() {
   return {
+    types: ['AssignmentExpression'],
     visit(node) {
       if (node.type !== 'AssignmentExpression' || node.operator !== '='
         || node.left?.type !== 'Identifier') return;
@@ -603,6 +604,7 @@ export function ctorAliasShapesReducer() {
   let hasDestructureSource = false;
   let hasGlobalKey = false;
   return {
+    types: ['AssignmentExpression', 'VariableDeclarator', 'ObjectPattern'],
     visit(node) {
       if (hasDestructureSource && hasGlobalKey) return;
       const pattern = node.type === 'AssignmentExpression' && node.operator === '=' ? node.left

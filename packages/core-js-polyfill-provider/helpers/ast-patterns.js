@@ -2850,6 +2850,9 @@ function useSitsInStatementHead(usePath, hostNode, slots) {
 // binding really sits in a body slot
 export function bindingInvisibleFromUseRegion(bindingPath, usePath) {
   if (!bindingPath?.node || !usePath?.node) return false;
+  // A variable declared directly in the program is outside every parameter list
+  // and statement body that could hide a declaration from this use.
+  if (bindingPath.node.type === 'VariableDeclarator' && bindingPath.parentPath?.parentPath?.node?.type === 'Program') return false;
   const { paramOwner, decoratedOwner, catchParamOwner, closureRegions } = useRegionFrames(usePath);
   const decorated = decoratedOwner?.node ?? null;
   const paramBody = decorated ? null : paramOwner?.node?.body ?? null;
@@ -4867,16 +4870,6 @@ export function isAlwaysEvaluatedSlot(parentNode, childNode) {
   return Array.isArray(slot) || (!!slot && slot === childNode);
 }
 
-// is `node` (a reassignment site) a logical-assignment of its binding? babel records the
-// AssignmentExpression directly; estree-toolkit records the target Identifier, so resolve the
-// enclosing `name <op>= ...` to read its operator. Only a name or member can be a logical
-// assignment target; declarations and branching hosts need no owner-wide write index.
-function isLogicalAssignReassignment(node, ownerNode) {
-  const assignment = node.type === 'AssignmentExpression' ? node
-    : node.type === 'Identifier' || isMemberAccessNode(node) ? enclosingValueFlowAssignment(node, ownerNode) : null;
-  return !!assignment && LOGICAL_ASSIGN_OPS.has(assignment.operator);
-}
-
 // locate `target` in `ownerNode`'s var scope and return the ordered conditional-branch nodes
 // guarding it, or null when not found (a nested var-scope boundary on the spine - `var`
 // doesn't hoist across them; a definition-time slot stands outside its function: `definitionTimeSlotOf`).
@@ -4889,10 +4882,16 @@ export const collectVarGuardsToDeclarator = memoizeByNodePair((ownerNode, target
   const parents = ownerParentIndexLocating(ownerNode, target, targetPath);
   if (target !== ownerNode && !parents.has(target)) return null;
   const guards = [];
+  let logicalWrite = target.type === 'AssignmentExpression' && LOGICAL_ASSIGN_OPS.has(target.operator);
   for (let child = target; child !== ownerNode;) {
     const parent = parents.get(child);
     if (!parent) return null;
     if (parent !== ownerNode && isVarScopeBoundary(parent.type) && !definitionTimeSlotOf(parent, child)) return null;
+    // Babel records the assignment; ESTree can record its target. The parent walk
+    // already crosses the assignment, including any parentheses or TS assertions.
+    if (parent.type === 'AssignmentExpression' && parent.left === child && LOGICAL_ASSIGN_OPS.has(parent.operator)) {
+      logicalWrite ||= unwrapRuntimeExpr(child) === target;
+    }
     const branchFields = CONDITIONAL_BRANCH_FIELDS[parent.type];
     const field = branchFields ? parentFieldOf(parent, child, branchFields) : null;
     if (field) guards.push(Array.isArray(parent[field]) ? parent : child);
@@ -4919,7 +4918,7 @@ export const collectVarGuardsToDeclarator = memoizeByNodePair((ownerNode, target
   // excluded by nodeDominatesUsage's precedence check (the loop doesn't end before it).
   // a logical-assignment is likewise conditional - record it as its own guard so a use after it
   // (not nested under the short-circuit write) is not treated as dominated by it
-  if (isForXStatement(target) || isLogicalAssignReassignment(target, ownerNode)) guards.push(target);
+  if (isForXStatement(target) || logicalWrite) guards.push(target);
   return guards;
 });
 
@@ -11917,6 +11916,7 @@ function walkFileCensus(programNode, reducers, asksConstructorKey, entry) {
     scopes: [],
     throwHandler: null,
   }];
+  const byType = reducers.some(reducer => reducer.types) ? new Map() : null;
   let constructorKeyRead = false;
   while (nodeStack.length) {
     const node = nodeStack.pop();
@@ -11931,7 +11931,15 @@ function walkFileCensus(programNode, reducers, asksConstructorKey, entry) {
     }
     if (!isASTNode(node)) continue;
     const { type } = node;
-    for (let index = 0; index < reducers.length; index++) reducers[index].visit(node, frame);
+    let visitors = reducers;
+    if (byType) {
+      visitors = byType.get(type);
+      if (!visitors) {
+        visitors = reducers.filter(reducer => !reducer.types || reducer.types.includes(type));
+        byType.set(type, visitors);
+      }
+    }
+    for (let index = 0; index < visitors.length; index++) visitors[index].visit(node, frame);
     if (asksConstructorKey) constructorKeyRead ||= readsConstructorKeyAt(node, type);
     pushFileCensusChildren(node, type, frame, nodeStack, frameStack, entry);
   }
@@ -12018,6 +12026,7 @@ export function memberKeyNamesReducer() {
   const memberKeyNames = new Set();
   const roots = new WeakMap();
   return {
+    types: ['MemberExpression', 'OptionalMemberExpression'],
     visit(node) {
       if (node.type !== 'MemberExpression' && node.type !== 'OptionalMemberExpression') return;
       const key = memberKeyName(node);

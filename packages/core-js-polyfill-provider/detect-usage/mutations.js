@@ -220,7 +220,6 @@ import {
   resolveCallArgumentCoords,
   settleWriteNeverRuns,
   singleReturnBodyExpression,
-  staticEvaluationReaderIndex,
   spineHasOptionalHop,
   standsForNoGlobal,
   staticMemberKeyName,
@@ -3163,17 +3162,19 @@ function chainSlotValues(aliases, node, state, written, selectedKeys = null, rec
     if (!slotMemo.has(root)) slotMemo.set(root, new Map());
     slotMemo = slotMemo.get(root);
   }
-  const position = scopes?.reduce((outer, scope) => {
-    const index = staticEvaluationReaderIndex(scope, node);
-    if (index < 0) return outer;
-    const element = scope.body.body[index];
-    let region = `${ outer }:${ element.start }:`;
-    if (element.type === 'StaticBlock') {
+  // Most scopes cannot observe a class midway through static initialization.
+  const staticInitializers = ALIAS_SCOPE_FACTS.get(aliases)?.staticInitializers;
+  const position = staticInitializers?.size && scopes ? scopes.reduce((outer, scope) => {
+    const values = staticInitializers.get(scope);
+    const initializer = values && values[childSpanOwnerIndex(values, node)];
+    if (!initializer) return outer;
+    let region = `${ outer }:${ initializer.start }:`;
+    if (initializer.type === 'StaticBlock') {
       const writes = state.staticWrites ??= new WeakMap();
-      for (const key of keys) region += writesKeyBefore(element, key, node, writes) ? '1' : '0';
+      for (const key of keys) region += writesKeyBefore(initializer, key, node, writes) ? '1' : '0';
     }
     return region;
-  }, '') ?? '';
+  }, '') : '';
   const memoPath = JSON.stringify(keys) + (privateSlots ? JSON.stringify([...privateSlots]) : '');
   const sharedKey = rootKey === null ? memoPath : rootKey + memoPath;
   const slotKey = position ? sharedKey + position : sharedKey;
@@ -4133,6 +4134,7 @@ export function escapedCtorReferencesReducer({
   const enumBlocks = new Map();
   let invokedEnums;
   const referenceScopes = new WeakMap();
+  const staticInitializers = new Map();
   // ... and, for a reference standing in one, the node whose scope it is spelled INSIDE but
   // evaluated OUTSIDE. two such slots: a parameter list, its own lexical region, where a default and
   // a parameter decorator alike run before the body exists; and the definition-time slots, which run
@@ -6264,6 +6266,7 @@ export function escapedCtorReferencesReducer({
     ALIAS_SCOPE_FACTS.set(aliasInit, {
       declarations,
       referenceScopes,
+      staticInitializers,
       outerEvaluatedOwners,
       callCallees,
       passthrough,
@@ -6432,6 +6435,14 @@ export function escapedCtorReferencesReducer({
       // call it. the same standing a JSX tag gives its component
       case 'ClassDeclaration':
       case 'ClassExpression':
+        for (const member of node.body.body) {
+          const value = member.type === 'StaticBlock' ? member : member.static && CLASS_FIELD_TYPES.has(member.type) && member.value;
+          if (value) {
+            const values = staticInitializers.get(node);
+            if (values) values.push(value);
+            else staticInitializers.set(node, [value]);
+          }
+        }
         if (node.id?.type === 'Identifier') recordAliasInit(node.id.name, node, declarationScopesOf(node, frame).named);
         noteTopLevelNames(node, frame);
         if (classCarriesDecorators(node)) escaped.add(node);

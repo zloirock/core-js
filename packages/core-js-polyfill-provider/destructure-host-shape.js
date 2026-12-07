@@ -4,6 +4,7 @@ import {
   bindingDeclarationPath,
   isTSTypeOnlyIdentifierPath,
   SINGLE_STATEMENT_SLOTS,
+  STATEMENT_LIST_HOST_TYPES,
   capturedPatternSource,
   markCapturedKeyedPattern,
   markCapturedPatternSource,
@@ -3095,6 +3096,7 @@ export function renderRetainedObjectCapture(plan, {
 export function minifierSequenceReducer() {
   const minifierSequences = [];
   return {
+    types: ['SwitchCase', ...STATEMENT_LIST_HOST_TYPES, ...SINGLE_STATEMENT_SLOTS.keys()],
     visit(host) {
       const statements = statementListOf(host);
       if (statements) for (const statement of statements) {

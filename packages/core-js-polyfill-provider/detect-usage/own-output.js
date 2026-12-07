@@ -1599,9 +1599,10 @@ export function restSentinelNamesReducer() {
     } else if (node.type === 'JSXIdentifier' && jsxIdentifierReferencesBinding(node, parentNode)
       && UNUSED_NAME_PATTERN.test(node.name)) {
       sentinelShapedReads.set(node.name, Infinity);
-    } else if (node.type === 'Identifier' && !underTypeAnnotation && blocksUidSlot(parentNode, node)) {
+    } else if (node.type === 'Identifier' && !underTypeAnnotation
+      && UNUSED_NAME_PATTERN.test(node.name) && blocksUidSlot(parentNode, node)) {
       const initlessVarId = parentNode?.type === 'VariableDeclarator' && parentNode.id === node && !parentNode.init;
-      if (!initlessVarId && UNUSED_NAME_PATTERN.test(node.name)) {
+      if (!initlessVarId) {
         sentinelShapedReads.set(node.name, (sentinelShapedReads.get(node.name) ?? 0) + 1);
       }
     }
@@ -1611,5 +1612,5 @@ export function restSentinelNamesReducer() {
     const unread = [...sentinelCandidates].filter(([name, count]) => sentinelShapedReads.get(name) === count);
     return { restSentinelNames: new Set(unread.map(([name]) => name)) };
   }
-  return { visit, result };
+  return { types: ['ExportNamedDeclaration', 'ObjectPattern', 'JSXIdentifier', 'Identifier'], visit, result };
 }
