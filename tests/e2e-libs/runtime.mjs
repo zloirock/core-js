@@ -5,7 +5,6 @@ import { groupByLibraryAndMethod } from './cells.mjs';
 import { checkResultProblem, errorReason } from './diagnostics.mjs';
 import { librariesMatching, libraries } from './libraries.mjs';
 import * as manifest from './manifest.mjs';
-import { announceArtifacts, announceCell, announceRun, reportCell, reportCellFailure, reportRuntimeTally, warnWireSize } from './output.mjs';
 import { ARTIFACTS } from './paths.mjs';
 import { writeCell } from './page.mjs';
 import { preflight } from './preflight.mjs';
@@ -18,6 +17,7 @@ import { promisify } from 'node:util';
 import { gzip } from 'node:zlib';
 
 const { mkdir } = fs;
+const { cyan, green, red, yellow } = chalk;
 const gzipAsync = promisify(gzip);
 
 const IS_SHARD = Boolean(FIXTURE_SHARD);
@@ -51,7 +51,8 @@ function getReferenceInjection(cell) {
 }
 
 async function runCell(cell) {
-  announceCell(cell);
+  // Shards buffer stdout; print active builds to inherited stderr for live progress.
+  console.error(`Building ${ cell.label }${ FIXTURE_SHARD ? ` [shard ${ FIXTURE_SHARD }]` : '' }`);
   let snapshotState = 'not run';
   try {
     const expected = await rawLabels(cell.lib.exercise);
@@ -81,7 +82,21 @@ async function runCell(cell) {
     const verdict = manifest.runtimeVerdict(snapshotState, Boolean(failingChecks.length) || strippedFailed);
     const ok = verdict.runtime === 'passed';
     if (failingChecks.length || strippedFailed) tally.failed.add(cell.label);
-    reportCell(cell, { ok, checks, failingChecks, injected, delta, snapshotState, stripped, strippedFailed, rawKb, wire, buildMs });
+    const snapshotNote = snapshotState === 'skipped' ? '' : snapshotState === 'providers agree'
+      ? `, ${ cyan(snapshotState) }` : `, snapshot ${ cyan(snapshotState) }`;
+    echo((ok ? green : red)(`${ ok ? 'ok' : 'FAIL' } ${ cyan(cell.label) }: `
+      + `${ cyan(`${ checks.length - failingChecks.length }/${ checks.length }`) } preflight, `
+      + `${ cyan(injected.length) } injections${ delta ? ` (delta vs reference ${ cyan(delta.length) })` : '' }`
+      + `${ snapshotNote }`
+      + `${ stripped?.ok ? `, stripped realm ${ cyan(`${ stripped.count }/${ stripped.count }`) }` : '' } `
+      + `(${ cyan(rawKb) }kb raw${ wire.gzKb === null ? '' : ` -> ${ cyan(wire.minKb) }kb min -> ${ cyan(wire.gzKb) }kb gzip` }`
+      + `, built in ${ cyan(buildMs.toFixed(0)) }ms)`));
+    for (const check of failingChecks) echo(red(`    FAIL ${ check.failure }`));
+    if (stripped && !stripped.ok) {
+      const what = `stripped realm: ${ stripped.reason }`;
+      echo(strippedFailed ? red(`    FAIL ${ what }`) : yellow(`    pre diagnostic ${ what } - not gating`));
+      for (const line of stripped.bad ?? []) echo(red(`        ${ line }`));
+    }
     return {
       ...cellIdentity(cell),
       ...verdict,
@@ -100,7 +115,7 @@ async function runCell(cell) {
     // `null` only if nothing was recorded: a set that was built stays valid to diff against
     if (cell.isReference && !injectionsByGroup.has(cell.group)) injectionsByGroup.set(cell.group, null);
     const reason = errorReason(error);
-    reportCellFailure(cell, reason);
+    echo(red(`FAIL ${ cyan(cell.label) }: ${ reason }`));
     return { ...cellIdentity(cell), ...manifest.runtimeVerdict(snapshotState, true), error: reason };
   }
 }
@@ -130,7 +145,7 @@ async function wireSize(code, label) {
     const minified = Buffer.from((await swcTransform(code, MinifyOptions)).code);
     return { minKb: kb(minified.length), gzKb: kb((await gzipAsync(minified)).length) };
   } catch (error) {
-    warnWireSize(label, errorReason(error));
+    echo(yellow(`    could not measure the wire size of ${ cyan(label) } - ${ errorReason(error) }`));
     return { minKb: null, gzKb: null };
   }
 }
@@ -163,7 +178,12 @@ if (!IS_SHARD) await manifest.prepare();
 
 await snapshots.ensureDirectory();
 
-announceRun({ libs, libraryMethodGroups, libraryFilter, shardCount });
+if (!IS_SHARD) {
+  echo(green(`runtime tier: ${ cyan(libs.length) } librar${ libs.length === 1 ? 'y' : 'ies' }, `
+    + `${ cyan(cells.length) } cell(s)${ libraryFilter ? ` filtered by ${ cyan(libraryFilter) }` : '' }`
+    + `${ shardCount > 1 ? ` (${ cyan(shardCount) } shards)` : '' }`));
+  if (libraryFilter !== undefined) echo(red(`SCOPED RUN: ${ cyan(libraryFilter) } only - not a full verification`));
+}
 
 const rows = [];
 const tally = { failed: new Set(), redSnapshots: [], fromShards: 0 };
@@ -179,7 +199,7 @@ if (IS_SHARD) {
 
   await mkdir(ARTIFACTS, { recursive: true });
   await manifest.save({ scope: libraryFilter ?? 'all libraries', sharded: shardCount, cells: orderedRows });
-  announceArtifacts();
+  echo(green(`\nartifacts -> ${ cyan(ARTIFACTS) }`));
 
   // an orphan reddens the run, since no cell can report a baseline nothing produces; one removed under
   // OVERWRITE is counted as written
@@ -187,6 +207,17 @@ if (IS_SHARD) {
   if (orphaned && process.env.OVERWRITE) tally.redSnapshots.push(...Array.from({ length: orphaned }, () => 'updated'));
   const failed = tally.failed.size + tally.fromShards;
   const ok = !failed && !tally.redSnapshots.length && !orphaned;
-  reportRuntimeTally({ redSnapshots: tally.redSnapshots, failed, cells: rows.length, ok });
-  if (!ok) process.exitCode = 1;
+  const counts = new Map();
+  for (const state of tally.redSnapshots) counts.set(state, (counts.get(state) ?? 0) + 1);
+  const snapshotMessages = {
+    drift: count => `injection snapshot drifted in ${ count } cell(s) - rerun with OVERWRITE=1 if intended`,
+    missing: count => `${ count } cell(s) have no snapshot baseline - rerun with OVERWRITE=1 to author them`,
+    updated: count => `${ count } baseline(s) written or removed - rerun without OVERWRITE=1 to verify them`,
+  };
+  for (const [state, count] of counts) {
+    echo(red(`\nFAIL ${ snapshotMessages[state]?.(cyan(count)) ?? `${ cyan(count) } cell(s) ended with snapshot state ${ cyan(state) }` }`));
+  }
+  if (failed) echo(red(`\nFAIL ${ cyan(failed) } cell(s) failed`));
+  if (ok) echo(green(`\nruntime tier green - ${ cyan(rows.length) } cell(s)`));
+  else process.exitCode = 1;
 }

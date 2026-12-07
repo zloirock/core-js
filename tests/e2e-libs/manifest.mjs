@@ -4,7 +4,7 @@ import { readFile, rm, writeFile } from 'node:fs/promises';
 import { ARTIFACTS } from './paths.mjs';
 import { join } from 'node:path';
 
-export const MANIFEST = join(ARTIFACTS, 'manifest.json');
+const MANIFEST = join(ARTIFACTS, 'manifest.json');
 
 // A baseline written under OVERWRITE has not been verified.
 const GREEN_SNAPSHOT_STATES = new Set(['ok', 'skipped', 'providers agree']);
