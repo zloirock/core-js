@@ -356,6 +356,24 @@ try {
       check(`member operator comments/${ stage }/stable`, printProgram({ program: again.program, comments: again.comments, source: printed, id }).code, printed);
     }
   }
+  // A header need only be read a bounded number of times when no token gap can hold a comment.
+  for (const size of [8, 64]) {
+    const source = ['/* header */', ...Array.from({ length: size }, (_, i) => `const v${ i } = obj?.m(x);`)].join('\n');
+    const id = '/input.mjs';
+    const { program, comments } = parseChecked(id, source);
+    const [header] = comments;
+    let reads = 0;
+    const comment = {
+      ...header,
+      get start() {
+        reads++;
+        return header.start;
+      },
+    };
+    const printed = printProgram({ program, comments: [comment], source, id }).code;
+    checkTruthy(`compact token gaps/${ size }/header`, printed.includes('/* header */'));
+    checkTruthy(`compact token gaps/${ size }/header reads`, reads <= 8);
+  }
   // A file header and many moved bindings must not rescan the prefix for each one.
   for (const size of [32, 64]) {
     const functions = Array.from({ length: size }, (_, i) => `export function f${ i }({ at, length }) { return at; }`);

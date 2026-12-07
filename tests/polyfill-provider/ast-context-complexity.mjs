@@ -1,6 +1,7 @@
 // Context queries must stop at the boundary that answers them. Count syntax-slot
 // and parent reads after parsing, outside the parser's own traversal and scope setup.
 import {
+  bindingInvisibleFromUseRegion,
   bindingWrittenBeyondItsFrame,
   buildScopeReassignmentIndex,
   collectFileCensus,
@@ -15,6 +16,7 @@ import {
   readRunsBeforeWrites,
   runsWithoutOwnVarSlot,
   synthHoistedBinding,
+  unwrapRuntimeExpr,
   walkAstChildren,
   walkAstNodes,
   varInitDominatesUsage,
@@ -228,16 +230,34 @@ for (const parser of adapters) {
     }
   }
 
-  // Both trackers' write identities retain the short-circuit guard, for names and members.
-  for (const operator of ['=', '&&=', '||=', '??=']) for (const target of ['C', 'box.C']) {
-    const program = parser.parseAndScope(`function f(C, box) { ${ target } ${ operator } Set; use(${ target }); }`);
+  // Both trackers' write identities retain the short-circuit guard. The target's
+  // parent already identifies the operator without indexing unrelated function bodies.
+  for (const operator of ['=', '&&=', '||=', '??=']) for (const target of ['C', 'box.C', '(box[key] as any)']) {
+    const program = parser.parseAndScope(`function f(C, box, key) {
+      ${ target } ${ operator } Set; use(${ target });
+      function sibling() { sink(); }
+    }`);
     const assignment = parser.pickPath(program, 'AssignmentExpression').node;
     const usagePath = parser.pickPath(program, 'CallExpression', path => path.node.callee.name === 'use');
-    for (const write of [assignment, assignment.left]) check(
-      `${ parser.name }/write guard/${ target }/${ operator }/${ write.type }`,
+    const sibling = parser.pickPath(program, 'ExpressionStatement', path => path.node.expression.callee?.name === 'sink').node;
+    const label = `${ parser.name }/write guard/${ target }/${ operator }`;
+    let visits = 0;
+    Object.defineProperty(sibling, 'guardWalkProbe', {
+      enumerable: true,
+      get() {
+        visits++;
+        return null;
+      },
+    });
+    walkAstChildren(sibling, () => { /* exercise the counter */ });
+    check(`${ label }/counter control`, visits, 1);
+    visits = 0;
+    for (const write of [assignment, unwrapRuntimeExpr(assignment.left)]) check(
+      `${ label }/${ write.type }`,
       reassignmentDominatesUsage({ reassignmentNodes: [write], usagePath }),
       operator === '=',
     );
+    check(`${ label }/unrelated body visits`, visits, 0);
   }
 
   // Width in ordinary expressions must not build empty write/shadow lists per node.
@@ -440,6 +460,72 @@ for (const parser of adapters) {
       check(`${ parser.name }/census frames/${ name }/scope`, frame.scopes.includes(owner), name !== 'outer');
       check(`${ parser.name }/census frames/${ name }/handler`, frame.throwHandler, name === 'direct' ? handler : null);
     }
+  }
+
+  // A top-level variable cannot be hidden by a definition-time region, even at a nested use.
+  {
+    const program = parser.parseAndScope('let rows; function read(value = rows) {}');
+    const [declaration, fn] = program.get('body');
+    const use = fn.get('params')[0].get('right');
+    let climbs = 0;
+    const observed = new Proxy(use, {
+      get(target, key) {
+        if (key === 'parentPath') climbs++;
+        return target[key];
+      },
+    });
+    check(`${ parser.name }/program binding/visible`, bindingInvisibleFromUseRegion(declaration.get('declarations')[0], observed), false);
+    check(`${ parser.name }/program binding/use ancestry`, climbs, 0);
+  }
+
+  // Each assignment reaches its observers in registration order. A filtered observer
+  // should do no work for the identifiers and literals between assignments.
+  {
+    const program = parser.parseAndScope('let x; x = 1; x = 2;');
+    const visits = [];
+    const assignments = {
+      types: ['AssignmentExpression'],
+      visit(node) { visits.push(node.type); },
+      result() { return {}; },
+    };
+    collectFileCensus(program.node, [
+      assignments,
+      {
+        visit(node) { if (node.type === 'AssignmentExpression') visits.push('all'); },
+        result() { return {}; },
+      },
+      assignments,
+    ]);
+    checkDeep(`${ parser.name }/census/filtered visits`, visits, [
+      'AssignmentExpression',
+      'all',
+      'AssignmentExpression',
+      'AssignmentExpression',
+      'all',
+      'AssignmentExpression',
+    ]);
+  }
+
+  // Locating reads inside or outside static initializers must not rescan preceding methods.
+  for (const size of [8, 64]) {
+    const methods = Array.from({ length: size }, (unused, i) => `m${ i }() {}`).join('\n');
+    const uses = 'consume(box.value);'.repeat(size);
+    const program = parser.parseAndScope(`export class Holder {
+      ${ methods }
+      static { const box = {}; ${ uses } }
+      inspect(box) { ${ uses } }
+      static last = (() => { const box = {}; ${ uses } })();
+    }`);
+    const members = program.node.body[0].declaration.body.body;
+    let reads = 0;
+    for (const member of members.slice(0, size)) {
+      const { start } = member;
+      Object.defineProperty(member, 'start', {
+        get() { reads++; return start; },
+      });
+    }
+    collectFileCensus(program.node, [mutationShapesReducer(), escapedCtorReferencesReducer()]);
+    checkTruthy(`${ parser.name }/class method positions/${ size }`, reads <= 2 * size, `${ reads } reads`);
   }
 
   // A census visits every leaf without asking it for a scope or annotation context

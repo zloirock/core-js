@@ -181,6 +181,9 @@ export function directiveCoveredLine(comment, offsetToLine) {
 export function parseDisableDirectives({ comments, offsetToLine, firstStmtStart, ast }) {
   if (!comments) return null;
   const lines = new Set();
+  // Searches for different directives probe many of the same statement boundaries.
+  // Babel supplies lines directly; only the offset-based parser needs the table.
+  let lineAt;
   for (const comment of comments) {
     const kind = disableDirectiveKind(comment?.value);
     if (kind === null) continue;
@@ -195,7 +198,15 @@ export function parseDisableDirectives({ comments, offsetToLine, firstStmtStart,
     if (covered === null) continue;
     lines.add(covered);
     if (kind === 'line') continue;
-    const stmtEndLine = ast ? findStatementEndLine({ node: ast, targetLine: covered, offsetToLine }) : null;
+    if (ast && !comment.loc && offsetToLine && !lineAt) {
+      const byOffset = new Map();
+      lineAt = offset => {
+        let line = byOffset.get(offset);
+        if (line === undefined) byOffset.set(offset, line = offsetToLine(offset));
+        return line;
+      };
+    }
+    const stmtEndLine = ast ? findStatementEndLine({ node: ast, targetLine: covered, offsetToLine: lineAt ?? offsetToLine }) : null;
     if (stmtEndLine > covered) {
       for (let i = covered + 1; i <= stmtEndLine; i++) lines.add(i);
     }

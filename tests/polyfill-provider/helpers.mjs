@@ -914,6 +914,31 @@ check('parseDisableDirectives/empty array', parseDisableDirectives({ comments: [
   );
 }
 
+// Directives on different lines probe the same statement boundaries in the binary search.
+{
+  const comments = [];
+  const parts = [];
+  const directive = '// core-js-disable-next-line';
+  let offset = 0;
+  for (let i = 0; i < 128; i++) {
+    const part = `${ directive }\nuse(${ i });\n`;
+    comments.push({ value: directive.slice(2), start: offset, end: offset + directive.length });
+    parts.push(part);
+    offset += part.length;
+  }
+  const code = parts.join('');
+  const ast = adapters.find(adapter => adapter.name === 'oxc').parseAndScope(code).node;
+  const lineOf = buildOffsetToLine(code);
+  let queries = 0;
+  const lines = parseDisableDirectives({
+    comments,
+    ast,
+    offsetToLine(at) { queries++; return lineOf(at); },
+  });
+  check('parseDisableDirectives/dense directives cover their statements', lines.size, comments.length);
+  checkTruthy('parseDisableDirectives/shared boundaries', queries <= 6 * comments.length, `${ queries } queries`);
+}
+
 // the offset-carrying parser: the same scan through `offsetToLine` on a real oxc program, the covered
 // statement sitting among many one-liners
 {
