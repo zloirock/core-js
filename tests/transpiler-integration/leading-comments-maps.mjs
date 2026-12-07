@@ -3,13 +3,12 @@ import { strict as assert } from 'node:assert';
 import { mkdtemp, mkdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
+import { TraceMap, encodedMappings, originalPositionFor } from '@jridgewell/trace-mapping';
 import unplugin from '../../packages/core-js-unplugin/index.js';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
 
-const { TraceMap, originalPositionFor, encodedMappings } = createRequire(new URL('../unplugin/package.json', import.meta.url))('@jridgewell/trace-mapping');
 const root = resolve(import.meta.dirname, '../..');
 const aliases = { 'core-js': join(root, 'packages/core-js'), '@core-js/pure': join(root, 'packages/core-js-pure') };
 const methods = ['entry-global', 'usage-global', 'usage-pure'];

@@ -7,8 +7,9 @@ import { mock } from 'node:test';
 import { createRequire } from 'node:module';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { pathToFileURL } from 'node:url';
 import { LEAST_UPPER_BOUND, TraceMap, originalPositionFor } from '@jridgewell/trace-mapping';
+import { rolldown } from 'rolldown';
+import { transform } from 'rolldown/experimental';
 import { printProgram } from '../../packages/core-js-unplugin/internals/print.js';
 import createPlugin from '../../packages/core-js-unplugin/internals/plugin.js';
 import { createChecker, parseChecked } from '../polyfill-provider/harness.mjs';
@@ -16,9 +17,7 @@ import { commentSignature, strip } from './structural.mjs';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
 
 const { check, checkDeep, checkTruthy, fail, finish } = createChecker('printer-boundaries');
-const requireIntegration = createRequire(new URL('../transpiler-integration/package.json', import.meta.url));
 const require = createRequire(import.meta.url);
-const { transform } = await import(pathToFileURL(requireIntegration.resolve('rolldown/experimental')).href);
 const options = { version: '4.0', targets: { ie: 11 } };
 const execute = promisify(execFile);
 const typed = [
@@ -503,7 +502,6 @@ try {
     const post = plugin.transform(pre, '/getter.mjs', 'post')?.code ?? pre;
     const input = path.join(directory, 'getter.mjs');
     await fs.writeFile(input, post);
-    const { rolldown } = await import(pathToFileURL(requireIntegration.resolve('rolldown')).href);
     const bundle = await rolldown({ input, external: [/^@core-js\//u], logLevel: 'silent' });
     try {
       const { output } = await bundle.generate({ format: 'cjs' });
