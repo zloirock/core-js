@@ -1,26 +1,15 @@
 // Exercise the host's loader and module rules, not only transformInclude in isolation.
 import { strict as assert } from 'node:assert';
 import { readFile, realpath, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import unplugin from '../../packages/core-js-unplugin/index.js';
-import { withTmpDir } from './runtime.mjs';
+import { WORKSPACE_ALIASES as aliases, compileWebpack, standaloneOptions, withTmpDir } from './runtime.mjs';
 import { closeRollupBundle } from './warning-policy.mjs';
 
-const root = resolve(import.meta.dirname, '../..');
-const aliases = {
-  'core-js': join(root, 'packages/core-js'),
-  '@core-js/pure': join(root, 'packages/core-js-pure'),
-};
 const methods = ['entry-global', 'usage-global', 'usage-pure'];
 function opts(method) {
-  return {
-    method,
-    version: '4.0',
-    mode: 'full',
-    targets: { ie: 11 },
-    ...method === 'entry-global' && { exclude: ['es.json.is-raw-json'] },
-  };
+  return standaloneOptions(method, method === 'entry-global' ? { exclude: ['es.json.is-raw-json'] } : undefined);
 }
 function source(method) {
   return method === 'entry-global'
@@ -32,7 +21,7 @@ function source(method) {
 
 function verify(code, value = 3, stripped = true) {
   const context = {};
-  runInNewContext(`${ stripped ? 'Array.prototype.at = undefined; delete JSON.isRawJSON;' : '' }\n${ code }`, context);
+  runInNewContext(`${ stripped ? 'delete Array.prototype.at; delete JSON.isRawJSON;' : '' }\n${ code }`, context);
   assert.equal(context.result, value);
 }
 
@@ -210,13 +199,8 @@ export async function hostBoundaries(run) {
           module: { rules: [{ test: /lib\.js$/, ...rule }], ...noParse ? { noParse } : {} },
           plugins: [unplugin[host](opts(method))],
         });
-        try {
-          const stats = await new Promise((resolveResult, reject) => compiler.run((error, value) => error ? reject(error) : resolveResult(value)));
-          assert.equal(stats.hasErrors(), false, stats.toString({ all: false, errors: true }));
-          return await readFile(join(dir, 'out/bundle.js'), 'utf8');
-        } finally {
-          await new Promise((resolveResult, reject) => compiler.close(error => error ? reject(error) : resolveResult()));
-        }
+        await compileWebpack(compiler);
+        return readFile(join(dir, 'out/bundle.js'), 'utf8');
       }
       for (const method of ['usage-global', 'usage-pure']) {
         for (const strict of [false, true]) await run(`${ host } auto strictness/${ method }/${ strict }`, async () => {

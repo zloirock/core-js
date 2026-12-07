@@ -7,16 +7,12 @@ import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import unplugin from '../../packages/core-js-unplugin/index.js';
 import babelPlugin from '../../packages/core-js-babel-plugin/index.js';
-import { withTmpDir } from './runtime.mjs';
+import { WORKSPACE_ALIASES as aliases, compileWebpack, standaloneOptions as options, withTmpDir } from './runtime.mjs';
 import { closeRollupBundle } from './warning-policy.mjs';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
 
 const root = resolvePath(import.meta.dirname, '../..');
 const require = createRequire(import.meta.url);
-const aliases = { 'core-js': join(root, 'packages/core-js'), '@core-js/pure': join(root, 'packages/core-js-pure') };
-function options(method) {
-  return { method, version: '4.0', mode: 'full', targets: { ie: 11 } };
-}
 const external = /^(?:@core-js\/pure|core-js)(?:\/|$)/;
 const banner = 'import { createRequire } from "node:module"; const require = createRequire(import.meta.url);';
 const externalRequireMessage = /\[core-js\].*injected require.*Bundle the core-js dependency/s;
@@ -25,18 +21,6 @@ function onlyEsbuildRequireErrors(error) {
   const errors = error?.errors;
   return Array.isArray(errors) && errors.length > 0
     && errors.every(entry => entry?.pluginName === 'core-js-unplugin:pre' && externalRequireMessage.test(entry.text));
-}
-
-async function compileWebpack(compiler) {
-  try {
-    return await new Promise((resolve, reject) => compiler.run((error, stats) => {
-      if (error) reject(error);
-      else if (stats.hasErrors()) reject(new Error(stats.toString({ all: false, errors: true })));
-      else resolve(stats);
-    }));
-  } finally {
-    await new Promise((resolve, reject) => compiler.close(error => error ? reject(error) : resolve()));
-  }
 }
 
 export async function assetExternals(run) {

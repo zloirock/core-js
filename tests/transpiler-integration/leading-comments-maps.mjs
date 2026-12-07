@@ -6,20 +6,12 @@ import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { TraceMap, encodedMappings, originalPositionFor } from '@jridgewell/trace-mapping';
 import unplugin from '../../packages/core-js-unplugin/index.js';
-import { withTmpDir } from './runtime.mjs';
+import { WORKSPACE_ALIASES as aliases, standaloneOptions, withTmpDir } from './runtime.mjs';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
 
-const root = resolve(import.meta.dirname, '../..');
-const aliases = { 'core-js': join(root, 'packages/core-js'), '@core-js/pure': join(root, 'packages/core-js-pure') };
 const methods = ['entry-global', 'usage-global', 'usage-pure'];
 function options(method) {
-  return {
-    method,
-    version: '4.0',
-    mode: 'full',
-    targets: { ie: 11 },
-    ...method === 'entry-global' && { exclude: ['es.json.is-raw-json'] },
-  };
+  return standaloneOptions(method, method === 'entry-global' ? { exclude: ['es.json.is-raw-json'] } : undefined);
 }
 function linesOf(source) { return source.split(/\r\n|[\n\r\u2028\u2029]/); }
 
@@ -66,7 +58,7 @@ export async function leadingCommentsAndMaps(run) {
         const mapFile = built.outputFiles.find(item => item.path.endsWith('.map'));
         const map = JSON.parse(mapFile.text);
         assert.equal(
-          runInNewContext(`Array.prototype.at = undefined; delete JSON.isRawJSON;\n${ output }\nJSON.stringify([result, typeof JSON.isRawJSON]);`),
+          runInNewContext(`delete Array.prototype.at; delete JSON.isRawJSON;\n${ output }\nJSON.stringify([result, typeof JSON.isRawJSON]);`),
           '[7,"undefined"]',
         );
         const position = markerPosition(output, map, pathToFileURL(mapFile.path).href);
@@ -76,7 +68,7 @@ export async function leadingCommentsAndMaps(run) {
         assert.ok(map.sourcesContent.includes(original));
       });
       const phases = method === 'entry-global' ? [null] : ['pre', 'post', 'pre+post'];
-      for (const phase of phases) await run(`vite leading pragma and lines/${ method }/${ phase }`, async () => {
+      for (const phase of phases) await run(`vite leading pragma and lines/${ method }${ phase ? `/${ phase }` : '' }`, async () => {
         const file = join(dir, 'view.tsx');
         const source = `/** @jsx h */\n${ entry }function h(tag, props, child) { return [tag, child]; }
 /* first${ String.fromCharCode(0x2028) }last */ export const mapMarker = <box>{[7].at(0)}</box>;`;

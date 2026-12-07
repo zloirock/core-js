@@ -91,12 +91,6 @@ const { createUnplugin } = await import('unplugin');
 const siblingMangler = createUnplugin(() => ({
   name: 'integration-sibling-mangler',
   transform(code) {
-    // scoped to the phases input by its class marker. matches only the RAW-source spelling
-    // (a leading boundary rejects the pre pass's `_globalThis.` rewrite), so with correct
-    // ordering the sibling no-ops. with broken ordering it mangles the raw source two ways at
-    // once: the mutation key becomes a reassigned-`let` (GENUINELY unreadable - const aliases
-    // and literal concats fold in the resolver, so those would not discriminate), and a
-    // POLYFILLABLE call lands beside it, which the post pass must both inject and declare
     if (!code.includes('PatchedMap')) return null;
     // two jobs, both scoped to the phases input by its class marker:
     //   1. ORDER discrimination - a RAW mutation spelling means our pre pass has not run yet,
@@ -236,8 +230,7 @@ function assertMapShape(label, map) {
 // before the call they belong to). what still escapes is an exit delivered from a callback
 // OUTSIDE the awaited chain: it surfaces as an uncaught exception, and catching those here would
 // swallow genuine crashes rather than name one leg
-async function runLeg(name, work) {
-  cells++;
+async function trapExit(name, work) {
   const realExit = process.exit;
   function exitTrap(code) {
     throw new Error(`${ name } called process.exit(${ code })`);
@@ -248,6 +241,11 @@ async function runLeg(name, work) {
   } finally {
     process.exit = realExit;
   }
+}
+
+function runLeg(name, work) {
+  cells++;
+  return trapExit(name, work);
 }
 
 for (const name of Object.keys(builders)) {
@@ -517,7 +515,7 @@ function assertIdFlowForm(seen, form, label) {
 const idFlowSeen = {};
 for (const mode of ['build', 'serve']) {
   try {
-    idFlowSeen[mode] = { seen: await runIdFlow(mode) };
+    idFlowSeen[mode] = { seen: await trapExit(`vite:${ mode }/id-flow`, () => runIdFlow(mode)) };
   } catch (error) {
     idFlowSeen[mode] = { error };
   }

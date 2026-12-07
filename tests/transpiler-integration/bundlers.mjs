@@ -146,7 +146,7 @@ export const bundlers = {
           },
           performance: { chunkSplit: { strategy: 'all-in-one' } },
           tools: {
-            rspack: async config => {
+            rspack: config => {
               config.output = { ...config.output, module: true, library: { type: 'module' } };
               if (splitDynamic) Object.assign(config.output, { chunkFilename: 'chunk-[id].mjs', chunkLoading: 'import' });
               config.experiments = { ...config.experiments, outputModule: true };

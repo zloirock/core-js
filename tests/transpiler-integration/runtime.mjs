@@ -1,12 +1,33 @@
 import { mkdir, mkdtemp, writeFile, rm } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
+import { promisify } from 'node:util';
 import { deepEqual } from 'node:assert/strict';
 import { parseAsync, traverse } from '@babel/core';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
 
 const LAZY_VALUE = 'core-js dynamic fixture';
+const REPO_ROOT = resolve(import.meta.dirname, '../..');
+
+export const WORKSPACE_ALIASES = {
+  'core-js': join(REPO_ROOT, 'packages/core-js'),
+  '@core-js/pure': join(REPO_ROOT, 'packages/core-js-pure'),
+};
+
+export function standaloneOptions(method, extra) {
+  return { method, version: '4.0', mode: 'full', targets: { ie: 11 }, ...extra };
+}
+
+export async function compileWebpack(compiler) {
+  try {
+    const stats = await promisify(compiler.run.bind(compiler))();
+    if (stats.hasErrors()) throw new Error(stats.toString({ all: false, errors: true }));
+    return stats;
+  } finally {
+    await promisify(compiler.close.bind(compiler))();
+  }
+}
 
 export async function withTmpDir(fn, prefix = 'transpiler-test-') {
   const dir = await mkdtemp(join(tmpdir(), prefix));
