@@ -1,1 +1,1 @@
-'str'.split(`x`);
+'str'.split(`${x}`);

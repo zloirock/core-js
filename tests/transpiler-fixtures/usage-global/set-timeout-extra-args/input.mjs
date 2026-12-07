@@ -1,1 +1,0 @@
-setTimeout(fn, 100);

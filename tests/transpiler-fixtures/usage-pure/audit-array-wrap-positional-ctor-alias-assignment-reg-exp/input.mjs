@@ -1,1 +1,0 @@
-globalThis.RegExp = fake;

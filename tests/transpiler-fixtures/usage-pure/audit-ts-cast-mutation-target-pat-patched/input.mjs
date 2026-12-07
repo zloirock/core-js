@@ -1,1 +1,0 @@
-enum PatPatched { OF = 'of' }

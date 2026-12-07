@@ -124,6 +124,18 @@ export const effects = [];`;
     const late = `${ entry(method) }export const before = 1;\n/** @jsx h */\nexport const after = [7].at(0);`;
     check(`${ host }/${ method }/late pragma is not promoted`, /^\/\*\* @jsx h/.test(compile(late, method)?.code ?? late), false);
   }
+  // Real CRLF bytes cannot live in fixtures because .gitattributes normalizes text files to LF.
+  for (const [host, compile] of hosts) {
+    const crlfEntry = compile("import 'core-js/actual/array/from';\r\nimport 'core-js/actual/array/at';\r\nconsole.log('ok');\r\n", 'entry-global').code;
+    checkTruthy(`${ host }/entry-global/crlf rewrites both entries`, crlfEntry.includes('es.array.from') && crlfEntry.includes('es.array.at'));
+    check(`${ host }/entry-global/crlf removes entry specifiers`, crlfEntry.includes('core-js/actual/'), false);
+    const crlfLine = compile('const a = arr.at(0);\r\n// core-js-disable-next-line\r\nconst b = arr.at(0);\r\n', 'usage-pure').code;
+    checkTruthy(`${ host }/usage-pure/crlf line directive rewrites before`, crlfLine.includes('const a = _at(arr).call(arr, 0)'));
+    checkTruthy(`${ host }/usage-pure/crlf line directive skips next line`, crlfLine.includes('const b = arr.at(0)'));
+    const crlfBlock = compile('/* core-js-disable-next-line\r\n */\r\narr.includes(x);\r\narr.at(0);\r\n', 'usage-pure').code;
+    check(`${ host }/usage-pure/crlf multiline block directive skips includes`, crlfBlock.includes('instance/includes'), false);
+    checkTruthy(`${ host }/usage-pure/crlf multiline block directive rewrites at`, crlfBlock.includes('instance/at'));
+  }
   for (const method of methods) {
     for (const bom of ['', '\uFEFF', '\uFEFF\uFEFF']) {
       const source = `${ bom }export const marker = xs => xs.at(0);\n${ entry(method) }export const tail = marker;`;

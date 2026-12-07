@@ -1,1 +1,0 @@
-structuredClone({ a: 1 });
