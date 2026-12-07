@@ -11,7 +11,7 @@ QUnit.test('String.cooked', assert => {
   assert.same(cooked([]), '', 'empty template');
   assert.same(cooked([null, 'b'], 'a'), 'nullab', 'null segment');
 
-  if (typeof Symbol == 'function' && !Symbol.sham) {
+  if (!Symbol.sham) {
     const symbol = Symbol('cooked test');
     assert.throws(() => cooked([symbol]), TypeError, 'throws on symbol #1');
     assert.throws(() => cooked('test', symbol), TypeError, 'throws on symbol #2');

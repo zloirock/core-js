@@ -184,7 +184,7 @@ QUnit.test('Number constructor: regression', assert => {
     toString: 2,
   }), TypeError, 'new Number assert.throws on object then valueOf and toString are not functions');
 
-  if (typeof Symbol == 'function' && !Symbol.sham) {
+  if (!Symbol.sham) {
     const symbol = Symbol('Number constructor test');
     assert.throws(() => Number(symbol), 'throws on symbol argument');
     assert.throws(() => new Number(symbol), 'throws on symbol argument, new');

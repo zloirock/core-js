@@ -50,7 +50,7 @@ QUnit.test('String.dedent', assert => {
     return this;
   }).call(receiver, { raw: freeze(['\n  a\n']) }), receiver, 'passes `this` to the wrapped tag');
 
-  if (typeof Symbol == 'function' && !Symbol.sham) {
+  if (!Symbol.sham) {
     assert.throws(() => dedent({ raw: freeze(['\n', Symbol('dedent test'), '\n']) }), TypeError, 'throws on symbol');
   }
 
