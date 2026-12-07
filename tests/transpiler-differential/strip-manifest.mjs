@@ -138,9 +138,15 @@ export const ITERATOR_PROTO_HELPERS = [
 // not run a vacuous full-env pass under a stripped-realm label.
 // `warmHost: false` leaves the lazy host globals unloaded: a consumer that passes it has to
 // notice a module that reaches one afterwards, their loaders need the natives removed here
-export function buildStripScript(globalNames, iteratorProtoHelpers = [], extraStatics = {}, assertOnly = false, warmHost = true) {
+export function buildStripScript(globalNames, iteratorProtoHelpers = [], extraStatics = {}, assertOnly = false, warmHost = true, keepStatics = []) {
   const statics = { ...STRIP_STATIC };
   for (const [name, keys] of Object.entries(extraStatics)) statics[name] = [...statics[name] ?? [], ...keys];
+  if (keepStatics.length) {
+    const keep = new Set(keepStatics);
+    for (const [name, keys] of Object.entries(statics)) {
+      statics[name] = keys.filter(key => !keep.has(`${ name }.${ key }`));
+    }
+  }
   return `
   var STRIP_PROTO = ${ JSON.stringify(STRIP_PROTO) };
   var STRIP_STATIC = ${ JSON.stringify(statics) };

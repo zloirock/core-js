@@ -115,7 +115,7 @@ await rejects(verifySplitDynamic({
   chunks: [{ fileName: 'other.mjs', code: 'export const n = 2;' }],
 }, 'inlined lazy body'), /inlined lazy body: expected the lazy body in one separate chunk/u);
 const farmBootstrap = {
-  code: `Object.fromEntries([["k", 1]]); Promise.all ??= () => {};
+  code: `Object.fromEntries([["k", 1]]); if (typeof Request !== "function") throw new Error("missing Request"); Promise.all ??= () => {};
     module.exports = { results: { lazy: import("./lazy.js").then(mod => mod.default), control: 4 } };`,
   ext: '.cjs',
   chunks: [{ fileName: 'lazy.js', code: `${ flatPolyfill }${ atPolyfill } module.exports = ${ lazyComputation };` }],
@@ -124,7 +124,11 @@ await verifySplitDynamic(farmBootstrap, 'bootstrap static exception', { keepStat
 await rejects(verifySplitDynamic(farmBootstrap, 'bootstrap static stripped'), { actual: 'ERR|TypeError' });
 await rejects(verifySplitDynamic({
   ...farmBootstrap,
+  code: `Object.hasOwn({}, "k"); ${ farmBootstrap.code }`,
+}, 'sibling static stripped with keepStatics', { keepStatics: ['Object.fromEntries'] }), { actual: 'ERR|TypeError' });
+await rejects(verifySplitDynamic({
+  ...farmBootstrap,
   chunks: [{ fileName: 'lazy.js', code: `module.exports = ${ lazyComputation };` }],
 }, 'missing lazy polyfill with keepStatics', { keepStatics: ['Object.fromEntries'] }), { actual: 'ERR|TypeError' });
-checks += 8;
+checks += 9;
 console.log(`integration-runtime: ${ checks } passed, 0 failed`);
