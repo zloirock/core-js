@@ -8,18 +8,11 @@ import { ARTIFACTS, HERE } from './paths.mjs';
 
 const HARNESS = join(HERE, 'harness');
 
-const PAGE = {
-  banner: 'banner',
-  table: 'tbl',
-  pass: 'green',
-  fail: 'red',
-};
-
 // `expected` is the raw exercise's label SEQUENCE, not its count: a branch that stopped executing and
 // another that started cancel out in a count.
 function cellScript(label, expectedLabels) {
   // The HTML parser must never see the start of a tag or comment inside an inline script.
-  const data = JSON.stringify({ label, expected: expectedLabels, page: PAGE, timeout: RUN_TIMEOUT_MS })
+  const data = JSON.stringify({ label, expected: expectedLabels, timeout: RUN_TIMEOUT_MS })
     .replaceAll('<', '\\u003C')
     .replaceAll('\u2028', '\\u2028')
     .replaceAll('\u2029', '\\u2029');
@@ -50,8 +43,8 @@ function html(cell, checks, script) {
 <html><head><meta http-equiv="X-UA-Compatible" content="IE=edge"><meta charset="utf-8"><title>e2e-libs ${ esc(title) }/${ esc(subtitle) }</title>
 <style>
   body{font:14px/1.5 system-ui,sans-serif;margin:2rem;max-width:720px}
-  #${ PAGE.banner }{padding:1rem;border-radius:8px;font-weight:700;font-size:18px;color:#fff;background:#525252}
-  #${ PAGE.banner }.${ PAGE.pass }{background:#166534}#${ PAGE.banner }.${ PAGE.fail }{background:#991b1b}
+  #banner{padding:1rem;border-radius:8px;font-weight:700;font-size:18px;color:#fff;background:#525252}
+  #banner.green{background:#166534}#banner.red{background:#991b1b}
   table{border-collapse:collapse;margin-top:1rem;width:100%}
   td{border:1px solid #ccc;padding:4px 8px}
   tr.ok td:nth-child(2){color:#166534;font-weight:700}
@@ -59,9 +52,9 @@ function html(cell, checks, script) {
 </style></head>
 <body>
   <h1>${ esc(title) } - <code>${ esc(subtitle) }</code></h1>
-  <div id="${ PAGE.banner }">running...</div>
+  <div id="banner">running...</div>
   <p>Pre-flight in node recorded ${ checks.length - failing }/${ checks.length } passing. This page reruns the same checks in <em>this</em> browser.</p>
-  <table id="${ PAGE.table }"><thead><tr><th>check</th><th>result</th></tr></thead><tbody>${ rows }</tbody></table>
+  <table id="tbl"><thead><tr><th>check</th><th>result</th></tr></thead><tbody>${ rows }</tbody></table>
   <script>${ TRAP }\n${ SHARED }</script>
   <script src="bundle.js"></script>
   <script>${ script }</script>
