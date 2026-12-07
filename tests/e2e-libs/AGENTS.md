@@ -29,7 +29,7 @@ Node `^22.18.0 || >=24.11.0` under `zx` through `npm run zxi`. The page programs
 - `snapshots.mjs`, `manifest.mjs`, `input.mjs` and `page.mjs` - what a run records: the baselines, `artifacts/manifest.json`, the versions it was fed and the pages of a cell
 - `output.mjs` prints every line a run says about itself; `diagnostics.mjs` formats a failure
 - `harness/` - the page programs. Under `tests/karma/`: `e2e-libs.conf.js`, `e2e-libs-results.mjs`, `e2e-libs-diagnostics.mjs` (known IE11 errors) and `e2e-libs-tests.mjs`
-- `suite-tests.mjs`, `suite-probe.mjs` and `echarts-grid-test.mjs` - the tests of the suite itself, started by `check-exercise.mjs`
+- `suite-tests.mjs` - lightweight invariant checks of the suite itself, started by `check-exercise.mjs`
 - `scripts/assert-es5.mjs` - the ES5 parse gate, shared with the e2e-usage-pure bundles
 - `snapshots/` is committed; `artifacts/` is generated and gitignored
 

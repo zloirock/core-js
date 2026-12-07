@@ -17,7 +17,7 @@ const PAGE = {
 
 // `expected` is the raw exercise's label SEQUENCE, not its count: a branch that stopped executing and
 // another that started cancel out in a count.
-export function cellScript(label, expectedLabels) {
+function cellScript(label, expectedLabels) {
   // The HTML parser must never see the start of a tag or comment inside an inline script.
   const data = JSON.stringify({ label, expected: expectedLabels, page: PAGE, timeout: RUN_TIMEOUT_MS })
     .replaceAll('<', '\\u003C')

@@ -47,7 +47,7 @@ if (libFilter === undefined && parsed.scope === 'all libraries') {
 
 await writeFile(FRAMES, `window.E2E_FRAMES = ${ JSON.stringify(frames, null, 1) };\n`);
 
-// Browser installation and the WebKit self-test can fail before Karma starts.
+// Browser installation can fail before Karma starts.
 await import('./e2e-libs-tests.mjs');
 const { start } = await import('./helpers.mjs');
 

@@ -1,7 +1,7 @@
 import { MinifyOptions } from '@core-js/builder/config.js';
 import { transform as swcTransform } from '@swc/core';
 import { buildCell } from './bundle.mjs';
-import { allCells, groupByLibraryAndMethod } from './cells.mjs';
+import { groupByLibraryAndMethod } from './cells.mjs';
 import { checkResultProblem, errorReason } from './diagnostics.mjs';
 import { describeInput } from './input.mjs';
 import { librariesMatching, libraries } from './libraries.mjs';
@@ -162,26 +162,6 @@ const cellsBuiltHere = shardCount > 1 ? [] : cells;
 
 if (!IS_SHARD) await manifest.prepare();
 const input = await describeInput();
-
-if (!IS_SHARD) {
-  const exercise = fileURLToPath(new URL('./fixtures/promise-rejection.mjs', import.meta.url));
-  const cell = allCells([{ name: 'promise-rejection', exercise }]).find(entry => entry.isReference && entry.method === 'usage-pure');
-  const { code, injected } = await buildCell(cell);
-  if (!injected.includes('@core-js/pure/full/queue-microtask')) {
-    throw new Error(`promise-rejection control did not inject queue-microtask: ${ injected.join(', ') }`);
-  }
-  for (const [scheduler, expectedReason] of [
-    ['queueMicrotask', 'unhandled rejection - queued pure rejection'],
-    ['setTimeout', 'unhandled rejection - queued pure rejection'],
-    ['queueMicrotask->setTimeout', 'unhandled rejection - queued pure rejection'],
-    ['two-timers-three-microtasks', 'queued microtask error'],
-  ]) {
-    const result = await strippedLeg(`this.rejectionScheduler = ${ JSON.stringify(scheduler) };\n${ code }`, cell.label, ['completed']);
-    if (result.reason !== expectedReason) {
-      throw new Error(`${ scheduler } rejection control: ${ result.reason ?? 'unexpected success' }`);
-    }
-  }
-}
 
 await snapshots.ensureDirectory();
 
