@@ -1,4 +1,3 @@
-// eslint-disable-next-line strict -- Node loads this as CommonJS; the e2e lint scope assumes ESM.
 'use strict';
 // Keep host writes outside the reads: an in-module window mutation would deoptimize the
 // proxy navigation this rig exercises. The indirect lookup also works after stripping globalThis.

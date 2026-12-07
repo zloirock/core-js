@@ -1,5 +1,5 @@
 /* eslint-disable @stylistic/no-extra-parens -- Parentheses seal the optional receiver under test. */
-import { withRealmSelf, withWindowWithoutSelf } from './window-without-self-host.js';
+import { withRealmSelf, withWindowWithoutSelf } from './helpers/window-without-self-host.js';
 
 QUnit.test('resolved statics preserve receiver, store, key and argument order', assert => {
   const effects = [];

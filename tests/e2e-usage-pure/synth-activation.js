@@ -1,4 +1,4 @@
-import { withRealmSelf } from './window-without-self-host.js';
+import { withRealmSelf } from './helpers/window-without-self-host.js';
 
 QUnit.test('synth activation: full coverage rescues the receiver once', assert => {
   const effects = [];

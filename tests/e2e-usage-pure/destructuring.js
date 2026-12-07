@@ -4,7 +4,7 @@
 // fields are already `_createClass` + assignments - the last-wins container fold this test
 // asserts never fires there, and the extraction keeps its native-faithful behavior (an
 // unbound this-sensitive static throws). the fold itself stays locked by the other legs
-import { withWindowWithoutSelf } from './window-without-self-host.js';
+import { withWindowWithoutSelf } from './helpers/window-without-self-host.js';
 import { withWindowPresence } from './unbacked-window-host.cjs';
 import { restoreProperty, withTemporaryProperty } from '../helpers/restore-property.cjs';
 

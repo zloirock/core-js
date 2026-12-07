@@ -13,6 +13,6 @@ export async function generateTestsIndex({
   const files = (await fs.readdir(dir)).sort();
   return fs.writeFile(`${ dir }/index.js`, `import '../helpers/qunit-helpers';\n\n${ files
     .filter(it => extensions.some(ext => it.endsWith(ext)) && it !== 'index.js' && filter.test(it))
-    .map(it => `import './${ it.slice(0, -3) }';\n`)
+    .map(it => `import './${ it }';\n`)
     .join('') }${ exportCore ? `\nimport core from '${ pkg }';\ncore.globalThis.core = core;\ncore.globalThis.PURE = true;\n` : '' }`);
 }

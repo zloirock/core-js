@@ -10,7 +10,7 @@ const e2eUsagePure = resolve(__dirname, '../../tests/e2e-usage-pure');
 module.exports = {
   ...baseConfig,
   resolve: {
-    // extension-less `import './x'` in the generated index must also find `.ts` e2e files
+    // allow resolving `.ts` e2e modules alongside `.js` and `.json`
     extensions: ['.js', '.ts', '.json'],
   },
   module: {

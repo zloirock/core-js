@@ -1,6 +1,6 @@
 /* global UserUndefined -- a user global another script declares, installed below for each run */
 import { withTemporaryProperty } from '../helpers/restore-property.cjs';
-import { withRealmSelf, withRealmSlot } from './window-without-self-host.js';
+import { withRealmSelf, withRealmSlot } from './helpers/window-without-self-host.js';
 
 // a realm key that names no built-in is an unknown slot, capitalised or not: where the realm leaves
 // it empty the pattern's inner default supplies the value, and where another script put the user's

@@ -1,4 +1,4 @@
-import value from './export-expression-value.js';
+import value from './helpers/export-expression-value.js';
 
 QUnit.test('syntax: a polyfilled default export expression', assert => {
   assert.same(value, 2);

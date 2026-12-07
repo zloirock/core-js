@@ -1,4 +1,3 @@
-// eslint-disable-next-line strict -- The host is CommonJS; the e2e lint scope assumes ESM.
 'use strict';
 // Give CommonJS's top-level receiver the realm slots the transform assumes. Keep these writes
 // on exports so the reads under test have no explicit mutation of their this-rooted slots.

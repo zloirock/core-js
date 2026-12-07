@@ -1,4 +1,4 @@
-import { withTemporaryProperty } from '../helpers/restore-property.cjs';
+import { withTemporaryProperty } from '../../helpers/restore-property.cjs';
 
 // the host a `self` ponyfill exists for: a realm exposing `window` and no `self` of its own. Node
 // has neither and a browser has both, so no environment this suite runs in IS that host - it is

@@ -1,5 +1,5 @@
-import * as retained from './export-retained-source.js';
-import { events, nestedEvents } from './export-retained-input.js';
+import * as retained from './helpers/export-retained-source.js';
+import { events, nestedEvents } from './helpers/export-retained-input.js';
 
 // the export surface of a module whose exported destructures get extraction statements: every
 // user binding declared `export` must stay importable, and each SE key runs exactly once at
@@ -8,7 +8,7 @@ import { events, nestedEvents } from './export-retained-input.js';
 // join the surface (both emitters mirror the residual pattern into the export list), and the
 // non-export of the internal memo temp is byte-locked by the transpiler fixtures - neither is
 // asserted here
-import * as ns from './export-surface-source.js';
+import * as ns from './helpers/export-surface-source.js';
 
 QUnit.test('export surface: exported SE-key destructures keep every declared binding', assert => {
   for (const name of ['w', 't', 'm', 'other', 'from', 'fl', 'keyEvalCount']) {

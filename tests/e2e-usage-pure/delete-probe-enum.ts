@@ -1,5 +1,5 @@
 import { withWindowPresence } from './unbacked-window-host.cjs';
-import { withRealmSlot } from './window-without-self-host.js';
+import { withRealmSlot } from './helpers/window-without-self-host.js';
 
 // Reading through a retained probe observes absence before the later delete key.
 QUnit.test('delete: an enum hop keeps its stored probe and nested claims', assert => {

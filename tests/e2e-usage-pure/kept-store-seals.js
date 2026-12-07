@@ -1,4 +1,4 @@
-import { withWindowWithoutSelf } from './window-without-self-host.js';
+import { withWindowWithoutSelf } from './helpers/window-without-self-host.js';
 
 QUnit.test('a stored optional receiver selects once before destructuring', assert => {
   withWindowWithoutSelf(() => {

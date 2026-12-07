@@ -1,4 +1,3 @@
-// eslint-disable-next-line strict -- Node loads this as CommonJS; the e2e lint scope assumes ESM.
 'use strict';
 const REALM = Function('return this')();
 

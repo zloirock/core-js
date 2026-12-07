@@ -2737,6 +2737,7 @@ export default [
       `packages/core-js?(-pure)/**/${ jsFile }`,
       'tests/compat/*.js',
       'tests/e2e-libs/harness/*.js',
+      'tests/helpers/**/*.cjs',
       'tests/unit-browser/*.js',
     ],
     ignores: ['**/*.md/**'],
@@ -2783,10 +2784,22 @@ export default [
       `tests/@(helpers|unit-@(global|pure)|e2e-usage-pure|wpt-url-resources)/**/${ jsFile }`,
       'tests/transpiler-integration/**/*.js',
     ],
+    ignores: [
+      // CommonJS helpers bypass the syntax-lowering loader in test bundles.
+      'tests/helpers/**/*.cjs',
+    ],
     languageOptions: {
       sourceType: 'module',
     },
     rules: transpiledAndPolyfilled,
+  },
+  {
+    files: [
+      'tests/e2e-usage-pure/**/*.cjs',
+    ],
+    languageOptions: {
+      sourceType: 'commonjs',
+    },
   },
   {
     files: [
@@ -2886,15 +2899,28 @@ export default [
       'tests/**/*.mjs',
       'website/**.mjs',
     ],
-    languageOptions: {
-      // zx
-      globals: globalsZX,
-    },
     rules: {
       // allow use of console
       'no-console': OFF,
       // import used for tasks
       'import/first': OFF,
+    },
+  },
+  {
+    files: [
+      `packages/core-js-compat/src/**/${ jsFile }`,
+      `scripts/**/${ jsFile }`,
+      'tests/**/*.mjs',
+      'website/**.mjs',
+    ],
+    ignores: [
+      // Plain Node scripts invoked without the zx bootstrap.
+      'scripts/pages-branches.mjs',
+      'scripts/prepare-monorepo.mjs',
+    ],
+    languageOptions: {
+      // zx
+      globals: globalsZX,
     },
   },
   {

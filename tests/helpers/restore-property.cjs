@@ -1,4 +1,4 @@
-/* eslint-disable no-var, object-shorthand -- this CJS helper bypasses the e2e syntax-lowering loader */
+'use strict';
 // Foreign cleanup cannot contribute a mutation to the caller's per-file analysis.
 // This helper is also imported directly by native differential workers.
 function restoreProperty(receiver, key, descriptor) {

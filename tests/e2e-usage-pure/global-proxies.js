@@ -1,7 +1,7 @@
 import { withChangingWindow, withNestedWindow, withWindowPresence } from './unbacked-window-host.cjs';
 
 // Global proxies: globalThis - accessing globals and statics through it
-import { withRealmSlot, withWindowWithoutSelf } from './window-without-self-host.js';
+import { withRealmSlot, withWindowWithoutSelf } from './helpers/window-without-self-host.js';
 
 // standalone-post transform leg: detection ran on the fully-lowered text, where babel already
 // rewrote optional chains / chain-assign inits into temp-var ternaries - the proxy-hop fold

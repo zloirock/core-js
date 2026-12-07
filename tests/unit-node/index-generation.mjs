@@ -10,18 +10,18 @@ try {
   await fs.ensureDir(scripts);
   process.chdir(scripts);
   for (const [name, options, imports, hook] of [
-    ['unit-global', { pkg: 'core-js' }, ['es.sample', 'web.sample'], ''],
-    ['unit-pure', { pkg: '@core-js/pure' }, ['es.sample', 'web.sample'], "\nimport core from '@core-js/pure';\ncore.globalThis.core = core;\ncore.globalThis.PURE = true;\n"],
+    ['unit-global', { pkg: 'core-js' }, ['es.sample.js', 'web.sample.js'], ''],
+    ['unit-pure', { pkg: '@core-js/pure' }, ['es.sample.js', 'web.sample.js'], "\nimport core from '@core-js/pure';\ncore.globalThis.core = core;\ncore.globalThis.PURE = true;\n"],
     [
       'e2e-usage-pure',
       { pkg: '@core-js/pure', filter: /^[a-z]/, extensions: ['.js', '.ts'], exportCore: false },
-      ['aa-first', 'es.sample', 'typed', 'web.sample', 'zz-last'],
+      ['aa-first.js', 'es.sample.js', 'same.js', 'same.ts', 'typed.ts', 'web.sample.js', 'zz-last.js'],
       '',
     ],
   ]) {
     const dir = path.join(directory, 'tests', name);
     await fs.ensureDir(dir);
-    for (const file of ['zz-last.js', 'typed.ts', 'web.sample.js', 'aa-first.js', 'es.sample.js', 'index.js', 'README.md', 'ignored.mjs']) {
+    for (const file of ['zz-last.js', 'typed.ts', 'same.ts', 'same.js', 'web.sample.js', 'aa-first.js', 'es.sample.js', 'index.js', 'README.md', 'ignored.mjs']) {
       await fs.writeFile(path.join(dir, file), '');
     }
     const expected = helper + imports.map(file => `import './${ file }';\n`).join('') + hook;
@@ -37,6 +37,12 @@ try {
 }
 
 // Also check the real caller, not just the generator's option in isolation.
-const index = await fs.readFile(new URL('../e2e-usage-pure/index.js', import.meta.url), 'utf8');
-strictEqual(/^import core from /mu.test(index), false, 'e2e index must not preload the whole pure package');
+const e2eDirectory = new URL('../e2e-usage-pure/', import.meta.url);
+const index = await fs.readFile(new URL('./index.js', e2eDirectory), 'utf8');
+const expectedEntries = (await fs.readdir(e2eDirectory))
+  .filter(it => (it.endsWith('.js') || it.endsWith('.ts')) && it !== 'index.js' && /^[a-z]/u.test(it))
+  .sort()
+  .map(it => `import './${ it }';\n`)
+  .join('');
+strictEqual(index, helper + expectedEntries, 'e2e index must match the directory modules without preloading core');
 echo(chalk.green('test-index: 8 checks passed'));
