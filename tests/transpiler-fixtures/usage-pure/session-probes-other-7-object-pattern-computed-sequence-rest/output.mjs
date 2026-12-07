@@ -5,9 +5,12 @@ import _flatMaybeArray from "@core-js/pure/actual/array/instance/flat";
 function eff() {
   return Object;
 }
+const log = {
+  push() {}
+};
 {
   const _ref = {
-      q: (eff.push('se'), 1),
+      q: (log.push('se'), 1),
       p: holder.p
     },
     {
@@ -16,7 +19,7 @@ function eff() {
     {
       p: _ref2
     } = _ref,
-    m2 = null == _ref2 ? _ref2[""] : (eff.push('key'), _flatMaybeArray(_ref2)),
+    m2 = null == _ref2 ? _ref2[""] : (log.push('key'), _flatMaybeArray(_ref2)),
     {
       other2
     } = _ref2;

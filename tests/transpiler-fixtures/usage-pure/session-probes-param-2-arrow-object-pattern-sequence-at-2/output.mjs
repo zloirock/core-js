@@ -1,5 +1,5 @@
 import _atMaybeArray from "@core-js/pure/actual/array/instance/at";
-const log = [];
+function log() {}
 {
   const r = (_ref => {
     let at = _atMaybeArray(_ref);
