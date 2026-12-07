@@ -8,6 +8,7 @@ import unplugin from '@core-js/unplugin';
 import commonjs from '@rollup/plugin-commonjs';
 import { nodeResolve } from '@rollup/plugin-node-resolve';
 import { rollup } from 'rollup';
+import { closeRollupBundle } from './warning-policy.mjs';
 
 const require = createRequire(import.meta.url);
 const generator = `var tag = Symbol('tag');
@@ -70,7 +71,7 @@ async function build({ source, method, phase, esm = true }) {
     const answer = runInNewContext(`Symbol = Reflect = Array.from = undefined;\n${ chunk.code }\nJSON.stringify(compiledHelpers.answer);`);
     return { answer: JSON.parse(answer), transformed };
   } finally {
-    await bundle.close();
+    await closeRollupBundle(bundle);
   }
 }
 
