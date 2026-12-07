@@ -1,12 +1,12 @@
 // A later compiler consumes file pragmas and composes the plugin's module maps.
 import { strict as assert } from 'node:assert';
-import { mkdtemp, mkdir, realpath, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, realpath, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { TraceMap, encodedMappings, originalPositionFor } from '@jridgewell/trace-mapping';
 import unplugin from '../../packages/core-js-unplugin/index.js';
+import { withTmpDir } from './runtime.mjs';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
 
 const root = resolve(import.meta.dirname, '../..');
@@ -29,9 +29,9 @@ function markerPosition(code, map, mapUrl) {
 }
 
 export async function leadingCommentsAndMaps(run) {
-  // A canonical directory keeps esbuild's relative sources comparable on symlinked temp roots too.
-  const dir = await mkdtemp(join(await realpath(tmpdir()), 'core-js-leading-maps-'));
-  try {
+  await withTmpDir(async temp => {
+    // A canonical directory keeps esbuild's relative sources comparable on symlinked temp roots too.
+    const dir = await realpath(temp);
     const esbuild = await import('esbuild');
     const vite = await import('vite');
     await mkdir(join(dir, 'maps'));
@@ -104,7 +104,5 @@ export async function leadingCommentsAndMaps(run) {
         );
       });
     }
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
+  }, 'core-js-leading-maps-');
 }

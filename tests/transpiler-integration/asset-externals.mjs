@@ -8,6 +8,7 @@ import { runInNewContext } from 'node:vm';
 import unplugin from '../../packages/core-js-unplugin/index.js';
 import babelPlugin from '../../packages/core-js-babel-plugin/index.js';
 import { withTmpDir } from './runtime.mjs';
+import { closeRollupBundle } from './warning-policy.mjs';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
 
 const root = resolvePath(import.meta.dirname, '../..');
@@ -41,7 +42,7 @@ async function compileWebpack(compiler) {
 export async function assetExternals(run) {
   await withTmpDir(async temp => {
     const dir = await realpath(temp);
-    await symlink(join(root, 'node_modules'), join(dir, 'node_modules'), 'dir');
+    await symlink(join(root, 'node_modules'), join(dir, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
     const esbuild = await import('esbuild');
     const rolldown = await import('rolldown');
     const vite = await import('vite');
@@ -147,7 +148,7 @@ export async function assetExternals(run) {
             try {
               await bundle.write({ file: outfile, format: 'es' });
             } finally {
-              await bundle.close();
+              await closeRollupBundle(bundle);
             }
           } else await compileWebpack(compilers[host]({
             mode: 'development',
