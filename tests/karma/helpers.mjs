@@ -28,13 +28,13 @@ async function stopKarma(command) {
   return command;
 }
 
-async function waitForKarma(command, timeout, stopTimeout = CHILD_STOP_TIMEOUT_MS) {
+async function waitForKarma(command, timeout) {
   let output = timeout ? await waitWithin(command, timeout) : await command;
   const timedOut = output === null;
   if (timedOut) {
     try {
-      output = await waitWithin(stopKarma(command), stopTimeout);
-      if (output === null) throw new Error(`no exit within ${ stopTimeout }ms`);
+      output = await waitWithin(stopKarma(command), CHILD_STOP_TIMEOUT_MS);
+      if (output === null) throw new Error(`no exit within ${ CHILD_STOP_TIMEOUT_MS }ms`);
     } catch (error) {
       // zx sets exitCode on failure. A surviving child or an inherited pipe can keep it alive.
       if (command.child) releaseChild(command.child);
