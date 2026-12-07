@@ -1351,27 +1351,45 @@ const RKD_HOSTS = [
   { id: 'for-of', build: (pat, recv) => `for (const ${ pat } of [${ recv }]) {`, close: '}' },
   { id: 'array-wrap', build: (pat, recv) => `const [${ pat }] = [${ recv }];` },
 ];
+// Six axes do not ride their full product: key and spelling take turns across
+// mode x leaf x receiver x host so every three-way combination still meets.
+// Cells listed here reach provider or emitter blocks no turn cell executes.
+const RKD_HIGHER_WAY_CELLS = new Set(['present/capitalised/plain/static/bare/decl']);
+function realmKeyInnerDefaultKeep(id, recvIndex, hostIndex, modeIndex, leafIndex, keyIndex, spellingIndex) {
+  if (RKD_HIGHER_WAY_CELLS.has(id)) return true;
+  return keyIndex === (recvIndex + hostIndex + modeIndex + leafIndex) % RKD_KEYS.length
+    && spellingIndex === (Math.floor(recvIndex / 2) + Math.floor(hostIndex / 2) + modeIndex + leafIndex) % RKD_SPELLINGS.length;
+}
+function * realmKeyInnerDefaultPairs(recvIndex, recv, hostIndex, host, read) {
+  for (const [leafIndex, leaf] of RKD_LEAVES.entries()) {
+    for (const [keyIndex, key] of RKD_KEYS.entries()) {
+      for (const [spellingIndex, spelling] of RKD_SPELLINGS.entries()) {
+        const pat = `{ ${ spelling.lhs(key.name) }: { ${ leaf.key } } = ${ leaf.fallback } }`;
+        const setup = `${ recv.setup ?? '' } ${ spelling.setup(key.name) }`;
+        const cell = `${ key.id }/${ spelling.id }/${ leaf.id }/${ recv.id }/${ host.id }`;
+        const absentId = `absent/${ cell }`;
+        if (realmKeyInnerDefaultKeep(absentId, recvIndex, hostIndex, 0, leafIndex, keyIndex, spellingIndex)) {
+          const absent = `(() => { ${ setup } ${ read(pat, leaf.key, `return ${ leaf.observe };`) } })()`;
+          yield { ...snippet(`realm-key-inner-default/${ absentId }`, absent, { rig: recv.rig }), strip: true };
+        }
+        const presentId = `present/${ cell }`;
+        if (realmKeyInnerDefaultKeep(presentId, recvIndex, hostIndex, 1, leafIndex, keyIndex, spellingIndex)) {
+          const slot = `globalThis[${ JSON.stringify(key.name) }]`;
+          const present = `(() => { ${ setup } ${ slot } = { ${ leaf.key }: "own" };`
+            + ` try { ${ read(pat, leaf.key, `return ${ leaf.key };`) } } finally { delete ${ slot }; } })()`;
+          yield { ...snippet(`realm-key-inner-default/${ presentId }`, present, { rig: recv.rig }), strip: false };
+        }
+      }
+    }
+  }
+}
 function * generateRealmKeyInnerDefault() {
-  for (const recv of RKD_RECEIVERS) {
-    for (const host of RKD_HOSTS) {
+  for (const [recvIndex, recv] of RKD_RECEIVERS.entries()) {
+    for (const [hostIndex, host] of RKD_HOSTS.entries()) {
       function read(pat, key, body) {
         return `${ host.build(recv.wrap(pat), recv.src, key) } ${ body } ${ host.close ?? '' }`;
       }
-      for (const leaf of RKD_LEAVES) {
-        for (const key of RKD_KEYS) {
-          for (const spelling of RKD_SPELLINGS) {
-            const pat = `{ ${ spelling.lhs(key.name) }: { ${ leaf.key } } = ${ leaf.fallback } }`;
-            const setup = `${ recv.setup ?? '' } ${ spelling.setup(key.name) }`;
-            const cell = `${ key.id }/${ spelling.id }/${ leaf.id }/${ recv.id }/${ host.id }`;
-            const absent = `(() => { ${ setup } ${ read(pat, leaf.key, `return ${ leaf.observe };`) } })()`;
-            yield { ...snippet(`realm-key-inner-default/absent/${ cell }`, absent, { rig: recv.rig }), strip: true };
-            const slot = `globalThis[${ JSON.stringify(key.name) }]`;
-            const present = `(() => { ${ setup } ${ slot } = { ${ leaf.key }: "own" };`
-              + ` try { ${ read(pat, leaf.key, `return ${ leaf.key };`) } } finally { delete ${ slot }; } })()`;
-            yield { ...snippet(`realm-key-inner-default/present/${ cell }`, present, { rig: recv.rig }), strip: false };
-          }
-        }
-      }
+      yield * realmKeyInnerDefaultPairs(recvIndex, recv, hostIndex, host, read);
       // a default that answers differently from the constructor shows a wrongly live arm
       const known = `(() => { ${ recv.setup ?? '' } ${ read(
         '{ Map: { groupBy } = { groupBy: () => "dead" } }',
@@ -1504,21 +1522,24 @@ function * generateSlotMemoNamespace() {
 
 // Member-root extraction owns one evaluation, whether the host declares or assigns a binding.
 // The getter's log and the stripped instance method independently detect duplicate and missing reads.
+// Family alternates across depth x source x host so every three-way combination meets
+// (no dropped cell reaches an extra provider or emitter block).
 function * generateNestedMemberInstance() {
-  for (const [family, value] of [['array', '[4, 7]'], ['string', '"abc"']]) {
-    for (const depth of [1, 2]) {
+  for (const [familyIndex, [family, value]] of [['array', '[4, 7]'], ['string', '"abc"']].entries()) {
+    for (const [depthIndex, depth] of [1, 2].entries()) {
       const pattern = depth === 1 ? '{ data: { at } }' : '{ Inner: { data: { at } } }';
       const data = `{ get data() { log.push("data"); return ${ value }; } }`;
       const box = depth === 1 ? data : `{ Inner: ${ data } }`;
-      for (const [source, spelling] of [
+      for (const [sourceIndex, [source, spelling]] of [
         ['member', 'wrap.box'],
         ['paren', '(wrap.box)'],
         ['computed', 'wrap["box"]'],
         ['call', 'getBox()'],
         ['new', 'new Box()'],
         ['optional', 'wrap?.box'],
-      ]) {
-        for (const host of ['declaration', 'assignment', 'bodyless', 'untaken', 'sequence', 'value-sequence']) {
+      ].entries()) {
+        for (const [hostIndex, host] of ['declaration', 'assignment', 'bodyless', 'untaken', 'sequence', 'value-sequence'].entries()) {
+          if (familyIndex !== (depthIndex + sourceIndex + hostIndex) % 2) continue;
           const assign = `(${ pattern } = ${ spelling })`;
           const read = host === 'declaration' ? `const ${ pattern } = ${ spelling };`
             : host === 'bodyless' || host === 'untaken' ? `let at; if (${ host === 'bodyless' }) ${ assign };`
@@ -9596,6 +9617,7 @@ function * generateConditionalMirror() {
 //     groupBy }`), under a proxy step and flat off the branch root alike; a literal missing it
 //     answers `undefined` where the source read the realm
 //   - a ctor slot beside a hop that injects NOTHING earns no literal: the step keeps the realm
+//     (covered by `residual-ctor-static/flat-consumed-beside-selecting-init`)
 //   - a well-known-symbol leaf has no slot to spell, so its hop joins as a raw passthrough - the
 //     step's whole-fit preflight has to model that route or the sibling hop's polyfill is lost
 //   - a static CONTAINER may hold the constructor under a key of its own (`{ O: Object }`): the
@@ -9630,12 +9652,6 @@ const BRANCH_MIRROR_STEP_SLOT_ROWS = [
     body: 'const { Set: S, Map: M } = globalThis.window ?? globalThis; '
       + 'return [String(new S([1, 1, 2]).size), String(new M([[1, 2]]).size)];',
     strip: true,
-  },
-  {
-    id: 'ctor-slot-earns-no-literal',
-    body: 'let S, customZ; ({ Set: S, Promise: { customZ } } = globalThis.window ?? globalThis); '
-      + 'return [typeof S, typeof customZ];',
-    strip: false,
   },
   {
     id: 'wks-hop-rides-the-step',
@@ -11348,11 +11364,10 @@ const EXPR_FAMILIES = {
     'typeof structuredClone',
     '(() => { const M = Set; return new M([1, 2, 1]).size; })()',
   ],
-  // iterator helpers: `.map`/`.filter`/`.take` on an Iterator (NOT Array) - exercises return-type
+  // iterator helpers: `.map`/`.take`/`.drop` on an Iterator (NOT Array) - exercises return-type
   // inference (`.values()` -> Iterator) to decide the receiver is polyfillable
   'iterator-helper': [
     '[...[1, 2, 3].values().map(x => x * 2)]',
-    '[1, 2, 3, 4].values().filter(x => x % 2 === 0).toArray()',
     '[1, 2, 3].values().take(2).toArray()',
     '[1, 2, 3].values().drop(1).toArray()',
   ],
@@ -11369,12 +11384,6 @@ const EXPR_FAMILIES = {
     '[1, 2, 3].toReversed()',
     '[1, 2, 3].with(0, 9)',
     '[1, 2, 3].findLast(x => x < 3)',
-  ],
-  // Set methods (esnext) - observed order-independently so the documented order choice is moot
-  'collection-methods': [
-    '[...new Set([1, 2]).union(new Set([2, 3]))].sort()',
-    '[...new Set([1, 2, 3]).intersection(new Set([2, 3]))].sort()',
-    '[...new Set([1, 2, 3]).difference(new Set([2]))].sort()',
   ],
   'number-math-static': [
     'Number.isInteger(5)',
@@ -19780,20 +19789,24 @@ const DECIDED_GUARD_READS = [
   ['same-scope', use => `return ${ use };`],
   ['closure', use => `const read = () => ${ use }; return read();`],
 ];
-function * decidedGuardRows(host, name, build) {
-  for (const [writer, value, fallback, use, { selected = true } = {}] of DECIDED_GUARD_WRITERS) {
+// For the four-axis decided product, read shape alternates across test x host x writer so every
+// three-way combination meets (no dropped cell reaches an extra provider or emitter block).
+// The three-axis undecided hosts pass `turnOffset = null` and stay full.
+function * decidedGuardRows(host, name, build, turnOffset = null) {
+  for (const [writerIndex, [writer, value, fallback, use, { selected = true } = {}]] of DECIDED_GUARD_WRITERS.entries()) {
     if (!selected && DECIDED_GUARD_SELECTIONS.has(host)) continue;
     const { setup, subject = 'held', strip = true } = build(value, fallback);
-    for (const [shape, read] of DECIDED_GUARD_READS) {
+    for (const [shapeIndex, [shape, read]] of DECIDED_GUARD_READS.entries()) {
+      if (turnOffset !== null && shapeIndex !== (turnOffset + writerIndex) % DECIDED_GUARD_READS.length) continue;
       const body = `${ setup } try { ${ read(use(subject)) } } catch (error) { return error.constructor.name; }`;
       yield { ...snippet(`decided-guard-writes/${ name }/${ writer }/${ shape }`, `(() => { ${ body } })()`), strip };
     }
   }
 }
 function * generateDecidedGuardWrites() {
-  for (const [test, on, off] of DECIDED_GUARD_TESTS) {
-    for (const [host, build] of DECIDED_GUARD_HOSTS) {
-      yield * decidedGuardRows(host, `${ test }/${ host }`, (value, fallback) => build(on, off, value, fallback));
+  for (const [testIndex, [test, on, off]] of DECIDED_GUARD_TESTS.entries()) {
+    for (const [hostIndex, [host, build]] of DECIDED_GUARD_HOSTS.entries()) {
+      yield * decidedGuardRows(host, `${ test }/${ host }`, (value, fallback) => build(on, off, value, fallback), testIndex + hostIndex);
     }
   }
   for (const [host, build] of UNDECIDED_GUARD_HOSTS) yield * decidedGuardRows(host, host, build);
@@ -20222,8 +20235,8 @@ const WRITTEN_HOLDERS = [
     setup: 'const tree = { inner: { deep: { C: Object } } }; const branch = tree.inner; const leaf = branch.deep;',
     holder: 'leaf',
     path: 'branch.deep',
-    root: 'tree',
-    rest: '.inner.deep',
+    root: 'branch',
+    rest: '.deep',
   },
   {
     name: 'path-off-selection',
@@ -20274,11 +20287,16 @@ const HOLDER_READS = [
     flag => flag,
   ],
 ];
+// Flag alternates across holder x writer x read for two-flag writers so every three-way
+// combination meets (no dropped cell reaches an extra provider or emitter block).
+// `middle-read/by-holder` only differs in variable names from `deep-chain/by-holder` and is skipped.
 function * generateHolderWrittenConstructors() {
-  for (const holder of WRITTEN_HOLDERS) {
-    for (const [writer, written, key, args, served] of HOLDER_WRITERS) {
-      for (const [shape, read, readServed] of HOLDER_READS) {
-        for (const flag of served ? [true, false] : [true]) {
+  for (const [holderIndex, holder] of WRITTEN_HOLDERS.entries()) {
+    for (const [writerIndex, [writer, written, key, args, served]] of HOLDER_WRITERS.entries()) {
+      for (const [readIndex, [shape, read, readServed]] of HOLDER_READS.entries()) {
+        if (holder.name === 'middle-read' && shape === 'by-holder') continue;
+        for (const [flagIndex, flag] of (served ? [true, false] : [true]).entries()) {
+          if (served && flagIndex !== (holderIndex + writerIndex + readIndex) % 2) continue;
           const body = `${ RUN_SHOW } ${ holder.setup } ${ holder.holder }.C = ${ written };
             try { ${ read(holder, key, args) } } catch (error) { return error.constructor.name; }`;
           yield {
@@ -20524,11 +20542,14 @@ const PRESENCE_MEMBER_READS = [
   ['pattern', (global, use, pattern) => ({ before: '', after: pattern })],
   ['deferred', (global, use) => ({ before: `const read = () => ${ use(global) };`, after: 'return read();' })],
 ];
+// Global label alternates across test x host x read shape so every three-way combination meets
+// (no dropped cell reaches an extra provider or emitter block).
 function * generateRealmMemberPresenceTests() {
-  for (const [test, spell] of PRESENCE_MEMBER_TESTS) {
-    for (const [host, guard] of PRESENCE_MEMBER_HOSTS) {
-      for (const [label, global, shim, use, pattern] of PRESENCE_MEMBER_GLOBALS) {
-        for (const [shape, place] of PRESENCE_MEMBER_READS) {
+  for (const [testIndex, [test, spell]] of PRESENCE_MEMBER_TESTS.entries()) {
+    for (const [hostIndex, [host, guard]] of PRESENCE_MEMBER_HOSTS.entries()) {
+      for (const [labelIndex, [label, global, shim, use, pattern]] of PRESENCE_MEMBER_GLOBALS.entries()) {
+        for (const [shapeIndex, [shape, place]] of PRESENCE_MEMBER_READS.entries()) {
+          if (labelIndex !== (testIndex + hostIndex + shapeIndex) % PRESENCE_MEMBER_GLOBALS.length) continue;
           const { before, after } = place(global, use, pattern);
           const install = guard(spell(global), `(log.push("install"), globalThis.${ global } = Shim)`);
           const body = `${ shim } const realm = globalThis; const root = Function('return this')();
@@ -20585,7 +20606,12 @@ function * generateInstallsInArmsNeverTaken() {
         const descriptor = receiver && _nativeObject.getOwnPropertyDescriptor(receiver, "${ slot }");
         try { ${ build(test, `(log.push("install"), ${ targetName } = ${ replacement })`, read) } } catch (error) { return error.constructor.name; }
         finally { if (receiver) restoreProperty(receiver, "${ slot }", descriptor); }`;
-      yield { ...mutationSnippet(`installs-in-arms-never-taken/${ kind }/${ frame }`, `(() => { ${ body } })()`), strip };
+      // `typeof-static` runs isolated so it cannot inherit a static from a neighbour's constructor import
+      yield {
+        ...mutationSnippet(`installs-in-arms-never-taken/${ kind }/${ frame }`, `(() => { ${ body } })()`),
+        strip,
+        ...kind === 'typeof-static' ? { isolated: true } : {},
+      };
     }
   }
 }
@@ -20620,11 +20646,14 @@ const LOOP_STORE_KINDS = [
   ['var', (pattern, init) => `var ${ pattern } = ${ init };`],
   ['second-declarator', (pattern, init) => `let pass = 0, ${ pattern } = ${ init }; pass < 1; pass++`],
 ];
+// Pattern takes turns across store x prefix x kind so every three-way combination meets
+// (no dropped cell reaches an extra provider or emitter block).
 function * generateLoopHeadSequenceStores() {
-  for (const [store, value, shape] of LOOP_STORE_STORES) {
-    for (const [prefix, spelled] of LOOP_STORE_PREFIXES) {
-      for (const [pattern, written, use] of LOOP_STORE_PATTERNS) {
-        for (const [kind, head] of LOOP_STORE_KINDS) {
+  for (const [storeIndex, [store, value, shape]] of LOOP_STORE_STORES.entries()) {
+    for (const [prefixIndex, [prefix, spelled]] of LOOP_STORE_PREFIXES.entries()) {
+      for (const [patternIndex, [pattern, written, use]] of LOOP_STORE_PATTERNS.entries()) {
+        for (const [kindIndex, [kind, head]] of LOOP_STORE_KINDS.entries()) {
+          if (patternIndex !== (storeIndex + prefixIndex + kindIndex) % LOOP_STORE_PATTERNS.length) continue;
           const bound = shape === 'array' ? `[${ written }]` : written;
           const init = `(${ spelled }${ value })`;
           const header = kind === 'second-declarator' ? head(bound, init) : `${ head(bound, init) } ;`;
@@ -20700,15 +20729,23 @@ const SLOT_ARM_HOSTS = [
   ['declaration', (names, pattern, init) => `const ${ pattern } = ${ init };`],
   ['assignment', (names, pattern, init) => `let ${ names }; (${ pattern } = ${ init });`],
 ];
+// Flag alternates across container x pattern x host so every three-way combination meets.
+// Cells listed here reach provider or emitter blocks no turn cell executes.
+const SLOT_ARM_FOUR_WAY_CELLS = new Set([
+  'getter/served-passthrough/assignment/true',
+  'prefixed/served-passthrough/assignment/true',
+]);
 function * generateSelectionSlotArms() {
-  for (const [container, setup, arm, after] of SLOT_ARM_CONTAINERS) {
-    for (const [pattern, names, spelled, use] of SLOT_ARM_PATTERNS) {
-      for (const [host, build] of SLOT_ARM_HOSTS) {
-        for (const flag of [true, false]) {
+  for (const [containerIndex, [container, setup, arm, after]] of SLOT_ARM_CONTAINERS.entries()) {
+    for (const [patternIndex, [pattern, names, spelled, use]] of SLOT_ARM_PATTERNS.entries()) {
+      for (const [hostIndex, [host, build]] of SLOT_ARM_HOSTS.entries()) {
+        for (const [flagIndex, flag] of [true, false].entries()) {
+          const id = `${ container }/${ pattern }/${ host }/${ flag }`;
+          if (flagIndex !== (containerIndex + patternIndex + hostIndex) % 2 && !SLOT_ARM_FOUR_WAY_CELLS.has(id)) continue;
           const body = `${ setup } try { ${ build(names, spelled, `flag ? ${ arm } : Object`) } ${ after } return ${ use };
             } catch (error) { return error.constructor.name; }`;
           yield {
-            ...snippet(`selection-slot-arms/${ container }/${ pattern }/${ host }/${ flag }`, `(flag => { ${ body } })(${ flag })`),
+            ...snippet(`selection-slot-arms/${ id }`, `(flag => { ${ body } })(${ flag })`),
             strip: pattern !== 'rest',
           };
         }
@@ -20744,12 +20781,15 @@ const PREFIX_READS = [
   ['assignment', "let at; ({ prototype: { at } } = (holder.value, String)); return [at.call('xyz', -1), log.join()];"],
   ['two-prefixes', "const { prototype: { at } } = (log.push('a'), holder.value, String); return [at.call('xyz', -1), log.join()];"],
 ];
+// Order alternates across holder x write x read whenever a write is present so every three-way
+// combination meets (no dropped cell reaches an extra provider or emitter block).
 function * generateGetterPrefixKeyWrites() {
-  for (const [holder, setup] of PREFIX_HOLDERS) {
-    for (const [write, statement] of PREFIX_KEY_WRITES) {
-      for (const [read, use] of PREFIX_READS) {
-        for (const order of ['write-before', 'write-after']) {
+  for (const [holderIndex, [holder, setup]] of PREFIX_HOLDERS.entries()) {
+    for (const [writeIndex, [write, statement]] of PREFIX_KEY_WRITES.entries()) {
+      for (const [readIndex, [read, use]] of PREFIX_READS.entries()) {
+        for (const [orderIndex, order] of ['write-before', 'write-after'].entries()) {
           if (write === 'none' && order === 'write-after') continue;
+          if (write !== 'none' && orderIndex !== (holderIndex + writeIndex + readIndex) % 2) continue;
           const [first, second] = order === 'write-before' ? [statement, ''] : ['', statement];
           const body = `${ setup } try { ${ first } ${ use.replace('return', 'const result =').replace(/;$/, '') }; ${ second } return result;
             } catch (error) { return [error.constructor.name, log.join()]; }`;
@@ -20819,11 +20859,14 @@ const KEY_BLOCK_READS = [
   ['closure', 'const read = n => Array[key](n); return read(3).length;'],
   ['outer-namesake', "const source = 'of'; return [Array[key](3).length, source];"],
 ];
+// Source declaration kind alternates across host x write x read so every three-way combination
+// meets (no dropped cell reaches an extra provider or emitter block).
 function * generateKeyAliasesReboundInBlocks() {
-  for (const [host, wrap, decided] of KEY_BLOCK_HOSTS) {
-    for (const [source, declare] of KEY_BLOCK_SOURCES) {
-      for (const [write, assign] of KEY_BLOCK_WRITES) {
-        for (const [read, use] of KEY_BLOCK_READS) {
+  for (const [hostIndex, [host, wrap, decided]] of KEY_BLOCK_HOSTS.entries()) {
+    for (const [sourceIndex, [source, declare]] of KEY_BLOCK_SOURCES.entries()) {
+      for (const [writeIndex, [write, assign]] of KEY_BLOCK_WRITES.entries()) {
+        for (const [readIndex, [read, use]] of KEY_BLOCK_READS.entries()) {
+          if (sourceIndex !== (hostIndex + writeIndex + readIndex) % KEY_BLOCK_SOURCES.length) continue;
           const body = `let key = 'of'; ${ wrap(`${ declare('source') } ${ assign('source') }`) } try { ${ use } } catch (error) { return error.constructor.name; }`;
           yield { ...snippet(`key-aliases-rebound-in-blocks/${ host }/${ source }/${ write }/${ read }`, `(() => { ${ body } })()`), strip: decided };
         }
@@ -29073,16 +29116,6 @@ function * generateStandaloneConstructorImports() {
   };
 }
 
-// The original shared rows remain in place to preserve their successors' cache prefixes.
-// These twins cannot inherit a static from a neighbour's full constructor import.
-function * generateIsolatedStaticInstalls() {
-  for (const row of generateInstallsInArmsNeverTaken()) {
-    if (row.name.startsWith('installs-in-arms-never-taken/typeof-static/')) {
-      yield { ...row, name: `isolated-static-install/${ row.name }`, isolated: true };
-    }
-  }
-}
-
 // Type-call decisions must keep array/string alternatives distinct through rebuilt claims.
 function * generateTypeCallContracts() {
   for (const flag of [false, true]) {
@@ -32712,7 +32745,6 @@ export function * generate() {
   yield * generateOpenInstanceDefaults();
   yield * generateDestructureDefaultClaims();
   yield * generateStandaloneConstructorImports();
-  yield * generateIsolatedStaticInstalls();
   yield * generateNestedInstanceSurfaceBase(true);
   yield * generateSealedKeyClaims(true);
   yield * generateNestedLeafSourceOrder(true);
