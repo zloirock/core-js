@@ -1,10 +1,11 @@
-import { CHILD_STOP_TIMEOUT_MS, releaseChild, waitWithin } from '../e2e-libs/deadline.mjs';
 import findInternetExplorer from './internet-explorer.js';
 
 if (process.env.CI) await $`playwright install --with-deps chromium firefox webkit`;
 else await $`playwright install chromium firefox webkit`;
 
 const ATTEMPTS = 3;
+// stopping a process tree on Windows goes through `taskkill`, which can take far longer than a signal
+const CHILD_STOP_TIMEOUT_MS = process.platform === 'win32' ? 30_000 : 10_000;
 
 // a browser that never starts, never reaches the karma page or drops the connection is not a test
 // result - CI runners produce those often enough to repeat such a run instead of failing the job
@@ -21,6 +22,24 @@ const INFRASTRUCTURE_FAILURES = [
 const TEST_FAILURE = /\(\d+ FAILED\)|TOTAL: \d+ FAILED/;
 
 $.quote = it => `'${ it }'`;
+
+async function waitWithin(promise, timeout) {
+  const { promise: deadline, resolve: expire } = Promise.withResolvers();
+  const timer = setTimeout(expire, timeout, null);
+  try {
+    return await Promise.race([promise, deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// A process or its inherited pipes can keep Node alive after the watchdog reports failure.
+function releaseChild(child) {
+  if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+  for (const stream of child.stdio) stream?.destroy();
+  if (child.connected) child.disconnect();
+  child.unref();
+}
 
 // zx kills the command tree (taskkill /T on Windows). Wait for its exit before retrying.
 async function stopKarma(command) {

@@ -17,7 +17,7 @@ Node `^22.18.0 || >=24.11.0` under `zx` through `npm run zxi`. The page programs
 - The versions held back, and why, are listed in `scripts/check-dependencies/config.mjs`. The `stage-js` override keeps Planck's peer on a release that supports Node 22
 - Rollup rather than rolldown: rolldown's generated wrapper bypasses the plugin chain and stays ES2015, and its built-in oxc rejects `target: 'es5'` and ignores `'ie11'`
 - `matrix.mjs` and `warning-policy.mjs` are imported from `tests/transpiler-integration` without installing that directory; its `AGENTS.md` holds the rule that keeps them importable
-- `deadline.mjs`, `deadline-exercise.mjs` and `diagnostics.mjs` also run where this directory is not installed and outside `zx` (`tests/karma/helpers.mjs` and bare `node` children), so they use Node built-ins only
+- `deadline.mjs`, `deadline-exercise.mjs` and `diagnostics.mjs` also run inside bare `node` children outside `zx`, so they use Node built-ins only
 
 ## Layout
 
