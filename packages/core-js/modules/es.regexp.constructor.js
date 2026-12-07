@@ -287,8 +287,14 @@ if (isForced('RegExp', BASE_FORCED)) {
 
     result = inheritIfRequired(NativeRegExp(pattern, flags), thisIsRegExp ? this : RegExpPrototype, RegExpWrapper);
 
-    keepSource = groups.length || UNSUPPORTED_SOURCE && exec(/[\n\r/\u2028\u2029]/, rawPattern)
-      && escapeRegExpPattern(rawPattern) !== getRegExpSource(result);
+    // avoid a native RegExp exec here so ordinary patterns preserve legacy static properties like `RegExp.$1`
+    keepSource = groups.length || UNSUPPORTED_SOURCE && (
+      stringIndexOf(rawPattern, '/') !== -1 ||
+      stringIndexOf(rawPattern, '\n') !== -1 ||
+      stringIndexOf(rawPattern, '\r') !== -1 ||
+      stringIndexOf(rawPattern, '\u2028') !== -1 ||
+      stringIndexOf(rawPattern, '\u2029') !== -1
+    ) && escapeRegExpPattern(rawPattern) !== getRegExpSource(result);
     if (dotAll || sticky || keepSource) {
       state = enforceInternalState(result);
       if (dotAll) {

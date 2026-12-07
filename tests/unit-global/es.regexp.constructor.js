@@ -183,6 +183,36 @@ if (DESCRIPTORS) {
     assert.same(stickyCopy.source, 'a', 'sticky copy preserves source without public getters');
     assert.true(stickyCopy.ignoreCase, 'sticky copy preserves ignoreCase without public getters');
     assert.true(stickyCopy.sticky, 'sticky copy preserves sticky without public getters');
+
+    if ('$1' in RegExp) {
+      const patterns = ['a/b', 'a\nb', 'a\rb', 'a\u2028b', 'a\u2029b', 'a\\\nb'];
+      const hasLastMatch = 'lastMatch' in RegExp;
+      const hasInput = 'input' in RegExp;
+      const snapshots = [];
+      for (const source of patterns) {
+        /(marker)/.exec('marker');
+        // eslint-disable-next-line regexp/no-legacy-features -- Rhino leaves RegExp.input empty after exec
+        const initialInput = hasInput ? RegExp.input : undefined;
+        new RegExp(source);
+        // eslint-disable-next-line regexp/no-legacy-features -- observe native legacy RegExp statics
+        snapshots.push([RegExp.$1, hasLastMatch ? RegExp.lastMatch : 'marker', hasInput ? RegExp.input : undefined, initialInput]);
+      }
+      if (typeof RegExp.prototype.compile == 'function') {
+        const compiled = /x/;
+        /(marker)/.exec('marker');
+        // eslint-disable-next-line regexp/no-legacy-features -- Rhino leaves RegExp.input empty after exec
+        const initialInput = hasInput ? RegExp.input : undefined;
+        // eslint-disable-next-line regexp/no-legacy-features -- check compile side effects on legacy RegExp statics
+        compiled.compile('a/b');
+        // eslint-disable-next-line regexp/no-legacy-features -- observe native legacy RegExp statics
+        snapshots.push([RegExp.$1, hasLastMatch ? RegExp.lastMatch : 'marker', hasInput ? RegExp.input : undefined, initialInput]);
+      }
+      for (let i = 0; i < snapshots.length; i++) {
+        assert.same(snapshots[i][0], 'marker', `preserves RegExp.$1 for ordinary pattern #${ i + 1 }`);
+        assert.same(snapshots[i][1], 'marker', `preserves RegExp.lastMatch for ordinary pattern #${ i + 1 }`);
+        assert.same(snapshots[i][2], snapshots[i][3], `preserves RegExp.input for ordinary pattern #${ i + 1 }`);
+      }
+    }
   });
 
   QUnit.test('RegExp dotAll', assert => {
