@@ -13,7 +13,7 @@ Node `^22.18.0 || >=24.11.0` under `zx` through `npm run zxi`. The page programs
 
 ## Dependencies
 
-- The lockfile pins the fixtures and the build tools. `core-js` is linked to the workspace; the other workspace packages and the tools the root already carries are not declared here and resolve from the root `node_modules`
+- The lockfile pins the fixtures and the local Rollup/Babel toolchain (`@babel/core` and `@babel/plugin-transform-typescript` stay declared here alongside `@babel/preset-env` so the standalone `npm install` keeps one Babel 8 copy despite `@rollup/plugin-babel`'s `^7` peer range). `core-js` is linked to the workspace; the other workspace packages resolve from the root `node_modules`
 - The versions held back, and why, are listed in `scripts/check-dependencies/config.mjs`. The `stage-js` override keeps Planck's peer on a release that supports Node 22
 - Rollup rather than rolldown: rolldown's generated wrapper bypasses the plugin chain and stays ES2015, and its built-in oxc rejects `target: 'es5'` and ignores `'ie11'`
 - `matrix.mjs` and `warning-policy.mjs` are imported from `tests/transpiler-integration` without installing that directory; its `AGENTS.md` holds the rule that keeps them importable
