@@ -96,6 +96,15 @@ function exerciseProvider(cell) {
   });
 }
 
+// Silence circular dependency warnings inside `node_modules` (e.g. colorjs.io raw ESM sources).
+function onwarn(warning, warn) {
+  if (warning.code === 'CIRCULAR_DEPENDENCY' && warning.ids?.length
+    && warning.ids.every(id => /[/\\]node_modules[/\\]/u.test(id))) {
+    return;
+  }
+  strictWarn(warning, warn);
+}
+
 // ONE provider per bundle: both would inject the union and the cell would describe neither. A graph may
 // hold CommonJS - ml-matrix's implementation is one such file behind an ESM wrapper, and echarts'
 // exercise reads the SVG with two such packages - and a provider writes a `require` into such a module
@@ -116,7 +125,7 @@ export async function buildCell(cell) {
       nodeResolve(),
       commonjs(),
     ],
-    onwarn: strictWarn,
+    onwarn,
   });
   try {
     const [chunk] = (await bundle.generate(UMD_OUTPUT)).output;
