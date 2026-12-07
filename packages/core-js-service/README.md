@@ -43,9 +43,9 @@ Configure proxies and CDNs to honor `Vary` and `Cache-Control` and forward `User
 
 Creating the service computes the bundle plan synchronously. The first Express request calls `start()` and waits for the baseline. To prepare it before accepting traffic, call `await polyfills.service.start().ready` before `app.listen()`.
 
-- `start()` reuses the same `{ ready, warmed }` promises on every call.
-- After baseline readiness, remaining bundles warm in the background, highest traffic share first. `warmed` resolves to `{ built, failed }` with bundle IDs.
-- A baseline failure rejects both promises. Express then passes HTML through without inserting a tag. A later bundle failure leaves the baseline available and skips automatic pruning.
+- `start()` returns the same `{ ready, warmed }` object on every call. `ready` resolves to `true` when the baseline was built and `false` when it was reused.
+- After baseline readiness, remaining bundles warm in the background, highest traffic share first. To defer that work, pass a `beforeBuckets` hook to the first `start()` call. `warmed` resolves to `{ built, failed }` with IDs of bundles built or failed during this phase.
+- A baseline failure rejects both promises. Express then passes HTML through without inserting a tag. A failed `beforeBuckets` rejects `warmed` and skips bucket builds. A failed bucket leaves the baseline available and skips automatic pruning.
 
 ## Options
 

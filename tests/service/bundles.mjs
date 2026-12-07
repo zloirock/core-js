@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { mock } from 'node:test';
 import { promisify } from 'node:util';
 import { gunzip } from 'node:zlib';
+import createService from '@core-js/service';
 import createBundles from '../../packages/core-js-service/internals/infrastructure/bundles.js';
 import { COMPRESSION_DEFAULT } from '../../packages/core-js-service/config.js';
 
@@ -207,6 +208,30 @@ try {
   // a store with no disk left has nothing to prune and says nothing more
   deepStrictEqual(await blocked.prune(), [], 'bundles-4 #13');
   strictEqual(readOnly.reported.length, 1, 'bundles-4 #14');
+
+  // Block only the activation marker when reopening a complete generation.
+  const messages = [];
+  const activationOptions = {
+    directory: join(directory, 'activation'),
+    scope: [],
+    targets: { ie: '11' },
+    warn: message => messages.push(message),
+  };
+  const initial = createService(activationOptions);
+  await initial.start().warmed;
+  const folder = join(activationOptions.directory, initial.plan.generation);
+  const marker = join(folder, '.activated');
+  await rm(marker);
+  await mkdir(marker);
+
+  const reopened = createService(activationOptions);
+  const { ready, warmed } = reopened.start();
+  strictEqual(await ready, false, 'bundles-4 #29');
+  strictEqual(messages.length, 1, 'bundles-4 #30');
+  ok(messages[0].includes('activation time'), 'bundles-4 #31');
+  await warmed;
+  await reopened.bundles.put('def', { modules: [], script: SCRIPT });
+  strictEqual(await readFile(join(folder, 'def.js'), 'utf8'), SCRIPT, 'bundles-4 #32');
 
   const race = join(directory, 'prune-race');
   const pruner = store({ directory: race });

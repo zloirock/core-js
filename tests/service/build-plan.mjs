@@ -1,4 +1,4 @@
-import { deepStrictEqual, notStrictEqual, ok, strictEqual } from 'node:assert/strict';
+import { deepStrictEqual, notStrictEqual, ok, rejects, strictEqual } from 'node:assert/strict';
 import { mkdir, mkdtemp, readdir, rm, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -43,6 +43,25 @@ deepStrictEqual(legacy.plan.baseline.modules, modern.plan.baseline.modules, 'buc
 notStrictEqual(legacy.plan.baseline.bundleId, modern.plan.baseline.bundleId, 'buckets-3 #7');
 notStrictEqual(legacy.plan.byEngine.get('ie')[0].bundleId, modern.plan.byEngine.get('chrome')[0].bundleId,
   'buckets-3 #8');
+
+// The baseline stays available while the first caller's hook holds the warm-up.
+const gate = Promise.withResolvers();
+const entered = Promise.withResolvers();
+let hasSecondHookRun = false;
+const started = modern.start({
+  beforeBuckets() {
+    entered.resolve();
+    return gate.promise;
+  },
+});
+await Promise.race([entered.promise, started.warmed]);
+const repeated = modern.start({ beforeBuckets() { hasSecondHookRun = true; } });
+strictEqual(repeated, started, 'warm-1 #5');
+strictEqual(await Promise.race([started.ready, Promise.resolve('pending')]), true, 'warm-1 #6');
+const hookError = new Error('fixture hook failed');
+gate.reject(hookError);
+await rejects(started.warmed, error => error === hookError, 'warm-1 #7');
+strictEqual(hasSecondHookRun, false, 'warm-1 #8');
 
 // Also pin the identity of a non-baseline bucket. Changing its compilation floor
 // can leave its selected modules unchanged.
