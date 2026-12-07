@@ -4,7 +4,6 @@
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { allCells } from './cells.mjs';
-import { PLAIN_SEGMENT } from './libraries.mjs';
 import { HERE, SNAPSHOTS } from './paths.mjs';
 
 const { OVERWRITE } = process.env;
@@ -76,6 +75,7 @@ export async function compare(cell, lines, origins) {
 }
 
 // Recognize the on-disk format even after a provider or phase leaves the active matrix.
+const PLAIN_SEGMENT = /^[\w\-.]+$/;
 const SNAPSHOT_SUFFIX = /\.(?:babel-plugin\.usage-(?:global|pure)|unplugin\.usage-(?:global|pure)\.(?:post|pre(?:\+post)?))\.txt$/u;
 
 function isSnapshotName(name) {

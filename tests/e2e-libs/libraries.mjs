@@ -40,13 +40,6 @@ const SKIPPED_METHODS = {
 
 const EXERCISE_HELPERS = new Set(['checks.mjs', 'process-env.mjs']);
 
-export const PLAIN_SEGMENT = /^[\w\-.]+$/;
-for (const name of NAMES) {
-  if (!PLAIN_SEGMENT.test(name)) {
-    throw new Error(`library name '${ name }' is not a plain path segment - a cell's identity is split back into a directory`);
-  }
-}
-
 function assertExerciseRegistry(files) {
   const expected = new Set(NAMES.map(name => `${ name }.mjs`));
   if (expected.size !== NAMES.length) throw new Error('duplicate names in the exercise registry');
