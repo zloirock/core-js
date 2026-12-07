@@ -26,7 +26,7 @@ Node `^22.18.0 || >=24.11.0` under `zx` through `npm run zxi`. The page programs
 - `bundle.mjs` - `buildCell`: the plugin chain and the gates every build passes (`payload.mjs` checks workspace core-js payload, `paths.mjs` holds shared paths). The order of the chain is load-bearing, and the comments there say why. `babel.mjs` configures the down-compile, `ts-sources.mjs` serves `TS_SOURCE_PACKAGES` from their TypeScript sources and says what a listed package needs
 - `check-exercise.mjs`, `runtime.mjs` and `tests/karma/e2e-libs.mjs` - the three runners
 - `raw-exercise.mjs`, `preflight.mjs` and `stripped-realm.mjs` - the realms a cell runs in under Node: the exercise unbundled, the bundle in a full environment, and the `usage-pure` bundle with the built-ins of `tests/transpiler-differential/strip-manifest.mjs` deleted
-- `snapshots.mjs`, `manifest.mjs`, `input.mjs` and `page.mjs` - what a run records: the baselines, `artifacts/manifest.json`, the versions it was fed and the pages of a cell
+- `snapshots.mjs`, `manifest.mjs` and `page.mjs` - what a run records: the baselines, `artifacts/manifest.json` and the pages of a cell
 - `output.mjs` prints every line a run says about itself; `diagnostics.mjs` formats a failure
 - `harness/` - the page programs. Under `tests/karma/`: `e2e-libs.conf.js`, `e2e-libs-results.mjs`, `e2e-libs-diagnostics.mjs` (known IE11 errors) and `e2e-libs-tests.mjs`
 - `suite-tests.mjs` - lightweight invariant checks of the suite itself, started by `check-exercise.mjs`

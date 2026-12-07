@@ -54,20 +54,9 @@ export function reportExerciseTally({ total, targets, failing, broken }) {
     + `${ broken.length ? `, ${ cyan(broken.length) } exercise(s) did not run: ${ cyan(broken.join(', ')) }` : '' }`));
 }
 
-export function announceInput(input) {
-  const locks = Object.entries(input.lockfiles).map(([file, digest]) => `${ file } ${ digest }`);
-  fromParentOnly(green(`environment: ${ cyan(input.environment) }`));
-  fromParentOnly(green(`lockfiles: ${ cyan(locks.join(' | ')) }`));
-  // called out of the packages list: consumed as SOURCE, which is the path the phase axis exercises
-  fromParentOnly(green(`TS sources: ${ input.tsSources
-    .map(name => cyan(`${ name } ${ input.packages[name] ?? '?' }`)).join(' | ') }`));
-  fromParentOnly(green(`packages: ${ Object.entries(input.packages)
-    .map(([name, version]) => cyan(`${ name } ${ version }`)).join(' | ') }`));
-}
-
 export function announceRun({ libs, libraryMethodGroups, libraryFilter, shardCount }) {
   const cellCount = libraryMethodGroups.reduce((total, group) => total + group.length, 0);
-  fromParentOnly(green(`\nruntime tier: ${ cyan(libs.length) } librar${ libs.length === 1 ? 'y' : 'ies' }`
+  fromParentOnly(green(`runtime tier: ${ cyan(libs.length) } librar${ libs.length === 1 ? 'y' : 'ies' }`
     + ` x ${ cyan(METHODS.length) } method(s) x ${ cyan(PROVIDERS.length) } provider(s), phases expanded`
     + ` - ${ cyan(cellCount) } cell(s)${ libraryFilter ? ` filtered by ${ cyan(libraryFilter) }` : '' }`));
   announceScopedRun(libraryFilter);

@@ -3,10 +3,9 @@ import { transform as swcTransform } from '@swc/core';
 import { buildCell } from './bundle.mjs';
 import { groupByLibraryAndMethod } from './cells.mjs';
 import { checkResultProblem, errorReason } from './diagnostics.mjs';
-import { describeInput } from './input.mjs';
 import { librariesMatching, libraries } from './libraries.mjs';
 import * as manifest from './manifest.mjs';
-import { announceArtifacts, announceCell, announceInput, announceRun, reportCell, reportCellFailure, reportRuntimeTally, warnWireSize } from './output.mjs';
+import { announceArtifacts, announceCell, announceRun, reportCell, reportCellFailure, reportRuntimeTally, warnWireSize } from './output.mjs';
 import { ARTIFACTS } from './paths.mjs';
 import { writeCell } from './page.mjs';
 import { preflight } from './preflight.mjs';
@@ -161,11 +160,9 @@ const shardCount = IS_SHARD ? 1 : Math.min(Math.max(shardsRequested, 1), library
 const cellsBuiltHere = shardCount > 1 ? [] : cells;
 
 if (!IS_SHARD) await manifest.prepare();
-const input = await describeInput();
 
 await snapshots.ensureDirectory();
 
-announceInput(input);
 announceRun({ libs, libraryMethodGroups, libraryFilter, shardCount });
 
 const rows = [];
@@ -181,7 +178,7 @@ if (IS_SHARD) {
   const orderedRows = manifest.reconcileRows(cells, rows);
 
   await mkdir(ARTIFACTS, { recursive: true });
-  await manifest.save({ input, scope: libraryFilter ?? 'all libraries', sharded: shardCount, cells: orderedRows });
+  await manifest.save({ scope: libraryFilter ?? 'all libraries', sharded: shardCount, cells: orderedRows });
   announceArtifacts();
 
   // an orphan reddens the run, since no cell can report a baseline nothing produces; one removed under
