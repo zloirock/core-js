@@ -68,11 +68,6 @@ function noExternals({ chunk }, label) {
   }
 }
 
-// the ES5 premise belongs to the build: the pre-flight realm and every browser but IE11 are modern
-function es5({ code }, label) {
-  assertES5(code, label);
-}
-
 // a build that injected nothing has verified nothing
 function injected({ injected: specifiers, origins }, label) {
   for (const [specifier, files] of origins) {
@@ -82,8 +77,6 @@ function injected({ injected: specifiers, origins }, label) {
   }
   if (!specifiers.length) throw new Error(`${ label }: the provider injected 0 polyfills`);
 }
-
-const GATES = [noExternals, es5, assertWorkspacePayload, injected];
 
 // The checker uses baseline primitives and is outside the test surface. Keep post-phase
 // injection out too, since the ES5 transform can synthesize helpers ahead of its code.
@@ -128,7 +121,10 @@ export async function buildCell(cell) {
   try {
     const [chunk] = (await bundle.generate(UMD_OUTPUT)).output;
     const result = { code: chunk.code, chunk, ...record.result() };
-    for (const check of GATES) check(result, cell.label);
+    noExternals(result, cell.label);
+    assertES5(chunk.code, cell.label);
+    assertWorkspacePayload(result, cell.label);
+    injected(result, cell.label);
     return result;
   } finally {
     await closeRollupBundle(bundle);
