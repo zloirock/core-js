@@ -5,7 +5,7 @@ import babelPlugin from '../../packages/core-js-babel-plugin/index.js';
 import createUnplugin from '../../packages/core-js-unplugin/internals/plugin.js';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
 import { importSet } from '../transpiler-differential/harness.mjs';
-import { createChecker, scenarioSource } from '../polyfill-provider/harness.mjs';
+import { createChecker, repeatsDefaultPass, scenarioSource } from '../polyfill-provider/harness.mjs';
 
 const requireBabel = process.env.BABEL_REQUIRE_FROM
   ? createRequire(pathToFileURL(`${ path.resolve(process.env.BABEL_REQUIRE_FROM) }/`).href)
@@ -284,19 +284,22 @@ try {
       return transformAsync(code, { configFile: false, babelrc: false, filename, plugins });
     }
     const babel = (await transform(source, [[babelPlugin, options], ...erase])).code;
-    const single = createUnplugin(options).transform(source, filename)?.code ?? source;
     const plugin = createUnplugin(options);
     const pre = plugin.transform(source, filename, 'pre')?.code ?? source;
     const pair = plugin.transform(pre, filename, 'post')?.code ?? pre;
     const outputs = [
-      ['native', (await transform(source, erase)).code],
       ['babel', babel],
       ['babel twice', (await transform(babel, [[babelPlugin, options], ...erase])).code],
-      ['unplugin', single],
+    ];
+    if (erase.length || !repeatsDefaultPass('native')) outputs.unshift(['native', (await transform(source, erase)).code]);
+    if (erase.length || !repeatsDefaultPass('unplugin')) outputs.push(
+      ['unplugin', createUnplugin(options).transform(source, filename)?.code ?? source],
       ['unplugin pre+post', pair],
       ['unplugin fresh', createUnplugin(options).transform(pre, filename)?.code ?? pre],
-    ];
-    check(`${ name }/phase imports`, JSON.stringify([...importSet(pair)].sort()), JSON.stringify([...importSet(pre)].sort()));
+    );
+    if (!repeatsDefaultPass('unplugin')) {
+      check(`${ name }/phase imports`, JSON.stringify([...importSet(pair)].sort()), JSON.stringify([...importSet(pre)].sort()));
+    }
     // Lower the printed pair, so both a fresh parse and downstream destructuring/optional
     // transforms see exactly the program a bundler receives.
     outputs.push(['unplugin lowered', (await transform(pair, [
@@ -340,20 +343,22 @@ try {
 }
 // Deferred entry removal must not leave await/import syntax dependencies behind.
 // Independent user awaits and effects in the entry prefix still own their imports.
-for (const [name, source, promise] of [
-  ['entry await', "await import('core-js/modules/es.array.from'); Array.from([]);", false],
-  ['user await', "await import('./user.mjs'); Array.from([]);", true],
-  ['two owned awaits', "await import('core-js/modules/es.array.from'); await import('core-js/modules/es.array.of');", false],
-  ['owned and user await', "await import('core-js/modules/es.array.from'); await import('./user.mjs');", true],
-  ['live prefix', "await (Promise.resolve(1), import('core-js/modules/es.array.from')); Array.from([]);", true],
-]) {
-  const options = { ...OPTIONS, method: 'usage-global' };
-  const plugin = createUnplugin(options);
-  const pre = plugin.transform(source, 'entry.mjs', 'pre')?.code ?? source;
-  const post = plugin.transform(pre, 'entry.mjs', 'post')?.code ?? pre;
-  const single = createUnplugin(options).transform(source, 'entry.mjs')?.code ?? source;
-  check(`${ name }/final imports`, JSON.stringify([...importSet(post)].sort()), JSON.stringify([...importSet(single)].sort()));
-  check(`${ name }/promise dependency`, /modules\/es\.promise\.constructor/.test(post), promise);
+if (!repeatsDefaultPass('unplugin')) {
+  for (const [name, source, promise] of [
+    ['entry await', "await import('core-js/modules/es.array.from'); Array.from([]);", false],
+    ['user await', "await import('./user.mjs'); Array.from([]);", true],
+    ['two owned awaits', "await import('core-js/modules/es.array.from'); await import('core-js/modules/es.array.of');", false],
+    ['owned and user await', "await import('core-js/modules/es.array.from'); await import('./user.mjs');", true],
+    ['live prefix', "await (Promise.resolve(1), import('core-js/modules/es.array.from')); Array.from([]);", true],
+  ]) {
+    const options = { ...OPTIONS, method: 'usage-global' };
+    const plugin = createUnplugin(options);
+    const pre = plugin.transform(source, 'entry.mjs', 'pre')?.code ?? source;
+    const post = plugin.transform(pre, 'entry.mjs', 'post')?.code ?? pre;
+    const single = createUnplugin(options).transform(source, 'entry.mjs')?.code ?? source;
+    check(`${ name }/final imports`, JSON.stringify([...importSet(post)].sort()), JSON.stringify([...importSet(single)].sort()));
+    check(`${ name }/promise dependency`, /modules\/es\.promise\.constructor/.test(post), promise);
+  }
 }
 
 finish();

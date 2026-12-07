@@ -9,7 +9,7 @@
 // differently, so a comparator that went blind fails here instead of passing everything.
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { createChecker } from '../polyfill-provider/harness.mjs';
+import { createChecker, repeatsDefaultPass } from '../polyfill-provider/harness.mjs';
 import babelPlugin from '../../packages/core-js-babel-plugin/index.js';
 import createUnplugin from '../../packages/core-js-unplugin/internals/plugin.js';
 
@@ -84,7 +84,7 @@ const LEGS = [
     plugins: [[babelPlugin, options]],
   })).code],
   ['unplugin', (source, options) => createUnplugin({ ...options }).transform(source, 'input.mjs')?.code ?? source],
-];
+].filter(([leg]) => !repeatsDefaultPass(leg));
 
 for (const method of ['usage-pure', 'usage-global']) {
   const options = { method, version: '4.0', targets: { ie: 11 } };

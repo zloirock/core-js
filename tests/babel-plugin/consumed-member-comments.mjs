@@ -3,7 +3,7 @@ import { rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { transform as transformRolldown } from 'rolldown/experimental';
-import { createChecker } from '../polyfill-provider/harness.mjs';
+import { createChecker, repeatsDefaultPass } from '../polyfill-provider/harness.mjs';
 import { createTestDirectory } from '../transpiler-differential/temporary-directory.mjs';
 import { checkLeadingComments } from '../unplugin/leading-comments.mjs';
 import plugin from '../../packages/core-js-babel-plugin/index.js';
@@ -147,6 +147,7 @@ const commentOwners = [
 ];
 const unplugin = createUnplugin(pureOptions);
 for (const [label, source, expected] of commentOwners) for (const host of ['babel', 'babel/parens', 'unplugin']) {
+  if (repeatsDefaultPass(host)) continue;
   let code = source;
   for (const stage of ['pre', 'post']) {
     code = host === 'unplugin' ? unplugin.transform(code, '/input.mjs', stage)?.code ?? code

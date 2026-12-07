@@ -444,6 +444,7 @@ try {
     await fs.writeFile(path.join(directory, 'dep.cjs'), `const owner = require("./cycle.cjs");
       try { exports.result = owner.read(); } catch (error) { exports.result = error.name; }`);
     for (const host of ['native', 'babel', 'unplugin', 'pre+post']) {
+      if (repeatsDefaultPass(host)) continue;
       const output = await transformForHost(source, host, { ...OPTIONS, importStyle: 'require' }, filename);
       const { code } = await transform(output, {
         filename,
@@ -553,6 +554,7 @@ try {
   ]) {
     const options = { ...OPTIONS, method, importStyle: 'require' };
     for (const host of ['native', 'babel', 'unplugin', 'pre+post']) {
+      if (repeatsDefaultPass(host)) continue;
       const output = await transformForHost(source, host, options, 'classic.js', 'script');
       const file = path.join(directory, `case-${ serial++ }.cjs`);
       const execution = [output, nextScript].filter(Boolean)

@@ -79,6 +79,7 @@ export function read() {
 }`;
   const forced = { importStyle: 'require' };
   for (const host of ['babel', 'unplugin']) {
+    if (repeatsDefaultPass(host)) continue;
     const body = 'function local() { return Array.from; }';
     for (const input of [`import './back.mjs'; ${ body } export const r = local();`, `${ body } module.exports = local;`]) {
       const code = await transform(input, host, forced);
@@ -152,6 +153,7 @@ export const r = [early[1], later[1], early[0] === later[0], observe()[0] === la
 
   // Inline type specifiers can leave a runtime dependency even when every binding disappears.
   for (const host of ['babel', 'unplugin']) {
+    if (repeatsDefaultPass(host)) continue;
     for (const [head, eager] of [['import { type Marker }', true], ['export { type Marker }', true], ['import type { Marker }', false]]) {
       const source = `${ head } from './back.mjs'; export function read() { return Array.from; }`;
       const output = await transform(source, host, forced, path.join(DIR, 'input.mts'));
@@ -181,6 +183,7 @@ function _loadFrom() { var value = require('@core-js/pure/actual/array/from'); _
     const options = { ...forced, targets: slot === 'Object.values' ? { ie: 11 } : { chrome: 100 } };
     const file = path.join(DIR, 'guarded-require.mjs');
     for (const host of ['babel', 'unplugin']) {
+      if (repeatsDefaultPass(host)) continue;
       const first = await transform(source, host, options, file);
       const second = await transform(first, host, options, file);
       check(`guarded require/${ slot }/${ host }/stable output`, second, first);
@@ -543,6 +546,7 @@ export const r = [before, missing, typeof held.concat];`, ['undefined', 'TypeErr
       'const selected = flag ? C : { at: 8 }; use(selected.at);',
     ]) {
       for (const host of ['babel', 'unplugin']) {
+        if (repeatsDefaultPass(host)) continue;
         const entry = `@core-js/pure/stable/${ family }/constructor`;
         const esm = await transform(`import C from '${ entry }'; ${ body }`, host);
         const cjs = await transform(`const C = require('${ entry }'); ${ body }`, host);
@@ -553,6 +557,7 @@ export const r = [before, missing, typeof held.concat];`, ['undefined', 'TypeErr
   }
 
   for (const host of ['babel', 'unplugin']) {
+    if (repeatsDefaultPass(host)) continue;
     const different = await transform('import M from \'@core-js/pure/stable/map/constructor\'; use(M, new Map());', host);
     check(`${ host }/dedup keeps flavor`, different.includes('actual/map/constructor'), true);
     const same = await transform('import M from \'@core-js/pure/actual/map/constructor\'; use(M, new Map());', host);

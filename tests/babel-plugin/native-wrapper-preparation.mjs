@@ -6,7 +6,7 @@ import { createContext, runInContext, runInNewContext } from 'node:vm';
 import babelPlugin from '../../packages/core-js-babel-plugin/index.js';
 import createUnplugin from '../../packages/core-js-unplugin/internals/plugin.js';
 import { walkAstNodes } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
-import { createChecker } from '../polyfill-provider/harness.mjs';
+import { createChecker, repeatsDefaultPass } from '../polyfill-provider/harness.mjs';
 
 const { BABEL_REQUIRE_FROM } = process.env;
 const requireBabel = BABEL_REQUIRE_FROM
@@ -51,6 +51,7 @@ const cases = [
 for (const method of ['usage-pure', 'usage-global']) for (const [name, source, spreads, live] of cases) {
   const pluginOptions = { method, version: '4.0', targets: { ie: 11 } };
   for (const leg of ['babel', 'unplugin', 'pre+post']) {
+    if (repeatsDefaultPass(leg)) continue;
     let code;
     if (leg === 'babel') code = (await transformAsync(source, { ...options, plugins: [[babelPlugin, pluginOptions]] })).code;
     else {

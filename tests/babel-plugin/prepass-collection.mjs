@@ -3,7 +3,7 @@
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
-import { createChecker } from '../polyfill-provider/harness.mjs';
+import { createChecker, repeatsDefaultPass } from '../polyfill-provider/harness.mjs';
 import babelPlugin from '../../packages/core-js-babel-plugin/index.js';
 import createPlugin from '../../packages/core-js-unplugin/internals/plugin.js';
 
@@ -145,6 +145,7 @@ for (const [declaration, needsFrom] of [
     ['babel', code => transform(code, options.method, decoratorOptions)],
     ['unplugin', code => unplugin.transform(code, '/decorator.ts')?.code ?? code],
   ]) {
+    if (repeatsDefaultPass(host)) continue;
     const first = emit(source);
     check(`${ host }/decorator install/${ declaration }`, first.includes('/array/from'), needsFrom);
     check(`${ host }/decorator install repeated/${ declaration }`, emit(first).includes('/array/from'), needsFrom);
@@ -153,9 +154,11 @@ for (const [declaration, needsFrom] of [
 
 for (const [prefix, needsFrom] of [[';', false], ['sideEffect();', true]]) {
   const source = `${ prefix } for (const C of [Array, Map]) C.from = () => 81; Array.from('a');`;
-  const unplugin = createPlugin({ ...OPTIONS, method: 'usage-pure' });
   check(`babel/literal loop after ${ prefix }`, transform(source, 'usage-pure').includes('/array/from'), needsFrom);
-  check(`unplugin/literal loop after ${ prefix }`, unplugin.transform(source, 'loop.mjs').code.includes('/array/from'), needsFrom);
+  if (!repeatsDefaultPass('unplugin')) {
+    const unplugin = createPlugin({ ...OPTIONS, method: 'usage-pure' });
+    check(`unplugin/literal loop after ${ prefix }`, unplugin.transform(source, 'loop.mjs').code.includes('/array/from'), needsFrom);
+  }
 }
 
 for (const [label, source] of [
@@ -171,9 +174,11 @@ for (const [label, source] of [
   function require(id) { return id.startsWith('core-js/modules/') ? undefined : requireBabel(id); }
   const native = runInNewContext(source, { require });
   for (const method of ['usage-global', 'usage-pure']) {
-    const babel = transform(source, method, { filename: '/prepass.cjs', sourceType: 'script' });
-    const unplugin = createPlugin({ ...OPTIONS, method }).transform(source, '/prepass.cjs')?.code ?? source;
-    for (const [host, code] of [['babel', babel], ['unplugin', unplugin]]) {
+    const outputs = [['babel', transform(source, method, { filename: '/prepass.cjs', sourceType: 'script' })]];
+    if (!repeatsDefaultPass('unplugin')) {
+      outputs.push(['unplugin', createPlugin({ ...OPTIONS, method }).transform(source, '/prepass.cjs')?.code ?? source]);
+    }
+    for (const [host, code] of outputs) {
       checkDeep(`${ method }/${ label }/${ host }/runtime`, runInNewContext(code, { require }), native);
     }
   }

@@ -844,11 +844,12 @@ try {
   for (const [label, body, expected, missing = ['Promise']] of crossScope) {
     const source = `function Shim() {} export const effects = []; ${ body }`;
     const options = { method: 'usage-pure', version: '4.0', targets: { ie: 11 } };
-    for (const [host, output] of [
-      ['babel', await babelOutput(source, options)],
+    const outputs = [['babel', await babelOutput(source, options)]];
+    if (!repeatsDefaultPass('unplugin')) outputs.push(
       ['unplugin', createUnplugin(options).transform(source, 'input.mjs').code],
       ['pre+post', transformPrePost(createUnplugin(options), source, 'input.mjs').code],
-    ]) {
+    );
+    for (const [host, output] of outputs) {
       const file = path.join(DIR, `case-${ count++ }.mjs`);
       // The worker serializes the exported result using the host's Array.
       await fs.outputFile(file, `const nativeArray = Array;\n${ output }\nglobalThis.Array = nativeArray;`);
@@ -862,10 +863,9 @@ try {
     ['stored construction', construction],
     ['independent static extraction', `${ construction } const { groupBy } = Map; export { groupBy };`],
   ]) {
-    for (const [host, code] of [
-      ['babel', await babelOutput(source, narrowOptions)],
-      ['unplugin', createUnplugin(narrowOptions).transform(source, 'input.mjs').code],
-    ]) {
+    const outputs = [['babel', await babelOutput(source, narrowOptions)]];
+    if (!repeatsDefaultPass('unplugin')) outputs.push(['unplugin', createUnplugin(narrowOptions).transform(source, 'input.mjs').code]);
+    for (const [host, code] of outputs) {
       const imports = [...importSet(code)].filter(entry => /\/map(?:\/constructor)?$/u.test(entry));
       check(`${ label } uses the narrow entry/${ host }`, imports.length === 1 && imports[0].endsWith('/map/constructor'), true);
     }
@@ -874,6 +874,7 @@ try {
   const subclass = 'export function read(patch) { class P extends globalThis.Object {} const out = P.values({ a: 17 }); '
     + 'if (patch) globalThis.Object = []; return out; }';
   for (const host of ['babel', 'unplugin', 'pre+post']) {
+    if (repeatsDefaultPass(host)) continue;
     const plugin = createUnplugin(narrowOptions);
     const input = host === 'babel' ? await babelOutput(subclass, narrowOptions) : plugin.transform(subclass, 'input.mjs', 'pre').code;
     const lowered = (await lower(input, { jsc: { target: 'es5' }, module: { type: 'es6' } })).code;
@@ -894,10 +895,9 @@ try {
       const result = ${ read }; window.${ name } = class {}; try {} finally { window.${ name } = saved; } return result;
     } export const r = [read(), read()]; export const effects = [];`;
     const options = { method: 'usage-pure', version: '4.0', targets };
-    for (const [host, output] of [
-      ['babel', await babelOutput(source, options)],
-      ['unplugin', createUnplugin(options).transform(source, 'input.mjs').code],
-    ]) {
+    const outputs = [['babel', await babelOutput(source, options)]];
+    if (!repeatsDefaultPass('unplugin')) outputs.push(['unplugin', createUnplugin(options).transform(source, 'input.mjs').code]);
+    for (const [host, output] of outputs) {
       const entry = `case-${ count++ }.mjs`;
       const wrapper = path.join(DIR, `case-${ count++ }.mjs`);
       await fs.outputFile(path.join(DIR, entry), output);
@@ -916,6 +916,7 @@ try {
     ];
     if (fresh) hosts.push(['pre+post', input => transformPrePost(createUnplugin(options), input, 'input.mjs')?.code ?? input]);
     for (const [host, transform] of hosts) {
+      if (repeatsDefaultPass(host)) continue;
       const output = await transform(source);
       if (fresh && host !== 'pre+post') check(`${ name }/${ host }/stable output`, await transform(output), output);
       const replaceObject = missing === 'Object.values';
