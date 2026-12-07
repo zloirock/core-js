@@ -28,7 +28,7 @@ async function stopKarma(command) {
   return command;
 }
 
-export async function waitForKarma(command, timeout, stopTimeout = CHILD_STOP_TIMEOUT_MS) {
+async function waitForKarma(command, timeout, stopTimeout = CHILD_STOP_TIMEOUT_MS) {
   let output = timeout ? await waitWithin(command, timeout) : await command;
   const timedOut = output === null;
   if (timedOut) {

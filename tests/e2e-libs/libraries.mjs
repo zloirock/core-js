@@ -47,7 +47,7 @@ for (const name of NAMES) {
   }
 }
 
-export function assertExerciseRegistry(files, names = NAMES) {
+function assertExerciseRegistry(files, names = NAMES) {
   const expected = new Set(names.map(name => `${ name }.mjs`));
   if (expected.size !== names.length) throw new Error('duplicate names in the exercise registry');
   const found = new Set(files.filter(file => file.endsWith('.mjs') && !EXERCISE_HELPERS.has(file)));

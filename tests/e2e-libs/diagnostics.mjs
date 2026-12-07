@@ -19,7 +19,7 @@ export function errorReason(err) {
   return lines.join(' ').slice(0, 3 * VALUE_MAX) || 'failed without a message';
 }
 
-export function renderValue(value) {
+function renderValue(value) {
   let text;
   try {
     text = typeof value === 'string' ? JSON.stringify(value) : inspect(value, { depth: 6, breakLength: Infinity });

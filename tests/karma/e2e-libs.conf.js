@@ -85,4 +85,3 @@ module.exports = config => {
 };
 
 module.exports.resultsReporter = resultsReporter;
-module.exports.saveReport = saveReport;

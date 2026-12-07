@@ -78,7 +78,7 @@ export async function compare(cell, lines, origins) {
 // Recognize the on-disk format even after a provider or phase leaves the active matrix.
 const SNAPSHOT_SUFFIX = /\.(?:babel-plugin\.usage-(?:global|pure)|unplugin\.usage-(?:global|pure)\.(?:post|pre(?:\+post)?))\.txt$/u;
 
-export function isSnapshotName(name) {
+function isSnapshotName(name) {
   const suffix = SNAPSHOT_SUFFIX.exec(name);
   return suffix !== null && PLAIN_SEGMENT.test(name.slice(0, suffix.index));
 }
