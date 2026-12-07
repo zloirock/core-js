@@ -8,6 +8,7 @@ QUnit.test('type-guard-ts: two early-exit guards with a reassignment between the
     return typeof v === 'string' ? [v.length] : v;
   }
   function assertPresent<T>(v: T): asserts v is NonNullable<T> {
+    // eslint-disable-next-line no-eq-null -- nullish check in the assertion helper body
     if (v == null) throw new TypeError('absent');
   }
   function handle(raw: string | number[]) {
@@ -111,10 +112,12 @@ QUnit.test('type-guard-ts: a negated structural predicate still narrows after th
 
 QUnit.test('type-guard-ts: a union arm the resolver cannot see keeps the generic dispatch under a neutral guard', assert => {
   type Opaque = ReturnType<typeof makeOpaque>;
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- referenced via typeof in type query above
   function makeOpaque() {
     return 'opaque';
   }
   function assertPresent<T>(v: T): asserts v is NonNullable<T> {
+    // eslint-disable-next-line no-eq-null -- nullish check in the assertion helper body
     if (v == null) throw new TypeError('absent');
   }
   function read(x: number[] | Opaque | null) {
@@ -145,7 +148,7 @@ QUnit.test('type-guard-ts: a discriminant-narrowed generator IIFE observes the f
   type B = { kind: 'b'; v: number[] };
   function f(o: A | B) {
     if (o.kind === 'a') {
-      const it = (function* () { yield o.v.at(0); })();
+      const it = (function * () { yield o.v.at(0); })();
       (o as B).kind = 'b';
       (o as B).v = [1, 2];
       return it.next().value;
@@ -175,6 +178,7 @@ QUnit.test('type-guard-ts: discriminants keep their property identity and their 
     if (box.a.b.kind === 1) return box['a.b'].data.at(0);
   }
   function loose(box: State) {
+    // eslint-disable-next-line eqeqeq -- loose equality discriminant narrowing is under test
     if (box.kind == 1) return box.data.at(0);
   }
   const list: State = { kind: 1, data: [7] };
@@ -245,6 +249,7 @@ QUnit.test('type-guard-ts: a failed partial test and a satisfies constraint keep
 QUnit.test('type-guard-ts: a jump in finally overrides a return', assert => {
   function read(v: string | number[], keep: boolean) {
     if (typeof v === 'string') {
+      /* eslint-disable no-labels, no-unsafe-finally -- labeled break from finally is under test */
       outer: {
         try {
           return;
@@ -252,6 +257,7 @@ QUnit.test('type-guard-ts: a jump in finally overrides a return', assert => {
           if (keep) break outer;
         }
       }
+      /* eslint-enable no-labels, no-unsafe-finally -- end labeled break test */
     }
     return v.at(0);
   }
@@ -269,6 +275,7 @@ QUnit.test('type-guard-ts: a switch write reaches only a falling-through case', 
         x = 'abc';
         if (exit === 'break') break;
         if (exit === 'return') return 'returned';
+      // eslint-disable-next-line no-fallthrough -- switch fallthrough narrowing is under test
       case 'string': return x.at(0);
     }
     return 'left';

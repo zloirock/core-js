@@ -32,6 +32,7 @@ QUnit.test('logical patch: computed key effects run once', assert => {
   const descriptor = Object.getOwnPropertyDescriptor(Array.prototype, 'flatMap');
   const effects: string[] = [];
   try {
+    // eslint-disable-next-line no-extend-native -- restored in finally; prototype slot patch is under test
     Array.prototype[(effects.push('key'), 'flatMap')] ||= (effects.push('rhs'), () => ['fallback']);
     const installed = Array.prototype.flatMap;
     assert.deepEqual(installed.call([2, 3], value => [value]), [2, 3]);

@@ -14,6 +14,7 @@ QUnit.test('instantiation-ts: arrow in the slot keeps the call outside its body'
 QUnit.test('instantiation-ts: conditional in the slot calls the picked branch', assert => {
   const consequent = (n: number) => [n, [2]].flat();
   const alternate = () => 'alternate';
+  // eslint-disable-next-line no-constant-condition -- conditional operand under test
   assert.deepEqual(((true ? consequent : alternate)<string>)(1), [1, 2]);
 });
 
@@ -31,6 +32,7 @@ QUnit.test('instantiation-ts: logical in the slot calls the chosen operand', ass
   assert.deepEqual(((left || right)<string>)(1), [1, 3]);
 });
 
+// eslint-disable-next-line es/no-async-functions -- transpiled by babel
 QUnit.test('instantiation-ts: awaited value in the slot is the callee', async assert => {
   const target = (n: number) => [n, [2]].flat();
   const result = ((await Promise.resolve(target))<string>)(1);
@@ -38,7 +40,7 @@ QUnit.test('instantiation-ts: awaited value in the slot is the callee', async as
 });
 
 QUnit.test('instantiation-ts: yielded value in the slot is the callee', assert => {
-  function* run() {
+  function * run() {
     const sent = ((yield 'ask')<string>)(1);
     return sent;
   }
@@ -94,8 +96,7 @@ QUnit.test('instantiation-ts: re-parenting keeps side-effect order and the recei
   const mark = (tag: string) => { log.push(tag); return tag; };
   const holder = { tag: 'holder', member(...args: unknown[]) { return [this && this.tag, ...args]; } };
 
-  assert.deepEqual(((mark('operand'), holder)<never>).member(mark('argument')),
-    ['holder', 'argument'], 'the member tail keeps `this`, and both effects run');
+  assert.deepEqual(((mark('operand'), holder)<never>).member(mark('argument')), ['holder', 'argument'], 'the member tail keeps `this`, and both effects run');
   assert.deepEqual(log, ['operand', 'argument'], 'operand before argument, each exactly once');
 
   assert.deepEqual(((holder.member)<never>)(1), ['holder', 1], 'a folded member callee keeps its receiver');
@@ -128,6 +129,7 @@ QUnit[typeof E2E_DETECT_LOWERED === 'undefined' ? 'test' : 'skip']('instantiatio
 // lowering has run. these shapes are the proof: each holds an `await` inside a slot that still owes
 // its parens, and this bundle lowers to ES5 - an early paren here does not fail an assertion, it
 // aborts the build, so the file compiling at all is half the lock and the values are the other half
+// eslint-disable-next-line es/no-async-functions -- transpiled by babel
 QUnit.test('instantiation-ts: parens owed inside an awaited slot survive the lowering', async assert => {
   const target = (n: number) => [n, [2]].flat();
   const holder = { member: target };

@@ -4,8 +4,8 @@ export const { w: { Array: { prototype: { at: exportedConstAt, flat: exportedCon
 export let { w: { Array: { prototype: { at: exportedLetAt, flat: exportedLetFlat } } } } = { w: globalThis! };
 export var { w: { Array: { prototype: { at: exportedVarAt, flat: exportedVarFlat } } } } = { w: globalThis! };
 export const before = 1,
-  { w: { Array: { prototype: { at: exportedMultiAt, flat: exportedMultiFlat } } } } = { w: globalThis! },
-  after = 2;
+             { w: { Array: { prototype: { at: exportedMultiAt, flat: exportedMultiFlat } } } } = { w: globalThis! },
+             after = 2;
 
 QUnit.test('destructuring: a non-null realm survives declaration and export captures', assert => {
   const { w: { Array: { prototype: { at: constAt, flat: constFlat } } } } = { w: globalThis! };
@@ -123,7 +123,8 @@ function privateCaptureArray(): number[] {
 }
 namespace ArrayPublic {
   export const before = privateCaptureEffects.push('before'),
-    [{ at, keys }] = [privateCaptureArray()], after = privateCaptureEffects.push('after');
+               [{ at, keys }] = [privateCaptureArray()],
+               after = privateCaptureEffects.push('after');
 }
 const guardedObject = JSON.parse('true') ? Object : { entries: () => [['custom', 19]] };
 namespace GuardedPublic {
@@ -131,6 +132,7 @@ namespace GuardedPublic {
 }
 function defaultCaptureSource(): any { return {}; }
 namespace DefaultPublic {
+  // eslint-disable-next-line es/no-nonstandard-array-properties -- non-standard key probes computed default capture
   export const { k: { of, [(privateCaptureEffects.push('key'), 'unknown')]: value } = Array } = defaultCaptureSource();
 }
 QUnit.test('namespace captures remain private across array, guarded and default routes', assert => {
@@ -148,8 +150,8 @@ QUnit.test('namespace captures remain private across array, guarded and default 
 const privateReplacementEffects: string[] = [];
 namespace SymbolPublic {
   export const before = privateReplacementEffects.push('before'),
-    { Set: { [(privateReplacementEffects.push('key'), Symbol.iterator)]: method } } = globalThis as any,
-    { WeakMap: { [(privateReplacementEffects.push('default-key'), Symbol.iterator)]: fallback = null } } = globalThis as any;
+               { Set: { [(privateReplacementEffects.push('key'), Symbol.iterator)]: method } } = globalThis as any,
+               { WeakMap: { [(privateReplacementEffects.push('default-key'), Symbol.iterator)]: fallback = null } } = globalThis as any;
 }
 namespace DispatchedPublic {
   export const { array: { at: first }, realm: { WeakSet: Value }, tail } = {
@@ -173,9 +175,13 @@ QUnit.test('destructuring: a spread reads an inherited hole before the next argu
   const proto = Object.getPrototypeOf([]);
   const length = proto.length;
   const saved = Object.getOwnPropertyDescriptor(proto, '1');
-  let reads = 0, end = 0, after = 0, errorName;
+  let reads = 0,
+      end = 0,
+      after = 0,
+      errorName;
   function read(flag: boolean) {
     // The type wrapper keeps the ES5 spread helper's iterator read observable too.
+    // eslint-disable-next-line no-sparse-arrays -- the hole triggers the inherited getter
     return (([{ from }]) => typeof from)([...([flag ? Array : Set, , ++end] as any[]), after = end]);
   }
   Object.defineProperty(proto, '1', { configurable: true, get() {
