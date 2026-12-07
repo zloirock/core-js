@@ -75,18 +75,15 @@ $({ target: 'Array', proto: true, forced: FORCED }, {
   slice: function slice(start, end) {
     var Species;
     // only an array with another prototype or an own `constructor` gets another species (unless `Array.prototype` or
-    // `Array` is changed), so only there the native may keep -0; the check calls no `constructor` getter, a proxy sees
-    // its traps; ChakraCore loses inherited elements only of an array with another prototype, large indices - of a non-array
+    // `Array` is changed), so only there the native may keep -0 or skip writing `length`; the check calls no
+    // `constructor` getter, a proxy sees its traps; ChakraCore loses inherited elements only of an array with another
+    // prototype, large indices - of a non-array
     if (HAS_SPECIES_SUPPORT
-      && !(NEGATIVE_ZERO_END && mayTruncateToNegativeZero(end) && isArray(this)
+      && !((SKIPS_EMPTY_LENGTH || NEGATIVE_ZERO_END && mayTruncateToNegativeZero(end)) && isArray(this)
         && (hasOwn(this, 'constructor') || getPrototypeOf(this) !== ArrayPrototype))
       && !(LOSES_INHERITED_ELEMENTS && isArray(this) && getPrototypeOf(this) !== ArrayPrototype)
       && !(LOSES_LARGE_INDICES && !isArray(this))) {
-      var sliced = nativeSlice(this, start, end);
-      // writing `length` is the last step of `slice`, so the skipped write can follow the native call;
-      // a proxy result sees one more `has`
-      if (SKIPS_EMPTY_LENGTH && !isArray(sliced) && !('length' in sliced)) sliced.length = 0;
-      return sliced;
+      return nativeSlice(this, start, end);
     }
     // fast path for plain arrays on engines without proper `@@species` support (e.g. Hermes, Rhino, legacy engines);
     // primitive bounds cannot shrink the array, and branching on `end === undefined` avoids IE <= 8 treating it as 0

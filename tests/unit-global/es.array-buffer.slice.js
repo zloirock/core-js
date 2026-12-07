@@ -32,15 +32,50 @@ QUnit.test('ArrayBuffer#slice', assert => {
   if (typeof SharedArrayBuffer == 'function') {
     assert.throws(() => slice.call(new SharedArrayBuffer(4), 0, 2), TypeError, 'SharedArrayBuffer receiver');
   }
+  const detach = it => structuredClone(it, { transfer: [it] });
   const detached = new ArrayBuffer(8);
   try {
-    structuredClone(detached, { transfer: [detached] });
+    detach(detached);
   } catch { /* empty */ }
   // old Firefox does not allow to recognize a detached buffer
   if (detached.byteLength === 0 && detached.detached) {
     converted = false;
     assert.throws(() => detached.slice({ valueOf() { return converted = true; } }), TypeError, 'detached receiver');
     assert.false(converted, 'the detachment is checked before the conversion of arguments');
+    const detachOnStart = new ArrayBuffer(8);
+    assert.throws(() => detachOnStart.slice({ valueOf() {
+      detach(detachOnStart);
+      return 0;
+    } }, 4), TypeError, 'detached during start conversion');
+    const detachOnEnd = new ArrayBuffer(8);
+    assert.throws(() => detachOnEnd.slice(0, { valueOf() {
+      detach(detachOnEnd);
+      return 4;
+    } }), TypeError, 'detached during end conversion');
+    const detachOnEmpty = new ArrayBuffer(8);
+    assert.throws(() => detachOnEmpty.slice({ valueOf() {
+      detach(detachOnEmpty);
+      return 4;
+    } }, 2), TypeError, 'detached during start conversion on empty range');
+    if (typeof Symbol == 'function' && Symbol.species) {
+      let speciesCalled = false;
+      let speciesError;
+      const detachOnSpecies = new ArrayBuffer(8);
+      detachOnSpecies.constructor = {
+        // eslint-disable-next-line object-shorthand -- constructor
+        [Symbol.species]: function (length) {
+          speciesCalled = true;
+          detach(detachOnSpecies);
+          return new ArrayBuffer(length);
+        },
+      };
+      try {
+        detachOnSpecies.slice(0, 4);
+      } catch (error) {
+        speciesError = error;
+      }
+      if (speciesCalled) assert.true(speciesError instanceof TypeError, 'detached during species construction');
+    }
   }
   if (DESCRIPTORS) {
     const shadowed = arrayToBuffer([1, 2, 3, 4]);

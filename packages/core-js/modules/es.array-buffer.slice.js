@@ -44,9 +44,12 @@ $({ target: 'ArrayBuffer', proto: true, unsafe: true, forced: INCORRECT_SLICE },
       // the native method gets normalized indices: FF < 46 and other old engines take `undefined` as the end for 0,
       // NodeJS 0.11.0-0.11.3 converts arguments to int32
       result = nativeArrayBufferSlice(this, first, fin);
+      // argument conversion or the species constructor may have detached the receiver
+      notDetached(this);
       if (OWN_SLICE) delete result.slice;
       return result;
     }
+    notDetached(this);
     result = new ArrayBuffer(toLength(fin - first));
     var viewSource = new DataView(this);
     var viewTarget = new DataView(result);

@@ -179,4 +179,41 @@ QUnit.test('Array#slice, zero-length species', assert => {
   }
   assert.same([1, 2].slice(0, -0).length, 0, 'plain array `-0` end gives positive zero length');
   assert.same([1, 2].slice(0, '-0').length, 0, 'plain array `"-0"` end gives positive zero length');
+  const hasOwn = Object.prototype.hasOwnProperty;
+  for (const args of [[1, 0], [0, 0]]) {
+    for (const onPrototype of PROTO ? [false, true] : [false]) {
+      const sliceWith = createResult => {
+        const array = [1, 2];
+        function Species() {
+          return createResult();
+        }
+        const constructor = { [Symbol.species]: Species };
+        if (onPrototype) {
+          const prototype = Object.create(Array.prototype);
+          prototype.constructor = constructor;
+          Object.setPrototypeOf(array, prototype);
+        } else {
+          array.constructor = constructor;
+        }
+        return Array.prototype.slice.apply(array, args);
+      };
+      assert.same(sliceWith(() => ({ length: 5 })).length, 0, 'overwrites preset own length on empty slice');
+      const inherited = sliceWith(() => Object.create({ length: 5 }));
+      assert.same(inherited.length, 0, 'overwrites inherited length on empty slice');
+      assert.true(hasOwn.call(inherited, 'length'), 'defines own length over inherited one');
+      if (DESCRIPTORS) {
+        const written = [];
+        sliceWith(() => Object.defineProperty({}, 'length', {
+          set(value) { written.push(value); },
+        }));
+        assert.same(written.length, 1, 'invokes length setter once on empty slice');
+        assert.same(written[0], 0, 'length setter receives positive zero');
+        if (STRICT) {
+          assert.throws(() => {
+            sliceWith(() => Object.defineProperty({}, 'length', { value: 0, writable: false }));
+          }, TypeError, 'throws on non-writable length on empty slice');
+        }
+      }
+    }
+  }
 });
