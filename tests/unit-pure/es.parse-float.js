@@ -1,4 +1,5 @@
 import { WHITESPACES } from '../helpers/constants.js';
+import Symbol from 'core-js-pure/es/symbol';
 import parseFloat from 'core-js-pure/es/parse-float';
 
 QUnit.test('parseFloat', assert => {
@@ -22,8 +23,7 @@ QUnit.test('parseFloat', assert => {
   assert.same(parseFloat(null), NaN);
   assert.same(parseFloat(undefined), NaN);
 
-  /* eslint-disable es/no-symbol -- safe */
-  if (typeof Symbol == 'function') {
+  if (!Symbol.sham) {
     const symbol = Symbol('parseFloat test');
     assert.throws(() => parseFloat(symbol), 'throws on symbol argument');
     assert.throws(() => parseFloat(Object(symbol)), 'throws on boxed symbol argument');

@@ -263,7 +263,7 @@
   - Fixed a misleading error message of `Map`, `Set`, `WeakMap` and `WeakSet` methods called on `null` in the pure version
 - Polyfill internals
   - *Fixed loading of `core-js` switching built-ins to the slow dictionary mode in V8: `Number.prototype`, `Boolean.prototype`, `Array.prototype[@@unscopables]` and objects with replaced native methods, like `Object` and `Array` in modern versions*
-  - Stopped the internal `ToString` operation from reading `Symbol.toStringTag` and rejecting ordinary objects with `Symbol.toStringTag === 'Symbol'`
+  - Stopped the internal `ToString` operation from reading `Symbol.toStringTag` and rejecting ordinary objects with `Symbol.toStringTag === 'Symbol'`, and fixed `Object(Symbol())` conversion in ChakraCore
   - Improve `IsConstructor` checks on proxies, including revoked proxies, without reading their properties
   - Added a workaround for webpack 4 property getters that prevented browser bundles containing the NodeJS `MessageChannel` fallback from loading in IE8-
   - Fixed loading of `core-js` with [`node --disable-proto=throw`](https://nodejs.org/api/cli.html#--disable-protomode)

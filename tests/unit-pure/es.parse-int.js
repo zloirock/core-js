@@ -1,4 +1,5 @@
 import { WHITESPACES } from '../helpers/constants.js';
+import Symbol from 'core-js-pure/es/symbol';
 import parseInt from 'core-js-pure/es/parse-int';
 
 QUnit.test('parseInt', assert => {
@@ -54,8 +55,7 @@ QUnit.test('parseInt', assert => {
   assert.same(parseInt(null), NaN);
   assert.same(parseInt(undefined), NaN);
 
-  /* eslint-disable es/no-symbol -- safe */
-  if (typeof Symbol == 'function') {
+  if (!Symbol.sham) {
     const symbol = Symbol('parseInt test');
     assert.throws(() => parseInt(symbol), 'throws on symbol argument');
     assert.throws(() => parseInt(Object(symbol)), 'throws on boxed symbol argument');

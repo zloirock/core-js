@@ -1,5 +1,6 @@
 import { STRICT } from '../helpers/constants.js';
 
+import Symbol from 'core-js-pure/es/symbol';
 import repeat from 'core-js-pure/es/string/repeat';
 
 QUnit.test('String#repeat', assert => {
@@ -10,8 +11,7 @@ QUnit.test('String#repeat', assert => {
   assert.throws(() => repeat('qwe', -1), RangeError);
   assert.throws(() => repeat('qwe', Infinity), RangeError);
 
-  /* eslint-disable es/no-symbol -- safe */
-  if (typeof Symbol == 'function') {
+  if (!Symbol.sham) {
     assert.throws(() => repeat(Symbol('repeat test')), 'throws on symbol context');
   }
 

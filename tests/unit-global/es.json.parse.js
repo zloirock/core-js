@@ -168,6 +168,12 @@ QUnit.test('JSON.parse', assert => {
     assert.throws(() => parse(Object(sym), reviver), TypeError, `boxed symbol ${ note }`);
     if (typeof sym == 'symbol') {
       assert.throws(() => parse({ toString: () => sym }, reviver), TypeError, `object returning symbol ${ note }`);
+      if (DESCRIPTORS && String(defineProperty({}, Symbol.toPrimitive, { value: () => '1' })) === '1') {
+        const customBoxed = defineProperty(Object(sym), Symbol.toPrimitive, {
+          value: hint => hint === 'string' ? '1' : '0',
+        });
+        assert.same(parse(customBoxed, reviver), 1, `boxed symbol with @@toPrimitive ${ note }`);
+      }
     }
     assert.same(parse(null, reviver), null, `null ${ note }`);
     assert.same(parse(false, reviver), false, `false ${ note }`);

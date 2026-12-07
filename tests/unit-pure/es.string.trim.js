@@ -1,5 +1,6 @@
 import { STRICT, WHITESPACES } from '../helpers/constants.js';
 
+import Symbol from 'core-js-pure/es/symbol';
 import trim from 'core-js-pure/es/string/trim';
 
 QUnit.test('String#trim', assert => {
@@ -16,8 +17,7 @@ QUnit.test('String#trim', assert => {
     // eslint-disable-next-line regexp/no-legacy-features -- observe the native last capture
     assert.same(RegExp.$1, 'marker', 'preserves the last capture');
   }
-  /* eslint-disable es/no-symbol -- safe */
-  if (typeof Symbol == 'function') {
+  if (!Symbol.sham) {
     assert.throws(() => trim(Symbol('trim test')), 'throws on symbol context');
   }
 
