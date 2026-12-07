@@ -1,6 +1,6 @@
 /* eslint-disable @stylistic/no-extra-parens -- Parenthesized key sequences exercise receiver preparation. */
 import { withTemporaryProperty } from '../helpers/restore-property.cjs';
-import { withRealmSelf, withRealmSlot, withWindowWithoutSelf } from './window-without-self-host.js';
+import { withRealmSelf, withRealmSlot, withWindowWithoutSelf } from './helpers/window-without-self-host.js';
 
 QUnit.test('dispatch receiver: static key effects precede arguments', assert => {
   const effects = [];

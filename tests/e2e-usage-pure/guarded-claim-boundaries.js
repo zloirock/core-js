@@ -1,6 +1,6 @@
 /* eslint-disable @stylistic/no-extra-parens, no-unsafe-optional-chaining -- source seals are the boundary under test */
 import { withWindowPresence } from './unbacked-window-host.cjs';
-import { withRealmSlot } from './window-without-self-host.js';
+import { withRealmSlot } from './helpers/window-without-self-host.js';
 
 QUnit.test('a sealed static claim keeps throws, keys and arguments on their source side', assert => {
   for (const present of [false, true]) withWindowPresence(present, live => {

@@ -12,7 +12,7 @@ Rule sets are declared as plain objects at the top - `base` and `baseStyle` firs
 
 That bottom part decides what actually applies to a file, and it is dozens of bindings with deliberately overlapping globs - no summary here can replace reading the ones that match. Three examples, picked because they carry product consequences rather than style:
 
-- ES5 *syntax* is bound to `packages/core-js?(-pure)/**`, `tests/compat/*.js`, `tests/unit-browser/*.js` and `tests/e2e-libs/harness/*.js`
+- ES5 *syntax* is bound to `packages/core-js?(-pure)/**`, `tests/compat/*.js`, `tests/unit-browser/*.js`, `tests/e2e-libs/harness/*.js` and `tests/helpers/**/*.cjs` (CommonJS helpers bypass the syntax-lowering loader in test bundles)
 - the forbidden built-ins are a separate set. They apply to the same runtime packages, `tests/unit-browser/*.js`, `tests/helpers/`, `tests/unit-pure/`, `tests/wpt-url-resources/`, `tests/compat/*-runner.js` and `tests/e2e-libs/harness/*.js`. The pure tests import the helpers, and `tests/compat/tests.js` uses modern built-ins to probe the engine
 - fenced `js` blocks in markdown are linted like any other source, but `docs/**` is ignored, so the snippets on the site are checked by nothing
 
