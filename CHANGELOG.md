@@ -200,7 +200,7 @@
   - Fixed `RegExp.escape` turning into an accessor property when it is loaded before the `RegExp` constructor polyfill
   - Fixed `RegExp[@@species]` returning the previous `RegExp` constructor when two copies of `core-js` replace it in engines without native symbols
   - Fixed `RegExp#compile` handling of named capturing groups and the `s` and `y` flags when emulated, without reading public flags or losing native `y` in UC Browser. The `RegExp` constructor and `compile` now reject repeated emulated flags
-  - Fixed the `RegExp#@@split` polyfill bypassing the species constructor and reading `exec` on the original regexp in legacy engines, and returning an incorrect trailing substring in Rhino 1.8
+  - Fixed the `RegExp#@@split` polyfill in legacy engines (species constructor, `exec` delegation, left context without native `y`, non-numeric `lastIndex`, and trailing substring in Rhino 1.8) and dropped its `sham` flag
   - Fixed `matchAll` losing named groups and ignoring `RegExp[@@species]` in Hermes, and `RegExp#toString` emitting literal line terminators in Rhino and IE8-
   - The `String.prototype.{ match, search }` polyfills now check that native methods throw a `TypeError` for a symbol argument. [Firefox 49-52](https://bugzilla.mozilla.org/show_bug.cgi?id=1317309) accepted the argument
   - Fixed `String.prototype.{ trimStart, trimLeft }` removing the Mongolian vowel separator (`U+180E`) in Safari 12.0, it's not a whitespace since ES2016

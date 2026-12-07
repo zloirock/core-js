@@ -9,7 +9,6 @@ var isSharedLegacyExec = require('../internals/regexp-exec-abstract').isSharedLe
 var UNSUPPORTED_Y = require('../internals/regexp-sticky-helpers').UNSUPPORTED_Y;
 var fails = require('../internals/fails');
 var wellKnownSymbol = require('../internals/well-known-symbol');
-var createNonEnumerableProperty = require('../internals/create-non-enumerable-property');
 
 var SPECIES = wellKnownSymbol('species');
 var RegExpPrototype = RegExp.prototype;
@@ -29,7 +28,7 @@ function hasCorrectSymbolFallback(method, symbol) {
   return false;
 }
 
-module.exports = function (KEY, exec, FORCED, SHAM) {
+module.exports = function (KEY, exec, FORCED) {
   var SYMBOL = wellKnownSymbol(KEY);
 
   var DELEGATES_TO_SYMBOL = !fails(function () {
@@ -98,6 +97,4 @@ module.exports = function (KEY, exec, FORCED, SHAM) {
     // a broken String fallback does not require replacing a working RegExp method
     if (FORCED) defineBuiltIn(RegExpPrototype, SYMBOL, methods[1]);
   }
-
-  if (SHAM) createNonEnumerableProperty(RegExpPrototype[SYMBOL], 'sham', true);
 };

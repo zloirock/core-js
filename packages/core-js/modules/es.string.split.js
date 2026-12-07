@@ -13,6 +13,7 @@ var getMethod = require('../internals/get-method');
 var getRegExpFlags = require('../internals/regexp-get-flags');
 var getRegExpSource = require('../internals/regexp-get-source');
 var getOwnPropertyDescriptor = require('../internals/object-get-own-property-descriptor').f;
+var getInternalState = require('../internals/internal-state').get;
 // read the installed wrapper after `fix-regexp-well-known-symbol-logic` loads `es.regexp.exec`
 var defaultExec = RegExp.prototype.exec;
 var regExpExec = require('../internals/regexp-exec-abstract');
@@ -50,7 +51,17 @@ var BUGGY = 'abbc'.split(/(b)*/)[1] === 'c' ||
 // @@split logic
 fixRegExpWellKnownSymbolLogic('split', function (SPLIT, nativeSplit, _, nonDelegating) {
   var DefaultRegExp = RegExp;
+  var RegExpPrototype = DefaultRegExp.prototype;
   var legacySplit = nonDelegating && !BUGGY && nativeSplit;
+  var isDefaultRegExp = function (C) {
+    if (C === DefaultRegExp) return true;
+    var source = getInternalState(C).source;
+    return typeof source == 'string' && !!~stringIndexOf(source, 'function RegExp(') && C.prototype === RegExpPrototype;
+  };
+  var hasDefaultProtoExec = function () {
+    var currentExec = (getOwnPropertyDescriptor(RegExpPrototype, 'exec') || {}).value;
+    return currentExec === defaultExec || isSharedLegacyExec(currentExec);
+  };
   var internalSplit = '0'.split(undefined, 0).length ? function (separator, limit) {
     return separator === undefined && limit === 0 ? [] : call(nativeSplit, this, separator, limit);
   } : nativeSplit;
@@ -67,9 +78,6 @@ fixRegExpWellKnownSymbolLogic('split', function (SPLIT, nativeSplit, _, nonDeleg
     },
     // `RegExp.prototype[@@split]` method
     // https://tc39.es/ecma262/#sec-regexp.prototype-%symbol.split%
-    //
-    // NOTE: This cannot be properly polyfilled in engines that don't support
-    // the 'y' flag.
     function (string, limit) {
       var rx = anObject(this);
       var S = toString(string);
@@ -77,35 +85,53 @@ fixRegExpWellKnownSymbolLogic('split', function (SPLIT, nativeSplit, _, nonDeleg
       var flags = toString(getRegExpFlags(rx));
       var unicodeMatching = !!~stringIndexOf(flags, 'u') || !!~stringIndexOf(flags, 'v');
       var pattern = rx;
-      var useNative;
       if (UNSUPPORTED_Y) {
         pattern = getRegExpSource(rx);
-        // ES5 split can execute an ordinary copy directly. A custom species or exec needs the anchored matcher.
-        useNative = legacySplit && C === DefaultRegExp && typeof pattern == 'string'
-          && (limit === undefined || typeof limit == 'number') && !~stringIndexOf(flags, 's');
-        if (useNative) {
-          var currentExec = (getOwnPropertyDescriptor(DefaultRegExp.prototype, 'exec') || {}).value;
-          useNative = currentExec === defaultExec || isSharedLegacyExec(currentExec);
+        var yIndex = stringIndexOf(flags, 'y');
+        // avoid emulated sticky slicing when split already searches globally; keep duplicate `y` so constructor throws
+        if (~yIndex && !~stringIndexOf(flags, 'y', yIndex + 1)) {
+          flags = stringSlice(flags, 0, yIndex) + stringSlice(flags, yIndex + 1);
         }
-        if (!useNative) pattern = '^(?:' + pattern + ')';
         if (!~stringIndexOf(flags, 'g')) flags += 'g';
       } else if (!~stringIndexOf(flags, 'y')) flags += 'y';
       var splitter = new C(pattern, flags);
       var lim = limit === undefined ? MAX_UINT32 : limit >>> 0;
       if (lim === 0) return [];
-      if (useNative) return call(legacySplit, S, splitter, lim);
+      // ES5 split can execute an ordinary copy directly. A custom species or exec needs the loop.
+      if (
+        UNSUPPORTED_Y && legacySplit && isDefaultRegExp(C) && typeof pattern == 'string' &&
+        (limit === undefined || typeof limit == 'number') && !~stringIndexOf(flags, 's') &&
+        hasDefaultProtoExec()
+      ) {
+        return call(legacySplit, S, splitter, lim);
+      }
       if (S.length === 0) return regExpExec(splitter, S) === null ? [S] : [];
       var p = 0;
       var q = 0;
       var A = [];
       while (q < S.length) {
-        splitter.lastIndex = UNSUPPORTED_Y ? 0 : q;
-        var z = regExpExec(splitter, UNSUPPORTED_Y ? stringSlice(S, q) : S);
-        var e;
-        if (
-          z === null ||
-          (e = min(toLength(splitter.lastIndex + (UNSUPPORTED_Y ? q : 0)), S.length)) === p
-        ) {
+        splitter.lastIndex = q;
+        var z = regExpExec(splitter, S, UNSUPPORTED_Y);
+        var e, zIndex;
+        if (z === false) break;
+        if (z === null) {
+          q = advanceStringIndex(S, q, unicodeMatching);
+          continue;
+        }
+        if (UNSUPPORTED_Y && typeof (zIndex = z.index) == 'number' && zIndex !== q) {
+          if (zIndex > q && zIndex % 1 === 0) {
+            if (zIndex >= S.length) {
+              splitter.lastIndex = 0;
+              break;
+            }
+            // global search without `y` preserves the left context; use the match directly
+            q = zIndex;
+          } else {
+            q = advanceStringIndex(S, q, unicodeMatching);
+            continue;
+          }
+        }
+        if ((e = min(toLength(splitter.lastIndex), S.length)) === p) {
           q = advanceStringIndex(S, q, unicodeMatching);
         } else {
           var part = stringSlice(S, p, q);
@@ -123,4 +149,4 @@ fixRegExpWellKnownSymbolLogic('split', function (SPLIT, nativeSplit, _, nonDeleg
       return A;
     }
   ];
-}, BUGGY || !SPLIT_WORKS_WITH_OVERWRITTEN_EXEC, UNSUPPORTED_Y);
+}, BUGGY || !SPLIT_WORKS_WITH_OVERWRITTEN_EXEC);

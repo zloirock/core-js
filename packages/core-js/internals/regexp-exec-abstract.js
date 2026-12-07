@@ -25,19 +25,21 @@ var isSharedLegacyExec = function (exec) {
 
 // `RegExpExec` abstract operation
 // https://tc39.es/ecma262/#sec-regexpexec
-var regExpExec = module.exports = function (R, S) {
+// when `stopOnGlobalNull` is truthy, returns `false` if our built-in `exec` exhausted a non-sticky search
+var regExpExec = module.exports = function (R, S, stopOnGlobalNull) {
   var exec = R.exec;
-  if (isCallable(exec)) {
+  if (!isCallable(exec)) {
+    if (classof(R) !== 'RegExp') throw new $TypeError('RegExp#exec called on incompatible receiver');
+    exec = regexpExec;
+  } else if (exec !== regexpExec && isSharedLegacyExec(exec) && !hasOwn(R, 'exec')) {
     // if an older core-js copy (>= 3.7.0, or without WeakMap) replaced `RegExp.prototype.exec`, run ours instead
-    if (exec !== regexpExec && isSharedLegacyExec(exec) && !hasOwn(R, 'exec')) {
-      exec = regexpExec;
-    }
-    var result = call(exec, R, S);
-    if (result !== null) anObject(result);
-    return result;
+    exec = regexpExec;
   }
-  if (classof(R) === 'RegExp') return call(regexpExec, R, S);
-  throw new $TypeError('RegExp#exec called on incompatible receiver');
+  var internal = stopOnGlobalNull && getInternalState(exec).patchedRegExpExec;
+  if (isCallable(internal)) return internal(R, S);
+  var result = call(exec, R, S);
+  if (result !== null) anObject(result);
+  return result;
 };
 
 regExpExec.isSharedLegacyExec = isSharedLegacyExec;

@@ -1,6 +1,6 @@
 /* eslint-disable regexp/no-empty-group, regexp/no-empty-capturing-group -- required for testing */
 /* eslint-disable regexp/optimal-lookaround-quantifier, regexp/no-lazy-ends -- required for testing */
-import { DESCRIPTORS, GLOBAL, NATIVE, STRICT } from '../helpers/constants.js';
+import { DESCRIPTORS, GLOBAL, NATIVE, STRICT, V8_STICKY_END_ANCHOR_BUG } from '../helpers/constants.js';
 
 const Symbol = GLOBAL.Symbol || {};
 
@@ -804,10 +804,13 @@ if (DESCRIPTORS) QUnit.test('RegExp#@@split preserves named groups in the splitt
 QUnit.test('RegExp#@@split applies the limit to captures returned by the splitter', assert => {
   const re = /(,)/;
   let calls = 0;
+  let expectedCalls = 2;
   re.exec = () => assert.avoid('the original regexp should not be executed');
   re.constructor = {
     // eslint-disable-next-line object-shorthand -- constructor
     [Symbol.species]: function (source, flags) {
+      // without native sticky, the polyfill passes 'g' and accepts the first match directly without a duplicate exec
+      if (flags.indexOf('y') === -1) expectedCalls = 1;
       const splitter = new RegExp(source, flags);
       splitter.exec = function (string) {
         calls++;
@@ -819,5 +822,156 @@ QUnit.test('RegExp#@@split applies the limit to captures returned by the splitte
     },
   };
   assert.deepEqual('a,b,c'.split(re, 2), ['a', 'capture']);
-  assert.same(calls, 2, 'stops executing the splitter at the limit');
+  assert.same(calls, expectedCalls, 'stops executing the splitter at the limit');
+});
+
+/* eslint-disable regexp/no-useless-flag -- required to test flag combinations in the fallback loop */
+QUnit.test('RegExp#@@split preserves left context and full-string exec without native sticky', assert => {
+  assert.same(RegExp.prototype[Symbol.split].sham, undefined, 'not marked as a sham');
+  // a non-number limit bypasses the ES5 native split fast path
+  assert.deepEqual('hello world'.split(/\b/, '10'), ['hello', ' ', 'world'], 'word boundary');
+  assert.deepEqual('abc'.split(/\B/, '10'), ['a', 'b', 'c'], 'non-word boundary');
+  assert.deepEqual('aXa'.split(/^a/, '10'), ['', 'Xa'], 'start anchor without multiline');
+  assert.deepEqual('a\n---\nb'.split(/^---$/m, '10'), ['a\n', '\nb'], 'multiline line anchors');
+  assert.deepEqual('x\nab'.split(/a/m, '10'), ['x\n', 'b'], 'multiline match on next line');
+  assert.deepEqual('a\n,b'.split(/,/m, '10'), ['a\n', 'b'], 'multiline comma on next line');
+  assert.deepEqual('ab'.split(/\b/, '10'), ['ab'], 'boundary at end does not append an empty entry');
+  if (!V8_STICKY_END_ANCHOR_BUG) {
+    assert.deepEqual('ab'.split(/$/, '10'), ['ab'], 'end anchor does not append an empty entry');
+
+    let saved;
+    const endMatch = /x|$/;
+    endMatch.constructor = {
+      // eslint-disable-next-line object-shorthand -- constructor
+      [Symbol.species]: function (source, flags) {
+        saved = new RegExp(source, flags);
+        return saved;
+      },
+    };
+    assert.deepEqual('abc'.split(endMatch), ['abc'], 'end-of-string alternation match returns whole string');
+    assert.same(saved.lastIndex, 0, 'resets splitter lastIndex after discarded end-of-string match');
+    const next = saved.exec('x');
+    assert.same(next && next[0], 'x', 'saved splitter matches again after split');
+  }
+  let repeatedYFlags;
+  RegExp.prototype[Symbol.split].call({
+    source: 'a',
+    flags: 'yy',
+    constructor: {
+      // eslint-disable-next-line object-shorthand -- constructor
+      [Symbol.species]: function (source, flags) {
+        repeatedYFlags = flags;
+        return { lastIndex: 0, exec: () => null };
+      },
+    },
+  }, 'bab');
+  assert.notSame(repeatedYFlags.indexOf('yy'), -1, 'preserves repeated y flags for constructor validation');
+  assert.deepEqual('a\n'.split(/^/m, '10'), ['a\n'], 'trailing newline with multiline start anchor');
+  assert.deepEqual('a\nb'.split(/^/m, '10'), ['a\n', 'b'], 'multiline start anchor between lines');
+  if (DESCRIPTORS) {
+    assert.deepEqual('x\na\nb'.split(RegExp('a.', 'ms')), ['x\n', 'b'], 'dotAll with multiline');
+    assert.deepEqual('hello\nworld'.split(RegExp('\\b', 's')), ['hello', '\n', 'world'], 'dotAll with word boundary');
+    assert.deepEqual('a\na'.split(RegExp('^a', 's')), ['', '\na'], 'dotAll with start anchor');
+    assert.deepEqual('ba\n'.split(RegExp('a.', 'sy')), ['b', ''], 'dotAll with sticky');
+    assert.deepEqual('hello world'.split(RegExp('\\b', 'sy')), ['hello', ' ', 'world'], 'dotAll and sticky word boundary');
+
+    const stickySpecies = /a/;
+    stickySpecies.constructor = {
+      // eslint-disable-next-line object-shorthand -- constructor
+      [Symbol.species]: function () {
+        return RegExp(',', 'y');
+      },
+    };
+    assert.deepEqual('a,b'.split(stickySpecies), ['a', 'b'], 'does not break early when species returns a sticky regexp');
+
+    const taggedDotAll = RegExp('[,:]', 's');
+    taggedDotAll.constructor = {
+      // eslint-disable-next-line object-shorthand -- constructor
+      [Symbol.species]: function (source, flags) {
+        const splitter = new RegExp(source, flags);
+        splitter[Symbol.toStringTag] = 'TaggedRegExp';
+        return splitter;
+      },
+    };
+    assert.deepEqual('abc'.split(taggedDotAll), ['abc'], 'does not fail on dotAll splitter with custom @@toStringTag');
+    assert.throws(() => RegExp.prototype[Symbol.split].call({ source: 'a', flags: 'yy' }, 'bab'), SyntaxError, 'rejects repeated y flags');
+  }
+
+  const withSpecies = /a/m;
+  withSpecies.constructor = {
+    // eslint-disable-next-line object-shorthand -- constructor
+    [Symbol.species]: function (source, flags) {
+      return new RegExp(source, flags);
+    },
+  };
+  assert.deepEqual('x\nab'.split(withSpecies), ['x\n', 'b'], 'custom species keeps multiline left context');
+  /* eslint-enable regexp/no-useless-flag -- re-enable after flag combination checks */
+
+  const oneShot = /,/;
+  oneShot.constructor = {
+    // eslint-disable-next-line object-shorthand -- constructor
+    [Symbol.species]: function (source, flags) {
+      const real = new RegExp(source, flags);
+      let used = false;
+      return {
+        lastIndex: 0,
+        exec(string) {
+          real.lastIndex = this.lastIndex;
+          const match = real.exec(string);
+          this.lastIndex = real.lastIndex;
+          if (match && !used) {
+            used = true;
+            return match;
+          }
+          return null;
+        },
+      };
+    },
+  };
+  assert.deepEqual('abc,def'.split(oneShot), ['abc', 'def'], 'does not re-execute splitter for the same match');
+
+  const selfDeletingExec = /,/;
+  selfDeletingExec.constructor = {
+    // eslint-disable-next-line object-shorthand -- constructor
+    [Symbol.species]: function (source, flags) {
+      const splitter = new RegExp(source, flags);
+      splitter.exec = function () {
+        delete this.exec;
+        return null;
+      };
+      return splitter;
+    },
+  };
+  assert.deepEqual('a,b'.split(selfDeletingExec), ['a', 'b'], 'does not break early after a self-deleting exec returns null');
+
+  const stringLastIndex = /,/;
+  const seen = [];
+  stringLastIndex.constructor = {
+    // eslint-disable-next-line object-shorthand -- constructor
+    [Symbol.species]: function () {
+      return {
+        lastIndex: 0,
+        exec(string) {
+          seen.push([this.lastIndex, string]);
+          if (this.lastIndex === 1) {
+            this.lastIndex = '2';
+            return [','];
+          }
+          if (this.lastIndex === 3) {
+            this.lastIndex = '4';
+            return [','];
+          }
+          return null;
+        },
+      };
+    },
+  };
+  assert.deepEqual('a,b,c'.split(stringLastIndex), ['a', 'b', 'c'], 'coerces non-numeric lastIndex with ToLength');
+  assert.deepEqual(seen, [
+    [0, 'a,b,c'],
+    [1, 'a,b,c'],
+    [2, 'a,b,c'],
+    [3, 'a,b,c'],
+    [4, 'a,b,c'],
+  ], 'passes full string and lastIndex to custom splitter exec');
 });

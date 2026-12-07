@@ -52,8 +52,8 @@ var nativeExecState = getInternalState(nativeExec);
 if ((PATCH || nativeExecState.source) && !nativeExecState.patchedRegExpExec) {
   // Keep the original RegExp receiver check across copies of core-js.
   shared('native-regexp-exec', nativeExec);
-  patchedExec = function exec(string) {
-    var re = this;
+  // returns `false` (instead of `null`) when an unanchored search exhausted the remainder of the string
+  var execInternal = function (re, string) {
     var state = getInternalState(re);
     var str = toString(string);
     var raw = state.raw;
@@ -61,7 +61,7 @@ if ((PATCH || nativeExecState.source) && !nativeExecState.patchedRegExpExec) {
 
     if (raw) {
       raw.lastIndex = re.lastIndex;
-      result = call(patchedExec, raw, str);
+      result = execInternal(raw, str);
       // only a global or sticky regexp writes `lastIndex`, so a frozen one without these flags keeps working
       // the state covers UC Browser, where a working native `y` flag is not observable via `.sticky`
       if (raw.global || raw.sticky || state.sticky) re.lastIndex = raw.lastIndex;
@@ -134,9 +134,12 @@ if ((PATCH || nativeExecState.source) && !nativeExecState.patchedRegExpExec) {
 
     if (match && groups) setGroups(match, groups);
 
-    return match;
+    return match || (UNSUPPORTED_Y && !sticky ? false : null);
   };
-  enforceInternalState(patchedExec).patchedRegExpExec = true;
+  patchedExec = function exec(string) {
+    return execInternal(this, string) || null;
+  };
+  enforceInternalState(patchedExec).patchedRegExpExec = execInternal;
 }
 
 module.exports = patchedExec;
