@@ -6,6 +6,7 @@ import {
   DESCRIPTORS,
   GLOBAL,
   PROTO,
+  RHINO,
   SAFARI_NAMED_GROUPS_PROTOTYPE_BUG,
   SAFARI_NAMED_REFERENCE_BUG,
 } from '../helpers/constants.js';
@@ -123,13 +124,16 @@ if (DESCRIPTORS) {
     }
 
     if (typeof GLOBAL.Proxy == 'function') {
-      const proxyNonRegExp = new GLOBAL.Proxy({
-        [Symbol.match]: false,
-        toString: () => 'ok',
-      }, {
-        getPrototypeOf() { throw new Error('unexpected getPrototypeOf'); },
-      });
-      assert.same(String(new RegExp(proxyNonRegExp)), '/ok/', 'Proxy with falsy @@match does not trigger getPrototypeOf');
+      // Rhino 1.8-1.9 invokes the Proxy `getPrototypeOf` trap when default `[[Get]]` misses a property (e.g. `@@toPrimitive`).
+      if (!RHINO) {
+        const proxyNonRegExp = new GLOBAL.Proxy({
+          [Symbol.match]: false,
+          toString: () => 'ok',
+        }, {
+          getPrototypeOf() { throw new Error('unexpected getPrototypeOf'); },
+        });
+        assert.same(String(new RegExp(proxyNonRegExp)), '/ok/', 'Proxy with falsy @@match does not trigger getPrototypeOf');
+      }
 
       // ES5 RegExp instances with a non-configurable own `source` data property (Firefox 25-40, Rhino 1.8-1.9)
       // reject overriding `source` in a Proxy `get` trap per the `[[Get]]` invariant;
