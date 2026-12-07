@@ -298,6 +298,19 @@ export function createPolyfillContext({
     return isEntryAvailable(entry) && !(method === 'usage-pure' && excludeEntries.has(normalizeEntryPath(entry)));
   }
 
+  // The constructor entry can also carry unrelated methods. Only its defining module
+  // decides whether this global exists on targets missing it.
+  function globalEntryIsProvided(name) {
+    const entry = globals[name]?.global?.dependencies[0];
+    if (!entry || !isEntryAvailable(entry)) return false;
+    const modeEntry = `${ mode }/${ entry }`;
+    const modules = entries[modeEntry];
+    const suffix = `.${ entry.replaceAll('/', '.') }`;
+    const defining = modules.length === 1 ? modules[0] : modules.find(mod => mod.endsWith(suffix));
+    const mod = defining && resolveModule(defining);
+    return !!mod && (!targetsNeedPolyfill(mod) || getModulesForEntry(modeEntry).includes(mod));
+  }
+
   let inheritedEntryCache;
   function inheritedConstructorEntry(name, heritage) {
     const family = inheritedConstructorFamilies.get(name);
@@ -331,6 +344,7 @@ export function createPolyfillContext({
     isEntryCarried,
     isEntryNeeded,
     inheritedConstructorEntry,
+    globalEntryIsProvided,
   };
 }
 

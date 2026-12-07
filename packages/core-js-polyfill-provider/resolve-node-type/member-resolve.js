@@ -45,7 +45,7 @@ import {
   isUnionType,
   memberTypeQuery,
 } from './ast-shapes.js';
-import { isCallShape } from '../detect-usage/resolve.js';
+import { isCallShape, servedRead } from '../detect-usage/resolve.js';
 import { isAmbientFunctionNode } from './name-resolution.js';
 import {
   arrayLiteralSlotValue,
@@ -73,6 +73,7 @@ import {
   noReassignmentReachesUsage,
   pathOfNode,
   peelSkippableWrapperPath,
+  TS_EXPR_WRAPPERS,
   peelTransparentWrapperPath,
   unwrapRuntimeExpr,
   peelTSParenthesized,
@@ -778,47 +779,74 @@ export function createMemberResolve({
 
   // --- Runtime dispatch (receiver-aware MemberExpression) ---
 
-  // can any `?.` hop in this member spine short-circuit? walks DOWN the object / callee
-  // links: a `?.` hop whose receiver may be nullish (marked / nullable / unresolvable)
-  // makes the WHOLE enclosing chain result possibly-undefined. babel encodes hops as
-  // dedicated Optional* node types, ESTree as plain member / call hops with `optional`
-  // flags - both carry `optional: true` on the `?.` hop itself, so the same walk serves
-  // both. ChainExpression (an ESTree wrapper an inner spine link may carry) passes
-  // through - babel cannot represent the paren boundary distinctly, so both parsers
-  // over-mark the parenthesized `(o?.a).b` form identically (degrade-safe)
-  function chainMayShortCircuit(path) {
+  // A nullish optional receiver makes the completed chain evaluate to undefined.
+  // Member declarations also use this walk through grouped or asserted receivers:
+  // their type may describe the member even when its receiver cannot be reached.
+  function optionalChainResult(path, result, includeWrappedHops = false) {
+    if (!result || result.mayBeNullish) return result;
+    if (!includeWrappedHops) {
+      // Only a completed chain can supply undefined to its consumer. ESTree wraps its end;
+      // Babel marks every link, including the receiver of the next call or member.
+      let end = path;
+      while (!end.node.extra?.parenthesized && TS_EXPR_WRAPPERS.has(end.parentPath?.node?.type)) end = end.parentPath;
+      const parent = end.parentPath?.node;
+      if (parent?.type !== 'ChainExpression') {
+        if (path.node.type !== 'OptionalMemberExpression' && path.node.type !== 'OptionalCallExpression') return result;
+        if (!end.node.extra?.parenthesized
+          && ((isMemberAccessNode(parent) && parent.object === end.node)
+            || (isCallShape(parent) && parent.callee === end.node))) return result;
+      }
+    }
     // the canonical peel, not a hand-rolled `ChainExpression` arm: a TS wrapper BETWEEN hops
     // (`a?.b!.c`, `(a?.b as T).c`) is transparent at runtime and the optional chain short-circuits
     // straight through it. stopping at the wrapper reported the whole chain as never-nullish, and
     // the truthy-fold then collapsed `a?.b!.c || "x"` to the left arm's family
-    for (let cur = peelSkippableWrapperPath(path); cur?.node;) {
+    let member = peelSkippableWrapperPath(path);
+    let substitutedMember;
+    for (let cur = member; cur?.node;) {
       const { type } = cur.node;
       if (type !== 'MemberExpression' && type !== 'OptionalMemberExpression'
-        && type !== 'CallExpression' && type !== 'OptionalCallExpression') return false;
-      const next = peelSkippableWrapperPath(type === 'CallExpression' || type === 'OptionalCallExpression'
-        ? cur.get('callee') : cur.get('object'));
+        && type !== 'CallExpression' && type !== 'OptionalCallExpression') break;
+      const operand = type === 'CallExpression' || type === 'OptionalCallExpression'
+        ? cur.get('callee') : cur.get('object');
+      const next = peelSkippableWrapperPath(operand);
+      if (cur.node.callee) {
+        member = next;
+        substitutedMember = undefined;
+      }
       if (cur.node.optional === true) {
-        const receiver = resolveNodeType(next);
-        if (!receiver || receiver.mayBeNullish || isNullableOrNever(receiver)) return true;
+        if (cur.node.callee && next.node.type === 'Identifier') {
+          // A declared or asserted optional function can share a known global's name.
+          const info = findExpressionAnnotation(operand);
+          if (info) {
+            const declared = resolveTypeAnnotation(info.annotation, info.scope);
+            if (!declared || declared.mayBeNullish || isNullableOrNever(declared)) return result.mark('mayBeNullish');
+          }
+        }
+        // A known return type does not establish that the method exists. Each optional receiver
+        // is checked on its own hop, even where pure substitutes the method on a later hop.
+        const receiver = cur.node.callee && isMemberAccessNode(next.node) ? null : resolveNodeType(next);
+        if (!receiver || receiver.mayBeNullish || isNullableOrNever(receiver)) {
+          const adapter = getDecisionAdapter();
+          const served = adapter && (next.node.type === 'Identifier' || isMemberAccessNode(next.node))
+            && servedRead(next.node, { adapter, scope: next.scope, path: next });
+          if (!served?.substituted && !(served?.global && adapter.providesGlobal?.(served.global))) {
+            // Pure can replace the whole static even on a native constructor. Earlier
+            // optional realm hops still have to pass their own receiver checks below.
+            if (!served?.global || adapter.method !== 'usage-pure') return result.mark('mayBeNullish');
+            substitutedMember ??= isMemberAccessNode(member.node)
+              && !!servedRead(member.node, { adapter, scope: member.scope, path: member })?.substituted;
+            if (!substitutedMember) return result.mark('mayBeNullish');
+          }
+        }
       }
       cur = next;
     }
-    return false;
+    return result;
   }
 
-  // an optional chain short-circuits to undefined instead of throwing, so a member / call
-  // result inside one may be undefined at runtime whenever some `?.` hop's receiver may
-  // be nullish. plain (non-chain) access on a nullish receiver throws transformed or not,
-  // so it stays unmarked (throw parity keeps the receiver narrow sound)
   function resolveFromMemberExpression(path, callPath) {
-    const result = resolveFromMemberExpressionInner(path, callPath);
-    if (!result || result.mayBeNullish) return result;
-    // an optional CALL (`o.m?.()`) short-circuits on a nullish member VALUE (an optional
-    // method) - a possibility the receiver spine below the member cannot see, so the
-    // `?.()` flag marks the return directly (a required member under `?.()` over-marks,
-    // which only degrades a logical fold to generic - safe)
-    if (callPath?.node.optional === true) return result.mark('mayBeNullish');
-    return chainMayShortCircuit(path) ? result.mark('mayBeNullish') : result;
+    return optionalChainResult(callPath || path, resolveFromMemberExpressionInner(path, callPath), true);
   }
 
   // the literal PATH a member spine names (`o.k0.k1` over `const o = { k0: { k1: X } } ` -> X's
@@ -1694,6 +1722,7 @@ export function createMemberResolve({
     findClassPathForTypeReference,
     resolveIndexSignatureMember,
     resolveFromMemberExpression,
+    optionalChainResult,
     enumKeyAfterWrites,
     resolveMemberOfObjectPath,
     resolveArrayIndexAccess,

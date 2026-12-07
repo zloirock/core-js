@@ -69,6 +69,7 @@ export function createExpressionDispatch({
   classConstructionPreservesInstance,
   resolveClassInheritance,
   resolveFromMemberExpression,
+  optionalChainResult,
   resolveArrayIndexAccess,
   resolveEnumMemberAccess,
   resolveKnownPropertyReturnType,
@@ -137,17 +138,13 @@ export function createExpressionDispatch({
     const name = globalNamedThroughOwnImport(callee);
     if (name) {
       // known constructor called without `new`: String(), Array(), etc.
-      const known = resolveConstructorCallType(name, path);
-      if (known) return known;
-      // known global function: parseInt(), parseFloat(), etc. gated on the same mutated-slot
-      // invariant the `Object.create` arm below states and the two static-registry arms already
-      // apply: a replaced global returns whatever the patch returns, so the known narrow drops to
-      // generic. reading the slot directly handed a type-specific helper to a foreign value
-      if (hasOwn(KNOWN_GLOBAL_METHOD_RETURN_TYPES, name)
+      let type = resolveConstructorCallType(name, path);
+      // A replaced global function can return a different type.
+      if (!type && hasOwn(KNOWN_GLOBAL_METHOD_RETURN_TYPES, name)
         && !isMutatedStatic('globalThis', name, { node: callee.node, path: callee })) {
-        const type = typeFromHint(KNOWN_GLOBAL_METHOD_RETURN_TYPES[name]);
-        if (type) return type;
+        type = typeFromHint(KNOWN_GLOBAL_METHOD_RETURN_TYPES[name]);
       }
+      if (type) return optionalChainResult(path, type);
     }
     // `Object.create` with a prototype that cannot dispatch (null gives a prototype-less object, any
     // other primitive throws) yields nothing a polyfill could serve - the same verdict the
@@ -159,21 +156,21 @@ export function createExpressionDispatch({
     if (calleePair?.constructor === 'Object'
       && (calleePair.imported || !isMutatedStatic('Object', 'create', { node: callee.node, path: callee }))
       && !prototypeValueMayDispatch(path.node.arguments?.[0], !!getScopeBinding({ scope: path.scope, name: 'undefined', path }))) {
-      return new $Object('Object');
+      return optionalChainResult(path, new $Object('Object'));
     }
     // `Object.setPrototypeOf(o, P)` hands `o` back over P: a P that may dispatch leaves it no instance of
     // what `o` was, the argument directive's answer, so it stays unmodelled like `Object.create(P)` and
     // the install channel names its family (`installedPrototypeFamilies`)
     const installed = resultPrototypeArgumentPath(path, 'setPrototypeOf');
     if (installed) return prototypeValueMayDispatch(installed.node, !!getScopeBinding({ scope: path.scope, name: 'undefined', path }))
-      ? null : new $Object('Object');
+      ? null : optionalChainResult(path, new $Object('Object'));
     // `import(...)` as a CallExpression with an `Import` callee is the babel@7 spelling and the only
     // one that reaches here: babel@8 and the ESTree pipeline both emit `ImportExpression`, which the
     // node-type switch below answers on its own. Live on that leg, so not dead - and never widen the
     // predicate to `ImportExpression`, which is the whole call: it would type `import('x')(1)` as the
     // promise instead of as the unmodelled value calling one yields
     if (t.isImport(callee.node)) return new $Object('Promise');
-    return resolveCallReturnType(callee);
+    return optionalChainResult(path, resolveCallReturnType(callee));
   }
 
   function resolveYieldExpressionType(path) {
@@ -541,12 +538,12 @@ export function createExpressionDispatch({
       case 'MemberExpression':
       case 'OptionalMemberExpression':
         return resolveFromMemberExpression(path)
-          || resolveArrayIndexAccess(path)
-          || resolveEnumMemberAccess(path)
-          || resolveKnownPropertyReturnType(path)
-          || resolveGlobalStaticReference(path)
-          || resolvePrototypeAsInstance(path)
-          || resolveKnownGlobalReference(path);
+          || optionalChainResult(path, resolveArrayIndexAccess(path)
+            || resolveEnumMemberAccess(path)
+            || resolveKnownPropertyReturnType(path)
+            || resolveGlobalStaticReference(path)
+            || resolvePrototypeAsInstance(path)
+            || resolveKnownGlobalReference(path));
       case 'CallExpression':
       case 'OptionalCallExpression':
         return resolveCallExpressionType(path);
