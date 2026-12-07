@@ -895,6 +895,30 @@ try {
 }
 check('the final audit detects symbol-keyed iterator pollution', iteratorPollution.includes('%IteratorPrototype%.Symbol.dispose'), true);
 
+const keptRealm = createContext({});
+runInContext(buildStripScript([], [], {}, false, true, ['Object.fromEntries']), keptRealm);
+check('keepStatics preserves the named static', runInContext('"fromEntries" in Object', keptRealm), true);
+check('keepStatics still strips sibling statics', runInContext('"hasOwn" in Object', keptRealm), false);
+check('keepStatics still strips prototype methods', runInContext('"at" in Array.prototype', keptRealm), false);
+runInContext(buildStripScript([], [], {}, true, true, ['Object.fromEntries']), keptRealm);
+runInContext('Object.hasOwn = undefined;', keptRealm);
+let keptPollution = '';
+try {
+  runInContext(buildStripScript([], [], {}, true, true, ['Object.fromEntries']), keptRealm);
+} catch (error) {
+  keptPollution = error.message;
+}
+check('realm audit with keepStatics still detects stripped sibling leaks', keptPollution.includes('Object.hasOwn'), true);
+const lockedRealm = createContext({});
+runInContext('Object.defineProperty(Object, "hasOwn", { configurable: false });', lockedRealm);
+let lockedError = '';
+try {
+  runInContext(buildStripScript([], [], {}, false, true, ['Object.fromEntries']), lockedRealm);
+} catch (error) {
+  lockedError = error.message;
+}
+check('non-configurable sibling fails through the canary with keepStatics', lockedError, 'strip-manifest: strip did not apply: Object.hasOwn');
+
 // A namespace import in one evaluation must not arm another row or the other emitter.
 // The ordinary shared route is the positive contamination control, not the oracle.
 process.env.DIFF_TMP = TMP;

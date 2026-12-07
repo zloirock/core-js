@@ -5,7 +5,6 @@ import { pathToFileURL } from 'node:url';
 import { deepEqual } from 'node:assert/strict';
 import { parseAsync, traverse } from '@babel/core';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
-import { STRIP_PROTO, STRIP_STATIC } from '../transpiler-differential/strip-manifest.mjs';
 
 const LAZY_VALUE = 'core-js dynamic fixture';
 
@@ -50,8 +49,6 @@ async function verifyResult(code, label, expression, expected, ext = '.mjs', {
   const sourceType = ext === '.cjs' ? 'commonjs' : 'module';
   await assertRefsDeclared(code, label, sourceType);
   for (const chunk of chunks) await assertRefsDeclared(chunk.code, `${ label }/${ chunk.fileName }`, sourceType);
-  const customStrip = strip && keepStatics.length > 0;
-  const prelude = customStrip ? stripFeaturesExcept(keepStatics) : '';
   await withTmpDir(async dir => {
     const file = join(dir, `bundle${ ext }`);
     // Farm emits CommonJS chunks with .js extensions. Give them their own package scope.
@@ -65,7 +62,6 @@ async function verifyResult(code, label, expression, expected, ext = '.mjs', {
     const probe = join(dir, 'probe.mjs');
     await writeFile(probe, `import { AssertionError } from 'node:assert/strict';
       import { isDeepStrictEqual } from 'node:util';
-      ${ prelude }
       ${ beforeLoad }
       const mod = await import(${ JSON.stringify(pathToFileURL(file).href) });
       const results = mod.results ?? mod.default?.results ?? mod.default ?? mod;
@@ -75,7 +71,7 @@ async function verifyResult(code, label, expression, expected, ext = '.mjs', {
       }
       export const effects = [];`);
     deepEqual(
-      await runInWorker(probe, { strip: strip && !customStrip, stripGlobals: [], nativeAlias: false }),
+      await runInWorker(probe, { strip, ...strip && keepStatics.length && { keepStatics }, stripGlobals: [], nativeAlias: false }),
       `OK|${ JSON.stringify(expected) }|[]`,
       `${ label }: fresh realm`,
     );
@@ -99,31 +95,6 @@ export async function verifyPhases(code, label, ext = '.mjs') {
   const expected = ['patched', 4, 'sib'];
   await verifyResult(code, label, expression, expected, ext);
   return verifyResult(code, label, expression, expected, ext, { strip: true });
-}
-
-function stripFeaturesExcept(keepStatics) {
-  const keep = new Set(keepStatics);
-  const statics = Object.fromEntries(Object.entries(STRIP_STATIC)
-    .map(([owner, keys]) => [owner, keys.filter(key => !keep.has(`${ owner }.${ key }`))]));
-  return `
-    const CTORS = { Array, String, Set, Object, Map, Number, Error, RegExp, Math };
-    const PROTO = ${ JSON.stringify(STRIP_PROTO) };
-    const STATIC = ${ JSON.stringify(statics) };
-    for (const [owner, keys] of Object.entries(PROTO)) {
-      for (const key of keys) delete CTORS[owner].prototype[key];
-    }
-    for (const [owner, keys] of Object.entries(STATIC)) {
-      for (const key of keys) delete CTORS[owner][key];
-    }
-    const leftovers = [];
-    for (const [owner, keys] of Object.entries(PROTO)) {
-      for (const key of keys) if (key in CTORS[owner].prototype) leftovers.push(owner + '.prototype.' + key);
-    }
-    for (const [owner, keys] of Object.entries(STATIC)) {
-      for (const key of keys) if (key in CTORS[owner]) leftovers.push(owner + '.' + key);
-    }
-    if (leftovers.length) throw new Error('verifySplitDynamic: strip did not apply: ' + leftovers.join(', '));
-  `;
 }
 
 // The lazy body must run through the bundler's loader and own its polyfills without natives.

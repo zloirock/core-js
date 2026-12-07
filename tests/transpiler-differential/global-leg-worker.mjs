@@ -42,7 +42,7 @@ if (workerData.strip !== false) {
     Object.getOwnPropertyDescriptor(globalThis, 'navigator')?.get?.call(globalThis);
   }
   const before = loaded?.length;
-  runInThisContext(buildStripScript(globals, [], statics, false, !lazyHost));
+  runInThisContext(buildStripScript(globals, [], statics, false, !lazyHost, workerData.keepStatics));
   stripped = loaded?.length;
   // no file: the caller asks what a full strip loads
   if (workerData.file === undefined) key = Array.isArray(loaded) ? loaded.slice(before).join('\n') : 'WORKER-CRASH|the host lists no modules';
