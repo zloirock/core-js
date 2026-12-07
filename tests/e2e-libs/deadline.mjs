@@ -1,13 +1,13 @@
 // Runs a function of a module in a child process, under a deadline the child cannot block.
-// Node built-ins only: `tests/karma/helpers.mjs` imports this where this directory is not installed.
+// Node built-ins only: loaded inside bare `node` child processes without `zx`.
 import { fork } from 'node:child_process';
 
 // stopping a process tree on Windows goes through `taskkill`, which can take far longer than a signal
-export const CHILD_STOP_TIMEOUT_MS = process.platform === 'win32' ? 30_000 : 10_000;
+const CHILD_STOP_TIMEOUT_MS = process.platform === 'win32' ? 30_000 : 10_000;
 // loading the driver is bounded apart from the exercise, whose own deadline starts on readiness
 const STARTUP_TIMEOUT_MS = 120_000;
 
-export async function waitWithin(promise, timeout) {
+async function waitWithin(promise, timeout) {
   const { promise: deadline, resolve: expire } = Promise.withResolvers();
   const timer = setTimeout(expire, timeout, null);
   try {
@@ -18,7 +18,7 @@ export async function waitWithin(promise, timeout) {
 }
 
 // A process or its inherited pipes can keep Node alive after the watchdog reports failure.
-export function releaseChild(child) {
+function releaseChild(child) {
   if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
   for (const stream of child.stdio) stream?.destroy();
   if (child.connected) child.disconnect();
