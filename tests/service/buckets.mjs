@@ -34,6 +34,19 @@ function listModules(spec) {
 
 const plan = buildBuckets({ targets, listModules, versions, minify: true, scope: SCOPE });
 
+// These IDs are used in public script URLs and existing cache directories.
+const fixedScope = ['es.array.at'];
+const fixedPlan = buildBuckets({
+  targets: { range: { ie: '11' }, list: [{ engine: 'ie', version: '11', share: 1 }] },
+  listModules: () => fixedScope,
+  versions,
+  minify: true,
+  scope: fixedScope,
+  compression: { identity: {} },
+});
+strictEqual(fixedPlan.baseline.bundleId, '19105230a4734823', 'buckets-3 #11');
+strictEqual(fixedPlan.generation, 'a51bd9231ba44d5b', 'buckets-4 #9');
+
 // Disk generation of this exact fixture when bundle identifiers only hashed the module list.
 notStrictEqual(plan.generation, 'bc5df22ebad0c017', 'buckets-4 #8');
 
