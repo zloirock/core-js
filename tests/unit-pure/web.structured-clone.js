@@ -983,7 +983,13 @@ QUnit.module('structuredClone', () => {
     set.add(set);
     const copy = structuredClone({ map, set, value });
     assert.notSame(copy.value, value, 'object key is cloned');
-    assert.deepEqual(copy.value, value, 'object key data');
+    // Without descriptors, internal collection metadata is enumerable and differs between `value` and its clone,
+    // so QUnit's `for..in`-based `deepEqual` fails on it.
+    if (DESCRIPTORS) assert.deepEqual(copy.value, value, 'object key data');
+    else {
+      assert.deepEqual(keys(copy.value), ['data'], 'object key keys');
+      assert.same(copy.value.data, 1, 'object key data');
+    }
     assert.same(copy.map.get(copy.value), 1, 'shared map key');
     assert.same(copy.map.get(2), copy.value, 'shared map value');
     assert.same(copy.map.get(copy.map), copy.set, 'map used as its own key');

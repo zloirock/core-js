@@ -963,7 +963,13 @@ QUnit.module('structuredClone', () => {
       for (const clone of [structuredClone, pureStructuredClone]) {
         const copy = clone({ map, set, value });
         assert.notSame(copy.value, value, 'object key is cloned');
-        assert.deepEqual(copy.value, value, 'object key data');
+        // Without descriptors, internal collection metadata is enumerable and differs between `value` and its clone,
+        // so QUnit's `for..in`-based `deepEqual` fails on it.
+        if (DESCRIPTORS) assert.deepEqual(copy.value, value, 'object key data');
+        else {
+          if (M === Map && clone === structuredClone) assert.deepEqual(keys(copy.value), ['data'], 'object key keys');
+          assert.same(copy.value.data, 1, 'object key data');
+        }
         assert.same(copy.map.get(copy.value), 1, 'shared map key');
         assert.same(copy.map.get(2), copy.value, 'shared map value');
         assert.same(copy.map.get(copy.map), copy.set, 'map used as its own key');
@@ -972,6 +978,8 @@ QUnit.module('structuredClone', () => {
         assert.true(copy.set.has(copy.set), 'set contains itself');
       }
     }
+    // Without descriptors, a pre-existing global `Object.keys` must not cause `pureStructuredClone` to recurse on its own metadata.
+    assert.deepEqual(pureStructuredClone({ data: 1 }), { data: 1 }, 'pure clone of plain object');
   });
 
   QUnit.test('transfer list validation', assert => {
