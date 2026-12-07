@@ -1,18 +1,23 @@
 /* eslint-disable regexp/no-invalid-regexp, regexp/sort-flags -- required for testing */
 /* eslint-disable regexp/no-useless-assertions, regexp/no-useless-character-class, regexp/no-useless-flag -- required for testing */
-import { CLASS_NAMED_REFERENCE_BUG, DESCRIPTORS, GLOBAL, SAFARI_NAMED_REFERENCE_BUG } from '../helpers/constants.js';
+import { CLASS_NAMED_REFERENCE_BUG, DESCRIPTORS, GLOBAL, PROTO, SAFARI_NAMED_REFERENCE_BUG } from '../helpers/constants.js';
 import { nativeSubclass } from '../helpers/helpers.js';
 
-const { defineProperty, getOwnPropertyDescriptor, getPrototypeOf, hasOwn } = Object;
+const { create, defineProperty, getOwnPropertyDescriptor, getPrototypeOf, hasOwn, setPrototypeOf } = Object;
 
 if (DESCRIPTORS) {
-  const canSetSourceGetter = (() => {
-    const re = /a/;
+  const canSetGetter = (key, value) => {
+    const re = /a/g;
     try {
-      defineProperty(re, 'source', { configurable: true, get: () => 'b' });
-      return re.source === 'b';
+      defineProperty(re, key, { configurable: true, get: () => value });
+      return re[key] === value;
     } catch { return false; }
-  })();
+  };
+  const canSetSourceGetter = canSetGetter('source', 'b');
+  const canSetFlagsGetter = canSetGetter('flags', 'i');
+  const canSetGlobalGetter = canSetGetter('global', false);
+  const canSetDotAllGetter = canSetGetter('dotAll', true);
+  const canSetStickyGetter = canSetGetter('sticky', true);
 
   QUnit.test('RegExp constructor', assert => {
     const Symbol = GLOBAL.Symbol || {};
@@ -62,6 +67,116 @@ if (DESCRIPTORS) {
     }
 
     assert.throws(() => RegExp(Symbol(1)), 'throws on symbol argument');
+
+    // non-RegExp inheriting from RegExp.prototype with falsy @@match uses ToString
+    const inherited = create(RegExp.prototype);
+    inherited[Symbol.match] = false;
+    inherited.toString = () => 'ok';
+    assert.same(String(new RegExp(inherited)), '/ok/', 'new RegExp converts non-RegExp with falsy @@match');
+    assert.same(String(RegExp(inherited)), '/ok/', 'RegExp converts non-RegExp with falsy @@match');
+
+    const inheritedMatch = create(RegExp.prototype);
+    if (getOwnPropertyDescriptor(RegExp.prototype, 'source')?.get) {
+      assert.throws(() => new RegExp(inheritedMatch), TypeError, 'non-RegExp inheriting @@match reads prototype source');
+    }
+    defineProperty(inheritedMatch, 'source', { value: 'custom' });
+    defineProperty(inheritedMatch, 'flags', { value: 'i' });
+    assert.same(String(new RegExp(inheritedMatch)), '/custom/i', 'non-RegExp inheriting @@match reads public source and flags');
+
+    const order = [];
+    const like = { [Symbol.match]: true };
+    defineProperty(like, 'source', { get() {
+      order.push('getSource');
+      return { toString() {
+        order.push('toStringSource');
+        return 'a';
+      } };
+    } });
+    defineProperty(like, 'flags', { get() {
+      order.push('getFlags');
+      return { toString() {
+        order.push('toStringFlags');
+        return 'i';
+      } };
+    } });
+    assert.same(String(new RegExp(like)), '/a/i', 'RegExp-like reads public source and flags');
+    assert.deepEqual(order, ['getSource', 'getFlags', 'toStringSource', 'toStringFlags'], 'RegExp-like read and coercion order');
+    const likeExplicit = { [Symbol.match]: true, source: 'a' };
+    defineProperty(likeExplicit, 'flags', { get() { throw new Error('unexpected flags read'); } });
+    assert.same(String(new RegExp(likeExplicit, 'm')), '/a/m', 'RegExp-like with explicit flags skips flags read');
+
+    if (PROTO && setPrototypeOf) {
+      const nullProto = /a/g;
+      nullProto[Symbol.match] = false;
+      setPrototypeOf(nullProto, null);
+      assert.same(String(new RegExp(nullProto)), '/a/g', 'new RegExp copies null-prototype RegExp with falsy @@match');
+      assert.same(String(RegExp(nullProto)), '/a/g', 'RegExp copies null-prototype RegExp with falsy @@match');
+    }
+
+    if (typeof GLOBAL.Proxy == 'function') {
+      const proxyNonRegExp = new GLOBAL.Proxy({
+        [Symbol.match]: false,
+        toString: () => 'ok',
+      }, {
+        getPrototypeOf() { throw new Error('unexpected getPrototypeOf'); },
+      });
+      assert.same(String(new RegExp(proxyNonRegExp)), '/ok/', 'Proxy with falsy @@match does not trigger getPrototypeOf');
+
+      const proxyRegExp = new GLOBAL.Proxy(/a/g, {
+        get(target, key) {
+          if (key === Symbol.match) return true;
+          if (key === 'source') return 'px';
+          if (key === 'flags') return 'i';
+          return target[key];
+        },
+      });
+      assert.same(String(new RegExp(proxyRegExp)), '/px/i', 'Proxy wrapping RegExp uses public source and flags');
+    }
+
+    if (canSetFlagsGetter) {
+      const withFlagsGetter = /a/g;
+      defineProperty(withFlagsGetter, 'flags', { configurable: true, get() { throw new Error('unexpected flags read'); } });
+      assert.same(String(new RegExp(withFlagsGetter)), '/a/g', 'new RegExp ignores own flags getter on RegExp');
+      assert.same(String(new RegExp(withFlagsGetter, 'i')), '/a/i', 'new RegExp with explicit flags ignores own flags getter');
+      withFlagsGetter[Symbol.match] = false;
+      assert.same(String(RegExp(withFlagsGetter)), '/a/g', 'RegExp ignores own flags getter on RegExp with falsy @@match');
+    }
+
+    if (canSetGlobalGetter) {
+      const withGlobalGetter = /a/g;
+      defineProperty(withGlobalGetter, 'global', { configurable: true, get() { throw new Error('unexpected global read'); } });
+      assert.same(String(new RegExp(withGlobalGetter)), '/a/g', 'new RegExp ignores own global getter on RegExp');
+    }
+
+    if (nativeSubclass) {
+      const FlagsSubclass = nativeSubclass(RegExp);
+      defineProperty(FlagsSubclass.prototype, 'flags', { configurable: true, get: () => 'i' });
+      defineProperty(FlagsSubclass.prototype, 'global', { configurable: true, get: () => false });
+      const sub = new FlagsSubclass('a', 'g');
+      assert.same(String(new RegExp(sub)), '/a/g', 'new RegExp ignores subclass flags and global getters');
+      assert.same(String(RegExp(sub)), '/a/g', 'RegExp ignores subclass flags and global getters');
+    }
+
+    const withDotAll = RegExp('.', 'gs');
+    withDotAll.lastIndex = 2;
+    if (canSetFlagsGetter) defineProperty(withDotAll, 'flags', { configurable: true, get() { throw new Error('unexpected flags read'); } });
+    if (canSetDotAllGetter) defineProperty(withDotAll, 'dotAll', { configurable: true, get() { throw new Error('unexpected dotAll read'); } });
+    if (Symbol.toStringTag) defineProperty(withDotAll, Symbol.toStringTag, { configurable: true, get() { throw new Error('unexpected tag read'); } });
+    const dotAllCopy = new RegExp(withDotAll);
+    assert.same(dotAllCopy.source, '.', 'dotAll copy preserves source without public getters');
+    assert.true(dotAllCopy.global, 'dotAll copy preserves global without public getters');
+    assert.true(dotAllCopy.dotAll, 'dotAll copy preserves dotAll without public getters');
+    assert.same(dotAllCopy.lastIndex, 0, 'dotAll copy resets lastIndex');
+    assert.same(withDotAll.lastIndex, 2, 'dotAll copy preserves original lastIndex');
+    assert.true(dotAllCopy.test('\n'), 'dotAll copy matches newline');
+
+    const withSticky = RegExp('a', 'iy');
+    if (canSetFlagsGetter) defineProperty(withSticky, 'flags', { configurable: true, get() { throw new Error('unexpected flags read'); } });
+    if (canSetStickyGetter) defineProperty(withSticky, 'sticky', { configurable: true, get() { throw new Error('unexpected sticky read'); } });
+    const stickyCopy = new RegExp(withSticky);
+    assert.same(stickyCopy.source, 'a', 'sticky copy preserves source without public getters');
+    assert.true(stickyCopy.ignoreCase, 'sticky copy preserves ignoreCase without public getters');
+    assert.true(stickyCopy.sticky, 'sticky copy preserves sticky without public getters');
   });
 
   QUnit.test('RegExp dotAll', assert => {

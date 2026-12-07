@@ -210,6 +210,37 @@ var removeFlag = function (flags, flag) {
 // `RegExp` constructor
 // https://tc39.es/ecma262/#sec-regexp-constructor
 if (isForced('RegExp', BASE_FORCED)) {
+  var nativeCompile = isCallable(RegExpPrototype.compile) && RegExpPrototype.compile;
+  // An earlier core-js may have replaced exec without saving the native method.
+  var hasMatcher = hasRegExpMatcher || function (it) {
+    return isObject(it) && it !== RegExpPrototype && hasOwn(it, 'lastIndex') && classof(it) === 'RegExp';
+  };
+
+  var cloneMatcher = function (pattern) {
+    if (!nativeCompile) return new NativeRegExp(pattern);
+    var copy = new NativeRegExp();
+    call(nativeCompile, copy, pattern);
+    // Rhino 1.7.x copies lastIndex from a RegExp argument.
+    copy.lastIndex = 0;
+    return copy;
+  };
+
+  var copyState = function (target, source) {
+    var from = getInternalState(source);
+    var state = enforceInternalState(target);
+    setSource(target, state, from.rawSource);
+    state.groups = from.groups;
+    state.dotAll = from.dotAll;
+    state.sticky = from.sticky;
+    state.raw = from.raw && cloneRegExp(from.raw);
+  };
+
+  var cloneRegExp = function (pattern) {
+    var copy = cloneMatcher(pattern);
+    if (hasInternalState(pattern) && !hasInternalState(copy)) copyState(copy, pattern);
+    return copy;
+  };
+
   var RegExpWrapper = function RegExp(pattern, flags) {
     var thisIsRegExp = isPrototypeOf(RegExpPrototype, this);
     var patternIsRegExp = isRegExp(pattern);
@@ -222,8 +253,13 @@ if (isForced('RegExp', BASE_FORCED)) {
       return pattern;
     }
 
-    if (patternIsRegExp || isPrototypeOf(RegExpPrototype, pattern)) {
+    if (hasMatcher(pattern)) {
+      if (flagsAreUndefined) {
+        return inheritIfRequired(cloneRegExp(pattern), thisIsRegExp ? this : RegExpPrototype, RegExpWrapper);
+      }
       pattern = getRegExpSource(pattern);
+    } else if (patternIsRegExp) {
+      pattern = pattern.source;
       if (flagsAreUndefined) flags = getRegExpFlags(rawPattern);
     }
 
@@ -284,57 +320,25 @@ if (isForced('RegExp', BASE_FORCED)) {
   RegExpWrapper.prototype = RegExpPrototype;
   defineBuiltIn(globalThis, 'RegExp', RegExpWrapper, { constructor: true });
 
-  var nativeCompile = (FIX_SOURCE || UNSUPPORTED_DOT_ALL || MISSED_STICKY) && RegExpPrototype.compile;
-  // An earlier core-js may have replaced exec without saving the native method.
-  var hasMatcher = hasRegExpMatcher || function (it) {
-    return isObject(it) && it !== RegExpPrototype && hasOwn(it, 'lastIndex') && classof(it) === 'RegExp';
-  };
+  var PATCH_COMPILE = nativeCompile && (FIX_SOURCE || UNSUPPORTED_DOT_ALL || MISSED_STICKY);
 
-  if (nativeCompile) {
-    var cloneNativeRegExp = function (it) {
-      var copy = new NativeRegExp();
-      call(nativeCompile, copy, it);
-      // Rhino 1.7.x copies lastIndex from a RegExp argument.
-      copy.lastIndex = 0;
-      return copy;
-    };
-
-    // https://tc39.es/ecma262/#sec-regexp.prototype.compile
-    defineBuiltIn(RegExpPrototype, 'compile', function compile(pattern, flags) {
-      if (!hasMatcher(this)) throw new TypeError('RegExp expected');
-      var isRegExpPattern = hasMatcher(pattern);
-      var compiled;
-      if (isRegExpPattern) {
-        if (flags !== undefined) throw new TypeError('RegExp flags cannot be specified');
-        compiled = cloneNativeRegExp(pattern);
-      } else {
-        pattern = compiled = new RegExpWrapper(toRegExpString(pattern), flags);
-      }
-      // Coercion can recompile this RegExp. Resetting lastIndex can still throw after its matcher changes.
-      if (hasInternalState(pattern) || hasInternalState(this)) {
-        var from = getInternalState(pattern);
-        var state = enforceInternalState(this);
-        var raw = from.raw;
-        setSource(this, state, from.rawSource);
-        state.groups = from.groups;
-        state.dotAll = from.dotAll;
-        state.sticky = from.sticky;
-        if (raw && isRegExpPattern) {
-          var rawCopy = cloneNativeRegExp(raw);
-          var rawFrom = getInternalState(raw);
-          if (rawFrom.rawSource || rawFrom.sticky) {
-            var rawState = enforceInternalState(rawCopy);
-            if (rawFrom.rawSource) setSource(rawCopy, rawState, rawFrom.rawSource);
-            if (rawFrom.sticky) rawState.sticky = true;
-          }
-          raw = rawCopy;
-        }
-        state.raw = raw;
-      }
-      call(nativeCompile, this, compiled);
-      return this;
-    });
-  }
+  // https://tc39.es/ecma262/#sec-regexp.prototype.compile
+  if (PATCH_COMPILE) defineBuiltIn(RegExpPrototype, 'compile', function compile(pattern, flags) {
+    if (!hasMatcher(this)) throw new TypeError('RegExp expected');
+    var compiled;
+    if (hasMatcher(pattern)) {
+      if (flags !== undefined) throw new TypeError('RegExp flags cannot be specified');
+      compiled = cloneMatcher(pattern);
+    } else {
+      pattern = compiled = new RegExpWrapper(toRegExpString(pattern), flags);
+    }
+    // Coercion can recompile this RegExp. Resetting lastIndex can still throw after its matcher changes.
+    if (hasInternalState(pattern) || hasInternalState(this)) {
+      copyState(this, pattern);
+    }
+    call(nativeCompile, this, compiled);
+    return this;
+  });
 }
 
 if (PATCH_SOURCE) defineBuiltInAccessor(RegExpPrototype, 'source', sourceAccessor);

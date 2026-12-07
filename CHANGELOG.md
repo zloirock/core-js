@@ -185,6 +185,7 @@
   - Fixed loss of emulated named capturing groups when copying a `RegExp`, including in `matchAll`, `split` and `structuredClone`. `RegExp#toString` preserves the group names and escapes slashes and line terminators. In engines where an own `source` cannot be replaced, direct reads still expose the native pattern
   - Added a workaround for [`RegExp#source` emitting a literal line terminator after a backslash in V8 before Chrome 83](https://github.com/v8/v8/commit/eea168f8afd94955dc306143e0e1d680a96b050d)
   - Added detection of native `RegExp.prototype.toString` ignoring public `source` and `flags` on `RegExp` instances in V8 5.0 (Chrome 50, NodeJS 6.0 - 6.4)
+  - Fixed the `RegExp` constructor polyfill checking `RegExp.prototype` inheritance instead of the internal matcher when `@@match` is falsy, and reading public `flags` instead of the original flags when copying a `RegExp`
   - Added a workaround for Rhino 1.7.x copying `lastIndex` from the pattern passed to `RegExp#compile`
   - Fixed named backreferences followed by a digit, like `\k<name>1`, in the `RegExp` named capturing groups polyfill
   - Fixed the `RegExp` named capturing groups polyfill accepting invalid group names, like `(?<a-b>x)`, and not decoding Unicode escapes in group names, like `(?<\u0061>x)`
