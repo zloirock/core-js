@@ -20,7 +20,7 @@ QUnit.test('side effect: paren-lookup optional computed-key fires once on a non-
 QUnit.test('side effect: paren-lookup optional computed-key is skipped on a nullish short-circuit', assert => {
   let probe = 0;
   const arr = null;
-  assert.throws(() => (arr?.[(probe++, 'includes')])(2));
+  assert.throws(() => (arr?.[(probe++, 'includes')])(2), TypeError);
   assert.strictEqual(probe, 0);
 });
 

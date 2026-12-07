@@ -30,14 +30,15 @@ QUnit.test('a pruned assignment reads its getter and default once', assert => {
 
 QUnit.test('a throwing assignment getter does not evaluate its default', assert => {
   const effects = [];
+  const sentinel = new Error('stop');
   const receiver = { get at() {
     effects.push('getter');
-    throw new Error('stop');
+    throw sentinel;
   } };
   let method = 'before';
   assert.throws(() => {
     ({ slot: { at: method = (effects.push('default'), 23) } } = { slot: receiver });
-  }, Error);
+  }, error => error === sentinel);
   assert.same(method, 'before');
   assert.deepEqual(effects, ['getter']);
 });

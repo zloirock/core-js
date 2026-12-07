@@ -50,7 +50,7 @@ QUnit.test('typed dispatch: assertion guard with own-arg reassignment stays gene
   // method, so the runtime here CANNOT separate a stale narrow from a generic dispatch -
   // that discrimination lives in the fixture import-sets and the stripped-realm
   // differential family, where the native method is gone
-  assert.throws(() => probe('ignored'));
+  assert.throws(() => probe('ignored'), TypeError);
   function clean(x: unknown) {
     assertString(x);
     return (x as any).at(0);

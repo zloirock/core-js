@@ -69,6 +69,6 @@ testBeforeLowering('destructuring: an abrupt first instance claim closes the key
   assert.throws(() => {
     const { w: [{ at: method }, tail] } = { w: row };
     return [method, tail];
-  });
+  }, TypeError);
   assert.deepEqual(events, ['next', 'return']);
 });

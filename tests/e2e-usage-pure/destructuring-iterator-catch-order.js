@@ -31,10 +31,11 @@ for (const [shape, read] of [
   for (const mode of ['value', 'null', 'throw']) {
     QUnit.test(`destructuring: caught iterator pattern keeps its ordered read (${ shape }, ${ mode })`, assert => {
       const events = [];
+      const sentinel = new RangeError('iterator');
       const source = {
         get [Symbol.iterator]() {
           events.push('iterator');
-          if (mode === 'throw') throw new RangeError('iterator');
+          if (mode === 'throw') throw sentinel;
           return mode === 'null' ? null : function () { /* empty */ };
         },
         get tail() { events.push('tail'); return 3; },
@@ -54,7 +55,7 @@ for (const [shape, read] of [
         }
         assert.deepEqual(events, [...prefix, 'iterator', 'default', 'tail']);
       } else {
-        assert.throws(() => read(source, events));
+        assert.throws(() => read(source, events), mode === 'throw' ? error => error === sentinel : TypeError);
         assert.deepEqual(events, [...prefix, 'iterator']);
       }
     });
