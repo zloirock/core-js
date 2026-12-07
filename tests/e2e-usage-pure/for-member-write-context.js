@@ -39,13 +39,13 @@ QUnit.test('for-member write: iterable, head reads and shadowed receivers', asse
   }
 });
 
-// Babel's for-of/block-scoping lowering writes to the body's shadow before initialization.
-QUnit.skip('for-member write: direct body shadow survives downstream Babel lowering', assert => {
+QUnit.test('for-member write: direct body shadow survives downstream Babel lowering', assert => {
   const outer = [];
   for (outer.at of [function () { return 'written'; }]) {
     const outer = 'abc';
     assert.same(outer.at(-1), 'c');
   }
+  assert.same(outer.at(), 'written');
 });
 
 QUnit.test('for-member write: literal receiver keys retain the assigned method', assert => {

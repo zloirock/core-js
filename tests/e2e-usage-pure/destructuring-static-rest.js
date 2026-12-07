@@ -81,10 +81,10 @@ QUnit.test('nested iterator extraction evaluates sibling effects once', assert =
 
 QUnit.test('a static beside an iterator pattern remains a function', assert => {
   const events = [];
-  try {
+  assert.throws(() => {
     const { of, [(events.push(typeof of), Symbol.iterator)]: { name } } = Array;
     events.push(name);
-  } catch { /* Array has no iterator method to destructure. */ }
+  }, TypeError, 'Array has no iterator method to destructure');
   assert.deepEqual(events, ['function']);
 });
 

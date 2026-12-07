@@ -153,7 +153,11 @@ QUnit.test('destructuring: positional hosts retain slots and source read order',
   assert.deepEqual(events, ['at', 'includes']);
   function loop(rows) {
     let result;
-    for (const [{ at }, { includes }] = rows; !result;) result = [at, includes];
+    // eslint-disable-next-line no-unreachable-loop -- run loop-header destructuring once
+    for (const [{ at }, { includes }] = rows; !result;) {
+      result = [at, includes];
+      break;
+    }
     return result;
   }
   assert.deepEqual(loop([first, second]), [1, 2]);

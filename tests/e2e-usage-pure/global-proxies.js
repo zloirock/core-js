@@ -772,11 +772,19 @@ QUnit.test('global-proxy: alias-rooted method-extract receiver .self hop collaps
 // it would throw at loop init)
 QUnit.test('global-proxy: for-init destructure over pure-call-rooted proxy chain (runs without self in Node)', assert => {
   let out;
-  for (const { from } = (() => globalThis)().self.Array; !out;) out = from;
+  // eslint-disable-next-line no-unreachable-loop -- execute once without spinning if the extracted static is undefined
+  for (const { from } = (() => globalThis)().self.Array; !out;) {
+    out = from;
+    break;
+  }
   assert.same(typeof out, 'function');
   assert.deepEqual(out('ab'), ['a', 'b']);
   let out2;
-  for (const { groupBy } = (() => globalThis)().self.Map; !out2;) out2 = groupBy;
+  // eslint-disable-next-line no-unreachable-loop -- execute once without spinning if the extracted static is undefined
+  for (const { groupBy } = (() => globalThis)().self.Map; !out2;) {
+    out2 = groupBy;
+    break;
+  }
   assert.same(typeof out2, 'function');
 });
 
@@ -1290,19 +1298,16 @@ testUnlessDetectLowered('global-proxy: unguarded chain-assign over an unpolyfill
   }
   assert.same(typeof destructureOverDefinedStore(), 'function');
   assert.same(g, globalThis);
-  // an effect the source ran BEFORE the discarded read runs exactly ONCE, and so does the write the
-  // store performs: the channel re-emitting that read must double neither. whether the read itself
-  // survives beside a sequence prefix is a spelling the two emitters still differ on, so the count
-  // is what this locks
+  // an effect the source ran BEFORE the discarded read runs exactly ONCE, and the store write runs
+  // before the discarded read throws off-window (or binds the ponyfill on-window)
   const prefixRuns = [];
-  let s1;
+  let s1 = 'unwritten';
   function discardOverSequencePrefix() {
     const { of } = (prefixRuns.push('pre'), (s1 = globalThis.window).Array);
     return of;
   }
-  try {
-    discardOverSequencePrefix();
-  } catch { /* off-window the discarded read may throw - the counts below are the subject */ }
+  if (hasWindow) assert.same(typeof discardOverSequencePrefix(), 'function');
+  else assert.throws(discardOverSequencePrefix, TypeError, 'off-window discarded read throws TypeError');
   assert.same(prefixRuns.length, 1, 'the prefix effect ran exactly once');
   assert.same(s1, globalThis.window, 'and the store holds what the source stored');
   // ... and the same for a CONSTRUCTOR key, whose extraction reads nothing off the store at all:
@@ -1552,8 +1557,11 @@ testUnlessDetectLowered('proxy-hop: SE-prefixed init folds the self hop and repl
   // for-init-buried host: the fold reaches the sink's re-embedded slot - the self hop
   // answers off-engine and the chain setup lands on the binding
   let q8, v8, out8;
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the buried assignment host + chain INIT are the forms under test
-  for (const { keys: fk } = (({ self: { totallyCustomKeyH: v8 } } = (q8 = globalThis)), Object); !out8;) out8 = fk;
+  // eslint-disable-next-line @stylistic/no-extra-parens, no-unreachable-loop -- buried assignment host + chain INIT + single-step loop
+  for (const { keys: fk } = (({ self: { totallyCustomKeyH: v8 } } = (q8 = globalThis)), Object); !out8;) {
+    out8 = fk;
+    break;
+  }
   assert.same(typeof out8, 'function');
   assert.same(typeof v8, 'undefined');
   assert.same(q8, globalThis);
@@ -1628,8 +1636,11 @@ testUnlessDetectLowered('proxy-hop: SE-prefixed init folds the self hop and repl
   // a consumed static beside a verbatim computed sibling binds the PURE implementation,
   // not the (possibly buggy) native one
   let av17, fv17, o17;
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the buried assignment host is the form under test
-  for (const { getOwnPropertyDescriptor: g17 } = (({ Array: { [Symbol.asyncIterator]: av17, from: fv17 } } = globalThis), Object); !o17;) o17 = g17;
+  // eslint-disable-next-line @stylistic/no-extra-parens, no-unreachable-loop -- buried assignment host + single-step loop
+  for (const { getOwnPropertyDescriptor: g17 } = (({ Array: { [Symbol.asyncIterator]: av17, from: fv17 } } = globalThis), Object); !o17;) {
+    o17 = g17;
+    break;
+  }
   assert.same(typeof o17, 'function');
   assert.same(typeof av17, 'undefined');
   // the polyfill-vs-native TIER is unobservable here (the pure entry delegates to a
@@ -1648,8 +1659,11 @@ testUnlessDetectLowered('proxy-hop: SE-prefixed init folds the self hop and repl
   let fv19, rv19, ov19;
   let failure;
   try {
-    // eslint-disable-next-line @stylistic/no-extra-parens -- the buried assignment host is the form under test
-    for (const { defineProperty: dp19 } = (({ Promise: { allSettled: fv19, ...rv19 } } = globalThis), Object); !ov19;) ov19 = dp19;
+    // eslint-disable-next-line @stylistic/no-extra-parens, no-unreachable-loop -- buried assignment host + single-step loop
+    for (const { defineProperty: dp19 } = (({ Promise: { allSettled: fv19, ...rv19 } } = globalThis), Object); !ov19;) {
+      ov19 = dp19;
+      break;
+    }
   } catch (error) { failure = error; }
   assert.same(failure, undefined);
   assert.same(typeof ov19, 'function');
@@ -1824,10 +1838,12 @@ testUnlessDetectLowered('global-proxy: a sealed nav under an instance dispatch k
     assert.same(typeof (globalThis.window?.Map).name, 'string', 'the seal over the ctor itself reads too');
     // ... and where the run DOES reach the realm the mutation lands on it, whichever hop spells the
     // span under the probe - what decides is the branch the source wrote, not the collapse
-    (globalThis.self.window?.self).Box = 1;
-    assert.same(globalThis.Box, 1, 'the sealed write host reaches the realm slot');
-    assert.true(delete (globalThis.self.window?.self).Box, 'and the delete host empties it');
-    assert.false('Box' in globalThis, 'which the snapshot confirms');
+    withRealmSlot('Box', 'before', () => {
+      (globalThis.self.window?.self).Box = 1;
+      assert.same(globalThis.Box, 1, 'the sealed write host reaches the realm slot');
+      assert.true(delete (globalThis.self.window?.self).Box, 'and the delete host empties it');
+      assert.false('Box' in globalThis, 'which the snapshot confirms');
+    });
   } else {
     assert.throws(() => (globalThis.window?.self).Map.name, TypeError, 'the sealed read throws');
     assert.throws(() => (globalThis.window?.self).Promise.name, TypeError, 'for every ponyfilled ctor');
@@ -1848,16 +1864,16 @@ testUnlessDetectLowered('global-proxy: a sealed nav under an instance dispatch k
     // and not what it reads. a READ there may answer the ponyfill - the value canon's accepted
     // price - but a write, a delete and an update PERFORM the act, so off-window they throw where
     // the source throws and the realm's own slot is never reached
-    globalThis.Box = 'kept';
-    assert.throws(() => { (globalThis.self.window?.self).Box = 1; }, TypeError, 'the sealed write host throws');
-    assert.same(globalThis.Box, 'kept', 'leaving the realm slot alone');
-    assert.throws(() => delete (globalThis.self.window?.self).Box, TypeError, 'and so does the delete host');
-    assert.true('Box' in globalThis, 'whose slot the snapshot still carries');
-    delete globalThis.Box;
-    globalThis.n = 1;
-    assert.throws(() => (globalThis.self.window?.self).n++, TypeError, 'the update host throws on the same read');
-    assert.same(globalThis.n, 1, 'leaving the value it never reached');
-    delete globalThis.n;
+    withRealmSlot('Box', 'kept', () => {
+      assert.throws(() => { (globalThis.self.window?.self).Box = 1; }, TypeError, 'the sealed write host throws');
+      assert.same(globalThis.Box, 'kept', 'leaving the realm slot alone');
+      assert.throws(() => delete (globalThis.self.window?.self).Box, TypeError, 'and so does the delete host');
+      assert.true('Box' in globalThis, 'whose slot the snapshot still carries');
+    });
+    withRealmSlot('n', 1, () => {
+      assert.throws(() => (globalThis.self.window?.self).n++, TypeError, 'the update host throws on the same read');
+      assert.same(globalThis.n, 1, 'leaving the value it never reached');
+    });
     // a leaf core-js ponyfills no constructor for still gets its read reproduced, off the global's
     // own name - the claim beside it keeps the polyfill
     assert.throws(() => (globalThis.window?.Array).of(1), TypeError, 'sealed nav ending at an unponyfilled ctor');
@@ -1875,10 +1891,17 @@ testUnlessDetectLowered('global-proxy: a sealed nav under an instance dispatch k
   // the effects the source wrote BEFORE the nav run before the read the probe reproduces, on
   // either host - a sequence prefix is not part of the guarded value
   let seq = 0;
+  let seqCompleted = false;
+  let seqError;
   try {
     /* eslint-disable-next-line sonarjs/no-redundant-parentheses -- the seal over the sequence IS the form */
     ((seq++, globalThis.window?.self)).Array.of(1);
-  } catch { /* the sealed read throws off-window; the prefix still ran */ }
+    seqCompleted = true;
+  } catch (error) {
+    seqError = error;
+  }
+  assert.same(seqCompleted, WINDOW_PRESENT, WINDOW_PRESENT ? 'the sealed read succeeds on-window' : 'the sealed read throws off-window');
+  if (!WINDOW_PRESENT) assert.true(seqError instanceof TypeError, 'the sealed read throws TypeError off-window');
   assert.same(seq, 1, 'the sequence prefix runs exactly once, ahead of the sealed read');
   /* eslint-enable no-unsafe-optional-chaining -- end of the probe forms */
 });

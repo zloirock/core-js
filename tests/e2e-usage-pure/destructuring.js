@@ -2234,12 +2234,12 @@ QUnit.test('destructuring: guarded declarator init keeps falsy-path throw', asse
     try {
       const { Array: { from } } = m && globalThis;
       return typeof from;
-    } catch {
-      return 'throw';
+    } catch (error) {
+      return error instanceof TypeError ? 'TypeError' : `unexpected: ${ String(error) }`;
     }
   }
   assert.same(attempt(1), 'function');
-  assert.same(attempt(0), 'throw');
+  assert.same(attempt(0), 'TypeError');
 });
 
 // ternary inits: the polyfill binds on either selection; an effectful test runs exactly once;
@@ -2376,12 +2376,12 @@ QUnit.test('destructuring: cascade &&-guarded proxy keeps falsy-path throw', ass
     try {
       ({ Array: { from } } = guard && globalThis);
       return typeof from;
-    } catch {
-      return 'throw';
+    } catch (error) {
+      return error instanceof TypeError ? 'TypeError' : `unexpected: ${ String(error) }`;
     }
   }
   assert.same(attempt(1), 'function');
-  assert.same(attempt(0), 'throw');
+  assert.same(attempt(0), 'TypeError');
 });
 
 // Rest keeps the native slots on the truthy branch; the falsy branch still throws.
@@ -2390,12 +2390,12 @@ QUnit.test('destructuring: declarator &&-guarded proxy with rest keeps falsy-pat
     try {
       const { Array: { from, ...rest } } = guard && globalThis;
       return [typeof from, Object.keys(rest).length];
-    } catch {
-      return 'throw';
+    } catch (error) {
+      return error instanceof TypeError ? 'TypeError' : `unexpected: ${ String(error) }`;
     }
   }
   assert.deepEqual(attempt(1), [typeof Array.from, 0]);
-  assert.same(attempt(0), 'throw');
+  assert.same(attempt(0), 'TypeError');
 });
 
 // transparent IIFE inits: the call keeps running (body effects once per evaluation, selection
@@ -2437,13 +2437,13 @@ QUnit.test('destructuring: chain assignment inits', assert => {
       let v;
       const { Array: { of } } = v = m && globalThis;
       return [typeof of, v];
-    } catch {
-      return 'throw';
+    } catch (error) {
+      return error instanceof TypeError ? 'TypeError' : `unexpected: ${ String(error) }`;
     }
   }
   assert.same(attempt(1)[0], 'function');
   assert.same(attempt(1)[1], globalThis);
-  assert.same(attempt(0), 'throw');
+  assert.same(attempt(0), 'TypeError');
 });
 
 // assignment-form hosts with collapsible fallback RHS: the binding gets the polyfill, an
@@ -3411,7 +3411,7 @@ QUnit.test('destructuring: non-defaulted branching alias init keeps the native T
   const fake = { Map: null };
   // eslint-disable-next-line no-var -- the hoisted `var` registration shape is under test
   var { Map: M } = fake || globalThis;
-  assert.throws(() => M.groupBy(['x'], it => it));
+  assert.throws(() => M.groupBy(['x'], it => it), TypeError);
 });
 
 QUnit.test('destructuring: computed string-literal ctor alias resolves member reads', assert => {
@@ -5815,7 +5815,11 @@ QUnit.test('destructuring: sibling hosts, buried spreads and loop heads beside a
   assert.same(stored, globalThis);
   assert.same(bodylessZn, 7);
   let out;
-  for (const [{ Array: { prototype: { toSorted } } }] = [globalThis, ...xs]; !out;) out = toSorted;
+  // eslint-disable-next-line no-unreachable-loop -- execute once without spinning if the extracted method is undefined
+  for (const [{ Array: { prototype: { toSorted } } }] = [globalThis, ...xs]; !out;) {
+    out = toSorted;
+    break;
+  }
   assert.same(pulls, 2);
   assert.deepEqual(out.call([3, 1, 2]), [1, 2, 3]);
   assert.deepEqual(order.slice(2), ['w']);
@@ -5842,7 +5846,11 @@ QUnit.test('destructuring: several claims over one stored or prefixed init run i
   assert.same(stored, globalThis);
   assert.deepEqual(pairKeys({ b: 2 }), ['b']);
   let loopOut;
-  for (const [{ Array: { prototype: { at: loopAt } }, Object: { entries: loopEntries } }] = [stored = (eff('z'), globalThis)]; !loopOut;) loopOut = [loopAt, loopEntries];
+  // eslint-disable-next-line no-unreachable-loop -- run loop-header destructuring once
+  for (const [{ Array: { prototype: { at: loopAt } }, Object: { entries: loopEntries } }] = [stored = (eff('z'), globalThis)]; !loopOut;) {
+    loopOut = [loopAt, loopEntries];
+    break;
+  }
   assert.same(stored, globalThis);
   assert.same(loopOut[0].call([7], 0), 7);
   let assignAt;
@@ -5893,7 +5901,11 @@ QUnit.test('destructuring: a slot behind a spread, a loop head beside an effect 
   assert.deepEqual(out({ e: 5 }), ['e']);
   let stored;
   let twin;
-  for (const [{ Object: { keys: twinKeys, values: twinValues } }] = [stored = (eff('q'), globalThis)]; !twin;) twin = [twinKeys, twinValues];
+  // eslint-disable-next-line no-unreachable-loop -- run loop-header destructuring once
+  for (const [{ Object: { keys: twinKeys, values: twinValues } }] = [stored = (eff('q'), globalThis)]; !twin;) {
+    twin = [twinKeys, twinValues];
+    break;
+  }
   assert.same(stored, globalThis);
   assert.deepEqual(twin[0]({ f: 6 }), ['f']);
   assert.deepEqual(order, ['p', 'q']);
@@ -5916,8 +5928,10 @@ QUnit.test('destructuring: one host, one order - claims, loop-head sinks and a s
   assert.deepEqual(assignStatic({ b: 2 }), ['b']);
   assert.same(assignOther, undefined);
   let head;
+  // eslint-disable-next-line no-unreachable-loop -- run loop-header destructuring once
   for (const { Array: { prototype: { values: headValues, at: headAt } }, Object: { keys: headKeys } } = (eff('c'), globalThis); !head;) {
     head = [headValues, headAt, headKeys];
+    break;
   }
   assert.same(typeof head[0], 'function');
   assert.same(head[1].call([5, 6], 1), 6);
@@ -5939,9 +5953,10 @@ QUnit.test('destructuring: one host, one order - claims, loop-head sinks and a s
 QUnit.test('destructuring: a loop initializer precedes all extracted bindings', assert => {
   const seen = [];
   let result;
-  // eslint-disable-next-line no-var -- observing the hoisted binding survives lexical lowering too
+  // eslint-disable-next-line no-var, no-unreachable-loop -- observing the hoisted binding survives lexical lowering too; run once
   for (var lead = seen.push('lead'), { Object: { keys }, Array: { prototype: { at } } } = (seen.push(typeof keys, typeof at), globalThis), tail = seen.push('tail'); !result;) {
     result = [keys, at, lead, tail];
+    break;
   }
   assert.deepEqual(seen, ['lead', 'undefined', 'undefined', 'tail']);
   assert.deepEqual(result[0]({ a: 1 }), ['a']);
@@ -5949,9 +5964,10 @@ QUnit.test('destructuring: a loop initializer precedes all extracted bindings', 
   assert.deepEqual(result.slice(2), [1, 4]);
   const single = [];
   let singleResult;
-  // eslint-disable-next-line no-var -- the single static extraction has the same initialization order
+  // eslint-disable-next-line no-var, no-unreachable-loop -- the single static extraction has the same initialization order; run once
   for (var before = single.push('before'), { Array: { from } } = (single.push(typeof from), globalThis), after = single.push('after'); !singleResult;) {
     singleResult = [from('ab'), before, after];
+    break;
   }
   assert.deepEqual(single, ['before', 'undefined', 'after']);
   assert.deepEqual(singleResult, [['a', 'b'], 1, 3]);
@@ -7159,11 +7175,12 @@ export function readIteratorPatternSiblings(input, order) {
 for (const mode of ['value', 'null', 'throw']) {
   QUnit.test(`destructuring: iterator pattern siblings preserve order (${ mode })`, assert => {
     const order = [];
+    const sentinel = new Error('sentinel');
     const source = {
       get lead() { order.push('lead'); return 1; },
       get [Symbol.iterator]() {
         order.push('iterator');
-        if (mode === 'throw') throw new Error('sentinel');
+        if (mode === 'throw') throw sentinel;
         return mode === 'null' ? null : function () { /* empty */ };
       },
       get tail() { order.push('tail'); return 2; },
@@ -7172,7 +7189,7 @@ for (const mode of ['value', 'null', 'throw']) {
       assert.deepEqual(readIteratorPatternSiblings(source, order), [1, 7, 2]);
       assert.deepEqual(order, ['key', 'lead', 'iterator', 'default', 'tail']);
     } else {
-      assert.throws(() => readIteratorPatternSiblings(source, order));
+      assert.throws(() => readIteratorPatternSiblings(source, order), mode === 'throw' ? error => error === sentinel : TypeError);
       assert.deepEqual(order, ['key', 'lead', 'iterator']);
     }
   });
@@ -8258,7 +8275,11 @@ QUnit.test('destructuring: a captured wrapper element that names the global obje
   function realm() { return globalThis; }
   const [{ Array: { prototype: { at: soleAt } } }] = [realm()];
   let out;
-  for (const [{ Array: { prototype: { at: headAt } } }, tail] = [realm(), events.push('t')]; !out;) out = [headAt, tail];
+  // eslint-disable-next-line no-unreachable-loop -- run loop-header destructuring once
+  for (const [{ Array: { prototype: { at: headAt } } }, tail] = [realm(), events.push('t')]; !out;) {
+    out = [headAt, tail];
+    break;
+  }
   assert.same(soleAt.call([1, 2], -1), 2);
   assert.same(out[0].call([3, 4], -1), 4);
   assert.deepEqual([out[1], events], [1, ['t']]);

@@ -70,10 +70,11 @@ QUnit.test('initializer carriers preserve loop initialization order', assert => 
 QUnit.test('initializer carriers preserve preceding declarators and early throws', assert => {
   const effects = [];
   const rows = [4, 9];
+  const sentinel = new Error('stop');
   function read(throws) {
     const source = { get data() {
       effects.push('getter');
-      if (throws) throw new Error('stop');
+      if (throws) throw sentinel;
       return rows;
     } };
     const lead = (effects.push('lead'), 1),
@@ -84,7 +85,7 @@ QUnit.test('initializer carriers preserve preceding declarators and early throws
   assert.deepEqual(read(false), [1, 9, 2]);
   assert.deepEqual(effects, ['lead', 'prefix', 'getter', 'tail']);
   effects.length = 0;
-  assert.throws(() => read(true), Error);
+  assert.throws(() => read(true), error => error === sentinel);
   assert.deepEqual(effects, ['lead', 'prefix', 'getter']);
 });
 

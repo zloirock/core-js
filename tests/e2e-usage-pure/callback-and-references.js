@@ -148,5 +148,5 @@ QUnit.test('callbacks: a body reading a shadowing parameter keeps the call and i
   assert.same((function (window) { return window.Array; })(fake).from([2]), 'FAKE');
   assert.same((self => self.Promise)(fake).resolve(3), 'FAKE');
   // ... and an absent argument keeps the native throw the read owes
-  assert.throws(() => (globalThis => globalThis.Array)(undefined).from([4]));
+  assert.throws(() => (globalThis => globalThis.Array)(undefined).from([4]), TypeError);
 });
