@@ -411,7 +411,7 @@ function createArrayMethodSpeciesTest(METHOD_NAME, args) {
 
 // V8 < 8.2 keeps -0 from a count that truncates to -0 (the deletion count of `splice`, the end of `slice`) for the
 // species constructor or the result `length`; its later builtins only while elements follow the start
-// https://github.com/v8/v8/commit/8c8bd658c6f3a765a73ac49e57b7b138a67db635
+// https://issues.chromium.org/issues/42200281
 function createArrayMethodNegativeZeroTest(METHOD_NAME) {
   return function () {
     var count;
@@ -881,7 +881,17 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     var test = [1, 2];
     return String(test) !== String(test.reverse());
   },
-  'es.array.slice': [createArrayMethodSpeciesTest('slice'), createArrayMethodNegativeZeroTest('slice')],
+  'es.array.slice': [
+    createArrayMethodSpeciesTest('slice'),
+    createArrayMethodNegativeZeroTest('slice'),
+    function () {
+      // https://github.com/chakra-core/ChakraCore/blob/a75335bb5ab3905236902b2aede192ab64eed9df/lib/Runtime/Library/JavascriptArray.cpp#L6445-L6446
+      // https://bugzilla.mozilla.org/show_bug.cgi?id=924058
+      // https://bugs.webkit.org/show_bug.cgi?id=211205
+      var result = [].slice.call({ length: 4294967298, 4294967295: 1, 4294967296: 2 }, 4294967295);
+      return result[0] === 1 && result[1] === 2;
+    }
+  ],
   'es.array.some': function () {
     try {
       Array.prototype.some.call(null, function () { /* empty */ });

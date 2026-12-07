@@ -2,11 +2,13 @@
 var $ = require('../internals/export');
 var apply = require('../internals/function-apply');
 var hasIndex = require('../internals/array-has-index');
+var hasOwn = require('../internals/has-own-property');
 var isArray = require('../internals/is-array');
 var toObject = require('../internals/to-object');
 var toAbsoluteIndex = require('../internals/to-absolute-index');
 var toIntegerOrInfinity = require('../internals/to-integer-or-infinity');
 var lengthOfArrayLike = require('../internals/length-of-array-like');
+var getPrototypeOf = require('../internals/object-get-prototype-of');
 var setArrayLength = require('../internals/array-set-length');
 var doesNotExceedSafeInteger = require('../internals/does-not-exceed-safe-integer');
 var arraySpeciesCreate = require('../internals/array-species-create');
@@ -17,7 +19,8 @@ var arrayMethodSetsPositiveLength = require('../internals/array-method-sets-posi
 var mayTruncateToNegativeZero = require('../internals/may-truncate-to-negative-zero');
 var createSpliceTestObject = require('../internals/array-splice-test-object');
 
-var nativeSplice = [].splice;
+var ArrayPrototype = Array.prototype;
+var nativeSplice = ArrayPrototype.splice;
 var max = Math.max;
 var min = Math.min;
 var NATIVE_ON_ARRAYS;
@@ -43,9 +46,9 @@ var FORCED = function () {
   var keepsLimit = rejectsOverflow(-1, 1, 0, 0);
   // A deletion count that truncates to -0 is kept as -0: V8 5.1 passes it to the species constructor,
   // V8 5.1 - 7.0 set it as the `length` of the result, V8 7.1 - 8.1 do both while elements follow the start.
-  // https://github.com/v8/v8/commit/915ec67cc62edac4abbba6033e9e88f4f395d14f
+  // https://issues.chromium.org/issues/42208335
   // https://github.com/v8/v8/commit/fd334b3216488011b368ec4652819e08c38d0d36
-  // https://github.com/v8/v8/commit/8c8bd658c6f3a765a73ac49e57b7b138a67db635
+  // https://issues.chromium.org/issues/42200281
   NEGATIVE_ZERO_COUNT = !arrayMethodSetsPositiveLength(nativeSplice, [0, -0]);
   if (keepsLimit && !NEGATIVE_ZERO_COUNT) return false;
   NATIVE_WITH_FEW_ITEMS = keepsLimit || rejectsOverflow(-1, 0, 0);
@@ -58,10 +61,12 @@ var FORCED = function () {
 $({ target: 'Array', proto: true, forced: FORCED }, {
   splice: function splice(start, deleteCount /* , ...items */) {
     var argumentsLength = arguments.length;
-    // Keep native species lookup on arrays, unless the native keeps -0 from the deletion count.
-    // An array proxy can still report a length above 2^32 - 1.
+    // Keep native species lookup on arrays, unless the native keeps -0 from the deletion count on an array with
+    // another prototype or an own `constructor` (unless `Array.prototype` or `Array` is changed); the check calls no
+    // `constructor` getter, a proxy sees its traps. An array proxy can still report a length above 2^32 - 1.
     if ((NATIVE_WITH_FEW_ITEMS && (argumentsLength < 4 || deleteCount === 0) || NATIVE_ON_ARRAYS && isArray(this))
-      && !(NEGATIVE_ZERO_COUNT && mayTruncateToNegativeZero(deleteCount))) {
+      && !(NEGATIVE_ZERO_COUNT && mayTruncateToNegativeZero(deleteCount) && isArray(this)
+        && (hasOwn(this, 'constructor') || getPrototypeOf(this) !== ArrayPrototype))) {
       return apply(nativeSplice, this, arguments);
     }
     var O = toObject(this);

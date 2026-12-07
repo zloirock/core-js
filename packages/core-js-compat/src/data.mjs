@@ -502,12 +502,20 @@ export const data = {
     safari: '12.0.1',
   },
   'es.array.slice': {
-    // V8 < 8.2 keeps -0 from an end that truncates to -0, EdgeHTML skips the `length` of an empty species result, Rhino
-    // passes 0 to the species constructor.
+    // V8 < 8.2 keeps -0 from an end that truncates to -0
+    // https://issues.chromium.org/issues/42200281
     chrome: '83',
-    firefox: '48',
+    // EdgeHTML skips the `length` of an empty species result and truncates array-like `start` to 32 bits
+    // https://github.com/chakra-core/ChakraCore/blob/a75335bb5ab3905236902b2aede192ab64eed9df/lib/Runtime/Library/JavascriptArray.cpp#L6445-L6455
+    // Firefox < 55 clamps array-like `length` to 32 bits
+    // https://bugzilla.mozilla.org/show_bug.cgi?id=924058
+    firefox: '55',
     ladybird: '2026.47.7',
-    safari: '10.0',
+    // Rhino 1.9.0 - 1.9.2 pass 0 to the species constructor
+    // https://github.com/mozilla/rhino/blob/ae05f8160ee90d23e67e38fb5d4005771a2ace3f/rhino/src/main/java/org/mozilla/javascript/NativeArray.java#L1560
+    // Safari < 14 converts array-like `length` to a 32-bit unsigned integer
+    // https://bugs.webkit.org/show_bug.cgi?id=211205
+    safari: '14.0',
   },
   'es.array.some': {
     chrome: '26',
@@ -536,6 +544,8 @@ export const data = {
   },
   'es.array.splice': {
     // V8 < 8.2 keeps -0 from the deletion count; V8 7.1 lost the length limit when splice moved to Torque.
+    // https://issues.chromium.org/issues/42208335
+    // https://issues.chromium.org/issues/42200281
     // https://issues.chromium.org/issues/42210878#comment18
     // https://bugzilla.mozilla.org/show_bug.cgi?id=924058
     firefox: '55',

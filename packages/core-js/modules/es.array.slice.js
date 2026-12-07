@@ -35,7 +35,7 @@ var HAS_SPECIES_SUPPORT = arrayMethodHasSpeciesSupport('slice');
 // An end that truncates to -0 is kept as -0: V8 5.1 - 6.3 set it as the `length` of the result,
 // V8 6.4 - 8.1 pass it to the species constructor while elements follow the start.
 // https://github.com/v8/v8/commit/b590679496e829fd2f88ba4494072f0196c979de
-// https://github.com/v8/v8/commit/8c8bd658c6f3a765a73ac49e57b7b138a67db635
+// https://issues.chromium.org/issues/42200281
 var NEGATIVE_ZERO_END = HAS_SPECIES_SUPPORT && !arrayMethodSetsPositiveLength([].slice, [0, -0]);
 
 // V8 5.1 - 6.3 skip writing the `length` of a species result when the end falls before the start, ChakraCore - of any
@@ -56,9 +56,11 @@ var LOSES_INHERITED_ELEMENTS = HAS_SPECIES_SUPPORT && !!setPrototypeOf && fails(
   return nativeSlice(array, start)[1] !== 1;
 });
 
-// ChakraCore truncates the start of an array-like to 32 bits and does not read the index 2 ** 32 - 1, which is not an
-// array index
+// ChakraCore truncates the start of an array-like to 32 bits and does not read index 2 ** 32 - 1, which is not an
+// array index; Firefox < 55 clamps array-like `length` to 32 bits and Safari < 14 converts it to a 32-bit unsigned integer
 // https://github.com/chakra-core/ChakraCore/blob/a75335bb5ab3905236902b2aede192ab64eed9df/lib/Runtime/Library/JavascriptArray.cpp#L6445-L6446
+// https://bugzilla.mozilla.org/show_bug.cgi?id=924058
+// https://bugs.webkit.org/show_bug.cgi?id=211205
 var LOSES_LARGE_INDICES = HAS_SPECIES_SUPPORT && fails(function () {
   var result = nativeSlice({ length: 4294967298, 4294967295: 1, 4294967296: 2 }, 4294967295);
   return result[0] !== 1 || result[1] !== 2;
@@ -72,9 +74,12 @@ var FORCED = !HAS_SPECIES_SUPPORT || NEGATIVE_ZERO_END || SKIPS_EMPTY_LENGTH || 
 $({ target: 'Array', proto: true, forced: FORCED }, {
   slice: function slice(start, end) {
     var Species;
-    // only an array gets a species result, so only there the native may keep -0 or skip the `length`;
-    // ChakraCore loses inherited elements only of an array with another prototype, large indices - of a non-array
-    if (HAS_SPECIES_SUPPORT && !(NEGATIVE_ZERO_END && mayTruncateToNegativeZero(end) && isArray(this))
+    // only an array with another prototype or an own `constructor` gets another species (unless `Array.prototype` or
+    // `Array` is changed), so only there the native may keep -0; the check calls no `constructor` getter, a proxy sees
+    // its traps; ChakraCore loses inherited elements only of an array with another prototype, large indices - of a non-array
+    if (HAS_SPECIES_SUPPORT
+      && !(NEGATIVE_ZERO_END && mayTruncateToNegativeZero(end) && isArray(this)
+        && (hasOwn(this, 'constructor') || getPrototypeOf(this) !== ArrayPrototype))
       && !(LOSES_INHERITED_ELEMENTS && isArray(this) && getPrototypeOf(this) !== ArrayPrototype)
       && !(LOSES_LARGE_INDICES && !isArray(this))) {
       var sliced = nativeSlice(this, start, end);

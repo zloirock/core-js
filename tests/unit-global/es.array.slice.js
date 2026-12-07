@@ -152,18 +152,31 @@ QUnit.test('Array#slice reads indices from 2 ** 32 - 1 up', assert => {
 });
 
 QUnit.test('Array#slice, zero-length species', assert => {
-  function check(array, args) {
+  function check(array, args, onPrototype) {
     let calls = 0;
     function Species(length) {
       calls++;
       assert.same(length, 0, 'species receives positive zero');
       return {};
     }
-    array.constructor = { [Symbol.species]: Species };
+    const constructor = { [Symbol.species]: Species };
+    if (onPrototype) {
+      const prototype = Object.create(Array.prototype);
+      prototype.constructor = constructor;
+      Object.setPrototypeOf(array, prototype);
+    } else {
+      array.constructor = constructor;
+    }
     assert.same(Array.prototype.slice.apply(array, args).length, 0, 'the result gets positive zero length');
     assert.same(calls, 1, 'species is called once');
   }
   for (const args of [[0, 0], [0, -0], [0, -0.5], [0, '-0'], [undefined, -0], [-0, -0], [1, 0]]) check([], args);
   // V8 6.4 - 8.1 keep -0 only while elements follow the start, V8 5.1 - 6.3 skip the `length` for an end before it
   for (const args of [[0, -0], [0, -0.5], [0, '-0'], [undefined, -0], [1, -0], [1, 0], [2, 1], [1, 1]]) check([1, 2], args);
+  if (PROTO) {
+    check([1, 2], [0, -0], true);
+    check([1, 2], [0, '-0'], true);
+  }
+  assert.same([1, 2].slice(0, -0).length, 0, 'plain array `-0` end gives positive zero length');
+  assert.same([1, 2].slice(0, '-0').length, 0, 'plain array `"-0"` end gives positive zero length');
 });

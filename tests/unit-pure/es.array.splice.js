@@ -3,7 +3,9 @@ import { createSpeciesShrinkingArray } from '../helpers/helpers.js';
 
 import Symbol from 'core-js-pure/es/symbol';
 import splice from 'core-js-pure/es/array/splice';
+import create from 'core-js-pure/es/object/create';
 import defineProperty from 'core-js-pure/es/object/define-property';
+import setPrototypeOf from 'core-js-pure/es/object/set-prototype-of';
 
 QUnit.test('Array#splice', assert => {
   assert.isFunction(splice);
@@ -74,18 +76,33 @@ QUnit.test('Array#splice, maximum safe length', assert => {
 });
 
 QUnit.test('Array#splice, zero-length species', assert => {
-  function check(array, args) {
+  function check(array, args, onPrototype) {
     let calls = 0;
     function Species(length) {
       calls++;
       assert.same(length, 0, 'species receives positive zero');
       return {};
     }
-    array.constructor = { [Symbol.species]: Species };
+    const constructor = { [Symbol.species]: Species };
+    if (onPrototype) {
+      const prototype = create(Array.prototype);
+      prototype.constructor = constructor;
+      setPrototypeOf(array, prototype);
+    } else {
+      array.constructor = constructor;
+    }
     assert.same(splice(array, ...args).length, 0, 'the result gets positive zero length');
     assert.same(calls, 1, 'species is called once');
   }
   for (const args of [[], [0], [-0], [0, 0], [0, -0], [0, -0.5], [0, '-0'], [0, -1]]) check([], args);
   // V8 7.1 - 8.1 keep -0 only while elements follow the start
   for (const args of [[0, -0], [1, -0], [0, -0.5], [0, '-0'], [0, -0, 3], [0, -0, 3, 4]]) check([1, 2], args);
+  if (PROTO) {
+    check([1, 2], [0, -0], true);
+    check([1, 2], [0, '-0'], true);
+  }
+  assert.same(splice([1, 2], 0, -0).length, 0, 'plain array `-0` count gives positive zero length');
+  assert.same(splice([1, 2], 0, '-0').length, 0, 'plain array `"-0"` count gives positive zero length');
+  assert.deepEqual(splice([1, 2, 3], 1, '1'), [2], 'plain array string count');
+  assert.same(splice({ length: 2, 0: 1, 1: 2 }, 0, '-0').length, 0, 'array-like `"-0"` count gives positive zero length');
 });
