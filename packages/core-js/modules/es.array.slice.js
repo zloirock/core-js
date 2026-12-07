@@ -39,7 +39,7 @@ var SKIPS_EMPTY_LENGTH = HAS_SPECIES_SUPPORT && !arrayMethodSetsPositiveLength([
 // ChakraCore copies only up to the current length, so when the bounds conversion or the species lookup shrinks an array
 // with indices on its own prototype, the inherited elements of the dropped range are lost
 // https://github.com/chakra-core/ChakraCore/blob/a75335bb5ab3905236902b2aede192ab64eed9df/lib/Runtime/Library/JavascriptArray.cpp#L11318
-var LOSES_INHERITED_ELEMENTS = HAS_SPECIES_SUPPORT && fails(function () {
+var LOSES_INHERITED_ELEMENTS = HAS_SPECIES_SUPPORT && !!setPrototypeOf && fails(function () {
   var array = setPrototypeOf([0, 0], setPrototypeOf({ 1: 1 }, ArrayPrototype));
   var start = { valueOf: function () {
     array.length = 1;
