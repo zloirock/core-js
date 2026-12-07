@@ -1,5 +1,3 @@
-import { MinifyOptions } from '@core-js/builder/config.js';
-import { transform as swcTransform } from '@swc/core';
 import { buildCell } from './bundle.mjs';
 import { groupByLibraryAndMethod } from './cells.mjs';
 import { checkResultProblem, errorReason } from './diagnostics.mjs';
@@ -13,12 +11,9 @@ import * as snapshots from './snapshots.mjs';
 import { strippedFails, strippedLeg } from './stripped-realm.mjs';
 import { FIXTURE_SHARD, emitShardSummary, runShards, shardSlice } from '../babel-plugin/fixture-shards.mjs';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
-import { gzip } from 'node:zlib';
 
 const { mkdir } = fs;
 const { cyan, green, red, yellow } = chalk;
-const gzipAsync = promisify(gzip);
 
 const IS_SHARD = Boolean(FIXTURE_SHARD);
 
@@ -74,8 +69,7 @@ async function runCell(cell) {
     const stripped = cell.method === 'usage-pure' ? await strippedLeg(code, cell.label, expected) : null;
     const strippedFailed = strippedFails(stripped, cell.phase);
 
-    const rawKb = kb(Buffer.byteLength(code));
-    const wire = await wireSize(code, cell.label);
+    const rawKb = +(Buffer.byteLength(code) / 1024).toFixed(1);
     await writeCell(cell, code, checks, expected);
 
     // a baseline that is not green reddens its cell, so it may not be prefixed `ok`
@@ -89,8 +83,7 @@ async function runCell(cell) {
       + `${ cyan(injected.length) } injections${ delta ? ` (delta vs reference ${ cyan(delta.length) })` : '' }`
       + `${ snapshotNote }`
       + `${ stripped?.ok ? `, stripped realm ${ cyan(`${ stripped.count }/${ stripped.count }`) }` : '' } `
-      + `(${ cyan(rawKb) }kb raw${ wire.gzKb === null ? '' : ` -> ${ cyan(wire.minKb) }kb min -> ${ cyan(wire.gzKb) }kb gzip` }`
-      + `, built in ${ cyan(buildMs.toFixed(0)) }ms)`));
+      + `(${ cyan(rawKb) }kb, built in ${ cyan(buildMs.toFixed(0)) }ms)`));
     for (const check of failingChecks) echo(red(`    FAIL ${ check.failure }`));
     if (stripped && !stripped.ok) {
       const what = `stripped realm: ${ stripped.reason }`;
@@ -101,8 +94,6 @@ async function runCell(cell) {
       ...cellIdentity(cell),
       ...verdict,
       rawKb,
-      minKb: wire.minKb,
-      gzKb: wire.gzKb,
       buildMs: +buildMs.toFixed(0),
       injections: injected.length,
       deltaFromReference: delta ? delta.length : null,
@@ -133,21 +124,6 @@ async function getSnapshotState(cell, injected, delta, origins) {
 
 function cellIdentity(cell) {
   return { lib: cell.lib.name, provider: cell.provider, method: cell.method, phase: cell.phase, label: cell.label };
-}
-
-function kb(bytes) {
-  return +(bytes / 1024).toFixed(1);
-}
-
-// Minified by the settings `@core-js/builder` publishes
-async function wireSize(code, label) {
-  try {
-    const minified = Buffer.from((await swcTransform(code, MinifyOptions)).code);
-    return { minKb: kb(minified.length), gzKb: kb((await gzipAsync(minified)).length) };
-  } catch (error) {
-    echo(yellow(`    could not measure the wire size of ${ cyan(label) } - ${ errorReason(error) }`));
-    return { minKb: null, gzKb: null };
-  }
 }
 
 // Rows and counters come back together: `failed` adds up, `rows` and `redSnapshots` are lists each
