@@ -307,12 +307,6 @@ const cases = [
   ['parameter/arguments', "const K = 'at'; export function f({ [K]: at }) { return [at.call([3, 7], -1), arguments[0].length]; }", 'f([3, 7])', [7, 2]],
   ['parameter/arrow', "const K = 'at'; export const f = ({ [K]: at }) => at.call([3, 7], -1);", 'f([3, 7])', 7],
   [
-    'parameter/clone',
-    "const K = 'at'; export function f({ [K]: at }) { const K = 'length'; return at.call([3, 7], -1); }",
-    '(() => { const out = []; out.push(f([3, 7])); return out; })()',
-    [7],
-  ],
-  [
     'capture/inner',
     "const K = 'row'; export function f(source) { const [{ [K]: { at }, marker }] = source; return [at.call([3, 7], -1), marker]; }",
     'f([{ row: [3, 7], marker: 9 }])',

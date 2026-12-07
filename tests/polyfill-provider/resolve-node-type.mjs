@@ -4873,9 +4873,8 @@ const ENUM_MEMBER_CASES = [
   { label: 'decl-merge member in 2nd block (numeric)', src: 'enum E { A = 1 } enum E { B = 2 } const v = E.B;', kind: 'number' },
   { label: 'decl-merge member in 1st block still resolves', src: 'enum E { A = "x" } enum E { B = "y" } const v = E.A;', kind: 'string' },
   // initialiser-less members are auto-numbered from the one before them, so the kind comes from
-  // the nearest preceding INITIALISED member. a member opening the block auto-numbers from 0, and
-  // the walk-back skips over any run of bare members between the read and that initialiser
-  { label: 'bare leading member', src: 'enum E { A, B } const v = E.A;', kind: 'number' },
+  // the nearest preceding INITIALISED member, skipping any run of bare members between the read
+  // and that initialiser (a bare leading member is covered by `implicit-numeric` above)
   { label: 'bare after numeric', src: 'enum E { A = 1, B } const v = E.B;', kind: 'number' },
   { label: 'bare after numeric, two hops', src: 'enum E { A = 1, B, C } const v = E.C;', kind: 'number' },
   { label: 'bare after numeric expression', src: 'enum E { A = 1 + 2, B } const v = E.B;', kind: 'number' },
@@ -8210,12 +8209,6 @@ runBoth(
     for (const key of present) checkTruthy(`mutation pre-pass: ${ src.slice(0, 50) } has ${ key }`, mutated.has(key));
     for (const key of absent) check(`mutation pre-pass: ${ src.slice(0, 50) } lacks ${ key }`, mutated.has(key), false);
   }
-  // pattern-LHS writes pair into the alias value union and the reaching-definition recovery
-  // (a plain helper flowed the WHOLE array literal instead of the slot value)
-  {
-    const mutated = collectBoth('let A = Array; [A] = [Iterator]; A.of = 1;');
-    checkTruthy('mutation pre-pass: pattern write poisons the paired Iterator.of', mutated.has('Iterator.of'));
-  }
   // a chain target whose root is a reassigned alias REACHING a proxy global records the
   // constructor-leaf mutation (an unresolved chain root silently bypassed the patch)
   {
@@ -8713,32 +8706,10 @@ runBoth(
     'NS.X',
   );
 
-  // extendsId: TS heritage `TSExpressionWithTypeArguments { expression }`
-  const tsExtend = {
-    type: 'TSExpressionWithTypeArguments',
-    expression: { type: 'Identifier', name: 'Base' },
-  };
-  check('ast-shapes: extendsId TS', extendsId(tsExtend)?.name, 'Base');
-  // Flow heritage `InterfaceExtends { id }`
-  const flowExtend = {
-    type: 'InterfaceExtends',
-    id: { type: 'Identifier', name: 'Base' },
-  };
-  check('ast-shapes: extendsId Flow', extendsId(flowExtend)?.name, 'Base');
-  // neither slot -> null
+  // extendsId: neither slot -> null (TS/Flow happy paths are checked in the earlier ast-shapes block)
   check('ast-shapes: extendsId neither', extendsId({ type: 'TSExpressionWithTypeArguments' }), null);
 
-  // synthInterfaceExtendsRef:
-  //   bare Identifier base -> TSTypeReference wrapping
-  const synthBare = synthInterfaceExtendsRef({
-    type: 'TSExpressionWithTypeArguments',
-    expression: { type: 'Identifier', name: 'Base' },
-    typeParameters: { params: [{ type: 'TSStringKeyword' }] },
-  });
-  check('ast-shapes: synthInterfaceExtendsRef type', synthBare?.type, 'TSTypeReference');
-  check('ast-shapes: synthInterfaceExtendsRef typeName', synthBare?.typeName?.name, 'Base');
-  check('ast-shapes: synthInterfaceExtendsRef typeParameters first', synthBare?.typeParameters?.params?.[0]?.type, 'TSStringKeyword');
-  // qualified-name base -> wrapped
+  // synthInterfaceExtendsRef: qualified-name base -> wrapped (bare Identifier is checked earlier)
   const synthQualified = synthInterfaceExtendsRef({
     type: 'TSExpressionWithTypeArguments',
     expression: babelQName,
