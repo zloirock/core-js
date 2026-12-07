@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import babelPlugin from '../../packages/core-js-babel-plugin/index.js';
 import createPlugin from '../../packages/core-js-unplugin/internals/plugin.js';
-import { createChecker } from '../polyfill-provider/harness.mjs';
+import { createChecker, repeatsDefaultPass } from '../polyfill-provider/harness.mjs';
 
 const requireBabel = process.env.BABEL_REQUIRE_FROM
   ? createRequire(pathToFileURL(`${ path.resolve(process.env.BABEL_REQUIRE_FROM) }/`).href)
@@ -42,8 +42,9 @@ for (const [label, entry, expected] of [
       configFile: false,
       babelrc: false,
     }).code;
-    const unplugin = createPlugin(options).transform(input, '/entry.cjs')?.code ?? input;
-    for (const [host, code] of [['babel', babel], ['unplugin', unplugin]]) {
+    const outputs = [['babel', babel]];
+    if (!repeatsDefaultPass('unplugin')) outputs.push(['unplugin', createPlugin(options).transform(input, '/entry.cjs')?.code ?? input]);
+    for (const [host, code] of outputs) {
       const row = `${ method }/${ Object.keys(targets)[0] }/${ host }/${ label }`;
       const loads = [];
       const log = runInNewContext(code, { require(id) { loads.push(id); }, log: [] });

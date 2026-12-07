@@ -27,9 +27,7 @@ import './kept-store-seals.mjs';
 import './iife-synth-receivers.mjs';
 import './binding-read-runtime.mjs';
 import './class-static-runtime.mjs';
-import './realm-memo-test.mjs';
 import './unit-os.mjs';
-import './fixture-options-test.mjs';
 import './fixture-output-normalization.mjs';
 import './estree-to-babel.mjs';
 import './spanless-co-transform.mjs';
@@ -88,7 +86,6 @@ import './late-cjs-diagnostic.mjs';
 import './entry-directive-promotion.mjs';
 import './entry-getter-prefix.mjs';
 import './injection-spelling-domain.mjs';
-import './proxy-global-invariant.mjs';
 import './static-flow-runtime.mjs';
 import './deferred-receiver-runtime.mjs';
 import './prior-output-ownership-runtime.mjs';
@@ -96,5 +93,12 @@ import './sibling-claims.mjs';
 import './realm-probe-runtime.mjs';
 import './destructure-default-claims-runtime.mjs';
 import './standalone-imports.mjs';
+
+// suites independent of BABEL_REQUIRE_FROM; the default pass already covers them
+if (!process.env.BABEL_REQUIRE_FROM) {
+  await import('./realm-memo-test.mjs');
+  await import('./fixture-options-test.mjs');
+  await import('./proxy-global-invariant.mjs');
+}
 
 if (realmMemo) echo(`realm memo: ${ realmMemo.reused } reused, ${ realmMemo.evaluated } evaluated, ${ realmMemo.live } always live`);

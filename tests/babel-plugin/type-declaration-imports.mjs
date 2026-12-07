@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import babelPlugin from '../../packages/core-js-babel-plugin/index.js';
 import unplugin from '../../packages/core-js-unplugin/internals/plugin.js';
 import { importSet } from '../transpiler-differential/import-sources.mjs';
-import { createChecker } from '../polyfill-provider/harness.mjs';
+import { createChecker, repeatsDefaultPass } from '../polyfill-provider/harness.mjs';
 
 const { check, finish } = createChecker('type-declaration-imports');
 const requireBabel = createRequire(process.env.BABEL_REQUIRE_FROM ? resolve(process.env.BABEL_REQUIRE_FROM, 'package.json') : import.meta.url);
@@ -20,7 +20,9 @@ async function checkImports(label, source, required, absent) {
     parserOpts: { plugins: ['typescript'] },
     plugins: [[babelPlugin, options]],
   })).code;
-  for (const [host, output] of [['babel', babel], ['unplugin', transform(source, 'input.ts')?.code ?? source]]) {
+  const outputs = [['babel', babel]];
+  if (!repeatsDefaultPass('unplugin')) outputs.push(['unplugin', transform(source, 'input.ts')?.code ?? source]);
+  for (const [host, output] of outputs) {
     const imports = importSet(output);
     for (const item of required) check(`${ label }/${ host }/requires ${ item }`, imports.has(`core-js/modules/${ item }`), true);
     for (const item of absent) check(`${ label }/${ host }/excludes ${ item }`, imports.has(`core-js/modules/${ item }`), false);
