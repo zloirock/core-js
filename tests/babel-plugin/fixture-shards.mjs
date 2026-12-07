@@ -1,7 +1,7 @@
 // process-level sharding for the transpiler-fixture runners (babel-plugin / unplugin),
 // mirroring the transpiler-differential parent/shard protocol: the parent re-forks its own
 // zx script N times with `FIXTURE_SHARD=k/N`, each child runs a deterministic slice and
-// reports its counters through a stdout marker; failure / rewrite lines stream through the
+// reports its counters and lists through a stdout marker; failure / rewrite lines stream through the
 // buffered child output. children run through the zx CLI so the runner scripts keep their
 // zx globals without a zxi round-trip (deps are already installed by the parent's zxi)
 import { fork } from 'node:child_process';
@@ -15,7 +15,7 @@ const MARKER = /(?:^|\n)@@FIXTURE-SHARD@@(?<json>[^\n\r]*)@@\r?\n?$/u;
 export const { FIXTURE_SHARD } = process.env;
 
 // The coordinator partitions one sorted, validated list. A standalone shard can reconstruct its slice.
-function shardSlice(list, spec = FIXTURE_SHARD) {
+export function shardSlice(list, spec = FIXTURE_SHARD) {
   const found = /^(?<index>\d+)\/(?<total>\d+)$/u.exec(spec);
   if (!found) throw new Error(`invalid fixture shard ${ spec }`);
   const index = Number(found.groups.index);
@@ -30,7 +30,7 @@ export async function runnerFixtures(directory) {
   return FIXTURE_SHARD ? shardSlice(fixtures) : fixtures;
 }
 
-// the child's final line: counters for the parent, machine-parseable and colorless
+// the child's final line: counters and lists for the parent, machine-parseable and colorless
 export function emitShardSummary(counts) {
   process.stdout.write(`@@FIXTURE-SHARD@@${ JSON.stringify(counts) }@@\n`);
 }
@@ -117,7 +117,7 @@ export function defaultShardCount(fixtureCount) {
   return Math.max(1, Math.min(wanted, Math.ceil(fixtureCount / 200)));
 }
 
-// fork one child per shard through the zx CLI, aggregate counters, replay each child's
+// fork one child per shard through the zx CLI, aggregate counters and lists, replay each child's
 // buffered output (only failures and real rewrites are printed by the runners). a child
 // that dies without reporting fails the run loudly instead of vanishing from the totals.
 // runner parameters travel via `extraEnv`, not CLI args - the zx CLI keeps the script name
@@ -151,8 +151,9 @@ export async function runShards({ script, shards, fixtures, extraEnv = {} }) {
       if (inputError) return reject(inputError);
       try {
         const counts = JSON.parse(found.groups.json);
-        if (!counts || !Object.hasOwn(counts, 'passed') || Object.values(counts).some(value => !Number.isSafeInteger(value) || value < 0)) {
-          throw new Error('expected non-negative integer counters including passed');
+        if (!counts || !Object.hasOwn(counts, 'passed')
+          || Object.values(counts).some(value => !Array.isArray(value) && (!Number.isSafeInteger(value) || value < 0))) {
+          throw new Error('expected non-negative integer counters including passed, and lists');
         }
         resolve({ counts, output });
       } catch (error) {
@@ -163,7 +164,10 @@ export async function runShards({ script, shards, fixtures, extraEnv = {} }) {
   const results = await Promise.all(runs);
   const totals = Object.create(null);
   for (const { counts, output } of results) {
-    for (const [key, value] of Object.entries(counts)) totals[key] = (totals[key] ?? 0) + value;
+    // counters add up, lists concatenate in shard order
+    for (const [key, value] of Object.entries(counts)) {
+      totals[key] = Array.isArray(value) ? (totals[key] ?? []).concat(value) : (totals[key] ?? 0) + value;
+    }
     const trimmed = output.trim();
     if (trimmed) echo(trimmed);
   }

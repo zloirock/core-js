@@ -221,6 +221,15 @@ You can run parts of the test case separately:
   ```sh
   npm run test-transpiler-perf
   ```
+- Real-library end-to-end suite — real third-party libraries (`tests/e2e-libs/libraries.mjs`, with selected packages built from TypeScript sources) bundled with Rollup, down-compiled to ES5 with Babel, polyfilled through `@core-js/babel-plugin` (reference snapshots) and `@core-js/unplugin` (phase delta snapshots), and run in Node and browsers (Chromium, Firefox, WebKit, plus real IE11 on CI or where installed). Heavy, so it is outside `npm test` and runs in its own CI job:
+  ```sh
+  npm run test-e2e-libs                # full chain: check-exercise -> runtime -> karma
+  npm run test-e2e-libs-check-exercise # suite self-tests + every exercise raw (no bundler, no polyfills)
+  npm run test-e2e-libs-runtime        # build every matrix cell: gates, snapshot, Node realms, ES5 UMD + HTML page
+                                       # (OVERWRITE=1 rewrites baselines and exits nonzero; rerun without it to verify)
+  npm run test-e2e-libs-karma-run      # run the generated pages in browsers; needs `runtime` to have written them
+  ```
+  The three inner runners each take a library name to narrow on (and `test-e2e-libs-check-exercise` also accepts an exercise path), as in `npm run test-e2e-libs-runtime three`.
 - [`publint`](https://publint.dev/) checks of the packages:
   ```sh
   npx run-s prepare bundle-package test-publint

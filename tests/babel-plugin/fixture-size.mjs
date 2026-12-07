@@ -113,6 +113,10 @@ try {
     if (failure) await rejects(result, failure);
     else deepEqual(await result, { passed: 1 });
   }
+  // lists ride along with the counters and concatenate in shard order, whatever their text holds
+  await fs.writeFile(script, `const [index] = process.env.FIXTURE_SHARD.split('/');
+    console.log('@@FIXTURE-SHARD@@' + JSON.stringify({ passed: 1, rows: [{ index, text: 'a\u2028b @@ c' }] }) + '@@');`);
+  deepEqual(await runShards({ script, shards: 2 }), { passed: 2, rows: [{ index: '0', text: 'a\u2028b @@ c' }, { index: '1', text: 'a\u2028b @@ c' }] });
 } finally {
   if (previousOverwrite === undefined) delete process.env.OVERWRITE;
   else process.env.OVERWRITE = previousOverwrite;

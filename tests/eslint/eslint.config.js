@@ -2538,6 +2538,11 @@ const transpilerPerfPackageJSON = {
   'depend/ban-dependencies': [ERROR, { allowed: ['globalthis'] }],
 };
 
+const e2eLibsCorpus = {
+  // allow a library the e2e-libs corpus exercises: it is chosen for the code it ships, not as a dependency
+  'depend/ban-dependencies': [ERROR, { allowed: ['lodash-es'] }],
+};
+
 const nodeDependencies = {
   // enforce the versions of the engines of the dependencies to be compatible
   'node-dependencies/compat-engines': [ERROR, { devDependencies: true }],
@@ -2654,6 +2659,7 @@ export default [
       'tests/**/bundles/**',
       'tests/compat/compat-data.js',
       'tests/@(unit-@(global|pure)|e2e-usage-pure)/index.js',
+      'tests/e2e-libs/artifacts/**',
       'tests/transpiler-differential/tmp/**',
       'tests/type-definitions/tmp/**',
       'website/dist/**',
@@ -2730,6 +2736,7 @@ export default [
     files: [
       `packages/core-js?(-pure)/**/${ jsFile }`,
       'tests/compat/*.js',
+      'tests/e2e-libs/harness/*.js',
       'tests/unit-browser/*.js',
     ],
     ignores: ['**/*.md/**'],
@@ -2743,6 +2750,7 @@ export default [
       `packages/core-js?(-pure)/**/${ jsFile }`,
       `tests/@(helpers|unit-pure|wpt-url-resources)/**/${ jsFile }`,
       'tests/compat/*-runner.js',
+      'tests/e2e-libs/harness/*.js',
       'tests/unit-browser/*.js',
     ],
     rules: forbidModernBuiltIns,
@@ -2839,6 +2847,7 @@ export default [
       'tests/@(compat|unit-bun|unit-deno)/*.js',
       'tests/compat/deno-runner.mjs',
       'tests/@(helpers|unit-@(browser|global|pure)|e2e-usage-pure|wpt-url-resources)/**',
+      'tests/e2e-libs/harness/*.js',
       // inputs of the bundlers under test
       'tests/transpiler-integration/@(input-*|lazy-chunk).js',
       'tests/transpiler-integration/*/src/**',
@@ -2886,6 +2895,17 @@ export default [
       'no-console': OFF,
       // import used for tasks
       'import/first': OFF,
+    },
+  },
+  {
+    files: [
+      'tests/e2e-libs/harness/*.js',
+    ],
+    languageOptions: {
+      globals: {
+        E2E: READONLY,
+        QUnit: READONLY,
+      },
     },
   },
   {
@@ -2953,6 +2973,10 @@ export default [
   {
     files: ['tests/transpiler-perf/package.json'],
     rules: transpilerPerfPackageJSON,
+  },
+  {
+    files: ['tests/e2e-libs/package.json', 'tests/e2e-libs/exercises/*.mjs'],
+    rules: e2eLibsCorpus,
   },
   {
     files: ['**/*.md'],

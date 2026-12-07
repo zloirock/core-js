@@ -1,13 +1,13 @@
 // Asset discovery and external loading belong to the real host's dependency graph.
 import { strict as assert } from 'node:assert';
 import { createRequire } from 'node:module';
-import { mkdtemp, mkdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { join, resolve as resolvePath } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import unplugin from '../../packages/core-js-unplugin/index.js';
 import babelPlugin from '../../packages/core-js-babel-plugin/index.js';
+import { withTmpDir } from './runtime.mjs';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
 
 const root = resolvePath(import.meta.dirname, '../..');
@@ -39,9 +39,9 @@ async function compileWebpack(compiler) {
 }
 
 export async function assetExternals(run) {
-  const dir = await realpath(await mkdtemp(join(tmpdir(), 'core-js-asset-externals-')));
-  await symlink(join(root, 'node_modules'), join(dir, 'node_modules'), 'dir');
-  try {
+  await withTmpDir(async temp => {
+    const dir = await realpath(temp);
+    await symlink(join(root, 'node_modules'), join(dir, 'node_modules'), 'dir');
     const esbuild = await import('esbuild');
     const rolldown = await import('rolldown');
     const vite = await import('vite');
@@ -378,7 +378,5 @@ export async function assetExternals(run) {
         assert.ok(text.every(contents => !contents.includes(pathToFileURL(input).href)), 'no build-machine URL leaks into the bundle');
       });
     }
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
+  }, 'core-js-asset-externals-');
 }
