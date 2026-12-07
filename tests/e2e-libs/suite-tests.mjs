@@ -1,5 +1,6 @@
 import { deepEqual, strictEqual, throws } from 'node:assert/strict';
 import { basename, join, parse } from 'node:path';
+import definitions from '@core-js/compat/built-in-definitions' with { type: 'json' };
 import { assertES5 } from '../../scripts/assert-es5.mjs';
 import { unknownExpectedFailures } from '../karma/e2e-libs-diagnostics.mjs';
 import { strictWarn } from '../transpiler-integration/warning-policy.mjs';
@@ -8,7 +9,7 @@ import { libraries } from './libraries.mjs';
 import { reconcileRows, runtimeVerdict } from './manifest.mjs';
 import { HERE, NODE_MODULES, ROOT, isCoreJsModule, isExerciseChecker } from './paths.mjs';
 import { assertWorkspacePayload } from './payload.mjs';
-import { assertCleanSandbox } from './stripped-realm.mjs';
+import { createSandbox } from './stripped-realm.mjs';
 import { tsSources } from './ts-sources.mjs';
 
 throws(() => assertES5('() => 1', 'fixture'), /fixture: not ES5/u);
@@ -59,4 +60,6 @@ strictEqual(forwarded, sibling);
 throws(() => strictWarn({ code: 'IMPORT_IS_UNDEFINED', message: 'absent export' }), /IMPORT_IS_UNDEFINED: absent export/u);
 throws(() => strictWarn({ ...sibling, plugin: 'core-js-unplugin:post' }), /sibling warning/u);
 
-throws(() => assertCleanSandbox({ console, queueMicrotask }), /the stripped sandbox must not copy ponyfilled host globals/u);
+// the stripped sandbox must not copy ponyfilled host globals (e.g. queueMicrotask)
+deepEqual(Object.getOwnPropertyNames(createSandbox()).filter(key => Object.hasOwn(definitions.globals, key)), []);
+strictEqual(Object.hasOwn(definitions.globals, 'queueMicrotask'), true);
