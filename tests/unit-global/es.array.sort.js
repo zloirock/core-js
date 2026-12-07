@@ -135,3 +135,42 @@ QUnit.test('Array#sort', assert => {
 
   checkArraySortSingleElement(assert, (target, ...args) => sort.apply(target, args));
 });
+
+// Safari 5.1 DFG JIT could miscompile post-incremented merge indices after OSR exit on a cold branch.
+QUnit.test('Array#sort, cold merge branches after warmup', assert => {
+  const warm = [];
+  for (let i = 0; i < 128; i++) warm.push({ v: 127 - i });
+  const byValue = (a, b) => a.v - b.v;
+  for (let round = 0; round < 5; round++) warm.slice().sort(byValue);
+
+  const values = [];
+  const order = [];
+  const expected = [];
+  for (let i = 0; i < 128; i++) {
+    const value = i * 67 % 128;
+    values.push(value);
+    order.push(i);
+    expected[value] = i;
+  }
+  order.sort((a, b) => values[a] - values[b] || a - b);
+  assert.arrayEqual(order, expected, 'permutation after descending object warmup');
+
+  assert.arrayEqual([1, 2, 3, 4, 10, 20, 30, 40].sort((a, b) => a - b), [1, 2, 3, 4, 10, 20, 30, 40], 'sorted halves');
+  assert.arrayEqual([10, 20, 30, 40, 1, 2, 3, 4].sort((a, b) => a - b), [1, 2, 3, 4, 10, 20, 30, 40], 'reversed halves');
+
+  const duplicates = [
+    { k: 2, i: 0 },
+    { k: 1, i: 1 },
+    { k: 2, i: 2 },
+    { k: 1, i: 3 },
+    { k: 2, i: 4 },
+    { k: 1, i: 5 },
+    { k: 2, i: 6 },
+    { k: 1, i: 7 },
+    { k: 0, i: 8 },
+  ];
+  duplicates.sort((a, b) => a.k - b.k);
+  const ids = [];
+  for (let i = 0; i < duplicates.length; i++) ids.push(duplicates[i].i);
+  assert.arrayEqual(ids, [8, 1, 3, 5, 7, 0, 2, 4, 6], 'odd-length stability');
+});

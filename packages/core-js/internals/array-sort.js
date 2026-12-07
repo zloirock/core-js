@@ -29,10 +29,15 @@ var sort = function (array, comparefn) {
     var lindex = 0;
     var rindex = 0;
 
+    // keep increments out of subscripting to avoid a Safari 5.1 DFG JIT bug
     while (lindex < llength || rindex < rlength) {
-      array[lindex + rindex] = (lindex < llength && rindex < rlength)
-        ? comparefn(left[lindex], right[rindex]) <= 0 ? left[lindex++] : right[rindex++]
-        : lindex < llength ? left[lindex++] : right[rindex++];
+      if (lindex < llength && (rindex === rlength || comparefn(left[lindex], right[rindex]) <= 0)) {
+        array[lindex + rindex] = left[lindex];
+        lindex++;
+      } else {
+        array[lindex + rindex] = right[rindex];
+        rindex++;
+      }
     }
   }
 
