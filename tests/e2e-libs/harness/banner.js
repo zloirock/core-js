@@ -4,10 +4,10 @@
 (function () {
   var CELL = window.E2E_CELL;
   var EXPECTED = CELL.expected;
-  var BANNER = CELL.page.banner;
-  var TABLE = CELL.page.table;
-  var PASS = CELL.page.pass;
-  var FAIL = CELL.page.fail;
+  var BANNER = 'banner';
+  var TABLE = 'tbl';
+  var PASS = 'green';
+  var FAIL = 'red';
   var settled = false;
 
   // the element is not assumed to exist: on a page whose markup has moved, an error path that read
