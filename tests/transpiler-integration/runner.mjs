@@ -4,7 +4,7 @@ import { censusWalkTruncations } from '@core-js/polyfill-provider/detect-usage/m
 import { pathToFileURL } from 'node:url';
 import { KNOWN_BUNDLERS, isChunkLoaderBundler } from '../../packages/core-js-unplugin/internals/plugin-helpers.js';
 import './runtime-tests.mjs';
-import { makeBundlers } from './bundlers.mjs';
+import { bundlers } from './bundlers.mjs';
 import { METHODS as methods, phasesFor, pluginOpts as matrixPluginOpts } from './matrix.mjs';
 import { withTmpDir, verifyInNode, verifyPhases, verifyDynamic, verifySplitDynamic } from './runtime.mjs';
 import { viteHandoff } from './vite-handoff.mjs';
@@ -123,12 +123,6 @@ const globalSibling = createUnplugin(() => ({
     };
   },
 }));
-
-// The plugin's name off a live instance, without the `:post` suffix: a literal copy would stop
-// matching the plugin's warnings after a rename, with every leg still green.
-const [UNPLUGIN_NAME] = [unplugin.rollup(pluginOpts('usage-global', 'post'))].flat()[0].name.split(':', 1);
-
-const bundlers = makeBundlers(UNPLUGIN_NAME);
 
 // The bundler axis is kept by hand here and in the plugin, so the lists are compared: an adapter
 // without a leg entry is a green grid with no cells on that leg. Against the named exports, which

@@ -4,7 +4,7 @@ import nodeResolve from '@rollup/plugin-node-resolve';
 import unplugin from '@core-js/unplugin';
 import { rollup } from 'rollup';
 import { assertES5 } from '../../scripts/assert-es5.mjs';
-import { closeRollupBundle, makeStrictWarn } from '../transpiler-integration/warning-policy.mjs';
+import { closeRollupBundle, strictWarn } from '../transpiler-integration/warning-policy.mjs';
 import { makeBabelPlugin } from './babel.mjs';
 import { pluginOpts } from './cells.mjs';
 import { HERE, isExerciseChecker, toPosix } from './paths.mjs';
@@ -14,12 +14,6 @@ import { join, relative } from 'node:path';
 
 // UMD so the pre-flight and a `<script>` load it alike; no sourcemap, since nothing here reads one
 const UMD_OUTPUT = { format: 'umd', name: 'E2E', esModule: false, sourcemap: false };
-
-// off a live instance: a literal is the copy whose drift is silent, and `strictWarn` would just stop
-// matching. `pre+post` returns two plugins, hence the flatten.
-const [probe] = [unplugin.rollup(pluginOpts({ method: 'usage-global', phase: 'post' }))].flat();
-const [UNPLUGIN_NAME] = probe.name.split(':', 1);
-const strictWarn = makeStrictWarn(UNPLUGIN_NAME);
 
 // the id must be a path UNDER THIS DIRECTORY: `nodeResolve` answers a bare `rxjs` relative to the
 // importer, and a `\0` id has no directory at all

@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { access } from 'node:fs/promises';
 import { deepEqual, rejects } from 'node:assert/strict';
-import { makeBundlers } from './bundlers.mjs';
+import { bundlers } from './bundlers.mjs';
 import { withTmpDir, verifyInNode, verifyPhases, verifyDynamic, verifySplitDynamic } from './runtime.mjs';
 
 // An earlier global bundle must never supply natives to a later cell, even when
@@ -81,8 +81,7 @@ const dynamicCjsPhases = `${ install }
 await verifyPhases(dynamicCjsPhases, 'dynamic cjs exports', '.cjs');
 checks++;
 
-const controlBundlers = makeBundlers('entry-global-control');
-const uncontrolledEntry = await controlBundlers.esbuild(fileURLToPath(new URL('./input-entry-global.js', import.meta.url)));
+const uncontrolledEntry = await bundlers.esbuild(fileURLToPath(new URL('./input-entry-global.js', import.meta.url)));
 await rejects(verifyInNode(uncontrolledEntry.code, 'entry without a provider', uncontrolledEntry.ext, 'entry-global'), { actual: 'ERR|AssertionError' });
 checks++;
 // The split verifier: the lazy body in a chunk of its own, run with and without the natives.
