@@ -3,7 +3,7 @@
 import { CLASS_NAMED_REFERENCE_BUG, DESCRIPTORS, GLOBAL, SAFARI_NAMED_REFERENCE_BUG } from '../helpers/constants.js';
 import { nativeSubclass } from '../helpers/helpers.js';
 
-const { defineProperty, getPrototypeOf, hasOwn } = Object;
+const { defineProperty, getOwnPropertyDescriptor, getPrototypeOf, hasOwn } = Object;
 
 if (DESCRIPTORS) {
   const canSetSourceGetter = (() => {
@@ -322,6 +322,46 @@ if (DESCRIPTORS) {
       assert.false(from.test('\n'));
       assert.true(from.test('ab'));
       assert.same(re.flags, `g${ flag }`, 'recompiling the argument leaves the copy intact');
+    }
+
+    const stickyDescriptor = getOwnPropertyDescriptor(RegExp.prototype, 'sticky');
+    const flagsDescriptor = getOwnPropertyDescriptor(RegExp.prototype, 'flags');
+    if (stickyDescriptor?.configurable && flagsDescriptor?.configurable) {
+      let flagReads = 0;
+      const source = RegExp('a.', 'siy');
+      source.lastIndex = 2;
+      const fromString = /x/;
+      const fromRegExp = /x/;
+      const selfCopy = RegExp('a.', 'siy');
+      try {
+        defineProperty(RegExp.prototype, 'sticky', { configurable: true, get: () => { flagReads++; } });
+        defineProperty(RegExp.prototype, 'flags', {
+          configurable: true,
+          get() {
+            flagReads++;
+            return '';
+          },
+        });
+        compile.call(fromString, 'a.', 'siy');
+        compile.call(fromRegExp, source);
+        compile.call(selfCopy, selfCopy);
+      } finally {
+        defineProperty(RegExp.prototype, 'sticky', stickyDescriptor);
+        defineProperty(RegExp.prototype, 'flags', flagsDescriptor);
+      }
+      assert.same(flagReads, 0, 'compile does not read public sticky or flags getters');
+      assert.same(source.lastIndex, 2, 'compile preserves source lastIndex');
+      assert.same(fromString.exec('ba\n'), null, 'compile from string preserves sticky with a silent getter');
+      assert.same(fromRegExp.exec('ba\n'), null, 'compile from RegExp preserves sticky with a silent getter');
+      assert.same(selfCopy.exec('ba\n'), null, 'self compile preserves sticky with a silent getter');
+      compile.call(source, 'z');
+      fromString.lastIndex = fromRegExp.lastIndex = selfCopy.lastIndex = 1;
+      assert.same(fromString.exec('bA\n')?.[0], 'A\n', 'compile from string preserves dotAll and ignoreCase');
+      assert.same(fromString.lastIndex, 3, 'compile from string advances lastIndex');
+      assert.same(fromRegExp.exec('bA\n')?.[0], 'A\n', 'compile from RegExp stays intact after source recompilation');
+      assert.same(fromRegExp.lastIndex, 3, 'compile from RegExp advances lastIndex');
+      assert.same(selfCopy.exec('bA\n')?.[0], 'A\n', 'self compile preserves dotAll and ignoreCase');
+      assert.same(selfCopy.lastIndex, 3, 'self compile advances lastIndex');
     }
   });
 
