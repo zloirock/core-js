@@ -67,7 +67,7 @@ npm workspaces; the packages:
   Unscoped, it is the last step of `npm run lint`. What it reports is a typo to fix in place; only a genuine identifier belongs in `ignoreWords` in `tests/codespell/runner.mjs`
 - Verify a change with the runner for the area you touched; they are listed in `tests/AGENTS.md`. A runner builds its bundles, never the generated data, entries or types - rebuild those with `npm run prepare` and `npm run build-types`, or it passes against the previous build
 - Never edit generated files - the entry-point layers, the copies inside `packages/core-js-pure`, the `.json` built from `.mjs` sources, the bundles. `npm run prepare` is what produces them
-- Every code change requires a related test, and the whole suite must pass
+- Every behavior change in `packages/` requires a related test (new or existing); for scripts and test tooling, add or update tests as needed
 - A test that exposes a bug is never deleted or retargeted to make a run green - the fix belongs in the code; `tests/AGENTS.md` and the suites carry the rest
 - Code and test comments are in English, and in ASCII where possible
 - Before creating or editing an `AGENTS.md` or a file in an `agents/` directory, read `agents/writing-agents-md.md`. A new package or test / tool area brings its own `AGENTS.md` and a row in the map above or in `tests/AGENTS.md`
