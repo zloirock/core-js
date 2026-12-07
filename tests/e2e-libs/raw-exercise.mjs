@@ -9,9 +9,9 @@ import { checkResultProblem, checkRows, renderPair } from './diagnostics.mjs';
 
 const RUN_DEADLINE_MS = 60_000;
 
-export function rawChecks(target, { repeat = false, timeout = RUN_DEADLINE_MS } = {}) {
+export function rawChecks(target, { repeat = false } = {}) {
   const name = basename(target);
-  return runWithDeadline(import.meta.url, 'runRaw', [target, name, repeat], { ms: repeat ? 2 * timeout : timeout, what: `${ name } run()` });
+  return runWithDeadline(import.meta.url, 'runRaw', [target, name, repeat], { ms: repeat ? 2 * RUN_DEADLINE_MS : RUN_DEADLINE_MS, what: `${ name } run()` });
 }
 
 async function oneRun(run, name) {

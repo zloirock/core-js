@@ -47,9 +47,9 @@ for (const name of NAMES) {
   }
 }
 
-function assertExerciseRegistry(files, names = NAMES) {
-  const expected = new Set(names.map(name => `${ name }.mjs`));
-  if (expected.size !== names.length) throw new Error('duplicate names in the exercise registry');
+function assertExerciseRegistry(files) {
+  const expected = new Set(NAMES.map(name => `${ name }.mjs`));
+  if (expected.size !== NAMES.length) throw new Error('duplicate names in the exercise registry');
   const found = new Set(files.filter(file => file.endsWith('.mjs') && !EXERCISE_HELPERS.has(file)));
   const missing = [...expected.difference(found)];
   const unregistered = [...found.difference(expected)].sort();

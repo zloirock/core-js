@@ -37,10 +37,10 @@ function createSandbox(reject, guardCallback) {
 createSandbox();
 
 // held to the label SEQUENCE, not the count: a realm reproducing OTHER checks ran another exercise
-export async function strippedLeg(code, label, expected, timeout = RUN_DEADLINE_MS) {
+export async function strippedLeg(code, label, expected) {
   try {
     return await runWithDeadline(import.meta.url, 'runStripped', [code, label, expected], {
-      ms: timeout,
+      ms: RUN_DEADLINE_MS,
       what: `${ label } in the stripped realm`,
     });
   } catch (error) {
