@@ -379,12 +379,20 @@ export const data = {
   },
   'es.array.index-of': {
     chrome: '51',
-    firefox: '47',
-    hermes: '0.1',
-    ie: '9',
+    // IE and Edge < 15 use `ToUint32` instead of `ToLength`
+    edge: '15',
+    // Firefox < 50 uses `ToUint32` instead of `ToLength`
+    firefox: '50', // '47',
+    // Hermes < 0.9 converts `fromIndex` even if the array is empty
+    hermes: '0.9', // '0.1',
+    // ie: '9',
     ladybird: '2026.47.7',
-    rhino: '1.7.13',
-    safari: '7.1',
+    // Safari < 14 and Rhino convert `fromIndex` even if the array is empty;
+    // Safari < 14 and Rhino < 1.8 do not apply 53-bit `ToLength` to array-likes
+    // https://bugs.webkit.org/show_bug.cgi?id=211205
+    // https://bugs.webkit.org/show_bug.cgi?id=213715
+    // rhino: '1.7.13',
+    safari: '14.0', // '7.1',
   },
   'es.array.is-array': {
     chrome: '5',
@@ -418,12 +426,19 @@ export const data = {
   },
   'es.array.last-index-of': {
     chrome: '51',
-    firefox: '47',
-    hermes: '0.1',
-    ie: '9',
+    // IE and Edge < 13 use `ToUint32` instead of `ToLength`
+    edge: '13',
+    // Firefox < 50 uses `ToUint32` instead of `ToLength`
+    firefox: '50', // '47',
+    // Hermes < 0.9 converts `fromIndex` even if the array is empty
+    hermes: '0.9', // '0.1',
+    // ie: '9',
     ladybird: '2026.47.7',
-    rhino: '1.7.13',
-    safari: '7.1',
+    // Rhino converts `fromIndex` even if the array is empty;
+    // Safari < 14 and Rhino < 1.8 do not apply 53-bit `ToLength` to array-likes
+    // https://bugs.webkit.org/show_bug.cgi?id=211205
+    // rhino: '1.7.13',
+    safari: '14.0', // '7.1',
   },
   'es.array.map': {
     chrome: '51',
@@ -2758,19 +2773,24 @@ export const data = {
     chrome: '49',
     edge: '14',
     firefox: '43',
-    hermes: '0.1',
+    // Hermes skips converting `fromIndex` when `searchElement` is not a number or bigint
+    // hermes: '0.1',
     ladybird: '2026.47.7',
     rhino: '1.8.0',
     safari: '10.0',
   },
   'es.typed-array.index-of': {
-    chrome: '51',
+    // V8 5.4 - 5.8 skips converting `fromIndex` when `searchElement` is not a number
+    chrome: '59', // '51',
     edge: '13',
     firefox: '47',
-    hermes: '0.1',
+    // Hermes skips converting `fromIndex` when `searchElement` is not a number or bigint
+    // hermes: '0.1',
     ladybird: '2026.47.7',
     rhino: '1.8.0',
-    safari: '10.0',
+    // Safari < 14 converts `fromIndex` even if the typed array is empty and throws without arguments
+    // https://bugs.webkit.org/show_bug.cgi?id=213715
+    safari: '14.0', // '10.0',
   },
   'es.typed-array.iterator': {
     chrome: '51',
@@ -2790,13 +2810,19 @@ export const data = {
     safari: '10.0',
   },
   'es.typed-array.last-index-of': {
-    chrome: '51',
+    // V8 5.4 - 5.8 skips converting `fromIndex` when `searchElement` is not a number
+    chrome: '59', // '51',
     edge: '13',
-    firefox: '47',
-    hermes: '0.1',
+    // Firefox < 53 treats explicit `undefined` as an omitted `fromIndex`
+    // https://bugzilla.mozilla.org/show_bug.cgi?id=1317311
+    firefox: '53', // '47',
+    // Hermes skips converting `fromIndex` when `searchElement` is not a number or bigint
+    // hermes: '0.1',
     ladybird: '2026.47.7',
     rhino: '1.8.0',
-    safari: '10.0',
+    // Safari < 14 converts `fromIndex` even if the typed array is empty and throws without arguments
+    // https://bugs.webkit.org/show_bug.cgi?id=213715
+    safari: '14.0', // '10.0',
   },
   'es.typed-array.map': {
     chrome: '45',

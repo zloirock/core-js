@@ -58,5 +58,5 @@ QUnit.test('Array#toReversed', assert => {
     assert.throws(() => toReversed.call(undefined), TypeError);
   }
 
-  assert.true('toReversed' in Array.prototype[Symbol.unscopables], 'In Array#@@unscopables');
+  assert.true(Array.prototype[Symbol.unscopables].toReversed, 'In Array#@@unscopables');
 });

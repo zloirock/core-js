@@ -36,7 +36,7 @@ QUnit.test('Array#flatMap', assert => {
   assert.returns(() => flatMap.call({ length: -1 }, () => {
     throw new Error();
   }).length, 0, 'uses ToLength');
-  assert.true('flatMap' in Array.prototype[Symbol.unscopables], 'In Array#@@unscopables');
+  assert.true(Array.prototype[Symbol.unscopables].flatMap, 'In Array#@@unscopables');
   array = [];
   // eslint-disable-next-line object-shorthand -- constructor
   array.constructor = { [Symbol.species]: function () {

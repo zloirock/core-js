@@ -21,9 +21,10 @@ QUnit.test('Array#includes', assert => {
   // https://bugs.webkit.org/show_bug.cgi?id=309342
   // eslint-disable-next-line no-sparse-arrays -- testing
   assert.false([, 1].includes(undefined, 1), '`Array#includes(undefined, fromIndex)` should not find holes before fromIndex');
+  assert.false([].includes(1, { valueOf() { throw new Error(); } }), 'does not convert fromIndex of an empty array');
   if (STRICT) {
     assert.throws(() => includes.call(null, 0), TypeError);
     assert.throws(() => includes.call(undefined, 0), TypeError);
   }
-  assert.true('includes' in Array.prototype[Symbol.unscopables], 'In Array#@@unscopables');
+  assert.true(Array.prototype[Symbol.unscopables].includes, 'In Array#@@unscopables');
 });

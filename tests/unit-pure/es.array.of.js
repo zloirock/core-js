@@ -9,9 +9,13 @@ QUnit.test('Array.of', assert => {
   assert.name(of, 'of');
   assert.deepEqual(of(1), [1]);
   assert.deepEqual(of(1, 2, 3), [1, 2, 3]);
-  class C { /* empty */ }
+  let constructorArguments;
+  function C(...args) {
+    constructorArguments = args;
+  }
   const instance = of.call(C, 1, 2);
   assert.true(instance instanceof C);
+  assert.arrayEqual(constructorArguments, [2], 'constructor arguments');
   assert.same(instance[0], 1);
   assert.same(instance[1], 2);
   assert.same(instance.length, 2);

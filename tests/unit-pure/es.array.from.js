@@ -79,10 +79,14 @@ QUnit.test('Array.from', assert => {
     });
   } catch { /* empty */ }
   assert.true(done, '.return #throw');
-  class C { /* empty */ }
+  let constructorArguments;
+  function C(...args) {
+    constructorArguments = args;
+  }
   let instance = from.call(C, createIterable([1, 2]));
   assert.true(instance instanceof C, 'generic, iterable case, instanceof');
   assert.arrayEqual(instance, [1, 2], 'generic, iterable case, elements');
+  assert.arrayEqual(constructorArguments, [], 'generic, iterable case, constructor arguments');
   instance = from.call(C, {
     0: 1,
     1: 2,
@@ -90,6 +94,7 @@ QUnit.test('Array.from', assert => {
   });
   assert.true(instance instanceof C, 'generic, array-like case, instanceof');
   assert.arrayEqual(instance, [1, 2], 'generic, array-like case, elements');
+  assert.arrayEqual(constructorArguments, [2], 'generic, array-like case, constructor arguments');
   let array = [1, 2, 3];
   done = false;
   // eslint-disable-next-line es/no-nonstandard-array-prototype-properties -- legacy FF case

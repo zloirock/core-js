@@ -36,5 +36,5 @@ QUnit.test('Array#findLastIndex', assert => {
   }, () => {
     throw new Error();
   }), -1, 'uses ToLength');
-  assert.true('findLastIndex' in Array.prototype[Symbol.unscopables], 'In Array#@@unscopables');
+  assert.true(Array.prototype[Symbol.unscopables].findLastIndex, 'In Array#@@unscopables');
 });

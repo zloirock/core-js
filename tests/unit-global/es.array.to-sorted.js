@@ -136,5 +136,5 @@ QUnit.test('Array#toSorted', assert => {
     assert.throws(() => toSorted.call(undefined), TypeError, 'ToObject(this)');
   }
 
-  assert.true('toSorted' in Array.prototype[Symbol.unscopables], 'In Array#@@unscopables');
+  assert.true(Array.prototype[Symbol.unscopables].toSorted, 'In Array#@@unscopables');
 });

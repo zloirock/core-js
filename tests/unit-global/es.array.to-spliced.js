@@ -40,7 +40,7 @@ QUnit.test('Array#toSpliced', assert => {
 
   assert.true(array.toSpliced() instanceof Array, 'non-generic');
 
-  assert.true('toSpliced' in Array.prototype[Symbol.unscopables], 'In Array#@@unscopables');
+  assert.true(Array.prototype[Symbol.unscopables].toSpliced, 'In Array#@@unscopables');
 });
 
 QUnit.test('Array#toSpliced, maximum safe length', assert => {

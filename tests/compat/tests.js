@@ -795,13 +795,17 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
       && Array.prototype[Symbol.unscopables].includes
       // https://bugs.webkit.org/show_bug.cgi?id=309342
       // eslint-disable-next-line no-sparse-arrays -- testing
-      && ![, 1].includes(undefined, 1);
+      && ![, 1].includes(undefined, 1)
+      && [].includes(0, { valueOf: function () { throw 1; } }) === false;
   },
   'es.array.index-of': function () {
     try {
       [].indexOf.call(null);
     } catch (error) {
-      return 1 / [1].indexOf(1, -0) > 0;
+      return 1 / [1].indexOf(1, -0) > 0
+        && [].indexOf(0, { valueOf: function () { throw 1; } }) === -1
+        && [].indexOf.call({ 0: 0, length: -1 }, 0) === -1
+        && [].indexOf.call({ 0: 0, 4294967296: 0, length: 4294967297 }, 0, 4294967296) === 4294967296;
     }
   },
   'es.array.is-array': function () {
@@ -832,7 +836,18 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     try {
       [].lastIndexOf.call(null);
     } catch (error) {
-      return 1 / [1].lastIndexOf(1, -0) > 0;
+      return 1 / [1].lastIndexOf(1, -0) > 0
+        && [].lastIndexOf(0, { valueOf: function () { throw 1; } }) === -1
+        && [1, 1].lastIndexOf(1, undefined) === 0
+        && [].lastIndexOf.call({ 0: 0, length: -1 }, 0, 0) === -1
+        && [].lastIndexOf.call({
+          0: 0,
+          2147483646: 0,
+          4294967294: 0,
+          4294967295: 0,
+          4294967296: 0,
+          length: 4294967297
+        }, 0, 4294967296) === 4294967296;
     }
   },
   'es.array.map': createArrayMethodSpeciesTest('map', [Boolean]),
@@ -2191,10 +2206,30 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     })
   ],
   'es.typed-array.includes': [ARRAY_BUFFER_VIEWS_SUPPORT, function () {
-    return Int8Array.prototype.includes;
+    var thrower = { valueOf: function () { throw 1; } };
+    if (!Int8Array.prototype.includes
+      || new Int8Array(0).includes(0, thrower) !== false
+      || new Int8Array(0).includes() !== false
+      || new Int8Array(1).includes() !== false) return false;
+    try {
+      new Int8Array(1).includes('x', thrower);
+    } catch (error) {
+      return error === 1;
+    }
+    return false;
   }],
   'es.typed-array.index-of': [ARRAY_BUFFER_VIEWS_SUPPORT, function () {
-    return 1 / new Int8Array(1).indexOf(0, -0) === Infinity;
+    var thrower = { valueOf: function () { throw 1; } };
+    if (1 / new Int8Array(1).indexOf(0, -0) !== Infinity
+      || new Int8Array(0).indexOf(0, thrower) !== -1
+      || new Int8Array(0).indexOf() !== -1
+      || new Int8Array(1).indexOf() !== -1) return false;
+    try {
+      new Int8Array(1).indexOf('x', thrower);
+    } catch (error) {
+      return error === 1;
+    }
+    return false;
   }],
   'es.typed-array.iterator': [ARRAY_BUFFER_VIEWS_SUPPORT, function () {
     try {
@@ -2210,7 +2245,18 @@ function iteratorHelperThrowsErrorOnInvalidIterator(methodName, argument) {
     return Int8Array.prototype.join;
   }],
   'es.typed-array.last-index-of': [ARRAY_BUFFER_VIEWS_SUPPORT, function () {
-    return 1 / new Int8Array(1).lastIndexOf(0, -0) === Infinity;
+    var thrower = { valueOf: function () { throw 1; } };
+    if (1 / new Int8Array(1).lastIndexOf(0, -0) !== Infinity
+      || new Int8Array(0).lastIndexOf(0, thrower) !== -1
+      || new Int8Array(0).lastIndexOf() !== -1
+      || new Int8Array(1).lastIndexOf() !== -1
+      || new Int8Array(2).lastIndexOf(0, undefined) !== 0) return false;
+    try {
+      new Int8Array(1).lastIndexOf('x', thrower);
+    } catch (error) {
+      return error === 1;
+    }
+    return false;
   }],
   'es.typed-array.map': [ARRAY_BUFFER_VIEWS_SUPPORT, function () {
     return Int8Array.prototype.map;

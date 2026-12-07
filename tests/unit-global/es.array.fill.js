@@ -29,5 +29,5 @@ QUnit.test('Array#fill', assert => {
       },
     })), 'uses ToLength');
   }
-  assert.true('fill' in Array.prototype[Symbol.unscopables], 'In Array#@@unscopables');
+  assert.true(Array.prototype[Symbol.unscopables].fill, 'In Array#@@unscopables');
 });
