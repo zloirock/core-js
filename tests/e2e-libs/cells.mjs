@@ -3,8 +3,6 @@
 // manifest does not name. No dependency on the bundler, so the raw tier can ask too.
 import { METHODS, PROVIDERS, phasesFor, pluginOpts as matrixOpts } from '../transpiler-integration/matrix.mjs';
 
-export { METHODS, PROVIDERS };
-
 export const RUN_TIMEOUT_MS = 20_000;
 export const SUPPORTED_ENGINES = 'IE 11, Chrome>=38, Safari>=7.1, FF>=15';
 

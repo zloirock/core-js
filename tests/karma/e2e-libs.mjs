@@ -9,12 +9,12 @@
 import * as manifest from '../e2e-libs/manifest.mjs';
 import { unknownExpectedFailures } from './e2e-libs-diagnostics.mjs';
 import { browserOutcome, hasUnexpectedBrowserFailure, selectRunnableCells } from './e2e-libs-results.mjs';
-import { announceBrowserRun, announceScopedRun, reportBrowserCell, reportBrowserTally } from '../e2e-libs/output.mjs';
 import { RUN_TIMEOUT_MS } from '../e2e-libs/cells.mjs';
 import { ARTIFACTS } from '../e2e-libs/paths.mjs';
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+const { cyan, green, red, yellow } = chalk;
 const [libFilter] = argv._.map(String);
 
 // read through the suite's own module: what a manifest is and what a missing one means are that
@@ -51,8 +51,9 @@ await writeFile(FRAMES, `window.E2E_FRAMES = ${ JSON.stringify(frames, null, 1) 
 await import('./e2e-libs-tests.mjs');
 const { start } = await import('./helpers.mjs');
 
-announceScopedRun(libFilter ?? (parsed.scope === 'all libraries' ? undefined : parsed.scope));
-announceBrowserRun(runnable.length);
+const scope = libFilter ?? (parsed.scope === 'all libraries' ? undefined : parsed.scope);
+if (scope !== undefined) echo(red(`SCOPED RUN: ${ cyan(scope) } only - not a full verification`));
+echo(green(`\n${ cyan(runnable.length) } page(s) in one karma session`));
 
 async function readReport() {
   return JSON.parse(await readFile(RESULTS));
@@ -95,14 +96,15 @@ for (const label of CONTROLS) {
 
 const failed = [];
 for (const cell of runnable) {
-  const red = browsersWith(cell.label, 'failed');
+  const failedBrowsers = browsersWith(cell.label, 'failed');
   const stale = browsersWith(cell.label, 'stale-diagnostic');
   const diagnostic = browsersWith(cell.label, 'diagnostic-failed');
-  cell.karma = red.length ? 'failed' : stale.length ? 'stale-diagnostic' : diagnostic.length ? 'diagnostic-failed' : 'passed';
-  if (red.length || stale.length) failed.push(cell.label);
-  if (red.length) reportBrowserCell(cell, red);
-  if (stale.length) reportBrowserCell(cell, stale, 'stale-diagnostic');
-  if (diagnostic.length) reportBrowserCell(cell, diagnostic, 'diagnostic-failed');
+  cell.karma = failedBrowsers.length ? 'failed' : stale.length ? 'stale-diagnostic' : diagnostic.length ? 'diagnostic-failed' : 'passed';
+  if (failedBrowsers.length || stale.length) failed.push(cell.label);
+  // For real failures karma prints the assertion itself; for `stale-diagnostic` it prints a pass.
+  if (failedBrowsers.length) echo(`FAIL ${ red(`${ cyan(cell.label) } in ${ failedBrowsers.join(', ') }`) }`);
+  if (stale.length) echo(`FAIL ${ red(`stale browser diagnostic ${ cyan(cell.label) } in ${ stale.join(', ') }`) }`);
+  if (diagnostic.length) echo(yellow(`  expected browser diagnostic ${ cyan(cell.label) } in ${ diagnostic.join(', ') }`));
 }
 
 // the browsers are the only tier that answers the real floor of a cell, so their verdict belongs in
@@ -110,5 +112,7 @@ for (const cell of runnable) {
 for (const cell of parsed.cells) cell.karma ??= 'not run';
 await manifest.save(parsed);
 
-reportBrowserTally({ failed, pages: runnable.length });
+echo(failed.length
+  ? red(`\nFAIL ${ cyan(failed.length) } cell(s) failed in the browsers: ${ failed.join(', ') }`)
+  : green(`\nbrowser leg green - ${ cyan(runnable.length) } page(s)`));
 if (failed.length) process.exitCode = 1;
