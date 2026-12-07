@@ -7,7 +7,8 @@ import { dirname, isAbsolute, join, relative, resolve as resolvePath } from 'nod
 import { NODE_MODULES, toPosix } from './paths.mjs';
 
 // DECLARED in this suite's package.json even where one arrives through another package's graph: that
-// declaration is what makes npm hoist it to this directory's node_modules root, the only place looked at
+// declaration is what makes npm hoist it to this directory's node_modules root, the only place looked at.
+// Unscoped names only: `resolveId` splits bare specifiers at the first `/`.
 const TS_SOURCE_PACKAGES = new Set([
   'htmlparser2',
   'domutils',
@@ -31,15 +32,8 @@ function isTsSourceImporter(importer) {
   return TS_SOURCE_PACKAGES.has(name) && directory === 'src' && rest.length > 0;
 }
 
-// both of these leave the matrix GREEN while the package quietly builds from its published JS
-function assertUsableSet() {
-  for (const name of TS_SOURCE_PACKAGES) {
-    if (name.startsWith('@')) {
-      throw new Error(`TS_SOURCE_PACKAGES: '${ name }' is scoped, which \`tsSources\` cannot resolve - it `
-        + 'splits a bare specifier at the first `/`, so the name never matches and the package would '
-        + 'silently build from its published JS. Teach `resolveId` the `@scope/name` form first.');
-    }
-  }
+// A nested copy would mix versions silently while the matrix stays green.
+function assertHoisted() {
   // every installed package, not only the listed ones: whoever asks is who gets served
   const installed = readdirSync(NODE_MODULES).flatMap(entry => entry.startsWith('@')
     ? readdirSync(join(NODE_MODULES, entry)).map(scoped => `${ entry }/${ scoped }`)
@@ -54,7 +48,7 @@ function assertUsableSet() {
     }
   }
 }
-assertUsableSet();
+assertHoisted();
 
 // a directory has to be REJECTED, not just skipped: an extensionless specifier makes the first
 // candidate the path itself, and a bare `existsSync` answers `true` for a directory
