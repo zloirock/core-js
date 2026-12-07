@@ -262,16 +262,16 @@
   - Fixed the pure version marking the native `Error.isError` as `.sham`
   - Fixed a misleading error message of `Map`, `Set`, `WeakMap` and `WeakSet` methods called on `null` in the pure version
 - Polyfill internals
+  - *Fixed loading of `core-js` switching built-ins to the slow dictionary mode in V8: `Number.prototype`, `Boolean.prototype`, `Array.prototype[@@unscopables]` and objects with replaced native methods, like `Object` and `Array` in modern versions*
+  - Stopped the internal `ToString` operation from reading `Symbol.toStringTag` and rejecting ordinary objects with `Symbol.toStringTag === 'Symbol'`
+  - Improve `IsConstructor` checks on proxies, including revoked proxies, without reading their properties
   - Added a workaround for webpack 4 property getters that prevented browser bundles containing the NodeJS `MessageChannel` fallback from loading in IE8-
   - Fixed loading of `core-js` with [`node --disable-proto=throw`](https://nodejs.org/api/cli.html#--disable-protomode)
   - Fixed loading of `core-js` when a polyfilled property already contains `null` or a value of an incompatible type
   - Fixed some polyfills depending on global `TypeError`, `isFinite`, `parseInt`, `String` or `Object` replaced after loading `core-js`
-  - Stopped the internal `ToString` operation from reading `Symbol.toStringTag` and rejecting ordinary objects with `Symbol.toStringTag === 'Symbol'`
   - Fixed `Symbol`, typed array and weak collection polyfills depending on `Array.prototype.concat` or `Array.prototype.push` replaced after loading `core-js`
   - Fixed detections of native `URL`, `URLSearchParams` and `String.prototype.at` replacing correct natives in scripts decoded in a legacy encoding, like a classic script without `charset`: their non-ASCII characters are now escape sequences
-  - Improve `IsConstructor` checks on proxies, including revoked proxies, without reading their properties
   - Improve some more [`document.all` (falsy callable)](https://tc39.es/ecma262/#sec-IsHTMLDDA-internal-slot) cases handling
-  - Fixed loading of `core-js` switching built-ins to the slow dictionary mode in V8: `Number.prototype`, `Boolean.prototype` and objects with replaced native methods, like `Object` and `Array` in modern versions
   - Stopped detecting Ladybird as V8 or WebKit from its user agent string, keeping native `Array.fromAsync` and real feature detections there
   - Stopped detecting Bun as V8 from the V8 version it reports for compatibility with NodeJS, running real feature detections there
 - Entries fixes:
