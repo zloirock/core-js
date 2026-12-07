@@ -1,6 +1,13 @@
 /* eslint-disable regexp/no-invalid-regexp, regexp/sort-flags -- required for testing */
 /* eslint-disable regexp/no-useless-assertions, regexp/no-useless-character-class, regexp/no-useless-flag -- required for testing */
-import { CLASS_NAMED_REFERENCE_BUG, DESCRIPTORS, GLOBAL, PROTO, SAFARI_NAMED_REFERENCE_BUG } from '../helpers/constants.js';
+import {
+  CLASS_NAMED_REFERENCE_BUG,
+  DESCRIPTORS,
+  GLOBAL,
+  PROTO,
+  SAFARI_NAMED_GROUPS_PROTOTYPE_BUG,
+  SAFARI_NAMED_REFERENCE_BUG,
+} from '../helpers/constants.js';
 import { nativeSubclass } from '../helpers/helpers.js';
 
 const { create, defineProperty, getOwnPropertyDescriptor, getPrototypeOf, hasOwn, setPrototypeOf } = Object;
@@ -261,7 +268,7 @@ if (DESCRIPTORS) {
     // eslint-disable-next-line regexp/no-unused-capturing-group -- required for testing
     assert.same(RegExp('(b)').exec('b').groups, undefined, 'NCG #2');
     const { groups } = RegExp('foo:(?<foo>\\w+),bar:(?<bar>\\w+)').exec('foo:abc,bar:def');
-    assert.same(getPrototypeOf(groups), null, 'null prototype');
+    if (!SAFARI_NAMED_GROUPS_PROTOTYPE_BUG) assert.same(getPrototypeOf(groups), null, 'null prototype');
     assert.deepEqual(groups, { foo: 'abc', bar: 'def' }, 'NCG #3');
     // eslint-disable-next-line regexp/no-useless-non-capturing-group -- required for testing
     const { groups: nonCaptured, length } = RegExp('foo:(?:value=(?<foo>\\w+)),bar:(?:value=(?<bar>\\w+))').exec('foo:value=abc,bar:value=def');
@@ -272,8 +279,6 @@ if (DESCRIPTORS) {
     const { groups: skipBar } = RegExp('foo:(?<foo>\\w+),bar:(\\w+),buz:(?<buz>\\w+)').exec('foo:abc,bar:def,buz:ghi');
     assert.deepEqual(skipBar, { foo: 'abc', buz: 'ghi' }, 'NCG #5');
 
-    // fails in Safari
-    // assert.same(Object.getPrototypeOf(groups), null, 'NCG #4');
     assert.same('foo:abc,bar:def'.replace(RegExp('foo:(?<foo>\\w+),bar:(?<bar>\\w+)'), '$<bar>,$<foo>'), 'def,abc', 'replace #1');
     assert.same('foo:abc,bar:def'.replace(RegExp('foo:(?<foo>\\w+),bar:(?<bar>\\w+)'), (...args) => {
       const { foo, bar } = args.pop();

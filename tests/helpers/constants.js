@@ -44,6 +44,10 @@ export const FIREFOX_EMPTY_PROXY_ARRAYS = FIREFOX_VERSION > 0 && FIREFOX_VERSION
 // https://bugs.webkit.org/show_bug.cgi?id=216227
 export const SAFARI_PROXY_SYMBOL_ORDER = /Version\/(?:1[0-3]|14\.0)\D.*Safari\/|(?:iPad|iPhone|iPod).*OS (?:1[0-3]|14_[0-4])\D/.test(GLOBAL.navigator?.userAgent);
 
+// Safari 11.1-13.0 / iOS 11.3-13.3 native named groups inherit from `Object.prototype` instead of `null`.
+// https://bugs.webkit.org/show_bug.cgi?id=204067
+export const SAFARI_NAMED_GROUPS_PROTOTYPE_BUG = /Version\/(?:11\.1|12|13\.0)\D.*Safari\/|(?:iPad|iPhone|iPod).*OS (?:11_[34]|12|13_[0-3])\D/.test(GLOBAL.navigator?.userAgent);
+
 // Safari 11.1-13.1 / iOS 11.3-13.7 native named groups read `\k` without a valid reference, like `\k<unknown>`, as `k`.
 // https://bugs.webkit.org/show_bug.cgi?id=178175
 export const SAFARI_NAMED_REFERENCE_BUG = /Version\/(?:11\.1|1[23])\D.*Safari\/|(?:iPad|iPhone|iPod).*OS (?:11_[34]|1[23])\D/.test(GLOBAL.navigator?.userAgent);
