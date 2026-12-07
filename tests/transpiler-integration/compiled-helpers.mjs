@@ -68,7 +68,7 @@ async function build({ source, method, phase, esm = true }) {
   try {
     const [chunk] = (await bundle.generate({ format: 'iife', name: 'compiledHelpers' })).output;
     deepStrictEqual(chunk.imports, []);
-    const answer = runInNewContext(`Symbol = Reflect = Array.from = undefined;\n${ chunk.code }\nJSON.stringify(compiledHelpers.answer);`);
+    const answer = runInNewContext(`delete globalThis.Symbol; delete globalThis.Reflect; delete Array.from;\n${ chunk.code }\nJSON.stringify(compiledHelpers.answer);`);
     return { answer: JSON.parse(answer), transformed };
   } finally {
     await closeRollupBundle(bundle);
