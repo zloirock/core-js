@@ -12,7 +12,15 @@ import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
 const root = resolve(import.meta.dirname, '../..');
 const aliases = { 'core-js': join(root, 'packages/core-js'), '@core-js/pure': join(root, 'packages/core-js-pure') };
 const methods = ['entry-global', 'usage-global', 'usage-pure'];
-function options(method) { return { method, version: '4.0', mode: 'full', targets: { ie: 11 } }; }
+function options(method) {
+  return {
+    method,
+    version: '4.0',
+    mode: 'full',
+    targets: { ie: 11 },
+    ...method === 'entry-global' && { exclude: ['es.json.is-raw-json'] },
+  };
+}
 function linesOf(source) { return source.split(/\r\n|[\n\r\u2028\u2029]/); }
 
 function markerPosition(code, map, mapUrl) {
@@ -28,7 +36,9 @@ export async function leadingCommentsAndMaps(run) {
     const vite = await import('vite');
     await mkdir(join(dir, 'maps'));
     for (const method of methods) {
-      const entry = method === 'entry-global' ? 'import "core-js/actual/array/at";\n' : '';
+      const entry = method === 'entry-global'
+        ? 'import "core-js/actual/array/at"; import "core-js/full/json/is-raw-json";\n'
+        : '';
       for (const inline of [false, true]) await run(`esbuild input map/${ method }/${ inline }`, async () => {
         const code = `${ entry }const mapMarker = [7].at(0); globalThis.result = mapMarker;`;
         const prefix = linesOf(code.slice(0, code.indexOf('mapMarker')));
@@ -55,7 +65,10 @@ export async function leadingCommentsAndMaps(run) {
         const output = built.outputFiles.find(item => item.path.endsWith('.js')).text;
         const mapFile = built.outputFiles.find(item => item.path.endsWith('.map'));
         const map = JSON.parse(mapFile.text);
-        assert.equal(runInNewContext(`Array.prototype.at = undefined;\n${ output }\nresult;`), 7);
+        assert.equal(
+          runInNewContext(`Array.prototype.at = undefined; delete JSON.isRawJSON;\n${ output }\nJSON.stringify([result, typeof JSON.isRawJSON]);`),
+          '[7,"undefined"]',
+        );
         const position = markerPosition(output, map, pathToFileURL(mapFile.path).href);
         assert.deepEqual([position.line, position.column], [3, 6]);
         // External maps resolve sources from maps/, while inline maps resolve them from input.js.
@@ -84,8 +97,11 @@ export async function leadingCommentsAndMaps(run) {
         const position = markerPosition(chunk.code, chunk.map);
         assert.deepEqual([position.line, position.column], [prefix.length, prefix.at(-1).length]);
         const output = join(dir, `output-${ method }-${ phase }.mjs`);
-        await writeFile(output, `${ chunk.code }\nexport { mapMarker as r }; export const effects = [];`);
-        assert.equal(await runInWorker(output, { stripGlobals: [] }), 'OK|["box",7]|[]');
+        await writeFile(output, `${ chunk.code }\nexport const r = [mapMarker, typeof JSON.isRawJSON]; export const effects = [];`);
+        assert.equal(
+          await runInWorker(output, { stripGlobals: [], missing: ['JSON.isRawJSON'] }),
+          'OK|[["box",7],"undefined"]|[]',
+        );
       });
     }
   } finally {
