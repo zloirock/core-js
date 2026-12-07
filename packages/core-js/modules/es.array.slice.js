@@ -1,7 +1,9 @@
 'use strict';
 var $ = require('../internals/export');
+var globalThis = require('../internals/global-this');
 var fails = require('../internals/fails');
 var hasIndex = require('../internals/array-has-index');
+var hasOwn = require('../internals/has-own-property');
 var isArray = require('../internals/is-array');
 var toAbsoluteIndex = require('../internals/to-absolute-index');
 var lengthOfArrayLike = require('../internals/length-of-array-like');
@@ -15,12 +17,18 @@ var arrayMethodHasSpeciesSupport = require('../internals/array-method-has-specie
 var arrayMethodSetsPositiveLength = require('../internals/array-method-sets-positive-length');
 var mayTruncateToNegativeZero = require('../internals/may-truncate-to-negative-zero');
 var nativeSlice = require('../internals/array-slice');
-var V8_VERSION = require('../internals/environment-v8-version');
-var IS_IE = require('../internals/environment-is-ie-or-edge');
+var wellKnownSymbol = require('../internals/well-known-symbol');
 
 var $Array = Array;
 var ArrayPrototype = $Array.prototype;
+var SPECIES = wellKnownSymbol('species');
 var max = Math.max;
+var NO_PROXY = typeof globalThis.Proxy != 'function';
+
+var isSimpleBound = function (value) {
+  var type = typeof value;
+  return value === undefined || value === null || type === 'number' || type === 'string' || type === 'boolean';
+};
 
 var HAS_SPECIES_SUPPORT = arrayMethodHasSpeciesSupport('slice');
 
@@ -56,9 +64,6 @@ var LOSES_LARGE_INDICES = HAS_SPECIES_SUPPORT && fails(function () {
   return result[0] !== 1 || result[1] !== 2;
 });
 
-// IE <= 11 and V8 < 4.9 predate array proxies, so reading an array's length again has no side effects.
-var LEGACY_SLICE = IS_IE === true || V8_VERSION > 0 && V8_VERSION < 49;
-
 var FORCED = !HAS_SPECIES_SUPPORT || NEGATIVE_ZERO_END || SKIPS_EMPTY_LENGTH || LOSES_INHERITED_ELEMENTS || LOSES_LARGE_INDICES;
 
 // `Array.prototype.slice` method
@@ -66,6 +71,7 @@ var FORCED = !HAS_SPECIES_SUPPORT || NEGATIVE_ZERO_END || SKIPS_EMPTY_LENGTH || 
 // fallback for not array-like ES3 strings and DOM objects
 $({ target: 'Array', proto: true, forced: FORCED }, {
   slice: function slice(start, end) {
+    var Species;
     // only an array gets a species result, so only there the native may keep -0 or skip the `length`;
     // ChakraCore loses inherited elements only of an array with another prototype, large indices - of a non-array
     if (HAS_SPECIES_SUPPORT && !(NEGATIVE_ZERO_END && mayTruncateToNegativeZero(end) && isArray(this))
@@ -77,13 +83,21 @@ $({ target: 'Array', proto: true, forced: FORCED }, {
       if (SKIPS_EMPTY_LENGTH && !isArray(sliced) && !('length' in sliced)) sliced.length = 0;
       return sliced;
     }
+    // fast path for plain arrays on engines without proper `@@species` support (e.g. Hermes, Rhino, legacy engines);
+    // primitive bounds cannot shrink the array, and branching on `end === undefined` avoids IE <= 8 treating it as 0
+    if (!HAS_SPECIES_SUPPORT && isArray(this) && isSimpleBound(start) && isSimpleBound(end)
+      && ArrayPrototype.constructor === $Array
+      && !hasOwn(this, 'constructor') && getPrototypeOf(this) === ArrayPrototype
+      && ((Species = $Array[SPECIES]) === $Array || Species === undefined || Species === null)) {
+      return end === undefined ? nativeSlice(this, start) : nativeSlice(this, start, end);
+    }
     var O = toIndexedObject(this);
     var length = lengthOfArrayLike(O);
     var k = toAbsoluteIndex(start, length);
     var fin = end === undefined ? length : toAbsoluteIndex(end, length);
-    var Constructor = arraySpeciesConstructor(O);
+    var Constructor = Species !== undefined ? Species : arraySpeciesConstructor(O);
     // Bound or species conversion may have shortened the source.
-    if (LEGACY_SLICE && Constructor === $Array && isArray(O) && fin <= O.length) return nativeSlice(O, k, fin);
+    if (NO_PROXY && Constructor === $Array && isArray(O) && fin <= O.length) return nativeSlice(O, k, fin);
     var result = new Constructor(max(fin - k, 0));
     var n;
     for (n = 0; k < fin; k++, n++) if (hasIndex(O, k)) createProperty(result, n, O[k]);

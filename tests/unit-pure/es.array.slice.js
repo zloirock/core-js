@@ -2,6 +2,8 @@ import { DESCRIPTORS, GLOBAL, PROTO, STRICT } from '../helpers/constants.js';
 import { createInheritingArray, createSpeciesShrinkingArray } from '../helpers/helpers.js';
 
 import Symbol from 'core-js-pure/es/symbol';
+import create from 'core-js-pure/es/object/create';
+import setPrototypeOf from 'core-js-pure/es/object/set-prototype-of';
 import isArray from 'core-js-pure/es/array/is-array';
 import slice from 'core-js-pure/es/array/slice';
 
@@ -11,6 +13,10 @@ QUnit.test('Array#slice', assert => {
   assert.deepEqual(slice(array), array);
   assert.deepEqual(slice(array, 1, 3), ['2', '3']);
   assert.deepEqual(slice(array, 1, undefined), ['2', '3', '4', '5']);
+  assert.deepEqual(slice(array, undefined, 2), ['1', '2']);
+  assert.deepEqual(slice(array, null, 2), ['1', '2']);
+  assert.deepEqual(slice(array, false, true), ['1']);
+  assert.deepEqual(slice(array, '1', '3'), ['2', '3']);
   assert.deepEqual(slice(array, 1, -1), ['2', '3', '4']);
   assert.deepEqual(slice(array, -2, -1), ['4']);
   assert.deepEqual(slice(array, -2, -3), []);
@@ -41,6 +47,18 @@ QUnit.test('Array#slice', assert => {
     return { foo: length };
   } };
   assert.same(slice(array).foo, 2, 'species receives the count');
+  if (PROTO) {
+    const prototype = create(Array.prototype);
+    // eslint-disable-next-line object-shorthand -- constructor
+    prototype.constructor = { [Symbol.species]: function () {
+      return { foo: 3 };
+    } };
+    assert.same(slice(setPrototypeOf([1], prototype)).foo, 3, '@@species on custom prototype');
+  }
+  if (typeof Symbol('slice') == 'symbol') {
+    assert.throws(() => slice([1], Symbol('start')), TypeError, 'symbol start throws TypeError');
+    assert.throws(() => slice([1], 0, Symbol('end')), TypeError, 'symbol end throws TypeError');
+  }
 });
 
 QUnit.test('Array#slice snapshots the length before converting start and end', assert => {

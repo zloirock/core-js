@@ -13,6 +13,10 @@ QUnit.test('Array#slice', assert => {
   assert.deepEqual(array.slice(), array);
   assert.deepEqual(array.slice(1, 3), ['2', '3']);
   assert.deepEqual(array.slice(1, undefined), ['2', '3', '4', '5']);
+  assert.deepEqual(array.slice(undefined, 2), ['1', '2']);
+  assert.deepEqual(array.slice(null, 2), ['1', '2']);
+  assert.deepEqual(array.slice(false, true), ['1']);
+  assert.deepEqual(array.slice('1', '3'), ['2', '3']);
   assert.deepEqual(array.slice(1, -1), ['2', '3', '4']);
   assert.deepEqual(array.slice(-2, -1), ['4']);
   assert.deepEqual(array.slice(-2, -3), []);
@@ -47,15 +51,62 @@ QUnit.test('Array#slice', assert => {
   assert.same(array.slice().foo, 2, 'species receives the count');
   const descriptor = DESCRIPTORS && Object.getOwnPropertyDescriptor(Array, Symbol.species);
   if (descriptor && descriptor.configurable) {
-    Object.defineProperty(Array, Symbol.species, { configurable: true, get: () => function () {
-      return { foo: 1 };
-    } });
+    let reads = 0;
+    let customResult, speciesReads, nullResult, undefinedResult;
+    Object.defineProperty(Array, Symbol.species, {
+      configurable: true,
+      get: () => {
+        reads++;
+        return function () {
+          return { foo: 1 };
+        };
+      },
+    });
     try {
-      // eslint-disable-next-line es/no-nonstandard-array-prototype-properties -- @@species
-      assert.same([1].slice().foo, 1, '@@species of `Array` of the current realm');
+      customResult = [1].slice();
+      speciesReads = reads;
+      Object.defineProperty(Array, Symbol.species, { configurable: true, value: null });
+      nullResult = [1, 2].slice(1);
+      Object.defineProperty(Array, Symbol.species, { configurable: true, value: undefined });
+      undefinedResult = [1, 2].slice(1);
     } finally {
       Object.defineProperty(Array, Symbol.species, descriptor);
     }
+    // eslint-disable-next-line es/no-nonstandard-array-prototype-properties -- @@species
+    assert.same(customResult.foo, 1, '@@species of `Array` of the current realm');
+    assert.same(speciesReads, 1, 'reads `Array[@@species]` once');
+    assert.deepEqual(nullResult, [2], 'null `Array[@@species]` falls back to Array');
+    assert.deepEqual(undefinedResult, [2], 'undefined `Array[@@species]` falls back to Array');
+  }
+  const constructorDescriptor = DESCRIPTORS && Object.getOwnPropertyDescriptor(Array.prototype, 'constructor');
+  if (constructorDescriptor && constructorDescriptor.configurable) {
+    let customConstructorResult;
+    // eslint-disable-next-line no-extend-native -- testing redefined constructor
+    Object.defineProperty(Array.prototype, 'constructor', {
+      configurable: true,
+      // eslint-disable-next-line object-shorthand -- constructor
+      value: { [Symbol.species]: function () { return { foo: 2 }; } },
+    });
+    try {
+      customConstructorResult = [1].slice();
+    } finally {
+      // eslint-disable-next-line no-extend-native -- restoring constructor
+      Object.defineProperty(Array.prototype, 'constructor', constructorDescriptor);
+    }
+    // eslint-disable-next-line es/no-nonstandard-array-prototype-properties -- @@species
+    assert.same(customConstructorResult.foo, 2, 'redefined `Array.prototype.constructor`');
+  }
+  if (PROTO) {
+    const prototype = Object.create(Array.prototype);
+    // eslint-disable-next-line object-shorthand -- constructor
+    prototype.constructor = { [Symbol.species]: function () {
+      return { foo: 3 };
+    } };
+    assert.same(Object.setPrototypeOf([1], prototype).slice().foo, 3, '@@species on custom prototype');
+  }
+  if (typeof Symbol == 'function' && typeof Symbol('slice') == 'symbol') {
+    assert.throws(() => [1].slice(Symbol('start')), TypeError, 'symbol start throws TypeError');
+    assert.throws(() => [1].slice(0, Symbol('end')), TypeError, 'symbol end throws TypeError');
   }
 });
 
