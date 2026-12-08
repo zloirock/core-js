@@ -4,6 +4,7 @@ import definitions from '@core-js/compat/built-in-definitions' with { type: 'jso
 import { assertES5 } from '../../scripts/assert-es5.mjs';
 import { unknownExpectedFailures } from '../karma/e2e-libs-diagnostics.mjs';
 import { strictWarn } from '../transpiler-integration/warning-policy.mjs';
+import { makeBabelPlugin } from './babel.mjs';
 import { allCells } from './cells.mjs';
 import { libraries } from './libraries.mjs';
 import { reconcileRows, runtimeVerdict } from './manifest.mjs';
@@ -63,3 +64,28 @@ throws(() => strictWarn({ ...sibling, plugin: 'core-js-unplugin:post' }), /sibli
 // the stripped sandbox must not copy ponyfilled host globals (e.g. queueMicrotask)
 deepEqual(Object.getOwnPropertyNames(createSandbox()).filter(key => Object.hasOwn(definitions.globals, key)), []);
 strictEqual(Object.hasOwn(definitions.globals, 'queueMicrotask'), true);
+
+// Plain Babel down-compilation cache: rejected for provider builds, keeps extension filter,
+// isolates returned objects, separates distinct inputs per id, skips core-js, keeps ESM + inline helpers.
+throws(() => makeBabelPlugin({ method: 'usage-global' }, new Map()), TypeError);
+const babelCache = new Map();
+const plainBabel = makeBabelPlugin(null, babelCache);
+strictEqual(plainBabel.transform.filter.id instanceof RegExp, true);
+const sampleId = join(HERE, 'exercises', '__sample__.mjs');
+const sampleCode = 'class A {} export class B extends A {}';
+const babelContext = { error(message) { throw new Error(message); } };
+const firstTransformed = await plainBabel.transform.handler.call(babelContext, sampleCode, sampleId);
+strictEqual(firstTransformed.code.includes('rollupPluginBabelHelpers'), false);
+strictEqual(babelCache.get(sampleId).size, 1);
+babelCache.get(sampleId).get(sampleCode).code = '/* cached */';
+strictEqual(firstTransformed.code.includes('export var B'), true);
+const nextPlainBabel = makeBabelPlugin(null, babelCache);
+const secondTransformed = await nextPlainBabel.transform.handler.call(babelContext, sampleCode, sampleId);
+strictEqual(secondTransformed.code, '/* cached */');
+secondTransformed.code = 'mutated';
+const thirdTransformed = await nextPlainBabel.transform.handler.call(babelContext, sampleCode, sampleId);
+strictEqual(thirdTransformed.code, '/* cached */');
+await plainBabel.transform.handler.call(babelContext, 'export const f = x => x;', sampleId);
+strictEqual(babelCache.get(sampleId).size, 2);
+strictEqual(await plainBabel.transform.handler.call(babelContext, 'var x = 1;', global), null);
+strictEqual(babelCache.has(global), false);
