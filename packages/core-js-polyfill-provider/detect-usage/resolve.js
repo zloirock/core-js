@@ -960,9 +960,47 @@ export function undefinableProxyRootValue(value, resolvePure, aliasCtx = null) {
       && callValueCanBeUndefined(value, aliasCtx, resolvePure)) return true;
     // a GUARD-shaped conditional (`test == null ? void 0 : X` - the probe render, or any
     // ternary with a void/undefined arm): the held value can be undefined on the guard branch
-    if (value?.type === 'ConditionalExpression'
-      && (isUndefinedNode(value.consequent) || isUndefinedNode(value.alternate))) return true;
+    if (value?.type === 'ConditionalExpression') {
+      function checkArms() {
+        const nextCtx = aliasCtx
+          ? { ...aliasCtx, enteredValues: new Set(aliasCtx.enteredValues).add(value) }
+          : null;
+        const consequent = unwrapRuntimeExpr(value.consequent);
+        const alternate = unwrapRuntimeExpr(value.alternate);
+        function isAbsent(arm) {
+          if (isUndefinedNode(arm) && (arm.type !== 'Identifier' || !aliasCtx?.adapter?.hasBinding?.({
+            scope: aliasCtx.scope,
+            name: arm.name,
+            path: aliasCtx.path,
+            read: arm,
+          }))) return true;
+          return !!nextCtx && !cycleGuardHas(nextCtx.enteredValues, arm)
+            && undefinableProxyRootValue(arm, resolvePure, nextCtx);
+        }
+        return isAbsent(consequent) || isAbsent(alternate);
+      }
+      if (!aliasCtx) return checkArms();
+      const { enteredValues, seen, ...inputs } = aliasCtx;
+      const guard = seen?.size ? new Set([...enteredValues ?? [], ...seen]) : enteredValues;
+      const context = [resolvePure, ...Object.entries(inputs).flat()];
+      return guardedCanonAnswer(undefinableProxyRootValue, context, value, guard, checkArms);
+    }
     if (!aliasCtx || value?.type !== 'Identifier') return false;
+    // follow an unambiguous conditional alias directly before `proxyGlobalRootName` so shared-arm
+    // DAGs (`g2 = flag ? g1 : g0`) reuse the memoized conditional answer instead of re-entering
+    // `allProxySelectingInit` at every hop.
+    const binding = aliasCtx.adapter?.getBinding?.({ scope: aliasCtx.scope, name: value.name, path: aliasCtx.path, read: value });
+    const step = aliasHeldValueStep(value, aliasCtx);
+    const singleSource = binding && !binding.polyfillHint && binding.kind !== 'var'
+      && (!binding.constantViolations?.length || (!identifierDeclaratorInit(binding) && binding.constantViolations.length === 1));
+    const stepTail = unwrapRuntimeExpr(peelReceiverSequenceTail(step?.value));
+    if (singleSource && stepTail?.type === 'ConditionalExpression'
+      && unwrapRuntimeExpr(stepTail.consequent)?.type !== 'LogicalExpression'
+      && unwrapRuntimeExpr(stepTail.alternate)?.type !== 'LogicalExpression') {
+      value = stepTail;
+      aliasCtx = step.aliasCtx;
+      continue;
+    }
     // a realm root the build does not serve can be absent; one it serves is the realm it names, whether pure
     // substitutes it or leaves it raw - excluded, or carried natively by every target with no pure entry
     const aliasName = proxyGlobalRootName({ node: value, ...aliasCtx });
@@ -973,7 +1011,6 @@ export function undefinableProxyRootValue(value, resolvePure, aliasCtx = null) {
     // keep walking. the prefix walks see through the binding to the always-defined global, but
     // the VALUE read at runtime is the nav's - eating the alias guard ran the branch where
     // native short-circuits
-    const step = aliasHeldValueStep(value, aliasCtx);
     if (!step) return false;
     ({ value, aliasCtx } = step);
   }
@@ -2274,7 +2311,13 @@ function walkAliasValueNode({ value, name, binding, scope, adapter, seen, path, 
   // output) hides the nav from the alias reads, and their claims silently die. only a GUARDED
   // read classifies: the void-0 arm is a real runtime value, and an unguarded read observes
   // it natively (`probeHeld.Object` throws there) - the throw must survive
-  const definedBranch = definedBranchOfGuardConditional(unwrapped);
+  const definedBranch = unwrapped?.type === 'ConditionalExpression'
+    ? definedBranchOfGuardConditional(unwrapped, {
+      scope: initScope,
+      adapter,
+      path: pathOfNode(bindingDeclarationPath(binding) ?? path, unwrapped) ?? path,
+    })
+    : null;
   if (definedBranch) {
     return isRenderedStoredValue(unwrapped) || aliasReadGuardedAgainstNullish(path, name)
       ? resolveAliasValueNode({ value: definedBranch, name, binding, scope, adapter, seen, path, valueScope })
@@ -6751,8 +6794,16 @@ function claimProbeRenderPlan(decision, resolvePure, ctx, options) {
     // legacy engines it serves. Keep the read BELOW each substituted value, not through it.
     let member = unwrapRuntimeExpr(peelReceiverSequenceTail(source));
     for (let receiver = unwrapRuntimeExpr(peelReceiverSequenceTail(member?.object));
-      isMemberAccessNode(receiver) && proxyRunLeafPure(receiver, ctx, resolvePure);
+      isMemberAccessNode(receiver);
       receiver = unwrapRuntimeExpr(peelReceiverSequenceTail(member.object))) {
+      // `proxyRunLeafPure` rejects undefinable conditional realms (`flag ? globalThis.window :
+      // globalThis`), yet `decision.kind === 'alias'` only runs for a proven pure global claim;
+      // keep peeling backed unmutated global leaves so `(g.Iterator, _Iterator$from)` throws when
+      // `g` is absent without throwing `.from` on missing native `Iterator`.
+      const leafName = !proxyRunLeafPure(receiver, ctx, resolvePure) && realmHopKeyName(receiver, ctx);
+      const leafPure = leafName && !isMutatedGlobalSlot(ctx?.adapter, leafName, ctx?.path && { node: receiver, path: ctx.path })
+        ? resolvePure({ kind: 'global', name: leafName }) : null;
+      if (leafName !== false && (!leafPure || leafPure.kind === 'instance')) break;
       const shorter = aliasHeldClaimProbe(receiver, resolvePure, ctx, options);
       if (!shorter) break;
       aliasProbe = shorter;

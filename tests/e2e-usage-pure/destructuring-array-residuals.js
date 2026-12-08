@@ -1,3 +1,5 @@
+import { restoreProperty } from '../helpers/restore-property.cjs';
+
 QUnit.test('destructuring: array consume plans remove only extracted reads', assert => {
   const log = [];
   function method() { return 7; }
@@ -12,14 +14,28 @@ QUnit.test('destructuring: array consume plans remove only extracted reads', ass
 });
 
 QUnit.test('destructuring: array static sentinels retain rest exclusions', assert => {
-  // eslint-disable-next-line no-useless-rename, @stylistic/quote-props -- retains the literal-key spelling under test
-  const [{ 'from': from, ...rest }, tail] = [Array, 1];
-  const [{ [Symbol.iterator]: iterator, of, ...remaining }] = [Array];
-  assert.deepEqual(from([tail]), [1]);
-  assert.deepEqual(of(2), [2]);
-  assert.strictEqual(typeof iterator, 'undefined');
-  assert.false(Object.hasOwn(rest, 'from'));
-  assert.false(Object.hasOwn(remaining, 'of'));
+  const prevFrom = Object.getOwnPropertyDescriptor(Array, 'from');
+  const prevOf = Object.getOwnPropertyDescriptor(Array, 'of');
+  const prevKeep = Object.getOwnPropertyDescriptor(Array, 'restKeep');
+  restoreProperty(Array, 'from', { value: prevFrom ? prevFrom.value : () => ['trap'], writable: true, enumerable: true, configurable: true });
+  restoreProperty(Array, 'of', { value: prevOf ? prevOf.value : () => ['trap'], writable: true, enumerable: true, configurable: true });
+  restoreProperty(Array, 'restKeep', { value: 1, writable: true, enumerable: true, configurable: true });
+  try {
+    // eslint-disable-next-line no-useless-rename, @stylistic/quote-props -- retains the literal-key spelling under test
+    const [{ 'from': from, ...rest }, tail] = [Array, 1];
+    const [{ [Symbol.iterator]: iterator, of, ...remaining }] = [Array];
+    assert.deepEqual(from([tail]), [1]);
+    assert.deepEqual(of(2), [2]);
+    assert.strictEqual(typeof iterator, 'undefined');
+    assert.false(Object.hasOwn(rest, 'from'));
+    assert.same(rest.restKeep, 1);
+    assert.false(Object.hasOwn(remaining, 'of'));
+    assert.same(remaining.restKeep, 1);
+  } finally {
+    restoreProperty(Array, 'from', prevFrom);
+    restoreProperty(Array, 'of', prevOf);
+    restoreProperty(Array, 'restKeep', prevKeep);
+  }
 });
 
 QUnit.test('destructuring: independent nested reads preserve repeated getters', assert => {
@@ -40,23 +56,40 @@ QUnit.test('destructuring: independent nested reads preserve repeated getters', 
 });
 
 QUnit.test('destructuring: array assignments retain static rest sources and stores', assert => {
-  const log = [];
-  let keys;
-  let rest;
-  let saved;
-  // eslint-disable-next-line prefer-const -- the assignment pattern and initializer store are the tested hosts
-  [{ Object: { keys }, ...rest }] = [saved = (log.push('source'), globalThis)];
-  assert.deepEqual(keys({ a: 1 }), ['a']);
-  assert.false(Object.hasOwn(rest, 'Object'));
-  assert.same(saved, globalThis);
-  assert.deepEqual(log, ['source']);
-  let of;
-  let remaining;
-  let tail;
-  // eslint-disable-next-line prefer-const -- the assignment pattern is the tested host
-  [{ of, ...remaining }, tail] = [Array, 7];
-  assert.deepEqual(of(tail), [7]);
-  assert.false(Object.hasOwn(remaining, 'of'));
+  const prevObject = Object.getOwnPropertyDescriptor(globalThis, 'Object');
+  const prevGlobalKeep = Object.getOwnPropertyDescriptor(globalThis, 'restKeep');
+  const prevOf = Object.getOwnPropertyDescriptor(Array, 'of');
+  const prevArrayKeep = Object.getOwnPropertyDescriptor(Array, 'restKeep');
+  restoreProperty(globalThis, 'Object', { value: prevObject.value, writable: prevObject.writable, enumerable: true, configurable: true });
+  restoreProperty(globalThis, 'restKeep', { value: 1, writable: true, enumerable: true, configurable: true });
+  restoreProperty(Array, 'of', { value: prevOf ? prevOf.value : () => ['trap'], writable: true, enumerable: true, configurable: true });
+  restoreProperty(Array, 'restKeep', { value: 2, writable: true, enumerable: true, configurable: true });
+  try {
+    const log = [];
+    let keys;
+    let rest;
+    let saved;
+    // eslint-disable-next-line prefer-const -- the assignment pattern and initializer store are the tested hosts
+    [{ Object: { keys }, ...rest }] = [saved = (log.push('source'), globalThis)];
+    assert.deepEqual(keys({ a: 1 }), ['a']);
+    assert.false(Object.hasOwn(rest, 'Object'));
+    assert.same(rest.restKeep, 1);
+    assert.same(saved, globalThis);
+    assert.deepEqual(log, ['source']);
+    let of;
+    let remaining;
+    let tail;
+    // eslint-disable-next-line prefer-const -- the assignment pattern is the tested host
+    [{ of, ...remaining }, tail] = [Array, 7];
+    assert.deepEqual(of(tail), [7]);
+    assert.false(Object.hasOwn(remaining, 'of'));
+    assert.same(remaining.restKeep, 2);
+  } finally {
+    restoreProperty(globalThis, 'Object', prevObject);
+    restoreProperty(globalThis, 'restKeep', prevGlobalKeep);
+    restoreProperty(Array, 'of', prevOf);
+    restoreProperty(Array, 'restKeep', prevArrayKeep);
+  }
 });
 
 QUnit.test('live spread expansion keeps neighbouring values and the rest position', assert => {

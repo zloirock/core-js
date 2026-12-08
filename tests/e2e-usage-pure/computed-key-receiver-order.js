@@ -11,7 +11,8 @@ QUnit.test('a local computed key shadows an imported symbol', assert => {
 });
 
 QUnit.test('an imported computed key still reads its symbol slot', assert => {
-  assert.same({ [key]: 23 }[key], 23);
+  const obj = { [Symbol.asyncIterator]: 23, at: 99, undefined: 77 };
+  assert.same(obj[key], 23);
 });
 
 QUnit.test('computed key captures a reassigned receiver before its effect', assert => {

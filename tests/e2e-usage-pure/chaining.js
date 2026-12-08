@@ -1,3 +1,5 @@
+import { withWindowPresence } from './unbacked-window-host.cjs';
+
 // Method chaining, return value type propagation, mixed polyfills in expressions
 
 // array chains
@@ -27,7 +29,7 @@ QUnit.test('chain: String trim -> startsWith', assert => {
 });
 
 QUnit.test('chain: String padStart -> endsWith', assert => {
-  assert.true('42'.padStart(5, '0').endsWith('42'));
+  assert.true('42'.padStart(5, '0').endsWith('0042'));
 });
 
 // static -> instance chains (return value type propagation)
@@ -197,33 +199,188 @@ QUnit.test('chain: const { entries } = Object; entries(...).at(0).at(0)', assert
   assert.same(entries({ a: 1, b: 2 }).at(0).at(0), 'a');
 });
 
-// an optional chain over an undefinable proxy root keeps its guard: where `window` is
-// absent (Node) the chain SHORT-CIRCUITS to undefined - the static/prototype fallback used
-// to fold the guard away and return a live value there; where `window` exists (browsers)
-// the guard passes and the claimed ponyfill serves the read
+// an optional chain over an undefinable proxy root keeps its guard: when `window` is
+// absent the chain SHORT-CIRCUITS to undefined - the static/prototype fallback used to
+// fold the guard away and return a live value there; when `window` is present the guard
+// passes and the claimed ponyfill serves the read (`withWindowPresence` exercises both in Node)
 QUnit.test('chain: proto-fallback and combined chains keep the root guard', assert => {
-  const win = globalThis.window;
-  const hasWindow = win !== undefined;
-  let c;
-  assert.same((c = globalThis.window)?.self.Set.prototype.has.call(new Set([1]), 1), hasWindow ? true : undefined);
-  assert.same(c, win);
-  const w = globalThis.window;
-  let a;
-  assert.same((a = w)?.self.WeakMap.prototype.get.call(new WeakMap(), {}), undefined);
-  assert.same(a, win);
-  let m;
-  assert.same((m = globalThis.window)?.self.Promise.noSuchStatic, undefined);
-  assert.same(m, win);
-  let w2;
-  assert.same((w2 = globalThis.window)?.self.Array.of(5).flat?.().map?.(x => x).at?.(0), hasWindow ? 5 : undefined);
-  assert.same(w2, win);
-  // three guarded producers nested in one chain: the innermost claim's guard hoists through two
-  // owners' tests, and the root's own polyfill has to land in the test it belongs to (this
-  // shape once aborted the build). every tail is LIVE on the window-present branch - a tail
-  // sitting on a scalar short-circuits to undefined there and the assert stops discriminating
-  assert.same(globalThis.window?.Array.of([6]).flat?.().map?.(x => x).at?.(0).toFixed?.(0), hasWindow ? '6' : undefined);
-  assert.same(globalThis.window?.self?.self.Array.of([6]).flat?.().map?.(x => [[x].at(0)]).at?.(0).flat?.().at?.(0), hasWindow ? 6 : undefined);
-  assert.deepEqual(globalThis.window?.Array.from([1, [2]]).flat?.().map?.(x => x * 2).at?.(-1).toString?.(), hasWindow ? '4' : undefined);
+  for (const requested of [false, true]) withWindowPresence(requested, hasWindow => {
+    const win = globalThis.window;
+    /* eslint-disable no-useless-assignment -- sentinels catch a dropped write when window is undefined */
+    let c = 'unwritten';
+    assert.same((c = globalThis.window)?.self.Set.prototype.has.call(new Set([1]), 1), hasWindow ? true : undefined);
+    assert.same(c, win);
+    const w = globalThis.window;
+    let a = 'unwritten';
+    assert.same((a = w)?.self.WeakMap.prototype.get.call(new WeakMap(), {}), undefined);
+    assert.same(a, win);
+    let m = 'unwritten';
+    assert.same((m = globalThis.window)?.self.Promise.noSuchStatic, undefined);
+    assert.same(m, win);
+    let w2 = 'unwritten';
+    assert.same((w2 = globalThis.window)?.self.Array.of(5).flat?.().map?.(x => x).at?.(0), hasWindow ? 5 : undefined);
+    assert.same(w2, win);
+    /* eslint-enable no-useless-assignment -- end sentinel stores */
+    // three guarded producers nested in one chain: the innermost claim's guard hoists through two
+    // owners' tests, and the root's own polyfill has to land in the test it belongs to (this
+    // shape once aborted the build). every tail is LIVE on the window-present branch - a tail
+    // sitting on a scalar short-circuits to undefined there and the assert stops discriminating
+    assert.same(globalThis.window?.Array.of([6]).flat?.().map?.(x => x).at?.(0).toFixed?.(0), hasWindow ? '6' : undefined);
+    assert.same(globalThis.window?.self?.self.Array.of([6]).flat?.().map?.(x => [[x].at(0)]).at?.(0).flat?.().at?.(0), hasWindow ? 6 : undefined);
+    assert.deepEqual(globalThis.window?.Array.from([1, [2]]).flat?.().map?.(x => x * 2).at?.(-1).toString?.(), hasWindow ? '4' : undefined);
+  });
+  for (const flag of [true, false]) {
+    let calls = 0;
+    assert.deepEqual(
+      // eslint-disable-next-line @stylistic/no-extra-parens, no-void -- wrapped void 0 is the exact guard shape under test
+      (flag ? (void 0) : globalThis)?.Array.from([++calls]),
+      flag ? undefined : [1],
+      `wrapped void-0 guard conditional (flag=${ flag })`,
+    );
+    assert.same(calls, flag ? 0 : 1, `wrapped void-0 guard skips argument when absent (flag=${ flag })`);
+  }
+});
+
+QUnit.test('chain: shadowed undefined in guard-shaped conditional keeps native receiver', assert => {
+  // eslint-disable-next-line no-shadow-restricted-names -- test shadowed undefined in conditional arms
+  function readAlias(flag, undefined) {
+    // eslint-disable-next-line @stylistic/no-extra-parens -- parenthesized undefined arm is the exact shape under test
+    const wrapped = flag ? (undefined) : globalThis;
+    const bare = flag ? undefined : globalThis;
+    return [wrapped ? wrapped.Array.from([1])[0] : null, bare ? bare.Array.from([1])[0] : null];
+  }
+  // eslint-disable-next-line no-shadow-restricted-names -- test shadowed undefined in type narrowing
+  function readDirect(flag, undefined) {
+    return [
+      // eslint-disable-next-line @stylistic/no-extra-parens -- parenthesized undefined arm is the exact shape under test
+      (flag ? (undefined) : globalThis).Array.from([1]).at(-1),
+      (flag ? undefined : globalThis).Array.from([1]).at(-1),
+    ];
+  }
+  assert.deepEqual(readAlias(true, { Array: { from: () => [9] } }), [9, 9]);
+  assert.deepEqual(readAlias(false, { Array: { from: () => [9] } }), [1, 1]);
+  assert.throws(() => readAlias(true, 1), TypeError);
+  assert.deepEqual(readDirect(true, { Array: { from: () => 'ok' } }), ['k', 'k']);
+  assert.deepEqual(readDirect(false, { Array: { from: () => 'ok' } }), [1, 1]);
+  // eslint-disable-next-line no-shadow-restricted-names -- test key assignment in non-nullish ternary test
+  function readKeyAssign(blocked, undefined) {
+    let k;
+    // eslint-disable-next-line @stylistic/no-extra-parens -- parenthesized undefined arm is the exact shape under test
+    return (k = 'at') === blocked ? (undefined) : [1, 2][k](-1);
+  }
+  function readKeyAssignVoid(blocked) {
+    let k;
+    // eslint-disable-next-line @stylistic/no-extra-parens, no-void -- wrapped void 0 with non-nullish test
+    return (k = 'at') === blocked ? (void 0) : [1, 2][k](-1);
+  }
+  assert.same(readKeyAssign('skip', 'hit'), 2);
+  assert.same(readKeyAssign('at', 'hit'), 'hit');
+  assert.same(readKeyAssignVoid('skip'), 2);
+  assert.same(readKeyAssignVoid('at'), undefined);
+  // eslint-disable-next-line no-shadow-restricted-names -- test stored optional .self read over shadowed undefined
+  function readStoredSelf(flag, undefined) {
+    let r;
+    // eslint-disable-next-line prefer-const, @stylistic/no-extra-parens -- assignment expression and paren undefined under test
+    r = (flag ? (undefined) : globalThis)?.self;
+    return r?.Math.PI;
+  }
+  function readNestedVoidSelf(flag, other, env) {
+    let r;
+    // eslint-disable-next-line prefer-const, @stylistic/no-extra-parens, no-void -- assignment expression and wrapped void 0 under test
+    r = (flag ? (void 0) : other ? env : globalThis)?.self;
+    return r?.Math.PI;
+  }
+  assert.same(readStoredSelf(false, { self: { Math: { PI: 9 } } }), Math.PI);
+  assert.same(readStoredSelf(true, { self: { Math: { PI: 9 } } }), 9);
+  assert.same(readNestedVoidSelf(true, false, { self: { Math: { PI: 9 } } }), undefined);
+  assert.same(readNestedVoidSelf(false, true, { self: { Math: { PI: 9 } } }), 9);
+  assert.same(readNestedVoidSelf(false, false, { self: { Math: { PI: 9 } } }), Math.PI);
+  // eslint-disable-next-line no-shadow-restricted-names -- test guarded realm identity check on Map.groupBy
+  function readMapGroupBy(flag, undefined) {
+    const g = flag ? undefined : globalThis;
+    return g ? g.Map.groupBy([7], x => x).get(7)[0] : null;
+  }
+  // eslint-disable-next-line no-shadow-restricted-names -- test sequence-prefixed and chained conditional realm aliases
+  function readSeqMapGroupBy(flag, undefined) {
+    let n = 0;
+    const g = (++n, flag ? undefined : globalThis);
+    const g0 = (++n, flag ? undefined : globalThis);
+    const g1 = g0;
+    let h;
+    const g2 = h = flag ? undefined : globalThis;
+    let g3 = (++n, flag ? undefined : globalThis);
+    const [r3] = g3.Map.groupBy([7], x => x).get(7);
+    g3 = undefined;
+    let g4 = flag ? undefined : globalThis;
+    const g5 = g4;
+    g4 = { Map: { groupBy: () => ({ get: () => [-1] }) } };
+    return [
+      g.Map.groupBy([7], x => x).get(7)[0],
+      g1.Map.groupBy([7], x => x).get(7)[0],
+      g2.Map.groupBy([7], x => x).get(7)[0],
+      r3,
+      g5.Map.groupBy([7], x => x).get(7)[0],
+      h === g2 && g3 === undefined && g4 !== g5,
+      n,
+    ];
+  }
+  const fakeMapRealm = { Map: { groupBy: () => ({ get: () => [99] }) } };
+  assert.same(readMapGroupBy(false, fakeMapRealm), 7);
+  assert.same(readMapGroupBy(true, fakeMapRealm), 99);
+  assert.deepEqual(readSeqMapGroupBy(false, fakeMapRealm), [7, 7, 7, 7, 7, true, 3]);
+  assert.deepEqual(readSeqMapGroupBy(true, fakeMapRealm), [99, 99, 99, 99, 99, true, 3]);
+  for (const requested of [false, true]) withWindowPresence(requested, hasWindow => {
+    for (const flag of [false, true]) {
+      let seqCount = 0;
+      const a = (++seqCount, flag ? globalThis.window : globalThis);
+      const g = a;
+      if (flag && !hasWindow) assert.throws(() => g.Iterator.from([7]), TypeError);
+      else assert.same(g.Iterator.from([7]).toArray()[0], 7, `seq conditional Iterator.from (hasWindow=${ hasWindow }, flag=${ flag })`);
+      assert.same(seqCount, 1);
+    }
+  });
+  for (const requested of [false, true]) withWindowPresence(requested, hasWindow => {
+    for (const flag of [true, false]) {
+      // eslint-disable-next-line no-shadow-restricted-names -- test shadowed undefined holding globalThis.window
+      const undefined = globalThis.window;
+      const g = flag ? undefined : globalThis;
+      const env = globalThis.window;
+      const gEnv = flag ? env : globalThis;
+      let n = 0;
+      let nEnv = 0;
+      g?.Array.from([++n]);
+      gEnv?.Array.from([++nEnv]);
+      assert.same(n, flag && !hasWindow ? 0 : 1, `shadowed window ternary skip (hasWindow=${ hasWindow }, flag=${ flag })`);
+      assert.same(nEnv, flag && !hasWindow ? 0 : 1, `env window ternary skip (hasWindow=${ hasWindow }, flag=${ flag })`);
+    }
+  });
+  function readNullTestedStringKey() {
+    let k;
+    // eslint-disable-next-line @stylistic/no-extra-parens, no-constant-condition, no-constant-binary-expression, no-eq-null -- exact guard shape under test
+    return (k = 'at') == null ? (undefined) : [1, 2][k](-1);
+  }
+  function readNullTestedConstStringKey() {
+    const method = 'at';
+    const alias = method;
+    // eslint-disable-next-line no-useless-concat, unicorn/no-useless-concat -- test concatenation folding in guard-test key
+    const concat = 'a' + 't';
+    // eslint-disable-next-line no-useless-assignment -- test dominating reassignment in guard-test key
+    let reassigned = 'at';
+    reassigned = 'includes';
+    let k1;
+    let k2;
+    let k3;
+    return [
+      // eslint-disable-next-line @stylistic/no-extra-parens, no-eq-null -- exact guard shape under test
+      (k1 = alias) == null ? (undefined) : [1, 2][k1](-1),
+      // eslint-disable-next-line @stylistic/no-extra-parens, no-eq-null -- exact guard shape under test
+      (k2 = concat) == null ? (undefined) : [1, 2][k2](-1),
+      // eslint-disable-next-line @stylistic/no-extra-parens, no-eq-null -- exact guard shape under test
+      (k3 = reassigned) == null ? (undefined) : [1, 2][k3](2),
+    ];
+  }
+  assert.same(readNullTestedStringKey(), 2);
+  assert.deepEqual(readNullTestedConstStringKey(), [2, 2, true]);
 });
 
 // a polyfillable claim nested in a FOREIGN optional chain - an argument, a computed key, the

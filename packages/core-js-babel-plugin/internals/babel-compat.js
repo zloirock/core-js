@@ -1593,6 +1593,7 @@ export default function (t, {
       // clone here froze the pre-claim spelling into the emitted test
     }
     pendingKeptNavCollapses.push({ plan, storeTakesGuard, pureId: injectPureGlobal(pure.entry, pure.hintName) });
+    return true;
   }
 
   // does a CTOR / STATIC claim own the value this sequence hands on? by the time the eager hook runs the

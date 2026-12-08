@@ -128,6 +128,11 @@ for (const [setup, receiver, sourceKey] of [
   ['', 'globalThis.window?.self?.Iterator.from', 'window'],
   ['', '(globalThis.window?.self)?.Iterator?.from', 'window'],
   ['', 'globalThis.window?.global?.Iterator.from', 'global'],
+  ['declare const flag: boolean;', '(flag ? (void 0) : globalThis)?.Iterator.from', null],
+  ['declare const flag: boolean;', '(flag ? (void 0 as any) : globalThis)?.Iterator.from', null],
+  ['declare const flag: boolean;', '(flag ? undefined! : globalThis)?.Iterator.from', null],
+  ['declare const flag: boolean;', '(flag ? (void 0 satisfies undefined) : globalThis)?.Iterator.from', null],
+  ['declare const flag: boolean;', '(flag ? globalThis : (void 0))?.Iterator.from', null],
 ]) for (const native of [false, true]) runBoth(
   `guard/${ receiver }/${ native }`,
   `${ setup } const result = ${ receiver };`,
@@ -143,4 +148,44 @@ for (const [setup, receiver, sourceKey] of [
     check(`${ label }/speculation`, JSON.stringify(program.node), before);
   },
 );
+for (const [name, source, expected] of [
+  ['shadowed param wrapped', 'function f(flag: boolean, undefined: any) { const result = flag ? (undefined as any) : globalThis; }', false],
+  ['shadowed param bare', 'function f(flag: boolean, undefined: any) { const result = flag ? undefined : globalThis; }', false],
+  ['unshadowed wrapped', 'function f(flag: boolean) { const result = flag ? (undefined as any) : globalThis; }', true],
+  ['ambient module declare const undefined', 'declare const undefined: undefined; export function f(flag: boolean) { const result = flag ? undefined : globalThis; }', true],
+  ['runtime namespace undefined', 'namespace undefined { export const x = 1; } export function f(flag: boolean) { const result = flag ? (undefined as any) : globalThis; }', false],
+  ['shadowed undefined holding window', 'export function f(flag: boolean) { const undefined = globalThis.window; const result = flag ? undefined : globalThis; }', true],
+  ['alias env holding window', 'export function f(flag: boolean) { const env = globalThis.window; const result = flag ? env : globalThis; }', true],
+  ['direct window branch', 'export function f(flag: boolean) { const result = flag ? globalThis.window : globalThis; }', true],
+  ['self-referential conditional terminates', 'export function f(flag: boolean) { var result: any = flag ? result : globalThis; }', false],
+  [
+    'shared conditional DAG defined',
+    'export function f(flag: boolean) { const g0 = globalThis; const g1 = flag ? g0 : g0; '
+      + 'const g2 = flag ? g1 : g0; const g3 = flag ? g2 : g1; const g4 = flag ? g3 : g2; const g5 = flag ? g4 : g3; '
+      + 'const g6 = flag ? g5 : g4; const g7 = flag ? g6 : g5; const g8 = flag ? g7 : g6; const result = flag ? g8 : g7; }',
+    false,
+  ],
+  [
+    'sequence-prefixed shared conditional DAG defined',
+    'export function f(flag: boolean) { let n = 0; const g0 = globalThis; const g1 = (++n, flag ? g0 : g0); '
+      + 'const g2 = (++n, flag ? g1 : g0); const g3 = (++n, flag ? g2 : g1); const g4 = (++n, flag ? g3 : g2); '
+      + 'const g5 = (++n, flag ? g4 : g3); const g6 = (++n, flag ? g5 : g4); const result = (++n, flag ? g6 : g5); }',
+    false,
+  ],
+  [
+    'shared conditional DAG window',
+    'export function f(flag: boolean) { const g0 = globalThis.window; const g1 = flag ? g0 : globalThis; '
+      + 'const g2 = flag ? g1 : g0; const g3 = flag ? g2 : g1; const result = flag ? g3 : g2; }',
+    true,
+  ],
+  [
+    'mutual conditional cycle window',
+    'export function f(flag: boolean) { var a: any = flag ? b : globalThis.window; '
+      + 'var b: any = flag ? a : globalThis; const result = b; }',
+    true,
+  ],
+]) runBoth(`undefinable conditional/${ name }`, source, (parser, program, label) => {
+  const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'result');
+  check(label, proxyReceiverValueCanBeUndefined(path.node.init, resolvePure, context(parser, path)), expected);
+});
 finish();

@@ -2356,8 +2356,9 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         suppressKeptNavHop: isPure ? path => {
           if (keptNavHookOptedOut(path)) return false;
           const owned = keptNavHopClaimSuppressed(path);
-          if (owned && owned !== 'plan') collapseKeptNavValueNode(owned, path, { immediate: true });
-          return !!owned;
+          if (!owned) return false;
+          if (owned === 'plan' || owned === 'guard-test') return true;
+          return collapseKeptNavValueNode(owned, path, { immediate: true });
         } : undefined,
         // the same stored canon from the nav's proxy-global ROOT (the identifier visit is the
         // one place the member subtree-skip cannot hide): the funnel plans the kept value and

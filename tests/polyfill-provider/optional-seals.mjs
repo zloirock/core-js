@@ -8,7 +8,7 @@ import {
   definedBranchOfGuardConditional,
   unwrapRuntimeExpr,
 } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
-import { chainReadsThroughSeal, composableNavGuardPlan, probedDestructureInitValue } from '../../packages/core-js-polyfill-provider/detect-usage/resolve.js';
+import { chainReadsThroughSeal, composableNavGuardPlan, probedDestructureInitValue, resolveObjectName } from '../../packages/core-js-polyfill-provider/detect-usage/resolve.js';
 import { planOptionalProbe, planGuardRootMemo } from '../../packages/core-js-polyfill-provider/detect-usage/guard-preparation.js';
 import { shouldDropRescueReceiver } from '../../packages/core-js-polyfill-provider/detect-usage/members.js';
 import { walkStaticReceiverChain } from '../../packages/core-js-polyfill-provider/detect-usage/destructure.js';
@@ -16,7 +16,10 @@ import { walkStaticReceiverChain } from '../../packages/core-js-polyfill-provide
 const { check, runBoth, finish } = createChecker('optional-seals');
 for (const [source, defined] of [
   ['const result = flag ? undefined : globalThis;', true],
+  ['const result = flag ? (undefined) : globalThis;', true],
+  ['const result = flag ? (void 0) : globalThis;', true],
   ['const undefined = 3; const result = flag ? undefined : globalThis;', false],
+  ['const undefined = 3; const result = flag ? (undefined) : globalThis;', false],
   ['const undefined = 3; const result = flag ? void 0 : globalThis;', true],
   ['const result = flag ? void effect() : globalThis;', false],
   ['const result = flag ? undefined : void 0;', false],
@@ -99,5 +102,48 @@ for (const [source, walkPath, expected] of [
   const path = parser.pickPath(program, 'VariableDeclarator');
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
   check(label, walkStaticReceiverChain({ receiverNode: path.node.init, walkPath, scope: path.scope, adapter, path }), expected);
+});
+for (const [name, source, expected] of [
+  [
+    'wrapped shadowed param',
+    'function f(flag: boolean, undefined: any) { const g = flag ? (undefined as any) : globalThis; if (g) return g.Array.from([1]); }',
+    null,
+  ],
+  [
+    'bare shadowed param',
+    'function f(flag: boolean, undefined: any) { const g = flag ? undefined : globalThis; if (g) return g.Array.from([1]); }',
+    null,
+  ],
+  [
+    'unshadowed wrapped global',
+    'function f(flag: boolean) { const g = flag ? (undefined as any) : globalThis; if (g) return g.Array.from([1]); }',
+    'Array',
+  ],
+  [
+    'outer unshadowed alias read under inner shadow',
+    'function f(flag: boolean) { const g = flag ? (undefined as any) : globalThis; return function inner(undefined: any) { if (g) return g.Array.from([1]); }; }',
+    'Array',
+  ],
+  [
+    'reassigned alias under block shadow',
+    'function f(flag: boolean) { let g: any; { const undefined = { Array: { from: () => [9] } }; g = flag ? (undefined as any) : globalThis; } '
+      + 'if (g) return g.Array.from([1]); }',
+    null,
+  ],
+  [
+    'catch-bound undefined shadows arm',
+    'function f(flag: boolean) { try { throw 1; } catch (undefined: any) { const g = flag ? (undefined as any) : globalThis; if (g) return g.Array.from([1]); } }',
+    null,
+  ],
+  [
+    'alias inside param default ignores body var shadow',
+    'function f(flag: boolean, _ = (() => { const g = flag ? (undefined as any) : globalThis; if (g) return g.Array.from([1]); })()) { '
+      + 'var undefined: any = { Array: { from: () => [9] } }; return _; }',
+    'Array',
+  ],
+]) runBoth(`alias guard conditional/${ name }`, source, (parser, program, label) => {
+  const member = parser.pickPath(program, 'MemberExpression', path => path.node.object?.name === 'g' && path.node.property?.name === 'Array');
+  const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
+  check(label, resolveObjectName({ objectNode: member.node, scope: member.scope, adapter, path: member }), expected);
 });
 finish();

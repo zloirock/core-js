@@ -6516,11 +6516,42 @@ function lexicalHostsRebindRead({ parents, from, stop, ownerNode, read }) {
 // below it are guarded NATIVELY by a `?.` this pass no longer sees, and a value substituted for the
 // memo there turns a live guard dead (`_r.self` read as the ponyfill un-guards the `.window` probe
 // under it). pure resolves nothing off such a write - the sandwich boundary the e2e legs lock
-function writeSitsInGuardTest(ownerNode, writeNode) {
-  const parents = ownerParentIndexLocating(ownerNode, writeNode);
-  for (let child = writeNode, parent = parents.get(child); parent && parent !== ownerNode;
+function writeSitsInGuardTest(ownerNode, writeNode, ctx = null, usagePath = null) {
+  const start = writeNode.type === 'Identifier' ? enclosingValueFlowAssignment(writeNode, ownerNode) ?? writeNode : writeNode;
+  const parents = ownerParentIndexLocating(ownerNode, start);
+  let sawNullishTest = false;
+  let resolvedCtx;
+  function getCtx() {
+    if (resolvedCtx !== undefined) return resolvedCtx;
+    const writeScope = ctx && usagePath ? writeScopeAt(usagePath, start) : null;
+    resolvedCtx = writeScope ? { ...ctx, scope: writeScope, path: writeScope.path ?? ctx.path } : ctx;
+    return resolvedCtx;
+  }
+  for (let child = start, parent = parents.get(child); parent && parent !== ownerNode;
     child = parent, parent = parents.get(child)) {
-    if (parent.type === 'ConditionalExpression') return parent.test === child && !!definedBranchOfGuardConditional(parent);
+    if (parent.type === 'ConditionalExpression') {
+      return sawNullishTest && parent.test === child && !!definedBranchOfGuardConditional(parent, getCtx());
+    }
+    if (SKIPPABLE_WRAPPER_TYPES.has(parent.type)) continue;
+    if (parent.type === 'AssignmentExpression' && parent.operator === '=' && parent.right === child) continue;
+    if (parent.type === 'LogicalExpression' && (parent.operator === '||' || parent.operator === '&&')) continue;
+    if (parent.type === 'BinaryExpression'
+      && (parent.operator === '==' || parent.operator === '!=' || parent.operator === '===' || parent.operator === '!==')) {
+      const other = unwrapRuntimeExpr(parent.left === child ? parent.right : parent.left);
+      const otherCtx = other?.type === 'Identifier' && other.name === 'undefined' ? getCtx() : null;
+      const otherUndefined = isUndefinedNode(other)
+        && !(other?.type === 'Identifier' && otherCtx?.adapter?.hasBinding?.({
+          scope: otherCtx.scope,
+          name: other.name,
+          path: otherCtx.path,
+          read: other,
+        }));
+      if (isNullLiteralNode(other) || otherUndefined) {
+        sawNullishTest = true;
+        continue;
+      }
+    }
+    return false;
   }
   return false;
 }
@@ -6628,11 +6659,32 @@ export function reachingReassignmentValueNode({
     const textLast = before.reduce((a, b) => b.start > a.start ? b : a);
     const last = !undecidedVarGuards(owner, textLast, adapter).length && lastRunningWrite({ writes: before, later: textLast, usagePath });
     if (!last || (last !== textLast && undecidedVarGuards(owner, last, adapter).length)) return null;
-    if (requireSingleObservation && writeSitsInGuardTest(owner.node, last)) return null;
     const writeScope = writeScopes && writeScopeAt(usagePath, last);
-    const rhs = reassignmentRhsForBinding(last, owner.node, bindingName, writeScope ? { ...ctx, scope: writeScope } : writeCtx);
-    if (rhs?.callSite) return handOnCallSite(rhs.callSite, callSites);
-    if (!rhs || (!writeScope && writeReadsBlockShadow(owner.node, last, declaration))) return null;
+    const rhsCtx = writeScope ? { ...ctx, scope: writeScope } : writeCtx;
+    const rhs = reassignmentRhsForBinding(last, owner.node, bindingName, rhsCtx);
+    if (!rhs || (requireSingleObservation
+      && writeSitsInGuardTest(owner.node, last, rhsCtx, writeScope ? null : usagePath)
+      && (rhs.callSite || computedKeyStaticName(unwrapRuntimeExpr(rhs)?.type === 'Identifier' && rhsCtx?.adapter?.hasBinding
+        ? guardedCanonAnswer(
+          writeSitsInGuardTest,
+          Object.entries({ ...rhsCtx, seen: null, path: rhsCtx.path ?? usagePath }).flat(),
+          unwrapRuntimeExpr(rhs),
+          new Set([...rhsCtx.seen ?? [], bindingName]),
+          () => unwrapRuntimeExpr(followConstIdentifierInit({
+            node: unwrapRuntimeExpr(rhs),
+            readNode: unwrapRuntimeExpr(rhs),
+            seen: new Set([...rhsCtx.seen ?? [], bindingName]),
+            ctx: {
+              ...rhsCtx,
+              path: rhsCtx.path ?? usagePath,
+              adapter: rhsCtx.adapter.method === 'usage-pure'
+                ? rhsCtx.adapter : Object.create(rhsCtx.adapter, { method: { value: 'usage-pure' } }),
+            },
+          }).node),
+        )
+        : unwrapRuntimeExpr(rhs)) === null))) return null;
+    if (rhs.callSite) return handOnCallSite(rhs.callSite, callSites);
+    if (!writeScope && writeReadsBlockShadow(owner.node, last, declaration)) return null;
     if (writeScope) writeScopes.push(writeScope);
     return rhs;
   }
@@ -10219,10 +10271,17 @@ export function violationDeclarationOf(violation) {
 // Only an ambient head needs this scan; ordinary runtime bindings take the constant-time exit.
 export function isAmbientBinding(binding) {
   const path = bindingDeclarationPath(binding);
-  if (!isAmbientBindingShape(binding?.node ?? path?.node, path?.parentPath?.node)) return false;
+  const declParent = path?.parentPath;
+  // `export declare const/let/var x` inside a runtime `namespace N` emits reads as `N.x`
+  // (tsc 6 and tsc 7), so it binds a runtime namespace property rather than being erased.
+  if (path?.node?.type === 'VariableDeclarator' && declParent?.node?.declare === true
+    && declParent.parentPath?.node?.type === 'ExportNamedDeclaration'
+    && declParent.parentPath.parentPath?.node?.type === 'TSModuleBlock'
+    && !ambientDecoratorOwner(declParent.parentPath.parentPath)) return false;
+  if (!isAmbientBindingShape(binding?.node ?? path?.node, declParent?.node)) return false;
   return !(binding.declarationViolations ?? binding.constantViolations)?.some(violation => {
     const declaration = violationDeclarationOf(violation);
-    return declaration && !isAmbientBindingShape(declaration.node, declaration.parentPath?.node)
+    return declaration && !isAmbientBinding({ path: declaration })
       && varScopeBlockOfBinding({ path: declaration }) === varScopeBlockOfBinding({ path });
   });
 }
@@ -16622,9 +16681,11 @@ export function isRenderedStoredValue(node) {
 // Source classification supplies its context: a local `undefined` can hold another value.
 export function definedBranchOfGuardConditional(node, ctx = null) {
   if (node?.type !== 'ConditionalExpression') return null;
-  const consequentUndefined = isUndefinedNode(node.consequent);
-  if (consequentUndefined === isUndefinedNode(node.alternate)) return null;
-  const absent = consequentUndefined ? node.consequent : node.alternate;
+  const consequent = unwrapRuntimeExpr(node.consequent);
+  const alternate = unwrapRuntimeExpr(node.alternate);
+  const consequentUndefined = isUndefinedNode(consequent);
+  if (consequentUndefined === isUndefinedNode(alternate)) return null;
+  const absent = consequentUndefined ? consequent : alternate;
   if (absent.type === 'Identifier' && ctx?.adapter?.hasBinding({
     scope: ctx.scope,
     name: absent.name,

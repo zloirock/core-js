@@ -1,3 +1,6 @@
+import PureMap from '@core-js/pure/actual/map/constructor';
+import PureSet from '@core-js/pure/actual/set/constructor';
+
 // delete expression - must NOT be transformed
 QUnit.test('delete: should not transform delete expression', assert => {
   const obj = { includes: true, at: 1 };
@@ -58,14 +61,19 @@ QUnit.test('IIFE: polyfill in immediately invoked function', assert => {
 
 // computed property access - plugin should NOT transform dynamic names
 QUnit.test('computed: dynamic method name not transformed', assert => {
-  const method = 'includes';
-  assert.same(typeof [][method], 'function');
+  function readDynamic(target, method) {
+    return target[method];
+  }
+  const nativeIncludes = Object.getOwnPropertyDescriptor(Array.prototype, 'includes')?.value;
+  assert.same(readDynamic([], 'includes'), nativeIncludes);
 });
 
 // ternary / conditional - unknown type at compile time
 QUnit.test('ternary: array or string .includes', assert => {
-  const target = Math.random() > -1 ? [1, 2, 3] : 'hello';
-  assert.true(target.includes(1));
+  for (const isArray of [true, false]) {
+    const target = isArray ? [1, 2, 3] : '1020';
+    assert.true(target.includes(isArray ? 1 : '02'));
+  }
 });
 
 QUnit.test('function return type unknown', assert => {
@@ -171,6 +179,7 @@ QUnit.test('default param: polyfill in default value', assert => {
     return arr.at(0) ?? fallback;
   }
   assert.same(getFirst([5, 6]), 5);
+  assert.same(getFirst([]), 0);
 });
 
 // var self-reference binds afresh: the local is hoisted to `undefined` and the initializer reads it,
@@ -184,7 +193,8 @@ QUnit.test('var self-ref: var Map = Map binds afresh in a function', assert => {
 
 // computed template literal key
 QUnit.test('computed template key: arr.includes(x) via computed', assert => {
-  assert.true([1, 2, 3].includes(2));
+  // eslint-disable-next-line dot-notation, @stylistic/quotes -- testing computed template literal key
+  assert.true([1, 2, 3][`includes`](2));
 });
 
 // three chained polyfills
@@ -268,14 +278,15 @@ QUnit.test('scope: alias written under a block shadow', assert => {
 
 // typeof guard - polyfill still injected
 QUnit.test('typeof guard: typeof Map !== undefined', assert => {
-  assert.same(typeof Map, 'function');
-  assert.same(typeof Map.groupBy, 'function');
+  const grouped = typeof Map !== 'undefined' ? Map.groupBy([1, 2], x => x % 2) : null;
+  assert.deepEqual(grouped.get(1), [1]);
 });
 
 // spread into polyfilled constructor
 QUnit.test('spread: new Map from entries', assert => {
   const entries = [['a', 1], ['b', 2]];
-  const map = new Map(entries);
+  // eslint-disable-next-line unicorn/no-useless-spread -- exercise spread into polyfilled constructor
+  const map = new Map(...[entries]);
   assert.same(map.get('a'), 1);
   assert.same(map.size, 2);
 });
@@ -324,9 +335,11 @@ QUnit.test('multi-polyfill: several in one expression', assert => {
 
 // polyfill in ternary branches
 QUnit.test('ternary: polyfill in both branches', assert => {
-  const useSet = true;
-  const size = useSet ? new Set([1, 2]).size : new Map([['a', 1]]).size;
-  assert.same(size, 2);
+  for (const useSet of [true, false]) {
+    const collection = useSet ? new Set([1, 2]) : new Map([['a', 1]]);
+    assert.true(collection instanceof (useSet ? PureSet : PureMap));
+    assert.same(collection.size, useSet ? 2 : 1);
+  }
 });
 
 // chained assignment with polyfill
@@ -381,19 +394,20 @@ QUnit.test('flow: o passed as Object.assign target, mutation visible at next rea
       return { added: this.added, first: this.arr.at(0) };
     },
   };
-  const r = o.extend({ added: 'yes' });
+  const r = o.extend({ added: 'yes', arr: 'str' });
   assert.same(r.added, 'yes');
-  assert.same(r.first, 1);
+  assert.same(r.first, 's');
 });
 
 QUnit.test('flow: o spread into mutating call mutates first source slot', assert => {
   // Object.assign(...sources): sources[0] receives the merge; this is the ONLY way
   // a spread can land at a mutating slot (target=index 0) at runtime
-  const sources = [{ tag: 'first' }, { extra: true }];
+  const sources = [{ tag: 'first', arr: [1, 2] }, { extra: true, arr: 'str' }];
   Object.assign(...sources);
   assert.true(sources[0].extra);
   assert.same(sources[0].tag, 'first');
-  assert.deepEqual(sources[1], { extra: true }, 'subsequent sources unchanged');
+  assert.same(sources[0].arr.at(0), 's');
+  assert.deepEqual(sources[1], { extra: true, arr: 'str' }, 'subsequent sources unchanged');
 });
 
 QUnit.test('flow: o passed to user fn (escape), polyfill still runs at runtime', assert => {
@@ -443,12 +457,16 @@ QUnit.test('computed: string-literal key resolves to polyfill', assert => {
 });
 
 QUnit.test('computed: dynamic key (variable) does NOT trigger polyfill emit', assert => {
-  // const-bound key name - plugin can't statically resolve which method, leaves raw access.
-  // resolution falls back to runtime: native String.prototype.at on the receiver
+  // unknown parameter key - plugin can't statically resolve which method, leaves raw access.
+  // resolution falls back to runtime: native Array.prototype.at on the receiver (undefined when stripped)
+  function readDynamic(target, method) {
+    return target[method];
+  }
   const arr = [10, 20, 30];
-  const method = 'at';
-  assert.same(typeof arr[method], 'function');
-  assert.same(arr[method](-1), 30);
+  const nativeAt = Object.getOwnPropertyDescriptor(Array.prototype, 'at')?.value;
+  const method = readDynamic(arr, 'at');
+  assert.same(method, nativeAt);
+  if (nativeAt) assert.same(method.call(arr, -1), 30);
 });
 
 // --- side-effect preservation: SE-prefix in computed key ---
@@ -624,26 +642,26 @@ QUnit.test('nested destructure: through proxy global', assert => {
 QUnit.test('SE-prefix: in array element position', assert => {
   // SE-bearing SequenceExpression as array element - polyfill emit must keep the prefix
   // alive (no silent SE drop). element evaluation order: SE prefix runs, then polyfill
-  let counter = 0;
-  const result = [(counter++, [1, 2, 3].at(-1))];
-  assert.same(counter, 1);
+  const events = [];
+  const result = [(events.push('prefix'), [events.push('elem'), 2, 3].at((events.push('arg'), -1)))];
+  assert.deepEqual(events, ['prefix', 'elem', 'arg']);
   assert.same(result[0], 3);
 });
 
 QUnit.test('SE-prefix: in function call argument', assert => {
   // SE prefix in arg position - same constraint, prefix must run before polyfill emit
-  let counter = 0;
+  const events = [];
   function id(x) { return x; }
-  const result = id((counter++, [10, 20, 30].at(0)));
-  assert.same(counter, 1);
-  assert.same(result, 10);
+  const result = id((events.push('prefix'), [events.push('elem'), 20, 30].at((events.push('arg'), 0))));
+  assert.deepEqual(events, ['prefix', 'elem', 'arg']);
+  assert.same(result, 2);
 });
 
 QUnit.test('SE-prefix: in object property value', assert => {
-  let counter = 0;
-  const obj = { first: (counter++, [1, 2, 3].at(0)) };
-  assert.same(counter, 1);
-  assert.same(obj.first, 1);
+  const events = [];
+  const obj = { first: (events.push('prefix'), [events.push('elem'), 2, 3].at((events.push('arg'), 0))) };
+  assert.deepEqual(events, ['prefix', 'elem', 'arg']);
+  assert.same(obj.first, 2);
 });
 
 // --- export with polyfill ---

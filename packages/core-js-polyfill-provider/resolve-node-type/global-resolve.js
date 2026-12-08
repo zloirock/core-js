@@ -154,7 +154,11 @@ export function createGlobalResolve({
         objectPath = objectPath.get('right');
         continue;
       }
-      const defined = definedBranchOfGuardConditional(objectPath.node);
+      const defined = definedBranchOfGuardConditional(objectPath.node, {
+        scope: objectPath.scope,
+        adapter: babelBindingAdapter,
+        path: objectPath,
+      });
       if (!defined) break;
       objectPath = objectPath.get(defined === objectPath.node.alternate ? 'alternate' : 'consequent');
     }

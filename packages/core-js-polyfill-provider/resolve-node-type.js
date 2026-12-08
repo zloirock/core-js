@@ -24,6 +24,8 @@ import {
   closedReturnRead,
   objectLiteralSlotMember,
   containerSlotWritten,
+  findNearestVarScopeOwner,
+  findTSRuntimeBindingInPath,
   findVarOwnerDeclaring,
   forOfHeadElements,
   forXHeadLoopPath,
@@ -32,6 +34,7 @@ import {
   hoistedBindingVisibleInScope,
   hoistedDeclarationInScope,
   hopAnchorStart,
+  isAmbientBinding,
   isDestructurePattern,
   isInUpdateOperand,
   isMemberMutationContext,
@@ -46,6 +49,7 @@ import {
   objectLevelPairedProperty,
   ownerWritePathIndex,
   patternSlotCertainDefault,
+  pathContainedBy,
   pathOfNode,
   positionDisposition,
   POSITION_CONSUMES,
@@ -73,6 +77,7 @@ import {
   unwrapExpressionChain,
   valueIsDroppedAt,
   varInitStaleByRedecl,
+  varScopeBlockOfBinding,
   wrapScopeBindingLookup,
   isBareUndefinedIdentifier,
   noReassignmentReachesUsage,
@@ -208,8 +213,35 @@ function makeBabelBindingAdapter(getPolyfillBindingHint, babelNodeType, getScope
     // would otherwise lose its binding here and diverge from babel. a name read apart from the use
     // (`read`, an alias's initializer) is climbed for from where it is read (`lookupReadPath`), as the
     // detection adapters climb, and a declaration below the scope asked is none of its answer
-    hasBinding: ({ scope, name, path = null, read = null }) => !!getScopeBinding({ scope, name, path, read })
-      || (!!path && !!hoistedDeclarationInScope(scope, lookupReadPath(path, read), name)),
+    hasBinding({ scope, name, path = null, read = null }) {
+      let cur = scope;
+      let curPath = path;
+      let curRead = read;
+      while (cur) {
+        const binding = getScopeBinding({ scope: cur, name, path: curPath, read: curRead });
+        if (!binding) break;
+        if (!isAmbientBinding(binding)) return true;
+        // estree-toolkit flattens TSModuleBlock / StaticBlock declarations onto the enclosing
+        // scope, so an erased inner `declare` shadows an outer runtime binding in the same scope;
+        // step the use anchor outside the flattened block before climbing `scope.parent`.
+        const block = varScopeBlockOfBinding(binding);
+        const own = binding.scope?.path;
+        const outerPath = block && (!curPath || pathContainedBy(curPath, block)) && !(own && pathContainedBy(own, block))
+          ? findNearestVarScopeOwner(binding.path.parentPath)?.parentPath : null;
+        if (outerPath) {
+          cur = binding.scope ?? cur;
+          curPath = outerPath;
+          curRead = null;
+          continue;
+        }
+        const parent = binding.scope?.parent;
+        if (!parent || parent === cur) break;
+        cur = parent;
+      }
+      const anchor = (path && lookupReadPath(path, read)) ?? path ?? scope?.path ?? null;
+      return !!(anchor && findTSRuntimeBindingInPath(anchor, name))
+        || !!(path && hoistedDeclarationInScope(scope, lookupReadPath(path, read), name));
+    },
     getBinding: ({ scope, name, path = null, read = null }) => getScopeBinding({ scope, name, path, read })
       ?? hoistedBindingVisibleInScope(scope, path, name),
     // forward the raw hint verbatim (mirroring the unplugin estree adapter's `polyfillHint`):

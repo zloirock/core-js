@@ -10,6 +10,7 @@ import {
   createBabelAdapter,
 } from '../../packages/core-js-babel-plugin/internals/detect-usage.js';
 import {
+  closestVisibleNativeBinding,
   collectPrePassSites as collectEstreePrePassSites,
   createEstreeAdapter,
 } from '../../packages/core-js-unplugin/internals/detect-usage.js';
@@ -18888,6 +18889,172 @@ for (const [name, type, family] of [
       const read = parser.pickPath(program, 'VariableDeclarator', path => path.node.id.name === 'result');
       const answer = parser.makeResolver().resolveNodeType(read.get('init'));
       check(label, answer?.primitive ? answer.type : answer?.constructor ?? null, family);
+    },
+  );
+}
+
+for (const [name, source, expected] of [
+  [
+    'wrapped shadowed param',
+    'function f(flag: boolean, undefined: any) { const result = (flag ? (undefined as any) : globalThis).Array.from([1]); }',
+    null,
+  ],
+  [
+    'bare shadowed param',
+    'function f(flag: boolean, undefined: any) { const result = (flag ? undefined : globalThis).Array.from([1]); }',
+    null,
+  ],
+  [
+    'reversed wrapped shadowed param',
+    'function f(flag: boolean, undefined: any) { const result = (flag ? globalThis : (undefined as any)).Array.from([1]); }',
+    null,
+  ],
+  [
+    'paren shadowed param',
+    'function f(flag: boolean, undefined: any) { const result = (flag ? (undefined) : globalThis).Array.from([1]); }',
+    null,
+  ],
+  [
+    'wrapped shadowed block const',
+    'function f(flag: boolean) { const undefined = { Array: { from: () => "ok" } }; const result = (flag ? (undefined as any) : globalThis).Array.from([1]); }',
+    null,
+  ],
+  [
+    'wrapped unshadowed global',
+    'function f(flag: boolean) { const result = (flag ? (undefined as any) : globalThis).Array.from([1]); }',
+    'Array',
+  ],
+  [
+    'alias wrapped shadowed param',
+    'function f(flag: boolean, undefined: any) { const g = flag ? (undefined as any) : globalThis; if (g) { const result = g.Array.from([1]); } }',
+    null,
+  ],
+  [
+    'alias bare shadowed param',
+    'function f(flag: boolean, undefined: any) { const g = flag ? undefined : globalThis; if (g) { const result = g.Array.from([1]); } }',
+    null,
+  ],
+  [
+    'alias outer unshadowed under inner shadow',
+    'function f(flag: boolean) { const g = flag ? (undefined as any) : globalThis; return function inner(undefined: any) { if (g) { const result = g.Array.from([1]); } }; }',
+    'Array',
+  ],
+  [
+    'alias reassigned under block shadow',
+    'function f(flag: boolean) { let g: any; { const undefined = { Array: { from: () => "ok" } }; g = flag ? (undefined as any) : globalThis; } '
+      + 'if (g) { const result = g.Array.from([1]); } }',
+    null,
+  ],
+  [
+    'catch-bound undefined shadows direct arm',
+    'function f(flag: boolean) { try { throw 1; } catch (undefined: any) { const result = (flag ? (undefined as any) : globalThis).Array.from([1]); } }',
+    null,
+  ],
+  [
+    'direct param default ignores body var shadow',
+    'function f(flag: boolean, _ = (() => { const result = (flag ? (undefined as any) : globalThis).Array.from([1]); return result; })()) { '
+      + 'var undefined: any = { Array: { from: () => "ok" } }; return _; }',
+    'Array',
+  ],
+  [
+    'runtime namespace undefined direct',
+    'namespace undefined { export const Array = { from: () => "ok" }; } '
+      + 'export function f(flag: boolean) { const result = (flag ? (undefined as any) : globalThis).Array.from([1]); return result; }',
+    null,
+  ],
+  [
+    'runtime namespace undefined alias',
+    'namespace undefined { export const Array = { from: () => "ok" }; } '
+      + 'export function f(flag: boolean) { const g = flag ? (undefined as any) : globalThis; if (g) { const result = g.Array.from([1]); return result; } }',
+    null,
+  ],
+  [
+    'ambient module declare const undefined direct',
+    'declare const undefined: undefined; '
+      + 'export function f(flag: boolean) { const result = (flag ? undefined : globalThis)!.Array.from([1]); return result; }',
+    'Array',
+  ],
+  [
+    'ambient module declare const undefined alias',
+    'declare const undefined: undefined; '
+      + 'export function f(flag: boolean) { const g = flag ? undefined : globalThis; if (g) { const result = g.Array.from([1]); return result; } }',
+    'Array',
+  ],
+  [
+    'ambient declare namespace undefined direct',
+    'declare namespace undefined { export const Array: { from(x: number[]): string }; } '
+      + 'export function f(flag: boolean) { const result = (flag ? (undefined as any) : globalThis).Array.from([1]); return result; }',
+    'Array',
+  ],
+  [
+    'inner param shadows outer ambient declare const undefined',
+    'declare const undefined: undefined; '
+      + 'export function f(flag: boolean, undefined: any) { const result = (flag ? undefined : globalThis).Array.from([1]); return result; }',
+    null,
+  ],
+  [
+    'inner namespace declare const undefined reveals outer runtime const undefined',
+    'const undefined = { Array: { from: () => "ok" } }; export namespace N { declare const undefined: any; '
+      + 'export function f(flag: boolean) { const result = (flag ? (undefined as any) : globalThis).Array.from([1]); return result; } }',
+    null,
+  ],
+  [
+    'inner namespace declare const undefined without outer binding stays global',
+    'export namespace N { declare const undefined: undefined; '
+      + 'export function f(flag: boolean) { const result = (flag ? undefined : globalThis)!.Array.from([1]); return result; } }',
+    'Array',
+  ],
+  [
+    'namespace export declare let undefined shadows via N.undefined',
+    'export namespace N { export declare let undefined: any; '
+      + 'export function f(flag: boolean) { const result = (flag ? (undefined as any) : globalThis).Array.from([1]); return result; } }',
+    null,
+  ],
+  [
+    'namespace export declare const undefined shadows inside nested namespace',
+    'export namespace N { export declare const undefined: any; export namespace Inner { '
+      + 'export function f(flag: boolean) { const result = (flag ? (undefined as any) : globalThis).Array.from([1]); return result; } } }',
+    null,
+  ],
+  [
+    'namespace export declare var undefined shadows via N.undefined',
+    'export namespace N { export declare var undefined: any; '
+      + 'export function f(flag: boolean) { const result = (flag ? (undefined as any) : globalThis).Array.from([1]); return result; } }',
+    null,
+  ],
+  [
+    'namespace merged export interface and export declare let shadows',
+    'export namespace N { export interface Map { x: number } export declare let Map: any; '
+      + 'export function f() { const result = Map.groupBy([1], (x: number) => x); return result; } }',
+    null,
+  ],
+  [
+    'namespace export declare let undefined does not leak outside namespace',
+    'export namespace N { export declare let undefined: any; } '
+      + 'export function out(flag: boolean) { const result = (flag ? (undefined as any) : globalThis).Array.from([1]); return result; }',
+    'Array',
+  ],
+  [
+    'top-level export declare let undefined stays global',
+    'export declare let undefined: any; '
+      + 'export function f(flag: boolean) { const result = (flag ? (undefined as any) : globalThis).Array.from([1]); return result; }',
+    'Array',
+  ],
+  [
+    'namespace export declare function stays global (tsc emits bare call)',
+    'export namespace N { export declare function undefined(): any; '
+      + 'export function f(flag: boolean) { const result = (flag ? (undefined as any) : globalThis).Array.from([1]); return result; } }',
+    'Array',
+  ],
+]) {
+  runBoth(
+    `shadowed undefined guard conditional/${ name }`,
+    source,
+    (parser, program, label) => {
+      const read = parser.pickPath(program, 'VariableDeclarator', path => path.node.id.name === 'result');
+      const answer = parser.makeResolver(parser.name === 'oxc' ? { getScopeBinding: closestVisibleNativeBinding } : {})
+        .resolveNodeType(read.get('init'));
+      check(label, answer?.primitive ? answer.type : answer?.constructor ?? null, expected);
     },
   );
 }

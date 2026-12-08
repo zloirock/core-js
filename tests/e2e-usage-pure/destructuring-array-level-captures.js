@@ -1,8 +1,8 @@
-export function readArrayLevelCapture(input, events) {
+export function readArrayLevelCapture(input, events, marker) {
   let at, includes;
   const result = { w: [{ [(events.push('at-key'), 'at')]: at, [(events.push('includes-key'), 'includes')]: includes }] }
-    = { w: [input] };
-  return [at, includes, result.w[0]];
+    = { w: [input], get extra() { events.push('extra'); return marker; } };
+  return [at, includes, result];
 }
 
 export let storedArrayLevel;
@@ -21,10 +21,14 @@ QUnit.test('destructuring: array-level assignment keeps keys, getters and its or
     get at() { events.push('at'); return 7; },
     get includes() { events.push('includes'); return 8; },
   };
-  const [at, includes, original] = readArrayLevelCapture(input, events);
+  const marker = { tag: 'rhs' };
+  const [at, includes, result] = readArrayLevelCapture(input, events, marker);
   assert.deepEqual([at, includes], [7, 8]);
-  assert.same(original, input, 'the assignment yields the original receiver');
+  assert.same(result.w[0], input, 'the assignment yields the original element');
+  assert.same(typeof Object.getOwnPropertyDescriptor(result, 'extra')?.get, 'function', 'the assignment yields the original rhs object');
   assert.deepEqual(events, ['at-key', 'at', 'includes-key', 'includes']);
+  assert.same(result.extra, marker);
+  assert.deepEqual(events, ['at-key', 'at', 'includes-key', 'includes', 'extra']);
   const row = [10, 20];
   const [arrayAt, arrayIncludes] = readArrayLevelCapture(row, []);
   assert.same(arrayAt.call(row, -1), 20);

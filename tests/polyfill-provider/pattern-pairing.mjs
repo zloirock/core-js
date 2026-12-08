@@ -7,6 +7,7 @@ import {
   patternReceiverSlotNodes,
   patternSlotSpreadShifted,
   patternSlotValues,
+  reachingReassignmentValueNode,
   refuseReentry,
   withCanonQuestion,
   withReentrantQuestion,
@@ -265,6 +266,38 @@ for (const parser of adapters) for (const assigned of [false, true]) for (const 
   check(`${ label }/receiver`, answer, 'Array');
   check(`${ label }/counter armed`, reads > size, true);
   check(`${ label }/bounded pairing (${ reads })`, reads <= 8 * (size + 1) ** 3, true);
+}
+
+for (const parser of adapters) for (const method of ['usage-pure', 'usage-global']) for (const size of [4, 8, 12]) {
+  const names = Array.from({ length: size + 1 }, (_, index) => `k${ index }`);
+  const lines = [`let ${ names.join(', ') };`, "([k0] = ['at']) == null ? void 0 : 0;"];
+  for (let index = 0; index < size; index++) lines.push(`([k${ index + 1 }] = [k${ index }]) == null ? void 0 : 0;`);
+  const tree = parser.parseAndScope(`${ lines.join('\n') }\nconst result = [1][k${ size }];`);
+  const path = parser.pickPath(tree, 'MemberExpression');
+  const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method, resolvePure });
+  let reads = 0;
+  for (const { node } of parser.collectPaths(tree, 'ArrayExpression')) {
+    const { elements } = node;
+    Object.defineProperty(node, 'elements', {
+      configurable: true,
+      enumerable: true,
+      get() {
+        reads++;
+        return elements;
+      },
+    });
+  }
+  const binding = adapter.getBinding({ scope: path.scope, name: `k${ size }`, path });
+  const answer = reachingReassignmentValueNode({
+    binding,
+    usagePath: path,
+    ctx: { scope: path.scope, adapter, path },
+    requireSingleObservation: true,
+  });
+  const label = `${ parser.name }/guard-test-key/${ method }/${ size }`;
+  check(`${ label }/reaching alias`, answer?.name, `k${ size - 1 }`);
+  check(`${ label }/counter armed`, reads > size, true);
+  check(`${ label }/bounded pairing (${ reads })`, reads <= 8 * (size + 1) ** 2, true);
 }
 
 const { findArrayPatternKeyPath } = createPatternBindings({

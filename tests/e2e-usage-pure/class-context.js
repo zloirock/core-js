@@ -81,9 +81,6 @@ QUnit.test('class: super.resolve in extends Promise', assert => {
   });
 });
 
-// super.resolve / super.from in extends - covered by fixture tests only,
-// @babel/transform-classes races with core-js plugin in bundled context
-
 // --- Advanced class patterns ---
 
 QUnit.test('class: mixin factory producing class with polyfilled methods', assert => {

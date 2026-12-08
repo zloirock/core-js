@@ -7,6 +7,8 @@ QUnit.test('filter/arg-is-object: Object.keys with string arg', assert => {
 });
 
 QUnit.test('filter/arg-is-object: Object.freeze', assert => {
+  // primitive argument triggers the polyfill (IE11 native Object.freeze(1) throws TypeError)
+  assert.same(Object.freeze(1), 1);
   const obj = Object.freeze({ a: 1 });
   assert.throws(() => { obj.a = 2; }, TypeError);
 });

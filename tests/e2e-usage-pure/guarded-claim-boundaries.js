@@ -5,7 +5,8 @@ import { withRealmSlot } from './helpers/window-without-self-host.js';
 QUnit.test('a sealed static claim keeps throws, keys and arguments on their source side', assert => {
   for (const present of [false, true]) withWindowPresence(present, live => {
     const events = [];
-    let held;
+    // eslint-disable-next-line no-useless-assignment -- sentinel catches a dropped write when window is undefined
+    let held = 'unwritten';
     function argument() {
       events.push('argument');
       return [7];
@@ -54,20 +55,25 @@ QUnit.test('a sealed method and tag keep their receiver when a guarded key prece
   for (const present of [false, true]) withWindowPresence(present, live => {
     const events = [];
     function call() { return (globalThis.window?.Array.from[(events.push('key'), 'call')])(null, (events.push('argument'), [7])); }
-    function tag() { return (globalThis.window?.Map[(events.push('key'), 'prototype')].isPrototypeOf)`x${ (events.push('substitution'), 7) }`; }
+    function tag() { return (globalThis.window?.Array[(events.push('key'), 'prototype')].isPrototypeOf)`x${ (events.push('substitution'), 7) }`; }
+    function mapTag() { return (globalThis.window?.Map[(events.push('key'), 'prototype')].toString)`x${ (events.push('substitution'), 7) }`; }
     if (live) assert.arrayEqual(call(), [7]);
     else assert.throws(call, TypeError);
     assert.arrayEqual(events, live ? ['key', 'argument'] : ['argument']);
     events.length = 0;
-    if (live) assert.same(tag(), false);
+    if (live) assert.same(tag(), true);
     else assert.throws(tag, TypeError);
+    assert.arrayEqual(events, live ? ['key', 'substitution'] : ['substitution']);
+    events.length = 0;
+    if (live) assert.same(mapTag(), Map.prototype.toString());
+    else assert.throws(mapTag, TypeError);
     assert.arrayEqual(events, live ? ['key', 'substitution'] : ['substitution']);
   });
 });
 
 QUnit.test('a retained guard store remains live for a later alias read', assert => {
   for (const present of [false, true]) withWindowPresence(present, live => {
-    let held;
+    let held = 'unwritten';
     let result;
     try {
       result = ((held = globalThis.window)?.self).Array.from([7]);
@@ -86,8 +92,9 @@ QUnit.test('a retained guard store remains live for a later alias read', assert 
 QUnit.test('guard prefixes and every kept store run once before the branch', assert => {
   for (const present of [false, true]) withWindowPresence(present, live => {
     const events = [];
-    let held;
-    let next;
+    // eslint-disable-next-line no-useless-assignment -- sentinel catches a dropped write when window is undefined
+    let held = 'unwritten';
+    let next = 'unwritten';
     const holder = { set value(value) {
       events.push('store');
       next = value;
@@ -112,7 +119,8 @@ QUnit.test('guard prefixes and every kept store run once before the branch', ass
 QUnit.test('a static fallback guards its key and calls the method on its constructor', assert => {
   for (const present of [false, true]) withWindowPresence(present, live => {
     const log = [];
-    let held;
+    // eslint-disable-next-line no-useless-assignment -- sentinel catches a dropped write when window is undefined
+    let held = 'unwritten';
     const expected = live ? true : undefined;
     const result = (log.push('prefix'), held = globalThis.window)?.[(log.push('key'), 'Set')].hasOwnProperty?.(
       (log.push('arg'), 'prototype'),

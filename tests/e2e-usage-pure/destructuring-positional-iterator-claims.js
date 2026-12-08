@@ -47,6 +47,7 @@ testBeforeLowering('destructuring: a keyed array iterator can yield a different 
   };
   const { w: [{ at: method }, tail] } = { w: row };
   assert.same(method.call('abc', -1), 'c');
+  assert.same(method.call([21, 34], 0), '2');
   assert.same(tail, 9);
   assert.deepEqual(events, ['tail']);
 });

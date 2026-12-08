@@ -35,6 +35,7 @@ import {
   SKIPPABLE_WRAPPER_TYPES,
   blocksUidSlot,
   defaultImportSourcesOf,
+  definedBranchOfGuardConditional,
   destructureReceiverSlot,
   destructureReceiverNode,
   singleReturnBodyExpression,
@@ -1041,19 +1042,23 @@ function ownDefaultedGuardFallbackClaim(path, tests, adapter) {
 }
 
 // A rendered null guard owns the alternate only along the same imported receiver spine.
-// A served static in the alternate also owns its matching constructor probe. Replacing it with an
-// always-defined constructor changes the test and any assignment capturing it. Effects inside the probe stay live.
-function ownRenderedGuardClaim(path, tests) {
+// A served static in the alternate also owns its matching constructor probe, including when a
+// lowered optional chain wraps the probe in guard conditionals read through their defined branch.
+// Replacing it with an always-defined constructor changes the test and any assignment capturing it.
+// Effects inside the probe stay live.
+function ownRenderedGuardClaim(path, tests, adapter = null) {
   let probeSpine = true;
+  const guardCtx = adapter ? { adapter, scope: path.scope, path } : null;
   for (let cur = path, up = cur.parentPath; up?.node; cur = up, up = up.parentPath) {
     const parent = up.node;
     if (parent.type === 'ConditionalExpression') {
       const test = unwrapRuntimeExpr(parent.test);
       const consequent = unwrapRuntimeExpr(parent.consequent);
-      if (test?.type === 'BinaryExpression' && test.operator === '=='
-        && (isNullLiteralNode(test.left) || isNullLiteralNode(test.right))
+      const left = test?.type === 'BinaryExpression' && test.operator === '==' ? unwrapRuntimeExpr(test.left) : null;
+      const right = left ? unwrapRuntimeExpr(test.right) : null;
+      if ((isNullLiteralNode(left) || isNullLiteralNode(right))
         && consequent?.type === 'UnaryExpression' && consequent.operator === 'void') {
-        let leaf = unwrapRuntimeExpr(isNullLiteralNode(test.left) ? test.right : test.left);
+        let leaf = isNullLiteralNode(left) ? right : left;
         if (parent.alternate === cur.node) {
           while (leaf?.type === 'MemberExpression' || leaf?.type === 'OptionalMemberExpression') {
             leaf = unwrapRuntimeExpr(leaf.object);
@@ -1062,7 +1067,10 @@ function ownRenderedGuardClaim(path, tests) {
           if (probeSpine && leaf?.type === 'Identifier' && root === leaf.name
             && pureDefaultImportBinding(path, root, tests)) return true;
         } else if (probeSpine && parent.test === cur.node) {
-          const probe = unwrapRuntimeExpr(peelChainRootValue(leaf));
+          let probe = unwrapRuntimeExpr(peelChainRootValue(leaf));
+          while (probe?.type === 'ConditionalExpression') {
+            probe = unwrapRuntimeExpr(peelChainRootValue(definedBranchOfGuardConditional(probe, guardCtx)));
+          }
           let served = peelReceiverSequenceTail(parent.alternate);
           if (served?.type === 'CallExpression') served = unwrapRuntimeExpr(served.callee);
           if (served?.type === 'Identifier' && pureDefaultImportBinding(path, served.name, tests)
@@ -1075,6 +1083,8 @@ function ownRenderedGuardClaim(path, tests) {
       || (parent.type === 'MemberExpression' || parent.type === 'OptionalMemberExpression') && parent.object === cur.node
       || parent.type === 'AssignmentExpression' && parent.operator === '=' && parent.right === cur.node
       || parent.type === 'SequenceExpression' && parent.expressions.at(-1) === cur.node
+      || parent.type === 'ConditionalExpression'
+        && unwrapRuntimeExpr(definedBranchOfGuardConditional(parent, guardCtx)) === unwrapRuntimeExpr(cur.node)
       || parent.type === 'BinaryExpression';
     if (typeof parent.type !== 'string' || parent.type.endsWith('Statement')
       || parent.type.endsWith('Declaration')) return false;
@@ -1242,7 +1252,7 @@ export function ownEmittedNavClaim(node, metaPath, tests, adapter = null, meta =
     || computedKeyIsMintedImport(node, metaPath, tests, { readOfIteratorIsNotOurs: true, packages: adapter?.packages })
     || adoptedRefReceiverClaim(node.object, metaPath, tests)
     || ownDefaultedGuardFallbackClaim(metaPath, tests, adapter)
-    || ownRenderedGuardClaim(metaPath, tests)
+    || ownRenderedGuardClaim(metaPath, tests, adapter)
     || ownNativeMirrorRead(metaPath, tests)
     || ownResidualReceiverClaim(metaPath, tests, adapter)
     || ((meta?.placement !== 'prototype' || hasOwnStaticDefinition(meta.guardedAliasHint, meta.key))

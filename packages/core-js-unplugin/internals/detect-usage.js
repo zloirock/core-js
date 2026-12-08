@@ -18,6 +18,7 @@ import {
   lookupReadPath,
   cleanDestructureAliasWrites,
   hoistedDeclarationInScope,
+  findNearestVarScopeOwner,
   findTSRuntimeBindingInPath,
   getDirectStatementBody,
   getTypeArgs,
@@ -391,13 +392,35 @@ function hasRuntimeBinding(scope, name, path = null, read = null) {
   // shadow, but an OUTER same-name declaration above it still does - continue the walk through
   // the shared visible-binding canon (`const globalThis = fake; switch (globalThis.X) { case 1:
   // let globalThis; }` stays shadowed by the outer const, matching babel's native scoping)
-  const visible = nativeBindingInvisibleAtUse(native, path)
-    ? closestVisibleNativeBinding(scope, name, path) : native;
+  let curScope = scope;
+  let curPath = path;
+  let visible = nativeBindingInvisibleAtUse(native, curPath)
+    ? closestVisibleNativeBinding(scope, name, curPath) : native;
+  while (visible && isAmbientBinding(visible)) {
+    const block = varScopeBlockOfBinding(visible);
+    const own = visible.scope?.path;
+    const outerPath = block && curPath && pathContainedBy(curPath, block) && !(own && pathContainedBy(own, block))
+      ? findNearestVarScopeOwner(visible.path.parentPath)?.parentPath : null;
+    if (outerPath) {
+      curScope = visible.scope ?? curScope;
+      curPath = outerPath;
+    } else {
+      const parent = visible.scope?.parent;
+      if (!parent || parent === curScope) {
+        visible = null;
+        break;
+      }
+      curScope = parent;
+    }
+    const outer = curScope.getBinding?.(name, curPath);
+    visible = outer && nativeBindingInvisibleAtUse(outer, curPath)
+      ? closestVisibleNativeBinding(curScope, name, curPath) : outer;
+  }
   // an ambient shape alone is NOT authoritative: a declaration-merged runtime namespace
   // (`declare const Map: any; namespace Map {}`) still emits a real `var` after the TS
   // transform, so the use MUST stay on the user binding. no visible binding falls through to
   // the TS-runtime scan and the function-scope var walk, matching the babel adapter's ordering
-  if (!visible || isAmbientBinding(visible)) return tsOrVarHoistFallback(scope, name, path, read);
+  if (!visible) return tsOrVarHoistFallback(scope, name, path, read);
   return true;
 }
 
