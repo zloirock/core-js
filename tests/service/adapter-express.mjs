@@ -7,7 +7,7 @@ import { promisify } from 'node:util';
 import compression from 'compression';
 import express from 'express';
 import polyfillService from '@core-js/service/express';
-import createAdapter from '../../packages/core-js-service/internals/ui/adapter/express.js';
+import createAdapter from '../../packages/core-js-service/internals/ui/adapter/express/index.js';
 
 const SCOPE = ['es.array.at', 'es.object.group-by', 'es.string.replace-all', 'es.iterator.map'];
 // https://unpkg.com/user-agents@2.1.177/dist/user-agents.json
