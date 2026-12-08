@@ -368,7 +368,7 @@ export function aliasWriteCtorNames({ name, scope, adapter, path, binding = unde
   }))) ? [] : [binding.guardedAliasHint, ...binding.guardedAliasHints ?? []].filter(Boolean);
   function resolveHop(hop) {
     // a selection the build decides offers its live operand alone (`decidedSelectionValue`)
-    const core = unwrapTransparentSeq(hop.node);
+    const core = unwrapRuntimeExpr(peelChainRootValue(hop.node));
     const node = decidedSelectionValue(core, hop.ctx);
     // ... and where that operand is a for-of head binding (`for (const M of [Map, Set]) { const A = M ||
     // Object }`), each element the head takes in turn (`forOfHeadValues`), as an alias of the head spelled
@@ -5268,7 +5268,14 @@ function agreedBranchArmName({ hop, walk }, arms, candidatesOnly = false) {
     const { literal } = levelLiteralThroughIife(arm, hop.ctx);
     const resolved = walkStaticReceiverAlternative({ ...hop, node: literal }, { ...walk, depth: walk.depth + 1, unionSink: null });
     if (!resolved && walk.selectionSink) {
-      if (isUndefinedNode(literal) || isNullLiteralNode(literal)) return null;
+      const unshadowedUndefined = isUndefinedNode(literal)
+        && !(literal.type === 'Identifier' && hop.ctx.adapter?.hasBinding?.({
+          scope: hop.ctx.scope,
+          name: literal.name,
+          path: hop.ctx.path,
+          read: literal,
+        }));
+      if (unshadowedUndefined || isNullLiteralNode(literal)) return null;
       if (!walk.walkPath.length && literal.type === 'Identifier' && hop.ctx.adapter.mutatedStatics?.size) {
         const { scope, adapter, path } = hop.ctx;
         const head = forOfHeadDeclarationOf(literal.name, hop.ctx, literal);

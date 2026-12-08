@@ -1,3 +1,4 @@
+import { restoreProperty } from '../helpers/restore-property.cjs';
 import dispatcher from '@core-js/pure/actual/instance/at';
 import readFrom from '@core-js/pure/actual/array/from';
 import includesDispatcher from '@core-js/pure/actual/array/instance/includes';
@@ -348,11 +349,23 @@ QUnit.test('destructuring capture: assignment and nested rest keep receiver effe
   ({ name, values } = source || Object);
   assert.same(name, 'user');
   assert.same(values(), 9);
-  const { x: { [(events.push('key'), 'from')]: make, ...rest } } = (events.push('receiver'), { x: Array });
-  assert.deepEqual(make([1, 2]), [1, 2]);
-  assert.same('from' in rest, false, 'rest preserves the exclusion');
-  for (const { from: loopMake, ...loopRest } of [Array]) assert.deepEqual([loopMake([3])[0], 'from' in loopRest], [3, false]);
-  assert.deepEqual(events, ['name', 'values', 'receiver', 'key']);
+  const prevFrom = Object.getOwnPropertyDescriptor(Array, 'from');
+  const prevKeep = Object.getOwnPropertyDescriptor(Array, 'restKeep');
+  restoreProperty(Array, 'from', { value: prevFrom ? prevFrom.value : () => ['trap'], writable: true, enumerable: true, configurable: true });
+  restoreProperty(Array, 'restKeep', { value: 1, writable: true, enumerable: true, configurable: true });
+  try {
+    const { x: { [(events.push('key'), 'from')]: make, ...rest } } = (events.push('receiver'), { x: Array });
+    assert.deepEqual(make([1, 2]), [1, 2]);
+    assert.same('from' in rest, false, 'rest preserves the exclusion');
+    assert.same(rest.restKeep, 1);
+    for (const { from: loopMake, ...loopRest } of [Array]) {
+      assert.deepEqual([loopMake([3])[0], 'from' in loopRest, loopRest.restKeep], [3, false, 1]);
+    }
+    assert.deepEqual(events, ['name', 'values', 'receiver', 'key']);
+  } finally {
+    restoreProperty(Array, 'from', prevFrom);
+    restoreProperty(Array, 'restKeep', prevKeep);
+  }
 });
 
 QUnit.test('destructuring capture: a later static keeps its guard beside instance reads', assert => {

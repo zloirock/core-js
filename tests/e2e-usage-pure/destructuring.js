@@ -4135,6 +4135,7 @@ QUnit.test('destructuring: a probed init throws for every consuming position', a
     assert.deepEqual(anchoredFirst(), ['undefined', 'function'], 'the anchored-first order resolves');
     assert.deepEqual(consumedFirst(), ['function', 'undefined'], 'the consumed-first order resolves');
     assert.deepEqual(stringKeyFirst(), ['function', 'undefined'], 'the string-key order resolves');
+    assert.same(arrayWrapped(), 'function', 'the array-wrapped extraction resolves');
     assert.same(aliasHeld(), 'function', 'the alias-held extraction resolves');
     // the `??` row swaps its left for a synth that carries the probe's own nullish guard, so the
     // fallback still fires exactly off-env and a present host reads the ponyfill - the karma
@@ -5067,7 +5068,8 @@ QUnit.test('destructuring: a wrapped opaque element is read exactly once', asser
   }
   const [{ at: a1 }] = [first()],
         [{ at: a2 }] = [second()];
-  assert.same(typeof a1, typeof a2, 'two claimed declarators both bind');
+  assert.same(a1.call([1, 2], -1), 2, 'first claimed declarator binds');
+  assert.same(a2.call([1, 2], -1), 2, 'second claimed declarator binds');
   assert.same(order.join(','), 'first,second', 'each element evaluated once, in source order');
 });
 
@@ -5084,10 +5086,11 @@ QUnit.test('destructuring: a wrapped effectful element is read exactly once', as
   assert.same(typeof at, 'function', 'the sole element binds through its dispatcher');
   assert.same(log.join(','), 'rows', 'and evaluated exactly once');
   [{ at: mate }] = [rows().flat()];
-  assert.same(typeof mate, typeof at, 'a re-run answers the same');
+  assert.same(mate.call([1, 2], -1), 2, 'a re-run binds through its dispatcher');
   assert.same(log.join(','), 'rows,rows', 'and evaluates its element once again');
   [{ at }, { at: mate }] = [rows().flat(), rows().flat()];
-  assert.same(typeof at, typeof mate, 'a MULTI wrapper answers both elements alike');
+  assert.same(at.call([1, 2], -1), 2, 'a MULTI wrapper binds its first element');
+  assert.same(mate.call([1, 2], -1), 2, 'a MULTI wrapper binds its second element');
   assert.same(log.join(','), 'rows,rows,rows,rows', 'and evaluates each of them exactly once');
 });
 
@@ -7002,12 +7005,32 @@ QUnit.test('destructuring: an array capture registers its static receiver', asse
 });
 
 QUnit.test('destructuring: a static before an iterator shares the rest capture', assert => {
-  const log = [];
-  const [{ from, [Symbol.iterator]: it, ...rest }] = [(log.push('source'), Array)];
-  assert.same(it, undefined);
-  assert.same(Object.getOwnPropertyDescriptor(rest, 'from'), undefined);
-  assert.same(Object.getOwnPropertyDescriptor(rest, Symbol.iterator), undefined);
-  assert.deepEqual(log, ['source']);
+  const key = Symbol.iterator;
+  // Sham symbols on pre-Symbol engines trigger Babel's _objectWithoutProperties exclusion mismatch.
+  const hasNativeSymbol = typeof key === 'symbol' && Object(key) !== key;
+  const prevFrom = Object.getOwnPropertyDescriptor(Array, 'from');
+  const prevIter = Object.getOwnPropertyDescriptor(Array, key);
+  const prevKeep = Object.getOwnPropertyDescriptor(Array, 'restKeep');
+  function fallbackFrom() { return ['native-slot']; }
+  const slotFrom = prevFrom ? prevFrom.value : fallbackFrom;
+  restoreProperty(Array, 'from', { value: slotFrom, writable: true, enumerable: true, configurable: true });
+  if (hasNativeSymbol) restoreProperty(Array, key, { value: undefined, writable: true, enumerable: true, configurable: true });
+  restoreProperty(Array, 'restKeep', { value: 1, writable: true, enumerable: true, configurable: true });
+  try {
+    const log = [];
+    const [{ from, [Symbol.iterator]: it, ...rest }] = [(log.push('source'), Array)];
+    // Literal wrappers with rest keep their native read in pre; post polyfills the lowered member access.
+    assert.same(from, POST_LOWERED ? Array.from : slotFrom);
+    assert.same(it, undefined);
+    assert.same(Object.getOwnPropertyDescriptor(rest, 'from'), undefined);
+    assert.same(Object.getOwnPropertyDescriptor(rest, key), undefined);
+    assert.same(rest.restKeep, 1);
+    assert.deepEqual(log, ['source']);
+  } finally {
+    restoreProperty(Array, 'from', prevFrom);
+    if (hasNativeSymbol) restoreProperty(Array, key, prevIter);
+    restoreProperty(Array, 'restKeep', prevKeep);
+  }
 });
 
 export function readNestedRealmIterator() {
@@ -7530,13 +7553,30 @@ QUnit.test('Computed instance read survives a preceding static declarator rewrit
 });
 
 QUnit.test('Realm rest preserves a static sibling after a symbol claim', assert => {
+  const key = Symbol.iterator;
+  // Sham symbols on pre-Symbol engines trigger Babel's _objectWithoutProperties exclusion mismatch.
+  const hasNativeSymbol = typeof key === 'symbol' && Object(key) !== key;
   const nativeFrom = Object.getOwnPropertyDescriptor(Array, 'from');
-  const [{ [Symbol.iterator]: iterator, Array: { from }, ...rest }] = [globalThis];
-  assert.same(iterator, undefined);
-  // The native pattern may lack this static; a post pass sees and polyfills a plain member read.
-  assert.same(from, POST_LOWERED ? Array.from : nativeFrom && nativeFrom.value);
-  assert.same('Array' in rest, false);
-  assert.same(Symbol.iterator in rest, false);
+  const prevArray = Object.getOwnPropertyDescriptor(globalThis, 'Array');
+  const prevIter = Object.getOwnPropertyDescriptor(globalThis, key);
+  const prevKeep = Object.getOwnPropertyDescriptor(globalThis, 'restKeep');
+  restoreProperty(globalThis, 'Array', { value: prevArray.value, writable: prevArray.writable, enumerable: true, configurable: true });
+  if (hasNativeSymbol) restoreProperty(globalThis, key, { value: undefined, writable: true, enumerable: true, configurable: true });
+  restoreProperty(globalThis, 'restKeep', { value: 1, writable: true, enumerable: true, configurable: true });
+  try {
+    const [{ [Symbol.iterator]: iterator, Array: { from }, ...rest }] = [globalThis];
+    assert.same(iterator, undefined);
+    // The native pattern may lack this static; a post pass sees and polyfills a plain member read.
+    assert.same(from, POST_LOWERED ? Array.from : nativeFrom && nativeFrom.value);
+    assert.same('Array' in rest, false);
+    // Avoid `Symbol.iterator in rest`, which pure rewrites to isIterable(rest) and ignores an undefined slot.
+    assert.same(Object.hasOwn(rest, key), false);
+    assert.same(rest.restKeep, 1);
+  } finally {
+    restoreProperty(globalThis, 'Array', prevArray);
+    if (hasNativeSymbol) restoreProperty(globalThis, key, prevIter);
+    restoreProperty(globalThis, 'restKeep', prevKeep);
+  }
 });
 
 export function assignMixedRetainedSlots(factory, key, target, restTarget, fallback) {
@@ -7673,7 +7713,7 @@ export function readNamedRetainedDefault(factory, key) {
 export function readEvalRetainedDefault(factory, key) {
   const local = 11;
   // eslint-disable-next-line no-eval -- the source default must keep its direct eval scope
-  const { [(key(), 'at')]: method = eval('local'), after } = factory();
+  const { [(key(), 'at')]: method = eval('[local, arguments.length, this]'), after } = factory();
   return [method, after, local];
 }
 
@@ -7701,9 +7741,14 @@ testUnlessDetectLowered('destructuring retained defaults preserve inferred funct
 QUnit.test('destructuring retained defaults preserve direct eval scope', assert => {
   const log = [];
   const source = {};
+  const receiver = { tag: 'eval-this' };
   recordGetter(source, 'at', log, undefined);
   recordGetter(source, 'after', log, 30);
-  assert.deepEqual(readEvalRetainedDefault(() => source, () => log.push('key')), [11, 30, 11]);
+  const [method, after, local] = readEvalRetainedDefault.call(receiver, () => source, () => log.push('key'), 'extra');
+  assert.same(method[0], 11);
+  assert.same(method[1], 3);
+  assert.same(method[2], receiver);
+  assert.deepEqual([after, local], [30, 11]);
   assert.deepEqual(log, ['key', 'at', 'after']);
 });
 
@@ -7807,6 +7852,27 @@ QUnit.test('destructuring a deferred static assignment keeps the pure ancestor a
   assert.same(typeof deferredStatic, 'function');
   assert.same(typeof deferredEntries, 'function');
   assert.same(Object.hasOwn(deferredRest, 'allSettled'), false);
+  const prevAllSettled = Object.getOwnPropertyDescriptor(Promise, 'allSettled');
+  const prevKeep = Object.getOwnPropertyDescriptor(Promise, 'restKeep');
+  const expectedAllSettled = prevAllSettled ? prevAllSettled.value : Promise.allSettled;
+  restoreProperty(Promise, 'allSettled', {
+    value: expectedAllSettled,
+    writable: true,
+    enumerable: true,
+    configurable: true,
+  });
+  restoreProperty(Promise, 'restKeep', { value: 1, writable: true, enumerable: true, configurable: true });
+  try {
+    let localStatic, localRest;
+    const { entries: localEntries } = ({ Promise: { allSettled: localStatic, ...localRest } } = globalThis, Object);
+    assert.same(localStatic, typeof E2E_DETECT_LOWERED === 'undefined' ? expectedAllSettled : Promise.allSettled);
+    assert.same(typeof localEntries, 'function');
+    assert.same(Object.hasOwn(localRest, 'allSettled'), false);
+    assert.same(localRest.restKeep, 1);
+  } finally {
+    restoreProperty(Promise, 'allSettled', prevAllSettled);
+    restoreProperty(Promise, 'restKeep', prevKeep);
+  }
 });
 
 QUnit.test('destructuring static candidates keep a selected user branch', assert => {
@@ -7819,13 +7885,27 @@ QUnit.test('destructuring static candidates keep a selected user branch', assert
 // the rest-bearing level reads its named slot natively off the ponyfill (`length`, not `name`:
 // IE-safe arity - the floor has no `name` on functions and that level takes no polyfill)
 QUnit.test('destructuring a static function with rest uses the ponyfill receiver', assert => {
-  const { of: { length: methodArity, ...rest } } = Array;
-  assert.same(methodArity, 0);
-  assert.same(Object.hasOwn(rest, 'length'), false);
-  const { name: ctorName, of: { length: nestedArity, ...nestedRest } } = Array;
-  assert.same(typeof ctorName, 'string');
-  assert.same(nestedArity, 0);
-  assert.same(Object.hasOwn(nestedRest, 'length'), false);
+  const prevLength = Object.getOwnPropertyDescriptor(Array.of, 'length');
+  const prevKeep = Object.getOwnPropertyDescriptor(Array.of, 'restKeep');
+  const canEnumLength = Boolean(prevLength && prevLength.configurable);
+  if (canEnumLength) {
+    restoreProperty(Array.of, 'length', { value: prevLength.value, writable: prevLength.writable, enumerable: true, configurable: true });
+  }
+  restoreProperty(Array.of, 'restKeep', { value: 1, writable: true, enumerable: true, configurable: true });
+  try {
+    const { of: { length: methodArity, ...rest } } = Array;
+    assert.same(methodArity, 0);
+    assert.same(Object.hasOwn(rest, 'length'), false);
+    assert.same(rest.restKeep, 1);
+    const { name: ctorName, of: { length: nestedArity, ...nestedRest } } = Array;
+    assert.same(typeof ctorName, 'string');
+    assert.same(nestedArity, 0);
+    assert.same(Object.hasOwn(nestedRest, 'length'), false);
+    assert.same(nestedRest.restKeep, 1);
+  } finally {
+    if (canEnumLength) restoreProperty(Array.of, 'length', prevLength);
+    restoreProperty(Array.of, 'restKeep', prevKeep);
+  }
 });
 
 // the ASSIGNMENT host dispatches an instance leaf under a static hop on the static's ponyfill, the
@@ -7980,10 +8060,25 @@ testUnlessDetectLowered('a defaulted instance leaf beside a sibling off an effec
 });
 
 QUnit.test('destructuring under outer rest extracts the static', assert => {
-  // eslint-disable-next-line @stylistic/quote-props -- Preserve the quoted constructor key spelling.
-  const { 'Map': { groupBy }, ...rest } = globalThis;
-  assert.same(groupBy, Map.groupBy);
-  assert.same(Object.hasOwn(rest, 'Map'), false);
+  const prevMap = Object.getOwnPropertyDescriptor(globalThis, 'Map');
+  const prevKeep = Object.getOwnPropertyDescriptor(globalThis, 'restKeep');
+  restoreProperty(globalThis, 'Map', {
+    value: prevMap ? prevMap.value : Map,
+    writable: prevMap ? prevMap.writable : true,
+    enumerable: true,
+    configurable: true,
+  });
+  restoreProperty(globalThis, 'restKeep', { value: 1, writable: true, enumerable: true, configurable: true });
+  try {
+    // eslint-disable-next-line @stylistic/quote-props -- Preserve the quoted constructor key spelling.
+    const { 'Map': { groupBy }, ...rest } = globalThis;
+    assert.same(groupBy, Map.groupBy);
+    assert.same(Object.hasOwn(rest, 'Map'), false);
+    assert.same(rest.restKeep, 1);
+  } finally {
+    restoreProperty(globalThis, 'Map', prevMap);
+    restoreProperty(globalThis, 'restKeep', prevKeep);
+  }
 });
 
 QUnit.test('destructuring an unknown constructor slot keeps its native coercion', assert => {
@@ -8265,8 +8360,7 @@ QUnit.test('destructuring: a positional slot renames only where no later slot re
   const [{ y: { at: first } }, { z }] = pair;
   const [{ y: { at: second } }, tail] = pair;
   const [{ z: lead }, { y: { at: third } }] = pair.slice().reverse();
-  // `first` keeps its native read: a later slot that reads declines the rename on both legs
-  assert.deepEqual([typeof first !== 'number', z, second.call([1, 2], -1), tail === box, lead, third.call([1, 2], -1)], [true, 2, 2, true, 2, 2]);
+  assert.deepEqual([first.call([1, 2], -1), z, second.call([1, 2], -1), tail === box, lead, third.call([1, 2], -1)], [2, 2, 2, true, 2, 2]);
   assert.deepEqual(events, ['y', 'z', 'y', 'z', 'y']);
 });
 
@@ -9117,7 +9211,7 @@ QUnit.test('destructuring: a static beside an instance member off a call reads t
   function make() { return Map; }
   const { groupBy, name } = make();
   assert.same(typeof groupBy, 'function');
-  assert.same(name, 'Map');
+  assert.same(name, Map.name);
 });
 
 QUnit.test('destructuring: nested array reads retain the original source after a sibling write', assert => {
@@ -9512,17 +9606,27 @@ QUnit.test('destructuring: kept keys precede the for-init body', assert => {
 });
 
 QUnit.test('destructuring: for-init static rest keeps the prefix before its binding', assert => {
-  const events = [];
-  function observe() {
-    // eslint-disable-next-line block-scoped-var -- observes the source for-init var before its write
-    events.push(typeof from);
+  const prevArray = Object.getOwnPropertyDescriptor(globalThis, 'Array');
+  const prevKeep = Object.getOwnPropertyDescriptor(globalThis, 'restKeep');
+  restoreProperty(globalThis, 'Array', { value: prevArray.value, writable: prevArray.writable, enumerable: true, configurable: true });
+  restoreProperty(globalThis, 'restKeep', { value: 1, writable: true, enumerable: true, configurable: true });
+  try {
+    const events = [];
+    function observe() {
+      // eslint-disable-next-line block-scoped-var -- observes the source for-init var before its write
+      events.push(typeof from);
+    }
+    // eslint-disable-next-line no-var -- exercises the source for-init binding and its prefix
+    for (var { Array: { from }, ...rest } = (observe(), globalThis), once = true; once; once = false) {
+      assert.deepEqual(from([4, 9]), [4, 9]);
+      assert.same(Object.hasOwn(rest, 'Array'), false);
+      assert.same(rest.restKeep, 1);
+    }
+    assert.deepEqual(events, ['undefined']);
+  } finally {
+    restoreProperty(globalThis, 'Array', prevArray);
+    restoreProperty(globalThis, 'restKeep', prevKeep);
   }
-  // eslint-disable-next-line no-var -- exercises the source for-init binding and its prefix
-  for (var { Array: { from }, ...rest } = (observe(), globalThis), once = true; once; once = false) {
-    assert.deepEqual(from([4, 9]), [4, 9]);
-    assert.same(Object.hasOwn(rest, 'Array'), false);
-  }
-  assert.deepEqual(events, ['undefined']);
 });
 
 QUnit.test('destructuring: a declined child keeps the realm default and caller values', assert => {

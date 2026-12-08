@@ -44,10 +44,28 @@ QUnit.test('destructuring: collision-safe mirrors preserve getter order', assert
 });
 
 QUnit.test('destructuring: mirror passthrough preserves an own proto key', assert => {
-  function read(key) {
+  // Primitive value detects a broken `{ __proto__: 17 }` literal (spec ignores non-object __proto__ setters).
+  const withOwnProto = Object.defineProperty([7], '__proto__', { value: 17, enumerable: true, configurable: true });
+  const [{ at: mirroredAt, __proto__: mirroredOwn } = withOwnProto] = [];
+  assert.same(mirroredAt.call([7], 0), 7);
+  assert.same(mirroredOwn, 17);
+  const [{ at: inheritedAt, __proto__: mirroredInherited } = [7]] = [];
+  assert.same(inheritedAt.call([7], 0), 7);
+  assert.same(mirroredInherited, Array.prototype);
+  function readOwn(key) {
+    return (function ({ at, [key]: proto } = withOwnProto) {
+      return [typeof at, proto];
+    })();
+  }
+  function readInherited(key) {
     return (function ({ at, [key]: proto } = [7]) {
       return [typeof at, proto];
     })();
   }
-  assert.deepEqual(read('__proto__'), [typeof expectedAt, Array.prototype]);
+  const ownResult = readOwn('__proto__');
+  assert.same(ownResult[0], typeof expectedAt);
+  assert.same(ownResult[1], 17);
+  const inheritedResult = readInherited('__proto__');
+  assert.same(inheritedResult[0], typeof expectedAt);
+  assert.same(inheritedResult[1], Array.prototype);
 });

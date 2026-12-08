@@ -158,9 +158,14 @@ export function createBabelAdapter(options = {}) {
         // hangs the whole function - parameters and body - off one scope, so a use the language
         // evaluates OUTSIDE it (a parameter default, a parameter decorator) reads a shadow that is
         // not there, and the binding further out it reads instead
-        const own = scope.getBinding?.(name);
-        const b = own && closestBindingVisibleAtUse(own, path, { outer: hidden => hidden.scope.parent?.getBinding(name) });
-        if (!own || (b && !isAmbientBinding(b))) return true;
+        let cur = scope.getBinding?.(name);
+        if (!cur) return true;
+        while (cur) {
+          const b = closestBindingVisibleAtUse(cur, path, { outer: hidden => hidden.scope.parent?.getBinding(name) });
+          if (!b) break;
+          if (!isAmbientBinding(b)) return true;
+          cur = b.scope.parent?.getBinding(name);
+        }
       }
       // TS-runtime declarations babel scope doesn't expose via getBindingIdentifier:
       // regular `enum`/`namespace`, `const enum`. walk path's ancestor chain (Program,

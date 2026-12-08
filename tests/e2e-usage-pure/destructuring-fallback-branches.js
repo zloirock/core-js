@@ -5,12 +5,12 @@ QUnit.test('destructuring: fallback synth preserves branch and receiver effects'
       // The selected constructor keeps the right arm dead.
       ? nested ? (log.push('array'), Array) || (log.push('dead'), Object)
         : (() => { log.push('call'); return globalThis.Array; })()
-      : { from: value => value, of: value => [value] });
+      : { from: value => [value[0] + 100], of: value => [value + 200] });
     return [from([7])[0], of(8)[0], missing, log];
   }
   assert.deepEqual(read(true, true), [7, 8, 9, ['before', 'array', 'default']]);
   assert.deepEqual(read(true, false), [7, 8, 9, ['before', 'call', 'default']]);
-  assert.deepEqual(read(false, true), [7, 8, 9, ['before', 'default']]);
+  assert.deepEqual(read(false, true), [107, 208, 9, ['before', 'default']]);
 });
 
 QUnit.test('destructuring: fallback synth distinguishes undefined from null', assert => {

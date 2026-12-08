@@ -29,14 +29,16 @@ QUnit.test('constructor census: keys outside the claim canon keep their native r
   assert.deepEqual(Map[conditional]([10], value => value).get(10), [10]);
 });
 
+const exportedAccessorEffects = [];
+export const exportedAccessorApi = {};
+Object.defineProperties(exportedAccessorApi, {
+  M: { get() { exportedAccessorEffects.push('get'); return Map; } },
+});
+
 QUnit.test('constructor census: an exported accessor keeps the returned namespace', assert => {
-  const api = {};
-  const effects = [];
-  Object.defineProperties(api, {
-    M: { get() { effects.push('get'); return Map; } },
-  });
-  assert.deepEqual(api.M.groupBy([9], value => value).get(9), [9]);
-  assert.deepEqual(effects, ['get']);
+  exportedAccessorEffects.length = 0;
+  assert.deepEqual(exportedAccessorApi.M.groupBy([9], value => value).get(9), [9]);
+  assert.deepEqual(exportedAccessorEffects, ['get']);
 });
 
 QUnit.test('constructor census: an unknown class key retains the guarded receiver', assert => {
@@ -50,7 +52,10 @@ QUnit.test('constructor census: an unknown class key retains the guarded receive
     static [source.key] = Iterator;
   }
   const { P: { from } } = C;
-  assert.deepEqual([...from([3, 4])], [3, 4]);
+  const result = from([3, 4]);
+  assert.false(Array.isArray(result));
+  assert.same(typeof result.next, 'function');
+  assert.deepEqual([...result], [3, 4]);
   assert.deepEqual(effects, ['key']);
 });
 

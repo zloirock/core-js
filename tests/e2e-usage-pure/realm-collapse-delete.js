@@ -579,7 +579,8 @@ QUnit.test('realm collapse: claimless-delete', assert => {
 QUnit.test('realm collapse: vestigial-delete', assert => {
   for (const requested of [false, true]) withWindowPresence(requested, present => {
     const root = globalThis;
-    return withTemporaryProperty(root, 'slotD', 17, () => withTemporaryProperty(root, 'items', [1, 3], () => {
+    const target = Reflect;
+    return withTemporaryProperty(target, 'slot', 29, () => withTemporaryProperty(root, 'slotD', 17, () => {
       const effects = [];
       function read(choice) {
         const g = globalThis;
@@ -593,7 +594,8 @@ QUnit.test('realm collapse: vestigial-delete', assert => {
       }
       assert.true(value);
       assert.deepEqual(effects, []);
-      assert.strictEqual(root.slotD, present ? 17 : 17);
+      assert.same(Object.hasOwn(target, 'slot'), !present);
+      assert.strictEqual(root.slotD, 17);
     }));
   });
 });
@@ -601,7 +603,8 @@ QUnit.test('realm collapse: vestigial-delete', assert => {
 QUnit.test('realm collapse: vestigial-read', assert => {
   for (const requested of [false, true]) withWindowPresence(requested, present => {
     const root = globalThis;
-    return withTemporaryProperty(root, 'slotD', 17, () => withTemporaryProperty(root, 'items', [1, 3], () => {
+    const target = Reflect;
+    return withTemporaryProperty(target, 'slot', 29, () => withTemporaryProperty(root, 'slotD', 17, () => {
       const effects = [];
       function read(choice) {
         const g = globalThis;
@@ -613,9 +616,9 @@ QUnit.test('realm collapse: vestigial-read', assert => {
       } catch (error) {
         value = error.name;
       }
-      assert.deepEqual(value, present ? undefined : undefined);
+      assert.strictEqual(value, present ? 29 : undefined);
       assert.deepEqual(effects, []);
-      assert.strictEqual(root.slotD, present ? 17 : 17);
+      assert.strictEqual(root.slotD, 17);
     }));
   });
 });

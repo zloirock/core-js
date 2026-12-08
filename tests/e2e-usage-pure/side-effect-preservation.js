@@ -83,14 +83,14 @@ QUnit.test('side effect: .name memo resolves chain-root call inner content and r
   } catch (error) {
     memberChain = error.name;
   }
-  assert.strictEqual(memberChain, hasWindow ? 'Map' : 'TypeError');
+  assert.strictEqual(memberChain, hasWindow ? Map.name : 'TypeError');
   assert.strictEqual(m, 1);
   let p = 0;
   const polyfillable = (() => {
     p += [1].flat()[0];
     return globalThis;
   })().self.Set.name;
-  assert.strictEqual(polyfillable, 'Set');
+  assert.strictEqual(polyfillable, Set.name);
   assert.strictEqual(p, 1);
 });
 
@@ -105,14 +105,14 @@ QUnit.test('side effect: optional .name on a chain-root-call receiver runs recei
     r += 1;
     return globalThis;
   })()?.Map.name;
-  assert.strictEqual(bareRoot, 'Map');
+  assert.strictEqual(bareRoot, Map.name);
   assert.strictEqual(r, 1);
   let k = 0;
   const keySe = (() => {
     r += 10;
     return globalThis;
   })()?.[(k += 1, 'Set')].name;
-  assert.strictEqual(keySe, 'Set');
+  assert.strictEqual(keySe, Set.name);
   assert.strictEqual(r, 11);
   assert.strictEqual(k, 1);
 });
@@ -543,11 +543,11 @@ QUnit.test('side effect: a chain-assign value copied into a collapse keeps its o
   }
   const viaPrefix = (q = (counted().at(0), globalThis)).Map.name;
   assert.strictEqual(calls, 1);
-  assert.same(viaPrefix, 'Map');
+  assert.same(viaPrefix, Map.name);
   assert.same(q, globalThis);
   let p;
   const viaParenValue = (p = (globalThis)).Map.name;
-  assert.same(viaParenValue, 'Map');
+  assert.same(viaParenValue, Map.name);
   assert.same(p, globalThis);
 });
 

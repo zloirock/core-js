@@ -224,15 +224,16 @@ QUnit.test('destructuring parameter: deferred native getters retain each default
 });
 
 QUnit.test('destructuring parameter: a selected caller receiver is mirrored once', assert => {
-  const choose = JSON.parse('true');
-  const events = [];
-  const arrayResult = (([{ with: replace }]) => replace.call([1], 0, 7))([
-    choose ? (events.push('left'), [1]) : (events.push('right'), [2]),
-  ]);
-  const mixedResult = (({ at: method }) => method.call('ab', -1))(choose ? 'ab' : [1, 2]);
-  assert.deepEqual(arrayResult, [7]);
-  assert.same(mixedResult, 'b');
-  assert.deepEqual(events, ['left']);
+  for (const choose of [true, false]) {
+    const events = [];
+    const arrayResult = (([{ with: replace }]) => replace.call([1], 0, 7))([
+      choose ? (events.push('left'), [1]) : (events.push('right'), [2]),
+    ]);
+    const mixedResult = (({ at: method }) => method.call([21, 34], 0))(choose ? 'ab' : [1, 2]);
+    assert.deepEqual(arrayResult, [7]);
+    assert.same(mixedResult, choose ? '2' : 21);
+    assert.deepEqual(events, [choose ? 'left' : 'right']);
+  }
 });
 
 QUnit.test('destructuring parameter: instance getters follow arguments and preceding defaults', assert => {

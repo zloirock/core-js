@@ -35,15 +35,18 @@ QUnit.test('destructuring: spread getters run before the pattern writes its firs
   const extra = {
     get value() { events.push(typeof from); return 7; },
   };
+  const nativeFrom = Object.getOwnPropertyDescriptor(Array, 'from')?.value;
+  const nativeOf = Object.getOwnPropertyDescriptor(Array, 'of')?.value;
   let from = 'old';
   let value;
   ({ Array: { from }, value } = { ...extra, Array });
+  assert.same(from, nativeFrom);
   assert.same(value, 7);
   assert.deepEqual(events, ['string']);
 
   const quiet = { value: 8 };
-  // eslint-disable-next-line no-unused-vars -- retain static slots without requiring wrapper polyfills
   const { Array: { of }, value: other } = { ...quiet, Array };
+  assert.same(of, nativeOf);
   assert.same(other, 8);
 });
 

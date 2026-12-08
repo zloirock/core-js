@@ -5,9 +5,12 @@ QUnit.test('syntax: async generator and for-await carry polyfilled values', asse
     yield 'abc'.at(-1);
   }
   async function collect() {
-    return await Array.fromAsync(items());
+    const viaLoop = [];
+    // eslint-disable-next-line unicorn/prefer-array-from-async -- exercise for-await over an async generator directly
+    for await (const item of items()) viaLoop.push(item);
+    return [viaLoop, await Array.fromAsync(items())];
   }
-  return collect().then(seen => assert.deepEqual(seen, [2, 'c']));
+  return collect().then(seen => assert.deepEqual(seen, [[2, 'c'], [2, 'c']]));
 });
 
 QUnit.test('async iteration uses the raw async value and awaits a sync element', assert => {

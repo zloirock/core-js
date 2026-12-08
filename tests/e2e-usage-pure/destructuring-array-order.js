@@ -782,10 +782,13 @@ QUnit.test('destructuring: positional static binds before a native neighbouring 
       return 9;
     },
   };
+  const nativeSign = Object.getOwnPropertyDescriptor(Math, 'sign')?.value;
+  const expectedSign = typeof E2E_POST_LOWERED === 'undefined' ? nativeSign : Math.sign;
   const rows = [Math, source];
   [{ sign }, { other }] = rows;
+  assert.same(sign, expectedSign);
   assert.same(other, 9);
-  assert.deepEqual(log, [typeof sign, null]);
+  assert.deepEqual(log, [typeof expectedSign, null]);
 });
 
 QUnit.test('destructuring: a static with rest stays after its for initializer', assert => {

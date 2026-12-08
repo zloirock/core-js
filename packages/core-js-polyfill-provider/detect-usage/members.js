@@ -51,6 +51,7 @@ import {
   POSSIBLE_GLOBAL_OBJECTS,
   privateNameSpelling,
   proxyNavEffectsHarvestable,
+  reassignmentBlocksGlobalResolve,
   runStandsInLoweredGuardTest,
   rootProgramOf,
   findNearestVarScopeOwner,
@@ -1732,9 +1733,26 @@ export function buildMemberMeta({ node, scope, adapter, path, resolveStaticKey =
       if (heldRealm && !guardedRealms.length) guardedRealms.push('globalThis');
       const init = unwrapRuntimeExpr(bindingDeclaratorNode(binding)?.init);
       const name = init?.alternate?.name;
+      const peeledInit = peelChainRootValue(init);
+      const initTail = peeledInit?.type === 'Identifier'
+        ? peelChainRootValue(followConstIdentifierInit({
+          node: peeledInit,
+          readNode: peeledInit,
+          ctx: { scope: binding?.scope ?? scope, adapter, path },
+        }).node)
+        : peeledInit;
       if (POSSIBLE_GLOBAL_OBJECTS.has(name)
         && (testsStaticWriteFlag(init.test, 'globalThis', name) || testsOriginalStatic(init.test, name))) {
         guardedRealms.push(...selectionArms.filter(arm => POSSIBLE_GLOBAL_OBJECTS.has(arm)));
+      } else if (!guardedRealms.length && initTail?.type === 'ConditionalExpression'
+        && binding && !reassignmentBlocksGlobalResolve({ binding, adapter, path })
+        && resolvePure && resolveBuiltIn({ kind: 'global', name: key })) {
+        const readAt = path && { node: path.node, path };
+        const backed = selectionArms.find(arm => POSSIBLE_GLOBAL_OBJECTS.has(arm)
+          && !insideEmittedCtorGuardBranch(path, adapter, classifyTarget, arm)
+          && isPristineProxyGlobal(adapter, arm, readAt)
+          && resolvePure({ kind: 'global', name: arm }, null));
+        if (backed) guardedRealms.push(backed);
       }
     }
     // A branch can name the realm without proving the whole selection is one. Capture the
