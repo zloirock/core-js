@@ -39,8 +39,10 @@ function assertHoisted() {
     ? readdirSync(join(NODE_MODULES, entry)).map(scoped => `${ entry }/${ scoped }`)
     : entry);
   for (const owner of installed) {
+    const nested = join(NODE_MODULES, owner, 'node_modules');
+    if (!existsSync(nested)) continue;
     for (const name of TS_SOURCE_PACKAGES) {
-      if (owner !== name && existsSync(join(NODE_MODULES, owner, 'node_modules', name))) {
+      if (owner !== name && existsSync(join(nested, name))) {
         throw new Error(`TS_SOURCE_PACKAGES: ${ owner } carries its own copy of ${ name } - \`tsSources\` `
           + 'resolves every bare specifier to the top-level copy, so the two versions would be mixed '
           + 'silently. Reconcile the pinned versions so npm hoists a single copy.');
@@ -54,7 +56,7 @@ assertHoisted();
 // candidate the path itself, and a bare `existsSync` answers `true` for a directory
 function firstExistingFile(candidates) {
   for (const candidate of candidates) {
-    if (existsSync(candidate) && statSync(candidate).isFile()) return candidate;
+    if (statSync(candidate, { throwIfNoEntry: false })?.isFile()) return candidate;
   }
   return null;
 }

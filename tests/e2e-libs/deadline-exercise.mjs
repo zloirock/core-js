@@ -4,8 +4,18 @@ import { setImmediate, setTimeout } from 'node:timers/promises';
 import { errorReason } from './diagnostics.mjs';
 
 // the caller is gone: nothing is left to report to, and the exercise can still hold handles
-// eslint-disable-next-line node/no-process-exit -- see above
-process.once('disconnect', () => process.exit(1));
+function exitDisconnected() {
+  // eslint-disable-next-line node/no-process-exit -- see above
+  process.exit(1);
+}
+
+// Guard against a closed or broken IPC pipe: without a callback, `EPIPE` re-enters `uncaughtException`.
+function send(message) {
+  // eslint-disable-next-line promise/prefer-await-to-callbacks -- Node's process.send() is callback-only; a promise wrapper would re-enter unhandledRejection
+  process.send(message, error => { if (error) exitDisconnected(); });
+}
+
+process.once('disconnect', exitDisconnected);
 const [{ module, method, args }] = await once(process, 'message');
 // Keep a never-settling exercise alive until the caller's deadline.
 process.channel.ref();
@@ -16,16 +26,16 @@ process.on('unhandledRejection', reason => {
   throw new Error(`unhandled rejection - ${ errorReason(reason) }`, { cause: reason });
 });
 process.on('uncaughtException', error => {
-  process.send({ type: 'e2e-libs:failure', error: errorReason(error) });
+  send({ type: 'e2e-libs:failure', error: errorReason(error) });
 });
 
 try {
-  process.send({ type: 'e2e-libs:ready' });
+  send({ type: 'e2e-libs:ready' });
   const result = await run(...args);
   // Let already queued timers run, then let Node deliver their unhandled rejections.
   await setTimeout(0);
   await setImmediate();
-  process.send({ type: 'e2e-libs:result', result });
+  send({ type: 'e2e-libs:result', result });
 } catch (error) {
-  process.send({ type: 'e2e-libs:failure', error: errorReason(error) });
+  send({ type: 'e2e-libs:failure', error: errorReason(error) });
 }

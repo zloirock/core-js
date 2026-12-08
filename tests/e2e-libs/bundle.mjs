@@ -29,7 +29,7 @@ function entryPlugin({ exercise, entryGlobal }) {
 }
 
 // Text scan rather than `importSet` in transpiler-differential: avoids reparsing every module of a library graph twice.
-const SPEC_RE = /(?:from|import|require\()\s*["'](?<spec>(?:core-js|@core-js\/pure)\/[^"']+)["']/g;
+const SPEC_RE = /\b(?:from|import|require\()\s*(?<q>["'])(?<spec>(?:core-js|@core-js\/pure)\/[^"']+)\k<q>/g;
 
 // The recorder reads TEXT, so it answers for a specifier only while it is still spelled the way a
 // provider wrote it - and it reads at two points, because no single one sees every provider. The

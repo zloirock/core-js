@@ -2,8 +2,7 @@
 // Node built-ins only: loaded inside bare `node` child processes without `zx`.
 import { fork } from 'node:child_process';
 
-// stopping a process tree on Windows goes through `taskkill`, which can take far longer than a signal
-const CHILD_STOP_TIMEOUT_MS = process.platform === 'win32' ? 30_000 : 10_000;
+const CHILD_STOP_TIMEOUT_MS = 10_000;
 // loading the driver is bounded apart from the exercise, whose own deadline starts on readiness
 const STARTUP_TIMEOUT_MS = 120_000;
 
