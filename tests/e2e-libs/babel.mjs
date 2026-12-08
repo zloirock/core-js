@@ -17,13 +17,42 @@ const COREJS = requireHere.resolve('@core-js/babel-plugin');
 
 const BABEL_EXTENSIONS = ['.js', '.mjs', '.cjs', '.ts', '.mts', '.cts'];
 
+function isPlainTransformResult(result) {
+  return Boolean(result)
+    && typeof result === 'object'
+    && typeof result.code === 'string'
+    && (result.map === null || result.map === undefined)
+    && Object.keys(result).every(key => key === 'code' || key === 'map');
+}
+
+// Reuse plain ES5 down-compilation across a group's unplugin phases without touching provider builds.
+function withTransformCache(plugin, cache) {
+  const { transform } = plugin;
+  async function handler(code, id, options) {
+    let byCode = cache.get(id);
+    const hit = byCode?.get(code);
+    if (hit) return { ...hit };
+    const result = await transform.handler.call(this, code, id, options);
+    if (isPlainTransformResult(result)) {
+      if (!byCode) cache.set(id, byCode = new Map());
+      byCode.set(code, Object.hasOwn(result, 'map') ? { code: result.code, map: result.map } : { code: result.code });
+    }
+    return result;
+  }
+  return { ...plugin, transform: { ...transform, handler } };
+}
+
 // The ES5 down-compile. `coreJs` turns the same pass into the babel-plugin PROVIDER build.
-export function makeBabelPlugin(coreJs = null) {
+export function makeBabelPlugin(coreJs = null, cache = null) {
+  if (coreJs && cache) throw new TypeError('makeBabelPlugin: cannot cache transforms with a core-js plugin');
   const provider = coreJs ? [[COREJS, coreJs]] : [];
-  return babel({
+  const plugin = babel({
     // `bundled` moves the helpers into a module the bundler creates, which no provider transforms,
     // so the polyfills they need leave the bundle while every gate stays green
     babelHelpers: 'inline',
+    // Options below hardcode `configFile: false`, `babelrc: false`, `modules: false` and `inline` helpers,
+    // so plugin-babel's uncached per-module preflight transform would only re-check fixed settings.
+    skipPreflightCheck: true,
     extensions: BABEL_EXTENSIONS,
     filter: id => !isCoreJsModule(id) && shouldTransform(id),
     configFile: false,
@@ -36,4 +65,5 @@ export function makeBabelPlugin(coreJs = null) {
       { exclude: [TS_EXTENSION, isExerciseChecker], plugins: provider },
     ],
   });
+  return cache ? withTransformCache(plugin, cache) : plugin;
 }
