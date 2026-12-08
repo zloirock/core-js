@@ -57,10 +57,11 @@ function resolveCompression(option) {
   return Object.freeze(resolved);
 }
 
-// down to the empty string, `'/'` included: the route is pasted in front of `/<id>.js`, so a
-// route that is nothing but slashes would produce `//<id>.js` - a protocol-relative URL, which
-// sends the browser to a HOST named after the bundle instead of to us
-function withoutTrailingSlashes(path) {
+// Serialize the pathname once for both HTML and routing. Keep script URLs root-relative.
+function normalizeRoute(route) {
+  const url = new URL('http://localhost');
+  url.pathname = route;
+  const path = url.pathname.replace(/^\/+/, '/');
   let end = path.length;
   while (end > 0 && path[end - 1] === '/') end--;
   return path.slice(0, end);
@@ -129,7 +130,7 @@ export default function configure(options, { warn, resolveVersions }) {
     directory,
     retain,
     compression: resolveCompression(compression),
-    route: withoutTrailingSlashes(route),
+    route: normalizeRoute(route),
     delivery,
     versions: resolveVersions(version ?? 'node_modules'),
   };

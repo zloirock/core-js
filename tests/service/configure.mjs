@@ -92,6 +92,7 @@ strictEqual(resolve({ scope: [], route: '/' }).config.route, '', 'configure #8')
 strictEqual(resolve({ scope: [], route: '//' }).config.route, '', 'configure #9');
 strictEqual(resolve({ scope: [], route: '/a/b/' }).config.route, '/a/b', 'configure #10');
 strictEqual(resolve({ scope: [] }).config.route, '/__core-js', 'configure #11');
+strictEqual(resolve({ scope: [], route: '/assets/..//app/' }).config.route, '/app', 'adapter-5 #13');
 throws(() => resolve({ scope: [], route: 'core-js' }), /`route`/, 'configure #12');
 
 strictEqual(resolve({ scope: [] }).config.delivery, 'bundle', 'configure #20');

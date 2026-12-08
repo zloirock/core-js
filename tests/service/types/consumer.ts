@@ -30,7 +30,7 @@ const visitor = service.identify(headers);
 const visitorEngine: string | undefined = visitor?.engine;
 // the other row the visitor could be on, where the string leaves two open
 const visitorBase: string | undefined = visitor?.alternate?.version;
-const markup: string = service.scriptTag('<head>', { src: url, csp: null });
+const markup: string = service.scriptTag('<head>', { src: url, csp: ["default-src 'self'", "script-src 'none'"] });
 const delivery: 'bundle' | 'fixed' = service.config.delivery;
 const fixedUrl: string = service.scriptUrl;
 const src: string = service.srcFor(headers);

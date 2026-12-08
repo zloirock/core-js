@@ -1,6 +1,7 @@
 import { deepStrictEqual, ok, strictEqual } from 'node:assert/strict';
 import { mock } from 'node:test';
 import { Parser } from 'parse5';
+import createService from '@core-js/service';
 import createScriptTag from '../../packages/core-js-service/internals/ui/script-tag.js';
 
 const SRC = '/__core-js/abc.js';
@@ -81,9 +82,9 @@ ok(tagged(linking).startsWith(`<head><script src="${ SRC }"></script>`), 'script
 
 // a policy that blocks the tag fails where nobody looks - modern browsers stay quiet about it, and
 // the page breaks on the old ones the polyfills were for
-function withPolicy(csp) {
+function withPolicy(csp, prefix = '<head>') {
   const { insert: tag, reported: warnings } = inserter();
-  return { markup: tag('<head>', { src: SRC, csp }), warnings };
+  return { markup: tag(prefix, { src: SRC, csp }), warnings };
 }
 
 const nonce = withPolicy("script-src 'nonce-r4nd0m' 'strict-dynamic'");
@@ -134,6 +135,10 @@ strictEqual(withPolicy('default-src-foo').markup,
 
 const opening = '<!doctype html><head>';
 const tag = `<script src="${ SRC }"></script>`;
+const { scriptTag } = createService({ scope: [], targets: { ie: '11' } });
+const bomOpening = '\uFEFF<!doctype html><!-- comment --><head><meta charset="utf-8">';
+strictEqual(scriptTag(bomOpening, { src: SRC }), bomOpening + tag, 'script-tag-2 #6');
+strictEqual(scriptTag(bomOpening + tag, { src: SRC }), bomOpening + tag, 'script-tag-2 #7');
 for (const content of [
   '<script>const template = "<meta charset=utf-8>";</script>',
   '<title>Example: <meta charset=utf-8></title>',
@@ -150,13 +155,61 @@ for (const content of [
 const installed = `${ opening }<SCRIPT type=text/javascript SRC='${ SRC }'></SCRIPT>`;
 strictEqual(tagged(installed), installed, 'script-tag-1 #10');
 
+const encodedSrc = '/menu-%C3%A9%20files/%2Fassets/polyfills.js';
+const localizedTag = `<script nonce="kept" src="${ encodedSrc }"></script>`;
+const applicationTag = '<script src="/app.js"></script>';
+strictEqual(insert(opening + applicationTag + localizedTag, { src: encodedSrc }),
+  opening + localizedTag + applicationTag, 'script-tag-1 #22');
+const literalTag = '<script src="/menu-\u00E9 files/%2Fassets/polyfills.js"></script>';
+strictEqual(insert(opening + literalTag, { src: encodedSrc }),
+  `${ opening }<script src="${ encodedSrc }"></script>${ literalTag }`, 'script-tag-1 #23');
+
+const quotedSrc = '/assets.js?label="app"&theme=light';
+const quotedTag = '<script src="/assets.js?label=&quot;app&quot;&amp;theme=light"></script>';
+strictEqual(insert(opening, { src: quotedSrc }), opening + quotedTag, 'script-tag-1 #24');
+strictEqual(insert(opening + quotedTag, { src: quotedSrc }), opening + quotedTag, 'script-tag-1 #25');
+
 strictEqual(withPolicy("script-src 'none'; script-src-elem 'self'").markup, tagged('<head>'), 'script-tag-3 #18');
 strictEqual(withPolicy("script-src-elem 'self'; script-src 'none'").markup, tagged('<head>'), 'script-tag-3 #19');
 strictEqual(withPolicy("script-src 'self'; script-src-elem 'none'").markup, '<head>', 'script-tag-3 #20');
 
+const policies = ["script-src 'none'", "script-src-elem 'self'"];
+for (const csp of [policies, policies.toReversed(), policies.join(', ')]) {
+  deepStrictEqual(withPolicy(csp), { markup: '<head>', warnings: [] }, 'script-tag-3 #21');
+}
+const sharedNonce = withPolicy(["script-src 'nonce-first' 'nonce-shared'", "default-src 'nonce-shared'"]);
+strictEqual(sharedNonce.markup, `<head><script src="${ SRC }" nonce="shared"></script>`, 'script-tag-3 #22');
+deepStrictEqual(sharedNonce.warnings, [], 'script-tag-3 #23');
+const cdnPolicy = ["script-src 'nonce-one' 'nonce-common'", "script-src https://cdn.example 'nonce-common'"];
+for (const csp of [cdnPolicy, cdnPolicy.toReversed()]) {
+  deepStrictEqual(withPolicy(csp), {
+    markup: `<head><script src="${ SRC }" nonce="common"></script>`,
+    warnings: [],
+  }, 'script-tag-3 #26');
+}
+deepStrictEqual(withPolicy(["script-src 'nonce-one'", "script-src 'nonce-two'"]).warnings, ['script-tag:csp'], 'script-tag-3 #24');
+const documentHead = '<head><base href="https://cdn.example/"><meta charset="utf-8">';
+const sharedPolicies = ["script-src 'self' 'nonce-shared'", "script-src 'nonce-other' 'nonce-shared'"];
+for (const csp of [sharedPolicies, sharedPolicies.toReversed()]) {
+  deepStrictEqual(withPolicy(csp, documentHead), {
+    markup: `${ documentHead }<script src="${ SRC }" nonce="shared"></script>`,
+    warnings: [],
+  }, 'script-tag-3 #28');
+}
+for (const origin of ["'self'", 'https://app.example']) {
+  const conflictingPolicies = [`script-src ${ origin } 'nonce-one'`, "script-src https://cdn.example 'nonce-two'"];
+  for (const csp of [conflictingPolicies, conflictingPolicies.toReversed(), conflictingPolicies.join(', ')]) {
+    deepStrictEqual(withPolicy(csp), { markup: `<head>${ tag }`, warnings: ['script-tag:csp'] }, 'script-tag-3 #27');
+  }
+}
+
 const app = '<script>window.start()</script>';
 const existing = `<SCRIPT nonce="kept" src='${ SRC }'></SCRIPT>`;
 const charset = '<meta charset=utf-8>';
+const pagePolicies = ["script-src 'self' 'nonce-other'", "script-src https://cdn.example 'nonce-kept'"];
+for (const scripts of [existing + app, app + existing]) {
+  deepStrictEqual(withPolicy(pagePolicies, opening + scripts), { markup: opening + existing + app, warnings: [] }, 'script-tag-3 #29');
+}
 strictEqual(tagged(opening + charset + app + existing), opening + charset + existing + app, 'script-tag-1 #11');
 strictEqual(tagged(opening + existing + app), opening + existing + app, 'script-tag-1 #12');
 const cut = `<script src='${ SRC }'>`;

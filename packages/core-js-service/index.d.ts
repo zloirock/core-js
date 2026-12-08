@@ -138,7 +138,7 @@ interface Service {
   /** request headers to the name of the bundle for that visitor */
   chooseBundle(headers: RequestHeaders): string;
   /** the beginning of an HTML response, with the tag put where it runs before the application */
-  scriptTag(prefix: string, options: { src: string, csp?: string | null }): string;
+  scriptTag(prefix: string, options: { src: string, csp?: string | readonly string[] | null }): string;
   /** answers one request for a bundle */
   serve(request: BundleRequest, response: unknown, bundleId: string): Promise<void>;
   /** answers one request for the fixed address: the bundle for that visitor, the baseline while it

@@ -6,7 +6,9 @@ Requires Node.js `^22.18.0 || >=24.11.0`. The package exports ES modules and Typ
 
 ## Express
 
-Register the middleware after `compression()` and before routes that serve HTML. Set `Content-Type: text/html` before writing the body. The middleware scans the first 4096 bytes to insert or reuse a blocking script before application code. It skips already compressed and partial responses.
+Register the middleware after `compression()` and before routes that serve HTML. Set `Content-Type: text/html` with `res.type()` or `res.setHeader()` before writing the body. The middleware scans up to 4096 bytes to insert or reuse a blocking script before application code. It skips compressed, partial and UTF-16 bodies, responses with sent headers, and responses that declare `ETag`, `Content-Digest` or `Repr-Digest` in `Trailer`.
+
+The middleware removes stale body headers when it changes the HTML. If the media type changes during buffering, it forwards the original bytes in order and removes stale body headers while the headers are still writable. After the handler sends the headers, the next body write forwards any buffered prefix immediately.
 
 ```js
 import compression from 'compression';
@@ -24,6 +26,12 @@ app.use(express.static('public'));
 app.listen(3000);
 ```
 
+Full HTML responses from `express.static` support insertion. Page handlers own conditional and range requests. The middleware leaves HEAD requests to the page handler and preserves the headers of 304 and partial responses. To validate the final HTML with an ETag, insert the tag with `polyfills.service.scriptTag()` before `res.send()` and set the page's `Vary` for the delivery mode.
+
+The middleware reads the `Content-Security-Policy` response header. An empty applicable script source list or a sole `'none'` disables insertion. For a new tag it uses a nonce shared by all policies that list nonces. If those policies have no common nonce, it inserts the tag without one and warns.
+
+To render your own blocking tag, prepend the middleware's mount path to `polyfills.service.srcFor(req.headers)` and let your template escape the HTML attribute. The middleware preserves the tag and its attributes when the parsed `src` matches that string exactly. Writing a literal space in place of `%20` can produce a second tag.
+
 Script URLs start with the Express mount path followed by the service's `route` (default `/__core-js`). For example, with `delivery: 'fixed'`, `app.use(polyfills)` serves `/__core-js/polyfills.js`, and `app.use('/app', polyfills)` serves `/app/__core-js/polyfills.js`. To use the latter URL with middleware mounted at the root, set `route: '/app/__core-js'`.
 
 ## Delivery and caching
@@ -31,7 +39,7 @@ Script URLs start with the Express mount path followed by the service's `route` 
 | | `delivery: 'bundle'` (default) | `delivery: 'fixed'` |
 | --- | --- | --- |
 | Script URL | `<route>/<bundleId>.js`, selected on the HTML request | `<route>/polyfills.js`, selected on the script request |
-| HTML caching | Adds `User-Agent, Accept-Encoding` to `Vary` on modified HTML | The same tag for every browser. Preserves existing `Vary`. |
+| HTML caching | Adds `User-Agent, Accept-Encoding` to `Vary` when selecting a tag, including reuse of an existing tag | The same tag for every browser. Preserves existing `Vary`. |
 | Script caching | `public, max-age=31536000, immutable, no-transform`. Varies by `Accept-Encoding`. | `private, no-cache, no-transform`. Varies by `User-Agent, Accept-Encoding`. |
 | Selected bundle still warming | `302` to the baseline URL with `Cache-Control: no-store` | Serves baseline bytes at the same URL |
 
@@ -60,7 +68,7 @@ Creating the service computes the bundle plan synchronously. The first Express r
 | `exclude` | `[]` | Exclude modules by name or regular expression. |
 | `version` | `'node_modules'` | `'node_modules'` or `null` selects the installed core-js version. `'package.json'` reads the project's declared dependency. An explicit core-js 4 version must include the minor component. |
 | `minify` | `true` | Minify generated bundles. |
-| `route` | `'/__core-js'` | Base path for script URLs, relative to the mount point. Must start with `/`. |
+| `route` | `'/__core-js'` | Base path for script URLs, relative to the mount point. Must start with `/`. Spaces and Unicode are URL-encoded. Existing percent escapes are preserved. |
 | `delivery` | `'bundle'` | `'bundle'` uses a URL containing the selected bundle ID. `'fixed'` uses one URL and selects the bundle on the script request. |
 | `compression` | `{ identity: true, gzip: true }` | Set the complete list of stored encodings. Use booleans for `identity`, `gzip` and `br`, or zlib options for either compressor. Enable at least one encoding. |
 | `directory` | `null` | Keep bundles in memory. Set a directory to reuse bundles across restarts. |

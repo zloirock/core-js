@@ -1,285 +1,182 @@
-/* eslint-disable promise/prefer-await-to-callbacks -- the signature of `res.write` and `res.end` */
-import { ServerResponse } from 'node:http';
 import { HTML_PREFIX } from '../../../../config.js';
-import varyBy from '../../vary.js';
+import interceptMethod from './intercept-method.js';
+import {
+  allowsDocumentScript,
+  discardFragmentHeaders,
+  hasUTF16Charset,
+  isEncoded,
+  isHTML,
+  removeBodyHeaders,
+  requiresOriginalBody,
+  varyDocument,
+} from './html-response-headers.js';
 
-// gzip's first two bytes. if we see them, the response was compressed before it reached us
-const GZIP = 0x1F8B;
+const { nextTick } = process;
 
-function normalize(chunk, encoding, callback) {
-  if (typeof chunk == 'function') return [null, null, chunk];
-  if (typeof encoding == 'function') return [chunk, null, encoding];
-  return [chunk, encoding, callback];
+const UTF8_BOM = '\xEF\xBB\xBF'; // bytes in the Latin-1 prefix
+const GZIP_MAGIC = 0x1F8B;
+const UTF16_BE_BOM = 0xFEFF;
+const UTF16_LE_BOM = 0xFFFE;
+
+function isBodylessStatus(status) {
+  return status < 200 || status === 204 || status === 205 || status === 304;
 }
 
-function isHTML(response) {
-  const type = response.getHeader('content-type');
-  return typeof type == 'string' && type.toLowerCase().includes('text/html');
-}
-
-// what a document begins with, read from the first chunk alone and only to tell the developer that
-// their pages are going out without a tag
 function looksLikeHTML(chunk) {
   if (!chunk) return false;
-
   const start = ArrayBuffer.isView(chunk)
     ? Buffer.from(chunk.buffer, chunk.byteOffset, Math.min(chunk.byteLength, 64)).toString('latin1')
     : String(chunk).slice(0, 64);
-
   return /^\s*<(?:!doctype html|html[\s>])/i.test(start);
 }
 
-// everything on this path is synchronous. `res.write` cannot be made to wait, and waiting would
-// mean buffering the whole response and taking over its backpressure
-export default function interceptHTMLResponse(request, response, base, { config, srcFor, scriptTag, warn }) {
-  const original = { end: response.end, write: response.write };
-  const head = [];
-  let size = 0;
-  let rangeHidden = false;
-  let validatingHTML = false;
+export default function interceptHTMLResponse(request, response, baseUrl, { config, srcFor, scriptTag, warn }) {
+  if (request.method === 'HEAD') return;
+  const { write, end } = response;
+  const chunks = [];
+  let bufferedLength = 0;
 
-  const { headers, method } = request;
-  const { range } = headers;
-  const ifRange = headers['if-range'];
-  const retrieval = method === 'GET' || method === 'HEAD';
+  const restoreWrite = interceptMethod(response, 'write', interceptWrite);
+  const restoreEnd = interceptMethod(response, 'end', interceptEnd);
 
-  function canTransform() {
-    const encoding = response.getHeader('content-encoding');
-    return isHTML(response) && (!encoding || String(encoding).trim().toLowerCase() === 'identity');
-  }
-
-  // express.static snapshots Range before it knows the file type, then checks If-Range
-  // after setting it. An obsolete source range must fall back to a full transformed GET.
-  function restoreRange() {
-    if (!rangeHidden) return;
-    rangeHidden = false;
-    headers.range = range;
-    if (ifRange === undefined) delete headers['if-range'];
-    else headers['if-range'] = ifRange;
-  }
-
-  if (retrieval && range) {
-    original.setHeader = response.setHeader;
-    function updateRange() {
-      if (canTransform()) {
-        rangeHidden = true;
-        delete headers.range;
-        headers['if-range'] = 'W/"core-js-transformed"';
-      } else restoreRange();
+  function interceptWrite(chunk, ...args) {
+    if (!bufferedLength && (response.statusCode === 204 || response.statusCode === 304)) {
+      restore();
+      return write.call(this, chunk, ...args);
     }
-    response.setHeader = function (name, value) {
-      const result = original.setHeader.call(this, name, value);
-      if (/^content-(?:encoding|type)$/i.test(name)) updateRange();
-      return result;
-    };
-    updateRange();
+    if (response.statusCode === 205) {
+      prepareBodylessHeaders();
+      // Node commits the headers on write but accepts body bytes for 205.
+      return write.call(this, '', ...args);
+    }
+    const [encoding, callback] = args;
+    if (!isBodylessStatus(response.statusCode)) {
+      const hasHTMLType = isHTML(response);
+      const mustPreserveBody = requiresOriginalBody(response);
+      if (!bufferedLength && (!hasHTMLType || mustPreserveBody)) {
+        passThrough(chunk, hasHTMLType);
+        return write.call(this, chunk, ...args);
+      }
+      append(chunk, encoding);
+      const isPrefixComplete = bufferedLength >= HTML_PREFIX;
+      if (!hasHTMLType || mustPreserveBody || isPrefixComplete || (bufferedLength > 0 && response.headersSent)) {
+        return flush({ hasHTMLType, mustPreserveBody, isPrefixComplete }, ...args);
+      }
+      if (ArrayBuffer.isView(chunk) && chunk.byteLength) chunks[chunks.length - 1] = Buffer.copyBytesFrom(chunk);
+    }
+    // Node delivers write callbacks on nextTick, ahead of promise microtasks.
+    const onWrite = typeof encoding == 'function' ? encoding : callback;
+    if (onWrite) nextTick(onWrite);
+    return true;
   }
 
-  if (retrieval && (range || headers['if-modified-since'] || headers['if-none-match'])) {
-    original.getHeader = response.getHeader;
-    response.getHeader = function (name) {
-      if (/^(?:etag|last-modified)$/i.test(name)) {
-        validatingHTML = canTransform();
-        if (validatingHTML) return undefined;
+  function interceptEnd(chunk, ...args) {
+    if (isBodylessStatus(response.statusCode)) {
+      restore();
+      prepareBodylessHeaders();
+    } else {
+      const hasHTMLType = isHTML(response);
+      const mustPreserveBody = requiresOriginalBody(response);
+      if (!bufferedLength && (!hasHTMLType || mustPreserveBody)) {
+        passThrough(chunk, hasHTMLType);
+        return end.call(this, chunk, ...args);
       }
-      return original.getHeader.call(this, name);
-    };
+      const hasPrefix = bufferedLength > 0;
+      if (typeof chunk != 'function') append(chunk, args[0]);
+      if (hasPrefix && hasHTMLType && !mustPreserveBody && !response.headersSent) discardFragmentHeaders(response, bufferedLength);
+      flush({ hasHTMLType, mustPreserveBody, isPrefixComplete: true });
+    }
+
+    const onEnd = typeof chunk == 'function' ? chunk : args.find(arg => typeof arg == 'function');
+    return onEnd ? end.call(this, undefined, onEnd) : end.call(this);
+  }
+
+  function prepareBodylessHeaders() {
+    if (response.headersSent || response.statusCode === 304) return;
+    if (bufferedLength) discardFragmentHeaders(response);
+    if (response.statusCode === 205
+      && response.getHeader('transfer-encoding') === undefined && response.getHeader('trailer') === undefined) {
+      response.setHeader('content-length', '0');
+    }
   }
 
   function restore() {
-    if (original.setHeader) {
-      restoreRange();
-      response.setHeader = original.setHeader;
-    }
-    if (original.getHeader) response.getHeader = original.getHeader;
-    response.end = original.end;
-    response.write = original.write;
+    restoreWrite();
+    restoreEnd();
   }
 
-  function documentHeaders() {
-    response.removeHeader('content-length');
-    response.removeHeader('etag');
-    response.removeHeader('last-modified');
-    response.removeHeader('accept-ranges');
-    if (config.delivery !== 'fixed') {
-      varyBy(response, 'user-agent');
-      varyBy(response, 'accept-encoding');
-    }
-  }
-
-  // the three ways the insertion is given up on: the beginning goes out exactly as it arrived, and
-  // the developer is told once - a page without polyfills is a page, but nobody can see it is one
-  function giveUp(condition, message, callback) {
-    warn(condition, message);
-
-    return writeOut(0, null, callback);
-  }
-
-  function flush(callback) {
+  function passThrough(chunk, hasHTMLType) {
     restore();
-
-    // nothing was written, so there is no document to put a tag into - and a response with no
-    // body must not be given one: a 304 with a body is a protocol violation
-    if (!size) return true;
-    if (response.statusCode === 206 || response.getHeader('content-range') !== undefined) {
-      return writeOut(0, null, callback);
-    }
-
-    // only the beginning is ever looked at, so only the beginning is joined and decoded: doing it
-    // to everything held would make three full passes over the whole response to read its first
-    // few kilobytes
-    const prefix = Buffer.concat(head, Math.min(size, HTML_PREFIX));
-
-    // both this and `compression` replace `res.write`, and the one that replaces it LATER sees the
-    // body first - so this middleware is registered AFTER it. the failure is silent: gzipped
-    // bytes, nothing inserted, no polyfills anywhere
-    const encoding = response.getHeader('content-encoding');
-    const alreadyEncoded = !response.headersSent && encoding && String(encoding).trim().toLowerCase() !== 'identity';
-    if (alreadyEncoded || (prefix.length > 1 && prefix.readUInt16BE(0) === GZIP)) {
-      return giveUp('adapter:compressed', 'the HTML response was already compressed when it reached the '
-        + 'polyfill middleware, so no polyfill tag could be inserted - register this middleware AFTER '
-        + '`compression`, not before it', callback);
-    }
-
-    // latin1, not utf8: it is byte-preserving, so a multi-byte character split across two chunks
-    // survives, where utf8 would replace the half we hold. every anchor and the tag are ASCII
-    const beginning = prefix.toString('latin1');
-    let patched;
-
-    // a failure here happens inside the application's own `res.write`, halfway through a response -
-    // a page without polyfills is a page, a `res.write` that throws is the site
-    try {
-      patched = scriptTag(beginning, {
-        // the address is written from where the MIDDLEWARE is mounted, not from the root: a router
-        // that mounts it under a path strips that path from everything it hands on, so a route
-        // matched against `/__core-js/<id>.js` is reached at `/app/__core-js/<id>.js` from outside
-        src: `${ base }${ srcFor(request.headers) }`,
-        csp: response.getHeader('content-security-policy') ?? null,
-      });
-    } catch (error) {
-      return giveUp('adapter:tag-failed', `the polyfill tag could not be built (${ error.message }), so `
-        + 'the page is served exactly as it would be without this middleware', callback);
-    }
-
-    // the headers the insertion made wrong: the length and the `ETag` were computed before the edit,
-    // and the tag is chosen by `User-Agent` and `Accept-Encoding` - the latter is ours to name too,
-    // since on iOS one string comes from 15 and from 26, and only `zstd` tells them apart. the fixed
-    // address is the same for everyone, so with it the page varies by neither (adapter-6)
-    if (patched !== beginning) {
-      // with the headers already sent by `res.writeHead` none of it can be repaired, and a stale
-      // `Content-Length` cuts the page off at the client - half a page is worse than no tag
-      if (response.headersSent) {
-        return giveUp('adapter:headers-sent', 'the response headers were already sent when the polyfill '
-          + 'tag was ready, so no tag could be inserted - `Content-Length` would no longer match the '
-          + 'body. Set the headers with `res.setHeader` rather than `res.writeHead`', callback);
-      }
-
-      documentHeaders();
-    }
-
-    return writeOut(prefix.length, Buffer.from(patched, 'latin1'), callback);
-  }
-
-  // everything past the beginning leaves as it arrived: never decoded, never copied
-  function writeOut(skip, first, callback) {
-    let pending = first;
-    let writable = true;
-    for (const chunk of head) {
-      if (skip >= chunk.length) {
-        skip -= chunk.length;
-        continue;
-      }
-      if (pending && !original.write.call(response, pending)) writable = false;
-      pending = chunk.subarray(skip);
-      skip = 0;
-    }
-
-    // The last write owns the callback, including when the prefix is the entire body.
-    return original.write.call(response, pending, callback) && writable;
-  }
-
-  function collect(chunk, encoding) {
-    // `res.write` takes a Uint8Array as readily as a Buffer or a string, and `String(view)` turns
-    // one into the comma-separated list of its byte VALUES - destroying the response, not
-    // mis-decoding it
-    const bytes = ArrayBuffer.isView(chunk) ? chunk : Buffer.from(String(chunk), encoding ?? 'utf8');
-
-    head.push(bytes);
-    size += bytes.length;
-  }
-
-  // borrowed bytes are copied ONLY when they outlive the call that brought them: the callback
-  // below reports the write as done, and a pooled stream reuses its buffer the moment it hears
-  // that. what is flushed inside the same call is never exposed
-  function copyLastChunk() {
-    if (head.length) head[head.length - 1] = Buffer.copyBytesFrom(head.at(-1));
-  }
-
-  // a response not declared as HTML leaves untouched, but one that BEGINS like a document had its type
-  // set through `res.writeHead`, or none at all - a page that never gets its polyfills, said once
-  function decline(chunk) {
-    restore();
-
-    if (looksLikeHTML(chunk)) {
+    if (!hasHTMLType && looksLikeHTML(chunk)) {
       warn('adapter:undeclared-html', 'a response that begins like an HTML document was not declared as '
         + 'HTML, so no polyfill tag could be inserted into it - set `Content-Type` with '
         + '`res.setHeader` or `res.type`, before the body is written and not through `res.writeHead`');
     }
   }
 
-  response.write = function (rawChunk, rawEncoding, rawCallback) {
-    const [chunk, encoding, callback] = normalize(rawChunk, rawEncoding, rawCallback);
+  function append(chunk, encoding) {
+    if (!chunk) return;
+    const bytes = ArrayBuffer.isView(chunk) ? chunk : Buffer.from(String(chunk), typeof encoding == 'string' ? encoding : undefined);
+    if (bytes.length) {
+      chunks.push(bytes);
+      bufferedLength += bytes.length;
+    }
+  }
 
-    // decided at the first write, not at installation: the content type is only known once the
-    // application has set it
-    if (!isHTML(response)) {
-      decline(chunk);
-      return original.write.call(this, rawChunk, rawEncoding, rawCallback);
+  function flush({ hasHTMLType, mustPreserveBody, isPrefixComplete }, ...args) {
+    restore();
+    if (!hasHTMLType && !mustPreserveBody && !response.headersSent) removeBodyHeaders(response);
+    if (!bufferedLength) return true;
+    const output = hasHTMLType && !mustPreserveBody ? documentChunks(isPrefixComplete) : chunks;
+    let isWritable = true;
+    for (let i = 0; i < output.length - 1; i++) {
+      if (!write.call(response, output[i])) isWritable = false;
+    }
+    return write.call(response, output.at(-1), ...args) && isWritable;
+  }
+
+  function documentChunks(isPrefixComplete) {
+    if (!allowsDocumentScript(response)) return chunks;
+    const prefix = Buffer.concat(chunks, Math.min(bufferedLength, HTML_PREFIX));
+    const signature = prefix.length >= 2 ? prefix.readUInt16BE(0) : null;
+    if ((!response.headersSent && isEncoded(response)) || signature === GZIP_MAGIC) {
+      warn('adapter:compressed', 'the HTML response was already compressed when it reached the '
+        + 'polyfill middleware, so no polyfill tag could be inserted - register this middleware AFTER '
+        + '`compression`, not before it');
+      return chunks;
     }
 
-    if (chunk) collect(chunk, encoding);
+    if (!isPrefixComplete || hasUTF16Charset(response) || signature === UTF16_BE_BOM || signature === UTF16_LE_BOM) return chunks;
 
-    if (size >= HTML_PREFIX) {
-      if (!callback || original.write === ServerResponse.prototype.write) return flush(callback);
-      // Middleware such as compression accepts the bytes but drops the write callback.
-      // Own the caller's view before acknowledging it, even if the encoder is still reading it.
-      if (ArrayBuffer.isView(chunk)) copyLastChunk();
-      const writable = flush();
-      queueMicrotask(callback);
-      return writable;
-    }
-    copyLastChunk();
-
-    if (callback) callback();
-
-    // the bytes are held, not sent, so there is no backpressure to report yet
-    return true;
-  };
-
-  response.end = function (rawChunk, rawEncoding, rawCallback) {
-    const [chunk, encoding, callback] = normalize(rawChunk, rawEncoding, rawCallback);
-
-    // Express removes Content-Type before ending a wildcard 304. It still describes
-    // the negotiated document, just like HEAD, even though neither has bytes to inspect.
-    const { statusCode } = response;
-    const metadataOnly = (statusCode === 304 && validatingHTML)
-      || (method === 'HEAD' && statusCode >= 200 && ![204, 205, 206, 304].includes(statusCode)
-        && !response.getHeader('content-range') && canTransform());
-    if (metadataOnly && !response.headersSent) {
-      restore();
-      documentHeaders();
-      return original.end.call(this, callback);
+    // Latin-1 preserves each byte, including a UTF-8 character split at HTML_PREFIX.
+    const beginning = prefix.toString('latin1');
+    const hasUTF8BOM = beginning.startsWith(UTF8_BOM);
+    const html = hasUTF8BOM ? beginning.slice(UTF8_BOM.length) : beginning;
+    let patched;
+    try {
+      patched = scriptTag(html, {
+        src: `${ baseUrl }${ srcFor(request.headers) }`,
+        csp: response.getHeader('content-security-policy') ?? null,
+      });
+    } catch (error) {
+      warn('adapter:tag-failed', `the polyfill tag could not be built (${ error.message }), so `
+        + 'the page is served exactly as it would be without this middleware');
+      return chunks;
     }
 
-    if (!isHTML(response)) {
-      decline(chunk);
-      return original.end.call(this, rawChunk, rawEncoding, rawCallback);
+    if (response.headersSent) {
+      if (patched !== html) {
+        warn('adapter:headers-sent', 'the HTML headers were already sent, so automatic tag insertion was skipped. '
+          + 'Set the headers with `res.setHeader` rather than `res.writeHead` to allow insertion');
+      }
+      return chunks;
     }
+    if (patched !== html) removeBodyHeaders(response);
+    varyDocument(response, config.delivery);
 
-    if (chunk) collect(chunk, encoding);
-
-    flush();
-
-    return original.end.call(this, callback);
-  };
+    const first = patched === html ? prefix : Buffer.from(hasUTF8BOM ? UTF8_BOM + patched : patched, 'latin1');
+    // The first write to reach HTML_PREFIX flushes, so only the last chunk can extend past it.
+    const tailLength = bufferedLength - prefix.length;
+    return tailLength ? [first, chunks.at(-1).subarray(-tailLength)] : [first];
+  }
 }
