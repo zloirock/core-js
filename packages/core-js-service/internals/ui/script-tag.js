@@ -101,42 +101,47 @@ function insertionPoint(prefix, src) {
   return { at: Math.min(at, firstScript ?? Infinity), installed };
 }
 
-// a policy that blocks the tag fails where nobody is looking - modern browsers stay silent about it
-// and the page breaks on the old ones the polyfills were for
-function policy(csp) {
-  if (typeof csp != 'string') return { nonce: null, blocked: false };
-
-  const directives = csp.split(';').map(directive => directive.trim());
+function scriptSources(policy) {
+  const directives = policy.split(';').map(directive => directive.trim());
   const relevant = directives.find(directive => /^script-src-elem(?:\s|$)/i.test(directive))
     ?? directives.find(directive => /^script-src(?:\s|$)/i.test(directive))
     ?? directives.find(directive => /^default-src(?:\s|$)/i.test(directive));
+  return relevant?.split(/\s+/).slice(1);
+}
 
-  if (relevant === undefined) return { nonce: null, blocked: false };
+export function scriptPolicy(csp) {
+  if (!csp) return { nonce: null, blocked: false };
+  let commonNonces;
+  let isBlocked = false;
 
-  const [, ...sources] = relevant.split(/\s+/);
+  // Repeated fields and a comma-separated field both carry independently enforced policies.
+  for (const policy of String(csp).split(',')) {
+    const sources = scriptSources(policy);
+    if (!sources) continue;
+    if (!sources.length || (sources.length === 1 && sources[0].toLowerCase() === "'none'")) return null;
 
-  // a page that runs no script at all - most often the error page a framework generated for
-  // itself - cannot be missing a polyfill, and it is spelled two ways: `'none'` on its own, and a
-  // source list that is empty. beside any other source a browser ignores the keyword, and so do we
-  if (!sources.length || (sources.length === 1 && sources[0].toLowerCase() === "'none'")) return null;
+    const nonces = new Set();
+    for (const source of sources) {
+      const nonce = /^'nonce-(?<value>[\w+\-/]+={0,2})'$/i.exec(source)?.groups.value;
+      if (nonce) nonces.add(nonce);
+    }
+    if (nonces.size) {
+      commonNonces = commonNonces === undefined ? nonces : commonNonces.intersection(nonces);
+    } else {
+      const hasWebSource = sources.some(source => /^(?:'self'$|\*$|https?:)/i.test(source));
+      if (!hasWebSource || sources.some(source => source.toLowerCase() === "'strict-dynamic'")) isBlocked = true;
+    }
+  }
 
-  const nonce = /'nonce-(?<nonce>[^']+)'/.exec(relevant)?.groups.nonce ?? null;
-
-  if (nonce !== null) return { nonce, blocked: false };
-
-  // `strict-dynamic` makes host allowlists - `'self'` among them - stop applying, so a policy
-  // carrying it and no nonce leaves nothing that would let the tag through
-  const trusted = !/'strict-dynamic'/i.test(relevant)
-    && /(?:^|\s)(?:'self'|'unsafe-inline'|\*|https?:)/i.test(relevant);
-
-  return { nonce: null, blocked: !trusted };
+  const [nonce = null] = commonNonces ?? [];
+  return { nonce, blocked: isBlocked || commonNonces?.size === 0 };
 }
 
 // the beginning of the markup, the address of the bundle and the policy of the response, to the
 // same beginning with the tag in it
 export default function createScriptTag({ warn }) {
-  return function insert(prefix, { src, csp }) {
-    const allows = policy(csp);
+  function insert(prefix, { src, csp }) {
+    const allows = scriptPolicy(csp);
 
     // nothing runs on this page, so nothing can arrive too late for it
     if (allows === null) return prefix;
@@ -158,12 +163,17 @@ export default function createScriptTag({ warn }) {
     }
 
     if (blocked) {
-      warn('script-tag:csp', 'the content security policy of the page allows no nonce, so the polyfill '
-        + 'tag will be blocked - add a nonce to the policy, or allow the origin serving the bundles');
+      warn('script-tag:csp', 'the page CSP may block the polyfill tag - allow the bundle origin, '
+        + 'use a shared nonce or render a matching script tag permitted by the page policies');
     }
 
-    const tag = `<script src="${ src }"${ nonce === null ? '' : ` nonce="${ nonce }"` }></script>`;
+    const escapedSrc = src.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
+    const tag = `<script src="${ escapedSrc }"${ nonce === null ? '' : ` nonce="${ nonce }"` }></script>`;
 
     return prefix.slice(0, at) + tag + prefix.slice(at);
-  };
+  }
+
+  return (prefix, options) => prefix.startsWith('\uFEFF')
+    ? `\uFEFF${ insert(prefix.slice(1), options) }`
+    : insert(prefix, options);
 }
