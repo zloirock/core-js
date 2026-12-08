@@ -1,5 +1,6 @@
 import { HEADER_LIMIT } from '../../config.js';
 import parseAcceptEncoding from './accept-encoding.js';
+import readListHeader from './read-list-header.js';
 import { compareVersions, toTarget } from './target.js';
 
 // what the parser calls a browser, in the vocabulary of the compat data; any other name is "I do not know"
@@ -94,7 +95,8 @@ function iosVersion(userAgent, parsedVersion, zstd) {
 
 // whether the client asked for `zstd` - parsed, so `zstd;q=0` refuses it
 function asksForZstd(header) {
-  return typeof header == 'string' && header.length <= HEADER_LIMIT && parseAcceptEncoding(header).quality.get('zstd') > 0;
+  const value = readListHeader(header);
+  return Boolean(value) && parseAcceptEncoding(value).quality.get('zstd') > 0;
 }
 
 // a string the parser placed on iOS, where every browser is WKWebView whatever it calls itself

@@ -24,15 +24,16 @@ const id: string = service.plan.baseline.bundleId;
 const engine: string = service.plan.buckets[0].targets.chrome;
 const share: number = service.plan.buckets[0].share;
 const url: string = service.urlOf(id);
-const chosen: string = service.chooseBundle({ 'user-agent': 'x' });
-const visitor = service.identify({ 'user-agent': 'x' });
+const headers = { 'user-agent': 'x', 'accept-encoding': ['gzip', 'identity'] } as const;
+const chosen: string = service.chooseBundle(headers);
+const visitor = service.identify(headers);
 const visitorEngine: string | undefined = visitor?.engine;
 // the other row the visitor could be on, where the string leaves two open
 const visitorBase: string | undefined = visitor?.alternate?.version;
 const markup: string = service.scriptTag('<head>', { src: url, csp: null });
 const delivery: 'bundle' | 'fixed' = service.config.delivery;
 const fixedUrl: string = service.scriptUrl;
-const src: string = service.srcFor({ 'user-agent': 'x' });
+const src: string = service.srcFor(headers);
 const versions: string = service.config.versions.coreJS;
 const builderVersion: string = service.config.versions.builder;
 
@@ -46,7 +47,8 @@ async function run(): Promise<void> {
   const list = await service.bundles.modules(id);
   const pruned = await service.bundles.prune();
   console.log(built.length, failed.length, bytes?.length, list?.length, pruned.length, engine, share, chosen, markup, versions, url);
-  await service.serveScript({ headers: { 'user-agent': 'x' } }, {});
+  await service.serve({ method: 'HEAD', baseUrl: '/app', headers }, {}, id);
+  await service.serveScript({ headers }, {});
   console.log(delivery, fixedUrl, src);
 }
 

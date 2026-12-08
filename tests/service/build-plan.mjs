@@ -118,6 +118,11 @@ strictEqual(service.identify({ 'user-agent': 'x' }), null, 'build-plan #21');
 strictEqual(match(service.identify({ 'user-agent': CHROME })), service.chooseBundle({ 'user-agent': CHROME }),
   'build-plan #22');
 strictEqual(service.chooseBundle({ 'user-agent': 'x' }), service.plan.baseline.bundleId, 'build-plan #23');
+const mixedCaseHeaders = Object.freeze({ host: 'example.org', 'UsEr-AgEnT': CHROME });
+const chromeBundle = match(resolve({ 'user-agent': CHROME }));
+deepStrictEqual(service.identify(mixedCaseHeaders), { engine: 'chrome', version: '143.0.0.0' }, 'serve-2 #1');
+strictEqual(service.chooseBundle(mixedCaseHeaders), chromeBundle, 'serve-2 #2');
+strictEqual(service.srcFor(mixedCaseHeaders), service.urlOf(chromeBundle), 'serve-2 #3');
 ok(built.has(match(resolve({ 'user-agent': IE }))), 'build-plan #9');
 // the two ends of the floor do not share a bundle: a current Chrome needs less than IE 11
 ok(match(resolve({ 'user-agent': CHROME })) !== match(resolve({ 'user-agent': IE })), 'build-plan #10');

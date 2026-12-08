@@ -85,7 +85,7 @@ location = /polyfills.js {
 }
 ```
 
-Forward the visitor's `User-Agent`, `Accept-Encoding`, and `If-None-Match` without adding encodings that the browser did not request. Do not put a shared cache in front of this path or generate a `304` from a stale copy during a container switch. Preserve the response headers: the service uses `Cache-Control: private, no-cache`, `Vary: User-Agent, Accept-Encoding`, and an `ETag` for the selected representation. Keep `/status` accessible to your deployment's health check; it does not have to be exposed to visitors.
+Forward the visitor's `User-Agent`, `Accept-Encoding`, and `If-None-Match` without adding encodings that the browser did not request. Do not put a shared cache in front of this path or generate a `304` from a stale copy during a container switch. Preserve the response headers: the service uses `Cache-Control: private, no-cache, no-transform`, `Vary: User-Agent, Accept-Encoding`, and an `ETag` for the selected representation. Keep `/status` accessible to your deployment's health check; it does not have to be exposed to visitors.
 
 ## Add the script to your HTML
 
