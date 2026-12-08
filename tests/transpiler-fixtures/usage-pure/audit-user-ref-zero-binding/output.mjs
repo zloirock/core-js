@@ -1,7 +1,7 @@
 import _atMaybeArray from "@core-js/pure/actual/array/instance/at";
 import _globalThis from "@core-js/pure/actual/global-this";
-// user-written `_ref0`/`_ref1` stay user-owned; the plugin never generates those names
+var _ref;
+// User-written `_ref0` and `_ref1` stay user-owned; generated temporaries start at `_ref`.
 let _ref0 = 1;
 let _ref1 = 2;
-const arr = [_ref0, _ref1];
-_globalThis.__r = _atMaybeArray(arr).call(arr, -1);
+_globalThis.__r = _atMaybeArray(_ref = [_ref0, _ref1]).call(_ref, -1);

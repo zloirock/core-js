@@ -24,6 +24,7 @@ import {
   methodReadsUsageCensus,
   withTraversalCaches,
   invalidateScopeVarIndex,
+  nodeSpan,
   WRAPPED_UPDATE_NAMES,
   memberKeyName,
   memberKeyNamesReducer,
@@ -49,6 +50,7 @@ import {
   keptNavChainEndPath,
   memberChainEndPath,
   deleteOverOpenContinuation,
+  isBodylessStatementSlot,
   peelParenAndTSSlotPath,
   peelSkippableWrapperPath,
   peelTransparentExpr,
@@ -123,8 +125,14 @@ import {
   disableDirectiveAnchors,
   directiveCoveredLine,
   isNextLineDisableDirective,
+  babelSourceBaseOffset,
+  countLineBreaks,
+  isCallPurityPragma,
+  isLineBoundDisableDirective,
+  isTsFileDirective,
   leadingFileComments,
   mergeVisitors,
+  ownedLeadingComments,
   parseDisableDirectives,
   isDisabledByLines,
 } from '@core-js/polyfill-provider/helpers/source-scan';
@@ -185,7 +193,7 @@ import createASTHelpers, {
   releaseMovedBindings,
   rebindMovedBindings,
 } from './internals/babel-compat.js';
-import ImportInjector from './internals/import-injector.js';
+import ImportInjector, { setPreHoistOwnedComments } from './internals/import-injector.js';
 import {
   collectPrePassSites,
   createBabelAdapter,
@@ -235,6 +243,354 @@ function splitMinifierSequence(programPath, t, census) {
   }
 }
 
+function commentContentKey(comment) {
+  return `${ comment.type }:${ comment.value }`;
+}
+
+// Babel 8 cloneInputAst clones ast.comments and node.leadingComments separately; match by span
+// when positioned, or type+value for synthetic comments, to reuse attached comment identity.
+function commentKey(comment) {
+  const span = nodeSpan(comment);
+  const content = commentContentKey(comment);
+  return span ? `${ span.start }:${ span.end }:${ content }` : content;
+}
+
+const HASHBANG_PREFIX = /^#![^\n\r\u{2028}\u{2029}]*/u;
+
+function leadingSourcePrefix(code) {
+  const keys = [];
+  const whitespace = /\s*/y;
+  const lineBody = /[^\n\r\u{2028}\u{2029}]*/uy;
+  let pos = HASHBANG_PREFIX.exec(code)?.[0].length ?? 0;
+  while (pos < code.length) {
+    whitespace.lastIndex = pos;
+    whitespace.test(code);
+    pos = whitespace.lastIndex;
+    if (code.startsWith('//', pos)) {
+      lineBody.lastIndex = pos + 2;
+      const [value] = lineBody.exec(code);
+      keys.push(`CommentLine:${ value }`);
+      pos += 2 + value.length;
+    } else if (code.startsWith('/*', pos)) {
+      const close = code.indexOf('*/', pos + 2);
+      if (close === -1) break;
+      keys.push(`CommentBlock:${ code.slice(pos + 2, close) }`);
+      pos = close + 2;
+    } else break;
+  }
+  return { keys, end: pos };
+}
+
+function firstLeadingNodes(program, sourcePrefix) {
+  const topNodes = [...program.directives ?? [], ...program.body];
+  if (!topNodes.length) return [];
+  const stop = topNodes.findIndex(node => nodeSpan(node) || node.loc);
+  if (stop !== -1) return topNodes.slice(0, stop + 1);
+  const expected = sourcePrefix?.keys;
+  if (!expected?.length) return topNodes.slice(0, 1);
+  let cursor = 0;
+  let matchedEnd = 0;
+  for (let i = 0; i < topNodes.length && cursor < expected.length; i++) {
+    for (const comment of topNodes[i].leadingComments ?? []) {
+      if (commentContentKey(comment) !== expected[cursor]) continue;
+      cursor++;
+      matchedEnd = i + 1;
+      if (cursor === expected.length) break;
+    }
+  }
+  return topNodes.slice(0, matchedEnd || 1);
+}
+
+function collectFirstLeadingComments(nodes, confirmedKeys = null) {
+  if (nodes.length === 1 && !nodeSpan(nodes[0]) && !nodes[0].loc) return [...nodes[0].leadingComments ?? []];
+  const collected = [];
+  const seenTrailing = new Set();
+  let cursor = 0;
+  for (const node of nodes) {
+    for (const comment of node.leadingComments ?? []) {
+      const key = commentContentKey(comment);
+      if (confirmedKeys && cursor < confirmedKeys.length && key === confirmedKeys[cursor]) {
+        cursor++;
+        collected.push(comment);
+        continue;
+      }
+      if (!seenTrailing.has(key)) collected.push(comment);
+    }
+    for (const comment of node.trailingComments ?? []) seenTrailing.add(commentContentKey(comment));
+  }
+  return collected;
+}
+
+function inferredStatementLine(trailing, code, baseOffset) {
+  if (typeof code !== 'string' || !trailing.length) return undefined;
+  const last = trailing.at(-1);
+  const lastLine = last.loc?.end?.line;
+  const lastEnd = nodeSpan(last)?.end;
+  if (typeof lastLine !== 'number' || typeof lastEnd !== 'number') return undefined;
+  const from = lastEnd - baseOffset;
+  if (from < 0 || from > code.length) return undefined;
+  const whitespace = /\s*/y;
+  whitespace.lastIndex = from;
+  whitespace.test(code);
+  return whitespace.lastIndex < code.length ? lastLine + countLineBreaks(code, from, whitespace.lastIndex) : undefined;
+}
+
+function isUnmixedTsFileDirective(comment) {
+  return isTsFileDirective(comment)
+    && !isLineBoundDisableDirective(comment.value)
+    && !isCallPurityPragma(comment.value);
+}
+
+function collectOwnedTrailing(trailing, leadingNodes, hoisted, stayed, code, baseOffset, codeLine) {
+  const owned = new WeakSet();
+  let usedInferred = false;
+  for (const node of leadingNodes) {
+    const comments = node.leadingComments ?? [];
+    const statementLine = node.loc?.start?.line;
+    if (typeof statementLine === 'number') {
+      const nodeOwned = ownedLeadingComments({ comments, statementLine, codeLine });
+      const preserved = [];
+      for (const comment of nodeOwned) {
+        owned.add(comment);
+        if (!hoisted.has(comment) && !stayed.has(comment) && !isUnmixedTsFileDirective(comment)) preserved.push(comment);
+      }
+      setPreHoistOwnedComments(node, preserved);
+    } else if (comments.length && !usedInferred) {
+      usedInferred = true;
+      const inferred = inferredStatementLine(trailing, code, baseOffset);
+      const run = inferred === undefined ? trailing : ownedLeadingComments({ comments: trailing, statementLine: inferred, codeLine });
+      for (const comment of run) owned.add(comment);
+    }
+  }
+  return owned;
+}
+
+function takeQueued(map, key) {
+  const bucket = map.get(key);
+  return bucket && bucket.at < bucket.items.length ? bucket.items[bucket.at++] : null;
+}
+
+// Babel attaches comments after `#!` to both `interpreter.trailingComments` and the first
+// statement. For shared comment identities, keep non-stayed runs on `interpreter` in `pre()` and
+// record statement-owned non-directive runs in `preHoistOwnedComments` so `#releaseAnchorComments`
+// releases them only when the owner survives (keeping headers above swept/re-inserted imports).
+// Cloned comments cannot match by identity later, so release their statement-owned runs here.
+function releaseInterpreterLeadingComments(interpreter, leadingNodes, firstComments, hoisted, stayed, added, code, baseOffset) {
+  const dropFromLeading = new WeakSet();
+  const trailing = interpreter?.trailingComments;
+  if (!trailing?.length || !firstComments.length) return dropFromLeading;
+  const codeLine = interpreter.loc?.end?.line ?? 0;
+  const owned = collectOwnedTrailing(trailing, leadingNodes, hoisted, stayed, code, baseOffset, codeLine);
+  const firstIdentity = new WeakSet(firstComments);
+  const trailingSet = new WeakSet(trailing);
+  const clonedByKey = new Map();
+  for (const comment of firstComments) {
+    if (trailingSet.has(comment)) continue;
+    const key = commentContentKey(comment);
+    const bucket = clonedByKey.get(key);
+    if (bucket) bucket.items.push(comment);
+    else clonedByKey.set(key, { items: [comment], at: 0 });
+  }
+  const addedIndexByNode = new Map();
+  for (let i = 0; i < added.length; i++) addedIndexByNode.set(added[i], i);
+  const kept = [];
+  let sawReleasedStayed = false;
+  for (const comment of trailing) {
+    const key = commentContentKey(comment);
+    if (firstIdentity.has(comment)) {
+      const isStayed = stayed.has(comment);
+      const isOwned = owned.has(comment) && !hoisted.has(comment) && !isUnmixedTsFileDirective(comment);
+      if (isStayed || (sawReleasedStayed && (hoisted.has(comment) || isOwned))) {
+        if (isStayed) sawReleasedStayed = true;
+        continue;
+      }
+      kept.push(comment);
+      if (!isOwned) dropFromLeading.add(comment);
+      continue;
+    }
+    const clone = takeQueued(clonedByKey, key);
+    if (!clone) {
+      kept.push(comment);
+      continue;
+    }
+    const isStayed = stayed.has(clone);
+    const isOwnedClone = (owned.has(comment) || owned.has(clone)) && !hoisted.has(clone) && !isUnmixedTsFileDirective(comment);
+    if (isOwnedClone || isStayed || (sawReleasedStayed && hoisted.has(clone))) {
+      if (isStayed) sawReleasedStayed = true;
+      continue;
+    }
+    kept.push(comment);
+    dropFromLeading.add(clone);
+    const addedIndex = addedIndexByNode.get(clone);
+    if (addedIndex !== undefined) added[addedIndex] = comment;
+  }
+  if (kept.length !== trailing.length) interpreter.trailingComments = kept;
+  return dropFromLeading;
+}
+
+function applyHoistedComments(program, leadingNodes, firstComments, existing, added, stayed, code, baseOffset) {
+  if (!added.length && !stayed.size) return;
+  const hoisted = new WeakSet(added);
+  const dropFromLeading = releaseInterpreterLeadingComments(
+    program.interpreter,
+    leadingNodes,
+    firstComments,
+    hoisted,
+    stayed,
+    added,
+    code,
+    baseOffset,
+  );
+  if (added.length) program.leadingComments = [...existing, ...added];
+  // Drop moved comment objects (and detached headers kept on `interpreter`) from their original
+  // node so Babel keeps newlines after preceding block comments and avoids `#releaseAnchorComments`
+  // pulling detached comments below re-injected imports.
+  for (const node of leadingNodes) {
+    if (!node.leadingComments?.some(comment => {
+      return hoisted.has(comment) || dropFromLeading.has(comment) || (stayed.has(comment) && stayed.get(comment) !== comment.value);
+    })) continue;
+    const next = [];
+    for (const comment of node.leadingComments) {
+      if (hoisted.has(comment) || dropFromLeading.has(comment)) continue;
+      const nextValue = stayed.get(comment);
+      next.push(nextValue !== undefined && nextValue !== comment.value ? { ...comment, value: nextValue } : comment);
+    }
+    node.leadingComments = next;
+  }
+}
+
+function resolveStayedComments(positionedStayed, syntheticStayed, attached, attachedSynthetic, matchedSynthetic) {
+  const resolved = new Map(syntheticStayed);
+  if (!positionedStayed.size) return resolved;
+  const coveredSynthetic = new Map();
+  for (const comment of syntheticStayed.keys()) {
+    const content = commentContentKey(comment);
+    coveredSynthetic.set(content, (coveredSynthetic.get(content) ?? 0) + 1);
+  }
+  for (const [orig, value] of positionedStayed) {
+    const exact = nodeSpan(orig) ? attached.get(commentKey(orig)) : null;
+    if (exact) {
+      resolved.set(exact, value);
+      continue;
+    }
+    const content = commentContentKey(orig);
+    const covered = coveredSynthetic.get(content) ?? 0;
+    if (covered > 0) {
+      coveredSynthetic.set(content, covered - 1);
+      continue;
+    }
+    const clone = attachedSynthetic.get(content)?.items.find(item => !matchedSynthetic.has(item) && !resolved.has(item));
+    if (clone) resolved.set(clone, value);
+  }
+  return resolved;
+}
+
+function commentSpanKey(comment) {
+  const span = nodeSpan(comment);
+  if (span) return `${ span.start }:${ span.end }`;
+  const { start, end } = comment.loc ?? {};
+  return start && end ? `L${ start.line }:${ start.column }-${ end.line }:${ end.column }` : null;
+}
+
+function buildAlreadyPrintedCheck(program, isCommentOnly) {
+  const existing = program.leadingComments ?? [];
+  const printed = isCommentOnly
+    ? [...existing, ...program.innerComments ?? [], ...program.interpreter?.trailingComments ?? []]
+    : existing;
+  const nodes = new WeakSet(printed);
+  const keys = new Set(printed.map(commentKey));
+  const spans = new Set(printed.map(commentSpanKey).filter(Boolean));
+  return comment => {
+    if (nodes.has(comment) || keys.has(commentKey(comment))) return true;
+    const span = commentSpanKey(comment);
+    return Boolean(span && spans.has(span));
+  };
+}
+
+function hoistLeadingFileComments(file) {
+  const { ast: { program, comments }, code } = file;
+  const sourcePrefix = typeof code === 'string' && code ? leadingSourcePrefix(code) : null;
+  const leadingNodes = firstLeadingNodes(program, sourcePrefix);
+  if (!leadingNodes.length && !comments?.length) return;
+  const firstComments = collectFirstLeadingComments(leadingNodes, sourcePrefix?.keys ?? null);
+  const isCommentOnly = !leadingNodes.length || (sourcePrefix ? sourcePrefix.end === code.length : !firstComments.length);
+  const alreadyPrinted = buildAlreadyPrintedCheck(program, isCommentOnly);
+  const attached = new Map();
+  const attachedSynthetic = new Map();
+  for (const comment of firstComments) {
+    if (nodeSpan(comment)) {
+      const key = commentKey(comment);
+      if (!attached.has(key)) attached.set(key, comment);
+    } else {
+      const content = commentContentKey(comment);
+      const bucket = attachedSynthetic.get(content);
+      if (bucket) bucket.items.push(comment);
+      else attachedSynthetic.set(content, { items: [comment], at: 0 });
+    }
+  }
+  const syntheticLeading = code ? firstComments.filter(comment => !nodeSpan(comment)) : [];
+  const positionedLeading = code && comments?.length ? comments
+    : code ? firstComments.filter(comment => nodeSpan(comment)) : firstComments;
+  const hasAttachedPositioned = Boolean(
+    attached.size
+    || (attachedSynthetic.size && positionedLeading.some(comment => attachedSynthetic.has(commentContentKey(comment)))),
+  );
+  const hashbangEnd = nodeSpan(program.interpreter)?.end;
+  const baseOffset = babelSourceBaseOffset(file);
+  const positionedStayed = hasAttachedPositioned ? new Map() : null;
+  const syntheticStayed = new Map();
+  const positionedPragmas = leadingFileComments(
+    positionedLeading,
+    code,
+    hashbangEnd,
+    true,
+    baseOffset,
+    positionedStayed,
+  ).filter(pragma => !alreadyPrinted(pragma));
+  const positionedAllKeys = new Set(positionedLeading.map(commentContentKey));
+  const hasExtraSynthetic = syntheticLeading.some(comment => !positionedAllKeys.has(commentContentKey(comment)));
+  const syntheticPragmas = hasExtraSynthetic
+    ? leadingFileComments(syntheticLeading, undefined, 0, true, 0, syntheticStayed) : [];
+  if (!positionedPragmas.length && !syntheticPragmas.length) return;
+  const positionedInput = new WeakSet(positionedLeading);
+  const syntheticInput = new WeakSet(syntheticLeading);
+  const matchedSynthetic = new WeakSet();
+  const positionedContent = new Set();
+  const resolvedPositioned = positionedPragmas.map(pragma => {
+    const key = commentKey(pragma);
+    const content = commentContentKey(pragma);
+    positionedContent.add(content);
+    if (!positionedInput.has(pragma)) return pragma;
+    const exact = nodeSpan(pragma) ? attached.get(key) : null;
+    if (exact) return exact;
+    const bucket = attachedSynthetic.get(content);
+    const clone = bucket && bucket.at < bucket.items.length ? bucket.items[bucket.at++] : null;
+    if (!clone) return pragma;
+    matchedSynthetic.add(clone);
+    return clone;
+  });
+  const resolvedStayed = resolveStayedComments(
+    positionedStayed ?? new Map(),
+    syntheticStayed,
+    attached,
+    attachedSynthetic,
+    matchedSynthetic,
+  );
+  const existing = program.leadingComments ?? [];
+  const seenNodes = new WeakSet(existing);
+  const added = [];
+  for (const pragma of [
+    ...syntheticPragmas.filter(item => !matchedSynthetic.has(item)
+      && (syntheticInput.has(item) || !positionedContent.has(commentContentKey(item)))),
+    ...resolvedPositioned,
+  ]) {
+    if (alreadyPrinted(pragma) || seenNodes.has(pragma)) continue;
+    seenNodes.add(pragma);
+    added.push(pragma);
+  }
+  applyHoistedComments(program, leadingNodes, firstComments, existing, added, resolvedStayed, code, baseOffset);
+}
+
 export default function plugin(api, options) {
   const { types } = api;
   const caller = api.caller?.(context => context?.name);
@@ -260,10 +616,7 @@ export default function plugin(api, options) {
   return {
     name: 'core-js@4',
     pre(...args) {
-      const { program, comments } = this.file.ast;
-      const leading = this.file.code ? comments : (program.directives?.[0] ?? program.body[0])?.leadingComments;
-      const pragmas = leadingFileComments(leading, this.file.code, program.interpreter?.end);
-      if (pragmas.length) program.leadingComments = [...program.leadingComments ?? [], ...pragmas];
+      hoistLeadingFileComments(this.file);
       let state = idle;
       idle = null;
       while (!state && spares.length) state = spares.pop().deref();
@@ -1231,7 +1584,7 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
             && destructureEmit.renderNestedParamSynth({ prop, meta, fallbackOnBail: !!capture })) return true;
           if (!capture) return false;
           const rendered = renderNestedKeyedPatternCapture(capture, {
-            mintRef: () => (hostKind === 'declarator' ? generateLocalRef : generateRef)(prop.scope).name,
+            mintRef: () => (hostKind === 'declarator' ? generateLocalRef(prop.scope) : generateRef(prop.scope, prop.node)).name,
             embed: hostSlot,
             narrow: plan,
             split,
@@ -1258,20 +1611,23 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
         }
         // a captured receiver (`const { groupBy } = box.C`) is read once into a ref the guard tests
         const captureSource = plan.captureReceiver && t.cloneNode(plan.captureReceiver, true);
-        if (captureSource) plan.recvIdent = generateRef(prop.scope);
+        if (captureSource) plan.recvIdent = generateRef(prop.scope, prop.node);
         const rawBranch = markedRawBranch(plan, meta.key);
         const narrow = !split && estreeToBabel(renderCtorIdentityNarrow(plan, hostSlot(rawBranch), {
           injectImport: (entry, hintName) => injectPureImport(entry, hintName).name,
           spellRecv: () => hostSlot(t.cloneNode(plan.recvIdent)),
           captureReceiver: captureSource && detach !== 'after' ? hostSlot(captureSource) : null,
-          mintRef: () => generateRef(prop.scope).name,
+          mintRef: () => generateRef(prop.scope, prop.node).name,
           embed: node => hostSlot(t.cloneNode(node, true)),
         }));
         const value = plan.seqPrefix.length
           ? t.sequenceExpression([...plan.seqPrefix.map(expr => t.cloneNode(expr)), narrow]) : narrow;
         if (detach) {
-          const anchor = hostKind === 'declarator' ? host : peelParenAndTSSlotPath(host).parentPath;
-          if (hostKind !== 'assignment-value' && !Array.isArray(anchor.container)) return false;
+          let anchor = hostKind === 'declarator' ? host : destructureEmit.hostStatementPath(host);
+          const wrapBodyless = hostKind !== 'declarator' && hostKind !== 'assignment-value'
+            && !Array.isArray(anchor.container);
+          if (hostKind !== 'assignment-value' && !Array.isArray(anchor.container)
+            && !(wrapBodyless && isBodylessStatementSlot(anchor.parentPath?.node, anchor.node))) return false;
           if (captureSource) {
             host.node[hostKind === 'declarator' ? 'init' : 'right'] = detach === 'before' ? t.cloneNode(plan.recvIdent)
               : estreeToBabel(renderCapturedReceiver(
@@ -1290,6 +1646,7 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
             })));
             return true;
           }
+          if (wrapBodyless) anchor = destructureEmit.blockWrappedHostStatement(host);
           const placed = hostKind === 'declarator'
             ? t.variableDeclarator(t.identifier(bindingName), value)
             : t.expressionStatement(t.assignmentExpression('=', t.identifier(bindingName), value));
@@ -1307,7 +1664,7 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
               injectImport: (entry, hintName) => injectPureImport(entry, hintName).name,
               spellRecv: () => hostSlot(t.cloneNode(captureSource ? plan.recvIdent : item.plan.recvIdent)),
               captureReceiver: captureSource && index === 0 ? hostSlot(captureSource) : null,
-              mintRef: () => generateRef(prop.scope).name,
+              mintRef: () => generateRef(prop.scope, prop.node).name,
               embed: node => hostSlot(t.cloneNode(node, true)),
             },
           )));

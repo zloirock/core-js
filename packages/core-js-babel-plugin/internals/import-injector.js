@@ -50,10 +50,24 @@ function makeScopeBag(probeScope, setKey, mapKey) {
   };
 }
 
+// Preserves comments a statement owned before `hoistLeadingFileComments` stripped an intervening
+// pragma (and opened a line gap); dropped automatically if the statement itself is swept.
+const preHoistOwnedComments = new WeakMap();
+
+export function setPreHoistOwnedComments(node, comments) {
+  if (comments.length) preHoistOwnedComments.set(node, comments);
+  else preHoistOwnedComments.delete(node);
+}
+
 // the comments a statement OWNS as its own annotation (`ownedLeadingComments`): a license banner
 // stays at the head where it was written, while an adjacent pragma travels with the line it marks
 function attachedLeadingComments(node) {
-  return ownedLeadingComments({ comments: node.leadingComments ?? [], statementLine: node.loc?.start?.line });
+  const comments = node.leadingComments ?? [];
+  const owned = ownedLeadingComments({ comments, statementLine: node.loc?.start?.line });
+  const preserved = preHoistOwnedComments.get(node);
+  if (!preserved?.length || !comments.length) return owned;
+  const current = new Set(comments);
+  return [...preserved.filter(comment => current.has(comment)), ...owned];
 }
 
 export default class ImportInjector extends ImportInjectorState {

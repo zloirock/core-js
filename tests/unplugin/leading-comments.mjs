@@ -2,6 +2,7 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { transform as lowerJsx } from '@swc/core';
+import { parseSync } from 'oxc-parser';
 import { transform as transformRolldown } from 'rolldown/experimental';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
 
@@ -54,6 +55,18 @@ export const effects = [];`;
       const second = compile(first, method)?.code ?? first;
       checkTruthy(`${ host }/${ method }/mixed pragma keeps opted-out call`, second.includes('[7].at(0)'));
       checkTruthy(`${ host }/${ method }/mixed pragma still injects`, second.includes(method === 'usage-pure' ? 'instance/includes' : 'es.array.includes'));
+      const lineDisabled = '// core-js-disable-next-line @jsx h @jsxFrag Fragment\nexport const untouched = [7].at(0);\nexport const changed = [7].includes(7);';
+      const lineOut = compile(lineDisabled, method)?.code ?? lineDisabled;
+      // eslint-disable-next-line node/no-sync -- Verify emitted syntax with oxc-parser.
+      check(`${ host }/${ method }/line mixed pragma parses`, parseSync('/view.tsx', lineOut, { sourceType: 'module' }).errors.length, 0);
+      checkTruthy(`${ host }/${ method }/line mixed pragma stays valid single line`, /^\/\/ _ @jsx h @jsxFrag Fragment\r?\n/.test(lineOut));
+      checkTruthy(`${ host }/${ method }/line mixed pragma keeps opt-out`, lineOut.includes('[7].at(0)'));
+      const noImportLine = '// core-js-disable-next-line @jsx h @jsxFrag Fragment\nexport const untouched = [7].at(0);\n';
+      const noImportFirst = compile(noImportLine, method)?.code ?? noImportLine;
+      const noImportSecond = compile(noImportFirst, method)?.code ?? noImportFirst;
+      check(`${ host }/${ method }/line mixed pragma without import is idempotent`, noImportSecond.match(/@jsx h/gu)?.length, noImportFirst.match(/@jsx h/gu)?.length);
+      const emptyBlock = '/* core-js-disable-next-line @jsx */\nexport const untouched = [7].at(0);\nexport const changed = [7].includes(7);';
+      check(`${ host }/${ method }/empty mixed block pragma omits empty comment`, (compile(emptyBlock, method)?.code ?? emptyBlock).includes('/**/'), false);
     }
     const late = `${ entry(method) }export const before = 1;\n/** @jsx h */\nexport const after = [7].at(0);`;
     check(`${ host }/${ method }/late pragma is not promoted`, /^\/\*\* @jsx h/.test(compile(late, method)?.code ?? late), false);

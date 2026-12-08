@@ -733,7 +733,14 @@ export default function createPlugin(options) {
       return null;
     }
     const { comments, program: ast } = parsed;
-    const leadingPragmas = leadingFileComments(comments, code, ast.hashbang?.end);
+    const stayedPragmaValues = new Map();
+    const leadingPragmas = leadingFileComments(comments, code, ast.hashbang?.end, true, 0, stayedPragmaValues);
+    const printComments = stayedPragmaValues.size
+      ? comments.map(comment => {
+        const next = stayedPragmaValues.get(comment);
+        return next !== undefined && next !== comment.value ? { ...comment, value: next } : comment;
+      })
+      : comments;
 
     // the disable directives are read off the PRISTINE tree, ahead of the minifier split below:
     // a `-next-line` over a collapsed statement spans the whole statement the author wrote, so
@@ -1238,7 +1245,7 @@ export default function createPlugin(options) {
       // crawl, and an anchor keyed on the blanked copy would never meet its node in the printer
       function computeDirectiveAnchors() {
         restoreNeutralizedPatterns();
-        directiveAnchors = anchorDisableDirectives({ ast, comments, code, offsetToLine, disabledLines }, pass);
+        directiveAnchors = anchorDisableDirectives({ ast, comments: printComments, code, offsetToLine, disabledLines }, pass);
       }
       function finalizeAst() {
         injector.prepareHoistedRequires(ast);
@@ -1262,7 +1269,7 @@ export default function createPlugin(options) {
         }
         const printed = printProgram({
           program: ast,
-          comments: comments.filter(comment => !directiveAnchors?.removed.has(comment) && !inputMap?.comments.has(comment)),
+          comments: printComments.filter(comment => !directiveAnchors?.removed.has(comment) && !inputMap?.comments.has(comment)),
           source: code,
           originalSource,
           id,

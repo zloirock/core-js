@@ -1,7 +1,6 @@
-import _at from "@core-js/pure/actual/instance/at";
-// ASI hazard: previous statement ends without `;`, next statement's polyfill rewrite
-// starts with `(`. without a leading `;` the two lines fuse into a call, changing semantics.
-// plugin injects `;` ahead of the replacement when statement-leading position + `(`-starting
-// content both hold
+import _findLastMaybeArray from "@core-js/pure/actual/array/instance/find-last";
+// Previous statement ends without `;` before a rewrite starting with `(`.
+// Both AST printers emit a terminating `;` so the rewritten expression does not
+// fuse into a call on the preceding initializer.
 const x = obj;
-x == null ? void 0 : _at(x).call(x, 0);
+(_findLastMaybeArray(x) || 0).call(x, Boolean);

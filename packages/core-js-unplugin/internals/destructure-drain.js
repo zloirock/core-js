@@ -617,7 +617,7 @@ export default function createDestructureDrains(ctx) {
 
   // Settle sequence slots before the rest of their own host can consume them.
   function drainHost(entry) {
-    drainSequenceAssignments([entry], { program, drainAssignment, drainAssignOverwrite, markRewrite, seqDrainedSlots });
+    drainSequenceAssignments([entry], { program, adapter, drainAssignment, drainAssignOverwrite, markRewrite, seqDrainedSlots });
     const { hostPath, jobs } = entry;
     const hostNode = hostPath.node;
     // one host may collect jobs of DIFFERENT kinds (a plain destructure declarator next

@@ -1,5 +1,4 @@
-// user-written `_ref0`/`_ref1` stay user-owned; the plugin never generates those names
+// User-written `_ref0` and `_ref1` stay user-owned; generated temporaries start at `_ref`.
 let _ref0 = 1;
 let _ref1 = 2;
-const arr = [_ref0, _ref1];
-globalThis.__r = arr.at(-1);
+globalThis.__r = [_ref0, _ref1].at(-1);

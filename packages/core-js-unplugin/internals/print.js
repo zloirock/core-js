@@ -28,22 +28,58 @@ import {
 // passes BOM-free source - the plugin strips the BOM before parsing, and the output stays
 // BOM-free. The map keeps the original content and restores first-line BOM columns
 
+const TS_CAST_LEFT_WRAP_OPS = new Set(['*', '/', '%', '+', '-', '<<', '>>', '>>>', '<']);
+
+function newCalleeNeedsParens(node) {
+  for (let cur = node, wrappedByExtra = false; ;) {
+    switch (cur?.type) {
+      case 'ImportExpression': return true;
+      case 'CallExpression': return wrappedByExtra;
+      case 'MemberExpression':
+        cur = cur.object;
+        break;
+      case 'TaggedTemplateExpression':
+        cur = cur.tag;
+        wrappedByExtra = true;
+        break;
+      case 'TSNonNullExpression':
+        cur = cur.expression;
+        wrappedByExtra = true;
+        break;
+      default: return false;
+    }
+  }
+}
+
+function isPostfixParenHost(parent) {
+  return parent?.type === 'UpdateExpression' && !parent.prefix
+    || parent?.type === 'TSNonNullExpression'
+    || parent?.type === 'TSAsExpression'
+    || parent?.type === 'TSSatisfiesExpression';
+}
+
 // the parse keeps `preserveParens` for detection, but the PRINT normalizes parens to the
 // minimal structural set, exactly like the babel leg: esrap re-derives every required paren
 // from precedence. redundant source parens are formatting, not part of the emitted tree.
-function peelParens(child, parent, commentBetween, directiveBetween) {
-  if (!child || child.type !== 'ParenthesizedExpression') return child;
-  let inner = child.expression;
-  while (inner.type === 'ParenthesizedExpression') inner = inner.expression;
+function peelParens({ child, parent, deepest, commentBetween, hasCommentBetween, directiveBetween, trailingLineBreakComment, innerEnd }) {
+  if (!child || child.type !== 'ParenthesizedExpression' || parent?.type === 'ParenthesizedExpression') return child;
+  const inner = deepest.expression;
+  const keptInner = inner.type === 'SequenceExpression' && deepest !== child ? child.expression : inner;
   if ((parent?.type === 'ThrowStatement' || parent?.type === 'YieldExpression') && commentBetween(child, inner)
     || directiveBetween && (directiveBetween(child.start, inner.start) || directiveBetween(inner.end, child.end))) {
-    child.expression = inner;
+    child.expression = keptInner;
     child.commentInside = true;
     return child;
   }
-  // The opening parenthesis must precede an annotation on the sequence's first call.
-  if (inner.type === 'SequenceExpression' && commentBetween(child, inner)) {
-    child.expression = inner;
+  // Keep parens when a newline-bearing comment separates a postfix/cast operator from its operand.
+  if (isPostfixParenHost(parent) && trailingLineBreakComment(innerEnd, child.end)) {
+    child.expression = keptInner;
+    return child;
+  }
+  // The opening parenthesis must precede an annotation on the sequence's first call,
+  // and closing paren layers must stay separated around trailing annotations.
+  if (inner.type === 'SequenceExpression' && (commentBetween(child, inner) || hasCommentBetween(innerEnd, child.end))) {
+    child.expression = keptInner;
     return child;
   }
   if (typeof child.ownedCommentsAt === 'number') {
@@ -60,7 +96,7 @@ function parenthesize(expression) {
 
 // esrap 2.4.2 gaps, held by the printer and roundtrip checks; every override
 // carries its reproducing shape and dies as upstream catches up
-function withCorpusGapOverrides(language, tails, script, { blankBefore, hasOptionalSuffix }) {
+function withCorpusGapOverrides(language, tails, script, { blankBefore, hasOptionalSuffix, seqParenTails }) {
   // Grammar lookahead depends on the first expression, not only on precedence.
   // `new`, unary operators and explicit parens already spell a safe leading token.
   function expressionLeftEdge(node) {
@@ -72,8 +108,12 @@ function withCorpusGapOverrides(language, tails, script, { blankBefore, hasOptio
         case 'ConditionalExpression': cur = cur.test; break;
         case 'SequenceExpression': [cur] = cur.expressions; break;
         case 'TaggedTemplateExpression': cur = cur.tag; break;
+        case 'UpdateExpression':
+          if (cur.prefix) return cur;
+          cur = cur.argument;
+          break;
         case 'ChainExpression': case 'TSAsExpression': case 'TSSatisfiesExpression':
-        case 'TSNonNullExpression': cur = cur.expression; break;
+        case 'TSNonNullExpression': case 'TSInstantiationExpression': cur = cur.expression; break;
         default: return cur;
       }
     }
@@ -86,7 +126,7 @@ function withCorpusGapOverrides(language, tails, script, { blankBefore, hasOptio
     if (edge?.type !== 'FunctionExpression' && edge?.type !== 'ClassExpression') return baseExportDefault(node, context);
     baseExportDefault({ ...node, declaration: parenthesize(node.declaration) }, context);
   };
-  // Sloppy `let[...]` statements need grouping. Modules forbid that identifier and skip this scan.
+  // Sloppy `let[...]` statements and `for` initializers need grouping. Modules forbid `let` as an identifier.
   if (script) {
     const baseExpressionStatement = language.ExpressionStatement;
     language.ExpressionStatement = (node, context) => {
@@ -94,7 +134,23 @@ function withCorpusGapOverrides(language, tails, script, { blankBefore, hasOptio
       if (edge?.type !== 'Identifier' || edge.name !== 'let' || edge === node.expression) return baseExpressionStatement(node, context);
       baseExpressionStatement({ ...node, expression: parenthesize(node.expression) }, context);
     };
+    const baseForStatement = language.ForStatement;
+    language.ForStatement = (node, context) => {
+      if (!node.init || node.init.type === 'VariableDeclaration') return baseForStatement(node, context);
+      const edge = expressionLeftEdge(node.init);
+      if (edge?.type !== 'Identifier' || edge.name !== 'let' || edge === node.init) return baseForStatement(node, context);
+      baseForStatement({ ...node, init: parenthesize(node.init) }, context);
+    };
   }
+  // esrap omits parens on `as`/`satisfies` left operands for operators tighter than relational and `<`.
+  const baseBinary = language.BinaryExpression;
+  language.BinaryExpression = (node, context) => {
+    if ((node.left.type === 'TSAsExpression' || node.left.type === 'TSSatisfiesExpression')
+      && TS_CAST_LEFT_WRAP_OPS.has(node.operator)) {
+      return baseBinary({ ...node, left: parenthesize(node.left) }, context);
+    }
+    return baseBinary(node, context);
+  };
   // `async` is also an identifier in modules; only `let` is confined to sloppy scripts.
   for (const type of ['ForOfStatement', 'ForInStatement']) {
     const baseFor = language[type];
@@ -166,6 +222,21 @@ function withCorpusGapOverrides(language, tails, script, { blankBefore, hasOptio
     context.newline();
     context.write(')');
   };
+  if (seqParenTails) {
+    // esrap shares the outer `(` with SequenceExpression and writes `)` inside the sequence visit.
+    const baseSequence = language.SequenceExpression;
+    language.SequenceExpression = (node, context) => {
+      const tail = seqParenTails.has(node) ? tails.byMember.get(node) : null;
+      if (!tail || tails.written.has(tail)) return baseSequence(node, context);
+      baseSequence(node, withWrites(context, (text, at) => {
+        if (text === ')' && !tails.written.has(tail)) {
+          writeListTail(tail, context, 'code');
+          tails.written.add(tail);
+        }
+        context.write(text, at);
+      }));
+    };
+  }
   // Intercept only this printer's writes; visiting children keeps their own context and mapping.
   function withWrites(context, write) {
     return new Proxy(context, {
@@ -258,9 +329,11 @@ function withCorpusGapOverrides(language, tails, script, { blankBefore, hasOptio
     language[type] = (node, context) => {
       const tail = tails.byHost.get(node);
       const gap = tails.byGap.get(node);
-      if (!tail && !gap) return base(node, context);
+      const wrapCallee = type === 'NewExpression' && newCalleeNeedsParens(node.callee);
+      if (!tail && !gap && !wrapCallee) return base(node, context);
       base({
         ...node,
+        ...wrapCallee ? { callee: parenthesize(node.callee) } : null,
         ...tail ? { [key]: [{ type: 'ListTailCarrier', tail, lead }] } : null,
         // the `?.` gap rides where the type arguments print, and there are none (`claimOptionalCallGap`)
         ...gap ? { typeArguments: { type: 'ListTailCarrier', tail: gap, lead: 'code' } } : null,
@@ -327,6 +400,7 @@ function synthesizeLocs(program, comments, source) {
     else endOwners.set(end, [node]);
   }
   const movedTails = [];
+  let seqParenTails = null;
   function ownSourceEnd(node, end) {
     if (ownedEnds.has(end)) ownEnd(end, node);
     if (node.ownedCommentsAt === undefined || !comments.length) return;
@@ -419,10 +493,59 @@ function synthesizeLocs(program, comments, source) {
       }
     }
   }
+  function trailingLineBreakComment(start, end) {
+    if (typeof start !== 'number' || typeof end !== 'number' || start >= end) return false;
+    for (let i = sortedPrefixLength(comments, ({ start: at }) => at < start); i < comments.length; i++) {
+      const comment = comments[i];
+      if (comment.end > end) break;
+      if (comment.type === 'Line' || /[\n\r\u{2028}\u{2029}]/u.test(comment.value)) return true;
+    }
+    return false;
+  }
+  function wrapCommentedPostfixUpdate(node) {
+    if (!comments.length || node.type !== 'UpdateExpression' || node.prefix || node.argument?.type === 'ParenthesizedExpression'
+      || source[node.start] !== '(') return;
+    const lastClose = codeOffset(source, comments, node.end - 3, -1);
+    const argEnd = sourceOffset(node.argument, 'end');
+    if (source[lastClose] !== ')' || !trailingLineBreakComment(argEnd, lastClose + 1)) return;
+    movedTails.push({ member: node.argument, from: argEnd, to: lastClose + 1 });
+    node.argument = { type: 'ParenthesizedExpression', expression: node.argument, start: node.start, end: lastClose + 1 };
+  }
   // a paren layer the print sheds leaves its closing offset to what it wrapped: a comment after
   // `(a || b)` trails the operator expression, as it does in the babel leg
   function peelOwnedParens(value, parent) {
-    const peeled = peelParens(value, parent, commentBetween, directives.length ? directiveBetween : null);
+    const nested = parent?.type === 'ParenthesizedExpression';
+    let deepest = value;
+    if (!nested) {
+      while (deepest?.type === 'ParenthesizedExpression' && deepest.expression?.type === 'ParenthesizedExpression') {
+        deepest = deepest.expression;
+      }
+    }
+    const inner = deepest?.type === 'ParenthesizedExpression' ? deepest.expression : null;
+    let innerEnd = nested && inner?.type === 'ParenthesizedExpression' ? inner.end : sourceOffset(inner, 'end');
+    if (!Number.isInteger(innerEnd) && Number.isInteger(deepest?.end) && source[deepest.end - 1] === ')') {
+      const lastCode = codeOffset(source, comments, deepest.end - 2, -1);
+      if (lastCode >= deepest.start) innerEnd = lastCode + 1;
+    }
+    const peeled = nested ? value : peelParens({
+      child: value,
+      parent,
+      deepest,
+      commentBetween,
+      hasCommentBetween: (start, end) => Number.isInteger(start) && firstCommentFrom(start)?.end <= end,
+      directiveBetween: directives.length ? directiveBetween : null,
+      trailingLineBreakComment,
+      innerEnd,
+    });
+    const tailFrom = peeled === value && peeled.expression.type === 'ParenthesizedExpression'
+      ? peeled.expression.end : innerEnd;
+    if (peeled === value && Number.isInteger(tailFrom) && firstCommentFrom(tailFrom)?.end <= peeled.end) {
+      movedTails.push({ member: peeled.expression, from: tailFrom, to: peeled.end });
+      if (peeled.expression.type === 'SequenceExpression') (seqParenTails ??= new WeakSet()).add(peeled.expression);
+    }
+    if (peeled !== value && !Number.isInteger(sourceOffset(peeled, 'end')) && Number.isInteger(innerEnd) && ownedEnds.has(innerEnd)) {
+      ownEnd(innerEnd, peeled);
+    }
     for (let layer = value; layer !== peeled && layer?.type === 'ParenthesizedExpression'; layer = layer.expression) {
       if (ownedEnds.has(layer.end)) ownEnd(layer.end, peeled);
     }
@@ -510,6 +633,7 @@ function synthesizeLocs(program, comments, source) {
         node.loc = { start: anchor.loc.start, end: anchor.loc.start };
       }
     }
+    wrapCommentedPostfixUpdate(node);
     const directiveSlots = directives.length && DIRECTIVE_VALUE_SLOTS[node.type];
     // eslint-disable-next-line no-restricted-syntax -- perf: AST hot path, plain objects
     for (const key in node) {
@@ -571,6 +695,7 @@ function synthesizeLocs(program, comments, source) {
     bindingLists,
     listHosts,
     movedTails,
+    seqParenTails,
     locate,
     sourceStarts: sourceStarts?.sort((a, b) => a - b),
     trailEnds,
@@ -769,12 +894,12 @@ function collectListTails({ hosts, movedTails, comments, taken, source, locate }
   // the gap between an optional call's `?.` and its `(` prints after the `?.` as its type arguments
   // would (`f?. /* c */(x)`): with none to print, the cursor flushed it into the argument list
   function claimOptionalCallGap(host) {
-    const [first] = host.arguments;
-    const open = codeOffset(source, comments, (first ? sourceOffset(first, 'start') : host.end - 1) - 1, -1);
-    if (source[open] !== '(') return;
-    const dot = codeOffset(source, comments, open - 1, -1);
-    if (source[dot] !== '.' || source[dot - 1] !== '?') return;
-    claim({ host, gap: true, from: dot + 1, to: open });
+    const calleeEnd = sourceOffset(host.callee, 'end');
+    if (!Number.isInteger(calleeEnd)) return;
+    const opt = codeAfterClosingParens(source, comments, calleeEnd);
+    if (opt < 0 || !source.startsWith('?.', opt)) return;
+    const open = codeOffset(source, comments, opt + 2, 1);
+    if (source[open] === '(') claim({ host, gap: true, from: opt + 2, to: open });
   }
   function claimRun(from, to) {
     const run = [];
@@ -1079,6 +1204,7 @@ export function printProgram({
     hasChainExpression,
     hasOptionalSuffix,
     heirs,
+    seqParenTails,
     sourceStarts,
   } = layout;
   // A surviving source node keeps its default's comments, including a rewritten default's span.
@@ -1133,6 +1259,7 @@ export function printProgram({
       const dialect = withCorpusGapOverrides((jsx ? tsx : ts)({ comments: dialectComments }), tails, program.sourceType === 'script', {
         blankBefore,
         hasOptionalSuffix,
+        seqParenTails,
       });
       for (const type of new Set(anchors.keys().map(node => node.type))) {
         const base = dialect[type];

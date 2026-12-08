@@ -1,7 +1,5 @@
-// static block has its own variable scope - `var globalThis` inside a static block
-// shadows the outer global there but not in surrounding scope. asserts the walker doesn't
-// pull static-block vars into the outer function scope (the function-locals walk stops at
-// the StaticBlock boundary), and the StaticBlock's own body gets its own scope
+// A static block has its own variable scope: `var globalThis` inside it shadows
+// `globalThis` there, while the surrounding arrow function still rewrites its read.
 const { Array: { from } } = globalThis, K = (() => {
   class Inner {
     static {
@@ -9,6 +7,6 @@ const { Array: { from } } = globalThis, K = (() => {
       Inner.tag = globalThis;
     }
   }
-  return Inner.tag;
+  return [Inner.tag, globalThis.Array];
 })();
 export { from, K };

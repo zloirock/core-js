@@ -1,8 +1,7 @@
 import _Array$from from "@core-js/pure/actual/array/from";
-// two static-init blocks back-to-back. the second block declares `var globalThis` inside
-// a NESTED BlockStatement (not directly under static). the function-locals walk must still
-// hoist that var into the StaticBlock's locals because BlockStatement is not a var-scope
-// boundary, so the inner reference must resolve to the local var rather than the polyfill
+// `var globalThis` inside a nested block of a `static {}` block hoists to the
+// StaticBlock scope, so a read after that inner block stays local instead of
+// rewriting to the globalThis polyfill.
 const {
     Array: {
       from
@@ -21,8 +20,8 @@ const {
       static {
         {
           var globalThis = 'shadow';
-          acc = globalThis.toString();
         }
+        acc = globalThis.toString();
       }
     }
     Inner;

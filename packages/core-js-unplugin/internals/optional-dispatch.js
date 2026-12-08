@@ -536,7 +536,7 @@ export default function createOptionalDispatchChannel(ctx) {
       resolvePure: meta => resolvePure(meta, metaPath),
     };
     effObject = prepareStaticReceiver(effObject, receiverCtx, { injectImport: injectPureImport, embed: cloneNode });
-    if (isCall) carryTrailingComments(effObject, memberComments);
+    carryTrailingComments(effObject, memberComments);
     if (!memberOptional && isCall) return {
       callDecision: planMethodCall({
         receiver: effObject,
@@ -693,8 +693,7 @@ export default function createOptionalDispatchChannel(ctx) {
         effObject = rewrapNonNull(split.receiver);
       }
     }
-    // A surviving key effect keeps its own comments. A fully consumed key travels with
-    // the first receiver read, or with the helper when it consumes the entire call.
+    // A surviving key effect keeps its own comments; a fully consumed key travels with the receiver.
     const memberComments = isCall && sideEffects.length === receiverEffectCount && memberNode.sourceMemberComments;
     const spelling = resolveDispatchSpelling({
       metaPath,
@@ -763,7 +762,6 @@ export default function createOptionalDispatchChannel(ctx) {
         embed: (node, role) => role === 'effect' ? node : cloneStamped(node, typeStampCtx),
       }) : { receiver: cloneStamped(lookupArg, typeStampCtx) };
       const helper = methodLookup();
-      carryTrailingComments(helper, memberComments);
       built = renderMethodLookup(helper, product.receiver, product.effects?.map(cloneNode), sealedLookup ? test : null);
     }
     // the ORIGINAL node's resolved type travels to the replacement: a member ABOVE reads off

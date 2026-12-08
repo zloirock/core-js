@@ -296,7 +296,7 @@ export function drainBodylessAssignment({ hostNode, jobs }, {
   const peeledRight = peelTransparentExpr(bodylessAssign.right);
   // does anything the jobs did not claim survive in the pattern? asked BEFORE the consume mutates
   // it, so prefix placement uses the source readers rather than the pruned pattern
-  const residualSurvives = patternBindingCount(bodylessAssign.left)
+  const residualSurvives = sentinelKept || patternBindingCount(bodylessAssign.left)
     !== jobs.reduce((count, job) => count + patternBindingCount(job.prop.value), 0);
   // a kept WRITE recorded as the prefix lifts only where the consume DISCARDS it: a surviving
   // residual performs the store where the source did, and the extractions behind it read what it
@@ -312,7 +312,7 @@ export function drainBodylessAssignment({ hostNode, jobs }, {
   // is the same split recorded at registration, or the retained write itself.
   const prefixStatements = residualSurvives && liveSeq && !writeRight
     ? observablePrefixElements(liveSeq.slice(0, -1), liftCtx).map(expr => expressionStatement(expr))
-    : liftedPrefixStatements(writeRight && residualSurvives ? [] : liveSeq?.slice(0, -1) ?? []);
+    : liftedPrefixStatements(writeRight && residualSurvives ? [] : liveSeq?.slice(0, -1) ?? [], liftCtx);
   // the SOURCE slot of every prop, read before the consume empties the pattern: a residual that
   // SPLITS lands each of its hops where the source wrote it, among the extractions
   const sourceProps = bodylessAssign.left?.type === 'ObjectPattern' ? [...bodylessAssign.left.properties] : null;
@@ -326,11 +326,12 @@ export function drainBodylessAssignment({ hostNode, jobs }, {
     ? [variableDeclaration('var', mintedNames.map(name => variableDeclarator(identifier(name))))] : [];
   // a SURVIVING residual then reads the quiet tail the prefix left behind - a kept write stays whole
   if (liveSeq && !writeRight && bodylessAssign.left.properties?.length) bodylessAssign.right = liveSeq.at(-1);
+  const blockHead = [...varDecl, ...prefixStatements];
   // A kept key remains in the native residual. Its extraction is ordered by the same
-  // live-key rule as a statement host; declarations of minted sentinels lead the block.
+  // live-key rule as a statement host; declarations of minted sentinels and lifted prefixes lead the block.
   if (sentinelKept) {
     const residual = receiverHolder ? hostNode : expressionStatement(bodylessAssign);
-    const body = [...varDecl, ...orderedStatements([{ statement: residual }])];
+    const body = [...blockHead, ...orderedStatements([{ statement: residual }])];
     if (replaceNodeInTree(program, hostNode, { type: 'BlockStatement', body })) markRewrite();
     return;
   }
@@ -352,7 +353,7 @@ export function drainBodylessAssignment({ hostNode, jobs }, {
       anchored: !!anchored,
       statement: receiverHolder ? hostNode : expressionStatement(bodylessAssign),
     }];
-    const body = [...prefixStatements, ...orderedStatements(residuals)];
+    const body = [...blockHead, ...orderedStatements(residuals)];
     if (replaceNodeInTree(program, hostNode, { type: 'BlockStatement', body })) markRewrite();
     return;
   }
@@ -975,8 +976,12 @@ export function withoutCtorHopJobsWithLiveSiblings(jobs) {
 // the result back into its slot: the extractions become sequence elements in the order the
 // statement drain put them, and the generated declarations hoist ahead of the statement
 // (`var _unused; ({ allSettled: _unused, ...r } = _Promise, f = _Promise$allSettled)`)
-function drainSequenceAssignment({ hostNode, jobs }, { program, drainAssignment, drainAssignOverwrite, markRewrite, seqDrainedSlots }) {
-  const slot = statementListSlot(program, jobs[0].seqHostStatement);
+function drainSequenceAssignment(
+  { hostNode, jobs },
+  { program, adapter = null, drainAssignment, drainAssignOverwrite, markRewrite, seqDrainedSlots },
+) {
+  const [{ seqHostStatement }] = jobs;
+  const slot = statementListSlot(program, seqHostStatement);
   if (!slot) return;
   const hostStmt = expressionStatement(hostNode);
   const body = [hostStmt];
@@ -989,7 +994,8 @@ function drainSequenceAssignment({ hostNode, jobs }, { program, drainAssignment,
   // statements of their own and a declaration hoisted past them keeps the source's order. without the
   // lift an initialized hoist would read its receiver before those effects ran
   // ... only where a declaration hoists past them: with none, the folded elements keep their slots
-  const leading = body.some(stmt => stmt.type !== 'ExpressionStatement') ? liftLeadingSequenceElements(program, hostNode) : null;
+  const leadingSlot = body.some(stmt => stmt.type !== 'ExpressionStatement')
+    ? findLeadingSequenceSlot(seqHostStatement, hostNode) : null;
   const hoisted = [];
   const exprs = [];
   for (const stmt of body) {
@@ -1003,18 +1009,23 @@ function drainSequenceAssignment({ hostNode, jobs }, { program, drainAssignment,
     if (stmt.type !== 'VariableDeclaration' || stmt.declarations.some(item => item.id?.type !== 'Identifier')) return;
     for (const item of stmt.declarations) {
       if (!item.init) continue;
-      if (leading) hoisted.push(variableDeclaration(stmt.kind, [item]));
+      if (leadingSlot) hoisted.push(variableDeclaration(stmt.kind, [item]));
       else exprs.push(assignmentExpression('=', identifier(item.id.name), item.init));
     }
-    const bare = stmt.declarations.filter(item => !item.init || !leading);
+    const bare = stmt.declarations.filter(item => !item.init || !leadingSlot);
     if (bare.length) {
       hoisted.push(variableDeclaration('var', bare.map(item => variableDeclarator(identifier(item.id.name)))));
     }
   }
+  const effectCtx = jobs[0]?.metaPath ? { scope: jobs[0].metaPath.scope, adapter, path: jobs[0].metaPath } : null;
   // a QUIET prefix element the source wrote to shape a call (`(0, globalThis)`) has no reader
   // left once the receiver re-anchors: it drops with the spelling it guarded
-  const live = exprs.filter((expr, index) => index === exprs.length - 1 || mayHaveSideEffects(expr));
+  const live = exprs.length > 1
+    ? [...observablePrefixElements(exprs.slice(0, -1), effectCtx), exprs.at(-1)]
+    : exprs;
   if (!live.length) return;
+  const leading = leadingSlot?.at > 0
+    ? leadingSlot.sequence.expressions.splice(0, leadingSlot.at).map(expr => expressionStatement(expr)) : null;
   const folded = sequenceExpression(live);
   if (live.length > 1) seqDrainedSlots.add(folded);
   replaceNodeInTree(program, hostNode, folded);
@@ -1024,29 +1035,14 @@ function drainSequenceAssignment({ hostNode, jobs }, { program, drainAssignment,
   markRewrite();
 }
 
-// the SEQUENCE elements evaluated before this host, as statements - null where the host sits in no
-// sequence (nothing to lift, and a hoist past nothing is already order-safe). the elements leave the
-// sequence, so the caller splices what comes back ahead of its own hoists
-function liftLeadingSequenceElements(program, hostNode) {
-  // Only the statement's own sequence can lift ahead of that statement. A nested sequence
-  // may sit behind a guard or earlier effects that must stay ahead of its prefix.
-  let sequence = null;
-  let index = -1;
-  walkAstNodes({ root: program, visit: node => {
-    if (sequence || node.type !== 'ExpressionStatement') return !sequence;
-    const candidate = peelTransparentExpr(node.expression);
-    if (candidate?.type !== 'SequenceExpression') return;
-    const at = candidate.expressions.findIndex(expr => peelTransparentExpr(expr) === hostNode);
-    if (at !== -1) {
-      sequence = candidate;
-      index = at;
-    }
-    return !sequence;
-  } });
-  if (!sequence) return null;
-  const at = index;
-  if (at <= 0) return [];
-  return sequence.expressions.splice(0, at).map(expr => expressionStatement(expr));
+// Only the host statement's own sequence can lift elements ahead of that statement;
+// a sequence nested inside a branch or loop stays under its guard.
+function findLeadingSequenceSlot(seqHostStatement, hostNode) {
+  if (seqHostStatement?.type !== 'ExpressionStatement') return null;
+  const candidate = peelTransparentExpr(seqHostStatement.expression);
+  if (candidate?.type !== 'SequenceExpression') return null;
+  const at = candidate.expressions.findIndex(expr => peelTransparentExpr(expr) === hostNode);
+  return at !== -1 ? { sequence: candidate, at } : null;
 }
 
 // Drain each supplied host's sequence assignments before its remaining jobs. The sequence
@@ -1463,26 +1459,29 @@ export function drainBodylessMultiMemo(
     const product = declJobs.length === 1 && seqPrefix?.length && !memoRef ? {} : null;
     const values = declJobs.map(job => job.value(memoRef, product));
     const probe = !memoRef && renderDiscardedInitProbe(declJobs, probeRenderCtx, declarator);
+    removeConsumedProps(declJobs);
+    const residualLives = declarator.id.type !== 'ObjectPattern' || declarator.id.properties.length !== 0;
     if (probe) {
       statements.push(...probeResidualEffects(probe).map(expressionStatement));
       values[0] = sequenceExpression([probe, values[0]]);
-    } else if (seqPrefix?.length && !memoRef) {
-      const prefix = livePrefixOf(declarator, seqPrefix, frame);
-      const placed = planDiscardedInitPlacement(prefix, {
+    } else if (!memoRef) {
+      const prefix = seqPrefix?.length ? livePrefixOf(declarator, seqPrefix, frame) : null;
+      const placed = prefix ? planDiscardedInitPlacement(prefix, {
         readCount: declJobs.length,
         carrier: product?.receiver === values[0] ? 'receiver' : null,
-      });
-      if (placed.placement === 'value') renderDestructurePrefix(values[0], prefix, product.receiver);
-      else statements.push(...observablePrefixElements(prefix, frame).map(expressionStatement));
-      declarator.init = liveTailOf(declarator, { seqPrefix, initTail, ctx: frame });
+      }) : null;
+      if (placed?.placement === 'value') {
+        renderDestructurePrefix(values[0], prefix, product.receiver);
+        declarator.init = liveTailOf(declarator, { seqPrefix, initTail, ctx: frame });
+      } else if (!residualLives && declJobs.every(job => !job.readsReceiver)) {
+        const { effects } = planDiscardedInit(declarator.init, { ...frame, resolvePure }, null, sourceFacts.get(declarator), declJobs);
+        for (const effect of effects) statements.push(expressionStatement(effect));
+      } else if (prefix) {
+        for (const expr of observablePrefixElements(prefix, frame)) statements.push(expressionStatement(expr));
+        declarator.init = liveTailOf(declarator, { seqPrefix, initTail, ctx: frame });
+      }
     }
     emitDeclaratorMemo({ refName: memoRef, declarator, statements, declJobs, kind: 'const' });
-    removeConsumedProps(declJobs);
-    const residualLives = declarator.id.type !== 'ObjectPattern' || declarator.id.properties.length !== 0;
-    if (!residualLives && !memoRef && !seqPrefix?.length && !probe) {
-      const { effects } = planDiscardedInit(declarator.init, { ...frame, resolvePure }, null, sourceFacts.get(declarator), declJobs);
-      statements.push(...effects.map(expressionStatement));
-    }
     // A residual without effectful sentinel keys follows its extractions in a separate
     // statement. A static claim beside rest keeps its excluded key in that residual.
     if (residualLives && !seKeySentinelJobs(declJobs, adapter)) {

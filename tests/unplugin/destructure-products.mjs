@@ -1,7 +1,10 @@
 // Deferred values publish a fresh receiver role on every render. Defaults and receivers
 // are read after child rewrites on the literal route; navigation keeps its prepared
 // receiver unless explicitly overridden. A render never borrows the previous result.
+import { runInNewContext } from 'node:vm';
+import { createRequire } from 'node:module';
 import { adapters, createChecker } from '../polyfill-provider/harness.mjs';
+import createPlugin from '../../packages/core-js-unplugin/internals/plugin.js';
 import { createEstreeAdapter } from '../../packages/core-js-unplugin/internals/detect-usage.js';
 import { isSynthProxyNav } from '../../packages/core-js-unplugin/internals/destructure-helpers.js';
 import createDestructureDrains from '../../packages/core-js-unplugin/internals/destructure-drain.js';
@@ -112,6 +115,140 @@ for (const owned of [false, true]) {
     check(`owned namespace/${ owned }/root`, rendered.arguments[0].object.object.name, '_realm');
     check(`owned namespace/${ owned }/role`, product.receiver, rendered);
   }
+}
+
+// Bodyless destructuring assignment heads, sequence prefix effects, and guarded bodyless slots.
+{
+  const babelParser = createRequire(import.meta.url)('@babel/parser');
+  const pure = { method: 'usage-pure', version: '4.0', targets: { ie: 11 } };
+  function transform(source, id = '/input.mjs') {
+    return createPlugin(pure).transform(source, id)?.code ?? source;
+  }
+  const unusedRest = transform('let cond = true, from, other, rest;\nif (cond) ({ Array: { from }, other, ...rest } = globalThis);');
+  check('bodyless assignment declares _unused for surviving residual', /\bvar _unused;/u.test(unusedRest), true);
+  const restRuntime = runInNewContext(`"use strict";\n${ unusedRest
+    .replace(/^import _Array\$from .*$/m, 'const _Array$from = Array.from;')
+    .replace(/^import _globalThis .*$/m, 'const _globalThis = { Array, other: 5, extra: 9 };')
+  }\nJSON.stringify({ ok: from === Array.from, other, extra: rest.extra })`);
+  check('bodyless assignment residual runtime', restRuntime, '{"ok":true,"other":5,"extra":9}');
+
+  const sentinelPrefix = transform('let ready = true, n = 0, obj = {};\nif (ready) ({ [(n += 2, "from")]: obj[n] } = (n++, Array));');
+  const sentinelRuntime = runInNewContext(`"use strict";\n${ sentinelPrefix
+    .replace(/^import _Array\$from .*$/m, 'const _Array$from = Array.from;')
+  }\nJSON.stringify({ n, keys: Object.keys(obj), ok: obj[3] === Array.from })`);
+  check('bodyless assignment keeps prefix ahead of sentinel key', sentinelRuntime, '{"n":3,"keys":["3"],"ok":true}');
+
+  const sentinelSetter = transform(
+    'let k = 0, writes = 0, out = {};\n'
+    + 'const box = { set value(v) { if (++writes > 1) throw new Error("dup"); } };\n'
+    + 'if (ok) ({ [(++k, "from")]: out[k] } = box.value = Array);',
+  );
+  const setterRuntime = runInNewContext(`"use strict"; const ok = true;\n${ sentinelSetter
+    .replace(/^import _Array\$from .*$/m, 'const _Array$from = Array.from;')
+  }\nJSON.stringify({ k, writes, ok: out[1] === Array.from })`);
+  check('bodyless assignment sentinel runs kept setter once', setterRuntime, '{"k":1,"writes":1,"ok":true}');
+
+  const sentinelGetter = transform('let k = 0, reads = 0, out = {};\nconst box = { get v() { reads++; return 1; } };\nif (ok) ({ [(++k, "from")]: out[k] } = (box.v, Array));');
+  const getterRuntime = runInNewContext(`"use strict"; const ok = true;\n${ sentinelGetter
+    .replace(/^import _Array\$from .*$/m, 'const _Array$from = Array.from;')
+  }\nJSON.stringify({ k, reads, ok: out[1] === Array.from })`);
+  check('bodyless assignment sentinel keeps getter prefix', getterRuntime, '{"k":1,"reads":1,"ok":true}');
+
+  const computedGetter = transform(
+    'let hits = 0, dst = [];\n'
+    + 'const state = { get ready() { hits++; throw new Error("boom"); } };\n'
+    + 'if (ok) ({ from: dst[0] } = (state.ready, Array));',
+  ).replace(/^import _Array\$from .*$/m, 'const _Array$from = Array.from;');
+  let threw = false;
+  try {
+    runInNewContext(`"use strict"; const ok = true;\n${ computedGetter }`);
+  } catch (error) {
+    threw = error.message === 'boom';
+  }
+  check('bodyless assignment full consume keeps getter before computed target', threw, true);
+  check('bodyless assignment full consume skips getter when guard false', runInNewContext(`"use strict"; const ok = false;\n${ computedGetter }\nhits`), 0);
+
+  const strictFn = transform('export const r = (function({ from, ...rest } = Array) { function from() { return 17; } return from([1]); })();');
+  check('strict direct function avoids duplicate let', !!babelParser.parse(strictFn, { sourceType: 'module' }), true);
+
+  const fieldMemo = transform('let a, from, isArray, rest;\nclass K { x = ({ inner: { a, from, isArray, ...rest } } = { inner: Array }); }\nnew K();');
+  const fieldRuntime = runInNewContext(`"use strict";\n${ fieldMemo
+    .replace(/^import _Array\$from .*$/m, 'const _Array$from = Array.from;')
+  }\nJSON.stringify([typeof from, typeof isArray])`);
+  check('field initializer shares outer varless memo slot', fieldRuntime, '["function","function"]');
+
+  const classNameSrc = 'class Registry {\n'
+    + '  Handler = class { static key = ["a", "b"].at(-1); };\n'
+    + '  Sub = class extends ([Array].at(0)) {};\n'
+    + '}\n'
+    + 'function pick(C = class { static key = [1, 2].at(-1); }) { return C.name; }\n';
+  const classNameOut = transform(classNameSrc);
+  const classNameRt = runInNewContext(`"use strict";\n${ classNameOut
+    .replaceAll(/^import _atMaybeArray .*$/gm, 'const _atMaybeArray = a => i => a[i < 0 ? a.length + i : i];')
+    .replaceAll(/^import _nameMaybeFunction .*$/gm, 'const _nameMaybeFunction = fn => fn.name;')
+  }\nconst reg = new Registry();\nJSON.stringify([reg.Handler.name, reg.Handler.key, reg.Sub.name, pick()])`);
+  check('varless memo keeps inferred anonymous class names', classNameRt, '["Handler","b","Sub","C"]');
+
+  const bodylessGuarded = transform('const M = cond ? Array : custom;\nlet from, of, foo;\nif (flag) ({ from, foo } = M);\nif (flag) ({ from, of, foo } = M);');
+  check('bodyless if guarded alias injects from', bodylessGuarded.includes('@core-js/pure/actual/array/from'), true);
+  check('bodyless if guarded alias injects of', bodylessGuarded.includes('@core-js/pure/actual/array/of'), true);
+  const guardedRt = runInNewContext(`"use strict"; const cond = true, flag = true, custom = {};\n${ bodylessGuarded
+    .replace(/^import _Array\$from .*$/m, 'const _Array$from = () => "poly-from";')
+    .replace(/^import _Array\$of .*$/m, 'const _Array$of = () => "poly-of";')
+  }\nJSON.stringify([from(), of()])`);
+  check('bodyless if guarded alias runtime', guardedRt, '["poly-from","poly-of"]');
+
+  const seqGetter = transform('let m;\nconst box = { get v() { throw new Error("boom"); } };\nok && (({ Map: m } = (box.v, globalThis)), 0);');
+  check('sequence assignment keeps getter prefix', seqGetter.includes('box.v'), true);
+
+  const tsWrappedSeq = transform('let m, rest;\nif (c) (eff(), ({ Map: m, ...rest } = globalThis), 0) as any;', '/input.ts');
+  check('TS-wrapped sequence keeps prefix under bodyless if', /if \(c\) \(\s*eff\(\),/u.test(tsWrappedSeq), true);
+
+  const stmtSeqLog = [];
+  const stmtSeq = transform('let m, rest;\n(log.push(1), ({ Map: m, ...rest } = globalThis), log.push(2));');
+  runInNewContext(`"use strict";\n${ stmtSeq
+    .replace(/^import _Map .*$/m, 'const _Map = Map;')
+    .replace(/^import _globalThis .*$/m, 'const _globalThis = { Map, extra: 1 };')
+    .replace(/^import _pushMaybeArray .*$/m, 'const _pushMaybeArray = a => a.push;')
+    .replace(/^import _pushInstanceProperty .*$/m, 'const _pushInstanceProperty = a => a.push;')
+  }`, { log: stmtSeqLog });
+  check('statement sequence lifts leading effect once in order', JSON.stringify(stmtSeqLog), '[1,2]');
+
+  const multiVarTail = transform('const log = [];\nconst box = { get arr() { log.push(1); return Array; } };\nif (c) var x = 1, { from } = (log.push("p"), box.arr);');
+  const multiVarRuntime = runInNewContext(`"use strict"; const c = true;\n${ multiVarTail
+    .replace(/^import _Array\$from .*$/m, 'const _Array$from = Array.from;')
+    .replace(/^import _pushMaybeArray .*$/m, 'const _pushMaybeArray = a => a.push;')
+  }\nJSON.stringify(log)`);
+  check('multi-declarator bodyless var keeps tail getter after prefix', multiVarRuntime, '["p",1]');
+
+  for (const [label, source, expected] of [
+    ['or-assign', 'const log = []; const o = { set k(v) { log.push(1); } }; if (c) var x = 1, { Promise: P } = (o.k = globalThis) || self;', '[1]'],
+    ['and-seq', 'const log = []; if (c) var x = 1, { Promise: P } = (log.push(1), globalThis) && globalThis;', '[1]'],
+    ['nullish-assign', 'const log = []; const o = { set k(v) { log.push(1); } }; if (c) var x = 1, { Promise: P } = (o.k = globalThis) ?? self;', '[1]'],
+    ['seq-write-tail', 'const log = []; const o = { set k(v) { log.push(2); } }; if (c) var x = 1, { Promise: P } = (log.push(1), o.k = globalThis);', '[1,2]'],
+    ['seq-default-recv', 'const log = []; const box = { get arr() { log.push(2); return [9]; } }; if (c) var x = 1, { at = () => 0 } = (log.push(1), box.arr);', '[1,2]'],
+    ['seq-inline-recv', 'const log = []; const box = { get arr() { log.push(2); return [9]; } }; if (c) var x = 1, { at } = (log.push(1), box.arr);', '[1,2]'],
+    ['seq-nested-write', 'const log = []; const o = { set k(v) { log.push(2); } }; if (c) var x = 1, { from } = (log.push(1), (o.k = Array));', '[1,2]'],
+  ]) {
+    const out = transform(source);
+    const result = runInNewContext(`"use strict"; const c = true;\n${ out
+      .replaceAll(/^import _globalThis .*$/gm, 'const _globalThis = { Promise };')
+      .replaceAll(/^import _Promise .*$/gm, 'const _Promise = Promise;')
+      .replaceAll(/^import _Array\$from .*$/gm, 'const _Array$from = Array.from;')
+      .replaceAll(/^import _atMaybeArray .*$/gm, 'const _atMaybeArray = a => a.at;')
+      .replaceAll(/^import _pushMaybeArray .*$/gm, 'const _pushMaybeArray = a => a.push;')
+    }\nJSON.stringify(log)`);
+    check(`multi-declarator bodyless var runs discarded init once/${ label }`, result, expected);
+  }
+  const memoSeqLog = [];
+  const memoSeq = transform('let f, o;\n(log.push(1), ({ at: f, flat: o } = (log.push(2), [1, 2])), log.push(3));');
+  runInNewContext(`"use strict";\n${ memoSeq
+    .replaceAll(/^import _atMaybeArray .*$/gm, 'const _atMaybeArray = a => a.at;')
+    .replaceAll(/^import _flatMaybeArray .*$/gm, 'const _flatMaybeArray = a => a.flat;')
+    .replaceAll(/^import _pushMaybeArray .*$/gm, 'const _pushMaybeArray = a => a.push;')
+    .replaceAll(/^import _pushInstanceProperty .*$/gm, 'const _pushInstanceProperty = a => a.push;')
+  }`, { log: memoSeqLog });
+  check('statement sequence hoists initialized memo after leading effect', JSON.stringify(memoSeqLog), '[1,2,3]');
 }
 
 finish();

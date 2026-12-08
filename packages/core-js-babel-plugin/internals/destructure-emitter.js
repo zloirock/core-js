@@ -39,7 +39,13 @@ import {
   sequenceExpression,
 } from '@core-js/polyfill-provider/render';
 import { brand } from '@core-js/polyfill-provider/helpers/error-tag';
-import { firstSpelledOffset, ownedLeadingComments } from '@core-js/polyfill-provider/helpers/source-scan';
+import {
+  firstSpelledOffset,
+  babelSourceBaseOffset,
+  isCallPurityPragma,
+  isStatementPragma,
+  ownedLeadingComments,
+} from '@core-js/polyfill-provider/helpers/source-scan';
 import estreeToBabel from './estree-to-babel.js';
 import { freshPathOfNode } from './detect-usage.js';
 import {
@@ -54,6 +60,7 @@ import {
   discardedSequenceElementPath,
   exportedSentinelSplit,
   forOfHeadIterableElements,
+  getTypeArgs,
   hasRestSiblingExcept,
   hostsExportList,
   patternBindsOnlyGeneratedNames,
@@ -310,6 +317,236 @@ function hostDeclarationOf(prop) {
   return host?.isVariableDeclarator?.() ? host.parentPath : null;
 }
 
+// Adjacent nodes may share a source comment, and Babel clones can copy that comment.
+function orderedComments(...groups) {
+  const comments = new Map();
+  for (const group of groups) for (const comment of group ?? []) comments.set(nodeSpan(comment)?.start ?? comment, comment);
+  return comments.values().toArray().sort((a, b) => nodeSpan(a)?.start - nodeSpan(b)?.start);
+}
+
+// Collect comments safe to relocate out of a dropped subtree, skipping target-bound pragmas.
+function collectPortableComments(t, root) {
+  const comments = [];
+  t.traverseFast(root, node => {
+    for (const field of t.COMMENT_KEYS) {
+      for (const comment of node[field] ?? []) {
+        if (!isStatementPragma(comment.value, comment.type)) comments.push(comment);
+      }
+    }
+  });
+  return comments;
+}
+
+// Check whether the leftmost or rightmost source operand of `node` survives as a kept target.
+function edgeOperandSurvives({ node, side, kept, tail, cache }) {
+  const visited = [];
+  let survives = false;
+  for (let cur = node; cur;) {
+    if (cache?.has(cur)) {
+      survives = cache.get(cur);
+      break;
+    }
+    if (cur === tail || kept.has(cur)) {
+      survives = true;
+      break;
+    }
+    visited.push(cur);
+    switch (cur.type) {
+      case 'SequenceExpression':
+        cur = side === 'lead' ? cur.expressions[0] : cur.expressions.at(-1);
+        break;
+      case 'LogicalExpression':
+        cur = side === 'lead' ? cur.left : cur.right;
+        break;
+      case 'ConditionalExpression':
+        cur = side === 'lead' ? cur.test : cur.alternate;
+        break;
+      default:
+        cur = cur.expression;
+    }
+  }
+  if (cache) for (const step of visited) cache.set(step, survives);
+  return survives;
+}
+
+// Keep wrapper comments safe to attach after peeling, never relocating call-purity pragmas.
+function portableLayerComments({ comments, node, side, kept, tail, cache }) {
+  if (!comments?.length) return null;
+  const keepPragmas = comments.some(comment => isStatementPragma(comment.value, comment.type) && !isCallPurityPragma(comment.value))
+    && edgeOperandSurvives({ node, side, kept, tail, cache });
+  return comments.filter(
+    comment => !isStatementPragma(comment.value, comment.type) || (keepPragmas && !isCallPurityPragma(comment.value)),
+  );
+}
+
+// Walk each peeled layer once to record `node -> chosen child` along the path to `tail`.
+function buildTailChoices(root, tail) {
+  const parent = new Map();
+  const stack = [root];
+  while (stack.length) {
+    const node = stack.pop();
+    if (!node || node === tail) continue;
+    let children;
+    switch (node.type) {
+      case 'SequenceExpression':
+        children = [node.expressions.at(-1)];
+        break;
+      case 'LogicalExpression':
+        children = [node.left, node.right];
+        break;
+      case 'ConditionalExpression':
+        children = [node.consequent, node.alternate];
+        break;
+      default:
+        children = node.expression ? [node.expression] : [];
+    }
+    for (const child of children) {
+      if (!child) continue;
+      parent.set(child, node);
+      if (child === tail) {
+        const choices = new Map();
+        for (let cur = tail; cur !== root; cur = parent.get(cur)) choices.set(parent.get(cur), cur);
+        return choices;
+      }
+      stack.push(child);
+    }
+  }
+  return new Map();
+}
+
+// True when `code[from..to]` contains only whitespace and JS comments (no grouping `(`).
+function isTriviaGap(code, from, to) {
+  if (typeof from !== 'number' || typeof to !== 'number' || from < 0 || from > to || to > code.length) return false;
+  let i = from;
+  while (i < to) {
+    const ch = code[i];
+    if (/\s/u.test(ch)) {
+      i++;
+    } else if (ch === '/' && code[i + 1] === '*') {
+      const close = code.indexOf('*/', i + 2);
+      if (close === -1 || close + 2 > to) return false;
+      i = close + 2;
+    } else if (ch === '/' && code[i + 1] === '/') {
+      i += 2;
+      while (i < to && !/[\n\r\u{2028}\u{2029}]/u.test(code[i])) i++;
+    } else {
+      return false;
+    }
+  }
+  return true;
+}
+
+function flushLeadingChunks(target, chunks) {
+  if (!chunks.length) return;
+  target.leadingComments = orderedComments(chunks.toReversed().flat(), target.leadingComments);
+  chunks.length = 0;
+}
+
+function collectLayerSteps(original, tail) {
+  const tailChoices = buildTailChoices(original, tail);
+  const steps = [];
+  for (let layer = original; layer && layer !== tail;) {
+    let next, extraBefore, extraAfter;
+    switch (layer.type) {
+      case 'SequenceExpression':
+        next = layer.expressions.at(-1);
+        break;
+      case 'LogicalExpression': {
+        const leftChosen = tailChoices.get(layer) === layer.left;
+        if (leftChosen) extraAfter = layer.right;
+        else extraBefore = layer.left;
+        next = leftChosen ? layer.left : layer.right;
+        break;
+      }
+      case 'ConditionalExpression': {
+        const consequentChosen = tailChoices.get(layer) === layer.consequent;
+        extraBefore = consequentChosen ? [layer.test] : [layer.test, layer.consequent];
+        if (consequentChosen) extraAfter = layer.alternate;
+        next = consequentChosen ? layer.consequent : layer.alternate;
+        break;
+      }
+      default: {
+        const typeNode = layer.typeAnnotation ?? getTypeArgs(layer);
+        if (typeNode) {
+          if (layer.type === 'TSTypeAssertion') extraBefore = typeNode;
+          else extraAfter = typeNode;
+        }
+        next = layer.expression;
+      }
+    }
+    steps.push({ layer, extraBefore, extraAfter });
+    layer = next;
+  }
+  return steps;
+}
+
+// Build ExpressionStatements for a peeled prefix, keeping comments from wrappers and dropped elements.
+function buildLiftedPrefixStatements({ t, original, prefix, tail, ctx = null }) {
+  const observable = observablePrefixElements(prefix, ctx);
+  const statements = observable.map(expression => t.expressionStatement(t.cloneNode(expression)));
+  const kept = new Map(observable.map((expr, index) => [expr, statements[index].expression]));
+  const leadingByExpr = new Map();
+  let nextTarget = tail;
+  const pendingChunks = [];
+  for (let i = prefix.length - 1; i >= 0; i--) {
+    const expr = prefix[i];
+    const retained = kept.get(expr);
+    if (retained) {
+      flushLeadingChunks(nextTarget, pendingChunks);
+      nextTarget = retained;
+    } else {
+      const dropped = collectPortableComments(t, expr);
+      if (dropped.length) pendingChunks.push(dropped);
+    }
+    leadingByExpr.set(expr, nextTarget);
+  }
+  flushLeadingChunks(nextTarget, pendingChunks);
+  const steps = collectLayerSteps(original, tail);
+  let layerTarget = tail;
+  const pendingLead = [];
+  const pendingTail = [];
+  const edgeCache = { lead: new Map(), trail: new Map() };
+  for (let i = steps.length - 1; i >= 0; i--) {
+    const { layer, extraBefore, extraAfter } = steps[i];
+    if (layer.type === 'SequenceExpression') {
+      const nextLayerTarget = leadingByExpr.get(layer.expressions[0]) ?? layerTarget;
+      if (nextLayerTarget !== layerTarget) {
+        flushLeadingChunks(layerTarget, pendingLead);
+        layerTarget = nextLayerTarget;
+      }
+    }
+    if (extraBefore) {
+      const dropped = (Array.isArray(extraBefore) ? extraBefore : [extraBefore]).flatMap(node => collectPortableComments(t, node));
+      if (dropped.length) pendingLead.push(dropped);
+    }
+    if (extraAfter) {
+      const dropped = collectPortableComments(t, extraAfter);
+      if (dropped.length) pendingTail.push(dropped);
+    }
+    const lead = portableLayerComments({
+      comments: layer.leadingComments,
+      node: layer,
+      side: 'lead',
+      kept,
+      tail,
+      cache: edgeCache.lead,
+    });
+    if (lead?.length) pendingLead.push(lead);
+    const trail = portableLayerComments({
+      comments: layer.trailingComments,
+      node: layer,
+      side: 'trail',
+      kept,
+      tail,
+      cache: edgeCache.trail,
+    });
+    if (trail?.length) pendingTail.push(trail);
+  }
+  flushLeadingChunks(layerTarget, pendingLead);
+  if (pendingTail.length) tail.trailingComments = orderedComments(tail.trailingComments, pendingTail.flat());
+  return statements;
+}
+
 // generic SE-prefix lift: peels prefix from `node[key]`, emits ExpressionStatements before
 // `hostPath`, and collapses the slot to the bare tail. used for the AssignmentExpression
 // (`right`) host and - via `liftDeclaratorInitSE` - the VariableDeclarator (`init`) host.
@@ -317,9 +554,11 @@ function hostDeclarationOf(prop) {
 // each visit independently; without the swap, every visit re-peels the prefix, duplicating `se();`.
 // with `adapter`, a prefix READ only a getter answers is work too (the rescue canon), not a dead value
 function liftSEPrefixSwap(t, node, key, hostPath, adapter = null) {
-  const { prefix, tail } = peelNestedSequenceExpressions(node[key]);
+  const original = node[key];
+  const { prefix, tail } = peelNestedSequenceExpressions(original);
   if (!prefix.length) return;
-  hostPath.insertBefore(buildSEPrefixStatements(t, prefix, adapter ? { scope: hostPath.scope, adapter, path: hostPath } : null));
+  const ctx = adapter ? { scope: hostPath.scope, adapter, path: hostPath } : null;
+  hostPath.insertBefore(buildLiftedPrefixStatements({ t, original, prefix, tail, ctx }));
   node[key] = tail;
 }
 
@@ -371,12 +610,11 @@ function liftSurvivingResidualPrefix(t, node, key, hostPath, adapter = null) {
   // insert's own wrap lands the prefix in a block of its own, past the extraction), and a for-init
   // hosts no statement at all - both keep the shape they had
   if (!statementListOf(hostPath?.parentPath?.node)) return;
-  const { prefix, tail } = liftedPrefixSplit(node[key], { scope: hostPath.scope, adapter, path: hostPath });
+  const original = node[key];
+  const { prefix, tail } = liftedPrefixSplit(original, { scope: hostPath.scope, adapter, path: hostPath });
   if (!prefix.length) return;
-  const statements = adapter
-    ? observablePrefixElements(prefix, { scope: hostPath.scope, adapter, path: hostPath })
-      .map(expression => t.expressionStatement(t.cloneNode(expression)))
-    : buildSEPrefixStatements(t, prefix);
+  const ctx = adapter ? { scope: hostPath.scope, adapter, path: hostPath } : null;
+  const statements = buildLiftedPrefixStatements({ t, original, prefix, tail, ctx });
   if (statements.length) liftedResidualPrefixes.set(node, hostPath.insertBefore(statements));
   node[key] = tail;
 }
@@ -586,6 +824,8 @@ export default function createDestructureEmitter({
   prepareDestructureProbe,
   collapseKeptNavValueNode = null,
 }) {
+  const checkedSeqComments = new WeakSet();
+
   // alias-resolution context for the proxy-global collapse: lets `findProxyGlobal` follow a
   // const-alias root (`const g = globalThis; g.self.X`) through the canonical resolver, so the
   // `.self` hop collapses off an aliased global too (it would otherwise read undefined on ie:11 /
@@ -1978,13 +2218,6 @@ export default function createDestructureEmitter({
     }) : call;
   }
 
-  // Adjacent nodes may share a source comment, and Babel clones can copy that comment.
-  function orderedComments(...groups) {
-    const comments = new Map();
-    for (const group of groups) for (const comment of group ?? []) comments.set(nodeSpan(comment)?.start ?? comment, comment);
-    return comments.values().toArray().sort((a, b) => nodeSpan(a)?.start - nodeSpan(b)?.start);
-  }
-
   // An extracted binding owns the consumed key. A rest exclusion keeps its key, and
   // each expression replayed from a computed key keeps the annotations on its calls.
   function bindKeyComments(target, prop, keepsKey = false, effects = []) {
@@ -2079,6 +2312,47 @@ export default function createDestructureEmitter({
     return id;
   }
 
+  function inheritAnchoredRebuildComments({ oldPattern, newPattern, oldInit, newInit, anchorNode = newInit, replayed = [] }) {
+    if (oldPattern && oldPattern !== newPattern) {
+      const innerStart = nodeSpan(newPattern)?.start ?? Infinity;
+      const before = [];
+      const after = [];
+      t.traverseFast(oldPattern, node => {
+        if (node === newPattern) return t.traverseFast.skip;
+        for (const field of t.COMMENT_KEYS) {
+          for (const comment of node[field] ?? []) {
+            ((nodeSpan(comment)?.start ?? 0) <= innerStart ? before : after).push(comment);
+          }
+        }
+      });
+      if (before.length) newPattern.leadingComments = orderedComments(before, newPattern.leadingComments);
+      if (after.length) newPattern.trailingComments = orderedComments(newPattern.trailingComments, after);
+    }
+    if (oldInit && oldInit !== newInit) {
+      const kept = new Set();
+      for (const expr of replayed) {
+        t.traverseFast(expr, node => {
+          for (const field of t.COMMENT_KEYS) {
+            for (const comment of node[field] ?? []) kept.add(nodeSpan(comment)?.start ?? comment);
+          }
+        });
+      }
+      const initStart = nodeSpan(oldInit)?.start ?? Infinity;
+      const before = [];
+      const after = [];
+      t.traverseFast(oldInit, node => {
+        for (const field of t.COMMENT_KEYS) {
+          for (const comment of node[field] ?? []) {
+            if (kept.has(nodeSpan(comment)?.start ?? comment) || isStatementPragma(comment.value, comment.type)) continue;
+            ((nodeSpan(comment)?.start ?? 0) <= initStart ? before : after).push(comment);
+          }
+        }
+      });
+      if (before.length) newInit.leadingComments = orderedComments(before, newInit.leadingComments);
+      if (after.length) anchorNode.trailingComments = orderedComments(anchorNode.trailingComments, after);
+    }
+  }
+
   // anchored residual rebuild for an assignment host: swap the LHS to the (pruned) inner
   // pattern and the RHS to the ctor binding / raw member; the detached proxy read is
   // skip-seeded so it doesn't earn a dead import. Ask the discarded-init plan of the
@@ -2086,12 +2360,22 @@ export default function createDestructureEmitter({
   // A stored guard already reads that value and must not replay it separately.
   function applyAnchoredAssignmentRebuild(plan, assignPath) {
     anchoredRebuiltAssignments.add(assignPath.node);
+    const oldLeft = assignPath.node.left;
     const oldRight = assignPath.node.right;
     assignPath.node.left = plan.pattern;
     const effects = plan.guarded ? [] : planDiscardedInit(oldRight, aliasCtxFromPath(assignPath)).effects;
+    const replayed = effects.map(node => t.cloneNode(node, true));
     const receiver = anchorInitNode(plan, assignPath, oldRight);
-    assignPath.node.right = effects.length
-      ? t.sequenceExpression([...effects.map(node => t.cloneNode(node, true)), receiver]) : receiver;
+    const nextRight = replayed.length ? t.sequenceExpression([...replayed, receiver]) : receiver;
+    assignPath.node.right = nextRight;
+    inheritAnchoredRebuildComments({
+      oldPattern: oldLeft,
+      newPattern: plan.pattern,
+      oldInit: oldRight,
+      newInit: nextRight,
+      anchorNode: receiver,
+      replayed,
+    });
     t.traverseFast(oldRight, node => { skippedNodes.add(node); });
     // Host-exit rebuilding changes the receiver after its original children ran.
     // Revisit the live residual so its newly exposed instance/static slots dispatch.
@@ -2274,7 +2558,7 @@ export default function createDestructureEmitter({
       init: declarator.node.init,
       injectImport: (entry, hint) => injectPureImport(entry, hint).name,
       retain: hostSlot,
-      mintRef: () => (plan.array.assignment ? injector.generateDeclaredRef(prop.scope) : generateLocalRef(prop.scope)).name,
+      mintRef: () => (plan.array.assignment ? injector.generateDeclaredRef(prop.scope, prop.node) : generateLocalRef(prop.scope)).name,
       mintDeclaredRef: () => generateRef(prop.scope, prop.node).name,
       mintUnused: declared => {
         const id = generateUnusedId();
@@ -2591,7 +2875,7 @@ export default function createDestructureEmitter({
     // bails to the plain defined-nav render when the shared plan cannot guard this nav shape
     const emitted = estreeToBabel(renderResidualAnchor(plan, {
       injectImport: (entry, hintName) => injectPureImport(entry, hintName).name,
-      mintRef: () => injector.generateDeclaredRef(anchorPath.scope).name,
+      mintRef: () => injector.generateDeclaredRef(anchorPath.scope, anchorPath.node).name,
       cloneHost: node => t.cloneNode(node),
       embed: hostSlot,
     }));
@@ -2937,16 +3221,25 @@ export default function createDestructureEmitter({
   //   head's own sink declarator
   function applyAnchoredInitRebuilds(plan, declarator, extracted, patternEmpties) {
     if (plan.anchor && !patternEmpties) {
+      const oldId = declarator.node.id;
       const oldInit = declarator.node.init;
       declarator.node.id = plan.pattern;
       // the leaves now read off the anchored init: a leaf asked BEFORE this rebuild (a captured
       // wrapper element's - `[{ Array: { prototype: { at } } }] = [realm()]`) cached the answer it
       // gave off the element, and the requeue must not read that back
       forgetDestructureReceiverTypes?.(plan.pattern);
-      const replayed = [...plan.anchorSe ?? [], ...plan.discardSe ?? []];
-      declarator.node.init = replayed.length
-        ? t.sequenceExpression([...replayed.map(node => cloneReplayedEffect(node, declarator)), anchorInitNode(plan, declarator, oldInit)])
-        : anchorInitNode(plan, declarator, oldInit);
+      const replayed = [...plan.anchorSe ?? [], ...plan.discardSe ?? []].map(node => cloneReplayedEffect(node, declarator));
+      const receiver = anchorInitNode(plan, declarator, oldInit);
+      const nextInit = replayed.length ? t.sequenceExpression([...replayed, receiver]) : receiver;
+      declarator.node.init = nextInit;
+      inheritAnchoredRebuildComments({
+        oldPattern: oldId,
+        newPattern: plan.pattern,
+        oldInit,
+        newInit: nextInit,
+        anchorNode: receiver,
+        replayed,
+      });
       t.traverseFast(oldInit, node => { skippedNodes.add(node); });
       declarator.requeue();
     }
@@ -4812,18 +5105,38 @@ export default function createDestructureEmitter({
     // Babel attaches an in-parens prefix comment to the sequence. Keep it on the live
     // first invocation when the receiver is consumed and its prefix becomes a statement.
     const sourceHost = destructurePatternHostPath(prop);
-    const sourceInit = sourceHost && unwrapRuntimeExpr(destructureReceiverNode(
+    const rawInit = sourceHost && destructureReceiverNode(
       sourceHost,
       null,
       adapter?.isMutatedStaticSlot ?? adapter?.isMutatedStatic,
-    ));
-    const first = sourceInit?.type === 'SequenceExpression' ? sourceInit.expressions[0] : null;
-    if (first && invocationCalleeOf(unwrapRuntimeExpr(first)) && sourceInit.extra?.parenthesized) {
-      const inside = sourceInit.leadingComments?.filter(comment => comment.start > sourceInit.extra.parenStart) ?? [];
-      if (inside.length) {
-        t.addComments(first, 'leading', inside);
-        sourceInit.leadingComments = sourceInit.leadingComments.filter(comment => !inside.includes(comment));
+    );
+    const file = prop.hub?.file;
+    const code = file?.code;
+    const baseOffset = babelSourceBaseOffset(file);
+    for (let cur = rawInit; cur;) {
+      const sourceInit = unwrapRuntimeExpr(cur);
+      if (sourceInit?.type !== 'SequenceExpression' || checkedSeqComments.has(sourceInit)) break;
+      checkedSeqComments.add(sourceInit);
+      const [first] = sourceInit.expressions;
+      const explicitParens = cur !== sourceInit && !sourceInit.extra?.parenthesized;
+      if (first && invocationCalleeOf(unwrapRuntimeExpr(first)) && (sourceInit.extra?.parenthesized || explicitParens)) {
+        const parenStart = sourceInit.extra?.parenthesized ? sourceInit.extra.parenStart : -1;
+        const firstTargetStart = first.extra?.parenStart ?? nodeSpan(first)?.start;
+        const inside = sourceInit.leadingComments?.filter(comment => {
+          const span = nodeSpan(comment);
+          return span?.start > parenStart && (!isCallPurityPragma(comment.value)
+            || explicitParens
+            || typeof firstTargetStart === 'number' && (
+              span.end === firstTargetStart
+              || Boolean(code) && isTriviaGap(code, span.end - baseOffset, firstTargetStart - baseOffset)
+            ));
+        }) ?? [];
+        if (inside.length) {
+          t.addComments(first, 'leading', inside);
+          sourceInit.leadingComments = sourceInit.leadingComments.filter(comment => !inside.includes(comment));
+        }
       }
+      cur = sourceInit.expressions.at(-1);
     }
     // the host rewrite, at this binding's first scoped look at the pattern: a realm-selecting init
     // names ONE object, and every route below reads a plain proxy receiver once it is gone - which
@@ -6215,10 +6528,14 @@ export default function createDestructureEmitter({
     const strategy = planDestructureEmission({ parentType: 'AssignmentExpression', isStaticValue, isEmpty });
     switch (strategy) {
       case STRATEGIES.LIFT_SE_AND_REPLACE_ASSIGN: {
-        plantSideEffect(assignmentTarget, parent.node.right, probe);
+        const expression = rescuedInitExpression(assignmentTarget, parent.node.right, probe);
+        noteRenderRetiredWrites(parent.node.right);
         const trailing = moveTrailingInsertsAhead(assignmentTarget);
-        if (trailing) rebindMovedBindings(assignmentTarget.insertBefore(trailing.nodes), null, trailing.bindings);
-        return assignmentTarget.replaceWith(assignment);
+        const target = (expression || trailing) && !statementListOf(assignmentTarget.parentPath?.node)
+          ? blockWrappedHostStatement(parent) : assignmentTarget;
+        if (expression) plantLiftedExpression(target, expression);
+        if (trailing) rebindMovedBindings(target.insertBefore(trailing.nodes), null, trailing.bindings);
+        return target.replaceWith(assignment);
       }
       case STRATEGIES.REPLACE_ASSIGNMENT:
         return assignmentTarget.replaceWith(assignment);
@@ -6284,10 +6601,11 @@ export default function createDestructureEmitter({
       // rescue channel, which re-emits it whole where the source read it
       if (!entry.residual.id?.properties?.length) continue;
       const entryCtx = entry.path ? { scope: entry.path.scope, adapter, path: entry.path } : null;
-      const { prefix, tail } = liftedPrefixSplit(entry.residual.init, entryCtx);
+      const original = entry.residual.init;
+      const { prefix, tail } = liftedPrefixSplit(original, entryCtx);
       if (!prefix.length) continue;
       entry.residual.init = tail;
-      entry.statements = buildSEPrefixStatements(t, prefix, entryCtx);
+      entry.statements = buildLiftedPrefixStatements({ t, original, prefix, tail, ctx: entryCtx });
     }
   }
 
@@ -6506,5 +6824,7 @@ export default function createDestructureEmitter({
     unexportSentinelDeclarations,
     noteOwnedComments,
     rehomeOwnedComments,
+    hostStatementPath,
+    blockWrappedHostStatement,
   };
 }

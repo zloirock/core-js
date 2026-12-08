@@ -1,18 +1,16 @@
-// the `in` rewrite that keeps its test wraps the expression, so its replacement OPENS with `(` - and
-// a leading paren fuses with an unterminated previous line, reading as a CALL on whatever that line
-// ended with. the rows below are the unterminated predecessors that make the fusion reachable: a
-// numeric init, an array literal, a member read, a parenthesized value
+// Unterminated numeric, array, member, and parenthesized declarations precede
+// rewritten `in` expressions whose output starts with `(`. Both AST printers
+// terminate each declaration with `;` so the following statement stays separate.
 const src = [3, [1, 2]]
 let arr = src
 let numberInit = 1
-'flat' in (arr?.slice())
+'flat' in (arr?.slice()) && 1
 let arrayInit = [1]
-'at' in (arr?.slice())
+'at' in (arr?.slice()) && 1
 let memberInit = src.length
-'includes' in (arr?.slice())
+'includes' in (arr?.slice()) && 1
 let parenInit = (src)
-'entries' in (arr?.slice())
-// a TERMINATED predecessor needs no guard - the control that keeps the opening paren bare
+'entries' in (arr?.slice()) && 1
 let terminated = 1;
-'flat' in (arr?.slice())
+'keys' in (arr?.slice()) && 1
 export { numberInit, arrayInit, memberInit, parenInit, terminated };

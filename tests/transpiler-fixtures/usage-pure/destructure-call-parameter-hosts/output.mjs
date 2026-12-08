@@ -4,10 +4,9 @@ import _Math$atanh from "@core-js/pure/actual/math/atanh";
 import _Math$clz32 from "@core-js/pure/actual/math/clz32";
 import _Math$cosh from "@core-js/pure/actual/math/cosh";
 import _Math$tanh from "@core-js/pure/actual/math/tanh";
-// a call ARGUMENT yields the container the parameter's pattern reads, the call keeping its turn in
-// the argument slot; so does a call in a parameter DEFAULT, run exactly when the source runs it.
-// beside a PASSTHROUGH sibling the call runs once into a memo the sibling reads off, wherever the
-// host holds it - a head, a default, an argument. one static per row
+// A call argument or parameter default yields the container the pattern reads in its
+// own slot. Beside a single passthrough sibling the call is invoked once directly on
+// that sibling (`z: built().z`) without an extra temporary.
 const built = () => ({
   a: Math,
   z: 1
