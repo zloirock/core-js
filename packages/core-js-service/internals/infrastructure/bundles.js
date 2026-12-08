@@ -23,17 +23,20 @@ function representation(bytes) {
 // the bundle store, one directory per generation of the plan. the module list is kept beside the
 // bytes: it cannot be recovered from the identifier, and it is what tells a developer what went into
 // the bundle of a given browser
-export default function createBundles({ directory = null, generation, compression, retain = null, warn }) {
+export default function createBundles({ directory = null, generation, compression, retain = null, plannedIds = new Set(), warn }) {
   const memory = new Map();
   // in the order the store writes and reads them, which is the order they were declared in
-  const encodings = Object.keys(compression);
+  const encodings = Object.freeze(Object.keys(compression));
   let root = directory;
 
   const loaded = loadFromDisk();
 
   async function activationTime(folder) {
     try {
-      return Number(await readFile(join(folder, '.activated'), 'utf8'));
+      const marker = (await readFile(join(folder, '.activated'), 'utf8')).trim();
+      const time = Number(marker);
+      if (!marker || !Number.isFinite(time)) throw new Error(`Invalid activation time in ${ folder }`);
+      return time;
     } catch (error) {
       if (error.code !== 'ENOENT') throw error;
       // Generations from releases before the activation marker used directory timestamps.
@@ -41,15 +44,21 @@ export default function createBundles({ directory = null, generation, compressio
     }
   }
 
-  async function otherGenerations() {
-    const others = [];
+  async function otherGenerations({ isPruning = false } = {}) {
+    const entries = await readdir(root, { withFileTypes: true });
+    const names = entries.filter(entry => entry.isDirectory() && GENERATION_LIKE.test(entry.name) && entry.name !== generation)
+      .map(entry => entry.name);
+    if (isPruning && (retain === 0 || names.length <= retain)) return names;
 
-    for (const entry of await readdir(root, { withFileTypes: true })) {
-      if (!entry.isDirectory() || !GENERATION_LIKE.test(entry.name) || entry.name === generation) continue;
+    const others = [];
+    for (const name of names) {
       try {
-        others.push([entry.name, await activationTime(join(root, entry.name))]);
+        others.push([name, await activationTime(join(root, name))]);
       } catch (error) {
-        if (error.code !== 'ENOENT') throw error;
+        if (error.code === 'ENOENT') continue;
+        if (isPruning) throw error;
+        // Read undated generations last. Deletion requires a reliable order.
+        others.push([name, -Infinity]);
       }
     }
 
@@ -76,9 +85,54 @@ export default function createBundles({ directory = null, generation, compressio
 
           const bundleId = file.slice(0, -5);
 
-          if (memory.get(bundleId)?.generation !== generation) await readBundle(bundleId, name);
+          if (plannedIds.has(bundleId) && memory.get(bundleId)?.hasAllCurrentEncodings) continue;
+
+          const bundle = await readStoredBundle(bundleId, name);
+          if (bundle !== null) mergeStoredBundle(bundleId, bundle);
         }
       } catch { /* a generation nobody has written yet, or one this process cannot read */ }
+    }
+  }
+
+  async function readStoredBundle(bundleId, storedGeneration) {
+    const folder = join(root, storedGeneration);
+    const isCurrent = storedGeneration === generation;
+
+    try {
+      const { modules, digests } = JSON.parse(await readFile(join(folder, `${ bundleId }.json`)));
+      if (!Array.isArray(modules)) return null;
+
+      const representations = new Map();
+      // Retained bundles may use other encodings. Without digests, probe the known extensions.
+      for (const encoding of isCurrent ? encodings : Object.keys(REPRESENTATIONS)) {
+        if (!isCurrent && digests !== undefined && !Object.hasOwn(digests ?? {}, encoding)) continue;
+        try {
+          const stored = representation(await readFile(join(folder, bundleId + REPRESENTATIONS[encoding].extension)));
+          if (digests === undefined || digests?.[encoding] === stored.digest) {
+            representations.set(encoding, stored);
+          }
+        } catch { /* Other representations may still be readable. */ }
+      }
+      if (!representations.size) return null;
+      const hasAllCurrentEncodings = isCurrent && representations.size === encodings.length;
+      if (isCurrent && plannedIds.has(bundleId) && !hasAllCurrentEncodings) return null;
+
+      return { modules: Object.freeze(modules), representations, hasAllCurrentEncodings };
+    } catch {
+      return null;
+    }
+  }
+
+  function mergeStoredBundle(bundleId, bundle) {
+    const newer = memory.get(bundleId);
+    if (!newer) {
+      memory.set(bundleId, bundle);
+      return;
+    }
+
+    // Discovery visits retained generations newest first. An older copy fills only missing encodings.
+    for (const [encoding, stored] of bundle.representations) {
+      if (!newer.representations.has(encoding)) newer.representations.set(encoding, stored);
     }
   }
 
@@ -122,53 +176,15 @@ export default function createBundles({ directory = null, generation, compressio
     }
   }
 
-  async function readBundle(bundleId, storedIn) {
-    try {
-      const from = join(root, storedIn);
-      const { modules, digests } = JSON.parse(await readFile(join(from, `${ bundleId }.json`)));
-
-      // a sidecar that parses but carries no list is as unusable as one that does not parse at
-      // all - taken as it is, the bundle would answer `has` for ever and `modules` never, and the
-      // warm-up would keep skipping the rebuild that would repair it
-      if (!Array.isArray(modules)) return;
-
-      const representations = new Map();
-      const current = storedIn === generation;
-      // A retained generation may predate digests or have used different encodings.
-      for (const encoding of current ? encodings : Object.keys(REPRESENTATIONS)) {
-        if (!current && digests !== undefined && !Object.hasOwn(digests ?? {}, encoding)) continue;
-        try {
-          const stored = representation(await readFile(join(from, bundleId + REPRESENTATIONS[encoding].extension)));
-          if (digests === undefined || digests?.[encoding] === stored.digest) {
-            representations.set(encoding, stored);
-          }
-        } catch (error) {
-          if (current || error.code !== 'ENOENT') throw error;
-        }
-      }
-      if (!representations.size || (current && representations.size !== encodings.length)) return;
-      // The same immutable address can survive several deployments with different encodings.
-      // Discovery visits the newest first, so keep its bytes for any encoding both stores have.
-      const newer = memory.get(bundleId);
-      if (newer) {
-        for (const [encoding, stored] of representations) {
-          if (!newer.representations.has(encoding)) newer.representations.set(encoding, stored);
-        }
-        return;
-      }
-      memory.set(bundleId, { modules: Object.freeze(modules), representations, generation: storedIn });
-    } catch { /* absent, or half-written by a build that died: this process will build it */ }
-  }
-
   async function find(bundleId) {
     await loaded;
 
     return memory.get(bundleId) ?? null;
   }
 
-  async function getRepresentations(bundleId, currentOnly = false) {
+  async function getRepresentations(bundleId, isCurrentGenerationRequired = false) {
     const bundle = await find(bundleId);
-    if (currentOnly && bundle?.generation !== generation) return null;
+    if (isCurrentGenerationRequired && !bundle?.hasAllCurrentEncodings) return null;
     return bundle?.representations ?? null;
   }
 
@@ -183,7 +199,7 @@ export default function createBundles({ directory = null, generation, compressio
     async has(bundleId) {
       const bundle = await find(bundleId);
 
-      return Boolean(bundle) && bundle.generation === generation;
+      return bundle?.hasAllCurrentEncodings ?? false;
     },
 
     // bytes, never a path, and asynchronous even where the implementation is not - a path would
@@ -217,8 +233,12 @@ export default function createBundles({ directory = null, generation, compressio
         representations.set(encoding, representation(bytes));
       }
 
-      const bundle = { modules: Object.freeze([...modules]), representations, generation };
-      memory.set(bundleId, bundle);
+      const bundle = { modules: Object.freeze([...modules]), representations, hasAllCurrentEncodings: true };
+      const previous = memory.get(bundleId);
+      if (previous && !plannedIds.has(bundleId)) {
+        const available = new Map([...previous.representations, ...representations]);
+        memory.set(bundleId, { ...bundle, representations: available });
+      } else memory.set(bundleId, bundle);
       await writeBundle(bundleId, bundle);
     },
 
@@ -241,7 +261,7 @@ export default function createBundles({ directory = null, generation, compressio
 
       try {
         // A later directory listing could include a generation created by another instance.
-        for (const name of (await otherGenerations()).slice(retain)) {
+        for (const name of (await otherGenerations({ isPruning: true })).slice(retain)) {
           await rm(join(root, name), { recursive: true, force: true });
           removed.push(name);
         }

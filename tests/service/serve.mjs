@@ -50,15 +50,12 @@ function store(ready) {
   };
 }
 
-const plan = {
-  baseline: { bundleId: 'base' },
-  buckets: [{ bundleId: 'warm' }, { bundleId: 'cold' }],
-};
+const plannedIds = new Set(['base', 'warm', 'cold']);
 
 function handler({ ready = ['base identity', 'base gzip', 'warm identity', 'warm gzip'] } = {}) {
   const reported = [];
   const serve = createServe({
-    getBundle: createGetBundle(plan, store(new Set(ready))),
+    getBundle: createGetBundle(plannedIds, store(new Set(ready))),
     encodings: STORED,
     baselineId: 'base',
     urlOf: bundleId => `/__core-js/${ bundleId }.js`,
@@ -149,7 +146,7 @@ strictEqual(outlived.response.headers.etag, '"left-behind-gzip"', 'get-bundle-1 
 // A planned bundle waits for this generation to have all its configured encodings.
 const retained = {
   serve: createServe({
-    getBundle: createGetBundle(plan, async (bundleId, currentOnly) => currentOnly
+    getBundle: createGetBundle(plannedIds, async (bundleId, isCurrentGenerationRequired) => isCurrentGenerationRequired
       ? null
       : new Map([['gzip', { bytes: BYTES, digest: 'fixture' }]])),
     encodings: STORED,
@@ -230,7 +227,7 @@ function fixed({
 } = {}) {
   const warnings = [];
   const serveScript = createServeScript({
-    getBundle: createGetBundle(plan, store(new Set(ready))),
+    getBundle: createGetBundle(plannedIds, store(new Set(ready))),
     encodings: STORED,
     baselineId: 'base',
     chooseBundle: () => chosen,
@@ -326,6 +323,23 @@ async function deploy(module, compression, options) {
 }
 try {
   const a = await deploy('es.array.at');
+  const unplannedId = '0123456789abcdef';
+  const unplannedScript = 'console.log(1);';
+  await a.bundles.put(unplannedId, { modules: [], script: unplannedScript });
+  const gzipFile = join(directory, a.plan.generation, `${ unplannedId }.js.gz`);
+  await writeFile(gzipFile, 'corrupt');
+  for (const isMissing of [false, true]) {
+    if (isMissing) await rm(gzipFile);
+    const restarted = await deploy('es.array.at');
+    strictEqual(await restarted.bundles.has(unplannedId), false, 'bundles-4 #48');
+    const identity = answer({ 'accept-encoding': 'identity' });
+    await restarted.serve(identity.request, identity.response, unplannedId);
+    strictEqual(identity.response.statusCode, 200, 'get-bundle-1 #20');
+    deepStrictEqual(identity.response.body, Buffer.from(unplannedScript), 'bundles-5 #8');
+    const gzip = answer({ 'accept-encoding': 'gzip, identity;q=0' });
+    await restarted.serve(gzip.request, gzip.response, unplannedId);
+    strictEqual(gzip.response.statusCode, 406, 'serve-2 #18');
+  }
   const b = await deploy('es.object.group-by', { br: true, gzip: true, identity: true });
   const oldId = a.plan.baseline.bundleId;
   for (const [header, expected] of [['identity', undefined], ['br, gzip', 'gzip']]) {
@@ -360,6 +374,29 @@ try {
     deepStrictEqual(result.response.body, await source.bundles.get(oldId, encoding), 'get-bundle-1 #16');
   }
   strictEqual(await gzip.bundles.get(oldId, 'identity'), null, 'bundles-4 #23');
+
+  const gzipOnly = { 'accept-encoding': 'gzip, identity;q=0' };
+  const retainedGzip = await gzip.bundles.get(oldId, 'gzip');
+  await combined.bundles.put(oldId, {
+    modules: await identity.bundles.modules(oldId),
+    script: new TextDecoder().decode(await identity.bundles.get(oldId, 'identity')),
+  });
+  const reopened = await deploy('es.string.replace-all', { identity: true }, variants);
+  for (const service of [combined, reopened]) {
+    const result = answer(gzipOnly);
+    await service.serve(result.request, result.response, oldId);
+    strictEqual(result.response.statusCode, 200, 'get-bundle-1 #17');
+    strictEqual(result.response.headers['content-encoding'], 'gzip', 'get-bundle-1 #18');
+    deepStrictEqual(result.response.body, retainedGzip, 'bundles-4 #46');
+  }
+  const reopenedGzip = await deploy('es.array.at', { gzip: true }, variants);
+  for (const service of [gzip, reopenedGzip]) {
+    const plannedIdentity = answer({ 'accept-encoding': 'identity' });
+    await service.serve(plannedIdentity.request, plannedIdentity.response, oldId);
+    strictEqual(plannedIdentity.response.statusCode, 406, 'get-bundle-1 #19');
+  }
+  const currentFiles = await readdir(join(variants.directory, combined.plan.generation));
+  strictEqual(currentFiles.includes(`${ oldId }.js.gz`), false, 'bundles-4 #47');
 
   const overlap = { directory: join(directory, 'overlap'), targets: { chrome: '100', ie: '11' }, retain: 1 };
   const initial = await deploy('es.array.at', undefined, overlap);

@@ -88,9 +88,10 @@ interface Bundles {
   /** Returns a copy of the stored representation. */
   get(bundleId: string, encoding: string): Promise<Uint8Array | null>;
   modules(bundleId: string): Promise<readonly string[] | null>;
+  /** Reuse a bundle ID only for identical script bytes across all generations. */
   put(bundleId: string, bundle: { modules: readonly string[], script: string }): Promise<void>;
-  /** removes the generations that are neither served nor younger than `retain`, and answers with
-   *  the names of those it removed */
+  /** Keeps the current generation and the newest `retain` others by activation time.
+   *  A null retention keeps all generations. Returns the names of removed generations. */
   prune(): Promise<string[]>;
 }
 

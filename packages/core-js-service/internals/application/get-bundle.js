@@ -1,12 +1,10 @@
 // an identifier to the bytes stored under it, so that `serve` does not reach into the store past
 // the application layer
-export default function createGetBundle(plan, getRepresentations) {
-  const planned = new Set([plan.baseline.bundleId, ...plan.buckets.map(bucket => bucket.bundleId)]);
-
+export default function createGetBundle(plannedIds, getRepresentations) {
   return async function getBundle(bundleId) {
-    const currentOnly = planned.has(bundleId);
-    const representations = await getRepresentations(bundleId, currentOnly);
+    const isPlanned = plannedIds.has(bundleId);
+    const representations = await getRepresentations(bundleId, isPlanned);
     if (representations !== null) return { state: 'ready', representations };
-    return { state: currentOnly ? 'cold' : 'unknown' };
+    return { state: isPlanned ? 'cold' : 'unknown' };
   };
 }
