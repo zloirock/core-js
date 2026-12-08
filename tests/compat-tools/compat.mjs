@@ -125,6 +125,13 @@ try {
   process.env = { ...env, BROWSERSLIST_ROOT_PATH: configPath };
   deepEqual(compat(options).list, ['es.array.at'], 'no browserslist config');
 
+  await fs.writeJson(path.join(configPath, 'browserslist-stats.json'), { chrome: { 110: 90 } });
+  const query = '> 1% in my stats';
+  for (const targets of [query, [query], { browsers: query }]) {
+    deepEqual(compat({ ...options, targets }), compat({ ...options, targets: { chrome: '110' } }),
+      'explicit targets use statistics from configPath');
+  }
+
   process.env.BROWSERSLIST = 'chrome 100';
   deepEqual(compat(options).list, [], 'BROWSERSLIST');
   deepEqual(compat({ ...options, ignoreBrowserslistConfig: true }).list, ['es.array.at'], 'ignore BROWSERSLIST');
