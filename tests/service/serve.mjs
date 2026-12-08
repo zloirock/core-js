@@ -523,6 +523,21 @@ try {
   await upgraded.serve(obsoleteResponse.request, obsoleteResponse.response, obsolete);
   strictEqual(obsoleteResponse.response.statusCode, 404, 'bundles-4 #27');
   deepStrictEqual(await readdir(migration.directory), [upgraded.plan.generation], 'bundles-4 #28');
+
+  // A declaration with no browsers keeps the full-range baseline but drops the browser buckets.
+  const baselineOnly = createService({
+    ...migration,
+    targets: { node: '20' },
+    warn() { /* This declaration intentionally excludes all browsers. */ },
+  });
+  await baselineOnly.start().warmed;
+  notStrictEqual(baselineOnly.plan.generation, upgraded.plan.generation, 'buckets-4 #11');
+  strictEqual(baselineOnly.plan.baseline.bundleId, upgraded.plan.baseline.bundleId, 'buckets-4 #10');
+  const browserBucket = upgraded.plan.buckets.find(bucket => bucket.bundleId !== upgraded.plan.baseline.bundleId);
+  const removed = answer({ 'accept-encoding': 'identity' });
+  await baselineOnly.serve(removed.request, removed.response, browserBucket.bundleId);
+  strictEqual(removed.response.statusCode, 404, 'bundles-4 #36');
+  deepStrictEqual(await readdir(migration.directory), [baselineOnly.plan.generation], 'bundles-4 #37');
 } finally {
   await rm(directory, { recursive: true, force: true });
 }

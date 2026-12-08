@@ -28,12 +28,19 @@ strictEqual(all.range, null, 'targets #2');
 // an engine of the declaration does not disappear without a word. one key dropped out of several
 // sends its visitors to the baseline; every key dropped leaves an empty declaration, which compat
 // reads as "everything"
-const declared = collect({ declaration: { chrome: '90', wkwebview: '5', node: '20' } });
+const declared = collect({ declaredTargets: { chrome: '90', wkwebview: '5', node: '20' } });
 
+deepStrictEqual(declared.range, { chrome: '90' }, 'targets-1 #9');
 deepStrictEqual(declared.list.map(it => `${ it.engine } ${ it.version }`),
   ['chrome 90', 'chrome 95', 'chrome 110'], 'targets-1 #1');
 deepStrictEqual(declared.warned.map(([condition]) => condition),
   ['targets:unknown:wkwebview', 'targets:server:node'], 'targets-1 #2');
+const nested = collect({ declaredTargets: { browsers: { chrome: '90', wkwebview: '5', node: '20' } } });
+deepStrictEqual(nested, declared, 'targets-1 #11');
+deepStrictEqual(collect({ declaredTargets: { ESModules: true } }),
+  collect({ declaredTargets: { esmodules: true } }), 'targets-1 #12');
+deepStrictEqual(collect({ declaredTargets: { chrome: '90', ConfigPath: '.' } }).warned.map(([condition]) => condition),
+  ['targets:unknown:ConfigPath'], 'targets-1 #13');
 // the declared bound itself is an entry, and the thresholds below it are gone: a visitor at the
 // bound needs what the bound needs
 strictEqual(declared.list[0].version, '90', 'targets-1 #3');
@@ -41,12 +48,13 @@ strictEqual(declared.list[0].version, '90', 'targets-1 #3');
 // the same failure seen whole: the dropped keys are reported one by one, but a declaration from
 // which NOTHING survived reports as nothing at all - the plan comes out empty and the service
 // quietly stops doing the one thing it is for
-const nothing = collect({ declaration: { wkwebview: '5' } });
+const nothing = collect({ declaredTargets: { wkwebview: '5' } });
 
+deepStrictEqual(nothing.range, {}, 'targets-1 #10');
 deepStrictEqual(nothing.list, [], 'targets-1 #4');
 deepStrictEqual(nothing.warned.map(([condition]) => condition),
   ['targets:unknown:wkwebview', 'targets:empty'], 'targets-1 #5');
-deepStrictEqual(collect({ declaration: {} }).warned.map(([condition]) => condition), ['targets:empty'],
+deepStrictEqual(collect({ declaredTargets: {} }).warned.map(([condition]) => condition), ['targets:empty'],
   'targets-1 #6');
 // and neither an absent declaration nor one that does name an engine says a word
 deepStrictEqual(all.warned, [], 'targets-1 #7');

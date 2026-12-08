@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readdir, rm, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import createService from '@core-js/service';
+import createBuildPlan from '@core-js/service/container/build-plan';
 import buildPlan from '../../packages/core-js-service/internals/application/build-plan.js';
 import createMatcher from '../../packages/core-js-service/internals/domain/matcher.js';
 import createResolver from '../../packages/core-js-service/internals/domain/resolver.js';
@@ -39,6 +40,8 @@ deepStrictEqual(plan(null).baseline.modules, ['es.a', 'es.b'], 'build-plan #4');
 
 const legacy = createService({ scope: ['es.array.at'], targets: { ie: '11' } });
 const modern = createService({ scope: ['es.array.at'], targets: { chrome: '80' } });
+const currentChrome = createService({ scope: ['es.array.at'], targets: { chrome: '140' } });
+deepStrictEqual(createBuildPlan({ ...currentChrome.config, targets: { ie: '11' } }, noop), legacy.plan, 'build-plan-1 #1');
 deepStrictEqual(legacy.plan.baseline.modules, modern.plan.baseline.modules, 'buckets-3 #6');
 notStrictEqual(legacy.plan.baseline.bundleId, modern.plan.baseline.bundleId, 'buckets-3 #7');
 notStrictEqual(legacy.plan.byEngine.get('ie')[0].bundleId, modern.plan.byEngine.get('chrome')[0].bundleId,

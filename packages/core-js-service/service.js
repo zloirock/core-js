@@ -1,4 +1,5 @@
 import createBuildPlan from './build-plan.js';
+import { preparePlannerConfig } from './internals/application/build-plan.js';
 import createChooseBundle from './internals/application/choose-bundle.js';
 import configure from './internals/application/configure.js';
 import createGetBundle from './internals/application/get-bundle.js';
@@ -127,6 +128,7 @@ export default function createService(options = {}) {
 
 export async function createServiceWithPlanner(options, preparePlan) {
   const { config, warn } = configureService(options);
-  const plan = await preparePlan(config, warn);
+  const plannerConfig = preparePlannerConfig(config, warn);
+  const plan = await preparePlan(plannerConfig, warn);
   return assembleService(config, plan, warn);
 }

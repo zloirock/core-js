@@ -2,8 +2,9 @@ import type compat from "@core-js/compat/compat";
 
 type CompatOptions = Exclude<Parameters<typeof compat>[0], undefined>;
 
-/** browserslist targets, in every form `@core-js/compat` accepts */
-type Targets = CompatOptions["targets"];
+type BrowserslistQuery = string | readonly string[];
+type TargetObject = Exclude<CompatOptions["targets"], BrowserslistQuery | undefined>;
+type Targets = BrowserslistQuery | (TargetObject & Pick<Options, "configPath" | "browserslistEnv">) | undefined;
 
 /** reports a condition to the developer once, however many times it is hit */
 type Warn = (condition: string, message: string) => boolean;
@@ -23,7 +24,7 @@ interface Options {
   configPath?: string | null;
   /** browserslist environment */
   browserslistEnv?: string | null;
-  /** ignore the project browserslist config */
+  /** Set this top-level option to skip the project Browserslist config lookup. */
   ignoreBrowserslistConfig?: boolean | null;
   /** polyfill modules to exclude, by name or pattern */
   exclude?: readonly (string | RegExp)[];

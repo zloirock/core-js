@@ -5,7 +5,7 @@ import polyfillService from '@core-js/service/express';
 
 const service = createService({
   scope: ['es.array.at'],
-  targets: { chrome: '110' },
+  targets: { chrome: '110', configPath: './client', browserslistEnv: 'development' },
   version: 'node_modules',
   configPath: './app',
   browserslistEnv: 'production',
