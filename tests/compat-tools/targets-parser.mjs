@@ -7,6 +7,36 @@ deepEqual(targetsParser('ie 11, chrome 56, ios 12.2'), new Map([
   ['ios', '12.2-12.5'],
 ]), 'browserslist');
 
+const configPath = await fs.mkdtemp(path.join(os.tmpdir(), 'core-js-compat-stats-'));
+try {
+  await fs.writeFile(path.join(configPath, 'browserslist-stats.json'), JSON.stringify({ chrome: { 110: 90 } }));
+  deepEqual(targetsParser({ browsers: '> 1% in my stats', configPath }), new Map([['chrome', '110']]),
+    'explicit query uses statistics from configPath');
+
+  const projects = [['first', 'chrome', '110'], ['second', 'firefox', '100']];
+  const query = 'extends browserslist-config-fixture';
+  for (const [project, engine, version] of projects) {
+    const directory = path.join(configPath, project);
+    await fs.outputJson(path.join(directory, 'node_modules/browserslist-config-fixture/index.json'), [`${ engine } ${ version }`]);
+    await fs.writeFile(path.join(directory, '.browserslistrc'), query);
+  }
+  const cwd = process.cwd();
+  try {
+    for (const [project, engine, version] of projects) {
+      process.chdir(path.join(configPath, project));
+      deepEqual(targetsParser(''), new Map(), 'an empty query selects no browsers even with a project config');
+      for (const browsers of [query, undefined]) {
+        deepEqual(targetsParser({ browsers, configPath: '.' }), new Map([[engine, version]]),
+          `relative configPath resolves the shared config from ${ project }`);
+      }
+    }
+  } finally {
+    process.chdir(cwd);
+  }
+} finally {
+  await fs.remove(configPath);
+}
+
 deepEqual(targetsParser('and_chr >= 80, and_ff >= 68, Android >= 5'), new Map([
   ['android', '37'],
   ['chrome-android', '80'],
