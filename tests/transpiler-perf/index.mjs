@@ -5,11 +5,13 @@
 // regression overshoots them on any machine, ordinary machine variance does not. The
 // synthetic deliberately maximizes WRITTEN top-level names: real bundles rarely reassign at
 // that density, and quadratic roots in the reassignment / flow machinery are invisible on
-// three.js yet catastrophic on this shape. Each transform also asserts an injection
-// happened, so a detection-dead run cannot pass vacuously fast.
+// three.js yet catastrophic on this shape. Each single-source case asserts an injection
+// happened, and each multi-module case asserts at least its configured module injection floor,
+// so a detection-dead run cannot pass vacuously fast.
 //
-// A case's `source()` may also return an ARRAY of module sources, transformed one-by-one the way
-// a bundler feeds them. Those cases gate the PER-CALL axis: everything above pays setup once on a
+// A case's `source()` may also return an ARRAY of module entries (`{ filename, code, cjs? }` or strings;
+// `cjs: true` expects `require`-only core-js injections and can also be set on a single-source case),
+// transformed one-by-one the way a bundler feeds them. Those cases gate the PER-CALL axis: everything above pays setup once on a
 // huge input, so a regression in per-file work (a cache that stops being reused across calls, say)
 // is invisible there and shows up only when the same bytes arrive as hundreds of separate calls.
 import { fileURLToPath } from 'node:url';
@@ -524,15 +526,18 @@ function vueRuntimeCore() {
 // drown the signal the case is meant to carry
 const TRIVIAL_MODULE_BYTES = 200;
 
-// every `.js` under the given package directories, as separate module sources
+// every `.js` under the given package directories, sorted deterministically as `{ filename, code }` entries
 async function packageModules(...directories) {
   const sources = [];
   for (const directory of directories) {
     const base = join(HERE, 'node_modules', directory);
-    for (const file of await readdir(base, { recursive: true })) {
+    const files = (await readdir(base, { recursive: true })).toSorted();
+    for (const file of files) {
       if (!file.endsWith('.js')) continue;
       const code = await readFile(join(base, file), 'utf8');
-      if (code.length > TRIVIAL_MODULE_BYTES) sources.push(code);
+      if (Buffer.byteLength(code) > TRIVIAL_MODULE_BYTES) {
+        sources.push({ filename: `${ directory }/${ file.replaceAll('\\', '/') }`, code });
+      }
     }
   }
   return sources;
@@ -550,18 +555,21 @@ const CODEMIRROR_DIRECTORIES = [
 // bounds are per (mode, emitter) - a case runs in exactly the modes they name - set at ~3x the measured wall
 // time of a healthy run on the reference machine, rounded UP to a whole second (re-derive the same way after
 // intentional perf work)
-// Slow synthetics target ~0.3s in their fastest lane; the same rule sets every other lane's bound.
+// Legacy slow synthetics were sized around ~0.3s in their fastest lane; new synthetics target ~0.33s
+// in their slowest lane (1s bounds). The same ~3x rule sets every other lane's bound.
 // usage-pure REWRITES every detected use, so its budgets run higher than the injection-only usage-global ones.
 // `injections` is the vacuous-run floor - how many modules must inject. Single-source cases need their one;
-// multi-module ones cannot demand every module (a package always holds files with nothing to polyfill) but
+// package-directory cases cannot demand every module (a package holds files with nothing to polyfill) but
 // must not settle for one either, or detection could die everywhere but a single module and still pass - faster,
-// and so further inside the bound
+// and so further inside the bound. Curated multi-module sets can require every entry (for example `injections: 3`).
 const CASES = [
   ...['three.core.js', 'three.module.js'].map(file => ({
     name: `entry-global ${ file }`,
+    filename: `three/build/${ file }`,
     source: async () => `import 'core-js/actual';\n${ await threeFile(`build/${ file }`) }`,
     bounds: { 'entry-global': { babel: 1, unplugin: 1 } },
   })),
+  // Interleaves all pre passes before post so SnapshotCache holds every module's snapshot concurrently.
   {
     name: 'rxjs pre+post, shared snapshot lifecycle',
     source: () => packageModules('rxjs/dist/esm'),
@@ -570,29 +578,50 @@ const CASES = [
     injections: { 'usage-global': 65, 'usage-pure': 47 },
     bounds: { 'usage-global': { unplugin: 2 }, 'usage-pure': { unplugin: 2 } },
   },
-  { name: 'three.core.js', source: () => threeFile('build/three.core.js'), bounds: {
-    'usage-global': { babel: 4, unplugin: 3 },
-    'usage-pure': { babel: 4, unplugin: 4 },
-  } },
-  { name: 'three.module.js', source: () => threeFile('build/three.module.js'), bounds: {
-    'usage-global': { babel: 2, unplugin: 2 },
-    'usage-pure': { babel: 2, unplugin: 2 },
-  } },
+  {
+    name: 'three.core.js',
+    filename: 'three/build/three.core.js',
+    source: () => threeFile('build/three.core.js'),
+    bounds: {
+      'usage-global': { babel: 4, unplugin: 3 },
+      'usage-pure': { babel: 4, unplugin: 4 },
+    },
+  },
+  {
+    name: 'three.module.js',
+    filename: 'three/build/three.module.js',
+    source: () => threeFile('build/three.module.js'),
+    bounds: {
+      'usage-global': { babel: 2, unplugin: 2 },
+      'usage-pure': { babel: 2, unplugin: 2 },
+    },
+  },
   // generated decoder code stresses nested control flow, parameter reads and member analysis
   {
     name: 'draco_decoder.js, generated decoder',
+    filename: 'three/examples/jsm/libs/draco/draco_decoder.js',
+    cjs: true,
     source: () => threeFile('examples/jsm/libs/draco/draco_decoder.js'),
     bounds: { 'usage-global': { babel: 7, unplugin: 7 }, 'usage-pure': { babel: 8, unplugin: 8 } },
   },
-  { name: 'vue runtime-core, container-dense bundle', source: () => vueRuntimeCore(), bounds: {
-    'usage-global': { babel: 2, unplugin: 2 },
-    'usage-pure': { babel: 2, unplugin: 2 },
-  } },
+  {
+    name: 'vue runtime-core, container-dense bundle',
+    filename: '@vue/runtime-core/dist/runtime-core.esm-bundler.js',
+    source: () => vueRuntimeCore(),
+    bounds: {
+      'usage-global': { babel: 2, unplugin: 2 },
+      'usage-pure': { babel: 2, unplugin: 2 },
+    },
+  },
   ...APPLICATIONS.flatMap(application => [
-    { ...application, source: () => applicationSource(application), bounds: {
-      'usage-global': { babel: 1, unplugin: 1 },
-      'usage-pure': { babel: 1, unplugin: 1 },
-    } },
+    {
+      ...application,
+      source: () => applicationSource(application),
+      bounds: {
+        'usage-global': { babel: 1, unplugin: 1 },
+        'usage-pure': { babel: 1, unplugin: 1 },
+      },
+    },
     {
       ...application,
       name: `${ application.name }, pre+lowering+post`,
@@ -606,8 +635,15 @@ const CASES = [
   // Use the browser entry: the Node entry only exports `global` and exercises no realm guards.
   {
     name: 'browser realm libraries, global guards and aliases',
-    source: () => Promise.all(['whatwg-fetch/fetch.js', 'es6-promise/dist/es6-promise.js', 'globalthis/implementation.browser.js']
-      .map(file => readFile(join(HERE, 'node_modules', file), 'utf8'))),
+    source: () => Promise.all([
+      { filename: 'whatwg-fetch/fetch.js' },
+      { filename: 'es6-promise/dist/es6-promise.js', cjs: true },
+      { filename: 'globalthis/implementation.browser.js', cjs: true },
+    ].map(async ({ filename: file, cjs }) => ({
+      filename: file,
+      cjs,
+      code: await readFile(join(HERE, 'node_modules', file), 'utf8'),
+    }))),
     injections: 3,
     bounds: {
       'usage-global': { babel: 1, unplugin: 1 },
@@ -619,10 +655,16 @@ const CASES = [
     'usage-pure': { babel: 1, unplugin: 1 },
   } },
   // keep both Babel codegen paths covered independently of the calibrated source size
-  { name: 'synthetic single-scope, 550 reassigned names, compact Babel', source: () => syntheticSingleScope(550), compact: true, bounds: {
-    'usage-global': { babel: 1, unplugin: 1 },
-    'usage-pure': { babel: 1, unplugin: 1 },
-  } },
+  {
+    name: 'synthetic single-scope, 550 reassigned names, compact Babel',
+    source: () => syntheticSingleScope(550),
+    compact: true,
+    emitters: ['babel'],
+    bounds: {
+      'usage-global': { babel: 1 },
+      'usage-pure': { babel: 1 },
+    },
+  },
   { name: 'synthetic single-scope, 640 reassigned names', source: () => syntheticSingleScope(640), bounds: {
     'usage-global': { babel: 1, unplugin: 1 },
     'usage-pure': { babel: 1, unplugin: 1 },
@@ -771,7 +813,7 @@ const CASES = [
   ...[8, 32].map(width => ({
     name: `synthetic import width ${ width }, 4096 reads`,
     source: () => syntheticImportWidth(width),
-    entries: width - 1,
+    entries: width,
     bounds: { 'usage-global': { babel: 1, unplugin: 1 }, 'usage-pure': { babel: 1, unplugin: 1 } },
   })),
   ...[32, 128].map(width => ({ name: `synthetic union width ${ width }, 200 reads`, source: () => syntheticUnionWidth(width), ts: true, bounds: {
@@ -782,12 +824,17 @@ const CASES = [
     'usage-global': { babel: 1, unplugin: 1 },
     'usage-pure': { babel: 1, unplugin: 1 },
   } },
-  // per-call axis, two granularities: rxjs spreads 233kb over ~210 tiny modules so call overhead
-  // dominates, the codemirror set puts 402kb in 6 mid-sized ones so per-file work and bytes both show
-  { name: 'rxjs esm, tiny modules', source: () => packageModules('rxjs/dist/esm'), injections: { 'usage-global': 65, 'usage-pure': 47 }, bounds: {
-    'usage-global': { babel: 1, unplugin: 1 },
-    'usage-pure': { babel: 1, unplugin: 1 },
-  } },
+  // per-call axis, two granularities: rxjs spreads ~233 KiB over 212 tiny modules so call overhead
+  // dominates, the codemirror set puts ~408 KiB in 6 mid-sized ones so per-file work and bytes both show
+  {
+    name: 'rxjs esm, tiny modules',
+    source: () => packageModules('rxjs/dist/esm'),
+    injections: { 'usage-global': 65, 'usage-pure': 47 },
+    bounds: {
+      'usage-global': { babel: 1, unplugin: 1 },
+      'usage-pure': { babel: 1, unplugin: 1 },
+    },
+  },
   { name: 'codemirror + lezer, mid-sized modules', source: () => packageModules(...CODEMIRROR_DIRECTORIES), injections: 4, bounds: {
     'usage-global': { babel: 2, unplugin: 2 },
     'usage-pure': { babel: 2, unplugin: 2 },
@@ -796,6 +843,7 @@ const CASES = [
   // these tiny inputs discriminate exponential work; push also proves detection stayed live
   ...['namesake-container-member-arguments', 'block-local-container-member-arguments'].map(name => ({
     name,
+    filename: `${ name }/input.mjs`,
     source: () => readFile(join(HERE, '../transpiler-fixtures/usage-global', name, 'input.mjs'), 'utf8'),
     bounds: { 'usage-global': { babel: 1, unplugin: 1 }, 'usage-pure': { babel: 1, unplugin: 1 } },
   })),
@@ -808,18 +856,49 @@ const INJECTION_MARK = {
   'usage-pure': '@core-js/pure',
 };
 
-function emittedSources(code) {
-  return Array.from(code.matchAll(/(?:from|import) ["'](?<source>[^"']+)["']/g), match => match.groups.source);
+function emittedImports(code, mode) {
+  const mark = INJECTION_MARK[mode];
+  const esm = [];
+  const cjs = [];
+  for (const match of code.matchAll(/\b(?:from|import)\s*(?<eq>["'])(?<esm>[^"']+)\k<eq>|\brequire\(\s*(?<cq>["'])(?<cjs>[^"']+)\k<cq>\s*\)/g)) {
+    const source = match.groups.esm ?? match.groups.cjs;
+    if (mark.endsWith('/') ? source.startsWith(mark) : source === mark || source.startsWith(`${ mark }/`)) {
+      (match.groups.esm ? esm : cjs).push(source);
+    }
+  }
+  return { esm, cjs };
+}
+
+function measureDetection(outputs, modules, mode, entries) {
+  const mark = INJECTION_MARK[mode];
+  let detectedModules = 0;
+  let styleMismatches = 0;
+  const sources = new Set();
+  for (let index = 0; index < outputs.length; index++) {
+    const code = outputs[index];
+    detectedModules += Number(Boolean(code) && code.includes(mark));
+    const expectCJS = Boolean(modules[index].cjs);
+    if (!code || (!entries && !expectCJS)) {
+      if (expectCJS) styleMismatches++;
+      continue;
+    }
+    const imports = emittedImports(code, mode);
+    if (expectCJS && (imports.cjs.length === 0 || imports.esm.length > 0)) styleMismatches++;
+    if (entries) {
+      for (const entry of imports.esm) sources.add(entry);
+      for (const entry of imports.cjs) sources.add(entry);
+    }
+  }
+  return { detectedModules, distinctEntries: sources.size, styleMismatches };
 }
 
 // One instance per lane, as in a bundler. Both emitters keep their option identity across
 // modules and samples, so the per-call cases exercise their cross-file caches too.
-function createTransform(emitter, mode, {
+function createLaneRunner(emitter, mode, modules, {
   ts = false,
   jsx = false,
   decorators = false,
   tsconfigRaw,
-  filename = ts ? 'input.ts' : 'input.mjs',
   phase = 'pre',
   compact = 'auto',
   lowering = false,
@@ -829,9 +908,8 @@ function createTransform(emitter, mode, {
     throw new Error('Intermediate lowering requires unplugin pre+post');
   }
   if (emitter === 'babel') {
-    const config = {
+    const baseConfig = {
       plugins: [[babelPlugin, options]],
-      filename,
       compact,
       sourceType: 'module',
       parserOpts: ts || jsx || decorators ? { plugins: [
@@ -842,28 +920,55 @@ function createTransform(emitter, mode, {
       configFile: false,
       babelrc: false,
     };
-    return async source => (await transformAsync(source, config)).code;
+    const configs = modules.map(module => ({ ...baseConfig, filename: module.filename }));
+    return async () => {
+      const outputs = [];
+      for (let index = 0; index < modules.length; index++) {
+        outputs.push((await transformAsync(modules[index].code, configs[index])).code);
+      }
+      return outputs;
+    };
   }
-  const stages = selectTransformStages(unplugin.raw({ ...options, phase }, { framework: 'vite' }), filename, phase);
-  function transformStage(stage, code) {
-    return stage.transform(code, filename)?.code ?? code;
+  const plugins = unplugin.raw({ ...options, phase }, { framework: 'vite' });
+  const moduleStages = modules.map(module => ({
+    module,
+    stages: selectTransformStages(plugins, module.filename, phase),
+  }));
+  function transformStage(stage, code, id) {
+    return stage.transform(code, id)?.code ?? code;
   }
-  if (lowering) return async source => {
-    const code = transformStage(stages[0], source);
-    const lowered = await lower(code, {
-      loader: ts ? jsx ? 'tsx' : 'ts' : jsx ? 'jsx' : 'js',
-      target: 'es2018',
-      format: 'esm',
-      sourcefile: filename,
-      tsconfigRaw,
-    });
-    return transformStage(stages[1], lowered.code);
-  };
-  return source => {
-    let code = source;
-    for (const stage of stages) code = transformStage(stage, code);
+  if (lowering) {
+    const loader = ts ? jsx ? 'tsx' : 'ts' : jsx ? 'jsx' : 'js';
+    return async () => {
+      const outputs = [];
+      for (const { module, stages } of moduleStages) {
+        const code = transformStage(stages[0], module.code, module.filename);
+        // Omit `format` so esbuild preserves each file's own module format (ESM stays ESM, CJS stays CJS).
+        const lowered = await lower(code, {
+          loader,
+          target: 'es2018',
+          sourcefile: module.filename,
+          tsconfigRaw,
+        });
+        outputs.push(transformStage(stages[1], lowered.code, module.filename));
+      }
+      return outputs;
+    };
+  }
+  if (phase === 'pre+post') {
+    if (new Set(modules.map(module => module.filename)).size !== modules.length) {
+      throw new Error('Multi-module pre+post cases require distinct per-module filenames');
+    }
+    return () => {
+      const afterPre = moduleStages.map(({ module, stages }) => transformStage(stages[0], module.code, module.filename));
+      return moduleStages.map(({ module, stages }, index) => transformStage(stages[1], afterPre[index], module.filename));
+    };
+  }
+  return () => moduleStages.map(({ module, stages }) => {
+    let { code } = module;
+    for (const stage of stages) code = transformStage(stage, code, module.filename);
     return code;
-  };
+  });
 }
 
 // Color each measured time against its bound, independently of the row's verdict.
@@ -871,7 +976,14 @@ function timeColor(seconds, bound) {
   return seconds >= bound ? red : seconds > bound / 2 ? yellow : cyan;
 }
 
+// Start esbuild's long-lived service process before timing so `--no-warmup` does not
+// charge the first lowering lane with binary spawn and OS first-launch verification.
+if (CASES.some(testCase => testCase.lowering)) {
+  await lower('', { loader: 'js', target: 'es2018' });
+}
+
 let failed = 0;
+const truncatedLanes = [];
 for (const {
   name,
   source,
@@ -880,6 +992,7 @@ for (const {
   decorators,
   tsconfigRaw,
   filename,
+  cjs,
   lowering,
   injections = 1,
   entries = 0,
@@ -889,49 +1002,55 @@ for (const {
   compact,
 } of CASES) {
   const input = await source();
+  const defaultFilename = filename ?? (ts ? 'input.ts' : 'input.mjs');
   // single-source cases are just a one-module list; multi-module ones gate the per-call axis
-  const modules = Array.isArray(input) ? input : [input];
-  const bytes = modules.reduce((total, module) => total + Buffer.byteLength(module), 0);
+  const modules = (Array.isArray(input) ? input : [input])
+    .map(item => typeof item === 'string' ? { filename: defaultFilename, code: item, cjs } : item);
+  const bytes = modules.reduce((total, module) => total + Buffer.byteLength(module.code), 0);
   const size = bytes < 1024 ? `${ cyan(bytes) } B` : `${ cyan((bytes / 1024).toFixed(1)) } KiB`;
   for (const [mode, modeBounds] of Object.entries(bounds)) {
+    const injectionFloor = typeof injections === 'number' ? injections : injections[mode];
     for (const emitter of emitters) {
-      const transform = createTransform(emitter, mode, { ts, jsx, decorators, tsconfigRaw, filename, phase, compact, lowering });
+      const bound = Object.hasOwn(modeBounds, emitter) ? modeBounds[emitter] : undefined;
+      if (!Number.isFinite(bound) || bound <= 0) {
+        throw new Error(`Invalid or missing bound for ${ name } (${ mode } ${ emitter }): ${ bound }`);
+      }
+      const run = createLaneRunner(emitter, mode, modules, { ts, jsx, decorators, tsconfigRaw, phase, compact, lowering });
       const samples = [];
       let injected = Infinity;
       let distinctEntries = Infinity;
+      let styleMismatches = 0;
+      const truncationsBefore = censusWalkTruncations();
       // The optional first pass warms parsing, code generation and the instance caches. Every
       // measured pass still checks detection: a fast empty sample cannot hide in the median.
       for (let sample = WARMUP ? -1 : 0; sample < SAMPLES; sample++) {
         const start = performance.now();
-        let detectedModules = 0;
-        const sources = new Set();
-        for (const module of modules) {
-          const code = await transform(module);
-          detectedModules += Number(!!code && code.includes(INJECTION_MARK[mode]));
-          (entries ? emittedSources(code) : []).forEach(entry => sources.add(entry));
-        }
+        const outputs = await run();
+        const elapsed = (performance.now() - start) / 1000;
         if (sample >= 0) {
-          samples.push((performance.now() - start) / 1000);
-          injected = Math.min(injected, detectedModules);
-          distinctEntries = Math.min(distinctEntries, sources.size);
+          samples.push(elapsed);
+          const counts = measureDetection(outputs, modules, mode, entries);
+          injected = Math.min(injected, counts.detectedModules);
+          distinctEntries = Math.min(distinctEntries, counts.distinctEntries);
+          styleMismatches = Math.max(styleMismatches, counts.styleMismatches);
         }
       }
+      const laneTruncations = censusWalkTruncations() - truncationsBefore;
+      if (laneTruncations) truncatedLanes.push(`${ name } | ${ mode } ${ emitter } (${ laneTruncations })`);
       const sorted = samples.toSorted((a, b) => a - b);
       const middle = Math.floor(SAMPLES / 2);
       const seconds = SAMPLES % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
-      const injectionFloor = typeof injections === 'number' ? injections : injections[mode];
-      const detected = injected >= injectionFloor && distinctEntries >= entries;
-      const bound = modeBounds[emitter] ?? modeBounds.unplugin;
-      const ok = detected && seconds < bound;
+      const detected = injected >= injectionFloor && distinctEntries >= entries && !styleMismatches;
+      const ok = detected && seconds < bound && !laneTruncations;
       if (!ok) failed++;
-      // Highlight the failing datum: the verdict alone does not identify an over-bound time
-      // or a missed detection floor.
+      // Highlight the failing datum: the verdict alone does not identify an over-bound time,
+      // a missed detection floor, a CJS import-style mismatch or a truncated escape-census walk.
       const status = ok ? green : red;
       const time = timeColor(seconds, bound)(`${ seconds.toFixed(2) } s`);
       const sampleTimes = samples.map(n => timeColor(n, bound)(n.toFixed(2))).join(', ');
       const injectionCount = (injected >= injectionFloor ? cyan : red)(injected);
       const entryCount = (distinctEntries >= entries ? cyan : red)(distinctEntries);
-      echo(status(`${ ok ? 'PASS' : 'FAIL' } ${ cyan(name) } (${ size }${ modules.length > 1 ? `, ${ cyan(modules.length) } modules` : '' }) | ${ cyan(mode) } ${ cyan(emitter) }: median ${ time } (limit ${ cyan(`${ bound.toFixed(2) } s`) }) | samples [${ sampleTimes }] s | injected ${ injectionCount } (min ${ cyan(injectionFloor) })${ entries ? ` | entries ${ entryCount } (min ${ cyan(entries) })` : '' }`));
+      echo(status(`${ ok ? 'PASS' : 'FAIL' } ${ cyan(name) } (${ size }${ modules.length > 1 ? `, ${ cyan(modules.length) } modules` : '' }) | ${ cyan(mode) } ${ cyan(emitter) }: median ${ time } (limit ${ cyan(`${ bound.toFixed(2) } s`) }) | samples [${ sampleTimes }] s | injected ${ injectionCount } (min ${ cyan(injectionFloor) })${ entries ? ` | entries ${ entryCount } (min ${ cyan(entries) })` : '' }${ styleMismatches ? ` | ${ red(`non-cjs ${ styleMismatches }`) }` : '' }${ laneTruncations ? ` | ${ red(`truncated ${ laneTruncations }`) }` : '' }`));
     }
   }
 }
@@ -940,5 +1059,5 @@ for (const {
 // shows it and no wall clock has to be trusted for it - on this corpus the count is zero, so any
 // reading above zero names the complexity class directly
 const truncated = censusWalkTruncations();
-if (truncated) throw new Error(`the escape census truncated ${ truncated } walk(s) at its step ceiling`);
+if (truncated) throw new Error(`the escape census truncated ${ truncated } walk(s) at its step ceiling: ${ truncatedLanes.join(', ') }`);
 if (failed) throw new Error('Some transpiler performance gates have failed');

@@ -20,16 +20,16 @@ They are discriminators of complexity class, not timing assertions, and they car
 
 Some analyses also have deterministic call budgets, in the `*-complexity.mjs` suites of `tests/polyfill-provider/`: each counts the work of one analysis - calls, lookups or reads - and bounds it by the size of the input it walks. Their counters distinguish a regressed path without machine-dependent timing, and fail even where the timed run would never finish.
 
-The synthetic cases exist because real code is never dense enough in any single dimension: reassigned names, guards, discriminants, lagged aliases. A quadratic root in the machinery behind one of them stays invisible on a real bundle and is catastrophic on the shape built for it. A case whose source is an array of module sources gates the per-call axis instead, the way a bundler feeds modules one by one; those cases also demand a minimum number of injections, so a run cannot be fast by detecting nothing.
+The synthetic cases exist because real code is never dense enough in any single dimension: reassigned names, guards, discriminants, lagged aliases. A quadratic root in the machinery behind one of them stays invisible on a real bundle and is catastrophic on the shape built for it. A case whose source is an array of module entries gates the per-call axis instead, the way a bundler feeds modules one by one.
 
 ## Application and realm sources
 
-`applications.mjs` pins Excalidraw (MIT), NodeBB (GPL-3.0) and Squoosh (Apache-2.0) by commit/SHA-256. Sources are downloaded to `node_modules/.cache/applications`; fetched and cached bytes are verified outside timing. Source text is only transformed, never executed.
+`applications.mjs` pins Excalidraw (MIT), NodeBB (GPL-3.0) and Squoosh (Apache-2.0) by commit/SHA-256. Sources are cached in `node_modules/.cache/applications` and verified outside timing. Source text is only transformed, never executed.
 
-Applications cover both emitters/modes and unplugin `pre -> esbuild -> post` (same instance/filename; lowering timed). Preserve Squoosh's `h`, legacy decorators and assignment-style fields. RxJS `pre+post` has no lowering. Realm sources are `whatwg-fetch`, `es6-promise` and the browser implementation of `globalthis`; all three must inject.
+Applications cover both emitters/modes and unplugin `pre -> esbuild -> post` (same instance/filename; setup stays outside timing, while lowering is timed and preserves each file's module format). Preserve Squoosh's `h`, legacy decorators and assignment-style fields. RxJS `pre+post` has no lowering and runs all `pre` passes before `post`. Real-package and realm sources keep their own filenames (mark injecting CommonJS/UMD entries `cjs: true` to assert `require`-only core-js injections), and multi-module `pre+post` cases require distinct per-module filenames; all three realm sources must inject.
 
 ## Rules
 
-- Every transform also asserts that an injection happened, so a detection-dead run cannot pass by being fast. Keep that property when adding a case
+- Every single-source case asserts an injection on every measured pass, and every multi-module case asserts at least its configured module injection floor (`injections`), so a detection-dead run cannot pass by being fast. Keep that property when adding a case
 - Add a case when a change introduces a new analysis that could go superlinear, and pick a shape that maximizes what that analysis walks
 - A failure here means the class changed. Measure before assuming the bound is wrong
