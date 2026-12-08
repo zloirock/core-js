@@ -1419,6 +1419,7 @@ QUnit.module('structuredClone', () => {
       ['Function', function () { return 1; }],
       ['Symbol', Symbol('desc')],
       ['global object', GLOBAL],
+      ['globalThis', globalThis],
       ['WeakMap', new WeakMap()],
       ['WeakSet', new WeakSet()],
       ['URL', new URL('https://example.com/')],
@@ -1433,6 +1434,8 @@ QUnit.module('structuredClone', () => {
       ['RawJSON in an array', [JSON.rawJSON('1')]],
     ];
 
+    if (GLOBAL.self) nons.push(['self', GLOBAL.self]);
+
     const event = fromSource('new Event("")');
 
     // NodeJS and Deno 1.x events are cloned as ordinary objects.
@@ -1440,6 +1443,24 @@ QUnit.module('structuredClone', () => {
 
     for (const [name, it] of nons) {
       assert.throws(() => structuredClone(it), error => error.name === 'DataCloneError', name);
+    }
+
+    if (BUN) {
+      let reads = 0;
+      defineProperty(GLOBAL, 0, {
+        configurable: true,
+        enumerable: true,
+        get() {
+          reads++;
+          throw new TypeError('global getter called');
+        },
+      });
+      try {
+        assert.throws(() => structuredClone(GLOBAL), error => error.name === 'DataCloneError', 'global object rejects before reading properties');
+        assert.same(reads, 0, 'global object getter is not called');
+      } finally {
+        delete GLOBAL[0];
+      }
     }
 
     const channel = fromSource('new MessageChannel()');

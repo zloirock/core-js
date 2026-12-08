@@ -376,6 +376,9 @@ var structuredCloneInternal = function (value, map) {
       // raw JSON objects have no tag, so they reach this branch, but their `[[IsRawJSON]]` internal slot makes them
       // not serializable
       if (isRawJSON(value)) throwUncloneable('RawJSON');
+      // the global object has `[object Object]` tag in Bun, NodeJS `vm` contexts, IE8- and Safari <= 4
+      // eslint-disable-next-line eqeqeq -- IE7-8 `window` and `self` / `globalThis` proxies differ under `===`
+      if (value == globalThis) throwUncloneable('global');
       cloned = {};
       break;
     case 'Map':

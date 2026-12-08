@@ -59,6 +59,7 @@
   - Fixed `structuredClone` and `ArrayBuffer.prototype.{ transfer, transferToFixedLength }` polyfills relying on a non-native `structuredClone` installed before `core-js` in modern engines: `ArrayBuffer`s were left attached, and `structuredClone` accepted invalid transfer lists and returned untransferred platform objects
   - Avoided redundant buffer copies in the `structuredClone` transfer fallback and V8 detaching protector invalidation in workers
   - Fixed `structuredClone` losing `File#lastModified` when cloning a `FileList` in engines with a [buggy `DataTransfer#files` implementation (such as Ladybird)](https://github.com/LadybirdBrowser/ladybird/issues/16837)
+  - Fixed `structuredClone` treating the global object as a plain object when its `toString` tag is `[object Object]` (Bun, NodeJS `vm` contexts, IE8- and Safari <= 4), throwing `TypeError` in IE7, invoking global getters in Bun, or cloning a `vm` global instead of throwing a `DataCloneError`
 - Other web APIs
   - Fixed detection of incorrect errors from native `atob` / `btoa` in Hermes and Bun < 0.5.9, `atob` in [Deno < 1.7](https://github.com/denoland/deno/pull/8798), and `btoa` in [Deno < 1.7.5](https://github.com/denoland/deno/pull/9053)
   - Fixed detection of native `atob` not checking the number of arguments in [Deno < 1.17.3](https://github.com/denoland/deno/pull/13341)

@@ -1,9 +1,12 @@
 /* eslint-disable es/no-resizable-and-growable-arraybuffers -- supported by development Node.js versions */
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import vm from 'node:vm';
 
 const [flavor, mode] = process.argv.slice(2);
 const require = createRequire(import.meta.url);
@@ -14,11 +17,63 @@ const loadClone = () => flavor === 'core-js'
 if (!flavor) {
   // isolate changes to built-ins and the order in which the polyfills load
   for (const variant of ['core-js', 'core-js-pure']) {
-    for (const scenario of ['missing', 'broken', 'late-constructors', 'identity', 'shared-copy', 'shared-fixed-copy', 'buffer-errors']) {
+    for (const scenario of ['missing', 'broken', 'late-constructors', 'identity', 'shared-copy', 'shared-fixed-copy', 'buffer-errors', 'vm-global']) {
       const { stdout } = await promisify(execFile)(process.execPath, [fileURLToPath(import.meta.url), variant, scenario]);
       console.log(stdout.trim());
     }
   }
+} else if (mode === 'vm-global') {
+  const packagesDir = fileURLToPath(new URL('../../packages', import.meta.url));
+  const entry = resolve(packagesDir, flavor, 'actual/structured-clone.js');
+  const sources = new Map();
+  const collect = async id => {
+    const file = require.resolve(id);
+    if (sources.has(file)) return;
+    const source = await readFile(file, 'utf8');
+    sources.set(file, source);
+    const base = dirname(file);
+    for (const { groups: { id: sub } } of source.matchAll(/require\(["'](?<id>[^"']+)["']\)/g)) {
+      await collect(sub.startsWith('.') ? resolve(base, sub) : resolve(packagesDir, sub));
+    }
+  };
+  await collect(entry);
+  const context = vm.createContext({ a: 1 });
+  const cache = Object.create(null);
+  const loadInContext = id => {
+    const file = require.resolve(id);
+    if (cache[file]) return cache[file].exports;
+    const mod = { exports: {} };
+    cache[file] = mod;
+    const base = dirname(file);
+    vm.runInContext(`(function(require, module, exports){\n${ sources.get(file) }\n})`, context)(
+      sub => loadInContext(sub.startsWith('.') ? resolve(base, sub) : resolve(packagesDir, sub)),
+      mod,
+      mod.exports,
+    );
+    return mod.exports;
+  };
+  const clone = loadInContext(entry);
+  const vmGlobal = vm.runInContext('globalThis', context);
+  assert.equal(Object.prototype.toString.call(vmGlobal), '[object Object]');
+  // verify `pure` rejects without cloning `{ a: 1 }` even with no functions on `globalThis`
+  assert.throws(() => clone(vmGlobal), error => error.name === 'DataCloneError', 'vm global object');
+  let reads = 0;
+  Object.defineProperty(vmGlobal, 0, {
+    configurable: true,
+    enumerable: true,
+    get() {
+      reads++;
+      throw new TypeError('getter');
+    },
+  });
+  try {
+    assert.throws(() => clone(vmGlobal), error => error.name === 'DataCloneError', 'vm global rejects before reading properties');
+    assert.equal(reads, 0, 'vm global getter is not called');
+  } finally {
+    delete vmGlobal[0];
+  }
+  assert.equal(clone({ a: 1 }).a, 1, 'ordinary object remains cloneable');
+  console.log(`${ flavor }: structuredClone rejects vm global: passed`);
 } else if (mode === 'late-constructors') {
   for (const name of ['structuredClone', 'PerformanceMark', 'ArrayBuffer', 'DataView', 'Uint8Array']) delete globalThis[name];
   const clone = loadClone();
