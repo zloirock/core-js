@@ -3,8 +3,8 @@ import { testUnlessDetectLowered } from '../helpers/test-unless-detect-lowered.j
 
 // A static patched THROUGH a slot of the container an invocation yields - an inline callee filling
 // the slot from a parameter, a `new`, a destructured slot of a `new` or of an `await` - is the static
-// itself, so later reads keep the patched native. every test patches a static of its own: a patch
-// deoptimizes its name for the whole unit
+// itself, so later reads keep the patched native. Every test patches a static of its own so
+// one test's write-tracking flag does not cover a sibling test
 /* eslint-disable es/no-async-functions -- safe */
 function patched() { return 'PATCHED'; }
 

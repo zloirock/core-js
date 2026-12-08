@@ -7,8 +7,8 @@ import _WeakMap from "@core-js/pure/actual/weak-map/constructor";
 // a `?.` reading a value the collapse assumption DEFINES asks for no branch: a deeper unbacked hop is
 // a realm self-reference, so the nav folds like its `?.`-free twin. only a `?.` whose own object IS the
 // environment probe - the FIRST hop off the root - keeps a guard. a sequence-rooted nav proves its alias
-// through the write beside it, so the ctor above it resolves; the delete row's ctor is its own, since a
-// deleted slot deoptimizes its name for the whole file
+// through the write beside it, so the ctor above it resolves; the delete row targets its own ctor
+// so its whole-namespace import stays isolated from the narrow constructor rows
 let g, v, key;
 export const backedLeafFolds = _Map.noSuchStatic;
 export const deeperHopFolds = _self.customKey;

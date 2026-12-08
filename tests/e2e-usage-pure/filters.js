@@ -1,4 +1,5 @@
 // Tests for polyfills with filters: arg-is-object, min-args
+import { withTemporaryProperty } from '../helpers/restore-property.cjs';
 
 // filter: arg-is-object - polyfill needed for non-object args (ES2015 coercion)
 QUnit.test('filter/arg-is-object: Object.keys with string arg', assert => {
@@ -19,11 +20,20 @@ QUnit.test('filter/arg-is-object: Object.getPrototypeOf', assert => {
 
 // filter: min-args - polyfill only when called with enough arguments
 QUnit.test('filter/min-args: JSON.parse with reviver', assert => {
-  const result = JSON.parse('{"a":1,"b":2}', (key, value) => {
+  const rawParse = Object.getOwnPropertyDescriptor(JSON, 'parse').value;
+  const sources = {};
+  let rootHasSource;
+  const result = withTemporaryProperty(JSON, 'parse', (text, reviver) => rawParse(text, reviver && function (key, value) {
+    return reviver.call(this, key, value);
+  }), () => JSON.parse('{"a":1.0,"b":2}', (key, value, context) => {
+    if (key) sources[key] = context?.source;
+    else rootHasSource = Boolean(context) && 'source' in context;
     return typeof value === 'number' ? value * 2 : value;
-  });
+  }));
   assert.same(result.a, 2);
   assert.same(result.b, 4);
+  assert.deepEqual(sources, { a: '1.0', b: '2' });
+  assert.false(rootHasSource);
 });
 
 // filter: min-args on instance - Number#toFixed with arg

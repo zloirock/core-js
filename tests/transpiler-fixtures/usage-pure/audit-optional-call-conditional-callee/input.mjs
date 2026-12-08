@@ -1,8 +1,8 @@
 // a CONDITIONALLY-assigned optional callee short-circuits through its own `?.()`: the yield is
 // a source of undefined nothing above re-tests, so every claim channel keeps a test on the call
 // value. an UNCONDITIONAL callee keeps its collapse (the link is proven-defined), and the plain
-// call keeps its own throw. the delete row targets a ctor no other row here claims - a deleted
-// slot deoptimizes its name for the whole file
+// call keeps its own throw. the delete row targets a ctor no other row here claims so its
+// whole-namespace routing stays isolated
 let condFn;
 if (globalThis.setTimeout) condFn = () => globalThis;
 export const condCalleeStaticCall = condFn?.()?.Array.of(12);
