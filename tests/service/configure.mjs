@@ -44,11 +44,11 @@ throws(() => resolve({ scope: [], retain: -1 }), /`retain` has to be/, 'configur
 throws(() => resolve({ scope: [], retain: '1' }), /`retain` has to be/, 'configure #18');
 throws(() => resolve({ scope: [], retain: 1.5 }), /`retain` has to be/, 'configure #19');
 
-// nothing downstream has to finish the resolving. the version request goes to the resolver as given,
-// and what comes back is what the bundle names are built from
 const resolved = resolve({ scope: ['es.array.at'], version: 'package.json' });
 
 strictEqual(resolved.config.versions.asked, 'package.json', 'configure-2 #1');
+strictEqual(resolve({ scope: [] }).config.versions.asked, 'node_modules', 'configure-2 #11');
+strictEqual(resolve({ scope: [], version: null }).config.versions.asked, 'node_modules', 'configure-2 #12');
 strictEqual(resolved.config.minify, true, 'configure-2 #2');
 ok(Object.isFrozen(resolved.config.scope), 'configure-2 #3');
 strictEqual(resolved.config.targets, null, 'configure-2 #4');

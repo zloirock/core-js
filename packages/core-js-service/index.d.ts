@@ -15,10 +15,9 @@ interface Options {
   /** the declared support. by default the project browserslist config, and the whole floor of
    *  core-js when there is none */
   targets?: Targets | null;
-  /** used `core-js` version. Special values: `'node_modules'` (default; auto-detect from installed
-   *  core-js); `'package.json'` (read from CWD `package.json`'s `dependencies` / `devDependencies` /
-   *  `peerDependencies`). When specified as an explicit SemVer string, the minor component is
-   *  required, e.g. `'4.1'` */
+  /** An omitted version, `null` and `'node_modules'` all select the installed core-js version.
+   *  `'package.json'` reads the dependency from the current project's `dependencies`,
+   *  `devDependencies` or `peerDependencies`. An explicit core-js 4 version must include the minor component. */
   version?: string | null;
   /** path to search the browserslist config at */
   configPath?: string | null;
