@@ -1,4 +1,4 @@
-import createAdapter from './internals/ui/adapter/express.js';
+import createAdapter from './internals/ui/adapter/express/index.js';
 import createService from './index.js';
 
 export default function polyfillService(options) {
