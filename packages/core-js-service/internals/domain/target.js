@@ -1,16 +1,14 @@
 import targetsParser from '@core-js/compat/targets-parser';
 import { compare, semver } from '@core-js/compat/helpers';
 
-// keys of a targets declaration that configure the browserslist lookup instead of naming an engine
+// Reserved target keys used by compat to configure target resolution.
 export const CONFIGURATION = new Set(['browsers', 'browserslistEnv', 'configPath', 'esmodules', 'ignoreBrowserslistConfig']);
 
 const CONFIGURATION_LOWERCASED = new Set([...CONFIGURATION].map(key => key.toLowerCase()));
 
 const engineNames = new Map();
 
-// the canonical engine name of the compat vocabulary, or `null` for a name it does not track.
-// asked of the parser rather than answered from a copy of its private tables - a copy does not throw
-// when it drifts, it stops matching mobile traffic
+// Resolve aliases with the same parser used for declared targets.
 export function canonicalEngine(name) {
   const lowercaseName = String(name).toLowerCase();
 
@@ -20,7 +18,7 @@ export function canonicalEngine(name) {
     if (!CONFIGURATION_LOWERCASED.has(lowercaseName)) try {
       const parsed = targetsParser({ [lowercaseName]: '1' });
       if (parsed.size === 1) [resolved] = parsed.keys();
-    } catch { /* a name the parser cannot even read is a name it does not track */ }
+    } catch { /* A rejected name remains unresolved. */ }
 
     engineNames.set(lowercaseName, resolved);
   }
@@ -28,9 +26,6 @@ export function canonicalEngine(name) {
   return engineNames.get(lowercaseName);
 }
 
-// an engine and a version in the vocabulary of the compat data - `ios 26.4`, `chrome 140` - kept as a
-// pair, since the matcher looks the engine up by name. `null` for anything that cannot become one,
-// which is an answer rather than a failure: the visitor gets the baseline
 export function toTarget(engine, version) {
   const name = canonicalEngine(engine);
 
@@ -38,20 +33,15 @@ export function toTarget(engine, version) {
 
   const text = String(version);
 
-  // `tp` and `latest` the compat parser accepts, and no threshold can be found for either
+  // Matching requires a numeric prefix even though compat accepts `tp` and `latest`.
   return /^\d/.test(text) ? { engine: name, version: text } : null;
 }
 
-// the last entry of a SORTED list that is not above `version`, found by bisection: a scan would ask
-// the comparator about entries the order has already ruled out, and every question it asks is a
-// semver comparison
+// Find the last entry at or below the requested version in a sorted list.
 export function nearestNotAbove(sorted, version, versionOf = it => it) {
-  // nothing to be below: asked before the version is parsed, so an empty list answers without
-  // reading the version at all - `semver` throws on what it cannot parse
+  // An empty list can return before parsing the version.
   if (!sorted.length) return null;
 
-  // parsed once for the whole search: `compare` parses whatever it is handed, and handing it the
-  // same string at every step is the parse again per step - which IS the cost of the comparison
   const bound = semver(version);
   let low = 0;
   let high = sorted.length - 1;
@@ -69,8 +59,7 @@ export function nearestNotAbove(sorted, version, versionOf = it => it) {
   return found;
 }
 
-// the three-way comparator `sort` needs. versions are compared, never string-matched: browserslist
-// spells `safari 12` where the compat data has `safari 12.0`, and `parseFloat` puts `26.10` first
+// Compare semver components so `26.10` sorts after `26.2`.
 export function compareVersions(a, b) {
   const left = semver(a);
   const right = semver(b);

@@ -1,5 +1,3 @@
-// the header is parsed in full rather than searched for a substring: testing whether it contains
-// `gzip` breaks on exactly `gzip;q=0`, which is the case the uncompressed copy is stored for
 export default function parseAcceptEncoding(header) {
   const quality = new Map();
   let wildcard = null;

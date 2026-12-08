@@ -8,8 +8,7 @@ export default function parseUserAgent(userAgent) {
       os: { name: os.name ?? null, version: os.version ?? null },
     };
   } catch {
-    // bowser throws on an empty user agent, which is a visitor rather than an incident: an
-    // unrecognized one is an answer the resolver has a branch for
+    // Bowser rejects an empty user agent. The resolver treats it as unknown.
     return null;
   }
 }

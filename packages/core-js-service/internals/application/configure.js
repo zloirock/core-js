@@ -21,9 +21,6 @@ function resolveTargets({ targets, configPath, browserslistEnv, ignoreBrowsersli
   return query === undefined ? null : { browsers: {} };
 }
 
-// which representations of every bundle are stored, and with what. an encoding is named by the
-// token it carries on the wire, so what a developer writes here is what a client asks for and what
-// `bundles.encodings` reports
 function resolveCompression(option) {
   if (option === null || typeof option != 'object' || Array.isArray(option)) {
     throw new TypeError('[core-js] `compression` has to be an object of encodings');
@@ -37,7 +34,6 @@ function resolveCompression(option) {
         + `expected one of ${ ENCODING_PREFERENCE.join(', ') }`);
     }
 
-    // the uncompressed form is the bytes themselves, so there is nothing to configure about it
     const areSettingsAllowed = encoding !== 'identity'
       && settings !== null && typeof settings == 'object' && !Array.isArray(settings);
 
@@ -49,7 +45,6 @@ function resolveCompression(option) {
     if (settings !== false) resolved[encoding] = settings === true ? {} : settings;
   }
 
-  // a store that holds nothing can answer nothing, and the failure would be one 406 per request
   if (!Object.keys(resolved).length) {
     throw new TypeError('[core-js] `compression` has to leave at least one encoding enabled');
   }
@@ -67,8 +62,6 @@ function normalizeRoute(route) {
   return path.slice(0, end);
 }
 
-// the options of the service, resolved into one structure with every field filled: nothing
-// downstream has to wonder whether a path is absolute or a version is a range
 export default function configure(options, { warn, resolveVersions }) {
   const {
     scope,
@@ -87,15 +80,10 @@ export default function configure(options, { warn, resolveVersions }) {
     ...unknown
   } = options;
 
-  // a misspelled option means the service runs on a default the developer did not ask for. the
-  // list of known names is the destructuring above and nothing else, so the two cannot drift apart
   for (const name of Object.keys(unknown)) {
     warn(`configure:unknown:${ name }`, `\`${ name }\` is not an option of the service, it was ignored`);
   }
 
-  // the scope is part of the input, not a refinement of it. falling back to the whole of core-js
-  // would work - at twice the buckets and several times the disk - and the developer would never
-  // hear about it
   if (!Array.isArray(scope) || scope.some(name => typeof name != 'string')) {
     throw new TypeError('[core-js] `scope` is required and has to be an array of '
       + 'core-js module names - the list of what the application can reach for, as the build sees it');
@@ -116,8 +104,6 @@ export default function configure(options, { warn, resolveVersions }) {
     throw new TypeError('[core-js] `directory` has to be a path or `null`');
   }
 
-  // `null` is "keep every generation", not "keep none": the two ends of the range are told apart
-  // because the difference is a directory that grows forever against a page that loses its polyfills
   if (retain !== null && (!Number.isInteger(retain) || retain < 0)) {
     throw new TypeError('[core-js] `retain` has to be a number of generations or `null`');
   }

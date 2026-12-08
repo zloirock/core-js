@@ -4,12 +4,14 @@ type Options = Parameters<typeof createService>[0];
 type Service = ReturnType<typeof createService>;
 
 type Middleware = ((request: any, response: any, next: (error?: unknown) => void) => Promise<void>) & {
-  /** the service the middleware runs on - the plan, the store and `chooseBundle` */
+  /** Service instance used by the middleware. */
   service: Service;
 };
 
-/** the Express middleware: it answers the bundle route and puts the tag into HTML responses.
- *  register it AFTER `compression`, not before - the one registered later sees the body first */
+/**
+ * Serves bundles and inserts blocking script tags in HTML responses.
+ * Register after compression middleware and before page handlers.
+ */
 declare function polyfillService(options: Options): Middleware;
 
 export default polyfillService;

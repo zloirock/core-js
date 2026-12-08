@@ -8,8 +8,6 @@ export function preparePlannerConfig(config, warn) {
   return { ...config, targets: { browsers } };
 }
 
-// the only place the declared range and the application scope meet. a step of its own because the
-// warm-up reads the plan once and the matcher reads it on every request
 export default function buildPlan(config, { data, trafficShares, listModules, warn }) {
   const targets = collectTargets({ data, declaredTargets: config.targets, shares: trafficShares, warn });
 
