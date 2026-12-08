@@ -7,7 +7,7 @@
 
 // --- A body redeclaring a name the head binds or reads keeps the head in place ---
 
-/* eslint-disable no-shadow, no-unused-vars -- a body shadowing the head names is the form under test */
+/* eslint-disable no-unused-vars -- a body shadowing the head names is the form under test */
 QUnit.test('loop: a body that redeclares a head binding or a name the head reads', assert => {
   const seen = [];
   for (const { length, at } of [[1, 2]]) {
@@ -31,7 +31,7 @@ QUnit.test('loop: a body that redeclares a head binding or a name the head reads
   }
   assert.deepEqual(seen, [2, 'body', 2, 'body', 'inner', 4]);
 });
-/* eslint-enable no-shadow, no-unused-vars -- the rest of the module keeps both rules */
+/* eslint-enable no-unused-vars -- restore no-unused-vars after the loop cases */
 
 // --- A head element built by a call reads THAT call's argument on its own pass ---
 
@@ -258,7 +258,6 @@ QUnit.test('loop: per-iteration let capture each see their own index via a polyf
 
 QUnit.test('loop: shared var capture all see the final index via a polyfill', assert => {
   const fns = [];
-  /* eslint-disable-next-line no-var -- testing shared var capture semantics */
   for (var i = 0; i < 3; i += 1) {
     fns.push(() => Array.of(i).at(0));
   }
@@ -365,7 +364,6 @@ QUnit.test('loop: hoisted function declaration calls a polyfill before its defin
 QUnit.test('loop: inner-scope shadow keeps the polyfill on each value', assert => {
   const x = [1, 2, 3];
   function inner() {
-    // eslint-disable-next-line no-shadow -- shadowing is the construct under test
     const x = ['a', 'b'];
     return x.at(-1);
   }
@@ -373,7 +371,6 @@ QUnit.test('loop: inner-scope shadow keeps the polyfill on each value', assert =
   assert.same(x.at(-1), 3);
 });
 
-/* eslint-disable no-var, block-scoped-var -- a body `var` the loop head reads is the form under test */
 QUnit.test('loop: a head reads the var its body declares', assert => {
   const seen = [];
   for (var i = 0; i < 2; seen.push(last.at(-1)), i++) {
@@ -386,7 +383,6 @@ QUnit.test('loop: a head reads the var its body declares', assert => {
   seen.push(tail.at(0));
   assert.deepEqual(seen, ['pass0', 'pass1', 'start']);
 });
-/* eslint-enable no-var, block-scoped-var -- the rest of the module keeps these rules */
 
 // --- for-of / for-in over polyfill-built collections ---
 
@@ -507,7 +503,7 @@ QUnit.test('binding: re-invoked function sees a nested later write on the next c
   assert.deepEqual(seen, ['function', 'undefined']);
 });
 
-/* eslint-disable no-var, no-redeclare, block-scoped-var, no-lone-blocks, no-useless-assignment
+/* eslint-disable no-redeclare, no-lone-blocks, no-useless-assignment
    -- the subject of this section IS the `var` re-declaration: a bare same-name `var` binds the one
    hoisted slot and writes no value. every rule listed here forbids the exact shape under test */
 
@@ -556,7 +552,7 @@ QUnit.test('binding: a for-of head re-declaration rebinds and the last value is 
   assert.same(looped.at(-1), 'r');
 });
 
-/* eslint-enable no-var, no-redeclare, block-scoped-var, no-lone-blocks, no-useless-assignment
+/* eslint-enable no-redeclare, no-lone-blocks, no-useless-assignment
    -- back to the suite's modern-syntax default; the `var` shapes above are the tested form */
 
 /* eslint-disable no-unreachable-loop -- one-pass loop heads are the forms under test */
@@ -658,17 +654,14 @@ QUnit.test('destructuring: loop-head wrapper captures a receiver before its neig
 
 // Each iterated receiver keeps its own static value and the head keeps its source binding.
 
-/* eslint-disable no-var -- var is the loop-head form under test */
 QUnit.test('for-of var: mixed constructor and custom static', assert => {
   const seen = [];
   for (var { from } of [Array, { from: 'mine' }]) seen.push(typeof from);
   assert.deepEqual(seen, ['function', 'string']);
 });
-/* eslint-enable no-var -- end of var loop-head case */
 
 QUnit.test('for-of let: mixed constructor and custom static', assert => {
   const seen = [];
-  // eslint-disable-next-line prefer-const -- let is the loop-head form under test
   for (let { from } of [Array, { from: 'mine' }]) seen.push(typeof from);
   assert.deepEqual(seen, ['function', 'string']);
 });
@@ -721,7 +714,6 @@ QUnit.test('loop: returned static receivers keep calls, custom properties and va
     events.push(label);
     return value;
   }
-  // eslint-disable-next-line no-var -- shared binding is the regression under test
   for (var { w: { from } } of [{ w: receiver('first', Array) }, { w: receiver('second', { from: () => ['custom'] }) }]) {
     values.push(from([7])[0]);
     reads.push(() => from([8])[0]);
@@ -735,7 +727,6 @@ QUnit.test('loop: mixed nested static receivers keep lexical closures and null t
   const values = [];
   const reads = [];
   assert.throws(() => {
-    // eslint-disable-next-line prefer-const -- retain the let loop-head form under test
     for (let { w: { from } } of [{ w: Array }, { w: { from: () => ['custom'] } }, { w: null }]) {
       values.push(from([7])[0]);
       reads.push(() => from([8])[0]);
@@ -822,10 +813,8 @@ QUnit.test('for-of: a head pattern reads the statics of a reassigned element', a
 QUnit.test('for-of: a var head hoisted out of a nested block holds its element', assert => {
   function read(run) {
     if (run) {
-      // eslint-disable-next-line no-var -- the hoisted head binding is the case under test
       for (var M of [Map]) { /* the head binds the element */ }
     }
-    // eslint-disable-next-line block-scoped-var -- read after the loop, through the hoisted binding
     return typeof M.groupBy;
   }
   assert.same(read(true), 'function');
@@ -846,7 +835,6 @@ QUnit.test('syntax loops: an alias of a global stays put past a nested var of it
   const B = Array;
   function made(redeclare) {
     if (redeclare) {
-      // eslint-disable-next-line no-var, sonarjs/prefer-immediate-return -- the nested var is the case under test
       var Array = 'local';
       return Array;
     }

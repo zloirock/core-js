@@ -1,3 +1,5 @@
+import { testUnlessDetectLowered } from './helpers/test-unless-detect-lowered.js';
+
 QUnit.test('memo activation: a parameter getter reenters without replacing the outer receiver', assert => {
   let inner;
   let entered = false;
@@ -248,7 +250,7 @@ QUnit.skip('memo activation: null parameter and field captures throw before thei
 });
 
 // Standalone post receives Babel's already lowered member reads, after the same ToObject defect.
-QUnit[typeof E2E_DETECT_LOWERED === 'undefined' ? 'test' : 'skip']('memo activation: nullable array captures reject null before their key effects', assert => {
+testUnlessDetectLowered('memo activation: nullable array captures reject null before their key effects', assert => {
   let effects = 0;
   function built() { return JSON.parse('true') ? null : [7]; }
   function read(at, flat, value = { [(effects++, 'at')]: at, flat } = built()) { return value; }

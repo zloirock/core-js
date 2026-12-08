@@ -1,8 +1,9 @@
 // Babel's array fast path can discard an own iterator before post-only detection.
 // Keep these source-order checks active in every leg that sees the original pattern.
-const testBeforeLowering = typeof E2E_DETECT_LOWERED === 'undefined' ? QUnit.test : QUnit.skip;
 
-testBeforeLowering('destructuring: a keyed array iterator serves its yielded receiver before the next value', assert => {
+import { testUnlessDetectLowered } from './helpers/test-unless-detect-lowered.js';
+
+testUnlessDetectLowered('destructuring: a keyed array iterator serves its yielded receiver before the next value', assert => {
   const events = [];
   const first = [];
   Object.defineProperty(first, 'at', {
@@ -37,7 +38,7 @@ testBeforeLowering('destructuring: a keyed array iterator serves its yielded rec
   assert.deepEqual(events, ['next:0', 'get:at', 'next:1', 'get:tail', 'return']);
 });
 
-testBeforeLowering('destructuring: a keyed array iterator can yield a different instance family', assert => {
+testUnlessDetectLowered('destructuring: a keyed array iterator can yield a different instance family', assert => {
   const events = [];
   const row = [[], 0];
   row[Symbol.iterator] = function * () {
@@ -52,7 +53,7 @@ testBeforeLowering('destructuring: a keyed array iterator can yield a different 
   assert.deepEqual(events, ['tail']);
 });
 
-testBeforeLowering('destructuring: an abrupt first instance claim closes the keyed array iterator', assert => {
+testUnlessDetectLowered('destructuring: an abrupt first instance claim closes the keyed array iterator', assert => {
   const events = [];
   const row = [[], 0];
   row[Symbol.iterator] = function () {

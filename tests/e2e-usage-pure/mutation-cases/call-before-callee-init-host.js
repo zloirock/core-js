@@ -8,7 +8,7 @@ QUnit.test('mutation call channel: a call before its callee initializes patches 
     caught = error;
   }
   assert.true(caught instanceof TypeError);
-  // eslint-disable-next-line no-var, no-useless-assignment, unicorn/consistent-function-style -- the hoisted, not yet initialized binding is the case under test
+  // eslint-disable-next-line no-useless-assignment -- the hoisted, not yet initialized binding is the case under test
   var early = function () { this.sign = () => 'PATCHED'; };
   assert.same(Math.sign(-3), -1);
 });

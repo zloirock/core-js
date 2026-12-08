@@ -69,7 +69,6 @@ QUnit.test('destructuring: array assignments retain static rest sources and stor
     let keys;
     let rest;
     let saved;
-    // eslint-disable-next-line prefer-const -- the assignment pattern and initializer store are the tested hosts
     [{ Object: { keys }, ...rest }] = [saved = (log.push('source'), globalThis)];
     assert.deepEqual(keys({ a: 1 }), ['a']);
     assert.false(Object.hasOwn(rest, 'Object'));
@@ -79,7 +78,6 @@ QUnit.test('destructuring: array assignments retain static rest sources and stor
     let of;
     let remaining;
     let tail;
-    // eslint-disable-next-line prefer-const -- the assignment pattern is the tested host
     [{ of, ...remaining }, tail] = [Array, 7];
     assert.deepEqual(of(tail), [7]);
     assert.false(Object.hasOwn(remaining, 'of'));
@@ -93,10 +91,8 @@ QUnit.test('destructuring: array assignments retain static rest sources and stor
 });
 
 QUnit.test('live spread expansion keeps neighbouring values and the rest position', assert => {
-  // eslint-disable-next-line unicorn/no-useless-spread -- the growing literal spread must shift the constructor's cached path
   const [first, second, { groupBy }] = [...[1, 2], Map];
   assert.deepEqual([first, second, typeof groupBy], [1, 2, 'function']);
-  // eslint-disable-next-line unicorn/no-useless-spread -- the empty spread must shift the constructor and rest back
   const [{ groupBy: grouped }, ...rest] = [...[], Map, Set];
   assert.deepEqual([typeof grouped, rest.length, rest[0] === Set], ['function', 1, true]);
 });

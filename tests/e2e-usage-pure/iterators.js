@@ -140,7 +140,6 @@ QUnit.test('an iterator lookup continues the optional receiver call', assert => 
     return [7];
   } };
   function read(holder) {
-    // eslint-disable-next-line no-sequences -- The computed key must run inside the optional chain.
     return holder.make?.()[effects.push('key'), Symbol.iterator]().next().value;
   }
   assert.same(read({}), undefined);
@@ -156,7 +155,6 @@ QUnit.test('an optional iterator method keeps its receiver and live tail', asser
     return { value: index };
   } };
   function read(holder) {
-    // eslint-disable-next-line no-sequences -- The key precedes the optional invocation's argument.
     return holder?.rows[effects.push('key'), Symbol.iterator]?.((effects.push('arg'), 13))?.value;
   }
   assert.same(read(null), undefined);
@@ -169,7 +167,6 @@ QUnit.test('a prepared optional receiver keeps its prefix before the iterator ke
   const events = [];
   const box = { rows: [7, 8] };
   function read(source) {
-    // eslint-disable-next-line no-sequences -- observe the computed key after the optional receiver
     return (events.push('prefix'), source)?.rows[events.push('key'), Symbol.iterator]();
   }
   const iterator = read(box);

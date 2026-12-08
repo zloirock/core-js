@@ -50,19 +50,17 @@ QUnit.test('positional types: self-referencing var captures retain native initia
   const list = { a: 11, values() { return 7; } };
   function direct() {
     try {
-      // eslint-disable-next-line no-var, es/no-nonstandard-array-prototype-properties -- var reads itself; the missing inner property must throw
+      // eslint-disable-next-line es/no-nonstandard-array-prototype-properties -- var reads itself; the missing inner property must throw
       var [{ a: value, values }, { inner: { includes }, k: M } = []] = [list, M];
     } catch (error) {
-      // eslint-disable-next-line block-scoped-var -- inspect the partial initialization of hoisted bindings
       return [error.name, value, values(), typeof includes, typeof M];
     }
   }
   function bodyless(flag) {
     try {
-      // eslint-disable-next-line no-var, es/no-nonstandard-array-prototype-properties -- the bodyless var initializer must throw
+      // eslint-disable-next-line es/no-nonstandard-array-prototype-properties -- the bodyless var initializer must throw
       if (flag) var [{ a: value, values }, { inner: { includes }, k: M } = []] = [list, includes];
     } catch (error) {
-      // eslint-disable-next-line block-scoped-var -- inspect the partial initialization of hoisted bindings
       return [error.name, value, values(), typeof includes, typeof M];
     }
   }
@@ -70,7 +68,6 @@ QUnit.test('positional types: self-referencing var captures retain native initia
   assert.deepEqual(bodyless(true), ['TypeError', 11, 7, 'undefined', 'undefined']);
   assert.same(bodyless(false), undefined);
   function selfRead() {
-    // eslint-disable-next-line no-var -- the capture reads its own hoisted binding
     var [saved] = [saved];
     return saved.at(0);
   }
@@ -197,12 +194,10 @@ QUnit.test('positional types: loop element fields use their current values', ass
 });
 
 QUnit.test('positional types: relocated rest remains an object with the claimed key excluded', assert => {
-  // eslint-disable-next-line no-var -- retain the source-binding form whose loop head is relocated
   for (var { from, ...staticRest } of [Array]) {
     assert.deepEqual(from([1]), [1]);
     assert.false('from' in staticRest);
   }
-  // eslint-disable-next-line no-var -- retain the source-binding form whose loop head is relocated
   for (var { at, ...instanceRest } of [[1, 2]]) {
     // Instance-rest reads stay native; a post-lowering leg may serve the lowered read.
     assert.true(['undefined', 'function'].includes(typeof at));

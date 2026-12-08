@@ -1,6 +1,5 @@
-/* eslint-disable no-unused-vars, prefer-const, no-unsafe-optional-chaining, no-useless-assignment -- Preserve the source forms under test. */
-/* eslint-disable unicorn/consistent-function-style, sonarjs/no-use-of-empty-return-value -- These calls are the subjects of the runtime checks. */
-/* eslint-disable @stylistic/no-extra-parens -- Preserve the realm-probe spellings under test. */
+/* eslint-disable no-unused-vars, no-useless-assignment -- Preserve the source forms under test. */
+/* eslint-disable sonarjs/no-use-of-empty-return-value -- These calls are the subjects of the runtime checks. */
 import { withWindowPresence } from './unbacked-window-host.cjs';
 
 QUnit.test('effectful self key reads the supplied receiver', assert => {

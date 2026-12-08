@@ -10,11 +10,11 @@ QUnit.test('a parameter constructor keeps the statics read by its body', assert 
 QUnit.test('retained constructor patterns keep nested defaults and source identity', assert => {
   let allSettled, length, other, P;
   for ({ Promise: P } of [globalThis]) assert.same(typeof P.allSettled, 'function');
-  // eslint-disable-next-line prefer-const, es/no-nonstandard-map-properties -- test a retained assignment with a residual slot
+  // eslint-disable-next-line es/no-nonstandard-map-properties -- test a retained assignment with a residual slot
   ({ groupBy: { length = 9 }, other } = Map);
   assert.same(typeof length, 'number');
   assert.same(other, undefined);
-  // eslint-disable-next-line @stylistic/no-extra-parens, no-constant-binary-expression -- the consumed selecting assignment is the tested shape
+  // eslint-disable-next-line no-constant-binary-expression -- the consumed selecting assignment is the tested shape
   class Holder { field = ({ Promise: { allSettled } = {} } = (undefined || globalThis)); }
   const holder = new Holder();
   assert.same(holder.field, globalThis);

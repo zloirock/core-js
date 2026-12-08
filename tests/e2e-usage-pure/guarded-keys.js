@@ -1,4 +1,3 @@
-/* eslint-disable no-sequences, @stylistic/no-extra-parens -- Nested source prefixes are the subject. */
 import { withWindowPresence } from './unbacked-window-host.cjs';
 
 QUnit.test('guarded symbol key keeps its nullable value', assert => {
@@ -8,7 +7,6 @@ QUnit.test('guarded symbol key keeps its nullable value', assert => {
     const { [globalThis.window?.Symbol.iterator]: extracted } = list;
 
     let assigned;
-    // eslint-disable-next-line prefer-const -- Keep the assignment-pattern twin.
     ({ [globalThis.window?.Symbol.iterator]: assigned } = list);
     assert.strictEqual(typeof direct, present ? 'function' : 'number');
     assert.strictEqual(extracted, direct);
@@ -23,7 +21,6 @@ QUnit.test('nested symbol receiver effects retain source order', assert => {
   const it = list[(effects.push(1), (effects.push(2), globalThis[(effects.push(3), 'Symbol')])).iterator];
   assert.strictEqual(it.call(list).next().value, 7);
   assert.deepEqual(effects, [1, 2, 3]);
-  // eslint-disable-next-line unicorn/consistent-function-style -- The expression-bodied return is the subject.
   const get = () => (effects.push(6), globalThis);
   const called = list[(effects.push(4), (effects.push(5), get()))[(effects.push(7), 'Symbol')].iterator];
   assert.strictEqual(called.call(list).next().value, 7);

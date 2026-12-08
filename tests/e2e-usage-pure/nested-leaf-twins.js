@@ -69,7 +69,6 @@ QUnit.test('nested leaf twins retain a wrapped static read and its default', ass
 QUnit.test('nested leaf twins preserve assignment and loop default reads', assert => {
   const effects = [];
   let method, size;
-  // eslint-disable-next-line prefer-const -- Exercise the assignment host.
   ({ data: { at: method, length: size } } = (effects.push('assignment'), { data: [4, 9] }));
   assert.same(method.call([3, 7], -1), 7);
   assert.same(size, 2);

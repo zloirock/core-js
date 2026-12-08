@@ -248,7 +248,7 @@ QUnit.test('field aliases and inherited static descriptors preserve runtime disp
   }
   const rows = new Rows();
   assert.same(rows.read(), 4);
-  const data = rows.data; // eslint-disable-line prefer-destructuring -- exercise a member alias
+  const data = rows.data;
   data.map = () => 'z';
   assert.same(rows.read(), 'z');
 

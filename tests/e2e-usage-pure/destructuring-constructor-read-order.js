@@ -1,4 +1,4 @@
-/* eslint-disable no-var, no-redeclare, block-scoped-var -- var exposes binding order even after ES5 lowering */
+/* eslint-disable no-redeclare -- var exposes binding order even after ES5 lowering */
 import { restoreProperty } from '../helpers/restore-property.cjs';
 
 QUnit.test('destructuring: an instance read on a constructor stays between native siblings', assert => {

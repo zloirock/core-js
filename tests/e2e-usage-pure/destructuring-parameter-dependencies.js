@@ -10,7 +10,7 @@ export function writeLaterParameter(probe = () => later = 7, { at } = { get at()
   return [at, later];
 }
 
-// eslint-disable-next-line default-param-last, no-shadow -- the earlier closure shadows the moved binding
+// eslint-disable-next-line default-param-last -- the earlier closure shadows the moved binding
 export function readShadowedMovedBinding(probe = (at => () => at)(7), { at }) {
   return [at.call([4], 0), probe()];
 }

@@ -81,7 +81,6 @@ QUnit.test('a surviving claim reads the stored guarded receiver once', assert =>
   withChangingWindow(() => {
     let saved;
     let name;
-    // eslint-disable-next-line prefer-const, @stylistic/no-extra-parens -- The assignment and stored source are the forms under test.
     ({ Map: { name } } = (saved = globalThis.window?.self));
     assert.same(saved, globalThis);
     assert.same(typeof name, 'string');

@@ -83,7 +83,6 @@ QUnit.test('mutated-statics: a nested default reads the patched primitive method
     ({ 0: { at: assigned } } = [text]);
     assert.same(assigned.call(text, 0), 'patched');
     function readIf(enabled) {
-      // eslint-disable-next-line no-var -- a lexical declaration cannot occupy a bodyless slot
       if (enabled) var { text: { at: read } } = { ...spread, text };
       return read;
     }

@@ -1,6 +1,6 @@
-/* eslint-disable no-unsafe-optional-chaining, @stylistic/no-extra-parens, sonarjs/no-extra-arguments, prefer-template --
-   these tests intentionally exercise optional-chain short-circuits, paren-terminated optional lookups,
-   side-effecting inline-call arguments, and `+`-concat computed keys to count the resulting runtime effects */
+/* eslint-disable sonarjs/no-extra-arguments, prefer-template --
+   these tests intentionally exercise side-effecting inline-call arguments and `+`-concat
+   computed keys to count the resulting runtime effects */
 // Side-effect preservation across polyfill rewrites: an effect (counter increment) carried in a computed
 // key / call argument that the rewrite folds or collapses must run the SAME number of times as it does
 // natively. Counting the effect at runtime is the direct oracle - a dropped effect leaves the count at 0.
@@ -161,7 +161,6 @@ QUnit.test('side effect: optional no-hop call-assign root folds its SE once unde
 QUnit.test('side effect: bodyless-if destructure key stays under the guard when not taken', assert => {
   function branch(taken) { return taken; }
   let keyEval = 0;
-  // eslint-disable-next-line no-var -- bodyless control body must use `var`
   if (branch(false)) var { [(keyEval++, 'from')]: build } = Array;
   assert.strictEqual(keyEval, 0, 'key effect did not run on the untaken branch');
   assert.strictEqual(typeof build, 'undefined', 'binding stayed unassigned (the extract did not escape the guard)');
@@ -170,7 +169,6 @@ QUnit.test('side effect: bodyless-if destructure key stays under the guard when 
 QUnit.test('side effect: bodyless-if destructure runs the key once and binds the polyfill when taken', assert => {
   function branch(taken) { return taken; }
   let keyEval = 0;
-  // eslint-disable-next-line no-var -- bodyless control body must use `var`
   if (branch(true)) var { [(keyEval++, 'from')]: build } = Array;
   assert.strictEqual(keyEval, 1, 'key effect ran once on the taken branch');
   assert.deepEqual(build([7, 8]), [7, 8], 'static polyfill bound and working under the guard');
@@ -182,7 +180,6 @@ QUnit.test('side effect: bodyless-if destructure runs the key once and binds the
 QUnit.test('side effect: bodyless do-while memoized-receiver destructure builds and runs the key once', assert => {
   function again() { return false; }
   let keyEval = 0;
-  // eslint-disable-next-line no-var -- bodyless control body must use `var`
   do var { [(keyEval++, 'at')]: pick } = [10, 20, 30]; while (again());
   assert.strictEqual(keyEval, 1, 'key effect ran once on the single do-while pass');
   assert.strictEqual(typeof pick, 'function', 'instance method extracted to the memoized receiver (build did not crash)');
@@ -192,10 +189,8 @@ QUnit.test('side effect: bodyless do-while memoized-receiver destructure builds 
 // once per pass and the binding re-extracts per element (a single-pass `if`/do-while can't exercise this)
 QUnit.test('side effect: bodyless for-of body destructure runs the key effect once per iteration', assert => {
   let keyEval = 0;
-  // eslint-disable-next-line no-var -- bodyless control body must use `var`
   for (const row of [[1, 2], [3, 4]]) var { [(keyEval++, 'flat')]: pick } = row;
   assert.strictEqual(keyEval, 2, 'key effect ran once per loop iteration');
-  // eslint-disable-next-line block-scoped-var -- `var` is function-scoped; reading the binding after the bodyless loop is the point
   assert.strictEqual(typeof pick, 'function', 'instance method re-extracted each iteration');
 });
 
@@ -265,7 +260,6 @@ QUnit.test('cascade partial consume: rest sibling keeps the init effect', assert
   let effectRan;
   let rest;
   let from;
-  // eslint-disable-next-line prefer-const -- the assignment CASCADE (not a declaration) is the case under test
   ({ Array: { from }, ...rest } = (effectRan = true, globalThis).self);
   assert.same(from, Array.from);
   assert.same(typeof rest, 'object');
@@ -276,7 +270,6 @@ QUnit.test('cascade partial consume: non-consumed sibling keeps the init effect'
   let counted = 0;
   let keep;
   let of;
-  // eslint-disable-next-line prefer-const -- the assignment CASCADE (not a declaration) is the case under test
   ({ Array: { of }, keep } = (counted++, globalThis).self);
   assert.same(typeof of, 'function');
   assert.same(counted, 1);
@@ -371,7 +364,7 @@ QUnit.test('SE-sequence init: prefix runs before the extraction reads the receiv
   const arr = [7, [8]];
   function se1() { order.push('prefix'); }
   function k1() { order.push('key'); }
-  // eslint-disable-next-line no-var, es/no-nonstandard-array-prototype-properties -- the multi-binding var host with a plain sibling key IS the shape under test
+  // eslint-disable-next-line es/no-nonstandard-array-prototype-properties -- the multi-binding var host with a plain sibling key IS the shape under test
   var { [(k1(), 'at')]: at, tail } = (se1(), arr);
   assert.same(typeof at, 'function');
   assert.same(tail, undefined);
@@ -426,7 +419,6 @@ QUnit.test('literal receiver with class static member read: getter fires once', 
       return 1;
     },
   };
-  // eslint-disable-next-line unicorn/no-static-only-class -- the class-eval-time static init IS the case under test
   const { y: { at: m }, q } = { y: [class K { static p = holder.p; }], q: 1 };
   // Capturing the literal permits extraction without repeating the class evaluation.
   assert.same(typeof m, 'function');
@@ -589,7 +581,7 @@ QUnit.test('side effect: an SE-key flatten slot leaves its init one evaluation',
 // extraction reads a declared ref and the key effect runs exactly once per destructure
 QUnit.test('side effect: SE-key const-literal receiver on a multi-declarator host', assert => {
   let keyEval = 0;
-  // eslint-disable-next-line no-var, @stylistic/one-var-declaration-per-line, es/no-nonstandard-array-prototype-properties -- multi-declarator host under test
+  // eslint-disable-next-line @stylistic/one-var-declaration-per-line, es/no-nonstandard-array-prototype-properties -- multi-declarator host under test
   var { [(keyEval++, 'at')]: pick, other } = [10, 20], z = 1;
   assert.strictEqual(keyEval, 1, 'key effect ran once');
   assert.strictEqual(pick.call([10, 20], 1), 20, 'instance method extracted off the declared memo ref');
@@ -600,11 +592,9 @@ QUnit.test('side effect: SE-key const-literal receiver on a multi-declarator hos
 QUnit.test('side effect: SE-key const-literal receiver in a for-init host', assert => {
   let keyEval = 0;
   let seen = '';
-  // eslint-disable-next-line no-var -- the for-init comma-list host is under test
   for (var { [(keyEval++, 'flat')]: pick } = [[1], 2], i = 0; i < 1; i++) seen = typeof pick;
   assert.strictEqual(keyEval, 1, 'key effect ran once');
   assert.strictEqual(seen, 'function', 'instance method extracted inside the loop header');
-  // eslint-disable-next-line block-scoped-var -- `var` is function-scoped; reading the binding after the loop is the point
   assert.deepEqual(pick.call([[5]]), [5], 'extraction reads the declared memo ref');
 });
 
@@ -642,7 +632,6 @@ QUnit.test('side effect: sequence-receiver prefix runs before a var destructure 
   function eff() {
     seen = typeof hoisted;
   }
-  // eslint-disable-next-line no-var -- the hoisted binding the prefix reads is the point
   var { Map: hoisted, other } = (eff(), globalThis);
   assert.strictEqual(seen, 'undefined', 'the prefix ran while the hoisted binding was still empty');
   assert.strictEqual(typeof hoisted, 'function', 'the extraction bound the polyfilled constructor');
@@ -658,7 +647,6 @@ QUnit.test('side effect: sequence-receiver prefix runs first in a bodyless contr
   function eff() {
     seen = typeof slotted;
   }
-  // eslint-disable-next-line no-var -- the bodyless slot is the host under test
   if (assert) var { Map: slotted, other } = (eff(), globalThis);
   assert.strictEqual(seen, 'undefined', 'the prefix ran while the hoisted binding was still empty');
   assert.strictEqual(typeof slotted, 'function', 'the extraction bound the polyfilled constructor');
@@ -674,7 +662,7 @@ QUnit.test('side effect: sequence-receiver prefix runs after a preceding declara
   function eff() {
     order.push(typeof sibling);
   }
-  // eslint-disable-next-line no-var, @stylistic/one-var-declaration-per-line -- the multi-declarator host is under test
+  // eslint-disable-next-line @stylistic/one-var-declaration-per-line -- the multi-declarator host is under test
   var first = pre(), { Set: sibling, other } = (eff(), globalThis);
   assert.deepEqual(order, ['pre', 'undefined'], 'the sibling init ran first, then the prefix');
   assert.strictEqual(first, 'first', 'the preceding declarator kept its own binding');
@@ -685,18 +673,14 @@ QUnit.test('side effect: sequence-receiver prefix runs after a preceding declara
 QUnit.test('side effect: sequence-receiver prefix runs first in a for-init header', assert => {
   let seen = 'unset';
   function eff() {
-    // eslint-disable-next-line block-scoped-var -- the loop header declares it; reading it here is the point
     seen = typeof header;
   }
   let spins = 0;
-  // eslint-disable-next-line no-var -- the loop header is the host under test
   for (var { WeakMap: header, other } = (eff(), globalThis); spins < 2; spins++);
   assert.strictEqual(seen, 'undefined', 'the prefix ran while the hoisted binding was still empty');
   assert.strictEqual(spins, 2, 'the header ran its loop, and the init exactly once');
-  /* eslint-disable block-scoped-var -- same header-declared bindings, read after the loop */
   assert.strictEqual(typeof header, 'function', 'the extraction bound the polyfilled constructor');
   assert.strictEqual(typeof other, 'undefined', 'the surviving residual still reads the receiver');
-  /* eslint-enable block-scoped-var -- back to the file's own scoping */
 });
 
 // SE: the extracted prop's OWN computed key carries an effect, and the receiver sits behind a
@@ -709,7 +693,6 @@ QUnit.test('side effect: extracted-key effect keeps its place behind the receive
   function prefix() {
     order.push(typeof keyed);
   }
-  // eslint-disable-next-line no-var -- the hoisted binding the prefix reads is the point
   var { [(order.push('key'), 'from')]: keyed, other } = (prefix(), Array);
   assert.deepEqual(order, ['undefined', 'key'], 'prefix first, key second, binding last');
   assert.strictEqual(typeof keyed, 'function', 'the extraction bound the polyfilled static');
@@ -725,7 +708,7 @@ QUnit.test('side effect: extracted-key effect stays behind an effectful sibling 
   function prefix() {
     order.push(typeof picked);
   }
-  // eslint-disable-next-line no-var, @stylistic/one-var-declaration-per-line -- the multi-declarator host is under test
+  // eslint-disable-next-line @stylistic/one-var-declaration-per-line -- the multi-declarator host is under test
   var lead = sibling(), { [(order.push('key'), 'of')]: picked, other } = (prefix(), Array);
   assert.deepEqual(order, ['sibling', 'undefined', 'key'], 'sibling init, prefix, key - source order');
   assert.strictEqual(lead, 1, 'the preceding declarator kept its own binding');
@@ -741,7 +724,6 @@ QUnit.test('side effect: sequence-receiver prefix runs before an array-wrapped e
   function eff() {
     seen = typeof wrapped;
   }
-  // eslint-disable-next-line no-var -- the hoisted binding the prefix reads is the point
   var [{ Map: wrapped }, neighbour] = (eff(), [globalThis, 7]);
   assert.strictEqual(seen, 'undefined', 'the prefix ran while the hoisted binding was still empty');
   assert.strictEqual(typeof wrapped, 'function', 'the extraction bound the polyfilled constructor');
@@ -794,7 +776,6 @@ QUnit.test('assignment host: a discarded getter receiver replays once and the de
     },
   };
   let bound;
-  // eslint-disable-next-line prefer-const -- the ASSIGNMENT host is the shape under test, a declaration never reaches it
   ({ Object: { groupBy: { bind: bound } } } = holder.realm);
   assert.same(typeof bound, 'function');
   assert.same(fires, 1);
@@ -862,7 +843,6 @@ QUnit.test('side-effects: a getter receiver runs once when every prop is consume
 // in a loop head, ahead of a memo, in a bodyless slot and on an assignment host
 QUnit.test('side effect: a getter read in a lifted prefix runs once on every host', assert => {
   let reads = 0;
-  // eslint-disable-next-line unicorn/no-static-only-class -- a class static getter is the prefix under test
   class Probe {
     static get read() {
       reads++;
@@ -878,10 +858,8 @@ QUnit.test('side effect: a getter read in a lifted prefix runs once on every hos
     assert.deepEqual(fromHeader(4), [4]);
   }
   const { fromEntries, name: objectName } = (Probe.read, make());
-  // eslint-disable-next-line no-var -- the bodyless slot hosts a `var`
   if (lead) var { groupBy: fromSlot } = (Probe.read, Map);
   let fromAssigned;
-  // eslint-disable-next-line prefer-const -- the assignment host is the case under test
   ({ try: fromAssigned } = (Probe.read, make() && Promise));
   assert.same(reads, 5);
   assert.deepEqual(fromSibling('ab'), ['a', 'b']);

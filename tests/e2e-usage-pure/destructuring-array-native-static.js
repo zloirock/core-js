@@ -32,15 +32,15 @@ QUnit.test('destructuring: a static alias preserves its native property read', a
     }
     // eslint-disable-next-line no-unused-vars -- retain static slots without requiring wrapper polyfills
     const [{ sign: direct } = {}] = make();
-    // eslint-disable-next-line no-unsafe-optional-chaining, no-unused-vars -- the proven callee tests the optional spelling
+    // eslint-disable-next-line no-unused-vars -- the proven callee tests the optional spelling
     const [{ sign: optional } = {}] = make?.();
     assert.deepEqual(events, ['read', 'call', 'read', 'call', 'read']);
     let assigned;
     let beside;
-    // eslint-disable-next-line prefer-const, no-unused-vars -- the assignment pattern is the tested host
+    // eslint-disable-next-line no-unused-vars -- the assignment pattern is the tested host
     [{ sign: assigned }, beside] = make();
     assert.same(beside, undefined);
-    // eslint-disable-next-line no-unsafe-optional-chaining, no-unused-vars -- the proven callee tests the optional spelling
+    // eslint-disable-next-line no-unused-vars -- the proven callee tests the optional spelling
     const [{ sign: plainOptional }] = make?.();
     assert.deepEqual(events, ['read', 'call', 'read', 'call', 'read', 'call', 'read', 'call', 'read']);
     const holder = { k: [Math] };

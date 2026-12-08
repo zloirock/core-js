@@ -71,7 +71,6 @@ QUnit.test('live residual anchor preserves guarded throws before defaults', asse
     let thrown = false;
     let result;
     try {
-      // eslint-disable-next-line no-unsafe-optional-chaining -- The residual must retain this TypeError before the default.
       const { Map: { missing = (effects.push('default'), 'ab'.at(-1)) } } = (effects.push('prefix'), globalThis.window?.self);
       result = missing;
     } catch (error) {

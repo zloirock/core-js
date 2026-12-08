@@ -15,7 +15,6 @@ QUnit.test('syntax: async generator and for-await carry polyfilled values', asse
 
 QUnit.test('async iteration uses the raw async value and awaits a sync element', assert => {
   const value = ['raw'];
-  // eslint-disable-next-line unicorn/no-thenable -- The iterator's raw value must itself be a thenable.
   Object.defineProperty(value, 'then', { value: done => done('settled') });
   const asyncSource = { [Symbol.asyncIterator]() {
     let done = false;
@@ -34,7 +33,6 @@ QUnit.test('async iteration uses the raw async value and awaits a sync element',
 });
 
 QUnit.test('async iteration settles the elements kept by values and slice', assert => {
-  // eslint-disable-next-line unicorn/no-thenable -- Exercise async-from-sync assimilation.
   const item = Object.assign([17], { then(done) { done('xy'); } });
   async function collect() {
     const seen = [];

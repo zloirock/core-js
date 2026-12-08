@@ -1,4 +1,4 @@
-/* eslint-disable no-sequences, unicorn/no-unreadable-iife -- effectful inline receivers exercise late synthesis */
+/* eslint-disable unicorn/no-unreadable-iife -- effectful inline receivers exercise late synthesis */
 QUnit.test('a late default keeps nested claims and evaluates its receiver once per call', assert => {
   const log = [];
   function read({ of, length } = (() => (log.push([7].at(0)), globalThis))().Array) {

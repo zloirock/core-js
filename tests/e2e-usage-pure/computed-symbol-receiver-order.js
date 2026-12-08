@@ -1,5 +1,3 @@
-/* eslint-disable @stylistic/no-extra-parens -- nested computed receiver and key sequence hosts */
-
 import { withWindowPresence } from './unbacked-window-host.cjs';
 import { withTemporaryProperty } from '../helpers/restore-property.cjs';
 
@@ -92,7 +90,6 @@ QUnit.test('computed symbol key behind a deeper optional hop short-circuits with
 
 QUnit.test('sealed computed optional symbol key keeps its original receiver', assert => {
   let arr = ['held'];
-  // eslint-disable-next-line no-unsafe-optional-chaining -- the captured receiver is non-null
   assert.same((arr?.[(arr = ['swapped'], Symbol.iterator)])().next().value, 'held');
   assert.same(arr[0], 'swapped');
 });
@@ -129,7 +126,6 @@ QUnit.test('computed symbol key retains a sealed proxy receiver prefix and hop e
   withTemporaryProperty(realm, 'self', realm, () => {
     withTemporaryProperty(realm, 'window', realm, () => {
       withTemporaryProperty(realm, Symbol.iterator, () => ['held'][Symbol.iterator](), () => {
-        // eslint-disable-next-line no-unsafe-optional-chaining -- the built realm has a non-null self slot
         const iterator = (log.push('prefix'), globalThis?.[(log.push('hop'), 'self')]).window[
           (log.push('key'), Symbol.iterator)
         ]();
@@ -156,7 +152,6 @@ QUnit.test('symbol receiver proof keeps live window guards and sealed argument o
         log.length = 0;
         let result;
         try {
-          // eslint-disable-next-line no-unsafe-optional-chaining -- the sealed null case must evaluate its argument and throw
           result = (globalThis.window?.[(log.push('hop'), 'self')][(log.push('key'), Symbol.iterator)])(
             (log.push('argument'), 1),
           ).next().value;
@@ -217,7 +212,6 @@ QUnit.test('sealed aliased symbol consumption keeps captured receiver effects on
   }
   withTemporaryProperty(realm, 'self', realm, () => {
     withTemporaryProperty(realm, iteratorKey, () => ['held'][Symbol.iterator](), () => {
-      // eslint-disable-next-line no-unsafe-optional-chaining -- the built realm receiver is non-null
       const iterator = (getRealm()[(log.push('hop'), 'self')]?.[iteratorKey])();
       assert.same(iterator.next().value, 'held');
       assert.deepEqual(log, ['receiver', 'hop']);
@@ -238,7 +232,6 @@ QUnit.test('sealed aliased symbol argument call keeps captured receiver effects 
       assert.same(this, realm);
       return { next: () => ({ value }) };
     }, () => {
-      // eslint-disable-next-line no-unsafe-optional-chaining -- the built realm receiver is non-null
       const iterator = (getRealm()[(log.push('hop'), 'self')]?.[iteratorKey])('held');
       assert.same(iterator.next().value, 'held');
       assert.deepEqual(log, ['receiver', 'hop']);
@@ -255,7 +248,6 @@ QUnit.test('sealed aliased symbol argument call evaluates its receiver before ke
       return ['held'];
     },
   };
-  // eslint-disable-next-line no-unsafe-optional-chaining -- the getter returns a non-null array
   const iterator = ((log.push('prefix'), box.list)?.[(log.push('key'), iteratorKey)])(0);
   assert.same(iterator.next().value, 'held');
   assert.deepEqual(log, ['prefix', 'receiver', 'key']);
@@ -264,7 +256,6 @@ QUnit.test('sealed aliased symbol argument call evaluates its receiver before ke
 QUnit.test('sealed symbol call keeps a captured inner optional receiver through key and argument', assert => {
   const log = [];
   function read(box) {
-    // eslint-disable-next-line no-unsafe-optional-chaining -- the sealed nullish case must still evaluate the argument and throw
     return (box?.rows[(log.push('key'), Symbol.iterator)])((log.push('argument'), 1));
   }
   const box = {
@@ -287,7 +278,6 @@ QUnit.test('sealed symbol call keeps a captured inner optional receiver through 
   }), TypeError);
   assert.deepEqual(log, ['receiver', 'key']);
 });
-/* eslint-disable no-unsafe-optional-chaining -- the ordinary call outside the seal must evaluate its argument */
 QUnit.test('a sealed iterator call reads the split receiver once before its key and argument', assert => {
   const log = [];
   const list = [3];

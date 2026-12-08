@@ -113,10 +113,8 @@ QUnit.test('destructuring: a user global can hold an instance, an own method or 
         const { Data: { at } } = globalThis;
         assert.same(at.call(value, -1), expected);
         let method;
-        // eslint-disable-next-line prefer-const -- Exercise the destructuring assignment host.
         ({ Data: { at: method } } = globalThis);
         assert.same(method.call(value, -1), expected);
-        // eslint-disable-next-line no-unsafe-optional-chaining -- The realm cannot short-circuit; test its optional spelling.
         const { Data: { at: optional } } = globalThis?.globalThis;
         assert.same(optional.call(value, -1), expected);
         const [{ Data: { at: wrapped } = [3, 4] }] = [globalThis?.globalThis];
@@ -155,7 +153,6 @@ QUnit.test('destructuring: a user global can hold an instance, an own method or 
       const [{ Data: { at } = (defaults++, [3, 4]) }] = [globalThis?.globalThis];
       assert.same(at.call([3, 4], -1), 4);
       assert.same(defaults, 1);
-      // eslint-disable-next-line no-unsafe-optional-chaining -- The realm cannot short-circuit; test its optional spelling.
       const { Data: { at: direct } = (defaults++, [5, 6]) } = globalThis?.globalThis;
       assert.same(direct.call([5, 6], -1), 6);
       assert.same(defaults, 2);

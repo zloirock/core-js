@@ -10,7 +10,6 @@ QUnit.test('constructor census: a class barrier retains the stored namespace', a
 
 QUnit.test('constructor census: a static accessor pair reads the getter once', assert => {
   const effects = [];
-  // eslint-disable-next-line unicorn/no-static-only-class -- exercise the class accessor pairing
   class C {
     static get M() { effects.push('get'); return Map; }
     static set M(value) { effects.push('set'); }
@@ -46,7 +45,6 @@ QUnit.test('constructor census: an unknown class key retains the guarded receive
   const source = {
     get key() { effects.push('key'); return 'P'; },
   };
-  // eslint-disable-next-line unicorn/no-static-only-class -- exercise the class candidate guard
   class C {
     static P = Array;
     static [source.key] = Iterator;
@@ -133,7 +131,6 @@ QUnit.test('constructor census: a read past the write ceiling keeps its static',
 
 QUnit.test('an instance constructor can call the same static with a different receiver', assert => {
   const log = [];
-  // eslint-disable-next-line unicorn/no-static-only-class -- the instance exposes the static through its constructor
   class Reader {
     static read(source) { return source.from([1])[0]; }
   }

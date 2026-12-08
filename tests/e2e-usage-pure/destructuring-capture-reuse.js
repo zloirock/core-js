@@ -2,6 +2,7 @@ import { restoreProperty } from '../helpers/restore-property.cjs';
 import dispatcher from '@core-js/pure/actual/instance/at';
 import readFrom from '@core-js/pure/actual/array/from';
 import includesDispatcher from '@core-js/pure/actual/array/instance/includes';
+import { testUnlessDetectLowered } from './helpers/test-unless-detect-lowered.js';
 
 // These leaves have no local reader. Their observer lives in another compilation unit.
 export const { at: _unused } = [];
@@ -41,7 +42,7 @@ export function readRetainedStringIteratorKey(input) {
 QUnit.test('destructuring capture: a folded computed data key pairs its literal source', assert => {
   const list = [3, [1, 2]];
   let at, after;
-  // eslint-disable-next-line prefer-const, no-useless-computed-key -- the assignment and computed key are the tested shape
+  // eslint-disable-next-line no-useless-computed-key -- the assignment and computed key are the tested shape
   ({ y: { at }, o: after } = { ['y']: list.flat(), o: 1 });
   assert.same(at.call([9], 0), 9, 'the nested Array method remains callable');
   assert.same(after, 1, 'the quiet sibling keeps its source value');
@@ -154,7 +155,7 @@ QUnit.test('destructuring capture: a retained wrapper snapshots its member sourc
 
 // Standalone Babel lowers this literal's second RHS read after the first pattern's key.
 // Post receives that replaced value; detection before lowering must retain the original one.
-QUnit[typeof E2E_DETECT_LOWERED === 'undefined' ? 'test' : 'skip']('destructuring capture: a retained wrapper snapshots a rebound name', assert => {
+testUnlessDetectLowered('destructuring capture: a retained wrapper snapshots a rebound name', assert => {
   const events = [];
   const input = {
     get at() { events.push('at'); return 7; },
@@ -303,7 +304,7 @@ QUnit.test('destructuring capture: catch receiver stays local during getter reen
 
 // Standalone Babel lowering runs a catch pattern's first computed key before rejecting null.
 // Post receives that already executed key; the source-level capture keeps the native assertion.
-QUnit[typeof E2E_DETECT_LOWERED === 'undefined' ? 'test' : 'skip']('destructuring capture: null catch receiver rejects its first key', assert => {
+testUnlessDetectLowered('destructuring capture: null catch receiver rejects its first key', assert => {
   const events = [];
   assert.throws(() => {
     try {
@@ -345,7 +346,6 @@ QUnit.test('destructuring capture: assignment and nested rest keep receiver effe
     get values() { events.push('values'); return () => 9; },
   };
   let name, values;
-  // eslint-disable-next-line prefer-const -- the assignment host is the shape under test
   ({ name, values } = source || Object);
   assert.same(name, 'user');
   assert.same(values(), 9);
@@ -378,7 +378,6 @@ QUnit.test('destructuring capture: a later static keeps its guard beside instanc
       get groupBy() { events.push('groupBy'); return 7; },
     };
     let other, name, method;
-    // eslint-disable-next-line prefer-const -- the assignment host is the shape under test
     ({ at: other, name, groupBy: method } = M);
     if (supplied) assert.same(name, 'user');
     else assert.same(typeof name, 'string', 'the constructor name is read through the instance helper');
@@ -407,7 +406,6 @@ QUnit.test('destructuring capture: a queued assignment read shares its local rec
       };
     }
     let name, values;
-    // eslint-disable-next-line prefer-const -- the assignment host is the shape under test
     ({ name, values } = receiver() || Object);
     assert.same(name, label);
     assert.same(values(), label, 'the later getter reads this activation receiver');

@@ -305,7 +305,6 @@ QUnit.test('wrapped write target: assignment survives, fresh receivers keep the 
   function patched() {
     return 'patched';
   }
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the paren-wrapped write target IS the case under test
   (arr.at) = patched;
   // the own property holds the user's function - compare against an equally-raw read
   // core-js-disable-next-line

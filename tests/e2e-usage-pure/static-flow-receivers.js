@@ -3,17 +3,14 @@ import { withWindowPresence } from './unbacked-window-host.cjs';
 QUnit.test('nested static extraction keeps the method and the nullable source', assert => {
   for (const present of [false, true]) withWindowPresence(present, live => {
     function length() {
-      // eslint-disable-next-line no-unsafe-optional-chaining -- the sealed source must throw
       const { of: { length: arity } } = (globalThis.window?.self).Array;
       return arity;
     }
     function name() {
-      // eslint-disable-next-line no-unsafe-optional-chaining -- the pattern must reject an absent receiver
       const { allSettled: { name: method } } = globalThis.window?.Promise;
       return method;
     }
     function fallback() {
-      // eslint-disable-next-line no-unsafe-optional-chaining -- the seal throws before fallback selection
       const { resolve } = (globalThis.window?.self).Promise ?? {};
       return typeof resolve;
     }
@@ -60,7 +57,6 @@ QUnit.test('nested static mirrors keep source effects before keys and bindings',
     const effects = [];
     let result;
     try {
-      // eslint-disable-next-line no-unsafe-optional-chaining -- the seal must reject before the key
       const { [(effects.push('key'), 'groupBy')]: { length } } = (effects.push('source'), (globalThis.window?.self).Map);
       result = length;
     } catch (error) {

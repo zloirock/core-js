@@ -67,7 +67,6 @@ QUnit.test('synth activation: discarded navigation retains rewritten effects', a
   withRealmSelf(() => {
     const effects = [];
     function read(choose) {
-      // eslint-disable-next-line @stylistic/no-extra-parens -- Keep the explicit receiver wrapper through deferred insertion.
       const { of } = choose ? ((effects.push(Array.from([1])), globalThis.self).Array) : Array;
       return of(2);
     }
@@ -76,7 +75,6 @@ QUnit.test('synth activation: discarded navigation retains rewritten effects', a
     effects.length = 0;
     assert.deepEqual(read(false), [2]);
     assert.deepEqual(effects, [], 'the other branch does not replay the rescue');
-    // eslint-disable-next-line @stylistic/no-extra-parens -- The sequence is nested under a separate navigation wrapper.
     function parameter({ from } = ((effects.push(Array.of(3)), globalThis).self).Array) {
       return from([4]);
     }

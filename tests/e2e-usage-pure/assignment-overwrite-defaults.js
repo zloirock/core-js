@@ -5,7 +5,6 @@ QUnit.test('a retained keyed assignment reads its already evaluated default', as
     return 17;
   }
   let method;
-  // eslint-disable-next-line prefer-const -- exercise the assignment host
   ({ [(effects.push('key'), Symbol.iterator)]: method = fallback() } = globalThis);
   assert.same(method, 17);
   assert.deepEqual(effects, ['key', 'default']);
@@ -22,7 +21,6 @@ QUnit.test('a pruned assignment reads its getter and default once', assert => {
     return 23;
   }
   let method;
-  // eslint-disable-next-line prefer-const -- exercise the assignment host
   ({ slot: { at: method = fallback() } } = { slot: receiver });
   assert.same(method, 23);
   assert.deepEqual(effects, ['getter', 'default']);
@@ -50,7 +48,6 @@ QUnit.test('a defined falsy assignment value does not evaluate its default', ass
     return 0;
   } };
   let method;
-  // eslint-disable-next-line prefer-const -- exercise the assignment host
   ({ slot: { at: method = (effects.push('default'), 23) } } = { slot: receiver });
   assert.same(method, 0);
   assert.deepEqual(effects, ['getter']);
@@ -58,7 +55,6 @@ QUnit.test('a defined falsy assignment value does not evaluate its default', ass
 
 QUnit.test('an assignment default keeps its nested polyfill', assert => {
   let method;
-  // eslint-disable-next-line prefer-const -- exercise the assignment host
   ({ slot: { at: method = () => Array.from([4, 9]).at(-1) } } = { slot: {} });
   assert.same(method(), 9);
 });
@@ -107,7 +103,6 @@ QUnit.test('a discarded assignment keeps its default before the following effect
 QUnit.test('a discarded keyed overwrite uses its retained binding before the next effect', assert => {
   const effects = [];
   let method;
-  // eslint-disable-next-line no-sequences -- keep the discarded assignment position
   ({ [(effects.push('key'), Symbol.iterator)]: method = (effects.push('default'), 41) } = globalThis), effects.push('after');
   assert.same(method, 41);
   assert.deepEqual(effects, ['key', 'default', 'after']);
@@ -117,7 +112,6 @@ QUnit.test('an overwrite over a receiver parameter reads its live default once',
   const effects = [];
   function read(receiver) {
     let method;
-    // eslint-disable-next-line prefer-const -- exercise the assignment host
     ({ slot: { at: method = Array.from([4, 9], value => {
       effects.push('default');
       return value;

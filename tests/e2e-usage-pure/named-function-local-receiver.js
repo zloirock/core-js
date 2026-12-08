@@ -1,5 +1,3 @@
-/* eslint-disable no-shadow, no-var, unicorn/consistent-function-style -- locals shadow a function expression's name */
-
 QUnit.test('a local receiver shadows its named function expression', assert => {
   const read = function value(input) {
     var value = input;

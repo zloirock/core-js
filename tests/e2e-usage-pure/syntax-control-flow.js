@@ -4,6 +4,9 @@
 // win. A double-evaluated receiver, a non-short-circuited operand, or a dropped finally override
 // would change an asserted count or value. Generic "polyfill in a switch" tests are absent.
 
+// require, not import: an ESM import makes the file strict and voids the local 'use strict' switch test below.
+const { testUnlessDetectLowered } = require('./helpers/test-unless-detect-lowered.js');
+
 // --- Discriminant / condition: the polyfilled receiver is evaluated once ---
 
 QUnit.test('control-flow: switch discriminant receiver evaluated once', assert => {
@@ -303,12 +306,10 @@ QUnit.test('control-flow: while draining a polyfilled iterator runs once per ele
 
 QUnit.test('switch: case-level let shadows the outer alias for every case', assert => {
   const seen = [];
-  // eslint-disable-next-line prefer-const -- a `const` alias would not exercise the reassignment scan
   let M = Array;
-  // eslint-disable-next-line sonarjs/no-small-switch -- the switch case-block scope IS the case under test
   switch (seen.push('run')) {
     case 1:
-      // eslint-disable-next-line no-case-declarations, no-shadow, no-useless-assignment -- the unbraced case-level shadow IS the case under test
+      // eslint-disable-next-line no-case-declarations, no-useless-assignment -- the unbraced case-level shadow IS the case under test
       let M = new Set();
       M = null;
       seen.push(typeof M);
@@ -319,7 +320,6 @@ QUnit.test('switch: case-level let shadows the outer alias for every case', asse
 
 QUnit.test('switch: case write without a shadow retargets the outer alias', assert => {
   let Q = Array;
-  // eslint-disable-next-line sonarjs/no-small-switch -- the case-position write IS the case under test
   switch (1) {
     case 1:
       Q = { from: () => 'patched' };
@@ -334,10 +334,9 @@ QUnit.test('switch: discriminant closure write retargets the outer alias', asser
     M = { from: () => 'patched' };
     return 1;
   }
-  // eslint-disable-next-line sonarjs/no-small-switch -- the discriminant-buried write IS the case under test
   switch ((f => f())(retarget)) {
     case 1:
-      // eslint-disable-next-line no-case-declarations, no-shadow, prefer-const -- the case-level shadow IS the case under test
+      // eslint-disable-next-line no-case-declarations -- the case-level shadow IS the case under test
       let M = 0;
       seen.push(M);
   }
@@ -348,11 +347,10 @@ QUnit.test('switch: discriminant closure write retargets the outer alias', asser
 // In strict code a function declared in a case is block-scoped like a case-level `let`, so the discriminant reads the global
 // and takes its polyfill, while the case reads its own function. Babel's block-scoping lowering renames the
 // discriminant's reference along with the case function, so post-only detection receives a local read
-QUnit[typeof E2E_DETECT_LOWERED === 'undefined' ? 'test' : 'skip']('switch: case-level function declaration leaves the discriminant on the global', assert => {
-  // eslint-disable-next-line strict -- Webpack's javascript/auto may load this marker-free source as CommonJS.
+testUnlessDetectLowered('switch: case-level function declaration leaves the discriminant on the global', assert => {
+  // eslint-disable-next-line strict -- Keep this file CommonJS without ESM imports so local strict mode stays under test.
   'use strict';
   const seen = [];
-  // eslint-disable-next-line sonarjs/no-small-switch -- the case-block scope of a function declaration IS the case under test
   switch (typeof Iterator.zip) {
     case 'function':
       // eslint-disable-next-line no-case-declarations -- the case-level function shadow IS the case under test
@@ -414,10 +412,8 @@ QUnit.test('control flow: a write off a branch-initialized var takes its polyfil
   let held = Set;
   function write() {
     if (on) {
-      // eslint-disable-next-line no-var -- the branch-initialized var is the case under test
       var realm = globalThis;
     }
-    // eslint-disable-next-line block-scoped-var -- read past the branch that initialized it
     held = realm.Array;
   }
   write();
@@ -430,10 +426,8 @@ QUnit.test('control flow: a read off a branch-initialized container takes its po
   const on = [1].length > 0;
   function read() {
     if (on) {
-      // eslint-disable-next-line no-var -- the branch-initialized var is the case under test
       var box = { A: Array };
     }
-    // eslint-disable-next-line block-scoped-var -- read past the branch that initialized it
     return box.A.of(1, 2);
   }
   assert.deepEqual(read(), [1, 2]);
@@ -446,13 +440,12 @@ QUnit.test('control flow: a case test below default writes before the default bo
   // eslint-disable-next-line no-useless-assignment -- the test below default overwrites it first, the case under test
   C = Map;
   let grouped;
-  // eslint-disable-next-line sonarjs/no-small-switch -- a default above one writing test is the case under test
   switch ([0].length) {
     // eslint-disable-next-line default-case-last -- the default body above a writing test is the case under test
     default:
       grouped = C.groupBy([1, 2, 3], x => x % 2);
       break;
-    // eslint-disable-next-line sonarjs/comma-or-logical-or-case, no-sequences -- the write in the test is the case under test
+    // eslint-disable-next-line sonarjs/comma-or-logical-or-case -- the write in the test is the case under test
     case C = Object, 2:
       grouped = null;
   }

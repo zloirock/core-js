@@ -51,7 +51,6 @@ QUnit.test('destructuring: a receiver named like the global object stays local',
   function assign() {
     const globalThis = this;
     let at;
-    // eslint-disable-next-line prefer-const -- the assignment host is under test
     ({ at } = globalThis);
     return at;
   }

@@ -15,7 +15,6 @@ QUnit.test('a kept parameter receiver preserves the supplied argument', assert =
   withWindowWithoutSelf(() => {
     const effects = [];
     let held;
-    // eslint-disable-next-line no-unsafe-optional-chaining -- the default's native throw is the tested boundary
     function read({ resolve } = (held = (effects.push('store'), globalThis.window))?.self.Promise) {
       return resolve;
     }
@@ -30,7 +29,6 @@ QUnit.test('sealed optional receivers retain sequence effects before their metho
   withWindowWithoutSelf(() => {
     const effects = [];
     let held;
-    // eslint-disable-next-line no-unsafe-optional-chaining -- the plain read through the seal is intentional
     const method = (effects.push('prefix'), ((held = globalThis.window)?.self).self)?.Array.prototype.at;
     assert.same(method.call([3, 5], -1), 5);
     assert.same(held, globalThis);
@@ -41,7 +39,6 @@ QUnit.test('sealed optional receivers retain sequence effects before their metho
 QUnit.test('nested static mirrors consume the method key after a sealed realm read', assert => {
   withWindowWithoutSelf(() => {
     const effects = [];
-    // eslint-disable-next-line no-unsafe-optional-chaining -- the plain read through the seal is intentional
     const { [(effects.push('key'), 'groupBy')]: { length } } = (effects.push('source'), (globalThis.window?.self).self.Map);
     assert.same(length, 2);
     assert.deepEqual(effects, ['source', 'key']);

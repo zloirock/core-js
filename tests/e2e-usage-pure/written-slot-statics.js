@@ -68,12 +68,10 @@ QUnit.test('a write through a wrapper reaches an initially empty array', assert 
 
 QUnit.test('array destructuring captures the key at the time of the read', assert => {
   const keys = ['from'];
-  /* eslint-disable prefer-const -- exercise assignment patterns for both captures */
   let before, after;
   [before] = keys;
   keys[0] = 'of';
   [after] = keys;
-  /* eslint-enable prefer-const -- both assignments are complete */
   assert.deepEqual(Array[before]('12'), ['1', '2']);
   assert.deepEqual(Array[after]('12'), ['12']);
 });

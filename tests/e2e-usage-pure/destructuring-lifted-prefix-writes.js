@@ -17,7 +17,6 @@ QUnit.test('lifted init prefix: a written constructor alias reads the written st
 QUnit.test('lifted init prefix: a written member keeps its written value type', assert => {
   const slot = { written: [1, 2] };
   let of;
-  // eslint-disable-next-line prefer-const -- the assignment form is the host under test
   ({ of } = (slot.written = 'ab', Array));
   assert.same(slot.written.at(-1), 'b');
   assert.deepEqual(of(2), [2]);

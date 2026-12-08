@@ -27,12 +27,10 @@ QUnit.test('a captured instance leaf selects the first method value after its wr
         assert.arrayEqual(events.slice(0, 3), ['spread', 'key', 'lookup']);
         reads = 0;
         events.length = 0;
-        // eslint-disable-next-line no-var -- the bodyless declaration is the tested host
         if (selected) var { w: { at: bodyless } } = { ...spread, w: [1, 2] };
         assert.same(bodyless, selected);
         assert.arrayEqual(events.slice(0, 2), ['spread', 'lookup']);
       } else {
-        // eslint-disable-next-line unicorn/no-useless-spread -- the positional spread is the tested wrapper
         const { 0: { toSpliced: method } } = [...[[1]]];
         assert.same(method, selected);
         assert.same(events[0], 'lookup');

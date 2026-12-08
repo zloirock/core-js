@@ -1,7 +1,6 @@
 import { withWindowPresence } from './unbacked-window-host.cjs';
 import { withTemporaryProperty } from '../helpers/restore-property.cjs';
 
-/* eslint-disable no-sequences -- computed-key effects are the fallback boundary under test */
 // A sequence hands on the saved probe, including the throw of the next plain read.
 QUnit.test('probe navigation: a stored probe throws before an outer computed key', assert => {
   for (const present of [false, true]) withWindowPresence(present, live => {
@@ -53,7 +52,6 @@ QUnit.test('probe navigation: effectful realm keys preserve the native fallback'
       assert.same(held, live ? globalThis : undefined, 'the store keeps its source value');
       let sealed;
       try {
-        // eslint-disable-next-line no-unsafe-optional-chaining -- the read past the seal must throw
         sealed = (globalThis[log.push('sealed'), 'window']?.self).e2eFallbackValue;
       } catch (error) {
         sealed = error instanceof TypeError ? 'TypeError' : 'other';
@@ -126,7 +124,6 @@ QUnit.test('outer collapse: stored probe keeps sealed write and delete behavior'
     const box = { value: 4 };
     withTemporaryProperty(globalThis, 'e2eOuterCollapseBox', box, () => {
       try {
-        // eslint-disable-next-line no-unsafe-optional-chaining -- the sealed write must throw off-window
         result = ((log.push('outer'), held = (log.push('inner'), globalThis.window))?.self).e2eOuterCollapseBox.value = (log.push('rhs'), 9);
       } catch (error) {
         result = error instanceof TypeError ? 'TypeError' : 'other';
@@ -137,7 +134,6 @@ QUnit.test('outer collapse: stored probe keeps sealed write and delete behavior'
       assert.deepEqual(log, live ? ['outer', 'inner', 'rhs'] : ['outer', 'inner'], 'the RHS follows the receiver read');
       log.length = 0;
       try {
-        // eslint-disable-next-line no-unsafe-optional-chaining -- the sealed delete must throw off-window
         result = delete ((log.push('outer'), held = (log.push('inner'), globalThis.window))?.self).e2eOuterCollapseBox.value;
       } catch (error) {
         result = error instanceof TypeError ? 'TypeError' : 'other';
@@ -182,7 +178,6 @@ QUnit.test('inner collapse: stored surfaces keep guards and throwing reads', ass
     assert.same(effects, live ? 3 : 2, 'only the present branch evaluates the argument');
     let sealed;
     try {
-      // eslint-disable-next-line no-unsafe-optional-chaining -- the sealed read must throw when absent
       sealed = ((holder.value = (effects++, held = (effects++, globalThis.self))).window?.self).Array.from([8]);
     } catch (error) {
       sealed = error instanceof TypeError ? 'TypeError' : 'other';
@@ -201,8 +196,6 @@ QUnit.test('inner collapse: stored surfaces keep guards and throwing reads', ass
   });
 });
 
-/* eslint-enable no-sequences -- the computed-key cases end here */
-
 // A sequence the probe navigation is rooted in runs its prefix first and exactly once, whatever the
 // guard renders into: a delete it decides, a sealed read that throws past it, a read through an
 // alias holding the probe's value.
@@ -219,7 +212,6 @@ QUnit.test('probe navigation: a sequence root runs its prefix once, ahead of the
       effects = 0;
       function sealedRead() {
         try {
-          // eslint-disable-next-line no-unsafe-optional-chaining -- the throw past the seal IS the form
           return ((effects++, globalThis.window)?.self).e2eSeqBox.mark;
         } catch (error) {
           return error instanceof TypeError ? 'TypeError' : 'other';
@@ -273,7 +265,6 @@ QUnit.test('probe navigation: served alias reads and nested seals keep their thr
     const log = [];
     let value;
     try {
-      // eslint-disable-next-line no-unsafe-optional-chaining -- the inner sealed read must throw
       value = (log.push('prefix'), (globalThis.window?.self).Array).of((log.push([7].at(0)), 3));
     } catch (error) {
       value = error instanceof TypeError ? 'TypeError' : 'other';
@@ -285,7 +276,7 @@ QUnit.test('probe navigation: served alias reads and nested seals keep their thr
 
 // Fully consumed and residual patterns keep the initializer's key in its guarded branch.
 // The nested instance claim must work in the stripped realm too.
-/* eslint-disable no-sequences, no-unsafe-optional-chaining, no-unreachable-loop -- discarded initializer probes */
+/* eslint-disable no-unreachable-loop -- discarded initializer probes */
 QUnit.test('destructure probes: consumed initializer keeps live key effects', assert => {
   for (const present of [false, true]) withWindowPresence(present, live => {
     const log = [];
@@ -353,9 +344,8 @@ QUnit.test('destructure probes: a bodyless assignment rejects its nullish source
     }
   });
 });
-/* eslint-enable no-sequences, no-unsafe-optional-chaining, no-unreachable-loop -- discarded initializer probes */
+/* eslint-enable no-unreachable-loop -- discarded initializer probes */
 
-/* eslint-disable no-unsafe-optional-chaining -- deferred receiver probes */
 QUnit.test('destructure probes: deferred keys share the pristine receiver', assert => {
   for (const present of [false, true]) withWindowPresence(present, live => {
     const log = [];
@@ -417,7 +407,6 @@ QUnit.test('destructure probes: a cloned IIFE keeps its own temporaries on reent
     assert.deepEqual(log, live ? [1, 0] : [1], 'reentry cannot overwrite the outer call receiver');
   });
 });
-/* eslint-enable no-unsafe-optional-chaining -- deferred receiver probes */
 
 // A residual native slot keeps the memoized receiver and its live child claims.
 QUnit.test('probe navigation: a partial parameter memo keeps the sealed receiver', assert => {
@@ -432,7 +421,6 @@ QUnit.test('probe navigation: a partial parameter memo keeps the sealed receiver
       } });
       return arr;
     }
-    // eslint-disable-next-line no-unsafe-optional-chaining -- the source seal must throw when absent
     function read({ of, length } = ((() => {
       log.push(make().at(0));
       return globalThis.window;
@@ -468,7 +456,6 @@ QUnit.test('probe navigation: stored leaf guards retain value and argument timin
 QUnit.test('probe navigation: a partial pattern reads its guarded native value', assert => {
   for (const present of [false, true]) withWindowPresence(present, live => {
     let effects = 0;
-    // eslint-disable-next-line no-unsafe-optional-chaining -- the pattern must throw after the short circuit
     function read({ of, length } = globalThis.window?.self.Array) { return [of(++effects), length]; }
     let value;
     try {

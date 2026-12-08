@@ -3,21 +3,18 @@ import { withChangingWindow, withNestedWindow, withWindowPresence } from './unba
 
 // Global proxies: globalThis - accessing globals and statics through it
 import { withRealmSlot, withWindowWithoutSelf } from './helpers/window-without-self-host.js';
-
 // standalone-post transform leg: detection ran on the fully-lowered text, where babel already
 // rewrote optional chains / chain-assign inits into temp-var ternaries - the proxy-hop fold
 // these tests assert never fires there and the code keeps its native-faithful behavior
 // (a raw `.self` hop read throws in Node). the fold itself stays locked by the other legs
-const testUnlessDetectLowered = typeof E2E_DETECT_LOWERED === 'undefined' ? QUnit.test : QUnit.skip;
+import { testUnlessDetectLowered } from './helpers/test-unless-detect-lowered.js';
 
 QUnit.test('disabled realm selections retain their environment fallbacks', assert => {
   const realm = globalThis;
   // core-js-disable-next-line
   const { Math: first } = realm.self || realm;
-  /* eslint-disable prefer-const -- the assignment host is the regression shape */
   let second;
   ({ Math: second } = realm.self ?? realm); // core-js-disable-line
-  /* eslint-enable prefer-const -- end of assignment host */
   /* eslint-disable no-restricted-globals, unicorn/prefer-global-this -- test the author's environment fallback */
   // core-js-disable-next-line
   const { Math: third } = typeof self !== 'undefined' ? self : realm;
@@ -38,7 +35,6 @@ QUnit.test('optional static calls keep an earlier environment guard over instanc
     assert.same(globalThis.window?.Array.of?.(2).at(0), live ? 2 : undefined);
     assert.same(globalThis.window?.Array?.from?.([3]).at?.(0), live ? 3 : undefined);
     let realm;
-    // eslint-disable-next-line prefer-const -- a declaration without an initializer is the regression shape
     realm = globalThis.window;
     const aliasEvents = [];
     withRealmSlot('aliasNavBox', {
@@ -65,7 +61,6 @@ QUnit.test('effectful proxy keys preserve the guard of a sealed mutation', asser
     const descriptor = Object.getOwnPropertyDescriptor(Object, 'e2eGuardedWrite');
     try {
       function write() {
-        // eslint-disable-next-line no-unsafe-optional-chaining, no-sequences -- the sealed write must throw when the hop is absent
         (globalThis[effects.push('self'), 'self'][effects.push('window'), 'window']?.Object).e2eGuardedWrite = 7;
       }
       if (live) {
@@ -322,7 +317,6 @@ QUnit.test('global-proxy: buried root under an effectful body runs its call once
 QUnit.test('global-proxy: buried root keeps a trailing computed-key effect', assert => {
   const windowValue = globalThis.window;
   let keys = 0;
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the parenthesized sequence KEY is the subject: its effect rides the guarded branch
   const out = (() => globalThis)()?.window?.Array[(keys++, 'of')](9).at(0);
   assert.same(out, windowValue === undefined ? undefined : 9);
   assert.same(keys, windowValue === undefined ? 0 : 1);
@@ -338,13 +332,11 @@ QUnit.test('global-proxy: chain-assign hop with keyless computed leaf collapses'
   assert.same(x, globalThis);
   assert.same(method, undefined);
   let y;
-  // eslint-disable-next-line prefer-destructuring -- the numeric-literal computed KEYLESS leaf is the subject
   const numeric = (y = globalThis).globalThis[0];
   assert.same(y, globalThis);
   assert.same(numeric, undefined);
   let z;
   const keyLog = [];
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the parenthesized sequence KEY is the subject: its SE must survive the collapse
   const seKey = (z = globalThis).globalThis[(keyLog.push('k'), 0)];
   assert.same(z, globalThis);
   assert.same(seKey, undefined);
@@ -479,10 +471,8 @@ QUnit.test('global-proxy: non-pure leaf collapses its .self / .window hop (runs 
   assert.true(globalThis.self.Array.isArray([1]));
   // oxc preserves a paren that babel folds; the hop must still collapse (a residual `.self` throws here).
   // the parens are the point of the test - the proxy navigation is parenthesized on purpose
-  /* eslint-disable @stylistic/no-extra-parens -- the parens are the test subject (paren-wrapped proxy navigation) */
   assert.same(new (globalThis.self).Array(4).length, 4);
   assert.same(new (globalThis).self.Array(5).length, 5);
-  /* eslint-enable @stylistic/no-extra-parens -- restore after the deliberately parenthesized cases */
 });
 
 // the NEGATIVE twin of the collapse above: a realm hop pure cannot back, standing TERMINAL in a
@@ -514,7 +504,6 @@ QUnit.test('global-proxy: a stored terminal probe survives until a plain read co
   let held;
   held = globalThis.self.window;
   assert.same(held, hasWindow ? globalThis : undefined);
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the seal is the spelling under test
   held = (globalThis.self).window;
   assert.same(held, hasWindow ? globalThis : undefined);
   let counter = 0;
@@ -558,7 +547,6 @@ QUnit.test('global-proxy: plain and optional reads retain their distinct store b
   // polyfill, whatever the run carries - read raw off the realm object they are the native ones,
   // absent in a stripped realm
   let patterned;
-  // eslint-disable-next-line prefer-const -- the assignment pattern IS the write under test
   ({ Map: patterned } = held = (counter++, globalThis.self).window);
   assert.same(patterned, globalThis.Map);
   // ... and the store beside it holds the realm object - or, on a leg reading the LOWERED spelling,
@@ -886,12 +874,10 @@ testUnlessDetectLowered('global-proxy: kept-sequence tail follows the kept-value
   const hasWindow = globalThis.window !== undefined;
   let c = 0;
   let d = 0;
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the nested sequence shape is under test
   const at = (d++, (c++, globalThis.window.self))?.Array.prototype.at;
   assert.same(typeof at, hasWindow ? 'function' : 'undefined');
   assert.same(c, 1);
   assert.same(d, 1);
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the nested sequence shape is under test
   const backed = (d++, (c++, globalThis.self))?.Array.prototype.at;
   assert.same(typeof backed, 'function');
   assert.same(c, 2);
@@ -899,14 +885,12 @@ testUnlessDetectLowered('global-proxy: kept-sequence tail follows the kept-value
   // a static-FALLBACK tail over the sequence-carried probe: the guard decides on the probe, so
   // the tail read runs exactly where the environment has `window` - erasing it ran the read on
   // the branch native skips
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the nested sequence shape is under test
   const arity = (d++, (c++, globalThis.window))?.Map.length;
   assert.same(typeof arity, hasWindow ? 'number' : 'undefined');
   assert.same(c, 3);
   assert.same(d, 3);
   // Storing the backed self tail does not create a terminal environment probe.
   let k;
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the nested sequence shape is under test
   const stored = (d++, (c++, k = globalThis.window.self))?.Map.name;
   assert.same(k, globalThis);
   assert.notSame(stored, undefined);
@@ -957,7 +941,6 @@ QUnit.test('global-proxy: chain-assign value collapses the erasable hop and keep
   assert.same(u, globalThis);
   // the mid-chain write survives the collapse beside the outer one
   let a, b;
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the paren-wrapped inner write IS the form under test
   const nested = (a = (b = globalThis.self.window)).Map;
   assert.same(typeof nested, 'function');
   assert.same(a, globalThis);
@@ -989,7 +972,6 @@ QUnit.test('global-proxy: chain-assign value collapses the erasable hop and keep
   // the kept assignment, and the prefix effect runs exactly once
   log.length = 0;
   let f;
-  // eslint-disable-next-line sonarjs/no-redundant-parentheses -- the paren-sealed sequence IS the form under test
   const aroundCtor = ((log.push('s'), f = globalThis.self.window)).Map;
   assert.same(typeof aroundCtor, 'function');
   assert.deepEqual(log, ['s']);
@@ -1027,7 +1009,6 @@ testUnlessDetectLowered('global-proxy: read-target stored values, absent-claim r
   assert.same(k1, globalThis, 'and the store holds the realm global');
   // the read-then-claim twin: the alias read resolves its statics through the stored value
   let nav;
-  // eslint-disable-next-line prefer-const -- the assignment-form write IS the shape under test
   nav = globalThis.window?.self.window;
   assert.same(nav?.Array.of(31).at(0), hasWindow ? 31 : undefined);
   // the definitions-absent leaf claim, assigned and plain
@@ -1062,7 +1043,6 @@ testUnlessDetectLowered('global-proxy: read-target stored values, absent-claim r
   // reads in a braced-if body and a later function body claim through the rendered value
   // exactly like the raw source classifies them - the render IS the navigation it replaced
   let kf;
-  // eslint-disable-next-line prefer-const -- the assignment-form write IS the shape under test
   kf = globalThis.window?.self.window;
   let branched;
   if (kf) {
@@ -1082,13 +1062,11 @@ testUnlessDetectLowered('global-proxy: read-target stored values, absent-claim r
 QUnit.test('global-proxy: discarded effects keep their source order', assert => {
   const log = [];
   const o = { list: [1, [2]] };
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the sequence receiver IS the form under test
   const folded = (log.push('r'), o).list[(log.push('k'), 'flat')]();
   assert.deepEqual(folded, [1, 2]);
   assert.deepEqual(log, ['r', 'k']);
 
   log.length = 0;
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the sequence keys ARE the form under test
   const two = globalThis[(log.push('g'), 'Array')][(log.push('o'), 'of')](7).at(0);
   assert.same(two, 7);
   assert.deepEqual(log, ['g', 'o']);
@@ -1100,7 +1078,6 @@ QUnit.test('global-proxy: discarded effects keep their source order', assert => 
 
   log.length = 0;
   let held;
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the chain-assign receiver IS the form under test
   const keyed = (held = globalThis.self)[(log.push('key'), 'Array')].from([1, 2]).at(-1);
   assert.same(keyed, 2);
   assert.deepEqual(log, ['key']);
@@ -1159,7 +1136,6 @@ QUnit.test('global-proxy: kept-assign root nested dispatch and claims', assert =
   // computed key-SE must NOT run when the chain short-circuits (native skips the key eval)
   let f;
   let keyRuns = 0;
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the parenthesized sequence KEY is the subject: its SE must ride the guard
   const doubleHopKeySe = (f = globalThis.window)?.self?.self.Set[(keyRuns++, 'name')];
   assert.same(doubleHopKeySe, hasWindow ? setName : undefined);
   assert.same(keyRuns, hasWindow ? 1 : 0);
@@ -1168,7 +1144,6 @@ QUnit.test('global-proxy: kept-assign root nested dispatch and claims', assert =
   // on short-circuit neither runs
   let g;
   const keyLog = [];
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the parenthesized sequence KEYS are the subject: their order is asserted
   const doubleHopKeyStack = (g = globalThis.window)?.self?.self.Map[(keyLog.push('k1'), 'name')][(keyLog.push('k2'), 'at')](0);
   assert.same(doubleHopKeyStack, hasWindow ? mapName.at(0) : undefined);
   assert.deepEqual(keyLog, hasWindow ? ['k1', 'k2'] : []);
@@ -1285,7 +1260,6 @@ testUnlessDetectLowered('global-proxy: unguarded chain-assign over an unpolyfill
   assert.same(d, globalThis.window);
   let o;
   function destructureOverOptionalHop() {
-    // eslint-disable-next-line no-unsafe-optional-chaining -- the short-circuit's own throw is the subject
     const { of } = (o = globalThis.window).self?.window.Array;
     return of;
   }
@@ -1346,7 +1320,6 @@ testUnlessDetectLowered('global-proxy: unguarded chain-assign over an unpolyfill
   log = [];
   let kb;
   function effectInHopKey() {
-    // eslint-disable-next-line @stylistic/no-extra-parens -- the parenthesized sequence key is the native fallback under test
     return (kb = globalThis.window)?.[(log.push('k'), 'self')].Array.prototype.at.call([5], 0);
   }
   // The effectful key stays in the native read, past the guard and before the instance claim.
@@ -1360,7 +1333,6 @@ testUnlessDetectLowered('global-proxy: unguarded chain-assign over an unpolyfill
   // that seal - letting the rest of the chain go optional too would swallow a throw the source performs
   let wd;
   function sealedByWrapper() {
-    // eslint-disable-next-line no-unsafe-optional-chaining -- the throw-on-short-circuit IS the subject here
     return ((wd = globalThis.window)?.self).Array.prototype.findLast.call([1], x => x === 1);
   }
   if (hasWindow) assert.same(sealedByWrapper(), 1);
@@ -1489,19 +1461,16 @@ QUnit.test('global-proxy: a probe run read on through realm hops answers off the
 testUnlessDetectLowered('global-proxy: a delete through a sealed probe run read on optionally', assert => {
   for (const present of [false, true]) withWindowPresence(present, live => {
     withRealmSlot('e2eSealedRunSlot', 1, () => {
-      // eslint-disable-next-line @stylistic/no-extra-parens -- the seal under the optional continuation is the form under test
       assert.true(delete (globalThis.window?.self)?.window.e2eSealedRunSlot, 'an unbacked hop past the seal');
       assert.same(Object.hasOwn(globalThis, 'e2eSealedRunSlot'), !live, 'deletes only behind a present window');
     });
     withRealmSlot('e2eSealedCallSlot', 1, () => {
-      // eslint-disable-next-line @stylistic/no-extra-parens -- the seal under the optional continuation is the form under test
       assert.true(delete ((() => globalThis)().window?.self)?.window.e2eSealedCallSlot, 'a call root');
       assert.same(Object.hasOwn(globalThis, 'e2eSealedCallSlot'), !live, 'the call root deletes only behind a window');
     });
     // a PLAIN read past the seal is the source's own throw off-window, a `?.` further on included
     let thrown = null;
     try {
-      // eslint-disable-next-line no-unsafe-optional-chaining -- the throw of a read past the sealed short-circuit is under test
       delete (globalThis.window?.self).window?.Array.of(1).e2eSealedPlainSlot;
     } catch (error) {
       thrown = error instanceof TypeError ? 'TypeError' : 'other';
@@ -1521,7 +1490,6 @@ testUnlessDetectLowered('proxy-hop: SE-prefixed init folds the self hop and repl
   assert.same(calls, 1);
   // chain-assignment init: the binding update replays whole and the hop still folds
   let q;
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the paren-wrapped chain-assignment INIT is the form under test
   const { self: { totallyCustomKeyB: v2 } } = (q = globalThis);
   assert.same(typeof v2, 'undefined');
   assert.same(q, globalThis);
@@ -1533,20 +1501,17 @@ testUnlessDetectLowered('proxy-hop: SE-prefixed init folds the self hop and repl
   assert.deepEqual(order, ['se', 'after']);
   // assignment-form host: the cascade lifts the prefix once and the hop still folds
   let v4;
-  // eslint-disable-next-line prefer-const -- the init-less `let` + destructuring WRITE is the form under test
   ({ self: { totallyCustomKeyD: v4 } } = (eff(), globalThis));
   assert.same(typeof v4, 'undefined');
   assert.same(calls, 2);
   // assignment-form + chain-assignment: the rescued assignment replays whole
   let q5, v5;
-  // eslint-disable-next-line prefer-const, @stylistic/no-extra-parens -- the destructuring WRITE with a paren-wrapped chain-assignment INIT is the form under test
   ({ self: { totallyCustomKeyE: v5 } } = (q5 = globalThis));
   assert.same(typeof v5, 'undefined');
   assert.same(q5, globalThis);
   // deferred host buried in a consumed init's prefix: the fold reaches it and the chain
   // setup survives on both the binding and the effect count
   let q6, v6;
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the buried assignment host + chain INIT are the forms under test
   const { keys: pickedKeys } = (({ self: { totallyCustomKeyF: v6 } } = (q6 = globalThis)), Object);
   assert.same(typeof pickedKeys, 'function');
   assert.same(typeof v6, 'undefined');
@@ -1560,7 +1525,7 @@ testUnlessDetectLowered('proxy-hop: SE-prefixed init folds the self hop and repl
   // for-init-buried host: the fold reaches the sink's re-embedded slot - the self hop
   // answers off-engine and the chain setup lands on the binding
   let q8, v8, out8;
-  // eslint-disable-next-line @stylistic/no-extra-parens, no-unreachable-loop -- buried assignment host + chain INIT + single-step loop
+  // eslint-disable-next-line no-unreachable-loop -- buried assignment host + chain INIT + single-step loop
   for (const { keys: fk } = (({ self: { totallyCustomKeyH: v8 } } = (q8 = globalThis)), Object); !out8;) {
     out8 = fk;
     break;
@@ -1586,7 +1551,6 @@ testUnlessDetectLowered('proxy-hop: SE-prefixed init folds the self hop and repl
   // sibling read first and the prefix effect exactly once
   let it10, cWS10;
   const preSym = calls;
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the buried assignment host is the form under test
   const { keys: symKeys } = (({ WeakSet: { [Symbol.iterator]: it10, totallyCustomKeyJ: cWS10 } } = (eff(), globalThis)), Object);
   assert.same(typeof symKeys, 'function');
   assert.same(typeof it10, 'undefined');
@@ -1596,13 +1560,11 @@ testUnlessDetectLowered('proxy-hop: SE-prefixed init folds the self hop and repl
   // assign, and a chain-assignment target keeps its write
   let it11;
   const preFull = calls;
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the buried assignment host is the form under test
   const { values: symVals } = (({ Map: { [Symbol.iterator]: it11 } } = (eff(), globalThis)), Object);
   assert.same(typeof symVals, 'function');
   assert.same(typeof it11, 'undefined');
   assert.same(calls, preFull + 1);
   let q12, it12;
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the buried assignment host + chain INIT are the forms under test
   const { entries: symEnts } = (({ Set: { [Symbol.iterator]: it12 } } = (q12 = globalThis)), Object);
   assert.same(typeof symEnts, 'function');
   assert.same(typeof it12, 'undefined');
@@ -1610,11 +1572,9 @@ testUnlessDetectLowered('proxy-hop: SE-prefixed init folds the self hop and repl
   // a DEFAULTED symbol leaf keeps the key-swap: the constructor has no own iterator method,
   // so the user default FIRES (an extraction dropping the default would leave undefined)
   let it13, bnd13;
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the buried assignment host is the form under test
   const { assign: symAsg } = (({ WeakMap: { [Symbol.iterator]: it13 = 'fallback' } } = globalThis), Object);
   assert.same(typeof symAsg, 'function');
   assert.same(it13, 'fallback');
-  // eslint-disable-next-line prefer-const -- the init-less `let` + destructuring WRITE is the form under test
   ({ Promise: { [Symbol.iterator]: { bind: bnd13 } = { bind: 'patternFallback' } } } = globalThis);
   assert.same(bnd13, 'patternFallback');
   // a scope-shadowed `Symbol` keeps the user's own key: 'constructor' IS defined on the
@@ -1628,18 +1588,16 @@ testUnlessDetectLowered('proxy-hop: SE-prefixed init folds the self hop and repl
   // exactly once through the kept key, values and defaults on raw-read semantics
   let se15, se16;
   const preKey = calls;
-  // eslint-disable-next-line prefer-const -- the init-less `let` + destructuring WRITE is the form under test
   ({ WeakSet: { [(eff(), Symbol.iterator)]: se15 } } = globalThis);
   assert.same(calls, preKey + 1);
   assert.same(typeof se15, 'undefined');
-  // eslint-disable-next-line prefer-const -- the init-less `let` + destructuring WRITE is the form under test
   ({ Map: { [(eff(), Symbol.iterator)]: se16 = 'keyFallback' } } = globalThis);
   assert.same(calls, preKey + 2);
   assert.same(se16, 'keyFallback');
   // a consumed static beside a verbatim computed sibling binds the PURE implementation,
   // not the (possibly buggy) native one
   let av17, fv17, o17;
-  // eslint-disable-next-line @stylistic/no-extra-parens, no-unreachable-loop -- buried assignment host + single-step loop
+  // eslint-disable-next-line no-unreachable-loop -- buried assignment host + single-step loop
   for (const { getOwnPropertyDescriptor: g17 } = (({ Array: { [Symbol.asyncIterator]: av17, from: fv17 } } = globalThis), Object); !o17;) {
     o17 = g17;
     break;
@@ -1653,7 +1611,6 @@ testUnlessDetectLowered('proxy-hop: SE-prefixed init folds the self hop and repl
   assert.same(fv17([7]).length, 1);
   // a ctor-alias host buried in a consumed init folds to the pure ctor binding
   let m18;
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the buried assignment host is the form under test
   const { getOwnPropertyNames: gop18 } = (({ Map: m18 } = globalThis), Object);
   assert.same(typeof gop18, 'function');
   const M18 = m18;
@@ -1662,7 +1619,7 @@ testUnlessDetectLowered('proxy-hop: SE-prefixed init folds the self hop and repl
   let fv19, rv19, ov19;
   let failure;
   try {
-    // eslint-disable-next-line @stylistic/no-extra-parens, no-unreachable-loop -- buried assignment host + single-step loop
+    // eslint-disable-next-line no-unreachable-loop -- buried assignment host + single-step loop
     for (const { defineProperty: dp19 } = (({ Promise: { allSettled: fv19, ...rv19 } } = globalThis), Object); !ov19;) {
       ov19 = dp19;
       break;
@@ -1677,18 +1634,16 @@ testUnlessDetectLowered('proxy-hop: SE-prefixed init folds the self hop and repl
 
 QUnit.test('lagged alias binding: sibling redeclarations and for-of head write', assert => {
   // a redecl-with-init after the ctor-alias write: the member binds the redecl value's variant
-  // eslint-disable-next-line no-var -- the var redeclaration is the form under test
   var M;
   // eslint-disable-next-line no-useless-assignment -- the overwritten alias write is the form under test
   ({ Map: M } = globalThis);
-  // eslint-disable-next-line no-var, no-redeclare -- the var redeclaration is the form under test
+  // eslint-disable-next-line no-redeclare -- the var redeclaration is the form under test
   var M = [1, 2];
   assert.same(M.at(0), 1);
   // a bare redecl writes no value and keeps the alias narrow
-  // eslint-disable-next-line no-var -- the var redeclaration is the form under test
   var B;
   ({ Map: B } = globalThis);
-  // eslint-disable-next-line no-var, no-redeclare -- the var redeclaration is the form under test
+  // eslint-disable-next-line no-redeclare -- the var redeclaration is the form under test
   var B;
   assert.same(B.groupBy([1], it => it).get(1)[0], 1);
   // a for-of head write past the alias: the member reads the loop's last value
@@ -1723,9 +1678,6 @@ testUnlessDetectLowered('global-proxy: parens seal the chain and the call throws
   // in browsers, and the host decides which half is observable: absent, the sealed value is
   // undefined and the call throws where the unsealed spelling short-circuits it away; present,
   // nothing short-circuits and every spelling runs
-  /* eslint-disable no-unsafe-optional-chaining, sonarjs/no-redundant-parentheses,
-     @stylistic/no-extra-parens -- the parens around the chain ARE the form under test: they seal
-     it, so what the call does on the short-circuited value is the asserted behavior */
   const WINDOW_PRESENT = typeof window != 'undefined';
   if (WINDOW_PRESENT) {
     assert.deepEqual((globalThis.window?.Array.of)(5), [5], 'sealed static call runs on a present host');
@@ -1744,8 +1696,6 @@ testUnlessDetectLowered('global-proxy: parens seal the chain and the call throws
   }
   // a defined root runs the sealed call for real
   assert.deepEqual((globalThis.globalThis?.Array.of)(5), [5], 'sealed call on a present root runs');
-  /* eslint-enable no-unsafe-optional-chaining, sonarjs/no-redundant-parentheses,
-     @stylistic/no-extra-parens -- end of the sealed-chain forms */
 });
 
 testUnlessDetectLowered('global-proxy: a wrapper between the rewrites still composes', assert => {
@@ -1754,8 +1704,6 @@ testUnlessDetectLowered('global-proxy: a wrapper between the rewrites still comp
   function getArr() {
     return [[1]];
   }
-  /* eslint-disable @stylistic/no-extra-parens, no-unsafe-optional-chaining -- the wrapper between
-     the two rewrites IS the form under test, and so is the call it terminates */
   assert.same((getArr().flat?.()?.flatMap)(x => x)?.at(0), 1, 'wrapped callee at statement start');
   assert.same((globalThis).Array.of(3, 4).at(-1), 4, 'wrapped plain root');
   assert.same(
@@ -1764,7 +1712,6 @@ testUnlessDetectLowered('global-proxy: a wrapper between the rewrites still comp
     'wrapped chain root follows its host',
   );
   assert.same((globalThis.globalThis)?.Array.of(2).at(0), 2, 'wrapped chain root on a present hop');
-  /* eslint-enable @stylistic/no-extra-parens, no-unsafe-optional-chaining -- end of the wrapped forms */
 });
 
 // a legacy self-guard (`var P = P || fallback`) declares a name the file also binds as a destructure
@@ -1775,7 +1722,6 @@ QUnit.test('global-proxy: a self-guarded redeclaration beside a destructure alia
   const { Promise: Outer } = globalThis;
   assert.same(typeof Outer.allSettled, 'function', 'the outer alias resolves to the polyfilled global');
   function guarded(fallback) {
-    // eslint-disable-next-line no-shadow, no-var -- the self-guard IS the form under test
     var Outer = Outer || fallback;
     return Outer;
   }
@@ -1789,8 +1735,6 @@ QUnit.test('global-proxy: a self-guarded redeclaration beside a destructure alia
 // own throw - it must survive the fold, in every consumer position, and it must not come back as a
 // `?.` the source never wrote. the host decides which half is observable, as everywhere here
 testUnlessDetectLowered('global-proxy: a seal under an absorbed proxy hop keeps its read', assert => {
-  /* eslint-disable @stylistic/no-extra-parens, no-unsafe-optional-chaining -- the parens ARE
-     the form under test: they seal the chain so the hop above them reads a possibly-absent value */
   const WINDOW_PRESENT = typeof window != 'undefined';
   function paramDefault({ at } = ((globalThis.window?.self).self.missingBox) ?? { at: 'fallback' }) {
     return at;
@@ -1824,7 +1768,6 @@ testUnlessDetectLowered('global-proxy: a seal under an absorbed proxy hop keeps 
     'a `?.` outside the seal still leaves a plain read above it',
   );
   assert.same(held, globalThis.window, 'the write below the seal still ran');
-  /* eslint-enable @stylistic/no-extra-parens, no-unsafe-optional-chaining -- end of the sealed forms */
 });
 
 // the same seal under a claim the RECEIVER channel erases: `(nav).Map` collapses to the ponyfill
@@ -1832,7 +1775,6 @@ testUnlessDetectLowered('global-proxy: a seal under an absorbed proxy hop keeps 
 // sealed value has to be re-emitted as a throw probe, exactly as the claim channel already does for
 // the shapes that keep the receiver
 testUnlessDetectLowered('global-proxy: a sealed nav under an instance dispatch keeps its probe', assert => {
-  /* eslint-disable no-unsafe-optional-chaining -- the seal is the form under test */
   const WINDOW_PRESENT = typeof window != 'undefined';
   if (WINDOW_PRESENT) {
     assert.same(typeof (globalThis.window?.self).Map.name, 'string', 'a present host reads the ctor name');
@@ -1897,7 +1839,6 @@ testUnlessDetectLowered('global-proxy: a sealed nav under an instance dispatch k
   let seqCompleted = false;
   let seqError;
   try {
-    /* eslint-disable-next-line sonarjs/no-redundant-parentheses -- the seal over the sequence IS the form */
     ((seq++, globalThis.window?.self)).Array.of(1);
     seqCompleted = true;
   } catch (error) {
@@ -1906,7 +1847,6 @@ testUnlessDetectLowered('global-proxy: a sealed nav under an instance dispatch k
   assert.same(seqCompleted, WINDOW_PRESENT, WINDOW_PRESENT ? 'the sealed read succeeds on-window' : 'the sealed read throws off-window');
   if (!WINDOW_PRESENT) assert.true(seqError instanceof TypeError, 'the sealed read throws TypeError off-window');
   assert.same(seq, 1, 'the sequence prefix runs exactly once, ahead of the sealed read');
-  /* eslint-enable no-unsafe-optional-chaining -- end of the probe forms */
 });
 
 // an ALL-proxy chain as a destructure SOURCE drops every hop to the root - but only when the chain
@@ -1914,7 +1854,6 @@ testUnlessDetectLowered('global-proxy: a sealed nav under an instance dispatch k
 // under a seal) is not: dropping the hops there answers a defined object where the source
 // destructures undefined and throws
 testUnlessDetectLowered('global-proxy: an all-proxy destructure source keeps its short-circuit', assert => {
-  /* eslint-disable no-unsafe-optional-chaining -- the seal is the form under test */
   const WINDOW_PRESENT = typeof window != 'undefined';
   // the pattern names NO polyfillable prop on purpose: a claimed one is owned by the synth-swap
   // channel, and only an unclaimed pattern (and an array pattern) reaches the hop-dropping collapse
@@ -1941,7 +1880,6 @@ testUnlessDetectLowered('global-proxy: an all-proxy destructure source keeps its
   // the accepted boundary stays: an ALL-PLAIN deep nav collapses whole, `self` being erasable anywhere
   const { Map: Plain } = globalThis.self.window;
   assert.same(typeof Plain, 'function', 'an all-plain deep nav still collapses to the root');
-  /* eslint-enable no-unsafe-optional-chaining -- end of the source forms */
 });
 
 // a receiver the emit RE-EMITS keeps its own proxy-global substitution. the marking that says
@@ -1969,11 +1907,9 @@ QUnit.test('global-proxy: a nested-sequence probe root substitutes in the guard 
   let outer = 0;
   let inner = 0;
   const arr = [4, 5];
-  /* eslint-disable @stylistic/no-extra-parens -- the NESTED sequence is the form under test */
   assert.same(typeof (outer++, (inner++, globalThis))?.Array.prototype.at, 'function', 'nested sequence under an optional receiver');
   assert.same((outer++, (inner++, globalThis))?.Array.prototype.at.call(arr, -1), 5, 'and its call form');
   assert.same((outer++, (inner++, (outer++, globalThis)))?.Array.prototype.at.call(arr, 0), 4, 'three levels deep');
-  /* eslint-enable @stylistic/no-extra-parens -- end of the nested-sequence forms */
   assert.same(inner, 3, 'the inner prefixes ran once each');
   assert.same(outer, 4, 'and so did the outer ones');
 });
@@ -2014,7 +1950,6 @@ QUnit.test('global-proxy: a ctor hop claims the same in every key spelling', ass
   const computed = globalThis.globalThis['Set'].prototype.add;
   // eslint-disable-next-line dot-notation, @stylistic/quotes -- as above, for the single-quasi TEMPLATE spelling
   const template = globalThis.globalThis[`Set`].prototype.add;
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the parenthesized sequence KEY is the subject: its effect must survive the swap
   const sequence = globalThis.globalThis[(keys++, 'Set')].prototype.add;
   const iife = globalThis.globalThis[(() => 'Set')()].prototype.add;
   assert.same(typeof dotted, 'function', 'the dotted spelling reaches the ponyfilled prototype');
@@ -2026,7 +1961,6 @@ QUnit.test('global-proxy: a ctor hop claims the same in every key spelling', ass
   assert.same(keys, 1, 'the effect buried in that key ran exactly once');
   // the same claim under a receiver-WRAPPING helper, the other owner of this route
   let names = 0;
-  // eslint-disable-next-line @stylistic/no-extra-parens -- as above: the KEY carries the effect
   const wrapped = globalThis.globalThis[(names++, 'Set')].prototype.add.name;
   assert.same(typeof wrapped, 'string', 'the wrapped read resolves through the same claim');
   assert.same(names, 1, 'and runs its key effect exactly once');
@@ -2040,7 +1974,6 @@ QUnit.test('global-proxy: a chain-assign root evaluates before the key it preced
   let target;
   // eslint-disable-next-line no-useless-assignment -- the initial value is what a key evaluated too EARLY would leave
   let seenAtKey = 'unset';
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the parenthesized sequence KEY is the subject
   const method = (target = globalThis).globalThis[(seenAtKey = target, 'Set')].prototype.add;
   assert.same(typeof method, 'function', 'the claim still reaches the ponyfilled prototype');
   assert.same(target, globalThis, 'the assignment stored the realm global');
@@ -2054,7 +1987,7 @@ QUnit.test('global-proxy: a chain-assign root evaluates before the key it preced
 // and owes one behaviour; a computed SE key is the deliberate exception - it keeps its residual channel
 testUnlessDetectLowered('global-proxy: a bare probed nav throws in every spelling of its slot', assert => {
   const WINDOW_PRESENT = typeof window != 'undefined';
-  /* eslint-disable @stylistic/no-extra-parens, no-unsafe-optional-chaining, no-useless-computed-key, @stylistic/quotes -- the SUBJECT is a sealed
+  /* eslint-disable no-useless-computed-key, @stylistic/quotes -- the SUBJECT is a sealed
      probe nav destructured by one slot in three spellings: the parens are the seal, the short-circuit is
      the throw under test, and the computed / template keys are the spellings that used to lose it */
   function dotted() {
@@ -2069,7 +2002,7 @@ testUnlessDetectLowered('global-proxy: a bare probed nav throws in every spellin
     const { [`structuredClone`]: sc } = (globalThis.window?.self);
     return typeof sc;
   }
-  /* eslint-enable @stylistic/no-extra-parens, no-unsafe-optional-chaining, no-useless-computed-key, @stylistic/quotes -- end of the three-spelling subject */
+  /* eslint-enable no-useless-computed-key, @stylistic/quotes -- end of the three-spelling subject */
   if (WINDOW_PRESENT) {
     assert.same(dotted(), 'function', 'a present host binds the polyfilled slot');
     assert.same(computed(), 'function', 'and the computed spelling of the same slot binds it too');
@@ -2087,14 +2020,13 @@ testUnlessDetectLowered('global-proxy: a bare probed nav throws in every spellin
 testUnlessDetectLowered('global-proxy: a chain-assign root evaluates before every key above it', assert => {
   function staticRead() {
     let t;
-    /* eslint-disable-next-line @stylistic/no-extra-parens, es/no-nonstandard-set-properties -- the parenthesized sequence
+    /* eslint-disable-next-line es/no-nonstandard-set-properties -- the parenthesized sequence
        KEY is the subject; the absent static `Set.size` is the read that keeps this route on the fallback swap */
     const v = (t = globalThis)[(order.push(t === undefined ? 'key-first' : 'assign-first'), 'Set')].size;
     return [typeof v, order.pop()];
   }
   function claimHopKey() {
     let m;
-    // eslint-disable-next-line @stylistic/no-extra-parens -- as above: the key sits on the CLAIM hop
     const v = (m = globalThis).globalThis[(order.push(m === undefined ? 'key-first' : 'assign-first'), 'Set')].name;
     return [typeof v, order.pop()];
   }
@@ -2137,8 +2069,6 @@ testUnlessDetectLowered('global-proxy: a kept chain-assign value collapses under
 // exactly the realms the polyfill exists for, so the claim answered `void 0` or threw one hop later
 testUnlessDetectLowered('global-proxy: a sealed guard root collapses onto its ponyfill', assert => {
   const order = [];
-  /* eslint-disable @stylistic/no-extra-parens -- the parens ARE the seal under test: they terminate
-     the chain, so the read above them is plain */
   function plainRead() {
     return ((globalThis.window).self)?.window.Promise.resolve(1);
   }
@@ -2151,7 +2081,6 @@ testUnlessDetectLowered('global-proxy: a sealed guard root collapses onto its po
   function claimSideEffect() {
     return ((globalThis.window).self)?.window.Promise.resolve(order.push('claim'));
   }
-  /* eslint-enable @stylistic/no-extra-parens -- the seal ends here; the assertions below are plain */
   // OFF-WINDOW IS THE POINT: the ponyfill exists so this code runs on a host WITHOUT `window`, so a
   // seal over a PLAIN navigation collapses with it and the claim runs on either host. an emit that
   // kept the source read - in the guard test or anywhere else - threw INSIDE the polyfilled output.
@@ -2169,15 +2098,12 @@ testUnlessDetectLowered('global-proxy: a sealed guard root collapses onto its po
 // while without a probe under the seal it kept a native `self` read where the ponyfill is the point
 testUnlessDetectLowered('global-proxy: an optional claim spells its own guard test', assert => {
   const WINDOW_PRESENT = typeof window != 'undefined';
-  /* eslint-disable @stylistic/no-extra-parens -- the parens ARE the seal under test: they end the
-     chain, so the read under them is observable */
   function probeUnderSeal() {
     return (globalThis.window.self)?.Promise?.resolve(1);
   }
   function erasableUnderSeal() {
     return (globalThis.self).window?.Array.of(5);
   }
-  /* eslint-enable @stylistic/no-extra-parens -- seal ends here */
   // the erasable hop is a DEEP one - a realm self-reference the collapse assumes present - so the
   // seal over it changes nothing and the claim answers on either host
   assert.deepEqual(erasableUnderSeal(), [5], 'the erasable hop collapses and the claim answers');
@@ -2196,11 +2122,9 @@ testUnlessDetectLowered('global-proxy: an optional claim spells its own guard te
 // left a dangling `?.` behind, which is not a program at all. so this row locks the BUILD as much as
 // the values, and it locks them on the host the ponyfill exists for
 testUnlessDetectLowered('global-proxy: a sealed nav feeding an instance dispatch still builds', assert => {
-  /* eslint-disable @stylistic/no-extra-parens -- the parens ARE the seal under test */
   assert.same((globalThis.window).self?.Array.prototype.at.call([7], 0), 7, 'a sealed nav under a prototype dispatch');
   assert.same(((globalThis.window).self).Array.prototype.at.call([8], 0), 8, 'and with the seal one layer out');
   assert.same(typeof (globalThis.window).self?.Array.prototype.at, 'function', 'the bare method read answers too');
-  /* eslint-enable @stylistic/no-extra-parens -- seal ends here */
 });
 
 // an INVOKED claim is not a delete target at all (the operand is a call), so it keeps its polyfill and
@@ -2214,13 +2138,10 @@ testUnlessDetectLowered('global-proxy: a sealed nav feeding an instance dispatch
 testUnlessDetectLowered('global-proxy: an invoked claim under a delete keeps its polyfill', assert => {
   let n = 0;
   let calls = 0;
-  /* eslint-disable @stylistic/no-extra-parens, sonarjs/no-redundant-parentheses -- the `?.` under
-     the delete IS the form under test, and so are the parens that carry it */
   const invoked = delete ((globalThis.window).self?.Array?.of(++calls));
   assert.true(invoked, 'an invoked claim under the delete answers true');
   const invokedSeq = delete (((n++, globalThis.window)).self?.Array?.of(++calls));
   assert.true(invokedSeq, 'and so does its sequence-rooted twin');
-  /* eslint-enable @stylistic/no-extra-parens, sonarjs/no-redundant-parentheses -- end of the forms */
   assert.same(n, 1, 'the sequence prefix ran exactly once');
   assert.same(calls, 2, 'both calls evaluated their arguments once');
 });
@@ -2247,11 +2168,9 @@ testUnlessDetectLowered('global-proxy: an instance memo over a probe nav holds t
 // through the ponyfill in a stripped realm
 testUnlessDetectLowered('global-proxy: two optionals over a sealed short-circuit still polyfill', assert => {
   const WINDOW_PRESENT = typeof window != 'undefined';
-  /* eslint-disable @stylistic/no-extra-parens -- the seal over the live `?.` IS the form under test */
   const made = ((globalThis.window?.self)?.Array?.of(5));
   const method = ((globalThis.window?.self)?.Promise?.resolve);
   const bare = globalThis.window?.self?.Array?.of(5);
-  /* eslint-enable @stylistic/no-extra-parens -- end of the sealed forms */
   assert.deepEqual(made, WINDOW_PRESENT ? [5] : undefined, 'the static answers its host');
   assert.same(typeof method, WINDOW_PRESENT ? 'function' : 'undefined', 'and so does the method read');
   // the sealed spelling and the bare one answer the SAME thing - the seal decides where a `?.`
@@ -2364,7 +2283,6 @@ testUnlessDetectLowered('global-proxy: a fully resolving nav collapses inside th
 // a CONDITIONALLY-assigned optional callee short-circuits through its own `?.()` - the yield
 // is a source of undefined nothing above re-tests. host-independent: the flag is never set
 QUnit.test('global-proxy: an optional call on a conditionally-assigned callee keeps its guard', assert => {
-  /* eslint-disable no-unsafe-optional-chaining -- the short-circuited yield IS the form under test */
   let unsetFn;
   if (globalThis.thisFlagIsNeverSet) unsetFn = () => globalThis;
   assert.same(unsetFn?.()?.Array.of(1), undefined, 'the static call short-circuits');
@@ -2380,7 +2298,6 @@ QUnit.test('global-proxy: an optional call on a conditionally-assigned callee ke
     return globalThis;
   }
   assert.deepEqual(definedFn?.()?.Array.of(4), [4], 'control: a proven callee keeps the collapse');
-  /* eslint-enable no-unsafe-optional-chaining -- end of the short-circuited forms */
 });
 
 // an ALIAS holding an absent-able value: the PLAIN member read is the source's own throw and
@@ -2420,12 +2337,10 @@ QUnit.test('global-proxy: wrapped twins of the alias probe read', assert => {
 
   let effects = 0;
   if (typeof window == 'undefined') {
-    // eslint-disable-next-line @stylistic/no-extra-parens -- the seal IS the form under test
     assert.throws(() => (held).of(1), TypeError, 'the paren-sealed read throws');
     assert.throws(() => (effects++, held).of(2), TypeError, 'the sequence-wrapped read throws');
     assert.same(effects, 1, 'the sequence prefix ran before the throw, as native does');
   } else {
-    // eslint-disable-next-line @stylistic/no-extra-parens -- the seal IS the form under test
     assert.deepEqual((held).of(1), [1], 'the paren-sealed read runs');
     assert.deepEqual((effects++, held).of(2), [2], 'the sequence-wrapped read runs');
     assert.same(effects, 1, 'the sequence prefix ran exactly once');
@@ -2499,7 +2414,6 @@ QUnit.test('global-proxy: a stored probe keeps the destructure read', assert => 
   const hasWindow = globalThis.window !== undefined;
   let held;
   function read() {
-    // eslint-disable-next-line no-unsafe-optional-chaining -- destructuring the short-circuit IS the case under test
     const { trunc } = (held = globalThis.window?.self)?.window.Math;
     return trunc;
   }
@@ -2512,7 +2426,6 @@ QUnit.test('global-proxy: a stored probe keeps the destructure read', assert => 
 // the collapse's upward climb on it left the run half-folded - the surviving `window` read then threw
 // on a host that has none, where the unsealed twin answers the folded value
 QUnit.test('global-proxy: a sealed nav folds the hop above it', assert => {
-  /* eslint-disable @stylistic/no-extra-parens -- the seal IS the form under test */
   assert.same((globalThis.window.self)?.window.noSuchStatic, undefined, 'the sealed run answers the fold');
   assert.same(globalThis.window.self?.window.noSuchStatic, undefined, 'and its unsealed twin answers the same');
   assert.same(
@@ -2520,7 +2433,6 @@ QUnit.test('global-proxy: a sealed nav folds the hop above it', assert => {
     Number.MAX_SAFE_INTEGER,
     'a backed claim above the seal still lands',
   );
-  /* eslint-enable @stylistic/no-extra-parens -- end of the sealed forms */
 });
 
 // a realm hop reading a KEPT STORE folds onto the guarded value the store hands on, whichever
@@ -2674,7 +2586,6 @@ QUnit.test('global-proxy: a destructured probe alias keeps its own guard', asser
 QUnit.test('global-proxy: a dropped key effect over a probe alias runs only past the guard', assert => {
   const { window: W } = globalThis;
   let keyRuns = 0;
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the parenthesized sequence KEY is the subject: its SE must ride the guard
   const value = W?.[(keyRuns++, 'Array')].of(1);
   if (globalThis.window === undefined) {
     assert.same(keyRuns, 0, 'the nullish path never evaluates the key');
@@ -2765,7 +2676,6 @@ QUnit.test('global-proxy: an erased store guard folds its effects exactly once',
 // read answers `undefined` on every host
 QUnit.test('global-proxy: a proven call root under a live optional folds onto the ponyfill', assert => {
   const expected = typeof E2E_DETECT_LOWERED === 'undefined' || globalThis.window !== undefined ? 1 : undefined;
-  // eslint-disable-next-line unicorn/consistent-function-style -- the proven arrow callee IS the case under test
   const dh = () => globalThis;
   assert.same(
     (0, dh())?.self?.window.Array.of(1).at(0),
@@ -2774,7 +2684,6 @@ QUnit.test('global-proxy: a proven call root under a live optional folds onto th
   );
   assert.same(dh()?.self?.window.Array.of(1).at(0), expected, 'the bare proven base folds the same way');
   let effects = 0;
-  // eslint-disable-next-line unicorn/consistent-function-style -- the proven arrow callee IS the case under test
   const eff = () => {
     effects++;
     return globalThis;
@@ -2788,7 +2697,6 @@ QUnit.test('global-proxy: a proven call root under a live optional folds onto th
   assert.same(effects, 3, '... with the prefix running once');
   // TWO buried effects: a nested prefix level, and an effectful argument under a prefix -
   // the fold replays BOTH, in source order; a per-level walk lost exactly the second one
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the nested sequence LEVEL is the case
   assert.same((effects++, (effects++, dh()))?.self?.window.Array.of(1).at(0), expected, 'a nested sequence prefix folds');
   assert.same(effects, 5, '... with both levels running once');
   assert.same(
@@ -2808,7 +2716,6 @@ QUnit.test('global-proxy: a proven call root under a live optional folds onto th
     deep = 'native-throw';
   }
   assert.same(deep === 'undefined' || deep === 'native-throw', true, 'the claimless deep receiver folds away or keeps the native throw');
-  // eslint-disable-next-line unicorn/consistent-function-style -- the probe-yielding arrow callee IS the case
   const dw = () => globalThis.window;
   const hasWindow = globalThis.window !== undefined;
   assert.same(dw()?.self?.window.Array.of(1)?.at(0), hasWindow ? 1 : undefined, 'a probe-yielding call keeps its own guard');
@@ -2848,14 +2755,12 @@ testUnlessDetectLowered('global-proxy: a defined-yield call root collapses like 
   assert.same((seq++, (() => globalThis)()).window.self.callRootSlot, 'crs');
   assert.same(seq, 1);
   let eff = 0;
-  // eslint-disable-next-line unicorn/consistent-function-style -- the proven arrow callee IS the case
   const dhEff = () => {
     eff++;
     return globalThis;
   };
   assert.same(dhEff().window.self.callRootSlot, 'crs');
   assert.same(eff, 1);
-  // eslint-disable-next-line unicorn/consistent-function-style -- the probe-yielding arrow callee IS the case
   const dhProbe = () => globalThis.window;
   assert.same(dhProbe().self.callRootSlot, 'crs');
   delete globalThis.callRootSlot;
@@ -2865,7 +2770,6 @@ testUnlessDetectLowered('global-proxy: a defined-yield call root collapses like 
 // it - the value, the short-circuit and the buried effects all match native in every realm
 testUnlessDetectLowered('global-proxy: a probe-yield call root guards on the call itself', assert => {
   const hasWindow = globalThis.window !== undefined;
-  // eslint-disable-next-line unicorn/consistent-function-style -- the probe-yielding arrow callee IS the case
   const dhw = () => globalThis.window;
   assert.same(dhw()?.self?.window.Array.of(1).at(0), hasWindow ? 1 : undefined);
   globalThis.memoSlot = { arr: [7] };
@@ -2873,7 +2777,6 @@ testUnlessDetectLowered('global-proxy: a probe-yield call root guards on the cal
   delete globalThis.memoSlot;
   let counted = 0;
   assert.same(
-    // eslint-disable-next-line @stylistic/no-extra-parens -- the nested sequence LEVEL is the case
     (counted++, (counted++, dhw()))?.self?.window.Array.of(2).at(0),
     hasWindow ? 2 : undefined,
   );
@@ -2886,7 +2789,6 @@ testUnlessDetectLowered('global-proxy: a sealed fallback receiver keeps the sour
   const hasWindow = globalThis.window !== undefined;
   let out;
   try {
-    // eslint-disable-next-line no-unsafe-optional-chaining -- the SEALED short-circuit read IS the case
     out = String((globalThis.window?.Promise).noSuchStatic);
   } catch {
     out = 'threw';
@@ -2909,7 +2811,6 @@ QUnit.test('global-proxy: reads through a probe-holding alias keep the source th
   assert.same(claimed, hasWindow ? '5' : 'threw');
   let sealedClaimed;
   try {
-    // eslint-disable-next-line @stylistic/no-extra-parens -- the SEAL spelling IS the case
     sealedClaimed = (held.Array).of(6).join('');
   } catch {
     sealedClaimed = 'threw';
@@ -2923,7 +2824,6 @@ testUnlessDetectLowered('global-proxy: an SE-keyed run through a probe-holding a
   const held = globalThis.window?.self;
   let out;
   try {
-    // eslint-disable-next-line no-sequences -- the SE computed key IS the case under test
     out = held[k++, 'Object'].freeze({ a: 1 }).a;
   } catch {
     out = 'threw';
@@ -3228,7 +3128,6 @@ testUnlessDetectLowered('global-proxy: an alias holding a rendered guard keeps i
   assert.deepEqual(A?.self.Array.of(1), hasWindow ? [1] : undefined, 'the static short-circuits with the alias');
   assert.same(typeof A?.self.Array, hasWindow ? 'function' : 'undefined', 'and so does a value read');
   function sealedRead() {
-    // eslint-disable-next-line no-unsafe-optional-chaining -- the seal's throw is the point
     return (A?.self).customAliasSlot;
   }
   if (hasWindow) assert.same(sealedRead(), undefined, 'a sealed read off the alias reads the realm');
@@ -3296,11 +3195,9 @@ testUnlessDetectLowered('global-proxy: a delete over a sealed navigation keeps t
   }
   globalThis.customSealedDeleteSlot = 1;
   function overStore() {
-    // eslint-disable-next-line no-unsafe-optional-chaining -- the seal's throw is the point
     return delete ((w = globalThis.window)?.self?.window).customSealedDeleteSlot;
   }
   function overCall() {
-    // eslint-disable-next-line no-unsafe-optional-chaining -- the seal's throw is the point
     return delete (dh()?.self?.window).customSealedDeleteSlot;
   }
   if (hasWindow) {
@@ -3377,7 +3274,6 @@ testUnlessDetectLowered('global-proxy: a carrier hides no live optional from the
   const probe = globalThis.self.window;
   let w, v;
   let seq = 0;
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the seal is the form under test
   assert.deepEqual((probe?.Array)?.of(1), hasWindow ? [1] : undefined, 'behind a seal');
   assert.deepEqual((w = probe?.Array)?.of(2), hasWindow ? [2] : undefined, 'behind a store');
   assert.same(typeof w, hasWindow ? 'function' : 'undefined', 'and the store kept what it handed on');
@@ -3470,7 +3366,6 @@ testUnlessDetectLowered('global-proxy: a sequence-rooted computed hop keeps its 
   const WINDOW_PRESENT = typeof window != 'undefined';
   let seq = 0;
   const log = [];
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the parenthesized sequence KEY is the subject
   const read = (seq++, globalThis)?.window?.[(log.push('k'), 'self')]?.Array.name;
   assert.same(seq, 1, 'the root prefix ran exactly once');
   assert.same(read, WINDOW_PRESENT ? 'Array' : undefined, 'and the probe test answers the source short-circuit');
@@ -3498,7 +3393,6 @@ testUnlessDetectLowered('global-proxy: an opaque root with an SE hop key keeps i
     return globalThis.window;
   }
   function read() {
-    // eslint-disable-next-line @stylistic/no-extra-parens -- the parenthesized sequence KEY is the subject
     return probeHost().window[(keys++, 'window')]?.window.Array.prototype.flat;
   }
   if (WINDOW_PRESENT) {
@@ -3577,23 +3471,19 @@ QUnit.test('global-proxy: a carrier holding the probe keeps the delete-deciding 
   let ticks = 0;
   let keys = 0;
   let held;
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the parenthesized sequence KEY is the subject: it runs only past the guard
   const deleted = delete (ticks++, globalThis.window?.self)?.Promise[(keys++, 'customCarrierKey')];
   assert.true(deleted, 'the operator answers true on both realms, so it is not the observable');
   assert.same(ticks, 1, 'the sequence prefix ran exactly once, ahead of the guard');
   assert.same(keys, hasWindow ? 1 : 0, 'off-env the guard short-circuits before the deleted key runs');
   // ... and a prefix of TWO effects, which no count may decide
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the parenthesized sequence KEY is the subject: it runs only past the guard
   delete (ticks++, ticks++, globalThis.window?.self)?.Promise[(keys++, 'customCarrierKey')];
   assert.same(ticks, 3, 'both prefix effects ran exactly once');
   assert.same(keys, hasWindow ? 2 : 0, 'the two-effect carrier keeps the same guard');
   // ... and a STORE carrier, which holds the short-circuit's own undefined
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the parenthesized sequence KEY is the subject: it runs only past the guard
   delete (held = globalThis.window?.self)?.Promise[(keys++, 'customCarrierKey')];
   assert.same(held === undefined, !hasWindow, 'the store holds the probe verdict, not the ponyfill');
   assert.same(keys, hasWindow ? 3 : 0, 'and the stored carrier short-circuits before the key as well');
   // ... and the READ twin of the two-effect carrier rides the same guard
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the parenthesized sequence KEY is the subject: it runs only past the guard
   const read = (ticks++, ticks++, globalThis.window?.self)?.Promise[(keys++, 'customCarrierKey')];
   assert.same(ticks, 5, 'the read ran both prefix effects once');
   assert.same(keys, hasWindow ? 4 : 0, 'and reads the key only past the guard');
@@ -3607,12 +3497,10 @@ QUnit.test('global-proxy: a lowered guard test keeps the run its dispatch memoiz
   const hasWindow = globalThis.window !== undefined;
   let keys = 0;
   globalThis.customMemoBox = { list: [[1]] };
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the parenthesized carrier and KEY are the subject: both run only where the source runs them
   const deleted = delete (globalThis.window?.self)?.customMemoBox.list.at[(keys++, 'customMemoKey')];
   assert.true(deleted, 'the operator answers true on both realms, so it is not the observable');
   assert.same(keys, hasWindow ? 1 : 0, 'off-env the guard short-circuits before the dispatch and its key');
   // ... and the prototype-rooted spelling, whose memo the same scaffold holds
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the parenthesized carrier and KEY are the subject: both run only where the source runs them
   const protoDeleted = delete (globalThis.window?.self)?.Array?.prototype.flat[(keys++, 'customMemoKey')];
   assert.true(protoDeleted);
   assert.same(keys, hasWindow ? 2 : 0, 'the prototype spelling rides the same guard');
@@ -3737,12 +3625,12 @@ testUnlessDetectLowered('global-proxy: a run rooted in a bare backed name lands 
 // mutated-slot channel and the rows would go vacuous.
 testUnlessDetectLowered('global-proxy: a delete fold with no spellable root rides the backed span', assert => {
   withRealmSlot('e2eLandingDeleteHost', { box: { slot: 1 } }, () => {
-    // eslint-disable-next-line @stylistic/no-extra-parens, unicorn/prefer-global-this -- the unspellable `window` root is the form under test
+    // eslint-disable-next-line unicorn/prefer-global-this -- the unspellable `window` root is the form under test
     delete (window.self).e2eLandingDeleteHost.box.slot;
     assert.same(globalThis.e2eLandingDeleteHost.box.slot, undefined, 'the delete lands on the ponyfill');
   });
   withRealmSlot('e2eLandingDeleteHost', { box: { slot: 1 } }, () => {
-    // eslint-disable-next-line @stylistic/no-extra-parens, unicorn/prefer-global-this -- the unspellable `window` root is the form under test
+    // eslint-disable-next-line unicorn/prefer-global-this -- the unspellable `window` root is the form under test
     delete (window.self)?.e2eLandingDeleteHost.box.slot;
     assert.same(globalThis.e2eLandingDeleteHost.box.slot, undefined, 'and so does its guarded twin');
   });
@@ -3753,7 +3641,7 @@ testUnlessDetectLowered('global-proxy: a delete fold with no spellable root ride
   withRealmSlot('e2eLandingDeleteHost', { box: { slot: 1 } }, () => {
     let threw = false;
     try {
-      // eslint-disable-next-line @stylistic/no-extra-parens, unicorn/prefer-global-this -- the run with no backed hop under it is the form under test
+      // eslint-disable-next-line unicorn/prefer-global-this -- the run with no backed hop under it is the form under test
       delete (window.window)?.e2eLandingDeleteHost.box.slot;
     } catch { threw = true; }
     assert.same(threw, !hasWindow, 'a run with nothing backed under it stays raw whole');
@@ -3962,7 +3850,7 @@ QUnit.test('branch selection: a plain read above an optional arm retains the thr
   }
 });
 
-/* eslint-disable no-var, block-scoped-var, no-useless-assignment, prefer-const -- guarded and replaced aliases are the source shapes under test */
+/* eslint-disable no-useless-assignment -- guarded and replaced aliases are the source shapes under test */
 
 QUnit.test('opposite realm initializer preserves the throw before call arguments', assert => {
   let calls = 0;
@@ -4160,7 +4048,6 @@ QUnit.test('an optional hop past a conditional realm keeps the short-circuit', a
   // a SEAL makes the source read the short-circuited value: the native throw is kept
   function readSealed(enabled) {
     if (enabled) { var realm = globalThis; }
-    // eslint-disable-next-line no-unsafe-optional-chaining -- the throw IS what this asserts
     return (realm?.Map).groupBy;
   }
   assert.same(readSymbol(false), undefined);
@@ -4246,10 +4133,9 @@ QUnit.test('nested guarded assignment returns the original source after its defa
   assert.same(overridden[1], custom);
   assert.throws(() => read(false), TypeError);
 });
-/* eslint-enable no-var, block-scoped-var, no-useless-assignment, prefer-const -- end of the source forms above */
+/* eslint-enable no-useless-assignment -- end of the source forms above */
 
 export function readRepeatedWindowProbe() {
-  // eslint-disable-next-line unicorn/consistent-function-style -- preserve the arrow call root under test
   const realm = () => globalThis;
   return realm()?.window?.self?.window?.chrome;
 }
@@ -4306,7 +4192,6 @@ export function readAliasedRepeatedWindowProbe() {
 // A different method in the claim tail makes a missing argument rewrite fail independently.
 /* eslint-disable sonarjs/no-extra-arguments -- the kept unused argument is the source form under test */
 QUnit.test('realm-call guards keep nested argument polyfills', assert => {
-  // eslint-disable-next-line unicorn/consistent-function-style -- the proven arrow callee is the source form under test
   const realm = () => globalThis;
   const values = [1, 2, 3];
   let effects = 0;
@@ -4318,7 +4203,6 @@ QUnit.test('realm-call guards keep nested argument polyfills', assert => {
 // The post-only pass sees native lowered reads; the other lanes own plain proxy navigation.
 
 testUnlessDetectLowered('realm-call guards fold plain middle hops on every host', assert => {
-  // eslint-disable-next-line unicorn/consistent-function-style -- the proven arrow callee is the source form under test
   const realm = () => globalThis;
   const plain = realm().window.window.self?.Array.of(1).at(0);
   assert.same(plain, 1, 'an effect-free proven call folds before the guard');
@@ -4404,7 +4288,6 @@ testUnlessDetectLowered('destructure consumers keep the stored realm value after
   assert.same(stored === globalThis, true, 'the declaration consumes the stored realm value');
   assert.same(typeof Declared, 'function', 'the declared constructor remains polyfilled');
   let Assigned;
-  // eslint-disable-next-line prefer-const -- the assignment-pattern host is under test
   ({ Map: Assigned } = stored = (effects++, globalThis.self).window);
   assert.same(stored === globalThis, true, 'the assignment consumes the same stored value');
   assert.same(typeof Assigned, 'function', 'the assigned constructor remains polyfilled');
@@ -4471,7 +4354,6 @@ QUnit.test('proxy guard: an optional inside the stored run keeps its branch', as
 QUnit.test('unbacked window: assigned aliases keep the second probe before instance calls', assert => {
   withChangingWindow(synthetic => {
     let realm;
-    // eslint-disable-next-line prefer-const -- the later assignment is the source form under test
     realm = globalThis.window;
     const events = [];
     withRealmSlot('aliasNavBox', {
@@ -4484,7 +4366,6 @@ QUnit.test('unbacked window: assigned aliases keep the second probe before insta
   });
   withChangingWindow(synthetic => {
     let realm;
-    // eslint-disable-next-line prefer-const -- the later assignment is the source form under test
     realm = globalThis.window;
     let calls = 0;
     withRealmSlot('aliasNavBox', [4, 5], () => {
@@ -4530,7 +4411,6 @@ QUnit.test('unbacked window: dotted probes keep their optional continuation', as
 
 /* eslint-enable unicorn/prefer-global-this -- end of the source forms above */
 
-/* eslint-disable no-var, block-scoped-var -- the guarded realm alias (a `var` written under a branch) is the source form */
 QUnit.test('a constructor without a pure entry held off a guarded realm alias dispatches its static', assert => {
   let count = 0;
   function eff() { return count++; }
@@ -4544,7 +4424,6 @@ QUnit.test('a constructor without a pure entry held off a guarded realm alias di
   assert.deepEqual(read(true), [7, 7, 7, 7, 'function']);
   assert.same(count, 1, 'the prefix effect runs once, in the held read');
 });
-/* eslint-enable no-var, block-scoped-var -- end of the guarded-alias form */
 
 // A run of optional hops sharing the probe's name reads one value under the realm-self-reference
 // assumption: the guard tests `globalThis.window` alone and the deeper `?.` are dead text, on both

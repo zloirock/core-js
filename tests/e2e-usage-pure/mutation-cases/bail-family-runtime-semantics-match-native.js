@@ -5,7 +5,6 @@
 QUnit.test('mutated-statics: bail-family runtime semantics match native', assert => {
   const holeHost = {};
   assert.throws(() => {
-    // eslint-disable-next-line no-unsafe-optional-chaining -- the native throw IS the case under test
     const { at } = holeHost.missing?.list;
     return at;
   }, TypeError);

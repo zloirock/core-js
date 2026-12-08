@@ -31,11 +31,9 @@ export const bindingEvents = [];
 function beforeStaticBinding() { bindingEvents.push(typeof keyedFrom); }
 function afterStaticBinding() { bindingEvents.push(typeof keyedFrom); }
 // var keeps the pre-initialization observation meaningful after Babel lowers lexical declarations.
-// eslint-disable-next-line no-var -- observing the hoisted binding is the behavior under test
 export var { [(beforeStaticBinding(), 'from')]: keyedFrom, [(afterStaticBinding(), 'isArray')]: keyedIsArray } = Array;
 
 export const nestedBindingEvents = [];
-// eslint-disable-next-line no-var -- an exported nested key observes the hoisted source binding
 export var { before: keyedBefore, x: { [(nestedBindingEvents.push(typeof nestedFrom), 'from')]: nestedFrom }, after: keyedAfter } = { before: 1, x: Array, after: 2 };
 
 export const realmEvents = [];

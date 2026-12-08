@@ -1,4 +1,3 @@
-/* eslint-disable no-var -- an unbraced `var` is a host under test */
 // an initializer that stores the value it yields (`= stored = source`) keeps that value whole: a nested claim
 // reads its hop off what the store installed, after the store runs once, wherever the destructure stands
 QUnit.test('destructuring: a nested claim under a stored initializer reads its hop once off the stored value', assert => {
@@ -39,7 +38,6 @@ QUnit.test('destructuring: every host of a stored initializer serves its nested 
     break;
   }
   values.push(stored);
-  // eslint-disable-next-line prefer-const -- the assignment is the host under test
   ({ y: { with: assigned } } = stored = make());
   values.push(stored);
   assert.true(includes.call([5, 6], 6));

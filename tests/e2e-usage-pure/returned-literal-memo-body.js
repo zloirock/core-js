@@ -1,6 +1,5 @@
 QUnit.test('returned literals: a concise sequence keeps its object after a receiver memo is declared', assert => {
   let log = [];
-  // eslint-disable-next-line unicorn/consistent-function-style, no-sequences -- cover the concise arrow body becoming a memo-owning block
   const seq = () => (log.push('object'), { a: Math });
   const { a: first } = seq();
   const firstLog = log;
@@ -16,7 +15,6 @@ QUnit.test('returned literals: a concise sequence keeps its object after a recei
 
 QUnit.test('returned literals: a concise sequence keeps its array after a receiver memo is declared', assert => {
   let log = [];
-  // eslint-disable-next-line unicorn/consistent-function-style, no-sequences -- cover the array twin of the concise returned container
   const seq = () => (log.push('array'), [Math]);
   const [first] = seq();
   const firstLog = log;
@@ -32,7 +30,6 @@ QUnit.test('returned literals: a concise sequence keeps its array after a receiv
 
 QUnit.test('returned literals: receiver memos keep a parameter-filled object and nested array', assert => {
   let log = [];
-  // eslint-disable-next-line unicorn/consistent-function-style, no-sequences -- cover returned slots whose constructor comes from a parameter
   const seq = value => (log.push('parameter'), { a: value, nested: [value] });
   const { a: first, nested: [nested] } = seq(Math);
   const firstLog = log;
@@ -56,9 +53,8 @@ QUnit.test('returned literals: a source declaration keeps its assigned receiver 
       return this === custom ? 7 : 0;
     },
   };
-  // eslint-disable-next-line unicorn/consistent-function-style -- compare a source block with the generated memo-owning block
   const seq = () => {
-    // eslint-disable-next-line no-var, no-underscore-dangle -- cover a source declaration resembling an owned memo
+    // eslint-disable-next-line no-underscore-dangle -- cover a source declaration resembling an owned memo
     var _ref;
     _ref = custom;
     return { a: _ref };

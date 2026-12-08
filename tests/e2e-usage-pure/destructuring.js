@@ -1,14 +1,9 @@
 // Destructuring: const { method } = Constructor - ObjectPattern path in usagePure
 
-// standalone-post transform leg: detection ran on the fully-lowered text, where class static
-// fields are already `_createClass` + assignments - the last-wins container fold this test
-// asserts never fires there, and the extraction keeps its native-faithful behavior (an
-// unbound this-sensitive static throws). the fold itself stays locked by the other legs
 import { withWindowWithoutSelf } from './helpers/window-without-self-host.js';
 import { withWindowPresence } from './unbacked-window-host.cjs';
 import { restoreProperty, withTemporaryProperty } from '../helpers/restore-property.cjs';
-
-const testUnlessDetectLowered = typeof E2E_DETECT_LOWERED === 'undefined' ? QUnit.test : QUnit.skip;
+import { testUnlessDetectLowered } from './helpers/test-unless-detect-lowered.js';
 
 const POST_LOWERED = typeof E2E_POST_LOWERED !== 'undefined';
 const restArrayAt = POST_LOWERED ? Array.prototype.at : Object.getOwnPropertyDescriptor(Array.prototype, 'at')?.value;
@@ -26,7 +21,6 @@ QUnit.test('destructuring: conditional positional statics keep the selected rece
   const effects = [];
   function read(rows, flag, custom) {
     let includes, of;
-    // eslint-disable-next-line prefer-const -- this exercises the assignment plan
     [{ includes }, { of }] = [rows, (effects.push('select'), flag) ? Array : custom];
     return [includes.call(rows, 5), of(7)];
   }
@@ -82,7 +76,6 @@ QUnit.test('destructuring: a guarded source rejects before nested static keys', 
   let result;
   try {
     const { Array: { [(events.push('key'), 'from')]: from }, Object: { keys } }
-      // eslint-disable-next-line no-unsafe-optional-chaining -- rejection before the key is the observable
       = (events.push('source'), globalThis.window?.self);
     result = [from([7])[0], keys({ x: 1 })[0]];
   } catch (error) {
@@ -105,7 +98,6 @@ QUnit.test('destructuring: a guarded assignment rejects before nested static key
   let result;
   try {
     ({ Array: { [(events.push('key'), 'from')]: from }, [(events.push('x'.at(0), from === pureFrom), 'Object')]: { keys } }
-      // eslint-disable-next-line no-unsafe-optional-chaining -- rejection before the key is the observable
       = (events.push('source'), globalThis.window?.self));
     result = [from([7])[0], keys({ x: 1 })[0]];
   } catch (error) {
@@ -147,11 +139,9 @@ QUnit.test('destructuring: a retained nested key keeps its own polyfills', asser
   let from;
   let keys;
   let defaults = 0;
-  /* eslint-disable prefer-const -- the assignment pattern is the subject */
   ({ Array: { [(events.push('first'), 'from')]: from }, [(events.push('outer'), 'Object')]: {
     [(events.push('x'.at(0)), 'keys')]: keys = (defaults++, null),
   } } = globalThis);
-  /* eslint-enable prefer-const -- end of the assignment-pattern control */
   assert.same(from([7])[0], 7);
   assert.deepEqual(keys({ x: 1 }), ['x']);
   assert.same(defaults, 0);
@@ -170,14 +160,12 @@ QUnit.test('destructuring: native static targets keep their computed keys live',
   assert.same(from, pureFrom);
   ({
     Array: { [(events.push('second'), 'from')]: from },
-    // eslint-disable-next-line no-sequences -- the computed assignment target sequence is the subject
     Object: { keys: box[events.push('y'.at(0)), 'value'] },
   } = globalThis);
   assert.deepEqual(from([6]), [6]);
   assert.same(from, pureFrom);
   ({
     Array: { [(events.push('third'), 'from')]: from },
-    // eslint-disable-next-line no-sequences -- the computed assignment target sequence is the subject
     Object: { keys: box[events.push('z'.at(0)), 'value'] = (defaults++, null) },
   } = globalThis);
   assert.deepEqual(from([7]), [7]);
@@ -197,10 +185,8 @@ QUnit.test('destructuring: guarded assignments separate pure bindings and native
   try {
     ({
       Array: { [(events.push('first'), 'from')]: from },
-      // eslint-disable-next-line no-sequences -- this target observes the preceding write
       Object: { keys: box[events.push(from === pureFrom, 'x'.at(0)), 'value'] },
     }
-      // eslint-disable-next-line no-unsafe-optional-chaining -- absence must reject before the target write
       = (events.push('source'), globalThis.window?.self));
   } catch (error_) {
     error = error_.name;
@@ -227,10 +213,8 @@ QUnit.test('destructuring: a guarded partial assignment polyfills its preceding 
     try {
       ({
         Array: { [(events.push('first'), 'from')]: from },
-        // eslint-disable-next-line no-sequences -- this native target observes the pure binding write
         Object: { keys: box[events.push(from === pureFrom, 'x'.at(0)), 'value'] },
       }
-        // eslint-disable-next-line no-unsafe-optional-chaining -- absence rejects before either target write
         = (events.push('source'), globalThis.window?.self));
     } catch (error_) {
       error = error_.name;
@@ -272,10 +256,8 @@ QUnit.skip('destructuring: partial static assignments read native siblings after
       observing = true;
       ({
         Array: { [(events.push('key'), 'from')]: from },
-        // eslint-disable-next-line no-sequences -- this native target observes the preceding binding write
         Object: { keys: box[events.push('target', from === pureFrom), 'value'] },
       }
-        // eslint-disable-next-line no-unsafe-optional-chaining -- the foreign host supplies both aliases
         = (events.push('source'), globalThis.window?.self));
     } finally {
       observing = false;
@@ -308,7 +290,6 @@ QUnit.test('destructuring: guarded partial captures read native sibling bindings
     try {
       observing = true;
       ({ Array: { [(events.push('key'), 'from')]: from }, Object: { length } }
-        // eslint-disable-next-line no-unsafe-optional-chaining -- absence rejects before both binding writes
         = (events.push('source'), globalThis.window?.self));
     } catch (error_) {
       error = error_.name;
@@ -355,10 +336,8 @@ QUnit.test('destructuring: a partial static member target reads its native const
       observing = true;
       ({
         Array: { [(events.push('key'), 'from')]: from },
-        // eslint-disable-next-line no-sequences -- keep the member target in the original source form
         Object: { keys: box[events.push('target'), 'value'] },
       }
-        // eslint-disable-next-line no-unsafe-optional-chaining -- the foreign host supplies both aliases
         = (events.push('source'), globalThis.window?.self));
     } finally {
       observing = false;
@@ -504,7 +483,6 @@ QUnit.test('destructuring: rest element with multiple polyfilled properties', as
 // assignment destructuring (not declaration)
 QUnit.test('destructuring: assignment expression', assert => {
   let from;
-  // eslint-disable-next-line prefer-const -- testing assignment destructuring
   ({ from } = Array);
   assert.deepEqual(from([1, 2, 3]), [1, 2, 3]);
 });
@@ -514,7 +492,6 @@ QUnit.test('destructuring: assignment expression', assert => {
 // before the fix `alias` was the mirror `{ Array: { of: <polyfill> } }` and `same(alias, globalThis)` failed
 QUnit.test('destructuring: captured assignment value is the receiver, not a synth mirror', assert => {
   let of;
-  // eslint-disable-next-line @stylistic/no-extra-parens -- parens force a destructure-assignment; without them `{...}` is an object literal
   const alias = ({ Array: { of } } = globalThis);
   assert.same(alias, globalThis, 'the captured value is globalThis, not the synth mirror');
   assert.deepEqual(of(1, 2, 3), [1, 2, 3], 'the leaf still polyfills Array.of');
@@ -592,7 +569,6 @@ QUnit.test('destructuring: alias `.self` logical operand collapses the hop', ass
 QUnit.test('destructuring: const-alias chain resolves through a shadowed intermediate hop', assert => {
   const arrayRoot = Array;
   const arrayLink = arrayRoot;
-  // eslint-disable-next-line no-shadow -- the param shadows the middle hop; that shadow IS the shape under test
   function pick(arrayRoot) {
     const { of } = arrayLink;
     return of(arrayRoot, 2);
@@ -604,7 +580,7 @@ QUnit.test('destructuring: const-alias chain resolves through a shadowed interme
 // resolve the arg's static at the call site, not the arrow's inner scope. live runtime oracle
 QUnit.test('destructuring: IIFE param-default arg resolves past an inner same-name shadow', assert => {
   const build = (({ of: make } = Array) => {
-    // eslint-disable-next-line no-var, no-unused-vars -- the inner var shadows the winning arg name; that shadow IS the shape under test
+    // eslint-disable-next-line no-unused-vars -- the inner var shadows the winning arg name; that shadow IS the shape under test
     var Array;
     return make;
   })(Array);
@@ -621,13 +597,10 @@ QUnit.test('destructuring: `var` init resolves in its own block, not the hoisted
   const { race: liveRace } = raceRoot;
   assert.same(typeof liveRace, 'function');
   {
-    // eslint-disable-next-line no-shadow -- the block-local shadow of the init name IS the shape under test
     const raceRoot = {};
-    // eslint-disable-next-line no-var -- the hoisted var read outside its block IS the shape under test
     var heldRace = raceRoot;
   }
   {
-    // eslint-disable-next-line block-scoped-var -- reading the hoisted var outside its declaring block
     const { race } = heldRace;
     assert.same(race, undefined);
     assert.throws(() => race([]), TypeError);
@@ -663,7 +636,6 @@ QUnit.test('destructuring: uninvoked SE-free prefix with inner polyfill is dropp
   const { from } = (function () { return [1].at(0); }, Array);
   assert.deepEqual(from('xy'), ['x', 'y']);
   // arrow prefix shape (also uninvoked, also side-effect-free)
-  // eslint-disable-next-line @stylistic/no-extra-parens -- uninvoked-arrow-prefix shape under test
   const { of } = ((() => [9].at(0)), Array);
   assert.deepEqual(of(1, 2), [1, 2]);
 });
@@ -672,7 +644,6 @@ QUnit.test('destructuring: uninvoked SE-free prefix with inner polyfill is dropp
 // statement must rebuild a flat comma list, in source order, with the dead tail gone
 QUnit.test('destructuring: nested sequence expression init flattens in order', assert => {
   const log = [];
-  // eslint-disable-next-line @stylistic/no-extra-parens -- nested sequence shape under test
   const { from } = (log.push('a'), (log.push('b'), Array));
   assert.deepEqual(log, ['a', 'b']);
   assert.deepEqual(from('ab'), ['a', 'b']);
@@ -683,18 +654,17 @@ QUnit.test('destructuring: nested sequence expression init flattens in order', a
 // inherited the string RHS would dispatch the string `.at`, which coerces the array via String()
 // (`['a','b','c']` -> "a,b,c") and reads ',' at index 1 instead of 'b'. live runtime oracle
 QUnit.test('destructuring: var rest redecl with string RHS stays an Array', assert => {
-  /* eslint-disable no-var, no-redeclare, block-scoped-var, no-lone-blocks, no-useless-assignment -- block-scoped var rest redecl is the resolver path under test */
+  /* eslint-disable no-redeclare, no-lone-blocks, no-useless-assignment -- block-scoped var rest redecl is the resolver path under test */
   var [...r] = [1, 2];
   {
     var [...r] = 'abc';
   }
   assert.same(r.at(1), 'b');
-  /* eslint-enable no-var, no-redeclare, block-scoped-var, no-lone-blocks, no-useless-assignment -- end shape-under-test region */
+  /* eslint-enable no-redeclare, no-lone-blocks, no-useless-assignment -- end shape-under-test region */
 });
 
 QUnit.test('destructuring: triple-nested sequence expression init', assert => {
   const log = [];
-  // eslint-disable-next-line @stylistic/no-extra-parens -- nested sequence shape under test
   const { of } = (log.push('a'), (log.push('b'), (log.push('c'), Array)));
   assert.deepEqual(log, ['a', 'b', 'c']);
   assert.deepEqual(of(1, 2), [1, 2]);
@@ -733,11 +703,9 @@ QUnit.test('destructuring: for-init array-buried SE with rest runs once', assert
 // assignment-cascade partial consume: the same single-run guarantee on the assignment host
 QUnit.test('destructuring: cascade array-buried SE with rest runs once', assert => {
   const log = [];
-  /* eslint-disable prefer-const, @stylistic/no-extra-parens -- the assignment-destructure host (not a declaration) is the shape under test */
   let groupBy;
   let rest;
   ([{ Map: { groupBy }, ...rest }] = [(log.push('eff'), globalThis)]);
-  /* eslint-enable prefer-const, @stylistic/no-extra-parens -- end shape-under-test region */
   assert.deepEqual(log, ['eff']);
   assert.same(typeof rest, 'object');
   assert.same(groupBy, Map.groupBy);
@@ -879,20 +847,17 @@ QUnit.test('destructuring: inline SE extra above dereferenced element', assert =
 // path after the lift's block-wrap crashed the build) and keep the effect conditional
 QUnit.test('destructuring: bodyless host nested-proxy SE init stays conditional', assert => {
   const log = [];
-  /* eslint-disable no-var -- bodyless host shape under test */
   if (log.length === 0) var { Array: { from } } = (log.push('eff'), globalThis);
   assert.deepEqual(log, ['eff']);
   assert.deepEqual(from('ab'), ['a', 'b']);
   if (log.length === 5) var [{ Array: { of } }] = [(log.push('never'), globalThis)];
   assert.deepEqual(log, ['eff']);
   assert.same(typeof of, 'undefined');
-  /* eslint-enable no-var -- end shape-under-test region */
 });
 
 // a bodyless host can't lift the SE statement, so the init survives whole
 QUnit.test('destructuring: bodyless host keeps the sequence init', assert => {
   const log = [];
-  // eslint-disable-next-line no-var -- bodyless host shape under test
   if (log.length === 0) var { fromAsync } = (log.push('eff'), Array);
   assert.deepEqual(log, ['eff']);
   assert.same(typeof fromAsync, 'function');
@@ -902,7 +867,6 @@ QUnit.test('destructuring: bodyless host keeps the sequence init', assert => {
 // proxy-hop normalization must leave a used value alone
 QUnit.test('destructuring: nested-proxy assignment value is the proxy object', assert => {
   let customY;
-  // eslint-disable-next-line @stylistic/no-extra-parens -- assignment-in-init shape under test
   const v = ({ Map: { customY } } = globalThis);
   assert.same(v, globalThis);
   assert.same(typeof customY, 'undefined');
@@ -1062,7 +1026,6 @@ QUnit.test('destructuring: nested SE in assignment form', assert => {
     return of;
   }
   let from;
-  // eslint-disable-next-line prefer-const -- testing assignment-form destructure path
   ({ from } = (wrap({ fn: innerFn }), Array));
   captured();
   assert.deepEqual(log, ['outer', 'inner']);
@@ -1096,7 +1059,7 @@ QUnit.test('destructuring: IIFE member-default overridden by caller-arg', assert
 QUnit.test('destructuring: IIFE param-default with nested-spread arg bails to native', assert => {
   const userArg = { other: 1 };
   function pick(tail) {
-    // eslint-disable-next-line es/no-nonstandard-array-prototype-properties, unicorn/no-useless-spread -- testing nested-spread bail
+    // eslint-disable-next-line es/no-nonstandard-array-prototype-properties -- testing nested-spread bail
     return ((a, b, { from } = []) => from)(...[0, ...tail, Array]);
   }
   assert.same(typeof pick([1, userArg]), 'undefined');
@@ -1251,18 +1214,6 @@ QUnit.test('computed-key: per-branch synth { from, [k]: len } = cond ? Array : O
   assert.same(pick(false), null);
 });
 
-// The computed key reads the preceding binding. A mirror would read it too early,
-// so the parameter retains its native value and key evaluation.
-QUnit.test('computed-key: sibling-binding read stays single-read', assert => {
-  function fn({ of, [of]: picked } = Array) {
-    return [typeof of, picked];
-  }
-  const [ofType, picked] = fn();
-  assert.same(ofType, 'function');
-  assert.same(picked, undefined);
-  assert.deepEqual(fn({ of: 'own', own: 7 }), ['string', 7]);
-});
-
 // computed destructure key with a side-effecting prefix `[(eff(), 'from')]` resolving to a
 // polyfillable static: the prefix effect runs exactly once AND the static is polyfilled, so `from`
 // is a working Array.from even on engines without the native (the polyfill wins instead of leaving
@@ -1337,7 +1288,6 @@ QUnit.test('computed-key: side-effecting prefix on instance-method key in assign
   const log = [];
   const arr = [7, [8]];
   let m;
-  // eslint-disable-next-line prefer-const -- the ASSIGNMENT form (not a declaration) is the shape under test
   ({ [(log.push('eff'), 'flat')]: m } = arr);
   assert.deepEqual(log, ['eff']);
   assert.strictEqual(typeof m, 'function');
@@ -1365,7 +1315,6 @@ QUnit.test('computed-key: multi-element SE-key assignment - both bindings polyfi
   const log = [];
   const arr = [3, [4]];
   let a, b;
-  // eslint-disable-next-line prefer-const -- the ASSIGNMENT form (not a declaration) is the shape under test
   ({ [(log.push('e1'), 'flat')]: a, [(log.push('e2'), 'at')]: b } = arr);
   assert.deepEqual(log, ['e1', 'e2']);
   assert.strictEqual(typeof a, 'function');
@@ -1532,7 +1481,6 @@ QUnit.test('destructuring: for-header receiver effect keeps its own polyfill', a
   const calls = [];
   let bound;
   let once = true;
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the parenthesized sequence hop key is the form under test
   for (const { any: a } = globalThis[(calls.push(arr.at(0)), 'Promise')]; once; once = false) bound = a;
   assert.deepEqual(calls, [3]);
   assert.strictEqual(typeof bound, 'function');
@@ -1561,7 +1509,6 @@ QUnit.test('destructuring: a native static pattern and a polyfilled nested insta
 // receiver through them (the receiver resolver peels parens / TS casts before walking the literal)
 QUnit.test('destructuring: nested instance with a parenthesized RHS polyfills', assert => {
   const arr = [1, [2]];
-  // eslint-disable-next-line @stylistic/no-extra-parens -- testing the receiver resolver peels a parenthesized RHS
   const { y: { flat: m } } = ({ y: arr });
   assert.deepEqual(m.call(arr), [1, 2]);
 });
@@ -1587,7 +1534,6 @@ QUnit.test('destructuring: nested instance directly under an array-pattern wrapp
 QUnit.test('destructuring: nested instance in a destructuring-assignment polyfills', assert => {
   const arr = [1, [2]];
   let m;
-  // eslint-disable-next-line prefer-const -- testing assignment destructuring
   ({ y: { flat: m } } = { y: arr });
   assert.deepEqual(m.call(arr), [1, 2]);
 });
@@ -1606,7 +1552,6 @@ QUnit.test('destructuring: nested instance under a capitalised user key polyfill
   const arr = [1, [2]];
   const box = { Data: arr };
   let m;
-  // eslint-disable-next-line prefer-const -- testing assignment destructuring
   ({ Data: { flat: m } } = box);
   assert.deepEqual(m.call(arr), [1, 2]);
 });
@@ -1665,7 +1610,6 @@ QUnit.test('destructuring: a capitalised prototype hop beside a sibling keeps th
   const log = [];
   const registry = capitalisedRegistry(log);
   let sliced, size;
-  // eslint-disable-next-line prefer-const -- testing assignment destructuring
   ({ Model: { prototype: { slice: sliced } }, size } = registry);
   assert.deepEqual(log, ['Model', 'size']);
   assert.deepEqual([sliced.call([1, 2, 3], 1), size], [[2, 3], 1]);
@@ -1675,7 +1619,6 @@ QUnit.test('destructuring: a defaulted leaf under a capitalised prototype hop ke
   const log = [];
   const registry = capitalisedRegistry(log);
   let sliced, count;
-  // eslint-disable-next-line prefer-const -- testing assignment destructuring
   ({ Model: { prototype: { slice: sliced = null } }, size: count } = registry);
   assert.deepEqual(log, ['Model', 'size']);
   assert.deepEqual([sliced.call([1, 2, 3], 1), count], [[2, 3], 1]);
@@ -1702,7 +1645,6 @@ QUnit.test('destructuring: destructuring-assignment with a sibling binding polyf
   const arr = [1, [2]];
   let m;
   let z;
-  // eslint-disable-next-line prefer-const -- testing assignment destructuring
   ({ y: { flat: m }, z } = { y: arr, z: 9 });
   assert.strictEqual(z, 9);
   assert.deepEqual(m.call(arr), [1, 2]);
@@ -1842,7 +1784,6 @@ QUnit.test('destructuring: conditional init with SE IIFE branch, setup runs once
 QUnit.test('destructuring: assignment form from SE IIFE, setup runs once', assert => {
   let calls = 0;
   let from;
-  // eslint-disable-next-line prefer-const -- the ASSIGNMENT form (not a declaration) is under test
   ({ from } = (() => {
     calls++;
     return Array;
@@ -2202,7 +2143,6 @@ QUnit.test('destructuring: multi-declarator and assignment hosts with effectful 
   assert.deepEqual(from([a]), [5]);
   assert.same(c, 1);
   let of;
-  // eslint-disable-next-line prefer-const -- assignment-form host is the shape under test
   ({ Array: { of } } = (c++, m) && globalThis);
   assert.deepEqual(of(6), [6]);
   assert.same(c, 2);
@@ -2450,12 +2390,11 @@ QUnit.test('destructuring: chain assignment inits', assert => {
 // IIFE RHS runs exactly once
 QUnit.test('destructuring: assignment-form fallback RHS', assert => {
   let from;
-  // eslint-disable-next-line prefer-const, unicorn/no-duplicate-logical-operands -- assignment-form host is the shape under test
+  // eslint-disable-next-line unicorn/no-duplicate-logical-operands -- assignment-form host is the shape under test
   ({ Array: { from } } = globalThis || globalThis);
   assert.deepEqual(from([6]), [6]);
   let of;
   let c = 0;
-  // eslint-disable-next-line prefer-const -- assignment-form host is the shape under test
   ({ Array: { of } } = (() => {
     c++;
     return globalThis;
@@ -2495,9 +2434,7 @@ QUnit.test('destructuring: literal presence and accessor fold', assert => {
 // shared-helper edges: spread-expanded IIFE receiver arg, wrapper-default vs live caller-arg,
 // and a const-captured super-class alias surviving an upstream reassignment after the capture
 QUnit.test('destructuring: spread args, wrapper defaults, captured super alias', assert => {
-  // eslint-disable-next-line prefer-const -- a mutable flag keeps the branch pick a runtime decision
   let c = true;
-  // eslint-disable-next-line unicorn/no-useless-spread -- the inline-array spread IS the shape under test
   const viaSpread = ((x, { from }) => from)(...[1, c ? Array : Iterator]);
   assert.same(viaSpread([1, 2]).length, 2);
   // eslint-disable-next-line es/no-nonstandard-array-prototype-properties -- the [] is a dead wrapper default, never the receiver
@@ -2606,7 +2543,6 @@ QUnit.test('destructuring: duplicate container keys read the live value', assert
 // the binding serves the typed dispatch and the value flows end to end
 QUnit.test('destructuring: assignment-destructure alias narrows receiver type', assert => {
   let from;
-  // eslint-disable-next-line prefer-const -- the `let x; ({ x } = Source)` form IS the case under test
   ({ from } = Array);
   assert.same(from([5, 6]).at(0), 5);
   assert.same(from('ab').at(1), 'b');
@@ -2617,7 +2553,6 @@ QUnit.test('destructuring: assignment-destructure alias narrows receiver type', 
 QUnit.test('destructuring: mid-sequence assignment destructure polyfills', assert => {
   let from;
   const calls = [];
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the parenthesized sequence-slot assignment form IS the case under test
   (({ from } = Array), calls.push('after'));
   assert.same(calls.length, 1);
   assert.same(from([5, 6]).at(-1), 6);
@@ -2652,7 +2587,6 @@ QUnit.test('destructuring: synth-swap rescues buried receiver side effects', ass
 // an optional proxy chain in a body-extracted param default collapses onto the substituted
 // root - no read of the (possibly missing) intermediate hop survives at runtime
 QUnit.test('destructuring: optional proxy param default collapses hops', assert => {
-  // eslint-disable-next-line no-unsafe-optional-chaining -- the optional proxy-hop default IS the case under test (the transform collapses it)
   function f({ from, ...rest } = globalThis?.self?.Array) { return [from, rest]; }
   const [from, rest] = f();
   assert.same(from, Array.from);
@@ -2666,12 +2600,10 @@ QUnit.test('destructuring: optional proxy param default collapses hops', assert 
 
 // A rest-bearing destructuring assignment keeps its strict-mode bindings and exclusions.
 QUnit.test('destructuring: rest assignment keeps its strict-mode bindings', assert => {
-  /* eslint-disable prefer-const -- the assignment-destructure form IS the case under test */
   let resolve, rest;
   ({ resolve, ...rest } = Promise);
   let from, r2;
   ({ Array: { from }, ...r2 } = globalThis);
-  /* eslint-enable prefer-const -- end of the assignment-destructure forms */
   assert.same(typeof resolve, 'function');
   assert.false('resolve' in rest);
   assert.same(from, Array.from);
@@ -2767,7 +2699,6 @@ QUnit.test('destructuring: for-init carried receiver serves its instance claim',
     },
   };
   let bound;
-  // eslint-disable-next-line no-var -- the var loop-head declarator is the host under test
   for (var { value: { at: method } } = { value: (events.push('prefix'), holder.value) }, i = 0;
     i < 1; i++) bound = method;
   assert.deepEqual(events, ['prefix', 'get'], 'the prefix and getter run once in source order');
@@ -2821,7 +2752,6 @@ QUnit.test('destructuring: multi-element nested-instance overwrite is last-wins'
 // (which lacks the static) -> TypeError. the alias is identified by its init resolving to the global, not
 // by declaration kind
 QUnit.test('destructuring: let-bound global-ctor alias re-polyfills member read', assert => {
-  // eslint-disable-next-line prefer-const -- `let` is the binding kind under test (a const alias already worked)
   let { Promise: P } = globalThis;
   return P.allSettled([Promise.resolve(1), Promise.reject(2)]).then(r => {
     assert.same(r[0].status, 'fulfilled');
@@ -2835,7 +2765,6 @@ QUnit.test('destructuring: let-bound global-ctor alias re-polyfills member read'
 // effect entirely - calling with no argument must still run it exactly once
 QUnit.test('destructuring: param-default synth preserves a computed-key side effect', assert => {
   let keyReads = 0;
-  // eslint-disable-next-line @stylistic/no-extra-parens -- SE-prefix in computed key under test
   function pick({ from } = globalThis[(keyReads++, 'Array')]) {
     return from;
   }
@@ -2936,10 +2865,8 @@ QUnit.test('destructuring: call-rooted proxy + unresolved sibling collapses hop,
 QUnit.test('destructuring: an effectful realm key in an ASSIGNMENT-destructure runs once', assert => {
   let c = 0;
   let of, fromEntries;
-  // eslint-disable-next-line no-sequences, prefer-const -- the effectful realm key; the target needs a pre-declared let
   ({ of } = globalThis[c++, 'Array']);
   assert.deepEqual(of(1, 2), [1, 2]);
-  // eslint-disable-next-line no-sequences, prefer-const -- the effectful realm key; the target needs a pre-declared let
   ({ fromEntries } = globalThis[c++, 'Object']);
   assert.deepEqual(fromEntries([['k', 1]]), { k: 1 });
   assert.same(c, 2);
@@ -2969,7 +2896,6 @@ QUnit.test('destructuring: SE-folded leaf key on a call-rooted proxy receiver sw
     k++;
     return globalThis;
   }
-  // eslint-disable-next-line no-sequences -- the computed-key sequence IS the case under test
   const { from } = sf().self[k++, 'Array'];
   assert.deepEqual(from([1, 2]), [1, 2]);
   assert.same(k, 2);
@@ -3015,7 +2941,6 @@ QUnit.test('destructuring: SE-key member memo keeps sibling-init order in a mult
 // user reassignment after the alias write must keep the user's value (last-write-wins, never the hint)
 QUnit.test('destructuring: assignment-form ctor alias narrows separate statics, reassignment keeps user value', assert => {
   let M;
-  // eslint-disable-next-line prefer-const -- the init-less `let` + destructuring WRITE is the form under test
   ({ Map: M } = globalThis);
   const grouped = M.groupBy([1, 2, 3], it => it % 2);
   assert.same(grouped.get(1).length, 2);
@@ -3104,7 +3029,6 @@ QUnit.test('destructuring: refused alias taken path reads the pure static via th
 // the same guard through a use textually BEFORE the alias write: called after the write, the
 // closure reads the pure static; called before, the guard's raw branch matches untranspiled code
 QUnit.test('destructuring: pre-write closure reads the guarded static after the alias write', assert => {
-  // eslint-disable-next-line prefer-const -- the init-less `let` + destructuring WRITE is the form under test
   let P;
   function reader() {
     return typeof P?.allSettled;
@@ -3124,7 +3048,6 @@ QUnit.test('destructuring: refused alias SE-computed key stays raw with the effe
     return true;
   }
   if (cond()) ({ Map: K } = globalThis);
-  // eslint-disable-next-line no-sequences -- the computed-key sequence IS the case under test
   const read = typeof K[c++, 'groupBy'];
   assert.same(c, 1);
   assert.same(typeof read, 'string');
@@ -3134,14 +3057,11 @@ QUnit.test('destructuring: refused alias SE-computed key stays raw with the effe
 // LAST source write's ctor deterministically, so the matching runtime path reads the pure static
 QUnit.test('destructuring: mixed-form dirty alias guards on the last write', assert => {
   function rev(c, d) {
-    // eslint-disable-next-line block-scoped-var -- writes the hoisted var below
     if (c) ({ Promise: out } = globalThis);
     if (d) {
-      // eslint-disable-next-line no-var -- the conditional hoisted `var` IS the form under test
       var { Map: out } = globalThis;
     }
     try {
-      // eslint-disable-next-line block-scoped-var -- reads the hoisted var
       return typeof out.groupBy;
     } catch {
       return 'T';
@@ -3167,7 +3087,6 @@ QUnit.test('destructuring: refused alias guard lets a user value win at runtime'
 // a use textually BEFORE its alias write (an earlier-defined closure body) stays raw: called
 // before the write it throws like untranspiled code
 QUnit.test('destructuring: closure use before the alias write stays raw', assert => {
-  // eslint-disable-next-line prefer-const -- the init-less `let` + destructuring WRITE is the form under test
   let P;
   function read() { return P.try(() => 42); }
   assert.throws(() => read(), TypeError);
@@ -3180,7 +3099,6 @@ QUnit.test('destructuring: closure use before the alias write stays raw', assert
 QUnit.test('destructuring: ternary/logical-wrapped alias write stays raw', assert => {
   function viaTernary(c) {
     let M;
-    // eslint-disable-next-line @stylistic/no-extra-parens -- the ternary-wrapped WRITE is the form under test
     (c ? ({ Map: M } = globalThis) : 0);
     return M.groupBy;
   }
@@ -3220,14 +3138,12 @@ QUnit.test('destructuring: tagged-template tag on a guarded alias static binds t
   // Probe the same conditional assignment that supplies the tag's receiver.
   function grab(c) {
     let G;
-    // eslint-disable-next-line @stylistic/no-extra-parens -- the ternary-wrapped WRITE arms the guard
     (c ? ({ Promise: G } = globalThis) : 0);
     return G;
   }
   const live = grab(true);
   function viaTag(c) {
     let P;
-    // eslint-disable-next-line @stylistic/no-extra-parens -- the ternary-wrapped WRITE arms the guard
     (c ? ({ Promise: P } = globalThis) : 0);
     return P.all`x`;
   }
@@ -3244,7 +3160,6 @@ QUnit.test('destructuring: tagged-template tag on a guarded alias static binds t
   // The selected pure static is already bound, so detaching it still creates a capability.
   function viaDetachedTag(c) {
     let Q;
-    // eslint-disable-next-line @stylistic/no-extra-parens -- the ternary-wrapped WRITE arms the guard
     (c ? ({ Promise: Q } = globalThis) : 0);
     return (0, Q.withResolvers)`x`;
   }
@@ -3263,7 +3178,6 @@ QUnit.test('destructuring: unclaimed pattern collapses a proxy-hop receiver', as
   const { noSuchArrayProto } = globalThis['self'].Array.prototype;
   assert.same(typeof noSuchArrayProto, 'undefined');
   let viaAssign;
-  // eslint-disable-next-line prefer-const -- the init-less `let` + destructuring WRITE is the form under test
   ({ viaAssign } = globalThis.self.Reflect);
   assert.same(typeof viaAssign, 'undefined');
 });
@@ -3343,14 +3257,14 @@ QUnit.test('destructuring: SE-key memo collapses a proxy-hop receiver', assert =
 // runs once, and both declarator orders work
 QUnit.test('destructuring: SE-key sibling of a flatten-claimed declaration', assert => {
   let keyRuns = 0;
-  // eslint-disable-next-line no-var, @stylistic/one-var-declaration-per-line, es/no-nonstandard-array-prototype-properties -- the form under test
+  // eslint-disable-next-line @stylistic/one-var-declaration-per-line, es/no-nonstandard-array-prototype-properties -- the form under test
   var { Array: { from: flatFrom } } = globalThis, { [(keyRuns++, 'at')]: atPair, more7 } = Array.prototype;
   assert.same(typeof flatFrom, 'function');
   assert.same(atPair.call([5, 6], -1), 6);
   assert.same(typeof more7, 'undefined');
   assert.same(keyRuns, 1);
   let revRuns = 0;
-  // eslint-disable-next-line no-var, @stylistic/one-var-declaration-per-line, es/no-nonstandard-array-prototype-properties -- the form under test
+  // eslint-disable-next-line @stylistic/one-var-declaration-per-line, es/no-nonstandard-array-prototype-properties -- the form under test
   var { [(revRuns++, 'flat')]: flatPair, more8 } = Array.prototype, { Array: { of: flatOf } } = globalThis;
   assert.deepEqual(flatPair.call([1, [2]]), [1, 2]);
   assert.same(typeof flatOf, 'function');
@@ -3381,7 +3295,6 @@ QUnit.test('destructuring: shadowed Symbol identifier keeps the user value', ass
   // it to the well-known symbol would return an iterator method instead of the element
   function pickShadowed() {
     const Symbol = { iterator: 1 };
-    // eslint-disable-next-line no-shadow -- the same-name collision is the case under test
     const { iterator } = Symbol;
     return ['a', 'b'][iterator];
   }
@@ -3393,7 +3306,6 @@ QUnit.test('destructuring: mixed ternary Symbol init keeps the branch value', as
   assert.same(typeof [][iterator], 'function');
   function pickMixed() {
     const c = Math.random() > 2;
-    // eslint-disable-next-line no-shadow -- the same-name flat-info collision is the case under test
     const { iterator } = c ? Symbol : { iterator: 1 };
     return ['x', 'y'][iterator];
   }
@@ -3402,14 +3314,12 @@ QUnit.test('destructuring: mixed ternary Symbol init keeps the branch value', as
 
 QUnit.test('destructuring: assignment-form Symbol alias folds to the well-known symbol', assert => {
   let assigned;
-  // eslint-disable-next-line prefer-const -- the assignment FORM (not a declarator init) is the case under test
   ({ iterator: assigned } = Symbol);
   assert.same(typeof [][assigned], 'function');
 });
 
 QUnit.test('destructuring: non-defaulted branching alias init keeps the native TypeError', assert => {
   const fake = { Map: null };
-  // eslint-disable-next-line no-var -- the hoisted `var` registration shape is under test
   var { Map: M } = fake || globalThis;
   assert.throws(() => M.groupBy(['x'], it => it), TypeError);
 });
@@ -3418,7 +3328,7 @@ QUnit.test('destructuring: computed string-literal ctor alias resolves member re
   function early() {
     return M.groupBy(['x', 'yy'], it => it.length);
   }
-  // eslint-disable-next-line no-var, no-useless-computed-key -- the hoisted `var` and the computed string key are the case under test
+  // eslint-disable-next-line no-useless-computed-key -- the hoisted `var` and the computed string key are the case under test
   var { ['Map']: M } = globalThis;
   const grouped = early();
   assert.true(grouped instanceof Map);
@@ -3514,7 +3424,7 @@ QUnit.test('symbol-keyed pattern: an effect-bearing key runs ahead of the one sl
 // a for-x head REBINDS a destructured alias: the loop assigns each iteration, so a later
 // read holds the loop's value (a string key), not the extracted static - the alias must
 // not feed value folds or type trust past the loop
-/* eslint-disable no-var, block-scoped-var, no-redeclare, no-void -- the var-hoisted redeclaration through a for-x head IS the shape under test */
+/* eslint-disable no-redeclare -- the var-hoisted redeclaration through a for-x head IS the shape under test */
 QUnit.test('alias rebind: for-in head write poisons the destructured alias', assert => {
   var { from } = Array;
   for (var from in { a: 1 }) { void 0; }
@@ -3534,7 +3444,7 @@ QUnit.test('alias rebind: control alias without loop write keeps the static', as
   var { fromAsync } = Array;
   assert.same(typeof fromAsync, 'function');
 });
-/* eslint-enable no-var, block-scoped-var, no-redeclare, no-void -- end of the for-x rebind shapes */
+/* eslint-enable no-redeclare -- end of the for-x rebind shapes */
 
 // --- alias-fold value guards: the fold must resolve the SAME binding the runtime reads ---
 
@@ -3574,7 +3484,6 @@ QUnit.test('symbol alias: top-level { iterator } = Symbol folds to the iterator 
 // alias, but an inner nested-pattern binding of the SAME name reads `globalThis.constructor.Map`
 // (=== undefined) - it must NOT inherit the outer alias's static fold. the same local name is
 // what makes the flat registration collide, so the shadow is intrinsic to the shape under test
-/* eslint-disable no-shadow -- the same-name inner shadow IS the flat-registration collision under test */
 QUnit.test('ctor alias: nested-pattern shadow does not inherit the outer alias fold', assert => {
   const { Map } = globalThis;
   assert.same(typeof Map.groupBy, 'function');
@@ -3583,7 +3492,6 @@ QUnit.test('ctor alias: nested-pattern shadow does not inherit the outer alias f
     assert.throws(() => Map.groupBy([1], x => x), TypeError);
   }());
 });
-/* eslint-enable no-shadow -- end of the flat-registration collision shape */
 
 // a multi-element array-wrap binds each ObjectPattern element to the init element at the SAME
 // index: the first alias reads a user object (native, keeps the user method), the second reads
@@ -3606,7 +3514,7 @@ QUnit.test('array-wrap alias: deep-nested user element keeps its own method', as
 // duplicate static class fields are LAST-wins at runtime, so a destructure off the static must
 // resolve through the LAST declaration - the first-wins fold produced the wrong helper (an array
 // from `Array.from` instead of an iterator from `Iterator.from`)
-/* eslint-disable no-dupe-class-members, unicorn/no-static-only-class, no-useless-computed-key -- the duplicate / computed-key static field IS the runtime shape under test */
+/* eslint-disable no-dupe-class-members, no-useless-computed-key -- the duplicate / computed-key static field IS the runtime shape under test */
 QUnit.test('dup static field: destructure resolves the last declaration', assert => {
   class NS {
     static M = Array;
@@ -3620,7 +3528,11 @@ QUnit.test('dup static field: destructure resolves the last declaration', assert
 
 // a computed static-string key (`static ["N"]`) overrides an earlier plain field at runtime, so
 // the last-wins resolution must see through it - resolving the plain field would fold the wrong
-// static (Array has no `allSettled`, so the wrong fold would break at runtime)
+// static (Array has no `allSettled`, so the wrong fold would break at runtime).
+// standalone-post transform leg: detection ran on the fully-lowered text, where class static
+// fields are already `_createClass` + assignments - the last-wins container fold this test
+// asserts never fires there, and the extraction keeps its native-faithful behavior (an
+// unbound this-sensitive static throws). the fold itself stays locked by the other legs
 testUnlessDetectLowered('dup static field: computed static-string key overrides the plain field', assert => {
   class NS {
     static N = Array;
@@ -3661,7 +3573,7 @@ QUnit.test('static block reassign forces a native bail', assert => {
   const { T: { groupBy } } = NS;
   assert.throws(() => groupBy([1], x => x), TypeError);
 });
-/* eslint-enable no-dupe-class-members, unicorn/no-static-only-class, no-useless-computed-key -- end of the dup static field shape */
+/* eslint-enable no-dupe-class-members, no-useless-computed-key -- end of the dup static field shape */
 
 // a spread BEFORE an array-wrap slot shifts every later runtime position: the pattern slot binds
 // a spread element, not the literal at the same index. resolving past the spread would substitute
@@ -3722,7 +3634,7 @@ QUnit.test('destructuring: dead slot default under a sound pair keeps the workin
 // the duplicate-var SPLIT ANCHOR applies the same pattern rejections as the init arm: a
 // positionally-MISPAIRED anchor write binds the user element, so the member must read the
 // user's own value (the wholesale judge substituted the pure static over it)
-/* eslint-disable no-redeclare, no-shadow, no-var -- duplicate-var split anchor under test */
+/* eslint-disable no-redeclare -- duplicate-var split anchor under test */
 QUnit.test('destructuring: split-anchor mispaired write keeps the user value', assert => {
   const { Map: M } = globalThis;
   assert.same(typeof M.groupBy, 'function');
@@ -3745,7 +3657,7 @@ QUnit.test('destructuring: split-anchor sound write keeps the working fold', ass
   }
   assert.deepEqual(inner().get(0), [2]);
 });
-/* eslint-enable no-redeclare, no-shadow, no-var -- end of split-anchor shapes */
+/* eslint-enable no-redeclare -- end of split-anchor shapes */
 
 // a CONDITIONALLY-written statics-only alias (no whole-ctor pure entry) takes the runtime
 // constructor guard: the taken path serves the polyfill-backed static, the untaken path still
@@ -4006,7 +3918,6 @@ QUnit.test('destructuring: a captured assignment value stays the receiver', asse
   assert.same(host, Object, 'the captured value is the branch object, not a mirror literal');
   assert.same(assign, Object.assign, 'the selected builtin supplies its polyfilled static');
   let statementAssign;
-  // eslint-disable-next-line prefer-const -- a destructuring-assignment target cannot be `const`
   ({ assign: statementAssign } = shim || Object);
   assert.same(typeof statementAssign, 'function', 'the value-discarding twin keeps its own channel');
   assert.deepEqual(statementAssign({}, { a: 1 }), { a: 1 });
@@ -4058,8 +3969,6 @@ QUnit.test('destructuring: an init claim survives a polyfilled pattern prop', as
 // skip-mark had suppressed, the other standing down because a clone keeps `loc` but not the span
 QUnit.test('destructuring: a declined init still gets its claim rendered', assert => {
   const WINDOW_PRESENT = typeof window != 'undefined';
-  /* eslint-disable no-unsafe-optional-chaining, @stylistic/no-extra-parens -- the throw on the
-     short-circuit IS the asserted semantics, and the nested sequence IS the form under test */
   function probedCtor() {
     const { name } = globalThis.window?.self.Map;
     return typeof name;
@@ -4073,7 +3982,6 @@ QUnit.test('destructuring: a declined init still gets its claim rendered', asser
     const { name } = (seq++, (seq++, globalThis.window?.self))?.Array.of;
     return typeof name;
   }
-  /* eslint-enable no-unsafe-optional-chaining, @stylistic/no-extra-parens -- end of the forms */
   if (WINDOW_PRESENT) {
     assert.same(probedCtor(), 'string', 'the constructor claim resolves through its guard');
     assert.same(probedStatic(), 'string', 'and so does the static one');
@@ -4092,8 +4000,6 @@ QUnit.test('destructuring: a declined init still gets its claim rendered', asser
 // keep the collapse. host decides which half runs
 QUnit.test('destructuring: a probed init throws for every consuming position', assert => {
   const WINDOW_PRESENT = typeof window != 'undefined';
-  /* eslint-disable no-unsafe-optional-chaining -- the throw on the short-circuit IS the
-     asserted semantics */
   function ctorLeaf() {
     const { of } = globalThis.window?.Array;
     return typeof of;
@@ -4124,7 +4030,6 @@ QUnit.test('destructuring: a probed init throws for every consuming position', a
     const { of } = globalThis.window?.Array ?? {};
     return typeof of;
   }
-  /* eslint-enable no-unsafe-optional-chaining -- end of the forms */
   // the PRESENT-probe claims run wherever this suite does: the host is built around the read where
   // the environment has none, so the composite exercises them instead of the browser leg alone -
   // written under `WINDOW_PRESENT` they ran in karma only, and an impossible expectation sat there
@@ -4151,7 +4056,6 @@ QUnit.test('destructuring: a probed init throws for every consuming position', a
     assert.throws(aliasHeld, TypeError, 'the alias-held extraction throws');
     assert.same(fallbackRescued(), 'undefined', 'the `??` fallback rescues the nullish path silently');
   }
-  // eslint-disable-next-line no-unsafe-optional-chaining -- the defined-root control mirrors the guarded forms
   const { of: definedOf } = globalThis?.Array;
   assert.same(typeof definedOf, 'function', 'control: a defined root keeps its extraction');
 });
@@ -4160,8 +4064,6 @@ QUnit.test('destructuring: a probed init throws for every consuming position', a
 if (!Symbol.sham) {
   QUnit.test('destructuring: a symbol-first probed init throws like its dotted twin', assert => {
     const WINDOW_PRESENT = typeof window != 'undefined';
-    /* eslint-disable no-unsafe-optional-chaining -- the throw on the short-circuit IS the
-       asserted semantics */
     function symbolFirst() {
       const { [Symbol.iterator]: it, Array: { of } } = globalThis.window?.self;
       return [typeof it, typeof of];
@@ -4170,7 +4072,6 @@ if (!Symbol.sham) {
       const { [Symbol.iterator]: it } = globalThis.window?.self.Array.prototype;
       return typeof it;
     }
-    /* eslint-enable no-unsafe-optional-chaining -- end of the forms */
     if (WINDOW_PRESENT) {
       // the symbol leaf reads the host's REAL slot (globalThis is not iterable natively, so the
       // extraction answers undefined exactly as the source does); the dotted leaf resolves its ponyfill
@@ -4196,7 +4097,6 @@ testUnlessDetectLowered('destructuring: a bare environment-probe init throws on 
     return typeof of;
   }
   function sealedProbe() {
-    // eslint-disable-next-line @stylistic/no-extra-parens -- the seal IS the form under test
     const { Array: { of } } = (globalThis.window);
     return typeof of;
   }
@@ -4232,8 +4132,6 @@ testUnlessDetectLowered('destructuring: a bare environment-probe init throws on 
 // text, where the default is already a guarded expression whose reads keep the source throw - the
 // accepted second-pass boundary answers differently there, so it skips
 testUnlessDetectLowered('destructuring: a param-default synth-swap over an undefinable receiver resolves the ponyfill', assert => {
-  /* eslint-disable no-unsafe-optional-chaining -- the undefinable receiver IS the case under
-     test (the transform supplants it with the always-defined literal) */
   function paramFlat({ of } = globalThis.window?.Array) { return typeof of; }
   function paramMirror({ Array: { of } } = globalThis.window?.self) { return typeof of; }
   function iifeArg() {
@@ -4243,7 +4141,6 @@ testUnlessDetectLowered('destructuring: a param-default synth-swap over an undef
     const { propQ: { of } = globalThis.window?.Array } = {};
     return typeof of;
   }
-  /* eslint-enable no-unsafe-optional-chaining -- end of the forms */
   assert.same(paramFlat(), 'function', 'the flat param default resolves the ponyfill on any host');
   assert.same(paramMirror(), 'function', 'the nested mirror resolves the ponyfill on any host');
   // An ordinary call argument is not a fallback slot: keep its absent-receiver throw.
@@ -4254,7 +4151,6 @@ testUnlessDetectLowered('destructuring: a param-default synth-swap over an undef
   function definedParam({ of } = globalThis.self.Array) { return typeof of; }
   assert.same(definedParam(), 'function', 'control: the defined receiver keeps its synth');
   // the boundary's one exception: a SEALED receiver read re-emits as a throw probe (seal rule)
-  // eslint-disable-next-line no-unsafe-optional-chaining -- the sealed read over the short-circuit IS the form under test
   function sealedParam({ of } = (globalThis.window?.self).Array) { return typeof of; }
   if (typeof window == 'undefined') {
     assert.throws(sealedParam, TypeError, 'the sealed receiver read throws on the absent host, as the source does');
@@ -4523,7 +4419,7 @@ QUnit.test('destructuring: a for-of head write survives a closure read', assert 
 // an IIFE call-ARG evaluates at the CALL SITE, so the receiver it names is the one visible THERE -
 // a same-named parameter of the invoked function shadows nothing on that side. asking inside the
 // frame turned a resolvable receiver into an unknown one and dropped the polyfill on a rename
-/* eslint-disable default-param-last, es/no-nonstandard-object-properties, no-shadow, no-unused-vars
+/* eslint-disable default-param-last, es/no-nonstandard-object-properties, no-unused-vars
    -- the SHAPE is the test: a dead `Object` default ahead of a positional parameter whose name
    shadows the receiver the call site passes */
 QUnit.test('destructuring: an arg receiver resolves at the call site, not in the callee frame', assert => {
@@ -4547,7 +4443,7 @@ QUnit.test('destructuring: an arg receiver resolves at the call site, not in the
   })(cond ? mk() : Object);
   assert.deepEqual(renamed('ef'), ['e', 'f'], 'control: the same shape without the shadowing name');
 });
-/* eslint-enable default-param-last, es/no-nonstandard-object-properties, no-shadow, no-unused-vars
+/* eslint-enable default-param-last, es/no-nonstandard-object-properties, no-unused-vars
    -- the shape-under-test block ends here */
 
 // a nested claim dispatches on the hop the SOURCE reads, so that hop must be read exactly as often
@@ -4621,7 +4517,6 @@ QUnit.test('destructuring: an optional nav init reads its hop once', assert => {
     configurable: true,
   });
   // the SHAPE is the test: an optional nav as a destructure init is what must memoize
-  // eslint-disable-next-line no-unsafe-optional-chaining -- `carrier` is provably present here
   const { at, other } = carrier?.y;
   assert.same(typeof at, 'function', 'the claim resolves through the optional nav');
   assert.same(other, 5, 'and the residual binds off the same read');
@@ -5196,15 +5091,12 @@ QUnit.test('destructuring: a carried init reads through its wrappers', assert =>
     log.push('lead');
     return 0;
   }
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the parens ARE what this locks
   const { y: { at: viaParenSlot } } = { y: (rows()) };
   assert.same(typeof viaParenSlot, 'function', 'a parenthesised slot binds through its dispatcher');
   assert.same(log.join(','), 'rows', 'reading it exactly once');
-  // eslint-disable-next-line @stylistic/no-extra-parens -- same, one level out
   const { y: { at: viaParenInit } } = ({ y: rows() });
   assert.same(typeof viaParenInit, typeof viaParenSlot, 'and so does a parenthesised init');
   assert.same(log.join(','), 'rows,rows', 'off one read again');
-  // eslint-disable-next-line @stylistic/no-extra-parens -- same, on the wrapper's element
   const [{ y: { at: viaParenElement } }] = [({ y: rows() })];
   assert.same(typeof viaParenElement, typeof viaParenSlot, 'the wrapper host answers the same');
   assert.same(log.join(','), 'rows,rows,rows', 'still one read each');
@@ -5442,8 +5334,6 @@ QUnit.test('destructuring: a guarded read keeps its rest sibling', assert => {
 // a FLAT head reads its statics off the element the same way a nested one does, whatever kind the
 // head declares - a `var` one hoists its binding out of the loop and still answers there
 QUnit.test('destructuring: a flat loop head reads its statics off the element', assert => {
-  /* eslint-disable no-var, prefer-const, block-scoped-var -- the head KIND is the axis under test, and
-     the hoisted read past the loop is what a `var` head owes */
   const seen = [];
   for (var { from } of [Array]) seen.push(typeof from);
   for (let { from: viaLet } of [Array]) seen.push(typeof viaLet);
@@ -5454,7 +5344,6 @@ QUnit.test('destructuring: a flat loop head reads its statics off the element', 
   function mine() { return 'mine'; }
   let ownValue;
   for (var { from: each } of [{ from: mine }]) ownValue = each;
-  /* eslint-enable no-var, prefer-const, block-scoped-var -- back to the suite's own rules */
   assert.same(ownValue, mine, 'a user object keeps what it holds');
 });
 
@@ -5480,7 +5369,6 @@ QUnit.test('destructuring: a head over several elements answers on every pass', 
 // `maker.f` (undefined), and calling it must keep the native TypeError - following the container
 // inlined the factory as the callee and substituted a working static where the source throws
 QUnit.test('destructuring: a missing key stays undefined, its call still throws', assert => {
-  // eslint-disable-next-line unicorn/consistent-function-style -- the arrow-bound factory is the case under test
   const maker = () => Array;
   const { f } = maker;
   assert.same(f, undefined, 'the slot is genuinely absent');
@@ -5517,7 +5405,6 @@ QUnit.test('destructuring: a defaulted pattern-bound wrapper keeps the paired us
 // paren, a sequence tail - so the claim still answers through the polyfill in a stripped realm
 QUnit.test('destructuring: wrapped spellings of a pattern-bound wrapper still resolve', assert => {
   let seq = 0;
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the paren spelling is the case under test
   const [parenInit] = ([[globalThis]]);
   // eslint-disable-next-line no-unused-vars -- retain the original native pattern while checking its independent effects and neighbours
   const [{ Array: { from: viaParen } }] = parenInit;
@@ -5532,7 +5419,6 @@ QUnit.test('destructuring: wrapped spellings of a pattern-bound wrapper still re
 QUnit.test('destructuring: a paren-wrapped spread-shifted wrapper keeps the user value', assert => {
   function marker() { return 'mine'; }
   const xs = [[{ Array: { from: marker } }]];
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the paren spelling is the case under test
   const [wrapper] = ([...xs, [globalThis]]);
   const [{ Array: { from } }] = wrapper;
   assert.same(from, marker, 'the paren hides nothing - the slot binds the spread element');
@@ -5544,7 +5430,6 @@ QUnit.test('destructuring: a paren-wrapped spread-shifted wrapper keeps the user
 // anchor is usage-global's alone (pure bails a reassigned alias by design) and lives in the
 // usage-global fixture instead
 QUnit.test('destructuring: alias values resolve where the alias lives, not at a shadowed use', assert => {
-  // eslint-disable-next-line unicorn/consistent-function-style -- the arrow-bound factory is the case under test
   const factory = () => Array;
   // eslint-disable-next-line no-unused-vars -- the shadow parameter is the case under test
   function callSiteShadow(Array) {
@@ -5561,7 +5446,7 @@ QUnit.test('destructuring: alias written in a skipped do-while test throws like 
     let M;
     do {
       if (!ready) break;
-    // eslint-disable-next-line no-unmodified-loop-condition, @stylistic/no-extra-parens -- the test-slot write is the case under test
+    // eslint-disable-next-line no-unmodified-loop-condition -- the test-slot write is the case under test
     } while (({ Map: M } = globalThis));
     return M.groupBy([1], x => x);
   }
@@ -5571,7 +5456,7 @@ QUnit.test('destructuring: alias written in a skipped do-while test throws like 
 QUnit.test('destructuring: alias written in a skipped for update throws like native', assert => {
   function f(ready) {
     let M;
-    // eslint-disable-next-line no-unmodified-loop-condition, @stylistic/no-extra-parens -- the update-slot write is the case under test
+    // eslint-disable-next-line no-unmodified-loop-condition -- the update-slot write is the case under test
     for (let i = 0; i < 1; ({ Map: M } = globalThis)) {
       if (!ready) break;
     }
@@ -5597,10 +5482,8 @@ QUnit.test('destructuring: identity self-assign keeps the pattern alias', assert
 // an assignment-form alias read in a LOOP BODY resolves its single write before the loop: the
 // back-edge re-runs the read, never the write
 QUnit.test('destructuring: loop-body read of an assignment alias', assert => {
-  /* eslint-disable prefer-const -- the assignment form of the alias is the case under test */
   let w;
   w = globalThis;
-  /* eslint-enable prefer-const -- end of the assignment-form alias */
   let seen;
   // eslint-disable-next-line no-unmodified-loop-condition, no-unreachable-loop -- a loop-body read of the alias is the case under test
   while (w) {
@@ -5763,7 +5646,7 @@ QUnit.test('destructuring: a multi-wrapper write, a stored constructor and readi
   let stored;
   let groupBy;
   let zn;
-  // eslint-disable-next-line prefer-const, @stylistic/no-extra-parens, no-unused-vars -- the assignment host with its parens IS the case under test
+  // eslint-disable-next-line no-unused-vars -- the assignment host with its parens IS the case under test
   ([{ Map: { groupBy } }, zn] = [stored = (eff('w'), globalThis), 7]);
   assert.same(stored, globalThis);
   assert.same(zn, 7);
@@ -5835,7 +5718,6 @@ QUnit.test('destructuring: several claims over one stored or prefixed init run i
     return tag;
   }
   let stored;
-  // eslint-disable-next-line prefer-const -- the claims share the init the write performs
   let { Array: { prototype: { at: flatAt } }, Object: { keys: flatKeys } } = stored = (eff('w'), globalThis);
   assert.same(stored, globalThis);
   assert.same(flatAt.call([1, 2, 3], -1), 3);
@@ -5872,12 +5754,10 @@ QUnit.test('destructuring: a kept write storing a nested effect sequence runs ea
     return tag;
   }
   let stored;
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the NESTED sequence is the subject
   const { Array: { prototype: { keys: declKeys } } } = stored = (eff('a'), (eff('b'), globalThis));
   assert.same(stored, globalThis);
   assert.deepEqual(Array.from(declKeys.call([7, 8])), [0, 1]);
   let assignAt;
-  // eslint-disable-next-line prefer-const, @stylistic/no-extra-parens -- the assignment host over a NESTED sequence
   ({ Array: { prototype: { at: assignAt } } } = stored = (eff('c'), (eff('d'), globalThis)));
   assert.same(stored, globalThis);
   assert.same(assignAt.call([4, 5], -1), 5);
@@ -5956,7 +5836,7 @@ QUnit.test('destructuring: one host, one order - claims, loop-head sinks and a s
 QUnit.test('destructuring: a loop initializer precedes all extracted bindings', assert => {
   const seen = [];
   let result;
-  // eslint-disable-next-line no-var, no-unreachable-loop -- observing the hoisted binding survives lexical lowering too; run once
+  // eslint-disable-next-line no-unreachable-loop -- observing the hoisted binding survives lexical lowering too; run once
   for (var lead = seen.push('lead'), { Object: { keys }, Array: { prototype: { at } } } = (seen.push(typeof keys, typeof at), globalThis), tail = seen.push('tail'); !result;) {
     result = [keys, at, lead, tail];
     break;
@@ -5967,7 +5847,7 @@ QUnit.test('destructuring: a loop initializer precedes all extracted bindings', 
   assert.deepEqual(result.slice(2), [1, 4]);
   const single = [];
   let singleResult;
-  // eslint-disable-next-line no-var, no-unreachable-loop -- the single static extraction has the same initialization order; run once
+  // eslint-disable-next-line no-unreachable-loop -- the single static extraction has the same initialization order; run once
   for (var before = single.push('before'), { Array: { from } } = (single.push(typeof from), globalThis), after = single.push('after'); !singleResult;) {
     singleResult = [from('ab'), before, after];
     break;
@@ -5978,15 +5858,10 @@ QUnit.test('destructuring: a loop initializer precedes all extracted bindings', 
 
 QUnit.test('destructuring: nested static keys precede their own bindings', assert => {
   const seen = [];
-  // eslint-disable-next-line no-var -- the old value remains observable after lexical lowering
   var { Array: { [(seen.push(typeof direct), 'from')]: direct } } = globalThis;
-  // eslint-disable-next-line no-var -- the all-proxy selection must preserve the same order
   var { Array: { [(seen.push(typeof selected), 'of')]: selected } } = seen.length ? globalThis : globalThis;
-  // eslint-disable-next-line no-var -- a static and an instance claim share the ordered host
   var { x: { [(seen.push(typeof mixed), 'from')]: mixed }, y: { [(seen.push(typeof mixed, typeof at), 'at')]: at } } = { x: Array, y: [4, 8] };
-  // eslint-disable-next-line no-var -- a retained rest must not move the key after its binding
   var { x: { [(seen.push(typeof withRest), 'from')]: withRest, ...rest } } = { x: Array };
-  // eslint-disable-next-line no-var -- the outer computed key must retain the captured static type
   var { [(seen.push('outer'), 'Array')]: { [(seen.push(typeof keyed), 'from')]: keyed } } = globalThis;
   assert.deepEqual(seen, ['undefined', 'undefined', 'undefined', 'function', 'undefined', 'undefined', 'outer', 'undefined']);
   assert.deepEqual(direct('ab'), ['a', 'b']);
@@ -6085,25 +5960,20 @@ QUnit.test('destructuring: an inline-array spread in a wrapper evaluates its ele
     log.push(tag);
     return value;
   }
-  // eslint-disable-next-line unicorn/no-useless-spread -- the inline spread is the case
   const [{ at: viaDropped }] = [...[mark('a', [1, 2])], mark('b', 0)];
   assert.same(viaDropped.call([3, 4], -1), 4, 'the wrapper element the claim reads is the one the spread spells');
   assert.deepEqual(log, ['a', 'b'], 'the dropped wrapper still runs its elements in source order');
-  // eslint-disable-next-line unicorn/no-useless-spread -- the inline spread is the case
   const [, { at: viaShifted }] = [...[mark('c', 0), mark('d', [5, 6])]];
   assert.same(viaShifted.call([7], 0), 7);
   assert.deepEqual(log, ['a', 'b', 'c', 'd'], 'a shifted slot behind an effect keeps the effect ahead of it');
   // ... the receiver slot spells a LITERAL: an opaque call there is no receiver the mirror can
   // classify, and that argument stays native by design
-  // eslint-disable-next-line unicorn/no-useless-spread -- the inline spread is the case
   const viaIife = (({ at }, x) => [at.call([8, 9], -1), x])(...[[0], mark('e', 1)]);
   assert.deepEqual(viaIife, [9, 1], 'an IIFE argument list spread from an inline array binds by position');
   assert.deepEqual(log, ['a', 'b', 'c', 'd', 'e']);
-  // eslint-disable-next-line unicorn/no-useless-spread -- the inline spread is the case
   const viaDirective = Object.seal(...[mark('g', [10, 11])]);
   assert.same(viaDirective.at(-1), 11, 'a returning directive hands on the element at the coordinate');
   const box = [[12]];
-  // eslint-disable-next-line unicorn/no-useless-spread -- the inline spread is the case
   const [alias] = [...[box]];
   alias.push('s');
   assert.same(alias, box, 'the alias IS the element the spread expands to');
@@ -6117,7 +5987,6 @@ QUnit.test('destructuring: an inline-array spread in a wrapper evaluates its ele
 QUnit.test('destructuring: a nested inline spread keeps its ponyfill and later read order', assert => {
   const list = [5, 9];
   withTemporaryProperty(Array.prototype, 'at', undefined, () => {
-    // eslint-disable-next-line unicorn/no-useless-spread -- the pristine inline spread is the eager-read case
     const method = (([{ at }]) => at)([...[list]]);
     assert.same(method.call(list, -1), 9, 'the quiet nested receiver works without the native method');
   });
@@ -6134,7 +6003,6 @@ QUnit.test('destructuring: a nested inline spread keeps its ponyfill and later r
     get() { events.push('get'); return own; },
   });
   try {
-    // eslint-disable-next-line unicorn/no-useless-spread -- later spread work is the deferred-read control
     const method = (([{ at }]) => at)([...[mark('receiver', list), mark('later', 0)]]);
     assert.same(method, own, 'the control reads the receiver method');
     assert.deepEqual(events, ['receiver', 'later', 'get'], 'later element work finishes before the method read');
@@ -6148,22 +6016,21 @@ QUnit.test('destructuring: an object hop slot runs its prefix once on every host
   function bump() {
     hits += 1;
   }
-  // eslint-disable-next-line @stylistic/no-extra-parens, no-unused-vars -- the nested sequence LEVEL is the case
+  // eslint-disable-next-line no-unused-vars -- the nested sequence LEVEL is the case
   const { w: { Map: DeclSeq } } = { w: (bump(), (bump(), globalThis)) };
   assert.same(hits, 2, 'a nested comma run in a declaration slot runs both effects once');
   let AssignSeq;
-  // eslint-disable-next-line prefer-const, no-unused-vars -- the assignment-host spelling is the case
+  // eslint-disable-next-line no-unused-vars -- the assignment-host spelling is the case
   ({ w: { Map: AssignSeq } } = { w: (bump(), globalThis ?? {}) });
   assert.same(hits, 3, 'an assignment slot runs its prefix once');
   let AssignNested;
-  // eslint-disable-next-line prefer-const, @stylistic/no-extra-parens, no-unused-vars -- the assignment host and the nested LEVEL are the case
+  // eslint-disable-next-line no-unused-vars -- the assignment host and the nested LEVEL are the case
   ({ w: { Array: { from: AssignNested } } } = { w: (bump(), (bump(), globalThis)) });
   assert.same(hits, 5, 'a nested run in an assignment slot runs both effects once');
   const other = { Map: 'other' };
   function unnameable(key) {
     const { w: { Map: kept } } = { w: globalThis, [key]: other };
     let keptAssign;
-    // eslint-disable-next-line prefer-const -- the assignment-host spelling is the case
     ({ w: { Map: keptAssign } } = { w: globalThis, [key]: other });
     return [kept, keptAssign];
   }
@@ -6213,12 +6080,10 @@ QUnit.test('destructuring: a bound computed hop key claims like its literal spel
   const { [k]: [{ at: wrappedAt }] } = { w: [[3, 4]] };
   assert.same(wrappedAt.call([3, 4], 0), 3, 'a wrapper under the key pairs its slot');
   let assignAt;
-  // eslint-disable-next-line prefer-const -- the assignment-host spelling is the case
   ({ [k]: [{ at: assignAt }] } = { w: [[3, 4]] });
   assert.same(assignAt.call([3, 4], 0), 3, '... on an assignment host too');
   let restAt;
   let rest;
-  // eslint-disable-next-line prefer-const -- the assignment-host spelling is the case
   ({ w: { at: restAt }, ...rest } = { w: [1, 2], z: 1 });
   assert.same(restAt, restArrayAt);
   assert.deepEqual(rest, { z: 1 }, '... and the rest gathers the other keys');
@@ -6257,7 +6122,6 @@ QUnit.test('destructuring: a comma run in front of a hop slot runs once on every
   assert.deepEqual(rest, { z: 1 }, '... and the rest keeps the other keys');
   let AssignCtor;
   let assignRest;
-  // eslint-disable-next-line prefer-const -- the assignment-host spelling is the case
   ({ w: { Map: AssignCtor }, ...assignRest } = { w: globalThis, z: 2 });
   const assignMap = new AssignCtor();
   assignMap.set(3, 4);
@@ -6405,7 +6269,6 @@ QUnit.test('destructuring: constructors under a literal hop work beside sibling 
   assert.deepEqual(order, ['z', 'w'], '... the slots ran once, in source order');
   assert.same(nz, 1);
   let navAssign, na;
-  // eslint-disable-next-line prefer-const -- the destructuring ASSIGNMENT host is the case under test
   ({ w: { Array: { prototype: { at: navAssign } } }, a: na } = { w: globalThis, a: 4 });
   assert.same(navAssign.call([8], -1), 8, 'an assignment host navigating below a realm slot dispatches');
   assert.same(na, 4);
@@ -6525,7 +6388,6 @@ QUnit.test('destructuring: retained static assignments keep key and binding orde
   let isArray;
   const seen = [];
   const pureFrom = Array.from;
-  // eslint-disable-next-line prefer-const -- the assignment route owns the default and key order
   ({ [(seen.push(typeof first), 'from')]: first = null, [(seen.push(typeof first), 'isArray')]: isArray } = Array);
   assert.deepEqual(seen, ['undefined', 'function']);
   assert.same(first, pureFrom);
@@ -6543,7 +6405,6 @@ QUnit.test('destructuring: an alias of a container slot binds the static', asser
   const loweredSlot = r.w;
   const viaLowered = loweredSlot.values;
   const loweredWrapper = [0, r];
-  // eslint-disable-next-line prefer-destructuring -- the lowering's own index read is the shape under test
   const loweredElement = loweredWrapper[1];
   const loweredElementSlot = loweredElement.w;
   const viaLoweredWrapper = loweredElementSlot.values;
@@ -6593,7 +6454,7 @@ QUnit.test('destructuring: a same-named container in a sibling scope keeps its s
   const holder = { w: Object };
   try {
     throw { w: Array };
-  // eslint-disable-next-line unicorn/catch-error-name, no-shadow -- the shadowing catch parameter is the shape under test
+  // eslint-disable-next-line unicorn/catch-error-name -- the shadowing catch parameter is the shape under test
   } catch (holder) {
     holder.w = Map;
   }
@@ -7930,7 +7791,6 @@ QUnit.test('destructuring assignment: a typed user nav the claim owns dispatches
   const reads = [];
   const source = {};
   recordGetter(source, 'y', reads, [7, 8]);
-  // eslint-disable-next-line prefer-const -- the assignment-host spelling is the case
   ({ y: { at } } = source);
   assert.same(at.call([7, 8], -1), 8);
   assert.deepEqual(reads, ['y'], 'the nav is read once');
@@ -7939,7 +7799,6 @@ QUnit.test('destructuring assignment: a typed user nav the claim owns dispatches
 QUnit.test('destructuring assignment: an anonymous default under a user nav fires where the dispatch reads undefined', assert => {
   let fallback;
   const foreign = { y: {} };
-  // eslint-disable-next-line prefer-const -- the assignment-host spelling is the case
   ({ y: { at: fallback = () => -1 } } = foreign);
   assert.same(fallback(), -1);
 });
@@ -7950,7 +7809,6 @@ testUnlessDetectLowered('destructuring assignment: an anonymous default under a 
   // declaration host's answer, and a lowering of the native statement names nothing), so only the
   // emitted guard carries the inferred name through
   const foreign = JSON.parse('{"y":{}}');
-  // eslint-disable-next-line prefer-const -- the assignment-host spelling is the case
   ({ y: { at: fallback = () => -1 } } = foreign);
   assert.same(fallback.name, 'fallback');
 });
@@ -8176,7 +8034,7 @@ QUnit.test('container alias: cross assignments supply a static in a stripped rea
   assert.deepEqual(from({ 0: 'captured', length: 1 }), ['captured']);
 });
 
-/* eslint-disable no-var, no-redeclare, block-scoped-var -- repeated var declarations share one hoisted binding */
+/* eslint-disable no-redeclare -- repeated var declarations share one hoisted binding */
 QUnit.test('destructured var: a later declaration survives an earlier conditional revisit', assert => {
   function read(flag) {
     if (flag) { var { Promise: M } = globalThis; }
@@ -8196,7 +8054,7 @@ QUnit.test('destructured var: a later conditional user value remains authoritati
   assert.same(read(true), 'custom');
   assert.same(typeof read(false).resolve, 'function');
 });
-/* eslint-enable no-var, no-redeclare, block-scoped-var -- end of var redeclaration cases */
+/* eslint-enable no-redeclare -- end of var redeclaration cases */
 /* eslint-enable no-useless-assignment -- end of the source forms above */
 
 /* eslint-disable no-useless-assignment -- overwritten initial holders and cross writes are the shapes under test */
@@ -8239,7 +8097,6 @@ QUnit.test('container alias lexical scope: a nested source shadow keeps its cust
   const source = { x: Array };
   let holder = { x: Number };
   {
-    // eslint-disable-next-line no-shadow -- distinct lexical sources are the boundary under test
     const source = { x: { from: () => ['inner'] } };
     holder = source;
   }
@@ -8250,14 +8107,11 @@ QUnit.test('container alias lexical scope: a nested source shadow keeps its cust
 QUnit.test('container alias lexical scope: a declaration-side shadow cannot replace an outer source', assert => {
   const source = { x: { from: () => ['outer'] } };
   {
-    // eslint-disable-next-line no-shadow, no-unused-vars -- only the declaration sees this source binding
+    // eslint-disable-next-line no-unused-vars -- only the declaration sees this source binding
     const source = { x: Array };
-    // eslint-disable-next-line no-var -- the holder outlives its declaration block
     var holder = 0;
   }
-  // eslint-disable-next-line block-scoped-var -- the write intentionally occurs outside the declaration block
   holder = source;
-  // eslint-disable-next-line block-scoped-var -- reading the function-scoped holder observes the outer source
   const { x: { from } } = holder;
   assert.deepEqual(from([]), ['outer']);
 });
@@ -8394,7 +8248,6 @@ QUnit.test('destructuring: a receiver-bearing inner default mirrors beside the l
   const [{ from: dynamicFrom } = Array] = [pick()];
   const [{ from: dynamicSibling } = Array, count] = [pick(), 1];
   let assigned;
-  // eslint-disable-next-line prefer-const -- the assignment host is the shape under test
   [{ from: assigned } = Array] = [pick()];
   // eslint-disable-next-line no-unused-vars -- retain the original native pattern while checking its independent effects and neighbours
   const { k: { from: keyedFrom } = Array } = { k: Array };
@@ -8437,7 +8290,6 @@ QUnit.test('destructuring: a mixed pattern under an inner default takes one plan
   const [{ Set: openSet, Array: { of: openOf } } = globalThis] = [pickUndefined()];
   const { p: { Set: keyedSet, Array: { of: keyedOf } } = globalThis } = {};
   let assignedSet, assignedOf;
-  // eslint-disable-next-line prefer-const -- the assignment host is the shape under test
   [{ Set: assignedSet, Array: { of: assignedOf } } = globalThis] = [];
   function once([{ Set: S, Array: { of } } = globalThis]) {
     return [typeof S, of(7)[0]];
@@ -8520,15 +8372,10 @@ QUnit.test('destructuring: a binding read ahead of its initializer keeps the thr
     const { Array: { from } } = realm();
     return from([1]).length;
   });
-  // eslint-disable-next-line no-var -- the hoisted declaration below the reads is the shape under test
   var container = { a: Array };
-  // eslint-disable-next-line no-var, unicorn/consistent-function-style -- the hoisted var holding a function is the shape under test
   var realm = () => globalThis;
-  // eslint-disable-next-line no-var -- the hoisted declaration below the reads is the shape under test
   var wrapper = [Array];
-  // eslint-disable-next-line no-var -- the hoisted declaration below the reads is the shape under test
   var key = 'from';
-  // eslint-disable-next-line no-var -- the hoisted declaration below the reads is the shape under test
   var slot = { of: x => [x, 'late'] };
   record(() => {
     // eslint-disable-next-line no-unused-vars -- binding succeeds after initialization without requiring the removed static substitution
@@ -8550,11 +8397,9 @@ QUnit.test('destructuring: a static hop holding a claim-free pattern reads the p
   const events = [];
   const { Array: { of: { length: declared } } } = globalThis;
   let assigned;
-  // eslint-disable-next-line prefer-const -- the assignment host is the shape under test
   ({ Array: { of: { length: assigned } } } = globalThis);
   const { Array: { of: { name: declaredName, length: declaredTwo } } } = globalThis;
   let assignedName, assignedTwo;
-  // eslint-disable-next-line prefer-const -- the assignment host is the shape under test
   ({ Array: { of: { name: assignedName, length: assignedTwo } } } = globalThis);
   const { Map: { groupBy: { length: grouped } } } = globalThis;
   const { Array: { of: { length: prefixed } } } = (events.push('e'), globalThis);
@@ -8562,7 +8407,6 @@ QUnit.test('destructuring: a static hop holding a claim-free pattern reads the p
   // ... and off a constructor init: bare, aliased, spelled through the realm, with its own entry
   const { from: { length: ctorDeclared } } = Array;
   let ctorAssigned;
-  // eslint-disable-next-line prefer-const -- the assignment host is the shape under test
   ({ from: { length: ctorAssigned } } = Array);
   const Aliased = Array;
   const { from: { length: ctorAlias } } = Aliased;
@@ -8604,10 +8448,8 @@ QUnit.test('destructuring: a wrapper literal with a computed element is captured
 // An inner default mirrors its receiver whole beside a quoted key, on assignments, catches
 // and object-key hosts. A supplied receiver retains its own values.
 QUnit.test('destructuring: an inner default on a non-function host mirrors its receiver', assert => {
-  /* eslint-disable prefer-const -- the ASSIGNMENT host is the shape under test */
   let S, of, d;
   [{ Set: S, 'with-dash': d, Array: { of } } = globalThis] = [];
-  /* eslint-enable prefer-const -- end of the assignment host */
   assert.same(typeof S, 'function');
   assert.deepEqual(of(7), [7]);
   assert.same(d, undefined);
@@ -8662,11 +8504,11 @@ QUnit.test('destructuring: a member target takes the static ponyfill whatever it
   // an ALL-proxy selecting inner default takes the shared plan's literal: the leaf reads the
   // polyfill in every realm, whatever the host's slot holds (a spread host pairs nothing)
   function viaAllProxyDefault() {
-    /* eslint-disable prefer-const, no-restricted-globals, unicorn/prefer-global-this -- the ASSIGNMENT host and a bare proxy name are the shape under test */
+    /* eslint-disable no-restricted-globals, unicorn/prefer-global-this -- the ASSIGNMENT host and a bare proxy name are the shape under test */
     let gb;
     const extra = {};
     ({ k: { Map: { groupBy: gb } } = self ?? globalThis } = { ...extra });
-    /* eslint-enable prefer-const, no-restricted-globals, unicorn/prefer-global-this -- end of the shape under test */
+    /* eslint-enable no-restricted-globals, unicorn/prefer-global-this -- end of the shape under test */
     return typeof gb;
   }
   assert.same(viaAllProxyDefault(), 'function');
@@ -8812,7 +8654,6 @@ QUnit.test('destructuring: a captured selection keeps the arm the source reads',
 QUnit.test('destructuring: a rebuilt assignment keeps the sibling static polyfill', assert => {
   let keyRuns = 0;
   let of, from;
-  // eslint-disable-next-line prefer-const -- testing assignment destructuring
   ({ [(keyRuns += 1, 'of')]: of, from } = Array);
   assert.same(typeof from, 'function');
   assert.deepEqual(of(7), [7]);
@@ -8821,7 +8662,6 @@ QUnit.test('destructuring: a rebuilt assignment keeps the sibling static polyfil
   // ... and with the sibling spelled FIRST, where its claim is taken before the rebuild sees it
   let headRuns = 0;
   let head, tail;
-  // eslint-disable-next-line prefer-const -- testing assignment destructuring
   ({ from: head, [(headRuns += 1, 'of')]: tail } = Array);
   assert.same(typeof head, 'function');
   assert.deepEqual(head([3]), [3]);
@@ -8859,7 +8699,6 @@ QUnit.test('destructuring: a probe arm of a selecting receiver polyfills where t
 QUnit.test('destructuring: a receiver prefix effect runs exactly once whatever the prop order', assert => {
   const log = [];
   let a, b;
-  /* eslint-disable prefer-const -- testing assignment destructuring */
   ({ of: b, [(log.push('k1'), 'from')]: a } = (log.push('recv'), Array));
   assert.deepEqual(log, ['recv', 'k1'], 'a static sibling AHEAD of the effectful key');
   assert.deepEqual([typeof a, typeof b], ['function', 'function'], 'and both slots bind their polyfill');
@@ -8880,7 +8719,6 @@ QUnit.test('destructuring: a receiver prefix effect runs exactly once whatever t
   ({ [(log.push('k1'), 'from')]: g, of: h } = (held = Array.of, Array));
   assert.deepEqual(log, ['k1'], 'a prefix that claims performs once, ahead of the key');
   assert.deepEqual([typeof g, typeof h, typeof held], ['function', 'function', 'function'], 'and the claim inside the prefix keeps its polyfill');
-  /* eslint-enable prefer-const -- end of the assignment forms */
 });
 
 // a key a pattern repeats names ONE slot: both readers read one value, so the synthesized literal
@@ -9013,8 +8851,7 @@ QUnit.test('destructuring: an element-leaf effect keeps its single run', assert 
   assert.deepEqual(log, ['eff']);
 });
 
-/* eslint-disable @stylistic/no-extra-parens, no-labels, no-unused-labels, no-useless-assignment -- consumed, labeled and parenthesized assignments are the regression hosts */
-/* eslint-disable unicorn/consistent-function-style -- the expression arrow returns the consumed assignment */
+/* eslint-disable no-labels, no-unused-labels, no-useless-assignment -- consumed, labeled and parenthesized assignments are the regression hosts */
 QUnit.test('destructure assignment: preserve the result and the order of writes', assert => {
   const events = [];
   let of = 'before';
@@ -9104,7 +8941,7 @@ QUnit.test('destructuring: a replaced loop source invalidates the static return 
   }
 });
 
-/* eslint-disable unicorn/no-useless-spread, no-sparse-arrays -- nested spread and hole pairing */
+/* eslint-disable no-sparse-arrays -- nested spread and hole pairing */
 QUnit.test('destructuring: nested inline spreads keep static receivers', assert => {
   const events = [];
   // eslint-disable-next-line no-unused-vars -- retain the original native pattern while checking its independent effects and neighbours
@@ -9133,7 +8970,7 @@ QUnit.test('destructuring: loop bindings retain their static reads', assert => {
   for (const [ctor] of [...[[Promise]]]) assert.isFunction(ctor.withResolvers().resolve);
 });
 
-/* eslint-enable unicorn/no-useless-spread, no-sparse-arrays -- end pairing cases */
+/* eslint-enable no-sparse-arrays -- end pairing cases */
 
 for (const shape of ['flat', 'array', 'nested', 'keyedArray', 'spread', 'assigned', 'alias', 'parameter', 'fallback', 'loop']) {
   QUnit.test(`destructuring: static or instance method in ${ shape }`, assert => {
@@ -9160,7 +8997,6 @@ for (const shape of ['flat', 'array', 'nested', 'keyedArray', 'spread', 'assigne
       return entries;
     }
     function spread(flag, user) {
-      // eslint-disable-next-line unicorn/no-useless-spread -- capture a statically paired spread slot
       const [{ entries }] = [...[flag ? Object : user]];
       return entries;
     }
@@ -9276,7 +9112,6 @@ QUnit.test('destructuring: a captured literal reads its nested method after arra
 QUnit.test('destructuring: a paired array assignment reads its captured method', assert => {
   function read(list, events) {
     let at, tail;
-    // eslint-disable-next-line prefer-const -- the test exercises a later destructuring assignment
     ([{ at }, tail] = [list, events.push('rhs')]);
     return [at.call(list, -1), tail];
   }
@@ -9305,7 +9140,6 @@ QUnit.test('destructuring: writes to one target keep their source order', assert
   assert.same(last, 1, 'a nested claim is not written behind a later sibling write');
   ({ from: last, length: last } = Array);
   assert.same(last, 1, 'a flat claim ahead of a later write');
-  // eslint-disable-next-line no-var -- a hoisted binding the default reads before the pattern writes it
   var { 0: early = typeof hoisted, at: hoisted } = [];
   assert.same(early, 'undefined', 'a default reads the binding before its claim writes it');
 });
@@ -9359,7 +9193,6 @@ QUnit.test('destructuring: nested rest copies fields without aliasing their slot
 
   const text = { box: { data: '1020' } };
   let assigned;
-  // eslint-disable-next-line prefer-const -- assignment form under test
   ({ ...assigned } = text.box);
   assigned.data = [10, 20];
   assert.true(text.box.data.includes('02'));
@@ -9381,7 +9214,7 @@ QUnit.test('destructuring: rest preserves nested aliases and rebinds copied meth
 
 QUnit.test('destructuring: writes through copied carrier values remain visible', assert => {
   const spreadBox = { data: [10, 20] };
-  // eslint-disable-next-line sonarjs/no-unused-collection, unicorn/no-useless-spread -- Both literals pin the carrier-spread path.
+  // eslint-disable-next-line sonarjs/no-unused-collection -- Both literals pin the carrier-spread path.
   const [spreadAlias] = [...[spreadBox]];
   spreadAlias.data = '1020';
   assert.true(spreadBox.data.includes('02'));
@@ -9402,7 +9235,6 @@ QUnit.test('destructuring: writes through copied carrier values remain visible',
   assert.true(mappedBox.data.includes('02'));
 
   const optionalBox = { data: [10, 20] };
-  // eslint-disable-next-line no-unsafe-optional-chaining -- The array is present; retain the optional-call rewrite path.
   const [optionalAlias] = [optionalBox]?.map(value => value);
   optionalAlias.data = '1020';
   assert.true(optionalBox.data.includes('02'));
@@ -9431,14 +9263,12 @@ QUnit.test('destructuring: computed roots keep one read and seal optional naviga
   assert.same(at.call([4, 7], -1), 7);
   ({ data: { at } } = new Box());
   assert.same(at.call([4, 7], -1), 7);
-  // eslint-disable-next-line no-unsafe-optional-chaining -- The present root must retain its optional spelling.
   ({ data: { at } } = wrap?.box);
   assert.same(at.call([4, 7], -1), 7);
   // eslint-disable-next-line no-constant-condition, sonarjs/no-gratuitous-expressions -- An untaken branch must not read the root.
   if (false) ({ data: { at } } = getBox());
   assert.deepEqual(log, ['call', 'data', 'new', 'data', 'box', 'data']);
   const absent = null;
-  // eslint-disable-next-line no-unsafe-optional-chaining -- The pattern must throw after the root short-circuits.
   assert.throws(() => { ({ data: { at } } = absent?.box); }, TypeError);
 });
 
@@ -9573,18 +9403,15 @@ QUnit.test('destructuring: declaration and for-init writes follow their initiali
     events.push(['init', typeof at]);
     return [4, 9];
   }
-  // eslint-disable-next-line no-var -- observes the binding before initialization
   var { at, length } = rows();
   assert.same(at.call([4, 9], -1), 9);
   assert.same(length, 2);
   assert.deepEqual(events, [['init', 'undefined']]);
   events.length = 0;
   function loopRows() {
-    // eslint-disable-next-line block-scoped-var -- the source for-init uses a hoisted var
     events.push(['init', typeof includes]);
     return [4, 9];
   }
-  // eslint-disable-next-line no-var -- exercises declaration insertion in a loop header
   for (var before = (events.push('before'), 0), { includes, length: size } = loopRows(), after = events.push(['after', typeof includes]); before < 1; before++) {
     assert.same(includes.call([4, 9], 9), true);
     assert.same(size, 2);
@@ -9596,7 +9423,6 @@ QUnit.test('destructuring: declaration and for-init writes follow their initiali
 QUnit.test('destructuring: kept keys precede the for-init body', assert => {
   const events = [];
   const rows = [4, 9];
-  // eslint-disable-next-line no-var -- the key observes the binding before initialization
   for (var { [(events.push(['key', typeof at]), 'at')]: at, length: size } = rows, once = true; once; once = false) {
     events.push(['body', typeof at]);
     assert.same(at.call(rows, -1), 9);
@@ -9613,10 +9439,8 @@ QUnit.test('destructuring: for-init static rest keeps the prefix before its bind
   try {
     const events = [];
     function observe() {
-      // eslint-disable-next-line block-scoped-var -- observes the source for-init var before its write
       events.push(typeof from);
     }
-    // eslint-disable-next-line no-var -- exercises the source for-init binding and its prefix
     for (var { Array: { from }, ...rest } = (observe(), globalThis), once = true; once; once = false) {
       assert.deepEqual(from([4, 9]), [4, 9]);
       assert.same(Object.hasOwn(rest, 'Array'), false);

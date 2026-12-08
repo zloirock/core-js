@@ -2,7 +2,6 @@ import { withWindowPresence } from './unbacked-window-host.cjs';
 
 QUnit.test('destructuring capture: an iterator leaf beside a static is served', assert => {
   let from, iterator;
-  // eslint-disable-next-line prefer-const -- the assignment host is the tested shape
   ({ Array: { from, prototype: { [Symbol.iterator]: iterator } } } = globalThis);
   assert.deepEqual(from([7]), [7]);
   assert.same(iterator.call([8]).next().value, 8);
@@ -37,7 +36,6 @@ QUnit.test('destructuring capture: a used assignment still rejects a nullish sou
     let result;
     let failure;
     try {
-      // eslint-disable-next-line no-unsafe-optional-chaining -- nullish coercion must still throw when its result is used
       result = { of } = globalThis.window?.Array;
     } catch (error) {
       failure = error;

@@ -152,7 +152,6 @@ QUnit.test('destructuring parameter: prototype defaults keep supplied getters an
 });
 
 QUnit.test('destructuring parameter: realm prototype defaults preserve supplied values', assert => {
-  // eslint-disable-next-line unicorn/consistent-function-style -- exercise an arrow parameter default
   const read = ({ Array: { prototype: { includes } } } = globalThis) => includes.call([3], 3);
   assert.same(read(), true);
   assert.same(read({ Array: { prototype: { includes() { return 'own'; } } } }), 'own');
@@ -617,7 +616,6 @@ QUnit.test('destructuring parameter: an argument assignment preserves target and
     receiver = 'ab';
     return receiver;
   }
-  // eslint-disable-next-line no-sequences -- the target key must run before the assigned value
   assert.deepEqual(read(holder[events.push('key'), 'value'] = [(events.push('source'), 1)], events.push('argument')), [4, 4]);
   assert.deepEqual(receiver, [1]);
   assert.deepEqual(events, ['key', 'source', 'store', 'argument', 'body']);
@@ -646,7 +644,7 @@ QUnit.test('destructuring parameter: a member default store keeps its target cla
   const events = [];
   const keys = ['slot'];
   const holder = {};
-  // eslint-disable-next-line default-param-last, no-sequences -- exercise the default and target evaluation order
+  // eslint-disable-next-line default-param-last -- exercise the default and target evaluation order
   function read(first = (events.push('parameter'), 0), { toSorted } = holder[events.push('key'), keys.at(0)] = (events.push('source'), [3, 1]), last) {
     return [toSorted, first, last];
   }
@@ -725,7 +723,6 @@ QUnit.test('destructuring parameter: a stored factory receiver keeps its argumen
 QUnit.test('destructuring parameter: escaped flat receivers serve the actual incoming value', assert => {
   function readAt({ at }) { return at; }
   function readIncludes({ includes } = [1, 2]) { return includes; }
-  // eslint-disable-next-line unicorn/consistent-function-style -- exercise an escaped arrow parameter
   const callback = ({ concat }) => concat;
   assert.isFunction(readAt, 'unknown callers still receive the method dispatcher');
   assert.isFunction(readIncludes, 'supplied values can override the receiver default');
@@ -921,7 +918,6 @@ QUnit.test('destructuring parameter: captured nested siblings keep their source 
 QUnit.test('destructuring parameter: a nested default retains its parameter scope', assert => {
   // eslint-disable-next-line no-undef, sonarjs/no-reference-error -- a parameter default cannot see the body binding
   function read({ value: { at } = parameterScopeReceiver }) {
-    // eslint-disable-next-line no-var -- moving the default into the body would expose this hoisted binding
     var parameterScopeReceiver = 'ab';
     return [at, parameterScopeReceiver];
   }

@@ -1,4 +1,3 @@
-/* eslint-disable @stylistic/no-extra-parens, no-unsafe-optional-chaining -- source seals are the boundary under test */
 import { withWindowPresence } from './unbacked-window-host.cjs';
 import { withRealmSlot } from './helpers/window-without-self-host.js';
 

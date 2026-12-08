@@ -1,5 +1,5 @@
 // A previous lowering's temporary is still source, not a polyfilled receiver.
-// eslint-disable-next-line no-var, no-underscore-dangle -- Reproduce a foreign lowerer's temporary.
+// eslint-disable-next-line no-underscore-dangle -- Reproduce a foreign lowerer's temporary.
 var _ref;
 _ref = [3, 7];
 const last = _ref.at(-1);

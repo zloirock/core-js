@@ -1,4 +1,4 @@
-/* eslint-disable prefer-const, no-unreachable-loop -- The declaration kinds and loop initializer are under test. */
+/* eslint-disable no-unreachable-loop -- The declaration kinds and loop initializer are under test. */
 QUnit.test('destructuring: discarded getters keep their source position', assert => {
   const events = [];
   function note(value) {
@@ -55,7 +55,6 @@ QUnit.test('destructuring: a partial consume keeps the earlier declarator first'
 QUnit.test('destructuring: retained prefix precedes the static binding', assert => {
   let seen;
   function observe() { seen = typeof isInteger; }
-  // eslint-disable-next-line no-var -- var observes the old binding on lowered ES5 too.
   var { Number: { isInteger, ...numbers }, WeakMap: W } = (observe(), globalThis);
   assert.same(seen, 'undefined');
   assert.true(isInteger(7));

@@ -18,7 +18,6 @@ QUnit.test('the appended argument selects the receiver even when the list is par
   function appendReceiver(args) { args.push(Array); }
   function read(install) {
     const args = [Map, 'from', () => [71]];
-    // eslint-disable-next-line @stylistic/no-extra-parens -- unplugin retains these parentheses in its AST
     if (install) appendReceiver((args));
     Reflect.set(...args);
     return Array.from([2]);

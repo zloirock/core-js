@@ -16,7 +16,6 @@ QUnit.test('a plain read above a stored or aliased window throws before the argu
     }
     assert.same(run(() => (stored = globalThis.window?.self).Array.from((events.push('stored'), [7]))[0]), live ? 7 : 'TypeError');
     assert.same(stored, live ? alias : undefined);
-    // eslint-disable-next-line no-unsafe-optional-chaining -- the sealed read must throw before the argument
     assert.same(run(() => (globalThis.window?.self)[key].of((events.push('keyed'), 9))[0]), live ? 9 : 'TypeError');
     assert.same(run(() => alias.self?.Array.of((events.push('alias'), 11))[0]), live ? 11 : 'TypeError');
     assert.same(run(() => alias?.self?.Array.of((events.push('optional'), 13))[0]), live ? 13 : undefined);
@@ -25,7 +24,6 @@ QUnit.test('a plain read above a stored or aliased window throws before the argu
 });
 
 QUnit.test('a static iterator method is read on the constructor that called it', assert => {
-  // eslint-disable-next-line unicorn/no-static-only-class -- the subclass calls the inherited method with a different receiver
   class Collection {
     static * [Symbol.iterator]() { yield this; }
     static first() { return this[Symbol.iterator]().next().value; }
@@ -56,10 +54,8 @@ QUnit.test('effectful realm keys retain the window read and its evaluation order
     const events = [];
     let first, second;
     function read() {
-      // eslint-disable-next-line no-sequences -- the effect belongs to the window key
       return (first = globalThis, second = first[events.push('sequence'), 'window'].self)?.Array;
     }
-    // eslint-disable-next-line no-sequences -- the key is evaluated even when the member base is nullish
     function remove() { return delete globalThis.window[events.push('delete'), 'self'].e2eAbsentRealmKey; }
     if (live) {
       assert.same(read(), Array);
@@ -88,7 +84,6 @@ QUnit.test('realm alias: an optional window probe keeps its short-circuit', asse
     assert.same(typeof viaGlobal.window?.Array, live ? 'function' : 'undefined', 'a typeof');
     function construct() {
       try {
-        // eslint-disable-next-line no-unsafe-optional-chaining -- constructing the short-circuit IS the form
         return new (viaGlobal.window?.Array)(2).length;
       } catch (error) {
         return error instanceof TypeError ? 'TypeError' : 'other';
@@ -137,7 +132,6 @@ QUnit.test('realm alias: a later write keeps the optional receiver and argument 
   for (const present of [false, true]) withWindowPresence(present, live => {
     withTemporaryProperty(globalThis, 'e2eLaterAliasList', ['held'], () => {
       let realm;
-      // eslint-disable-next-line prefer-const -- the separate write is the tested alias shape
       realm = globalThis.window;
       let calls = 0;
       const result = realm?.window?.self.e2eLaterAliasList.at((calls++, -1));
@@ -161,7 +155,6 @@ QUnit.test('a stored nullable alias keeps plain reads and optional guards distin
       }
     }
     assert.same(read(() => (first = second = saved).self?.box), live ? undefined : 'TypeError');
-    // eslint-disable-next-line @stylistic/no-extra-parens -- keep the computed sequence visible
     assert.same(read(() => typeof (first = saved).self[(events.push('key'), 'Array')]), live ? 'function' : 'TypeError');
     assert.same(read(() => typeof (box.value = saved.self)), live ? 'object' : 'TypeError');
     assert.deepEqual(events, live ? ['key', 'set'] : []);

@@ -1,4 +1,4 @@
-/* eslint-disable dot-notation, no-lone-blocks, no-shadow -- regression inputs require literal keys and lexical shadows */
+/* eslint-disable dot-notation, no-lone-blocks -- regression inputs require literal keys and lexical shadows */
 /* eslint-disable unicorn/no-unreadable-array-destructuring, unicorn/no-unused-properties -- regression inputs require member targets */
 /* eslint-disable unicorn/no-unsafe-property-key -- the regression must exercise implicit key coercion */
 
@@ -160,7 +160,6 @@ QUnit.test('explicit literal slots retain their types beside unknown computed ke
   function paired(key) {
     const box = {
       get rows() { return [8, 9]; },
-      // eslint-disable-next-line no-empty-function -- the setter only pairs with the getter
       set rows(value) {},
       [key]: 0,
     };

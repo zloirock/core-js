@@ -10,10 +10,8 @@ QUnit.test('delete: an enum hop keeps its stored probe and nested claims', asser
     let held, value;
     withRealmSlot('enumDeleteBox', box, () => {
       try {
-        /* eslint-disable no-sequences -- comma operator records computed-key evaluation order */
         // @ts-expect-error the realm field is installed by the foreign host helper
         value = delete (log.push('before'), held = (log.push([7].at(0)), globalThis.window))[Hop.SELF].enumDeleteBox[log.push('key'), 'value'];
-        /* eslint-enable no-sequences -- end computed-key evaluation order probe */
       } catch (error) {
         value = error instanceof TypeError ? 'TypeError' : 'other';
       }

@@ -2,7 +2,6 @@
 export function makeSubclass(flag) {
   return class extends (() => {
     if (flag) return Map;
-    // eslint-disable-next-line unicorn/no-static-only-class -- the other return must also be a valid superclass
     return class {
       static groupBy() {
         return { get: () => ['custom'] };

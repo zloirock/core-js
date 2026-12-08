@@ -14,7 +14,6 @@ QUnit.test('destructuring: exported sentinel-shaped leaves remain externally rea
 
 QUnit.test('destructuring assignment: a sole nested instance claim reads its constructor getter once', assert => {
   let reads = 0;
-  // eslint-disable-next-line unicorn/no-static-only-class -- the class getter is the source receiver
   class Source {
     static get A() {
       reads++;
@@ -22,21 +21,18 @@ QUnit.test('destructuring assignment: a sole nested instance claim reads its con
     }
   }
   let method;
-  // eslint-disable-next-line prefer-const -- assignment is the host under test
   ({ prototype: { at: method } } = Source.A);
   assert.same(reads, 1, 'the dispatch performs the sole source read');
   assert.same(method.call([1, 2], -1), 2, 'the nested instance method works without its native');
 
   const quiet = { A: Array };
   let quietMethod;
-  // eslint-disable-next-line prefer-const -- the quiet assignment is the control
   ({ prototype: { at: quietMethod } } = quiet.A);
   assert.same(quietMethod.call([3, 4], -1), 4, 'the quiet receiver keeps the same dispatch');
 });
 
 QUnit.test('destructuring assignment: getter reads stay inside bodyless and discarded sequence hosts', assert => {
   const events = [];
-  // eslint-disable-next-line unicorn/no-static-only-class -- the class getter is the source receiver
   class Source {
     static get A() {
       events.push('read');
@@ -49,7 +45,6 @@ QUnit.test('destructuring assignment: getter reads stay inside bodyless and disc
   if (!events.length) ({ prototype: { at: method } } = Source.A);
   assert.deepEqual(events, ['read'], 'the taken bodyless assignment reads once');
   assert.same(method.call([1, 2], -1), 2);
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the discarded sequence host is the syntax under test
   (events.push('before'), ({ prototype: { at: method } } = Source.A), events.push('after'));
   assert.deepEqual(events, ['read', 'before', 'read', 'after'], 'the sequence keeps the source slot');
   assert.same(method.call([3, 4], -1), 4);
@@ -81,7 +76,6 @@ QUnit.test('destructuring assignment: a receiver capture keeps every sibling ins
   };
   const known = [1, [2]];
   let method, flat;
-  // eslint-disable-next-line prefer-const -- both assignment targets are the host under test
   ({ y: { flat: method }, z: { flat } } = { y: receiver, z: known });
   assert.same(method, selected, 'the getter selects the original method');
   assert.deepEqual(flat.call(known), [1, 2], 'the later sibling also receives its polyfill');
@@ -134,7 +128,6 @@ QUnit.test('destructuring declaration: a selected static keeps its source getter
       },
     };
     let groupBy;
-    // eslint-disable-next-line prefer-const -- assignment is the native control for the declaration sink
     ({ groupBy } = flag ? shelf.M : Object);
     return groupBy([3, 4], value => value % 2).size;
   })(true);
@@ -161,7 +154,6 @@ export function readPriorIteratorEffect(extra) {
 export function readPriorIteratorVoid(extra) {
   // eslint-disable-next-line no-unused-vars -- the prior-output sentinel deliberately remains unread
   const { w: { [iteratorKey]: _unused3 } } = { ...extra, w: globalThis };
-  // eslint-disable-next-line no-void -- the unary expression is the host under test
   void getIteratorMethod(globalThis);
 }
 
@@ -254,7 +246,6 @@ QUnit.test('destructuring: prior iterator extraction survives expression and sus
 // The open call keeps the condition live while both arms select the same constructor.
 export function readMirroredAssignment(pick) {
   let from, at;
-  // eslint-disable-next-line prefer-const -- assignment targets are the source host under test
   ({ from, prototype: { at } } = pick() ? Array : Array);
   return [from([3])[0], at.call([4], 0)];
 }
@@ -263,7 +254,6 @@ let queuedAssignmentSource;
 export function setQueuedAssignmentSource(value) { queuedAssignmentSource = value; }
 setQueuedAssignmentSource({ keys: undefined, data: [1] });
 let queuedKeys, queuedAt;
-// eslint-disable-next-line prefer-const -- the earlier flat claim precedes a nested receiver capture
 ({ keys: queuedKeys, data: { at: queuedAt } } = queuedAssignmentSource);
 
 QUnit.test('destructuring assignment: a mirror retains its earlier served assignment target', assert => {
@@ -297,7 +287,6 @@ QUnit.test('destructuring assignment: queued and nested reads share the original
   };
   setQueuedAssignmentSource(original);
   let keys, at;
-  // eslint-disable-next-line prefer-const -- both targets are written by the queued source host
   ({ keys, data: { at } } = queuedAssignmentSource);
   assert.same(keys, undefined, 'the first own undefined slot stays undefined');
   assert.same(at, selected, 'the later read uses the receiver captured before its binding changed');
@@ -308,11 +297,10 @@ QUnit.test('destructuring assignment: queued and nested reads share the original
 QUnit.test('destructuring assignment: quiet inner hops keep quoted and numeric source keys', assert => {
   const quoted = { wrapper: { data: [1] }, tail: 7 };
   let at, quotedTail;
-  // eslint-disable-next-line prefer-const, @stylistic/quote-props -- the source key spelling is the regression
+  // eslint-disable-next-line @stylistic/quote-props -- the source key spelling is the regression
   ({ 'wrapper': { 'data': { at } }, tail: quotedTail } = quoted);
   const numeric = [[[1]], 8];
   let includes, numericTail;
-  // eslint-disable-next-line prefer-const -- numeric member spelling belongs to the assignment renderer
   ({ 0: { 0: { includes } }, 1: numericTail } = numeric);
   assert.same(at.call([4], 0), 4, 'the quoted array receiver keeps its family');
   assert.same(includes.call([4], '4'), false, 'the numeric array receiver keeps its family');
@@ -348,7 +336,6 @@ QUnit.test('destructuring assignment: a sole outer hop preserves a deeper siblin
     },
   });
   let keys, before, at;
-  // eslint-disable-next-line prefer-const -- a deeper shared receiver survives the earlier native getter
   ({ keys, wrapper: { row: { before, data: { at } } } } = queuedAssignmentSource);
   assert.same(keys, undefined, 'the first native slot stays undefined');
   assert.same(before, 7, 'the deeper native slot keeps its value');
@@ -368,7 +355,6 @@ QUnit.test('destructuring: literal receiver keeps its slot and a bodyless single
   assert.same(first, 1);
   assert.deepEqual(log, ['first', 'get', 'call']);
   log.length = 0;
-  // eslint-disable-next-line no-var -- the bodyless declaration is the source form under test
   if (rows.length) var { w: { at: next } } = { w: (log.push('prefix'), source.rows) };
   assert.same(next.call(rows, 0), 7);
   assert.deepEqual(log, ['prefix', 'get']);

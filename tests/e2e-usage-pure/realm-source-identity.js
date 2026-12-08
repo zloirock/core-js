@@ -27,7 +27,6 @@ QUnit.test('realm source: shadowed names keep missing-slot defaults', assert => 
 QUnit.test('realm source: a user conditional is evaluated only once', assert => {
   const log = [];
   function read(self) {
-    // eslint-disable-next-line no-void -- Keep the user-written twin of a generated guard.
     const { at, includes } = (log.push('test'), log.length > 1) ? void 0 : self;
     return [at.call(self, 0), includes.call(self, 23)];
   }
@@ -38,7 +37,6 @@ QUnit.test('realm source: a user conditional is evaluated only once', assert => 
 QUnit.test('realm source: effectful keys preserve initializer evaluation', assert => {
   const log = [];
   withTemporaryProperty(globalThis, 'window', globalThis, () => {
-    // eslint-disable-next-line @stylistic/no-extra-parens -- The effectful computed key is the source form under test.
     const { Array: { from } } = (log.push('prefix'), globalThis)[(log.push('key'), 'window')];
     assert.same(from, Object.getOwnPropertyDescriptor(Array, 'from')?.value);
     assert.deepEqual(log, ['prefix', 'key']);

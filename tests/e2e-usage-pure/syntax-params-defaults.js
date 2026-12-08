@@ -6,6 +6,8 @@
 // effect must run ONLY when the default fires, and the scope-gate / per-branch paths must stay
 // runtime-correct. Generic "default value works" tests are intentionally absent.
 
+import { testUnlessDetectLowered } from './helpers/test-unless-detect-lowered.js';
+
 // --- Synth-swap: a caller-passed receiver overrides the polyfilled default ---
 
 QUnit.test('params: param-default no-arg uses the polyfill, caller receiver overrides it', assert => {
@@ -737,7 +739,6 @@ QUnit.test('params: a held construction of a function widens it the same way', a
 });
 
 QUnit.test('destructure synth: caller-correct defaults keep their method literal', assert => {
-  // eslint-disable-next-line no-unsafe-optional-chaining -- the accepted default-slot exception is under test
   function overAHop({ of, from } = globalThis.window?.self.Array) {
     return [of, from];
   }
@@ -983,12 +984,10 @@ QUnit.test('consumed parameters: a sealed absent realm hop still throws', assert
     // eslint-disable-next-line default-param-last, es/no-nonstandard-object-properties, no-unused-vars -- the dead default and shadow pin the receiver frame
     assert.throws(() => (function ({ from } = Object, globalThis) {
       return from;
-    // eslint-disable-next-line no-unsafe-optional-chaining -- the sealed receiver must preserve this throw
     })((globalThis.window?.self).Array), TypeError);
     // eslint-disable-next-line default-param-last, es/no-nonstandard-object-properties, no-unused-vars -- a non-polyfilled sibling must preserve the same receiver throw
     assert.throws(() => (function ({ from, other } = Object, globalThis) {
       return [from, other];
-    // eslint-disable-next-line no-unsafe-optional-chaining -- the mixed pattern still observes the sealed receiver
     })((globalThis.window?.self).Array), TypeError);
   } else {
     assert.same(globalThis.window.self, globalThis.window);
@@ -1082,7 +1081,6 @@ QUnit.test('params: a nested default captures its receiver before a key writes t
 QUnit.test('params: a closure in a default reads past the body declarations of its names', assert => {
   const s = 'abc';
   function last(p = () => s.at(-1)) {
-    // eslint-disable-next-line no-shadow -- the body declaration of the name is the case under test
     const s = [1, 2];
     return [p(), s.length];
   }
@@ -1098,7 +1096,6 @@ QUnit.test('params: a closure in a default reads past the body declarations of i
 // ... and so does a closure written in a catch parameter, past the clause's body block. Babel's lowering
 // moves the parameter's default into that block, where the body's declaration captures the name before
 // post-only detection runs
-const testUnlessDetectLowered = typeof E2E_DETECT_LOWERED === 'undefined' ? QUnit.test : QUnit.skip;
 testUnlessDetectLowered('params: a closure in a catch parameter reads past the clause body', assert => {
   let grouped;
   try {

@@ -6,7 +6,6 @@ QUnit.test('mutation call channel: call-returned-spread-parameter', assert => {
   function patched() { return 'PATCHED'; }
   function pick(a, b) { return b; }
   try {
-    // eslint-disable-next-line unicorn/no-useless-spread -- The spread is the argument channel under test.
     pick(...[1, Array]).from = patched;
     assert.same(Array.from([1]), 'PATCHED');
   } finally {

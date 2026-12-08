@@ -9,11 +9,9 @@ QUnit.test('destructuring assignment: a claim over a slot that runs code beside 
     return [1, 2];
   }
   let at, other, includes, twin;
-  // eslint-disable-next-line prefer-const -- the assignment is the host under test
   ({ y: { at }, o: other } = { y: make('y'), o: (events.push('o'), 1) });
   assert.same(at.call([5, 6], -1), 6, 'the claim reads the polyfilled method');
   assert.same(other, 1);
-  // eslint-disable-next-line prefer-const -- the assignment is the host under test
   ({ z: twin, y: { includes } } = { z: make('z'), y: make('w') });
   assert.true(includes.call([5, 6], 6));
   assert.deepEqual(twin, [1, 2]);
@@ -28,7 +26,6 @@ QUnit.test('destructuring assignment: unbraced and sequence hosts serve a claim 
   }
   let findLast, toSorted, guarded, kept;
   if (calls === 0) ({ y: { findLast }, o: guarded } = { y: make(), o: 2 });
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the discarded sequence element is the host under test
   const result = (({ x: { y: { toSorted } }, o: kept } = { x: { y: make() }, o: 3 }), 5);
   assert.same(findLast.call([1, 2, 3], item => item < 3), 2);
   assert.deepEqual(toSorted.call([2, 1]), [1, 2]);

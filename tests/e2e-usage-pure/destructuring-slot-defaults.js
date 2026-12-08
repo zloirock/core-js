@@ -24,7 +24,6 @@ QUnit.test('slot defaults: a bare undefined may name a binding', assert => {
   }
   assert.same(pick({ of: () => 'PARAMETER' }), 'PARAMETER');
   // ... and a spelled-out `void` leaves the slot undefined, so the default serves the read
-  // eslint-disable-next-line no-void -- the spelled-out `void` is the case under test
   const [V = Array] = [void 0];
   assert.deepEqual(V.of(2), [2]);
 });

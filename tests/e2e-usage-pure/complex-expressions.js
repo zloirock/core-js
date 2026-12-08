@@ -197,7 +197,6 @@ QUnit.test('complex: polyfillable member reads in new-expression argument slots'
   const seTag = new Tag((effects.push('e'), arr).at, set, base, mods);
   assert.same(effects.length, 1);
   assert.same(typeof seTag.parts[0], 'function');
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the SE-prefixed computed key IS the case under test
   const keyTag = new Tag(arr[(effects.push('k'), 'includes')], set, base, mods);
   assert.deepEqual(effects, ['e', 'k']);
   assert.same(typeof keyTag.parts[0], 'function');
@@ -234,10 +233,9 @@ QUnit.test('complex: inline IIFE receiver prefix side effect runs once', assert 
 QUnit.test('complex: alias written in a branch arm of the guard test throws like native', assert => {
   const c = false;
   let inArm;
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the parenthesized arm write is the shape under test
   assert.throws(() => (c ? (inArm = globalThis) : 1) ? inArm.Promise.resolve(1) : 0, TypeError);
   let onSpine;
-  // eslint-disable-next-line no-eq-null, no-void -- the lowered guard shape is the case under test
+  // eslint-disable-next-line no-eq-null -- the lowered guard shape is the case under test
   const settled = (onSpine = globalThis) == null ? void 0 : onSpine.Promise.resolve(3);
   return settled.then(v => {
     assert.same(v, 3);
@@ -300,7 +298,6 @@ QUnit.test('wrapper capture: shadowed names preserve the outer container', asser
   const original = { x: Array };
   let alias = { x: Object };
   {
-    // eslint-disable-next-line no-shadow -- the two binding identities are the boundary under test
     const original = { x: Array };
     alias = { box: original };
     alias.box.x = { from: () => 'custom' };

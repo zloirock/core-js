@@ -1,4 +1,3 @@
-/* eslint-disable @stylistic/no-extra-parens -- Source boundaries and order are under test. */
 import { withWindowPresence } from './unbacked-window-host.cjs';
 
 QUnit.test('iterator extraction consumes the guarded receiver once', assert => {
@@ -14,12 +13,10 @@ QUnit.test('iterator extraction consumes the guarded receiver once', assert => {
   try {
     for (const requested of [false, true]) withWindowPresence(requested, present => {
       function extract() {
-        // eslint-disable-next-line no-unsafe-optional-chaining -- The nullish throw is asserted below.
         const { [Symbol.iterator]: method } = globalThis.window?.self;
         return method;
       }
       function extractName() {
-        // eslint-disable-next-line no-unsafe-optional-chaining -- The nullish throw is asserted below.
         const { [Symbol.iterator]: { name } } = globalThis.window?.self;
         return name;
       }

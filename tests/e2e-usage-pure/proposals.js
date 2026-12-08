@@ -15,20 +15,6 @@ QUnit.test('esnext: Iterator.zip', assert => {
   assert.deepEqual(Array.from(Iterator.zip([[1, 2, 3], [4, 5, 6]])), [[1, 4], [2, 5], [3, 6]]);
 });
 
-QUnit.test('esnext: Iterator#chunks', assert => {
-  assert.deepEqual(Array.from(Iterator.from([1, 2, 3, 4, 5]).chunks(2)), [[1, 2], [3, 4], [5]]);
-});
-
-QUnit.test('esnext: Iterator#windows', assert => {
-  assert.deepEqual(Array.from(Iterator.from([1, 2, 3, 4]).windows(2)), [[1, 2], [2, 3], [3, 4]]);
-});
-
-QUnit.test('esnext: Error.isError', assert => {
-  assert.true(Error.isError(new Error('test')));
-  assert.true(Error.isError(new TypeError('test')));
-  assert.false(Error.isError({}));
-});
-
 QUnit.test('esnext: Symbol.isRegisteredSymbol', assert => {
   assert.true(Symbol.isRegisteredSymbol(Symbol.for('test')));
 });
@@ -69,12 +55,6 @@ QUnit.test('esnext: Promise.allSettledKeyed', assert => {
 
 QUnit.test('esnext: String.dedent', assert => {
   assert.isFunction(String.dedent);
-});
-
-QUnit.test('esnext: RegExp.escape', assert => {
-  const escaped = RegExp.escape('a.b');
-  assert.true(new RegExp(escaped).test('a.b'));
-  assert.false(new RegExp(escaped).test('axb'));
 });
 
 QUnit.test('esnext: Object.keysLength', assert => {

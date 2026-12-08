@@ -6,7 +6,6 @@ QUnit.test('nested definition keys can expose the enclosing receiver', assert =>
   };
   object.touch();
   assert.same(object.rows.at(-1), 'c');
-  // eslint-disable-next-line unicorn/no-static-only-class -- the static receiver is the regression surface
   class Holder {
     static rows = [1, 2];
     static touch() {
