@@ -1,5 +1,5 @@
-// probe corpus of the defense cycles over the destructure wrappers, family "ts", part 1:
-// every block is one probed form, self-contained over the header bindings, locked on both legs
+// Unwrapping `as any` inside a literal array element mirrors `Array.from` in the conditional
+// `Array` arm (`pick ? Array : userObj`) while leaving `userObj` raw.
 let pick = 1;
 const userObj = {};
 {

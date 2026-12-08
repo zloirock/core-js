@@ -1,7 +1,7 @@
 import _atMaybeArray from "@core-js/pure/actual/array/instance/at";
 import _pushMaybeArray from "@core-js/pure/actual/array/instance/push";
-// probe corpus of the defense cycles over the destructure wrappers, family "spread", part 2:
-// every block is one probed form, self-contained over the header bindings, locked on both legs
+// Reading element `0` from an array literal spreading a nested array literal (`[...[[1]]]`)
+// narrows `.at(0)` to `array/instance/at`; destructuring `{ 0: { at } }` captures `[1]` and extracts `at`.
 let pick = 1;
 const c = 1;
 const userObj = {};

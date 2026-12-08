@@ -1,6 +1,6 @@
 import _Array$from from "@core-js/pure/actual/array/from";
-// Nested literal containers preserve sibling effects and receiver uncertainty.
-// Object rest keeps instance slots native; proven static leaves receive their pure entries.
+// Conditional `pick ? Array : userObj` in property `w` followed by spreading an empty array (`...rest`)
+// keeps `...rest` in place, mirrors `Array.from` in the `Array` arm, and leaves `userObj` raw.
 let pick = 1;
 const userObj = {};
 const rest = [];
