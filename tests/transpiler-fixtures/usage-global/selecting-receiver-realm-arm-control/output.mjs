@@ -8,6 +8,8 @@ import "core-js/modules/es.map.get-or-insert";
 import "core-js/modules/es.map.get-or-insert-computed";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/web.dom-collections.iterator";
+// Selecting between a realm arm (`globalThis`) and an opaque arm in usage-global injects
+// `globalThis` and the `Map` family for `.Map.groupBy`, without injecting `es.array.of` for the opaque object.
 function realm() {
   return globalThis;
 }
@@ -20,7 +22,6 @@ function opaque() {
     }
   };
 }
-// A constructor with a pure entry keeps its statics: the read off the selection is a held slot.
 export function ctorStatic(flag) {
   return (flag ? realm() : opaque()).Map.groupBy([1, 2], value => value % 2);
 }
