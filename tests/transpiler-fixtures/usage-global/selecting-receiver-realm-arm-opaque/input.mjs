@@ -1,5 +1,6 @@
+// No arm names a realm (`globalThis` is not injected); in usage-global the `{ Array }` literal arm
+// still causes `.Array.of(1)` to inject `es.array.of`.
 function opaque() { return { Array: { of() { return 'custom'; } } }; }
-// No arm names a realm: nothing to test against, the read stays native.
 export function opaqueOnly(flag) {
   return (flag ? opaque() : { Array }).Array.of(1);
 }
