@@ -43,7 +43,7 @@ The **baseline** covers the application scope across all declared targets. A **b
 ## Application
 
 - **configure-1** - Warn once per unknown option name and ignore it. Derive unknown names from the unused input properties.
-- **configure-2** - Apply defaults and resolve package versions during configuration. Copy and freeze `scope` and `exclude`. Resolve the project's Browserslist configuration once. For the full range, explicitly suppress further config lookup in compat and the builder.
+- **configure-2** - Apply defaults and resolve package versions during configuration. An omitted or null `version` selects the installed core-js version. Copy and freeze `scope` and `exclude`. Resolve the project's Browserslist configuration once. For the full range, explicitly suppress further config lookup in compat and the builder.
 - **configure-3** - Require `scope` as an array of strings. An empty array is valid.
 - **configure-4** - `compression` specifies the complete set of stored encodings. Defaults are `identity` and `gzip`. Normalize `true` to default options and omit `false`. Only `gzip` and `br` accept option objects. Reject unsupported encodings and an empty set.
 - **build-plan-1** - The plan is available before requests. Matching and warm-up use the same plan.

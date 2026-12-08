@@ -58,7 +58,7 @@ Creating the service computes the bundle plan synchronously. The first Express r
 | `configPath`, `browserslistEnv` | Browserslist defaults | Set the config search path and environment. |
 | `ignoreBrowserslistConfig` | `false` | Skip the project config lookup. |
 | `exclude` | `[]` | Exclude modules by name or regular expression. |
-| `version` | `'node_modules'` | Use the installed core-js version, `'package.json'` for the project's declared dependency, or an explicit core-js 4 version with a minor component. |
+| `version` | `'node_modules'` | `'node_modules'` or `null` selects the installed core-js version. `'package.json'` reads the project's declared dependency. An explicit core-js 4 version must include the minor component. |
 | `minify` | `true` | Minify generated bundles. |
 | `route` | `'/__core-js'` | Base path for script URLs, relative to the mount point. Must start with `/`. |
 | `delivery` | `'bundle'` | `'bundle'` uses a URL containing the selected bundle ID. `'fixed'` uses one URL and selects the bundle on the script request. |
