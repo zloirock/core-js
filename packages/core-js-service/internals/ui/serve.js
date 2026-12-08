@@ -1,19 +1,19 @@
+import normalizeHeaders from './normalize-headers.js';
 import varyBy from './vary.js';
 import parseAcceptEncoding from '../domain/accept-encoding.js';
-import { CACHE_CONTROL, CONTENT_TYPE, ENCODING_PREFERENCE, HEADER_LIMIT } from '../../config.js';
+import readListHeader from '../domain/read-list-header.js';
+import { CACHE_CONTROL, CONTENT_TYPE, ENCODING_PREFERENCE } from '../../config.js';
 
 // the encoding to answer with, or `null` when the client has refused everything we hold
 export function negotiate(header, stored) {
-  // past the bound the header is not read, and what it might have refused is unknowable - so the
-  // answer is the representation acceptable by default, and the most preferred one we hold if that
-  // is not among them: a store told to keep no `identity` still has to answer
-  if (typeof header == 'string' && header.length > HEADER_LIMIT) {
+  const value = readListHeader(header);
+  // Use a fallback encoding when the header exceeds the parsing limit.
+  if (value === null) {
     return stored.includes('identity') ? 'identity' : ENCODING_PREFERENCE.find(it => stored.includes(it)) ?? null;
   }
 
-  // no header means any coding is acceptable (RFC 9110), not that the client wants it
-  // uncompressed
-  const rank = typeof header == 'string' ? rankFrom(parseAcceptEncoding(header)) : () => 1;
+  // RFC 9110 permits any available coding when Accept-Encoding is absent.
+  const rank = value === undefined ? () => 1 : rankFrom(parseAcceptEncoding(value));
   let chosen = null;
   let best = 0;
 
@@ -45,10 +45,11 @@ function rankFrom({ quality, wildcard }) {
 // one handler: the bundle under an identifier. where the identifier came from it does not know -
 // the adapter wrote it into the tag
 export default function createServe({ getBundle, encodings, baselineId, urlOf, warn }) {
-  return async function serve(request, response, bundleId) {
+  return async function serve({ headers: requestHeaders, method, baseUrl }, response, bundleId) {
+    const headers = normalizeHeaders(requestHeaders);
     const bundle = await getBundle(bundleId);
     const available = bundle.state === 'ready' ? bundle.representations.keys().toArray() : encodings;
-    const encoding = negotiate(request.headers['accept-encoding'], available);
+    const encoding = negotiate(headers['accept-encoding'], available);
 
     // a client that has refused everything we hold, `*;q=0` and all. a degenerate case and a
     // client-side mistake: an ordinary proxy asking for `identity` is served the uncompressed copy
@@ -67,34 +68,30 @@ export default function createServe({ getBundle, encodings, baselineId, urlOf, w
       }
 
       response.statusCode = 302;
-      // from the mount point, like the tag: a router hands this middleware a path with its own
-      // prefix already taken off, and an address written from the root would leave the client
-      // following it to nothing
-      response.setHeader('location', `${ request.baseUrl ?? '' }${ urlOf(baselineId) }`);
-      // never cached: after the warm-up the client has to come back for its own bucket
+      // Preserve the Express mount path in the redirect.
+      response.setHeader('location', `${ baseUrl ?? '' }${ urlOf(baselineId) }`);
+      // Keep the redirect out of caches so later requests can use the warmed bundle.
       response.setHeader('cache-control', 'no-store');
       return end(response);
     }
 
-    // the encoding is part of the identity of what is being sent, so it is part of the tag:
-    // the gzip copy and the uncompressed one are different bytes under one identifier
     response.setHeader('cache-control', CACHE_CONTROL);
-    // always, because at least two encodings are stored and the answer therefore depends on the
-    // header by construction - and added to what the rest of the stack already said it varies by
+    // A client can reject even the only stored encoding.
     varyBy(response, 'accept-encoding');
-    send(request, response, bundle.representations.get(encoding).bytes, encoding, `"${ bundleId }-${ encoding }"`);
+    send({ method, headers }, response, bundle.representations.get(encoding), encoding, bundleId);
   };
 }
 
 // the other handler: one address for every browser, the bundle chosen when the script is asked
 // for. what sits behind it changes with the browser, the warm-up and the deploy
 export function createServeScript({ getBundle, encodings, baselineId, chooseBundle, generation, warn }) {
-  return async function serveScript(request, response) {
-    const encoding = negotiate(request.headers['accept-encoding'], encodings);
+  return async function serveScript({ headers: requestHeaders, method }, response) {
+    const headers = normalizeHeaders(requestHeaders);
+    const encoding = negotiate(headers['accept-encoding'], encodings);
 
     if (encoding === null) return end(response, 406);
 
-    let bundleId = chooseBundle(request.headers);
+    let bundleId = chooseBundle(headers);
     let bundle = await getBundle(bundleId);
 
     // a bucket still warming is the baseline's bytes under this same address: the address promises
@@ -114,38 +111,40 @@ export function createServeScript({ getBundle, encodings, baselineId, chooseBund
 
     // the browser may keep the bytes but has to ask before using them again, and a shared cache
     // keeps nothing: the answer depends on who is asking
-    response.setHeader('cache-control', 'private, no-cache');
+    response.setHeader('cache-control', 'private, no-cache, no-transform');
     varyBy(response, 'user-agent');
     varyBy(response, 'accept-encoding');
-    // package versions and plan inputs can stay the same across image builds. the digest covers
-    // the actual representation so an older image's bytes cannot be confirmed with a 304
-    const { bytes, digest } = bundle.representations.get(encoding);
-    const etag = `"${ generation }-${ bundleId }-${ encoding }-${ digest }"`;
-    send(request, response, bytes, encoding, etag);
+    send({ method, headers }, response, bundle.representations.get(encoding), encoding, `${ generation }-${ bundleId }`);
   };
 }
 
-function send(request, response, bytes, encoding, etag) {
+function send({ method = 'GET', headers }, response, { bytes, digest }, encoding, etagPrefix) {
+  const etag = `"${ etagPrefix }-${ encoding }-${ digest }"`;
+  const isMatch = matches(headers['if-none-match'], etag);
+  if (isMatch && method !== 'GET' && method !== 'HEAD') {
+    response.setHeader('cache-control', 'no-store');
+    return end(response, 412);
+  }
+
   response.setHeader('content-type', CONTENT_TYPE);
   response.setHeader('x-content-type-options', 'nosniff');
   response.setHeader('etag', etag);
 
   if (encoding !== 'identity') response.setHeader('content-encoding', encoding);
 
-  if (matches(request.headers['if-none-match'], etag)) return end(response, 304);
+  if (isMatch) return end(response, 304);
 
   response.statusCode = 200;
   response.setHeader('content-length', bytes.length);
-  response.end(bytes);
+  response.end(method === 'HEAD' ? undefined : bytes);
 }
 
 function matches(header, etag) {
-  // past the bound the header is not read: a validator we did not read is a validator that does
-  // not match, which costs one full response and never a wrong one
-  if (typeof header != 'string' || header.length > HEADER_LIMIT) return false;
-  if (header.trim() === '*') return true;
+  const value = readListHeader(header);
+  if (!value) return false;
+  if (value.trim() === '*') return true;
 
-  return header.split(',').some(candidate => candidate.trim().replace(/^W\//, '') === etag);
+  return value.split(',').some(candidate => candidate.trim().replace(/^W\//, '') === etag);
 }
 
 function end(response, status) {

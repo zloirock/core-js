@@ -1,9 +1,10 @@
-import { deepStrictEqual, ok, strictEqual } from 'node:assert/strict';
+import { deepStrictEqual, notStrictEqual, ok, strictEqual } from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import createService from '@core-js/service';
+import { HEADER_LIMIT } from '../../packages/core-js-service/config.js';
 import createGetBundle from '../../packages/core-js-service/internals/application/get-bundle.js';
 import createServe, { createServeScript, negotiate } from '../../packages/core-js-service/internals/ui/serve.js';
 
@@ -37,6 +38,11 @@ strictEqual(negotiate(`${ Array.from({ length: 40 }, (unused, index) => `x${ ind
 // unreadable header with something it holds, rather than name a representation it does not have
 strictEqual(negotiate(`${ 'z'.repeat(2000) }, gzip`, ['gzip']), 'gzip', 'serve-2 #6');
 strictEqual(negotiate(`${ 'z'.repeat(2000) }, gzip`, ['br', 'gzip']), 'br', 'serve-2 #7');
+const encodingAtLimit = ['gzip', 'x'.repeat(HEADER_LIMIT - 'gzip, '.length)];
+strictEqual(negotiate(encodingAtLimit, WITH_BROTLI), 'gzip', 'serve-2 #8');
+strictEqual(negotiate([...encodingAtLimit, ''], WITH_BROTLI), 'identity', 'serve-2 #9');
+strictEqual(negotiate([], STORED), 'gzip', 'serve-2 #10');
+strictEqual(negotiate([''], STORED), 'identity', 'serve-2 #17');
 
 const BYTES = Buffer.from('!function () {}();');
 
@@ -84,30 +90,29 @@ await serve(ok200.request, ok200.response, 'warm');
 strictEqual(ok200.response.statusCode, 200, 'serve #11');
 strictEqual(ok200.response.body, BYTES, 'serve #12');
 // the address is promised for a year, which is what the identifier has to be worth
-strictEqual(ok200.response.headers['cache-control'], 'public, max-age=31536000, immutable', 'serve-1 #1');
+strictEqual(ok200.response.headers['cache-control'], 'public, max-age=31536000, immutable, no-transform', 'serve-1 #1');
 strictEqual(ok200.response.headers['content-type'], 'text/javascript; charset=utf-8', 'serve #13');
 strictEqual(ok200.response.headers['x-content-type-options'], 'nosniff', 'serve #14');
-// always: at least two encodings are stored, so the answer depends on the header by construction
 strictEqual(ok200.response.headers.vary, 'accept-encoding', 'serve #15');
 strictEqual(ok200.response.headers['content-encoding'], 'gzip', 'serve #16');
 strictEqual(ok200.response.headers['content-length'], BYTES.length, 'serve #17');
 // the encoding is part of the tag: the gzip copy and the uncompressed one are different bytes
-strictEqual(ok200.response.headers.etag, '"warm-gzip"', 'serve #18');
+strictEqual(ok200.response.headers.etag, '"warm-gzip-fixture"', 'serve #18');
 
 const raw = answer({ 'accept-encoding': 'gzip;q=0' });
 
 await serve(raw.request, raw.response, 'warm');
-strictEqual(raw.response.headers.etag, '"warm-identity"', 'serve #19');
+strictEqual(raw.response.headers.etag, '"warm-identity-fixture"', 'serve #19');
 strictEqual(raw.response.headers['content-encoding'], undefined, 'serve #20');
 
-const revalidated = answer({ 'accept-encoding': 'gzip', 'if-none-match': '"warm-gzip"' });
+const revalidated = answer({ 'accept-encoding': 'gzip', 'if-none-match': ok200.response.headers.etag });
 
 await serve(revalidated.request, revalidated.response, 'warm');
 strictEqual(revalidated.response.statusCode, 304, 'serve #21');
 strictEqual(revalidated.response.body, undefined, 'serve #22');
 
 // the tag of another representation is not this one
-const stale = answer({ 'accept-encoding': 'gzip', 'if-none-match': '"warm-identity"' });
+const stale = answer({ 'accept-encoding': 'gzip', 'if-none-match': raw.response.headers.etag });
 
 await serve(stale.request, stale.response, 'warm');
 strictEqual(stale.response.statusCode, 200, 'serve #23');
@@ -116,13 +121,13 @@ strictEqual(stale.response.statusCode, 200, 'serve #23');
 // costs one full response and never a wrong one
 const flood = answer({
   'accept-encoding': 'gzip',
-  'if-none-match': `${ Array.from({ length: 500 }, () => '"warm-gzip"').join(',') }`,
+  'if-none-match': Array(500).fill(ok200.response.headers.etag).join(','),
 });
 
 await serve(flood.request, flood.response, 'warm');
 strictEqual(flood.response.statusCode, 200, 'serve-2 #3');
 // and the same validator inside the bound still revalidates
-const short = answer({ 'accept-encoding': 'gzip', 'if-none-match': '"other", "warm-gzip"' });
+const short = answer({ 'accept-encoding': 'gzip', 'if-none-match': `"other", ${ ok200.response.headers.etag }` });
 
 await serve(short.request, short.response, 'warm');
 strictEqual(short.response.statusCode, 304, 'serve-2 #4');
@@ -141,7 +146,7 @@ const outlived = answer();
 
 await previous.serve(outlived.request, outlived.response, 'left-behind');
 strictEqual(outlived.response.statusCode, 200, 'get-bundle-1 #6');
-strictEqual(outlived.response.headers.etag, '"left-behind-gzip"', 'get-bundle-1 #7');
+strictEqual(outlived.response.headers.etag, '"left-behind-gzip-fixture"', 'get-bundle-1 #7');
 
 // A planned bundle waits for this generation to have all its configured encodings.
 const retained = {
@@ -250,12 +255,56 @@ strictEqual(first.response.statusCode, 200, 'serve-4 #1');
 strictEqual(first.response.body, BYTES, 'serve-4 #2');
 // the bytes behind this address change with the browser, the warm-up and the deploy: the browser may
 // keep them, but has to ask before using them again, and no shared cache keeps them at all
-strictEqual(first.response.headers['cache-control'], 'private, no-cache', 'serve-4 #3');
+strictEqual(first.response.headers['cache-control'], 'private, no-cache, no-transform', 'serve-4 #3');
 strictEqual(first.response.headers.vary, 'user-agent, accept-encoding', 'serve-4 #4');
 strictEqual(first.response.headers['content-type'], 'text/javascript; charset=utf-8', 'serve-4 #5');
 strictEqual(first.response.headers['x-content-type-options'], 'nosniff', 'serve-4 #6');
 strictEqual(first.response.headers['content-encoding'], 'gzip', 'serve-4 #7');
 strictEqual(first.response.headers.etag, '"g1-warm-gzip-fixture"', 'serve-3 #1');
+
+for (const [send, get] of [[serve, ok200], [script.serveScript, first]]) {
+  const head = answer(get.request.headers);
+  await send({ ...head.request, method: 'HEAD' }, head.response, 'warm');
+  strictEqual(head.response.statusCode, get.response.statusCode, 'serve-1 #4');
+  deepStrictEqual(head.response.headers, get.response.headers, 'serve-1 #5');
+  strictEqual(head.response.body, undefined, 'serve-1 #6');
+
+  const identity = answer({ 'accept-encoding': ['gzip;q=0', 'identity'] });
+  await send(identity.request, identity.response, 'warm');
+  strictEqual(identity.response.statusCode, 200, 'serve-2 #11');
+  strictEqual(identity.response.headers['content-encoding'], undefined, 'serve-2 #12');
+  const conditional = answer(Object.freeze({
+    'accept-encoding': 'gzip',
+    'AcCePt-EnCoDiNg': ['identity'],
+    'If-None-Match': ['"other"', `W/${ identity.response.headers.etag }`],
+  }));
+  await send(conditional.request, conditional.response, 'warm');
+  strictEqual(conditional.response.statusCode, 304, 'serve-1 #16');
+  strictEqual(conditional.response.headers.etag, identity.response.headers.etag, 'serve-1 #17');
+  const refusedList = answer({ 'accept-encoding': ['*;q=0'] });
+  await send(refusedList.request, refusedList.response, 'warm');
+  strictEqual(refusedList.response.statusCode, 406, 'serve-2 #13');
+
+  for (const [method, validator, status] of [
+    ['GET', '*', 304],
+    ['HEAD', get.response.headers.etag, 304],
+    ['POST', get.response.headers.etag, 412],
+    ['PUT', '*', 412],
+    ['POST', '"stale"', 200],
+    ['GET', ['"other"', `W/${ get.response.headers.etag }`], 304],
+    ['POST', ['*'], 412],
+    ['GET', [get.response.headers.etag, 'x'.repeat(HEADER_LIMIT)], 200],
+  ]) {
+    const { request, response } = answer({ ...get.request.headers, 'if-none-match': validator });
+    await send({ ...request, method }, response, 'warm');
+    strictEqual(response.statusCode, status, 'serve-1 #12');
+    strictEqual(response.body, status === 200 ? BYTES : undefined, 'serve-1 #13');
+    if (status === 412) {
+      strictEqual(response.headers['content-encoding'], undefined, 'serve-1 #14');
+      strictEqual(response.headers['cache-control'], 'no-store', 'serve-1 #15');
+    }
+  }
+}
 
 const again = answer({ 'accept-encoding': 'gzip', 'if-none-match': '"g1-warm-gzip-fixture"' });
 
@@ -315,6 +364,15 @@ strictEqual(merged.response.headers.vary, 'origin, user-agent, accept-encoding',
 
 ok(script.reported.length === 0, 'serve-4 #17');
 
+const fixedService = createService({ delivery: 'fixed', targets: { ie: '11', chrome: '100' }, scope: ['es.array.at'] });
+await fixedService.start().warmed;
+const chromeUA = 'Chrome/100.0.0.0';
+const chromeBundleId = fixedService.chooseBundle({ 'user-agent': chromeUA });
+notStrictEqual(chromeBundleId, fixedService.plan.baseline.bundleId, 'serve-2 #14');
+const chrome = answer({ 'accept-encoding': 'identity', 'UsEr-AgEnT': chromeUA });
+await fixedService.serveScript(chrome.request, chrome.response);
+deepStrictEqual(chrome.response.body, await fixedService.bundles.get(chromeBundleId, 'identity'), 'serve-2 #15');
+
 const directory = await mkdtemp(join(tmpdir(), 'core-js-deployments-'));
 async function deploy(module, compression, options) {
   const service = createService({ directory, targets: { ie: '11' }, scope: [module], compression, ...options });
@@ -366,6 +424,13 @@ try {
   const variants = { directory: join(directory, 'variants'), retain: 2 };
   const identity = await deploy('es.array.at', { identity: true }, variants);
   const gzip = await deploy('es.array.at', { gzip: true }, variants);
+  for (const send of [gzip.serve, gzip.serveScript]) {
+    for (const [header, status] of [[[], 200], [[''], 406]]) {
+      const { request, response } = answer({ 'accept-encoding': header });
+      await send(request, response, oldId);
+      strictEqual(response.statusCode, status, 'serve-2 #16');
+    }
+  }
   const combined = await deploy('es.string.replace-all', { identity: true }, variants);
   for (const [encoding, source] of [['identity', identity], ['gzip', gzip]]) {
     const result = answer({ 'accept-encoding': encoding });
@@ -397,6 +462,15 @@ try {
   }
   const currentFiles = await readdir(join(variants.directory, combined.plan.generation));
   strictEqual(currentFiles.includes(`${ oldId }.js.gz`), false, 'bundles-4 #47');
+
+  // A different gzip level changes the representation at the same bundle URL.
+  const originalGzip = answer({ 'accept-encoding': 'gzip' });
+  await gzip.serve(originalGzip.request, originalGzip.response, oldId);
+  const recompressed = await deploy('es.array.at', { gzip: { level: 0 } }, variants);
+  const updated = answer({ 'accept-encoding': 'gzip', 'if-none-match': originalGzip.response.headers.etag });
+  await recompressed.serve(updated.request, updated.response, oldId);
+  strictEqual(updated.response.statusCode, 200, 'serve-1 #2');
+  deepStrictEqual(updated.response.body, await recompressed.bundles.get(oldId, 'gzip'), 'serve-1 #3');
 
   const overlap = { directory: join(directory, 'overlap'), targets: { chrome: '100', ie: '11' }, retain: 1 };
   const initial = await deploy('es.array.at', undefined, overlap);

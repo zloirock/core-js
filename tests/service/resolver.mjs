@@ -84,6 +84,8 @@ function resolveWith(userAgent, acceptEncoding) {
 }
 
 strictEqual(resolveWith(IOS_FIREFOX, 'gzip, deflate, br, zstd'), 'ios 26.2', 'resolver-4 #6');
+strictEqual(resolveWith(IOS_FIREFOX, ['gzip, br', 'zstd']), 'ios 26.2', 'resolver-4 #16');
+strictEqual(resolveWith(IOS_FIREFOX, ['zstd', 'x'.repeat(1024)]), 'ios 15.0', 'resolver-4 #17');
 // parsed, not searched: `zstd;q=0` refuses it, `*` names nothing, and a header past the bound is
 // not read at all
 strictEqual(resolveWith(IOS_FIREFOX, 'gzip, deflate, br, zstd;q=0'), 'ios 15.0', 'resolver-4 #7');

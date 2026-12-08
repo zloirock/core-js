@@ -1,6 +1,6 @@
 // a year and `immutable`, which the identifier has to be worth - it is the hash of everything that
 // decides the bytes
-export const CACHE_CONTROL = 'public, max-age=31536000, immutable';
+export const CACHE_CONTROL = 'public, max-age=31536000, immutable, no-transform';
 export const CONTENT_TYPE = 'text/javascript; charset=utf-8';
 
 // where the bundles are mounted. configurable, because a fixed path is a path that collides

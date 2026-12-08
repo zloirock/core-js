@@ -163,7 +163,7 @@ try {
 
   strictEqual(bundle.status, 200, 'adapter #4');
   strictEqual(bundle.headers.get('content-type'), 'text/javascript; charset=utf-8', 'adapter #5');
-  strictEqual(bundle.headers.get('cache-control'), 'public, max-age=31536000, immutable', 'adapter #6');
+  strictEqual(bundle.headers.get('cache-control'), 'public, max-age=31536000, immutable, no-transform', 'adapter #6');
   strictEqual(bundle.headers.get('vary'), 'accept-encoding', 'adapter #7');
   ok(bundle.headers.get('etag').includes('gzip'), 'adapter #8');
   // fetch decompresses on its own, so what arrives is the script
@@ -342,7 +342,7 @@ try {
   const ie = await fixed.get(src, { 'user-agent': IE, 'accept-encoding': 'gzip' });
 
   strictEqual(chrome.status, 200, 'serve-4 #18');
-  strictEqual(chrome.headers.get('cache-control'), 'private, no-cache', 'serve-4 #19');
+  strictEqual(chrome.headers.get('cache-control'), 'private, no-cache, no-transform', 'serve-4 #19');
   strictEqual(chrome.headers.get('vary'), 'user-agent, accept-encoding', 'serve-4 #20');
   strictEqual(ie.status, 200, 'serve-4 #21');
   // one address, two browsers, two bundles

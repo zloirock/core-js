@@ -252,7 +252,7 @@ try {
   strictEqual(JSON.parse((await live.get('/status')).body).fullyWarmed, false, 'container-http-1 #13');
   const script = await live.get('/polyfills.js', headers);
   strictEqual(script.status, 200, 'container-http-2 #13');
-  strictEqual(script.headers['cache-control'], 'private, no-cache', 'container-http-2 #14');
+  strictEqual(script.headers['cache-control'], 'private, no-cache, no-transform', 'container-http-2 #14');
   strictEqual(script.headers.vary, 'user-agent, accept-encoding', 'container-http-2 #15');
   strictEqual(script.headers['content-encoding'], 'gzip', 'container-http-2 #16');
   strictEqual(script.body[0], 0x1F, 'container-http-2 #17');

@@ -56,12 +56,13 @@ The **baseline** covers the application scope across all declared targets. A **b
 
 ### HTTP delivery
 
-- **serve-1** - Ready ID URLs set `Cache-Control: public, max-age=31536000, immutable`, vary by `Accept-Encoding` and include the bundle ID and encoding in the ETag. Merge `Vary` fields case-insensitively and preserve `*`. A matching `If-None-Match` returns a bodyless 304.
-- **serve-2** - Requests select from stored representations. A cold bucket redirects to the baseline with 302 and `no-store`. An unknown ID or a missing baseline ID returns 404 when the client accepts a configured encoding. No acceptable encoding returns 406.
-  - Parse explicit encoding weights and wildcards. Rank implicit `identity` last. Break ties in the order `br`, `gzip`, `identity`. An absent header permits any stored encoding.
-  - Apply `HEADER_LIMIT` (1024 string code units) to the entire UA, `Accept-Encoding` and `If-None-Match` before parsing. An oversized UA selects the baseline. An oversized encoding header selects stored identity or the preferred available coding and provides no iOS version signal. An oversized validator yields a full response for a ready bundle.
-- **serve-3** - The fixed URL's ETag includes generation, bundle ID, encoding and the digest of the actual representation bytes.
-- **serve-4** - The fixed URL sets `Cache-Control: private, no-cache` and varies by `User-Agent` and `Accept-Encoding`. While the selected bundle warms, serve the baseline at the same URL. If both are unavailable, return 503 with `no-store`.
+- **serve-1** - Ready ID URLs set `Cache-Control: public, max-age=31536000, immutable, no-transform`, vary by `Accept-Encoding` and include the bundle ID, encoding and digest of the selected stored representation in the ETag. Merge `Vary` fields case-insensitively and preserve `*`. On either script URL, a matching `If-None-Match` returns 304 for GET or HEAD and 412 with `no-store` for other methods. HEAD on either script URL sends the corresponding GET headers without a body.
+- **serve-2** - Bundle ID URLs negotiate among stored encodings for ready bundles and configured encodings otherwise. Fixed URLs use configured encodings. Reject a request with 406 if no eligible encoding is acceptable. Otherwise, a cold bucket ID redirects to the baseline with 302 and `no-store`. An unknown ID or a missing baseline ID returns 404.
+  - Public methods read request header names case-insensitively. The last key wins when names differ only in case. Preserve field values and the caller's headers object.
+  - Parse explicit encoding weights and wildcards. Rank implicit `identity` last. Break ties in the order `br`, `gzip`, `identity`. An absent header or `[]` permits any stored encoding. An empty field (`''` or `['']`) permits only `identity`.
+  - Apply `HEADER_LIMIT` (1024 string code units) to the entire UA, `Accept-Encoding` and `If-None-Match` before parsing. For the two list fields, count repeated values in order, including the comma and space between them. An oversized UA selects the baseline. An oversized encoding header selects stored identity or the preferred available coding and provides no iOS version signal. An oversized validator yields a full response for a ready bundle.
+- **serve-3** - The fixed URL's ETag includes the generation ID, bundle ID, encoding and digest of the selected stored representation.
+- **serve-4** - The fixed URL sets `Cache-Control: private, no-cache, no-transform` and varies by `User-Agent` and `Accept-Encoding`. While the selected bundle warms, serve the baseline at the same URL. If both are unavailable, return 503 with `no-store`.
 
 ### HTML and Express
 

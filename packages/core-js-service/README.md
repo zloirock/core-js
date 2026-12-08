@@ -32,10 +32,12 @@ Script URLs start with the Express mount path followed by the service's `route` 
 | --- | --- | --- |
 | Script URL | `<route>/<bundleId>.js`, selected on the HTML request | `<route>/polyfills.js`, selected on the script request |
 | HTML caching | Adds `User-Agent, Accept-Encoding` to `Vary` on modified HTML | The same tag for every browser. Preserves existing `Vary`. |
-| Script caching | `public, max-age=31536000, immutable`. Varies by `Accept-Encoding`. | `private, no-cache`. Varies by `User-Agent, Accept-Encoding`. |
+| Script caching | `public, max-age=31536000, immutable, no-transform`. Varies by `Accept-Encoding`. | `private, no-cache, no-transform`. Varies by `User-Agent, Accept-Encoding`. |
 | Selected bundle still warming | `302` to the baseline URL with `Cache-Control: no-store` | Serves baseline bytes at the same URL |
 
-Bundle ID URLs work in both modes. A matching `If-None-Match` returns `304`. The fixed URL's ETag contains the generation, bundle ID, encoding and digest of the served bytes. Redeploying with all four values unchanged preserves the ETag. If neither the selected bundle nor the baseline is available, the fixed URL returns `503` with `Cache-Control: no-store`. Both handlers return `406` if the client rejects all available encodings.
+Bundle ID URLs work in both modes. The service's ETag includes the bundle ID, the selected stored encoding and the SHA-256 digest of that representation. The fixed URL's ETag also includes the generation ID. With a matching `If-None-Match`, GET and HEAD return `304`. Other methods return `412`. HEAD requests receive the corresponding GET headers without a body.
+
+Both handlers return `406` when the client accepts no eligible encoding. For a ready bundle ID URL, the eligible encodings come from that bundle, including retained generations. The fixed URL and unavailable bundle ID URLs use the configured encodings. With an acceptable encoding, an unknown ID or a missing baseline ID returns `404`. The fixed URL returns `503` with `Cache-Control: no-store` when neither the selected bundle nor the baseline is available.
 
 Configure proxies and CDNs to honor `Vary` and `Cache-Control` and forward `User-Agent`, `Accept-Encoding` and `If-None-Match` unchanged. The service uses the browser's advertised `zstd` support to identify some iOS versions.
 
@@ -74,6 +76,7 @@ const service = createService({ scope: ['es.array.at'], delivery: 'fixed' });
 await service.start().ready;
 ```
 
+- Header names are case-insensitive. If two keys differ only in case, the last value wins. Pass repeated `Accept-Encoding` or `If-None-Match` values as an array and `User-Agent` as a single string.
 - For fixed delivery, use `service.scriptUrl` (default `/__core-js/polyfills.js`) as the `src` of a blocking script before application scripts. Route that path to `service.serveScript(request, response)`.
 - For bundle delivery, use `service.srcFor(request.headers)` as the script source and pass requests for `<route>/<bundleId>.js` to `service.serve(request, response, bundleId)`. Vary the HTML by `User-Agent` and `Accept-Encoding`.
 - To insert the tag into an HTML prefix, use `service.scriptTag(prefix, { src, csp })`. For diagnostics, use `identify(headers)`, `chooseBundle(headers)` and `bundles.modules(bundleId)` on the service instance. Express exposes this instance as `polyfills.service`.

@@ -147,7 +147,7 @@ try {
   strictEqual(JSON.parse(ready.body).state, 'ready', 'container-process-1 #6');
   const script = await get(validPort, '/polyfills.js', { headers: { 'accept-encoding': 'identity' } });
   strictEqual(script.status, 200, 'container-process-1 #7');
-  strictEqual(script.headers['cache-control'], 'private, no-cache', 'container-process-1 #8');
+  strictEqual(script.headers['cache-control'], 'private, no-cache, no-transform', 'container-process-1 #8');
   ok(script.body.includes(Buffer.from('core-js')), 'container-process-1 #9');
   const cached = await get(validPort, '/polyfills.js', { headers: { 'accept-encoding': 'identity',
     'if-none-match': script.headers.etag } });
@@ -217,7 +217,7 @@ try {
   });
   for (const [response, expected] of [[oldScript, ['function', 'undefined']], [newScript, ['undefined', 'function']]]) {
     strictEqual(response.status, 200, 'container-releases-4 #1');
-    strictEqual(response.headers['cache-control'], 'private, no-cache', 'container-releases-4 #2');
+    strictEqual(response.headers['cache-control'], 'private, no-cache, no-transform', 'container-releases-4 #2');
     strictEqual(response.headers.vary, 'user-agent, accept-encoding', 'container-releases-4 #3');
     const context = createContext();
     runInContext('delete Object.groupBy; delete Array.prototype.toReversed;', context);

@@ -111,6 +111,14 @@ interface Target {
   alternate?: { engine: string, version: string };
 }
 
+type RequestHeaders = Readonly<Record<string, string | readonly string[] | undefined>>;
+
+interface BundleRequest {
+  headers: RequestHeaders;
+  method?: string | undefined;
+  baseUrl?: string | undefined;
+}
+
 interface Service {
   config: Configuration;
   plan: Plan;
@@ -121,23 +129,21 @@ interface Service {
   /** the fixed address, the same for every browser, answered by `serveScript` */
   scriptUrl: string;
   /** request headers to what the tag points at: the bundle's address, or the fixed one */
-  srcFor(headers: Record<string, string | string[] | undefined>): string;
+  srcFor(headers: RequestHeaders): string;
   /** request headers to the engine and version the service takes the visitor for, `null` when it
    *  recognizes none - which is an answer, not a failure: that visitor gets the baseline. Where the
    *  string leaves two rows open - a named build and the Chromium under it, a Mac string that an
    *  iPad may have sent - both travel, and the bundle served is the one that covers them both */
-  identify(headers: Record<string, string | string[] | undefined>): Target | null;
+  identify(headers: RequestHeaders): Target | null;
   /** request headers to the name of the bundle for that visitor */
-  chooseBundle(headers: Record<string, string | string[] | undefined>): string;
+  chooseBundle(headers: RequestHeaders): string;
   /** the beginning of an HTML response, with the tag put where it runs before the application */
   scriptTag(prefix: string, options: { src: string, csp?: string | null }): string;
   /** answers one request for a bundle */
-  serve(request: { headers: Record<string, string | string[] | undefined> }, response: unknown,
-    bundleId: string): Promise<void>;
+  serve(request: BundleRequest, response: unknown, bundleId: string): Promise<void>;
   /** answers one request for the fixed address: the bundle for that visitor, the baseline while it
    *  warms, `503` while there is no baseline */
-  serveScript(request: { headers: Record<string, string | string[] | undefined> },
-    response: unknown): Promise<void>;
+  serveScript(request: BundleRequest, response: unknown): Promise<void>;
   /** starts the warm-up, idempotently. `ready` is the baseline, which requests wait for; `warmed`
    *  is the rest of the plan, which they do not - a miss goes to the baseline.
    *  The first call may defer the remaining bundles with a hook invoked after baseline readiness. */
