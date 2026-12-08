@@ -5,7 +5,6 @@ QUnit.test('mutated-statics: a patch through a literal method read into a name',
   const descriptor = Object.getOwnPropertyDescriptor(Number, 'isSafeInteger');
   function patched() { return 'PATCHED'; }
   const box = { make() { return Number; } };
-  // eslint-disable-next-line prefer-destructuring -- the member read into a name is the shape under test
   const make = box.make;
   try {
     make().isSafeInteger = patched;

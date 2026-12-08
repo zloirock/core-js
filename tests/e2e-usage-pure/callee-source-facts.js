@@ -38,7 +38,6 @@ QUnit.test('a parameter default supplies a static unless the caller overrides it
   assert.same(read(custom), 29);
   const events = [];
   function keyed(C = Array) {
-    // eslint-disable-next-line @stylistic/no-extra-parens -- The key changes the binding after the receiver is read.
     return C[(C = custom, events.push('key'), 'from')]((events.push(C.value), [8]))[0];
   }
   assert.same(keyed(), 8);
@@ -49,7 +48,6 @@ QUnit.test('a parameter default supplies a static unless the caller overrides it
 QUnit.test('a nullable realm parameter keeps the order of its static call', assert => {
   const events = [];
   function read(g) {
-    // eslint-disable-next-line @stylistic/no-extra-parens -- Each computed key has an observable prefix.
     return g?.[(events.push('owner'), 'RangeError')][(events.push(Array.from(['key'])[0]), 'isError')]((events.push('arg'), 0));
   }
   const owner = { get isError() {

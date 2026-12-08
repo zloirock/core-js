@@ -2207,6 +2207,31 @@ const e2eUsagePure = {
   'unicorn/prefer-object-destructuring-defaults': OFF,
   // prefer a single object destructuring declaration per local const source.
   'unicorn/prefer-single-object-destructuring': OFF,
+  // relax rules that rewrite or reject the syntactic forms these e2e probes exercise:
+  // explicit parentheses around wrappers, instantiation expressions, and optional-chain boundaries are under test
+  '@stylistic/no-extra-parens': OFF,
+  'sonarjs/no-redundant-parentheses': OFF,
+  // compact single-line probe helpers and stub callbacks or setters
+  '@stylistic/max-statements-per-line': OFF,
+  'no-empty-function': OFF,
+  // explicit declaration kinds, hoisted var scopes, shadowing, comma effects, optional-chain throws, and void probes
+  'block-scoped-var': OFF,
+  'no-sequences': OFF,
+  'no-shadow': OFF,
+  'no-unsafe-optional-chaining': OFF,
+  'no-var': OFF,
+  'no-void': OFF,
+  'prefer-const': OFF,
+  'prefer-destructuring': OFF,
+  // stylistic rewrites that alter the tested function, class, switch, scope, spread, thenable, or module form
+  'sonarjs/no-small-switch': OFF,
+  'sonarjs/prefer-immediate-return': OFF,
+  'unicorn/consistent-function-style': OFF,
+  'unicorn/no-static-only-class': OFF,
+  'unicorn/no-thenable': OFF,
+  'unicorn/no-useless-spread': OFF,
+  'unicorn/prefer-smaller-scope': OFF,
+  'unicorn/require-module-specifiers': OFF,
 };
 
 const qunit = {
@@ -2350,27 +2375,6 @@ const e2eUsagePureTS = {
   '@typescript-eslint/no-unused-vars': [ERROR, { ...base['no-unused-vars'][1], args: 'none' }],
   'no-useless-constructor': OFF,
   '@typescript-eslint/no-useless-constructor': base['no-useless-constructor'],
-  // relax rules that rewrite or reject the syntactic forms these e2e probes exercise:
-  // explicit parentheses around wrappers, instantiation expressions, and optional-chain boundaries are under test
-  '@stylistic/no-extra-parens': OFF,
-  'sonarjs/no-redundant-parentheses': OFF,
-  // compact single-line probe helpers and stub callbacks or setters
-  '@stylistic/max-statements-per-line': OFF,
-  'no-empty-function': OFF,
-  // explicit declaration kinds, shadowing, and void probes
-  'no-shadow': OFF,
-  'no-var': OFF,
-  'no-void': OFF,
-  'prefer-const': OFF,
-  'prefer-destructuring': OFF,
-  // stylistic rewrites that alter the tested function, class, switch, scope, thenable, or module form
-  'sonarjs/no-small-switch': OFF,
-  'sonarjs/prefer-immediate-return': OFF,
-  'unicorn/consistent-function-style': OFF,
-  'unicorn/no-static-only-class': OFF,
-  'unicorn/no-thenable': OFF,
-  'unicorn/prefer-smaller-scope': OFF,
-  'unicorn/require-module-specifiers': OFF,
 };
 
 const typeDefinitionsTests = {

@@ -15,7 +15,6 @@ QUnit.test('a nested realm pattern anchors its own alias and loop receiver', ass
 
 QUnit.test('a declined sealed realm route leaves its root attached', assert => {
   withWindowPresence(true, () => withTemporaryProperty(globalThis, 'e2eRealmMarker', 23, () => {
-    // eslint-disable-next-line no-unsafe-optional-chaining -- the realm root is defined; the grouping is the subject
     assert.same((globalThis?.window).e2eRealmMarker, 23);
   }));
 });

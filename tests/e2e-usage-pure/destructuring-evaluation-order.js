@@ -1,10 +1,9 @@
-/* eslint-disable no-var, block-scoped-var, @stylistic/one-var-declaration-per-line -- hoisted bindings the init can observe, beside sibling declarators, are the case under test */
+/* eslint-disable @stylistic/one-var-declaration-per-line -- hoisted bindings the init can observe, beside sibling declarators, are the case under test */
 // a destructure whose init RUNS code - a getter, a call, an effect inside the read - evaluates that
 // init before the pattern binds anything: the code sees every binding the pattern makes in its
 // pre-destructure state, whatever host the pattern stands in and whichever claims extract first
 QUnit.test('evaluation order: a getter init runs before a sole or sibling declarator binds', assert => {
   const seen = [];
-  // eslint-disable-next-line unicorn/no-static-only-class -- a class static getter the transform sees is the receiver under test
   class Source {
     static get realm() {
       seen.push([typeof sole, typeof sibling]);
@@ -25,7 +24,6 @@ QUnit.test('evaluation order: a getter init runs before a loop head or an assign
   const seen = [];
   let assigned = 'unset';
   let assignedOther;
-  // eslint-disable-next-line unicorn/no-static-only-class -- a class static getter the transform sees is the receiver under test
   class Source {
     static get realm() {
       seen.push([typeof header, typeof assigned]);
@@ -61,7 +59,6 @@ QUnit.test('evaluation order: a call or an effect inside the read runs before th
 
 QUnit.test('evaluation order: an emptied pattern still runs its getter, once, ahead of the binding', assert => {
   const seen = [];
-  // eslint-disable-next-line unicorn/no-static-only-class -- a class static getter the transform sees is the receiver under test
   class Source {
     static get realm() {
       seen.push([typeof emptied, typeof slotted]);
@@ -77,7 +74,6 @@ QUnit.test('evaluation order: an emptied pattern still runs its getter, once, ah
 
 QUnit.test('evaluation order: a bodyless slot keeps the order its residual owes', assert => {
   const seen = [];
-  // eslint-disable-next-line unicorn/no-static-only-class -- a class static getter the transform sees is the receiver under test
   class Source {
     static get realm() {
       seen.push(typeof partial);
@@ -125,12 +121,10 @@ QUnit.test('evaluation order: a member target takes the static off a call', asse
 // a LOGICAL fallback receiver read by an instance member and a static serves the static its polyfill
 QUnit.test('evaluation order: a fallback receiver serves a static beside an instance member', assert => {
   let name, groupBy;
-  // eslint-disable-next-line prefer-const -- the assignment host is the case under test
   ({ name, groupBy } = globalThis.absentReceiverForTheTest || Map);
   // eslint-disable-next-line no-constant-binary-expression -- a constant-nullish left is the fallback under test
   const { name: tryName, try: tryStatic } = null ?? Promise;
   let label, values;
-  // eslint-disable-next-line prefer-const -- the assignment host is the case under test
   ({ name: label, values } = globalThis.absentReceiverForTheTest || Object);
   assert.same(typeof groupBy, 'function');
   assert.same(typeof tryStatic, 'function');
@@ -193,7 +187,6 @@ QUnit.test('evaluation order: a getter hop runs before its level binds', assert 
       seen.push('undefined');
     }
   }
-  // eslint-disable-next-line unicorn/no-static-only-class -- a class static getter the transform sees is the receiver under test
   class Source {
     static get iterator() {
       probe();
@@ -210,7 +203,6 @@ QUnit.test('evaluation order: a getter hop runs before its level binds', assert 
 // runs it, whichever host elides the prefix to reach the nav
 QUnit.test('evaluation order: a getter prefix ahead of a nested nav runs once', assert => {
   let reads = 0;
-  // eslint-disable-next-line unicorn/no-static-only-class -- a class static getter the transform sees is the prefix under test
   class Source {
     static get g() {
       reads++;
@@ -220,7 +212,6 @@ QUnit.test('evaluation order: a getter prefix ahead of a nested nav runs once', 
   const { Array: { prototype: { at: viaSurface } } } = (Source.g, globalThis);
   const { prototype: { findLast: viaProto } } = (Source.g, Array);
   let viaAssign;
-  // eslint-disable-next-line prefer-const -- the assignment host is the case under test
   ({ Array: { prototype: { flat: viaAssign } } } = (Source.g, globalThis));
   const [{ Array: { prototype: { toReversed: viaWrapper } } }] = [(Source.g, globalThis)];
   assert.same(reads, 4);
@@ -252,7 +243,6 @@ QUnit.test('evaluation order: member targets off a call bind in source order', a
 // a user getter typed to a constructor, read by a nested instance claim beside a static, runs once
 QUnit.test('evaluation order: a getter typed to a constructor is read once beside a static', assert => {
   let reads = 0;
-  // eslint-disable-next-line unicorn/no-static-only-class -- a class static getter the transform sees is the receiver under test
   class Source {
     static get A() {
       reads++;
@@ -279,7 +269,6 @@ QUnit.test('evaluation order: a member target takes a static behind an instance 
 // a getter read in a sequence prefix of a realm SELECTION arm runs once, ahead of the read
 QUnit.test('evaluation order: a getter prefix in a selection arm runs once', assert => {
   let reads = 0;
-  // eslint-disable-next-line unicorn/no-static-only-class -- a class static getter the transform sees is the prefix under test
   class Source {
     static get g() {
       reads++;
@@ -296,11 +285,9 @@ QUnit.test('evaluation order: a getter prefix in a selection arm runs once', ass
 QUnit.test('evaluation order: a prefix runs before a quiet call tail that reads it', assert => {
   let box = null;
   function make() {
-    // eslint-disable-next-line @stylistic/no-extra-parens -- the read of what the prefix wrote is the case under test
     return (box.x, Array);
   }
   let from, of;
-  // eslint-disable-next-line prefer-const -- the assignment host is the case under test
   ({ from, of } = (box = { x: 1 }, make()));
   assert.deepEqual(from('ab'), ['a', 'b']);
   assert.deepEqual(of(1), [1]);

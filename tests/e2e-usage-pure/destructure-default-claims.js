@@ -1,4 +1,3 @@
-/* eslint-disable prefer-const -- The assignment-pattern host is under test. */
 QUnit.test('destructuring: a global default after an effectful prefix is already served', assert => {
   const effects = [];
   function fallback() {

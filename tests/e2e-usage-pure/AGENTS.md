@@ -14,7 +14,7 @@ Modern JS and TS compiled to ES5 (`mode: 'full'`, `targets: 'IE 11, Chrome>=38, 
 ## Layout
 
 - `*.js`, `*.ts` (root, matching `/^[a-z]/`) - sorted into gitignored `index.js` with explicit extensions by `generateTestsIndex` (`exportCore: false`, via `scripts/bundle-tests/bundle-e2e-usage-pure.mjs`); `aa-*` run early, `zz-realm-still-stripped.js` runs last
-- `helpers/` - non-test modules (`window-without-self-host.js` and `export-*.js` fixture sources), kept out of root so `generateTestsIndex` omits them
+- `helpers/` - non-test modules (`window-without-self-host.js`, `test-unless-detect-lowered.js`, and `export-*.js` fixture sources), kept out of root so `generateTestsIndex` omits them
 - `unbacked-window-host.cjs`, `unbacked-global-host.cjs`, `destructuring-top-level-this-host.cjs` - CommonJS hosts (`sourceType: 'script'`) rigging realm slots or top-level `this` outside a caller's mutation census. `tests/transpiler-differential` imports the first two directly and tracks them in `cache-machinery.mjs`, so edits affect both suites
 - `mutation-cases/` - static and call-host mutation modules imported by the corresponding root mutation modules
 - External configs and helpers: `scripts/bundle-tests/webpack.usage-pure-*.{js,mjs}`, `tests/unit-node/stripped-realm.mjs`, and `tests/helpers/restore-property.cjs`

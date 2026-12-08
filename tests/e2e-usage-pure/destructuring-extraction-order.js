@@ -1,4 +1,3 @@
-/* eslint-disable prefer-const -- Assignment targets are under test. */
 import { restoreProperty } from '../helpers/restore-property.cjs';
 
 QUnit.test('destructuring: static extraction precedes a dependent residual', assert => {
@@ -57,13 +56,11 @@ QUnit.test('destructuring: rest reads before the later constructor binding', ass
   const descriptor = Object.getOwnPropertyDescriptor(Number, 'orderProbe');
   const events = [];
   function observe() {
-    // eslint-disable-next-line block-scoped-var -- Observe the function-scoped var before its destructuring write.
     events.push(typeof W);
     return 7;
   }
   Object.defineProperty(Number, 'orderProbe', { configurable: true, enumerable: true, get: observe });
   try {
-    // eslint-disable-next-line no-var -- var observes the uninitialized binding after ES5 lowering too.
     var { Number: { isInteger, ...numbers }, WeakMap: W } = (events.push('prefix'), globalThis);
     assert.true(isInteger(7));
     assert.same(numbers.orderProbe, 7);
@@ -127,7 +124,6 @@ QUnit.test('destructuring: a native nested sibling precedes each method read', a
   function read() {
     const box = make(events, () => typeof at);
     const enabled = true;
-    // eslint-disable-next-line no-var -- Observe the bodyless var binding before its source write.
     if (enabled) var { y: { other: { q }, at, includes } } = { y: box.y },
                      end = events.push('end');
     return [q, at(), includes(), end];

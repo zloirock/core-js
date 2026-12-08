@@ -1,4 +1,3 @@
-/* eslint-disable @stylistic/no-extra-parens -- Nested receiver and key sequences are the input under test. */
 import { withRealmSelf, withWindowWithoutSelf } from './helpers/window-without-self-host.js';
 
 QUnit.test('declined navigation keeps receiver and key claims live', assert => {

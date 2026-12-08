@@ -12,7 +12,6 @@ QUnit.test('nested receiver: optional invocation preserves this and getter order
       } };
     },
   };
-  // eslint-disable-next-line no-unsafe-optional-chaining -- the present call result is the receiver under test
   const { list: { at } } = owner.make?.();
   assert.same(at.call(rows, -1), 7);
   assert.deepEqual(events, [true, 'list']);
@@ -84,7 +83,6 @@ QUnit.test('nested receiver: a prefixed member is read once in both hosts', asse
   const { list: { at } } = (events.push('prefix'), owner.value);
   assert.same(at.call(rows), true);
   let stored;
-  // eslint-disable-next-line prefer-const -- exercises the discarded assignment host
   ({ list: { at: stored } } = (events.push('assignment'), owner.value));
   assert.same(stored.call(rows), true);
   assert.deepEqual(events, ['prefix', 'value', 'list', 'at', 'assignment', 'value', 'list', 'at']);
@@ -95,7 +93,6 @@ QUnit.test('nested receiver: an optional call still rejects before nested keys',
   const absent = {};
   let result;
   try {
-    // eslint-disable-next-line no-unsafe-optional-chaining -- the pattern must reject an absent call result
     const { list: { [(events.push('key'), 'at')]: at } } = absent.make?.();
     result = at;
   } catch (error) {
@@ -110,7 +107,6 @@ QUnit.test('nested receiver: an optional member seals the following pattern read
   const source = null;
   let result;
   try {
-    // eslint-disable-next-line no-unsafe-optional-chaining -- the pattern must reject the missing receiver
     const { list: { at } } = (events.push('prefix'), source?.value);
     result = at;
   } catch (error) {

@@ -12,7 +12,6 @@ QUnit.test('inline returns: locals and nested calls keep their effects', assert 
   assert.same(value, 5);
   assert.deepEqual(log, [2]);
 
-  // eslint-disable-next-line unicorn/consistent-function-style -- cover an identifier-bound arrow callee
   const make = () => {
     const local = 'ab'.padStart(3, '-');
     log.push(local);
@@ -47,7 +46,6 @@ QUnit.test('inline returns: every branch yields the same constructor', assert =>
 QUnit.test('inline returns: local shadows and absent returns keep their values', assert => {
   const custom = { of: value => ['custom', value] };
   assert.deepEqual((() => {
-    // eslint-disable-next-line sonarjs/prefer-immediate-return -- the local shadow must survive in the source
     const Array = custom;
     return Array;
   })().of(3), ['custom', 3]);
@@ -85,12 +83,10 @@ QUnit.test('inline returns: conditional container forwarders keep short circuits
     assert.deepEqual(continuous, flag ? [10] : undefined);
     const tail = forward?.().window.Array.of((log.push('tail'), 12)).at(0);
     assert.same(tail, flag ? 12 : undefined);
-    // eslint-disable-next-line no-sequences -- the computed key observes the continuation's effect order
     const indexed = forward?.().window.Array.of((log.push('indexed'), 13))[log.push('key'), 0];
     assert.same(indexed, flag ? 13 : undefined);
     let sealed;
     try {
-      // eslint-disable-next-line no-unsafe-optional-chaining -- the sealed chain must throw before evaluating the argument
       sealed = (forward?.()?.window).Array.of((log.push('sealed'), 11));
     } catch (error) {
       sealed = error.name;
@@ -175,7 +171,6 @@ QUnit.test('inline returns: a container the callee builds pairs its destructured
   // with a statement ahead of its return, a parameter-filled slot, an IIFE - and the stripped
   // realm holds each static to its polyfill
   const log = [];
-  // eslint-disable-next-line unicorn/consistent-function-style -- cover an identifier-bound arrow factory
   const factory = () => ({ M: Map });
   const { M } = factory();
   assert.deepEqual(M.groupBy([1, 2, 3], value => value % 2).get(1), [1, 3]);
@@ -185,7 +180,6 @@ QUnit.test('inline returns: a container the callee builds pairs its destructured
   }
   const { A } = block('block');
   assert.deepEqual(A.from(new Set([4])), [4]);
-  // eslint-disable-next-line unicorn/consistent-function-style -- cover a parameter-filled slot of an arrow factory
   const wrap = value => ({ P: value, tail: [value] });
   const { P, tail: [Q] } = wrap(Promise);
   assert.same(typeof P.withResolvers().resolve, 'function');
@@ -195,7 +189,6 @@ QUnit.test('inline returns: a container the callee builds pairs its destructured
   })();
   assert.deepEqual(O.groupBy([1, 2], value => value % 2)[1], [1]);
   // ... and the member forms: the inline call, a binding of the call, a binding of a slot off it
-  // eslint-disable-next-line unicorn/consistent-function-style -- cover a parameter-filled slot beside a literal one
   const build = value => ({ n: { M: value }, A: Array });
   assert.deepEqual(build(Map).A.from(new Set([5])), [5]);
   const nested = build(Map).n;
@@ -210,7 +203,6 @@ QUnit.test('inline returns: a container the callee builds pairs its destructured
   assert.same(typeof kept[0].groupBy, 'function');
   // the pattern ASSIGNMENT form pairs the same way
   let assigned;
-  // eslint-disable-next-line prefer-const -- the pattern ASSIGNMENT form is the claim
   ({ M: assigned } = factory());
   assert.deepEqual(assigned.groupBy([4, 5], value => value % 2).get(0), [4]);
   // a for-of HEAD over a call element, flat and nested, and the assignment head
@@ -219,14 +211,11 @@ QUnit.test('inline returns: a container the callee builds pairs its destructured
   let assignedHead;
   for ({ M: assignedHead } of [factory()]) assert.deepEqual(assignedHead.groupBy([9], value => value % 2).get(1), [9]);
   // a computed KEY and a container reached through a pattern write over a call
-  // eslint-disable-next-line unicorn/consistent-function-style -- cover an identifier-bound arrow factory
   const keyed = () => ({ key: 'groupBy' });
   let key;
-  // eslint-disable-next-line prefer-const -- the pattern ASSIGNMENT form is the claim
   ({ key } = keyed());
   assert.deepEqual(Object[key]([1, 2], value => value % 2)[0], [2]);
   let box;
-  // eslint-disable-next-line prefer-const -- the pattern ASSIGNMENT form is the claim
   ({ box } = (() => {
     return { box: { A: Array } };
   })());
@@ -236,7 +225,6 @@ QUnit.test('inline returns: a container the callee builds pairs its destructured
     return [{ A: Array }];
   })();
   assert.deepEqual(wrappedA.of(11), [11]);
-  // eslint-disable-next-line unicorn/consistent-function-style -- cover a parameter-filled wrapper slot
   const wrapArr = value => [value];
   // eslint-disable-next-line no-unused-vars -- retain the original native pattern while checking its independent effects and neighbours
   const [{ from: wrappedFrom }] = wrapArr(Array);
@@ -252,7 +240,6 @@ QUnit.test('inline returns: a container the callee builds pairs its destructured
     return [Array, 1];
   })()]) assert.deepEqual([tick, ticks], [1, 1]);
   // a call element beside a bound sibling takes the slot's own default on both legs
-  // eslint-disable-next-line unicorn/consistent-function-style -- cover a call element beside a bound sibling
   const pairing = () => [Array, 1];
   // eslint-disable-next-line no-unused-vars -- retain the original native pattern while checking its independent effects and neighbours
   for (const [{ from: pairedFrom }, side] of [pairing()]) assert.same(side, 1);
@@ -261,11 +248,9 @@ QUnit.test('inline returns: a container the callee builds pairs its destructured
   const keyedHeld = { k: [Array] };
   // eslint-disable-next-line no-unused-vars -- retain the original native pattern while checking its independent effects and neighbours
   const { k: [{ from: keyedFrom }] } = keyedHeld;
-  // eslint-disable-next-line unicorn/consistent-function-style -- cover a call yielding a keyed wrapper
   const keyedBuild = () => ({ k: [Array] });
   // eslint-disable-next-line no-unused-vars -- retain the original native pattern while checking its independent effects and neighbours
   const { k: [{ from: keyedCallFrom }] } = keyedBuild();
-  // eslint-disable-next-line unicorn/consistent-function-style -- cover a parameter-filled slot under a key
   const keyedWrap = value => ({ k: [1, value] });
   // eslint-disable-next-line no-unused-vars -- retain the original native pattern while checking its independent effects and neighbours
   const { k: [, { from: keyedArgFrom }] } = keyedWrap(Array);
@@ -289,7 +274,6 @@ QUnit.test('inline returns: a container the callee builds pairs its destructured
   // a call with a PASSTHROUGH sibling runs once into a memo the sibling reads off: a head, a
   // parameter default, a call argument
   let calls = 0;
-  // eslint-disable-next-line unicorn/consistent-function-style, no-sequences -- cover a call element beside a passthrough sibling
   const counted = () => (calls++, { k: Array, z: calls });
   for (const { k: { from: memoFrom }, z } of [counted()]) assert.deepEqual(memoFrom(new Set([23])).concat(z, calls), [23, 1, 1]);
   function memoDefault({ k: { from }, z } = counted()) { return from(new Set([24])).concat(z, calls); }
@@ -297,7 +281,6 @@ QUnit.test('inline returns: a container the callee builds pairs its destructured
   assert.deepEqual(memoDefault({ k: { from: () => [] }, z: 0 }), [0, 2]);
   // eslint-disable-next-line no-unused-vars -- retain the original native pattern while checking its independent effects and neighbours
   function memoArgument([{ from }, x]) { return [x, calls]; }
-  // eslint-disable-next-line unicorn/consistent-function-style, no-sequences -- cover a call argument beside a passthrough sibling
   const pairCounted = () => (calls++, [Array, calls]);
   assert.deepEqual(memoArgument(pairCounted()), [3, 3]);
   // a parameter default over a bound container reads the sibling off the container by name
@@ -308,11 +291,10 @@ QUnit.test('inline returns: a container the callee builds pairs its destructured
   // the assignment form beside a bound sibling over a foreign wrapper
   let assignedFrom;
   let assignedBeside;
-  // eslint-disable-next-line prefer-const, no-unused-vars -- the pattern ASSIGNMENT form is the claim
+  // eslint-disable-next-line no-unused-vars -- the pattern ASSIGNMENT form is the claim
   [{ from: assignedFrom }, assignedBeside] = heldPair;
   assert.same(assignedBeside, 'pair');
   // a SEQUENCE return keeps its effect in the callee, and the value still pairs
-  // eslint-disable-next-line unicorn/consistent-function-style, no-sequences -- cover a sequence-returning arrow factory
   const seq = () => (log.push('seq'), { M: Map });
   const { M: viaSeq } = seq();
   assert.deepEqual(viaSeq.groupBy([13], value => value % 2).get(1), [13]);
@@ -420,7 +402,6 @@ QUnit.test('a call runs before the bindings its destructure writes, and a named 
     seen.push(typeof early);
     return [Array, 7];
   }
-  // eslint-disable-next-line no-var -- a hoisted binding the callee reads before the write
   var { 0: { of: early } = {}, 1: tail } = read();
   assert.deepEqual(seen, ['undefined']);
   assert.same(tail, 7);
@@ -487,7 +468,6 @@ QUnit.test('invocation slots: an await yields the callee container unless it is 
     return [Array];
   }
   function thenable() {
-    // eslint-disable-next-line unicorn/no-thenable -- an awaited thenable is the claim
     return { then(resolve) { resolve({ k: { from: () => 'THEN' } }); }, k: Array };
   }
   // eslint-disable-next-line es/no-async-functions -- safe

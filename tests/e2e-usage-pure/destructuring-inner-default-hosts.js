@@ -15,14 +15,12 @@ function withPatchedDefaults(run) {
 
 export function readAssignment(source) {
   let Ctor, dash, of;
-  // eslint-disable-next-line prefer-const -- the assignment pattern is the tested host
   [{ Set: Ctor = 'ctor-default', 'with-dash': dash, Array: { of = 'of-default' } } = globalThis] = source;
   return [Ctor, dash, of];
 }
 
 export function readMixed(source) {
   let of, dash, race;
-  // eslint-disable-next-line prefer-const -- the assignment pattern is the tested host
   [{ Array: { of = 'of-default' }, 'with-dash': dash, Promise: { race = 'race-default' } } = globalThis] = source;
   return [of, dash, race];
 }
@@ -34,7 +32,6 @@ export function readWrapped(source) {
 
 export function readRest(source) {
   let Ctor, of, rest;
-  // eslint-disable-next-line prefer-const -- the assignment pattern is the tested host
   [{ Set: Ctor = 'ctor-default', Array: { of = 'of-default' }, ...rest } = globalThis] = source;
   return [Ctor, of, rest];
 }
@@ -47,7 +44,6 @@ export function readNativeBeforeKey([{ fc587Sibling: sibling, [(openMirrorEvents
 QUnit.test('inner default: an assignment mirrors statics beside a quoted key', assert => {
   const result = withPatchedDefaults(() => {
     let Ctor, dash, of;
-    // eslint-disable-next-line prefer-const -- the assignment pattern is the tested host
     [{ Set: Ctor, 'with-dash': dash, Array: { of } } = globalThis] = [];
     return [Ctor === Set, dash, of(3)];
   });
@@ -57,7 +53,6 @@ QUnit.test('inner default: an assignment mirrors statics beside a quoted key', a
 QUnit.test('inner default: mixed static leaves mirror beside a quoted key', assert => {
   const result = withPatchedDefaults(() => {
     let of, dash, race;
-    // eslint-disable-next-line prefer-const -- the assignment pattern is the tested host
     [{ Array: { of }, 'with-dash': dash, Promise: { race } } = globalThis] = [];
     return [of(4), dash, typeof race.call(Promise, [Promise.resolve(4)]).then];
   });
@@ -77,7 +72,6 @@ QUnit.test('inner default: a declined rest mirror retains native values and excl
   const present = withPatchedDefaults(() => {
     const nativeCtor = Object.getOwnPropertyDescriptor(globalThis, 'Set').value;
     let Ctor, of, rest;
-    // eslint-disable-next-line prefer-const -- the assignment pattern is the tested host
     [{ Set: Ctor, Array: { of }, ...rest } = globalThis] = [];
     return [Ctor === nativeCtor, of(), Object.hasOwn(rest, 'Set'), Object.hasOwn(rest, 'Array')];
   });
@@ -87,7 +81,6 @@ QUnit.test('inner default: a declined rest mirror retains native values and excl
   withTemporaryProperty(globalThis, 'Set', undefined, () => {
     withTemporaryProperty(Array, 'of', undefined, () => {
       let Ctor, of, rest;
-      // eslint-disable-next-line prefer-const -- the assignment pattern is the tested host
       [{ Set: Ctor, Array: { of }, ...rest } = globalThis] = [];
       // A post pass can serve member reads exposed by lowering the native pattern.
       result = [typeof Ctor, typeof of, Object.hasOwn(rest, 'Set'), Object.hasOwn(rest, 'Array')];

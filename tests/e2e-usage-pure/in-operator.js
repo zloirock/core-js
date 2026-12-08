@@ -122,7 +122,6 @@ QUnit.test("'from' in (eff(), mk()).Array -> sequence-tail call runs", assert =>
 // bracket key, not just the object spine
 QUnit.test("'fromEntries' in g[(eff(), 'Object')] -> computed-key SE runs", assert => {
   const log = [];
-  // eslint-disable-next-line no-sequences -- the computed-key sequence IS the case under test
   const r = 'fromEntries' in globalThis[log.push('k'), 'Object'];
   assert.true(r);
   assert.deepEqual(log, ['k']);
@@ -151,7 +150,6 @@ QUnit.test('concat key with a side effect in Array -> the effect runs', assert =
 // its interpolated expressions
 QUnit.test('template key with a side effect in Array -> the effect runs', assert => {
   const log = [];
-  // eslint-disable-next-line no-sequences -- the interpolation sequence IS the case under test
   const r = `${ log.push(1), 'fr' }om` in Array;
   assert.true(r);
   assert.deepEqual(log, [1]);
@@ -164,7 +162,6 @@ QUnit.test('receiver call before a computed key on the RHS object -> source orde
   const r = 'fromEntries' in (() => {
     log.push('r');
     return globalThis;
-    // eslint-disable-next-line no-sequences -- the computed-key sequence IS the case under test
   })()[log.push('k'), 'Object'];
   assert.true(r);
   assert.deepEqual(log, ['r', 'k']);
@@ -202,7 +199,6 @@ if (!Symbol.sham) {
   // the inner `h()`, losing it at runtime. is-iterable path (Symbol.iterator -> a call)
   QUnit.test('(g(), (h(), Symbol)).iterator in [] -> nested-tail SE runs in source order', assert => {
     const log = [];
-    // eslint-disable-next-line @stylistic/no-extra-parens -- the inner parens ARE the nested SequenceExpression under test
     const r = (log.push('g'), (log.push('h'), Symbol)).iterator in [];
     assert.true(r);
     assert.deepEqual(log, ['g', 'h']);
@@ -211,7 +207,6 @@ if (!Symbol.sham) {
   // same nesting on the symbol/X path (Symbol.asyncIterator -> binding swap, not a call)
   QUnit.test('(g(), (h(), Symbol)).asyncIterator in {} -> nested-tail SE runs in source order', assert => {
     const log = [];
-    // eslint-disable-next-line @stylistic/no-extra-parens -- the inner parens ARE the nested SequenceExpression under test
     const r = (log.push('g'), (log.push('h'), Symbol)).asyncIterator in {};
     assert.false(r);
     assert.deepEqual(log, ['g', 'h']);
@@ -220,7 +215,6 @@ if (!Symbol.sham) {
   // arbitrarily deep nesting: every level's effect must surface, in source order
   QUnit.test('deep-nested sequence in symbol receiver -> all effects run in order', assert => {
     const log = [];
-    // eslint-disable-next-line @stylistic/no-extra-parens -- the nested parens ARE the deep SequenceExpression under test
     const r = (log.push('a'), (log.push('b'), (log.push('c'), Symbol))).asyncIterator in {};
     assert.false(r);
     assert.deepEqual(log, ['a', 'b', 'c']);
@@ -238,7 +232,6 @@ if (!Symbol.sham) {
   // structurally while the call threads in at its true source position, so all three run in order
   QUnit.test('nested prefix + chain-root call in symbol receiver -> source order', assert => {
     const log = [];
-    // eslint-disable-next-line @stylistic/no-extra-parens -- the inner parens ARE the nested SequenceExpression under test
     const r = (log.push('p'), (log.push('q'), (() => {
       log.push('r');
       return globalThis;
@@ -337,7 +330,6 @@ QUnit.test('a folded conditional operand runs only the taken branch', assert => 
 // only a COLLAPSIBLE proxy nav reaches that hoist (its `?.` is rendered by the collapse itself)
 if (!Symbol.sham) {
   QUnit.test('Symbol.iterator in <short-circuited proxy nav> -> the helper still runs', assert => {
-    /* eslint-disable no-unsafe-optional-chaining -- the short-circuited operand IS the form under test */
     if (typeof window == 'undefined') {
       assert.throws(
         () => Symbol.iterator in globalThis.window?.self,
@@ -359,7 +351,6 @@ if (!Symbol.sham) {
       'control: a non-proxy short-circuited operand throws in every host',
     );
     assert.true(Symbol.iterator in [], 'control: a defined operand answers the test');
-    /* eslint-enable no-unsafe-optional-chaining -- end of the short-circuited operands */
   });
 }
 

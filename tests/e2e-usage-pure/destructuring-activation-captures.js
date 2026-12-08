@@ -48,7 +48,6 @@ QUnit.test('loop head captures retain per-iteration and shared var bindings', as
   for (const { at, length } of [[4, 5], [6, 7, 8]]) readers.push(() => [at.call([9], 0), length]);
   assert.deepEqual(readers.map(read => read()), [[9, 2], [9, 3]]);
   const shared = [];
-  // eslint-disable-next-line no-var -- sharing the head binding across iterations is the observable
   for (var { at: method, length: size } of [[4, 5], [6, 7, 8]]) shared.push(() => [method.call([9], 0), size]);
   assert.deepEqual(shared.map(read => read()), [[9, 3], [9, 3]]);
   let assigned, length;
@@ -148,7 +147,6 @@ QUnit.test('a positional parameter keeps closure reads at parameter initializati
 // Exported callers keep parameter capture independent of local call-site inference.
 export function readInsertedParameter({ values }, state) {
   let entries, status;
-  // eslint-disable-next-line prefer-const -- assignment destructuring after the parameter insertion is the tested route
   ({ data: { entries }, status } = state);
   return [values, entries, status];
 }
@@ -158,7 +156,6 @@ QUnit.test('live path insertion keeps the declarations and assignments in a loop
     const seen = [];
     for (const { values, meta } of forms) {
       let entries, status;
-      // eslint-disable-next-line prefer-const -- the assignment must keep its preceding declaration
       ({ data: { entries }, status } = meta);
       seen.push(values, entries, status);
     }

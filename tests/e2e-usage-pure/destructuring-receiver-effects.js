@@ -8,7 +8,6 @@ export function readEffectfulSlots(source, effect) {
 
 export function assignEffectfulSlots(source, effect) {
   let at;
-  // eslint-disable-next-line prefer-const -- the assignment host is under test
   ({ y: { at } } = { z: effect(), y: source.y });
   return at;
 }
@@ -63,14 +62,14 @@ QUnit.test('destructuring: literal slots finish before their instance method is 
   assert.same(at.call(row, -1), 2);
   assert.deepEqual(events, ['y', 'z']);
   events.length = 0;
-  /* eslint-disable block-scoped-var, no-var, no-unreachable-loop, no-unmodified-loop-condition -- the var initializer and its surviving bindings are the hosts under test */
+  /* eslint-disable no-unreachable-loop, no-unmodified-loop-condition -- the var initializer and its surviving bindings are the hosts under test */
   for (var { y: { includes } } = { y: source.y, z: source.z }; !includes;) break;
   assert.true(includes.call(row, 2));
   assert.deepEqual(events, ['y', 'z']);
   let effects = 0;
   for (var { y: { flat } } = { y: [1, [2]], z: effects++ }; !flat;) break;
   assert.deepEqual(flat.call([1, [2]]), [1, 2]);
-  /* eslint-enable block-scoped-var, no-var, no-unreachable-loop, no-unmodified-loop-condition -- the loop initializer cases end here */
+  /* eslint-enable no-unreachable-loop, no-unmodified-loop-condition -- the loop initializer cases end here */
   assert.same(effects, 1);
   const custom = {
     get at() { events.push('at'); return 7; },
@@ -107,7 +106,6 @@ QUnit.test('destructuring: a spread finishes before a selecting slot is read', a
 
 QUnit.test('destructuring: prefixed realm selections serve each prototype slot', assert => {
   const events = [];
-  // eslint-disable-next-line unicorn/no-static-only-class -- the getter is the selection prefix under test
   class Source {
     static get effect() { events.push('effect'); return 0; }
   }
@@ -199,7 +197,6 @@ QUnit.test('destructuring: bound defaults and reassignable realm names keep inst
 // The exported parameter prevents the closed caller census from replacing the receiver.
 export function assignCapturedClaims(box, effect) {
   let at, flat;
-  // eslint-disable-next-line prefer-const -- the assignment capture is under test
   ({ at, M: { flat } } = (effect(), box));
   return [at, flat];
 }
@@ -223,7 +220,6 @@ QUnit.test('destructuring: retained captures own earlier claims and their initia
   assert.same(z, undefined);
   assert.deepEqual(effects, ['init', 'at', 'M', 'key']);
   withWindowPresence(true, () => {
-    // eslint-disable-next-line no-unsafe-optional-chaining -- the optional source host is under test
     const { Promise: { resolve }, Promise: { withResolvers } } = globalThis?.self;
     assert.isFunction(resolve);
     const pending = withResolvers.call(Promise);

@@ -26,7 +26,6 @@ QUnit.test('logical patch: key cannot replace the captured receiver', assert => 
   let rows = [];
   let keys = 0;
   const other = { at: () => 'other' };
-  // eslint-disable-next-line no-sequences -- The key replaces the binding after the receiver read.
   const method = rows[keys++, rows = other, 'at'] ||= () => 'fallback';
   assert.same(method.call([7], 0), 7);
   assert.same(rows, other);

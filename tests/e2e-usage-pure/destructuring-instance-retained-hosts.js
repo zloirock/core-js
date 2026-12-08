@@ -2,7 +2,6 @@ import { restoreProperty } from '../helpers/restore-property.cjs';
 
 QUnit.test('a captured constructor getter retains a later static assignment', assert => {
   const events = [];
-  // eslint-disable-next-line unicorn/no-static-only-class -- exercise constructor inference through a class getter
   class Source {
     static get value() {
       events.push('get');
@@ -10,7 +9,6 @@ QUnit.test('a captured constructor getter retains a later static assignment', as
     }
   }
   let reversed, of;
-  // eslint-disable-next-line prefer-const -- exercise the ordered assignment capture
   ({ prototype: { toReversed: reversed }, of } = Source.value);
   assert.deepEqual(reversed.call([1, 2]), [2, 1]);
   assert.deepEqual(of(3, 4), [3, 4]);
@@ -37,7 +35,6 @@ QUnit.test('nested instance loop initializers retain prefixed receivers', assert
     events.push('get');
     return array;
   } };
-  // eslint-disable-next-line no-var -- the var loop initializer is the host under test
   for (var { m: { at } } = (events.push('prefix'), host), i = 0; i < 1; i++) {
     assert.same(at.call(array, 0), 3);
   }
@@ -185,7 +182,6 @@ QUnit.test('unbraced nested var claims retain their receiver and conditional sco
       events.push('key');
       src = after;
     }
-    // eslint-disable-next-line no-var -- the unbraced var declaration is the host under test
     if (condition) var { y: { other: { q }, [(effect(), 'includes')]: includes = fallback } } = { y: src };
     return [q, includes, src === after];
   }

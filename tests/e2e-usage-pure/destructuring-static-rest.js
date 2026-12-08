@@ -1,12 +1,10 @@
-/* eslint-disable @stylistic/no-extra-parens, no-useless-assignment -- chained and parenthesized assignment hosts are the regression inputs */
-/* eslint-disable unicorn/consistent-function-style, no-shadow -- arrow callees and shadowed names exercise the receiver proof */
+/* eslint-disable no-useless-assignment -- chained and parenthesized assignment hosts are the regression inputs */
 /* eslint-disable qunit/no-ok-equality -- compare identities without passing a constructor to an opaque assertion call */
-/* eslint-disable block-scoped-var, prefer-const -- var loop heads and writes after a bodyless loop are the shapes under test */
 import PurePromise from '@core-js/pure/actual/promise';
-
 // Babel's standalone rest lowering evaluates all computed keys before the bindings.
 // Only the pre-lowering legs can observe and repair the original pattern's key order.
-const testBeforeLowering = typeof E2E_DETECT_LOWERED === 'undefined' ? QUnit.test : QUnit.skip;
+import { testUnlessDetectLowered } from './helpers/test-unless-detect-lowered.js';
+
 const nativeFrom = Object.getOwnPropertyDescriptor(Array, 'from')?.value;
 const nativeOf = Object.getOwnPropertyDescriptor(Array, 'of')?.value;
 
@@ -43,7 +41,7 @@ QUnit.test('static rest at both levels reads the constructor index', assert => {
   assert.deepEqual(inner, expected);
 });
 
-testBeforeLowering('static rest: constructor properties retain their identity and key order', assert => {
+testUnlessDetectLowered('static rest: constructor properties retain their identity and key order', assert => {
   const events = [];
   const { [(events.push('key'), 'all')]: all, ...rest } = (events.push('source'), Promise);
   assert.deepEqual(events, ['source', 'key']);
@@ -57,7 +55,7 @@ testBeforeLowering('static rest: constructor properties retain their identity an
   assert.false(Object.hasOwn(inner, 'race'));
 });
 
-testBeforeLowering('static rest: constructor defaults preserve supplied properties', assert => {
+testUnlessDetectLowered('static rest: constructor defaults preserve supplied properties', assert => {
   function read({ all, ...rest } = Promise) { return [all, rest]; }
   assert.true(read()[0] === Object.getOwnPropertyDescriptor(PurePromise, 'all').value);
   const custom = () => 7;
@@ -129,11 +127,9 @@ QUnit.test('an outer capture survives reassignment and an inner namesake', asser
   assert.deepEqual(read(Source), [[1], false, 9]);
 });
 
-testBeforeLowering('static rest: computed keys observe ordered bindings', assert => {
+testUnlessDetectLowered('static rest: computed keys observe ordered bindings', assert => {
   const events = [];
-  /* eslint-disable no-var -- the key observes the uninitialized var binding */
   var { [(events.push(typeof from), 'from')]: from, [(events.push(typeof from), 'isArray')]: isArray, ...rest } = Array;
-  /* eslint-enable no-var -- restore declaration style outside the var-head case */
   assert.deepEqual(events, ['undefined', 'function']);
   assert.deepEqual(from([1, 2]), [1, 2]);
   assert.true(isArray([]));
@@ -141,7 +137,7 @@ testBeforeLowering('static rest: computed keys observe ordered bindings', assert
   assert.false(Object.hasOwn(rest, 'isArray'));
 });
 
-testBeforeLowering('static rest: a retained assignment keeps its receiver and key order', assert => {
+testUnlessDetectLowered('static rest: a retained assignment keeps its receiver and key order', assert => {
   const events = [];
   let of;
   let from;
@@ -248,9 +244,7 @@ QUnit.test('destructure capture: a chained array rest keeps its container', asse
 QUnit.test('static rest: for-init effects precede the extracted binding', assert => {
   const events = [];
   function observe(fn) { events.push(typeof fn()); }
-  /* eslint-disable no-var -- observe the binding before its initialization */
   for (var { Array: { from }, ...rest } = (observe(() => from), globalThis); false;) { /* empty */ }
-  /* eslint-enable no-var -- restore declaration style outside the var-head case */
   assert.deepEqual(events, ['undefined']);
   assert.deepEqual(from([3]), [3]);
   assert.false(Object.hasOwn(rest, 'Array'));

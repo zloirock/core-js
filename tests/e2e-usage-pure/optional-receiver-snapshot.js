@@ -13,7 +13,6 @@ QUnit.test('optional receiver captures an unbound accessor before its null test'
     assert.same(fcOptionalReceiver?.at?.(0), 'held');
     assert.same(reads, 1);
     reads = 0;
-    // eslint-disable-next-line no-unsafe-optional-chaining -- the accessor always returns an array
     assert.same((fcOptionalReceiver?.at)(0), 'held');
     assert.same(reads, 1);
     reads = 0;
@@ -36,7 +35,6 @@ QUnit.test('optional receiver keeps nested prefixes and its stored value', asser
     return 0;
   }
   function read(value) {
-    // eslint-disable-next-line @stylistic/no-extra-parens -- nested sequence is the tested receiver shape
     return (prefix('outer'), (prefix('inner'), held = value))?.at(index());
   }
   assert.same(read(['held']), 'held');

@@ -1,5 +1,7 @@
 // Optional chaining: various patterns with polyfilled methods
 
+import { testUnlessDetectLowered } from './helpers/test-unless-detect-lowered.js';
+
 QUnit.test('optional static: a decided constructor receiver retains its static', assert => {
   assert.same((globalThis.Array || Array)?.from([1, 2]).at(-1), 2);
   assert.true((globalThis.Array ?? Array)?.of(7).includes(7));
@@ -174,14 +176,12 @@ QUnit.test('double optional: arr?.at(0)?.toString()', assert => {
 QUnit.test('parenthesized optional: (arr?.includes)(1)', assert => {
   // null case: (null?.includes) -> undefined, then (undefined)(2) -> TypeError
   const nil = null;
-  // eslint-disable-next-line no-unsafe-optional-chaining -- testing this exact pattern
   assert.throws(() => (nil?.includes)(2), TypeError);
 });
 
 // parenthesized non-optional - this preserved
 QUnit.test('parenthesized non-optional: (arr.at)(0)', assert => {
   const arr = [10, 20, 30];
-  // eslint-disable-next-line @stylistic/no-extra-parens -- testing parenthesized callee
   assert.same((arr.at)(0), 10);
 });
 
@@ -262,9 +262,7 @@ QUnit.test('paren lookup: (arr.at)(0) preserves this binding', assert => {
   // preserves the receiver binding so the polyfill receives `arr` as `this` (raw
   // `_at(arr).call(arr, 0)` - the `.call` is essential, bare `_at(arr)(0)` would lose it)
   const arr = [10, 20, 30];
-  // eslint-disable-next-line @stylistic/no-extra-parens -- testing parenthesized callee
   assert.same((arr.at)(-1), 30);
-  // eslint-disable-next-line @stylistic/no-extra-parens -- testing parenthesized callee
   assert.true((arr.includes)(20));
 });
 
@@ -272,11 +270,9 @@ QUnit.test('paren lookup: (arr?.at)(0) optional inside paren', assert => {
   // optional inside paren - the optional chain breaks at the paren, so calling on a nullish
   // receiver throws TypeError rather than short-circuiting to undefined
   const arr = [10, 20, 30];
-  // eslint-disable-next-line no-unsafe-optional-chaining -- testing exact paren-optional pattern
   assert.same((arr?.at)(-1), 30);
   const nil = null;
   assert.throws(() => {
-    // eslint-disable-next-line no-unsafe-optional-chaining -- testing exact paren-optional pattern
     (nil?.at)(0);
   }, TypeError);
 });
@@ -284,7 +280,6 @@ QUnit.test('paren lookup: (arr?.at)(0) optional inside paren', assert => {
 QUnit.test('paren lookup: array literal + (arr?.at)(args)', assert => {
   // direct array literal as receiver inside paren-optional: outer non-optional call must
   // still preserve `this`-binding so polyfill `at` receives the array as `this`
-  // eslint-disable-next-line no-unsafe-optional-chaining -- testing exact paren-optional pattern
   assert.same(([1, 2, 3]?.at)(0), 1);
 });
 
@@ -298,7 +293,6 @@ QUnit.test('optional method call preserves this: obj.getArr?.().at(0)', assert =
     getArr() { return this.data; },
   };
   assert.same(obj.getArr?.().at(0), 10);
-  // eslint-disable-next-line @stylistic/no-extra-parens -- testing
   assert.same(({ getArr: null }).getArr?.().at(0), undefined);
 });
 
@@ -341,7 +335,6 @@ QUnit.test('optional combined chain: receiver evaluates before computed-key SE',
     log.push('key');
     return 'flat';
   }
-  // eslint-disable-next-line no-sequences -- the computed-key sequence IS the case under test
   const r = recv()[key(), 'flat']?.().map(x => x);
   assert.deepEqual(r, [1]);
   assert.deepEqual(log, ['recv', 'key']);
@@ -354,7 +347,6 @@ QUnit.test('optional combined chain: receiver evaluates before computed-key SE',
 // flipped `-a == null` or applied the operator to the guard's nullish test / alternate)
 QUnit.test('optional poly tail + surviving optional under operator: nullish short-circuit', assert => {
   // null root: each chain short-circuits to undefined, then the operator applies to undefined
-  // eslint-disable-next-line @stylistic/no-extra-parens -- mirrors the exact grammar under test
   assert.true(Number.isNaN((null)?.at(-1).x?.y ** 2));
   // the unary case is the one that THREW pre-fix (`-a == null` flipped the guard, calling on null)
   assert.true(Number.isNaN(-null?.flat().x?.y));
@@ -507,7 +499,6 @@ QUnit.test('optional chain: receiver-level short-circuit reaches the combined di
   assert.same(nonPolyInner({ b: { c: { notPolyfilled: () => [[1], [2]] } } }), 2);
   // NEGATIVE: parens END the chain, so a sealed `?.` must keep throwing past the barrier, and a
   // receiver with no live `?.` keeps throwing on its own member read
-  // eslint-disable-next-line no-unsafe-optional-chaining -- the sealed-chain throw IS the case
   function parenSealed(a) { return (a?.b).c.flat?.().map(x => x).length; }
   assert.throws(() => parenSealed(undefined), TypeError);
   function plainReceiver(arr) { return arr.flat?.().map(x => x).length; }
@@ -606,7 +597,6 @@ QUnit.test('optional chaining: opaque call root with outer-guarded static', asse
 // exist in the Node runner, so this value is polyfill-backed or nothing. the detect-lowered leg
 // sees the chain pre-lowered onto temp variables (`_root.self` off a local) - the hop is
 // structurally unresolvable there and the raw read stays native, so the leg skips
-const testUnlessDetectLowered = typeof E2E_DETECT_LOWERED === 'undefined' ? QUnit.test : QUnit.skip;
 testUnlessDetectLowered('optional chaining: deep pristine hops read the ponyfill leaf', assert => {
   function deepRoot() { return globalThis; }
   assert.same(deepRoot()?.self?.globalThis?.Array.of(3).at(0), 3);
@@ -655,7 +645,6 @@ QUnit.test('optional chaining: bare proxy-root probe guards on the raw prefix', 
   // chain, so past an absent `window` the tail read must not throw and the key effect must
   // not run
   let plainKeyEffects = 0;
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the SE-prefixed key IS the case
   assert.same(typeof globalThis.window?.[(plainKeyEffects++, 'self')].Number, WINDOW_PRESENT ? 'function' : 'undefined');
   assert.same(plainKeyEffects, WINDOW_PRESENT ? 1 : 0);
   assert.same(typeof globalThis.window?.self.JSON, WINDOW_PRESENT ? 'object' : 'undefined');
@@ -744,10 +733,8 @@ QUnit.test('optional chaining: an unplanned tail keeps its receiver through the 
   assert.same(globalThis.window?.self.e2eGuardMethod?.().tag, WINDOW_PRESENT ? 'kept' : undefined);
   // PARENS around the callee keep the chain's reference (`this` still binds) while ending the
   // short-circuit: past an absent probe the source calls `undefined` and throws
-  /* eslint-disable no-unsafe-optional-chaining -- the parenthesized callee IS the case */
   if (WINDOW_PRESENT) assert.same((globalThis.window?.self.e2eGuardMethod)().tag, 'kept');
   else assert.throws(() => (globalThis.window?.self.e2eGuardMethod)(), TypeError);
-  /* eslint-enable no-unsafe-optional-chaining -- back to the default */
   delete globalThis.e2eGuardMethod;
 });
 
@@ -757,7 +744,7 @@ QUnit.test('optional chaining: an unplanned tail keeps its receiver through the 
 // source never reaches survives. the operator answers true on both runs, which is why the slot is
 // the observable.
 // LOWERED legs are excluded by the second-pass class the provider's `agents/global-proxies.md` records
-QUnit[typeof E2E_DETECT_LOWERED === 'undefined' ? 'test' : 'skip']('optional chaining: delete over a probe nav keeps its guard', assert => {
+testUnlessDetectLowered('optional chaining: delete over a probe nav keeps its guard', assert => {
   globalThis.e2eGuardProbe = 'present';
   assert.same(delete globalThis.window?.self?.e2eGuardProbe, true);
   assert.same(
@@ -843,10 +830,8 @@ QUnit.test('optional chaining: a carrier past the folded tail sees the guarded v
 // window
 QUnit.test('optional chaining: sealed probe nav keeps the source throw', assert => {
   if (WINDOW_PRESENT) {
-    // eslint-disable-next-line no-unsafe-optional-chaining -- the sealed throw IS the case
     assert.same((globalThis.window?.self).Array.of(31).at(0), 31);
   } else {
-    // eslint-disable-next-line no-unsafe-optional-chaining -- the sealed throw IS the case
     assert.throws(() => (globalThis.window?.self).Array.of(31), TypeError);
   }
 });
@@ -858,21 +843,17 @@ QUnit.test('optional chaining: sealed probe nav keeps the source throw', assert 
 QUnit.test('optional chaining: anchored destructure over a probe nav keeps the source throw', assert => {
   let k = 0;
   if (WINDOW_PRESENT) {
-    // eslint-disable-next-line no-unsafe-optional-chaining, @stylistic/no-extra-parens -- the sealed probe source IS the case
     const { Object: { [(k++, 'keys')]: pickedKeys } } = (globalThis.window?.self);
     assert.same(typeof pickedKeys, 'function');
-    // eslint-disable-next-line no-unsafe-optional-chaining, @stylistic/no-extra-parens -- the sealed probe source IS the case
     const { JSON: { stringify: pickedStringify } } = (globalThis.window?.self);
     assert.same(pickedStringify({ a: 1 }), '{"a":1}');
     assert.same(k, 1);
   } else {
     assert.throws(() => {
-      // eslint-disable-next-line no-unsafe-optional-chaining, @stylistic/no-extra-parens -- the probe throw IS the case
       const { Object: { [(k++, 'keys')]: pickedKeys } } = (globalThis.window?.self);
       return pickedKeys;
     }, TypeError);
     assert.throws(() => {
-      // eslint-disable-next-line no-unsafe-optional-chaining, @stylistic/no-extra-parens -- the probe throw IS the case
       const { JSON: { stringify: pickedStringify } } = (globalThis.window?.self);
       return pickedStringify;
     }, TypeError);
@@ -886,14 +867,12 @@ QUnit.test('optional chaining: anchored destructure over a probe nav keeps the s
 QUnit.test('optional chaining: rest sibling over a probe nav keeps the source throw', assert => {
   if (WINDOW_PRESENT) {
     // The nested static extracts beside the native rest copy, including on IE11.
-    // eslint-disable-next-line no-unsafe-optional-chaining, @stylistic/no-extra-parens -- the sealed probe source IS the case
     const { Math: { trunc: pickedTrunc }, ...restBag } = (globalThis.window?.self);
     assert.same(pickedTrunc(3.9), 3);
     assert.same(pickedTrunc(-3.9), -3);
     assert.same(typeof restBag, 'object');
   } else {
     assert.throws(() => {
-      // eslint-disable-next-line no-unsafe-optional-chaining, @stylistic/no-extra-parens -- the probe throw IS the case
       const { Math: { trunc: pickedTrunc }, ...restBag } = (globalThis.window?.self);
       return [pickedTrunc, restBag];
     }, TypeError);
@@ -904,20 +883,16 @@ QUnit.test('optional chaining: rest sibling over a probe nav keeps the source th
 // Both forms still throw before binding when window is absent.
 QUnit.test('optional chaining: flat claims and retained wrappers keep the source throw', assert => {
   if (WINDOW_PRESENT) {
-    // eslint-disable-next-line no-unsafe-optional-chaining, @stylistic/no-extra-parens -- the sealed probe source IS the case
     const { structuredClone: pickedClone } = (globalThis.window?.self);
     assert.same(typeof pickedClone, 'function');
-    // eslint-disable-next-line @stylistic/no-extra-parens -- the sealed probe source IS the case
     const [{ Math: { hypot: pickedHypot } }] = [(globalThis.window?.self)];
     assert.same(pickedHypot, Object.getOwnPropertyDescriptor(Math, 'hypot')?.value, 'the wrapper keeps the native slot, including its absence');
   } else {
     assert.throws(() => {
-      // eslint-disable-next-line no-unsafe-optional-chaining, @stylistic/no-extra-parens -- the probe throw IS the case
       const { structuredClone: pickedClone } = (globalThis.window?.self);
       return pickedClone;
     }, TypeError);
     assert.throws(() => {
-      // eslint-disable-next-line @stylistic/no-extra-parens -- the probe throw IS the case
       const [{ Math: { hypot: pickedHypot } }] = [(globalThis.window?.self)];
       return pickedHypot;
     }, TypeError);
@@ -934,12 +909,10 @@ QUnit.test('optional chaining: call-rooted probe nav runs its root call exactly 
     return globalThis;
   }
   if (WINDOW_PRESENT) {
-    // eslint-disable-next-line no-unsafe-optional-chaining -- the probe source IS the case
     const { JSON: { parse: pickedParse } } = dhe().window?.self;
     assert.same(pickedParse('{"a":2}').a, 2);
   } else {
     assert.throws(() => {
-      // eslint-disable-next-line no-unsafe-optional-chaining -- the probe throw IS the case
       const { JSON: { parse: pickedParse } } = dhe().window?.self;
       return pickedParse;
     }, TypeError);
@@ -952,10 +925,8 @@ QUnit.test('optional chaining: call-rooted probe nav runs its root call exactly 
 QUnit.test('optional chaining: alias-rooted sealed claim keeps the source throw', assert => {
   const gAlias = globalThis;
   if (WINDOW_PRESENT) {
-    // eslint-disable-next-line no-unsafe-optional-chaining -- the sealed throw IS the case
     assert.same((gAlias.window?.self).Array.of(41).at(0), 41);
   } else {
-    // eslint-disable-next-line no-unsafe-optional-chaining -- the sealed throw IS the case
     assert.throws(() => (gAlias.window?.self).Array.of(41), TypeError);
   }
 });
@@ -965,7 +936,6 @@ QUnit.test('optional chaining: alias-rooted sealed claim keeps the source throw'
 // `window` is absent (the read must short-circuit), the nav value where it is present
 QUnit.test('optional chaining: alias of an undefinable nav keeps its guard', assert => {
   let held;
-  // eslint-disable-next-line prefer-const -- the assignment-form alias IS the case
   held = globalThis.window?.self.window;
   assert.same(held?.Array.of(2).at(0), WINDOW_PRESENT ? 2 : undefined);
 });
@@ -976,12 +946,10 @@ QUnit.test('optional chaining: alias of an undefinable nav keeps its guard', ass
 QUnit.test('optional chaining: destructure over a guarded chain keeps the native throw', assert => {
   function nullRoot() { return null; }
   assert.throws(() => {
-    // eslint-disable-next-line no-unsafe-optional-chaining -- the native throw IS the case
     const { at: picked } = nullRoot()?.globalThis?.Array.of(9);
     return picked;
   }, TypeError);
   function liveRoot() { return globalThis; }
-  // eslint-disable-next-line no-unsafe-optional-chaining -- provably live root
   const { at: pickedLive } = liveRoot()?.globalThis?.Array.of(9, 8);
   assert.same(typeof pickedLive, 'function');
 });
@@ -1001,7 +969,7 @@ QUnit.test('optional chaining: identity-IIFE root keeps the short-circuit', asse
 QUnit.test('optional chaining: key alias resolves through a use-site shadow', assert => {
   const from = 'from';
   const aliasedKey = from;
-  // eslint-disable-next-line no-shadow, no-unused-vars -- the same-name shadow IS the case
+  // eslint-disable-next-line no-unused-vars -- the same-name shadow IS the case
   function readViaOuterAlias(from) {
     return Array[aliasedKey]?.([7]);
   }
@@ -1037,7 +1005,7 @@ QUnit.test('optional chaining: callee alias follows transitively, param callee s
 QUnit.test('optional chaining: bare-global alias proof respects scope', assert => {
   const globalAlias = globalThis;
   const held = globalAlias;
-  // eslint-disable-next-line no-shadow, no-unused-vars -- the same-name shadow IS the case
+  // eslint-disable-next-line no-unused-vars -- the same-name shadow IS the case
   function readUnderShadow(globalAlias) {
     return held.window?.self?.WeakMap;
   }
@@ -1056,7 +1024,7 @@ QUnit.test('optional chaining: key alias ignores a block shadow of its source na
   const from = 'from';
   const aliasedKey = from;
   {
-    // eslint-disable-next-line no-shadow, no-unused-vars -- the same-name block shadow IS the case
+    // eslint-disable-next-line no-unused-vars -- the same-name block shadow IS the case
     const from = 'of';
     assert.deepEqual(Array[aliasedKey]?.([6]), [6]);
   }
@@ -1069,13 +1037,11 @@ QUnit.test('optional chaining: hoisted key alias and reassigned-source capture',
   const sourceKey = 'from';
   // eslint-disable-next-line no-lone-blocks -- the hoisting block IS the case
   {
-    // eslint-disable-next-line no-var -- the hoisted var IS the case
     var hoistedKey = sourceKey;
   }
   {
-    // eslint-disable-next-line no-shadow, no-unused-vars -- the same-name block shadow IS the case
+    // eslint-disable-next-line no-unused-vars -- the same-name block shadow IS the case
     const sourceKey = 'of';
-    // eslint-disable-next-line block-scoped-var -- the hoisted read IS the case
     assert.deepEqual(Array[hoistedKey]?.([3]), [3]);
   }
   let factory = () => ({ window: { self: { WeakMap: 'captured' } } });
@@ -1089,11 +1055,8 @@ QUnit.test('optional chaining: hoisted key alias and reassigned-source capture',
 // where `window` is absent the call and field claims must short-circuit (the eaten guard
 // returned the branch value here), where it is present the branch reads the ponyfill
 QUnit.test('optional chaining: paren-sealed nav root keeps its guard', assert => {
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the paren SEAL is the case
   assert.same((globalThis.window?.self.window)?.Array.of(3).at(0), WINDOW_PRESENT ? 3 : undefined);
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the paren SEAL is the case
   assert.same((globalThis.window?.self.window)?.Number.MAX_SAFE_INTEGER.toFixed(2), WINDOW_PRESENT ? '9007199254740991.00' : undefined);
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the paren SEAL is the case
   function viaParamDefault(x = (globalThis.window?.self.window)?.Array.of(5).at(0)) {
     return x;
   }
@@ -1104,17 +1067,13 @@ QUnit.test('optional chaining: paren-sealed nav root keeps its guard', assert =>
 // ponyfills; where absent every spelling short-circuits, and the destructure keeps the native
 // throw on the undefined path
 QUnit.test('optional chaining: paren-sealed nav claim spellings', assert => {
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the paren SEAL is the case
   assert.deepEqual((globalThis.window?.self.window)?.Array.of?.(3), WINDOW_PRESENT ? [3] : undefined);
-  // eslint-disable-next-line @stylistic/no-extra-parens -- the paren SEAL is the case
   assert.same(typeof (globalThis.window?.self.window)?.Map, WINDOW_PRESENT ? 'function' : 'undefined');
   if (WINDOW_PRESENT) {
-    // eslint-disable-next-line no-unsafe-optional-chaining, @stylistic/no-extra-parens -- window-present branch
     const { at: picked } = (globalThis.window?.self.window)?.Array.of(9);
     assert.same(typeof picked, 'function');
   } else {
     assert.throws(() => {
-      // eslint-disable-next-line no-unsafe-optional-chaining, @stylistic/no-extra-parens -- the native throw IS the case
       const { at: picked } = (globalThis.window?.self.window)?.Array.of(9);
       return picked;
     }, TypeError);
@@ -1146,13 +1105,11 @@ QUnit.test('optional chaining: folded guard under an operand slot', assert => {
 // as an arrow, and a keyword operand (`of`, `case`, `return`) runs to the next delimiter
 QUnit.test('optional chaining: folded guard in a delimited slot', assert => {
   let assigned;
-  // eslint-disable-next-line prefer-const -- the standalone assignment slot IS the case
   assigned = globalThis.window?.self.Symbol.for('e2e');
   assert.same(assigned, WINDOW_PRESENT ? Symbol.for('e2e') : undefined);
   let compound = 10;
   compound -= globalThis.window?.self.Math.cbrt(8);
   assert.same(compound, WINDOW_PRESENT ? 8 : NaN);
-  // eslint-disable-next-line unicorn/consistent-function-style -- the arrow BODY slot IS the case
   const arrowBody = () => globalThis.window?.self.Object.entries({ a: 1 }).length;
   assert.same(arrowBody(), WINDOW_PRESENT ? 1 : undefined);
   function returned() {
@@ -1160,11 +1117,9 @@ QUnit.test('optional chaining: folded guard in a delimited slot', assert => {
   }
   assert.same(returned()?.next().value, WINDOW_PRESENT ? 0 : undefined);
   const collected = [];
-  // eslint-disable-next-line no-unsafe-optional-chaining -- the for-of head slot IS the case
   if (WINDOW_PRESENT) for (const item of globalThis.window?.self.Array.of(3, 4)) collected.push(item);
   assert.deepEqual(collected, WINDOW_PRESENT ? [3, 4] : []);
   let switched = 0;
-  // eslint-disable-next-line sonarjs/no-small-switch -- the case-arm slot IS the case
   switch (1) {
     case 1: switched = globalThis.window?.self.Math.hypot(3, 4); break;
     default: break;
@@ -1184,7 +1139,6 @@ QUnit.test('optional chaining: folded guard in a delimited slot', assert => {
 // clause sees undefined and the class definition throws, as the source does
 QUnit.test('optional chaining: folded guard under an extends clause', assert => {
   globalThis.e2eGuardBox = { Base: class { tag = 'base'; }, count: 2 };
-  /* eslint-disable no-unsafe-optional-chaining -- the extends clause slot IS the case */
   if (WINDOW_PRESENT) {
     class Extended extends globalThis.window?.self.e2eGuardBox.Base {}
     assert.same(new Extended().tag, 'base');
@@ -1194,7 +1148,6 @@ QUnit.test('optional chaining: folded guard under an extends clause', assert => 
       return Extended;
     }, TypeError);
   }
-  /* eslint-enable no-unsafe-optional-chaining -- back to the default */
   assert.same(-globalThis.window?.self.e2eGuardBox.count, WINDOW_PRESENT ? -2 : NaN);
   delete globalThis.e2eGuardBox;
 });
@@ -1260,13 +1213,11 @@ QUnit.test('optional chaining: a guarded tagged tag keeps the source evaluation 
     effects += 1;
     return 'e';
   }
-  /* eslint-disable no-unsafe-optional-chaining -- the paren-ended tag IS the case */
   if (WINDOW_PRESENT) {
     assert.same((globalThis.window?.self.e2eGuardTag.tag)`x${ eff() }`, 'x!');
   } else {
     assert.throws(() => (globalThis.window?.self.e2eGuardTag.tag)`x${ eff() }`, TypeError);
   }
-  /* eslint-enable no-unsafe-optional-chaining -- back to the default */
   assert.same(effects, 1);
   delete globalThis.e2eGuardTag;
 });
@@ -1336,8 +1287,6 @@ QUnit.test('optional chaining: a claimless probe nav renders in value position',
 // PLAINLY through those parens, so where the probe is absent it throws instead of answering
 // undefined. the guard's own parens are that layer's once the render absorbs it, and nothing
 // above may be folded inside them - a fold there would answer undefined and swallow the throw
-/* eslint-disable no-unsafe-optional-chaining, @stylistic/no-extra-parens -- the paren layer over
-   the nav and the plain dereference through it ARE the form under test */
 QUnit.test('optional chaining: a paren layer over the probe nav keeps the plain dereference', assert => {
   globalThis.e2eParenBox = { arr: [3, [1, 2]], n: 7 };
   if (WINDOW_PRESENT) {
@@ -1358,13 +1307,10 @@ QUnit.test('optional chaining: a paren layer over the probe nav keeps the plain 
   assert.deepEqual((globalThis.window?.self.e2eParenBox.arr?.flat()), WINDOW_PRESENT ? [3, 1, 2] : undefined);
   delete globalThis.e2eParenBox;
 });
-/* eslint-enable no-unsafe-optional-chaining, @stylistic/no-extra-parens -- the form under test ends here */
 
 // a SEQUENCE evaluates to its last element, so a probe nav there IS the receiver's value. the
 // prefixes must still run exactly once, and the guard must reach the nav even though the receiver
 // text around it was built with the chain root already substituted
-/* eslint-disable no-unsafe-optional-chaining -- dereferencing the guarded value through the
-   sequence IS the form under test */
 QUnit.test('optional chaining: a sequence receiver carries the probe nav through the guard', assert => {
   globalThis.e2eSeqBox = { arr: [3, [1, 2]], n: 7 };
   let effects = 0;
@@ -1387,12 +1333,10 @@ QUnit.test('optional chaining: a sequence receiver carries the probe nav through
   assert.same(effects, 4);
   delete globalThis.e2eSeqBox;
 });
-/* eslint-enable no-unsafe-optional-chaining -- the form under test ends here */
 
 // the probe nav as a WRITE target: the write must land on the object the guard yields, not on the
 // short-circuit value. where the probe is absent the source throws on the reference itself, so the
 // whole statement throws before any assignment happens
-/* eslint-disable no-unsafe-optional-chaining -- writing through the guarded value IS the form under test */
 QUnit.test('optional chaining: the probe nav as a write target', assert => {
   globalThis.e2eWriteBox = { n: 1, arr: [3, [1, 2]] };
   let held;
@@ -1425,7 +1369,6 @@ QUnit.test('optional chaining: the probe nav as a write target', assert => {
   assert.same(effects, 1);
   delete globalThis.e2eWriteBox;
 });
-/* eslint-enable no-unsafe-optional-chaining -- the form under test ends here */
 
 // SIDE-EFFECT ORDER across the shapes this canon collapses: the guard test, a computed key and the
 // call arguments each run once and in source order, and everything BEHIND a short-circuit does not
@@ -1464,9 +1407,7 @@ QUnit.test('optional chaining: effect order through the collapsed guard', assert
 
 QUnit.test('optional chaining: chained sequence receivers polyfill both argument calls', assert => {
   globalThis.probeGen = { arr: [3, [1, 2]] };
-  // eslint-disable-next-line unicorn/consistent-function-style -- retain the original fixpoint source's bound arrow
   const nr = () => globalThis;
-  // eslint-disable-next-line @stylistic/no-extra-parens -- retain the original fixpoint source's expression wrapper
   const r = (
     (nr().window?.self.probeGen.arr, nr().window?.self.probeGen.arr)?.flat()
       .concat((nr().window?.self.probeGen.arr, nr().window?.self.probeGen.arr)?.flat() ?? [])
@@ -1478,8 +1419,6 @@ QUnit.test('optional chaining: chained sequence receivers polyfill both argument
 // ECMA evaluates a member call's RECEIVER before its computed KEY. no accessor is needed to see the
 // order: let the key effect REPLACE the property the receiver was read from - the call then runs on
 // whichever array the order picked, so the returned value is the discriminator
-/* eslint-disable no-sequences -- a computed key that RESOLVES to a method name while carrying an
-   effect is exactly the form under test; a fully dynamic key resolves to no polyfill at all */
 QUnit.test('optional chaining: the receiver runs before a harvested computed key', assert => {
   globalThis.e2eOrderBox = { list: ['first'] };
   function swap() {
@@ -1497,7 +1436,6 @@ QUnit.test('optional chaining: the receiver runs before a harvested computed key
   assert.deepEqual(globalThis.e2eOrderBox.list, WINDOW_PRESENT ? ['second'] : ['first']);
   delete globalThis.e2eOrderBox;
 });
-/* eslint-enable no-sequences -- the form under test ends here */
 
 // a nested nav in an ARGUMENT rides the enclosing guard only while nothing between the two reads of
 // the root could have replaced it; where something can, the inner test is owed. both spellings have
@@ -1522,10 +1460,6 @@ QUnit.test('optional chaining: a nested nav in an argument keeps its own test pa
 // dispatch reads off the guard's value. the two emitters put the guard on different sides of the
 // receiver memo, which is only acceptable while both answer what native answers - the value on the
 // present branch and the TypeError off void 0 on the absent one
-/* eslint-disable no-unsafe-optional-chaining, @stylistic/no-extra-parens -- reading off a
-   short-circuited chain is exactly the form under test: the parens end the chain, so the throw is
-   the expected answer, and they stay even where they change no value - they are what forces the
-   receiver memo the two emitters spell differently */
 QUnit.test('optional chaining: a parenthesized optional call feeds an instance dispatch', assert => {
   const src = [3, [1, 2]];
   function run(absent) {
@@ -1549,14 +1483,11 @@ QUnit.test('optional chaining: a parenthesized optional call feeds an instance d
   assert.deepEqual(runOptional(false), [3, 1, 2]);
   assert.same(runOptional(true), 'none');
 });
-/* eslint-enable no-unsafe-optional-chaining, @stylistic/no-extra-parens -- the form under test ends here */
 
 // `in` THROWS on a nullish right operand, so a receiver that can short-circuit must keep the test.
 // the fold reads the call's return type, which says nothing about the optional link above it -
 // folding there would answer `true` on the very branch native throws on, and would erase the
 // receiver's evaluation with it
-/* eslint-disable no-unsafe-optional-chaining, @stylistic/no-extra-parens -- an `in` over a
-   short-circuiting operand IS the form under test, and the parens are what the source wrote */
 QUnit.test('optional chaining: `in` keeps its test over a short-circuiting receiver', assert => {
   const src = [3, [1, 2]];
   let reads = 0;
@@ -1590,7 +1521,6 @@ QUnit.test('optional chaining: `in` keeps its test over a short-circuiting recei
   // a plain hop cannot short-circuit, so it keeps folding
   assert.same('of' in globalThis.Array, true);
 });
-/* eslint-enable no-unsafe-optional-chaining, @stylistic/no-extra-parens -- the form under test ends here */
 
 // a guarded receiver whose source text REPEATS in the guarded branch: the memo slot belongs to the
 // ROOT, and the twin occurrence keeps its own dispatch. picking the slot by text alone memoized the
@@ -1632,8 +1562,6 @@ QUnit.test('optional chain: twin slot in a class receiver', assert => {
 QUnit.test('optional chain: a sealed receiver throws instead of short-circuiting the dispatch', assert => {
   const host = {};
   const filled = { items: [[1], [2]] };
-  /* eslint-disable no-unsafe-optional-chaining, sonarjs/no-redundant-parentheses -- the parens around
-     the receiver ARE the form under test: they end the chain before the dispatch */
   assert.throws(() => (host.items?.missing).flat?.().at(0), TypeError, 'sealed receiver, optional call');
   assert.throws(() => (host.items?.missing).at?.(0), TypeError, 'sealed receiver, optional dispatch call');
   assert.throws(() => (host.items?.missing).flat().at(0), TypeError, 'sealed receiver, plain call');
@@ -1642,7 +1570,6 @@ QUnit.test('optional chain: a sealed receiver throws instead of short-circuiting
   assert.same(host.items?.missing.flat?.().at(0), undefined, 'unsealed spelling short-circuits');
   // a defined sealed value runs the dispatch for real
   assert.deepEqual((filled.items?.at(0)).flat?.(), [1], 'a present sealed value dispatches');
-  /* eslint-enable no-unsafe-optional-chaining, sonarjs/no-redundant-parentheses -- end of the sealed receiver forms */
 });
 
 QUnit.test('optional call: resumed and escaped writers preserve the selected receiver', assert => {
@@ -1669,7 +1596,6 @@ QUnit.test('optional call: resumed and escaped writers preserve the selected rec
       };
       events.push('write');
       receiver = other;
-      // eslint-disable-next-line prefer-destructuring -- the live binding read is part of the regression
       changed = receiver[0];
     }
     const cursor = owner();
@@ -1751,7 +1677,6 @@ QUnit.test('optional calls retain their plain continuation after an instance dis
   } };
   function read(a) { return a?.at(0).foo?.(log.push('arg')).bar; }
   function combined(a) { return a.flat?.().at(0).foo?.(log.push('arg')).bar; }
-  // eslint-disable-next-line no-unsafe-optional-chaining -- the seal must retain its native throw
   function sealed(a) { return (a?.at(0).foo?.()).bar; }
   assert.same(read(null), undefined);
   assert.same(read([{}]), undefined);

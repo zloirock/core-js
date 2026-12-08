@@ -1,7 +1,6 @@
-/* eslint-disable no-unused-vars, prefer-const, no-unsafe-optional-chaining -- Preserve the mutation and guard source forms. */
-/* eslint-disable @stylistic/no-extra-parens, unicorn/consistent-function-style, sonarjs/no-use-of-empty-return-value -- Parentheses and calls are test subjects. */
+/* eslint-disable no-unused-vars -- Preserve the mutation and guard source forms. */
+/* eslint-disable sonarjs/no-use-of-empty-return-value -- Parentheses and calls are test subjects. */
 /* eslint-disable no-eq-null, es/no-nonstandard-boolean-prototype-properties, unicorn/no-unreadable-array-destructuring -- Negative mutation and null-test controls. */
-/* eslint-disable sonarjs/no-redundant-parentheses, no-sequences -- Explicit seal and key-effect forms. */
 import { withWindowPresence } from './unbacked-window-host.cjs';
 import { withTemporaryProperty } from '../helpers/restore-property.cjs';
 

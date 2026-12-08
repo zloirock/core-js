@@ -1,4 +1,3 @@
-/* eslint-disable @stylistic/no-extra-parens -- nested sequences and assignment slots are the source forms under test */
 QUnit.test('destructuring: an emptied declaration keeps nested initializer effects before binding', assert => {
   const events = [];
   const { from: read = (events.push('default'), () => []) } =
@@ -26,7 +25,6 @@ QUnit.test('destructuring: a consumed getter initializer still reads once', asse
     return Array;
   } };
   let read;
-  // eslint-disable-next-line prefer-const -- the assignment is the host under test
   ({ from: read } = (events.push('prefix'), source.constructorValue));
   events.push(read([7])[0]);
   assert.deepEqual(events, ['prefix', 'getter', 7]);
@@ -35,7 +33,7 @@ QUnit.test('destructuring: a consumed getter initializer still reads once', asse
 QUnit.test('destructuring: a consumed loop initializer stores its receiver before binding', assert => {
   const events = [];
   let held;
-  // eslint-disable-next-line no-var, no-unreachable-loop -- the var initializer is rescued inside its one-iteration loop
+  // eslint-disable-next-line no-unreachable-loop -- the var initializer is rescued inside its one-iteration loop
   for (var { entries: read } = (events.push('prefix'), held = Object); ;) {
     events.push(typeof held, read({ x: 7 })[0][1]);
     break;
@@ -60,7 +58,6 @@ QUnit.test('destructuring: an instance overwrite keeps the other initializer pro
 
 QUnit.test('destructuring: a consumed realm getter stays between sibling initializers', assert => {
   const events = [];
-  // eslint-disable-next-line unicorn/no-static-only-class -- the class getter is the source receiver under test
   class Source {
     static get realm() {
       events.push('getter');
@@ -84,20 +81,17 @@ QUnit.test('destructuring: a bodyless consumed getter keeps its throw and dead d
     if (fail) throw sentinel;
   }
   // Keep the getter's return source-proven; its opaque effect still throws before the read.
-  // eslint-disable-next-line unicorn/no-static-only-class -- the class getter is the source receiver under test
   class Source {
     static get realm() {
       mark();
       return globalThis;
     }
   }
-  // eslint-disable-next-line no-var -- a bodyless declaration must keep its initializer inside the branch
   if (events.length === 0) var { from: read = (events.push('default'), null) } = (events.push('prefix'), Source.realm.Array);
   assert.deepEqual(read([7]), [7]);
   assert.deepEqual(events, ['prefix', 'getter']);
   fail = true;
   assert.throws(() => {
-    // eslint-disable-next-line no-var -- the same bodyless host must propagate its getter's throw
     if (fail) var { of: other } = (events.push('throw-prefix'), Source.realm.Array);
     return other;
   }, error => error === sentinel);

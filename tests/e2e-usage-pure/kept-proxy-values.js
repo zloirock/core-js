@@ -1,4 +1,3 @@
-/* eslint-disable @stylistic/no-extra-parens -- nested sequences are the source boundary under test */
 QUnit.test('destructuring: kept realm writes preserve the value and initializer order', assert => {
   const events = [];
   let held, other;

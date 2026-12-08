@@ -6,7 +6,6 @@
 // member slot is contagious for the whole file, so its neighbours here would answer for it.
 QUnit.test('write order: an assignment completes after a write in its own value', assert => {
   let list = [1, 2];
-  // eslint-disable-next-line no-sequences -- a sequence statement hosts the outer assignment
   list = (list = 'ab', [3]), 0;
   assert.same(list.at(-1), 3);
 });
@@ -28,7 +27,6 @@ QUnit.test('write order: a computed key runs after the value prefix it is placed
 QUnit.test('write order: a key the rewrite moves out of the pattern reads after the value prefix', assert => {
   let text = [1, 2];
   let head, from, first;
-  // eslint-disable-next-line prefer-const -- the assignment form is the host under test
   ({ from, [(head = text.at(0), 'of')]: first } = (text = 'ab', Array));
   assert.same(head, 'a');
   assert.deepEqual([from([4]), first(5)], [[4], [5]]);
@@ -61,7 +59,6 @@ QUnit.test('write order: a loop head the rewrite re-hosts reads after the iterat
 QUnit.test('write order: a member target takes its key before its default runs', assert => {
   let text = [1];
   const slots = {};
-  // eslint-disable-next-line no-sequences -- a write in the target's key is the order under test
   ({ a: slots[text = 'ab', 'k'] = text.at(0) } = {});
   assert.same(slots.k, 'a');
 });
@@ -69,7 +66,6 @@ QUnit.test('write order: a member target takes its key before its default runs',
 QUnit.test('write order: a var initializer runs past an earlier write of its name', assert => {
   text = 'ab';
   const head = text.at(-1);
-  // eslint-disable-next-line no-var -- a `var` initializer past an earlier write is the shape under test
   var text = [3, 4];
   assert.deepEqual([head, text.at(-1)], ['b', 4]);
 });
@@ -95,7 +91,6 @@ QUnit.test('immediate extraction: a bodyless array capture shares its residual r
     events.push('source');
     return values;
   }
-  // eslint-disable-next-line no-var -- an unbraced var declaration is the host under test
   if (values) var [{ at: method, length: size }] = [source()];
   assert.deepEqual([method.call(values, -1), size], [5, 2]);
   assert.deepEqual(events, ['source']);

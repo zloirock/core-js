@@ -1,16 +1,13 @@
 // Public readers retain an unknown receiver and a live default after child transforms.
 export function readPrefixedMethod(row, effect, fallback) {
   let method;
-  // eslint-disable-next-line prefer-const -- assignment placement is under test
   ({ at: method = (fallback(row), fallback(row)) } = (effect(), row));
   return method;
 }
 
 export function readBodylessMethod(row, effect, fallback) {
-  /* eslint-disable no-var -- the bodyless declaration is under test */
   if (row) var { at: method = fallback(row) } = (effect(), row);
   return method;
-  /* eslint-enable no-var -- bodyless host ends here */
 }
 
 QUnit.test('destructuring: a prefix belongs to the receiver, never to lookalike default calls', assert => {

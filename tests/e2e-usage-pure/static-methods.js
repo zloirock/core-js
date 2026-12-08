@@ -142,7 +142,6 @@ QUnit.test('static: JSON.stringify', assert => {
 QUnit.test('static: Array.from chain-assign evaluates before computed key', assert => {
   const log = [];
   let a;
-  // eslint-disable-next-line no-sequences -- the computed-key sequence IS the case under test
   const r = (a = Array)[log.push(a === Array ? 'a-set' : 'a-unset'), 'from']([1, 2]);
   assert.deepEqual(r, [1, 2]);
   assert.same(a, Array);
@@ -180,7 +179,6 @@ QUnit.test('static: SE prefix below a forwarder member runs once, receiver colla
 // the whole entry of the constructor it returns, and the getter runs once
 QUnit.test('static: a name fed by an effectful static getter keeps its statics', assert => {
   let reads = 0;
-  // eslint-disable-next-line unicorn/no-static-only-class -- a class static getter is the case under test
   class Getters {
     static get made() {
       reads++;
@@ -188,7 +186,6 @@ QUnit.test('static: a name fed by an effectful static getter keeps its statics',
     }
   }
   let got;
-  // eslint-disable-next-line prefer-const -- a name the getter's value is WRITTEN to is the case under test
   got = Getters.made;
   assert.same(typeof got.withResolvers, 'function');
   assert.same(reads, 1);

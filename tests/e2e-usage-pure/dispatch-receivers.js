@@ -1,4 +1,3 @@
-/* eslint-disable @stylistic/no-extra-parens -- Parenthesized key sequences exercise receiver preparation. */
 import { withTemporaryProperty } from '../helpers/restore-property.cjs';
 import { withRealmSelf, withRealmSlot, withWindowWithoutSelf } from './helpers/window-without-self-host.js';
 
@@ -61,7 +60,6 @@ QUnit.test('dispatch receiver: split realm memos retain stores and key effects',
 QUnit.test('dispatch receiver: a sealed optional read still throws', assert => {
   const user = null;
   const effects = [];
-  // eslint-disable-next-line no-unsafe-optional-chaining -- The sealed access must throw before the argument.
   assert.throws(() => (user?.self).list.includes((effects.push('argument'), 2)), TypeError);
   assert.deepEqual(effects, []);
 });

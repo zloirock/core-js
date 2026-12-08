@@ -1,4 +1,3 @@
-/* eslint-disable no-unsafe-optional-chaining -- The source boundaries are asserted. */
 import { withWindowPresence } from './unbacked-window-host.cjs';
 
 QUnit.test('an inner condition can replace a static receiver after an identity test', assert => {
@@ -28,7 +27,6 @@ QUnit.test('selected statics survive optional calls and receiver captures', asse
     else assert.throws(() => (A?.from)([3]), TypeError);
     const B = choice ? Array : {};
     assert.strictEqual(B.from?.([3]).length, choice ? 1 : undefined);
-    // eslint-disable-next-line @stylistic/no-extra-parens -- Preserve the source chain boundary under test.
     assert.true(delete (A?.from)?.([3]).value);
   }
 });
@@ -120,7 +118,6 @@ QUnit.test('private and public string slots keep separate constructor values', a
 });
 
 QUnit.test('returning a private value exposes the held container to writes', assert => {
-  // eslint-disable-next-line unicorn/no-static-only-class -- A class held by a private field is the source shape under test.
   class Inner { static C = Object; }
   class Outer {
     static #value = Inner;
@@ -132,11 +129,10 @@ QUnit.test('returning a private value exposes the held container to writes', ass
 });
 
 QUnit.test('a static private this read exposes the held container to writes', assert => {
-  // eslint-disable-next-line unicorn/no-static-only-class -- A class held by a private field is the source shape under test.
   class Inner { static C = Object; }
   class Outer {
     static #value = Inner;
-    // eslint-disable-next-line no-unused-vars, no-shadow -- Shadow the class name to check private this ownership.
+    // eslint-disable-next-line no-unused-vars -- Shadow the class name to check private this ownership.
     static take(Outer) { return this.#value; }
   }
   Function('C', 'C.C = { groupBy: function () { return {3: [11]}; } };')(Outer.take());

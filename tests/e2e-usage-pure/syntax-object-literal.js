@@ -261,7 +261,6 @@ QUnit.test('destructure: an uncertain nested assignment keeps its receiver', ass
   function read(key, replacement) {
     const ns = { Q: Array, [key]: replacement };
     let method;
-    // eslint-disable-next-line prefer-const -- assignment-form destructuring is the regression shape
     ({ Q: { of: method } } = ns);
     return method;
   }
@@ -439,7 +438,7 @@ QUnit.test('destructuring: a getter-local realm name stays local', assert => {
   const custom = {};
   const { w: { WeakSet: value } } = {
     get w() {
-      const globalThis = { WeakSet: custom }; // eslint-disable-line sonarjs/prefer-immediate-return -- local shadow is under test
+      const globalThis = { WeakSet: custom };
       return globalThis;
     },
   };

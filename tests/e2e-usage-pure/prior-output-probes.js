@@ -4,7 +4,6 @@ QUnit.test('discarded alias probes retain the source throw', assert => {
   const w = globalThis.window;
   const reads = [
     () => { w.self; },
-    // eslint-disable-next-line no-void -- Exercise the discarded operand rather than a value consumer.
     () => { void (0, w.self); },
   ];
   for (const read of reads) {

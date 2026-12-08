@@ -1,11 +1,11 @@
-/* eslint-disable no-sequences, unicorn/no-unreadable-iife -- folded effectful key shapes */
+/* eslint-disable unicorn/no-unreadable-iife -- folded effectful key shapes */
 
 import { receiver, resetReceiver } from './mutation-cases/live-import-receiver.js';
 // eslint-disable-next-line unicorn/no-named-default -- retain the named-default source binding
 import { default as key } from '@core-js/pure/actual/symbol/async-iterator';
+import { testUnlessDetectLowered } from './helpers/test-unless-detect-lowered.js';
 
 QUnit.test('a local computed key shadows an imported symbol', assert => {
-  // eslint-disable-next-line no-shadow -- the local key must shadow the source import
   const key = 'at';
   assert.same([7][key](0), 7);
 });
@@ -42,7 +42,7 @@ QUnit.test('method getter cannot replace the call receiver through its binding',
 });
 
 // Babel optional-call/import lowering re-reads the live receiver before post-only detection.
-QUnit[typeof E2E_DETECT_LOWERED === 'undefined' ? 'test' : 'skip']('method getter cannot replace a live imported call receiver', assert => {
+testUnlessDetectLowered('method getter cannot replace a live imported call receiver', assert => {
   for (const read of [
     () => receiver.at(0),
     // eslint-disable-next-line dot-notation -- retain the computed literal dispatch host
@@ -95,7 +95,6 @@ QUnit.test('computed optional key and call keep the captured receiver', assert =
 
 QUnit.test('sealed computed optional callee keeps its captured receiver', assert => {
   let arr = ['held'];
-  // eslint-disable-next-line no-unsafe-optional-chaining -- the non-null sealed callee retains its receiver
   assert.same((arr?.[(() => (arr = { at: () => 'swapped' }, 'at'))()])(0), 'held');
 });
 

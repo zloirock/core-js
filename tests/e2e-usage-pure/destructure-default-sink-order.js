@@ -20,7 +20,7 @@ QUnit.test('destructuring: a live default follows its getter and precedes the ne
 QUnit.test('destructuring: a loop sink runs once and a static default stays dead', assert => {
   const events = [];
   let result;
-  // eslint-disable-next-line no-var, no-unreachable-loop -- exercise the var loop-header sink once without spinning on undefined
+  // eslint-disable-next-line no-unreachable-loop -- exercise the var loop-header sink once without spinning on undefined
   for (var { from: read = (events.push('dead'), null) } = (events.push('init'), Array) ?? Set; result === undefined;) {
     result = read([4, 6]);
     break;
@@ -33,7 +33,6 @@ QUnit.test('destructuring: a consumed inner assignment keeps its write before th
   const events = [];
   const target = { set read(value) { events.push(value([2])[0]); } };
   let read;
-  // eslint-disable-next-line prefer-const -- exercise two consumed assignment hosts
   ({ from: read } = { from: target.read } = (events.push('init'), Array));
   assert.deepEqual(read([5]), [5]);
   assert.deepEqual(events, ['init', 2]);

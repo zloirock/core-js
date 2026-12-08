@@ -12,7 +12,6 @@ QUnit.test('a constructor fallback evaluates the full prefix before testing the 
     }
     assert.throws(read, ReferenceError);
     assert.deepEqual(events, ['first']);
-    // eslint-disable-next-line @stylistic/no-extra-parens -- Keep the effect and the static key in one computed sequence.
     const method = (events.push('prefix'), realm)?.self[(events.push('key'), 'WeakMap')].hasOwnProperty;
     assert.same(typeof method, present ? 'function' : 'undefined');
     assert.deepEqual(events, present ? ['first', 'prefix', 'key'] : ['first', 'prefix']);
@@ -46,7 +45,6 @@ QUnit.test('realm guards: a call keeps its absence and the live leaf effects', a
       effects.push('call');
       return globalThis.window;
     }
-    // eslint-disable-next-line @stylistic/no-extra-parens -- Keep the computed sequence spelling under test.
     const result = get()?.Array?.[(effects.push('key'), 'from')]((effects.push('argument'), [3]));
     assert.deepEqual(result, present ? [3] : undefined);
     assert.deepEqual(effects, present ? ['call', 'key', 'argument'] : ['call']);
@@ -93,7 +91,6 @@ QUnit.test('realm guards: independent environment probes do not test the native 
 
 QUnit.test('realm guards: a sealed backed hop keeps the original probe', assert => {
   for (const requested of [false, true]) withWindowPresence(requested, present => {
-    // eslint-disable-next-line @stylistic/no-extra-parens -- The sealed optional form is the input under test.
     const from = (globalThis.window?.self)?.Iterator?.from;
     if (present) assert.same(from([3]).next().value, 3);
     else assert.same(from, undefined);

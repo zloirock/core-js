@@ -1,7 +1,8 @@
 // Babel's array-literal lowering can reorder neighbour effects, re-read replaced
 // bindings and lose default names before post-only detection. The differential
 // checks source syntax; the other e2e phases check lowering after our capture.
-const testBeforeLowering = typeof E2E_DETECT_LOWERED === 'undefined' ? QUnit.test : QUnit.skip;
+
+import { testUnlessDetectLowered } from './helpers/test-unless-detect-lowered.js';
 
 QUnit.test('destructuring: a capture retains a guarded static beside an instance getter', assert => {
   const events = [];
@@ -51,7 +52,6 @@ QUnit.test('destructuring: a positional assignment retains a preceding static cl
   const array = [2, 7];
   const rows = [Object, array];
   let keys, at;
-  // eslint-disable-next-line prefer-const -- checks assignment placement
   [{ keys }, { at }] = rows;
   assert.deepEqual(keys({ x: 1 }), ['x']);
   assert.strictEqual(at.call(array, -1), 7);
@@ -162,7 +162,6 @@ QUnit.test('destructuring: positional hosts retain slots and source read order',
   }
   assert.deepEqual(loop([first, second]), [1, 2]);
   function bodyless(rows) {
-    // eslint-disable-next-line no-var -- an unbraced control body requires a var declaration
     if (rows) var [{ at }, { includes }] = rows;
     return [at, includes];
   }
@@ -320,7 +319,7 @@ QUnit.test('destructuring: array element properties and defaults keep source ord
   }
 });
 
-testBeforeLowering('destructuring: array capture keeps values across neighbouring effects', assert => {
+testUnlessDetectLowered('destructuring: array capture keeps values across neighbouring effects', assert => {
   const events = [];
   const source = {
     get at() { events.push('at'); return 1; },
@@ -368,7 +367,7 @@ QUnit.test('destructuring: repeated array element keys are independent reads', a
 
 // Inferred names are checked by the differential's array-property-order/default-name
 // case; ES5 lowering leaves an anonymous function whose name IE cannot recover.
-testBeforeLowering('destructuring: captured array defaults keep nested polyfills', assert => {
+testUnlessDetectLowered('destructuring: captured array defaults keep nested polyfills', assert => {
   function read(receiver) {
     const [{ other, at = () => 'abc'.at(-1) }] = [receiver];
     return [other, at()];
@@ -442,7 +441,7 @@ QUnit.test('destructuring: receiver getters precede array element property reads
   assert.deepEqual(events, ['first', 'second', 'at', 'includes']);
 });
 
-testBeforeLowering('destructuring: array reads retain a later receiver rebound by a getter', assert => {
+testUnlessDetectLowered('destructuring: array reads retain a later receiver rebound by a getter', assert => {
   function read(first, second) {
     let later = second;
     const earlier = first(() => { later = { includes: 9 }; });
@@ -545,7 +544,6 @@ QUnit.test('destructuring: compact array extraction preserves a nested sibling',
 QUnit.test('destructuring: array getters observe source binding writes', assert => {
   const events = [];
   function read(make) {
-    // eslint-disable-next-line no-var -- observes the uninitialized value after ES5 lowering too
     var [before, { at }, after] = [2, make(() => [before, after]), 3];
     return [before, at, after];
   }
@@ -561,7 +559,6 @@ QUnit.test('destructuring: array getters observe source binding writes', assert 
 QUnit.test('destructuring: array getter precedes its rest binding', assert => {
   const events = [];
   function read(make) {
-    // eslint-disable-next-line no-var -- observes the uninitialized value after ES5 lowering too
     var [{ at }, ...rest] = [make(() => rest), 4, 5],
         after = 6;
     return [at, rest, after];
@@ -575,7 +572,6 @@ QUnit.test('destructuring: array getter precedes its rest binding', assert => {
   assert.deepEqual(events, [undefined]);
   events.length = 0;
   function readInterleaved(make) {
-    // eslint-disable-next-line no-var -- observes the uninitialized value after ES5 lowering too
     var [before, { includes }, ...rest] = [2, make(() => [before, rest]), 3];
     return [before, includes, rest];
   }
@@ -591,7 +587,6 @@ QUnit.test('destructuring: array getter precedes its rest binding', assert => {
 QUnit.test('destructuring: array spread evaluates before ordered binding writes', assert => {
   const events = [];
   function read(make, values) {
-    // eslint-disable-next-line no-var -- observes the uninitialized value after ES5 lowering too
     var [before, { at }, ...rest] = [2, make(() => [before, rest]), ...values];
     return [before, at, rest];
   }
@@ -661,7 +656,6 @@ QUnit.test('destructuring: an outer computed key follows initialization and prec
   assert.same(at.call([2, 7], -1), 7);
   assert.deepEqual(events, ['receiver', 'key']);
   let includes;
-  // eslint-disable-next-line prefer-const -- checks assignment placement
   ({ [(events.push('assign-key'), 'items')]: [{ includes }] } = { items: [(events.push('assign-receiver'), 'abc')] });
   assert.same(includes.call('abc', 'b'), true);
   assert.deepEqual(events, ['receiver', 'key', 'assign-receiver', 'assign-key']);
@@ -677,7 +671,6 @@ QUnit.test('destructuring: a nested computed key runs once before its independen
   ];
   assert.same(at.call([2, 7], -1), 7);
   let includes;
-  // eslint-disable-next-line prefer-const -- checks assignment placement
   [{ [(events.push('assign-key'), 'w')]: { includes } }] = [
     {
       get w() { events.push('assign-get'); return 'abc'; },
@@ -799,7 +792,7 @@ QUnit.test('destructuring: a static with rest stays after its for initializer', 
     }
   }
   // The ES5 test build erases lexical TDZ; a var binding observes the same ordering.
-  /* eslint-disable no-var, no-redeclare, block-scoped-var -- the old hoisted binding observes initializer order */
+  /* eslint-disable no-redeclare -- the old hoisted binding observes initializer order */
   var of = 'before';
   // eslint-disable-next-line no-unreachable-loop -- observe the initializer once
   for (var [{ Array: { of }, ...rest }] = [(observe(() => of), globalThis)]; ;) {
@@ -807,7 +800,7 @@ QUnit.test('destructuring: a static with rest stays after its for initializer', 
     assert.false(Object.hasOwn(rest, 'Array'));
     break;
   }
-  /* eslint-enable no-var, no-redeclare, block-scoped-var -- end of the hoisted binding case */
+  /* eslint-enable no-redeclare -- end of the hoisted binding case */
   assert.deepEqual(events, ['string']);
 });
 

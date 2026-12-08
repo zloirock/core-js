@@ -35,7 +35,7 @@ QUnit.test('a nested iterator assignment reads the shared slot once', assert => 
   });
   try {
     let value, it;
-    // eslint-disable-next-line es/no-nonstandard-array-properties, prefer-const -- the assignment reads the installed getter
+    // eslint-disable-next-line es/no-nonstandard-array-properties -- the assignment reads the installed getter
     ({ e2eIteratorBox: { value, [Symbol.iterator]: it } } = globalThis.Array);
     assert.same(value, 3);
     assert.same(it, method);
@@ -262,7 +262,6 @@ QUnit.test('destructuring: a capture after a detached guard preserves every bind
 
 QUnit.test('destructuring: nested sequence prefixes run in order before a prototype read', assert => {
   const events = [];
-  // eslint-disable-next-line @stylistic/no-extra-parens -- Keep the nested sequence spelling under test.
   const { prototype: { at } } = (events.push('outer'), (events.push('inner'), Array));
   assert.same(at.call([4, 5], -1), 5);
   assert.deepEqual(events, ['outer', 'inner']);
@@ -287,7 +286,6 @@ QUnit.test('destructuring: an assignment guard follows its earlier instance writ
       },
     };
     let nm, method, other;
-    // eslint-disable-next-line prefer-const -- Keep the assignment host under test.
     ({ name: nm, groupBy: method, at: other } = M);
     return { result: supplied ? [nm, method, other] : [typeof nm, typeof method, other], events };
   }
@@ -298,7 +296,6 @@ QUnit.test('destructuring: an assignment guard follows its earlier instance writ
 QUnit.test('destructuring: a loop prototype read keeps every nested sequence prefix', assert => {
   const events = [];
   let once = true;
-  // eslint-disable-next-line @stylistic/no-extra-parens -- Keep the nested sequence spelling under test.
   for (const { prototype: { at } } = (events.push('outer'), (events.push('inner'), Array)); once; once = false) {
     assert.same(at.call([4, 5], -1), 5);
   }
@@ -320,7 +317,7 @@ QUnit.test('destructuring: a loop head runs the store its sequence init ends in 
 
 QUnit.test('destructuring: a bodyless declaration keeps every nested sequence prefix', assert => {
   const events = [];
-  // eslint-disable-next-line no-constant-condition, no-var, sonarjs/no-gratuitous-expressions, @stylistic/no-extra-parens -- Keep the bodyless host and nested sequence under test.
+  // eslint-disable-next-line no-constant-condition, sonarjs/no-gratuitous-expressions -- Keep the bodyless host and nested sequence under test.
   if (true) var { prototype: { at } } = (events.push('outer'), (events.push('inner'), Array));
   assert.same(at.call([4, 5], -1), 5);
   assert.deepEqual(events, ['outer', 'inner']);
@@ -329,7 +326,7 @@ QUnit.test('destructuring: a bodyless declaration keeps every nested sequence pr
 QUnit.test('destructuring: a bodyless nested prefix retains its own polyfills', assert => {
   const list = [[1], [2]];
   const text = 'prefix';
-  // eslint-disable-next-line no-constant-condition, no-var, sonarjs/no-gratuitous-expressions, @stylistic/no-extra-parens -- Keep the bodyless host and nested sequence under test.
+  // eslint-disable-next-line no-constant-condition, sonarjs/no-gratuitous-expressions -- Keep the bodyless host and nested sequence under test.
   if (true) var { at } = (list.flat(), (text.includes('x'), globalThis.Array.prototype));
   assert.deepEqual(at.call(list, -1), [2]);
 });
@@ -372,7 +369,6 @@ QUnit.test('destructuring: an assignment guard stays after the native sibling', 
     },
   };
   let nm, other, method;
-  // eslint-disable-next-line prefer-const -- Keep the assignment host under test.
   ({ name: nm, at: other, groupBy: method } = M);
   assert.deepEqual([nm, other, method], ['user', 8, 7]);
   assert.deepEqual(events, ['name', 'at', 'groupBy']);

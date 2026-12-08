@@ -4,6 +4,8 @@
 // awaited operand, the optional chain - or turns the type arguments into a relational chain.
 // The observable is the CALL: which function ran, on which value, and whether it ran at all.
 
+import { testUnlessDetectLowered } from './helpers/test-unless-detect-lowered.js';
+
 QUnit.test('instantiation-ts: arrow in the slot keeps the call outside its body', assert => {
   const inner = (n: number) => [n, [2]].flat();
   const result = ((() => inner)<string>)()(1);
@@ -111,7 +113,7 @@ QUnit.test('instantiation-ts: re-parenting keeps side-effect order and the recei
 // lowering that memoizes the receiver, so it moves past the `?.` first. in the post phase that
 // lowering ran before this plugin saw the file, and nothing downstream of it can put the receiver
 // back - that leg alone skips
-QUnit[typeof E2E_DETECT_LOWERED === 'undefined' ? 'test' : 'skip']('instantiation-ts: an optional call keeps its receiver', assert => {
+testUnlessDetectLowered('instantiation-ts: an optional call keeps its receiver', assert => {
   const log: string[] = [];
   const mark = (tag: string) => { log.push(tag); return tag; };
   const holder = { tag: 'holder', member(...args: unknown[]) { return [this && this.tag, ...args]; } };

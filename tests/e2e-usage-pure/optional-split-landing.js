@@ -1,4 +1,3 @@
-/* eslint-disable @stylistic/no-extra-parens -- Parentheses preserve the source seal under test. */
 import { withWindowPresence, withChangingWindow } from './unbacked-window-host.cjs';
 
 QUnit.test('optional split keeps the store and computed-key order', assert => {
@@ -27,7 +26,6 @@ QUnit.test('optional split retains both probe outcomes and the sealed throw', as
     let threw = false;
     let last;
     try {
-      // eslint-disable-next-line no-unsafe-optional-chaining -- The sealed source must throw when window is absent.
       last = (globalThis.window?.Array).prototype.at.call([4], 0);
     } catch (error) {
       threw = error instanceof TypeError;
@@ -118,7 +116,6 @@ QUnit.test('a keyed optional dispatch preserves the receiver and argument order'
   assert.deepEqual(events, ['rows', 'key', 'arg']);
   events.length = 0;
   function sealed(receiver) {
-    // eslint-disable-next-line no-unsafe-optional-chaining -- The sealed call must evaluate its argument before throwing.
     return (receiver?.rows?.[(events.push('key'), 'at')])((events.push('arg'), -1));
   }
   assert.throws(() => sealed(null), TypeError);

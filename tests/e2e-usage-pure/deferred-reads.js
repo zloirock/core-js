@@ -155,7 +155,7 @@ QUnit.test('guard staleness: a write inside a preceding case test reaches the ma
   function f(v) {
     let x = v;
     switch (typeof x) {
-      // eslint-disable-next-line @stylistic/no-extra-parens, sonarjs/comma-or-logical-or-case -- the write inside a case TEST is the case under test
+      // eslint-disable-next-line sonarjs/comma-or-logical-or-case -- the write inside a case TEST is the case under test
       case (x = [1, 2], 'number'): break;
       case 'string': return x.at(0);
     }
@@ -180,7 +180,6 @@ QUnit.test('preceding assignment: a shadow assigned inside the fall-through bran
     let data = [];
     data = [...data, 'x'];
     if (ok) {
-      // eslint-disable-next-line no-shadow -- the shadow assigned inside the fall-through branch is the case under test
       let data = 'fallback';
       data = data.toUpperCase();
       seen.push(data);

@@ -1,5 +1,4 @@
-/* eslint-disable block-scoped-var, es/no-nonstandard-object-properties, no-lone-blocks, no-shadow,
-  no-unused-vars, no-useless-assignment, no-var -- Binding visibility and shadowing are the test subjects. */
+/* eslint-disable es/no-nonstandard-object-properties, no-lone-blocks, no-unused-vars, no-useless-assignment -- Binding visibility and shadowing are the test subjects. */
 
 QUnit.test('binding reads: nested var supplies an IIFE receiver', assert => {
   { var Arr = Array; }

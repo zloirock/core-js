@@ -78,7 +78,6 @@ QUnit.test('async: nested await with destructured polyfill alias', assert => {
 
 QUnit.test('generator: optional constructor call keeps yield lowerable', assert => {
   function C(value) { this.value = value; }
-  // eslint-disable-next-line no-unsafe-optional-chaining -- The optional result is deliberately used as a constructor.
   function * read(arr) { return new (arr.at?.(yield 0))(7); }
   const iterator = read([C]);
   assert.same(iterator.next().value, 0);
@@ -89,7 +88,6 @@ QUnit.test('generator: optional constructor call keeps yield lowerable', assert 
 
 QUnit.test('async: optional constructor call keeps await lowerable', async assert => {
   function C(value) { this.value = value; }
-  // eslint-disable-next-line no-unsafe-optional-chaining -- The optional result is deliberately used as a constructor.
   async function read(arr) { return new (arr.at?.(await Promise.resolve(0)))(7); }
   assert.same((await read([C])).value, 7);
 });

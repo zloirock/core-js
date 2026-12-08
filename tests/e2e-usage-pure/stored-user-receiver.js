@@ -83,7 +83,6 @@ QUnit.test('stored user receiver: destructuring keeps one source read and the st
     assert.same(length, 2);
     assert.same(held, host);
     let includes, size;
-    // eslint-disable-next-line prefer-const -- Exercise the destructuring assignment channel.
     ({ includes, length: size } = (held = globalThis.e2eStoredHost).self.list);
     assert.same(held, host);
     assert.same(includes.call(list, 4), true);

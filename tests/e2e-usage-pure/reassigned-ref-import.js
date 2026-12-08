@@ -1,4 +1,4 @@
-// eslint-disable-next-line no-var, no-underscore-dangle -- a mutable generated-looking import exercises reassignment detection
+// eslint-disable-next-line no-underscore-dangle -- a mutable generated-looking import exercises reassignment detection
 var _ref = require('@core-js/pure/actual/array/instance/at');
 
 const effects = [];

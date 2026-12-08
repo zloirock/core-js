@@ -5,10 +5,9 @@ QUnit.test('consumed initializer: receiver stores precede their own bindings and
   let held;
   const box = { set value(value) {
     held = value;
-    // eslint-disable-next-line block-scoped-var -- the setter observes the hoisted loop binding before initialization
     events.push(['store', typeof method]);
   } };
-  /* eslint-disable no-var, no-unreachable-loop -- observe the hoisted binding before its loop-header initialization */
+  /* eslint-disable no-unreachable-loop -- observe the hoisted binding before its loop-header initialization */
   for (var before = events.push('before'),
            { Array: { prototype: { at: method } } } = box.value = (events.push('init'), globalThis),
            after = events.push(['after', typeof method]); ;) {
@@ -17,7 +16,7 @@ QUnit.test('consumed initializer: receiver stores precede their own bindings and
     assert.same(method.call([4, 9], -1), 9);
     break;
   }
-  /* eslint-enable no-var, no-unreachable-loop -- loop-header observation ends here */
+  /* eslint-enable no-unreachable-loop -- loop-header observation ends here */
   assert.same(typeof held.Array, 'function');
   assert.deepEqual(events, ['before', 'init', ['store', 'undefined'], ['after', 'function']]);
 });
@@ -29,10 +28,9 @@ QUnit.test('consumed initializer: a bodyless receiver store stays conditional an
     held = value;
     events.push('store');
   } };
-  // eslint-disable-next-line no-var -- a bodyless declaration requires var
   if (events.length === 0) var { Array: { prototype: { at: method } } } = box.value = (events.push('init'), globalThis);
   assert.same(method.call([4, 9], -1), 9);
-  // eslint-disable-next-line no-var, no-unused-vars -- the unentered body must retain its declaration and initializer
+  // eslint-disable-next-line no-unused-vars -- the unentered body must retain its declaration and initializer
   if (events.length === 0) var { Array: { prototype: { at: skipped } } } = box.value = (events.push('skipped'), globalThis);
   assert.same(typeof held.Array, 'function');
   assert.deepEqual(events, ['init', 'store']);
@@ -63,7 +61,6 @@ QUnit.test('consumed initializer: one getter precedes extraction and a throw sto
 QUnit.test('consumed initializer: bodyless siblings keep prefix claims and binding stores', assert => {
   const events = [];
   let held;
-  /* eslint-disable no-var -- bodyless var bindings observe initializer order */
   if (events.length === 0) var before = events.push('before'),
                                { from, of } = held = (events.push(['init', typeof from, Array.from([1])[0]]), Array),
                                after = events.push(['after', typeof from]);
@@ -81,7 +78,6 @@ QUnit.test('consumed initializer: bodyless siblings keep prefix claims and bindi
   assert.same(right, 3);
   assert.same(at.call([4, 9], -1), 9);
   assert.deepEqual(events, ['left', ['child', 3], 'right']);
-  /* eslint-enable no-var -- bodyless observations end here */
 });
 
 QUnit.test('consumed initializer: bodyless static member writes keep their setter', assert => {
@@ -91,7 +87,6 @@ QUnit.test('consumed initializer: bodyless static member writes keep their sette
     held = value;
     events.push(['store', typeof from]);
   } };
-  /* eslint-disable no-var -- bodyless var bindings observe the setter before initialization */
   if (events.length === 0) var before = events.push('before'),
                                { from, of } = box.value = (events.push('init'), Array),
                                after = events.push('after');
@@ -99,7 +94,6 @@ QUnit.test('consumed initializer: bodyless static member writes keep their sette
   assert.same(after, 4);
   assert.deepEqual(from([4, 9]), [4, 9]);
   assert.deepEqual(of(7), [7]);
-  /* eslint-enable no-var -- bodyless observations end here */
   assert.same(typeof held, 'function');
   assert.deepEqual(events, ['before', 'init', ['store', 'undefined'], 'after']);
 });
@@ -128,7 +122,6 @@ QUnit.test('consumed initializer: a loop sink cannot overtake another source gro
   /* eslint-enable no-unreachable-loop -- loop-header observations end here */
   assert.deepEqual(events, ['middle', 'function']);
 });
-/* eslint-disable @stylistic/no-extra-parens, no-unsafe-optional-chaining -- keep the sequence and the two different seals under test */
 QUnit.test('consumed probes keep prefixes and writes in source order', assert => {
   for (const present of [false, true]) withWindowPresence(present, live => {
     const events = [];
@@ -165,7 +158,6 @@ QUnit.test('bodyless and loop initializers keep their first required read', asse
   for (const present of [false, true]) withWindowPresence(present, live => {
     const events = [];
     function bodyless(run) {
-      // eslint-disable-next-line no-var -- the unbraced var declaration is the host under test
       if (run) var { Map: ctor } = (events.push('bodyless'), globalThis.window);
       return typeof ctor;
     }

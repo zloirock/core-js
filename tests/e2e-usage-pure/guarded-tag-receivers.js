@@ -46,6 +46,5 @@ QUnit.test('guarded tag evaluates substitutions after its getter and before a ca
 QUnit.test('an optional member used as a tag retains its receiver', assert => {
   const list = [];
   list.at = function () { return this === list; };
-  // eslint-disable-next-line no-unsafe-optional-chaining -- the sealed optional is the receiver under test
   assert.true((list?.at)`hello`);
 });

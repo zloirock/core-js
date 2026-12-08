@@ -47,7 +47,6 @@ QUnit.test('mixed constructor default: expression body and nested wrappers', ass
 
 QUnit.test('constructor pattern: a decided realm alias keeps its source leaf default', assert => {
   const events = [];
-  /* eslint-disable no-var, block-scoped-var -- the conditional hoisted alias is the source form under test */
   function read(enabled) {
     if (enabled) { var realm = globalThis; }
     const { Promise: { missing = (events.push('default'), Array.of(7)) } } = realm;
@@ -58,7 +57,6 @@ QUnit.test('constructor pattern: a decided realm alias keeps its source leaf def
     const { Promise: { missing = (events.push('skipped-default'), Array.of(9)) } } = realm;
     return missing;
   }
-  /* eslint-enable no-var, block-scoped-var -- both source aliases end here */
   // A neighbouring constructor import must not hide a native read of realm.Promise.
   withTemporaryProperty(globalThis, 'Promise', undefined, () => {
     assert.deepEqual(read(true), [7], 'the retained pattern reads the served constructor');

@@ -1,9 +1,8 @@
-/* eslint-disable no-sequences, unicorn/no-unreadable-iife -- Preserve the source wrappers and effects under test. */
+/* eslint-disable unicorn/no-unreadable-iife -- Preserve the source wrappers and effects under test. */
 import { restoreProperty, withTemporaryProperty } from '../helpers/restore-property.cjs';
-
 // These mirrors need the original pattern. Post-only detection sees Babel's lowered
 // member reads instead; the stripped Babel and pre+post legs exercise the absent natives.
-const testUnlessDetectLowered = typeof E2E_DETECT_LOWERED === 'undefined' ? QUnit.test : QUnit.skip;
+import { testUnlessDetectLowered } from './helpers/test-unless-detect-lowered.js';
 
 QUnit.test('destructuring: a retained element default does not hide an instance sibling', assert => {
   const events = [];
@@ -107,7 +106,6 @@ QUnit.test('destructuring: loop binding position preserves a native wrapper', as
 QUnit.test('destructuring: a captured literal assignment retains its native static', assert => {
   const events = [];
   let isArray, at;
-  // eslint-disable-next-line prefer-const -- preserve the assignment host under test
   ({ C: { isArray }, values: { at } } = (events.push('source'), { C: Array, values: [11] }));
   assert.true(isArray([]), 'the residual reads the same source after capture');
   assert.same(at.call([11], 0), 11);
@@ -201,7 +199,6 @@ testUnlessDetectLowered('destructuring: a nested selecting IIFE keeps generic br
     return (({ a: [{ hasOwn }] }) => hasOwn)({ a: [flag ? Object : value] });
   }
   function spread(flag, value) {
-    // eslint-disable-next-line unicorn/no-useless-spread -- exercise the existing inline spread pairing
     return (([{ fromEntries }]) => fromEntries)(...[[flag ? Object : value]]);
   }
   withTemporaryProperty(Object, 'hasOwn', undefined, () => {
@@ -297,7 +294,6 @@ testUnlessDetectLowered('destructuring: an opted-out mirrored slot keeps its nat
 
 testUnlessDetectLowered('destructuring: a partial mirror preserves null rejection and the retained slot', assert => {
   // The computed-key boundary is checked before lowering in native-wrapper-preparation.
-  // eslint-disable-next-line no-unsafe-optional-chaining -- the null receiver must still throw
   function read({ of, length } = globalThis.window?.self.Array) {
     return [of(7), length];
   }

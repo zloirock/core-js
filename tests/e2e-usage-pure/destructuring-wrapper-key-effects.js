@@ -1,4 +1,3 @@
-/* eslint-disable prefer-const -- assignment wrappers are the syntax under test */
 QUnit.test('wrapped computed keys preserve call and getter order', assert => {
   const events = [];
   function mark(tag, value) {

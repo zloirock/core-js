@@ -1,8 +1,9 @@
 // The provider treats lexical module this as the realm, including definition-time keys.
 // Standalone post sees Babel's undefined alias instead of the original module this.
-const testBeforeLowering = typeof E2E_DETECT_LOWERED === 'undefined' ? QUnit.test : QUnit.skip;
 
-testBeforeLowering('definition keys: module this survives class and object method boundaries', assert => {
+import { testUnlessDetectLowered } from './helpers/test-unless-detect-lowered.js';
+
+testUnlessDetectLowered('definition keys: module this survives class and object method boundaries', assert => {
   const object = { [this.Symbol.iterator]() { return this; } };
   assert.same(object[Symbol.iterator](), object);
 

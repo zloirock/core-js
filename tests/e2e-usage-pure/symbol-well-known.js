@@ -146,7 +146,6 @@ QUnit.test('Symbol.iterator: post-capture key flip away from Symbol keeps the ca
 QUnit.test('Symbol.iterator: conditional var key capture keeps the native throw', assert => {
   const sentinel = { marker: true };
   const cond = false;
-  // eslint-disable-next-line no-var -- the hoisted conditional var IS the case under test
   if (cond) var condKey = 'Symbol';
   const { [condKey]: CondCaptured } = globalThis;
   assert.same(CondCaptured, undefined);
@@ -159,7 +158,6 @@ QUnit.test('Symbol.iterator: conditional var key capture keeps the native throw'
 // a multi-hop alias captures its source BEFORE the aliasing write: the hop holds undefined
 // and a member read off it must throw natively - a narrow would un-throw it
 QUnit.test('Symbol.iterator: alias hop captured before the aliasing write keeps the native throw', assert => {
-  // eslint-disable-next-line prefer-const -- the separate aliasing WRITE below is the case under test
   let HopSource;
   const HopAlias = HopSource;
   ({ Symbol: HopSource } = globalThis);
@@ -173,7 +171,6 @@ QUnit.test('Symbol.iterator: alias hop captured before the aliasing write keeps 
 QUnit.test('Symbol.iterator: assignment-form Symbol alias folds the consumer chain', assert => {
   const sentinel = { marker: true };
   let AssignedCtor;
-  // eslint-disable-next-line prefer-const -- the assignment-form aliasing write is the case under test
   ({ Symbol: AssignedCtor } = globalThis);
   const { iterator: viaAssigned = sentinel } = AssignedCtor;
   assert.notSame(viaAssigned, sentinel);
@@ -199,7 +196,6 @@ QUnit.test('Symbol.iterator: for-init destructure alias folds inside the loop bo
 // on an engine without a native Symbol too, where a raw read of the pure key misses it
 QUnit.test('Symbol.iterator: assignment-written key alias reads the iterator method', assert => {
   let assignedKey;
-  // eslint-disable-next-line prefer-const -- the separate key WRITE is the case under test
   assignedKey = Symbol.iterator;
   function readAssigned(receiver) {
     return receiver[assignedKey];
@@ -387,7 +383,6 @@ QUnit.test('assigned key alias resolves where it was written', assert => {
   const source = 'keys';
   let written;
   {
-    // eslint-disable-next-line no-shadow -- the same-name block shadow IS the case
     const source = 'getOwnPropertyNames';
     written = source;
   }
@@ -395,11 +390,10 @@ QUnit.test('assigned key alias resolves where it was written', assert => {
     return Object[written](object);
   }
   let outer;
-  // eslint-disable-next-line prefer-const -- the separate key WRITE is the case under test
   outer = source;
   let viaOuter;
   {
-    // eslint-disable-next-line no-shadow, no-unused-vars -- the same-name block shadow IS the case
+    // eslint-disable-next-line no-unused-vars -- the same-name block shadow IS the case
     const source = 'getOwnPropertyNames';
     viaOuter = object => Object[outer](object);
   }
@@ -413,26 +407,22 @@ QUnit.test('assigned key alias resolves where it was written', assert => {
   }
   let viaShared;
   {
-    // eslint-disable-next-line no-shadow -- the same-name block shadow IS the case
     const source = 'getOwnPropertyNames';
     let shared;
-    // eslint-disable-next-line prefer-const -- the separate key WRITE is the case under test
     shared = source;
     viaShared = object => Object[shared](object);
   }
   const slot = 'k1';
   let paired;
-  // eslint-disable-next-line prefer-const -- the separate pattern WRITE is the case under test
   ({ [slot]: paired } = { k1: 'getOwnPropertyNames', k2: 'keys' });
   let viaPatternKey;
   {
-    // eslint-disable-next-line no-shadow, no-unused-vars -- the same-name block shadow IS the case
+    // eslint-disable-next-line no-unused-vars -- the same-name block shadow IS the case
     const slot = 'k2';
     viaPatternKey = object => Object[paired](object);
   }
   let patternUnderBlock;
   {
-    // eslint-disable-next-line no-shadow -- the same-name block shadow IS the case
     const slot = 'k2';
     ({ [slot]: patternUnderBlock } = { k1: 'getOwnPropertyNames', k2: 'keys' });
   }
@@ -442,12 +432,10 @@ QUnit.test('assigned key alias resolves where it was written', assert => {
   function viaSettledArms(object, flag) {
     let armKey;
     if (flag) {
-      // eslint-disable-next-line no-shadow -- the same-name block shadow IS the case
       const source = 'getOwnPropertyNames';
       armKey = source;
     // eslint-disable-next-line unicorn/no-duplicate-if-branches, sonarjs/no-duplicated-branches -- a write in each arm IS the settled case
     } else {
-      // eslint-disable-next-line no-shadow -- the same-name block shadow IS the case
       const source = 'getOwnPropertyNames';
       armKey = source;
     }
@@ -457,7 +445,6 @@ QUnit.test('assigned key alias resolves where it was written', assert => {
   const pick = 'find';
   let blockMethod;
   {
-    // eslint-disable-next-line no-shadow -- the same-name block shadow IS the case
     const pick = 'findLast';
     blockMethod = pick;
   }
@@ -478,9 +465,8 @@ QUnit.test('assigned key alias resolves where it was written', assert => {
 QUnit.test('var key alias declared in both arms keeps the arm that ran', assert => {
   const hidden = Object.defineProperty({}, 'own', { value: 1 });
   function pick(flag) {
-    // eslint-disable-next-line no-var -- the hoisted var in both arms IS the case
     if (flag) var key = 'getOwnPropertyNames';
-    // eslint-disable-next-line no-var, no-redeclare -- the hoisted var in both arms IS the case
+    // eslint-disable-next-line no-redeclare -- the hoisted var in both arms IS the case
     else var key = 'keys';
     return Object[key](hidden);
   }

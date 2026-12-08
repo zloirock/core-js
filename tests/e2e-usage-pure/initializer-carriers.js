@@ -2,7 +2,6 @@ QUnit.test('initializer carriers keep nested prefixes in their sole dispatch', a
   const effects = [];
   function outer() { effects.push('outer'); }
   function inner() { effects.push('inner'); }
-  // eslint-disable-next-line @stylistic/no-extra-parens -- keep the nested sequence under test
   const { prototype: { at: method } } = (outer(), (inner(), Array));
   assert.same(method.call([4, 9], -1), 9);
   assert.deepEqual(effects, ['outer', 'inner']);
@@ -44,7 +43,6 @@ QUnit.test('initializer carriers preserve one store and prefix before several re
 QUnit.test('initializer carriers keep prefix evaluation in a bodyless control slot', assert => {
   const effects = [];
   function read(enabled) {
-    // eslint-disable-next-line no-var -- a lexical declaration cannot occupy a bodyless slot
     if (enabled) var { Array: { prototype: { at: method, includes: contains } } } = (effects.push('prefix'), globalThis);
     return enabled ? [method.call([4, 9], -1), contains.call([4, 9], 9)] : method;
   }

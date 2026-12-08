@@ -1,4 +1,3 @@
-/* eslint-disable prefer-const -- Assignment patterns are the regression subject. */
 export function readSplitArray(input) {
   const { list: [{ at }], y } = input;
   return [at.call([7, 8], -1), y];

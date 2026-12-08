@@ -1,5 +1,6 @@
 import PureMap from '@core-js/pure/actual/map/constructor';
 import PureSet from '@core-js/pure/actual/set/constructor';
+import { testUnlessDetectLowered } from './helpers/test-unless-detect-lowered.js';
 
 // delete expression - must NOT be transformed
 QUnit.test('delete: should not transform delete expression', assert => {
@@ -186,7 +187,6 @@ QUnit.test('default param: polyfill in default value', assert => {
 // so a member off it throws exactly as it does natively. no host a bundle produces says otherwise -
 // its top level is a wrapper's function body, not the realm's own scope
 QUnit.test('var self-ref: var Map = Map binds afresh in a function', assert => {
-  // eslint-disable-next-line no-var -- testing var hoisting
   var Map = Map;
   assert.same(typeof Map, 'undefined');
 });
@@ -285,7 +285,6 @@ QUnit.test('typeof guard: typeof Map !== undefined', assert => {
 // spread into polyfilled constructor
 QUnit.test('spread: new Map from entries', assert => {
   const entries = [['a', 1], ['b', 2]];
-  // eslint-disable-next-line unicorn/no-useless-spread -- exercise spread into polyfilled constructor
   const map = new Map(...[entries]);
   assert.same(map.get('a'), 1);
   assert.same(map.size, 2);
@@ -309,7 +308,6 @@ QUnit.test('disable: core-js-disable-next-line prevents polyfill', assert => {
 // its own directive in its output, so the later pass keeps both opted out. `String.cooked` is
 // native nowhere either. the post-only leg detects on text babel reprinted before any pass of
 // ours ran, so the association is gone before there is an output to carry it - it skips
-const testUnlessDetectLowered = typeof E2E_DETECT_LOWERED === 'undefined' ? QUnit.test : QUnit.skip;
 
 testUnlessDetectLowered('disable: a directive covers every statement sharing its line through a reprint', assert => {
   // core-js-disable-next-line
@@ -477,7 +475,6 @@ QUnit.test('SE-prefix: computed key with side-effect tail', assert => {
   // than dropping it
   let counter = 0;
   const arr = [10, 20, 30];
-  // eslint-disable-next-line @stylistic/no-extra-parens -- testing SE-prefix in computed
   const value = arr[(counter++, 'at')](-1);
   assert.same(value, 30);
   assert.same(counter, 1, 'SE prefix executed exactly once');
@@ -504,7 +501,6 @@ QUnit.test('SE-prefix: Symbol.iterator computed key keeps receiver before key si
   function key() {
     order.push('key');
   }
-  // eslint-disable-next-line @stylistic/no-extra-parens -- SE-prefix in computed key under test
   const iter = getObj()[(key(), Symbol.iterator)]();
   assert.deepEqual(order, ['receiver', 'key']);
   assert.same(typeof iter.next, 'function');
@@ -524,7 +520,6 @@ QUnit.test('SE-prefix: computed instance-method key keeps receiver before key si
     order.push('key');
     return 'at';
   }
-  // eslint-disable-next-line @stylistic/no-extra-parens -- SE-prefix in computed key under test
   const last = getObj()[(key(), 'at')](-1);
   assert.deepEqual(order, ['receiver', 'key']);
   assert.same(recvCalls, 1);
@@ -540,7 +535,6 @@ QUnit.test('SE-prefix: computed-key side effect on an optional inner call runs e
     return 'flat';
   }
   const arr = [[1], [2, 3]];
-  // eslint-disable-next-line @stylistic/no-extra-parens -- SE-prefix in computed key under test
   const flattened = arr[(eff(), 'flat')]?.().map(x => x * 10);
   assert.same(effCalls, 1);
   assert.deepEqual(flattened, [10, 20, 30]);
@@ -741,8 +735,7 @@ QUnit.test('SE-prefix: nested IIFE static-fallback receiver, setup runs once', a
   assert.same(m, undefined);
 });
 
-/* eslint-disable no-var, no-redeclare, no-lone-blocks, no-shadow, block-scoped-var, prefer-destructuring,
-   es/no-nonstandard-array-prototype-properties -- the var-hoist / redeclaration / nested-block
+/* eslint-disable no-redeclare, no-lone-blocks, es/no-nonstandard-array-prototype-properties -- the var-hoist / redeclaration / nested-block
    shadow shapes (and the dynamic native member read they gate) ARE the semantics under test */
 // a bare `var X;` redeclaration twin must not defeat the branch guard on the real aliasing
 // write: the read stays native, so the untaken branch observes undefined (a fold would hand
@@ -767,8 +760,7 @@ QUnit.test('shadow: nested-block var shadows an outer symbol alias', assert => {
   }
   assert.same(viaShadow(), undefined);
 });
-/* eslint-enable no-var, no-redeclare, no-lone-blocks, no-shadow, block-scoped-var, prefer-destructuring,
-   es/no-nonstandard-array-prototype-properties -- end of the var-hoist shadow shapes */
+/* eslint-enable no-redeclare, no-lone-blocks, es/no-nonstandard-array-prototype-properties -- end of the var-hoist shadow shapes */
 
 // a receiver read captured in a closure re-runs on every call, so a write that lands AFTER the
 // closure is defined reaches it. typing the receiver from the (dead) declarator init left the read
@@ -897,7 +889,6 @@ QUnit.test('trivia args: the chained and guarded renderers', assert => {
   assert.deepEqual(arr.flat?.(/* c */), [1, 2], 'optional call');
   // the paren-wrapped optional read keeps the Reference Type, so a nullish receiver throws exactly
   // like native - that throw is the shape under test, not an accident
-  // eslint-disable-next-line no-unsafe-optional-chaining -- see above
   assert.deepEqual((arr?.flat)(/* c */), [1, 2], 'paren-lookup callee');
   assert.deepEqual(holder.make?.(/* c */).flat(/* c */), [3, 4], 'guard body over a memoized callee');
   assert.same([[1], [2]].flat(/* c */).at(/* c */), 1, 'threaded hops and the outer slot');

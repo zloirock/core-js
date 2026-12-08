@@ -9,7 +9,6 @@ const savedPromise = globalThis[promiseKey];
 function CaptureShim(value) { this.value = value; }
 CaptureShim.resolve = function (value) { return new CaptureShim(value); };
 
-// eslint-disable-next-line no-var -- the hoisted capture is the realistic spelling
 var CapturedPromise = globalThis.Promise;
 if (!CapturedPromise || CapturedPromise.length !== 1) globalThis.Promise = CaptureShim;
 let afterCapture;

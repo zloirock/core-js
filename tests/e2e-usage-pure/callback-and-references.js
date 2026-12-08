@@ -1,4 +1,3 @@
-/* eslint-disable prefer-destructuring -- intentionally testing non-destructuring member access */
 // Polyfilled methods as callbacks, stored references, and higher-order usage
 
 // callbacks

@@ -15,7 +15,7 @@ QUnit.test('destructuring: fallback synth preserves branch and receiver effects'
 
 QUnit.test('destructuring: fallback synth distinguishes undefined from null', assert => {
   function read(pick) {
-    // eslint-disable-next-line es/no-nonstandard-array-properties, no-void -- an absent key and a void-shaped argument exercise default selection
+    // eslint-disable-next-line es/no-nonstandard-array-properties -- an absent key and a void-shaped argument exercise default selection
     return (({ from, missing = 9 } = Array) => [from([7])[0], missing])(pick ? void 0 : globalThis.Array);
   }
   function nullable(pick) {

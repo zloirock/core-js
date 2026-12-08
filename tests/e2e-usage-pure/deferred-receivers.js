@@ -39,7 +39,6 @@ QUnit.test('retained receiver probes keep prefix claims once', assert => {
     }
     let result;
     try {
-      // eslint-disable-next-line no-unsafe-optional-chaining -- the seal must throw before the fallback
       const { resolve } = ((prefix(), globalThis.window)?.self).Promise ?? {};
       result = typeof resolve;
     } catch (error) {

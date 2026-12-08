@@ -5,7 +5,7 @@
 // of the native `ReferenceError`, and the held `?.` rows use spellings that read `undefined` either
 // way; the differential compares the unlowered errors.
 
-/* eslint-disable prefer-const, new-cap, no-unsafe-optional-chaining -- the self-reading spellings are the forms under test */
+/* eslint-disable new-cap -- the self-reading spellings are the forms under test */
 QUnit.test('self-referential bindings: a pattern init reading its own binding', assert => {
   assert.throws(() => {
     const { at } = at;
@@ -27,7 +27,6 @@ QUnit.test('self-referential bindings: a nested shadow of a Symbol.X alias readi
   const { iterator } = Symbol;
   assert.same(typeof [][iterator], 'function');
   assert.throws(() => {
-    // eslint-disable-next-line no-shadow -- the shadow reading itself is the form under test
     const { iterator } = iterator;
     return iterator;
   }, TypeError);
@@ -73,13 +72,11 @@ QUnit.test('self-referential bindings: an awaited factory returning a call of it
 /* eslint-enable es/no-async-functions -- the rest is synchronous */
 
 QUnit.test('self-referential bindings: a held `?.` read off its own binding', assert => {
-  /* eslint-disable no-var -- a `var` reads its own hoisted `undefined`, the spelling that holds unlowered too */
   var copy = copy?.at;
   assert.same(copy, undefined);
   var first = second?.map,
       second = first?.filter;
   assert.same(second, undefined);
-  /* eslint-enable no-var -- the rest are lexical */
   let held;
   held = held?.includes;
   assert.same(held?.flat(), undefined);

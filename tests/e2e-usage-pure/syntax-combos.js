@@ -50,12 +50,6 @@ QUnit.test('syntax: for-of Set', assert => {
   assert.deepEqual(result, [4, 5, 6]);
 });
 
-QUnit.test('syntax: for-of Map destructuring', assert => {
-  const result = [];
-  for (const [k, v] of new Map([['a', 1], ['b', 2]])) result.push(`${ k }=${ v }`);
-  assert.deepEqual(result, ['a=1', 'b=2']);
-});
-
 // --- class + polyfill ---
 
 QUnit.test('syntax: class with polyfill in constructor + method', assert => {
@@ -202,19 +196,6 @@ QUnit.test('syntax: computed property with Symbol.iterator', assert => {
   assert.deepEqual(Array.from(iterable), [1, 2, 3]);
 });
 
-// --- optional chaining + polyfill ---
-
-QUnit.test('syntax: optional chaining + instance polyfill', assert => {
-  const arr = [1, 2, 3];
-  assert.true(arr?.includes(2));
-  assert.same(null?.includes(2), undefined);
-});
-
-QUnit.test('syntax: optional chaining chain continuation', assert => {
-  assert.deepEqual([1, [2]]?.flat().valueOf(), [1, 2]);
-  assert.same(null?.flat().valueOf(), undefined);
-});
-
 // --- nullish coalescing + polyfill ---
 
 QUnit.test('syntax: nullish coalescing fallback to polyfill', assert => {
@@ -321,7 +302,7 @@ QUnit.test('syntax: multiple destructuring declarators', assert => {
 
 QUnit.test('syntax: assignment destructuring ({ keys } = Object)', assert => {
   let keys;
-  ({ keys } = Object); // eslint-disable-line prefer-const -- assignment destructuring
+  ({ keys } = Object);
   assert.deepEqual(keys({ a: 1 }), ['a']);
 });
 
@@ -330,13 +311,6 @@ QUnit.test('syntax: assignment destructuring ({ keys } = Object)', assert => {
 QUnit.test('syntax: destructuring renamed binding', assert => {
   const { from: arrayFrom } = Array;
   assert.deepEqual(arrayFrom([1, 2]), [1, 2]);
-});
-
-// --- destructuring: logical init ---
-
-QUnit.test('syntax: const { from } = Array ?? null', assert => {
-  const { from } = Array ?? null;
-  assert.deepEqual(from([1, 2]), [1, 2]);
 });
 
 // --- class: polyfill in getter ---

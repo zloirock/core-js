@@ -1,7 +1,6 @@
 import { withTemporaryProperty } from '../../helpers/restore-property.cjs';
 
 // The delete belongs to this channel, while foreign setup and cleanup restore exact descriptors.
-// eslint-disable-next-line no-unsafe-optional-chaining -- retain the source sealed receiver
 export function readParameterRealmMethod({ at } = (globalThis.window?.self).self.box) { return at; }
 
 export function parameterRealmMethodCases() {
@@ -10,7 +9,6 @@ export function parameterRealmMethodCases() {
     'self',
     globalThis,
     () => withTemporaryProperty(globalThis, 'box', [7], () => {
-      // eslint-disable-next-line no-unsafe-optional-chaining -- the source delete reads its sealed receiver
       delete (globalThis.window?.self).self.box.at;
       const missing = readParameterRealmMethod().call([7], 0);
       const explicitUndefined = readParameterRealmMethod(undefined).call([7], 0);

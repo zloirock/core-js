@@ -232,7 +232,6 @@ QUnit.test('chain: proto-fallback and combined chains keep the root guard', asse
   for (const flag of [true, false]) {
     let calls = 0;
     assert.deepEqual(
-      // eslint-disable-next-line @stylistic/no-extra-parens, no-void -- wrapped void 0 is the exact guard shape under test
       (flag ? (void 0) : globalThis)?.Array.from([++calls]),
       flag ? undefined : [1],
       `wrapped void-0 guard conditional (flag=${ flag })`,
@@ -244,7 +243,6 @@ QUnit.test('chain: proto-fallback and combined chains keep the root guard', asse
 QUnit.test('chain: shadowed undefined in guard-shaped conditional keeps native receiver', assert => {
   // eslint-disable-next-line no-shadow-restricted-names -- test shadowed undefined in conditional arms
   function readAlias(flag, undefined) {
-    // eslint-disable-next-line @stylistic/no-extra-parens -- parenthesized undefined arm is the exact shape under test
     const wrapped = flag ? (undefined) : globalThis;
     const bare = flag ? undefined : globalThis;
     return [wrapped ? wrapped.Array.from([1])[0] : null, bare ? bare.Array.from([1])[0] : null];
@@ -252,7 +250,6 @@ QUnit.test('chain: shadowed undefined in guard-shaped conditional keeps native r
   // eslint-disable-next-line no-shadow-restricted-names -- test shadowed undefined in type narrowing
   function readDirect(flag, undefined) {
     return [
-      // eslint-disable-next-line @stylistic/no-extra-parens -- parenthesized undefined arm is the exact shape under test
       (flag ? (undefined) : globalThis).Array.from([1]).at(-1),
       (flag ? undefined : globalThis).Array.from([1]).at(-1),
     ];
@@ -265,12 +262,10 @@ QUnit.test('chain: shadowed undefined in guard-shaped conditional keeps native r
   // eslint-disable-next-line no-shadow-restricted-names -- test key assignment in non-nullish ternary test
   function readKeyAssign(blocked, undefined) {
     let k;
-    // eslint-disable-next-line @stylistic/no-extra-parens -- parenthesized undefined arm is the exact shape under test
     return (k = 'at') === blocked ? (undefined) : [1, 2][k](-1);
   }
   function readKeyAssignVoid(blocked) {
     let k;
-    // eslint-disable-next-line @stylistic/no-extra-parens, no-void -- wrapped void 0 with non-nullish test
     return (k = 'at') === blocked ? (void 0) : [1, 2][k](-1);
   }
   assert.same(readKeyAssign('skip', 'hit'), 2);
@@ -280,13 +275,11 @@ QUnit.test('chain: shadowed undefined in guard-shaped conditional keeps native r
   // eslint-disable-next-line no-shadow-restricted-names -- test stored optional .self read over shadowed undefined
   function readStoredSelf(flag, undefined) {
     let r;
-    // eslint-disable-next-line prefer-const, @stylistic/no-extra-parens -- assignment expression and paren undefined under test
     r = (flag ? (undefined) : globalThis)?.self;
     return r?.Math.PI;
   }
   function readNestedVoidSelf(flag, other, env) {
     let r;
-    // eslint-disable-next-line prefer-const, @stylistic/no-extra-parens, no-void -- assignment expression and wrapped void 0 under test
     r = (flag ? (void 0) : other ? env : globalThis)?.self;
     return r?.Math.PI;
   }
@@ -356,7 +349,7 @@ QUnit.test('chain: shadowed undefined in guard-shaped conditional keeps native r
   });
   function readNullTestedStringKey() {
     let k;
-    // eslint-disable-next-line @stylistic/no-extra-parens, no-constant-condition, no-constant-binary-expression, no-eq-null -- exact guard shape under test
+    // eslint-disable-next-line no-constant-condition, no-constant-binary-expression, no-eq-null -- exact guard shape under test
     return (k = 'at') == null ? (undefined) : [1, 2][k](-1);
   }
   function readNullTestedConstStringKey() {
@@ -371,11 +364,11 @@ QUnit.test('chain: shadowed undefined in guard-shaped conditional keeps native r
     let k2;
     let k3;
     return [
-      // eslint-disable-next-line @stylistic/no-extra-parens, no-eq-null -- exact guard shape under test
+      // eslint-disable-next-line no-eq-null -- exact guard shape under test
       (k1 = alias) == null ? (undefined) : [1, 2][k1](-1),
-      // eslint-disable-next-line @stylistic/no-extra-parens, no-eq-null -- exact guard shape under test
+      // eslint-disable-next-line no-eq-null -- exact guard shape under test
       (k2 = concat) == null ? (undefined) : [1, 2][k2](-1),
-      // eslint-disable-next-line @stylistic/no-extra-parens, no-eq-null -- exact guard shape under test
+      // eslint-disable-next-line no-eq-null -- exact guard shape under test
       (k3 = reassigned) == null ? (undefined) : [1, 2][k3](2),
     ];
   }
@@ -477,7 +470,6 @@ QUnit.test('chain: inherited call, bind and prototype constructor keep their beh
   const receiver = { base: 5 };
   assert.same(read.call(receiver, Array.of(7)), 12);
   assert.same(read.bind(receiver)(Array.of(7)), 12);
-  // eslint-disable-next-line prefer-destructuring -- direct static alias capture is the form under test
   const from = Array.from;
   assert.deepEqual(from.call(Array, { 0: 3, length: 1 }), [3]);
   assert.deepEqual(from.bind(Array)({ 0: 3, length: 1 }), [3]);

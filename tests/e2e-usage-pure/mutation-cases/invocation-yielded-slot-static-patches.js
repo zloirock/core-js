@@ -1,4 +1,5 @@
 import { restoreProperty } from '../../helpers/restore-property.cjs';
+import { testUnlessDetectLowered } from '../helpers/test-unless-detect-lowered.js';
 
 // A static patched THROUGH a slot of the container an invocation yields - an inline callee filling
 // the slot from a parameter, a `new`, a destructured slot of a `new` or of an `await` - is the static
@@ -6,9 +7,6 @@ import { restoreProperty } from '../../helpers/restore-property.cjs';
 // deoptimizes its name for the whole unit
 /* eslint-disable es/no-async-functions -- safe */
 function patched() { return 'PATCHED'; }
-// a standalone POST pass detects on lowered text, where a destructure and an `await` are helper calls
-// the census cannot see through
-const testBeforeLowering = typeof E2E_DETECT_LOWERED === 'undefined' ? QUnit.test : QUnit.skip;
 
 QUnit.test('mutation call channel: a slot an inline callee fills from a parameter', assert => {
   const descriptor = Object.getOwnPropertyDescriptor(Array, 'from');
@@ -33,7 +31,9 @@ QUnit.test('mutation call channel: a slot of the container a constructor returns
   }
 });
 
-testBeforeLowering('mutation call channel: a destructured slot of a constructor call', assert => {
+// a standalone POST pass detects on lowered text, where a destructure and an `await` are helper calls
+// the census cannot see through
+testUnlessDetectLowered('mutation call channel: a destructured slot of a constructor call', assert => {
   const descriptor = Object.getOwnPropertyDescriptor(Object, 'entries');
   function Make() { return [Object, 0]; }
   try {
@@ -45,7 +45,7 @@ testBeforeLowering('mutation call channel: a destructured slot of a constructor 
   }
 });
 
-testBeforeLowering('mutation call channel: a destructured slot of an awaited call', assert => {
+testUnlessDetectLowered('mutation call channel: a destructured slot of an awaited call', assert => {
   const descriptor = Object.getOwnPropertyDescriptor(Object, 'values');
   function make() { return [Object, 0]; }
   return (async () => {

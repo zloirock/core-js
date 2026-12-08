@@ -19,7 +19,6 @@ QUnit.test('constructor selections: conditional pattern aliases retain raw stati
 
 QUnit.test('constructor selections: a closure before its realm initializer keeps statics', assert => {
   function read() { return realm.Promise.resolve(7); }
-  // eslint-disable-next-line no-var -- the pre-initializer closure exercises a hoisted binding
   var realm = globalThis;
   return read().then(value => assert.same(value, 7));
 });

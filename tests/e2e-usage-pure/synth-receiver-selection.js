@@ -10,7 +10,6 @@ QUnit.test('synth receiver: sequence prefixes and the live default run once', as
   const supplied = (({ from } = (log += 'default;', Array)) => from([3]))((log += 'argument;', Array));
   assert.deepEqual(supplied, [3]);
   assert.same(log, 'argument;');
-  // eslint-disable-next-line no-void -- The effectful argument must still trigger the parameter default.
   const omitted = (({ of } = (log += 'fallback;', Array)) => of(4))(void (log += 'undefined;'));
   assert.deepEqual(omitted, [4]);
   assert.same(log, 'argument;undefined;fallback;');
@@ -65,7 +64,6 @@ QUnit.test('arguments can change a nested receiver before its pattern runs', ass
 });
 
 QUnit.test('a mutable constructor argument is served outside its dead default', assert => {
-  // eslint-disable-next-line no-var -- The argument proof must follow a var initializer at the call site.
   var list = Array;
   // eslint-disable-next-line es/no-nonstandard-object-properties -- This default is dead when the known argument is supplied.
   assert.deepEqual((({ of } = Object) => of(3))(list), [3]);
@@ -91,7 +89,6 @@ QUnit.test('an observed selection is not replaced by a synthesized argument', as
   // eslint-disable-next-line es/no-nonstandard-object-properties -- The supplied selection overrides this dead default.
   const result = (function ({ from } = Object) {
     // This form retains its native read; the assertion concerns the supplied object's identity.
-    // eslint-disable-next-line no-void -- Keep the destructured binding observable to the transform.
     void from;
     // eslint-disable-next-line prefer-rest-params -- The argument identity is the regression boundary.
     return arguments[0] === Array;

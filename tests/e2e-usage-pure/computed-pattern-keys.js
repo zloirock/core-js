@@ -1,7 +1,6 @@
 // Computed parameter keys keep their outer binding when the pattern moves into a body.
 const K = 'at';
 export function read({ [K]: at }) {
-  // eslint-disable-next-line no-shadow -- the parameter key must not observe this body binding
   const K = 'length';
   return [at.call([3, 7], -1), K];
 }
@@ -44,7 +43,6 @@ QUnit.test('computed pattern keys: captured elements keep their siblings', asser
   const key = 'row';
   const rows = [{ row: [3, 7] }];
   let capturedAt;
-  // eslint-disable-next-line prefer-const -- exercise assignment capture separately from declarations
   [{ [key]: { at: capturedAt } }] = rows;
   assert.same(capturedAt.call([3, 7], -1), 7);
 });

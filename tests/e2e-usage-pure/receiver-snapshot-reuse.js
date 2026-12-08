@@ -1,33 +1,26 @@
 /* global bareKeyReceiver: writable -- the key writes this custom global slot */
 /* global receiverCorrectionRows, arrayWrapperReceiver, objectPatternReceiver, optionalPatternReceiver -- custom global slots written by the receiver tests */
 import { restoreProperty } from '../helpers/restore-property.cjs';
-
-// Babel's standalone destructuring lowering advances a computed key across null rejection.
-// The provider can preserve source order only while it still receives the binding pattern.
-const testBeforeLowering = typeof E2E_DETECT_LOWERED === 'undefined' ? QUnit.test : QUnit.skip;
+import { testUnlessDetectLowered } from './helpers/test-unless-detect-lowered.js';
 
 QUnit.test('array destructuring captures a free accessor receiver once', assert => {
   function assigned() {
     let method;
-    // eslint-disable-next-line prefer-const, unicorn/no-useless-spread -- exercise the assignment through an inline spread
     [{ y: { at: method } }] = [...[arrayWrapperReceiver]];
     return method;
   }
   function declared() {
-    // eslint-disable-next-line unicorn/no-useless-spread -- exercise the inline spread declaration route
     const [{ y: { at: method } }] = [...[arrayWrapperReceiver]];
     return method;
   }
   function withSibling() {
     let method, tail;
-    // eslint-disable-next-line prefer-const, unicorn/no-useless-spread -- exercise the assignment and sibling capture
     [{ y: { at: method } }, tail] = [...[arrayWrapperReceiver], 7];
     assert.same(tail, 7);
     return method;
   }
   function nested() {
     let method;
-    // eslint-disable-next-line prefer-const -- exercise the nested assignment route
     [[{ y: { at: method } }]] = [[arrayWrapperReceiver]];
     return method;
   }
@@ -88,13 +81,11 @@ QUnit.test('object destructuring captures a free receiver across sibling claims'
   }
   function assigned() {
     let includes, at;
-    // eslint-disable-next-line prefer-const -- exercise an assignment with an earlier claim
     ({ includes, y: { at } } = objectPatternReceiver);
     return [includes, at];
   }
   function prefixed() {
     let includes, at;
-    // eslint-disable-next-line prefer-const -- the prefix belongs before the one receiver read
     ({ includes, y: { at } } = (events.push('prefix'), objectPatternReceiver));
     return [includes, at];
   }
@@ -110,7 +101,6 @@ QUnit.test('object destructuring captures a free receiver across sibling claims'
   }
   function sequenced() {
     let includes, at;
-    // eslint-disable-next-line no-sequences -- the discarded assignment retains its place between the effects
     events.push('before'), { includes, y: { at } } = objectPatternReceiver, events.push('after');
     return [includes, at];
   }
@@ -187,13 +177,11 @@ QUnit.test('method calls retain a free receiver through their lookup', assert =>
   function liftedCall() { return (mark('prefix'), optionalPatternReceiver).flat?.()[0]; }
   function bareCall() { return optionalPatternReceiver.flat?.()[0]; }
   function memberCall() { return (mark('prefix'), optionalPatternReceiver)?.flat()[0]; }
-  // eslint-disable-next-line no-sequences -- the key effect follows the first receiver read
   function keyedContinuation() { return (mark('prefix'), optionalPatternReceiver)[mark('key'), 'flat']?.().includes(1); }
   function linkedContinuation() { return (mark('prefix'), optionalPatternReceiver)?.y.flat?.().includes(1); }
   function linkedCall() { return (mark('prefix'), optionalPatternReceiver)?.y.flat().includes(1); }
   function ordinary() { return optionalPatternReceiver.flat().includes(1); }
   function sequenceCall() { return (mark('prefix'), optionalPatternReceiver).flat().includes(1); }
-  // eslint-disable-next-line no-sequences -- exercise the same keyed receiver in an ordinary call
   function keyedCall() { return (mark('prefix'), optionalPatternReceiver)[mark('key'), 'flat']().includes(1); }
   function boundCall() {
     const held = [1];
@@ -357,7 +345,6 @@ QUnit.test('ordered nested claims reuse stable roots and retain roots a getter c
   });
   function read() {
     let at, tail;
-    // eslint-disable-next-line prefer-const -- preserve the ordered assignment and its prefix
     ({ row: { at }, tail } = (events.push('prefix'), this));
     return [at.call(rows, -1), tail];
   }
@@ -366,7 +353,6 @@ QUnit.test('ordered nested claims reuse stable roots and retain roots a getter c
   source = held;
   events.length = 0;
   let at, tail;
-  // eslint-disable-next-line prefer-const -- the method getter rebinds the assignment source
   ({ row: { at }, tail } = source);
   assert.arrayEqual([at.call(rows, -1), tail], [4, 7], 'a captured mutable root supplies its later sibling');
   assert.same(source, other, 'the method getter still replaces the source binding');
@@ -434,7 +420,6 @@ QUnit.test('a free receiver keeps its value across a visible global key write', 
   const other = ['other'];
   globalThis.receiverCorrectionRows = held;
   try {
-    // eslint-disable-next-line no-sequences -- the key changes the binding after the receiver is selected
     assert.same(receiverCorrectionRows[globalThis.receiverCorrectionRows = other, 'at'](0), 'held');
     assert.same(globalThis.receiverCorrectionRows, other);
   } finally {
@@ -612,7 +597,9 @@ QUnit.test('a computed key preserves source effects, selector writes and getter 
   assert.arrayEqual(events, ['source', 'key', 'get', 'after get']);
 });
 
-testBeforeLowering('a claimed computed key rejects null before evaluating the key', assert => {
+// Babel's standalone destructuring lowering advances a computed key across null rejection.
+// The provider can preserve source order only while it still receives the binding pattern.
+testUnlessDetectLowered('a claimed computed key rejects null before evaluating the key', assert => {
   let keys = 0;
   function nullable(value) {
     const { [(keys++, 'at')]: method } = value ? [1] : null;

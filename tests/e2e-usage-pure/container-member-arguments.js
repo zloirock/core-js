@@ -70,7 +70,6 @@ QUnit.test('container arguments: aliases and class fields keep their written met
   box.item = custom;
   const { item } = alias;
   assert.deepEqual(item.from([1]), [9]);
-  // eslint-disable-next-line unicorn/no-static-only-class -- exercise class declaration ownership
   class Box { static item = Array; }
   Box.item = custom;
   assert.deepEqual(Box.item.from([1]), [9]);
@@ -92,9 +91,7 @@ QUnit.test('container arguments: pattern capture precedes a later slot write', a
 QUnit.test('container arguments: class capture precedes a later slot write', assert => {
   const values = [];
   values.push((() => {
-    // eslint-disable-next-line unicorn/no-static-only-class -- exercise class field capture
     class Box { static item = Array; }
-    // eslint-disable-next-line prefer-destructuring -- exercise the member-capture path
     const item = Box.item;
     Box.item = {};
     return item.from([1, 2]);
@@ -125,7 +122,7 @@ QUnit.test('container arguments: a local writer keeps its replacement method', a
   assert.deepEqual(effects, ['custom']);
 });
 
-/* eslint-disable no-var, no-redeclare, no-lone-blocks, block-scoped-var -- exercise one hoisted binding across sibling blocks */
+/* eslint-disable no-redeclare, no-lone-blocks -- exercise one hoisted binding across sibling blocks */
 QUnit.test('container arguments: a var sibling write follows the earlier static read', assert => {
   let captured;
   {
@@ -155,7 +152,7 @@ QUnit.test('container arguments: assignment captures are fresh on every invocati
   })());
   assert.deepEqual(values, [[1, 2], [1, 2]]);
 });
-/* eslint-enable no-var, no-redeclare, no-lone-blocks, block-scoped-var -- end hoisted-binding cases */
+/* eslint-enable no-redeclare, no-lone-blocks -- end hoisted-binding cases */
 
 QUnit.test('container arguments: a closure reads groupBy on both sides of a bound write', assert => {
   function fill(target) { target.C = Map; }
@@ -173,7 +170,6 @@ QUnit.test('container arguments: destructuring a written slot evaluates its key 
   const order = [];
   const box = { s: Object };
   box.s = Array;
-  // eslint-disable-next-line no-sequences -- the computed key has an effect and a known value
   const { from, missing = order.push('default') } = box[order.push('key'), 's'];
   assert.deepEqual(from([3]), [3]);
   assert.same(missing, 2);

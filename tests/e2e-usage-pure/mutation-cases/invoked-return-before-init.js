@@ -1,4 +1,4 @@
-/* eslint-disable no-var, no-useless-assignment, unicorn/consistent-function-style -- These initializers intentionally follow the reads. */
+/* eslint-disable no-useless-assignment -- These initializers intentionally follow the reads. */
 QUnit.test('mutation channel: invoked-return-before-init', assert => {
   let caught = false;
   try {

@@ -8,7 +8,6 @@ QUnit.test('destructuring: computed keys retain accessor effects before static e
   assert.deepEqual(events, ['key']);
 
   let of;
-  // eslint-disable-next-line prefer-const -- exercise the assignment host
   ({ [(key.value, 'of')]: of } = Array);
   assert.deepEqual(of(5), [5]);
   assert.deepEqual(events, ['key', 'key']);
@@ -24,7 +23,6 @@ QUnit.test('destructuring: a computed symbol key keeps its accessor read once', 
     get value() { events.push('key'); return 0; },
   };
   let iterator;
-  // eslint-disable-next-line prefer-const -- exercise the assignment host
   ({ [(key.value, Symbol.iterator)]: iterator } = [3, 4]);
   assert.same(iterator.call([3, 4]).next().value, 3);
   assert.deepEqual(events, ['key']);
@@ -84,7 +82,6 @@ QUnit.test('destructuring: discarded sequence tails keep receiver effects and bo
   assert.deepEqual(events, ['make']);
 
   let from;
-  // eslint-disable-next-line @stylistic/no-extra-parens -- exercise a discarded sequence tail
   (events.push('prefix'), ({ from } = make()));
   assert.deepEqual(from([3]), [3]);
   assert.deepEqual(events, ['make', 'prefix', 'make']);

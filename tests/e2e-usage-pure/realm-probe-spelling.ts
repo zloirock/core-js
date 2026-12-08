@@ -30,7 +30,6 @@ QUnit.test('native realm leaves do not capture local constructor names', assert 
   for (const present of [false, true]) withWindowPresence(present, live => {
     const events = [];
     function read(Array?: unknown) {
-      // eslint-disable-next-line no-unsafe-optional-chaining -- an absent receiver must throw
       const { from } = (events.push('prefix'), globalThis.window)?.Array;
       return [from([3])[0], Array];
     }

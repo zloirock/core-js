@@ -292,7 +292,6 @@ QUnit.test('class: SE-computed-key optional inherited static runs the key effect
   let effects = 0;
   class C extends Array {
     static make() {
-      // eslint-disable-next-line @stylistic/no-extra-parens -- the parenthesized SE-prefixed key IS the case under test
       return this[(effects++, 'from')]?.([[1], [2]]).flat().at(-1);
     }
   }
@@ -407,15 +406,13 @@ QUnit.test('class: inherited static off a subclass whose base is a container hop
 // a class expression bound to a name resolves its own static field through the source parens
 // between the declarator and the class; the anonymous form answers like the named one
 QUnit.test('class: static field read through a wrapped class expression binding', assert => {
-  /* eslint-disable unicorn/no-static-only-class, @stylistic/no-extra-parens -- the wrapped static-only class expression is the shape under test */
   const wrapped = (class Y { static list = [2]; });
   const anonymous = class { static list = [4]; };
-  /* eslint-enable unicorn/no-static-only-class, @stylistic/no-extra-parens -- end of the class expressions under test */
   assert.same(wrapped.list.at(0), 2);
   assert.same(anonymous.list.at(0), 4);
 });
 
-/* eslint-disable unicorn/no-static-only-class, no-lone-blocks -- the class slots and nested blocks are the source shapes under test */
+/* eslint-disable no-lone-blocks -- the class slots and nested blocks are the source shapes under test */
 QUnit.test('class keys precede static field initializers', assert => {
   let key = 'from';
   class Keyed {
@@ -516,7 +513,7 @@ QUnit.test('each fresh loop binding is read before its own class initializer', a
     assert.same(key, 'of');
   }
 });
-/* eslint-enable unicorn/no-static-only-class, no-lone-blocks -- end of the source forms above */
+/* eslint-enable no-lone-blocks -- end of the source forms above */
 
 // a static block and a later static field read a static DATA field of their own class through the
 // class name: the class-scope binding is initialized before any static element runs, and the field
@@ -562,7 +559,6 @@ QUnit.test('class context: a class expression reads its own statics through its 
 QUnit.test('class context: a key write reaches a static field read above it', assert => {
   let C;
   C = Map;
-  // eslint-disable-next-line unicorn/no-static-only-class -- the class's own key and field order is the case under test
   class Keyed {
     static grouped = C.groupBy([1, 2, 3], x => x % 2);
     static [(C = Object, 'key')] = 1;
@@ -580,7 +576,6 @@ QUnit.test('class context: a static block declaration covers only its own block'
   class Shadowed {
     static {
       const Iterator = { zip: 'const' };
-      // eslint-disable-next-line no-var -- a static block's `var` is one of the declaration kinds under test
       var Math = { sumPrecise: 'var' };
       local = [Iterator.zip, Math.sumPrecise];
     }
@@ -610,7 +605,6 @@ QUnit.test('class: member reads across definition and parameter frames', assert 
   const value = 'outer';
   let keys = 0;
   class Box {
-    // eslint-disable-next-line no-shadow -- definition-time and parameter bindings must stay distinct
     [(keys++, value.at(0))](value = [1, 2]) {
       const first = value.at(-1);
       value = 'ab';
@@ -651,7 +645,7 @@ QUnit.test('class: named inherited statics preserve the subclass receiver', asse
   assert.true(copied instanceof Bag);
   assert.true(Bag.fromBase([4]) instanceof Bag);
   assert.true(new Bag().read() instanceof Bag);
-  const of = Bag.of; // eslint-disable-line prefer-destructuring -- Keep the member-value read under test.
+  const of = Bag.of;
   assert.true(of.call(Bag, 6) instanceof Bag);
 });
 
@@ -665,7 +659,6 @@ QUnit.test('class: inherited Map.groupBy constructs a base Map', assert => {
 });
 
 QUnit.test('class: aliases keep local methods and written static slots', assert => {
-  // eslint-disable-next-line unicorn/no-static-only-class -- This must be a shadowing class binding.
   class Iterator { static from() { return 'user'; } }
   const I = Iterator;
   assert.same(I.from([]), 'user');
@@ -678,7 +671,6 @@ QUnit.test('class: aliases keep local methods and written static slots', assert 
 QUnit.test('class: named inherited optional key effects run once', assert => {
   const effects = [];
   class Bag extends Array {}
-  // eslint-disable-next-line no-sequences -- Observe the optional key and argument evaluation order.
   const result = Bag?.[effects.push('key'), 'from']?.((effects.push('argument'), [7]));
   assert.true(result instanceof Bag);
   assert.deepEqual(effects, ['key', 'argument']);
@@ -692,7 +684,7 @@ QUnit.test('class: a captured static precedes the constructor replacing it', ass
     }
     static read() { return Bag.of(5); }
   }
-  const of = Bag.of; // eslint-disable-line prefer-destructuring -- Capture the inherited member before construction.
+  const of = Bag.of;
   const value = of.call(Bag, 6);
   assert.true(value instanceof Bag);
   assert.same(value[0], 6);
@@ -722,7 +714,7 @@ QUnit.test('class: a function from a static getter uses its call receiver', asse
       return function () { return this === other && 83; };
     },
   };
-  const read = Lists.read; // eslint-disable-line prefer-destructuring -- Capture the getter's function before calling it.
+  const read = Lists.read;
   assert.true(Lists.read() instanceof Lists);
   assert.same(read.call(other), 83);
   assert.same(reads, 1);

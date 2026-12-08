@@ -8,7 +8,6 @@ QUnit.test('non-null chain: assertions preserve short-circuit boundaries', asser
   assert.same(root?.fn!()[key()], undefined, 'the open chain skips the call and its tail');
   assert.same(effects, 0, 'the computed tail is skipped');
   assert.throws(() => (root?.fn)!()[key()], TypeError, 'a required call outside the chain still throws');
-  // eslint-disable-next-line no-unsafe-optional-chaining -- grouping around non-null assertion must throw
   assert.throws(() => (root?.fn!)()[key()], TypeError, 'grouping the assertion also ends the chain before the call');
   assert.same(effects, 0, 'the failed call precedes the computed tail');
   assert.same((root?.fn)!?.()[key()], undefined, 'an optional call after the seal can short-circuit again');
@@ -34,7 +33,6 @@ QUnit.test('non-null chain: calls preserve the receiver and evaluation order', a
   assert.deepEqual((root?.fn)!()[key()], [1, 2]);
   assert.deepEqual(effects, ['get', 'this', 'key']);
   effects.length = 0;
-  // eslint-disable-next-line no-unsafe-optional-chaining -- grouped non-null assertion chain is under test
   assert.deepEqual((root?.fn!)()[key()], [1, 2]);
   assert.deepEqual(effects, ['get', 'this', 'key']);
   effects.length = 0;
@@ -136,7 +134,6 @@ QUnit.test('non-null chain: a static past the environment probe keeps the assert
   assert.same(outcome(() => realm.window?.Map!.groupBy(list, parity)!.size), windowPresent ? 2 : undefined, 'a call on the static and a member read off its result');
   assert.same(outcome(() => globalThis.window?.Object.fromEntries([['a', 1]])!.a), windowPresent ? 1 : undefined, 'the same off the direct root');
   assert.same(outcome(() => realm.window?.Promise.noSuchStatic!.toString()), windowPresent ? 'TypeError' : undefined, 'a member read off a missing static');
-  // eslint-disable-next-line no-unsafe-optional-chaining -- parenthesized chain must throw TypeError
   assert.same(outcome(() => (realm.window?.WeakMap.noSuchStatic).toString()), 'TypeError', 'a paren still seals');
 });
 

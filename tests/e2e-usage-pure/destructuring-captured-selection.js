@@ -6,7 +6,6 @@ QUnit.test('destructuring: captured selections keep their receiver and static', 
   }
   function assigned(shim) {
     let from, host;
-    // eslint-disable-next-line prefer-const -- exercising an assignment capture
     host = { from } = shim ?? Array;
     return [host, from];
   }
@@ -118,7 +117,6 @@ QUnit.test('destructuring: a kept realm selection guards the static it nests', a
   }
   function stored(cnd, shim) {
     let held, from;
-    // eslint-disable-next-line prefer-const -- the assignment host is the case under test
     ({ Array: { from } } = held = pick(cnd) ? globalThis : shim);
     return [held, from];
   }
@@ -129,19 +127,16 @@ QUnit.test('destructuring: a kept realm selection guards the static it nests', a
   }
   function prefixed(cnd, shim) {
     let held, from;
-    // eslint-disable-next-line prefer-const -- the assignment host is the case under test
     ({ Array: { from } } = (prefixes++, held = pick(cnd) ? globalThis : shim));
     return [held, from];
   }
   function fallback(cnd, shim) {
     let held, from;
-    // eslint-disable-next-line prefer-const -- the assignment host is the case under test
     ({ Array: { from } } = held = (pick(cnd) ? null : shim) || globalThis);
     return [held, from];
   }
   function nullish(cnd, shim) {
     let held, from;
-    // eslint-disable-next-line prefer-const -- the assignment host is the case under test
     ({ Array: { from } } = held = (pick(cnd) ? undefined : shim) ?? globalThis);
     return [held, from];
   }

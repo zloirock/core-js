@@ -133,7 +133,6 @@ QUnit.test('destructuring: an assignment evaluates its RHS before writing the fi
   assert.deepEqual(events, [['rhs', 'old'], ['key', 'function']]);
   assert.deepEqual([of(7), from([8])], [[7], [8]]);
   let quietFrom, quietOf;
-  // eslint-disable-next-line prefer-const -- the quiet assignment is the control
   ({ of: quietOf, from: quietFrom } = Array);
   assert.deepEqual([quietOf(9), quietFrom([10])], [[9], [10]]);
 });
@@ -179,7 +178,6 @@ QUnit.test('destructuring: captured array statics keep a native read after their
     assert.deepEqual(events, ['rhs', 'key', 'sibling']);
     events.length = 0;
     let pairedOf, pairedFrom, pairedSibling, tail;
-    // eslint-disable-next-line prefer-const -- the paired assignment owns the captured positions
     [{ of: pairedOf, [(events.push('key'), 'from')]: pairedFrom, fc551Sibling: pairedSibling }, tail] =
       [(events.push('rhs'), Array), 31];
     assert.deepEqual([pairedOf(9), pairedFrom([10]), pairedSibling, tail], [[9], [10], 29, 31]);

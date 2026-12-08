@@ -1,4 +1,4 @@
-/* eslint-disable no-var, @stylistic/one-var-declaration-per-line -- an unbraced `var` and a declarator beside the destructure are hosts under test */
+/* eslint-disable @stylistic/one-var-declaration-per-line -- an unbraced `var` and a declarator beside the destructure are hosts under test */
 // a nested pattern whose leaf level holds a claim beside other bindings reads that level in source order:
 // a binding written ahead of the claim runs its getter first, whatever host the pattern stands in, and a
 // computed key's effect runs before the claim reads its slot - also where an object literal is the
@@ -32,7 +32,6 @@ QUnit.test('destructuring: a nested leaf declaration reads a leading sibling bef
 QUnit.test('destructuring assignment: a nested leaf reads a leading sibling before its claim', assert => {
   function read(box) {
     let other, at;
-    // eslint-disable-next-line prefer-const -- the assignment is the host under test
     ({ y: { other, at } } = box.c);
     return [other.q, at];
   }
@@ -161,7 +160,6 @@ QUnit.test('destructuring: a host claim ahead of a split nested leaf binds once'
 QUnit.test('destructuring assignment: parentheses around a nested leaf read its hop once', assert => {
   function read(box) {
     let other, at;
-    // eslint-disable-next-line prefer-const, @stylistic/no-extra-parens, sonarjs/no-redundant-parentheses -- the host under test
     (({ y: { other, at } } = box));
     return [other.q, at];
   }
@@ -270,7 +268,6 @@ QUnit.test('a computed realm hop binds its static after the key runs', assert =>
 QUnit.test('an assignment capture preserves the empty default at its original hop', assert => {
   function get(source, events) {
     let at;
-    // eslint-disable-next-line prefer-const -- exercise assignment to an existing binding
     ({ slot: { at } = [] } = { slot: source, other: events.push('init') });
     return at;
   }
@@ -285,11 +282,9 @@ QUnit.test('one split serves the static and guarded siblings in source order', a
   const events = [];
   const source = { O: Object, A: Array };
   let keys, from, weak, promise;
-  // eslint-disable-next-line prefer-const -- both grouped captures assign to existing bindings
   ({ [(events.push('O'), 'O')]: { keys }, [(events.push('A'), 'A')]: { from } } = source);
   assert.deepEqual(keys({ x: 1 }), ['x']);
   assert.deepEqual(from([7]), [7]);
-  // eslint-disable-next-line prefer-const -- the second getter observes the first assignment
   ({ set: { WeakSet: weak }, map: { Promise: promise } } = {
     get set() { events.push('set'); return globalThis; },
     get map() { events.push(typeof weak); return globalThis; },
@@ -304,7 +299,7 @@ QUnit.test('nested assignment reads a quoted static key from the selected receiv
     let calls = 0;
     const sources = { known: Array, selected: input || Array };
     let first, second;
-    // eslint-disable-next-line prefer-const, @stylistic/quote-props -- the assignment and quoted key are under test
+    // eslint-disable-next-line @stylistic/quote-props -- the assignment and quoted key are under test
     ({ known: { [(++calls, 'of')]: first }, selected: { 'from': second } } = sources);
     return [first(1), second([2]), calls];
   }

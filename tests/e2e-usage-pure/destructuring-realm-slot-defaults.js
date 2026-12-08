@@ -18,7 +18,6 @@ QUnit.test('realm slot defaults: a declaration falls back to the default', asser
 
 QUnit.test('realm slot defaults: an assignment falls back to the default', assert => {
   let from;
-  // eslint-disable-next-line prefer-const -- the assignment pattern is the tested host
   ({ UserArrays: { from } = Array } = globalThis);
   assert.deepEqual(from('ab'), ['a', 'b']);
 });
@@ -86,7 +85,6 @@ QUnit.test('realm slot defaults: an installed capitalised global keeps its membe
     const { UserInstalled: { groupBy } = Map } = globalThis;
     assert.same(groupBy(), 'own', 'declaration');
     let assigned;
-    // eslint-disable-next-line prefer-const -- the assignment pattern is the tested host
     ({ UserInstalled: { groupBy: assigned } = Map } = globalThis);
     assert.same(assigned(), 'own', 'assignment');
   });
@@ -102,7 +100,6 @@ QUnit.test('realm slot defaults: an installed lowercase global keeps its members
 QUnit.test('realm slot defaults: an installed lowercase global keeps its members in an assignment', assert => {
   withTemporaryProperty(globalThis, 'userInstalled', { groupBy: () => 'own' }, () => {
     let groupBy;
-    // eslint-disable-next-line prefer-const -- the assignment pattern is the tested host
     ({ userInstalled: { groupBy } = Map } = globalThis);
     assert.same(groupBy(), 'own');
   });
@@ -141,7 +138,6 @@ QUnit.test('realm slot defaults: an unfilled built-in slot falls back to the def
 QUnit.test('realm slot defaults: an unfilled built-in slot falls back to the default in an assignment', assert => {
   withTemporaryProperty(globalThis, 'WeakRef', undefined, () => {
     let from;
-    // eslint-disable-next-line prefer-const -- the assignment pattern is the tested host
     ({ WeakRef: { from } = Array } = globalThis);
     assert.deepEqual(from('ab'), ['a', 'b']);
   });

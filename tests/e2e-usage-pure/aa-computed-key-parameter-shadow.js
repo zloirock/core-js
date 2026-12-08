@@ -1,6 +1,5 @@
 // Snapshot the module-evaluation call; isolated differential rows check its own imports.
 const key = 'name';
-// eslint-disable-next-line no-shadow -- the parameter must hide the outer literal key
 function read(key) {
   const alias = key;
   return Map[alias]([1, 2, 3], value => value % 2);

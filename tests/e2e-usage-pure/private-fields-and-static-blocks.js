@@ -8,7 +8,6 @@ QUnit.test('optional private methods keep their receiver and brand', assert => {
       return [2];
     }
     read(value) { return value?.#at?.().includes(2); }
-    // eslint-disable-next-line no-sequences -- the computed key runs after the private call
     readFirst(values) { return values[0].#at?.()?.[events.push('key'), 'includes'](2); }
   }
   const box = new Box();

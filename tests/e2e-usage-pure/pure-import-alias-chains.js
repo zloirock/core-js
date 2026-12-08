@@ -8,7 +8,6 @@ QUnit.test('full pure imports through fallback aliases', assert => {
   assert.throws(() => withResolvers(), TypeError);
   const deferred = withResolvers.call(C);
   deferred.resolve(17);
-  // eslint-disable-next-line no-sequences -- exercise effects in both the computed key and the argument
   return C[order.push('key'), 'try']((order.push('arg'), () => {
     order.push('call');
     return 23;

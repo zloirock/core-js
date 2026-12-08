@@ -13,7 +13,6 @@ export function invokeOptionalMethod(receiver, argument) {
 }
 
 export function invokeSealedMethod(receiver, argument) {
-  // eslint-disable-next-line no-unsafe-optional-chaining -- the ordinary outer call must throw after its arguments
   return (receiver?.at)(argument());
 }
 
@@ -39,13 +38,11 @@ export function invokeSelectedStaticFallback(receiver, argument) {
   return Ctor.entries(argument());
 }
 
-// eslint-disable-next-line no-unsafe-optional-chaining, @stylistic/no-extra-parens -- retain the sealed call inside its default frame
 export function invokeSealedSymbolDefault(get, key, argument, value = (get()?.[(key(), Symbol.iterator)])(argument())) {
   return value;
 }
 
 export function invokeSymbolContinuation(get, key, argument) {
-  // eslint-disable-next-line no-sequences -- observe the computed key before the optional call
   return get()?.[key(), Symbol.iterator]?.(argument()).toString();
 }
 
@@ -219,17 +216,15 @@ QUnit.test('method call: optional calls skip arguments and sealed calls evaluate
 
 // Key effects must not move before a receiver capture, including during getter re-entry.
 export function invokeKeyedMethod(getReceiver, key, argument) {
-  // eslint-disable-next-line no-sequences -- computed key effects follow the receiver evaluation
   return getReceiver()[key(), 'at'](argument());
 }
 
 export function invokeMutableKeyedMethod(receiver, replacement, argument) {
-  // eslint-disable-next-line no-useless-assignment, no-sequences -- the key overwrites a value already captured by the member evaluation
+  // eslint-disable-next-line no-useless-assignment -- the key overwrites a value already captured by the member evaluation
   return receiver[receiver = replacement, 'at'](argument());
 }
 
 export function invokeNestedKeyedMethod(receiver, events) {
-  // eslint-disable-next-line no-sequences -- nested claims in a consumed key must remain live
   return receiver[events.push('key'), ['x'].includes('x'), 'at']([4].at(0));
 }
 
@@ -285,14 +280,12 @@ QUnit.test('method call: a re-entering getter cannot replace the outer receiver 
 });
 
 // Default expressions and field initializers need a capture local to each evaluation.
-// eslint-disable-next-line no-sequences -- the key runs after capturing the receiver
 export function invokeDefaultKeyedMethod(get, key, argument, value = get()[key(), 'at'](argument())) {
   return value;
 }
 
 export function invokeFieldKeyedMethod(get, key, argument) {
   return new class {
-    // eslint-disable-next-line no-sequences -- the field owns its own receiver capture
     value = get()[key(), 'at'](argument());
   }().value;
 }

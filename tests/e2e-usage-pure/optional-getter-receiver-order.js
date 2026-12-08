@@ -13,7 +13,6 @@ QUnit.test('optional chain: a method getter cannot replace the captured call rec
     },
   });
   let hits = 0;
-  // eslint-disable-next-line no-sequences -- count the guarded computed-key read
   const result = arr?.at?.(0)?.[hits++, 'includes']('outer');
   assert.same(result, true);
   assert.same(hits, 1);
@@ -49,7 +48,6 @@ QUnit.test('optional call: a method getter keeps the original receiver without a
     },
   });
   let hits = 0;
-  // eslint-disable-next-line no-sequences -- count the guarded computed-key read
   const result = arr.at?.(0)?.[hits++, 'includes']('outer');
   assert.same(result, true);
   assert.same(reads, 1);
@@ -86,7 +84,6 @@ QUnit.test('optional call: quoted method getters retain the original receiver', 
 QUnit.test('optional chain: null receiver or getter result skips later keys and calls', assert => {
   const nil = null;
   let hits = 0;
-  // eslint-disable-next-line no-sequences -- count the skipped computed-key read
   assert.same(nil?.at?.(0)?.[hits++, 'includes']('outer'), undefined);
   assert.same(hits, 0);
 
@@ -95,7 +92,6 @@ QUnit.test('optional chain: null receiver or getter result skips later keys and 
   Object.defineProperty(arr, 'at', {
     get() { reads++; return null; },
   });
-  // eslint-disable-next-line no-sequences -- count the skipped computed-key read
   assert.same(arr?.at?.(0)?.[hits++, 'includes']('outer'), undefined);
   assert.same(reads, 1);
   assert.same(hits, 0);
@@ -132,7 +128,6 @@ QUnit.test('optional iterator call: a getter cannot replace the captured call re
       events.push('get');
       arr = after;
       return function () {
-        // eslint-disable-next-line prefer-destructuring -- avoid invoking this iterator recursively
         const value = this[0];
         events.push(value);
         return { next() { return { value, done: false }; } };
@@ -152,7 +147,6 @@ QUnit.test('optional iterator call: readonly and null receivers keep the guards'
     get() {
       reads++;
       return function () {
-        // eslint-disable-next-line prefer-destructuring -- avoid invoking this iterator recursively
         const value = this[0];
         return { next() { return { value, done: false }; } };
       };
@@ -173,7 +167,6 @@ QUnit.test('optional iterator call: readonly and null receivers keep the guards'
   assert.same(nonIterableReads, 1);
   const nil = null;
   let hits = 0;
-  // eslint-disable-next-line no-sequences -- count the skipped computed-key read
   assert.same(nil?.[hits++, Symbol.iterator]?.().next().value, undefined);
   assert.same(hits, 0);
 });
