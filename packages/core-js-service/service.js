@@ -26,12 +26,11 @@ async function warmAndPrune(ready, warm, bundles, beforeBuckets) {
   return warmed;
 }
 
-// the caller is free to await neither promise, and an unobserved rejection takes the process down
-// on its own. the failure itself still reaches whoever does await `ready` or `warmed`
+// Mark startup rejections handled even if callers ignore the original promises.
 async function markHandled(promise) {
   try {
     await promise;
-  } catch { /* the awaiter sees it */ }
+  } catch { /* Callers still observe rejection on the original promise. */ }
 }
 
 function configureService({ warn: warnSink, ...options }) {
@@ -76,10 +75,7 @@ function assembleService(config, plan, warn) {
     bundles,
     warn,
     urlOf,
-    // the fixed address, the same for every browser - answered by `serveScript`
     scriptUrl,
-    // what the tag points at: the bundle's own address, or the fixed one, which the HTML then no
-    // longer varies by
     srcFor(headers) {
       return config.delivery === 'fixed' ? scriptUrl : urlOf(chooseBundle(headers));
     },
@@ -104,8 +100,6 @@ function assembleService(config, plan, warn) {
       warn,
     }),
 
-    // started by whoever installs the service, and idempotently: `ready` is the baseline, which
-    // requests wait for, and `warmed` is the rest of the plan, which nothing waits for
     start({ beforeBuckets } = {}) {
       if (started === null) {
         const ready = startBaseline();

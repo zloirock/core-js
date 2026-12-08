@@ -1,44 +1,34 @@
 import { availableParallelism } from 'node:os';
 
-// half of the cores this process may use, at least one: rolldown and swc are multithreaded of
-// their own. `availableParallelism` follows the CPU set a container is pinned to, `cpus()` the host
+// Leave CPU capacity for parallel work inside Rolldown and SWC.
 export function concurrencyFor(cores) {
   return Math.max(1, cores >> 1);
 }
 
 export const CONCURRENCY = concurrencyFor(availableParallelism());
 
-// the warm-up owns the queue: the order of the work and how much of it runs at once
 export default function createWarm(plan, { bundles, build, warn, concurrency = CONCURRENCY }) {
-  // the identifier is the hash of the input, so building the same input twice is harmless - which is
-  // what makes locks unnecessary
+  // Concurrent builds of identical inputs can safely publish the same bundle ID.
   async function ensureBuilt({ bundleId, modules, targets }) {
     if (await bundles.has(bundleId)) return false;
 
-    // the module list comes from the plan, not from the build: `builder()` returns only
-    // `{ script }`, and ours is the one that went into the identifier
     await bundles.put(bundleId, { modules, script: await build({ modules, targets }) });
 
     return true;
   }
 
   return {
-    // the baseline is first and requests wait for it; everything else warms under traffic, because a
-    // miss goes to the baseline. a failure here is a startup failure - there is nothing to fall
-    // back to
     async baseline() {
       return ensureBuilt(plan.baseline);
     },
 
-    // most of the traffic sits in a handful of buckets
     async buckets() {
       const queue = plan.buckets
         .filter(bucket => bucket.bundleId !== plan.baseline.bundleId)
         .sort((a, b) => b.share - a.share);
       const built = [];
       const failed = [];
-      // a cursor rather than `shift`, which reindexes what it leaves behind. nothing awaits between
-      // the read and the increment, so the workers cannot hand each other the same bucket
+      // Advance the shared cursor before awaiting a build so each worker claims a unique bucket.
       let next = 0;
 
       async function worker() {
@@ -48,8 +38,6 @@ export default function createWarm(plan, { bundles, build, warn, concurrency = C
           try {
             if (await ensureBuilt(bucket)) built.push(bucket.bundleId);
           } catch (error) {
-            // one bucket failing does not stop the warm-up, and is reported per bundle so that
-            // a systematic failure is not hidden behind the first one
             failed.push(bucket.bundleId);
             warn(`warm:failed:${ bucket.bundleId }`, `the bundle for ${
               JSON.stringify(bucket.targets) } could not be built (${ error.message })`);

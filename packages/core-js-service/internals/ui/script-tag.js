@@ -1,10 +1,9 @@
 import { html, parse } from 'parse5';
 
-// Classic script MIME types, including their historical spellings.
+// Classic script MIME types include legacy aliases.
 const JAVASCRIPT_TYPE = /^(?:(?:application|text)\/(?:x-)?(?:ecma|java)script|text\/(?:javascript1\.[0-5]|jscript|livescript))$/i;
 
-// Recognize common document openings without building a tree for the rest of the response.
-// Leave optional tags, comments and unfamiliar attribute syntax to the HTML parser.
+// Match common head openings and leave ambiguous markup to the parser.
 const OPEN_HEAD = /^[\t\n\r ]*(?:<!doctype html>[\t\n\r ]*)?(?:<html(?:[\t\n\r ]+[\w\-:]+=(?:"[^"<]*"|'[^'<]*'|[\w-]+))*[\t\n\r ]*>[\t\n\r ]*)?<head[\t\n\r ]*>/i;
 const SCRIPT_START = /<script(?=[\t\n\f\r />])/gi;
 const SCRIPT_TOKEN = /[\t\n\f\r ]*(?:(?<end>\/?>)|(?<name>[^\t\n\f\r "'/<=>]+)(?:[\t\n\f\r ]*=[\t\n\f\r ]*(?<value>"[^"<]*"|'[^'<]*'|[^\t\n\f\r "'<>]+))?)/y;
@@ -47,8 +46,7 @@ function simpleInsertionPoint(prefix, src) {
   return { at };
 }
 
-// Locations refer to the original prefix, including comments and raw script text.
-// Only inspect actual HTML elements; a template's inert content is a separate fragment.
+// Source offsets preserve the original markup. Template contents are separate fragments.
 function insertionPoint(prefix, src) {
   const simple = simpleInsertionPoint(prefix, src);
   if (simple !== undefined) return simple;
@@ -137,13 +135,10 @@ export function scriptPolicy(csp) {
   return { nonce, blocked: isBlocked || commonNonces?.size === 0 };
 }
 
-// the beginning of the markup, the address of the bundle and the policy of the response, to the
-// same beginning with the tag in it
 export default function createScriptTag({ warn }) {
   function insert(prefix, { src, csp }) {
     const allows = scriptPolicy(csp);
 
-    // nothing runs on this page, so nothing can arrive too late for it
     if (allows === null) return prefix;
 
     const { nonce, blocked } = allows;
@@ -153,8 +148,8 @@ export default function createScriptTag({ warn }) {
     const { at, installed } = point;
     if (installed) {
       const { startOffset, startTag, endTag } = installed;
-      // Keep nonce, integrity and other attributes when moving an existing external script.
-      // Its closing tag may be outside the prefix. Preserve the raw-text context in that case.
+      // Move the original tag with its attributes. If the prefix ends inside the script,
+      // keep the remaining bytes in a raw-text element.
       const tag = endTag ? prefix.slice(startOffset, endTag.endOffset)
         : `${ prefix.slice(startOffset, startTag.endOffset) }</script>`;
       const rest = endTag ? prefix.slice(endTag.endOffset)

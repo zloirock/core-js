@@ -1,5 +1,3 @@
-// an identifier to the bytes stored under it, so that `serve` does not reach into the store past
-// the application layer
 export default function createGetBundle(plannedIds, getRepresentations) {
   return async function getBundle(bundleId) {
     const isPlanned = plannedIds.has(bundleId);

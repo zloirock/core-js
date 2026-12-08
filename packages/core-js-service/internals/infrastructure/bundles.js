@@ -4,9 +4,6 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { brotliCompress, gzip } from 'node:zlib';
 
-// what a representation is: the suffix it is written under, and what turns the source into it.
-// `identity` IS the source, and having no compressor is what says so - one table, so that an
-// encoding is added in one place and cannot arrive half-declared
 const REPRESENTATIONS = {
   identity: { extension: '.js' },
   gzip: { extension: '.js.gz', compress: promisify(gzip) },
@@ -15,17 +12,12 @@ const REPRESENTATIONS = {
 
 const GENERATION_LIKE = /^[\da-f]{16}$/;
 
-// hash the bytes once, when the representation enters memory
 function representation(bytes) {
   return { bytes, digest: createHash('sha256').update(bytes).digest('base64url') };
 }
 
-// the bundle store, one directory per generation of the plan. the module list is kept beside the
-// bytes: it cannot be recovered from the identifier, and it is what tells a developer what went into
-// the bundle of a given browser
 export default function createBundles({ directory = null, generation, compression, retain = null, plannedIds = new Set(), warn }) {
   const memory = new Map();
-  // in the order the store writes and reads them, which is the order they were declared in
   const encodings = Object.freeze(Object.keys(compression));
   let root = directory;
 
@@ -39,7 +31,7 @@ export default function createBundles({ directory = null, generation, compressio
       return time;
     } catch (error) {
       if (error.code !== 'ENOENT') throw error;
-      // Generations from releases before the activation marker used directory timestamps.
+      // Use the directory timestamp when the activation marker is absent.
       return (await stat(folder)).mtimeMs;
     }
   }
@@ -73,14 +65,12 @@ export default function createBundles({ directory = null, generation, compressio
     const names = [generation];
     try {
       if (retain !== 0) names.push(...(await otherGenerations()).slice(0, retain ?? undefined));
-    } catch { /* no other generations could be listed */ }
+    } catch { /* Continue with the current generation if discovery fails. */ }
 
     for (const name of names) {
-      // each generation is read on its own: the one being served is usually not on disk yet - this
-      // process is about to write it - and giving up there would leave the retained ones unread
       try {
         for (const file of await readdir(join(root, name))) {
-          // the sidecar exists for every encoding set and is committed after the bytes
+          // A sidecar is published after its representation files.
           if (!file.endsWith('.json')) continue;
 
           const bundleId = file.slice(0, -5);
@@ -90,7 +80,7 @@ export default function createBundles({ directory = null, generation, compressio
           const bundle = await readStoredBundle(bundleId, name);
           if (bundle !== null) mergeStoredBundle(bundleId, bundle);
         }
-      } catch { /* a generation nobody has written yet, or one this process cannot read */ }
+      } catch { /* A missing or unreadable generation must not stop discovery. */ }
     }
   }
 
@@ -136,11 +126,9 @@ export default function createBundles({ directory = null, generation, compressio
     }
   }
 
-  // written to a temporary name and renamed WITHIN THE SAME DIRECTORY. a rename across a device
-  // boundary is not atomic and throws, and without atomicity a reader gets a truncated file under a
-  // valid identifier, which `immutable` nails into that cache for a year
+  // Rename within the destination directory to publish each file atomically.
   async function commit(target, bytes) {
-    // two stores in the same process can build the same bundle concurrently
+    // Use unique temporary names for concurrent writers, including stores in one process.
     const temporary = `${ target }.${ randomUUID() }.tmp`;
 
     try {
@@ -149,13 +137,11 @@ export default function createBundles({ directory = null, generation, compressio
     } catch (error) {
       try {
         await rm(temporary, { force: true });
-      } catch { /* the failure being reported is the write, not the cleanup after it */ }
+      } catch { /* Preserve the original write error if cleanup also fails. */ }
       throw error;
     }
   }
 
-  // no disk is a working state, not a failure: no permission, no space, a read-only volume. it
-  // costs another warm-up at the next restart, and is said once
   async function writeBundle(bundleId, { modules, representations }) {
     if (root === null) return;
 
@@ -193,28 +179,22 @@ export default function createBundles({ directory = null, generation, compressio
     getRepresentations,
     generation,
 
-    // in the generation being SERVED, where `get` answers from any generation still retained: a
-    // bundle inherited from an older one would leave this generation incomplete, and pruning that
-    // older one later would cost a warm-up nobody asked for
+    // Warm-up requires a complete record in the current generation.
     async has(bundleId) {
       const bundle = await find(bundleId);
 
       return bundle?.hasAllCurrentEncodings ?? false;
     },
 
-    // bytes, never a path, and asynchronous even where the implementation is not - a path would
-    // pin the store to a local disk forever
     async get(bundleId, encoding) {
       const stored = (await getRepresentations(bundleId))?.get(encoding);
       if (stored === undefined) return null;
-      // the public copy needs its own backing memory to keep stored bytes and digest in sync
+      // Copy the bytes to keep the stored representation and its digest in sync.
       const bytes = Buffer.alloc(stored.bytes.length);
       stored.bytes.copy(bytes);
       return bytes;
     },
 
-    // handed out frozen rather than copied: the array is the store's own memory, and the store
-    // outlives every caller that reads it
     async modules(bundleId) {
       return (await find(bundleId))?.modules ?? null;
     },
@@ -225,8 +205,6 @@ export default function createBundles({ directory = null, generation, compressio
       const source = Buffer.from(script, 'utf8');
       const representations = new Map();
 
-      // only what is stored is compressed: a representation nobody asked to keep must not sit in
-      // memory either, or a restart would serve less than this process does
       for (const encoding of encodings) {
         const { compress } = REPRESENTATIONS[encoding];
         const bytes = compress === undefined ? source : await compress(source, compression[encoding]);
@@ -251,9 +229,6 @@ export default function createBundles({ directory = null, generation, compressio
       }
     },
 
-    // the generation being served is never removed, and neither are the `retain` newest of the
-    // ones left behind: the page that named a bundle of the deploy just replaced is already in a
-    // browser, and a rollback finds its bundles where it left them
     async prune() {
       if (root === null || retain === null) return [];
 
