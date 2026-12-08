@@ -1,6 +1,6 @@
-// A parameter no call site fills binds a value no host spells, so an inner default holding an undecided
-// selection is mirrored arm by arm where it fires, the parameter's own value left native - flat, and as
-// a selection of containers on a level under the parameter's own default.
+// A default on the `W` property of a destructured parameter holding a flat undecided selection
+// (`c ? Map : Object`) mirrors `groupBy` per arm; on `W` under a `= {}` parameter default,
+// `c ? { C: Array } : { C: Iterator }` leaves `Array` native (no `array/from`) and substitutes `Iterator`.
 export function viaParameter({ W: { groupBy } = c ? Map : Object }) {
   return groupBy;
 }

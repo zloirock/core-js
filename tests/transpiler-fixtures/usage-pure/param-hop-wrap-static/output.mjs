@@ -1,11 +1,10 @@
 import _getIteratorMethod from "@core-js/pure/actual/get-iterator-method";
 import _globalThis from "@core-js/pure/actual/global-this";
 import _Symbol$iterator from "@core-js/pure/actual/symbol/iterator";
-// a STATIC leaf under a parameter pattern mirrors into the slot its hops pair with, an ARRAY level
-// anywhere on the way included (the pattern under an array level is the element's own): the IIFE
-// argument or the parameter's default, under an object hop, shifted, doubled, a hop below the level.
-// every hop branch of one host mirrors its own slot, and a symbol leaf takes the same route on both
-// legs. one static per row
+// Per provider contract, usage-pure does not synthesize static bindings through literal wrappers:
+// `{ w: [Object] }`, `{ a: Object, b: Object }` and wrapped for-of heads stay native without
+// `object/*` imports, while computed `[Symbol.iterator]` leaves (via `get-iterator-method`) and
+// `globalThis` still substitute.
 const viaIifeHopWrap = (({
   w: [{
     hasOwn: h1
@@ -99,7 +98,7 @@ function viaSymbolDefault([{
 }]) {
   return it3;
 }
-// ... and a for-x HEAD, whose element the mirror swaps in place, climbs the same levels to its host
+// A for-of head over a wrapped Object literal stays native in usage-pure as well.
 for (const {
   w: [{
     getOwnPropertyNames: g2
@@ -109,14 +108,13 @@ for (const {
 }]) g2;
 export { viaIifeHopWrap, viaDefaultHopWrap, viaShifted, viaDouble, viaHopBelow, viaTwoBranches, viaTwoSlots, viaTwoWraps, viaSymbolWrap, viaSymbolHop, viaSymbolDefault };
 
-// NEGATIVES: a branch whose slot holds a user value stays raw beside a mirrored sibling; a receiver
-// nothing pairs positionally (a member read) mirrors nothing
+// Negatives: user-value sibling and member-read receiver stay raw (`globalThis` itself substitutes).
 const viaUserSibling = (({
   a: {
     getPrototypeOf: p1
   },
   b: {
-    create: c1
+    getOwnPropertyDescriptors: c1
   }
 }) => [p1, c1])({
   a: Object,
@@ -124,7 +122,7 @@ const viaUserSibling = (({
 });
 const viaMemberReceiver = (({
   a: {
-    defineProperty: d1
+    isSealed: d1
   }
 }) => d1)(_globalThis.x);
 export { viaUserSibling, viaMemberReceiver };

@@ -11,5 +11,5 @@ type SecondArg = ConstructorParameters<typeof Sub>[1];
 declare const numbers: FirstArg;
 declare const labels: SecondArg;
 const a = numbers.at(-1);
-const b = labels.findLast(s => s.length > 0);
+const b = labels.includes('a');
 export { a, b };

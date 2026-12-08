@@ -20,11 +20,9 @@ import "core-js/modules/es.array.from";
 import "core-js/modules/es.global-this";
 import "core-js/modules/es.string.iterator";
 import "core-js/modules/web.dom-collections.iterator";
-// a STATIC leaf under a parameter pattern mirrors into the slot its hops pair with, an ARRAY level
-// anywhere on the way included (the pattern under an array level is the element's own): the IIFE
-// argument or the parameter's default, under an object hop, shifted, doubled, a hop below the level.
-// every hop branch of one host mirrors its own slot, and a symbol leaf takes the same route on both
-// legs. one static per row
+// In usage-global, static leaves destructured under parameter patterns through object and array
+// literal wrappers (IIFE arg, default, shifted, nested, multi-branch, multi-slot) inject their
+// matching `Object.*` modules. Symbol iterator leaves load iterator modules.
 const viaIifeHopWrap = (({
   w: [{
     hasOwn: h1
@@ -112,7 +110,7 @@ function viaSymbolDefault([{
 }] = [[1]]) {
   return it3;
 }
-// ... and a for-x HEAD, whose element the mirror swaps in place, climbs the same levels to its host
+// A for-of head over a wrapped Object literal injects that static's global module too.
 for (const {
   w: [{
     getOwnPropertyNames: g2
@@ -122,14 +120,13 @@ for (const {
 }]) g2;
 export { viaIifeHopWrap, viaDefaultHopWrap, viaShifted, viaDouble, viaHopBelow, viaTwoBranches, viaTwoSlots, viaTwoWraps, viaSymbolWrap, viaSymbolHop, viaSymbolDefault };
 
-// NEGATIVES: a branch whose slot holds a user value stays raw beside a mirrored sibling; a receiver
-// nothing pairs positionally (a member read) mirrors nothing
+// Negatives: a branch holding a user value and an unpaired member receiver inject no Object static.
 const viaUserSibling = (({
   a: {
     getPrototypeOf: p1
   },
   b: {
-    create: c1
+    getOwnPropertyDescriptors: c1
   }
 }) => [p1, c1])({
   a: Object,
@@ -137,7 +134,7 @@ const viaUserSibling = (({
 });
 const viaMemberReceiver = (({
   a: {
-    defineProperty: d1
+    isSealed: d1
   }
 }) => d1)(globalThis.x);
 export { viaUserSibling, viaMemberReceiver };
