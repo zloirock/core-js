@@ -30,6 +30,35 @@ const typed = [
   ['export-instantiation', 'export default (function hidden<T>(x: T) { return x; })<number>;'],
   ['export-assertion', 'export default (function hidden() {}) as Function;'],
   ['nested-type-import', 'export type Value = import("pkg", { with: { "resolution-mode": "import" } }).Box<import("next", { with: { "resolution-mode": "require" } }).Value>;'],
+  [
+    'cast-binary-left',
+    `export const a = 1 + (x as number) * 2;
+    export const b = 1 + (x satisfies number) * 2;
+    export const c = 2 < (0 as number) + 1;
+    export const d = f((x as Foo) < a, b > c);`,
+  ],
+  [
+    'new-wrapped-callee',
+    `export const a = new (ctors.get("a")!)();
+    export const b = new (tag()\`x\`)();
+    export const c = new (import("./m.js"))();
+    export const d = new (import("./m.js").default)();`,
+  ],
+  [
+    'postfix-comment-newline',
+    `export function f(x: any) { return (x // trailing\n)++; }
+    export function g(x: any) { return ((x) // trailing\n)++; }
+    export function g2(x: any) { return (x // trailing\n) /* between */ ++; }
+    export function g3(x: any) { return (x /* inline */ // trailing\n)++; }
+    export function g4(x: any) { return (x /* single */\n)++; }
+    export function h(x: any) { return (x /* a\nb */)--; }
+    export function k(x: any) { return (x // trailing\n)!; }
+    export function k2(x: any) { return ((x) // trailing\n)!; }
+    export const r = (x // trailing\n) as number;
+    export const r2 = ((x) // trailing\n) as number;
+    export const s = (x // trailing\n) satisfies number;
+    export const s2 = ((x) // trailing\n) satisfies number;`,
+  ],
 ];
 const phases = [
   ['deferred', 'import defer * as ns /* tail */ from "pkg"; export const read = () => ns.value;'],
@@ -47,6 +76,8 @@ const scripts = [
   ['nested-let-member', 'function read() { var let = [0]; (let[0] = 7); return let[0]; } result = read();', 7],
   ['bare-let-control', 'var let = 7; let; result = let;', 7],
   ['async-in-control', 'var async; for (async in { value: 1 }) ; result = async;', 'value'],
+  ['let-for-init', 'var let = [0]; for ((let)[0] = 7; false; ) {} result = let[0];', 7],
+  ['let-postfix-update', 'var let = [7]; (let[0])++; result = let[0];', 8],
 ];
 const exports = [
   ['named-function', 'export default (function hidden() { return [7].at(0); }); export const r = typeof hidden;', 'undefined'],
@@ -395,7 +426,8 @@ try {
     ['directive inside optional key', 'obj?.[\n// @ts-expect-error\nmakeKey()\n](1).at(0);', /\[\s*\/\/ @ts-expect-error[^\S\n\r]*\r?\n\s*makeKey\(/u],
     ['bare optional call before method', 'fn?. /* gap */ (/* inside */) /* after */ .at(0);', /\(\s*\/\* gap \*\/\s*\/\* inside \*\/\s*\)\s*\/\* after \*\//u],
     ['optional method before index', 'obj?.flat?.(/* inside */) /* after */ [0];', /\/\* inside \*\/\s*\)?\s*\/\* after \*\/\s*\[0\]/u],
-    ['optional iterator', 'const x = obj?./* key */[Symbol.iterator]();', /_getIterator\s*\/\* key \*\/\s*\(obj\)/u],
+    ['optional iterator', 'const x = obj?./* key */[Symbol.iterator]();', /obj\s*\/\* key \*\/\s*== null.*_getIterator\(obj\)/su],
+    ['optional computed method', "const x = arr?./* a *//* b */['flatMap'](_ => [_]);", /arr\s*\/\* a \*\/\s*\/\* b \*\/\s*== null.*_flatMapMaybeArray\(arr\)/su],
     ['asserted optional method', 'const x = (obj?./* key */at as Fn)?./* call */(/* arg */ 0);', /obj\s*\/\* key \*\/\s*== null.*\.call\(obj,\s*\/\* arg \*\/\s*0\)\s*\/\* call \*\//su, '/input.ts'],
     [
       'rebuilt optional receiver keeps its trailing comment',
@@ -415,6 +447,7 @@ try {
     ['parenthesized function with a line directive', 'export const x = (fn) // eslint-disable-line\n(a.at(0));', /\bfn[^\S\n]*\/\/ eslint-disable-line\n\s*\(/u],
     ['empty call before next member', 'obj?.slice(/* inner */) /* outer */ .flat(1);', /\.call\(obj\)\s*\/\* inner \*\/\s*\/\* outer \*\/\)\.call\(_ref,\s*1\)/u],
     ['callees with line comments', 'globalThis // a\n.Array // b\n.from // c\n(xs);', /_Array\$from\s*\/\/ a\n\s*\/\/ b\n\s*\/\/ c\n\s*\(xs\)/u],
+    ['optional call gap before parenthesized argument', 'f?. /* @__PURE__ */ ((side())); g?. /* c */ ((a), b); [1].at(0);', /f\?\. \/\* @__PURE__ \*\/\(side\(\)\).*g\?\. \/\* c \*\/\(a, b\)/su],
     ['empty inner call', 'arr.flat?.(/* empty */).at(0);', /\.call\(arr\)\s*\/\* empty \*\/\s*\)\.call\(/u],
     ['attribution before license', '/* project */\n/*! MIT */\nArray.from([]);', /\/\* project \*\/\s*\/\*! MIT \*\/\s*import/u],
     ['function annotation before license', '/*#__NO_SIDE_EFFECTS__*/\n/*! MIT */\nexport function f() { return Array.from([]); }', /import\b[\S\s]*?\/\*#__NO_SIDE_EFFECTS__\*\/\s*\/\*! MIT \*\/\s*export function/u],
@@ -669,6 +702,92 @@ try {
         }
       }
     }
+  }
+  {
+    // TS cast left-operand parens keep arithmetic precedence after type stripping.
+    const source = 'export const compute = (x: unknown) => 1 + (x as number) * 2; export const at = [7].at(0);';
+    const { code } = createPlugin({ ...options, method: 'usage-global' }).transform(source, '/arith.ts');
+    const stripped = await transform('arith.ts', code);
+    check('cast-binary-left/strip errors', stripped.errors.length, 0);
+    const fn = runInNewContext(`(${ stripped.code.replaceAll(/^import .*$/gm, '').replace('export const compute = ', '').split(';', 1)[0] })`);
+    check('cast-binary-left/runtime', fn(3), 7);
+  }
+  for (const [label, source] of [
+    ['non-null', 'export function f(xs: number[]) { return (xs.at(-1) // last\n)!; }'],
+    ['double-paren-non-null', 'export function f(xs: number[]) { return ((xs.at(-1)) // last\n)!; }'],
+    ['triple-paren-call-pure', 'const r = (((xs.at(0)) // #__PURE__\n))!; register();'],
+    ['triple-paren-member-pure', 'const r = (((xs.at) // #__PURE__\n))!; register();'],
+    ['single-paren-member-pure', 'const r = (xs.at // #__PURE__\n)!; register();'],
+    ['single-paren-call-nextline-pure', 'const r = (xs.at(0)\n// #__PURE__\n)!; register();'],
+    ['triple-paren-as-pure', 'const r = (((xs.at(0)) // #__PURE__\n)) as number; register();'],
+    ['sequence-nonnull-pure', 'const r = (((a(), xs.at(0)) // #__PURE__\n))!; register();'],
+    ['nested-sequence-nonnull-pure', 'const r = ((a(), (b(), xs.at(0)) // #__PURE__\n))!; register();'],
+    ['as', 'export function f(xs: number[]) { return (xs.at(-1) // last\n) as number; }'],
+    ['satisfies', 'export function f(xs: number[]) { return (xs.at(-1) // last\n) satisfies number; }'],
+    ['multiline-block', 'export function f(xs: number[]) { return (xs.at(-1) /* a\nb */)!; }'],
+    ['triple-paren-multiline-block', 'const r = (((xs.at(0)) /* a\nb */))!; register();'],
+    ['update-nextline-pure', 'const y = [1].at(0); (x\n// #__PURE__\n)++; register();'],
+  ]) {
+    const out = createPlugin({ ...options, method: 'usage-pure' }).transform(source, '/rewritten-postfix.ts').code;
+    check(`rewritten-postfix-comment/${ label }/parse`, (await parse('/rewritten-postfix.ts', out, { sourceType: 'module' })).errors.length, 0);
+    if (source.includes('#__PURE__')) {
+      check(`rewritten-postfix-comment/${ label }/not-on-next-stmt`, /#__PURE__\s*register\(/u.test(out), false);
+      checkTruthy(`rewritten-postfix-comment/${ label }/inside-parens`, /\(.*\/\/ #__PURE__\n\)+\s*(?:!|as number|\+\+);/su.test(out));
+    }
+    const second = createPlugin({ ...options, method: 'usage-pure' }).transform(out, '/rewritten-postfix.ts')?.code ?? out;
+    check(`rewritten-postfix-comment/${ label }/idempotent`, second, out);
+  }
+  for (const [label, source] of [
+    ['yield-comment-inside', 'function* f(x) { yield (/* lead */ (x) // #__PURE__\n); register([1].at(0)); }'],
+    ['yield-inline-block-pure', 'function* f(x) { yield (/* lead */ (x) /*#__PURE__*/); register([1].at(0)); }'],
+    ['disable-comment-inside', 'const r = ((// core-js-disable-next-line\nxs.at(0)) // #__PURE__\n)!; register([1].at(0));'],
+    ['sequence-lead-comment', 'const r = (/* lead */ (a(), xs.at(0)) // #__PURE__\n); register();'],
+    ['sequence-lead-tail-pure', 'const v = (/* lead */ A(), B() // #__PURE__\n);\nregister([1].at(0));'],
+    ['sequence-double-inline-block', 'const v = (/* lead */ (A(), B()) /*#__PURE__*/); register([1].at(0));'],
+    ['sequence-double-inner-lead', 'const v = ((/* n */ A(), B()) /*#__PURE__*/); register([1].at(0));'],
+    ['sequence-double-no-lead', 'const v = ((A(), B()) /*#__PURE__*/); register([1].at(0));'],
+    ['sequence-optional-call-inner-pure', 'use?.((A(), B() /*#__PURE__*/)); register([1].at(0));'],
+    ['sequence-triple-inline-block', 'const v = (/* n */ ((A(), B()) /*#__PURE__*/)); register([1].at(0));'],
+    ['sequence-triple-outer-pure', 'const v = (/* n */ ((A(), B())) /*#__PURE__*/); register([1].at(0));'],
+    ['sequence-triple-all-gaps', 'const v = (/* a */ (/* b */ (/* c */ A(), B() /* d */) /* e */) /*#__PURE__*/); register([1].at(0));'],
+    ['sequence-first-pure-with-tail-note', 'use((/*#__PURE__*/A(), B() // note\n)); register([1].at(0));'],
+    ['sequence-outer-pure-inner-paren', 'use((/*#__PURE__*/ (A(), B()) // note\n)); register([1].at(0));'],
+    ['member-inline-block-pure', 'export function f(xs: number[]) { const r = (xs.at /*#__PURE__*/)!; register(); return r; }'],
+  ]) {
+    const out = createPlugin({ ...options, method: 'usage-pure' }).transform(source, '/paren-tail-pure.ts').code;
+    check(`paren-tail-pure/${ label }/parse`, (await parse('/paren-tail-pure.ts', out, { sourceType: 'module' })).errors.length, 0);
+    if (label === 'sequence-first-pure-with-tail-note') {
+      checkTruthy(`paren-tail-pure/${ label }/keeps-pure-on-first-call`, /\(\s*\/\*#__PURE__\*\/\s*A\(\),\s*B\(\)/u.test(out));
+    } else if (label === 'sequence-outer-pure-inner-paren') {
+      checkTruthy(`paren-tail-pure/${ label }/keeps-inner-paren`, /\/\*#__PURE__\*\/\s*\(A\(\),\s*B\(\)\)/u.test(out));
+    } else {
+      check(`paren-tail-pure/${ label }/not-on-register`, /#__PURE__(?:\*\/)?\s*register\(/u.test(out), false);
+      switch (label) {
+        case 'sequence-lead-tail-pure':
+          check(`paren-tail-pure/${ label }/no-double-seq-paren`, out.includes('(A(), B())'), false);
+          break;
+        case 'sequence-double-inner-lead':
+          checkTruthy(`paren-tail-pure/${ label }/keeps-outer-paren`, out.includes('((/* n */ A(), B()) /*#__PURE__*/)'));
+          break;
+        case 'sequence-double-no-lead':
+          checkTruthy(`paren-tail-pure/${ label }/keeps-outer-paren`, out.includes('((A(), B()) /*#__PURE__*/)'));
+          break;
+        case 'sequence-optional-call-inner-pure':
+          checkTruthy(`paren-tail-pure/${ label }/keeps-inner-pure`, out.includes('use?.((A(), B() /*#__PURE__*/));'));
+          break;
+        case 'sequence-triple-inline-block':
+          checkTruthy(`paren-tail-pure/${ label }/keeps-triple-paren`, out.includes('((A(), B()) /*#__PURE__*/))'));
+          break;
+        case 'sequence-triple-outer-pure':
+          checkTruthy(`paren-tail-pure/${ label }/keeps-triple-paren`, out.includes('((A(), B())) /*#__PURE__*/)'));
+          break;
+        case 'sequence-triple-all-gaps':
+          checkTruthy(`paren-tail-pure/${ label }/keeps-all-gaps`, out.includes('(/* a */ (/* b */ (/* c */ A(), B() /* d */) /* e */) /*#__PURE__*/)'));
+          break;
+      }
+    }
+    const second = createPlugin({ ...options, method: 'usage-pure' }).transform(out, '/paren-tail-pure.ts')?.code ?? out;
+    check(`paren-tail-pure/${ label }/idempotent`, second, out);
   }
 } finally {
   await fs.rm(directory, { recursive: true, force: true });

@@ -53,6 +53,70 @@ try {
     check,
     checkTruthy,
   });
+  {
+    const sameTagAmdSrc = '/* core-js-disable-next-line @jsxImportSource react */\n'
+      + '/// <amd-module name="View" /> // @jsxImportSource preact\nexport const a = 1;\nexport const v = [1].at(0);\n';
+    const sameTagAmdUnplugin = createPlugin({ ...options, method: 'usage-pure' }).transform(sameTagAmdSrc, 'a.ts').code;
+    checkTruthy(
+      'unplugin/colliding triple-slash amd-module stays above injected import',
+      sameTagAmdUnplugin.slice(0, sameTagAmdUnplugin.indexOf('import ')).includes('/// <amd-module name="View" />'),
+    );
+    check('unplugin/colliding triple-slash amd-module appears once', sameTagAmdUnplugin.match(/<amd-module/gu)?.length, 1);
+    check(
+      'unplugin/colliding triple-slash amd-module keeps preact last',
+      sameTagAmdUnplugin.match(/@jsxImportSource\s+\S+/gu)?.at(-1),
+      '@jsxImportSource preact',
+    );
+    const upperAmdSrc = '/* core-js-disable-next-line @jsxImportSource react */\n'
+      + '/// <AMD-MODULE name="View" /> // @license MIT @jsxImportSource preact\nexport const v = [1].at(0);\n';
+    const upperAmdOut = createPlugin({ ...options, method: 'usage-pure' }).transform(upperAmdSrc, 'a.ts').code;
+    const upperAmdHdr = upperAmdOut.slice(0, upperAmdOut.indexOf('import '));
+    checkTruthy(
+      'unplugin/preserves uppercase <AMD-MODULE> and @license MIT in header',
+      upperAmdHdr.includes('<AMD-MODULE name="View" />') && upperAmdHdr.includes('@license MIT'),
+    );
+    check(
+      'unplugin/keeps single <AMD-MODULE> and single @license',
+      `${ upperAmdOut.match(/<AMD-MODULE/gu)?.length }:${ upperAmdOut.match(/@license MIT/gu)?.length }`,
+      '1:1',
+    );
+    const eslintPairSrc = '/* eslint-disable no-alert */\n/* eslint-enable no-alert -- @type with @jsxImportSource preact */\nalert(1);\n[1].at(0);\n';
+    const eslintPairOut = createPlugin({ ...options, method: 'usage-pure' }).transform(eslintPairSrc, 'a.js').code;
+    checkTruthy(
+      'unplugin/keeps eslint-disable before eslint-enable when first lacks JSX',
+      eslintPairOut.indexOf('eslint-disable no-alert') !== -1
+        && eslintPairOut.indexOf('eslint-disable no-alert') < eslintPairOut.indexOf('eslint-enable no-alert'),
+    );
+    const eslintTodoSrc = '// eslint-disable-next-line no-warning-comments\n'
+      + '/* eslint-disable no-console -- TODO: remove debug logging */\n'
+      + '/* eslint-disable no-alert -- @jsxImportSource preact */\nconsole.log([1].at(0));\nalert(1);\n';
+    const eslintTodoOut = createPlugin({ ...options, method: 'usage-pure' }).transform(eslintTodoSrc, 'a.js').code;
+    const eslintTodoBody = eslintTodoOut.slice(eslintTodoOut.indexOf('import '));
+    checkTruthy(
+      'unplugin/keeps eslint-disable-next-line glued to suppressed eslint-disable TODO',
+      eslintTodoBody.includes('// eslint-disable-next-line no-warning-comments\n/* eslint-disable no-console -- TODO: remove debug logging */'),
+    );
+    const eslintGapSrc = '/* eslint-disable no-console -- @jsxImportSource preact */\n'
+      + '// eslint-disable-next-line no-alert\n/* eslint-enable no-console */\nalert(1);\n[1].at(0);\n';
+    const eslintGapOut = createPlugin({ ...options, method: 'usage-pure' }).transform(eslintGapSrc, 'a.js').code;
+    checkTruthy(
+      'unplugin/keeps eslint-enable under eslint-disable-next-line instead of exposing alert',
+      eslintGapOut.includes('// eslint-disable-next-line no-alert\n/* eslint-enable no-console */'),
+    );
+    const eslintNextLineJsxSrc = '// eslint-disable-next-line no-alert\n/** @jsxImportSource preact */\nalert(1);\n[1].at(0);\n';
+    const eslintNextLineJsxOut = createPlugin({ ...options, method: 'usage-pure' }).transform(eslintNextLineJsxSrc, 'a.js').code;
+    checkTruthy(
+      'unplugin/keeps JSX comment under eslint-disable-next-line so alert stays unsuppressed',
+      eslintNextLineJsxOut.slice(eslintNextLineJsxOut.indexOf('import ')).includes('// eslint-disable-next-line no-alert\n/** @jsxImportSource preact */'),
+    );
+    const denoInlineEslintSrc = '// deno-lint-ignore no-unused-vars\n'
+      + '/* eslint-disable no-restricted-imports -- @jsxImportSource preact */ import unused from "banned";\n[1].at(0);\n';
+    const denoInlineEslintOut = createPlugin({ ...options, method: 'usage-global' }).transform(denoInlineEslintSrc, 'a.js').code;
+    checkTruthy(
+      'unplugin/hoists inline eslint-disable sharing line with import under deno-lint-ignore',
+      denoInlineEslintOut.slice(0, denoInlineEslintOut.indexOf('import "core-js/')).includes('eslint-disable no-restricted-imports'),
+    );
+  }
   for (const method of methods) {
     for (const bom of ['', '\uFEFF', '\uFEFF\uFEFF']) {
       const source = `${ bom }export const marker = xs => xs.at(0);\n${ entry(method) }export const tail = marker;`;

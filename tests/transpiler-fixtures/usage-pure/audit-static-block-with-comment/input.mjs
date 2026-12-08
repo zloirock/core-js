@@ -1,9 +1,8 @@
-// `static /*c*/ /*d*/ {` should still anchor at the open brace, not at a `{`
-// inside any of the comments
+// `static /*c*/ /*d*/ {` anchors `var _ref;` at the real open brace, not at a `{`
+// inside the preceding comments.
 class K {
   static /*foo {*/ /*bar*/ {
-    const arr = [1, 2];
-    arr.at(-1);
+    getArr().at(-1);
   }
 }
 new K();

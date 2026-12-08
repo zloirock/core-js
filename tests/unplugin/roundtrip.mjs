@@ -10,7 +10,7 @@
 import { visitFixtures } from '../babel-plugin/fixture-shards.mjs';
 import { parseSync } from 'oxc-parser';
 import { printProgram } from '../../packages/core-js-unplugin/internals/print.js';
-import { isLineBoundDisableDirective } from '../../packages/core-js-polyfill-provider/helpers/source-scan.js';
+import { isLineBoundDisableDirective, isNextLineDisableDirective } from '../../packages/core-js-polyfill-provider/helpers/source-scan.js';
 import { inferTestId, parseFixtureOrNull } from './fixture-lang.mjs';
 import { commentPlacements, commentSignature, strip } from './structural.mjs';
 import { liftSfcLangSuffix } from '../../packages/core-js-unplugin/internals/sfc-shapes.js';
@@ -29,6 +29,10 @@ function fail(directory, detail) {
 
 // structural identity: the shared comparator (`structural.mjs`)
 
+function isHorizontalWhitespace(ch) {
+  return /[^\S\n\r\u{2028}\u{2029}]/u.test(ch);
+}
+
 // a comment is "own-line" when nothing but whitespace precedes it on its line. only
 // LINE-BOUND DIRECTIVES pin that association - a plain comment may legally re-flow with
 // the formatting (a single-line body expanding to multiline moves its comment exactly
@@ -38,9 +42,61 @@ function isOwnLine(source, offset) {
   for (let i = offset - 1; i >= 0; i--) {
     const ch = source[i];
     if (ch === '\n' || ch === '\r' || ch === '\u2028' || ch === '\u2029') return true;
-    if (ch !== ' ' && ch !== '\t') return false;
+    if (!isHorizontalWhitespace(ch)) return false;
   }
   return true;
+}
+
+function isNextLineBlank(source, offset) {
+  let i = offset;
+  while (i < source.length) {
+    const ch = source[i++];
+    if (ch === '\r' && source[i] === '\n') i++;
+    if (ch === '\n' || ch === '\r' || ch === '\u2028' || ch === '\u2029') break;
+  }
+  while (i < source.length) {
+    const ch = source[i];
+    if (isHorizontalWhitespace(ch)) {
+      i++;
+      continue;
+    }
+    return ch === '\n' || ch === '\r' || ch === '\u2028' || ch === '\u2029';
+  }
+  return true;
+}
+
+function comparePrint({ source, parsed, printed, reparsed, sourceStripped, sourceComments, sourcePlacements, label = '' }) {
+  if (sourceStripped !== JSON.stringify(strip(reparsed.program))) {
+    return `${ label }reparse is structurally different`;
+  }
+  if ((parsed.program.hashbang?.value ?? null) !== (reparsed.program.hashbang?.value ?? null)) {
+    return `${ label }hashbang lost or changed`;
+  }
+  const printedComments = commentSignature(reparsed.comments);
+  if (JSON.stringify(sourceComments) !== JSON.stringify(printedComments)) {
+    return `${ label }comments diverge: ${ sourceComments.length } in, ${ printedComments.length } out`;
+  }
+  // the signature keeps text, kind and order, and a comment flushed out of its list keeps all three
+  const printedPlacements = commentPlacements(reparsed.program, printed, reparsed.comments);
+  for (let i = 0; i < sourcePlacements.length; i++) {
+    if (sourcePlacements[i] !== printedPlacements[i]) {
+      return `${ label }comment #${ i } moved: ${ sourcePlacements[i] } -> ${ printedPlacements[i] }`;
+    }
+  }
+  for (let i = 0; i < parsed.comments.length; i++) {
+    const { value } = parsed.comments[i];
+    if (!isLineBoundDisableDirective(value)) continue;
+    const wasOwnLine = isOwnLine(source, parsed.comments[i].start);
+    const isNowOwnLine = isOwnLine(printed, reparsed.comments[i].start);
+    if (wasOwnLine !== isNowOwnLine) {
+      return `${ label }directive #${ i } (${ value.trim() }) moved ${ wasOwnLine ? 'off' : 'onto' } its own line`;
+    }
+    if (isNextLineDisableDirective(value)
+      && isNextLineBlank(source, parsed.comments[i].end) !== isNextLineBlank(printed, reparsed.comments[i].end)) {
+      return `${ label }directive #${ i } (${ value.trim() }) changed whether the next line is blank`;
+    }
+  }
+  return null;
 }
 
 function checkFixture(directory, testId, rawSource) {
@@ -60,34 +116,12 @@ function checkFixture(directory, testId, rawSource) {
   }
   const reparsed = parseFixtureOrNull(testId, printed.code);
   if (!reparsed) return fail(directory, 'printed output does not reparse');
-  if (JSON.stringify(strip(parsed.program)) !== JSON.stringify(strip(reparsed.program))) {
-    return fail(directory, 'reparse is structurally different');
-  }
-  if ((parsed.program.hashbang?.value ?? null) !== (reparsed.program.hashbang?.value ?? null)) {
-    return fail(directory, 'hashbang lost or changed');
-  }
+  const sourceStripped = JSON.stringify(strip(parsed.program));
   const sourceComments = commentSignature(parsed.comments);
-  const printedComments = commentSignature(reparsed.comments);
-  if (JSON.stringify(sourceComments) !== JSON.stringify(printedComments)) {
-    return fail(directory, `comments diverge: ${ sourceComments.length } in, ${ printedComments.length } out`);
-  }
-  // the signature keeps text, kind and order, and a comment flushed out of its list keeps all three
   const sourcePlacements = commentPlacements(parsed.program, source, parsed.comments);
-  const printedPlacements = commentPlacements(reparsed.program, printed.code, reparsed.comments);
-  for (let i = 0; i < sourcePlacements.length; i++) {
-    if (sourcePlacements[i] !== printedPlacements[i]) {
-      return fail(directory, `comment #${ i } moved: ${ sourcePlacements[i] } -> ${ printedPlacements[i] }`);
-    }
-  }
+  const firstDiff = comparePrint({ source, parsed, printed: printed.code, reparsed, sourceStripped, sourceComments, sourcePlacements });
+  if (firstDiff) return fail(directory, firstDiff);
   counts.placed += sourcePlacements.length;
-  for (let i = 0; i < parsed.comments.length; i++) {
-    if (!isLineBoundDisableDirective(parsed.comments[i].value)) continue;
-    const wasOwnLine = isOwnLine(source, parsed.comments[i].start);
-    const isNowOwnLine = isOwnLine(printed.code, reparsed.comments[i].start);
-    if (wasOwnLine !== isNowOwnLine) {
-      return fail(directory, `directive #${ i } (${ parsed.comments[i].value.trim() }) moved ${ wasOwnLine ? 'off' : 'onto' } its own line`);
-    }
-  }
   // the print must reach a FIXED POINT by the second pass: a first reprint may legally
   // normalize one-shot artifacts (a pad space after a multiline block comment prints from
   // locs the first output no longer has), but a divergence that never converges - paren
@@ -96,6 +130,17 @@ function checkFixture(directory, testId, rawSource) {
   if (reprint.code !== printed.code) {
     const reparse2 = parseFixtureOrNull(testId, reprint.code);
     if (!reparse2) return fail(directory, 'second print does not reparse');
+    const secondDiff = comparePrint({
+      source,
+      parsed,
+      printed: reprint.code,
+      reparsed: reparse2,
+      sourceStripped,
+      sourceComments,
+      sourcePlacements,
+      label: 'second print ',
+    });
+    if (secondDiff) return fail(directory, secondDiff);
     const reprint2 = printProgram({ program: reparse2.program, comments: reparse2.comments, source: reprint.code, id: testId, jsx });
     if (reprint2.code !== reprint.code) return fail(directory, 'print never reaches a fixed point over its own output');
   }
@@ -125,5 +170,30 @@ const optionalCallee = controlPlacement('((f || g)<T>) /* c */ ?.(x);');
 if (optionalCallee !== controlPlacement('((f || g)<T> /* c */)?.(x);')
   || optionalCallee === controlPlacement('((f || g)<T>)?.(/* c */ x);')) {
   throw new Error('roundtrip placement lost the boundary between the optional callee and its arguments');
+}
+function controlDirectiveDiff(src, out) {
+  // eslint-disable-next-line node/no-sync -- oxc-parser only provides sync API
+  const p1 = parseSync('control.js', src, { sourceType: 'module' });
+  // eslint-disable-next-line node/no-sync -- oxc-parser only provides sync API
+  const p2 = parseSync('control.js', out, { sourceType: 'module' });
+  return comparePrint({
+    source: src,
+    parsed: p1,
+    printed: out,
+    reparsed: p2,
+    sourceStripped: JSON.stringify(strip(p1.program)),
+    sourceComments: commentSignature(p1.comments),
+    sourcePlacements: commentPlacements(p1.program, src, p1.comments),
+  });
+}
+if (!controlDirectiveDiff('// core-js-disable-next-line\n[1].at(0);\n', '// core-js-disable-next-line\n\n[1].at(0);\n')
+  || !controlDirectiveDiff('// core-js-disable-next-line\n\n[1].at(0);\n', '// core-js-disable-next-line\n[1].at(0);\n')
+  || !controlDirectiveDiff('// core-js-disable-next-line\n\u00A0\n[1].at(0);\n', '// core-js-disable-next-line\n[1].at(0);\n')
+  || controlDirectiveDiff('// core-js-disable-next-line\n\u00A0\n[1].at(0);\n', '// core-js-disable-next-line\n\n[1].at(0);\n')
+  || controlDirectiveDiff('\u00A0// core-js-disable-next-line\n[1].at(0);\n', '// core-js-disable-next-line\n[1].at(0);\n')) {
+  throw new Error('roundtrip compare missed a blank-line shift after core-js-disable-next-line');
+}
+if (!controlDirectiveDiff('1 + x * 2;\n', '1 + x + 2;\n')) {
+  throw new Error('roundtrip compare missed a structural drift');
 }
 if (counts.failed) throw new Error('Some roundtrips have failed');

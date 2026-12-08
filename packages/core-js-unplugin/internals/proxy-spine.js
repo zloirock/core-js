@@ -48,6 +48,7 @@ import {
   CHAIN_HOP_WRAPPER_TYPES,
   climbTransparentWrapperPath,
   deleteHostAboveChain,
+  isBodylessStatementSlot,
   isMemberWriteHost,
   isPristineProxyGlobal,
   peelParenAndTSParentPath,
@@ -384,9 +385,13 @@ export default function createProxySpineChannel(ctx) {
     const pending = admitted.hasConsumedProps
       ? destructureEmit.queuedJobsFor(hostPath).jobs.find(job => (job.declarator ?? job.assignment) === host) : null;
     if (admitted.hasConsumedProps && !pending) return false;
+    let bodylessAssign = false;
     if (detach && !pending && hostKind !== 'assignment-value') {
       const list = hostKind === 'declarator' ? hostPath.parentPath.node.declarations : stmtUp?.parentPath?.node?.[stmtUp.listKey];
-      if (!Array.isArray(list) || !list.includes(hostKind === 'declarator' ? host : stmtUp?.node)) return false;
+      if (!Array.isArray(list) || !list.includes(hostKind === 'declarator' ? host : stmtUp?.node)) {
+        bodylessAssign = hostKind !== 'declarator' && isBodylessStatementSlot(stmtUp?.parentPath?.node, stmtUp?.node);
+        if (!bodylessAssign) return false;
+      }
     }
     // a captured receiver (`const { groupBy } = box.C`) is read once into a ref the guard tests, and
     // the guard takes the receiver's whole place
@@ -469,6 +474,13 @@ export default function createProxySpineChannel(ctx) {
         : { type: 'ExpressionStatement', expression: assignmentExpression('=', identifier(bindingName), chain) };
       // A later capture replaces this host through its path; insertion must update that path's index.
       const anchorPath = hostKind === 'declarator' ? hostPath : stmtUp;
+      if (bodylessAssign) {
+        anchorPath.replaceWith({
+          type: 'BlockStatement',
+          body: detach === 'after' ? [anchorPath.node, placed] : [placed, anchorPath.node],
+        });
+        return true;
+      }
       if (detach === 'after') anchorPath.insertAfter([placed]);
       else anchorPath.insertBefore([placed]);
       return true;

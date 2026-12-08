@@ -1,7 +1,5 @@
-// type-only re-exports `export type { ... } from 'm'` and `export type * from 'm'` carry
-// `exportKind: 'type'` on `ExportNamedDeclaration`/`ExportAllDeclaration`. they participate
-// in TC39 module-record fetch like value re-exports, so should join the import header
-// for `var _ref;` placement. distinct methods so per-line polyfill dispatch is visible
+// Type-only re-exports are erased by TypeScript, yet stay in the leading import
+// header so injected `var _ref;` declarations are placed after them.
 import { foo } from './lib-foo.mjs';
 export type { Bar } from './types-bar.mjs';
 export type * from './types-baz.mjs';

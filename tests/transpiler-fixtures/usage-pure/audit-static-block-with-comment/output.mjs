@@ -1,11 +1,11 @@
-import _atMaybeArray from "@core-js/pure/actual/array/instance/at";
-// `static /*c*/ /*d*/ {` should still anchor at the open brace, not at a `{`
-// inside any of the comments
+import _at from "@core-js/pure/actual/instance/at";
+// `static /*c*/ /*d*/ {` anchors `var _ref;` at the real open brace, not at a `{`
+// inside the preceding comments.
 class K {
   static /*foo {*/ /*bar*/
   {
-    const arr = [1, 2];
-    _atMaybeArray(arr).call(arr, -1);
+    var _ref;
+    _at(_ref = getArr()).call(_ref, -1);
   }
 }
 new K();

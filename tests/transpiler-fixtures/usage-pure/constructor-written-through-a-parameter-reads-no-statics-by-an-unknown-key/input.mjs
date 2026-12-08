@@ -1,7 +1,6 @@
-// a constructor a call writes into the container it passes to a parameter, read back by an unknown key -
-// through the container, or through a binding the callee stored its parameter in: usage-pure stores its
-// namespace entry, statics included, since a slot written through a parameter, or one of a container a
-// call takes, escapes - so whatever static the key names is there at runtime
+// A constructor written into a container via a parameter or stored container escapes
+// and loads its namespace entry when read back by an unknown key. Distinct constructors
+// keep each scenario independently observable.
 const filled = { C: Boolean };
 function fill(box) {
   box.C = Map;
@@ -10,14 +9,14 @@ fill(filled);
 export const any = filled.C[key]([1], x => x);
 const inline = { C: Boolean };
 (function (target) {
-  target.C = Map;
+  target.C = Set;
 })(inline);
-export const once = inline.C[key]([1], x => x);
+export const once = inline.C[key]([1]);
 const listed = { C: Boolean };
-listed.C = Map;
+listed.C = Promise;
 let held;
 function keep(slot) {
   held = slot;
 }
 keep(listed);
-export const kept = held.C[key]([1], x => x);
+export const kept = held.C[key]([1]);

@@ -1,10 +1,10 @@
-import _includesMaybeArray from "@core-js/pure/actual/array/instance/includes";
-// static block without space between `static` and `{` must still allow var-scope
-// anchor for nested polyfill ref allocation
+import _includes from "@core-js/pure/actual/instance/includes";
+// Static block without space between `static` and `{` still hosts `var _ref;`
+// inside the block body.
 class C {
   static {
-    const arr = [1, 2, 3];
-    _includesMaybeArray(arr).call(arr, 2);
+    var _ref;
+    _includes(_ref = getArr()).call(_ref, 2);
   }
 }
 new C();

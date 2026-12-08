@@ -1,6 +1,5 @@
-// ASI hazard: previous statement ends without `;`, next statement's polyfill rewrite
-// starts with `(`. without a leading `;` the two lines fuse into a call, changing semantics.
-// plugin injects `;` ahead of the replacement when statement-leading position + `(`-starting
-// content both hold
+// Previous statement ends without `;` before a rewrite starting with `(`.
+// Both AST printers emit a terminating `;` so the rewritten expression does not
+// fuse into a call on the preceding initializer.
 const x = obj
-x?.at(0)
+x.findLast(Boolean)

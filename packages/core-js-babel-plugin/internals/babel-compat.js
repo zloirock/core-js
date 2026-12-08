@@ -2563,14 +2563,19 @@ export default function (t, {
   // Shared comment identity lets Babel suppress attachments also carried by surviving effects.
   function inheritConsumedMemberComments(id, member, keepsReceiver = false, keptEffects = null) {
     t.inheritLeadingComments(id, member);
-    t.inheritInnerComments(id, member);
     const target = keepsReceiver && member.object || id;
     const trailingComments = [];
-    for (const node of [keepsReceiver ? null : member.object, member.property]) {
-      if (node) t.traverseFast(node, part => {
+    function collectSubtree(node) {
+      t.traverseFast(node, part => {
         trailingComments.push(...part.leadingComments || [], ...part.innerComments || [], ...part.trailingComments || []);
       });
     }
+    if (!keepsReceiver && member.object) collectSubtree(member.object);
+    if (member.innerComments?.length) {
+      trailingComments.push(...member.innerComments);
+      member.innerComments = null;
+    }
+    if (member.property) collectSubtree(member.property);
     trailingComments.push(...member.trailingComments || []);
     // Native clones keep each comment's loc but copy the comment object. Restore its source
     // identity in surviving effects so the printer does not repeat it on the replacement.

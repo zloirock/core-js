@@ -2303,6 +2303,7 @@ let canonAnswers = null;
 let objectPropertyKeys = null;
 let parameterPropertySlots = null;
 let renderedMethodCallReceivers = null;
+let scopeDirectFunctions = null;
 export function withTraversalCaches(readOnly, visit, { pathsKeepParent = false, stableParameterProperties = readOnly } = {}) {
   const previousPaths = memberContextPaths;
   const previousOwners = varScopeOwners;
@@ -2310,10 +2311,12 @@ export function withTraversalCaches(readOnly, visit, { pathsKeepParent = false, 
   const previousKeys = objectPropertyKeys;
   const previousSlots = parameterPropertySlots;
   const previousCalls = renderedMethodCallReceivers;
+  const previousDirectFunctions = scopeDirectFunctions;
   memberContextPaths = readOnly ? new WeakMap() : null;
   varScopeOwners = readOnly ? new WeakMap() : null;
   parameterPropertySlots = stableParameterProperties ? new WeakMap() : null;
   renderedMethodCallReceivers = readOnly ? null : new WeakMap();
+  scopeDirectFunctions = new WeakMap();
   canonAnswers = readOnly ? { tables: new Map(), spineRoots: new WeakMap(), cuts: 0 } : null;
   objectPropertyKeys = readOnly ? new WeakMap() : null;
   try {
@@ -2325,6 +2328,7 @@ export function withTraversalCaches(readOnly, visit, { pathsKeepParent = false, 
     objectPropertyKeys = previousKeys;
     parameterPropertySlots = previousSlots;
     renderedMethodCallReceivers = previousCalls;
+    scopeDirectFunctions = previousDirectFunctions;
   }
 }
 
@@ -2722,11 +2726,17 @@ export function emptyMemoActivationValue(node, ownedActivations) {
 // this, arguments, super and new.target when the binding wraps this slot in an arrow.
 export function varlessMemoSlot(path) {
   let slot = null;
+  let locked = false;
   for (let child = path, p = path?.parentPath; p?.node; child = p, p = p.parentPath) {
-    if (p.node.type === 'AssignmentPattern' && p.node.right === child.node) slot ??= { owner: p.node, key: 'right' };
-    if (p.node.computed && p.node.key === child.node) slot ??= { owner: p.node, key: 'key' };
-    if (CLASS_NODE_TYPES.has(p.node.type) && p.node.superClass === child.node) slot ??= { owner: p.node, key: 'superClass' };
-    if (CLASS_FIELD_TYPES.has(p.node.type) && p.node.value === child.node) slot ??= { owner: p.node, key: 'value' };
+    if (!locked) {
+      if (p.node.type === 'AssignmentPattern' && p.node.right === child.node) slot = { owner: p.node, key: 'right' };
+      if (p.node.computed && p.node.key === child.node) slot = { owner: p.node, key: 'key' };
+      if (CLASS_NODE_TYPES.has(p.node.type) && p.node.superClass === child.node) slot = { owner: p.node, key: 'superClass' };
+      if (CLASS_FIELD_TYPES.has(p.node.type) && p.node.value === child.node) slot = { owner: p.node, key: 'value' };
+      // Keep inner slots inside anonymous ClassExpressions so wrapping the outer field or
+      // parameter default in an arrow IIFE does not erase inferred NamedEvaluation `.name`.
+      if (slot && p.node.type === 'ClassExpression' && !p.node.id) locked = true;
+    }
     if (isDeferredContextStep(p.node, child)) {
       if (FUNCTION_LIKE_NODE_TYPES.has(p.node.type)) return isFunctionParamChild(p.node, child) ? slot : null;
       return slot;
@@ -2990,6 +3000,7 @@ export function invalidateScopeVarIndex(path, rewrittenAncestors = null) {
     scopeVarsCache.delete(p.node);
     tsRuntimeBindingsCache.delete(p.node);
     scopeBlockFunctionsCache.delete(p.node);
+    scopeDirectFunctions?.delete(p.node);
     scopeReassignCache.delete(p.node);
     ownerParentIndexCache.delete(p.node);
     ownerWritePathIndexCache.delete(p);
@@ -3466,6 +3477,25 @@ export function annexBHoistOutrunsBinding(declarationPath) {
   return annexBHoistsBlockFunction(owner, node.id.name, true) && cachedScopeBlockFunctions(owner.node).has(node.id.name);
 }
 
+// Shallow per-traversal index of direct FunctionDeclaration names: avoids the deep subtree walk
+// of `cachedScopeBlockFunctions` on strict/ESM scopes, skips `declare`, unwraps labels, and resets
+// on exit from `withTraversalCaches` so re-entry with `cloneInputAst: false` never sees stale names.
+function cachedScopeDirectFunctions(scopeNode) {
+  if (!scopeNode) return NO_LEXICAL_NAMES;
+  let names = scopeDirectFunctions?.get(scopeNode);
+  if (names) return names;
+  const body = Array.isArray(scopeNode.body) ? scopeNode.body : scopeNode.body?.body;
+  names = new Set();
+  if (Array.isArray(body)) {
+    for (let stmt of body) {
+      while (stmt?.type === 'LabeledStatement') stmt = stmt.body;
+      if (stmt?.type === 'FunctionDeclaration' && stmt.declare !== true && stmt.id?.name) names.add(stmt.id.name);
+    }
+  }
+  scopeDirectFunctions?.set(scopeNode, names);
+  return names;
+}
+
 // does the function at `scopePath` (descend blocks, stop at nested functions) bind `name` via a
 // `var` declarator OR a hoisted FunctionDeclaration? the param-destructure body-extract emits a body-
 // top `let <name>` aliasing the destructured parameter; a function-scoped `var <name>` / `function
@@ -3473,11 +3503,10 @@ export function annexBHoistOutrunsBinding(declarationPath) {
 // SyntaxError - so the extract bails to the inline-default fallback when this returns true, mirroring
 // the existing `paramListReadsName` bail. shared by both plugins' body-extract path
 export function functionScopeBindsVarOrFunction(scopePath, name) {
-  // the block-function half is Annex B, which only sloppy code has - and not even all of it: a
-  // CommonJS wrapper's own parameter names are carved out of the hoist. the `var` half is asked
-  // FIRST and knows no such carve-out: a `var` re-declaration of a wrapper parameter is a real
-  // binding either way
+  // Direct top-level FunctionDeclarations bind in every strictness mode; nested block-function
+  // hoisting is Annex B (sloppy only, and exempts CommonJS wrapper parameter names).
   return cachedScopeVars(scopePath.node).has(name)
+    || cachedScopeDirectFunctions(scopePath.node).has(name)
     || (annexBHoistsBlockFunction(scopePath, name) && cachedScopeBlockFunctions(scopePath.node).has(name));
 }
 

@@ -5,10 +5,9 @@ import _flatMapMaybeArray from "@core-js/pure/actual/array/instance/flat-map";
 import _includesMaybeArray from "@core-js/pure/actual/array/instance/includes";
 import _globalThis from "@core-js/pure/actual/global-this";
 var _ref;
-// an instance claim through a nested nav in an assignment pattern, extracted as an assignment: when it
-// consumes every slot the statement goes and the dispatch is the only read left, off the realm or off a
-// user namespace. a top-level sibling keeps the host, not the slot; a rest keeps the pattern native, its
-// claim included; an array wrapper captures its element first; a computed key keeps the slot running it.
+// Nested instance claims in assignment patterns drop the host when fully consumed.
+// A sibling keeps the host, a rest stays native, an array wrapper keeps an elided
+// literal residual and reads the realm prototype directly, and a computed key stays live.
 declare const userNs: {
   Array: {
     prototype: number[];

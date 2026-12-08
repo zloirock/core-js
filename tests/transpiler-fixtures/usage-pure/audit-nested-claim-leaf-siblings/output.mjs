@@ -1,7 +1,6 @@
 import _atMaybeArray from "@core-js/pure/actual/array/instance/at";
-// A nested leaf with siblings uses one receiver capture for the method and the remaining
-// properties, at any depth. An outer sibling requires a capture of the root as well; the nested
-// read and outer sibling then retain source property order.
+// A nested leaf with siblings captures its inner receiver once. A bare stable root
+// reads an outer sibling directly without capturing the root while keeping property order.
 const box = {
   y: [1, [2]],
   keep: 3
