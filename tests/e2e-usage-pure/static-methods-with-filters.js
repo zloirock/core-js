@@ -1,3 +1,5 @@
+import { withTemporaryProperty } from '../helpers/restore-property.cjs';
+
 // Object.create/defineProperty/defineProperties - have guard (symbol/constructor)
 QUnit.test('Object.create', assert => {
   const proto = { greet() { return 'hello'; } };
@@ -73,7 +75,15 @@ QUnit.test('Object.isFrozen', assert => {
 });
 
 QUnit.test('JSON.parse: with reviver (2 args triggers polyfill)', assert => {
-  const result = JSON.parse('{"a":1,"b":2}', (key, value) => typeof value === 'number' ? value * 2 : value);
-  assert.same(result.a, 2);
-  assert.same(result.b, 4);
+  const rawParse = Object.getOwnPropertyDescriptor(JSON, 'parse').value;
+  const sources = {};
+  const result = withTemporaryProperty(JSON, 'parse', (text, reviver) => rawParse(text, reviver && function (key, value) {
+    return reviver.call(this, key, value);
+  }), () => JSON.parse('{"big":9007199254740993,"raw":"hi"}', (key, value, context) => {
+    if (key) sources[key] = context?.source;
+    return key === 'big' ? context?.source : value;
+  }));
+  assert.same(result.big, '9007199254740993');
+  assert.same(result.raw, 'hi');
+  assert.deepEqual(sources, { big: '9007199254740993', raw: '"hi"' });
 });

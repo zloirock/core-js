@@ -3,8 +3,8 @@ import { withTemporaryProperty } from '../../helpers/restore-property.cjs';
 // the host a `self` ponyfill exists for: a realm exposing `window` and no `self` of its own. Node
 // has neither and a browser has both, so no environment this suite runs in IS that host - it is
 // built around the read and taken down again. The write lives here rather than beside the reads it
-// serves: a slot write deoptimizes that name for its whole file, and `window` is exactly the name
-// the runs under test navigate
+// serves so a `window` write does not route later or callable reads onto the mutated-slot channel
+// (`window` is exactly the name the runs under test navigate)
 export function withWindowWithoutSelf(read) {
   const built = globalThis.window === undefined;
   if (built) globalThis.window = globalThis;

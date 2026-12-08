@@ -3,9 +3,10 @@ import './mutation-cases/loop-body-before-update.js';
 import './mutation-cases/repeated-global-reads.js';
 import { testUnlessDetectLowered } from './helpers/test-unless-detect-lowered.js';
 
-// SLOT mutations live in their OWN module: a slot write of name X DEOPTS X for the whole
-// file (usage-pure leaves every X read verbatim), so these tests must not share a module
-// with the static-canon tests - a raw read of an engine-missing native would break them.
+// SLOT mutations live in their OWN module: once a module writes global slot X, reads that may
+// follow or run alongside that write stay on the live slot (only a read ahead of every write
+// takes the pure import), so these tests must not share a module with the static-canon tests -
+// a raw read of an engine-missing native would break them.
 // Per-name discipline inside THIS file: a bare value read is asserted only for globals every
 // target engine provides (Map / Set / Number / Error / ...); engine-missing names (Promise /
 // Symbol / AggregateError / Async*) either pre-create the slot before a bare write (a strict

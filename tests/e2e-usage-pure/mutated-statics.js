@@ -1,5 +1,5 @@
-// Each mutation channel has its own compilation unit: a sibling write must not make
-// another test pass by deoptimizing the same key for the whole file. Keep their run order.
+// Each mutation channel has its own compilation unit so a sibling write does not share
+// mutation tracking or mask another test for the same key. Keep their run order.
 import './mutation-cases/alias-mutation-wins-over-substitution.js';
 import './mutation-cases/hoisted-constructor-patch.js';
 import './mutation-cases/destructure-leaf-alias-mutation-wins-over-substitution.js';
