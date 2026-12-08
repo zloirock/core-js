@@ -2,6 +2,10 @@ import { deepStrictEqual, ok, strictEqual, throws } from 'node:assert/strict';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { runInNewContext } from 'node:vm';
+import createService from '@core-js/service';
+import { createServiceWithPlanner } from '@core-js/service/container';
+import createBuildPlan from '@core-js/service/container/build-plan';
 import configure from '../../packages/core-js-service/internals/application/configure.js';
 
 const versions = { coreJS: '4.0.0', compat: '4.0.0' };
@@ -13,6 +17,21 @@ function resolve(options) {
     resolveVersions: version => ({ ...versions, asked: version }),
   });
   return { config, warned };
+}
+
+function withBrowserslist(query, run) {
+  const previous = process.env.BROWSERSLIST;
+  try {
+    process.env.BROWSERSLIST = query;
+    return run();
+  } finally {
+    if (previous === undefined) delete process.env.BROWSERSLIST;
+    else process.env.BROWSERSLIST = previous;
+  }
+}
+
+function planWithDifferentEnvironment(config, warn) {
+  return withBrowserslist('firefox 110', () => createBuildPlan(structuredClone(config), warn));
 }
 
 // a misspelled option means the service runs on a default nobody asked for. there is no way to
@@ -59,6 +78,12 @@ deepStrictEqual(resolve({ scope: [], targets: { chrome: '110' }, configPath: '/a
   { chrome: '110', configPath: '/app', ignoreBrowserslistConfig: false }, 'configure #3');
 deepStrictEqual(resolve({ scope: [], targets: 'last 2 versions', browserslistEnv: 'production' }).config.targets,
   { browsers: 'last 2 versions', browserslistEnv: 'production', ignoreBrowserslistConfig: false }, 'configure #4');
+deepStrictEqual(resolve({ scope: [], targets: ['chrome 110', 'firefox 100'] }).config.targets,
+  { browsers: ['chrome 110', 'firefox 100'], ignoreBrowserslistConfig: false }, 'configure-2 #13');
+
+const explicitTargets = Object.freeze({ browsers: ['chrome 110', 'firefox 100'], configPath: '/app', browserslistEnv: 'development' });
+deepStrictEqual(resolve({ scope: [], targets: explicitTargets, browserslistEnv: 'production' }).config.targets,
+  { ...explicitTargets, browserslistEnv: 'production', ignoreBrowserslistConfig: false }, 'configure-2 #5');
 
 // the route is pasted in front of `/<id>.js`, so trailing slashes are stripped down to the empty
 // string: a route of `'/'` would otherwise produce `//<id>.js`, a protocol-relative URL that sends
@@ -80,15 +105,53 @@ throws(() => resolve({ scope: [], delivery: null }), /`delivery`/, 'configure #2
 const directory = await mkdtemp(join(tmpdir(), 'core-js-service-'));
 
 try {
-  await writeFile(join(directory, '.browserslistrc'), 'chrome 100\n');
+  const project = await mkdtemp(join(directory, 'project-'));
+  await writeFile(join(project, 'browserslist-stats.json'), JSON.stringify({ chrome: { 110: 90 } }));
+  await writeFile(join(project, '.browserslistrc'), 'chrome 100\n[mobile]\nop_mini all\n');
 
-  deepStrictEqual(resolve({ scope: [], configPath: directory }).config.targets, { chrome: '100' },
+  deepStrictEqual(resolve({ scope: [], configPath: project }).config.targets, { chrome: '100' },
     'configure #5');
-  strictEqual(resolve({ scope: [], configPath: directory, ignoreBrowserslistConfig: true }).config.targets,
+  strictEqual(resolve({ scope: [], configPath: project, ignoreBrowserslistConfig: true }).config.targets,
     null, 'configure #6');
   // an explicit declaration wins over the config, and says so by carrying the lookup along
-  strictEqual(resolve({ scope: [], targets: { chrome: '110' }, configPath: directory }).config.targets.chrome,
+  strictEqual(resolve({ scope: [], targets: { chrome: '110' }, configPath: project }).config.targets.chrome,
     '110', 'configure #7');
+
+  // A planner can run later, with a different Browserslist environment.
+  for (const [options, expected] of [
+    [{}, { chrome: '100' }],
+    [{ targets: {} }, { chrome: '100' }],
+    [{ targets: '' }, null],
+    [{ targets: {}, ignoreBrowserslistConfig: true }, null],
+    [{ targets: {}, configPath: directory }, null],
+    [{ targets: { chrome: '110' } }, { chrome: '110' }],
+    [{ targets: '> 1% in my stats' }, { chrome: '110' }],
+    [{ targets: { browsers: ['> 1% in my stats'], configPath: project }, configPath: undefined }, { chrome: '110' }],
+  ]) {
+    const warnings = [];
+    const service = await createServiceWithPlanner({ scope: [], configPath: project, ...options, warn: message => warnings.push(message) },
+      planWithDifferentEnvironment);
+    deepStrictEqual(service.plan.baseline.targets, expected, 'configure-2 #6');
+    deepStrictEqual(service.plan.byEngine.keys().toArray(), Object.keys(expected ?? {}), 'configure-2 #7');
+    strictEqual(warnings.length, expected === null ? 1 : 0, 'configure-2 #8');
+  }
+
+  const mobile = { scope: ['es.array.at'], configPath: project, browserslistEnv: 'mobile' };
+  const warnings = [];
+  const configured = createService({ ...mobile, warn: message => warnings.push(message) });
+  const explicit = createService({ ...mobile, targets: 'op_mini all', warn() { /* expected empty range */ } });
+  deepStrictEqual(configured.plan, explicit.plan, 'configure-2 #14');
+  strictEqual(configured.plan.byEngine.size, 0, 'build-plan-1 #2');
+  strictEqual(warnings.length, 1, 'targets-1 #1');
+  const planned = await createServiceWithPlanner({ ...mobile, warn() { /* expected empty range */ } }, planWithDifferentEnvironment);
+  deepStrictEqual(planned.plan, explicit.plan, 'configure-2 #17');
+
+  const fromEnv = withBrowserslist('op_mini all', () => createService({ scope: mobile.scope, warn() { /* expected empty range */ } }));
+  deepStrictEqual(fromEnv.plan, explicit.plan, 'configure-2 #18');
+
+  const fullRange = await createServiceWithPlanner({ scope: [], configPath: directory }, planWithDifferentEnvironment);
+  strictEqual(fullRange.plan.baseline.targets, null, 'build-plan-1 #3');
+  ok(fullRange.plan.byEngine.has('chrome'), 'build-plan-1 #4');
 } finally {
   try {
     await rm(directory, { force: true, recursive: true });
@@ -110,6 +173,12 @@ deepStrictEqual(resolve({ scope: [], compression: { identity: true, gzip: false 
   { identity: {} }, 'configure-4 #3');
 // the settings are frozen, like the rest of what the plan is built from
 ok(Object.isFrozen(resolve({ scope: [] }).config.compression), 'configure-4 #4');
+
+const gzip = runInNewContext('({ strategy: 0, level: 9 })');
+const options = { scope: [], targets: { ie: '11' }, compression: { gzip } };
+const direct = createService(options);
+const delegated = await createServiceWithPlanner(options, (config, warn) => createBuildPlan(structuredClone(config), warn));
+strictEqual(direct.plan.generation, delegated.plan.generation, 'buckets-4 #12');
 
 // a typo in an encoding name is a store that quietly holds less than asked
 throws(() => resolve({ scope: [], compression: { gzpi: true } }), /`compression.gzpi`/, 'configure-4 #5');

@@ -20,14 +20,14 @@ function toBundleId({ modules, targets }, versions, minify) {
 // the name of the generation: a hash of everything that decides the PLAN. a bundle outlives its plan -
 // the page that named it is already in a browser - so the generation, which the store keeps or drops
 // whole, needs a name of its own
-function toGenerationId({ scope, exclude, declaration, versions, minify, compression }) {
+function toGenerationId({ scope, exclude, targetRange, versions, minify, compression }) {
   const hash = createHash('sha256');
 
   hash.update(`core-js ${ versions.coreJS }\n@core-js/compat ${ versions.compat }\n`);
   hash.update(`@core-js/builder ${ versions.builder }\nminify ${ minify }\n`);
   // Older stores named bundles by module list alone and must age out as a separate generation.
   hash.update('bundle-id-format 2\n');
-  hash.update(`targets ${ canonical(declaration) }\n`);
+  hash.update(`targets ${ canonical(targetRange) }\n`);
   for (const name of [...scope].sort()) hash.update(`${ name }\n`);
   // `exclude` decides the plan as much as the scope does, and a pattern can be a RegExp - which
   // `JSON.stringify` renders as `{}`, hashing two different patterns the same
@@ -40,58 +40,76 @@ function toGenerationId({ scope, exclude, declaration, versions, minify, compres
   return hash.digest('hex').slice(0, 16);
 }
 
-// the declaration reaches here in every shape compat accepts, and two shapes that mean the same
-// thing have to hash the same: the keys of an object are ordered here rather than by whoever wrote it
-function canonical(declaration) {
-  if (declaration === null || typeof declaration != 'object') return JSON.stringify(declaration ?? null);
-  if (Array.isArray(declaration)) return JSON.stringify(declaration);
-  return JSON.stringify(sortObjectByKey(declaration));
+// Sort records at every depth, including options nested inside a compressor.
+function canonical(value) {
+  return JSON.stringify(value ?? null, (key, entry) => {
+    if (!entry || typeof entry != 'object') return entry;
+    const prototype = Object.getPrototypeOf(entry);
+    const isPlainObject = prototype === null || Object.getPrototypeOf(prototype) === null;
+    return isPlainObject ? sortObjectByKey(entry) : entry;
+  });
 }
 
-// the plan: engine thresholds collapsed into buckets, in one pass and two projections. two passes
-// could drift, and a matcher naming a bundle the warm-up never built means a build on the request
-// path
-export default function buildBuckets({ targets, listModules, versions, minify, scope, exclude = [], compression = {} }) {
+function serializeSortedModules(modules) {
+  return JSON.stringify(modules.toSorted());
+}
+
+function groupTargets(targets, listModules) {
+  const bucketsByModules = new Map();
   const byEngine = new Map();
-  const buckets = new Map();
 
-  for (const { engine, version, share } of targets.list) {
+  for (const { engine, version, share } of targets) {
     const modules = listModules({ [engine]: version });
-    const key = JSON.stringify(modules.toSorted());
+    const modulesKey = serializeSortedModules(modules);
 
-    let bucket = buckets.get(key);
-    if (!bucket) buckets.set(key, bucket = { modules, targets: {}, share: 0 });
+    let bucket = bucketsByModules.get(modulesKey);
+    if (!bucket) {
+      bucket = { modules, targets: {}, share: 0 };
+      bucketsByModules.set(modulesKey, bucket);
+    }
     bucket.share += share;
 
-    // the whole target set of the bucket, because the builder decides the downleveling from it.
-    // where one engine lands in a bucket twice the LOWEST version wins: taking the last one would
-    // let the strongest engine decide, and hand the weakest the syntax it cannot read
-    const known = bucket.targets[engine];
-    if (known === undefined || compareVersions(version, known) < 0) bucket.targets[engine] = version;
+    // The builder must emit syntax supported by the lowest version of each engine in this bucket.
+    const floor = bucket.targets[engine];
+    if (floor === undefined || compareVersions(version, floor) < 0) bucket.targets[engine] = version;
 
     let entries = byEngine.get(engine);
-    if (!entries) byEngine.set(engine, entries = []);
+    if (!entries) {
+      entries = [];
+      byEngine.set(engine, entries);
+    }
     entries.push({ version, bucket });
   }
 
-  // Only the completed bucket knows every target that the builder will compile for.
-  const baseline = { modules: listModules(targets.range), targets: targets.range };
-  baseline.bundleId = toBundleId(baseline, versions, minify);
+  return { bucketsByModules, byEngine };
+}
 
-  const baselineKey = JSON.stringify(baseline.modules.toSorted());
-  for (const [key, bucket] of buckets) {
-    // The baseline already covers every declared engine that needs this same set.
-    bucket.bundleId = key === baselineKey ? baseline.bundleId : toBundleId(bucket, versions, minify);
-  }
+function finalizeEngineIndex(byEngine) {
   for (const [engine, entries] of byEngine) {
     entries.sort((a, b) => compareVersions(a.version, b.version));
     byEngine.set(engine, entries.map(({ version, bucket }) => ({ version, bundleId: bucket.bundleId })));
   }
+}
+
+export default function buildBuckets({ targets, listModules, versions, minify, scope, exclude = [], compression = {} }) {
+  const { bucketsByModules, byEngine } = groupTargets(targets.list, listModules);
+  // An explicit empty range has its own generation but uses the full-range baseline.
+  const baselineTargets = targets.range && Object.keys(targets.range).length ? targets.range : null;
+  const baseline = { modules: listModules(baselineTargets), targets: baselineTargets };
+  baseline.bundleId = toBundleId(baseline, versions, minify);
+
+  const baselineModulesKey = serializeSortedModules(baseline.modules);
+  for (const [modulesKey, bucket] of bucketsByModules) {
+    // The baseline already covers every declared engine that needs this same set.
+    bucket.bundleId = modulesKey === baselineModulesKey ? baseline.bundleId : toBundleId(bucket, versions, minify);
+  }
+
+  finalizeEngineIndex(byEngine);
 
   return {
-    generation: toGenerationId({ scope, exclude, declaration: targets.range, versions, minify, compression }),
+    generation: toGenerationId({ scope, exclude, targetRange: targets.range, versions, minify, compression }),
     baseline,
     byEngine,
-    buckets: buckets.values().toArray(),
+    buckets: bucketsByModules.values().toArray(),
   };
 }

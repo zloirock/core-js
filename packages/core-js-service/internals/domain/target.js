@@ -12,20 +12,20 @@ const engineNames = new Map();
 // asked of the parser rather than answered from a copy of its private tables - a copy does not throw
 // when it drifts, it stops matching mobile traffic
 export function canonicalEngine(name) {
-  const lower = String(name).toLowerCase();
+  const lowercaseName = String(name).toLowerCase();
 
-  if (!engineNames.has(lower)) {
+  if (!engineNames.has(lowercaseName)) {
     let resolved = null;
 
-    if (!CONFIGURATION_LOWERCASED.has(lower)) try {
-      const parsed = targetsParser({ [lower]: '1' });
+    if (!CONFIGURATION_LOWERCASED.has(lowercaseName)) try {
+      const parsed = targetsParser({ [lowercaseName]: '1' });
       if (parsed.size === 1) [resolved] = parsed.keys();
     } catch { /* a name the parser cannot even read is a name it does not track */ }
 
-    engineNames.set(lower, resolved);
+    engineNames.set(lowercaseName, resolved);
   }
 
-  return engineNames.get(lower);
+  return engineNames.get(lowercaseName);
 }
 
 // an engine and a version in the vocabulary of the compat data - `ios 26.4`, `chrome 140` - kept as a

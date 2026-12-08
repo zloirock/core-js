@@ -80,6 +80,14 @@ deepStrictEqual(plan.buckets.map(it => it.share).toSorted(), [1, 7, 8], 'buckets
 deepStrictEqual(plan.buckets.find(it => it.share === 7).targets, { chrome: '110', edge: '110' },
   'buckets-2 #3');
 
+// A lower version can join an existing bucket after its higher threshold.
+const reversedTargets = { ...targets, list: targets.list.toReversed() };
+const reversedPlan = buildBuckets({ targets: reversedTargets, listModules, versions, minify: true, scope: SCOPE });
+deepStrictEqual(reversedPlan.byEngine.get('chrome'), plan.byEngine.get('chrome'), 'buckets-2 #5');
+const edgeBucketId = reversedPlan.byEngine.get('edge')[0].bundleId;
+const sharedBucket = reversedPlan.buckets.find(bucket => bucket.bundleId === edgeBucketId);
+deepStrictEqual(sharedBucket.targets, { chrome: '110', edge: '110' }, 'buckets-1 #4');
+
 // an empty bucket is an ordinary bucket with an empty bundle. a branch for "serve no tag at all"
 // would run once in a while and drift out of step with the main path unnoticed - in two places
 const empty = plan.buckets.find(it => !it.modules.length);
@@ -135,6 +143,14 @@ notStrictEqual(buildBuckets({ targets: declared, listModules, versions, minify: 
 notStrictEqual(buildBuckets({ targets, listModules, versions, minify: true, scope: SCOPE, compression: { gzip: { level: 1 } } }).generation,
   buildBuckets({ targets, listModules, versions, minify: true, scope: SCOPE, compression: { gzip: { level: 9 } } }).generation,
   'buckets-4 #5e');
+
+const gzipOptions = { level: 9, strategy: 0 };
+const reorderedOptions = { strategy: 0, level: 9 };
+function generationWithCompression(compression) {
+  return buildBuckets({ targets, listModules, versions, minify: true, scope: SCOPE, compression }).generation;
+}
+strictEqual(generationWithCompression({ identity: {}, gzip: gzipOptions }),
+  generationWithCompression({ gzip: reorderedOptions, identity: {} }), 'buckets-4 #10');
 
 // `exclude` decides the module list of every bucket, so it decides the plan - two deployments that
 // differ only by it must not share a generation, or `retain` can never tell them apart and the

@@ -1,5 +1,25 @@
+import browserslist from 'browserslist';
 import targetsParser from '@core-js/compat/targets-parser';
 import { COMPRESSION_DEFAULT, DELIVERY_DEFAULT, DELIVERY_MODES, ENCODING_PREFERENCE, RETAIN_DEFAULT, ROUTE_DEFAULT } from '../../config.js';
+
+function resolveTargets({ targets, configPath, browserslistEnv, ignoreBrowserslistConfig }) {
+  const browserslistOptions = {
+    ...configPath === undefined ? null : { configPath },
+    ...browserslistEnv === undefined ? null : { browserslistEnv },
+    ignoreBrowserslistConfig,
+  };
+
+  if (typeof targets != 'object' || Array.isArray(targets)) {
+    return { browsers: targets, ...browserslistOptions };
+  }
+  if (targets !== null) return { ...targets, ...browserslistOptions };
+
+  if (ignoreBrowserslistConfig) return null;
+  const projectTargets = targetsParser(browserslistOptions);
+  if (projectTargets.size) return Object.fromEntries(projectTargets);
+  const query = browserslist.loadConfig({ path: configPath || '.', env: browserslistEnv });
+  return query === undefined ? null : { browsers: {} };
+}
 
 // which representations of every bundle are stored, and with what. an encoding is named by the
 // token it carries on the wire, so what a developer writes here is what a client asks for and what
@@ -101,30 +121,10 @@ export default function configure(options, { warn, resolveVersions }) {
     throw new TypeError('[core-js] `retain` has to be a number of generations or `null`');
   }
 
-  const browserslistLookup = {
-    ...configPath === undefined ? null : { configPath },
-    ...browserslistEnv === undefined ? null : { browserslistEnv },
-    ignoreBrowserslistConfig,
-  };
-
-  let declaration = null;
-
-  if (targets !== null && targets !== undefined) {
-    declaration = typeof targets == 'object' && !Array.isArray(targets)
-      ? { ...targets, ...browserslistLookup }
-      : { browsers: targets, ...browserslistLookup };
-  } else if (!ignoreBrowserslistConfig) {
-    // resolved here rather than left to compat: with no declaration the plan covers the whole
-    // floor of core-js, and compat left to itself would find the project browserslist config when
-    // building the BASELINE alone - a baseline narrower than the plan it belongs to
-    const fromConfig = targetsParser(browserslistLookup);
-    if (fromConfig.size) declaration = Object.fromEntries(fromConfig);
-  }
-
   return {
     scope: Object.freeze([...scope]),
     exclude: Object.freeze([...exclude]),
-    targets: declaration,
+    targets: resolveTargets({ targets, configPath, browserslistEnv, ignoreBrowserslistConfig }),
     minify,
     directory,
     retain,
