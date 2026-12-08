@@ -18,14 +18,13 @@ QUnit.test('Array#toSorted', assert => {
   array[0] = 1;
   array[2] = 3;
   array[4] = 2;
-  let expected = Array(5);
-  expected[0] = 1;
-  expected[1] = 2;
-  expected[2] = 3;
-  assert.deepEqual(toSorted(array), expected, 'holes');
+  const sorted = toSorted(array);
+  assert.deepEqual(sorted, [1, 2, 3, undefined, undefined], 'holes');
+  assert.true(Object.prototype.hasOwnProperty.call(sorted, 3), 'holes own 3');
+  assert.true(Object.prototype.hasOwnProperty.call(sorted, 4), 'holes own 4');
 
   array = 'zyxwvutsrqponMLKJIHGFEDCBA'.split('');
-  expected = 'ABCDEFGHIJKLMnopqrstuvwxyz'.split('');
+  let expected = 'ABCDEFGHIJKLMnopqrstuvwxyz'.split('');
   assert.deepEqual(toSorted(array), expected, 'alpha #1');
 
   array = 'ёяюэьыъщшчцхфутсрПОНМЛКЙИЗЖЕДГВБА'.split('');

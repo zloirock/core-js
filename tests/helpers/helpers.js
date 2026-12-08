@@ -479,11 +479,22 @@ export function checkArrayToSortedSingleElement(assert, callToSorted, callSort) 
     }
   }
 
+  const ArrayPrototype = Array.prototype;
+  const prevProtoLength = ArrayPrototype.length;
+  // Safari 5.1 does not update array `length` on `Object.defineProperty`, even for inherited data properties
+  ArrayPrototype[1] = 99;
+  try {
+    assert.deepEqual(callSort([3, 1]), [1, 3], 'sort with trailing inherited index data property');
+    assert.deepEqual(callToSorted([3, 1]), [1, 3], 'toSorted with trailing inherited index data property');
+  } finally {
+    delete ArrayPrototype[1];
+    ArrayPrototype.length = prevProtoLength;
+  }
+
   // Safari 5.1 ignores inherited indexed getters and cannot delete configurable indexed accessors on arrays in strict mode;
   // Rhino 1.8+ keeps its native `toSorted` (which writes via `[[Set]]`) and exposes static `Array.findLast` in every language mode.
   // eslint-disable-next-line es/no-nonstandard-array-properties -- Rhino 1.8+ detection
   if (DESCRIPTORS && !(RHINO && typeof Array.findLast == 'function')) {
-    const ArrayPrototype = Array.prototype;
     let indexedAccessorsWork = false;
     try {
       const probe = [];
@@ -491,16 +502,17 @@ export function checkArrayToSortedSingleElement(assert, callToSorted, callSort) 
       indexedAccessorsWork = probe[0] === 42 && delete probe[0];
     } catch { /* empty */ }
 
-    const withIndex0 = (holder, descriptor, fn) => {
+    const withIndex = (holder, key, descriptor, fn) => {
       const prevLength = ArrayPrototype.length;
       try {
-        if (descriptor) defineProperty(holder, 0, descriptor);
+        if (descriptor) defineProperty(holder, key, descriptor);
         return fn();
       } finally {
-        delete holder[0];
+        delete holder[key];
         if (holder === ArrayPrototype) ArrayPrototype.length = prevLength;
       }
     };
+    const withIndex0 = (holder, descriptor, fn) => withIndex(holder, 0, descriptor, fn);
 
     const singleCases = [
       ['[7]', () => [7], 7],
@@ -526,8 +538,9 @@ export function checkArrayToSortedSingleElement(assert, callToSorted, callSort) 
       };
 
       for (const [caseLabel, makeInput, expected] of singleCases) {
+        const input = makeInput();
         writes = 0;
-        const result = withIndex0(holder, accessor, () => callToSorted(makeInput()));
+        const result = withIndex0(holder, accessor, () => callToSorted(input));
         assert.same(writes, 0, `${ label } setter not called for ${ caseLabel }`);
         assert.true(hasOwn(result, 0), `${ label } own 0 for ${ caseLabel }`);
         assert.same(result[0], expected, `${ label } value for ${ caseLabel }`);
@@ -566,7 +579,7 @@ export function checkArrayToSortedSingleElement(assert, callToSorted, callSort) 
       assert.true(hasOwn(midCall, 0), `${ label } mid-call own 0`);
       assert.same(midCall[0], 7, `${ label } mid-call value`);
 
-      // Skip when the underlying `sort` invokes or throws on prototype setters (JS fallback and Safari 10 - 13).
+      // Skip when native `sort` invokes or throws on prototype setters (Safari 10 - 13).
       writes = 0;
       const sortIsClean = withIndex0(holder, accessor, () => {
         try {
@@ -578,11 +591,40 @@ export function checkArrayToSortedSingleElement(assert, callToSorted, callSort) 
       });
       if (sortIsClean) {
         for (const [caseLabel, makeInput] of [['[7, 3]', () => [7, 3]], ['generic length 2', () => ({ length: 2, 0: 7, 1: 3 })]]) {
+          const input = makeInput();
           writes = 0;
-          const result = withIndex0(holder, accessor, () => callToSorted(makeInput()));
+          const result = withIndex0(holder, accessor, () => callToSorted(input));
           assert.same(writes, 0, `${ label } setter not called for ${ caseLabel }`);
           assert.true(hasOwn(result, 0), `${ label } own 0 for ${ caseLabel }`);
           assert.deepEqual(result, [3, 7], `${ label } value for ${ caseLabel }`);
+        }
+        for (const [caseLabel, makeInput, expected] of [
+          ['[3, 1]', () => [3, 1], [1, 3]],
+          ['[3, 1, 2]', () => [3, 1, 2], [1, 2, 3]],
+          ['generic length 3', () => ({ length: 3, 0: 3, 1: 1, 2: 2 }), [1, 2, 3]],
+          ['length 10', () => [9, 7, 5, 3, 1, 8, 6, 4, 2, 0], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]],
+        ]) {
+          const input = makeInput();
+          writes = 0;
+          const result = withIndex(holder, 1, accessor, () => callToSorted(input));
+          assert.same(writes, 0, `${ label }[1] setter not called for ${ caseLabel }`);
+          assert.true(hasOwn(result, 1), `${ label }[1] own 1 for ${ caseLabel }`);
+          assert.deepEqual(result, expected, `${ label }[1] value for ${ caseLabel }`);
+        }
+        const genericInput = { length: 3, 0: 3, 1: 1, 2: 2 };
+        writes = 0;
+        const sortedGeneric = withIndex(holder, 1, accessor, () => callSort(genericInput));
+        assert.same(writes, 0, `${ label }[1] setter not called for sort on generic length 3`);
+        assert.same(sortedGeneric[0], 1, `${ label }[1] sort generic #0`);
+        assert.same(sortedGeneric[1], 2, `${ label }[1] sort generic #1`);
+        assert.same(sortedGeneric[2], 3, `${ label }[1] sort generic #2`);
+        for (const [descLabel, desc] of [
+          ['getter-only', { configurable: true, get() { return 42; } }],
+          ['non-writable', { configurable: true, value: 99, writable: false }],
+        ]) {
+          const result = withIndex(holder, 1, desc, () => callToSorted([3, 1, 2]));
+          assert.true(hasOwn(result, 1), `${ label }[1] ${ descLabel } own 1`);
+          assert.deepEqual(result, [1, 2, 3], `${ label }[1] ${ descLabel } value`);
         }
       }
     }

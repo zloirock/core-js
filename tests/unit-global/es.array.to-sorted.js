@@ -2,7 +2,7 @@ import { STRICT } from '../helpers/constants.js';
 import { checkArrayToSortedSingleElement } from '../helpers/helpers.js';
 
 QUnit.test('Array#toSorted', assert => {
-  const { toSorted } = Array.prototype;
+  const { sort, toSorted } = Array.prototype;
 
   assert.isFunction(toSorted);
   assert.arity(toSorted, 1);
@@ -21,14 +21,13 @@ QUnit.test('Array#toSorted', assert => {
   array[0] = 1;
   array[2] = 3;
   array[4] = 2;
-  let expected = Array(5);
-  expected[0] = 1;
-  expected[1] = 2;
-  expected[2] = 3;
-  assert.deepEqual(array.toSorted(), expected, 'holes');
+  const sorted = array.toSorted();
+  assert.deepEqual(sorted, [1, 2, 3, undefined, undefined], 'holes');
+  assert.true(Object.hasOwn(sorted, 3), 'holes own 3');
+  assert.true(Object.hasOwn(sorted, 4), 'holes own 4');
 
   array = 'zyxwvutsrqponMLKJIHGFEDCBA'.split('');
-  expected = 'ABCDEFGHIJKLMnopqrstuvwxyz'.split('');
+  let expected = 'ABCDEFGHIJKLMnopqrstuvwxyz'.split('');
   assert.deepEqual(array.toSorted(), expected, 'alpha #1');
 
   array = 'ёяюэьыъщшчцхфутсрПОНМЛКЙИЗЖЕДГВБА'.split('');
@@ -139,5 +138,5 @@ QUnit.test('Array#toSorted', assert => {
 
   assert.true(Array.prototype[Symbol.unscopables].toSorted, 'In Array#@@unscopables');
 
-  checkArrayToSortedSingleElement(assert, (target, ...args) => toSorted.apply(target, args), target => target.sort());
+  checkArrayToSortedSingleElement(assert, (target, ...args) => toSorted.apply(target, args), target => sort.call(target));
 });

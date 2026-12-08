@@ -1,6 +1,7 @@
 'use strict';
 var $ = require('../internals/export');
 var hasIndex = require('../internals/array-has-index');
+var createProperty = require('../internals/create-property');
 var isArray = require('../internals/is-array');
 var uncurryThis = require('../internals/function-uncurry-this');
 var aCallable = require('../internals/a-callable');
@@ -21,7 +22,6 @@ var WEBKIT = require('../internals/environment-webkit-version');
 var defineProperty = Object.defineProperty;
 var test = [];
 var nativeSort = uncurryThis(test.sort);
-var push = uncurryThis(test.push);
 
 // IE8-
 var FAILS_ON_UNDEFINED = fails(function () {
@@ -117,15 +117,24 @@ $({ target: 'Array', proto: true, forced: FORCED }, {
     }
 
     var items = [];
-    var itemsLength, index;
+    var itemsLength = 0;
+    var index, element;
 
     for (index = 0; index < arrayLength; index++) {
-      if (hasIndex(array, index)) push(items, array[index]);
+      if (hasIndex(array, index)) {
+        element = array[index];
+        // avoid prototype index accessors on the scratch array while keeping packed writes in the common case
+        if (hasIndex(items, itemsLength)) createProperty(items, itemsLength, element);
+        else items[itemsLength] = element;
+        itemsLength++;
+      }
     }
+
+    // Safari 5.1 does not update array `length` on `Object.defineProperty`
+    items.length = itemsLength;
 
     internalSort(items, getSortCompare(comparefn));
 
-    itemsLength = lengthOfArrayLike(items);
     index = 0;
 
     while (index < itemsLength) array[index] = items[index++];
