@@ -4,7 +4,7 @@ import _globalThis from "@core-js/pure/actual/global-this";
 import _Map from "@core-js/pure/actual/map/constructor";
 // A stored navigation value keeps assignments and rewrites inside its sequence prefix.
 // Parenthesized and unparenthesized values collapse to the same backed navigation leaf.
-// Source optional checks remain observable; plain middle hops do not invent new guards.
+// Plain middle hops do not invent new guards.
 let q;
 const arr = [1];
 export const prefixUnderHop = _nameMaybeFunction((q = (_atMaybeArray(arr).call(arr, 0), _globalThis), _Map));

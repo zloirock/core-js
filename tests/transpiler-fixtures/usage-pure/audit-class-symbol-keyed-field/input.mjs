@@ -1,11 +1,10 @@
-// class method with computed `[Symbol.iterator]` key - polyfill provider must recognise
-// the well-known Symbol member and substitute the pure binding in the computed key
-// (`[_Symbol$iterator]`), the uniform behavior for every computed well-known-symbol method key.
-// the method returns array elements; the iteration site narrows
+// Class method with computed `[Symbol.iterator]` key substitutes the pure `symbol/iterator` entry
+// and narrows the array `.values()` call inside the body.
+// `for-of` over a custom class iterator does not narrow element types, so `.at(0)` stays generic.
 class Box {
   [Symbol.iterator]() {
-    return [1, 2, 3].values();
+    return ['a', 'b', 'c'].values();
   }
 }
 const b = new Box();
-for (const x of b) x.toFixed(2);
+for (const x of b) x.at(0);

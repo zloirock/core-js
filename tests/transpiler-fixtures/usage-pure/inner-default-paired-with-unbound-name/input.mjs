@@ -1,5 +1,5 @@
-// Unknown supplied values keep runtime identity tests against receiver defaults.
-// Supported fallback statics are served; an unrelated static-only literal wrapper stays native.
+// Unbound supplied values keep ordinary pattern defaults (triggered on `undefined`, without a
+// runtime identity guard against the built-in); fallback statics are stubbed and `[Number]` stays native.
 function use() {/* empty */}
 const [{ groupBy } = Map] = [UserMaps];
 for (const [{ fromAsync } = Array] of [[UserArrays]]) use(fromAsync);

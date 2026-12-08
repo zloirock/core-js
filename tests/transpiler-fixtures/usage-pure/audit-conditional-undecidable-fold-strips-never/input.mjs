@@ -8,4 +8,4 @@ export function field<K>(p: Member<K>) {
   return p.v.includes(1);
 }
 declare const fixed: Pick<'x'>;
-fixed.v.flat();
+fixed.v.at(0);

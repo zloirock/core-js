@@ -2,8 +2,8 @@ import _Array$fromAsync from "@core-js/pure/actual/array/from-async";
 import _Array$of from "@core-js/pure/actual/array/of";
 import _Map$groupBy from "@core-js/pure/actual/map/group-by";
 import _Object$fromEntries from "@core-js/pure/actual/object/from-entries";
-// Unknown supplied values keep runtime identity tests against receiver defaults.
-// Supported fallback statics are served; an unrelated static-only literal wrapper stays native.
+// Unbound supplied values keep ordinary pattern defaults (triggered on `undefined`, without a
+// runtime identity guard against the built-in); fallback statics are stubbed and `[Number]` stays native.
 function use() {/* empty */}
 const [{
   groupBy

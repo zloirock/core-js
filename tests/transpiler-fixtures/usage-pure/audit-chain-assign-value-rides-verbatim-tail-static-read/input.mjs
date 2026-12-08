@@ -1,6 +1,6 @@
 // A stored navigation value keeps assignments and rewrites inside its sequence prefix.
 // Parenthesized and unparenthesized values collapse to the same backed navigation leaf.
-// Source optional checks remain observable; plain middle hops do not invent new guards.
+// Plain middle hops do not invent new guards.
 let q;
 // a static VALUE claim consumes the receiver hops above the assignment, leaving the `=` buried
 // under them - the collapse must dig it out the same way the effect prelude does, or the value

@@ -1,5 +1,4 @@
 import _atMaybeArray from "@core-js/pure/actual/array/instance/at";
-import _flatMaybeArray from "@core-js/pure/actual/array/instance/flat";
 import _includesMaybeArray from "@core-js/pure/actual/array/instance/includes";
 import _atMaybeString from "@core-js/pure/actual/string/instance/at";
 var _ref4;
@@ -33,7 +32,7 @@ switch (k) {
     }
     // @ts-expect-error a declaration inside a body, which tsc refuses, gives the row a value of a local type
     declare const local: Cased;
-    cased = _flatMaybeArray(_ref4 = local.items).call(_ref4).length;
+    cased = _atMaybeArray(_ref4 = local.items).call(_ref4, 0);
 }
 export const r = [NS.readParam({
   items: [1]
