@@ -2,8 +2,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
-// Immutable upstream files, also used by the architecture corpus. Fetching and hashing
-// happen before timing; no application dependencies or install scripts are executed.
+// Immutable upstream files. Fetching and hashing happen before timing;
+// no application dependencies or install scripts are executed.
 export const APPLICATIONS = [
   {
     name: 'excalidraw utils, TypeScript application',
@@ -18,6 +18,7 @@ export const APPLICATIONS = [
     repository: 'NodeBB/NodeBB',
     revision: '8df838c054c25b5fc844e29c7644d8562ca7246b',
     filename: 'src/flags.js',
+    cjs: true,
     sha256: 'a9d91560b3be6550777c02e510cfa7f91dff991081beac539127168437d1b127',
   },
   {
@@ -56,11 +57,19 @@ export async function applicationSource({ repository, revision, filename, sha256
   if (downloaded) {
     await mkdir(CACHE, { recursive: true });
     const temporary = `${ cached }.${ randomUUID() }.tmp`;
+    let renamed = false;
     try {
       await writeFile(temporary, bytes);
       await rename(temporary, cached);
+      renamed = true;
     } finally {
-      await rm(temporary, { force: true });
+      if (!renamed) {
+        try {
+          await rm(temporary, { force: true });
+        } catch (cleanupError) {
+          console.error(`Failed to remove temporary cache file ${ temporary }:`, cleanupError);
+        }
+      }
     }
   }
   return bytes.toString('utf8');
