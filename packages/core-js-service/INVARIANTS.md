@@ -50,7 +50,7 @@ The **baseline** covers the application scope across all declared targets. A **b
 - **warm-1** - The first `start()` builds or reuses the baseline. Later calls return the same `ready` and `warmed` promises. Baseline failure rejects both. After `ready` resolves, run the optional `beforeBuckets` hook, then start the remaining buckets in descending traffic share. A hook failure rejects `warmed`. A bucket failure adds its ID to `failed` and the warm-up continues.
 - **warm-2** - Skip bundles already complete in the current generation. Concurrent builds of identical inputs can publish the same ID without a build lock.
 - **warm-3** - Limit concurrent builders to `max(1, floor(availableParallelism() / 2))`.
-- **get-bundle-1** - A planned ID is `ready` only with its complete current-generation representations, otherwise `cold`. An unplanned ID is `ready` if retained representations exist, otherwise `unknown`. An ID URL serves only that bundle's bytes.
+- **get-bundle-1** - A planned ID is `ready` only with its complete current-generation representations, otherwise `cold`. An unplanned ID is `ready` if stored representations exist in the current or a retained generation, otherwise `unknown`. An ID URL serves only that bundle's bytes.
 
 ## UI
 
@@ -80,14 +80,14 @@ The **baseline** covers the application scope across all declared targets. A **b
 
 - **builder-1** - Pass every engine in the bucket at its lowest included version to `@core-js/builder`. These targets govern module selection and syntax transforms.
 - **builder-2** - Generated bundles, including bundler wrappers and helpers, must parse on every target in the bucket.
-- **bundles-1** - Public reads return representation bytes and a frozen module list. Missing bytes or metadata return `null`.
+- **bundles-1** - The store exposes a frozen list of configured encodings. Public reads return representation bytes and a frozen module list. Missing bytes or metadata return `null`.
 - **bundles-2** - Store operations are asynchronous in both memory and disk modes. Load retained data once at startup. Serve subsequent hits and misses from memory. If persisting a bundle fails, warn once and keep subsequent bundles in memory only.
 - **bundles-3** - Write each file to a unique temporary path in its destination directory, then rename atomically. Publish the JSON sidecar after all representations. Writes wait for initial discovery.
-- **bundles-4** - Store each generation in its own directory. Before resolving `ready`, attempt to record activation on disk, including when reusing the baseline. A marker write failure warns and startup continues. Use directory mtime when the marker is absent.
+- **bundles-4** - Store each generation in its own directory. Before resolving `ready`, attempt to record activation on disk, including when reusing the baseline. A marker write failure warns and startup continues. Use directory mtime when the marker is absent. Load generations with unreadable or invalid markers last. Skip pruning if selecting which generations to retain requires their unknown activation times.
   - After successful warm-up, prune only generation directories from a single listing. Keep the current generation and the newest `retain` others by activation time. The default is one previous generation, `0` keeps only the current one, and `null` keeps all. Tolerate concurrently removed directories.
-  - `has` tests current-generation completeness. For an unplanned ID, merge available encodings across retained generations, preferring the newest valid copy for each encoding.
+  - `has` tests current-generation completeness. For an unplanned ID, merge available encodings from the current and retained generations, preferring the newest valid copy for each encoding.
 - **bundles-5** - Compute SHA-256 over each representation's bytes when built or loaded. Reuse the digest for HTTP validation. Public byte reads return an independent copy.
-  - Discover bundles by their sidecar, including compressed-only bundles. Require a module array. Verify recorded digests when present. Rebuild an incomplete current record. A retained record may supply a subset of valid encodings. Sidecars containing only the module list remain readable.
+  - Discover bundles by their sidecar, including compressed-only bundles. Require a module array. Verify recorded digests when present. Rebuild incomplete planned bundles. For unplanned IDs, use each valid encoding independently. Sidecars containing only the module list remain readable.
 - Obtain module lists from `@core-js/compat` through the injected module-list function. Fold `caniuse-lite` traffic shares onto the nearest lower or equal threshold, using the lower end of version ranges. Shares affect warm-up order only.
 
 ## Standalone container settings

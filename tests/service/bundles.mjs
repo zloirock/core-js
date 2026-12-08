@@ -1,4 +1,4 @@
-import { deepStrictEqual, ok, strictEqual } from 'node:assert/strict';
+import { deepStrictEqual, ok, strictEqual, throws } from 'node:assert/strict';
 import fs, { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -50,6 +50,7 @@ const withBrotli = createBundles({ generation: 'a1b2c3d4e5f60718',
 // make a restart serve less than the process that stored it
 const compressedOnly = createBundles({ generation: 'a1b2c3d4e5f60718', compression: { gzip: {} }, warn: warnings().warn });
 
+throws(() => compressedOnly.encodings.pop(), TypeError, 'bundles-1 #6');
 await compressedOnly.put('abc', { modules: [], script: SCRIPT });
 
 deepStrictEqual(compressedOnly.encodings, ['gzip'], 'bundles-1 #3');
@@ -115,11 +116,12 @@ try {
   // a sidecar that parses but carries no module list is as unusable as one that does not parse: a
   // bundle taken from it would answer `has` for ever and `modules` never, and the warm-up would keep
   // skipping the rebuild that repairs it
-  await writeFile(join(directory, NEXT, 'abc.json'), '{"written":"by something else"}');
-
-  // `has` is what the warm-up asks, and it must say no, so the bundle is built again into this
-  // generation. `get` still answers - from the generation retained beside it, which is its job
-  strictEqual(await store({ generation: NEXT }).has('abc'), false, 'bundles-4 #6a');
+  for (const metadata of ['{', '{"written":"by something else"}']) {
+    await writeFile(join(directory, NEXT, 'abc.json'), metadata);
+    const recovered = store({ generation: NEXT });
+    strictEqual(await recovered.has('abc'), false, 'bundles-4 #6a');
+    deepStrictEqual(await recovered.get('abc', 'identity'), Buffer.from(SCRIPT), 'bundles-4 #38');
+  }
   await writeFile(join(directory, NEXT, 'abc.json'), JSON.stringify({ modules: ['es.array.at'] }));
   strictEqual(await store({ generation: NEXT }).has('abc'), true, 'bundles-4 #6b');
 
@@ -145,7 +147,9 @@ try {
   const alone = store({ generation: NEXT, retain: 0 });
 
   strictEqual(await alone.get('ghi', 'identity'), null, 'bundles-4 #10');
+  await writeFile(join(directory, GENERATION, '.activated'), 'unknown');
   deepStrictEqual(await alone.prune(), [GENERATION], 'bundles-4 #11');
+  deepStrictEqual((await readdir(directory)).toSorted(), [NEXT, 'somebody-elses-directory'].toSorted(), 'bundles-4 #42');
   // and what was pruned is missed by nobody else: the plan is complete in the generation being served
   strictEqual((await store({ generation: NEXT }).get('abc', 'identity')).toString('utf8'), SCRIPT, 'bundles-4 #12');
 
@@ -161,6 +165,39 @@ try {
     }
   }
 
+  // Two retained generations share an ID but use different gzip levels.
+  const variants = { directory: join(directory, 'variants'), retain: 2 };
+  const first = store({ ...variants, compression: { identity: {}, gzip: { level: 0 } } });
+  const source = { modules: ['es.array.at'], script: SCRIPT };
+  await first.put('abc', source);
+  const second = store({ ...variants, generation: NEXT, compression: { gzip: { level: 9 } } });
+  await second.put('abc', source);
+  await writeFile(join(variants.directory, GENERATION, '.activated'), '1');
+  await writeFile(join(variants.directory, NEXT, '.activated'), '2');
+
+  const retained = store({ ...variants, generation: THIRD });
+  deepStrictEqual(await retained.get('abc', 'gzip'), await second.get('abc', 'gzip'), 'bundles-4 #33');
+  deepStrictEqual(await retained.get('abc', 'identity'), await first.get('abc', 'identity'), 'bundles-4 #34');
+  strictEqual(await retained.has('abc'), false, 'bundles-4 #35');
+
+  const activationMarker = join(variants.directory, NEXT, '.activated');
+  await rm(activationMarker);
+  for (const invalidMarker of ['unknown', null]) {
+    if (invalidMarker === null) await mkdir(activationMarker);
+    else await writeFile(activationMarker, invalidMarker);
+    const kept = warnings();
+    const withinLimit = store({ ...variants, generation: THIRD, warn: kept.warn });
+    deepStrictEqual(await withinLimit.prune(), [], 'bundles-4 #43');
+    deepStrictEqual(kept.reported, [], 'bundles-4 #44');
+    const overLimit = warnings();
+    const afterMarkerFailure = store({ ...variants, generation: THIRD, retain: 1, warn: overLimit.warn });
+    deepStrictEqual(await afterMarkerFailure.get('abc', 'identity'), Buffer.from(SCRIPT), 'bundles-4 #39');
+    deepStrictEqual(await afterMarkerFailure.prune(), [], 'bundles-4 #40');
+    deepStrictEqual(overLimit.reported.map(([condition]) => condition), ['bundles:no-prune'], 'bundles-4 #45');
+    deepStrictEqual((await readdir(variants.directory)).toSorted(), [GENERATION, NEXT].toSorted(), 'bundles-4 #41');
+    await rm(activationMarker, { recursive: true });
+  }
+
   const checked = { directory: join(directory, 'integrity'), compression: { ...COMPRESSION_DEFAULT, br: {} } };
   const written = store(checked);
   for (const [extension, label] of [['.js', 'bundles-5 #3'], ['.js.gz', 'bundles-5 #4'], ['.js.br', 'bundles-5 #5']]) {
@@ -172,6 +209,14 @@ try {
     strictEqual(await store(checked).has('abc'), false, label);
   }
 
+  await written.put('def', { modules: [], script: SCRIPT });
+  const identityFile = join(checked.directory, GENERATION, 'def.js');
+  await rm(identityFile);
+  await mkdir(identityFile);
+  const partial = store({ ...checked, generation: NEXT });
+  strictEqual(await store(checked).has('def'), false, 'bundles-5 #6');
+  deepStrictEqual(await partial.get('def', 'gzip'), await written.get('def', 'gzip'), 'bundles-5 #7');
+
   const sharedDirectory = join(directory, 'shared');
   const sharedWarn = warnings();
   const shared = { directory: sharedDirectory, warn: sharedWarn.warn };
@@ -182,11 +227,15 @@ try {
     ['abc.js', 'abc.js.gz', 'abc.json'], 'bundles-3 #3');
   strictEqual((await store(shared).get('abc', 'identity')).toString('utf8'), SCRIPT, 'bundles-3 #4');
 
-  const replacing = store(shared);
-  await replacing.put('abc', { modules: [], script: '' });
-  strictEqual((await replacing.get('abc', 'identity')).length, 0, 'bundles-4 #16');
-  deepStrictEqual(await replacing.modules('abc'), [], 'bundles-4 #17');
-  strictEqual((await store(shared).get('abc', 'identity')).length, 0, 'bundles-4 #18');
+  const writer = store(shared);
+  await writer.put('abc', bundle);
+  await writer.put('def', { modules: [], script: '' });
+  for (const reader of [writer, store(shared)]) {
+    deepStrictEqual(await reader.get('abc', 'identity'), Buffer.from(SCRIPT), 'bundles-4 #16');
+    deepStrictEqual(await reader.modules('abc'), bundle.modules, 'bundles-4 #17');
+    strictEqual((await reader.get('def', 'identity')).length, 0, 'bundles-4 #18');
+    deepStrictEqual(await reader.modules('def'), [], 'bundles-4 #49');
+  }
 
   // an unusable store falls back to memory. a file in its parent path makes every platform
   // reject writes even when the test runs with elevated privileges

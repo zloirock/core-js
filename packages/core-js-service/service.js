@@ -38,16 +38,18 @@ function configureService({ warn: warnSink, ...options }) {
 }
 
 function assembleService(config, plan, warn) {
+  const plannedIds = new Set([plan.baseline.bundleId, ...plan.buckets.map(bucket => bucket.bundleId)]);
   const { activate, getRepresentations, ...bundles } = createBundles({
     directory: config.directory,
     generation: plan.generation,
+    plannedIds,
     compression: config.compression,
     retain: config.retain,
     warn,
   });
   const identify = createResolver({ parseUserAgent });
   const warm = createWarm(plan, { bundles, build: createBuilder(config), warn });
-  const getBundle = createGetBundle(plan, getRepresentations);
+  const getBundle = createGetBundle(plannedIds, getRepresentations);
   const chooseBundle = createChooseBundle(plan, { resolve: identify });
   const scriptUrl = `${ config.route }/${ SCRIPT_NAME }`;
   function urlOf(bundleId) {
