@@ -1,4 +1,6 @@
 import { deepEqual, strictEqual, throws } from 'node:assert/strict';
+import { fork } from 'node:child_process';
+import { once } from 'node:events';
 import { basename, join, parse } from 'node:path';
 import definitions from '@core-js/compat/built-in-definitions' with { type: 'json' };
 import { assertES5 } from '../../scripts/assert-es5.mjs';
@@ -22,6 +24,8 @@ strictEqual(resolveSource('css-what/package.json'), null);
 strictEqual(resolveSource('entities/decode').endsWith(join('src', 'decode.ts')), true);
 strictEqual(resolveSource('planck').endsWith(join('src', 'main.ts')), true);
 strictEqual(resolveSource('./Parser.js', join(NODE_MODULES, 'htmlparser2', 'src', 'index.ts')).endsWith(join('src', 'Parser.ts')), true);
+strictEqual(resolveSource('./serializer', join(NODE_MODULES, 'planck', 'src', 'main.ts')).endsWith(join('serializer', 'index.ts')), true);
+strictEqual(resolveSource('./index.ts/child', join(NODE_MODULES, 'htmlparser2', 'src', 'index.ts')), null);
 strictEqual(resolveSource('../src/Parser.js', join(NODE_MODULES, 'htmlparser2', 'src-extra', 'index.ts')), null);
 
 const first = { label: 'first', runtime: 'passed', snapshotState: 'ok', checks: 3 };
@@ -89,3 +93,28 @@ await plainBabel.transform.handler.call(babelContext, 'export const f = x => x;'
 strictEqual(babelCache.get(sampleId).size, 2);
 strictEqual(await plainBabel.transform.handler.call(babelContext, 'var x = 1;', global), null);
 strictEqual(babelCache.has(global), false);
+
+// `deadline-exercise.mjs` exits cleanly with code 1 instead of looping if IPC closes before reporting.
+const disconnectedChild = fork(new URL('./deadline-exercise.mjs', import.meta.url), {
+  execArgv: [],
+  stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+});
+const disconnectSignal = AbortSignal.timeout(10_000);
+const childReady = once(disconnectedChild, 'message', { signal: disconnectSignal });
+try {
+  // With `disconnect` removed, `send()`'s callback exits on `ERR_IPC_CHANNEL_CLOSED`; baseline loops.
+  disconnectedChild.send({
+    module: 'data:text/javascript,export async function run() {'
+      + ' await new Promise(resolve => process.once("message", resolve));'
+      + ' process.removeAllListeners("disconnect"); process.disconnect(); throw new Error("late"); }',
+    method: 'run',
+    args: [],
+  });
+  const [readyMessage] = await childReady;
+  deepEqual(readyMessage, { type: 'e2e-libs:ready' });
+  const childExited = once(disconnectedChild, 'exit', { signal: disconnectSignal });
+  disconnectedChild.send('disconnect');
+  deepEqual(await childExited, [1, null]);
+} finally {
+  if (disconnectedChild.exitCode === null && disconnectedChild.signalCode === null) disconnectedChild.kill('SIGKILL');
+}
