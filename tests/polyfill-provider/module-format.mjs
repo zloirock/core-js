@@ -22,13 +22,12 @@ import {
   escapedCtorReferencesReducer,
   mutationShapesReducer,
 } from '../../packages/core-js-polyfill-provider/detect-usage/mutations.js';
-import { parseSync } from 'oxc-parser';
 import { moduleIdLanguage } from '../../packages/core-js-polyfill-provider/helpers/path-normalize.js';
 import { createBabelAdapter } from '../../packages/core-js-babel-plugin/internals/detect-usage.js';
 import { createEstreeAdapter } from '../../packages/core-js-unplugin/internals/detect-usage.js';
-import { createChecker, expectError } from './harness.mjs';
+import { adapters, createChecker, expectError } from './harness.mjs';
 
-const { check, checkDeep, finish, runBoth } = createChecker('module-format');
+const { check, checkDeep, checkTruthy, finish, runBoth } = createChecker('module-format');
 
 // --- the census: what the body spells ---
 
@@ -112,11 +111,16 @@ const CENSUS = [
 ];
 
 for (const [source, hasLiveESM, hasCJS, rejected] of CENSUS) {
-  runBoth(`census: ${ source.replaceAll('\n', ' ') }`, `${ expectError(rejected) }${ source }`, (adapter, prog, label) => {
+  const code = `${ expectError(rejected) }${ source }`;
+  runBoth(`census: ${ source.replaceAll('\n', ' ') }`, code, (adapter, prog, label) => {
     const program = prog.node ?? prog;
     checkDeep(label, moduleFormatMarkers(program), { hasLiveESM, hasCJS });
-    const { moduleFormat } = collectFileCensus(program, [moduleFormatReducer()], { entry: true });
-    checkDeep(`${ label }/entry`, moduleFormatMarkers(program, moduleFormat), { hasLiveESM, hasCJS });
+    // Run the entry-mode reducer on an uncached parse so moduleFormatMarkers cannot replay cached markers from the earlier call on the same Program.
+    const fresh = adapter.parseAndScope(code);
+    const freshProgram = fresh.node ?? fresh;
+    const { moduleFormat } = collectFileCensus(freshProgram, [moduleFormatReducer()], { entry: true });
+    checkTruthy(`${ label }/entry census produced moduleFormat`, !!moduleFormat);
+    checkDeep(`${ label }/entry`, moduleFormatMarkers(freshProgram, moduleFormat), { hasLiveESM, hasCJS });
   });
 }
 
@@ -380,19 +384,24 @@ runBoth('verdict: a flipped emission option leaves the language half alone', 'mo
     for (const [declaredLabel, declaredSourceType] of DECLARED) {
       for (const [bodyLabel, source, esm, cjs] of BODIES) {
         cells++;
-        // eslint-disable-next-line node/no-sync -- oxc-parser only provides sync API
-        const { program } = parseSync(id ?? '/p.js', source, { lang: 'jsx', sourceType: 'module' });
-        program.sourceType = declaredSourceType ?? 'module';
-        const format = resolveModuleFormat({ id, program, declaredSourceType });
-        const broken = [];
-        // live module evidence is PROOF: nothing may read such a body as a script
-        if (esm && format.sourceType !== 'module') broken.push('esm body read as a script');
-        if (!['module', 'script'].includes(format.sourceType)) broken.push('unknown source type');
-        if (format.sourceIsMixed !== (esm && cjs)) broken.push('sourceIsMixed disagrees with the body');
-        if (!['import', 'require'].includes(format.importStyle)) broken.push('unknown spelling');
-        // nothing consumes ESM here, so a body that keeps its own may not be spelled `require`
-        if (format.importStyle === 'require' && esm) broken.push('require in a kept module');
-        check(`format-domain/${ idLabel }/${ declaredLabel }/${ bodyLabel }`, broken.join('; '), '');
+        const formats = [];
+        for (const adapter of adapters) {
+          const parsed = adapter.parseAndScope(source);
+          const program = parsed.node ?? parsed;
+          program.sourceType = declaredSourceType ?? 'module';
+          const format = resolveModuleFormat({ id, program, declaredSourceType });
+          formats.push(format);
+          const broken = [];
+          // live module evidence is PROOF: nothing may read such a body as a script
+          if (esm && format.sourceType !== 'module') broken.push('esm body read as a script');
+          if (!['module', 'script'].includes(format.sourceType)) broken.push('unknown source type');
+          if (format.sourceIsMixed !== (esm && cjs)) broken.push('sourceIsMixed disagrees with the body');
+          if (!['import', 'require'].includes(format.importStyle)) broken.push('unknown spelling');
+          // nothing consumes ESM here, so a body that keeps its own may not be spelled `require`
+          if (format.importStyle === 'require' && esm) broken.push('require in a kept module');
+          check(`format-domain/${ adapter.name }/${ idLabel }/${ declaredLabel }/${ bodyLabel }`, broken.join('; '), '');
+        }
+        checkDeep(`format-domain/parity/${ idLabel }/${ declaredLabel }/${ bodyLabel }`, formats[0], formats[1]);
       }
     }
   }

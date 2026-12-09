@@ -81,8 +81,10 @@ for (const body of [
   const effects = discardRescueNodes({ node: path.node.init, ...ctx });
   const pattern = destructureProbePlan(path.node.init, resolvePure, ctx);
   const read = effectfulClaimReadProbe(path.node.init, effects, resolvePure, ctx);
+  const promiseRead = unwrapRuntimeExpr(path.node.init);
   check(`${ label }/pattern keeps read`, pattern?.kind, 'read');
-  check(`${ label }/same source owner`, pattern?.retained[0], read?.retained[0]);
+  check(`${ label }/pattern retains Promise read`, pattern?.retained.length === 1 && pattern.retained[0] === promiseRead, true);
+  check(`${ label }/read probe retains Promise read`, read?.retained.length === 1 && read.retained[0] === promiseRead, true);
   check(`${ label }/speculation`, JSON.stringify(path.node), before);
 });
 runBoth('nested prefix ownership', 'const value = (first(), (second(), globalThis.window))?.Promise;', (parser, program, label) => {

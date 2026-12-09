@@ -236,11 +236,10 @@ throwsWith(
 {
   const ctx = createPolyfillContext({
     method: 'usage-global',
-    additionalPackages: ['my-fork//', '@org/pure'],
+    additionalPackages: ['my-FORK//', '@Org/Pure', 'my-fork'],
   });
-  // dedup preserves order, first match is main pkg
-  checkTruthy('createPolyfillContext/additionalPackages slashes stripped', ctx.packages.every(p => !p.endsWith('/')));
-  checkTruthy('createPolyfillContext/additionalPackages lowercased', ctx.packages.every(p => p === p.toLowerCase()));
+  // dedup preserves order after trailing-slash stripping and lowercasing, first match is main pkg
+  checkDeep('createPolyfillContext/additionalPackages normalized and deduplicated', ctx.packages, ['core-js', 'my-fork', '@org/pure']);
 }
 
 // --- createPolyfillContext.getCoreJSEntry ---
@@ -482,12 +481,17 @@ for (const [version, reason] of [['4', 'minor component required'], ['3.0', 'wor
 
 // exclude wins over default
 {
+  const withoutExclude = createPolyfillContext({
+    method: 'usage-pure',
+    mode: 'actual',
+  });
+  check('isEntryNeeded/control accepts without exclude', withoutExclude.isEntryNeeded('array/from'), true);
   const ctx = createPolyfillContext({
     method: 'usage-pure',
     mode: 'actual',
     exclude: ['actual/array/from'],
   });
-  check('isEntryNeeded/exclude rejects', ctx.isEntryNeeded('actual/array/from'), false);
+  check('isEntryNeeded/exclude rejects', ctx.isEntryNeeded('array/from'), false);
 }
 
 // include adds entries that targets-default would reject
@@ -702,12 +706,12 @@ for (const [key, expectedEntry] of [
   check(`enrichment/${ key }/entry`, entries.join(','), expectedEntry ?? '');
 }
 
-// `Error` global has `[['min-args', 2]]` filter - `new Error('msg')` (1 arg) gets filtered,
-// `new Error('msg', { cause })` (2 args) passes
-function makeCallExprPath({ arguments: args }) {
+// `Error` global has `[['min-args', 2]]` filter - `Error('msg')` / `new Error('msg')` (1 arg)
+// get filtered, `Error('msg', { cause })` / `new Error('msg', { cause })` (2 args) pass
+function makeCallExprPath({ type = 'CallExpression', arguments: args }) {
   const calleeNode = { type: 'Identifier', name: 'Error' };
   const argNodes = args.map(a => a.node);
-  const callNode = { type: 'CallExpression', callee: calleeNode, arguments: argNodes };
+  const callNode = { type, callee: calleeNode, arguments: argNodes };
   const argPaths = args.map(a => ({ node: a.node, parent: callNode, parentPath: { node: callNode } }));
   return {
     node: calleeNode,
@@ -722,7 +726,7 @@ function makeCallExprPath({ arguments: args }) {
 
 // --- filter: min-args ---
 
-{
+for (const type of ['CallExpression', 'NewExpression']) {
   const env = makeFilterEnv();
   const { resolver } = createPolyfillResolver({
     method: 'usage-global',
@@ -730,13 +734,14 @@ function makeCallExprPath({ arguments: args }) {
     targets: { ie: 11 },
   }, env);
 
-  // `new Error('msg')` (1 arg) -> filter `[['min-args', 2]]` rejects -> resolveUsage returns null
-  const oneArgPath = makeCallExprPath({ arguments: [{ node: { type: 'StringLiteral', value: 'msg' } }] });
+  // `Error('msg')` / `new Error('msg')` (1 arg) -> filter `[['min-args', 2]]` rejects -> resolveUsage returns null
+  const oneArgPath = makeCallExprPath({ type, arguments: [{ node: { type: 'StringLiteral', value: 'msg' } }] });
   const oneArgResult = resolver.resolveUsage({ kind: 'global', name: 'Error' }, oneArgPath);
-  check('filter/min-args 1 arg rejected', oneArgResult, null);
+  check(`filter/min-args/${ type } 1 arg rejected`, oneArgResult, null);
 
-  // `new Error('msg', { cause })` (2 args) -> filter passes -> deps returned
+  // `Error('msg', { cause })` / `new Error('msg', { cause })` (2 args) -> filter passes -> deps returned
   const twoArgPath = makeCallExprPath({
+    type,
     arguments: [
       { node: { type: 'StringLiteral', value: 'msg' } },
       { node: { type: 'ObjectExpression' } },
@@ -744,30 +749,22 @@ function makeCallExprPath({ arguments: args }) {
   });
   const twoArgResult = resolver.resolveUsage({ kind: 'global', name: 'Error' }, twoArgPath);
   checkTruthy(
-    'filter/min-args 2 args accepted',
+    `filter/min-args/${ type } 2 args accepted`,
     Array.isArray(twoArgResult) && twoArgResult.length > 0,
     `expected deps, got ${ JSON.stringify(twoArgResult) }`,
   );
-}
 
-// spread argument blocks min-args bypass (`new Error(...args)` could be 0+ args, can't
-// statically tell - conservative non-reject)
-{
-  const env = makeFilterEnv();
-  const { resolver } = createPolyfillResolver({
-    method: 'usage-global',
-    version: '4.0',
-    targets: { ie: 11 },
-  }, env);
-
+  // spread argument blocks min-args bypass (`Error(...args)` / `new Error(...args)` could be 0+ args,
+  // can't statically tell - conservative non-reject)
   const spreadPath = makeCallExprPath({
+    type,
     arguments: [{ node: { type: 'SpreadElement', argument: { type: 'Identifier', name: 'args' } } }],
   });
-  const result = resolver.resolveUsage({ kind: 'global', name: 'Error' }, spreadPath);
+  const spreadResult = resolver.resolveUsage({ kind: 'global', name: 'Error' }, spreadPath);
   checkTruthy(
-    'filter/min-args spread arg blocks bypass (conservative)',
-    Array.isArray(result) && result.length > 0,
-    `expected deps from spread bypass, got ${ JSON.stringify(result) }`,
+    `filter/min-args/${ type } spread arg blocks bypass (conservative)`,
+    Array.isArray(spreadResult) && spreadResult.length > 0,
+    `expected deps from spread bypass, got ${ JSON.stringify(spreadResult) }`,
   );
 }
 

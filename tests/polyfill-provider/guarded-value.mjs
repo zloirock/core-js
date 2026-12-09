@@ -67,8 +67,15 @@ for (const [expression, kind, leaf, boundary = false] of [
   checkTruthy(`${ label }/root substituted`, imports.includes('globalThis'));
   check(`${ label }/render purity`, JSON.stringify(source), before);
   if (expression.includes('effect')) {
+    const effectCall = parser.pickPath(program, 'CallExpression', item => item.node.callee?.name === 'effect').node;
+    const sequence = nativeLeaf ? nativeLeaf.property : conditional.alternate;
+    const renderedEffect = hostSlotNode(sequence.expressions[0]);
     check(`${ label }/leaf effect`, plan.alternateEffects.length, 1);
-    check(`${ label }/effect stays after guard`, (nativeLeaf ? nativeLeaf.property : conditional.alternate).type, 'SequenceExpression');
+    check(`${ label }/leaf effect identity`, plan.alternateEffects[0], effectCall);
+    check(`${ label }/effect stays after guard`, sequence.type, 'SequenceExpression');
+    check(`${ label }/effect sequence length`, sequence.expressions.length, 2);
+    check(`${ label }/effect rendered once`, renderedEffect.type === 'CallExpression' && renderedEffect.callee?.name === 'effect', true);
+    check(`${ label }/effect tail preserved`, sequence.expressions[1].value, 'Array');
   }
 });
 // A discarded value can fold the terminal realm hop; a sealed read must retain it.

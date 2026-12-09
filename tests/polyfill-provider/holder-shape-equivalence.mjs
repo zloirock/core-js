@@ -10,6 +10,7 @@
 import { createRequire } from 'node:module';
 import { createChecker, scenarioSource } from './harness.mjs';
 import plugin from '../../packages/core-js-babel-plugin/index.js';
+import createUnplugin from '../../packages/core-js-unplugin/internals/plugin.js';
 
 // provider semantics, read through the emitters: no babel-version leg here, so the host's own
 // resolution is the only one
@@ -33,6 +34,8 @@ export const POSITIONS = [
   ['arrow-body', 'const f = () => (@);', 'local'],
   ['return-to-unknown', 'function f() { return @; } sink(f());', 'escapes'],
   ['arrow-body-exposed', 'const f = () => (@); sink(f);', 'escapes'],
+  ['arrow-body-ts-cast', 'const f = () => (@ as any);', 'local'],
+  ['arrow-body-ts-cast-exposed', 'const f = () => (@ as any); sink(f);', 'escapes'],
   ['yield', 'function * g() { yield @; }', 'escapes'],
   ['await', 'async function f() { await @; }', 'escapes'],
   ['throw', 'function f() { throw @; }', 'escapes'],
@@ -172,15 +175,25 @@ export const POSITIONS = [
 // so the helper NAME says it. global injects whatever the receiver might need, so a receiver still
 // known to be an array pulls only the array module while a widened one pulls the string one too
 const FLAVORS = [
-  ['usage-pure', out => /array\/instance\/at/.test(out) ? 'local' : /instance\/at/.test(out) ? 'escapes' : 'no-polyfill'],
+  [
+    'usage-pure',
+    out => /actual\/array\/instance\/at/.test(out) ? 'local'
+      : /actual\/instance\/at/.test(out) ? 'escapes'
+        : /instance\/at/.test(out) ? 'unexpected-family' : 'no-polyfill',
+  ],
   ['usage-global', out => /es\.array\.at/.test(out) ? (/es\.string\.at/.test(out) ? 'escapes' : 'local') : 'no-polyfill'],
 ];
 
-async function verdict(method, read, code) {
-  const { code: out } = await transformAsync(scenarioSource(code, { extraPlugins: ['jsx'] }), {
+async function verdict(emitter, method, read, code) {
+  const source = scenarioSource(code, { extraPlugins: ['jsx'] });
+  if (emitter === 'oxc') {
+    const out = createUnplugin({ method, version: '4.0', targets: { ie: 11 } }).transform(source, 'holder.tsx')?.code ?? '';
+    return read(out);
+  }
+  const { code: out } = await transformAsync(source, {
     configFile: false,
     babelrc: false,
-    filename: 'holder.jsx',
+    filename: 'holder.tsx',
     sourceType: 'module',
     parserOpts: { plugins: ['jsx', 'typescript'] },
     plugins: [[plugin, { method, version: '4.0', targets: { ie: 11 } }]],
@@ -189,13 +202,15 @@ async function verdict(method, read, code) {
 }
 
 for (const [method, read] of FLAVORS) {
-  for (const [id, shape, expected] of POSITIONS) {
-    // the literal reaches the resolver through the named-binding walk once and through the
-    // anonymous-object walk once; the two must agree, and agree on the written-down verdict
-    const named = await verdict(method, read, `const holder = ${ LITERAL };\n${ shape.replace('@', 'holder') }`);
-    const inline = await verdict(method, read, shape.replace('@', LITERAL));
-    check(`${ id } (${ method }, bound to a name)`, named, expected.named ?? expected);
-    check(`${ id } (${ method }, written inline)`, inline, expected.inline ?? expected);
+  for (const emitter of ['babel', 'oxc']) {
+    for (const [id, shape, expected] of POSITIONS) {
+      // the literal reaches the resolver through the named-binding walk once and through the
+      // anonymous-object walk once; the two must agree, and agree on the written-down verdict
+      const named = await verdict(emitter, method, read, `const holder = ${ LITERAL };\n${ shape.replace('@', 'holder') }`);
+      const inline = await verdict(emitter, method, read, shape.replace('@', LITERAL));
+      check(`${ id } (${ method }, ${ emitter }, bound to a name)`, named, expected.named ?? expected);
+      check(`${ id } (${ method }, ${ emitter }, written inline)`, inline, expected.inline ?? expected);
+    }
   }
 }
 

@@ -316,7 +316,7 @@ for (const [name, source, expected] of [
   const at = adapter.pickPath(prog, 'MemberExpression', p => p.node.property?.name === 'at');
   const type = adapter.makeResolver().resolveNodeType(at.get('object'));
   if (expected) checkType(lbl, type, { primitive: false, ctor: expected });
-  else check(lbl, type?.ctor ?? null, null);
+  else check(lbl, type, null);
 });
 
 // aliased static via assignment-destructure: the call-return type must resolve identically on
@@ -702,14 +702,14 @@ runBoth('Array.from(...).map(...) -> Array (chained)', 'const x = Array.from([])
 
 // --- TS interface members ---
 
-runBoth('TS interface annotation: method return -> Array', 'interface Foo { all(): number[]; } let x: Foo;', (adapter, prog, lbl) => {
+runBoth('TS interface annotation: method return -> Array', 'interface Foo { all(): number[]; } declare const x: Foo; const y = x.all();', (adapter, prog, lbl) => {
   const decl = adapter.pickPath(prog, 'VariableDeclarator', p => p.node.id?.name === 'x');
-  // annotation -> `Foo` -> interface lookup; reading the binding itself just resolves to object
-  // verify the BINDING type resolves (Foo interface members are looked up on demand)
+  const call = adapter.pickPath(prog, 'CallExpression', p => p.node.callee?.property?.name === 'all');
   const resolver = adapter.makeResolver();
   const type = resolver.resolveNodeType(decl.get('id'));
-  // interface annotation should resolve to an object-shaped Type (no concrete constructor)
+  // interface annotation resolves to a non-primitive object Type, and its method return resolves to Array
   checkTruthy(`${ lbl } interface binding -> non-primitive`, type && type.primitive === false);
+  checkType(`${ lbl } method call -> Array`, resolver.resolveNodeType(call), { primitive: false, ctor: 'Array' });
 });
 
 // --- accessor member resolution (getter/setter typeof-bail) ---
@@ -1919,13 +1919,10 @@ for (const element of ['T', '(T)']) {
 
 // --- a tuple's arity, which its collapse to an Array drops ---
 
-// `[string]` and `[string, string]` both resolve to `Array<string>`, so the resolved pair says they
-// are one type. Only the AST still holds the length: two tuples that disagree on it are disjoint
-// whatever their elements say, and a check side that is no written tuple cannot be weighed against
-// one - it may be an array, which extends no tuple, or a parameter that substitutes to that shape
-// the rule reads the two WRITTEN shapes, and a `Sel<typeof v>` hop hands it the alias parameter on
-// the check side - so the pair is spelled directly here, which is also where a length disagreement
-// is decidable at all. Through the hop every one of these rows leaves the relation open instead
+// `[string]` and `[string, string]` both resolve to the Array family, but the resolver carries
+// tuple length across both direct conditional checks and alias hops (`Sel<typeof v>`): two tuples
+// that disagree on length are disjoint whatever their elements say, a tuple extends a compatible
+// array, an array extends neither a non-empty tuple (left open) nor the empty tuple (false).
 for (const [what, checkSide, extendSide, want] of [
   ['two tuples of different length', '[string]', '[string, string]', 'false'],
   ['two tuples of different length, the longer checking', '[string, string, string]', '[string, string]', 'false'],
@@ -1936,19 +1933,23 @@ for (const [what, checkSide, extendSide, want] of [
   ['a tuple against an array', '[string, string]', 'string[]', 'true'],
   ['an array against the EMPTY tuple', 'Array<string>', '[]', 'false'],
 ]) {
-  runBoth(
-    `TS conditional: ${ what } ${ want === 'none' ? 'decides no branch' : `picks the ${ want } branch` }`,
-    `type Sel = ${ checkSide } extends ${ extendSide } ? number[] : string;\n`
-    + 'declare const r: Sel;\nconst x = r;',
-    (adapter, prog, lbl) => {
-      const decl = adapter.pickPath(prog, 'VariableDeclarator', p => (p.node.id.name ?? p.node.id.value) === 'x');
-      const type = adapter.makeResolver().resolveNodeType(decl.get('init'));
-      if (want === 'true') checkType(lbl, type, { primitive: false, ctor: 'Array' });
-      else if (want === 'false') checkType(lbl, type, { primitive: true, kind: 'string' });
-      else check(`${ lbl } no branch types the read`, type === null, true);
-    },
-    ['typescript'],
-  );
+  for (const [form, source] of [
+    ['direct', `type Sel = ${ checkSide } extends ${ extendSide } ? number[] : string;\ndeclare const r: Sel;\nconst x = r;`],
+    ['via Sel<typeof v>', `type Sel<T> = T extends ${ extendSide } ? number[] : string;\ndeclare const v: ${ checkSide };\ndeclare const r: Sel<typeof v>;\nconst x = r;`],
+  ]) {
+    runBoth(
+      `TS conditional (${ form }): ${ what } ${ want === 'none' ? 'decides no branch' : `picks the ${ want } branch` }`,
+      source,
+      (adapter, prog, lbl) => {
+        const decl = adapter.pickPath(prog, 'VariableDeclarator', p => (p.node.id.name ?? p.node.id.value) === 'x');
+        const type = adapter.makeResolver().resolveNodeType(decl.get('init'));
+        if (want === 'true') checkType(lbl, type, { primitive: false, ctor: 'Array' });
+        else if (want === 'false') checkType(lbl, type, { primitive: true, kind: 'string' });
+        else check(`${ lbl } no branch types the read`, type === null, true);
+      },
+      ['typescript'],
+    );
+  }
 }
 
 // --- a family that stands for a shape is not that shape ---
@@ -2117,10 +2118,11 @@ for (const [what, checkSide, extendSide, want] of [
 // container with no argument at all says, and the opposite of the elision an unrepresentable
 // argument confesses. Both were the same absence before, so a partly-top spelling
 // (`Map<string, any>`) decided nothing where tsc decides.
-// In the CHECK slot the two tops part, and the list records WHICH was written: `any` is assignable
-// to every type but the bottom one, `unknown` only to another top. Every row below is the branch
-// tsc picks for the same pair. The `.inner` slot keeps one marker for both spellings and so keeps
-// the conflation - the `Array<any>` / `Array<unknown>` pair at the end of the list is that residue
+// In the CHECK slot the two tops part, and both argument lists and `.inner` record WHICH was
+// written: `any` is assignable to every type but the bottom one, `unknown` only to another top.
+// Every decided row below matches the branch tsc picks for the same pair, including the
+// `Array<any>` / `Array<unknown>` rows exercising `.inner`; the `'none'` row pins that the
+// resolver leaves an elided non-top argument undecided (`null`).
 for (const [what, checkSide, extendSide, want] of [
   ['a top VALUE argument on the extends side', 'Map<string, number>', 'Map<string, any>', 'true'],
   ['a top KEY argument on the extends side', 'Map<string, number>', 'Map<any, number>', 'true'],
@@ -2141,12 +2143,12 @@ for (const [what, checkSide, extendSide, want] of [
   ['an `unknown` argument in a mapped container', 'Record<string, unknown>', 'Record<string, number>', 'false'],
   ['a top argument under a weak container', 'WeakMap<object, any>', 'WeakMap<object, number>', 'true'],
   ['an elided argument beside a concrete one', 'Map<string, { a: 1 }>', 'Map<string, number>', 'none'],
-  ['the `.inner` residue - a top written there', 'Array<any>', 'Array<number>', 'true'],
-  ['the `.inner` residue - a top written there against the BOTTOM type', 'Array<any>', 'Array<never>', 'false'],
-  ['the `.inner` residue - an `unknown` written there', 'Array<unknown>', 'Array<number>', 'false'],
-  ['the `.inner` residue - an `unknown` check against an `any` extend', 'Array<unknown>', 'Array<any>', 'true'],
-  ['the `.inner` residue - a top written there one container down', 'Array<Array<any>>', 'Array<Array<number>>', 'true'],
-  ['the `.inner` residue - an `unknown` written there one container down', 'Array<Array<unknown>>', 'Array<Array<number>>', 'false'],
+  ['`.inner` `any` on the CHECK side', 'Array<any>', 'Array<number>', 'true'],
+  ['`.inner` `any` against the BOTTOM type', 'Array<any>', 'Array<never>', 'false'],
+  ['`.inner` `unknown` on the CHECK side', 'Array<unknown>', 'Array<number>', 'false'],
+  ['`.inner` `unknown` check against an `any` extend', 'Array<unknown>', 'Array<any>', 'true'],
+  ['`.inner` `any` one container down', 'Array<Array<any>>', 'Array<Array<number>>', 'true'],
+  ['`.inner` `unknown` one container down', 'Array<Array<unknown>>', 'Array<Array<number>>', 'false'],
 ]) {
   runBoth(
     `TS conditional: ${ what } ${ want === 'none' ? 'decides no branch' : `picks the ${ want } branch` }`,
@@ -2753,28 +2755,37 @@ runBoth(
 
 // Readonly arrays lose their mutable interface. Readonly<Map> and Readonly<Set>
 // still expose the ordinary methods; ReadonlyMap and ReadonlySet above exclude mutators.
-for (const [label, checkExpr, pattern, trueBranch, array] of [
-  ['array', 'Readonly<number[]>', 'Array<infer U>', 'U[]', false],
-  ['tuple', 'Readonly<[number]>', 'Array<infer U>', 'U[]', false],
-  ['Set', 'Readonly<Set<number>>', 'Set<infer U>', 'U[]', true],
-  ['Map', 'Readonly<Map<string, number>>', 'Map<infer K, infer V>', 'K[]', true],
+for (const [label, checkExpr, pattern, trueBranch, element] of [
+  ['array', 'Readonly<number[]>', 'Array<infer U>', 'U[]', null],
+  ['tuple', 'Readonly<[number]>', 'Array<infer U>', 'U[]', null],
+  ['Set', 'Readonly<Set<number>>', 'Set<infer U>', 'U[]', 'number'],
+  ['Map key', 'Readonly<Map<string, number>>', 'Map<infer K, infer V>', 'K[]', 'string'],
+  ['Map value', 'Readonly<Map<string, number>>', 'Map<infer K, infer V>', 'V[]', 'number'],
 ]) {
   runBoth(
     `Readonly properties of a ${ label } against its mutable pattern`,
-    `type T = ${ checkExpr } extends ${ pattern } ? ${ trueBranch } : string; let r: T;`,
+    `type T = ${ checkExpr } extends ${ pattern } ? ${ trueBranch } : string; declare let r: T;${ element ? ' const el = r[0];' : '' }`,
     (adapter, prog, lbl) => {
-      const type = adapter.makeResolver().resolveNodeType(adapter.pickPath(prog, 'VariableDeclarator').get('id'));
-      checkType(lbl, type, array ? { primitive: false, ctor: 'Array' } : { primitive: true, kind: 'string' });
+      const resolver = adapter.makeResolver();
+      const declR = adapter.pickPath(prog, 'VariableDeclarator', p => p.node.id?.name === 'r');
+      checkType(lbl, resolver.resolveNodeType(declR.get('id')), element ? { primitive: false, ctor: 'Array' } : { primitive: true, kind: 'string' });
+      if (element) {
+        const declEl = adapter.pickPath(prog, 'VariableDeclarator', p => p.node.id?.name === 'el');
+        checkType(`${ lbl }/element`, resolver.resolveNodeType(declEl.get('init')), { primitive: true, kind: element });
+      }
     },
   );
 }
 
 runBoth(
   '`Readonly<number[]>` still binds U against a non-mutable-array family (`Iterable<infer U>`)',
-  'type T = Readonly<number[]> extends Iterable<infer U> ? U[] : string; let r: T;',
+  'type T = Readonly<number[]> extends Iterable<infer U> ? U[] : string; declare let r: T; const el = r[0];',
   (adapter, prog, lbl) => {
-    const type = adapter.makeResolver().resolveNodeType(adapter.pickPath(prog, 'VariableDeclarator').get('id'));
-    checkType(lbl, type, { primitive: false, ctor: 'Array' });
+    const resolver = adapter.makeResolver();
+    const declR = adapter.pickPath(prog, 'VariableDeclarator', p => p.node.id?.name === 'r');
+    const declEl = adapter.pickPath(prog, 'VariableDeclarator', p => p.node.id?.name === 'el');
+    checkType(lbl, resolver.resolveNodeType(declR.get('id')), { primitive: false, ctor: 'Array' });
+    checkType(`${ lbl }/element`, resolver.resolveNodeType(declEl.get('init')), { primitive: true, kind: 'number' });
   },
 );
 
@@ -2810,10 +2821,13 @@ runBoth(
 
 runBoth(
   'mutable check against a `ReadonlyArray<infer U>` pattern binds U (mutable IS-A readonly)',
-  'type T = number[] extends ReadonlyArray<infer U> ? U[] : string; let r: T;',
+  'type T = number[] extends ReadonlyArray<infer U> ? U[] : string; declare let r: T; const el = r[0];',
   (adapter, prog, lbl) => {
-    const type = adapter.makeResolver().resolveNodeType(adapter.pickPath(prog, 'VariableDeclarator').get('id'));
-    checkType(lbl, type, { primitive: false, ctor: 'Array' });
+    const resolver = adapter.makeResolver();
+    const declR = adapter.pickPath(prog, 'VariableDeclarator', p => p.node.id?.name === 'r');
+    const declEl = adapter.pickPath(prog, 'VariableDeclarator', p => p.node.id?.name === 'el');
+    checkType(lbl, resolver.resolveNodeType(declR.get('id')), { primitive: false, ctor: 'Array' });
+    checkType(`${ lbl }/element`, resolver.resolveNodeType(declEl.get('init')), { primitive: true, kind: 'number' });
   },
 );
 
@@ -3690,18 +3704,22 @@ runBoth(
   },
 );
 
-// a colliding name with NO external declaration IS the param itself (intentional sibling reference)
-// and must stay transitively resolved - `Wrap<Array<Q>, string>` -> item is Array (Q -> string)
+// a sibling parameter reference in a default with NO external declaration stays transitively
+// resolved - `Wrap<Q, A = Array<Q>>` instantiated with `string` gives `Array<string>` (element `string`)
 runBoth(
-  'capture-avoidance NEG: intentional sibling ref Wrap<Array<Q>, string> stays Array',
+  'default sibling ref Wrap<Q, A = Array<Q>> without external Q binds element type',
   `
-    interface Wrap<A, Q> { item: A; }
-    declare const w: Wrap<Array<Q>, string>;
+    interface Wrap<Q, A = Array<Q>> { item: A; }
+    declare const w: Wrap<string>;
     const y = w.item;
+    const z = y[0];
   `,
   (adapter, prog, lbl) => {
-    const decl = adapter.pickPath(prog, 'VariableDeclarator', p => p.node.id?.name === 'y');
-    checkType(lbl, adapter.makeResolver().resolveNodeType(decl.get('init')), { primitive: false, ctor: 'Array' });
+    const resolver = adapter.makeResolver();
+    const declY = adapter.pickPath(prog, 'VariableDeclarator', p => p.node.id?.name === 'y');
+    const declZ = adapter.pickPath(prog, 'VariableDeclarator', p => p.node.id?.name === 'z');
+    checkType(lbl, resolver.resolveNodeType(declY.get('init')), { primitive: false, ctor: 'Array' });
+    checkType(`${ lbl }/element`, resolver.resolveNodeType(declZ.get('init')), { primitive: true, kind: 'string' });
   },
 );
 
@@ -4950,13 +4968,12 @@ function annotatedReceiverType(adapter, prog) {
 
 // a primitive is assignable to the wrapper it boxes into, so `string extends String` is TRUE and
 // the conditional takes its true branch. every OTHER pairing on that arm stays false: a foreign
-// wrapper, a concrete container. the wide `Object` is deliberately left undecided (it folds both
-// branches) - pairing each wrapper with its own primitive AND with a foreign one keeps a blanket
-// answer in either direction from passing
+// wrapper, a concrete container. pairing each wrapper with its own primitive AND with a foreign
+// one keeps a blanket answer in either direction from passing.
 // the domain is closed and small, so it is swept in full rather than sampled: every primitive
 // against every wrapper (its own and the four foreign ones) and against two concrete containers.
-// wide `Object` / `object` / `{}` are excluded here - each answers by a rule of its own rather than
-// by the wrapper pairing, and all three are asserted separately below
+// wide `object` (false), `Object` (true) and `{}` (left undecided) each answer by a rule of their
+// own rather than by the wrapper pairing, and all three are asserted separately below
 const BOXED_CHECKS = ['string', 'number', 'boolean', 'bigint', 'symbol'];
 const BOXED_WRAPPERS = ['String', 'Number', 'Boolean', 'BigInt', 'Symbol'];
 const CONCRETE_EXTENDS = ['Array<number>', 'Map<string, number>'];
@@ -10657,9 +10674,13 @@ for (const [variant, code] of [
   ],
 ]) {
   runBoth(`method extraction escapes via ${ variant }`, code, (adapter, prog, lbl) => {
-    const member = adapter.pickPath(prog, 'MemberExpression', p => p.node.property?.name === 'at');
-    const resolved = adapter.makeResolver().resolveNodeType(member.get('object'));
-    check(`${ lbl } not narrowed (escaped)`, !(resolved && !resolved.primitive && resolved.constructor === 'Array'), true);
+    const resolver = adapter.makeResolver();
+    const members = adapter.collectPaths(prog, 'MemberExpression').filter(p => p.node.property?.name === 'at');
+    checkTruthy(`${ lbl } has at call`, members.length > 0);
+    for (const [index, member] of members.entries()) {
+      const resolved = resolver.resolveNodeType(member.get('object'));
+      check(`${ lbl }[${ index }] not narrowed (escaped)`, !(resolved && !resolved.primitive && resolved.constructor === 'Array'), true);
+    }
   });
 }
 for (const [variant, code] of [
@@ -10697,9 +10718,13 @@ for (const [variant, code] of [
   ['held setPrototypeOf result aliases the target', `const o = ${ ANON_ESC };\nconst p = Object.setPrototypeOf(o, null);\np.data = 5;\no.read();`],
 ]) {
   runBoth(`method extraction escapes via ${ variant }`, code, (adapter, prog, lbl) => {
-    const member = adapter.pickPath(prog, 'MemberExpression', p => p.node.property?.name === 'at');
-    const resolved = adapter.makeResolver().resolveNodeType(member.get('object'));
-    check(`${ lbl } not narrowed (escaped)`, !(resolved && !resolved.primitive && resolved.constructor === 'Array'), true);
+    const resolver = adapter.makeResolver();
+    const members = adapter.collectPaths(prog, 'MemberExpression').filter(p => p.node.property?.name === 'at');
+    checkTruthy(`${ lbl } has at call`, members.length > 0);
+    for (const [index, member] of members.entries()) {
+      const resolved = resolver.resolveNodeType(member.get('object'));
+      check(`${ lbl }[${ index }] not narrowed (escaped)`, !(resolved && !resolved.primitive && resolved.constructor === 'Array'), true);
+    }
   });
 }
 for (const [variant, code] of [
@@ -11603,7 +11628,7 @@ function atReceiver(adapter, prog) {
 }
 function checkGenericAt(adapter, prog, lbl) {
   const type = atReceiver(adapter, prog);
-  check(lbl, type?.constructor !== 'Array' && type?.type !== 'string', true);
+  check(lbl, type === null || (!type.primitive && type.constructor === null), true);
 }
 
 runBoth(
@@ -11738,17 +11763,29 @@ runBoth(
   (adapter, prog, lbl) => checkGenericAt(adapter, prog, lbl),
 );
 
-// spread args break positional inference but must stay OPAQUE-guarded: the declared
-// type-param default must not leak onto a spread-fed param TS infers from the element
-
-// positional (non-rest) signature: the harness oxc lane cannot scope-crawl an ambient
-// rest-param (estree-toolkit limitation); a spread onto positional params exercises the
-// same inference bail + opaque-guarded default fill
+// spread args keep unresolvable type-params opaque so the declared type-param default does not
+// leak onto a spread-fed parameter; a concrete rest-param spread (`string[]`) infers the element
 runBoth(
-  'pickarm: spread arg keeps the type-param default opaque (generic)',
-  'declare function makeBox<T = number[]>(t: T, u?: T): { v: T };\ndeclare const arr: string[];\n// @ts-expect-error a spread argument tsc cannot place is the shape under test\n'
+  'pickarm: positional tuple spread keeps the type-param default opaque (generic)',
+  'declare function makeBox<T = number[]>(t: T, u?: T): { v: T };\ndeclare const arr: [string | number[], string | number[]];\n'
   + 'const r = makeBox(...arr);\nr.v.at(0);',
   (adapter, prog, lbl) => checkGenericAt(adapter, prog, lbl),
+);
+
+runBoth(
+  'pickarm: ambient rest-param spread with heterogeneous elements keeps the type-param default opaque (generic)',
+  'declare function makeBox<T = number[]>(...xs: T[]): { v: T };\ndeclare const arr: (string | number[])[];\n'
+  + 'const r = makeBox(...arr);\nr.v.at(0);',
+  (adapter, prog, lbl) => checkGenericAt(adapter, prog, lbl),
+);
+
+runBoth(
+  'pickarm: ambient rest-param spread with homogeneous elements infers the element type',
+  'declare function makeBox<T = number[]>(...xs: T[]): { v: T };\ndeclare const arr: string[];\n'
+  + 'const r = makeBox(...arr);\nr.v.at(0);',
+  (adapter, prog, lbl) => {
+    checkType(lbl, atReceiver(adapter, prog), { primitive: true, kind: 'string' });
+  },
 );
 
 runBoth(
@@ -11926,9 +11963,10 @@ runBoth(
 
 runBoth(
   'pickarm: a spread in the redecl RHS keeps the slice element generic',
-  'var rest = "abc";\n// @ts-expect-error the member read is the probe, and the right answer is a type without it\n'
-  + 'function f(xs: number[]) { { var [a, ...rest] = [1, ...xs]; } return rest[0].at(-1); }',
+  'function f(xs) { var rest = "abc"; { var [a, ...rest] = [1, ...xs]; } return rest[0].at(-1); }',
   (adapter, prog, lbl) => checkGenericAt(adapter, prog, lbl),
+  undefined,
+  'script',
 );
 
 runBoth(
@@ -12641,10 +12679,15 @@ runBoth('logical fold: symbol || array -> symbol', 'const x = Symbol("s") || [1]
   checkType(lbl, adapter.makeResolver().resolveNodeType(decl.get('init')), { primitive: true, kind: 'symbol' });
 });
 
-runBoth('logical no-fold: falsy-able string left keeps the union', 'const x = "s" || [1];', (adapter, prog, lbl) => {
+runBoth('logical no-fold: falsy-able string left keeps the union', 'function f(s: string) { const x = s || [1]; }', (adapter, prog, lbl) => {
+  const decl = adapter.pickPath(prog, 'VariableDeclarator');
+  check(lbl, adapter.makeResolver().resolveNodeType(decl.get('init')), null);
+});
+
+runBoth('logical no-fold: empty string || left never folds to string', 'const x = "" || [1];', (adapter, prog, lbl) => {
   const decl = adapter.pickPath(prog, 'VariableDeclarator');
   const type = adapter.makeResolver().resolveNodeType(decl.get('init'));
-  check(lbl, type?.type !== 'string', true);
+  check(lbl, type === null || (!type.primitive && type.constructor === 'Array'), true);
 });
 
 runBoth('logical fold: always-truthy && narrows to right', 'const x = [1] && "s";', (adapter, prog, lbl) => {
@@ -12652,10 +12695,15 @@ runBoth('logical fold: always-truthy && narrows to right', 'const x = [1] && "s"
   checkType(lbl, adapter.makeResolver().resolveNodeType(decl.get('init')), { primitive: true, kind: 'string' });
 });
 
-runBoth('logical no-fold: falsy-able && left keeps the union', 'const x = "s" && [1];', (adapter, prog, lbl) => {
+runBoth('logical no-fold: falsy-able && left keeps the union', 'function f(s: string) { const x = s && [1]; }', (adapter, prog, lbl) => {
+  const decl = adapter.pickPath(prog, 'VariableDeclarator');
+  check(lbl, adapter.makeResolver().resolveNodeType(decl.get('init')), null);
+});
+
+runBoth('logical no-fold: empty string && left never folds to right', 'const x = "" && [1];', (adapter, prog, lbl) => {
   const decl = adapter.pickPath(prog, 'VariableDeclarator');
   const type = adapter.makeResolver().resolveNodeType(decl.get('init'));
-  check(lbl, type?.constructor !== 'Array' && type?.type !== 'string', true);
+  check(lbl, type === null || (type.primitive && type.type === 'string'), true);
 });
 
 runBoth('logical no-fold: document.all && keeps the union', 'const x = document.all && [1];', (adapter, prog, lbl) => {
@@ -12939,7 +12987,9 @@ for (const [type, family] of [
       `function f(rows: ${ type }) { ${ read } const out = item ?? 'word'; }`,
       (parser, program, label) => {
         const out = parser.pickPath(program, 'VariableDeclarator', path => path.node.id.name === 'out');
-        check(label, parser.makeResolver().resolveNodeType(out.get('init'))?.constructor ?? null, family);
+        const resolved = parser.makeResolver().resolveNodeType(out.get('init'));
+        if (family) checkType(label, resolved, { primitive: false, kind: 'object', ctor: family });
+        else check(label, resolved, null);
       },
     );
   }
@@ -13629,21 +13679,31 @@ runBoth(
   },
 );
 
-// the shared per-node resolution cache must serve BOTH consumer contexts of one binding:
+// the shared per-node resolution cache must serve BOTH consumer contexts of the SAME AST node:
 // the receiver narrow reads the marked type's Array family (marker ignored, throw parity),
-// the logical gate reads the marker - neither context may poison the other
+// the logical gate reads the marker - neither query order may poison the other
 runBoth(
-  'dual use: one binding narrows as receiver and stays unfolded as logical left',
-  'function f(r: number[] | null) { const a = r; const x = r ?? "s"; }',
+  'dual use: one node narrows as receiver and stays unfolded as logical left',
+  'function f(r: number[] | null) { const x = r ?? "s"; }',
   (adapter, prog, lbl) => {
-    const resolver = adapter.makeResolver();
-    const declA = adapter.pickPath(prog, 'VariableDeclarator', p => p.node.id?.name === 'a');
-    const typeA = resolver.resolveNodeType(declA.get('init'));
-    checkType(`${ lbl } (receiver family)`, typeA, { primitive: false, kind: 'object', ctor: 'Array' });
-    check(`${ lbl } (marker present)`, typeA?.mayBeNullish, true);
     const declX = adapter.pickPath(prog, 'VariableDeclarator', p => p.node.id?.name === 'x');
-    const typeX = resolver.resolveNodeType(declX.get('init'));
-    check(`${ lbl } (logical no-fold)`, typeX?.constructor !== 'Array' && typeX?.type !== 'string', true);
+    const logical = declX.get('init');
+    const left = logical.get('left');
+    for (const order of ['left-first', 'whole-first']) {
+      const resolver = adapter.makeResolver();
+      let typeLeft;
+      let typeX;
+      if (order === 'left-first') {
+        typeLeft = resolver.resolveNodeType(left);
+        typeX = resolver.resolveNodeType(logical);
+      } else {
+        typeX = resolver.resolveNodeType(logical);
+        typeLeft = resolver.resolveNodeType(left);
+      }
+      checkType(`${ lbl }/${ order } (receiver family)`, typeLeft, { primitive: false, kind: 'object', ctor: 'Array' });
+      check(`${ lbl }/${ order } (marker present)`, typeLeft?.mayBeNullish, true);
+      check(`${ lbl }/${ order } (logical no-fold)`, typeX, null);
+    }
   },
 );
 
@@ -13667,8 +13727,9 @@ runBoth(
 );
 
 // --- Structure-preserving wrapper x wide-keyword args ---
-// `NoInfer<unknown>` / `Partial<any>` / `Readonly<object>` resolve NULL like the bare keyword
-// (generic-instance emission), NOT the Object fallback (which suppressed `.at` / `.includes`);
+// `NoInfer<unknown>` / `Partial<any>` resolve NULL like the bare keywords (generic-instance
+// emission), and `Readonly<object>` mirrors bare `object` (`$Object(null)` with the
+// `objectKeyword` marker), NOT the `Object` fallback (which suppressed `.at` / `.includes`);
 // the Object fallback stays for closed type-literal inners, and concrete args keep their narrow
 
 runBoth('wrapper wide-keyword: NoInfer<unknown> -> null', 'declare const v: NoInfer<unknown>; v;', (adapter, prog, lbl) => {
@@ -13690,8 +13751,17 @@ runBoth('wrapper wide-keyword mirrors the bare keyword: Readonly<object>', 'decl
   const w = resolver.resolveNodeType(wrapped.get('id'));
   const bt = resolver.resolveNodeType(bare.get('id'));
   if (!w || !bt) return fail(lbl, `null resolution: wrapped=${ !!w } bare=${ !!bt }`);
-  check(lbl, w.constructor === bt.constructor && w.primitive === bt.primitive, true);
+  check(lbl, w.constructor === bt.constructor && w.primitive === bt.primitive && w.objectKeyword === true && bt.objectKeyword === true, true);
 });
+
+runBoth(
+  'wrapper wide-keyword preserves objectKeyword in conditionals: Readonly<object>',
+  'type C<T> = T extends Readonly<object> ? number[] : string; declare const v: C<string>; const x = v;',
+  (adapter, prog, lbl) => {
+    const decl = adapter.pickPath(prog, 'VariableDeclarator', pp => pp.node.id?.name === 'x');
+    checkType(lbl, adapter.makeResolver().resolveNodeType(decl.get('init')), { primitive: true, kind: 'string' });
+  },
+);
 
 // ... and so does an argument nothing resolves - an import, an undeclared name, an unconstrained
 // parameter - while an alias of a closed type literal keeps the Object fallback
@@ -14301,7 +14371,7 @@ for (const [label, body, want] of [
 
 // field-wins: the field is declared BEFORE the same-named method, and still answers the read
 runBoth(
-  'class field wins over an earlier-declared method of the same name',
+  'class field wins over a later-declared method of the same name',
   `
     // @ts-expect-error duplicate members are the shape under test
     class C { m: string[] = []; m(): Map<string, number> { return new Map(); } }
@@ -14372,20 +14442,52 @@ runBoth(
   },
 );
 
-// bodyless overload signatures of one name fold to their common return; the implementation
-// signature (with a body) is not one of them, so its own annotation does not join the fold
+// bodyless overload signatures of one name fold to their common return on an indiscriminable arg;
+// the implementation signature (with a body) is not one of them, so its wider annotation does not
+// join the fold
 runBoth(
-  'bodyless overloads of one name fold to their common return',
+  'bodyless overloads of one name fold to their common return (excluding implementation)',
   `
-    declare class C { m(a: string): Map<string, number>; m(a: number): Map<string, number>; }
-    declare const c: C;
-    const r = c.m('x');
+    class C {
+      m(a: string): Map<string, number>;
+      m(a: number): Map<string, number>;
+      m(a: string | number): Map<string, number> | Set<number> { return new Map(); }
+    }
+    function g(c: C, u) { return c.m(u); }
   `,
   (adapter, prog, lbl) => {
     const calls = adapter.collectPaths(prog, 'CallExpression');
     const call = calls.find(p => p.node.callee?.type === 'MemberExpression' && p.node.callee.property?.name === 'm');
     if (!call) return fail(lbl, 'no c.m() found');
     checkType(lbl, adapter.makeResolver().resolveNodeType(call), { primitive: false, ctor: 'Map' });
+  },
+);
+
+runBoth(
+  'declare class overloads of one name fold to their common return on an indiscriminable arg',
+  `
+    declare class C { m(a: string): Map<string, number>; m(a: number): Map<string, number>; }
+    function g(c: C, u) { return c.m(u); }
+  `,
+  (adapter, prog, lbl) => {
+    const calls = adapter.collectPaths(prog, 'CallExpression');
+    const call = calls.find(p => p.node.callee?.type === 'MemberExpression' && p.node.callee.property?.name === 'm');
+    if (!call) return fail(lbl, 'no c.m() found');
+    checkType(lbl, adapter.makeResolver().resolveNodeType(call), { primitive: false, ctor: 'Map' });
+  },
+);
+
+runBoth(
+  'declare class overloads with diverging returns stay open on an indiscriminable arg',
+  `
+    declare class C { m(a: string): Map<string, number>; m(a: number): Set<number>; }
+    function g(c: C, u) { return c.m(u); }
+  `,
+  (adapter, prog, lbl) => {
+    const calls = adapter.collectPaths(prog, 'CallExpression');
+    const call = calls.find(p => p.node.callee?.type === 'MemberExpression' && p.node.callee.property?.name === 'm');
+    if (!call) return fail(lbl, 'no c.m() found');
+    check(lbl, adapter.makeResolver().resolveNodeType(call), null);
   },
 );
 
@@ -15087,11 +15189,12 @@ for (const [label, code, callee] of [
 }
 
 // the renamed case above must read the KEY, not the local name - a walk that used the binding name
-// would miss the member entirely, so a string-returning twin pins which side is read
+// would resolve `other()` (Array) instead of `m()` (string), pinning which side is read
 checkDestructuredCall(
   'destructured member reads the key, not the local name',
-  'interface I { m(): string; other(): number[]; }\ndeclare const i: I;\nconst { m } = i;\nconst v = m();',
+  'interface I { m(): string; other(): number[]; }\ndeclare const i: I;\nconst { m: other } = i;\nconst v = other();',
   { primitive: true, kind: 'string' },
+  'other',
 );
 
 // an OVERLOADED member has no single answer without the call site, and this lane resolves the NAME.

@@ -515,12 +515,13 @@ checkDeep(
   runBoth('nested receiver/one tree, two instances answer apart', 'const { Array: { from } } = globalThis;', (adapter, prog, lbl) => {
     const type = adapter.name === 'babel' ? 'ObjectProperty' : 'Property';
     const outer = adapter.pickPath(prog, type, p => p.node.key?.name === 'Array');
+    const pristine = nestedAdapter(null);
     // the pristine instance answers first and seeds any memo behind the call
-    check(`${ lbl } pristine instance`, resolveNestedDestructureReceiver(outer, nestedAdapter(null)), 'Array');
+    check(`${ lbl } pristine instance`, resolveNestedDestructureReceiver(outer, pristine), 'Array');
     // ... and an instance for which the file overwrote that very slot must NOT be served it
     check(`${ lbl } mutated-slot instance`, resolveNestedDestructureReceiver(outer, nestedAdapter('Array')), null);
     // the first instance keeps its own answer after the second asked
-    check(`${ lbl } pristine instance again`, resolveNestedDestructureReceiver(outer, nestedAdapter(null)), 'Array');
+    check(`${ lbl } pristine instance again`, resolveNestedDestructureReceiver(outer, pristine), 'Array');
   });
 }
 

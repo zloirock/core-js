@@ -17,8 +17,9 @@ const knownReturnTypes = createRequire(import.meta.url)('@core-js/compat/known-b
 
 const { check, checkTruthy, finish } = createChecker('holder-call-slot-domain');
 
-// Knowing these are methods gives no guarantee that a holder stays local at any argument slot.
-const CALLABILITY_ONLY = new Set(['JSON.parse', 'Object.create', 'Reflect.apply', 'Reflect.construct']);
+// Knowing these are methods gives no guarantee that a holder stays local at any argument slot
+// (for Reflect.get, slots 0..2 are already in HANDS_ON and slot 3 escapes by callability past arity).
+const CALLABILITY_ONLY = new Set(['JSON.parse', 'Object.create', 'Reflect.apply', 'Reflect.construct', 'Reflect.get']);
 
 // what each static does with the values it is handed, written from the callees' own behaviour rather
 // than read off the registry, so a registry row that claims too little or too much shows up here as a
@@ -66,6 +67,7 @@ const HANDS_ON = [
   ]),
   new Set(['Object.setPrototypeOf', 'Promise.try', 'Reflect.get', 'Reflect.setPrototypeOf']),
   new Set(['Array.from', 'Array.fromAsync', 'Promise.try', 'Reflect.get', 'Reflect.set', ...TYPED_ARRAYS.map(name => `${ name }.from`)]),
+  new Set(['Promise.try', 'Reflect.set']),
 ];
 // the `setPrototypeOf` pair also INSTALLS a prototype on its first argument, and the holder then owns
 // inherited bodies nobody read. the shapes below hand them a dispatching second argument, so every
@@ -137,6 +139,7 @@ const SHAPES = [
   ],
   ['slot 1, result discarded', (call, arg) => `${ call }(other, ${ arg });`, pair => !methodsLeave(pair, 1)],
   ['slot 2, result discarded', (call, arg) => `${ call }(other, other, ${ arg });`, pair => !methodsLeave(pair, 2)],
+  ['slot 3, result discarded', (call, arg) => `${ call }(other, other, other, ${ arg });`, pair => !methodsLeave(pair, 3)],
   [
     'slot 0, result held',
     (call, arg) => `sink(${ call }(${ arg }, other));`,
@@ -209,6 +212,7 @@ const PLAIN_SHAPES = [
   ],
   ['slot 1, result discarded', pair => `${ pair }(other, holder);`, pair => HANDS_ON[1].has(pair)],
   ['slot 2, result discarded', pair => `${ pair }(other, other, holder);`, pair => HANDS_ON[2].has(pair)],
+  ['slot 3, result discarded', pair => `${ pair }(other, other, other, holder);`, pair => HANDS_ON[3].has(pair)],
 ];
 
 function buildPlainSource(shape) {

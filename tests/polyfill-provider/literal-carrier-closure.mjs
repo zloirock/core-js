@@ -94,7 +94,8 @@ for (const [family, value, expected] of [
   for (const [name, extra, narrow] of carriers) {
     const writes = extra.replaceAll('REPLACEMENT', family === 'array' ? '"xy"' : '[1, 2]');
     runBoth(`${ family } carrier ${ name }`, `const box = { data: ${ value } }; ${ writes } box.data.at(0);`, (adapter, prog, label) => {
-      const member = adapter.pickPath(prog, 'MemberExpression', p => p.node.property?.name === 'at');
+      const member = adapter.collectPaths(prog, 'MemberExpression', p => p.node.property?.name === 'at').at(-1);
+      check(`${ label } target is box.data`, member.node.object.type === 'MemberExpression' && member.node.object.object?.name === 'box', true);
       const type = adapter.makeResolver().resolveNodeType(member.get('object'));
       if (narrow) checkType(label, type, expected);
       else check(`${ label } widened`, type, null);
@@ -105,7 +106,8 @@ for (const [family, value, expected] of [
       `${ family } nested literal ${ name }`,
       `const wrap = { box: { data: ${ value } } }; ${ extra } wrap.box.data.at(0);`,
       (adapter, prog, label) => {
-        const member = adapter.pickPath(prog, 'MemberExpression', p => p.node.property?.name === 'at');
+        const member = adapter.collectPaths(prog, 'MemberExpression', p => p.node.property?.name === 'at').at(-1);
+        check(`${ label } target is wrap.box.data`, member.node.object.type === 'MemberExpression' && member.node.object.property?.name === 'data', true);
         const type = adapter.makeResolver().resolveNodeType(member.get('object'));
         if (narrow) checkType(label, type, expected);
         else check(`${ label } widened`, type, null);

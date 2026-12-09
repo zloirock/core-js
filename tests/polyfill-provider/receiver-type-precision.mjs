@@ -722,10 +722,13 @@ runBoth(
     const result = adapter.pickPath(program, 'VariableDeclarator', p => p.node.id?.name === 'result');
     for (const reverse of [false, true]) {
       const resolver = adapter.makeResolver();
-      if (!reverse) resolver.resolveNodeType(call.get('init'));
+      let callType;
+      if (!reverse) callType = resolver.resolveNodeType(call.get('init'));
       const type = resolver.resolveNodeType(result.get('init'));
-      if (reverse) resolver.resolveNodeType(call.get('init'));
-      check(`${ name }/${ reverse ? 'constructor first' : 'callable first' }`, type?.constructor, 'Array');
+      if (reverse) callType = resolver.resolveNodeType(call.get('init'));
+      const order = reverse ? 'constructor first' : 'callable first';
+      check(`${ name }/${ order }/constructor`, type?.constructor, 'Array');
+      check(`${ name }/${ order }/callable`, callType, null);
     }
   },
 );

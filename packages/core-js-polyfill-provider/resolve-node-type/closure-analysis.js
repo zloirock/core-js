@@ -327,7 +327,7 @@ export function createClosureAnalysis({
   // own-this method read is sound only as a direct call, while a plain data-field read stays local -
   // the field VALUE leaves, not the anon
   function readThroughMember(parent, parentPath, valuePath, objectPath, fieldPath, valueRead) {
-    if (unwrapRuntimeExpr(parent.object) !== valuePath.node) return {};
+    if (unwrapRuntimeExpr(parent.object) !== unwrapRuntimeExpr(valuePath.node)) return {};
     if (!fieldPath.length) {
       const methodInfo = objectOwnThisMethodInfo(objectPath.node);
       return { escapes: !!methodInfo && methodReadLeaks(parent, parentPath, methodInfo, valueRead) };
@@ -363,7 +363,7 @@ export function createClosureAnalysis({
   function returnKeepsHolder(path, value, object, fields) {
     const parent = path.node;
     if (fields.length || parent.type !== 'ReturnStatement'
-      && !(parent.type === 'ArrowFunctionExpression' && unwrapRuntimeExpr(parent.body) === value.node)) return false;
+      && !(parent.type === 'ArrowFunctionExpression' && unwrapRuntimeExpr(parent.body) === unwrapRuntimeExpr(value.node))) return false;
     const fn = parent.type === 'ArrowFunctionExpression' ? parent : findNearestVarScopeOwner(path)?.node;
     return returnedObjectStaysLocal(fn, path, object.node);
   }
@@ -390,13 +390,18 @@ export function createClosureAnalysis({
     // EVERY non-escaping terminal answers through this, never with a bare empty closure: once the
     // climb has passed through a carrier NAME, the object is reachable as that name and writes through
     // it must still fold. an empty closure would claim there are no external writers at all
-    function local() {
+    function local(target) {
+      if (target) {
+        pendingCarrier ??= target.closure ?? null;
+        if (target.leaks) return null;
+      }
       return receiverClosure.size ? receiverClosure : pendingCarrier ?? EMPTY_CLOSURE;
     }
     for (;;) {
       const parentPath = peelParenAndTSParentPath(valuePath);
       const parent = parentPath?.node;
       if (!parent) return local();
+      const valueNode = unwrapRuntimeExpr(valuePath.node);
       // value flows into a container / forwarder (`return [{...}]`, `f({ k: {...} })`) - escape is
       // decided at the OUTERMOST carrier, not the immediate parent, so climb and re-test
       // a spread is TERMINAL, not a container to enter: it copies the anon's own enumerable props out
@@ -415,7 +420,7 @@ export function createClosureAnalysis({
       switch (parent.type) {
         case 'ThrowStatement': {
           const handler = throwCatchHandler(parentPath);
-          const target = handler?.node.param
+          return local(handler?.node.param
             ? bindingTargetClosure(
               handler.node.param,
               handler.get('param'),
@@ -425,9 +430,7 @@ export function createClosureAnalysis({
               receiverClosure,
               valueRead,
             )
-            : { leaks: !handler };
-          pendingCarrier ??= target.closure ?? null;
-          return target.leaks ? null : local();
+            : { leaks: !handler });
         }
         // a member read on the tracked value: while slot steps remain it consumes the leading one
         // (`[{...}][0]` extracts through the inline carrier - the read RESULT carries the anon on, and
@@ -448,9 +451,9 @@ export function createClosureAnalysis({
         // binding leaks, OR (for a nested anon) a held read of the anon's own slot aliases it out.
         // a pattern id (`const [g] = [{...}]`) binds the matched values to TARGET vars - escape iff any
         // target binding leaks against the anon's remainder path inside the value it received
-        case 'VariableDeclarator': {
-          if (unwrapRuntimeExpr(parent.init) !== valuePath.node) return local();
-          const target = bindingTargetClosure(
+        case 'VariableDeclarator':
+          if (unwrapRuntimeExpr(parent.init) !== valueNode) return local();
+          return local(bindingTargetClosure(
             parent.id,
             parentPath.get('id'),
             parentPath.scope,
@@ -458,10 +461,7 @@ export function createClosureAnalysis({
             fieldPath,
             receiverClosure,
             valueRead,
-          );
-          pendingCarrier ??= target.closure ?? null;
-          return target.leaks ? null : local();
-        }
+          ));
         // `x = <carrier>` (locally rebinds x) / `obj.f = <carrier>` (member store) AND forwards the value.
         // a logical-assign (`x ||= ...` / `obj.f ??= ...`) stores the RHS by reference too - same routing;
         // a coercing compound (`+=`, ...) is excluded from `VALUE_FLOW_ASSIGN_OPS` and stays local.
@@ -471,7 +471,7 @@ export function createClosureAnalysis({
         // TARGET slots: a member target is a member store with an uncertain holder (escape), a var target
         // escapes iff its binding leaks against the anon's remainder path inside the value it received
         case 'AssignmentExpression': {
-          if (!VALUE_FLOW_ASSIGN_OPS.has(parent.operator) || unwrapRuntimeExpr(parent.right) !== valuePath.node) return local();
+          if (!VALUE_FLOW_ASSIGN_OPS.has(parent.operator) || unwrapRuntimeExpr(parent.right) !== valueNode) return local();
           const target = bindingTargetClosure(
             unwrapRuntimeExpr(parent.left),
             parentPath.get('left'),
@@ -498,13 +498,13 @@ export function createClosureAnalysis({
         // the iteration consumes the leading array slot, so the loop var carries the anon's path WITHIN the
         // element (`for (o of [{ wrap: {...} }]) sink(o.wrap)` -> the element's `wrap` slot is held)
         case 'ForOfStatement': {
-          if (unwrapRuntimeExpr(parent.right) !== valuePath.node) return local();
+          if (unwrapRuntimeExpr(parent.right) !== valueNode) return local();
           // the object ITSELF as the iteration source binds nothing: with no iterator of its own the
           // loop throws before the body runs, so the head consumes it exactly like a `for...in` head
           if (!fieldPath.length && !mayIterateItself(objectPath.node)) return local();
           const left = parentPath.get('left');
           const targetPath = parent.left?.type === 'VariableDeclaration' ? left.get('declarations')[0].get('id') : left;
-          const target = bindingTargetClosure(
+          return local(bindingTargetClosure(
             targetPath.node,
             targetPath,
             parentPath.scope,
@@ -512,9 +512,7 @@ export function createClosureAnalysis({
             fieldPath.slice(1),
             receiverClosure,
             valueRead,
-          );
-          pendingCarrier ??= target.closure ?? null;
-          return target.leaks ? null : local();
+          ));
         }
         // the object is a DEFAULT value (`function f(o = {...})` param default / `const { x = {...} } = src`
         // destructure default). it binds to the default's TARGET, so a held read of the nested anon's slot
@@ -524,9 +522,9 @@ export function createClosureAnalysis({
         // is reachable ONLY through the holder, which this walk analyzes, while a NAMED object keeps its
         // own binding too and the holder is an extra channel over it - so the named side reports the
         // default-value reference as an escaping read instead
-        case 'AssignmentPattern': {
-          if (unwrapRuntimeExpr(parent.right) !== valuePath.node) return local();
-          const target = bindingTargetClosure(
+        case 'AssignmentPattern':
+          if (unwrapRuntimeExpr(parent.right) !== valueNode) return local();
+          return local(bindingTargetClosure(
             parent.left,
             parentPath.get('left'),
             parentPath.scope,
@@ -534,10 +532,7 @@ export function createClosureAnalysis({
             fieldPath,
             receiverClosure,
             valueRead,
-          );
-          pendingCarrier ??= target.closure ?? null;
-          return target.leaks ? null : local();
-        }
+          ));
         // every position this walk has no mechanics of its own for is answered by the shared
         // enumeration - the same one the named-holder classifier asks. FORWARDS never reaches here
         // (a carrier was taken above), so the tag is CONSUMES, HANDS_OUT, or an argument slot whose
@@ -552,7 +547,7 @@ export function createClosureAnalysis({
           if (fieldPath.length) return null;
           return callArgumentEscapes({
             callNode: parent,
-            argNode: parent.arguments.find(arg => unwrapRuntimeExpr(arg) === valuePath.node),
+            argNode: parent.arguments.find(arg => unwrapRuntimeExpr(arg) === valueNode),
             argPath: valuePath,
             methodInfo: objectOwnThisMethodInfo(objectPath.node),
             valueRead,

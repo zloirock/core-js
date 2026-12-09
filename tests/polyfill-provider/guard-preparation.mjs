@@ -16,6 +16,7 @@ import {
 } from '../../packages/core-js-polyfill-provider/detect-usage/guard-preparation.js';
 import {
   markRenderedStoredValue,
+  nodeSpan,
   receiverContainsOptional,
   trustedIdentifierAliasWrite,
   unwrapRuntimeExpr,
@@ -23,7 +24,7 @@ import {
 import { cloneNode, planReceiverMemo, renderKeptSequenceTail } from '../../packages/core-js-polyfill-provider/render.js';
 import { createBabelAdapter } from '../../packages/core-js-babel-plugin/internals/detect-usage.js';
 import { createEstreeAdapter } from '../../packages/core-js-unplugin/internals/detect-usage.js';
-import { createChecker } from './harness.mjs';
+import { adapters, createChecker } from './harness.mjs';
 
 const { check, checkDeep, finish, runBoth } = createChecker('guard-preparation');
 
@@ -221,7 +222,6 @@ for (const [name, expression, expected, setup = '', mutated = false] of [
   ['shadowed realm constructor', 'globalThis.Array', null, 'const globalThis = { Array: {} };'],
   ['mutated global slot', 'held = Array', null, '', true],
   ['ordinary property', 'globalThis.custom', null],
-  ['script this is not a named realm memo', 'this.Array', null],
   ['literal constructor slot', 'box.C', null, 'const box = { C: Array };'],
 ]) runBoth(`constructor memo/${ name }`, `${ setup } let held, other; const result = ${ expression };`, (parser, program, label) => {
   const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'result');
@@ -236,6 +236,20 @@ for (const [name, expression, expected, setup = '', mutated = false] of [
   check(`${ label }/constructor alias`, memoReceiverGlobalName(source, ctx, { constructors: true }), expected);
   check(`${ label }/read only`, JSON.stringify(program.node), before);
 });
+
+for (const parser of adapters) {
+  const program = parser.parseAndScope('let held, other; const result = this.Array;', 'script');
+  const label = `constructor memo/script this is not a named realm memo [${ parser.name }]`;
+  check(`${ label }/script sourceType`, program.node.sourceType, 'script');
+  const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'result');
+  const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
+  const ctx = { scope: path.scope, path, adapter, resolvePure };
+  const source = path.node.init;
+  const before = JSON.stringify(program.node);
+  check(`${ label }/no constructor alias requested`, memoReceiverGlobalName(source, ctx), null);
+  check(`${ label }/constructor alias`, memoReceiverGlobalName(source, ctx, { constructors: true }), null);
+  check(`${ label }/read only`, JSON.stringify(program.node), before);
+}
 
 for (const method of ['usage-pure', 'usage-global']) runBoth(
   `later write/${ method }`,
@@ -626,7 +640,12 @@ for (const positioned of [false, true]) runBoth(
   (parser, program, label) => {
     const path = parser.pickPath(program, 'VariableDeclarator');
     const node = unwrapRuntimeExpr(cloneNode(path.node.init));
-    if (!positioned) delete node.end;
+    if (!positioned) {
+      delete node.start;
+      delete node.end;
+      delete node.loc;
+      check(`${ label }/span stripped`, nodeSpan(node), null);
+    }
     const object = unwrapRuntimeExpr(node.object);
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     const ctx = { path, scope: path.scope, adapter, resolvePure };

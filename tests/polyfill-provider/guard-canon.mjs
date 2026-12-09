@@ -31,6 +31,7 @@ import {
   planProvenNavGuardCollapse,
 } from '../../packages/core-js-polyfill-provider/detect-usage/resolve.js';
 import {
+  nodeSpan,
   walkAstNodes,
   withCanonQuestion,
   unwrapRuntimeExpr,
@@ -518,14 +519,16 @@ for (const source of [
   withCanonQuestion(() => check(`${ label }/fresh question`, resolveInlineCalleeFunction(callHop), null));
   check(`${ label }/fresh binding proof`, reads, firstReads * 2);
   const sentinel = {};
+  let caught = null;
   try {
     withCanonQuestion(() => {
       resolveInlineCalleeFunction(callHop);
       throw sentinel;
     });
   } catch (error) {
-    check(`${ label }/question forwards the exception`, error, sentinel);
+    caught = error;
   }
+  check(`${ label }/question forwards the exception`, caught, sentinel);
   resolveInlineCalleeFunction(callHop);
   check(`${ label }/exception released the answers`, reads, firstReads * 4);
 });
@@ -987,10 +990,17 @@ for (const spanless of [false, true]) {
     "let held; let before = 0; let after = 0; (before++, held = globalThis.window)?.[(after++, 'self')].Array ?? {};",
     (adapter, program, label) => {
       const receiverPath = adapter.pickPath(program, 'LogicalExpression');
-      if (spanless) walkAstNodes(program.node, node => {
-        delete node.start;
-        delete node.end;
-      });
+      if (spanless) {
+        walkAstNodes({
+          root: program.node,
+          visit(node) {
+            delete node.start;
+            delete node.end;
+            delete node.loc;
+          },
+        });
+        check(`${ label }/spans stripped`, nodeSpan(receiverPath.node), null);
+      }
       const plan = planSynthReceiverGuard({
         receiver: receiverPath.node,
         scope: receiverPath.scope,

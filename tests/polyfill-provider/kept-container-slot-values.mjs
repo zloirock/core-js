@@ -1,7 +1,7 @@
 // Keeping a read permits the global method to retain the literal's possible slot value.
 // A receiver-dropping caller still needs an authoritative key and an effect-free getter.
 import { findNamespaceMemberValue } from '../../packages/core-js-polyfill-provider/helpers/class-walk.js';
-import { collectFileCensus, unwrapRuntimeExpr, walkAstNodes } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
+import { collectFileCensus, nodeSpan, unwrapRuntimeExpr, walkAstNodes } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
 import { mutationShapesReducer } from '../../packages/core-js-polyfill-provider/detect-usage/mutations.js';
 import { staticContainerReceiverName } from '../../packages/core-js-polyfill-provider/detect-usage/destructure.js';
 import { createBabelAdapter } from '../../packages/core-js-babel-plugin/internals/detect-usage.js';
@@ -107,7 +107,7 @@ const slotRows = [
   ['conditional write', 'if (flag) slot[0] = {};', '', true],
   ['logical write', 'slot[0] &&= {};', '', true],
   ['write after read', '', 'slot[0] = {};', true],
-  ['unlocated write', '', 'slot[0] = {};', true],
+  ['unlocated write', 'slot[0] = {};', '', true],
   ['deferred write', 'function replace() { slot[0] = {}; }', '', true],
   ['same value', 'slot[0] = slot[0];', '', true],
   ['opaque value', 'slot[0] = replacement;', '', true],
@@ -170,11 +170,19 @@ const sourceRows = [
 ];
 for (const parser of adapters) for (const [name, source, keepsInitial] of sourceRows) {
   const program = parser.parseAndScope(source);
-  if (name === 'unlocated write') walkAstNodes({ root: program.node, visit(node) {
-    delete node.start;
-    delete node.end;
-  } });
-  const read = parser.pickPath(program, 'MemberExpression', path => path.node.property.name === 'from');
+  if (name === 'unlocated write') {
+    walkAstNodes({
+      root: program.node,
+      visit(node) {
+        delete node.start;
+        delete node.end;
+        delete node.loc;
+      },
+    });
+    check(`${ parser.name }: written slot: ${ name }: spans stripped`, nodeSpan(program.node), null);
+  }
+  const read = parser.collectPaths(program, 'MemberExpression', path => path.node.property.name === 'from').at(-1);
+  check(`${ parser.name }: written slot: ${ name }: targets slot read`, read?.parentPath?.node?.type, 'CallExpression');
   const census = collectFileCensus(program.node, [mutationShapesReducer()]);
   const options = {
     method: 'usage-global',

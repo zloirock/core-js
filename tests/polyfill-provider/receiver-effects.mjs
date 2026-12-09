@@ -12,6 +12,7 @@ import {
   planMethodCall,
   planOptionalMethodCall,
   renderReceiverEffects,
+  renderReceiverMemo,
   renderSymbolReceiverRoot,
   sequenceExpression,
 } from '../../packages/core-js-polyfill-provider/render.js';
@@ -67,9 +68,10 @@ for (const [name, prelude, expression, capture, firstEffects] of [
     && node.left.name === '_held' ? 'capture' : source.slice(node.start, node.end)) ?? [], firstEffects);
 });
 
-runBoth('capture order belongs to the rendered first read', 'const result = box.rows[(key(), "at")];', (parser, program, label) => {
+runBoth('capture order belongs to the rendered first read', 'first(); const result = box.rows[(key(), "at")];', (parser, program, label) => {
   const path = parser.pickPath(program, 'VariableDeclarator');
   const member = unwrapRuntimeExpr(path.node.init);
+  const first = parser.pickPath(program, 'CallExpression', item => item.node.callee?.name === 'first').node;
   const [key] = peelNestedSequenceExpressions(member.property).prefix;
   const plan = planReceiverEffects({ receiver: member.object, sideEffects: [key], receiverReads: 1 });
   let capture;
@@ -82,15 +84,22 @@ runBoth('capture order belongs to the rendered first read', 'const result = box.
   check(`${ label } capture holds the receiver`, hostSlotNode(capture.right), member.object);
   check(`${ label } role and first effect share identity`, product.effects[0], capture);
   check(`${ label } receiver key remains after capture`, hostSlotNode(product.effects[1]), key);
-  const prefixed = renderReceiverEffects({ ...plan, prefixEffects: [key] }, hooks);
+  const prefixed = renderReceiverEffects({ ...plan, prefixEffects: [first] }, hooks);
+  check(`${ label } prefix, capture and key count`, prefixed.effects.length, 3);
+  check(`${ label } prefix precedes capture`, hostSlotNode(prefixed.effects[0]), first);
   check(`${ label } capture follows the prefix`, prefixed.effects[1], capture);
-  check(`${ label } the nonleading write stays in its effect slot`, prefixed.effects[1], capture);
-  const guarded = renderReceiverEffects({ ...plan, disjuncts: [member.object] }, hooks);
-  check(`${ label } a prepared guard keeps the same repeated read`, hostSlotNode(guarded.receiver).name, '_held');
-  check(`${ label } its capture stays in the guarded branch`, guarded.effects[0], capture);
-  const settled = renderReceiverEffects({ ...plan, disjuncts: [] }, hooks);
-  check(`${ label } settled checks use the captured value`, hostSlotNode(settled.receiver).name, '_held');
-  check(`${ label } a settled guard keeps its capture effect`, settled.effects[0], capture);
+  check(`${ label } key follows capture`, hostSlotNode(prefixed.effects[2]), key);
+  const suppliedMemo = renderReceiverMemo(plan, hooks);
+  const withMemo = renderReceiverEffects({ ...plan, prefixEffects: [first] }, {
+    memo: suppliedMemo,
+    embed: hostSlot,
+    mintRef() { throw new Error('A supplied memo must not allocate another capture'); },
+  });
+  check(`${ label } supplied memo keeps the same repeated read`, hostSlotNode(withMemo.receiver).name, '_held');
+  check(`${ label } supplied memo keeps prefix, capture and key`, withMemo.effects.length, 3);
+  check(`${ label } supplied memo keeps prefix before capture`, hostSlotNode(withMemo.effects[0]), first);
+  check(`${ label } supplied memo reuses its firstRead`, withMemo.effects[1], suppliedMemo.firstRead);
+  check(`${ label } supplied memo keeps key after capture`, hostSlotNode(withMemo.effects[2]), key);
   const prepared = renderReceiverEffects({
     ...plan,
     capture: false,

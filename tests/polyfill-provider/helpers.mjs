@@ -4016,8 +4016,20 @@ checkDeep('promotionPolicy/injected imports break the prologue', promotionVerdic
 // not the first of them
 checkDeep('promotionPolicy/literal run', promotionVerdict([realCode, bareDirective('a'), bareDirective('use strict'), realCode], [0]), { removed: 0, noop: 1 });
 // batch: the later candidate decides first, and its `0;` is the non-directive that blocks the
-// earlier one - so exactly one terminator lands
-checkDeep('promotionPolicy/two candidates share one terminator', promotionVerdict([realCode, realCode, bareDirective('use strict'), realCode], [0, 1]), { removed: 1, noop: 1 });
+// earlier one - so exactly one terminator lands, on distinct statement nodes
+{
+  const firstCode = { ...realCode };
+  const secondCode = { ...realCode };
+  const { toRemove, toReplaceWithNoop } = resolveBatchDirectivePromotionPolicy({
+    body: [firstCode, secondCode, bareDirective('use strict'), { ...realCode }],
+    candidateIndices: [0, 1],
+    injectedImportsBreakPrologue: false,
+  });
+  check('promotionPolicy/two candidates share one terminator (remove count)', toRemove.length, 1);
+  check('promotionPolicy/two candidates share one terminator (noop count)', toReplaceWithNoop.length, 1);
+  check('promotionPolicy/two candidates share one terminator (removes earlier)', toRemove[0], firstCode);
+  check('promotionPolicy/two candidates share one terminator (keeps terminator on later)', toReplaceWithNoop[0], secondCode);
+}
 
 // --- bindingBoundName: whichever shape the binding takes ---
 check('bindingBoundName/babel record', bindingBoundName({ identifier: { name: 'a' } }), 'a');

@@ -122,17 +122,24 @@ for (const [setup, receiver] of [
   const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'result');
   check(label, proxyReceiverValueCanBeUndefined(path.node.init, resolvePure, context(parser, path)), true);
 });
-for (const [setup, receiver, sourceKey] of [
-  ['function get() { return globalThis.window; }', 'get()?.Array?.from', null],
-  ['function get() { return globalThis; }', 'get().window?.Array?.from', 'window'],
-  ['', 'globalThis.window?.self?.Iterator.from', 'window'],
-  ['', '(globalThis.window?.self)?.Iterator?.from', 'window'],
-  ['', 'globalThis.window?.global?.Iterator.from', 'global'],
-  ['declare const flag: boolean;', '(flag ? (void 0) : globalThis)?.Iterator.from', null],
-  ['declare const flag: boolean;', '(flag ? (void 0 as any) : globalThis)?.Iterator.from', null],
-  ['declare const flag: boolean;', '(flag ? undefined! : globalThis)?.Iterator.from', null],
-  ['declare const flag: boolean;', '(flag ? (void 0 satisfies undefined) : globalThis)?.Iterator.from', null],
-  ['declare const flag: boolean;', '(flag ? globalThis : (void 0))?.Iterator.from', null],
+function describeGuardSource(node) {
+  const inner = unwrapRuntimeExpr(node);
+  if (!inner) return null;
+  if (inner.type === 'MemberExpression' || inner.type === 'OptionalMemberExpression') return `member:${ inner.property?.name }`;
+  if (inner.type === 'CallExpression' || inner.type === 'OptionalCallExpression') return `call:${ inner.callee?.name }`;
+  return inner.type;
+}
+for (const [setup, receiver, expectedSource] of [
+  ['function get() { return globalThis.window; }', 'get()?.Array?.from', 'call:get'],
+  ['function get() { return globalThis; }', 'get().window?.Array?.from', 'member:window'],
+  ['', 'globalThis.window?.self?.Iterator.from', 'member:window'],
+  ['', '(globalThis.window?.self)?.Iterator?.from', 'member:window'],
+  ['', 'globalThis.window?.global?.Iterator.from', 'member:global'],
+  ['declare const flag: boolean;', '(flag ? (void 0) : globalThis)?.Iterator.from', 'ConditionalExpression'],
+  ['declare const flag: boolean;', '(flag ? (void 0 as any) : globalThis)?.Iterator.from', 'ConditionalExpression'],
+  ['declare const flag: boolean;', '(flag ? undefined! : globalThis)?.Iterator.from', 'ConditionalExpression'],
+  ['declare const flag: boolean;', '(flag ? (void 0 satisfies undefined) : globalThis)?.Iterator.from', 'ConditionalExpression'],
+  ['declare const flag: boolean;', '(flag ? globalThis : (void 0))?.Iterator.from', 'ConditionalExpression'],
 ]) for (const native of [false, true]) runBoth(
   `guard/${ receiver }/${ native }`,
   `${ setup } const result = ${ receiver };`,
@@ -143,7 +150,7 @@ for (const [setup, receiver, sourceKey] of [
     const before = JSON.stringify(program.node);
     const result = undefinableOptionalGuard(unwrapRuntimeExpr(path.node.init), resolve, ctx);
     check(`${ label }/kind`, result.kind, 'guard');
-    check(`${ label }/source`, result.object?.property?.name ?? null, sourceKey);
+    check(`${ label }/source`, describeGuardSource(result.object), expectedSource);
     checkDeep(`${ label }/repeat`, undefinableOptionalGuard(unwrapRuntimeExpr(path.node.init), resolve, ctx), result);
     check(`${ label }/speculation`, JSON.stringify(program.node), before);
   },

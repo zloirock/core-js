@@ -71,9 +71,11 @@ for (const [name, expr, expected, fallback = null] of rows) {
           childBranch: (branch, slot) => cursor === 'path' ? branch.path.get(slot) : branch.node[slot],
           contextFor: (node, branch) => cursor === 'path' ? branch : { scope: init.scope, path: init },
           register({ source: branch, pure, callBranch, rescueSe }) {
+            const snippet = source.slice(branch.node.start, branch.node.end);
             check(`${ label }/${ cursor }/static`, pure.kind, 'static');
+            check(`${ label }/${ cursor }/entry`, pure.entry, snippet.includes('Iterator') ? 'iterator/from' : 'array/from');
             check(`${ label }/${ cursor }/rescue`, !!rescueSe, callBranch);
-            events.push(`${ branch.node === defaultNode ? 'default:' : callBranch ? 'call:' : '' }${ source.slice(branch.node.start, branch.node.end) }`);
+            events.push(`${ branch.node === defaultNode ? 'default:' : callBranch ? 'call:' : '' }${ snippet }`);
             return disposition !== 'reject';
           },
           ownsReceiver: () => disposition === 'owned',

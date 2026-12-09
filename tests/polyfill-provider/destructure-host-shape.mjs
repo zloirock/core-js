@@ -20,7 +20,7 @@ import {
   renderRetainedObjectCapture,
 } from '../../packages/core-js-polyfill-provider/destructure-host-shape.js';
 import { isLoopStatement } from '../../packages/core-js-polyfill-provider/resolve-node-type/exit-analysis.js';
-import { createChecker } from './harness.mjs';
+import { adapters, createChecker } from './harness.mjs';
 import {
   collectFileCensus,
   hasObjectRestAncestor,
@@ -1737,6 +1737,20 @@ for (const host of [
   }
 });
 
+for (const adapter of adapters) {
+  const prog = adapter.parseAndScope('with (context) (before(), ({ at } = source), after());', 'script');
+  const census = collectFileCensus(prog.node, [minifierSequenceReducer()]);
+  let dropped = 0;
+  const plan = planMinifierSequenceSplit(prog.node, { census, onDropLiteral() { dropped++; } });
+  const lbl = `minifier census statement positions (with) [${ adapter.name }]`;
+  check(`${ lbl }: planned`, plan.length, 1);
+  check(`${ lbl }: host type`, plan[0]?.host?.type, 'WithStatement');
+  check(`${ lbl }: host slot`, plan[0]?.key, 'body');
+  check(`${ lbl }: all live operands survive`, dropped, 0);
+  check(`${ lbl }: source position retained`, plan[0]?.host?.[plan[0]?.key] === plan[0]?.statement, true);
+  check(`${ lbl }: ordered products`, plan[0]?.products?.length, 3);
+}
+
 // --- minifier census: the un-braced slot half ---
 // the un-braced half of the statement lattice: slots that hold ONE statement instead of a list.
 // a pass rewriting a statement into several has to brace these first, so the enumeration has to
@@ -1760,8 +1774,19 @@ function splitSlotsOf(root) {
   return plan.filter(entry => entry.host).map(({ host, key }) => `${ host.type }.${ key }`).sort().join(',');
 }
 
-// every declared host reports its slot when the slot holds a bare statement
-for (const [type, keys] of SINGLE_STATEMENT_SLOTS) {
+// every single-statement host independently enumerated (not derived from SINGLE_STATEMENT_SLOTS)
+const EXPECTED_SINGLE_STATEMENT_SLOTS = [
+  ['DoWhileStatement', ['body']],
+  ['ForInStatement', ['body']],
+  ['ForOfStatement', ['body']],
+  ['ForStatement', ['body']],
+  ['IfStatement', ['consequent', 'alternate']],
+  ['LabeledStatement', ['body']],
+  ['WhileStatement', ['body']],
+  ['WithStatement', ['body']],
+];
+checkDeep('minifier census/SINGLE_STATEMENT_SLOTS covers every host', [...SINGLE_STATEMENT_SLOTS], EXPECTED_SINGLE_STATEMENT_SLOTS);
+for (const [type, keys] of EXPECTED_SINGLE_STATEMENT_SLOTS) {
   const node = { type };
   for (const key of keys) node[key] = splitStatement(key);
   check(`minifier census/${ type } reports its slots`, splitSlotsOf(node), keys.map(key => `${ type }.${ key }`).sort().join(','));

@@ -72,15 +72,22 @@ for (const entry of ['query', 'fragment']) {
   }
 }
 
-globalThis.loads = [];
 for (const [host, transform] of [['babel', transformBabel], ['unplugin', transformUnplugin]]) {
-  for (const [style, key] of [['require', 'from'], ['import', 'from'], ['import', 'of'], ['require', 'from']]) {
+  for (const [style, key] of [['require', 'from'], ['import', 'from'], ['import', 'of']]) {
     const esm = style === 'import';
     const source = `${ esm ? 'export default' : 'module.exports =' } Array.${ key }([3]);`;
     const options = { method: 'usage-pure', importStyle: style, version: '4.0', package: 'entry-test', absoluteImports: true, targets: { ie: 11 } };
     const code = await transform(source, options, false, esm ? 'module' : 'script');
     const file = join(pkg, esm ? 'import.mjs' : 'require.cjs');
-    assert.ok(code.includes(esm ? pathToFileURL(file).href : file.split(sep).join('/')), code);
+    const expectedSpecifier = esm ? pathToFileURL(file).href : file.split(sep).join('/');
+    if (esm) {
+      const imports = parse(code, { sourceType: 'module' }).program.body
+        .filter(node => node.type === 'ImportDeclaration').map(node => node.source.value);
+      assert.deepEqual(imports, [expectedSpecifier], code);
+    } else {
+      assert.ok(code.includes(`require(${ JSON.stringify(expectedSpecifier) })`), code);
+      assert.ok(!code.includes('file://'), code);
+    }
     const output = join(project, `${ host }-${ key }.${ esm ? 'mjs' : 'cjs' }`);
     await writeFile(output, code);
     const value = esm ? (await import(pathToFileURL(output))).default : requireFromProject(output);
@@ -157,16 +164,18 @@ for (const [host, transform] of [['babel', transformBabel], ['unplugin', transfo
   assert.equal((await import(pathToFileURL(receiverFile))).default, 81);
   const foreign = `${ mod }#${ host }`;
   const code = await transform(`import ${ JSON.stringify(foreign) }; export default [1].at(0);`, { ...options, method: 'usage-global' });
-  assert.ok(code.includes(JSON.stringify(foreign)), code);
-  assert.ok(code.includes(JSON.stringify(mod)), code);
+  const sideEffectImports = new Set(parse(code, { sourceType: 'module' }).program.body
+    .filter(node => node.type === 'ImportDeclaration').map(node => node.source.value));
+  assert.ok(sideEffectImports.has(foreign), code);
+  assert.ok(sideEffectImports.has(mod), code);
   const output = join(project, `${ host }-side-effect.mjs`);
   await writeFile(output, code);
-  const url = pathToFileURL(output);
-  assert.equal((await import(url)).default, 1);
-  assert.ok(globalThis.loads.includes(`#${ host }`));
-  assert.ok(globalThis.loads.includes(''));
+  const runSideEffect = 'globalThis.loads = []; const { default: value } = await import(process.argv[1]); console.log(JSON.stringify([value, loads]));';
+  const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', runSideEffect, pathToFileURL(output).href]);
+  const [value, recorded] = JSON.parse(stdout);
+  assert.equal(value, 1);
+  assert.deepEqual(recorded.toSorted(), ['', `#${ host }`]);
 }
-delete globalThis.loads;
 
 // Re-reading a bundler path must retain its literal '#' and its original installation.
 for (const method of ['usage-pure', 'usage-global']) {

@@ -49,8 +49,10 @@ async function valueOf(source) {
   await fs.outputFile(file, lowered);
   const { value } = await import(pathToFileURL(file).href);
   // a ponyfill standing where the caller's prop belongs is a FUNCTION, so name the shape rather
-  // than the identity - `[function from]` is exactly the wrong answer this row exists to catch
-  return typeof value[0] === 'function' ? `[function ${ value[0].name }]` : JSON.stringify(value[0]);
+  // than the identity - `[function from]` is exactly the wrong answer this row exists to catch.
+  // compare the whole returned tuple so losing `rest.other` is never masked by `value[0]`
+  const head = typeof value[0] === 'function' ? `[function ${ value[0].name }]` : value[0];
+  return JSON.stringify([head, ...value.slice(1)]);
 }
 
 async function runRow(label, jsx) {

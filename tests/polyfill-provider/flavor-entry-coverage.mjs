@@ -733,6 +733,7 @@ for (const [label, body, fullMap, object] of [
   const source = `enum E { K = 1 } const box: Record<number, any> = { 3: Map, 12: Object }; ${ body }`;
   for (const [emitter, imports] of [['babel', await babelImports(source, PURE, 'input.ts')], ['unplugin', unpluginImports(source, PURE, 'input.ts')]]) {
     check(`selected slot/${ label } [${ emitter }]: Map statics`, imports.has('@core-js/pure/actual/map'), fullMap);
+    check(`selected slot/${ label } [${ emitter }]: Map constructor`, imports.has('@core-js/pure/actual/map/constructor'), !fullMap);
     check(`selected slot/${ label } [${ emitter }]: Object.groupBy`, imports.has('@core-js/pure/actual/object/group-by'), object);
   }
 }
@@ -769,7 +770,9 @@ for (const [label, read, fullMap, file] of [
   const source = `const owners = { 3: Map, 4: Set }; ${ read }`;
   for (const [emitter, imports] of [['babel', await babelImports(source, PURE, file)], ['unplugin', unpluginImports(source, PURE, file)]]) {
     check(`selected presence/${ label } [${ emitter }]: Map statics`, imports.has('@core-js/pure/actual/map'), fullMap);
+    check(`selected presence/${ label } [${ emitter }]: Map constructor`, imports.has('@core-js/pure/actual/map/constructor'), !fullMap);
     check(`selected presence/${ label } [${ emitter }]: full Set import`, imports.has('@core-js/pure/actual/set'), false);
+    check(`selected presence/${ label } [${ emitter }]: Set constructor`, imports.has('@core-js/pure/actual/set/constructor'), true);
   }
 }
 

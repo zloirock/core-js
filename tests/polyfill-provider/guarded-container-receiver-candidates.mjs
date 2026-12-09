@@ -85,6 +85,9 @@ check('all rows were checked', checked, 40);
 
 // A slot overwritten with a known constructor has no remaining literal candidate. The
 // full census supplies write sites so conditional, escaped and captured values stay distinct.
+const MAP_OR_OBJ = { global: [null, ['Map', 'Object']], pure: [null, ['Object']] };
+const ONLY_OBJ = { global: [null, ['Object']], pure: [null, ['Object']] };
+const CAPTURED_OBJ = { global: ['Object', ['Map']], pure: ['Object', []] };
 const writtenRows = [
   ['direct', 'const source = { realm: Object }; source.realm = Map;', 'source', 'Map'],
   [
@@ -103,17 +106,17 @@ const writtenRows = [
   ['aliased value', 'const C = Map; const source = { realm: Object }; source.realm = C;', 'source', 'Map'],
   ['aliased value later reassigned', 'let C = Map; const source = { realm: Object }; source.realm = C; C = Object;', 'source', 'Map'],
   ['same writes', 'const source = { realm: Object }; source.realm = Map; source.realm = Map;', 'source', 'Map'],
-  ['conditional', 'const source = { realm: Object }; if (flag) source.realm = Map;', 'source', null],
-  ['logical', 'const source = { realm: Object }; source.realm ||= Map;', 'source', null],
-  ['deferred', 'const source = { realm: Object }; function replace() { source.realm = Map; }', 'source', null],
-  ['escaped', 'const source = { realm: Object }; source.realm = Map; mutate(source);', 'source', null],
-  ['unknown later write', 'const source = { realm: Object }; source.realm = Map; source[key] = replacement;', 'source', null],
-  ['opaque replacement', 'const source = { realm: Object }; source.realm = replacement;', 'source', null],
-  ['unknown capitalized value', 'const source = { realm: Object }; source.realm = Unknown;', 'source', null],
-  ['shadowed constructor', 'const Map = replacement; const source = { realm: Object }; source.realm = Map;', 'source', null],
-  ['setter ignores write', 'const source = { get realm() { return Object; }, set realm(value) {} }; source.realm = Map;', 'source', null],
-  ['spread may replace slot', 'const source = { realm: Object, ...other }; source.realm = Map;', 'source', null],
-  ['captured old slot', 'const source = { realm: Object }; const captured = { realm: source.realm }; source.realm = Map;', 'captured', null],
+  ['conditional', 'const source = { realm: Object }; if (flag) source.realm = Map;', 'source', MAP_OR_OBJ],
+  ['logical', 'const source = { realm: Object }; source.realm ||= Map;', 'source', MAP_OR_OBJ],
+  ['deferred', 'const source = { realm: Object }; function replace() { source.realm = Map; }', 'source', MAP_OR_OBJ],
+  ['escaped', 'const source = { realm: Object }; source.realm = Map; mutate(source);', 'source', MAP_OR_OBJ],
+  ['unknown later write', 'const source = { realm: Object }; source.realm = Map; source[key] = replacement;', 'source', MAP_OR_OBJ],
+  ['opaque replacement', 'const source = { realm: Object }; source.realm = replacement;', 'source', ONLY_OBJ],
+  ['unknown capitalized value', 'const source = { realm: Object }; source.realm = Unknown;', 'source', ONLY_OBJ],
+  ['shadowed constructor', 'const Map = replacement; const source = { realm: Object }; source.realm = Map;', 'source', ONLY_OBJ],
+  ['setter ignores write', 'const source = { get realm() { return Object; }, set realm(value) {} }; source.realm = Map;', 'source', MAP_OR_OBJ],
+  ['spread may replace slot', 'const source = { realm: Object, ...other }; source.realm = Map;', 'source', MAP_OR_OBJ],
+  ['captured old slot', 'const source = { realm: Object }; const captured = { realm: source.realm }; source.realm = Map;', 'captured', CAPTURED_OBJ],
   ['local call', 'function set(value) { value.realm = Map; } const source = { realm: Object }; set(source);', 'source', 'Map'],
   ['truthy call parameter', 'function set(value) { if (value) value.realm = Map; return 0; } const source = { realm: Object }; set(source);', 'source', 'Map'],
   // eslint-disable-next-line no-template-curly-in-string -- the row contains tagged-template source
@@ -121,22 +124,24 @@ const writtenRows = [
   ['arrow call', 'const set = value => value.realm = Map; const source = { realm: Object }; set(source);', 'source', 'Map'],
   ['callee alias', 'function set(value) { value.realm = Map; } const install = set; const source = { realm: Object }; install(source);', 'source', 'Map'],
   ['repeated calls', 'function set(value) { value.realm = Map; } const source = { realm: Object }; set(source); set(source);', 'source', 'Map'],
-  ['conditional call', 'function set(value) { value.realm = Map; } const source = { realm: Object }; if (flag) set(source);', 'source', null],
-  ['conditional body write', 'function set(value) { if (flag) value.realm = Map; } const source = { realm: Object }; set(source);', 'source', null],
-  ['early return', 'function set(value) { if (flag) return; value.realm = Map; } const source = { realm: Object }; set(source);', 'source', null],
-  ['parameter rebound', 'function set(value) { value = {}; value.realm = Map; } const source = { realm: Object }; set(source);', 'source', null],
-  ['unknown second call', 'function set(value) { value.realm = Map; } const source = { realm: Object }; set(source); mutate(source);', 'source', null],
-  ['compound after call', 'function set(value) { value.realm = Map; } const source = { realm: Object }; set(source); source.realm &&= Object;', 'source', null],
-  ['call through setter', 'function set(value) { value.realm = Map; } const source = { get realm() { return Object; }, set realm(v) {} }; set(source);', 'source', null],
-  ['async call', 'async function set(value) { value.realm = Map; } const source = { realm: Object }; set(source);', 'source', null],
-  ['generator call', 'function* set(value) { value.realm = Map; } const source = { realm: Object }; set(source);', 'source', null],
-  ['deferred body write', 'function set(value) { return () => { value.realm = Map; }; } const source = { realm: Object }; set(source);', 'source', null],
-  ['callee reassigned', 'function set(value) { value.realm = Map; } set = replacement; const source = { realm: Object }; set(source);', 'source', null],
-  ['own apply', 'function set(value) { value.realm = Map; } set.apply = noop; const source = { realm: Object }; set.apply(null, [source]);', 'source', null],
+  // The call-parameter patch boundary declines indirect helper calls that fail its straight-line
+  // proof, so ONLY_OBJ records the current accepted boundary rather than ruling out Map at runtime.
+  ['conditional call', 'function set(value) { value.realm = Map; } const source = { realm: Object }; if (flag) set(source);', 'source', MAP_OR_OBJ],
+  ['conditional body write', 'function set(value) { if (flag) value.realm = Map; } const source = { realm: Object }; set(source);', 'source', ONLY_OBJ],
+  ['early return', 'function set(value) { if (flag) return; value.realm = Map; } const source = { realm: Object }; set(source);', 'source', ONLY_OBJ],
+  ['parameter rebound', 'function set(value) { value = {}; value.realm = Map; } const source = { realm: Object }; set(source);', 'source', ONLY_OBJ],
+  ['unknown second call', 'function set(value) { value.realm = Map; } const source = { realm: Object }; set(source); mutate(source);', 'source', ONLY_OBJ],
+  ['compound after call', 'function set(value) { value.realm = Map; } const source = { realm: Object }; set(source); source.realm &&= Object;', 'source', ONLY_OBJ],
+  ['call through setter', 'function set(value) { value.realm = Map; } const source = { get realm() { return Object; }, set realm(v) {} }; set(source);', 'source', ONLY_OBJ],
+  ['async call', 'async function set(value) { value.realm = Map; } const source = { realm: Object }; set(source);', 'source', ONLY_OBJ],
+  ['generator call', 'function* set(value) { value.realm = Map; } const source = { realm: Object }; set(source);', 'source', ONLY_OBJ],
+  ['deferred body write', 'function set(value) { return () => { value.realm = Map; }; } const source = { realm: Object }; set(source);', 'source', ONLY_OBJ],
+  ['callee reassigned', 'function set(value) { value.realm = Map; } set = replacement; const source = { realm: Object }; set(source);', 'source', ONLY_OBJ],
+  ['own apply', 'function set(value) { value.realm = Map; } set.apply = noop; const source = { realm: Object }; set.apply(null, [source]);', 'source', MAP_OR_OBJ],
   ['intact apply', 'function set(value) { value.realm = Map; } const source = { realm: Object }; set.apply(null, [source]);', 'source', 'Map'],
-  ['optional call', 'function set(value) { value.realm = Map; } const source = { realm: Object }; set?.(source);', 'source', null],
-  ['other parameter effect', 'function set(value, other) { other(); value.realm = Map; } const source = { realm: Object }; set(source, effect);', 'source', null],
-  ['unrelated assignment effect', 'function set(value) { outside.k = other; value.realm = Map; } const source = { realm: Object }; set(source);', 'source', null],
+  ['optional call', 'function set(value) { value.realm = Map; } const source = { realm: Object }; set?.(source);', 'source', ONLY_OBJ],
+  ['other parameter effect', 'function set(value, other) { other(); value.realm = Map; } const source = { realm: Object }; set(source, effect);', 'source', ONLY_OBJ],
+  ['unrelated assignment effect', 'function set(value) { outside.k = other; value.realm = Map; } const source = { realm: Object }; set(source);', 'source', ONLY_OBJ],
 ];
 for (const parser of adapters) for (const method of ['usage-global', 'usage-pure']) {
   for (const [name, before, receiver, expected, key = 'realm'] of writtenRows) {
@@ -155,11 +160,13 @@ for (const parser of adapters) for (const method of ['usage-global', 'usage-pure
     const adapter = parser.name === 'babel' ? createBabelAdapter(options) : createEstreeAdapter(options);
     const candidates = [];
     const primary = resolveNestedDestructureReceiver(outer, adapter, candidates);
-    if (expected) {
+    if (typeof expected === 'string') {
       check(`${ parser.name }: ${ method }: replaced slot: ${ name }: primary`, primary, method === 'usage-pure' ? null : expected);
       checkDeep(`${ parser.name }: ${ method }: replaced slot: ${ name }: candidates`, candidates, []);
     } else {
-      check(`${ parser.name }: ${ method }: uncertain slot: ${ name }`, primary === 'Map', false);
+      const [expectedPrimary, expectedCandidates] = method === 'usage-pure' ? expected.pure : expected.global;
+      check(`${ parser.name }: ${ method }: uncertain slot: ${ name }: primary`, primary, expectedPrimary);
+      checkDeep(`${ parser.name }: ${ method }: uncertain slot: ${ name }: candidates`, candidates, expectedCandidates);
     }
   }
 }

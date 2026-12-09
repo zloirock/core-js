@@ -511,9 +511,7 @@ for (const [method, paths, verdicts] of FLAVORS) {
       plugins: [[plugin, { method, version: '4.0', targets: { ie: 11 } }]],
     });
     check(`${ label } (${ method }, babel)`, read(out), expected);
-    // oxc rejects the decorator syntax the babel leg parses; the channel it guards is covered above
-    if (code.includes('@dec')) continue;
-    const viaOxc = createUnplugin({ method, version: '4.0', targets: { ie: 11 } }).transform(code, 'channel.mjs');
+    const viaOxc = createUnplugin({ method, version: '4.0', targets: { ie: 11 } }).transform(code, code.includes('@dec') ? 'channel.ts' : 'channel.mjs');
     if (expected !== 'no-polyfill') check(`${ label } (${ method }, oxc)/emitted`, !!viaOxc?.code, true);
     check(`${ label } (${ method }, oxc)`, read(viaOxc?.code ?? ''), expected);
   }

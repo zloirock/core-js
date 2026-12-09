@@ -58,5 +58,7 @@ try {
 } finally {
   globalThis.echo = originalEcho;
 }
-check('the negative controls produced diagnostics', lines.length > 0, true);
+const output = lines.map(parts => parts.join(' ')).join('\n');
+check('the empty-suite failure was logged', /FAIL\b.+empty-canary/u.test(output), true);
+check('the silent-leg failure was logged', /FAIL\b.+(?:missing-leg-canary|parser coverage)/u.test(output), true);
 finish();
