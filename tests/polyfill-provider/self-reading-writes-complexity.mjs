@@ -70,6 +70,12 @@ for (const parser of adapters) for (const method of ['usage-pure', 'usage-global
     // again per such write eight times and more, one folding them into their own union thousands of times
     const long = detect({ parser, method, memberWrite, blocks: 12, budget: short.lookups * 5 });
     checkTruthy(`${ label }/the member reads claim`, short.claims > 0, `${ short.claims } claims`);
+    checkTruthy(`${ label }/doubled member reads claim`, long.claims > short.claims, `${ short.claims } -> ${ long.claims } claims`);
+    checkTruthy(
+      `${ label }/doubled lookups remain live`,
+      long.lookups !== null && long.lookups > short.lookups,
+      `${ short.lookups } -> ${ long.lookups ?? `past ${ short.lookups * 5 }` }`,
+    );
     checkTruthy(
       `${ label }/lookups stay quadratic in the blocks`,
       long.lookups !== null,

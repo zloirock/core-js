@@ -102,11 +102,16 @@ function countTypeReads(root, include = () => true) {
     if (!node || typeof node !== 'object' || seen.has(node)) return;
     seen.add(node);
     if (typeof node.type === 'string' && include(node)) {
+      const descriptor = Object.getOwnPropertyDescriptor(node, 'type');
+      const get = descriptor?.get;
       const { type } = node;
       Object.defineProperty(node, 'type', {
         configurable: true,
         enumerable: true,
-        get() { reads++; return type; },
+        get() {
+          reads++;
+          return get ? get.call(this) : type;
+        },
       });
     }
     for (const [key, child] of Object.entries(node)) if (!['type', 'loc', 'comments'].includes(key)) {
@@ -270,6 +275,7 @@ for (const size of [16, 32]) runBoth(`body capture owned sibling complexity/${ s
 // A real parameter dependency declines a whole flat pattern once. Later leaf visits validate
 // that live witness without recollecting every moved binding or rescanning the function body.
 const parameterBarrierReads = new Map();
+const parameterBarrierBodyReads = new Map();
 for (const size of [16, 32]) runBoth(`parameter dependency decline complexity/${ size }`, `
   export function read(probe = () => tail, { ${ Array.from({ length: size }, (unused, index) => `k${ index }: v${ index }`).join(', ') } }, tail) {
     return [${ Array.from({ length: size }, (unused, index) => `v${ index }`).join(', ') }];
@@ -286,6 +292,8 @@ for (const size of [16, 32]) runBoth(`parameter dependency decline complexity/${
   });
   const reads = countTypeReads(fn.node);
   const bodyReads = countTypeReads(fn.node.body);
+  const readsStart = reads();
+  const bodyStart = bodyReads();
   let firstReferences;
   let firstBodyReads;
   for (const [index, propPath] of properties.entries()) {
@@ -296,16 +304,22 @@ for (const size of [16, 32]) runBoth(`parameter dependency decline complexity/${
     })), null);
     if (index === 0) {
       firstReferences = references;
-      firstBodyReads = bodyReads();
+      firstBodyReads = bodyReads() - bodyStart;
     } else {
       check(`${ label }/warm references ${ index }`, references, firstReferences);
-      check(`${ label }/warm body reads ${ index }`, bodyReads(), firstBodyReads);
+      check(`${ label }/warm body reads ${ index }`, bodyReads() - bodyStart, firstBodyReads);
     }
   }
+  const totalReads = reads() - readsStart;
   check(`${ label }/cold reference questions`, references, size + 1);
   checkTruthy(`${ label }/real body index work`, firstBodyReads > 0);
-  if (size === 16) parameterBarrierReads.set(parser.name, reads());
-  else checkTruthy(`${ label }/doubling stays linear`, reads() <= parameterBarrierReads.get(parser.name) * 2.6);
+  if (size === 16) {
+    parameterBarrierReads.set(parser.name, totalReads);
+    parameterBarrierBodyReads.set(parser.name, firstBodyReads);
+  } else {
+    checkTruthy(`${ label }/doubling stays linear`, totalReads <= parameterBarrierReads.get(parser.name) * 2.6);
+    checkTruthy(`${ label }/doubling body work stays linear`, firstBodyReads <= parameterBarrierBodyReads.get(parser.name) * 2.6);
+  }
 });
 
 // A wide write also keeps one identifier witness. Rechecking its old whole assignment would

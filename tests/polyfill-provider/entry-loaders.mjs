@@ -14,7 +14,7 @@ import transformTypeScript from '@babel/plugin-transform-typescript';
 import { parse } from '@babel/parser';
 import plugin from '../../packages/core-js-babel-plugin/index.js';
 import createUnplugin from '../../packages/core-js-unplugin/internals/plugin.js';
-import { createChecker } from './harness.mjs';
+import { createChecker, scenarioSource } from './harness.mjs';
 
 const { check, checkDeep, finish } = createChecker('entry-loaders');
 const entry = 'core-js/actual/array/at';
@@ -25,14 +25,22 @@ function transformBabel(code, options) {
   return transformSync(code, options);
 }
 const babel = { babelrc: false, configFile: false };
+const TS_FILE = /\.[cm]?tsx?$/u;
+function recordTS(source, filename) {
+  if (TS_FILE.test(filename)) scenarioSource(source, { extraPlugins: filename.endsWith('x') ? ['jsx'] : [] });
+  return source;
+}
 const hosts = [
-  ['babel', (source, filename, options) => transformBabel(source, {
-    ...babel,
-    filename,
-    parserOpts: { plugins: ['typescript'] },
-    plugins: [[plugin, options]],
-  }).code],
-  ['unplugin', (source, filename, options) => createUnplugin(options).transform(source, filename)?.code ?? source],
+  [
+    'babel',
+    (source, filename, options) => transformBabel(recordTS(source, filename), {
+      ...babel,
+      filename,
+      parserOpts: TS_FILE.test(filename) ? { plugins: filename.endsWith('x') ? ['typescript', 'jsx'] : ['typescript'] } : undefined,
+      plugins: [[plugin, options]],
+    }).code,
+  ],
+  ['unplugin', (source, filename, options) => createUnplugin(options).transform(recordTS(source, filename), filename)?.code ?? source],
 ];
 
 for (const [host, transform] of hosts) {

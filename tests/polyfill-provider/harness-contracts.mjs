@@ -1,13 +1,42 @@
 // A parser leg that makes no assertion must not count as a passing scenario.
-import { createChecker, mergeScenarioSources, parseProgram } from './harness.mjs';
+import { createChecker, mergeScenarioSources, parseProgram, scenarioOrigin, scenarioSource, scenarioSources, stackFrames } from './harness.mjs';
 
 const { check, checkDeep, throwsWith, finish } = createChecker('harness-contracts');
-checkDeep('scenario source merge keeps the earliest suite owner per dialect and code', mergeScenarioSources([
-  { order: 5, seq: 0, dialect: 'ts', code: 'let x: number;', suite: 'later' },
-  { order: 1, seq: 1, dialect: 'ts', code: 'let x: number;', suite: 'earlier-second' },
-  { order: 1, seq: 0, dialect: 'ts', code: 'let x: number;', suite: 'earlier-first' },
-  { order: 3, seq: 0, dialect: 'tsx', code: 'let x: number;', suite: 'other-dialect' },
-]).map(row => `${ row.dialect }:${ row.suite }`), ['ts:earlier-first', 'tsx:other-dialect']);
+checkDeep('scenario source merge preserves distinct suite owners and deduplicates within each suite', mergeScenarioSources([
+  { order: 5, seq: 0, dialect: 'ts', code: 'let x: number;', suite: 'later', label: 'later-0' },
+  { order: 1, seq: 1, dialect: 'ts', code: 'let x: number;', suite: 'earlier', label: 'earlier-second' },
+  { order: 1, seq: 0, dialect: 'ts', code: 'let x: number;', suite: 'earlier', label: 'earlier-first' },
+  { order: 3, seq: 0, dialect: 'tsx', code: 'let x: number;', suite: 'other-dialect', label: 'tsx-0' },
+]).map(row => `${ row.dialect }:${ row.suite }:${ row.label }`), [
+  'ts:earlier:earlier-first',
+  'tsx:other-dialect:tsx-0',
+  'ts:later:later-0',
+]);
+const parenthesizedOrigin = scenarioOrigin({
+  suite: null,
+  site: { stack: `Error: scenario source\n    at fn (${ import.meta.url }:42:7)\n` },
+});
+checkDeep('scenarioOrigin resolves the registered suite file', parenthesizedOrigin, {
+  suite: 'harness-contracts',
+  where: 'harness-contracts.mjs:42',
+});
+const bareParenFile = 'file:///work%20(beta)/tests/polyfill-provider/one.mjs';
+checkDeep('stackFrames preserves closing parentheses inside checkout paths', stackFrames(
+  `Error: scenario source\n    at fn (${ bareParenFile }:99:3)\n    at ${ bareParenFile }:12:4\n`,
+), [
+  { url: bareParenFile, line: '99' },
+  { url: bareParenFile, line: '12' },
+]);
+const beforeScenarioCount = scenarioSources.length;
+const sharedScenario = 'const sharedScenarioOwnerContract: number = 1;';
+scenarioSource(sharedScenario, { suite: 'harness-contracts' });
+scenarioSource(sharedScenario, { suite: 'harness-contracts' });
+scenarioSource(sharedScenario, { suite: 'harness-contracts-peer' });
+checkDeep(
+  'scenarioSource keeps distinct suite owners and deduplicates repeats within one suite',
+  scenarioSources.slice(beforeScenarioCount).map(row => row.suite),
+  ['harness-contracts', 'harness-contracts-peer'],
+);
 throwsWith('malformed output cannot look like an empty prologue', () => parseProgram('broken.js', 'const = ;'), 'broken.js:');
 const typedScript = parseProgram('test.tsx', 'var n: number = 1; var view = <section />;', { sourceType: 'script' });
 check('typed JSX script retains both statements', typedScript.body.length, 2);

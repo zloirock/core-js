@@ -148,7 +148,7 @@ for (const [setup, receiver, sourceKey] of [
     check(`${ label }/speculation`, JSON.stringify(program.node), before);
   },
 );
-for (const [name, source, expected] of [
+for (const [name, source, expected, bounded = false] of [
   ['shadowed param wrapped', 'function f(flag: boolean, undefined: any) { const result = flag ? (undefined as any) : globalThis; }', false],
   ['shadowed param bare', 'function f(flag: boolean, undefined: any) { const result = flag ? undefined : globalThis; }', false],
   ['unshadowed wrapped', 'function f(flag: boolean) { const result = flag ? (undefined as any) : globalThis; }', true],
@@ -164,6 +164,7 @@ for (const [name, source, expected] of [
       + 'const g2 = flag ? g1 : g0; const g3 = flag ? g2 : g1; const g4 = flag ? g3 : g2; const g5 = flag ? g4 : g3; '
       + 'const g6 = flag ? g5 : g4; const g7 = flag ? g6 : g5; const g8 = flag ? g7 : g6; const result = flag ? g8 : g7; }',
     false,
+    true,
   ],
   [
     'sequence-prefixed shared conditional DAG defined',
@@ -171,6 +172,7 @@ for (const [name, source, expected] of [
       + 'const g2 = (++n, flag ? g1 : g0); const g3 = (++n, flag ? g2 : g1); const g4 = (++n, flag ? g3 : g2); '
       + 'const g5 = (++n, flag ? g4 : g3); const g6 = (++n, flag ? g5 : g4); const result = (++n, flag ? g6 : g5); }',
     false,
+    true,
   ],
   [
     'shared conditional DAG window',
@@ -186,6 +188,34 @@ for (const [name, source, expected] of [
   ],
 ]) runBoth(`undefinable conditional/${ name }`, source, (parser, program, label) => {
   const path = parser.pickPath(program, 'VariableDeclarator', item => item.node.id.name === 'result');
-  check(label, proxyReceiverValueCanBeUndefined(path.node.init, resolvePure, context(parser, path)), expected);
+  const ctx = context(parser, path);
+  let conditionals = 0;
+  let consequentReads = 0;
+  let bindingLookups = 0;
+  if (bounded) {
+    for (const { node } of parser.collectPaths(program, 'ConditionalExpression')) {
+      conditionals++;
+      const { consequent } = node;
+      Object.defineProperty(node, 'consequent', {
+        configurable: true,
+        enumerable: true,
+        get() {
+          consequentReads++;
+          return consequent;
+        },
+      });
+    }
+    const { getBinding } = ctx.adapter;
+    ctx.adapter.getBinding = function (...args) {
+      bindingLookups++;
+      return getBinding.apply(this, args);
+    };
+  }
+  check(label, proxyReceiverValueCanBeUndefined(path.node.init, resolvePure, ctx), expected);
+  if (bounded) {
+    check(`${ label }/counter armed`, consequentReads > conditionals && bindingLookups > conditionals, true);
+    check(`${ label }/bounded DAG consequent reads (${ consequentReads })`, consequentReads <= 2 * conditionals ** 2, true);
+    check(`${ label }/bounded DAG binding lookups (${ bindingLookups })`, bindingLookups <= 6 * conditionals ** 2, true);
+  }
 });
 finish();

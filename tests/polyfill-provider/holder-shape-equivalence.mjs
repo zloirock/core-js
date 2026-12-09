@@ -8,7 +8,7 @@
 // outcome. the expected verdict is written down per position too: equality alone would still pass if
 // both walks went wrong together
 import { createRequire } from 'node:module';
-import { createChecker } from './harness.mjs';
+import { createChecker, scenarioSource } from './harness.mjs';
 import plugin from '../../packages/core-js-babel-plugin/index.js';
 
 // provider semantics, read through the emitters: no babel-version leg here, so the host's own
@@ -177,7 +177,7 @@ const FLAVORS = [
 ];
 
 async function verdict(method, read, code) {
-  const { code: out } = await transformAsync(code, {
+  const { code: out } = await transformAsync(scenarioSource(code, { extraPlugins: ['jsx'] }), {
     configFile: false,
     babelrc: false,
     filename: 'holder.jsx',

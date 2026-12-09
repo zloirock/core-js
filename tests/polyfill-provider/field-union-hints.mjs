@@ -287,9 +287,10 @@ for (const adapter of adapters) for (const size of [16, 64]) {
   const member = adapter.pickPath(program, 'MemberExpression', path => path.node.property?.name === 'includes');
   const resolver = adapter.makeResolver();
   const label = `${ adapter.name }/${ size } writers`;
+  reads = 0;
   check(`${ label } common type`, resolver.resolvePropertyObjectType(member), null);
   check(`${ label } families`, [...resolver.resolvePropertyUnionHints(member) ?? []].sort().join(','), 'array,string');
-  checkTruthy(`${ label } linear RHS work`, reads > 0 && reads <= size * 24, `${ reads } RHS reads`);
+  checkTruthy(`${ label } linear RHS work`, reads >= size && reads <= size * 16, `${ reads } RHS reads`);
   const coldReads = reads;
   for (let i = 0; i < size; i++) {
     resolver.resolvePropertyObjectType(member);

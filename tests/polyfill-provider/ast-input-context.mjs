@@ -282,12 +282,14 @@ for (const parser of adapters) {
   const [decorator] = classDefinitionTimePaths(parser.pickPath(decorated, 'ClassDeclaration'));
   const decoratedThis = decorator.get('expression').get('arguments')[0].get('object');
   check(`${ parser.name }/parameter decorator/path`, isTopLevelThisContext(decoratedThis), true);
+  const decoratedCensus = [];
   collectFileCensus(decorated.node, [{
     visit(node, frame) {
-      if (node.type === 'ThisExpression') check(`${ parser.name }/parameter decorator/census`, frame.atThisTopLevel, true);
+      if (node.type === 'ThisExpression') decoratedCensus.push(frame.atThisTopLevel);
     },
     result() { return {}; },
   }]);
+  checkDeep(`${ parser.name }/parameter decorator/census`, decoratedCensus, [true]);
 
   for (const [name, body, expected] of [
     ['object key receiver', 'const o = { [this.groupBy]() {} };', true],
