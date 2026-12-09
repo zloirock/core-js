@@ -170,6 +170,7 @@ for (const owned of [false, true]) {
 
   const strictFn = transform('export const r = (function({ from, ...rest } = Array) { function from() { return 17; } return from([1]); })();');
   check('strict direct function avoids duplicate let', !!babelParser.parse(strictFn, { sourceType: 'module' }), true);
+  check('strict direct function keeps shadowed body binding', runInNewContext(`"use strict";\n${ strictFn.replace('export const r = ', '') }`), 17);
 
   const fieldMemo = transform('let a, from, isArray, rest;\nclass K { x = ({ inner: { a, from, isArray, ...rest } } = { inner: Array }); }\nnew K();');
   const fieldRuntime = runInNewContext(`"use strict";\n${ fieldMemo
@@ -199,9 +200,19 @@ for (const owned of [false, true]) {
   check('bodyless if guarded alias runtime', guardedRt, '["poly-from","poly-of"]');
 
   const seqGetter = transform('let m;\nconst box = { get v() { throw new Error("boom"); } };\nok && (({ Map: m } = (box.v, globalThis)), 0);');
-  check('sequence assignment keeps getter prefix', seqGetter.includes('box.v'), true);
+  check('sequence assignment injects Map', seqGetter.includes('@core-js/pure/actual/map'), true);
+  const runnableSeqGetter = seqGetter.replace(/^import _Map .*$/m, 'const _Map = Map;');
+  let seqThrew = false;
+  try {
+    runInNewContext(`"use strict"; const ok = true;\n${ runnableSeqGetter }`);
+  } catch (error) {
+    seqThrew = error.message === 'boom';
+  }
+  check('sequence assignment runs getter prefix when guard true', seqThrew, true);
+  check('sequence assignment skips getter prefix when guard false', runInNewContext(`"use strict"; const ok = false;\n${ runnableSeqGetter }\nm`), undefined);
 
   const tsWrappedSeq = transform('let m, rest;\nif (c) (eff(), ({ Map: m, ...rest } = globalThis), 0) as any;', '/input.ts');
+  check('TS-wrapped sequence injects Map', tsWrappedSeq.includes('@core-js/pure/actual/map'), true);
   check('TS-wrapped sequence keeps prefix under bodyless if', /if \(c\) \(\s*eff\(\),/u.test(tsWrappedSeq), true);
 
   const stmtSeqLog = [];

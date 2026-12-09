@@ -11,7 +11,7 @@ import { visitFixtures } from '../babel-plugin/fixture-shards.mjs';
 import { parseSync } from 'oxc-parser';
 import { printProgram } from '../../packages/core-js-unplugin/internals/print.js';
 import { isLineBoundDisableDirective, isNextLineDisableDirective } from '../../packages/core-js-polyfill-provider/helpers/source-scan.js';
-import { inferTestId, parseFixtureOrNull } from './fixture-lang.mjs';
+import { fixtureAllowsModuleFallback, inferTestId, parseFixtureOrNull } from './fixture-lang.mjs';
 import { commentPlacements, commentSignature, strip } from './structural.mjs';
 import { liftSfcLangSuffix } from '../../packages/core-js-unplugin/internals/sfc-shapes.js';
 
@@ -101,7 +101,8 @@ function comparePrint({ source, parsed, printed, reparsed, sourceStripped, sourc
 
 function checkFixture(directory, testId, rawSource) {
   const source = rawSource.charCodeAt(0) === 0xFEFF ? rawSource.slice(1) : rawSource;
-  const parsed = parseFixtureOrNull(testId, source);
+  const parseOptions = { allowModuleFallback: fixtureAllowsModuleFallback(testId, source) };
+  const parsed = parseFixtureOrNull(testId, source, parseOptions);
   if (!parsed) {
     counts.skippedParse++;
     return;
@@ -114,7 +115,7 @@ function checkFixture(directory, testId, rawSource) {
   } catch (error) {
     return fail(directory, `print threw: ${ error.message }`);
   }
-  const reparsed = parseFixtureOrNull(testId, printed.code);
+  const reparsed = parseFixtureOrNull(testId, printed.code, parseOptions);
   if (!reparsed) return fail(directory, 'printed output does not reparse');
   const sourceStripped = JSON.stringify(strip(parsed.program));
   const sourceComments = commentSignature(parsed.comments);
@@ -128,7 +129,7 @@ function checkFixture(directory, testId, rawSource) {
   // accretion was one - grows again on every pass and fails here
   const reprint = printProgram({ program: reparsed.program, comments: reparsed.comments, source: printed.code, id: testId, jsx });
   if (reprint.code !== printed.code) {
-    const reparse2 = parseFixtureOrNull(testId, reprint.code);
+    const reparse2 = parseFixtureOrNull(testId, reprint.code, parseOptions);
     if (!reparse2) return fail(directory, 'second print does not reparse');
     const secondDiff = comparePrint({
       source,

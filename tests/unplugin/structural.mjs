@@ -18,8 +18,8 @@
 // is compared. One map spans the program, so statement splits cannot erase reference identity.
 // Only declared bindings and their references rename; property names and free names stay exact.
 import { isDeepStrictEqual } from 'node:util';
-import { coreJSImports, coreJSSourceFilter, moduleSpecifiers } from './phase-imports.mjs';
-import { extractPluginOptions, parseFixtureOrNull } from './fixture-lang.mjs';
+import { coreJSImports, coreJSSourceFilter, isTypeOnlyModuleNode, moduleSpecifiers } from './phase-imports.mjs';
+import { extractPluginOptions, fixtureAllowsModuleFallback, parseFixtureOrNull } from './fixture-lang.mjs';
 import { traverse } from 'estree-toolkit';
 import { unwrapRuntimeExpr } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
 import { buildOffsetToLine, disableDirectiveAnchors, isLineBoundDisableDirective, parseDisableDirectives } from '../../packages/core-js-polyfill-provider/helpers/source-scan.js';
@@ -207,7 +207,7 @@ function fixtureCommentPlacements(program, code, comments, context, record = fal
     if (node.type === 'EmptyStatement') return false;
     const call = node.expression;
     if (entry && !hasZero && call?.type === 'Literal' && call.value === 0) return false;
-    const specifier = node.type === 'ImportDeclaration' ? node.source.value
+    const specifier = node.type === 'ImportDeclaration' && !isTypeOnlyModuleNode(node) ? node.source.value
       : call?.type === 'CallExpression' && call.callee?.name === 'require' ? call.arguments[0]?.value : null;
     if (typeof specifier === 'string' && isCoreJS(specifier) && (entry || !imports.has(specifier))
       && (!call || (loaders ??= new Set(moduleSpecifiers(program, filename))).has(call.arguments[0]))) return false;
@@ -506,14 +506,22 @@ function nextDirectiveTarget(program, code, onSequenceOperand) {
 }
 
 export function fixtureOutputsAgree(source, actual, baseline, options, id) {
+  const parseOptions = { allowModuleFallback: fixtureAllowsModuleFallback(id, source) };
   function parsed(text) {
-    const result = parseFixtureOrNull(id, text);
+    const result = parseFixtureOrNull(id, text, parseOptions);
     if (!result) throw new Error('output does not parse for the fixture compare');
     return result;
   }
   const a = parsed(actual);
   if (actual === baseline) return true;
-  const b = parsed(baseline);
+  const b = parseFixtureOrNull(id, baseline, parseOptions);
+  if (!b) {
+    // A Babel baseline that parses as valid ESM disagrees with a strict `.cjs`/`.cts` actual output
+    // (e.g. SFC `lang=cts` where Babel emits `import` and unplugin emits `require`); genuinely broken
+    // baseline syntax must still throw.
+    if (!parseOptions.allowModuleFallback && parseFixtureOrNull(id, baseline, { allowModuleFallback: true })) return false;
+    throw new Error('output does not parse for the fixture compare');
+  }
   const sibling = (options.plugins ?? []).some(plugin => {
     const name = Array.isArray(plugin) ? plugin[0] : plugin;
     return name !== '@core-js' && !(typeof name === 'string' && name.startsWith('@babel/plugin-syntax-'));

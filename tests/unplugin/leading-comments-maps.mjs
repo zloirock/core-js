@@ -1,7 +1,7 @@
 // File pragmas belong before injected tokens; mappings must still name the original token.
 /* eslint-disable node/no-sync -- Exercise the synchronous transform and parser contracts. */
 import { createTestDirectory } from '../transpiler-differential/temporary-directory.mjs';
-import { rm, writeFile } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -143,7 +143,18 @@ try {
           [position.line, position.column],
           [original.length, original.at(-1).length],
         );
-        check(`${ method }/${ carrier }/${ JSON.stringify(separator) }/parse`, parseSync('/separator.tsx', out.code).errors.length, 0);
+        const parsedOut = parseSync('/separator.tsx', out.code);
+        check(`${ method }/${ carrier }/${ JSON.stringify(separator) }/parse`, parsedOut.errors.length, 0);
+        check(
+          `${ method }/${ carrier }/${ JSON.stringify(separator) }/fixture-map`,
+          fixtureMappingsError(out.map, method, {
+            source,
+            sourceProgram: parseSync('/separator.tsx', source).program,
+            outputProgram: parsedOut.program,
+            code: out.code,
+          }),
+          null,
+        );
       }
     }
     const code = `${ entry(method) }export const marker = xs => xs.at(0);`;
@@ -209,10 +220,84 @@ try {
     for (const segments of ['AA', '!', 'g', 'AAA', 'AAAA,', 'A,,AAAA', 'AAAA,;', 'ggggggEAAA', 'AAAA;AAgggggggBA', 'ggggggghAAAA']) {
       checkTruthy(`${ method }/reject invalid mapping/${ segments }`, fixtureMappingsError({ ...valid, mappings: segments }, method));
     }
+    for (const [label, brokenMap] of [
+      ['oob source same line', { ...valid, mappings: 'AAAA,CCAA' }],
+      ['oob source next line', { ...valid, mappings: 'AAAA;ACAA' }],
+      ['negative source index', { ...valid, mappings: 'AAAA,CDAA' }],
+      ['negative original line', { ...valid, mappings: 'AAAA,CADA' }],
+      ['negative original column', { ...valid, mappings: 'AAAA,CAAD' }],
+      ['negative generated column', { ...valid, mappings: 'BAAA' }],
+      ['negative name index', { ...valid, mappings: 'AAAAA,AAAAD' }],
+      ['oob name index empty', { version: 3, sources: ['input.js'], names: [], mappings: 'AAAAA' }],
+      ['oob name index past end', { ...valid, mappings: 'AAAAC' }],
+      ['oob original line past content', { ...valid, sourcesContent: ['const a = 1;'], mappings: 'AAIA' }],
+    ]) {
+      checkTruthy(`${ method }/reject invalid segment/${ label }`, fixtureMappingsError(brokenMap, method));
+    }
     for (const segments of ['AAAA', 'AAAAA', 'A;AAAA', '+/////DAAA', 'ggggggjgAAAA']) {
       check(`${ method }/accept mapping/${ segments }`, fixtureMappingsError({ ...valid, mappings: segments }, method), null);
     }
     check(`${ method }/synthetic-only map`, Boolean(fixtureMappingsError({ ...valid, mappings: ';' }, method)), method !== 'entry-global');
+    const twoStmtCode = 'const a = 1;\nconst b = 2;';
+    const twoStmtProgram = parseSync('input.js', twoStmtCode).program;
+    for (const [label, src, collapsed, extraMap, extraContext] of [
+      ['single line only', twoStmtCode, 'AAAA;', {}, {}],
+      ['both lines to line 1', twoStmtCode, 'AAAA;AAAA', {}, {}],
+      ['comments only', '// a\n// b\nf();\ng();', 'AAAA;AACA', {}, {}],
+      ['arrow body collapsed', 'const f = () => {\n  a();\n  b();\n};', 'AAAA', {}, {}],
+      [
+        'export default expression comment only',
+        '// comment\nexport default 42;',
+        'AAAA',
+        {},
+        { outputProgram: parseSync('input.js', '// comment\nexport default 42;').program },
+      ],
+      ['segments only for secondary source', 'f();\ng();', 'ACAA;AACA', { sources: ['input.js', 'other.js'] }, {}],
+    ]) {
+      check(
+        `${ method }/reject collapsed multi-line map/${ label }`,
+        Boolean(fixtureMappingsError({ ...valid, ...extraMap, sourcesContent: [src], mappings: collapsed }, method, {
+          source: src,
+          sourceProgram: parseSync('input.js', src).program,
+          ...extraContext,
+        })),
+        method !== 'entry-global',
+      );
+    }
+    for (const [label, brokenMappings] of [
+      ['past generated output lines', ';;;;AAAA;AACA'],
+      ['past generated line length', 'oGAAA;oGACA'],
+    ]) {
+      checkTruthy(
+        `${ method }/reject segments ${ label }`,
+        fixtureMappingsError({ ...valid, sourcesContent: ['f();\ng();'], mappings: brokenMappings }, method, {
+          source: 'f();\ng();',
+          sourceProgram: parseSync('input.js', 'f();\ng();').program,
+          code: 'f();\ng();',
+        }),
+      );
+    }
+    for (const separator of ['\r', '\u2028', '\u2029']) {
+      const sepCode = `f();${ separator }g();`;
+      const sepContext = { source: sepCode, sourceProgram: parseSync('input.js', sepCode).program, code: sepCode };
+      check(
+        `${ method }/accept line separator/${ JSON.stringify(separator) }`,
+        fixtureMappingsError({ ...valid, sourcesContent: [sepCode], mappings: 'AAAA;AACA' }, method, sepContext),
+        null,
+      );
+      checkTruthy(
+        `${ method }/reject merged column across separator/${ JSON.stringify(separator) }`,
+        fixtureMappingsError({ ...valid, sourcesContent: [sepCode], mappings: 'AAAA,KACA' }, method, sepContext),
+      );
+    }
+    check(
+      `${ method }/accept distinct multi-line map`,
+      fixtureMappingsError({ ...valid, sourcesContent: [twoStmtCode], mappings: 'AAAA;AACA' }, method, {
+        source: twoStmtCode,
+        sourceProgram: twoStmtProgram,
+      }),
+      null,
+    );
     for (const indexed of [false, true, 'nested']) for (const decoded of [false, true]) {
       const namedMappings = Array.from({ length: before.length }, () => []);
       namedMappings[before.length - 1].push([before.at(-1).length, 1, 2, 13, 0]);
@@ -300,6 +385,32 @@ try {
       const mapped = createPlugin({ ...options, method }).transform(`${ code }\n//# sourceMappingURL=${ encoded(map) }`, id);
       const position = mappedToken(mapped, 'marker');
       check(`${ method }/inline map follows its URL base`, position.source, new URL('../src/original.ts', id).href);
+    }
+  }
+  // Every audit-sm-* fixture pins concrete line/column mapping invariants beyond a single-line probe.
+  for (const [fixture, checks] of [
+    ['audit-sm-deep-nested-call', [['result', 3, 6], ['_atMaybeArray(', 3, 15], ['_Array$from(', 3, 15], ['new _Set(', 3, 26], ['-1', 3, 47]]],
+    ['audit-sm-leading-semicolon', [['_Array$from([1, 2, 3])', 3, 1], ['_Map$groupBy([1]', 4, 1]]],
+    [
+      'audit-sm-many-imports-prepended',
+      [['_Array$from([1])', 3, 0], ['_Map$groupBy([1]', 4, 0], ['_Set.intersection', 5, 0], ['_Object$values({})', 6, 0], ['_Promise$all([])', 7, 0], ['_Array$of(1)', 8, 0]],
+    ],
+    ['audit-sm-multi-line-call-arg', [['function pull', 3, 0], ['const list', 4, 2], ['new _Set([1, 2, 3, 4])', 5, 4], ['x * 2', 6, 9], ['return list', 8, 2]]],
+    ['audit-sm-shebang-prelude', [['_Array$from([1, 2, 3])', 4, 0], ['_Map$groupBy([1]', 5, 0]]],
+  ]) {
+    const base = new URL(`../transpiler-fixtures/usage-pure/${ fixture }/`, import.meta.url);
+    const source = await readFile(new URL('./input.mjs', base), 'utf8');
+    const [[, pluginOptions]] = JSON.parse(await readFile(new URL('./options.json', base))).plugins;
+    const output = createPlugin(pluginOptions).transform(source, 'input.mjs');
+    checkTruthy(`${ fixture }/emits map`, output?.map);
+    if (fixture === 'audit-sm-shebang-prelude') checkTruthy(`${ fixture }/keeps shebang first`, output.code.startsWith('#!/usr/bin/env node\n'));
+    const tracer = new TraceMap(output.map);
+    for (const [token, expectedLine, expectedColumn] of checks) {
+      const at = output.code.lastIndexOf(token);
+      checkTruthy(`${ fixture }/emits ${ token }`, at !== -1);
+      const before = linesOf(output.code.slice(0, at));
+      const pos = originalPositionFor(tracer, { line: before.length, column: before.at(-1).length });
+      checkDeep(`${ fixture }/${ token }`, [pos.source, pos.line, pos.column], ['input.mjs', expectedLine, expectedColumn]);
     }
   }
 } finally {

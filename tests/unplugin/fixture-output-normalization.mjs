@@ -1,8 +1,12 @@
 import { deepEqual, equal, notEqual, ok, throws } from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { promisify } from 'node:util';
 import { parseSync } from 'oxc-parser';
 import { commentSignature, fixtureOutputsAgree, strip } from './structural.mjs';
-import { phaseImportVerdict, coreJSImports, importSources, transformPrePost } from './phase-imports.mjs';
-import { parseFixture, parseFixtureOrNull } from './fixture-lang.mjs';
+import { phaseImportVerdict, coreJSImports, importSources, moduleSpecifierEntries, transformPrePost } from './phase-imports.mjs';
+import { fixtureAllowsModuleFallback, parseFixture, parseFixtureOrNull } from './fixture-lang.mjs';
+import { createTestDirectory } from '../transpiler-differential/temporary-directory.mjs';
 
 for (const id of ['input.js', 'input.cjs', 'input.cts']) {
   const parsed = parseFixtureOrNull(id, 'if (false) return; require("core-js/modules/es.array.at");');
@@ -11,6 +15,33 @@ for (const id of ['input.js', 'input.cjs', 'input.cts']) {
   deepEqual(importSources(parsed.program), ['core-js/modules/es.array.at']);
   equal(parseFixtureOrNull(id, 'if (false) return ('), null, `${ id }: malformed output still fails`);
   ok(parseFixture(id, 'if (false) return (').errors.length, `${ id }: preserve the diagnostic`);
+}
+for (const id of ['input.cjs', 'input.CJS', 'input.cts', 'input.CTS']) {
+  equal(parseFixtureOrNull(id, 'export const a = 1;'), null, `${ id }: rejects export by default`);
+  equal(parseFixtureOrNull(id, 'import "core-js/modules/es.array.at";'), null, `${ id }: rejects import by default`);
+  equal(parseFixture(id, 'const a = 1;').program.sourceType, 'script', `${ id }: plain code parses as CommonJS`);
+  equal(fixtureAllowsModuleFallback(id, 'const a = 1;'), false, `${ id }: plain CommonJS forbids ESM fallback`);
+  equal(fixtureAllowsModuleFallback(id, 'export const a = 1;'), true, `${ id }: source-wins ESM allows fallback`);
+  ok(parseFixtureOrNull(id, 'export const a = 1;', { allowModuleFallback: true }), `${ id }: explicit fallback accepts source-wins ESM`);
+}
+for (const id of ['input.cts', 'input.CTS']) {
+  for (const cjsTs of [
+    'import x = require("pkg");',
+    'export import x = require("pkg");',
+    'export = 1;',
+    'import type { Foo } from "pkg";',
+    'export type { Foo };',
+    'export default interface X {}',
+    'declare const x: number;',
+  ]) {
+    const parsed = parseFixtureOrNull(id, cjsTs);
+    ok(parsed, `${ id }: accepts CommonJS TypeScript form ${ cjsTs }`);
+    equal(parsed.program.sourceType, 'script', `${ id }: CommonJS TypeScript stays script`);
+  }
+  equal(fixtureAllowsModuleFallback(id, 'export default interface X {}'), false, `${ id }: erasable export default interface stays CommonJS`);
+  equal(parseFixtureOrNull(id, 'import "pkg"; return;'), null, `${ id }: rejects ESM + top-level return`);
+  equal(parseFixtureOrNull(id, 'import "pkg"; return;', { allowModuleFallback: true }), null, `${ id }: fallback still rejects ESM + top-level return`);
+  equal(fixtureAllowsModuleFallback(id, 'import "pkg"; return;'), false, `${ id }: invalid in both modes forbids fallback`);
 }
 for (const id of ['input.mjs', 'input.mts']) {
   equal(parseFixtureOrNull(id, 'return;'), null, `${ id }: ESM has no wrapper`);
@@ -262,6 +293,17 @@ for (const pkg of ['core-js', 'core-js-pure']) {
   equal(fixtureOutputsAgree('x();', withImport, withImport.replace('x();', 'z();'), absoluteOptions, 'input.js'), true);
 }
 throws(() => fixtureOutputsAgree(authoredSource, 'const = ;', authoredSource, comparisonOptions, 'input.ts'), /does not parse/u);
+throws(() => fixtureOutputsAgree('a();', 'a();', 'export (', comparisonOptions, 'input.js'), /does not parse/u);
+equal(
+  fixtureOutputsAgree(
+    'const x = 1 as number;',
+    'var _at = require("@core-js/pure/actual/instance/at"); const x = 1 as number;',
+    'import _at from "@core-js/pure/actual/instance/at"; const x = 1 as number;',
+    comparisonOptions,
+    'input.cts',
+  ),
+  false,
+);
 
 // Phase imports are syntax, not lines or arbitrary strings containing a package path.
 // Keep package names distinct: a global entry cannot stand in for its pure counterpart.
@@ -296,6 +338,44 @@ deepEqual(importSources(parseSync('input.ts', phaseImportsSource).program), [
 
 const packages = parseFixture('input.js', "import 'core-js'; import '@core-js/pure'; import 'core-js-fake'; import '@core-js/pure-x';");
 deepEqual(coreJSImports(packages.program), ['@core-js/pure', 'core-js']);
+// Declaration-level type-only imports/exports and ambient modules are not runtime loads;
+// inline `{ type X }` specifiers remain runtime loads under verbatimModuleSyntax / Node type stripping.
+{
+  const typeOnlySource = `
+    import type Map from "@core-js/pure/actual/map";
+    import type * as NS from "@core-js/pure/actual/global-this";
+    import type {} from "core-js/actual/array/from";
+    export type { default as WeakMap } from "@core-js/pure/actual/weak-map";
+    export type * from "@core-js/pure/actual/symbol";
+    import type legacy = require("@core-js/pure/actual/url");
+    declare module "ambient-pkg" { import "core-js/actual/array/flat"; }
+    import { type default as Set, type Promise } from "@core-js/pure/actual/set";
+    export { type default as WeakSet } from "@core-js/pure/actual/weak-set";
+    import { type Foo, default as live } from "@core-js/pure/actual/array/of";
+    import "core-js/modules/es.array.at";
+  `;
+  const parsedTypes = parseFixture('input.ts', typeOnlySource);
+  deepEqual(importSources(parsedTypes.program, 'input.ts'), [
+    '@core-js/pure/actual/array/of',
+    '@core-js/pure/actual/set',
+    '@core-js/pure/actual/weak-set',
+    'core-js/modules/es.array.at',
+  ]);
+  deepEqual(coreJSImports(parsedTypes.program, 'input.ts'), [
+    '@core-js/pure/actual/array/of',
+    '@core-js/pure/actual/set',
+    '@core-js/pure/actual/weak-set',
+    'core-js/modules/es.array.at',
+  ]);
+  // Machine-path normalization still sees type-only specifiers flagged with `typeOnly: true`.
+  const allEntries = moduleSpecifierEntries(parsedTypes.program, 'input.ts');
+  equal(allEntries.filter(entry => entry.typeOnly).length, 7);
+  equal(allEntries.filter(entry => !entry.typeOnly).length, 4);
+  // Adding a runtime value import of the same module as a type-only import must change phase parity.
+  const onlyType = parseFixture('input.ts', 'import type g from "@core-js/pure/actual/global-this";');
+  const withValue = parseFixture('input.ts', 'import g from "@core-js/pure/actual/global-this";');
+  equal(phaseImportVerdict('type-only-delta', importSources(onlyType.program, 'input.ts'), importSources(withValue.program, 'input.ts')).status, 'failed');
+}
 for (const [code, expected] of [
   ["with (require('outside')) { require('inside'); }", ['outside']],
   ["{ const require = load; require('local'); } require('host');", ['host']],
@@ -467,5 +547,56 @@ try {
 }
 /* eslint-enable no-extend-native -- end of synchronous probe */
 ok(bindingSites > 0 && bindingSites <= 256);
+
+// OVERWRITE must record a `-unplugin` side-channel file even when Babel has no baseline file,
+// and drop it once an identical base file exists.
+{
+  const tempDir = await createTestDirectory('unplugin-sidechannel-');
+  try {
+    const fixtureDir = path.join(tempDir, 'warn-without-base');
+    await fs.ensureDir(fixtureDir);
+    await fs.writeFile(path.join(fixtureDir, 'input.mjs'), 'export const r = [1].at(0);\n');
+    await fs.writeFile(path.join(fixtureDir, 'output.mjs'), 'import "core-js/modules/es.array.at";\nexport const r = [1].at(0);\n');
+    await fs.writeFile(path.join(fixtureDir, 'options.json'), JSON.stringify({
+      plugins: [['@core-js', { method: 'usage-global', version: '4.0', targets: { ie: 11 }, bundler: 'unknown-bundler' }]],
+    }));
+    const fixturesRoot = path.resolve(import.meta.dirname, '../transpiler-fixtures');
+    const relSubtree = path.relative(fixturesRoot, tempDir);
+    const req = createRequire(import.meta.url);
+    const zxPkg = req('zx/package.json');
+    const zxCli = path.join(path.dirname(req.resolve('zx/package.json')), typeof zxPkg.bin === 'string' ? zxPkg.bin : zxPkg.bin.zx);
+    const runFile = promisify(execFile);
+    // Strip shard env vars so an inherited FIXTURE_SHARD cannot bypass the temporary subtree and overwrite repo fixtures.
+    const baseEnv = { ...process.env };
+    delete baseEnv.FIXTURE_SHARD;
+    delete baseEnv.FIXTURE_SUBTREE;
+    delete baseEnv.FIXTURE_SHARD_INPUT;
+    function runIndex(extraEnv) {
+      return runFile(
+        process.execPath,
+        [zxCli, '--eval', `argv._.splice(0, argv._.length, ${ JSON.stringify(relSubtree) }); await import('./index.mjs');`],
+        { cwd: import.meta.dirname, env: { ...baseEnv, ...extraEnv } },
+      );
+    }
+    await runIndex({ OVERWRITE: '1' });
+    const variantFile = path.join(fixtureDir, 'warnings-unplugin.txt');
+    ok(await fs.pathExists(variantFile), 'OVERWRITE writes warnings-unplugin.txt without a Babel baseline');
+    const written = (await fs.readFile(variantFile, 'utf8')).trim();
+    ok(written.includes('unknown-bundler'), 'warnings-unplugin.txt contains the emitted warning');
+    await runIndex({ OVERWRITE: '' });
+    await fs.writeFile(path.join(fixtureDir, 'warnings.txt'), 'different babel warning\n');
+    await runIndex({ OVERWRITE: '1' });
+    ok(await fs.pathExists(variantFile), 'OVERWRITE keeps warnings-unplugin.txt when warnings.txt differs');
+    await fs.writeFile(path.join(fixtureDir, 'warnings.txt'), `${ written }\n`);
+    await runIndex({ OVERWRITE: '1' });
+    equal(await fs.pathExists(variantFile), false, 'OVERWRITE removes warnings-unplugin.txt once warnings.txt matches');
+  } finally {
+    try {
+      await fs.rm(tempDir, { recursive: true, force: true });
+    } catch (error) {
+      console.error(error);
+    }
+  }
+}
 
 echo(chalk.green('fixture-output-normalization: statement lists and temporary bindings passed'));

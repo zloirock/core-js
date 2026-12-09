@@ -4695,19 +4695,28 @@ function checkIdSpellingInvariance() {
       check(`id-spelling/admission ${ phase } ${ label }`, shouldTransform(id, phase), shouldTransform('/src/a.js', phase));
     }
   }
-  // the extension's case is the half a wrong answer turns FATAL
-  for (const [lower, upper] of [['/a.js', '/A.JS'], ['/a.cjs', '/a.CJS'], ['/a.mjs', '/A.MJS'], ['/a.tsx', '/a.TSX']]) {
-    check(`id-spelling/case ${ lower } == ${ upper }`, out(upper), out(lower));
-  }
-  // ... and the control that keeps the rows above from being a comparison of two blind answers:
-  // an axis that DOES name another language must move the output
+  // the extension's case is the half a wrong answer turns FATAL; use inputs where the extension
+  // itself decides format (bare without `module.exports`) or JSX dialect
   function bare(id) {
     return createPlugin({ method: 'usage-global', version: '4.0', targets: { ie: 11 } })
       .transform.call({ warn: () => undefined }, 'Array.from(x);', id)?.code ?? '';
   }
+  function jsx(id) {
+    return createPlugin({ method: 'usage-global', version: '4.0', targets: { ie: 11 } })
+      .transform.call({ warn: () => undefined }, 'const el: unknown = <div>{Array.from(x)}</div>;', id)?.code ?? null;
+  }
+  for (const [lower, upper] of [['/a.js', '/A.JS'], ['/a.cjs', '/a.CJS'], ['/a.mjs', '/A.MJS']]) {
+    check(`id-spelling/case ${ lower } == ${ upper }`, bare(upper), bare(lower));
+  }
+  check('id-spelling/case /a.tsx == /a.TSX (JSX)', jsx('/a.TSX'), jsx('/a.tsx'));
+  check('id-spelling/case /a.TSX transforms JSX', jsx('/a.TSX')?.includes('core-js/modules/es.array.from') ?? false, true);
+  // ... and the control that keeps the rows above from being a comparison of two blind answers:
+  // an axis that DOES name another language must move the output
   check('id-spelling/control - a .cjs is a different file than a .js', bare('/a.cjs') !== bare('/a.js'), true);
   check('id-spelling/control - the .cjs leg spells require', bare('/a.cjs').includes('require('), true);
+  check('id-spelling/control - the .CJS leg spells require', bare('/a.CJS').includes('require('), true);
   check('id-spelling/control - the .js leg spells import', /^import /m.test(bare('/a.js')), true);
+  check('id-spelling/control - the .MJS leg spells import', /^import /m.test(bare('/A.MJS')), true);
 }
 checkIdSpellingInvariance();
 
@@ -4986,7 +4995,7 @@ for (const method of ['entry-global', 'usage-global', 'usage-pure']) {
   for (const [name, statement, expected] of [
     ['flat', '(0, ({ from } = Array));', /\(\{ from \} = Array\);/],
     ['nested', '(0, (0, ({ from } = Array)));', /\(\{ from \} = Array\);/],
-    ['unbraced', 'if (use) (use(), ({ from } = Array));', /if \(use\) \{\s*use\(\);/],
+    ['unbraced', 'if (use) (use(), ({ from } = Array));', /if \(use\) \{\s*use\(\);\s*\(\{ from \} = Array\);\s*\}/],
   ]) {
     const source = `function read(use) { let from; ${ statement } return from; }`;
     for (const pass of ['single', 'pre', 'post']) {
@@ -4996,6 +5005,11 @@ for (const method of ['entry-global', 'usage-global', 'usage-pure']) {
       check(`${ label }/split emitted`, expected.test(output?.code) && !output.code.includes('0,'), true);
       check(`${ label }/source map`, output?.map.sourcesContent?.[0], source);
       check(`${ label }/second pass`, plugin.transform(output?.code ?? source, '/split.mjs', pass)?.code ?? output?.code, output?.code);
+      const runtime = runInNewContext(
+        `${ output?.code ?? '' }\nlet calls = 0; [read(() => { calls++; }) === Array.from, calls, read(null) === (useFalse ? undefined : Array.from)];`,
+        { useFalse: name === 'unbraced' },
+      );
+      checkDeep(`${ label }/runtime`, runtime, [true, name === 'unbraced' ? 1 : 0, true]);
     }
   }
 }
@@ -5118,6 +5132,7 @@ function checkRetransformStability() {
     const plugin = createPlugin(OPTIONS);
     const first = plugin.transform(source, '/p.mjs')?.code ?? source;
     const second = createPlugin(OPTIONS).transform(first, '/p.mjs')?.code ?? first;
+    check(`retransform/${ label } transforms`, first !== source, true);
     check(`retransform/${ label }`, second, first);
   }
   // a rest-destructure leaves an `_unusedN` SENTINEL in the rewritten pattern. re-reading our own
@@ -5126,27 +5141,41 @@ function checkRetransformStability() {
   // binding and minted a fresh one - the file grew without bound. FOUR passes, because the first
   // repeat alone would also pass under a scheme that merely alternates
   for (const [label, source] of [
-    ['rest sentinel', 'export const { at, ...rest } = [1, 2];\nexport const r = [at, rest];\n'],
-    ['rest sentinel, two polyfilled keys', 'export const { at, flat, ...rest } = [1, [2]];\nexport const r = [at, flat, rest];\n'],
+    ['rest sentinel', 'export const { from, ...rest } = Array;\nexport const r = [from, rest];\n'],
+    ['rest sentinel, two polyfilled keys', 'export const { from, of, ...rest } = Array;\nexport const r = [from, of, rest];\n'],
     [
       'rest sentinel beside a plain sibling',
-      'export const { at, ...rest } = [1, 2];\nexport const { length } = [3];\nexport const r = [at, rest, length];\n',
+      'export const { from, ...rest } = Array;\nexport const { length } = [3];\nexport const r = [from, rest, length];\n',
     ],
     // every sentinel SHAPE the rebuild prints - the origin test reads our extraction beside the
-    // sentinel, so each shape has to be recognised: a nested proxy key (the extraction hangs off the
-    // NAMESPACE the key names), a symbol iterator key (read through get-iterator-method), a `for`
-    // head (the extraction is a sibling declarator), a catch param (relocated into the body), an
-    // assignment cascade (the extraction follows the pattern), an effectful computed key
-    ['nested proxy rest sentinel', 'export const { Array: { from }, ...rest } = globalThis;\nexport const r = [from, rest];\n'],
-    ['symbol iterator rest sentinel', 'const arr = [1];\nexport const { [Symbol.iterator]: it, ...rest } = arr;\nexport const r = [it, rest];\n'],
+    // sentinel, so each shape has to be recognised: nested proxy outer/inner rests, symbol iterator
+    // beside a static exclusion, `for` / `for-of` heads, body-extract parameter IIFE, assignment
+    // cascades, effectful computed key, array-wrapped static, and proxy-hop collapse
+    [
+      'nested proxy outer rest sentinel',
+      'export const { Array: { from }, Object: { fromEntries }, ...rest } = globalThis;\nexport const r = [from, fromEntries, rest];\n',
+    ],
+    ['nested proxy inner rest sentinel', 'export const { Array: { from, ...rest } } = globalThis;\nexport const r = [from, rest];\n'],
+    ['symbol iterator beside static rest sentinel', 'export const { [Symbol.iterator]: it, from, ...rest } = globalThis.Array;\nexport const r = [it, from, rest];\n'],
     ['for-head rest sentinel', 'export let r;\nfor (const { from, ...rest } = Array; !r;) r = [from, rest];\n'],
-    ['catch rest sentinel', 'export let r;\ntry { throw [1]; } catch ({ at, ...rest }) { r = [at, rest]; }\n'],
-    ['assignment cascade rest sentinel', 'let fa;\nlet rest;\n({ Array: { fromAsync: fa }, ...rest } = globalThis);\nexport const r = [fa, rest];\n'],
-    ['effectful computed key rest sentinel', 'let n = 0;\nconst arr = [1];\nexport const { [(n++, "at")]: a, ...rest } = arr;\nexport const r = [a, rest, n];\n'],
-    ['for-await-head rest sentinel', 'export async function g(iter) {\n  for await (const { at, ...rest } of iter) return [at, rest];\n}\n'],
+    ['for-of-head rest sentinel', 'export function g() {\n  for (const { from, ...rest } of [Array]) return [from, rest];\n}\n'],
+    ['body-extract param rest sentinel', 'export const r = (function ({ from, ...rest } = Array) { return [from([1]), rest]; })();\n'],
+    [
+      'assignment cascade rest sentinel',
+      'let from, fromEntries, rest;\n({ Array: { from }, Object: { fromEntries }, ...rest } = globalThis);\nexport const r = [from, fromEntries, rest];\n',
+    ],
+    ['nested assignment rest sentinel', 'let fa, rest;\n({ Array: { fromAsync: fa, ...rest } } = globalThis);\nexport const r = [fa, rest];\n'],
+    ['effectful computed key rest sentinel', 'let n = 0;\nexport const { [(n++, "from")]: f, ...rest } = Array;\nexport const r = [f, rest, n];\n'],
+    ['array-wrap static rest sentinel', 'export const [{ from, ...rest }] = [Array];\nexport const r = [from, rest];\n'],
+    ['proxy-hop collapse rest sentinel', 'let n = 0;\nexport const { from, ...rest } = (n++, globalThis.self.Array);\nexport const r = [from, rest, n];\n'],
   ]) {
+    function sentinels(text) {
+      return [...new Set(text.matchAll(/_unused\d*/g).map(m => m[0]))].sort().join(',');
+    }
+    check(`retransform/${ label } source starts without sentinels`, sentinels(source), '');
     let code = createPlugin(OPTIONS).transform(source, '/p.mjs')?.code ?? source;
     const first = code;
+    check(`retransform/${ label } actually emits a sentinel`, sentinels(first).length > 0, true);
     for (let pass = 2; pass <= 4; pass++) code = createPlugin(OPTIONS).transform(code, '/p.mjs')?.code ?? code;
     // the same over the PASS axis: the sentinel skip is about "did WE emit this", so a pre / post
     // cadence must be as idempotent as the default single one - the gate that broke this read the
@@ -5158,9 +5187,6 @@ function checkRetransformStability() {
         for (const pass of passes) cadence = (retained ? plugin : createPlugin(OPTIONS)).transform(cadence, '/p.mjs', pass)?.code ?? cadence;
       }
       check(`retransform/${ label } is stable over the [${ passes.join('->') }] cadence (retained: ${ retained })`, sentinels(cadence), sentinels(first));
-    }
-    function sentinels(text) {
-      return [...new Set(text.matchAll(/_unused\d*/g).map(m => m[0]))].sort().join(',');
     }
     check(`retransform/${ label } is stable over 4 passes`, code, first);
     // stated separately from the text compare: the failure mode is GROWTH of the sentinel set, and
@@ -6581,7 +6607,8 @@ for (const [expression, expected] of [
 {
   const source = 'const obj = globalThis; const { Array: { from }, [Symbol.iterator]: iter, ...rest } = obj; use(from, iter, rest);';
   const output = createPlugin({ method: 'usage-pure', version: '4.0', targets: { ie: 11 } }).transform(source, 'input.mjs')?.code ?? source;
-  check('a consumed nested sibling does not crash the remaining symbol and rest drain', typeof output, 'string');
+  check('a consumed nested sibling extracts Array.from', output.includes('@core-js/pure/actual/array/from'), true);
+  check('a consumed nested sibling keeps its exclusion beside symbol and rest', /Array: _unused, \[_Symbol\$iterator\]: iter, \.\.\.rest/.test(output), true);
   // eslint-disable-next-line node/no-sync -- oxc-parser sync-only API
   check('the consumed sibling output remains parseable', parseSync('output.mjs', output).errors.length, 0);
 }
@@ -8642,21 +8669,52 @@ module.exports = [collect(callback => callbacks.push(callback)), callbacks[0]()(
       ]);
     }
   }
-  for (const [label, leading, defaultValue, condition] of [
-    ['sole', '', '', 'true'],
-    ['false arm', '', '', 'false'],
-    ['preceding opaque job', '{ at } = getArr(), ', '', 'true'],
-    ['preceding key-read job', "{ [(effect(), 'at')]: at } = arr, ", '', 'true'],
-    ['preceding static job', '{ from } = Array, ', '', 'true'],
-    ['default', '', '= fallback', 'true'],
+  for (const [label, leading, defaultValue, condition, extraEntries, extraExports, readExtra, expectedExtra] of [
+    ['sole', '', '', 'true', [], '', (_, tally) => [tally.effect, tally.getArr], [1, 0]],
+    ['false arm', '', '', 'false', [], '', (_, tally) => [tally.effect, tally.getArr], [0, 0]],
+    [
+      'preceding opaque job',
+      '{ at } = getArr(), ',
+      '',
+      'true',
+      ['/instance/at'],
+      ', at',
+      (result, tally) => [result.at.call([4], 0), tally.effect, tally.getArr],
+      [4, 1, 1],
+    ],
+    [
+      'preceding key-read job',
+      "{ [(effect(), 'at')]: at } = arr, ",
+      '',
+      'true',
+      ['/instance/at'],
+      ', at',
+      (result, tally) => [result.at.call([4], 0), tally.effect, tally.getArr],
+      [4, 2, 0],
+    ],
+    [
+      'preceding static job',
+      '{ from } = Array, ',
+      '',
+      'true',
+      ['/array/from'],
+      ', from',
+      (result, tally) => [result.from([9])[0], tally.effect, tally.getArr],
+      [9, 1, 0],
+    ],
+    ['default', '', '= fallback', 'true', [], '', (_, tally) => [tally.effect, tally.getArr], [1, 0]],
   ]) {
     cases.push([
       `bodyless nested memo/${ label }`,
       `if (${ condition }) var ${ leading }{ y: { other: { q }, [(effect(), 'includes')]: includes ${ defaultValue } } } = { y: src };
-      module.exports = { includes, q };`,
-      ['/instance/includes'],
-      result => [result.q, typeof result.includes === 'function' ? result.includes.call([1, 2], 2) : result.includes],
-      condition === 'false' ? [undefined, undefined] : [8, true],
+      module.exports = { includes, q${ extraExports } };`,
+      ['/instance/includes', ...extraEntries],
+      (result, tally) => [
+        result.q,
+        typeof result.includes === 'function' ? result.includes.call([1, 2], 2) : result.includes,
+        ...readExtra(result, tally),
+      ],
+      [...condition === 'false' ? [undefined, undefined] : [8, true], ...expectedExtra],
     ]);
   }
   for (const [label, source] of [
@@ -8676,8 +8734,8 @@ module.exports = [collect(callback => callbacks.push(callback)), callbacks[0]()(
     'guard composition/ordered effectful key capture',
     "const { data: { at }, [(effect(), 'keys')]: key } = obj; module.exports = { at, key };",
     ['/instance/at', '/instance/keys'],
-    result => [result.at.call([4], 0), result.key],
-    [4, undefined],
+    (result, tally) => [result.at.call([4], 0), result.key, tally.effect],
+    [4, undefined, 1],
   ]);
   for (const [label, source, entries, read, expected] of cases) {
     const code = createPlugin(options).transform(source, '/deferred-declaration-jobs.cjs')?.code ?? source;
@@ -8686,6 +8744,7 @@ module.exports = [collect(callback => callbacks.push(callback)), callbacks[0]()(
       const module = { exports: null };
       const arr = [4, 5];
       const src = Object.assign([1, 2], { other: { q: 8 } });
+      const runCounts = { effect: 0, getArr: 0 };
       function run() {
         Function('module', 'require', 'arr', 'src', 'obj', 'effect', 'getArr', 'fallback', code)(
           module,
@@ -8693,21 +8752,23 @@ module.exports = [collect(callback => callbacks.push(callback)), callbacks[0]()(
           arr,
           src,
           { data: [2], keys: undefined },
-          () => undefined,
-          () => arr,
+          () => { runCounts.effect++; },
+          () => { runCounts.getArr++; return arr; },
           () => 'fallback',
         );
       }
       withTemporaryProperty(Array.prototype, 'last', { t: 7 }, () => {
         if (stripped) {
-          withTemporaryProperty(Array.prototype, 'at', undefined, () => {
-            withTemporaryProperty(Array.prototype, 'fill', undefined, () => {
-              withTemporaryProperty(Array.prototype, 'includes', undefined, run);
+          withTemporaryProperty(Array, 'from', undefined, () => {
+            withTemporaryProperty(Array.prototype, 'at', undefined, () => {
+              withTemporaryProperty(Array.prototype, 'fill', undefined, () => {
+                withTemporaryProperty(Array.prototype, 'includes', undefined, run);
+              });
             });
           });
         } else run();
       });
-      checkDeep(`deferred declaration/${ label }/${ stripped ? 'stripped' : 'full' }`, read(module.exports), expected);
+      checkDeep(`deferred declaration/${ label }/${ stripped ? 'stripped' : 'full' }`, read(module.exports, runCounts), expected);
     }
   }
 }
@@ -8984,6 +9045,7 @@ for (const importStyle of ['import', 'require']) for (const [name, source, entri
 // owns an accessor read, even though the conditional itself has no call expression.
 {
   const options = { method: 'usage-pure', importStyle: 'require', version: '4.0', targets: { ie: 11 } };
+  const require = createRequire(import.meta.url);
   for (const [label, pattern, host, selected, expectedReads] of [
     ['served declaration', '{ groupBy }', 'declaration', true, 1],
     ['default declaration', '{ groupBy = null }', 'declaration', true, 1],
@@ -8997,7 +9059,8 @@ for (const importStyle of ['import', 'require']) for (const [name, source, entri
     const source = `const events = []; module.exports = (flag => {
       const shelf = { get M() { events.push('get'); return Map; } };
       ${ binding }
-      return groupBy([3, 4], value => value % 2).size;
+      const grouped = groupBy([3, 4], value => value % 2);
+      return [grouped.size ?? grouped[0][0], events];
     })(${ selected });`;
     const code = createPlugin(options).transform(source, '/selection-getter-static.cjs')?.code ?? source;
     let reads = 0;
@@ -9006,6 +9069,12 @@ for (const importStyle of ['import', 'require']) for (const [name, source, entri
     } });
     check(`selected static getter/${ label }/source read`, reads, expectedReads);
     check(`selected static getter/${ label }/static import`, code.includes(`/actual/${ selected ? 'map' : 'object' }/group-by`), true);
+    const expected = [selected ? 2 : 4, selected ? ['get'] : []];
+    for (const [leg, program] of [['native', source], ['transformed', code]]) {
+      const module = { exports: null };
+      runInNewContext(program, { module, require });
+      checkDeep(`selected static getter/${ label }/${ leg }`, module.exports, expected);
+    }
   }
 }
 
@@ -9139,10 +9208,12 @@ for (const [label, nested] of [
 
 // The existing synth caller retains its source pattern key beside the native read.
 {
+  const require = createRequire(import.meta.url);
   const source = "export function read({at,['length'] /* native key */:size}=[1]){return[at.call([4],0),size]} export const r=read();";
   // eslint-disable-next-line node/no-sync -- OXC exposes comments through its synchronous parser
   const expected = commentSignature(parseSync('/native-key.mjs', source).comments);
   let code = source;
+  let firstPass = null;
   for (let pass = 1; pass <= 2; pass++) {
     code = createPlugin({ method: 'usage-pure', version: '4.0', targets: { ie: 11 } })
       .transform(code, '/native-key.mjs')?.code ?? code;
@@ -9150,6 +9221,32 @@ for (const [label, nested] of [
     const parsed = parseSync('/native-key.mjs', code);
     checkDeep(`retained native key/pass ${ pass }/valid syntax`, parsed.errors, []);
     checkDeep(`retained native key/pass ${ pass }/one comment owner`, commentSignature(parsed.comments), expected);
+    const imports = parsed.program.body.filter(node => node.type === 'ImportDeclaration').map(node => node.source.value);
+    checkDeep(`retained native key/pass ${ pass }/imports at`, imports, ['@core-js/pure/actual/instance/at']);
+    let retainedKey = null;
+    walkAstNodes({
+      root: parsed.program,
+      visit(node) {
+        if (node.type === 'ObjectPattern' && node.properties.length === 1 && node.properties[0].value?.name === 'size') {
+          retainedKey = node.properties[0].key?.value ?? node.properties[0].key?.name ?? null;
+        }
+      },
+    });
+    check(`retained native key/pass ${ pass }/keeps length key`, retainedKey, 'length');
+    const runnable = code
+      .replaceAll(/^import\s+(?<local>\w+)\s+from\s+["'](?<specifier>[^"']+)["'];/gmu, 'const $<local> = require("$<specifier>");')
+      .replaceAll(/\bexport\s+/gu, '');
+    for (const stripped of [false, true]) {
+      let result;
+      function run() {
+        result = Function('require', `${ runnable }\nreturn [r, read([10, 20, 30])];`)(require);
+      }
+      if (stripped) withTemporaryProperty(Array.prototype, 'at', undefined, run);
+      else run();
+      checkDeep(`retained native key/pass ${ pass }/${ stripped ? 'stripped' : 'full' } runtime`, result, [[4, 1], [4, 3]]);
+    }
+    if (firstPass) check('retained native key/repass idempotent', code, firstPass);
+    firstPass = code;
   }
 }
 
@@ -9202,16 +9299,28 @@ for (const [label, nested] of [
     code = createPlugin({ method: 'usage-pure', version: '4.0', targets: { ie: 11 } })
       .transform(code, '/parameter-capture-boundaries.mjs')?.code ?? code;
     const ast = programOf(code);
-    const functions = new Map(ast.body.filter(node => node.type === 'ExportNamedDeclaration')
-      .map(node => [node.declaration.declarations[0].id.name, unwrapNode(node.declaration.declarations[0].init.callee)]));
+    const imports = new Map(ast.body.filter(node => node.type === 'ImportDeclaration')
+      .map(node => [node.source.value, node.specifiers[0].local.name]));
+    checkDeep(`parameter capture boundaries/pass ${ pass }/exact imports`, imports.keys().toArray().sort(), [
+      '@core-js/pure/actual/function/instance/name',
+      '@core-js/pure/actual/global-this',
+      '@core-js/pure/actual/iterator/constructor',
+      '@core-js/pure/actual/promise',
+    ]);
+    const calls = new Map(ast.body.filter(node => node.type === 'ExportNamedDeclaration')
+      .map(node => [node.declaration.declarations[0].id.name, node.declaration.declarations[0].init]));
+    const functions = new Map(calls.entries().map(([name, init]) => [name, unwrapNode(init.callee)]));
+    const namedFn = functions.get('named');
+    check(`parameter capture boundaries/pass ${ pass }/named rewrites to body capture`, namedFn.params[0].type, 'Identifier');
+    check(`parameter capture boundaries/pass ${ pass }/named calls function name helper`, namedFn.body.body?.[0]?.declarations?.[0]?.init?.callee?.name, imports.get('@core-js/pure/actual/function/instance/name'));
+    check(`parameter capture boundaries/pass ${ pass }/named passes Iterator constructor`, calls.get('named').arguments[0]?.name, imports.get('@core-js/pure/actual/iterator/constructor'));
     check(`parameter capture boundaries/pass ${ pass }/flat proxy pattern stays raw`, functions.get('raw').params[0].type, 'ObjectPattern');
     check(`parameter capture boundaries/pass ${ pass }/completed mirror keeps its pattern`, functions.get('mixed').params[0].left.type, 'ObjectPattern');
     check(`parameter capture boundaries/pass ${ pass }/completed mirror needs no body capture`, functions.get('mixed').body.type, 'ArrayExpression');
-    check(
-      `parameter capture boundaries/pass ${ pass }/static Array.at has no instance import`,
-      ast.body.some(node => node.type === 'ImportDeclaration' && node.source.value.endsWith('/instance/at')),
-      false,
-    );
+    const mirrorDefault = functions.get('mixed').params[0].right;
+    check(`parameter capture boundaries/pass ${ pass }/completed mirror renders default object`, mirrorDefault.type, 'ObjectExpression');
+    const promiseSlot = mirrorDefault.properties?.find(prop => prop.key?.name === 'Promise');
+    check(`parameter capture boundaries/pass ${ pass }/completed mirror substitutes Promise`, promiseSlot?.value?.name, imports.get('@core-js/pure/actual/promise'));
     if (prior) checkDeep('parameter capture boundaries/repass retains its structural verdict', strip(ast), prior);
     prior = strip(ast);
   }

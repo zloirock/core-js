@@ -3,7 +3,7 @@ import { normalizeDiagnosticPaths, normalizeMachinePaths } from '../babel-plugin
 import { fixtureMappingsError } from './fixture-source-map.mjs';
 import createPlugin from '../../packages/core-js-unplugin/internals/plugin.js';
 import { fixtureOutputsAgree } from './structural.mjs';
-import { extractPluginOptions, inferTestId, parseFixture, parseFixtureOrNull, shouldSkip } from './fixture-lang.mjs';
+import { extractPluginOptions, fixtureAllowsModuleFallback, inferTestId, parseFixture, parseFixtureOrNull, shouldSkip } from './fixture-lang.mjs';
 import { fileURLToPath } from 'node:url';
 import {
   FIXTURE_SHARD,
@@ -94,8 +94,6 @@ function firstDiff(actual, expected) {
   return '';
 }
 
-// max lines to probe in mappings before giving up. 200 covers typed-array bundles (30+
-// import prefix, user code after) with margin; bigger inputs would slow the test loop
 // reject helper factory: keeps reject closure local without re-allocating per check
 function rejectMap(directory, msg) {
   counts.failed++;
@@ -137,32 +135,33 @@ function checkMapContent(directory, map, testId, source) {
   return true;
 }
 
-// sourcemap check: shape + content + VLQ-decode + round-trip probe. empty `mappings` is
-// permitted - entry-global with exclude-all emits no transforms and the resulting blank
-// map is a legitimate pass-through. null map (no transform) trivially passes
-function checkSourceMapContent(directory, map, testId, source, method) {
+// sourcemap check: shape + content + VLQ-decode + full segment/line coverage.
+// empty `mappings` is permitted for entry-global; null map (no transform) trivially passes
+function checkSourceMapContent(directory, map, testId, source, method, parseId, parseOptions, outputProgram, code) {
   if (!map) return true;
   if (!checkMapShape(directory, map)) return false;
   if (!checkMapContent(directory, map, testId, source)) return false;
-  const error = fixtureMappingsError(map, method);
+  const cleanSource = source.charCodeAt(0) === 0xFEFF ? source.slice(1) : source;
+  const sourceProgram = parseFixtureOrNull(parseId, cleanSource, parseOptions)?.program ?? null;
+  const error = fixtureMappingsError(map, method, sourceProgram ? { source: cleanSource, sourceProgram, outputProgram, code } : { code });
   return error ? rejectMap(directory, error) : true;
 }
 
 // parse-validate the transformed output - unparsable codegen (missing semi, broken ASI
 // that accidentally creates syntax errors, malformed emit) is caught here even when
 // loose-mode `compareLoose` only checks imports
-function checkOutputParses(directory, code, testId) {
+function checkOutputParses(directory, code, testId, parseOptions) {
   // share the SFC lang-suffix lift with the plugin (Vue/Svelte/Astro virtual ids carry the
   // parser-language hint in the query); without it the validator rejects TS / JSX syntax
   // on the `.vue` / `.svelte` extension default
   const parseId = liftSfcLangSuffix(testId);
-  const parsed = parseFixture(parseId, code);
+  const parsed = parseFixture(parseId, code, parseOptions);
   const errors = parsed.errors?.filter(err => err.severity === 'Error');
-  if (!errors?.length) return true;
+  if (!errors?.length) return parsed;
   counts.failed++;
   echo(red(`${ cyan(label(directory)) } output has parse errors:`));
   for (const err of errors.slice(0, 3)) echo(`  ${ err.message?.split('\n', 1)[0] ?? err }`);
-  return false;
+  return null;
 }
 
 // hijack console.log + warn + error so untracked diagnostics don't leak past the runner.
@@ -216,8 +215,9 @@ function checkPrePost(directory, source, pluginOptions, testId, single, expected
     return;
   }
   const parseId = liftSfcLangSuffix(testId);
-  const before = parseFixtureOrNull(parseId, single);
-  const after = parseFixtureOrNull(parseId, result.code);
+  const parseOptions = { allowModuleFallback: fixtureAllowsModuleFallback(parseId, source) };
+  const before = parseFixtureOrNull(parseId, single, parseOptions);
+  const after = parseFixtureOrNull(parseId, result.code, parseOptions);
   if (!before || !after) {
     counts.phaseFailed++;
     echo(red(`${ cyan(name) } pre+post failed: output does not parse for the import comparison`));
@@ -314,7 +314,7 @@ async function checkSideChannels(directory, channels) {
       // (assumes babel's base is already current; run the babel OVERWRITE first), drop it on agreement
       const variant = unpluginVariantPath(file);
       const baseContent = await pathExists(file) ? normalizeExpected(normalizeDiagnosticPaths(await readFile(file, UTF8)).trim()) : null;
-      const desired = content !== null && baseContent !== null && content !== baseContent ? content : null;
+      const desired = content !== null && content !== baseContent ? content : null;
       rewritten = await writeIfChanged(directory, variant, desired) || rewritten;
       continue;
     }
@@ -428,8 +428,11 @@ async function checkFixture(directory) {
       [join(directory, 'warnings.txt'), warningsContent],
     ]);
     if (!sideChannels) return;
-    if (!checkSourceMapContent(directory, map, testId, source, pluginOptions.method)) return;
-    if (!checkOutputParses(directory, code, testId)) return;
+    const parseId = liftSfcLangSuffix(testId);
+    const parseOptions = { allowModuleFallback: fixtureAllowsModuleFallback(parseId, source) };
+    const parsedOutput = checkOutputParses(directory, code, testId, parseOptions);
+    if (!parsedOutput) return;
+    if (!checkSourceMapContent(directory, map, testId, source, pluginOptions.method, parseId, parseOptions, parsedOutput.program, code)) return;
     checkPrePost(directory, source, pluginOptions, testId, code);
     await compareMainOutput({
       directory,
@@ -437,7 +440,7 @@ async function checkFixture(directory) {
       actual,
       babelOutput,
       babelOptions,
-      parseId: liftSfcLangSuffix(testId),
+      parseId,
       hasUnpluginOutput,
       unpluginOutputFile,
       rewritten: sideChannels.rewritten,
