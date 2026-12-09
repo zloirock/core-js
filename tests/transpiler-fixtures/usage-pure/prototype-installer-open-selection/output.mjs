@@ -19,13 +19,16 @@ const held = {};
 O.setPrototypeOf(held, Array.prototype);
 export const b = (_findLastMaybeArray(held) || 0).call(held, f);
 const heldArm = {};
-(d ? O : Object).setPrototypeOf(heldArm, Array.prototype);
+(flag ? O : Object).setPrototypeOf(heldArm, Array.prototype);
 export const k = _includesMaybeArray(heldArm).call(heldArm, 1);
 const setters = {};
 (c ? Object.setPrototypeOf : _Reflect$setPrototypeOf)(setters, Array.prototype);
 export const d = _flatMaybeArray(setters).call(setters);
 const setPrototype = c ? Object.setPrototypeOf : _Reflect$setPrototypeOf;
-const heldSetters = {};
+const heldSetters = {
+  0: 0,
+  length: 1
+};
 setPrototype(heldSetters, Array.prototype);
 export const h = _withMaybeArray(heldSetters).call(heldSetters, 0, 1);
 const decidedArm = {};

@@ -9,7 +9,9 @@ import unplugin from '../../packages/core-js-unplugin/index.js';
 import { selectTransformStages } from './phase-imports.mjs';
 import createPlugin from '../../packages/core-js-unplugin/internals/plugin.js';
 import ImportInjector from '../../packages/core-js-unplugin/internals/import-injector.js';
+import SnapshotCache from '../../packages/core-js-unplugin/internals/snapshot-cache.js';
 import { bindingNamesReducer } from '../../packages/core-js-unplugin/internals/plugin-helpers.js';
+import { mergeMutatedStatics, snapshotMutatedStatics } from '../../packages/core-js-polyfill-provider/detect-usage/mutations.js';
 import { collectFileCensus } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
 import { createChecker } from '../polyfill-provider/harness.mjs';
 
@@ -247,6 +249,131 @@ for (const [firstId, otherId, equivalent] of [
   plugin.transform('[2].at(0);', id, 'pre');
   plugin.transform('// core-js-disable-file\nexport default 0;', id, 'pre');
   check('disabled pre supersedes an orphan', plugin.transform('export default 0;', id, 'post'), null);
+}
+
+// Pre+post handoff preserves write-site metadata for independent keys added in post and for
+// inherited keys when pre's output arrives unchanged; when a sibling alters source between phases,
+// inherited keys fall back conservatively to unplaced (`[null]`) without carrying AST nodes.
+{
+  const sameSrc = 'export const before = Array.from([1]); Array.from = () => [99]; export const after = Array.from([2]);';
+  const samePlugin = createPlugin(options);
+  const preEmitted = samePlugin.transform(sameSrc, '/write-sites-same.mjs', 'pre')?.code ?? sameSrc;
+  const postSameOut = samePlugin.transform(preEmitted, '/write-sites-same.mjs', 'post')?.code ?? preEmitted;
+  const singleOut = createPlugin(options).transform(sameSrc, '/write-sites-single.mjs')?.code ?? sameSrc;
+  check('pre+post retains write-site table when pre output arrives unchanged', postSameOut, singleOut);
+
+  const alteredPlugin = createPlugin(options);
+  alteredPlugin.transform('Array.from = () => [99];', '/write-sites-altered.mjs', 'pre');
+  const alteredOut = alteredPlugin.transform(sameSrc, '/write-sites-altered.mjs', 'post')?.code ?? sameSrc;
+  check('pre+post marks inherited key unplaced when sibling alters code between phases', alteredOut.includes('/array/from'), false);
+
+  const twoWrites = createPlugin(options);
+  twoWrites.transform('Array.from = () => [1]; Array.from = () => [2];', '/dropped-write.mjs', 'pre');
+  const droppedOut = twoWrites.transform(sameSrc, '/dropped-write.mjs', 'post')?.code ?? sameSrc;
+  check('pre+post marks key unplaced when post has fewer writes than pre', droppedOut.includes('/array/from'), false);
+
+  const replaced = createPlugin(options);
+  replaced.transform('Array.from = () => [11];', '/replaced-write.mjs', 'pre');
+  const replacedPost = "import { install } from './lifted.mjs';\ninstall();\nexport const r = Array.from([1])[0];\nArray.from = () => [22];";
+  const replacedOut = replaced.transform(replacedPost, '/replaced-write.mjs', 'post')?.code ?? replacedPost;
+  check('pre+post marks key unplaced when post replaces pre write 1-to-1', replacedOut.includes('/array/from'), false);
+
+  const trailingImport = createPlugin(options);
+  trailingImport.transform('Array.from = () => [11];', '/trailing-import.mjs', 'pre');
+  const trailingImportPost = "export const r = Array.from([1])[0];\nArray.from = () => [11];\nimport './lifted.mjs';";
+  const trailingImportOut = trailingImport.transform(trailingImportPost, '/trailing-import.mjs', 'post')?.code ?? trailingImportPost;
+  check('pre+post marks inherited key unplaced when trailing import is added', trailingImportOut.includes('/array/from'), false);
+
+  const independent = createPlugin(options);
+  independent.transform('Array.from = patch;', '/independent-key.mjs', 'pre');
+  const independentPost = 'Array.from = patch;\nexport const r = Object.groupBy([1], String);\nObject.groupBy = patch;';
+  const independentOut = independent.transform(independentPost, '/independent-key.mjs', 'post')?.code ?? independentPost;
+  const independentSingle = createPlugin(options).transform(independentPost, '/independent-key-single.mjs')?.code ?? independentPost;
+  check('pre+post keeps write-site table for independent key introduced in post', independentOut, independentSingle);
+
+  const liftedGuard = createPlugin(options);
+  liftedGuard.transform('Array.isArray = () => true;', '/lifted-guard.mjs', 'pre');
+  const liftedGuardPost = "import { install } from './lifted.mjs';\ninstall();\nexport function f(x) { return Array.isArray(x) ? x.at(-1) : null; }";
+  const liftedGuardOut = liftedGuard.transform(liftedGuardPost, '/lifted-guard.mjs', 'post')?.code ?? liftedGuardPost;
+  checkTruthy('pre+post keeps lifted Array.isArray mutation on type guard', liftedGuardOut.includes('/actual/instance/at') && !liftedGuardOut.includes('/array/instance/at'));
+
+  const liftedWildcard = createPlugin(options);
+  liftedWildcard.transform('Array[dyn] = fn;', '/lifted-wildcard-guard.mjs', 'pre');
+  const liftedWildcardOut = liftedWildcard.transform(liftedGuardPost, '/lifted-wildcard-guard.mjs', 'post')?.code ?? liftedGuardPost;
+  checkTruthy(
+    'pre+post keeps lifted wildcard Array mutation on type guard',
+    liftedWildcardOut.includes('/actual/instance/at') && !liftedWildcardOut.includes('/array/instance/at'),
+  );
+
+  // Snapshots carry only primitive counts (never the AST-backed Set) and preserve raw host text incl. BOM.
+  const captured = [];
+  const originalStore = SnapshotCache.prototype.store;
+  SnapshotCache.prototype.store = function store(id, entry, environment, request) {
+    captured.push({ id, entry });
+    return originalStore.call(this, id, entry, environment, request);
+  };
+  try {
+    const plainPlugin = createPlugin(options);
+    const bomPatch = '\uFEFFArray.from = () => [99];';
+    check('BOM-only mutation pre returns null', plainPlugin.transform(bomPatch, '/bom-null.mjs', 'pre'), null);
+    const bomEntry = captured.at(-1).entry;
+    check('snapshot mutatedStatics is a plain Map', bomEntry.mutatedStatics instanceof Map, true);
+    check('snapshot mutatedStatics stores placed count as number', bomEntry.mutatedStatics.get('Array.from'), 1);
+    check('snapshot mutatedOutCode keeps raw BOM when pre returns null', bomEntry.mutatedOutCode, bomPatch);
+
+    const emittedPlugin = createPlugin(options);
+    const bomEmitted = emittedPlugin.transform(`\uFEFF${ sameSrc }`, '/bom-emit.mjs', 'pre');
+    const emittedEntry = captured.at(-1).entry;
+    check('snapshot mutatedOutCode stores emitted BOM-less code when pre emits', emittedEntry.mutatedOutCode, bomEmitted?.code);
+    check('post with unchanged emitted BOM-less code matches single-pass', emittedPlugin.transform(bomEmitted.code, '/bom-emit.mjs', 'post')?.code, singleOut);
+
+    // Verify post compares `mutatedOutCode` against raw `originalSource`, not BOM-stripped `code`.
+    for (const [label, recorded, postInput, expectsPolyfill] of [
+      ['exact match without BOM', sameSrc, sameSrc, true],
+      ['BOM added before post', sameSrc, `\uFEFF${ sameSrc }`, false],
+      ['exact match with BOM', `\uFEFF${ sameSrc }`, `\uFEFF${ sameSrc }`, true],
+      ['BOM stripped before post', `\uFEFF${ sameSrc }`, sameSrc, false],
+    ]) {
+      const bomCheckPlugin = createPlugin(options);
+      const id = `/bom-check-${ label.replaceAll(' ', '-') }.mjs`;
+      bomCheckPlugin.transform('Array.from = () => [99];', id, 'pre');
+      captured.at(-1).entry.mutatedOutCode = recorded;
+      const out = bomCheckPlugin.transform(postInput, id, 'post')?.code ?? postInput;
+      check(`pre+post BOM gate: ${ label }`, out.includes('/array/from'), expectsPolyfill);
+    }
+
+    // Isolate `curList.length < preCount` while keeping `sameOutput === true`.
+    for (const [preCount, expectsPolyfill] of [[1, true], [2, false]]) {
+      const countPlugin = createPlugin(options);
+      const id = `/count-check-${ preCount }.mjs`;
+      countPlugin.transform('Array.from = () => [99];', id, 'pre');
+      const snapEntry = captured.at(-1).entry;
+      snapEntry.mutatedStatics.set('Array.from', preCount);
+      snapEntry.mutatedOutCode = sameSrc;
+      const out = countPlugin.transform(sameSrc, id, 'post')?.code ?? sameSrc;
+      check(`pre+post write-count gate (sameOutput=true, preCount=${ preCount })`, out.includes('/array/from'), expectsPolyfill);
+    }
+  } finally {
+    SnapshotCache.prototype.store = originalStore;
+  }
+
+  check('snapshotMutatedStatics returns null for empty set', snapshotMutatedStatics(new Set()), null);
+  const plainSummary = snapshotMutatedStatics(new Set(['Array.from']));
+  check('snapshotMutatedStatics records 0 when no write-site table exists', plainSummary?.get('Array.from'), 0);
+  const mergedWithoutCurrent = mergeMutatedStatics(plainSummary, null, { sameOutput: true });
+  check('mergeMutatedStatics materializes Set from summary Map when current is null', mergedWithoutCurrent.has('Array.from'), true);
+}
+
+// A nested shadowing reassignment must not block reusing a top-level manual pure import.
+{
+  const shadowed = "import f from '@core-js/pure/actual/array/from';\nexport function g(f) { f = 1; return f; }\nexport const out = Array.from([1]);";
+  const shadowedOut = createPlugin(options).transform(shadowed, '/reuse-shadow.mjs')?.code ?? shadowed;
+  check('nested param write still reuses manual pure import', shadowedOut.match(/array\/from/gu)?.length, 1);
+  checkTruthy('nested param write calls reused binding', shadowedOut.includes('export const out = f([1])'));
+
+  const written = "import f from '@core-js/pure/actual/array/from';\n(f as any) = 1;\nexport const out = Array.from([1]);";
+  const writtenOut = createPlugin(options).transform(written, '/reuse-written.mts')?.code ?? written;
+  check('top-level cast write still poisons manual pure import reuse', writtenOut.match(/array\/from/gu)?.length, 2);
 }
 
 finish();

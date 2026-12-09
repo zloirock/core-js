@@ -4,3 +4,6 @@ Using targets: <RESOLVED>
 
 Using polyfills with `usage-pure` method:
 The core-js@4 polyfill did not add any polyfill.
+
+Warnings:
+  `Map` is written in this file (slot mutation) - the name is left native

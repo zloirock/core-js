@@ -86,9 +86,10 @@ export default class SnapshotCache {
       stale: !!stored && stored !== current,
       // whether pre rewrote the source (emitted a content map); gates post's sourcesContent chaining
       preRewroteSource: !!stored?.preRewroteSource,
-      // pre's mutation set (semantic global/static slot keys): sibling text mutation is exactly
-      // when post's own recompute can no longer re-derive the mutation receivers
+      // pre's mutation summary (semantic slot keys -> placed-write counts, no AST nodes): sibling
+      // text mutation is exactly when post's own recompute can no longer re-derive the receivers
       mutatedStatics: stored?.mutatedStatics ?? null,
+      mutatedOutCode: stored?.mutatedOutCode ?? null,
     };
   }
 

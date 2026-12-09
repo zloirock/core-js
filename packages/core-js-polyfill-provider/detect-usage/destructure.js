@@ -6131,11 +6131,18 @@ function walkStaticReceiverStep(hop, {
     // A loop element is a possible guard arm even when a var initializer cannot dominate - read
     // down the pattern slot the name takes off it, as the hop below reads the element itself
     const elementPath = unionSink && destructureLeafWalkPath({ binding, name: current.name, scope: currentScope, adapter, walkPath });
-    if (elementPath) walkAlternativesIntoSink({
-      ...standing(),
-      values: forOfHeadIterableElements(bindingDeclarationPath(binding)) ?? [],
-      walkPath: elementPath,
-    });
+    if (elementPath) {
+      const headDecl = bindingDeclarationPath(binding);
+      const headLoop = headDecl?.parentPath?.parentPath;
+      const base = standing();
+      const headScope = headLoop?.node?.type === 'ForOfStatement' ? headLoop.parentPath?.scope ?? currentScope : currentScope;
+      walkAlternativesIntoSink({
+        ...base,
+        hop: { ...base.hop, ctx: { ...base.hop.ctx, scope: headScope } },
+        values: forOfHeadIterableElements(headDecl) ?? [],
+        walkPath: elementPath,
+      });
+    }
     // ... and so is a default the pattern spells on the name's way down: it holds the value wherever
     // the slot comes up undefined
     const declaredId = binding.path?.node?.id ?? binding.node?.id;
@@ -6221,7 +6228,9 @@ function walkStaticReceiverStep(hop, {
     // relocated head's minted name reads its element here (`for (const _ref of [{ w: e('a') }])`)
     // ... and the VALUE the init spells: its own effect prefix ran at the declaration, so the
     // alias holds the sequence's tail, the chain assignment's installed value (the write-value canon)
-    const initNode = installedWriteValue(binding.path?.node?.init ?? binding.node?.init ?? forOfHeadElement(binding, current.name));
+    const rawInit = binding.path?.node?.init ?? binding.node?.init;
+    const headElement = rawInit ? null : forOfHeadElement(binding, current.name);
+    const initNode = installedWriteValue(rawInit ?? headElement);
     if (!initNode) return null;
     const aliasPath = destructureLeafWalkPath({ binding, name: current.name, scope: currentScope, adapter, walkPath });
     if (aliasPath !== walkPath) privateKey = false;
@@ -6231,8 +6240,15 @@ function walkStaticReceiverStep(hop, {
     // yields (the call arm walks it inside this container): a write to one of its slots replaces
     // what the literal spells, and the descent has to consult that before trusting the initial member
     enterContainer(current.name, binding.path?.node ?? binding.node);
+    const prevName = current.name;
     current = unwrapTransparentSeq(initNode);
-    currentScope = aliasDeclScope(binding, currentScope);
+    const declPath = headElement && bindingDeclarationPath(binding);
+    const headLoop = declPath?.parentPath?.parentPath;
+    if (headElement && declPath?.parentPath?.node?.kind !== 'var'
+      && current?.type === 'Identifier' && current.name === prevName) return null;
+    currentScope = headLoop?.node?.type === 'ForOfStatement'
+      ? headLoop.parentPath?.scope ?? aliasDeclScope(binding, currentScope)
+      : aliasDeclScope(binding, currentScope);
     readNode = (binding.path?.node ?? binding.node) ?? readNode;
   }
   const result = walkStaticReceiverTerminal(standing());
@@ -10254,8 +10270,19 @@ function forOfHeadValues(node, ctx) {
   const head = forOfHeadDeclarationOf(name, ctx, read);
   if (!head) return null;
   const { loop, declaration: { node: declarator }, binding, elements } = head;
-  const headCtx = { scope: aliasDeclScope(binding, ctx.scope), adapter: ctx.adapter, path: loop.get('right') };
-  if (declarator.id.type === 'Identifier') return elements.map(element => ({ node: element, ctx: headCtx }));
+  const lexicalHead = loop.node.left?.kind !== 'var';
+  const headCtx = {
+    scope: loop.parentPath?.scope ?? aliasDeclScope(binding, ctx.scope),
+    adapter: ctx.adapter,
+    path: loop.get('right'),
+  };
+  if (declarator.id.type === 'Identifier') {
+    if (lexicalHead && elements.some(element => {
+      const bare = element && unwrapRuntimeExpr(element);
+      return bare?.type === 'Identifier' && bare.name === name;
+    })) return null;
+    return elements.map(element => ({ node: element, ctx: headCtx }));
+  }
   const values = [];
   for (const element of elements) {
     const slot = certainPairedSlotValue({ pattern: declarator.id, init: element, name, ctx: headCtx });

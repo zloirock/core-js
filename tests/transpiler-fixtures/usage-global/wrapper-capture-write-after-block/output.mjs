@@ -1,8 +1,8 @@
 import "core-js/modules/es.object.to-string";
 import "core-js/modules/es.array.from";
 import "core-js/modules/es.string.iterator";
-// A wrapper retains the local alias captured by its assigned literal after the block ends.
-// A later write through the wrapper reaches the original and preserves the custom method.
+// In usage-global, a write through a reassigned outer wrapper is treated conservatively as non-definite,
+// so the initial `Array.from` module stays imported while runtime dispatch remains native; the pure twin omits it.
 const original = {
   x: Array
 };

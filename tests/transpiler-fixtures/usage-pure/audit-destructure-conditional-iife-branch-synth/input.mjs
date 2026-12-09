@@ -3,7 +3,7 @@
 // the untaken side stays unevaluated), the plain branch synths directly. without the call-branch
 // classification the taken branch read NATIVE statics (undefined on targets without them)
 let calls = 0;
-const cond = true;
+const cond = decide();
 const {
   from
 } = cond ? (() => {

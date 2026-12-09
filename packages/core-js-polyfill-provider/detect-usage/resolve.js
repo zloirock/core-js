@@ -1703,10 +1703,16 @@ export function proxyGlobalRootName({ node, scope, adapter, path, seen, binding 
 function forXElementProxyGlobal({ name, scope, adapter, path, seen }) {
   const head = forOfHeadDeclarationOf(name, { scope, adapter, path });
   if (head?.declaration.node.id?.type !== 'Identifier') return null;
+  const lexicalHead = head.loop.node.left?.kind !== 'var';
+  const rightPath = head.loop.get?.('right') ?? head.loop;
+  // estree-toolkit merges a for-of head and body block into one scope, so resolve
+  // RHS identifiers in the enclosing scope while rejecting self-referential lexical heads.
+  const rightScope = head.loop.parentPath?.scope ?? rightPath.scope ?? head.loop.scope ?? scope;
   let held = null;
   for (const element of head.elements) {
-    const realm = element
-      && proxyGlobalRootName({ node: unwrapRuntimeExpr(element), scope, adapter, path: head.loop, seen });
+    const bare = element && unwrapRuntimeExpr(element);
+    if (!bare || lexicalHead && bare.type === 'Identifier' && bare.name === name) return null;
+    const realm = proxyGlobalRootName({ node: bare, scope: rightScope, adapter, path: rightPath, seen });
     if (!realm || (held !== null && held !== realm)) return null;
     held = realm;
   }
@@ -1915,11 +1921,24 @@ function resolveGuardedBindingToGlobal({ name, scope, adapter, seen, path, usage
   // a PRE-EXISTING pure default import (a pass over an emitter's own output): the census
   // prepasses run before any injector registry exists, so the hint derives from the import
   // source itself - `_Iterator` bound by '.../actual/iterator/constructor' reads as Iterator
-  if (!hint && binding?.importKind !== 'type' && (binding?.kind === 'module'
-    // ... or the require-style pure binding: THIS binding's own declarator holds the
-    // require call (a shadowed local of the same name has a different node and stays out)
-    || (binding?.node?.type === 'VariableDeclarator' && requireCallSource(binding.node.init) !== null))) {
-    const entry = pureImportEntryOf(path, name, adapter.packages);
+  if (!hint && binding && binding.importKind !== 'type' && !isReassignedBeyondDeclarator(binding)) {
+    let entry = null;
+    if (binding?.kind === 'module') {
+      if (binding.importSource !== undefined) {
+        if (bindsModuleDefault(binding.node) && !importBindingIsTypeOnly(binding)) {
+          entry = pureImportSourceEntry(pureImportSubpath(binding.importSource, adapter.packages));
+        }
+      } else entry = pureImportEntryOf(path, name, adapter.packages);
+    } else if (binding?.node?.type === 'VariableDeclarator' && binding.node.id?.type === 'Identifier') {
+      const source = requireCallSource(binding.node.init, {
+        adapter,
+        scope: binding.scope ?? scope,
+        path: bindingDeclarationPath(binding) ?? path,
+      });
+      if (source !== null) {
+        entry = pureImportSourceEntry(pureImportSubpath(source, adapter.packages));
+      }
+    }
     if (entry) hint = entryToGlobalHint(entry) ?? null;
   }
   // the pristine gate the twin recogniser (`proxyGlobalRootName`) applies: a hint naming a proxy
@@ -3648,12 +3667,18 @@ export function reachableAliasValues({
       const id = declaration?.node?.id;
       if (declaration?.node?.type === 'VariableDeclarator' && !declaration.node.init
         && (id?.type !== 'Identifier' || id.name === aliasNode.name)) {
-        const ctx = { scope: declScope, adapter, path: declaration, resolveKey };
+        const loop = declaration.parentPath?.parentPath;
+        const lexicalHead = declaration.parentPath?.node?.kind !== 'var';
+        const rightScope = loop?.node?.type === 'ForOfStatement' ? loop.parentPath?.scope ?? declScope : declScope;
+        const rightPath = loop?.node?.type === 'ForOfStatement' ? loop.get?.('right') ?? declaration : declaration;
+        const ctx = { scope: rightScope, adapter, path: rightPath, resolveKey };
         for (const element of forOfHeadIterableElements(declaration) ?? []) {
+          const bare = unwrapRuntimeExpr(element);
+          if (lexicalHead && id?.type === 'Identifier' && bare?.type === 'Identifier' && bare.name === id.name) continue;
           const read = { pattern: declaration.node.id, init: element, name: aliasNode.name, ctx, seen: pathSeen };
           // ... beside every value the file wrote into that slot of the element's container
-          const slotValues = declaration.node.id.type === 'Identifier' ? [{ node: installedWriteValue(element), scope: declScope }]
-            : [...pairedSlotValues(read), ...writtenPatternSlotValues(read).map(node => ({ node, scope: declScope }))];
+          const slotValues = declaration.node.id.type === 'Identifier' ? [{ node: installedWriteValue(element), scope: rightScope }]
+            : [...pairedSlotValues(read), ...writtenPatternSlotValues(read).map(node => ({ node, scope: rightScope }))];
           for (const { node, scope: valueScope } of slotValues) {
             yield { value: resolve({ node, readNode: node, ctx: { ...ctx, scope: valueScope } }) };
             yield hop(node, aliasNode.name, false, valueScope);

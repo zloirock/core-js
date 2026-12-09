@@ -2,3 +2,4 @@
 // record their slots (the names deopt for any later read)
 globalThis.Map ||= {};
 globalThis['WeakMap'] ||= {};
+export const refs = [Map, WeakMap];

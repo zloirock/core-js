@@ -1,7 +1,8 @@
-// the destructure-param walk must reach a function-like owner through deeply-nested
-// AssignmentPattern / ArrayPattern / RestElement / ObjectProperty wrappers:
+// Deeply-nested parameter patterns containing constructor defaults (`Array`, `Map`, `Set`):
 // (1) ArrayPattern > ObjectProperty > ObjectPattern > AssignmentPattern > ObjectPattern
-// (2) RestElement > ObjectPattern > AssignmentPattern default. distinct methods per param drive distinct polyfills
+// (2) RestElement > ObjectPattern > AssignmentPattern default.
+// `Map` and `Set` keep full constructor entries via their defaults and call arguments;
+// member calls on the parameter bindings (`inner.from`, `rest.groupBy`, `deep.union`) stay native.
 function f([{ outer: { inner = Array } = Array }]) { return inner.from([1]); }
 function g([first, ...{ rest = Map }]) { return rest.groupBy([{ a: 1 }], x => x.a); }
 function h({ wrap: { mid: [{ deep = Set }] = [Set] } }) { return deep.union(new Set([1])); }

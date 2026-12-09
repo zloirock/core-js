@@ -1,6 +1,5 @@
 import _globalThis from "@core-js/pure/actual/global-this";
 import _Iterator from "@core-js/pure/actual/iterator";
-import _Map from "@core-js/pure/actual/map";
 import _Object$create from "@core-js/pure/actual/object/create";
 import _Promise from "@core-js/pure/actual/promise";
 import _padStartMaybeString from "@core-js/pure/actual/string/instance/pad-start";
@@ -25,7 +24,7 @@ export const r4 = new Map();
 // of a deopted name is ever substituted, so there is no ponyfill to protect - even
 // when nothing in THIS file uses the constructor
 window.WeakMap = _WeakMap;
-Map.customExt = _Map.customExt || customImpl;
+Map.customExt = Map.customExt || customImpl;
 export const r5 = Map.customExt(x);
 // repeated mutations of one key all land on the same routed object, last write wins
 _Iterator.from ||= shimIterFrom;

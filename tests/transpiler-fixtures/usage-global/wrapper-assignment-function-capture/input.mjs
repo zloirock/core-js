@@ -1,5 +1,5 @@
-// A called function installs a wrapper with its local alias into an outer binding.
-// The later nested write follows that capture back to the original container.
+// In usage-global, a write through a reassigned outer wrapper is treated conservatively as non-definite,
+// so the initial `Array.from` module stays imported while runtime dispatch remains native; the pure twin omits it.
 const original = { x: Array };
 let alias = { x: Object };
 function install() {

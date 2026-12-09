@@ -3,5 +3,5 @@
 // is still replaced, not just a missing one), while the `&&` guard is kept verbatim: a falsy guard
 // short-circuits to the falsy operand and the native destructure throws, exactly as untransformed
 let from;
-let guard = 0;
+const guard = getGuard();
 ({ Array: { from } } = guard && globalThis);

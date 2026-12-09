@@ -7,7 +7,7 @@ import "core-js/modules/es.promise.with-resolvers";
 const cd = {
   d: Object
 };
-const dyn = 'd';
+const dyn = getKey();
 cd[dyn] = Promise;
 const {
   d: {

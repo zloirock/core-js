@@ -4,3 +4,4 @@ import _globalThis from "@core-js/pure/actual/global-this";
 // itself is already a member write on the live global object - the guard-shim installs
 // where the slot is absent and the file's raw reads then serve it
 _globalThis.Map ||= {};
+export const ref = Map;

@@ -4,7 +4,7 @@ import _atMaybeString from "@core-js/pure/actual/string/instance/at";
 // body to honour the straight-line assignment. without it the binding stays at
 // its declared shape and over-injects an unrelated polyfill variant.
 {
-  let x = "";
+  let x = 0;
   x += "hi";
   _atMaybeString(x).call(x, 0);
 }

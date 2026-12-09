@@ -2723,10 +2723,12 @@ function createFilePlugin(api, options, getBabelTargets, caller) {
           // minifier-collapsed shapes register like their split forms. BOTH usage modes: pure
           // folds through the hints, usage-global resolves its injections through them - without
           // the table a split-anchor / hoisted-var alias drops the injection (the unsafe direction)
-          if (fileCensus.hasCtorAliasShapes) {
-            for (const site of prePassSites) {
-              if (!isDisabled(site.path.node)) registerAliasPrePassSite({ ...site, adapter, injector });
-            }
+          if (fileCensus.hasCtorAliasShapes && prePassSites.length) {
+            withTraversalCaches(false, () => {
+              for (const site of prePassSites) {
+                if (!isDisabled(site.path.node)) registerAliasPrePassSite({ ...site, adapter, injector });
+              }
+            });
           }
         }
       }

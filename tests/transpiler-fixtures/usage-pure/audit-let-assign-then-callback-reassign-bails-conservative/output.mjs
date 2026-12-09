@@ -9,9 +9,10 @@ let f;
 f = {
   data: [1, 2, 3]
 };
-[1].forEach(() => {
+const unused = () => {
   f = {
     data: 'string'
   };
-});
+};
+void unused;
 _at(_ref = f.data).call(_ref, -1);

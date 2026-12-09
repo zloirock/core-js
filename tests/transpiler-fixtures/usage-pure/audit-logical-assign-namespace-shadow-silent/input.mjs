@@ -7,4 +7,4 @@ namespace globalThis {
 }
 // @ts-expect-error a write to a constant, which tsc forbids, is the shape under test
 globalThis.Map ||= {};
-export {};
+export const ref = Map;

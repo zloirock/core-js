@@ -1,4 +1,4 @@
-// An array-wrapped destructure observes a later write to its selected static.
+// An array-wrapped destructure runs before the later static write and captures the pre-write value.
 const [{
   entries: entriesAlias
 }] = [Object];

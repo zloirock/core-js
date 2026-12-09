@@ -12,8 +12,10 @@ import {
   foldedOperandNeedsValue,
   isDeoptedStaticRead,
   isForXWriteTarget,
+  buildScopeReassignmentIndex,
   isForXStatement,
   isMemberWriteHost,
+  isSloppyAtPath,
   isStatementPosition,
   isThisReceiver,
   leavingAnswerStatements,
@@ -46,10 +48,12 @@ import {
 import {
   enrichMutatedStatics,
   escapedCtorReferencesReducer,
+  mergeMutatedStatics,
   mutationShapesReducer,
   prepareRepeatedRealmReads,
   selectedCtorEscapes,
   settleCensusWrites,
+  snapshotMutatedStatics,
 } from '@core-js/polyfill-provider/detect-usage/mutations';
 import {
   createClassHelpers,
@@ -664,6 +668,7 @@ export default function createPlugin(options) {
     // map)? a no-op pre (usage-global detection only) emits no map, so post must NOT chain
     let inheritedPreRewrote = false;
     let inheritedMutatedStatics = null;
+    let inheritedMutatedOutCode = null;
 
     // strip bundler query/hash suffix before passing the id to oxc-parser - oxc infers
     // the parser language from the extension and would otherwise see e.g. `tsx?import`
@@ -694,6 +699,7 @@ export default function createPlugin(options) {
       inherit = stored.snapshot;
       inheritedPreRewrote = stored.preRewroteSource;
       inheritedMutatedStatics = stored.mutatedStatics;
+      inheritedMutatedOutCode = stored.mutatedOutCode ?? null;
     }
     // the resolver's AST-keyed WeakMap caches describe the tree we are about to replace, so
     // they go before the parse. `createClassHelpers` is per-transform-fresh below; only the
@@ -913,7 +919,9 @@ export default function createPlugin(options) {
     // substitute ponyfills over the user's runtime patch. union, not replace: a sibling
     // may also INTRODUCE mutation shapes after pre
     if (inheritedMutatedStatics?.size) {
-      mutatedStatics = new Set([...inheritedMutatedStatics, ...mutatedStatics ?? []]);
+      mutatedStatics = mergeMutatedStatics(inheritedMutatedStatics, mutatedStatics, {
+        sameOutput: typeof inheritedMutatedOutCode === 'string' && inheritedMutatedOutCode === originalSource,
+      });
     }
 
     // Fallback diagnostics below share the debug output created after resolver setup.
@@ -991,19 +999,21 @@ export default function createPlugin(options) {
       if (method !== 'entry-global') {
         const removed = new Set();
         const local = new Set();
+        let programReassignments = null;
+        function ensureProgramScope() {
+          if (!programPath) {
+            traverse(ast, {
+              $: { scope: true },
+              Program(path) {
+                programPath = path;
+                this.stop();
+              },
+            });
+          }
+          return programPath.scope;
+        }
         injector.latePureNamespaces = scanExistingCoreJSImports(ast, {
-          getProgramScope() {
-            if (!programPath) {
-              traverse(ast, {
-                $: { scope: true },
-                Program(path) {
-                  programPath = path;
-                  this.stop();
-                },
-              });
-            }
-            return programPath.scope;
-          },
+          getProgramScope: ensureProgramScope,
           adapter: estreeAdapter,
           importStyle,
           absoluteImports,
@@ -1039,11 +1049,19 @@ export default function createPlugin(options) {
             if (createDebugOutput && inherit?.pure.get(`${ sourceMode }/${ entry }`) === name) {
               (retainedPureEntries ??= new Set()).add(entry);
             }
+            let reassigned = false;
+            if (fileCensus.assignedNames?.has(name)) {
+              const binding = estreeAdapter.getBinding({ scope: ensureProgramScope(), name, path: programPath });
+              const declarator = binding?.node?.type === 'VariableDeclarator' ? binding.node : null;
+              programReassignments ??= buildScopeReassignmentIndex(ast, isSloppyAtPath(programPath));
+              reassigned = !binding || !!binding.constantViolations?.length
+                || Boolean(programReassignments.get(name)?.some(site => site !== declarator));
+            }
             injector.registerUserPureImport(entry, name, {
               mode: sourceMode,
               initialized,
               shadowedHome,
-              reassigned: fileCensus.assignedNames?.has(name) ?? false,
+              reassigned,
             });
           },
           packages,
@@ -1130,7 +1148,9 @@ export default function createPlugin(options) {
       // usage modes: pure folds through the hints, usage-global resolves its injections. the sites
       // rode the pre-pass walk; registration waits for the injector it writes into and for the
       // mutated-static enrichment above, which feeds the very hints it registers through
-      if (prePass) registerAliasPrePassSites(prePass.aliasSites, { adapter: estreeAdapter, injector });
+      if (prePass?.aliasSites.length) {
+        withTraversalCaches(false, () => registerAliasPrePassSites(prePass.aliasSites, { adapter: estreeAdapter, injector }));
+      }
 
       // Normalize indexed optional calls before every method's emitter. The source parens
       // remain around the operand, preserving trailing comments and the later lowering's this.
@@ -1289,11 +1309,13 @@ export default function createPlugin(options) {
       // the finalize() pre-store twin for the ast runners: what pre hands post is its INJECTOR
       // state, never its tree - emission mutates that tree in place and only the detection
       // conveniences carry an undo ledger, so post re-parses its own input
-      function storeAstPreSnapshot(preRewroteSource) {
+      function storeAstPreSnapshot(preRewroteSource, preOutCode = originalSource) {
+        const mutatedSnapshot = snapshotMutatedStatics(mutatedStatics);
         Object.assign(pending, {
           snapshot: injector.snapshot(),
           preRewroteSource,
-          mutatedStatics,
+          mutatedStatics: mutatedSnapshot,
+          mutatedOutCode: mutatedSnapshot ? preOutCode : null,
           requires: hostOptions.requires,
         });
       }
@@ -1379,9 +1401,13 @@ export default function createPlugin(options) {
         if (pass === 'pre') {
           computeDirectiveAnchors();
           const preChanged = surgeryChanged || !!directiveAnchors;
-          storeAstPreSnapshot(preChanged);
-          if (!preChanged) return null;
-          return finalizeAst();
+          if (!preChanged) {
+            storeAstPreSnapshot(false);
+            return null;
+          }
+          const out = finalizeAst();
+          storeAstPreSnapshot(true, out?.code ?? originalSource);
+          return out;
         }
         if (!injector.globalImports.size && !surgeryChanged) {
           outputDebug();
@@ -1667,7 +1693,7 @@ export default function createPlugin(options) {
             memoProgramPath = path;
           },
         }), { pathsKeepParent: true, stableParameterProperties: true });
-        destructureEmit.drain();
+        withTraversalCaches(false, () => destructureEmit.drain());
         restoreNamespacePatternExports(ast);
         // the partly dead user selections still standing fold to what they yield - an operand, kept a
         // value in its slot (`foldedOperandNeedsValue`), or the value a decided test answers: a claim owns
@@ -1774,7 +1800,7 @@ export default function createPlugin(options) {
         // usage-pure emits its imports inline in pre (the self-contained `deferImports`
         // rule above): the snapshot still carries the injector union, so post
         // re-scans them as existing, dedups, and resumes name allocation where pre stopped
-        if (pass === 'pre') storeAstPreSnapshot(true);
+        if (pass === 'pre') storeAstPreSnapshot(true, out?.code ?? originalSource);
         return out;
       }
       if (method === 'usage-pure') return runUsagePure();

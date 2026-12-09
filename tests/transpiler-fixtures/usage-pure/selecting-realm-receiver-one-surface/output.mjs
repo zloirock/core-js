@@ -8,7 +8,7 @@ import _self from "@core-js/pure/actual/self";
 // surface hosts. `&&` is not a selection of this kind - its left is the TEST and a falsy left is
 // what the whole yields, so the read there stays native on both legs
 const seen = [];
-const pick = 1;
+const pick = choose();
 const at = _atMaybeArray(_globalThis.Array.prototype);
 const includes = _includesMaybeArray(_self.Array.prototype);
 _pushMaybeArray(seen).call(seen, at, includes);

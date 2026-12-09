@@ -4,7 +4,7 @@ const nonCanonicalSpelling = function () {
     '01': {
       entries
     }
-  } = [[11]];
+  } = [[11], [22]];
   return entries;
 }();
 export { nonCanonicalSpelling };

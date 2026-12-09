@@ -3,3 +3,4 @@ import _globalThis from "@core-js/pure/actual/global-this";
 // record their slots (the names deopt for any later read)
 _globalThis.Map ||= {};
 _globalThis['WeakMap'] ||= {};
+export const refs = [Map, WeakMap];
