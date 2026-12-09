@@ -5,3 +5,4 @@
 Map ||= {};
 Map &&= {};
 Map ??= {};
+export const ref = Map;

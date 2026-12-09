@@ -4,9 +4,14 @@ import _Array$from from "@core-js/pure/actual/array/from";
 // the untaken side stays unevaluated), the plain branch synths directly. without the call-branch
 // classification the taken branch read NATIVE statics (undefined on targets without them)
 let calls = 0;
-const cond = true;
-(() => {
+const cond = decide();
+const {
+  from
+} = cond ? ((() => {
   calls++;
   return Array;
-})();
-const from = _Array$from;
+})(), {
+  from: _Array$from
+}) : {
+  from: _Array$from
+};

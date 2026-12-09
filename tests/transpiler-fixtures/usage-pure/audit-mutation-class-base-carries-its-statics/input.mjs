@@ -7,7 +7,7 @@ use(Inherits.groupBy);
 class ViaSuper extends Set {
   static make() { return super.union(other); }
 }
-use(ViaSuper);
+use(ViaSuper.make());
 
 class Declares extends WeakMap {
   static of() { return 1; }

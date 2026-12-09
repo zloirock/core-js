@@ -1,7 +1,8 @@
 import "core-js/modules/es.array.at";
 import "core-js/modules/es.global-this";
 import "core-js/modules/es.string.at";
-// A later global write does not make an earlier inert call escape its argument.
+// In usage-global, the file-wide mutation summary sees the later `globalThis.Object` write and
+// widens `box.read().at(0)` conservatively; the pure twin proves the earlier call inert and narrows to array.
 const box = {
   read() {
     return [3];

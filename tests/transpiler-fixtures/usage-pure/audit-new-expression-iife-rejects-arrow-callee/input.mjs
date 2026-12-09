@@ -4,7 +4,7 @@
 // NewExpression with arrow callee so writes from the never-executed body
 // don't appear to narrow post-call usage
 let x;
-try { new (() => { x = "hi"; })(); } catch (e) {}
+new (() => { x = "hi"; })();
 var first = x.at(0);
 var contains = x.includes("h");
 export { first, contains };

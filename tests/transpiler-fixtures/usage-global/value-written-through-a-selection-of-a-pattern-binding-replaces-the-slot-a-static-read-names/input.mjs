@@ -1,7 +1,6 @@
-// a write through a selection holding a binding a pattern takes off a container lands on the container's path
-// whatever it stores, so a static read back through the path stays a read of that slot: the constructor the
-// literal held keeps its statics, and a static owner with no constructor entry is no longer served by name; a
-// selection of such a binding no write goes through leaves the literal's static to the read
+// In usage-global, a write through a selection of a pattern binding keeps the literal slot's
+// static imports (including `Object.fromEntries` when `Object` has no constructor entry) alongside
+// the constructor's family; the pure twin drops the named `Object.fromEntries` substitution.
 const first = { inner: { C: Map } };
 const { inner: taken } = first;
 const spare = {};

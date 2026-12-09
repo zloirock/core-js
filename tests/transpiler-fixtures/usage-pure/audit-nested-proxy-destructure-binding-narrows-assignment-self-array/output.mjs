@@ -10,4 +10,10 @@ const boxed = BoxArray.from([4, 5]);
 _globalThis.self = {
   Array: BoxArray
 };
-export { boxed };
+const {
+  self: {
+    Array: SelfArray
+  }
+} = _globalThis;
+const fromSelf = SelfArray.from([6, 7]);
+export { boxed, fromSelf };

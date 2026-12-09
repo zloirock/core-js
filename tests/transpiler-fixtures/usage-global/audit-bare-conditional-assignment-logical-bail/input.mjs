@@ -3,5 +3,5 @@
 // narrow must bail. without the bail the resolver would narrow `x` to the string the
 // assignment writes, missing es.array.at for the case where `x` keeps its array value
 let x = [];
-false && (x = 'hello');
+maybe && (x = 'hello');
 x.at(-1);

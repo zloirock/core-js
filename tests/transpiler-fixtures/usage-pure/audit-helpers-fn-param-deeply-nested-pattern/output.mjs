@@ -1,9 +1,10 @@
 import _Map from "@core-js/pure/actual/map";
 import _Set from "@core-js/pure/actual/set";
-// the destructure-param walk must reach a function-like owner through deeply-nested
-// AssignmentPattern / ArrayPattern / RestElement / ObjectProperty wrappers:
+// Deeply-nested parameter patterns containing constructor defaults (`Array`, `Map`, `Set`):
 // (1) ArrayPattern > ObjectProperty > ObjectPattern > AssignmentPattern > ObjectPattern
-// (2) RestElement > ObjectPattern > AssignmentPattern default. distinct methods per param drive distinct polyfills
+// (2) RestElement > ObjectPattern > AssignmentPattern default.
+// `Map` and `Set` keep full constructor entries via their defaults and call arguments;
+// member calls on the parameter bindings (`inner.from`, `rest.groupBy`, `deep.union`) stay native.
 function f([{
   outer: {
     inner = Array

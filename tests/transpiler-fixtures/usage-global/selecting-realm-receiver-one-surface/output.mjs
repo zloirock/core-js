@@ -8,7 +8,7 @@ import "core-js/modules/web.self";
 // surface hosts. `&&` is not a selection of this kind - its left is the TEST and a falsy left is
 // what the whole yields, so the read there stays native on both legs
 const seen = [];
-const pick = 1;
+const pick = choose();
 const {
   Array: {
     prototype: {

@@ -1629,6 +1629,10 @@ export function buildMemberMeta({ node, scope, adapter, path, resolveStaticKey =
       && (!primary || isMutatedStaticPair('globalThis', primary, adapter.mutatedStatics))) {
       repeatedAlias = capturedRealmConstructor(classifyTarget, { scope, path, adapter, resolveStaticKey });
     }
+    if (repeatedAlias?.conditional && !repeatedAlias.realm
+      && !isDeoptedStaticRead({ meta: { kind: 'property', object: repeatedAlias.name, key, placement: 'static' }, adapter, path })) {
+      repeatedAlias = null;
+    }
     let objectName = containerReceiverWithPrimary(primary, {
       node: classifyTarget,
       scope,

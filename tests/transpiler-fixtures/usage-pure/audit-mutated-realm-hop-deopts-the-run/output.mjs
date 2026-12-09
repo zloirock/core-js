@@ -10,3 +10,4 @@ const box = {
 _globalThis.self = fake;
 export const readThrough = _globalThis.window.self.box.customProp;
 export const deleted = delete _globalThis.window.self.customProp;
+export const deletedHop = delete _globalThis.self;

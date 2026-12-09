@@ -1,5 +1,5 @@
-// A literal assigned in a block captures that block's local alias. The assigned holder
-// remains the outer binding, so its nested write reaches the original container.
+// In usage-global, a write through a reassigned outer wrapper is treated conservatively as non-definite,
+// so the initial `Array.from` module stays imported while runtime dispatch remains native; the pure twin omits it.
 const original = { x: Array };
 let alias = { x: Object };
 {

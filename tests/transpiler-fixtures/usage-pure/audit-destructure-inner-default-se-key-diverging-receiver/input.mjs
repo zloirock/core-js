@@ -1,6 +1,6 @@
 // Effectful keys under selecting realm receivers retain their own capture and default boundaries.
 // Supported branch claims use Array.from while native wrapper forms keep their original reads.
-let pick = 1;
+const pick = choose();
 let calls = 0;
 const key = () => {
   calls += 1;

@@ -23,13 +23,16 @@ const held = {};
 O.setPrototypeOf(held, Array.prototype);
 export const b = held.findLast(f);
 const heldArm = {};
-(d ? O : Object).setPrototypeOf(heldArm, Array.prototype);
+(flag ? O : Object).setPrototypeOf(heldArm, Array.prototype);
 export const k = heldArm.includes(1);
 const setters = {};
 (c ? Object.setPrototypeOf : Reflect.setPrototypeOf)(setters, Array.prototype);
 export const d = setters.flat();
 const setPrototype = c ? Object.setPrototypeOf : Reflect.setPrototypeOf;
-const heldSetters = {};
+const heldSetters = {
+  0: 0,
+  length: 1
+};
 setPrototype(heldSetters, Array.prototype);
 export const h = heldSetters.with(0, 1);
 const decidedArm = {};

@@ -6,11 +6,9 @@ import _includes from "@core-js/pure/actual/instance/includes";
 // NewExpression with arrow callee so writes from the never-executed body
 // don't appear to narrow post-call usage
 let x;
-try {
-  new (() => {
-    x = "hi";
-  })();
-} catch (e) {}
+new (() => {
+  x = "hi";
+})();
 var first = _at(x).call(x, 0);
 var contains = _includes(x).call(x, "h");
 export { first, contains };

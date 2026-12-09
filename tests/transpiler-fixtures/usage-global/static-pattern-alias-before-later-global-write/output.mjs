@@ -4,7 +4,8 @@ import "core-js/modules/es.array.from";
 import "core-js/modules/es.global-this";
 import "core-js/modules/es.string.at";
 import "core-js/modules/es.string.iterator";
-// An earlier destructured static call retains its array result.
+// In usage-global, the file-wide mutation summary sees the later `globalThis.Array` write and
+// widens `.at(-1)` conservatively (`es.array.at` + `es.string.at`); the pure twin keeps array narrowing.
 const {
   from
 } = Array;

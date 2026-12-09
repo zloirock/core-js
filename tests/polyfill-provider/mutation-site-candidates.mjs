@@ -3,7 +3,17 @@
 import { adapters, createChecker, resolvePure } from './harness.mjs';
 import { createBabelAdapter } from '../../packages/core-js-babel-plugin/internals/detect-usage.js';
 import { createEstreeAdapter } from '../../packages/core-js-unplugin/internals/detect-usage.js';
-import { collectFileCensus, withOverlappingWriteScans } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
+import {
+  aliasSpanDominatesUse,
+  collectFileCensus,
+  invalidateScopeVarIndex,
+  noReassignmentReachesUsage,
+  syntheticNodeAncestry,
+  useOutrunsWrite,
+  withOverlappingWriteScans,
+  withTraversalCaches,
+  writeOutrunsUse,
+} from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
 import {
   beginMutationPrePass,
   escapedCtorReferencesReducer,
@@ -735,21 +745,27 @@ for (const parser of adapters) {
   checkDeep(`${ parser.name }/field constructors/additional fields reuse the call`, counts[1], counts[0]);
 }
 
-function collectWithCensus(parser, source, sourceType = 'module') {
+function collectWithCensus(parser, source, sourceType = 'module', indexed = true) {
   const program = parser.parseAndScope(source, sourceType, []);
   const census = collectFileCensus(program.node, [
     escapedCtorReferencesReducer({ preserveRealmReads: true }),
-    mutationShapesReducer(null, true),
+    mutationShapesReducer(null, indexed),
   ]);
+  const passCensus = indexed ? census : {
+    ...census,
+    hasMutationShapes: true,
+    mutationCandidateNodes: null,
+    needsMemberMutationVisitor: true,
+  };
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({
     method: 'usage-pure',
     resolvePure,
     collectBindingReferences: parser.makeResolver().collectBindingReferences,
   });
-  const { mutated, handleSite, finalize } = beginMutationPrePass({ rootNode: program.node, adapter, census });
+  const { mutated, handleSite, finalize } = beginMutationPrePass({ rootNode: program.node, adapter, census: passCensus });
   if (handleSite) withOverlappingWriteScans(() => program.traverse(mutationSiteVisitors(
     handleSite,
-    census.needsMemberMutationVisitor !== false,
+    passCensus.needsMemberMutationVisitor !== false,
     parser.name === 'babel',
   )));
   finalize?.();
@@ -771,14 +787,14 @@ for (const parser of adapters) {
 for (const parser of adapters) {
   const readOnly = `
     const entries = [Map];
-    for (let i = 0; i < entries.length; i++) { const entry = entries[i]; void entry; }
+    for (let i = 0; i < entries.length; i++) { const item = entries[i]; void item; }
     for (const entry of entries) { entry.from = 1; }
   `;
   checkDeep(`${ parser.name }/dynamic array read stays closed`, collectWithCensus(parser, readOnly), ['Map.from', 'Map.+']);
   const protoWrite = `
     const entries = [Map];
     entries.__proto__ = proto;
-    for (let i = 0; i < entries.length; i++) { const entry = entries[i]; void entry; }
+    for (let i = 0; i < entries.length; i++) { const item = entries[i]; void item; }
     for (const entry of entries) { entry.from = 1; }
   `;
   checkTruthy(`${ parser.name }/array __proto__ write opens loop`, collectWithCensus(parser, protoWrite).includes('Array.from'));
@@ -791,14 +807,14 @@ for (const parser of adapters) {
     function link(a, b) { a.next = b; }
     link(createNode(), createNode());
     const entries = [{ role: 0 }];
-    for (let i = 0; i < entries.length; i++) { const entry = entries[i]; entry.x = 1; }
+    for (let i = 0; i < entries.length; i++) { const item = entries[i]; item.x = 1; }
     for (const entry of entries) { entry.from = 1; }
   `;
   checkDeep(`${ parser.name }/closed .next helper does not open for-of`, collectWithCensus(parser, closedNext), []);
   const openNextPrefix = `
     export function link(p) { p.prev.next = p.next; }
     const entries = [];
-    for (let i = 0; i < entries.length; i++) { const entry = entries[i]; entry.container = entry; }
+    for (let i = 0; i < entries.length; i++) { const item = entries[i]; item.container = item; }
   `;
   checkDeep(
     `${ parser.name }/unknown loop element skips non-static keys`,
@@ -935,7 +951,7 @@ for (const parser of adapters) {
   const openNextInlineUnknownDeopt = `
     export function setNext(it, next) { it.next = next; }
     const other = [];
-    for (let i = 0; i < other.length; i++) { const root = other[i]; void root; }
+    for (let i = 0; i < other.length; i++) { const item = other[i]; void item; }
     for (const root of [{}]) { root.from = 1; }
   `;
   checkTruthy(`${ parser.name }/open .next inline literal keeps unknownElements Array.from`, collectWithCensus(parser, openNextInlineUnknownDeopt).includes('Array.from'));
@@ -1171,6 +1187,409 @@ for (const parser of adapters) {
     ]);
     checkTruthy(`${ parser.name }/non-.next explicit store under for-of cleans spreadCallers`, !Object.hasOwn(census.mutationRoots, 'spreadCallers'));
   }
+  // Lowercase for-of head bindings over local arrays match the unrestricted walk without flat name collisions.
+  for (const [label, body, expectedKeys] of [
+    ['ctors', 'const entries = [Array, Map]; for (const ctor of entries) { ctor.from = 1; }', ['Array.from', 'Map.from']],
+    ['prototype', 'const entries = [Array.prototype]; for (const proto of entries) { proto.at = 1; }', ['Array.prototype.at']],
+    ['realm', 'const entries = [globalThis]; for (const root of entries) { root.Map = 1; }', ['globalThis.Map']],
+    [
+      'open .next',
+      'export function link(p) { p.prev.next = p.next; } const entries = []; '
+        + 'for (let i = 0; i < entries.length; i++) { const item = entries[i]; item.container = item; } '
+        + 'for (const ctor of entries) { ctor.from = 1; }',
+      ['Array.from'],
+    ],
+  ]) {
+    const indexed = collectWithCensus(parser, body);
+    const unrestricted = collectWithCensus(parser, body, 'module', false);
+    checkDeep(`${ parser.name }/lowercase for-of ${ label } matches unrestricted`, indexed, unrestricted);
+    for (const key of expectedKeys) {
+      checkTruthy(`${ parser.name }/lowercase for-of ${ label } records ${ key }`, indexed.includes(key));
+    }
+  }
+  // Unrelated open keys and namesake locals in separate functions do not taint unrelated static slots.
+  {
+    const sharedHelperNames = `
+      export function copy(t) { t.foo = 1; }
+      export function spread(x) {
+        for (var r = 1; r < arguments.length; r++) { var t = arguments[r]; void t; }
+        return Array.from(x).at(0);
+      }
+    `;
+    const program = parser.parseAndScope(sharedHelperNames, 'module', []);
+    const { mutationRoots } = collectFileCensus(program.node, [
+      escapedCtorReferencesReducer({ preserveRealmReads: true }),
+      mutationShapesReducer(null, true),
+    ]);
+    const create = parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter;
+    const adapter = create({ method: 'usage-global', getMutationRoots: () => mutationRoots });
+    checkTruthy(`${ parser.name }/scoped valueBound keeps census closed`, mutationRoots.open === false);
+    checkTruthy(`${ parser.name }/scoped valueBound keeps unrelated open key off Array.from`, !adapter.isMutatedStaticSlot('Array', 'from'));
+
+    const openProgram = parser.parseAndScope('globalThis[k].foo = 1; export const r = Array.from(x);', 'module', []);
+    const { mutationRoots: openRoots } = collectFileCensus(openProgram.node, [
+      escapedCtorReferencesReducer({ preserveRealmReads: true }),
+      mutationShapesReducer(null, true),
+    ]);
+    const openAdapter = create({ method: 'usage-global', getMutationRoots: () => openRoots });
+    checkTruthy(`${ parser.name }/named opaque write opens census`, openRoots.open === true);
+    checkTruthy(`${ parser.name }/named opaque write records foo in openKeys`, openRoots.openKeys?.has('foo') === true);
+    checkTruthy(`${ parser.name }/unrelated open key keeps Array.from clean`, !openAdapter.isMutatedStaticSlot('Array', 'from'));
+    checkTruthy(`${ parser.name }/unrelated open key marks matching foo`, openAdapter.isMutatedStaticSlot('Object', 'foo'));
+  }
+  // Closed computed-key writes keep Array.isArray narrowing when isArray is absent, and invalidate when present.
+  for (const [label, keys, expected] of [
+    ['closed non-guard keys', "flag ? 'from' : 'of'", false],
+    ['closed keys with isArray', "flag ? 'from' : 'isArray'", true],
+  ]) {
+    const source = `(Array as any)[${ keys }] = fn; export const r = Array.isArray(x) ? x.at(0) : 0;`;
+    const program = parser.parseAndScope(source, 'module', ['typescript']);
+    const { mutationRoots } = collectFileCensus(program.node, [
+      escapedCtorReferencesReducer({ preserveRealmReads: true }),
+      mutationShapesReducer(null, true),
+    ]);
+    const create = parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter;
+    const adapter = create({ method: 'usage-global', getMutationRoots: () => mutationRoots });
+    checkDeep(`${ parser.name }/${ label }`, adapter.isMutatedStaticSlot('Array', 'isArray', { typeGuard: true, path: program }), expected);
+  }
+  const nsCollapsedSource = `
+    namespace N {
+      const box: any = {};
+      function install(C: any) { C.groupBy = () => 81; }
+      function arm(xs: any) { xs[2] = install; }
+      function grow(xs: any) { xs.push('a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'); }
+      const a: any = [box, 'go', () => {}];
+      function applyList() { Reflect.set(...a); }
+      { ${ 'arm(a);'.repeat(65) } }
+      applyList();
+      box.go(Object);
+      grow(a);
+      function never() { ${ 'grow(a);'.repeat(64) } }
+    }
+  `;
+  checkTruthy(`${ parser.name }/namespace inner block past-ceiling list write keeps Object.groupBy`, collectWithCensus(parser, nsCollapsedSource, 'module').includes('Object.groupBy'));
+
+  // Shared switch span caches handle live SwitchCase/statement replacement both standalone and inside a traversal.
+  for (const [mode, runIn] of [['standalone', fn => fn()], ['traversal', fn => withTraversalCaches(false, fn)]]) {
+    const outrunProgram = parser.parseAndScope('switch (0) { default: read(); break; case put(): break; }', 'module', []).node;
+    const [sw] = outrunProgram.body;
+    const write = sw.cases[1].test;
+    function ask() {
+      return writeOutrunsUse(write, syntheticNodeAncestry(outrunProgram, sw.cases[0].consequent[0].expression));
+    }
+    const before = runIn(() => {
+      const first = ask();
+      sw.cases[0] = structuredClone(sw.cases[0]);
+      return [first, ask()];
+    });
+    checkDeep(`${ parser.name }/switch outrun cache refreshes cloned case (${ mode })`, before, [true, true]);
+
+    const lateProgram = parser.parseAndScope('switch (0) { case check(): function prime() { x = 1; } }', 'module', []).node;
+    const [lateSw] = lateProgram.body;
+    const [fnDecl] = lateSw.cases[0].consequent;
+    const [stmtInFn] = fnDecl.body.body;
+    const lateRes = runIn(() => {
+      const first = useOutrunsWrite(stmtInFn, syntheticNodeAncestry(lateProgram, lateSw.cases[0].test));
+      lateSw.cases[0].consequent[0] = stmtInFn;
+      return [first, useOutrunsWrite(stmtInFn, syntheticNodeAncestry(lateProgram, lateSw.cases[0].test))];
+    });
+    checkDeep(`${ parser.name }/switch late cache refreshes replaced consequent without cloning test (${ mode })`, lateRes, [false, true]);
+
+    const toDefault = parser.parseAndScope('switch (0) { case 0: first(); second(); break; case put(): break; }', 'module', []).node;
+    const [dSw] = toDefault.body;
+    const putTest = dSw.cases[1].test;
+    const dRes = runIn(() => {
+      const first = writeOutrunsUse(putTest, syntheticNodeAncestry(toDefault, dSw.cases[0].consequent[0].expression));
+      dSw.cases[0].test = null;
+      return [
+        first,
+        writeOutrunsUse(putTest, syntheticNodeAncestry(toDefault, dSw.cases[0].consequent[0].expression)),
+        writeOutrunsUse(putTest, syntheticNodeAncestry(toDefault, dSw.cases[0].consequent[1].expression)),
+      ];
+    });
+    checkDeep(`${ parser.name }/switch outrun cache refreshes case turned default (${ mode })`, dRes, [false, true, true]);
+  }
+
+  // Sibling clause mutation inside a traversal (including nested traversals) refreshes switch and per-read caches on invalidateScopeVarIndex.
+  {
+    const prog = parser.parseAndScope('switch (0) { case 0: read(); break; case 1: x = 1; break; case put(): break; }', 'module', []).node;
+    const [sw] = prog.body;
+    const readPath = syntheticNodeAncestry(prog, sw.cases[1].consequent[0].expression);
+    const putTest = sw.cases[2].test;
+    const res = withTraversalCaches(false, () => {
+      const first = writeOutrunsUse(putTest, readPath);
+      sw.cases[0].test = null;
+      invalidateScopeVarIndex(readPath);
+      return [first, writeOutrunsUse(putTest, readPath)];
+    });
+    checkDeep(`${ parser.name }/invalidateScopeVarIndex clears switch span caches without rewrittenAncestors`, res, [false, true]);
+
+    const nestedProg = parser.parseAndScope('switch (0) { case 0: read(); break; case 1: x = 1; break; case put(): break; }', 'module', []).node;
+    const [nSw] = nestedProg.body;
+    const nReadPath = syntheticNodeAncestry(nestedProg, nSw.cases[1].consequent[0].expression);
+    const nPutTest = nSw.cases[2].test;
+    const nRes = withTraversalCaches(false, () => {
+      const before = writeOutrunsUse(nPutTest, nReadPath);
+      withTraversalCaches(false, () => {
+        nSw.cases[0].test = null;
+        invalidateScopeVarIndex(nReadPath);
+      });
+      return [before, writeOutrunsUse(nPutTest, nReadPath)];
+    });
+    checkDeep(`${ parser.name }/nested traversal invalidation refreshes outer switch outrun cache`, nRes, [false, true]);
+
+    const lateNestedProg = parser.parseAndScope('switch (0) { case 0: function f() { x = 1; } break; case read(): break; }', 'module', []).node;
+    const [lSw] = lateNestedProg.body;
+    const [stmtInFn] = lSw.cases[0].consequent[0].body.body;
+    const lTestPath = syntheticNodeAncestry(lateNestedProg, lSw.cases[1].test);
+    const lRes = withTraversalCaches(false, () => {
+      const before = useOutrunsWrite(stmtInFn, lTestPath);
+      withTraversalCaches(false, () => {
+        lSw.cases[0].consequent[0] = stmtInFn;
+        invalidateScopeVarIndex(lTestPath);
+      });
+      return [before, useOutrunsWrite(stmtInFn, lTestPath)];
+    });
+    checkDeep(`${ parser.name }/nested traversal invalidation refreshes outer switch late cache`, lRes, [false, true]);
+
+    // Shallow-replacing or swapping the queried SwitchCase without cloning the read refreshes per-read caches.
+    const shallowOutrun = parser.parseAndScope('switch (0) { case 0: read(); break; case put(): break; }', 'module', []).node;
+    const [soSw] = shallowOutrun.body;
+    const soPut = soSw.cases[1].test;
+    function soAsk() {
+      return writeOutrunsUse(soPut, syntheticNodeAncestry(shallowOutrun, soSw.cases[0].consequent[0].expression));
+    }
+    const soRes = withTraversalCaches(false, () => {
+      const before = soAsk();
+      soSw.cases[0] = { ...soSw.cases[0], test: null };
+      return [before, soAsk()];
+    });
+    checkDeep(`${ parser.name }/shallow-replaced SwitchCase refreshes outrun cache without cloning read`, soRes, [false, true]);
+
+    const shallowLate = parser.parseAndScope('switch (0) { case (read(), 0): function f() { x = 1; } }', 'module', []).node;
+    const [slSw] = shallowLate.body;
+    const [slStmt] = slSw.cases[0].consequent[0].body.body;
+    const slTestSeq = slSw.cases[0].test.expression ?? slSw.cases[0].test;
+    const [slRead] = slTestSeq.expressions;
+    function slAsk() {
+      return useOutrunsWrite(slStmt, syntheticNodeAncestry(shallowLate, slRead));
+    }
+    const slRes = withTraversalCaches(false, () => {
+      const before = slAsk();
+      slSw.cases[0] = { ...slSw.cases[0], consequent: [slStmt] };
+      return [before, slAsk()];
+    });
+    checkDeep(`${ parser.name }/shallow-replaced SwitchCase refreshes late cache without cloning test`, slRes, [false, true]);
+
+    const swapProg = parser.parseAndScope('switch (1) { case 0: read(); break; default: break; case put(): break; }', 'module', []).node;
+    const [swp] = swapProg.body;
+    const swpRead = swp.cases[0].consequent[0].expression;
+    const swpPut = swp.cases[2].test;
+    function swpAsk() {
+      return writeOutrunsUse(swpPut, syntheticNodeAncestry(swapProg, swpRead));
+    }
+    const swpRes = withTraversalCaches(false, () => {
+      const before = swpAsk();
+      const [firstCase, secondCase] = swp.cases;
+      swp.cases[0] = secondCase;
+      swp.cases[1] = firstCase;
+      return [before, swpAsk()];
+    });
+    checkDeep(`${ parser.name }/swapped SwitchCase slots refresh outrun cache`, swpRes, [false, true]);
+
+    // Moving a read into case.test, replacing the SwitchStatement, or moving a read across switches refreshes on invalidateScopeVarIndex.
+    const toTestProg = parser.parseAndScope('switch (0) { case 0: const { Object: C } = globalThis; C.groupBy; }', 'module', []).node;
+    const [ttSw] = toTestProg.body;
+    const [ttClause] = ttSw.cases;
+    const [ttDecl, ttReadStmt] = ttClause.consequent;
+    const ttRead = ttReadStmt.expression.object;
+    const ttSpan = { start: ttDecl.start, end: ttDecl.end };
+    const ttRes = withTraversalCaches(false, () => {
+      const before = aliasSpanDominatesUse({ span: ttSpan, useStart: ttRead.start, usagePath: syntheticNodeAncestry(toTestProg, ttRead) });
+      ttClause.test = ttClause.consequent.pop().expression;
+      const afterPath = syntheticNodeAncestry(toTestProg, ttRead);
+      invalidateScopeVarIndex(afterPath);
+      return [before, aliasSpanDominatesUse({ span: ttSpan, useStart: ttRead.start, usagePath: afterPath })];
+    });
+    checkDeep(`${ parser.name }/read moved from case body into case test refreshes late cache`, ttRes, [true, false]);
+
+    const repSwProg = parser.parseAndScope('let x = 0; switch (0) { case 0: read(x); break; case x = 1: break; }', 'module', []).node;
+    const [, repSw] = repSwProg.body;
+    const [repArg] = repSw.cases[0].consequent[0].expression.arguments;
+    const repWrite = repSw.cases[1].test;
+    const repRes = withTraversalCaches(false, () => {
+      const before = writeOutrunsUse(repWrite, syntheticNodeAncestry(repSwProg, repArg));
+      const [first, last] = repSw.cases;
+      repSwProg.body[1] = { ...repSw, cases: [{ ...first, test: null }, last] };
+      const afterPath = syntheticNodeAncestry(repSwProg, repArg);
+      invalidateScopeVarIndex(afterPath);
+      return [before, writeOutrunsUse(repWrite, afterPath)];
+    });
+    checkDeep(`${ parser.name }/replaced SwitchStatement refreshes outrun cache on invalidateScopeVarIndex`, repRes, [false, true]);
+
+    const crossSwProg = parser.parseAndScope(
+      'switch (0) { case 0: read(); break; } switch (1) { default: break; case put(): break; }',
+      'module',
+      [],
+    ).node;
+    const [crossA, crossB] = crossSwProg.body;
+    const [crossStmt] = crossA.cases[0].consequent;
+    const crossRead = crossStmt.expression;
+    const crossPut = crossB.cases[1].test;
+    const crossRes = withTraversalCaches(false, () => {
+      const before = writeOutrunsUse(crossPut, syntheticNodeAncestry(crossSwProg, crossRead));
+      crossB.cases[0].consequent.unshift(crossA.cases[0].consequent.shift());
+      const afterPath = syntheticNodeAncestry(crossSwProg, crossRead);
+      invalidateScopeVarIndex(afterPath);
+      return [before, writeOutrunsUse(crossPut, afterPath)];
+    });
+    checkDeep(`${ parser.name }/read moved across switches refreshes outrun cache on invalidateScopeVarIndex`, crossRes, [false, true]);
+
+    // Reversing whole SwitchCase clauses preserves tests that now execute ahead of a body despite later source spans.
+    const revDefProg = parser.parseAndScope(
+      'let C = Object; switch (0) { default: use(C.groupBy); break; case C = Map: break; }',
+      'module',
+      [],
+    ).node;
+    const [, revDefSw] = revDefProg.body;
+    const revDefRead = revDefSw.cases[0].consequent[0].expression.arguments[0].object;
+    const revDefWrite = revDefSw.cases[1].test;
+    revDefSw.cases.reverse();
+    checkDeep(
+      `${ parser.name }/reversed default and case keeps outrunning test write`,
+      noReassignmentReachesUsage({ reassignmentNodes: [revDefWrite], usagePath: syntheticNodeAncestry(revDefProg, revDefRead) }),
+      false,
+    );
+
+    const revCaseProg = parser.parseAndScope(
+      'let C = Object; switch (0) { case 0: use(C.groupBy); break; case C = Map: break; }',
+      'module',
+      [],
+    ).node;
+    const [, revCaseSw] = revCaseProg.body;
+    const revCaseRead = revCaseSw.cases[0].consequent[0].expression.arguments[0].object;
+    const revCaseWrite = revCaseSw.cases[1].test;
+    revCaseSw.cases.reverse();
+    checkDeep(
+      `${ parser.name }/reversed cases without default keep outrunning test write`,
+      noReassignmentReachesUsage({ reassignmentNodes: [revCaseWrite], usagePath: syntheticNodeAncestry(revCaseProg, revCaseRead) }),
+      false,
+    );
+  }
+
+  // Hoisted FunctionDeclaration moved out of a block and live declaration moved out of a FunctionDeclaration both follow innermost span.
+  {
+    const prog = parser.parseAndScope('switch (0) { case (prime(), read(), 0): { function prime() { x = 1; } } }', 'module', []).node;
+    const [sw] = prog.body;
+    const [clause] = sw.cases;
+    const [block] = clause.consequent;
+    const fn = block.body.shift();
+    clause.consequent.unshift(fn);
+    const [writeInFn] = fn.body.body;
+    checkDeep(`${ parser.name }/moved direct FunctionDeclaration still excludes its original span`, useOutrunsWrite(writeInFn, syntheticNodeAncestry(prog, clause.test)), false);
+
+    const outProg = parser.parseAndScope(
+      'switch (0) { default: function spare() { const { Object: C } = globalThis; } break; case C.groupBy("z", String): break; }',
+      'module',
+      [],
+    ).node;
+    const [outSw] = outProg.body;
+    const [defBody, caseTest] = outSw.cases;
+    const [spare] = defBody.consequent;
+    const decl = spare.body.body.shift();
+    defBody.consequent.splice(1, 0, decl);
+    const read = caseTest.test.callee.object;
+    const readPath = syntheticNodeAncestry(outProg, read);
+    checkDeep(
+      `${ parser.name }/declaration moved out of direct FunctionDeclaration stays late`,
+      [useOutrunsWrite(decl, readPath), aliasSpanDominatesUse({ span: { start: decl.start, end: decl.end }, useStart: read.start, usagePath: readPath })],
+      [true, false],
+    );
+  }
+
+  // Deferred arrow and instance field inside SwitchCase.test must not claim to outrun a SwitchCase.consequent write.
+  {
+    const prog = parser.parseAndScope(
+      'let change = () => {}; switch (0) { case (change = () => { e.K = "of"; }, 0): e.K = "from"; change(); }',
+      'module',
+      [],
+    ).node;
+    const [, sw] = prog.body;
+    const [clause] = sw.cases;
+    const testSeq = clause.test.expression ?? clause.test;
+    const arrowWrite = testSeq.expressions[0].right.body.body[0].expression;
+    const bodyWrite = clause.consequent[0].expression;
+    checkDeep(
+      `${ parser.name }/deferred arrow in case test does not outrun case body write`,
+      noReassignmentReachesUsage({ reassignmentNodes: [bodyWrite], usagePath: syntheticNodeAncestry(prog, arrowWrite) }),
+      false,
+    );
+
+    const fieldProg = parser.parseAndScope(
+      'let Cls; switch (0) { default: e.K = "from"; new Cls(); break; case (Cls = class { f = e.K = "of"; }, 1): break; }',
+      'module',
+      [],
+    ).node;
+    const [, fSw] = fieldProg.body;
+    const [defClause, fClause] = fSw.cases;
+    const fTestSeq = fClause.test.expression ?? fClause.test;
+    const fieldWrite = fTestSeq.expressions[0].right.body.body[0].value;
+    const fBodyWrite = defClause.consequent[0].expression;
+    checkDeep(
+      `${ parser.name }/deferred instance field in case test does not outrun default body write`,
+      noReassignmentReachesUsage({ reassignmentNodes: [fBodyWrite], usagePath: syntheticNodeAncestry(fieldProg, fieldWrite) }),
+      false,
+    );
+  }
+
+  // Deeply nested and overlapping synthetic switches still exclude inner hoisted FunctionDeclarations.
+  {
+    const depth = 12;
+    const src = `${ 'switch (0) { case 0: '.repeat(depth) }function prime() { x = 1; }${ ' }'.repeat(depth) }`;
+    const prog = parser.parseAndScope(src, 'module', []).node;
+    let [cur] = prog.body;
+    for (let i = 1; i < depth; i++) [cur] = cur.cases[0].consequent;
+    const [innerWrite] = cur.cases[0].consequent[0].body.body;
+    const outerTestPath = syntheticNodeAncestry(prog, prog.body[0].cases[0].test);
+    checkDeep(`${ parser.name }/deeply nested switch hoisted function excluded`, useOutrunsWrite(innerWrite, outerTestPath), false);
+
+    const overlapProg = parser.parseAndScope(
+      'switch (0) { case 0: switch (1) { case 1: a = 1; } switch (2) { case 2: switch (3) { case 3: function inner() { x = 2; } } } }',
+      'module',
+      [],
+    ).node;
+    const [outerSw] = overlapProg.body;
+    const [sw1, sw2] = outerSw.cases[0].consequent;
+    // Overlap sw2's span with sw1 so buildDisjointNestedSwitches must flatten sw2 including sw3.
+    sw2.start = sw1.start;
+    const [sw3] = sw2.cases[0].consequent;
+    const [overlapWrite] = sw3.cases[0].consequent[0].body.body;
+    checkDeep(
+      `${ parser.name }/overlapping nested switch flattens deeper hoisted function`,
+      useOutrunsWrite(overlapWrite, syntheticNodeAncestry(overlapProg, outerSw.cases[0].test)),
+      false,
+    );
+  }
+
+  // Range-only declSpan copies match the AST node identity answer for switch case bodies and hoisted functions.
+  const spanProgram = parser.parseAndScope(
+    'switch (0) { default: const { Object: C } = globalThis; function prime() { x = 1; } break; case C.groupBy("z", String): break; }',
+    'module',
+    [],
+  ).node;
+  const [spanSw] = spanProgram.body;
+  const [decl, fnDecl] = spanSw.cases[0].consequent;
+  const [fnWrite] = fnDecl.body.body;
+  const testRead = spanSw.cases[1].test.callee.object;
+  const testPath = syntheticNodeAncestry(spanProgram, testRead);
+  const declSpan = { start: decl.start, end: decl.end };
+  checkDeep(`${ parser.name }/switch useOutrunsWrite matches plain range span`, [
+    useOutrunsWrite(decl, testPath),
+    useOutrunsWrite(declSpan, testPath),
+    aliasSpanDominatesUse({ info: { aliasDeclSpan: declSpan }, useStart: testRead.start, usagePath: testPath }),
+    useOutrunsWrite(fnWrite, testPath),
+    useOutrunsWrite({ start: fnWrite.start, end: fnWrite.end }, testPath),
+  ], [true, true, false, false, false]);
 }
 
 finish();

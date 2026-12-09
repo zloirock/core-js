@@ -931,6 +931,1162 @@ try {
       check(`${ name }/${ host }`, actual, `OK|${ JSON.stringify(result) }|${ JSON.stringify(expectedEffects) }`);
     }
   }
+  // Scoped alias/guard tables, constructor-replacement own-slot reads, logical/wrapped writes,
+  // container chains/rest, shadowed lookup scopes, and mutated Reflect.set argument lists.
+  const runtimeChecks = [
+    [
+      'scoped guarded alias direct selection',
+      'function other() { let C = 1; C = 2; } '
+        + 'function run(cond) { const C = cond ? Map : Object; return C.groupBy([1, 2], x => x > 1).get(true); } '
+        + 'export const r = run(true); export const effects = [];',
+      [2],
+      ['Map.groupBy'],
+    ],
+    [
+      'scoped guarded alias member pair',
+      'function other() { let C = 1; C = 2; } '
+        + 'function run(cond) { const pair = cond ? { C: Map } : { C: { groupBy: () => "custom" } }; '
+        + 'const C = pair.C; return C.groupBy([1, 2], x => x > 1).get(true); } '
+        + 'export const r = run(true); export const effects = [];',
+      [2],
+      ['Map.groupBy'],
+    ],
+    [
+      'whole-constructor replacement preserves customExt',
+      'function ShimMap() {} ShimMap.customExt = () => "shim"; '
+        + 'globalThis.Map = ShimMap; Map.customExt = Map.customExt || (() => "fallback"); '
+        + 'export const r = Map.customExt(); export const effects = [];',
+      'shim',
+      [],
+    ],
+    [
+      'spread before target blocks clear kill proof',
+      'function clear(a, b, c) { b.C = {}; } '
+        + 'const box = {}, other = {}; Reflect.set(box, "C", Array); clear(...[other, other], box); '
+        + 'box.C.from = () => 73; export const r = Array.from([]); export const effects = [];',
+      73,
+      [],
+    ],
+    [
+      'logical-and prototype write on invoked function',
+      'function noop(C) {} '
+        + 'const custom = { call(C) { return typeof C.groupBy; } }; noop.__proto__ &&= custom; '
+        + 'export const r = noop.call(Map); export const effects = [];',
+      'function',
+      [],
+    ],
+    [
+      'logical-and own call write on invoked function',
+      'function noop(C) {} '
+        + 'function custom(_, C) { C.from = () => 99; } noop.call &&= custom; noop.call(null, Array); '
+        + 'export const r = Array.from([1]); export const effects = [];',
+      99,
+      [],
+    ],
+    [
+      'chained assignment links literal writes',
+      'let leaked; '
+        + 'const a = (leaked = { flag: false, other: 1, run(C) { if (this.flag) C.from = () => 99; } }); '
+        + 'a.other = 1; leaked.flag = true; a.run(Array); export const r = Array.from([1]); export const effects = [];',
+      99,
+      [],
+    ],
+    [
+      'chained member assignment calls live method',
+      'const ns = {}; '
+        + 'const a = (ns.api = { run(C) { return C; } }); ns.api.run = C => C.groupBy([1, 2], x => x > 1).get(true); '
+        + 'export const r = a.run(Map); export const effects = [];',
+      [2],
+      ['Map.groupBy'],
+    ],
+    [
+      'rest destructure alias factory keeps Map statics',
+      'const box = { inner: {} }; '
+        + 'const { inner: v, ...rest } = box; v.get = () => Map; '
+        + 'export const r = [typeof box.inner.get().groupBy, Object.keys(rest).length]; export const effects = [];',
+      ['function', 0],
+      [],
+    ],
+    [
+      'for-of RHS ignores body and closure shadows',
+      'const x = { Array: { from: () => "custom" } }; '
+        + 'const out = []; for (const e of [x]) { const x = globalThis; out.push(e.Array.from([1])); '
+        + 'const fn = () => { const x = globalThis; return e.Array.from([1]); }; out.push(fn()); } '
+        + 'for (const { Array: A } of [x]) { const x = globalThis; out.push(A.from([1])); } '
+        + 'export const r = out; export const effects = [];',
+      ['custom', 'custom', 'custom'],
+      [],
+    ],
+    [
+      'shadowed local require stays native',
+      'let M = { groupBy: () => "init" }; '
+        + 'function fakeReq() { return M; } '
+        + 'const out = (() => { const require = fakeReq; const L = require("@core-js/pure/actual/map/constructor"); '
+        + 'return L.groupBy([1], x => x); })(); '
+        + 'export const r = out; export const effects = [];',
+      'init',
+      [],
+    ],
+    [
+      'holder rebound keeps Object.groupBy polyfill',
+      'let h = {}; Reflect.set(h, "C", Object); h = { C: {} }; '
+        + 'h.C.groupBy = () => 81; export const r = Object.groupBy("z", String).z[0]; export const effects = [];',
+      'z',
+      ['Object.groupBy'],
+    ],
+    [
+      'second Reflect.set overrides earlier writer',
+      'const box = {}; function install(C) { C.groupBy = () => 81; } '
+        + 'function forward() { Reflect.set(box, "go", install); } forward(); Reflect.set(box, "go", () => {}); '
+        + 'box.go(Object); export const r = Object.groupBy("z", String).z[0]; export const effects = [];',
+      'z',
+      ['Object.groupBy'],
+    ],
+    [
+      'early read before bound Reflect.set.apply',
+      'const set = Reflect.set.bind(null); '
+        + 'const args = [Object, "groupBy", () => 81]; const before = Object.groupBy("a", String).a[0]; '
+        + 'set.apply(null, args); export const r = [before, Object.groupBy("a", String)]; export const effects = [];',
+      ['a', 81],
+      ['Object.groupBy'],
+    ],
+    [
+      'conditional Reflect.set argument list mutation',
+      'function run(flag) { const box = {}; '
+        + 'const install = C => { C.groupBy = () => 81; }; const a = [box, "go", install]; '
+        + 'if (flag) a[2] = () => {}; Reflect.set(...a); box.go(Object); '
+        + 'const v = Object.groupBy("z", String); return typeof v === "number" ? v : v.z[0]; } '
+        + 'export const r = [run(true), run(false)]; export const effects = [];',
+      ['z', 81],
+      ['Object.groupBy'],
+    ],
+    [
+      'shift and unshift on Reflect.set argument list',
+      'const box = {}; '
+        + 'const install = C => { C.groupBy = () => 81; }; const a = [{}, "go", install]; '
+        + 'a.shift(); a.unshift(box); Reflect.set(...a); box.go(Object); '
+        + 'export const r = Object.groupBy("z", String); export const effects = [];',
+      81,
+      ['Object.groupBy'],
+    ],
+    [
+      'helper writes Reflect.set argument list element',
+      'const box = {}; '
+        + 'const install = C => { C.groupBy = () => 81; }; const list = [box, "go", () => {}]; '
+        + 'function arm(xs) { xs[2] = install; } arm(list); Reflect.set(...list); box.go(Object); '
+        + 'export const r = Object.groupBy("z", String); export const effects = [];',
+      81,
+      ['Object.groupBy'],
+    ],
+    [
+      'conditional var realm before later global slot write preserves TypeError',
+      'const flags = [false, true]; '
+        + 'if (flags[0]) { var realmOff = globalThis; } '
+        + 'if (flags[1]) { var realmOn = globalThis; } '
+        + 'let first; '
+        + 'try { first = realmOff.Map.groupBy([1, 2], x => x > 1).get(true); } catch (error) { first = error.name; } '
+        + 'const second = realmOn.Map.groupBy([1, 2], x => x > 1).get(true); '
+        + 'globalThis.Map = function () {}; '
+        + 'export const r = [first, second]; export const effects = [];',
+      ['TypeError', [2]],
+      ['Map.groupBy'],
+    ],
+    [
+      'chained assignment holder rebind preserves literal method write',
+      'let leaked; const a = (leaked = { run(C) { C.from = () => 99; } }); '
+        + 'leaked = { run() {} }; a.run(Array); export const r = Array.from([1]); export const effects = [];',
+      99,
+      [],
+    ],
+    [
+      'chained assignment member rebind preserves literal method write',
+      'const ns = {}; const a = (ns.api = { run(C) { C.from = () => 99; } }); '
+        + 'ns.api = {}; a.run(Array); export const r = Array.from([1]); export const effects = [];',
+      99,
+      [],
+    ],
+    [
+      'chained assignment method call on alias updates this guard',
+      'let leaked; const a = (leaked = { flag: false, set() { this.flag = true; }, '
+        + 'run(C) { if (this.flag) C.from = () => 99; } }); '
+        + 'leaked.set(); a.run(Array); export const r = Array.from([1]); export const effects = [];',
+      99,
+      [],
+    ],
+    [
+      'switch discriminant inside catch reads catch binding before case shadow',
+      'function read() { try { throw [7]; } catch ({ at }) { '
+        + 'switch (at.call([7], 0)) { case 7: return 7; default: let at; return -1; } } } '
+        + 'export const r = [Object.getOwnPropertyDescriptor(Array.prototype, "a" + "t") === undefined, read()]; '
+        + 'export const effects = [];',
+      [true, 7],
+      [],
+    ],
+    [
+      'chained array write via mirror read only through args',
+      'function run(flag) { const box = {}; function install(C) { C.groupBy = () => 81; } '
+        + 'function noop() {} let mirror; const args = (mirror = [box, "go", noop]); '
+        + 'if (flag) mirror[2] = install; Reflect.set(...args); box.go(Object); '
+        + 'const v = Object.groupBy("z", String); return typeof v === "number" ? v : v.z[0]; } '
+        + 'export const r = [run(false), run(true)]; export const effects = [];',
+      ['z', 81],
+      ['Object.groupBy'],
+    ],
+    [
+      'chained array write via mirror with args spread cached before mirror',
+      'function run(flag) { const box = {}; function install(C) { C.groupBy = () => 81; } '
+        + 'function noop() {} let mirror; const args = (mirror = [box, "go", noop]); '
+        + 'if (flag) mirror[2] = install; if (false) Reflect.set(...args); Reflect.set(...mirror); box.go(Object); '
+        + 'const v = Object.groupBy("z", String); return typeof v === "number" ? v : v.z[0]; } '
+        + 'export const r = [run(false), run(true)]; export const effects = [];',
+      ['z', 81],
+      ['Object.groupBy'],
+    ],
+    [
+      'rebound co-owner Reflect.set does not kill api install',
+      'let other; const api = (other = { run() {} }); '
+        + 'function install(C) { C.from = () => 99; } '
+        + 'Reflect.set(api, "run", install); other = {}; Reflect.set(other, "run", () => {}); '
+        + 'api.run(Array); export const r = Array.from([1]); export const effects = [];',
+      99,
+      ['Array.from'],
+    ],
+    [
+      'rebound co-owner Reflect.set does not kill earlier co-owner install',
+      'let other; const api = (other = { run() {} }); '
+        + 'function install(C) { C.from = () => 99; } '
+        + 'Reflect.set(other, "run", install); other = {}; Reflect.set(other, "run", () => {}); '
+        + 'api.run(Array); export const r = Array.from([1]); export const effects = [];',
+      99,
+      ['Array.from'],
+    ],
+    [
+      'same-object co-owner Reflect.set demotes definite api install',
+      'let other; const api = (other = { run() {} }); '
+        + 'function install(C) { C.groupBy = () => 81; } '
+        + 'Reflect.set(api, "run", install); Reflect.set(other, "run", () => {}); api.run(Object); '
+        + 'const v = Object.groupBy("z", String); export const r = typeof v === "number" ? v : v.z[0]; export const effects = [];',
+      'z',
+      ['Object.groupBy'],
+    ],
+    [
+      'same-object co-owner external Reflect.set demotes definite api install',
+      'let other; const api = (other = { run() {} }); '
+        + 'function install(C) { C.groupBy = () => 81; } '
+        + 'Reflect.set(api, "run", install); Reflect.set(other, "run", parseInt); api.run(Object); '
+        + 'const v = Object.groupBy("z", String); export const r = typeof v === "number" ? v : v.z[0]; export const effects = [];',
+      'z',
+      ['Object.groupBy'],
+    ],
+    [
+      'same-object co-owner property write demotes definite api install',
+      'let other; const api = (other = { run() {} }); '
+        + 'function install(C) { C.groupBy = () => 81; } '
+        + 'Reflect.set(api, "run", install); other.run = () => {}; api.run(Object); '
+        + 'const v = Object.groupBy("z", String); export const r = typeof v === "number" ? v : v.z[0]; export const effects = [];',
+      'z',
+      ['Object.groupBy'],
+    ],
+    [
+      'same-object api overwrite demotes definite co-owner install on reverse call',
+      'let other; const api = (other = { run() {} }); '
+        + 'function install(C) { C.groupBy = () => 81; } '
+        + 'Reflect.set(other, "run", install); Reflect.set(api, "run", () => {}); other.run(Object); '
+        + 'const v = Object.groupBy("z", String); export const r = typeof v === "number" ? v : v.z[0]; export const effects = [];',
+      'z',
+      ['Object.groupBy'],
+    ],
+    [
+      'initial literal slot survives later Reflect.set of same constant installer',
+      'function install(C) { C.groupBy = () => 81; } '
+        + 'const a = { go: install }; a.go(Object); Reflect.set(a, "go", install); '
+        + 'export const r = Object.groupBy("z", String); export const effects = [];',
+      81,
+      ['Object.groupBy'],
+    ],
+    [
+      'property write survives later Reflect.set of same constant installer',
+      'function install(C) { C.groupBy = () => 81; } '
+        + 'const a = { go() {} }; a.go = install; a.go(Object); Reflect.set(a, "go", install); '
+        + 'export const r = Object.groupBy("z", String); export const effects = [];',
+      81,
+      ['Object.groupBy'],
+    ],
+    [
+      'reassigned callable name stays distinct across Reflect.set sites',
+      'function run(early) { let other; const api = (other = { run() {} }); '
+        + 'function install(C) { C.groupBy = () => 81; } '
+        + 'let f = null; Reflect.set(other, "run", f); if (early) { try { api.run(Object); } catch {} } '
+        + 'f = install; Reflect.set(other, "run", f); if (!early) api.run(Object); '
+        + 'const v = Object.groupBy("z", String); return typeof v === "number" ? v : v.z[0]; } '
+        + 'export const r = [run(true), run(false)]; export const effects = [];',
+      ['z', 81],
+      ['Object.groupBy'],
+    ],
+    [
+      'plain alias keeps early Reflect.set on source despite later Reflect.set of same installer on alias',
+      'const a = { go() {} }; const b = a; function install(C) { C.groupBy = () => 81; } '
+        + 'Reflect.set(a, "go", install); b.go(Object); Reflect.set(b, "go", install); '
+        + 'const v = Object.groupBy("z", String); export const r = typeof v === "number" ? v : v.z[0]; export const effects = [];',
+      81,
+      ['Object.groupBy'],
+    ],
+    [
+      'plain alias source Reflect.set overwrite demotes definite alias install',
+      'const a = { go() {} }; const b = a; function install(C) { C.groupBy = () => 81; } '
+        + 'Reflect.set(b, "go", install); Reflect.set(a, "go", () => {}); b.go(Object); '
+        + 'const v = Object.groupBy("z", String); export const r = typeof v === "number" ? v : v.z[0]; export const effects = [];',
+      'z',
+      ['Object.groupBy'],
+    ],
+    [
+      'for-of bare reassignment prevents definite callable install while keeping early call',
+      'function run(replace) { const api = { go() {} }; function install(C) { C.groupBy = () => 81; } '
+        + 'let f = install; Reflect.set(api, "go", f); if (replace) for (f of [() => {}]) {} '
+        + 'Reflect.set(api, "go", f); api.go(Object); '
+        + 'const v = Object.groupBy("z", String); return typeof v === "number" ? v : v.z[0]; } '
+        + 'export const r = [run(true), run(false)]; export const effects = [];',
+      ['z', 81],
+      ['Object.groupBy'],
+    ],
+    [
+      'destructuring reassignment prevents definite callable install',
+      'const api = { go() {} }; function install(C) { C.groupBy = () => 81; } '
+        + 'let f = install; Reflect.set(api, "go", f); [f] = [() => {}]; Reflect.set(api, "go", f); api.go(Object); '
+        + 'const v = Object.groupBy("z", String); export const r = typeof v === "number" ? v : v.z[0]; export const effects = [];',
+      'z',
+      ['Object.groupBy'],
+    ],
+    [
+      'shadowed block property write does not kill outer Reflect.set install',
+      'const api = { go() {} }; function install(C) { C.groupBy = () => 81; } '
+        + 'Reflect.set(api, "go", install); { const api = {}; api.go = () => {}; } api.go(Object); '
+        + 'const v = Object.groupBy("z", String); export const r = typeof v === "number" ? v : v.z[0]; export const effects = [];',
+      81,
+      ['Object.groupBy'],
+    ],
+    [
+      'parameter default property write with body var shadow demotes definite outer install',
+      'function run(skip) { const api = { go() {} }; function install(C) { C.groupBy = () => 81; } '
+        + 'Reflect.set(api, "go", install); '
+        + 'function clear(x = (api.go = () => {})) { var api; void x; } '
+        + 'if (skip) clear(0); else clear(); api.go(Object); '
+        + 'const v = Object.groupBy("z", String); return typeof v === "number" ? v : v.z[0]; } '
+        + 'export const r = [run(false), run(true)]; export const effects = [];',
+      ['z', 81],
+      ['Object.groupBy'],
+    ],
+    [
+      'parameter default callable reassignment with body var shadow demotes definite install',
+      'function run(skip) { const api = { go() {} }; function install(C) { C.groupBy = () => 81; } '
+        + 'var f = install; function clear(x = (f = () => {})) { var f; void x; } '
+        + 'if (skip) clear(0); else clear(); Reflect.set(api, "go", f); api.go(Object); '
+        + 'const v = Object.groupBy("z", String); return typeof v === "number" ? v : v.z[0]; } '
+        + 'export const r = [run(false), run(true)]; export const effects = [];',
+      ['z', 81],
+      ['Object.groupBy'],
+    ],
+    [
+      'same-name helper parameter Reflect.set keeps installed method on outer object',
+      'function run(passBox) { const box = { go() {} }; function install(C) { C.groupBy = () => 81; } '
+        + 'function wire(box) { Reflect.set(box, "go", install); } '
+        + 'wire(passBox ? box : {}); box.go(Object); '
+        + 'const v = Object.groupBy("z", String); return typeof v === "number" ? v : v.z[0]; } '
+        + 'export const r = [run(false), run(true)]; export const effects = [];',
+      ['z', 81],
+      ['Object.groupBy'],
+    ],
+    [
+      'same-name helper parameter Reflect.set survives later outer Reflect.set of same installer',
+      'const box = { go() {} }; function install(C) { C.groupBy = () => 81; } '
+        + 'function wire(box) { Reflect.set(box, "go", install); } '
+        + 'wire(box); box.go(Object); Reflect.set(box, "go", install); '
+        + 'const v = Object.groupBy("z", String); export const r = typeof v === "number" ? v : v.z[0]; export const effects = [];',
+      81,
+      ['Object.groupBy'],
+    ],
+    [
+      'inner function call forwarder inside parameter default with namesake outer param',
+      'function install(C) { C.groupBy = () => 81; } '
+        + 'function run(f, exec = () => { function f() {} f.call = install; f.call(Object); }) { exec(); } '
+        + 'run(); const v = Object.groupBy("z", String); export const r = typeof v === "number" ? v : v.z[0]; export const effects = [];',
+      81,
+      ['Object.groupBy'],
+    ],
+    [
+      'parameter default Reflect.set with body var literal keeps outer object install',
+      'const box = {}; function install(C) { C.groupBy = () => 81; } '
+        + 'function wire(x = Reflect.set(box, "go", install)) { var box = {}; } '
+        + 'wire(); box.go(Object); const v = Object.groupBy("z", String); '
+        + 'export const r = typeof v === "number" ? v : v.z[0]; export const effects = [];',
+      81,
+      ['Object.groupBy'],
+    ],
+    [
+      'parameter Reflect.set before trailing var redeclaration with literal keeps outer install',
+      'const box = { go() {} }; function install(C) { C.groupBy = () => 81; } '
+        + 'function wire(box) { Reflect.set(box, "go", install); var box = {}; } '
+        + 'wire(box); box.go(Object); const v = Object.groupBy("z", String); '
+        + 'export const r = typeof v === "number" ? v : v.z[0]; export const effects = [];',
+      81,
+      ['Object.groupBy'],
+    ],
+    [
+      'computed object method key write with namesake destructured param overrides outer install',
+      'const api = { go() {} }; function install(C) { C.groupBy = () => 81; } '
+        + 'Reflect.set(api, "go", install); '
+        + 'const methods = { [(api.go = () => {}, "key")]({ p: api }) {} }; '
+        + 'void methods; api.go(Object); const v = Object.groupBy("z", String); '
+        + 'export const r = typeof v === "number" ? v : v.z[0]; export const effects = [];',
+      'z',
+      ['Object.groupBy'],
+    ],
+    [
+      'catch binding array Reflect.set with sibling direct throw keeps outer install',
+      'function run(separate) { const box = [() => {}]; function install(C) { C.groupBy = () => 81; } '
+        + 'function fail() { throw box; } try { if (separate) throw []; fail(); } '
+        + 'catch (box) { Reflect.set(box, "0", install); } box[0](Object); '
+        + 'const v = Object.groupBy("z", String); return typeof v === "number" ? v : v.z[0]; } '
+        + 'export const r = [run(true), run(false)]; export const effects = [];',
+      ['z', 81],
+      ['Object.groupBy'],
+    ],
+    [
+      'catch binding object Reflect.set with sibling direct throw keeps outer install',
+      'function run(separate) { const box = { go() {} }; function install(C) { C.groupBy = () => 81; } '
+        + 'function fail() { throw box; } try { if (separate) throw {}; fail(); } '
+        + 'catch (box) { Reflect.set(box, "go", install); } box.go(Object); '
+        + 'const v = Object.groupBy("z", String); return typeof v === "number" ? v : v.z[0]; } '
+        + 'export const r = [run(true), run(false)]; export const effects = [];',
+      ['z', 81],
+      ['Object.groupBy'],
+    ],
+    [
+      'parameter default read of outer box with body var literal keeps outer install',
+      'const box = {}; function install(C) { C.groupBy = () => 81; } Reflect.set(box, "go", install); '
+        + 'function run(y = box.go(Object)) { var box = {}; void y; } run(); '
+        + 'const v = Object.groupBy("z", String); '
+        + 'export const r = typeof v === "number" ? v : v.z[0]; export const effects = [];',
+      81,
+      ['Object.groupBy'],
+    ],
+    [
+      'parameter read before trailing var literal keeps outer install',
+      'const box = {}; function install(C) { C.groupBy = () => 81; } Reflect.set(box, "go", install); '
+        + 'function run(box) { box.go(Object); var box = {}; } run(box); '
+        + 'const v = Object.groupBy("z", String); '
+        + 'export const r = typeof v === "number" ? v : v.z[0]; export const effects = [];',
+      81,
+      ['Object.groupBy'],
+    ],
+    [
+      'catch binding read with sibling direct throw keeps outer install',
+      'function run(separate) { const box = []; function install(C) { C.groupBy = () => 81; } '
+        + 'Reflect.set(box, "0", install); function fail() { throw box; } '
+        + 'try { if (separate) throw [() => {}]; fail(); } catch (box) { box[0](Object); } '
+        + 'const v = Object.groupBy("z", String); return typeof v === "number" ? v : v.z[0]; } '
+        + 'export const r = [run(true), run(false)]; export const effects = [];',
+      ['z', 81],
+      ['Object.groupBy'],
+    ],
+    [
+      'parameter pattern computed key Reflect.set does not make body var literal install definite',
+      'function install(C) { C.groupBy = () => 81; } '
+        + 'export function run({ p: box }, { [Reflect.set(box, "go", install)]: unused }) { '
+        + 'void unused; var box = { go() {} }; box.go(Object); '
+        + 'const v = Object.groupBy("z", String); return typeof v === "number" ? v : v.z[0]; } '
+        + 'export const r = run({ p: {} }, {}); export const effects = [];',
+      'z',
+      ['Object.groupBy'],
+    ],
+    [
+      'named function expression computed param key Reflect.set does not make body var literal install definite',
+      'function install(C) { C.groupBy = () => 81; } '
+        + 'const run = function box({ [Reflect.set(box, "go", install)]: unused }) { '
+        + 'void unused; var box = { go() {} }; box.go(Object); '
+        + 'const v = Object.groupBy("z", String); return typeof v === "number" ? v : v.z[0]; }; '
+        + 'export const r = run({}); export const effects = [];',
+      'z',
+      ['Object.groupBy'],
+    ],
+    [
+      'parameter default Reflect.set constructor install stays visible to body static write',
+      'export function run(holder, done = Reflect.set(holder, "ctor", Object)) { '
+        + 'void done; holder.ctor.groupBy = () => 81; '
+        + 'const v = Object.groupBy("z", String); return typeof v === "number" ? v : v.z[0]; } '
+        + 'export const r = [run({ ctor: {} }, true), run({})]; export const effects = [];',
+      ['z', 81],
+      ['Object.groupBy'],
+    ],
+    [
+      'repeated parameter default Reflect.set constructor installs past ceiling stay guarded',
+      `export function run(holder, done = (${ Array.from({ length: 70 }, () => 'Reflect.set(holder, "ctor", Object)').join(', ') })) { `
+        + 'void done; holder.ctor.groupBy = () => 81; '
+        + 'const v = Object.groupBy("z", String); return typeof v === "number" ? v : v.z[0]; } '
+        + 'export const r = [run({ ctor: {} }, true), run({})]; export const effects = [];',
+      ['z', 81],
+      ['Object.groupBy'],
+    ],
+    [
+      'mixed possible and definite constructor installs keep runtime guard',
+      'export function run(key) { const h = {}; function seed() { Reflect.set(h, "ctor", Object); } '
+        + 'seed(); Reflect.set(h, "ctor", Object); h[key] = {}; h.ctor.groupBy = () => 81; '
+        + 'const v = Object.groupBy("z", String); return typeof v === "number" ? v : v.z[0]; } '
+        + 'export const r = [run("ctor"), run("other")]; export const effects = [];',
+      ['z', 81],
+      ['Object.groupBy'],
+    ],
+    [
+      'definite before possible constructor install keeps runtime guard',
+      'export function run(key) { const h = {}; '
+        + 'return ((init = () => Reflect.set(h, "ctor", Object)) => { init(); '
+        + 'Reflect.set(h, "ctor", Object); h[key] = {}; h.ctor.groupBy = () => 81; '
+        + 'const v = Object.groupBy("z", String); return typeof v === "number" ? v : v.z[0]; })(); } '
+        + 'export const r = [run("ctor"), run("other")]; export const effects = [];',
+      ['z', 81],
+      ['Object.groupBy'],
+    ],
+    [
+      'switch default Reflect.set observes single later case test list mutation',
+      'function install(C) { C.groupBy = () => 81; } function arm(xs) { xs[2] = install; } '
+        + 'const box = {}; const a = [box, "go", () => {}]; '
+        + 'switch (0) { default: Reflect.set(...a); break; case (arm(a), 1): break; } '
+        + 'box.go(Object); const v = Object.groupBy("z", String); '
+        + 'export const r = typeof v === "number" ? v : v.z[0]; export const effects = [];',
+      81,
+      ['Object.groupBy'],
+    ],
+    [
+      'switch default Reflect.set observes past-ceiling later case test list mutation',
+      'function install(C) { C.groupBy = () => 81; } function arm(xs) { xs[2] = install; } '
+        + 'const box = {}; const a = [box, "go", () => {}]; '
+        + `switch (0) { default: Reflect.set(...a); break; case (${ Array.from({ length: 70 }, () => 'arm(a)').join(', ') }, 1): break; } `
+        + 'box.go(Object); const v = Object.groupBy("z", String); '
+        + 'export const r = typeof v === "number" ? v : v.z[0]; export const effects = [];',
+      81,
+      ['Object.groupBy'],
+    ],
+    [
+      'switch default Reflect.set constructor install observes single later case test mutation',
+      'function setCtor(xs) { xs[2] = Object; } const t = {}; const a = [t, "ctor", {}]; '
+        + 'switch (0) { default: Reflect.set(...a); break; case (setCtor(a), 1): break; } '
+        + 't.ctor.groupBy = () => 81; const v = Object.groupBy("z", String); '
+        + 'export const r = typeof v === "number" ? v : v.z[0]; export const effects = [];',
+      81,
+      ['Object.groupBy'],
+    ],
+    [
+      'switch default Reflect.set constructor install observes past-ceiling later case test mutation',
+      'function setCtor(xs) { xs[2] = Object; } const t = {}; const a = [t, "ctor", {}]; '
+        + `switch (0) { default: Reflect.set(...a); break; case (${ Array.from({ length: 70 }, () => 'setCtor(a)').join(', ') }, 1): break; } `
+        + 't.ctor.groupBy = () => 81; const v = Object.groupBy("z", String); '
+        + 'export const r = typeof v === "number" ? v : v.z[0]; export const effects = [];',
+      81,
+      ['Object.groupBy'],
+    ],
+    [
+      'switch case test calling hoisted function declared in case body observes list mutation',
+      'function install(C) { C.groupBy = () => 81; } const box = {}; const a = [box, "go", () => {}]; '
+        + 'switch (0) { case (prime(), Reflect.set(...a), 0): function prime() { a[2] = install; } break; } '
+        + 'box.go(Object); const v = Object.groupBy("z", String); '
+        + 'export const r = typeof v === "number" ? v : v.z[0]; export const effects = [];',
+      81,
+      ['Object.groupBy'],
+    ],
+    [
+      'switch case test calling hoisted function declared in earlier default observes list mutation',
+      'function install(C) { C.groupBy = () => 81; } const box = {}; const a = [box, "go", () => {}]; '
+        + 'switch (0) { default: function prime() { a[2] = install; } break; case (prime(), Reflect.set(...a), 0): break; } '
+        + 'box.go(Object); const v = Object.groupBy("z", String); '
+        + 'export const r = typeof v === "number" ? v : v.z[0]; export const effects = [];',
+      81,
+      ['Object.groupBy'],
+    ],
+    [
+      'switch case test calling hoisted function declared in case body observes global alias write',
+      'let M = Object; let out; '
+        + 'switch (0) { case (prime(), out = M.groupBy("z", String), 0): function prime() { M = { groupBy: () => 81 }; } break; } '
+        + 'export const r = typeof out === "number" ? out : out.z[0]; export const effects = [];',
+      81,
+      ['Object.groupBy'],
+    ],
+    [
+      'switch case body class static block list push does not pollute earlier case test Reflect.set',
+      'function install(C) { C.groupBy = () => 81; } const box = {}; const a = [box, "go", () => {}]; '
+        + 'a[2] = install; '
+        + 'switch (0) { case (Reflect.set(...a), 0): class Late { static { a.push("a", "b", "c", "d", "e", "f", "g", "h"); } } void Late; break; } '
+        + 'box.go(Object); const v = Object.groupBy("z", String); '
+        + 'export const r = typeof v === "number" ? v : v.z[0]; export const effects = [];',
+      81,
+      ['Object.groupBy'],
+    ],
+    [
+      'param default ending with constructor install before body installs preserves guard on reinvocation',
+      `((h, early = (h.ctor.groupBy = 0, Reflect.set(h, "ctor", Object))) => (${ Array.from({ length: 69 }, () => 'Reflect.set(h, "ctor", Object)').join(', ') }))({ ctor: {} }); `
+        + `const later = (h, early = (h.ctor.groupBy = () => 81, Reflect.set(h, "ctor", Object))) => (void early, ${ Array.from({ length: 69 }, () => 'Reflect.set(h, "ctor", Object)').join(', ') }); `
+        + 'const box = { ctor: {} }; later(box); const first = Object.groupBy("z", String).z[0]; '
+        + 'later(box); const second = Object.groupBy("z", String); export const r = [first, second]; export const effects = [];',
+      ['z', 81],
+      ['Object.groupBy'],
+    ],
+    [
+      'concise arrow IIFE param default before past-ceiling installs skips guard while reinvoked arrow stays guarded',
+      `((h, early = (h.ctor.groupBy = 0)) => (${ Array.from({ length: 70 }, () => 'Reflect.set(h, "ctor", Object)').join(', ') }))({ ctor: {} }); `
+        + `const later = (h, early = (h.ctor.groupBy = () => 81)) => (void early, ${ Array.from({ length: 70 }, () => 'Reflect.set(h, "ctor", Object)').join(', ') }); `
+        + 'const box = { ctor: {} }; later(box); const first = Object.groupBy("z", String).z[0]; '
+        + 'later(box); const second = Object.groupBy("z", String); export const r = [first, second]; export const effects = [];',
+      ['z', 81],
+      ['Object.groupBy'],
+    ],
+    [
+      'logical chain constructor installs past ceiling before late write stay guarded',
+      `const h = {}; ${ Array.from({ length: 70 }, () => 'Reflect.set(h, "ctor", Object)').join(' && ') }; `
+        + 'h.ctor.groupBy = () => 81; export const r = Object.groupBy("z", String); export const effects = [];',
+      81,
+      ['Object.groupBy'],
+    ],
+    [
+      'var destructuring redeclaration demotes definite callable install',
+      'const api = { go() {} }; function install(C) { C.groupBy = () => 81; } '
+        + 'var f = install; var [f] = [() => {}]; Reflect.set(api, "go", f); api.go(Object); '
+        + 'const v = Object.groupBy("z", String); export const r = typeof v === "number" ? v : v.z[0]; export const effects = [];',
+      'z',
+      ['Object.groupBy'],
+    ],
+    [
+      'collapsed hoisted 65-site installer stays in main set when unrelated helper exceeds ceiling',
+      'const box = {}; function install(C) { C.groupBy = () => 81; } '
+        + 'function arm(xs) { xs[2] = install; } '
+        + 'function grow(xs) { xs.push("a", "b", "c", "d", "e", "f", "g", "h"); } '
+        + 'const a = [box, "go", () => {}]; prime(); Reflect.set(...a); box.go(Object); '
+        + 'const v = Object.groupBy("z", String); export const r = typeof v === "number" ? v : v.z[0]; '
+        + 'export const effects = []; grow(a); '
+        + `function prime() { ${ 'arm(a); '.repeat(65) }} `
+        + `function never() { ${ 'grow(a); '.repeat(64) }}`,
+      81,
+      ['Object.groupBy'],
+    ],
+    [
+      '65 later helper pushes inside nested block do not drop earlier Reflect.set install',
+      'function run(flag) { const box = {}; function install(C) { C.groupBy = () => 81; } '
+        + 'function grow(xs) { xs.push("a", "b", "c", "d", "e", "f", "g", "h"); } '
+        + 'const a = [box, "go", install]; if (flag) a[2] = () => {}; '
+        + `{ Reflect.set(...a); box.go(Object); const v = Object.groupBy("z", String); ${ 'grow(a); '.repeat(65) }`
+        + 'return typeof v === "number" ? v : v.z[0]; } } '
+        + 'export const r = [run(true), run(false)]; export const effects = [];',
+      ['z', 81],
+      ['Object.groupBy'],
+    ],
+    [
+      '65 later helper pushes split across block boundary do not drop earlier Reflect.set install',
+      'function run(flag) { const box = {}; function install(C) { C.groupBy = () => 81; } '
+        + 'function grow(xs) { xs.push("a", "b", "c", "d", "e", "f", "g", "h"); } '
+        + 'const a = [box, "go", install]; if (flag) a[2] = () => {}; let v; '
+        + `{ Reflect.set(...a); box.go(Object); v = Object.groupBy("z", String); grow(a); } ${ 'grow(a); '.repeat(64) }`
+        + 'return typeof v === "number" ? v : v.z[0]; } '
+        + 'export const r = [run(true), run(false)]; export const effects = [];',
+      ['z', 81],
+      ['Object.groupBy'],
+    ],
+    [
+      'helper param alias receives earlier caller site across longer alias chain',
+      'const box = {}; function install(C) { C.groupBy = () => 81; } '
+        + 'const a = [box, "go", () => {}], p = a, q = p; '
+        + 'function arm(xs) { const t = xs; t[2] = install; } '
+        + 'arm(q); Reflect.set(...a); box.go(Object); '
+        + 'export const r = Object.groupBy("z", String); arm(a); export const effects = [];',
+      81,
+      ['Object.groupBy'],
+    ],
+    [
+      'for-of chained literal head tracked independently per literal',
+      'let left, right; '
+        + 'for (const h of [(left = { run() {} }), (right = { run() {} })]) { h.run = C => { C.from = () => 99; }; } '
+        + 'void left; right.run(Array); export const r = Array.from([1]); export const effects = [];',
+      99,
+      ['Array.from'],
+    ],
+    [
+      'nine later helper pushes do not drop earlier Reflect.set install',
+      'function run(flag) { const box = {}; function install(C) { C.groupBy = () => 81; } '
+        + 'function grow(xs) { xs.push("a", "b", "c", "d", "e", "f", "g", "h"); } '
+        + 'const a = [box, "go", install]; if (flag) a[2] = () => {}; Reflect.set(...a); box.go(Object); '
+        + 'const v = Object.groupBy("z", String); '
+        + 'grow(a); grow(a); grow(a); grow(a); grow(a); grow(a); grow(a); grow(a); grow(a); '
+        + 'return typeof v === "number" ? v : v.z[0]; } '
+        + 'export const r = [run(true), run(false)]; export const effects = [];',
+      ['z', 81],
+      ['Object.groupBy'],
+    ],
+    [
+      '65 later helper pushes do not drop earlier Reflect.set install',
+      'function run(flag) { const box = {}; function install(C) { C.groupBy = () => 81; } '
+        + 'function grow(xs) { xs.push("a", "b", "c", "d", "e", "f", "g", "h"); } '
+        + 'const a = [box, "go", install]; if (flag) a[2] = () => {}; Reflect.set(...a); box.go(Object); '
+        + 'const v = Object.groupBy("z", String); '
+        + `${ 'grow(a); '.repeat(65) }`
+        + 'return typeof v === "number" ? v : v.z[0]; } '
+        + 'export const r = [run(true), run(false)]; export const effects = [];',
+      ['z', 81],
+      ['Object.groupBy'],
+    ],
+    [
+      '65 later helper pushes in separate functions do not drop earlier Reflect.set install',
+      'function run(flag) { const box = {}; function install(C) { C.groupBy = () => 81; } '
+        + 'function grow(xs) { xs.push("a", "b", "c", "d", "e", "f", "g", "h"); } '
+        + 'const a = [box, "go", install]; if (flag) a[2] = () => {}; Reflect.set(...a); box.go(Object); '
+        + 'const v = Object.groupBy("z", String); '
+        + `${ Array.from({ length: 65 }, (_, i) => `function h${ i }() { grow(a); } `).join('') }`
+        + 'return typeof v === "number" ? v : v.z[0]; } '
+        + 'export const r = [run(true), run(false)]; export const effects = [];',
+      ['z', 81],
+      ['Object.groupBy'],
+    ],
+    [
+      'hoisted helper with 65 writes called before Reflect.set keeps installed writer',
+      'const box = {}; function install(C) { C.groupBy = () => 81; } '
+        + 'function grow(xs) { xs[2] = install; } '
+        + 'const a = [box, "go", () => {}]; f(); Reflect.set(...a); box.go(Object); '
+        + 'export const r = Object.groupBy("z", String); export const effects = []; '
+        + `function f() { ${ 'grow(a); '.repeat(65) }}`,
+      81,
+      ['Object.groupBy'],
+    ],
+    [
+      'chained object method replaced via alias runs writer on outer call',
+      'let other; const api = (other = { run() {} }); '
+        + 'other.run = C => { C.from = () => 99; }; '
+        + 'api.run(Array); export const r = Array.from([1]); export const effects = [];',
+      99,
+      ['Array.from'],
+    ],
+    [
+      'uncalled exported setProto spread does not freeze empty caller map',
+      'const box = {}; function install(C) { C.groupBy = () => 81; } '
+        + 'const set = Reflect.set.bind(null); '
+        + 'export function setProto(xs) { Object.setPrototypeOf(...xs); } '
+        + 'export function put(xs) { set.apply(null, xs); } '
+        + 'put([box, "go", install]); box.go(Object); '
+        + 'export const r = Object.groupBy("z", String); export const effects = [];',
+      81,
+      ['Object.groupBy'],
+    ],
+    [
+      'later helper push after Reflect.set spread does not drop earlier install',
+      'function run(flag) { const box = {}; function install(C) { C.groupBy = () => 81; } '
+        + 'function grow(xs) { xs.push("a", "b", "c", "d", "e", "f", "g", "h"); } '
+        + 'const a = [box, "go", install]; if (flag) a[2] = () => {}; Reflect.set(...a); box.go(Object); '
+        + 'const v = Object.groupBy("z", String); grow(a); '
+        + 'return typeof v === "number" ? v : v.z[0]; } '
+        + 'export const r = [run(true), run(false)]; export const effects = [];',
+      ['z', 81],
+      ['Object.groupBy'],
+    ],
+    [
+      'later push after Reflect.set spread does not drop earlier install',
+      'function run(flag) { const box = {}; function install(C) { C.groupBy = () => 81; } '
+        + 'const a = [box, "go", install]; if (flag) a[2] = () => {}; Reflect.set(...a); box.go(Object); '
+        + 'const v = Object.groupBy("z", String); a.push("a", "b", "c", "d", "e", "f", "g", "h"); '
+        + 'return typeof v === "number" ? v : v.z[0]; } '
+        + 'export const r = [run(true), run(false)]; export const effects = [];',
+      ['z', 81],
+      ['Object.groupBy'],
+    ],
+    [
+      'helper replays Reflect.set.apply after list rewrite',
+      'function run(flag) { const box = {}; '
+        + 'const install = C => { C.groupBy = () => 81; }; const set = Reflect.set.bind(null); '
+        + 'const list = [box, "go", install]; function put(xs) { set.apply(null, xs); } '
+        + 'put(list); list[2] = () => {}; if (flag) put(list); box.go(Object); '
+        + 'const v = Object.groupBy("z", String); return typeof v === "number" ? v : v.z[0]; } '
+        + 'export const r = [run(true), run(false)]; export const effects = [];',
+      ['z', 81],
+      ['Object.groupBy'],
+    ],
+  ];
+  for (const [name, source, expected, missing] of runtimeChecks) {
+    const options = { method: 'usage-pure', version: '4.0', targets: { ie: 11 } };
+    const hosts = [['babel', await babelOutput(source, options)]];
+    if (!repeatsDefaultPass('unplugin')) {
+      hosts.push(
+        ['unplugin', createUnplugin(options).transform(source, 'input.mjs')?.code ?? source],
+        ['pre+post', transformPrePost(createUnplugin(options), source, 'input.mjs')?.code ?? source],
+      );
+    }
+    for (const [host, output] of hosts) {
+      const file = path.join(DIR, `case-${ count++ }.mjs`);
+      await fs.outputFile(file, output);
+      check(`mutation regression/${ name }/${ host }`, await runInWorker(file, { stripGlobals: [], missing }), `OK|${ JSON.stringify(expected) }|[]`);
+    }
+  }
+  const importChecks = [
+    [
+      'param Map shadowed by inner const keeps narrow pure Map',
+      'a.mjs',
+      'usage-pure',
+      {},
+      'export function f(Map) { { const Map = { a: 1 }; return Map; } } export const m = new Map();',
+      ['@core-js/pure/actual/map/constructor'],
+      ['@core-js/pure/actual/map'],
+    ],
+    [
+      'param Map shadowed by inner const omits global groupBy',
+      'a.mjs',
+      'usage-global',
+      {},
+      'export function f(Map) { { const Map = { a: 1 }; return Map; } } export const m = new Map();',
+      ['core-js/modules/es.map.constructor'],
+      ['core-js/modules/es.map.group-by'],
+    ],
+    [
+      'catch Map shadowed by inner const keeps narrow pure Map',
+      'a.mjs',
+      'usage-pure',
+      {},
+      'export function f() { try { g(); } catch (Map) { { const Map = 1; return Map; } } } export const m = new Map();',
+      ['@core-js/pure/actual/map/constructor'],
+      ['@core-js/pure/actual/map'],
+    ],
+    [
+      'stable mode whole-constructor replacement keeps unserved static raw',
+      'a.mjs',
+      'usage-pure',
+      { mode: 'stable' },
+      'globalThis.Promise = Shim; Promise.allKeyed = Promise.allKeyed || fallback;',
+      ['@core-js/pure/stable/global-this'],
+      ['@core-js/pure/stable/promise'],
+    ],
+    [
+      'wrapped null prototype omits instance at',
+      'a.mjs',
+      'usage-global',
+      {},
+      'export const r = [({ __proto__: (null) }).at?.(0), Object.create((null)).at?.(0), ({ __proto__: (0) }).at?.(0)];',
+      [],
+      ['core-js/modules/es.array.at', 'core-js/modules/es.string.at'],
+    ],
+    [
+      'ts wrapped null prototype omits instance at',
+      'a.ts',
+      'usage-global',
+      {},
+      'export const r = ({ __proto__: null as any }).at?.(0);',
+      [],
+      ['core-js/modules/es.array.at', 'core-js/modules/es.string.at'],
+    ],
+    [
+      'ts wrapped update marks param rebound',
+      'a.ts',
+      'usage-pure',
+      {},
+      'function fn(x: any) { (x as any)++; return x; } export const r = fn(Array).from([1]);',
+      [],
+      ['@core-js/pure/actual/array/from'],
+    ],
+    [
+      'ts non-null update marks param rebound',
+      'a.ts',
+      'usage-pure',
+      {},
+      'function fn(x: any) { (x!)++; return x; } export const r = fn(Array).from([1]);',
+      [],
+      ['@core-js/pure/actual/array/from'],
+    ],
+    [
+      'ts wrapped setter logical assign keeps effect',
+      'a.ts',
+      'usage-global',
+      {},
+      'const box = { init() { Map.groupBy([1], x => x); } }; ({ set x(v: any) { box.init(); } }.x as any) ||= 1;',
+      ['core-js/modules/es.map.group-by'],
+      [],
+    ],
+    [
+      'nested unknown key write keeps inner prefix global',
+      'a.mjs',
+      'usage-global',
+      {},
+      'const box = { inner: {} }; box.inner[getKey()] = Map; export const out = box.inner;',
+      ['core-js/modules/es.map.group-by'],
+      [],
+    ],
+    [
+      'nested unknown key write keeps inner prefix pure',
+      'a.mjs',
+      'usage-pure',
+      {},
+      'const box = { inner: {} }; box.inner[getKey()] = Array; export const out = box.inner[otherKey()].fromAsync([1]);',
+      ['@core-js/pure/actual/array/from-async'],
+      [],
+    ],
+    [
+      'chained member assign method replacement keeps global Map statics',
+      'a.mjs',
+      'usage-global',
+      {},
+      'const ns = {}; const a = (ns.api = { run(C) {} }); ns.api.run = C => C.groupBy([1, 2], x => x > 1); export const out = a.run(Map);',
+      ['core-js/modules/es.map.group-by'],
+      [],
+    ],
+    [
+      'chained assign method replacement keeps global Map statics',
+      'a.mjs',
+      'usage-global',
+      {},
+      'let leaked; const a = (leaked = { run(C) {} }); leaked.run = C => C.groupBy([1, 2], x => x > 1); export const out = a.run(Map);',
+      ['core-js/modules/es.map.group-by'],
+      [],
+    ],
+    [
+      'shadowed local require ignores top-level pure import hint',
+      'a.mjs',
+      'usage-pure',
+      {},
+      "import _Map from '@core-js/pure/actual/map/constructor'; export function run() { const _Map = require('./custom'); return _Map.groupBy([1], x => x); }",
+      ['@core-js/pure/actual/map/constructor'],
+      ['@core-js/pure/actual/map/group-by'],
+    ],
+    [
+      'reassigned pure require drops pure import hint',
+      'a.mjs',
+      'usage-pure',
+      {},
+      "let M = require('@core-js/pure/actual/map/constructor'); M = { groupBy: () => 1 }; export const out = M.groupBy([1], x => x);",
+      [],
+      ['@core-js/pure/actual/map/group-by'],
+    ],
+    [
+      'catch destructure ignores inner param shadow',
+      'a.mjs',
+      'usage-pure',
+      {},
+      'try { run(); } catch ({ at }) { function id(at) { return at; } id(1); }',
+      [],
+      ['@core-js/pure/actual/instance/at'],
+    ],
+    [
+      'catch destructure keeps computed key and param default reads',
+      'a.mjs',
+      'usage-pure',
+      {},
+      'try { run(); } catch ({ at }) { const o = { [at](at) { return at; } }; const f = (a = at) => { var at = 1; return [a, at]; }; use(o, f); }',
+      ['@core-js/pure/actual/instance/at'],
+      [],
+    ],
+    [
+      'for-of lexical self-reference is not treated as realm',
+      'a.mjs',
+      'usage-pure',
+      {},
+      'for (const e of [e]) { use(e.Array.from([1])); }',
+      [],
+      ['@core-js/pure/actual/array/from'],
+    ],
+    [
+      'closed computed-key write keeps Array.isArray narrowing pure',
+      'a.ts',
+      'usage-pure',
+      {},
+      "declare const flag: boolean; declare const f: any; declare const x: any; (Array as any)[flag ? 'from' : 'of'] = f; export const r = Array.isArray(x) ? x.at(0) : 0;",
+      ['@core-js/pure/actual/array/instance/at'],
+      ['@core-js/pure/actual/instance/at'],
+    ],
+    [
+      'closed computed-key write keeps Array.isArray narrowing global',
+      'a.ts',
+      'usage-global',
+      {},
+      "declare const flag: boolean; declare const f: any; declare const x: any; (Array as any)[flag ? 'from' : 'of'] = f; export const r = Array.isArray(x) ? x.at(0) : 0;",
+      ['core-js/modules/es.array.at'],
+      ['core-js/modules/es.string.at'],
+    ],
+    [
+      'unrelated helper key write keeps Array.from return type global',
+      'a.mjs',
+      'usage-global',
+      {},
+      'export function copy(t) { t.foo = 1; } export function g(x) { for (var r = 1; r < arguments.length; r++) { var t = arguments[r]; void t; } return Array.from(x).at(-1); }',
+      ['core-js/modules/es.array.at'],
+      ['core-js/modules/es.string.at'],
+    ],
+    [
+      'ts parameter decorator inside catch reads catch binding before param shadow',
+      'a.ts',
+      'usage-pure',
+      {},
+      'try { throw [7]; } catch ({ at }) { class C { m(@dec(at.call([7], 0)) at: number) {} } use(C); }',
+      ['@core-js/pure/actual/instance/at'],
+      [],
+    ],
+    [
+      'reassigned cjs require does not resolve pure constructor hint',
+      'a.cjs',
+      'usage-pure',
+      {},
+      "require = () => ({ groupBy: () => 73 }); const M = require('@core-js/pure/actual/map/constructor'); module.exports = M.groupBy([1], Boolean);",
+      [],
+      ['@core-js/pure/actual/map/group-by'],
+    ],
+    [
+      'cjs chained exports.api rebind keeps Map.groupBy live',
+      'a.cjs',
+      'usage-pure',
+      {},
+      'var api = exports.api = { install(C) { C.groupBy = () => 99; } }; exports.api = {}; api.install(Map); module.exports = Map.groupBy([1], Boolean);',
+      [],
+      ['@core-js/pure/actual/map/group-by'],
+    ],
+    [
+      'chained assign rebind keeps usage-global return-type fallback',
+      'a.mjs',
+      'usage-global',
+      {},
+      'let leaked; const a = (leaked = { run(C) { C.from = () => "x"; } }); leaked = { run() {} }; a.run(Array); export const r = Array.from([1]).at(0);',
+      ['core-js/modules/es.string.at'],
+      [],
+    ],
+    [
+      'chained wrapper object alias keeps narrow Promise static global',
+      'a.mjs',
+      'usage-global',
+      {},
+      'let wrap = { P: Object }, w2; wrap = w2 = { P: Promise }; const { P: { allSettled } } = wrap; export const x = allSettled.call(Promise, []);',
+      ['core-js/modules/es.promise.all-settled'],
+      ['core-js/modules/es.promise.any'],
+    ],
+    [
+      'multi-declarator intervening unshift widens Map statics global',
+      'a.mjs',
+      'usage-global',
+      {},
+      "import replacement from './replacement.mjs'; let wrap = [Object]; const list = [Array]; "
+        + 'const changed = list.unshift(replacement), alias = list; wrap = alias; const [{ from }] = wrap; export const r = from(Map);',
+      ['core-js/modules/es.map.group-by'],
+      [],
+    ],
+    [
+      'intervening array mutator before alias write widens Promise global',
+      'a.mjs',
+      'usage-global',
+      {},
+      'let wrap = [Object], w2; w2 = [Promise]; w2.unshift(evil); wrap = w2; const [{ allSettled }] = wrap; export const x = allSettled.call(Promise, []);',
+      ['core-js/modules/es.promise.any'],
+      [],
+    ],
+    [
+      'intervening call before alias write widens Promise global',
+      'a.mjs',
+      'usage-global',
+      {},
+      'let wrap = [Object], w2; w2 = [Promise]; evil(w2); wrap = w2; const [{ allSettled }] = wrap; export const x = allSettled.call(Promise, []);',
+      ['core-js/modules/es.promise.any'],
+      [],
+    ],
+    [
+      'chained member target setter risk widens Promise global',
+      'a.mjs',
+      'usage-global',
+      {},
+      'let wrap = [Object]; wrap = ns.api = [Promise]; const [{ allSettled }] = wrap; export const x = allSettled.call(Promise, []);',
+      ['core-js/modules/es.promise.any'],
+      [],
+    ],
+    [
+      'loop reuse of outer wrapper alias widens Promise global',
+      'a.mjs',
+      'usage-global',
+      {},
+      'let wrap = [Object]; const w2 = [Promise]; for (let i = 0; i < 2; i++) { wrap = w2; const [{ allSettled }] = wrap; allSettled.call(Promise, []); evil(wrap); }',
+      ['core-js/modules/es.promise.any'],
+      [],
+    ],
+    [
+      'with statement enclosing chained wrapper alias widens Promise global',
+      'a.cjs',
+      'usage-global',
+      {},
+      'function f(env) { var wrap = [Object], w2; with (env) { wrap = w2 = [Promise]; var [{ allSettled }] = wrap; allSettled.call(Promise, []); } } f(ext);',
+      ['core-js/modules/es.promise.any'],
+      [],
+    ],
+    [
+      'typed defaulted parameter decorator write with namesake param keeps Object.groupBy polyfill',
+      'a.ts',
+      'usage-pure',
+      {},
+      'function dec(_: unknown) { return () => {}; } const api = { go() {} }; '
+        + 'function install(C: any) { C.groupBy = () => 81; } let f = install; '
+        + 'class Example { m(@dec(0) f: unknown, @dec(f = () => {}) x: number = 0) {} } '
+        + 'void Example; Reflect.set(api, "go", f); api.go(Object); '
+        + 'export const r = Object.groupBy("z", String).z[0];',
+      ['@core-js/pure/actual/object/group-by'],
+      [],
+    ],
+  ];
+  for (const [name, filename, method, extra, source, mustHave, mustLack] of importChecks) {
+    const options = { method, version: '4.0', targets: { ie: 11 }, ...extra };
+    const typescript = filename.endsWith('.ts');
+    const script = filename.endsWith('.cjs');
+    const babelCode = (await transformAsync(source, {
+      filename,
+      sourceType: script ? 'script' : 'module',
+      configFile: false,
+      babelrc: false,
+      parserOpts: { plugins: typescript ? ['typescript', 'decorators-legacy'] : [] },
+      plugins: [[babelPlugin, options]],
+    })).code;
+    const hosts = [['babel', babelCode]];
+    if (!repeatsDefaultPass('unplugin')) {
+      hosts.push(['unplugin', createUnplugin(options).transform(source, `/${ filename }`)?.code ?? source]);
+    }
+    for (const [host, code] of hosts) {
+      const imports = importSet(code);
+      for (const expected of mustHave) check(`import check/${ name }/${ host } has ${ expected }`, imports.has(expected), true);
+      for (const forbidden of mustLack) check(`import check/${ name }/${ host } lacks ${ forbidden }`, imports.has(forbidden), false);
+    }
+  }
+  const tsRuntimeChecks = [
+    [
+      'ts wrapped patch slot logical assign tracked',
+      'const patch: any = {}; ((patch.from as any)!) ||= () => 99; Object.assign(Array, patch); export const r = Array.from([1]); export const effects = [];',
+      99,
+      ['Array.from'],
+    ],
+    [
+      'ts wrapped push onto Reflect.set list tracks Array receiver',
+      "const items: any = [Map, 'from', () => 77]; (items.push as any)(Array); "
+        + 'Reflect.set(...(items as [any, any, any, any])); export const r = Array.from([1]); export const effects = [];',
+      77,
+      ['Array.from'],
+    ],
+  ];
+  for (const [name, source, expected, missing] of tsRuntimeChecks) {
+    const options = { method: 'usage-pure', version: '4.0', targets: { ie: 11 } };
+    const babelCode = (await transformAsync(source, {
+      filename: 'a.ts',
+      sourceType: 'module',
+      configFile: false,
+      babelrc: false,
+      parserOpts: { plugins: ['typescript'] },
+      plugins: [[babelPlugin, options]],
+    })).code;
+    const hosts = [['babel', babelCode]];
+    if (!repeatsDefaultPass('unplugin')) {
+      hosts.push(
+        ['unplugin', createUnplugin(options).transform(source, '/a.ts')?.code ?? source],
+        ['pre+post', transformPrePost(createUnplugin(options), source, '/a.ts')?.code ?? source],
+      );
+    }
+    for (const [host, code] of hosts) {
+      const stripped = (await lower(code, {
+        filename: 'a.ts',
+        jsc: { parser: { syntax: 'typescript' }, target: 'es2022' },
+      })).code;
+      const file = path.join(DIR, `ts-case-${ count++ }.mjs`);
+      await fs.outputFile(file, stripped);
+      check(`ts runtime/${ name }/${ host }`, await runInWorker(file, { stripGlobals: [], missing }), `OK|${ JSON.stringify(expected) }|[]`);
+    }
+  }
 } finally {
   await fs.remove(DIR);
 }

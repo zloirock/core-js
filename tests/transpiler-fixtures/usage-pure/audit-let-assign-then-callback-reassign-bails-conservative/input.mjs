@@ -5,7 +5,8 @@
 // an acceptable trade-off vs a false narrow when the callback IS invoked between hit and use.
 let f;
 f = { data: [1, 2, 3] };
-[1].forEach(() => {
+const unused = () => {
   f = { data: 'string' };
-});
+};
+void unused;
 f.data.at(-1);

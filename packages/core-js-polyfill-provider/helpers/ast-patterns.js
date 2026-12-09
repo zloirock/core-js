@@ -1702,15 +1702,20 @@ const sourcePatternHosts = new WeakMap();
 // spans of one tree - nested or disjoint - sorted by start, the outer of two starting together first,
 // each with the index of the nearest span holding it: the spans holding a range are a search and a climb
 function buildNestingIndex(entries) {
-  entries.sort((a, b) => a.span.start - b.span.start || b.span.end - a.span.end);
+  entries.sort((a, b) => a.span.start - b.span.start || b.span.end - a.span.end
+    || Number(a.partner === true) - Number(b.partner === true));
   const holders = [];
   const open = [];
-  for (const [i, { span }] of entries.entries()) {
-    while (open.length && entries[open.at(-1)].span.end < span.end) open.pop();
+  let crossingHoisted = false;
+  for (const [i, { span, partner }] of entries.entries()) {
+    while (open.length && entries[open.at(-1)].span.end < span.end) {
+      const top = entries[open.pop()];
+      if (top.partner === true && partner === false && top.span.end > span.start) crossingHoisted = true;
+    }
     holders.push(open.at(-1) ?? -1);
     open.push(i);
   }
-  return { entries, starts: entries.map(entry => entry.span.start), holders };
+  return { entries, starts: entries.map(entry => entry.span.start), holders, crossingHoisted };
 }
 
 // the partners of the entries whose span holds `node`. a span starting at or before the node either
@@ -1775,15 +1780,131 @@ export function pathIsInside(path, ancestor) {
   return false;
 }
 
+const switchGenerations = new WeakMap();
+function switchGeneration(switchNode) {
+  return switchGenerations.get(switchNode) ?? 0;
+}
+function invalidateSwitchNode(switchNode) {
+  spanCaches?.switchOutrun.delete(switchNode);
+  spanCaches?.switchLate.delete(switchNode);
+  switchGenerations.set(switchNode, switchGeneration(switchNode) + 1);
+}
+
+let spanCaches = null;
+function createSpanCaches(readOnly) {
+  return {
+    switchOutrun: new WeakMap(),
+    switchLate: new WeakMap(),
+    outrunning: new WeakMap(),
+    late: new WeakMap(),
+    outrunningChecks: readOnly ? null : new WeakMap(),
+    lateChecks: readOnly ? null : new WeakMap(),
+  };
+}
+
+function caseCheckMatches(check, sw, $case, withConsequent) {
+  if (check.sw !== sw || check.cases !== sw.cases
+    || check.length !== sw.cases.length || sw.cases[check.index] !== $case || check.test !== $case.test) return false;
+  if (!withConsequent) return true;
+  const { consequent } = $case;
+  return check.consequent === consequent && check.consequentLength === consequent.length && check.first === consequent[0];
+}
+
+function shareCaseCheck(table, seen, withConsequent) {
+  let parent = null;
+  for (let i = seen.length - 1; i >= 0; i--) {
+    const { sw, $case, index } = seen[i];
+    const prev = table.get($case);
+    if (prev && prev.parent === parent && prev.index === index && caseCheckMatches(prev, sw, $case, withConsequent)) {
+      parent = prev;
+      continue;
+    }
+    const { consequent } = $case;
+    parent = withConsequent ? {
+      sw,
+      cases: sw.cases,
+      length: sw.cases.length,
+      index,
+      $case,
+      test: $case.test,
+      consequent,
+      consequentLength: consequent.length,
+      first: consequent[0],
+      parent,
+    } : { sw, cases: sw.cases, length: sw.cases.length, index, $case, test: $case.test, parent };
+    table.set($case, parent);
+  }
+  return parent;
+}
+
+function caseCheckValid(check, withConsequent) {
+  for (let cur = check; cur; cur = cur.parent) {
+    if (!caseCheckMatches(cur, cur.sw, cur.$case, withConsequent)) return false;
+  }
+  return true;
+}
+
+function switchOutrunTail(switchNode, caseNode) {
+  const { cases } = switchNode;
+  const gen = switchGeneration(switchNode);
+  let info = spanCaches?.switchOutrun.get(switchNode);
+  const existing = info?.caseStart.get(caseNode);
+  if (!info || info.gen !== gen || info.cases !== cases || info.length !== cases.length
+    || !existing || cases[existing.index] !== caseNode || existing.test !== caseNode.test) {
+    const defaultIndex = cases.findIndex($case => $case.test === null);
+    const caseStart = new Map();
+    let prevEnd = -Infinity;
+    let ordered = true;
+    for (const $case of cases) {
+      const { test } = $case;
+      if (!hasRange($case) || $case.start < prevEnd || $case.start > $case.end) ordered = false;
+      if (hasRange(test)) {
+        if (test.start < prevEnd || test.start > test.end
+          || (hasRange($case) && (test.start < $case.start || test.end > $case.end))) ordered = false;
+        prevEnd = Math.max(prevEnd, test.end);
+      }
+      if (hasRange($case)) prevEnd = Math.max(prevEnd, $case.end);
+    }
+    if (!ordered || defaultIndex === -1) {
+      for (const [i, $case] of cases.entries()) caseStart.set($case, { from: -1, index: i, test: $case.test });
+      info = { gen, shared: ordered, cases, length: cases.length, index: null, caseStart };
+    } else {
+      for (let i = 0; i < defaultIndex; i++) caseStart.set(cases[i], { from: -1, index: i, test: cases[i].test });
+      const tests = [];
+      for (let i = defaultIndex; i < cases.length; i++) {
+        const { test } = cases[i];
+        if (i > defaultIndex && hasRange(test)) tests.push(test);
+        caseStart.set(cases[i], { from: tests.length, index: i, test });
+      }
+      info = {
+        gen,
+        shared: true,
+        cases,
+        length: cases.length,
+        index: tests.length ? buildSpanIndex(tests) : null,
+        caseStart,
+      };
+    }
+    spanCaches?.switchOutrun.set(switchNode, info);
+  }
+  if (!info.shared) return null;
+  if (!info.index) return false;
+  const entry = info.caseStart.get(caseNode);
+  return entry && entry.from >= 0 && entry.from < info.index.starts.length ? { index: info.index, from: entry.from } : false;
+}
+
 // the `default` clause is reached only once EVERY case test has run, and execution then falls out of
 // it through each clause below - so a body at or after the default follows every test below it too
-function switchTestsOutrunning(switchNode, caseNode) {
+function switchTestsOutrunning(switchNode, caseNode, usageNode) {
   const { cases } = switchNode;
   const defaultIndex = cases.findIndex($case => $case.test === null);
   const bodyIndex = cases.indexOf(caseNode);
-  if (defaultIndex === -1 || bodyIndex < defaultIndex) return [];
-  return cases.slice(bodyIndex + 1).map($case => $case.test).filter(Boolean);
+  if (bodyIndex === -1) return [];
+  const pool = defaultIndex !== -1 && bodyIndex >= defaultIndex ? cases : cases.slice(0, bodyIndex + 1);
+  return pool.map($case => $case.test).filter(test => test && !provablyPrecedes(test, usageNode));
 }
+
+const EMPTY_SPAN_INDEX = Object.freeze({ starts: Object.freeze([]), maxEnd: Object.freeze([]), spans: Object.freeze([]) });
 
 // the slots whose evaluation runs ahead of THIS use's own, indexed for containment. a pure function
 // of the use's ANCESTRY, so it is derived once per read: the callers ask it once per WRITE, and
@@ -1795,16 +1916,19 @@ function switchTestsOutrunning(switchNode, caseNode) {
 // stops paying for itself.
 // the index is a sort by `start` plus a prefix maximum of `end`: containment is then one binary
 // search, where a scan of the array cost O(container) per write and made the whole question cubic
-const outrunningSpans = new WeakMap();
 function outrunningSpansFor(usagePath) {
   if (!usagePath?.node) return null;
   const parentNode = usagePath.parentPath?.node ?? null;
-  const memo = outrunningSpans.get(usagePath.node);
-  if (memo && memo.parent === parentNode) return memo.index;
+  const memo = spanCaches?.outrunning.get(usagePath.node);
+  if (memo && memo.parent === parentNode && memo.gen === bindingLookupGeneration
+    && (!memo.check || caseCheckValid(memo.check, false))) return memo.index;
   const spans = [];
+  let switchTails = null;
+  let seen = null;
   let evalSlotChild = false;
   let caseNode = null;
   let root = usagePath.node;
+  const checkTable = spanCaches?.outrunningChecks ?? null;
   for (let cur = usagePath, parent; parent = cur.parentPath; cur = parent) {
     const pnode = parent.node;
     if (!pnode) break;
@@ -1829,15 +1953,28 @@ function outrunningSpansFor(usagePath) {
       evalSlotChild = false;
     }
     if (pnode.type === 'SwitchCase' && cur.listKey === 'consequent') caseNode = pnode;
-    if (pnode.type === 'SwitchStatement' && caseNode) spans.push(...switchTestsOutrunning(pnode, caseNode));
+    if (pnode.type === 'SwitchStatement' && caseNode) {
+      const tail = switchOutrunTail(pnode, caseNode);
+      if (tail) (switchTails ??= []).push(tail);
+      else if (tail === null) spans.push(...switchTestsOutrunning(pnode, caseNode, usagePath.node));
+      if (checkTable) {
+        const caseIndex = spanCaches.switchOutrun.get(pnode)?.caseStart.get(caseNode)?.index ?? -1;
+        (seen ??= []).push({ sw: pnode, $case: caseNode, index: caseIndex });
+      }
+      caseNode = null;
+    }
     if (pnode.type === 'ForStatement' && cur.key === 'update') spans.push(pnode.body);
     const rhs = patternHostRhs(pnode, cur.key);
     if (rhs) spans.push(rhs);
   }
   // ... and the values the source fills a pattern holding the use from, wherever a render left either
   spans.push(...nestingPartnersHolding(sourcePatternHosts.get(root)?.patterns, usagePath.node));
-  const index = buildSpanIndex(spans);
-  outrunningSpans.set(usagePath.node, { parent: parentNode, index });
+  const index = spans.length || switchTails ? buildSpanIndex(spans) : EMPTY_SPAN_INDEX;
+  if (switchTails) index.switchTails = switchTails;
+  if (spanCaches) {
+    const check = seen ? shareCaseCheck(checkTable, seen, false) : null;
+    spanCaches.outrunning.set(usagePath.node, { parent: parentNode, gen: bindingLookupGeneration, check, index });
+  }
   return index;
 }
 
@@ -1859,6 +1996,148 @@ function buildSpanIndex(spans) {
 // VALUE and every static block after its keys and decorators, a `switch` runs every clause body
 // after every test it evaluated. a destructuring host is late as a WHOLE - its pattern fills after
 // its right-hand side - so there is no sub-slot to list and the caller pushes the host itself
+function collectSwitchHoistedFns(rootStmt, entries, nested = null) {
+  const stack = [rootStmt];
+  while (stack.length) {
+    const stmt = stack.pop();
+    if (!stmt) continue;
+    switch (stmt.type) {
+      case 'FunctionDeclaration':
+        if (!hasRange(stmt)) return false;
+        if (stmt.start <= stmt.end) entries.push({ span: stmt, partner: true });
+        break;
+      case 'LabeledStatement':
+      case 'WithStatement':
+      case 'ForStatement':
+      case 'ForInStatement':
+      case 'ForOfStatement':
+      case 'WhileStatement':
+      case 'DoWhileStatement':
+        stack.push(stmt.body);
+        break;
+      case 'BlockStatement':
+        for (const child of stmt.body) stack.push(child);
+        break;
+      case 'IfStatement':
+        stack.push(stmt.consequent, stmt.alternate);
+        break;
+      case 'TryStatement':
+        stack.push(stmt.block, stmt.handler?.body, stmt.finalizer);
+        break;
+      case 'SwitchStatement':
+        if (nested && hasRange(stmt) && stmt.start <= stmt.end) nested.push(stmt);
+        else for (const $case of stmt.cases) for (const child of $case.consequent) stack.push(child);
+        break;
+      default:
+        break;
+    }
+  }
+  return true;
+}
+
+function pushSwitchLateStmt(stmt, entries, nested) {
+  if (stmt?.type === 'FunctionDeclaration') {
+    if (!hasRange(stmt)) return false;
+    if (stmt.start <= stmt.end) entries.push({ span: stmt, partner: true });
+    return 'hoisted';
+  }
+  const beforeE = entries.length;
+  const beforeN = nested?.length ?? 0;
+  if (collectSwitchHoistedFns(stmt, entries, nested)) {
+    if (hasRange(stmt) && stmt.start <= stmt.end) {
+      entries.push({ span: stmt, partner: false });
+      return 'late';
+    }
+    return 'hoisted';
+  }
+  entries.length = beforeE;
+  if (nested) nested.length = beforeN;
+  if (!hasRange(stmt)) return false;
+  if (stmt.start <= stmt.end) entries.push({ span: stmt, partner: true });
+  return 'hoisted';
+}
+
+function buildDisjointNestedSwitches(nested, entries) {
+  if (!nested.length) return null;
+  const sorted = nested.toSorted((a, b) => a.start - b.start);
+  let prevEnd = -Infinity;
+  const disjoint = [];
+  for (const sw of sorted) {
+    if (sw.start >= prevEnd) {
+      disjoint.push(sw);
+      prevEnd = sw.end;
+      continue;
+    }
+    for (const $case of sw.cases) for (const child of $case.consequent) {
+      if (!pushSwitchLateStmt(child, entries, null)) return false;
+    }
+  }
+  return disjoint.length ? buildSpanIndex(disjoint) : null;
+}
+
+function switchLateIndex(switchNode, caseNode) {
+  const { cases } = switchNode;
+  const gen = switchGeneration(switchNode);
+  let info = spanCaches?.switchLate.get(switchNode);
+  const meta = caseNode ? info?.caseMeta.get(caseNode) : null;
+  if (!info || info.gen !== gen || info.cases !== cases || info.length !== cases.length
+    || (caseNode && (!meta || cases[meta.index] !== caseNode || meta.test !== caseNode.test
+      || meta.consequent !== caseNode.consequent
+      || meta.length !== caseNode.consequent.length || meta.first !== caseNode.consequent[0]))) {
+    const entries = [];
+    const nested = [];
+    const caseMeta = new Map();
+    let hasLate = false;
+    let unrangedHoisted = false;
+    for (const [i, $case] of cases.entries()) {
+      const { consequent } = $case;
+      caseMeta.set($case, { index: i, test: $case.test, consequent, length: consequent.length, first: consequent[0] });
+      for (const stmt of consequent) {
+        const kind = pushSwitchLateStmt(stmt, entries, nested);
+        if (!kind) unrangedHoisted = true;
+        else if (kind === 'late') hasLate = true;
+      }
+    }
+    const nestedIndex = unrangedHoisted ? null : buildDisjointNestedSwitches(nested, entries);
+    if (nestedIndex === false) unrangedHoisted = true;
+    const index = !unrangedHoisted && entries.length ? buildNestingIndex(entries) : null;
+    if (index?.crossingHoisted) unrangedHoisted = true;
+    info = {
+      gen,
+      cases,
+      length: cases.length,
+      caseMeta,
+      hasLate: !unrangedHoisted && hasLate,
+      unrangedHoisted,
+      index: unrangedHoisted ? null : index,
+      nested: !unrangedHoisted && nestedIndex ? nestedIndex : null,
+    };
+    spanCaches?.switchLate.set(switchNode, info);
+  }
+  return info;
+}
+
+function switchLateContains(item, write) {
+  let matched = false;
+  for (let cur = item; cur;) {
+    if (cur.unrangedHoisted) return false;
+    let hit = null;
+    if (cur.index) {
+      let at = spanIndexFloor(cur.index, write);
+      while (at >= 0 && cur.index.entries[at].span.end < write.end) at = cur.index.holders[at];
+      if (at >= 0) hit = cur.index.entries[at];
+    }
+    if (hit) {
+      if (hit.partner) return false;
+      matched = true;
+    } else if (!matched) return false;
+    const child = cur.nested && spanIndexOwner(cur.nested, write);
+    if (!child || (hit && (child.start < hit.span.start || child.end > hit.span.end))) break;
+    cur = switchLateIndex(child, null);
+  }
+  return matched;
+}
+
 function lateSlotsOf(node) {
   if (CLASS_NODE_TYPES.has(node.type)) {
     const slots = [];
@@ -1868,7 +2147,6 @@ function lateSlotsOf(node) {
     }
     return slots;
   }
-  if (node.type === 'SwitchStatement') return node.cases.flatMap($case => $case.consequent);
   return [];
 }
 
@@ -1877,14 +2155,17 @@ function lateSlotsOf(node) {
 // keyed on the node and VALIDATED against the parent it was built under, for the reason the twin
 // above states: the answer reads the chain ABOVE the node, so a bare node key would serve a second
 // query from a stale first one the moment a rewrite has re-parented it
-const lateSpans = new WeakMap();
 function lateSpansFor(usagePath) {
   if (!usagePath?.node) return null;
   const parentNode = usagePath.parentPath?.node ?? null;
-  const memo = lateSpans.get(usagePath.node);
-  if (memo && memo.parent === parentNode) return memo.index;
+  const memo = spanCaches?.late.get(usagePath.node);
+  if (memo && memo.parent === parentNode && memo.gen === bindingLookupGeneration
+    && (!memo.check || caseCheckValid(memo.check, true))) return memo.index;
   const spans = [];
+  let switchIndexes = null;
+  let seen = null;
   let root = usagePath.node;
+  const checkTable = spanCaches?.lateChecks ?? null;
   for (let cur = usagePath, parent; parent = cur.parentPath; cur = parent) {
     const pnode = parent.node;
     if (!pnode) break;
@@ -1896,16 +2177,26 @@ function lateSpansFor(usagePath) {
     }
     // the heritage runs before the member slots as well as before the bodies
     if (isClassHeritageChild(pnode, cur.node)) spans.push(...classEvalSlotsOf(pnode), ...lateSlotsOf(pnode));
-    if (pnode.type === 'SwitchCase' && cur.key === 'test' && parent.parentPath.node) {
-      spans.push(...lateSlotsOf(parent.parentPath.node));
+    if (pnode.type === 'SwitchCase' && cur.key === 'test' && parent.parentPath?.node?.type === 'SwitchStatement') {
+      const sw = parent.parentPath.node;
+      const entry = switchLateIndex(sw, pnode);
+      if (entry.hasLate) (switchIndexes ??= []).push(entry);
+      if (checkTable) {
+        const caseIndex = entry.caseMeta.get(pnode)?.index ?? -1;
+        (seen ??= []).push({ sw, $case: pnode, index: caseIndex });
+      }
     }
     if (pnode.type === 'ForStatement' && cur.key === 'body' && pnode.update) spans.push(pnode.update);
     const pattern = patternHostRhs(pnode, pnode.type === 'VariableDeclarator' ? 'id' : 'left');
     if (pattern === cur.node) spans.push(pnode.type === 'VariableDeclarator' ? pnode.id : pnode.left);
   }
   spans.push(...nestingPartnersHolding(sourcePatternHosts.get(root)?.values, usagePath.node));
-  const index = buildSpanIndex(spans);
-  lateSpans.set(usagePath.node, { parent: parentNode, index });
+  const index = spans.length || switchIndexes ? buildSpanIndex(spans) : EMPTY_SPAN_INDEX;
+  if (switchIndexes) index.switchIndexes = switchIndexes;
+  if (spanCaches) {
+    const check = seen ? shareCaseCheck(checkTable, seen, true) : null;
+    spanCaches.late.set(usagePath.node, { parent: parentNode, gen: bindingLookupGeneration, check, index });
+  }
   return index;
 }
 
@@ -1917,7 +2208,9 @@ function lateSpansFor(usagePath) {
 // that declined on the use alone refused every parameter default in the corpus
 export function useOutrunsWrite(write, usagePath) {
   if (!hasRange(write)) return false;
-  return spanIndexContains(lateSpansFor(usagePath), write);
+  const index = lateSpansFor(usagePath);
+  if (spanIndexContains(index, write)) return true;
+  return !!index?.switchIndexes?.some(item => switchLateContains(item, write));
 }
 
 // the same question `writeOutrunsUse` answers, asked of a whole violation list. the index is a fact
@@ -1926,8 +2219,8 @@ export function useOutrunsWrite(write, usagePath) {
 // write instead made the call count the product of writes and reads
 export function anyWriteOutrunsUse(violationNodes, usagePath) {
   const index = outrunningSpansFor(usagePath);
-  if (!index?.starts.length) return false;
-  return violationNodes.some(node => writeOutrunsUse(node, usagePath));
+  if (!index?.starts.length && !index?.switchTails?.length) return false;
+  return violationNodes.some(node => hasRange(node) && spanIndexContains(index, node));
 }
 
 // how many entries of a sorted `list`, from `from` up to `to`, come before a bound: `before` holds for a prefix of
@@ -1944,20 +2237,32 @@ export function sortedPrefixLength(list, before, from = 0, to = list.length) {
   return lo;
 }
 
-// position of the last span starting at or before the node, -1 when every span starts after it. the
+// position of the last span starting at or before the node, `from - 1` when every span starts after it. the
 // ONE search over a span index - both questions asked of one below read it
-function spanIndexFloor(index, node) {
+function spanIndexFloor(index, node, from = 0) {
   // read once: inside the predicate the node is read again at every probe of the search
   const { start } = node;
-  return sortedPrefixLength(index.starts, entry => entry <= start) - 1;
+  return sortedPrefixLength(index.starts, entry => entry <= start, from) - 1;
 }
 
 // containment against a span index: the floor span, then the running maximum of `end` over that
 // prefix. ONE routine for both directions of the clock
-function spanIndexContains(index, node) {
-  if (!index?.starts.length) return false;
-  const at = spanIndexFloor(index, node);
-  return at >= 0 && index.maxEnd[at] >= node.end;
+function spanIndexContains(index, node, from = 0) {
+  if (!index) return false;
+  if (index.starts.length) {
+    const at = spanIndexFloor(index, node, from);
+    if (at >= from && index.maxEnd[at] >= node.end) return true;
+  }
+  return !!index.switchTails?.some(tail => spanIndexContains(tail.index, node, tail.from));
+}
+
+function spanIndexOverlaps(index, start, end, from = 0) {
+  if (!index) return false;
+  if (index.starts.length) {
+    const at = sortedPrefixLength(index.starts, entry => entry <= end, from) - 1;
+    if (at >= from && index.maxEnd[at] >= start) return true;
+  }
+  return !!index.switchTails?.some(tail => spanIndexOverlaps(tail.index, start, end, tail.from));
 }
 
 // the index's other question: WHICH span holds the node, not merely whether one does. answerable
@@ -2039,8 +2344,10 @@ export function writeOutrunsUse(write, usagePath) {
 // lifts an early write out of its host: planted ahead of the host, it still precedes that end
 function evaluationPosition(path) {
   const index = outrunningSpansFor(path);
-  const { start } = path.node;
-  return index?.maxEnd.length ? Math.max(start, index.maxEnd.at(-1)) : start;
+  let at = path.node.start;
+  if (index?.maxEnd.length) at = Math.max(at, index.maxEnd.at(-1));
+  if (index?.switchTails) for (const tail of index.switchTails) at = Math.max(at, tail.index.maxEnd.at(-1));
+  return at;
 }
 
 // does a write the source places ABOVE `ranked` - a write a positional lane ranked as the last one
@@ -2312,11 +2619,13 @@ export function withTraversalCaches(readOnly, visit, { pathsKeepParent = false, 
   const previousSlots = parameterPropertySlots;
   const previousCalls = renderedMethodCallReceivers;
   const previousDirectFunctions = scopeDirectFunctions;
+  const previousSpanCaches = spanCaches;
   memberContextPaths = readOnly ? new WeakMap() : null;
   varScopeOwners = readOnly ? new WeakMap() : null;
   parameterPropertySlots = stableParameterProperties ? new WeakMap() : null;
   renderedMethodCallReceivers = readOnly ? null : new WeakMap();
   scopeDirectFunctions = new WeakMap();
+  spanCaches = createSpanCaches(readOnly);
   canonAnswers = readOnly ? { tables: new Map(), spineRoots: new WeakMap(), cuts: 0 } : null;
   objectPropertyKeys = readOnly ? new WeakMap() : null;
   try {
@@ -2329,6 +2638,7 @@ export function withTraversalCaches(readOnly, visit, { pathsKeepParent = false, 
     parameterPropertySlots = previousSlots;
     renderedMethodCallReceivers = previousCalls;
     scopeDirectFunctions = previousDirectFunctions;
+    spanCaches = previousSpanCaches;
   }
 }
 
@@ -3001,12 +3311,20 @@ export function invalidateScopeVarIndex(path, rewrittenAncestors = null) {
     tsRuntimeBindingsCache.delete(p.node);
     scopeBlockFunctionsCache.delete(p.node);
     scopeDirectFunctions?.delete(p.node);
+    if (p.node.type === 'SwitchStatement') invalidateSwitchNode(p.node);
     scopeReassignCache.delete(p.node);
     ownerParentIndexCache.delete(p.node);
     ownerWritePathIndexCache.delete(p);
     valueFlowOwnerIndexCache.delete(p.node);
     useRegionFramesCache.delete(p.node);
-  } else if (owner?.node) scopeVarsCache.delete(owner.node);
+  } else {
+    if (owner?.node) scopeVarsCache.delete(owner.node);
+    if (spanCaches) {
+      for (let p = path; p?.node; p = p.parentPath) {
+        if (p.node.type === 'SwitchStatement') invalidateSwitchNode(p.node);
+      }
+    }
+  }
   bindingLookupGeneration += 1;
 }
 
@@ -3604,11 +3922,14 @@ const EMPTY_REASSIGNMENTS = [];
 let writeScanWindow;
 export function withOverlappingWriteScans(visit) {
   const previous = writeScanWindow;
+  const previousSpanCaches = spanCaches;
   writeScanWindow = {};
+  spanCaches ??= createSpanCaches(false);
   try {
     return visit();
   } finally {
     writeScanWindow = previous;
+    spanCaches = previousSpanCaches;
   }
 }
 
@@ -5826,6 +6147,7 @@ export function noReassignmentReachesUsage({
   bindingScopeNode = null,
   bindingAnchor = null,
   deferredWriteFollows = null,
+  sameOwnerSpan = null,
 }) {
   if (!usagePath) return false;
   if (!reassignmentNodes?.length) return true;
@@ -5852,6 +6174,13 @@ export function noReassignmentReachesUsage({
   const bindingOwner = bindingAnchor?.kind === 'var' && nodeRangeContains(owner.node, bindingAnchor.decl)
     ? owner.node : bindingScopeNode;
   if (bindingOwner && readRunsDeferredWithin(usagePath, bindingOwner)) return false;
+  if (sameOwnerSpan) {
+    const { owner: spanOwner, earliest, maxEnd } = sameOwnerSpan;
+    if (owner.node !== spanOwner || !provablyPrecedes(readNode, earliest)) return false;
+    if (spanIndexOverlaps(outrunningSpansFor(usagePath), earliest.start, maxEnd)) return false;
+    return !usageCrossesLoopBackEdgeReassign(usagePath, [earliest], bindingAnchor, readNode)
+      && collectVarGuardsToDeclarator(owner.node, earliest) !== null;
+  }
   // the same rule from the SOUND side: a write in a slot that runs ahead of the use's own reaches it,
   // however far past the read its span sits, so this gate must decline rather than call it "after"
   if (anyWriteOutrunsUse(reassignmentNodes, usagePath)) return false;
@@ -5862,12 +6191,22 @@ export function noReassignmentReachesUsage({
   // source places them above it. the relation excludes writes outside the container. a write holding
   // the read in the value it stores runs after it (`writeHoldsRead`), in the read's own frame alone.
   // A host path emptied since the binding lookup supplies no proof about the write's order.
-  return reassignmentNodes.every(node => node && (useOutrunsWrite(node, usagePath)
+  let deferredRegion;
+  return reassignmentNodes.every(node => node && (
+    (useOutrunsWrite(node, usagePath)
+      && !((deferredRegion ??= firstDeferredRegion(usagePath)) && !nodeRangeContains(deferredRegion, node)))
     || nodeFollowsUsageInScope({ node, readNode, owner })
     || (writeHoldsRead(node, readNode, owner.node) && collectVarGuardsToDeclarator(owner.node, node) !== null)
     || (writeIsInOppositeBranch(node, usagePath, readNode)
       && collectVarGuardsToDeclarator(owner.node, node) !== null)
     || deferredWriteFollows?.(node)));
+}
+
+function firstDeferredRegion(usagePath) {
+  for (let cur = usagePath, parent; parent = cur.parentPath; cur = parent) {
+    if (readStepIsDeferred(parent, cur)) return cur.node;
+  }
+  return false;
 }
 
 // the value a reassignment site INSTALLS (`installedWriteValue` of its `=` RHS), normalized across
@@ -11212,10 +11551,15 @@ export function valueMayBeNullish(node) {
 // crash-causing, separate from the mutation-bypass divergence this predicate guards)
 export function isMemberMutationContext(node, parent, grandparent) {
   if (isMemberWriteOnlyContext(node, parent, grandparent)) return true;
+  if (node && parent && SKIPPABLE_WRAPPER_TYPES.has(parent.type) && parent.expression === node && grandparent) {
+    node = parent;
+    parent = grandparent;
+  }
   if (!parent) return false;
-  if (parent.type === 'AssignmentExpression' && parent.left === node && parent.operator !== '=') return true;
-  if (isUpdateTarget(parent) && parent.argument === node) return true;
-  if (isDeleteTarget(parent) && parent.argument === node) return true;
+  const target = unwrapRuntimeExpr(node);
+  if (parent.type === 'AssignmentExpression' && unwrapRuntimeExpr(parent.left) === target && parent.operator !== '=') return true;
+  if (isUpdateTarget(parent) && unwrapRuntimeExpr(parent.argument) === target) return true;
+  if (isDeleteTarget(parent) && unwrapRuntimeExpr(parent.argument) === target) return true;
   return false;
 }
 
@@ -11395,6 +11739,7 @@ export function isNullLiteralNode(node) {
 // string; an ESTree regex literal is an OBJECT and stays in. anything not statically decidable (an
 // identifier, a call, a member) may be an object, so it does dispatch
 export function prototypeValueMayDispatch(node, undefinedShadowed = false) {
+  node = unwrapRuntimeExpr(node);
   if (!node || isNullLiteralNode(node)) return false;
   const { type } = node;
   if (type === 'TemplateLiteral' || type === 'NumericLiteral' || type === 'StringLiteral'
@@ -11964,8 +12309,10 @@ export function collectFileCensus(programNode, reducers, { entry = false, isolat
   }
   programMethodReads.delete(programNode);
   const previousKeys = objectPropertyKeys;
+  const previousSpanCaches = spanCaches;
   // Reducers build their facts in stages, but the source property lists stay unchanged throughout.
   objectPropertyKeys = new WeakMap();
+  spanCaches = createSpanCaches(true);
   try {
     // The file's constructor-key answer rides the raw walk, then publishes before finalization.
     const asksConstructorKey = !entry && !CONSTRUCTOR_KEY_READS.has(programNode);
@@ -11978,6 +12325,7 @@ export function collectFileCensus(programNode, reducers, { entry = false, isolat
     return census;
   } finally {
     objectPropertyKeys = previousKeys;
+    spanCaches = previousSpanCaches;
   }
 }
 
@@ -13692,19 +14040,86 @@ function blockShadowsName(body, name, except) {
 // the emitter's own full-subtree walker with parents (babel `traverseFast` has no parent argument,
 // so the babel side passes a path traversal) - the same injection the subsumption and class-walk
 // canons take
-export function catchPropRewriteObservable({ propNode, patternNode, bodyNode, localName, walkNode, relocatedDeclaration = null }) {
+export function catchPropRewriteObservable({
+  propNode,
+  patternNode,
+  bodyNode,
+  localName,
+  walkNode,
+  relocatedDeclaration = null,
+  relocatedDeclarator = null,
+}) {
   if (objectPatternPropNeedsReceiverRewrite(propNode)) return true;
   if (patternNode?.properties?.some(isRestProperty)) return true;
   if (!localName || !bodyNode) return false;
   if (paramPatternReadsValue(patternNode, localName)) return true;
   if (blockShadowsName(bodyNode, localName, relocatedDeclaration)) return false;
-  let referenced = false;
+  const candidates = new Set();
   walkNode(bodyNode, (node, parent) => {
-    if (referenced || node?.type !== 'Identifier' || node.name !== localName) return;
+    if (node?.type !== 'Identifier' || node.name !== localName) return;
     if (isNonReferencePosition(parent, node) || isBindingPosition(parent, node)) return;
-    referenced = true;
+    candidates.add(node);
   });
-  return referenced;
+  if (!candidates.size) return false;
+  const declared = createDeclaredNameIndex(new Set([localName]));
+  const refs = [];
+  const stack = [{
+    node: bodyNode,
+    parentNode: null,
+    underTypeAnnotation: false,
+    declScopes: [],
+    refScopes: [],
+    paramOuterRefScopes: null,
+  }];
+  while (stack.length) {
+    const { node, parentNode, underTypeAnnotation, declScopes, refScopes, paramOuterRefScopes } = stack.pop();
+    if (Array.isArray(node)) {
+      for (let i = node.length - 1; i >= 0; i--) {
+        if (isASTNode(node[i])) {
+          stack.push({ node: node[i], parentNode, underTypeAnnotation, declScopes, refScopes, paramOuterRefScopes });
+        }
+      }
+      continue;
+    }
+    if (!isASTNode(node)) continue;
+    if (node !== relocatedDeclarator) declared.record(node, { parentNode, scopes: declScopes });
+    if (candidates.has(node) && !underTypeAnnotation) refs.push(refScopes);
+    const { type } = node;
+    const opensScope = isScopeRebinding(node) || isLexicalScopeOpener(node);
+    const childDeclScopes = opensScope ? [...declScopes, node] : declScopes;
+    const childRefScopes = opensScope ? [...refScopes, node] : refScopes;
+    const childUnderType = underTypeAnnotation || isTypeAnnotationWrapper(node);
+    const isFunctionLike = opensScope && FUNCTION_LIKE_NODE_TYPES.has(type);
+    const paramShadows = isFunctionLike && (
+      type === 'FunctionExpression' && node.id?.name === localName
+      || (node.params ?? []).some(param => patternBindsName(param, localName))
+    );
+    // eslint-disable-next-line no-restricted-syntax -- perf: AST hot path, plain objects
+    for (const key in node) {
+      const value = node[key];
+      if (!value || typeof value !== 'object') continue;
+      if (!(Array.isArray(value) ? value.length > 0 : isASTNode(value))) continue;
+      const outsideSwitch = opensScope && type === 'SwitchStatement' && key === 'discriminant';
+      const paramDecorator = key === 'decorators' && paramOuterRefScopes !== null;
+      const excludeSelf = outsideSwitch || opensScope && (
+        key === 'decorators'
+        || node.computed === true && key === 'key'
+        || isFunctionLike && key === 'params' && !paramShadows
+      );
+      const nextParamOuter = isFunctionLike && key === 'params' ? refScopes
+        : opensScope || key === 'decorators' || type === 'AssignmentPattern' && key === 'right' ? null
+        : paramOuterRefScopes;
+      stack.push({
+        node: value,
+        parentNode: node,
+        underTypeAnnotation: childUnderType,
+        declScopes: outsideSwitch ? declScopes : childDeclScopes,
+        refScopes: paramDecorator ? paramOuterRefScopes : excludeSelf ? refScopes : childRefScopes,
+        paramOuterRefScopes: nextParamOuter,
+      });
+    }
+  }
+  return refs.some(scopes => !declared.declares(localName, scopes));
 }
 
 // the per-prop liveness gate for a RELOCATED catch pattern: it dispatches as an ordinary
@@ -13721,6 +14136,7 @@ export function relocatedCatchPropUnobservable({ declaratorPath, propNode, patte
     bodyNode: relocated.body,
     localName,
     relocatedDeclaration: relocated.skip,
+    relocatedDeclarator: declaratorPath.node,
     walkNode: (root, visit) => {
       for (const stmt of root.body ?? []) {
         if (stmt === relocated.skip) {
@@ -14601,7 +15017,8 @@ export function paramReboundInBody(node, paramNames) {
   // (`({ x = (arg = P) } = {})`) and computed member keys (`o[arg = P] = 1`, `o[arg = P]++`),
   // which the binding-leaf walk deliberately skips - an unconditional return would drop them
   if (node.type === 'UpdateExpression') {
-    return (node.argument?.type === 'Identifier' && paramNames.has(node.argument.name))
+    const target = unwrapRuntimeExpr(node.argument);
+    return (target?.type === 'Identifier' && paramNames.has(target.name))
       || paramReboundInBody(node.argument, paramNames);
   }
   if (node.type === 'AssignmentExpression') {
@@ -17375,24 +17792,24 @@ export function liveSourceIdentifierPaths(ref) {
 }
 
 // the LIVE ancestry of `targetNode` under `rootNode`, as a minimal path-shaped chain
-// (`{ node, parentPath }` links, root outward-null): the re-anchor for a placement judgment whose
-// cached path went stale. node-identity DFS - a carried node has exactly one live position. the
-// chain carries no scope and no traversal, so it serves ONLY the walks that read `.node` and
-// `.parentPath` (the placement climb); a consumer needing a real path keeps its own re-anchor
+// (`{ node, parentPath, key, listKey }` links, root outward-null): the re-anchor for a placement
+// judgment whose cached path went stale. node-identity DFS - a carried node has exactly one live
+// position. the chain carries no scope and no traversal, so it serves ONLY the walks that read
+// `.node`, `.parentPath`, `.key` and `.listKey`; a consumer needing a real path keeps its own re-anchor
 export function syntheticNodeAncestry(rootNode, targetNode, paths = null) {
-  function descend(node, parentPath) {
+  function descend(node, parentPath, key = null, listKey = null) {
     if (!isASTNode(node)) return null;
-    const self = { node, parentPath };
+    const self = { node, parentPath, key, listKey };
     if (paths) paths.set(node, self);
     else if (node === targetNode) return self;
-    for (const value of Object.values(node)) {
+    for (const [prop, value] of Object.entries(node)) {
       if (Array.isArray(value)) {
-        for (const el of value) {
-          const found = descend(el, self);
+        for (let i = 0; i < value.length; i++) {
+          const found = descend(value[i], self, i, prop);
           if (found) return found;
         }
       } else {
-        const found = descend(value, self);
+        const found = descend(value, self, prop, null);
         if (found) return found;
       }
     }
@@ -17404,8 +17821,12 @@ export function syntheticNodeAncestry(rootNode, targetNode, paths = null) {
   // on demand. Moved or positionless nodes fall back to their actual position in the tree.
   if (!paths.has(targetNode) && !paths.has(rootNode)) {
     const body = statementListOf(rootNode);
-    const statement = body?.[childSpanOwnerIndex(body, targetNode)];
-    if (statement && !paths.has(statement)) descend(statement, { node: rootNode, parentPath: null });
+    const index = body ? childSpanOwnerIndex(body, targetNode) : -1;
+    const statement = index === -1 ? null : body[index];
+    if (statement && !paths.has(statement)) {
+      const listKey = rootNode.type === 'SwitchCase' ? 'consequent' : 'body';
+      descend(statement, { node: rootNode, parentPath: null, key: null, listKey: null }, index, listKey);
+    }
     if (!paths.has(targetNode)) descend(rootNode, null);
   }
   return paths.get(targetNode) ?? null;
