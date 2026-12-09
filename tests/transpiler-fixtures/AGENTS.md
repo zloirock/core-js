@@ -8,7 +8,7 @@ Fixture inputs are modern JS and TS source. The fixture runners parse and transf
 
 ## Anatomy
 
-Each fixture directory holds `input.mjs`, the source under test, and its options - `options.json`, with the plugin's own options always fully expanded, or `options.mjs` when an option has to be a function. The expected result is `output.mjs` or, for a fixture that must fail, `error.txt`; the two are mutually exclusive, and the runner fails a fixture that has both. `debug.txt` and `warnings.txt` are additional slots for fixtures that produce them.
+Each fixture directory holds `input.mjs`, the source under test, and its options - `options.json`, with the plugin's own options always fully expanded, or `options.mjs` when an option cannot be expressed as static JSON (such as functions, `RegExp` values, `undefined`, non-finite numbers, getters, null-prototype objects or dynamic paths). The expected result is `output.mjs` or, for a fixture that must fail, `error.txt`; the two are mutually exclusive, and the runner fails a fixture that has both. `debug.txt` and `warnings.txt` are additional slots for fixtures that produce them.
 
 Those files are the baseline of the default leg, babel-plugin on `@babel/core` 8. The v7 leg records divergences in `output.babel-v7.mjs` and matching `.babel-v7` siblings for `error`, `debug` and `warnings`; the unplugin leg uses `output-unplugin.mjs`, `debug-unplugin.txt` and `warnings-unplugin.txt`, sharing `error.txt` (or writing `output-unplugin.mjs` when unplugin succeeds on an input babel rejects). Each runner prefers its own sidecar over the baseline and drops it once the leg agrees again. Neither leg ever writes the baseline.
 

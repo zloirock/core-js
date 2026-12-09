@@ -41,7 +41,7 @@ The full development gate follows the engine requirements of the [root composite
 
 `bundles/` directories are generated and gitignored. The suites build the bundles they need; the inner scripts they delegate to - `test-unit-node-run`, `test-e2e-usage-pure-node` and the like - reuse prebuilt ones. Two silent gaps:
 
-- The karma unit legs also load `packages/core-js-bundle/index.js` and `minified.js`, which come from `npm run bundle-package`, so run `npm run bundle` after changing runtime code
+- `bundle-tests-unit` copies `packages/core-js-bundle/index.js` for every `test-unit-*` runner (Node, Bun, Deno and Karma also load it directly, and Karma loads `minified.js` too). Both files come from `npm run bundle-package`, so run `npm run bundle-package` (or `npm run bundle`) after changing runtime code
 - Nothing here regenerates the pipeline's output, which `entries/`, the transpiler suites and the type tests all read - so `npm run prepare`, plus `npm run build-types` for the types the type tests and that `tsc` gate read, comes first
 
 `npm run test-transpiling` is the composite that runs every plugin and provider suite - the fixture and unit runners, e2e, the differential and integration. Before choosing the final run of transpiler work - what the composite covers and leaves out, when its members are enough, where the perf gates go - read `agents/transpiler-gates.md`. The edit loop takes the suite nearest the change instead; the differential is run bare there as well, as its row above says.

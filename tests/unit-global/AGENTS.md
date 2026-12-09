@@ -6,7 +6,7 @@ QUnit unit tests for the global flavor: one file per polyfill module, named afte
 
 Modern syntax, transpiled to ES5 by Babel before running - the same file is executed in Node, in browsers through Karma and Playwright, and in Bun, so nothing here may depend on one of them. `tests/helpers/` is shared with the pure tests and is therefore held to their restrictions, which is why a helper cannot reach for a modern built-in.
 
-Run with `npm run test-unit-node`, `npm run test-unit-karma` or `npm run test-unit-bun`; each builds the bundles it needs. The karma legs additionally load the pre-built `core-js-bundle`, so after changing runtime code run `npm run bundle` rather than the suite alone.
+Run with `npm run test-unit-node`, `npm run test-unit-karma`, `npm run test-unit-bun` or `npm run test-unit-deno`; each runs `bundle-tests-unit`, which requires the pre-built `packages/core-js-bundle/index.js` from `npm run bundle-package` (Karma also loads `minified.js`), so after changing runtime code run `npm run bundle` rather than the suite alone.
 
 ## Conventions
 

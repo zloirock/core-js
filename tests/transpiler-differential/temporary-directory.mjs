@@ -9,8 +9,13 @@ export async function removeDeadRuns(root) {
     try {
       process.kill(Number(match.groups.pid), 0);
     } catch (error) {
-      if (error.code === 'ESRCH') await rm(join(root, entry.name), { recursive: true, force: true });
-      else if (error.code !== 'EPERM') throw error;
+      if (error.code === 'ESRCH') {
+        try {
+          await rm(join(root, entry.name), { recursive: true, force: true });
+        } catch (removeError) {
+          console.error(removeError);
+        }
+      } else if (error.code !== 'EPERM') throw error;
     }
   }
 }

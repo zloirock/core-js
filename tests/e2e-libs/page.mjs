@@ -71,7 +71,7 @@ function html(cell, checks, script) {
 function frameHtml(segments) {
   const harness = `${ '../'.repeat(segments.length + 1) }harness`;
   return `<!doctype html>
-<html><head><meta http-equiv="X-UA-Compatible" content="IE=edge"><meta charset="utf-8"></head><body>
+<html><head><meta charset="utf-8"></head><body>
   <script src="${ harness }/trap.js"></script>
   <script src="${ harness }/shared.js"></script>
   <script src="bundle.js"></script>

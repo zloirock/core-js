@@ -373,6 +373,14 @@ const idFlowDir = resolve(testDir, 'id-flow');
 // `injects` names a core-js module only THAT form's body can pull in, which is what proves the
 // admitted handler reached the author's code rather than merely being offered the id
 const idFlowForms = [
+  {
+    label: 'ordinary module',
+    match: /\/main\.js$/,
+    modes: ['build', 'serve'],
+    pre: true,
+    post: true,
+    injects: 'es.object.has-own',
+  },
   { label: 'html source file', match: /\/index\.html$/, modes: ['build'], pre: false, post: false },
   {
     label: 'html inline script',
@@ -392,7 +400,14 @@ const idFlowForms = [
     injects: 'es.string.replace-all',
   },
   { label: 'SFC style block', match: /\/App\.vue\?vue&type=style&/, modes: ['build'], pre: false, post: false },
-  { label: 'SFC template block', match: /\/tpl\.html\?vue&type=template&/, modes: ['build', 'serve'], pre: false, post: true },
+  {
+    label: 'SFC template block',
+    match: /\/tpl\.html\?vue&type=template&/,
+    modes: ['build', 'serve'],
+    pre: false,
+    post: true,
+    injects: 'es.object.from-entries',
+  },
   { label: 'worker wrapper', match: /\/worker-wrapper\.js\?worker$/, modes: ['build', 'serve'], pre: false, post: false },
   {
     label: 'worker source',
@@ -405,17 +420,40 @@ const idFlowForms = [
 ];
 
 // wrap the sub-plugins the adapter just built: `offered` is the raw stream reaching each stage,
-// `ran` the ids whose handler the include gate actually let through, `emitted` what it returned
+// `ran` the ids whose handler the include gate actually let through, `emitted` what it returned,
+// `warned` any parse/host warning emitted through `this.warn`, and `threw` any hook exception
 function watchIdFlow(plugins, seen) {
   for (const plugin of plugins) {
     const phase = plugin.enforce;
     const { transform } = plugin;
     plugin.transform = async function (code, id, ...rest) {
       seen.offered[phase].add(id);
-      const result = await transform.call(this, code, id, ...rest);
-      if (result !== undefined) seen.ran[phase].add(id);
-      if (result?.code) seen.emitted[phase].set(id, result.code);
-      return result;
+      const hasContext = Boolean(this && typeof this.warn === 'function');
+      const hadOwnWarn = hasContext && Object.hasOwn(this, 'warn');
+      const previousWarn = hasContext ? this.warn : undefined;
+      if (hasContext) {
+        // Patch `warn` in place to keep the exact `this` identity Vite dev uses to pair phases.
+        this.warn = function (warning, ...args) {
+          if (!seen.warned[phase].has(id)) {
+            seen.warned[phase].set(id, typeof warning === 'string' ? warning : warning?.message ?? String(warning));
+          }
+          return previousWarn.call(this, warning, ...args);
+        };
+      }
+      try {
+        const result = await transform.call(this, code, id, ...rest);
+        if (result !== undefined) seen.ran[phase].add(id);
+        if (result?.code) seen.emitted[phase].set(id, result.code);
+        return result;
+      } catch (error) {
+        seen.threw[phase].set(id, error?.message ?? String(error));
+        throw error;
+      } finally {
+        if (hasContext) {
+          if (hadOwnWarn) this.warn = previousWarn;
+          else delete this.warn;
+        }
+      }
     };
   }
   return plugins;
@@ -426,6 +464,9 @@ async function runIdFlow(mode) {
     offered: { pre: new Set(), post: new Set() },
     ran: { pre: new Set(), post: new Set() },
     emitted: { pre: new Map(), post: new Map() },
+    warned: { pre: new Map(), post: new Map() },
+    threw: { pre: new Map(), post: new Map() },
+    requestErrors: new Map(),
     missed: [],
   };
   const vue = (await import('@vitejs/plugin-vue')).default;
@@ -457,28 +498,53 @@ async function runIdFlow(mode) {
       plugins,
     });
     try {
-      await server.transformIndexHtml('/index.html', await readFile(entry, 'utf8'));
-      // the SFC's TEMPLATE block is reached only through the module that imports it, and nothing
-      // asks for it on its own - so read the specifier the framework plugin just minted out of
-      // the compiled SFC rather than spelling its query here, which would assert our guess of it
-      const compiled = await server.environments.client.transformRequest('/src/Tpl.vue');
-      const block = /["'](?<id>[^"']*[&?]type=template[^"']*)["']/u.exec(compiled?.code ?? '');
-      for (const url of [
-        '/src/main.js',
-        '/src/App.vue',
-        block?.groups.id ?? '/src/Tpl.vue?vue&type=template',
-        '/index.html?html-proxy&index=0.js',
-        '/src/worker-source.js?worker_file&type=module',
-        '/src/worker-wrapper.js?worker',
-      ]) {
-        // a url the pipeline no longer serves is RECORDED, not rethrown: thrown, it would red
-        // every form of this run rather than the one whose id went missing. the record rides
-        // along to whichever leg then finds its form absent, so the cause is still named
+      // a url the pipeline no longer serves is RECORDED, not rethrown: thrown, it would red
+      // every form of this run rather than the one whose id went missing. the record rides
+      // along to whichever leg then finds its form absent, so the cause is still named
+      const parentErrors = new Map();
+      async function request(label, action, formLabel = null) {
         try {
-          await server.environments.client.transformRequest(url);
+          const result = await action();
+          if (!result) {
+            const message = `${ label } (empty result)`;
+            seen.missed.push(message);
+            parentErrors.set(label, message);
+            if (formLabel) seen.requestErrors.set(formLabel, message);
+          }
+          return result;
         } catch (error) {
-          seen.missed.push(`${ url } (${ error.message.split('\n', 1)[0] })`);
+          const message = `${ label } (${ error.message.split('\n', 1)[0] })`;
+          seen.missed.push(message);
+          parentErrors.set(label, message);
+          if (formLabel) seen.requestErrors.set(formLabel, message);
+          return null;
         }
+      }
+      const entryHtml = await readFile(entry, 'utf8');
+      const html = await request('/index.html', () => server.transformIndexHtml('/index.html', entryHtml));
+      // read derived specifiers (html-proxy, external SFC template, worker source/wrapper) from
+      // the compiled parent modules instead of requesting hand-written query strings
+      const main = await request('/src/main.js', () => server.environments.client.transformRequest('/src/main.js'), 'ordinary module');
+      const tpl = await request('/src/Tpl.vue', () => server.environments.client.transformRequest('/src/Tpl.vue'));
+      const derived = [
+        ['html inline script', '/index.html', html, /src="(?<id>\/[^"]*html-proxy[^"]*)"/u.exec(html ?? '')?.groups.id.replaceAll('&amp;', '&')],
+        ['SFC template block', '/src/Tpl.vue', tpl, /["'](?<id>\/[^"']*[&?]type=template[^"']*)["']/u.exec(tpl?.code ?? '')?.groups.id],
+        ['worker source', '/src/main.js', main, /["'](?<id>\/[^"']*worker-source\.js[^"']*)["']/u.exec(main?.code ?? '')?.groups.id],
+        ['worker wrapper', '/src/main.js', main, /["'](?<id>\/[^"']*worker-wrapper\.js[^"']*)["']/u.exec(main?.code ?? '')?.groups.id],
+      ];
+      const requests = [['/src/App.vue', 'SFC source file']];
+      for (const [name, parent, compiled, id] of derived) {
+        if (id) requests.push([id, name]);
+        else {
+          const message = compiled
+            ? `${ name } (not emitted by ${ parent })`
+            : parentErrors.get(parent) ?? `${ name } (parent ${ parent } failed)`;
+          if (compiled) seen.missed.push(message);
+          seen.requestErrors.set(name, message);
+        }
+      }
+      for (const [url, formLabel] of requests) {
+        await request(url, () => server.environments.client.transformRequest(url), formLabel);
       }
     } finally {
       await server.close();
@@ -495,11 +561,20 @@ function assertIdFlowForm(seen, form, label) {
       throw new Error(`${ label }: no id of this form reached the ${ phase } stage${ cause }`);
     }
     for (const id of ids) {
+      if (seen.threw[phase].has(id)) {
+        throw new Error(`${ label }: ${ phase } threw on ${ id }: ${ seen.threw[phase].get(id) }`);
+      }
+      if (seen.warned[phase].has(id)) {
+        throw new Error(`${ label }: ${ phase } warned on ${ id }: ${ seen.warned[phase].get(id) }`);
+      }
       const ran = seen.ran[phase].has(id);
       if (ran !== form[phase]) {
         throw new Error(`${ label }: ${ phase } ${ ran ? 'transformed' : 'refused' } ${ id }, table says ${ form[phase] ? 'admit' : 'refuse' }`);
       }
     }
+  }
+  if (seen.requestErrors.has(form.label)) {
+    throw new Error(`${ label }: serve request failed: ${ seen.requestErrors.get(form.label) }`);
   }
   if (!form.injects) return;
   // an admitted id proves the gate; only the injection proves the handler reached the body behind

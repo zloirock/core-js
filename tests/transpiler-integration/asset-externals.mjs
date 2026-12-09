@@ -2,7 +2,7 @@
 import { strict as assert } from 'node:assert';
 import { createRequire } from 'node:module';
 import { mkdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
-import { join, resolve as resolvePath } from 'node:path';
+import { basename, join, resolve as resolvePath } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import unplugin from '../../packages/core-js-unplugin/index.js';
@@ -21,6 +21,41 @@ function onlyEsbuildRequireErrors(error) {
   const errors = error?.errors;
   return Array.isArray(errors) && errors.length > 0
     && errors.every(entry => entry?.pluginName === 'core-js-unplugin:pre' && externalRequireMessage.test(entry.text));
+}
+
+function onlyRequireErrors(error) {
+  const errors = error?.errors;
+  return Array.isArray(errors) && errors.length > 0
+    && errors.every(entry => externalRequireMessage.test(entry?.message ?? String(entry)));
+}
+
+assert.equal(
+  onlyRequireErrors({ errors: [{ message: '[core-js] injected require("x"). Bundle the core-js dependency' }, { message: 'unrelated failure' }] }),
+  false,
+);
+
+// Prove both that the polyfill runs without native Array#at and that it stayed external
+// rather than getting bundled into the output file.
+async function assertExternalAt(file, method) {
+  assert.equal(await runInWorker(file, { strip: true, stripGlobals: [] }), 'OK|2|[]');
+  const contents = await readFile(file, 'utf8');
+  const specifier = method === 'usage-pure' ? /@core-js\/pure\/[^\s"'`]+/u : /core-js\/modules\/[^\s"'`]+/u;
+  assert.match(contents, specifier, `${ file }: must keep an external core-js specifier`);
+  await withTmpDir(async isolated => {
+    // Shadow the target package via self-resolution so an ancestor node_modules (e.g. TMPDIR=$PWD)
+    // cannot satisfy the external import or require.
+    await writeFile(join(isolated, 'package.json'), JSON.stringify({
+      name: method === 'usage-pure' ? '@core-js/pure' : 'core-js',
+      exports: {},
+    }));
+    const copy = join(isolated, 'out.mjs');
+    await writeFile(copy, contents);
+    assert.equal(
+      await runInWorker(copy, { strip: true, stripGlobals: [] }),
+      'ERR|Error',
+      `${ file }: must fail to resolve its external core-js dependency without node_modules`,
+    );
+  }, 'core-js-external-check-');
 }
 
 export async function assetExternals(run) {
@@ -219,7 +254,7 @@ export async function assetExternals(run) {
         });
         else {
           await compile();
-          assert.equal(await runInWorker(file, { strip: true, stripGlobals: [] }), 'OK|2|[]');
+          await assertExternalAt(file, 'usage-pure');
         }
       });
     }
@@ -279,37 +314,41 @@ export async function assetExternals(run) {
                 plugins: [unplugin[host](options(method))],
               }));
             }
-            if (!compatible) await assert.rejects(build, host === 'esbuild' ? onlyEsbuildRequireErrors : externalRequireMessage);
-            else {
+            if (!compatible) {
+              await assert.rejects(build, host === 'esbuild' ? onlyEsbuildRequireErrors : onlyRequireErrors);
+            } else {
               await build();
-              assert.equal(await runInWorker(file), 'OK|2|[]');
+              await assertExternalAt(file, method);
             }
           });
         }
       }
     }
     for (const host of ['webpack', 'rspack']) for (const method of ['usage-global', 'usage-pure']) {
-      for (const member of [false, true]) await run(`${ host }/${ method }/external namespace/${ member ? 'default' : 'whole' }`, async () => {
-        const out = join(dir, `${ host }-${ method }-namespace-${ member }`);
-        const compiler = compilers[host]({
-          mode: 'development',
-          devtool: false,
-          entry: join(dir, 'entry.mjs'),
-          target: 'node',
-          experiments: { outputModule: true },
-          externalsType: 'module',
-          // eslint-disable-next-line promise/prefer-await-to-callbacks -- webpack and rspack external resolver protocol
-          externals: [({ request }, callback) => callback(null, external.test(request)
-            ? member && method === 'usage-pure' ? [request, 'default'] : request : undefined)],
-          output: { path: out, filename: 'out.mjs', module: true, library: { type: 'module' } },
-          plugins: [unplugin[host]({ ...options(method), phase: 'pre+post' })],
+      // Side-effect `usage-global` imports have no default member; only `usage-pure` distinguishes `default` from `whole`.
+      for (const member of method === 'usage-pure' ? [false, true] : [false]) {
+        await run(`${ host }/${ method }/external namespace/${ member ? 'default' : 'whole' }`, async () => {
+          const out = join(dir, `${ host }-${ method }-namespace-${ member }`);
+          const compiler = compilers[host]({
+            mode: 'development',
+            devtool: false,
+            entry: join(dir, 'entry.mjs'),
+            target: 'node',
+            experiments: { outputModule: true },
+            externalsType: 'module',
+            // eslint-disable-next-line promise/prefer-await-to-callbacks -- webpack and rspack external resolver protocol
+            externals: [({ request }, callback) => callback(null, external.test(request)
+              ? member ? [request, 'default'] : request : undefined)],
+            output: { path: out, filename: 'out.mjs', module: true, library: { type: 'module' } },
+            plugins: [unplugin[host]({ ...options(method), phase: 'pre+post' })],
+          });
+          if (method === 'usage-pure' && !member) await assert.rejects(() => compileWebpack(compiler), onlyRequireErrors);
+          else {
+            await compileWebpack(compiler);
+            await assertExternalAt(join(out, 'out.mjs'), method);
+          }
         });
-        if (method === 'usage-pure' && !member) await assert.rejects(() => compileWebpack(compiler), /\[core-js\].*injected require/s);
-        else {
-          await compileWebpack(compiler);
-          assert.equal(await runInWorker(join(out, 'out.mjs')), 'OK|2|[]');
-        }
-      });
+      }
     }
     for (const host of ['webpack', 'vite']) for (const leg of ['babel', 'unplugin']) {
       await run(`${ host }/${ leg }/asset and worker URL discovery`, async () => {
@@ -317,7 +356,10 @@ export async function assetExternals(run) {
         const out = join(input, 'dist');
         await mkdir(input);
         await writeFile(join(input, 'logo.svg'), '<svg xmlns="http://www.w3.org/2000/svg"><text>asset-marker</text></svg>');
-        await writeFile(join(input, 'worker.js'), 'postMessage("worker-marker");');
+        // Importing a sibling module proves the bundler compiled `worker.js` as a Worker entry
+        // rather than emitting a raw file copy through plain `new URL(...)`.
+        await writeFile(join(input, 'worker-dep.js'), 'export const marker = "worker-marker";');
+        await writeFile(join(input, 'worker.js'), 'import { marker } from "./worker-dep.js";\npostMessage(marker);');
         let code = 'export const asset = new URL(`./logo.svg`, import.meta.url);\n'
           + 'export const worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });';
         const opts = { method: 'usage-pure', version: '4.0', targets: { ie: 11 } };
@@ -352,15 +394,27 @@ export async function assetExternals(run) {
             plugins: leg === 'unplugin' ? [unplugin.webpack(opts)] : [],
           });
           compiler.hooks.done.tap('asset-result', stats => {
-            files = stats.compilation.getAssets().map(asset => ({ fileName: asset.name }));
+            files = stats.compilation.getAssets().map(asset => ({ fileName: asset.name, isEntry: asset.name === 'out.mjs' }));
           });
           await compileWebpack(compiler);
         }
-        assert.ok(files.some(file => file.fileName.endsWith('.svg')), 'the asset is emitted');
-        const text = await Promise.all(files.map(file => readFile(join(out, file.fileName), 'utf8')));
-        assert.ok(text.some(contents => contents.includes('asset-marker')), 'the emitted asset is the source asset');
-        assert.ok(text.some(contents => contents.includes('worker-marker')), 'the emitted worker is the source worker');
-        assert.ok(text.every(contents => !contents.includes(pathToFileURL(input).href)), 'no build-machine URL leaks into the bundle');
+        const entries = await Promise.all(files.map(async file => ({
+          ...file,
+          contents: await readFile(join(out, file.fileName), 'utf8'),
+        })));
+        const entryFiles = entries.filter(file => file.isEntry);
+        assert.equal(entryFiles.length, 1, 'one entry chunk is emitted');
+        const [entryFile] = entryFiles;
+        const svgFiles = entries.filter(file => file.fileName.endsWith('.svg'));
+        assert.equal(svgFiles.length, 1, 'one svg asset is emitted');
+        assert.ok(svgFiles[0].contents.includes('asset-marker'), 'the emitted svg asset is the source asset');
+        assert.ok(entryFile.contents.includes(basename(svgFiles[0].fileName)), 'the entry references the emitted svg asset');
+        const workerFiles = entries.filter(file => file !== entryFile && /\.[cm]?js$/u.test(file.fileName) && file.contents.includes('worker-marker'));
+        assert.equal(workerFiles.length, 1, 'one separate bundled worker chunk contains the imported worker marker');
+        assert.doesNotMatch(workerFiles[0].contents, /\bfrom\s+["']\.\/worker-dep\.js["']/u, 'the worker chunk bundles its dependency instead of copying source');
+        assert.ok(!entryFile.contents.includes('worker-marker'), 'the worker body is not inlined into the entry chunk');
+        assert.ok(entryFile.contents.includes(basename(workerFiles[0].fileName)), 'the entry references the emitted worker chunk');
+        assert.ok(entries.every(file => !file.contents.includes(pathToFileURL(input).href)), 'no build-machine URL leaks into the bundle');
       });
     }
   }, 'core-js-asset-externals-');

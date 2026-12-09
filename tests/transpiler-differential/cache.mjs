@@ -728,6 +728,31 @@ checkDeep(
   (await fs.readdir(sweep)).sort(),
   ['fixture-contracts-live', `run-${ process.pid }`, 'run-999999999999'].sort(),
 );
+if (process.platform !== 'win32' && process.getuid?.() !== 0) {
+  const departedSecond = spawn(process.execPath, ['-e', ''], { stdio: 'ignore' });
+  await once(departedSecond, 'close');
+  const blockedSweep = join(TMP, 'sweep-blocked');
+  const locked = join(blockedSweep, `run-${ departed.pid }`);
+  const removable = join(blockedSweep, `run-${ departedSecond.pid }`);
+  await outputFile(join(locked, 'held.txt'), 'locked');
+  await ensureDir(removable);
+  const sweepErrors = [];
+  const savedConsoleError = console.error;
+  try {
+    await fs.chmod(locked, 0o500);
+    console.error = error => { sweepErrors.push(error?.code ?? String(error)); };
+    await removeDeadRuns(blockedSweep);
+  } finally {
+    console.error = savedConsoleError;
+    await fs.chmod(locked, 0o700);
+  }
+  check(
+    'cleanup reports an unremovable dead directory without aborting',
+    sweepErrors.length === 1 && (sweepErrors[0] === 'EACCES' || sweepErrors[0] === 'EPERM'),
+    true,
+  );
+  checkDeep('cleanup continues removing sibling dead directories after a failure', await fs.readdir(blockedSweep), [`run-${ departed.pid }`]);
+}
 
 // the coverage map is compared as a whole: a hot run that quietly deep-checked fewer snippets than
 // the cold one is exactly the silent-green failure the cache is dangerous for. skip keys are sorted
