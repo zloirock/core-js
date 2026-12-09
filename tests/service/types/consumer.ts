@@ -3,6 +3,25 @@ import { createServiceWithPlanner } from '@core-js/service/container';
 import createBuildPlan from '@core-js/service/container/build-plan';
 import polyfillService from '@core-js/service/express';
 
+interface GzipOptions {
+  level?: number;
+}
+interface BrotliOptions {
+  params?: Record<number, number | boolean>;
+}
+interface DictionaryOptions {
+  dictionary: Uint8Array;
+}
+const gzip: GzipOptions = { level: 9 };
+const br: BrotliOptions = { params: { 1: 4 } };
+createService({ scope: [], compression: { gzip, br } });
+const emptyDictionary: DictionaryOptions = { dictionary: new Uint8Array(0) };
+createService({ scope: [], compression: { gzip: emptyDictionary, br: emptyDictionary } });
+// @ts-expect-error Compressor options must be an options object or a boolean.
+createService({ scope: [], compression: { gzip: [] } });
+// @ts-expect-error A compressor callback is not an options object.
+createService({ scope: [], compression: { br: () => true } });
+
 const service = createService({
   scope: ['es.array.at'],
   targets: { chrome: '110', configPath: './client', browserslistEnv: 'development' },

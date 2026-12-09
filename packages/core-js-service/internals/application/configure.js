@@ -1,6 +1,7 @@
 import browserslist from 'browserslist';
 import targetsParser from '@core-js/compat/targets-parser';
-import { COMPRESSION_DEFAULT, DELIVERY_DEFAULT, DELIVERY_MODES, ENCODING_PREFERENCE, RETAIN_DEFAULT, ROUTE_DEFAULT } from '../../config.js';
+import resolveCompression from './resolve-compression.js';
+import { COMPRESSION_DEFAULT, DELIVERY_DEFAULT, DELIVERY_MODES, RETAIN_DEFAULT, ROUTE_DEFAULT } from '../../config.js';
 
 function resolveTargets({ targets, configPath, browserslistEnv, ignoreBrowserslistConfig }) {
   const browserslistOptions = {
@@ -19,37 +20,6 @@ function resolveTargets({ targets, configPath, browserslistEnv, ignoreBrowsersli
   if (projectTargets.size) return Object.fromEntries(projectTargets);
   const query = browserslist.loadConfig({ path: configPath || '.', env: browserslistEnv });
   return query === undefined ? null : { browsers: {} };
-}
-
-function resolveCompression(option) {
-  if (option === null || typeof option != 'object' || Array.isArray(option)) {
-    throw new TypeError('[core-js] `compression` has to be an object of encodings');
-  }
-
-  const resolved = {};
-
-  for (const [encoding, settings] of Object.entries(option)) {
-    if (!ENCODING_PREFERENCE.includes(encoding)) {
-      throw new TypeError(`[core-js] \`compression.${ encoding }\` is not an encoding this serves, `
-        + `expected one of ${ ENCODING_PREFERENCE.join(', ') }`);
-    }
-
-    const areSettingsAllowed = encoding !== 'identity'
-      && settings !== null && typeof settings == 'object' && !Array.isArray(settings);
-
-    if (typeof settings != 'boolean' && !areSettingsAllowed) {
-      throw new TypeError(`[core-js] \`compression.${ encoding }\` has to be ${
-        encoding === 'identity' ? 'a boolean' : 'a boolean or zlib options' }`);
-    }
-
-    if (settings !== false) resolved[encoding] = settings === true ? {} : settings;
-  }
-
-  if (!Object.keys(resolved).length) {
-    throw new TypeError('[core-js] `compression` has to leave at least one encoding enabled');
-  }
-
-  return Object.freeze(resolved);
 }
 
 // Serialize the pathname once for both HTML and routing. Keep script URLs root-relative.

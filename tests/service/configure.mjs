@@ -3,6 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
+import { constants as zlib } from 'node:zlib';
 import createService from '@core-js/service';
 import { createServiceWithPlanner } from '@core-js/service/container';
 import createBuildPlan from '@core-js/service/container/build-plan';
@@ -175,6 +176,19 @@ deepStrictEqual(resolve({ scope: [], compression: { identity: true, gzip: false 
 // the settings are frozen, like the rest of what the plan is built from
 ok(Object.isFrozen(resolve({ scope: [] }).config.compression), 'configure-4 #4');
 
+const dictionaryBytes = Uint8Array.of(0, 17, 42, 255);
+const params = { 1: 4 };
+const compression = {
+  gzip: { dictionary: dictionaryBytes.subarray(1, 3) },
+  br: Object.create({ params }),
+};
+const settings = resolve({ scope: [], compression }).config.compression;
+dictionaryBytes.fill(0);
+params[1] = 0;
+settings.gzip.dictionary.fill(0);
+deepStrictEqual([...settings.gzip.dictionary], [17, 42], 'configure-4 #14: copy visible dictionary bytes');
+deepStrictEqual(settings.br.params, { 1: 4 }, 'configure-4 #15: capture Brotli parameters');
+
 const gzip = runInNewContext('({ strategy: 0, level: 9 })');
 const options = { scope: [], targets: { ie: '11' }, compression: { gzip } };
 const direct = createService(options);
@@ -193,3 +207,27 @@ throws(() => resolve({ scope: [], compression: { identity: false, gzip: false } 
 throws(() => resolve({ scope: [], compression: { identity: { level: 9 } } }), /`compression.identity`/,
   'configure-4 #10');
 throws(() => resolve({ scope: [], compression: { gzip: 9 } }), /`compression.gzip`/, 'configure-4 #11');
+
+for (const [encoding, finishFlush, error] of [
+  ['gzip', zlib.Z_SYNC_FLUSH, /compression\.gzip\.finishFlush.*Z_FINISH/],
+  ['br', zlib.BROTLI_OPERATION_FLUSH, /compression\.br\.finishFlush.*BROTLI_OPERATION_FINISH/],
+]) {
+  throws(() => createService({ scope: [], compression: { [encoding]: { finishFlush } } }), error, 'configure-4 #16');
+}
+throws(() => createService({ scope: [], compression: { br: { flush: zlib.BROTLI_OPERATION_EMIT_METADATA } } }),
+  /compression\.br\.flush.*BROTLI_OPERATION_EMIT_METADATA/, 'configure-4 #20');
+throws(() => createService({ scope: [], compression: { br: { dictionary: Uint8Array.of(1) } } }),
+  /compression\.br\.dictionary/, 'configure-4 #17');
+for (const largeWindow of [{ [zlib.BROTLI_PARAM_LARGE_WINDOW]: true }, { '06': 1 }]) {
+  throws(() => createService({ scope: [], compression: { br: { params: largeWindow } } }),
+    /compression\.br\.params.*BROTLI_PARAM_LARGE_WINDOW/, 'configure-4 #18');
+}
+const wireOptions = {
+  gzip: { finishFlush: zlib.Z_FINISH },
+  br: {
+    finishFlush: zlib.BROTLI_OPERATION_FINISH,
+    params: { [zlib.BROTLI_PARAM_LARGE_WINDOW]: false },
+    dictionary: new Uint8Array(),
+  },
+};
+deepStrictEqual(createService({ scope: [], compression: wireOptions }).config.compression, wireOptions, 'configure-4 #19');

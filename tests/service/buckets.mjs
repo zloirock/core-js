@@ -152,6 +152,14 @@ function generationWithCompression(compression) {
 strictEqual(generationWithCompression({ identity: {}, gzip: gzipOptions }),
   generationWithCompression({ gzip: reorderedOptions, identity: {} }), 'buckets-4 #10');
 
+const bytes = Uint8Array.of(0, 17, 42, 255);
+const dictionaryGeneration = generationWithCompression({ gzip: { dictionary: Buffer.from([17, 42]) } });
+for (const dictionary of [bytes.subarray(1, 3), new DataView(bytes.buffer, 1, 2), bytes.buffer.slice(1, 3)]) {
+  strictEqual(generationWithCompression({ gzip: { dictionary } }), dictionaryGeneration, 'buckets-4 #14: hash dictionary bytes');
+}
+notStrictEqual(generationWithCompression({ gzip: { dictionary: Uint8Array.of(17, 43) } }),
+  dictionaryGeneration, 'buckets-4 #15: different dictionary bytes get distinct generations');
+
 // `exclude` decides the module list of every bucket, so it decides the plan - two deployments that
 // differ only by it must not share a generation, or `retain` can never tell them apart and the
 // directory they share grows with every deploy
