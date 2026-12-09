@@ -10,9 +10,7 @@ const requireBabel = process.env.BABEL_REQUIRE_FROM
   ? createRequire(pathToFileURL(`${ path.resolve(process.env.BABEL_REQUIRE_FROM) }/`).href)
   : createRequire(import.meta.url);
 const { transformAsync } = requireBabel('@babel/core');
-const { check, finish } = createChecker('nullable-capture-sources-runtime', {
-  tsc: 'The cases deliberately read absent realm properties and destructure their values.',
-});
+const { check, finish } = createChecker('nullable-capture-sources-runtime');
 const options = { method: 'usage-pure', version: '4.0', targets: { ie: 11 } };
 const cases = [];
 for (const [host, statement] of [

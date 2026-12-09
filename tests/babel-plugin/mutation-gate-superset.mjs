@@ -9,6 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { createChecker } from '../polyfill-provider/harness.mjs';
 import { collectPrePassSites, createBabelAdapter } from '../../packages/core-js-babel-plugin/internals/detect-usage.js';
 import { collectFileCensus } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
+import { isKnownGlobalName } from '../../packages/core-js-polyfill-provider/detect-usage/globals.js';
 import { mutationShapesReducer } from '../../packages/core-js-polyfill-provider/detect-usage/mutations.js';
 
 const { BABEL_REQUIRE_FROM } = process.env;
@@ -139,10 +140,9 @@ for (const [label, source] of CHANNELS) {
   checkTruthy(`gate covers the scoped set: ${ label }`, uncovered.length === 0);
 }
 
-// the negatives the gate is allowed to rule out - a write that reaches no namespace must leave the
-// roots without one, otherwise every file with ordinary member writes degrades every narrow
+// the negatives the gate rules out completely - a write reaching no built-in namespace leaves the
+// gate closed and names no built-in root, so unrelated narrows stay untouched
 const NEGATIVES = [
-  ['member of a namespace', 'var cos = Math.cos; cos.marker = 1;'],
   ['dynamic member of a plain object', 'var m = lib[k]; m.create = x;'],
   ['this inside a function', 'function f() { Object.assign(this, { Object: x }); }'],
   ['ordinary local write', 'var o = {}; o.create = x;'],
@@ -154,7 +154,20 @@ for (const [label, source] of NEGATIVES) {
   const programPath = await programOf(source);
   const census = collectFileCensus(programPath.node, [mutationShapesReducer(null)]);
   const roots = census.mutationRoots;
-  checkTruthy(`gate rules out: ${ label }`, !roots?.open && !roots?.names?.has('Object'));
+  checkTruthy(
+    `gate rules out: ${ label }`,
+    !roots?.open && [...roots?.names ?? []].every(name => !isKnownGlobalName(name)),
+  );
+}
+
+// A non-container member alias of a namespace (`Math.cos`) keeps the gate closed so unrelated
+// namespaces (`Object`) are ruled out, while conservatively retaining its own base (`Math`).
+{
+  const programPath = await programOf('var cos = Math.cos; cos.marker = 1;');
+  const roots = collectFileCensus(programPath.node, [mutationShapesReducer(null)]).mutationRoots;
+  checkTruthy('gate stays closed on member of a namespace', !roots?.open);
+  checkTruthy('gate rules out unrelated Object on Math.cos write', !coarseSaysMutated('Object.create', roots));
+  checkTruthy('gate conservatively retains base Math on Math.cos write', coarseSaysMutated('Math.sin', roots));
 }
 
 // every write POSITION and SPELLING probed during the defense cycle: the gate must still name the

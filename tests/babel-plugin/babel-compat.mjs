@@ -191,13 +191,16 @@ for (const { name, code, ident, expect } of TYPE_ANNOT_CASES) {
   check(`isInTypeAnnotation/${ name }`, helpers.isInTypeAnnotation(pickIdent(program, ident)), expect);
 }
 
-// reset clears the WeakMap cache; second call after `reset()` still produces correct result
+// reset clears the WeakMap cache: a reparented ancestor stays stale until `reset()` runs
 {
-  const { helpers, program } = setup('let x: Foo;');
-  const typeRefPath = pickIdent(program, 'Foo');
-  helpers.isInTypeAnnotation(typeRefPath);
+  const { helpers, program } = setup('let x: Foo; let y = bar;');
+  const typeParent = pickIdent(program, 'Foo').parentPath;
+  const barPath = pickIdent(program, 'bar');
+  check('isInTypeAnnotation/initial runtime path is false', helpers.isInTypeAnnotation(barPath), false);
+  const reparented = { node: barPath.node, parentPath: { node: barPath.parentPath.node, parentPath: typeParent } };
+  check('isInTypeAnnotation/stale cache holds before reset', helpers.isInTypeAnnotation(reparented), false);
   helpers.reset();
-  checkTruthy('isInTypeAnnotation/result stable across reset', helpers.isInTypeAnnotation(typeRefPath));
+  check('isInTypeAnnotation/recomputes after reset', helpers.isInTypeAnnotation(reparented), true);
 }
 
 // --- isReusableReceiver (exercised via replaceInstanceLike / optional-chain memoize) ---

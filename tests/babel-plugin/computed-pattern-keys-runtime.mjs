@@ -11,9 +11,7 @@ const requireBabel = process.env.BABEL_REQUIRE_FROM
   ? createRequire(pathToFileURL(`${ path.resolve(process.env.BABEL_REQUIRE_FROM) }/`).href)
   : createRequire(import.meta.url);
 const { transformAsync } = requireBabel('@babel/core');
-const { check, finish } = createChecker('computed-pattern-keys-runtime', {
-  tsc: 'Runtime keys, deliberate TDZ reads and custom methods exercise dynamic destructuring.',
-});
+const { check, finish } = createChecker('computed-pattern-keys-runtime');
 const OPTIONS = { method: 'usage-pure', version: '4.0', targets: { ie: 11 } };
 const cases = [
   [

@@ -14,6 +14,9 @@ for (const [directory, windows] of [
   for (const [source, expected] of [
     [`import "${ file.href }?mode=raw#part";`, 'import "<CWD>/packages/example%23.js?mode=raw#part";'],
     [`require("${ directory }packages/example.js");`, 'require("<CWD>/packages/example.js");'],
+    [`require("${ file.href }");`, 'require("file://<CWD>/packages/example%23.js");'],
+    [`import x = require("${ directory }packages/example.cjs");`, 'import x = require("<CWD>/packages/example.cjs");'],
+    [`import x = require("${ file.href }");`, 'import x = require("file://<CWD>/packages/example%23.js");'],
     [sibling, sibling],
   ]) equal(normalizeMachinePaths(source, { rootPath: directory, rootURL: url }), expected);
 }
@@ -51,6 +54,78 @@ for (const syntax of ['const a = <number>x;', 'const a = <div />;']) {
   equal(normalizeMachinePaths(`import ${ moduleLiteral }; ${ syntax }`), `import "D:/repo/module.js"; ${ syntax }`);
 }
 equal(normalizeDiagnosticPaths(windowsPath, 'D:/repo/'), '<CWD>/module.js');
+equal(
+  normalizeDiagnosticPaths(String.raw`(While processing: "D:\repo\dir with space\\sub dir\\module.js")`, 'D:/repo/'),
+  '(While processing: "<CWD>/dir with space/sub dir/module.js")',
+);
+equal(
+  normalizeDiagnosticPaths(String.raw`D:\repo\dir with space\sub\module.js:12:5: unexpected \n`, 'D:/repo/'),
+  String.raw`<CWD>/dir with space/sub/module.js:12:5: unexpected \n`,
+);
+equal(
+  normalizeDiagnosticPaths(String.raw`D:\repo\src\dir with space\input.ts`, 'D:/repo/'),
+  '<CWD>/src/dir with space/input.ts',
+);
+equal(
+  normalizeDiagnosticPaths(String.raw`D:\repo\src\dir with space\input file.ts`, 'D:/repo/'),
+  '<CWD>/src/dir with space/input file.ts',
+);
+equal(
+  normalizeDiagnosticPaths(String.raw`D:\repo\src\dir with space\input.ts: Unexpected token (1:14)`, 'D:/repo/'),
+  '<CWD>/src/dir with space/input.ts: Unexpected token (1:14)',
+);
+equal(
+  normalizeDiagnosticPaths(String.raw`D:\repo\src\pages\[slug]\input.ts: Unexpected token (1:14)`, 'D:/repo/'),
+  '<CWD>/src/pages/[slug]/input.ts: Unexpected token (1:14)',
+);
+equal(
+  normalizeDiagnosticPaths(String.raw`D:\repo\app\(shop)\sale items\[slug]\page.ts: Unexpected token (1:14)`, 'D:/repo/'),
+  normalizeDiagnosticPaths('D:/repo/app/(shop)/sale items/[slug]/page.ts: Unexpected token (1:14)', 'D:/repo/'),
+);
+equal(
+  normalizeDiagnosticPaths(String.raw`D:\repo\pages\mode d'emploi\page.ts: Unexpected token (1:14)`, 'D:/repo/'),
+  normalizeDiagnosticPaths("D:/repo/pages/mode d'emploi/page.ts: Unexpected token (1:14)", 'D:/repo/'),
+);
+equal(
+  normalizeDiagnosticPaths(String.raw`    at fn (D:\repo\app\(shop)\file.js:12:5)`, 'D:/repo/'),
+  '    at fn (<CWD>/app/(shop)/file.js:12:5)',
+);
+equal(
+  normalizeDiagnosticPaths(String.raw`    at fn (D:\repo\app\file.js): unexpected foo\bar`, 'D:/repo/'),
+  String.raw`    at fn (<CWD>/app/file.js): unexpected foo\bar`,
+);
+equal(
+  normalizeDiagnosticPaths(String.raw`D:\repo\src\pages\[slug]\input file.ts`, 'D:/repo/'),
+  '<CWD>/src/pages/[slug]/input file.ts',
+);
+equal(
+  normalizeDiagnosticPaths('D:\\repo\\src\\dir with space\\input file.ts\r\nnext', 'D:/repo/'),
+  '<CWD>/src/dir with space/input file.ts\r\nnext',
+);
+equal(
+  normalizeDiagnosticPaths(String.raw`    at async D:\repo\dir with space\src\file.js:1:16`, 'D:/repo/'),
+  '    at async <CWD>/dir with space/src/file.js:1:16',
+);
+equal(
+  normalizeDiagnosticPaths(String.raw`    at fn (D:\repo\dir with space\sub\file.js:12:5)`, 'D:/repo/'),
+  '    at fn (<CWD>/dir with space/sub/file.js:12:5)',
+);
+equal(
+  normalizeDiagnosticPaths(String.raw`[D:\repo\a\b.js]`, 'D:/repo/'),
+  '[<CWD>/a/b.js]',
+);
+equal(
+  normalizeDiagnosticPaths(String.raw`Error at D:\repo\file.js expected foo\bar`, 'D:/repo/'),
+  String.raw`Error at <CWD>/file.js expected foo\bar`,
+);
+equal(
+  normalizeDiagnosticPaths(String.raw`Error at D:\repo\file.js unexpected \n`, 'D:/repo/'),
+  String.raw`Error at <CWD>/file.js unexpected \n`,
+);
+equal(
+  normalizeDiagnosticPaths(String.raw`Error at D:\repo\sub\file.js unexpected \n`, 'D:/repo/'),
+  String.raw`Error at <CWD>/sub/file.js unexpected \n`,
+);
 
 const { BABEL_REQUIRE_FROM } = process.env;
 const requireBabel = BABEL_REQUIRE_FROM

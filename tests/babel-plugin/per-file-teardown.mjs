@@ -156,13 +156,16 @@ async function measure() {
   return { ...results, version, filename: import.meta.filename, cwd: process.cwd() };
 }
 
-if (typeof globalThis.gc === 'function') {
+if (process.env.PER_FILE_TEARDOWN_CHILD === '1' && typeof globalThis.gc === 'function') {
   console.log(RESULT_PREFIX + JSON.stringify(await measure()));
 } else {
   const { createChecker } = await import('../polyfill-provider/harness.mjs');
   const { check, checkTruthy, finish } = createChecker('per-file-teardown');
   // Pass paths directly to Node; preserve the cwd for a relative BABEL_REQUIRE_FROM.
-  const { stdout } = await promisify(execFile)(process.execPath, ['--expose-gc', import.meta.filename], { cwd: process.cwd() });
+  const { stdout } = await promisify(execFile)(process.execPath, ['--expose-gc', import.meta.filename], {
+    cwd: process.cwd(),
+    env: { ...process.env, PER_FILE_TEARDOWN_CHILD: '1' },
+  });
   const line = stdout.split('\n').find(row => row.startsWith(RESULT_PREFIX));
   checkTruthy('child measurement produced a result', !!line);
   if (line) {

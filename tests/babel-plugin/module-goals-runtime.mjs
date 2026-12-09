@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import babelPlugin from '../../packages/core-js-babel-plugin/index.js';
 import createUnplugin from '../../packages/core-js-unplugin/internals/plugin.js';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
-import { createChecker, repeatsDefaultPass, scenarioSource } from '../polyfill-provider/harness.mjs';
+import { createChecker, expectError, repeatsDefaultPass, scenarioSource } from '../polyfill-provider/harness.mjs';
 
 const requireBabel = process.env.BABEL_REQUIRE_FROM
   ? createRequire(pathToFileURL(`${ path.resolve(process.env.BABEL_REQUIRE_FROM) }/`).href)
@@ -48,7 +48,6 @@ const CASES = [
 
 async function checkFormats() {
   for (const [name, source, id, goal, value] of CASES) {
-    scenarioSource(source, { label: name });
     const expected = `OK|${ JSON.stringify(value) }|[]`;
     if (!repeatsDefaultPass('native')) check(`${ name }/native`, await execute(source, false, false), expected);
     for (const method of ['usage-global', 'usage-pure', 'entry-global']) {
@@ -80,6 +79,15 @@ async function checkFormats() {
       for (const [host, output] of outputs) {
         if (repeatsDefaultPass(host)) continue;
         checkTruthy(`${ name }/${ method }/${ host }/CommonJS injection`, output.includes('require('));
+        if (method === 'entry-global') {
+          check(`${ name }/${ method }/${ host }/entry replaced`, output.includes('core-js/actual/array/at'), false);
+          checkTruthy(`${ name }/${ method }/${ host }/module injected`, output.includes('core-js/modules/es.array.at'));
+        } else {
+          checkTruthy(
+            `${ name }/${ method }/${ host }/polyfill injected`,
+            output.includes(method === 'usage-pure' ? '@core-js/pure/' : 'core-js/modules/'),
+          );
+        }
         for (const strip of [false, true]) {
           check(`${ name }/${ method }/${ host }/${ strip ? 'stripped' : 'full' }`, await execute(output, false, strip), expected);
         }
@@ -189,11 +197,11 @@ async function checkHostOverrides() {
 // A feature test first loaded by the reader can replace a method installed by the writer.
 async function checkGlobalStaticWriteOrder() {
   const options = { method: 'usage-global', version: '4.0', targets: { ie: 11 } };
-  const writer = `import { useIterator } from './flag.mjs';
+  const writer = scenarioSource(`import { useIterator } from './flag.mjs';
     const box = { ctor: Array };
-    if (useIterator) box.ctor = Iterator;
+    ${ expectError('runtime test switches constructor slot between Array and Iterator') }    if (useIterator) box.ctor = Iterator;
     (box.ctor as any).from = () => [71];
-    Object.groupBy = () => ({ custom: 83 });`;
+    ${ expectError('runtime test monkey-patches Object.groupBy with a sentinel object') }    Object.groupBy = () => ({ custom: 83 });`, { label: 'global-static-write-order/writer' });
   const reader = 'export const result = [Array.from([2])[0], [...Iterator.from([3])][0], Object.groupBy([1], String).custom];';
   for (const host of ['babel', 'unplugin']) {
     for (const [name, source] of [['writer', writer], ['reader', reader]]) {

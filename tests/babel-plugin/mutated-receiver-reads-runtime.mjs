@@ -126,7 +126,7 @@ try {
       for (const [host, output] of [['native', source], ['babel', babel], ['unplugin', single], ['pre+post', post]]) {
         if (host === 'native' && method === 'usage-pure' || repeatsDefaultPass(host)) continue;
         if (host !== 'native' && method === 'usage-pure' && typedEntry) {
-          check(`${ name }/${ host }/receiver type`, [...importSet(output)].some(entry => entry.endsWith(`/${ typedEntry }`)), true);
+          check(`${ name }/${ host }/receiver type`, [...importSet(output)].some(entry => entry.endsWith(`/actual/${ typedEntry }`)), true);
         }
         if (name === 'early-prototype') {
           check(`${ host }/${ method }/known own value`, [...importSet(output)].some(entry => entry.endsWith('/instance/at')), false);

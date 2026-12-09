@@ -10,9 +10,7 @@ import { createChecker, repeatsDefaultPass, scenarioSource } from '../polyfill-p
 const requireBabel = process.env.BABEL_REQUIRE_FROM
   ? createRequire(pathToFileURL(`${ path.resolve(process.env.BABEL_REQUIRE_FROM) }/`).href) : createRequire(import.meta.url);
 const { transformAsync } = requireBabel('@babel/core');
-const { check, finish } = createChecker('destructure-default-claims-runtime', {
-  tsc: 'Unknown computed slots and deliberately absent constructors exercise runtime defaults.',
-});
+const { check, finish } = createChecker('destructure-default-claims-runtime');
 async function transform(source, host, method) {
   const options = { method, version: '4.0', targets: { ie: 11 } };
   if (host === 'babel') return (await transformAsync(source, {

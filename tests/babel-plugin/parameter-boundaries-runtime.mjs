@@ -10,9 +10,7 @@ const requireBabel = process.env.BABEL_REQUIRE_FROM
   ? createRequire(pathToFileURL(`${ path.resolve(process.env.BABEL_REQUIRE_FROM) }/`).href)
   : createRequire(import.meta.url);
 const { transformAsync } = requireBabel('@babel/core');
-const { check, finish } = createChecker('parameter-boundaries-runtime', {
-  tsc: 'Dynamic parameters, deliberate TDZ reads and opt-outs exercise runtime boundaries.',
-});
+const { check, finish } = createChecker('parameter-boundaries-runtime');
 const OPTIONS = { method: 'usage-pure', version: '4.0', targets: { ie: 11 } };
 const cases = [];
 for (const [name, tail, want] of [

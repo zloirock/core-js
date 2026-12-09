@@ -18,46 +18,50 @@ const { transformAsync, template, types: t } = requireBabel('@babel/core');
 
 const { check, checkTruthy, finish } = createChecker('catch-extractor-mode');
 
-// sibling plugin: injects a helper function whose body holds a `catch ({ at, ...rest })` during
+// sibling plugin: injects a helper function whose body holds a destructuring `catch` during
 // the main traversal - AFTER core-js's pre() snapshot - so the node lands OUTSIDE the snapshotted
 // `originalBodyNodes`. only then does the programExit helper-body re-traversal reach its catch
 // clause, the single path that runs the extractor against a node the main traversal never saw
-function makeSiblingHelperCatch() {
+function makeSiblingHelperCatch(pattern) {
   return () => ({
     visitor: {
       Program: {
         enter(programPath) {
-          programPath.unshiftContainer('body', template.statement('function _sib() { try {} catch ({ at, ...rest }) { return at; } }')());
+          programPath.unshiftContainer('body', template.statement(`function _sib() { try {} catch (${ pattern }) { return at; } }`)());
         },
       },
     },
   });
 }
 
-async function transform(method) {
+async function transform(method, pattern) {
   return (await transformAsync("console.log('hi');", {
     configFile: false,
     babelrc: false,
     plugins: [
       ['@core-js', { method, version: '4.0', targets: { ie: 11 } }],
-      makeSiblingHelperCatch(),
+      makeSiblingHelperCatch(pattern),
     ],
   })).code;
 }
 
-// usage-global only adds side-effect imports; it must leave a sibling-injected catch param intact.
-// the body-extract rewrite (`catch (_ref) { let { at, ...rest } = _ref; }`) is usage-pure-only -
+// usage-global only adds side-effect imports; it must leave sibling-injected catch params intact.
+// the body-extract rewrite (`catch (_ref) { let { at } = _ref; }`) is usage-pure-only -
 // emitting it here is needless churn the unplugin twin never produces
-{
-  const code = await transform('usage-global');
-  checkTruthy('usage-global/sibling catch param left intact', /catch\s*\(\s*\{/.test(code) && !/catch\s*\(\s*_ref/.test(code));
-  checkTruthy('usage-global/side-effect import still injected', code.includes('core-js/modules/es.array.at'));
+for (const pattern of ['{ at }', '{ at, ...rest }']) {
+  const code = await transform('usage-global', pattern);
+  checkTruthy(`usage-global/${ pattern }/sibling catch param left intact`, /catch\s*\(\s*\{/.test(code) && !/catch\s*\(\s*_ref/.test(code));
+  checkTruthy(`usage-global/${ pattern }/side-effect import still injected`, code.includes('core-js/modules/es.array.at'));
 }
 
-// Rest-bearing catches stay native in usage-pure, including late sibling helper bodies.
+// Rest-free late sibling catches extract in usage-pure during helper-body re-traversal,
+// while rest-bearing catches stay native.
 {
-  const code = await transform('usage-pure');
-  checkTruthy('usage-pure/sibling rest catch param left intact', /catch\s*\(\s*\{/.test(code) && !/catch\s*\(\s*_ref/.test(code));
+  const extracted = await transform('usage-pure', '{ at }');
+  checkTruthy('usage-pure/{ at }/sibling catch param extracted', /catch\s*\(\s*_ref/.test(extracted) && !/catch\s*\(\s*\{/.test(extracted));
+  checkTruthy('usage-pure/{ at }/pure import injected', extracted.includes('@core-js/pure/actual/instance/at'));
+  const rested = await transform('usage-pure', '{ at, ...rest }');
+  checkTruthy('usage-pure/{ at, ...rest }/sibling rest catch param left intact', /catch\s*\(\s*\{/.test(rested) && !/catch\s*\(\s*_ref/.test(rested));
 }
 
 // A relocated catch binding and its later reads occupy distinct AST positions. A

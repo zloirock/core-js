@@ -7,6 +7,7 @@ import {
   collectFileCensus,
   propertyKeyName,
 } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
+import { buildOffsetToLine, isDisabledByLines } from '../../packages/core-js-polyfill-provider/helpers/source-scan.js';
 import { findNamespaceMemberValue } from '../../packages/core-js-polyfill-provider/helpers/class-walk.js';
 import { escapedCtorReferencesReducer, mutationShapesReducer } from '../../packages/core-js-polyfill-provider/detect-usage/mutations.js';
 
@@ -107,6 +108,42 @@ for (const parser of adapters) {
     ['unrelated shadow', 'function f({ Promise } = globalThis) { { const Promise = {}; use(Promise.resolve); } } f();', false],
     ['custom parameter', 'function f({ P } = { P: {} }) { return P.resolve; } f();', false],
   ]) check(`${ parser.name }/retained constructor/${ name }`, census(parser, source).has('Promise', true), full);
+  for (const [name, source, held, global] of [
+    ['catch binding', 'try { throw Promise; } catch ({ resolve }) { use(resolve); }', true, true],
+    ['catch selection', 'try { throw flag ? Promise : Object; } catch ({ resolve }) { use(resolve); }', true, true],
+    ['catch computed key', 'const k = "resolve"; try { throw Promise; } catch ({ [k]: r }) { use(r); }', true, true],
+    [
+      'catch opaque iteration',
+      'const xs = [Promise]; xs.push(ext); for (const C of xs) try { throw C; } catch ({ resolve }) { use(resolve); }',
+      true,
+      true,
+    ],
+    ['catch default stays narrow in global', 'try { throw {}; } catch ({ C: { resolve } = Promise }) { use(resolve); }', true, false],
+    ['catch binding non-static', 'try { throw Promise; } catch ({ name }) { use(name); }', false, false],
+    [
+      'for-of selection stays narrow',
+      'const pending = new Promise(start); for (const { resolve } of [flag ? Promise : Other]) use(resolve, pending);',
+      false,
+      false,
+    ],
+  ]) {
+    const facts = census(parser, source);
+    check(`${ parser.name }/${ name }/pure half`, facts.has('Promise', true), held);
+    check(`${ parser.name }/${ name }/global half`, facts.has('Promise', false), global);
+  }
+
+  for (const [name, source, line] of [
+    ['catch computed key opt-out', 'const k = "resolve";\ntry { throw Promise; } catch ({\n  [k]: r,\n}) { use(r); }', 3],
+    ['catch named key opt-out', 'try { throw Promise; } catch ({\n  resolve: r,\n}) { use(r); }', 2],
+  ]) {
+    const program = parser.parseAndScope(source, 'module').node;
+    const offsetToLine = buildOffsetToLine(source);
+    for (const disabled of [false, true]) {
+      const isOptedOut = disabled ? node => isDisabledByLines(node, new Set([line]), offsetToLine) : null;
+      const facts = collectFileCensus(program, [mutationShapesReducer(null), escapedCtorReferencesReducer({ isOptedOut })]).escapedCtorNames;
+      check(`${ parser.name }/${ name }/disabled=${ disabled }/global half`, facts.has('Promise', false), !disabled);
+    }
+  }
 
   for (const reverse of [false, true]) {
     const reads = ['const [{ groupBy }] = [a.Map];', 'const [{ resolve }] = [b.Promise];'];

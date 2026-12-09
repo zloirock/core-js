@@ -75,10 +75,10 @@ for (const key of ['P', 'other']) {
   ]) cases.push([
     `class candidates/${ shape }/${ key }`,
     `class C { ${ members } } ${ read }
-    const grouped = groupBy([3], value => value); r = typeof grouped.get === 'function' ? grouped.get(3) : grouped[3];`,
+    const grouped = groupBy([3], value => value); r = typeof grouped.get === 'function' ? ['map', grouped.get(3)] : ['object', grouped[3]];`,
     effects,
     `const key = ${ JSON.stringify(key) };`,
-    [3],
+    key === 'P' && shape !== 'written' ? ['object', [3]] : ['map', [3]],
   ]);
 }
 

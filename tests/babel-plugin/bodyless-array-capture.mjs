@@ -23,6 +23,13 @@ const hosts = [
   ['labeled loop', 'outer: for (const item of rows)', ''],
 ];
 
+function blockDepth(node) {
+  if (node?.type !== 'BlockStatement') return 0;
+  let inner = 0;
+  for (const statement of node.body) inner = Math.max(inner, blockDepth(statement));
+  return 1 + inner;
+}
+
 for (const method of ['usage-pure', 'usage-global']) {
   for (const [name, prefix, suffix] of hosts) for (const braced of [false, true]) {
     const assignment = '[{ flat: selected }] = [source];';
@@ -45,9 +52,7 @@ for (const method of ['usage-pure', 'usage-global']) {
       block.type,
       braced || method === 'usage-pure' ? 'BlockStatement' : 'ExpressionStatement',
     );
-    if (block.type === 'BlockStatement') {
-      check(`${ label }: only source nesting remains`, block.body.some(node => node.type === 'BlockStatement'), braced);
-    }
+    check(`${ label }: exact block nesting`, blockDepth(block), braced ? 2 : method === 'usage-pure' ? 1 : 0);
   }
 }
 

@@ -52,7 +52,7 @@ function moduleSourceOf(node) {
 }
 
 // Source nodes belong to genuine loader calls. Both path rewriting and import comparison consume them.
-export function moduleSpecifiers(program, id) {
+export function moduleSpecifierEntries(program, id) {
   const found = [];
   const calls = new Map();
   let requireNames = 0;
@@ -61,7 +61,7 @@ export function moduleSpecifiers(program, id) {
     if (node.type === 'Identifier' && node.name === 'require') requireNames++;
     const source = moduleSourceOf(node);
     if (source) {
-      if (!node.callee || node.callee.type === 'Import') found.push(source);
+      if (!node.callee || node.callee.type === 'Import') found.push({ node: source, cjs: node.type === 'TSImportEqualsDeclaration' });
       else if (!insideWith) calls.set(node, source);
     }
     for (const [key, child] of Object.entries(node)) {
@@ -100,8 +100,12 @@ export function moduleSpecifiers(program, id) {
       if (declarations.declares('require', chain) || (checkWrites && userRequireAt(call, program))) calls.delete(call);
     }
   }
-  for (const source of calls.values()) found.push(source);
+  for (const source of calls.values()) found.push({ node: source, cjs: true });
   return found;
+}
+
+export function moduleSpecifiers(program, id) {
+  return moduleSpecifierEntries(program, id).map(({ node }) => node);
 }
 
 // Sorted dependency identities for the cross-host and differential gates.

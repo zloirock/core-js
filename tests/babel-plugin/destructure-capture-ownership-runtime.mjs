@@ -10,9 +10,7 @@ const requireBabel = process.env.BABEL_REQUIRE_FROM
   ? createRequire(pathToFileURL(`${ path.resolve(process.env.BABEL_REQUIRE_FROM) }/`).href)
   : createRequire(import.meta.url);
 const { transformAsync } = requireBabel('@babel/core');
-const { check, finish } = createChecker('destructure-capture-ownership-runtime', {
-  tsc: 'Destructuring intentionally reads absent realm slots and arbitrary iterator values.',
-});
+const { check, finish } = createChecker('destructure-capture-ownership-runtime');
 const options = { method: 'usage-pure', version: '4.0', targets: { ie: 11 } };
 const cases = [];
 for (const assignment of [false, true]) for (const prefix of [false, true]) {

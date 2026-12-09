@@ -286,15 +286,31 @@ for (const directive of ['from /* opted key */ /* core-js-disable-line */', '// 
       ast.program.body.filter(node => node.type === 'ImportDeclaration').map(node => node.source.value),
       ['@core-js/pure/actual/array/of'],
     );
+    const readFn = ast.program.body.find(node => node.type === 'ExportNamedDeclaration' && node.declaration?.id?.name === 'read')?.declaration;
+    const properties = readFn?.params[0]?.left?.properties ?? [];
+    function keyComments(name) {
+      return (properties.find(prop => (prop.key?.name ?? prop.key?.value) === name)?.key?.trailingComments ?? [])
+        .map(comment => comment.value.trim());
+    }
     check(
       `synth opt-out/${ directive }/pass ${ pass }/ordinary comments stay single`,
       ast.comments.filter(comment => comment.value.trim() === 'native key').length,
       1,
     );
     check(
-      `synth opt-out/${ directive }/pass ${ pass }/the original opted-out key owns its ordinary comment`,
+      `synth opt-out/${ directive }/pass ${ pass }/native key owns its ordinary comment`,
+      keyComments('length').includes('native key'),
+      true,
+    );
+    check(
+      `synth opt-out/${ directive }/pass ${ pass }/opted comment stays single`,
       ast.comments.filter(comment => comment.value.trim() === 'opted key').length,
       1,
+    );
+    check(
+      `synth opt-out/${ directive }/pass ${ pass }/the original opted-out key owns its ordinary comment`,
+      keyComments('from').includes('opted key'),
+      true,
     );
   }
 }

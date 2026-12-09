@@ -81,20 +81,29 @@ for (const expression of [
     plugins: [[plugin, { method: 'usage-pure', version: '4.0', targets: { ie: 11 } }]],
   });
   const reparsed = (await transformAsync(code, { ...options, ast: true, code: false })).ast;
-  const imports = reparsed.program.body.filter(item => item.type === 'ImportDeclaration').map(item => item.source.value);
+  const importNodes = reparsed.program.body.filter(item => item.type === 'ImportDeclaration');
+  const imports = importNodes.map(item => item.source.value);
   checkTruthy(`${ expression }/served global`, imports.includes('@core-js/pure/actual/global-this'));
   checkTruthy(`${ expression }/served constructor`, imports.some(entry => entry.startsWith('@core-js/pure/actual/map')));
+  const bindings = importNodes.map(item => {
+    check(`${ expression }/single default import for ${ item.source.value }`, item.specifiers.length === 1 && item.specifiers[0].type === 'ImportDefaultSpecifier', true);
+    const local = item.specifiers[0]?.local.name;
+    const value = item.source.value === '@core-js/pure/actual/global-this' ? 'this'
+      : item.source.value.startsWith('@core-js/pure/actual/map') ? 'Map' : null;
+    checkTruthy(`${ expression }/recognized import ${ item.source.value }`, value !== null);
+    return `const ${ local } = ${ value };`;
+  }).join(' ');
   for (const present of [false, true]) {
     const body = code.replaceAll(/^import .*;$/gmu, '').replaceAll('export const result', 'const result');
-    function evaluate(program) {
-      return runInNewContext(`const _globalThis = this; const _Map = Map; const calls = [];
+    function evaluate(program, prelude) {
+      return runInNewContext(`${ prelude } const calls = [];
         ${ present ? 'this.window = this;' : '' }
         function prefix() { calls.push('prefix'); }
         function key() { calls.push('key'); }
         ${ program }
         JSON.stringify([result, calls]);`);
     }
-    check(`${ expression }/window=${ present }`, evaluate(body), evaluate(source.replace('export const', 'const')));
+    check(`${ expression }/window=${ present }`, evaluate(body, bindings), evaluate(source.replace('export const', 'const'), ''));
   }
 }
 // The binding can receive an already-resolved claim whose stored receiver contains a live

@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url';
 import babelPlugin from '../../packages/core-js-babel-plugin/index.js';
 import createUnplugin from '../../packages/core-js-unplugin/internals/plugin.js';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
+import { importSet } from '../transpiler-differential/harness.mjs';
 import { createChecker, repeatsDefaultPass, scenarioSource } from '../polyfill-provider/harness.mjs';
 
 const requireBabel = process.env.BABEL_REQUIRE_FROM
@@ -366,11 +367,11 @@ catch (error) { r.push(error.name); }`;
     const pre = plugin.transform(source, 'input.mjs', 'pre')?.code ?? source;
     const post = plugin.transform(pre, 'input.mjs', 'post')?.code ?? pre;
     const outputs = [['native', source], ['babel', babel], ['unplugin', single], ['pre+post', post]];
-    function imports(output) {
-      return Array.from(output.matchAll(/from "(?<entry>@core-js\/pure\/[^"]+)"/g), match => match.groups.entry).sort().join(',');
+    function sortedImports(output) {
+      return [...importSet(output)].sort().join(',');
     }
-    check(`alias residual/${ shape }/import parity`, imports(single), imports(babel));
-    check(`alias residual/${ shape }/phase parity`, imports(post), imports(single));
+    check(`alias residual/${ shape }/import parity`, sortedImports(single), sortedImports(babel));
+    check(`alias residual/${ shape }/phase parity`, sortedImports(post), sortedImports(single));
     for (const [host, output] of outputs.slice(1)) {
       const { code } = await transformAsync(output, {
         configFile: false,
@@ -447,11 +448,11 @@ Object.defineProperty(realm, "window", { configurable: true, get() { effects.pus
     const pre = phases.transform(source, 'input.mjs', 'pre')?.code ?? source;
     const post = phases.transform(pre, 'input.mjs', 'post')?.code ?? pre;
     const outputs = [['native', source], ['babel', babel], ['unplugin', unplugin], ['pre+post', post]];
-    function importSet(code) {
-      return code.matchAll(/from "(?<source>@core-js[^"]+)"/g).map(match => match.groups.source).toArray().sort().join(';');
+    function sortedImports(code) {
+      return [...importSet(code)].sort().join(';');
     }
-    check(`capture handoff/${ shape }/unplugin imports`, importSet(unplugin), importSet(babel));
-    check(`capture handoff/${ shape }/pre+post imports`, importSet(post), importSet(babel));
+    check(`capture handoff/${ shape }/unplugin imports`, sortedImports(unplugin), sortedImports(babel));
+    check(`capture handoff/${ shape }/pre+post imports`, sortedImports(post), sortedImports(babel));
     for (const [host, output] of outputs.slice(1)) {
       const { code } = await transformAsync(output, {
         configFile: false,

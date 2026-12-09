@@ -157,8 +157,10 @@ try {
         JSON.stringify([...importSet(code)].sort()),
         imports,
       );
-      for (const present of [false, true]) {
+      const choices = body.includes('choice') ? [false, true] : [false];
+      for (const present of [false, true]) for (const choice of choices) {
         let wanted;
+        const suffix = choices.length > 1 ? `/${ choice }` : '';
         for (const [host, output] of outputs) {
           if (host !== 'native' && repeatsDefaultPass(host)) continue;
           const module = path.join(directory, `case-${ serial++ }.mjs`);
@@ -172,14 +174,14 @@ try {
             const mod = await import(${ JSON.stringify(pathToFileURL(module).href) });
             export const effects = mod.effects;
             let value;
-            try { value = mod.read(false); } catch (error) { value = error.name; }
+            try { value = mod.read(${ choice }); } catch (error) { value = error.name; }
             export const r = [value, root.slotD];`);
           for (const strip of host === 'native' ? [false] : [false, true]) {
             const actual = await runInWorker(file, { strip, stripGlobals: nativeRealm ? ['Promise'] : ['Promise', 'globalThis'] });
             if (host === 'native') {
-              check(`${ name }/${ present }/native runs`, actual.startsWith('OK|'), true);
+              check(`${ name }/${ present }${ suffix }/native runs`, actual.startsWith('OK|'), true);
               wanted = actual;
-            } else check(`${ name }/${ method }/${ host }/${ present }/${ strip }`, actual, wanted);
+            } else check(`${ name }/${ method }/${ host }/${ present }${ suffix }/${ strip }`, actual, wanted);
           }
         }
       }

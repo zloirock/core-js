@@ -5,6 +5,9 @@ import { readFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from '@babel/parser';
+import { transformFromAstSync } from '@babel/core';
+import transformClassStaticBlock from '@babel/plugin-transform-class-static-block';
+import transformTypeScript from '@babel/plugin-transform-typescript';
 import traverseModule from '@babel/traverse';
 import { createChecker } from '../polyfill-provider/harness.mjs';
 import { collectFixtures } from './fixture-shards.mjs';
@@ -74,14 +77,15 @@ const ALLOWED = new Map([
   ['written-realm-nested-declaration', ['self']],
   ['written-realm-nested-default', ['self']],
   ['written-realm-nested-siblings', ['self']],
-  // Babel's scope tracker does not register these TS runtime bindings before lowering.
-  ['audit-logical-assign-namespace-shadow-silent', ['globalThis', 'globalThis']],
-  ['audit-parameter-property-shadows-proxy-global', ['globalThis', 'globalThis']],
-  ['audit-static-block-enum-shadows-realm-alias', ['globalThis', 'globalThis']],
 ]);
+
+function hasBackedCandidate(source) {
+  return /\b(?:globalThis|self)\b|\\u/u.test(source);
+}
 
 function references(source) {
   let ast;
+  let usedDialect;
   for (const dialect of [['typescript'], ['typescript', 'jsx'], ['flow', 'jsx']]) {
     try {
       ast = parse(source, {
@@ -89,15 +93,34 @@ function references(source) {
         allowReturnOutsideFunction: true,
         plugins: [...dialect, 'decorators-legacy', 'decoratorAutoAccessors'],
       });
+      usedDialect = dialect;
       break;
     } catch { /* Try the other admitted fixture dialect. */ }
   }
   if (!ast) throw new Error('Output cannot be parsed by the invariant oracle');
+  if (usedDialect[0] === 'typescript') {
+    // Erase TS-only declarations (`declare`, interfaces) and lower TS runtime bindings
+    // (`namespace`, `enum`, parameter properties) so Babel's scope tracker sees real JS bindings.
+    // eslint-disable-next-line node/no-sync -- invariant oracle transforms one fixture output synchronously
+    const { code } = transformFromAstSync(ast, source, {
+      configFile: false,
+      babelrc: false,
+      plugins: [
+        transformClassStaticBlock,
+        [transformTypeScript, { allowDeclareFields: true, onlyRemoveTypeImports: true, isTSX: usedDialect.includes('jsx') }],
+      ],
+    });
+    ast = parse(code, {
+      sourceType: 'unambiguous',
+      allowReturnOutsideFunction: true,
+      plugins: [...usedDialect.includes('jsx') ? ['jsx'] : [], 'decorators-legacy', 'decoratorAutoAccessors'],
+    });
+  }
   const found = [];
   traverse(ast, {
     ReferencedIdentifier(p) {
       if ((p.node.name === 'globalThis' || p.node.name === 'self')
-        && !p.scope.getBinding(p.node.name) && !p.findParent(parent => parent.isTSType() || parent.isFlow() && !parent.isTypeCastExpression())) {
+        && !p.scope.getBinding(p.node.name) && !p.findParent(parent => parent.isFlow() && !parent.isTypeCastExpression())) {
         found.push(p.node.name);
       }
     },
@@ -108,6 +131,20 @@ function references(source) {
 checkDeep('positive: every unbound runtime read is visible', references('consume(globalThis, self);'), ['globalThis', 'self']);
 checkDeep('negative: locals, member names and strings', references('function f(globalThis, self) { return globalThis.self + self; } const x = "self";'), []);
 checkDeep('negative: erased TS type query', references('type T = typeof globalThis;'), []);
+checkDeep('positive: ambient declare const does not shadow runtime self', references('declare const self: any; export const value = self.Promise.withResolvers;'), ['self']);
+checkDeep(
+  'positive: ambient declare const does not shadow runtime globalThis',
+  references('declare const globalThis: any; export const value = globalThis.Array.of(31);'),
+  ['globalThis'],
+);
+checkDeep('negative: computed key inside interface is erased', references('interface I { [globalThis.Symbol.iterator](): Iterator<number> }'), []);
+checkDeep('negative: computed key inside declare class is erased', references('declare class C { [globalThis.Symbol.iterator](): void }'), []);
+checkDeep('positive: computed key inside runtime class stays live', references('class C { [globalThis.Symbol.iterator]() {} }'), ['globalThis']);
+check('admission filter admits Unicode-escaped self', hasBackedCandidate(String.raw`consume(\u0073elf);`), true);
+checkDeep('positive: Unicode-escaped self is visible', references(String.raw`consume(\u0073elf);`), ['self']);
+checkDeep('negative: type-only import beside local const globalThis stays bound', references(
+  'import type { default as globalThis } from "@core-js/pure/actual/global-this"; const globalThis = { Array: { from: () => 19 } }; export const result = globalThis.Array.from();',
+), []);
 checkDeep('Flow cast keeps its runtime operand', references('consume((globalThis: typeof self));'), ['globalThis']);
 checkDeep('unbacked environment names', references('consume(window, global);'), []);
 
@@ -115,14 +152,14 @@ let checked = 0;
 const seen = new Set();
 for (const fixture of await collectFixtures(fileURLToPath(ROOT))) {
   const directory = relative(fileURLToPath(ROOT), fixture).replaceAll('\\', '/');
-  for (const filename of ['output.mjs', 'output-unplugin.mjs']) {
+  for (const filename of ['output.mjs', 'output.babel-v7.mjs', 'output-unplugin.mjs']) {
     let source;
     try { source = await readFile(join(fixture, filename), 'utf8'); } catch (error) {
       if (error.code === 'ENOENT' || error.code === 'ENOTDIR') continue;
       throw error;
     }
-    // Fast admission only: no backed spelling in the bytes means no such identifier in the AST.
-    if (!/\b(?:globalThis|self)\b/.test(source)) continue;
+    // Fast admission only: no backed spelling or Unicode escape in the bytes means no such identifier in the AST.
+    if (!hasBackedCandidate(source)) continue;
     let actual;
     try { actual = references(source); } catch (error) {
       check(`${ directory }/${ filename }/parse`, error.message, 'parseable');

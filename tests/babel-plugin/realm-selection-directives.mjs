@@ -30,11 +30,12 @@ async function checkOutput(name, directive, hostName, output) {
     if (form === 'printed' && repeatsDefaultPass(hostName)) continue;
     const setup = `${ directive === 'file' ? 'const realm = Function("return this")();' : '' }
 Object.defineProperty(Function('return this')(), 'self', { configurable: true,
-  value: ${ present ? "Function('return this')()" : 'undefined' } });\n`;
+  value: ${ present ? '{ Math: { max: () => 42 } }' : 'undefined' } });\n`;
     const file = path.join(dir, `case-${ serial++ }.mjs`);
     await fs.outputFile(file, setup + code);
+    const expected = present ? 'OK|42|[]' : 'OK|3|[]';
     for (const strip of [false, true]) {
-      check(`${ name }/${ directive }/${ hostName }/${ form }/${ present }/${ strip }`, await runInWorker(file, { strip }), 'OK|3|[]');
+      check(`${ name }/${ directive }/${ hostName }/${ form }/${ present }/${ strip }`, await runInWorker(file, { strip }), expected);
     }
   }
 }
