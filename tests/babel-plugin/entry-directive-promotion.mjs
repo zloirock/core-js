@@ -24,6 +24,8 @@ const ENTRY2 = 'import "core-js/es/array/at";';
 // the minifier-joined entry spelling, kept in a name of its own: the row that uses it needs both
 // quote flavors in one literal
 const SEQ_ENTRY = "(0, require)('core-js/es/array/from'), g();";
+const QUIET_SEQ_ENTRY = "(0, require)('core-js/es/array/from');";
+const PREFIX_SEQ_ENTRY = "0, require('core-js/es/array/from');";
 const OPTIONS = { method: 'entry-global', version: '4.0', targets: { chrome: 130 } };
 
 // a leading run of string-literal expression statements IS the prologue, whatever the parser calls
@@ -61,6 +63,8 @@ const ROWS = [
   ['entry last, nothing after', `${ ENTRY }\nf();`],
   ['only an entry and a literal', `${ ENTRY }\n"use strict";`],
   ['entry inside a sequence, literal after', `${ SEQ_ENTRY }\n"use strict";\nf();`],
+  ['quiet sequence entry, literal after', `${ QUIET_SEQ_ENTRY }\n"use strict";\nf();`],
+  ['sequence with quiet prefix, literal after', `${ PREFIX_SEQ_ENTRY }\n"use strict";\nf();`],
 ];
 
 for (const [label, source] of ROWS) {

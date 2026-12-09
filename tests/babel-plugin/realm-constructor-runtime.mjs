@@ -116,7 +116,7 @@ async function runCases() {
           check(`${ name }/${ method }/${ present }/${ host }/full`, await runInWorker(file, { strip: false }), expected);
           if (host !== 'native') check(
             `${ name }/${ method }/${ present }/${ host }/stripped`,
-            await runInWorker(file, { stripGlobals: [] }),
+            await runInWorker(file, { stripGlobals: ['Promise', 'URL', 'Iterator', 'globalThis', 'fetch'] }),
             expected,
           );
         }

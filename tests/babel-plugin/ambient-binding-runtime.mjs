@@ -5,13 +5,43 @@ import { pathToFileURL } from 'node:url';
 import babelPlugin from '../../packages/core-js-babel-plugin/index.js';
 import createUnplugin from '../../packages/core-js-unplugin/internals/plugin.js';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
-import { createChecker, repeatsDefaultPass } from '../polyfill-provider/harness.mjs';
+import { importSources } from '../unplugin/phase-imports.mjs';
+import { createChecker, repeatsDefaultPass, scenarioSource } from '../polyfill-provider/harness.mjs';
 
 const requireBabel = process.env.BABEL_REQUIRE_FROM
   ? createRequire(pathToFileURL(`${ path.resolve(process.env.BABEL_REQUIRE_FROM) }/`).href)
   : createRequire(import.meta.url);
-const { transformAsync } = requireBabel('@babel/core');
-const { check, finish } = createChecker('ambient-binding-runtime');
+const { parseAsync, transformAsync } = requireBabel('@babel/core');
+const { check, checkDeep, finish } = createChecker('ambient-binding-runtime');
+const EXPECTED_FLOW_IMPORTS = {
+  'new Map([[1, 2]]).size': {
+    'usage-global': [
+      'core-js/modules/es.array.iterator',
+      'core-js/modules/es.map.constructor',
+      'core-js/modules/es.map.get-or-insert',
+      'core-js/modules/es.map.get-or-insert-computed',
+      'core-js/modules/es.map.species',
+      'core-js/modules/es.object.to-string',
+      'core-js/modules/es.string.iterator',
+      'core-js/modules/web.dom-collections.iterator',
+    ],
+    'usage-pure': ['@core-js/pure/actual/map/constructor'],
+  },
+  'typeof Promise.resolve': {
+    'usage-global': [
+      'core-js/modules/es.object.to-string',
+      'core-js/modules/es.promise.catch',
+      'core-js/modules/es.promise.constructor',
+      'core-js/modules/es.promise.finally',
+      'core-js/modules/es.promise.resolve',
+    ],
+    'usage-pure': ['@core-js/pure/actual/promise/resolve'],
+  },
+  'new Map().user': {
+    'usage-global': [],
+    'usage-pure': [],
+  },
+};
 const rows = [
   ...[
     'declare var Map: any;',
@@ -60,7 +90,7 @@ const rows = [
     'user',
   ],
   ['import and empty var', 'typescript', 'import type { default as Map } from "@core-js/pure/actual/map"; var Map;', 'typeof Map', 'undefined'],
-  ['ambient class and function', 'typescript', 'declare class Map {} function Map() { this.user = true; }', 'new Map().user', true],
+  ['ambient class and function', 'typescript', 'declare class Map { user: boolean; } function Map() { this.user = true; }', 'new Map().user', true],
   [
     'import and realm value',
     'typescript',
@@ -94,22 +124,18 @@ try {
   for (const [name, dialect, declaration, expression, expected] of rows) {
     const filename = dialect === 'flow' ? 'input.js' : 'input.ts';
     const options = { filename, configFile: false, babelrc: false, parserOpts: { plugins: [dialect] } };
-    const source = `${ declaration } export const effects = []; export const r = ${ expression };`;
+    const rawSource = `${ declaration } export const effects = []; export const r = ${ expression };`;
+    const source = dialect === 'typescript' ? scenarioSource(rawSource, { label: name }) : rawSource;
     const outputs = [['native', source]];
     for (const method of ['usage-global', 'usage-pure']) {
       const pluginOptions = { method, version: '4.0', targets: { ie: 11 } };
       outputs.push([`babel/${ method }`, (await transformAsync(source, { ...options, plugins: [[babelPlugin, pluginOptions]] })).code]);
       if (dialect === 'flow') {
         const [, output] = outputs.at(-1);
-        const entry = expression === 'new Map([[1, 2]]).size' ? 'map'
-          : expression === 'typeof Promise.resolve' ? 'promise' : null;
-        if (entry || expression === 'new Map().user') {
-          const family = entry ?? 'map';
-          const imports = output.matchAll(/^import .*?["'](?<module>[^"']+)["'];/gmu).map(match => match.groups.module);
-          const found = imports.some(module => method === 'usage-global'
-            ? module.endsWith(`/modules/es.${ family }.js`) || module.includes(`/modules/es.${ family }.`)
-            : module.includes(`/${ family }/`) || module.endsWith(`/${ family }`));
-          check(`${ name }/${ method }/runtime import`, found, entry !== null);
+        const expectedImports = EXPECTED_FLOW_IMPORTS[expression]?.[method];
+        if (expectedImports) {
+          const parsed = await parseAsync(output, options);
+          checkDeep(`${ name }/${ method }/runtime imports`, importSources(parsed.program, filename), expectedImports);
         }
         continue;
       }

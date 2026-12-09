@@ -12,9 +12,7 @@ const requireBabel = process.env.BABEL_REQUIRE_FROM
   ? createRequire(pathToFileURL(`${ path.resolve(process.env.BABEL_REQUIRE_FROM) }/`).href)
   : createRequire(import.meta.url);
 const { transformAsync } = requireBabel('@babel/core');
-const { check, checkDeep, finish } = createChecker('destructure-plan-runtime', {
-  tsc: 'Destructuring user-valued, missing and written builtin slots exercises runtime coercions.',
-});
+const { check, checkDeep, finish } = createChecker('destructure-plan-runtime');
 const OPTIONS = { method: 'usage-pure', version: '4.0', targets: { ie: 11 } };
 const TMP = path.join(import.meta.dirname, '../transpiler-differential/tmp');
 await fs.ensureDir(TMP);

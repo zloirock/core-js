@@ -13,25 +13,50 @@ const requireBabel = BABEL_REQUIRE_FROM
   ? createRequire(pathToFileURL(`${ path.resolve(BABEL_REQUIRE_FROM) }/`).href)
   : createRequire(import.meta.url);
 const { transformAsync, parseSync } = requireBabel('@babel/core');
+const traverse = requireBabel('@babel/traverse').default;
 const { check, checkTruthy, finish } = createChecker('native-wrapper-preparation');
 const options = { configFile: false, babelrc: false, filename: 'input.mjs' };
 
 function inspect(code) {
   let spreads = 0;
   let emptyPatterns = 0;
-  const refs = new Set();
+  let liveRefs = 0;
+  let deadRefs = 0;
+  const seenBindings = new Set();
   // eslint-disable-next-line node/no-sync -- structural assertions inspect one completed output synchronously
-  walkAstNodes({ root: parseSync(code, options), visit(node) {
-    if (node.type === 'SpreadElement') spreads++;
-    if (node.type === 'ObjectPattern' && !node.properties.length) emptyPatterns++;
-    if (node.type === 'Identifier' && /^_ref\d*$/u.test(node.name)) refs.add(node.name);
-  } });
-  return { spreads, emptyPatterns, refs: refs.size };
+  const ast = parseSync(code, options);
+  walkAstNodes({
+    root: ast,
+    visit(node) {
+      if (node.type === 'SpreadElement') spreads++;
+      if (node.type === 'ObjectPattern' && !node.properties.length) emptyPatterns++;
+    },
+  });
+  traverse(ast, {
+    ObjectProperty(path) {
+      if (path.parent.type !== 'ObjectPattern' || path.node.computed || path.node.shorthand) return;
+      if (path.node.key.type !== 'Identifier' || (path.node.key.name !== 'x' && path.node.key.name !== 'y')) return;
+      if (path.node.value.type !== 'Identifier') return;
+      const binding = path.scope.getBinding(path.node.value.name);
+      if (!binding || seenBindings.has(binding)) return;
+      seenBindings.add(binding);
+      if (binding.referenced) liveRefs++;
+      else deadRefs++;
+    },
+  });
+  return { spreads, emptyPatterns, liveRefs, deadRefs };
 }
 
-// Controls make both structural observations non-vacuous before inspecting transformed code.
+// Controls make structural observations non-vacuous before inspecting transformed code.
 check('spread detector control', inspect('const a = [...[Array]];').spreads, 1);
-check('capture detector control', inspect('const { x: _ref } = source;').refs, 1);
+check('dead capture detector control/live', inspect('const { x: _ref } = source;').liveRefs, 0);
+check('dead capture detector control/dead', inspect('const { x: _ref } = source;').deadRefs, 1);
+check('dead renamed capture detector control/live', inspect('const { x: _capture } = source;').liveRefs, 0);
+check('dead renamed capture detector control/dead', inspect('const { x: _capture } = source;').deadRefs, 1);
+check('live capture detector control/live', inspect('const { x: _ref } = source; use(_ref);').liveRefs, 1);
+check('live capture detector control/dead', inspect('const { x: _ref } = source; use(_ref);').deadRefs, 0);
+check('live renamed capture detector control/live', inspect('const { x: _capture } = source; use(_capture);').liveRefs, 1);
+check('live renamed capture detector control/dead', inspect('const { x: _capture } = source; use(_capture);').deadRefs, 0);
 check('coercion detector control', inspect('const { x: {} } = source;').emptyPatterns, 1);
 
 const cases = [
@@ -63,7 +88,8 @@ for (const method of ['usage-pure', 'usage-global']) for (const [name, source, s
     const facts = inspect(code);
     check(`${ label }/written spread survives`, facts.spreads, spreads);
     if (live !== undefined && method === 'usage-pure') {
-      check(`${ label }/capture has a reader`, facts.refs > 0, live);
+      check(`${ label }/capture has a reader`, facts.liveRefs > 0, live);
+      check(`${ label }/no dead capture binding`, facts.deadRefs, 0);
       if (!live) check(`${ label }/coercion survives`, facts.emptyPatterns, 1);
     }
     if (name === 'neighbour' || name === 'constructor') {

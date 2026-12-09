@@ -312,29 +312,21 @@ try {
         ? (await transform(output, erase)).code : output;
       const file = path.join(DIR, `case-${ count++ }.mjs`);
       await fs.outputFile(file, `${ setup }\n${ code }`);
-      // Babel's standalone destructuring lowering moves this target key before the
-      // constructor getter. Keep its count and preceding write observable here;
-      // every output before that external lowering retains the exact native order.
+      // Babel's standalone destructuring lowering moves this target key immediately before
+      // the constructor getter; pin that exact external transposition rather than reordering
+      // `target` from arbitrary positions.
       // https://github.com/babel/babel/issues/18359
-      const externalTargetOrder = name === 'nested target retains constructor' && host === 'unplugin lowered';
-      function observed(key) {
-        if (!externalTargetOrder || !key.startsWith('OK|')) return key;
-        const [status, value, observedEffects] = key.split('|', 3);
-        const events = JSON.parse(observedEffects);
-        return `${ status }|${ value }|${ JSON.stringify([
-          ...events.filter(effect => effect !== 'target'),
-          ...events.filter(effect => effect === 'target'),
-        ]) }`;
-      }
+      const expectedEffects = name === 'nested target retains constructor' && host === 'unplugin lowered'
+        ? ['source', 'key', 'target', 'function'] : effects;
       check(
         `${ name }/${ host }/full`,
-        observed(await runInWorker(file, { strip: false })),
-        `OK|${ JSON.stringify(result) }|${ JSON.stringify(effects) }`,
+        await runInWorker(file, { strip: false }),
+        `OK|${ JSON.stringify(result) }|${ JSON.stringify(expectedEffects) }`,
       );
       if (host !== 'native') check(
         `${ name }/${ host }/stripped`,
-        observed(await runInWorker(file)),
-        `OK|${ JSON.stringify(strippedResult) }|${ JSON.stringify(effects) }`,
+        await runInWorker(file),
+        `OK|${ JSON.stringify(strippedResult) }|${ JSON.stringify(expectedEffects) }`,
       );
     }
   }

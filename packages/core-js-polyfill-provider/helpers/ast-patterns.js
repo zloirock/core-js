@@ -8038,7 +8038,7 @@ function pairPatternReceiverSlots(pattern, rhs, name, ctx, pair) {
   const sources = pairerSources(rhs, ctx);
   if (sources) return sources.flatMap(({ source }) => pair(pattern, source, ctx));
   if (ctx?.selectionLevels && (getFallbackBranchSlots(rhs) || LOGICAL_ASSIGN_OPS.has(rhs?.operator))) {
-    ctx.selectionLevels.push({ pattern, rhs });
+    ctx.selectionLevels.push({ pattern, rhs, inDefault: Boolean(ctx.inDefault) });
   }
   // an array WRAPPER holds the receiver in a slot of its own (`const [{ Map }] = [globalThis]`) - it
   // reads no member itself, so it only descends, against the same candidates the value pairing takes
@@ -8059,7 +8059,7 @@ function pairPatternReceiverSlots(pattern, rhs, name, ctx, pair) {
         if (rhs?.type !== 'ArrayExpression') for (const read of slots) ctx?.positionalReads?.add(read);
         else for (const read of slots) ctx?.rawReads?.add(read);
       }
-      if (element.type === 'AssignmentPattern') out.push(...pair(slot, element.right, ctx));
+      if (element.type === 'AssignmentPattern') out.push(...pairPatternDefault(slot, element.right, ctx, pair));
     }
     return out;
   }
@@ -8074,11 +8074,11 @@ function pairPatternReceiverSlots(pattern, rhs, name, ctx, pair) {
     if (slot?.type === 'Identifier' && slot.name !== name && !ctx?.includeBindings) continue;
     const key = patternPropKey(prop, ctx, pattern);
     if (key === null) {
-      if (prop.computed && rhs) ctx?.opaqueKeys?.push({ receiver: rhs, key: prop.key });
+      if (prop.computed && rhs) ctx?.opaqueKeys?.push({ receiver: rhs, key: prop.key, prop, inDefault: Boolean(ctx.inDefault) });
       // An unknown source key does not hide the default's own receiver. It still
       // supplies the nested reads whenever the runtime slot is undefined.
       if (isDestructurePattern(slot) && prop.value.type === 'AssignmentPattern') {
-        out.push(...pair(slot, prop.value.right, ctx));
+        out.push(...pairPatternDefault(slot, prop.value.right, ctx, pair));
       }
       continue;
     }
@@ -8105,7 +8105,7 @@ function pairPatternReceiverSlots(pattern, rhs, name, ctx, pair) {
         }
       }
       if (prop.value.type === 'AssignmentPattern') {
-        out.push(...pair(slot, prop.value.right, ctx));
+        out.push(...pairPatternDefault(slot, prop.value.right, ctx, pair));
       }
       continue;
     }
@@ -8116,9 +8116,23 @@ function pairPatternReceiverSlots(pattern, rhs, name, ctx, pair) {
   return out;
 }
 
+// Mark receivers paired inside an AssignmentPattern default so callers can separate
+// default-supplied receivers from the enclosing host's own source.
+function pairPatternDefault(slot, right, ctx, pair) {
+  if (!ctx?.defaultReceivers) return pair(slot, right, ctx);
+  const { inDefault = false } = ctx;
+  ctx.inDefault = true;
+  try {
+    return pair(slot, right, ctx);
+  } finally {
+    ctx.inDefault = inDefault;
+  }
+}
+
 // A slot can be visited against several sources. Keep each receiver beside the one source node.
 function recordPatternReceiverSlot(out, prop, rhs, ctx) {
   out.push(prop);
+  if (ctx?.inDefault) ctx.defaultReceivers?.add(rhs);
   if (ctx?.slotReceivers && !ctx.slotReceivers.get(prop)?.includes(rhs)) pushMultimap(ctx.slotReceivers, prop, rhs);
 }
 

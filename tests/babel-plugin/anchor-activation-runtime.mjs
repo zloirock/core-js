@@ -303,7 +303,7 @@ export const r = ${ value };`;
   // Keep this exact no-proxy case before lowering. A post-only transform sees effectful
   // member keys instead of a pattern, a spelling outside that lane's proxy-collapse contract.
   const capturedSource = `export const effects = [];
-export const r = 'passed';
+export let r = 'not-run';
 QUnit.test('a consumed realm assignment serves nested constructors without native proxies', assert => {
   const proxy = 'self';
   const ctor = 'Promise';
@@ -318,6 +318,7 @@ QUnit.test('a consumed realm assignment serves nested constructors without nativ
   const kept = { globalThis: { Array: { unknown } } } = globalThis;
   assert.same(kept, globalThis);
   assert.same(unknown, undefined);
+  r = 'passed';
 });`;
   const assertionSetup = `const QUnit = { test(name, body) { body({
   same(actual, expected) { if (actual !== expected) throw new Error(name + ': identity'); },

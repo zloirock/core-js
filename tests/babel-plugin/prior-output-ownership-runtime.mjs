@@ -148,7 +148,7 @@ try {
       function read(other) {
         const { groupBy } = ${ selection };
         const groups = groupBy([7], String);
-        return typeof groups.get === 'function' ? groups.get('7') : groups['7'];
+        return typeof groups.get === 'function' ? ['map', groups.get('7')] : ['object', groups['7']];
       }
       export const r = [read({}), read(box)];
       export const effects = [];
@@ -169,7 +169,8 @@ try {
       check(`global/${ selection }/${ host }/Object.groupBy`, output.includes('/es.object.group-by'), needsObject);
       const file = path.join(dir, 'case.mjs');
       await fs.writeFile(file, output);
-      check(`global/${ selection }/${ host }/stripped`, await runInWorker(file), 'OK|[[7],[7]]|[]');
+      const expected = needsObject ? 'OK|[["object",[7]],["map",[7]]]|[]' : 'OK|[["map",[7]],["map",[7]]]|[]';
+      check(`global/${ selection }/${ host }/stripped`, await runInWorker(file), expected);
     }
   }
 } finally {

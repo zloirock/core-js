@@ -9,7 +9,7 @@ import { renderRetainedObjectCapture } from '../../packages/core-js-polyfill-pro
 import { hostSlot } from '../../packages/core-js-polyfill-provider/render.js';
 import estreeToBabel from '../../packages/core-js-babel-plugin/internals/estree-to-babel.js';
 import { runInWorker } from '../transpiler-differential/realm-runner.mjs';
-import { createChecker, repeatsDefaultPass, scenarioSource } from '../polyfill-provider/harness.mjs';
+import { createChecker, expectError, repeatsDefaultPass, scenarioSource } from '../polyfill-provider/harness.mjs';
 
 const requireBabel = process.env.BABEL_REQUIRE_FROM
   ? createRequire(pathToFileURL(`${ path.resolve(process.env.BABEL_REQUIRE_FROM) }/`).href)
@@ -67,7 +67,7 @@ for (const kind of ['const', 'let', 'var']) {
     `default/${ kind }/${ present }`,
     `function select() { effects.push('select'); return ${ present ? '{ k: { of: x => x + 7, missing: 19 } }' : '{}' }; }
 namespace N { export ${ kind } before = effects.push('before'),
-  { k: { of, [(effects.push('key'), 'missing')]: value } = Array } = select(), after = effects.push('after'); }
+  ${ expectError('runtime default probes an optional or absent property on select()') }  { k: { of, [(effects.push('key'), 'missing')]: value } = Array } = select(), after = effects.push('after'); }
 r = [Object.keys(N).sort().join(','), N.of(3), N.value === ${ present ? '19' : 'undefined' }];`,
     ['after,before,of,value', present ? 10 : [3], true],
     ['before', 'select', 'key', 'after'],
@@ -85,7 +85,8 @@ r = [Object.keys(N).sort().join(','), N.at.call([4, 9], -1), N.keys.call([4, 9])
 for (const kind of ['let', 'var']) cases.push([
   `adjacent/${ kind }`,
   `function key() { effects.push('key'); return 'of'; }
-namespace N { export ${ kind } before, { Array: { [key()]: a, from: b } } = JSON.parse('true') && { Array },
+namespace N { export ${ kind } before,
+  ${ expectError('dynamic key must remain opaque string so Array.of is read dynamically') }  { Array: { [key()]: a, from: b } } = JSON.parse('true') && { Array },
   ready = [typeof N.a, typeof N.b], { at: tail } = [2]; }
 r = [Object.keys(N), N.ready, N.b([3]), N.tail.call([2], 0)];`,
   [['a', 'b', 'ready', 'tail'], ['function', 'function'], [3], 2],
@@ -96,9 +97,9 @@ cases.push([
   'redeclared-var',
   `function key() { effects.push('key'); return 'of'; }
 namespace N {
-  export var { Array: { [key()]: a, from: b } } = JSON.parse('true') && { Array };
+  ${ expectError('dynamic key must remain opaque string so Array.of is read dynamically') }  export var { Array: { [key()]: a, from: b } } = JSON.parse('true') && { Array };
   effects.push('middle');
-  export var { Array: { [key()]: aa, from: b } } = JSON.parse('true') && { Array }, ready = [typeof N.aa, typeof N.b];
+  ${ expectError('dynamic key must remain opaque string so Array.of is read dynamically') }  export var { Array: { [key()]: aa, from: b } } = JSON.parse('true') && { Array }, ready = [typeof N.aa, typeof N.b];
 }
 r = [Object.keys(N), N.b([3]), N.ready];`,
   [['a', 'b', 'aa', 'ready'], [3], ['function', 'function']],
@@ -172,7 +173,7 @@ r = [Object.keys(Outer).join(','), Object.keys(Outer.Inner).join(','), Outer.Inn
 
 try {
   for (const [name, body, result, effects, stripped = result] of cases) {
-    const source = `export let r; export const effects = []; ${ body }`;
+    const source = scenarioSource(`export let r; export const effects = []; ${ body }`, { label: name });
     const outputs = [['native', source]];
     try {
       const babel = await transformAsync(source, {

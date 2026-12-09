@@ -201,7 +201,7 @@ try {
         check(`${ name }/${ method }/${ host }/full`, await runInWorker(file, { strip: false }), expected);
         if (host !== 'native') check(
           `${ name }/${ method }/${ host }/stripped`,
-          await runInWorker(file),
+          await runInWorker(file, { stripGlobals: ['Promise', 'Iterator', 'globalThis'] }),
           method === 'usage-pure' && pureStripped === 'native-pattern' ? 'ERR|TypeError'
             : `OK|${ JSON.stringify(method === 'usage-pure' ? pureStripped : result) }|${ JSON.stringify(effects) }`,
         );

@@ -72,17 +72,19 @@ function verdictOf(code, id) {
   const authorCJS = /\bmodule\.exports\b|\bexports\.\w|\b__dirname\b|\b__filename\b/.test(code)
     || /(?:^|[^"])\brequire\("(?!core-js\/modules\/|@core-js\/pure\/)/m.test(code);
   const injects = ourRequire || ourImport;
+  const style = ourRequire && ourImport ? 'mixed' : ourRequire ? 'cjs' : ourImport ? 'esm' : 'none';
   // CommonJS text in .mjs is already incompatible with its loader. It cannot license
   // another require from our injection, even after entry-global consumes the last import.
   const pinnedESM = id.endsWith('.mjs');
-  if (pinnedESM && ourRequire) return { verdict: 'loads nowhere: our require in an ESM file', injects };
-  if ((authorESM || pinnedESM) && authorCJS) return { verdict: 'author-mixed', injects };
-  if (authorESM && ourRequire) return { verdict: 'loads nowhere: our require beside the author\'s ESM', injects };
-  if (authorCJS && ourImport) return { verdict: 'loads nowhere: our import beside the author\'s CommonJS', injects };
-  return { verdict: ourRequire ? 'cjs' : ourImport ? 'esm' : 'no injection', injects };
+  if (ourRequire && ourImport) return { verdict: 'loads nowhere: our mixed import and require', injects, style };
+  if (pinnedESM && ourRequire) return { verdict: 'loads nowhere: our require in an ESM file', injects, style };
+  if ((authorESM || pinnedESM) && authorCJS) return { verdict: 'author-mixed', injects, style };
+  if (authorESM && ourRequire) return { verdict: 'loads nowhere: our require beside the author\'s ESM', injects, style };
+  if (authorCJS && ourImport) return { verdict: 'loads nowhere: our import beside the author\'s CommonJS', injects, style };
+  return { verdict: ourRequire ? 'cjs' : ourImport ? 'esm' : 'no injection', injects, style };
 }
 
-const injected = new Map();
+const injected = { babel: new Map(), unplugin: new Map() };
 for (const id of ['/p.js', '/p.mjs']) for (const method of ['entry-global', 'usage-global', 'usage-pure']) {
   for (const [esmLabel, esm] of ESM_SIDE) {
     for (const [cjsLabel, cjs] of CJS_SIDE) {
@@ -96,8 +98,8 @@ for (const id of ['/p.js', '/p.mjs']) for (const method of ['entry-global', 'usa
         sourceType: 'module',
         plugins: [['../../packages/core-js-babel-plugin/index.js', { method, version: '4.0', targets: { ie: 11 } }]],
       })?.code ?? '';
-      const { verdict, injects } = verdictOf(out, id);
-      if (injects) injected.set(method, (injected.get(method) ?? 0) + 1);
+      const { verdict, injects, style } = verdictOf(out, id);
+      if (injects) injected.babel.set(method, (injected.babel.get(method) ?? 0) + 1);
       check(
         `spelling/${ id }/${ method } esm=${ esmLabel } cjs=${ cjsLabel }`,
         verdict.startsWith('loads nowhere') ? `${ verdict }\n${ out }` : 'ok',
@@ -109,15 +111,25 @@ for (const id of ['/p.js', '/p.mjs']) for (const method of ['entry-global', 'usa
       // would read every untouched cell as a divergence
       const other = createUnplugin({ method, version: '4.0', targets: { ie: 11 } })
         .transform.call({ warn: noop }, source, id)?.code ?? source;
-      check(`spelling/${ id }/${ method } esm=${ esmLabel } cjs=${ cjsLabel } - both legs agree`, verdictOf(other, id).verdict, verdict);
+      const otherResult = verdictOf(other, id);
+      if (otherResult.injects) injected.unplugin.set(method, (injected.unplugin.get(method) ?? 0) + 1);
+      check(`spelling/${ id }/${ method } esm=${ esmLabel } cjs=${ cjsLabel } - both legs agree`, otherResult.verdict, verdict);
+      check(`spelling/${ id }/${ method } esm=${ esmLabel } cjs=${ cjsLabel } - both legs inject same style`, otherResult.style, style);
     }
   }
 }
 // the enumeration means nothing unless the cells inject: a usage method has a claim in every one of
 // them, while `entry-global` has something to do only where the ESM side spells the entry itself
-check('spelling/every usage-global cell injects', injected.get('usage-global'), 2 * ESM_SIDE.length * CJS_SIDE.length);
-check('spelling/every usage-pure cell injects', injected.get('usage-pure'), 2 * ESM_SIDE.length * CJS_SIDE.length);
-check('spelling/entry-global injects exactly where the entry stands', injected.get('entry-global'), 2 * CJS_SIDE.length);
+for (const [host, counts] of Object.entries(injected)) {
+  check(`spelling/${ host }/every usage-global cell injects`, counts.get('usage-global'), 2 * ESM_SIDE.length * CJS_SIDE.length);
+  check(`spelling/${ host }/every usage-pure cell injects`, counts.get('usage-pure'), 2 * ESM_SIDE.length * CJS_SIDE.length);
+  check(`spelling/${ host }/entry-global injects exactly where the entry stands`, counts.get('entry-global'), 2 * CJS_SIDE.length);
+}
 
+check(
+  'mixed own import and require is rejected on .js',
+  verdictOf('import "core-js/modules/es.array.at";\nrequire("core-js/modules/es.array.from");', '/p.js').verdict,
+  'loads nowhere: our mixed import and require',
+);
 throwsWith('invalid output fails parsing', () => verdictOf('const = ;', '/bad.js'), '/bad.js:');
 finish();

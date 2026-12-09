@@ -45,8 +45,9 @@ try {
     const source = `export const effects = [];
 export let held, other, r;
 const holder = makeHolder(value => { held = value; });
+function tag(value) { return value === undefined ? 'undefined' : value === null ? 'null' : value === globalThis; }
 try { r = [${ expression }]; } catch (error) { r = [error.name]; }
-r.push(held === undefined ? 'undefined' : held === null ? 'null' : held === globalThis, written());`;
+r.push(tag(held), tag(other), written());`;
     scenarioSource(source);
     const { code: babel } = await transformAsync(source, {
       configFile: false,

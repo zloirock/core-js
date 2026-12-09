@@ -2024,6 +2024,7 @@ function collectHeldReceivers({
     keyNamed = true,
     keepsCallRead = false,
     rawRead = false,
+    globalRead = false,
     patternRead = false,
   }) {
     // the receiver's VALUE: an effect prefix ahead of it runs where the read stands and names nothing
@@ -2058,7 +2059,10 @@ function collectHeldReceivers({
         }
       }
     }
-    for (const name of answeredKeys?.get(readKey) ?? []) heldInSlot.add(name);
+    for (const name of answeredKeys?.get(readKey) ?? []) {
+      heldInSlot.add(name);
+      if (globalRead) globalOnly.add(name);
+    }
     if (typeof readKey !== 'string' || !hasNarrowEntryStaticKey(readKey)) return;
     const retainedBinding = readsRetainedBinding(aliasInit, member ? root : target, retainedBindings);
     rawRead ||= retainedBinding;
@@ -2076,7 +2080,10 @@ function collectHeldReceivers({
     // graph also holds values for it. A retained static reads through the binding pure mints.
     const realm = member ? realmGlobalName(programNode, target) : null;
     if (realm) {
-      if ((!keyNamed || rawRead) && hasNarrowEntry(realm) && hasOwnStaticDefinition(realm, readKey)) heldInSlot.add(realm);
+      if ((!keyNamed || rawRead) && hasNarrowEntry(realm) && hasOwnStaticDefinition(realm, readKey)) {
+        heldInSlot.add(realm);
+        if (globalRead) globalOnly.add(realm);
+      }
       if (!values.length) return;
     }
     const reassigned = hasReachedGuarded(reached, guardedAliases, guardedKeys);
@@ -2150,6 +2157,7 @@ function collectHeldReceivers({
     }
     for (const name of names) {
       heldInSlot.add(name);
+      if (globalRead) globalOnly.add(name);
       if (open) unnamedReadNames.add(name);
     }
   }
@@ -2311,6 +2319,7 @@ function collectHeldReceivers({
     read,
     positional,
     defaultKey,
+    globalRead = false,
   ] of memberReceivers) {
     // A disabled receiver still reading the native realm does not consume our constructor.
     // A retained pattern property can read a receiver substituted outside that property instead.
@@ -2335,6 +2344,7 @@ function collectHeldReceivers({
         keyNamed: readKeys.length === 1,
         keepsCallRead,
         rawRead: rawRead || optedOut || positional || rawDefault,
+        globalRead: globalRead && !optedOut,
         patternRead: !member,
       });
     }
@@ -2364,6 +2374,7 @@ function collectHeldReceivers({
           heldInSlot.add(name);
         } else if (hasOwnStaticDefinition(name, readKey)) {
           heldInSlot.add(name);
+          if (globalRead && !optedOut) globalOnly.add(name);
         }
       }
       if (opaqueOnly) continue;
@@ -6376,6 +6387,7 @@ export function escapedCtorReferencesReducer({
     keepsSelectedReceiver = false,
     belowSource = false,
     rawRead = false,
+    globalRead = false,
     assignment = false,
     frame = null,
   } = {}) {
@@ -6409,6 +6421,7 @@ export function escapedCtorReferencesReducer({
     const selections = keepsSelectedReceiver ? null : [];
     const rawReads = new Set();
     const positionalReads = new Set();
+    const defaultReceivers = globalRead ? new Set() : null;
     // ... a static context's `this` reads its class's statics, and its heritage's where the class defines
     // none: the pattern pairs against that heritage, as a member read of `this` does
     const thisClass = source?.type === 'ThisExpression' ? heritageStaticMembers.get(frame?.thisOwner) : null;
@@ -6426,6 +6439,7 @@ export function escapedCtorReferencesReducer({
       selectionLevels: selections,
       rawReads,
       positionalReads,
+      defaultReceivers,
       belowSource,
     });
     for (const [slot, receivers] of levels) for (const receiver of receivers) {
@@ -6444,6 +6458,7 @@ export function escapedCtorReferencesReducer({
         slot,
         positionalReads.has(slot),
         defaultKey,
+        globalRead && !defaultReceivers.has(receiver),
       ]);
     }
     // ... and a SELECTION the host does not keep whole hands the pattern one arm per run: pure mirrors an
@@ -6454,10 +6469,11 @@ export function escapedCtorReferencesReducer({
     // the host's level and on each level a literal pairs below it (`{ W: { groupBy } } = { W: M || Object }`),
     // an arm's literal included, which the pairing hands back (`selectionLevels`). a CALL arm reads its slots
     // off what the call returns, as the call alone as the source does (`pick() || Set`)
-    for (const { pattern: level, rhs } of selections ?? []) {
+    for (const { pattern: level, rhs, inDefault } of selections ?? []) {
       for (const arm of flattenBranchingValueNodes([rhs])) {
         if (!isReceiverShapedNode(arm) && !isCallShape(arm) && arm.type !== 'ObjectExpression' && arm.type !== 'ArrayExpression') continue;
         const armLevels = new Map();
+        const armDefaults = globalRead && !inDefault ? new Set() : null;
         patternReceiverSlotNodes(level, arm, null, {
           includeNestedReceivers: true,
           includeBindings: true,
@@ -6466,19 +6482,51 @@ export function escapedCtorReferencesReducer({
           slotReceivers: armLevels,
           selectionLevels: selections,
           opaqueKeys,
+          defaultReceivers: armDefaults,
+          inDefault,
         });
         for (const [slot, receivers] of armLevels) for (const receiver of receivers) {
-          memberReceivers.push([receiver, null, foldedPropertyKeyName(slot), true, false, false, null, false, false, slot]);
+          const thrownRead = globalRead && !inDefault && !armDefaults?.has(receiver);
+          memberReceivers.push([
+            receiver,
+            null,
+            foldedPropertyKeyName(slot),
+            true,
+            false,
+            false,
+            null,
+            false,
+            thrownRead,
+            slot,
+            false,
+            null,
+            thrownRead,
+          ]);
         }
       }
     }
     // ... and a computed key the pairing cannot name selects the slot the member spelling `receiver[key]`
     // does: recorded as that read - an opaque selection, and a read of each key it may fold to - for the
     // key canon to judge once the graph is complete. no host guards a read whose key it cannot name
-    for (const { receiver, key } of opaqueKeys) {
+    for (const { receiver, key, prop, inDefault } of opaqueKeys) {
       const member = { type: 'MemberExpression', object: receiver, property: key, computed: true };
       opaqueReads.set(member, null);
-      memberReceivers.push([receiver, null, null, true, false, false, member, keepsCallRead]);
+      const thrownRead = globalRead && !inDefault;
+      memberReceivers.push([
+        receiver,
+        null,
+        null,
+        true,
+        false,
+        false,
+        member,
+        keepsCallRead,
+        thrownRead,
+        prop,
+        false,
+        null,
+        thrownRead,
+      ]);
     }
   }
   // the call is recorded here and read once the walk is over: which function it invokes and what
@@ -6869,7 +6917,7 @@ export function escapedCtorReferencesReducer({
       case 'ThrowStatement':
         if (frame.throwHandler) {
           recordPatternAlias(frame.throwHandler.param, node.argument, frame.throwHandler);
-          recordPatternReceivers(frame.throwHandler.param, node.argument, { rawRead: true, belowSource: true, frame });
+          recordPatternReceivers(frame.throwHandler.param, node.argument, { rawRead: true, globalRead: true, belowSource: true, frame });
         } else escaped.add(node.argument);
         break;
       // a yield hands the value to the iterator's consumer

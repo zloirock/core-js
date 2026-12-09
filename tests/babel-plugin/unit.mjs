@@ -10,6 +10,7 @@ import {
   runShards,
   shardSlice,
 } from './fixture-shards.mjs';
+import { mergeScenarioSources, scenarioOrigin, scenarioSources, suiteTscIntents } from '../polyfill-provider/harness.mjs';
 
 const SUITES = [
   './babel-compat.mjs',
@@ -165,14 +166,62 @@ async function runSuiteSlice(slice) {
   return { passed: slice.length, realmMemo };
 }
 
+function sourceOrder({ suite, where }) {
+  const file = where?.split(':', 1)[0];
+  return suiteOrder.get(`./${ file }`) ?? suiteOrder.get(`./${ suite }.mjs`) ?? Number.MAX_SAFE_INTEGER;
+}
+
+function collectScenarioRecords() {
+  return scenarioSources.map((row, seq) => {
+    const origin = row.site ? scenarioOrigin(row) : { suite: row.suite, where: row.where ?? null };
+    return {
+      order: sourceOrder(origin),
+      seq,
+      code: row.code,
+      dialect: row.dialect,
+      label: row.label,
+      suite: origin.suite,
+      where: origin.where,
+    };
+  });
+}
+
+async function runTscValidity() {
+  const providerDir = path.resolve(import.meta.dirname, '../polyfill-provider');
+  if (!await fs.pathExists(path.join(providerDir, 'node_modules/typescript/package.json'))) {
+    await $({ cwd: providerDir })`npm ci --no-audit --no-fund --loglevel=error --force`;
+  }
+  await import('../polyfill-provider/tsc-validity.mjs?mode=scenarios');
+}
+
 function logRealmMemo({ reused = 0, evaluated = 0, live = 0 }) {
   echo(`realm memo: ${ reused } reused, ${ evaluated } evaluated, ${ live } always live`);
 }
 
 if (FIXTURE_SHARD) {
   const { passed, realmMemo } = await runSuiteSlice(shardSlice(schedule));
-  emitShardSummary(realmMemo ? { passed, ...realmMemo } : { passed });
+  const summary = realmMemo ? { passed, ...realmMemo } : { passed };
+  if (!process.env.BABEL_REQUIRE_FROM) {
+    summary.sources = collectScenarioRecords();
+    summary.intents = suiteTscIntents.entries().toArray();
+  }
+  emitShardSummary(summary);
 } else {
+  const HELPERS = new Set([
+    'fixture-options.mjs',
+    'fixture-output.mjs',
+    'fixture-shards.mjs',
+    'index.mjs',
+    'realm-memo-session.mjs',
+    'removed-write-co-transform-source.mjs',
+    'unit.mjs',
+  ]);
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const listed = new Set([...allKnown, './fixture-size.mjs', './package-resolution.mjs']);
+  const orphans = (await fs.readdir(here))
+    .filter(file => file.endsWith('.mjs') && !HELPERS.has(file) && !listed.has(`./${ file }`));
+  if (orphans.length) throw new Error(`babel-plugin unit: ${ orphans.join(', ') } imported by nothing`);
+
   const { cyan, green } = chalk;
   const shards = defaultShardCount(schedule.length, 1);
   if (shards > 1) {
@@ -182,8 +231,14 @@ if (FIXTURE_SHARD) {
       throw new Error(`babel-plugin unit: expected ${ activeSuites.length } suites, got ${ totals.passed }`);
     }
     if (Object.hasOwn(totals, 'evaluated')) logRealmMemo(totals);
+    if (!process.env.BABEL_REQUIRE_FROM) {
+      for (const [suite, reason] of totals.intents ?? []) suiteTscIntents.set(suite, reason);
+      for (const row of mergeScenarioSources(totals.sources ?? [])) scenarioSources.push(row);
+      await runTscValidity();
+    }
   } else {
     const { realmMemo } = await runSuiteSlice(activeSuites);
     if (realmMemo) logRealmMemo(realmMemo);
+    if (!process.env.BABEL_REQUIRE_FROM) await runTscValidity();
   }
 }

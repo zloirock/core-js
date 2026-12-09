@@ -1,7 +1,7 @@
 // Class statics preserve subclass receivers, own slots, captured bases and native opt-out controls.
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { runInNewContext } from 'node:vm';
+import { createContext, runInContext } from 'node:vm';
 import { transform as lower } from '@swc/core';
 import babelPlugin from '../../packages/core-js-babel-plugin/index.js';
 import createUnplugin from '../../packages/core-js-unplugin/internals/plugin.js';
@@ -3325,7 +3325,12 @@ try {
   const scriptUnplugin = createUnplugin(scriptOptions).transform(script, 'input.cjs');
   for (const [host, output] of [['babel', scriptBabel.code], ['unplugin', scriptUnplugin.code]]) {
     check(`${ host }/static store in ES5 script`, /\b(?:const|let)\s/u.test(output), false);
-    check(`${ host }/script returns stored value`, runInNewContext(output, { flag: true, require: requireBabel }), 81);
+    const context = createContext({ flag: true, require: requireBabel });
+    check(`${ host }/script returns stored value`, runInContext(output, context), 81);
+    check(`${ host }/script writes Object.groupBy`, runInContext('Object.groupBy', context), 81);
+    const untouched = createContext({ flag: false, require: requireBabel });
+    runInContext(output, untouched);
+    check(`${ host }/script read works when untouched`, JSON.stringify(runInContext('read()', untouched)), '{"a":["a"]}');
   }
   const cycleSource = `import './borrower.mjs';
     export function make() { class C extends Array { static read() { return this.of(2); } } return [C, C.read]; }

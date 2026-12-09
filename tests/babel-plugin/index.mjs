@@ -15,7 +15,7 @@ const { fileURLToPath, pathToFileURL } = require('node:url');
 const { createRequire } = require('node:module');
 
 const { loadBabelOptions } = await import('./fixture-options.mjs');
-const { normalizeDiagnosticPaths, normalizeFixtureOutput, normalizeMachinePaths } = await import('./fixture-output.mjs');
+const { normalizeDiagnosticPaths, normalizeFixtureOutput, normalizeMachinePaths, slashifyPath } = await import('./fixture-output.mjs');
 
 const { FIXTURE_SHARD, defaultShardCount, emitShardSummary, runnerFixtures, runShards } =
   await import('./fixture-shards.mjs');
@@ -97,7 +97,7 @@ let rewritten = 0;
 let regenerated = 0;
 
 function label(directory) {
-  return path.relative(fixturesDir, directory);
+  return slashifyPath(path.relative(fixturesDir, directory));
 }
 
 // counted silently - with 8k+ fixtures the per-pass line drowns the failures
@@ -217,7 +217,7 @@ async function runFixture(directory) {
       const changed = await overwriteVariant(directory, [
         [EXPECTED_SLOTS.errorFile, error ? actual : null],
         [EXPECTED_SLOTS.outputFile, error ? null : actual, normalizeCode],
-        [EXPECTED_SLOTS.debugFile, debugOutput],
+        [EXPECTED_SLOTS.debugFile, debugOutput, normalizeDriftingTargets],
         [EXPECTED_SLOTS.warningsFile, warningsOutput],
       ]);
       if (changed) rewritten++;

@@ -1,6 +1,6 @@
 import { parse as parseProgram } from '@babel/parser';
 import { singleQuasiString } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
-import { moduleSpecifiers } from '../unplugin/phase-imports.mjs';
+import { moduleSpecifierEntries } from '../unplugin/phase-imports.mjs';
 import { fileURLToPath } from 'node:url';
 
 // A filesystem separator is one backslash. Its spelling in emitted JS strings is two.
@@ -16,7 +16,10 @@ export function normalizeDiagnosticPaths(text, rootPath = ROOT_PATH, rootURL = R
   const windowsRoot = rootPath.replaceAll('/', '\\');
   return text.replaceAll(rootURL, '<CWD>/').replaceAll(rootPath, '<CWD>/')
     .replaceAll(windowsRoot.replaceAll('\\', '\\\\'), '<CWD>/').replaceAll(windowsRoot, '<CWD>/')
-    .replaceAll(/<CWD>\/[^\s"')\]]*/gu, part => part.replaceAll('\\\\', '/').replaceAll('\\', '/'));
+    .replaceAll(
+      /"<CWD>\/[^\n\r"]*"|'<CWD>\/[^\n\r']*'|<CWD>\/[^\n\r":]*(?=:(?:\d| ))|(?<=^|\n)<CWD>\/[^\n\r":]*(?=[\n\r]|$)|(?<=\()<CWD>\/[^\n\r"'):]*(?=\))|<CWD>\/[^\s"')\]]*/gu,
+      part => part.replaceAll('\\\\', '/').replaceAll('\\', '/'),
+    );
 }
 
 // Snapshot portability applies only to module specifiers. A user string or raw template
@@ -39,13 +42,14 @@ export function normalizeMachinePaths(code, { rootPath = ROOT_PATH, rootURL = RO
   const parts = [];
   let cursor = 0;
   // A load in a callee sequence precedes the outer call's specifier in the source.
-  const literals = moduleSpecifiers(ast.program, options.sourceFilename).sort((a, b) => a.start - b.start);
-  for (const literal of literals) {
+  const entries = moduleSpecifierEntries(ast.program, options.sourceFilename).sort((a, b) => a.node.start - b.node.start);
+  for (const { node: literal, cjs } of entries) {
     const value = typeof literal?.value === 'string' ? literal.value : singleQuasiString(literal);
     if (value === null) continue;
     const { start, end } = literal;
     let portable = /^(?:[A-Za-z]:[/\\]|\\\\)/u.test(value) ? slashifyPath(value) : value;
-    if (portable.startsWith(rootURL)) portable = `<CWD>/${ portable.slice(rootURL.length) }`;
+    // CommonJS require() never loads a file URL; keep the URL scheme visible there instead of collapsing it to <CWD>/.
+    if (portable.startsWith(rootURL)) portable = `${ cjs ? 'file://' : '' }<CWD>/${ portable.slice(rootURL.length) }`;
     else if (portable.startsWith(rootPath)) portable = `<CWD>/${ portable.slice(rootPath.length) }`;
     if (portable === value) continue;
     let escaped = JSON.stringify(portable).slice(1, -1);

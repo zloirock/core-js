@@ -190,7 +190,7 @@ async function runCases() {
           check(`${ name }/${ method }/${ present }/${ host }/full`, await runInWorker(file, { strip: false }), expected);
           if (host !== 'native') check(
             `${ name }/${ method }/${ present }/${ host }/stripped`,
-            await runInWorker(file, { stripGlobals: ['Promise', 'Iterator'] }),
+            await runInWorker(file, { stripGlobals: ['Promise', 'Iterator', 'globalThis'] }),
             expected,
           );
         }
