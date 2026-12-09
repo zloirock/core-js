@@ -132,10 +132,11 @@ try {
   const replayParent = path.join(directory, 'replay-parent.mjs');
   await fs.writeFile(replayParent, `import { runShards } from ${ JSON.stringify(new URL('./fixture-shards.mjs', import.meta.url).href) };
     await runShards({ script: ${ JSON.stringify(script) }, shards: 2 });`);
-  const replayRun = await $({ cwd: import.meta.dirname, nothrow: true, quiet: true })`zx ${ replayParent }`;
-  deepEqual(replayRun.exitCode, 1);
-  match(replayRun.stdout, /FAIL soft-fixture/u);
+  // Normalize separators for zx's bash `$'...'` quoting on Windows.
+  const replayRun = await $({ cwd: import.meta.dirname, nothrow: true, quiet: true })`zx -- ${ replayParent.replaceAll(path.sep, '/') }`;
+  deepEqual(replayRun.exitCode, 1, replayRun.stderr);
   match(replayRun.stderr, /crash 1\/2/u);
+  match(replayRun.stdout, /FAIL soft-fixture/u);
   const previousShards = process.env.FIXTURE_SHARDS;
   try {
     process.env.FIXTURE_SHARDS = '4';
