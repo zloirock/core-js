@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { sortObjectByKey } from '@core-js/compat/helpers';
+import { isAnyArrayBuffer } from 'node:util/types';
 import { compareVersions } from './target.js';
 
 // Bundle IDs are immutable cache keys for generated scripts.
@@ -25,20 +25,26 @@ function toGenerationId({ scope, exclude, targetRange, versions, minify, compres
   for (const name of [...scope].sort()) hash.update(`${ name }\n`);
   // Stringify exclusion patterns to preserve RegExp source and flags.
   for (const pattern of [...exclude].map(String).sort()) hash.update(`exclude ${ pattern }\n`);
-  // A compression change needs a new generation so cached representations are rebuilt.
+  // Identity-only generations are independent of the compression options format.
+  if (compression.gzip || compression.br) hash.update('compression-options-format 2\n');
   hash.update(`compression ${ canonical(compression) }\n`);
 
   return hash.digest('hex').slice(0, 16);
 }
 
-// Sort records at every depth, including options nested inside a compressor.
 function canonical(value) {
-  return JSON.stringify(value ?? null, (key, entry) => {
-    if (!entry || typeof entry != 'object') return entry;
-    const prototype = Object.getPrototypeOf(entry);
-    const isPlainObject = prototype === null || Object.getPrototypeOf(prototype) === null;
-    return isPlainObject ? sortObjectByKey(entry) : entry;
-  });
+  return JSON.stringify(normalizeHashInput(value ?? null));
+}
+
+function normalizeHashInput(value, key) {
+  if (!value || typeof value != 'object') return value;
+  if (key === 'dictionary') {
+    // Workers clone Buffer as Uint8Array. Hash the dictionary's visible bytes in either planner.
+    if (ArrayBuffer.isView(value)) return Buffer.from(value.buffer, value.byteOffset, value.byteLength).toString('base64');
+    if (isAnyArrayBuffer(value)) return Buffer.from(value).toString('base64');
+  }
+  if (Array.isArray(value)) return value.map(entry => normalizeHashInput(entry));
+  return Object.fromEntries(Object.keys(value).sort().map(name => [name, normalizeHashInput(value[name], name)]));
 }
 
 function serializeSortedModules(modules) {

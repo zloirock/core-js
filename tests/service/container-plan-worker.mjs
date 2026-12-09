@@ -1,4 +1,9 @@
 import { deepStrictEqual, notStrictEqual, ok, rejects, strictEqual } from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+import { gzip as compress } from 'node:zlib';
 import createService from '@core-js/service';
 import { createServiceWithPlanner } from '@core-js/service/container';
 import createReleasePlanner, { PLANNER_CLOSED } from '../../packages/core-js-service-container/release-planner.js';
@@ -12,6 +17,7 @@ function within(promise) {
 }
 
 const planner = createReleasePlanner();
+const directory = await mkdtemp(join(tmpdir(), 'core-js-service-planner-'));
 try {
   for (const scope of [['es.array.at'], ['es.array.at', 'es.object.group-by']]) {
     const options = { scope, targets: { chrome: '90', ie: '11', node: '22' }, ignoreBrowserslistConfig: true };
@@ -25,8 +31,51 @@ try {
     ok(synchronousWarnings.length, 'container-plan-worker-1 #2: fixture produces a planning warning');
     deepStrictEqual(workerWarnings, synchronousWarnings, 'container-plan-worker-1 #3: preserve planning warnings');
   }
+
+  class GzipOptions {
+    strategy = 0;
+    level = 9;
+  }
+  const options = { scope: ['es.array.at'], targets: { ie: '11' }, directory };
+  const dictionary = Buffer.from([0, 17, 42, 255]).subarray(1, 3);
+  for (const gzip of [new GzipOptions(), { dictionary }]) {
+    const serviceOptions = { ...options, compression: { gzip } };
+    const direct = createService(serviceOptions);
+    const first = direct.start();
+    strictEqual(await first.ready, true, 'warm-1 #1: build the baseline with these settings');
+    await first.warmed;
+    const delegated = await within(createServiceWithPlanner(serviceOptions, planner.plan));
+    strictEqual(delegated.plan.generation, direct.plan.generation, 'buckets-4 #13: worker preserves compression settings');
+    const second = delegated.start();
+    strictEqual(await second.ready, false, 'warm-1 #2: reuse the baseline across planners');
+    await second.warmed;
+  }
+
+  const settings = { level: 0 };
+  const direct = createService({ ...options, compression: { identity: true, gzip: settings } });
+  settings.level = 9;
+  const id = direct.plan.baseline.bundleId;
+  await direct.start().warmed;
+  const script = await direct.bundles.get(id, 'identity');
+  const gzipBytes = promisify(compress);
+  deepStrictEqual(await direct.bundles.get(id, 'gzip'), await gzipBytes(script, { level: 0 }), 'configure-4 #12');
+
+  const gzipPrototype = {
+    get level() { return settings.level; },
+    toJSON() { return { level: this.level }; },
+  };
+  const delegated = await within(createServiceWithPlanner({
+    ...options,
+    compression: { identity: true, gzip: Object.create(gzipPrototype) },
+  }, planner.plan));
+  const plain = createService({ ...options, compression: { identity: true, gzip: { level: 9 } } });
+  strictEqual(delegated.plan.generation, plain.plan.generation, 'buckets-4 #16: hash inherited compressor options');
+  notStrictEqual(delegated.plan.generation, direct.plan.generation, 'buckets-4 #17: changing the level starts a generation');
+  await delegated.start().warmed;
+  deepStrictEqual(await delegated.bundles.get(id, 'gzip'), await gzipBytes(script, { level: 9 }), 'configure-4 #13');
 } finally {
   await planner.close();
+  await rm(directory, { recursive: true, force: true });
 }
 
 const faultEntry = new URL(`data:text/javascript,${ encodeURIComponent(`

@@ -512,6 +512,12 @@ try {
   function legacyId(input) {
     return createHash('sha256').update(versions + input).digest('hex').slice(0, 16);
   }
+  for (const encoding of ['gzip', 'br']) {
+    const compression = { [encoding]: {} };
+    const previousGeneration = legacyId(`bundle-id-format 2\ntargets null\nes.array.at\ncompression ${ JSON.stringify(compression) }\n`);
+    const current = createService({ ...migration, compression });
+    notStrictEqual(current.plan.generation, previousGeneration, 'buckets-4 #18: replace caches built with mutable compressor options');
+  }
   const legacy = join(migration.directory, legacyId('targets null\nes.array.at\ncompression {"identity":{}}\n'));
   const obsolete = legacyId('es.array.at\n');
   await mkdir(legacy, { recursive: true });

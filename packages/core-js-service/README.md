@@ -70,10 +70,12 @@ Creating the service computes the bundle plan synchronously. The first Express r
 | `minify` | `true` | Minify generated bundles. |
 | `route` | `'/__core-js'` | Base path for script URLs, relative to the mount point. Must start with `/`. Spaces and Unicode are URL-encoded. Existing percent escapes are preserved. |
 | `delivery` | `'bundle'` | `'bundle'` uses a URL containing the selected bundle ID. `'fixed'` uses one URL and selects the bundle on the script request. |
-| `compression` | `{ identity: true, gzip: true }` | Set the complete list of stored encodings. Use booleans for `identity`, `gzip` and `br`, or zlib options for either compressor. Enable at least one encoding. |
+| `compression` | `{ identity: true, gzip: true }` | Set the complete list of stored encodings. Use booleans for `identity`, `gzip` and `br`, or zlib options for either compressor. The service reads these options at creation. Enable at least one encoding. |
 | `directory` | `null` | Keep bundles in memory. Set a directory to reuse bundles across restarts. |
 | `retain` | `1` | Previous generations to keep on disk after a successful warm-up. `0` keeps only the current one. `null` keeps all. |
 | `warn` | `console.warn` | Receive a message once per condition per service instance. |
+
+For HTTP delivery, leave `finishFlush` at its default or set it to `Z_FINISH` for gzip or `BROTLI_OPERATION_FINISH` for Brotli. Brotli requires an empty or omitted `dictionary` and a disabled or omitted `BROTLI_PARAM_LARGE_WINDOW`. The service rejects `BROTLI_OPERATION_EMIT_METADATA` for `br.flush` because it treats the script as metadata. Incompatible settings throw at service creation.
 
 ## Without Express
 

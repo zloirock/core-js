@@ -9,6 +9,10 @@ type Targets = BrowserslistQuery | (TargetObject & Pick<Options, "configPath" | 
 /** Reports a warning once per condition and returns whether it was emitted. */
 type Warn = (condition: string, message: string) => boolean;
 
+// Accept named zlib interfaces as well as open option records without requiring Node declarations.
+type CompressionOptions<Key extends string> = Readonly<Record<string, unknown>>
+  | { readonly [option in 'chunkSize' | 'dictionary' | 'flush' | 'finishFlush' | 'info' | 'maxOutputLength' | Key]?: unknown };
+
 interface Options {
   /** Modules the application may use, before the build filters them by target. */
   scope: readonly string[];
@@ -47,8 +51,8 @@ interface Options {
    */
   compression?: {
     identity?: boolean,
-    gzip?: boolean | Readonly<Record<string, unknown>>,
-    br?: boolean | Readonly<Record<string, unknown>>,
+    gzip?: boolean | CompressionOptions<'level' | 'memLevel' | 'strategy' | 'windowBits'>,
+    br?: boolean | CompressionOptions<'params'>,
   };
   /** Receives each warning condition once per service instance. Defaults to `console.warn`. */
   warn?: ((message: string) => void) | null;
