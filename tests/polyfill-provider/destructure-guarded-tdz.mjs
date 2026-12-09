@@ -36,6 +36,10 @@ try {
     }
   }
 } finally {
-  await fs.remove(directory);
+  try {
+    await fs.remove(directory);
+  } catch (error) {
+    console.error(error);
+  }
 }
 finish();

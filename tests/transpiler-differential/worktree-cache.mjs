@@ -106,11 +106,19 @@ export async function openWorktreeCache({ root, directory, name, trees, invalida
     async write({ round, cases }) {
       await fs.ensureDir(ownedDirectory);
       const temporary = `${ file }.${ process.pid }.${ randomUUID() }.tmp`;
+      let renamed = false;
       try {
         await fs.writeJson(temporary, { round, runtime, cases });
         await fs.rename(temporary, file);
+        renamed = true;
       } finally {
-        await fs.remove(temporary);
+        if (!renamed) {
+          try {
+            await fs.remove(temporary);
+          } catch (error) {
+            console.error(error);
+          }
+        }
       }
     },
     async prune() {

@@ -77,16 +77,16 @@ async function runRow(label, jsx) {
 }
 
 // --- rows: every position a bare tag can stand in, all resolving to the one component
-await runRow('bare self-closing tag', '<Component from="SUPPLIED" other={2} />');
-await runRow('paired tag', '<Component from="SUPPLIED" other={2}></Component>');
-await runRow('tag inside a nested arrow', '(() => <Component from="SUPPLIED" other={2} />)()');
-await runRow('tag behind a conditional', 'true ? <Component from="SUPPLIED" other={2} /> : null');
+try {
+  await runRow('bare self-closing tag', '<Component from="SUPPLIED" other={2} />');
+  await runRow('paired tag', '<Component from="SUPPLIED" other={2}></Component>');
+  await runRow('tag inside a nested arrow', '(() => <Component from="SUPPLIED" other={2} />)()');
+  await runRow('tag behind a conditional', 'true ? <Component from="SUPPLIED" other={2} /> : null');
 
-// A JSX prop is a runtime value handed to the renderer. Its constructor must carry its statics;
-// the strings naming the element and attribute do not make the expression inert. A fresh process
-// removes the relevant native static before importing either transformed module, so a previously
-// loaded pure namespace cannot hide a missing family import.
-{
+  // A JSX prop is a runtime value handed to the renderer. Its constructor must carry its statics;
+  // the strings naming the element and attribute do not make the expression inert. A fresh process
+  // removes the relevant native static before importing either transformed module, so a previously
+  // loaded pure namespace cannot hide a missing family import.
   const source = 'const h = (type, props) => typeof props.value.groupBy;\nexport const value = <host value={Map} />;';
   const babel = (await transformAsync(source, {
     plugins: [['@core-js', OPTIONS]],
@@ -110,6 +110,12 @@ await runRow('tag behind a conditional', 'true ? <Component from="SUPPLIED" othe
     if (stdout === 'function') pass();
     else fail(`runtime JSX prop [${ leg }]`, `missing namespace static: ${ stdout }`);
   }
+} finally {
+  try {
+    await fs.remove(DIR);
+  } catch (error) {
+    console.error(error);
+  }
 }
 
 // The usage-global direction of the same blindness - a DROPPED injection rather than a substituted
@@ -118,5 +124,4 @@ await runRow('tag behind a conditional', 'true ? <Component from="SUPPLIED" othe
 // usage-global injects when a polyfill MIGHT be needed. A stripped realm therefore answers alike on
 // a blinded census and a seeing one, so a row built on it could never redden. That direction is
 // covered by the census fixtures instead, where the decision is read rather than run.
-await fs.remove(DIR);
 finish();
