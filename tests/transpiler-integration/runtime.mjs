@@ -22,7 +22,11 @@ export function standaloneOptions(method, extra) {
 export async function compileWebpack(compiler) {
   try {
     const stats = await promisify(compiler.run.bind(compiler))();
-    if (stats.hasErrors()) throw new Error(stats.toString({ all: false, errors: true }));
+    if (stats.hasErrors()) {
+      throw Object.assign(new Error(stats.toString({ all: false, errors: true })), {
+        errors: stats.toJson({ all: false, errors: true }).errors,
+      });
+    }
     return stats;
   } finally {
     await promisify(compiler.close.bind(compiler))();

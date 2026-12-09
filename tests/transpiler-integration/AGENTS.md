@@ -23,7 +23,7 @@ Node `^22.18.0 || >=24.11.0`, with bundler ranges in `package.json` and exact ve
 
 ## Rules
 
-- Matrix and behavioral checks assert the runtime result of the built bundle, not its text. Bundles checked through `verifyResult` in `runtime.mjs` also run `assertRefsDeclared` for entry and chunks; paths executed outside `verifyResult` do not
+- Matrix and behavioral checks assert the runtime result of the built bundle, not its text (the only non-executed bundler-graph exceptions are the Vite `id-flow` legs below and the four `asset and worker URL discovery` cells in `asset-externals.mjs`, which inspect the emitted asset/worker files and references in the entry chunk without executing browser output). Bundles checked through `verifyResult` in `runtime.mjs` also run `assertRefsDeclared` for entry and chunks; paths executed outside `verifyResult` do not
 - Keep fixture inputs on features that actually get polyfilled, so a run cannot pass without injection. `input-entry-global.js` also carries an excluded control entry that must stay absent in a fresh realm, so a build no provider touched fails
 - Split dynamic-import legs go through `verifySplitDynamic` in `runtime.mjs` (separate lazy chunk, with and without native features, plus native `Promise.all` stripped for chunk-loader bundlers)
 - The adapter matrix targets IE11 with `mode: 'full'` and `version: 'node_modules'`; standalone case modules pin `version: '4.0'` on host builds
