@@ -321,7 +321,11 @@ try {
         ['flat', 'flat/inner', 'group/deeper/nested', 'group/nested'],
       );
     } finally {
-      await fs.remove(walkRoot);
+      try {
+        await fs.remove(walkRoot);
+      } catch (error) {
+        console.error(error);
+      }
     }
     for (const [options, expected] of [
       [{}, null],

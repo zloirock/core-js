@@ -164,7 +164,11 @@ async function runProjects() {
   } finally {
     process.chdir(ROOT);
     delete globalThis.packageResolutionMarker;
-    await rm(directory, { recursive: true, force: true });
+    try {
+      await rm(directory, { recursive: true, force: true });
+    } catch (error) {
+      console.error(error);
+    }
   }
   return rows;
 }

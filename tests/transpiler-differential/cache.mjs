@@ -549,6 +549,41 @@ try {
 checkDeep('Windows cleanup retains the active file and removes stale machinery', windowsRemoved, [path.win32.join(path.win32.dirname(windowsFile), 'cache-old.json')]);
 check('Windows donor paths use the same identity as owned paths', windowsBorrowed, windowsDonor);
 
+// A failed write removes its temporary file without hiding the write/rename error behind a cleanup
+// failure, while a completed rename skips the redundant remove call.
+let cleanupsAfterSuccess;
+let writtenTemporary;
+const writeCleanups = [];
+const writeErrors = [];
+const hostConsoleError = console.error;
+try {
+  globalThis.fs = {
+    ensureDir: async () => { /* empty */ },
+    writeJson: async file => { writtenTemporary = file; },
+    rename: async () => { /* empty */ },
+    remove: async file => { writeCleanups.push(file); },
+  };
+  await ownerA.write({ round: 26, cases: {} });
+  cleanupsAfterSuccess = [...writeCleanups];
+
+  globalThis.fs = {
+    ...globalThis.fs,
+    rename: async () => { throw new Error('disk full'); },
+    remove: async file => {
+      writeCleanups.push(file);
+      throw new Error('EPERM cleanup');
+    },
+  };
+  console.error = error => { writeErrors.push(error.message); };
+  await rejects(ownerA.write({ round: 27, cases: {} }), /disk full/u);
+} finally {
+  console.error = hostConsoleError;
+  Object.assign(globalThis, hostGlobals);
+}
+checkDeep('completed worktree-cache write skips temporary removal', cleanupsAfterSuccess, []);
+checkDeep('failed worktree-cache write attempts to remove its temporary file', writeCleanups, [writtenTemporary]);
+checkDeep('failed worktree-cache cleanup is reported without replacing the write error', writeErrors, ['EPERM cleanup']);
+
 // Well-formed JSON can still hold damaged groups/cells. Preserve the healthy cells and the audit
 // rather than crashing during runtime invalidation or accepting a non-string evaluation result.
 const damaged = {

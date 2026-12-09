@@ -156,6 +156,10 @@ try {
 } finally {
   if (previousOverwrite === undefined) delete process.env.OVERWRITE;
   else process.env.OVERWRITE = previousOverwrite;
-  await fs.remove(directory);
+  try {
+    await fs.remove(directory);
+  } catch (error) {
+    console.error(error);
+  }
 }
 echo(chalk.green('fixture-size: boundaries, exceptions and collection passed'));

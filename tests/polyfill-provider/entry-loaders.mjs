@@ -539,6 +539,10 @@ try {
     check(`execute absolute imports ${ flag }`, stdout.trim(), 'ok');
   }
 } finally {
-  await rm(root, { recursive: true, force: true });
+  try {
+    await rm(root, { recursive: true, force: true });
+  } catch (error) {
+    console.error(error);
+  }
 }
 finish();

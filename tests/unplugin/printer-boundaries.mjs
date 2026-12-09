@@ -790,6 +790,10 @@ try {
     check(`paren-tail-pure/${ label }/idempotent`, second, out);
   }
 } finally {
-  await fs.rm(directory, { recursive: true, force: true });
+  try {
+    await fs.rm(directory, { recursive: true, force: true });
+  } catch (error) {
+    console.error(error);
+  }
 }
 finish();

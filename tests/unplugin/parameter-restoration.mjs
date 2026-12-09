@@ -51,6 +51,10 @@ try {
     }
   }
 } finally {
-  await rm(dir, { recursive: true, force: true });
+  try {
+    await rm(dir, { recursive: true, force: true });
+  } catch (error) {
+    console.error(error);
+  }
 }
 finish();
