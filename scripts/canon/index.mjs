@@ -32,8 +32,8 @@ const INDEX_KEY = createHash('sha256')
 const INDEX_PATH = path.join(CACHE_DIR, `helpers-index-${ INDEX_KEY }.json`);
 
 const FUNCTION_EXPRESSION_TYPES = new Set(['FunctionExpression', 'ArrowFunctionExpression']);
-// every scope-opening function form - the NAME chain is not a scope proxy: private methods and
-// anonymous callbacks carry no name, and their locals would leak into "module scope"
+// every scope-opening function form - the NAME chain is not a scope proxy: anonymous callbacks
+// and static blocks carry no name, and their locals would leak into "module scope"
 const SCOPE_NODE_TYPES = new Set([
   'FunctionDeclaration',
   'FunctionExpression',
@@ -59,7 +59,7 @@ async function scanFiles() {
 function tokenize(name) {
   return name
     .replaceAll(/(?<lower>[0-9a-z])(?<upper>[A-Z])/gu, '$<lower> $<upper>')
-    .replaceAll(/[$_]/gu, ' ')
+    .replaceAll(/[#$_]/gu, ' ')
     .toLowerCase()
     .split(/\s+/u)
     .filter(Boolean);
@@ -114,18 +114,43 @@ function scoreIndex(entries, query, cap) {
 // with a backtick, not with the directive itself
 const DIRECTIVE_COMMENT = /^[\s*]*(?:eslint-|@ts-|@dependency: |@types: |@type-options:|core-js-disable-(?:file|line|next-line)(?:\s|$))/u;
 
+function isStandaloneComment(comments, index, sourceLines) {
+  const comment = comments[index];
+  let { line, column: col } = comment.loc.start;
+  for (let cursor = index - 1; cursor >= 0 && comments[cursor].loc.end.line === line; cursor--) {
+    if (/\S/u.test(sourceLines[line - 1].slice(comments[cursor].loc.end.column, col))) return false;
+    ({ line, column: col } = comments[cursor].loc.start);
+  }
+  if (/\S/u.test(sourceLines[line - 1].slice(0, col))) return false;
+  return !/\S/u.test(sourceLines[comment.loc.end.line - 1].slice(comment.loc.end.column));
+}
+
 // first line of the comment run that ends directly above the node - the contract by convention
-function contractOf(comments, startLine) {
+function contractOf(comments, startLine, sourceLines) {
   if (!comments?.length) return null;
   const runOfComments = [];
   let expected = startLine - 1;
-  for (let index = comments.length - 1; index >= 0; index--) {
+  let index = comments.length - 1;
+  while (index >= 0) {
     const comment = comments[index];
     if (comment.loc.end.line !== expected) break;
-    if (!DIRECTIVE_COMMENT.test(comment.value)) runOfComments.unshift(comment);
-    expected = comment.loc.start.line - 1;
+    if (!isStandaloneComment(comments, index, sourceLines)) break;
+    let start = comment.loc.start.line;
+    let firstIndex = index;
+    while (firstIndex > 0 && comments[firstIndex - 1].loc.end.line === start) {
+      firstIndex -= 1;
+      start = comments[firstIndex].loc.start.line;
+    }
+    for (let cursor = index; cursor >= firstIndex; cursor--) {
+      if (!DIRECTIVE_COMMENT.test(comments[cursor].value)) runOfComments.unshift(comments[cursor]);
+    }
+    expected = start - 1;
+    index = firstIndex - 1;
   }
-  const first = runOfComments[0]?.value.split('\n').map(line => line.replaceAll(/^[\s*]+/gu, '').trim()).find(Boolean);
+  const first = runOfComments
+    .flatMap(comment => comment.value.split('\n'))
+    .map(line => line.replaceAll(/^[\s*]+/gu, '').trim())
+    .find(Boolean);
   return first || null;
 }
 
@@ -156,6 +181,9 @@ function namedFunctionOf(node, isDefault) {
   }
   if ((node.type === 'ObjectMethod' || node.type === 'ClassMethod') && !node.computed && node.key.type === 'Identifier') {
     return { name: node.key.name };
+  }
+  if (node.type === 'ClassPrivateMethod' && node.key?.type === 'PrivateName') {
+    return { name: `#${ node.key.id.name }` };
   }
   if (node.type === 'ObjectProperty' && !node.computed && node.key.type === 'Identifier' && node.value
     && FUNCTION_EXPRESSION_TYPES.has(node.value.type)) {
@@ -188,6 +216,7 @@ function parseSource(source, file) {
 function indexSource({ source, file, entries }) {
   const ast = parseSource(source, file);
   if (!ast) return;
+  const sourceLines = source.split(/\r\n|[\n\r\u{2028}\u{2029}]/u);
   const { body } = ast.program;
   const { names, defaultExport } = collectExports(body);
   const moduleDeclarations = new Set(body.map(statement => statement.declaration ?? statement));
@@ -219,8 +248,8 @@ function indexSource({ source, file, entries }) {
         endLine: node.loc.end.line,
         parent: chain.join(' > ') || null,
         exported: isDefault || (moduleBinding && names.has(named.name)),
-        contract: contractOf(node.leadingComments ?? inherited, node.loc.start.line)
-          ?? (isDefault ? contractOf(defaultExport.leadingComments, defaultExport.loc.start.line) : null),
+        contract: contractOf(node.leadingComments ?? inherited, node.loc.start.line, sourceLines)
+          ?? (isDefault ? contractOf(defaultExport.leadingComments, defaultExport.loc.start.line, sourceLines) : null),
         tokens: tokenize(named.name),
         ...named.data ? { data: true } : {},
       });
@@ -298,6 +327,39 @@ function buildFunctionLocator(entries) {
 const GIANT_SPAN = 200;
 // comment lines shown per result - lines 2-3 carry canon mentions, ten-line walls do not fit a scan
 const COMMENT_CAP = 4;
+const PROBE_OPERATOR_WORDS = new Set(['and', 'not', 'or']);
+
+function stripExtendedPathPrefix(value) {
+  return value
+    .replace(/^\\\\\?\\unc\\/iu, '\\\\')
+    .replace(/^\\\\\?\\/u, '');
+}
+
+function normalizeRelativePath(filePath, cwd = process.cwd()) {
+  const cleanFile = stripExtendedPathPrefix(filePath);
+  const cleanCwd = stripExtendedPathPrefix(cwd);
+  if (!path.isAbsolute(cleanFile)) return path.posix.normalize(cleanFile.replaceAll('\\', '/')).replace(/^\.\//u, '');
+  return path.relative(cleanCwd, cleanFile).replaceAll('\\', '/');
+}
+
+// Single-stem multi-word queries (`resolve resolver`, `walk walking`, `apply applies`) have 2+
+// raw tokens that probe folds into one stem. When a plain multi-word query yields only
+// single-keyword hits, confirm the whole query with an explicit AND so probe's stemmer decides.
+function confirmAllTermsPattern(query) {
+  const trimmed = query.trim();
+  const isPlain = !/\b(?:AND|NOT|OR)\b/u.test(trimmed)
+    && /^[\s\w#$\-.]+$/u.test(trimmed)
+    && !/(?:^|\s)-/u.test(trimmed);
+  if (!isPlain) return null;
+  const terms = [...new Set(
+    trimmed
+      .replaceAll(/(?<lower>[0-9a-z])(?<upper>[A-Z])/gu, '$<lower> $<upper>')
+      .toLowerCase()
+      .split(/[^0-9a-z]+/u)
+      .filter(term => term && !PROBE_OPERATOR_WORDS.has(term)),
+  )];
+  return terms.length >= 2 ? `(${ terms.join(' AND ') })` : null;
+}
 
 // one row per LOCATED FUNCTION (probe may return several fragments of one body), with name +
 // parent from the index and the leading comment capped at COMMENT_CAP lines; fragments of
@@ -306,7 +368,7 @@ const COMMENT_CAP = 4;
 function renderCompact(results, locate) {
   const groups = new Map();
   for (const result of results) {
-    const file = path.relative(process.cwd(), result.file);
+    const { file } = result;
     const codeLines = result.code.split('\n');
     const sigIndex = codeLines.findIndex(line => line.trim() && !/^\s*(?:\/\/|\/\*|\*)/u.test(line));
     // aim at the first CODE line: a whole-function block starts at its LEADING COMMENT, which sits
@@ -350,33 +412,58 @@ function renderCompact(results, locate) {
   return rows.join('\n');
 }
 
-async function probeSearch({ query, pkg, limit, full, locate }) {
+async function runProbeJson({ pattern, pkg, limit }) {
   // the ext filter keeps generated, gitignored artifacts out - probe does not respect .gitignore
   // here, and the compat package root holds multi-megabyte generated .json
-  const filtered = `${ query } AND (ext:js OR ext:mjs)`;
-  const format = full ? [] : ['--format', 'json'];
-  const result = await $({ nothrow: true, quiet: true })`probe search ${ filtered } ${ pkg } --max-results ${ limit } ${ format }`;
-  if (result.exitCode !== 0) return red(`probe failed on ${ pkg }: ${ result.stderr.trim() }`);
-  if (full) {
-    // drop the `Pattern: / Path: / Using ...` preamble up to the first block separator
-    const cut = result.stdout.indexOf('---\n');
-    return cut === -1 ? result.stdout : result.stdout.slice(cut + 4);
+  const filtered = `${ pattern } AND (ext:js OR ext:mjs)`;
+  const result = await $({ nothrow: true, quiet: true })`probe search ${ filtered } ${ pkg } --max-results ${ limit } --format json`;
+  if (result.exitCode !== 0) {
+    console.error(red(`probe failed on ${ pkg }: ${ (result.stderr || result.stdout).trim() }`));
+    return { results: null, failed: true };
   }
   try {
     // parse from the first brace: on the first run after an install the probe wrapper
     // self-downloads its native binary and logs the progress to stdout AHEAD of the json
     const raw = result.stdout.slice(Math.max(0, result.stdout.indexOf('{')));
-    // same coverage bar as the index leg: a multi-word query must match 2+ distinct terms
-    // (probe stems them itself), else common domain words fill the tail with one-word hits;
-    // compat data tables (`src/*.mjs` megaliterals) match any query by bulk and carry no code canon
-    const need = Math.min(2, tokenize(query).length);
+    // compat data tables (`src/*.mjs` megaliterals) match any query by bulk and carry no code canon;
+    // also enforce `.js`/`.mjs` here because lowercase operator words can defeat probe's ext filter
     const results = (JSON.parse(raw).results ?? [])
-      .filter(entry => !/core-js-compat\/src\//u.test(entry.file))
-      .filter(entry => (entry.matched_keywords?.length ?? need) >= need);
-    return renderCompact(results, locate);
+      .map(entry => ({ ...entry, file: normalizeRelativePath(entry.file) }))
+      .filter(entry => /\.m?js$/u.test(entry.file) && !/core-js-compat\/src\//u.test(entry.file));
+    return { results, failed: false };
   } catch (error) {
-    return red(`probe json failed on ${ pkg }: ${ error.message }`);
+    console.error(red(`probe json failed on ${ pkg }: ${ error.message }`));
+    return { results: null, failed: true };
   }
+}
+
+async function probeSearch({ query, pkg, limit, full, locate }) {
+  if (full) {
+    const filtered = `${ query } AND (ext:js OR ext:mjs)`;
+    const result = await $({ nothrow: true, quiet: true })`probe search ${ filtered } ${ pkg } --max-results ${ limit }`;
+    if (result.exitCode !== 0) {
+      console.error(red(`probe failed on ${ pkg }: ${ (result.stderr || result.stdout).trim() }`));
+      return { text: '', failed: true };
+    }
+    // drop the `Pattern: / Path: / Using ...` preamble up to the first block separator
+    const cut = result.stdout.indexOf('---\n');
+    return { text: cut === -1 ? result.stdout : result.stdout.slice(cut + 4), failed: false };
+  }
+  const initial = await runProbeJson({ pattern: query, pkg, limit });
+  if (initial.failed) return { text: '', failed: true };
+  const rawTokens = [...new Set(tokenize(query))];
+  const contentTokens = rawTokens.filter(term => !PROBE_OPERATOR_WORDS.has(term));
+  const need = Math.min(2, contentTokens.length || rawTokens.length);
+  let results = initial.results.filter(entry => (entry.matched_keywords?.length ?? need) >= need);
+  if (!results.length && initial.results.length && need >= 2) {
+    const confirmPattern = confirmAllTermsPattern(query);
+    if (confirmPattern) {
+      const confirmed = await runProbeJson({ pattern: confirmPattern, pkg, limit });
+      if (confirmed.failed) return { text: '', failed: true };
+      results = confirmed.results;
+    }
+  }
+  return { text: renderCompact(results, locate), failed: false };
 }
 
 async function commandFind(query) {
@@ -402,16 +489,21 @@ async function commandFind(query) {
   const locate = full ? null : buildFunctionLocator(index.entries);
   const sections = await Promise.all(PACKAGES.map(pkg => probeSearch({ query, pkg, limit, full, locate })));
   let printed = nameHits.length;
+  let failed = false;
   for (const [at, pkg] of PACKAGES.entries()) {
-    if (!sections[at].trim()) continue;
+    if (sections[at].failed) failed = true;
+    if (!sections[at].text.trim()) continue;
     echo(green(`== ${ pkg } ==`));
-    echo(sections[at]);
+    echo(sections[at].text);
     printed += 1;
   }
-  if (!printed) echo('no matches');
+  if (failed) process.exitCode = 1;
+  if (!printed && !failed) echo('no matches');
   // a silent NAME block is the vocabulary-mismatch signal, whatever the text legs matched -
   // and this output is the one guaranteed documentation channel for a run-only consumer
-  if (!nameHits.length) echo('hint: rephrase - name the entities involved and the operation on them; the canon may word it differently');
+  if (!nameHits.length) {
+    echo('hint: rephrase - name the entities involved and the operation on them; the canon may word it differently');
+  }
 }
 
 // `canon show file:line` - the follow-up read for a compact `find` row: prints the whole
@@ -471,6 +563,7 @@ async function commandContracts() {
 
 // the canon file OWNS the wrapper sets and the peels over them; everything else reads them
 const WRAPPER_SET_NAMES = ['TS_EXPR_WRAPPERS', 'TRANSPARENT_EXPR_WRAPPER_TYPES', 'SKIPPABLE_WRAPPER_TYPES'];
+const WRAPPER_SET_NAME_SET = new Set(WRAPPER_SET_NAMES);
 const WRAPPER_TYPE_LITERALS = [
   'ParenthesizedExpression',
   'ChainExpression',
@@ -481,6 +574,7 @@ const WRAPPER_TYPE_LITERALS = [
   'TSInstantiationExpression',
   'TypeCastExpression',
 ];
+const WRAPPER_TYPE_LITERAL_SET = new Set(WRAPPER_TYPE_LITERALS);
 const CANON_HOME = 'helpers/ast-patterns.js';
 
 // A canonical peel tests and advances the same cursor. Extra predicates or work keep a loop distinct.
@@ -508,6 +602,60 @@ function isWrapperPeel(loop) {
       && rhs.callee.property?.name === 'get' && rhs.arguments.length === 1 && rhs.arguments[0].value === 'expression';
 }
 
+function collectOrAlternatives(node, out) {
+  if (node.type === 'LogicalExpression' && node.operator === '||') {
+    collectOrAlternatives(node.left, out);
+    collectOrAlternatives(node.right, out);
+  } else {
+    out.push(node);
+  }
+}
+
+function inspectWrapperAlternative(node, spelled, sets) {
+  if (!node) return;
+  if (node.type === 'LogicalExpression' && node.operator === '&&') {
+    inspectWrapperAlternative(node.left, spelled, sets);
+    inspectWrapperAlternative(node.right, spelled, sets);
+    return;
+  }
+  if (node.type === 'BinaryExpression' && (node.operator === '===' || node.operator === '==')) {
+    function match(member, literal) {
+      return (member.type === 'MemberExpression' || member.type === 'OptionalMemberExpression') && !member.computed
+        && member.property.type === 'Identifier' && member.property.name === 'type'
+        && literal.type === 'StringLiteral' && WRAPPER_TYPE_LITERAL_SET.has(literal.value);
+    }
+    if (match(node.left, node.right)) spelled.add(node.right.value);
+    else if (match(node.right, node.left)) spelled.add(node.left.value);
+    return;
+  }
+  if (node.type === 'CallExpression' && node.callee.type === 'MemberExpression' && !node.callee.computed
+    && node.callee.property.type === 'Identifier' && node.callee.property.name === 'has'
+    && node.callee.object.type === 'Identifier' && WRAPPER_SET_NAME_SET.has(node.callee.object.name)
+    && node.arguments.length === 1) {
+    sets.add(node.callee.object.name);
+  }
+}
+
+function isHandSpelledWrapperDisjunction(node) {
+  const alternatives = [];
+  collectOrAlternatives(node, alternatives);
+  const spelled = new Set();
+  const sets = new Set();
+  let contributing = 0;
+  for (const alternative of alternatives) {
+    const altSpelled = new Set();
+    const altSets = new Set();
+    inspectWrapperAlternative(alternative, altSpelled, altSets);
+    if (!altSpelled.size && !altSets.size) continue;
+    contributing += 1;
+    for (const type of altSpelled) spelled.add(type);
+    for (const name of altSets) sets.add(name);
+  }
+  if (contributing < 2) return false;
+  return (spelled.has('ParenthesizedExpression') && spelled.has('ChainExpression'))
+    || (spelled.size > 0 && sets.size > 0);
+}
+
 // sites walking a wrapper set by hand. two shapes, and both are invisible to `delta` - they add no
 // symbol: a LOOP that peels a canon set (a canon function already spells it), and a hand-written
 // set - a disjunction covering both parser spellings of a transparent wrapper, or a canon set OR'd
@@ -520,29 +668,32 @@ async function commandSets() {
   const scanned = files.filter(name => !name.endsWith(CANON_HOME));
   for (const file of scanned) {
     const source = await fs.readFile(file, 'utf8');
-    const lines = source.split('\n');
-    if (source.includes('while') && WRAPPER_SET_NAMES.some(name => source.includes(name))) {
-      const ast = parseSource(source, file);
-      if (ast) traverseFast(ast.program, node => {
-        if (node.type === 'WhileStatement' && isWrapperPeel(node)) {
-          const { line } = node.loc.start;
-          hits.push({ file, line, what: 'loop re-derives a canon peel', text: lines[line - 1].trim() });
+    const mayHavePeel = source.includes('while') && WRAPPER_SET_NAMES.some(name => source.includes(name));
+    const mayHaveDisjunction = source.includes('||') && WRAPPER_TYPE_LITERALS.some(type => source.includes(type));
+    if (!mayHavePeel && !mayHaveDisjunction) continue;
+    const ast = parseSource(source, file);
+    if (!ast) continue;
+    const lines = source.split(/\r\n|[\n\r\u{2028}\u{2029}]/u);
+    const seenDisjunctions = new Set();
+    traverseFast(ast.program, node => {
+      if (node.type === 'WhileStatement' && isWrapperPeel(node)) {
+        const { line } = node.loc.start;
+        hits.push({ file, line, what: 'loop re-derives a canon peel', text: lines[line - 1].trim() });
+      } else if (node.type === 'LogicalExpression' && node.operator === '||' && !seenDisjunctions.has(node)) {
+        function mark(current) {
+          if (current.type === 'LogicalExpression' && current.operator === '||') {
+            seenDisjunctions.add(current);
+            mark(current.left);
+            mark(current.right);
+          }
         }
-      });
-    }
-    for (const [index, line] of lines.entries()) {
-      if (/^\s*(?:\/\/|\*)/.test(line)) continue;
-      const pair = `${ line }\n${ lines[index + 1] ?? '' }`;
-      // only a single wrapper-ness QUESTION counts - a disjunction of type tests. a `case` group
-      // or a set literal enumerates types for their own handling and is not a peel
-      if (!pair.includes('||') || /(?:^|\n)\s*case /.test(pair)) continue;
-      const spelled = WRAPPER_TYPE_LITERALS.filter(type => pair.includes(`.type === '${ type }'`));
-      const bothSpellings = spelled.includes('ParenthesizedExpression') && spelled.includes('ChainExpression');
-      const extendsSet = spelled.length > 0 && WRAPPER_SET_NAMES.some(name => pair.includes(`${ name }.has(`));
-      if (bothSpellings || extendsSet) {
-        hits.push({ file, line: index + 1, what: 'wrapper set spelled by hand', text: line.trim() });
+        mark(node);
+        if (isHandSpelledWrapperDisjunction(node)) {
+          const { line } = node.loc.start;
+          hits.push({ file, line, what: 'wrapper set spelled by hand', text: lines[line - 1].trim() });
+        }
       }
-    }
+    });
   }
   if (asJSON) {
     echo(JSON.stringify({ mode: 'sets', hits }));
@@ -571,8 +722,127 @@ function symbolsOf(source, file) {
 }
 
 async function gitSource(ref, file) {
-  const result = await $({ nothrow: true, quiet: true })`git show ${ ref }:${ file }`;
+  const result = await $({ nothrow: true, quiet: true })`git --no-optional-locks show ${ ref }:${ file }`;
   return result.exitCode === 0 ? result.stdout : null;
+}
+
+async function readWorktreeFile(file) {
+  try {
+    if (!(await fs.stat(file)).isFile()) return null;
+    return await fs.readFile(file, 'utf8');
+  } catch {
+    return null;
+  }
+}
+
+// Pair unstaged deletions against untracked additions via Git's own `--no-index --find-renames`
+// in a temporary directory outside `.git/`, preserving exact Git similarity without repo writes.
+async function pairUnstagedRenames({ deleted, addedFiles, readBefore, readAfter, paths }) {
+  if (!deleted.size || !addedFiles.size) {
+    for (const file of addedFiles) paths.set(file, null);
+    return;
+  }
+  const matchedAdded = new Set();
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'core-js-canon-renames-'));
+  try {
+    const oldDir = path.join(tmpDir, 'old');
+    const newDir = path.join(tmpDir, 'new');
+    await fs.ensureDir(oldDir);
+    await fs.ensureDir(newDir);
+    const delByTag = new Map();
+    const addByTag = new Map();
+    let index = 0;
+    for (const file of Array.from(deleted).sort()) {
+      const before = await readBefore(file);
+      if (before === null) continue;
+      const tag = `d${ index++ }.js`;
+      delByTag.set(tag, file);
+      await fs.writeFile(path.join(oldDir, tag), before.replaceAll('\r\n', '\n'));
+    }
+    index = 0;
+    for (const file of Array.from(addedFiles).sort()) {
+      const after = await readAfter(file);
+      if (after === null) continue;
+      const tag = `a${ index++ }.js`;
+      addByTag.set(tag, file);
+      await fs.writeFile(path.join(newDir, tag), after.replaceAll('\r\n', '\n'));
+    }
+    if (delByTag.size && addByTag.size) {
+      const result = await $({ cwd: tmpDir, nothrow: true, quiet: true })`git --no-optional-locks -c diff.renames=true -c core.autocrlf=false diff --no-index --find-renames --name-status -z old new`;
+      if (result.exitCode === 0 || result.exitCode === 1) {
+        const fields = result.stdout.split('\0');
+        for (let i = 0; fields[i];) {
+          const status = fields[i++];
+          const p1 = fields[i++];
+          const p2 = status.startsWith('R') || status.startsWith('C') ? fields[i++] : null;
+          if (!status.startsWith('R') || !p2) continue;
+          const before = delByTag.get(path.basename(p1));
+          const after = addByTag.get(path.basename(p2));
+          if (before && after) {
+            matchedAdded.add(after);
+            paths.set(after, before);
+          }
+        }
+      }
+    }
+  } finally {
+    try {
+      await fs.remove(tmpDir);
+    } catch { /* ignore temp cleanup errors */ }
+  }
+  for (const file of addedFiles) {
+    if (!matchedAdded.has(file)) paths.set(file, null);
+  }
+}
+
+// Keep Git's native `--find-renames` pairs first (tracking `claimedBefore` so recreating a
+// renamed source starts from empty rather than reusing its old symbols), then pair any
+// remaining unstaged `D` <-> untracked files through Git `--no-index --find-renames`.
+async function collectDeltaPaths({ refA, refB, scope, readBefore, readAfter }) {
+  const diffArgs = refB ? [refA, refB] : [refA];
+  const diffed = await $({ nothrow: true, quiet: true })`git --no-optional-locks diff --name-status -z --find-renames ${ diffArgs } ${ scope }`;
+  if (diffed.exitCode !== 0) {
+    console.error(red(`git diff failed: ${ diffed.stderr.trim().split('\n', 1)[0] }`));
+    return null;
+  }
+  const paths = new Map();
+  const claimedBefore = new Set();
+  const deleted = new Set();
+  const fields = diffed.stdout.split('\0');
+  for (let i = 0; fields[i];) {
+    const status = fields[i++];
+    const before = fields[i++];
+    const after = status.startsWith('R') || status.startsWith('C') ? fields[i++] : before;
+    if (status === 'D') {
+      if (/\.m?js$/u.test(before)) deleted.add(before);
+      continue;
+    }
+    if (!/\.m?js$/u.test(after)) continue;
+    const prior = status === 'A' || status.startsWith('C') || !/\.m?js$/u.test(before) ? null : before;
+    paths.set(after, prior);
+    if (status.startsWith('R') && prior) claimedBefore.add(prior);
+  }
+  if (!refB) {
+    const untracked = await $({ nothrow: true, quiet: true })`git --no-optional-locks ls-files -z --others --exclude-standard ${ scope }`;
+    if (untracked.exitCode !== 0) {
+      console.error(red(`git ls-files failed: ${ untracked.stderr.trim().split('\n', 1)[0] }`));
+      return null;
+    }
+    const unmatchedAdded = new Set();
+    for (const file of untracked.stdout.split('\0')) {
+      if (!/\.m?js$/u.test(file)) continue;
+      if (claimedBefore.has(file)) {
+        paths.set(file, null);
+      } else if (deleted.has(file)) {
+        deleted.delete(file);
+        paths.set(file, file);
+      } else {
+        unmatchedAdded.add(file);
+      }
+    }
+    await pairUnstagedRenames({ deleted, addedFiles: unmatchedAdded, readBefore, readAfter, paths });
+  }
+  return paths;
 }
 
 // the mechanical enumeration half of the canon check over a diff: every ADDED named symbol is
@@ -591,41 +861,36 @@ async function commandDelta(raw = 'HEAD') {
   const refA = rawA || 'HEAD';
   const refB = rawB === undefined ? undefined : rawB || 'HEAD';
   const scope = ['--', ...PACKAGES];
-  const diffed = await $({ nothrow: true, quiet: true })`git diff --name-status -z --find-renames ${ refB ? [refA, refB] : [refA] } ${ scope }`;
-  if (diffed.exitCode !== 0) {
-    console.error(red(`git diff failed: ${ diffed.stderr.trim().split('\n', 1)[0] }`));
+  const beforeCache = new Map();
+  const afterCache = new Map();
+  async function readBefore(file) {
+    if (!beforeCache.has(file)) beforeCache.set(file, await gitSource(refA, file));
+    return beforeCache.get(file);
+  }
+  async function readAfter(file) {
+    if (!afterCache.has(file)) {
+      afterCache.set(file, refB ? await gitSource(refB, file) : await readWorktreeFile(file));
+    }
+    return afterCache.get(file);
+  }
+  const paths = await collectDeltaPaths({ refA, refB, scope, readBefore, readAfter });
+  if (!paths) {
     process.exitCode = 1;
     return;
-  }
-  const paths = new Map();
-  const fields = diffed.stdout.split('\0');
-  for (let i = 0; fields[i];) {
-    const status = fields[i++];
-    const before = fields[i++];
-    const after = status.startsWith('R') || status.startsWith('C') ? fields[i++] : before;
-    if (status !== 'D' && /\.m?js$/u.test(after)) paths.set(after, status === 'A' || status.startsWith('C') || !/\.m?js$/u.test(before) ? null : before);
-  }
-  if (!refB) {
-    const untracked = await $({ quiet: true })`git ls-files -z --others --exclude-standard ${ scope }`;
-    for (const file of untracked.stdout.split('\0')) {
-      if (/\.m?js$/u.test(file)) paths.set(file, file);
-    }
   }
   const index = await loadIndex();
   const added = [];
   for (const file of Array.from(paths.keys()).sort()) {
     const prior = paths.get(file);
-    const before = symbolsOf(prior ? await gitSource(refA, prior) : null, file);
-    const source = refB ? await gitSource(refB, file) : await fs.pathExists(file) ? await fs.readFile(file, 'utf8') : null;
+    const before = symbolsOf(prior ? await readBefore(prior) : null, file);
+    const source = await readAfter(file);
     for (const [key, entry] of symbolsOf(source, file)) {
       if (before.has(key)) continue;
       const { name, line } = entry;
       // Hard duplicates share a symbol key across files. Near matches exclude that name.
       const dups = index.entries.filter(candidate => candidate.file !== file && symbolKey(candidate) === key);
-      const near = scoreIndex(index.entries, name, 8)
-        .map(result => result.entry)
-        .filter(candidate => candidate.name !== name)
-        .slice(0, 3);
+      const near = scoreIndex(index.entries.filter(candidate => candidate.name !== name), name, 3)
+        .map(result => result.entry);
       added.push({ name, file, line, dups, near });
     }
   }
@@ -669,7 +934,12 @@ switch (command) {
     await commandContracts();
     break;
   case 'delta':
-    await commandDelta(rest[0]);
+    if (rest.length > 1) {
+      console.error(red('usage: canon delta [<ref>|<A>..<B>] - two-dot form only'));
+      process.exitCode = 1;
+    } else {
+      await commandDelta(rest[0]);
+    }
     break;
   case 'sets':
     await commandSets();
