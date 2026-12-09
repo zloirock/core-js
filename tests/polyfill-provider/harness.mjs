@@ -24,16 +24,18 @@ export function parseProgram(id, source, options) {
   return parseChecked(id, source, options).program;
 }
 
-// The suite index registers static imports and a final top-level awaited import.
-export function registeredSuiteImports(source) {
-  const { program } = babelParse(source, { sourceType: 'module', createImportExpressions: true });
-  const suites = new Set();
-  for (const node of program.body) {
-    if (node.type === 'ImportDeclaration') suites.add(node.source.value);
-    const awaited = node.expression?.type === 'AwaitExpression' && node.expression.argument;
-    if (awaited?.type === 'ImportExpression' && awaited.source.type === 'StringLiteral') suites.add(awaited.source.value);
+// Merge shard scenario rows in canonical suite order so `(dialect, code)` keeps the earliest owner.
+export function mergeScenarioSources(rows) {
+  const seen = new Map();
+  const merged = [];
+  for (const row of [...rows].sort((a, b) => a.order - b.order || a.seq - b.seq)) {
+    let codes = seen.get(row.dialect);
+    if (!codes) seen.set(row.dialect, codes = new Set());
+    if (codes.has(row.code)) continue;
+    codes.add(row.code);
+    merged.push(row);
   }
-  return suites;
+  return merged;
 }
 
 // `@babel/traverse` is a CJS module re-exported as default under ESM consumption

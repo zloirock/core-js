@@ -1,4 +1,4 @@
-// process-level sharding for the transpiler-fixture runners (babel-plugin / unplugin),
+// process-level sharding for the transpiler fixture, unit, and e2e-libs runners,
 // mirroring the transpiler-differential parent/shard protocol: the parent re-forks its own
 // zx script N times with `FIXTURE_SHARD=k/N`, each child runs a deterministic slice and
 // reports its counters and lists through a stdout marker; failure / rewrite lines stream through the
@@ -110,15 +110,21 @@ export function checkFixtureSize(source, directory) {
   }
 }
 
-export function defaultShardCount(fixtureCount) {
-  const wanted = Number(process.env.FIXTURE_SHARDS) || Math.max(1, Math.floor(os.cpus().length / 2));
+export function defaultShardCount(fixtureCount, minPerShard = 200) {
+  const raw = process.env.FIXTURE_SHARDS;
+  let wanted = Math.max(1, Math.floor(os.cpus().length / 2));
+  if (raw) {
+    const trimmed = raw.trim();
+    wanted = Number(trimmed);
+    if (!/^\d+$/u.test(trimmed) || !Number.isSafeInteger(wanted) || wanted < 1) throw new Error(`invalid FIXTURE_SHARDS ${ raw }`);
+  }
   // no point forking more shards than a sensible minimum slice per process - the child pays
   // a full plugin-stack import either way
-  return Math.max(1, Math.min(wanted, Math.ceil(fixtureCount / 200)));
+  return Math.max(1, Math.min(wanted, Math.ceil(fixtureCount / minPerShard)));
 }
 
 // fork one child per shard through the zx CLI, aggregate counters and lists, replay each child's
-// buffered output (only failures and real rewrites are printed by the runners). a child
+// buffered output (failures, rewrites, or per-suite summaries printed by each runner). a child
 // that dies without reporting fails the run loudly instead of vanishing from the totals.
 // runner parameters travel via `extraEnv`, not CLI args - the zx CLI keeps the script name
 // in `argv._`, so positional args would land off-by-one against the zxi-invoked parent
@@ -161,15 +167,25 @@ export async function runShards({ script, shards, fixtures, extraEnv = {} }) {
       }
     });
   }));
-  const results = await Promise.all(runs);
+  const settled = await Promise.allSettled(runs);
+  const rejected = [];
   const totals = Object.create(null);
-  for (const { counts, output } of results) {
+  for (const entry of settled) {
+    if (entry.status === 'rejected') {
+      rejected.push(entry.reason);
+      continue;
+    }
+    const { counts, output } = entry.value;
     // counters add up, lists concatenate in shard order
     for (const [key, value] of Object.entries(counts)) {
       totals[key] = Array.isArray(value) ? (totals[key] ?? []).concat(value) : (totals[key] ?? 0) + value;
     }
     const trimmed = output.trim();
     if (trimmed) echo(trimmed);
+  }
+  if (rejected.length) {
+    if (rejected.length === 1) throw rejected[0];
+    throw new Error(rejected.map(reason => reason?.message ?? String(reason)).join('\n\n'));
   }
   return { ...totals };
 }

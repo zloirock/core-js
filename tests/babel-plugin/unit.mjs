@@ -2,103 +2,188 @@
 // each suite file is a self-running module: imports its dependencies, drives the tests
 // on import, calls `finish()` to print the per-suite summary and throws on failure.
 // failures surface as load-time errors here, then `test-babel-plugin-unit` exits non-zero
-import { realmMemo } from './realm-memo-session.mjs';
-import './babel-compat.mjs';
-import './type-declaration-imports.mjs';
-import './destructure-groups.mjs';
-import './destructure-plan-runtime.mjs';
-import './object-destructuring-order.mjs';
-import './computed-pattern-keys-runtime.mjs';
-import './parameter-boundaries-runtime.mjs';
-import './destructure-capture-ownership-runtime.mjs';
-import './nullable-capture-sources-runtime.mjs';
-import './realm-guard-sources-runtime.mjs';
-import './realm-probe-effects-runtime.mjs';
-import './realm-collapse-delete-runtime.mjs';
-import './guarded-keys-runtime.mjs';
-import './iterator-receivers-runtime.mjs';
-import './selected-static-guards-runtime.mjs';
-import './optional-wrapper-runtime.mjs';
-import './initializer-effects-runtime.mjs';
-import './residual-extraction-order-runtime.mjs';
-import './nested-mirror-runtime.mjs';
-import './private-destructure-bindings.mjs';
-import './kept-store-seals.mjs';
-import './iife-synth-receivers.mjs';
-import './binding-read-runtime.mjs';
-import './class-static-runtime.mjs';
-import './unit-os.mjs';
-import './fixture-output-normalization.mjs';
-import './estree-to-babel.mjs';
-import './spanless-co-transform.mjs';
-import './removed-write-co-transform.mjs';
-import './scope-lifecycle.mjs';
-import './import-injector.mjs';
-import './catch-extractor-mode.mjs';
-import './fresh-path-memo.mjs';
-import './discarded-call-types.mjs';
-import './deferred-probe-sources.mjs';
-import './guarded-values.mjs';
-import './optional-continuation-runtime.mjs';
-import './realm-claim-runtime.mjs';
-import './pure-import-runtime.mjs';
-import './excluded-residual-runtime.mjs';
-import './excluded-kept-store-runtime.mjs';
-import './realm-selection-directives.mjs';
-import './opt-out-receivers-runtime.mjs';
-import './residual-source-order-runtime.mjs';
-import './loop-receiver-runtime.mjs';
-import './module-goals-runtime.mjs';
-import './anchor-activation-runtime.mjs';
-import './mutation-gate-superset.mjs';
-import './transform-idempotence.mjs';
-import './transform-idempotence-pure.mjs';
-import './own-output-runtime.mjs';
-import './own-output-guards-runtime.mjs';
-import './phase-rewrite-runtime.mjs';
-import './census-static-runtime.mjs';
-import './callee-source-facts-runtime.mjs';
-import './selection-dag-runtime.mjs';
-import './mutated-receiver-reads-runtime.mjs';
-import './primitive-lookup-helpers.mjs';
-import './read-write-order-runtime.mjs';
-import './realm-constructor-runtime.mjs';
-import './scoped-hosts-runtime.mjs';
-import './consumed-member-comments.mjs';
-import './owned-comment-complexity.mjs';
-import './post-sweep-introduced-global.mjs';
-import './late-paren-compensation-gate.mjs';
-import './optional-new-lowering.mjs';
-import './parser-dialect-equivalence.mjs';
-import './bodyless-array-capture.mjs';
-import './native-wrapper-preparation.mjs';
-import './flow-class-members.mjs';
-import './ambient-binding-runtime.mjs';
-import './statement-order-independence.mjs';
-import './prepass-collection.mjs';
-import './per-file-teardown.mjs';
-import './overlapping-files.mjs';
-// synchronous, and ahead of the suite below on purpose: both capture the debug report off
-// `console.log`, and that one awaits inside its capture - a sibling evaluating during that await
-// would print into its capture and lose every line, so this one finishes first
-import './diagnostics.mjs';
-import './late-cjs-diagnostic.mjs';
-import './entry-directive-promotion.mjs';
-import './entry-getter-prefix.mjs';
-import './injection-spelling-domain.mjs';
-import './static-flow-runtime.mjs';
-import './deferred-receiver-runtime.mjs';
-import './prior-output-ownership-runtime.mjs';
-import './sibling-claims.mjs';
-import './realm-probe-runtime.mjs';
-import './destructure-default-claims-runtime.mjs';
-import './standalone-imports.mjs';
+import { fileURLToPath } from 'node:url';
+import {
+  FIXTURE_SHARD,
+  defaultShardCount,
+  emitShardSummary,
+  runShards,
+  shardSlice,
+} from './fixture-shards.mjs';
+
+const SUITES = [
+  './babel-compat.mjs',
+  './type-declaration-imports.mjs',
+  './destructure-groups.mjs',
+  './destructure-plan-runtime.mjs',
+  './object-destructuring-order.mjs',
+  './computed-pattern-keys-runtime.mjs',
+  './parameter-boundaries-runtime.mjs',
+  './destructure-capture-ownership-runtime.mjs',
+  './nullable-capture-sources-runtime.mjs',
+  './realm-guard-sources-runtime.mjs',
+  './realm-probe-effects-runtime.mjs',
+  './realm-collapse-delete-runtime.mjs',
+  './guarded-keys-runtime.mjs',
+  './iterator-receivers-runtime.mjs',
+  './selected-static-guards-runtime.mjs',
+  './optional-wrapper-runtime.mjs',
+  './initializer-effects-runtime.mjs',
+  './residual-extraction-order-runtime.mjs',
+  './nested-mirror-runtime.mjs',
+  './private-destructure-bindings.mjs',
+  './kept-store-seals.mjs',
+  './iife-synth-receivers.mjs',
+  './binding-read-runtime.mjs',
+  './class-static-runtime.mjs',
+  './unit-os.mjs',
+  './fixture-output-normalization.mjs',
+  './estree-to-babel.mjs',
+  './spanless-co-transform.mjs',
+  './removed-write-co-transform.mjs',
+  './scope-lifecycle.mjs',
+  './import-injector.mjs',
+  './catch-extractor-mode.mjs',
+  './fresh-path-memo.mjs',
+  './discarded-call-types.mjs',
+  './deferred-probe-sources.mjs',
+  './guarded-values.mjs',
+  './optional-continuation-runtime.mjs',
+  './realm-claim-runtime.mjs',
+  './pure-import-runtime.mjs',
+  './excluded-residual-runtime.mjs',
+  './excluded-kept-store-runtime.mjs',
+  './realm-selection-directives.mjs',
+  './opt-out-receivers-runtime.mjs',
+  './residual-source-order-runtime.mjs',
+  './loop-receiver-runtime.mjs',
+  './module-goals-runtime.mjs',
+  './anchor-activation-runtime.mjs',
+  './mutation-gate-superset.mjs',
+  './transform-idempotence.mjs',
+  './transform-idempotence-pure.mjs',
+  './own-output-runtime.mjs',
+  './own-output-guards-runtime.mjs',
+  './phase-rewrite-runtime.mjs',
+  './census-static-runtime.mjs',
+  './callee-source-facts-runtime.mjs',
+  './selection-dag-runtime.mjs',
+  './mutated-receiver-reads-runtime.mjs',
+  './primitive-lookup-helpers.mjs',
+  './read-write-order-runtime.mjs',
+  './realm-constructor-runtime.mjs',
+  './scoped-hosts-runtime.mjs',
+  './consumed-member-comments.mjs',
+  './owned-comment-complexity.mjs',
+  './post-sweep-introduced-global.mjs',
+  './late-paren-compensation-gate.mjs',
+  './optional-new-lowering.mjs',
+  './parser-dialect-equivalence.mjs',
+  './bodyless-array-capture.mjs',
+  './native-wrapper-preparation.mjs',
+  './flow-class-members.mjs',
+  './ambient-binding-runtime.mjs',
+  './statement-order-independence.mjs',
+  './prepass-collection.mjs',
+  './per-file-teardown.mjs',
+  './overlapping-files.mjs',
+  './diagnostics.mjs',
+  './late-cjs-diagnostic.mjs',
+  './entry-directive-promotion.mjs',
+  './entry-getter-prefix.mjs',
+  './injection-spelling-domain.mjs',
+  './static-flow-runtime.mjs',
+  './deferred-receiver-runtime.mjs',
+  './prior-output-ownership-runtime.mjs',
+  './sibling-claims.mjs',
+  './realm-probe-runtime.mjs',
+  './destructure-default-claims-runtime.mjs',
+  './standalone-imports.mjs',
+];
 
 // suites independent of BABEL_REQUIRE_FROM; the default pass already covers them
-if (!process.env.BABEL_REQUIRE_FROM) {
-  await import('./realm-memo-test.mjs');
-  await import('./fixture-options-test.mjs');
-  await import('./proxy-global-invariant.mjs');
+const DEFAULT_ONLY_SUITES = [
+  './realm-memo-test.mjs',
+  './fixture-options-test.mjs',
+  './proxy-global-invariant.mjs',
+];
+
+// Heaviest suites listed first so `shardSlice` spreads worker and transform load evenly.
+const HEAVY = [
+  './class-static-runtime.mjs',
+  './census-static-runtime.mjs',
+  './realm-collapse-delete-runtime.mjs',
+  './realm-guard-sources-runtime.mjs',
+  './selected-static-guards-runtime.mjs',
+  './iterator-receivers-runtime.mjs',
+  './loop-receiver-runtime.mjs',
+  './realm-constructor-runtime.mjs',
+  './destructure-plan-runtime.mjs',
+  './computed-pattern-keys-runtime.mjs',
+  './phase-rewrite-runtime.mjs',
+  './proxy-global-invariant.mjs',
+  './babel-compat.mjs',
+  './optional-new-lowering.mjs',
+  './object-destructuring-order.mjs',
+  './realm-probe-effects-runtime.mjs',
+];
+
+// Suites that mutate process-global state (`process.env`, `console.log`,
+// `Scope.prototype`, `NodePath.prototype`) across `await` run sequentially after
+// the shard's concurrent static-import batch finishes.
+const SERIAL = new Set(['./unit-os.mjs', './late-cjs-diagnostic.mjs', './sibling-claims.mjs']);
+
+const allKnown = new Set([...SUITES, ...DEFAULT_ONLY_SUITES]);
+if (allKnown.size !== SUITES.length + DEFAULT_ONLY_SUITES.length) throw new Error('babel-plugin unit: duplicate entry in SUITES');
+for (const suite of HEAVY) {
+  if (!allKnown.has(suite)) throw new Error(`babel-plugin unit: unknown HEAVY entry ${ suite }`);
+}
+if (new Set(HEAVY).size !== HEAVY.length) throw new Error('babel-plugin unit: duplicate HEAVY entry');
+for (const suite of SERIAL) {
+  if (!allKnown.has(suite)) throw new Error(`babel-plugin unit: unknown SERIAL entry ${ suite }`);
 }
 
-if (realmMemo) echo(`realm memo: ${ realmMemo.reused } reused, ${ realmMemo.evaluated } evaluated, ${ realmMemo.live } always live`);
+const activeSuites = process.env.BABEL_REQUIRE_FROM ? SUITES : [...SUITES, ...DEFAULT_ONLY_SUITES];
+const suiteOrder = new Map(activeSuites.map((suite, index) => [suite, index]));
+
+const activeHeavy = HEAVY.filter(suite => suiteOrder.has(suite));
+const heavySet = new Set(activeHeavy);
+const schedule = [...activeHeavy, ...activeSuites.filter(suite => !heavySet.has(suite))];
+
+// Preserve top-level `await` overlap across runtime suites inside each shard via a static ESM graph,
+// keeping the per-process realm memo active before any suite imports.
+async function runSuiteSlice(slice) {
+  const { realmMemo } = await import('./realm-memo-session.mjs');
+  const ordered = [...slice].sort((a, b) => suiteOrder.get(a) - suiteOrder.get(b));
+  const concurrent = ordered.filter(suite => !SERIAL.has(suite));
+  const serial = ordered.filter(suite => SERIAL.has(suite));
+  if (concurrent.length) {
+    const imports = concurrent.map(suite => `import ${ JSON.stringify(new URL(suite, import.meta.url).href) };`).join('\n');
+    await import(`data:text/javascript,${ encodeURIComponent(imports) }`);
+  }
+  for (const suite of serial) await import(suite);
+  return { passed: slice.length, realmMemo };
+}
+
+function logRealmMemo({ reused = 0, evaluated = 0, live = 0 }) {
+  echo(`realm memo: ${ reused } reused, ${ evaluated } evaluated, ${ live } always live`);
+}
+
+if (FIXTURE_SHARD) {
+  const { passed, realmMemo } = await runSuiteSlice(shardSlice(schedule));
+  emitShardSummary(realmMemo ? { passed, ...realmMemo } : { passed });
+} else {
+  const { cyan, green } = chalk;
+  const shards = defaultShardCount(schedule.length, 1);
+  if (shards > 1) {
+    echo(green(`babel-plugin unit: ${ cyan(activeSuites.length) } suites in ${ cyan(shards) } shard(s)`));
+    const totals = await runShards({ script: fileURLToPath(import.meta.url), shards });
+    if (totals.passed !== activeSuites.length) {
+      throw new Error(`babel-plugin unit: expected ${ activeSuites.length } suites, got ${ totals.passed }`);
+    }
+    if (Object.hasOwn(totals, 'evaluated')) logRealmMemo(totals);
+  } else {
+    const { realmMemo } = await runSuiteSlice(activeSuites);
+    if (realmMemo) logRealmMemo(realmMemo);
+  }
+}

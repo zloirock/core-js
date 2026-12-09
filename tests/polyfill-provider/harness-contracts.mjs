@@ -1,14 +1,13 @@
 // A parser leg that makes no assertion must not count as a passing scenario.
-import { createChecker, parseProgram, registeredSuiteImports } from './harness.mjs';
+import { createChecker, mergeScenarioSources, parseProgram } from './harness.mjs';
 
 const { check, checkDeep, throwsWith, finish } = createChecker('harness-contracts');
-const imports = registeredSuiteImports(`
-  import './first.mjs'; // import './disabled.mjs';
-  const label = "import './text.mjs'";
-  if (false) await import('./skipped.mjs');
-  await import('./gate.mjs');
-`);
-checkDeep('only the static suite and the awaited gate run', [...imports], ['./first.mjs', './gate.mjs']);
+checkDeep('scenario source merge keeps the earliest suite owner per dialect and code', mergeScenarioSources([
+  { order: 5, seq: 0, dialect: 'ts', code: 'let x: number;', suite: 'later' },
+  { order: 1, seq: 1, dialect: 'ts', code: 'let x: number;', suite: 'earlier-second' },
+  { order: 1, seq: 0, dialect: 'ts', code: 'let x: number;', suite: 'earlier-first' },
+  { order: 3, seq: 0, dialect: 'tsx', code: 'let x: number;', suite: 'other-dialect' },
+]).map(row => `${ row.dialect }:${ row.suite }`), ['ts:earlier-first', 'tsx:other-dialect']);
 throwsWith('malformed output cannot look like an empty prologue', () => parseProgram('broken.js', 'const = ;'), 'broken.js:');
 const typedScript = parseProgram('test.tsx', 'var n: number = 1; var view = <section />;', { sourceType: 'script' });
 check('typed JSX script retains both statements', typedScript.body.length, 2);
