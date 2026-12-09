@@ -1,5 +1,6 @@
-if (process.env.CI) await $`playwright install --with-deps chromium firefox webkit`;
-else await $`playwright install chromium firefox webkit`;
+// Skip `--with-deps`: Karma CI runs on `windows-2022`, which already has the
+// checked Media Foundation DLLs; otherwise each runner reinstalls the feature.
+await $`playwright install chromium firefox webkit`;
 
 $.quote = it => `'${ it }'`;
 
