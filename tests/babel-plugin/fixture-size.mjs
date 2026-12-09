@@ -1,6 +1,6 @@
 import { deepEqual, match, rejects, throws } from 'node:assert/strict';
 import { createTestDirectory } from '../transpiler-differential/temporary-directory.mjs';
-import { checkFixtureSize, collectFixtures, runShards, visitFixtures } from './fixture-shards.mjs';
+import { checkFixtureSize, collectFixtures, defaultShardCount, runShards, visitFixtures } from './fixture-shards.mjs';
 
 const reason = 'The regression requires all nested scopes in one input.';
 const directive = `// fixture-size: 31 -- ${ reason }\n`;
@@ -80,6 +80,7 @@ try {
     ...process.env,
     OVERWRITE: '',
     FIXTURE_SHARD: '0/1',
+    FIXTURE_SHARD_INPUT: '',
     FIXTURE_SUBTREE: path.relative(path.join(import.meta.dirname, '../transpiler-fixtures'), broken),
   };
   const failureRun = await $({ cwd: import.meta.dirname, env, quiet: true })`zx ./index.mjs`;
@@ -87,7 +88,7 @@ try {
   match(failureRun.stdout, /"failed":1/u);
 
   const script = path.join(directory, 'shard.mjs');
-  await fs.writeFile(script, `import { runnerFixtures, emitShardSummary } from '${ new URL('./fixture-shards.mjs', import.meta.url).href }';
+  await fs.writeFile(script, `import { runnerFixtures, emitShardSummary } from ${ JSON.stringify(new URL('./fixture-shards.mjs', import.meta.url).href) };
     const rows = await runnerFixtures('/missing-fixture-directory');
     emitShardSummary({ passed: rows.length, [process.env.FIXTURE_SHARD + '=' + rows.join(',')]: 1 });`);
   deepEqual(await runShards({ script, shards: 2, fixtures: ['a', 'b', 'c'] }), { passed: 3, '0/2=a,c': 1, '1/2=b': 1 });
@@ -117,6 +118,41 @@ try {
   await fs.writeFile(script, `const [index] = process.env.FIXTURE_SHARD.split('/');
     console.log('@@FIXTURE-SHARD@@' + JSON.stringify({ passed: 1, rows: [{ index, text: 'a\u2028b @@ c' }] }) + '@@');`);
   deepEqual(await runShards({ script, shards: 2 }), { passed: 2, rows: [{ index: '0', text: 'a\u2028b @@ c' }, { index: '1', text: 'a\u2028b @@ c' }] });
+  // Multiple failing shards are waited out and reported together instead of dropping the rest.
+  await fs.writeFile(script, 'console.log("boom " + process.env.FIXTURE_SHARD); process.exitCode = 3;');
+  await rejects(runShards({ script, shards: 2 }), /boom 0\/2.*boom 1\/2/su);
+  // Fulfilled shards still replay their output (e.g. fixture failure diffs with exit 0) when another shard crashes.
+  await fs.writeFile(script, `if (process.env.FIXTURE_SHARD === '0/2') {
+    console.log('FAIL soft-fixture');
+    console.log('@@FIXTURE-SHARD@@{"passed":0,"failed":1}@@');
+  } else {
+    console.log('crash 1/2');
+    process.exitCode = 3;
+  }`);
+  const replayParent = path.join(directory, 'replay-parent.mjs');
+  await fs.writeFile(replayParent, `import { runShards } from ${ JSON.stringify(new URL('./fixture-shards.mjs', import.meta.url).href) };
+    await runShards({ script: ${ JSON.stringify(script) }, shards: 2 });`);
+  const replayRun = await $({ cwd: import.meta.dirname, nothrow: true, quiet: true })`zx ${ replayParent }`;
+  deepEqual(replayRun.exitCode, 1);
+  match(replayRun.stdout, /FAIL soft-fixture/u);
+  match(replayRun.stderr, /crash 1\/2/u);
+  const previousShards = process.env.FIXTURE_SHARDS;
+  try {
+    process.env.FIXTURE_SHARDS = '4';
+    deepEqual(defaultShardCount(10), 1);
+    deepEqual(defaultShardCount(10, 1), 4);
+    deepEqual(defaultShardCount(2, 1), 2);
+    // `cmd.exe` keeps a trailing space in `set FIXTURE_SHARDS=3 && ...`.
+    process.env.FIXTURE_SHARDS = ' 3 ';
+    deepEqual(defaultShardCount(10, 1), 3);
+    for (const invalid of ['0', '-1', '1.5', 'many', '   ', '+2', '0x2', '1e2', '9007199254740992']) {
+      process.env.FIXTURE_SHARDS = invalid;
+      throws(() => defaultShardCount(10, 1), /invalid FIXTURE_SHARDS/u);
+    }
+  } finally {
+    if (previousShards === undefined) delete process.env.FIXTURE_SHARDS;
+    else process.env.FIXTURE_SHARDS = previousShards;
+  }
 } finally {
   if (previousOverwrite === undefined) delete process.env.OVERWRITE;
   else process.env.OVERWRITE = previousOverwrite;

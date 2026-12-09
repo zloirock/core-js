@@ -282,7 +282,7 @@ jobs:
               scripts: test-babel-plugin-unit-v7
     runs-on: ${{ matrix.os }}-latest
     env:
-      # the fixture runners take half of the cores, which is one process on the three cores of a macOS runner
+      # the sharded runners take half of the cores, which is one process on the three cores of a macOS runner
       FIXTURE_SHARDS: ${{ matrix.os == 'macos' && 3 || '' }}
     steps:
       - uses: actions/checkout@v7
