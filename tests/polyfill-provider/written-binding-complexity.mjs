@@ -161,10 +161,12 @@ const SIZES = [128, 256, 512];
 // runner runs inside it
 const COUNTED_OPERATIONS = [[Map.prototype, 'get'], [Array.prototype, 'push']];
 function measure(counter, run) {
+  counter.nodeReads = 0;
+  counter.opReads = 0;
   const originals = COUNTED_OPERATIONS.map(([prototype, key]) => prototype[key]);
   COUNTED_OPERATIONS.forEach(([prototype, key], at) => {
     prototype[key] = function (...args) {
-      counter.reads++;
+      counter.opReads++;
       return originals[at].apply(this, args);
     };
   });
@@ -177,23 +179,41 @@ function measure(counter, run) {
   }
 }
 
-// every node a write statement - an assignment or a declaration - holds counts the reads of its `type` and `start`
+// every node an assignment or declaration holds - top-level or nested inside a block, function or static
+// block - counts the reads of its `type` and `start`
 function countWriteReads(program) {
-  const counter = { reads: 0 };
-  for (const statement of program.body) {
-    const { expression } = statement;
-    let write = expression?.type === 'LogicalExpression' ? expression.right : expression;
-    while (write?.type === 'ParenthesizedExpression') write = write.expression;
-    if (write?.type !== 'AssignmentExpression' && statement.type !== 'VariableDeclaration') continue;
-    walkAstNodes({ root: statement, visit(node) {
-      for (const key of ['type', 'start']) {
-        const value = node[key];
-        Object.defineProperty(node, key, { configurable: true, get() {
-          counter.reads++;
-          return value;
-        } });
+  const counter = { nodeReads: 0, opReads: 0 };
+  const writes = [];
+  walkAstNodes({
+    root: program,
+    visit(node) {
+      // Exported `const p0 = ...` declarations in `SHAPES` are the read probes, not writes.
+      if (node.type === 'ExportNamedDeclaration' && node.declaration?.type === 'VariableDeclaration') return false;
+      if (node.type === 'AssignmentExpression' || node.type === 'VariableDeclaration') {
+        writes.push(node);
+        return false;
       }
-    } });
+    },
+  });
+  const seen = new WeakSet();
+  for (const write of writes) {
+    walkAstNodes({
+      root: write,
+      visit(node) {
+        if (seen.has(node)) return false;
+        seen.add(node);
+        for (const key of ['type', 'start']) {
+          const value = node[key];
+          Object.defineProperty(node, key, {
+            configurable: true,
+            get() {
+              counter.nodeReads++;
+              return value;
+            },
+          });
+        }
+      },
+    });
   }
   return counter;
 }
@@ -209,14 +229,14 @@ function babelReads(code, method) {
     babelrc: false,
     filename: 'input.mjs',
   }));
-  return { reads: counter.reads, injected: /import /.test(out) };
+  return { reads: counter.nodeReads + counter.opReads, nodeReads: counter.nodeReads, injected: /import /.test(out) };
 }
 
 function estreeReads(code, method) {
   const parser = adapters.find(each => each.name !== 'babel');
   const program = parser.parseAndScope(code);
-  const counter = countWriteReads(program.node);
   const paths = parser.collectPaths(program, 'MemberExpression');
+  const counter = countWriteReads(program.node);
   let claims = 0;
   measure(counter, () => {
     let mutated = null;
@@ -228,17 +248,17 @@ function estreeReads(code, method) {
     const core = createUsageHandlerCore({ adapter, method, resolvePure, onUsage() { claims++; } });
     for (const path of paths) core.emitMemberUsage(path);
   });
-  return { reads: counter.reads, injected: claims > 0 };
+  return { reads: counter.nodeReads + counter.opReads, nodeReads: counter.nodeReads, injected: claims > 0 };
 }
 
 for (const [shape, lines] of Object.entries(SHAPES)) for (const method of ['usage-pure', 'usage-global']) {
   for (const [leg, reads] of [['babel transform', babelReads], ['estree detection', estreeReads]]) {
     const counts = [];
     for (const k of SIZES) {
-      const { reads: count, injected } = reads(lines(k).join('\n'), method);
+      const { reads: count, nodeReads, injected } = reads(lines(k).join('\n'), method);
       checkTruthy(`${ leg }/${ method }/${ shape }/${ k }: the reads claim`, injected);
-      // a count of nothing would pass any ratio: the writes have to be read at all
-      checkTruthy(`${ leg }/${ method }/${ shape }/${ k }: the writes are read`, count > 0, `${ count } reads`);
+      // a count of nothing would pass any ratio: the write nodes have to be read inside the measured window
+      checkTruthy(`${ leg }/${ method }/${ shape }/${ k }: the writes are read`, nodeReads > 0, `${ nodeReads } write node reads`);
       counts.push(count);
     }
     for (let i = 1; i < SIZES.length; i++) {

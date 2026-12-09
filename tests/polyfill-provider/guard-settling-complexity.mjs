@@ -115,6 +115,12 @@ for (const parser of adapters) for (const method of ['usage-pure', 'usage-global
   if (short.count === null) continue;
   // twice the blocks: twice the writes under twice the tests, each settled once per settling in flight
   const long = detect({ parser, method, source: wrapLoop(3, 6), budget: short.count * 8 });
+  checkTruthy(`${ label }/doubled member reads claim`, long.claims > short.claims, `${ short.claims } -> ${ long.claims } claims`);
+  checkTruthy(
+    `${ label }/doubled guards stay settled`,
+    method === 'usage-global' ? long.count === 0 : long.count > short.count,
+    `${ short.count } -> ${ long.count ?? `past ${ short.count * 8 }` } decisions`,
+  );
   checkTruthy(`${ label }/decisions stay polynomial in the blocks`, long.count !== null, `${ short.count } -> past ${ short.count * 8 }`);
 }
 

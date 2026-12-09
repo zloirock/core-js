@@ -24,13 +24,15 @@ export function parseProgram(id, source, options) {
   return parseChecked(id, source, options).program;
 }
 
-// Merge shard scenario rows in canonical suite order so `(dialect, code)` keeps the earliest owner.
+// Merge shard scenario rows in canonical suite order, deduplicating within each `(dialect, suite, code)`
+// so an exempt suite cannot mask another suite's claim on the same source.
 export function mergeScenarioSources(rows) {
   const seen = new Map();
   const merged = [];
   for (const row of [...rows].sort((a, b) => a.order - b.order || a.seq - b.seq)) {
-    let codes = seen.get(row.dialect);
-    if (!codes) seen.set(row.dialect, codes = new Set());
+    const key = `${ row.dialect }\0${ row.suite ?? '' }`;
+    let codes = seen.get(key);
+    if (!codes) seen.set(key, codes = new Set());
     if (codes.has(row.code)) continue;
     codes.add(row.code);
     merged.push(row);
@@ -159,26 +161,54 @@ export const scenarioSources = [];
 export const suiteTscIntents = new Map();
 const suiteFiles = new Map();
 const recordedSources = new Map();
-const STACK_FRAME = /(?<url>file:\/\/[^\s)]+?):(?<line>\d+):\d+/g;
+const STACK_FRAME = /(?<url>file:\/\/\S+):(?<line>\d+):\d+(?:\)|\r?$)/gm;
 
-// record a source once per dialect and text, and hand it back, so a call wraps the literal it passes
-// on. a record without its suite keeps the stack of the call, which names the suite and the line
+export function stackFrames(stack) {
+  return stack.matchAll(STACK_FRAME).map(({ groups }) => groups).toArray();
+}
+
+function callerOrigin(stack) {
+  let fallbackUrl = null;
+  for (const { url, line } of stackFrames(stack)) {
+    if (suiteFiles.has(url)) {
+      return { suite: suiteFiles.get(url), where: `${ url.slice(url.lastIndexOf('/') + 1) }:${ line }`, url };
+    }
+    if (fallbackUrl === null && url !== import.meta.url) fallbackUrl = url;
+  }
+  return { suite: null, where: null, url: fallbackUrl };
+}
+
+// record a source once per owner, dialect and text, and hand it back, so a call wraps the literal it passes
+// on. keeping owners separate ensures a suite with a `{ tsc }` exemption cannot mask another suite's claim.
+// a record whose caller suite is not yet registered keeps the stack of the call to resolve it later
 export function scenarioSource(code, { extraPlugins = [], label = null, suite = null } = {}) {
   const dialect = extraPlugins.includes('flow') ? 'flow' : extraPlugins.includes('jsx') ? 'tsx' : 'ts';
-  if (!recordedSources.has(dialect)) recordedSources.set(dialect, new Set());
-  const recorded = recordedSources.get(dialect);
+  const site = suite === null ? new Error('scenario source') : null;
+  const origin = site ? callerOrigin(site.stack) : { suite, where: null, url: null };
+  const ownerKey = origin.suite ?? origin.url ?? '';
+  const bucketKey = `${ dialect }\0${ ownerKey }`;
+  if (!recordedSources.has(bucketKey)) recordedSources.set(bucketKey, new Set());
+  const recorded = recordedSources.get(bucketKey);
   if (recorded.has(code)) return code;
   recorded.add(code);
-  scenarioSources.push({ code, dialect, label, suite, site: suite === null ? new Error('scenario source') : null });
+  scenarioSources.push({
+    code,
+    dialect,
+    label,
+    suite: origin.suite,
+    where: origin.where,
+    site: origin.suite === null ? site : null,
+  });
   return code;
 }
 
 // the suite a source recorded without one came from, and the line of the call that handed it over
-export function scenarioOrigin({ suite, site }) {
-  for (const { groups: { url, line } } of site?.stack.matchAll(STACK_FRAME) ?? []) {
-    if (suiteFiles.has(url)) return { suite: suite ?? suiteFiles.get(url), where: `${ url.slice(url.lastIndexOf('/') + 1) }:${ line }` };
+export function scenarioOrigin({ suite, site, where = null }) {
+  if (site) {
+    const resolved = callerOrigin(site.stack);
+    if (resolved.suite !== null) return { suite: suite ?? resolved.suite, where: resolved.where };
   }
-  return { suite, where: null };
+  return { suite, where };
 }
 
 // the marker line a generated row puts above the line `tsc` rejects on purpose; a row `tsc` accepts
@@ -204,8 +234,8 @@ export function repeatsDefaultPass(host) {
 // source instead, by a `// @ts-expect-error <why>` line above the line `tsc` rejects
 export function createChecker(name, { tsc } = {}) {
   if (tsc !== undefined) suiteTscIntents.set(name, tsc);
-  const caller = new Error('suite').stack.matchAll(STACK_FRAME).find(({ groups }) => groups.url !== import.meta.url);
-  if (caller) suiteFiles.set(caller.groups.url, name);
+  const caller = stackFrames(new Error('suite').stack).find(({ url }) => url !== import.meta.url);
+  if (caller && !suiteFiles.has(caller.url)) suiteFiles.set(caller.url, name);
   const { cyan, green, red } = chalk;
   const counts = { passed: 0, failed: 0 };
 

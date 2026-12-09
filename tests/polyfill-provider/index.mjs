@@ -228,7 +228,7 @@ const schedule = [...HEAVY, ...SUITES.filter(suite => !heavySuites.has(suite))];
 if (FIXTURE_SHARD) {
   const items = shardSlice(schedule);
   const runFixturesGate = items.includes(FIXTURES_GATE);
-  // Run each shard's suites in canonical `SUITES` order so within-shard dedup keeps the earliest owner.
+  // Run each shard's suites in canonical `SUITES` order so recorded scenario order stays deterministic.
   const slice = items
     .filter(item => item !== FIXTURES_GATE)
     .flat()

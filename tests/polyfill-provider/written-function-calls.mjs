@@ -315,9 +315,10 @@ for (const adapter of adapters) for (const size of [16, 64]) {
   });
   const paths = adapter.collectPaths(program, 'VariableDeclarator', p => p.node.id?.name?.startsWith('result'));
   const resolver = adapter.makeResolver();
+  reads = 0;
   check(`${ adapter.name }/${ size } first return`, resolver.resolveNodeType(paths[0].get('init'))?.constructor, 'Array');
   const coldReads = reads;
-  checkTruthy(`${ adapter.name }/${ size } linear census`, reads > 0 && reads <= size * 24, `${ reads } RHS reads`);
+  checkTruthy(`${ adapter.name }/${ size } linear census`, reads >= size && reads <= size * 16, `${ reads } RHS reads`);
   for (const path of paths) check(`${ adapter.name }/${ size } return`, resolver.resolveNodeType(path.get('init'))?.constructor, 'Array');
   check(`${ adapter.name }/${ size } cached census`, reads - coldReads, 0);
 }

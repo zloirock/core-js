@@ -49,7 +49,8 @@ const JS_OPTIONAL_TYPES = new Set(['CallExpression', 'ChainExpression', 'MemberE
 function isTSNode(node) {
   return node.type.startsWith('TS') || node.declare === true || node.abstract === true || !!node.accessibility
     || node.readonly === true || node.override === true || node.definite === true
-    || (node.optional === true && !JS_OPTIONAL_TYPES.has(node.type)) || node.importKind === 'type' || node.exportKind === 'type';
+    || (node.optional === true && !JS_OPTIONAL_TYPES.has(node.type)) || node.importKind === 'type' || node.exportKind === 'type'
+    || (Array.isArray(node.params) && node.params.some(param => param?.type === 'Identifier' && param.name === 'this'));
 }
 
 function hasTSSyntax(program) {
@@ -67,8 +68,9 @@ function hasTSSyntax(program) {
 
 // the comment directives `tsc` itself reads, by its own patterns: a line comment opening with one right
 // after its slashes, or the last line of a block comment - a mention further into a comment's text is no
-// directive. `@ts-nocheck` is a pragma, which only a line comment carries
-const LINE_DIRECTIVE = /^\/?\s*@(?<name>ts-expect-error|ts-ignore|ts-nocheck)(?<rest>.*)/s;
+// directive. `@ts-nocheck` is a case-insensitive pragma, which only a line comment carries
+const LINE_NOCHECK = /^\/?\s*@ts-nocheck\b/i;
+const LINE_DIRECTIVE = /^\/?\s*@(?<name>ts-expect-error|ts-ignore)(?<rest>.*)/s;
 const BLOCK_DIRECTIVE = /^(?:\/|\*)*\s*@(?<name>ts-expect-error|ts-ignore)(?<rest>.*)/s;
 const LINE_BREAK = /\r\n|[\n\r\u2028\u2029]/;
 
@@ -78,18 +80,26 @@ const LINE_BREAK = /\r\n|[\n\r\u2028\u2029]/;
 // a source may carry one as data, never as an allowance. the respelling keeps every position in place
 function readSource(code, file) {
   // eslint-disable-next-line node/no-sync -- oxc-parser only provides sync API
-  const { program, comments } = parseSync(file, code, { sourceType: 'module' });
+  const { program, comments, errors } = parseSync(file, code, { sourceType: 'module' });
   const markersWithoutReason = [];
   let checked = code;
   for (const { type, value, start, end } of comments) {
     const line = type === 'Line' ? value : value.split(LINE_BREAK).at(-1).trimStart();
+    if (type === 'Line' && LINE_NOCHECK.test(line)) {
+      checked = checked.slice(0, start) + code.slice(start, end).replaceAll(/@ts-/gi, '@ts_') + checked.slice(end);
+      continue;
+    }
     const directive = (type === 'Line' ? LINE_DIRECTIVE : BLOCK_DIRECTIVE).exec(line)?.groups;
     if (!directive) continue;
     if (directive.name !== 'ts-expect-error') {
       checked = checked.slice(0, start) + code.slice(start, end).replaceAll('@ts-', '@ts_') + checked.slice(end);
     } else if (!/^\s+\S/.test(directive.rest)) markersWithoutReason.push(`@ts-expect-error${ directive.rest }`);
   }
-  return { typescript: hasTSSyntax(program), markersWithoutReason, checked };
+  return {
+    typescript: errors.some(error => error.severity === 'Error') || hasTSSyntax(program),
+    markersWithoutReason,
+    checked,
+  };
 }
 
 // The native API keeps the libraries warm across snapshots. Only one source belongs to the virtual
@@ -155,28 +165,34 @@ try {
   if (runScenarios) {
     const counts = { checked: 0, suiteReasoned: 0, flow: 0, plain: 0 };
     const suitesNeedingReason = new Set();
+    const analyzed = new Map();
     for (const row of scenarioSources) {
       if (row.dialect === 'flow') {
         counts.flow++;
         continue;
       }
-      const file = `/rows/row.${ row.dialect }`;
-      const { typescript, markersWithoutReason, checked } = readSource(row.code, file);
-      if (!typescript) {
+      const key = `${ row.dialect }\0${ row.code }`;
+      let analysis = analyzed.get(key);
+      if (!analysis) {
+        const file = `/rows/row.${ row.dialect }`;
+        const parsed = readSource(row.code, file);
+        analysis = parsed.typescript ? { ...parsed, rejected: rejections(parsed.checked, file) } : parsed;
+        analyzed.set(key, analysis);
+      }
+      if (!analysis.typescript) {
         counts.plain++;
         continue;
       }
       const { suite, where } = row.site ? scenarioOrigin(row) : row;
       const label = row.label === null ? `${ where ?? suite }: ${ row.code.trim().split('\n', 1)[0].slice(0, 80) }` : `${ suite } / ${ row.label }`;
-      reportMarkers(label, markersWithoutReason);
-      const rejected = rejections(checked, file);
+      reportMarkers(label, analysis.markersWithoutReason);
       if (suiteTscIntents.has(suite)) {
         counts.suiteReasoned++;
-        if (rejected.length) suitesNeedingReason.add(suite);
+        if (analysis.rejected.length) suitesNeedingReason.add(suite);
         continue;
       }
       counts.checked++;
-      if (rejected.length) fail(label, `tsc rejects the source:\n    ${ rejected.join('\n    ') }`);
+      if (analysis.rejected.length) fail(label, `tsc rejects the source:\n    ${ analysis.rejected.join('\n    ') }`);
       else pass();
     }
     for (const [suite, reason] of suiteTscIntents) {
@@ -247,7 +263,9 @@ try {
     }
     check('tsc-validity: the detector reads a TS node', typescriptOf('let x: number;'), true);
     check('tsc-validity: the detector reads a TS flag', typescriptOf('declare class C {}'), true);
-    check('tsc-validity: the detector passes JavaScript by', typescriptOf('a?.b(); class C { m() {} }'), false);
+    check('tsc-validity: the detector reads an unannotated this parameter', typescriptOf('function f(this) {}'), true);
+    check('tsc-validity: a parse error is not dropped as plain JavaScript', typescriptOf('const x: = 1;'), true);
+    check('tsc-validity: the detector passes JavaScript by', typescriptOf('a?.b(); obj.this; const o = { this: 1 }; class C { m() {} }'), false);
     checkDeep(
       'tsc-validity: a marker without its reason is caught, in either comment form',
       markersOf('// @ts-expect-error\nlet a;\n/* @ts-expect-error */\nlet b;\n// @ts-expect-error why\nlet c;\n'),
@@ -265,6 +283,8 @@ try {
     check('tsc-validity: a line `@ts-ignore` silences nothing', rejectionsOf('// @ts-ignore\nconst x: number = "a";'), 1);
     check('tsc-validity: a block `@ts-ignore` silences nothing', rejectionsOf('/* @ts-ignore */\nconst x: number = "a";'), 1);
     check('tsc-validity: `@ts-nocheck` silences nothing', rejectionsOf('// @ts-nocheck\nconst x: number = "a";'), 1);
+    check('tsc-validity: mixed-case `@ts-NoCheck` silences nothing', rejectionsOf('// @ts-NoCheck\nconst x: number = "a";'), 1);
+    check('tsc-validity: uppercase `@TS-NOCHECK` silences nothing', rejectionsOf('// @TS-NOCHECK\nconst x: number = "a";'), 1);
     check('tsc-validity: a `@ts-ignore` over an accepted line passes', rejectionsOf('// @ts-ignore\nconst x = 1;'), 0);
     check('tsc-validity: a JSDoc-style `@ts-ignore` silences nothing', rejectionsOf('/** @ts-ignore */\nconst x: number = "a";'), 1);
     check('tsc-validity: a `@ts-ignore` behind code silences nothing', rejectionsOf('let y; // @ts-ignore\nconst x: number = "a";'), 1);
@@ -273,7 +293,7 @@ try {
     checkDeep('tsc-validity: a reason opens after whitespace', markersOf('// @ts-expect-error: why\nconst x: number = "a";\n'), ['@ts-expect-error: why']);
     checkDeep('tsc-validity: the core-js types are read', rejections('Iterator.zip([[1], [2]]);', CONTROL), []);
     check('tsc-validity: ... and check a member they lack', rejectionsOf('Iterator.notAMember();'), 1);
-    checkDeep('tsc-validity: syntactic diagnostics are checked', rejections('const x: = 1;', CONTROL), ['TS1110 on line 1: Type expected.']);
+    checkDeep('tsc-validity: syntactic diagnostics are checked', rejections(readSource('const x: = 1;', CONTROL).checked, CONTROL), ['TS1110 on line 1: Type expected.']);
     checkDeep(
       'tsc-validity: diagnostic positions count UTF-16 and CRLF lines',
       rejections('const text = "\u{1F642}";\r\nconst x: number = "a";', CONTROL),
