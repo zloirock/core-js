@@ -33,6 +33,21 @@ export function transformPrePost(plugin, source, id) {
   return plugin.transform(code, id, 'post') ?? pre;
 }
 
+// Declaration-level type-only forms erase completely. Inline `{ type X }` specifiers
+// stay runtime loads under `verbatimModuleSyntax` / Node type stripping (matching `isEagerModuleDependency`).
+export function isTypeOnlyModuleNode(node) {
+  switch (node?.type) {
+    case 'ImportDeclaration':
+      return node.importKind === 'type' || node.importKind === 'typeof';
+    case 'ExportNamedDeclaration':
+    case 'ExportAllDeclaration':
+      return node.exportKind === 'type';
+    case 'TSImportEqualsDeclaration':
+      return node.importKind === 'type';
+  }
+  return false;
+}
+
 // Read syntax rather than lines: comments, multiline imports, dynamic imports and require
 // may share a line. String values mentioning an import are not dependencies. Keep the
 // package name: a global entry is not interchangeable with its pure counterpart. Absolute
@@ -56,19 +71,21 @@ export function moduleSpecifierEntries(program, id) {
   const found = [];
   const calls = new Map();
   let requireNames = 0;
-  function visit(node, insideWith = false) {
+  function visit(node, insideWith = false, insideAmbient = false) {
     if (!node || typeof node !== 'object') return;
+    const ambient = insideAmbient || (node.type === 'TSModuleDeclaration' && Boolean(node.declare));
     if (node.type === 'Identifier' && node.name === 'require') requireNames++;
     const source = moduleSourceOf(node);
     if (source) {
-      if (!node.callee || node.callee.type === 'Import') found.push({ node: source, cjs: node.type === 'TSImportEqualsDeclaration' });
-      else if (!insideWith) calls.set(node, source);
+      if (!node.callee || node.callee.type === 'Import') {
+        found.push({ node: source, cjs: node.type === 'TSImportEqualsDeclaration', typeOnly: ambient || isTypeOnlyModuleNode(node) });
+      } else if (!insideWith && !ambient) calls.set(node, source);
     }
     for (const [key, child] of Object.entries(node)) {
       const scoped = insideWith || (node.type === 'WithStatement' && key === 'body');
       if (Array.isArray(child)) {
-        for (const item of child) visit(item, scoped);
-      } else if (child?.type) visit(child, scoped);
+        for (const item of child) visit(item, scoped, ambient);
+      } else if (child?.type) visit(child, scoped, ambient);
     }
   }
   visit(program);
@@ -100,12 +117,12 @@ export function moduleSpecifierEntries(program, id) {
       if (declarations.declares('require', chain) || (checkWrites && userRequireAt(call, program))) calls.delete(call);
     }
   }
-  for (const source of calls.values()) found.push({ node: source, cjs: true });
+  for (const source of calls.values()) found.push({ node: source, cjs: true, typeOnly: false });
   return found;
 }
 
 export function moduleSpecifiers(program, id) {
-  return moduleSpecifierEntries(program, id).map(({ node }) => node);
+  return moduleSpecifierEntries(program, id).filter(({ typeOnly }) => !typeOnly).map(({ node }) => node);
 }
 
 // Sorted dependency identities for the cross-host and differential gates.

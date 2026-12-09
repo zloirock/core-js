@@ -37,9 +37,16 @@ for (const [banner, loader] of [
   check(`esbuild/banner ${ banner }/resolver`, resolved, loader ? 0 : 1);
 }
 for (const format of ['cjs', 'iife', 'esm']) {
-  const build = { initialOptions: { format }, async resolve() { return { external: false }; } };
+  let resolved = 0;
+  const build = {
+    initialOptions: { format },
+    async resolve() {
+      resolved++;
+      return { external: false };
+    },
+  };
   await validateEsbuildRequires(build, requires, '/input.cjs');
-  check(`${ format }/bundled dependency`, true, true);
+  check(`${ format }/bundled dependency resolver`, resolved, format === 'esm' ? 1 : 0);
 }
 for (const host of ['vite', 'rolldown', 'webpack', 'rspack']) for (const phase of ['pre', 'post', 'pre+post']) {
   const stages = unplugin.raw({ method: 'usage-pure', phase, targets: { ie: 11 } }, { framework: host });
@@ -81,16 +88,20 @@ for (const [format, platform, code, reject] of [
   ['es', 'node', '', false],
   ['es', 'neutral', 'const require = loader;', false],
 ]) {
+  let resolved = 0;
   const hooks = externalRequireHooks();
   hooks.options({ platform });
   const context = {
     getModuleInfo() { return { meta: { coreJSRequires: requires } }; },
-    async resolve() { return { external: true }; },
+    async resolve() {
+      resolved++;
+      return { external: true };
+    },
   };
   const bundle = { output: { type: 'chunk', code, modules: { '/input.cjs': {} } } };
   function generate() { return hooks.generateBundle.call(context, { format }, bundle); }
   if (reject) await assert.rejects(generate, /\[core-js\].*injected require/);
   else await generate();
-  check(`emitted dependency/${ format }/${ platform }/${ code }`, true, true);
+  check(`emitted dependency/${ format }/${ platform }/${ code }/resolver`, resolved, format === 'es' && platform === 'neutral' ? 1 : 0);
 }
 finish();

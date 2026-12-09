@@ -5,8 +5,8 @@ import { moduleIdLanguage } from '../../packages/core-js-polyfill-provider/helpe
 
 // oxc-parser auto-enables JSX/TS based on file extension. `.ts` covers the typescript
 // plugin (default fallback), `.jsx` for JSX-only without TS, `.tsx` when both. matrix
-// of the 4 filds: (jsx, ts) → '.tsx'; (jsx, !ts) → '.jsx'; (!jsx, ts) → '.ts';
-// (!jsx, !ts) → '.ts' (default — typescript-friendly is the safe default)
+// of the 4 fields: (jsx, ts) -> '.tsx'; (jsx, !ts) -> '.jsx'; (!jsx, ts) -> '.ts';
+// (!jsx, !ts) -> '.ts' (default - typescript-friendly is the safe default)
 export function inferTestId(babelOptions) {
   if (babelOptions.filename) return babelOptions.filename;
   const parserPlugins = babelOptions.parserOpts?.plugins ?? [];
@@ -16,14 +16,59 @@ export function inferTestId(babelOptions) {
   return 'input.ts';
 }
 
+// Runtime ESM syntax that is invalid in CommonJS `.cts` unless source-wins fallback is enabled.
+const TYPE_SPACE_DECLARATIONS = new Set([
+  'TSDeclareFunction',
+  'TSInterfaceDeclaration',
+  'TSTypeAliasDeclaration',
+]);
+
+function isLiveEsmStatement(node) {
+  switch (node?.type) {
+    case 'ImportDeclaration':
+      return node.importKind !== 'type' && node.importKind !== 'typeof';
+    case 'ExportAllDeclaration':
+      return node.exportKind !== 'type';
+    case 'ExportDefaultDeclaration':
+      return node.declaration?.declare !== true && !TYPE_SPACE_DECLARATIONS.has(node.declaration?.type);
+    case 'ExportNamedDeclaration': {
+      if (node.exportKind === 'type') return false;
+      const { declaration } = node;
+      if (declaration?.type === 'TSImportEqualsDeclaration') return false;
+      if (declaration) return declaration.declare !== true && !TYPE_SPACE_DECLARATIONS.has(declaration.type);
+      return true;
+    }
+  }
+  return false;
+}
+
 // Output may retain CommonJS wrapper syntax such as a top-level return. Keep pinned ESM
-// validation strict, and retain the original diagnostic when neither goal accepts it.
-export function parseFixture(id, source) {
+// and CommonJS validation strict, and retain the original diagnostic when neither goal accepts it.
+export function parseFixture(id, source, { allowModuleFallback = false } = {}) {
+  const lang = moduleIdLanguage(id);
+  const dialect = lang ? { lang: lang.ts ? lang.jsx ? 'tsx' : 'ts' : 'jsx' } : {};
+  if (lang?.script) {
+    // eslint-disable-next-line node/no-sync -- fixture validation consumes the AST synchronously
+    const commonjs = parseSync(id, source, { ...dialect, sourceType: 'commonjs' });
+    const hasParseErrors = commonjs.errors?.some(error => error.severity === 'Error');
+    const hasEsmInCts = !hasParseErrors && lang.ts && commonjs.program.body.some(isLiveEsmStatement);
+    if (!hasParseErrors && !hasEsmInCts) {
+      commonjs.program.sourceType = 'script';
+      return commonjs;
+    }
+    const strictResult = hasEsmInCts
+      ? { ...commonjs, errors: [...commonjs.errors ?? [], { severity: 'Error', message: 'ESM syntax is not allowed in CommonJS .cts' }] }
+      : commonjs;
+    if (!allowModuleFallback) return strictResult;
+    // eslint-disable-next-line node/no-sync -- source-wins fixtures carry ESM syntax under a .cjs/.cts id
+    const esm = parseSync(id, source, { ...dialect, sourceType: 'module' });
+    return esm.errors?.some(error => error.severity === 'Error') ? strictResult : esm;
+  }
   // eslint-disable-next-line node/no-sync -- fixture validation consumes the AST synchronously
-  const parsed = parseSync(id, source, { sourceType: 'module' });
-  if (parsed.errors?.some(error => error.severity === 'Error') && !moduleIdLanguage(id)?.esm) {
+  const parsed = parseSync(id, source, { ...dialect, sourceType: 'module' });
+  if (parsed.errors?.some(error => error.severity === 'Error') && !lang?.esm) {
     // eslint-disable-next-line node/no-sync -- retry the same source in its wrapper
-    const commonjs = parseSync(id, source, { sourceType: 'commonjs' });
+    const commonjs = parseSync(id, source, { ...dialect, sourceType: 'commonjs' });
     if (!commonjs.errors?.some(error => error.severity === 'Error')) {
       commonjs.program.sourceType = 'script';
       return commonjs;
@@ -32,9 +77,17 @@ export function parseFixture(id, source) {
   return parsed;
 }
 
-export function parseFixtureOrNull(id, source) {
-  const parsed = parseFixture(id, source);
+export function parseFixtureOrNull(id, source, options) {
+  const parsed = parseFixture(id, source, options);
   return parsed.errors?.some(error => error.severity === 'Error') ? null : parsed;
+}
+
+// A `.cjs` fixture whose own input already carries ESM syntax (source-wins) legitimately emits ESM;
+// every other `.cjs` fixture stays strictly CommonJS so an injected `import` fails validation.
+export function fixtureAllowsModuleFallback(id, source) {
+  return Boolean(moduleIdLanguage(id)?.script)
+    && parseFixtureOrNull(id, source) === null
+    && parseFixtureOrNull(id, source, { allowModuleFallback: true }) !== null;
 }
 
 // the @core-js plugin's own options out of the babel-shaped fixture options; `targets`
