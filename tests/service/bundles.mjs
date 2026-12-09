@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mock } from 'node:test';
 import { promisify } from 'node:util';
-import { gunzip } from 'node:zlib';
+import { brotliDecompress, gunzip } from 'node:zlib';
 import createService from '@core-js/service';
 import createBundles from '../../packages/core-js-service/internals/infrastructure/bundles.js';
 import { COMPRESSION_DEFAULT } from '../../packages/core-js-service/config.js';
@@ -60,6 +60,17 @@ ok(Buffer.isBuffer(await compressedOnly.get('abc', 'gzip')), 'bundles-1 #5');
 await withBrotli.put('abc', { modules: [], script: SCRIPT });
 deepStrictEqual(withBrotli.encodings, ['identity', 'gzip', 'br'], 'bundles #9');
 ok(Buffer.isBuffer(await withBrotli.get('abc', 'br')), 'bundles #10');
+
+const withInfo = createService({
+  scope: ['es.array.at'],
+  targets: { ie: '11' },
+  compression: { identity: true, gzip: { info: true }, br: { info: true } },
+});
+await withInfo.start().warmed;
+const baselineId = withInfo.plan.baseline.bundleId;
+const baselineBytes = await withInfo.bundles.get(baselineId, 'identity');
+deepStrictEqual(await decompress(await withInfo.bundles.get(baselineId, 'gzip')), baselineBytes, 'bundles-5 #20');
+deepStrictEqual(await promisify(brotliDecompress)(await withInfo.bundles.get(baselineId, 'br')), baselineBytes, 'bundles-5 #21');
 
 const directory = await mkdtemp(join(tmpdir(), 'core-js-service-'));
 const GENERATION = 'a1b2c3d4e5f60718';

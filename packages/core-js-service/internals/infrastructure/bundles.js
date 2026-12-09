@@ -207,8 +207,9 @@ export default function createBundles({ directory = null, generation, compressio
 
       for (const encoding of encodings) {
         const { compress } = REPRESENTATIONS[encoding];
-        const bytes = compress === undefined ? source : await compress(source, compression[encoding]);
-        representations.set(encoding, representation(bytes));
+        const result = compress === undefined ? source : await compress(source, compression[encoding]);
+        // With info enabled zlib returns { buffer, engine }.
+        representations.set(encoding, representation(Buffer.isBuffer(result) ? result : result.buffer));
       }
 
       const bundle = { modules: Object.freeze([...modules]), representations, hasAllCurrentEncodings: true };
