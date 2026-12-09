@@ -809,10 +809,14 @@ check(
   check('buildShouldInjectPolyfill/no constraints injects all', should('any.module'), true);
 }
 
-// include allows arbitrary modules
+// include overrides targets that already support the module
 {
-  const should = buildShouldInjectPolyfill({ include: ['es.array.at'] });
-  check('buildShouldInjectPolyfill/include hits', should('es.array.at'), true);
+  const parsedTargets = resolveTargets({ targets: { chrome: 200 } });
+  const withoutInclude = buildShouldInjectPolyfill({ parsedTargets });
+  check('buildShouldInjectPolyfill/modern target skips es.array.at', withoutInclude('es.array.at'), false);
+  const withInclude = buildShouldInjectPolyfill({ parsedTargets, include: ['es.array.at'] });
+  check('buildShouldInjectPolyfill/include forces es.array.at', withInclude('es.array.at'), true);
+  check('buildShouldInjectPolyfill/include leaves unrelated module skipped', withInclude('es.array.from'), false);
 }
 
 // the option's FORM has one policy, the validator's: a scalar that reaches this layer is a caller
@@ -1050,7 +1054,9 @@ for (const method of ['entry-global', 'usage-global', 'usage-pure']) {
   collector.warn('zeta-warning');
   collector.warn('alpha-warning');
   const out = collector.format([]);
-  checkTruthy('debugOutput/warnings sorted', out.indexOf('alpha-warning') < out.indexOf('zeta-warning'));
+  const alpha = out.indexOf('alpha-warning');
+  const zeta = out.indexOf('zeta-warning');
+  checkTruthy('debugOutput/warnings sorted', alpha !== -1 && zeta !== -1 && alpha < zeta);
 }
 
 // --- configuration -> a non-empty module set, or an explicit diagnostic ---
@@ -1065,16 +1071,16 @@ for (const method of ['entry-global', 'usage-global', 'usage-pure']) {
 {
   const PROBE = 'actual/array/at';
   const rows = [
-    ['control: ie 11', { method: 'usage-global', targets: { ie: 11 } }],
-    ['targets naming no known engine', { method: 'usage-global', targets: { op_mini: 'all' } }],
-    ['targets naming an unknown engine', { method: 'usage-global', targets: { unknown_engine: '1' } }],
-    ['sticky exclude', { method: 'usage-global', targets: { ie: 11 }, exclude: [/array/y] }],
-    ['escaped-dot regex string exclude', { method: 'usage-global', targets: { ie: 11 }, exclude: ['es\\.array\\.from'] }],
-    ['escaped-dot regex string exclude, pure', { method: 'usage-pure', targets: { ie: 11 }, exclude: ['es\\.array\\.from'] }],
-    ['entry included outside its mode', { method: 'usage-pure', targets: { ie: 11 }, include: ['iterator/range'] }],
-    ['entry included at its mode', { method: 'usage-pure', targets: { ie: 11 }, mode: 'full', include: ['iterator/range'] }],
+    ['control: ie 11', { method: 'usage-global', targets: { ie: 11 } }, 'polyfills'],
+    ['targets naming no known engine', { method: 'usage-global', targets: { op_mini: 'all' } }, 'diagnostic'],
+    ['targets naming an unknown engine', { method: 'usage-global', targets: { unknown_engine: '1' } }, 'diagnostic'],
+    ['sticky exclude', { method: 'usage-global', targets: { ie: 11 }, exclude: [/array/y] }, 'diagnostic'],
+    ['escaped-dot regex string exclude', { method: 'usage-global', targets: { ie: 11 }, exclude: ['es\\.array\\.from'] }, 'polyfills'],
+    ['escaped-dot regex string exclude, pure', { method: 'usage-pure', targets: { ie: 11 }, exclude: ['es\\.array\\.from'] }, 'polyfills'],
+    ['entry included outside its mode', { method: 'usage-pure', targets: { ie: 11 }, include: ['iterator/range'] }, 'diagnostic'],
+    ['entry included at its mode', { method: 'usage-pure', targets: { ie: 11 }, mode: 'full', include: ['iterator/range'] }, 'polyfills'],
   ];
-  for (const [label, options] of rows) {
+  for (const [label, options, expected] of rows) {
     let outcome;
     try {
       const resolved = initPluginOptions({ version: '4.0', ...options });
@@ -1083,7 +1089,7 @@ for (const method of ['entry-global', 'usage-global', 'usage-pure']) {
     } catch (error) {
       outcome = error.message.startsWith('[core-js] ') ? 'diagnostic' : `unbranded: ${ error.message }`;
     }
-    checkTruthy(`configuration-outcome/${ label }: ${ outcome }`, outcome === 'polyfills' || outcome === 'diagnostic');
+    check(`configuration-outcome/${ label }`, outcome, expected);
   }
   // the enum on the published context surface, for a caller that never ran `initPluginOptions`
   let direct;

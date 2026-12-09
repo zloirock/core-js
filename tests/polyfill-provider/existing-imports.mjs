@@ -3,11 +3,15 @@
 // cases are the SPELLINGS: a bare specifier, the same one with its `.js`, and the resolved file path
 // the injector itself emits under `absoluteImports` - a re-scan blind to that last one duplicates
 // every import it wrote.
+import { pathToFileURL } from 'node:url';
 import { scanEntryLoads, scanExistingCoreJSImports } from '../../packages/core-js-polyfill-provider/detect-usage/entries.js';
 import { resolveImportPath } from '../../packages/core-js-polyfill-provider/helpers/path-normalize.js';
 import { createChecker } from './harness.mjs';
 
 const { check, finish, runBoth } = createChecker('existing-imports');
+function toFileUrl(resolved) {
+  return resolved.startsWith('file://') ? resolved : pathToFileURL(resolved).href;
+}
 
 // the scanner asks its adapter one thing on this path - the literal behind a specifier - and the
 // two dialects spell that literal differently, so the stub answers for BOTH: the parse under test
@@ -75,8 +79,8 @@ runBoth(
   },
 );
 
-// a WINDOWS path normalizes to forward slashes before the match
-runBoth('resolved windows path', 'import "C:/app/node_modules/core-js/modules/es.array.at.js";', (adapter, prog, lbl) => {
+// a WINDOWS path with backslashes normalizes to forward slashes before the match
+runBoth('resolved windows path', String.raw`import "C:\\app\\node_modules\\core-js\\modules\\es.array.at.js";`, (adapter, prog, lbl) => {
   check(lbl, scanGlobals(adapter, prog).join(','), 'es.array.at');
 });
 
@@ -135,21 +139,54 @@ runBoth(
   ['typescript'],
 );
 
-// the spelling the injector ACTUALLY emits under `absoluteImports`: a resolved file path whose
-// DIRECTORY need not be named after the package (`@core-js/pure` resolves to `core-js-pure` in a
-// workspace, and a store layout renames again). recognising it is what keeps a second pass - or the
-// `pre+post` post pass - from declaring the same import twice
+// the spelling the injector ACTUALLY emits under `absoluteImports`: a resolved file path (or
+// `file://` URL for ESM on Windows) whose DIRECTORY need not be named after the package
+// (`@core-js/pure` resolves to `core-js-pure` in a workspace, and a store layout renames again).
+// recognising it is what keeps a second pass - or the `pre+post` post pass - from declaring the
+// same import twice
 runBoth(
-  'pure default import, the resolver own absolute spelling',
-  `import _at from "${ resolveImportPath('@core-js/pure', 'actual/array/instance/at', true) }";`,
+  'pure default import, the resolver own ESM absolute spelling',
+  `import _at from ${ JSON.stringify(resolveImportPath('@core-js/pure', 'actual/array/instance/at', true, 'import')) };`,
   (adapter, prog, lbl) => {
     check(lbl, scanPure(adapter, prog).join(','), 'array/instance/at=_at');
   },
 );
 
 runBoth(
-  'global module, the resolver own absolute spelling',
-  `import "${ resolveImportPath('core-js', 'modules/es.array.at', true) }";`,
+  'pure require binding, the resolver own CJS absolute spelling',
+  `var _at = require(${ JSON.stringify(resolveImportPath('@core-js/pure', 'actual/array/instance/at', true, 'require')) });`,
+  (adapter, prog, lbl) => {
+    check(lbl, scanPure(adapter, prog).join(','), 'array/instance/at=_at');
+  },
+);
+
+runBoth(
+  'pure default import, file URL of the resolver own spelling',
+  `import _at from ${ JSON.stringify(toFileUrl(resolveImportPath('@core-js/pure', 'actual/array/instance/at', true, 'import'))) };`,
+  (adapter, prog, lbl) => {
+    check(lbl, scanPure(adapter, prog).join(','), 'array/instance/at=_at');
+  },
+);
+
+runBoth(
+  'global module, the resolver own ESM absolute spelling',
+  `import ${ JSON.stringify(resolveImportPath('core-js', 'modules/es.array.at', true, 'import')) };`,
+  (adapter, prog, lbl) => {
+    check(lbl, scanGlobals(adapter, prog).join(','), 'es.array.at');
+  },
+);
+
+runBoth(
+  'global module, file URL of the resolver own spelling',
+  `import ${ JSON.stringify(toFileUrl(resolveImportPath('core-js', 'modules/es.array.at', true, 'import'))) };`,
+  (adapter, prog, lbl) => {
+    check(lbl, scanGlobals(adapter, prog).join(','), 'es.array.at');
+  },
+);
+
+runBoth(
+  'global module, the resolver own CJS absolute spelling',
+  `require(${ JSON.stringify(resolveImportPath('core-js', 'modules/es.array.at', true, 'require')) });`,
   (adapter, prog, lbl) => {
     check(lbl, scanGlobals(adapter, prog).join(','), 'es.array.at');
   },

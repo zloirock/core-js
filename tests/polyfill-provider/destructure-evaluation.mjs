@@ -186,12 +186,12 @@ runBoth('residual source order', 'const { first, second, third } = source;', (pa
   ), false);
 });
 
-for (const [source, expectedReceiver, extra = {}] of [
-  ['const { w: { at: method } } = { w: rows };', 'rows'],
-  ['const { w: { at: method } } = { w: holder.rows };', 'MemberExpression'],
-  ['const { w: { at: method } } = { w: (effect(), rows) };', 'SequenceExpression'],
-  ['const { w: { at: method }, other } = { w: rows, other: 1 };', 'rows'],
-  ['const { w: { at: method } } = { w: rows };', null, { kind: 'static' }],
+for (const [source, expectedReceiver, expectedCarriedLive, extra = {}] of [
+  ['const { w: { at: method } } = { w: rows };', 'rows', false],
+  ['const { w: { at: method } } = { w: holder.rows };', 'MemberExpression', false],
+  ['const { w: { at: method } } = { w: (effect(), rows) };', 'SequenceExpression', true],
+  ['const { w: { at: method }, other } = { w: rows, other: 1 };', 'rows', false],
+  ['const { w: { at: method } } = { w: rows };', null, false, { kind: 'static' }],
 ]) runBoth(`literal source/${ source }/${ extra.kind ?? 'instance' }`, source, (parser, program, label) => {
   const host = hostOf(parser, program);
   const [outer] = host.get('id').get('properties');
@@ -215,7 +215,8 @@ for (const [source, expectedReceiver, extra = {}] of [
   const receiver = plan.literalReceiver && unwrapRuntimeExpr(plan.literalReceiver);
   check(label, receiver?.name ?? receiver?.type ?? null, expectedReceiver);
   check(`${ label }/query keeps source`, JSON.stringify(host.node), before);
-  if (plan.carriedLive) {
+  check(`${ label }/carriedLive presence`, Boolean(plan.carriedLive), expectedCarriedLive);
+  if (expectedCarriedLive) {
     const value = host.get('init').get('properties')[0].node;
     const changed = { type: 'Identifier', name: 'rewritten' };
     value.value = changed;
@@ -295,13 +296,16 @@ for (const source of [
   check(`${ label }/keeps own default`, walked.hops.some(hop => hop.defaultNode), true);
 });
 
-for (const [tail, options, expected] of [
-  ['', {}, true],
-  [' = fallback', { typedNavChain: false }, true],
-  [' = fallback', { typedNavChain: true }, true],
+for (const [init, tail, options, expected] of [
+  ['{ w: rows }', '', {}, true],
+  ['{ w: rows }', ' = fallback', { typedNavChain: false }, true],
+  ['{ w: rows }', ' = fallback', { typedNavChain: true }, true],
+  ['source', '', {}, true],
+  ['source', ' = fallback', { typedNavChain: false }, false],
+  ['source', ' = fallback', { typedNavChain: true }, true],
 ]) runBoth(
-  `iterator literal admission/${ tail }/${ expected }`,
-  `const { w: { [Symbol.iterator]: method${ tail } } } = { w: rows };`,
+  `iterator admission/${ init }/${ tail }/${ JSON.stringify(options) }/${ expected }`,
+  `const { w: { [Symbol.iterator]: method${ tail } } } = ${ init };`,
   (parser, program, label) => {
     const host = hostOf(parser, program);
     const prop = parser.pickPath(program, parser.name === 'babel' ? 'ObjectProperty' : 'Property', item => item.node.computed);
@@ -676,7 +680,12 @@ runBoth(
     check(`${ label }/five ordered slots`, rendered.length, 5);
     for (const [index, segment] of segments.entries()) {
       const result = rendered[index * 2];
-      checkDeep(`${ label }/native properties ${ index }`, result.id.properties.map(slot => slot.node), segment.properties);
+      check(`${ label }/native properties length ${ index }`, result.id.properties.length, segment.properties.length);
+      check(
+        `${ label }/native properties retain identity ${ index }`,
+        result.id.properties.every((slot, slotIndex) => slot.node === segment.properties[slotIndex]),
+        true,
+      );
       checkTruthy(`${ label }/fresh receiver ${ index }`, result.init.node !== host.init);
     }
     check(`${ label }/first live read`, rendered[1].init.node, properties[1].value);

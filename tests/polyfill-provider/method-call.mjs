@@ -329,6 +329,7 @@ for (const guarded of [false, true]) for (const keyed of [false, true]) {
     const probe = guarded ? identifier('missing') : null;
     const before = JSON.stringify(program.node);
     const result = renderMethodLookup(helper, receiver, effects, probe);
+    if (!guarded && keyed) check(`${ label } outer sequence length`, result.expressions.length, 2);
     const call = !guarded && keyed ? result.expressions[1] : result;
     check(`${ label } helper outside guard`, call.callee, helper);
     check(`${ label } only the receiver is passed`, call.arguments.length, 1);
@@ -338,6 +339,7 @@ for (const guarded of [false, true]) for (const keyed of [false, true]) {
       check(`${ label } missing value`, argument.consequent.operator, 'void');
     }
     const value = guarded ? argument.alternate : argument;
+    if (guarded && keyed) check(`${ label } guarded sequence length`, value.expressions.length, 2);
     if (keyed) check(`${ label } key evaluated once`, (guarded ? value : result).expressions[0], effects[0]);
     check(`${ label } prepared receiver`, guarded && keyed ? value.expressions[1] : value, receiver);
     check(`${ label } source unchanged`, JSON.stringify(program.node), before);

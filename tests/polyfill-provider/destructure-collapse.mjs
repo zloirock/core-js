@@ -1899,12 +1899,19 @@ runBoth('catch/a bare param declines', 'try { f(); } catch (e) { use(e); }', (ad
   check(lbl, planCatch(adapter, prog), null);
 });
 
-// a read prop beside an unread one relocates for the read one and hands the other back, so the
-// binding can leave it a native read in the residual
-runBoth('catch/an unread sibling comes back to be skipped', 'try { f(); } catch ({ at, message }) { use(at); }', (adapter, prog, lbl) => {
+// a read prop beside an unread resolvable one relocates for the read one and hands the unread
+// resolvable sibling back in `unobservable`, while an unresolvable sibling stays native
+runBoth('catch/an unresolvable sibling stays out of unobservable', 'try { f(); } catch ({ at, message }) { use(at); }', (adapter, prog, lbl) => {
   const plan = planCatch(adapter, prog);
   checkTruthy(`${ lbl } plans`, plan);
-  check(`${ lbl } skips nothing readable`, plan?.unobservable.length, 0);
+  check(`${ lbl } skips nothing resolvable`, plan?.unobservable.length, 0);
+});
+runBoth('catch/an unread resolvable sibling comes back to be skipped', 'try { f(); } catch ({ at, at: unused }) { use(at); }', (adapter, prog, lbl) => {
+  const clause = adapter.pickPath(prog, 'CatchClause');
+  const plan = planCatch(adapter, prog);
+  checkTruthy(`${ lbl } plans`, plan);
+  checkDeep(`${ lbl } hands back unread resolvable sibling`, plan?.unobservable.map(prop => prop.value.name), ['unused']);
+  check(`${ lbl } preserves sibling identity`, plan?.unobservable[0], clause.node.param.properties[1]);
 });
 
 // --- sentinelAlreadyProcessed: our own output, recognised ---

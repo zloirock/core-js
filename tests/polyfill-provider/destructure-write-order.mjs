@@ -266,6 +266,8 @@ runBoth(
     const before = adapter.getBinding({ scope: use.scope, name: 'M', path: use }).constantViolations.map(write => write.node ?? write);
     const fn = parser.pickPath(program, 'FunctionDeclaration');
     const [param] = fn.get('params');
+    check(`${ label } one initial write`, before.length, 1);
+    check(`${ label } initial write is assignment to M`, before[0]?.type === 'AssignmentExpression' && before[0]?.left?.name === 'M', true);
     check(`${ label } source path is indexed`, ownerWritePathIndex(program).get(before[0])?.node, before[0]);
     const moved = variableDeclaration('const', [variableDeclarator(cloneNode(param.node.left), identifier('source'))]);
     param.replaceWith(identifier('source'));

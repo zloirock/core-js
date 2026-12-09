@@ -5,6 +5,7 @@ import { adapters, createChecker } from './harness.mjs';
 import {
   collectFileCensus,
   ESCAPED_CONTAINER_NAMES,
+  nodePositionKey,
 } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
 import {
   escapedCtorReferencesReducer,
@@ -139,10 +140,19 @@ for (const adapter of adapters) {
   for (const [order, reducers] of orders.entries()) {
     for (const row of rows) {
       const label = `${ adapter.name }, order ${ order }: ${ row.name }`;
-      const program = adapter.parseAndScope(row.code).node;
-      const { writtenContainerSlots, escapedCtorNames } = collectFileCensus(program, reducers());
+      const programPath = adapter.parseAndScope(row.code);
+      const program = programPath.node;
+      const { writtenContainerSlots, escapedCtorNames, containerSlotIndex } = collectFileCensus(program, reducers());
       if (row.ordered) {
         checkDeep(`${ label }: destination order`, writtenContainerSlots.keys().map(key => key.replace(/#\d+/u, '')).toArray(), row.writes);
+      }
+      if (row.name === 'a local opaque alias does not escape a same-spelled outer holder') {
+        const declarations = adapter.collectPaths(programPath, 'VariableDeclarator', path => path.node.id.name === 'original');
+        check(`${ label }: two same-spelled declarations`, declarations.length, 2);
+        const [outer, inner] = declarations.map(path => containerSlotIndex.owners.get(nodePositionKey(path.node) ?? path.node));
+        checkTruthy(`${ label }: distinct outer and inner owner keys`, outer && inner && outer !== inner);
+        check(`${ label }: outer holder stays untouched`, writtenContainerSlots.has(`${ outer }.x`), false);
+        checkDeep(`${ label }: inner holder receives the write`, writtenContainerSlots.get(`${ inner }.x`)?.map(value => value.name), ['Array']);
       }
       // Declaration keys have parser-owned identities; the test names each holder only once.
       // Candidate multiplicity is immaterial: a destination owes each possible installed value.

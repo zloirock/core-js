@@ -11,8 +11,9 @@ import { createRequire } from 'node:module';
 import { adapters, createChecker, scenarioSource } from './harness.mjs';
 import { LITERAL, POSITIONS } from './holder-shape-equivalence.mjs';
 import { createTypeAnnotationChecker } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
+import plugin from '../../packages/core-js-babel-plugin/index.js';
 
-const { parseSync, traverse } = createRequire(import.meta.url)('@babel/core');
+const { parseSync, transformAsync, traverse } = createRequire(import.meta.url)('@babel/core');
 const { join, relative, resolve } = path;
 
 const { check, checkTruthy, finish } = createChecker('holder-position-domain');
@@ -65,6 +66,7 @@ const DOMAIN = new Map(Object.entries({
   'TSSatisfiesExpression.expression': 'forwards',
   'TemplateLiteral.expressions': 'consumes',
   'ThrowStatement.argument': 'hands-out',
+  'TypeCastExpression.expression': 'forwards',
   'UnaryExpression.argument': 'consumes',
   'UpdateExpression.argument': 'consumes',
   'VariableDeclarator.init': 'forwards',
@@ -79,6 +81,31 @@ const CORPUS = [
   { root: resolve('../e2e-usage-pure'), takes: name => name.endsWith('.js') },
 ];
 const PARSER_PLUGINS = ['jsx', 'typescript', 'decorators'];
+const FLOW_PLUGINS = ['jsx', 'flow', 'decorators'];
+
+const FLOW_POSITIONS = [
+  ['flow-type-cast-escapes', 'const held = (@: any); sink(held);', 'escapes'],
+  ['flow-type-cast-local', 'const held = (@: any); held.read();', 'local'],
+];
+
+for (const [id, shape, expected] of FLOW_POSITIONS) {
+  for (const [kind, source] of [
+    ['bound to a name', `const holder = ${ LITERAL };\n${ shape.replace('@', 'holder') }`],
+    ['written inline', shape.replace('@', LITERAL)],
+  ]) {
+    const { code: out } = await transformAsync(source, {
+      configFile: false,
+      babelrc: false,
+      filename: 'flow-holder.js',
+      sourceType: 'module',
+      parserOpts: { plugins: FLOW_PLUGINS },
+      plugins: [[plugin, { method: 'usage-pure', version: '4.0', targets: { ie: 11 } }]],
+    });
+    const verdict = /actual\/array\/instance\/at/.test(out) ? 'local'
+      : /actual\/instance\/at/.test(out) ? 'escapes' : 'unexpected';
+    check(`${ id } (usage-pure, ${ kind })`, verdict, expected);
+  }
+}
 
 // Import-type attributes require a literal: replacing it with a binding is not valid syntax, so
 // the named/inline equivalence cannot apply. Check erasure on both parsers instead, with the same
@@ -108,21 +135,21 @@ function collectPositions(dir, takes, found) {
       continue;
     }
     if (!takes(entry.name)) continue;
-    let ast;
-    // a fixture that pins syntax this parser build cannot read carries no position information -
-    // skipping it under-reports the domain, which is the safe direction for a completeness check.
-    // the file is the corpus' own input, not a scenario this suite writes, so it is not recorded
-    try {
-      ast = parseSync(fs.readFileSync(file, 'utf8'), {
-        configFile: false,
-        babelrc: false,
-        filename: file,
-        sourceType: 'unambiguous',
-        parserOpts: { plugins: PARSER_PLUGINS },
-      });
-    } catch {
-      continue;
+    const source = fs.readFileSync(file, 'utf8');
+    let ast = null;
+    for (const plugins of [PARSER_PLUGINS, FLOW_PLUGINS]) {
+      try {
+        ast = parseSync(source, {
+          configFile: false,
+          babelrc: false,
+          filename: file,
+          sourceType: 'unambiguous',
+          parserOpts: { plugins },
+        });
+        break;
+      } catch { /* try next dialect */ }
     }
+    if (!ast) continue;
     traverse(ast, {
       ObjectExpression(path) {
         found.set(`${ path.parent.type }.${ path.parentKey }`, file);
@@ -148,25 +175,46 @@ for (const [position, file] of [...found].sort()) {
 }
 
 // the domain being written down is only half of it: a position nobody exercises is classified on
-// paper only. derive coverage from the equivalence shapes and the import-options probes above -
-// a hand-kept column would drift from the shapes it claims to describe
+// paper only. derive coverage from the target `@` literal of each equivalence shape (never wrapper
+// literals around it) and the import-options probes above - a hand-kept column would drift
 const covered = new Set();
-for (const source of [...POSITIONS.map(([, shape]) => shape.replace('@', LITERAL)), ...IMPORT_OPTIONS.map(([, code]) => code)]) {
-  let ast;
-  try {
-    ast = parseSync(scenarioSource(source, { extraPlugins: PARSER_PLUGINS }), {
+for (const [entries, plugins, filename, register] of [
+  [POSITIONS, PARSER_PLUGINS, 'shape.jsx', true],
+  [FLOW_POSITIONS, FLOW_PLUGINS, 'shape.js', false],
+]) {
+  for (const [, shape] of entries) {
+    const targetStart = shape.indexOf('@');
+    const substituted = shape.replace('@', LITERAL);
+    const source = register ? scenarioSource(substituted, { extraPlugins: plugins }) : substituted;
+    const ast = parseSync(source, {
       configFile: false,
       babelrc: false,
-      filename: 'shape.jsx',
+      filename,
       sourceType: 'module',
-      parserOpts: { plugins: PARSER_PLUGINS },
+      parserOpts: { plugins },
     });
-  } catch {
-    continue;
+    traverse(ast, {
+      ObjectExpression(path) {
+        if (path.node.start === targetStart) {
+          covered.add(`${ path.parent.type }.${ path.parentKey }`);
+        }
+      },
+    });
   }
+}
+for (const [, code] of IMPORT_OPTIONS) {
+  const ast = parseSync(scenarioSource(code, { extraPlugins: PARSER_PLUGINS }), {
+    configFile: false,
+    babelrc: false,
+    filename: 'shape.jsx',
+    sourceType: 'module',
+    parserOpts: { plugins: PARSER_PLUGINS },
+  });
   traverse(ast, {
     ObjectExpression(path) {
-      covered.add(`${ path.parent.type }.${ path.parentKey }`);
+      if (path.parent.type === 'TSImportType' || path.parent.type === 'ImportExpression') {
+        covered.add(`${ path.parent.type }.${ path.parentKey }`);
+      }
     },
   });
 }

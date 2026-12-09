@@ -289,11 +289,17 @@ for (const parser of adapters) for (const [shape, level] of [
   const counter = countLookups(adapter);
   const claims = [];
   const core = createUsageHandlerCore({ adapter, method: 'usage-global', onUsage: meta => claims.push(meta) });
+  let missed = 0;
   withTraversalCaches(true, () => {
-    for (const path of parser.collectPaths(program, 'MemberExpression')) core.emitMemberUsage(path);
+    for (const path of parser.collectPaths(program, 'MemberExpression')) {
+      const before = claims.length;
+      core.emitMemberUsage(path);
+      if (claims.length === before) missed++;
+    }
   });
   const label = `${ parser.name }/realm-left aliases/${ shape }/${ depth }`;
-  checkTruthy(`${ label }/every member claims`, claims.length > depth, `${ claims.length } claims`);
+  check(`${ label }/every member claims`, missed, 0);
+  checkTruthy(`${ label }/final alias resolves Array.from`, claims.some(meta => meta.object === 'Array' && meta.key === 'from'));
   checkTruthy(`${ label }/linear lookups`, counter.lookups <= 100 * depth, `${ counter.lookups } lookups`);
 }
 

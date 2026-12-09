@@ -41,7 +41,11 @@ for (const [name, source, expected] of [
     const { value } = item.node;
     return value?.name === 'method' || value?.left?.name === 'method';
   });
-  const assignment = parser.pickPath(program, 'AssignmentExpression').node;
+  const assignment = parser.pickPath(
+    program,
+    'AssignmentExpression',
+    item => item.node.left.type === 'ObjectPattern' || item.node.left.type === 'ArrayPattern',
+  ).node;
   const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
   const ctx = { scope: path.scope, path, adapter, resolveGlobalPolyfill, resolveStaticPolyfill, isOwnAlias: () => false };
   const entry = path.node.computed ? 'get-iterator-method' : 'instance/at';

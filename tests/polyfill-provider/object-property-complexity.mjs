@@ -30,7 +30,7 @@ for (const parser of adapters) {
     const counts = [];
     for (const size of [48, 96, 192]) {
       const source = [
-        `const box = { ${ Array.from({ length: size }, (_, i) => `k${ i }: Math`).join(', ') } };`,
+        `const box = { ${ Array.from({ length: size }, (_, i) => `k${ i }: V${ i }`).join(', ') } };`,
         ...Array.from({ length: size }, (_, i) => `const { k${ i }: X${ i } } = box;`),
       ].join('\n');
       const program = parser.parseAndScope(source);
@@ -50,11 +50,12 @@ for (const parser of adapters) {
       reads = 0;
       function readAll() {
         for (let i = 0; i < size; i++) {
+          const expected = `V${ i }`;
           const value = findNamespaceMemberValue(object, `k${ i }`, null, {}, ({ node }) => node.name);
-          check(`${ parser.name }/${ phase }/${ size }/namespace ${ i }`, value?.name, 'Math');
+          check(`${ parser.name }/${ phase }/${ size }/namespace ${ i }`, value?.name, expected);
           const paired = patternSlotValues(declarations[i + 1].node.id, object, `X${ i }`);
-          checkDeep(`${ parser.name }/${ phase }/${ size }/pattern ${ i }`, paired.map(node => node.name), ['Math']);
-          check(`${ parser.name }/${ phase }/${ size }/literal ${ i }`, objectLevelPairedProperty(object, `k${ i }`)?.read?.name, 'Math');
+          checkDeep(`${ parser.name }/${ phase }/${ size }/pattern ${ i }`, paired.map(node => node.name), [expected]);
+          check(`${ parser.name }/${ phase }/${ size }/literal ${ i }`, objectLevelPairedProperty(object, `k${ i }`)?.read?.name, expected);
         }
       }
       if (phase === 'traversal') withTraversalCaches(true, readAll);
@@ -120,14 +121,16 @@ for (const parser of adapters) {
     check(`${ parser.name }/initial read-only query`, query(object), 'Array');
     check(`${ parser.name }/repeated read-only query`, query(object), 'Array');
     const candidates = objectPropertiesForKey(object.properties, 'a');
+    let nestedCaught = null;
     try {
       withTraversalCaches(true, () => {
         check(`${ parser.name }/nested object`, query(other), 'Map');
         throw new Error('nested walk');
       });
     } catch (error) {
-      check(`${ parser.name }/nested failure`, error.message, 'nested walk');
+      nestedCaught = error;
     }
+    check(`${ parser.name }/nested failure`, nestedCaught?.message, 'nested walk');
     check(`${ parser.name }/outer restored`, query(object), 'Array');
     check(`${ parser.name }/outer index restored`, objectPropertiesForKey(object.properties, 'a'), candidates);
     withTraversalCaches(false, () => {
@@ -143,6 +146,7 @@ for (const parser of adapters) {
     check(`${ parser.name }/census query`, query(object), 'Array');
     check(`${ parser.name }/repeated census query`, query(object), 'Array');
   });
+  let censusCaught = null;
   try {
     inCensus(program, () => {
       query(object);
@@ -150,8 +154,9 @@ for (const parser of adapters) {
       throw new Error('census result');
     });
   } catch (error) {
-    check(`${ parser.name }/census failure`, error.message, 'census result');
+    censusCaught = error;
   }
+  check(`${ parser.name }/census failure`, censusCaught?.message, 'census result');
   object.properties[0].key.name = 'b';
   check(`${ parser.name }/uncached key edit`, query(object), null);
   object.properties[1].key.name = 'a';

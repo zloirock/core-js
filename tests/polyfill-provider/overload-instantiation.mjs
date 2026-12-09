@@ -316,7 +316,9 @@ for (const reverse of [false, true]) {
     function twice<T = string>(x: T | null): T { return x!; }
     ${ uses.join('\n') }`, (adapter, program, label) => {
     const { resolveNodeType } = adapter.makeResolver();
-    for (const [name, expected] of [['at', 'string'], ['includes', 'Array']]) {
+    const queries = [['at', 'string'], ['includes', 'Array']];
+    if (reverse) queries.reverse();
+    for (const [name, expected] of queries) {
       const member = adapter.pickPath(program, 'MemberExpression', path => path.node.property?.name === name);
       const type = resolveNodeType(member.get('object'));
       check(`${ label }/${ name }`, type?.primitive ? type.type : type?.constructor ?? null, expected);

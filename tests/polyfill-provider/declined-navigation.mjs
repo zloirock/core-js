@@ -42,8 +42,15 @@ for (const [source, entry, effects] of [
   });
   checkDeep(`${ label } imports`, imports, [entry]);
   if (effects.length) {
-    check(`${ label } effects stay live`, rendered.expressions[0].node, plan.fold.effects[0]);
+    check(`${ label } rendered sequence length`, rendered.expressions.length, plan.fold.effects.length + 1);
+    check(
+      `${ label } all effects stay live in order`,
+      rendered.expressions.slice(0, -1).every((slot, index) => slot.node === plan.fold.effects[index]),
+      true,
+    );
     check(`${ label } base after effects`, rendered.expressions.at(-1).name, '_base');
+  } else {
+    check(`${ label } bare base without effects`, rendered.name, '_base');
   }
   check(`${ label } query and render preserve source`, JSON.stringify(program.node), before);
 });

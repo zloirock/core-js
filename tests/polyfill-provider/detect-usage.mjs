@@ -127,7 +127,7 @@ import { collectPrePassSites, createEstreeAdapter } from '../../packages/core-js
 import { parse as babelParse } from '@babel/parser';
 import * as babelTypes from '@babel/types';
 import { types as estreeTypes } from '../../packages/core-js-unplugin/internals/estree-compat.js';
-import { adapters, babelAdapter, createChecker, expectError, findTypeNode } from './harness.mjs';
+import { adapters, createChecker, expectError, findTypeNode } from './harness.mjs';
 
 const { check, checkDeep, checkTruthy, finish, runBoth } = createChecker('detect-usage');
 
@@ -290,7 +290,7 @@ runBoth(
   (adapter, prog, lbl) => {
     for (const type of ['LabeledStatement', 'ClassDeclaration', 'FunctionDeclaration', 'VariableDeclaration', 'ExportNamedDeclaration']) {
       const path = adapter.pickPath(prog, type);
-      if (!path) continue;
+      checkTruthy(`${ lbl } ${ type } found`, path);
       check(`${ lbl } ${ type } predicate`, mayBeEntryStatement(path.node), false);
       check(`${ lbl } ${ type } resolver`, getEntrySource(path.node, minimalAdapter, null), null);
     }
@@ -465,12 +465,23 @@ runBoth('scanExistingCoreJSImports/later package matches after prefix-package su
 
 // --- unwrapTransparentSeq ---
 
-// babel: `(x)` produces ParenthesizedExpression around Identifier (with `createParenthesizedExpressions`)
-// oxc: drops parens at parse time - tests below feed already-parsed nodes from each parser
+// oxc emits `ParenthesizedExpression` by default, while babel strips parens unless
+// `createParenthesizedExpressions: true` is passed. Cover both unwrapped and parenthesized nodes.
 runBoth('unwrapTransparentSeq/Identifier passes through', 'x;', (adapter, prog, lbl) => {
   const path = adapter.pickPath(prog, 'Identifier');
   check(lbl, unwrapTransparentSeq(path.node).type, 'Identifier');
 });
+
+for (const [label, node] of [
+  ['babel', babelParse('(x);', { sourceType: 'module', createParenthesizedExpressions: true }).program.body[0].expression],
+  ['oxc', adapters[1].parseAndScope('(x);').node.body[0].expression],
+]) {
+  check(`unwrapTransparentSeq/ParenthesizedExpression shape [${ label }]`, node.type, 'ParenthesizedExpression');
+  check(`unwrapTransparentSeq/ParenthesizedExpression peeled [${ label }]`, unwrapTransparentSeq(node).type, 'Identifier');
+  const effects = [];
+  const inner = unwrapParensCollectingEffects(node, effects);
+  checkTruthy(`unwrapParensCollectingEffects/ParenthesizedExpression peeled [${ label }]`, inner.type === 'Identifier' && effects.length === 0);
+}
 
 // TSAsExpression wrapper - both parsers surface the cast node in the runtime tree, so a missing
 // node is a loud failure (via runBoth's catch), never a silent skip
@@ -3295,15 +3306,11 @@ for (const [variant, code, invisible] of PARAM_FRAME_CASES) {
 // a parameter decorator is evaluated where the CLASS is defined, so nothing the decorated function
 // declares - parameters included - shadows a name it reads. only the parameter-property arm of this
 // fact had a carve-out; the ordinary parameter and the body are the same rule.
-// BABEL ONLY, and not by preference: estree-toolkit's visitor keys for `Identifier` do not include
-// `decorators`, so no path exists inside a plain parameter's decorator on that side and the
-// predicate can never be asked there. unplugin reaches the expression through its own subtree
-// walker and already resolves these reads to the global, so nothing depends on it
 const PARAM_DECORATOR_CASES = [
   ['decorator over a parameter of that name', 'class C { constructor(@dec(Map) Map) {} }', true],
   ['decorator over a parameter, body declares it', 'class C { constructor(@dec(Map) x) { let Map = 1; } }', true],
   ['decorator on a method, not a parameter', 'class C { @dec(Map) m() { let Map = 1; } }', false],
-  ['decorator on a class', '@dec(Map) class C { }', false],
+  ['decorator on a class', 'function f(Map) { @dec(Map) class C { } }', false],
   ['a parameter DEFAULT is not a decorator', 'class C { constructor(x = Map) { let Map = 1; } }', true],
   // the carve-out is about what the DECORATED function declares. a binding written inside the
   // decorator sits in the same subtree as the use and covers it - reporting it invisible makes
@@ -3311,24 +3318,27 @@ const PARAM_DECORATOR_CASES = [
   ['decorator argument declares the name itself', 'class C { constructor(@dec((Map) => f(Map)) x) {} }', false],
 ];
 for (const [variant, code, invisible] of PARAM_DECORATOR_CASES) {
-  const label = `parameterDecorator/${ variant } [babel]`;
-  const prog = babelAdapter.parseAndScope(code, 'module', ['decorators-legacy']);
-  // the READ, located structurally: the decorator call's argument, or a parameter default's right.
-  // a positional pick would land on the same-named PARAMETER instead
-  const [use] = babelAdapter.collectPaths(prog, 'Identifier', p => p.node.name === 'Map'
-    && (p.parentPath?.node?.arguments?.includes(p.node) || p.parentPath?.node?.right === p.node));
-  const [decl] = babelAdapter.collectPaths(prog, 'Identifier', p => p.node.name === 'Map'
-    && p.parentPath?.node?.type === 'VariableDeclarator' && p.parentPath.node.id === p.node);
-  // in the first row the same-named PARAMETER is the declaration
-  const [param] = babelAdapter.collectPaths(prog, 'Identifier', p => p.node.name === 'Map'
-    && p.parentPath?.node?.params?.includes(p.node));
-  check(label, bindingInvisibleFromUseRegion(decl?.parentPath ?? param ?? null, use), invisible);
+  runBoth(`parameterDecorator/${ variant }`, code, (adapter, prog, label) => {
+    // the READ, located structurally: the decorator call's argument, or a parameter default's right.
+    // a positional pick would land on the same-named PARAMETER instead
+    const [use] = adapter.collectPaths(prog, 'Identifier', p => p.node.name === 'Map'
+      && (p.parentPath?.node?.arguments?.includes(p.node) || p.parentPath?.node?.right === p.node));
+    const [decl] = adapter.collectPaths(prog, 'Identifier', p => p.node.name === 'Map'
+      && p.parentPath?.node?.type === 'VariableDeclarator' && p.parentPath.node.id === p.node);
+    // in the first row the same-named PARAMETER is the declaration
+    const [param] = adapter.collectPaths(prog, 'Identifier', p => p.node.name === 'Map'
+      && p.parentPath?.node?.params?.includes(p.node));
+    const bindingPath = decl?.parentPath ?? param ?? null;
+    checkTruthy(`${ label }/found declaration`, !!bindingPath);
+    checkTruthy(`${ label }/found use`, !!use);
+    check(label, bindingInvisibleFromUseRegion(bindingPath, use), invisible);
+  }, ['decorators-legacy']);
 }
 
 // the var gate has to answer the decorator question too, and `var` is where the two gates could
 // drift: it is not a REGION case, so the first gate ignores it, while a body `var` genuinely does
 // not reach a decorator - TypeScript emits the decorator expression outside the class. only the
-// decorated function's OWN frame is exempt. babel-only for the reason given above
+// decorated function's OWN frame is exempt.
 // the read is nested in a CLOSURE inside the decorator: read directly in the decorator argument
 // the parameter-list carve-out already answers, because the parameter is then the climb's own child
 const DECORATOR_VAR_CASES = [
@@ -3337,15 +3347,16 @@ const DECORATOR_VAR_CASES = [
   ['read directly in the decorator argument', 'class C { constructor(@dec(Map) x) { var Map = 1; } }', false],
 ];
 for (const [variant, code, covered] of DECORATOR_VAR_CASES) {
-  const prog = babelAdapter.parseAndScope(code, 'module', ['decorators-legacy']);
-  const [use] = babelAdapter.collectPaths(prog, 'Identifier', p => p.node.name === 'Map'
-    && p.parentPath?.node?.arguments?.includes(p.node));
-  check(`decoratorVarFrame/${ variant } [babel]`, !!hoistedDeclarationInScope(null, use, 'Map'), covered);
-  // the same climb feeds the two RESOLVER-side readers; asked here directly rather than through the
-  // emitted helper, which cannot tell them apart
-  check(`decoratorVarFrame/${ variant } declarator [babel]`, !!hoistedDeclarationInScope(null, use, 'Map')?.declarator, covered);
-  check(`decoratorVarFrame/${ variant } synth twin [babel]`, !!synthHoistedBinding(use, 'Map'), covered);
-  check(`decoratorVarFrame/${ variant } var owner [babel]`, !!findVarOwnerDeclaring(use, 'Map'), covered);
+  runBoth(`decoratorVarFrame/${ variant }`, code, (adapter, prog, label) => {
+    const [use] = adapter.collectPaths(prog, 'Identifier', p => p.node.name === 'Map'
+      && p.parentPath?.node?.arguments?.includes(p.node));
+    check(label, !!hoistedDeclarationInScope(null, use, 'Map'), covered);
+    // the same climb feeds the two RESOLVER-side readers; asked here directly rather than through the
+    // emitted helper, which cannot tell them apart
+    check(`${ label } declarator`, !!hoistedDeclarationInScope(null, use, 'Map')?.declarator, covered);
+    check(`${ label } synth twin`, !!synthHoistedBinding(use, 'Map'), covered);
+    check(`${ label } var owner`, !!findVarOwnerDeclaring(use, 'Map'), covered);
+  }, ['decorators-legacy']);
 }
 
 // --- bindingInvisibleFromUseRegion: the statement-head region ---

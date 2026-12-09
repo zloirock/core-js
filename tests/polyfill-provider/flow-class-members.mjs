@@ -68,8 +68,8 @@ const cases = [
     + 'declare class C {} new C().m().at(0);',
     null,
   ],
-  ['setter only', 'declare class C { set items(x: string): void } new C().items.at(0);', null, 'flow'],
-  ['setter only', 'declare class C { set items(x: string) } new C().items.at(0);', null, 'typescript'],
+  ['setter only', 'declare class C { set items(x: string): void } new C().items.at(0);', 'undefined', 'flow'],
+  ['setter only', 'declare class C { set items(x: string) } new C().items.at(0);', 'undefined', 'typescript'],
   // Deliberately invalid sources include the missing-member/setter reads and cycles below.
   // Cycles must terminate, and observed writes must not
   // retain a stale signature even when a typechecker would reject the replacement.
@@ -102,7 +102,7 @@ for (const [name, source, expected, dialect] of cases) {
       const program = adapter.parseAndScope(source, 'module', plugins);
       const member = adapter.pickPath(program, 'MemberExpression', p => p.node.property?.name === 'at');
       const type = adapter.makeResolver().resolveNodeType(member.get('object'));
-      const family = type?.primitive && type.type === 'string' ? 'string' : type?.constructor ?? null;
+      const family = type?.primitive ? type.type : type?.constructor ?? (type ? 'object' : null);
       check(label, family, expected);
     } catch (error) {
       fail(label, error.message);

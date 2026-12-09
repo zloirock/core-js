@@ -326,11 +326,11 @@ for (const expression of ['holder.box', 'holder?.box', '(effect(), holder.box)']
     const ctx = { scope: path.scope, path, adapter, resolvePure };
     const before = JSON.stringify(path.node.init);
     const read = { chain: [{}], sinkKeep: true };
-    const expected = planDiscardedInit(path.node.init, ctx).effects;
-    check(`${ label }/live control`, expected.length > 0, true);
+    const expected = unwrapRuntimeExpr(path.node.init);
     for (const count of [1, 2]) {
       const actual = planForInitSink(path.node.init, ctx, { reads: count === 1 ? [read] : [read, read] });
-      checkDeep(`${ label }/${ count }/effects`, actual.effects, expected);
+      check(`${ label }/${ count }/effect count`, actual.effects.length, 1);
+      check(`${ label }/${ count }/effect identity`, actual.effects[0], expected);
       check(`${ label }/${ count }/placement`, actual.placement, count === 1 ? 'value' : 'sink');
     }
     check(`${ label }/source unchanged`, JSON.stringify(path.node.init), before);

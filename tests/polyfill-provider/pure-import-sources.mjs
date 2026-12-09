@@ -31,12 +31,26 @@ for (const [label, prefix, expression, expected] of [
   ['reassigned alias', 'let Q = P; Q = other; const C = Q ?? AggregateError;', 'C', false],
   ['captured before init', 'var C = Q ?? other; var Q = P;', 'C', false],
   ['cycle', 'var Q = C ?? P; var C = Q ?? P;', 'C', false],
-  ['shadow', 'function read(P) { return P ?? other; }', 'read(other)', false],
 ]) runBoth(
   `selected source/${ label }`,
   `import P from '@core-js/pure/actual/promise'; ${ prefix } ${ expression };`,
   (parser, program, name) => {
     const statement = program.get('body').at(-1);
+    const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
+    const query = { node: statement.node.expression, scope: statement.scope, adapter, path: statement };
+    check(`${ name }/guard enumeration`, moduleDefaultSource(query), null);
+    check(name, moduleDefaultSource({ ...query, followFallback: true }), expected ? '@core-js/pure/actual/promise' : null);
+  },
+);
+
+for (const [label, param, expected] of [
+  ['shadowed parameter', 'P', false],
+  ['unshadowed nested function', 'X', true],
+]) runBoth(
+  `selected source/${ label }`,
+  `import P from '@core-js/pure/actual/promise'; function read(${ param }) { const C = P ?? other; C; }`,
+  (parser, program, name) => {
+    const statement = parser.pickPath(program, 'ExpressionStatement');
     const adapter = (parser.name === 'babel' ? createBabelAdapter : createEstreeAdapter)({ method: 'usage-pure' });
     const query = { node: statement.node.expression, scope: statement.scope, adapter, path: statement };
     check(`${ name }/guard enumeration`, moduleDefaultSource(query), null);

@@ -131,14 +131,16 @@ await runEquivalence('TS as around instance method receiver', '(arr as number[])
 await runEquivalence('optional chain at()', 'arr?.at(0);', USAGE_GLOBAL_IE11);
 await runEquivalence('optional chain instance', 'maybe?.values?.()?.next?.();', USAGE_GLOBAL_IE11);
 
-// ParenthesizedExpression: babel preserves with `createParenthesizedExpressions:true`,
-// oxc never emits this node - both should still detect the inner call. the default
-// babel parse strips parens at parse time, so the test would be a no-op without
-// explicitly enabling that option here. the unplugin side reads source through oxc
-// regardless, which never produces ParenthesizedExpression nodes - so the parity
-// assertion is "babel WITH paren node === unplugin WITHOUT paren node"
+// ParenthesizedExpression: oxc emits `ParenthesizedExpression` by default in unplugin, while
+// babel strips parens unless `createParenthesizedExpressions: true` is set. Check both babel
+// parse modes against unplugin so both wrapped and unwrapped shapes stay in parity.
 await runEquivalence(
-  'wrapped paren static',
+  'wrapped paren static (default babel vs oxc ParenthesizedExpression)',
+  '(Array.from)([1]);',
+  USAGE_GLOBAL_IE11,
+);
+await runEquivalence(
+  'wrapped paren static (babel ParenthesizedExpression vs oxc ParenthesizedExpression)',
   '(Array.from)([1]);',
   USAGE_GLOBAL_IE11,
   { parserOpts: { createParenthesizedExpressions: true } },

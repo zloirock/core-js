@@ -13,6 +13,7 @@
 // the helper name is the only place the resolved family becomes observable.
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { parseSync } from 'oxc-parser';
 import { createChecker, scenarioSource } from './harness.mjs';
 import { TS_NUMBER_TYPE, TS_UNKNOWN_TYPE } from '../../packages/core-js-polyfill-provider/resolve-node-type/ast-shapes.js';
 import { createStraightLineFlow } from '../../packages/core-js-polyfill-provider/resolve-node-type/straight-line-flow.js';
@@ -20,6 +21,7 @@ import {
   reassignBailApplies,
   siblingHostingIndex,
   useOutrunsWrite,
+  walkAstNodes,
   writeOutrunsUse,
 } from '../../packages/core-js-polyfill-provider/helpers/ast-patterns.js';
 import babelPlugin from '../../packages/core-js-babel-plugin/index.js';
@@ -52,14 +54,49 @@ function imports(code) {
   return code.matchAll(/from "(?<source>[^"]+)"/gu).map(match => match.groups.source).toArray().sort();
 }
 
-// the two hosts resolved SEPARATELY. one of the two names twice means a cache answered the second
-// host with the first one's result
-const BOTH = ['@core-js/pure/actual/array/instance/at', '@core-js/pure/actual/string/instance/at'];
+// Ordered helper references in the emitted body, mapping each imported local identifier back to its
+// module specifier. Sorting imports alone misses a swap between two sites in the same file.
+function helperUses(code) {
+  // eslint-disable-next-line node/no-sync -- oxc-parser only provides sync API
+  const { program } = parseSync('out.ts', code, { lang: 'ts', sourceType: 'module' });
+  const locals = new Map();
+  const uses = [];
+  for (const statement of program.body) {
+    if (statement.type === 'ImportDeclaration') {
+      for (const specifier of statement.specifiers) {
+        if (specifier.local?.name) locals.set(specifier.local.name, statement.source.value);
+      }
+      continue;
+    }
+    walkAstNodes({
+      root: statement,
+      visit(node, parent) {
+        if (node.type !== 'Identifier' || !locals.has(node.name)) return;
+        if (parent?.type === 'MemberExpression' && parent.property === node && !parent.computed) return;
+        uses.push([node.start, locals.get(node.name)]);
+      },
+    });
+  }
+  return uses.sort((a, b) => a[0] - b[0]).map(([, source]) => source);
+}
 
-// run a case through both emitters against the same expectation
-async function checkBoth(label, source, expected = BOTH) {
-  checkDeep(`${ label } [babel]`, imports(await babel(source)), expected);
-  checkDeep(`${ label } [unplugin]`, imports(unplugin(source)), expected);
+// the two hosts resolved SEPARATELY, AND each site received its own family helper in source order.
+// one name twice means a cache answered the second host with the first one's result; a swapped pair
+// means a positional leak handed each site the other host's family.
+const ARRAY_AT = '@core-js/pure/actual/array/instance/at';
+const STRING_AT = '@core-js/pure/actual/string/instance/at';
+const BOTH = [ARRAY_AT, STRING_AT];
+const REVERSE_BOTH = [STRING_AT, ARRAY_AT];
+
+// run a case through both emitters against both the import set and the source-ordered helper uses
+async function checkBoth(label, source, expectedUses = BOTH) {
+  const expectedImports = [...new Set(expectedUses)].sort();
+  const babelOut = await babel(source);
+  const unpluginOut = unplugin(source);
+  checkDeep(`${ label } [babel]/imports`, imports(babelOut), expectedImports);
+  checkDeep(`${ label } [babel]/uses`, helperUses(babelOut), expectedUses);
+  checkDeep(`${ label } [unplugin]/imports`, imports(unpluginOut), expectedImports);
+  checkDeep(`${ label } [unplugin]/uses`, helperUses(unpluginOut), expectedUses);
 }
 
 // --- class-body member index: keyed on (body, name) ---
@@ -82,7 +119,7 @@ await checkBoth('class body: two member names, reverse read order', `
   }
   const c = new C();
   export const r = [c.n().at(0), c.m().at(0)];
-`);
+`, REVERSE_BOTH);
 
 // a static and an instance member of ONE name stay apart, and among duplicate instance keys the
 // source-LAST definition is the one installed on the prototype
@@ -105,7 +142,7 @@ await checkBoth('superclass: two classes keep their own', `
   class A extends Promise<number> { static a() { return super.try(() => 1); } }
   class B extends Array<number> { static b() { return super.from([1]); } }
   export const r = [A.a(), B.b()];
-`, ['@core-js/pure/actual/array/from', '@core-js/pure/actual/promise/constructor', '@core-js/pure/actual/promise/try']);
+`, ['@core-js/pure/actual/promise/constructor', '@core-js/pure/actual/promise/try', '@core-js/pure/actual/array/from']);
 
 // the positive direction of the same cache: two DIFFERENT statics off ONE superclass share the
 // resolution and both still resolve
@@ -115,7 +152,7 @@ await checkBoth('superclass: two statics off one superclass', `
     static b() { return super.try(() => 1); }
   }
   export const r = [C.a(), C.b()];
-`, ['@core-js/pure/actual/promise/constructor', '@core-js/pure/actual/promise/try', '@core-js/pure/actual/promise/with-resolvers']);
+`, ['@core-js/pure/actual/promise/constructor', '@core-js/pure/actual/promise/with-resolvers', '@core-js/pure/actual/promise/try']);
 
 // --- merged-namespace shadow census: keyed on (program, namespace name) ---
 
@@ -224,7 +261,7 @@ await checkBoth('condition entries: the two polarities of one test resolve apart
   function f(x: string | string[]) {
     if (typeof x === 'string') { return x.at(0); } else { return x.at(0); }
   }
-`);
+`, REVERSE_BOTH);
 
 // two names guarded in one statement list. a key without the name serves the second read the
 // first name's guards
@@ -234,7 +271,7 @@ await checkBoth('early-exit guards: two names in one list resolve apart', `
     if (!Array.isArray(b)) return null;
     return [a.at(0), b.at(0)];
   }
-`);
+`, REVERSE_BOTH);
 
 // one suspension point, two reads across it: the guard holds for the read ABOVE and is stale for
 // the one below, since a write outside the body lands while the caller is resumed. a cache keyed on
@@ -249,7 +286,7 @@ await checkBoth('suspension positions: reads above and below one await resolve a
     return [above, below];
   }
   s = ['a', 'b'];
-`, ['@core-js/pure/actual/instance/at', '@core-js/pure/actual/string/instance/at']);
+`, [STRING_AT, '@core-js/pure/actual/instance/at']);
 
 // the straight-line assignment list: a binding's writes, pre-filtered and sorted, binary-searched
 // per read. TWO bindings in one scope, each written in a plain block the use sits after - a key that
@@ -271,7 +308,7 @@ await checkBoth('straight-line assignments: two bindings, reverse read order', `
   let b;
   { b = 'x'; }
   export const r = [b.at(0), a.at(0)];
-`);
+`, REVERSE_BOTH);
 
 // the entry's own dimension: it holds the sorted LIST, which each read searches at its OWN position -
 // not the answer the first read got. one binding written twice, read on both sides of the second
@@ -283,7 +320,7 @@ await checkBoth('straight-line assignments: two reads of one binding across a se
   { a = ['y']; }
   const second = a.at(0);
   export const r = [first, second];
-`);
+`, REVERSE_BOTH);
 
 // --- content-free type nodes: shared frozen singletons ---
 

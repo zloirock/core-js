@@ -45,6 +45,7 @@ for (const [source, effectNames] of [
   const again = [...resolvedStaticClaimRoutes(options)].at(-1);
   check(`${ label }/query leaves source`, JSON.stringify(program.node), before);
   check(`${ label }/same base`, again.base.pure.entry, plan.base.pure.entry);
+  check(`${ label }/effect count`, again.effects.length, plan.effects.length);
   check(`${ label }/effect identity`, again.effects.every((effect, index) => effect === plan.effects[index]), true);
   const imports = [];
   const rendered = renderResolvedStaticClaim(plan, {

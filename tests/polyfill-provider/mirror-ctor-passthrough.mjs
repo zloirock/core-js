@@ -956,8 +956,9 @@ for (const [name, source, deferred] of [
       ? { kind: 'instance', entry: `instance/${ meta.key }`, hintName: meta.key } : null,
   });
   check(`${ label } mirrors the open default`, plan?.targets?.length, 1);
-  check(`${ label } defers both reads together`, plan?.targets?.[0].tree.entries
-    .every(entry => !!entry.deferred), deferred);
+  const entries = plan?.targets?.[0].tree.entries ?? [];
+  checkDeep(`${ label } mirrors both instance keys`, entries.map(entry => entry.key), ['at', 'flat']);
+  check(`${ label } defers both reads together`, entries.every(entry => !!entry.deferred === deferred), true);
   check(`${ label } allocates an activation only for deferred reads`, !!plan?.targets?.[0].localMemo, deferred);
 });
 
@@ -1010,6 +1011,7 @@ for (const [name, source] of [
   check(`${ label } reads the shared constructor once`, ctor?.kind, 'receiver');
   const prototype = ctor?.child?.entries.find(entry => entry.key === 'prototype')?.child;
   check(`${ label } keeps the nested default mirror`, !!prototype, true);
+  checkDeep(`${ label } keeps both nested keys`, prototype?.entries.map(entry => entry.key) ?? [], ['at', 'flat']);
   check(`${ label } defers both nested reads`, prototype?.entries.every(entry => !!entry.deferred), true);
   check(`${ label } retains deferred reads`, plan?.targets?.[0].deferredReads, true);
   check(`${ label } needs no activation for its realm import`, !!plan?.targets?.[0].localMemo, false);

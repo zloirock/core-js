@@ -24,7 +24,7 @@ import { mutationShapesReducer } from '../../packages/core-js-polyfill-provider/
 import { createUsageHandlerCore } from '../../packages/core-js-polyfill-provider/detect-usage/visitors.js';
 import { adapters, createChecker, resolvePure } from './harness.mjs';
 
-const { check, checkTruthy, finish, throwsWith } = createChecker('guard-settling-complexity');
+const { check, checkDeep, checkTruthy, finish, throwsWith } = createChecker('guard-settling-complexity');
 
 function lines(count, line) {
   return Array.from({ length: count }, (unused, index) => line(index)).join('\n');
@@ -286,18 +286,22 @@ for (const parser of adapters) {
     const { ask, counts, readDecides } = dependencyProbe(parser, { changed, fold });
     const label = `${ parser.name }/dependency/${ changed }/${ fold }`;
     check(`${ label }/first verdict`, ask(0), changed === 0 && !fold);
-    const before = counts[1] + counts[2];
+    const [, before1, before2] = counts;
     check(`${ label }/second verdict`, ask(1), changed === 1 && !fold);
     check(`${ label }/third verdict`, ask(2), changed === 2 && !fold);
-    check(`${ label }/only unchanged cycles survive`, counts[1] + counts[2] > before, changed !== -1);
+    checkDeep(
+      `${ label }/only unchanged cycles survive`,
+      [counts[1] - before1, counts[2] - before2],
+      changed !== -1 ? [1, 1] : [0, 0],
+    );
     check(`${ label }/the retained guard still owns its read`, readDecides(2), changed !== 2 || !fold);
   }
   for (const cut of ['context', 'adapter', 'cycle', 'refusal', 'depth', 'served read']) {
     const { ask, counts } = dependencyProbe(parser, { cut });
     ask(0);
-    const before = counts[1] + counts[2];
+    const [, before1, before2] = counts;
     check(`${ parser.name }/${ cut }/unknown stays unknown`, ask(2), false);
-    checkTruthy(`${ parser.name }/${ cut }/dependent expires`, counts[1] + counts[2] > before);
+    checkDeep(`${ parser.name }/${ cut }/both dependents expire`, [counts[1] - before1, counts[2] - before2], [1, 1]);
   }
   const options = { throwAt: 2 };
   const { ask, counts } = dependencyProbe(parser, options);

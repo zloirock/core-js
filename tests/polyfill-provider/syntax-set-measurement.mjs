@@ -320,8 +320,16 @@ function auditSet(name, form, measured) {
     [...declared].filter(entry => !measured.has(entry) && !(entry in form.unseeable)).sort(),
     [],
   );
-  checkDeep(`measurement/${ name } has no stale unseeable`, Object.keys(form.unseeable).filter(entry => !declared.has(entry)).sort(), []);
-  checkDeep(`measurement/${ name } has no stale accepted`, Object.keys(form.accepted).filter(entry => declared.has(entry)).sort(), []);
+  checkDeep(
+    `measurement/${ name } has no stale unseeable`,
+    Object.keys(form.unseeable).filter(entry => !declared.has(entry) || measured.has(entry)).sort(),
+    [],
+  );
+  checkDeep(
+    `measurement/${ name } has no stale accepted`,
+    Object.keys(form.accepted).filter(entry => declared.has(entry) || !measured.has(entry)).sort(),
+    [],
+  );
 }
 
 for (const [name, form] of Object.entries(BY_HELPER)) {

@@ -49,7 +49,7 @@ for (const parser of adapters) for (const [name, shape] of [
 for (const parser of adapters) for (const [source, expected] of [
   ['let value = "ab"; if (flag) value = [3]; value.at(0);', 'array,string'],
   ['const pair = flag ? "ab" : [3]; const value = pair; value.at(0);', 'array,string'],
-  ['let value = "ab"; if (flag) value = [3]; { const value = flag ? [4] : "cd"; value.at(0); }', 'array,string'],
+  ['let value = "ab"; { const value = flag ? [4] : "cd"; value.at(0); }', 'array,string'],
 ]) {
   const tree = parser.parseAndScope(source);
   const member = parser.pickPath(tree, 'MemberExpression');

@@ -152,7 +152,12 @@ for (const [host, transform] of hosts) {
     ['Reflect key', 'Reflect["defineProperty"]', 'require'],
   ]) {
     const out = emit(`${ target }(exports, "x", { value: [1].at(0) });`, 'usage-pure', 'format.js');
-    check(`${ host }/format/${ name }`, out.includes('require("@core-js/pure/actual/array/instance/at")') ? 'require' : 'import', expected);
+    const ast = parse(out, { sourceType: 'unambiguous' });
+    const hasImport = ast.program.body.some(node => node.type === 'ImportDeclaration'
+      && node.source.value === '@core-js/pure/actual/array/instance/at');
+    const hasRequire = out.includes('require("@core-js/pure/actual/array/instance/at")');
+    const style = hasImport && !hasRequire ? 'import' : hasRequire && !hasImport ? 'require' : 'none';
+    check(`${ host }/format/${ name }`, style, expected);
   }
   for (const method of ['usage-global', 'usage-pure']) {
     const source = `mark(1); require('${ mod }.js'); mark(2);`;

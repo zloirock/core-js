@@ -456,7 +456,8 @@ for (const adapter of adapters) for (const [source, expected] of [
   }
   const label = `${ adapter.name }/final decline/${ source }`;
   const first = resolver.resolvePropertyObjectType(member);
-  check(`${ label }/type`, first?.constructor ?? null, expected);
+  const family = first?.primitive ? first.type : first?.constructor ?? (first ? 'object' : null);
+  check(`${ label }/type`, family, expected);
   checkTruthy(`${ label }/counter control`, reads > 0);
   reads = 0;
   checkDeep(`${ label }/second type`, resolver.resolvePropertyObjectType(member), first);
