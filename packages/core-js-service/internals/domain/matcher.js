@@ -1,5 +1,5 @@
 import { semver } from '@core-js/compat/helpers';
-import { nearestNotAbove } from './target.js';
+import { isChromiumWebViewVersion, nearestNotAbove } from './target.js';
 
 // Nearest-threshold lookup relies on compat data recording where support becomes stable.
 export default function createMatcher(plan) {
@@ -13,7 +13,10 @@ export default function createMatcher(plan) {
   modulesOf.set(plan.baseline.bundleId, new Set(plan.baseline.modules));
 
   function bundleFor(target) {
-    const entries = byEngine.get(target.engine);
+    let entries = byEngine.get(target.engine);
+    if (!entries && target.engine === 'android' && isChromiumWebViewVersion(target.version)) {
+      entries = byEngine.get('chrome-android');
+    }
 
     if (!entries) return plan.baseline.bundleId;
 
