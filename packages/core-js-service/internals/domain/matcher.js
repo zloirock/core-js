@@ -28,11 +28,11 @@ export default function createMatcher(plan) {
     let answer = covered.get(key);
 
     if (answer === undefined) {
-      const one = modulesOf.get(first);
-      const other = modulesOf.get(second);
+      const firstModules = modulesOf.get(first);
+      const secondModules = modulesOf.get(second);
 
-      answer = [...other].every(module => one.has(module)) ? first
-        : [...one].every(module => other.has(module)) ? second
+      answer = firstModules.isSupersetOf(secondModules) ? first
+        : secondModules.isSupersetOf(firstModules) ? second
         : plan.baseline.bundleId;
 
       covered.set(key, answer);
