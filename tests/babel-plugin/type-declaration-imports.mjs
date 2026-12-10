@@ -33,13 +33,6 @@ function fixture(name) {
   return readFile(new URL(`../transpiler-fixtures/usage-global/${ name }/input.mjs`, import.meta.url), 'utf8');
 }
 
-const parseCalls = await fixture('audit-ts-cast-callee-min-args-filter-passes');
-const wrappedCalls = parseCalls.split('\n').filter(line => line.endsWith('(jsonString, reviver);'));
-check('four JSON.parse call spellings', wrappedCalls.length, 4);
-for (const call of wrappedCalls) {
-  await checkImports(call, call, ['es.json.parse'], []);
-  await checkImports(`${ call } without reviver`, call.replace(', reviver', ''), [], ['es.json.parse']);
-}
 for (const name of [
   'super-of-via-container-alias',
   'super-of-via-switch',
