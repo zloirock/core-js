@@ -11,6 +11,7 @@ import createBundles from '../../packages/core-js-service/internals/infrastructu
 import { COMPRESSION_DEFAULT } from '../../packages/core-js-service/config.js';
 
 const decompress = promisify(gunzip);
+const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
 const SCRIPT = '!function () { \'use strict\'; var polyfilled = true; }();\n';
 
 function warnings() {
@@ -30,15 +31,16 @@ strictEqual(await memory.modules('nothing'), null, 'bundles #3');
 await memory.put('abc', { modules: ['es.array.at'], script: SCRIPT });
 
 strictEqual(await memory.has('abc'), true, 'bundles #4');
-ok(Buffer.isBuffer(await memory.get('abc', 'identity')), 'bundles-1 #1');
-strictEqual((await memory.get('abc', 'identity')).toString('utf8'), SCRIPT, 'bundles-1 #2');
+const identity = await memory.get('abc', 'identity');
+ok(identity instanceof Uint8Array, 'bundles-1 #1');
+strictEqual(decoder.decode(identity), SCRIPT, 'bundles-1 #2');
+identity.fill(0);
+strictEqual(decoder.decode(await memory.get('abc', 'identity')), SCRIPT, 'bundles-5 #22');
 deepStrictEqual(await memory.modules('abc'), ['es.array.at'], 'bundles #5');
 // the module list is handed out frozen: it is the store's own memory, and the store outlives
 // every caller that reads it
 ok(Object.isFrozen(await memory.modules('abc')), 'bundles #5a');
 
-// the uncompressed form is always stored, which is what lets a client that refuses compression be
-// answered without a branch of its own. brotli is off by default: it costs several times the build
 deepStrictEqual(memory.encodings, ['identity', 'gzip'], 'bundles #6');
 strictEqual((await decompress(await memory.get('abc', 'gzip'))).toString('utf8'), SCRIPT, 'bundles #7');
 strictEqual(await memory.get('abc', 'br'), null, 'bundles #8');
@@ -55,11 +57,11 @@ await compressedOnly.put('abc', { modules: [], script: SCRIPT });
 
 deepStrictEqual(compressedOnly.encodings, ['gzip'], 'bundles-1 #3');
 strictEqual(await compressedOnly.get('abc', 'identity'), null, 'bundles-1 #4');
-ok(Buffer.isBuffer(await compressedOnly.get('abc', 'gzip')), 'bundles-1 #5');
+ok(await compressedOnly.get('abc', 'gzip') instanceof Uint8Array, 'bundles-1 #5');
 
 await withBrotli.put('abc', { modules: [], script: SCRIPT });
 deepStrictEqual(withBrotli.encodings, ['identity', 'gzip', 'br'], 'bundles #9');
-ok(Buffer.isBuffer(await withBrotli.get('abc', 'br')), 'bundles #10');
+ok(await withBrotli.get('abc', 'br') instanceof Uint8Array, 'bundles #10');
 
 const withInfo = createService({
   scope: ['es.array.at'],
@@ -69,8 +71,10 @@ const withInfo = createService({
 await withInfo.start().warmed;
 const baselineId = withInfo.plan.baseline.bundleId;
 const baselineBytes = await withInfo.bundles.get(baselineId, 'identity');
-deepStrictEqual(await decompress(await withInfo.bundles.get(baselineId, 'gzip')), baselineBytes, 'bundles-5 #20');
-deepStrictEqual(await promisify(brotliDecompress)(await withInfo.bundles.get(baselineId, 'br')), baselineBytes, 'bundles-5 #21');
+const gzipBytes = await withInfo.bundles.get(baselineId, 'gzip');
+const brotliBytes = await withInfo.bundles.get(baselineId, 'br');
+strictEqual(Buffer.compare(await decompress(gzipBytes), baselineBytes), 0, 'bundles-5 #20');
+strictEqual(Buffer.compare(await promisify(brotliDecompress)(brotliBytes), baselineBytes), 0, 'bundles-5 #21');
 
 const directory = await mkdtemp(join(tmpdir(), 'core-js-service-'));
 const GENERATION = 'a1b2c3d4e5f60718';
@@ -97,7 +101,7 @@ try {
   const restarted = store();
 
   strictEqual(await restarted.has('abc'), true, 'bundles #11');
-  strictEqual((await restarted.get('abc', 'identity')).toString('utf8'), SCRIPT, 'bundles #12');
+  strictEqual(decoder.decode(await restarted.get('abc', 'identity')), SCRIPT, 'bundles #12');
   deepStrictEqual(await restarted.modules('abc'), ['es.array.at'], 'bundles #13');
   for (const encoding of disk.encodings) {
     deepStrictEqual((await restarted.getRepresentations('abc')).get(encoding), (await disk.getRepresentations('abc')).get(encoding),
@@ -112,7 +116,7 @@ try {
   // a browser - but does not count it as its own
   const next = store({ generation: NEXT });
 
-  strictEqual((await next.get('abc', 'identity')).toString('utf8'), SCRIPT, 'bundles-4 #2');
+  strictEqual(decoder.decode(await next.get('abc', 'identity')), SCRIPT, 'bundles-4 #2');
   deepStrictEqual(await next.modules('abc'), ['es.array.at'], 'bundles-4 #3');
   strictEqual(await next.has('abc'), false, 'bundles-4 #4');
 
@@ -131,7 +135,7 @@ try {
     await writeFile(join(directory, NEXT, 'abc.json'), metadata);
     const recovered = store({ generation: NEXT });
     strictEqual(await recovered.has('abc'), false, 'bundles-4 #6a');
-    deepStrictEqual(await recovered.get('abc', 'identity'), Buffer.from(SCRIPT), 'bundles-4 #38');
+    strictEqual(decoder.decode(await recovered.get('abc', 'identity')), SCRIPT, 'bundles-4 #38');
   }
   await writeFile(join(directory, NEXT, 'abc.json'), JSON.stringify({ modules: ['es.array.at'] }));
   strictEqual(await store({ generation: NEXT }).has('abc'), true, 'bundles-4 #6b');
@@ -162,7 +166,7 @@ try {
   deepStrictEqual(await alone.prune(), [GENERATION], 'bundles-4 #11');
   deepStrictEqual((await readdir(directory)).toSorted(), [NEXT, 'somebody-elses-directory'].toSorted(), 'bundles-4 #42');
   // and what was pruned is missed by nobody else: the plan is complete in the generation being served
-  strictEqual((await store({ generation: NEXT }).get('abc', 'identity')).toString('utf8'), SCRIPT, 'bundles-4 #12');
+  strictEqual(decoder.decode(await store({ generation: NEXT }).get('abc', 'identity')), SCRIPT, 'bundles-4 #12');
 
   for (const compression of [{ gzip: {} }, { br: {} }, { gzip: {}, br: {} }]) {
     const compressedDirectory = join(directory, Object.keys(compression).join('-'));
@@ -187,8 +191,8 @@ try {
   await writeFile(join(variants.directory, NEXT, '.activated'), '2');
 
   const retained = store({ ...variants, generation: THIRD });
-  deepStrictEqual(await retained.get('abc', 'gzip'), await second.get('abc', 'gzip'), 'bundles-4 #33');
-  deepStrictEqual(await retained.get('abc', 'identity'), await first.get('abc', 'identity'), 'bundles-4 #34');
+  strictEqual(Buffer.compare(await retained.get('abc', 'gzip'), await second.get('abc', 'gzip')), 0, 'bundles-4 #33');
+  strictEqual(Buffer.compare(await retained.get('abc', 'identity'), await first.get('abc', 'identity')), 0, 'bundles-4 #34');
   strictEqual(await retained.has('abc'), false, 'bundles-4 #35');
 
   const activationMarker = join(variants.directory, NEXT, '.activated');
@@ -202,7 +206,7 @@ try {
     deepStrictEqual(kept.reported, [], 'bundles-4 #44');
     const overLimit = warnings();
     const afterMarkerFailure = store({ ...variants, generation: THIRD, retain: 1, warn: overLimit.warn });
-    deepStrictEqual(await afterMarkerFailure.get('abc', 'identity'), Buffer.from(SCRIPT), 'bundles-4 #39');
+    strictEqual(decoder.decode(await afterMarkerFailure.get('abc', 'identity')), SCRIPT, 'bundles-4 #39');
     deepStrictEqual(await afterMarkerFailure.prune(), [], 'bundles-4 #40');
     deepStrictEqual(overLimit.reported.map(([condition]) => condition), ['bundles:no-prune'], 'bundles-4 #45');
     deepStrictEqual((await readdir(variants.directory)).toSorted(), [GENERATION, NEXT].toSorted(), 'bundles-4 #41');
@@ -226,7 +230,7 @@ try {
   await mkdir(identityFile);
   const partial = store({ ...checked, generation: NEXT });
   strictEqual(await store(checked).has('def'), false, 'bundles-5 #6');
-  deepStrictEqual(await partial.get('def', 'gzip'), await written.get('def', 'gzip'), 'bundles-5 #7');
+  strictEqual(Buffer.compare(await partial.get('def', 'gzip'), await written.get('def', 'gzip')), 0, 'bundles-5 #7');
 
   const sharedDirectory = join(directory, 'shared');
   const sharedWarn = warnings();
@@ -236,13 +240,13 @@ try {
   deepStrictEqual(sharedWarn.reported, [], 'bundles-3 #2');
   deepStrictEqual((await readdir(join(sharedDirectory, GENERATION))).toSorted(),
     ['abc.js', 'abc.js.gz', 'abc.json'], 'bundles-3 #3');
-  strictEqual((await store(shared).get('abc', 'identity')).toString('utf8'), SCRIPT, 'bundles-3 #4');
+  strictEqual(decoder.decode(await store(shared).get('abc', 'identity')), SCRIPT, 'bundles-3 #4');
 
   const writer = store(shared);
   await writer.put('abc', bundle);
   await writer.put('def', { modules: [], script: '' });
   for (const reader of [writer, store(shared)]) {
-    deepStrictEqual(await reader.get('abc', 'identity'), Buffer.from(SCRIPT), 'bundles-4 #16');
+    strictEqual(decoder.decode(await reader.get('abc', 'identity')), SCRIPT, 'bundles-4 #16');
     deepStrictEqual(await reader.modules('abc'), bundle.modules, 'bundles-4 #17');
     strictEqual((await reader.get('def', 'identity')).length, 0, 'bundles-4 #18');
     deepStrictEqual(await reader.modules('def'), [], 'bundles-4 #49');
@@ -260,7 +264,7 @@ try {
   await blocked.put('def', { modules: [], script: SCRIPT });
 
   deepStrictEqual(readOnly.reported.map(([condition]) => condition), ['bundles:no-disk'], 'bundles #15');
-  strictEqual((await blocked.get('def', 'identity')).toString('utf8'), SCRIPT, 'bundles #16');
+  strictEqual(decoder.decode(await blocked.get('def', 'identity')), SCRIPT, 'bundles #16');
 
   // and it does not keep trying: the warning is reported once, whatever the traffic
   await blocked.put('ghi', { modules: [], script: SCRIPT });

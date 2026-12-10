@@ -371,7 +371,7 @@ const chromeBundleId = fixedService.chooseBundle({ 'user-agent': chromeUA });
 notStrictEqual(chromeBundleId, fixedService.plan.baseline.bundleId, 'serve-2 #14');
 const chrome = answer({ 'accept-encoding': 'identity', 'UsEr-AgEnT': chromeUA });
 await fixedService.serveScript(chrome.request, chrome.response);
-deepStrictEqual(chrome.response.body, await fixedService.bundles.get(chromeBundleId, 'identity'), 'serve-2 #15');
+strictEqual(Buffer.compare(chrome.response.body, await fixedService.bundles.get(chromeBundleId, 'identity')), 0, 'serve-2 #15');
 
 const iosService = createService({ delivery: 'fixed', targets: { ios: '16' }, scope: ['es.promise.with-resolvers'] });
 await iosService.start().warmed;
@@ -388,7 +388,8 @@ for (const [header, bundleId] of [
   const { request, response } = answer({ 'user-agent': iosUA, 'accept-encoding': header });
   await iosService.serveScript(request, response);
   strictEqual(response.headers['content-encoding'], 'gzip', 'serve-4: negotiate the stored encoding');
-  deepStrictEqual(response.body, await iosService.bundles.get(bundleId, 'gzip'), 'resolver-4: only explicit zstd raises the iOS floor');
+  strictEqual(Buffer.compare(response.body, await iosService.bundles.get(bundleId, 'gzip')), 0,
+    'resolver-4: only explicit zstd raises the iOS floor');
 }
 
 const directory = await mkdtemp(join(tmpdir(), 'core-js-deployments-'));
@@ -423,7 +424,7 @@ try {
     await b.serve(result.request, result.response, oldId);
     strictEqual(result.response.statusCode, 200, 'get-bundle-1 #11');
     strictEqual(result.response.headers['content-encoding'], expected, 'get-bundle-1 #12');
-    deepStrictEqual(result.response.body, await a.bundles.get(oldId, expected ?? 'identity'), 'get-bundle-1 #13');
+    strictEqual(Buffer.compare(result.response.body, await a.bundles.get(oldId, expected ?? 'identity')), 0, 'get-bundle-1 #13');
   }
   const unsupported = answer({ 'accept-encoding': 'br, identity;q=0' });
   await b.serve(unsupported.request, unsupported.response, oldId);
@@ -436,7 +437,7 @@ try {
   await utimes(join(directory, b.plan.generation), later, later);
   await deploy('es.array.at');
   const c = await deploy('es.string.replace-all');
-  deepStrictEqual(await c.bundles.get(oldId, 'identity'), await a.bundles.get(oldId, 'identity'), 'bundles-4 #21');
+  strictEqual(Buffer.compare(await c.bundles.get(oldId, 'identity'), await a.bundles.get(oldId, 'identity')), 0, 'bundles-4 #21');
   strictEqual(await c.bundles.get(b.plan.baseline.bundleId, 'identity'), null, 'bundles-4 #22');
 
   const variants = { directory: join(directory, 'variants'), retain: 2 };
@@ -454,7 +455,7 @@ try {
     const result = answer({ 'accept-encoding': encoding });
     await combined.serve(result.request, result.response, oldId);
     strictEqual(result.response.statusCode, 200, 'get-bundle-1 #15');
-    deepStrictEqual(result.response.body, await source.bundles.get(oldId, encoding), 'get-bundle-1 #16');
+    strictEqual(Buffer.compare(result.response.body, await source.bundles.get(oldId, encoding)), 0, 'get-bundle-1 #16');
   }
   strictEqual(await gzip.bundles.get(oldId, 'identity'), null, 'bundles-4 #23');
 
@@ -470,7 +471,7 @@ try {
     await service.serve(result.request, result.response, oldId);
     strictEqual(result.response.statusCode, 200, 'get-bundle-1 #17');
     strictEqual(result.response.headers['content-encoding'], 'gzip', 'get-bundle-1 #18');
-    deepStrictEqual(result.response.body, retainedGzip, 'bundles-4 #46');
+    strictEqual(Buffer.compare(result.response.body, retainedGzip), 0, 'bundles-4 #46');
   }
   const reopenedGzip = await deploy('es.array.at', { gzip: true }, variants);
   for (const service of [gzip, reopenedGzip]) {
@@ -488,7 +489,7 @@ try {
   const updated = answer({ 'accept-encoding': 'gzip', 'if-none-match': originalGzip.response.headers.etag });
   await recompressed.serve(updated.request, updated.response, oldId);
   strictEqual(updated.response.statusCode, 200, 'serve-1 #2');
-  deepStrictEqual(updated.response.body, await recompressed.bundles.get(oldId, 'gzip'), 'serve-1 #3');
+  strictEqual(Buffer.compare(updated.response.body, await recompressed.bundles.get(oldId, 'gzip')), 0, 'serve-1 #3');
 
   const overlap = { directory: join(directory, 'overlap'), targets: { chrome: '100', ie: '11' }, retain: 1 };
   const initial = await deploy('es.array.at', undefined, overlap);
