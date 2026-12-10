@@ -1,6 +1,5 @@
 import { HEADER_LIMIT } from '../../config.js';
 import parseAcceptEncoding from './accept-encoding.js';
-import readListHeader from './read-list-header.js';
 import { compareVersions, toTarget } from './target.js';
 
 // Map Bowser browser names to compat engine names.
@@ -84,13 +83,11 @@ function iosVersion(userAgent, parsedVersion, zstd) {
   return zstd ? ZSTD_IOS_SINCE : system;
 }
 
-function asksForZstd(header) {
-  const value = readListHeader(header);
-  return Boolean(value) && parseAcceptEncoding(value).quality.get('zstd') > 0;
+function asksForZstd(headers, acceptedEncodings = parseAcceptEncoding(headers['accept-encoding'])) {
+  return acceptedEncodings?.get('zstd') > 0;
 }
 
-function onIOS(userAgent, parsedVersion, acceptEncoding) {
-  const zstd = asksForZstd(acceptEncoding);
+function onIOS(userAgent, parsedVersion, zstd) {
   const firefoxMajor = Number(FIREFOX_IOS_TOKEN.exec(userAgent)?.groups.version);
 
   // Firefox 20 hardcodes iOS 13.0 on devices down to iOS 11.4.
@@ -102,13 +99,11 @@ function onIOS(userAgent, parsedVersion, acceptEncoding) {
   return toTarget('ios', iosVersion(userAgent, parsedVersion, zstd));
 }
 
-function onMac(userAgent, namedVersion, acceptEncoding) {
-  if (!FROZEN_WEBKIT.test(userAgent)) return null;
-
+function onMac(userAgent, namedVersion, zstd) {
   const reported = namedVersion ?? SAFARI_VERSION_TOKEN.exec(userAgent)?.groups.version;
   const safari = reported !== undefined && compareVersions(reported, FROZEN_WEBKIT_SINCE) >= 0 ? reported : FROZEN_WEBKIT_SINCE;
   // Firefox on iPad can send the macOS Safari string with a fixed Version/.
-  const iosFloor = asksForZstd(acceptEncoding) ? ZSTD_IOS_SINCE : FROZEN_WEBKIT_SINCE;
+  const iosFloor = zstd ? ZSTD_IOS_SINCE : FROZEN_WEBKIT_SINCE;
   return alsoOn(toTarget('safari', safari), toTarget('ios', lowerVersion(safari, iosFloor)));
 }
 
@@ -150,7 +145,7 @@ function alsoOn(target, other) {
 }
 
 export default function createResolver({ parseUserAgent }) {
-  return function resolve(headers) {
+  return function resolve(headers, acceptedEncodings) {
     const userAgent = headers?.['user-agent'];
 
     if (typeof userAgent != 'string' || !userAgent || userAgent.length > HEADER_LIMIT) return null;
@@ -164,7 +159,7 @@ export default function createResolver({ parseUserAgent }) {
 
     // A confirmed Apple device without a usable iOS version falls back to the baseline.
     if (system === 'ios') {
-      const target = onIOS(userAgent, parsed.os.version, headers['accept-encoding']);
+      const target = onIOS(userAgent, parsed.os.version, asksForZstd(headers, acceptedEncodings));
 
       if (target !== null || APPLE_DEVICE.test(userAgent)) return target;
     }
@@ -181,7 +176,8 @@ export default function createResolver({ parseUserAgent }) {
     const identified = fromEngineToken(userAgent, named) ?? named ?? fromTokens(userAgent, system, onChromium);
 
     if (system === 'macos' && (identified === null || identified.engine === 'safari')) {
-      return onMac(userAgent, identified?.version, headers['accept-encoding']);
+      if (!FROZEN_WEBKIT.test(userAgent)) return null;
+      return onMac(userAgent, identified?.version, asksForZstd(headers, acceptedEncodings));
     }
 
     if (identified === null) return null;
