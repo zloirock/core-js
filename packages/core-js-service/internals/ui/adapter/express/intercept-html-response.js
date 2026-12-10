@@ -1,7 +1,7 @@
 import { HTML_PREFIX } from '../../../../config.js';
+import { prepareDocumentScriptTag } from '../../script-tag.js';
 import interceptMethod from './intercept-method.js';
 import {
-  allowsDocumentScript,
   discardFragmentHeaders,
   hasUTF16Charset,
   isEncoded,
@@ -136,7 +136,8 @@ export default function interceptHTMLResponse(request, response, baseUrl, { conf
   }
 
   function documentChunks(isPrefixComplete) {
-    if (!allowsDocumentScript(response)) return chunks;
+    const render = prepareDocumentScriptTag(scriptTag, response.getHeader('content-security-policy'));
+    if (render === null) return chunks;
     const prefix = Buffer.concat(chunks, Math.min(bufferedLength, HTML_PREFIX));
     const signature = prefix.length >= 2 ? prefix.readUInt16BE(0) : null;
     if ((!response.headersSent && isEncoded(response)) || signature === GZIP_MAGIC) {
@@ -154,7 +155,7 @@ export default function interceptHTMLResponse(request, response, baseUrl, { conf
     const html = hasUTF8BOM ? beginning.slice(UTF8_BOM.length) : beginning;
     let patched;
     try {
-      patched = scriptTag(html, {
+      patched = render(html, {
         src: `${ baseUrl }${ srcFor(request.headers) }`,
         csp: response.getHeader('content-security-policy') ?? null,
       });

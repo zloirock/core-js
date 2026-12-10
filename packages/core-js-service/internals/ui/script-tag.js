@@ -107,7 +107,7 @@ function scriptSources(policy) {
   return relevant?.split(/\s+/).slice(1);
 }
 
-export function scriptPolicy(csp) {
+function scriptPolicy(csp) {
   if (!csp) return { nonce: null, blocked: false };
   let commonNonces;
   let isBlocked = false;
@@ -135,14 +135,24 @@ export function scriptPolicy(csp) {
   return { nonce, blocked: isBlocked || commonNonces?.size === 0 };
 }
 
+const renderWithPolicy = new WeakMap();
+
+export function prepareDocumentScriptTag(scriptTag, csp) {
+  if (!csp) return scriptTag;
+  const value = String(csp);
+  const policy = scriptPolicy(value);
+  if (policy === null) return null;
+
+  const insert = renderWithPolicy.get(scriptTag);
+  if (!insert) return scriptTag;
+  // srcFor can change the response policy before the tag is rendered.
+  return (prefix, options) => String(options.csp) === value
+    ? insert(prefix, options.src, policy)
+    : scriptTag(prefix, options);
+}
+
 export default function createScriptTag({ warn }) {
-  function insert(prefix, { src, csp }) {
-    const allows = scriptPolicy(csp);
-
-    if (allows === null) return prefix;
-
-    const { nonce, blocked } = allows;
-
+  function insert(prefix, src, { nonce, blocked }) {
     const point = insertionPoint(prefix, src);
     if (point === null) return prefix;
     const { at, installed } = point;
@@ -168,7 +178,14 @@ export default function createScriptTag({ warn }) {
     return prefix.slice(0, at) + tag + prefix.slice(at);
   }
 
-  return (prefix, options) => prefix.startsWith('\uFEFF')
-    ? `\uFEFF${ insert(prefix.slice(1), options) }`
-    : insert(prefix, options);
+  function scriptTag(prefix, { src, csp }) {
+    const policy = scriptPolicy(csp);
+    if (policy === null) return prefix;
+    return prefix.startsWith('\uFEFF')
+      ? `\uFEFF${ insert(prefix.slice(1), src, policy) }`
+      : insert(prefix, src, policy);
+  }
+
+  renderWithPolicy.set(scriptTag, insert);
+  return scriptTag;
 }
