@@ -92,8 +92,8 @@ deepStrictEqual(sharedBucket.targets, { chrome: '110', edge: '110' }, 'buckets-1
 // would run once in a while and drift out of step with the main path unnoticed - in two places
 const empty = plan.buckets.find(it => !it.modules.length);
 
-ok(empty && empty.bundleId, 'buckets #1');
-strictEqual(plan.byEngine.get('safari')[0].bundleId, empty.bundleId, 'buckets #2');
+ok(empty && empty.bundleId, 'buckets-2 #6');
+strictEqual(plan.byEngine.get('safari')[0].bundleId, empty.bundleId, 'buckets-2 #7');
 
 // the name tells apart everything that tells the bytes apart. what is fixed by a constant is left
 // out - the day it becomes an option and stays out, one address serves the wrong file for the year
@@ -115,8 +115,8 @@ notStrictEqual(olderBuilder.baseline.bundleId, plan.baseline.bundleId, 'buckets-
 notStrictEqual(olderBuilder.generation, plan.generation, 'buckets-4 #5d');
 
 // the baseline is built from the declared range as a whole, not from any single target
-deepStrictEqual(plan.baseline.modules, ['es.a', 'es.b'], 'buckets #3');
-strictEqual(plan.baseline.targets, null, 'buckets #4');
+deepStrictEqual(plan.baseline.modules, ['es.a', 'es.b'], 'targets-1 #14');
+strictEqual(plan.baseline.targets, null, 'targets-1 #15');
 
 // the generation is the name of the whole PLAN, where a bundle name is the name of one bundle: a
 // store keeps or drops a generation whole, and a page holding a bundle of the previous one outlives

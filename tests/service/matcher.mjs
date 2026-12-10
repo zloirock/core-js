@@ -44,23 +44,23 @@ function match(engine, version) {
   return matcher({ engine, version });
 }
 
-strictEqual(match('chrome', '110'), 'chrome-110', 'matcher #1');
+strictEqual(match('chrome', '110'), 'chrome-110', 'matcher-1 #5');
 // a version between two thresholds is not an approximation: the module list does not move between
 // them, so 100 needs exactly what 80 needs
-strictEqual(match('chrome', '100'), 'chrome-80', 'matcher #2');
+strictEqual(match('chrome', '100'), 'chrome-80', 'matcher-1 #6');
 // below everything the plan knows, and outside it entirely, the answer is the baseline and
 // nothing wider: anything wider is support the project never declared and was never tested on
-strictEqual(match('chrome', '70'), 'baseline', 'matcher #3');
-strictEqual(match('firefox', '100'), 'baseline', 'matcher #4');
+strictEqual(match('chrome', '70'), 'baseline', 'matcher-1 #7');
+strictEqual(match('firefox', '100'), 'baseline', 'matcher-1 #8');
 // "I do not know this browser" is a full answer of the resolver, not a failure
-strictEqual(matcher(null), 'baseline', 'matcher #5');
+strictEqual(matcher(null), 'baseline', 'resolver-1 #12');
 // the same threshold is spelled `14.1` here and `14.1.2` or `15` by a visitor
-strictEqual(match('safari', '14.1.2'), 'safari-14.1', 'matcher #6');
-strictEqual(match('safari', '15'), 'safari-14.1', 'matcher #7');
+strictEqual(match('safari', '14.1.2'), 'safari-14.1', 'matcher-1 #9');
+strictEqual(match('safari', '15'), 'safari-14.1', 'matcher-1 #10');
 
 // the matcher indexes the plan, it does not rewrite it: the parsed thresholds are its own, and the
 // plan keeps the versions as the compat data spells them - `90` there is not `90.0.0`
-deepStrictEqual(plan.byEngine.get('chrome').map(it => it.version), ['80', '110', '120'], 'matcher #8');
+deepStrictEqual(plan.byEngine.get('chrome').map(it => it.version), ['80', '110', '120'], 'target-2 #4');
 
 // a named Chromium browser arrives as two candidates: its own row, and the Chromium it runs on. the
 // answer is the bundle that covers BOTH - the derivative rows say where a build lags its base, and

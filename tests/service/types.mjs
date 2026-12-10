@@ -5,5 +5,5 @@ import { strictEqual } from 'node:assert/strict';
 await $({ cwd: import.meta.dirname, quiet: true })`tsc --project types`;
 
 for (const helper of ['createBuildPlan', 'createServiceWithPlanner']) {
-  strictEqual(Object.hasOwn(service, helper), false, `types #2: ${ helper } belongs to the container entry points`);
+  strictEqual(Object.hasOwn(service, helper), false, `${ helper } belongs to the container entry points`);
 }

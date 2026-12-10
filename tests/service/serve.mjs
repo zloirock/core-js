@@ -13,20 +13,20 @@ const WITH_BROTLI = ['identity', 'gzip', 'br'];
 
 // the header is parsed in full, not searched for a substring: `gzip` IS in `gzip;q=0`, which is
 // the very case the uncompressed copy is kept for
-strictEqual(negotiate('gzip;q=0', STORED), 'identity', 'serve #1');
-strictEqual(negotiate('gzip, deflate', STORED), 'gzip', 'serve #2');
-strictEqual(negotiate('br;q=0.5, gzip;q=0.9', WITH_BROTLI), 'gzip', 'serve #3');
+strictEqual(negotiate('gzip;q=0', STORED), 'identity', 'serve-2 #19');
+strictEqual(negotiate('gzip, deflate', STORED), 'gzip', 'serve-2 #20');
+strictEqual(negotiate('br;q=0.5, gzip;q=0.9', WITH_BROTLI), 'gzip', 'serve-2 #21');
 // a tie between the client's q values is broken by our own preference
-strictEqual(negotiate('br, gzip', WITH_BROTLI), 'br', 'serve #4');
-strictEqual(negotiate('br, gzip', STORED), 'gzip', 'serve #5');
+strictEqual(negotiate('br, gzip', WITH_BROTLI), 'br', 'serve-2 #22');
+strictEqual(negotiate('br, gzip', STORED), 'gzip', 'serve-2 #23');
 // an absent header means any coding is acceptable, not that the client wants it uncompressed
-strictEqual(negotiate(undefined, WITH_BROTLI), 'br', 'serve #6');
+strictEqual(negotiate(undefined, WITH_BROTLI), 'br', 'serve-2 #24');
 // a proxy asking for the uncompressed form is served it, with no branch of its own
-strictEqual(negotiate('identity', STORED), 'identity', 'serve #7');
-strictEqual(negotiate('*', STORED), 'gzip', 'serve #8');
+strictEqual(negotiate('identity', STORED), 'identity', 'serve-2 #25');
+strictEqual(negotiate('*', STORED), 'gzip', 'serve-2 #26');
 // everything refused, `identity` included: nothing left to send
-strictEqual(negotiate('*;q=0', STORED), null, 'serve #9');
-strictEqual(negotiate('gzip;q=0, identity;q=0', STORED), null, 'serve #10');
+strictEqual(negotiate('*;q=0', STORED), null, 'serve-2 #27');
+strictEqual(negotiate('gzip;q=0, identity;q=0', STORED), null, 'serve-2 #28');
 // the work per request does not grow with what the client wrote. past the bound the header is not
 // read at all, and what it might have refused being unknowable, the answer is the one representation
 // that is acceptable by default
@@ -87,35 +87,35 @@ const ok200 = answer({ 'accept-encoding': 'gzip' });
 
 await serve(ok200.request, ok200.response, 'warm');
 
-strictEqual(ok200.response.statusCode, 200, 'serve #11');
-strictEqual(ok200.response.body, BYTES, 'serve #12');
+strictEqual(ok200.response.statusCode, 200, 'a ready bundle returns HTTP 200');
+strictEqual(ok200.response.body, BYTES, 'the response contains the selected bytes');
 // the address is promised for a year, which is what the identifier has to be worth
 strictEqual(ok200.response.headers['cache-control'], 'public, max-age=31536000, immutable, no-transform', 'serve-1 #1');
-strictEqual(ok200.response.headers['content-type'], 'text/javascript; charset=utf-8', 'serve #13');
-strictEqual(ok200.response.headers['x-content-type-options'], 'nosniff', 'serve #14');
-strictEqual(ok200.response.headers.vary, 'accept-encoding', 'serve #15');
-strictEqual(ok200.response.headers['content-encoding'], 'gzip', 'serve #16');
-strictEqual(ok200.response.headers['content-length'], BYTES.length, 'serve #17');
+strictEqual(ok200.response.headers['content-type'], 'text/javascript; charset=utf-8', 'script responses use a JavaScript content type');
+strictEqual(ok200.response.headers['x-content-type-options'], 'nosniff', 'script responses disable MIME sniffing');
+strictEqual(ok200.response.headers.vary, 'accept-encoding', 'serve-1 #25');
+strictEqual(ok200.response.headers['content-encoding'], 'gzip', 'serve-2 #29');
+strictEqual(ok200.response.headers['content-length'], BYTES.length, 'Content-Length matches the response bytes');
 // the encoding is part of the tag: the gzip copy and the uncompressed one are different bytes
-strictEqual(ok200.response.headers.etag, '"warm-gzip-fixture"', 'serve #18');
+strictEqual(ok200.response.headers.etag, '"warm-gzip-fixture"', 'serve-1 #26');
 
 const raw = answer({ 'accept-encoding': 'gzip;q=0' });
 
 await serve(raw.request, raw.response, 'warm');
-strictEqual(raw.response.headers.etag, '"warm-identity-fixture"', 'serve #19');
-strictEqual(raw.response.headers['content-encoding'], undefined, 'serve #20');
+strictEqual(raw.response.headers.etag, '"warm-identity-fixture"', 'serve-1 #27');
+strictEqual(raw.response.headers['content-encoding'], undefined, 'serve-2 #30');
 
 const revalidated = answer({ 'accept-encoding': 'gzip', 'if-none-match': ok200.response.headers.etag });
 
 await serve(revalidated.request, revalidated.response, 'warm');
-strictEqual(revalidated.response.statusCode, 304, 'serve #21');
-strictEqual(revalidated.response.body, undefined, 'serve #22');
+strictEqual(revalidated.response.statusCode, 304, 'serve-1 #28');
+strictEqual(revalidated.response.body, undefined, 'serve-1 #29');
 
 // the tag of another representation is not this one
 const stale = answer({ 'accept-encoding': 'gzip', 'if-none-match': raw.response.headers.etag });
 
 await serve(stale.request, stale.response, 'warm');
-strictEqual(stale.response.statusCode, 200, 'serve #23');
+strictEqual(stale.response.statusCode, 200, 'serve-1 #30');
 
 // the same bound on the other header a client writes. past the bound none of it is read, which
 // costs one full response and never a wrong one
@@ -201,28 +201,28 @@ const broken = handler({ ready: [] });
 const loop = answer();
 
 await broken.serve(loop.request, loop.response, 'base');
-strictEqual(loop.response.statusCode, 404, 'serve #24');
-deepStrictEqual(broken.reported, ['serve:cold-baseline'], 'serve #25');
+strictEqual(loop.response.statusCode, 404, 'serve-2 #31');
+deepStrictEqual(broken.reported, ['serve:cold-baseline'], 'a cold baseline emits a warning');
 
 const refused = answer({ 'accept-encoding': '*;q=0' });
 
 await serve(refused.request, refused.response, 'warm');
-strictEqual(refused.response.statusCode, 406, 'serve #26');
+strictEqual(refused.response.statusCode, 406, 'serve-2 #32');
 
 // `Vary` belongs to the whole stack, not to this route: `cors` puts `Origin` there on every
 // response it sees, and overwriting it lets a shared cache hand one origin's answer to another
 const shared = answer({ 'accept-encoding': 'gzip' }, { vary: 'Origin' });
 
 await serve(shared.request, shared.response, 'warm');
-strictEqual(shared.response.headers.vary, 'origin, accept-encoding', 'serve #28');
+strictEqual(shared.response.headers.vary, 'origin, accept-encoding', 'serve-1 #31');
 
 // and the field is never said twice, whatever case it was written in
 const already = answer({ 'accept-encoding': 'gzip' }, { vary: 'Origin, Accept-Encoding' });
 
 await serve(already.request, already.response, 'warm');
-strictEqual(already.response.headers.vary, 'Origin, Accept-Encoding', 'serve #29');
+strictEqual(already.response.headers.vary, 'Origin, Accept-Encoding', 'serve-1 #32');
 
-ok(reported.length === 0, 'serve #27');
+ok(reported.length === 0, 'valid requests emit no warning');
 
 // the fixed address: one URL for every browser, the bundle chosen when the script is requested
 function fixed({

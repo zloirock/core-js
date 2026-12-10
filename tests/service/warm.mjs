@@ -61,11 +61,11 @@ await queued.warm.baseline();
 
 const { built, failed } = await queued.warm.buckets();
 
-deepStrictEqual(queued.order, ['null', '{"chrome":"143"}', '{"safari":"15"}', '{"ie":"11"}'], 'warm #1');
+deepStrictEqual(queued.order, ['null', '{"chrome":"143"}', '{"safari":"15"}', '{"ie":"11"}'], 'warm-1 #11');
 // the identifier is the hash of the input, so the second bucket naming the same bundle is already
 // there and is not built again. that is what makes locks unnecessary
 deepStrictEqual(built, ['busy', 'middling', 'rare'], 'warm-2 #1');
-deepStrictEqual(failed, [], 'warm #2');
+deepStrictEqual(failed, [], 'warm-1 #12');
 
 // one bucket failing does not stop the warm-up: the baseline is there, so those visitors get
 // extra weight and a working page. reported per bundle, so a systematic failure is not hidden
@@ -76,19 +76,19 @@ await broken.warm.baseline();
 
 const outcome = await broken.warm.buckets();
 
-deepStrictEqual(outcome.built, ['busy'], 'warm #3');
-deepStrictEqual(outcome.failed.toSorted(), ['middling', 'rare'], 'warm #4');
+deepStrictEqual(outcome.built, ['busy'], 'warm-1 #13');
+deepStrictEqual(outcome.failed.toSorted(), ['middling', 'rare'], 'warm-1 #14');
 deepStrictEqual(broken.reported.map(([condition]) => condition),
-  ['warm:failed:middling', 'warm:failed:rare'], 'warm #5');
-ok(broken.reported.every(([, message]) => message.includes('rolldown said no')), 'warm #6');
+  ['warm:failed:middling', 'warm:failed:rare'], 'warm-1 #15');
+ok(broken.reported.every(([, message]) => message.includes('rolldown said no')), 'bucket warnings include the builder error');
 
 // as many at a time as it was told, and no more
 const parallel = fake({ concurrency: 4 });
 
 await parallel.warm.baseline();
 await parallel.warm.buckets();
-ok(parallel.peak() > 1, 'warm #7');
-ok(parallel.peak() <= 4, 'warm #8');
+ok(parallel.peak() > 1, 'warm-3 #8');
+ok(parallel.peak() <= 4, 'warm-3 #9');
 
 // and told nothing, it takes the machine's own number - half of what the process may use, never
 // zero, whatever machine that is. a zero would build nothing and report nothing: `Promise.all` over

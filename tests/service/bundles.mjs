@@ -24,26 +24,26 @@ function warnings() {
 // caller would already be built around a file
 const memory = createBundles({ generation: 'a1b2c3d4e5f60718', compression: COMPRESSION_DEFAULT, warn: warnings().warn });
 
-strictEqual(await memory.has('nothing'), false, 'bundles #1');
-strictEqual(await memory.get('nothing', 'identity'), null, 'bundles #2');
-strictEqual(await memory.modules('nothing'), null, 'bundles #3');
+strictEqual(await memory.has('nothing'), false, 'bundles-4 #51');
+strictEqual(await memory.get('nothing', 'identity'), null, 'bundles-1 #8');
+strictEqual(await memory.modules('nothing'), null, 'bundles-1 #9');
 
 await memory.put('abc', { modules: ['es.array.at'], script: SCRIPT });
 
-strictEqual(await memory.has('abc'), true, 'bundles #4');
+strictEqual(await memory.has('abc'), true, 'bundles-4 #52');
 const identity = await memory.get('abc', 'identity');
 ok(identity instanceof Uint8Array, 'bundles-1 #1');
 strictEqual(decoder.decode(identity), SCRIPT, 'bundles-1 #2');
 identity.fill(0);
 strictEqual(decoder.decode(await memory.get('abc', 'identity')), SCRIPT, 'bundles-5 #22');
-deepStrictEqual(await memory.modules('abc'), ['es.array.at'], 'bundles #5');
+deepStrictEqual(await memory.modules('abc'), ['es.array.at'], 'bundles-1 #10');
 // the module list is handed out frozen: it is the store's own memory, and the store outlives
 // every caller that reads it
-ok(Object.isFrozen(await memory.modules('abc')), 'bundles #5a');
+ok(Object.isFrozen(await memory.modules('abc')), 'bundles-1 #11');
 
-deepStrictEqual(memory.encodings, ['identity', 'gzip'], 'bundles #6');
-strictEqual((await decompress(await memory.get('abc', 'gzip'))).toString('utf8'), SCRIPT, 'bundles #7');
-strictEqual(await memory.get('abc', 'br'), null, 'bundles #8');
+deepStrictEqual(memory.encodings, ['identity', 'gzip'], 'bundles-1 #14');
+strictEqual((await decompress(await memory.get('abc', 'gzip'))).toString('utf8'), SCRIPT, 'the gzip representation decodes to the source script');
+strictEqual(await memory.get('abc', 'br'), null, 'bundles-1 #12');
 
 const withBrotli = createBundles({ generation: 'a1b2c3d4e5f60718',
   compression: { ...COMPRESSION_DEFAULT, br: {} }, warn: warnings().warn });
@@ -60,8 +60,8 @@ strictEqual(await compressedOnly.get('abc', 'identity'), null, 'bundles-1 #4');
 ok(await compressedOnly.get('abc', 'gzip') instanceof Uint8Array, 'bundles-1 #5');
 
 await withBrotli.put('abc', { modules: [], script: SCRIPT });
-deepStrictEqual(withBrotli.encodings, ['identity', 'gzip', 'br'], 'bundles #9');
-ok(await withBrotli.get('abc', 'br') instanceof Uint8Array, 'bundles #10');
+deepStrictEqual(withBrotli.encodings, ['identity', 'gzip', 'br'], 'bundles-1 #15');
+ok(await withBrotli.get('abc', 'br') instanceof Uint8Array, 'bundles-1 #13');
 
 const withInfo = createService({
   scope: ['es.array.at'],
@@ -100,14 +100,14 @@ try {
   // a restart finds what the previous process built, which is the whole point of the disk
   const restarted = store();
 
-  strictEqual(await restarted.has('abc'), true, 'bundles #11');
-  strictEqual(decoder.decode(await restarted.get('abc', 'identity')), SCRIPT, 'bundles #12');
-  deepStrictEqual(await restarted.modules('abc'), ['es.array.at'], 'bundles #13');
+  strictEqual(await restarted.has('abc'), true, 'bundles-4 #53');
+  strictEqual(decoder.decode(await restarted.get('abc', 'identity')), SCRIPT, 'bundles-2 #1');
+  deepStrictEqual(await restarted.modules('abc'), ['es.array.at'], 'bundles-2 #2');
   for (const encoding of disk.encodings) {
     deepStrictEqual((await restarted.getRepresentations('abc')).get(encoding), (await disk.getRepresentations('abc')).get(encoding),
       'bundles-5 #1');
   }
-  strictEqual(await restarted.has('missing'), false, 'bundles #14');
+  strictEqual(await restarted.has('missing'), false, 'bundles-4 #54');
 
   // a second bundle that only ever exists in the generation being replaced
   await disk.put('ghi', { modules: [], script: SCRIPT });
@@ -263,12 +263,12 @@ try {
 
   await blocked.put('def', { modules: [], script: SCRIPT });
 
-  deepStrictEqual(readOnly.reported.map(([condition]) => condition), ['bundles:no-disk'], 'bundles #15');
-  strictEqual(decoder.decode(await blocked.get('def', 'identity')), SCRIPT, 'bundles #16');
+  deepStrictEqual(readOnly.reported.map(([condition]) => condition), ['bundles:no-disk'], 'bundles-2 #3');
+  strictEqual(decoder.decode(await blocked.get('def', 'identity')), SCRIPT, 'bundles-2 #4');
 
   // and it does not keep trying: the warning is reported once, whatever the traffic
   await blocked.put('ghi', { modules: [], script: SCRIPT });
-  strictEqual(readOnly.reported.length, 1, 'bundles #17');
+  strictEqual(readOnly.reported.length, 1, 'bundles-2 #5');
   // a store with no disk left has nothing to prune and says nothing more
   deepStrictEqual(await blocked.prune(), [], 'bundles-4 #13');
   strictEqual(readOnly.reported.length, 1, 'bundles-4 #14');

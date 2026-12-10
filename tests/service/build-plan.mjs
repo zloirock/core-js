@@ -32,12 +32,12 @@ function plan(targets) {
 // visitors fall through to the baseline
 const declared = plan({ chrome: '90' });
 
-deepStrictEqual(declared.byEngine.keys().toArray(), ['chrome'], 'build-plan #1');
-deepStrictEqual(declared.byEngine.get('chrome').map(it => it.version), ['90', '95'], 'build-plan #2');
-deepStrictEqual(plan(null).byEngine.keys().toArray(), ['chrome', 'safari'], 'build-plan #3');
+deepStrictEqual(declared.byEngine.keys().toArray(), ['chrome'], 'build-plan-1 #5');
+deepStrictEqual(declared.byEngine.get('chrome').map(it => it.version), ['90', '95'], 'build-plan-1 #6');
+deepStrictEqual(plan(null).byEngine.keys().toArray(), ['chrome', 'safari'], 'build-plan-1 #7');
 
 // the baseline comes from the range as a whole, never from one of the thresholds
-deepStrictEqual(plan(null).baseline.modules, ['es.a', 'es.b'], 'build-plan #4');
+deepStrictEqual(plan(null).baseline.modules, ['es.a', 'es.b'], 'build-plan-1 #8');
 
 const legacy = createService({ scope: ['es.array.at'], targets: { ie: '11' } });
 const modern = createService({ scope: ['es.array.at'], targets: { chrome: '80' } });
@@ -88,42 +88,42 @@ deepStrictEqual(plan({ node: '22', chrome: '90' }).baseline.targets, { chrome: '
 const scope = ['es.array.at', 'es.object.group-by'];
 const service = createService({ scope, ignoreBrowserslistConfig: true, warn: noop });
 
-ok(service.plan.buckets.length > 1, 'build-plan #5');
-ok(service.plan.baseline.modules.length >= service.plan.buckets[0].modules.length, 'build-plan #6');
+ok(service.plan.buckets.length > 1, 'the full browser range needs distinct bundles');
+ok(service.plan.baseline.modules.length >= service.plan.buckets[0].modules.length, 'the baseline covers the first bucket');
 
 // what the matcher can name, the warm-up will have built. two passes over the data could drift,
 // and a name the warm-up never heard of means a build on the request path
 const built = new Set([service.plan.baseline.bundleId, ...service.plan.buckets.map(it => it.bundleId)]);
 
 for (const [engine, entries] of service.plan.byEngine) {
-  for (const entry of entries) ok(built.has(entry.bundleId), `build-plan #7: ${ engine } ${ entry.version }`);
+  for (const entry of entries) ok(built.has(entry.bundleId), `build-plan-1 #9: ${ engine } ${ entry.version }`);
 }
 
 // the whole chain a request goes through, over the real plan: headers to a name that exists
 const match = createMatcher(service.plan);
 const resolve = createResolver({ parseUserAgent });
 
-ok(built.has(match(resolve({ 'user-agent': CHROME }))), 'build-plan #8');
+ok(built.has(match(resolve({ 'user-agent': CHROME }))), 'build-plan-1 #10');
 
 // who the service takes the visitor for is public, and it is the same answer the bundle choice is
 // made on: a page that shows one and is served by the other would be a lie with no way to notice
 deepStrictEqual(service.identify({ 'user-agent': CHROME }), { engine: 'chrome', version: '143.0.0.0' },
-  'build-plan #20');
-strictEqual(service.identify({ 'user-agent': 'x' }), null, 'build-plan #21');
+  'identify returns the desktop Chrome engine and version');
+strictEqual(service.identify({ 'user-agent': 'x' }), null, 'resolver-1 #9');
 strictEqual(match(service.identify({ 'user-agent': CHROME })), service.chooseBundle({ 'user-agent': CHROME }),
-  'build-plan #22');
-strictEqual(service.chooseBundle({ 'user-agent': 'x' }), service.plan.baseline.bundleId, 'build-plan #23');
+  'build-plan-1 #11');
+strictEqual(service.chooseBundle({ 'user-agent': 'x' }), service.plan.baseline.bundleId, 'resolver-1 #10');
 
 const mixedCaseHeaders = Object.freeze({ host: 'example.org', 'UsEr-AgEnT': CHROME });
 const chromeBundle = match(resolve({ 'user-agent': CHROME }));
 deepStrictEqual(service.identify(mixedCaseHeaders), { engine: 'chrome', version: '143.0.0.0' }, 'serve-2 #1');
 strictEqual(service.chooseBundle(mixedCaseHeaders), chromeBundle, 'serve-2 #2');
 strictEqual(service.srcFor(mixedCaseHeaders), service.urlOf(chromeBundle), 'serve-2 #3');
-ok(built.has(match(resolve({ 'user-agent': IE }))), 'build-plan #9');
+ok(built.has(match(resolve({ 'user-agent': IE }))), 'build-plan-1 #12');
 // the two ends of the floor do not share a bundle: a current Chrome needs less than IE 11
-ok(match(resolve({ 'user-agent': CHROME })) !== match(resolve({ 'user-agent': IE })), 'build-plan #10');
+ok(match(resolve({ 'user-agent': CHROME })) !== match(resolve({ 'user-agent': IE })), 'Chrome and IE select different bundles');
 // an unrecognized visitor gets the baseline, which is what the project would have shipped anyway
-strictEqual(match(resolve({ 'user-agent': 'x' })), service.plan.baseline.bundleId, 'build-plan #11');
+strictEqual(match(resolve({ 'user-agent': 'x' })), service.plan.baseline.bundleId, 'resolver-1 #11');
 
 for (const { fork, firefox, floor, scope: required } of [
   { fork: 'SeaMonkey/2.53.24', firefox: '140.0', floor: '60', scope: ['es.promise.any', 'es.array.to-sorted'] },
@@ -157,8 +157,8 @@ for (const [platform, suffix] of [
 // the address that goes into the tag, at the edge form of the route: one slash, never two
 const mounted = createService({ scope, route: '/', warn: noop });
 
-ok(/^\/[\da-f]+\.js$/.test(mounted.urlOf(mounted.plan.baseline.bundleId)), 'build-plan #17');
-ok(/^\/__core-js\/[\da-f]+\.js$/.test(service.urlOf(service.plan.baseline.bundleId)), 'build-plan #18');
+ok(/^\/[\da-f]+\.js$/.test(mounted.urlOf(mounted.plan.baseline.bundleId)), 'adapter-5 #15');
+ok(/^\/__core-js\/[\da-f]+\.js$/.test(service.urlOf(service.plan.baseline.bundleId)), 'adapter-5 #16');
 
 // two generations left by deploys that are gone, planted before anything is built
 const kept = await mkdtemp(join(tmpdir(), 'core-js-service-plan-'));
@@ -188,28 +188,28 @@ deepStrictEqual((await readdir(kept)).toSorted(),
 const { ready, warmed } = diskService.start();
 
 await ready;
-ok(await diskService.bundles.get(diskService.plan.baseline.bundleId, 'identity') instanceof Uint8Array, 'build-plan #12');
+ok(await diskService.bundles.get(diskService.plan.baseline.bundleId, 'identity') instanceof Uint8Array, 'bundles-1 #7');
 
 const { failed } = await warmed;
 
-deepStrictEqual(failed, [], 'build-plan #13');
+deepStrictEqual(failed, [], 'warm-1 #9');
 
 for (const bucket of diskService.plan.buckets) {
-  ok(await diskService.bundles.has(bucket.bundleId), `build-plan #14: ${ JSON.stringify(bucket.targets) }`);
+  ok(await diskService.bundles.has(bucket.bundleId), `build-plan-1 #13: ${ JSON.stringify(bucket.targets) }`);
 }
 
 const forChrome = await diskService.bundles.get(diskService.chooseBundle({ 'user-agent': CHROME }), 'identity');
 const forIE = await diskService.bundles.get(diskService.chooseBundle({ 'user-agent': IE }), 'identity');
 
-ok(forIE.length > forChrome.length, 'build-plan #15');
+ok(forIE.length > forChrome.length, 'the IE bundle is larger than the Chrome bundle');
 // starting twice is starting once: the middleware may be installed on more than one router
-strictEqual(diskService.start().ready, ready, 'build-plan #16');
+strictEqual(diskService.start().ready, ready, 'warm-1 #10');
 
 // the generations left behind are pruned once the new one is warm, and never before it: a prune
 // that ran first would take the only bundles anything could be served from if this build failed. one
 // stays - the page of the deploy just replaced is in a browser already
 deepStrictEqual((await readdir(kept)).toSorted(),
-  [diskService.plan.generation, '0123456789abcdef'].toSorted(), 'build-plan #19');
+  [diskService.plan.generation, '0123456789abcdef'].toSorted(), 'bundles-4 #50');
 
 try {
   await rm(kept, { force: true, recursive: true });

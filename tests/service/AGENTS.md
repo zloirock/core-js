@@ -9,9 +9,8 @@ do not import them.
 
 ## Rules
 
-- **An assertion is named after the invariant it holds** - `matcher-2`, `adapter-1` - and the
-  invariant itself is stated in the package `INVARIANTS.md`. A trap that has no assertion is then
-  visible as a trap nobody checks
+- When an assertion checks a rule in the service's `INVARIANTS.md`, include its identifier
+  in the assertion message. For other API checks, describe the expected behavior.
 - Use fixed fixtures for expected bucket and threshold counts. Check module-list monotonicity
   against the installed compat data and traffic shares against the service's installed `caniuse-lite`.
 - **The user-agent corpus is a committed fixture, never a fetch.** `user-agents.json` holds real

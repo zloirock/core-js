@@ -71,15 +71,15 @@ strictEqual(tagged('<head><script>var s = "charset=utf-8";</script>'),
 // the same response can pass through twice - two routers, a re-entrant pipeline
 const once = tagged('<head>');
 
-strictEqual(tagged(once), once, 'script-tag #1');
-deepStrictEqual(reported, [], 'script-tag #2');
+strictEqual(tagged(once), once, 'script-tag-1 #27');
+deepStrictEqual(reported, [], 'reusing the installed script emits no warning');
 
 // what is looked for is the TAG: a page that merely links to the bundle - a status page, a
 // documentation sample - carries the address as well, and skipping it would leave that page
 // without polyfills and without a word
 const linking = `<head><a href="${ SRC }">the bundle</a>`;
 
-ok(tagged(linking).startsWith(`<head><script src="${ SRC }"></script>`), 'script-tag #3');
+ok(tagged(linking).startsWith(`<head><script src="${ SRC }"></script>`), 'script-tag-1 #28');
 
 // a policy that blocks the tag fails where nobody looks - modern browsers stay quiet about it, and
 // the page breaks on the old ones the polyfills were for

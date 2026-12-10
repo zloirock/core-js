@@ -28,7 +28,7 @@ for (const targets of [{ ie: '11' }, { chrome: '120', ie: '11' }]) {
 const modern = await build({ modules, targets: { chrome: '120' } });
 const empty = await build({ modules: [], targets: { ie: '11' } });
 
-ok(empty.length, 'builder #1: an empty bucket has a bundle');
+ok(empty.length, 'buckets-2 #8: an empty bucket has a bundle');
 for (const [bucket, script] of [['Chrome 120', modern], ['empty scope', empty]]) {
   const context = loadBundle(script);
   ok(runInContext('Array.prototype.at === undefined && Object.groupBy === undefined', context),

@@ -124,21 +124,21 @@ for (const product of ['Reader-iOS/25.1', 'Reader iOS/25.1']) {
 strictEqual(resolveUA(IOS_IN_APP), 'ios 13.3.1', 'resolver-4 #1');
 
 // the engines the compat data counts separately on Android
-strictEqual(resolveUA(CHROME), 'chrome 143.0.0.0', 'resolver #1');
+strictEqual(resolveUA(CHROME), 'chrome 143.0.0.0', 'identify desktop Chrome');
 strictEqual(resolveUA('Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) '
-  + 'Chrome/143.0.0.0 Mobile Safari/537.36'), 'chrome-android 143.0.0.0', 'resolver #2');
+  + 'Chrome/143.0.0.0 Mobile Safari/537.36'), 'chrome-android 143.0.0.0', 'identify Chrome on Android');
 strictEqual(resolveUA('Mozilla/5.0 (Android 14; Mobile; rv:140.0) Gecko/140.0 Firefox/140.0'),
-  'firefox-android 140.0', 'resolver #3');
+  'firefox-android 140.0', 'identify Firefox on Android');
 strictEqual(resolveUA('Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) '
-  + 'Chrome/140.0.0.0 Mobile Safari/537.36 OPR/95.0.0.0'), 'opera-android 95.0.0.0', 'resolver #4');
+  + 'Chrome/140.0.0.0 Mobile Safari/537.36 OPR/95.0.0.0'), 'opera-android 95.0.0.0', 'identify Opera on Android');
 // and with no Chromium token at all, on the WebKit of an old Android, its own token is the version
 strictEqual(resolveUA('Mozilla/5.0 (Linux; Android 4.2.2) AppleWebKit/534.30 (KHTML, like Gecko) Version/4.0 '
-  + 'Mobile Safari/534.30 OPR/24.0'), 'opera-android 24.0', 'resolver #15');
+  + 'Mobile Safari/534.30 OPR/24.0'), 'opera-android 24.0', 'identify Opera on Android without a Chromium token');
 strictEqual(resolveUA('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) '
-  + 'Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0'), 'edge 143.0.0.0', 'resolver #5');
+  + 'Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0'), 'edge 143.0.0.0', 'identify desktop Edge');
 strictEqual(resolveUA('Mozilla/5.0 (Linux; Android 14; SAMSUNG SM-S928B) AppleWebKit/537.36 '
   + '(KHTML, like Gecko) SamsungBrowser/28.0 Chrome/136.0.0.0 Mobile Safari/537.36'),
-'samsung 28.0', 'resolver #6');
+'samsung 28.0', 'identify Samsung Internet');
 // a name with no version behind it is a name the parser read out of a device: `Razer Edge 5G` is a
 // phone, not Microsoft Edge, and what the string still carries is its Chromium
 strictEqual(resolveUA('Mozilla/5.0 (Linux; Android 14; Razer Edge 5G) AppleWebKit/537.36 (KHTML, like Gecko) '
@@ -146,22 +146,22 @@ strictEqual(resolveUA('Mozilla/5.0 (Linux; Android 14; Razer Edge 5G) AppleWebKi
 // https://unpkg.com/top-user-agents@2.1.134/src/index.json
 // License: https://unpkg.com/top-user-agents@2.1.134/LICENSE.md
 strictEqual(resolveUA('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 '
-  + '(KHTML, like Gecko) Version/26.2 Safari/605.1.15'), 'safari 26.2', 'resolver #7');
-strictEqual(resolveUA(IE), 'ie 11.0', 'resolver #8');
+  + '(KHTML, like Gecko) Version/26.2 Safari/605.1.15'), 'safari 26.2', 'identify desktop Safari');
+strictEqual(resolveUA(IE), 'ie 11.0', 'resolver-6 #26');
 
 // the Quest UA ends in `SamsungBrowser/4.0`, which a parser that does not know the headset reads
 // as Samsung Internet 4.0 - a decade-old engine for a current device
 strictEqual(resolveUA('Mozilla/5.0 (X11; Linux x86_64; Quest 3) AppleWebKit/537.36 (KHTML, like Gecko) '
   + 'OculusBrowser/39.0.0.0.0 SamsungBrowser/4.0 Chrome/136.0.0.0 VR Safari/537.36'),
-'quest 39.0.0.0.0', 'resolver #9');
+'quest 39.0.0.0.0', 'resolver-6 #27');
 
 // a Chromium build under a name of its own - an in-app Android WebView, a derivative browser. the
 // `Chrome/` token is the engine's own version, so it outweighs the name we did not recognize
 strictEqual(resolveUA('Mozilla/5.0 (Linux; Android 14; SM-A155F Build/UP1A) AppleWebKit/537.36 '
   + '(KHTML, like Gecko) Version/4.0 Chrome/139.0.7258.158 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/500.0.0.42.76;]'),
-'chrome-android 139.0.7258.158', 'resolver #10');
+'chrome-android 139.0.7258.158', 'resolver-6 #28');
 strictEqual(resolveUA('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) '
-  + 'Chrome/128.0.0.0 YaBrowser/24.10.0 Safari/537.36'), 'chrome 128.0.0.0', 'resolver #11');
+  + 'Chrome/128.0.0.0 YaBrowser/24.10.0 Safari/537.36'), 'chrome 128.0.0.0', 'resolver-6 #29');
 // LG spells the token `Chr0me/` on its televisions, and it is the Chromium the set runs all the same
 // https://github.com/nielsbasjes/yauaa/blob/ee9cb426330bcf01483cd20dacb1610e44e1f4e8/analyzer/src/main/resources/UserAgents/TV.yaml
 // License: https://github.com/nielsbasjes/yauaa/blob/ee9cb426330bcf01483cd20dacb1610e44e1f4e8/LICENSE
@@ -169,11 +169,11 @@ const LG_WEBOS = 'Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, 
   + 'Safari/537.36 LG Browser/8.00.00(LGE; 49UJ634V-ZD; 05.80.50; 1; DTV_W17P); webOS.TV-2017; '
   + 'LG NetCast.TV-2013 Compatible (LGE, 49UJ634V-ZD, wired)';
 
-strictEqual(resolveUA(LG_WEBOS), 'chrome 38.0.2125.122', 'resolver #12');
+strictEqual(resolveUA(LG_WEBOS), 'chrome 38.0.2125.122', 'resolver-6 #30');
 strictEqual(resolveUA(LG_WEBOS.replace('Chr0me/38.0.2125.122', 'QtWebEngine/5.2.1 Chr0me/53.0.2785.34')),
-  'chrome 53.0.2785.34', 'resolver #13');
+  'chrome 53.0.2785.34', 'resolver-6 #31');
 // and only that spelling: a token that merely ends in the word is not the engine's
-strictEqual(resolveUA(LG_WEBOS.replace('Chr0me/', 'XChr0me/')), null, 'resolver #14');
+strictEqual(resolveUA(LG_WEBOS.replace('Chr0me/', 'XChr0me/')), null, 'resolver-6 #32');
 
 // Goanna is an engine of its own - forked from the Gecko of Firefox 52 and backported to since -
 // and the compat data has no row for it. The `Firefox/68.9` beside it is a compatibility claim, and
