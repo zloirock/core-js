@@ -1,7 +1,12 @@
 import createService from '@core-js/service';
+import { COMPRESSION_DEFAULT, DELIVERY_MODES, ROUTE_DEFAULT } from '@core-js/service/config.js';
 import { createServiceWithPlanner } from '@core-js/service/container';
 import createBuildPlan from '@core-js/service/container/build-plan';
 import polyfillService from '@core-js/service/express';
+
+for (const delivery of DELIVERY_MODES) {
+  createService({ scope: [], delivery, route: ROUTE_DEFAULT, compression: COMPRESSION_DEFAULT });
+}
 
 interface GzipOptions {
   level?: number;

@@ -52,7 +52,10 @@
       "types": "./build-plan.d.ts",
       "default": "./build-plan.js"
     },
-    "./config.js": "./config.js"
+    "./config.js": {
+      "types": "./config.d.ts",
+      "default": "./config.js"
+    }
   },
   "types": "index.d.ts",
   "dependencies": {
