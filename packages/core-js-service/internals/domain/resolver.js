@@ -23,8 +23,8 @@ const ON_ANDROID = new Map([
   ['opera', 'opera-android'],
 ]);
 
-// Require an OS token at a word boundary to exclude device names and `KaiOS/`.
-const IOS_SYSTEM_TOKEN = /(?:CPU OS|\biOS|iPhone OS)[ /](?<version>\d+(?:[._]\d+)*)/;
+// A bare iOS version belongs to a platform field. App product names can end in iOS.
+const IOS_SYSTEM_TOKEN = /(?:\bCPU OS|\biPhone OS|[(;]\s*iOS)[ /](?<version>\d+(?:[._]\d+)*)/;
 // Frozen iOS tokens establish a lower bound for WebKit.
 const FROZEN_IOS_VERSIONS = new Set(['18.6', '18.6.2', '18.7']);
 // Accept an app-reported `iOS` field after a device model. Facebook uses `FBSV/`.
@@ -40,7 +40,7 @@ const FIREFOX_IOS_FLOOR = '15.0';
 // Use explicit `zstd` support as a conservative iOS version signal.
 const ZSTD_IOS_SINCE = '26.2';
 
-const SAFARI_VERSION_TOKEN = /\bVersion\/(?<version>\d+(?:\.\d+)*)/;
+const SAFARI_VERSION_TOKEN = /\bVersion\/(?<version>\d+(?:\.\d+)*)\s+Safari\/\d/;
 // The frozen AppleWebKit build establishes a minimum Safari version.
 const FROZEN_WEBKIT = /\bAppleWebKit\/605\.1\.15\b/;
 const FROZEN_WEBKIT_SINCE = '11.1';
@@ -58,12 +58,10 @@ const TRIDENT_IE = new Map([['4.0', '8'], ['5.0', '9'], ['6.0', '10'], ['7.0', '
 // Quest user agents also report `SamsungBrowser/`, so prefer `OculusBrowser/`.
 const QUEST_TOKEN = /\bOculusBrowser\/(?<version>\d+(?:\.\d+)*)/;
 // These tokens identify untracked engines that advertise another browser for compatibility.
-const UNTRACKED_ENGINE_TOKEN = /\b(?:EkiohFlow|Goanna|Ladybird|Servo)\/\d/;
+const UNTRACKED_ENGINE_TOKEN = /\b(?:EkiohFlow|Goanna|Ladybird|SeaMonkey|Servo|Waterfox)\/\d/;
 
-function higher(one, other) {
-  if (one === undefined || !/^\d/.test(one)) return other ?? '';
-  if (other === undefined || !/^\d/.test(other)) return one;
-  return compareVersions(one, other) >= 0 ? one : other;
+function lowerVersion(one, other) {
+  return compareVersions(one, other) <= 0 ? one : other;
 }
 
 function iosVersion(userAgent, parsedVersion, zstd) {
@@ -72,13 +70,18 @@ function iosVersion(userAgent, parsedVersion, zstd) {
   const { facebook, model } = REPORTED_IOS_TOKEN.exec(userAgent)?.groups ?? {};
   const reported = facebook ?? model?.replaceAll('_', '.');
 
-  if (stated !== undefined && reported !== undefined) return compareVersions(stated, reported) <= 0 ? stated : reported;
+  if (stated !== undefined && reported !== undefined) return lowerVersion(stated, reported);
 
   if (stated !== undefined || reported !== undefined) return stated ?? reported;
 
   const safari = IOS_SAFARI_VERSION_TOKEN.exec(userAgent)?.groups.version;
 
-  return higher(safari ?? (zstd && FROZEN_IOS_VERSIONS.has(system) ? ZSTD_IOS_SINCE : undefined), system);
+  if (!FROZEN_IOS_VERSIONS.has(system)) return safari;
+
+  // Firefox can send the mobile Safari string with both the OS and Version/ fixed.
+  if (safari !== undefined) return lowerVersion(safari, zstd ? ZSTD_IOS_SINCE : FIREFOX_IOS_FLOOR);
+
+  return zstd ? ZSTD_IOS_SINCE : system;
 }
 
 function asksForZstd(header) {
@@ -88,16 +91,25 @@ function asksForZstd(header) {
 
 function onIOS(userAgent, parsedVersion, acceptEncoding) {
   const zstd = asksForZstd(acceptEncoding);
+  const firefoxMajor = Number(FIREFOX_IOS_TOKEN.exec(userAgent)?.groups.version);
 
-  if (Number(FIREFOX_IOS_TOKEN.exec(userAgent)?.groups.version) >= FIREFOX_IOS_LITERAL_SINCE) {
+  // Firefox 20 hardcodes iOS 13.0 on devices down to iOS 11.4.
+  if (firefoxMajor === 20) return toTarget('ios', '11.4');
+  if (firefoxMajor >= FIREFOX_IOS_LITERAL_SINCE) {
     return toTarget('ios', zstd ? ZSTD_IOS_SINCE : FIREFOX_IOS_FLOOR);
   }
 
   return toTarget('ios', iosVersion(userAgent, parsedVersion, zstd));
 }
 
-function onMac(userAgent, version) {
-  return toTarget('safari', higher(version, FROZEN_WEBKIT.test(userAgent) ? FROZEN_WEBKIT_SINCE : undefined));
+function onMac(userAgent, namedVersion, acceptEncoding) {
+  if (!FROZEN_WEBKIT.test(userAgent)) return null;
+
+  const reported = namedVersion ?? SAFARI_VERSION_TOKEN.exec(userAgent)?.groups.version;
+  const safari = reported !== undefined && compareVersions(reported, FROZEN_WEBKIT_SINCE) >= 0 ? reported : FROZEN_WEBKIT_SINCE;
+  // Firefox on iPad can send the macOS Safari string with a fixed Version/.
+  const iosFloor = asksForZstd(acceptEncoding) ? ZSTD_IOS_SINCE : FROZEN_WEBKIT_SINCE;
+  return alsoOn(toTarget('safari', safari), toTarget('ios', lowerVersion(safari, iosFloor)));
 }
 
 function fromEngineToken(userAgent, named) {
@@ -122,9 +134,7 @@ function fromTokens(userAgent, system, onChromium) {
   if (gecko !== undefined && (gecko.build.includes('.') || GECKO_BUILD_DATE.test(gecko.build))) {
     return toTarget(system === 'android' ? 'firefox-android' : 'firefox', gecko.version);
   }
-  if (system !== 'macos') return null;
-
-  return onMac(userAgent, /\bSafari\/\d/.test(userAgent) ? SAFARI_VERSION_TOKEN.exec(userAgent)?.groups.version : undefined);
+  return null;
 }
 
 function chromiumUnder(target, userAgent, onChromium) {
@@ -170,14 +180,11 @@ export default function createResolver({ parseUserAgent }) {
     const named = engine === undefined ? null : toTarget(engine, parsed.browser.version ?? '');
     const identified = fromEngineToken(userAgent, named) ?? named ?? fromTokens(userAgent, system, onChromium);
 
-    if (identified === null) return null;
-
-    // An iPad or iPhone can send a macOS Safari user agent.
-    if (identified.engine === 'safari' && system === 'macos') {
-      const safari = onMac(userAgent, identified.version);
-
-      return alsoOn(safari, toTarget('ios', safari.version));
+    if (system === 'macos' && (identified === null || identified.engine === 'safari')) {
+      return onMac(userAgent, identified?.version, headers['accept-encoding']);
     }
+
+    if (identified === null) return null;
 
     return alsoOn(identified, chromiumUnder(identified, userAgent, onChromium));
   };
