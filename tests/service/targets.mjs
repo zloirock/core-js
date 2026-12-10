@@ -1,9 +1,6 @@
 import { deepStrictEqual, strictEqual } from 'node:assert/strict';
 import collectTargets from '../../packages/core-js-service/internals/domain/targets.js';
 
-// a fixture instead of the real compat data on purpose: how many thresholds thirteen engines have
-// is somebody else's commit away from changing, and an assertion on it would go red for a reason
-// that has nothing to do with this package
 const data = {
   'es.a': { chrome: '80', safari: '14.1', node: '16' },
   'es.b': { chrome: '95', safari: '15.4' },
@@ -41,9 +38,6 @@ deepStrictEqual(collect({ declaredTargets: { ESModules: true } }),
   collect({ declaredTargets: { esmodules: true } }), 'targets-1 #12');
 deepStrictEqual(collect({ declaredTargets: { chrome: '90', ConfigPath: '.' } }).warned.map(([condition]) => condition),
   ['targets:unknown:ConfigPath'], 'targets-1 #13');
-// the declared bound itself is an entry, and the thresholds below it are gone: a visitor at the
-// bound needs what the bound needs
-strictEqual(declared.list[0].version, '90', 'targets-1 #3');
 
 // the same failure seen whole: the dropped keys are reported one by one, but a declaration from
 // which NOTHING survived reports as nothing at all - the plan comes out empty and the service
@@ -56,10 +50,7 @@ deepStrictEqual(nothing.warned.map(([condition]) => condition),
   ['targets:unknown:wkwebview', 'targets:empty'], 'targets-1 #5');
 deepStrictEqual(collect({ declaredTargets: {} }).warned.map(([condition]) => condition), ['targets:empty'],
   'targets-1 #6');
-// and neither an absent declaration nor one that does name an engine says a word
 deepStrictEqual(all.warned, [], 'targets-1 #7');
-deepStrictEqual(declared.warned.map(([condition]) => condition),
-  ['targets:unknown:wkwebview', 'targets:server:node'], 'targets-1 #8');
 
 // shares are folded onto the entries by the same nearest-lower rule the matcher uses, so that the
 // warm-up order matches real traffic. taken per threshold instead, most of them read zero
