@@ -1,0 +1,11 @@
+export const CACHE_CONTROL: string;
+export const CONTENT_TYPE: string;
+export const ROUTE_DEFAULT: "/__core-js";
+export const DELIVERY_MODES: readonly ("bundle" | "fixed")[];
+export const DELIVERY_DEFAULT: "bundle";
+export const SCRIPT_NAME: "polyfills.js";
+export const HTML_PREFIX: number;
+export const ENCODING_PREFERENCE: readonly ("br" | "gzip" | "identity")[];
+export const COMPRESSION_DEFAULT: { readonly identity: true, readonly gzip: true };
+export const RETAIN_DEFAULT: number;
+export const HEADER_LIMIT: number;
