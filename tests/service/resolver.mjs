@@ -123,6 +123,17 @@ for (const product of ['Reader-iOS/25.1', 'Reader iOS/25.1']) {
 // version up from it would hand a thin bundle to what may be an old engine
 strictEqual(resolveUA(IOS_IN_APP), 'ios 13.3.1', 'resolver-4 #1');
 
+const webView = 'Mozilla/5.0 (Linux; Android 12; Mobile; wv) AppleWebKit/537.36 (KHTML, like Gecko) '
+  + 'Version/4.0 Chrome/37.0 Mobile Safari/537.36';
+strictEqual(resolveUA(webView), 'android 37.0', 'resolver-6 #33');
+strictEqual(resolveUA(webView.replace('Chrome/37', 'Chrome/36')), 'chrome-android 36.0', 'resolver-6 #34');
+strictEqual(resolveUA(`${ webView.replace('; wv)', ')') } (app; wv)`), 'chrome-android 37.0', 'resolver-6 #35');
+strictEqual(resolveUA(webView.replace('Chrome/37.0', 'YaBrowser/22.4 lite Chrome/92')), 'android 92', 'resolver-6 #36');
+strictEqual(resolveUA(webView.replace('Version/4.0 Chrome/37.0', 'Version/100.0')), null, 'resolver-6 #37');
+strictEqual(resolveUA(webView.replace('Chrome/37.0', 'Chromium/50.0 Chrome/100.0')), 'android 50.0', 'resolver-6 #38');
+strictEqual(resolveUA(webView.replace('Chrome/37.0', 'Chromium/100.0 Chrome/36.0')), 'chrome-android 36.0', 'resolver-6 #39');
+strictEqual(resolveUA(`${ webView } OPR/70.0`), 'opera-android 70.0', 'resolver-6 #40');
+
 // the engines the compat data counts separately on Android
 strictEqual(resolveUA(CHROME), 'chrome 143.0.0.0', 'identify desktop Chrome');
 strictEqual(resolveUA('Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) '

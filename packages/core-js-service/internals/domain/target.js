@@ -26,6 +26,11 @@ export function canonicalEngine(name) {
   return engineNames.get(lowercaseName);
 }
 
+// Android WebView compat versions follow Chromium starting at 37. Older rows use Android OS versions.
+export function isChromiumWebViewVersion(version) {
+  return Number.parseInt(version, 10) >= 37;
+}
+
 export function toTarget(engine, version) {
   const name = canonicalEngine(engine);
 

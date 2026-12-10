@@ -46,7 +46,7 @@ for (const [index, row] of corpus.entries()) {
   }
 
   // a Chromium under any name is never answered with more than the Chromium it says it runs
-  if (target !== null && target.engine.startsWith('chrome')) {
+  if (target !== null && (target.engine.startsWith('chrome') || target.engine === 'android' && compare(target.version, '>=', '37'))) {
     const token = CHROMIUM_TOKEN.exec(userAgent)?.groups.version;
     if (token !== undefined) {
       ok(compare(target.version, '<=', token), `user-agents-2 #2: ${ row.browser } answered ${ target.version } over ${ token }`);

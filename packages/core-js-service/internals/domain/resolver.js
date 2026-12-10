@@ -1,6 +1,6 @@
 import { HEADER_LIMIT } from '../../config.js';
 import parseAcceptEncoding from './accept-encoding.js';
-import { compareVersions, toTarget } from './target.js';
+import { compareVersions, isChromiumWebViewVersion, toTarget } from './target.js';
 
 // Map Bowser browser names to compat engine names.
 const ENGINES = new Map([
@@ -46,6 +46,7 @@ const FROZEN_WEBKIT_SINCE = '11.1';
 
 // Some LG televisions spell the Chromium token `Chr0me/`.
 const CHROMIUM_TOKEN = /\bChr[0o]me\/(?<version>\d+(?:\.\d+)*)/;
+const WEBVIEW_PLATFORM = /^[^(]*\([^()]*;\s*wv\)/;
 // EdgeHTML advertises a Chrome version for compatibility.
 const EDGE_HTML_TOKEN = /\bEdge\/\d/;
 // Accept `rv:` only with a Gecko version or build date.
@@ -181,6 +182,17 @@ export default function createResolver({ parseUserAgent }) {
     }
 
     if (identified === null) return null;
+
+    // A legacy Android Browser Version/ token cannot establish a Chromium version.
+    if (identified.engine === 'android' && isChromiumWebViewVersion(identified.version)) return null;
+
+    if (identified.engine === 'chrome-android' && WEBVIEW_PLATFORM.test(userAgent)) {
+      const chromium = CHROMIUM_TOKEN.exec(userAgent)?.groups.version;
+      if (chromium !== undefined) {
+        const version = lowerVersion(identified.version, chromium);
+        return toTarget(isChromiumWebViewVersion(version) ? 'android' : 'chrome-android', version);
+      }
+    }
 
     return alsoOn(identified, chromiumUnder(identified, userAgent, onChromium));
   };

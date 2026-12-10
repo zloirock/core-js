@@ -141,6 +141,26 @@ for (const { fork, firefox, floor, scope: required } of [
   notStrictEqual(api.chooseBundle({ 'user-agent': gecko }), api.plan.baseline.bundleId, `resolver-6 #24: Firefox ${ firefox }`);
 }
 
+const webViewUA = 'Mozilla/5.0 (Linux; Android 12; Mobile; wv) AppleWebKit/537.36 (KHTML, like Gecko) '
+  + 'Version/4.0 Chrome/100.0.0.0 Mobile Safari/537.36';
+for (const [targets, required] of [
+  [{ android: '80' }, []],
+  [{ 'chrome-android': '80' }, []],
+  [{ android: '110', 'chrome-android': '80' }, ['es.array.at']],
+  [{ android: '80', 'chrome-android': '110' }, []],
+]) {
+  const api = createService({ targets, scope: ['es.array.at'] });
+  const id = api.chooseBundle({ 'user-agent': webViewUA });
+  const bucket = id === api.plan.baseline.bundleId ? api.plan.baseline : api.plan.buckets.find(it => it.bundleId === id);
+  deepStrictEqual(bucket.modules, required, `matcher-1 #11: WebView on ${ JSON.stringify(targets) }`);
+}
+
+const legacyAndroid = createService({ targets: { 'chrome-android': '30' }, scope: ['es.object.set-prototype-of'] });
+const legacyBrowser = webViewUA.replace('Version/4.0 Chrome/100.0.0.0', 'Version/36.0');
+strictEqual(legacyAndroid.chooseBundle({ 'user-agent': legacyBrowser }), legacyAndroid.plan.baseline.bundleId, 'matcher-1 #13');
+notStrictEqual(legacyAndroid.chooseBundle({ 'user-agent': webViewUA.replace('Chrome/100', 'Chrome/37') }),
+  legacyAndroid.plan.baseline.bundleId, 'matcher-1 #14');
+
 const webkit = createService({ targets: { ios: '16', safari: '16' }, scope: ['es.promise.with-resolvers'] });
 deepStrictEqual(webkit.plan.baseline.modules, ['es.promise.with-resolvers'], 'matcher-3 #1');
 for (const [platform, suffix] of [

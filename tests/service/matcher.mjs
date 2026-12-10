@@ -114,6 +114,13 @@ for (const [engine, versions] of byEngine) {
 
 ok(hasAdjacentThresholds, 'matcher-1 #2: no adjacent thresholds');
 
+// WebView and Chrome Android share Chromium version numbers from 37.
+for (const version of new Set(['37', ...byEngine.get('android'), ...byEngine.get('chrome-android')])) {
+  if (Number.parseInt(version, 10) < 37) continue;
+  deepStrictEqual(compat({ targets: { android: version } }).list, compat({ targets: { 'chrome-android': version } }).list,
+    `matcher-1 #12: Android WebView and Chrome Android ${ version }`);
+}
+
 // and the same promise through the WHOLE pipeline rather than over the data alone: a real plan, and
 // every version of every engine it names - the ones the data mentions, and the gaps between them,
 // where a visitor is far likelier to be than on a threshold exactly. What is asserted is a relation
