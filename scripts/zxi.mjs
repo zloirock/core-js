@@ -3,19 +3,17 @@ const { pathExists } = fs;
 const { cwd, env } = process;
 const entry = typeof __filename === 'string' ? __filename : process.argv[1];
 const self = process.argv.findIndex(arg => resolve(arg) === entry);
-// Keep arguments after -- literal, including numbers and the bootstrap's cd and time tokens.
+// Keep arguments after -- literal, including numbers and flags.
 const literal = self !== -1 && process.argv.includes('--', self + 1);
 if (literal) globalThis.updateArgv(process.argv.slice(self + 1), { '--': true });
 const { _: args } = argv;
 const { cyan, green } = chalk;
-const CD = args.includes('cd');
-const TIME = args.includes('time');
+const options = { cd: false, time: false };
 
-if (CD) args.splice(args.indexOf('cd'), 1);
-if (TIME) args.splice(args.indexOf('time'), 1);
+while (options[args[0]] === false) options[args.shift()] = true;
 
-const FILE = args.shift();
 if (literal) args.push(...argv['--']);
+const FILE = args.shift();
 const DIR = dirname(FILE);
 
 $.verbose = true;
@@ -32,7 +30,7 @@ if (await pathExists(`${ DIR }/package.json`)) {
   $.preferLocal = [resolve(DIR), cwd()];
 }
 
-if (CD) cd(DIR);
+if (options.cd) cd(DIR);
 
 env.FORCE_COLOR = '1';
 
@@ -58,4 +56,4 @@ try {
   releaseIdleStdin();
 }
 
-if (TIME) echo(green(`\n${ FILE } took ${ cyan((Date.now() - start) / 1000) } seconds`));
+if (options.time) echo(green(`\n${ FILE } took ${ cyan((Date.now() - start) / 1000) } seconds`));

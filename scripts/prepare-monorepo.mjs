@@ -37,10 +37,8 @@ console.log(styleText('green', 'dependencies cleaned'));
 
 for await (const source of glob('packages/*/package.tpl.json')) {
   const target = source.replace(/\.tpl\.json$/, '.json');
-  try {
-    await copyFile(source, target);
-    console.log(`${ styleText('cyan', source) } ${ styleText('green', 'copied to') } ${ styleText('cyan', target) }`);
-  } catch { /* empty */ }
+  await copyFile(source, target);
+  console.log(`${ styleText('cyan', source) } ${ styleText('green', 'copied to') } ${ styleText('cyan', target) }`);
 }
 
 await exec(UPDATE_DEPENDENCIES ? 'npm i' : 'npm ci');
