@@ -36,6 +36,12 @@ const WARMUP = argv.warmup ?? true;
 if (typeof WARMUP !== 'boolean') {
   throw new Error('--warmup must be a boolean; use --no-warmup to disable it');
 }
+// CI splits the cases between runners: the shard `index/total` takes every `total`-th case from the `index`-th
+const { TRANSPILER_PERF_SHARD = '0/1' } = process.env;
+const [SHARD_INDEX, SHARD_TOTAL] = /^\d+\/\d+$/.test(TRANSPILER_PERF_SHARD) ? TRANSPILER_PERF_SHARD.split('/').map(Number) : [];
+if (!(SHARD_INDEX < SHARD_TOTAL)) {
+  throw new Error('Incorrect TRANSPILER_PERF_SHARD');
+}
 
 function syntheticSingleScope(names) {
   const pad = Array.from({ length: 100 }, (unused, k) => k).join(', ');
@@ -848,6 +854,7 @@ const CASES = [
     bounds: { 'usage-global': { babel: 1, unplugin: 1 }, 'usage-pure': { babel: 1, unplugin: 1 } },
   })),
 ];
+const SHARD_CASES = CASES.filter((_, index) => index % SHARD_TOTAL === SHARD_INDEX);
 
 // usage-pure rewrites sites to `@core-js/pure` imports; usage-global prepends `core-js/modules`
 const INJECTION_MARK = {
@@ -978,7 +985,7 @@ function timeColor(seconds, bound) {
 
 // Start esbuild's long-lived service process before timing so `--no-warmup` does not
 // charge the first lowering lane with binary spawn and OS first-launch verification.
-if (CASES.some(testCase => testCase.lowering)) {
+if (SHARD_CASES.some(testCase => testCase.lowering)) {
   await lower('', { loader: 'js', target: 'es2018' });
 }
 
@@ -1000,7 +1007,7 @@ for (const {
   emitters = ['babel', 'unplugin'],
   phase,
   compact,
-} of CASES) {
+} of SHARD_CASES) {
   const input = await source();
   const defaultFilename = filename ?? (ts ? 'input.ts' : 'input.mjs');
   // single-source cases are just a one-module list; multi-module ones gate the per-call axis

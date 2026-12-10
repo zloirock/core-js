@@ -9,6 +9,7 @@ Node `^22.18.0 || >=24.11.0`, with its own `package.json`. Run with `npm run tes
 `--samples=N` sets the positive integer number of measured passes per lane. One complete warmup pass runs first by default and is not included in that count; `--no-warmup` disables it.
 
 - The bare command defaults to 3 measured passes; CI explicitly uses `--samples=3`
+- CI splits the cases between runners: `TRANSPILER_PERF_SHARD=index/total` leaves a run every `total`-th case, starting from the `index`-th, and the shards together are the whole corpus. Without it a run takes every case
 - `npm run test-transpiler-perf-smoke` uses 1 measured pass over the same corpus, without warmup (`--samples=1 --no-warmup`). The full local composite (`npm test` / `npm run test-raw`) and routine agent checks use this shortcut, including the final perf gate of work unrelated to performance
 - Agents use the bare command with its warmup and 3 measured passes for performance investigations, validating an optimization, or drawing before/after timing conclusions; compare the same corpus, warmup setting, sample count and environment on both sides
 

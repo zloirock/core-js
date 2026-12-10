@@ -329,6 +329,11 @@ jobs:
 
   transpiler-perf:
     if: *not-duplicate
+    strategy:
+      # the shards are parts of one run: a failure of one must not hide the failures of the others
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -338,3 +343,5 @@ jobs:
           cache: npm
       - run: npm run prepare-monorepo
       - run: npm run test-transpiler-perf -- --samples=3
+        env:
+          TRANSPILER_PERF_SHARD: ${{ strategy.job-index }}/${{ strategy.job-total }}
