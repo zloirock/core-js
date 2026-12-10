@@ -8,10 +8,9 @@ echo(chalk.green('tests indexes generated'));
 await Promise.all([
   ['unit-global/index', 'unit-global'],
   ['unit-pure/index', 'unit-pure'],
-].map(([entry, output, config]) => $`webpack \
+].map(([entry, output]) => $`webpack \
   --entry ../../tests/${ entry }.js \
   --output-filename ${ output }.js \
-  ${ config ? ['--config', config] : [] } \
 `));
 
 await Promise.all([
