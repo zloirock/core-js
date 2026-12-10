@@ -1,6 +1,7 @@
 import { deepStrictEqual, strictEqual } from 'node:assert/strict';
 import createResolver from '../../packages/core-js-service/internals/domain/resolver.js';
 import parseUserAgent from '../../packages/core-js-service/internals/infrastructure/ua-bowser.js';
+import { CHROME, IE } from './user-agent-fixtures.mjs';
 
 const resolve = createResolver({ parseUserAgent });
 // what these assertions are about is which engine and version a string identifies, so the pair is
@@ -123,12 +124,7 @@ for (const product of ['Reader-iOS/25.1', 'Reader iOS/25.1']) {
 strictEqual(resolveUA(IOS_IN_APP), 'ios 13.3.1', 'resolver-4 #1');
 
 // the engines the compat data counts separately on Android
-// https://unpkg.com/user-agents@2.1.177/dist/user-agents.json
-// License: https://unpkg.com/user-agents@2.1.177/LICENSE
-const CHROME_DESKTOP = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) '
-  + 'Chrome/143.0.0.0 Safari/537.36';
-
-strictEqual(resolveUA(CHROME_DESKTOP), 'chrome 143.0.0.0', 'resolver #1');
+strictEqual(resolveUA(CHROME), 'chrome 143.0.0.0', 'resolver #1');
 strictEqual(resolveUA('Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) '
   + 'Chrome/143.0.0.0 Mobile Safari/537.36'), 'chrome-android 143.0.0.0', 'resolver #2');
 strictEqual(resolveUA('Mozilla/5.0 (Android 14; Mobile; rv:140.0) Gecko/140.0 Firefox/140.0'),
@@ -151,10 +147,7 @@ strictEqual(resolveUA('Mozilla/5.0 (Linux; Android 14; Razer Edge 5G) AppleWebKi
 // License: https://unpkg.com/top-user-agents@2.1.134/LICENSE.md
 strictEqual(resolveUA('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 '
   + '(KHTML, like Gecko) Version/26.2 Safari/605.1.15'), 'safari 26.2', 'resolver #7');
-// https://github.com/nielsbasjes/yauaa/blob/ee9cb426330bcf01483cd20dacb1610e44e1f4e8/analyzer/src/main/resources/UserAgents/Additional-Tests.yaml
-// License: https://github.com/nielsbasjes/yauaa/blob/ee9cb426330bcf01483cd20dacb1610e44e1f4e8/LICENSE
-strictEqual(resolveUA('Mozilla/5.0 (Windows NT 10.0; WOW64; Trident/7.0; rv:11.0) like Gecko'),
-  'ie 11.0', 'resolver #8');
+strictEqual(resolveUA(IE), 'ie 11.0', 'resolver #8');
 
 // the Quest UA ends in `SamsungBrowser/4.0`, which a parser that does not know the headset reads
 // as Samsung Internet 4.0 - a decade-old engine for a current device
@@ -198,7 +191,7 @@ strictEqual(resolveUA('Mozilla/5.0 (X11; Linux x86_64; rv:60.9) Gecko/20100101 G
 // and Goanna is not the only one. Ladybird runs a JavaScript engine of its own behind the `Chrome/` it claims;
 // Servo runs SpiderMonkey, and none of the Gecko the web modules are measured on; Ekioh Flow is a
 // layout engine of its own - none of them has a row, and the version they claim is not theirs
-strictEqual(resolveUA(CHROME_DESKTOP.replace('Chrome/', 'Ladybird/1.0 Chrome/')), null, 'resolver-6 #18');
+strictEqual(resolveUA(CHROME.replace('Chrome/', 'Ladybird/1.0 Chrome/')), null, 'resolver-6 #18');
 strictEqual(resolveUA('Mozilla/5.0 (Android 14; Mobile; rv:140.0) Servo/1.0 Firefox/140.0'), null, 'resolver-6 #19');
 // https://github.com/nielsbasjes/yauaa/blob/ee9cb426330bcf01483cd20dacb1610e44e1f4e8/analyzer/src/main/resources/UserAgents/SpecialBrowsers.yaml
 // License: https://github.com/nielsbasjes/yauaa/blob/ee9cb426330bcf01483cd20dacb1610e44e1f4e8/LICENSE
@@ -290,9 +283,9 @@ strictEqual(resolve(undefined), null, 'resolver-1 #5');
 // the same rule on the size of what the visitor wrote. the string goes into a parser with three
 // dozen patterns and this runs once per HTML response, so past the bound it is not read - the same
 // answer as any other failure to identify, and it leads to the same baseline
-strictEqual(resolveUA(CHROME_DESKTOP + 'x'.repeat(2000)), null, 'resolver-1 #7');
+strictEqual(resolveUA(CHROME + 'x'.repeat(2000)), null, 'resolver-1 #7');
 // and a user agent of an ordinary length is still read - real ones are far below the bound
-strictEqual(resolveUA(`${ CHROME_DESKTOP } ${ 'x'.repeat(700) }`), 'chrome 143.0.0.0', 'resolver-1 #8');
+strictEqual(resolveUA(`${ CHROME } ${ 'x'.repeat(700) }`), 'chrome 143.0.0.0', 'resolver-1 #8');
 
 // the parser is raw material, not the answer: whatever it fails to say, the resolver says nothing
 const blind = createResolver({ parseUserAgent: () => null });

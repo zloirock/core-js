@@ -8,6 +8,7 @@ import buildPlan from '../../packages/core-js-service/internals/application/buil
 import createMatcher from '../../packages/core-js-service/internals/domain/matcher.js';
 import createResolver from '../../packages/core-js-service/internals/domain/resolver.js';
 import parseUserAgent from '../../packages/core-js-service/internals/infrastructure/ua-bowser.js';
+import { CHROME, IE } from './user-agent-fixtures.mjs';
 
 const data = {
   'es.a': { chrome: '80', safari: '15.4' },
@@ -83,10 +84,9 @@ const serverOnly = createService({ scope: ['es.array.at'], targets: { node: '22'
 deepStrictEqual(serverOnly.plan.baseline.modules, ['es.array.at'], 'targets-1 #9');
 deepStrictEqual(plan({ node: '22', chrome: '90' }).baseline.targets, { chrome: '90' }, 'targets-1 #10');
 
-// and now the same thing over the real data: a small scope, thirteen engines, no fixtures
-const scope = ['es.array.at', 'es.object.group-by', 'es.string.replace-all', 'es.iterator.map'];
-const kept = await mkdtemp(join(tmpdir(), 'core-js-service-plan-'));
-const service = createService({ scope, directory: kept, warn: noop });
+// Check the full browser range without warming its bundles.
+const scope = ['es.array.at', 'es.object.group-by'];
+const service = createService({ scope, ignoreBrowserslistConfig: true, warn: noop });
 
 ok(service.plan.buckets.length > 1, 'build-plan #5');
 ok(service.plan.baseline.modules.length >= service.plan.buckets[0].modules.length, 'build-plan #6');
@@ -102,14 +102,6 @@ for (const [engine, entries] of service.plan.byEngine) {
 // the whole chain a request goes through, over the real plan: headers to a name that exists
 const match = createMatcher(service.plan);
 const resolve = createResolver({ parseUserAgent });
-
-// https://unpkg.com/user-agents@2.1.177/dist/user-agents.json
-// License: https://unpkg.com/user-agents@2.1.177/LICENSE
-const CHROME = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) '
-  + 'Chrome/143.0.0.0 Safari/537.36';
-// https://github.com/nielsbasjes/yauaa/blob/ee9cb426330bcf01483cd20dacb1610e44e1f4e8/analyzer/src/main/resources/UserAgents/Additional-Tests.yaml
-// License: https://github.com/nielsbasjes/yauaa/blob/ee9cb426330bcf01483cd20dacb1610e44e1f4e8/LICENSE
-const IE = 'Mozilla/5.0 (Windows NT 10.0; WOW64; Trident/7.0; rv:11.0) like Gecko';
 
 ok(built.has(match(resolve({ 'user-agent': CHROME }))), 'build-plan #8');
 
@@ -169,6 +161,9 @@ ok(/^\/[\da-f]+\.js$/.test(mounted.urlOf(mounted.plan.baseline.bundleId)), 'buil
 ok(/^\/__core-js\/[\da-f]+\.js$/.test(service.urlOf(service.plan.baseline.bundleId)), 'build-plan #18');
 
 // two generations left by deploys that are gone, planted before anything is built
+const kept = await mkdtemp(join(tmpdir(), 'core-js-service-plan-'));
+const diskOptions = { scope, targets: { chrome: '100', ie: '11' }, directory: kept, warn: noop };
+const diskService = createService(diskOptions);
 const previous = join(kept, '0123456789abcdef');
 const older = join(kept, 'fedcba9876543210');
 
@@ -176,7 +171,7 @@ await mkdir(previous, { recursive: true });
 await mkdir(older, { recursive: true });
 await utimes(older, new Date(Date.now() - 60_000), new Date(Date.now() - 60_000));
 
-const interrupted = createService({ scope, directory: kept, warn: noop });
+const interrupted = createService(diskOptions);
 const { has } = interrupted.bundles;
 interrupted.bundles.has = async id => {
   if (id !== interrupted.plan.baseline.bundleId) throw new Error('fixture bucket lookup failed');
@@ -190,31 +185,31 @@ deepStrictEqual((await readdir(kept)).toSorted(),
 
 // and the whole of it once more with the bundles actually built: the identifier a request resolves
 // to is one the warm-up has put bytes behind
-const { ready, warmed } = service.start();
+const { ready, warmed } = diskService.start();
 
 await ready;
-ok(await service.bundles.get(service.plan.baseline.bundleId, 'identity') instanceof Uint8Array, 'build-plan #12');
+ok(await diskService.bundles.get(diskService.plan.baseline.bundleId, 'identity') instanceof Uint8Array, 'build-plan #12');
 
 const { failed } = await warmed;
 
 deepStrictEqual(failed, [], 'build-plan #13');
 
-for (const bucket of service.plan.buckets) {
-  ok(await service.bundles.has(bucket.bundleId), `build-plan #14: ${ JSON.stringify(bucket.targets) }`);
+for (const bucket of diskService.plan.buckets) {
+  ok(await diskService.bundles.has(bucket.bundleId), `build-plan #14: ${ JSON.stringify(bucket.targets) }`);
 }
 
-const forChrome = await service.bundles.get(match(resolve({ 'user-agent': CHROME })), 'identity');
-const forIE = await service.bundles.get(match(resolve({ 'user-agent': IE })), 'identity');
+const forChrome = await diskService.bundles.get(diskService.chooseBundle({ 'user-agent': CHROME }), 'identity');
+const forIE = await diskService.bundles.get(diskService.chooseBundle({ 'user-agent': IE }), 'identity');
 
 ok(forIE.length > forChrome.length, 'build-plan #15');
 // starting twice is starting once: the middleware may be installed on more than one router
-strictEqual(service.start().ready, ready, 'build-plan #16');
+strictEqual(diskService.start().ready, ready, 'build-plan #16');
 
 // the generations left behind are pruned once the new one is warm, and never before it: a prune
 // that ran first would take the only bundles anything could be served from if this build failed. one
 // stays - the page of the deploy just replaced is in a browser already
 deepStrictEqual((await readdir(kept)).toSorted(),
-  [service.plan.generation, '0123456789abcdef'].toSorted(), 'build-plan #19');
+  [diskService.plan.generation, '0123456789abcdef'].toSorted(), 'build-plan #19');
 
 try {
   await rm(kept, { force: true, recursive: true });

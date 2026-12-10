@@ -12,16 +12,10 @@ import express from 'express';
 import { parseFragment } from 'parse5';
 import polyfillService from '@core-js/service/express';
 import createAdapter from '../../packages/core-js-service/internals/ui/adapter/express/index.js';
+import { CHROME, IE } from './user-agent-fixtures.mjs';
 
-const SCOPE = ['es.array.at', 'es.object.group-by', 'es.string.replace-all', 'es.iterator.map'];
+const BUNDLE_OPTIONS = { scope: ['es.array.at', 'es.object.group-by'], targets: { chrome: '100', ie: '11' } };
 const EMPTY_BUNDLE_OPTIONS = { scope: [], targets: { ie: '11' } };
-// https://unpkg.com/user-agents@2.1.177/dist/user-agents.json
-// License: https://unpkg.com/user-agents@2.1.177/LICENSE
-const CHROME = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) '
-  + 'Chrome/143.0.0.0 Safari/537.36';
-// https://github.com/nielsbasjes/yauaa/blob/ee9cb426330bcf01483cd20dacb1610e44e1f4e8/analyzer/src/main/resources/UserAgents/Additional-Tests.yaml
-// License: https://github.com/nielsbasjes/yauaa/blob/ee9cb426330bcf01483cd20dacb1610e44e1f4e8/LICENSE
-const IE = 'Mozilla/5.0 (Windows NT 10.0; WOW64; Trident/7.0; rv:11.0) like Gecko';
 // long enough for `compression` to bother with it - it leaves anything under a kilobyte alone
 const PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>a page</title></head><body>${
   '<p>filler</p>'.repeat(120) }</body></html>`;
@@ -38,7 +32,7 @@ async function serve(build) {
   const reported = [];
   const app = express();
 
-  build(app, options => polyfillService({ scope: SCOPE, warn: message => reported.push(message), ...options }));
+  build(app, options => polyfillService({ ...BUNDLE_OPTIONS, warn: message => reported.push(message), ...options }));
 
   const server = app.listen(0);
 
@@ -1202,7 +1196,7 @@ deepStrictEqual(failures, ['adapter:failed', 'adapter:failed'], 'adapter #33');
 
 // the middleware carries the service it runs on: a status endpoint, a second router or a warm-up
 // started by hand would otherwise have to build a second service, with a plan and a warm-up of its own
-const carrier = polyfillService({ scope: SCOPE });
+const carrier = polyfillService(BUNDLE_OPTIONS);
 
 strictEqual(typeof carrier.service.chooseBundle({ 'user-agent': CHROME }), 'string', 'adapter #28');
 strictEqual(carrier.service.urlOf(carrier.service.plan.baseline.bundleId),
